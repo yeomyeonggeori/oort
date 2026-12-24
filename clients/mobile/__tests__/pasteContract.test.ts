@@ -3,6 +3,8 @@ import {readFileSync, readdirSync, statSync} from 'fs';
 import {join, resolve} from 'path';
 import * as ts from 'typescript';
 
+import {PASTED_FILE_PREFIX} from '../src/features/attachments/tempNames';
+
 // =============================================================================
 // #6589 (시안 9 V1) 계약 · 프라이버시 · 보안 경계 시험
 //
@@ -12,7 +14,8 @@ import * as ts from 'typescript';
 //    -> `UIPasteboard.general.hasImages`) 1곳뿐이고, `handlePaste` 안의 읽기 외에는 `UIPasteboard` 에
 //    닿지 않는다(앱 시작 · 포그라운드 · 마운트 · 백그라운드 큐 0곳).
 // 4. 감싼 글 칸만 가로채도록 `isDescendant(of:)` 경계를 지키며, 새 외부 의존이 0개다.
-// 5. macOS 에서는 실제 Swift 파일(`MomoPasteClassifier.swift`)을 `sim-check/run.sh` 로 컴파일해 돌린다.
+// 5. macOS 에서는 실제 Swift 파일을 컴파일해 돌린다: 분류기는 `sim-check/run.sh`, 글 칸에 걸린 뷰는 맥의 UIKit 으로
+//    `sim-check/run-view.sh`. 「글 붙여넣기가 지금과 같다」 와 「붙일 때 말고는 클립보드를 묻지 않는다」 는 뒤쪽이 잰다.
 // =============================================================================
 
 const APP_ROOT = resolve(__dirname, '..');
@@ -64,7 +67,7 @@ describe('MomoPasteNative 모듈 모양 · 이름 계약 (#6589)', () => {
     );
     expect(swiftModule).toContain('Name("MomoPasteNative")');
     expect(swiftModule).toContain('View(MomoPasteInputView.self)');
-    expect(swiftModule).toContain('Events("onPasteImages")');
+    expect(swiftModule).toContain('Events("onPasteStart", "onPasteImages")');
     expect(swiftModule).toContain('Prop("enabled")');
     expect(swiftModule).toContain('Prop("offline")');
     expect(swiftModule).toContain('Prop("maxImages")');
@@ -137,6 +140,18 @@ describe('클립보드 프라이버시 · 보안 경계 (#6589 Acceptance A3)', 
     expect(swiftView).toContain('textView.isDescendant(of: self)');
   });
 
+  it('글 칸의 붙여넣기 설정(pasteConfiguration)을 바꾸지 않는다 — 바꾸면 끌어다 놓는 링크를 거절하고 그림을 말없이 버린다', () => {
+    const swiftView = stripSwiftComments(
+      readFileSync(join(IOS_DIR, 'MomoPasteInputView.swift'), 'utf8'),
+    );
+    expect(swiftView).not.toMatch(/pasteConfiguration/i);
+  });
+
+  it('임시 파일 이름의 앞부분이 Swift 와 JS 에서 같다 — 다르면 시작 청소가 못 지운다', () => {
+    const classifier = readFileSync(join(IOS_DIR, 'MomoPasteClassifier.swift'), 'utf8');
+    expect(classifier).toContain(`tempFilePrefix = "${PASTED_FILE_PREFIX}"`);
+  });
+
   it('앱 제품 코드(src/)에는 앱이 스스로 클립보드 내용을 읽는 호출이 0곳이다', () => {
     const banned =
       /\b(?:getImageAsync|getStringAsync|getUrlAsync|addClipboardListener)\b/;
@@ -154,13 +169,16 @@ describe('클립보드 프라이버시 · 보안 경계 (#6589 Acceptance A3)', 
   });
 });
 
-describe('MomoPasteClassifier Swift sim-check', () => {
+describe('실제 Swift 파일을 돌리는 확인', () => {
   const run = process.platform === 'darwin' ? it : it.skip;
 
-  run('sim-check 가 경고 0 · 전체 벡터 PASS 한다', () => {
+  run.each([
+    ['분류기', 'run.sh', 'PASS momo-paste-native sim-check'],
+    ['글 칸에 걸린 뷰', 'run-view.sh', 'PASS momo-paste-native view check'],
+  ])('%s 확인이 모두 통과한다', (_name, script, passed) => {
     let output: string;
     try {
-      output = execFileSync('bash', [join(MODULE_DIR, 'sim-check/run.sh')], {
+      output = execFileSync('bash', [join(MODULE_DIR, 'sim-check', script)], {
         encoding: 'utf8',
         stdio: 'pipe',
         env: {...process.env, TMPDIR: '/tmp'},
@@ -169,9 +187,9 @@ describe('MomoPasteClassifier Swift sim-check', () => {
     } catch (err: unknown) {
       const error = err as {stdout?: string; stderr?: string};
       throw new Error(
-        `momo-paste-native sim-check failed:\n${error.stdout ?? ''}\n${error.stderr ?? ''}`,
+        `momo-paste-native ${script} failed:\n${error.stdout ?? ''}\n${error.stderr ?? ''}`,
       );
     }
-    expect(output).toContain('PASS momo-paste-native sim-check');
+    expect(output).toContain(passed);
   }, 180_000);
 });

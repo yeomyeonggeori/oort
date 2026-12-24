@@ -1,8 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
-import {File, Paths} from 'expo-file-system';
+import {Directory, File, Paths} from 'expo-file-system';
 
 import type {NativePastedImage} from './pasteInput';
 import type {PickedAttachmentFile} from './picker';
+import {PASTED_FILE_PREFIX, SANITIZE_CACHE_DIRECTORY} from './tempNames';
 
 // =============================================================================
 // 클립보드의 그림 → 첨부 파일 (#6367 시안 9 V2 · #6589 시안 9 V1 공용 도우미)
@@ -85,7 +86,7 @@ export function pastedImageToFile(
     const name = `image-${stamp(now)}.${decoded.extension}`;
     file = new File(
       Paths.cache,
-      `oort-pasted-${Date.now()}-${Math.random().toString(36).slice(2)}-${name}`,
+      `${PASTED_FILE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}-${name}`,
     );
     file.write(decoded.bytes);
     return {
@@ -107,6 +108,33 @@ export function pastedImageToFile(
     }
     return null;
   }
+}
+
+/**
+ * 앱이 그대로 꺼져 남은 첨부 임시 파일을 지운다(#6589). 첨부 초안은 메모리에만 있으므로 앱을 켤 때 남아 있는 것은
+ * 모두 주인이 없다. 던지지 않는다 — 못 지운 것은 다음 시작이 다시 지운다. 지운 개수를 돌려준다.
+ */
+export function removeLeftoverAttachFilesSync(): number {
+  let removed = 0;
+  const remove = (item: Directory | File) => {
+    try {
+      item.delete();
+      removed += 1;
+    } catch {
+      // 다음 시작이 다시 지운다.
+    }
+  };
+  try {
+    const shrunk = new Directory(Paths.cache, SANITIZE_CACHE_DIRECTORY);
+    if (shrunk.exists) remove(shrunk);
+    for (const item of Paths.cache.list()) {
+      const name = item.uri.slice(item.uri.lastIndexOf('/') + 1);
+      if (name.startsWith(PASTED_FILE_PREFIX)) remove(item);
+    }
+  } catch {
+    // 폴더를 못 읽으면 다음 시작이 다시 본다.
+  }
+  return removed;
 }
 
 /** 임시 파일(`temporary`)이면 지운다. 사람이 고른 파일은 건드리지 않는다. 실패는 삼킨다(캐시 폴더라 OS가 정리한다). */

@@ -1,5 +1,4 @@
 import Foundation
-import ObjectiveC.runtime
 import UniformTypeIdentifiers
 
 // =============================================================================
@@ -7,8 +6,9 @@ import UniformTypeIdentifiers
 //
 // Compiles `MomoPasteClassifier.swift` verbatim and tests every classification,
 // format-priority (GIF/WebP raw passthrough vs PNG/JPEG vs HEIC/TIFF fallback),
-// overflow truncation, offline refusal, temporary file write/cleanup, and
-// ObjC runtime method-swizzling instance scoping invariant.
+// overflow truncation, offline refusal, and temporary file write/cleanup.
+// The hooked text view itself is checked with the real `MomoPasteInputView.swift`
+// in `view/main.swift` (`run-view.sh`).
 // =============================================================================
 
 private var failures: [String] = []
@@ -421,96 +421,6 @@ do {
     let url = URL(string: file.uri)!
     check(!FileManager.default.fileExists(atPath: url.path), "temp file cleaned up: \(url.lastPathComponent)")
   }
-}
-
-// ---- 9. ObjC swizzle ABI & instance-scoping verification --------------------
-// Proves the exact `imp_implementationWithBlock` + `class_replaceMethod` +
-// `@convention(c)` + `ObjCBool` + associated-object pattern used in
-// `MomoPasteInputView.swift` works cleanly on this Swift/ObjC runtime and leaves
-// unwrapped instances 100% untouched.
-
-private class DummyTextView: NSObject {
-  var originalCanPerformCalls = 0
-  var originalPasteCalls = 0
-  var allowBasePaste = false
-
-  @objc(canPerformAction:withSender:)
-  dynamic func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-    originalCanPerformCalls += 1
-    if action == #selector(DummyTextView.paste(_:)) {
-      return allowBasePaste
-    }
-    return false
-  }
-
-  @objc(paste:)
-  dynamic func paste(_ sender: Any?) {
-    originalPasteCalls += 1
-  }
-}
-
-do {
-  var assocKey: UInt8 = 0
-  var origCanPerform: IMP?
-  var origPaste: IMP?
-  var interceptedCanPerformCount = 0
-  var interceptedPasteCount = 0
-
-  typealias CanPerformFn = @convention(c) (AnyObject, Selector, Selector, AnyObject?) -> ObjCBool
-  typealias PasteFn = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
-
-  let targetClass: AnyClass = DummyTextView.self
-  let canSel = #selector(DummyTextView.canPerformAction(_:withSender:))
-  let pasteSel = #selector(DummyTextView.paste(_:))
-
-  let canMethod = class_getInstanceMethod(targetClass, canSel)!
-  let canExisting = method_getImplementation(canMethod)
-  let canBlock: @convention(block) (AnyObject, Selector, AnyObject?) -> ObjCBool = { target, action, sender in
-    let fn = unsafeBitCast(origCanPerform!, to: CanPerformFn.self)
-    let base = fn(target, canSel, action, sender)
-    if base.boolValue { return base }
-    guard action == pasteSel,
-          objc_getAssociatedObject(target, &assocKey) != nil
-    else { return base }
-    interceptedCanPerformCount += 1
-    return ObjCBool(true)
-  }
-  origCanPerform = class_replaceMethod(targetClass, canSel, imp_implementationWithBlock(canBlock), method_getTypeEncoding(canMethod)) ?? canExisting
-
-  let pasteMethod = class_getInstanceMethod(targetClass, pasteSel)!
-  let pasteExisting = method_getImplementation(pasteMethod)
-  let pasteBlock: @convention(block) (AnyObject, AnyObject?) -> Void = { target, sender in
-    guard objc_getAssociatedObject(target, &assocKey) != nil else {
-      let fn = unsafeBitCast(origPaste!, to: PasteFn.self)
-      fn(target, pasteSel, sender)
-      return
-    }
-    interceptedPasteCount += 1
-  }
-  origPaste = class_replaceMethod(targetClass, pasteSel, imp_implementationWithBlock(pasteBlock), method_getTypeEncoding(pasteMethod)) ?? pasteExisting
-
-  let wrapped = DummyTextView()
-  let unwrapped = DummyTextView()
-  objc_setAssociatedObject(wrapped, &assocKey, NSObject(), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-
-  // Unwrapped text view (e.g., MessageEditorSheet): 0 interception, original runs
-  check(!unwrapped.canPerformAction(pasteSel, withSender: nil), "unwrapped text view keeps base false")
-  check(interceptedCanPerformCount == 0, "unwrapped text view never hits image query")
-  unwrapped.paste(nil)
-  check(unwrapped.originalPasteCalls == 1 && interceptedPasteCount == 0, "unwrapped paste delegates straight to original")
-
-  // Wrapped text view: image-only clipboard enables Paste & intercepts paste:
-  check(wrapped.canPerformAction(pasteSel, withSender: nil), "wrapped text view enables Paste when image available")
-  check(interceptedCanPerformCount == 1, "wrapped text view queries once for paste:")
-  check(!wrapped.canPerformAction(NSSelectorFromString("copy:"), withSender: nil), "non-paste selector never queries clipboard")
-  check(interceptedCanPerformCount == 1, "non-paste selector kept query count at 1")
-  wrapped.paste(nil)
-  check(interceptedPasteCount == 1 && wrapped.originalPasteCalls == 0, "wrapped paste intercepted")
-
-  // Wrapped text view when base already allows (text clipboard): skips image query!
-  wrapped.allowBasePaste = true
-  check(wrapped.canPerformAction(pasteSel, withSender: nil), "text clipboard returns true from base")
-  check(interceptedCanPerformCount == 1, "base=true skips image query")
 }
 
 if failures.isEmpty {

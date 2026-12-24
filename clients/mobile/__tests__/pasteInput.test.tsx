@@ -17,6 +17,7 @@ import {AccessibilityInfo, View} from 'react-native';
 
 import {
   nativePastedImageToFile,
+  removeLeftoverAttachFilesSync,
 } from '../src/features/attachments/clipboardImage';
 import {
   addPickedFiles,
@@ -30,7 +31,12 @@ import {
   isPasteInputNativeAvailable,
   resetPasteInputCacheForTest,
   type PasteImagesEvent,
+  type PasteStartEvent,
 } from '../src/features/attachments/pasteInput';
+import {
+  PASTED_FILE_PREFIX,
+  SANITIZE_CACHE_DIRECTORY,
+} from '../src/features/attachments/tempNames';
 import {Composer} from '../src/features/conversation/Composer';
 import {installAppClock} from './fixtures/fakeClock';
 
@@ -53,6 +59,7 @@ const expoModules = jest.requireMock('expo-modules-core') as {
 };
 const fileSystem = jest.requireMock('expo-file-system') as {
   File: new (...parts: unknown[]) => {uri: string; write: (bytes: Uint8Array) => void};
+  Directory: new (...parts: unknown[]) => {exists: boolean; create: () => void};
   Paths: {cache: unknown};
   __files: Set<string>;
   __state: {sizes: Map<string, number>};
@@ -102,6 +109,13 @@ function emitNativePaste(
   });
 }
 
+function emitNativeStart(event: PasteStartEvent) {
+  const container = screen.getByTestId('composer-paste-container');
+  act(() => {
+    container.props.onPasteStart({nativeEvent: event});
+  });
+}
+
 function renderComposer(
   over: Partial<React.ComponentProps<typeof Composer>> = {},
 ) {
@@ -138,6 +152,18 @@ afterEach(() => {
   jest.useRealTimers();
   disableNativePasteModule();
   resetAttachmentDraftsForTest();
+});
+
+describe('보내지 않은 채 앱이 꺼졌을 때 (#6589)', () => {
+  it('켤 때 붙인 그림과 줄인 사본을 지우고, 다른 캐시는 두고, 두 번째에는 지울 것이 없다', () => {
+    seedTempFile(`${PASTED_FILE_PREFIX}1.png`);
+    const other = seedTempFile('oort-expr-img-v1.png');
+    new fileSystem.Directory(fileSystem.Paths.cache, SANITIZE_CACHE_DIRECTORY).create();
+    seedTempFile(`${SANITIZE_CACHE_DIRECTORY}/2.jpg`);
+    expect(removeLeftoverAttachFilesSync()).toBe(2);
+    expect([...fileSystem.__files]).toEqual([other]);
+    expect(removeLeftoverAttachFilesSync()).toBe(0);
+  });
 });
 
 describe('모듈이 없는 빌드 · 시험 환경 폴백 (#6589 Acceptance A8)', () => {
@@ -187,7 +213,8 @@ describe('입력창 그림 바로 붙여넣기 (#6589 시안 9 V1)', () => {
     expect(result.current.pickerIssue).toBe('unavailable');
   });
 
-  it('글만 붙여넣기(회귀 0): 입력창 값이 그대로 들어가고 첨부는 0개다', () => {
+  // 글 붙여넣기 자체(원래 붙여넣기가 꼭 한 번 불리는가)는 네이티브의 일이라 `sim-check/run-view.sh` 가 잰다.
+  it('그릇 안에서도 글은 지금처럼 들어가고 첨부는 0개다', () => {
     const key = attachmentSurfaceKey(TARGET);
     const surface = renderHook(() => useAttachmentSurface(key));
     renderComposer();
@@ -235,6 +262,62 @@ describe('입력창 그림 바로 붙여넣기 (#6589 시안 9 V1)', () => {
       dropDraft(key, surface.result.current.drafts[0].localId);
     });
     expect(fileSystem.__files.has(uri)).toBe(false);
+  });
+
+  it('붙인 그림이 파일로 쓰이는 동안 자리가 먼저 서고 보내기가 막힌다 — 글만 먼저 나가지 않는다', () => {
+    const key = attachmentSurfaceKey(TARGET);
+    const surface = renderHook(() => useAttachmentSurface(key));
+    const {onSend} = renderComposer();
+    fireEvent.changeText(screen.getByTestId('composer-input'), '이 화면 봐 주세요');
+    expect(screen.getByTestId('composer-paste-container').props.maxImages).toBe(20);
+
+    emitNativeStart({batch: 7, count: 2});
+    expect(screen.getAllByTestId('attachment-reading', {includeHiddenElements: true})).toHaveLength(2);
+    expect(screen.getByTestId('attachment-blocked')).toHaveTextContent(ko('attachments.sendBlock.uploading'));
+    // 쓰이는 몫도 남은 칸에서 빠진다: 이어서 붙여도 20개를 넘지 않는다.
+    expect(screen.getByTestId('composer-paste-container').props.maxImages).toBe(18);
+    fireEvent.press(screen.getByTestId('composer-send'));
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByTestId('composer-input').props.value).toBe('이 화면 봐 주세요');
+
+    emitNativePaste({
+      batch: 7,
+      files: [0, 1].map(index => ({uri: seedTempFile(`${PASTED_FILE_PREFIX}slow-${index}.png`), name: `${index}.png`, mime: 'image/png', sizeBytes: 128})),
+      totalCount: 2,
+      failedCount: 0,
+    });
+    expect(screen.queryByTestId('attachment-reading', {includeHiddenElements: true})).toBeNull();
+    expect(surface.result.current.drafts).toHaveLength(2);
+  });
+
+  it('파일로 쓰지 못하면 자리를 거두고 까닭을 말하며 글은 다시 보낼 수 있다', () => {
+    const {onSend} = renderComposer();
+    fireEvent.changeText(screen.getByTestId('composer-input'), '글은 남아요');
+    emitNativeStart({batch: 1, count: 1});
+    emitNativePaste({batch: 1, files: [], totalCount: 0, failedCount: 1});
+    expect(screen.queryByTestId('attachment-reading', {includeHiddenElements: true})).toBeNull();
+    expect(screen.getByTestId('attachment-picker-issue-unavailable')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('composer-send'));
+    expect(onSend).toHaveBeenCalledWith('글은 남아요');
+  });
+
+  it('쓰는 사이 다른 스레드로 옮겨 가도 그림은 붙인 칸의 초안으로 간다', () => {
+    const here = renderHook(() => useAttachmentSurface(attachmentSurfaceKey(TARGET)));
+    const there = renderHook(() => useAttachmentSurface(attachmentSurfaceKey(THREAD_TARGET)));
+    const props = {recipient: 'place', channelLabel: '일반', directory: DIRECTORY, onSend: jest.fn()} as const;
+    const {rerender} = render(<Composer {...props} attachmentTarget={TARGET} />);
+    emitNativeStart({batch: 3, count: 1});
+    rerender(<Composer {...props} attachmentTarget={THREAD_TARGET} />);
+    // 옮겨 간 칸은 막히지도, 남의 자리가 서지도 않는다.
+    expect(screen.queryByTestId('attachment-reading', {includeHiddenElements: true})).toBeNull();
+    emitNativePaste({
+      batch: 3,
+      files: [{uri: seedTempFile(`${PASTED_FILE_PREFIX}moved.png`), name: 'moved.png', mime: 'image/png', sizeBytes: 128}],
+      totalCount: 1,
+      failedCount: 0,
+    });
+    expect(here.result.current.drafts).toHaveLength(1);
+    expect(there.result.current.drafts).toHaveLength(0);
   });
 
   it('움직이는 그림(GIF)은 원본 형식(image/gif)과 크기 그대로 첨부된다', () => {

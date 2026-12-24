@@ -321,6 +321,14 @@ public enum MomoPasteClassifier {
       if let matchingUTI = findMatchingUTI(for: spec.type, in: rasterTypes),
          let data = board.data(forType: matchingUTI, itemIndex: itemIndex),
          !data.isEmpty {
+        // A photo copied as a `UIImage` carries PNG and JPEG of the same picture. The PNG is worth its
+        // size (about ten times the JPEG) only when it can hold transparency.
+        if spec.type == .png, !pngMayHoldTransparency(data),
+           let jpegUTI = findMatchingUTI(for: .jpeg, in: rasterTypes),
+           let jpeg = board.data(forType: jpegUTI, itemIndex: itemIndex),
+           !jpeg.isEmpty {
+          return .raw(data: jpeg, mime: "image/jpeg", fileExtension: "jpg")
+        }
         return .raw(data: data, mime: spec.mime, fileExtension: spec.fileExtension)
       }
     }
@@ -345,6 +353,28 @@ public enum MomoPasteClassifier {
     }
 
     return nil
+  }
+
+  /// `false` only when the PNG header proves the picture opaque: no alpha channel and no `tRNS` chunk before the pixels.
+  static func pngMayHoldTransparency(_ data: Data) -> Bool {
+    let bytes = [UInt8](data.prefix(256 * 1024))
+    let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+    guard bytes.count >= 33, Array(bytes[0..<8]) == signature,
+          Array(bytes[12..<16]) == Array("IHDR".utf8)
+    else {
+      return true
+    }
+    let colorType = bytes[25]
+    guard colorType == 0 || colorType == 2 || colorType == 3 else { return true }
+    var at = 33
+    while at + 8 <= bytes.count {
+      let kind = Array(bytes[(at + 4)..<(at + 8)])
+      if kind == Array("IDAT".utf8) { return false }
+      if kind == Array("tRNS".utf8) { return true }
+      let length = bytes[at..<(at + 4)].reduce(0) { $0 << 8 | Int($1) }
+      at += 12 + length
+    }
+    return true
   }
 
   private static func findMatchingUTI(for target: UTType, in types: [String]) -> String? {

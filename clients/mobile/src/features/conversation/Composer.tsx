@@ -131,7 +131,9 @@ import {
 } from '../attachments/draftStore';
 import {
   PasteInputContainer,
+  usePasteReadings,
   type PasteImagesEvent,
+  type PasteStartEvent,
 } from '../attachments/pasteInput';
 import {
   pickCamera,
@@ -1448,8 +1450,15 @@ export function Composer({
     [stableAttachmentTarget],
   );
   const attachmentSurface = useAttachmentSurface(attachmentKey);
-  const attachmentBlock = sendBlockReason(attachmentSurface.drafts);
-  const attachmentBlockKey = sendBlockKey(attachmentSurface.drafts);
+  // 붙인 그림이 파일로 쓰이는 동안에도 첨부가 오르는 중과 같이 보내기를 막는다(#6589): 안 그러면 글만 나간다.
+  const pasteReadings = usePasteReadings<AttachmentTarget>();
+  const pasteReading = pasteReadings.countFor(attachmentKey);
+  const attachmentBlock =
+    sendBlockReason(attachmentSurface.drafts) ??
+    (pasteReading > 0 ? 'uploading' : null);
+  const attachmentBlockKey =
+    sendBlockKey(attachmentSurface.drafts) ??
+    (pasteReading > 0 ? ATTACH_COPY.sendBlocked : null);
 
   // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 웹 입력칸 #5005 와 같은 규칙). 보낼 방은 첨부가 올라가는 방과
   // 같다(워크스페이스·채널, 스레드면 뿌리 메시지까지) — 이 입력창은 채널과 스레드가 함께 쓰고, 방을 모르면(첨부 대상이
@@ -1584,10 +1593,27 @@ export function Composer({
   );
 
   // 입력창 바로 붙여넣기(V1, #6589): 로컬 네이티브 모듈이 캐시에 저장한 그림을 V2 와 같은 공용 도우미로 넣는다.
+  const {begin: beginPasteReading, finish: finishPasteReading} = pasteReadings;
+  const pasteInputStart = useCallback(
+    (event: PasteStartEvent) => {
+      if (stableAttachmentTarget === null || attachmentKey === null) return;
+      setPasteOfflineNotice(false);
+      beginPasteReading(event.batch, {
+        key: attachmentKey,
+        target: stableAttachmentTarget,
+        count: event.count,
+      });
+    },
+    [attachmentKey, beginPasteReading, stableAttachmentTarget],
+  );
   const pasteInputImages = useCallback(
     (event: PasteImagesEvent) => {
       const rawFiles = Array.isArray(event.files) ? event.files : [];
-      if (stableAttachmentTarget === null || attachmentKey === null) {
+      // 쓰는 사이 입력창이 다른 스레드로 옮겨 갔어도 그림은 **붙인 칸**의 초안으로 간다.
+      const started = finishPasteReading(event.batch);
+      const key = started?.key ?? attachmentKey;
+      const target = started?.target ?? stableAttachmentTarget;
+      if (target === null || key === null) {
         for (const item of rawFiles) {
           if (typeof item?.uri === 'string' && item.uri !== '') {
             discardTemporaryFile({
@@ -1615,21 +1641,19 @@ export function Composer({
       }
 
       if (offline === true || event.refused === 'offline') {
-        attachPastedFiles(attachmentKey, stableAttachmentTarget, validFiles, {
-          offline: true,
-        });
-        setPasteOfflineNotice(true);
+        attachPastedFiles(key, target, validFiles, {offline: true});
+        if (key === attachmentKey) setPasteOfflineNotice(true);
         return;
       }
 
-      setPasteOfflineNotice(false);
+      if (key === attachmentKey) setPasteOfflineNotice(false);
       const skipped = Math.max(0, (event.totalCount ?? rawFiles.length) - rawFiles.length);
-      attachPastedFiles(attachmentKey, stableAttachmentTarget, validFiles, {
+      attachPastedFiles(key, target, validFiles, {
         totalCount: validFiles.length + skipped,
         failedCount: (event.failedCount ?? 0) + invalidCount,
       });
     },
-    [attachmentKey, offline, stableAttachmentTarget],
+    [attachmentKey, finishPasteReading, offline, stableAttachmentTarget],
   );
 
   // 초안 자리도 거울로 든다. 위와 같은 이유다 — `draftKey` 를 `onChangeText` 의
@@ -3015,6 +3039,7 @@ export function Composer({
           drafts={attachmentSurface.drafts}
           pickerIssue={attachmentSurface.pickerIssue}
           rejected={attachmentSurface.rejected}
+          reading={pasteReading}
           pasteNotice={
             pasteOfflineNotice
               ? formatMessage(CONNECTION_KEYS.uploadFailedOffline)
@@ -3085,8 +3110,11 @@ export function Composer({
           offline={offline === true}
           maxImages={Math.max(
             0,
-            MAX_ATTACHMENTS_PER_MESSAGE - attachmentSurface.drafts.length,
+            MAX_ATTACHMENTS_PER_MESSAGE -
+              attachmentSurface.drafts.length -
+              pasteReading,
           )}
+          onPasteStart={pasteInputStart}
           onPasteImages={pasteInputImages}>
         <TextInput
           ref={inputRef}

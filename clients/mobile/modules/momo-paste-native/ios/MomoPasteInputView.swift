@@ -1,7 +1,6 @@
 import ExpoModulesCore
 import ObjectiveC.runtime
 import UIKit
-import UniformTypeIdentifiers
 
 // =============================================================================
 // MomoPasteInputView — composer-scoped iOS image paste wrapper (#6589, 9 V1).
@@ -20,6 +19,14 @@ import UniformTypeIdentifiers
 //     copied `Data` bytes are written to `Caches/oort-pasted-*` on a background
 //     queue without touching `UIPasteboard` again.
 //
+// ## Drag and drop stays stock
+//   The text view's `pasteConfiguration` is never touched. UIKit also asks it what a drop may carry, so
+//   widening it made the composer refuse dragged links and swallow dragged images.
+//
+// ## One start, one finish
+//   Writing the files takes a moment, so an accepted paste first sends `onPasteStart` (batch, count) and then
+//   exactly one `onPasteImages` with the same batch. The screen holds a place and blocks sending in between.
+//
 // ## Instance scoping
 //   `RCTUITextView` is swizzled once on its own class (never on `UITextView`
 //   globally). Every hooked call checks a weak associated host reference AND
@@ -28,6 +35,7 @@ import UniformTypeIdentifiers
 // =============================================================================
 
 public final class MomoPasteInputView: ExpoView {
+  let onPasteStart = EventDispatcher()
   let onPasteImages = EventDispatcher()
 
   var isPasteEnabled: Bool = true {
@@ -45,9 +53,7 @@ public final class MomoPasteInputView: ExpoView {
   var maxImages: Int = 20
 
   private weak var attachedTextView: UITextView?
-  private var savedPasteConfiguration: UIPasteConfiguration?
-  private var savedPasteConfigRecorded = false
-  private var isSwappingPasteConfig = false
+  private var lastBatch = 0
 
   private static let writerQueue = DispatchQueue(
     label: "app.momo.ios.paste-writer",
@@ -56,22 +62,6 @@ public final class MomoPasteInputView: ExpoView {
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
-  }
-
-  deinit {
-    let textView = attachedTextView
-    let savedConfig = savedPasteConfiguration
-    let hadSavedConfig = savedPasteConfigRecorded
-    if let textView {
-      MainActor.assumeIsolated {
-        MomoPasteTextViewHook.detach(
-          from: textView,
-          owner: self,
-          restorePasteConfiguration: hadSavedConfig ? savedConfig : nil,
-          shouldRestoreConfig: hadSavedConfig
-        )
-      }
-    }
   }
 
   public override func didAddSubview(_ subview: UIView) {
@@ -117,37 +107,14 @@ public final class MomoPasteInputView: ExpoView {
       return
     }
     MomoPasteTextViewHook.installIfNeeded(for: textView)
-    savedPasteConfiguration = textView.pasteConfiguration
-    savedPasteConfigRecorded = true
-    applyImagePasteConfiguration(to: textView)
     MomoPasteTextViewHook.attach(host: self, to: textView)
     attachedTextView = textView
   }
 
   private func detachAttachedTextView() {
     guard let textView = attachedTextView else { return }
-    MomoPasteTextViewHook.detach(
-      from: textView,
-      owner: self,
-      restorePasteConfiguration: savedPasteConfiguration,
-      shouldRestoreConfig: savedPasteConfigRecorded
-    )
+    MomoPasteTextViewHook.detach(from: textView, owner: self)
     attachedTextView = nil
-    savedPasteConfiguration = nil
-    savedPasteConfigRecorded = false
-  }
-
-  private func applyImagePasteConfiguration(to textView: UITextView) {
-    var types = textView.pasteConfiguration?.acceptableTypeIdentifiers ?? []
-    let required = [
-      UTType.utf8PlainText.identifier,
-      UTType.plainText.identifier,
-      UTType.image.identifier,
-    ]
-    for uti in required where !types.contains(uti) {
-      types.append(uti)
-    }
-    textView.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: types)
   }
 
   private func findDescendantTextView(in root: UIView) -> UITextView? {
@@ -201,7 +168,7 @@ public final class MomoPasteInputView: ExpoView {
     // Fast path: plain-text-only (or empty) clipboard — zero content reads here,
     // delegate immediately to stock RCTUITextView.paste(_:).
     guard board.hasImages else {
-      callOriginalWithRestoredPasteConfig(on: textView, callOriginalPaste: callOriginalPaste)
+      callOriginalPaste()
       return
     }
 
@@ -228,7 +195,7 @@ public final class MomoPasteInputView: ExpoView {
 
     switch classification {
     case .passThroughText:
-      callOriginalWithRestoredPasteConfig(on: textView, callOriginalPaste: callOriginalPaste)
+      callOriginalPaste()
 
     case .refusedOffline:
       onPasteImages([
@@ -254,6 +221,10 @@ public final class MomoPasteInputView: ExpoView {
       ).first ?? FileManager.default.temporaryDirectory
       let now = Date()
 
+      lastBatch += 1
+      let batch = lastBatch
+      onPasteStart(["batch": batch, "count": payloads.count])
+
       // All bytes are now plain `Data` in memory — `UIPasteboard` is never
       // accessed off the main thread or after `paste(_:)` returns.
       Self.writerQueue.async { [weak self] in
@@ -267,6 +238,14 @@ public final class MomoPasteInputView: ExpoView {
         DispatchQueue.main.async {
           guard let self, self.window != nil, self.isPasteEnabled else {
             MomoPasteFileWriter.removeTemporaryFiles(result.files)
+            // The view can outlive its window for a while. Close the batch so the screen never keeps
+            // a place (and a blocked send button) for files that are not coming.
+            self?.onPasteImages([
+              "batch": batch,
+              "files": [],
+              "totalCount": 0,
+              "failedCount": payloads.count,
+            ])
             return
           }
           let fileDicts: [[String: Any]] = result.files.map { file in
@@ -278,6 +257,7 @@ public final class MomoPasteInputView: ExpoView {
             ]
           }
           self.onPasteImages([
+            "batch": batch,
             "files": fileDicts,
             "totalCount": result.files.count + skippedForLimit,
             "failedCount": totalFailed,
@@ -285,24 +265,6 @@ public final class MomoPasteInputView: ExpoView {
         }
       }
     }
-  }
-
-  private func callOriginalWithRestoredPasteConfig(
-    on textView: UITextView,
-    callOriginalPaste: () -> Void
-  ) {
-    guard savedPasteConfigRecorded, !isSwappingPasteConfig else {
-      callOriginalPaste()
-      return
-    }
-    let activeConfig = textView.pasteConfiguration
-    isSwappingPasteConfig = true
-    textView.pasteConfiguration = savedPasteConfiguration
-    defer {
-      textView.pasteConfiguration = activeConfig
-      isSwappingPasteConfig = false
-    }
-    callOriginalPaste()
   }
 
   private func isContextMenuHidden(on textView: UITextView) -> Bool {
@@ -472,12 +434,7 @@ private enum MomoPasteTextViewHook {
     )
   }
 
-  static func detach(
-    from textView: UITextView,
-    owner: MomoPasteInputView,
-    restorePasteConfiguration: UIPasteConfiguration?,
-    shouldRestoreConfig: Bool
-  ) {
+  static func detach(from textView: UITextView, owner: MomoPasteInputView) {
     if let box = objc_getAssociatedObject(textView, &hostAssocKey) as? MomoWeakPasteHostBox,
        box.host === owner {
       objc_setAssociatedObject(
@@ -486,9 +443,6 @@ private enum MomoPasteTextViewHook {
         nil,
         .OBJC_ASSOCIATION_RETAIN_NONATOMIC
       )
-      if shouldRestoreConfig {
-        textView.pasteConfiguration = restorePasteConfiguration
-      }
     }
   }
 

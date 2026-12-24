@@ -13,7 +13,7 @@ public class MomoPasteNativeModule: Module {
     Name("MomoPasteNative")
 
     View(MomoPasteInputView.self) {
-      Events("onPasteImages")
+      Events("onPasteStart", "onPasteImages")
 
       Prop("enabled") { (view: MomoPasteInputView, enabled: Bool) in
         view.isPasteEnabled = enabled
