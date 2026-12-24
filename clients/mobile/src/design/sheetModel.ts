@@ -1,4 +1,5 @@
-import {SHEET, type Palette} from './tokens';
+import {estimateTextWidth} from './textEstimate';
+import {font, SHEET, space, type Palette} from './tokens';
 
 // =============================================================================
 // 시트의 규칙 — **판정만**. 배선은 `PageSheet.tsx`·`sheetParts.tsx` 다 (#4318).
@@ -434,6 +435,30 @@ export function circleLook(color: Palette): {fill: string; ring: string} {
   return color.mode === 'dark'
     ? {fill: color.surfaceMuted, ring: color.glassLine}
     : {fill: color.surface, ring: 'transparent'};
+}
+
+// ---- 판 안의 확인 단추 (#8126) -----------------------------------------------
+
+/** 꾹 누르기 메뉴의 폭(글자 배율 1). 메뉴(`PRESS_MENU`)와 그 안에 서는 확인이 같은 값을 읽는다. */
+export const MENU_PANEL_WIDTH = 226;
+
+/** 단추 안쪽 좌우 여백과 테두리(`sheetParts` 의 `secondary` · `destructive`). */
+const MENU_BUTTON_PAD = 2 * (space.sm + 1);
+
+export type MenuPairLayout = 'halves' | 'natural' | 'stacked';
+
+/**
+ * 판 안의 두 단추가 서는 꼴. 반쪽 칸에 두 말이 다 한 줄로 들어가면 `halves`, 한쪽 말이 길어도 나란히 들어가면 제 폭대로 `natural`,
+ * 그것도 모자라면 위아래로 `stacked` 다. 영어 「Leave channel」은 반쪽 칸에서 두 줄로 접혔고, 프랑스어는 나란히 서지도 못한다.
+ * 진행 중의 낱말까지 함께 재서, 누른 뒤에 꼴이 바뀌지 않는다.
+ */
+export function menuPairLayout(cancel: string, confirms: readonly string[]): MenuPairLayout {
+  const room = MENU_PANEL_WIDTH - 2 * space.md - space.sm;
+  const width = (label: string) => estimateTextWidth(label, font.label, 1) + MENU_BUTTON_PAD;
+  const first = width(cancel);
+  const last = Math.max(...confirms.map(width));
+  if (Math.max(first, last) <= room / 2) return 'halves';
+  return first + last <= room ? 'natural' : 'stacked';
 }
 
 /** 묶음 카드의 가장자리. 라이트는 채움 차이로 충분하고, 다크는 그림자가 없으니 가는 선(`border`)이 가른다. */

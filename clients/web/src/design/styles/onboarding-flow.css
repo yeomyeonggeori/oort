@@ -134,8 +134,8 @@
   min-inline-size: 0;
   padding: var(--spacing-1) var(--spacing-3) var(--spacing-1) var(--spacing-2);
   border-radius: 999px;
-  background-color: var(--surface);
-  box-shadow: var(--shadow-sm);
+  /* 눌리지 않는 꼬리표는 채움만(ADR-0189 증보 9). 흰 면에 그림자를 두면 보조 단추로 보였다. */
+  background-color: var(--muted-soft);
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
   font-weight: 500;

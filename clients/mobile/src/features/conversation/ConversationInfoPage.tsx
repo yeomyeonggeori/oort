@@ -26,7 +26,7 @@ import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICON_SIZE, HOME_ICONS, MENU_ICONS} from
 import {BackCircle} from '../../design/SheetChrome';
 import {GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../../design/tokens';
+import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {AttachmentViewer, type AttachmentViewerItemMeta} from '../attachments/AttachmentViewer';
@@ -55,6 +55,7 @@ import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
 import {useOnline} from '../inbox/useOnline';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
+import {CONV, headRow} from './convDesign';
 import type {ChannelLeaveStep, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
 import {MoreMenu, useActionRows, type MenuOrigin} from './MoreMenu';
@@ -638,6 +639,7 @@ function InfoBody({
         <View style={styles.bar} testID="conversation-info-header">
           {/* 이 페이지는 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이다(`phone-sheets.md` §3). 이름은 어디로 가는지 말한다. */}
           <BackCircle
+            page
             label={formatMessage('chat.info.back')}
             onPress={goBack}
             // 1:1 나가기 요청이 가는 동안은 돌아가지 않는다(요청은 이미 나갔다) — 흐리고 잠김으로 읽힌다(#5903).
@@ -871,17 +873,11 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: SAFE_GUTTER,
       gap: space.lg,
     },
-    // 머리 줄 — 공용 페이지 머리와 같은 높이 · 같은 여백이고, 가운데 이름만 내려 읽을 때 선다.
-    bar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      minHeight: SHEET.headerRow,
-      paddingHorizontal: SAFE_GUTTER,
-      gap: space.sm,
-    },
+    // 머리 줄 — 밑에 있는 대화의 머리와 같은 줄이라, 들어오고 나갈 때 뒤로 단추가 제자리다. 가운데 이름만 내려 읽을 때 선다.
+    bar: headRow,
     barWho: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm},
     barName: {flexShrink: 1, fontSize: font.heading, fontWeight: '600', color: color.text},
-    barEnd: {width: SHEET.circle},
+    barEnd: {width: CONV.circle},
     // 붙어 있는 동안 밑으로 지나가는 사진이 비치지 않게 바닥색으로 채운다.
     mediaTitle: {
       backgroundColor: color.bg,

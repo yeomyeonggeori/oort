@@ -369,7 +369,7 @@ function AskAgent({
   if (rail === null) return <span className={box}>{face}</span>;
   return (
     <RailAgentsPopover rail={rail} directory={directory} channelId={channelId}>
-      <Button type="button" variant="ghost" data-testid="composer-ask-agent" className={cn(box, "justify-start rounded-sm px-0")}>
+      <Button type="button" variant="ghost" data-narrow-face="" data-testid="composer-ask-agent" className={cn(box, "justify-start rounded-sm px-0")}>
         {face}
       </Button>
     </RailAgentsPopover>

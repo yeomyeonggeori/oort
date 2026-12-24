@@ -1448,10 +1448,10 @@
   font-size: var(--text-code);
   line-height: var(--text-code--line-height);
 }
-/* 폰 폭에서 44로 커진 두 글자 단추가 동그라미가 되지 않게 폭을 준다. */
+/* 폰 폭에서 44로 커진 두 글자 단추가 동그라미가 되지 않게 폭을 준다. 좁은 칸에서 얼굴만 남는 단추(`data-narrow-face`)는 글자가 없어 44로 둔다. */
 @utility button-width-floor {
   @media (width < 600px) {
-    &.tap-target {
+    &.tap-target:not([data-narrow-face]) {
       min-inline-size: calc(var(--tap-target) * 1.5);
     }
   }
