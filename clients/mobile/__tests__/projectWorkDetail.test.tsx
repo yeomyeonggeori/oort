@@ -31,7 +31,7 @@ const label = (id: string) => String(screen.getByTestId(id).props.accessibilityL
 /** 묻는 단추가 누름을 받기 시작할 때까지. */
 const arm = () => settle(CONFIRM_ARM_MS);
 async function open(state: WorkWorld, ready = 'work-item-heading', number = 12) {
-  const shell = openShell(state, {myWork: true, workItem: {number}});
+  const shell = openShell(state, {tab: 'work', workItem: {number}});
   await waitFor(() => expect(has(ready)).toBe(true));
   return shell;
 }

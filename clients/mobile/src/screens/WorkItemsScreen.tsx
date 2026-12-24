@@ -6,25 +6,26 @@ import {idKey} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useMemo} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
-import {EmptyState, ErrorState, FailureBanner, LoadingState, NoticeBlock, Screen} from '../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, EmptyState, ErrorState, FailureBanner, LoadingState, NoticeBlock, Screen} from '../design/atoms';
 import {FeedListRow, FeedSectionHeader, FeedWell, type FeedLeadSpec} from '../design/feedRowParts';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
-import {PageHeader} from '../design/SheetChrome';
 import {useStyles} from '../design/theme';
-import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
+import {FEED_ROW, font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {useOnline} from '../features/inbox/useOnline';
 import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
-import {useMyWork, useProjectList} from '../features/workItems/useWorkItems';
+import {useMyWork, useMyWorkOnReturn, useProjectList} from '../features/workItems/useWorkItems';
 import {useWorkWords} from '../features/workItems/useWorkWords';
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useNow} from '../lib/useNow';
 import {useSession} from '../session/useSession';
+import {useTabBarClearance} from '../shell/ShellChrome';
 import {queryFailureDetail} from './SidebarScreen';
 
 // =============================================================================
 // 「내 업무」 (#8202, owner 2026-12-24 확정 시안 B). 응답 필요 · 하고 있음 · 기다림. 비면 묶음째 서지 않는다.
+// 하단 줄의 한 탭이다(#8126): 머리는 인박스와 같은 큰 제목이고, 업무 하나와 그 대화는 이 위에 층으로 선다.
 //
 // 어느 묶음인지와 지금의 말은 코어가 정한다(`groupMyWork` · `nowSays`): 내가 답할 차례인지는 서버의 `now.yourTurn`이다. 채널에서 만든 업무도 섞여 선다.
 // 시각은 「응답 필요」에만 있다: 내 확인을 언제 부탁받았는지만 서버가 준다.
@@ -36,9 +37,8 @@ const LEAD: Record<MyWorkGroup, FeedLeadSpec> = {
   waiting: {kind: 'tile', icon: 'workWaiting', tone: 'neutral'},
 };
 
-export default function WorkItemsScreen({active, onBack, onOpenItem}: {
+export default function WorkItemsScreen({active, onOpenItem}: {
   active: boolean;
-  onBack: () => void;
   onOpenItem: (number: number) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -46,8 +46,10 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
   const online = useOnline();
   const formatMessage = useFormatMessage();
   const nowMs = useNow();
+  const clearance = useTabBarClearance();
   const work = useMyWork({polls: active});
   const projects = useProjectList();
+  useMyWorkOnReturn(active);
   const confirmations = useWorkConfirmations();
   const {directory} = useDirectory(workspaceId);
   const channels = useChannels(workspaceId).groups.channels;
@@ -116,7 +118,7 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
       <ScrollView
         refreshControl={refreshControl}
         {...scrollProps}
-        contentContainerStyle={[styles.list, PULL_FILL]}
+        contentContainerStyle={[{paddingBottom: space.lg + clearance}, PULL_FILL]}
         testID="work-items-list">
         {groups.map(({key, items}) => {
           const name = formatMessage(WORK_STATE_KEY[key]);
@@ -133,12 +135,16 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
 
   return (
     <Screen onCanvas>
-      <View onLayout={onHeaderLayout}>
-        <PageHeader
-          title={formatMessage('mobile.home.myWork')}
-          titleTestID="work-items-title"
-          back={{label: formatMessage('chat.header.back'), onPress: onBack, testID: 'work-items-back'}}
-        />
+      <View style={styles.header} onLayout={onHeaderLayout}>
+        <Text
+          accessibilityRole="header"
+          ellipsizeMode="tail"
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          numberOfLines={1}
+          style={styles.largeTitle}
+          testID="work-items-title">
+          {formatMessage('mobile.home.myWork')}
+        </Text>
       </View>
       <TopBandSpacer />
       {!online && known ? (
@@ -155,9 +161,11 @@ export default function WorkItemsScreen({active, onBack, onOpenItem}: {
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    // 인박스의 머리와 같은 자리 · 같은 글자다.
+    header: {flexDirection: 'row', alignItems: 'center', paddingTop: space.sm, paddingHorizontal: FEED_ROW.padX, minHeight: SHEET.headerRow},
+    largeTitle: {flex: 1, minWidth: 0, fontSize: font.display, lineHeight: line.display, fontWeight: '700', letterSpacing: FEED_ROW.largeTitleTracking, color: color.text},
     banner: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
     body: {flex: 1},
-    list: {paddingBottom: space.xl * 2},
     // 지금의 말은 어느 묶음에서나 또렷하다. 흐려지는 것은 읽은 알림의 규칙이다.
     says: {fontSize: font.label, lineHeight: line.label, color: color.text},
   });

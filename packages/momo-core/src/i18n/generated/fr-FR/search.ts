@@ -183,24 +183,6 @@ export const catalog: MessageCatalog = {
       "value": "Rechercher dans le fil"
     }
   ],
-  "search.header.title": [
-    {
-      "type": 0,
-      "value": "Rechercher"
-    }
-  ],
-  "search.kind.reset": [
-    {
-      "type": 0,
-      "value": "Réinitialiser"
-    }
-  ],
-  "search.kind.resetLabel": [
-    {
-      "type": 0,
-      "value": "Effacer tous les filtres de recherche"
-    }
-  ],
   "search.palette.conversation": [
     {
       "type": 0,

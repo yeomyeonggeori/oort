@@ -14,7 +14,7 @@ name: pass-notify-primer
 # (or uninstall the app).
 - extendedWaitUntil:
     visible:
-      id: "notify-primer-continue|phone-finish-start|sidebar-list"
+      id: "notify-primer-continue|phone-finish-start|home-list|sidebar-list"
     timeout: 60000
 - runFlow:
     when:

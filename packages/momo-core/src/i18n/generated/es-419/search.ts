@@ -187,24 +187,6 @@ export const catalog: MessageCatalog = {
       "value": "Buscar en el hilo"
     }
   ],
-  "search.header.title": [
-    {
-      "type": 0,
-      "value": "Buscar"
-    }
-  ],
-  "search.kind.reset": [
-    {
-      "type": 0,
-      "value": "Restablecer"
-    }
-  ],
-  "search.kind.resetLabel": [
-    {
-      "type": 0,
-      "value": "Borrar todos los filtros de búsqueda"
-    }
-  ],
   "search.palette.conversation": [
     {
       "type": 0,

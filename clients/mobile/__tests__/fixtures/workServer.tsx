@@ -41,6 +41,9 @@ export interface WorkWorld {
   views: string[];
   /** 길의 끝(`/steps` …) → 그 읽기의 실패. */
   broken: Record<string, number>;
+  /** 이 끝을 가진 읽기는 `release` 를 부를 때까지 답하지 않는다. */
+  hold?: string;
+  release?: () => void;
   /** 쓰기의 답을 갈음한다. */
   answer?: (write: Write) => Response | Promise<Response> | undefined;
   writes: Write[];
@@ -173,11 +176,13 @@ function read(state: WorkWorld, url: URL): Response {
 }
 
 export function serve(state: WorkWorld): jest.Mock {
+  const gate = new Promise<void>(resolve => { state.release = resolve; });
   return installFetch(async (address, init) => {
     const url = new URL(address);
     const method = init?.method ?? 'GET';
     if (method === 'GET' || !url.pathname.includes('/work-items')) {
       state.reads.push(url.pathname + url.search);
+      if (state.hold !== undefined && url.pathname.endsWith(state.hold)) await gate;
       return read(state, url);
     }
     const write: Write = {method, path: url.pathname, body: init?.body ? (JSON.parse(String(init.body)) as Wire) : null};

@@ -116,7 +116,8 @@ export function useLongPress({
 }: {
   /** 이 행에 열 것이 있는가. 없으면 무장 자체를 하지 않는다(코어 규칙). */
   enabled: boolean;
-  onFire: () => void;
+  /** `from` 은 손가락이 처음 닿은 자리(창 좌표)다. */
+  onFire: (from: {x: number; y: number}) => void;
   /** 탭도 밀기도 아닌 누름이 시작됐다(`true`) · 끝났거나 메뉴로 이어졌다(`false`). */
   onHold?: (holding: boolean) => void;
   /** 메뉴가 서 있는 동안 메뉴가 꽂아 두는 받는 곳. */
@@ -208,12 +209,13 @@ export function useLongPress({
     // 2겹. 타이머는 플랫폼이 울렸지만, 그 사이에 손가락이 10px 넘게 움직였다면
     // `pressStep` 이 이미 무장을 풀어 두었다 — 그러면 이것은 고르는 손가락이
     // 아니라 읽는 손가락이므로 아무 일도 일어나지 않는다.
-    if (stateRef.current.origin === null) return;
+    const from = stateRef.current.origin;
+    if (from === null) return;
     step({kind: 'fire'});
     firedRef.current = true;
     dragging.current = true;
     hold(false);
-    onFireRef.current();
+    onFireRef.current(from);
   }, [step, hold]);
 
   const consumeTap = useCallback(() => {

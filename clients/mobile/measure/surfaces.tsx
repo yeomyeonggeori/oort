@@ -5055,8 +5055,16 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <Shell />
         </RealtimeContext.Provider>
       );
-    // #8126: 첫 화면 2판(마지막 글이 있는 서버).
+    // #8126: 홈의 두 칸(마지막 글이 있는 서버). 이름마다의 판은 `homeLatest.ts` 머리에 있다.
     case 'shell-latest':
+    case 'shell-latest-day':
+    case 'shell-latest-one':
+    case 'shell-latest-late':
+    case 'shell-latest-pins':
+    case 'shell-latest-many':
+    case 'shell-latest-new':
+    case 'shell-latest-nowork':
+    case 'shell-latest-old':
     case 'shell-latest-live':
     case 'shell-latest-few':
     case 'shell-latest-read':
@@ -5073,7 +5081,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           </RealtimeContext.Provider>
         </MobileLocaleProvider>
       );
-    // #8202: 「내 업무」. 홈의 입구를 눌러 들어간다. `-360`은 같은 셸을 폭 360 안에 세우고, `-en`은 영어다.
+    // #8202: 「내 업무」. 하단 줄의 제 칸을 눌러 들어간다. `-360`은 같은 셸을 폭 360 안에 세우고, `-en`은 영어다.
     case 'shell-latest-work':
     case 'shell-latest-work-off':
     case 'shell-latest-work-empty':
@@ -7617,6 +7625,8 @@ function seedDevTools(surface: string): void {
 }
 
 function seedShell(surface: string): void {
+  // 마지막 글에 답하는 가짜 서버는 `shell-latest` 표면에만 있다. 다른 표면은 답이 오지 않아 홈이 기다리기만 하므로 스위치를 끈다(#8126).
+  LATEST_HOME.on = surface.startsWith('shell-latest') && !surface.includes('-off');
   // 셸은 명시적으로 켜진 질의(인박스·에이전트 레일)도 세운다. 서버가 없는 하네스에서
   // 그 요청이 실패하면 세션 만료로 읽혀 캐시가 통째로 지워지고(`useSession` 의
   // 로그아웃 경로), 씨앗이 사라진 빈 목록이 찍힌다. 하네스는 데이터를 받지 않으므로
@@ -7770,15 +7780,15 @@ function seedShell(surface: string): void {
   }
 
   if (surface.startsWith('shell-latest')) {
-    LATEST_HOME.on = !surface.includes('-off');
     seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
     if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
     if (!LATEST_HOME.on) {
       const asked = Date.now() - 5 * 3_600_000;
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
     }
-    markAgentWorking({memberId: 'a-route', channelId: 'ch-ship', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
-    if (!surface.endsWith('-few')) markAgentWorking({memberId: 'a-recipe', channelId: 'ch-recipe', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    const busy: [string, string][] = surface.endsWith('-day') ? [['a-recipe', 'dm-recipe']]
+      : surface.endsWith('-new') ? [] : [['a-route', 'ch-ship'], ...(surface.endsWith('-few') ? [] : [['a-recipe', 'ch-recipe'], ['a-recipe', 'dm-recipe']] as [string, string][])];
+    for (const [memberId, channelId] of busy) markAgentWorking({memberId, channelId, state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
     forceNetwork(true);
     return;
   }

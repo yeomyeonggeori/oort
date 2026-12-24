@@ -26,9 +26,8 @@ import {
   REACTION_SPRING,
   REACTION_SPRING_REST,
 } from '../../design/motion';
-import {LiftedPressable} from '../../design/LiftedPress';
 import {usePalette, useStyles} from '../../design/theme';
-import {DISABLED_OPACITY, ds2Radius, font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DISABLED_OPACITY, ds2Radius, font, homeLook, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {keyboardPaneLift} from './ConversationLayout';
@@ -87,13 +86,13 @@ export interface PressMenuProps {
   dismissLabel: string;
   dragRef?: MutableRefObject<PressDragSink | null>;
   onLifted?: (lifted: boolean) => void;
-  /** 떠 있는 것이 누른 것의 사본이 아니라 새로 선 카드(홈의 미리 보기)다: 작은 데서 나타나고, 누르면 이 일을 한다. */
-  heldPress?: {label: string; run: (menu: PressMenuControl) => void};
   /**
    * 누른 것이 목록의 글이 아니다(머리의 ⋮ · 홈의 줄 · 동그란 단추). 자리를 잰 그대로 쓴다: 글 줄의 안팎 여백을 빼지 않고, 대화 판처럼 자판만큼
    * 올라가 있지도 않다.
    */
   exact?: boolean;
+  /** 메뉴의 바탕을 한 단 올린다(새 홈). 밤에 누른 줄보다 밝아 메뉴가 줄과 갈린다. 낮에는 같은 색이다. */
+  raised?: boolean;
   /** 요청이 이미 나가 되돌릴 수 없는 동안 — 바탕 · escape 로 닫히지 않는다. */
   locked?: boolean;
   /** 주인이 닫으려 한다. 닫는 움직임이 끝나면 `onClose` 를 부른다. */
@@ -112,7 +111,7 @@ export function PressMenu({testID, ...stage}: PressMenuProps): React.JSX.Element
 }
 
 function Stage({
-  anchor, end, start, held, strip, view, width: menuWidth = PRESS_MENU.width, estimate, children, accessibilityLabel, dismissLabel, dragRef, onLifted, heldPress, exact = false, locked = false, closing = false, backdropTestID = 'sheet-backdrop', onClose, lower,
+  anchor, end, start, held, strip, view, width: menuWidth = PRESS_MENU.width, estimate, children, accessibilityLabel, dismissLabel, dragRef, onLifted, exact = false, raised = false, locked = false, closing = false, backdropTestID = 'sheet-backdrop', onClose, lower,
 }: Omit<PressMenuProps, 'testID'> & {lower: (run: () => void) => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
@@ -303,28 +302,18 @@ function Stage({
         <PressBackdrop amount={blur} label={dismissLabel} locked={locked} onPress={dismiss} testID={backdropTestID} />
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, {transform: [{translateY: shift}]}]}>
           {anchor === null ? null : (
-            <LiftedPressable
-              disabled={heldPress === undefined}
-              pointerEvents={heldPress === undefined ? 'none' : 'auto'}
-              accessible={heldPress !== undefined}
-              accessibilityRole={heldPress === undefined ? undefined : 'button'}
-              accessibilityLabel={heldPress?.label}
-              accessibilityElementsHidden={heldPress === undefined}
-              importantForAccessibility={heldPress === undefined ? 'no-hide-descendants' : 'yes'}
-              onPress={() => heldPress?.run(control)}
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
               style={[styles.held, {top: place.frame.top, height: place.frame.height, left: row.x - ROW_FACE.outer, width: row.width + 2 * ROW_FACE.outer}, cut && styles.cut]}
               testID="held-message">
-              <Animated.View
-                style={{
-                  marginTop: place.inset,
-                  opacity: heldPress === undefined ? 1 : open.interpolate({inputRange: [0, 0.5, 1], outputRange: [0, 1, 1]}),
-                  transform: [{scale: open.interpolate({inputRange: [0, 1], outputRange: [heldPress === undefined ? HELD_FROM : CARD_FROM, 1]})}],
-                }}>
+              <Animated.View style={{marginTop: place.inset, transform: [{scale: open.interpolate({inputRange: [0, 1], outputRange: [HELD_FROM, 1]})}]}}>
                 <HeldMessageContext.Provider value>
                   <FrozenBubbleFlow top={row.y}>{held}</FrozenBubbleFlow>
                 </HeldMessageContext.Provider>
               </Animated.View>
-            </LiftedPressable>
+            </View>
           )}
           <Animated.View
             pointerEvents="box-none"
@@ -334,7 +323,7 @@ function Stage({
               place.side === 'below' ? {top: place.menuEdge} : {bottom: height - place.menuEdge},
               growFrom(open, 0.3, menuWidth, boxHeight, end ? 0.9 : 0.1, place.side === 'below' ? 0 : 1),
             ]}>
-            <Animated.View style={[styles.menu, {height: box}]} testID="press-menu">
+            <Animated.View style={[styles.menu, raised && styles.menuRaised, {height: box}]} testID="press-menu">
               <View style={styles.clip}>
                 <ScrollView
                   ref={scrollRef}
@@ -396,8 +385,6 @@ function noop(): void {}
 
 /** 누르던 글이 눌린 크기에서 제 크기로 돌아온다. */
 const HELD_FROM = 0.965;
-/** 새로 서는 카드는 더 작은 데서 자란다. */
-const CARD_FROM = 0.86;
 function Glyph({icon, danger = false}: {icon: ConvIconName; danger?: boolean}): React.JSX.Element {
   const palette = usePalette();
   return (
@@ -504,6 +491,7 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
       boxShadow: color.elevationFloat,
     },
+    menuRaised: {backgroundColor: homeLook(color).lift},
     clip: {flex: 1, overflow: 'hidden', borderRadius: ds2Radius.card},
     caption: {paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xs},
     when: {flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs},

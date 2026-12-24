@@ -345,12 +345,6 @@ export const catalog: MessageCatalog = {
       "value": "사람"
     }
   ],
-  "search.header.title": [
-    {
-      "type": 0,
-      "value": "검색"
-    }
-  ],
   "search.hint.shortQuery": [
     {
       "type": 2,
@@ -380,12 +374,6 @@ export const catalog: MessageCatalog = {
       "value": "사람·채널·메시지 찾기"
     }
   ],
-  "search.kind.all": [
-    {
-      "type": 0,
-      "value": "전체"
-    }
-  ],
   "search.kind.channels": [
     {
       "type": 0,
@@ -408,18 +396,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사람"
-    }
-  ],
-  "search.kind.reset": [
-    {
-      "type": 0,
-      "value": "초기화"
-    }
-  ],
-  "search.kind.resetLabel": [
-    {
-      "type": 0,
-      "value": "검색 조건 모두 지우기"
     }
   ],
   "search.noResults.channelNamed": [

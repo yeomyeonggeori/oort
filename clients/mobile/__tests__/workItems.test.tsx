@@ -6,7 +6,7 @@ import '../src/boot/coreHost';
 import {connect, flow, item, MOA, openShell, PROJECT, world, type WorkWorld} from './fixtures/workServer';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS, settle} from './testkit';
 
-// 「내 업무」 목록 (#8202, 확정 시안 B): 응답 필요 · 하고 있음 · 기다림. 가짜는 서버의 답뿐이다.
+// 「내 업무」 목록 (#8202, 확정 시안 B): 응답 필요 · 하고 있음 · 기다림. 하단 줄의 탭이다(#8126). 가짜는 서버의 답뿐이다.
 
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 beforeEach(() => installAppClock());
@@ -25,7 +25,7 @@ const mixed = () => [
   item(4, {title: '회의록 정리', projectId: undefined, homeChannelId: 'ch-1', openStatus: 'open', flow: undefined, now: now({stageName: undefined})}),
 ];
 async function openList(state: WorkWorld, ready = 'work-items-list') {
-  const shell = openShell(state, {myWork: true});
+  const shell = openShell(state, {tab: 'work'});
   await waitFor(() => expect(screen.getByTestId(ready)).toBeTruthy());
   return shell;
 }
@@ -117,7 +117,7 @@ describe('상태', () => {
     await waitFor(() => expect(screen.getByTestId('work-items-offline')).toBeTruthy());
     expect(rowsIn('needsReply')).toEqual(['work-item-row-3']);
     screen.unmount();
-    openShell(world(), {myWork: true});
+    openShell(world(), {tab: 'work'});
     connect(false);
     await waitFor(() => expect(screen.getByTestId('work-items-offline-empty')).toBeTruthy());
   });
@@ -129,7 +129,7 @@ describe('상태', () => {
     const before = lists();
     await settle(61_000);
     expect(lists()).toBeGreaterThan(before);
-    fireEvent.press(screen.getByTestId('work-items-back'));
+    fireEvent.press(screen.getByTestId('tab-home'));
     await settle(1_000);
     const left = lists();
     await settle(61_000);

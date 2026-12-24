@@ -16,6 +16,7 @@ import {AppState} from 'react-native';
 
 import {useGuardedCachedQuery} from '../../../query/useGuardedCachedQuery';
 import {useRealtime} from '../../../realtime/RealtimeProvider';
+import {knownServer, rememberServer} from '../../../storage/knownServer';
 import {useAgentWorkingSignals} from '../../agents/workingSignal';
 import {useInvalidateReadStates} from '../../workspace/queries';
 import {LATEST_HOME} from './layout';
@@ -23,7 +24,7 @@ import {LATEST_HOME} from './layout';
 // =============================================================================
 // 첫 화면의 마지막 글 (ADR-0239 D5 · D6, #8126).
 //
-// - 첫 화면이 **보이는 동안만** 위에서부터 방 40개를 듣고, 1분마다 다시 읽는다. 앱으로 돌아올 때 · 다시 이어질 때 · 당겼을 때도 읽는다.
+// - 첫 화면이 **보이는 동안만** 두 칸의 위에서부터 방 40개를 듣고(`listenOrder`), 1분마다 다시 읽는다. 앱으로 돌아올 때 · 다시 이어질 때 · 당겼을 때도 읽는다.
 // - 새 글은 프레임으로 바로 바꾼다. 서버가 다듬어야 하는 글(주소 · 참조 · 카드)은 누가 · 언제만 바꾸고 글은 다시 읽는다. 지움은 글을 바로 걷고 다시 읽는다.
 // - **글은 기기에 저장하지 않는다.** 이 캐시는 메모리뿐이고, 새 답이 앞의 답을 통째로 바꾼다. 답에 없는 방의 글은 그 자리에서 사라진다.
 // - 읽기가 도는 사이 온 프레임은 그 답보다 새것이라 답 위에 다시 얹는다.
@@ -34,6 +35,8 @@ export const activeRoomsKey = (workspaceId: string) => ['home-active-rooms', wor
 
 /** 실시간 서버는 연결 하나에 구독 128개까지다(에이전트 레일이 32개를 쓴다). */
 export const LISTEN_ROOMS = 40;
+/** 서버가 이 길을 알지만 너무 오래 걸려 못 읽었다(`routes/conversations.rs` 의 `CODE_BUSY`). */
+const BUSY = 'conversations_busy';
 const POLL_MS = 60_000;
 /** 몰려온 까닭(다시 붙은 방 40개 · 고침 여럿)을 한 번으로 모은다. */
 const GATHER_MS = 400;
@@ -69,8 +72,10 @@ async function fetchWorkingRooms(workspaceId: string): Promise<WorkingRooms | nu
 }
 
 export interface LatestFeed {
-  /** `waiting` 첫 답 전 · `absent` 이 길이 없는(또는 아직 모르는) 서버 — 예전 목록 그대로 · `ready` 새 목록. */
+  /** `waiting` 첫 답 전 · `absent` 이 길이 없는(또는 아직 모르는) 서버 — 예전 목록 그대로 · `ready` 새 홈. */
   state: 'waiting' | 'absent' | 'ready';
+  /** 새 홈이거나, 지난번 답으로 보아 새 홈이 설 것이다. 첫 답을 기다리는 동안 머리가 이것을 따른다. */
+  expected: boolean;
   lines: ConversationLines;
   working: WorkingRooms;
   refetch: () => Promise<unknown>;
@@ -226,11 +231,21 @@ export function useLatestConversations(workspaceId: string, visible: boolean): L
     };
   }, [client, workspaceId, soon, invalidateReadStates]);
 
-  // 이 길을 안다고 답한 적이 있는 서버면 새 목록이다. 못 읽었다는 답(503)도 그 답이라, 그때는 글 없이 이름과 안 읽음만 선다. 답이 아예 오지 않았으면
-  // 어떤 서버인지 모르므로 예전 목록으로 두고 다시 묻는다.
-  const answered = data !== undefined || query.error instanceof ApiError;
-  const state = absent ? 'absent' : answered ? 'ready' : query.isError || query.isPaused ? 'absent' : 'waiting';
-  return {state, lines: data ?? NO_LINES, working, refetch: readAll, listen};
+  // ---- 어느 홈인가 --------------------------------------------------------------------
+  // 이 길을 안다고 답한 서버면 새 홈이다. 바빠서 못 읽었다는 답(`BUSY`)도 그 답이라, 그때는 글 없이 이름과 안 읽음만 선다. 서버 앞의 문이 대신 준 502 · 503 은
+  // 그 서버의 답이 아니다. 답이 아예 오지 않은 것처럼 지난번에 안 것을 따르고, 그것도 없으면 예전 목록으로 두고 다시 묻는다. **한 번 선 모습은 다른 답이 올 때까지 지킨다**: 다시 묻는 사이 두 모습이 번갈아 서지 않는다.
+  const known = useMemo(() => knownServer(workspaceId).latest, [workspaceId]);
+  const knows = on && data !== undefined ? data !== null : undefined;
+  useEffect(() => {
+    if (knows !== undefined) rememberServer(workspaceId, {latest: knows});
+  }, [workspaceId, knows]);
+  const stood = useRef<{workspaceId: string; state: LatestFeed['state']}>({workspaceId, state: 'waiting'});
+  const before = stood.current.workspaceId === workspaceId ? stood.current.state : 'waiting';
+  const unreachable = query.isError || query.isPaused;
+  const answered = data !== undefined || (query.error instanceof ApiError && query.error.code === BUSY);
+  const state = absent ? 'absent' : answered || before === 'ready' || (unreachable && known === true) ? 'ready' : unreachable ? 'absent' : before;
+  stood.current = {workspaceId, state};
+  return {state, expected: state === 'ready' || (state === 'waiting' && known !== false), lines: data ?? NO_LINES, working, refetch: readAll, listen};
 }
 
 export interface LatestListener {
@@ -240,7 +255,7 @@ export interface LatestListener {
   again: () => void;
 }
 
-/** 위에서부터 방 40개를 듣는다. 차례가 바뀌어도 그대로인 방의 구독은 건드리지 않는다. */
+/** 앞에서부터 방 40개를 듣는다. 차례가 바뀌어도 그대로인 방의 구독은 건드리지 않는다. */
 export function useListenToRooms(workspaceId: string, channelIds: readonly string[], visible: boolean, listen: LatestListener): void {
   const {rail, subscriptionsWanted} = useRealtime();
   const stops = useRef(new Map<string, () => void>());
