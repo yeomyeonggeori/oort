@@ -2611,12 +2611,15 @@ pub struct CloudCreditTopupResponse {
 ///
 /// `deny_unknown_fields` is the port of Swift's explicit `allowedKeys` check: a
 /// typo'd field must be a 400, not a silently ignored instruction.
+///
+/// A person's app writes this body, not a gateway adapter, so its names are the API's camelCase
+/// (`createAgentWorkRun` in `packages/momo-core`). The snake_case names are read too.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateAgentRunRequest {
-    #[serde(alias = "agent_member_id")]
+    #[serde(rename = "agentMemberId", alias = "agent_member_id")]
     pub agent_member_id: Uuid,
-    #[serde(alias = "client_run_id")]
+    #[serde(rename = "clientRunId", alias = "client_run_id")]
     pub client_run_id: Uuid,
     pub input: Value,
     #[serde(default)]
@@ -8136,6 +8139,30 @@ pub struct RemoveUnfurlsResponse {
 mod tests {
     use super::*;
     use momo_messaging::SearchScope;
+
+    /// The names the apps send, and the ones this route read first. It once read only the second, so
+    /// 「작업 맡기기」 was refused with a 422 on every phone (#8126). A misspelt name is still refused.
+    #[test]
+    fn a_work_request_is_read_in_the_names_the_apps_send() {
+        let (agent, run) = (Uuid::new_v4(), Uuid::new_v4());
+        let read = |agent_key: &str, run_key: &str| {
+            serde_json::from_value::<CreateAgentRunRequest>(serde_json::json!({
+                agent_key: agent, run_key: run,
+                "input": {"type": "work", "title": "배포 점검", "brief": "스테이징을 확인해 줘"},
+            }))
+        };
+        for (agent_key, run_key) in [
+            ("agentMemberId", "clientRunId"),
+            ("agent_member_id", "client_run_id"),
+        ] {
+            let request = read(agent_key, run_key).expect(agent_key);
+            assert_eq!(
+                (request.agent_member_id, request.client_run_id),
+                (agent, run)
+            );
+        }
+        assert!(read("agentMemberID", "clientRunId").is_err());
+    }
 
     /// #4375 — both spellings of every usage key reach the same field. Each value
     /// is distinct and non-zero so a key that falls through (→ `None` → billed 0)
