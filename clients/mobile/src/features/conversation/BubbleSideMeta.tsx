@@ -6,6 +6,7 @@ import {useStyles} from '../../design/theme';
 import {CONV} from './convDesign';
 import {HELD_HIDDEN, useHeldMessage} from './rowContexts';
 import {ROW_FACE} from './rowFace';
+import {MATCH_RING} from './searchMatchRing';
 import {SEND_MARK} from './sendMark';
 
 // =============================================================================
@@ -47,10 +48,13 @@ export function BubbleSideMeta({
   spoken,
   holdTime = false,
   lift = 0,
+  nudge = false,
 }: {
   /** 이 칸이 말풍선의 어느 쪽에 서는가 — `'start'` 는 말풍선 왼쪽(내 글), `'end'` 는 오른쪽(남의 글). */
   side: SideMetaSide;
   lift?: number | undefined;
+  /** 말풍선이 고리를 둘렀다(대화 안 찾기에서 지금 보는 결과) — 시각이 고리에 닿지 않게 바깥으로 비켜선다. */
+  nudge?: boolean | undefined;
   /** 묶음에서 시각을 지는 줄에만 준다(같은 사람 · 같은 분의 마지막 줄). */
   time?: string;
   /**
@@ -118,7 +122,7 @@ export function BubbleSideMeta({
         const width = event.nativeEvent.layout.width;
         if (width !== room) setRoom(width);
       }}
-      style={[styles.slot, start ? styles.slotStart : styles.slotEnd, lift ? {transform: [{translateY: -lift}]} : null, held && HELD_HIDDEN]}
+      style={[styles.slot, start ? styles.slotStart : styles.slotEnd, nudge ? {transform: [{translateX: start ? -MATCH_RING.nudge : MATCH_RING.nudge}, {translateY: lift ? -lift : 0}]} : lift ? {transform: [{translateY: -lift}]} : null, held && HELD_HIDDEN]}
       testID="row-side-meta">
       {chip ? <SideMetaRoom.Provider value={room}>{chip}</SideMetaRoom.Provider> : null}
       {timeText !== null || mark ? (

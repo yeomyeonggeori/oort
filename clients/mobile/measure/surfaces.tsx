@@ -6158,7 +6158,7 @@ export default function SurfacesHarness({
     <FixedScheme
       scheme={scheme}
       theme={c6Theme}
-      background={name.startsWith('tint-list') && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
+      background={(name.startsWith('tint-list') || name.startsWith('convsearch')) && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
       bubble={
         c6Bubble ??
         (name.startsWith('bubble-row') ||

@@ -408,6 +408,19 @@ export function searchMatchFor(
   return {fill: fill ?? null};
 }
 
+/**
+ * 지금 보고 있는 결과의 찾은 글자(#8126, 시안 4판 A). 남 말풍선은 신호색 채움에 그 위 글자색, 내 말풍선(신호색)은 글자색과 바탕을 맞바꾼 칩이다.
+ * 고른 색 묶음에서 신호색 칩이 대비를 못 지키면 남 말풍선도 맞바꾼 칩으로 물러난다.
+ */
+export function currentMatchFor(
+  p: Pick<Palette, 'accent' | 'onAccent'>,
+  tone: {bg: string; fg: string},
+  mine: boolean,
+): {fill: string; ink: string} {
+  if (!mine && contrast(p.onAccent, p.accent) >= BUBBLE_MIN_CONTRAST) return {fill: p.accent, ink: p.onAccent};
+  return {fill: tone.fg, ink: tone.bg};
+}
+
 // =============================================================================
 // 말풍선 안 인라인 코드 칩의 색 (#6591)
 //
