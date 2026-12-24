@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type R
 import { ArrowRight, CalendarDays, ChevronRight, CornerDownLeft, Ellipsis, Maximize2, Minimize2, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AGENTS_START_STAGES, localDay, type StageHandler } from "@momo/core/features/projects/model";
-import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, setWorkNeed, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
+import { chooseStageHandler, historyOf, holderNow, moveToStage, redactStep, releaseStep, sentBackTo, setWorkNeed, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { awaitsTaking, changedSince, followersOf, priorityOf, reachOfMove, readWords, splitProposals, workStateOf } from "@momo/core/features/projects/work";
 import { actorOf, STEP_OUTCOME_KEY } from "@momo/core/features/projects/words";
 import type { WorkItem } from "@momo/core/features/workItems/model";
@@ -410,6 +410,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
   const answers = !archived && (waitsConfirm || (item.flow?.halt === "ask" && state === "needsReply"));
   const milestone = view.detail?.milestones.find((m) => item.milestoneId && uuidEq(m.id, item.milestoneId));
   const steers = view.project.myRole === "lead" || (item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, ctx.me));
+  // 인박스의 「수정 요청이 왔어요」를 누르고 온 사람이 까닭을 이력에서 찾지 않는다.
+  const sentBack = archived || steps === undefined ? null : sentBackTo(ctx.me, item, steps.steps);
   const releasable = !archived && item.flow?.held === true && steers;
   // 판이 열리면 초점이 판으로 온다. 「수정 요청」으로 왔으면 까닭 칸이 이미 받았다.
   useEffect(() => {
@@ -444,6 +446,15 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
       </div>
       <div className="work-detail-body">
         <WorkText key={item.number} item={item} view={view} ctx={ctx} panel={box} onSaved={(saved) => setSeen(readWords([saved]))}>
+          {sentBack === null ? null : (
+            <section className="work-confirm" data-testid="work-sent-back">
+              <header>
+                <MemberAvatar member={memberFor(ctx.directory, sentBack.endedByMemberId!)} size="md" />
+                <b>{formatMessage("workItems.flow.sentBack")}</b>
+              </header>
+              {sentBack.reason === null || sentBack.redacted ? null : <p>{sentBack.reason}</p>}
+            </section>
+          )}
           {takes ? <WorkTake item={item} projectId={view.project.id} ctx={ctx} changed={changedSince(seen, [item]).length > 0} onReread={reread} /> : null}
         </WorkText>
         {/* 받기 전의 제안에는 단계도 맡는 쪽도 없다. 글과 받기만 선다. */}

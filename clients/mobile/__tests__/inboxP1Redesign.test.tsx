@@ -783,8 +783,8 @@ describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 �
       splitReadTeamMemoryAsDone: true,
     });
     expect(part.active).toHaveLength(2);
-    expect(inboxChipCount('needs-action', {approvals: 0, mentions: 0})).toBe(0);
-    expect(inboxChipCount('all', {approvals: 4, mentions: 2})).toBe(0);
+    expect(inboxChipCount('needs-action', {approvals: 0, arrivals: 0, mentions: 0})).toBe(0);
+    expect(inboxChipCount('all', {approvals: 4, arrivals: 1, mentions: 2})).toBe(0);
 
     // 음성 대조(member): 서버가 알림을 실어 보내도 전체 · 안 읽음 · 처리할 일 모두 0개다.
     const notices = [

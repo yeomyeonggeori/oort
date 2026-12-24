@@ -671,6 +671,18 @@ export const catalog: MessageCatalog = {
       "value": "누가 하는지 아직 몰라요"
     }
   ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "프로젝트에 들어왔어요"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "열어 보기"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -917,6 +929,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "보내지 못했어요"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "수정 요청이 왔어요"
     }
   ],
   "workItems.flow.steersOnly": [

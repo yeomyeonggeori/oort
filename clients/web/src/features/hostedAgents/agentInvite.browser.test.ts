@@ -7,6 +7,7 @@ import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
+import { waitForRectSettle } from "@/testing/waitForSettle";
 
 // =============================================================================
 // #8153 — 채널에서 시작한 에이전트 초대(ADR-0162 증보 18 AO-3의 IV-U1 · U2 · U3 · U4 · U6 · U7 · U8).
@@ -457,6 +458,11 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
 }
 
 const press = (page: Page, testId: string) => page.getByTestId(testId).click();
+/** 잠긴 단추를 억지로 누른다. `force`는 자리가 멈추기를 기다리지 않아서, 목록이 늦게 와 줄이 내려가는 사이에 누르면 엉뚱한 곳을 누른다. */
+const forcePress = async (page: Page, testId: string) => {
+  await waitForRectSettle(page, `[data-testid="${testId}"]`);
+  await page.getByTestId(testId).click({ force: true });
+};
 /** 알림이 생겼을 때와 읽었을 때의 신호는 같은 모양이다. */
 const signal = (page: Page, action: Notice["action"]) =>
   page.evaluate((name) => {
@@ -789,7 +795,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
       const reason = page.getByTestId("agent-invite-channel-locked");
       await reason.waitFor();
       await shot(page, rig, "channel-locked", options);
-      await page.getByTestId("agent-invite-hermes").click({ force: true });
+      await forcePress(page, "agent-invite-hermes");
       await page.waitForTimeout(200);
       expect(await page.getByTestId("agent-invite-dialog").count()).toBe(0);
       expect(backend.creates).toEqual([]);
@@ -852,7 +858,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
       await openAgentsTab(page);
       await page.getByTestId("agent-invite-locked").waitFor();
       await shot(page, rig, "member", options);
-      await page.getByTestId("agent-invite-hermes").click({ force: true });
+      await forcePress(page, "agent-invite-hermes");
       await page.waitForTimeout(200);
       expect(await page.getByTestId("agent-invite-dialog").count()).toBe(0);
       expect(backend.listReads).toBe(0);

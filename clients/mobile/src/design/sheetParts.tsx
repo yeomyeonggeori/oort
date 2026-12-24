@@ -732,6 +732,17 @@ export function ActionTileRow({children}: {children: React.ReactNode}): React.JS
  */
 /** 확인 단계가 선 뒤 위험 단추가 눌림을 받지 않는 시간(ms). 웹 공용 확인 창의 `CONFIRM_ARM_MS` 와 같은 값이다. */
 export const CONFIRM_ARM_MS = 500;
+/**
+ * 단추가 막 선 자리에 이어 떨어진 누름을 거른다: 이 부품이 선 뒤 `CONFIRM_ARM_MS`가 지나야 받는다. `place`는 단추가 선 자리를 가리키는 글이고, 바뀌면
+ * 그때부터 다시 잰다. 단추를 `key`로 새로 세우는 것과 달리 낭독 초점이 남는다.
+ */
+export function useArmed(place = ''): (act: () => void) => () => void {
+  const since = useRef({place, at: Date.now()});
+  if (since.current.place !== place) since.current = {place, at: Date.now()};
+  return act => () => {
+    if (Date.now() - since.current.at >= CONFIRM_ARM_MS) act();
+  };
+}
 /** 판 안의 확인 단추가 위아래로 서는 글자 배율. 그 아래에서는 「지우는 중…」도 반쪽 폭에 한 줄로 들어간다. */
 const MENU_STACK_SCALE = 1.3;
 

@@ -1,5 +1,5 @@
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
-import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import type {ServerWorkArrival, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import {idKey, memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
 import {
@@ -24,7 +24,7 @@ import {
   type InboxFilter,
 } from '@momo/core/features/inbox/model';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
-import {focusManager, useMutation} from '@tanstack/react-query';
+import {focusManager, useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
@@ -93,6 +93,8 @@ import {
   partitionMessagesByDay,
   partitionTodoItems,
   sliceDoneTodoItems,
+  todoCountOf,
+  todosAbove,
   TODO_ALL_PREVIEW_CAP,
   TODO_DONE_PAGE_SIZE,
   type InboxTab,
@@ -115,7 +117,9 @@ import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip'
 import {useConnectionGates} from '../features/connection/useConnectionGates';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
+import {useWorkArrivals} from '../features/inbox/useWorkArrivals';
 import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
+import {WorkArrivalRow} from '../features/inbox/WorkArrivalRow';
 import {WorkConfirmRow} from '../features/inbox/WorkConfirmRow';
 import {
   useInvalidateMailbox,
@@ -129,6 +133,7 @@ import {
   filterVisibleTeamMemoryNotices,
 } from '../features/memory/agentGrantsPhoneModel';
 import {useChannels, useDirectory} from '../features/workspace/queries';
+import {seeProject} from '../features/workItems/useProjectSeen';
 import {useNow} from '../lib/useNow';
 import {
   useAgentFeed,
@@ -160,10 +165,11 @@ const PANEL_SURFACE: Record<InboxFilter, SurfaceId | null> = {
   agents: 'agentRunHistory',
 };
 
-const EMPTY_KEYS: Record<InboxFilter, {headlineKey: PlainMessageKey; detailKey: PlainMessageKey}> = {
+/** 제목만으로 다 말한 칩에는 작은 글이 없다. */
+interface EmptyKeys {headlineKey: PlainMessageKey; detailKey?: PlainMessageKey}
+const EMPTY_KEYS: Record<InboxFilter, EmptyKeys> = {
   'needs-action': {
-    headlineKey: 'inbox.empty.phoneTaskHeadline',
-    detailKey: 'inbox.empty.taskDetail',
+    headlineKey: 'inbox.empty.taskHeadline',
   },
   mentions: {
     headlineKey: 'inbox.empty.mentionComposedHeadline',
@@ -183,12 +189,11 @@ function tabLabelKey(tab: InboxTab): PlainMessageKey {
 function mailboxEmptyKeys(
   view: MailboxView,
   source: string,
-): {headlineKey: PlainMessageKey; detailKey: PlainMessageKey} {
+): EmptyKeys {
   switch (view) {
     case 'all':
       return {
         headlineKey: 'inbox.empty.allHeadline',
-        detailKey: 'inbox.empty.allDetail',
       };
     case 'unread':
       return {
@@ -244,13 +249,18 @@ type TodoTabBlock =
 
 export default function InboxScreen({
   active = true,
+  visible = active,
   onOpenConversation,
   onOpenTeamMemoryGrants,
+  onOpenWorkItem,
+  onOpenMyWork,
   signals,
   initialTab = 'all',
   initialConfirmApprovalId,
 }: {
   active?: boolean;
+  /** 인박스가 앞에 있고 그 위에 다른 화면이 서 있지 않다. 온 업무의 줄은 보이는 동안만 자리를 지킨다. */
+  visible?: boolean;
   onOpenConversation: (
     channelId: string,
     title: string,
@@ -258,6 +268,8 @@ export default function InboxScreen({
   ) => void;
   /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
   onOpenTeamMemoryGrants?: () => void;
+  onOpenWorkItem?: (number: number) => void;
+  onOpenMyWork?: () => void;
   /** #7471 신호 줄 단일 연결점(미지정 시 `useInboxSignals()`를 읽는다). */
   signals?: readonly InboxSignalItem[];
   /** 캡처 하네스 · 시험용 초기 칩 선택. 앱 기본값은 `'all'`. */
@@ -329,6 +341,9 @@ export default function InboxScreen({
   const formatMessage = useFormatMessage();
   const needsMe = usePhoneNeedsMe();
   const confirmations = useWorkConfirmations();
+  // 내 확인 차례와 나에게 온 업무는 할 일이 섞이는 칩에 선다.
+  const workHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
+  const arrivals = useWorkArrivals(confirmations.arrivals, confirmations.readAt, visible && workHere);
 
   const needsAction = useNeedsAction(approvalsProvided);
   const settledApprovals = useSettledApprovals(
@@ -484,9 +499,10 @@ export default function InboxScreen({
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: filteredSignals,
       confirmations: confirmations.rows,
+      arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: false,
     });
-  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.rows]);
+  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.rows, arrivals.shown]);
 
   // 답하는 동안에는 줄의 자리를 지킨다(#8202). 그 사이 온 줄은 아래에 서고 수만 바뀌며, 답하거나 취소하면 새것부터의 차례로 돌아간다.
   const [asking, setAsking] = useState<{count: number; places: readonly string[]} | null>(null);
@@ -509,10 +525,11 @@ export default function InboxScreen({
   const mailboxBlocks = useMemo<MailboxListBlock[]>(() => {
     if (!mailboxActive) return [];
     const blocks: MailboxListBlock[] = [];
-    const todoCount = mailboxTodo.all.length;
+    const hasTodo = mailboxTodo.all.length > 0;
+    const todoCount = todoCountOf(mailboxTodo.all);
 
     if (tab === 'all') {
-      if (todoCount > 0) {
+      if (hasTodo) {
         blocks.push({
           kind: 'todo-well',
           key: 'section:todo',
@@ -523,7 +540,7 @@ export default function InboxScreen({
       }
       const today = dayGroups?.today ?? [];
       const earlier = dayGroups?.earlier ?? [];
-      if (todoCount > 0 && today.length === 0 && earlier.length === 0) {
+      if (hasTodo && today.length === 0 && earlier.length === 0) {
         blocks.push({kind: 'quiet-messages', key: 'section:quiet'});
       }
       if (today.length > 0) {
@@ -551,7 +568,7 @@ export default function InboxScreen({
       return blocks;
     }
 
-    if (tab === 'unread' && todoCount > 0) {
+    if (tab === 'unread' && hasTodo) {
       blocks.push({
         kind: 'todo-well',
         key: 'section:todo',
@@ -584,6 +601,7 @@ export default function InboxScreen({
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: signalItems,
       confirmations: confirmations.rows,
+      arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: true,
     });
   }, [
@@ -594,6 +612,7 @@ export default function InboxScreen({
     visibleTeamMemoryNotices,
     signalItems,
     confirmations.rows,
+    arrivals.shown,
   ]);
 
   const todoTabActive = useMemo(() => keepPlaces(todoTabPartition.active, places), [todoTabPartition.active, places]);
@@ -856,6 +875,9 @@ export default function InboxScreen({
     const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
     activeList?.scrollToOffset({offset: 0, animated: true});
   }, [orphanId, mailboxActive]);
+  /** 묶음 머리의 수. 마지막으로 받은 줄이 「받았어요」를 말하는 동안에는 0이라 적지 않는다. */
+  const headCount = (title: PlainMessageKey, count: number) =>
+    count === 0 ? {} : {count, headerAccessibilityLabel: formatMessage('inbox.section.headerWithCount', {title: formatMessage(title), count})};
   const underReceipt = (state: React.JSX.Element | null) => (
     <>
       {receiptNotice}
@@ -952,8 +974,19 @@ export default function InboxScreen({
     ],
   );
 
+  const client = useQueryClient();
+  const openArrival = useCallback(
+    (row: ServerWorkArrival) => {
+      if (row.kind !== 'joined') return onOpenWorkItem?.(row.number);
+      // 폰에는 프로젝트 화면이 없다. 열어 본 것으로 치고 「내 업무」를 연다. 알리는 답은 기다리지 않는다.
+      seeProject(client, workspaceId, row.projectId);
+      onOpenMyWork?.();
+    },
+    [client, onOpenMyWork, onOpenWorkItem, workspaceId],
+  );
+
   const renderTodoEntry = useCallback(
-    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger') => {
+    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string) => {
       if (todo.kind === 'team-memory') {
         const noticeItem = todo.notice;
         const agentMember =
@@ -990,6 +1023,11 @@ export default function InboxScreen({
             draft={reasonsRef.current.get(stepId)}
             onDraft={reason => reasonsRef.current.set(stepId, reason)}
           />
+        );
+      }
+      if (todo.kind === 'work-arrival') {
+        return (
+          <WorkArrivalRow key={todo.key} stand={todo.stand} above={above} directory={directoryQuery.directory} onOpen={openArrival} onTake={arrivals.take} />
         );
       }
       if (todo.kind === 'signal') {
@@ -1043,6 +1081,7 @@ export default function InboxScreen({
     [
       accessibleChannels,
       allChannels,
+      arrivals.take,
       canManageSignalAddress,
       channelsReady,
       directoryQuery.directory,
@@ -1056,6 +1095,7 @@ export default function InboxScreen({
       onOpenTeamMemoryGrants,
       onRowPress,
       online,
+      openArrival,
       receipts,
       renderDecision,
       revealAnswer,
@@ -1063,13 +1103,18 @@ export default function InboxScreen({
     ],
   );
 
+  const renderTodos = (items: readonly InboxTodoEntry[], mode: 'mailbox' | 'ledger') => {
+    const above = todosAbove(items, id => receipts.find(entry => entry.id === id)?.note);
+    // 정해진 말이 목록 맨 위에 서면 목록이 스스로 맨 위로 올라가, 줄이 모두 움직인다.
+    return items.map((todo, at) => renderTodoEntry(todo, mode, [orphanId, above[at]].join('|')));
+  };
+
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
   const mailboxHasRows = mailboxBlocks.length > 0 || visibleMentionRenotify !== null;
   const todoTabHasRows = todoTabBlocks.length > 0;
-  // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다(#8202). 할 일이 섞이는 칩에서만 센다.
-  const confirmsHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
-  const confirmsPending = confirmsHere && confirmations.isPending && online;
-  const confirmsFailed = confirmsHere && confirmations.isError;
+  // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다(#8202).
+  const confirmsPending = workHere && confirmations.isPending && online;
+  const confirmsFailed = workHere && confirmations.isError;
 
   return (
     <Screen onCanvas={clearance > 0}>
@@ -1174,8 +1219,7 @@ export default function InboxScreen({
         ) : !mailboxHasRows ? (
           <InboxEmptyState
             receipt={receiptNotice}
-            headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
-            detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
+            keys={mailboxEmptyKeys(tab as MailboxView, mailbox.source)}
             refreshControl={refreshControl}
             scrollProps={scrollProps}
             testID="inbox-empty"
@@ -1202,11 +1246,7 @@ export default function InboxScreen({
                   <View testID="inbox-section-todo">
                     <FeedSectionHeader
                       title={formatMessage('inbox.mailbox.filterTask')}
-                      count={block.totalCount}
-                      headerAccessibilityLabel={formatMessage('inbox.section.headerWithCount', {
-                        title: formatMessage('inbox.mailbox.filterTask'),
-                        count: block.totalCount,
-                      })}
+                      {...headCount('inbox.mailbox.filterTask', block.totalCount)}
                       actionLabel={block.showSeeAll ? formatMessage('inbox.section.seeAll') : undefined}
                       onActionPress={
                         block.showSeeAll
@@ -1221,7 +1261,7 @@ export default function InboxScreen({
                       actionTestID="inbox-todo-see-all"
                     />
                     <FeedWell variant="elevated" testID="inbox-todo-well">
-                      {block.items.map(todo => renderTodoEntry(todo, 'mailbox'))}
+                      {renderTodos(block.items, 'mailbox')}
                     </FeedWell>
                   </View>
                 );
@@ -1311,8 +1351,7 @@ export default function InboxScreen({
         ) : !todoTabHasRows ? (
           <InboxEmptyState
             receipt={receiptNotice}
-            headline={formatMessage(EMPTY_KEYS['needs-action'].headlineKey)}
-            detail={formatMessage(EMPTY_KEYS['needs-action'].detailKey)}
+            keys={EMPTY_KEYS['needs-action']}
             refreshControl={refreshControl}
             scrollProps={scrollProps}
             testID="inbox-empty"
@@ -1328,23 +1367,19 @@ export default function InboxScreen({
                 <View testID="inbox-section-active-todo">
                   <FeedSectionHeader
                     title={formatMessage('inbox.section.activeTodo')}
-                    count={block.items.length}
-                    headerAccessibilityLabel={formatMessage('inbox.section.headerWithCount', {
-                      title: formatMessage('inbox.section.activeTodo'),
-                      count: block.items.length,
-                    })}
+                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items))}
                     testID="inbox-section-active-todo-header"
                     countTestID="inbox-section-active-todo-count"
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
-                    {block.items.map(todo => renderTodoEntry(todo, 'ledger'))}
+                    {renderTodos(block.items, 'ledger')}
                   </FeedWell>
                 </View>
               ) : (
                 <View testID="inbox-section-done-todo">
                   <FeedSectionHeader title={formatMessage('inbox.section.doneTodo')} />
                   <FeedWell variant="flat" testID="inbox-done-todo-well">
-                    {block.items.map(todo => renderTodoEntry(todo, 'ledger'))}
+                    {renderTodos(block.items, 'ledger')}
                     {block.hasMore ? (
                       <Pressable
                         accessibilityRole="button"
@@ -1389,8 +1424,7 @@ export default function InboxScreen({
       ) : filteredMentionItems.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
         <InboxEmptyState
           receipt={receiptNotice}
-          headline={formatMessage(EMPTY_KEYS[filter].headlineKey)}
-          detail={formatMessage(EMPTY_KEYS[filter].detailKey)}
+          keys={EMPTY_KEYS[filter]}
           refreshControl={refreshControl}
           scrollProps={scrollProps}
           testID="inbox-empty"
@@ -1442,21 +1476,20 @@ export default function InboxScreen({
 /** P1-A3 빈 상태(시안 `.empty`): 56pt 타일 · 17/22 제목 · 13/18 설명, 당겨서 새로고침 유지. */
 function InboxEmptyState({
   receipt,
-  headline,
-  detail,
+  keys,
   refreshControl,
   scrollProps,
   testID,
 }: {
   /** 방금 정해진 것. 맨 위에 서고 함께 당겨진다. */
   receipt: React.ReactNode;
-  headline: string;
-  detail: string;
+  keys: EmptyKeys;
   refreshControl: React.ReactElement<RefreshControlProps>;
   scrollProps: PullScrollProps;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   return (
     <ScrollView
       alwaysBounceVertical
@@ -1473,8 +1506,8 @@ function InboxEmptyState({
             accessibilityElementsHidden
           />
         </View>
-        <Sentence style={styles.emptyHeadline}>{headline}</Sentence>
-        <Sentence style={styles.emptyDetail}>{detail}</Sentence>
+        <Sentence style={styles.emptyHeadline}>{formatMessage(keys.headlineKey)}</Sentence>
+        {keys.detailKey === undefined ? null : <Sentence style={styles.emptyDetail}>{formatMessage(keys.detailKey)}</Sentence>}
       </View>
     </ScrollView>
   );

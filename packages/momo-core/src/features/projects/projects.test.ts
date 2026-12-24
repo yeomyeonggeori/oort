@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { workItemListFromWire } from "../workItems/model";
+import { workItemListFromWire, type WorkItem } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
-import { evidenceFor, handedNote, workStepsFromWire } from "./steps";
+import { evidenceFor, handedNote, sentBackTo, workStepsFromWire } from "./steps";
 import { activeWork, awaitsTaking, changedSince, confirmsNow, countWork, decisionsOf, descriptionToSend, filterWork, groupWork, HOLDER_UNREAD, pickOf, progressOf, reachOfMove, readWords, stoppedByStageChange, titleToSend, withAssignee, workOfMember, workStateOf } from "./work";
 import { nowSays } from "./words";
 
@@ -198,5 +198,28 @@ describe("프로젝트 업무 (#8202)", () => {
     const closed = { actor: "person", outcome: "returned", agentReport: false, note: {} };
     expect(handedNote(steps(open, step(3, { ...closed, reasonCode: "reviewer_changed" }), step(2)))).toMatchObject({ note: { done: "비밀번호를 옮겼어요" } });
     expect(handedNote(steps(open, step(3, closed), step(2)))).toBeNull();
+  });
+
+  it("나에게 되돌아온 업무는 인박스와 같은 셈으로 가린다: 아무도 쥐지 않은 에이전트 단계의 바로 앞을 남이 앱에서 되돌렸을 때다", () => {
+    const step = (seq: number, extra: Record<string, unknown>) => ({ id: String(seq), seq, stageId: "s", stageName: "만들기", agentReport: false, note: {}, ...extra });
+    const now = step(5, { actor: "agent", outcome: "open" });
+    const sent = step(3, { actor: "person", outcome: "returned", endedByMemberId: PEER, reason: "둘째 줄이 길어요" });
+    const swept = step(4, { actor: "person", outcome: "returned", reasonCode: "flow_changed" });
+    const mine = (rows: unknown[], me = ME, assignee: string | null = ME) => sentBackTo(me, { assigneeMemberId: assignee } as WorkItem, workStepsFromWire({ steps: rows, needs: [], stageChoices: [] }).steps)?.reason ?? null;
+    expect(mine([now, sent])).toBe("둘째 줄이 길어요");
+    expect(mine([now, swept, sent])).toBe("둘째 줄이 길어요");
+    expect(mine([now, sent], ME.toUpperCase())).toBe("둘째 줄이 길어요");
+    for (const [why, rows, me, assignee] of [
+      ["도구가 쥠", [{ ...now, holderMemberId: PEER }, sent]],
+      ["사람 단계가 열림", [{ ...now, actor: "person" }, sent]],
+      ["열린 단계가 없음", [sent]],
+      ["통과한 것", [now, { ...sent, outcome: "handed_on" }]],
+      ["연결이 되돌림", [now, { ...sent, actor: "agent" }]],
+      ["누구인지 모름", [now, { ...sent, endedByMemberId: undefined }]],
+      ["내가 되돌림", [now, { ...sent, endedByMemberId: ME }]],
+      ["그 뒤 사람이 옮김", [now, step(4, { actor: "agent", outcome: "moved", endedByMemberId: PEER }), sent]],
+      ["남의 업무", [now, sent], ME, PEER],
+      ["담당이 없음", [now, sent], ME, null],
+    ] as [string, unknown[], string?, (string | null)?][]) expect(mine(rows, me, assignee === undefined ? ME : assignee), why).toBeNull();
   });
 });

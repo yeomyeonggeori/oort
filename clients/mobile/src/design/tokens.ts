@@ -921,6 +921,8 @@ export const FEED_ROW = {
   headGap: 6,
   /** 출처 최소 폭(pt) — 긴 이름 옆에서도 출처가 완전히 사라지지 않게: 시안 `.src { min-width: 56px }`. */
   sourceMinWidth: 56,
+  /** 이름이 줄을 바꾸는 줄에서 출처가 지키는 폭(pt). 온 업무의 시안 `.wn-one > small { max-width: 96px }`. */
+  sourceMaxWidth: 96,
   /** 둘째 줄 미리보기와 오른쪽 표시 사이 간격(pt): 시안 `.r2 { gap: 8px }`. */
   previewGap: space.sm,
   /** 안 읽음 점 지름(pt): 시안 `.dot` 8pt. */

@@ -651,6 +651,18 @@ export const catalog: MessageCatalog = {
       "value": "誰が担当中かまだわかりません"
     }
   ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "プロジェクトに追加されました"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "開く"
+    }
+  ],
   "workItems.flow.narrow": [
     {
       "type": 0,
@@ -897,6 +909,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "送信できませんでした"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "修正の依頼が届きました"
     }
   ],
   "workItems.flow.steersOnly": [

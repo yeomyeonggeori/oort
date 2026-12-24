@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock("../../lib/api", async (original) => ({ ...(await original<typeof import("../../lib/api")>()), authedRequest: request }));
+const inbox = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/api", async (original) => ({ ...(await original<typeof import("../../lib/api")>()), authedRequest: request, fetchInbox: inbox }));
 const { ApiError } = await import("../../lib/api");
-const { listMyWork } = await import("./api");
+const { listMyWork, listWorkWaiting } = await import("./api");
 
 const row = (number: number) => ({
   id: `i${number}`, number, title: `업무 ${number}`, projectId: "p", state: "open", assigneeMemberId: "a", requestedByMemberId: "a", onBehalfOfMemberId: "a",
@@ -34,5 +35,21 @@ describe("내 업무 읽기", () => {
     request.mockReset().mockRejectedValueOnce(new ApiError(404, "gone", "not_found"));
     await expect(listMyWork("ws")).rejects.toMatchObject({ status: 404 });
     expect(asked()).toHaveLength(1);
+  });
+});
+
+describe("인박스의 결정 대기", () => {
+  it("확인할 차례와 나에게 온 업무를 한 응답에서 꺼내고, 칸이 없으면 빈 목록이다", async () => {
+    const arrival = { kind: "joined", projectId: "p", projectName: "랜딩", byMemberId: null };
+    inbox.mockReset().mockResolvedValueOnce({ items: [], workArrivals: [arrival] }).mockResolvedValueOnce({ items: [] });
+    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [arrival] });
+    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [] });
+    expect(inbox.mock.calls).toEqual([["ws", { limit: 1 }], ["ws", { limit: 1 }]]);
+  });
+
+  it("인박스가 없는 옛 서버(404)는 빈 목록이고, 다른 실패는 실패다", async () => {
+    inbox.mockReset().mockRejectedValueOnce(new ApiError(404, "gone", "not_found")).mockRejectedValueOnce(new ApiError(500, "x"));
+    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [] });
+    await expect(listWorkWaiting("ws")).rejects.toMatchObject({ status: 500 });
   });
 });
