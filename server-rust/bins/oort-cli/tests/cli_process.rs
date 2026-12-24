@@ -19,6 +19,8 @@
 //! | `a_plain_http_server_off_the_loopback_is_refused_before_any_connection` | R18: exit 2 at once | the scheme check is removed |
 //! | `every_command_prints_its_json_document_and_no_secret` | R19: goldens for 9 commands, marker sweep | a document gains a token field |
 //! | `statuses_map_to_the_exit_codes_and_the_error_document` | R19: 401/403/403 bare/404/429/5xx/302 → 3/4/5/5/6/7/7 | the table changes |
+//! | `a_refused_hand_over_gives_the_note_back` | the typed note word for word, why, what next, one JSON document, never the hold's token; no claim when the answer is unknown (#8202) | `with_note_back` is not called |
+//! | `the_answers_start_with_the_project_and_the_item` | `take` · `get` · `hand-off` name both first, with what the answer already has (#8202) | the first lines change places |
 
 mod common;
 
@@ -1094,6 +1096,195 @@ fn every_command_prints_its_json_document_and_no_secret() {
     for (label, text) in &sweep {
         assert_no_leak(label, text, &needles);
     }
+}
+
+/// `oort work …` with a card against a mock that gives this one answer.
+fn work_with(answer: (u16, Value), args: &[&str], input: &str) -> std::process::Output {
+    let (status, body) = answer;
+    let mock = Mock::start(move |_| Response::json(status, &body));
+    let home = Home::new();
+    let mut child = home
+        .command()
+        .env("OORT_TOKEN", card())
+        .args(args)
+        .args(["--server", &mock.origin()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let mut stdin = child.stdin.take().expect("stdin");
+    std::io::Write::write_all(&mut stdin, input.as_bytes()).expect("input");
+    drop(stdin);
+    child.wait_with_output().expect("run")
+}
+
+#[test]
+fn a_refused_hand_over_gives_the_note_back() {
+    const NOTE: [(&str, &str, &str); 4] = [
+        ("--done", "한 일", "로그인 고침 — `a` $B \"따옴표\"  두 칸"),
+        ("--results", "결과물", "https://github.com/acme/app/pull/7"),
+        ("--left", "남은 것", "시험 하나"),
+        ("--caution", "조심할 것", "옛 주소를 쓰지 않아요"),
+    ];
+    // This request's: an earlier one that got no answer may have kept the same words.
+    const NOT_KEPT: &str = "이 요청의 쪽지는 저장되지 않았어요";
+    let refused = |code: &str| json!({"error": {"message": "no", "code": code}});
+    /// The answer · the exit code · what it says · what it must not say.
+    type Case<'a> = (u16, Value, i32, &'a [&'a str], &'a [&'a str]);
+    let closed = [
+        NOT_KEPT,
+        "맡는 쪽이나 담당이 바뀌었거나",
+        "앞서 보낸 넘기기가 답을 못 받았다면 그것은 저장됐을 수 있어요. 그때 알려 준 `--client-request-id`로",
+        "`oort work take 2`",
+    ];
+    let cases: [Case; 5] = [
+        (
+            409,
+            refused("work_item_step_closed"),
+            1,
+            &closed,
+            // Not this one's own key: sent again, it is refused again.
+            &["같은 요청을 다시 보내려면"],
+        ),
+        (
+            409,
+            refused("project_archived"),
+            1,
+            &[NOT_KEPT, "보관한 프로젝트"],
+            &["oort work take"],
+        ),
+        (
+            404,
+            json!({"error": {"message": "gone"}}),
+            5,
+            &[NOT_KEPT],
+            &["oort work take"],
+        ),
+        (
+            429,
+            json!({"error": {"message": "slow"}}),
+            6,
+            &[NOT_KEPT, "같은 요청을 다시 보내려면"],
+            &["oort work take"],
+        ),
+        // Nobody knows whether this one was kept: the same request again is the way, not a new take.
+        (
+            500,
+            json!({"error": {"message": "boom"}}),
+            7,
+            &["확인하지 못했어요", "--client-request-id"],
+            &[NOT_KEPT, "oort work take"],
+        ),
+    ];
+    let mut on = vec!["work", "hand-off", "2"];
+    for (flag, _, text) in &NOTE {
+        on.extend([*flag, *text]);
+    }
+    for (status, body, exit, says, never) in cases {
+        let plain = work_with((status, body.clone()), &on, "step_v1_fixture\n");
+        let doc = work_with(
+            (status, body),
+            &[&on[..], &["--json"]].concat(),
+            "step_v1_fixture\n",
+        );
+        let told = json_of(&stderr(&doc));
+        assert_eq!(told["schema"], "oort.cli.error.v1", "{status}");
+        for (out, text) in [
+            (&plain, stderr(&plain)),
+            (&doc, told["message"].as_str().expect("message").to_string()),
+        ] {
+            assert_eq!(code(out), exit, "{status}: {text}");
+            assert!(stdout(out).is_empty(), "{status}");
+            for (_, name, typed) in &NOTE {
+                let line = format!("{name}: {typed}");
+                assert!(text.lines().any(|l| l == line), "{status} {line}: {text}");
+            }
+            for part in says {
+                assert!(text.contains(part), "{status} {part}: {text}");
+            }
+            for part in never.iter().chain(&["step_v1_fixture"]) {
+                assert!(!text.contains(part), "{status} {part}: {text}");
+            }
+            assert!(
+                !text.contains("되돌리는 까닭"),
+                "only what was typed: {text}"
+            );
+        }
+        assert!(!stderr(&doc).contains("step_v1_fixture"));
+    }
+    let back = [
+        "work",
+        "hand-off",
+        "2",
+        "--return-to",
+        STAGE,
+        "--reason",
+        "시험이 깨져요",
+    ];
+    let out = work_with(
+        (409, refused("work_item_step_closed")),
+        &back,
+        "step_v1_fixture\n",
+    );
+    let text = stderr(&out);
+    assert!(
+        text.lines().any(|l| l == "되돌리는 까닭: 시험이 깨져요"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_answers_start_with_the_project_and_the_item() {
+    let first = |answer: Value, args: &[&str], input: &str| {
+        let out = work_with((200, answer), args, input);
+        assert_eq!(code(&out), 0, "{}", stderr(&out));
+        let lines: Vec<String> = stdout(&out).lines().take(2).map(String::from).collect();
+        (lines, stdout(&out))
+    };
+    const TITLE: &str = "「업무?[2J 둘」";
+    let take = json!({"turn": "work", "work": taken_work_fixture()});
+    let (lines, text) = first(take, &["work", "take"], "");
+    let held = format!(
+        "업무를 쥐었어요: #2 {TITLE} (제목을 적은 쪽: {} · 사람)",
+        &MEMBER[..8]
+    );
+    assert_eq!(lines, ["프로젝트: 결제", held.as_str()], "{text}");
+    assert_eq!(text.matches("프로젝트:").count(), 1, "{text}");
+
+    // The answer to a hand-over has the project's name, and a title, with the next job only.
+    let on = ["work", "hand-off", "2", "--done", "끝"];
+    let finished = json!({"number": 2, "outcome": "handed_on", "now": {"state": "open"}});
+    let mut other = taken_work_fixture();
+    other["number"] = json!(3);
+    for (work, want) in [
+        (taken_work_fixture(), format!("#2 {TITLE} 단계를 넘겼어요.")),
+        (other, "#2 단계를 넘겼어요.".to_string()),
+    ] {
+        let answer = json!({"finished": finished, "turn": "work", "work": work});
+        let (lines, text) = first(answer, &on, "step_v1_fixture\n");
+        assert_eq!(lines, ["프로젝트: 결제", want.as_str()], "{text}");
+        assert_eq!(text.matches("프로젝트:").count(), 1, "{text}");
+    }
+    let (lines, text) = first(
+        json!({"finished": finished, "turn": "nothing"}),
+        &on,
+        "step_v1_fixture\n",
+    );
+    assert_eq!(lines[0], "#2 단계를 넘겼어요.", "{text}");
+
+    // One item's own answer has the project's id and no name.
+    let mut item = work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘");
+    item["projectId"] = json!(STAGE);
+    let (lines, text) = first(json!({"workItem": item}), &["work", "get", "2"], "");
+    assert_eq!(
+        lines,
+        [
+            format!("프로젝트: {STAGE}"),
+            "#2\t업무 둘 (명령줄에서)".to_string()
+        ],
+        "{text}"
+    );
 }
 
 #[test]

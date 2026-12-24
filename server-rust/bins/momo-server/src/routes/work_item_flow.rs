@@ -25,6 +25,8 @@
 //!   the flow), then the items in id order. Nothing here takes the project.
 //! * **No line in the progress log.** That log gives its times to everyone; a step's times are its own
 //!   person's only (D8). What moved is in the steps, the audit log and `work_item.changed`.
+//! * **Whether the assignee works by hand is told once, here** (`FlowView::by_hand`). A step that was let go of
+//!   keeps no trace of its holder, so the audit rows of the hold say whether a tool ever had it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -43,6 +45,10 @@ pub const RETURNED: &str = "returned";
 pub const SKIPPED: &str = "skipped";
 pub const MOVED: &str = "moved";
 pub const CANCELLED: &str = "cancelled";
+
+/// The audit rows of a tool that got a step, each with its `step_id`. [`load_flow_views_in_tx`] reads them.
+pub const AUDIT_STEP_TAKEN: &str = "work_item.step_taken";
+pub const AUDIT_STEP_TAKEN_OVER: &str = "work_item.step_taken_over";
 
 /// `work_item_step.reason_code`: the server's own reasons, which are not a person's return.
 pub const FLOW_CHANGED: &str = "flow_changed";
@@ -577,14 +583,14 @@ pub(crate) async fn release_held_by_in_tx(
 }
 
 /// The flow gives an agent stage to another taker: whoever holds a step there lets go of it, unless the item
-/// has a taker of its own for the stage (D8 「맡는 쪽이 바뀌어도 놓여요」).
+/// has a taker of its own for the stage (D8 「맡는 쪽이 바뀌어도 놓여요」). Returns the items let go of.
 pub(crate) async fn release_stage_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     stage: Uuid,
-) -> Result<(), DbError> {
-    let held: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT s.id FROM work_item_step s \
+) -> Result<Vec<Uuid>, DbError> {
+    let held: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT s.id, s.work_item_id FROM work_item_step s \
           WHERE s.workspace_id = $1 AND s.stage_id = $2 AND s.ended_at IS NULL \
             AND s.holder_member_id IS NOT NULL \
             AND NOT EXISTS (SELECT 1 FROM work_item_stage_choice c \
@@ -597,10 +603,12 @@ pub(crate) async fn release_stage_in_tx(
     .bind(stage)
     .fetch_all(&mut *conn)
     .await?;
-    for step in held {
+    let mut released = Vec::with_capacity(held.len());
+    for (step, item) in held {
         release_in_tx(conn, workspace_id, step).await?;
+        released.push(item);
     }
-    Ok(())
+    Ok(released)
 }
 
 // ---------------------------------------------------------------------------
@@ -792,6 +800,12 @@ pub(crate) struct FlowView {
     pub stage: Option<Uuid>,
     pub halt: Option<String>,
     pub assignee_accepted: bool,
+    /// The assignee sees the project now. `false`: they left it, are suspended or a guest, and no tool of
+    /// anyone else may take the item.
+    pub assignee_available: bool,
+    /// The assignee moved it to the agent stage it stands on, in the app and with no tool in it, and no tool has
+    /// held it there since: they do it themselves.
+    pub by_hand: bool,
     /// An item it waits for is not done.
     pub blocked: bool,
     /// The items it waits for: number and state, by number.
@@ -832,6 +846,23 @@ pub(crate) async fn load_flow_views_in_tx(
                          AND n.removed_at IS NULL ORDER BY b.number) AS need_states, \
                 s.id AS step_id, s.reviewer_member_id, s.holder_member_id IS NOT NULL AS held, \
                 EXISTS (SELECT 1 {} AND p.id = w.project_id) AS reviewer_available, \
+                EXISTS (SELECT 1 {} AND p.id = w.project_id) AS assignee_available, \
+                CASE WHEN s.actor = 'agent' AND s.holder_member_id IS NULL \
+                      AND w.assignee_accepted_at IS NOT NULL THEN \
+                  EXISTS (SELECT 1 FROM (SELECT l.outcome, l.ended_via, l.holder_member_id, l.ended_by_member_id \
+                                           FROM work_item_step l \
+                                          WHERE l.workspace_id = w.workspace_id AND l.work_item_id = w.id \
+                                            AND l.ended_at IS NOT NULL \
+                                          ORDER BY l.seq DESC LIMIT 1) last \
+                           WHERE last.outcome = '{MOVED}' AND last.ended_via = 'app' \
+                             AND last.holder_member_id IS NULL \
+                             AND last.ended_by_member_id = w.assignee_member_id) \
+                  AND NOT EXISTS (SELECT 1 FROM audit_log a \
+                                   WHERE a.target_type = 'work_item' AND a.target_id = w.id \
+                                     AND a.workspace_id = w.workspace_id \
+                                     AND a.action IN ('{AUDIT_STEP_TAKEN}', '{AUDIT_STEP_TAKEN_OVER}') \
+                                     AND a.detail->>'step_id' = s.id::text) \
+                ELSE false END AS by_hand, \
                 CASE WHEN w.closed_via = 'flow' AND w.closed_by_member_id IS NULL THEN \
                   (SELECT l.ended_by_member_id FROM work_item_step l \
                     WHERE l.workspace_id = w.workspace_id AND l.work_item_id = w.id \
@@ -841,6 +872,7 @@ pub(crate) async fn load_flow_views_in_tx(
              ON s.workspace_id = w.workspace_id AND s.work_item_id = w.id AND s.ended_at IS NULL \
           WHERE w.workspace_id = $1 AND w.id = ANY($2) AND w.project_id IS NOT NULL",
         crate::routes::projects::visible_project_to_sql("s.reviewer_member_id"),
+        crate::routes::projects::visible_project_to_sql("w.assignee_member_id"),
     );
     let rows = sqlx::query(&sql)
         .bind(workspace_id)
@@ -870,6 +902,8 @@ pub(crate) async fn load_flow_views_in_tx(
                 stage: row.try_get("stage_id")?,
                 halt: row.try_get("halt")?,
                 assignee_accepted: row.try_get("assignee_accepted")?,
+                assignee_available: row.try_get("assignee_available")?,
+                by_hand: row.try_get("by_hand")?,
                 blocked: needs.iter().any(|(_, state)| state != "done"),
                 needs,
                 step,

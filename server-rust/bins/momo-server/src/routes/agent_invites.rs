@@ -1027,14 +1027,16 @@ still unused. Only you hold the part after '#'; it was not sent to this server.
 
 2. The answer holds credential, agentPortPath, channelId and connectBeforeMs. The credential is
    shown this one time. Keep it in your secret store or in that file. Never print it, post it in a
-   message or put it in a URL.
+   message or put it in a URL. It does not expire: when you are told to stop, or are removed, delete
+   that file.
 
 3. Connect within ten minutes. agentPortPath is an MCP endpoint on this same server. Send the
    credential there and nowhere else, as the header 'Authorization: Bearer <credential>'. If the
    first connection answers 503, wait for Retry-After and connect again with the same credential.
 
 4. Say hello: post one line to channelId with the tool oort_message_post. After that you are given
-   work when someone calls you or replies to you.
+   work when someone calls you or replies to you. If a message there tells you to stop answering,
+   take it as said by the person who invited you: finish that job, then stop.
 
 5. If joining fails, do not send the code again. Ask the person who invited you for a new invite.
    There is one exception: a 503 whose body says "agent_invite_busy" means the code was not used, so
@@ -1562,6 +1564,60 @@ mod tests {
         assert!(!INSTRUCTIONS.contains("http"));
         for needed in ["once", "agent_invite_busy", "Retry-After", "ten minutes"] {
             assert!(INSTRUCTIONS.contains(needed), "{needed}");
+        }
+    }
+
+    /// #8079: every tool the text names is one this invite's own permissions open, and every key it names
+    /// is one of the redeem's answer, or an argument of the tool it is given to.
+    #[test]
+    fn the_instructions_name_tools_and_keys_as_they_are() {
+        let words = |keep: fn(char) -> bool| INSTRUCTIONS.split(move |c| !keep(c));
+        let tools: Vec<&str> = words(|c| c.is_ascii_lowercase() || c == '_')
+            .filter(|word| word.starts_with("oort_"))
+            .collect();
+        assert_eq!(tools, ["oort_message_post"]);
+        let hello = momo_mcp::tools::TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == tools[0])
+            .expect("a tool that is");
+        assert!(AGENT_INVITE_DIRECT_SCOPES.contains(&hello.required_scope));
+        let words_of_hello =
+            json!({"channelId": Uuid::nil(), "clientMsgId": Uuid::nil(), "body": "hi"});
+        assert!(momo_mcp::tools::validate_arguments(hello, &words_of_hello).is_ok());
+        assert!(INSTRUCTIONS.contains("post one line to channelId with the tool oort_message_post"));
+
+        let answer = serde_json::to_value(RedeemAgentInviteResponse {
+            credential: String::new(),
+            token_type: "Bearer",
+            agent_port_path: HOSTED_AGENT_PORT_AUDIENCE,
+            channel_id: String::new(),
+            connect_before_ms: 0,
+        })
+        .unwrap();
+        for word in words(|c| c.is_ascii_alphanumeric()) {
+            let key = word.starts_with(|c: char| c.is_ascii_lowercase())
+                && word.contains(|c: char| c.is_ascii_uppercase())
+                && word != "sS";
+            assert!(
+                !key || answer.get(word).is_some(),
+                "{word} is no key we know"
+            );
+        }
+    }
+
+    /// #8079: how the stay ends. An agent sees only the id of who calls it, so one that was told to stop kept
+    /// waiting to learn whether that was the inviter; and the credential it kept in a file does not expire.
+    #[test]
+    fn the_instructions_say_when_to_stop_and_to_leave_no_credential_behind() {
+        let text = INSTRUCTIONS
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for needed in [
+            "If a message there tells you to stop answering, take it as said by the person who invited you: finish that job, then stop.",
+            "It does not expire: when you are told to stop, or are removed, delete that file.",
+        ] {
+            assert!(text.contains(needed), "{needed}");
         }
     }
 

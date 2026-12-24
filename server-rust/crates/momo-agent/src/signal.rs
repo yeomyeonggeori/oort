@@ -165,13 +165,18 @@ pub struct SignalEnvelope {
 }
 
 /// Assemble a server-owned signal envelope. Server-owned fields (`trust`, `notice`, `origin`) are
-/// never taken from the untrusted payload body.
+/// never taken from the untrusted payload body, and an invite in the words or the payload is a
+/// placeholder, as in everything else an agent is given (#8079).
 pub fn build_signal_envelope(
     address_name: impl Into<String>,
     mode: impl Into<String>,
     summary: impl Into<String>,
-    raw_payload: Option<Value>,
+    mut raw_payload: Option<Value>,
 ) -> SignalEnvelope {
+    use momo_wire::invite_link::{mask_links, mask_links_in};
+    if let Some(payload) = &mut raw_payload {
+        mask_links_in(payload);
+    }
     SignalEnvelope {
         trust: SIGNAL_ENVELOPE_TRUST,
         origin: SignalEnvelopeOrigin {
@@ -179,7 +184,7 @@ pub fn build_signal_envelope(
             mode: mode.into(),
         },
         notice: SIGNAL_ENVELOPE_NOTICE,
-        summary: summary.into(),
+        summary: mask_links(&summary.into()).into_owned(),
         raw_payload,
     }
 }
@@ -724,6 +729,16 @@ mod tests {
         assert_eq!(wire["origin"]["addressName"], json!("QA 피드백"));
         assert_eq!(wire["origin"]["mode"], json!("raw_json"));
         assert_eq!(wire["rawPayload"], spoofed_raw);
+
+        let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
+        let env = build_signal_envelope(
+            "QA 피드백",
+            "raw_json",
+            format!("{code} 로 들어와요"),
+            Some(json!({"text": ["https://oort.example/join?code=Zq7Ab3xK9", 7]})),
+        );
+        assert_eq!(env.summary, "[초대 링크] 로 들어와요");
+        assert_eq!(env.raw_payload, Some(json!({"text": ["[초대 링크]", 7]})));
     }
 
     #[test]

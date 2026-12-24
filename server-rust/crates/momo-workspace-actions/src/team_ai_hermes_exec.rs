@@ -86,10 +86,14 @@ pub fn system_message(kind: HermesKind, now_line: &str, mark: &str) -> String {
     format!("{}\n\n{}\n요청 표식: {}", instruction(kind), now_line, mark)
 }
 
-/// The `user` message: the heading and the cleaned request sentence ([`crate::team_ai_hermes_request`]),
-/// nothing before it and nothing after it.
+/// The `user` message: the heading and the cleaned request sentence ([`crate::team_ai_hermes_request`]; the words
+/// of the call itself for an app's icon), nothing before it and nothing after it. An invite in it is a placeholder
+/// (#8079).
 pub fn user_message(request: &str) -> String {
-    format!("요청:\n{request}")
+    format!(
+        "요청:\n{}",
+        momo_messaging::invite_link::mask_links(request)
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -392,6 +396,11 @@ mod tests {
         assert!(system.contains("현재 시각: 2026-11-07 (토) 09:00"));
         assert!(system.ends_with("요청 표식: ab12"));
         assert_eq!(user_message("서울 날씨"), "요청:\n서울 날씨");
+        let code = format!("momo_ainv_v1.{}.{}", uuid::Uuid::nil(), "Zq7-".repeat(10));
+        assert_eq!(
+            user_message(&format!("{code} 이 앱 아이콘 그려 줘")),
+            "요청:\n[초대 링크] 이 앱 아이콘 그려 줘"
+        );
         // the instruction promises no motion and names no model
         for kind in HermesKind::ALL {
             let text = system_message(kind, "", "");

@@ -529,6 +529,42 @@ async fn seat(su: &PgPool, ws: Uuid, channel: Uuid, member: Uuid, role: &str) {
     .await;
 }
 
+/// `text` with its percent escapes read once.
+fn unescaped(text: &str) -> String {
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        let byte = text.as_bytes()[at];
+        let escape = text.get(at + 1..at + 3).filter(|_| byte == b'%');
+        match escape.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+            Some(read) => {
+                out.push(read);
+                at += 3;
+            }
+            None => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// How many characters of `secret` can be read in a row in `text`, percent-encoded or not.
+fn shown(text: &str, secret: &str) -> usize {
+    let once = unescaped(text);
+    let twice = unescaped(&once);
+    (0..secret.len())
+        .flat_map(|from| (from + 1..=secret.len()).map(move |to| &secret[from..to]))
+        .filter(|part| [text, &once, &twice].iter().any(|text| text.contains(part)))
+        .map(str::len)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Fewer than this many in a row are any random text's.
+const BY_CHANCE: usize = 6;
+
 // ---------------------------------------------------------------------------
 // IV-T1 · T7 · T19 · T23 — the second use, and who is told
 // ---------------------------------------------------------------------------
@@ -1910,6 +1946,179 @@ async fn leaked_invite_opens_only_the_approved_seat() {
     w.assert_shut(&made, "closed(disabled)").await;
 }
 
+/// IV-T27. An invite pasted into the conversation is read there and nowhere else: every copy of that
+/// message holds none of the code, however it is written and wherever a search's window begins.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_pasted_invite_is_in_no_copy_of_its_message() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let (reader, passer) = (w.person("member").await, w.person("member").await);
+    seat(&w.su, w.ws, w.channel, reader.id, "member").await;
+    let handle = w
+        .text(&format!(
+            "SELECT handle FROM member WHERE id = '{}'",
+            reader.id
+        ))
+        .await
+        .unwrap();
+    let agent = w.invite().await;
+    let credential = w.enter(&agent).await;
+    let banner = answer(
+        w.http
+            .post(format!("{}/v1/auth/push-fetch-token", w.base))
+            .bearer_auth(&reader.token),
+    )
+    .await;
+    let banner = banner.2["token"].as_str().expect("push token").to_string();
+
+    let made = w.invite().await;
+    let secret = made.code.rsplit('.').next().unwrap();
+    let address = format!("{}/v1/agent-invites/{}#{}", w.base, made.id, made.code);
+    let encoded = |text: &str| {
+        [
+            ('%', "%25"),
+            (':', "%3A"),
+            ('/', "%2F"),
+            ('#', "%23"),
+            ('_', "%5F"),
+            ('.', "%2E"),
+        ]
+        .iter()
+        .fold(text.to_string(), |text, (mark, hex)| {
+            text.replace(*mark, hex)
+        })
+    };
+    let channel = w.channel;
+    for (at, invite) in [
+        address.clone(),
+        made.code.clone(),
+        format!("「{}」,", made.code),
+        format!("({address})."),
+        encoded(&address),
+        encoded(&made.code),
+        encoded(&encoded(&address)),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let ask = format!("@{handle} @{} 앞말{at} {invite} 뒷말{at}", agent.handle);
+        let (status, said) = w.say(&w.admin, channel, None, &ask).await;
+        assert_eq!(status, 201, "{said}");
+        let id = uuid(&said["id"]);
+        let pin = format!("/messages/{id}/pin");
+        let pinned = w
+            .call(reqwest::Method::PUT, &w.admin.token, &pin, None)
+            .await;
+        assert_eq!(pinned.0, 200, "{}", pinned.2);
+        let answer = json!({"clientMsgId": Uuid::new_v4(), "body": "답이에요", "replyToId": id});
+        let messages = format!("/channels/{channel}/messages");
+        let sent = w
+            .call(
+                reqwest::Method::POST,
+                &reader.token,
+                &messages,
+                Some(answer),
+            )
+            .await;
+        assert_eq!(sent.0, 201, "{}", sent.2);
+
+        // The conversation itself, to a person in it: the code is there, as the one who posted it meant.
+        let (_, _, page) = w.get(&reader.token, &messages).await;
+        assert_eq!(shown(&page.to_string(), secret), secret.len(), "{invite}");
+        let quote = page["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["id"] == sent.2["id"])
+            .map(|message| message["replyTo"].clone())
+            .expect("the quoting message");
+
+        let part = &secret[16..26];
+        let copies = [
+            ("인용 줄", quote),
+            ("인박스", w.get(&reader.token, "/inbox").await.2),
+            (
+                "고정한 글",
+                w.get(&reader.token, &format!("/channels/{channel}/pins"))
+                    .await
+                    .2,
+            ),
+            (
+                "둘러보기",
+                w.get(&passer.token, &format!("/channels/{channel}/preview"))
+                    .await
+                    .2,
+            ),
+            ("홈", w.get(&reader.token, "/conversations/latest").await.2),
+            (
+                "알림 글",
+                w.get(&banner, &format!("{messages}?limit=200")).await.2,
+            ),
+            (
+                "검색 앞말",
+                w.get(&reader.token, &format!("/search/messages?q=앞말{at}"))
+                    .await
+                    .2,
+            ),
+            (
+                "검색 뒷말",
+                w.get(&reader.token, &format!("/search/messages?q=뒷말{at}"))
+                    .await
+                    .2,
+            ),
+            (
+                "검색 코드 가운데",
+                w.get(&reader.token, &format!("/search/messages?q={part}"))
+                    .await
+                    .2,
+            ),
+            (
+                "에이전트의 일감",
+                w.tool(&credential, "oort_job_start", json!({})).await,
+            ),
+        ];
+        for (place, copy) in &copies {
+            let copy = copy.to_string();
+            assert!(
+                shown(&copy, secret) < BY_CHANCE,
+                "{place}: {invite}\n{copy}"
+            );
+        }
+        // Each of them is really that message (the home line is the reply that came after it).
+        for place in [
+            "인용 줄",
+            "인박스",
+            "고정한 글",
+            "둘러보기",
+            "알림 글",
+            "검색 앞말",
+            "검색 뒷말",
+            "에이전트의 일감",
+        ] {
+            let (_, copy) = copies.iter().find(|(name, _)| *name == place).unwrap();
+            let copy = copy.to_string();
+            assert!(copy.contains("[초대 링크]"), "{place}: {copy}");
+            assert!(
+                place.starts_with("검색") || copy.contains(&format!("앞말{at}")),
+                "{place}: {copy}"
+            );
+        }
+        let lease = find(&copies[9].1, "leaseHandle").expect("a lease");
+        let done = json!({"leaseHandle": lease, "status": "succeeded", "body": "네"});
+        w.tool(&credential, "oort_run_complete", done).await;
+    }
+
+    // What the run keeps, and the board and the run page draw from it.
+    let runs = format!(
+        "SELECT string_agg(input::text, ' ') FROM agent_run WHERE workspace_id = '{}'",
+        w.ws
+    );
+    let kept = w.text(&runs).await.unwrap();
+    assert!(kept.contains("[초대 링크]"), "{kept}");
+    assert!(shown(&kept, secret) < BY_CHANCE, "{kept}");
+}
+
 /// IV-T10. Called, it reads that message and answers; it is never given what came before, and the
 /// tools it can see are this closed list.
 #[tokio::test]
@@ -2228,6 +2437,93 @@ async fn the_notice_list_carries_invite_actions_only_when_asked() {
         actions("?include=invite").await,
         ["invite_reused", "invite_entered", "profile_changed"]
     );
+    // Each says where to go: the invite and the channel it opened. No other notice has the two keys.
+    let (_, _, body) = w
+        .get(&w.admin.token, "/agent-owner-notifications?include=invite")
+        .await;
+    for (row, about) in body["notifications"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip([true, true, false])
+    {
+        let (invite, channel) = (made.id.to_string(), w.channel.to_string());
+        assert_eq!(row.get("inviteId"), about.then(|| json!(invite)).as_ref());
+        assert_eq!(row.get("channelId"), about.then(|| json!(channel)).as_ref());
+    }
+}
+
+/// IV-T20 (읽음). A notice is read by its recipient alone, in the app, and written once; their other
+/// devices hear of it once.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_notice_is_read_by_its_recipient_alone_and_only_once() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let other = w.admin_here().await;
+    let (mine, theirs) = (w.invite().await, w.invite_by(&other, w.channel).await);
+    let credential = w.enter(&mine).await;
+    w.enter(&theirs).await;
+    let notice = |made: &Made| {
+        let sql = format!(
+            "SELECT id::text FROM agent_owner_notification WHERE agent_member_id = '{}'",
+            made.agent
+        );
+        let w = &w;
+        async move { w.text(&sql).await.expect("one notice") }
+    };
+    let (mine, theirs) = (notice(&mine).await, notice(&theirs).await);
+    let read_at = |id: &str| {
+        let sql = format!("SELECT read_at::text FROM agent_owner_notification WHERE id = '{id}'");
+        let w = &w;
+        async move { w.text(&sql).await }
+    };
+    let frames = format!(
+        "SELECT count(*) FROM outbox \
+          WHERE kind = 'broadcast' AND payload->'data'->>'type' = 'agent.owner_notified' \
+            AND payload->'data'->'payload'->>'notification_id' = '{mine}'"
+    );
+    let path = |id: &str| format!("/agent-owner-notifications/{id}/read");
+    assert_eq!(w.count(&frames).await, 1);
+
+    // Nothing of the kind: one answer, whether it never was, is somebody else's or is no id at all.
+    let absent = w
+        .post(&w.admin.token, &path(&Uuid::new_v4().to_string()))
+        .await;
+    assert_eq!(absent.0, 404, "{}", absent.2);
+    for (token, id) in [
+        (&w.admin.token, theirs.as_str()),
+        (&other.token, mine.as_str()),
+        (&w.admin.token, "nope"),
+    ] {
+        assert_eq!(w.post(token, &path(id)).await, absent, "{id}");
+    }
+    // Not the person in their app: the token a phone's banner holds, the agent's own credential.
+    let banner = answer(
+        w.http
+            .post(format!("{}/v1/auth/push-fetch-token", w.base))
+            .bearer_auth(&w.admin.token),
+    )
+    .await;
+    let banner = banner.2["token"].as_str().expect("push token").to_string();
+    for token in [&banner, &credential] {
+        let refused = w.post(token, &path(&mine)).await.0;
+        assert!([401, 403].contains(&refused), "{refused}");
+    }
+    assert_eq!((read_at(&mine).await, read_at(&theirs).await), (None, None));
+    assert_eq!(w.count(&frames).await, 1);
+
+    assert_eq!(w.post(&w.admin.token, &path(&mine)).await.0, 204);
+    let first = read_at(&mine).await.expect("read");
+    assert_eq!(w.count(&frames).await, 2);
+    assert_eq!(w.post(&w.admin.token, &path(&mine)).await.0, 204);
+    assert_eq!(read_at(&mine).await, Some(first));
+    assert_eq!(read_at(&theirs).await, None);
+    assert_eq!(w.count(&frames).await, 2);
+    let (_, _, list) = w
+        .get(&w.admin.token, "/agent-owner-notifications?include=invite")
+        .await;
+    assert!(list["notifications"][0]["readAtMs"].is_i64(), "{list}");
 }
 
 /// A14, IV-T25.

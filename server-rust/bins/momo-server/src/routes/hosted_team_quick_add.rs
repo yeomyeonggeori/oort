@@ -784,7 +784,8 @@ pub async fn list_addable(
                         )));
                     }
 
-                    let channel_name: String = ch_row.try_get("name")?;
+                    // A 1:1 conversation has no name; it is answered like every other channel this is not for.
+                    let channel_name: Option<String> = ch_row.try_get("name")?;
                     let channel_kind: String = ch_row.try_get("kind")?;
                     let browse_listed: bool = ch_row.try_get("browse_listed")?;
                     let archived: bool = ch_row.try_get("archived")?;
@@ -805,7 +806,7 @@ pub async fn list_addable(
                         evaluate_channel_quick_add_eligibility(&channel_facts);
                     let channel_dto = QuickAddChannelDto {
                         channel_id: channel_id.to_string(),
-                        channel_name,
+                        channel_name: channel_name.unwrap_or_default(),
                         kind: channel_kind.clone(),
                         browse_listed,
                         member_count,
