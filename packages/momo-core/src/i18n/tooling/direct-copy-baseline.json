@@ -718,6 +718,7 @@
     "clients/mobile/src/features/sidebar/rows.ts": {"ko": 0, "en": 0},
     "clients/mobile/src/features/sidebar/useChannelRowActions.ts": {"ko": 0, "en": 0},
     "clients/mobile/src/features/work/delegate/model.ts": {"ko": 8, "en": 0},
+    "clients/mobile/src/nav/state.ts": {"ko": 0, "en": 0},
     "clients/mobile/src/push/PushProvider.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/push/categories.ts": {"ko": 0, "en": 0},
     "clients/mobile/src/push/contract.ts": {"ko": 0, "en": 0},

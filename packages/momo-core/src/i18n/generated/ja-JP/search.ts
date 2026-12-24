@@ -183,24 +183,6 @@ export const catalog: MessageCatalog = {
       "value": "スレッド内を検索"
     }
   ],
-  "search.header.title": [
-    {
-      "type": 0,
-      "value": "検索"
-    }
-  ],
-  "search.kind.reset": [
-    {
-      "type": 0,
-      "value": "リセット"
-    }
-  ],
-  "search.kind.resetLabel": [
-    {
-      "type": 0,
-      "value": "検索条件をすべてクリア"
-    }
-  ],
   "search.palette.conversation": [
     {
       "type": 0,

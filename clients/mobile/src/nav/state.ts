@@ -56,43 +56,21 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 import type {NotificationLanding} from '../push/tapArrival';
 
 /**
- * 탭은 셋이다 — 홈·인박스·검색 (ADR-0189 D1, DS2-2 #2714).
+ * 탭 — 홈 · 내 업무 · 인박스, 그리고 하단 줄에 칸이 없는 검색 (#8126, owner 2026-12-24).
  *
- * 이 자리에는 네 탭(대화·인박스·에이전트·작업)이 있었다. 디자인 시스템 2.0의 폰
- * 구조는 떠 있는 알약 탭바에 셋을 두고, 오른쪽에 따로 떨어진 잉크 FAB을 둔다.
- * 사라진 두 탭의 목적지는 없어지지 않는다(수용기준 「기능 손실 0」):
- *
- *   에이전트  FAB 시트의 「에이전트 부르기」가 여는 층(`agentList`). ADR-0189 D1은
- *             이것을 홈 맨 위 「작업 중」 카드와 DM 섹션으로 흡수하라고 했고, 그
- *             홈은 DS2-3(#2715)이 그린다. 그때까지 문은 FAB에 있다.
- *   작업      FAB 시트의 「작업」이 여는 층(`workList`) — 팀 보드 한 열 판(#2864). 서버가 그 표면을
- *             내줄 때만 문이 선다 — 탭일 때와 같은 조건이다.
- *
- * 검색은 층에서 **탭**이 되었다. 층이던 때의 이유(「검색은 머무는 곳이 아니라
- * 가는 길」)는 이 ADR이 뒤집은 판단이다: 시안 A는 검색을 탭바의 세 자리 중 하나로
- * 두고, 결과에서 연 대화의 뒤로가기는 여전히 결과 목록(= 검색 탭)으로 온다 — 층일
- * 때 지키려던 그 성질이 탭에서는 구조로 성립한다.
- *
- * 이 목록이 그 셋을 적는 유일한 곳이다. 탭바가 이것을 돌고 `tabLabel`이 이름을
- * 붙인다.
+ *   내 업무   홈의 한 줄이 여는 층이던 것이 탭이 되었다. 업무가 꺼진 서버와 게스트에게는 칸이 없다(`visibleTabs`).
+ *   검색      홈 머리의 찾기 단추가 연다. 탭으로 남은 까닭: 결과에서 연 대화의 뒤로 가기가 결과로 돌아온다(ADR-0189 D1). 보는 동안
+ *             하단 줄은 홈을 가리킨다.
+ *   에이전트 · 작업(세션)  탭이 아니라 층이다(`agentList` · `workList`). 문은 ＋ 메뉴에 있다.
  */
-export type Tab = 'home' | 'inbox' | 'search';
+export type Tab = 'home' | 'work' | 'inbox' | 'search';
 
-export const TABS: readonly Tab[] = ['home', 'inbox', 'search'];
+const BAR_TABS: readonly Tab[] = ['home', 'work', 'inbox'];
+const BAR_TABS_WITHOUT_WORK: readonly Tab[] = ['home', 'inbox'];
 
-/** 셋 모두 언제나 보인다. 서버 표면에 따라 숨는 탭은 더 없다(작업은 FAB 시트로). */
-export function visibleTabs(): readonly Tab[] {
-  return TABS;
-}
-
-const TAB_LABELS: Readonly<Record<Tab, string>> = {
-  home: '홈',
-  inbox: '인박스',
-  search: '검색',
-};
-
-export function tabLabel(tab: Tab): string {
-  return TAB_LABELS[tab];
+/** 하단 줄에 서는 탭, 왼쪽부터. 「내 업무」는 이 워크스페이스에서 업무를 쓰는 멤버에게만 있다. */
+export function visibleTabs(workOn: boolean): readonly Tab[] {
+  return workOn ? BAR_TABS : BAR_TABS_WITHOUT_WORK;
 }
 
 /**
@@ -281,10 +259,8 @@ export interface NavState {
   workList: boolean;
   /** 작업 콘솔 위, 그리고 그 상세가 여는 대화 아래. */
   workSession: OpenWorkSession | null;
-  /** 「내 업무」(#8202) — 홈의 입구가 여는 층. 업무 상세가 이 위에 선다. 작업(`workList`)과는 다른 목록이다. */
-  myWork: boolean;
   /**
-   * 업무 하나(#7267) — 업무 목록 위, 또는 알림 · 링크가 새 입구로 여는 층. 번호만 싣는다: 제목 · 볼 수 있는지는 상세가
+   * 업무 하나(#7267) — 「내 업무」 탭 위, 또는 알림 · 링크가 새 입구로 여는 층. 번호만 싣는다: 제목 · 볼 수 있는지는 상세가
    * 서버에서 읽고, 볼 수 없는 번호는 없는 번호와 같은 한 줄이다(ADR-0222 D2).
    */
   workItem: OpenWorkItem | null;
@@ -350,7 +326,6 @@ const NO_LAYERS = {
   agent: null,
   workList: false,
   workSession: null,
-  myWork: false,
   workItem: null,
   hosted: null,
   apps: null,
@@ -375,11 +350,13 @@ export type NavAction =
   | {type: 'openWorkSessionFromNotification'; workSession: OpenWorkSession}
   | {type: 'enterWorkSession'; workSession: OpenWorkSession}
   | {type: 'openSearch'; initialQuery?: string}
+  | {type: 'closeSearch'}
   | {type: 'openAgentList'}
   | {type: 'openAgent'; agent: OpenAgent}
   | {type: 'openWorkList'}
   | {type: 'openWorkSession'; workSession: OpenWorkSession}
   | {type: 'openMyWork'}
+  | {type: 'workTabGone'}
   | {type: 'openWorkItem'; workItem: OpenWorkItem}
   | {type: 'openWorkItemFromNotification'; workItem: OpenWorkItem}
   | {type: 'openHostedList'}
@@ -408,7 +385,6 @@ function hasLayers(state: NavState): boolean {
     state.agent !== null ||
     state.workList ||
     state.workSession !== null ||
-    state.myWork ||
     state.workItem !== null ||
     state.hosted !== null ||
     state.apps !== null ||
@@ -471,6 +447,14 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         workList: true,
         workSession: action.workSession,
       };
+    case 'closeSearch':
+      // 찾기의 X(#8126): 홈으로 가고, 씨앗을 새로 세워 친 말과 고른 칩을 비운다. 하단 줄의 홈은 비우지 않고 돌아가기만 한다.
+      return {
+        ...state,
+        tab: 'home',
+        ...NO_LAYERS,
+        searchSeed: {initialQuery: '', seq: (state.searchSeed?.seq ?? 0) + 1},
+      };
     case 'openSearch':
       // 검색은 탭이다(ADR-0189 D1). 넘길 말이 있으면 씨앗을 새로 세운다 — 없으면
       // 검색 탭이 들고 있던 입력을 그대로 둔다(탭을 오가도 검색어가 남는다).
@@ -494,7 +478,6 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         agent: null,
         workList: false,
         workSession: null,
-        myWork: false,
         workItem: null,
         hosted: null,
         apps: null,
@@ -525,7 +508,6 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         agent: null,
         workList: true,
         workSession: null,
-        myWork: false,
         workItem: null,
         hosted: null,
         apps: null,
@@ -533,7 +515,11 @@ export function navReducer(state: NavState, action: NavAction): NavState {
         outgoingNotifications: null,
       };
     case 'openMyWork':
-      return {...state, ...NO_LAYERS, myWork: true};
+      // 「내 업무」로 가는 길은 모두 그 탭으로 온다. 칸이 없는 서버와 게스트는 셸이 홈으로 돌린다(`workTabGone`).
+      return {...state, tab: 'work', ...NO_LAYERS};
+    case 'workTabGone':
+      // 서버가 업무를 껐거나 내가 게스트가 됐다. 탭만 옮긴다 — 그 위에 연 대화나 업무는 읽던 자리다.
+      return state.tab === 'work' ? {...state, tab: 'home'} : state;
     case 'openWorkItem':
       // 업무 목록(또는 그 위의 층)에서 연다. 열린 대화는 걷는다 — 상세가 대화 밑에 깔려 안 보이지 않게(`openWorkList` 와 같은 이유).
       return {...state, conversation: null, workItem: action.workItem};
@@ -620,7 +606,7 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.teamMemoryGrants) return state;
       return {...state, teamMemoryGrants: true};
     case 'openChannelBrowse':
-      // 홈 탭(층 없음)에서만 문이 선다. 여는 순간마다 새 화면이다(`seq`).
+      // 홈이나 찾기(층 없음)에서만 문이 선다. 여는 순간마다 새 화면이다(`seq`).
       return {
         ...state,
         channelBrowse: {
@@ -633,7 +619,7 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.channelBrowse === null) return state;
       return {...state, channelPreview: action.preview};
     case 'openChannelFromBrowse':
-      // 참여했거나 이미 든 채널: 둘러보기를 걷고 그 대화를 연다. 뒤로 한 번이면 홈이다.
+      // 참여했거나 이미 든 채널: 둘러보기를 걷고 그 대화를 연다. 뒤로 한 번이면 둘러보기를 연 홈이나 찾기다.
       return {
         ...state,
         channelBrowse: null,
@@ -678,7 +664,6 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.agent !== null) return {...state, agent: null};
       if (state.workSession !== null) return {...state, workSession: null};
       if (state.workItem !== null) return {...state, workItem: null};
-      if (state.myWork) return {...state, myWork: false};
       if (state.agentList) return {...state, agentList: false};
       if (state.workList) return {...state, workList: false};
       if (state.channelPreview !== null) return {...state, channelPreview: null};

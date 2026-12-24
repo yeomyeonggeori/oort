@@ -47,7 +47,6 @@ import {
   TOUCH_TARGET,
   type Palette,
 } from '../src/design/tokens';
-import {TABS, tabLabel} from '../src/nav/state';
 import AppShell from '../src/shell/AppShell';
 import {PLUS_MENU, plusMenuGeometry} from '../src/shell/PlusMenu';
 import {
@@ -66,12 +65,12 @@ import {
 } from './fixtures/fakeClock';
 
 // =============================================================================
-// DS2-2 (#2714) — 폰 셸: 알약 탭바 셋 + 페이지 시트 (ADR-0189 D1)
+// DS2-2 (#2714) — 폰 셸: 알약 탭바 + 페이지 시트 (ADR-0189 D1)
 // DS2-2b (#2750) — 가운데 정렬된 작은 알약 + 옆의 작은 + 원 + 가벼운 + 메뉴
 //
 // 이 파일이 재는 것은 수용기준 다섯이다:
 //
-//   1. 탭 셋 + 「+」, 그리고 옛 FAB 시트의 기능(에이전트 부르기, 작업 콘솔, 사람 골라
+//   1. 탭(홈 · 내 업무 · 인박스, #8126) + 「+」, 그리고 옛 FAB 시트의 기능(에이전트 부르기, 작업 콘솔, 사람 골라
 //      DM)이 + 메뉴(에이전트 부르기는 AI 시트 안)에서 손실 없이 닿는다. 새 채널은 소유자·관리자에게만 선다.
 //   2. + 메뉴는 팝오버다: 바깥·escape·탭 전환으로 닫히고, 무거운 일만 시트로 넘긴다.
 //   3. 유리가 투명도 줄이기에 반응한다(불투명), 블러가 없으면 94% 로 대체한다.
@@ -200,6 +199,9 @@ function installFetch(
     if (url.includes('/reactions')) return jsonResponse(200, {});
     if (url.includes('/work-sessions')) return jsonResponse(200, {sessions: []});
     if (url.includes('/work-hosts')) return jsonResponse(200, {hosts: []});
+    // 업무가 켜진 서버다: 하단 줄에 「내 업무」 칸이 있다(#8126).
+    if (url.includes('/projects')) return jsonResponse(200, {projects: []});
+    if (url.includes('/work-items')) return jsonResponse(200, {workItems: [], counts: {}});
     if (url.includes('/channels') && !url.includes('/messages')) {
       if (createdOnce) return new Promise<Response>(() => {});
       return jsonResponse(200, {
@@ -253,9 +255,11 @@ function renderShell() {
   );
 }
 
-async function renderReady() {
+/** 업무가 켜진 서버라 「내 업무」 칸까지 서면 다 선 것이다. 게스트에게는 그 칸이 없다. */
+async function renderReady({guest = false} = {}) {
   renderShell();
   await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+  await waitFor(() => expect(screen.queryAllByTestId('tab-work')).toHaveLength(guest ? 0 : 1));
 }
 
 /** `jest.setup.js` 의 expo-haptics 대역이 기록한 요청들(#3580). */
@@ -312,7 +316,14 @@ afterEach(() => {
 const flat = (testID: string) =>
   StyleSheet.flatten(screen.getByTestId(testID).props.style);
 
-// ---- 1. 탭 셋 + FAB, 기능 손실 0 ---------------------------------------------
+/** 하단 줄의 탭, 왼쪽부터. 얼굴 칸은 인박스 바로 앞이라 인박스가 넷째 자리다. */
+const BAR = [
+  ['home', '홈', 0],
+  ['work', '내 업무', 1],
+  ['inbox', '인박스', 3],
+] as const;
+
+// ---- 1. 탭 + FAB, 기능 손실 0 ------------------------------------------------
 
 /** + 를 눌러 메뉴를 연다. */
 function openMenu() {
@@ -320,21 +331,15 @@ function openMenu() {
   expect(screen.getByTestId('plus-menu')).toBeTruthy();
 }
 
-describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
-  it('탭은 홈·인박스·검색 셋이고, 에이전트·작업 탭은 없다', async () => {
+describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
+  it('탭은 홈 · 내 업무 · 인박스이고, 검색 · 에이전트 · 채널 탭은 없다', async () => {
     installFetch();
     await renderReady();
-    for (const tab of TABS) {
-      const node = screen.getByTestId(`tab-${tab}`);
-      expect(node).toHaveProp('accessibilityRole', 'tab');
+    expect(screen.getAllByRole('tab').map(node => node.props.testID)).toEqual(BAR.map(([tab]) => `tab-${tab}`));
+    for (const [tab, name] of BAR) {
       // 배지가 있으면 라벨이 그 뜻을 덧붙인다(#3342) — 이름이 앞에 서는 것이 이 시험의 몫이다.
-      expect(String(node.props.accessibilityLabel)).toMatch(
-        new RegExp(`^${tabLabel(tab)}`),
-      );
+      expect(String(screen.getByTestId(`tab-${tab}`).props.accessibilityLabel)).toMatch(new RegExp(`^${name}`));
     }
-    expect(screen.queryByTestId('tab-agents')).toBeNull();
-    expect(screen.queryByTestId('tab-work')).toBeNull();
-    expect(screen.queryByTestId('tab-channels')).toBeNull();
     expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({
       selected: true,
     });
@@ -368,33 +373,34 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     );
   });
 
-  it('검색 탭은 누르기 전에는 마운트되지 않고, 누르면 검색 화면이 탭으로 선다', async () => {
+  it('검색은 홈 머리의 찾기 단추가 열고, 누르기 전에는 마운트되지 않는다 — 보는 동안 하단 줄은 홈을 가리킨다 (#8126)', async () => {
     installFetch();
     await renderReady();
     expect(screen.queryByTestId('search-input')).toBeNull();
-    fireEvent.press(screen.getByTestId('tab-search'));
+    fireEvent.press(screen.getByTestId('home-search'));
     expect(screen.getByTestId('search-input')).toBeTruthy();
-    // 탭이라 「닫는」 층이 없다 — 머리의 원형 X 는 입력이 비면 홈 탭으로 돌아가는 문이고 이름도 「닫기」가 아니다(#5365).
+    // 탭이라 「닫는」 층이 없다(#5365).
     expect(screen.queryByLabelText(/닫기$/)).toBeNull();
-    expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({
-      selected: true,
-    });
+    expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
+    for (const tab of ['work', 'inbox']) expect(screen.getByTestId(`tab-${tab}`).props.accessibilityState).toEqual({selected: false});
   });
 
-  it('검색 탭에는 왼쪽 위 X 가 없고, 칸 안 지우기로 검색어만 지우며 홈으로는 하단 탭으로 돌아간다 (#7513 Q10)', async () => {
+  it('검색은 칸 안 지우기로 검색어만 지우고, 하단 줄의 홈이나 오른쪽 X 로 홈에 돌아간다 (#7513 Q10 · #8126)', async () => {
     installFetch();
     await renderReady();
-    fireEvent.press(screen.getByTestId('tab-search'));
-    expect(screen.queryByTestId('search-exit')).toBeNull();
+    fireEvent.press(screen.getByTestId('home-search'));
     fireEvent.changeText(screen.getByTestId('search-input'), '배포');
 
     fireEvent.press(screen.getByTestId('search-clear'));
     expect(screen.getByTestId('search-input').props.value).toBe('');
-    expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: true});
 
-    fireEvent.press(screen.getByTestId('tab-home'));
-    expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
-    expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: false});
+    for (const out of ['tab-home', 'search-exit']) {
+      fireEvent.press(screen.getByTestId(out));
+      expect(screen.queryByTestId('search-input')).toBeNull();
+      expect(screen.getByTestId('sidebar-list')).toBeTruthy();
+      expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
+      fireEvent.press(screen.getByTestId('home-search'));
+    }
   });
 
   it('+ → 「AI」가 AI 시트를 열고, 시트의 「에이전트 부르기」가 에이전트 목록을 연다 (사라진 에이전트 탭의 문)', async () => {
@@ -891,7 +897,7 @@ describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (
   it('탭 단추 60×46 · 반경 23 — 부르기 칸까지 넷이고 터치 44 를 두 변 모두 넘는다 (#8126)', async () => {
     installFetch();
     await renderReady();
-    for (const tab of TABS) {
+    for (const [tab] of BAR) {
       const style = flat(`tab-${tab}`);
       expect([tab, style.width, style.height, style.borderRadius]).toEqual([
         tab,
@@ -1260,10 +1266,10 @@ describe('햅틱 — 사용자가 만든 순간에 한 번 (#3580)', () => {
     expect(hapticCalls).toEqual(['selection']);
     fireEvent.press(screen.getByTestId('tab-inbox'));
     expect(hapticCalls).toEqual(['selection']);
-    fireEvent.press(screen.getByTestId('tab-search'));
+    fireEvent.press(screen.getByTestId('tab-work'));
     expect(hapticCalls).toEqual(['selection']);
     act(() => jest.advanceTimersByTime(100));
-    fireEvent.press(screen.getByTestId('tab-search'));
+    fireEvent.press(screen.getByTestId('tab-work'));
     expect(hapticCalls).toEqual(['selection']); // 같은 탭 무음은 중복 억제 창 밖에서도 지킨다.
     fireEvent.press(screen.getByTestId('tab-home'));
     expect(hapticCalls).toEqual(['selection', 'selection']);
@@ -1349,8 +1355,8 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     installFetch();
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-inbox'));
-    // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다.
-    expect(capsuleX()).toBe(60 + SHELL.barGap);
+    // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다. 인박스는 부르기 칸 다음이라 넷째 자리다.
+    expect(capsuleX()).toBe((60 + SHELL.barGap) * 3);
     expect(paneOpacity()).toBe(1);
   });
 
@@ -1377,7 +1383,7 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     });
     expect(spring).toHaveBeenCalledTimes(1);
     expect(spring.mock.calls[0][1]).toMatchObject({
-      toValue: 60 + SHELL.barGap,
+      toValue: (60 + SHELL.barGap) * 3,
       ...CAPSULE_SPRING,
       useNativeDriver: true,
     });
@@ -1406,12 +1412,11 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     setHapticMode('basic');
     spring.mockClear();
     fireEvent.press(screen.getByTestId('tab-inbox'));
-    fireEvent.press(screen.getByTestId('tab-search'));
-    expect(screen.getByTestId('tab-search')).toHaveProp('accessibilityState', {selected: true});
+    fireEvent.press(screen.getByTestId('tab-work'));
+    expect(screen.getByTestId('tab-work')).toHaveProp('accessibilityState', {selected: true});
     expect(spring.mock.calls.map(call => call[1].toValue)).toEqual([
-      60 + SHELL.barGap,
-      // 검색은 부르기 칸 다음이라 넷째 자리다.
       (60 + SHELL.barGap) * 3,
+      60 + SHELL.barGap,
     ]);
     expect(hapticCalls).toEqual(['selection', 'selection']);
     spring.mockRestore();
@@ -1629,7 +1634,7 @@ describe('폰 바깥 연결 입구', () => {
 
   it.each(['guest', 'member'] as const)('E-5a 새 DM %s 입구와 검색어 복귀', async role => {
     const fetchMock = installFetch(0, role);
-    await renderReady();
+    await renderReady({guest: role === 'guest'});
     openMenu();
     fireEvent.press(await screen.findByTestId('plus-menu-dm'));
     await screen.findByTestId('new-dm-search');

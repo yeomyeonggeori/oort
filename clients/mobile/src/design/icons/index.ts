@@ -15,6 +15,8 @@ import type {ImageSourcePropType} from 'react-native';
 
 export const SHELL_ICONS = {
   home: require('./home.png') as ImageSourcePropType,
+  // 「내 업무」 탭 (#8126, 확정 시안 phone-home-3). 업무의 표지 `layers`(Lucide, ISC — 아래 `HOME_ICONS.layers` 와 같은 경로)를 탭 크기 24pt 로 옮겨 담았다.
+  work: require('./layers24.png') as ImageSourcePropType,
   inbox: require('./inbox.png') as ImageSourcePropType,
   search: require('./search.png') as ImageSourcePropType,
   plus: require('./plus.png') as ImageSourcePropType,
@@ -26,6 +28,7 @@ export type ShellIconName = keyof typeof SHELL_ICONS;
 /** 시안 `.ic.s24`(탭)와 `.ic.s26`(FAB). */
 export const SHELL_ICON_SIZE: Readonly<Record<ShellIconName, number>> = {
   home: 24,
+  work: 24,
   inbox: 24,
   search: 24,
   plus: 26,

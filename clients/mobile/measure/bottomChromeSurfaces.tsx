@@ -73,6 +73,7 @@ export function BottomChromeSurface({which}: {which: BottomChromeWhich}): React.
         onSelect={() => {}}
         onPlus={() => {}}
         plusOpen={which === 'menu-work-member'}
+        work="on"
       />
       {which === 'menu-work-member' ? (
         <PlusMenu items={WORK_MEMBER_ITEMS} onClose={() => {}} />
