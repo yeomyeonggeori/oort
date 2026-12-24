@@ -265,7 +265,7 @@ describe("컴포저 스페이싱 폴리시 (#1688)", () => {
   });
 
   it("스레드도 같은 입력 인셋과 닫힌 간격 단계만 쓴다", () => {
-    expect(thread).toContain('<div className="p-3">');
+    expect(thread).toContain('<div className="p-3" data-dock-body="">');
     expect(thread).toMatch(/data-testid="thread-composer-input"[\s\S]*?className=\{COMPOSER_TEXTAREA_CLASS\}/);
     expect(spacing("3")).toBe(12);
     expect(spacing("6")).toBe(24);

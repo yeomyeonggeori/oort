@@ -43,6 +43,8 @@ interface World {
   mainAgentPutStatus: number;
   /** 명부의 답을 이때까지 붙든다. */
   rosterHeld: Promise<void> | null;
+  /** 명부 읽기가 실패한다(오프라인 · 서버 5xx). */
+  rosterFails?: boolean;
 }
 let world: World;
 
@@ -100,6 +102,7 @@ function installFetch(): void {
     if (url.includes('/messages')) return json(200, {messages: []});
     if (url.includes('/roster')) {
       await world.rosterHeld;
+      if (world.rosterFails) return json(503, {error: {message: 'nope'}});
       return json(200, {members: [member(ME, {kind: 'human', role: 'owner', displayName: '한지후', handle: 'jihu'}), ...world.members]});
     }
     if (url.includes('/channels')) {
@@ -213,6 +216,22 @@ describe('부르기 칸의 자리', () => {
     expect(places()).toEqual(before);
   });
 
+  it('명부 읽기가 실패해도 자리를 비워 둔다 — 다시 읽혀 돌아올 때 다른 단추가 움직이지 않는다', async () => {
+    world.rosterFails = true;
+    mountShell();
+    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-search').props.style).marginLeft as number;
+    await screen.findByTestId('tab-search');
+    const before = gap();
+    await waitFor(() => expect(client?.getQueryState(['roster', WS])?.status).toBe('error'));
+    expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
+    expect(gap()).toBe(before);
+    expect(before).toBeGreaterThan(0);
+    world.rosterFails = false;
+    await act(async () => { await client?.refetchQueries({queryKey: ['roster', WS]}); });
+    await screen.findByTestId('shell-ask');
+    expect(gap()).toBe(before);
+  });
+
   it('부를 에이전트가 없는 공간에는 칸이 없고 탭은 예전 폭이다', async () => {
     world.members = [];
     await renderShell();
@@ -301,9 +320,17 @@ describe('시키기', () => {
     expect(world.sent).toEqual([]);
   });
 
+  it('상대가 하나면 얼굴에 화살표가 서지 않는다', async () => {
+    await openSheet();
+    expect(screen.getByTestId('quick-ask-input')).toBeTruthy();
+    expect(screen.queryByTestId('quick-ask-choose-more')).toBeNull();
+  });
+
   it('상대가 둘이면 얼굴을 눌러 고르고, 고른 상대가 단추에도 남는다', async () => {
     world.members = [cometto(), helper];
     await openSheet();
+    // 고를 수 있다는 것은 얼굴 옆의 작은 화살표가 말한다.
+    expect(within(screen.getByTestId('quick-ask-choose')).getByTestId('quick-ask-choose-more')).toBeTruthy();
     fireEvent.press(screen.getByTestId('quick-ask-choose'));
     fireEvent.press(screen.getByTestId('quick-ask-agent-hermes'));
     expect(screen.queryByTestId('quick-ask-starter-channel')).toBeNull();

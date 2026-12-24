@@ -206,6 +206,34 @@ export const catalog: MessageCatalog = {
       "value": "계속 찾기"
     }
   ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 0,
+      "value": "검색 결과 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "검색 결과 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
+    }
+  ],
   "mobile.convSearch.datePickerClear": [
     {
       "type": 0,
@@ -296,16 +324,6 @@ export const catalog: MessageCatalog = {
       "value": "다른 말로 다시 찾아 보세요."
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": " 조건에 맞는 결과가 없어요."
-    }
-  ],
   "mobile.convSearch.emptyHeadline": [
     {
       "type": 0,
@@ -320,12 +338,6 @@ export const catalog: MessageCatalog = {
       "value": "’ 검색 결과가 없어요."
     }
   ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "다른 말로 찾아보세요."
-    }
-  ],
   "mobile.convSearch.errorDetail": [
     {
       "type": 0,
@@ -335,7 +347,7 @@ export const catalog: MessageCatalog = {
   "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "검색하지 못했어요."
+      "value": "검색하지 못했어요"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -344,30 +356,10 @@ export const catalog: MessageCatalog = {
       "value": "날짜로 찾기"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "날짜로 찾기: "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "사람으로 찾기"
-    }
-  ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "사람으로 찾기: "
-    },
-    {
-      "type": 1,
-      "value": "name"
     }
   ],
   "mobile.convSearch.idleHint": [
@@ -392,6 +384,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "결과 없음"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "오프라인이에요"
     }
   ],
   "mobile.convSearch.open": [
@@ -436,36 +434,10 @@ export const catalog: MessageCatalog = {
       "value": "이 대화에서 찾기"
     }
   ],
-  "mobile.convSearch.position": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderTerm": [
     {
       "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    }
-  ],
-  "mobile.convSearch.positionMore": [
-    {
-      "type": 1,
-      "value": "index"
-    },
-    {
-      "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
-    },
-    {
-      "type": 0,
-      "value": "+"
+      "value": "찾을 말"
     }
   ],
   "mobile.convSearch.positionSpoken": [
@@ -1119,6 +1091,23 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "차례로 찾기"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "내 업무"
+    }
+  ],
+  "mobile.home.myWorkCount": [
+    {
+      "type": 0,
+      "value": "내 업무 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "mobile.home.newPosts": [

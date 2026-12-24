@@ -25,7 +25,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ROW_GLYPH_MAX_SCALE, Sentence, STACK_PILL_SCALE} from './atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {usePageSheetAction, usePageSheetKeyboard, usePageSheetScrollProps} from './PageSheet';
-import {cardPosition, cardRing, dividerIndent, type CardInset} from './sheetModel';
+import {cardPosition, cardRing, dividerIndent, menuPairLayout, type CardInset} from './sheetModel';
 import {useKeyboardAppearance, usePalette, useStyles, useTheme} from './theme';
 import {
   ds2Radius,
@@ -305,6 +305,7 @@ type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
  */
 export function ListRow({
   title,
+  titleNote,
   detail,
   detailTone = 'default',
   value,
@@ -326,6 +327,8 @@ export function ListRow({
   testID,
 }: {
   title: string;
+  /** 제목 바로 뒤에 이어 서는 흐린 말(단계 기록의 「정하기 → 넘김」). 넘치면 아래 줄로 내려간다. 낭독 이름에 들지 않으니 `accessibilityLabel` 을 함께 준다. */
+  titleNote?: React.ReactNode;
   /** 이름 아래 보조 줄(회색). */
   detail?: string;
   /** 보조 줄 강조 톤(예: 다시 알리기 까닭 `warn`). */
@@ -391,6 +394,13 @@ export function ListRow({
     : onPress && closesSheet
       ? () => afterClose(onPress)
       : onPress;
+  const titleText = (
+    <Text
+      lineBreakStrategyIOS="hangul-word"
+      style={[styles.rowTitle, tone === 'danger' && styles.rowTitleDanger]}>
+      {title}
+    </Text>
+  );
   const body = (
     <>
       {leading ? (
@@ -401,11 +411,12 @@ export function ListRow({
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <Text
-          lineBreakStrategyIOS="hangul-word"
-          style={[styles.rowTitle, tone === 'danger' && styles.rowTitleDanger]}>
-          {title}
-        </Text>
+        {titleNote ? (
+          <View style={styles.rowTitleLine}>
+            {titleText}
+            {titleNote}
+          </View>
+        ) : titleText}
         {stackValue ? (
           <Text
             lineBreakStrategyIOS="hangul-word"
@@ -512,6 +523,7 @@ export function ChoiceRow({
   title,
   detail,
   selected,
+  many = false,
   leading,
   leadingWidth = SHEET.iconSlot,
   leadingAlign = 'first-line',
@@ -526,6 +538,8 @@ export function ChoiceRow({
   title: string;
   detail?: string;
   selected: boolean;
+  /** 여럿을 함께 고르는 목록이다. 모양은 같고 보조기술에 체크 칸으로 읽힌다. */
+  many?: boolean;
   /** 앞 표지(장식). 낭독에서 빠진다. */
   leading?: React.ReactNode;
   /** 앞 칸의 폭. 카드의 `inset`(숫자)과 같아야 구분선이 맞는다. */
@@ -549,12 +563,12 @@ export function ChoiceRow({
   const check = rowEndPlacement('check');
   return (
     <Pressable
-      accessibilityRole="radio"
+      accessibilityRole={many ? 'checkbox' : 'radio'}
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityHint={accessibilityHint}
       accessibilityLanguage={accessibilityLanguage}
       // `false` 를 넘기지 않는다 — Pressable 은 그것도 접근성 상태에 섞는다(옛 `GroupRow` 와 같은 관용구).
-      accessibilityState={disabled ? {selected, disabled: true} : {selected}}
+      accessibilityState={{...(many ? {checked: selected} : {selected}), ...(disabled ? {disabled: true} : null)}}
       disabled={disabled ? true : undefined}
       onPress={onPress}
       style={({pressed}) => [
@@ -793,7 +807,7 @@ export function ConfirmStep({
   cancelLabel?: string;
   /**
    * 이미 선 판(꾹 누르기 메뉴 · 설정의 계정 카드) 안에 선다(#8126, 확정 시안 phone-ui-a). 판이 곧 카드라 카드를 한 겹 더 두지 않고, 단추는 다른 확인과
-   * 같은 알약 둘이다. 큰 글자에서는 좁은 판에 나란히 들어가지 않아 위아래로 선다.
+   * 같은 알약 둘이다. 큰 글자에서, 그리고 말이 길어 좁은 판에 나란히 들어가지 않으면 위아래로 선다(`menuPairLayout`).
    */
   inMenu?: boolean;
   onCancel: () => void;
@@ -805,7 +819,10 @@ export function ConfirmStep({
   confirmTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const stacked = useWindowDimensions().fontScale > MENU_STACK_SCALE && inMenu;
+  const large = useWindowDimensions().fontScale > MENU_STACK_SCALE;
+  const pair = !inMenu ? 'halves' : large ? 'stacked' : menuPairLayout(cancelLabel, [confirmLabel, pendingLabel]);
+  const stacked = pair === 'stacked';
+  const shape = stacked ? styles.menuStackButton : pair === 'natural' ? styles.menuNaturalButton : null;
   // 후보 글의 실제 높이(후보마다 하나) 가운데 가장 큰 값 — 설명 글의 최소 높이(#5903).
   const reserveHeights = useRef<Record<number, number>>({});
   const [reserveHeight, setReserveHeight] = useState(0);
@@ -838,7 +855,7 @@ export function ConfirmStep({
       onPress={onCancel}
       style={({pressed}) => [
         styles.secondary,
-        stacked && styles.menuStackButton,
+        shape,
         pressed && styles.confirmPressed,
         cancelDisabled && styles.rowDisabled,
       ]}
@@ -859,7 +876,7 @@ export function ConfirmStep({
       }}
       style={({pressed}) => [
         styles.destructive,
-        stacked && styles.menuStackButton,
+        shape,
         pressed && styles.confirmPressed,
         confirmDisabled && !pending && styles.destructiveLocked,
       ]}
@@ -1076,6 +1093,7 @@ const buildStyles = (color: Palette) =>
     },
     rowEmoji: {fontSize: font.heading, lineHeight: line.heading, textAlign: 'center'},
     rowText: {flex: 1},
+    rowTitleLine: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm},
     rowTitle: {fontSize: font.body, lineHeight: line.body, color: color.text},
     rowTitleDanger: {color: color.danger, fontWeight: '600'},
     // 라디오 행(`ChoiceRow`): 고른 줄은 강조색 + 굵게(✓ 와 함께 세 신호).
@@ -1220,8 +1238,11 @@ const buildStyles = (color: Palette) =>
     menuRow: {paddingHorizontal: space.md, paddingBottom: space.md},
     menuStack: {flexDirection: 'column'},
     pair: {flexDirection: 'row', gap: space.sm},
-    pairHalf: {flex: 1},
+    // 한쪽 낱말만 두 줄로 접혀도(「Request changes」) 두 단추의 가운데가 맞는다.
+    pairHalf: {flex: 1, alignSelf: 'center'},
     menuStackButton: {flex: 0, paddingVertical: space.sm},
+    // 제 글자 폭에서 시작해 남는 자리만 나눈다.
+    menuNaturalButton: {flex: 0, flexGrow: 1, flexShrink: 1},
     scrollContent: {
       paddingHorizontal: SAFE_GUTTER,
       // 머리 줄 아래 숨 쉴 틈 — 원 아래 끝에서 첫 내용까지 6 + 12 = 18(`SHEET.bodyTop`).

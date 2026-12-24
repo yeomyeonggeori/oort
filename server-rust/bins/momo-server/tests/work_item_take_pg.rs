@@ -1709,15 +1709,19 @@ async fn the_notes_come_apart_from_the_work() {
     );
     assert!(!answer.to_string().contains("비밀 값"), "{answer}");
 
-    // The list of a connection's calls is an admin's to read, with times: neither tool is in it.
+    // The list of a connection's calls is an admin's to read, with times: neither tool is in it. Reading and writing
+    // work is, like every other call (#7453: the table refused these names until 334).
     mcp("oort_me_whoami", json!({})).await;
-    let calls: Vec<String> =
+    let read = mcp("oort_me_work_get", json!({"number": number(&item)})).await;
+    assert_ne!(read["isError"], json!(true), "{read}");
+    let mut calls: Vec<String> =
         sqlx::query_scalar("SELECT DISTINCT name FROM dev_credential_call WHERE workspace_id = $1")
             .bind(s.ws)
             .fetch_all(&s.su)
             .await
             .expect("calls");
-    assert_eq!(calls, ["oort_me_whoami"]);
+    calls.sort_unstable();
+    assert_eq!(calls, ["oort_me_whoami", "oort_me_work_get"]);
     let row = format!(
         "INSERT INTO dev_credential_call (workspace_id, credential_id, name, result, called_at) \
          VALUES ('{}', gen_random_uuid(), 'oort_me_work_take', 'success', now())",

@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 
 import {Sentence} from '../../design/atoms';
-import {PageSheet} from '../../design/PageSheet';
+import {PageSheet, usePageSheetHandoff} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
@@ -15,7 +15,8 @@ import type {LinkCardTarget} from './UnfurlCards';
 // `PageSheet`(내용 맞춤 단) + `SheetHeader`(원형 X) + `GroupCard`·`ListRow`, 파괴 행은 따로 선 카드에 두고
 // 확인 단계(`ConfirmStep`)를 한 번 거친다. 다른 점은 **대상이 메시지가 아니라 링크 하나**라는 것뿐이다.
 //
-//   링크 복사 · 공유        누구나. 행동은 시트가 미끄러져 내린 **뒤에** 한 번 불린다(`closesSheet`).
+//   링크 복사 · 공유        누구나. 행동은 시트가 미끄러져 내린 **뒤에** 한 번 불린다. 공유는 iOS 공유 창을 띄우므로 이 시트가
+//                            **다 내려갔다는 신호 뒤에** 부른다(`usePageSheetHandoff`, #5417) — 내려가는 중에 띄우면 iOS 가 거절한다.
 //   미리보기 지우기          작성자만(서버가 403 으로 같은 규칙을 지킨다). 확인 단계가 먼저 선다: 모두에게서 지워지고
 //                            다시 만들어지지 않으며, 메시지와 링크는 남는다는 사실을 누르기 전에 말한다.
 //                            실패는 확인 단계 안에서 말하고 시트를 닫지 않는다.
@@ -67,6 +68,7 @@ function SheetBody({
 }: LinkActionSheetProps & {title: string; closeLabel: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const afterDismissed = usePageSheetHandoff();
   const [confirming, setConfirming] = useState(startInRemoveConfirm && canRemove);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -129,8 +131,7 @@ function SheetBody({
                 title={formatMessage('mobile.linkCard.copy')}
               />
               <ListRow
-                closesSheet
-                onPress={onShare}
+                onPress={() => afterDismissed(onShare)}
                 testID="link-sheet-share"
                 title={formatMessage('mobile.linkCard.share')}
               />

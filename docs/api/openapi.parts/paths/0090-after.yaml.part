@@ -8592,8 +8592,9 @@
         from invisible from forbidden.
 
         The narrow legacy adapter pins `2025-11-25`. Its first `initialize`
-        may omit `MCP-Protocol-Version`; every later request must carry that
-        exact version. It accepts `initialize`,
+        may omit `MCP-Protocol-Version` and may propose an older version: the
+        answer is `2025-11-25` either way, and every later request must carry
+        that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
         calls send `Content-Type: application/json` and an `Accept` value that

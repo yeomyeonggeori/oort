@@ -20,6 +20,7 @@
 - 증보: **증보 16 — 일감 스냅샷 `work.recentMessages`는 `messages:read`가 있을 때만 (2026-12-12, `#7030`) · Accepted (owner 승인, 2026-12-13 — 지금 구현 그대로 좁은 쪽).** 증보 4 J5의 끝 문장(「`messages:read`와 무관하게 전달되던 기존 동작이라 그대로 둔다」)을 바꾼다. 트리거 글(`work.prompt`)은 그대로 실린다. 새 scope · 도구 · 마이그레이션 없음. 파일 끝 「증보 16」 절. 본문(J5 줄)은 끝에 「증보 16이 바꿈」 표시만 달았다.
 - 증보: **증보 17 — 이미 연결한 팀 에이전트를 일감 없이 한 채널에 추가하는 승인 규칙 (2026-12-15, `#7504`, `AI-D1`) · Accepted (2026-12-15 owner 승인 — 밤 검수 장 I-1 ~ I-4 가: 이번 승격 · 팀용 추가 + 개인용 요청 · 되는 것만 · 뮤즈 먼저).** 활성·증명된 확정 팀 연결만, 해당 채널의 활성 멤버인 공간 관리자만(`FullPersonSession`), 현재 일반 채널 하나만 명시적 미리 보기 스냅샷 확인(도메인 분리 HMAC-SHA256 · 5분 유효 · `jti` 1회용 다시 쓰기 금지) 뒤 단일 트랜잭션으로 소비 기록·승인 집합·멤버십·감사를 적는다(일감 0 · 기존 대기 일 자동 실행 0 · 새로 부여하는 토큰 범위/기억/과거 글 읽기/팀원 호출 권한 0). 이미 멤버인 연결에 살아 있는 저장 읽기 단계(②/③)가 있으면 미리 보기와 확인 표지에 그 실제 읽기 단계를 사실대로 표시하고, 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다. 게스트가 있는 방·기밀·보관·DM·전달 꺼짐은 제외하고, 개인 연결은 기존 주인 요청(`R91`) + 다른 관리자 결정(`R92`)만 쓴다. 기존 ADR 충돌과 owner 결정 필요 항목(`OD-Q1`~`OD-Q4`)을 표시하며, 독립 문서·보안 검수와 채택(머지) 전에는 새 API 구현(`AI-E1`)을 열지 않는다. 파일 끝 [「증보 17」](#team-channel-quick-add) 절. 본문은 고치지 않았다.
 - 증보: **증보 18 — 미리 승인한 초대: 코드 한 번을 정식 자격으로 바꿔 채널에 들이기 (2026-12-22, `#8064`) · Accepted (2026-12-22 owner 확정 — 시안 W3 「가 · 바로 들어오기」, 정할 것은 모두 추천대로).** 채널의 활성 멤버인 공간 관리자가 채널 하나 · 권한을 미리 승인한 초대(1시간 · 한 번)를 만들고, 에이전트가 코드를 내면 서버가 정식 자격을 직접 준다. 첫 접속 때 조건을 다시 보고 채널에 앉힌다. 초대 길에 한해 D4의 두 번째 값 갱신, D6 3 · 4번의 확인 순서, 증보 14 EN1 · EN3(대화에서는 개인 연결만 · 폰은 만들지 않음)을 좁히거나 바꾼다. 기존 여섯 단계 길 · OAuth 갈래 · D7은 그대로다. 들어옴과 두 번째 사용을 초대한 사람에게 알리고, 그 알림이 화면과 폰 푸시에 나가기 전에는 스위치 처음 값이 꺼짐이다. 독립 보안 검수 r2 PASS(Blocker 0 · High 0). 이 문서의 머지 전에는 구현 칸(AO-2 · AO-3)을 머지하지 않는다. 파일 끝 [「증보 18」](#agent-invite) 절.
+- 증보: **증보 19 — 서버가 모르는 판으로 인사하면 서버의 판으로 답한다 (2026-12-24, `#8080`) · Accepted (2026-12-24 planner — 앱이 알려 주는 연결 명령이 동작하지 않던 결함의 수리, owner의 2026-12-20 위임에 따라 정하고 보고).** `initialize`가 제안하는 판만 연다. Codex CLI가 `2025-06-18`로 인사해 거절되던 것을 고친다. 그 뒤 요청의 판 · method · 인증 · 권한은 그대로 닫혀 있다. 파일 끝 [「증보 19」](#version-negotiation) 절.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-11-12 [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보(#5687) E3이 채널 승인의 쓰임 한 가지를 더한다. 에이전트가 방금 만든 새 채널(글 0건, 서버가 판정)에 이미 워크스페이스 멤버인 다른 에이전트를 넣을 때, 그 에이전트 connection의 승인 채널에 그 채널 하나를 올린다. 「채널 승인 권한 주체는 관리자」는 그대로다(관리자가 직접 부른 run 안이거나 관리자가 카드로 승인할 때만 실행된다. 앞의 경우 관리자는 그 넣기를 따로 확인하지 않는다). confirm·DM 승인·승인 scope는 건드리지 않고, 「새 채널」 판정에 맞지 않는 채널로 넓히는 길은 열지 않는다. owner 확인을 기다리는 줄이고(그 절의 「결재 기록」), owner가 확인하기 전에는 구현하지 않는다. 본문은 바꾸지 않았다.
@@ -80,7 +81,7 @@ ACP는 이 원격 수용 표면이 아니다. ACP v1은 trusted self-host host�
 - 서버는 세션 메모리에 권한이나 cursor를 두지 않는다. 각 요청은 인증·workspace·agent·membership·scope를 다시 검증한다.
 - 장기 연결에 의존하지 않는다. polling 요청의 서버 대기 상한은 구현 티켓에서 짧게 고정하며, timeout 뒤 클라이언트가 cursor로 재접속한다.
 - modern 요청은 모든 POST의 `params._meta`에 protocol version·client capabilities를 싣고, client info는 optional로 받아 존재할 때 검증한다. HTTP의 `MCP-Protocol-Version`·`Mcp-Method` mirror와 body를 exact 비교한다. `initialize`, `notifications/initialized`, `ping`, protocol session, `Mcp-Session-Id`, 독립 GET stream은 modern contract에 존재하지 않는다.
-- #1344에서 Grok Bot `0.16.0`이 legacy-era `initialize`와 GET fallback을 실제 보냈으므로, 같은 endpoint에 **exact `2025-11-25` compatibility adapter**를 둔다. adapter는 `initialize`, `notifications/initialized`, `ping`, 빈 `tools/list`와 빈 catalog의 unknown `tools/call` 오류만 허용하며 session id를 발급·저장하지 않고 각 요청을 다시 인증한다. standalone GET/DELETE는 `405`다. 다른 legacy version·method는 지원 목록과 함께 fail-closed한다. #1344는 initialize body/version을 수집하지 않았으므로 Grok이 실제 제안한 버전이 `2025-11-25`라고 주장하지 않는다.
+- #1344에서 Grok Bot `0.16.0`이 legacy-era `initialize`와 GET fallback을 실제 보냈으므로, 같은 endpoint에 **exact `2025-11-25` compatibility adapter**를 둔다. adapter는 `initialize`, `notifications/initialized`, `ping`, 빈 `tools/list`와 빈 catalog의 unknown `tools/call` 오류만 허용하며 session id를 발급·저장하지 않고 각 요청을 다시 인증한다. standalone GET/DELETE는 `405`다. 다른 legacy version·method는 지원 목록과 함께 fail-closed한다(**`initialize`가 제안하는 판은 증보 19가 바꿈**). #1344는 initialize body/version을 수집하지 않았으므로 Grok이 실제 제안한 버전이 `2025-11-25`라고 주장하지 않는다.
 - era는 요청 shape와 explicit version으로 판별한다. recognized modern error 뒤 legacy로 조용히 강등하지 않는다. Grok이 initialize에서 제안한 exact version은 body를 기록하지 않은 이번 404 실측으로는 알 수 없으므로, adapter 상호운용은 HAP-E2의 redacted runtime evidence로 닫는다.
 - transport/version negotiation과 discovery는 공식 [2026-07-28 changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning), [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [server/discover](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)를 기준으로 한다. legacy adapter는 공식 [2025-11-25 lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)과 [transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)만 구현한다. 은퇴한 Swift Drive MCP의 2025-06-18 wire shape를 복사하지 않는다.
 - rate limit, audit, payload bound, replay bound를 foundation 수용기준에 포함한다.
@@ -2263,3 +2264,34 @@ AO-3은 AO-2 첫 조각 뒤에만 나간다. **스위치의 처음 값을 켜는
 - 바꿔 주기의 동시 처리 자리를 남이 채우면 진짜 에이전트도 `503`을 받고 잠시 기다린다. 코드는 쓰이지 않는다.
 - 「같아요」를 보지 않고 누르면 번호 맞추기도 막지 못한다.
 - 미확인: 실제 에이전트가 낯선 주소의 안내를 따르는지, 코드를 한 번만 내는지(`runtime-unverified`). 교착과 게스트 경합은 코드와 PostgreSQL 잠금 규칙으로 읽은 것이고 돌려 보지 않았다. 옛 폰 앱이 새 푸시 이유에서 중계의 문구를 보인다는 것은 코드의 설명이고 기기에서 보지 않았다. 들어온 적 없는 전용 멤버가 명부에 어떻게 보이는지는 지금의 대기 연결과 같다고 보았고 새로 재지 않았다.
+
+<a id="version-negotiation"></a>
+
+## 증보 19 (2026-12-24, #8080) — 서버가 모르는 판으로 인사하면 서버의 판으로 답한다
+
+- Status: **Accepted** (2026-12-24 planner — 앱이 알려 주는 연결 명령이 동작하지 않던 결함의 수리라 owner의 2026-12-20 위임에 따라 정하고 보고).
+- 바꾸는 곳: D2의 「다른 legacy version·method는 지원 목록과 함께 fail-closed한다」 가운데 `initialize`가 **제안하는 판** 하나. 그 뒤 요청의 판과 method는 그대로 닫혀 있다.
+
+### 맥락 `[V]`
+
+- Codex CLI 0.177.3은 `initialize`에 `2025-06-18`을 제안하고 `MCP-Protocol-Version` 헤더는 싣지 않는다. 그 뒤 요청에는 서버가 답한 판을 싣는다(2026-12-24, 이 컴퓨터에서 받아 적음).
+- 서버는 그 제안을 `400` `-32022`로 거절했다. 앱의 연결 안내에 있는 `codex mcp add oort --url …/v1/mcp/me`는 성공했다고 나오는데, 세션마다 oort 도구가 하나도 없었다. `oort mcp`를 거치면 그 명령이 판을 바꿔 보내서 붙는다([ADR-0216](0216-oort-cli-terminal-access.md)).
+- MCP [2025-11-25 lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)의 판 맞추기는, 서버가 제안받은 판을 모르면 자기가 아는 판으로 답하고 이어 갈지는 클라이언트가 정한다고 한다.
+
+### 결정
+
+- **V1.** `initialize`의 `protocolVersion`이 무엇이든 `200`과 `2025-11-25`로 답한다. 값은 저장하거나 로그에 적지 않는다.
+- **V2.** `2026-07-28`만은 지금처럼 `-32020`으로 거절한다. 그 판에는 `initialize`가 없고, 새 판을 옛 판으로 조용히 낮추지 않는다.
+- **V3.** 그 뒤의 요청은 지금처럼 `MCP-Protocol-Version: 2025-11-25`가 있어야 한다. 제안했던 판을 실으면 `-32022`다. `initialize`에 헤더를 싣는다면 그 값도 `2025-11-25`여야 한다.
+- **V4.** `/v1/mcp/agent-port`와 `/v1/mcp/me`에 같이 적용한다. 자격 확인 · scope · 요율 · 감사 · 도구 목록은 판을 보지 않으므로 넓어지는 권한이 없다. 연결 값으로 처음 붙는 외부 에이전트가 판 때문에 인증 거절(`401`)을 받던 것도 사라진다.
+
+### 되돌리기
+
+`dispatch_legacy`의 그 한 자리를 되돌리면 된다. DB와 설정은 바뀌지 않는다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+- `a_client_that_proposes_an_older_version_is_answered_with_ours_and_gets_through` — Codex가 보낸 그대로의 인사와 그 뒤 두 요청.
+- `legacy_initialize_answers_with_our_version_and_followups_require_it` — 다른 판 다섯은 같은 답, `2026-07-28`은 거절, 헤더 없는 다음 요청은 거절.
+- `codex_clis_own_handshake_gets_through_the_door` — 실제 라우터와 PostgreSQL에서 도구 목록과 도구 하나까지.
+- `a_legacy_host_offering_another_version_is_answered_by_stage` — 외부 에이전트의 연결 단계마다의 답.

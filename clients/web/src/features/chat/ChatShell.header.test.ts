@@ -334,12 +334,14 @@ describe("#5206 제목 몫 문턱: 폰은 3rem, 넓은 창은 제목 글자 8자
   it("제목 칸의 바닥은 폰 폭 3rem, 넓은 창(600 이상) --text-heading × 8이다", () => {
     const body = utilityBody("channel-head-body");
     expect(body).toMatch(/min-inline-size: 3rem;/);
-    // 넓은 창의 바닥은 글자 크기 설정을 따른다: rem 고정값이 아니라 제목 글자 크기(--text-heading)의 8배.
-    expect(body).toMatch(
-      /@media \(width >= 600px\) \{\s*min-inline-size: calc\(var\(--text-heading\) \* 8\);\s*\}/
+    // 넓은 창의 바닥은 글자 크기 설정을 따른다: rem 고정값이 아니라 제목 글자 크기(--text-heading)의 8배. 이름 알약이 글 폭만큼만 서므로(#8126)
+    // 바닥은 제목 칸의 최소 폭이 아니라 알약의 기본 폭에 든다: 줄바꿈 판정이 그 폭을 보고, 거기서 제 글 폭까지만 자란다.
+    const main = utilityBody("channel-head-main");
+    expect(main).toMatch(
+      /@media \(width >= 600px\) \{[\s\S]*flex-basis: calc\(var\(--text-heading\) \* 8 \+ 58px\);\s*max-inline-size: max-content;\s*\}/
     );
     // 옛 3rem이 넓은 창에서도 이긴다면(미디어 규칙이 없다면) 720~768의 제목이 다시 53~101px로 줄어든다.
-    expect(body.indexOf("3rem")).toBeLessThan(body.indexOf("* 8"));
+    expect(body).toMatch(/@media \(width >= 600px\) \{\s*flex-basis: auto;\s*inline-size: auto;\s*min-inline-size: 0;\s*\}/);
   });
 });
 
@@ -378,22 +380,25 @@ describe("#5206 같은 이름 DM의 핸들은 통째로 보이거나 통째로 �
 });
 
 describe("#5184 허들 참가자 이름 글은 제목 칸의 꼬리에서 제목이 다 선 뒤 남는 폭만 받는다", () => {
-  it("꼬리 칸은 기준 폭 0에서 남는 폭을 받고 스스로 컨테이너다", () => {
+  it("꼬리 칸은 기준 폭 0에서 남는 폭을 받고, 안 들어가는 이름 글을 보이지 않는 둘째 줄로 보낸다", () => {
     const tail = utilityBody("channel-head-tail");
     expect(tail).toMatch(/flex: 1 1 0;/);
     expect(tail).toMatch(/min-inline-size: 0;/);
-    expect(tail).toMatch(/container: channel-tail \/ inline-size;/);
+    // 컨테이너(`inline-size` 격리)로 두면 이 칸의 글 폭이 알약의 `max-content`에서 0이 되어 토픽이 서지 못한다(#8126).
+    expect(tail).not.toMatch(/container:/);
+    expect(tail).toMatch(/&::before \{\s*content: "";\s*flex: none;\s*inline-size: 0;\s*block-size: var\(--text-label--line-height\);/);
     // 폰 폭에는 칸이 없다(안에 설 토픽·이름 글이 전부 `wide-only`라 빈 칸이 칸 틈 8을 제목에서 가져간다): 기본은 none, 600 이상에서 flex.
     expect(tail).toMatch(/display: none;/);
-    expect(tail).toMatch(/@media \(width >= 600px\) \{\s*display: flex;\s*\}/);
+    expect(tail).toMatch(/@media \(width >= 600px\) \{\s*display: flex;\s*flex-wrap: wrap;\s*align-content: flex-start;\s*overflow: hidden;\s*block-size: var\(--text-label--line-height\);/);
   });
 
-  it("이름 글은 꼬리 칸이 8rem 이상일 때만 선다(조각이 아니라 통째로 숨는다), 폰 폭에서는 서지 않는다", () => {
+  it("이름 글은 8rem이 꼬리 칸에 들어갈 때만 선다(조각이 아니라 통째로 숨는다), 폰 폭에서는 서지 않는다", () => {
     const names = utilityBody("channel-head-names");
     // 기본은 숨김이다: 규칙의 맨 앞 선언이 `display: none`이어야 한다(중첩된 `[data-joined]` 규칙의 none과 헷갈리지 않게 맨 앞을 짚는다).
-    expect(names).toMatch(/\{\s*display: none;\s*flex: 0 1 auto;/);
+    expect(names).toMatch(/\{\s*display: none;\s*overflow: hidden;/);
+    // 기준 폭 8rem이 안 들어가면 줄이 바뀌어 통째로 가려진다(글이 더 짧으면 `max-content`가 기준을 글 폭으로 낮춘다).
     expect(names).toMatch(
-      /@media \(width >= 600px\) \{\s*@container channel-tail \(inline-size >= 8rem\) \{\s*display: block;/
+      /@media \(width >= 600px\) \{\s*display: block;[\s\S]*flex: 1000 1 8rem;\s*min-inline-size: 0;\s*max-inline-size: max-content;/
     );
   });
 
@@ -450,15 +455,15 @@ describe("#5206 · #6680 ⋮는 혼자 한 줄에 서지 않는다: 한 그릇�
 
   it("그릇(돋보기 · 멤버 수 · 대기 허들)과 ⋮가 한 덩어리이고, 진행 중 허들은 그릇 밖에서 ⋮와 한 덩어리다", () => {
     // 덩어리는 줄지 않는 flex 한 줄이다(`shrink-0`): 단추를 줄이지 않고 줄바꿈 때 통째로 움직인다.
-    expect(end.match(/className="flex shrink-0 items-center gap-1"/g)).toHaveLength(2);
+    expect(end.match(/className="channel-head-gap flex shrink-0 items-center"/g)).toHaveLength(2);
     expect(end).toMatch(
       /data-testid="channel-header-action-group"[\s\S]*\{search\}[\s\S]*\{members\}[\s\S]*\{huddleInGroup\}[\s\S]*<\/div>/
     );
     expect(end).toMatch(
-      /<div className="flex shrink-0 items-center gap-1">\s*\{huddleOutsideGroup\}\s*\{menu\}\s*<\/div>/
+      /<div className="channel-head-gap flex shrink-0 items-center">\s*\{huddleOutsideGroup\}\s*\{menu\}\s*<\/div>/
     );
     expect(end).toMatch(
-      /<div className="flex shrink-0 items-center gap-1">\s*\{vessel\}\s*\{menu\}\s*<\/div>/
+      /<div className="channel-head-gap flex shrink-0 items-center">\s*\{vessel\}\s*\{menu\}\s*<\/div>/
     );
   });
 

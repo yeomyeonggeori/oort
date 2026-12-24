@@ -2,9 +2,10 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { GitPullRequest, Link2, TriangleAlert } from "lucide-react";
 import { safeHttpsUrl } from "@momo/core/features/github/model";
 import type { ProjectDetail } from "@momo/core/features/projects/model";
-import { goToNextStage, handedNote, NOTE_FIELDS, passStep, RETURN_REASON_MAX, returnStep, type NoteField, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
+import { goToNextStage, handedNote, NOTE_FIELDS, passStep, RETURN_REASON_MAX, returnStep, type WorkStep, type WorkSteps } from "@momo/core/features/projects/steps";
 import { confirmsNow } from "@momo/core/features/projects/work";
-import { workItemLinkTagKey, type WorkItem, type WorkItemLink, type WorkItemLinkState } from "@momo/core/features/workItems/model";
+import { LINK_STATE_KEY, linkName, NOTE_KEY } from "@momo/core/features/projects/words";
+import { workItemLinkTagKey, type WorkItem, type WorkItemLink } from "@momo/core/features/workItems/model";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq } from "@momo/core/lib/api";
@@ -17,7 +18,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { GithubExternalLink } from "@/features/github/GithubExternalLink";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useImeEnter } from "./useImeEnter";
-import type { Moved, Settled } from "./useWorkSteps";
+import type { Moved } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
 import { isPersonStage, stageOf, useHolderName, useNowWords } from "./workWords";
 
@@ -30,20 +31,7 @@ import { isPersonStage, stageOf, useHolderName, useNowWords } from "./workWords"
 
 type MoveContext = Pick<WorkListContext, "workspaceId" | "moves">;
 
-export const SETTLED_KEY = {
-  approved: "workItems.flow.approved",
-  returned: "workItems.flow.returned",
-  wentOn: "workItems.flow.wentOn",
-  already: "workItems.flow.already",
-  taken: "workItems.flow.taken",
-} as const satisfies Record<Settled, PlainMessageKey>;
-
-const NOTE_KEY = {
-  done: "workItems.flow.noteDone",
-  results: "workItems.flow.noteResults",
-  left: "workItems.flow.noteLeft",
-  caution: "workItems.flow.noteCaution",
-} as const satisfies Record<NoteField, PlainMessageKey>;
+export { SETTLED_KEY } from "@momo/core/features/projects/words";
 
 /** 쪽지의 글. 에이전트가 쓴 것도 일반 글자로만 그린다. */
 export function NoteWords({ step }: { step: WorkStep }) {
@@ -56,24 +44,6 @@ export function NoteWords({ step }: { step: WorkStep }) {
       {rows.map((f) => <div key={f} data-field={f}><dt>{formatMessage(NOTE_KEY[f])}</dt><dd>{step.note[f]}</dd></div>)}
     </dl>
   );
-}
-
-const LINK_STATE_KEY = {
-  open: "workItems.linkStatus.open",
-  awaiting_review: "workItems.linkStatus.reviewWaiting",
-  ci_passed: "workItems.linkStatus.ciPassed",
-  ci_failed: "workItems.linkStatus.ciFailed",
-  merged: "workItems.linkStatus.merged",
-  closed: "workItems.linkStatus.closed",
-  deployed: "workItems.linkStatus.deployed",
-} as const satisfies Record<WorkItemLinkState, PlainMessageKey>;
-
-/** 주소에서 읽은 이름: GitHub는 `저장소#번호`, Linear는 업무의 열쇠. 모르는 꼴이면 주소 그대로다. 제목은 서버가 모른다. */
-function linkName(link: WorkItemLink, href: string): string {
-  const parts = href.split(/[?#]/)[0]!.split("/").slice(3);
-  if (link.system === "github" && (link.kind === "pr" || link.kind === "issue") && parts.length >= 4) return [parts[1], parts[3]].join("#");
-  if (link.system === "linear" && link.kind === "issue" && parts.length >= 3) return parts[2]!;
-  return href.replace("https://", "");
 }
 
 /** 붙은 링크. */

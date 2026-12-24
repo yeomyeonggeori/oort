@@ -84,7 +84,7 @@ export function ReceiptChipView({
       <PopoverContent
         align="start"
         data-testid="memory-receipt-popover"
-        className="flex max-h-pane-md flex-col gap-3 overflow-y-auto"
+        className="popover-fit flex max-h-pane-md-fit flex-col gap-3 overflow-y-auto"
       >
         <div className="flex flex-col gap-1">
           <h3 className="text-body font-semibold text-ink">{RECEIPT_TITLE}</h3>

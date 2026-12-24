@@ -24,11 +24,6 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
  */
 export const WORK_ITEM_CARDS_ENABLED = false;
 
-/** 셸이 업무 층을 그리는가 — 원장 표시가 켜지고 그 층이 열려 있을 때만. 꺼져 있으면 이 층을 여는 길도 그리지 않는다. */
-export function workItemLayerShown(nav: {workItem: {number: number} | null}, ledgerEnabled: boolean): boolean {
-  return ledgerEnabled && nav.workItem !== null;
-}
-
 /** 볼 수 없는 번호와 없는 번호는 서버가 같은 404로 답한다 — 화면도 같은 한 줄이다. 그 밖의 실패는 다시 시도. */
 export function isWorkItemNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;

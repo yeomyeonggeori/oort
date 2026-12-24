@@ -523,6 +523,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
         .with_projects_enabled(momo_server::config::projects_enabled_from_env())
+        // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
+        // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
+        .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
@@ -766,6 +769,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         work_items_stop,
     )
     .await;
+    // ADR-0238 D6 (#8174): old counts and batch ids leave once a day, with the switch off too.
+    let (stop_app_runs, app_runs_stop) = tokio::sync::watch::channel(false);
+    let app_runs_task = momo_server::app_runs::start_purge(&state, app_runs_stop);
+    if state.app_runs_enabled && !(state.status.enabled && state.status.token.is_some()) {
+        tracing::warn!(
+            "MOMO_APP_RUNS is on but nobody can read the counts: set OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN"
+        );
+    }
     let app = build_app(state);
 
     let address: SocketAddr = format!("{}:{}", config.host, config.port).parse()?;
@@ -794,6 +805,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = stop_reclaim.send(true);
         let _ = stop_status_eyes.send(true);
         let _ = stop_work_items.send(true);
+        let _ = stop_app_runs.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -829,6 +841,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             tracing::warn!("the agent status eye follow-up removal did not stop within 10 seconds");
         }
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(10), app_runs_task)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the app runs purge did not stop within 10 seconds");
     }
     Ok(())
 }

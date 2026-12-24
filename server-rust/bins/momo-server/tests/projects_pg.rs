@@ -1608,7 +1608,7 @@ async fn stages_and_milestones_are_named_and_ordered() {
         ["고르기", "쓰기", "다듬기", "확인", "보내기"]
     );
     assert_eq!(made["project"]["myRole"], json!("lead"));
-    assert_eq!(made["project"]["maxActiveSteps"], json!(3));
+    assert_eq!(made["project"]["maxActiveSteps"], json!(10));
     let project = format!("/projects/{}", made["project"]["id"].as_str().unwrap());
     let renamed = s
         .ok(

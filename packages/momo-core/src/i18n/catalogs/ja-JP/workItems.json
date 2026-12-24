@@ -238,6 +238,7 @@
   "workItems.project.idle": "空いています",
   "workItems.project.busyWith": "{title} ほか{count, number}件",
   "workItems.project.agentUnavailable": "今は使えません",
+  "workItems.project.agentCannotStart": "まだ自分では始められません",
   "workItems.project.personUnavailable": "今はこのプロジェクトを見られません",
   "workItems.project.lead": "リーダー",
   "workItems.project.makeLead": "リーダーにする",
@@ -260,6 +261,7 @@
   "workItems.project.milestoneAdd": "中間目標を追加",
   "workItems.project.milestoneName": "中間目標の名前",
   "workItems.project.clearDate": "日付を消す",
+  "workItems.project.activeLimit": "同時に進める業務",
   "workItems.project.moveUp": "上へ",
   "workItems.project.moveDown": "下へ",
   "workItems.project.lastLead": "リーダーが1人は必要です",
@@ -357,5 +359,10 @@
   "workItems.flow.anyShort": "誰でも",
   "workItems.flow.holderUnread": "誰が担当中かまだわかりません",
   "workItems.flow.noteFailed": "記録を読み込めませんでした",
-  "workItems.flow.noNote": "段階の記録はありません"
+  "workItems.flow.noNote": "段階の記録はありません",
+  "workItems.report.earlier": "以前の{count, number}行",
+  "workItems.report.deleteTitle": "この行を削除しますか？",
+  "workItems.report.delete": "削除",
+  "workItems.report.deleting": "削除中",
+  "workItems.report.deleteFailed": "削除できませんでした。もう一度お試しください。"
 }

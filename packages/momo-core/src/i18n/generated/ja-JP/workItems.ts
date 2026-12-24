@@ -1635,6 +1635,12 @@ export const catalog: MessageCatalog = {
       "value": " · 作業計画の下書き"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同時に進める業務"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1645,6 +1651,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "人を追加"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "まだ自分では始められません"
     }
   ],
   "workItems.project.agents": [
@@ -2329,6 +2341,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "段階"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "削除できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "この行を削除しますか？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "以前の"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "行"
     }
   ],
   "workItems.request.agentOpened": [

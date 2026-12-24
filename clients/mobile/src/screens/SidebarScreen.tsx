@@ -92,6 +92,8 @@ import {latestConversationsKey, useLatestConversations, useListenToRooms} from '
 import {useCancelRequest} from '../features/home/useCancelRequest';
 import {usePins} from '../features/home/latest/usePins';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
+import {MyWorkEntry} from '../features/workItems/MyWorkEntry';
+import {useMyWorkEntry} from '../features/workItems/useWorkItems';
 import {HomeReceipt} from '../features/home/HomeToast';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
@@ -317,6 +319,7 @@ export default function SidebarScreen({
   onOpenAgentList,
   onOpenChannelBrowse,
   onOpenWorkList,
+  onOpenMyWork,
   onOpenSettings,
   onChannelLeft,
   onDmLeftReceipt,
@@ -365,6 +368,8 @@ export default function SidebarScreen({
    * 문은 서지 않는다.
    */
   onOpenWorkList?: () => void;
+  /** 「내 업무」 층을 연다(#8202). 셸 밖(하네스)에서는 없고, 그때 입구도 그 읽기도 없다. */
+  onOpenMyWork?: () => void;
   /**
    * 「설정」 페이지 층을 연다(#4457): 머리 오른쪽 내 얼굴. 셸 밖(하네스)에서는 없을 수 있고, 그때
    * 얼굴은 눌러도 아무 일이 없다 — 설정은 셸의 층이라 이 화면이 스스로 세우지 않는다.
@@ -410,6 +415,8 @@ export default function SidebarScreen({
   const pins = usePins(workspaceId, latest.state === 'ready');
   const pinIds = useMemo(() => new Set(pins.ids.map(id => idKey(id))), [pins.ids]);
   const work = useWaitingWork();
+  const myWork = useMyWorkEntry({enabled: onOpenMyWork !== undefined, visible});
+  const myWorkEntry = onOpenMyWork ? <MyWorkEntry entry={myWork} onPress={onOpenMyWork} /> : null;
   const [homeFilter, setHomeFilter] = useState<HomeFilter>(NO_FILTER);
   const {collapsed, toggle} = useCollapsedSections(workspaceId);
   const readPhase = readProjectionPhase(readStates);
@@ -594,6 +601,7 @@ export default function SidebarScreen({
   const refetchLatest = latest.refetch;
   const refetchPins = pins.refetch;
   const refetchWork = work.refetch;
+  const refetchMyWork = myWork.refetch;
   const newHome = latest.state === 'ready';
   // 목록의 현재 오프셋을 따라간다: 「취소」의 확인 줄이 열려 카드가 자라면 결정 단추까지 내릴 때 상대 거리를 절대 오프셋으로
   // 바꾸는 데 쓴다(아래 `revealCardEnd`, design-review #4285 r1 H1). 당김의 `onScroll`과 `withPullScroll`로 합친다.
@@ -608,9 +616,10 @@ export default function SidebarScreen({
           refetchChannels(),
           refetchDirectory(),
           refetchReadStates(),
+          refetchMyWork(),
           ...(newHome ? [refetchLatest(), refetchPins(), refetchWork()] : []),
         ]),
-      [refetchChannels, refetchDirectory, refetchReadStates, newHome, refetchLatest, refetchPins, refetchWork],
+      [refetchChannels, refetchDirectory, refetchReadStates, refetchMyWork, newHome, refetchLatest, refetchPins, refetchWork],
     ),
     'sidebar-refresh',
     {active},
@@ -1162,6 +1171,7 @@ export default function SidebarScreen({
           onFilter={setHomeFilter}
           pins={pins}
           work={work}
+          myWork={myWorkEntry}
           actionTargetFor={actionTargetFor}
           rowActions={rowActions}
           onOpenMenu={openHomeMenu}
@@ -1234,6 +1244,7 @@ export default function SidebarScreen({
                   </View>
                 </>
               ) : null}
+              {searching ? null : myWorkEntry}
               {filterField}
             </>
           }

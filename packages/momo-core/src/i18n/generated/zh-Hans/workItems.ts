@@ -1655,6 +1655,12 @@ export const catalog: MessageCatalog = {
       "value": " · 工作计划草稿"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同时进行的工作项"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1665,6 +1671,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "添加人员"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "还不能自行开始"
     }
   ],
   "workItems.project.agents": [
@@ -2345,6 +2357,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "阶段"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "删除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "无法删除。请重试。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "删除这一行？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "正在删除"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "之前的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 行"
     }
   ],
   "workItems.request.agentOpened": [
