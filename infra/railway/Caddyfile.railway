@@ -10,6 +10,19 @@
 # OORT_SITE_ADDRESS / OORT_CSP_CONNECT_SRC / PORT 가 없으면 caddy adapt 가 실패한다.
 {
 	http_port {$PORT}
+
+	# 엣지가 스스로 적는 기록(오류 · 경고)에는 요청 주소를 길의 첫 마디까지만, 머리글 없이
+	# 남긴다(ADR-0243 D5). 주소의 나머지와 머리글은 요청한 사람의 것이다. 접속 기록은 켜지 않는다.
+	# 네 엣지가 같은 블록을 쓰고 scripts/tests/test_public_edge.sh ⑨가 붙든다.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp ^(/[^/?]*).*$ $1/-
+				request>headers delete
+			}
+		}
+	}
 }
 
 http://{$OORT_SITE_ADDRESS} {

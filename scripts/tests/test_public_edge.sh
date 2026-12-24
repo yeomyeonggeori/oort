@@ -4,6 +4,7 @@
 # #2609 ⑥ — local-archive upload route parity on every edge Caddyfile.
 # #6793 ⑦ — the three OAuth discovery paths, exactly, on every edge Caddyfile.
 # #6857 ⑧ — /metrics* is an explicit 403 on every edge Caddyfile.
+# #4253 ⑨ — what an edge logs by itself names no address past its first path segment and no header.
 # bats is not in the toolchain; this file is the suite.
 set -euo pipefail
 
@@ -120,8 +121,9 @@ pass "caddy adapt fixture host=$FIXTURE_HOST and CSP tokens include https/wss tw
 
 # ---------------------------------------------------------------------------
 # ② unset public-edge keys → compose `:?` refuses to render (load-bearing)
-#    caddy adapt/validate also fail, but that is incidental: an empty site
-#    address makes `encode` an unrecognized global option.
+#    caddy adapt/validate also fail, but that is incidental: a site block
+#    without an address is a second nameless block, and only the first
+#    (the global options) may be nameless.
 # ---------------------------------------------------------------------------
 COMPOSE_UNSET_ERR="$TMP_ROOT/compose-unset.err"
 set +e
@@ -141,7 +143,7 @@ grep -Fq 'set OORT_SITE_ADDRESS' "$COMPOSE_UNSET_ERR" || {
 pass "unset OORT_SITE_ADDRESS / OORT_CSP_CONNECT_SRC refuses compose config via :?"
 
 # Incidental: caddy adapt/validate with the two keys unset also exit ≠ 0.
-# They fail because `encode` is parsed as a global option, not because compose
+# They fail because the site block is left nameless, not because compose
 # `:?` ran. The compose case above is the guard.
 UNSET_ERR="$TMP_ROOT/adapt-unset.err"
 set +e
@@ -971,5 +973,110 @@ printf '%s\n' "$metrics_out" | grep -F "RED" | grep -Fq "no /metrics* route" || 
   fail "/metrics sabotage went RED without naming the missing route"
 }
 pass "/metrics sabotage (scratch copy without the block) → RED; committed edges untouched"
+
+# ---------------------------------------------------------------------------
+# ⑨ what an edge writes to its own log (ADR-0243 D5, #4253).
+#
+# No edge keeps an access log. Caddy still writes a line of its own when an upstream is down or cuts
+# an answer short, and that line carries the request. An address can hold what only its sender should
+# hold (an invite in the query, a capability in the path), so every edge logs the first path segment
+# and nothing after it, and no header.
+# Static: the rendered logger of every tracked edge is this one filter, and no server has an access log.
+# Live: each edge runs with its upstreams down and is asked for marked addresses; its log must hold
+# the 502 (or the check proves nothing) and no mark. A scratch copy without the filter goes RED in both.
+# ---------------------------------------------------------------------------
+cat >"$EDGE_DIR/edge_log.py" <<'PY'
+"""Verdict over rendered `caddy adapt` JSON; argv[1] = TSV of <label>\t<json>."""
+import json
+import sys
+
+WANT = {
+    "format": "filter",
+    "wrap": {"format": "json"},
+    "fields": {
+        "request>uri": {"filter": "regexp", "regexp": "^(/[^/?]*).*$", "value": "$1/-"},
+        "request>headers": {"filter": "delete"},
+    },
+}
+problems = []
+for raw in open(sys.argv[1], encoding="utf-8"):
+    label, path = raw.rstrip("\n").split("\t", 1)
+    doc = json.load(open(path, encoding="utf-8"))
+    logs = (doc.get("logging") or {}).get("logs") or {}
+    if set(logs) != {"default"} or logs["default"] != {"encoder": WANT}:
+        problems.append("%s: the edge's own log is not the one address filter" % label)
+    for name, server in doc["apps"]["http"]["servers"].items():
+        if "logs" in server:
+            problems.append("%s: server %s keeps an access log" % (label, name))
+    if not problems:
+        print("[edge-log] %s: first path segment only, no header, no access log" % label)
+for problem in problems:
+    print("[edge-log] RED %s" % problem)
+if problems:
+    raise SystemExit(1)
+PY
+
+python3 "$EDGE_DIR/edge_log.py" "$EDGE_MANIFEST" || fail "edge log RED on the committed edges (see [edge-log] lines)"
+pass "every tracked edge Caddyfile (${edge_count}) logs a request by its first path segment, without headers, and keeps no access log"
+
+LOG_EDGE="oort-edge-log-$$"
+cleanup_log_edge() { docker rm -f -v "$LOG_EDGE" >/dev/null 2>&1 || true; }
+trap 'cleanup_log_edge; rm_tmp_root' EXIT INT TERM
+edge_log_marks() {
+  # usage: edge_log_marks <Caddyfile> <label> <base url inside the container> <out>
+  # → "<502 lines> <marked lines>". Upstream names do not resolve here, so every api request is a 502.
+  local src="$1" label="$2" base="$3" out="$4" path up=0
+  cleanup_log_edge
+  docker create --name "$LOG_EDGE" --label "com.momo.gate-run=${LOCAL_GATE_RUN_ID:-manual-$$}" \
+    -e "OORT_SITE_ADDRESS=http://127.0.0.1" -e "OORT_CSP_CONNECT_SRC=${FIXTURE_CSP}" -e PORT=80 \
+    -e MOMO_WEB_PORT=8443 -e MOMO_RUST_API_PORT=18080 -e CENT_HOST_PORT=18000 \
+    "$CADDY_IMAGE" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+  # Railway names its scheme itself, so its site address there would read http://http://….
+  sed 's#^http://{\$OORT_SITE_ADDRESS} {#{$OORT_SITE_ADDRESS} {#' "$src" >"$EDGE_DIR/log-edge.Caddyfile"
+  docker cp "$EDGE_DIR/log-edge.Caddyfile" "${LOG_EDGE}:/etc/caddy/Caddyfile" >/dev/null
+  docker start "$LOG_EDGE" >/dev/null
+  for _ in $(seq 1 30); do
+    case "$(docker exec "$LOG_EDGE" wget -q -O /dev/null --no-check-certificate "${base}/metrics" 2>&1 || true)" in *" 403 "*) up=1; break ;; esac
+    sleep 1
+  done
+  [ "$up" = 1 ] || { docker logs "$LOG_EDGE" >&2; fail "edge log probe: ${label} did not start"; }
+  for path in /hooks/MARK-path "/v1/self-media/x/MARK-path?code=MARK-query" /__momo_stub/drive/uploads/MARK-path; do
+    docker exec "$LOG_EDGE" wget -q -O /dev/null --no-check-certificate --header "X-Probe: MARK-header" "${base}${path}" >/dev/null 2>&1 || true
+  done
+  docker logs "$LOG_EDGE" >"$out" 2>&1
+  cleanup_log_edge
+  printf '%s %s' "$(grep -c '"status":502' "$out" || true)" "$(grep -c 'MARK-' "$out" || true)"
+}
+while IFS="$(printf '\t')" read -r edge_file _json; do
+  case "$edge_file" in
+    *Caddyfile.host-network) log_base="https://127.0.0.1:8443" ;; # an address without a scheme: Caddy serves it over TLS
+    *) log_base="http://127.0.0.1" ;;
+  esac
+  got="$(edge_log_marks "$ROOT/$edge_file" "$edge_file" "$log_base" "$EDGE_DIR/live.log" </dev/null)"
+  [ "$got" = "3 0" ] || { cat "$EDGE_DIR/live.log" >&2; fail "${edge_file} with its upstreams down: '${got}' (want 3 refused requests in the log and 0 marks)"; }
+  printf '[test-public-edge] %s, upstreams down: 3 × 502 in the log, 0 marks\n' "$edge_file"
+  # The same file without the filter: RED in the rendered config, and the marks are in its log.
+  log_variant="$EDGE_DIR/log-open.Caddyfile"
+  python3 - "$ROOT/$edge_file" "$log_variant" <<'PY'
+import re
+import sys
+from pathlib import Path
+src, dst = sys.argv[1:3]
+text = Path(src).read_text(encoding="utf-8")
+out, n = re.subn(r"\tlog default \{\n.*?\n\t\}\n", "", text, count=1, flags=re.S)
+if n != 1:
+    raise SystemExit("sabotage anchor: the log block is not in %s" % src)
+Path(dst).write_text(out, encoding="utf-8")
+PY
+  edge_adapt "$log_variant" "$EDGE_DIR/log-open.json" || { cat "$EDGE_DIR/log-open.json.err" >&2; fail "edge log sabotage on ${edge_file}: caddy adapt failed"; }
+  awk -F'\t' -v target="$edge_file" -v json="$EDGE_DIR/log-open.json" 'BEGIN { OFS = "\t" } $1 == target { $2 = json } { print }' \
+    "$EDGE_MANIFEST" >"$EDGE_DIR/log-open.tsv"
+  if log_out="$(python3 "$EDGE_DIR/edge_log.py" "$EDGE_DIR/log-open.tsv" 2>&1)"; then fail "edge log sabotage on ${edge_file} still PASSED — the check is not load-bearing"; fi
+  printf '%s\n' "$log_out" | grep -F RED | grep -Fq "$edge_file" || fail "edge log sabotage went RED without naming ${edge_file}"
+  got="$(edge_log_marks "$log_variant" "${edge_file} without the filter" "$log_base" "$EDGE_DIR/live-open.log" </dev/null)"
+  [ "$got" = "3 3" ] || fail "${edge_file} without the filter: '${got}' (want 3 marked lines — otherwise the live check proves nothing)"
+done <"$EDGE_MANIFEST"
+trap rm_tmp_root EXIT INT TERM
+pass "live: with the upstreams down every edge's log holds the refusals and no mark; a scratch copy without the filter holds them (RED)"
 
 printf '[test-public-edge] PASS complete\n'
