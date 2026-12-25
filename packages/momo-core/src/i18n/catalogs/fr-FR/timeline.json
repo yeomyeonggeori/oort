@@ -220,7 +220,7 @@
   "timeline.requestCard.stopAsk": "Arrêter, confirmation demandée",
   "timeline.requestCard.stopBusy": "Arrêt en cours",
   "timeline.requestCard.stopKeep": "Laisser continuer",
-  "timeline.requestCard.stopConfirm": "L’arrêter met fin à ce travail ici. Vous pourrez le redemander.",
+  "timeline.requestCard.stopConfirm": "Arrêter ce travail ? Il s’arrête ici. Vous pourrez le redemander.",
   "timeline.requestCard.stopReceipt": "Le travail de {name} est arrêté.",
   "timeline.requestCard.stopReceiptLinked": "{count, plural, one {Le travail de {name} est arrêté. # session de travail liée continue.} other {Le travail de {name} est arrêté. # sessions de travail liées continuent.}}",
   "timeline.requestCard.stopOver": "Ce travail est déjà terminé.",

@@ -6,8 +6,16 @@
   "memory.topics.failed": "無法載入主題。",
   "memory.topics.heading": "依頻道查看主題",
   "memory.topics.itemCount": "至少 {count, number, ::group-off} 條已確認記憶",
-  "memory.topics.noSummaryHeadline": "在設定摘要 AI 之前不會建立主題。",
+  "memory.topics.noSummaryHeadline": "在設定摘要 AI 之前不會建立主題",
   "memory.topics.offHeadline": "團隊記憶已關閉。",
   "memory.topics.pausedHeadline": "團隊記憶已暫停。",
-  "memory.byChannel.moreAria": "查看 {name} 的更多記憶"
+  "memory.byChannel.moreAria": "查看 {name} 的更多記憶",
+  "memory.phonePause.detailOff": "開啟後，不會收集新的記憶，也不會用於代理程式的回答。已有的記憶會原樣保留。",
+  "memory.phonePause.detailOn": "目前已暫停。關閉後會重新進行摘要並用於回答。",
+  "memory.phonePause.workspaceOff": "目前團隊設定中已關閉記憶。",
+  "memory.phonePause.loadFailed": "無法載入記憶設定。",
+  "memory.phonePause.saveFailed": "無法變更。請檢查連線後重新點按。",
+  "memory.phonePause.admin": "團隊和頻道記憶",
+  "memory.phonePause.adminDetail": "可以在桌面版變更團隊開關和按頻道排除的設定。",
+  "memory.phonePause.checking": "正在檢查記憶設定。"
 }

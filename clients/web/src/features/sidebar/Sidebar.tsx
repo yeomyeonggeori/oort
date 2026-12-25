@@ -99,7 +99,9 @@ import { workspaceRailTile } from "./workspaceRailModel";
 import { ComettoMark } from "@/design/brand/ComettoMark";
 import { ProfileCard } from "./ProfileCard";
 import { PauseBanner } from "./PauseBanner";
+import { awaitsTake } from "@momo/core/features/inbox/workArrivals";
 import { useNeedsMe } from "@/features/inbox/useNeedsMe";
+import { useWorkConfirmations } from "@/features/inbox/useWorkConfirmations";
 import {
   isWorkPath,
   workViewOf,
@@ -285,6 +287,7 @@ export function Sidebar({
             : null;
   // 「나에게 필요한 일」 단일 출처(#3337): 승인+응답 필요 칸+안 읽은 멘션.
   const needsMeState = useNeedsMe();
+  const { rows: confirmations, arrivals } = useWorkConfirmations();
 
   // 폰에서 이 사이드바는 서랍이다 (goal B6). 닫혀 있는 동안에는 화면 밖으로
   // 밀려 있을 뿐 DOM에는 남아 있으므로(스크롤 위치와 마운트를 지킨다), 탭 순서와
@@ -701,8 +704,9 @@ export function Sidebar({
       ),
     [ordered, openId, readStates.byChannel]
   );
-  // 「업무」의 점(#8081): 채널 줄의 점과 같은 물음, 그리고 이 기기의 응답 필요 칸.
-  const workAsk = askingChannels.size > 0 || needsMeState.panes > 0;
+  // 「업무」의 점(#8081 · #8126): 업무 안에 내가 답할 것이 있다 — 확인할 차례, 받지 않은 업무, 채널 줄의 점과 같은 승인 물음, 이 기기의 응답 필요
+  // 칸. 인박스가 이미 읽은 값이라 새로 묻지 않는다. 「프로젝트에 들어왔어요」는 답할 것이 아니라서 켜지 않는다.
+  const workAsk = askingChannels.size > 0 || needsMeState.panes > 0 || confirmations.length > 0 || arrivals.some(awaitsTake);
   // 목적지 표지(#3338): 접힌 레일 아이콘과 펼친 목록 열의 줄이 **같은 함수**로 푼다.
   const railMarks = useMemo(
     () =>

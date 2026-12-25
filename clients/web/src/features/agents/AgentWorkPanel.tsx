@@ -283,7 +283,7 @@ export function AgentWorkPanel() {
         agentName={name}
         open={server !== null && isOpenRunPhase(server.phase)}
         live={railLive}
-        // 아직 아무도 가져가지 않은 요청은 「취소」, 가져간 뒤는 「중단」(#4285).
+        // 아직 아무도 가져가지 않은 요청은 「취소」, 가져간 뒤는 「그만하기」(#4285).
         wording={cancelWordingFor(server)}
       />
       <PanelBody

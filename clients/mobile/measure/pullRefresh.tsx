@@ -117,7 +117,7 @@ export function PullRefreshSurface({which}: {which: string}): React.JSX.Element 
         <ScreenHeader title="채널" subtitle="당겨서 새로고침" />
         {notice}
         <EmptyState
-          headline="아직 참여한 채널이 없어요."
+          headline="아직 참여한 채널이 없어요"
           detail="아래로 당기면 새로 읽어 와요."
           refreshControl={refreshControl}
           scrollProps={scrollProps}

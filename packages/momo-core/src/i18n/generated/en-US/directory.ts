@@ -745,28 +745,6 @@ export const catalog: MessageCatalog = {
       "value": "Manage"
     }
   ],
-  "directory.manage.hint": [
-    {
-      "type": 0,
-      "value": "Only people with the "
-    },
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": " or "
-    },
-    {
-      "type": 1,
-      "value": "admin"
-    },
-    {
-      "type": 0,
-      "value": " role see this"
-    }
-  ],
   "directory.memberRow.agent": [
     {
       "type": 0,

@@ -449,7 +449,7 @@ describe('읽기 전용 상세 시트', () => {
       .UNSAFE_getAllByProps({accessibilityRole: 'button'})
       .map(n => String(n.props.accessibilityLabel ?? ''))
       .filter(l => l !== '');
-    expect(labels.filter(l => /멈춤|중지|중단|허락|거부|입력|보내기|터미널/.test(l))).toEqual([]);
+    expect(labels.filter(l => /멈춤|중지|그만하기|허락|거부|입력|보내기|터미널/.test(l))).toEqual([]);
     expect(sheet).toBeTruthy();
   });
 

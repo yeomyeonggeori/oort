@@ -10,6 +10,7 @@ import { SESSION_STATUS_LABEL } from "./sessionList";
 import { TEAM_BOARD_COPY, stateChipLabel } from "./teamBoard";
 import {
   WORK_JOBS_COPY,
+  WORK_JOBS_FILTER_KEYS,
   inProgressCount,
   inProgressLabel,
   initialWorkFilter,
@@ -454,7 +455,7 @@ describe("fetchWorkJobs (ADR-0202 D4)", () => {
 
 describe("보기 전환 낱말 — 필터 라벨은 「내 작업」으로 통일한다", () => {
   it("작업 목록과 옛 팀 보드가 같은 낱말 「내 작업」을 쓴다 — 웹·데스크탑·폰이 이 상수를 읽는다", () => {
-    expect(WORK_JOBS_COPY.filterMine).toBe("내 작업");
+    expect(ko(WORK_JOBS_FILTER_KEYS.mine)).toBe("내 작업");
     expect(TEAM_BOARD_COPY.filterMine).toBe("내 작업");
   });
 });

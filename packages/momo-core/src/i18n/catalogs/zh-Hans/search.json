@@ -30,7 +30,7 @@
   "search.find.retry": "重试",
   "search.find.reservedKey": "无法设置。这是“在对话中查找”的按键。",
   "search.palette.messages": "消息",
-  "search.palette.noMessages": "没有找到消息。",
+  "search.palette.noMessages": "没有找到消息",
   "search.palette.viewAll": "查看全部结果",
   "search.palette.conversation": "对话"
 }

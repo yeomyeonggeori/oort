@@ -7462,7 +7462,7 @@ async function openPhoneAgentDm(page) {
   await page.getByTestId("member-profile-dialog").waitFor({ state: "visible" });
   await sceneClick(page, page.getByTestId("member-profile-dm"));
   await page.getByTestId("composer-input").waitFor({ state: "visible" });
-  await page.getByText("그대로입니다. outbox").first().waitFor({ state: "visible" });
+  await page.getByText("그대로예요. outbox").first().waitFor({ state: "visible" });
   await page.waitForTimeout(300);
 }
 
@@ -7502,30 +7502,16 @@ async function phoneDmHint(kit) {
   const dmHint = await page.evaluate(`(() => {
     const el = document.querySelector('[data-testid="composer-dm-hint"]');
     const line = document.querySelector('[data-testid="composer-hint"]');
-    const keys = document.querySelector('[data-testid="composer-keys-hint"]');
     return {
       // innerText는 렌더된 것만 준다. textContent는 display:none도 포함하므로
       // "접혔는지"를 그것으로 물으면 영원히 안 접힌 것처럼 보인다.
       text: el?.innerText?.trim() ?? null,
       lineText: line?.innerText?.trim() ?? null,
-      keysDisplay: keys ? getComputedStyle(keys).display : null,
       overflow: line ? line.scrollWidth - line.clientWidth : null,
     };
   })()`);
   if (!dmHint.text) {
     throw new Error(`DM 컴포저 힌트가 폰에서 사라졌다 ${scheme}`);
-  }
-  // 폰에는 ⌘도 물리 키보드 안내도 필요 없다: 그 조각만 wide-only로 접히고
-  // DM 문장은 남는다.
-  if (dmHint.keysDisplay !== "none") {
-    throw new Error(
-      `폰에서 Enter 안내가 접히지 않았다 (wide-only가 풀렸다) ${scheme}: display=${dmHint.keysDisplay}`
-    );
-  }
-  if (dmHint.lineText.includes("Enter로 보내기")) {
-    throw new Error(
-      `폰에서 Enter 안내가 여전히 렌더된다 ${scheme}: ${dmHint.lineText}`
-    );
   }
   if (dmHint.overflow > 0) {
     throw new Error(
@@ -9835,16 +9821,6 @@ async function sceneB8Timeline(kit) {
   const failureShot = beginSceneFromShotPath(`${OUT_DIR}/b8-provider-failure-${scheme}.png`);
   await b8.screenshot({ path: failureShot });
   shots.push(failureShot);
-
-  // B8 H4: the composer with its Enter hint. Focused, because the hint sits
-  // under the box a person is typing in and that is where it is read.
-  await b8.getByTestId("composer-input").fill("배포 로그 확인 부탁해요");
-  await b8.getByTestId("composer-input").focus();
-  await b8.getByTestId("composer-hint").waitFor({ state: "visible" });
-  await b8.waitForTimeout(300);
-  const hintShot = beginSceneFromShotPath(`${OUT_DIR}/b8-composer-hint-${scheme}.png`);
-  await b8.screenshot({ path: hintShot });
-  shots.push(hintShot);
 }
 
 async function sceneB8ConnectionBanner(kit) {

@@ -190,7 +190,7 @@ describe("업무 목록 거르기 (#7292, 시안 W4)", () => {
   it("빈 팀 작업은 한 줄 + 새 업무, 거른 목록이 비면 빈 화면 대신 묶음 머리와 칩이 선다", async () => {
     mount("/work?tab=team", []);
     const empty = await screen.findByTestId("work-items-empty");
-    expect(empty.textContent).toContain("Your team has no work items.");
+    expect(empty.textContent).toContain("Your team has no work items");
     expect(empty.querySelector('[data-testid="work-items-new"]')).not.toBeNull();
     cleanup();
     mount("/work?tab=team&doer=agent", []);

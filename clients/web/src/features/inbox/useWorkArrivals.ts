@@ -10,10 +10,14 @@ import type { WorkMoves } from "@/features/projects/useWorkSteps";
 
 /** 받은 줄이 「받았어요」를 말하고 걷히기까지, 적어도. */
 export const TAKEN_SAYS_MS = 1300;
+/** 걷히는 줄을 쥐고 있는 때. 접힘(`.fold-away`, 사다리의 180)이 이 안에 끝나 있고, 끝난 줄은 높이 0으로 남아 빼도 아무것도 움직이지 않는다. */
+export const FOLD_MS = 240;
 
 export interface ArrivalOnScreen extends ArrivalStand {
   /** 방금 여기서 받았다. */
   taken: boolean;
+  /** 말을 다 했다. 접히는 중이다. */
+  folding: boolean;
 }
 
 /**
@@ -32,17 +36,27 @@ export function useWorkArrivals(rows: readonly ServerWorkArrival[], readAt: numb
   }, []);
 
   const here = new Map(rows.map((row) => [workArrivalKey(row), row] as const));
-  const over = [...held].flatMap(([key, mine]) => (mayRelease(mine, here.get(key), readAt) ? [key] : [])).join(" ");
+  const free = new Set([...held].flatMap(([key, mine]) => (mayRelease(mine, here.get(key), readAt) ? [key] : [])));
+  const over = [...free].join(" ");
+  // 목록에서 빠진 줄은 접힌 뒤에 놓는다(#8126). 남는 줄(되돌아온 업무)은 말만 걷는다.
+  const folds = visible && [...free].some((key) => !here.has(key));
   useEffect(() => {
-    if (over !== "") setHeld((prev) => new Map([...prev].filter(([key]) => !over.split(" ").includes(key))));
-  }, [over]);
+    if (over === "") return;
+    const release = () => setHeld((prev) => new Map([...prev].filter(([key]) => !over.split(" ").includes(key))));
+    if (!folds) {
+      release();
+      return;
+    }
+    const timer = setTimeout(release, FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [over, folds]);
   const gone = [...held].flatMap(([key, { row }]) => (here.has(key) ? [] : [row]));
   stood.current = visible ? keepArrivalPlaces(stood.current, [...rows, ...gone]) : [];
   const shown = stood.current.map((stand): ArrivalOnScreen => {
     const mine = held.get(stand.key);
     // 받은 뒤 글이 또 바뀌어 다시 온 줄이면 「받았어요」는 옛말이다.
     const same = stand.row.kind !== "joined" && mine !== undefined && mine.row.kind !== "joined" && (stand.row.hasDescription === null || stand.row.textVersion === mine.row.textVersion);
-    return { ...stand, taken: mine !== undefined && mine.said !== null && same };
+    return { ...stand, taken: mine !== undefined && mine.said !== null && same, folding: free.has(stand.key) && !here.has(stand.key) };
   });
 
   /** 쥔 줄의 차례가 받은 차례다: 새로 쥐면 끝에 선다. */

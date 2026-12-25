@@ -22,6 +22,7 @@ import { approvalWaitingLine } from "@momo/core/features/timeline/requestBundle"
 import {
   NEEDS_ME_SECTION,
   WORK_JOBS_COPY,
+  WORK_JOBS_FILTER_KEYS,
   inProgressCount,
   inProgressLabel,
   keepNeedsMeSlots,
@@ -626,15 +627,10 @@ export function WorkJobsRoute({ besideProjects = false }: { besideProjects?: boo
         />
         <div
           role="group"
-          aria-label={WORK_JOBS_COPY.filterGroup}
+          aria-label={formatMessage(WORK_JOBS_FILTER_KEYS.group)}
           className="flex shrink-0 gap-1 rounded-lg bg-surface-muted p-1"
         >
-          {(
-            [
-              ["mine", WORK_JOBS_COPY.filterMine],
-              ["team", WORK_JOBS_COPY.filterTeam],
-            ] as const
-          ).map(([key, label]) => (
+          {(["mine", "team"] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -646,7 +642,7 @@ export function WorkJobsRoute({ besideProjects = false }: { besideProjects?: boo
                 filter === key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"
               )}
             >
-              {label}
+              {formatMessage(WORK_JOBS_FILTER_KEYS[key])}
             </button>
           ))}
         </div>

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  COMPOSER_KEYS_HINT_KEY,
   COMPOSER_OFFLINE_KEY,
   COMPOSER_PLACEHOLDER_JOINER,
   HINT_SEPARATOR,
@@ -27,7 +26,6 @@ type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
 const COMPOSER_OFFLINE_COPY = ko(COMPOSER_OFFLINE_KEY);
 const MENTION_AFFORDANCE = ko(MENTION_AFFORDANCE_KEY);
 const THREAD_COMPOSER_PLACEHOLDER = ko(THREAD_COMPOSER_PLACEHOLDER_KEY);
-const COMPOSER_KEYS_HINT = ko(COMPOSER_KEYS_HINT_KEY);
 const MESSAGE_EDITOR_KEYS_HINT = ko(MESSAGE_EDITOR_KEYS_HINT_KEY);
 const composerPlaceholder = (...args: Tail<Parameters<typeof composerPlaceholderWith>>) => composerPlaceholderWith(formatMessage, ...args);
 const composerPlaceholderClauses = (...args: Tail<Parameters<typeof composerPlaceholderClausesWith>>) => composerPlaceholderClausesWith(formatMessage, ...args);
@@ -455,7 +453,7 @@ describe("플레이스홀더는 절 단위로 접힌다 (#1422)", () => {
 });
 
 describe("키보드 힌트의 표기법 한 벌 (#1384)", () => {
-  const LINES = [COMPOSER_KEYS_HINT, MESSAGE_EDITOR_KEYS_HINT];
+  const LINES = [MESSAGE_EDITOR_KEYS_HINT];
 
   /** 키에 새겨진 대로 적는다. 새 단축키는 이 티켓이 만들지 않는다. */
   const KEYS = ["Enter", "Shift+Enter", "Esc"];
@@ -482,14 +480,10 @@ describe("키보드 힌트의 표기법 한 벌 (#1384)", () => {
     }
   });
 
-  it("컴포저와 수정 입력창이 같은 키를 같은 말로 부른다", () => {
-    // 줄바꿈은 두 상자에서 같은 키이고 같은 일을 한다. 한쪽만 다른 말로 적히면
-    // 손가락이 옮겨 앉을 때마다 읽어야 한다.
-    expect(COMPOSER_KEYS_HINT).toContain("Shift+Enter로 줄바꿈");
+  it("새 글을 쓰는 입력창의 줄은 없고, 고치는 입력창은 Esc를 말한다", () => {
+    // owner 2026-12-26: 「Enter로 보내기 · Shift+Enter로 줄바꿈」은 표시하지 않는다. 고치는 상자만 남는 까닭은 Esc다.
+    expect(Object.keys(koCatalog)).not.toContain("chat.hint.composerKeys");
     expect(MESSAGE_EDITOR_KEYS_HINT).toContain("Shift+Enter로 줄바꿈");
-    // Esc 는 수정 입력창에만 있다: 컴포저의 Esc 는 멘션 목록과 인용을 닫는 키라
-    // 「취소」가 아니다(`composerKeys.ts`).
-    expect(COMPOSER_KEYS_HINT).not.toContain("Esc");
     expect(MESSAGE_EDITOR_KEYS_HINT).toContain("Esc로 취소");
   });
 

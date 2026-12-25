@@ -35,6 +35,7 @@ import {ChoiceRow, ConfirmStep} from '../src/design/sheetParts';
 import {ThemeProvider} from '../src/design/theme';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
+import {English} from './testkit/english';
 import {GroupSection} from '../src/design/atoms';
 import {controlLook, darkPalette, lightPalette, radius} from '../src/design/tokens';
 import {appVersionLabel} from '../src/features/profile/appVersion';
@@ -198,18 +199,17 @@ function flatten(node: unknown, out: string[] = []): string[] {
 
 let queryClient: QueryClient | null = null;
 
-function renderShell() {
+function renderShell(english = false) {
   queryClient = new QueryClient({
     defaultOptions: {
       queries: {retry: false, gcTime: 0},
       mutations: {retry: false, gcTime: 0},
     },
   });
+  const shell = <AppShell member={SELF} />;
   return render(
     <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <AppShell member={SELF} />
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{english ? <English>{shell}</English> : shell}</QueryClientProvider>
     </ThemeProvider>,
   );
 }
@@ -282,6 +282,22 @@ describe('대화 목록 발치가 비었다 (#2702)', () => {
     // 검색의 문은 아바타 옆의 찾기 단추다(#8126).
     expect(screen.getByTestId('home-title')).toBeTruthy();
     expect(screen.getByTestId('home-search')).toBeTruthy();
+  });
+});
+
+describe('영어로 쓰는 사람의 설정 (#8126 23번)', () => {
+  it('다섯 말과 로그아웃 확인이 영어다', async () => {
+    renderShell(true);
+    await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('profile-avatar'));
+    const page = screen.getByTestId('settings-page');
+    for (const word of ['Always on', 'Memory', 'Connection', 'Copy connection log', 'Sign out']) {
+      expect(within(page).getAllByText(word).length).toBeGreaterThan(0);
+    }
+    fireEvent.press(within(page).getByTestId('sign-out'));
+    expect(within(page).getByText('Sign out?')).toBeTruthy();
+    expect(within(page).getByTestId('sign-out-confirm')).toHaveTextContent('Sign out');
+    expect(within(page).getByTestId('sign-out-cancel')).toHaveTextContent('Cancel');
   });
 });
 

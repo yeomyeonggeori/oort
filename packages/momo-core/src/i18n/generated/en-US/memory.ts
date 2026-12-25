@@ -87,7 +87,7 @@ export const catalog: MessageCatalog = {
   "memory.browser.empty": [
     {
       "type": 0,
-      "value": "No memories yet."
+      "value": "No memories yet"
     }
   ],
   "memory.browser.emptyDetail": [
@@ -187,7 +187,7 @@ export const catalog: MessageCatalog = {
   "memory.browser.noMatch": [
     {
       "type": 0,
-      "value": "No memories match these filters."
+      "value": "No memories match these filters"
     }
   ],
   "memory.browser.noMatchDetail": [
@@ -433,7 +433,7 @@ export const catalog: MessageCatalog = {
   "memory.detail.evidenceEmpty": [
     {
       "type": 0,
-      "value": "No source messages are linked."
+      "value": "No source messages are linked"
     }
   ],
   "memory.detail.evidenceNote": [
@@ -841,7 +841,7 @@ export const catalog: MessageCatalog = {
   "memory.history.empty": [
     {
       "type": 0,
-      "value": "No history yet."
+      "value": "No history yet"
     }
   ],
   "memory.history.error": [
@@ -877,7 +877,7 @@ export const catalog: MessageCatalog = {
   "memory.missed.empty": [
     {
       "type": 0,
-      "value": "There isn’t enough conversation to summarize yet."
+      "value": "There isn’t enough conversation to summarize yet"
     }
   ],
   "memory.missed.error": [
@@ -1210,6 +1210,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Combined from several memories"
+    }
+  ],
+  "memory.phonePause.admin": [
+    {
+      "type": 0,
+      "value": "Team and channel memory"
+    }
+  ],
+  "memory.phonePause.adminDetail": [
+    {
+      "type": 0,
+      "value": "Change the team switch and channel exclusions on the desktop."
+    }
+  ],
+  "memory.phonePause.checking": [
+    {
+      "type": 0,
+      "value": "Checking the memory settings."
+    }
+  ],
+  "memory.phonePause.detailOff": [
+    {
+      "type": 0,
+      "value": "While this is on, no new memories are collected or used in agent replies. Existing memories stay as they are."
+    }
+  ],
+  "memory.phonePause.detailOn": [
+    {
+      "type": 0,
+      "value": "Paused right now. Turn it off to summarize and use memories in replies again."
+    }
+  ],
+  "memory.phonePause.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the memory settings."
+    }
+  ],
+  "memory.phonePause.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t change it. Check your connection, then tap again."
+    }
+  ],
+  "memory.phonePause.workspaceOff": [
+    {
+      "type": 0,
+      "value": "Memory is off in the team settings right now."
     }
   ],
   "memory.proposal.jump": [
@@ -1881,7 +1929,7 @@ export const catalog: MessageCatalog = {
   "memory.timeline.emptyHeadline": [
     {
       "type": 0,
-      "value": "No decision memories yet."
+      "value": "No decision memories yet"
     }
   ],
   "memory.timeline.from": [
@@ -2207,7 +2255,7 @@ export const catalog: MessageCatalog = {
   "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "Topics aren’t created until a summary AI is set."
+      "value": "Topics aren’t created until a summary AI is set"
     }
   ],
   "memory.topics.offHeadline": [

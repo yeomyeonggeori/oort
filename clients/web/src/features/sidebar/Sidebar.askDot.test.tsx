@@ -35,7 +35,11 @@ import { Sidebar } from "./Sidebar";
 // 저장소(`startRunProgress`)로 들어온다.
 // =============================================================================
 
-const api = vi.hoisted(() => ({ fetchApprovals: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchApprovals: vi.fn(), listWorkWaiting: vi.fn() }));
+vi.mock("@momo/core/features/projects/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/projects/api")>();
+  return { ...actual, listWorkWaiting: api.listWorkWaiting };
+});
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return { ...actual, fetchApprovals: api.fetchApprovals };
@@ -347,6 +351,7 @@ beforeAll(async () => {
 beforeEach(() => {
   resetAgentWorking();
   api.fetchApprovals.mockReset();
+  api.listWorkWaiting.mockReset().mockResolvedValue({ confirmations: [], arrivals: [] });
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -370,6 +375,28 @@ afterEach(() => {
   resetRunProgress();
   resetAgentWorking();
   vi.unstubAllGlobals();
+});
+
+// 「업무」 줄의 점은 업무 안에 내가 답할 것이 있을 때 선다(#8126 15번, ADR-0236 증보 가4). 인박스가 이미 읽은 값으로 정한다.
+describe("「업무」 줄의 점: 확인할 차례 · 받지 않은 업무 (#8126)", () => {
+  const from = { projectId: "00000000-0000-7000-8000-000000000901", projectName: "결제 새로 짓기", byMemberId: AGENT };
+  const item = { ...from, number: 3, title: "저장한 카드로 바로 결제" };
+  const CASES = [
+    ["확인할 차례가 있으면 선다", { confirmations: [{ ...item, stageName: "검토", stepId: "00000000-0000-7000-8000-000000000603", requestedAt: "2026-12-26T00:00:00Z" }], arrivals: [] }, true],
+    ["받지 않은 업무가 있으면 선다", { confirmations: [], arrivals: [{ ...item, kind: "assigned", hasDescription: true, textVersion: "v1" }] }, true],
+    ["아직 받지 않은 채 되돌아온 업무도 선다", { confirmations: [], arrivals: [{ ...item, kind: "returned", reason: "까닭", hasDescription: false, textVersion: "v1" }] }, true],
+    ["이미 받은 업무가 되돌아온 것과 프로젝트에 들어간 것만으로는 서지 않는다", { confirmations: [], arrivals: [{ ...item, kind: "returned", reason: "까닭", hasDescription: null, textVersion: null }, { ...from, kind: "joined" }] }, false],
+  ] as const;
+  it.each(CASES)("%s: 수는 인박스에만 있고, 새로 묻지 않는다", async (_name, waiting, stands) => {
+    api.listWorkWaiting.mockResolvedValue(waiting);
+    const host = await mountSidebar([]);
+    const count = waiting.confirmations.length + waiting.arrivals.length;
+    await eventually(() => expect(host.querySelector('[data-testid="nav-inbox"]')?.textContent).toContain(String(count)));
+    expect(workDot(host) !== null).toBe(stands);
+    expect(host.querySelector('[data-testid="nav-work"]')?.textContent).toBe("업무");
+    expect(host.querySelector('[data-testid="nav-work"]')?.getAttribute("aria-label")).toBe(stands ? "업무, 답할 것이 있어요" : null);
+    expect(api.listWorkWaiting).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("채널 줄의 점 (#8066)", () => {

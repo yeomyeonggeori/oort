@@ -162,6 +162,9 @@ function stack() {
   });
 }
 
+/** jsdom에는 배치가 없다. 이 상자가 화면에서 서 있는 높이를 준다. */
+const stands = (el: HTMLElement, height: number) => { el.getBoundingClientRect = () => ({ height }) as DOMRect; };
+
 async function mount(path = "/inbox") {
   const session = {
     session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" }, realtimeWebSocketUrl: "wss://example.test" },
@@ -190,7 +193,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe("인박스의 「결정 대기」 (#8202)", () => {
+describe("인박스의 「처리할 일」 (#8202)", () => {
   it("확인할 차례인 업무가 줄과 수에 함께 서고, 비어 있다고 말하지 않는다", async () => {
     server.turns = [turn(12, "s-1")];
     await mount();
@@ -433,8 +436,29 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
     expect(rows().map((r) => r.getAttribute("data-work-item"))).toEqual(["10", "20"]);
     expect(names(rows()[0]!)).toEqual([]);
     expect(document.activeElement?.getAttribute("data-work-open")).toBe("10");
+    // 말을 다 한 줄은 접히며 빠진다(#8126). 접힘은 줄이 서 있던 높이에서 시작하고, 접히는 동안 초점은 그 줄에 남고, 빠지면 다음 줄로 간다.
+    expect(rows()[0]!.classList.contains("fold-away")).toBe(false);
+    stands(rows()[0]!, 74);
+    await until(() => rows()[0]!.classList.contains("fold-away"));
+    expect(rows().map((r) => r.style.getPropertyValue("--fold-from"))).toEqual(["74px", ""]);
+    expect(rows().map((r) => r.classList.contains("fold-away"))).toEqual([true, false]);
+    expect(at("inbox-work-confirm")!.classList.contains("fold-away")).toBe(false);
+    expect(document.activeElement?.getAttribute("data-work-open")).toBe("10");
     await until(() => rows().length === 1);
     expect(document.activeElement?.getAttribute("data-work-open")).toBe("20");
+  });
+
+  it("마지막 줄이 접힐 때는 이름표와 카드도 함께 접힌다 (#8126)", async () => {
+    server.came = [given(10)];
+    await mount();
+    await until(() => rows().length === 1);
+    stands(rows()[0]!, 74);
+    stands(at("inbox-work-confirm")!, 121);
+    act(() => button(rows()[0]!, "받기").click());
+    await until(() => at("inbox-work-confirm")?.classList.contains("fold-away") === true);
+    expect(rows()[0]!.classList.contains("fold-away")).toBe(true);
+    expect([at("inbox-work-confirm")!, rows()[0]!].map((el) => el.style.getPropertyValue("--fold-from"))).toEqual(["121px", "74px"]);
+    await until(() => at("inbox-work-confirm") === null && at("inbox-empty") !== null);
   });
 
   it("줄이 빠져 다음 줄이 올라오면, 먼저 누르던 손은 다음 줄까지 받지 않는다", async () => {
@@ -629,8 +653,15 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
       await mount(path);
       await until(() => at("inbox-empty") !== null);
       expect(at("inbox-empty")!.textContent).toBe(says);
+      // 한 줄뿐이면 가운데에 선다(#8126).
+      expect([...at("inbox-empty")!.classList]).toEqual(expect.arrayContaining(["items-center", "text-center"]));
       act(() => root?.unmount());
     }
+    // 설명이 붙은 빈 상태는 왼쪽에서 읽는다.
+    await mount("/inbox?filter=mention");
+    await until(() => at("inbox-empty") !== null);
+    expect(at("inbox-empty")!.querySelectorAll("p").length).toBe(2);
+    expect(at("inbox-empty")!.classList.contains("text-center")).toBe(false);
   });
 
   it.each([

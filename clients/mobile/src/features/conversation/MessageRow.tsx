@@ -939,17 +939,24 @@ function Author({
   );
 }
 
-function pillRows(chips: readonly ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, collapseWidth?: number) {
-  const faceWidths = chips.map(chip => reactionPillMetrics(chip.count).faceWidth);
+/**
+ * 알약이 글자를 따라 자라는 배수(#8126 25번). 면이 20 으로 멈춰 있으면 접근성 글자에서 이모지가 반쯤 잘린다. 다른 알약과 같은 끝에서 멈추고,
+ * 기본보다 작은 글자에서는 지금 크기 그대로다.
+ */
+const reactionPillScale = (fontScale: number) => Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
+
+function pillRows(chips: readonly ReactionChip[], shape: PhoneShape, bubbleWidth: number, emojiOnly: boolean, expanded: boolean, hasTail: boolean, scale: number, collapseWidth?: number) {
+  const faceHeight = reactionPill.faceHeight * scale;
+  const faceWidths = chips.map(chip => reactionPillMetrics(chip.count).faceWidth * scale);
   const plan = (open: boolean) => reactionLayout({
     bubbleWidth, emojiOnly, faceWidths, controlFaceWidth: open ? collapseWidth : undefined,
-    mine: shape.mine, screen: 'phone', expanded: open,
+    mine: shape.mine, screen: 'phone', expanded: open, scale,
   });
   const folded = plan(false);
   const layout = expanded && folded.hiddenCount ? plan(true) : folded;
   const joined = shape.shapePosition === 'first' || shape.shapePosition === 'middle';
   const normalGap = joined ? CONV.bubbleGap : CONV.groupGap;
-  const height = reactionPill.faceHeight + reactionPill.rim * 2;
+  const height = faceHeight + reactionPill.rim * 2;
   const extra = slopTo(height);
   // 펼친 줄은 중심 사이가 44보다 좁다. 이웃 줄 사이의 슬롭은 중간선에서 나눈다.
   const step = layout.rows.length > 1 ? layout.rows[1].y - layout.rows[0].y : TOUCH_TARGET;
@@ -968,7 +975,7 @@ function pillRows(chips: readonly ReactionChip[], shape: PhoneShape, bubbleWidth
       marginBottom: i === layout.rows.length - 1 ? bottom - extra : 0,
     }};
   });
-  return {...layout, rows, canFold: folded.hiddenCount > 0};
+  return {...layout, rows, faceHeight, canFold: folded.hiddenCount > 0};
 }
 
 /**
@@ -1004,6 +1011,8 @@ function Chips({
   const expressions = useExpressionItems();
   const {palette, bubble, signal} = useTheme();
   const leadReact = useContext(LeadReactContext);
+  // 알약의 글자는 면과 같은 끝에서 멈춘다(`reactionPillScale`). 줄 보기의 칩은 바닥 높이만 있어 글자를 따라 자란다.
+  const capped = pills !== undefined;
   const label = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression' ? expressionAltText(token.expression) : value;
@@ -1014,9 +1023,9 @@ function Chips({
     return token.type === 'expression'
       ? ( <ExpressionImage expression={token.expression} size="reaction" />
     )
-      : play?.bump ? ( <ReactionEmojiBump key={`bump:${play.token}`} play={play} style={style}>{value}</ReactionEmojiBump>
+      : play?.bump ? ( <ReactionEmojiBump key={`bump:${play.token}`} play={play} style={style} capped={capped}>{value}</ReactionEmojiBump>
     )
-      : ( <Text style={style}>{value}</Text>
+      : ( <Text style={style} maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined}>{value}</Text>
     );
   };
   const shows = (count: number) => !pills || reactionPillMetrics(count).showCount;
@@ -1025,14 +1034,14 @@ function Chips({
     const style = [styles.chipCount, pills && styles.pillCount, chip.mine && styles.chipCountMine];
     // 보이지 않던 1이 굴러 나가지 않는다: 숫자 칸이 새로 서는 1 → 2(알약)는 바로 바뀐다.
     return play?.roll && shows(play.roll.from)
-      ? <ReactionCountRoll key={`roll:${play.token}`} play={play} from={play.roll.from} dir={play.roll.dir} count={chip.count} style={style} />
-      : <Text style={style}>{chip.count}</Text>;
+      ? <ReactionCountRoll key={`roll:${play.token}`} play={play} from={play.roll.from} dir={play.roll.dir} count={chip.count} style={style} capped={capped} />
+      : <Text style={style} maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined}>{chip.count}</Text>;
   };
   if (entries.length === 0) return null;
   const fill = bubbleFor(palette, bubble, signal).other.bg;
   const faceStyle = (chip: ReactionChip | undefined, width?: number) => [
     pills ? styles.pill : styles.chip,
-    pills ? {width, backgroundColor: chip?.mine ? palette.accentSurface : fill} : chip?.mine && styles.chipMine,
+    pills ? {width, height: pills.faceHeight, backgroundColor: chip?.mine ? palette.accentSurface : fill} : chip?.mine && styles.chipMine,
   ];
   /** 사라지는 칩의 얼굴. 칩과 같은 상자라 이웃이 밀리지 않는다. */
   const renderFace = (chip: ReactionChip, width?: number) => (
@@ -1063,7 +1072,7 @@ function Chips({
           {renderEmoji(chip.emoji, play)}
           {renderCount(chip, play)}
         </> : (
-          <Text numberOfLines={1} adjustsFontSizeToFit={!!count}
+          <Text numberOfLines={1} adjustsFontSizeToFit={!!count} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
             style={[styles.chipCount, styles.pillCount]}>
             {count ? formatMessage('chat.row.reactionMore', {count}) : formatMessage('chat.row.reactionCollapse')}
           </Text>
@@ -1082,14 +1091,14 @@ function Chips({
     </View>
   );
   let index = 0;
-  const vertical = slopTo(reactionPill.faceHeight);
+  const vertical = slopTo(pills.faceHeight);
   return <>{pills.rows.map((row, lineIndex) => (
     <View key={lineIndex} style={[styles.pillRow, row.style, end && styles.chipRowEnd]} testID="reaction-chips">
       {/* 단추 폭에 갇히지 않게 펼치기 전부터 줄 안에서 번역의 폭을 잰다. */}
       {pills.canFold && lineIndex === 0 && (
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={styles.collapseProbe}>
-          <Text testID="reaction-collapse-width" numberOfLines={1} style={[styles.chipCount, styles.pillCount]}
+          <Text testID="reaction-collapse-width" numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={[styles.chipCount, styles.pillCount]}
             onLayout={event => onCollapseWidth?.(Math.ceil(event.nativeEvent.layout.width) + reactionPill.controlPadX * 2)}>
             {formatMessage('chat.row.reactionCollapse')}
           </Text>
@@ -1103,8 +1112,8 @@ function Chips({
         const chip = entry?.chip;
         const marginRight = i === row.pills.length - 1 ? 0 : -row.style.columnGap;
         const slot = [styles.pillSlot, row.slot, {width: pill.hitWidth, marginRight}];
-        const originY = row.rimTop + reactionPill.faceHeight / 2 + reactionPill.rim;
-        const rim = <View pointerEvents="none" style={[styles.pillRim, {width: pill.width, top: row.rimTop}]} testID="reaction-rim" />;
+        const originY = row.rimTop + pills.faceHeight / 2 + reactionPill.rim;
+        const rim = <View pointerEvents="none" style={[styles.pillRim, {width: pill.width, height: pills.faceHeight + reactionPill.rim * 2, top: row.rimTop}]} testID="reaction-rim" />;
         if (chip && entry?.leaving !== undefined) return (
           <ReactionChipLeaving key={`leaving:${chip.emoji}:${entry.leaving}`} style={slot} originY={originY}>
             {rim}
@@ -3896,7 +3905,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     ? Math.min(LINK_CARD.maxWidth, sideMine ? attachmentMaxWidth(windowWidth, mineMax) : otherMax ?? mineMax)
     : undefined;
   const pills = bubbleShape && chipEntries.length ? pillRows(chipEntries.map(entry => entry.chip), bubbleShape, linkWidth ?? anchor?.width ?? mineMax,
-    !unfurlShows && (anchor?.emojiOnly ?? false), expanded, hasTail, collapseWidth) : undefined;
+    !unfurlShows && (anchor?.emojiOnly ?? false), expanded, hasTail, reactionPillScale(fontScale), collapseWidth) : undefined;
   const measurePills = pills && !unfurlShows ? (width: number, emojiOnly: boolean) => {
     if (width > 0 && (width !== anchor?.width || emojiOnly !== anchor.emojiOnly)) setAnchor({width, emojiOnly});
   } : undefined;
@@ -6294,10 +6303,11 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   collapseProbe: {position: 'absolute', opacity: 0},
   pillRow: {flexDirection: 'row'},
   pillSlot: {alignItems: 'center', justifyContent: 'center'},
-  pillRim: {position: 'absolute', height: reactionPill.faceHeight + reactionPill.rim * 2, padding: reactionPill.rim, borderRadius: radius.pill, backgroundColor: conversationFloor(color)},
+  // 높이는 글자 배율이 정한다(`pillRows`의 `faceHeight`).
+  pillRim: {position: 'absolute', padding: reactionPill.rim, borderRadius: radius.pill, backgroundColor: conversationFloor(color)},
   pill: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    height: reactionPill.faceHeight, borderRadius: radius.pill, gap: reactionPill.countGap,
+    borderRadius: radius.pill, gap: reactionPill.countGap,
   },
   pillEmoji: reactionPill.emoji,
   pillCount: {fontSize: font.caption, fontVariant: ['tabular-nums']},

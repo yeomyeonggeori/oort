@@ -12,6 +12,54 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "memory.phonePause.admin": [
+    {
+      "type": 0,
+      "value": "Mémoire de l’équipe et des canaux"
+    }
+  ],
+  "memory.phonePause.adminDetail": [
+    {
+      "type": 0,
+      "value": "L’interrupteur de l’équipe et les exclusions par canal se modifient sur l’ordinateur."
+    }
+  ],
+  "memory.phonePause.checking": [
+    {
+      "type": 0,
+      "value": "Vérification des réglages de la mémoire."
+    }
+  ],
+  "memory.phonePause.detailOff": [
+    {
+      "type": 0,
+      "value": "Tant que c’est activé, aucun nouveau souvenir n’est collecté ni utilisé dans les réponses des agents. Les souvenirs existants sont conservés."
+    }
+  ],
+  "memory.phonePause.detailOn": [
+    {
+      "type": 0,
+      "value": "En pause pour l’instant. Désactivez pour résumer et utiliser à nouveau les souvenirs dans les réponses."
+    }
+  ],
+  "memory.phonePause.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les réglages de la mémoire."
+    }
+  ],
+  "memory.phonePause.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de modifier. Vérifiez votre connexion, puis réessayez."
+    }
+  ],
+  "memory.phonePause.workspaceOff": [
+    {
+      "type": 0,
+      "value": "La mémoire est désactivée dans les réglages de l’équipe."
+    }
+  ],
   "memory.topics.channelExcludedHeadline": [
     {
       "type": 0,
@@ -91,7 +139,7 @@ export const catalog: MessageCatalog = {
   "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée."
+      "value": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée"
     }
   ],
   "memory.topics.offHeadline": [

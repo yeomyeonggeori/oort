@@ -427,7 +427,7 @@ describe('입력창 레일 (#4620)', () => {
     expect(screen.getByTestId(`composer-working-row-${AGENT}`)).toHaveTextContent(/2분째 기다려요/);
   });
 
-  it('멈추는 컨트롤은 요청이 아직 아무에게도 가지 않았으면 「취소」, 가져간 뒤는 「중단」 한 벌을 받는다', () => {
+  it('멈추는 컨트롤은 요청이 아직 아무에게도 가지 않았으면 「취소」, 가져간 뒤는 「그만하기」 한 벌을 받는다', () => {
     const seen: Record<string, string> = {};
     const renderStop: React.ComponentProps<typeof TurnsActivityRail>['renderStop'] = turn => {
       seen[turn.memberId] = turn.wording.action;
@@ -448,7 +448,7 @@ describe('입력창 레일 (#4620)', () => {
     );
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(seen[AGENT]).toBe('취소');
-    expect(seen[AGENT_B]).toBe('중단');
+    expect(seen[AGENT_B]).toBe('그만하기');
     expect(screen.getByTestId(`wording-${AGENT}`)).toHaveTextContent('취소');
   });
 

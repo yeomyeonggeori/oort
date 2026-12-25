@@ -15,12 +15,12 @@ import { CONFIRM_GUARD_MS } from "@/features/timeline/ApprovalActions";
 import {
   DEFAULT_REPLY_MODE,
   PERMISSION_ASK,
-  PERMISSION_LAPSED_LINE,
+  PERMISSION_LAPSED_KEY,
   PERMISSION_HOST_WAIT_MS,
   canAllow,
   permissionFailure,
   permissionLapsed,
-  permissionSentLine,
+  permissionSentKey,
   permissionWaitingLine,
   rejectWithInstructionLine,
   type AgentFeedItem,
@@ -31,8 +31,8 @@ import {
   type ToolCardKind,
 } from "@momo/core/features/workbench/agentPane";
 import {
-  PERMISSION_PREVIEW_KIND_LABEL,
-  PERMISSION_PREVIEW_LOADING_LINE,
+  PERMISSION_PREVIEW_KIND_KEYS,
+  PERMISSION_PREVIEW_LOADING_KEY,
   permissionAllowGone,
   permissionGateAsk,
   permissionPreviewRows,
@@ -535,6 +535,7 @@ function useOverflows(ref: React.RefObject<HTMLElement>, key: unknown): string[]
 
 /** 확인한 host 미리보기: 종류 표지와 필드를 그대로(#3128). 렌더가 곧 해시한 글이다. */
 function GatedPreview({ preview }: { preview: PermissionPreview }) {
+  const formatMessage = useFormatMessage();
   const boxRef = useRef<HTMLDListElement>(null);
   const over = useOverflows(boxRef, preview);
   return (
@@ -544,14 +545,16 @@ function GatedPreview({ preview }: { preview: PermissionPreview }) {
       <dl
         ref={boxRef}
         tabIndex={0}
-        aria-label={`요청 미리보기, ${PERMISSION_PREVIEW_KIND_LABEL[preview.kind]}`}
+        aria-label={formatMessage("work.permission.previewAria", {
+          kind: formatMessage(PERMISSION_PREVIEW_KIND_KEYS[preview.kind]),
+        })}
         className="agent-perm-code agent-perm-fields focus-visible:focus-ring"
         data-testid="agent-permission-preview"
         data-kind={preview.kind}
       >
         {permissionPreviewRows(preview).map((row) => (
           <div key={row.key} className="agent-perm-field">
-            <dt className="agent-perm-field-label">{row.label}</dt>
+            <dt className="agent-perm-field-label">{formatMessage(row.labelKey)}</dt>
             <dd className="agent-perm-field-text" data-testid={`agent-permission-preview-${row.key}`}>
               {row.text}
             </dd>
@@ -665,7 +668,7 @@ function PermissionCard({
     };
   }, [onLeave]);
   // 서명하는 표면의 질문은 확인한 미리보기의 종류에서만 고른다(#3118 H1: 추론 금지).
-  const ask = gate ? permissionGateAsk(gate) : permission.tool ? permission.tool.headline : PERMISSION_ASK.other;
+  const ask = gate ? formatMessage(permissionGateAsk(gate)) : permission.tool ? permission.tool.headline : PERMISSION_ASK.other;
   const checked = gate?.state === "ready" ? gate : null;
   // 이 요청에서 허락이 다시 열릴 수 없으면 허락을 주 버튼으로 그리지 않는다(design-review M1).
   const allowGone = gate !== null && permissionAllowGone(gate);
@@ -679,7 +682,7 @@ function PermissionCard({
           {ask}
         </p>
         <p className="text-meta text-ink-muted" data-testid="agent-permission-waiting">
-          {lapsed ? PERMISSION_LAPSED_LINE : permissionWaitingLine(ownerName)}
+          {lapsed ? formatMessage(PERMISSION_LAPSED_KEY) : permissionWaitingLine(ownerName)}
         </p>
       </section>
     );
@@ -688,7 +691,7 @@ function PermissionCard({
   // 보냈거나 닫힌 요청: 버튼을 거둔다. 서버의 `approval.decided`가 오면 카드 자체가
   // 사라진다(모든 소유자 기기의 카드가 같은 이벤트로 닫힌다, §8.6).
   // 보내는 중에 만료되면 응답이 결론을 낸다(두 문장이 차례로 뒤집히지 않게, review M5).
-  const settled: Outcome = outcome ?? (lapsed && !busy ? { tone: "closed", text: PERMISSION_LAPSED_LINE } : null);
+  const settled: Outcome = outcome ?? (lapsed && !busy ? { tone: "closed", text: formatMessage(PERMISSION_LAPSED_KEY) } : null);
   if (settled) {
     return (
       <section
@@ -756,12 +759,13 @@ function PermissionCard({
         if (out.state === "reject_failed") throw out.error;
         const delivered = out.instruction.state === "sent";
         if (!delivered) onUndelivered(note);
-        const line = rejectWithInstructionLine(
+        const said = rejectWithInstructionLine(
           delivered,
           out.instruction.state === "not_delivered"
             ? failureMessageText(formatMessage, out.instruction.message)
             : undefined
         );
+        const line = formatMessage(said.key, said.values as never);
         // partial은 카드 문장이 role=alert로 직접 말한다(두 번 읽히지 않게, review R2 L-1).
         if (delivered) onOutcome(line);
         setOutcome({ tone: delivered ? "sent" : "partial", text: line });
@@ -778,8 +782,9 @@ function PermissionCard({
       });
       // 칸에 먼저 올린다: 실시간 `approval.decided`가 응답보다 먼저 와 카드가 이미
       // 내려갔어도 결과는 읽힌다(design-review R2 Low).
-      onOutcome(permissionSentLine(kind, scope));
-      setOutcome({ tone: "sent", text: permissionSentLine(kind, scope) });
+      const sent = formatMessage(permissionSentKey(kind, scope));
+      onOutcome(sent);
+      setOutcome({ tone: "sent", text: sent });
     } catch (err) {
       const failure = permissionFailure(err, formatMessage);
       if (failure.closed) {
@@ -843,7 +848,9 @@ function PermissionCard({
           className="break-keep text-meta text-ink-muted"
           data-testid="agent-permission-preview-state"
         >
-          {gate.state === "loading" ? PERMISSION_PREVIEW_LOADING_LINE : gate.line}
+          {gate.state === "loading"
+            ? formatMessage(PERMISSION_PREVIEW_LOADING_KEY)
+            : formatMessage(gate.line.key, gate.line.values as never)}
         </p>
       ) : null}
       {inAppLine ? (

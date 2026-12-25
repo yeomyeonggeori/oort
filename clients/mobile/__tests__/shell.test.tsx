@@ -343,7 +343,7 @@ describe('the four states of the 대화 list', () => {
     renderShell();
     await waitFor(() => expect(screen.getByTestId('channels-empty')).toBeTruthy());
     expect(screen.getByTestId('channels-empty')).toHaveTextContent(
-      /아직 참여한 채널이 없어요\./,
+      /아직 참여한 채널이 없어요(?!\.)/,
     );
   });
 

@@ -236,7 +236,7 @@ describe("연결 · 관련 작업", () => {
     expect(paused!.querySelector("[data-tag]")).toBeNull();
   });
   it("관련 작업이 없으면 한 줄", () => {
-    expect(mount().$("work-item-runs")?.textContent).toContain("관련 작업이 없어요.");
+    expect(mount().$("work-item-runs")?.textContent).toContain("관련 작업이 없어요");
   });
 });
 

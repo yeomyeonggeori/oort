@@ -810,6 +810,8 @@ export function InboxRoute() {
                     <EmptyInvite
                       headline={emptyCopy.headline}
                       detail={emptyCopy.detail}
+                      // 한 줄뿐인 빈 상태(「전체」 · 「처리할 일」)는 목록 칸의 가운데에 선다(확정 시안, #8126). 설명이 붙은 것은 왼쪽에서 읽는다.
+                      className={emptyCopy.detail === undefined ? "items-center text-center text-balance" : undefined}
                       testId="inbox-empty"
                     />
                   ) : (

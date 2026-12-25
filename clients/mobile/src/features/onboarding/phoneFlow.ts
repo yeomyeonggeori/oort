@@ -271,7 +271,7 @@ export const PHONE_HOME_MAC_AGENT_CLOSE_KEY = 'onboarding.phoneHome.macAgentClos
 
 // ---- 종류 미리 보기 (ADR-0204 D4) ---------------------------------------------
 // 「항상 와요」는 종류별로 끌 수 없는 알림이다(승인 요청·멘션·DM). 끌 수 있는 것은 작업
-// 끝남 하나이고, 그 이름은 core가 프로필과 함께 읽는 `PUSH_WORK_COMPLETE_LABEL`이다.
+// 끝남 하나이고, 그 이름은 core가 프로필과 함께 읽는 `PUSH_WORK_COMPLETE_LABEL_KEY`이다.
 export const NOTIFY_ALWAYS_LABEL_KEY = 'onboarding.phoneNotifications.always';
 export const NOTIFY_APPROVAL_LABEL_KEY = 'onboarding.phoneNotifications.approval';
 export const NOTIFY_APPROVAL_NOTE_KEY = 'onboarding.phoneNotifications.approvalNote';

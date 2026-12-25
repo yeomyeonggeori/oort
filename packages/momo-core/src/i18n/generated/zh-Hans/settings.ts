@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚无已连接的智能体。"
+      "value": "尚无已连接的智能体"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "尚未连接任何订阅。"
+      "value": "尚未连接任何订阅"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -2741,13 +2741,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "此工作区尚未创建任何连接。"
+      "value": "此工作区尚未创建任何连接"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "尚未创建任何连接。"
+      "value": "尚未创建任何连接"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3543,7 +3543,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有传出 Webhook。"
+      "value": "还没有传出 Webhook"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3761,7 +3761,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "未找到可加载的已安装字体。"
+      "value": "未找到可加载的已安装字体"
     }
   ],
   "settings.font.listError": [
@@ -3870,7 +3870,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "没有匹配的字体。"
+      "value": "没有匹配的字体"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4647,7 +4647,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "还没有保存的主题。"
+      "value": "还没有保存的主题"
     }
   ],
   "settings.myTheme.full": [
@@ -5210,6 +5210,18 @@ export const catalog: MessageCatalog = {
       "value": "我的通知规则"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "工作完成"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "你发起的工作运行超过一分钟并完成时通知你。正在查看该工作时不会通知。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5370,6 +5382,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "令牌签发地址"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "关于"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "账号"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理员设置"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "始终会收到的通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "个人资料照片（已变暗）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "个人资料照片"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "关闭设置"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "查看这部手机能否向智能体发送指示以及其指纹。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "打开选择勿扰模式时长的页面。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "已复制连接记录"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "点按以选择暂停通知的时长。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "打开选择暂停通知时长的页面。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "选择表情、简短文字和清除时间。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "主题，"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "选择显示模式、主题和强调色。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "仅应用于此设备。桌面端和网页端的主题需另行选择。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "长按可复制连接记录。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "显示"
     }
   ],
   "settings.quota.description": [
@@ -5621,7 +5757,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "还没有存放任何内容。"
+      "value": "还没有存放任何内容"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -5772,13 +5908,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "团队还没有共用的密钥。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "仅所有者和管理员可见。"
+      "value": "团队还没有共用的密钥"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7355,7 +7485,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有已注册的主机。"
+      "value": "还没有已注册的主机"
     }
   ],
   "settings.workHost.hostIdTail": [

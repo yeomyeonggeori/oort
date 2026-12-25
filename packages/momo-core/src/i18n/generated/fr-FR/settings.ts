@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucun agent connecté pour le moment."
+      "value": "Aucun agent connecté pour le moment"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "Aucun abonnement connecté pour l'instant."
+      "value": "Aucun abonnement connecté pour l'instant"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -2745,13 +2745,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "Aucune connexion n'a encore été créée dans cet espace de travail."
+      "value": "Aucune connexion n'a encore été créée dans cet espace de travail"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "Aucune connexion créée pour le moment."
+      "value": "Aucune connexion créée pour le moment"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3555,7 +3555,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucun webhook sortant pour l’instant."
+      "value": "Aucun webhook sortant pour l’instant"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3773,7 +3773,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "Aucune police installée n’a été trouvée."
+      "value": "Aucune police installée n’a été trouvée"
     }
   ],
   "settings.font.listError": [
@@ -3878,7 +3878,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "Aucune police correspondante."
+      "value": "Aucune police correspondante"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4677,7 +4677,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "Aucun thème enregistré pour l’instant."
+      "value": "Aucun thème enregistré pour l’instant"
     }
   ],
   "settings.myTheme.full": [
@@ -5240,6 +5240,18 @@ export const catalog: MessageCatalog = {
       "value": "Mes règles de notification"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Travail terminé"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Vous prévient quand un travail que vous avez lancé se termine après plus d’une minute. Rien n’arrive pendant que vous le consultez."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5400,6 +5412,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "URL d’émission de jetons"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "À propos"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Compte"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Réglages administrateur"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Toujours activées"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Photo de profil (estompée)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Photo de profil"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Fermer les réglages"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Connexion"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "Voir si ce téléphone peut donner des consignes aux agents, et son empreinte."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Ouvre l’écran où choisir la durée du mode Ne pas déranger."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Journal de connexion copié"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Touchez pour choisir la durée de pause des notifications."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Ouvre l’écran où choisir la durée de pause des notifications."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Choisissez un emoji, un court texte et le moment où il disparaît."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Thème, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Choisissez le mode, le thème et la couleur d’accent."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "S’applique uniquement à cet appareil. Les thèmes de l’ordinateur et du web se choisissent séparément."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Touchez longuement pour copier le journal de connexion."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Affichage"
     }
   ],
   "settings.quota.description": [
@@ -5731,7 +5867,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Rien n'a encore été confié."
+      "value": "Rien n'a encore été confié"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -5974,13 +6110,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "L'équipe n'a pas encore de clé partagée."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Visible uniquement par les propriétaires et administrateurs."
+      "value": "L'équipe n'a pas encore de clé partagée"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7553,7 +7683,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aucun hôte enregistré pour le moment."
+      "value": "Aucun hôte enregistré pour le moment"
     }
   ],
   "settings.workHost.hostIdTail": [

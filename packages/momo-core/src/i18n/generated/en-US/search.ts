@@ -555,7 +555,7 @@ export const catalog: MessageCatalog = {
   "search.page.idleHeadline": [
     {
       "type": 0,
-      "value": "Search messages."
+      "value": "Search messages"
     }
   ],
   "search.palette.conversation": [
@@ -573,7 +573,7 @@ export const catalog: MessageCatalog = {
   "search.palette.noMessages": [
     {
       "type": 0,
-      "value": "No messages found."
+      "value": "No messages found"
     }
   ],
   "search.palette.viewAll": [
@@ -621,7 +621,7 @@ export const catalog: MessageCatalog = {
   "search.picker.empty": [
     {
       "type": 0,
-      "value": "No matching conversations."
+      "value": "No matching conversations"
     }
   ],
   "search.picker.filterLabel": [
@@ -1073,7 +1073,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "”."
+      "value": "”"
     }
   ],
   "search.state.noResultsIn": [
@@ -1092,10 +1092,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "where"
-    },
-    {
-      "type": 0,
-      "value": "."
     }
   ],
   "search.state.pendingChannels": [

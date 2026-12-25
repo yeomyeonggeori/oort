@@ -241,7 +241,8 @@ describe("낱말", () => {
    */
   it("설명이 제목을 되풀이하지 않는다", () => {
     expect(PIN_LIST_EMPTY_DETAIL).not.toContain(PIN_LIST_EMPTY_HEADLINE);
-    expect(PIN_LIST_EMPTY_HEADLINE.endsWith(".")).toBe(true);
+    // 첫 줄은 한 문장이라 마침표가 없다(`i18n/emptyCopy.test.ts`).
+    expect(PIN_LIST_EMPTY_HEADLINE.endsWith(".")).toBe(false);
     expect(PIN_LIST_EMPTY_DETAIL.endsWith(".")).toBe(true);
   });
 

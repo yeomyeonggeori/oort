@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "更新动态",
   "releaseNotes.page.description": "各版本的变化和试用方法。",
-  "releaseNotes.page.empty": "还没有可显示的更新动态。",
+  "releaseNotes.page.empty": "还没有可显示的更新动态",
   "releaseNotes.page.openHint": "查看各版本的变化。",
   "releaseNotes.page.back": "返回设置",
   "releaseNotes.version.label": "版本 {version}",

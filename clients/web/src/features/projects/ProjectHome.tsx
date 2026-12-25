@@ -223,7 +223,7 @@ export function ProjectHome({ views, archived, tab, person, ctx, picking, onPick
       <header className="admin-head-edge shrink-0 bg-pane">
         <div className="work-head-row">
           <SidebarDrawerToggle />
-          <h1 className="me-auto min-w-0 truncate text-title font-bold text-ink">{title}</h1>
+          <h1 className="me-auto min-w-0 truncate text-title font-semibold text-ink">{title}</h1>
           <TryOnHeadSlot />
           <HomeHeadActions projects={views.map(({ project }) => project)} picking={picking} onPicking={onPicking} onCreate={onCreate} />
         </div>

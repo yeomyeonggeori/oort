@@ -13,8 +13,8 @@
 //                        글은 1번이 지킨다.
 //   3. 상자는 접힌 줄도  줄바꿈 없는 한 문단이 창 폭에서 세 줄로 접히면 상자도
 //      따라 자란다       세 줄이 된다. 앞 판은 `\n`만 세어 이 경우를 못 봤다.
-//   4. 배운 사람에게     ↵로 한 번 보내면 키 배치 설명이 사라진다.
-//      다시 가르치지 않는다
+//   4. 글쇠를 적지        입력칸 아래에 「Enter로 보내기 …」 줄이 없다(owner 2026-12-26). 그 자리는 1:1 안내와
+//      않는다           링크 안내만 쓰고, 할 말이 없으면 폭만 남긴다.
 //   5. 카드의 세 문장이  영수증 > 오프라인 > 안내. 격이 다르면 옷도 다르다 —
 //      같은 옷을 입지 않는다  앞 판은 셋 다 `text-meta text-ink-muted` 한 벌이었다.
 //   6. 경계의 색이       안읽음 구분선의 라벨과 rule이 같은 색이고, 그 색은 조용한
@@ -760,24 +760,21 @@ async function exerciseComposer(browser) {
   const input = page.getByTestId("composer-input");
   const send = page.getByTestId("composer-send");
 
-  // ---- 4. 키 배치 설명은 처음에는 있다 --------------------------------------
-  const keysHint = page.getByTestId("composer-keys-hint");
-  if ((await keysHint.count()) !== 1) {
-    throw new Error(
-      "↵가 전송이 된 앱인데 그 사실을 말하는 줄이 첫 화면에 없다: 바뀐 키가 " +
-        "어디로 갔는지는 그 자리에서 말해야 한다 (goal B8)"
-    );
+  // ---- 4. 글쇠를 적는 줄은 없다 (owner 2026-12-26) --------------------------
+  const cardText = await page.getByTestId("composer").innerText();
+  if (/Enter/.test(cardText) || (await page.getByTestId("composer-hint").count()) !== 0) {
+    throw new Error(`입력칸이 보내기 · 줄바꿈 글쇠를 다시 적는다: ${JSON.stringify(cardText)}`);
   }
 
-  // ---- 12a. 힌트는 별도 행이 아니라 액션 행의 남는 폭을 쓴다 (#1749) --------
+  // ---- 12a. 가운데 자리는 별도 행이 아니라 액션 행의 남는 폭을 쓴다 (#1749) --
   if (proveRedSpacing) {
     await page.addStyleTag({
-      content: '[data-testid="composer-hint"]{padding-bottom:26px!important}',
+      content: '[data-testid="composer-meta-empty"]{padding-bottom:26px!important}',
     });
   }
   const spacing = await page.evaluate(() => {
     const input = document.querySelector('[data-testid="composer-input"]');
-    const hint = document.querySelector('[data-testid="composer-hint"]');
+    const hint = document.querySelector("[data-composer-meta-slot]");
     const actions = document.querySelector('[data-testid="composer-actions"]');
     const send = document.querySelector('[data-testid="composer-send"]');
     if (
@@ -968,21 +965,12 @@ async function exerciseComposer(browser) {
     throw new Error("연결이 돌아왔는데 전송이 여전히 막혀 있다");
   }
 
-  // ---- 4. ↵로 한 번 보내면 설명이 사라진다 (감사 M-7) ----------------------
+  // ---- 1. ↵로 보내면 글과 초안이 사라진다 -----------------------------------
   await input.click();
   await page.keyboard.press("Enter");
   await wait(600);
-  const hintAfterSend = await page.getByTestId("composer-keys-hint").count();
   const draftAfterSend = await input.inputValue();
-  console.log(
-    `[hint] ↵ 전송 뒤 키 힌트 ${hintAfterSend}개 · 입력창 ${draftAfterSend.length}자`
-  );
-  if (hintAfterSend !== 0) {
-    throw new Error(
-      "↵로 보낸 사람에게 ↵가 무엇인지 계속 설명한다: 두 번째 메시지부터는 읽을 " +
-        "필요 없는 문장이 계속 자리를 차지한다 (감사 M-7)"
-    );
-  }
+  console.log(`[draft] ↵ 전송 뒤 입력창 ${draftAfterSend.length}자`);
   if (draftAfterSend !== "") {
     throw new Error("보냈는데 입력창에 글이 남았다");
   }
@@ -1673,8 +1661,8 @@ async function main() {
     await server.stop();
   }
   console.log("GATE PASS: 쓰던 글은 채널 전환과 새로고침을 넘겼고, 끊긴 동안에는");
-  console.log("           막고 이유를 말했고, 감긴 한 문단이 상자를 키웠고, ↵를");
-  console.log("           배운 사람에게 설명이 사라졌고, 카드의 영수증이 안내보다");
+  console.log("           막고 이유를 말했고, 감긴 한 문단이 상자를 키웠고,");
+  console.log("           보내기 글쇠 설명이 서지 않았고, 카드의 영수증이 안내보다");
   console.log("           앞에 섰고, 경계의 색이 조용한 표지·에이전트와 갈렸고,");
   console.log("           복구 표지는 남의 새 줄에만 섰고(빈 재구독·내 줄만 되쏜");
   console.log("           재연결에는 안 섰다) 서도 seq가 사라지고 낭독이 자리를");
