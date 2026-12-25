@@ -831,6 +831,14 @@ pub async fn resolve_message_refs_in_tx(
 mod tests {
     use super::*;
 
+    /// ADR-0243 D12: a person's invite, in every shape the app takes for one, is not in this copy.
+    #[test]
+    fn a_reference_to_a_message_shows_no_invite() {
+        let excerpt = |text: &str| make_ref_excerpt(MessageType::Text, Some(text)).expect("words");
+        let shown = momo_test_support::shapes_shown_by(excerpt);
+        assert_eq!(shown, Vec::<String>::new());
+    }
+
     #[test]
     fn excerpt_collapses_whitespace_cuts_at_80_chars_and_skips_non_text() {
         assert_eq!(

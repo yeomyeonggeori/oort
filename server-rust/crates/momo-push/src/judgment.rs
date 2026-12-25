@@ -283,7 +283,8 @@
 //!
 //! The one table read here that does hold prose is `approval`, and it is read
 //! through a **projection** of its payload: only the keys the shared functions
-//! read — the audience's (`action.id`, `action.pins`, `execution`, `origin`; see
+//! read — the audience's (`action.id`, `action.pins`, `execution`, `origin`, and a bare
+//! marker for whether `action.args.role` is `admin`; see
 //! `momo_agent::decider`) and the open-in-app list's (`tool_call.name`, and a bare
 //! marker for whether `action.args` is an object with an `avatar` or `displayName` key; see
 //! `momo_agent::actions::decision_mode`) — never the card's argument values,
@@ -516,7 +517,8 @@ async fn judge_targets_for_source(
                                 WHEN jsonb_typeof(a.payload#>'{action,args}') = 'object' \
                                   THEN jsonb_strip_nulls(jsonb_build_object( \
                                     'avatar', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'avatar') THEN true END, \
-                                    'displayName', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'displayName') THEN true END)) \
+                                    'displayName', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'displayName') THEN true END, \
+                                    'role', CASE WHEN a.payload#>>'{action,args,role}' = 'admin' THEN 'admin' END)) \
                                 ELSE '{}'::jsonb END), \
                   'tool_call', jsonb_build_object('name', a.payload#>'{tool_call,name}'), \
                   'execution', a.payload->'execution', \

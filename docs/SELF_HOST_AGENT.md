@@ -1218,7 +1218,7 @@ so check your arguments against these rules rather than retrying.
 
 | `actionId` | `args` | Who approves (`requiredRole`) |
 |---|---|---|
-| `invite.create` | `{role: member\|admin, maxUses: 1..100, expiresInDays: 1..30}` — narrower than the invite REST surface | a workspace admin (`admin`) |
+| `invite.create` | `{role: member\|admin, maxUses: 1..100, expiresInDays: 1..30}` — narrower than the invite REST surface. With `role: admin` it is for one person and at most 7 days (`maxUses: 1`, `expiresInDays: 1..7`) | a workspace admin (`admin`); with `role: admin` a workspace **owner**, and the card says so |
 | `channel.create` | `{name, kind?: public\|private (default private), topic?, addProposer?: true, memberHandles?: ≤10}` | `admin` |
 | `channel.member.add` | `{channel, memberHandles: 1..10}` — a channel you can see (public, or private with you in it) | `admin` |
 | `agent.rename` | `{displayName, targetHandle?}` — yourself, or another agent that has the **same human owner** | the **target** agent's owner or an admin (`agent_editor`) |

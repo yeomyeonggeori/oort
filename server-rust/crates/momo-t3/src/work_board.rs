@@ -387,12 +387,13 @@ pub fn board_status_of_run(run_status: &str) -> &'static str {
 }
 
 /// Characters of a run's words the board shows as its label. The statement reads ten times as many, so that an invite
-/// in them is still whole where [`run_label`] masks it.
+/// in them is still whole where [`run_label`] masks it, or is the last word of what was read.
 const RUN_LABEL_CHARS: usize = 200;
+const RUN_WORDS_READ: usize = 10 * RUN_LABEL_CHARS;
 
 /// The label of a run: the words it was given, an invite among them a placeholder (#8079), cut after that.
 fn run_label(words: &str) -> String {
-    let masked = momo_wire::invite_link::mask_links(words);
+    let masked = momo_wire::invite_link::mask_links_of_first(words, RUN_WORDS_READ);
     masked.chars().take(RUN_LABEL_CHARS).collect()
 }
 
@@ -703,6 +704,7 @@ mod tests {
 
     #[test]
     fn a_run_label_holds_no_part_of_an_invite_wherever_the_cut_falls() {
+        assert!(SELECT.contains(&format!("END), {RUN_WORDS_READ}), '')")));
         let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
         for lead in 0..=RUN_LABEL_CHARS {
             let words = format!("{} {code} 봐 줘", "가".repeat(lead));
@@ -710,6 +712,21 @@ mod tests {
             assert!(!label.contains("momo_"), "{lead}: {label}");
             assert!(label.chars().count() <= RUN_LABEL_CHARS);
         }
+        // The statement's own cut, inside the code of an address the label still has room for.
+        let address = "https://oort.example/?code=Ab3-_xQ7zK9mN8vB4xC6lJ1hG5fD3sA";
+        for shown in 0..address.len() {
+            let first = "x".repeat(RUN_WORDS_READ - shown - 1 - 31);
+            let words = format!(
+                "https://oort.example/join?code={first} {}",
+                &address[..shown]
+            );
+            assert_eq!(words.chars().count(), RUN_WORDS_READ);
+            let label = run_label(&words);
+            assert!(!label.contains("Ab3"), "{shown}: {label}");
+        }
+        // Every shape the app takes for a person's invite (ADR-0243 D12).
+        let shown = momo_test_support::shapes_shown_by(run_label);
+        assert_eq!(shown, Vec::<String>::new());
         assert_eq!(run_label("배포 확인"), "배포 확인");
     }
 
