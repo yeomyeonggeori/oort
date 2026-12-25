@@ -6,25 +6,23 @@ import {
 } from '@momo/core/features/workspace/directory';
 import {uuidEq} from '@momo/core/lib/api';
 import React, {useMemo, useState} from 'react';
-import {FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {FlatList, Image, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE, OutlineButton, QuietButton} from '../../design/atoms';
 import {FeedChip} from '../../design/feedRowParts';
-import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
+import {HOME_ICONS, HOME_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
+import {MonthCalendar} from '../../design/MonthCalendar';
 import {PageSheet, usePageSheetAction, usePageSheetScrollProps} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {ChoiceRow, GroupCardItem, InputPill} from '../../design/sheetParts';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, line, PRESSED_OPACITY, SAFE_GUTTER, SHEET, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {useLocaleService} from '../../i18n/useLocaleService';
 import {matchName} from '../search/localSearch';
 import {Avatar} from './Avatar';
 import {
-  buildMonthGrid,
   calendarDayFromEpoch,
   compareCalendarDays,
-  dateFilterToEpochMs,
   normalizeDateRange,
   SEARCH_DATE_PRESETS,
   type CalendarDay,
@@ -190,8 +188,6 @@ function PersonPickerBody({
   );
 }
 
-const MONTH_BTN_SLOP = slopTo(TOUCH_TARGET);
-
 const PRESET_LABEL_KEY: Record<SearchDatePreset,
   | 'mobile.convSearch.datePresetToday'
   | 'mobile.convSearch.datePresetYesterday'
@@ -241,9 +237,7 @@ function DatePickerBody({
   onPick: (date: SearchDateFilter | null) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const palette = usePalette();
   const formatMessage = useFormatMessage();
-  const locale = useLocaleService();
   const sheetScroll = usePageSheetScrollProps();
   const afterClose = usePageSheetAction();
 
@@ -256,54 +250,23 @@ function DatePickerBody({
     return today;
   }, [selectedDate, today]);
 
-  const [cursor, setCursor] = useState<{year: number; month: number}>(() => ({
-    year: initialAnchor.year,
-    month: initialAnchor.month,
-  }));
   const [rangeMode, setRangeMode] = useState(() => selectedDate?.kind === 'range');
   const [draftStart, setDraftStart] = useState<CalendarDay | null>(null);
-
-  const weekStartsOn = locale.context.weekStartsOn;
-  const cells = useMemo(
-    () => buildMonthGrid(cursor.year, cursor.month, weekStartsOn),
-    [cursor.year, cursor.month, weekStartsOn],
-  );
-
-  // 요일 머리글 7개(해당 로케일의 짧은 요일 이름).
-  const weekdays = useMemo(() => {
-    const startDay = ((weekStartsOn % 7) + 7) % 7;
-    // 2026-11-01 은 일요일(getDay() === 0).
-    return Array.from({length: 7}, (_, offset) => {
-      const dayOfMonth = 1 + ((startDay + offset) % 7);
-      const ms = new Date(2026, 10, dayOfMonth, 12, 0, 0).getTime();
-      return locale.formatDate(ms, {weekday: 'short'});
-    });
-  }, [locale, weekStartsOn]);
-
-  const monthTitle = locale.formatDate(
-    new Date(cursor.year, cursor.month - 1, 15, 12, 0, 0).getTime(),
-    {year: 'numeric', month: 'long'},
-  );
-
-  const canNextMonth =
-    cursor.year < today.year || (cursor.year === today.year && cursor.month < today.month);
-
-  const prevMonth = () => {
-    setCursor(cur =>
-      cur.month === 1 ? {year: cur.year - 1, month: 12} : {year: cur.year, month: cur.month - 1},
-    );
-  };
-  const nextMonth = () => {
-    if (!canNextMonth) return;
-    setCursor(cur =>
-      cur.month === 12 ? {year: cur.year + 1, month: 1} : {year: cur.year, month: cur.month + 1},
-    );
-  };
 
   const normalizedSelectedRange =
     selectedDate?.kind === 'range'
       ? normalizeDateRange(selectedDate.start, selectedDate.end)
       : null;
+
+  /** 기간의 첫날을 다시 고르는 동안에는 앞서 고른 기간을 칠하지 않는다. */
+  const markOf = (day: CalendarDay): 'on' | 'between' | null => {
+    if (selectedDate?.kind === 'day' && compareCalendarDays(selectedDate.day, day) === 0) return 'on';
+    if (draftStart !== null) return compareCalendarDays(draftStart, day) === 0 ? 'on' : null;
+    if (normalizedSelectedRange === null) return null;
+    const {start, end} = normalizedSelectedRange;
+    if (compareCalendarDays(start, day) === 0 || compareCalendarDays(end, day) === 0) return 'on';
+    return compareCalendarDays(day, start) > 0 && compareCalendarDays(day, end) < 0 ? 'between' : null;
+  };
 
   const handleDayPress = (cell: CalendarDay) => {
     if (!rangeMode) {
@@ -375,114 +338,20 @@ function DatePickerBody({
           ) : null}
         </View>
 
-        <View style={styles.monthBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={formatMessage('mobile.convSearch.datePickerPrevMonth')}
-            onPress={prevMonth}
-            hitSlop={MONTH_BTN_SLOP}
-            style={({pressed}) => [styles.monthBtn, pressed && styles.pressedOpacity]}
-            testID="conversation-search-date-prev-month">
-            <Image
-              source={CONV_ICONS.left}
-              style={[styles.monthIcon, {tintColor: palette.text}]}
-            />
-          </Pressable>
-          <Text
-            style={styles.monthTitle}
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            testID="conversation-search-date-month">
-            {monthTitle}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={formatMessage('mobile.convSearch.datePickerNextMonth')}
-            accessibilityState={{disabled: !canNextMonth}}
-            disabled={!canNextMonth}
-            onPress={nextMonth}
-            hitSlop={MONTH_BTN_SLOP}
-            style={({pressed}) => [styles.monthBtn, pressed && styles.pressedOpacity]}
-            testID="conversation-search-date-next-month">
-            <Image
-              source={CONV_ICONS.left}
-              style={[
-                styles.monthIcon,
-                styles.monthIconFlip,
-                {tintColor: canNextMonth ? palette.text : palette.textFaint},
-              ]}
-            />
-          </Pressable>
-        </View>
-
-        <View style={styles.weekRow}>
-          {weekdays.map((label, idx) => (
-            <View key={idx} style={styles.dayCell}>
-              <Text style={styles.weekLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                {label}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        <View style={styles.grid}>
-          {cells.map((cell, idx) => {
-            if (cell === null) {
-              return <View key={`empty-${idx}`} style={styles.dayCell} />;
-            }
-            const isSingleSelected =
-              selectedDate?.kind === 'day' && compareCalendarDays(selectedDate.day, cell) === 0;
-            const isDraftStart = draftStart !== null && compareCalendarDays(draftStart, cell) === 0;
-            const isRangeEndpoint =
-              normalizedSelectedRange !== null &&
-              draftStart === null &&
-              (compareCalendarDays(normalizedSelectedRange.start, cell) === 0 ||
-                compareCalendarDays(normalizedSelectedRange.end, cell) === 0);
-            const isInRange =
-              normalizedSelectedRange !== null &&
-              draftStart === null &&
-              compareCalendarDays(cell, normalizedSelectedRange.start) > 0 &&
-              compareCalendarDays(cell, normalizedSelectedRange.end) < 0;
-            const isSelected = isSingleSelected || isDraftStart || isRangeEndpoint;
-            const isToday = compareCalendarDays(today, cell) === 0;
-            const isFuture = compareCalendarDays(cell, today) > 0;
-            const dateKey = `${cell.year}-${String(cell.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
-            const spoken = locale.formatDate(dateFilterToEpochMs(cell), {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            });
-            return (
-              <Pressable
-                key={dateKey}
-                accessibilityRole="button"
-                accessibilityLabel={spoken}
-                accessibilityState={{selected: isSelected || isInRange, disabled: isFuture}}
-                disabled={isFuture}
-                onPress={() => handleDayPress(cell)}
-                style={({pressed}) => [styles.dayCell, pressed && styles.pressedOpacity]}
-                testID={`conversation-search-date-day-${dateKey}`}>
-                <View
-                  style={[
-                    styles.dayPill,
-                    isToday && !isSelected && styles.dayToday,
-                    isInRange && styles.dayInRange,
-                    isSelected && styles.daySelected,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.dayText,
-                      isFuture && styles.dayFuture,
-                      isInRange && styles.dayTextInRange,
-                      isSelected && styles.dayTextSelected,
-                    ]}
-                    maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                    {String(cell.day)}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
+        <MonthCalendar
+          today={today}
+          openAt={initialAnchor}
+          mark={markOf}
+          onPick={handleDayPress}
+          lastDay={today}
+          labels={{prev: formatMessage('mobile.convSearch.datePickerPrevMonth'), next: formatMessage('mobile.convSearch.datePickerNextMonth')}}
+          testIDs={{
+            prev: 'conversation-search-date-prev-month',
+            next: 'conversation-search-date-next-month',
+            month: 'conversation-search-date-month',
+            day: key => `conversation-search-date-day-${key}`,
+          }}
+        />
 
         <View style={styles.dateFooter}>
           {selectedDate !== null ? (
@@ -540,44 +409,6 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.label,
       color: color.textMuted,
     },
-    monthBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: space.xs,
-    },
-    monthBtn: {
-      width: TOUCH_TARGET,
-      height: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    monthIcon: {width: CONV_ICON_SIZE.left, height: CONV_ICON_SIZE.left},
-    monthIconFlip: {transform: [{rotate: '180deg'}]},
-    monthTitle: {fontSize: font.heading, lineHeight: line.heading, color: color.text, fontWeight: '700'},
-    weekRow: {flexDirection: 'row'},
-    grid: {flexDirection: 'row', flexWrap: 'wrap'},
-    dayCell: {
-      width: '14.2857%',
-      height: TOUCH_TARGET,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    weekLabel: {fontSize: font.label, lineHeight: line.label, color: color.textMuted, fontWeight: '600'},
-    dayPill: {
-      width: 36,
-      height: 36,
-      borderRadius: ds2Radius.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    dayToday: {borderWidth: 1, borderColor: color.accentText},
-    dayInRange: {backgroundColor: color.accentSurface},
-    daySelected: {backgroundColor: color.accent},
-    dayText: {fontSize: font.body, lineHeight: line.body, color: color.text},
-    dayTextInRange: {color: color.accentText, fontWeight: '600'},
-    dayFuture: {color: color.textFaint},
-    dayTextSelected: {color: color.onAccent, fontWeight: '700'},
     dateFooter: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -588,5 +419,4 @@ const buildStyles = (color: Palette) =>
     },
     // 지울 날짜가 없어도 「오늘」은 오른쪽 끝에 머문다.
     dateToday: {marginLeft: 'auto'},
-    pressedOpacity: {opacity: PRESSED_OPACITY},
   });

@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "アプリが落ちた回数を送ります",
+  "appRuns.notice.who": "使った回数と一緒に、ログイン中のサーバーの運営者にだけ届きます。",
+  "appRuns.notice.not": "メッセージや名前は送りません。",
+  "appRuns.notice.off": "オフにする",
+  "appRuns.notice.ok": "OK",
+  "appRuns.notice.offDone": "送信しません",
+  "appRuns.setting.title": "アプリが落ちた回数を送る",
+  "appRuns.setting.on": "メッセージや名前は送りません",
+  "appRuns.setting.off": "送信済みの分は誰のものか分からないため削除できません",
+  "appRuns.setting.notTaken": "このサーバーは受け取りません"
+}

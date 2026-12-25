@@ -84,7 +84,7 @@ function SurfaceRouteShell({
       <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold">{label}</h1>
+          <h1 className="text-title font-semibold">{label}</h1>
         </div>
         <TryOnHeadSlot />
       </header>

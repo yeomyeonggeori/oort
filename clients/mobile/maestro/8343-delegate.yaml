@@ -52,6 +52,8 @@ name: 8343-delegate
     visible:
       id: "delegate-step-a"
     timeout: 30000
+# 시트가 올라오는 도중에 누르면 아래 줄이 눌린다.
+- waitForAnimationToEnd
 - tapOn:
     id: "delegate-agent-${AGENT_HANDLE}"
 - runFlow:

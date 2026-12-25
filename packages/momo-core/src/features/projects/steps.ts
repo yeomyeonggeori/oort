@@ -164,12 +164,12 @@ export const acceptAssignmentOf = (ws: string, number: number, textVersion: stri
   write(`${root(ws, number)}/assignee/accept`, "POST", { textVersion });
 export const acceptAssignment = (ws: string, item: WorkItem) => acceptAssignmentOf(ws, item.number, readWords(item).textVersion);
 
-/**
- * 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. 확인할 사람이 바뀌어 서버가 닫은
- * 줄에는 아무도 답하지 않았으니 지나쳐 본다: 새로 확인할 사람도 같은 근거를 본다.
- */
+/** 받은 줄들에서 가장 앞의 끝난 줄. 확인할 사람이 바뀌어 서버가 닫은 줄에는 아무도 답하지 않았으니 지나쳐 본다: 새로 확인할 사람도 같은 것을 본다. */
+const stepBefore = (steps: readonly WorkStep[]) => steps.find((s) => s.outcome !== "open" && s.reasonCode !== "reviewer_changed");
+
+/** 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. */
 export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
-  const before = steps.find((s) => s.outcome !== "open" && s.reasonCode !== "reviewer_changed");
+  const before = stepBefore(steps);
   return before !== undefined && before.outcome === "handed_on" && before.agentReport && (before.redacted || Object.keys(before.note).length > 0) ? before : null;
 }
 
@@ -179,6 +179,18 @@ export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
  */
 export function evidenceFor(steps: WorkSteps | undefined, stepId: string): WorkStep | null | undefined {
   return steps?.steps.some((s) => s.outcome === "open" && uuidEq(s.id, stepId)) ? handedNote(steps.steps) : undefined;
+}
+
+/**
+ * 이 확인(`stepId`)을 넘긴 쪽: 앱에서 옮긴 사람, 아니면 보고하고 넘긴 에이전트. 쪽지가 없어도 알고, 답해서 그 확인이 닫힌 뒤에도 같다. 누군지 모르면
+ * null이고, 받아 둔 줄에 그 확인이 없으면(아직 읽는 중이거나 앞 확인 때 읽은 줄) undefined다.
+ */
+export function handedBy(steps: WorkSteps | undefined, stepId: string): string | null | undefined {
+  const all = steps?.steps ?? [];
+  const at = all.findIndex((s) => uuidEq(s.id, stepId));
+  if (at < 0) return undefined;
+  const before = stepBefore(all.slice(at + 1));
+  return before?.endedByMemberId ?? before?.holderMemberId ?? null;
 }
 
 /**

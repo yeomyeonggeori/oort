@@ -78,6 +78,7 @@ import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
+import {AppRunsSync} from '../features/appRuns/useAppRuns';
 import SidebarScreen from '../screens/SidebarScreen';
 import {createHomeDock, HomeDockHost, HomeDockProvider, HomeMenuHost} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
@@ -192,6 +193,8 @@ export default function AppShell({
             <PushPresentationSync />
             {/* 로그인된 워크스페이스 기본 모양 동기화(ADR-0174 증보 W, #7478). 화면은 없다. */}
             <WorkspaceDefaultAppearanceSync workspaceId={member.workspaceId} />
+            {/* 앱이 앞에 올 때 끝난 몫을 보내거나 버린다(#8174, ADR-0238). 화면은 없다. */}
+            <AppRunsSync workspaceId={member.workspaceId} />
           </RealtimeProvider>
         </LiveActivityProvider>
       </PushProvider>

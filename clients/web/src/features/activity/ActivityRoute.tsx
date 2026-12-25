@@ -99,7 +99,7 @@ export function ActivityRoute() {
       <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold">
+          <h1 className="text-title font-semibold">
             {formatMessage("activity.header.title")}
           </h1>
         </div>

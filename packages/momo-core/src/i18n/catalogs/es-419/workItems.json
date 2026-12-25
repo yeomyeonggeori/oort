@@ -152,7 +152,6 @@
   "workItems.cancelConfirm.busy": "Cancelando…",
   "workItems.write.forbidden": "No tienes permiso para cambiar este trabajo.",
   "workItems.write.closed": "Este trabajo ya está cerrado.",
-  "workItems.nav.menuHint": "Ve el trabajo por planificado, en curso y hecho.",
   "workItems.empty.team": "Tu equipo no tiene trabajos.",
   "workItems.create.titleField": "Título",
   "workItems.create.failed": "No se pudo crear el trabajo.",

@@ -777,6 +777,28 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')?.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 
+  it("#8126: 이 창에서 이어 연 안내를 닫으면 처음 연 단추로 돌아간다", async () => {
+    await mount();
+    const opener = document.createElement("button");
+    host!.append(opener);
+    opener.focus();
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-connect-other"], [data-testid="quick-add-empty-connect"]')!.click();
+    });
+    await flush();
+    const guide = document.querySelector<HTMLElement>('[data-testid="agent-connect-guide-dialog"]')!;
+    await act(async () => {
+      guide.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("#8037: 일반 멤버는 안내에서 연결을 시작할 수 없고 까닭을 읽으며, 눌러도 만들기 요청은 0회다", async () => {
     directoryState.members = directoryState.members.map((member) =>
       member.id === ME ? { ...member, role: "member" } : member

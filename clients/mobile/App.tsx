@@ -12,6 +12,7 @@ import {createQueryClient, installReactQueryBridges} from './src/query/queryClie
 import ConnectScreen from './src/screens/ConnectScreen';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {useFormatMessage} from './src/i18n/useFormatMessage';
+import {useAppRunsServer} from './src/features/appRuns/useAppRuns';
 import {useAuthGate} from './src/session/useSession';
 import AppShell from './src/shell/AppShell';
 import {removeLeftoverAttachFilesSync} from './src/features/attachments/clipboardImage';
@@ -118,6 +119,7 @@ function AppChrome(): React.JSX.Element {
 function Gate(): React.JSX.Element {
   const {gate, retry} = useAuthGate();
   const formatMessage = useFormatMessage();
+  useAppRunsServer(gate.kind);
   if (gate.kind === 'restoring') {
     // A stored session whose rotation could not reach the server is still a
     // session. Saying so — and offering the retry — is the honest screen; a

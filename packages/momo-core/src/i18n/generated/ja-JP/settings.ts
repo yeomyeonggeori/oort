@@ -2787,7 +2787,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。"
+      "value": "このプロジェクトの業務を見て、提案し、担当の段階を進めながら進み具合を残し、引き継ぎます。メッセージは使えません。"
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2823,7 +2823,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。進めている間、進み具合を業務に残します。メッセージは使えません。"
+      "value": "このプロジェクトの業務を見て、担当の段階を進めながら進み具合を残し、引き継ぎます。メッセージは使えません。"
     }
   ],
   "settings.devAccess.projectsFailed": [

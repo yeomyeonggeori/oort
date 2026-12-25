@@ -957,10 +957,10 @@ export function ChannelAgentInviteTab({
         <>
           {hasTeamCards && (
             <section className="flex flex-col gap-2" data-testid="quick-add-team-section">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-label font-semibold text-ink-muted">
+              <div className="flex items-baseline justify-between gap-2 px-4">
+                <h3 className="text-meta font-semibold text-ink-muted">
                   {formatMessage("hostedAgents.quickAdd.teamGroup")}{" "}
-                  <span>{ctrl.filteredTeamCandidates.length}</span>
+                  <span className="font-normal" data-numeric>{ctrl.filteredTeamCandidates.length}</span>
                 </h3>
                 <span className="text-meta text-ink-muted">
                   {formatMessage("hostedAgents.quickAdd.teamGroupNote")}
@@ -989,10 +989,10 @@ export function ChannelAgentInviteTab({
 
           {hasPersonalCards && (
             <section className="flex flex-col gap-2" data-testid="quick-add-personal-section">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-label font-semibold text-ink-muted">
+              <div className="flex items-baseline justify-between gap-2 px-4">
+                <h3 className="text-meta font-semibold text-ink-muted">
                   {formatMessage("hostedAgents.quickAdd.myGroup")}{" "}
-                  <span>{ctrl.personalRows.length}</span>
+                  <span className="font-normal" data-numeric>{ctrl.personalRows.length}</span>
                 </h3>
                 <span className="text-meta text-ink-muted">
                   {formatMessage("hostedAgents.quickAdd.myGroupNote")}
