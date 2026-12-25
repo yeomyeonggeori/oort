@@ -60,7 +60,7 @@ import {
   Sentence,
 } from '../design/atoms';
 import {font, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../design/tokens';
-import {useKeyboardAppearance, usePalette, useStyles, useTheme} from '../design/theme';
+import {useKeyboardAppearance, usePalette, useStyles} from '../design/theme';
 import {
   arrivalFromDeviceLinkUrl,
   useDeviceLinkArrival,
@@ -72,6 +72,7 @@ import {focusTextInput} from '../features/deviceLink/focusTextInput';
 import {QrScannerSheet} from '../features/deviceLink/QrScannerSheet';
 import {RememberEmailRow} from '../features/onboarding/RememberEmailRow';
 import {ComettoGuide, OnboardingCanvas} from '../features/onboarding/ComettoGuide';
+import {EntryWelcome, type EntryNotice} from '../features/onboarding/EntryWelcome';
 import {
   OnboardingLink,
   OnboardingLinkRow,
@@ -101,7 +102,6 @@ import {
   WELCOME_ADDRESS_ENTRY_LABEL_KEY,
   WELCOME_LINE_KEY,
   WELCOME_QR_LABEL_KEY,
-  WELCOME_TAGLINE_KEY,
 } from '../features/onboarding/phoneFlow';
 import {formRevealOffset, type RevealSpan} from '../lib/formReveal';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
@@ -131,11 +131,13 @@ import {
 // now the same flow cut into the screens of the onboarding 2.0 mockup. Nothing
 // new is asked, and every path below is one this file already had:
 //
-//   P1a welcome     Quiet start screen (#6728). Primary button 「QR로 로그인」
-//                   requests camera permission and opens the scanner only when
-//                   pressed. One small link underneath: 「주소 · 초대 링크로 들어가기」.
-//                   A camera refusal turns Cometto flustered and points at the
-//                   entry screen (M1 거부).
+//   P1a welcome     One full-screen scene and no sentence (#8126,
+//                   `EntryWelcome`). Primary button 「QR로 로그인」 requests camera
+//                   permission and opens the scanner only when pressed. One small
+//                   link underneath: 「주소 · 초대 링크로 들어가기」. A camera refusal, a
+//                   failed code or no network turns Cometto flustered and puts one
+//                   card above the buttons; the refusal points at the entry
+//                   screen (M1 거부).
 //   P1b scanner     `QrScannerSheet` (mounted only after 「QR로 로그인」).
 //   entry           One-field classifier (`classifyEntry` from `@momo/core`):
 //                   routes workspace addresses to M-b and invite links to M-a.
@@ -896,7 +898,6 @@ export default function ConnectScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see sasPollKey
   }, [sasPollKey, online]);
 
-  const {scheme} = useTheme();
   const insets = useSafeAreaInsets();
   const scanner = scannerOpen ? (
     <QrScannerSheet
@@ -1002,27 +1003,33 @@ export default function ConnectScreen({
 
   // ---- P1a 시작 (M0 환영) ------------------------------------------------------
   if (step === 'welcome') {
-    const dark = scheme === 'dark';
     // 한 번에 한 상태. 거부 > 연결 실패 > 오프라인 > 기다림 (D11 표정-상태 1:1).
-    const guide = permissionDenied
-      ? {expression: 'flustered' as const, line: formatMessage(CAMERA_DENIED_LINE_KEY), detail: formatMessage(CAMERA_DENIED_DETAIL_KEY)}
+    const notice: EntryNotice | null = permissionDenied
+      ? {
+          line: formatMessage(CAMERA_DENIED_LINE_KEY),
+          detail: formatMessage(CAMERA_DENIED_DETAIL_KEY),
+          testID: 'qr-permission-denied',
+        }
       : linkFailure
-        ? {expression: 'flustered' as const, line: formatMessage(LINK_FAILED_LINE_KEY), detail: undefined}
+        ? {
+            line: formatMessage(LINK_FAILED_LINE_KEY),
+            detail: failureMessageText(formatMessage, linkFailure.message),
+            retry: {label: formatMessage(DEVICE_LINK_RETRY_KEY), onPress: retryQr},
+            testID: 'device-link-failure',
+          }
         : !online
-          ? {expression: 'flustered' as const, line: formatMessage(OFFLINE_LINE_KEY), detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail)}
-          : {expression: 'idle' as const, line: formatMessage(WELCOME_LINE_KEY), detail: undefined};
-    const guideTestID = permissionDenied
-      ? 'qr-permission-denied'
-      : !linkFailure && !online
-        ? 'connect-offline'
-        : 'welcome-guide';
+          ? {
+              line: formatMessage(OFFLINE_LINE_KEY),
+              detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail),
+              testID: 'connect-offline',
+            }
+          : null;
     return (
-      <OnboardingPhoneScreen
-        testID="connect-welcome"
-        mainStyle={styles.welcomeMain}
-        pinBottom
+      <EntryWelcome
+        name={formatMessage(WELCOME_LINE_KEY)}
+        notice={notice}
+        paused={scannerOpen}
         top={<OnboardingTopBar dots={null} right={<LanguageChip />} />}
-        decoration={dark ? <Stars /> : null}
         bottom={
           <>
             {permissionDenied ? (
@@ -1044,6 +1051,7 @@ export default function ConnectScreen({
               {permissionDenied ? (
                 <OnboardingLink
                   label={formatMessage(DEVICE_LINK_SETTINGS_KEY)}
+                  onScene
                   onPress={() => void Linking.openSettings()}
                   accessibilityHint={formatMessage('connect.phoneWelcome.settingsHint')}
                   testID="qr-permission-settings"
@@ -1051,6 +1059,7 @@ export default function ConnectScreen({
               ) : (
                 <OnboardingLink
                   label={formatMessage(WELCOME_ADDRESS_ENTRY_LABEL_KEY)}
+                  onScene
                   onPress={() => openEntry()}
                   testID="welcome-address"
                 />
@@ -1059,38 +1068,7 @@ export default function ConnectScreen({
           </>
         }>
         {scanner}
-        <View testID={guideTestID}>
-          <ComettoGuide
-            size="hero"
-            expression={guide.expression}
-            line={guide.line}
-            detail={guide.detail}
-            header
-            faceSide={dark ? WELCOME_DARK_HERO : undefined}
-            faceBadge={dark}
-            style={styles.welcomeGuide}
-            bubbleStyle={styles.welcomeBubble}
-            between={
-              <>
-                <Text
-                  style={[styles.wordmark, dark && styles.wordmarkAfterBadge]}
-                  accessibilityRole="text">
-                  {formatMessage('auth.entry.brand')}
-                </Text>
-                <Sentence style={styles.tagline}>{formatMessage(WELCOME_TAGLINE_KEY)}</Sentence>
-              </>
-            }
-          />
-        </View>
-        {!permissionDenied && linkFailure ? (
-          <FailureBanner
-            message={failureMessageText(formatMessage, linkFailure.message)}
-            retryLabel={formatMessage(DEVICE_LINK_RETRY_KEY)}
-            onRetry={retryQr}
-            testID="device-link-failure"
-          />
-        ) : null}
-      </OnboardingPhoneScreen>
+      </EntryWelcome>
     );
   }
 
@@ -1575,19 +1553,7 @@ const JOIN_LINE_KEY = 'connect.phoneJoin.line';
 const JOIN_DETAIL_KEY = 'auth.connectGuide.joinDetail';
 const JOIN_SUBMIT_LABEL_KEY = 'auth.join.submit';
 
-/** 다크 M0 히어로(시안 `.phone.T.dark .hero-k{width:176px;margin-bottom:10px}`). */
-const WELCOME_DARK_HERO = 176;
-
-/** 시안 M0·M2 값. */
-const WELCOME = {
-  /** `.wordmark{font-size:36px;font-weight:700;letter-spacing:-.045em;line-height:1}` */
-  wordmark: 36,
-  wordmarkTracking: -1.62,
-  /** 다크 `margin-bottom:10px` (배지 아래) */
-  badgeGap: 10,
-  /** `.bubble{margin-top:10px}` (M0 인라인) */
-  bubbleTop: 10,
-} as const;
+/** 시안 M2 값. */
 const SAS = {
   /** `.sas{gap:10px}` · `.sas i{width:62px;height:78px;border-radius:14px;font:600 40px/1 mono}` */
   tileGap: 10,
@@ -1609,48 +1575,6 @@ function hostOf(url: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** 다크 M0의 옅은 별(시안 `.stars`). 장식이다. */
-const STAR_POINTS: ReadonlyArray<{x: string; y: string; size: number; tint: string}> = [
-  {x: '12%', y: '18%', size: 1, tint: 'rgba(255,255,255,0.55)'},
-  {x: '72%', y: '12%', size: 1, tint: 'rgba(255,255,255,0.45)'},
-  {x: '86%', y: '34%', size: 1.5, tint: 'rgba(255,220,190,0.6)'},
-  {x: '28%', y: '44%', size: 1, tint: 'rgba(255,255,255,0.35)'},
-  {x: '55%', y: '26%', size: 1, tint: 'rgba(255,255,255,0.4)'},
-  {x: '8%', y: '70%', size: 1, tint: 'rgba(255,255,255,0.3)'},
-  {x: '92%', y: '76%', size: 1.5, tint: 'rgba(255,255,255,0.35)'},
-];
-
-const starStyles = StyleSheet.create({star: {position: 'absolute'}});
-
-function Stars(): React.JSX.Element {
-  return (
-    <View
-      pointerEvents="none"
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={StyleSheet.absoluteFill}
-      testID="welcome-stars">
-      {STAR_POINTS.map((star, index) => (
-        <View
-          key={index}
-          style={[
-            starStyles.star,
-            {
-              left: star.x as `${number}%`,
-              top: star.y as `${number}%`,
-              width: star.size,
-              height: star.size,
-              borderRadius: star.size / 2,
-              backgroundColor: star.tint,
-            },
-          ]}
-        />
-      ))}
-    </View>
-  );
 }
 
 function Field({
@@ -1734,19 +1658,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     fontWeight: '600',
     textDecorationLine: 'underline',
   },
-  welcomeMain: {alignItems: 'stretch', gap: PHONE_OB.heroGap},
-  welcomeGuide: {alignSelf: 'stretch'},
-  // 시안 `.p-main{align-items:center}`: 말풍선은 글자만큼이다.
-  welcomeBubble: {marginTop: WELCOME.bubbleTop, alignSelf: 'center'},
-  wordmark: {
-    fontSize: WELCOME.wordmark,
-    fontWeight: '700',
-    letterSpacing: WELCOME.wordmarkTracking,
-    color: color.text,
-    textAlign: 'center',
-  },
-  wordmarkAfterBadge: {marginTop: WELCOME.badgeGap},
-  tagline: {fontSize: font.body, color: color.textMuted, textAlign: 'center'},
   mainWide: {gap: PHONE_OB.mainGapWide},
   sasRow: {
     flexDirection: 'row',

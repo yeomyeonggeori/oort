@@ -226,6 +226,11 @@ tags:
     description: Hosted MCP JSON-RPC endpoints for agent bearers.
   - name: memories
     description: ADR-0129 workspace memory lifecycle, source links, and admin policy.
+  - name: moderation
+    description: >
+      ADR-0241 reports. A person's full app session only: an agent bearer, a developer token and
+      the narrow tokens are 403. Every answer is `no-store`, and none says whether somebody else
+      reported the same thing.
   - name: workspace-settings
     description: >
       Operator-only workspace.settings bag (#1800/#1770). Owner/admin. The bag
@@ -1023,6 +1028,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExpressionMutation'
+        '429':
+          description: '`report_limit_reached`: 20 reports in 24 hours, those of `createModerationReport` included (ADR-0241 D10).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/auth/login:
     post:
       tags: [auth]
@@ -1706,7 +1717,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "410":
-          description: Invite code expired or revoked.
+          description: >
+            Invite code expired or revoked. An invite whose maker may no longer
+            make it is a revoked one (ADR-0243 D3).
           content:
             application/json:
               schema:
@@ -1836,6 +1849,11 @@ paths:
         never stored and is not returned here. `include_revoked=true` (or
         `includeRevoked=true`) includes revoked rows. `limit` clamps to 1..200
         (default 50).
+
+        An invite is listed as it counts: one with the `admin` role is for one
+        person and seven days (`maxUses`, `expiresAtMs`), whatever its row says
+        (ADR-0243 D3). One that ended because its maker may no longer make it is
+        a revoked row whose `revocationReason` is `inviter_standing_lost`.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -1873,6 +1891,18 @@ paths:
         record is `sha256(raw)`. Examples and samples must never carry a live
         code.
 
+        An owner makes any invite. An admin makes every invite but one whose
+        `role` is `admin`: that is a 403 (ADR-0243 D3). An `admin` invite is for
+        one person and stands seven days at most; any other stands 30 days at
+        most. More than that is a 400. Nothing is written on a refusal.
+
+        An invite is its maker's. When they are suspended or removed, leave, or
+        lose the role that let them make it, what they may no longer make is
+        revoked in the same transaction, and stays revoked when they come back.
+
+        `locale` and `timeZone` say how the invite's card is to read. They are
+        kept with the invite, and nothing else of the request is.
+
         Guest invites are paused until invites can name the channels a guest
         may see (ADR-0128 D1, ADR-0219 GS-0): a request whose `role` is
         `guest` is refused with 400 and `error.code` `guest_invites_paused`,
@@ -1893,14 +1923,21 @@ paths:
               schema: {$ref: "#/components/schemas/CreateInviteResponse"}
         "400":
           description: >
-            Role, maxUses, or expiresAtMs rejected. A `guest` role answers
-            `error.code` `guest_invites_paused`.
+            Role, maxUses, expiresAtMs, locale, or timeZone rejected, or more
+            than the role allows. A `guest` role answers `error.code`
+            `guest_invites_paused`. More than the role allows answers
+            `admin_invite_one_person`, `admin_invite_expiry_too_far` or
+            `invite_expiry_too_far`; the other two `invite_locale_unknown` and
+            `invite_time_zone_unknown`. A role, maxUses or expiresAtMs no
+            invite may have answers no code.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Caller is not a workspace owner/admin.
+          description: >
+            Caller is not a workspace owner/admin, or is an admin asking for an
+            `admin` invite (`error.code` is `invite_owner_required`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -1913,7 +1950,8 @@ paths:
       description: >
         Swift `InviteRoutes.redeem`. Distinct from public `POST /v1/join`.
         Does not create a member. The request carries the raw code; the
-        response never echoes it.
+        response never echoes it. Whether the code can be used is judged as
+        the public join judges it.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -2058,9 +2096,15 @@ paths:
       operationId: regenerateWorkspaceInvite
       summary: Revoke the old code and mint a replacement (owner/admin).
       description: >
-        Copies role, maxUses, and metadata. Expiry resets to seven days. The
-        previous code is immediately invalid. The new raw code is returned
-        once; examples and samples must never carry a live code.
+        Copies the role, and maxUses as far as the role allows. Expiry resets
+        to seven days. The previous code is immediately invalid. The new raw
+        code is returned once; examples and samples must never carry a live
+        code.
+
+        The new invite is the caller's, who has to be able to make it: an admin
+        cannot replace an `admin` invite (403, ADR-0243 D3), and the old code is
+        left as it was. The card of the old invite is not copied. `locale` and
+        `timeZone` are this request's, and a request without a body has neither.
 
         The replacement carries the same role, so regenerating a `guest` code
         is refused like creating one (guest invites are paused, ADR-0128 D1 and
@@ -2070,6 +2114,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - $ref: "#/components/parameters/InviteId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegenerateInviteRequest"}
       responses:
         "201":
           description: Replacement invite plus the one-time raw code.
@@ -2077,13 +2126,18 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/CreateInviteResponse"}
         "400":
-          description: The code's role is `guest`; `error.code` is `guest_invites_paused`.
+          description: >
+            The code's role is `guest` (`error.code` is `guest_invites_paused`),
+            or locale or timeZone rejected (`invite_locale_unknown`,
+            `invite_time_zone_unknown`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Caller is not a workspace owner/admin.
+          description: >
+            Caller is not a workspace owner/admin, or is an admin replacing an
+            `admin` invite (`error.code` is `invite_owner_required`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -12007,6 +12061,125 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/moderation/reports/check:
+    post:
+      tags: [moderation]
+      operationId: checkModerationReport
+      summary: Would a report of this hide the caller's name?
+      description: >
+        ADR-0241 D2. Asked while the caller picks a reason, so that the sheet can say beforehand whether their name
+        goes along. Nothing is stored, and the answer does not say whether anybody could see the report. A target
+        `createModerationReport` refuses is refused here with the same status and the same body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CheckModerationReportRequest"}
+      responses:
+        "200":
+          description: Whether the name would be hidden, and nothing else.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CheckModerationReportResponse"}
+        "400":
+          description: Not a target of the shape above.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing target, a deleted one and one the caller cannot read now answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: "`report_target_is_yours`: the caller's own message, or the caller."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/reports:
+    post:
+      tags: [moderation]
+      operationId: createModerationReport
+      summary: Report a message or a member to the workspace's administrators.
+      description: >
+        ADR-0241 D1 · D2. A message the caller can read now, of any `type`, or a member on the caller's roster.
+        Administrators who may stand behind the target do not see the report, and nothing tells them there is one.
+        When the server cannot say who asked an agent for the reported thing, the reporter's name and note are kept
+        from everybody. Reporting the same target again while the report is open changes nothing and answers
+        `sent: true`, with the visibility of the open report. The answer never depends on reports by others.
+        A team expression is reported with `reportExpression`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateModerationReportRequest"}
+      responses:
+        "200":
+          description: >
+            Kept for the caller either way, so that the target can be hidden on their screens. `sent: false`: no
+            administrator may see it, and nothing but that line was stored.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CreateModerationReportResponse"}
+        "400":
+          description: An unknown word or field, a malformed id, or a note of more than 500 characters.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing target, a deleted one and one the caller cannot read now answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: "`report_target_is_yours`, or `report_note_needs_other`: a note came with a reason other than `other`."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "429":
+          description: >
+            `report_limit_reached`: 20 reports in 24 hours, 5 of them about the same person. Reports of team
+            expressions count towards the 20.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`. Nothing was stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/reports/mine:
+    get:
+      tags: [moderation]
+      operationId: listMyModerationReports
+      summary: What the caller reported, and how it went.
+      description: >
+        ADR-0241 D2 · D5. Newest first and complete: a client hides on every device what is listed here. The reason and
+        the note are not returned. Reports of team expressions are listed too.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The caller's own reports.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MyModerationReportsResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
   /v1/workspaces/{workspaceId}/agents/makers:
     get:
       tags: [agent]
@@ -20500,8 +20673,8 @@ paths:
         Two writes share this route. Without a `stream` block it is a human
         revision: `state` becomes `edited` and `editedAtMs` is stamped. With one
         (#1130 전제①) it is a slice of a growing answer — same 200, same
-        `message.edited` broadcast, but no edit stamp, and a `rev` that is not
-        newer than the stored one is a no-op. Authorship, membership, the
+        `message.edited` broadcast, but no edit stamp while the answer is still
+        growing (unless the server itself is writing it), and a `rev` that is not newer than the stored one is a no-op. Authorship, membership, the
         tombstone rule and "no interaction consumes a seq" guard both. The
         slice that closes a stream may also name an `outcome` (ADR-0155) when
         the answer was stopped rather than completed.
@@ -21191,8 +21364,14 @@ paths:
         request is allowed: `status` is `ok` (with the card) or `failed`, and `failed`
         is the whole answer for every way of having no preview — the destination was
         refused, the site is down or slow or too big or not HTML, the page has nothing a
-        card can show, a switch is off — so a preview never says *why*. `blocked` and
-        `pending` are not returned here.
+        card can show, the address is a person's invite, a switch is off — so a preview
+        never says *why*. `blocked` and `pending` are not returned here.
+
+
+        **An invite is never read for a card** (ADR-0243 D12), whichever server it is
+        of: an address with an invite code in a `code` parameter is `failed` without a
+        request and without spending anything, a fetch that is redirected to one stops
+        there, and the same address in a sent message gets no card either.
 
 
         **Who may ask**: a person who is an active member of the workspace (a
@@ -22839,7 +23018,10 @@ paths:
             host), `member_host_agent_control_refused` (an agent's spawn approved
             onto a member-scoped host — refused for its owner too; the card
             stays `pending`), or `role_required` when the decider does not hold
-            the `required_role` the workspace action published (ADR-0186 D2).
+            the `required_role` the workspace action published (ADR-0186 D2),
+            or is an admin approving an `invite.create` whose role is `admin`:
+            whoever approves an invite makes it, and only an owner makes that
+            one (ADR-0243 D3).
             `role_required` does **not** consume the approval: it stays
             `pending`, no ledger row is written, and the request card is patched
             with `last_attempt: "role_required"`. That key is **removed** again
@@ -29755,9 +29937,37 @@ components:
           type: integer
           minimum: 1
           maximum: 10000
+          description: 1 when `role` is `admin`.
         expiresAtMs:
           type: integer
           format: int64
+          description: >
+            Seven days from now when absent. At most seven days away when `role`
+            is `admin`, otherwise at most 30 days.
+        locale:
+          $ref: "#/components/schemas/InviteCardLocale"
+        timeZone:
+          $ref: "#/components/schemas/InviteCardTimeZone"
+
+    RegenerateInviteRequest:
+      type: object
+      properties:
+        locale:
+          $ref: "#/components/schemas/InviteCardLocale"
+        timeZone:
+          $ref: "#/components/schemas/InviteCardTimeZone"
+
+    InviteCardLocale:
+      type: string
+      enum: [ko-KR, en-US, ja-JP, zh-Hans, zh-Hant, es-419, fr-FR]
+      description: >
+        The language the invite's card is written in: one the app speaks.
+
+    InviteCardTimeZone:
+      type: string
+      description: >
+        The time zone the dates on the invite's card are in, by a name the
+        database knows (`Asia/Seoul`).
 
     CreateInviteResponse:
       type: object
@@ -33301,6 +33511,10 @@ components:
         satisfies the workspace's current expression add policy (members, or admins only),
         and, when the card names a face, that very person. No admin or agent-owner proxy;
         the decision route, the push audience and the preview ask one predicate.
+        One proposal asks for more than its action does: the card of an
+        `invite.create` whose role is `admin` says `owner` in
+        `action.required_role`, and only a workspace owner approves it (ADR-0243 D3).
+        `owner` is that card's word and no action's, so it is not in this list.
         The canonical list is `momo_agent::actions::RequiredRole`; held equal by
         `routes::actions::the_required_roles_are_one_list_in_two_places`.
       enum: ["admin", "agent_editor", "requesting_member", "dm_participant", "workspace_operator", "expression_adder"]
@@ -35253,6 +35467,85 @@ components:
       required: [agentMemberId]
       properties:
         agentMemberId: {type: string, format: uuid, nullable: true, description: 'Null: the workspace''s default.'}
+    ModerationReportTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind: {type: string, enum: [message, member]}
+        id: {type: string, format: uuid}
+    CheckModerationReportRequest:
+      type: object
+      additionalProperties: false
+      required: [target]
+      properties:
+        target: {$ref: "#/components/schemas/ModerationReportTarget"}
+    CheckModerationReportResponse:
+      type: object
+      additionalProperties: false
+      required: [nameHidden]
+      properties:
+        nameHidden:
+          type: boolean
+          description: Nobody would see the caller's name, and a note would not be kept.
+    CreateModerationReportRequest:
+      type: object
+      additionalProperties: false
+      required: [target, reason]
+      properties:
+        target: {$ref: "#/components/schemas/ModerationReportTarget"}
+        reason: {type: string, enum: [harassment, sexual, spam, violence, privacy, other]}
+        note:
+          type: string
+          maxLength: 500
+          description: One line, with the reason `other` only. A blank one is none.
+    CreateModerationReportResponse:
+      type: object
+      additionalProperties: false
+      required: [sent, nameHidden, noteDropped]
+      properties:
+        sent: {type: boolean}
+        nameHidden: {type: boolean}
+        noteDropped:
+          type: boolean
+          description: A note came along and was not kept, because it could give the hidden name away.
+        operatorContactUrl:
+          type: string
+          description: >
+            Where to reach the operator of this server, an `https:` or `mailto:` address. Only with `sent: false`,
+            and omitted when the operator set none.
+    MyModerationReport:
+      type: object
+      additionalProperties: false
+      required: [target, reportedAtMs, state]
+      properties:
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          properties:
+            kind: {type: string, enum: [message, member, expression]}
+            id: {type: string, format: uuid}
+        reportedAtMs: {type: integer, format: int64}
+        state:
+          type: string
+          enum: [received, handled, no_viewer, expired]
+          description: >
+            `handled`: an administrator finished it, without saying what they did. `no_viewer`: nobody may see it.
+            `expired`: nobody finished it in 180 days, counted from this report of the caller's own.
+        operatorContactUrl:
+          type: string
+          description: >
+            As in `CreateModerationReportResponse`. With `no_viewer`, with `expired`, and with `received` once a
+            day has passed since this report of the caller's own.
+    MyModerationReportsResponse:
+      type: object
+      additionalProperties: false
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          items: {$ref: "#/components/schemas/MyModerationReport"}
     PictureMakersResponse:
       type: object
       required: [agents]
@@ -39899,7 +40192,10 @@ components:
         response leaves `editedAtMs` null and `state` at `sent`, the message
         keeps its original `seq`, and the realtime frame is the usual
         `message.edited` carrying the whole body — so a client renders a slice
-        without re-reading anything.
+        without re-reading anything. A slice onto a message that is not growing —
+        its stream was closed, or it was never opened as one — or onto one the
+        server itself is writing stamps `editedAtMs` and still leaves `state` at
+        `sent` (ADR-0241 D2).
       required: [rev, final]
       additionalProperties: false
       properties:
@@ -40315,8 +40611,9 @@ components:
               uniqueItems: true
               description: >
                 The bundles whose line the screen showed (the ones that carry a notice: `files`, `memory`,
-                and `hermes` — ADR-0201 증보 v4 P10, whose two-sentence notice says the request sentence goes to
-                the AI company Hermes uses and stays in Hermes's own record).
+                and `hermes` — ADR-0201 증보 v4 P10, whose notice says the request sentence goes to the AI company
+                Hermes uses and stays in Hermes's own record, and that an app icon's request goes as the person
+                wrote it, ADR-0240 D2).
               items: {type: string, enum: [files, memory, hermes]}
             noticeVersion:
               type: string
@@ -40324,8 +40621,9 @@ components:
                 The wording version the screen showed. One of the versions the server lists
                 (`momo_agent::team_ai_roles::NOTICE_VERSIONS`, newest last); a new wording appends
                 a version and never removes one while a client can still show it. `2026-11-06.v2` added
-                the `hermes` notice (#5369); the `files` and `memory` lines are the same in both.
-              enum: ["2026-11-01.v1", "2026-11-06.v2"]
+                the `hermes` notice (#5369) and `2026-12-28.v3` its sentence about app icons (#8158); the
+                `files` and `memory` lines are the same in all three.
+              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
             via:
               type: string
               description: The screen. `card` is not here — a card's consent is the approval's own record.
@@ -40657,7 +40955,8 @@ components:
         url:
           type: string
           format: uri
-          description: The normalized address that was asked about.
+          description: >
+            The normalized address that was asked about; a person's invite as it was sent.
         status:
           type: string
           enum: [ok, failed]

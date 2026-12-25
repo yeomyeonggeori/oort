@@ -38,10 +38,9 @@ export const PHONE_OB = {
   topBar: 44,
   /** `.p-top` 오른쪽 `<span style="width:28px">` */
   topSpacer: 28,
-  /** `.p-main{gap:18px}`, M2·M3 `style="gap:22px"`, M0 `gap:12px` */
+  /** `.p-main{gap:18px}`, M2·M3 `style="gap:22px"` */
   mainGap: 18,
   mainGapWide: 22,
-  heroGap: 12,
   /** `.p-bottom{gap:10px}` */
   bottomGap: 10,
   /**
@@ -89,16 +88,19 @@ export function OnboardingPhoneScreen({
   mainStyle,
   decoration,
   pinBottom = false,
+  onPinnedHeight,
   testID,
 }: {
   top?: React.ReactNode;
   children: React.ReactNode;
   bottom?: React.ReactNode;
   mainStyle?: StyleProp<ViewStyle>;
-  /** 바닥 위, 내용 아래에 까는 장식(다크 M0의 별). */
+  /** 바닥 전체를 덮는 그림(첫 화면의 장면). 바탕은 앱을 켤 때의 한 색이고, 녹일 바탕색이 없으므로 붙든 행동 위의 페이드는 서지 않는다. */
   decoration?: React.ReactNode;
   /** 행동을 스크롤 밖 바닥에 붙든다. 꺼 두면(M0·M2) 행동이 내용 뒤에서 함께 스크롤한다. */
   pinBottom?: boolean;
+  /** 붙든 행동의 높이(바닥 여백까지). 첫 화면의 장면이 그 위에 선다. */
+  onPinnedHeight?: (height: number) => void;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -113,8 +115,8 @@ export function OnboardingPhoneScreen({
         styles.body,
         {
           paddingTop: insets.top,
-          // 붙은 행동은 바닥 여백을 스스로 갖는다(`pinned`). 내용 끝에는 페이드만큼만 둔다.
-          paddingBottom: pinned ? PHONE_OB.pinFade : floor,
+          // 붙은 행동은 바닥 여백을 스스로 갖는다(`pinned`). 내용 끝에는 페이드만큼만, 페이드가 없으면 한 칸만 둔다.
+          paddingBottom: !pinned ? floor : decoration ? space.lg : PHONE_OB.pinFade,
         },
       ]}
       keyboardShouldPersistTaps="handled"
@@ -129,24 +131,27 @@ export function OnboardingPhoneScreen({
     </ScrollView>
   );
   return (
-    <OnboardingCanvas>
+    <OnboardingCanvas plain={Boolean(decoration)}>
       {decoration}
       {pinned ? (
         <View style={styles.flex}>
           {scroller}
           {/* 내용이 붙은 행동 밑으로 잘리는 선을 지운다. 24는 기본~큰 글씨의 한 줄을 덮는다(가장 큰
               글씨의 한 줄은 더 높아 반쯤 걸릴 수 있다). 누름은 가로채지 않는다. */}
-          <View
-            pointerEvents="none"
-            style={styles.pinFade}
-            testID={testID ? `${testID}-fade` : undefined}
-          />
+          {decoration ? null : (
+            <View
+              pointerEvents="none"
+              style={styles.pinFade}
+              testID={testID ? `${testID}-fade` : undefined}
+            />
+          )}
         </View>
       ) : (
         scroller
       )}
       {pinned ? (
         <View
+          onLayout={onPinnedHeight && (({nativeEvent: {layout}}) => onPinnedHeight(layout.height))}
           style={[styles.pinned, {paddingBottom: floor}]}
           testID={testID ? `${testID}-pinned` : undefined}
         >
@@ -187,12 +192,15 @@ export function OnboardingTopBar({
 export function OnboardingLink({
   label,
   icon,
+  onScene = false,
   onPress,
   accessibilityHint,
   testID,
 }: {
   label: string;
   icon?: React.ReactNode;
+  /** 첫 화면의 하늘 위에 선다. 흐린 글자색은 노을 위에서 4.5:1 이 되지 않아 본문 잉크를 쓴다. */
+  onScene?: boolean;
   onPress: () => void;
   accessibilityHint?: string;
   testID?: string;
@@ -208,7 +216,7 @@ export function OnboardingLink({
       testID={testID}
     >
       {icon ?? null}
-      <Sentence maxFontSizeMultiplier={BUTTON_MAX_SCALE} style={styles.linkLabel}>
+      <Sentence maxFontSizeMultiplier={BUTTON_MAX_SCALE} style={[styles.linkLabel, onScene && styles.linkOnScene]}>
         {label}
       </Sentence>
     </Pressable>
@@ -415,4 +423,5 @@ const buildStyles = (color: Palette) =>
       textAlign: 'center',
       flexShrink: 1,
     },
+    linkOnScene: {color: color.text},
   });

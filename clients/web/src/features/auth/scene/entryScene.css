@@ -2,8 +2,8 @@
  *
  * 장면(.entry-art)은 자기 크기를 재는 그릇이라 창이 어떤 모양이든 cqw · cqh로 선다. 큰 글자의 폭(--w)에서 한 칸
  * (--u, 윤곽의 1/378)을 얻고, 코메토는 글자 윗줄(o의 꼭대기)에 --h로 앉는다: 글꼴이 없으므로 기기마다 같다.
- * 늘 도는 움직임은 ADR-0159의 온보딩 예외이고, 되먹임은 모션 사다리를 쓴다. 코메토의 쉬는 움직임은 perchMotion.ts가 셈한다:
- * 보이는 동안 돌고, 화면 밖 · 다른 탭 · 움직임 줄이기에서는 멎는다. */
+ * 늘 도는 움직임은 ADR-0159의 온보딩 예외이고, 되먹임은 모션 사다리를 쓴다. 코메토의 쉬는 움직임은 perchMotion.ts가,
+ * 하늘의 별 · 먼지 · 위성은 skyStage.ts가 셈한다: 보이는 동안 돌고, 화면 밖 · 다른 탭 · 움직임 줄이기에서는 멎는다. */
 
 .entry-scene {
   position: relative;
@@ -31,37 +31,32 @@
 .entry-sky {
   position: absolute;
   inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
+  isolation: isolate;
   background-image:
     radial-gradient(60cqw 74cqh at 38cqw 102cqh, var(--entry-glow-core) 0, var(--entry-glow-mid) 32%, var(--entry-glow-far) 62%, transparent 86%),
     linear-gradient(180deg, var(--entry-sky-top), var(--entry-sky-low) 70%);
 }
 
-.entry-stars {
-  fill: var(--entry-star);
+/* 그라데이션 위의 두 층(별먼지 고리 #8126). 그림을 다 읽은 뒤에 놓이고, 놓이면 빛이 고르게 차오른다. */
+.entry-ring,
+.entry-live {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  animation: motion-fade-in var(--motion-arrival) linear backwards;
 }
 
-.entry-orbits {
-  fill: none;
-  stroke: var(--entry-orbit);
-  stroke-width: 1.5;
+/* 제 층에서 움직이게 한다: 같은 층이면 웹킷이 한 장 바뀔 때마다 아래의 그라데이션과 고리까지 다시 칠한다. */
+.entry-live {
+  will-change: transform;
 }
 
-.entry-orbits > :nth-child(1) {
-  opacity: 0.4;
-}
-
-.entry-orbits > :nth-child(2) {
-  opacity: 0.26;
-}
-
-.entry-orbits > :nth-child(3) {
-  opacity: 0.16;
-}
-
-.entry-moon {
-  fill: var(--entry-moon);
+/* 검은 바탕에 구운 그림이라 빛만 얹는다. 어느 폭에서든 1000 × 800을 바닥에 맞춰 넘치게 채운다. */
+.entry-ring {
+  object-fit: cover;
+  object-position: 50% 100%;
+  mix-blend-mode: screen;
 }
 
 .entry-word {
@@ -284,11 +279,13 @@
   margin-block-start: var(--spacing-2);
 }
 
-/* 상자가 없는 칸: 밑줄 하나. 초점은 신호색으로 두꺼워진다. 강제 색 모드에서는 투명한 외곽선이 살아난다. */
+/* 상자가 없는 칸: 밑줄 하나. 초점은 신호색으로 두꺼워진다. 강제 색 모드에서는 투명한 외곽선이 살아난다. 밑줄은 늘 테두리다:
+ * 그림자로 덧대면 1.25 · 1.5배 화면에서 칸 옆으로 실금이 샌다. 두꺼워진 만큼 안쪽 여백을 줄여 글은 움직이지 않는다. */
 .entry-scene .onboarding-field {
   block-size: 40px;
   min-block-size: 40px;
   padding-inline: 0;
+  padding-block-end: 4px;
   border-width: 0 0 1px;
   border-radius: 0;
   background-color: transparent;
@@ -302,28 +299,19 @@
 
 .entry-scene .onboarding-field:focus-visible {
   outline: 2px solid transparent;
+  padding-block-end: 3px;
+  border-block-end-width: 2px;
   border-block-end-color: var(--signal);
-  box-shadow: 0 1px 0 var(--signal);
 }
 
 .entry-scene .onboarding-field[aria-invalid="true"] {
   border-block-end-color: var(--danger);
 }
 
-.entry-scene .onboarding-field[aria-invalid="true"]:focus-visible {
-  box-shadow: 0 1px 0 var(--danger);
-}
-
 /* 자동 완성이 칠하는 바탕을 이 면의 색으로 덮는다. */
 .entry-scene .onboarding-field:autofill {
   box-shadow: inset 0 0 0 48px var(--entry-side);
   -webkit-text-fill-color: var(--ink);
-}
-
-.entry-scene .onboarding-field:autofill:focus-visible {
-  box-shadow:
-    inset 0 0 0 48px var(--entry-side),
-    0 1px 0 var(--signal);
 }
 
 .entry-scene .onboarding-chip {
@@ -444,21 +432,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .entry-ring,
+  .entry-live,
   .entry-cometto-eyes {
     animation: none;
   }
 }
 
-/* 대비를 높인 사람에게는 하늘을 한 색으로 두고 무늬를 걷는다. */
+/* 대비를 높인 사람에게는 하늘을 한 색으로 두고 무늬를 걷는다(고리는 skyStage.ts가 놓지 않는다). */
 @media (prefers-contrast: more) {
   .entry-sky {
     background-image: none;
     background-color: var(--entry-sky-top);
-  }
-
-  .entry-stars,
-  .entry-orbits {
-    display: none;
   }
 
   .entry-scene .onboarding-field {

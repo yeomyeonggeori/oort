@@ -16,6 +16,7 @@
 //! | `by_hand_is_a_fact_until_a_tool_had_the_stage` | moved there by the assignee's own hand: by hand; taken and let go of, by 「놓기」 or by another taker in the flow: not any more, though the open step looks the same; moved by a lead, out of a tool's hands or handed on: never. The assignee is there or gone. The item, both lists and a hand say the same (#8202) | `by_hand` · `assignee_available` in `load_flow_views_in_tx` |
 //! | `let_go_before_any_stage_it_is_planned_again` | release, another assignee and another taker put an item nobody got past the first stage back to 예정; past one it stays 진행 중 | the status in `release_in_tx` |
 //! | `nobody_else_learns_the_token_or_the_time` | responses, audit and frames; which tool held it is its owner's to read | `step_dto` · `record_in_tx` |
+//! | `the_words_of_work_reach_a_tool_without_an_invite_code` | title, description and each field of a note, at the take and at both hand-overs; the version is the written words' (ADR-0243 D12) | `work_in_tx` · `item_answer` |
 //! | `the_notes_come_apart_from_the_work` | author and source on each, a redacted one without words; neither tool in the call list | `work_in_tx` · the `name` CHECK of migration 266 |
 //! | `a_proposal_names_what_it_waits_for` | needs at creation, their numbers in the list | `checked_start` · `load_flow_views_in_tx` |
 //! | `the_database_keeps_the_requests` | RLS, no rewriting, no deleting | migration 326 |
@@ -1955,6 +1956,109 @@ async fn nobody_else_learns_the_token_or_the_time() {
     for private in ["비밀 이름", "endedAtMs", "\"holderTool\":\"claude_code\""] {
         assert!(!of(&s.lead).contains(private), "{private}");
         assert!(of(&s.member).contains(private), "{private}: one's own");
+    }
+}
+
+/// ADR-0243 D12 (I-6): what people and tools wrote about an item is read by the next tool without the invite in it. A
+/// person in the app reads it as it was written, and both are told the same version of the words.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn the_words_of_work_reach_a_tool_without_an_invite_code() {
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    let card = s.claude(&s.member, &project).await;
+    let fields = [
+        "title",
+        "description",
+        "done",
+        "results",
+        "left",
+        "caution",
+        "reason",
+    ];
+    let code = |field: &str| momo_test_support::made_up_code(field.as_bytes());
+    let words = |field: &str| {
+        // The results of a note name links to pull requests and the like, and no other address with a `://`.
+        let link = match field {
+            "results" => "oort:join",
+            _ => "https://oort.example/join",
+        };
+        format!("앞말 {link}?code={} 뒷말", code(field))
+    };
+    let copy = json!(format!(
+        "앞말 {} 뒷말",
+        momo_test_support::invite_placeholder()
+    ));
+    let mut wrong: Vec<String> = Vec::new();
+    let mut look = |door: &str, field: &str, said: &Value| {
+        if said != &copy {
+            wrong.push(format!("{door}, {field}: {said}"));
+        }
+    };
+
+    let item = s.item(&s.member, &project, &words("title")).await;
+    let describe = json!({"description": words("description")});
+    s.ok(&s.member, Method::PATCH, &item, describe).await;
+    let written = s.read(&s.member, &item).await;
+    assert_eq!(written["title"], words("title"));
+    assert_eq!(written["description"], words("description"));
+
+    let (status, one) = s.raw(&card, Method::GET, &item, Value::Null).await;
+    assert_eq!(status, 200, "{one}");
+    let one = serde_json::from_str::<Value>(&one).expect("json")["workItem"].take();
+    let (status, list) = s.raw(&card, Method::GET, "/work-items", Value::Null).await;
+    assert_eq!(status, 200, "{list}");
+    let list = serde_json::from_str::<Value>(&list).expect("json")["workItems"][0].take();
+    for (door, read) in [("read", &one), ("listed", &list)] {
+        for field in ["title", "description"] {
+            look(door, field, &read[field]);
+        }
+        assert_eq!(
+            read["flow"]["textVersion"], written["flow"]["textVersion"],
+            "{door}: the version of the written words"
+        );
+    }
+
+    let (status, taken) = s.take(&card, json!({"number": number(&item)})).await;
+    assert_eq!(status, 200, "{taken}");
+    for field in ["title", "description"] {
+        look("taken", field, &taken["work"][field]["text"]);
+    }
+    let note = ["done", "results", "left", "caution"];
+    let mut hand = json!({});
+    for field in note {
+        hand[field] = json!(words(field));
+    }
+    let (status, handed) = s.hand(&card, &item, &token_of(&taken), hand).await;
+    assert_eq!(
+        (status, &handed["work"]["number"]),
+        (200, &json!(number(&item))),
+        "its next stage is the next job: {handed}"
+    );
+    for field in ["title", "description"] {
+        look("handed on", field, &handed["work"][field]["text"]);
+    }
+    for field in note {
+        look("handed on", field, &handed["work"]["notes"][0][field]);
+    }
+    let back = handed["work"]["earlierStages"][0]["id"].clone();
+    let back = json!({"returnToStageId": back, "reason": words("reason")});
+    let (status, returned) = s.hand(&card, &item, &token_of(&handed), back).await;
+    assert_eq!(status, 200, "{returned}");
+    look(
+        "handed back",
+        "reason",
+        &returned["work"]["notes"][0]["reason"],
+    );
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    for answer in [&one, &list, &taken, &handed, &returned] {
+        for field in fields {
+            assert!(
+                !momo_test_support::shows_code(&answer.to_string(), &code(field)),
+                "{field}: {answer}"
+            );
+        }
     }
 }
 

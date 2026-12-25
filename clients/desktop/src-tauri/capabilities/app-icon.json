@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "app-icon",
-  "description": "The app icon on this Mac (ADR-0240 D5, #8158): read the icon the app wears, wear one of the six it carries (a closed list of names, never a path or a picture), and go back to the one before. For the main window's own webview (label `main`) on the bundled (local) origin only, macOS only. Scoped by webview like fonts.json so a child webview does not inherit it. No `remote` entry: a page from the network must never change the icon.",
+  "description": "The app icon on this Mac (ADR-0240 D5, #8158): read the icon the app wears, wear one of the six it carries (a closed list of names) or one made here (an id, never a path), go back to the one before, make an icon of a picture an agent drew (PNG bytes, judged and drawn anew by the shell), and list those made here. For the main window's own webview (label `main`) on the bundled (local) origin only, macOS only. Scoped by webview like fonts.json so a child webview does not inherit it. No `remote` entry: a page from the network must never change the icon.",
   "webviews": [
     "main"
   ],
@@ -11,6 +11,8 @@
   "permissions": [
     "allow-app-icon-read",
     "allow-app-icon-set",
-    "allow-app-icon-undo"
+    "allow-app-icon-undo",
+    "allow-app-icon-add",
+    "allow-app-icon-made"
   ]
 }

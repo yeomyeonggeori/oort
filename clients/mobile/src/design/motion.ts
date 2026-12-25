@@ -506,3 +506,38 @@ export const REACTION_PAUSE_DELAY_MS = 80;
 
 /** 「방금」의 창 — 변화가 생긴 지 이 안에 그려진 것만 움직인다. `SEND_ARRIVE_WINDOW_MS` 와 같은 값이다. */
 export const REACTION_RECENT_WINDOW_MS = 1000;
+
+// =============================================================================
+// 폰 첫 화면의 장면 (#8126, owner 확정 시안 「하늘 가득」 · ADR-0193 증보 2026-12-25). 온보딩의 늘 도는 움직임(ADR-0159의 예외)이다.
+//
+// 빠르기와 박자는 웹의 같은 장면에서 왔다: 위성은 웹 `skyStage.ts`, 숨 · 눈 · 깜박임은 웹 `perchMotion.ts`. 웹은 몸을 부위마다 휘지만 폰은
+// 몸 한 장이라, 몸은 숨 하나로만 움직인다. 모두 옮기기 · 키우기 · 투명도이고 네이티브가 돌린다. 「동작 줄이기」 · 앱이 뒤에 있을 때 · 카메라가
+// 덮은 동안에는 아무것도 돌지 않는다.
+// =============================================================================
+
+/** 그림이 모두 준비된 뒤 장면이 켤 때의 한 색 바탕 위로 고르게 차오르는 길이. 불투명도뿐이라 「동작 줄이기」에서도 같다. */
+export const ENTRY_APPEAR_MS = 200;
+/** 위성이 고리를 한 바퀴 도는 길이. */
+export const ENTRY_MOON_MS = 179_400;
+/** 큰 별이 한 번 밝아졌다 어두워지는 길이. 별마다 다섯 가운데 하나라 함께 깜박이지 않는다. */
+export const ENTRY_STAR_MS = [11_424, 8_727, 7_060, 5_928, 5_108] as const;
+/** 별의 밝기: 가운데와 오르내리는 폭. */
+export const ENTRY_STAR_GLOW = {middle: 0.62, swing: 0.38} as const;
+/** 숨 한 번의 길이 · 들이쉬는 몫과 내쉬기를 마치는 자리(나머지는 멈춤) · 앉은 자리 위로 커지는 몫(머리끝에서 약 1.7pt). */
+export const ENTRY_BREATH_MS = 4_200;
+export const ENTRY_BREATH = {inhaled: 0.4, exhaled: 0.9, swell: 0.0088} as const;
+/** 눈: 한곳을 보는 시간 · 옮기는 시간. 보는 곳은 얼굴 창에 대한 비율이고 앞의 것일수록 자주 고른다. */
+export const ENTRY_LOOK_MS = {hold: [1_400, 4_200], move: 110} as const;
+export const ENTRY_LOOKS = [
+  [0, 0],
+  [0.03, 0.02],
+  [-0.045, 0.01],
+  [0.022, -0.012],
+  [-0.03, -0.04],
+  [0.008, 0.034],
+] as const;
+/** 깜박임: 사이의 시간 · 감고(빠르게) 뜨는(느리게) 시간 · 감은 눈의 남은 높이 · 이어서 한 번 더 깜박일 몫과 그 사이. */
+export const ENTRY_BLINK_MS = {gap: [2_100, 7_400], shut: 70, open: 110, again: 120} as const;
+export const ENTRY_BLINK = {shut: 0.06, again: 0.16} as const;
+/** 표정이 바뀔 때 새 눈이 나타나는 길이(웹 `--motion-instant`). */
+export const ENTRY_EYES_MS = 120;

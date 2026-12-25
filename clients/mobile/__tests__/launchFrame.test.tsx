@@ -1,0 +1,40 @@
+// 앱을 켜는 순간의 이음새 (#8126): 언어를 준비하는 첫 로딩이 걷히는 바로 그 장에 앱의 바탕이 서 있어야 한다.
+//
+// `SafeAreaProvider` 는 여백을 모르면 네이티브가 재서 알려 줄 때까지 아무것도 그리지 않는다. 그 사이에는 네이티브 뿌리의 밝은 바탕
+// (`LaunchBackground`)이 비쳐, 어두운 테마를 고른 폰은 켤 때마다 어두운 첫 로딩과 밤하늘 사이에서 한 번 번쩍였다. jest.setup 의 가짜는 여백을 늘
+// 알고 있어서 이 틈이 보이지 않으므로, 여기서는 진짜 프로바이더를 세우고 네이티브가 아직 답하지 않은 순간을 잰다.
+import {act, cleanup, render, screen} from '@testing-library/react-native';
+import React from 'react';
+import {StyleSheet} from 'react-native';
+
+import '../src/boot/polyfills';
+import '../src/boot/coreHost';
+
+import App from '../App';
+import {darkPalette} from '../src/design/tokens';
+import {NON_SECRET_KEYS, nonSecretStore} from '../src/storage/kv';
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'),
+  // 기기에서는 네이티브 모듈이 앱을 켤 때 창에서 읽어 둔 값이다.
+  initialWindowMetrics: {insets: {top: 62, right: 0, bottom: 34, left: 0}, frame: {x: 0, y: 0, width: 402, height: 874}},
+}));
+
+// 저장된 세션을 읽는 동안에 멈춰 둔다: 여백을 아는 앱은 이때 이미 바탕을 칠하고 있다.
+jest.mock('../src/storage/secureSession', () => ({
+  ...jest.requireActual('../src/storage/secureSession'),
+  initSessionStore: () => new Promise(() => {}),
+}));
+
+afterEach(cleanup);
+
+it('첫 로딩이 걷히는 장에 앱의 바탕이 이미 서 있다', async () => {
+  nonSecretStore().set(NON_SECRET_KEYS.themeChoice, 'dark');
+  render(<App />);
+  expect(screen.getByTestId('locale-boot')).toBeTruthy();
+  for (let turn = 0; screen.queryByTestId('locale-boot'); turn += 1) {
+    if (turn > 50) throw new Error('첫 로딩이 걷히지 않는다');
+    await act(async () => {});
+  }
+  expect(StyleSheet.flatten(screen.getByTestId('booting').props.style)).toMatchObject({flex: 1, backgroundColor: darkPalette.bg});
+});

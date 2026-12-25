@@ -784,6 +784,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExpressionMutation'
+        '429':
+          description: '`report_limit_reached`: 20 reports in 24 hours, those of `createModerationReport` included (ADR-0241 D10).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/auth/login:
     post:
       tags: [auth]
@@ -1467,7 +1473,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "410":
-          description: Invite code expired or revoked.
+          description: >
+            Invite code expired or revoked. An invite whose maker may no longer
+            make it is a revoked one (ADR-0243 D3).
           content:
             application/json:
               schema:
@@ -1597,6 +1605,11 @@ paths:
         never stored and is not returned here. `include_revoked=true` (or
         `includeRevoked=true`) includes revoked rows. `limit` clamps to 1..200
         (default 50).
+
+        An invite is listed as it counts: one with the `admin` role is for one
+        person and seven days (`maxUses`, `expiresAtMs`), whatever its row says
+        (ADR-0243 D3). One that ended because its maker may no longer make it is
+        a revoked row whose `revocationReason` is `inviter_standing_lost`.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -1634,6 +1647,18 @@ paths:
         record is `sha256(raw)`. Examples and samples must never carry a live
         code.
 
+        An owner makes any invite. An admin makes every invite but one whose
+        `role` is `admin`: that is a 403 (ADR-0243 D3). An `admin` invite is for
+        one person and stands seven days at most; any other stands 30 days at
+        most. More than that is a 400. Nothing is written on a refusal.
+
+        An invite is its maker's. When they are suspended or removed, leave, or
+        lose the role that let them make it, what they may no longer make is
+        revoked in the same transaction, and stays revoked when they come back.
+
+        `locale` and `timeZone` say how the invite's card is to read. They are
+        kept with the invite, and nothing else of the request is.
+
         Guest invites are paused until invites can name the channels a guest
         may see (ADR-0128 D1, ADR-0219 GS-0): a request whose `role` is
         `guest` is refused with 400 and `error.code` `guest_invites_paused`,
@@ -1654,14 +1679,21 @@ paths:
               schema: {$ref: "#/components/schemas/CreateInviteResponse"}
         "400":
           description: >
-            Role, maxUses, or expiresAtMs rejected. A `guest` role answers
-            `error.code` `guest_invites_paused`.
+            Role, maxUses, expiresAtMs, locale, or timeZone rejected, or more
+            than the role allows. A `guest` role answers `error.code`
+            `guest_invites_paused`. More than the role allows answers
+            `admin_invite_one_person`, `admin_invite_expiry_too_far` or
+            `invite_expiry_too_far`; the other two `invite_locale_unknown` and
+            `invite_time_zone_unknown`. A role, maxUses or expiresAtMs no
+            invite may have answers no code.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Caller is not a workspace owner/admin.
+          description: >
+            Caller is not a workspace owner/admin, or is an admin asking for an
+            `admin` invite (`error.code` is `invite_owner_required`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -1674,7 +1706,8 @@ paths:
       description: >
         Swift `InviteRoutes.redeem`. Distinct from public `POST /v1/join`.
         Does not create a member. The request carries the raw code; the
-        response never echoes it.
+        response never echoes it. Whether the code can be used is judged as
+        the public join judges it.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -1819,9 +1852,15 @@ paths:
       operationId: regenerateWorkspaceInvite
       summary: Revoke the old code and mint a replacement (owner/admin).
       description: >
-        Copies role, maxUses, and metadata. Expiry resets to seven days. The
-        previous code is immediately invalid. The new raw code is returned
-        once; examples and samples must never carry a live code.
+        Copies the role, and maxUses as far as the role allows. Expiry resets
+        to seven days. The previous code is immediately invalid. The new raw
+        code is returned once; examples and samples must never carry a live
+        code.
+
+        The new invite is the caller's, who has to be able to make it: an admin
+        cannot replace an `admin` invite (403, ADR-0243 D3), and the old code is
+        left as it was. The card of the old invite is not copied. `locale` and
+        `timeZone` are this request's, and a request without a body has neither.
 
         The replacement carries the same role, so regenerating a `guest` code
         is refused like creating one (guest invites are paused, ADR-0128 D1 and
@@ -1831,6 +1870,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - $ref: "#/components/parameters/InviteId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegenerateInviteRequest"}
       responses:
         "201":
           description: Replacement invite plus the one-time raw code.
@@ -1838,13 +1882,18 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/CreateInviteResponse"}
         "400":
-          description: The code's role is `guest`; `error.code` is `guest_invites_paused`.
+          description: >
+            The code's role is `guest` (`error.code` is `guest_invites_paused`),
+            or locale or timeZone rejected (`invite_locale_unknown`,
+            `invite_time_zone_unknown`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Caller is not a workspace owner/admin.
+          description: >
+            Caller is not a workspace owner/admin, or is an admin replacing an
+            `admin` invite (`error.code` is `invite_owner_required`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -11767,6 +11816,125 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/moderation/reports/check:
+    post:
+      tags: [moderation]
+      operationId: checkModerationReport
+      summary: Would a report of this hide the caller's name?
+      description: >
+        ADR-0241 D2. Asked while the caller picks a reason, so that the sheet can say beforehand whether their name
+        goes along. Nothing is stored, and the answer does not say whether anybody could see the report. A target
+        `createModerationReport` refuses is refused here with the same status and the same body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CheckModerationReportRequest"}
+      responses:
+        "200":
+          description: Whether the name would be hidden, and nothing else.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CheckModerationReportResponse"}
+        "400":
+          description: Not a target of the shape above.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing target, a deleted one and one the caller cannot read now answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: "`report_target_is_yours`: the caller's own message, or the caller."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/reports:
+    post:
+      tags: [moderation]
+      operationId: createModerationReport
+      summary: Report a message or a member to the workspace's administrators.
+      description: >
+        ADR-0241 D1 · D2. A message the caller can read now, of any `type`, or a member on the caller's roster.
+        Administrators who may stand behind the target do not see the report, and nothing tells them there is one.
+        When the server cannot say who asked an agent for the reported thing, the reporter's name and note are kept
+        from everybody. Reporting the same target again while the report is open changes nothing and answers
+        `sent: true`, with the visibility of the open report. The answer never depends on reports by others.
+        A team expression is reported with `reportExpression`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateModerationReportRequest"}
+      responses:
+        "200":
+          description: >
+            Kept for the caller either way, so that the target can be hidden on their screens. `sent: false`: no
+            administrator may see it, and nothing but that line was stored.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CreateModerationReportResponse"}
+        "400":
+          description: An unknown word or field, a malformed id, or a note of more than 500 characters.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing target, a deleted one and one the caller cannot read now answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: "`report_target_is_yours`, or `report_note_needs_other`: a note came with a reason other than `other`."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "429":
+          description: >
+            `report_limit_reached`: 20 reports in 24 hours, 5 of them about the same person. Reports of team
+            expressions count towards the 20.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`. Nothing was stored.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/reports/mine:
+    get:
+      tags: [moderation]
+      operationId: listMyModerationReports
+      summary: What the caller reported, and how it went.
+      description: >
+        ADR-0241 D2 · D5. Newest first and complete: a client hides on every device what is listed here. The reason and
+        the note are not returned. Reports of team expressions are listed too.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The caller's own reports.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MyModerationReportsResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/agents/makers:
     get:

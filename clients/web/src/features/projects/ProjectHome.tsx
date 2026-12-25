@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { ChevronRight, Plus } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { localDay, nextMilestone, type Project } from "@momo/core/features/projects/model";
 import { holderNow } from "@momo/core/features/projects/steps";
 import { activeWork, countWork, progressOf, splitProposals, workStateOf } from "@momo/core/features/projects/work";
@@ -8,14 +8,14 @@ import { WORK_STATE_KEY } from "@momo/core/features/workItems/workState";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { Button } from "@/design/ui/button";
 import { ProgressBar } from "@/design/ui/group-head";
-import { Picker } from "@/design/ui/picker";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { UnderlineTabs } from "@/design/ui/underline-tabs";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { OpenRow } from "./OpenRow";
-import { CHANNEL_WORK_PATH, composeState, PEOPLE_PATH, projectPath } from "./paths";
+import { HomeHeadActions } from "./HomeHeadActions";
+import { PEOPLE_PATH, projectPath } from "./paths";
 import { flowsOf, type ProjectView } from "./useProjects";
 import { heldSteps, needsSteps, useWorkSteps, type StepsOf, type StepsRead } from "./useWorkSteps";
 import { holderAcross, useHolderName } from "./workWords";
@@ -213,7 +213,6 @@ export function ProjectHome({ views, archived, tab, person, ctx, picking, onPick
   notices: (read?: StepsRead) => ReactNode;
 }) {
   const formatMessage = useFormatMessage();
-  const navigate = useNavigate();
   const title = formatMessage("workItems.nav.title");
   // 쥔 쪽은 목록에 없어 필요한 줄만 따로 읽는다. 「한눈에」는 프로젝트마다 한 마디에 드는 하나뿐이고, 못 읽으면 이름 없이 선다.
   const items = views.flatMap((v) => v.work ?? []);
@@ -226,23 +225,7 @@ export function ProjectHome({ views, archived, tab, person, ctx, picking, onPick
           <SidebarDrawerToggle />
           <h1 className="me-auto min-w-0 truncate text-title font-bold text-ink">{title}</h1>
           <TryOnHeadSlot />
-          <Button asChild size="sm" variant="ghost" className="tap-target"><Link to={CHANNEL_WORK_PATH}>{formatMessage("workItems.project.channelWork")}</Link></Button>
-          {views.length === 0 ? null : <Button size="sm" variant="secondary" className="project-new tap-target" onClick={(e) => onCreate(e.currentTarget)}>{formatMessage("workItems.project.create")}</Button>}
-          {views.length === 0 ? null : <Picker
-            label={formatMessage("workItems.project.title")}
-            width="sm"
-            align="end"
-            open={picking}
-            onOpenChange={onPicking}
-            items={views.map(({ project }) => ({ id: project.id, label: project.name }))}
-            value={[]}
-            onPick={(id) => navigate(projectPath(id), { state: composeState })}
-            trigger={
-              <Button size="sm" aria-label={formatMessage("workItems.list.new")} className="project-new-work tap-target" aria-keyshortcuts="C">
-                <Plus aria-hidden="true" /><span>{formatMessage("workItems.list.new")}</span>
-              </Button>
-            }
-          />}
+          <HomeHeadActions projects={views.map(({ project }) => project)} picking={picking} onPicking={onPicking} onCreate={onCreate} />
         </div>
         {views.length === 0 ? null : <div className="work-head-tabs">
           <UnderlineTabs

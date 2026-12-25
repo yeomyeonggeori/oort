@@ -782,11 +782,13 @@ fn build_prompt(cfg: &MemoryConfig, level: &str, material: &Material) -> Vec<Cha
             let parts: Vec<String> = inputs
                 .iter()
                 .map(|input| {
+                    // Made of masked lines, unless it is older than what they are masked by.
+                    let body = momo_messaging::invite_link::mask_links(input.body.trim());
                     format!(
                         "- (seq {}–{}) {}",
                         input.from_seq,
                         input.to_seq,
-                        defang(&clip_chars(input.body.trim(), 3_000)).replace('\n', " / ")
+                        defang(&clip_chars(&body, 3_000)).replace('\n', " / ")
                     )
                 })
                 .collect();
@@ -2701,6 +2703,26 @@ mod tests {
         let user = &prompt[1].content;
         assert!(!user.contains("Ab3x") && !user.contains("Zq7k"), "{user}");
         assert!(user.contains("여기로 와요 ［초대 링크］"), "{user}");
+        // Every shape the app takes for a person's invite (ADR-0243 D12): these lines are what a summary is made
+        // of, and what is remembered of a conversation with it.
+        let shown = momo_test_support::shapes_shown_by(|body| {
+            transcript_line(&message(1, body, false), 2_000)
+        });
+        assert_eq!(shown, Vec::<String>::new());
+        // And so for a summary that was kept before the rule, when a day or a week is made of it.
+        let shown = momo_test_support::shapes_shown_by(|body| {
+            let kept = RollupInput {
+                id: Uuid::new_v4(),
+                level: "window".into(),
+                from_seq: 1,
+                to_seq: 2,
+                body: body.into(),
+            };
+            build_prompt(&cfg(), "day", &Material::Digests(vec![kept]))[1]
+                .content
+                .clone()
+        });
+        assert_eq!(shown, Vec::<String>::new());
         assert_eq!(
             user.matches("</대화>").count(),
             1,

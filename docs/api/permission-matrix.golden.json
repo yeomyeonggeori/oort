@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 118,
+    "rowCount": 119,
     "roleCount": 7,
-    "cellCount": 826
+    "cellCount": 833
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R122)",
+      "rowId": "rows[i].id (R01..R99 · R106..R125)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,10 +67,10 @@
     }
   ],
   "summary": {
-    "totalRows": 118,
+    "totalRows": 119,
     "roleCount": 7,
-    "totalCells": 826,
-    "verifiedRows": 17,
+    "totalCells": 833,
+    "verifiedRows": 18,
     "unverifiedRows": 101
   },
   "rows": [
@@ -2832,6 +2832,34 @@
       "status": "unverified",
       "ledger": {
         "ownerSlot": "#8191 후속 · 프로젝트 업무 줄의 일곱 역할 시험"
+      }
+    },
+    {
+      "id": "R125",
+      "section": "신고 (ADR-0241)",
+      "action": "글이나 멤버 신고하기",
+      "adrActionAndCondition": "글이나 멤버 신고하기 (지금 읽을 수 있는 남의 글 또는 내 명부에 보이는 남)",
+      "conditions": [
+        "앱의 온전한 사람 세션이어야 함(개발자 연결 · 에이전트 자격 · 좁은 토큰은 403)",
+        "글이면 신고하는 사람이 지금 읽을 수 있고 지우지 않은 글이어야 함(아니면 없는 글과 같은 404)",
+        "사람이나 에이전트면 신고하는 사람의 명부에 보이는 활성 멤버여야 함(아니면 없는 멤버와 같은 404. 게스트는 같은 채널의 멤버만)",
+        "내 글이나 나 자신이 아니어야 함(422)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r125_reporting_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/moderation/reports 와 …/check 실제 입구에서 사람 다섯 역할 ◐(읽을 수 있는 남의 글과 보이는 멤버 200, 앉지 않은 비공개 채널의 글 · 지운 글 · 없는 글 · 없는 멤버는 글자까지 같은 404, 내 글과 나 422, 게스트가 채널을 같이 쓰지 않는 멤버 404), 에이전트 자격 × 403, 공간 밖 설치 운영자 × 403, 거절된 요청이 남긴 줄 0건을 검증"
       }
     }
   ]

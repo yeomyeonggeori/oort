@@ -106,12 +106,12 @@ ys = [i // n for i, p in enumerate(px) if p[3] > 0]
 xs = [i % n for i, p in enumerate(px) if p[3] > 0]
 assert (n, min(xs), min(ys), max(xs), max(ys)) == (1024, 100, 100, 923, 923), (n, min(xs), min(ys), max(xs), max(ys))
 
-# 맥에서 고르는 아이콘(설정 › 모양): 독에 입히는 다섯은 앱 아이콘 512와 같은 자리에 앉고, 화면의 작은 그림은 여섯이다
+# 맥에서 고르는 아이콘(설정 › 모양): 독에 입히는 다섯은 앱 아이콘 512와 같은 자리에 앉고, 화면의 그림은 여섯이 두 크기다
 CHOICES = os.path.join(ICONS, "choices")
 THUMBS = os.path.join(root, "clients/web/src/assets/brand/app-icons")
 names = ["clear", "dark", "light", "ring", "ring2"]
 assert sorted(os.listdir(CHOICES)) == [f"mac-{k}.png" for k in names], sorted(os.listdir(CHOICES))
-assert sorted(os.listdir(THUMBS)) == sorted(f"app-icon-{k}.png" for k in names + ["night"]), sorted(os.listdir(THUMBS))
+assert sorted(os.listdir(THUMBS)) == sorted(f"app-icon-{k}{s}.png" for k in names + ["night"] for s in ("", "-256")), sorted(os.listdir(THUMBS))
 _, _, bundled = decode(read(ICONS, "icon.png"))
 seen = set()
 for k in names:
@@ -119,9 +119,9 @@ for k in names:
     assert (n, ct) == (512, 6) and all((p[3] > 0) == (q[3] > 0) for p, q in zip(px, bundled)), f"mac-{k}: 앱 아이콘과 타일 자리가 달라요"
     seen.add(tuple(px))
 assert len(seen) == len(names), "고르는 아이콘 가운데 같은 그림이 있어요"
-for k in names + ["night"]:
-    n, ct, px = decode(read(THUMBS, f"app-icon-{k}.png"))
-    assert (n, ct, px[0][3], px[n // 2][3]) == (108, 6, 0, 255), f"app-icon-{k}: {(n, ct, px[0], px[n // 2])}"
+for name, size in [(k + s, z) for k in names + ["night"] for s, z in (("", 108), ("-256", 256))]:
+    n, ct, px = decode(read(THUMBS, f"app-icon-{name}.png"))
+    assert (n, ct, px[0][3], px[n // 2][3]) == (size, 6, 0, 255), f"app-icon-{name}: {(n, ct, px[0], px[n // 2])}"
 
 # 폰: 보통은 알파 없음, 어둡게는 모서리가 투명, 색조는 회색
 n, ct, px = decode(read(IOS, "AppIcon-1024.png"))

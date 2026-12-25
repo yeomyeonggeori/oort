@@ -7,7 +7,9 @@
 | 프로젝트의 업무 | 그 프로젝트 하나로 좁힌 연결 | 가져오기 → PR → 넘기기 |
 | 채널의 업무 | 프로젝트로 좁히지 않은 연결 | 시작 → 단계 → PR → 끝 |
 
-계약은 [ADR-0222](../adr/0222-work-ledger-and-orchestrator-view.md) 증보 2026-12-22 K5와 [ADR-0236](../adr/0236-projects-and-work-flow.md) D8 · D9예요.
+두 길 모두, 세션이 사람에게 묻고 멈추기 전에는 무엇을 기다리는지 한 줄을 남겨요.
+
+계약은 [ADR-0222](../adr/0222-work-ledger-and-orchestrator-view.md) 증보 2026-12-22 K5 · 증보 2026-12-25와 [ADR-0236](../adr/0236-projects-and-work-flow.md) D8 · D9예요.
 
 ## 1. 연결 (컴퓨터마다 한 번)
 
@@ -46,10 +48,11 @@ cat <oort 저장소>/adapters/oort-plugin/work-guide.md >> AGENTS.md
 | 때 | MCP 도구 | 명령줄 |
 |---|---|---|
 | 시작 | `oort_me_work_take` | `oort work take [번호]` |
+| 사람에게 묻고 멈추기 전 | `oort_me_work_report` | `oort work report <번호> "기다리는 것 한 줄"` |
 | PR을 엶 | `oort_me_work_link` | `oort work link <번호> <주소>` |
 | 끝 | `oort_me_work_hand_off` | `oort work hand-off <번호> --done "한 일"` |
 
-한 단계가 길어서 사이에 알릴 것이 있을 때만 `oort_me_work_report`로 한 줄 남겨요. 예정 ↔ 진행 중은 단계가 정해서 `oort_me_work_start`는 거절돼요.
+그 밖에는 한 단계가 길어서 사이에 알릴 것이 있을 때만 `oort_me_work_report`로 한 줄 남겨요. 예정 ↔ 진행 중은 단계가 정해서 `oort_me_work_start`는 거절돼요.
 
 **채널의 업무**
 
@@ -57,6 +60,7 @@ cat <oort 저장소>/adapters/oort-plugin/work-guide.md >> AGENTS.md
 |---|---|---|
 | 시작 | `oort_me_work_start` | `oort work start <번호>` |
 | 단계 하나가 끝남 | `oort_me_work_report` | `oort work report <번호> "한 줄"` |
+| 사람에게 묻고 멈추기 전 | `oort_me_work_report` | `oort work report <번호> "기다리는 것 한 줄"` |
 | PR을 엶 | `oort_me_work_link` | `oort work link <번호> <주소>` |
 | 끝 | `oort_me_work_report` | `oort work report <번호> "한 줄"` |
 

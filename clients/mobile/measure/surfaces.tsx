@@ -214,6 +214,7 @@ import {PullHold} from './pullHold';
 import {PullRefreshSurface} from './pullRefresh';
 import {BubbleFlowSurface} from './bubbleFlow';
 import {DmConversationSurface} from './dmConversation';
+import {EntryWelcomeSurface} from './entryWelcome';
 import {SideLayoutSurface} from './sideLayout';
 import {JumpSeekSurface} from './jumpSeek';
 import {BubbleSurface} from './bubbleConv';
@@ -2409,6 +2410,15 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   // N3 (#3595): 작업 상세의 「대화」 모드. 배송되는 말풍선·입력창을 고정 데이터로 세운다.
   if (name.startsWith('work-chat')) {
     return <WorkChatSurface which={name.slice('work-chat'.length).replace(/^-/, '')} />;
+  }
+  // #8126: 폰 첫 화면. 끝의 `-en` 으로 영어.
+  if (name === 'entry' || name.startsWith('entry-')) {
+    const english = name.endsWith('-en');
+    return (
+      <MobileLocaleProvider createController={english ? releaseNotesEn : releaseNotesKo}>
+        <EntryWelcomeSurface which={name.slice('entry-'.length, english ? -'-en'.length : undefined)} />
+      </MobileLocaleProvider>
+    );
   }
   // #6785: 폰 끝 장(P3)과 첫 화면 카드(P4).
   if (name.startsWith('phone-finish')) {

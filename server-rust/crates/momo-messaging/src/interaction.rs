@@ -55,6 +55,7 @@ use crate::channel_restriction::ChannelRestriction;
 use crate::identity::is_channel_member;
 use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
 use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
+use crate::server_mark::written_by_the_server;
 
 /// How a `message.edited` realtime frame handles `message_ref` stubs
 /// (ADR-0226 addendum 2026-12-05, #6366).
@@ -828,6 +829,12 @@ pub struct StreamEdit {
     /// Only meaningful together with `is_final` (ignored otherwise). The message route and
     /// every other writer say `false`, and nothing on the wire can ask for it.
     pub provisional: bool,
+    /// ADR-0241 D2 (#8175) — the write came over REST, where whoever holds one of the agent's keys may send it. The
+    /// message route says `true`; the worker, which writes the answer its run gave, says `false`.
+    ///
+    /// It matters for a line the server wrote ([`crate::server_mark`]): its `run_id` is believed, and these words are
+    /// not that run's. An adapter's own streamed line has no such mark and grows over REST as it always did.
+    pub over_rest: bool,
 }
 
 /// What [`stream_message_body_in_tx`] did.
@@ -1046,14 +1053,21 @@ pub async fn emit_message_edited_in_tx(
 ///
 /// * **No `seq`.** Same as every other interaction (module docs, point 1). A
 ///   growing answer must not look like 17 unread messages to a read cursor.
-/// * **No `state = 'edited'`, no `edited_at`.** This is the one place this
-///   function deliberately parts from [`edit_message_in_tx`]. "수정됨" is a claim
+/// * **No `state = 'edited'`, and no `edited_at` while the answer is still arriving.**
+///   This is the one place this function deliberately parts from
+///   [`edit_message_in_tx`]. "수정됨" is a claim
 ///   that a human revised what they had already said; an answer arriving is not a
 ///   revision of itself. Stamping it would put the badge on every streamed
 ///   message from its first slice and never take it off — and it would also
 ///   destroy the consumer's only way to tell a stream frame from a real edit
 ///   (see `RealtimeSubscriptionDriver`, which drops a stale stream frame and must
 ///   never drop a human's edit).
+/// * **`edited_at` once the words are not the run's** (ADR-0241 D2, #8175): the message is no
+///   longer waiting for its end (a stream that already closed, or a message that never was
+///   one), or the server wrote it and this write came over REST ([`StreamEdit::over_rest`]) —
+///   then even while the answer grows, because the worker leaves a closed line alone and such
+///   words would stand as the run's. Whoever asks "who had this written" must be able to see
+///   that it changed. `state` stays `sent`: the badge reads `state`.
 /// * **No append.** `body` is **absolute** — the whole text so far, every time.
 ///   The writer owns the accumulator. An append contract would double-write on
 ///   any retry, and the measured adapter retries without a stable key.
@@ -1085,7 +1099,7 @@ pub async fn emit_message_edited_in_tx(
 ///
 /// `state` and `edited_at` stay untouched here too, for the same reason the
 /// growing slices leave them alone: the arrival of a stop is no more a revision
-/// than the arrival of an answer.
+/// than the arrival of an answer. (A second close of an answer that already ended is.)
 ///
 /// ## The close is also a push candidate (ADR-0204 증보 1 D8-a, #3987)
 ///
@@ -1182,9 +1196,17 @@ pub async fn stream_message_body_in_tx(
     // object replaces the stored one, which is why every slice re-states `rev`
     // and `streaming` rather than patching them individually.
     let patch = json!({ STREAM_PROPS_KEY: stream_props });
+    // Decided from the line as it stood before this write.
+    let not_the_words_of_the_run = !stream_awaits_its_end(&stored_props)
+        || (edit.over_rest && written_by_the_server(&stored_props));
+    let edit_clock = if not_the_words_of_the_run {
+        ", edited_at = clock_timestamp()"
+    } else {
+        ""
+    };
     let sql = format!(
         "UPDATE message \
-            SET body = $2, props = COALESCE(props, '{{}}'::jsonb) || $3 \
+            SET body = $2, props = COALESCE(props, '{{}}'::jsonb) || $3{edit_clock} \
           WHERE id = $1 \
         RETURNING {INTERACTION_COLS}"
     );
@@ -2006,6 +2028,7 @@ mod tests {
                 is_final,
                 outcome,
                 provisional,
+                over_rest: false,
             };
 
         for (name, state, ends) in [

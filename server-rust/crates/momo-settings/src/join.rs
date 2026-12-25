@@ -49,8 +49,14 @@
 //! of those checks — same order, same statuses, same wording — but runs them all
 //! inside the single tenant transaction, ahead of the first write. That closes
 //! the window between the pre-check and the transaction, and it is why the
-//! invite row is read `FOR UPDATE` in the *first* statement instead of being
-//! resolved once unlocked and locked again by id.
+//! invite row is locked before anything is asked of it.
+//!
+//! ## Whether the code can be used is not decided here
+//!
+//! [`crate::invite_rules`] decides it, for this door and every other (ADR-0243 D3).
+//! What is here is what the answer is called on this door ([`JoinRejection`]): an
+//! invite whose maker lost the standing to make it is a revoked one, with no reason
+//! of its own.
 //!
 //! **Every refusal rolls the transaction back.** They are [`JoinError::Rejected`],
 //! not the `Ok(Err(_))` shape the settings routes use — that shape commits, which
@@ -161,9 +167,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::invite::{
-    invite_role_paused, read_invite, InviteCode, GUEST_INVITES_PAUSED_CODE,
-    GUEST_INVITES_PAUSED_MESSAGE,
+    read_invite, InviteCode, GUEST_INVITES_PAUSED_CODE, GUEST_INVITES_PAUSED_MESSAGE,
 };
+use crate::invite_rules::{hold_live_invite, spend_invite, InviteEnd, InviteKey, InviteUnusable};
 use crate::workspace::try_share_membership_state;
 
 // ---------------------------------------------------------------------------
@@ -652,14 +658,14 @@ pub struct JoinOutcome {
 /// [`resolve_invite_workspace`] returned. Every refusal is an `Err`, so the
 /// caller's transaction rolls back on all of them.
 ///
-/// Order is Swift's, with two deliberate insertions (3b, #4625, and 2b, the paused
-/// role), and the order is the contract — a caller reading the response cannot tell
-/// a "banned" refusal from an "expired" one unless they are evaluated in the same
-/// sequence on both servers. What the 3b insertion fixes is *where the account is
-/// first discussed*: the invite's own state and the ban come first (neither says
-/// anything about an account), then the existing-account gate, then every check
-/// that does. The 2b refusal is judged on the code alone and comes before all of
-/// them that concern the caller.
+/// Order is Swift's, with one deliberate insertion (3b, #4625), and the order is the
+/// contract — a caller reading the response cannot tell a "banned" refusal from an
+/// "expired" one unless they are evaluated in the same sequence on both servers.
+/// What the 3b insertion fixes is *where the account is first discussed*: the
+/// invite's own state and the ban come first (neither says anything about an
+/// account), then the existing-account gate, then every check that does. The
+/// invite's state is judged on the code alone and comes before all of them that
+/// concern the caller.
 ///
 /// `guess_budget` is how the transport layer limits password guesses (see
 /// [`PasswordGuessBudget`]); it is a required argument, with no unbudgeted default.
@@ -683,60 +689,22 @@ pub async fn redeem_invite_in_tx(
         return Err(JoinRejection::MembershipBusy.into());
     }
 
-    // 1) Resolve AND lock in one statement. Swift resolves unlocked
-    //    (`findInvite` :216-267) and re-reads `FOR UPDATE` by id inside the
-    //    transaction (`lockInvite` :333-359); one locked read by `code_hash`
-    //    (UNIQUE, migration 003) reaches the same row with no window in between.
-    let locked: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
-        "SELECT i.id, \
-                i.workspace_id, \
-                i.role::text, \
-                CASE \
-                  WHEN i.role::text = 'owner' THEN 'role_escalation' \
-                  WHEN i.revoked_at IS NOT NULL THEN 'revoked' \
-                  WHEN i.expires_at <= now() THEN 'expired' \
-                  WHEN i.used_count >= i.max_uses THEN 'exhausted' \
-                  ELSE 'valid' \
-                END \
-           FROM invite_code i \
-          WHERE i.code_hash = momo_invite_code_hash($1) \
-          LIMIT 1 \
-            FOR UPDATE",
-    )
-    .bind(code)
-    .fetch_optional(&mut *conn)
-    .await?;
-
-    // No row is 404 and so is a row belonging to someone else. The second case
-    // is unreachable through the definer lookup (it returns the invite's own
-    // workspace) and is checked anyway: this is the assertion that the GUC the
-    // transaction runs under is the invite's tenant, and it costs one comparison.
-    let Some((invite_id, invite_workspace_id, invite_role, status)) = locked else {
-        return Err(JoinRejection::InviteInvalid.into());
-    };
-    if invite_workspace_id != workspace_id {
-        return Err(JoinRejection::InviteInvalid.into());
-    }
-    reject_invite_status(&status)?;
-
-    // 2) Belt and braces on the role (Swift `assertPublicJoinRole` :815-819).
-    //    The status CASE above already refuses `owner`; this refuses anything
-    //    that is not one of the three publicly joinable roles, so a future
-    //    `membership_role` value cannot become self-service by default.
-    if !matches!(invite_role.as_str(), "admin" | "member" | "guest") {
-        return Err(JoinRejection::RoleNotPubliclyJoinable.into());
-    }
-
-    // 2b) A paused role (guest invites, until channel-scoped invites exist —
-    //     ADR-0128 D1, ADR-0219 GS-0) is refused on the code alone. It sits ahead of
-    //     the ban check (3) and the existing-account gate (3b) on purpose: the
-    //     answer then cannot depend on whether the address has an account, and a
-    //     code that is always refused never spends a password guess or says
-    //     anything about an account (#4625). A code that is already dead was
-    //     answered above (expired, revoked, exhausted) and keeps that answer.
-    if invite_role_paused(&invite_role) {
-        return Err(JoinRejection::GuestInvitesPaused.into());
-    }
+    // 1) Lock the invite and ask whether it can be used. No such code is 404 and so
+    //    is a code of another workspace. The second case is unreachable through the
+    //    definer lookup (it returns the invite's own workspace) and is asked anyway.
+    //
+    // 2) Everything about the code itself is answered here, on the code alone: ahead
+    //    of the ban check (3) and the existing-account gate (3b) on purpose. The
+    //    answer then cannot depend on whether the address has an account, and a code
+    //    that is always refused never spends a password guess or says anything about
+    //    an account (#4625). That includes a paused role (guest invites, until
+    //    channel-scoped invites exist — ADR-0128 D1, ADR-0219 GS-0); a code that is
+    //    dead already keeps the answer of its end.
+    let live = hold_live_invite(conn, workspace_id, InviteKey::Code(code))
+        .await?
+        .map_err(refusal_of)?;
+    let invite_id = live.life().id;
+    let invite_role = live.life().role.clone();
 
     // 3) Bans, by email OR handle (Swift `requireNotBanned` :533-552).
     if is_banned(conn, &values.email, values.handle()).await? {
@@ -805,48 +773,12 @@ pub async fn redeem_invite_in_tx(
         return Err(JoinRejection::NoPublicChannels.into());
     }
 
-    // 9) Spend the code. The guarded UPDATE is the authoritative exhaustion
-    //    check — the row is locked, so exactly one concurrent join can be the
-    //    one that takes the last use (Swift `incrementInviteUsage` :603-625).
-    let spent = sqlx::query(
-        "UPDATE invite_code \
-            SET used_count = used_count + 1, \
-                last_used_at = now(), \
-                updated_at = now() \
-          WHERE id = $1 \
-            AND revoked_at IS NULL \
-            AND expires_at > now() \
-            AND used_count < max_uses",
-    )
-    .bind(invite_id)
-    .execute(&mut *conn)
-    .await?
-    .rows_affected();
-    if spent == 0 {
-        return Err(JoinRejection::InviteExhausted.into());
-    }
-
-    // 10) The durable record of who spent it. The address is folded here for the
-    //     same reason the four pre-flight reads fold theirs (#1248): this is the
-    //     one write that took `values.email` verbatim, so a caller that skipped
-    //     `normalized_join_email` left an audit row spelled differently from the
-    //     `human` row the same join created or reused — the redemption history
-    //     and the account it belongs to would disagree about who joined.
-    let redemption_id: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO invite_code_redemption \
-           (workspace_id, invite_code_id, member_id, email, user_agent) \
-         VALUES ($1, $2, $3, lower(btrim($4)), $5) \
-         ON CONFLICT (invite_code_id, member_id) DO NOTHING \
-         RETURNING id",
-    )
-    .bind(workspace_id)
-    .bind(invite_id)
-    .bind(member.id)
-    .bind(&values.email)
-    .bind(user_agent)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(redemption_id) = redemption_id else {
+    // 9, 10) Spend the code and record who spent it. The row has been locked since it
+    //    was judged, so exactly one concurrent join can be the one that takes the last
+    //    use: the others wait at (1) and find it used up.
+    let Some(redemption_id) =
+        spend_invite(conn, live, member.id, Some(&values.email), user_agent).await?
+    else {
         return Err(JoinRejection::AlreadyRedeemed.into());
     };
 
@@ -867,15 +799,23 @@ pub async fn redeem_invite_in_tx(
     })
 }
 
-/// Swift `throwIfInviteStatusFailed` (:821-836).
-fn reject_invite_status(status: &str) -> Result<(), JoinRejection> {
-    match status {
-        "valid" => Ok(()),
-        "expired" => Err(JoinRejection::InviteExpired),
-        "revoked" => Err(JoinRejection::InviteRevoked),
-        "exhausted" => Err(JoinRejection::InviteExhausted),
-        "role_escalation" => Err(JoinRejection::RoleNotPubliclyJoinable),
-        _ => Err(JoinRejection::InviteInvalid),
+/// What this door calls an invite that cannot be used (Swift
+/// `throwIfInviteStatusFailed` :821-836). Whoever asks holds the code, so each end
+/// has its own answer — but for the two that say nothing more than another one does:
+/// a workspace that is gone is a code that is not there, and an invite whose maker
+/// lost the standing to make it is a revoked one (ADR-0243 D3).
+fn refusal_of(unusable: InviteUnusable) -> JoinRejection {
+    match unusable {
+        InviteUnusable::Unknown | InviteUnusable::Ended(InviteEnd::WorkspaceGone) => {
+            JoinRejection::InviteInvalid
+        }
+        InviteUnusable::Ended(InviteEnd::RoleNotJoinable) => JoinRejection::RoleNotPubliclyJoinable,
+        InviteUnusable::Ended(InviteEnd::Revoked | InviteEnd::MakerLostStanding) => {
+            JoinRejection::InviteRevoked
+        }
+        InviteUnusable::Ended(InviteEnd::Expired) => JoinRejection::InviteExpired,
+        InviteUnusable::Ended(InviteEnd::Exhausted) => JoinRejection::InviteExhausted,
+        InviteUnusable::Ended(InviteEnd::RolePaused) => JoinRejection::GuestInvitesPaused,
     }
 }
 
@@ -1548,16 +1488,25 @@ mod tests {
     /// The status table is the contract a client retries (or stops retrying) on.
     #[test]
     fn the_invite_status_table_matches_swift() {
-        assert_eq!(reject_invite_status("valid"), Ok(()));
-        for (status, expected) in [
-            ("expired", JoinRejection::InviteExpired),
-            ("revoked", JoinRejection::InviteRevoked),
-            ("exhausted", JoinRejection::InviteExhausted),
-            ("role_escalation", JoinRejection::RoleNotPubliclyJoinable),
-            ("something-new", JoinRejection::InviteInvalid),
+        for (end, expected) in [
+            (InviteEnd::Expired, JoinRejection::InviteExpired),
+            (InviteEnd::Revoked, JoinRejection::InviteRevoked),
+            // No reason of its own: what a holder of the code is told is a revoked invite.
+            (InviteEnd::MakerLostStanding, JoinRejection::InviteRevoked),
+            (InviteEnd::Exhausted, JoinRejection::InviteExhausted),
+            (
+                InviteEnd::RoleNotJoinable,
+                JoinRejection::RoleNotPubliclyJoinable,
+            ),
+            (InviteEnd::RolePaused, JoinRejection::GuestInvitesPaused),
+            (InviteEnd::WorkspaceGone, JoinRejection::InviteInvalid),
         ] {
-            assert_eq!(reject_invite_status(status), Err(expected), "{status}");
+            assert_eq!(refusal_of(InviteUnusable::Ended(end)), expected, "{end:?}");
         }
+        assert_eq!(
+            refusal_of(InviteUnusable::Unknown),
+            JoinRejection::InviteInvalid
+        );
     }
 
     #[test]

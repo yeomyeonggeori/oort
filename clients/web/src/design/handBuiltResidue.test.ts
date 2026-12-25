@@ -40,6 +40,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/agentHub": { button: 4, input: 2, textarea: 2 },
   "features/agents": { button: 9 },
   "features/aiHub": { button: 3, input: 1, dialogPad: 3 },
+  // features/appIcon: #8158. button = 고르는 줄 끝의 「만들기」(이웃한 그림 라디오와 같은 칸: 위에 그림, 아래에 이름. 공용 Button의 알약이
+  // 설 자리가 아니다). textarea = 부탁하는 글(에이전트 고르는 단추와 한 상자를 쓰는 여러 줄 칸, 공용 여러 줄 부품이 아직 없다).
+  "features/appIcon": { button: 1, textarea: 1 },
   "features/attachments": { button: 4, input: 1 },
   "features/auth": { button: 4 },
   "features/channels": { button: 2, input: 1, dialogPad: 1 },

@@ -1488,16 +1488,107 @@ export const catalog: MessageCatalog = {
       "value": "Style d'aperçu des liens"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "Agent à solliciter : "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "Demander"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "Redemander"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "Demandé"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’envoyer la demande. Vérifiez votre connexion et réessayez."
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "Icône de l’app modifiée"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "Proposition "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "Icônes proposées"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "Translucide"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "Icône actuelle"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "Sombre"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "Dessin en cours"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "Dessiné par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1512,10 +1603,85 @@ export const catalog: MessageCatalog = {
       "value": "Clair"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "Mon icône "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "Créer"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "Impossible de lui demander ici"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "On ne sait pas encore s’il peut dessiner"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "Confie la demande à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "Dessine des images"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "Créer une icône de l’app"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "Ciel nocturne"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "Terminé sans réponse"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "Aucun agent ne peut dessiner"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "Aucune image reçue"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "Quelque chose à changer ?"
     }
   ],
   "settings.appIcon.ring": [
@@ -1530,10 +1696,120 @@ export const catalog: MessageCatalog = {
       "value": "Anneau bicolore"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "Ce Mac uniquement"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "Icône de l’app"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "Retour à "
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ciel nocturne"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Clair"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sombre"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anneau"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anneau bicolore"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Translucide"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "l’icône précédente"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "Utiliser cette icône"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "Réutiliser"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "Choisir cette icône"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "À quoi doit-elle ressembler ?"
     }
   ],
   "settings.bubble.adjustedNotice": [

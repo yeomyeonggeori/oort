@@ -17,10 +17,11 @@ use uuid::Uuid;
 /// How long a picture counts as recent.
 pub const DRAWING_FRESH_DAYS: i32 = 30;
 
-/// Are app icon candidates made at all (ADR-0240 D3)? **Off**: the four come from one drawing cut in four, and that is
-/// turned on when the owner has seen what a real Hermes makes of it. Off, the send route refuses the request, the worker
-/// neither offers nor runs the kind and `GET …/agents/makers` does not know the purpose.
-pub const APP_ICONS_READY: bool = false;
+/// Are app icon candidates made at all (ADR-0240 D3)? **On** since the owner saw ten sheets drawn with its instruction.
+/// Off, the send route refuses the request, the worker neither offers nor runs the kind and `GET …/agents/makers` does
+/// not know the purpose. The `hermes` notice says what an icon request hands on, so the two move together (a test in
+/// `team_ai_roles` holds them).
+pub const APP_ICONS_READY: bool = true;
 
 /// What the picture was asked for. The doors differ, so one that worked says nothing about the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
