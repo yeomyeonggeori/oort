@@ -1025,7 +1025,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "El avance que deja una herramienta de programación mientras trabaja ahora se ve en el trabajo."
+      "value": "En la web y el escritorio, el avance que deja una herramienta de programación ahora se ve en el trabajo."
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "Al aplicar un aspecto sugerido por cometto, la tarjeta se pliega en una línea y puedes deshacerlo ahí mismo."
+      "value": "En la web y el escritorio, al aplicar un aspecto de cometto la tarjeta se pliega y puedes deshacerlo ahí mismo."
     }
   ],
   "releaseNotes.v0152.settingsLine2": [

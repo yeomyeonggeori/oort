@@ -2675,7 +2675,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "코딩 도구가 일하면서 남긴 진행 상황을 업무에서 볼 수 있어요."
+      "value": "웹과 데스크탑의 업무에서 코딩 도구가 일하면서 남긴 진행 상황을 볼 수 있어요."
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -2795,7 +2795,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "코메토가 권한 꾸미기를 적용하면 카드가 한 줄로 접히고, 그 자리에서 되돌릴 수 있어요."
+      "value": "웹과 데스크탑에서 코메토가 권한 꾸미기를 적용하면 카드가 한 줄로 접히고, 그 자리에서 되돌릴 수 있어요."
     }
   ],
   "releaseNotes.v0152.settingsLine2": [

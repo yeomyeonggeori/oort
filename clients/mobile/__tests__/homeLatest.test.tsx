@@ -1,15 +1,18 @@
 import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
 import {centrifugoChannelName, type MessageNewEvent} from '@momo/core/lib/realtimeEvents';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, renderHook, screen, waitFor, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import {Dimensions, FlatList} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {FixedScheme} from '../src/design/theme';
 import {darkPalette, homeLook, lightPalette} from '../src/design/tokens';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
+import {AppRunsCard} from '../src/features/appRuns/AppRunsCard';
+import {AppUpdateBanner} from '../src/features/appUpdate/AppUpdateBanner';
 import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
 import {homeColumns, homeRowHeight, listenOrder} from '../src/features/home/latest/homeColumns';
@@ -462,6 +465,22 @@ describe('꾹 누른 메뉴와 되돌리기 줄', () => {
     expect(await screen.findByTestId('channel-sheet-pin')).toBeTruthy();
     await settle(2_000);
     expect(state.calls.filter(call => call.method === 'PUT')).toHaveLength(0);
+  });
+
+  it('밤에는 답할 것 카드가 한 단 밝은 면이다', async () => {
+    launch(world({approvals: [approval('ap-1')]}), {}, undefined, true);
+    await answered();
+    expect(flatOf(await screen.findByTestId('home-waiting')).backgroundColor).toBe(homeLook(darkPalette).lift);
+  });
+
+  it('밤에는 그 아래 서는 두 카드(앱이 꺼진 횟수 · 새 버전)도 같은 면이다', () => {
+    render(
+      <FixedScheme scheme="dark">
+        <AppRunsCard off={false} onOff={() => undefined} onOk={() => undefined} />
+        <AppUpdateBanner offer={{version: '0.1.53', latestBuild: 3130, currentBuild: 3120, testflight: true}} onPress={() => undefined} testID="banner" flush />
+      </FixedScheme>,
+    );
+    for (const card of ['home-app-runs', 'banner']) expect(flatOf(screen.getByTestId(card, HIDDEN)).backgroundColor).toBe(homeLook(darkPalette).lift);
   });
 
   it('밤에는 사진 없는 얼굴이 배경보다, 메뉴가 누른 줄보다 한 단 밝다', async () => {

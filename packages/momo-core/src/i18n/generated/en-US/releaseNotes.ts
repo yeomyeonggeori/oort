@@ -2675,7 +2675,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "Progress that a coding tool leaves while it works now shows in the work item."
+      "value": "On the web and desktop, progress that a coding tool leaves while it works now shows in the work item."
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -2795,7 +2795,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "When you apply a look that cometto suggests, the card folds into one line and you can undo it there."
+      "value": "On the web and desktop, a look that cometto suggests folds into one line once applied, and you can undo it there."
     }
   ],
   "releaseNotes.v0152.settingsLine2": [

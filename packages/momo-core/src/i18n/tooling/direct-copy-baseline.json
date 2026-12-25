@@ -732,6 +732,7 @@
     "clients/mobile/src/shell/AiSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/AppShell.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/AskMacSheet.tsx": {"ko": 0, "en": 0},
+    "clients/mobile/src/shell/DelegateWorkSheet.tsx": {"ko": 38, "en": 0},
     "clients/mobile/src/shell/NewChannelSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/NewMessageSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/ShellChrome.tsx": {"ko": 0, "en": 0},

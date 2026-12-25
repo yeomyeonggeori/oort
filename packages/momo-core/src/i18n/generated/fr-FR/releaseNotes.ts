@@ -1025,7 +1025,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "La progression laissée par un outil de code pendant son travail s’affiche maintenant dans le travail."
+      "value": "Sur le web et l’ordinateur, la progression laissée par un outil de code s’affiche maintenant dans le travail."
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "Quand vous appliquez un style proposé par cometto, la carte se replie sur une ligne et vous pouvez l’annuler sur place."
+      "value": "Sur le web et l’ordinateur, un style proposé par cometto se replie une fois appliqué et s’annule sur place."
     }
   ],
   "releaseNotes.v0152.settingsLine2": [

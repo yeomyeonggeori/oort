@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Animated, Image, StyleSheet, Text, View, type LayoutChangeEvent} from 'react-native';
+import {Animated, Image, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../../../design/atoms';
 import {CONV_ICONS} from '../../../design/icons';
@@ -15,6 +15,8 @@ import type {HomePanes} from './useHomePanes';
 // 홈의 머리 가운데 (#8126, 확정 시안 phone-home-3): 위에는 워크스페이스 이름, 아래에는 두 칸의 제목. 로고와 내 얼굴은 화면이 양옆에 세운다.
 
 const TITLE = {people: 'mobile.home.people', rooms: 'mobile.home.channels'} as const;
+type Widths = Partial<Record<HomePaneKey, number>>;
+const countText = (count: number) => (count > 99 ? '99+' : String(count));
 
 export function HomeHead({name, spokenName, panes, unread}: {
   name: string;
@@ -25,16 +27,19 @@ export function HomeHead({name, spokenName, panes, unread}: {
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  // 두 제목은 늘 같은 크기로 한 줄에 선다. 긴 언어나 좁은 화면에서 모자란 만큼만 같이 줄인다 — 수가 섰다 사라져도 크기가 출렁이지 않게
-  // 수의 자리는 늘 비워 두고 센다.
+  // 두 제목은 늘 같은 크기로 한 줄에 선다. 긴 언어 · 좁은 화면 · 큰 글자에서 모자란 만큼만 같이 줄인다. 수가 섰다 사라져도, 칸을 바꿔도 크기가
+  // 출렁이지 않게 두 칸의 수 가운데 넓은 쪽의 자리를 늘 비워 둔다. 잰 폭에는 글자 배율이 걸려 있고 글자 크기에는 걸리기 전이라, 바닥도 배율을 벗긴다.
+  const scale = Math.min(useWindowDimensions().fontScale, BAR_CONTROL_MAX_SCALE);
   const [room, setRoom] = useState(0);
-  const [words, setWords] = useState<Partial<Record<HomePaneKey, number>>>({});
+  const [words, setWords] = useState<Widths>({});
+  const [counts, setCounts] = useState<Widths>({});
   const natural = HOME_PANES.reduce((sum, key) => sum + (words[key] ?? 0), 0);
-  const free = room - HOME_PANE.titleGap - HOME_PANE.titleCountGap - HOME_PANE.count;
-  const fontSize = room > 0 && natural > free ? Math.max(font.body, Math.floor((HOME_PANE.title * free * 2) / natural) / 2) : HOME_PANE.title;
-  const measure = (key: HomePaneKey) => (event: LayoutChangeEvent) => {
+  const beside = Math.max(HOME_PANE.count, ...HOME_PANES.map(key => counts[key] ?? 0));
+  const free = room - HOME_PANE.titleGap - HOME_PANE.titleCountGap - beside;
+  const fontSize = room > 0 && natural > free ? Math.max(font.meta / scale, Math.floor((HOME_PANE.title * free * 2) / natural) / 2) : HOME_PANE.title;
+  const measure = (set: typeof setWords, key: HomePaneKey) => (event: LayoutChangeEvent) => {
     const {width} = event.nativeEvent.layout;
-    setWords(known => (known[key] === width ? known : {...known, [key]: width}));
+    set(known => (known[key] === width ? known : {...known, [key]: width}));
   };
   return (
     <View style={styles.head} onLayout={event => setRoom(event.nativeEvent.layout.width)}>
@@ -77,16 +82,21 @@ export function HomeHead({name, spokenName, panes, unread}: {
                   {label}
                 </Animated.Text>
               </View>
-              {count > 0 ? <HomeCount text={count > 99 ? '99+' : String(count)} testID={`home-pane-count-${key}`} /> : null}
+              {count > 0 ? <HomeCount text={countText(count)} testID={`home-pane-count-${key}`} /> : null}
             </LiftedPressable>
           );
         })}
       </View>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.ruler}>
         {HOME_PANES.map(key => (
-          <Text key={key} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} onLayout={measure(key)} style={[styles.word, styles.wordRuled]}>
-            {formatMessage(TITLE[key])}
-          </Text>
+          <React.Fragment key={key}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} onLayout={measure(setWords, key)} style={[styles.word, styles.wordRuled]}>
+              {formatMessage(TITLE[key])}
+            </Text>
+            <View onLayout={measure(setCounts, key)} style={styles.wordRuled} testID={`home-pane-count-room-${key}`}>
+              <HomeCount text={countText(Math.max(1, unread[key]))} testID={`home-pane-count-ruler-${key}`} />
+            </View>
+          </React.Fragment>
         ))}
       </View>
     </View>
