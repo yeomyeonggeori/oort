@@ -78,6 +78,7 @@ import { OnlineRollCall } from "@/features/presence/OnlineRollCall";
 import { LegacyAgentPortCleanup } from "@/features/welcome/harnessLogin/LegacyAgentPortCleanup";
 import { ReminderDueWatcher } from "@/features/reminders/ReminderDueWatcher";
 import { ReleaseNotesHost } from "@/features/releaseNotes/ReleaseNotesHost";
+import { AppRunsSync } from "@/features/appRuns/AppRunsSync";
 import { AgentWorkingRail } from "@/features/agents/AgentWorkingRail";
 import { AgentWorkPanel } from "@/features/agents/AgentWorkPanel";
 import { closeWorkPanel, useWorkPanelTarget } from "@/features/agents/workLogStore";
@@ -630,6 +631,8 @@ export function AppShell({
           {!stress && <ReminderDueWatcher />}
           {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 보인다(#4937). 데스크탑 셸만 앱 버전을 안다. */}
           {!stress && <ReleaseNotesHost />}
+          {/* 앱이 꺼진 횟수를 앞에 올 때 보낸다(#8174). 맥 앱에서만 일하고 아무것도 그리지 않는다. */}
+          {!stress && <AppRunsSync workspaceId={session.member.workspaceId} />}
           {/* Renders nothing; watches every agent's progress channel so the
            * sidebar badge and the composer line describe the same turn
            * (MOMO-613). Exactly one writer to the turn store is ever mounted. */}

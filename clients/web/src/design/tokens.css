@@ -2814,6 +2814,59 @@
   }
 }
 
+/* 대화 머리 바로 아래에 서는 알림 한 장 (#8174, 시안 crash-notice A). 높이는 격자 한 칸의 0fr ↔ 1fr이라(킥오프 띠와 같은 길) 재지 않고,
+ * 그 동안 읽던 줄은 `scrollHold`가 제자리에 둔다. 서 있을 때는 `max-content`다: `1fr`이나 `auto`로 두면 폭이 바뀌어 글이 한
+ * 줄 더 접혀도 WebKit이 높이를 다시 재지 않아 단추 밑이 잘린다. 줄임 모션이면 --motion-standard가 0이라 바로 서고 진다.
+ * 폭 760부터는 단추가 글 오른쪽에 선다. 층을 지지 않는다: 머리의 그림자와 툴팁이 이 위로 내려온다.
+ *
+ * 서 있는 동안 속을 **빼지 않는다**(숨기기만 한다). 폭을 재는 칸이라 WebKit은 새 속의 모양을 정하기 전에 한 번 배치하고, 그때 비어 있으면
+ * 맨 아래를 보던 대화가 카드 높이만큼 밀린다(실측 56px). 줄바꿈(`flex-wrap`)으로 짜면 창 폭이 바뀔 때 높이를 다시 재지 않아 단추가 잘렸다. */
+@utility head-notice {
+  display: grid;
+  grid-template-rows: max-content;
+  flex: none;
+  container-type: inline-size;
+  position: relative;
+  background-color: var(--pane);
+  box-shadow: var(--head-edge);
+  animation: motion-head-notice-open var(--motion-standard) var(--motion-ease-standard);
+  &[data-closing] {
+    pointer-events: none;
+    animation: motion-head-notice-close var(--motion-standard) var(--motion-ease-standard) both;
+  }
+}
+@keyframes motion-head-notice-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+@keyframes motion-head-notice-close {
+  from {
+    grid-template-rows: 1fr;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@utility head-notice-clip {
+  min-block-size: 0;
+  overflow: hidden;
+}
+@utility head-notice-row {
+  display: grid;
+  row-gap: var(--spacing-3);
+  @container (width >= 760px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--spacing-6);
+    align-items: center;
+  }
+}
+
 /* 관리 화면 머리 구분 그림자 (시안 10 H2 · H9, #6625). `channel-head`와 같은 `--head-edge`로
  * 아래 1px 가는 선을 대신하고, 그림자가 뒤따르는 본문 위로 드리우도록 이름 있는 층 `--layer-content-float`를
  * 진다(`z-10` 금지, `overlayLayers.test.ts`). 고대비(`prefers-contrast: more`)에서는 3:1 선이 돌아온다. */

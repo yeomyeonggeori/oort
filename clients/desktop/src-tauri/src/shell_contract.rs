@@ -1468,6 +1468,7 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
         names,
         [
             "agent-port.json",
+            "app-runs.json",
             "default.json",
             "dev-mcp-install.json",
             "device-key.json",
@@ -2583,6 +2584,128 @@ fn installed_fonts_list_has_zero_callers_outside_the_webview_command_table() {
             !code.contains("installed_fonts"),
             "{name} calls installed_fonts outside the webview command table"
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// How often the app is used and goes down (#8174, ADR-0238)
+// ---------------------------------------------------------------------------
+
+const APP_RUNS_COMMANDS: [&str; 8] = [
+    "app_runs_switch",
+    "app_runs_set_on",
+    "app_runs_open_server",
+    "app_runs_forget_server",
+    "app_runs_drop_unsent",
+    "app_runs_unsent",
+    "app_runs_seal",
+    "app_runs_keep_pending",
+];
+
+/// Tauri's resolver: the counts and their switch answer the main webview's bundled origin only. A page from the
+/// network (the team server's own origin included) must neither read them nor turn them off.
+#[test]
+fn tauri_grants_the_app_run_commands_to_the_local_main_webview_only() {
+    let cap: Value = serde_json::from_str(include_str!("../capabilities/app-runs.json"))
+        .expect("capabilities/app-runs.json");
+    let permissions = APP_RUNS_COMMANDS.map(|c| format!("allow-{}", c.replace('_', "-")));
+    assert_eq!(cap.get("webviews"), Some(&serde_json::json!(["main"])));
+    assert_eq!(cap.get("windows"), None);
+    assert_eq!(cap.get("platforms"), Some(&serde_json::json!(["macOS"])));
+    assert_eq!(cap.get("remote"), None);
+    assert_eq!(cap["permissions"], serde_json::json!(permissions));
+    for (name, other) in all_capabilities() {
+        assert!(
+            name == "app-runs.json"
+                || !permission_ids(&other)
+                    .iter()
+                    .any(|p| p.contains("app-runs")),
+            "{name} grants the counts as well"
+        );
+    }
+
+    let mut context = crate::context();
+    let authority = context.runtime_authority_mut();
+    let local = tauri::ipc::Origin::Local;
+    for command in APP_RUNS_COMMANDS {
+        assert!(
+            authority
+                .resolve_access(command, "main", "main", &local)
+                .is_some(),
+            "{command} local main webview"
+        );
+        for url in [
+            "https://evil.example/",
+            "https://oort-team.up.railway.app/",
+            "http://127.0.0.1:8080/",
+        ] {
+            let remote = tauri::ipc::Origin::Remote {
+                url: url.parse().unwrap(),
+            };
+            assert!(
+                authority
+                    .resolve_access(command, "main", "main", &remote)
+                    .is_none(),
+                "{command} from {url}"
+            );
+        }
+        assert!(authority
+            .resolve_access(command, "other", "other", &local)
+            .is_none());
+        assert!(authority
+            .resolve_access(command, "main", "embedded", &local)
+            .is_none());
+    }
+}
+
+/// The rules of a use are tested in `app_runs.rs`; no test there can see whether the app calls them. Each of these four
+/// lines missing leaves every other test green and the count wrong: no mark before the window, no uses, a dead page that
+/// stays dead, or every quit and update counted as going down. The end comes before the terminals and the work host are
+/// stopped: that takes time, and a restart hands the count to a process that is already starting.
+#[test]
+fn the_count_of_uses_hears_the_start_the_window_the_page_and_the_end() {
+    let lib = code_only(LIB_RS);
+    let at = |line: &str| {
+        assert_eq!(lib.matches(line).count(), 1, "lib.rs: `{line}`");
+        lib.find(line).unwrap()
+    };
+    let start = at("app_runs::start(_app.handle());");
+    assert!(at(".build(context())") < start && start < at(".run(|_app, _event| {"));
+    at(".on_window_event(app_runs::on_window_event)");
+    at("builder.on_web_content_process_terminate(app_runs::on_page_lost);");
+    let finish = at("app_runs::finish(_app);");
+    let exit = at("if let tauri::RunEvent::Exit = _event {");
+    assert!(exit < finish);
+    for slow in ["state.0.kill_all();", "host.stop_now();"] {
+        let slow = exit + lib[exit..].find(slow).expect(slow);
+        assert!(finish < slow, "the use ends after something slow");
+    }
+
+    // The hook client and the header helpers end inside `main.rs` and never open a window: they are not uses.
+    let main = code_only(include_str!("main.rs"));
+    assert!(!main.contains("app_runs"));
+}
+
+/// What a test of `app_runs.rs` cannot see, because the mock runtime loads no page and a test build does not count. Each of
+/// these wrong leaves every test there green: a clock that stops while the Mac sleeps, development builds in the numbers,
+/// no `crashed` at all, or a dead page that stays dead.
+#[test]
+fn the_count_of_uses_runs_on_the_right_clock_and_build_and_brings_a_dead_page_back() {
+    let source = include_str!("app_runs.rs");
+    let source = source.split("#[cfg(test)]\nmod tests {").next().unwrap();
+    let code = code_only(source)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for line in [
+        "unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut at) };",
+        "fn is_counted_build() -> bool { !cfg!(debug_assertions) || (cfg!(feature = \" \") && std::env::var_os(\" \").is_some()) }",
+        "let counts = cfg!(target_os = \" \") && is_counted_build() && is_countable(&version) && is_countable(&build);",
+        "if counts { let ledger = Ledger::new(data.join(\" \"), version, build); mark_panics(&ledger); count(app, ledger); } }",
+        "if *in_front && state.reloads().was_stopped() { if let Some(page) = window.app_handle().get_webview_window(\" \") { let _ = page.reload(); } } }",
+        "if !state.reloads().again(ran()) { return; } } let _ = webview.reload(); }",
+    ] {
+        assert_eq!(code.matches(line).count(), 1, "app_runs.rs: `{line}`");
     }
 }
 

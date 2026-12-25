@@ -9,7 +9,7 @@
 //
 // The Rust half lives in `clients/desktop/src-tauri/src/{deeplink,discovery,
 // notification,notification_click,tray,keychain,session_refresh,updater,detect,harness_status,opener,
-// pdf_viewer,downloads,pty,git_read,work_host,device_key}.rs` and the
+// pdf_viewer,downloads,pty,git_read,work_host,device_key,app_runs}.rs` and the
 // command/event contract is documented in `clients/desktop/README.md`. Keep
 // the three in sync — a renamed command fails at runtime, not at compile time.
 //
@@ -45,6 +45,7 @@ import type {
   GitReadCommand,
   GitReadResult,
 } from "@momo/core/features/workbench/gitRead";
+import type { AppRunLine } from "@momo/core/features/appRuns/model";
 
 /** True when the native commands below can actually do something. */
 export function isDesktop(): boolean {
@@ -2165,5 +2166,64 @@ export const desktopUpdater = {
   /** Download progress while `install` runs. */
   onProgress(handler: (progress: UpdateProgress) => void): Promise<() => void> {
     return listen<UpdateProgress>(DESKTOP_EVENT.updateProgress, handler);
+  },
+};
+
+// ---- how often the app is used and goes down (#8174, ADR-0238) ---------------
+
+/** One day of one version, as the shell counts it. It is always this Mac, so the line does not say so. */
+export type DesktopAppRunLine = Omit<AppRunLine, "surface">;
+
+/** What one server has not been told yet. */
+export interface DesktopAppRuns {
+  lines: DesktopAppRunLine[];
+  /** The batch on its way: sent under the same id until it is answered. */
+  pending: { batch: string; lines: DesktopAppRunLine[]; notBefore: number | null } | null;
+}
+
+/**
+ * The shell counts (`app_runs.rs`): a use has to be counted before this bundle runs. A server is a random key made
+ * here, never its address. Every call but `read` is made only after `read` said that this build counts.
+ */
+export const desktopAppRuns = {
+  /** Does this build count, and is it on? Neither in a browser, in a development build, or off a Mac (no grant). */
+  async read(): Promise<{ counts: boolean; on: boolean }> {
+    if (!IS_TAURI) return { counts: false, on: false };
+    try {
+      return await invoke<{ counts: boolean; on: boolean }>("app_runs_switch");
+    } catch {
+      return { counts: false, on: false };
+    }
+  },
+  /** Off also removes what was not sent. Rejects when the shell could not write it down. */
+  setOn(on: boolean): Promise<void> {
+    return invoke<void>("app_runs_set_on", { on });
+  },
+  /** Which server is open. `null`: the sign-in screen. */
+  openServer(server: string | null): Promise<void> {
+    return invoke<void>("app_runs_open_server", { server });
+  },
+  /**
+   * The person signed out of it: its share goes, the use in progress included. False: not written down (another copy of
+   * the app counts, or the folder cannot be written), so the share is still there and has to be forgotten again.
+   */
+  forgetServer(server: string): Promise<boolean> {
+    return invoke<boolean>("app_runs_forget_server", { server });
+  },
+  /** It does not take these: what waits goes. */
+  dropUnsent(server: string): Promise<void> {
+    return invoke<void>("app_runs_drop_unsent", { server });
+  },
+  /** Null when counting is off, or when another copy of the app is the one that counts. */
+  unsent(server: string): Promise<DesktopAppRuns | null> {
+    return invoke<DesktopAppRuns | null>("app_runs_unsent", { server });
+  },
+  /** Move these out of the day lines into a batch. False: not written down, so it must not be sent. */
+  seal(server: string, batch: string, lines: readonly DesktopAppRunLine[]): Promise<boolean> {
+    return invoke<boolean>("app_runs_seal", { server, batch, lines });
+  },
+  /** What stays of a batch and when it may go again. No lines: the batch goes. */
+  keepPending(batch: string, lines: readonly DesktopAppRunLine[], notBefore: number | null): Promise<void> {
+    return invoke<void>("app_runs_keep_pending", { batch, lines, notBefore });
   },
 };
