@@ -35,8 +35,8 @@ use momo_unfurl::{
     fetch_preview, fetch_record_icon, fetch_record_image, icon_path, image_path,
     list_unfurls_in_tx, load_setting_in_tx, load_unfurl_in_tx, normalize_url, preview_icon_path,
     preview_image_path, proxy_goes_outbound, record_measured_size, remove_unfurls_in_tx,
-    upsert_setting_in_tx, PreviewEntry, PreviewKey, PreviewOutcome, Previewed, ProxyError,
-    ProxySlot, RemoveOutcome, UnfurlRecord, UnfurlSetting,
+    upsert_setting_in_tx, NormalizeError, PreviewEntry, PreviewKey, PreviewOutcome, Previewed,
+    ProxyError, ProxySlot, RemoveOutcome, UnfurlRecord, UnfurlSetting,
 };
 use uuid::Uuid;
 
@@ -419,7 +419,8 @@ fn ok_preview(workspace_id: Uuid, entry: &PreviewEntry) -> UnfurlPreviewDto {
 /// 2. one short tenant transaction: an **active workspace member** — a `workspace_membership`
 ///    row, `member.status = 'active'` and `member.deleted_at` unset, whatever the role
 ///    (`momo_auth::active_workspace_role`) — who is a **current member of that channel** (the
-///    guest rule is the send's), and the workspace's switch (D4);
+///    guest rule is the send's), and the workspace's switch (D4). A person's invite ends here:
+///    the answer is `failed`, for free (ADR-0243 D12);
 /// 3. both switches (the instance's and the workspace's) have to be on, or nothing is fetched and
 ///    the answer is `failed`;
 /// 4. an answer this server already holds for this member and address is returned, for free;
@@ -447,8 +448,17 @@ pub async fn preview(
     // The same normalization the worker's cards go through, so a preview and the card it becomes
     // are about the same address. No DNS and no connection: it only reads the shape (http or
     // https, a host, no credentials).
-    let url_key = normalize_url(&request.url)
-        .map_err(|_| ApiError::bad_request("url must be an absolute http(s) address"))?;
+    let url_key = match normalize_url(&request.url) {
+        Ok(url_key) => Some(url_key),
+        // A person's invite has no card (ADR-0243 D12). Whoever may ask is told what they are
+        // told about every address without one, below.
+        Err(NormalizeError::Invite) => None,
+        Err(NormalizeError::Invalid) => {
+            return Err(ApiError::bad_request(
+                "url must be an absolute http(s) address",
+            ))
+        }
+    };
 
     let outcome: DbRejectable<bool> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -465,6 +475,10 @@ pub async fn preview(
     })
     .await;
     let workspace_enabled = settle_db("unfurl.preview.authorize", outcome)?;
+    // Nothing is fetched, nothing is spent, nothing is kept.
+    let Some(url_key) = url_key else {
+        return Ok(Json(failed_preview(request.url.trim().to_string())).into_response());
+    };
 
     // Off means off (D4, D16): nothing is fetched, nothing is spent, nothing is kept.
     if !state.unfurl_enabled || !workspace_enabled {

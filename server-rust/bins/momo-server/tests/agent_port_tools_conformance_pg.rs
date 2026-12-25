@@ -18711,7 +18711,7 @@ async fn a_revoked_invite_cannot_be_claimed_and_a_flag_on_an_invite_is_refused()
         &base,
         &su,
         &fixture,
-        json!({"role": "admin", "maxUses": 3, "expiresInDays": 10}),
+        json!({"role": "member", "maxUses": 3, "expiresInDays": 10}),
     )
     .await;
     // The hand-over box is `agent.invite`\'s; asking on an invite is refused.

@@ -185,8 +185,10 @@ pub fn build_judge_prompt(pair: &CandidatePair, utc_offset_minutes: i32) -> Vec<
             .date_naive()
             .to_string()
     };
+    // An invite a person wrote into an item is a placeholder (ADR-0243 D12), and is looked for before the cut.
     let clean = |body: &str| {
-        neutralise_markers(&defang_memory(&clip_chars(body.trim(), 600))).replace('\n', " / ")
+        let body = momo_messaging::invite_link::mask_links(body.trim());
+        neutralise_markers(&defang_memory(&clip_chars(&body, 600))).replace('\n', " / ")
     };
     let decision = pair.kind == "decision";
     vec![
@@ -882,5 +884,33 @@ mod tests {
         assert!(!plain[0].content.contains("supersedes"));
         // Dates are the local day of valid_from.
         assert!(plain[1].content.contains("2026-09-01") && plain[1].content.contains("2026-09-10"));
+    }
+
+    /// ADR-0243 D12. The invite is looked for before the body is cut: the start of a code is not known for one.
+    #[test]
+    fn neither_body_of_a_pair_shows_the_model_an_invite() {
+        for side in ["a", "b"] {
+            let asked = |text: &str| {
+                let mut pair = pair("fact");
+                let body = if side == "a" {
+                    &mut pair.a_body
+                } else {
+                    &mut pair.b_body
+                };
+                *body = text.to_string();
+                build_judge_prompt(&pair, 0)[1].content.clone()
+            };
+            assert_eq!(
+                momo_test_support::shapes_shown_by(asked),
+                Vec::<String>::new(),
+                "{side}"
+            );
+            let code = "Ab3-_xYz0123456789abcdefghijKLmn";
+            let long = format!("{} https://oort.example/?code={code}", "가".repeat(560));
+            assert!(
+                !momo_test_support::shows_code(&asked(&long), code),
+                "{side}"
+            );
+        }
     }
 }
