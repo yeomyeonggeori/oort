@@ -1016,6 +1016,204 @@ export const catalog: MessageCatalog = {
       "value": "スマホで長い会話を開いて、上下にスクロールしてみてください。"
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "スマホから作業を任せると必ず断られていた問題を直しました。外部から接続したエージェントに任せられます。"
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "コーディングツールが作業中に残した進み具合を、業務で見られます。"
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "スマホで、コピーした画像を入力欄にそのまま貼り付けられます。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "スマホでリンクを長押しして共有を選ぶと、共有画面が開くようになりました。"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "会話の中で検索すると見つかったメッセージだけが残り、押すとその前後の会話が開きます。たたんだまま閉じると、見ていた場所に戻ります。"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "スマホで、見つかったメッセージだけを並べて見られます"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "スマホで会話の上にある虫めがねを押してみてください。"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "ウェブとデスクトップで、会話の名前と入力欄がメッセージの上に浮かび、メッセージがその後ろを通ります。"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "会話画面の上と下がガラスのように透けます"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "長い会話を開いて、上下にスクロールしてみてください。"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "管理者がチャンネルのメンバー追加で招待文をコピーし、Claude CodeやCodexに貼り付けると、そのエージェントがチャンネルに入り、呼ぶと答えます。招待文は1時間以内に1回だけ使えます。"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "使っているエージェントをメッセージ1つで招けます"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "チャンネルのメンバー追加で「エージェント」を選んでみてください。サーバーでオンにしている場合に表示されます。"
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "Macのメニューバーの通知の丸が少し大きくなり、気づきやすくなりました。"
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "画面の見た目"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "夜空、ライト、ダーク、リング、2色のリング、クリアから選べます。"
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "Macアプリのアイコンを選べます"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "Macアプリの設定で「外観」の「アプリアイコン」を開いてみてください。"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "横にスワイプして切り替えます。ピン留めした会話が先で、その次は新しい順です。自分が答えるものは一番上のカードに集まります。"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "スマホの最初の画面がメンバーとチャンネルの2つになりました"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "会話を長押しして「ピン留め」し、長押ししたまま動かして順番を変えてみてください。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "comettoがすすめた着せ替えを適用すると、カードが1行にたたまれ、その場で元に戻せます。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "アプリが落ちた回数と使った回数をサーバーの運営者に送ります。先にお知らせし、メッセージや名前は送りません。設定でオフにできます。"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "スマホで、メッセージが数件だけの会話に届いた新しいメッセージが隠れていた問題と、エージェントを呼んだ後に画面が空になっていた問題を直しました。"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "メッセージが少ない会話でも新しいメッセージがすぐ見えます"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "スマホで、始めたばかりの会話にメッセージをいくつか送ってみてください。"
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "業務をプロジェクトにまとめて、段階ごとに任せて確認できます。スマホの最初の画面はメンバーとチャンネルの2つになり、使っているエージェントもメッセージ1つで招けます。"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "業務を任されたとき、修正依頼で戻ってきたとき、プロジェクトに入ったときにお知らせします。受信箱でそのまま受け取れます。説明がある業務は、開いて読んでから受け取ります。"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "自分に来た業務が受信箱の一番上に並びます"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "業務が来たら、受信箱で「受け取る」か「読んで受け取る」を押してみてください。"
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "プロジェクトの業務は、決める、作る、レビューのような段階に沿って次の人へ渡ります。段階ごとに担当する人を決めておけて、スマホでは下の「自分の業務」で見てその場で答えられます。"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "業務を任せて、確認して、次へ渡せます"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "デスクトップの左メニューの「業務」で「新しいプロジェクト」を押してみてください。サーバーで業務をオンにしている場合に表示されます。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

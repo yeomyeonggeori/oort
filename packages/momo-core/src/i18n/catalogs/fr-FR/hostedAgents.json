@@ -391,7 +391,7 @@
   "hostedAgents.invite.teamGroup": "Votre équipe",
   "hostedAgents.invite.teamAi": "IA d’équipe",
   "hostedAgents.invite.outsideGroup": "Agents que vous utilisez ailleurs",
-  "hostedAgents.invite.genericDetail": "Un agent qui utilise MCP",
+  "hostedAgents.invite.genericDetail": "Un agent qui utilise MCP, comme Claude Code ou Codex CLI",
   "hostedAgents.invite.action": "Inviter",
   "hostedAgents.invite.open": "Voir",
   "hostedAgents.invite.title": "Inviter {name}",

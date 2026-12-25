@@ -1016,6 +1016,204 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrez une longue conversation sur votre téléphone et faites défiler."
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Confier un travail depuis le téléphone fonctionne maintenant avec les agents connectés de l’extérieur."
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "La progression laissée par un outil de code pendant son travail s’affiche maintenant dans le travail."
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, vous pouvez coller une image copiée directement dans le champ de saisie."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, maintenir un lien appuyé et choisir le partage ouvre maintenant la feuille de partage."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "Quand vous cherchez dans une conversation, seuls les résultats restent. Touchez-en un pour déplier les messages autour. Si vous fermez sans déplier, vous revenez où vous étiez."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, ne voyez que les messages trouvés"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, touchez la loupe en haut d’une conversation."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "Sur le web et l’ordinateur, le nom et le champ de saisie flottent au-dessus de la conversation et les messages passent derrière."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "Le haut et le bas de la conversation ressemblent à du verre"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez une longue conversation et faites-la défiler."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "Un administrateur copie une invitation depuis l’ajout de membres d’un canal et la colle dans Claude Code ou Codex. L’agent rejoint ce canal et répond quand on l’appelle. Une invitation sert une seule fois, dans l’heure."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "Faites venir l’agent que vous utilisez déjà avec un seul message"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "Dans un canal, ouvrez l’ajout de membres et choisissez « Agents ». Il apparaît seulement si votre serveur l’a activé."
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "Le point d’alerte de l’icône dans la barre des menus du Mac est un peu plus grand et se remarque mieux."
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "Vous avez le choix entre Ciel nocturne, Clair, Sombre, Anneau, Anneau bicolore et Translucide."
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "Choisissez l’icône de l’app Mac"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "Dans l’app Mac, ouvrez les réglages et cherchez « Icône de l’app » dans « Apparence »."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "Balayez pour passer de l’un à l’autre. Les conversations épinglées viennent d’abord, puis les plus récentes. Ce qui attend votre réponse se regroupe dans une carte en haut."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "Le premier écran du téléphone réunit Personnes et Canaux"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "Maintenez une conversation appuyée pour l’« Épingler », puis faites-la glisser pour changer l’ordre."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "Quand vous appliquez un style proposé par cometto, la carte se replie sur une ligne et vous pouvez l’annuler sur place."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Le nombre de plantages et d’utilisations va à l’opérateur, sans messages ni noms. Vous êtes prévenu et pouvez refuser."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, un nouveau message pouvait rester caché dans une conversation de quelques messages, et l’écran pouvait devenir vide après l’appel d’un agent. Les deux sont corrigés."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "Les nouveaux messages s’affichent aussitôt dans les conversations courtes"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, envoyez quelques messages dans une conversation tout juste commencée."
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "Regroupez le travail en projets, puis confiez-le et validez-le étape par étape. Sur téléphone, le premier écran réunit Personnes et Canaux, et un seul message fait venir l’agent que vous utilisez déjà."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "Vous êtes prévenu quand un travail vous est confié, quand il revient avec des modifications demandées et quand vous rejoignez un projet. Acceptez-le directement dans la boîte de réception. S’il a une description, ouvrez-le et lisez-la avant d’accepter."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "Le travail qui vous arrive se place en haut de la boîte de réception"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "Quand un travail arrive, choisissez « Accepter » ou « Lire et accepter » dans la boîte de réception."
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "Dans un projet, le travail passe d’une personne à l’autre par des étapes comme Décider, Réaliser et Relire, et vous choisissez qui prend chacune. Sur téléphone, ouvrez « Mon travail » dans la barre du bas et répondez sur place."
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "Confiez le travail, validez-le, passez-le au suivant"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "Sur ordinateur, ouvrez « Travail » dans le menu de gauche et choisissez « Nouveau projet ». Il apparaît seulement si le travail est activé sur votre serveur."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

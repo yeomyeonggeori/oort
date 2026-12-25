@@ -2666,6 +2666,204 @@ export const catalog: MessageCatalog = {
       "value": "폰에서 긴 대화를 열고 위아래로 밀어 보세요."
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "폰의 「작업 맡기기」가 늘 거절되던 것을 고쳤어요. 밖에서 연결한 에이전트에게 맡길 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "코딩 도구가 일하면서 남긴 진행 상황을 업무에서 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "폰에서 복사한 그림을 입력창에 바로 붙여넣을 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "폰에서 링크를 꾹 눌러 「공유」를 고르면 이제 공유 창이 열려요."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "대화 안에서 찾으면 찾은 글만 남게 접히고, 누르면 그 글의 앞뒤 대화가 펼쳐져요. 접힌 채 닫으면 보던 자리로 돌아와요."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "폰에서 찾은 글만 모아 봐요"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 대화 위쪽의 돋보기를 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "웹과 데스크탑에서 대화의 이름과 입력칸이 글 위에 떠 있고, 글이 그 뒤로 지나가요."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "대화 화면의 위아래가 유리처럼 비쳐요"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "긴 대화를 열고 위아래로 밀어 보세요."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "관리자가 채널의 「멤버 추가」에서 초대 글을 복사해 Claude Code나 Codex에 붙이면, 그 에이전트가 채널에 들어와서 부르면 답해요. 초대 글은 한 시간 안에 한 번만 쓸 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "쓰던 에이전트를 글 하나로 데려와요"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "채널의 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요."
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "맥 메뉴 막대의 알림 방울이 조금 커져서 눈에 더 잘 띄어요."
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "밤하늘, 밝은 바탕, 어두운 바탕, 고리, 두 색 고리, 투명 가운데서 고를 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "맥 앱의 아이콘을 골라요"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "맥 앱의 설정에서 「모양」의 「앱 아이콘」을 열어 보세요."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "옆으로 넘겨 바꾸고, 고정한 대화가 먼저, 그다음은 최근 글부터예요. 내가 답할 것은 맨 위 카드에 모여요."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "폰의 첫 화면이 사람과 채널 두 칸이 됐어요"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "대화를 꾹 눌러 「고정」하고, 꾹 누른 채 끌어 차례를 바꿔 보세요."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "코메토가 권한 꾸미기를 적용하면 카드가 한 줄로 접히고, 그 자리에서 되돌릴 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "앱이 꺼진 횟수를 쓴 횟수와 함께 서버의 운영자에게 보내요. 먼저 알리고 시작하고, 글이나 이름은 보내지 않아요. 설정에서 끌 수 있어요."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "폰에서 글이 몇 개뿐인 대화에 새 글이 오면 가려지던 것과, 에이전트를 부른 뒤 화면이 비던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "글이 적은 대화에서 새 글이 바로 보여요"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 막 만든 대화에 글을 몇 개 보내 보세요."
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "업무를 프로젝트로 묶어 단계마다 맡기고 확인해요. 폰의 첫 화면은 사람과 채널 두 칸이 되고, 쓰던 에이전트도 글 하나로 데려와요."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "업무를 맡았을 때, 수정 요청으로 되돌아왔을 때, 프로젝트에 들어갔을 때 알려요. 인박스에서 바로 받고, 설명이 있으면 열어서 읽은 뒤에 받아요."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "나에게 온 업무가 인박스 맨 위에 서요"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "맡은 업무가 오면 인박스에서 「받기」나 「읽고 받기」를 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "프로젝트의 업무는 정하기, 만들기, 검토처럼 단계를 따라 다음 사람에게 넘어가요. 단계마다 맡는 사람을 정해 둘 수 있고, 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요."
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "업무를 맡기고, 확인하고, 넘겨요"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "데스크탑 왼쪽 메뉴의 「업무」에서 「새 프로젝트」를 눌러 보세요. 서버에서 업무를 켜 두어야 보여요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

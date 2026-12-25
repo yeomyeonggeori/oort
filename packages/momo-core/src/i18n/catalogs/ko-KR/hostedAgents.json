@@ -391,7 +391,7 @@
   "hostedAgents.invite.teamGroup": "우리 팀",
   "hostedAgents.invite.teamAi": "팀 AI",
   "hostedAgents.invite.outsideGroup": "다른 곳에서 쓰는 에이전트",
-  "hostedAgents.invite.genericDetail": "MCP를 쓰는 에이전트",
+  "hostedAgents.invite.genericDetail": "Claude Code, Codex CLI처럼 MCP를 쓰는 에이전트",
   "hostedAgents.invite.action": "초대",
   "hostedAgents.invite.open": "보기",
   "hostedAgents.invite.title": "{name} 초대",
