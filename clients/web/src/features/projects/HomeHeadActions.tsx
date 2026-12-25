@@ -27,10 +27,10 @@ export function HomeHeadActions({ projects, picking, onPicking, onCreate }: {
   const navigate = useNavigate();
   const more = useRef<HTMLButtonElement>(null);
   const any = projects.length > 0;
-  const channelWork = <Link to={CHANNEL_WORK_PATH}>{formatMessage("workItems.project.channelWork")}</Link>;
+  const channelWork = formatMessage("workItems.project.channelWork");
   return (
     <>
-      <Button asChild size="sm" variant="ghost" className={cn("tap-target", any && "work-head-wide")}>{channelWork}</Button>
+      <Button asChild size="sm" variant="ghost" className={cn("tap-target", any && "work-head-wide")}><Link to={CHANNEL_WORK_PATH}>{channelWork}</Link></Button>
       {any ? (
         <>
           <Button size="sm" variant="secondary" className="project-new work-head-wide tap-target" onClick={(e) => onCreate(e.currentTarget)}>{formatMessage("workItems.project.create")}</Button>
@@ -41,7 +41,7 @@ export function HomeHeadActions({ projects, picking, onPicking, onCreate }: {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild>{channelWork}</DropdownMenuItem>
+              <DropdownMenuItem asChild><Link to={CHANNEL_WORK_PATH}>{channelWork}</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onCreate(more.current!)}>{formatMessage("workItems.project.create")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
