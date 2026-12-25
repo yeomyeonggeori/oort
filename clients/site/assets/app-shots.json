@@ -9,23 +9,23 @@
     "ko": {
       "card": {
         "x": 632,
-        "y": 323,
+        "y": 329,
         "width": 470,
-        "height": 116
+        "height": 120
       },
       "approve": {
-        "x": 991,
-        "y": 398,
-        "width": 45,
-        "height": 28
+        "x": 1035,
+        "y": 404,
+        "width": 55,
+        "height": 32
       }
     },
     "en": {
       "card": {
         "x": 632,
-        "y": 323,
+        "y": 329,
         "width": 470,
-        "height": 116
+        "height": 120
       }
     }
   }
