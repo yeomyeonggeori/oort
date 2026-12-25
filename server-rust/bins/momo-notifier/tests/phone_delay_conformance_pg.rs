@@ -1245,6 +1245,7 @@ async fn a_streamed_answer_the_asker_walked_away_from_is_held_not_cancelled_as_r
                     is_final: true,
                     outcome: None,
                     provisional: false,
+                    over_rest: false,
                 },
                 EditedFrameRefs::IncludeIfEnabled(true),
             )
