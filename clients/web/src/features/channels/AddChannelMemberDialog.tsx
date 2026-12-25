@@ -714,7 +714,12 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setGuideTarget(null);
     setConnecting(null);
     setInviting(null);
-    setTarget(next);
+    // 이 창에서 이어지는 창(에이전트 초대 · 연결 안내 · 연결)도 닫히면 처음 연 자리로 돌아간다. 부른 쪽이 말하지 않으면 지금 초점이 있는 자리다.
+    const active = document.activeElement;
+    setTarget({
+      ...next,
+      opener: next.opener ?? (active instanceof HTMLElement && active !== document.body ? active : null),
+    });
   }, []);
   const openAgentInvite = useCallback(({ launch, opener }: AgentInviteRequest) => {
     openSeqRef.current += 1;

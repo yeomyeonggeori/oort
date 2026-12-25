@@ -59,6 +59,7 @@
 
 /* ── 머리 ── */
 .work-head-row {
+  container: work-head / inline-size;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -231,15 +232,15 @@
   }
 }
 @container work-home (width < 600px) {
-  .project-rows,
-  .project-rows[data-flows] {
-    grid-template-columns: minmax(0, 1fr);
+  /* 줄마다 제 칸을 나눈다. 바깥도 격자면 WebKit이 폭이 줄 때 줄의 높이를 다시 재지 않는다(.work-asks와 같다). */
+  .project-rows {
+    display: flex;
+    flex-direction: column;
   }
+  /* 수와 날짜가 한 줄에 다 못 서는 언어에서는 날짜가 다음 줄로 내려간다. 겹치지 않는다. */
   .project-row {
-    grid-template-columns: repeat(2, auto) minmax(0, 1fr);
-    .project-rows[data-flows] > & {
-      grid-template-columns: repeat(3, auto) minmax(0, 1fr);
-    }
+    display: flex;
+    flex-wrap: wrap;
     gap: 10px 14px;
     padding: 14px;
     &[data-head] {
@@ -247,11 +248,13 @@
     }
     &[data-head] + .project-row {
       border-block-start: 0;
+      border-start-start-radius: var(--radius-2xl);
+      border-start-end-radius: var(--radius-2xl);
     }
   }
   .project-name,
   .project-milestones {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
   }
   .project-milestones:empty {
     display: none;
@@ -272,8 +275,7 @@
     font-weight: 450;
   }
   .project-date {
-    grid-column: -2;
-    justify-self: end;
+    margin-inline-start: auto;
     padding-inline-start: 0;
     & > span {
       display: none;
@@ -626,6 +628,12 @@
   min-block-size: var(--spacing-control);
   padding: var(--spacing-1) var(--spacing-2);
   border-radius: var(--radius-md);
+}
+/* 자리가 모자라면 얼굴이 먼저 물러난다. 어느 프로젝트인지와 ⋯(설정과 보관으로 가는 길)는 끝까지 남고, 팀은 바로 아래 탭으로도 간다. */
+@container work-head (width < 480px) {
+  .project-faces {
+    display: none;
+  }
 }
 .work-ground:has(> .project-team) {
   container: project-team / inline-size;
