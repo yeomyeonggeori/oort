@@ -2984,7 +2984,32 @@ fn projected_job_payload(payload: &Value) -> Value {
             projected.insert(target.to_string(), value.clone());
         }
     }
+    if let Some(prompt) = payload.get("work").and_then(delegated_work_prompt) {
+        projected.insert("prompt".to_string(), json!(prompt));
+    }
     Value::Object(projected)
+}
+
+/// The whole of a delegated work request (「맡기기」) as one text. A hosted agent is handed `prompt` and nothing else
+/// of the request, so the title, the repository and the branch the person wrote beside the brief go in it (#8126).
+/// `None` for every other job. The values are the stored ones, already masked for invites.
+fn delegated_work_prompt(work: &Value) -> Option<String> {
+    if work.get("type").and_then(Value::as_str) != Some("work") {
+        return None;
+    }
+    let text = |key: &str| work.get(key).and_then(Value::as_str);
+    let mut prompt = format!("{}\n\n{}", text("title")?, text("brief")?);
+    for (at, key) in ["repo", "branch"].iter().enumerate() {
+        if let Some(value) = text(key) {
+            let gap = if at == 0 || text("repo").is_none() {
+                "\n\n"
+            } else {
+                "\n"
+            };
+            prompt.push_str(&format!("{gap}{key}: {value}"));
+        }
+    }
+    Some(prompt)
 }
 
 async fn jobs_claim(
@@ -6835,6 +6860,39 @@ mod tests {
         assert!(projected.get("toolGrants").is_none());
         let plain = projected_job_payload(&json!({"prompt": "hello"}));
         assert!(plain.get("appResultPolicy").is_none());
+    }
+
+    /// #8126 — an outside agent gets everything the person wrote in 「맡기기」, not the brief alone. A mention's job,
+    /// which has no `work`, keeps its prompt as it was.
+    #[test]
+    fn delegated_work_reaches_an_outside_agent_whole() {
+        let prompt = |work: Value| {
+            projected_job_payload(&json!({"prompt": "말랑한 말투로", "work": work}))["prompt"]
+                .clone()
+        };
+        let asked = |extra: Value| {
+            let mut work =
+                json!({"type": "work", "title": "환불 안내 고치기", "brief": "말랑한 말투로"});
+            work.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            work
+        };
+        assert_eq!(
+            prompt(asked(json!({}))),
+            "환불 안내 고치기\n\n말랑한 말투로"
+        );
+        assert_eq!(
+            prompt(asked(json!({"repo": "team/shop", "branch": "refund"}))),
+            "환불 안내 고치기\n\n말랑한 말투로\n\nrepo: team/shop\nbranch: refund"
+        );
+        assert_eq!(
+            prompt(asked(json!({"branch": "refund"}))),
+            "환불 안내 고치기\n\n말랑한 말투로\n\nbranch: refund"
+        );
+        assert_eq!(prompt(json!({"type": "mention"})), "말랑한 말투로");
+        let mention = projected_job_payload(&json!({"prompt": "hello"}));
+        assert_eq!(mention, json!({"prompt": "hello"}));
     }
 
     /// #6760 (PX3 · PX-T5): a personal external connection's job carries the invoker
