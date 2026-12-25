@@ -329,7 +329,12 @@ pub async fn read_invite_life(
         InviteKey::Code(code) => query.bind(code),
         InviteKey::Id(id) => query.bind(id),
     };
-    let Some(row) = query.fetch_optional(&mut *conn).await? else {
+    let row = query.fetch_optional(&mut *conn).await?;
+    // Asked whatever the row says, and of nobody when there is none: how long the answer takes is not to tell one end
+    // from another, nor from a code nobody made (ADR-0243 D3).
+    let maker = row.as_ref().map_or(Uuid::nil(), |row| row.2);
+    let standing = active_workspace_role(conn, workspace_id, maker).await?;
+    let Some(row) = row else {
         return Ok(None);
     };
     let (id, role, created_by, max_uses, used_count, expires_at_ms, metadata, row_end, open) = row;
@@ -344,10 +349,7 @@ pub async fn read_invite_life(
             "exhausted" => InviteEnd::Exhausted,
             _ => InviteEnd::Revoked,
         })
-    } else if !may_mint_invite(
-        active_workspace_role(conn, workspace_id, created_by).await?,
-        &role,
-    ) {
+    } else if !may_mint_invite(standing, &role) {
         Some(InviteEnd::MakerLostStanding)
     } else if invite_role_paused(&role) {
         Some(InviteEnd::RolePaused)

@@ -141,6 +141,9 @@ pub async fn allowlist(
         header::ACCESS_CONTROL_EXPOSE_HEADERS,
         HeaderValue::from_static(EXPOSED_RESPONSE_HEADERS),
     );
-    headers.insert(header::VARY, HeaderValue::from_static("origin"));
+    // `Vary: *` says more than this does: nothing may keep the response at all (the invite page, ADR-0243 D7).
+    if headers.get(header::VARY).is_none_or(|vary| vary != "*") {
+        headers.insert(header::VARY, HeaderValue::from_static("origin"));
+    }
     response
 }

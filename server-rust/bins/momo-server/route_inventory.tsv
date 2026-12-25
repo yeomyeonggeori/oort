@@ -54,6 +54,8 @@ GET	/.well-known/oauth-protected-resource	routes::agent_port_oauth::protected_re
 GET	/.well-known/oauth-protected-resource/v1/mcp/agent-port	routes::agent_port_oauth::protected_resource	-	-
 GET	/health	routes::health::health	-	-
 GET	/healthz	routes::health::health	-	-
+GET	/join	routes::join_page::page	-	-
+GET	/join/art/{file}	routes::join_page::art	-	-
 GET	/metrics	routes::metrics::metrics	-	-
 GET	/v1/agent-invites/{invite}	routes::agent_invites::instructions	routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/agent-media/config	routes::agent_media::config	-	-

@@ -15,7 +15,13 @@ PG_CID=""
 # failed to start it (no id printed) cannot leave a Created container behind.
 PG_NAME="oort-day2-pg-$$"
 HTTP_PID=""
+EDGE_PROJECT="oort-day2-edge-$$"
+cleanup_edge() {
+  docker ps -aq --filter "label=com.docker.compose.project=$EDGE_PROJECT" 2>/dev/null | while IFS= read -r id; do docker rm -f -v "$id" >/dev/null 2>&1 || true; done
+  docker network rm "${EDGE_PROJECT}_default" >/dev/null 2>&1 || true
+}
 cleanup() {
+  cleanup_edge
   [ -n "$HTTP_PID" ] && kill "$HTTP_PID" >/dev/null 2>&1 || true
   # #5606: `--rm` does not help a forced removal — without `-v` the postgres
   # image's VOLUME outlives the container.
@@ -707,6 +713,161 @@ grep -Fq 'momo_t2_done_condition_line' "$REPO_ROOT/scripts/lib/oort_day2.sh" || 
 grep -Fq 'momo_t2_done_condition_line' "$REPO_ROOT/scripts/self_host_pg_restore.sh" || \
   fail "self_host_pg_restore.sh does not call momo_t2_done_condition_line"
 pass "T2 restore and upgrade share the same done-condition line"
+
+# -----------------------------------------------------------------------------
+# #4253 (ADR-0243 D11 · D13) — member invite prints the address to send, and says why it was refused
+# -----------------------------------------------------------------------------
+# A stand-in api: it answers POST …/invites with what the test wrote down, and keeps what it was asked.
+INVITE_ANSWER="$SANDBOX/invite.answer"
+INVITE_ASKED="$SANDBOX/invite.asked"
+INVITE_PORT_FILE="$SANDBOX/invite.port"
+python3 - "$INVITE_PORT_FILE" "$INVITE_ANSWER" "$INVITE_ASKED" <<'PY' &
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+port_file, answer, asked = sys.argv[1:4]
+
+
+class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        with open(asked, "w", encoding="utf-8") as fh:
+            fh.write(self.path + " " + body.decode())
+        status, said = open(answer, encoding="utf-8").read().split(" ", 1)
+        self.send_response(int(status))
+        self.send_header("Content-Length", str(len(said.encode())))
+        self.end_headers()
+        self.wfile.write(said.encode())
+
+    def log_message(self, *_args):
+        return
+
+
+server = HTTPServer(("127.0.0.1", 0), H)
+with open(port_file + ".tmp", "w", encoding="utf-8") as fh:
+    fh.write("%d\n" % server.server_address[1])
+os.replace(port_file + ".tmp", port_file)
+server.serve_forever()
+PY
+HTTP_PID=$!
+i=0
+while [ ! -s "$INVITE_PORT_FILE" ] && [ "$i" -lt 50 ]; do
+  kill -0 "$HTTP_PID" 2>/dev/null || fail "invite mock exited before it listened"
+  i=$((i + 1))
+  sleep 0.2
+done
+INVITE_PORT="$(cat "$INVITE_PORT_FILE" 2>/dev/null || true)"
+[[ "$INVITE_PORT" =~ ^[0-9]+$ ]] || fail "invite mock did not report its port: ${INVITE_PORT}"
+INVITE_ENV="$SANDBOX/invite.env"
+INVITE_TOKEN="$SANDBOX/invite.token"
+printf 'made-up-operator-token\n' >"$INVITE_TOKEN"
+invite_env() {
+  # usage: invite_env <public origin|->
+  awk -v port="$INVITE_PORT" -v origin="$1" '
+    index($0, "MOMO_WEB_PORT=") == 1 { print "MOMO_WEB_PORT=" port; next }
+    index($0, "CENTRIFUGO_ALLOWED_ORIGINS=") == 1 && origin != "-" { print $0 " " origin; next }
+    { print }
+  ' "$VALID" >"$INVITE_ENV"
+  chmod 600 "$INVITE_ENV"
+}
+invite_run() {
+  # usage: invite_run <api answer> [member invite options…] → exit code; output in invite.out / invite.err
+  printf '%s' "$1" >"$INVITE_ANSWER"
+  shift
+  run_cmd "$SANDBOX/invite.out" "$SANDBOX/invite.err" "$OORT" member invite --env "$INVITE_ENV" --token-file "$INVITE_TOKEN" --workspace made-up-workspace "$@"
+}
+MADE='{"invite":{"id":"made-up-id"},"code":"a-made-up-code-of-this-test-0001"'
+LINK='/join?code=a-made-up-code-of-this-test-0001'
+
+invite_env https://edge.example.test
+[ "$(invite_run "201 ${MADE},\"joinPage\":true,\"publicBaseUrl\":\"https://team.example.com\"}")" = 0 ] || fail "member invite: $(cat "$SANDBOX/invite.err")"
+[ "$(cat "$SANDBOX/invite.out")" = "invite id=made-up-id
+code=a-made-up-code-of-this-test-0001
+link=https://team.example.com${LINK}" ] || fail "member invite does not print the api's address: $(cat "$SANDBOX/invite.out")"
+[ ! -s "$SANDBOX/invite.err" ] || fail "member invite on a public address has nothing to add: $(cat "$SANDBOX/invite.err")"
+# Nobody is named on a card this command made (D2): it sends no language and no time zone.
+grep -Eq '^/v1/workspaces/made-up-workspace/invites \{"role": "member", "expiresAtMs": [0-9]+\}$' "$INVITE_ASKED" || fail "member invite asked for something else: $(cat "$INVITE_ASKED")"
+# A server that says no address (older, or none set): the public origin of the env.
+[ "$(invite_run "201 ${MADE}}")" = 0 ] || fail "member invite: $(cat "$SANDBOX/invite.err")"
+grep -Fxq "link=https://edge.example.test${LINK}" "$SANDBOX/invite.out" || fail "member invite does not fall back to the env's public origin: $(cat "$SANDBOX/invite.out")"
+# None anywhere: the address this command reached, and that it opens on this computer only.
+invite_env -
+[ "$(invite_run "201 ${MADE}}")" = 0 ] || fail "member invite: $(cat "$SANDBOX/invite.err")"
+grep -Fxq "link=http://127.0.0.1:${INVITE_PORT}${LINK}" "$SANDBOX/invite.out" || fail "member invite does not print the loopback address: $(cat "$SANDBOX/invite.out")"
+grep -Fq '이 컴퓨터에서만 열린다' "$SANDBOX/invite.err" || fail "member invite does not say the address is a local one: $(cat "$SANDBOX/invite.err")"
+pass "member invite prints the code and the whole address: the api's, else the env's public origin, else this computer's (and says so)"
+
+invite_refused() {
+  # usage: invite_refused <api answer> <phrase> [options…]
+  local answer="$1" phrase="$2"
+  shift 2
+  [ "$(invite_run "$answer" "$@")" != 0 ] || fail "a refused member invite exited 0: $answer"
+  grep -Fq "$phrase" "$SANDBOX/invite.err" || fail "member invite does not say why ('$phrase'): $(cat "$SANDBOX/invite.err")"
+  if grep -Fq made-up-operator-token "$SANDBOX/invite.err" "$SANDBOX/invite.out"; then fail "member invite printed the token"; fi
+}
+invite_refused '403 {"error":{"message":"workspace owner required","code":"invite_owner_required"}}' '소유자만 만들 수 있다' --role admin
+invite_refused '400 {"error":{"message":"an admin invite stands for at most 7 days","code":"admin_invite_expiry_too_far"}}' '7일까지' --role admin --expires 20d
+invite_refused '400 {"error":{"message":"expiresAtMs must be within 30 days","code":"invite_expiry_too_far"}}' '30일까지' --expires 90d
+# A refusal without a name is told in the api's own words, and never as somebody else's reason.
+invite_refused '403 {"error":{"message":"workspace admin required"}}' 'HTTP 403): workspace admin required' --role admin
+invite_refused '502 <html>' 'HTTP 502).'
+kill "$HTTP_PID" >/dev/null 2>&1 || true
+wait "$HTTP_PID" 2>/dev/null || true
+HTTP_PID=""
+assert_ports_released "$INVITE_PORT"
+pass "member invite says why it was refused: not the owner, too long, or the api's own sentence"
+
+# -----------------------------------------------------------------------------
+# #4253 (ADR-0243 D15, acceptance 14) — upgrade restarts an edge whose file changed, and only that one
+# -----------------------------------------------------------------------------
+# A real caddy on the repository's own Caddyfile.local, told to run something else: what a running edge is after
+# a `git pull`. `compose up` leaves it so — nothing about the container changed.
+export OORT_ROOT="$REPO_ROOT"
+# shellcheck disable=SC1091
+. "$REPO_ROOT/scripts/lib/oort_doctor.sh"
+# shellcheck disable=SC1091
+. "$REPO_ROOT/scripts/lib/oort_common.sh"
+# shellcheck disable=SC1091
+. "$REPO_ROOT/scripts/lib/oort_day2.sh"
+printf 'COMPOSE_PROJECT_NAME=%s\n' "$EDGE_PROJECT" >"$SANDBOX/edge.env"
+edge_compose() {
+  docker compose -p "$EDGE_PROJECT" -f - "$@" <<YAML
+services:
+  web:
+    image: ${MOMO_CADDY_IMAGE:-caddy:2-alpine}
+    labels: { com.momo.gate-run: "${LOCAL_GATE_RUN_ID:-manual-$$}" }
+    volumes: ["$REPO_ROOT/infra/rust/Caddyfile.local:/etc/caddy/Caddyfile:ro"]
+YAML
+}
+edge_compose up -d >/dev/null 2>&1 || fail "the edge container did not start"
+EDGE_CID="$(docker ps -q --filter "label=com.docker.compose.project=$EDGE_PROJECT")"
+edge_says() { docker exec "$EDGE_CID" wget -q -O - http://127.0.0.1/ 2>&1 || true; }
+edge_started() { docker inspect -f '{{.State.StartedAt}}' "$EDGE_CID"; }
+i=0
+until docker exec "$EDGE_CID" sh -c 'printf ":80 {\n\trespond old-edge\n}\n" >/tmp/old && caddy reload --config /tmp/old --adapter caddyfile' >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -lt 30 ] || fail "the edge container does not answer: $(docker logs "$EDGE_CID" 2>&1 | tail -3)"
+  sleep 1
+done
+edge_compose up -d >/dev/null 2>&1
+[ "$(edge_says)" = old-edge ] || fail "compose up changed the edge by itself — this case proves nothing: $(edge_says)"
+OORT_DOCTOR_ENV_NORM="$SANDBOX/edge.norm"
+oort_doctor_load_env "$SANDBOX/edge.env"
+[ "$(oort_upgrade_refresh_edges 2>&1)" = "oort upgrade: 엣지 web 설정이 바뀌어 다시 띄운다" ] || fail "upgrade did not restart the changed edge"
+[ "$(edge_says)" != old-edge ] || fail "the restarted edge still runs the old configuration"
+before="$(edge_started)"
+[ "$(oort_upgrade_refresh_edges 2>&1)" = "oort upgrade: 엣지 web 설정 그대로" ] || fail "upgrade does not see that the edge runs its own file"
+[ "$(edge_started)" = "$before" ] || fail "upgrade restarted an edge that had not changed"
+cleanup_edge
+[ -z "$(oort_upgrade_refresh_edges 2>&1)" ] || fail "upgrade found an edge in a project without one"
+pass "upgrade: an edge that runs an older Caddyfile is restarted, one that runs its own file is left alone"
+
+# The step belongs to `oort upgrade`: after the containers are refreshed, before anything is asked through the edge.
+awk '/^oort_upgrade\(\) \{/ { grab = 1 } grab { print } grab && /^\}/ { exit }' "$REPO_ROOT/scripts/lib/oort_day2.sh" \
+  | awk '/oort_upgrade_refresh "/ { a = NR } /oort_upgrade_refresh_edges/ { b = NR } /oort_wait_healthz/ { c = NR } END { exit !(a && a < b && b < c) }' \
+  || fail "oort_upgrade must call oort_upgrade_refresh_edges after the refresh and before /healthz"
+pass "oort_upgrade refreshes the edges between compose and /healthz"
 
 # #5623: remove the postgres now (the EXIT trap then has nothing left) and prove
 # no process still listens on its host port.
