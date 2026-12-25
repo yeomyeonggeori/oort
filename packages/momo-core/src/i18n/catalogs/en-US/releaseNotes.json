@@ -471,12 +471,14 @@
   "releaseNotes.v0152.shortTalkTitle": "New messages show right away in short conversations",
   "releaseNotes.v0152.shortTalkChanged": "On the phone, a new message could stay hidden in a conversation with only a few messages, and the screen could go blank after you called an agent. Both are fixed.",
   "releaseNotes.v0152.shortTalkTryIt": "On your phone, send a few messages in a conversation you just started.",
-  "releaseNotes.v0152.conversationsLine1": "On the phone, pressing and holding a link and choosing “Share” now opens the share sheet.",
+  "releaseNotes.v0152.conversationsLine1": "On the phone, pressing and holding a link preview and choosing “Share” now opens the share sheet.",
+  "releaseNotes.v0152.conversationsLine2": "On the phone, pressing and holding a link inside a message now opens the message menu instead of leaving the app.",
   "releaseNotes.v0152.attachmentsLine1": "On the phone, you can paste a copied picture straight into the message box.",
   "releaseNotes.v0152.agentsLine1": "“Delegate work” on the phone was always refused. It now works with agents connected from outside.",
   "releaseNotes.v0152.agentsLine2": "On the web and desktop, progress that a coding tool leaves while it works now shows in the work item.",
   "releaseNotes.v0152.settingsLine1": "On the web and desktop, a look that cometto suggests folds into one line once applied, and you can undo it there.",
-  "releaseNotes.v0152.settingsLine2": "Crash and use counts go to your server’s operator, never messages or names. You’re told first and can turn it off.",
+  "releaseNotes.v0152.settingsLine2": "The phone and Mac apps send crash and use counts to your server’s operator, only where the server collects them.",
+  "releaseNotes.v0152.settingsLine3": "You’re told before anything is sent. Messages and names never go, and you can turn it off in the app’s settings.",
   "releaseNotes.v0152.lookTopic": "Look",
   "releaseNotes.v0152.lookLine1": "The alert dot on the Mac menu bar icon is slightly larger and easier to notice."
 }

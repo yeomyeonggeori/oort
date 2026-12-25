@@ -2687,7 +2687,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "폰에서 링크를 꾹 눌러 「공유」를 고르면 이제 공유 창이 열려요."
+      "value": "폰에서 링크 미리 보기를 꾹 눌러 「공유」를 고르면 이제 공유 창이 열려요."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "폰에서 글 속의 링크를 꾹 누르면 앱 밖으로 나가지 않고 그 글의 메뉴가 열려요."
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -2801,7 +2807,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "앱이 꺼진 횟수를 쓴 횟수와 함께 서버의 운영자에게 보내요. 먼저 알리고 시작하고, 글이나 이름은 보내지 않아요. 설정에서 끌 수 있어요."
+      "value": "폰과 맥 앱이 꺼진 횟수를 쓴 횟수와 함께 서버의 운영자에게 보내요. 서버에서 켜 둔 곳에서만 보내요."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "보내기 전에 먼저 알려 드려요. 글이나 이름은 보내지 않고, 앱의 설정에서 끌 수 있어요."
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

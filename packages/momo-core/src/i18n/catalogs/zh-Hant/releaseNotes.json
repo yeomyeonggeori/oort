@@ -196,12 +196,14 @@
   "releaseNotes.v0152.shortTalkTitle": "訊息很少的對話也能馬上看到新訊息",
   "releaseNotes.v0152.shortTalkChanged": "在手機上，只有幾則訊息的對話收到新訊息時會被擋住，叫過代理後畫面會變空白，這兩個問題都已修正。",
   "releaseNotes.v0152.shortTalkTryIt": "在手機上，給剛開始的對話傳幾則訊息試試。",
-  "releaseNotes.v0152.conversationsLine1": "在手機上長按連結並選擇分享，現在會打開分享面板。",
+  "releaseNotes.v0152.conversationsLine1": "在手機上長按連結預覽並選擇分享，現在會打開分享面板。",
+  "releaseNotes.v0152.conversationsLine2": "在手機上長按訊息裡的連結，現在會打開訊息選單，不會再跳出應用程式。",
   "releaseNotes.v0152.attachmentsLine1": "在手機上，可以把複製的圖片直接貼到輸入框。",
   "releaseNotes.v0152.agentsLine1": "修正了在手機上交辦任務總是被拒絕的問題，現在可以交給從外部連接的代理。",
   "releaseNotes.v0152.agentsLine2": "在網頁版和桌面版，程式工具在工作時留下的進度，現在可以在工作項裡看到。",
   "releaseNotes.v0152.settingsLine1": "在網頁版和桌面版，套用 cometto 推薦的裝扮後，卡片會收成一行，並可以當場還原。",
-  "releaseNotes.v0152.settingsLine2": "應用程式會把當機次數和使用次數傳給伺服器的營運者。會先告訴你，不會傳送訊息內容或姓名，可以在設定裡關閉。",
+  "releaseNotes.v0152.settingsLine2": "手機和 Mac 應用程式會把當機次數和使用次數傳給伺服器的營運者，僅限伺服器已開啟的情況。",
+  "releaseNotes.v0152.settingsLine3": "傳送之前會先告訴你。不會傳送訊息內容或姓名，可以在應用程式的設定裡關閉。",
   "releaseNotes.v0152.lookTopic": "畫面外觀",
   "releaseNotes.v0152.lookLine1": "Mac 選單列圖示上的提醒圓點稍微變大，更容易看到。"
 }

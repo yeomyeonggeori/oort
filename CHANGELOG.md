@@ -40,6 +40,8 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Phone: "Delegate to an agent" when your Mac is off, and "Share" on a link card, open again. They only closed the sheet before (#8126, PR #8319).
 - Web and desktop: with a long project name or a narrow window, the button that leads to project settings stays on the screen. On the work screen, counts and dates no longer overlap in a narrow window, and closing the agent invite returns the keyboard focus (#8126, PR #8357).
 - Phone and web: a guest leaving a channel is told that an admin has to add them again (#8126, PR #8319).
+- Phone: pressing and holding a link inside a message opens the message menu instead of leaving the app (#8126).
+- Phone: with large text, the unread number beside "Channels" on the home screen no longer slides under the search button (#8126, PR #8361).
 - Phone: with the largest text sizes, the name above a message no longer disappears (#8126, PR #8316).
 - Web: at phone width, the memory window stays inside the screen and paired buttons have the same height (#8126, PR #8316).
 - Server: calls that coding tools make about work are written to the call log. Migration 334 (#7453, PR #8315).

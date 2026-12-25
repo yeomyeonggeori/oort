@@ -1037,7 +1037,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "在手機上長按連結並選擇分享，現在會打開分享面板。"
+      "value": "在手機上長按連結預覽並選擇分享，現在會打開分享面板。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "在手機上長按訊息裡的連結，現在會打開訊息選單，不會再跳出應用程式。"
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -1151,7 +1157,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "應用程式會把當機次數和使用次數傳給伺服器的營運者。會先告訴你，不會傳送訊息內容或姓名，可以在設定裡關閉。"
+      "value": "手機和 Mac 應用程式會把當機次數和使用次數傳給伺服器的營運者，僅限伺服器已開啟的情況。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "傳送之前會先告訴你。不會傳送訊息內容或姓名，可以在應用程式的設定裡關閉。"
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

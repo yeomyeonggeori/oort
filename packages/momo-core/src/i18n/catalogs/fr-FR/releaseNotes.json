@@ -196,12 +196,14 @@
   "releaseNotes.v0152.shortTalkTitle": "Les nouveaux messages s’affichent aussitôt dans les conversations courtes",
   "releaseNotes.v0152.shortTalkChanged": "Sur téléphone, un nouveau message pouvait rester caché dans une conversation de quelques messages, et l’écran pouvait devenir vide après l’appel d’un agent. Les deux sont corrigés.",
   "releaseNotes.v0152.shortTalkTryIt": "Sur téléphone, envoyez quelques messages dans une conversation tout juste commencée.",
-  "releaseNotes.v0152.conversationsLine1": "Sur téléphone, maintenir un lien appuyé et choisir le partage ouvre maintenant la feuille de partage.",
+  "releaseNotes.v0152.conversationsLine1": "Sur téléphone, maintenir l’aperçu d’un lien appuyé et choisir le partage ouvre maintenant la feuille de partage.",
+  "releaseNotes.v0152.conversationsLine2": "Sur téléphone, maintenir un lien appuyé dans un message ouvre maintenant le menu du message sans quitter l’app.",
   "releaseNotes.v0152.attachmentsLine1": "Sur téléphone, vous pouvez coller une image copiée directement dans le champ de saisie.",
   "releaseNotes.v0152.agentsLine1": "Confier un travail depuis le téléphone fonctionne maintenant avec les agents connectés de l’extérieur.",
   "releaseNotes.v0152.agentsLine2": "Sur le web et l’ordinateur, la progression laissée par un outil de code s’affiche maintenant dans le travail.",
   "releaseNotes.v0152.settingsLine1": "Sur le web et l’ordinateur, un style proposé par cometto se replie une fois appliqué et s’annule sur place.",
-  "releaseNotes.v0152.settingsLine2": "Le nombre de plantages et d’utilisations va à l’opérateur, sans messages ni noms. Vous êtes prévenu et pouvez refuser.",
+  "releaseNotes.v0152.settingsLine2": "Les apps téléphone et Mac envoient à l’opérateur le nombre de plantages et d’utilisations, si le serveur le reçoit.",
+  "releaseNotes.v0152.settingsLine3": "Vous êtes prévenu avant tout envoi. Ni messages ni noms ne partent, et vous pouvez l’arrêter dans les réglages.",
   "releaseNotes.v0152.lookTopic": "Apparence",
   "releaseNotes.v0152.lookLine1": "Le point d’alerte de l’icône dans la barre des menus du Mac est un peu plus grand et se remarque mieux."
 }

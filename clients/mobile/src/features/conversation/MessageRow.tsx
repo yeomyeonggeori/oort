@@ -3377,17 +3377,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     }),
     [longPress.onLongPress, longPress.pressTiming, longPress.consumeTap],
   );
-  // 멘션을 누르면 프로필이다(#4319). 얼굴과 같은 문이라 `onOpenProfile` 이 없으면 멘션은 글자 스타일뿐이다.
+  // 멘션을 누르면 프로필이다(#4319). 얼굴과 같은 문이라 `onOpenProfile` 이 없으면 멘션은 글자 스타일뿐이다. 링크는 어느 화면에서나 열리고,
+  // 둘 다 길게 누르기는 이 행의 메뉴다.
   const openProfile = actions?.onOpenProfile;
-  const mentionTap = useMemo(
-    () =>
-      openProfile
-        ? {
-            onOpen: openProfile,
-            onLongPress: longPress.onLongPress,
-            consumeTap: longPress.consumeTap,
-          }
-        : undefined,
+  const wordTap = useMemo(
+    () => ({onOpen: openProfile, onLongPress: longPress.onLongPress, consumeTap: longPress.consumeTap}),
     [openProfile, longPress.onLongPress, longPress.consumeTap],
   );
 
@@ -4220,7 +4214,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 body={body}
                 directory={directory}
                 selfMemberId={readerId}
-                mentionTap={mentionTap}
+                wordTap={wordTap}
                 // ===================================================
                 // 규칙: **모든 행에 텍스트를 꺼내는 길이 정확히 하나** (goal U4-b)
                 //
