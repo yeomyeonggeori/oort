@@ -210,6 +210,8 @@ pub struct Config {
     /// ADR-0204 증보 8 LA1-3 (#7520) — optional APNs environment (`MOMO_APNS_ENV`,
     /// `"sandbox"` or `"production"`). When set, `PUT .../live-activity` rejects mismatched envs.
     pub apns_env: Option<String>,
+    /// ADR-0241 D2 (#8175) — where to reach the operator of this server (`MOMO_OPERATOR_CONTACT_URL`).
+    pub operator_contact_url: Option<String>,
 }
 
 /// The workspace Drive archive's environment block (Swift
@@ -1563,6 +1565,40 @@ pub fn parse_optional_apns_env(raw: Option<&str>) -> Result<Option<String>, &'st
     match trimmed {
         "sandbox" | "production" => Ok(Some(trimmed.to_string())),
         _ => Err("MOMO_APNS_ENV must be sandbox or production"),
+    }
+}
+
+/// Where a person turns when nobody in their workspace can see a report, or nobody has looked at it for a day (ADR-0241
+/// D2 · D7, #8175). Unset or blank: the app says that this server has no address.
+pub const OPERATOR_CONTACT_URL_ENV: &str = "MOMO_OPERATOR_CONTACT_URL";
+
+/// Parse `MOMO_OPERATOR_CONTACT_URL`. The value becomes a link people press, so anything but a web address over TLS or a
+/// mail address refuses the boot instead of being dropped: an operator who typed one believes it is there.
+pub fn parse_operator_contact_url(raw: Option<&str>) -> Result<Option<String>, &'static str> {
+    const REFUSED: &str =
+        "MOMO_OPERATOR_CONTACT_URL must be an https:// address or a mailto: address";
+    let Some(url) = raw.map(str::trim).filter(|url| !url.is_empty()) else {
+        return Ok(None);
+    };
+    let printable = url.len() <= 500
+        && url
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && !b"\"<>\\^`{|}".contains(&byte));
+    let names_somebody = if let Some(rest) = url.strip_prefix("https://") {
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        host.starts_with(|first: char| first.is_ascii_alphanumeric()) && !host.contains('@')
+    } else if let Some(rest) = url.strip_prefix("mailto:") {
+        let address = rest.split('?').next().unwrap_or_default();
+        address.split_once('@').is_some_and(|(person, host)| {
+            !person.is_empty() && !host.is_empty() && !host.contains('@')
+        })
+    } else {
+        false
+    };
+    if printable && names_somebody {
+        Ok(Some(url.to_string()))
+    } else {
+        Err(REFUSED)
     }
 }
 
@@ -4399,6 +4435,10 @@ impl Config {
                 .map_err(ConfigError::InvalidSecurity)?,
             apns_env: parse_optional_apns_env(env(APNS_ENV_ENV).as_deref())
                 .map_err(ConfigError::InvalidSecurity)?,
+            operator_contact_url: parse_operator_contact_url(
+                env(OPERATOR_CONTACT_URL_ENV).as_deref(),
+            )
+            .map_err(ConfigError::InvalidSecurity)?,
         })
     }
 }
@@ -7342,5 +7382,53 @@ mod tests {
             Some("production".to_string())
         );
         assert!(parse_optional_apns_env(Some("staging")).is_err());
+    }
+
+    /// ADR-0241 D2 (#8175). The value is shown to people as a link, so what is not one stops the boot.
+    /// Revert: accept any string and every refused line below starts a server that offers it.
+    #[test]
+    fn the_operator_contact_is_a_tls_address_or_a_mail_address_or_nothing() {
+        for unset in [None, Some(""), Some("  \n")] {
+            assert_eq!(parse_operator_contact_url(unset), Ok(None));
+        }
+        for good in [
+            "https://example.com",
+            "https://example.com/help?from=oort#report",
+            "https://help.example.com:8443/",
+            "mailto:help@example.com",
+            "mailto:help@example.com?subject=oort",
+        ] {
+            assert_eq!(
+                parse_operator_contact_url(Some(&format!(" {good}\n"))),
+                Ok(Some(good.to_string())),
+                "{good}"
+            );
+        }
+        for bad in [
+            "http://example.com",
+            "HTTPS://example.com",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "tel:+82100000000",
+            "help@example.com",
+            "example.com/help",
+            "https://",
+            "https:///help",
+            "https://?x",
+            "https://user@example.com",
+            "https://example.com/a b",
+            "https://example.com/\"onclick=",
+            "https://예시.한국",
+            "mailto:",
+            "mailto:help",
+            "mailto:@example.com",
+            "mailto:help@",
+            "mailto:a@example.com,b@example.com",
+        ] {
+            let refused = parse_operator_contact_url(Some(bad)).expect_err(bad);
+            assert!(refused.contains(OPERATOR_CONTACT_URL_ENV), "{bad}");
+        }
+        let long = format!("https://example.com/{}", "a".repeat(500));
+        assert!(parse_operator_contact_url(Some(&long)).is_err());
     }
 }

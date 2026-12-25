@@ -121,12 +121,14 @@ pub mod read_state;
 pub mod refine;
 /// ADR-0175 / #1888 — personal message reminders (no outbox fan-out).
 pub mod reminder;
+pub mod report;
 /// ADR-0208 / #4214 — scheduled messages: every `scheduled_message` statement (owner-scoped FORCE RLS).
 pub mod scheduled;
 pub mod search;
 /// #4820 C2a — the short-lived, single-use address of the requester's own picture for the co-hosted
 /// Hermes picture tool (ADR-0218 증보 G4·G8): token mint/redeem, the origin grammar, the log scrub.
 pub mod self_media;
+pub mod server_mark;
 /// ADR-0177 / #1932 — member-owned sidebar sections (no outbox fan-out).
 pub mod sidebar_prefs;
 pub mod status_reaction;

@@ -96,6 +96,7 @@
         "MOMO_WORK_ITEM_FROM_RUN_ENABLED": "false",
         "MOMO_PROJECTS_ENABLED": "false",
         "MOMO_APP_RUNS": "false",
+        "MOMO_OPERATOR_CONTACT_URL": "",
         "MOMO_CHANNEL_ARCHIVE_ENABLED": "false",
         "MEMORY_TOPIC_READ_ENABLED": "false",
         "MOMO_DRIVE_ARCHIVE_BACKEND": "${{shared.MOMO_DRIVE_ARCHIVE_BACKEND}}",

@@ -526,6 +526,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
         // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
         .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())
+        .with_operator_contact_url(config.operator_contact_url.clone())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
