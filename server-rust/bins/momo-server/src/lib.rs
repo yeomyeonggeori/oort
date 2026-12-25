@@ -329,6 +329,11 @@ pub struct AppState {
     pub app_runs_enabled: bool,
     /// ADR-0238 D3 (#8174) — who sent how much today, in this process's memory and nowhere else.
     pub app_run_intake: Arc<app_runs::AppRunIntake>,
+    /// ADR-0243 D15 (#4253) — the operator's switch for the page an invite link opens (`MOMO_JOIN_PAGE_ENABLED`,
+    /// default **off**). Off, `/join` is not mounted and no answer says `joinPage`.
+    pub join_page_enabled: bool,
+    /// ADR-0243 D6 (#4253) — how many of that page's look-ups run at once, and for how long.
+    pub join_page_lookups: Arc<routes::join_page::Lookups>,
     /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
     /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
     pub shared_runner_allowed_models: Vec<String>,
@@ -616,6 +621,8 @@ impl AppState {
             projects_enabled: false,
             app_runs_enabled: false,
             app_run_intake: Arc::default(),
+            join_page_enabled: false,
+            join_page_lookups: Arc::default(),
             shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1152,6 +1159,12 @@ impl AppState {
     /// Set the switch of ADR-0238 (`MOMO_APP_RUNS`, #8174). Default: off.
     pub fn with_app_runs_enabled(mut self, enabled: bool) -> Self {
         self.app_runs_enabled = enabled;
+        self
+    }
+
+    /// Set the switch of the invite page (`MOMO_JOIN_PAGE_ENABLED`, ADR-0243 D15, #4253). Default: off.
+    pub fn with_join_page_enabled(mut self, enabled: bool) -> Self {
+        self.join_page_enabled = enabled;
         self
     }
 
@@ -3687,6 +3700,7 @@ pub fn build_app(state: AppState) -> Router {
     let status_enabled = state.status.enabled;
     let app_run_weeks_mounted = state.app_runs_enabled && state.status.enabled;
     let metrics_mounted = state.status.metrics_mounted();
+    let join_page_enabled = state.join_page_enabled;
     let http_metrics = Arc::clone(&state.http_metrics);
 
     let app = Router::new()
@@ -3713,6 +3727,16 @@ pub fn build_app(state: AppState) -> Router {
     // answers the same 404 as an unknown path. Every edge Caddyfile answers it 403.
     let app = if metrics_mounted {
         app.route(routes::metrics::METRICS_PATH, get(routes::metrics::metrics))
+    } else {
+        app
+    };
+    // ADR-0243 D4 (#4253) — the page an invite link opens, and its pictures. Public for the reason `/v1/join` is: who
+    // opens it holds a code and nothing else. It reads and never writes, and answers 200 whatever it is asked, so its
+    // limit is on what it may ask of the database (`Lookups`, D6) and not on an address. Mounted only while
+    // `MOMO_JOIN_PAGE_ENABLED=true` (default off): off, both are the 404 of an unknown path and the edge shows the app.
+    let app = if join_page_enabled {
+        app.route("/join", get(routes::join_page::page))
+            .route("/join/art/{file}", get(routes::join_page::art))
     } else {
         app
     };

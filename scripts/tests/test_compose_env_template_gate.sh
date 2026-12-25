@@ -367,6 +367,9 @@ assert "LOG_FORMAT: ${LOG_FORMAT:-}" in api_block, "api missing optional LOG_FOR
 # #8079 (ADR-0162 증보 18): the invite switch reaches api, with no value of its own.
 assert "MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}\n" in api_block, "api missing optional MOMO_AGENT_INVITES_ENABLED"
 assert "MOMO_AGENT_INVITES_ENABLED" not in outside_api, "MOMO_AGENT_INVITES_ENABLED passed outside api"
+# #4253 (ADR-0243 D15): the switch of the invite page reaches api, with no value of its own (off).
+assert "MOMO_JOIN_PAGE_ENABLED: ${MOMO_JOIN_PAGE_ENABLED:-}\n" in api_block, "api missing optional MOMO_JOIN_PAGE_ENABLED"
+assert "MOMO_JOIN_PAGE_ENABLED" not in outside_api, "MOMO_JOIN_PAGE_ENABLED passed outside api"
 PY
 pass "OORT_STATUS_ENABLED and OORT_STATUS_TOKEN are optional pass-throughs on api only (#6713)"
 

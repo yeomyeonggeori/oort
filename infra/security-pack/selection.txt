@@ -58,6 +58,7 @@ auth momo-server human_mcp_conformance_pg
 auth momo-server status_reaction_doors_pg
 auth momo-server agent_invites_pg
 auth momo-server invite_rules_pg
+auth momo-server join_page_pg
 approval momo-agent approval_pg
 approval momo-server sec07_gateway_pg
 approval momo-server work_control_spawn_conformance_pg

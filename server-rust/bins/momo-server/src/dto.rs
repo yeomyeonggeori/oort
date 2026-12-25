@@ -5836,6 +5836,14 @@ pub struct InviteListResponse {
 pub struct CreateInviteResponse {
     pub invite: InviteCodeDto,
     pub code: String,
+    /// ADR-0243 D11 (#4253): `true` while `https://<server>/join?code=<code>` opens the invite page here. Absent
+    /// otherwise, and the app sends the text it always sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_page: Option<bool>,
+    /// ADR-0243 D1 (#4253): the public address the operator set, which goes in front of the link. Absent when none is
+    /// set; the app then uses the address it reaches this server at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_base_url: Option<String>,
 }
 
 /// Swift `CreateInviteRequest`.

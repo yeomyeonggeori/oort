@@ -1453,6 +1453,20 @@ pub fn app_runs_enabled_from_env() -> bool {
     parse_app_runs_enabled(env(APP_RUNS_ENV).as_deref())
 }
 
+/// The page an invite link opens (ADR-0243 D15, #4253). **Off by default.** Off, `GET /join` and its pictures are not
+/// mounted and no answer says `joinPage`: the edge shows the app, which reads the same link.
+pub const JOIN_PAGE_ENABLED_ENV: &str = "MOMO_JOIN_PAGE_ENABLED";
+
+/// Parse `MOMO_JOIN_PAGE_ENABLED` (ADR-0243 D15). Ships off (`false`).
+pub fn parse_join_page_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read `MOMO_JOIN_PAGE_ENABLED` at start-up.
+pub fn join_page_enabled_from_env() -> bool {
+    parse_join_page_enabled(env(JOIN_PAGE_ENABLED_ENV).as_deref())
+}
+
 /// Optional comma-separated model allow-list offered by the shared runner
 /// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
 /// catalog (`momo_agent::effort::provider_catalog_models`).
@@ -6335,6 +6349,23 @@ mod tests {
         assert_eq!(settings.unit_rate_micro_usd_second, 25);
         assert!(settings.platform_admin_emails.is_empty());
         assert_eq!(settings.ready_public_base_url(), None);
+    }
+
+    /// ADR-0243 D15 (#4253): off until an operator says the one word.
+    #[test]
+    fn the_invite_page_is_on_only_when_an_operator_says_so() {
+        for off in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("1"),
+            Some("TRUE"),
+            Some("yes"),
+        ] {
+            assert!(!parse_join_page_enabled(off), "{off:?}");
+        }
+        assert!(parse_join_page_enabled(Some("true")));
+        assert!(parse_join_page_enabled(Some(" true ")));
     }
 
     #[test]

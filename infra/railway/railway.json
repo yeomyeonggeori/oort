@@ -95,6 +95,7 @@
         "MOMO_CORS_ALLOWED_ORIGINS": "${{shared.MOMO_CORS_ALLOWED_ORIGINS}}",
         "MOMO_WORK_ITEM_FROM_RUN_ENABLED": "false",
         "MOMO_PROJECTS_ENABLED": "false",
+        "MOMO_JOIN_PAGE_ENABLED": "false",
         "MOMO_APP_RUNS": "false",
         "MOMO_CHANNEL_ARCHIVE_ENABLED": "false",
         "MEMORY_TOPIC_READ_ENABLED": "false",

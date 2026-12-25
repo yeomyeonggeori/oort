@@ -148,6 +148,7 @@ oort_doctor_skip_stack() {
   oort_doctor_record stack.compose_ps major skip "$why" "$fix"
   oort_doctor_record stack.healthz blocker skip "$why" "$fix"
   oort_doctor_record stack.agent_port major skip "$why" "$fix"
+  oort_doctor_record stack.join_page minor skip "$why" "$fix"
   oort_doctor_record stack.outbox major skip "$why" "$fix"
   oort_doctor_record stack.scheduler major skip "$why" "$fix"
   oort_doctor_record stack.work_item_follow minor skip "$why" "$fix"
@@ -158,6 +159,7 @@ oort_doctor_skip_stack() {
 oort_doctor_skip_public() {
   local why="$1"
   oort_doctor_record public.healthz minor skip "$why" ""
+  oort_doctor_record public.join_page minor skip "$why" ""
   oort_doctor_record public.websocket minor skip "$why" ""
 }
 
@@ -1446,6 +1448,52 @@ oort_doctor_t2_http_origin() {
   printf '%s' "$origin"
 }
 
+# ADR-0243 D15 (#4253) — what <base>/join answers with, and why when it is not the page. Two questions,
+# because with the switch off the web app answers on an old edge and on a new one alike: a picture that does
+# not exist is the api's 404 once the edge hands /join/* over, and the web app's 200 before that. So the
+# operator can see the edge is ready before switching the page on. The address asked for holds no code.
+# Nothing here is a failure, not even a switch that is on (or misspelt) without its page: the web app takes
+# the invite from the same address. `oort upgrade` would answer a failure with how to go back.
+oort_doctor_check_join_page() {
+  local id="$1" base="$2" body code art switch
+  local ready="엣지가 /join 을 api 로 넘긴다"
+  if ! command -v curl >/dev/null 2>&1; then
+    oort_doctor_record "$id" minor skip "curl 없음 — /join 생략" "curl을 설치하라."
+    return
+  fi
+  body="$(mktemp "${TMPDIR:-/tmp}/oort-doctor-join.XXXXXX")"
+  code="$(curl -sS -m 5 -o "$body" -w '%{http_code}' "${base}/join" 2>/dev/null || true)"
+  if [ "$code" = "200" ] && grep -Fq '/join/art/' "$body" 2>/dev/null; then
+    rm -f "$body"
+    oort_doctor_record "$id" minor pass "이 서버의 /join이 초대 페이지로 답해요 (${base}/join)" ""
+    return
+  fi
+  rm -f "$body"
+  art="$(curl -sS -m 5 -o /dev/null -w '%{http_code}' "${base}/join/art/oort-doctor" 2>/dev/null || true)"
+  switch="$(oort_doctor_trim "$(oort_doctor_get MOMO_JOIN_PAGE_ENABLED)")"
+  if [ "$code" != "200" ] || { [ "$art" != "404" ] && [ "$art" != "200" ]; }; then
+    oort_doctor_record "$id" minor skip \
+      "${base}/join HTTP ${code:-000}, 그림 자리 HTTP ${art:-000} — 초대 페이지를 확인하지 못했다" \
+      "healthz 항목을 먼저 보라."
+  elif [ "$art" = "200" ]; then
+    oort_doctor_record "$id" minor info \
+      "/join이 아직 앱 화면으로 답해요 — 엣지가 /join 을 api 로 넘기지 않는다 (${base})" \
+      "/join 을 api 로 넘기는 설정으로 엣지를 다시 띄워라 (docs/SELF_HOST.md §The invite page)."
+  elif [ "$switch" = "true" ]; then
+    oort_doctor_record "$id" minor info \
+      "/join이 아직 앱 화면으로 답해요 — ${ready}. MOMO_JOIN_PAGE_ENABLED=true 인데 api 가 페이지를 주지 않는다 (${base})" \
+      "api 를 이 env 로 다시 띄워라. 이미지가 초대 페이지 이전 판이면 먼저 upgrade 하라."
+  elif [ -n "$switch" ] && [ "$switch" != "false" ]; then
+    oort_doctor_record "$id" minor info \
+      "/join이 아직 앱 화면으로 답해요 — ${ready}. MOMO_JOIN_PAGE_ENABLED 가 소문자 true 가 아니라 꺼져 있다 (${base})" \
+      "값을 true 로 고치고 api 를 다시 띄워라. 끄려면 줄을 지워라."
+  else
+    oort_doctor_record "$id" minor info \
+      "/join이 아직 앱 화면으로 답해요 — ${ready}. 스위치가 꺼져 있다 (${base})" \
+      "켜려면 MOMO_JOIN_PAGE_ENABLED=true 로 api 를 다시 띄워라. 꺼진 채로도 초대 링크는 앱 화면에서 열린다."
+  fi
+}
+
 oort_doctor_check_stack_t2() {
   local origin body hdr code db auth_line
   local outbox outbox_rc outbox_err errf
@@ -1460,6 +1508,7 @@ oort_doctor_check_stack_t2() {
   if ! command -v curl >/dev/null 2>&1; then
     oort_doctor_record stack.healthz blocker fail "curl 없음 — /healthz 를 확인하지 못했다" "curl을 설치하라."
     oort_doctor_record stack.agent_port major fail "curl 없음 — agent-port 를 확인하지 못했다" "curl을 설치하라."
+    oort_doctor_record stack.join_page minor skip "curl 없음 — /join 생략" "curl을 설치하라."
   elif [ -z "$origin" ]; then
     oort_doctor_record stack.healthz blocker fail \
       "T2 공개 오리진 없음 (CENTRIFUGO_ALLOWED_ORIGINS / RAILWAY_PUBLIC_DOMAIN)" \
@@ -1467,6 +1516,7 @@ oort_doctor_check_stack_t2() {
     oort_doctor_record stack.agent_port major fail \
       "T2 공개 오리진 없음 — agent-port 생략 금지" \
       "공개 Origin 을 설정하라."
+    oort_doctor_record stack.join_page minor skip "T2 공개 오리진 없음 — /join 생략" "공개 Origin 을 설정하라."
   else
     body="$(mktemp "${TMPDIR:-/tmp}/oort-doctor-t2-healthz.XXXXXX")"
     code="$(curl -sS -m 5 -o "$body" -w '%{http_code}' "${origin}/healthz" 2>/dev/null || true)"
@@ -1507,6 +1557,7 @@ except Exception:
         "agent-port HTTP ${code} (401 + Bearer scope=\"agent:port:connect\" 필요)" \
         "합류 표면이 없는 이미지일 수 있다. 발행 digest를 확인하라."
     fi
+    oort_doctor_check_join_page stack.join_page "$origin"
   fi
 
   if oort_doctor_has MIGRATE_DATABASE_URL && [ -n "$(oort_doctor_trim "$(oort_doctor_get MIGRATE_DATABASE_URL)")" ]; then
@@ -1670,6 +1721,7 @@ oort_doctor_check_stack() {
   else
     oort_doctor_record stack.healthz blocker skip "웹/API 포트 키 없음" ""
     oort_doctor_record stack.agent_port major skip "웹/API 포트 키 없음" ""
+    oort_doctor_record stack.join_page minor skip "웹/API 포트 키 없음" ""
     base=""
   fi
 
@@ -1677,6 +1729,7 @@ oort_doctor_check_stack() {
     if ! command -v curl >/dev/null 2>&1; then
       oort_doctor_record stack.healthz blocker skip "curl 없음 — /healthz 생략" "curl을 설치하라."
       oort_doctor_record stack.agent_port major skip "curl 없음 — agent-port 생략" "curl을 설치하라."
+      oort_doctor_record stack.join_page minor skip "curl 없음 — /join 생략" "curl을 설치하라."
     else
       body="$(mktemp "${TMPDIR:-/tmp}/oort-doctor-healthz.XXXXXX")"
       code="$(curl -sS -m 3 -o "$body" -w '%{http_code}' "${base}/healthz" 2>/dev/null || true)"
@@ -1709,6 +1762,7 @@ oort_doctor_check_stack() {
           "agent-port HTTP ${code} (401 + Bearer scope=\"agent:port:connect\" 필요)" \
           "합류 표면이 없는 이미지일 수 있다. 발행 digest를 확인하라."
       fi
+      oort_doctor_check_join_page stack.join_page "$base"
     fi
   fi
 
@@ -1816,7 +1870,7 @@ EOF
 
 oort_doctor_check_public() {
   local origins origin tok ws_url ws_key code body
-  if [ -n "${RAILWAY_ENVIRONMENT:-}${RAILWAY_PUBLIC_DOMAIN:-}" ] && ! oort_doctor_has CENTRIFUGO_ALLOWED_ORIGINS; then oort_doctor_record public.healthz major fail "Railway 형상인데 CENTRIFUGO_ALLOWED_ORIGINS 없음 (skip 금지)" "scripts/self_host_env.sh --railway"; oort_doctor_record public.websocket major fail "Railway 형상인데 공개 Origin 없음" ""; return; fi
+  if [ -n "${RAILWAY_ENVIRONMENT:-}${RAILWAY_PUBLIC_DOMAIN:-}" ] && ! oort_doctor_has CENTRIFUGO_ALLOWED_ORIGINS; then oort_doctor_record public.healthz major fail "Railway 형상인데 CENTRIFUGO_ALLOWED_ORIGINS 없음 (skip 금지)" "scripts/self_host_env.sh --railway"; oort_doctor_record public.join_page minor skip "Railway 형상인데 공개 Origin 없음" ""; oort_doctor_record public.websocket major fail "Railway 형상인데 공개 Origin 없음" ""; return; fi
   if ! oort_doctor_has CENTRIFUGO_ALLOWED_ORIGINS; then
     oort_doctor_skip_public "--public-origin 흔적 없음 (CENTRIFUGO_ALLOWED_ORIGINS 없음)"
     return
@@ -1858,6 +1912,8 @@ oort_doctor_check_public() {
       "터널/Caddy 와 CENTRIFUGO_ALLOWED_ORIGINS 를 확인하라."
   fi
   rm -f "$body"
+  # The public edge is not the loopback one: a stack behind caddy.override.yml runs both, each on its own file.
+  oort_doctor_check_join_page public.join_page "$origin"
   # #2205: the upgrade a browser, the desktop app and the phone actually make.
   #   * Origin is sent. Centrifugo lets an upgrade WITHOUT Origin through even
   #     when allowed_origins is empty (measured: 101), and answers 403 to every

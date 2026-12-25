@@ -97,6 +97,19 @@ fn invite_dto(invite: InviteCode) -> InviteCodeDto {
     }
 }
 
+/// The new invite, its code this once, and what the app builds its link from (ADR-0243 D1 · D11).
+fn created_response(
+    state: &AppState,
+    created: momo_settings::CreatedInvite,
+) -> CreateInviteResponse {
+    CreateInviteResponse {
+        invite: invite_dto(created.invite),
+        code: created.code,
+        join_page: state.join_page_enabled.then_some(true),
+        public_base_url: state.t3.ready_public_base_url(),
+    }
+}
+
 /// A request-shape refusal as the wire carries it: `400`, and the refusals that
 /// name themselves (`error.code`) keep their code.
 fn spec_error(error: InviteSpecInvalid) -> ApiError {
@@ -213,14 +226,7 @@ pub async fn create(
         .await;
 
     let created = settle_db("invites.create", outcome)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(CreateInviteResponse {
-            invite: invite_dto(created.invite),
-            code: created.code,
-        }),
-    )
-        .into_response())
+    Ok((StatusCode::CREATED, Json(created_response(&state, created))).into_response())
 }
 
 pub async fn get_one(
@@ -385,14 +391,7 @@ pub async fn regenerate(
         .await;
 
     let created = settle_db("invites.regenerate", outcome)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(CreateInviteResponse {
-            invite: invite_dto(created.invite),
-            code: created.code,
-        }),
-    )
-        .into_response())
+    Ok((StatusCode::CREATED, Json(created_response(&state, created))).into_response())
 }
 
 /// ADR-0181: redeem does not create a member, so it does not enqueue a welcome
