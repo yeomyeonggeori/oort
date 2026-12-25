@@ -14,8 +14,9 @@ use uuid::Uuid;
 pub const CARD_KIND: &str = "app_icon";
 /// `message.props` key beside it: `{v, forMemberId}` — whose request it was. Server-owned.
 pub const PROP_CARD: &str = "appIcon";
-/// The whole body of that message (ADR-0240 D4). Nothing Hermes or a model wrote stands in it.
-pub const CARD_SENTENCE: &str = "앱 아이콘 후보를 그려 왔어요. 마음에 드는 것을 골라 주세요.";
+/// The whole body of that message (ADR-0240 D4). Nothing Hermes or a model wrote stands in it. It says where one is
+/// picked: on the web, a phone or an older app the four are plain pictures and nothing there can be pressed.
+pub const CARD_SENTENCE: &str = "앱 아이콘 후보를 그려 왔어요. 맥 앱에서 골라 바꿀 수 있어요.";
 
 /// The card's props for the person who asked.
 pub fn card_props(for_member: Uuid) -> serde_json::Value {
