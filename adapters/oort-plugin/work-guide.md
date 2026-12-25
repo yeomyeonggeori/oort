@@ -9,14 +9,15 @@
 2. PR을 엶 — `oort_me_work_link`로 PR 주소
 3. 끝 — `oort_me_work_hand_off`로 쪽지를 적어 넘겨요. 답에 다음 일이 있으면 이어서 해요
 
-한 단계가 길어서 사이에 알릴 것이 있을 때만 `oort_me_work_report`로 한 줄 남겨요.
+사이에 `oort_me_work_report`로 한 줄 남기는 때는 둘이에요: 한 단계가 길어서 알릴 것이 있을 때, 그리고 **사람에게 묻고 멈추기 전**. 멈추기 전에는 무엇을 기다리는지 적어요.
 
-**없으면 채널의 업무예요. 남기는 때는 넷뿐이에요**
+**없으면 채널의 업무예요. 남기는 때는 다섯뿐이에요**
 
 1. 시작 — `oort_me_work_start`
 2. 단계 하나가 끝남 — `oort_me_work_report`로 한 줄
-3. PR을 엶 — `oort_me_work_link`로 PR 주소
-4. 끝 — `oort_me_work_report`로 결과 한 줄. 업무는 사람이 닫으라고 할 때만 닫아요
+3. 사람에게 묻고 멈추기 전 — `oort_me_work_report`로 무엇을 기다리는지 한 줄
+4. PR을 엶 — `oort_me_work_link`로 PR 주소
+5. 끝 — `oort_me_work_report`로 결과 한 줄. 업무는 사람이 닫으라고 할 때만 닫아요
 
 사람이 번호를 주면 그 업무예요. 없으면 `oort_me_work_list`에서 담당(`assigneeMemberId`)이 나이고 이 일과 같은 열린 업무를 찾아요. 그래도 없으면 새로 만들지 사람에게 한 번 묻고 `oort_me_work_create`로 만들어요.
 
