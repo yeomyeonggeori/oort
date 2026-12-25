@@ -5945,6 +5945,23 @@ pub struct CreateInviteRequest {
     pub max_uses: Option<i32>,
     #[serde(default)]
     pub expires_at_ms: Option<i64>,
+    /// ADR-0243: the language and time zone the invite's card is written in. Both optional; nothing
+    /// else a client sends is kept.
+    #[serde(default)]
+    pub locale: Option<String>,
+    #[serde(default)]
+    pub time_zone: Option<String>,
+}
+
+/// The optional body of `POST …/invites/{invite}/regenerate` (ADR-0243). Absent/empty is a card
+/// that says neither: the old invite's is not carried over.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegenerateInviteRequest {
+    #[serde(default)]
+    pub locale: Option<String>,
+    #[serde(default)]
+    pub time_zone: Option<String>,
 }
 
 /// Swift `RevokeInviteRequest`. Absent/empty body is a revoke with no reason.

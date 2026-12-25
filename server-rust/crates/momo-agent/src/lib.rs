@@ -338,7 +338,8 @@ pub use classification::{
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
-    pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
+    pinned_target_member, proposes_admin_invite, GatePlan, ACTION_TYPE_QUESTION,
+    REQUIRED_ROLE_OWNER,
 };
 pub use memory_read_tools_gate::{
     call_mem_run_read_tools_gate_in_tx, evaluate_memory_read_tools_gate, extract_target_channel_id,

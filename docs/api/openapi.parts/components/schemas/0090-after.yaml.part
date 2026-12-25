@@ -1087,7 +1087,8 @@
         url:
           type: string
           format: uri
-          description: The normalized address that was asked about.
+          description: >
+            The normalized address that was asked about; a person's invite as it was sent.
         status:
           type: string
           enum: [ok, failed]

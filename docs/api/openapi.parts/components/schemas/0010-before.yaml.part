@@ -3341,9 +3341,37 @@
           type: integer
           minimum: 1
           maximum: 10000
+          description: 1 when `role` is `admin`.
         expiresAtMs:
           type: integer
           format: int64
+          description: >
+            Seven days from now when absent. At most seven days away when `role`
+            is `admin`, otherwise at most 30 days.
+        locale:
+          $ref: "#/components/schemas/InviteCardLocale"
+        timeZone:
+          $ref: "#/components/schemas/InviteCardTimeZone"
+
+    RegenerateInviteRequest:
+      type: object
+      properties:
+        locale:
+          $ref: "#/components/schemas/InviteCardLocale"
+        timeZone:
+          $ref: "#/components/schemas/InviteCardTimeZone"
+
+    InviteCardLocale:
+      type: string
+      enum: [ko-KR, en-US, ja-JP, zh-Hans, zh-Hant, es-419, fr-FR]
+      description: >
+        The language the invite's card is written in: one the app speaks.
+
+    InviteCardTimeZone:
+      type: string
+      description: >
+        The time zone the dates on the invite's card are in, by a name the
+        database knows (`Asia/Seoul`).
 
     CreateInviteResponse:
       type: object
@@ -6887,6 +6915,10 @@
         satisfies the workspace's current expression add policy (members, or admins only),
         and, when the card names a face, that very person. No admin or agent-owner proxy;
         the decision route, the push audience and the preview ask one predicate.
+        One proposal asks for more than its action does: the card of an
+        `invite.create` whose role is `admin` says `owner` in
+        `action.required_role`, and only a workspace owner approves it (ADR-0243 D3).
+        `owner` is that card's word and no action's, so it is not in this list.
         The canonical list is `momo_agent::actions::RequiredRole`; held equal by
         `routes::actions::the_required_roles_are_one_list_in_two_places`.
       enum: ["admin", "agent_editor", "requesting_member", "dm_participant", "workspace_operator", "expression_adder"]
