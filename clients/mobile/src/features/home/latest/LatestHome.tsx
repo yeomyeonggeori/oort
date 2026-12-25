@@ -87,7 +87,7 @@ export interface LatestHomeProps {
   onOpenRow: (row: SidebarRow) => void;
   onOpenConversation: (channelId: string, title: string, at?: {messageId: string; seq?: number}) => void;
   tails: Readonly<Record<HomeKind, readonly HomeTail[]>>;
-  /** 거르지 않은 목록의 위(새 버전 배너)와 아래(내 에이전트 자리). */
+  /** 거르지 않은 목록의 위(`useHomeTop` 의 카드 하나)와 아래(내 에이전트 자리). */
   top: React.ReactNode;
   bottom: React.ReactNode;
   visible: boolean;

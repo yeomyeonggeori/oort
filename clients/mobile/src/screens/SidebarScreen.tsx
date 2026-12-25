@@ -95,6 +95,7 @@ import {useWaitingWork} from '../features/home/latest/WaitingCard';
 import {MyWorkEntry} from '../features/workItems/MyWorkEntry';
 import {useMyWorkEntry} from '../features/workItems/useWorkItems';
 import {HomeReceipt} from '../features/home/HomeToast';
+import {useHomeTop} from '../features/home/useHomeTop';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
 import {
@@ -606,9 +607,12 @@ export default function SidebarScreen({
   // 목록의 현재 오프셋을 따라간다: 「취소」의 확인 줄이 열려 카드가 자라면 결정 단추까지 내릴 때 상대 거리를 절대 오프셋으로
   // 바꾸는 데 쓴다(아래 `revealCardEnd`, design-review #4285 r1 H1). 당김의 `onScroll`과 `withPullScroll`로 합친다.
   const scrollYRef = useRef(0);
+  const atTop = useCallback(() => scrollYRef.current <= space.xs, []);
+  const reachedTopRef = useRef<(() => void) | null>(null);
   const trackScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollYRef.current = event.nativeEvent.contentOffset.y;
-  }, []);
+    if (atTop()) reachedTopRef.current?.();
+  }, [atTop]);
   const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
     useCallback(
       () =>
@@ -942,6 +946,18 @@ export default function SidebarScreen({
   const listCached = channelsQuery.data !== undefined && directoryQuery.data !== undefined;
   const listPaused = !listCached && (channelsQuery.isPaused || directoryQuery.isPaused);
   const showListFailure = !listCached && (listFailed || listPaused);
+  // 홈 맨 위의 카드 하나: 앱이 꺼진 횟수 알림(#8174) → 새 버전 배너(owner 결재 2026-10-16, 닫기·나중에는 없다).
+  const topCard = useHomeTop({
+    workspaceId,
+    memberId: member.id,
+    drawn: visible && !loading && !showListFailure && !nothingToShow,
+    atTop,
+    onTop: reachedTopRef,
+    inset: newHome,
+    update: updateOffer ? (
+      <AppUpdateBanner offer={updateOffer} onPress={() => setUpdateSheetOpen(true)} testID="home-update-banner" flush />
+    ) : null,
+  });
   const readFailureOf = useReadFailureOf();
   const listFailure = readFailureOf(listError);
   const readStatesSpoken = readFailureOf(readStates.error).spoken;
@@ -1182,7 +1198,7 @@ export default function SidebarScreen({
           onOpenRow={onRowPress}
           onOpenConversation={onOpenConversation}
           tails={tails}
-          top={updateOffer ? <AppUpdateBanner offer={updateOffer} onPress={() => setUpdateSheetOpen(true)} testID="home-update-banner" flush /> : null}
+          top={topCard}
           bottom={<MacAgentHomeCard spot={agentSpot} workspaceId={workspaceId} memberId={member.id} />}
           visible={visible}
           homeTap={homeTap}
@@ -1197,16 +1213,8 @@ export default function SidebarScreen({
           keyExtractor={row => row.key}
           ListHeaderComponent={
             <>
-              {/* owner 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
-                  검색 결과이므로 서지 않는다. 닫기·나중에는 없다. */}
-              {updateOffer && !searching ? (
-                <AppUpdateBanner
-                  offer={updateOffer}
-                  onPress={() => setUpdateSheetOpen(true)}
-                  testID="home-update-banner"
-                  flush
-                />
-              ) : null}
+              {/* 검색 중에는 목록이 검색 결과이므로 서지 않는다. */}
+              {searching ? null : topCard}
               {/* 「작업 중」은 **지금 도는 턴이 있을 때만** 선다 (상시 노출하지 않아 작업 상태가
                   모호해지지 않게 한다). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
                   묶음이고, 턴이 없으면 둘 다 없다 — 비어 있는 「작업」 머리 아래에 다른 문(에이전트

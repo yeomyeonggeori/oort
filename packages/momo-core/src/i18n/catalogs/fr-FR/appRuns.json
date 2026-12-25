@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "L’app envoie le nombre de ses plantages",
+  "appRuns.notice.who": "Il va uniquement à l’opérateur du serveur auquel vous êtes connecté, avec le nombre d’utilisations.",
+  "appRuns.notice.not": "Vos messages et les noms ne sont jamais envoyés.",
+  "appRuns.notice.off": "Désactiver",
+  "appRuns.notice.ok": "OK",
+  "appRuns.notice.offDone": "Rien ne sera envoyé",
+  "appRuns.setting.title": "Envoyer le nombre de plantages",
+  "appRuns.setting.on": "Vos messages et les noms ne sont jamais envoyés",
+  "appRuns.setting.off": "Les nombres déjà envoyés ne peuvent pas être supprimés, car on ne sait pas à qui ils sont",
+  "appRuns.setting.notTaken": "Ce serveur ne les accepte pas"
+}

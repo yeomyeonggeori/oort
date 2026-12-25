@@ -275,6 +275,17 @@ export const NON_SECRET_KEYS = {
    * 코어 `askTarget` 이 정한다. 잃으면 처음의 상대로 돌아갈 뿐이다.
    */
   askAgent: 'momo.mobile.quick-ask.agent.v1',
+  /**
+   * 앱이 꺼진 횟수(#8174, ADR-0238 D5)를 서버마다 가르는 열쇠: 서버 주소 → 이 앱이 만든 짧은 무작위 값의 JSON. 네이티브 장부는 이 값만 알고
+   * 주소는 모른다. 지금 서버의 것만 남는다: 로그아웃하거나 다른 서버로 로그인하면 앞 서버의 것이, 설정에서 끄면 모두 지워진다. 네이티브가 아직
+   * 지우지 못한 열쇠는 주소 없이 남는다. 잃으면 아직 안 보낸 셈을 못 보낼 뿐이다.
+   */
+  appRunsServers: 'momo.mobile.app-runs.servers.v1',
+  /**
+   * 홈의 「앱이 꺼진 횟수를 보내요」에 답한 계정 (멤버 id 목록의 JSON, 정원 있음, #8174). 답하기 전에는 한 번도 보내지 않는다(ADR-0238 증보 1).
+   * 로그아웃이 지우지 않는다 — 다른 사람이 들어오면 그 사람에게 다시 묻고, 같은 사람에게는 다시 묻지 않는다. 잃으면 한 번 더 물을 뿐이다.
+   */
+  appRunsTold: 'momo.mobile.app-runs.told.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];
