@@ -2361,6 +2361,54 @@ export const catalog: MessageCatalog = {
       "value": "링크 미리보기 모양"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "투명"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "어두운 바탕"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "앱 아이콘을 바꾸지 못했어요. 다시 눌러 주세요."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "밝은 바탕"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "밤하늘"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "고리"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "두 색 고리"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "앱 아이콘"
+    }
+  ],
   "settings.avatar.change": [
     {
       "type": 0,

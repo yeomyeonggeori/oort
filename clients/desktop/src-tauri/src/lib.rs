@@ -18,6 +18,7 @@
 //   pane signals  harness hooks -> app-only Unix socket -> the pane's channel (#2776)
 //   work host     this Mac as a work host (momo-workd sidecar) -> commands (#2778)
 //   device key    Secure Enclave P-256 signing key, the R2 root (#3025)
+//   app icon      the icon worn while the app runs, chosen on this Mac -> commands (#8158)
 //
 // Everything above is exposed to the web bundle as plain app commands and two
 // events; the contract is documented in `clients/desktop/README.md` and consumed
@@ -32,6 +33,10 @@
 // `capabilities/agent-port.json` grants; `main.rs` also runs the helper.
 #[cfg(desktop)]
 pub mod agent_port;
+// The app icon chosen on this Mac, and the Dock's picture after an update (#8158, ADR-0240 D5). Reachable only
+// through the three `app_icon_*` commands, which only `capabilities/app-icon.json` grants.
+#[cfg(desktop)]
+mod app_icon;
 // Assisted Claude Code personal MCP connection install (#7459, ADR-0190 D3-j / D3-k).
 // Separate 2-command allowlist and disjoint store (`dev-mcp-me/`), granted only by
 // `capabilities/dev-mcp-install.json` to local `main` on macOS.
@@ -232,6 +237,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(updater::UpdaterState::default())
         .manage(tray::TrayState::default())
+        .manage(app_icon::AppIcon::default())
         .manage(pty::PtyState::default())
         .manage(work_host::WorkHostState::default())
         .manage(device_key::DeviceKeyState::default())
@@ -257,6 +263,9 @@ pub fn run() {
             window_vibrancy::window_vibrancy_set,
             window_vibrancy::app_theme_set,
             installed_fonts::installed_fonts_list,
+            app_icon::app_icon_read,
+            app_icon::app_icon_set,
+            app_icon::app_icon_undo,
             keychain::keychain_available,
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,
@@ -409,6 +418,11 @@ pub fn run() {
             Ok(())
         })
         .build(context())
+        .inspect(|_app| {
+            // The chosen icon goes on before any window is made (#8158).
+            #[cfg(target_os = "macos")]
+            app_icon::start(_app.handle());
+        })
         .expect("error while building momo desktop shell")
         .run(|_app, _event| {
             // A click on the Dock icon while the window is put away (or minimized) brings it back (#5196).

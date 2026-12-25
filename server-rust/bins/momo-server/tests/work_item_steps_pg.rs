@@ -2725,6 +2725,15 @@ async fn new_words_from_someone_else_are_mine_to_accept_again() {
     s.change(&s.member, &item, json!({"title": "내가 다듬은 제목"}))
         .await;
     assert_eq!(s.came(&s.member, &item).await, "assigned by lead");
+    // The description alone, by another lead: the words to accept are theirs now, whoever gave the item.
+    s.make_lead(&project, s.other.id).await;
+    s.change(
+        &s.other,
+        &item,
+        json!({"description": "다른 사람이 적은 설명"}),
+    )
+    .await;
+    assert_eq!(s.came(&s.member, &item).await, "assigned by other");
 }
 
 #[tokio::test]

@@ -1488,6 +1488,54 @@ export const catalog: MessageCatalog = {
       "value": "Style d'aperçu des liens"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "Translucide"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "Sombre"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de changer l’icône de l’app. Réessayez."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "Clair"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "Ciel nocturne"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "Anneau"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "Anneau bicolore"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "Icône de l’app"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
