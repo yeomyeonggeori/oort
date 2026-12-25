@@ -17,6 +17,12 @@
 //! answer 201 with the raw code; nothing else ever can, because the durable
 //! record is a sha256 written by `momo_invite_code_hash()` inside the statement.
 //!
+//! **Who may make what** is `momo_settings::create_invite`'s to say (ADR-0243 D3): an
+//! invite that brings an admin in is an owner's, for one person and seven days; any
+//! other stands thirty days at most. Whoever stops being able to make an invite
+//! leaves none behind: [`end_invites_beyond_standing_in_tx`] runs in the transaction
+//! that changes their standing.
+//!
 //! **Guest invites are paused** until channel-scoped invites exist (ADR-0128 D1,
 //! ADR-0219 GS-0; the switch is `momo_settings::GUEST_INVITES_ENABLED`). Create,
 //! regenerate (which copies the role of the code it replaces) and member-self
@@ -27,15 +33,16 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use momo_auth::{active_workspace_role, Principal};
+use momo_auth::{active_workspace_role, Principal, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_settings::{
     clamp_invite_list_limit, create_invite, list_invite_redemptions, list_invites,
     normalized_invite_code, normalized_invite_role, normalized_revoke_reason, read_invite,
     redeem_invite_for_member, regenerate_invite, revoke_invite, validated_expires_at_ms,
-    validated_max_uses, InviteCode, InviteMutationInvalid, InviteRedeemInvalid, InviteRedemption,
-    InviteSpecInvalid, GUEST_INVITES_PAUSED_CODE, GUEST_INVITES_PAUSED_MESSAGE,
-    INVITE_CREATED_AUDIT_ACTION, INVITE_CREATED_AUDIT_SCHEMA,
+    validated_max_uses, InviteCard, InviteCode, InviteMutationInvalid, InviteOrder,
+    InviteOrderRefused, InviteRedeemInvalid, InviteRedemption, InviteSpecInvalid,
+    GUEST_INVITES_PAUSED_CODE, GUEST_INVITES_PAUSED_MESSAGE, INVITE_CREATED_AUDIT_ACTION,
+    INVITE_CREATED_AUDIT_SCHEMA, INVITE_ENDED_WITH_STANDING,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -43,7 +50,7 @@ use uuid::Uuid;
 use crate::dto::{
     CreateInviteRequest, CreateInviteResponse, InviteCodeDto, InviteListResponse,
     InviteRedemptionDto, InviteStatusResponse, RedeemInviteRequest, RedeemInviteResponse,
-    RevokeInviteRequest,
+    RegenerateInviteRequest, RevokeInviteRequest,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -96,6 +103,15 @@ fn spec_error(error: InviteSpecInvalid) -> ApiError {
     match error.code() {
         Some(code) => ApiError::coded(StatusCode::BAD_REQUEST, code, error.to_string()),
         None => ApiError::bad_request(error.to_string()),
+    }
+}
+
+/// What a refused order is on the wire: `403` for who is asking, `400` for what is asked.
+fn order_refused(refused: InviteOrderRefused) -> ApiError {
+    match (refused, refused.code()) {
+        (InviteOrderRefused::Spec(invalid), _) => spec_error(invalid),
+        (_, Some(code)) => ApiError::coded(StatusCode::FORBIDDEN, code, refused.to_string()),
+        (_, None) => ApiError::forbidden(refused.to_string()),
     }
 }
 
@@ -157,6 +173,8 @@ pub async fn create(
     let expires_at_ms =
         validated_expires_at_ms(request.expires_at_ms, chrono::Utc::now().timestamp_millis())
             .map_err(spec_error)?;
+    let card = InviteCard::from_request(request.locale.as_deref(), request.time_zone.as_deref())
+        .map_err(spec_error)?;
 
     let outcome: DbRejectable<momo_settings::CreatedInvite> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -164,9 +182,16 @@ pub async fn create(
                 if let Err(rejection) = require_admin(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                let created =
-                    create_invite(conn, workspace_id, role, max_uses, expires_at_ms, member_id)
-                        .await?;
+                let order = InviteOrder {
+                    role,
+                    max_uses,
+                    expires_at_ms,
+                    card,
+                };
+                let created = match create_invite(conn, workspace_id, member_id, order).await? {
+                    Ok(created) => created,
+                    Err(refused) => return Ok(Err(order_refused(refused))),
+                };
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, INVITE_CREATED_AUDIT_ACTION)
@@ -273,8 +298,8 @@ pub async fn revoke(
                             )));
                         }
                         // Only regenerate answers this one; the arm keeps the match closed.
-                        Err(InviteMutationInvalid::GuestInvitesPaused) => {
-                            return Ok(Err(guest_invites_paused()));
+                        Err(InviteMutationInvalid::Order(refused)) => {
+                            return Ok(Err(order_refused(refused)));
                         }
                     };
                 if revoked.newly_revoked {
@@ -304,12 +329,14 @@ pub async fn regenerate(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Path((workspace, invite)): Path<(String, String)>,
+    body: Bytes,
 ) -> Result<Response, ApiError> {
     require_human(&principal, "human operator required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let invite_id = path_uuid(&invite, "invalid invite id")?;
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let card = decode_regenerate_card(&body)?;
 
     let outcome: DbRejectable<momo_settings::CreatedInvite> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -317,12 +344,20 @@ pub async fn regenerate(
                 if let Err(rejection) = require_admin(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
-                let created = match regenerate_invite(conn, invite_id, member_id).await? {
+                let created = match regenerate_invite(
+                    conn,
+                    workspace_id,
+                    invite_id,
+                    member_id,
+                    card,
+                )
+                .await?
+                {
                     Ok(created) => created,
-                    // A regenerate copies the role of the code it replaces, so it is
+                    // The replacement has the role of the code it replaces, so it is
                     // refused with the create's answer; the old code is left as it was.
-                    Err(InviteMutationInvalid::GuestInvitesPaused) => {
-                        return Ok(Err(guest_invites_paused()));
+                    Err(InviteMutationInvalid::Order(refused)) => {
+                        return Ok(Err(order_refused(refused)));
                     }
                     Err(error) => {
                         return Ok(Err(ApiError::new(StatusCode::CONFLICT, error.to_string())));
@@ -437,6 +472,87 @@ fn decode_revoke_reason(body: &Bytes) -> Result<Option<String>, ApiError> {
     Ok(normalized_revoke_reason(parsed.reason.as_deref()))
 }
 
+fn decode_regenerate_card(body: &Bytes) -> Result<InviteCard, ApiError> {
+    if body.is_empty() {
+        return Ok(InviteCard::default());
+    }
+    let parsed: RegenerateInviteRequest = serde_json::from_slice(body)
+        .map_err(|_| ApiError::bad_request("invalid regenerate body"))?;
+    InviteCard::from_request(parsed.locale.as_deref(), parsed.time_zone.as_deref())
+        .map_err(spec_error)
+}
+
+/// What changed somebody's standing, in the word the audit row of an invite it ended carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StandingChange {
+    RoleChanged,
+    Suspended,
+    Reinstated,
+    Removed,
+    Left,
+}
+
+impl StandingChange {
+    fn as_str(self) -> &'static str {
+        match self {
+            StandingChange::RoleChanged => "role_changed",
+            StandingChange::Suspended => "suspended",
+            StandingChange::Reinstated => "reinstated",
+            StandingChange::Removed => "removed",
+            StandingChange::Left => "left",
+        }
+    }
+}
+
+/// A person's standing in the workspace changed: end what they made and may not make on both sides
+/// of the change (ADR-0243 D3, [`momo_settings::end_invites_beyond_standing_in_tx`]), and say so
+/// once for each. It sits beside [`super::agent_invites::close_invites_of_departed_inviter_in_tx`]
+/// wherever standing changes, and unlike it runs for a change that gives standing back too: an
+/// invite does not come back with the person.
+///
+/// Why, and for whom, is in the audit row. The code is nowhere in it, nor its hash or preview.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn end_invites_beyond_standing_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    maker: Uuid,
+    before: Option<WorkspaceRole>,
+    after: Option<WorkspaceRole>,
+    change: StandingChange,
+    actor: Uuid,
+    via_token: Option<Uuid>,
+) -> Result<(), momo_db::DbError> {
+    let ended = momo_settings::end_invites_beyond_standing_in_tx(
+        conn,
+        workspace_id,
+        maker,
+        before,
+        after,
+        actor,
+    )
+    .await?;
+    for invite in ended {
+        write_audit(
+            conn,
+            &AuditEntry::new(workspace_id, "invite.revoked")
+                .by(actor)
+                .about(maker)
+                .target("invite_code", invite.id)
+                .via_token(via_token)
+                .with_schema(
+                    "momo.invite.revoked.v1",
+                    serde_json::json!({
+                        "reason": INVITE_ENDED_WITH_STANDING,
+                        "change": change.as_str(),
+                        "role": invite.role,
+                    }),
+                ),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// Invite management is workspace authority, not channel authority (ADR-0128) —
 /// `active_workspace_role` is the single place that decides it.
 ///
@@ -455,6 +571,23 @@ pub(crate) async fn require_admin(
         Some(_) => Err(ApiError::forbidden("workspace admin required")),
         None => Err(ApiError::forbidden("not a workspace member")),
     })
+}
+
+/// The gate of an approval whose invite brings an admin in (`GatePlan::Owner`): the approver is
+/// its maker, and only an owner makes one (ADR-0243 D3). `create_invite` judges the same again
+/// under the membership lock.
+pub(crate) async fn require_owner(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    Ok(
+        match active_workspace_role(conn, workspace_id, member_id).await? {
+            Some(WorkspaceRole::Owner) => Ok(()),
+            Some(_) => Err(order_refused(InviteOrderRefused::OwnerRequired)),
+            None => Err(order_refused(InviteOrderRefused::NotMember)),
+        },
+    )
 }
 
 /// Swift `requireWorkspaceMember` (:510-517) — any active membership, not admin.
@@ -491,26 +624,98 @@ mod tests {
     }
 
     /// The paused role is a 400 that names itself, whichever step of the request
-    /// notices it; the other request-shape refusals stay code-less 400s.
+    /// notices it, and so are the ceilings and the two words of the card (ADR-0243 D3);
+    /// the refusals from before them stay code-less 400s.
     #[test]
     fn a_paused_role_is_a_400_that_names_itself_at_every_door() {
         let at_create = spec_error(InviteSpecInvalid::GuestInvitesPaused);
         assert_eq!(at_create.status, StatusCode::BAD_REQUEST);
         assert_eq!(at_create.code, Some("guest_invites_paused"));
-        for other in [
-            InviteSpecInvalid::Role,
-            InviteSpecInvalid::MaxUses,
-            InviteSpecInvalid::ExpiresAtMs,
+        for (other, code) in [
+            (InviteSpecInvalid::Role, None),
+            (InviteSpecInvalid::MaxUses, None),
+            (InviteSpecInvalid::ExpiresAtMs, None),
+            (
+                InviteSpecInvalid::ExpiresTooFar,
+                Some("invite_expiry_too_far"),
+            ),
+            (
+                InviteSpecInvalid::AdminMaxUses,
+                Some("admin_invite_one_person"),
+            ),
+            (
+                InviteSpecInvalid::AdminExpiresAtMs,
+                Some("admin_invite_expiry_too_far"),
+            ),
+            (InviteSpecInvalid::Locale, Some("invite_locale_unknown")),
+            (
+                InviteSpecInvalid::TimeZone,
+                Some("invite_time_zone_unknown"),
+            ),
         ] {
-            let api = spec_error(other);
+            let api = order_refused(other.into());
             assert_eq!(api.status, StatusCode::BAD_REQUEST, "{other:?}");
-            assert_eq!(api.code, None, "{other:?}");
+            assert_eq!(api.code, code, "{other:?}");
         }
         // Regenerate and redeem notice it later, in the domain, and answer the same.
-        let later = guest_invites_paused();
-        assert_eq!(later.status, at_create.status);
-        assert_eq!(later.code, at_create.code);
-        assert_eq!(later.message, at_create.message);
+        for later in [
+            order_refused(InviteSpecInvalid::GuestInvitesPaused.into()),
+            guest_invites_paused(),
+        ] {
+            assert_eq!(later.status, at_create.status);
+            assert_eq!(later.code, at_create.code);
+            assert_eq!(later.message, at_create.message);
+        }
+    }
+
+    /// Who may not make it is a 403 whoever they are; the sentence says what would.
+    #[test]
+    fn somebody_who_may_not_make_the_invite_is_told_who_may() {
+        for (refused, sentence, code) in [
+            (
+                InviteOrderRefused::NotMember,
+                "not a workspace member",
+                None,
+            ),
+            (
+                InviteOrderRefused::AdminRequired,
+                "workspace admin required",
+                None,
+            ),
+            (
+                InviteOrderRefused::OwnerRequired,
+                "workspace owner required",
+                Some("invite_owner_required"),
+            ),
+        ] {
+            let api = order_refused(refused);
+            assert_eq!(api.status, StatusCode::FORBIDDEN, "{refused:?}");
+            assert_eq!(api.message, sentence);
+            assert_eq!(api.code, code, "{refused:?}");
+        }
+    }
+
+    /// Installed apps send no body here.
+    #[test]
+    fn a_regenerate_without_a_body_has_a_blank_card() {
+        for body in ["", "{}", "{\"other\":1}"] {
+            assert_eq!(
+                decode_regenerate_card(&Bytes::from_static(body.as_bytes())).expect("no card"),
+                InviteCard::default(),
+                "{body}"
+            );
+        }
+        let card = decode_regenerate_card(&Bytes::from_static(
+            b"{\"locale\":\"fr-FR\",\"timeZone\":\"Europe/Paris\"}",
+        ))
+        .expect("a card");
+        assert_eq!(card.locale(), Some("fr-FR"));
+        assert_eq!(card.time_zone(), Some("Europe/Paris"));
+        for refused in ["[", "{\"locale\":\"xx\"}", "{\"locale\":1}"] {
+            let error = decode_regenerate_card(&Bytes::from_static(refused.as_bytes()))
+                .expect_err("refused");
+            assert_eq!(error.status, StatusCode::BAD_REQUEST, "{refused}");
+        }
     }
 
     /// The wire contract names the refusal: each of the four operations that answer it, and
@@ -551,6 +756,21 @@ mod tests {
             spec[registry..end].contains(GUEST_INVITES_PAUSED_CODE),
             "the error-code registry must list `{GUEST_INVITES_PAUSED_CODE}`"
         );
+    }
+
+    /// The languages of an invite's card are one list: what is taken here is what the contract lists.
+    #[test]
+    fn the_openapi_lists_the_languages_a_card_may_be_in() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read openapi.yaml");
+        let listed = format!(
+            "    InviteCardLocale:\n      type: string\n      enum: [{}]\n",
+            momo_settings::INVITE_CARD_LOCALES.join(", ")
+        );
+        assert!(spec.contains(&listed), "{listed}");
     }
 
     /// The preview is a recognition hint. The wire must never grow a field that
