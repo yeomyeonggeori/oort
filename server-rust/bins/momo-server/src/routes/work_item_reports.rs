@@ -62,10 +62,9 @@ use crate::routes::work_item_links::{
 };
 use crate::routes::work_item_take::{BAD_KEY, CODE_NOT_YOURS};
 use crate::routes::work_items::{
-    checked_text_no_cf, dto, emit_work_item_changed_frame_in_tx, flow_view_in_tx,
+    checked_text_no_cf, emit_work_item_changed_frame_in_tx, flow_view_in_tx, item_answer,
     item_for_redaction_in_tx, item_for_write_in_tx, item_seen_by_sql, parse_number, person_session,
-    project_of, withhold_message_title, work_connection, ItemRow, Reach, CODE_STATE_FROM_STAGES,
-    ITEM_COLUMNS,
+    project_of, work_connection, ItemRow, Reach, CODE_STATE_FROM_STAGES, ITEM_COLUMNS,
 };
 use crate::AppState;
 
@@ -188,10 +187,15 @@ pub async fn report(
         })
         .await,
     )?;
-    // ADR-0222 증보 K2-6: every work-item answer a connection gets goes through this.
-    let row = withhold_message_title(row, &principal, Some(&connection));
-    let mut work_item = dto(row, None, flow.as_ref(), caller);
-    work_item.tool_report = line;
+    // ADR-0222 증보 K2-6 · ADR-0243 D12: every work-item answer a connection gets is this one.
+    let work_item = item_answer(
+        row,
+        &principal,
+        Some(&connection),
+        None,
+        flow.as_ref(),
+        line,
+    );
     Ok(Json(WorkItemResponse { work_item }))
 }
 

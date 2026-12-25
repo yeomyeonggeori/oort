@@ -2286,6 +2286,31 @@ mod tests {
         );
     }
 
+    /// ADR-0243 D12: a person's invite, in every shape the app takes for one, is not in this copy.
+    #[test]
+    fn what_a_work_request_stores_holds_no_persons_invite() {
+        let stored = |title: &str, brief: &str| {
+            let input = json!({"type": "work", "title": title, "brief": brief});
+            validated_work_input(&request(input, None)).map(|stored| stored.to_string())
+        };
+        let brief = |text: &str| stored("할 일", text).expect("a work input");
+        assert_eq!(momo_test_support::shapes_shown_by(brief), [""; 0]);
+        let titles = std::cell::Cell::new(0);
+        let title = |text: &str| match stored(text, "할 일") {
+            Ok(stored) => {
+                titles.set(titles.get() + 1);
+                stored
+            }
+            // A text too long for a title is refused, and stored nowhere.
+            Err(refused) => {
+                assert_eq!(refused.message, "title is too large");
+                "앞말".to_string()
+            }
+        };
+        assert_eq!(momo_test_support::shapes_shown_by(title), [""; 0]);
+        assert!(titles.get() > 60, "{}", titles.get());
+    }
+
     /// The closed world, which is what makes a typo visible instead of ignored.
     #[test]
     fn unknown_input_fields_are_rejected() {

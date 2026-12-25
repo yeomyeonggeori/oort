@@ -4687,6 +4687,7 @@ async fn action_propose(
                 momo_agent::ACTION_TYPE_WORKSPACE_ACTION,
                 &payload,
             );
+            let owner_decides = momo_agent::proposes_admin_invite(&payload);
             let approval_id = momo_agent::create_pending_approval_in_tx(
                 conn,
                 caller.workspace_id,
@@ -4772,6 +4773,15 @@ async fn action_propose(
                                     (expression_card.as_ref(), block.as_object_mut())
                                 {
                                     object.insert("expression".into(), card.clone());
+                                }
+                                // ADR-0243 D3: the card says who may press 승인, before anybody
+                                // does and when somebody else did.
+                                if let (true, Some(object)) = (owner_decides, block.as_object_mut())
+                                {
+                                    object.insert(
+                                        "required_role".into(),
+                                        json!(momo_agent::REQUIRED_ROLE_OWNER),
+                                    );
                                 }
                                 block
                             },
@@ -5781,6 +5791,10 @@ async fn action_claim_secret(
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
+            // The approver's standing is judged below, under the membership lock (ADR-0243 D3). It is
+            // taken before the first row, the agent's own among them, as every change of standing
+            // takes it: whoever holds a row and then waits for it can be waited for.
+            momo_settings::lock_membership_state_shared(conn, caller.workspace_id).await?;
             let identity =
                 match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE).await? {
                     Ok(identity) => identity,
@@ -5872,45 +5886,24 @@ async fn action_claim_secret(
                     else {
                         return Ok(Err(ToolFailure::Unavailable));
                     };
-                    // The approver\'s authority is re-proved: an admin demoted or
-                    // removed since the approval does not get to have a link minted
-                    // in their name (I2 review M2).
-                    if crate::routes::invites::require_admin(conn, caller.workspace_id, decided_by)
-                        .await?
-                        .is_err()
-                    {
-                        return Ok(Err(ToolFailure::Unavailable));
-                    }
-                    // The invite as the approval made it: still live, not spent, not
-                    // revoked by the approver. The replacement keeps its role, its
-                    // `max_uses` **and its expiry** (V3-4: no new ceiling is born here).
-                    let live: Option<(chrono::DateTime<chrono::Utc>,)> = momo_db::sqlx::query_as(
-                        "SELECT expires_at FROM invite_code \
-                          WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL \
-                            AND expires_at > now() AND used_count < max_uses \
-                          FOR UPDATE",
+                    // Whether the invite the approval made can still be used is the join's own
+                    // question, asked by the join's own function (ADR-0243 D3). The new code keeps
+                    // what that one had: its role, how many people, and **when it is over**
+                    // (V3-4: no new ceiling is born here). Its maker is the approver, judged again as
+                    // they stand now (I2 review M2).
+                    let Ok(live) = momo_settings::hold_live_invite(
+                        conn,
+                        caller.workspace_id,
+                        momo_settings::InviteKey::Id(ref_id),
                     )
-                    .bind(caller.workspace_id)
-                    .bind(ref_id)
-                    .fetch_optional(&mut *conn)
-                    .await?;
-                    let Some((expires_at,)) = live else {
+                    .await?
+                    else {
                         return Ok(Err(ToolFailure::Unavailable));
                     };
-                    let created =
-                        match momo_settings::regenerate_invite(conn, ref_id, decided_by).await? {
-                            Ok(created) => created,
-                            Err(_) => return Ok(Err(ToolFailure::Unavailable)),
-                        };
-                    momo_db::sqlx::query(
-                        "UPDATE invite_code SET expires_at = $3, updated_at = now() \
-                          WHERE workspace_id = $1 AND id = $2",
-                    )
-                    .bind(caller.workspace_id)
-                    .bind(created.invite.id)
-                    .bind(expires_at)
-                    .execute(&mut *conn)
-                    .await?;
+                    let Ok(created) = momo_settings::reissue_invite(conn, live, decided_by).await?
+                    else {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    };
                     minted_invite = Some(created.invite.id);
                     if !created
                         .code
@@ -5923,7 +5916,7 @@ async fn action_claim_secret(
                     }
                     (
                         format!("{origin}/join?code={}", created.code),
-                        expires_at.timestamp_millis(),
+                        created.invite.expires_at_ms,
                     )
                 }
                 _ => return Ok(Err(ToolFailure::Unavailable)),

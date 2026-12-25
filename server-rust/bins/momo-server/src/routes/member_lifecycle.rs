@@ -185,6 +185,21 @@ pub async fn change_workspace_role(
                             )
                             .await?;
                         }
+                        // ADR-0243 D3: for every change of role, not only one that takes the admin
+                        // role away. An owner made an admin may still bring members in and no
+                        // longer an admin, and a person who is given a role back gets no invite
+                        // back with it.
+                        super::invites::end_invites_beyond_standing_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            Some(applied.old_role),
+                            Some(applied.new_role),
+                            super::invites::StandingChange::RoleChanged,
+                            actor_id,
+                            via_token,
+                        )
+                        .await?;
                         let lost_manager_standing = (applied.old_role.is_admin()
                             && !applied.new_role.is_admin())
                             || (applied.old_role != WorkspaceRole::Guest
@@ -388,6 +403,26 @@ async fn set_status(
                     .await?
                 {
                     Ok(applied) => {
+                        // ADR-0243 D3: a suspended member has no standing, so on one side of either
+                        // transition there is no invite they could make. Both end them all.
+                        super::invites::end_invites_beyond_standing_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            None,
+                            None,
+                            match transition {
+                                StatusTransition::Suspend => {
+                                    super::invites::StandingChange::Suspended
+                                }
+                                StatusTransition::Reinstate => {
+                                    super::invites::StandingChange::Reinstated
+                                }
+                            },
+                            actor_id,
+                            via_token,
+                        )
+                        .await?;
                         // Suspension revokes every token of the member; the
                         // phones registered under those sessions must not come
                         // back to life on reinstatement (#2677).
@@ -613,6 +648,18 @@ pub async fn remove(
                             workspace_id,
                             target_id,
                             None,
+                        )
+                        .await?;
+                        // ADR-0243 D3: and the invites they made for people.
+                        super::invites::end_invites_beyond_standing_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            None,
+                            None,
+                            super::invites::StandingChange::Removed,
+                            actor_id,
+                            via_token,
                         )
                         .await?;
                         // ADR-0236 D8 (#8191): what their tools hold is let go of.

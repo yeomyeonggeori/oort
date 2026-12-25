@@ -2968,6 +2968,9 @@ mod profile_tests_4791 {
                 assert!(!turn.contains("Zq7"), "{lead}: {turn}");
             }
         }
+        // Every shape the app takes for a person's invite (ADR-0243 D12).
+        let shown = momo_test_support::shapes_shown_by(|text| trigger_turn_with_images(text, &[]));
+        assert_eq!(shown, Vec::<String>::new());
     }
 
     /// #4970: the readable-files block is reserved **before** the request's own text is cut, like the
