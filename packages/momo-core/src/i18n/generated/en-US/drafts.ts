@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "drafts.route.emptyTitle": [
     {
       "type": 0,
-      "value": "No drafts yet."
+      "value": "No drafts yet"
     }
   ],
   "drafts.route.subtitle": [

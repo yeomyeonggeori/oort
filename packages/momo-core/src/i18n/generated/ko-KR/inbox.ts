@@ -314,7 +314,7 @@ export const catalog: MessageCatalog = {
   "inbox.detail.noMessages": [
     {
       "type": 0,
-      "value": "보여 줄 메시지가 없어요."
+      "value": "보여 줄 메시지가 없어요"
     }
   ],
   "inbox.detailEmpty.composed": [
@@ -344,7 +344,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.dmHeadline": [
     {
       "type": 0,
-      "value": "주고받은 DM이 없어요."
+      "value": "주고받은 DM이 없어요"
     }
   ],
   "inbox.empty.localWaitingDetail": [
@@ -356,7 +356,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.localWaitingHeadline": [
     {
       "type": 0,
-      "value": "에이전트 승인 요청은 없어요."
+      "value": "에이전트 승인 요청은 없어요"
     }
   ],
   "inbox.empty.mentionComposedDetail": [
@@ -410,7 +410,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.replyHeadline": [
     {
       "type": 0,
-      "value": "내 글에 달린 답글이 없어요."
+      "value": "내 글에 달린 답글이 없어요"
     }
   ],
   "inbox.empty.taskHeadline": [
@@ -428,7 +428,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.threadComposedHeadline": [
     {
       "type": 0,
-      "value": "새 답글이 달린 내 글이 없어요."
+      "value": "새 답글이 달린 내 글이 없어요"
     }
   ],
   "inbox.empty.threadServerDetail": [
@@ -440,7 +440,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.threadServerHeadline": [
     {
       "type": 0,
-      "value": "새 답글이 달린 스레드가 없어요."
+      "value": "새 답글이 달린 스레드가 없어요"
     }
   ],
   "inbox.empty.unreadComposedDetail": [
@@ -638,7 +638,7 @@ export const catalog: MessageCatalog = {
   "inbox.filter.needsAction": [
     {
       "type": 0,
-      "value": "결정 대기"
+      "value": "처리할 일"
     }
   ],
   "inbox.filter.tabsLabel": [
@@ -1322,7 +1322,7 @@ export const catalog: MessageCatalog = {
   "inbox.section.activeTodo": [
     {
       "type": 0,
-      "value": "지금 할 일"
+      "value": "처리할 일"
     }
   ],
   "inbox.section.doneTodo": [

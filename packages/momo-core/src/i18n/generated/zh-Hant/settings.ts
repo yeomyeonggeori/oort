@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無已連線的代理程式。"
+      "value": "尚無已連線的代理程式"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "尚未連接任何訂閱。"
+      "value": "尚未連接任何訂閱"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -3021,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "此工作區尚未建立任何連線。"
+      "value": "此工作區尚未建立任何連線"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "尚未建立任何連線。"
+      "value": "尚未建立任何連線"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3823,7 +3823,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無傳出 Webhook。"
+      "value": "尚無傳出 Webhook"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -4041,7 +4041,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "找不到可載入的已安裝字體。"
+      "value": "找不到可載入的已安裝字體"
     }
   ],
   "settings.font.listError": [
@@ -4150,7 +4150,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "沒有相符的字體。"
+      "value": "沒有相符的字體"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4927,7 +4927,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "還沒有儲存的主題。"
+      "value": "還沒有儲存的主題"
     }
   ],
   "settings.myTheme.full": [
@@ -5490,6 +5490,18 @@ export const catalog: MessageCatalog = {
       "value": "我的通知規則"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "工作完成"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "你發起的工作執行超過一分鐘並完成時通知你。正在查看該工作時不會通知。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5650,6 +5662,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "權杖核發位址"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "關於"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "帳號"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理員設定"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "一律會收到的通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "個人資料照片（已變暗）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "個人資料照片"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "關閉設定"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "連線"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "查看這支手機能否向代理程式傳送指示以及其指紋。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "打開選擇勿擾模式時長的頁面。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "已複製連線紀錄"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "點按以選擇暫停通知的時長。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "打開選擇暫停通知時長的頁面。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "選擇表情符號、簡短文字和清除時間。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "主題，"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "選擇顯示模式、主題和強調色。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "僅套用於此裝置。桌面版和網頁版的主題需另行選擇。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "長按可複製連線紀錄。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "顯示"
     }
   ],
   "settings.quota.description": [
@@ -5901,7 +6037,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "還沒有存放任何內容。"
+      "value": "還沒有存放任何內容"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6052,13 +6188,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "團隊還沒有共用的金鑰。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "僅擁有者和管理員可見。"
+      "value": "團隊還沒有共用的金鑰"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7647,7 +7777,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "還沒有已註冊的主機。"
+      "value": "還沒有已註冊的主機"
     }
   ],
   "settings.workHost.hostIdTail": [

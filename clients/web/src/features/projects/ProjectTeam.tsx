@@ -21,6 +21,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { projectToolsPath } from "./paths";
 import type { ProjectView } from "./useProjects";
 import { useForgetProject, useProjectWrite } from "./useProjectWrite";
+import { useStacked } from "./useStacked";
 import type { StepsOf } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
 import { connectionToolName } from "./workWords";
@@ -53,58 +54,66 @@ export function ProjectTeam({ view, views, steps, ctx }: { view: ProjectView & {
   // 켜고 끌 수 없는 사람과 보관한 프로젝트에는 든 에이전트만 선다.
   const agents = agentsOf(ctx, detail).filter((a) => canEdit || seat(a.id) !== undefined);
   const shared = { detail, write, failureAt, canEdit, ctx };
-  return (
-    <div className="project-team" data-testid="project-team">
-      <section>
-        <h2 className="work-section-name">{formatMessage("workItems.project.agents")}</h2>
-        <ul className="work-card project-seats">
-          {agents.length === 0 ? <li className="text-code text-ink-muted">{formatMessage("workItems.project.noneNow")}</li> : null}
-          {agents.map((agent) => {
-            const own = seat(agent.id);
-            return (
-              <li key={agent.id} data-off={own === undefined ? "" : undefined}>
-                <MemberAvatar member={agent} size="md" off={own === undefined || !own.available} />
-                <span className="grid min-w-0 flex-1">
-                  <b className="truncate">{agent.displayName}</b>
-                  <Doing agent={agent} seat={own} view={view} views={views} steps={steps} ctx={ctx} />
-                  {failureAt(agent.id)}
-                </span>
-                {canEdit ? (
-                  <Switch
-                    checked={own !== undefined}
-                    disabled={write.busy(agent.id)}
-                    aria-label={formatMessage("workItems.project.useAgent", { name: agent.displayName })}
-                    onCheckedChange={(on) => void (on ? add(agent.id) : write.remove(own?.memberId ?? agent.id))}
-                  />
-                ) : null}
-              </li>
-            );
-          })}
-          {/* 내 도구를 이 프로젝트에 잇는 길. 연결은 사람마다의 것이라 이끄는 사람이 아니어도 선다. */}
-          {project.archived ? null : (
-            <li>
-              <Button asChild size="sm" variant="ghost" className="tap-target font-normal text-ink-muted">
-                <Link to={projectToolsPath(project.id)} data-testid="project-tools" onClick={(event) => rememberSettingsOpener(event.currentTarget)}>
-                  <Terminal aria-hidden="true" />
-                  {formatMessage("settings.navD.sectionDevTools")}
-                </Link>
-              </Button>
+  // 읽는 차례와 Tab 차례는 보이는 차례다(#8126): 좁아서 한 줄로 쌓이면 단계 · 사람이 에이전트보다 먼저 선다.
+  const box = useRef<HTMLDivElement>(null);
+  const stacked = useStacked(box);
+  const left = (
+    <section key="agents">
+      <h2 className="work-section-name">{formatMessage("workItems.project.agents")}</h2>
+      <ul className="work-card project-seats">
+        {agents.length === 0 ? <li className="text-code text-ink-muted">{formatMessage("workItems.project.noneNow")}</li> : null}
+        {agents.map((agent) => {
+          const own = seat(agent.id);
+          return (
+            <li key={agent.id} data-off={own === undefined ? "" : undefined}>
+              <MemberAvatar member={agent} size="md" off={own === undefined || !own.available} />
+              <span className="grid min-w-0 flex-1">
+                <b className="truncate">{agent.displayName}</b>
+                <Doing agent={agent} seat={own} view={view} views={views} steps={steps} ctx={ctx} />
+                {failureAt(agent.id)}
+              </span>
+              {canEdit ? (
+                <Switch
+                  checked={own !== undefined}
+                  disabled={write.busy(agent.id)}
+                  aria-label={formatMessage("workItems.project.useAgent", { name: agent.displayName })}
+                  onCheckedChange={(on) => void (on ? add(agent.id) : write.remove(own?.memberId ?? agent.id))}
+                />
+              ) : null}
             </li>
-          )}
-        </ul>
+          );
+        })}
+        {/* 내 도구를 이 프로젝트에 잇는 길. 연결은 사람마다의 것이라 이끄는 사람이 아니어도 선다. */}
+        {project.archived ? null : (
+          <li>
+            <Button asChild size="sm" variant="ghost" className="tap-target font-normal text-ink-muted">
+              <Link to={projectToolsPath(project.id)} data-testid="project-tools" onClick={(event) => rememberSettingsOpener(event.currentTarget)}>
+                <Terminal aria-hidden="true" />
+                {formatMessage("settings.navD.sectionDevTools")}
+              </Link>
+            </Button>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+  const right = (
+    <div key="stages" className="project-team-right">
+      <section>
+        <div className="flex items-baseline gap-2">
+          <h2 className="work-section-name">{formatMessage("workItems.project.stages")}</h2>
+          {lead ? null : <span className="ms-auto text-meta text-ink-muted">{formatMessage("workItems.project.leadOnly")}</span>}
+        </div>
+        <ol className="work-card project-stages">
+          {detail.stages.map((stage) => <Stage key={stage.id} stage={stage} projectId={project.id} work={view.work} steps={steps} {...shared} />)}
+        </ol>
       </section>
-      <div className="project-team-right">
-        <section>
-          <div className="flex items-baseline gap-2">
-            <h2 className="work-section-name">{formatMessage("workItems.project.stages")}</h2>
-            {lead ? null : <span className="ms-auto text-meta text-ink-muted">{formatMessage("workItems.project.leadOnly")}</span>}
-          </div>
-          <ol className="work-card project-stages">
-            {detail.stages.map((stage) => <Stage key={stage.id} stage={stage} projectId={project.id} work={view.work} steps={steps} {...shared} />)}
-          </ol>
-        </section>
-        <People view={view} lead={lead} {...shared} />
-      </div>
+      <People view={view} lead={lead} {...shared} />
+    </div>
+  );
+  return (
+    <div ref={box} className="project-team" data-stacked={stacked ? "" : undefined} data-testid="project-team">
+      {stacked ? [right, left] : [left, right]}
     </div>
   );
 }

@@ -46,7 +46,6 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:design/buttonShape.ts": { kind: "device", what: "단추 모양 — 이 기기에만 저장, 테마와 따로(ADR-0186 증보 v10 C10-16)" },
   "web:design/wallpaper/crashGuard.ts": { kind: "device", what: "움직이는 배경 그리기 시작 표시(빠져나갈 길, ADR-0174 증보 둘째 M2)" },
   "web:design/wallpaper/idb.ts": { kind: "device", what: "배경 사진 — ADR-0227 D5는 기기 것, 지금 코드는 로그아웃 때 지움(ADR-0189 증보 3 D4)" },
-  "web:features/chat/sendHint.ts": { kind: "device", what: "보내기 키 손버릇" },
   "web:features/common/connectionDiag.ts": { kind: "device", what: "연결 진단 기록" },
   "web:features/emoji/frequencyStore.ts": { kind: "device", what: "이모지 손버릇" },
   "web:features/emoji/skinToneStore.ts": { kind: "device", what: "이모지 살색" },

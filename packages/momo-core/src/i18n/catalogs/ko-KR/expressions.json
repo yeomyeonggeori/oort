@@ -178,7 +178,7 @@
   "expressions.sheet.error": "팀 보관함을 불러오지 못했어요. 다시 시도해 주세요.",
   "expressions.sheet.loading": "팀 보관함을 불러오는 중이에요.",
   "expressions.sheet.noMatch": "찾는 표현이 없어요. 다른 이름이나 태그로 검색해 보세요.",
-  "expressions.sheet.emptyLegacy": "아직 팀 이모티콘이 없어요.",
+  "expressions.sheet.emptyLegacy": "아직 팀 이모티콘이 없어요",
   "expressions.sheet.emptyEmoticon": "아직 이모티콘이 없어요. 위의 「추가하기」로 만들거나 가져와 보세요.",
   "expressions.sheet.emptyGif": "아직 움직이는 이모티콘이 없어요. 「추가하기」로 가져오거나 만들 수 있어요.",
   "expressions.sheet.retry": "다시 시도",

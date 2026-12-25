@@ -30,7 +30,7 @@
   "search.find.retry": "再試行",
   "search.find.reservedKey": "割り当てできません。「会話内を検索」のキーです。",
   "search.palette.messages": "メッセージ",
-  "search.palette.noMessages": "該当するメッセージはありません。",
+  "search.palette.noMessages": "該当するメッセージはありません",
   "search.palette.viewAll": "すべての結果を見る",
   "search.palette.conversation": "会話"
 }

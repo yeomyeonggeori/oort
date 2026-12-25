@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "Todavía no hay agentes conectados."
+      "value": "Todavía no hay agentes conectados"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "Aún no hay ninguna suscripción conectada."
+      "value": "Aún no hay ninguna suscripción conectada"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -3021,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "Todavía no se creó ninguna conexión en este espacio de trabajo."
+      "value": "Todavía no se creó ninguna conexión en este espacio de trabajo"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "Todavía no creaste ninguna conexión."
+      "value": "Todavía no creaste ninguna conexión"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3831,7 +3831,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay webhooks salientes."
+      "value": "Aún no hay webhooks salientes"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -4049,7 +4049,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron fuentes instaladas."
+      "value": "No se encontraron fuentes instaladas"
     }
   ],
   "settings.font.listError": [
@@ -4158,7 +4158,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "No hay fuentes que coincidan."
+      "value": "No hay fuentes que coincidan"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4957,7 +4957,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "Aún no hay temas guardados."
+      "value": "Aún no hay temas guardados"
     }
   ],
   "settings.myTheme.full": [
@@ -5520,6 +5520,18 @@ export const catalog: MessageCatalog = {
       "value": "Mis reglas de notificación"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Trabajo terminado"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Te avisa cuando un trabajo que iniciaste termina después de más de un minuto. No llega mientras lo estás viendo."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5680,6 +5692,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "URL de emisión de tokens"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "Acerca de"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Cuenta"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Configuración de administrador"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Siempre activas"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Foto de perfil (atenuada)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Foto de perfil"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Cerrar configuración"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Conexión"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "Mira si este teléfono puede dar instrucciones a los agentes, y su huella digital."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Abre la pantalla para elegir hasta cuándo dura No molestar."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Registro de conexión copiado"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Toca para elegir hasta cuándo pausar las notificaciones."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Abre la pantalla para elegir hasta cuándo se pausan las notificaciones."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Elige un emoji, un texto corto y cuándo se borra."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Tema, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Elige el modo, el tema y el color de acento."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "Se aplica solo a este dispositivo. El tema del escritorio y de la web se elige aparte."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Mantén presionado para copiar el registro de conexión."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Vista"
     }
   ],
   "settings.quota.description": [
@@ -6019,7 +6155,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Todavía no hay nada guardado."
+      "value": "Todavía no hay nada guardado"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6262,13 +6398,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "El equipo todavía no tiene claves compartidas."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Solo lo ven los propietarios y administradores."
+      "value": "El equipo todavía no tiene claves compartidas"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7853,7 +7983,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay hosts registrados."
+      "value": "Aún no hay hosts registrados"
     }
   ],
   "settings.workHost.hostIdTail": [

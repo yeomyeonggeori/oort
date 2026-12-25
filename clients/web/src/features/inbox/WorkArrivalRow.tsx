@@ -13,9 +13,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { ArrivalOnScreen } from "./useWorkArrivals";
 
 // Reading this as: one thing that came to me (work given, work returned, a project joined) in the inbox decision card, for internal team
-// users on web + Tauri, density 7/10, motion 0/10.
+// users on web + Tauri, density 7/10, motion 1/10 (a taken row folds away).
 //
-// 「결정 대기」에 확인할 차례와 같은 꼴로 선다 (#8202, 시안 A). 되돌린 까닭은 이 줄에 바로 세 줄까지 보인다. 시각은 서버가 주지 않고, 적지도
+// 「처리할 일」에 확인할 차례와 같은 꼴로 선다 (#8202, 시안 A). 되돌린 까닭은 이 줄에 바로 세 줄까지 보인다. 시각은 서버가 주지 않고, 적지도
 // 않는다: 맡기거나 되돌린 때를 말하면 그 사람이 언제 일하는지가 드러난다. 방금 서거나 움직인 단추의 누름은 목록이 버린다(`useMovedGuard`).
 
 const SAYS = {
@@ -31,7 +31,7 @@ export function WorkArrivalRow({ stand, moves, directory, onTake }: {
   onTake: (stand: ArrivalStand) => void;
 }) {
   const formatMessage = useFormatMessage();
-  const { row, taken } = stand;
+  const { row, taken, folding } = stand;
   const number = row.kind === "joined" ? undefined : row.number;
   const busy = number !== undefined && moves.busy(number) === "take";
   // 보내는 중에는 단추를 바꾸지 않는다. 그 사이 글이 바뀌었으면 서버가 거절하고, 그 뒤에 바뀐다.
@@ -53,6 +53,7 @@ export function WorkArrivalRow({ stand, moves, directory, onTake }: {
       words={taken ? <span className="work-arrival-taken"><Check aria-hidden="true" />{says}</span> : says}
       says={[says, reason].filter(Boolean).join(", ")}
       className="work-arrival"
+      folding={folding}
       note={
         <>
           {reason === null ? null : <span className="work-arrival-why"><Undo2 aria-hidden="true" /><span>{reason}</span></span>}

@@ -577,6 +577,6 @@ export function adeDiffLabel(
  * 볼 수 있는 경로는 하나다: 열어 둔 채로 마지막 작업이 끝나는 것. 그때 서랍을
  * 닫아 버리면 사람이 보던 것이 손 밑에서 사라지므로, 서랍은 남고 이 문장이 선다.
  */
-export const ADE_DRAWER_EMPTY_HEADLINE = "진행 중인 작업이 없어요.";
+export const ADE_DRAWER_EMPTY_HEADLINE = "진행 중인 작업이 없어요";
 export const ADE_DRAWER_EMPTY_DETAIL =
   "에이전트를 부르거나 작업 세션을 시작하면 여기에 한 장씩 쌓여요.";

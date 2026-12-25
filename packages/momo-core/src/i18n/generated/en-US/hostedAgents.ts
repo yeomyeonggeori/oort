@@ -2399,7 +2399,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.approvedChannelCount": [
     {
       "type": 0,
-      "value": "Approved channels "
+      "value": "Channels it’s allowed in: "
     },
     {
       "type": 2,
@@ -2417,24 +2417,28 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": " (up to "
     },
     {
       "type": 2,
       "value": "max",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.authModeOauth": [
     {
       "type": 0,
-      "value": "Auth: OAuth"
+      "value": "Connected by: address (OAuth)"
     }
   ],
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "Auth: paste a connection value"
+      "value": "Connected by: pasting a connection value"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [
@@ -2482,7 +2486,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelPrivate": [
     {
       "type": 0,
-      "value": "Private channel · Unlisted · "
+      "value": "Private channel · Not shown in Browse channels · "
     },
     {
       "type": 2,
@@ -2491,13 +2495,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " members · No guests · Not confidential"
+      "value": " members · No guests · Not confidential · Not archived"
     }
   ],
   "hostedAgents.quickAdd.channelPublicListed": [
     {
       "type": 0,
-      "value": "Public channel · Listed · "
+      "value": "Public channel · Shown in Browse channels · "
     },
     {
       "type": 2,
@@ -2506,13 +2510,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " members · No guests · Not confidential"
+      "value": " members · No guests · Not confidential · Not archived"
     }
   ],
   "hostedAgents.quickAdd.channelPublicUnlisted": [
     {
       "type": 0,
-      "value": "Public channel · Unlisted · "
+      "value": "Public channel · Not shown in Browse channels · "
     },
     {
       "type": 2,
@@ -2521,7 +2525,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " members · No guests · Not confidential"
+      "value": " members · No guests · Not confidential · Not archived"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -2551,13 +2555,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.detailsHide": [
     {
       "type": 0,
-      "value": "Hide approval details"
+      "value": "Hide details"
     }
   ],
   "hostedAgents.quickAdd.detailsShow": [
     {
       "type": 0,
-      "value": "Show approval details"
+      "value": "Details"
     }
   ],
   "hostedAgents.quickAdd.disconnected": [
@@ -2711,7 +2715,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.memberNeedsApproval": [
     {
       "type": 0,
-      "value": "Already a channel member, but connection approval is still required"
+      "value": "Already in this channel. This connection hasn’t been allowed yet."
     }
   ],
   "hostedAgents.quickAdd.mentionAddCount": [
@@ -2790,19 +2794,29 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "Can propose workspace actions (human approval required)"
+      "value": "Can suggest changes to the workspace (a person has to approve them)"
     }
   ],
   "hostedAgents.quickAdd.permProposeNone": [
     {
       "type": 0,
-      "value": "Cannot propose workspace actions"
+      "value": "Can’t suggest changes to the workspace"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadGrantId": [
+    {
+      "type": 0,
+      "value": "Read permission ID "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
     }
   ],
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "Read scope: Reads past messages in #"
+      "value": "What it can read: past messages in #"
     },
     {
       "type": 1,
@@ -2810,7 +2824,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ", including before this connection approval (prior read approval "
+      "value": " · Includes messages from before you add it now (reading was allowed "
     },
     {
       "type": 3,
@@ -2828,21 +2842,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Grant ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
       "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "Read scope: Reads only mentions and their threads in #"
+      "value": "What it can read: only messages that mention it in #"
     },
     {
       "type": 1,
@@ -2850,13 +2856,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · No past messages"
+      "value": " and their threads · No past messages"
     }
   ],
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Read scope: Sees only messages that mention it in #"
+      "value": "What it can read: only messages that mention it in #"
     },
     {
       "type": 1,
@@ -2870,7 +2876,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "Read scope: Reads #"
+      "value": "What it can read: messages in #"
     },
     {
       "type": 1,
@@ -2878,7 +2884,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " messages since prior read approval ("
+      "value": " since reading was allowed ("
     },
     {
       "type": 3,
@@ -2896,69 +2902,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Grant ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
-      "value": ") · Includes messages from before this connection approval"
+      "value": ") · Includes messages from before you add it now"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
     {
       "type": 0,
-      "value": "Receives mentions · Receives jobs"
+      "value": "Gets a notice when mentioned · Takes work you hand it"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxOnly": [
     {
       "type": 0,
-      "value": "Receives mentions · Does not receive jobs"
+      "value": "Gets a notice when mentioned · Can’t take work"
     }
   ],
   "hostedAgents.quickAdd.permReceiveJobsOnly": [
     {
       "type": 0,
-      "value": "Does not receive mentions · Receives jobs"
+      "value": "Gets no notice when mentioned · Takes work you hand it"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
     {
       "type": 0,
-      "value": "Cannot post regular messages · Can publish job result posts"
+      "value": "Can’t write messages · Posts the results of its work"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
-      "value": "Team memory read access is already enabled"
+      "value": "Can already read team memory"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemoryNone": [
     {
       "type": 0,
-      "value": "No existing team memory access"
+      "value": "Can’t read team memory"
     }
   ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
-      "value": "Can post regular messages · Can publish job result posts"
+      "value": "Writes messages · Posts the results of its work"
     }
   ],
   "hostedAgents.quickAdd.permWriteMessagesOnly": [
     {
       "type": 0,
-      "value": "Can post regular messages · Cannot publish result posts"
+      "value": "Writes messages · Can’t post the results of its work"
     }
   ],
   "hostedAgents.quickAdd.permZeroExtraGrants": [
     {
       "type": 0,
-      "value": "0 new grants (scopes, team memory, read-tier upgrades, teammate call) · 0 auto-run jobs"
+      "value": "Newly given now: 0 permissions · 0 team memories · 0 past messages to read · 0 permissions for teammates to call it · 0 tasks that start on their own"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -3762,7 +3760,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.wizard.noChannels": [
     {
       "type": 0,
-      "value": "There are no channels to pick."
+      "value": "There are no channels to pick"
     }
   ],
   "hostedAgents.wizard.noChannelsDetail": [

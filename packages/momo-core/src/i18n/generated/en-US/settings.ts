@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "No connected agents yet."
+      "value": "No connected agents yet"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.empty": [
     {
       "type": 0,
-      "value": "No runs recorded this month."
+      "value": "No runs recorded this month"
     }
   ],
   "settings.agentUsage.error": [
@@ -547,7 +547,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "No subscription connected yet."
+      "value": "No subscription connected yet"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -4340,13 +4340,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "No connections have been created in this workspace yet."
+      "value": "No connections have been created in this workspace yet"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "No connections created yet."
+      "value": "No connections created yet"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -6078,7 +6078,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "No outgoing webhooks yet."
+      "value": "No outgoing webhooks yet"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -6296,7 +6296,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No installed fonts were found."
+      "value": "No installed fonts were found"
     }
   ],
   "settings.font.listError": [
@@ -6405,7 +6405,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "No matching fonts."
+      "value": "No matching fonts"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -6657,7 +6657,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.emptyHeadline": [
     {
       "type": 0,
-      "value": "No invite links yet."
+      "value": "No invite links yet"
     }
   ],
   "settings.invite.expires": [
@@ -6971,7 +6971,7 @@ export const catalog: MessageCatalog = {
   "settings.linkedDevices.empty": [
     {
       "type": 0,
-      "value": "No linked devices."
+      "value": "No linked devices"
     }
   ],
   "settings.linkedDevices.forbidden": [
@@ -7626,7 +7626,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "No saved themes yet."
+      "value": "No saved themes yet"
     }
   ],
   "settings.myTheme.full": [
@@ -8309,6 +8309,18 @@ export const catalog: MessageCatalog = {
       "value": "My notification rules"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Work finished"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Lets you know when work you started finishes after running for more than a minute. You won’t get it while you’re viewing that work."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -8469,6 +8481,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Token endpoint"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "About"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Admin settings"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Always on"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Profile photo (dimmed)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Profile photo"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Close settings"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Connection"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "See whether this phone can instruct agents, and its fingerprint."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Opens where you choose how long Do Not Disturb stays on."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Connection log copied"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Tap to choose how long to pause notifications."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Opens where you choose how long notifications stay paused."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Choose an emoji, a short note, and when it clears."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Theme, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Choose the mode, theme, and accent color."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "Applies to this device only. Choose the desktop and web themes separately."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Touch and hold to copy the connection log."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Display"
     }
   ],
   "settings.profile.accountDescription": [
@@ -8650,7 +8786,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.emptyHeadline": [
     {
       "type": 0,
-      "value": "No subscription remaining reported yet."
+      "value": "No subscription remaining reported yet"
     }
   ],
   "settings.quota.notReported": [
@@ -9004,7 +9140,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Nothing here yet."
+      "value": "Nothing here yet"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -9247,13 +9383,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "The team has no shared keys yet."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Only owners and admins can see this."
+      "value": "The team has no shared keys yet"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -10965,7 +11095,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareEmpty": [
     {
       "type": 0,
-      "value": "There is nowhere to send it."
+      "value": "There is nowhere to send it"
     }
   ],
   "settings.thisSetting.shareFailed": [
@@ -11772,7 +11902,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byAgentEmpty": [
     {
       "type": 0,
-      "value": "No agents recorded in this period."
+      "value": "No agents recorded in this period"
     }
   ],
   "settings.usage.byModel": [
@@ -11784,7 +11914,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byModelEmpty": [
     {
       "type": 0,
-      "value": "No models recorded in this period."
+      "value": "No models recorded in this period"
     }
   ],
   "settings.usage.description": [
@@ -11802,7 +11932,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyHeadline": [
     {
       "type": 0,
-      "value": "No usage recorded in this period."
+      "value": "No usage recorded in this period"
     }
   ],
   "settings.usage.estimatedIncluded": [
@@ -12170,7 +12300,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "No hosts registered yet."
+      "value": "No hosts registered yet"
     }
   ],
   "settings.workHost.hostIdTail": [

@@ -178,7 +178,7 @@ export function isAgentPaused(read: AgentProfileRead): boolean | null {
  * 닿지 않는다는 사실이 먼저 있고, 그 다음에 닿는 방법이 있다.
  */
 export const PAUSE_EFFECT_NOTICE =
-  "재우면 새 실행이 시작되지 않아요. 멘션해도 답하지 않고 그 사실을 채널에 알려요. 이미 실행 중인 작업은 재우기로 멈추지 않아요. 그 실행은 대화에서 따로 중단할 수 있어요.";
+  "재우면 새 실행이 시작되지 않아요. 멘션해도 답하지 않고 그 사실을 채널에 알려요. 이미 실행 중인 작업은 재우기로 멈추지 않아요. 그 실행은 대화에서 「그만하기」로 따로 멈출 수 있어요.";
 
 /** 깨우면 무엇이 돌아오는가. The exact inverse of the three gates above. */
 export const RESUME_EFFECT_NOTICE =

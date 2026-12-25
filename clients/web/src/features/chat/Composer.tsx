@@ -34,7 +34,6 @@ import {
 } from "@momo/core/features/chat/composerKeys";
 import type { RecipientKind } from "@momo/core/lib/koreanParticle";
 import {
-  COMPOSER_KEYS_HINT_KEY,
   HINT_SEPARATOR,
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
@@ -69,7 +68,6 @@ import {
   writeDraft,
 } from "@/features/chat/draftStore";
 import { BEFORE_RELAUNCH_EVENT } from "@/features/updates/relaunchFlush";
-import { rememberSendLearned, useSendHintNeeded } from "@/features/chat/sendHint";
 import { COMPOSER_MAX_ROWS, useAutoGrow } from "@/features/timeline/useAutoGrow";
 import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
 import { useOffline } from "@/features/common/useOffline";
@@ -186,30 +184,26 @@ const MAX_ROWS = COMPOSER_MAX_ROWS;
  */
 function ComposerHint({
   dmHint,
-  keysHintNeeded,
   pendingLink,
   sharedRow,
 }: {
   /** `useDmDeliveryHint`: the sentence the server's delivery state makes true (#2891). */
   dmHint: string | null;
-  keysHintNeeded: boolean;
   pendingLink: boolean;
   sharedRow: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const lead = pendingLink || dmHint !== null;
   return (
     <p
       id="composer-hint"
       // 공유 판은 액션 아이콘과 보내기 사이에서 이미 예약된 가로폭만 쓴다. 별도
-      // 26px 행을 두면 ↵를 배운 뒤에도 타임라인과 그릇 사이에 죽은 밴드가 남는다.
+      // 26px 행을 두면 할 말이 없을 때도 타임라인과 그릇 사이에 죽은 밴드가 남는다.
       // 폰 DM 판만 그릇 위에 서므로 기존 텍스트 기둥 인셋(px-6)을 유지한다.
-      className={cn(
+      className={
         sharedRow
           ? "min-w-0 flex-1 truncate text-right text-meta text-ink-muted"
-          : "px-6 pb-2 text-meta text-ink-muted",
-        dmHint === null && !pendingLink && "wide-only"
-      )}
+          : "px-6 pb-2 text-meta text-ink-muted"
+      }
       data-testid="composer-hint"
       title={typeof dmHint === "string" ? dmHint : undefined}
       data-composer-meta-slot={sharedRow ? "" : undefined}
@@ -223,12 +217,6 @@ function ComposerHint({
         <span data-testid="composer-dm-hint">
           {pendingLink ? HINT_SEPARATOR : ""}
           {dmHint}
-        </span>
-      )}
-      {keysHintNeeded && (
-        <span className="wide-only @max-md:hidden" data-testid="composer-keys-hint">
-          {lead ? HINT_SEPARATOR : ""}
-          {formatMessage(COMPOSER_KEYS_HINT_KEY)}
         </span>
       )}
     </p>
@@ -443,8 +431,6 @@ export function Composer({
   // 이모티콘 창은 방금 친 말로 열리고(#8136), 그 말로 부탁한 결과는 이 입력창 위로 돌아온다.
   const [pickerWord, setPickerWord] = useState("");
   const askScope = makeAskScope(session.member.id, workspaceId, channelId);
-  // 키 배치 설명이 아직 필요한가 (감사 M-7). 이 기기에서 ↵로 한 번 보내면 꺼진다.
-  const keysHintNeeded = useSendHintNeeded();
 
   // ── 첨부 (ADR-0151 D2) ────────────────────────────────────────────────────
   //
@@ -506,7 +492,7 @@ export function Composer({
   /**
    * 공유 액션 슬롯을 힌트가 차지하는가 (U-8 · #1749).
    *
-   * 폰에서 키 힌트는 원래 보이지 않는다. 남의 「작성 중」은 이 슬롯이 아니라 카드 아래 늘 잡아 둔 줄(`TypingLine`)에
+   * 남의 「작성 중」은 이 슬롯이 아니라 카드 아래 늘 잡아 둔 줄(`TypingLine`)에
    * 서므로(#5567) 누가 치기 시작해도 힌트와 컴포저가 그대로다. DM 힌트는 폭과 무관한 방의 성질이므로 기존처럼 폰에도 남는다.
    */
   const deliveryHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
@@ -517,7 +503,6 @@ export function Composer({
   );
   const metaMode = composerMetaMode({
     hasDmHint: dmHint !== null,
-    keysHintNeeded,
     isMobile,
     hasPendingLink: pendingLink,
   });
@@ -799,19 +784,18 @@ export function Composer({
    * 2. 본문이 정확히 명령이면(목록을 Esc로 닫고 ↵) 보내지 않고 실행한다.
    * 3. 그 밖은 메시지다. 알 수 없는 `/무엇`도 여기로 온다(평문).
    */
-  function trySend(): "sent" | "command" | "blocked" {
+  function trySend(): void {
     if (containsSecretKey(text)) {
       setSecretVia("send");
       setSecretBlocks((count) => count + 1);
-      return "blocked";
+      return;
     }
     const parsed = parseSlashCommand(text);
     if (parsed !== null) {
       runCommand(parsed.command, parsed.args);
-      return "command";
+      return;
     }
     submit(text.trim());
-    return "sent";
   }
 
   /** ✕·Esc: 이번 메시지는 미리보기 없이 보낸다. 눌린 버튼이 사라지므로 포커스는 입력칸이 받는다. */
@@ -884,13 +868,7 @@ export function Composer({
     switch (intent) {
       case "send": {
         event.preventDefault();
-        // ↵가 무엇인지 이 사람은 이제 안다 (감사 M-7). 버튼으로 보낸 것은 세지
-        // 않는다 — 그 사람은 키가 어디 있는지 아직 모르고, 힌트 줄은 정확히 그
-        // 사람을 위한 것이다. 오프라인이라 보내지 못한 누름도 세지 않는다: 배운
-        // 것은 「이 키가 전송이다」인데 그 누름은 그것을 보여 주지 못했다.
-        if (canSend && !schedule.busy && trySend() === "sent") {
-          rememberSendLearned();
-        }
+        if (canSend && !schedule.busy) trySend();
         return;
       }
       case "preview-dismiss":
@@ -1005,7 +983,6 @@ export function Composer({
       {persistentPhoneDmHint && (
         <ComposerHint
           dmHint={dmHint}
-          keysHintNeeded={keysHintNeeded}
           pendingLink={pendingLink}
           sharedRow={false}
         />
@@ -1157,7 +1134,6 @@ export function Composer({
               ) : metaMode === "hint" ? (
                 <ComposerHint
                   dmHint={dmHint}
-                  keysHintNeeded={keysHintNeeded}
                   pendingLink={pendingLink}
                   sharedRow
                 />

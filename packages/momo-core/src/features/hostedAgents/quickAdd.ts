@@ -718,11 +718,11 @@ export type QuickAddReadScopeRef =
   | { key: "hostedAgents.quickAdd.permReadMentionThread"; values: { channel: string } }
   | {
       key: "hostedAgents.quickAdd.permReadSinceApproved";
-      values: { channel: string; approvedAt: number; grantId: string };
+      values: { channel: string; approvedAt: number };
     }
   | {
       key: "hostedAgents.quickAdd.permReadHistory";
-      values: { channel: string; approvedAt: number; grantId: string };
+      values: { channel: string; approvedAt: number };
     };
 
 export type QuickAddReceiveScopeRef =
@@ -743,6 +743,8 @@ export type QuickAddPermissionDescription =
   | {
       explainable: true;
       read: QuickAddReadScopeRef;
+      /** 이미 있는 읽기 허락의 ID(ADR-0162 QA2 ②/③). 긴 값이라 문장에 넣지 않고 카드의 「자세히」 안에 따로 선다. 없으면 null이다. */
+      readGrantId: string | null;
       receive: QuickAddReceiveScopeRef;
       write: QuickAddWriteScopeRef;
       propose: QuickAddProposeScopeRef;
@@ -817,6 +819,7 @@ export function describeQuickAddPermission(
   }
 
   let read: QuickAddReadScopeRef;
+  let readGrantId: string | null = null;
   switch (candidate.effectiveReadTier) {
     case "none":
       read = { key: "hostedAgents.quickAdd.permReadNone", values: { channel: channelName } };
@@ -830,22 +833,16 @@ export function describeQuickAddPermission(
     case "since_approved":
       read = {
         key: "hostedAgents.quickAdd.permReadSinceApproved",
-        values: {
-          channel: channelName,
-          approvedAt: candidate.effectiveReadApprovedAtMs!,
-          grantId: candidate.effectiveReadGrantId!.trim(),
-        },
+        values: { channel: channelName, approvedAt: candidate.effectiveReadApprovedAtMs! },
       };
+      readGrantId = candidate.effectiveReadGrantId!.trim();
       break;
     case "history":
       read = {
         key: "hostedAgents.quickAdd.permReadHistory",
-        values: {
-          channel: channelName,
-          approvedAt: candidate.effectiveReadApprovedAtMs!,
-          grantId: candidate.effectiveReadGrantId!.trim(),
-        },
+        values: { channel: channelName, approvedAt: candidate.effectiveReadApprovedAtMs! },
       };
+      readGrantId = candidate.effectiveReadGrantId!.trim();
       break;
   }
 
@@ -875,7 +872,7 @@ export function describeQuickAddPermission(
     ? { key: "hostedAgents.quickAdd.permProposeAllowed" }
     : { key: "hostedAgents.quickAdd.permProposeNone" };
 
-  return { explainable: true, read, receive, write, propose };
+  return { explainable: true, read, readGrantId, receive, write, propose };
 }
 
 /**

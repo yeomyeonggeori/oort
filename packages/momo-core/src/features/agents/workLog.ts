@@ -599,7 +599,7 @@ export const WORK_LOG_ARGS_NAMES_HIDDEN_SENTENCE =
 export const WORK_LOG_ARGS_TRUNCATED_SENTENCE = "서버가 인자를 잘라 보냈어요.";
 
 /** 아직 아무 프레임도 못 받은 패널. `run`은 사람에게 쓰는 말이 아니다(§7). */
-export const WORK_LOG_EMPTY_HEADLINE = "아직 받은 기록이 없어요.";
+export const WORK_LOG_EMPTY_HEADLINE = "아직 받은 기록이 없어요";
 export const WORK_LOG_EMPTY_DETAIL =
   "이 화면을 연 뒤에 도착한 진행이 여기에 쌓여요.";
 

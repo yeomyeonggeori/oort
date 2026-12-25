@@ -210,7 +210,7 @@ export const catalog: MessageCatalog = {
   "search.palette.noMessages": [
     {
       "type": 0,
-      "value": "找不到訊息。"
+      "value": "找不到訊息"
     }
   ],
   "search.palette.viewAll": [

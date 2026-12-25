@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 참여하지 않은 공개 채널이 없어요."
+      "value": "아직 참여하지 않은 공개 채널이 없어요"
     }
   ],
   "channels.browse.groupJoined": [
@@ -392,7 +392,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "」에 맞는 공개 채널이 없어요."
+      "value": "」에 맞는 공개 채널이 없어요"
     }
   ],
   "channels.browse.noMatchJoinable": [
@@ -879,7 +879,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.emptyWorkspaceHeadline": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 다른 멤버가 없어요."
+      "value": "이 워크스페이스에 다른 멤버가 없어요"
     }
   ],
   "channels.memberAdd.forbidden": [
@@ -937,7 +937,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.noMatchHeadline": [
     {
       "type": 0,
-      "value": "일치하는 멤버가 없어요."
+      "value": "일치하는 멤버가 없어요"
     }
   ],
   "channels.memberAdd.notFound": [
@@ -1047,7 +1047,7 @@ export const catalog: MessageCatalog = {
   "channels.memberPanel.emptyHeadline": [
     {
       "type": 0,
-      "value": "이 채널에 멤버가 없어요."
+      "value": "이 채널에 멤버가 없어요"
     }
   ],
   "channels.memberPanel.failedLabel": [
@@ -1194,7 +1194,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.markRead": [
     {
       "type": 0,
-      "value": "읽음 처리하기"
+      "value": "읽음"
     }
   ],
   "channels.menu.markReadBusy": [
@@ -1212,19 +1212,19 @@ export const catalog: MessageCatalog = {
   "channels.menu.markUnread": [
     {
       "type": 0,
-      "value": "읽지 않음으로 표시하기"
+      "value": "안 읽음으로"
     }
   ],
   "channels.menu.markUnreadBusy": [
     {
       "type": 0,
-      "value": "읽지 않음으로 표시 중"
+      "value": "안 읽음으로 표시 중"
     }
   ],
   "channels.menu.markUnreadFailed": [
     {
       "type": 0,
-      "value": "읽지 않음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요."
+      "value": "안 읽음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요."
     }
   ],
   "channels.menu.muteFailed": [
@@ -1554,7 +1554,7 @@ export const catalog: MessageCatalog = {
   "channels.rowReceipt.markUnread": [
     {
       "type": 0,
-      "value": "읽지 않음으로 표시했어요."
+      "value": "안 읽음으로 표시했어요."
     }
   ],
   "channels.rowReceipt.mute": [

@@ -32,6 +32,18 @@ describe("reactionLayout", () => {
     expect(nextGap - (rows[0].y + 24)).toBe(14);
   });
 
+  it("grows with large text: rows, the fold button and the gap below follow the scale, the overlap does not", () => {
+    // 배수 1은 지금 값 그대로다(웹은 넘기지 않는다).
+    expect(layout(200, 8, { scale: 1, expanded: true })).toEqual(layout(200, 8, { expanded: true }));
+    const { rows, nextGap } = layout(120, 8, { faceWidths: Array(8).fill(25 * 1.6), scale: 1.6 });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].y).toBe(-8);
+    expect(rows[0].pills.at(-1)).toMatchObject({ kind: "more", width: 31 * 1.6 + 4 });
+    expect(nextGap - (rows[0].y + 20 * 1.6 + 4)).toBe(14);
+    const open = layout(120, 8, { faceWidths: Array(8).fill(25 * 1.6), scale: 1.6, expanded: true });
+    expect(open.rows[1].y - open.rows[0].y).toBe(20 * 1.6 + 8);
+  });
+
   it.each([
     // bubble, received x, sent x, metadata lift
     [45, 8, 8, 0],

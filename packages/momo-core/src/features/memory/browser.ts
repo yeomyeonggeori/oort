@@ -254,10 +254,10 @@ export const BROWSER_SEARCH_NOTE =
 export const BROWSER_ALL_CHANNELS = "모든 채널";
 export const BROWSER_ALL_KINDS = "모든 종류";
 export const BROWSER_PERSONAL_SPACE = "개인 공간";
-export const BROWSER_EMPTY_HEADLINE = "아직 기억이 없어요.";
+export const BROWSER_EMPTY_HEADLINE = "아직 기억이 없어요";
 export const BROWSER_EMPTY_DETAIL =
   "채널에서 에이전트가 「기억해 둘게요」를 제안하고 누군가 기억하기를 누르면 여기에 쌓여요.";
-export const BROWSER_NO_MATCH_HEADLINE = "조건에 맞는 기억이 없어요.";
+export const BROWSER_NO_MATCH_HEADLINE = "조건에 맞는 기억이 없어요";
 export const BROWSER_NO_MATCH_DETAIL = "필터를 바꾸거나 다른 말로 검색해 보세요.";
 export const BROWSER_LOAD_ERROR = "기억을 불러오지 못했어요.";
 export const BROWSER_LOAD_MORE = "더 보기";
@@ -277,9 +277,9 @@ export const BROWSER_OPEN_ITEM_GONE = "없는 기억이거나 볼 수 없는 기
 
 export const DETAIL_LABEL = "기억 상세";
 export const DETAIL_EVIDENCE_HEADING = "근거 메시지";
-export const DETAIL_EVIDENCE_EMPTY = "연결된 근거 메시지가 없어요.";
+export const DETAIL_EVIDENCE_EMPTY = "연결된 근거 메시지가 없어요";
 export const DETAIL_HISTORY_HEADING = "이력";
-export const DETAIL_HISTORY_EMPTY = "남은 기록이 없어요.";
+export const DETAIL_HISTORY_EMPTY = "남은 기록이 없어요";
 export const DETAIL_HISTORY_ERROR = "이력을 불러오지 못했어요.";
 export const DETAIL_EVIDENCE_NOTE = "근거를 누르면 원본 메시지로 이동해요.";
 

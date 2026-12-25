@@ -8,5 +8,7 @@
   "appRuns.setting.title": "アプリが落ちた回数を送る",
   "appRuns.setting.on": "メッセージや名前は送りません",
   "appRuns.setting.off": "送信済みの分は誰のものか分からないため削除できません",
-  "appRuns.setting.notTaken": "このサーバーは受け取りません"
+  "appRuns.setting.notTaken": "このサーバーは受け取りません",
+  "appRuns.setting.offFailed": "オフにできませんでした。もう一度押してください。",
+  "appRuns.setting.onFailed": "オンにできませんでした。もう一度押してください。"
 }

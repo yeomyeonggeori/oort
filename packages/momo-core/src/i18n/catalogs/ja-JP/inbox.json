@@ -24,7 +24,7 @@
   "inbox.section.seeAll": "すべて表示",
   "inbox.section.today": "今日",
   "inbox.section.earlier": "昨日・それ以前",
-  "inbox.section.activeTodo": "今やること",
+  "inbox.section.activeTodo": "やること",
   "inbox.section.doneTodo": "完了",
   "inbox.section.headerWithCount": "{title} {count, number}件",
   "inbox.section.quietMessages": "DM・メンション・返信が届くとここに集まります。",

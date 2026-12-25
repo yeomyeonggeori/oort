@@ -1064,7 +1064,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.deliveriesEmpty": [
     {
       "type": 0,
-      "value": "受信履歴はまだありません。"
+      "value": "受信履歴はまだありません"
     }
   ],
   "inboundWebhooks.row.deliveriesLoading": [
@@ -1500,7 +1500,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "受信 Webhook はまだありません。"
+      "value": "受信 Webhook はまだありません"
     }
   ],
   "inboundWebhooks.section.introLine1": [

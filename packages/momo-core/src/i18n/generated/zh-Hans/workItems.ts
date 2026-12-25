@@ -248,13 +248,13 @@ export const catalog: MessageCatalog = {
   "workItems.empty.mine": [
     {
       "type": 0,
-      "value": "你没有负责的工作项。"
+      "value": "你没有负责的工作项"
     }
   ],
   "workItems.empty.team": [
     {
       "type": 0,
-      "value": "团队没有工作项。"
+      "value": "团队没有工作项"
     }
   ],
   "workItems.error.load": [
@@ -615,7 +615,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.decisions": [
     {
       "type": 0,
-      "value": "等待决定"
+      "value": "待处理"
     }
   ],
   "workItems.flow.editWords": [
@@ -2591,7 +2591,7 @@ export const catalog: MessageCatalog = {
   "workItems.section.relatedRunsEmpty": [
     {
       "type": 0,
-      "value": "没有相关运行。"
+      "value": "没有相关运行"
     }
   ],
   "workItems.state.cancelled": [

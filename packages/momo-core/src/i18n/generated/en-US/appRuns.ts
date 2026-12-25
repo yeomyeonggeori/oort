@@ -50,10 +50,22 @@ export const catalog: MessageCatalog = {
       "value": "Counts already sent can’t be deleted, because nothing says whose they are"
     }
   ],
+  "appRuns.setting.offFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t turn it off. Try again."
+    }
+  ],
   "appRuns.setting.on": [
     {
       "type": 0,
       "value": "Your messages and names are never sent"
+    }
+  ],
+  "appRuns.setting.onFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t turn it on. Try again."
     }
   ],
   "appRuns.setting.title": [

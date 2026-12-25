@@ -106,10 +106,7 @@ import {
   type SignedWorkActions,
   type SignedWorkInitial,
 } from '../src/features/work/SignedWorkControls';
-import {
-  rejectWithInstructionLine,
-  type PendingPermission,
-} from '@momo/core/features/workbench/agentPane';
+import type {PendingPermission} from '@momo/core/features/workbench/agentPane';
 import {
   permissionPreviewGate,
   type PermissionPreviewGate,
@@ -167,7 +164,9 @@ import {ReleaseNotesSheet} from '../src/features/releaseNotes/ReleaseNotesSheet'
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 import {createMobileLocaleController} from '../src/i18n/controller';
+import {readMobileDeviceLocale} from '../src/i18n/device';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import {useFormatMessage} from '../src/i18n/useFormatMessage';
 import {seedIosFeedCacheForCapture} from '../src/features/appUpdate/feed';
 import {PageSheet} from '../src/design/PageSheet';
 import {LinkSheetBody} from '../src/features/deviceKey/DeviceKeyLinkSheet';
@@ -2164,6 +2163,13 @@ const releaseNotesKo = () =>
       readDevice: () => ({languages: ['ko-KR'], timeZone: 'Asia/Seoul'}),
     },
   });
+const surfaceIn = (language: 'en-US' | 'ko-KR') => () =>
+  createMobileLocaleController({
+    port: {readPreference: () => language, writePreference: () => {}, readDevice: readMobileDeviceLocale},
+  });
+const surfaceInEnglish = surfaceIn('en-US');
+const surfaceInKorean = surfaceIn('ko-KR');
+
 const releaseNotesEn = () =>
   createMobileLocaleController({
     port: {
@@ -4871,7 +4877,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // 레일이 프레임을 ~1.5초 뒤 두 조각, ~6초 뒤 한 조각 흘린다(실제 구독 경로를 그대로 탄다).
     case 'work-detail-streaming':
       return <WorkStreamingSurface />;
-    // N4 (#3596): 돌고 있는 작업의 「멈추기」 - 평소 / 확인 단계 / 멈춤. 위쪽을 끌어내려 찍는다.
+    // N4 (#3596): 돌고 있는 작업의 「그만하기」 - 평소 / 확인 단계 / 멈춤. 위쪽을 끌어내려 찍는다.
     case 'work-detail-stop':
     case 'work-detail-stop-confirm':
     case 'work-detail-stopped':
@@ -5876,6 +5882,7 @@ const SW_ACTIONS: SignedWorkActions = {
 };
 
 function SignedWorkSurface({which}: {which: string}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const blocked = which === 'blocked';
   const initial: SignedWorkInitial | undefined =
@@ -5890,10 +5897,9 @@ function SignedWorkSurface({which}: {which: string}): React.JSX.Element {
           ? {
               outcome: {
                 tone: 'partial',
-                text: rejectWithInstructionLine(
-                  false,
-                  '호스트가 90초 넘게 응답하지 않아 보내지 않았어요. 호스트가 켜져 있는지 확인한 뒤 다시 보내 주세요.',
-                ),
+                text: formatMessage('work.permission.noteNotDelivered', {
+                  reason: formatMessage('auth.signedControl.hostOffline'),
+                }),
               },
               text: '그 파일 말고 테스트만 고쳐 줘',
             }
@@ -5901,7 +5907,7 @@ function SignedWorkSurface({which}: {which: string}): React.JSX.Element {
             ? {
                 outcome: {
                   tone: 'sent',
-                  text: '이 세션 동안 허락을 보냈어요. 이 세션에서 같은 요청은 다시 묻지 않아요.',
+                  text: formatMessage('work.permission.sentSession'),
                 },
               }
             : undefined;
@@ -5919,7 +5925,7 @@ function SignedWorkSurface({which}: {which: string}): React.JSX.Element {
             preview={swGate(which)}
             ended={false}
             online
-            block={blocked ? '이 폰은 아직 지시 기기가 아니에요. 프로필 › 지시 기기에서 등록하고 맥의 승인을 받아 주세요.' : null}
+            block={blocked ? 'work.sign.notEnrolled' : null}
             actions={blocked ? null : SW_ACTIONS}
             fallbackReject={blocked ? async () => undefined : null}
             initial={initial}
@@ -6219,7 +6225,15 @@ export default function SurfacesHarness({
       <SafeAreaProvider>
         <QueryClientProvider client={harnessClient}>
           <SessionProvider member={HARNESS_MEMBER}>
-            <Surface name={name} />
+            {/* 이름 끝의 `+en` · `+ko` 는 같은 표면을 앱과 같은 언어 제공자 아래에 세운다(#8126). 시간대는 이 기기의 것이다. 붙이지 않으면 제공자가 없어
+                시각이 UTC 이고 복수형 문구가 비상 문구로 나온다. */}
+            {/\+(en|ko)$/.test(name) ? (
+              <MobileLocaleProvider createController={name.endsWith('+en') ? surfaceInEnglish : surfaceInKorean}>
+                <Surface name={name.replace(/\+(en|ko)$/, '')} />
+              </MobileLocaleProvider>
+            ) : (
+              <Surface name={name} />
+            )}
           </SessionProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
@@ -8523,7 +8537,9 @@ function PhoneFinishSurface({which}: {which: string}): React.JSX.Element {
 // 이기 때문이다. 스토어도 캐시도 모듈 상태라 표면마다 다른 값을 줄 방법은 「어느
 // 표면으로 띄웠는가」를 렌더보다 먼저 읽는 것 하나뿐이고, 그 답은 루트가 이미
 // 파싱하는 그 실행 인자에 있다.
-const LAUNCHED = measureMode();
+const launchedMode = measureMode();
+// 씨앗은 언어와 상관없다: `+en` · `+ko` 를 뗀 이름으로 고른다.
+const LAUNCHED = launchedMode?.kind === 'surface' ? {...launchedMode, name: launchedMode.name.replace(/\+(en|ko)$/, '')} : launchedMode;
 if (
   !(
     LAUNCHED !== null &&

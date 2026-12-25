@@ -50,10 +50,22 @@ export const catalog: MessageCatalog = {
       "value": "이미 보낸 것은 누구 것인지 몰라 지울 수 없어요"
     }
   ],
+  "appRuns.setting.offFailed": [
+    {
+      "type": 0,
+      "value": "끄지 못했어요. 다시 눌러 주세요."
+    }
+  ],
   "appRuns.setting.on": [
     {
       "type": 0,
       "value": "글이나 이름은 보내지 않아요"
+    }
+  ],
+  "appRuns.setting.onFailed": [
+    {
+      "type": 0,
+      "value": "켜지 못했어요. 다시 눌러 주세요."
     }
   ],
   "appRuns.setting.title": [

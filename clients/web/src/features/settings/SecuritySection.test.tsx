@@ -458,7 +458,10 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
     expect(head.textContent).toContain("API 키를 맡겨 두는 곳이에요.");
     expect(screen.getByTestId("security-vault-counts").textContent).toBe("내 것 1 · 팀 것 3");
     expect(screen.getByTestId("security-personal-vault").querySelector("h2")?.textContent).toBe("내가 맡긴 것");
-    expect(screen.getByTestId("security-team-vault").querySelector("h2")?.textContent).toBe("팀이 함께 쓰는 것");
+    // 머리에 「소유자와 관리자에게만 보여요」를 붙이지 않는다(owner 2026-12-26).
+    const teamHead = screen.getByTestId("security-team-vault").querySelector("h2");
+    expect(teamHead?.textContent).toBe("팀이 함께 쓰는 것");
+    expect(teamHead?.parentElement?.querySelector("p")).toBeNull();
 
     const marks = (el: Element) => [
       ...new Set([...el.querySelectorAll("img[data-tool-logo]")].map((img) => img.getAttribute("data-tool-logo"))),

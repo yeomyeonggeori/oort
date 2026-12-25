@@ -97,7 +97,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.sectionEmpty": [
     {
       "type": 0,
-      "value": "此分組中還沒有代理。"
+      "value": "此分組中還沒有代理"
     }
   ],
   "aiHub.agents.sectionExternal": [
@@ -733,7 +733,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "目前沒有使用中的代理。"
+      "value": "目前沒有使用中的代理"
     }
   ],
   "aiHub.hero.openDm": [

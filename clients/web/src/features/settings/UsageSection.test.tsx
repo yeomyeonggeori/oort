@@ -166,7 +166,7 @@ describe("설정 › 사용량 (카드 문법, #3578 S5c)", () => {
   it("빈 기간은 한 줄과 행동 하나를 주고, 예산 카드는 그대로 둔다", async () => {
     fetchUsageSummary.mockResolvedValue(usageFixtures.emptyPeriod);
     const h = await render("usage-empty");
-    expect(byId(h, "usage-empty")?.textContent).toContain("이 기간에 기록된 사용량이 없어요.");
+    expect(byId(h, "usage-empty")?.textContent).toContain("이 기간에 기록된 사용량이 없어요");
     expect(h2s(h)).toContain("합계");
     expect(h2s(h)).toContain("예산");
     expect(byId(h, "usage-totals")).toBeNull();

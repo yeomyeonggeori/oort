@@ -390,7 +390,7 @@ export function WorkItemsRoute() {
     <div className="flex min-w-0 flex-1 flex-col" data-testid="work-items-route" data-tab={team ? "team" : "mine"}>
       <header className="flex py-3 shrink-0 items-center gap-2 border-b border-line px-4">
         <SidebarDrawerToggle />
-        <h1 className="me-auto truncate text-title font-bold text-ink">{formatMessage("workItems.nav.title")}</h1>
+        <h1 className="me-auto truncate text-title font-semibold text-ink">{formatMessage("workItems.nav.title")}</h1>
         <TryOnHeadSlot />
         <WorkItemsFilterMenu team={team} filters={filters} choices={filterChoices} onChange={setFilter} />
         <IconButton

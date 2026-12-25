@@ -24,7 +24,8 @@
 //   8. 자리 예약       「작성 중」 줄은 입력 카드 **바로 아래 늘 잡아 둔 한 줄**(글 한 줄 18 +
 //                      위아래 3 = 24px, 카드와 판 바닥 사이의 틈 그 자체 #8126)이다(#5567, owner 11-09: 보내기 옆 오른쪽 슬롯은 일반적인
 //                      자리가 아니다). 줄이 서고 져도 **캐럿·전송 버튼·독 높이가 움직이지 않고**,
-//                      도구 줄의 힌트 슬롯과 입력창 설명(aria-describedby)도 바뀌지 않는다.
+//                      도구 줄의 가운데 자리와 입력창 설명(aria-describedby)도 바뀌지 않는다. 채널에서는
+//                      그 자리가 비어 있고(owner 2026-12-26), 답이 오지 않는 에이전트와의 1:1에서는 안내가 선다.
 //   9. 이름 표지       사람 이름은 `--ink`, 나머지는 muted. 에이전트 줄의 `--agent`와
 //                      대조되는 축이 문서가 아니라 마크업에 있다.
 //
@@ -91,6 +92,7 @@ const longBId = "00000000-0000-7000-8000-000000000106";
 const longCId = "00000000-0000-7000-8000-000000000107";
 const agentId = "AAAAAAAA-AAAA-7AAA-8AAA-AAAAAAAAA613";
 const channelId = "00000000-0000-7000-8000-000000000201";
+const agentDmId = "00000000-0000-7000-8000-000000000203";
 const otherChannelId = "00000000-0000-7000-8000-000000000202";
 const runId = "9F1C8B2A-0000-7000-8000-00000000RUN1";
 
@@ -111,9 +113,10 @@ const PUBLISH_DELAY_MS = 60;
 // 서버 값 그대로 (`momo-ephemeral::signal.rs`).
 const REPUBLISH_MS = 3_000;
 const AGGREGATE_THRESHOLD = 3;
-// 공유 슬롯은 `text-meta` 한 줄이다. 옛 26px 예약 행을 없앤 뒤의 구체 높이이며,
+// 도구 줄 가운데 자리. 채널에서는 할 말이 없어 폭만 갖고 높이가 없다(owner 2026-12-26). 안내가 서면 `text-meta` 한 줄이다.
 // 0보다 크기만 하면 된다는 단정은 높이 축을 사실상 지워 버린다 (R2 N-8).
-const ACTION_META_SLOT_HEIGHT_PX = 18;
+const EMPTY_SLOT = { count: 1, height: 0, kind: "composer-meta-empty", describedBy: null };
+const HINT_SLOT = { count: 1, height: 18, kind: "composer-hint", describedBy: "composer-hint" };
 /** 「작성 중」 줄의 예약 높이(text-meta 행간 18 + 위아래 3, `--spacing-6`). 아무도 안 칠 때도 이 높이다 (#5567, #8126). */
 const TYPING_LINE_HEIGHT_PX = 24;
 /** 이 게이트가 쓰는 짧은 TTL. 실제 6초를 기다리면 게이트가 분 단위로 길어진다. */
@@ -204,6 +207,8 @@ const roster = [
 const channels = [
   { id: channelId, workspaceId, kind: "public", name: "release-2026-08", muted: false },
 ];
+/** 주인이 아직 열지 않아 말을 걸어도 답이 오지 않는 에이전트와의 1:1. 입력칸이 안내를 세우는 자리다(#4044). */
+const agentDm = { id: agentDmId, workspaceId, kind: "dm", muted: false, memberIds: [memberId, agentId] };
 
 function json(route, body, status = 200) {
   return route.fulfill({
@@ -427,7 +432,12 @@ async function installRoutes(context, traffic, options = {}) {
     }
 
     if (path.endsWith("/roster")) return json(route, { members: roster });
-    if (path.endsWith("/channels")) return json(route, { channels });
+    if (path.endsWith("/channels")) {
+      return json(route, { channels: options.agentDm === true ? [...channels, agentDm] : channels });
+    }
+    if (path.endsWith("/agent-dm-delivery")) {
+      return json(route, { channelId: agentDmId, agentMemberId: agentId, ownerMemberId: dohyunId, state: "awaiting_owner" });
+    }
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/reactions")) return json(route, { reactions: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
@@ -508,8 +518,21 @@ function typingLine(page) {
   return page.getByTestId("composer-typing");
 }
 
-function metaSlot(page) {
-  return page.locator("[data-composer-meta-slot]");
+/** 도구 줄 가운데 자리의 모양과 입력창의 설명. 남이 쳐도 바뀌지 않아야 하는 값이다. */
+async function metaSlot(page) {
+  const slot = await page.locator("[data-composer-meta-slot]").evaluateAll((nodes) => ({
+    count: nodes.length,
+    height: nodes.length === 1 ? Math.round(nodes[0].getBoundingClientRect().height) : -1,
+    kind: nodes[0]?.getAttribute("data-testid") ?? "missing",
+  }));
+  return { ...slot, describedBy: await page.getByTestId("composer-input").getAttribute("aria-describedby") };
+}
+
+async function expectSlot(page, want, when) {
+  const seen = await metaSlot(page);
+  if (JSON.stringify(seen) !== JSON.stringify(want)) {
+    throw new Error(`도구 줄 가운데 자리가 다르다 (${when}): ${JSON.stringify(seen)}, 기대 ${JSON.stringify(want)}`);
+  }
 }
 
 /**
@@ -620,7 +643,7 @@ async function exercise(browser) {
   //
   // 「입력창과 전송 버튼이 그 자리에 있는가」는 의견이 아니라 좌표다. 아무도 안 칠 때 재고, 두 명이 치기 시작해 줄이 선 뒤
   // 다시 재고, 만료로 줄이 진 뒤 또 잰다. 세 판에서 입력창·전송 y, 독 높이, 줄 상자 높이(24)가 같아야 하고, 도구 줄의
-  // 힌트 슬롯과 입력창 설명은 남의 입력과 무관하게 그대로여야 한다(옛 판은 힌트를 밀어내고 그 자리에 섰다).
+  // 가운데 자리와 입력창 설명은 남의 입력과 무관하게 그대로여야 한다(옛 판은 안내를 밀어내고 그 자리에 섰다).
   const composerBox = async () => {
     const input = await page.getByTestId("composer-input").boundingBox();
     const send = await page.getByTestId("composer-send").boundingBox();
@@ -640,36 +663,11 @@ async function exercise(browser) {
       content: '[data-testid="typing-line"]{block-size:auto!important}',
     });
   }
-  const hintSlot = () =>
-    metaSlot(page).evaluateAll((nodes) => ({
-      count: nodes.length,
-      height:
-        nodes.length === 1
-          ? Math.round(nodes[0].getBoundingClientRect().height)
-          : -1,
-      kind: nodes[0]?.getAttribute("data-testid") ?? "missing",
-    }));
-  const describedBy = () =>
-    page.getByTestId("composer-input").getAttribute("aria-describedby");
   const beforeTyping = await composerBox();
   if (beforeTyping.inputY < 0 || beforeTyping.sendY < 0 || beforeTyping.dockH < 0) {
     throw new Error("컴포저를 측정할 수 없다");
   }
-  const beforeMeta = await hintSlot();
-  const beforeDescribedBy = await describedBy();
-  if (
-    beforeMeta.count !== 1 ||
-    beforeMeta.height !== ACTION_META_SLOT_HEIGHT_PX ||
-    beforeMeta.kind !== "composer-hint" ||
-    beforeDescribedBy !== "composer-hint"
-  ) {
-    throw new Error(
-      `기본 액션 슬롯은 힌트 하나·${ACTION_META_SLOT_HEIGHT_PX}px이어야 한다: ${JSON.stringify({
-        ...beforeMeta,
-        describedBy: beforeDescribedBy,
-      })}`
-    );
-  }
+  await expectSlot(page, EMPTY_SLOT, "아무도 안 칠 때");
   if (!proveRedShift && beforeTyping.lineH !== TYPING_LINE_HEIGHT_PX) {
     throw new Error(
       `아무도 안 칠 때도 「작성 중」 줄은 ${TYPING_LINE_HEIGHT_PX}px을 잡아 둬야 한다: ${beforeTyping.lineH}px`
@@ -679,26 +677,12 @@ async function exercise(browser) {
   await publishTyping(page, { memberId: minseoId, ttlMs: 2_500 });
   await typingLine(page).waitFor({ timeout: 5_000 });
   const duringTyping = await composerBox();
-  const duringMeta = await hintSlot();
-  const duringDescribedBy = await describedBy();
   console.log(
     `[shift] 입력창 y ${beforeTyping.inputY} -> ${duringTyping.inputY} · ` +
       `전송 y ${beforeTyping.sendY} -> ${duringTyping.sendY} · 독 ${beforeTyping.dockH} -> ${duringTyping.dockH} · ` +
       `줄 ${beforeTyping.lineH} -> ${duringTyping.lineH}px`
   );
-  if (
-    duringMeta.count !== 1 ||
-    duringMeta.kind !== "composer-hint" ||
-    duringMeta.height !== ACTION_META_SLOT_HEIGHT_PX ||
-    duringDescribedBy !== "composer-hint"
-  ) {
-    throw new Error(
-      `남이 치기 시작하자 도구 줄의 힌트 슬롯이 바뀌었다: ${JSON.stringify({
-        ...duringMeta,
-        describedBy: duringDescribedBy,
-      })}`
-    );
-  }
+  await expectSlot(page, EMPTY_SLOT, "남이 치기 시작한 뒤");
   const typingPlacement = await page.evaluate(() => {
     const line = document.querySelector('[data-testid="composer-typing"]');
     const frame = document.querySelector('[data-testid="composer-frame"]');
@@ -739,24 +723,10 @@ async function exercise(browser) {
     { timeout: 8_000 }
   );
   const afterTyping = await composerBox();
-  const afterMeta = await hintSlot();
-  const afterDescribedBy = await describedBy();
-  if (
-    afterMeta.count !== 1 ||
-    afterMeta.height !== beforeMeta.height ||
-    afterMeta.kind !== "composer-hint" ||
-    afterDescribedBy !== "composer-hint"
-  ) {
-    throw new Error(
-      `작성 종료 뒤 기본 힌트 한 행이 그대로가 아니다: ${JSON.stringify({
-        ...afterMeta,
-        describedBy: afterDescribedBy,
-      })}`
-    );
-  }
+  await expectSlot(page, EMPTY_SLOT, "남의 신호가 만료한 뒤");
   console.log(
     `[reserve] 줄 ${beforeTyping.lineH} -> ${duringTyping.lineH} -> ${afterTyping.lineH}px · 독 ${beforeTyping.dockH} -> ` +
-      `${duringTyping.dockH} -> ${afterTyping.dockH}px · 힌트 슬롯 ${beforeMeta.kind} 그대로`
+      `${duringTyping.dockH} -> ${afterTyping.dockH}px · 가운데 자리 ${EMPTY_SLOT.kind} 그대로`
   );
   if (
     afterTyping.inputY !== beforeTyping.inputY ||
@@ -883,7 +853,7 @@ async function exercise(browser) {
     );
   }
   if ((await page.getByTestId("composer-hint").count()) !== 0) {
-    throw new Error("폰 기본판에 wide-only Enter 힌트가 남았다");
+    throw new Error("폰 기본판의 채널에 안내가 섰다");
   }
   const reservedActionHeight = await page.evaluate(() => {
     const node = document.querySelector('[data-testid="composer-actions"]');
@@ -1453,6 +1423,41 @@ async function exercise(browser) {
   await context.close();
 }
 
+/**
+ * 답이 오지 않는 에이전트와의 1:1에서는 가운데 자리에 안내가 선다(#4044). 남의 신호가 서고 져도 그 안내와 입력창의 설명은
+ * 그대로다(#5567). 이 방에 다른 사람이 칠 일은 없지만, 안내가 서는 자리가 여기뿐이라 신호를 흘려 같은 규칙을 잰다.
+ */
+async function exerciseAgentDm(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+    locale: "ko-KR",
+  });
+  const page = await context.newPage();
+  await installRealtimeSocket(page);
+  await installRoutes(context, makeTraffic(), { agentDm: true });
+  await login(page);
+  await page.locator(`[data-testid="channel-item"][data-channel-id="${agentDmId}"]`).click();
+  await page.getByTestId("composer-dm-hint").waitFor({ timeout: 10_000 });
+  await page.waitForFunction(
+    (id) => window.__typingGateChannels().some((name) => name.startsWith("typing:") && name.includes(id)),
+    agentDmId.toUpperCase(),
+    { timeout: 10_000 }
+  );
+  await expectSlot(page, HINT_SLOT, "에이전트와의 1:1, 아무도 안 칠 때");
+  const words = await page.getByTestId("composer-hint").textContent();
+  await publishTyping(page, { memberId: dohyunId, channelId: agentDmId, ttlMs: 1_500 });
+  await typingLine(page).waitFor({ timeout: 5_000 });
+  await expectSlot(page, HINT_SLOT, "에이전트와의 1:1, 남이 치기 시작한 뒤");
+  await typingLine(page).waitFor({ state: "detached", timeout: 8_000 });
+  await expectSlot(page, HINT_SLOT, "에이전트와의 1:1, 신호가 만료한 뒤");
+  if ((await page.getByTestId("composer-hint").textContent()) !== words) {
+    throw new Error("남의 신호가 서고 지는 사이 1:1 안내의 글이 바뀌었다");
+  }
+  console.log(`[agent-dm] 안내 「${words}」 ${HINT_SLOT.height}px 그대로`);
+  await context.close();
+}
+
 /** 리뷰용 스크린샷 (SKILL §11). 판정하지 않는다. */
 async function captureShots(browser, options = {}) {
   const dense = options.dense === true;
@@ -1527,6 +1532,7 @@ async function main() {
     const browser = await chromium.launch();
     try {
       await exercise(browser);
+      await exerciseAgentDm(browser);
       if (process.env.TYPING_GATE_SHOTS === "1") {
         await captureShots(browser);
         // N-4: 루브릭 phase 5. 액션 슬롯의 작성 중+그릇 위 작업 중이 밀집

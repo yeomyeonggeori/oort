@@ -267,7 +267,8 @@ const ACTION_ICON: Partial<Record<ChannelActionItem['icon'], ConvIconName>> = {
 /**
  * 코어 표의 답(`ChannelActionItem`)을 메뉴의 줄로. 낱말 · 위험색 · 진행 낱말 · 「복사됨」은 코어 것이고, **알림만** 상태(「알림 켜짐」)가 아니라 하는 일(「알림
  * 끄기」)로 말한다 — 메뉴의 다른 줄이 모두 하는 일이고 상태는 종 모양이 말한다(확정 시안). 이름 바꾸기는 글 칸이 있는 시트라 메뉴를 내린 뒤 잇는다.
- * 새 홈(`latest`)은 줄이 이미 상태를 보여 주므로 종도 할 일을 말하고(고정의 핀과 같다), 읽음 · 안 읽음으로도 한 낱말이다(확정 시안 phone-home-3).
+ * 읽음 · 안 읽음으로는 폰의 어느 메뉴에서나 이 말이다(확정 시안 phone-home-3, #8126). 새 홈(`latest`)은 줄이 이미 상태를 보여 주므로 종도 할 일을 말한다
+ * (고정의 핀과 같다).
  */
 export function useActionRows(
   isPending: (key: ChannelActionKey) => boolean,
@@ -285,9 +286,9 @@ export function useActionRows(
       const title =
         key === 'mute'
           ? formatMessage(muted ? 'mobile.moreMenu.unmute' : 'mobile.moreMenu.mute')
-          : latest && key === 'mark-read'
+          : key === 'mark-read'
             ? formatMessage('mobile.home.toRead')
-            : latest && key === 'mark-unread'
+            : key === 'mark-unread'
               ? formatMessage('mobile.home.toUnread')
               : busy && item.busyLabel
                 ? item.busyLabel
