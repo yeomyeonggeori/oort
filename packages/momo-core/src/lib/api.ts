@@ -4516,6 +4516,8 @@ export interface SendMessageOptions {
    * 답에는 코드가 없다. 그때 표시만 떼어 다시 보내지 않는다 - 카드가 오지 않는 부탁이 된다.
    */
   expressionMake?: boolean;
+  /** ADR-0240 D2(#8158) - 이 글은 앱 아이콘을 부탁하는 글이다. `expressionMake`와 같은 규칙이고 함께 보내지 않는다. */
+  appIconMake?: boolean;
 }
 
 export function sendMessage(
@@ -4543,6 +4545,7 @@ export function sendMessage(
   }
   if (options?.suppressUnfurl === true) body.suppressUnfurl = true;
   if (options?.expressionMake === true) body.expressionMake = true;
+  if (options?.appIconMake === true) body.appIconMake = true;
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId

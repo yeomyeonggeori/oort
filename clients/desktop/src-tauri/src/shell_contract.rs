@@ -1538,13 +1538,15 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
                 [
                     "allow-app-icon-read",
                     "allow-app-icon-set",
-                    "allow-app-icon-undo"
+                    "allow-app-icon-undo",
+                    "allow-app-icon-add",
+                    "allow-app-icon-made"
                 ]
             );
             assert_eq!(
                 permission_ids(cap).len(),
-                3,
-                "app-icon.json grants three commands"
+                5,
+                "app-icon.json grants five commands"
             );
             assert_eq!(cap["webviews"], serde_json::json!(["main"]));
             assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));

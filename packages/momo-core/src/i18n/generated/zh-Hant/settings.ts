@@ -1480,16 +1480,111 @@ export const catalog: MessageCatalog = {
       "value": "連結預覽樣式"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "要請求的代理："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "請求"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "再次請求"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "已請求"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "無法送出請求。請檢查網路連線後再試一次。"
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "已更換應用程式圖示"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "備選 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "備選圖示"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "透明"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "目前的圖示"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "深色"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "正在畫"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "由 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 繪製"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1504,10 +1599,85 @@ export const catalog: MessageCatalog = {
       "value": "淺色"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "我的圖示 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "製作"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "不能在這裡請求"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "還不確定能不能畫"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "能畫圖"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "製作應用程式圖示"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "夜空"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "沒有答覆就結束了"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "沒有能畫圖的代理"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "沒有收到圖片"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "有要改的地方就寫下來"
     }
   ],
   "settings.appIcon.ring": [
@@ -1522,10 +1692,120 @@ export const catalog: MessageCatalog = {
       "value": "雙色圓環"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "僅限這台 Mac"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "應用程式圖示"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "已恢復為"
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "夜空"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "淺色"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "深色"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "圓環"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "雙色圓環"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "透明"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "先前的圖示"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "使用此圖示"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "重新使用"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "換成此圖示"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "想要什麼樣的圖示？"
     }
   ],
   "settings.bubble.adjustedNotice": [

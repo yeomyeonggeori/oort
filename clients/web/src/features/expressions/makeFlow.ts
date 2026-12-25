@@ -23,6 +23,7 @@ import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/feat
 //   3. sendMessage                본문과 첨부를 한 메시지로. clientMsgId 멱등.
 //
 // 사진이 없으면(#8136) 2는 없고 3이 「말만으로 부탁한 만들기」 표시를 싣는다. 표시는 사진이 있는가 하나로 정해지고 부르는 쪽이 따로 넘기지 않는다.
+// 앱 아이콘(#8158, ADR-0240 D2)은 늘 말로만 부탁하고 자기 표시를 싣는다.
 //
 // 다시 시도는 실패한 단계에서 이어 간다: 이미 연 DM과 올린 첨부를 다시 만들지 않고,
 // 보내기를 다시 해도 같은 clientMsgId 라서 서버가 메시지를 하나만 만든다. 입력이 바뀌면
@@ -41,19 +42,22 @@ export interface MakeAttempt {
   attachmentId?: string;
   /** 보내기 요청이 한 번이라도 나갔는가. 나갔다면 그 첨부는 이미 메시지에 묶였을 수 있다. */
   sendStarted: boolean;
+  /** 이모티콘이 아니라 앱 아이콘을 부탁한다. 사진은 없다. */
+  readonly appIcon?: boolean;
 }
 
 export interface MakeInput {
   agentId: string;
   file: File | null;
   body: string;
+  appIcon?: boolean;
 }
 
 /** 이전 시도에서 이어 갈 것과 새로 할 것을 가른다. */
 export function resumeAttempt(prev: MakeAttempt | null, input: MakeInput, newId: () => string = () => crypto.randomUUID()): MakeAttempt {
   // 다른 에이전트는 다른 DM이고, 첨부는 대화에 묶여 있으므로 처음부터 한다.
   if (prev === null || prev.agentId !== input.agentId) {
-    return { agentId: input.agentId, file: input.file, body: input.body, clientMsgId: newId(), sendStarted: false };
+    return { agentId: input.agentId, file: input.file, body: input.body, clientMsgId: newId(), sendStarted: false, appIcon: input.appIcon };
   }
   // 다른 사진: 다시 올리고 새 메시지다.
   if (prev.file !== input.file) {
@@ -61,7 +65,7 @@ export function resumeAttempt(prev: MakeAttempt | null, input: MakeInput, newId:
   }
   // 같은 사진, 다른 본문: 새 메시지다. 앞선 보내기가 나갔다면 그 첨부는 이미 묶였을 수 있어 다시 올린다.
   if (prev.body !== input.body) {
-    return { agentId: prev.agentId, file: prev.file, body: input.body, clientMsgId: newId(), channel: prev.channel, attachmentId: prev.sendStarted ? undefined : prev.attachmentId, sendStarted: false };
+    return { agentId: prev.agentId, file: prev.file, body: input.body, clientMsgId: newId(), channel: prev.channel, attachmentId: prev.sendStarted ? undefined : prev.attachmentId, sendStarted: false, appIcon: prev.appIcon };
   }
   return prev;
 }
@@ -140,10 +144,11 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
   hooks.step("send");
   attempt.sendStarted = true;
   try {
-    const message = await sendMessage(workspaceId, channel.id, attempt.clientMsgId, attempt.body, attachmentId === undefined ? { expressionMake: true } : { attachmentIds: [attachmentId] });
+    const words = attempt.appIcon ? { appIconMake: true } : { expressionMake: true };
+    const message = await sendMessage(workspaceId, channel.id, attempt.clientMsgId, attempt.body, attachmentId === undefined ? words : { attachmentIds: [attachmentId] });
     return { channel, message };
   } catch (cause) {
-    if (attempt.file === null && isWordsUnsupported(cause)) refusedWorkspaces.add(workspaceId);
+    if (attempt.file === null && !attempt.appIcon && isWordsUnsupported(cause)) refusedWorkspaces.add(workspaceId);
     throw new MakeStepError("send", cause);
   }
 }

@@ -2,6 +2,16 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.delegation.chipAppIcon": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " help · app icon"
+    }
+  ],
   "teamAi.delegation.chipImage": [
     {
       "type": 1,
@@ -551,7 +561,7 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeHermes": [
     {
       "type": 0,
-      "value": "Turning on Hermes help sends the request sentence the helper hands over to the AI company Hermes uses (OpenAI or others). Hermes keeps the request sentence and its result in its own record (state.db). The server operator, not oort, decides how long they are kept and when they are deleted."
+      "value": "Turning on Hermes help sends the request sentence the helper hands over to the AI company Hermes uses (OpenAI or others). A request for an app icon is passed on exactly as it was written. Hermes keeps the request sentence and its result in its own record (state.db). The server operator, not oort, decides how long they are kept and when they are deleted."
     }
   ],
   "teamAi.roles.noticeMemory": [

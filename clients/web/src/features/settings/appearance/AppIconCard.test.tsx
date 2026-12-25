@@ -7,14 +7,16 @@ import { CUSTOMIZE_MAP } from "@momo/core/design/customizeMap";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
-import type { AppIconName } from "@/lib/tauri";
+import { resetAppIconsForTest } from "@/features/appIcon/appIconStore";
 import { AppearanceSection } from "../AppearanceSection";
 import { AppIconCard } from "./AppIconCard";
 
-// 맥 셸 흉내: 지금 입은 아이콘 하나, 부른 기록, 거절 스위치. `late`를 켜면 답을 바로 주지 않고 `waiting`에 부른 차례대로 쌓는다.
+// 맥 셸 흉내: 지금 입은 아이콘 하나, 만든 것의 목록, 부른 기록, 거절 스위치. `late`를 켜면 답을 바로 주지 않고 `waiting`에 부른 차례대로
+// 쌓는다.
 const shell = vi.hoisted(() => ({
   mac: true,
   worn: "night",
+  made: [] as { id: string; picture: string }[],
   refuse: false,
   asked: [] as string[],
   late: false,
@@ -26,13 +28,16 @@ const later = vi.hoisted(() => <T,>(call: string) =>
 vi.mock("@/lib/tauri", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tauri")>()),
   isMacDesktop: () => shell.mac,
-  readAppIcon: async () => (shell.late ? later<AppIconName | null>("read") : (shell.worn as AppIconName)),
-  setAppIcon: async (icon: AppIconName) => {
+}));
+vi.mock("@/lib/tauriAppIcon", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tauriAppIcon")>()),
+  readAppIcon: async () => (shell.late ? later<string | null>("read") : shell.worn),
+  listMadeAppIcons: async () => shell.made,
+  setAppIcon: async (icon: string) => {
     shell.asked.push(icon);
-    if (shell.late) return later<boolean>(icon);
-    if (shell.refuse) return false;
-    shell.worn = icon;
-    return true;
+    if (shell.late) return later<string | null>(icon);
+    if (shell.refuse) return null;
+    return (shell.worn = icon);
   },
 }));
 
@@ -49,7 +54,8 @@ beforeAll(async () => {
 }, 60_000);
 
 beforeEach(() => {
-  Object.assign(shell, { mac: true, worn: "night", refuse: false, asked: [], late: false, waiting: [] });
+  Object.assign(shell, { mac: true, worn: "night", made: [], refuse: false, asked: [], late: false, waiting: [] });
+  resetAppIconsForTest();
 });
 
 afterEach(() => {
@@ -156,6 +162,23 @@ describe("앱 아이콘 고르기", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("이 맥에서 만든 것이 앱에 든 여섯 다음에 만든 차례로 서고, 같은 줄에서 고른다", async () => {
+    shell.made = ["old", "new"].map((id) => ({ id, picture: `data:image/png;base64,${id}` }));
+    shell.worn = "new";
+    await mount("card");
+    const tiles = [...host.querySelectorAll('[role="radiogroup"] label')];
+    expect(tiles.slice(6).map((tile) => [tile.textContent, tile.querySelector("img")!.getAttribute("src")])).toEqual([
+      ["내 아이콘 1", "data:image/png;base64,old"], ["내 아이콘 2", "data:image/png;base64,new"],
+    ]);
+    expect(ringed()).toEqual(["내 아이콘 2"]);
+    await act(async () => radio("old").click());
+    expect(shell.asked).toEqual(["old"]);
+    expect(ringed()).toEqual(["내 아이콘 1"]);
+    // 끝에서 처음으로 돈다: 만든 것도 같은 묶음이다.
+    await act(async () => void radio("new").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowRight" })));
+    expect(shell.asked).toEqual(["old", "night"]);
+  });
+
   it("늦게 온 답은 그새 새로 고른 것을 덮지 않는다", async () => {
     shell.late = true;
     await mount("card");
@@ -171,9 +194,8 @@ describe("앱 아이콘 고르기", () => {
     expect(chosen()).toEqual(["ring"]);
     // 앞에서 고른 것의 실패가 뒤에 고른 것의 성공보다 늦게 온다.
     await act(async () => radio("dark").click());
-    await answer("dark", true);
-    await answer("ring", false);
-    await answer("read", "night");
+    await answer("dark", "dark");
+    await answer("ring", null);
     expect(shell.waiting).toEqual([]);
     expect(chosen()).toEqual(["dark"]);
     expect(host.querySelector('[role="alert"]')).toBeNull();
