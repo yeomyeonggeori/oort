@@ -104,6 +104,8 @@ import {
 import { isReachableHref } from "@/features/timeline/ActionResultCard";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { hasLocalCardHost, openLocalCardIn } from "@/features/chat/localCards";
+import { showDock } from "@/features/workbench/local/dockState";
+import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { isDesktop } from "@/lib/tauri";
@@ -194,6 +196,7 @@ const COMMAND_ICONS: Record<CommandIcon, LucideIcon> = {
   "ai-hub": Sparkles,
   sidebar: PanelLeft,
   huddle: Headphones,
+  terminal: SquareTerminal,
 };
 
 const STARTER_ICONS: Record<AskStarterId, LucideIcon> = {
@@ -284,7 +287,7 @@ function CommandRow({
   const Icon = COMMAND_ICONS[command.icon];
   // 재지정된 키를 힌트가 다시 읽게 한다 (#3281).
   useShortcutBindingsVersion();
-  const shortcut = SHORTCUT_BY_COMMAND_ID.get(command.id);
+  const keycaps = SHORTCUT_BY_COMMAND_ID.get(command.id)?.keycaps ?? command.keycaps;
   const label = commandLabel(formatMessage, command);
   const meta = command.metaKey ? formatMessage(command.metaKey) : command.meta;
   const baseTerms = commandSearchTerms(command);
@@ -323,9 +326,9 @@ function CommandRow({
           줄만** 4px 높았다(34 vs 30) — 랭킹으로 그 줄이 위로 오면 목록이 위에서부터
           들쭉날쭉해진다. 행 높이는 글자가 정하고 키캡은 거기 얹힌다. 캡처 장면
           3c-2 가 모든 명령 줄의 높이가 하나임을 잰다. */}
-      {shortcut && (
+      {keycaps && (
         <span className="ml-auto flex shrink-0 items-center gap-1">
-          <Keycaps keycaps={shortcut.keycaps} variant="inline" />
+          <Keycaps keycaps={keycaps} variant="inline" />
         </span>
       )}
     </Command.Item>
@@ -526,6 +529,12 @@ export function QuickSwitcherPalette({
     requestAnimationFrame(() => openChannelBrowse?.({ opener, query }));
   }
 
+  /** 팔레트가 캐럿을 돌려놓은 다음 프레임에 연다. 터미널을 숨기면 캐럿은 팔레트를 열기 전의 자리로 돌아간다. */
+  function openTerminalFromPalette() {
+    const from = restoreRef.current;
+    requestAnimationFrame(() => showDock(from));
+  }
+
   /**
    * 설정으로 갈 때의 규율 — 닫는 일은 하지 않는다.
    *
@@ -569,6 +578,10 @@ export function QuickSwitcherPalette({
     [agents]
   );
 
+  // 대화 옆 터미널(#8091): 데스크탑에서만, 모든 세션이 이미 보이는 「작업」의 격자가 아닐 때.
+  const desktop = isDesktop();
+  const terminalHere = desktop && !isMyWorkTab(location.pathname, location.search, desktop);
+
   const commands = useMemo(
     () =>
       rankCommands(
@@ -583,6 +596,7 @@ export function QuickSwitcherPalette({
             sidebarCollapsed === undefined ? undefined : { collapsed: sidebarCollapsed },
           // 허들 단축키와 같은 판단(#2766): 머리의 단추가 서 있는 때만 줄이 선다.
           huddle: huddleAction === null ? undefined : { action: huddleAction },
+          terminal: terminalHere,
         }),
         usage
       ),
@@ -595,6 +609,7 @@ export function QuickSwitcherPalette({
       currentChannelId,
       sidebarCollapsed,
       huddleAction,
+      terminalHere,
     ]
   );
 
@@ -614,7 +629,8 @@ export function QuickSwitcherPalette({
     session: { memberId: session.member.id },
     workspaceId,
     // #2854: 데스크탑의 작업 콘솔은 `/work?view=console`이다.
-    desktop: isDesktop(),
+    desktop,
+    openTerminal: terminalHere ? openTerminalFromPalette : undefined,
     // 접기는 한 프레임 뒤에 한다(위 폼들과 같은 이유): 팔레트가 캐럿을 먼저 돌려놓아야
     // 셸이 「목록 열 안의 캐럿」을 단추로 옮겨 <body>로 떨어지지 않는다.
     // 통화는 마이크 허용 창을 띄울 수 있어 팔레트가 캐럿을 돌려놓은 뒤 한 프레임 늦게 시작한다(위 폼들과 같은 이유).

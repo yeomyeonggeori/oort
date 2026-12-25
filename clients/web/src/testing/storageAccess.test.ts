@@ -63,7 +63,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/workTab/jobs/useWorkJobs.ts": { kind: "device", what: "업무 탭 보기 방식" },
   "web:features/workbench/local/LocalTerminalHarness.tsx": { kind: "device", what: "이 Mac의 터미널 배치" },
   "web:features/workbench/local/SessionList.tsx": { kind: "device", what: "이 Mac의 터미널 목록 열림" },
-  "web:features/workbench/local/dockState.ts": { kind: "device", what: "터미널 독 비율" },
+  "web:features/workbench/local/dockPlace.ts": { kind: "device", what: "터미널의 자리 · 크기 · 보이는 탭" },
   "web:features/workbench/local/localSessions.ts": { kind: "device", what: "이 Mac의 터미널 세션" },
   "web:features/workbench/local/startLocation.ts": { kind: "device", what: "터미널 시작 폴더" },
   "web:features/workbench/local/terminalTheme.ts": { kind: "device", what: "터미널 모양" },

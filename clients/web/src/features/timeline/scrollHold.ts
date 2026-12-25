@@ -229,6 +229,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
 
   let wasAtBottom = options.atBottom(scroller);
   let lastViewport = scroller.clientHeight;
+  let lastWidth = scroller.clientWidth;
   let lastContent = scroller.scrollHeight;
   /** 마지막으로 적을 때의 scrollTop. 다음 스크롤 이벤트가 옮긴 거리 · 방향을 여기서 잰다. */
   let lastTop = scroller.scrollTop;
@@ -355,6 +356,8 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     if (event.target === scroller) stopFold();
   };
   const handScrolling = () => performance.now() > scriptedUntil && performance.now() - lastHandInputAt <= HAND_SCROLL_MS;
+  /** 사람의 손도, 알린 스크립트 이동(`expectScripted`)도 없다. */
+  const untouched = () => performance.now() > scriptedUntil && performance.now() - lastHandInputAt > HAND_SCROLL_MS;
 
   /** 지금의 줄 높이 변화는 다른 손(가상 목록)의 몫이다 — 손대지 않는다. */
   const coOwnerHandles = () =>
@@ -377,6 +380,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     // 카드가 접혀 줄어든 높이로 바닥이 가까워진 것은 사람이 내려온 것이 아니다(#8095).
     wasAtBottom = !(folding && kept) && options.atBottom(scroller);
     lastViewport = scroller.clientHeight;
+    lastWidth = scroller.clientWidth;
     lastContent = scroller.scrollHeight;
     lastTop = scroller.scrollTop;
     deferredContent = null;
@@ -421,7 +425,14 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     // 앞 프레임에 놓은 스크롤의 이벤트가 이번 프레임의 새 높이와 함께 온다). 여기서 다시 적으면 「바닥이었다」가 지워지거나 새 높이가
     // 기준에 섞여, 곧 올 ResizeObserver 가 바뀐 것이 없다고 보고 한 프레임을 어긋난 채 그린다(실측 14~128px). 적어 둔 것을 그대로 두고 맡긴다.
     const grown = scroller.scrollHeight;
-    const stillAtBottom = wasAtBottom && (Math.abs(top - lastTop) < 1 || (grown < lastContent && options.atBottom(scroller)));
+    // 목록 상자의 폭이 바뀐 프레임(터미널 · 목록 열 · 창)의 스크롤은 사람의 손도 알린 이동도 아니면 브라우저가 당긴 것이다. 글이 다시 흘러 내용이 짧아지면 당겨진
+    // 끝이 옛 내용의 끝보다 한참 위이고, 가상 목록이 그 이벤트에서 줄을 더 그리면 바닥 여유도 넘는다(실측: 맥 앱에서 180~414px). 상자의 크기가
+    // 바뀌었으니 ResizeObserver 는 꼭 온다: 적어 둔 것을 그대로 두고 맡긴다.
+    if (wasAtBottom && scroller.clientWidth !== lastWidth && untouched()) return;
+    // 목록 상자가 커지면(대화 아래에 있던 터미널이 오른쪽으로 옮겨 감 — #8091) 브라우저가 스크롤을 옛 내용의 바닥까지 당긴다. 그 이벤트를 먼저 들은
+    // 가상 목록이 줄을 더 그려 높이까지 달라져 있어도, 옛 내용의 끝이 아직 보이면 바닥을 떠난 것이 아니다(실측: 맥 앱에서 창을 넓힌 16번 중 7번, 바닥에서 97px).
+    const pulled = scroller.clientHeight > lastViewport && top + scroller.clientHeight >= lastContent - 1;
+    const stillAtBottom = wasAtBottom && (Math.abs(top - lastTop) < 1 || pulled || (grown < lastContent && options.atBottom(scroller)));
     if ((own || stillAtBottom) && grown !== lastContent && deferredContent !== grown) {
       deferredContent = grown;
       return;
@@ -507,7 +518,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     }
     const viewport = scroller.clientHeight;
     const content = scroller.scrollHeight;
-    if (wasAtBottom && (viewport < lastViewport || content !== lastContent)) {
+    if (wasAtBottom && (viewport < lastViewport || content !== lastContent || scroller.clientWidth !== lastWidth)) {
       place(scroller.scrollHeight);
       remember();
       armSettle("bottom");

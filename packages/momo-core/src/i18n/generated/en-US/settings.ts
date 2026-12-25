@@ -9852,7 +9852,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "Close pane"
+      "value": "End session"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "Asks first if the session is running or waiting for you."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -9870,13 +9876,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "Focus pane by number"
+      "value": "Go to session by number"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "Open pane list"
+      "value": "Open session list"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -9900,13 +9906,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "Split down"
+      "value": "Split top and bottom"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "Next to a chat, the terminal splits into up to three: top and bottom on the right, side by side at the bottom."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "Split right"
+      "value": "Split side by side"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -9924,7 +9936,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "Toggle fullscreen"
+      "value": "Expand or restore the terminal"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -9984,7 +9996,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "Uses light when the app is light and dark when the app is dark."
+      "value": "Default. Light when the app is light, dark when the app is dark."
     }
   ],
   "settings.terminal.themeDark": [
@@ -9996,13 +10008,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "Default. Always uses a dark background regardless of app theme. Most shell prompts and TUIs expect a dark background."
+      "value": "Always uses a dark background, whatever the app theme."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "Saved only on this device. Pane borders and headers follow the app theme."
+      "value": "Saved only on this device."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -10026,7 +10038,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "Could not save on this device. It will return to Dark when you reopen the app."
+      "value": "Couldn’t save on this device. It follows the app theme again when you reopen the app."
     }
   ],
   "settings.themeCard.accentDefault": [

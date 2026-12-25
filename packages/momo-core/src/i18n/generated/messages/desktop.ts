@@ -26,6 +26,72 @@ export const messageKeys = [
   "desktop.sessionList.groupByRepo",
   "desktop.sessionList.groupByStatus",
   "desktop.sessionList.search",
+  "desktop.terminal.agentSession",
+  "desktop.terminal.askBody",
+  "desktop.terminal.askSavedBody",
+  "desktop.terminal.askSavedTitle",
+  "desktop.terminal.askTitle",
+  "desktop.terminal.beside",
+  "desktop.terminal.besideNamed",
+  "desktop.terminal.closeNamed",
+  "desktop.terminal.closeTab",
+  "desktop.terminal.end",
+  "desktop.terminal.ended",
+  "desktop.terminal.endNamed",
+  "desktop.terminal.endSession",
+  "desktop.terminal.grow",
+  "desktop.terminal.hide",
+  "desktop.terminal.moveBottom",
+  "desktop.terminal.moveRight",
+  "desktop.terminal.moving",
+  "desktop.terminal.newSession",
+  "desktop.terminal.newShell",
+  "desktop.terminal.noWaiting",
+  "desktop.terminal.open",
+  "desktop.terminal.openFailed",
+  "desktop.terminal.paneHint",
+  "desktop.terminal.paneLabel",
+  "desktop.terminal.pill",
+  "desktop.terminal.pillRunning",
+  "desktop.terminal.reopen",
+  "desktop.terminal.reported",
+  "desktop.terminal.resizeHeight",
+  "desktop.terminal.resizePanes",
+  "desktop.terminal.resizeWidth",
+  "desktop.terminal.restartNamed",
+  "desktop.terminal.sessionLimit",
+  "desktop.terminal.sessionList",
+  "desktop.terminal.sessions",
+  "desktop.terminal.settings",
+  "desktop.terminal.shell",
+  "desktop.terminal.shrink",
+  "desktop.terminal.splitColumn",
+  "desktop.terminal.splitLimit",
+  "desktop.terminal.splitRow",
+  "desktop.terminal.startAt",
+  "desktop.terminal.startDefaultLogin",
+  "desktop.terminal.startGone",
+  "desktop.terminal.startHome",
+  "desktop.terminal.startPick",
+  "desktop.terminal.startWorktree",
+  "desktop.terminal.startWorktreeEmpty",
+  "desktop.terminal.startWorktreeHome",
+  "desktop.terminal.startWorktreeOff",
+  "desktop.terminal.stateDone",
+  "desktop.terminal.stateFailed",
+  "desktop.terminal.stateIdle",
+  "desktop.terminal.stateReview",
+  "desktop.terminal.stateRunning",
+  "desktop.terminal.stateStopped",
+  "desktop.terminal.stateWaiting",
+  "desktop.terminal.storageFailed",
+  "desktop.terminal.takeOut",
+  "desktop.terminal.title",
+  "desktop.terminal.tooSmall",
+  "desktop.terminal.viewFailed",
+  "desktop.terminal.waitsAnswer",
+  "desktop.terminal.waitsInput",
+  "desktop.terminal.waitsPermission",
   "desktop.terminalDock.close",
   "desktop.terminalDock.expand",
   "desktop.terminalDock.shortNotice",
@@ -100,6 +166,94 @@ export const argumentSpecs = {
   "desktop.sessionList.groupByRepo": {},
   "desktop.sessionList.groupByStatus": {},
   "desktop.sessionList.search": {},
+  "desktop.terminal.agentSession": {},
+  "desktop.terminal.askBody": {
+    "name": "string"
+  },
+  "desktop.terminal.askSavedBody": {},
+  "desktop.terminal.askSavedTitle": {},
+  "desktop.terminal.askTitle": {},
+  "desktop.terminal.beside": {},
+  "desktop.terminal.besideNamed": {
+    "name": "string"
+  },
+  "desktop.terminal.closeNamed": {
+    "name": "string"
+  },
+  "desktop.terminal.closeTab": {},
+  "desktop.terminal.end": {},
+  "desktop.terminal.ended": {},
+  "desktop.terminal.endNamed": {
+    "name": "string"
+  },
+  "desktop.terminal.endSession": {},
+  "desktop.terminal.grow": {},
+  "desktop.terminal.hide": {},
+  "desktop.terminal.moveBottom": {},
+  "desktop.terminal.moveRight": {},
+  "desktop.terminal.moving": {
+    "count": "number",
+    "name": "string"
+  },
+  "desktop.terminal.newSession": {},
+  "desktop.terminal.newShell": {},
+  "desktop.terminal.noWaiting": {},
+  "desktop.terminal.open": {},
+  "desktop.terminal.openFailed": {},
+  "desktop.terminal.paneHint": {},
+  "desktop.terminal.paneLabel": {
+    "name": "string"
+  },
+  "desktop.terminal.pill": {},
+  "desktop.terminal.pillRunning": {
+    "count": "number"
+  },
+  "desktop.terminal.reopen": {},
+  "desktop.terminal.reported": {
+    "josa": "string",
+    "name": "string"
+  },
+  "desktop.terminal.resizeHeight": {},
+  "desktop.terminal.resizePanes": {},
+  "desktop.terminal.resizeWidth": {},
+  "desktop.terminal.restartNamed": {
+    "name": "string"
+  },
+  "desktop.terminal.sessionLimit": {
+    "count": "number"
+  },
+  "desktop.terminal.sessionList": {},
+  "desktop.terminal.sessions": {},
+  "desktop.terminal.settings": {},
+  "desktop.terminal.shell": {},
+  "desktop.terminal.shrink": {},
+  "desktop.terminal.splitColumn": {},
+  "desktop.terminal.splitLimit": {},
+  "desktop.terminal.splitRow": {},
+  "desktop.terminal.startAt": {},
+  "desktop.terminal.startDefaultLogin": {},
+  "desktop.terminal.startGone": {},
+  "desktop.terminal.startHome": {},
+  "desktop.terminal.startPick": {},
+  "desktop.terminal.startWorktree": {},
+  "desktop.terminal.startWorktreeEmpty": {},
+  "desktop.terminal.startWorktreeHome": {},
+  "desktop.terminal.startWorktreeOff": {},
+  "desktop.terminal.stateDone": {},
+  "desktop.terminal.stateFailed": {},
+  "desktop.terminal.stateIdle": {},
+  "desktop.terminal.stateReview": {},
+  "desktop.terminal.stateRunning": {},
+  "desktop.terminal.stateStopped": {},
+  "desktop.terminal.stateWaiting": {},
+  "desktop.terminal.storageFailed": {},
+  "desktop.terminal.takeOut": {},
+  "desktop.terminal.title": {},
+  "desktop.terminal.tooSmall": {},
+  "desktop.terminal.viewFailed": {},
+  "desktop.terminal.waitsAnswer": {},
+  "desktop.terminal.waitsInput": {},
+  "desktop.terminal.waitsPermission": {},
   "desktop.terminalDock.close": {},
   "desktop.terminalDock.expand": {},
   "desktop.terminalDock.shortNotice": {},
@@ -191,6 +345,72 @@ export interface MessageArgs {
   "desktop.sessionList.groupByRepo": Record<string, never>;
   "desktop.sessionList.groupByStatus": Record<string, never>;
   "desktop.sessionList.search": Record<string, never>;
+  "desktop.terminal.agentSession": Record<string, never>;
+  "desktop.terminal.askBody": { name: string };
+  "desktop.terminal.askSavedBody": Record<string, never>;
+  "desktop.terminal.askSavedTitle": Record<string, never>;
+  "desktop.terminal.askTitle": Record<string, never>;
+  "desktop.terminal.beside": Record<string, never>;
+  "desktop.terminal.besideNamed": { name: string };
+  "desktop.terminal.closeNamed": { name: string };
+  "desktop.terminal.closeTab": Record<string, never>;
+  "desktop.terminal.end": Record<string, never>;
+  "desktop.terminal.ended": Record<string, never>;
+  "desktop.terminal.endNamed": { name: string };
+  "desktop.terminal.endSession": Record<string, never>;
+  "desktop.terminal.grow": Record<string, never>;
+  "desktop.terminal.hide": Record<string, never>;
+  "desktop.terminal.moveBottom": Record<string, never>;
+  "desktop.terminal.moveRight": Record<string, never>;
+  "desktop.terminal.moving": { count: number; name: string };
+  "desktop.terminal.newSession": Record<string, never>;
+  "desktop.terminal.newShell": Record<string, never>;
+  "desktop.terminal.noWaiting": Record<string, never>;
+  "desktop.terminal.open": Record<string, never>;
+  "desktop.terminal.openFailed": Record<string, never>;
+  "desktop.terminal.paneHint": Record<string, never>;
+  "desktop.terminal.paneLabel": { name: string };
+  "desktop.terminal.pill": Record<string, never>;
+  "desktop.terminal.pillRunning": { count: number };
+  "desktop.terminal.reopen": Record<string, never>;
+  "desktop.terminal.reported": { josa: string; name: string };
+  "desktop.terminal.resizeHeight": Record<string, never>;
+  "desktop.terminal.resizePanes": Record<string, never>;
+  "desktop.terminal.resizeWidth": Record<string, never>;
+  "desktop.terminal.restartNamed": { name: string };
+  "desktop.terminal.sessionLimit": { count: number };
+  "desktop.terminal.sessionList": Record<string, never>;
+  "desktop.terminal.sessions": Record<string, never>;
+  "desktop.terminal.settings": Record<string, never>;
+  "desktop.terminal.shell": Record<string, never>;
+  "desktop.terminal.shrink": Record<string, never>;
+  "desktop.terminal.splitColumn": Record<string, never>;
+  "desktop.terminal.splitLimit": Record<string, never>;
+  "desktop.terminal.splitRow": Record<string, never>;
+  "desktop.terminal.startAt": Record<string, never>;
+  "desktop.terminal.startDefaultLogin": Record<string, never>;
+  "desktop.terminal.startGone": Record<string, never>;
+  "desktop.terminal.startHome": Record<string, never>;
+  "desktop.terminal.startPick": Record<string, never>;
+  "desktop.terminal.startWorktree": Record<string, never>;
+  "desktop.terminal.startWorktreeEmpty": Record<string, never>;
+  "desktop.terminal.startWorktreeHome": Record<string, never>;
+  "desktop.terminal.startWorktreeOff": Record<string, never>;
+  "desktop.terminal.stateDone": Record<string, never>;
+  "desktop.terminal.stateFailed": Record<string, never>;
+  "desktop.terminal.stateIdle": Record<string, never>;
+  "desktop.terminal.stateReview": Record<string, never>;
+  "desktop.terminal.stateRunning": Record<string, never>;
+  "desktop.terminal.stateStopped": Record<string, never>;
+  "desktop.terminal.stateWaiting": Record<string, never>;
+  "desktop.terminal.storageFailed": Record<string, never>;
+  "desktop.terminal.takeOut": Record<string, never>;
+  "desktop.terminal.title": Record<string, never>;
+  "desktop.terminal.tooSmall": Record<string, never>;
+  "desktop.terminal.viewFailed": Record<string, never>;
+  "desktop.terminal.waitsAnswer": Record<string, never>;
+  "desktop.terminal.waitsInput": Record<string, never>;
+  "desktop.terminal.waitsPermission": Record<string, never>;
   "desktop.terminalDock.close": Record<string, never>;
   "desktop.terminalDock.expand": Record<string, never>;
   "desktop.terminalDock.shortNotice": Record<string, never>;

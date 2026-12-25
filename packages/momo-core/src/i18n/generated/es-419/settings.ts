@@ -6863,7 +6863,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "Cerrar panel"
+      "value": "Terminar sesión"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "Pregunta antes si la sesión está en ejecución o espera tu respuesta."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6881,13 +6887,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "Ir al panel por número"
+      "value": "Ir a la sesión por número"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "Abrir lista de paneles"
+      "value": "Abrir la lista de sesiones"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6911,13 +6917,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "Dividir hacia abajo"
+      "value": "Dividir en filas"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "Junto al chat, la terminal se divide hasta en tres: en filas a la derecha y en columnas abajo."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "Dividir a la derecha"
+      "value": "Dividir en columnas"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -6935,7 +6947,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "Activar o salir de pantalla completa"
+      "value": "Ampliar o restaurar la terminal"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -6995,7 +7007,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "Usa claro cuando la app es clara y oscuro cuando es oscura."
+      "value": "Predeterminado. Claro cuando la app es clara y oscuro cuando es oscura."
     }
   ],
   "settings.terminal.themeDark": [
@@ -7007,13 +7019,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "Predeterminado. Usa siempre fondo oscuro sin importar el tema de la app. La mayoría de los prompts y TUI asumen fondo oscuro."
+      "value": "Usa siempre fondo oscuro sin importar el tema de la app."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "Se guarda solo en este dispositivo. Los bordes y encabezados de panel siguen el tema de la app."
+      "value": "Se guarda solo en este dispositivo."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7037,7 +7049,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "No se pudo guardar en este dispositivo. Al reabrir la app volverá a Oscuro."
+      "value": "No se pudo guardar en este dispositivo. Al reabrir la app volverá a seguir su tema."
     }
   ],
   "settings.themeCard.accentDefault": [

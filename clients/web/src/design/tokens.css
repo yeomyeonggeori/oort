@@ -299,23 +299,23 @@
 
   /* --- 로컬 터미널 칸 팔레트 (#2849) ------------------------------------
    *
-   * 앱 역할이 아니라 xterm이 그리는 터미널의 색이다. 칸 틀이
-   * `data-term-scheme="dark|light"`로 `color-scheme`을 고정하면 아래 쌍이 그
-   * 쪽으로 갈린다. 기본은 어둡게(앱이 라이트여도 칸은 어둡다). 「앱 테마
-   * 따르기」는 스킴을 찍지 않아 루트를 따른다. 칸 테두리와 머리 줄은 계속
-   * 앱 토큰이다.
+   * 앱 역할이 아니라 xterm이 그리는 터미널의 색이다. 기본은 앱을 따른다(#8091):
+   * 스킴을 찍지 않으면 아래 쌍이 루트의 밝기로 갈린다. 사람이 「밝게」나 「어둡게」를 고르면
+   * 틀이 `data-term-scheme`으로 `color-scheme`을 고정한다. 바탕은 본문 판(`--pane`)과 같은
+   * 값이라, 대화 옆 터미널은 머리와 화면이 한 색이다(거기서는 고른 팔레트의 `--pane`을 그대로 읽는다,
+   * `terminal.css`).
    *
    * 출처: VS Code 기본 터미널 ANSI 색(microsoft/vscode
    * `terminalColorRegistry.ts`, MIT)의 색상 계열을 참고해 아래 기준으로 다시
    * 맞췄다. 값은 원본과 같지 않다. 순수 흑백은 쓰지 않는다.
    *   - 기본 전경 / 바탕 ≥ 4.5:1, 전경 / 선택 영역 ≥ 4.5:1
    *   - 글자로 쓰는 ANSI 색 / 바탕 ≥ 4.5:1
-   *   - 흐린 색(bright-black) / 바탕 ≥ 3:1
+   *   - 흐린 색(bright-black) / 바탕 ≥ 4.5:1 (#8091. 앞 판은 3:1이었다)
    *   - 바탕 역할 색(어둡게의 black, 밝게의 white·bright-white)은 글자 기준
    *     밖이고, 바탕과 구분만 된다.
    *   - 커서는 신호색(`--signal`)이고 바탕 대비 ≥ 3:1이다.
    * 측정: tokens.contrast.test.ts 「local terminal palette」. */
-  --term-bg: light-dark(#fffefc, #14161b);
+  --term-bg: light-dark(#fffefc, #171a20);
   --term-fg: light-dark(#1f2127, #e3e4e8);
   --term-selection: light-dark(#cfe0f5, #2f4a6b);
   --term-selection-inactive: light-dark(#e6e8ec, #262a33);
@@ -327,13 +327,13 @@
   --term-ansi-magenta: light-dark(#9c2b9c, #d77bd8);
   --term-ansi-cyan: light-dark(#0b6f86, #3dc2d9);
   --term-ansi-white: light-dark(#e6e4e0, #cfd1d6);
-  --term-ansi-bright-black: light-dark(#7c7f88, #6e737e);
-  --term-ansi-bright-red: light-dark(#cc3a33, #ff8580);
-  --term-ansi-bright-green: light-dark(#1a7f43, #6ee0a8);
-  --term-ansi-bright-yellow: light-dark(#946c00, #f5dc6e);
-  --term-ansi-bright-blue: light-dark(#2f6fca, #85bcf7);
-  --term-ansi-bright-magenta: light-dark(#ad3fad, #e69ce6);
-  --term-ansi-bright-cyan: light-dark(#137d96, #6fd6e6);
+  --term-ansi-bright-black: light-dark(#696c75, #8b909c);
+  --term-ansi-bright-red: light-dark(#c63832, #ff8580);
+  --term-ansi-bright-green: light-dark(#197c42, #6ee0a8);
+  --term-ansi-bright-yellow: light-dark(#8c6600, #f5dc6e);
+  --term-ansi-bright-blue: light-dark(#2d6bc4, #85bcf7);
+  --term-ansi-bright-magenta: light-dark(#ac3eac, #e69ce6);
+  --term-ansi-bright-cyan: light-dark(#12778e, #6fd6e6);
   --term-ansi-bright-white: light-dark(#f3f1ee, #f2f3f5);
 
   /* --- onboarding S0, single look (BZ-6a / #1869) -----------------------
@@ -610,6 +610,7 @@
   --spacing-thread-face-overlap: 6px;
 
   /* Control heights are a separate dimension from spacing. */
+  --spacing-control-xs: 26px; /* 데스크탑에만 있는 빽빽한 줄(대화 옆 터미널의 머리 38, #8091)의 단추와 탭 */
   --spacing-control-sm: 28px;
   --spacing-control: 32px;
   --spacing-control-lg: 40px;
@@ -6200,6 +6201,16 @@
   transition-timing-function: var(--motion-ease-standard);
   &:active {
     opacity: 0.92;
+  }
+}
+
+/* 「아주 작게」(26) 아이콘 단추의 글리프: 15 · 굵기 1.5 (#8091, components.md 「아이콘 단추」 절). 단추 바탕 규칙의
+ * 16(`[&_svg]:size-4`)보다 한 단 구체적이라 순서와 상관없이 이긴다. */
+@utility icon-button-xs {
+  &:is(button, a) svg {
+    inline-size: 15px;
+    block-size: 15px;
+    stroke-width: 1.5;
   }
 }
 

@@ -82,7 +82,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.
   "features/welcome": { button: 4, input: 2, dialogPad: 3 },
   "features/work": { button: 9, textarea: 1 },
-  "features/workbench": { button: 9, input: 1, textarea: 2, dialogPad: 2 },
+  // features/workbench: #8091 대화 옆 터미널의 탭(`role=tab`: 이름 · 상태 점 · 공유 표지가 한 단추 안에 선다)과 그 안의 16px ×(마우스만 쓴다.
+  // 키보드는 탭에서 Delete, 터미널에서 ⌘W다). 공용 아이콘 단추의 가장 작은 크기(28)는 탭 안에 들어가지 않는다.
+  "features/workbench": { button: 11, input: 1, textarea: 2, dialogPad: 2 },
   "features/workConsole": { button: 1 },
   // features/workItems: #7269 시안 W8 「중간 과정 n개 펼치기」 — 테두리 있는 전폭 줄 + 줄 끝 화살표. 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 채움만 하는 줄 단추로 짠다.
   // features/workItems: #8146 보기 줄의 바로 거르기 · 거르기 · 묶기(글 · 수 · 고른 표시가 한 단추 안에 서고 고르면 흰 면이 된다)와 속성 표의 값 단추(값이 곧 단추,

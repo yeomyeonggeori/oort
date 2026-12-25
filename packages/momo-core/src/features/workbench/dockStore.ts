@@ -1,103 +1,149 @@
 // =============================================================================
-// 터미널 도크의 높이 (#2774, ADR-0190 D5, 제안서 §3.4 「도크 크기」).
+// 대화 옆 터미널의 자리와 크기 (#8091, ADR-0190 증보 2026-12-25). 앞 판(#2774)은 본문 판 바닥에 붙은 도크의 높이 비율 하나였다.
 //
-// 도크 높이는 이 기기에 둔다(ADR-0174 「외양=이 기기」). 값은 픽셀이 아니라
-// 본문 판 높이에 대한 비율이다. 창 크기가 바뀌어도 같은 몫을 차지한다.
+// - 자리는 둘이다: 대화 오른쪽(처음) · 아래. 사람이 고른 자리만 저장한다. 창이 `DOCK_NARROW_PX`보다 좁으면 그리는 자리만
+//   아래가 되고(`dockPlaceNow`), 넓히면 고른 자리로 돌아간다.
+// - 오른쪽 폭은 px, 아래 높이는 판 높이에 대한 몫이다. 몫은 v1의 `ratio`와 같은 값이라 옛 높이를 잃지 않고 이어받는다.
+// - 크기를 자르는 일은 그릴 때만 한다(`dockSize`). 창을 잠깐 줄였다고 사람이 고른 크기가 줄지 않는다.
 //
-// 경계를 끌면 비율이 바뀌고, 경계를 더블클릭하면 두 단계(기본·크게)를 오간다.
-// 어느 경우든 도크가 너무 낮아 터미널 줄이 안 보이거나, 너무 높아 위 화면이
-// 사라지지 않게 픽셀 바닥으로 자른다.
-//
-// `layoutStore.ts`와 같은 모양이다. 저장소는 만지지 않고, 원문을 읽고 쓸
-// 문자열을 만든다. 모르는 값은 `null`로 읽고 호스트는 기본값을 쓴다.
+// 이 기기에만 둔다(ADR-0174 「외양 = 이 기기」). 이 파일은 저장소를 만지지 않는다: 원문을 읽고 쓸 문자열을 만든다.
+// 모르는 값은 칸마다 처음 값으로 읽는다.
 // =============================================================================
 
-import { minimumSize, type LayoutNode } from "./layoutTree";
+import { parseDockView, type DockPlace, type DockView } from "./dockView";
 
 /** 저장소 항목 이름. 접미사가 `_KEY`가 아닌 이유는 layoutStore.ts와 같다. */
-export const DOCK_ENTRY = "momo.web.workbench.dock.v1";
+export const DOCK_ENTRY = "momo.web.workbench.dock.v2";
+/** 앞 판의 항목(높이 비율만). 새 항목이 없을 때 한 번 읽고, 지우지 않는다. */
+export const DOCK_ENTRY_V1 = "momo.web.workbench.dock.v1";
 
-/** 두 단계. 더블클릭이 이 둘을 오간다. */
-export const DOCK_RATIO_LOW = 0.4;
-export const DOCK_RATIO_HIGH = 0.72;
-export const DOCK_DEFAULT_RATIO = DOCK_RATIO_LOW;
+/** 창이 이보다 좁으면 오른쪽에 둘 폭이 없다: 목록 324 + 대화 400 + 터미널 340 + 틈 16 + 여유 80. */
+export const DOCK_NARROW_PX = 1160;
+/** 판과 판 사이의 틈. 웹 토큰 `--spacing-2`와 같은 값이다. */
+export const DOCK_GAP_PX = 8;
+export const DOCK_MIN_WIDTH_PX = 340;
+export const DOCK_MIN_HEIGHT_PX = 170;
+/** 오른쪽에 두었을 때 대화에 남기는 폭. */
+export const CHAT_MIN_WIDTH_PX = 400;
+/** 아래에 두었을 때 대화와 틈에 남기는 높이(머리 · 글 몇 줄 · 입력 칸). */
+export const CHAT_MIN_HEIGHT_PX = 300;
 
-/** 도크 본문 바닥. 머리 줄 + 터미널 몇 줄이 보이는 높이. */
-export const DOCK_MIN_PX = 160;
-/** 도크 위에 남기는 화면 바닥. 채널 머리와 컴포저 한 줄이 보이는 높이. */
-export const DOCK_ROUTE_FLOOR_PX = 160;
+/** 경계를 두 번 누르면 오가는 두 단계. 앞이 처음 값이다. */
+export const DOCK_WIDTH_STEPS = [500, 720] as const;
+export const DOCK_RATIO_STEPS = [0.4, 0.72] as const;
+/** 경계에서 화살표 한 번이 움직이는 몫(판의 그 방향 길이에 대한). */
+export const DOCK_NUDGE_STEP = 0.05;
+/** 머리를 이만큼 끌어야 옮기기로 본다. 그 전은 누르기다. */
+export const DOCK_DRAG_THRESHOLD_PX = 6;
 
-/**
- * 도크에서 칸 영역이 아닌 부분의 높이: 위 경계 8 + 머리 32 + 격자 틈 8 + 격자
- * 상태 줄 28 + 아래 여백 4 = 80, 여유 8. 웹 토큰(`--spacing-control*`)과 같은 값이다.
- */
-export const DOCK_CHROME_PX = 88;
-
-/**
- * 이 배치의 칸이 모두 최소 크기를 지키려면 도크가 가져야 하는 높이
- * (`minimumSize`: 세로 분할은 합, 가로 분할은 최대, 틈 포함) + 머리. 호스트가
- * 도크의 최소 높이로 건다. 판이 이만큼 되지 않으면 채널 바닥(DOCK_ROUTE_FLOOR_PX)이
- * 이기고, 격자는 포커스 칸 하나만 보인다(`fitLayoutToSize`의 cramped).
- */
-export function dockMinPx(root: LayoutNode): number {
-  return Math.max(DOCK_MIN_PX, minimumSize(root).height + DOCK_CHROME_PX);
+/** 대화와 터미널이 나눠 쓰는 자리 전체(px). */
+export interface DockBox {
+  width: number;
+  height: number;
 }
 
 export interface DockPrefs {
-  v: 1;
+  v: 2;
+  /** 사람이 고른 자리. */
+  place: DockPlace;
+  /** 오른쪽 자리의 폭(px). */
+  width: number;
+  /** 아래 자리의 높이, `DockBox.height`에 대한 몫. */
   ratio: number;
+  /** 어느 세션을 나란히 두었는가. 없으면 세션 배치에서 정한다(`reconcileDockView`). */
+  view: DockView | null;
 }
 
 export function defaultDockPrefs(): DockPrefs {
-  return { v: 1, ratio: DOCK_DEFAULT_RATIO };
+  return { v: 2, place: "right", width: DOCK_WIDTH_STEPS[0], ratio: DOCK_RATIO_STEPS[0], view: null };
+}
+
+/** 가장 작은 값이 이긴다: 자리가 모자라면 대화 쪽이 줄어든다(터미널이 한 줄도 안 보이면 터미널이 아니다). */
+function within(value: number, min: number, max: number): number {
+  return Math.min(Math.max(min, max), Math.max(min, value));
+}
+
+/** 지금 그릴 자리. 창 폭을 모르면(0) 고른 자리 그대로다. */
+export function dockPlaceNow(place: DockPlace, windowWidth: number): DockPlace {
+  return windowWidth > 0 && windowWidth < DOCK_NARROW_PX ? "bottom" : place;
+}
+
+/** 그릴 크기(px, 정수). 저장한 값은 바꾸지 않는다. */
+export function dockSize(prefs: Pick<DockPrefs, "width" | "ratio">, box: DockBox): DockBox {
+  return {
+    width: Math.round(within(prefs.width, DOCK_MIN_WIDTH_PX, box.width - CHAT_MIN_WIDTH_PX - DOCK_GAP_PX)),
+    height: Math.round(within(prefs.ratio * box.height, DOCK_MIN_HEIGHT_PX, box.height - CHAT_MIN_HEIGHT_PX)),
+  };
+}
+
+/** 끌거나 키로 고른 크기(px)를 그 자리의 값으로 적는다. 판의 크기를 모르면 그대로 둔다. */
+export function resizeDock(prefs: DockPrefs, at: DockPlace, px: number, box: DockBox): DockPrefs {
+  if (!(box.width > 0 && box.height > 0) || !Number.isFinite(px)) return prefs;
+  if (at === "right") return { ...prefs, width: dockSize({ width: px, ratio: prefs.ratio }, box).width };
+  return { ...prefs, ratio: dockSize({ width: prefs.width, ratio: px / box.height }, box).height / box.height };
+}
+
+/** 화살표 한 번. `grow`가 1이면 터미널이 커진다. */
+export function nudgeDock(prefs: DockPrefs, at: DockPlace, grow: 1 | -1, box: DockBox): DockPrefs {
+  const now = dockSize(prefs, box);
+  return at === "right"
+    ? resizeDock(prefs, at, now.width + grow * DOCK_NUDGE_STEP * box.width, box)
+    : resizeDock(prefs, at, now.height + grow * DOCK_NUDGE_STEP * box.height, box);
+}
+
+/** 두 단계 오가기. 지금 크기가 두 단계의 가운데보다 작으면 크게, 아니면 처음 크기로 간다. */
+export function toggleDockSize(prefs: DockPrefs, at: DockPlace, box: DockBox): DockPrefs {
+  const now = dockSize(prefs, box);
+  const [low, high] = at === "right" ? DOCK_WIDTH_STEPS : DOCK_RATIO_STEPS.map((step) => step * box.height);
+  const shown = at === "right" ? now.width : now.height;
+  return resizeDock(prefs, at, shown < (low! + high!) / 2 ? high! : low!, box);
 }
 
 /**
- * 비율을 판 높이에 맞춰 자른다. 판이 두 바닥의 합보다 낮으면 도크 바닥이
- * 이긴다(터미널이 한 줄도 안 보이는 도크는 도크가 아니다). 높이를 모르면
- * (0 이하) 비율의 뜻 범위(0, 1)로만 자른다.
+ * 머리를 끌고 있는 점(판 왼쪽 위에서 잰 px)이 가리키는 자리. 두 자리의 사이와 판 밖(왼쪽 목록 · 창 머리)은 null이고,
+ * 거기서 놓으면 옮기지 않는다.
  */
-export function clampDockRatio(ratio: number, containerPx: number): number {
-  const safe = Number.isFinite(ratio) ? ratio : DOCK_DEFAULT_RATIO;
-  if (!(containerPx > 0)) return Math.min(0.95, Math.max(0.05, safe));
-  const min = Math.min(1, DOCK_MIN_PX / containerPx);
-  const max = Math.max(min, 1 - DOCK_ROUTE_FLOOR_PX / containerPx);
-  return Math.min(max, Math.max(min, safe));
+export function dockDropAt(point: { x: number; y: number }, box: DockBox): DockPlace | null {
+  if (point.x < 0 || point.y < 0 || point.x > box.width || point.y > box.height) return null;
+  if (point.y > box.height * 0.5 && point.x < box.width * 0.76) return "bottom";
+  return point.x > box.width * 0.44 ? "right" : null;
 }
 
-/**
- * 더블클릭 두 단계. 지금 높이가 두 단계의 가운데보다 낮으면 크게, 아니면
- * 기본으로 간다. 끌어서 어중간한 높이에 두었어도 한 번에 어느 한쪽에 선다.
- */
-export function toggleDockRatio(ratio: number, containerPx: number): number {
-  const mid = (DOCK_RATIO_LOW + DOCK_RATIO_HIGH) / 2;
-  const next = ratio < mid ? DOCK_RATIO_HIGH : DOCK_RATIO_LOW;
-  return clampDockRatio(next, containerPx);
-}
-
-/** 끌기: 판 위에서 포인터의 세로 위치로 비율을 만든다. 도크는 판 바닥에 붙는다. */
-export function dockRatioFromPointer(pointerY: number, containerTop: number, containerPx: number): number {
-  if (!(containerPx > 0)) return DOCK_DEFAULT_RATIO;
-  const fromBottom = containerTop + containerPx - pointerY;
-  return clampDockRatio(fromBottom / containerPx, containerPx);
-}
+// ---- 저장 -------------------------------------------------------------------
 
 export function serializeDockPrefs(prefs: DockPrefs): string {
   return JSON.stringify(prefs);
 }
 
-export function parseDockPrefs(raw: string | null | undefined): DockPrefs | null {
+function record(raw: string | null | undefined): Record<string, unknown> | null {
   if (typeof raw !== "string" || raw === "") return null;
-  let value: unknown;
   try {
-    value = JSON.parse(raw);
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   } catch {
     return null;
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (record.v !== 1) return null;
-  const ratio = record.ratio;
-  if (typeof ratio !== "number" || !Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) return null;
-  return { v: 1, ratio };
+}
+
+const isRatio = (value: unknown): value is number => typeof value === "number" && value > 0 && value < 1;
+const isWidth = (value: unknown): value is number => typeof value === "number" && value > 0 && value < 10_000;
+
+/**
+ * 저장된 원문을 읽는다. 새 항목이 없거나 깨졌으면 앞 판(v1)의 높이 비율을 아래 자리의 높이로 이어받는다. 자리는 처음 값
+ * (오른쪽)이다. 칸 하나가 틀리면 그 칸만 처음 값이다.
+ */
+export function readDockPrefs(raw: string | null | undefined, rawV1: string | null | undefined): DockPrefs {
+  const start = defaultDockPrefs();
+  const now = record(raw);
+  if (now === null || now.v !== 2) {
+    const old = record(rawV1);
+    return old !== null && old.v === 1 && isRatio(old.ratio) ? { ...start, ratio: old.ratio } : start;
+  }
+  return {
+    v: 2,
+    place: now.place === "bottom" ? "bottom" : start.place,
+    width: isWidth(now.width) ? now.width : start.width,
+    ratio: isRatio(now.ratio) ? now.ratio : start.ratio,
+    view: parseDockView(now.view),
+  };
 }

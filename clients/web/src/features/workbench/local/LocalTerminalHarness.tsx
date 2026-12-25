@@ -1,11 +1,13 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { cn } from "@/design/lib/cn";
 import {
   defaultWorkbenchLayout,
+  paneIds,
   splitPane,
   type WorkbenchLayout,
 } from "@momo/core/features/workbench/layoutTree";
+import { DOCK_ENTRY, defaultDockPrefs, serializeDockPrefs } from "@momo/core/features/workbench/dockStore";
+import { appendSession, oneView, placeBeside } from "@momo/core/features/workbench/dockView";
 import {
   serializeWorkbenchLayout,
   workbenchLayoutEntry,
@@ -16,24 +18,34 @@ import { setTerminalTheme } from "./terminalTheme";
 import { writeAiDefaults } from "@/features/settings/aiDefaultsStore";
 import { LocalTerminalDock } from "./LocalTerminalDock";
 import { setSidebarBodySlot } from "@/features/sidebar/sidebarBodySlot";
+import { setTitlebarSlot } from "@/app/titlebarSlot";
 import { START_STORAGE_KEY } from "./startLocation";
 import { createLocalSessions, DOCK_SESSION_KEY, loadBrowserMirror, type PtyPort } from "./localSessions";
-import { openDock, resetDockStateForTest, toggleDockFullscreen, useDockState } from "./dockState";
+import { Input } from "@/design/ui/input";
+import { openDock, resetDockStateForTest } from "./dockState";
+import { resetDockPlaceForTest, setDockMax } from "./dockPlace";
 import { fixtureAgentSource, type AgentFixtureScene } from "../agent/agentPaneFixtures";
 import { useAgentPaneBindings } from "../agent/agentPanes";
 
-// Reading this as: 로컬 터미널 도크 하네스(진단 표면) for internal team users on
+// Reading this as: 대화 옆 로컬 터미널 하네스(진단 표면) for internal team users on
 // web+Tauri, density 7/10, motion 0/10.
 //
 // `#/design/local-terminal` (design 모드에서만). 브라우저에는 PTY가 없으므로
 // 흉내 PTY가 셸 모양의 출력을 내고 입력을 되울린다. 캡처(`capture:local-terminal`)와
-// 디자인 검수가 라이트·다크에서 도크를 보는 자리다. 실제 PTY는 데스크탑 debug
+// 디자인 검수가 라이트·다크에서 터미널을 보는 자리다. 실제 PTY는 데스크탑 debug
 // 앱에서 확인한다(PR 본문).
+//
+// 앱 셸과 같은 격자(`.app-shell`)에 빈 목록 열과 본문 판을 세우고, 그 옆에 터미널을 둔다.
+// 대화 옆 장면의 모양은 주소로 고른다(#8091):
+// `&place=bottom` 아래 자리 · `&sessions=4` 세션 수 · `&show=3` 나란히 보이는 수 · `&max=1` 키움 ·
+// `&wait=2` 둘째 세션이 답을 기다림 · `&closed=1` 숨긴 채 시작 · `&tools=1` 세션을 Claude Code · Codex · 셸 차례로 띄우고 하던 일의
+// 이름을 붙임 · `&work=1` 첫 세션이 일하는 중 · `&done=3` 셋째 세션이 턴을 끝냄 · `&folder=api` 처음 여는 셸의 폴더 이름. 창 머리에는
+// 터미널 알약이 설 자리가 있다.
 //
 // `?scene=one|four|full|palette|exited|failed|exited-four|failed-four|exited-harness-four|storage-fail|stack3|stack3-exited|settings-web|settings-desktop`
 // `agent-tab|agent-one|agent-observer|agent-long|agent-unavailable`(#2779): 「내 작업」 탭에
 // A 칸(에이전트 작업 레인 진행 뷰)을 섞어 그린다. 원천은 흉내(`agentPaneFixtures`).
-// `&term=dark|app|light`: 칸 색 테마(#2849). 없으면 저장된 값(기본 어둡게).
+// `&term=dark|app|light`: 칸 색 테마(#2849). 없으면 저장된 값(기본 앱 테마 따르기).
 // `palette` 장면은 ANSI 16색·powerline 모양 프롬프트·Claude Code 모양 TUI를 찍고,
 // 채널 자리에 설정 › 터미널의 색 고르기를 둔다(바꾸면 칸이 바로 따라 바뀐다).
 
@@ -82,8 +94,21 @@ const PALETTE_BANNER = [
   "\u001b[32m~/momo\u001b[0m $ ",
 ].join("\r\n");
 
+/** 알약 · 탭 장면(`tools=1`)의 하던 일. 터미널이 알려 주는 제목(OSC 0)으로 온다. */
+const TASKS = ["Match the button spacing", "Move the order deadline", "Check before deploy", "Rebuild the checkout flow and its long summary"];
+
+interface DemoSignals {
+  /** 이 차례로 뜬 세션이 허락을 기다린다 · 일하는 중이다 · 턴을 끝냈다. 0이면 없다. */
+  waits: number;
+  works: number;
+  done: number;
+  named: boolean;
+}
+
+const QUIET: DemoSignals = { waits: 0, works: 0, done: 0, named: false };
+
 /** 브라우저용 흉내 PTY. 입력을 그대로 되울리고, Enter에 새 프롬프트를 낸다. */
-function demoPty(mode: "live" | "exited" | "failed" = "live", banner = BANNER): PtyPort {
+function demoPty(mode: "live" | "exited" | "failed" = "live", banner = BANNER, signals = QUIET): PtyPort {
   const outputs = new Map<number, (b: ArrayBuffer) => void>();
   let next = 1;
   const emit = (id: number, text: string) => {
@@ -91,13 +116,17 @@ function demoPty(mode: "live" | "exited" | "failed" = "live", banner = BANNER): 
     outputs.get(id)?.(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
   };
   return {
-    spawn: async (_request, onOutput, onExit) => {
+    spawn: async (_request, onOutput, onExit, onSignal) => {
       if (mode === "failed") throw new Error("refused: folder is outside the home directory");
       const id = next++;
       outputs.set(id, onOutput);
       setTimeout(() => {
         emit(id, banner);
         if (mode === "exited") onExit({ id, code: 0, signal: null });
+        if (signals.named) emit(id, `\u001b]0;${TASKS[(id - 1) % TASKS.length]}\u0007`);
+        if (id === signals.waits) onSignal?.("waiting-permission");
+        if (id === signals.works) onSignal?.("working");
+        if (id === signals.done) onSignal?.("turn-done");
       }, 0);
       return id;
     },
@@ -148,6 +177,13 @@ function focusPaneOrSame(l: WorkbenchLayout, id: string): WorkbenchLayout {
   return { ...l, focused: id };
 }
 
+/** 대화 옆 장면: 세션 `count`개를 새 세션과 같은 길로 더한다. */
+function sessionLayout(count: number): WorkbenchLayout {
+  let layout = defaultWorkbenchLayout();
+  for (let i = 1; i < count; i++) layout = appendSession(layout).layout;
+  return { ...layout, focused: "p1" };
+}
+
 function fourLayout(): WorkbenchLayout {
   let l = splitPane(defaultWorkbenchLayout(), "p1", "row", SIZE).layout;
   l = splitPane(l, "p1", "column", SIZE).layout;
@@ -172,11 +208,13 @@ const START_FOLDERS = {
   empty: { path: "/Users/demo/projects/fresh", name: "fresh", repo: "empty" as const },
 };
 
-function startSource(scene: string) {
-  if (!scene.startsWith("start-")) return undefined;
+function startSource(scene: string, folder: string | null) {
+  if (!scene.startsWith("start-") && folder === null) return undefined;
   const kind = scene.slice("start-".length);
   const chosen =
-    kind === "plain" ? START_FOLDERS.plain : kind === "empty" ? START_FOLDERS.empty : kind === "home" ? null : START_FOLDERS.repo;
+    folder !== null
+      ? { path: `/Users/demo/work/${folder}`, name: folder, repo: "ready" as const }
+      : kind === "plain" ? START_FOLDERS.plain : kind === "empty" ? START_FOLDERS.empty : kind === "home" ? null : START_FOLDERS.repo;
   const recent =
     kind === "home" ? [] : [START_FOLDERS.repo, START_FOLDERS.other, START_FOLDERS.plain, START_FOLDERS.empty];
   const map = new Map<string, string>();
@@ -186,7 +224,7 @@ function startSource(scene: string) {
   );
   return {
     pick: async () => START_FOLDERS.other,
-    inspect: async (path: string) => Object.values(START_FOLDERS).find((f) => f.path === path) ?? START_FOLDERS.repo,
+    inspect: async (path: string) => [chosen, ...Object.values(START_FOLDERS)].find((f) => f?.path === path) ?? START_FOLDERS.repo,
     storage: {
       getItem: (k: string) => map.get(k) ?? null,
       setItem: (k: string, v: string) => void map.set(k, v),
@@ -234,6 +272,13 @@ const startLaunchSource = {
 export function LocalTerminalHarness() {
   const [params] = useSearchParams();
   const scene = params.get("scene") ?? "one";
+  const count = (name: string, fallback = 0) => Number(params.get(name)) || fallback;
+  const waits = count("wait");
+  const works = count("work");
+  const done = count("done");
+  const tools = params.has("tools");
+  const shown = count("show", 1);
+  const max = scene === "full" || params.has("max");
   const sessions = useMemo(
     () =>
       createLocalSessions({
@@ -247,20 +292,21 @@ export function LocalTerminalHarness() {
             : scene.startsWith("failed")
               ? "failed"
               : "live",
-          scene === "palette" ? PALETTE_BANNER : BANNER
+          scene === "palette" ? PALETTE_BANNER : BANNER,
+          { waits, works, done, named: tools }
         ),
         loadMirror: loadBrowserMirror,
         // 보통 장면은 메모리 저장소(저장 성공). `storage-fail`만 저장소 없음.
         storage: () => (scene === "storage-fail" ? null : memory),
       }),
-    [scene]
+    [scene, waits, works, done, tools]
   );
-  const dock = useDockState();
   const launchSource = useMemo(
     () => aiLaunchSource(scene) ?? (scene.startsWith("start-") ? startLaunchSource : undefined),
     [scene]
   );
-  const startFolders = useMemo(() => startSource(scene), [scene]);
+  const folder = params.get("folder");
+  const startFolders = useMemo(() => startSource(scene, folder), [scene, folder]);
   useMemo(() => {
     // 메뉴의 계정 표시는 저장된 선택을 읽는다(판정 재료는 `launchSource`).
     if (scene.startsWith("ai-")) writeAiDefaults(launchSource!.deps.prefs());
@@ -279,9 +325,13 @@ export function LocalTerminalHarness() {
   // `-harness` 장면: 칸들이 하네스(Claude Code)를 띄운 것으로 둔다. 상태 줄의 가장
   // 긴 단추 문구(「Claude Code 다시 시작」)를 좁은 칸에서 재기 위해서다.
   useMemo(() => {
+    if (tools) {
+      sessions.setPendingProgram("p1", { kind: "harness", id: "claude" });
+      sessions.setPendingProgram("p2", { kind: "harness", id: "codex" });
+    }
     if (!scene.includes("-harness")) return;
     for (const id of ["p1", "p2", "p3", "p4"]) sessions.setPendingProgram(id, { kind: "harness", id: "claude" });
-  }, [scene, sessions]);
+  }, [scene, sessions, tools]);
 
   useMemo(() => {
     try {
@@ -291,17 +341,27 @@ export function LocalTerminalHarness() {
         ? stack3Layout()
         : scene === "four" || scene === "full" || scene.endsWith("-four")
           ? fourLayout()
-          : defaultWorkbenchLayout();
+          : sessionLayout(count("sessions", shown));
       window.localStorage.setItem(workbenchLayoutEntry(DOCK_SESSION_KEY), serializeWorkbenchLayout(layout));
+      let view = oneView("p1");
+      for (const id of paneIds(layout.root).slice(1, shown)) {
+        const beside = placeBeside(view, id);
+        if (beside.ok) view = beside.view;
+      }
+      const place = params.get("place") === "bottom" ? "bottom" : "right";
+      window.localStorage.setItem(DOCK_ENTRY, serializeDockPrefs({ ...defaultDockPrefs(), place, view: { ...view, focused: "p1" } }));
+      resetDockPlaceForTest();
     } catch {
       /* 저장소 없는 캡처 */
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
 
   useEffect(() => {
     resetDockStateForTest();
-    if (scene !== "full") openDock();
-    if (scene === "full") toggleDockFullscreen();
+    setDockMax(max);
+    if (!params.has("closed")) openDock();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
 
   if (scene.startsWith("start-")) {
@@ -335,20 +395,26 @@ export function LocalTerminalHarness() {
   }
 
   return (
-    <main className="flex h-full min-h-0 flex-col bg-pane text-ink" data-testid="local-terminal-harness">
-      <div className={cn("flex min-h-0 flex-1 flex-col gap-2 p-4", dock.open && dock.fullscreen && "hidden")}>
-        <h1 className="text-title font-medium"># engine</h1>
+    <div className="app-shell text-ink" data-desktop-shell="" data-testid="local-terminal-harness">
+      <header className="app-titlebar" data-tauri-drag-region="">
+        <span className="size-control-sm" />
+        <div ref={setTitlebarSlot} className="app-titlebar-pill" />
+      </header>
+      <aside className="sidebar-drawer" />
+      <main className="app-pane flex min-h-0 min-w-0 flex-col gap-2 p-4">
+        <h1 id="local-terminal-harness-room" className="text-title font-medium"># engine</h1>
         <p className="text-body text-ink-muted">
           채널 화면 자리입니다. ⌃`로 로컬 터미널 도크를 열고 닫습니다.
         </p>
+        <Input aria-labelledby="local-terminal-harness-room" data-testid="local-terminal-composer" className="mt-auto" />
         {scene === "palette" ? (
           <div className="max-w-md">
             <TerminalThemeChoiceGroup />
           </div>
         ) : null}
-      </div>
-      <LocalTerminalDock sessions={sessions} platform="mac" launchSource={launchSource} />
-    </main>
+      </main>
+      <LocalTerminalDock sessions={sessions} platform="mac" launchSource={launchSource} startSource={startFolders} />
+    </div>
   );
 }
 
