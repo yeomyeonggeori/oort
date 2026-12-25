@@ -362,6 +362,11 @@ services:
       # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      # #4253 (ADR-0243 D15): the page an invite link opens (`GET /join`) and the card a messenger draws
+      # from it. OFF by default; only exact lowercase `true` turns it on. Off, /join is a 404 and the edge
+      # shows the web app, which reads the same link. Turn it on once `scripts/oort doctor` says the edge
+      # hands /join to this api. `:-` keeps existing stacks off without a new required key. Read at start-up.
+      MOMO_JOIN_PAGE_ENABLED: ${MOMO_JOIN_PAGE_ENABLED:-}
       # #8174 (ADR-0238 D4): how often the app was used and went down, as counts of a day. OFF by default;
       # only exact `true` opens `POST /v1/app-runs`. The operator reads them at `GET /v1/status/app-runs`,
       # which also needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN below. Old counts leave either way.

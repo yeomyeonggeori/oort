@@ -10,7 +10,7 @@
 //! | `an_owner_made_an_admin_loses_the_invites_for_admins_and_no_other` | acceptance 15: demotion of an owner, the workspace handed over |
 //! | `an_admin_makes_no_invite_for_an_admin_by_any_door` | acceptance 16: make, make anew, approve |
 //! | `an_admin_invite_is_for_one_person_and_seven_days_whatever_is_written_on_it` | acceptance 16: rows that say more than the limit |
-//! | `every_condition_ends_an_invite_at_every_door` | one condition at a time × join, own use, an agent's collecting |
+//! | `every_condition_ends_an_invite_at_every_door` | one condition at a time × join, own use, an agent's collecting, the page (acceptance 2) |
 //! | `no_door_makes_an_invite_past_the_limits` | make, make anew, propose, approve |
 //! | `a_change_of_standing_and_an_invite_never_pass_each_other` | the two at once, both ways round |
 //! | `a_door_waits_for_a_change_of_standing_with_no_row_in_its_hand` | the order of the locks |
@@ -276,6 +276,16 @@ impl World {
         let (status, said) = self.call(Method::POST, &by.token, &path, Some(body)).await;
         assert_eq!(status, 201, "{said}");
         said
+    }
+
+    /// What the page an invite link opens says, headers included (`Date` is the clock's).
+    async fn page(&self, code: &str) -> (u16, Vec<(String, String)>, String) {
+        let page = self.http.get(format!("{}/join?code={code}", self.base));
+        let page = page.send().await.expect("the page");
+        let headers = page.headers().iter().filter(|(name, _)| *name != "date");
+        let headers = headers.map(|(name, value)| (name.to_string(), format!("{value:?}")));
+        let (status, headers) = (page.status().as_u16(), headers.collect());
+        (status, headers, page.text().await.expect("the body"))
     }
 
     // -- the agent's ----------------------------------------------------------------
@@ -1001,15 +1011,19 @@ impl momo_settings::PasswordGuessBudget for NoGuesses {
     }
 }
 
-/// ADR-0243 D3 · I-4. An invite is over for one reason at a time here, and the public join, somebody using the code for
-/// themselves, and the agent collecting an approved one all refuse it, with nothing written. `read_invite_life` — what
-/// the page of the next step asks — gives the same reason. Take one condition out of the rules and its row is red at
-/// every door, by name.
+/// ADR-0243 D3 · I-3 · I-4. An invite is over for one reason at a time here, and the public join, somebody using the code
+/// for themselves, and the agent collecting an approved one all refuse it, with nothing written. `read_invite_life` gives
+/// the same reason, and the page that asks it gives none: it is the page of a code nobody made, to the byte. Take one
+/// condition out of the rules and its row is red at every door, by name.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
 async fn every_condition_ends_an_invite_at_every_door() {
     let _guard = test_lock().await;
-    let w = World::boot().await;
+    let with_the_page = |state: AppState| state.with_join_page_enabled(true);
+    let w = World::boot_with(1, with_the_page).await;
+    let nobodys = w.page(&made_up_code(b"nobody made this one")).await;
+    let can_be_used = |page: &str| page.contains("/#join?code=");
+    assert!(nobodys.0 == 200 && !can_be_used(&nobodys.2));
     let reader = w.person("member").await;
     let invite = |set: &str| format!("UPDATE invite_code SET {set} WHERE id IN ({{invites}})");
     let mut wrong: Vec<String> = Vec::new();
@@ -1073,6 +1087,7 @@ async fn every_condition_ends_an_invite_at_every_door() {
         for alive in [shown.id, own.id, approved] {
             assert_eq!(life(&w, alive).await, None, "{name}: alive before");
         }
+        assert!(can_be_used(&w.page(&shown.code).await.2), "{name}: alive before");
         let ids = [shown.id, own.id, approved].map(|id| format!("'{id}'")).join(",");
         let change = change.replace("{invites}", &ids).replace("{maker}", &maker.id.to_string());
         run(&w.su, &format!("SET session_replication_role = replica; {change}; RESET session_replication_role;")).await;
@@ -1084,6 +1099,11 @@ async fn every_condition_ends_an_invite_at_every_door() {
             }
         }
         let before = w.invites_and_uses().await;
+        for over in [&shown.code, &own.code] {
+            if w.page(over).await != nobodys {
+                wrong.push(format!("{name} × opening its page"));
+            }
+        }
         let (status, sentence) = match end {
             InviteEnd::Expired => (410, "invite code is expired"),
             InviteEnd::Exhausted => (409, "invite code is exhausted"),
@@ -1116,7 +1136,7 @@ async fn every_condition_ends_an_invite_at_every_door() {
     }
 
     // A deleted workspace has no sessions to ask through, so its doors are asked where they judge.
-    let gone = World::boot().await;
+    let gone = World::boot_with(1, with_the_page).await;
     let shown = gone.made(&gone.owner, "member").await;
     let deleted = format!(
         "UPDATE workspace SET deleted_at = now() WHERE id = '{}'",
@@ -1126,6 +1146,9 @@ async fn every_condition_ends_an_invite_at_every_door() {
     let (ws, member, code) = (gone.ws, gone.owner.id, shown.code.clone());
     if life(&gone, shown.id).await != Some(InviteEnd::WorkspaceGone) {
         wrong.push("a deleted workspace × reading it".into());
+    }
+    if gone.page(&shown.code).await != gone.page(&made_up_code(b"nobody made this one")).await {
+        wrong.push("a deleted workspace × opening its page".into());
     }
     let joined = with_tenant_tx(&gone.app, ws, move |conn| {
         Box::pin(async move {

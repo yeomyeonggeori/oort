@@ -29980,6 +29980,23 @@ components:
           description: >
             One-time raw invite code. Shown once at creation/regenerate.
             Never store this in examples, samples, or logs.
+        joinPage:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0243 D11. Present, and `true`, only while the operator's
+            `MOMO_JOIN_PAGE_ENABLED` is `true`: `GET /join?code=<code>` on this
+            server is then the invite page, and a client sends that address and
+            shows it as a QR code. Absent, a client sends what it sent before.
+        publicBaseUrl:
+          type: string
+          format: uri
+          description: >
+            ADR-0243 D1. The public address the operator set
+            (`MOMO_PUBLIC_BASE_URL`, https, without a trailing slash): it goes in
+            front of `/join?code=`. Absent when none is set; a client then uses
+            the address it reaches this server at.
+          example: https://team.example.com
 
     InviteListResponse:
       type: object
