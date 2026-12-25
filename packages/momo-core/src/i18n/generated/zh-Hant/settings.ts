@@ -6933,7 +6933,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "關閉窗格"
+      "value": "結束工作階段"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "工作階段執行中或等待你回應時，會先詢問。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6951,13 +6957,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "依編號切換窗格"
+      "value": "依編號切換工作階段"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "開啟窗格清單"
+      "value": "開啟工作階段清單"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6981,13 +6987,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "向下分割"
+      "value": "上下分割"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "聊天旁的終端機最多分割為三個：在右側時上下分割，在下方時左右分割。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "向右分割"
+      "value": "左右分割"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -7005,7 +7017,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "切換全螢幕"
+      "value": "放大或還原終端機"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -7065,7 +7077,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "應用程式為淺色時顯示淺色，深色時顯示深色。"
+      "value": "預設選項。應用程式為淺色時顯示淺色，深色時顯示深色。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -7077,13 +7089,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "預設選項。不論應用程式主題為何，一律使用深色背景。大多數 Shell 提示字元與 TUI 皆以深色背景為前提配色。"
+      "value": "不論應用程式主題為何，一律使用深色背景。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "只會儲存在這部裝置上。窗格邊框與標題列會跟隨應用程式主題。"
+      "value": "只會儲存在這部裝置上。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7107,7 +7119,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "無法儲存到這部裝置。重新開啟應用程式後會恢復為深色。"
+      "value": "無法儲存到這部裝置。重新開啟應用程式後會跟隨應用程式主題。"
     }
   ],
   "settings.themeCard.accentDefault": [

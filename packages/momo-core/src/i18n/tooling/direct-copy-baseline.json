@@ -980,9 +980,13 @@
     "clients/web/src/features/work/WorkSessionDetail.tsx": {"ko": 49, "en": 6},
     "clients/web/src/features/work/personalAgentCalling.ts": {"ko": 0, "en": 0},
     "clients/web/src/features/workConsole/WorkConsoleRoute.tsx": {"ko": 32, "en": 0},
+    "clients/web/src/features/workbench/WorkbenchGrid.tsx": {"ko": 23, "en": 0},
     "clients/web/src/features/workbench/agent/AgentProgressView.tsx": {"ko": 54, "en": 0},
     "clients/web/src/features/workbench/agent/agentPaneFixtures.tsx": {"ko": 25, "en": 5},
+    "clients/web/src/features/workbench/local/LocalTerminalDock.tsx": {"ko": 12, "en": 0},
+    "clients/web/src/features/workbench/local/LocalTerminalPane.tsx": {"ko": 7, "en": 0},
     "clients/web/src/features/workbench/local/SessionList.tsx": {"ko": 31, "en": 6},
+    "clients/web/src/features/workbench/local/startLocation.ts": {"ko": 14, "en": 0},
     "clients/web/src/features/workspace/AddWorkspaceDialog.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/workspace/shared/StaleWorkspaceNameConflict.tsx": {"ko": 0, "en": 0},
     "packages/momo-core/src/design/wallpaper.ts": {"ko": 37, "en": 0},
@@ -1107,6 +1111,7 @@
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6616, "ko": 1, "reason": "메신저 지도 추출기가 STATIC_COMMANDS의 고정 title 문자열을 직접 읽으므로 사전 키(titleKey)와 함께 기본 이름을 두며 P1 추출기 사전 키 지원을 기다린다"},
     {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 6455, "ko": 11, "reason": "Ten appearance.* command titles and one shared appearance-settings navigation label (openAppearanceSettings) for the agent-suggestable entries added by #6455 (keywords emptied in #6481); the command registry has no formatMessage path yet and waits for the commands namespace."},
     {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 6676, "ko": 1, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"},
-    {"file": "clients/web/src/app/QuickSwitcherPalette.tsx", "issue": 8125, "ko": 3, "reason": "⌘K 칸의 속을 따로 받게 나누며 QuickSwitcher.tsx의 옛 문구 14개가 그대로 옮겨 왔다. 새로 쓴 문구는 없고 합은 같다"}
+    {"file": "clients/web/src/app/QuickSwitcherPalette.tsx", "issue": 8125, "ko": 3, "reason": "⌘K 칸의 속을 따로 받게 나누며 QuickSwitcher.tsx의 옛 문구 14개가 그대로 옮겨 왔다. 새로 쓴 문구는 없고 합은 같다"},
+    {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 8091, "ko": 2, "reason": "터미널 열기 · 터미널 설정의 기본 이름 둘: 메신저 지도 추출기가 STATIC_COMMANDS의 고정 title 문자열을 직접 읽으므로 사전 키(titleKey)와 함께 두며 P1 추출기 사전 키 지원을 기다린다"}
   ]
 }

@@ -12,8 +12,9 @@ import { Tooltip, type TooltipAlign } from "@/design/ui/tooltip";
 // 크기 · 종류 규격 표의 정본은 `docs/design-system/components.md` 「아이콘 단추」 절이다.
 // 아래 두 상수의 이름과 그 절 표의 이름은 `iconButtonSpec.test.tsx`가 대조한다.
 
-/** 아이콘 단추 크기 셋(정사각 한 변 px). 기본은 DS-05 원형 단추(`size-icon-button` 34)다. */
+/** 아이콘 단추 크기 넷(정사각 한 변 px). 기본은 DS-05 원형 단추(`size-icon-button` 34)다. `xs`는 데스크탑에만 있는 빽빽한 줄의 것이다. */
 export const ICON_BUTTON_SIZE_CLASS = {
+  xs: "size-control-xs icon-button-xs",
   sm: "size-control-sm",
   md: "size-control",
   default: "size-icon-button",
@@ -41,11 +42,11 @@ export interface IconButtonProps
    * `tooltip`을 따로 주지 않으면 공용 `Tooltip`도 같은 글을 보여 준다.
    */
   label: string;
-  /** 아이콘 글리프(필수, `lucide-react` 16px + `aria-hidden="true"`). */
+  /** 아이콘 글리프(필수, `lucide-react` 16px + `aria-hidden="true"`). `xs`에서는 15px · 굵기 1.5로 그려진다. */
   children: React.ReactNode;
   /** 단추 종류(DS-05 넷). 기본 `"ghost"`. */
   variant?: IconButtonVariant;
-  /** 정사각 한 변(`sm` 28 · `md` 32 · `default` 34). 기본 `"default"`. */
+  /** 정사각 한 변(`xs` 26 · `sm` 28 · `md` 32 · `default` 34). 기본 `"default"`. */
   size?: IconButtonSize;
   /** DS-05 「진행 중」 상태. 돌림 표시가 글리프를 대신하고 누름·제출 0회, 초점 유지. */
   busy?: boolean;
