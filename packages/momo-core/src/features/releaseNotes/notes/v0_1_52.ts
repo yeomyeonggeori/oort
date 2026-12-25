@@ -97,6 +97,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       title: "releaseNotes.topic.conversations",
       lines: [
         "releaseNotes.v0152.conversationsLine1",
+        "releaseNotes.v0152.conversationsLine2",
       ],
     },
     {
@@ -120,6 +121,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       lines: [
         "releaseNotes.v0152.settingsLine1",
         "releaseNotes.v0152.settingsLine2",
+        "releaseNotes.v0152.settingsLine3",
       ],
     },
     {
