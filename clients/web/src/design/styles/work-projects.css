@@ -635,6 +635,19 @@
     display: none;
   }
 }
+/* 업무 첫 화면의 머리. 자리가 모자라면 제목이 남고 「채널 업무」와 「새 프로젝트」가 ⋯ 안으로 간다. 새 업무는 ＋만 선다. 창이 아니라 판의 폭으로
+ * 가른다: 왼쪽 목록이 열려 있으면 창이 900이어도 판은 570쯤이다. */
+@container work-head (width < 560px) {
+  .work-head-wide,
+  .project-new-work > span {
+    display: none;
+  }
+}
+@container work-head (width >= 560px) {
+  .work-head-more {
+    display: none;
+  }
+}
 .work-ground:has(> .project-team) {
   container: project-team / inline-size;
 }
@@ -864,8 +877,7 @@
   min-inline-size: calc(var(--spacing-control-sm) * 3);
 }
 @media (width < 600px) {
-  .project-faces,
-  .project-new-work > span {
+  .project-faces {
     display: none;
   }
   .project-milestone-row {
@@ -1497,6 +1509,10 @@
     -webkit-line-clamp: 2;
     white-space: normal;
   }
+  /* 영어는 상태 한 줄도 꼬리표 왼쪽에 다 못 선다. 줄이지 않고 내린다. */
+  .work-ask-name > span.truncate {
+    white-space: normal;
+  }
 }
 
 /* 나에게 온 업무의 줄(시안 A). 꼬리표는 오른쪽 위, 단추는 오른쪽 아래이고 까닭은 그 왼쪽에 선다. */
@@ -1522,10 +1538,6 @@
 }
 .work-ask-name > .work-arrival-why {
   color: var(--ink);
-}
-/* 영어는 상태 한 줄도 단추 왼쪽에 다 못 선다. 줄이지 않고 내린다. */
-.work-arrival > .work-ask-name > span.truncate {
-  white-space: normal;
 }
 .work-arrival-note {
   word-break: keep-all;
