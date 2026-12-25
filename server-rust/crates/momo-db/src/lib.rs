@@ -22,6 +22,7 @@ pub mod dev_calls;
 pub mod error;
 pub mod heartbeat;
 pub mod migrate;
+pub mod moderation;
 pub mod pool;
 pub mod tenant;
 

@@ -1,5 +1,6 @@
 use futures::future::BoxFuture;
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::moderation::{file_report_in_tx, NewReport, ReportOutcome, ReportTarget};
 use momo_db::{with_tenant_tx_prelude, PgConnection, PgPool};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
@@ -643,10 +644,16 @@ pub(crate) async fn changed_each(
     .fetch_one(&mut *conn)
     .await?;
     for (id, extra) in audits {
+        let entry = AuditEntry::new(actor.workspace, effect.audit_action());
+        // Only a report hides an expression, so whoever hid it is whoever reported it, and a report names nobody
+        // outside `moderation_reporter` (ADR-0241 D4).
+        let entry = match effect {
+            Effect::Hidden(_) => entry,
+            _ => entry.by(actor.member),
+        };
         write_audit(
             conn,
-            &AuditEntry::new(actor.workspace, effect.audit_action())
-                .by(actor.member)
+            &entry
                 .target("expression", *id)
                 .with_schema("momo.expression.changed.v1", {
                     // Ids, a closed origin summary, a hash prefix, the approval: never bytes,
@@ -779,9 +786,29 @@ pub async fn mutate(
     actor: Actor,
     id: Uuid,
     patch: Option<Patch>,
-    report: Option<Report>,
 ) -> Result<Value, Error> {
-    mutate_with(pool, actor, id, patch, report, false).await
+    mutate_with(pool, actor, id, patch, false).await
+}
+
+/// The expression a person is about to change, and the version the catalogue stands at. The catalogue is locked first:
+/// every change of the list takes its locks in this order.
+async fn locked_expression(
+    conn: &mut PgConnection,
+    actor: Actor,
+    id: Uuid,
+) -> Result<(i64, Member, PgRow), Error> {
+    let (version, _) = catalog(conn, actor.workspace).await?;
+    let member = authorize(conn, actor).await?;
+    if !member.human {
+        return Err(Error::Role);
+    }
+    let row = sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+        .bind(actor.workspace)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(Error::NotFound)?;
+    Ok((version, member, row))
 }
 
 /// [`mutate`] with the agent keys of §19 Y2.5 in its answer when `agent_keys`.
@@ -790,52 +817,82 @@ pub async fn mutate_with(
     actor: Actor,
     id: Uuid,
     patch: Option<Patch>,
-    report: Option<Report>,
     agent_keys: bool,
 ) -> Result<Value, Error> {
     if let Some(p) = &patch {
         p.validate()?;
     }
-    if let Some(r) = &report {
-        r.validate()?;
-    }
     transaction(pool,actor,move|conn|Box::pin(async move {
-        let (old_v,_)=catalog(conn,actor.workspace).await?;
-        let member=authorize(conn,actor).await?;
-        if !member.human {return Err(Error::Role);}
-        let row=sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND id=$2 FOR UPDATE").bind(actor.workspace).bind(id).fetch_optional(&mut *conn).await?.ok_or(Error::NotFound)?;
-        if report.is_none() && row.try_get::<Uuid,_>("created_by")?!=actor.member && !member.admin() {return Err(Error::Role);}
+        let (old_v,member,row)=locked_expression(conn,actor,id).await?;
+        if row.try_get::<Uuid,_>("created_by")?!=actor.member && !member.admin() {return Err(Error::Role);}
         let status:String=row.try_get("status")?;
         if patch.is_some() && status!="active" {return Err(Error::NotFound);}
-        if let Some(r)=&report {
-            // No RETURNING or ON CONFLICT: PG applies SELECT RLS to an upsert,
-            // which would prevent ordinary members from reporting. A savepoint
-            // absorbs only the dedup unique violation, without reading reports.
-            sqlx::query("SAVEPOINT expression_report_insert").execute(&mut *conn).await?;
-            let inserted=sqlx::query("INSERT INTO expression_report(workspace_id,expression_id,reporter_id,reason,detail) VALUES($1,$2,$3,$4,$5)")
-                .bind(actor.workspace).bind(id).bind(actor.member).bind(&r.reason).bind(&r.detail).execute(&mut *conn).await;
-            if let Err(error)=inserted {
-                if error.as_database_error().is_some_and(|e|e.is_unique_violation()) {
-                    sqlx::query("ROLLBACK TO SAVEPOINT expression_report_insert").execute(&mut *conn).await?;
-                } else {return Err(error.into());}
-            }
-            sqlx::query("RELEASE SAVEPOINT expression_report_insert").execute(&mut *conn).await?;
-        }
-        let changes=patch.is_some() || (report.is_some() && status=="active") || (report.is_none() && patch.is_none() && status!="deleted");
+        let changes=patch.is_some() || status!="deleted";
         let (row,v)=if changes {
-            let effect=if report.is_some(){Effect::Hidden(id)}else if patch.is_some(){Effect::Edited(id)}else{Effect::Deleted(id)};
+            let effect=if patch.is_some(){Effect::Edited(id)}else{Effect::Deleted(id)};
             let v=changed(conn,actor,id,None,effect).await?;
-            let next=if patch.is_some(){"active"}else if report.is_some(){"hidden"}else{"deleted"};
+            let next=if patch.is_some(){"active"}else{"deleted"};
             let meta=metadata(&row)?;
             let display=patch.as_ref().and_then(|p|p.display_name.clone()).unwrap_or(meta.display_name);
             let tags=patch.and_then(|p|p.tags).unwrap_or(meta.tags);
-            let row=sqlx::query("UPDATE expression SET display_name=$3,tags=$4,status=$5,version=$6,hidden_at=CASE WHEN $5='hidden' THEN clock_timestamp() ELSE hidden_at END,deleted_at=CASE WHEN $5='deleted' THEN clock_timestamp() ELSE deleted_at END WHERE workspace_id=$1 AND id=$2 RETURNING *")
+            let row=sqlx::query("UPDATE expression SET display_name=$3,tags=$4,status=$5,version=$6,deleted_at=CASE WHEN $5='deleted' THEN clock_timestamp() ELSE deleted_at END WHERE workspace_id=$1 AND id=$2 RETURNING *")
                 .bind(actor.workspace).bind(id).bind(display).bind(json!(tags)).bind(next).bind(v).fetch_one(&mut *conn).await?;
             if next=="deleted" {sqlx::query("DELETE FROM expression_image WHERE workspace_id=$1 AND expression_id=$2").bind(actor.workspace).bind(id).execute(&mut *conn).await?;}
             (row,v)
         }else{(row,old_v)};
         Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}))
     })).await
+}
+
+/// Report one expression as the person who asks, inside [`transaction`] (ADR-0241 D1, #8175). `people` and `unknown` are
+/// what the caller found out about who had it made.
+///
+/// A report still hides the picture from the whole team at once, and the answer is the one it always was. New are the
+/// case it opens and the day's limit.
+pub async fn report_in_tx(
+    conn: &mut PgConnection,
+    actor: Actor,
+    id: Uuid,
+    report: &Report,
+    people: &[Uuid],
+    unknown: bool,
+    agent_keys: bool,
+) -> Result<Value, Error> {
+    report.validate()?;
+    let (mut version, _, mut row) = locked_expression(conn, actor, id).await?;
+    let filed = file_report_in_tx(
+        conn,
+        actor.workspace,
+        NewReport {
+            target: ReportTarget::Expression(id),
+            reason: &report.reason,
+            note: report.detail.as_deref(),
+            entangled: people,
+            unknown,
+            card_words: &[],
+        },
+    )
+    .await?;
+    match filed.outcome {
+        ReportOutcome::Sent | ReportOutcome::NoViewer => {}
+        ReportOutcome::OverLimit => return Err(Error::TooManyReports),
+        ReportOutcome::NotFound | ReportOutcome::Own => return Err(Error::NotFound),
+    }
+    if filed.hide_expression && row.try_get::<String, _>("status")? == "active" {
+        version = changed(conn, actor, id, None, Effect::Hidden(id)).await?;
+        row = sqlx::query(
+            "UPDATE expression SET status='hidden',version=$3,hidden_at=clock_timestamp() \
+              WHERE workspace_id=$1 AND id=$2 RETURNING *",
+        )
+        .bind(actor.workspace)
+        .bind(id)
+        .bind(version)
+        .fetch_one(&mut *conn)
+        .await?;
+    }
+    Ok(
+        json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}),
+    )
 }
 
 pub async fn image(

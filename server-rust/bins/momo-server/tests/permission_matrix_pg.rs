@@ -8,7 +8,7 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (16 rows):
+//! Covered `verified` rows (17 rows):
 //!   - `R16` (`r16_co_owner_transfer_and_revert_matrix`, #7787)
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
 //!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
@@ -25,6 +25,7 @@
 //!   - `R84` (`r84_signal_execution_matrix`, #7755)
 //!   - `R87` (`r87_member_registration_switch_matrix`)
 //!   - `R88` (`r88_personal_external_registration_matrix`)
+//!   - `R125` (`r125_reporting_matrix`, #8175)
 //!
 //! Measured but still `unverified` (other paths of the row are not built yet):
 //!   - `R57` automatic loading only (`r57_team_memory_serving_follows_the_agent_grant`, #7353)
@@ -6335,4 +6336,145 @@ async fn r36_workspace_team_keys_matrix() {
     assert_eq!(revoked["status"], json!("revoked"));
 
     assert_all_seven_roles_measured("R36", &tested);
+}
+
+// ===========================================================================
+// R125: 글이나 멤버 신고하기 (◐ ◐ ◐ ◐ ◐ × ×) — #8175, ADR-0241 D1
+// ===========================================================================
+
+/// Asks first and then reports, with one token.
+async fn r125_ask_and_report(rig: &Rig, token: &str, target: &Value) -> [(u16, Value); 2] {
+    let url = format!(
+        "{}/v1/workspaces/{}/moderation/reports",
+        rig.base, rig.actors.workspace
+    );
+    let ask = Some(json!({ "target": target }));
+    let report = Some(json!({ "target": target, "reason": "spam" }));
+    [
+        call_json(&rig.http, Method::POST, format!("{url}/check"), token, ask).await,
+        call_json(&rig.http, Method::POST, url, token, report).await,
+    ]
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r125_reporting_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R125", "r125_reporting_matrix");
+    let rig = boot_rig("r125").await;
+    let (ws, su, actors) = (rig.actors.workspace, &rig.su, &rig.actors);
+    let mut tested = BTreeSet::new();
+    let people = [
+        ("workspace_admin", actors.workspace_admin.0.id),
+        ("channel_admin", actors.channel_admin.0.id),
+        ("member", actors.member.0.id),
+        ("guest", actors.guest.0.id),
+        ("owner", actors.owner.0.id),
+    ];
+
+    // Somebody who writes in a room everyone sits in and in one that nobody else does, and somebody the guest shares no
+    // channel with.
+    let author = seed_human(su, ws, "member", "r125-author").await.id;
+    let stranger = seed_human(su, ws, "member", "r125-stranger").await.id;
+    let room = seed_channel(su, ws, "private", "r125-room", false, author).await;
+    let closed = seed_channel(su, ws, "private", "r125-closed", false, author).await;
+    join_channel(su, ws, closed, author, "member").await;
+    let seated = people.iter().map(|(_, id)| *id);
+    for id in seated.chain([author, actors.self_agent.0]) {
+        join_channel(su, ws, room, id, "member").await;
+    }
+    let say = |channel, by| seed_timed_message(su, ws, channel, by, "words", Utc::now(), None);
+    let said = say(room, author).await;
+    let unreadable = say(closed, author).await;
+    let deleted = say(room, author).await;
+    sqlx::query(
+        "UPDATE message SET state = 'deleted', deleted_at = now(), body = NULL WHERE id = $1",
+    )
+    .bind(deleted)
+    .execute(su)
+    .await
+    .expect("delete a message");
+    let message = |id: Uuid| json!({ "kind": "message", "id": id });
+    let member = |id: Uuid| json!({ "kind": "member", "id": id });
+
+    // ◐ the five people: with every condition met it goes through, and with one of them dropped it does not.
+    let missing = r125_ask_and_report(&rig, actors.token("member"), &message(Uuid::new_v4())).await;
+    assert_eq!((missing[0].0, &missing[0]), (404, &missing[1]));
+    for (role, id) in people {
+        expect_verdict(&row, role, "◐", &mut tested);
+        let token = actors.token(role);
+        for target in [message(said), member(author)] {
+            let [asked, sent] = r125_ask_and_report(&rig, token, &target).await;
+            assert_eq!(asked, (200, json!({ "nameHidden": false })), "R125 {role}");
+            assert_eq!(
+                (sent.0, &sent.1["sent"]),
+                (200, &json!(true)),
+                "R125 {role} {target}: {}",
+                sent.1
+            );
+        }
+        for target in [
+            message(unreadable),
+            message(deleted),
+            message(Uuid::new_v4()),
+            member(Uuid::new_v4()),
+        ] {
+            let refused = r125_ask_and_report(&rig, token, &target).await;
+            assert_eq!(refused, missing, "R125 {role} {target}");
+        }
+        for target in [message(say(room, id).await), member(id)] {
+            for (status, body) in r125_ask_and_report(&rig, token, &target).await {
+                let code = &body["error"]["code"];
+                assert_eq!(
+                    (status, code),
+                    (422, &json!("report_target_is_yours")),
+                    "R125 {role} reports their own: {body}"
+                );
+            }
+        }
+        // The roster of a guest is the people of their channels.
+        let of_the_roster = r125_ask_and_report(&rig, token, &member(stranger)).await;
+        if role == "guest" {
+            assert_eq!(of_the_roster, missing, "R125 {role}");
+        } else {
+            assert_eq!(of_the_roster[1].0, 200, "R125 {role}: {of_the_roster:?}");
+        }
+        let lines: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM moderation_reporter WHERE reporter_id = $1")
+                .bind(id)
+                .fetch_one(su)
+                .await
+                .expect("count the lines of a reporter");
+        let accepted = if role == "guest" { 2 } else { 3 };
+        assert_eq!(lines, accepted, "R125 {role}: a refusal leaves no line");
+    }
+
+    // × an agent of the workspace, and an installation operator from outside it.
+    let mut deny = vec![];
+    for role in ["self_agent", "operator"] {
+        expect_verdict(&row, role, "×", &mut tested);
+        deny.push((role, actors.token(role), 403));
+    }
+    // A member who also runs the installation reads no more than a member: they are not in the room.
+    deny.push(("member+operator", &actors.ws_member_operator.1, 404));
+    for (role, token, refusal) in deny {
+        for (status, body) in r125_ask_and_report(&rig, token, &message(said)).await {
+            assert_eq!(status, refusal, "R125 {role}: {body}");
+        }
+    }
+    let (lines, refused): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE target_id <> ALL ($2)) FROM moderation_reporter WHERE workspace_id = $1",
+    )
+    .bind(ws)
+    .bind(vec![said, author, stranger])
+    .fetch_one(su)
+    .await
+    .expect("count the lines of the workspace");
+    assert_eq!(
+        (lines, refused),
+        (14, 0),
+        "R125 every line is an accepted report"
+    );
+
+    assert_all_seven_roles_measured("R125", &tested);
 }

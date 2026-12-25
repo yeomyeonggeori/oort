@@ -229,7 +229,7 @@ def main() -> int:
         lines = text.splitlines(keepends=True)
         return "".join(ln for ln in lines if not ln.startswith("| R95 |"))
 
-    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 118개가 아니에요")
+    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 119개가 아니에요")
 
     # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
     def wrong_row_test_fn(doc):

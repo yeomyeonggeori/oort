@@ -326,7 +326,10 @@
         response leaves `editedAtMs` null and `state` at `sent`, the message
         keeps its original `seq`, and the realtime frame is the usual
         `message.edited` carrying the whole body — so a client renders a slice
-        without re-reading anything.
+        without re-reading anything. A slice onto a message that is not growing —
+        its stream was closed, or it was never opened as one — or onto one the
+        server itself is writing stamps `editedAtMs` and still leaves `state` at
+        `sent` (ADR-0241 D2).
       required: [rev, final]
       additionalProperties: false
       properties:
