@@ -42,6 +42,9 @@ import { createDesktopEffects, setDesktopEffectsForTest, type DesktopEffectsDeps
 import { FakeMedia } from "./appearance/desktopEffectsTestKit";
 import { SETTINGS_SECTIONS } from "./settingsNav";
 
+const macApp = vi.hoisted(() => ({ on: false }));
+vi.mock("./appearance/useAppIconCardOpen", () => ({ useAppIconCardOpen: () => macApp.on }));
+
 // =============================================================================
 // 꾸미기 지도(#6085, core `design/customizeMap.ts`)와 설정 › 모양의 실제 줄을 묶는다.
 //
@@ -79,6 +82,7 @@ afterEach(() => {
   stopEffects?.();
   stopEffects = null;
   setDesktopEffectsForTest(null);
+  macApp.on = false;
   document.documentElement.removeAttribute("data-glass");
   document.documentElement.removeAttribute("style");
   resetStores();
@@ -111,6 +115,7 @@ function desktopWithGlassOn() {
 }
 
 async function mountPage(opts: { desktopGlass: boolean }): Promise<HTMLElement> {
+  macApp.on = opts.desktopGlass;
   const effects = opts.desktopGlass ? desktopWithGlassOn() : null;
   const store = new ExpressionStore(
     FIXTURE_WORKSPACE_ID,
@@ -162,8 +167,11 @@ function drawnPage(page: HTMLElement): string[][] {
   );
 }
 
+/** 설 줄이 하나도 없는 카드는 껍데기도 없다. */
 function expectedPage(met: ReadonlySet<AppearanceRowCondition>): string[][] {
-  return APPEARANCE_LAYOUT.map((card) => card.rows.filter((row) => !row.when || met.has(row.when)).map(label));
+  return APPEARANCE_LAYOUT.map((card) => card.rows.filter((row) => !row.when || met.has(row.when)).map(label)).filter(
+    (rows) => rows.length > 0
+  );
 }
 
 describe("꾸미기 지도 ↔ 설정 › 모양", () => {
@@ -177,7 +185,7 @@ describe("꾸미기 지도 ↔ 설정 › 모양", () => {
   it("맥 앱에서 유리를 켰을 때: 모든 조건의 줄이 서고, 줄을 가진 항목 수 = 표의 「설정 › 모양에 있음」 항목 수", async () => {
     const page = await mountPage({ desktopGlass: true });
     const drawn = drawnPage(page);
-    expect(drawn).toEqual(expectedPage(new Set(["expression-store", "glass-adjustable"])));
+    expect(drawn).toEqual(expectedPage(new Set(["expression-store", "glass-adjustable", "mac-app"])));
 
     const drawnItems = new Set(drawn.flat().filter((name) => !name.startsWith("(")).map((name) => name.split("@")[0]));
     const inSettings = CUSTOMIZE_ITEM_IDS.filter(

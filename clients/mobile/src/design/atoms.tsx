@@ -135,7 +135,7 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
   /**
    * 셸의 그라데이션 바닥 위에 **투명하게** 선다 (ADR-0189 D1, DS2-2 #2714).
-   * 탭 화면 셋(홈·인박스·검색)이 켠다. 층(대화·에이전트 등)은 끄고 밑을 덮는다.
+   * 탭 화면(홈·내 업무·인박스·검색)이 켠다. 층(대화·에이전트 등)은 끄고 밑을 덮는다.
    */
   onCanvas?: boolean;
 }): React.JSX.Element {
@@ -424,29 +424,6 @@ const BUTTON_FILL = {
 /** 주 — 잉크 채움. 화면의 주 행동 하나. */
 export function PrimaryButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="primary" {...buttonProps} />;
-}
-
-/** A count the SERVER supplied. Never rendered from a locally derived number. */
-export function CountBadge({
-  count,
-  tone = 'unread',
-  label,
-}: {
-  count: number;
-  tone?: 'unread' | 'mention';
-  label: string;
-}): React.JSX.Element | null {
-  const styles = useStyles(buildStyles);
-  if (count <= 0) return null;
-  return (
-    <View style={[styles.badge, tone === 'mention' && styles.badgeMention]}>
-      <Text
-        style={[styles.badgeText, tone === 'mention' && styles.badgeMentionText]}
-        accessibilityLabel={label}>
-        {count > 99 ? '99+' : String(count)}
-      </Text>
-    </View>
-  );
 }
 
 export function LoadingState({
@@ -922,17 +899,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   btnLabelSmall: {fontSize: font.label, lineHeight: line.label},
   btnLarge: {minHeight: BUTTON.largeHeight},
   btnGlyph: {width: HOME_ICON_SIZE.down, height: HOME_ICON_SIZE.down},
-  badge: {
-    minWidth: 22,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    backgroundColor: color.border,
-    alignItems: 'center',
-  },
-  badgeMention: {backgroundColor: color.warn},
-  badgeText: {fontSize: font.meta, fontWeight: '600', color: color.text},
-  badgeMentionText: {color: color.onWarn},
   stateBlock: {
     paddingHorizontal: SAFE_GUTTER,
     paddingVertical: space.xl,

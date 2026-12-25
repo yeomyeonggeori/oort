@@ -946,6 +946,10 @@ printf 'X-Oort-Status-Token: %s\n' "$OORT_STATUS_TOKEN" \
 
 판이 `other`인 줄은 하루의 새 판 한도를 넘은 몫이다. 끝난 지 90일이 넘은 주는 주째로 지워지고, 스위치를 꺼도 지워진다. 이어진 두 주를 표 하나로 보는 법은 [docs/cicd/07](cicd/07-crash-analytics-spec.md) 4절에 있다.
 
+### 신고한 사람이 운영자에게 묻는 곳
+
+글이나 멤버의 신고는 그 워크스페이스의 소유자와 관리자에게 가고, 운영자에게는 오지 않는다. 두 경우가 남는다: 볼 사람이 없거나(하나뿐인 소유자가 신고된 때) 하루가 지나도 아무도 안 봤을 때. 그때 앱은 신고한 사람에게 운영자의 문의처를 보여 준다. api env의 `MOMO_OPERATOR_CONTACT_URL`에 `https://` 페이지나 `mailto:` 주소 하나를 넣는다. 다른 값이면 기동을 거부한다. 비워 두면 앱은 이 서버에 연락처가 없다고 말한다([ADR-0241](adr/0241-report-block-and-moderation.md)).
+
 ### 설치 경보 설정과 감시 조건
 
 설치 경보는 `webhook-sender` 안의 독립 감시 루프(`observe_and_send_until`)가 주기마다 상태를 모아 판정하고, 경보가 열리거나 풀릴 때만 직접 발송기(`send_installation_alert_until`)로 운영자 주소 한 곳에 POST한다(ADR-0234 D4 · H7 · P4).

@@ -32,6 +32,30 @@ export const catalog: MessageCatalog = {
       "value": "Enregistrer dans Photos"
     }
   ],
+  "mobile.convSearch.authorSelf": [
+    {
+      "type": 0,
+      "value": "Moi"
+    }
+  ],
+  "mobile.convSearch.barList": [
+    {
+      "type": 0,
+      "value": "Liste des résultats"
+    }
+  ],
+  "mobile.convSearch.barNewer": [
+    {
+      "type": 0,
+      "value": "Résultat plus récent"
+    }
+  ],
+  "mobile.convSearch.barOlder": [
+    {
+      "type": 0,
+      "value": "Résultat plus ancien"
+    }
+  ],
   "mobile.convSearch.cancel": [
     {
       "type": 0,
@@ -66,10 +90,90 @@ export const catalog: MessageCatalog = {
       "value": "Effacer les filtres"
     }
   ],
+  "mobile.convSearch.clearInput": [
+    {
+      "type": 0,
+      "value": "Effacer le texte"
+    }
+  ],
+  "mobile.convSearch.close": [
+    {
+      "type": 0,
+      "value": "Fermer la recherche"
+    }
+  ],
   "mobile.convSearch.continueSearch": [
     {
       "type": 0,
       "value": "Continuer"
+    }
+  ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " résultat"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " résultats"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "Au moins "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " résultat"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " résultats"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "mobile.convSearch.datePickerClear": [
@@ -150,24 +254,10 @@ export const catalog: MessageCatalog = {
       "value": "Choisir une période"
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
+  "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "Aucun résultat pour "
-    },
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": "."
-    }
-  ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "Essayez d’autres mots."
+      "value": "La recherche a échoué"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -176,36 +266,28 @@ export const catalog: MessageCatalog = {
       "value": "Filtrer par date"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "Filtré par "
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "Filtrer par personne"
     }
   ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "Filtré par "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "mobile.convSearch.noMatches": [
     {
       "type": 0,
       "value": "Aucun résultat"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "Hors ligne"
+    }
+  ],
+  "mobile.convSearch.open": [
+    {
+      "type": 0,
+      "value": "Rechercher dans la conversation"
     }
   ],
   "mobile.convSearch.personPickerAll": [
@@ -232,42 +314,106 @@ export const catalog: MessageCatalog = {
       "value": "Filtrer par personne"
     }
   ],
-  "mobile.convSearch.position": [
+  "mobile.convSearch.placeholderChannel": [
+    {
+      "type": 0,
+      "value": "Rechercher dans ce canal"
+    }
+  ],
+  "mobile.convSearch.placeholderDm": [
+    {
+      "type": 0,
+      "value": "Rechercher dans cette conversation"
+    }
+  ],
+  "mobile.convSearch.placeholderTerm": [
+    {
+      "type": 0,
+      "value": "Texte à chercher"
+    }
+  ],
+  "mobile.convSearch.positionSpoken": [
+    {
+      "type": 0,
+      "value": "Résultat "
+    },
     {
       "type": 1,
       "value": "index"
     },
     {
       "type": 0,
-      "value": " / "
+      "value": " sur "
     },
     {
       "type": 1,
       "value": "total"
     }
   ],
-  "mobile.convSearch.positionMore": [
+  "mobile.convSearch.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "Résultat "
+    },
     {
       "type": 1,
       "value": "index"
     },
     {
       "type": 0,
-      "value": " / "
+      "value": " sur au moins "
     },
     {
       "type": 1,
       "value": "total"
+    }
+  ],
+  "mobile.convSearch.recentRow": [
+    {
+      "type": 0,
+      "value": "Rechercher à nouveau : "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
+  "mobile.convSearch.resultLabel": [
+    {
+      "type": 0,
+      "value": "Message de "
+    },
+    {
+      "type": 1,
+      "value": "author"
     },
     {
       "type": 0,
-      "value": "+"
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "snippet"
     }
   ],
   "mobile.convSearch.retryShort": [
     {
       "type": 0,
       "value": "Réessayer"
+    }
+  ],
+  "mobile.convSearch.searching": [
+    {
+      "type": 0,
+      "value": "Recherche en cours"
     }
   ],
   "mobile.convSearch.tooShortShort": [
@@ -609,21 +755,6 @@ export const catalog: MessageCatalog = {
       "value": "Agents"
     }
   ],
-  "mobile.home.allChannels": [
-    {
-      "type": 0,
-      "value": "Voir les "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " canaux"
-    }
-  ],
   "mobile.home.cancelAsk": [
     {
       "type": 0,
@@ -786,16 +917,50 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
-  "mobile.home.filterGroup": [
-    {
-      "type": 0,
-      "value": "Filtrer les conversations"
-    }
-  ],
   "mobile.home.index": [
     {
       "type": 0,
       "value": "Aller à une lettre"
+    }
+  ],
+  "mobile.home.more": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " de plus"
+    }
+  ],
+  "mobile.home.moveDown": [
+    {
+      "type": 0,
+      "value": "Déplacer vers le bas"
+    }
+  ],
+  "mobile.home.movedTo": [
+    {
+      "type": 0,
+      "value": "Position "
+    },
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    }
+  ],
+  "mobile.home.moveUp": [
+    {
+      "type": 0,
+      "value": "Déplacer vers le haut"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "Mon travail"
     }
   ],
   "mobile.home.newPosts": [
@@ -836,18 +1001,6 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir"
     }
   ],
-  "mobile.home.peekEmpty": [
-    {
-      "type": 0,
-      "value": "Aucun message pour l’instant"
-    }
-  ],
-  "mobile.home.peekFailed": [
-    {
-      "type": 0,
-      "value": "Impossible de charger les messages"
-    }
-  ],
   "mobile.home.people": [
     {
       "type": 0,
@@ -860,52 +1013,22 @@ export const catalog: MessageCatalog = {
       "value": "Épingler"
     }
   ],
-  "mobile.home.pins": [
-    {
-      "type": 0,
-      "value": "Conversations épinglées"
-    }
-  ],
   "mobile.home.pinsFull": [
     {
       "type": 0,
       "value": "Vous ne pouvez plus rien épingler."
     }
   ],
-  "mobile.home.read": [
+  "mobile.home.toRead": [
     {
       "type": 0,
-      "value": "Lu"
+      "value": "Marquer comme lu"
     }
   ],
-  "mobile.home.showAll": [
+  "mobile.home.toUnread": [
     {
       "type": 0,
-      "value": "Tout voir"
-    }
-  ],
-  "mobile.home.titleUnread": [
-    {
-      "type": 0,
-      "value": "Non lus"
-    }
-  ],
-  "mobile.home.titleUnreadAgents": [
-    {
-      "type": 0,
-      "value": "Agents non lus"
-    }
-  ],
-  "mobile.home.titleUnreadChannels": [
-    {
-      "type": 0,
-      "value": "Canaux non lus"
-    }
-  ],
-  "mobile.home.titleUnreadPeople": [
-    {
-      "type": 0,
-      "value": "Personnes non lues"
+      "value": "Marquer comme non lu"
     }
   ],
   "mobile.home.undo": [
@@ -924,17 +1047,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Non lus"
-    }
-  ],
-  "mobile.home.waiting": [
-    {
-      "type": 0,
-      "value": "En attente de vous : "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "mobile.home.working": [

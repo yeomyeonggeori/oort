@@ -103,7 +103,7 @@ describe('needsMeFrom — 폰의 원천을 core 입력으로 (순수)', () => {
       ],
       unreadMentions: 3,
     });
-    expect(result).toEqual({approvals: 2, panes: 0, mentions: 3, total: 5});
+    expect(result).toEqual({approvals: 2, panes: 0, mentions: 3, arrivals: 0, total: 5});
   });
 
   it('core `needsMe` 와 같은 값이다 — 폰에는 로컬 칸이 없어 칸은 언제나 0이다', () => {
@@ -118,6 +118,17 @@ describe('needsMeFrom — 폰의 원천을 core 입력으로 (순수)', () => {
     });
     expect(viaPhone).toEqual(viaCore);
     expect(viaPhone.panes).toBe(0);
+  });
+
+  it('나에게 온 업무는 답할 일(`approvals`)이 아니라 따로 세어 합에 더한다 (#8202)', () => {
+    const from = {projectId: 'p', projectName: '겨울 꾸러미', byMemberId: null};
+    expect(
+      needsMeFrom({
+        approvalItems: [item(APPROVAL_A, 'pending')],
+        arrivals: [{...from, kind: 'assigned', number: 12, title: '책갈피 종이', hasDescription: true, textVersion: null}, {...from, kind: 'joined'}],
+        unreadMentions: 1,
+      }),
+    ).toEqual({approvals: 1, panes: 0, mentions: 1, arrivals: 2, total: 4});
   });
 
   it('같은 승인이 두 번 와도 한 번만 센다', () => {
@@ -155,7 +166,7 @@ describe('tabAccessibilityLabel', () => {
     expect(tabAccessibilityLabel(koFormat, 'inbox', 4, false)).toBe('인박스, 나에게 필요한 일 4개');
     expect(tabAccessibilityLabel(koFormat, 'home', 0, true)).toBe('홈, 안 읽은 글 있음');
     expect(tabAccessibilityLabel(koFormat, 'inbox', 0, false)).toBe('인박스');
-    expect(tabAccessibilityLabel(koFormat, 'search', 0, false)).toBe('검색');
+    expect(tabAccessibilityLabel(koFormat, 'work', 0, false)).toBe('내 업무');
   });
 });
 

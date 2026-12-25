@@ -81,10 +81,16 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // 소켓. 셸이 `createRealtime`의 상태를 #786 매핑(한 번 붙은 뒤의 connecting은 disconnected)으로 내린다.
+  // `reopened`: 소켓을 다시 열 때마다 하나씩 는다(#5660). 다시 열면 모델은 「붙었다」를 들을 때까지 기다리는데, 화면이 바쁘면 React가 끊김과 붙음을 한
+  // 번에 그려서 `connStatus`는 바뀐 적이 없는 것이 된다. 그러면 0.1초 만에 붙은 소켓 위로 1초 뒤 「연결 중」, 10초 뒤 「끊김」이 섰다. 그래서 다시 연
+  // 뒤에는 값이 그대로여도 지금 상태를 한 번 말한다.
+  const [reopened, noteReopened] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
     emit((at) => socketEvent(at, connStatus));
+  }, [connStatus, reopened, emit]);
+  useEffect(() => {
     recordConnectionDiag(socketDiagKind(connStatus));
-  }, [connStatus, emit]);
+  }, [connStatus]);
 
   // 기기. 웹은 「모른다(null)」가 없다. `online`·`offline` 이벤트는 `useBrowserOffline`이 한 곳에서 듣는다.
   const browserOffline = useBrowserOffline();
@@ -158,6 +164,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const reconnectNow = useCallback(() => {
     emit((at) => resumeEvent(at));
     realtime?.reconnect();
+    noteReopened();
   }, [emit, realtime]);
 
   // 창 사건은 진단 기록과 「숨었나」(저절로 다시 확인의 조건)에만 쓴다. 다시 열지는 아래 효과가 정한다.

@@ -34,5 +34,7 @@
   "attachments.mediaList.saveStopped": "保存を停止しました",
   "attachments.mediaList.limitCount": "一度に{max, number}件まで選択できます",
   "attachments.mediaList.limitBytes": "一度に300MBまで選択できます",
-  "attachments.mediaList.tileOrder": "{order, number}番目に選択済み"
+  "attachments.mediaList.tileOrder": "{order, number}番目に選択済み",
+  "attachments.themeCard.applied": "適用しました",
+  "attachments.themeCard.tryingOnFoot": "お試し中 · 残り{remaining} · この端末のみ"
 }

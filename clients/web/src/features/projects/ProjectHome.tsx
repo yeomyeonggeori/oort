@@ -14,6 +14,7 @@ import { UnderlineTabs } from "@/design/ui/underline-tabs";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
+import { OpenRow } from "./OpenRow";
 import { CHANNEL_WORK_PATH, composeState, PEOPLE_PATH, projectPath } from "./paths";
 import { flowsOf, type ProjectView } from "./useProjects";
 import { heldSteps, needsSteps, useWorkSteps, type StepsOf, type StepsRead } from "./useWorkSteps";
@@ -71,7 +72,7 @@ function ProjectRow({ view, ctx, flows, steps }: { view: ProjectView; ctx: WorkL
   );
   return (
     <li className="project-row" data-project={project.id}>
-      <Link to={projectPath(project.id)} aria-label={project.name} className="project-open press-instant-fill focus-visible:focus-ring" />
+      <OpenRow to={projectPath(project.id)} aria-label={project.name} />
       <span className="project-name">
         <b className="truncate">{project.name}</b>
         <span className="work-now">{line}</span>

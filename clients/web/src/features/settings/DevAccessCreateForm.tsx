@@ -100,6 +100,7 @@ export function DevAccessCreateForm({
   onSaved,
   onRevealChange,
   cliVerified,
+  fromProject = null,
 }: {
   workspaceId: string;
   memberId: string;
@@ -118,6 +119,8 @@ export function DevAccessCreateForm({
   onRevealChange: (up: boolean) => void;
   /** 배포 후 안내 순서를 검증하기 위한 선택적 주입. 생략하면 코어의 `OORT_CLI_VERIFIED`. */
   cliVerified?: boolean;
+  /** 프로젝트 화면에서 왔으면 그 프로젝트(`?project=`, #8202). 고른 채로 서고, 초점이 그 칸에서 시작한다. */
+  fromProject?: string | null;
 }) {
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
@@ -137,8 +140,12 @@ export function DevAccessCreateForm({
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const projectScopes = devProjectScopes(policy);
-  const project = useProjectChoice(workspaceId, projectScopes.length > 0);
+  const project = useProjectChoice(workspaceId, projectScopes.length > 0, fromProject);
   const narrowed = project.projectId !== null;
+  // 만들기는 안내 아래에 있다. 프로젝트에서 온 사람은 하러 온 자리에서 시작한다.
+  useEffect(() => {
+    if (fromProject !== null) document.getElementById(PROJECT_FIELD_ID)?.focus();
+  }, [fromProject]);
 
   const create = useMutation({
     ...DEV_CREDENTIAL_MUTATION_SCOPE,
@@ -206,7 +213,7 @@ export function DevAccessCreateForm({
     // 한다. 이름 칸에서 누른 Enter(암묵적 제출)도 같은 길이라 `onClick`이 아니라 폼이 가드를 진다.
     if (offline || create.isPending) return;
     // 고른 프로젝트를 잃었으면 보내지 않는다. 고르지 않은 것으로 바꿔 보내면 좁히려던 연결이 넓은 연결이 된다.
-    if (project.lost) {
+    if (project.lost || project.unread) {
       document.getElementById(PROJECT_FIELD_ID)?.focus();
       return;
     }

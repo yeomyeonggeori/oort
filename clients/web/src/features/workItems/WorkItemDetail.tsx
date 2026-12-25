@@ -26,9 +26,11 @@ const DAY = { month: "long", day: "numeric" } as const;
 const plain = (key: MessageKey) => key as PlainMessageKey;
 const CARD = "flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-label";
 
-export function WorkItemDetail({ item, extras, directory, selfMemberId, channelName, onClose }: {
+export function WorkItemDetail({ item, extras, directory, selfMemberId, channelName, onClose, now }: {
   item: WorkItem; extras: WorkItemDetailExtras; directory: Directory; selfMemberId: string;
   channelName: string | null; onClose: () => void;
+  /** 「지금」. 스스로 읽는 것이라 부르는 쪽이 넣는다. */
+  now?: ReactNode;
 }) {
   const { formatMessage, formatDate } = useLocaleService();
   const day = (ms: number) => formatDate(ms, DAY);
@@ -76,6 +78,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
           <h1 id="work-item-title" className="break-keep text-title font-semibold text-ink">{item.title}</h1>
           {extras.description && <p className="mt-2 whitespace-pre-wrap break-keep text-label text-ink">{extras.description}</p>}
           {item.assigneeMemberId === null && extras.claim && <ClaimNotice claim={extras.claim} agentName={nameOf(extras.claim.agentMemberId)} day={day} />}
+          {now}
           {extras.links.length > 0 && (
             <Section title={formatMessage("workItems.section.links")} count={extras.links.length} testId="work-item-links">
               {extras.links.map((link) => <LinkRow key={link.id} link={link} day={day} />)}

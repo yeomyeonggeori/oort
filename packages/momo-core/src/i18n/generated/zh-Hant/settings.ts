@@ -1480,6 +1480,54 @@ export const catalog: MessageCatalog = {
       "value": "連結預覽樣式"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "透明"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "深色"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "無法更換應用程式圖示，請再試一次。"
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "淺色"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "夜空"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "圓環"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "雙色圓環"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "應用程式圖示"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -2759,7 +2807,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "可以檢視此專案的工作項、提出建議，並推進、交接階段。無法使用訊息。"
+      "value": "可以檢視此專案的工作項、提出建議，推進階段、留下進度並交接。無法使用訊息。"
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2795,7 +2843,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "可以檢視此專案的工作項，並推進、交接階段。無法使用訊息。"
+      "value": "可以檢視此專案的工作項，推進階段、留下進度並交接。無法使用訊息。"
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -2852,6 +2900,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "載入中"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "試著對工具說「處理下一個工作項」。"
     }
   ],
   "settings.devAccess.secretValueLabel": [
@@ -6996,10 +7050,34 @@ export const catalog: MessageCatalog = {
       "value": "僅可在 macOS 應用程式中開啟工作主機。"
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "套用"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "背景仍保留你現在使用的照片。"
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "還原"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "已恢復原本的外觀"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "試用"
     }
   ],
   "settings.usage.allSettledNote": [

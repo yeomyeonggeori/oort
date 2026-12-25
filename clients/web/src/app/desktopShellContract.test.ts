@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CUSTOMIZE_MAP } from "@momo/core/design/customizeMap";
 import { titlebarDragProps } from "./sidebarPane";
 
 // =============================================================================
@@ -289,5 +290,23 @@ describe("설치된 글꼴 목록 명령 계약 (#6603)", () => {
     expect(prodCode).not.toContain("kCTFontURLAttribute");
     expect(prodCode).not.toContain("CFURL");
     expect(prodCode).not.toContain("std::fs");
+  });
+});
+
+describe("앱 아이콘 명령 계약 (#8158)", () => {
+  it("app-icon.json은 macOS 로컬 main 웹뷰에만 명령 셋을 연다", () => {
+    const cap = readShellJson("capabilities/app-icon.json") as WebviewCapability;
+    expect(cap.webviews).toEqual(["main"]);
+    expect(cap.windows).toBeUndefined();
+    expect(cap.platforms).toEqual(["macOS"]);
+    expect(cap.remote).toBeUndefined();
+    expect(permissionIds(cap)).toEqual(["allow-app-icon-read", "allow-app-icon-set", "allow-app-icon-undo"]);
+  });
+
+  it("화면이 고르는 이름과 차례가 셸이 아는 이름과 같다", () => {
+    const rust = readFileSync(fileURLToPath(new URL("src/app_icon.rs", desktopDir)), "utf8");
+    const body = /pub enum Icon \{([\s\S]*?)\n\}/.exec(rust)?.[1] ?? "";
+    const names = [...body.matchAll(/^ {4}([A-Z]\w*),$/gm)].map((hit) => hit[1].toLowerCase());
+    expect(names).toEqual([...CUSTOMIZE_MAP.appIcon.shape.options]);
   });
 });

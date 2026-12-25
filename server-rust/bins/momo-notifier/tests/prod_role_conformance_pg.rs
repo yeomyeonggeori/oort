@@ -4665,6 +4665,7 @@ async fn closing_a_stream_enqueues_its_candidate_as_every_role_that_writes_a_str
                         is_final: true,
                         outcome: None,
                         provisional: false,
+                        over_rest: false,
                     },
                     refs_policy,
                 )

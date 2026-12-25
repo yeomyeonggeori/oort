@@ -1190,7 +1190,8 @@ pub struct EditMessageRequest {
     /// Optional and additive: a request shaped like yesterday's still means
     /// exactly what it meant. Its presence is what selects
     /// `momo_messaging::stream_message_body_in_tx`, whose two visible departures
-    /// from a plain edit are that it stamps no `editedAtMs` and that a
+    /// from a plain edit are that it stamps no `editedAtMs` while the answer is
+    /// still growing (unless the server itself is writing it) and that a
     /// not-newer `rev` is a no-op.
     pub stream: Option<StreamEditRequest>,
 }
@@ -4027,6 +4028,102 @@ pub struct MainAgentResponse {
 pub struct SetMainAgentRequest {
     #[serde(deserialize_with = "Option::deserialize")]
     pub agent_member_id: Option<String>,
+}
+
+/// What a report names (ADR-0241 D1, #8175). A team expression has its own route.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModerationTarget {
+    pub kind: ModerationTargetKind,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModerationTargetKind {
+    Message,
+    Member,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModerationReason {
+    Harassment,
+    Sexual,
+    Spam,
+    Violence,
+    Privacy,
+    Other,
+}
+
+impl ModerationReason {
+    /// The word `file_report` takes, which is the word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ModerationReason::Harassment => "harassment",
+            ModerationReason::Sexual => "sexual",
+            ModerationReason::Spam => "spam",
+            ModerationReason::Violence => "violence",
+            ModerationReason::Privacy => "privacy",
+            ModerationReason::Other => "other",
+        }
+    }
+}
+
+/// `POST …/moderation/reports/check`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModerationCheckRequest {
+    pub target: ModerationTarget,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationCheckResponse {
+    pub name_hidden: bool,
+}
+
+/// `POST …/moderation/reports`. No `Debug`: nothing may print who said what about whom.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModerationReportRequest {
+    pub target: ModerationTarget,
+    pub reason: ModerationReason,
+    pub note: Option<String>,
+}
+
+/// `operatorContactUrl` comes with `sent: false` when the server has one.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationReportResponse {
+    pub sent: bool,
+    pub name_hidden: bool,
+    pub note_dropped: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator_contact_url: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct MyModerationTarget {
+    pub kind: &'static str,
+    pub id: String,
+}
+
+/// One line of 「내가 한 신고」, without the reason and the note.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyModerationReport {
+    pub target: MyModerationTarget,
+    pub reported_at_ms: i64,
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator_contact_url: Option<String>,
+}
+
+/// `GET …/moderation/reports/mine`.
+#[derive(Serialize)]
+pub struct MyModerationReportsResponse {
+    pub reports: Vec<MyModerationReport>,
 }
 
 /// `GET/PUT …/members/me/sidebar-prefs` response (ADR-0177 D3).

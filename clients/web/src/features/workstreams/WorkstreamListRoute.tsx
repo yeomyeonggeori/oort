@@ -216,7 +216,7 @@ export function WorkstreamListRoute() {
           <div className="min-w-0 break-keep">
             <div className="flex min-w-0 items-center gap-2">
               <SidebarDrawerToggle />
-              <h1 className="text-body font-semibold text-ink">작업 흐름</h1>
+              <h1 className="text-title font-semibold text-ink">작업 흐름</h1>
             </div>
             <p className="break-words text-meta text-ink-muted">
               목표 하나와 그 목표를 실행한 사람들. 멈춘 목표는 같은 채널 멤버가

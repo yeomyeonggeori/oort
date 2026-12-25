@@ -13,11 +13,8 @@ import type {
 import { mentionAnnotation } from "@momo/core/features/ai/aiMention";
 import { nameMatchTier } from "@momo/core/features/channels/nameSearch";
 import { compareChannelNames } from "@momo/core/features/channels/nameCollation";
-import {
-  aliasHint,
-  matchedAlias,
-  preferredMentionName,
-} from "@momo/core/features/routing/helperAliases";
+import { aliasHint, preferredMentionName } from "@momo/core/features/routing/helperAliases";
+import { MENTION_CANDIDATE_LIMIT, matchMentionMembers } from "@momo/core/features/routing/mentionCandidates";
 import { slashCandidates } from "@momo/core/features/commands/slash";
 
 // =============================================================================
@@ -152,7 +149,7 @@ export function composerTriggerSpec(kind: ComposerTriggerKind): ComposerTriggerS
 }
 
 /** 멘션과 같은 상한을 셋이 함께 쓴다. 목록 하나가 화면을 덮지 않는 길이. */
-export const COMPOSER_CANDIDATE_LIMIT = 6;
+export const COMPOSER_CANDIDATE_LIMIT = MENTION_CANDIDATE_LIMIT;
 
 export interface ComposerTriggerQuery {
   kind: ComposerTriggerKind;
@@ -349,31 +346,8 @@ export interface ComposerCommandPayload {
   matched: number;
 }
 
-/**
- * 활성 멤버를 핸들·표시 이름 부분일치로 좁힌다. #1930 이전 규칙 그대로이고, 서버가 별칭을
- * 보내면(ADR-0201 v2 H2) 별칭도 맞춘다: `@오르`·`@oo`·`@cla`가 도우미를 찾는다.
- *
- * 별칭이 맞춘 멤버는 **앞으로** 온다. 별칭은 그 이름으로 부르라고 서버가 등록한 것이라
- * `@oort`를 치는 사람이 찾는 것은 핸들에 우연히 `oo`가 든 사람이 아니라 도우미다.
- */
-export function matchMembers(
-  members: RosterMember[],
-  query: string,
-  limit = COMPOSER_CANDIDATE_LIMIT
-): RosterMember[] {
-  const needle = query.trim().toLowerCase();
-  const active = members.filter((member) => member.status === "active");
-  if (!needle) return active.slice(0, limit);
-  const byAlias = active.filter((member) => matchedAlias(member, needle) !== null);
-  const aliased = new Set(byAlias.map((member) => member.id));
-  const byName = active.filter(
-    (member) =>
-      !aliased.has(member.id) &&
-      (member.handle.toLowerCase().includes(needle) ||
-        member.displayName.toLowerCase().includes(needle))
-  );
-  return [...byAlias, ...byName].slice(0, limit);
-}
+/** 멘션 후보를 고르는 규칙은 폰과 함께 쓴다(코어 `mentionCandidates`). */
+export const matchMembers = matchMentionMembers;
 
 /**
  * 내가 든 채널 목록을 이름 부분일치로 좁힌다. 멘션과 같은 자다.

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { loadMessageCatalog } from "../i18n";
-import { COMMAND_SUGGEST_PROP_KEY, appearanceSuggestionEnvelope, commandSuggestCard } from "../features/timeline/commandSuggest";
+import { COMMAND_SUGGEST_PROP_KEY, appearanceSuggestionEnvelope, commandSuggestCard, type AppearanceChangeCommandId } from "../features/timeline/commandSuggest";
 import { makeDirectory } from "../features/workspace/directory";
 import type { Message, RosterMember } from "../lib/api";
-import { DEFAULT_APPEARANCE, type AppearanceV2 } from "./appearance";
-import { APPEARANCE_CHANGE_TITLE_KEYS, evaluateAppearanceSuggestion, sampleFillStops, type AppearanceSuggestContext } from "./appearanceSuggestModel";
+import { DEFAULT_APPEARANCE, appearanceValues, changeAppearance, type AppearanceV2, type WebAppearance } from "./appearance";
+import { APPEARANCE_CHANGE_TITLE_KEYS, appearanceSuggestionPatch, evaluateAppearanceSuggestion, sampleFillStops, type AppearanceSuggestContext } from "./appearanceSuggestModel";
+import { schemeForThemePick } from "./themeGallery";
+import type { ThemeRef } from "./themeResolve";
 import { THEMES } from "./themes";
 
 const HUMAN = "019f9a01-0000-7000-8000-000000000101", OTHER = "019f9a01-0000-7000-8000-000000000102", AGENT = "019f9a01-0000-7000-8000-000000000401";
@@ -123,6 +125,67 @@ describe("꾸미기 제안 카드 ① — 봉투·값·대상 판정 (#7814)", (
       }
       // 새벽하늘 라이트에서는 통과하는 어두운 색(#112233)이 실제 다크 토큰에서는 거절됨을 함께 검증한다.
       expect(run("appearance.buttonColor", { button: "primary", color: "#112233" }, d, HUMAN, ctx)).toMatchObject({ canApply: false, blockedReason: "unreachable" });
+    }
+  });
+});
+
+describe("제안을 모양 기록에 얹는 값 (#8095, ADR-0186 C10-3 4 · 9)", () => {
+  const lookup = (ref: string) => (ref === "catalog:nord" ? (["dark"] as const) : (["light", "dark"] as const));
+  const saved: Record<string, WebAppearance> = {
+    기본: { ...DEFAULT_APPEARANCE },
+    "내 테마 + 직접 고른 색": { ...DEFAULT_APPEARANCE, theme: "user:mine" as ThemeRef, scheme: "light", signal: { custom: "#123456" }, fontSize: "larger", overrides: { light: { band: "#AABBCC" } } },
+    "대화 뒤 배경 + 유리": { ...DEFAULT_APPEARANCE, wallpaper: { kind: "solid", id: "rose", behindConversation: true }, glass: { on: true, opacity: 80 } },
+    "줄 보기 말풍선": { ...DEFAULT_APPEARANCE, bubble: { mine: { bg: "#112233" }, layout: "row" }, density: "compact" },
+  };
+  const cases: readonly [AppearanceChangeCommandId, Record<string, unknown>, readonly string[]][] = [
+    ["appearance.theme", { theme: "graphite" }, ["theme"]],
+    ["appearance.theme", { theme: "catalog:nord" }, ["theme", "scheme"]],
+    ["appearance.scheme", { scheme: "dark" }, ["scheme"]],
+    ["appearance.accent", { accent: "seongun" }, ["signal"]],
+    ["appearance.accent", { accent: "dawn" }, ["signal"]],
+    ["appearance.display", { fontSize: "smaller", density: "spacious", threadLayout: "focus" }, ["fontSize", "density", "threadLayout"]],
+    ["appearance.display", { fontSize: "default" }, ["fontSize"]],
+    ["appearance.wallpaper", { wallpaper: "slate" }, ["wallpaper"]],
+    ["appearance.wallpaper", { wallpaper: "saebyeok" }, ["wallpaper"]],
+    ["appearance.wallpaper", { wallpaper: "none" }, ["wallpaper"]],
+  ];
+
+  it("얹은 뒤 다시 판정하면 이미 쓰는 값이고, 카드가 말한 칸만 바뀐다", () => {
+    for (const [name, before] of Object.entries(saved)) for (const [cmd, args, fields] of cases) {
+      const where = `${name}:${cmd}:${JSON.stringify(args)}`;
+      const judge = (device: WebAppearance) => evaluateAppearanceSuggestion({ commandId: cmd, args, forMemberId: HUMAN }, HUMAN, device, { systemMode: "light", tokens: THEMES.dawnsky.light, modesLookup: lookup as never });
+      const model = judge(before);
+      if (model?.kind !== "change") throw new Error(where);
+      const patch = appearanceSuggestionPatch(model, before);
+      expect(patch, where).not.toBeNull();
+      const after = changeAppearance(before, patch!, "agent-card", 1);
+      expect(judge(after), where).toMatchObject({ alreadyApplied: true });
+      const was = appearanceValues(before), now = appearanceValues(after);
+      const touched = Object.keys({ ...was, ...now }).filter((k) => JSON.stringify(was[k as "theme"]) !== JSON.stringify(now[k as "theme"]));
+      expect(touched.filter((k) => !fields.includes(k)), where).toEqual([]);
+      expect(after.bubble, where).toEqual(before.bubble);
+      expect(after.glass, where).toEqual(before.glass);
+      if (after.wallpaper && before.wallpaper) expect(after.wallpaper.behindConversation, where).toBe(true);
+    }
+  });
+
+  it("「시스템」으로 옮기느라 테마가 따라 바뀌면 그 테마까지, 한 모드 테마는 색 모드까지 함께 얹는다", () => {
+    const nord: WebAppearance = { ...DEFAULT_APPEARANCE, theme: "catalog:nord", scheme: "dark" };
+    const toSystem = evaluateAppearanceSuggestion({ commandId: "appearance.scheme", args: { scheme: "system" }, forMemberId: HUMAN }, HUMAN, nord, { systemMode: "light", modesLookup: lookup as never });
+    expect(toSystem?.kind === "change" && toSystem.sideEffects).toEqual([{ kind: "theme", to: "dawnsky" }]);
+    expect(toSystem?.kind === "change" && appearanceSuggestionPatch(toSystem, nord)).toEqual({ scheme: "system", theme: "dawnsky" });
+    const toNord = evaluateAppearanceSuggestion({ commandId: "appearance.theme", args: { theme: "catalog:nord" }, forMemberId: HUMAN }, HUMAN, DEFAULT_APPEARANCE, { systemMode: "light", modesLookup: lookup as never });
+    expect(toNord?.kind === "change" && appearanceSuggestionPatch(toNord, DEFAULT_APPEARANCE)).toEqual({ theme: "catalog:nord", scheme: schemeForThemePick("system", "catalog:nord", lookup as never).scheme });
+  });
+
+  it("웹이 저장하거나 그릴 자리가 없는 값이 한 칸이라도 있으면 묶음 전체가 null이다", () => {
+    for (const [cmd, args] of [
+      ["appearance.buttonColor", { button: "primary", color: "#112233" }], ["appearance.buttonShape", { shape: "square" }], ["appearance.buttonShape", { radius: 4 }],
+      ["appearance.bubble", { bubbleMine: "#1A3A5C" }], ["appearance.bubble", { bubbleCorner: "round" }],
+      ["appearance.wallpaper", { wallpaper: "linear:#112233:#445566:right" }], ["appearance.wallpaper", { wallpaper: `attachment:${HUMAN}` }],
+    ] as const) {
+      const model = evaluateAppearanceSuggestion({ commandId: cmd, args, forMemberId: HUMAN }, HUMAN, DEFAULT_APPEARANCE, { systemMode: "light", tokens: THEMES.dawnsky.light });
+      expect(model?.kind === "change" && appearanceSuggestionPatch(model, DEFAULT_APPEARANCE), `${cmd}:${JSON.stringify(args)}`).toBeNull();
     }
   });
 });

@@ -59,6 +59,7 @@
 
 /* ── 머리 ── */
 .work-head-row {
+  container: work-head / inline-size;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -231,15 +232,15 @@
   }
 }
 @container work-home (width < 600px) {
-  .project-rows,
-  .project-rows[data-flows] {
-    grid-template-columns: minmax(0, 1fr);
+  /* 줄마다 제 칸을 나눈다. 바깥도 격자면 WebKit이 폭이 줄 때 줄의 높이를 다시 재지 않는다(.work-asks와 같다). */
+  .project-rows {
+    display: flex;
+    flex-direction: column;
   }
+  /* 수와 날짜가 한 줄에 다 못 서는 언어에서는 날짜가 다음 줄로 내려간다. 겹치지 않는다. */
   .project-row {
-    grid-template-columns: repeat(2, auto) minmax(0, 1fr);
-    .project-rows[data-flows] > & {
-      grid-template-columns: repeat(3, auto) minmax(0, 1fr);
-    }
+    display: flex;
+    flex-wrap: wrap;
     gap: 10px 14px;
     padding: 14px;
     &[data-head] {
@@ -247,11 +248,13 @@
     }
     &[data-head] + .project-row {
       border-block-start: 0;
+      border-start-start-radius: var(--radius-2xl);
+      border-start-end-radius: var(--radius-2xl);
     }
   }
   .project-name,
   .project-milestones {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
   }
   .project-milestones:empty {
     display: none;
@@ -272,8 +275,7 @@
     font-weight: 450;
   }
   .project-date {
-    grid-column: -2;
-    justify-self: end;
+    margin-inline-start: auto;
     padding-inline-start: 0;
     & > span {
       display: none;
@@ -627,6 +629,12 @@
   padding: var(--spacing-1) var(--spacing-2);
   border-radius: var(--radius-md);
 }
+/* 자리가 모자라면 얼굴이 먼저 물러난다. 어느 프로젝트인지와 ⋯(설정과 보관으로 가는 길)는 끝까지 남고, 팀은 바로 아래 탭으로도 간다. */
+@container work-head (width < 480px) {
+  .project-faces {
+    display: none;
+  }
+}
 .work-ground:has(> .project-team) {
   container: project-team / inline-size;
 }
@@ -774,6 +782,10 @@
   & legend {
     margin-block-end: 6px;
   }
+}
+/* 값이 두 자리라 칸을 폼의 폭만큼 늘리지 않는다. */
+.project-active-limit {
+  inline-size: 88px;
 }
 .project-tiles {
   display: grid;
@@ -1018,6 +1030,62 @@
     margin-block: -4px;
     margin-inline-start: auto;
   }
+  /* 도구가 남긴 줄은 상태 줄 아래 한 단이다. 줄이 있는 상자만 접힌다. */
+  &:has(> .work-report) {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    & > span {
+      flex: 1;
+      min-inline-size: 0;
+    }
+  }
+}
+
+/* ── 도구가 남긴 줄 ── */
+.work-report {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+  &:not(:first-child) {
+    padding-block-start: 10px;
+    border-block-start: 1px solid var(--line);
+  }
+}
+.work-report-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  & > .work-detail-words {
+    min-inline-size: 0;
+  }
+  & > button {
+    flex: none;
+    margin-block: -4px;
+    margin-inline-end: -6px;
+    /* 손가락 크기로 커져도 점은 첫 줄 높이에, 시각은 제 글 바로 아래에 선다. */
+    @media (width < 600px) {
+      margin-block: -12px;
+      margin-inline-end: -14px;
+    }
+  }
+}
+.work-report-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.work-report-fold {
+  justify-self: start;
+  gap: var(--spacing-1);
+  margin-inline-start: calc(-1 * var(--spacing-2));
+  padding-inline: var(--spacing-2);
+  color: var(--ink-muted);
+}
+.work-report-earlier {
+  display: grid;
+  gap: 10px;
 }
 @container work-beside (width < 1000px) {
   .work-detail,
@@ -1112,6 +1180,12 @@
     line-height: var(--text-body--line-height);
     font-weight: 650;
     word-break: keep-all;
+  }
+  /* 되돌린 까닭 */
+  & > p {
+    color: var(--ink);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   & > footer {
     display: flex;
@@ -1374,8 +1448,10 @@
   }
 }
 @container work-home (width < 600px) {
+  /* 여기서는 줄마다 제 칸을 나눈다. 바깥도 격자면 WebKit이 폭이 줄 때 줄의 높이를 다시 재지 않아 글이 다음 줄과 겹친다. */
   .work-asks {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
   }
   .work-ask {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1410,9 +1486,101 @@
   .work-return {
     grid-column: 1 / -1;
   }
-  /* 넘긴 에이전트가 없으면 얼굴도 없다. 제목이 왼쪽 끝에서 시작한다. */
+  /* 누가 넘겼는지 모르면 얼굴도 없다. 제목이 왼쪽 끝에서 시작한다. */
   .work-ask:not(:has(> .member-faces)) {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  /* 칸이 좁아 한 줄로는 제목이 다 잘린다. */
+  .work-ask-name > b.truncate {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+
+/* 나에게 온 업무의 줄(시안 A). 꼬리표는 오른쪽 위, 단추는 오른쪽 아래이고 까닭은 그 왼쪽에 선다. */
+.work-arrival-why {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 6px;
+  margin-block-start: 2px;
+  & > svg {
+    inline-size: 14px;
+    block-size: 14px;
+    margin-block-start: 3px;
+    color: var(--warn);
+  }
+  & > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+}
+.work-ask-name > .work-arrival-why {
+  color: var(--ink);
+}
+/* 영어는 상태 한 줄도 단추 왼쪽에 다 못 선다. 줄이지 않고 내린다. */
+.work-arrival > .work-ask-name > span.truncate {
+  white-space: normal;
+}
+.work-arrival-note {
+  word-break: keep-all;
+}
+.work-ask-name > .work-arrival-note.text-danger {
+  color: var(--danger);
+}
+.work-arrival-taken {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ok);
+  font-weight: 600;
+  & > svg {
+    flex: none;
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+@container work-home (width < 600px) {
+  .work-ask.work-arrival {
+    grid-template-rows: auto 1fr;
+    row-gap: 5px;
+    padding-block: 13px;
+    /* 받아서 단추가 빠져도 줄의 높이는 그대로다. */
+    &[data-settled] {
+      grid-template-rows: auto minmax(var(--spacing-control), 1fr);
+      @media (width < 600px) {
+        grid-template-rows: auto minmax(var(--tap-target), 1fr);
+      }
+    }
+    & > .member-faces {
+      grid-area: 1 / 1 / 3;
+      align-self: start;
+      margin-block-start: 5px;
+    }
+    & > .work-ask-name {
+      grid-row: 1 / 3;
+      align-self: start;
+    }
+    & > .work-tag {
+      grid-row: 1;
+      justify-self: end;
+    }
+    & > .work-decide {
+      grid-row: 2;
+      grid-column: -2 / -1;
+      align-self: end;
+      /* 단추가 둘이면 까닭 옆에 설 자리가 없다. 확인할 차례처럼 아래 한 줄을 다 쓴다. */
+      &[data-low] {
+        grid-row: 3;
+        grid-column: 1 / -1;
+        margin-block-start: 5px;
+      }
+    }
   }
 }
 

@@ -898,6 +898,18 @@ export const catalog: MessageCatalog = {
       "value": "You can only invite to public channels shown in Browse."
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "Review"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "Could not check right now. Try again."
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -967,7 +979,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.correct": [
     {
       "type": 0,
-      "value": "It is right"
+      "value": "Yes, that's it"
     }
   ],
   "hostedAgents.invite.enteredAt": [
@@ -986,6 +998,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "Joined from your invite"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1097,7 +1115,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "Any agent that uses MCP"
+      "value": "Any agent that uses MCP, such as Claude Code or Codex CLI"
     }
   ],
   "hostedAgents.invite.joining": [
@@ -1177,7 +1195,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ". Follow the instructions at the address below to join, then say hello in #"
+      "value": ". Follow the instructions at the address below to join, say hello in #"
     },
     {
       "type": 1,
@@ -1185,7 +1203,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " in one line."
+      "value": " in one line, and then keep answering whenever someone calls you in oort until someone tells you to stop."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1213,7 +1231,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.reusedBody": [
     {
       "type": 0,
-      "value": "The second use was blocked. Check that the "
+      "value": "The second use was blocked. Is "
     },
     {
       "type": 1,
@@ -1221,7 +1239,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " that joined first is the right one."
+      "value": ", who joined first, the one you invited?"
     },
     {
       "type": 5,

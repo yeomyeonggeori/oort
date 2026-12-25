@@ -2108,7 +2108,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 
 틀린 코드는 감사 줄을 만들지 않는다(자격 없는 요청이 표를 키우지 못한다). 서버 기록에는 길의 꼴만 남기고 본문을 남기지 않는다.
 
-**가리는 자리.** 지금 가리는 곳마다 아는 봉투가 다르고, 아예 모르는 곳도 있다. 초대가 열리면 새 접두 둘뿐 아니라 **만료 없는 정식 자격**도 이 자리들을 지난다. 같은 PR에서 아래에 모두 더하고, 가리는 꼴은 접두를 하나씩 적지 않고 `momo_<이름>_v<숫자>.` 전체로 한다. Rust 자리들은 `momo-wire`의 `oort_envelope` 하나를 함께 쓴다. `projection.rs`는 `redact.rs`를 거쳐 가려진다. 아래 둘째 칸은 이 결정 때(`da08658de`)의 사실이고, `#8079`가 모두 봉투 꼴로 바꿨다. 마지막 줄은 `#8079`의 보안 검수에서 찾은 자리로, `#8153`이 바꿨다. TypeScript라 같은 판정을 `packages/momo-core/src/lib/oortEnvelope.ts`에 따로 두고, 시험이 Rust 파일의 사례로 견준다.
+**가리는 자리.** 지금 가리는 곳마다 아는 봉투가 다르고, 아예 모르는 곳도 있다. 초대가 열리면 새 접두 둘뿐 아니라 **만료 없는 정식 자격**도 이 자리들을 지난다. 같은 PR에서 아래에 모두 더하고, 가리는 꼴은 접두를 하나씩 적지 않고 `momo_<이름>_v<숫자>.` 전체로 한다. Rust 자리들은 `momo-wire`의 `oort_envelope` 하나를 함께 쓴다. `projection.rs`는 `redact.rs`를 거쳐 가려진다. 아래 둘째 칸은 이 결정 때(`da08658de`)의 사실이고, `#8079`가 모두 봉투 꼴로 바꿨다. 마지막 두 줄은 `#8079`의 보안 검수와 그 뒤에 찾은 자리로, `#8153`이 바꿨다. TypeScript라 같은 판정을 `packages/momo-core/src/lib/oortEnvelope.ts`에 따로 두고, 시험이 Rust 파일의 사례로 견준다.
 
 | 자리 | 결정 때 알던 oort 봉투 |
 |---|---|
@@ -2119,6 +2119,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | `server-rust/crates/momo-agent/src/memory_sensitive.rs` | 없음 |
 | `server-rust/crates/momo-webhook/src/raw_json.rs` | 웹훅 셋과 개발자 연결뿐 |
 | `packages/momo-core/src/features/workbench/agentPane.ts`(데스크탑 작업 창) | 없음 |
+| `packages/momo-core/src/features/notifications/model.ts`(데스크탑 · 웹 알림 배너) | 없음 |
 
 **대화에 붙인 초대(2026-12-24, `#8079`).** 위 자리들은 기록과 중계다. 사람이 초대 글을 oort 대화에 붙이면 코드가 **그 글의 사본**(미리보기 · 인용 · 검색 · 알림 글 · 바깥으로 나가는 글)으로도 퍼진다. 사람 초대 링크를 「[초대 링크]」로 바꾸는 가리기(`momo_wire::invite_link::mask_links`)가 oort 봉투도 알게 하고, 글의 사본을 주는 자리는 모두 이 함수 하나를 지난다. 주소에 붙은 꼴 · 코드만 · 문장 부호가 붙은 꼴 · 백분율로 바꿔 쓴 꼴이 다 걸리고, 잘라 보이는 자리는 **자르기 전에** 가린다.
 

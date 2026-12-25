@@ -329,12 +329,6 @@ export const catalog: MessageCatalog = {
       "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요."
     }
   ],
-  "inbox.empty.allDetail": [
-    {
-      "type": 0,
-      "value": "DM, 나를 부른 멘션, 내 글에 단 답글, 허락이 필요한 일이 생기면 여기 모여요."
-    }
-  ],
   "inbox.empty.allHeadline": [
     {
       "type": 0,
@@ -407,12 +401,6 @@ export const catalog: MessageCatalog = {
       "value": "누군가 나를 부르면 중요한 것만 여기 모여요."
     }
   ],
-  "inbox.empty.phoneTaskHeadline": [
-    {
-      "type": 0,
-      "value": "지금 결정할 일이 없어요. 조용한 게 정상이에요."
-    }
-  ],
   "inbox.empty.replyDetail": [
     {
       "type": 0,
@@ -423,12 +411,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 글에 달린 답글이 없어요."
-    }
-  ],
-  "inbox.empty.taskDetail": [
-    {
-      "type": 0,
-      "value": "에이전트가 사람의 승인을 기다릴 때만 여기 쌓여요."
     }
   ],
   "inbox.empty.taskHeadline": [

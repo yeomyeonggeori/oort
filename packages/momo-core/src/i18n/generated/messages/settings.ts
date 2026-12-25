@@ -331,6 +331,14 @@ export const messageKeys = [
   "settings.appearanceD.fontSizeSmaller",
   "settings.appearanceD.linkPreviewLabel",
   "settings.appearanceD.linkPreviewLegend",
+  "settings.appIcon.clear",
+  "settings.appIcon.dark",
+  "settings.appIcon.failed",
+  "settings.appIcon.light",
+  "settings.appIcon.night",
+  "settings.appIcon.ring",
+  "settings.appIcon.ring2",
+  "settings.appIcon.title",
   "settings.avatar.change",
   "settings.avatar.changeAria",
   "settings.avatar.changed",
@@ -589,6 +597,7 @@ export const messageKeys = [
   "settings.devAccess.revokeAction",
   "settings.devAccess.revoking",
   "settings.devAccess.rosterLoading",
+  "settings.devAccess.sayNext",
   "settings.devAccess.secretValueLabel",
   "settings.deviceKeys.bindDelivered",
   "settings.deviceKeys.bindHostOff",
@@ -2191,6 +2200,14 @@ export const argumentSpecs = {
   "settings.appearanceD.fontSizeSmaller": {},
   "settings.appearanceD.linkPreviewLabel": {},
   "settings.appearanceD.linkPreviewLegend": {},
+  "settings.appIcon.clear": {},
+  "settings.appIcon.dark": {},
+  "settings.appIcon.failed": {},
+  "settings.appIcon.light": {},
+  "settings.appIcon.night": {},
+  "settings.appIcon.ring": {},
+  "settings.appIcon.ring2": {},
+  "settings.appIcon.title": {},
   "settings.avatar.change": {},
   "settings.avatar.changeAria": {},
   "settings.avatar.changed": {},
@@ -2489,6 +2506,7 @@ export const argumentSpecs = {
   "settings.devAccess.revokeAction": {},
   "settings.devAccess.revoking": {},
   "settings.devAccess.rosterLoading": {},
+  "settings.devAccess.sayNext": {},
   "settings.devAccess.secretValueLabel": {},
   "settings.deviceKeys.bindDelivered": {},
   "settings.deviceKeys.bindHostOff": {},
@@ -4270,6 +4288,14 @@ export interface MessageArgs {
   "settings.appearanceD.fontSizeSmaller": Record<string, never>;
   "settings.appearanceD.linkPreviewLabel": Record<string, never>;
   "settings.appearanceD.linkPreviewLegend": Record<string, never>;
+  "settings.appIcon.clear": Record<string, never>;
+  "settings.appIcon.dark": Record<string, never>;
+  "settings.appIcon.failed": Record<string, never>;
+  "settings.appIcon.light": Record<string, never>;
+  "settings.appIcon.night": Record<string, never>;
+  "settings.appIcon.ring": Record<string, never>;
+  "settings.appIcon.ring2": Record<string, never>;
+  "settings.appIcon.title": Record<string, never>;
   "settings.avatar.change": Record<string, never>;
   "settings.avatar.changeAria": Record<string, never>;
   "settings.avatar.changed": Record<string, never>;
@@ -4528,6 +4554,7 @@ export interface MessageArgs {
   "settings.devAccess.revokeAction": Record<string, never>;
   "settings.devAccess.revoking": Record<string, never>;
   "settings.devAccess.rosterLoading": Record<string, never>;
+  "settings.devAccess.sayNext": Record<string, never>;
   "settings.devAccess.secretValueLabel": Record<string, never>;
   "settings.deviceKeys.bindDelivered": Record<string, never>;
   "settings.deviceKeys.bindHostOff": Record<string, never>;

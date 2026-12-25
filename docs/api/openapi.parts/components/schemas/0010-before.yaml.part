@@ -8888,6 +8888,85 @@
       required: [agentMemberId]
       properties:
         agentMemberId: {type: string, format: uuid, nullable: true, description: 'Null: the workspace''s default.'}
+    ModerationReportTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind: {type: string, enum: [message, member]}
+        id: {type: string, format: uuid}
+    CheckModerationReportRequest:
+      type: object
+      additionalProperties: false
+      required: [target]
+      properties:
+        target: {$ref: "#/components/schemas/ModerationReportTarget"}
+    CheckModerationReportResponse:
+      type: object
+      additionalProperties: false
+      required: [nameHidden]
+      properties:
+        nameHidden:
+          type: boolean
+          description: Nobody would see the caller's name, and a note would not be kept.
+    CreateModerationReportRequest:
+      type: object
+      additionalProperties: false
+      required: [target, reason]
+      properties:
+        target: {$ref: "#/components/schemas/ModerationReportTarget"}
+        reason: {type: string, enum: [harassment, sexual, spam, violence, privacy, other]}
+        note:
+          type: string
+          maxLength: 500
+          description: One line, with the reason `other` only. A blank one is none.
+    CreateModerationReportResponse:
+      type: object
+      additionalProperties: false
+      required: [sent, nameHidden, noteDropped]
+      properties:
+        sent: {type: boolean}
+        nameHidden: {type: boolean}
+        noteDropped:
+          type: boolean
+          description: A note came along and was not kept, because it could give the hidden name away.
+        operatorContactUrl:
+          type: string
+          description: >
+            Where to reach the operator of this server, an `https:` or `mailto:` address. Only with `sent: false`,
+            and omitted when the operator set none.
+    MyModerationReport:
+      type: object
+      additionalProperties: false
+      required: [target, reportedAtMs, state]
+      properties:
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          properties:
+            kind: {type: string, enum: [message, member, expression]}
+            id: {type: string, format: uuid}
+        reportedAtMs: {type: integer, format: int64}
+        state:
+          type: string
+          enum: [received, handled, no_viewer, expired]
+          description: >
+            `handled`: an administrator finished it, without saying what they did. `no_viewer`: nobody may see it.
+            `expired`: nobody finished it in 180 days, counted from this report of the caller's own.
+        operatorContactUrl:
+          type: string
+          description: >
+            As in `CreateModerationReportResponse`. With `no_viewer`, with `expired`, and with `received` once a
+            day has passed since this report of the caller's own.
+    MyModerationReportsResponse:
+      type: object
+      additionalProperties: false
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          items: {$ref: "#/components/schemas/MyModerationReport"}
     PictureMakersResponse:
       type: object
       required: [agents]

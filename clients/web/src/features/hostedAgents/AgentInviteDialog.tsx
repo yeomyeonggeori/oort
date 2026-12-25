@@ -24,8 +24,11 @@ import {
   agentInviteStillMoving,
   canRenewAgentInvite,
   isAgentInviteSwitchedOff,
+  knownAgentInviteBlock,
   lostAgentInvite,
   nextAgentInviteDraft,
+  reinvitedAgentDraft,
+  renamedAgentInviteDraft,
   type AgentInvite,
   type AgentInviteDraft,
   type AgentInviteKind,
@@ -40,6 +43,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   type DialogFocusTarget,
@@ -62,6 +66,7 @@ import { copyWhenReady } from "@/lib/copyWhenReady";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { hostedListQueryKey } from "./hostedCredentialScope";
 import { useEvictHostedAgent } from "./useEvictHostedAgent";
+import { useAnswerInviteReuse } from "./useInviteNotices";
 
 // =============================================================================
 // 에이전트 초대 한 장 (시안 W2 · W3 가 · W5, ADR-0162 증보 18 AO-3, #8153).
@@ -111,6 +116,8 @@ export function AgentInviteDialog({
   onFallback: (kind: AgentInviteKind) => void;
 }) {
   const busyRef = useRef(false);
+  /** 창이 답을 묻고 있다. 제목만으로는 물음이 전해지지 않아 본문을 창의 설명으로 잇는다. 그 밖의 장면은 제목이 곧 할 말이다. */
+  const [asking, setAsking] = useState(false);
   return (
     <Dialog
       open={launch !== null}
@@ -122,7 +129,7 @@ export function AgentInviteDialog({
       {launch !== null && (
         <DialogContent
           opener={opener ?? null}
-          aria-describedby={undefined}
+          {...(asking ? {} : { "aria-describedby": undefined })}
           // 이름은 이미 채워져 있다. 입력 칸을 골라 두지 않고 안전한 쪽(취소 · 닫기)에서 시작한다.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -130,7 +137,7 @@ export function AgentInviteDialog({
           }}
           data-testid="agent-invite-dialog"
         >
-          <AgentInvitePanel launch={launch} busyRef={busyRef} onClose={onClose} onFallback={onFallback} />
+          <AgentInvitePanel launch={launch} busyRef={busyRef} onAsking={setAsking} onClose={onClose} onFallback={onFallback} />
         </DialogContent>
       )}
     </Dialog>
@@ -140,11 +147,13 @@ export function AgentInviteDialog({
 function AgentInvitePanel({
   launch,
   busyRef,
+  onAsking,
   onClose,
   onFallback,
 }: {
   launch: AgentInviteLaunch;
   busyRef: { current: boolean };
+  onAsking: (asking: boolean) => void;
   onClose: () => void;
   onFallback: (kind: AgentInviteKind) => void;
 }) {
@@ -155,13 +164,15 @@ function AgentInvitePanel({
   const client = useQueryClient();
   const offline = useOffline();
   const { directory } = useDirectory(workspaceId);
-  const { groups } = useChannels(workspaceId);
+  const { groups, data: channelList } = useChannels(workspaceId);
 
   const [channel, setChannel] = useState<AgentInviteChannel>(launch.channel);
   const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
-  const [draft, setDraft] = useState<AgentInviteDraft | null>(() =>
-    launch.mode === "new" ? agentInviteSeed(launch.kind, formatMessage, directory.members) : null
+  /** 채워 준 이름과 핸들. 이름을 고쳤다 되돌리거나 이름에 쓸 글자가 없으면 이리로 돌아온다. */
+  const [seed, setSeed] = useState<AgentInviteDraft>(() =>
+    agentInviteSeed(launch.mode === "new" ? launch.kind : "generic", formatMessage, directory.members)
   );
+  const [draft, setDraft] = useState<AgentInviteDraft | null>(launch.mode === "new" ? seed : null);
   const [live, setLive] = useState<{ invite: AgentInvite; code: string | null } | null>(
     launch.mode === "open" ? { invite: launch.invite, code: null } : null
   );
@@ -175,6 +186,7 @@ function AgentInvitePanel({
   const [errorKey, setErrorKey] = useState<PlainMessageKey | null>(null);
   const [blockedKey, setBlockedKey] = useState<PlainMessageKey | null>(null);
   const { busy: evicting, evict } = useEvictHostedAgent();
+  const answerReuse = useAnswerInviteReuse();
   const busy = issuing || cancelling || evicting;
   useLayoutEffect(() => {
     busyRef.current = busy;
@@ -221,10 +233,30 @@ function AgentInvitePanel({
     if (invite.status === "entered") void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
   }, [client, invite?.id, invite?.status, workspaceId]);
 
+  // 들어오기 전에 두 번 쓰인 초대는 이미 닫혔다. 물을 것이 없으니 그 말을 본 것이 답이다.
+  const closedByReuse = invite?.status === "closed" && invite.closedReason === "reused_before_entry" ? invite.id : null;
+  useEffect(() => {
+    if (closedByReuse !== null) answerReuse({ inviteId: closedByReuse });
+  }, [answerReuse, closedByReuse]);
+
   const agent = memberFor(directory, invite?.agentMemberId);
   const kindName =
     kind === "hermes" ? "Hermes" : formatMessage(kind === "grok" ? "hostedAgents.quickAdd.guideGrokName" : "hostedAgents.quickAdd.guideGenericName");
   const name = agent?.displayName || issuedName || draft?.displayName.trim() || kindName;
+
+  // 서버가 말한 까닭이 먼저이고, 화면이 이미 아는 까닭(공개 목록 · 게스트)은 누르기 전에 선다.
+  const channelRow = groups.channels.find((row) => uuidEq(row.id, channel.id));
+  const known = knownAgentInviteBlock(channelRow, directory.members);
+  // 채널 목록에는 내가 들어 있는 채널만 온다. 다 읽었는데 없으면 밖에 있거나(채널 밖 소유자의 「내보내고 새로 초대」) 보관된 채널이다.
+  const notMine = channelList !== undefined && channelList.every((row) => !uuidEq(row.id, channel.id));
+  const seatedThere = memberFor(directory, viewerId)?.channelIds.some((id) => uuidEq(id, channel.id)) === true;
+  const blocked =
+    blockedKey ??
+    (known !== null
+      ? agentInviteChannelReasonKey(known)
+      : notMine
+        ? seatedThere ? "hostedAgents.invite.channelNotEligible" : "hostedAgents.invite.notInChannel"
+        : null);
 
   // ---- 만들기 · 새로 복사 ----
   // 앞서 알던 초대. 답을 잃은 뒤 새로 생긴 것이 내 것인지는 이것으로만 가른다.
@@ -304,7 +336,7 @@ function AgentInvitePanel({
   };
 
   const onCreate = () => {
-    if (draft === null || blockedKey !== null || draft.displayName.trim() === "") return;
+    if (draft === null || blocked !== null || draft.displayName.trim() === "") return;
     issue(
       () => create({ ...draft, displayName: draft.displayName.trim() }),
       (answer) => {
@@ -375,10 +407,13 @@ function AgentInvitePanel({
       setErrorKey("hostedAgents.invite.evictFailed");
       return;
     }
-    const seed = agentInviteSeed("generic", formatMessage, directory.members);
+    answerReuse({ inviteId: invite.id });
+    const next =
+      agent === null ? agentInviteSeed("generic", formatMessage, directory.members) : reinvitedAgentDraft(agent, directory.members);
     setKind("generic");
     setReinvited(agent?.displayName ?? null);
-    setDraft(agent === null ? seed : nextAgentInviteDraft({ displayName: agent.displayName, handle: agent.handle }));
+    setSeed(next);
+    setDraft(next);
     setLive(null);
     setCopyFailed(false);
   };
@@ -392,6 +427,10 @@ function AgentInvitePanel({
     shownView.current = view;
     lastButton.current?.focus({ preventScroll: true });
   }, [view]);
+  useLayoutEffect(() => {
+    onAsking(view === "reused");
+    return () => onAsking(false);
+  }, [onAsking, view]);
 
   const error = errorKey !== null && (
     <p className="break-keep text-meta text-danger" role="alert" data-testid="agent-invite-error">
@@ -433,7 +472,7 @@ function AgentInvitePanel({
               aria-describedby="agent-invite-handle"
               onChange={(event) => {
                 setErrorKey(null);
-                setDraft({ ...draft, displayName: event.target.value });
+                setDraft(renamedAgentInviteDraft(seed, event.target.value, directory.members));
               }}
               data-testid="agent-invite-name"
             />
@@ -444,7 +483,10 @@ function AgentInvitePanel({
           <div className="divide-y divide-line overflow-hidden rounded-lg bg-sheet">
             <Fact
               icon={
-                groups.channels.find((row) => uuidEq(row.id, channel.id))?.kind === "private" ? (
+                notMine ? (
+                  // 이름을 모르는 채널이다. `#`을 붙이면 「채널」이 이름처럼 보인다.
+                  <CircleAlert aria-hidden="true" className="size-4" />
+                ) : channelRow?.kind === "private" ? (
                   <Lock aria-hidden="true" className="size-4" />
                 ) : (
                   <Hash aria-hidden="true" className="size-4" />
@@ -498,10 +540,10 @@ function AgentInvitePanel({
               testId="agent-invite-reads"
             />
           </div>
-          {blockedKey !== null && (
+          {blocked !== null && (
             <div className="flex flex-wrap items-center gap-2" role="alert" data-testid="agent-invite-blocked">
               <p id="agent-invite-blocked" className="min-w-0 flex-1 break-keep text-meta text-danger">
-                {formatMessage(blockedKey)}
+                {formatMessage(blocked)}
               </p>
               <Button type="button" size="sm" variant="secondary" onClick={() => onFallback(kind)} data-testid="agent-invite-other-way">
                 {formatMessage("hostedAgents.invite.otherWay")}
@@ -520,8 +562,8 @@ function AgentInvitePanel({
           <ActionButton
             ref={lastButton}
             busy={issuing}
-            locked={offline || nameEmpty || blockedKey !== null}
-            aria-describedby={blockedKey !== null ? "agent-invite-blocked" : undefined}
+            locked={offline || nameEmpty || blocked !== null}
+            aria-describedby={blocked !== null ? "agent-invite-blocked" : undefined}
             onClick={onCreate}
             data-testid="agent-invite-copy"
           >
@@ -541,7 +583,7 @@ function AgentInvitePanel({
       {formatMessage("hostedAgents.invite.newCopy")}
     </ActionButton>
   );
-  const enteredCard = (
+  const agentCard = (detail: string | undefined, testId: string) => (
     <div className="overflow-hidden rounded-lg bg-sheet">
       <Fact
         icon={
@@ -550,14 +592,16 @@ function AgentInvitePanel({
           </span>
         }
         title={name}
-        detail={
-          agent && invite.enteredAtMs !== undefined
-            ? formatMessage("hostedAgents.invite.enteredAt", { handle: agent.handle, time: formatTime(invite.enteredAtMs) })
-            : undefined
-        }
-        testId="agent-invite-entered"
+        detail={detail}
+        testId={testId}
       />
     </div>
+  );
+  const enteredCard = agentCard(
+    agent && invite.enteredAtMs !== undefined
+      ? formatMessage("hostedAgents.invite.enteredAt", { handle: agent.handle, time: formatTime(invite.enteredAtMs) })
+      : undefined,
+    "agent-invite-entered"
   );
 
   if (phase === "waiting" || phase === "joining") {
@@ -642,9 +686,9 @@ function AgentInvitePanel({
       <>
         <DialogHeader icon={<CircleAlert aria-hidden="true" />} title={formatMessage("hostedAgents.invite.reusedTitle")} />
         <DialogBody>
-          <p className="break-keep text-body text-ink">
+          <DialogDescription className="break-keep text-body text-ink">
             {formatMessage("hostedAgents.invite.reusedBody", { name, josa: agentInviteJosa(name) })}
-          </p>
+          </DialogDescription>
           {enteredCard}
           {error}
         </DialogBody>
@@ -658,7 +702,16 @@ function AgentInvitePanel({
           >
             {formatMessage("hostedAgents.invite.evictAndInvite")}
           </ActionButton>
-          <ActionButton ref={lastButton} locked={evicting} onClick={onClose} data-dialog-cancel="" data-testid="agent-invite-correct">
+          <ActionButton
+            ref={lastButton}
+            locked={evicting}
+            onClick={() => {
+              answerReuse({ inviteId: invite.id });
+              onClose();
+            }}
+            data-dialog-cancel=""
+            data-testid="agent-invite-correct"
+          >
             {formatMessage("hostedAgents.invite.correct")}
           </ActionButton>
         </DialogFooter>
@@ -679,6 +732,9 @@ function AgentInvitePanel({
         <p className="break-keep text-body text-ink" data-testid="agent-invite-ended" data-phase={phase}>
           {formatMessage(agentInviteEndedLineKey(invite, phase))}
         </p>
+        {/* 띠가 연 창이다. 초대가 여럿이면 어느 것이 닫혔는지 제목만으로는 모른다. */}
+        {invite.closedReason === "reused_before_entry" &&
+          agentCard(channelRow === undefined ? undefined : `#${channelRow.name ?? channel.name}`, "agent-invite-closed-of")}
         {error}
       </DialogBody>
       <DialogFooter>

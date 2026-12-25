@@ -423,6 +423,7 @@ SCAN_SCOPE = [
                 "drive_reclaimed_at",
             ],
             "workspace": ["avatar_media_id"],
+            "moderation_report": ["avatar_media_id"],
         },
         "why": (
             "notifier avatar_reclaim.rs: avatar_reclaim_candidates on the "
@@ -430,8 +431,10 @@ SCAN_SCOPE = [
             "from AvatarKind (Member → member_avatar_media / member, Workspace → "
             "workspace_avatar_media / workspace), which a literal scan cannot see, "
             "so the relations are named here: `member` (table grant) and, as column "
-            "reads, the two media tables (never name/mime/member_id) and "
-            "`workspace.avatar_media_id` (o.avatar_media_id), hence column grants. "
+            "reads, the two media tables (never name/mime/member_id), "
+            "`workspace.avatar_media_id` (o.avatar_media_id) and "
+            "`moderation_report.avatar_media_id` (#8175: a picture a report holds), "
+            "hence column grants. "
             "reclaim_avatar_media_in_tx is the momo_app write half and is not scanned."
         ),
     },
@@ -814,6 +817,15 @@ COLUMN_SCOPED_UPDATE_ONLY = {
     "push_token": "#3930: the notifier retires a dead token; it must not rewrite apns_token, member_id or device_id",
 }
 
+# #8175: a column grant whose reader lands in a later change of the same ADR. An entry excuses exactly these columns, and
+# it is itself a problem once a scanned statement reads the table, so it cannot outlive its reason.
+PENDING_COLUMN_READERS = {
+    "moderation_case": (
+        {"id", "workspace_id", "remind_at"},
+        "ADR-0241 D7: the sweep that finds the cases due their 20-hour reminder",
+    ),
+}
+
 COLUMN_UPDATE_GRANT_RE = re.compile(
     r'GRANT\s+UPDATE\s*\(([^)]*)\)\s+ON\s+([a-z][a-z0-9_]*)\s+TO\s+momo_notifier',
     re.I | re.S,
@@ -1182,8 +1194,12 @@ def compare(used, grants, real, col_grants=None, col_reads=None,
             problems.append(
                 f"column read {table}.{col} not in GRANT SELECT (…) ON {table}"
             )
+    for table, (cols, why) in sorted(PENDING_COLUMN_READERS.items()):
+        if table in col_reads:
+            problems.append(f"stale PENDING_COLUMN_READERS entry {table}: its reader is here ({why})")
     for table, cols in sorted(col_grants.items()):
-        for col in sorted(cols - col_reads.get(table, set())):
+        pending = PENDING_COLUMN_READERS.get(table, (set(), ""))[0]
+        for col in sorted(cols - col_reads.get(table, set()) - pending):
             problems.append(
                 f"over-grant column {table}.{col} (no scanned statement reads it)"
             )
@@ -1386,6 +1402,18 @@ print(
     "[test-notifier-role-grants] ok: sabotage drop hosted_agent_connection column GRANT → RED "
     f"({[p for p in probs_g if 'hosted_agent_connection' in p][0]})"
 )
+
+# (g2) #8175: a pending reader excuses the columns it names and nothing else, and not once the reader is here.
+col_g2 = {t: set(c) for t, c in COLUMN_GRANTS.items()}
+col_g2.setdefault("moderation_case", set()).add("hidden_from")
+probs_g2 = compare(used_real, grants, real, col_grants=col_g2)
+if not any("over-grant column moderation_case.hidden_from" in p for p in probs_g2):
+    fail(f"sabotage GRANT SELECT (…, hidden_from) ON moderation_case stayed GREEN (problems={probs_g2})")
+reads_g2 = {**COLUMN_READS, "moderation_case": {"id", "workspace_id", "remind_at"}}
+if not any("stale PENDING_COLUMN_READERS entry moderation_case" in p
+           for p in compare(used_real, grants, real, col_reads=reads_g2)):
+    fail("a pending reader entry survived its reader")
+print("[test-notifier-role-grants] ok: sabotage a wider moderation_case grant, or a stale pending reader → RED")
 
 # (h) #3930: the grant that lets the notifier invalidate a dead push token. The dev
 # bootstrap gives the notifier every verb, so only this scan and the production-role

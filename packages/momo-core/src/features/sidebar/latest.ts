@@ -90,8 +90,11 @@ export async function fetchLatestConversations(workspaceId: string): Promise<Lat
 
 /** 목록의 본류가 아닌 것(D2): 도구 기록 · 시스템 줄 · 작업 세션 카드 · 스레드에만 있는 답글. */
 const QUIET_TYPES: ReadonlySet<string> = new Set(["tool_call", "tool_result", "system"]);
-/** 서버가 손보고 내보내는 표시: 주소(초대 링크일 수 있다) · 참조 표시. */
-const NEEDS_SERVER = /https?:|join\?|code=|\{\{/i;
+/**
+ * 서버가 손보고 내보내는 표시: 주소(초대 링크일 수 있다) · 참조 표시 · oort가 내는 자격(에이전트 초대 코드도)과 백분율로 바꿔 쓴 글자. 뒤의 둘은
+ * 서버의 가리개가 보는 글과 같은 조건이다(`momo_wire::invite_link`: `momo_` 나 `%` 가 없으면 자격이 없다). ADR-0162 증보 18 「가리는 자리」.
+ */
+const NEEDS_SERVER = /https?:|join\?|code=|momo_|%[0-9a-f]{2}|\{\{/i;
 
 /**
  * 실시간 글 하나를 줄로. `null` 이면 첫 화면의 줄이 아니다. `words` 가 거짓이면 글은 서버에 다시 물어야 한다(그동안은 글 없이).

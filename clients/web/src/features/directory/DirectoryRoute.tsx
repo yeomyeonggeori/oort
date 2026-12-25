@@ -181,7 +181,7 @@ export function DirectoryRoute() {
         <div className="flex w-full items-center gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
-            <h1 className="text-body font-semibold">{t("memberList.page.title")}</h1>
+            <h1 className="text-title font-semibold">{t("memberList.page.title")}</h1>
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-2">
             <TryOnHeadSlot />

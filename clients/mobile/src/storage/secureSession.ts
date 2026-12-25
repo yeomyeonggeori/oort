@@ -9,6 +9,7 @@ import type {SessionPort} from '@momo/core/runtime/host';
 import {ACCESSIBLE, getGenericPassword, resetGenericPassword, setGenericPassword} from 'react-native-keychain';
 import {refreshKeySupported, signRefreshProof} from '../deviceKey/refreshKey';
 import {keychainAccessGroup} from '../push/native';
+import {forgetAppRuns} from '../features/appRuns/appRuns';
 import {withBackgroundTask} from '../lib/backgroundTask';
 import {appOnlyGroupFrom} from './keychainGroups';
 import {NON_SECRET_KEYS, nonSecretStore} from './kv';
@@ -396,8 +397,18 @@ export function replacePersistedMember(member: LoginResponse['member']): void {
  * Complete local erasure. The in-memory half is gone the instant this returns;
  * the keychain delete is queued behind any write still in flight, so the
  * ordering holds even when a rotation was mid-air when logout was tapped.
+ *
+ * `signed-out` is a person leaving, whichever way they left (the button, or a change of server). What this server was
+ * still to be told about crashes goes with them (#8174, ADR-0238 D5); an expired session keeps it for the next sign-in.
  */
-export function clearSession(): void {
+export function clearSession(reason?: 'signed-out'): void {
+  if (reason === 'signed-out') {
+    try {
+      forgetAppRuns();
+    } catch {
+      // A count that cannot be removed must not leave the credentials behind.
+    }
+  }
   accessToken = null;
   persisted = null;
   authExpired = false;

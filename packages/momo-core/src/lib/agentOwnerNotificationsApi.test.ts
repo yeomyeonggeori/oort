@@ -3,7 +3,7 @@ import { canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, i
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
 import {
   AGENT_OWNER_NOTIFICATION_ACTIONS, AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT, ApiError,
-  agentOwnerNotificationsFromWire, listAgentOwnerNotifications, type ListAgentOwnerNotificationsOptions,
+  agentOwnerNotificationsFromWire, listAgentOwnerNotifications, markAgentOwnerNotificationRead, type ListAgentOwnerNotificationsOptions,
 } from "./api";
 import { nextSessionEpoch } from "./sessionStamp";
 import { WireShapeError } from "./wire";
@@ -113,6 +113,29 @@ describe("listAgentOwnerNotifications (#7829)", () => {
     expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ readAtMs: "123" })] })).toThrow(WireShapeError);
     expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ summaryLine: "" })] })).toThrow(WireShapeError);
     expect(() => agentOwnerNotificationsFromWire({})).toThrow(WireShapeError);
+  });
+
+  // ADR-0162 증보 18 IV7: the inbox row and the band can only go where the row says.
+  it("carries the invite and channel of an invite row, and leaves them out when the server does", () => {
+    const [entered, plain] = agentOwnerNotificationsFromWire({ notifications: [
+      row({ id: NOTE_OLD, action: "invite_entered", inviteId: AUDIT.toUpperCase(), channelId: OWNER }), row(),
+    ] });
+    expect(entered).toMatchObject({ inviteId: AUDIT, channelId: OWNER });
+    expect("inviteId" in plain || "channelId" in plain).toBe(false);
+    expect(() => agentOwnerNotificationsFromWire({ notifications: [row({ inviteId: 3 })] })).toThrow(WireShapeError);
+  });
+
+  it("marks one of my notices read with an empty POST, and a refusal is thrown", async () => {
+    setupHost();
+    const calls: { path: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      calls.push({ path: new URL(String(input)).pathname, init });
+      return calls.length === 1 ? new Response(null, { status: 204 }) : jsonRes({ error: { code: "not_found", message: "x" } }, 404);
+    }));
+    await markAgentOwnerNotificationRead(WS_A.toUpperCase(), NOTE_1.toUpperCase());
+    expect(calls[0]).toMatchObject({ path: `/v1/workspaces/${WS_A}/agent-owner-notifications/${NOTE_1}/read`, init: { method: "POST" } });
+    expect(calls[0]!.init.body ?? null).toBeNull();
+    await expect(markAgentOwnerNotificationRead(WS_A, NOTE_1)).rejects.toMatchObject({ status: 404 });
   });
 
   it("returns owner rows cleanly, emits 0 rows for empty non-owner/guest/other-workspace replies, and blocks cross-workspace mix", async () => {

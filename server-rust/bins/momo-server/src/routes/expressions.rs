@@ -4,6 +4,7 @@ use axum::extract::{FromRequest, Multipart, Path, Query, Request, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use momo_agent::entangled::entangled_with_expression_in_tx;
 use momo_auth::{Principal, PrincipalKind};
 use momo_expressions::{
     self as expressions, intake, media, Actor, Choice, Error, Metadata, Origin, Patch, Report,
@@ -25,6 +26,7 @@ pub(crate) fn failure(error: Error) -> ApiError {
         Error::Quota => (StatusCode::CONFLICT, "expression_quota"),
         Error::Stale => (StatusCode::CONFLICT, "expression_preview_stale"),
         Error::Expired => (StatusCode::GONE, "expression_draft_expired"),
+        Error::TooManyReports => (StatusCode::TOO_MANY_REQUESTS, "report_limit_reached"),
         Error::Db(e) => return ApiError::internal("expressions", e),
     };
     ApiError::coded(status, code, code)
@@ -310,7 +312,6 @@ pub async fn patch(
             actor(&ws, &p)?,
             id(&expression)?,
             Some(patch),
-            None,
             agent_keys(&state),
         )
         .await
@@ -329,7 +330,6 @@ pub async fn delete(
             actor(&ws, &p)?,
             id(&expression)?,
             None,
-            None,
             agent_keys(&state),
         )
         .await
@@ -344,15 +344,26 @@ pub async fn report(
 ) -> Result<Json<Value>, ApiError> {
     human(&p)?;
     let report: Report = json(request).await?;
+    let (actor, expression) = (actor(&ws, &p)?, id(&expression)?);
+    let agent_keys = agent_keys(&state);
     Ok(Json(
-        expressions::mutate_with(
-            &state.pool,
-            actor(&ws, &p)?,
-            id(&expression)?,
-            None,
-            Some(report),
-            agent_keys(&state),
-        )
+        expressions::transaction(&state.pool, actor, move |conn| {
+            Box::pin(async move {
+                let found =
+                    entangled_with_expression_in_tx(conn, actor.workspace, expression).await?;
+                let people: Vec<Uuid> = found.people.into_iter().collect();
+                expressions::report_in_tx(
+                    conn,
+                    actor,
+                    expression,
+                    &report,
+                    &people,
+                    found.unknown,
+                    agent_keys,
+                )
+                .await
+            })
+        })
         .await
         .map_err(failure)?,
     ))

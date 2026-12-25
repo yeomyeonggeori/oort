@@ -94,6 +94,14 @@
   "settings.appearance.jumpBackdrop": "배경",
   "settings.appearance.jumpFont": "글꼴",
   "settings.appearance.jumpDisplay": "대화 표시",
+  "settings.appIcon.title": "앱 아이콘",
+  "settings.appIcon.night": "밤하늘",
+  "settings.appIcon.light": "밝은 바탕",
+  "settings.appIcon.dark": "어두운 바탕",
+  "settings.appIcon.ring": "고리",
+  "settings.appIcon.ring2": "두 색 고리",
+  "settings.appIcon.clear": "투명",
+  "settings.appIcon.failed": "앱 아이콘을 바꾸지 못했어요. 다시 눌러 주세요.",
   "settings.appearance.prominentActiveLabel": "선택한 항목 강조",
   "settings.appearance.prominentActiveHint": "선택한 사이드바 줄과 레일 항목을 바탕과 대비되는 색으로 채워 보여줘요.",
   "settings.appearance.threadLayoutLabel": "스레드 배치",
@@ -1740,6 +1748,7 @@
   "settings.devAccess.projectLost": "이 프로젝트를 이제 쓸 수 없어요. 다시 골라 주세요.",
   "settings.devAccess.projectsFailed": "프로젝트를 불러오지 못했어요.",
   "settings.devAccess.pickTool": "어느 도구로 쓸지 골라 주세요.",
-  "settings.devAccess.projectReportHint": "이 프로젝트의 업무를 보고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요.",
-  "settings.devAccess.projectAllHint": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
+  "settings.devAccess.projectReportHint": "이 프로젝트의 업무를 보고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요.",
+  "settings.devAccess.projectAllHint": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요.",
+  "settings.devAccess.sayNext": "도구에게 「다음 업무 해 줘」라고 말해 보세요."
 }

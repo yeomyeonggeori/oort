@@ -5,6 +5,8 @@
 # 착륙하면 거기서 파생하도록 바꾼다 — 그 전까지는 이 파일이 정본이다.
 tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
+tenant-isolation momo-db moderation_intake_pg
+tenant-isolation momo-server moderation_reports_pg
 tenant-isolation momo-server http_smoke_pg
 tenant-isolation momo-server scheduled_message_boot_pg
 tenant-isolation momo-server search_scope_conformance_pg

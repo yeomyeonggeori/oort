@@ -1117,6 +1117,10 @@ printf 'X-Oort-Status-Token: %s\n' "$OORT_STATUS_TOKEN" \
 
 A row whose version is `other` holds what was over the day's limit of new versions. Weeks leave whole once they ended more than 90 days ago, with the switch off too. The table for two weeks in a row is in [docs/cicd/07](cicd/07-crash-analytics-spec.md), section 4.
 
+### Where people reach you about a report
+
+People report a message or a member to the owners and administrators of their workspace, never to you. Two cases are left over: nobody there may see the report (the only owner is the one reported), or nobody has looked at it for a day. Then the app shows the person who reported your address, if you set one: `MOMO_OPERATOR_CONTACT_URL` in the api's env, an `https://` page or a `mailto:` address. Anything else refuses to boot. Left empty, the app says that this server has no address ([ADR-0241](adr/0241-report-block-and-moderation.md)).
+
 ### Installation alerts setup and monitoring conditions
 
 Installation alerts run inside `webhook-sender` via an independent monitor loop (`observe_and_send_until`) that gathers health observations on each tick and calls the direct sender (`send_installation_alert_until`) to POST to a single operator URL only when an alert opens or recovers (ADR-0234 D4 · H7 · P4).

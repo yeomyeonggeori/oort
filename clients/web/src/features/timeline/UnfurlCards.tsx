@@ -160,7 +160,7 @@ function CardLink({
       // 전폭 행이라 눌림은 채움뿐이다(눌림 장부 H5-1). 앞 줄은 두 모양이 같이 쓰는 클래스이고,
       // 리터럴로 여기 있어야 장부가 채움 눌림을 읽는다.
       className={cn(
-        "flex w-full min-w-0 flex-1 rounded-md hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
+        "flex w-full min-w-0 flex-1 rounded-2xl hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
         rich ? "flex-col gap-2 p-3" : "items-center gap-3 p-2"
       )}
       data-testid="unfurl-card"
@@ -286,7 +286,7 @@ export function UnfurlCardView({
         >
           {picture.kind === "tile" ? (
             <span
-              className="relative flex size-unfurl-tile shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted-soft text-icon"
+              className="relative flex size-unfurl-tile shrink-0 items-center justify-center overflow-hidden conversation-card-media bg-muted-soft text-icon"
               data-testid="unfurl-tile"
             >
               {model.isVideo ? (
@@ -303,7 +303,7 @@ export function UnfurlCardView({
             </span>
           ) : picture.shape === "small" ? (
             <span
-              className="relative flex size-unfurl-tile shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted-soft text-icon"
+              className="relative flex size-unfurl-tile shrink-0 items-center justify-center overflow-hidden conversation-card-media bg-muted-soft text-icon"
               data-testid="unfurl-thumb"
             >
               {showImage ? (
@@ -317,7 +317,7 @@ export function UnfurlCardView({
             </span>
           ) : (
             <span
-              className="relative flex h-unfurl-tile w-unfurl-thumb shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted-soft text-icon"
+              className="relative flex h-unfurl-tile w-unfurl-thumb shrink-0 items-center justify-center overflow-hidden conversation-card-media bg-muted-soft text-icon"
               data-testid="unfurl-thumb"
             >
               {showImage ? (
@@ -454,12 +454,12 @@ export function UnfurlCards({
           // 자체가 없으므로 이 자리는 실제 불러오는 기록만 나타낸다.
           <div
             key={unfurl.id}
-            className="group/unfurl relative isolate max-w-pane-lg rounded-md bg-surface-muted p-2"
+            className="group/unfurl relative isolate conversation-card bg-surface-muted p-2"
             role="status"
             aria-label={formatMessage("timeline.unfurl.loading")}
             data-testid="unfurl-pending"
           >
-            <span className="block h-unfurl-tile rounded-sm bg-muted-soft" />
+            <span className="block h-unfurl-tile conversation-card-media bg-muted-soft" />
             {removeControl(index)}
           </div>
         ) : (
@@ -474,7 +474,7 @@ export function UnfurlCards({
           // 테두리 없는 카드(#4882): 면은 보조 채움 하나이고, 눌림·호버는 안쪽 링크가 입힌다.
           <div
             key={unfurl.id}
-            className="group/unfurl relative isolate flex max-w-pane-lg rounded-md bg-surface-muted"
+            className="group/unfurl relative isolate flex conversation-card bg-surface-muted"
           >
             <UnfurlCard unfurl={unfurl} preference={preference} />
             {removeControl(index)}

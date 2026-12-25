@@ -11,8 +11,13 @@ import type {ChannelLeaveStep, ChannelRowActions, DmLeaveStepView} from './useCh
 // 홈의 채널 · DM 줄을 꾹 누르면 줄 곁에 서는 메뉴 (#4229 → #8126, 확정 시안 phone-sheets A 와 같은 결). 누른 줄은 제자리에 남는다.
 //
 //   첫 장     읽음 처리 / 읽지 않음 · 알림 끄기/켜기 · 링크 복사 · 더 보기
-//             (새 첫 화면: 읽음 처리 / 읽지 않음 · 고정 · 알림 · 더 보기 — 줄 대신 미리 보기 카드가 선다)
 //   더 보기   이름 바꾸기 · 이름 복사 · ID 복사 · 목록에서 숨기기(DM) / 채널 나가기 · 대화 나가기
+//
+// 새 홈과 찾기의 줄(`latest`, 확정 시안 phone-home-3)은 나누는 자리가 다르고 있는 일은 같다:
+//   첫 장     읽음 / 안 읽음으로 · 고정 / 고정 풀기 · 알림 끄기/켜기 · 채널 나가기 / 대화 나가기 · 더 보기
+//   더 보기   링크 복사 · 이름 바꾸기 · 이름 복사 · ID 복사 · 목록에서 숨기기(DM)
+//
+// 아무도 가져가지 않은 요청이 있는 방이면 어느 쪽이나 맨 위에 「요청 취소」가 선다.
 //
 // 무엇을 내밀지 · 낱말 · 위험색은 코어 표(`channelRowActionItems`)의 답이다 — 웹 줄 메뉴와 같은 표다. 확인과 실패는 메뉴 안에서 한다(`MoreMenu`).
 // =============================================================================
@@ -21,6 +26,8 @@ export function ChannelRowMenu({
   target,
   origin,
   dragRef,
+  latest = false,
+  cut = false,
   pin = null,
   request = null,
   items,
@@ -43,7 +50,11 @@ export function ChannelRowMenu({
   target: ChannelRowTarget | null;
   origin?: MenuOrigin | null;
   dragRef?: MutableRefObject<PressDragSink | null>;
-  /** 새 첫 화면의 고정(#8126). 있으면 첫 장이 읽음 · 고정 · 알림이고 링크 복사는 뒤 장으로 간다. */
+  /** 새 홈의 줄이다. */
+  latest?: boolean;
+  /** 줄을 끌기 시작했다: 메뉴를 바로 걷는다(`MoreMenu`). */
+  cut?: boolean;
+  /** 고정(#8126). 고정 목록을 읽지 못했으면 없다. */
   pin?: {pinned: boolean; onPress: () => void} | null;
   /** 이 방에 아무도 가져가지 않은 요청이 있다. 맨 위에서 거둘 수 있다. */
   request?: {asking: boolean; pending: boolean; error: string | null; onAsk: () => void; onConfirm: () => void; onKeep: () => void} | null;
@@ -64,13 +75,15 @@ export function ChannelRowMenu({
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
-  const actions = useActionRows(isPending, onRun, 'channel-sheet');
+  const actions = useActionRows(isPending, onRun, 'channel-sheet', latest);
   const label = target === null ? null : channelActionMenuRef(target.title, target.channel);
   return (
     <>
       <MoreMenu
         open={target !== null && rename === null}
+        cut={cut}
         origin={origin ?? null}
+        raised={latest}
         near={[
           ...(request === null ? [] : [{
             testID: 'channel-sheet-cancel-request',
@@ -86,9 +99,9 @@ export function ChannelRowMenu({
             title: formatMessage(pin.pinned ? 'mobile.home.unpin' : 'mobile.home.pin'),
             press: (menu: {closeThen: (then: () => void) => void}) => menu.closeThen(pin.onPress),
           }]),
-          ...actions(items, pin === null ? ['mute', 'copy-link'] : ['mute']),
+          ...actions(items, latest ? ['mute', 'leave', 'leave-dm'] : ['mute', 'copy-link']),
         ]}
-        far={actions(items, [...(pin === null ? [] : ['copy-link' as const]), 'rename', 'copy-name', 'copy-id', 'close-dm', 'leave', 'leave-dm'])}
+        far={actions(items, latest ? ['copy-link', 'rename', 'copy-name', 'copy-id', 'close-dm'] : ['rename', 'copy-name', 'copy-id', 'close-dm', 'leave', 'leave-dm'])}
         confirm={
           dmLeave !== null
             ? {kind: 'dm', step: dmLeave, onConfirm: onConfirmDmLeave, onCancel: onCancelDmLeave}

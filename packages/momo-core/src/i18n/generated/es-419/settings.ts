@@ -1488,6 +1488,54 @@ export const catalog: MessageCatalog = {
       "value": "Estilo de vista previa de enlaces"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "Translúcido"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "Oscuro"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo cambiar el ícono de la app. Inténtalo de nuevo."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "Claro"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "Cielo nocturno"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "Anillo"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "Anillo bicolor"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "Ícono de la app"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -2763,7 +2811,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "Puede ver las tareas de este proyecto, sugerir otras nuevas y avanzar sus etapas. No puede usar mensajes."
+      "value": "Puede ver las tareas de este proyecto, sugerir otras nuevas, anotar el progreso y avanzar sus etapas. No puede usar mensajes."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2799,7 +2847,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "Puede ver las tareas de este proyecto y avanzar sus etapas. No puede usar mensajes."
+      "value": "Puede ver las tareas de este proyecto, anotar el progreso y avanzar sus etapas. No puede usar mensajes."
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -2856,6 +2904,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cargando"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Dile a tu herramienta: «Haz el siguiente trabajo»."
     }
   ],
   "settings.devAccess.secretValueLabel": [
@@ -7206,10 +7260,34 @@ export const catalog: MessageCatalog = {
       "value": "El host de trabajo solo se puede activar en la aplicación de macOS."
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "Aplicar"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "Tu foto de fondo se queda como está."
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Deshacer"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Volviste a tu apariencia anterior"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Probar"
     }
   ],
   "settings.usage.allSettledNote": [

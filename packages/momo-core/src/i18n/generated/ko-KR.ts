@@ -3,6 +3,7 @@ import type { MessageCatalog } from "../types";
 import { catalog as activityCatalog } from "./ko-KR/activity";
 import { catalog as aiHubCatalog } from "./ko-KR/aiHub";
 import { catalog as appCatalog } from "./ko-KR/app";
+import { catalog as appRunsCatalog } from "./ko-KR/appRuns";
 import { catalog as attachmentsCatalog } from "./ko-KR/attachments";
 import { catalog as authCatalog } from "./ko-KR/auth";
 import { catalog as blockedCatalog } from "./ko-KR/blocked";
@@ -54,6 +55,7 @@ export const catalog: MessageCatalog = {
   ...activityCatalog,
   ...aiHubCatalog,
   ...appCatalog,
+  ...appRunsCatalog,
   ...attachmentsCatalog,
   ...authCatalog,
   ...blockedCatalog,

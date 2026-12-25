@@ -259,8 +259,6 @@ export function ItemHistory({
           >
             <Button
               type="button"
-              size="sm"
-              className="tap-target"
               aria-busy={revert.isPending || undefined}
               onClick={confirm}
               data-testid="memory-revert-confirm"

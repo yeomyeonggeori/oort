@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "应用会发送崩溃次数",
+  "appRuns.notice.who": "连同使用次数，只会发给你所登录服务器的运营者。",
+  "appRuns.notice.not": "不会发送消息内容或姓名。",
+  "appRuns.notice.off": "关闭",
+  "appRuns.notice.ok": "知道了",
+  "appRuns.notice.offDone": "不会发送",
+  "appRuns.setting.title": "发送应用崩溃次数",
+  "appRuns.setting.on": "不会发送消息内容或姓名",
+  "appRuns.setting.off": "已发送的次数无法辨认属于谁，因此无法删除",
+  "appRuns.setting.notTaken": "此服务器不接收"
+}

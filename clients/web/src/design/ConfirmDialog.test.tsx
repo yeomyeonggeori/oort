@@ -490,6 +490,7 @@ describe("확정의 첫 반 초 (#5781 · #7487)", () => {
       leave: {
         kind: "public",
         browseListed: true,
+        selfRole: "member",
         confirmOpen: true,
         open: () => undefined,
         close,

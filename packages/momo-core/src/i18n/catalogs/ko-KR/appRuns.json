@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "앱이 꺼진 횟수를 보내요",
+  "appRuns.notice.who": "쓴 횟수와 함께 로그인한 서버의 운영자에게만 가요.",
+  "appRuns.notice.not": "글이나 이름은 보내지 않아요.",
+  "appRuns.notice.off": "끄기",
+  "appRuns.notice.ok": "확인",
+  "appRuns.notice.offDone": "보내지 않을게요",
+  "appRuns.setting.title": "앱이 꺼진 횟수 보내기",
+  "appRuns.setting.on": "글이나 이름은 보내지 않아요",
+  "appRuns.setting.off": "이미 보낸 것은 누구 것인지 몰라 지울 수 없어요",
+  "appRuns.setting.notTaken": "이 서버는 받지 않아요"
+}

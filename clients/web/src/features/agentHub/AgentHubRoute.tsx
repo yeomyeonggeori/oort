@@ -397,7 +397,7 @@ export function AgentHubRoute() {
           <div>
             <div className="flex min-w-0 items-center gap-2">
               <SidebarDrawerToggle />
-              <h1 className="text-body font-semibold text-ink">에이전트</h1>
+              <h1 className="text-title font-semibold text-ink">에이전트</h1>
             </div>
             <p className="text-meta text-ink-muted">
               워크스페이스 에이전트를 만들고, 상태와 기억, 작업 이력을 한 곳에서

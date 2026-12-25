@@ -324,6 +324,52 @@ export function toggleStarredChannel(
   };
 }
 
+/**
+ * 별표의 차례를 하나만 옮긴다 (#8126 - 폰 홈의 고정한 줄을 끌어 옮기기).
+ *
+ * `pane` 은 그 칸에 보이는 것을 보던 차례대로 적은 것이고, `channelId` 가 그 안에서
+ * `to` 번째(0부터, 옮긴 뒤의 자리)로 간다. 칸의 것들이 배열에서 차지하던 자리에 새 차례로
+ * 다시 넣으므로 **다른 칸의 것과 폰에 안 보이는 것은 제자리다.**
+ *
+ * `prefs` 는 방금 읽은 목록이라 `pane` 과 다를 수 있다. 그래서 새 차례를 통째로 쓰지 않고
+ * 「바로 위에 있던 것」을 찾아 그 아래에 넣는다: 그 사이 다른 기기에서 푼 것을 되살리지도,
+ * 새로 고정한 것을 잃지도 않는다. 옮길 것이 없으면 받은 것을 그대로 돌려준다.
+ */
+export function moveStarredChannel(
+  prefs: SidebarPrefs,
+  pane: readonly string[],
+  channelId: string,
+  to: number
+): SidebarPrefs {
+  const key = idKey(channelId);
+  const seen = pane.map(idKey);
+  const slots: number[] = [];
+  const here: string[] = [];
+  prefs.starredChannelIds.forEach((id, at) => {
+    if (!seen.includes(idKey(id))) return;
+    slots.push(at);
+    // 같은 채널이 두 번 적힌 payload 는 한 번만 남긴다.
+    if (!here.some((known) => idKey(known) === idKey(id))) here.push(id);
+  });
+  const mine = here.find((id) => idKey(id) === key);
+  if (mine === undefined) return prefs;
+  const rest = here.filter((id) => id !== mine);
+  const above = seen.filter((id) => id !== key).slice(0, Math.max(0, to));
+  const anchor = above.reverse().find((id) => rest.some((known) => idKey(known) === id));
+  const at = anchor === undefined ? 0 : rest.findIndex((id) => idKey(id) === anchor) + 1;
+  const next = [...rest.slice(0, at), mine, ...rest.slice(at)];
+  if (next.every((id, index) => id === here[index])) return prefs;
+  return {
+    ...prefs,
+    starredChannelIds: prefs.starredChannelIds.flatMap((id, index) => {
+      const slot = slots.indexOf(index);
+      if (slot < 0) return [id];
+      const moved = next[slot];
+      return moved === undefined ? [] : [moved];
+    }),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 섹션 차례 (BT-5 / #1933)
 // ---------------------------------------------------------------------------

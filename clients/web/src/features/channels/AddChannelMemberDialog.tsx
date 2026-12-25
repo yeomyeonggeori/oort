@@ -45,13 +45,15 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import {
   AddChannelMemberOpenContext,
   AddChannelMemberOpenStateContext,
+  AgentInviteOpenContext,
   useAddChannelMember,
   type AddChannelMemberTarget,
+  type AgentInviteRequest,
 } from "./useAddChannelMember";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { ChannelAgentInviteTab } from "./ChannelAgentInviteTab";
 import { AgentConnectGuideDialog } from "@/features/hostedAgents/AgentConnectGuideDialog";
-import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
+import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
 import { AgentInviteDialog, type AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialog";
 import { AgentInviteSection } from "@/features/hostedAgents/AgentInviteSection";
 import { hostedWorkspaceQuery } from "@/features/hostedAgents/hostedCredentialScope";
@@ -653,6 +655,7 @@ function AddChannelMemberPanel({
                   onOpenInvite={(invite) =>
                     onAgentInvite({ mode: "open", invite, channel: { id: target.id, name: target.name } })
                   }
+                  onOtherWay={onOpenGuide}
                 />
               ) : undefined
             }
@@ -711,7 +714,19 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setGuideTarget(null);
     setConnecting(null);
     setInviting(null);
-    setTarget(next);
+    // 이 창에서 이어지는 창(에이전트 초대 · 연결 안내 · 연결)도 닫히면 처음 연 자리로 돌아간다. 부른 쪽이 말하지 않으면 지금 초점이 있는 자리다.
+    const active = document.activeElement;
+    setTarget({
+      ...next,
+      opener: next.opener ?? (active instanceof HTMLElement && active !== document.body ? active : null),
+    });
+  }, []);
+  const openAgentInvite = useCallback(({ launch, opener }: AgentInviteRequest) => {
+    openSeqRef.current += 1;
+    setTarget(null);
+    setGuideTarget(null);
+    setConnecting(null);
+    setInviting({ target: { ...launch.channel, opener }, launch });
   }, []);
   const onOpenChange = useCallback(
     (next: boolean) => {
@@ -735,6 +750,8 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     if (!target) return;
     openSeqRef.current += 1;
     const current = target;
+    // 안내에서 고르면 바로 연결 창이 서게, 안내를 여는 동안 받아 둔다.
+    void HostedAgentWizard.preload();
     setTarget(null);
     setGuideTarget(current);
   }, [target]);
@@ -774,7 +791,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
   return (
     <AddChannelMemberOpenContext.Provider value={openAddMember}>
       <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null || inviting !== null}>
-        {children}
+        <AgentInviteOpenContext.Provider value={openAgentInvite}>{children}</AgentInviteOpenContext.Provider>
       </AddChannelMemberOpenStateContext.Provider>
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* 열려 있는 동안에만 마운트한다: 이전에 친 검색어와 실패가 다음 열기까지

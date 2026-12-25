@@ -281,6 +281,11 @@ export function messageIdSelector(messageId: string): string {
   )}"]`;
 }
 
+/** 시스템 줄(에이전트 도착 줄 등). 행 동작이 없어 이름은 다르지만 같은 `data-message-id`를 단다(`SystemLine`). */
+export function systemLineSelector(messageId: string): string {
+  return `[data-testid="system-line"][data-message-id="${escapeAttr(messageId)}"]`;
+}
+
 function escapeAttr(messageId: string): string {
   return messageId
     .toLowerCase()
@@ -438,8 +443,8 @@ export function watchForMessage(seq: number, options: WatchOptions = {}): () => 
 /**
  * Jump to a message by its id (작업 흐름의 앵커 스레드 · 인용 점프).
  *
- * 두 자리를 이 순서로 본다: **그 행 자체**, 그리고 없으면 **그것을 대신해 서 있는
- * 행**(연속 묘비 접기, U4-5 H-1). 셋째는 없다 — 로드되지 않은 메시지는 여전히
+ * 세 자리를 이 순서로 본다: **그 행 자체**, 시스템 줄이면 **그 줄**, 그리고 없으면 **그것을
+ * 대신해 서 있는 행**(연속 묘비 접기, U4-5 H-1). 넷째는 없다 — 로드되지 않은 메시지는 여전히
  * 없는 것이고, 그때 만료가 부르는 「더 위쪽에 있습니다」는 참인 말이다.
  */
 export function watchForMessageId(
@@ -447,7 +452,7 @@ export function watchForMessageId(
   options: WatchOptions = {}
 ): () => void {
   return watchForRow(
-    [messageIdSelector(messageId), foldedStandInSelector(messageId)],
+    [messageIdSelector(messageId), systemLineSelector(messageId), foldedStandInSelector(messageId)],
     options
   );
 }

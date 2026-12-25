@@ -12,7 +12,7 @@ name: ensure-signed-in
 - runFlow: dismiss-system-alerts.yaml
 - extendedWaitUntil:
     visible:
-      id: "qr-connect-button|server-url-input|notify-primer-continue|phone-finish-start|sidebar-list"
+      id: "qr-connect-button|server-url-input|notify-primer-continue|phone-finish-start|home-list|sidebar-list"
     timeout: 180000
 # M3 left over from a sign-in that never tapped 「계속」 (#2820).
 - runFlow:
@@ -170,7 +170,7 @@ name: ensure-signed-in
                 timeout: 2000
       - extendedWaitUntil:
           visible:
-            id: "sidebar-list"
+            id: "home-list|sidebar-list"
           timeout: 60000
 - assertVisible:
-    id: "sidebar-list"
+    id: "home-list|sidebar-list"

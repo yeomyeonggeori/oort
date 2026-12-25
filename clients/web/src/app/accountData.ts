@@ -7,6 +7,7 @@ import { resetAdeDrawer } from "@/features/ade/adeDrawerStore";
 import { resetRunProgress } from "@/features/agents/agentRunProgressStore";
 import { resetWakeCooldowns } from "@/features/agents/wakeCooldownStore";
 import { resetWorkLogs } from "@/features/agents/workLogStore";
+import { forgetSignedOutServers } from "@/features/appRuns/appRuns";
 import { clearAllAttachmentTrays } from "@/features/attachments/draftStore";
 import { clearOpenDraftChannel, closeDraftsForSignOut } from "@/features/chat/draftStore";
 import { forgetHeaderReserveHints } from "@/features/chat/headerReserveStore";
@@ -95,6 +96,7 @@ function installAccountDataEraser(): void {
       forgetDesktopNotificationKinds(slot);
       forgetAgentPanes(slot);
       forgetAskAgent(slot);
+      forgetSignedOutServers();
       forgetDurableForAccount(account);
       forgetFirstMentionRecords(slot, workspaceId);
       forgetExpressionLocalState(slot, workspaceId, memberId);
