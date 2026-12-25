@@ -100,9 +100,29 @@ export function useHomeTop({workspaceId, memberId, drawn, atTop, onTop, update}:
     };
   }, [due, shown, drawn, glide, atTop, onTop]);
 
+  // 새 버전 카드도 맨 위에서만 선다. 이 서버가 받는지 묻는 동안 기다렸다 서므로, 그 사이 내려가 읽던 줄을 밀지 않는다. 알림이 이미 펴 둔 자리에는
+  // 바로 이어 선다.
+  const offered = update !== null;
+  const [risen, setRisen] = useState(false);
+  useEffect(() => {
+    if (!offered || shown !== 'none') {
+      setRisen(offered);
+      return;
+    }
+    if (risen || turn !== 'update' || !drawn) return;
+    const rise = () => {
+      if (atTop()) setRisen(true);
+    };
+    rise();
+    onTop.current = rise;
+    return () => {
+      onTop.current = null;
+    };
+  }, [shown, risen, offered, turn, drawn, atTop, onTop]);
+
   // 이미 서 있던 새 버전 카드는 알림이 자리를 펼 때까지 그대로 둔다. 그 카드가 먼저 걷히는 것도 읽던 줄을 민다.
   const [stays, setStays] = useState(false);
-  const updating = shown === 'none' && (turn === 'update' || stays);
+  const updating = shown === 'none' && risen && (turn === 'update' || stays);
   useEffect(() => setStays(updating), [updating]);
 
   if (shown === 'none') return updating ? update : null;

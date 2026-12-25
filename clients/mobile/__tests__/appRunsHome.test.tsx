@@ -48,6 +48,8 @@ let takes: boolean | undefined | null;
 let answer: number;
 let sent: string[];
 let identityReads: number;
+/** 서버가 받는지의 답이 오기까지 걸리는 시간. */
+let slow = 0;
 const heard = new Set<(state: AppStateStatus) => void>();
 const appState = AppState as unknown as {currentState: AppStateStatus; addEventListener: jest.Mock};
 
@@ -106,6 +108,7 @@ beforeEach(() => {
   answer = 204;
   sent = [];
   identityReads = 0;
+  slow = 0;
   globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
     const path = new URL(url).pathname;
     const say = (status: number, body: unknown) => ({
@@ -117,6 +120,7 @@ beforeEach(() => {
     }
     if (path === `/v1/workspaces/${WS_ID}`) {
       identityReads += 1;
+      if (slow > 0) await new Promise(resolve => setTimeout(resolve, slow));
       return takes === null ? say(500, {}) : say(200, {workspace: {id: WS_ID, name: '아침상자', slug: 'box', ...(takes === undefined ? {} : {appRunsEnabled: takes})}});
     }
     if (path.endsWith('/channels')) return say(200, {channels: [{id: 'ch-box', workspaceId: WS_ID, kind: 'public', name: '겨울-상자', muted: false}]});
@@ -331,6 +335,22 @@ describe('홈 맨 위의 차례', () => {
     await scrollTo(200);
     await pass(5_000);
     expect(screen.getByTestId('home-app-runs')).toBeTruthy();
+  });
+
+  it('새 버전 카드도 내려가 읽는 동안은 서지 않고, 맨 위로 돌아오면 선다', async () => {
+    takes = false;
+    slow = 10_000;
+    offer.mockReturnValue({version: '0.1.53', latestBuild: 3130, currentBuild: 3120, testflight: true});
+    await openHome();
+    await scrollTo(200);
+    await pass(60_000);
+    expect(screen.queryByTestId('home-update-banner')).toBeNull();
+    await scrollTo(0);
+    await waitFor(() => expect(screen.getByTestId('home-update-banner')).toBeTruthy());
+    // 한 번 선 카드는 내려가도 사라지지 않는다.
+    await scrollTo(200);
+    await pass(5_000);
+    expect(screen.getByTestId('home-update-banner')).toBeTruthy();
   });
 
   // 두 칸 홈(#8126)에서는 칸마다 제 목록이 있고(`home-list-people` · `home-list-rooms`) 카드는 두 칸에 함께 선다. 화면 하나의 자리만 보면 늘 맨 위로 안다.
