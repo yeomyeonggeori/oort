@@ -106,24 +106,28 @@ describe.skipIf(ENGINES.length === 0)("좁은 업무 첫 화면의 머리 (실�
   }, 60_000);
 });
 
-// 인박스의 「결정 대기」는 폭 352의 칸이라 영어로는 상태 한 줄이 꼬리표 왼쪽에 다 못 선다. 줄이지 않고 두 줄로 내린다 (#8126).
+// 「결정 대기」의 줄은 좁은 칸(인박스는 352, 업무 첫 화면은 창 720에서 356)에 서면 영어로는 제목도 상태도 꼬리표 왼쪽에 한 줄로 못 선다. 줄이지 않고
+// 두 줄로 내린다 (#8126).
 const ASKER = memberFor(makeDirectory([]), "11111111-1111-4111-8111-111111111111");
-const ASK = `<div style="width:352px"><section class="inbox-asks border-b border-line px-3 pb-3 pt-2"><ul class="work-card work-asks">${renderToStaticMarkup(h(MemoryRouter, null, h(AskRow, { number: 1, title: "Card registration screen", project: "Rebuild payments for 2027", to: "/work", pending: true, faces: [ASKER], words: "It's your turn to confirm", children: null })))}</ul></section></div>`;
+const askRow = (faces: number) => `<ul class="work-card work-asks">${renderToStaticMarkup(h(MemoryRouter, null, h(AskRow, { number: 1, title: "Card registration screen", project: "Rebuild payments for 2027", to: "/work", pending: true, faces: Array.from({ length: faces }, () => ASKER), words: "It's your turn to confirm", children: null })))}</ul>`;
+const ASK = `<div style="width:352px"><section class="inbox-asks border-b border-line px-3 pb-3 pt-2">${askRow(1)}</section></div><div style="width:356px"><div class="work-home">${askRow(2)}</div></div>`;
 
-describe.skipIf(ENGINES.length === 0)("인박스의 내 차례 한 줄 (실제 엔진, #8126)", () => {
+describe.skipIf(ENGINES.length === 0)("좁은 칸의 내 차례 한 줄 (실제 엔진, #8126)", () => {
   it.each(ENGINES)("%s: 영어로도 잘리지 않는다", async (engine) => {
     const browser = await (await import("playwright"))[engine].launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const classes = [...ASK.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1]!.split(/\s+/));
       await page.setContent(`<!doctype html><html lang="en"><head><style>${await compileTokensCss(classes)} body{margin:0}</style></head><body>${ASK}</body></html>`);
-      const seen = await page.evaluate(() => {
-        const says = document.querySelector<HTMLElement>(".work-ask-name > span")!;
-        const name = says.parentElement!.getBoundingClientRect();
-        const tag = document.querySelector(".work-tag")!.getBoundingClientRect();
-        return { cut: says.scrollWidth > says.clientWidth, lines: Math.round(says.getBoundingClientRect().height / parseFloat(getComputedStyle(says).lineHeight)), overlapsTag: name.right > tag.left };
-      });
-      expect(seen).toEqual({ cut: false, lines: 2, overlapsTag: false });
+      const seen = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".work-ask")].map((row) => {
+        const name = row.querySelector<HTMLElement>(".work-ask-name")!;
+        const [title, says] = [...name.children] as HTMLElement[];
+        const lines = (el: HTMLElement) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+        const cut = [title!, says!].some((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1);
+        return { cut, title: lines(title!), says: lines(says!), overlapsTag: name.getBoundingClientRect().right > row.querySelector(".work-tag")!.getBoundingClientRect().left };
+      }));
+      const both = { cut: false, title: 2, says: 2, overlapsTag: false };
+      expect(seen).toEqual([both, both]);
     } finally {
       await browser.close();
     }
