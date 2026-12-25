@@ -42,7 +42,7 @@ pub use fetch::{
     FetchError, FetchKind, Fetched, SafeUnfurlTransport, UnfurlHttp, HTML_MAX_BYTES,
     ICON_MAX_BYTES, IMAGE_MAX_BYTES, MAX_REDIRECTS, UNFURL_USER_AGENT,
 };
-pub use normalize::normalize_url;
+pub use normalize::{normalize_url, NormalizeError};
 pub use parse::parse_card;
 pub use preview::{
     fetch_preview, preview_icon_path, preview_image_path, PreviewCache, PreviewEntry, PreviewKey,

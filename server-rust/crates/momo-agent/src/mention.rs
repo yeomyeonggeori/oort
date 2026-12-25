@@ -1816,6 +1816,22 @@ mod tests {
         }
     }
 
+    /// ADR-0243 D12: a person's invite, in every shape the app takes for one, is not in this copy.
+    #[test]
+    fn a_persons_invite_beside_the_call_reaches_neither_the_run_nor_the_job() {
+        let agent = candidate();
+        let routing = inherited(&agent);
+        let carried = |body: &str| {
+            let called = MentionTrigger { body, ..trigger() };
+            let input = mention_run_input(&called, agent.member_id, "mention:x:y", None, 0, None);
+            let run = Uuid::from_u128(9);
+            let job = mention_job_payload(&called, &agent, &routing, run, &[], 0, "worker");
+            format!("{input}{job}")
+        };
+        let shown = momo_test_support::shapes_shown_by(carried);
+        assert_eq!(shown, Vec::<String>::new());
+    }
+
     /// Every id on the wire is Foundation-uppercase; a lowercase one would stop
     /// matching rows the Swift server wrote.
     #[test]

@@ -3163,6 +3163,17 @@ mod tests {
             let run = serde_json::json!({"surface": "mention", "prompt": prompt});
             assert!(!trigger_summary(&run).expect("words").contains("http"));
         }
+        // Every shape the app takes for a person's invite (ADR-0243 D12).
+        for (kind, words) in [("type", "title"), ("surface", "prompt")] {
+            let excerpt = |text: &str| {
+                let input = serde_json::json!({
+                    kind: if kind == "type" { "work" } else { "mention" }, words: text
+                });
+                trigger_summary(&input).expect("words")
+            };
+            let shown = momo_test_support::shapes_shown_by(excerpt);
+            assert_eq!(shown, Vec::<String>::new(), "{words}");
+        }
     }
 
     /// An unrecognized input shape summarizes to **nothing**, and that is the

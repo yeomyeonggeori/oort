@@ -1467,7 +1467,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "410":
-          description: Invite code expired or revoked.
+          description: >
+            Invite code expired or revoked. An invite whose maker may no longer
+            make it is a revoked one (ADR-0243 D3).
           content:
             application/json:
               schema:
@@ -1597,6 +1599,11 @@ paths:
         never stored and is not returned here. `include_revoked=true` (or
         `includeRevoked=true`) includes revoked rows. `limit` clamps to 1..200
         (default 50).
+
+        An invite is listed as it counts: one with the `admin` role is for one
+        person and seven days (`maxUses`, `expiresAtMs`), whatever its row says
+        (ADR-0243 D3). One that ended because its maker may no longer make it is
+        a revoked row whose `revocationReason` is `inviter_standing_lost`.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -1634,6 +1641,18 @@ paths:
         record is `sha256(raw)`. Examples and samples must never carry a live
         code.
 
+        An owner makes any invite. An admin makes every invite but one whose
+        `role` is `admin`: that is a 403 (ADR-0243 D3). An `admin` invite is for
+        one person and stands seven days at most; any other stands 30 days at
+        most. More than that is a 400. Nothing is written on a refusal.
+
+        An invite is its maker's. When they are suspended or removed, leave, or
+        lose the role that let them make it, what they may no longer make is
+        revoked in the same transaction, and stays revoked when they come back.
+
+        `locale` and `timeZone` say how the invite's card is to read. They are
+        kept with the invite, and nothing else of the request is.
+
         Guest invites are paused until invites can name the channels a guest
         may see (ADR-0128 D1, ADR-0219 GS-0): a request whose `role` is
         `guest` is refused with 400 and `error.code` `guest_invites_paused`,
@@ -1654,14 +1673,21 @@ paths:
               schema: {$ref: "#/components/schemas/CreateInviteResponse"}
         "400":
           description: >
-            Role, maxUses, or expiresAtMs rejected. A `guest` role answers
-            `error.code` `guest_invites_paused`.
+            Role, maxUses, expiresAtMs, locale, or timeZone rejected, or more
+            than the role allows. A `guest` role answers `error.code`
+            `guest_invites_paused`. More than the role allows answers
+            `admin_invite_one_person`, `admin_invite_expiry_too_far` or
+            `invite_expiry_too_far`; the other two `invite_locale_unknown` and
+            `invite_time_zone_unknown`. A role, maxUses or expiresAtMs no
+            invite may have answers no code.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Caller is not a workspace owner/admin.
+          description: >
+            Caller is not a workspace owner/admin, or is an admin asking for an
+            `admin` invite (`error.code` is `invite_owner_required`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -1674,7 +1700,8 @@ paths:
       description: >
         Swift `InviteRoutes.redeem`. Distinct from public `POST /v1/join`.
         Does not create a member. The request carries the raw code; the
-        response never echoes it.
+        response never echoes it. Whether the code can be used is judged as
+        the public join judges it.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -1819,9 +1846,15 @@ paths:
       operationId: regenerateWorkspaceInvite
       summary: Revoke the old code and mint a replacement (owner/admin).
       description: >
-        Copies role, maxUses, and metadata. Expiry resets to seven days. The
-        previous code is immediately invalid. The new raw code is returned
-        once; examples and samples must never carry a live code.
+        Copies the role, and maxUses as far as the role allows. Expiry resets
+        to seven days. The previous code is immediately invalid. The new raw
+        code is returned once; examples and samples must never carry a live
+        code.
+
+        The new invite is the caller's, who has to be able to make it: an admin
+        cannot replace an `admin` invite (403, ADR-0243 D3), and the old code is
+        left as it was. The card of the old invite is not copied. `locale` and
+        `timeZone` are this request's, and a request without a body has neither.
 
         The replacement carries the same role, so regenerating a `guest` code
         is refused like creating one (guest invites are paused, ADR-0128 D1 and
@@ -1831,6 +1864,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
         - $ref: "#/components/parameters/InviteId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegenerateInviteRequest"}
       responses:
         "201":
           description: Replacement invite plus the one-time raw code.
@@ -1838,13 +1876,18 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/CreateInviteResponse"}
         "400":
-          description: The code's role is `guest`; `error.code` is `guest_invites_paused`.
+          description: >
+            The code's role is `guest` (`error.code` is `guest_invites_paused`),
+            or locale or timeZone rejected (`invite_locale_unknown`,
+            `invite_time_zone_unknown`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Caller is not a workspace owner/admin.
+          description: >
+            Caller is not a workspace owner/admin, or is an admin replacing an
+            `admin` invite (`error.code` is `invite_owner_required`).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}

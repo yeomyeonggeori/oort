@@ -602,16 +602,15 @@ async fn an_invite_in_the_message_leaves_the_server_in_no_format() {
         discord_addr,
         oort_addr: Some(oort_addr),
     };
-    let stats = WebhookSender::new(su.clone(), transport, fast_config())
-        .drain_once()
-        .await
-        .expect("drain");
+    let sender = WebhookSender::new(su.clone(), transport, fast_config());
+    let stats = sender.drain_once().await.expect("drain");
     assert_eq!(stats.delivered, 8, "{stats:?}");
-    for (format, mock) in [
+    let mocks = [
         ("slack", &slack_mock),
         ("discord", &discord_mock),
         ("oort", &oort_mock),
-    ] {
+    ];
+    for (format, mock) in mocks {
         let calls = mock.calls();
         assert_eq!(
             calls.len(),
@@ -626,6 +625,41 @@ async fn an_invite_in_the_message_leaves_the_server_in_no_format() {
             }
         }
     }
+
+    // Every shape the app takes for a person's invite (ADR-0243 D12), each with a code of its own, and few enough to a
+    // message that no format cuts one off.
+    let code = || momo_test_support::made_up_code(Uuid::new_v4().as_bytes());
+    let count = momo_test_support::invite_shapes_of(&code()).len();
+    let shapes: Vec<_> = (0..count)
+        .map(|at| {
+            let shape = momo_test_support::invite_shapes_of(&code()).swap_remove(at);
+            (format!("앞말{at:02}"), shape)
+        })
+        .collect();
+    let mut shown = std::collections::BTreeSet::new();
+    for (turn, few) in shapes.chunks(5).enumerate() {
+        let said: Vec<String> = few
+            .iter()
+            .map(|(mark, shape)| format!("{mark} {}", shape.text))
+            .collect();
+        let seen = mocks.map(|(_, mock)| mock.calls().len());
+        let seq = 3 + 2 * turn as i64;
+        post_mention(&su, &tenant, seq, &said.join("\n")).await;
+        post_approval_request(&su, &tenant, seq + 1, &said.join("\n")).await;
+        let stats = sender.drain_once().await.expect("drain");
+        assert_eq!(stats.delivered, 8, "{stats:?}");
+        for ((format, mock), seen) in mocks.into_iter().zip(seen) {
+            for call in &mock.calls()[seen..] {
+                for (mark, shape) in few {
+                    assert!(call.body.contains(mark), "{format}: {mark} {}", call.body);
+                    if momo_test_support::shows_code(&call.body, &shape.code) {
+                        shown.insert(format!("{format}: {}", shape.name));
+                    }
+                }
+            }
+        }
+    }
+    assert!(shown.is_empty(), "a code left the server: {shown:#?}");
 }
 
 // ---------------------------------------------------------------------------
