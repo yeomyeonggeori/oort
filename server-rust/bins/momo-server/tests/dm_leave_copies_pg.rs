@@ -12,6 +12,7 @@
 //! | 푸시 | activity on old messages after leaving (reaction, pin, edit, a mention added to an old message) makes no push candidate, no unread inbox frame and no listed inbox item for the leaver; a new message still does (D19) | `activity_on_old_messages_makes_no_push_or_inbox_for_the_leaver` |
 //! | 실시간 서버 보관분 | the subscribe proxy turns recovery off for a subscriber with a floor in that channel, and answers everyone else byte for byte as before | `the_subscribe_proxy_turns_recovery_off_for_a_floor_only` |
 //! | 팀 AI 읽기 · 팀 기억 | an agent requester reads none of a human 1:1; a human 1:1 is not memory-eligible | `team_ai_and_team_memory_do_not_reach_a_human_one_to_one` |
+//! | 신고한 때의 사본 (ADR-0241) | a report of a message below the floor answers exactly like an id that never existed, asked first or reported at once, and copies nothing; one above the floor is taken | `a_report_of_a_message_below_the_floor_answers_like_an_unknown_id` |
 //! | (r1 M1 · 잠금 차례) | leaving while the room's own schedule is sent now and by the background loop never ends in a deadlock: 30 rounds, every leave 204, no 5xx | `leaving_while_a_schedule_is_sent_never_deadlocks` |
 //! | (r1 L1 · 참여 확인 먼저) | a leave sent to a DM the caller is not in answers 404 without waiting on that room's locks | `a_leave_for_someone_elses_dm_takes_no_lock_there` |
 //! | (길 전수 표, catalog leg) | every table with a foreign key to `message` and every definer function that reads it has a row | `every_copy_of_message_in_the_catalog_is_classified` |
@@ -1043,6 +1044,71 @@ async fn team_ai_and_team_memory_do_not_reach_a_human_one_to_one() {
 }
 
 // ---------------------------------------------------------------------------
+// 신고한 때의 사본 (ADR-0241 D2 · D3)
+// ---------------------------------------------------------------------------
+
+/// A report hands the words of a message to the administrators, so it is a read of that message.
+#[tokio::test]
+#[ignore = "needs a dedicated real Postgres"]
+async fn a_report_of_a_message_below_the_floor_answers_like_an_unknown_id() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let ws = w.workspace("report").await;
+    let a = w.human(ws, "kim").await;
+    let b = w.human(ws, "lee").await;
+    // Somebody who may see a report. Without one nothing is copied, whoever asks.
+    let viewer = w.human(ws, "park").await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'owner' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(viewer.id)
+    .execute(&w.su)
+    .await
+    .expect("seat an owner");
+    let dm = w.channel(ws, "dm", &[a.id, b.id]).await;
+    let (old, head) = w.say(&b, ws, dm, "떠나기 전의 말").await;
+    let ask = |path: &'static str, message: Uuid| {
+        let mut body = json!({"target": {"kind": "message", "id": message}});
+        if path == "reports" {
+            body["reason"] = json!("spam");
+        }
+        let request = w
+            .http
+            .post(w.url(&format!("/v1/workspaces/{ws}/moderation/{path}")))
+            .bearer_auth(&a.token)
+            .json(&body);
+        async move { Answer::of(request.send().await.expect("report")).await }
+    };
+    // Control: before leaving, it is theirs to report.
+    let before = ask("reports/check", old).await;
+    assert_eq!(before.status, 200, "{}", before.text());
+
+    w.leave(&a, ws, dm, head).await;
+    let (new, _) = w.say(&b, ws, dm, "떠난 뒤의 말").await;
+
+    for path in ["reports/check", "reports"] {
+        let hidden = ask(path, old).await;
+        assert_eq!(hidden.status, 404, "{path}: {}", hidden.text());
+        assert_eq!(
+            hidden,
+            ask(path, Uuid::new_v4()).await,
+            "{path}: a message below the floor is an id that never existed"
+        );
+        // Control: what was said after they left is theirs to report.
+        let above = ask(path, new).await;
+        assert_eq!(above.status, 200, "{path}: {}", above.text());
+    }
+    let copied: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT body FROM moderation_report WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_all(&w.su)
+            .await
+            .expect("copies");
+    assert_eq!(copied, [Some("떠난 뒤의 말".to_string())]);
+}
+
+// ---------------------------------------------------------------------------
 // 길 전수 표 — catalog leg
 // ---------------------------------------------------------------------------
 
@@ -1120,6 +1186,17 @@ const COPY_TABLES: &[(&str, &str)] = &[
     (
         "message_unfurl_tombstone",
         "ids only; the unfurl worker reads it",
+    ),
+    (
+        "moderation_case",
+        "a reported message's id; a report copies the body into moderation_report on purpose, for the workspace owners \
+         and admins the case is not hidden from, whatever rooms they sit in (ADR-0241 D2, D3). Nobody can report what \
+         is below their own floor (this file)",
+    ),
+    (
+        "moderation_reporter",
+        "a reported message's id and no body; a person reads their own lines, and who reported only where a case shows \
+         names (ADR-0241 D2)",
     ),
     (
         "push_dispatch_log",
