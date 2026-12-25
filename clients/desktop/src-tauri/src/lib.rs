@@ -382,6 +382,9 @@ pub fn run() {
         .manage(deeplink::DeepLinkState::default())
         .manage(discovery::DiscoveryState::default())
         .setup(|app| {
+            // First: the window was made a moment ago at its first-start size and is not on the screen yet.
+            #[cfg(target_os = "macos")]
+            main_window::remember_frame(app.handle());
             // A registered host starts with the app (ADR-0188 D2, #2778).
             #[cfg(desktop)]
             work_host::start_if_registered(app.handle());
