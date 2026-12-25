@@ -598,10 +598,10 @@ function StartPanel({
   const lockReasonId = blocked ? blockedId : undefined;
   return (
     <div
-      className="flex min-w-0 flex-col gap-3 rounded-md border border-line p-3"
+      className="@container flex min-w-0 flex-col gap-3 rounded-md border border-line p-3"
       data-landing="start"
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
           <h4 className="text-body font-semibold text-ink">
             {DISCONNECT_IMMEDIATE_HEADLINE}

@@ -389,7 +389,7 @@ export function AgentHubRoute() {
 
   return (
     <div
-      className="flex min-w-0 flex-1 flex-col"
+      className="@container flex min-w-0 flex-1 flex-col"
       data-testid="agent-hub-route"
     >
       <header className="border-b border-line px-4 py-2">

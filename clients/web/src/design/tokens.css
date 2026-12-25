@@ -6250,6 +6250,12 @@
   @media (width < 900px) {
     flex-direction: column;
   }
+
+  /* 창이 넓어도 자리는 좁을 수 있다: 대화 옆에 터미널을 세우면 본문이 368까지 준다(#8091).
+   * 35.5rem(568)은 창 900에서 사이드바를 편 때의 본문 폭이라, 두 조건이 같은 자리에서 갈린다. */
+  @container (width < 35.5rem) {
+    flex-direction: column;
+  }
 }
 
 @utility agent-hub-roster {
@@ -6263,6 +6269,16 @@
   border-inline-end: 1px solid var(--line);
 
   @media (width < 900px) {
+    flex: initial;
+    inline-size: auto;
+    min-inline-size: 0;
+    max-inline-size: none;
+    block-size: var(--spacing-pane-sm);
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+  }
+
+  @container (width < 35.5rem) {
     flex: initial;
     inline-size: auto;
     min-inline-size: 0;
