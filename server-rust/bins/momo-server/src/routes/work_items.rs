@@ -448,6 +448,8 @@ fn flow_dto(flow: &FlowView, text_version: String) -> WorkItemFlowDto {
             })
             .collect(),
         assignee_accepted: flow.assignee_accepted,
+        assignee_available: flow.assignee_available,
+        by_hand: flow.by_hand,
     }
 }
 

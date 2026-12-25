@@ -2611,12 +2611,15 @@ pub struct CloudCreditTopupResponse {
 ///
 /// `deny_unknown_fields` is the port of Swift's explicit `allowedKeys` check: a
 /// typo'd field must be a 400, not a silently ignored instruction.
+///
+/// A person's app writes this body, not a gateway adapter, so its names are the API's camelCase
+/// (`createAgentWorkRun` in `packages/momo-core`). The snake_case names are read too.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateAgentRunRequest {
-    #[serde(alias = "agent_member_id")]
+    #[serde(rename = "agentMemberId", alias = "agent_member_id")]
     pub agent_member_id: Uuid,
-    #[serde(alias = "client_run_id")]
+    #[serde(rename = "clientRunId", alias = "client_run_id")]
     pub client_run_id: Uuid,
     pub input: Value,
     #[serde(default)]
@@ -4570,6 +4573,10 @@ pub struct WorkspaceDto {
     /// ADR-0162 증보 18 (#8079) — agent invites can be made on this server: both
     /// `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
     pub agent_invites_enabled: bool,
+    /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
+    /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
+    /// that leaves the key out does not take them.
+    pub app_runs_enabled: bool,
     /// Member-readable projection of `workspace.settings.default_appearance`
     /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
     /// rest of the settings bag is never carried on this DTO.
@@ -8133,6 +8140,30 @@ mod tests {
     use super::*;
     use momo_messaging::SearchScope;
 
+    /// The names the apps send, and the ones this route read first. It once read only the second, so
+    /// 「작업 맡기기」 was refused with a 422 on every phone (#8126). A misspelt name is still refused.
+    #[test]
+    fn a_work_request_is_read_in_the_names_the_apps_send() {
+        let (agent, run) = (Uuid::new_v4(), Uuid::new_v4());
+        let read = |agent_key: &str, run_key: &str| {
+            serde_json::from_value::<CreateAgentRunRequest>(serde_json::json!({
+                agent_key: agent, run_key: run,
+                "input": {"type": "work", "title": "배포 점검", "brief": "스테이징을 확인해 줘"},
+            }))
+        };
+        for (agent_key, run_key) in [
+            ("agentMemberId", "clientRunId"),
+            ("agent_member_id", "client_run_id"),
+        ] {
+            let request = read(agent_key, run_key).expect(agent_key);
+            assert_eq!(
+                (request.agent_member_id, request.client_run_id),
+                (agent, run)
+            );
+        }
+        assert!(read("agentMemberID", "clientRunId").is_err());
+    }
+
     /// #4375 — both spellings of every usage key reach the same field. Each value
     /// is distinct and non-zero so a key that falls through (→ `None` → billed 0)
     /// cannot equal its expectation by accident.
@@ -9883,7 +9914,9 @@ pub struct DevCredentialListResponse {
 pub struct DevCredentialCall {
     pub name: String,
     pub result: String,
-    pub called_at_ms: i64,
+    /// Absent on someone else's connection to a project: when it was used is its owner's alone to read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub called_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -10357,6 +10390,12 @@ pub struct WorkItemFlowDto {
     pub needs: Vec<WorkItemNeedRefDto>,
     /// The assignee took what someone else gave them or rewrote.
     pub assignee_accepted: bool,
+    /// `false`: the assignee left the project, is suspended or a guest. Nobody's tool may take the item until it
+    /// has another assignee.
+    pub assignee_available: bool,
+    /// The assignee moved the item to this agent stage in the app, and no tool has held the stage: they are doing
+    /// it themselves. A tool that took it and was let go of ends that, and another may take it on.
+    pub by_hand: bool,
 }
 
 /// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).
@@ -10832,6 +10871,11 @@ pub struct AgentOwnerNotificationDto {
     pub created_at_ms: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at_ms: Option<i64>,
+    /// The invite this notice is about and the channel it opened. On the two invite actions only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

@@ -978,7 +978,7 @@ D6 (나)의 서버 절반을 구현했어요. 「봉인은 구현 이슈에서�
 | `GET` · `PATCH /v1/workspaces/{ws}/dev-access` | 사람 세션 / 변경은 owner · admin(앱 사람 세션) | 스위치(`admins` · `members` · `off`) + 워크스페이스 범위 상한 + 「게스트의 연결 허용」 조회 · 변경. 일반 설정 PATCH · 팀 AI · 에이전트 · 개발자 토큰은 변경 불가 | D13 · D16 · I-9 |
 | `GET /v1/workspaces/{ws}/dev-access/self` (L1 확장) | 개발자 토큰(`dev:identity`) | 가진 범위와 현재 워크스페이스 상한 · 역할 상한에 막힌 범위를 구분해 반환 | D16 · D29 |
 | `POST /v1/workspaces/{ws}/dev-access/credentials/revoke-member` **[권장 경로]** | owner · admin(앱 사람 세션, 본문 D7 사다리) | 「이 멤버의 연결 모두 끊기」: 해당 멤버의 카드 토큰 · 로그인 계보 · 대기 OAuth 코드를 `#3109` 잠금 순서로 한 트랜잭션에서 폐기 · 소각. admin은 member · guest만(owner 대상 403), owner는 자기 외 누구나 | D25 · D26 · 본문 R21(a) |
-| `GET /v1/workspaces/{ws}/dev-access/credentials/{id}/calls` **[권장 경로]** | 소유자 본인 또는 사다리 관리자(앱 사람 세션) | 연결별 최근 호출 기록(도구 이름 · 닫힌 결과 코드 · 시각만; 비밀 · 본문 · 채널 id · 검색어 0건) | D25 · D26 |
+| `GET /v1/workspaces/{ws}/dev-access/credentials/{id}/calls` **[권장 경로]** | 소유자 본인 또는 사다리 관리자(앱 사람 세션) | 연결별 최근 호출 기록(도구 이름 · 닫힌 결과 코드 · 시각만; 비밀 · 본문 · 채널 id · 검색어 0건). 프로젝트로 좁힌 연결은 주인이 아니면 시각을 비워요([ADR-0236](0236-projects-and-work-flow.md) 불변식 10) | D25 · D26 |
 | 닫힌 표 L9~L19 + `POST /v1/mcp/me` 도구 확장 | 개발자 토큰(범위 · 상한 · 역할 상한 · 채널 한정 충족) | 검색 · 반응 · 새 DM · 읽음(단건) · 멤버 보기(좁힌 응답) · (업무 화면 승격부터) 업무 4길 | D17~D23 · D28 |
 | `POST /v1/workspaces/{ws}/work-items` · 업무 DTO | 앱 사람 세션 또는 업무 범위 연결 | 만들기 요청에 `clientRequestId`(REST 선택, MCP 필수, 충돌 409) 추가; 업무 DTO에 서버 파생 `createdVia` · `closedVia` 추가 | D19 · D24 · [ADR-0222](0222-work-ledger-and-orchestrator-view.md) 증보 G5 |
 

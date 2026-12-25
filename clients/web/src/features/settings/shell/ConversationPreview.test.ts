@@ -90,8 +90,8 @@ describe("대화 미리보기가 타임라인과 같은 값을 읽는다", () =>
 // 한쪽만 바뀌면 미리보기가 거짓말이 되므로, 두 소스에 같은 클래스 문자열이 있는지 맞대 본다.
 describe("링크 카드 샘플이 타임라인 카드와 같은 클래스를 쓴다", () => {
   const SHARED = [
-    "relative isolate flex rounded-md bg-surface-muted", // 테두리 없는 면
-    "relative flex h-unfurl-tile w-unfurl-thumb shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted-soft text-icon", // 104x64 그림 칸
+    "relative isolate flex conversation-card bg-surface-muted", // 테두리 없는 면
+    "relative flex h-unfurl-tile w-unfurl-thumb shrink-0 items-center justify-center overflow-hidden conversation-card-media bg-muted-soft text-icon", // 104x64 그림 칸
   ] as const;
 
   it.each(SHARED)("두 소스에 모두 있다: %s", (classes) => {

@@ -1,5 +1,5 @@
-import { authedRequest, fetchInbox, isInboxAbsent } from "../../lib/api";
-import type { ServerWorkConfirmation } from "../inbox/serverInbox";
+import { ApiError, authedRequest, fetchInbox, isInboxAbsent, markInboxItemRead } from "../../lib/api";
+import type { ServerWorkArrival, ServerWorkConfirmation } from "../inbox/serverInbox";
 import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
 import type { WorkItem } from "../workItems/model";
@@ -35,19 +35,22 @@ function projects(workspaceId: string): string {
 export const projectQueryKeys = {
   all: (ws: string) => ["projects", ws] as const,
   list: (ws: string) => ["projects", ws, "list"] as const,
-  /** 내 확인을 기다리는 업무. 정본은 인박스(`GET …/inbox`)이고, 단계를 움직이면 함께 다시 읽도록 이 밑에 둔다. */
+  /** 내 확인을 기다리는 업무와 나에게 온 업무(`WorkWaiting`). 정본은 인박스(`GET …/inbox`)이고, 단계를 움직이면 함께 다시 읽도록 이 밑에 둔다. */
   confirmations: (ws: string) => ["projects", ws, "confirmations"] as const,
   ones: (ws: string) => ["projects", ws, "one"] as const,
   one: (ws: string, id: string) => ["projects", ws, "one", id.toLowerCase()] as const,
+  /** 「내 업무」. 업무 프레임과 고치기의 무효화가 함께 닿도록 업무 목록 밑이다. */
+  mine: (ws: string) => [...workItemQueryKeys.lists(ws), "mine"] as const,
   works: (ws: string) => [...workItemQueryKeys.lists(ws), "project"] as const,
   work: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project", id.toLowerCase()] as const,
   dones: (ws: string) => [...workItemQueryKeys.lists(ws), "project-done"] as const,
   done: (ws: string, id: string) => [...workItemQueryKeys.lists(ws), "project-done", id.toLowerCase()] as const,
-  /** 업무 하나의 단계 줄과 링크. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
+  /** 업무 하나의 단계 줄 · 링크 · 내 도구가 남긴 줄. 프로젝트를 잃으면 함께 지우도록 끝은 늘 프로젝트 ID다. */
   items: (ws: string) => ["work-items", ws, "project-item"] as const,
   item: (ws: string, number: number) => ["work-items", ws, "project-item", number] as const,
   steps: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "steps", id.toLowerCase()] as const,
   links: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "links", id.toLowerCase()] as const,
+  toolLines: (ws: string, number: number, id: string) => ["work-items", ws, "project-item", number, "tool-lines", id.toLowerCase()] as const,
 };
 
 async function everyPage<T>(read: (cursor: string | null) => Promise<{ rows: T[]; nextCursor: string | null }>): Promise<T[]> {
@@ -99,8 +102,9 @@ const one = (ws: string, id: string) => `${projects(ws)}/${encodeURIComponent(id
 export function createProject(ws: string, input: { name: string; goal: string | null; template: ProjectTemplate }): Promise<ProjectDetail> {
   return write(projects(ws), "POST", { name: input.name, template: input.template, ...(input.goal === null ? {} : { goal: input.goal }) });
 }
-export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null }): Promise<ProjectDetail> {
-  return write(one(ws, id), "PATCH", change);
+export function updateProject(ws: string, id: string, change: { name?: string; goal?: string | null; maxActive?: number }): Promise<ProjectDetail> {
+  const { maxActive, ...rest } = change;
+  return write(one(ws, id), "PATCH", { ...rest, ...(maxActive === undefined ? {} : { maxActiveSteps: maxActive }) });
 }
 /** 되돌리는 길이 없다. */
 export function archiveProject(ws: string, id: string): Promise<ProjectDetail> {
@@ -136,14 +140,50 @@ export function listProjectWork(workspaceId: string, projectId: string): Promise
   });
 }
 
-/** 내 확인을 기다리는 업무, 오래 기다린 것부터. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 빈 목록이다. */
-export async function listWorkConfirmations(workspaceId: string): Promise<ServerWorkConfirmation[]> {
+/**
+ * 「내 업무」(폰, 확정 시안 B): 내가 담당인 열린 업무와 내가 지금 확인할 차례인 업무 전부.
+ *
+ * 이 보기를 모르는 옛 서버는 400으로 답한다. 그때는 담당인 것만 읽는다. **첫 쪽에서만 물러난다**: 뒤쪽의 400은 커서가 틀린 것이고, 다른 보기로
+ * 다시 읽으면 두 목록이 섞인다. 처음 고른 보기를 끝까지 든다.
+ */
+export function listMyWork(workspaceId: string): Promise<WorkItem[]> {
+  let view: "mine_or_confirm" | "mine" = "mine_or_confirm";
+  return everyPage(async (cursor) => {
+    const read = () => listWorkItems(workspaceId, { view, cursor, limit: PAGE });
+    let page;
+    try {
+      page = await read();
+    } catch (error) {
+      if (cursor !== null || !(error instanceof ApiError) || error.status !== 400) throw error;
+      view = "mine";
+      page = await read();
+    }
+    return { rows: page.items, nextCursor: page.nextCursor };
+  });
+}
+
+/** 인박스의 「결정 대기」에 서는 업무. */
+export interface WorkWaiting {
+  /** 내 확인을 기다리는 업무, 오래 기다린 것부터. */
+  confirmations: ServerWorkConfirmation[];
+  /** 나에게 온 업무: 맡음과 되돌아옴이 새것부터, 그 뒤에 들어간 프로젝트. */
+  arrivals: ServerWorkArrival[];
+}
+
+/** 둘을 **한 응답에서** 꺼낸다. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 둘 다 빈 목록이다. */
+export async function listWorkWaiting(workspaceId: string): Promise<WorkWaiting> {
   try {
-    return (await fetchInbox(workspaceId, { limit: 1 })).workConfirmations ?? [];
+    const page = await fetchInbox(workspaceId, { limit: 1 });
+    return { confirmations: page.workConfirmations ?? [], arrivals: page.workArrivals ?? [] };
   } catch (error) {
-    if (isInboxAbsent(error)) return [];
+    if (isInboxAbsent(error)) return { confirmations: [], arrivals: [] };
     throw error;
   }
+}
+
+/** 들어간 프로젝트를 열어 보았다. 인박스의 「읽음」 길에 프로젝트 ID를 보낸다. 이제 볼 수 없거나 보관했으면 404다: 부르는 쪽은 어느 쪽이든 다시 읽는다. */
+export async function markProjectSeen(workspaceId: string, projectId: string): Promise<void> {
+  await markInboxItemRead(workspaceId, projectId);
 }
 
 /** 끝난 업무(취소한 것은 뺀다). 덩어리의 진척을 세는 자리라 끝까지 읽은 뒤에만 답한다. */

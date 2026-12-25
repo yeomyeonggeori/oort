@@ -239,8 +239,8 @@ export function InlineBanner({
   tone?: "error" | "neutral" | "warn";
   /**
    * 조용한 잉크(#5307 L2): 빨간 글자도 회색 띠도 아니고, 서 있는 바탕(시트·카드·본문 판)의 색 위에 잉크 글자 한 줄이다(알림 역할은 `alert`).
-   * 불러오기 실패의 한 톤이다: 같은 실패를 상자는 조용한 잉크로, 한 줄은 빨간 글자로 말하던 갈림을 없앤다. `tone`을 이긴다. 「다시 시도」 알약은 그
-   * 바탕에 맞춰 호출부가 모양을 넘긴다(`actionClassName`).
+   * 불러오기 실패의 한 톤이다: 같은 실패를 상자는 조용한 잉크로, 한 줄은 빨간 글자로 말하던 갈림을 없앤다. `tone`을 이긴다. 「다시 시도」 알약은
+   * 어느 바탕에서나 보조 단추 그대로다(예외는 `actionClassName`).
    */
   quiet?: boolean;
   message: ReactNode;
@@ -278,10 +278,9 @@ export function InlineBanner({
    */
   actionBusy?: boolean;
   /**
-   * 액션 알약이 **서는 바탕**이 정하는 자(#5306). 기본 알약은 보조 채움(`--surface-muted`)이라 본문 판(`--surface`) 위에서는 읽히지만, 시트·회색 띠
-   * 위에서는 바탕과 같은 색(밝은 스킴 1.009:1)이라 사라지고 글자만 남는다. 그 자리의 호출부가 시트 위 문법(`band-surface bg-surface shadow-sm`,
-   * 사이드바 빈 상태 「채널 만들기」와 같은 한 벌)을 넘긴다. 같은 `bg-*` 그룹이라 `outline`의 채움은 이 클래스가 이긴다(`cn`). 색·역할은
-   * 호출부 것이고 여기서는 모양을 정하지 않는다.
+   * 단추의 크기와 누르는 자리만 넘긴다(`tap-target`). 면 · 그림자 · 테두리는 넘기지 않는다: 보조 단추는 어느 바탕에서나 한 모양이다(ADR-0189
+   * 증보 9, `buttonRules.test.ts`). 예외는 로그인 화면의 안내 줄(`LoginNoticeRow`) 하나다: `onboarding-action-sm`은 같은 화면 서버 줄의
+   * 「선택」과 맞춘 그 화면의 모양(투명한 바탕 · 또렷한 테두리 · 그림자 없음)이고, 시험은 클래스 이름만 보아 이것을 잡지 않는다.
    */
   actionClassName?: string;
   separator?: boolean;
@@ -308,6 +307,7 @@ export function InlineBanner({
 }) {
   const Message = heading ? "h1" : "span";
   const actionClass = cn("shrink-0", actionClassName);
+  const acts = Boolean(actionLabel && onAction);
   // 빨강은 `error`이면서 조용히 말하라고 하지 않았을 때만이다.
   const loud = tone === "error" && !quiet;
   if (variant === "band") {
@@ -408,13 +408,14 @@ export function InlineBanner({
       )}
     >
       {icon && (
-        <span aria-hidden="true" className="mt-px shrink-0">
+        <span aria-hidden="true" className={cn("shrink-0", acts ? "flex h-control items-center" : "mt-px")}>
           {icon}
         </span>
       )}
       {/* Wraps, never truncates: this banner also runs in the sidebar column,
-          and half an error message is worse than none. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+          and half an error message is worse than none.
+          단추가 있으면 글의 첫 줄이 단추(32)의 가운데에 온다(#8126). 여러 줄이어도 아이콘 · 첫 줄 · 단추가 한 줄이다. */}
+      <div className={cn("flex min-w-0 flex-1 flex-col gap-1", acts && "pb-1 pt-row-fixed")}>
         <Message id={messageId} className="break-words">
           {message}
         </Message>

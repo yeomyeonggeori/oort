@@ -68,6 +68,7 @@ use crate::routes::messages::ref_stub_dto;
 use crate::routes::shared::{
     agent_tenant_tx, path_uuid, require_human, settle_db, workspace_scope, DbRejectable,
 };
+use crate::routes::work_item_flow::RETURNED;
 use crate::AppState;
 
 /// Pending approvals shown on the first page (ADR-0199 D2: merged at read time,
@@ -90,6 +91,12 @@ pub const INBOX_HOSTED_SEAT_REQUEST_KIND: &str = "hosted_seat_request";
 const TEAM_MEMORY_NOTICES_LIMIT: i64 = 50;
 /// Confirmations shown on the first page (#8191); one screenful, like the approvals.
 const WORK_CONFIRMATIONS_LIMIT: i64 = 20;
+/// What came to me (#8202, ADR-0236 증보 「업무가 나에게 왔을 때」), shown and counted: one screenful too.
+const WORK_ARRIVALS_LIMIT: i64 = 20;
+
+/// 「내 확인 차례」 of the member `$2`, over the open step `s`. The one text of it: what stands as a confirmation
+/// is left out of the arrivals by the same words, so an item is never in both and never in neither.
+const MY_TURN: &str = "s.actor = 'person' AND s.reviewer_member_id = $2 AND s.ended_at IS NULL";
 
 #[derive(Debug, Default, Deserialize)]
 pub struct InboxQuery {
@@ -287,6 +294,36 @@ pub struct WorkConfirmationInboxDto {
     pub requested_at: String,
 }
 
+/// What came to the caller (ADR-0236 증보 「업무가 나에게 왔을 때」): work someone gave them, work someone returned
+/// to them, a project someone put them in. Counted on every read like the confirmations. No time is in it: when it
+/// was given or returned would tell when that person works.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkArrivalInboxDto {
+    /// `assigned` · `returned` · `joined`.
+    pub kind: String,
+    pub project_id: String,
+    pub project_name: String,
+    /// Who did it; absent when nothing says so any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_member_id: Option<String>,
+    /// The work item; absent on `joined`, like everything below.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Why it was returned; absent when its words were taken out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Present, `false` too, only while the caller has not accepted the item.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_description: Option<bool>,
+    /// The words 「받기」 names (D8), only when the row shows all of them: nobody accepts a description from a row
+    /// that merely says there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_version: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxPageDto {
@@ -324,6 +361,10 @@ pub struct InboxPageDto {
     /// empty. `todoCount` counts all of them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub work_confirmations_pending: Vec<WorkConfirmationInboxDto>,
+    /// First page of a full person session only, one screenful (ADR-0236 증보 「업무가 나에게 왔을 때」); omitted when
+    /// empty. Work newest first, then the projects. In neither `todoCount` nor `unreadCount`: the app counts the rows.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub work_arrivals_pending: Vec<WorkArrivalInboxDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1032,8 +1073,7 @@ async fn work_confirmations_in_tx(
         "FROM work_item_step s \
          JOIN work_item w ON w.workspace_id = s.workspace_id AND w.id = s.work_item_id \
          JOIN LATERAL (SELECT p.name {} AND p.id = s.project_id AND p.archived_at IS NULL) pr ON true \
-        WHERE s.workspace_id = $1 AND s.reviewer_member_id = $2 AND s.ended_at IS NULL \
-          AND s.actor = 'person'",
+        WHERE s.workspace_id = $1 AND {MY_TURN}",
         crate::routes::projects::visible_project_sql()
     );
     let count: i64 = sqlx::query_scalar(&format!(
@@ -1071,6 +1111,155 @@ async fn work_confirmations_in_tx(
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()?;
     Ok((rows, count))
+}
+
+/// Who last gave the item `q` to its assignee `$2`, or rewrote it for them, and when: only the audit rows know.
+/// Naming the assignee it already had gives nothing (`from` is then that same person), and of the edits only someone
+/// else's title or description counts: what takes 「받음」 back (`rewrites` in `work_items`). `given_at` is when someone
+/// else made `$2` the assignee, and null when they took it on themselves, whoever rewrote it since.
+///
+/// The last row is the last by `id`, the moment it was written; `created_at` is when its transaction began. One read
+/// of the item's rows, by `audit_target_idx`: a `LIMIT 1` would invite a walk back through the whole log.
+const LAST_GIVEN: &str = "SELECT (array_agg(a.actor_member_id ORDER BY a.id DESC))[1] AS by_id, \
+            (array_agg(a.created_at ORDER BY a.id DESC))[1] AS came, \
+            (array_agg(CASE WHEN a.actor_member_id <> $2 THEN a.created_at END ORDER BY a.id DESC) \
+               FILTER (WHERE a.action = 'work_item.assignee_changed'))[1] AS given_at \
+       FROM audit_log a \
+      WHERE q.to_accept \
+        AND a.workspace_id = $1 AND a.target_type = 'work_item' AND a.target_id = q.id \
+        AND ((a.action = 'work_item.assignee_changed' \
+              AND a.detail->>'from' IS DISTINCT FROM a.subject_member_id::text) \
+          OR (a.action = 'work_item.updated' AND a.actor_member_id <> $2 \
+              AND a.detail->'changed' ?| ARRAY['work_item_title_changed', \
+                                               'work_item_description_changed']))";
+
+/// The step that ended before the open agent step of `q`, while no tool holds that one. Past the ones the server
+/// returned itself: they have a `reason_code`, and stand between a person's return and now when the flow changed
+/// in between.
+const STEP_BEFORE: &str =
+    "SELECT r.actor, r.outcome, r.ended_by_member_id AS by_id, r.reason, r.ended_at \
+       FROM work_item_step r \
+      WHERE q.step_actor = 'agent' AND q.holder_member_id IS NULL \
+        AND r.workspace_id = $1 AND r.work_item_id = q.id AND r.seq < q.seq \
+        AND r.reason_code IS NULL \
+      ORDER BY r.seq DESC LIMIT 1";
+
+/// What came to `member` and still waits (ADR-0236 증보 가1 · 가7): the work newest first, then the projects. It is
+/// what the rows say now, so nothing is written when it comes or goes. What the member did themselves is not in it.
+///
+/// An item is one row, by this order: 「내 확인 차례」 (left out here) → returned → assigned. Returned comes first
+/// when it was returned after someone else gave it to them, or when nobody did or they have accepted it since: a
+/// person may work without accepting, and would never see why it came back.
+async fn work_arrivals_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Vec<WorkArrivalInboxDto>, DbError> {
+    let seen = crate::routes::projects::visible_project_sql();
+    // `IS NOT TRUE`: a halted item has no open step, so MY_TURN is NULL there and `NOT` would lose the item.
+    let rows = sqlx::query(&format!(
+        "WITH mine AS ( \
+           SELECT w.id, w.number, w.title, w.assignee_accepted_at IS NULL AS to_accept, \
+                  w.description IS NOT NULL AS has_description, \
+                  pr.id AS project_id, pr.name AS project_name, \
+                  s.seq, s.actor AS step_actor, s.holder_member_id \
+             FROM work_item w \
+             JOIN LATERAL (SELECT p.id, p.name {seen} \
+                              AND p.id = w.project_id AND p.archived_at IS NULL) pr ON true \
+             LEFT JOIN work_item_step s \
+               ON s.workspace_id = w.workspace_id AND s.work_item_id = w.id AND s.ended_at IS NULL \
+            WHERE w.workspace_id = $1 AND w.assignee_member_id = $2 \
+              AND w.state = 'open' AND w.accepted_at IS NOT NULL \
+              AND ({MY_TURN}) IS NOT TRUE \
+         ), judged AS ( \
+           SELECT q.*, g.by_id, g.came, g.given_at, \
+                  b.by_id AS back_by, b.reason AS back_reason, b.ended_at AS back_at, \
+                  q.to_accept AND g.by_id IS DISTINCT FROM $2 AS assigned, \
+                  COALESCE(b.actor = 'person' AND b.outcome = '{RETURNED}' AND b.by_id <> $2, false) \
+                    AS came_back \
+             FROM mine q \
+             LEFT JOIN LATERAL ({LAST_GIVEN}) g ON true \
+             LEFT JOIN LATERAL ({STEP_BEFORE}) b ON true \
+         ), placed AS ( \
+           SELECT j.*, j.came_back \
+                       AND (j.given_at IS NULL OR j.back_at > j.given_at) AS returned \
+             FROM judged j \
+         ) \
+         SELECT CASE WHEN l.returned THEN 'returned' ELSE 'assigned' END AS kind, \
+                l.project_id, l.project_name, \
+                CASE WHEN l.returned THEN l.back_by ELSE l.by_id END AS by_id, \
+                l.number, l.title, \
+                CASE WHEN l.returned THEN l.back_reason END AS reason, \
+                CASE WHEN l.to_accept THEN l.has_description END AS has_description, \
+                CASE WHEN l.returned THEN l.back_at ELSE l.came END AS came, 0 AS part \
+           FROM placed l WHERE l.returned OR l.assigned \
+         UNION ALL \
+         SELECT 'joined', p.id, p.name, pm.added_by_member_id, NULL, NULL, NULL, NULL, pm.joined_at, 1 \
+           {seen} AND p.archived_at IS NULL AND pm.entry_unseen \
+          ORDER BY part, came DESC NULLS LAST, number DESC, project_id LIMIT $3"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(WORK_ARRIVALS_LIMIT)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let title: Option<String> = row.try_get("title")?;
+            let has_description: Option<bool> = row.try_get("has_description")?;
+            let text_version = title
+                .as_deref()
+                .filter(|_| has_description == Some(false))
+                .map(|title| crate::routes::work_items::text_version(title, None));
+            Ok(WorkArrivalInboxDto {
+                kind: row.try_get("kind")?,
+                project_id: row.try_get::<Uuid, _>("project_id")?.to_string(),
+                project_name: row.try_get("project_name")?,
+                by_member_id: row
+                    .try_get::<Option<Uuid>, _>("by_id")?
+                    .map(|id| id.to_string()),
+                number: row.try_get("number")?,
+                title,
+                reason: row.try_get("reason")?,
+                has_description,
+                text_version,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?)
+}
+
+/// 「열어 봄」 (ADR-0236 증보 가7): the project `member` was put in is not new to them any more. `false`, the answer of an
+/// unknown id, unless they see the project now and it is not archived. That they opened it is all that is kept:
+/// no time, no audit row, no frame.
+async fn mark_project_entry_seen_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    project_id: Uuid,
+) -> Result<bool, DbError> {
+    let open: bool = sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 {} AND p.id = $3 AND p.archived_at IS NULL)",
+        crate::routes::projects::visible_project_sql()
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(project_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if open {
+        sqlx::query(
+            "UPDATE project_member SET entry_unseen = false \
+              WHERE workspace_id = $1 AND member_id = $2 AND project_id = $3 \
+                AND left_at IS NULL AND entry_unseen",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(project_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(open)
 }
 
 /// `GET /v1/workspaces/{ws}/inbox`
@@ -1136,7 +1325,7 @@ pub async fn list(
     let with_refs = state.message_refs_enabled;
     let access_layer_enabled = state.channel_access_layer_enabled;
     // ADR-0236 D10 — a full person session only, and only where projects are on.
-    let counts_confirmations = is_full_person_session && state.projects_enabled;
+    let with_work = is_full_person_session && state.projects_enabled;
 
     struct InboxListLoaded {
         page: momo_messaging::InboxPage,
@@ -1148,6 +1337,7 @@ pub async fn list(
         event_subscription_notices: Vec<EventSubscriptionNoticeDto>,
         mention_renotify: Option<MentionRenotifyDto>,
         work_confirmations_pending: Vec<WorkConfirmationInboxDto>,
+        work_arrivals_pending: Vec<WorkArrivalInboxDto>,
         unread_notices: i64,
     }
 
@@ -1217,7 +1407,7 @@ pub async fn list(
                 } else {
                     (Vec::new(), None, 0)
                 };
-                let (work_confirmations_pending, confirmations_count) = if counts_confirmations {
+                let (work_confirmations_pending, confirmations_count) = if with_work {
                     work_confirmations_in_tx(
                         conn,
                         workspace_id,
@@ -1228,6 +1418,11 @@ pub async fn list(
                     .await?
                 } else {
                     (Vec::new(), 0)
+                };
+                let work_arrivals_pending = if with_work && first_page {
+                    work_arrivals_in_tx(conn, workspace_id, member_id).await?
+                } else {
+                    Vec::new()
                 };
                 let todo_count = pending_approvals_count
                     .saturating_add(seat_requests_count)
@@ -1288,6 +1483,7 @@ pub async fn list(
                     event_subscription_notices,
                     mention_renotify,
                     work_confirmations_pending,
+                    work_arrivals_pending,
                     unread_notices,
                 }))
             })
@@ -1304,6 +1500,7 @@ pub async fn list(
         event_subscription_notices,
         mention_renotify,
         work_confirmations_pending,
+        work_arrivals_pending,
         unread_notices,
     } = settle_db("inbox.list", outcome)?;
     let unread_count = inbox_unread_total(page.unread_count, unread_notices, is_person_session);
@@ -1319,6 +1516,7 @@ pub async fn list(
         event_subscription_notices,
         mention_renotify,
         work_confirmations_pending,
+        work_arrivals_pending,
     }))
 }
 
@@ -1327,9 +1525,13 @@ pub async fn list(
 /// **A developer token (ADR-0216 증보 L14 · D18 3 · D23)**: the item's channel must be one the
 /// person is in today and inside the token's restriction, or it is the missing item's 404; the
 /// `unreadCount` it returns counts inside the restriction and excludes admin notices.
+///
+/// The id of a project clears its `joined` row of `workArrivalsPending` (ADR-0236 증보 가7), last of all and for a full
+/// person session only.
 pub async fn read_item(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
     Path((workspace, item)): Path<(String, String)>,
     dev_credential: Option<Extension<DevCredential>>,
 ) -> Result<Json<InboxItemReadDto>, ApiError> {
@@ -1340,6 +1542,7 @@ pub async fn read_item(
     let dev_credential = dev_credential.map(|Extension(credential)| credential);
     let from_dev = dev_credential.is_some();
     let is_person_session = !from_dev;
+    let opens_projects = full_person_session.is_some() && state.projects_enabled;
     let restricted_to: Option<Vec<Uuid>> =
         dev_credential.and_then(|credential| credential.channel_ids);
 
@@ -1387,6 +1590,12 @@ pub async fn read_item(
                     .await?
                     {
                         notice_read_at
+                    } else if opens_projects
+                        && mark_project_entry_seen_in_tx(conn, workspace_id, member_id, item_id)
+                            .await?
+                    {
+                        // The time of this answer, which the app expects. It is written nowhere.
+                        Utc::now()
                     } else {
                         return Ok(Err(ApiError::not_found("inbox item not found")));
                     }
@@ -1702,6 +1911,7 @@ mod tests {
             event_subscription_notices: Vec::new(),
             mention_renotify: None,
             work_confirmations_pending: Vec::new(),
+            work_arrivals_pending: Vec::new(),
         };
         let page_wire = serde_json::to_value(&page).unwrap();
         assert_eq!(page_wire["todoCount"], 1);

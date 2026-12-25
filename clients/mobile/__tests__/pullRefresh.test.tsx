@@ -1489,6 +1489,7 @@ describe('모든 화면이 scrollProps 를 펼친다 (소스 스캔, src 전수)
         'src/screens/WorkSessionDetailScreen.tsx',
         'src/screens/AppsScreen.tsx', // U-4 #3951
         'src/features/conversation/Timeline.tsx', // owner 10-30 #4783
+        'src/features/home/latest/HomePane.tsx', // #8126 홈의 두 칸 — 칸마다 제 목록이라 화면이 아니라 칸이 부른다
         'src/screens/ChannelPreviewScreen.tsx', // #5847
         'src/screens/WorkItemsScreen.tsx', // #7268 업무 목록 — 새 화면 등록
         'src/screens/TeamMemoryGrantsScreen.tsx', // #7411 팀 기억 허용 — 새 화면 등록

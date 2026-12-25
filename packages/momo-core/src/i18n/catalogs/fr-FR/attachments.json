@@ -34,5 +34,7 @@
   "attachments.mediaList.saveStopped": "Enregistrement arrêté",
   "attachments.mediaList.limitCount": "Vous pouvez sélectionner jusqu’à {max, number} éléments à la fois",
   "attachments.mediaList.limitBytes": "Vous pouvez sélectionner jusqu’à 300 Mo à la fois",
-  "attachments.mediaList.tileOrder": "Sélectionné n° {order, number}"
+  "attachments.mediaList.tileOrder": "Sélectionné n° {order, number}",
+  "attachments.themeCard.applied": "Appliqué",
+  "attachments.themeCard.tryingOnFoot": "Essai en cours · {remaining} restantes · Cet appareil uniquement"
 }

@@ -40,7 +40,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Group mention tokens (matches A1 `mention_renotify.rs` including Korean @all/@everyone forms).
-const GROUP_MENTION_TOKEN_RE = /^(?:channel|here|everyone|all|\uBAA8\uB450|\uC804\uCCB4)$/i;
+export const GROUP_MENTION_TOKEN_RE = /^(?:channel|here|everyone|all|\uBAA8\uB450|\uC804\uCCB4)$/i;
 
 const BARE_MENTION_RE = /@([^\s@,.!?;:()[\]{}"'`<>]+)/g;
 const ANGLE_MENTION_RE = /<@([^>\s]+)>/g;

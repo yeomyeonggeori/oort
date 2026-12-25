@@ -1,271 +1,178 @@
-import type {WorkItem} from '@momo/core/features/workItems/model';
-import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
-import React from 'react';
-import {AccessibilityInfo} from 'react-native';
+import {fireEvent, screen, waitFor, within} from '@testing-library/react-native';
 
-import {
-  activityRowOf,
-  canCreateWorkItem,
-  deviceCalendar,
-  NO_FILTER,
-  workItemListParams,
-  workMenuEntry,
-  type ActivityRow,
-} from '../src/features/workItems/model';
-import {CONV_ICONS, HOME_ICONS} from '../src/design/icons';
-import {WorkItemsView, type WorkItemsViewProps} from '../src/screens/WorkItemsScreen';
+import '../src/boot/polyfills';
+import '../src/boot/coreHost';
 
-// 폰 업무 목록(#7268, ADR-0222 증보 H5 · H6 · H8 · H9). 보기 · 묶음 · 거르기는 서버 질의로 보내고(#7266), 화면 부품은
-// 값을 직접 넘겨 그리는 몫을 잰다. 이름 · 제목은 중립 값이다.
+import {connect, flow, item, MOA, openShell, PROJECT, world, type WorkWorld} from './fixtures/workServer';
+import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS, settle} from './testkit';
 
-const ME = 'aaaaaaaa-0000-4000-8000-00000000000a';
-const OTHER = 'bbbbbbbb-0000-4000-8000-00000000000b';
-const CH_A = 'dddddddd-0000-4000-8000-00000000000d';
-const CH_B = 'eeeeeeee-0000-4000-8000-00000000000e';
-const NOW = Date.UTC(2026, 11, 14, 3, 0, 0);
+// 「내 업무」 목록 (#8202, 확정 시안 B): 응답 필요 · 하고 있음 · 기다림. 하단 줄의 탭이다(#8126). 가짜는 서버의 답뿐이다.
 
-function item(over: Partial<WorkItem> & {number: number}): WorkItem {
-  return {
-    id: `wi-${over.number}`,
-    title: `업무 ${over.number}`,
-    homeChannelId: CH_A,
-    status: 'planned',
-    assigneeMemberId: ME,
-    doerMemberId: null,
-    requestedByMemberId: ME,
-    onBehalfOfMemberId: ME,
-    createdAtMs: NOW - 60_000,
-    closedAtMs: null,
-    pendingHandoff: false,
-    participants: [],
-    dots: {inProgress: false, approvalRequested: false},
-    ...over,
-  };
-}
-
-const NAMES: Record<string, string> = {[ME]: '사람 A (나)', [OTHER]: '사람 B'};
-
-function props(over: Partial<WorkItemsViewProps> = {}): WorkItemsViewProps {
-  const items = over.items ?? [];
-  return {
-    tab: 'mine',
-    onTab: jest.fn(),
-    items,
-    activityRows: items.map(activityRowOf),
-    runs: [],
-    calendar: deviceCalendar(NOW),
-    nowMs: NOW,
-    activityOn: false,
-    onToggleActivity: jest.fn(),
-    news: false,
-    filterOn: false,
-    onFilter: jest.fn(),
-    onSearch: jest.fn(),
-    onNew: jest.fn(),
-    online: true,
-    hasData: true,
-    pending: false,
-    failed: false,
-    onRetry: jest.fn(),
-    assigneeOf: id => (id === null ? null : (NAMES[id] ?? null)),
-    onOpenRun: jest.fn(),
-    ...over,
-  };
-}
-
-beforeEach(() => {
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
+beforeEach(() => installAppClock());
+afterEach(() => {
+  connect(true);
+  jest.useRealTimers();
+  jest.restoreAllMocks();
 });
-afterEach(() => jest.restoreAllMocks());
 
-async function show(p: WorkItemsViewProps) {
-  render(<WorkItemsView {...p} />);
-  await act(async () => {});
+const now = (over: Record<string, unknown> = {}) => ({stageName: '확인', waitsFor: [], waitsForHidden: false, yourTurn: false, ...over});
+/** 확인 차례 하나, 도구가 쥔 것 하나, 앞 업무를 기다리는 것 하나, 채널 업무 하나. */
+const mixed = () => [
+  item(1, {title: '디자인 확정', flow: flow({stepId: 's-1', reviewerMemberId: undefined, blocked: true}), now: now({stageName: '정하기', waitsFor: [{number: 2, title: '결제 문구 정리', state: 'open'}]})}),
+  item(2, {title: '결제 문구 정리', flow: flow({stepId: 's-2', reviewerMemberId: undefined, held: true}), now: now({stageName: '만들기', holderMemberId: MOA})}),
+  item(3, {title: '환불 화면 만들기', assigneeMemberId: 'someone', now: now({yourTurn: true})}),
+  item(4, {title: '회의록 정리', projectId: undefined, homeChannelId: 'ch-1', openStatus: 'open', flow: undefined, now: now({stageName: undefined})}),
+];
+async function openList(state: WorkWorld, ready = 'work-items-list') {
+  const shell = openShell(state, {tab: 'work'});
+  await waitFor(() => expect(screen.getByTestId(ready)).toBeTruthy());
+  return shell;
 }
+const groups = () => screen.queryAllByTestId(/^work-items-group-/).map(node => node.props.testID.replace('work-items-group-', ''));
+const rowsIn = (group: string) => within(screen.getByTestId(`work-items-group-${group}`)).getAllByTestId(/^work-item-row-\d+$/).map(node => node.props.testID);
+const label = (number: number) => String(screen.getByTestId(`work-item-row-${number}`).props.accessibilityLabel);
 
-describe('규칙(받은 줄 위)', () => {
-  test('탭 · 묶음 · 거르기 → 서버 질의(값 이름은 서버와 같다, 열린 묶음은 group을 보내지 않는다)', () => {
-    expect(workItemListParams('mine', 'open', NO_FILTER)).toEqual({view: 'mine'});
-    expect(workItemListParams('team', 'done', {doer: 'agent', channelId: CH_B, dot: 'approval'})).toEqual({
-      view: 'team',
-      group: 'done',
-      channel: CH_B,
-      doer: 'agent',
-      dot: 'approval',
-    });
-    expect(workItemListParams('team', 'open', {...NO_FILTER, doer: 'person', dot: 'working'})).toEqual({view: 'team', doer: 'person', dot: 'working'});
+describe('묶음', () => {
+  it('내가 답할 것이 먼저 서고, 담당이 아니어도 내 확인을 기다리면 선다', async () => {
+    await openList(world({items: mixed()}));
+    expect(groups()).toEqual(['needsReply', 'doing', 'waiting']);
+    expect(rowsIn('needsReply')).toEqual(['work-item-row-3']);
+    expect(rowsIn('doing')).toEqual(['work-item-row-2']);
+    expect(rowsIn('waiting')).toEqual(['work-item-row-1', 'work-item-row-4']);
+    expect(within(screen.getByTestId('work-items-head-waiting')).getByLabelText('기다림 2')).toBeTruthy();
   });
 
-  test('+ 메뉴 줄: 표시가 꺼지면 지금의 「작업」, 켜지면 「업무」', () => {
-    expect(workMenuEntry(false)).toEqual({labelKey: 'sidebar.plus.work', hintKey: 'sidebar.plus.workHint'});
-    expect(workMenuEntry(true)).toEqual({labelKey: 'workItems.nav.title', hintKey: 'workItems.nav.menuHint'});
+  it('줄이 없는 묶음은 서지 않는다', async () => {
+    await openList(world({items: mixed().slice(1, 2)}));
+    expect(groups()).toEqual(['doing']);
   });
 
-  test('만들기: 제목 · 채널 · 연결이 있고 가는 중이 아닐 때만', () => {
-    const ok = {title: '제목', channelId: CH_A, online: true, pending: false};
-    expect(canCreateWorkItem(ok)).toBe(true);
-    expect(canCreateWorkItem({...ok, title: '   '})).toBe(false);
-    expect(canCreateWorkItem({...ok, channelId: null})).toBe(false);
-    expect(canCreateWorkItem({...ok, online: false})).toBe(false);
-    expect(canCreateWorkItem({...ok, pending: true})).toBe(false);
+  it('내 차례인지는 서버가 정한다: 확인할 사람이 나로 적혀 있어도 서버가 아니라면 응답 필요가 아니다', async () => {
+    await openList(world({items: [item(5, {now: now({yourTurn: false})})]}));
+    expect(groups()).toEqual(['waiting']);
   });
 
-  test('활동 사실: 하는 중은 서버 activity(working · approval), 관련 작업 칸이 없으면 시간 없음', () => {
-    const row = activityRowOf(item({number: 7, status: 'done', dots: {inProgress: true, approvalRequested: false}}));
-    expect(row).toMatchObject({live: true, closed: true, hasRun: null, runStartedAtMs: null, runEndedAtMs: null, nowLine: null});
-    expect(activityRowOf(item({number: 8, dots: {inProgress: false, approvalRequested: true}})).live).toBe(true);
-    expect(activityRowOf(item({number: 9})).live).toBe(false);
+  it('보관한 프로젝트의 업무는 세 묶음에 들지 않고, 접힌 묶음을 열어야 서며, 답할 차례라고 말하지 않는다', async () => {
+    const OLD = 'eeeeeeee-1111-4111-8111-111111111111';
+    const state = world({items: [
+      ...mixed().slice(1, 2),
+      item(5, {projectId: OLD, now: now()}),
+      item(6, {projectId: OLD.toUpperCase(), flow: flow({reviewerMemberId: undefined, held: true}), now: now()}),
+    ]});
+    state.projects = [...state.projects!, {...state.projects![0], id: OLD, name: '지난 행사', state: 'archived'}];
+    await openList(state);
+    await waitFor(() => expect(screen.getByTestId('work-items-archived')).toBeTruthy());
+    expect(groups()).toEqual(['doing']);
+    expect(rowsIn('doing')).toEqual(['work-item-row-2']);
+    const fold = () => screen.getByTestId('work-items-archived-fold');
+    // 웹 첫 화면과 같은 말이고, 업무가 아니라 프로젝트의 수다.
+    expect(fold().props.accessibilityLabel).toBe('보관한 프로젝트 1개');
+    expect(fold().props.accessibilityState).toMatchObject({expanded: false});
+    expect(screen.queryByTestId('work-item-row-5')).toBeNull();
+    fireEvent.press(fold());
+    expect(label(5)).toBe('업무 5, 지난 행사, 보관한 프로젝트예요');
+    expect(label(6)).toBe('업무 6, 지난 행사, 하고 있어요');
+    fireEvent.press(fold());
+    expect(screen.queryByTestId('work-item-row-5')).toBeNull();
+  });
+
+  it('보관한 것뿐이어도 맡은 업무가 없다고 하지 않는다', async () => {
+    const state = world({items: [item(5, {now: now()})]});
+    state.projects = [{...state.projects![0], state: 'archived'}];
+    await openList(state);
+    await waitFor(() => expect(screen.getByTestId('work-items-archived')).toBeTruthy());
+    expect(groups()).toEqual([]);
+    expect(screen.queryByTestId('work-items-empty')).toBeNull();
+  });
+
+  it('내가 손으로 하는 업무는 웹처럼 하고 있는 것이고, 도구가 놓은 업무는 기다리는 것이다', async () => {
+    const at = (number: number, byHand: boolean) => item(number, {flow: flow({reviewerMemberId: undefined, byHand}), now: now()});
+    await openList(world({items: [at(8, true), at(9, false)]}));
+    expect(groups()).toEqual(['doing', 'waiting']);
+    expect(rowsIn('doing')).toEqual(['work-item-row-8']);
+    expect(rowsIn('waiting')).toEqual(['work-item-row-9']);
+    expect(label(8)).toContain('하고 있어요');
+  });
+
+  it('받기 전의 업무는 서버가 준 묶음 그대로 서고, 받지 않았다고 말한다', async () => {
+    await openList(world({items: [item(7, {flow: flow({reviewerMemberId: undefined, assigneeAccepted: false}), now: now()})]}));
+    expect(groups()).toEqual(['waiting']);
+    expect(label(7)).toContain('아직 받지 않은 업무예요');
   });
 });
 
-describe('목록', () => {
-  test('예정 · 진행 중은 펼치고 완료는 접는다 — 화살표는 펼침 = 위, 접힘 = 아래', async () => {
-    const items = [item({number: 3}), item({number: 2, status: 'inProgress'}), item({number: 1, status: 'done'})];
-    await show(props({items}));
-    expect(screen.getByTestId('work-items-head-planned-up')).toBeTruthy();
-    expect(screen.getByTestId('work-items-head-inProgress-up')).toBeTruthy();
-    expect(screen.getByTestId('work-items-head-done-down').props.source).toBe(HOME_ICONS.down);
-    expect(screen.getByTestId('work-items-head-planned-up').props.source).toBe(CONV_ICONS.chevronUp);
-    expect(screen.queryByTestId('work-item-row-1')).toBeNull();
-    fireEvent.press(screen.getByTestId('work-items-head-done'));
-    expect(screen.getByTestId('work-item-row-1')).toBeTruthy();
-    expect(screen.getByTestId('work-items-head-done-up')).toBeTruthy();
+describe('줄', () => {
+  it('제목 · 프로젝트 · 지금 어떤지를 한 줄로 읽는다', async () => {
+    const asked = new Date(Date.now() - 12 * 60_000).toISOString();
+    await openList(world({
+      items: mixed(),
+      confirmations: [{number: 3, title: '환불 화면 만들기', projectId: PROJECT, projectName: '결제', stageName: '확인', stepId: 'step-4', requestedAt: asked}],
+    }));
+    await waitFor(() => expect(label(3)).toBe('환불 화면 만들기, 결제 화면 새로 만들기, 확인할 차례예요, 12분 전'));
+    // 언제인지 서버가 준 것은 내 확인을 부탁받은 때뿐이다. 나머지 줄에는 시각이 없다.
+    expect(label(2)).toBe('결제 문구 정리, 결제 화면 새로 만들기, 하고 있어요');
+    // 무엇을 기다리는지 제목으로 말한다.
+    expect(label(1)).toBe('디자인 확정, 결제 화면 새로 만들기, 결제 문구 정리 다음');
+    // 채널에서 만든 업무도 섞여 서고, 어느 채널인지가 프로젝트 자리에 선다.
+    expect(label(4)).toContain('#일반');
   });
 
-  test('완료 묶음의 수는 서버 counts.done — 받은 완료 줄이 없어도 접힌 머리가 선다', async () => {
-    await show(props({items: [item({number: 3})], doneCount: 12}));
-    expect(screen.getByTestId('work-items-head-done').props.accessibilityLabel).toBe('완료 12');
-    expect(screen.getByTestId('work-items-head-done-down')).toBeTruthy();
+  it('누르면 그 업무가 열리고, 뒤로 오면 목록이 그대로다', async () => {
+    await openList(world({items: mixed()}));
+    fireEvent.press(screen.getByTestId('work-item-row-3'));
+    await waitFor(() => expect(screen.getByTestId('work-confirm')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('work-item-back'));
+    await waitFor(() => expect(screen.queryByTestId('work-item-pane')).toBeNull());
+    expect(screen.getByTestId('work-items-list')).toBeTruthy();
+  });
+});
+
+describe('상태', () => {
+  it('새 보기를 모르는 서버(400)에서는 담당한 업무로 물러나고, 오류를 보이지 않는다', async () => {
+    const state = world({items: mixed().slice(0, 2), views: ['mine']});
+    await openList(state);
+    expect(state.reads.filter(url => url.includes('view=mine'))).toHaveLength(2);
+    expect(rowsIn('doing')).toEqual(['work-item-row-2']);
+    expect(screen.queryByTestId('work-items-error')).toBeNull();
   });
 
-  test('점이 없는 줄도 점 자리를 비워 둔다', async () => {
-    await show(props({items: [item({number: 3})]}));
-    expect(within(screen.getByTestId('work-item-row-3')).getByTestId('work-dots-none', {includeHiddenElements: true})).toBeTruthy();
+  it('맡은 업무가 없으면 없다고 말한다', async () => {
+    await openList(world({items: []}), 'work-items-empty');
+    expect(groups()).toEqual([]);
   });
 
-  test('점 셋: 승인 요청은 멈춘 앰버, 진행 중은 움직이고 낭독 이름이 있다', async () => {
-    const items = [
-      item({number: 5, dots: {inProgress: false, approvalRequested: true}}),
-      item({number: 4, dots: {inProgress: true, approvalRequested: false}}),
-    ];
-    await show(props({items}));
-    const ask = within(screen.getByTestId('work-item-row-5')).getByTestId('work-dots-ask-still');
-    expect(ask.props.accessibilityLabel).toBe('승인 요청');
-    const run = within(screen.getByTestId('work-item-row-4')).getByTestId('work-dots-run-moving');
-    expect(run.props.accessibilityLabel).toBe('진행 중');
-    expect(screen.getByTestId('work-item-row-4').props.accessibilityLabel).toContain('진행 중');
+  it('읽지 못하면 까닭과 다시 하기가 서고, 다시 하면 이어진다', async () => {
+    const state = world({items: mixed(), broken: {'/work-items': 500}});
+    await openList(state, 'work-items-error');
+    expect(screen.queryByTestId('work-items-empty')).toBeNull();
+    state.broken = {};
+    fireEvent.press(within(screen.getByTestId('work-items-error')).getByRole('button'));
+    await waitFor(() => expect(screen.getByTestId('work-items-list')).toBeTruthy());
   });
 
-  test('연결 없음: 마지막 목록을 흐리게 두고 점이 멈춘다', async () => {
-    const items = [item({number: 4, dots: {inProgress: true, approvalRequested: false}})];
-    await show(props({items, online: false}));
-    expect(screen.getByText('연결이 없어요. 마지막으로 받은 목록이에요.')).toBeTruthy();
-    expect(screen.getByTestId('work-items-dimmed')).toBeTruthy();
-    expect(screen.getByTestId('work-dots-run-still')).toBeTruthy();
-    expect(screen.queryByTestId('work-dots-run-moving')).toBeNull();
-  });
-
-  test('「팀 작업」: 번호 옆 담당 이름, 담당 없는 업무는 「담당 없음 · 에이전트가 물어봄」, 에이전트 겹친 원 + 넘친 수', async () => {
-    const agents = ['a1', 'a2', 'a3', 'a4'].map(memberId => ({memberId, kind: 'agent' as const}));
-    const items = [
-      item({number: 9, assigneeMemberId: OTHER, participants: agents}),
-      item({number: 8, assigneeMemberId: null}),
-    ];
-    await show(props({items, tab: 'team'}));
-    expect(within(screen.getByTestId('work-item-row-9')).getByText('· 사람 B')).toBeTruthy();
-    const stack = screen.getByTestId('work-item-agents-9', {includeHiddenElements: true});
-    expect(within(stack).getByText('+1', {includeHiddenElements: true})).toBeTruthy();
-    expect(screen.getByTestId('work-item-unassigned-8').props.children).toBe('담당 없음 · 에이전트가 물어봄');
-  });
-
-  test('「내 작업」 카드에는 담당 이름이 서지 않는다', async () => {
-    await show(props({items: [item({number: 9})]}));
-    expect(within(screen.getByTestId('work-item-row-9')).queryByText('· 사람 A (나)')).toBeNull();
-  });
-
-  test('아래 단추 줄: 검색 · 거르기 낭독 이름, 눈은 켬 상태와 새 소식 점', async () => {
-    const p = props({items: [item({number: 1})], news: true});
-    await show(p);
-    fireEvent.press(screen.getByLabelText('검색'));
-    fireEvent.press(screen.getByLabelText('거르기'));
-    expect(p.onSearch).toHaveBeenCalledTimes(1);
-    expect(p.onFilter).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('work-items-eye-off-news')).toBeTruthy();
-    const eye = screen.getByTestId('work-items-eye-off');
-    expect(eye.props.accessibilityState).toMatchObject({checked: false});
-    fireEvent.press(eye);
-    expect(p.onToggleActivity).toHaveBeenCalledTimes(1);
-  });
-
-  test('동작 줄이기: 진행 중 점이 움직이지 않는다', async () => {
-    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
-    await show(props({items: [item({number: 4, dots: {inProgress: true, approvalRequested: false}})]}));
-    expect(screen.getByTestId('work-dots-run-still')).toBeTruthy();
-    expect(screen.queryByTestId('work-dots-run-moving')).toBeNull();
-  });
-
-  test('연결 없음 + 받은 목록 없음: 「마지막 목록」이라고 말하지 않는다', async () => {
-    await show(props({hasData: false, online: false}));
-    expect(screen.getByText('업무를 불러오지 못했어요.')).toBeTruthy();
-    expect(screen.queryByText('연결이 없어요. 마지막으로 받은 목록이에요.')).toBeNull();
-  });
-
-  test('눈 끔: 업무가 없으면 업무 없는 작업이 캐시에 남아 있어도 빈 문장이 선다', async () => {
-    const run = {id: 'run-1', title: '작업 A', agentName: '에이전트 A', statusLabel: '완료', durationText: null, channel: 'ch-a', channelId: CH_A};
-    await show(props({runs: [run as unknown as WorkItemsViewProps['runs'][number]]}));
-    expect(screen.getByText('맡은 업무가 없어요.')).toBeTruthy();
-  });
-
-  test('네 상태: 불러오는 중 · 오류 · 빈 목록(새 업무 단추)', async () => {
-    await show(props({hasData: false, pending: true}));
-    expect(screen.getByTestId('work-items-loading')).toBeTruthy();
+  it('연결이 끊기면 받은 목록을 두고 말하고, 받은 것이 없으면 갇히지 않는다', async () => {
+    await openList(world({items: mixed()}));
+    connect(false);
+    await waitFor(() => expect(screen.getByTestId('work-items-offline')).toBeTruthy());
+    expect(rowsIn('needsReply')).toEqual(['work-item-row-3']);
     screen.unmount();
-    await show(props({hasData: false, failed: true}));
-    expect(screen.getByText('업무를 불러오지 못했어요.')).toBeTruthy();
-    screen.unmount();
-    const p = props();
-    await show(p);
-    expect(screen.getByText('맡은 업무가 없어요.')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('work-items-empty-new'));
-    expect(p.onNew).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('활동 보기(눈 켬)', () => {
-  test('하는 중의 에이전트 작업에만 경과 시간 · 지금 하는 일, 사람 업무에는 시간이 없다', async () => {
-    const agentRun = item({number: 12, status: 'inProgress', dots: {inProgress: true, approvalRequested: false}});
-    const human = item({number: 11, status: 'inProgress', dots: {inProgress: true, approvalRequested: false}});
-    const rows: ActivityRow[] = [
-      {...activityRowOf(agentRun), hasRun: true, runStartedAtMs: NOW - 2 * 60_000, nowLine: '지금 하는 일'},
-      activityRowOf(human),
-    ];
-    await show(props({items: [agentRun, human], activityRows: rows, activityOn: true}));
-    expect(screen.getByTestId('work-activity-head-doing-up')).toBeTruthy();
-    const agentRow = within(screen.getByTestId('work-item-row-12'));
-    expect(agentRow.getByText('· 2분')).toBeTruthy();
-    expect(agentRow.getByText('지금 하는 일')).toBeTruthy();
-    expect(agentRow.getByText('에이전트 보고')).toBeTruthy();
-    expect(within(screen.getByTestId('work-item-row-11')).queryByText(/분$/)).toBeNull();
-    expect(screen.queryByTestId('work-item-now-11')).toBeNull();
+    openShell(world(), {tab: 'work'});
+    connect(false);
+    await waitFor(() => expect(screen.getByTestId('work-items-offline-empty')).toBeTruthy());
   });
 
-  test('그릴 구간도 업무 없는 작업도 없으면 백지 대신 빈 문장', async () => {
-    await show(props({items: [item({number: 2})], activityOn: true}));
-    expect(screen.getByTestId('work-items-activity-empty')).toBeTruthy();
-    expect(screen.getByText('관련 작업이 없어요.')).toBeTruthy();
-  });
-
-  test('끝남은 펼치고, 업무 없는 작업은 접힌 머리로 선다', async () => {
-    const done = item({number: 3, status: 'done'});
-    const run = {id: 'run-1', title: '작업 A', agentName: '에이전트 A', statusLabel: '완료', durationText: null, channel: 'ch-a', channelId: CH_A};
-    const p = props({items: [done], activityOn: true, runs: [run as unknown as WorkItemsViewProps['runs'][number]]});
-    await show(p);
-    expect(screen.getByTestId('work-activity-head-finished-up')).toBeTruthy();
-    expect(screen.getByTestId('work-item-row-3')).toBeTruthy();
-    expect(screen.getByTestId('work-activity-head-withoutWorkItem-down')).toBeTruthy();
-    expect(screen.queryByTestId('work-activity-run-run-1')).toBeNull();
-    fireEvent.press(screen.getByTestId('work-activity-head-withoutWorkItem'));
-    fireEvent.press(screen.getByTestId('work-activity-run-run-1'));
-    expect(p.onOpenRun).toHaveBeenCalledWith(expect.objectContaining({channelId: CH_A}));
+  it('보이는 동안에만 다시 읽는다', async () => {
+    const state = world({items: mixed()});
+    await openList(state);
+    const lists = () => state.reads.filter(url => url.includes('view=mine_or_confirm')).length;
+    const before = lists();
+    await settle(61_000);
+    expect(lists()).toBeGreaterThan(before);
+    fireEvent.press(screen.getByTestId('tab-home'));
+    await settle(1_000);
+    const left = lists();
+    await settle(61_000);
+    expect(lists()).toBe(left);
   });
 });

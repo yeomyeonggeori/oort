@@ -6,7 +6,7 @@
 //! | reason (`agent.mention.skipped`) | what is true |
 //! |---|---|
 //! | `hosted_delivery_not_enabled` | this server does not deliver to hosted runtimes at all (`MOMO_HOSTED_DELIVERY_ENABLED` closed) |
-//! | `hosted_connection_unavailable` | the agent has no active connection |
+//! | `hosted_connection_unavailable` | the agent has no active connection. One that came in by an invite (ADR-0162 증보 18) cannot be connected again, only invited anew, so its line says that instead (`hosted_invite_ended`; the audit keeps the gate's word) |
 //! | `provider_required` (#2897, written by the agent worker, no audit skip row) | the team agent's turn has no team key at all — no provider link and no operator env key — so it calls no model (ADR-0135 D1: no silent fallback) |
 //! | `hosted_channel_unapproved` | the connection was never approved for this channel. In a DM the line names what is true there instead: a 1:1 DM with someone other than the owner waits for the owner's per-DM approval (`hosted_dm_owner_approval_required`, ADR-0162 증보 2 B3); a group DM, or an agent with no owner, can never be opened (`hosted_dm_not_approvable`) |
 //!
@@ -64,6 +64,9 @@ pub const PROVIDER_REQUIRED_ACTION_LABEL: &str = "AI 열기";
 pub enum HostedSkipReason {
     DeliveryNotEnabled,
     ConnectionUnavailable,
+    /// `hosted_connection_unavailable` said of an agent that came in by an invite (ADR-0162 증보 18, #8079). Its
+    /// connection has no pairing to redo, whoever opens the settings, so the line names the way back and has no door.
+    InviteEnded,
     ChannelUnapproved,
     /// `hosted_channel_unapproved` said inside a DM that can never be opened:
     /// a group DM, or an agent with no owner (ADR-0162 증보 2 B1).
@@ -105,6 +108,7 @@ impl HostedSkipReason {
         match self {
             Self::DeliveryNotEnabled => "hosted_delivery_not_enabled",
             Self::ConnectionUnavailable => "hosted_connection_unavailable",
+            Self::InviteEnded => "hosted_invite_ended",
             Self::ChannelUnapproved => "hosted_channel_unapproved",
             Self::DirectMessageNotApprovable => "hosted_dm_not_approvable",
             Self::DirectMessageAwaitingOwner => "hosted_dm_owner_approval_required",
@@ -120,6 +124,7 @@ impl HostedSkipReason {
     pub fn action(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::DeliveryNotEnabled
+            | Self::InviteEnded
             | Self::DirectMessageNotApprovable
             | Self::DirectMessageAwaitingOwner
             | Self::PersonalKeyUnavailable => None,
@@ -171,6 +176,10 @@ pub fn hosted_skip_notice_body_with_owner(
         HostedSkipReason::ConnectionUnavailable => format!(
             "{agent_display_name}의 연결이 끊겨 있어서 답하지 못했어요. \
              워크스페이스 관리자가 AI › 외부 연결에서 다시 연결할 수 있어요."
+        ),
+        HostedSkipReason::InviteEnded => format!(
+            "{agent_display_name}의 연결이 끊겨 있어서 답하지 못했어요. \
+             다시 부르려면 워크스페이스 관리자가 새로 초대해야 해요."
         ),
         HostedSkipReason::ChannelUnapproved => format!(
             "이 채널은 아직 {agent_display_name}에게 승인되지 않아서 전달하지 못했어요. \
@@ -264,9 +273,10 @@ pub fn hosted_skip_notice_key(
 mod tests {
     use super::*;
 
-    const ALL_REASONS: [HostedSkipReason; 9] = [
+    const ALL_REASONS: [HostedSkipReason; 10] = [
         HostedSkipReason::DeliveryNotEnabled,
         HostedSkipReason::ConnectionUnavailable,
+        HostedSkipReason::InviteEnded,
         HostedSkipReason::ChannelUnapproved,
         HostedSkipReason::DirectMessageNotApprovable,
         HostedSkipReason::DirectMessageAwaitingOwner,
@@ -289,6 +299,11 @@ mod tests {
             hosted_skip_notice_body(HostedSkipReason::ConnectionUnavailable, "Claude Code"),
             "Claude Code의 연결이 끊겨 있어서 답하지 못했어요. \
              워크스페이스 관리자가 AI › 외부 연결에서 다시 연결할 수 있어요."
+        );
+        assert_eq!(
+            hosted_skip_notice_body(HostedSkipReason::InviteEnded, "Sunny Bot"),
+            "Sunny Bot의 연결이 끊겨 있어서 답하지 못했어요. \
+             다시 부르려면 워크스페이스 관리자가 새로 초대해야 해요."
         );
         assert_eq!(
             hosted_skip_notice_body(HostedSkipReason::ChannelUnapproved, "hermes"),
@@ -388,6 +403,17 @@ mod tests {
         assert!(
             dm.get("notice_action").is_none(),
             "no door to a screen that refuses DMs"
+        );
+        let ended = hosted_skip_notice_props(
+            HostedSkipReason::InviteEnded,
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            Uuid::from_u128(4),
+        );
+        assert!(
+            ended.get("notice_action").is_none(),
+            "there is nothing to reconnect behind that door"
         );
         let awaiting = hosted_skip_notice_props(
             HostedSkipReason::DirectMessageAwaitingOwner,

@@ -487,8 +487,11 @@ async function main() {
       });
       const navigation = page.goto(origin, { waitUntil: "commit" });
       await navigation;
+      // 스타일시트까지 와야 첫 프레임이다. 그 전에는 브라우저가 아무것도 그리지 않고, 계산된 배경도 투명으로 읽힌다.
       await page.waitForFunction(
-        () => document.getElementById("root") !== null,
+        () =>
+          document.getElementById("root") !== null &&
+          [...document.querySelectorAll('link[rel="stylesheet"]')].every((link) => link.sheet !== null),
         undefined,
         { timeout: 5_000 }
       );

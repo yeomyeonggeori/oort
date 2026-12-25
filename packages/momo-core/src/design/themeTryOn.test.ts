@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_APPEARANCE, changeAppearance, type WebAppearance } from "./appearance";
+import { DEFAULT_APPEARANCE, type WebAppearance } from "./appearance";
 import { exportWebThemeFile, planThemeFileApply, readThemeFile } from "./themeFile";
 import {
   THEME_TRY_ON_DURATION_MS,
   THEME_TRY_ON_USER_ID,
-  appearanceSnapshotFields,
   buildTryOnPreview,
   formatTryOnRemaining,
   isTryOnExpired,
@@ -12,7 +11,7 @@ import {
 } from "./themeTryOn";
 import type { UserTheme } from "./userTheme";
 
-describe("세팅 입어 보기 · 스냅샷 · 출처 비노출", () => {
+describe("세팅 입어 보기 · 출처 비노출", () => {
   it("입어 보기 수명은 10분이고, 남은 시간과 만료를 정확히 잰다", () => {
     expect(THEME_TRY_ON_DURATION_MS).toBe(600_000);
     const start = 1_000_000;
@@ -53,31 +52,6 @@ describe("세팅 입어 보기 · 스냅샷 · 출처 비노출", () => {
     expect(preview.appearance.density).toBe("compact");
     // 남의 카드(keepFontSize: true)에서는 내 글자 크기를 지킨다.
     expect(preview.appearance.fontSize).toBe("larger");
-  });
-
-  it("스냅샷을 다시 적용하면 적용 전 모양(기본값으로 돌아간 옵션 칸 포함)이 그대로 복원된다", () => {
-    const before: WebAppearance = {
-      ...DEFAULT_APPEARANCE,
-      theme: "graphite",
-      scheme: "light",
-      density: "comfortable",
-      fontSize: "default",
-      wallpaper: undefined,
-      overrides: undefined,
-    };
-    const snapshot = appearanceSnapshotFields(before);
-    const after = changeAppearance(
-      before,
-      { theme: "noeul", scheme: "dark", density: "compact", wallpaper: { kind: "solid", id: "sage" }, overrides: { dark: { band: "#141B2B" } } },
-      "theme-file",
-      1_000
-    );
-    const restored = changeAppearance(after, snapshot, "self", 2_000);
-    expect(restored.theme).toBe("graphite");
-    expect(restored.scheme).toBe("light");
-    expect(restored.density).toBe("comfortable");
-    expect(restored.wallpaper).toBeUndefined();
-    expect(restored.overrides).toBeUndefined();
   });
 
   it("받은 세팅을 고친 뒤 다시 내보내도 원래 사람의 이름과 출처 칸은 파일에 실리지 않는다(C10-24 3)", () => {

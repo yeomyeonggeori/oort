@@ -41,7 +41,7 @@ export function SurfaceUnavailableRoute({ surface }: { surface: SurfaceId }) {
           <SidebarDrawerToggle />
           {/* h1은 여기 한 번뿐이다. 아래 EmptyInvite는 `heading`을 받지 않으므로
               두 번째 h1이 서지 않는다. */}
-          <h1 className="text-body font-semibold">{label}</h1>
+          <h1 className="text-title font-semibold">{label}</h1>
         </div>
         <TryOnHeadSlot />
       </header>

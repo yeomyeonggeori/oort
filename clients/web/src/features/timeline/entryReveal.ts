@@ -1,3 +1,5 @@
+import { openBox } from "./talkInsets";
+
 /**
  * 대화에 들어갈 때의 첫 그림 (#5678).
  *
@@ -87,7 +89,7 @@ export function revealWhenPlaced(
   const gap = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
   /** 줄이 가운데 절반에 걸치거나, 더 밀 데가 없어 그 끝에 다 보인다. */
   const centred = (row: Element): boolean => {
-    const box = scroller.getBoundingClientRect();
+    const box = openBox(scroller);
     const at = row.getBoundingClientRect();
     if (at.height <= 0) return false;
     if (at.top <= box.top + box.height * 0.75 && at.bottom >= box.top + box.height * 0.25) return true;

@@ -1,8 +1,10 @@
 import {isUncollected, uncollectedWord} from '@momo/core/features/agents/runWaiting';
+import {tokenizeExpressions} from '@momo/core/features/expressions/message';
+import type {Expression} from '@momo/core/features/expressions/types';
+import {customStatusAccessibleText, visibleCustomStatus} from '@momo/core/features/presence/customStatus';
 import {conversationLineText, type ConversationLine, type ConversationLines} from '@momo/core/features/sidebar/latest';
 import {idKey, memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import type {LocaleService} from '@momo/core/i18n/context';
-import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {uuidEq} from '@momo/core/lib/api';
 
 import {timeLabel} from '../../conversation/MessageActionSheet';
@@ -17,13 +19,6 @@ import type {RoomRun, WorkingRooms} from './useLatestConversations';
 // =============================================================================
 
 export type HomeKind = 'channel' | 'person' | 'agent';
-export interface HomeFilter {
-  unread: boolean;
-  kind: HomeKind | null;
-}
-export const NO_FILTER: HomeFilter = {unread: false, kind: null};
-export const filtering = (filter: HomeFilter): boolean => filter.unread || filter.kind !== null;
-
 export interface HomeRow {
   /** 소문자 channel id(1:1 이 아직 없는 에이전트는 member id). 차례와 열쇠. */
   id: string;
@@ -32,8 +27,15 @@ export interface HomeRow {
   line: ConversationLine | null;
   /** 이름 아래 한 줄. 아직 모르거나 글이 없으면 `null`. */
   words: string | null;
+  /** 그 줄의 앞부분(「나: 」 · 「이름: 」)과 글. 말풍선은 앞부분을 흐리게 적는다. */
+  lead: string | null;
+  said: string | null;
+  /** 상대가 적어 둔 상태 한마디. 1:1 에만 있다. */
+  note: string | null;
   /** 일하는 에이전트가 있으면 그 줄이 마지막 글 대신 선다. */
   working: boolean;
+  /** 그 에이전트. 채널 줄은 작은 얼굴과 이름을 적는다. */
+  worker: {id: string; name: string} | null;
   /** 사람이 부른 일을 오래 아무도 가져가지 않았다. 줄을 누르면 부른 글로 가고, 꾹 누른 메뉴에서 바로 거둘 수 있다. */
   untaken: {runId?: string; messageId?: string} | null;
   time: string;
@@ -66,11 +68,35 @@ export function whenLabel(locale: LocaleService, atMs: number, nowMs: number): s
 
 const kindOf = (row: SidebarRow): HomeKind => (row.kind === 'channel' ? 'channel' : row.isAgent ? 'agent' : 'person');
 
-export function homeRows({sections, lines, working, directory, selfMemberId, groupDms, locale, nowMs}: {
+/** 글이 들어갈 자리의 표식. 「나: …」 같은 문장 틀을 앞부분과 글로 가르는 데만 쓴다. */
+const SLOT = '\uE000';
+/** 틀이 글 뒤에 무엇을 더 붙이는 언어면 가르지 않고 문장 그대로 둔다. */
+function inFrame(frame: (text: string) => string, said: string): Pick<HomeRow, 'words' | 'lead' | 'said'> {
+  const words = frame(said);
+  const [lead, after] = frame(SLOT).split(SLOT);
+  return lead && after === '' ? {words, lead, said} : {words, lead: null, said: words};
+}
+const whole = (words: string | null): Pick<HomeRow, 'words' | 'lead' | 'said'> => ({words, lead: null, said: words});
+
+/** 이모티콘만 이어 보낸 글인가. 몇 개든 같다: 하나라도 `:이름:` 이 줄에 서면 암호로 보인다. */
+const onlyExpressions = (text: string, expressions: readonly Expression[]): boolean => {
+  const tokens = tokenizeExpressions(text, expressions);
+  return tokens.some(({type}) => type === 'expression') && tokens.every(token => token.type === 'expression' || token.text.trim() === '');
+};
+/** 서버는 긴 글을 80자에서 자르고 「…」 을 붙인다. 이름의 가운데에서 잘렸으면 그 조각을 빼고 본다. */
+const isExpression = (text: string, expressions: readonly Expression[]): boolean => {
+  if (!text.endsWith('…')) return onlyExpressions(text, expressions);
+  const kept = text.slice(0, -1);
+  return onlyExpressions(kept, expressions) || onlyExpressions(kept.replace(/:[a-z0-9_-]*$/, ''), expressions);
+};
+
+export function homeRows({sections, lines, working, directory, expressions, selfMemberId, groupDms, locale, nowMs}: {
   sections: readonly SidebarSection[];
   lines: ConversationLines;
   working: WorkingRooms;
   directory: Directory;
+  /** 이 공간의 이모티콘 명부. 이모티콘만 보낸 글이 `:이름:` 으로 보이지 않게 한다. */
+  expressions: readonly Expression[];
   selfMemberId: string;
   /** 셋 넘게 모인 1:1 아닌 대화 — 채널처럼 누가 말했는지 적는다. */
   groupDms: ReadonlySet<string>;
@@ -85,23 +111,29 @@ export function homeRows({sections, lines, working, directory, selfMemberId, gro
     const told = row.kind === 'agent' ? null : runToTell(working[id], nowMs);
     const worker = told === null ? null : memberFor(directory, told.run.agentId);
     const untaken = worker !== null && told?.untaken === true ? {runId: told.run.runId, messageId: told.run.messageId} : null;
-    let words: string | null = null;
-    if (worker !== null && untaken !== null) words = formatMessage('inbox.row.previewAuthor', {author: worker.displayName, text: uncollectedWord(formatMessage)});
-    else if (worker !== null) words = formatMessage('mobile.home.working', {name: worker.displayName});
+    let sentence = whole(null);
+    if (worker !== null && untaken !== null) sentence = whole(formatMessage('inbox.row.previewAuthor', {author: worker.displayName, text: uncollectedWord(formatMessage)}));
+    else if (worker !== null) sentence = whole(formatMessage('mobile.home.working', {name: worker.displayName}));
     else if (line !== null) {
-      const said = conversationLineText(formatMessage, line);
+      const said = line.text !== undefined && isExpression(line.text, expressions) ? formatMessage('reply.card.excerptExpression') : conversationLineText(formatMessage, line);
       const author = memberFor(directory, line.authorMemberId);
-      if (said === null) words = null;
-      else if (uuidEq(line.authorMemberId, selfMemberId)) words = formatMessage('inbox.mailbox.previewMine', {text: said});
-      else if ((kind === 'channel' || groupDms.has(id)) && author !== null) words = formatMessage('inbox.row.previewAuthor', {author: author.displayName, text: said});
-      else words = said;
+      if (said === null) sentence = whole(null);
+      else if (uuidEq(line.authorMemberId, selfMemberId)) sentence = inFrame(text => formatMessage('inbox.mailbox.previewMine', {text}), said);
+      else if ((kind === 'channel' || groupDms.has(id)) && author !== null) sentence = inFrame(text => formatMessage('inbox.row.previewAuthor', {author: author.displayName, text}), said);
+      else sentence = whole(said);
     }
+    const peer = row.kind === 'dm' && row.avatarMemberId !== null ? memberFor(directory, row.avatarMemberId) : null;
+    const status = peer === null ? null : visibleCustomStatus(peer, nowMs);
     const time = line === null ? '' : whenLabel(locale, line.createdAtMs, nowMs);
     const speaker = worker?.id ?? (line !== null && memberFor(directory, line.authorMemberId) !== null ? line.authorMemberId : null);
     return {
-      id, row, kind, line, words, working: worker !== null && untaken === null, untaken, time,
+      id, row, kind, line, ...sentence, untaken, time,
+      note: status === null ? null : [status.emoji, status.text].filter(Boolean).join(' '),
+      working: worker !== null && untaken === null,
+      worker: worker !== null && untaken === null ? {id: worker.id, name: worker.displayName} : null,
       faceId: kind === 'channel' ? speaker : row.avatarMemberId,
-      accessibilityLabel: [row.accessibilityLabel, words, time].filter((part): part is string => Boolean(part)).join(', '),
+      accessibilityLabel: [row.accessibilityLabel, peer === null ? null : customStatusAccessibleText(peer, nowMs), sentence.words, time]
+        .filter((part): part is string => Boolean(part)).join(', '),
     };
   });
   // 최근 글부터. 글이 없는 방은 서버가 준 차례 그대로 아래에 선다.
@@ -117,45 +149,11 @@ export const isUnread = (row: HomeRow): boolean => row.row.unreadCount > 0 || ro
 export const calls = (row: HomeRow): boolean => row.row.mentionCount > 0 || (row.row.unreadCount > 0 && !row.row.muted);
 
 /**
- * 거른 목록. `kept` 는 「안 읽음」을 보는 사이 읽은 줄 — 읽자마자 사라지면 손 아래의 목록이 튄다. 옅게 남았다가 거르기를 바꿀 때 걷힌다.
- * 고정한 대화는 거르지 않을 때만 위 한 줄로 빠지고, 아직 1:1 이 없는 에이전트는 「에이전트」를 볼 때만 선다.
+ * 찾기의 칩이 고른 대화들. `kept` 는 「안 읽음」을 보는 사이 읽은 줄이다 — 읽자마자 사라지면 손 아래의 목록이 튄다. 칩을 바꿀 때 걷힌다.
+ * 아직 1:1 이 없는 에이전트는 「에이전트」에만 선다.
  */
-export function filterRows(rows: readonly HomeRow[], filter: HomeFilter, pins: ReadonlySet<string>, kept: ReadonlySet<string>): HomeRow[] {
-  return rows.filter(row => {
-    if (!filtering(filter)) return row.row.kind !== 'agent' && !pins.has(row.id);
-    if (filter.kind !== null && row.kind !== filter.kind) return false;
-    if (filter.unread) return calls(row) || kept.has(row.id);
-    return true;
-  });
-}
-
-const TITLE: Readonly<Record<HomeKind, PlainMessageKey>> = {
-  channel: 'mobile.home.channels', person: 'mobile.home.people', agent: 'mobile.home.agents',
-};
-const UNREAD_TITLE: Readonly<Record<HomeKind, PlainMessageKey>> = {
-  channel: 'mobile.home.titleUnreadChannels', person: 'mobile.home.titleUnreadPeople', agent: 'mobile.home.titleUnreadAgents',
-};
-/** 지금 보고 있는 것의 이름. 거르지 않으면 `null`(공간 이름이 선다). */
-export function titleKeyOf(filter: HomeFilter): PlainMessageKey | null {
-  if (filter.unread) return filter.kind === null ? 'mobile.home.titleUnread' : UNREAD_TITLE[filter.kind];
-  return filter.kind === null ? null : TITLE[filter.kind];
-}
-
-export interface UnreadTally {
-  all: number;
-  channel: number;
-  person: number;
-  agent: number;
-}
-/** 안 읽은 **대화**의 수. 글의 수가 아니다. */
-export function tallyUnread(rows: readonly HomeRow[]): UnreadTally {
-  const tally = {all: 0, channel: 0, person: 0, agent: 0};
-  for (const row of rows) {
-    if (!calls(row)) continue;
-    tally.all += 1;
-    tally[row.kind] += 1;
-  }
-  return tally;
+export function filterRows(rows: readonly HomeRow[], filter: HomeKind | 'unread', kept: ReadonlySet<string>): HomeRow[] {
+  return rows.filter(row => (filter === 'unread' ? calls(row) || kept.has(row.id) : row.kind === filter));
 }
 
 // ---- 차례로 훑기 ------------------------------------------------------------------

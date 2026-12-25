@@ -2,7 +2,7 @@ import type {Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
-import {Keyboard} from 'react-native';
+import {Keyboard, Linking} from 'react-native';
 
 import {Timeline} from '../src/features/conversation/Timeline';
 
@@ -348,6 +348,33 @@ describe('프로필 문은 얼굴과 멘션뿐이다 — 이름 줄은 행 탭�
 
     fireEvent.press(screen.getByTestId('message-mention'));
     expect(openThread).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('글 속의 링크', () => {
+  const LINK = message({id: 'link-1', seq: 13, body: 'https://example.com/menu', createdAtMs: BASE_MS + 100_000});
+  let away: jest.SpyInstance;
+  beforeEach(() => {
+    away = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    away.mockClear();
+  });
+
+  it('누르면 그 주소가 열린다', () => {
+    const openThread = jest.fn();
+    renderTimeline([LINK], actions(openThread));
+    fireEvent.press(screen.getByTestId('message-link'));
+    expect(away.mock.calls).toEqual([['https://example.com/menu']]);
+    expect(openThread).not.toHaveBeenCalled();
+  });
+
+  it('길게 누르면 그 글의 메뉴가 열리고, 떼며 따라 울리는 탭은 앱 밖으로 나가지 않는다', () => {
+    renderTimeline([LINK], actions(jest.fn()));
+    fireEvent(screen.getByTestId('message-row'), 'touchStart', {nativeEvent: {pageX: 100, pageY: 200, locationX: 100, locationY: 200}});
+    const link = screen.getByTestId('message-link');
+    fireEvent(link, 'longPress');
+    expect(screen.getByTestId('message-action-sheet')).toBeTruthy();
+    fireEvent.press(link);
+    expect(away).not.toHaveBeenCalled();
   });
 });
 

@@ -554,6 +554,16 @@ export const catalog: MessageCatalog = {
       "value": "次へ進めますか？"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんは今このプロジェクトを見られません"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -639,6 +649,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "誰が担当中かまだわかりません"
+    }
+  ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "プロジェクトに追加されました"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "開く"
     }
   ],
   "workItems.flow.narrow": [
@@ -887,6 +909,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "送信できませんでした"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "修正の依頼が届きました"
     }
   ],
   "workItems.flow.steersOnly": [
@@ -1360,12 +1388,6 @@ export const catalog: MessageCatalog = {
       "value": "途中経過を表示"
     }
   ],
-  "workItems.nav.menuHint": [
-    {
-      "type": 0,
-      "value": "予定・進行中・完了で業務を見ます。"
-    }
-  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -1635,6 +1657,12 @@ export const catalog: MessageCatalog = {
       "value": " · 作業計画の下書き"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同時に進める業務"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1645,6 +1673,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "人を追加"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "まだ自分では始められません"
     }
   ],
   "workItems.project.agents": [
@@ -1739,6 +1773,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "今は追加できません"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "変更"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "進行中の業務があれば止まります。"
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "進行中の業務"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件が止まります。"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "段階の担当を変更しますか？"
     }
   ],
   "workItems.project.channelWork": [
@@ -2329,6 +2396,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "段階"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "削除できませんでした。もう一度お試しください。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "この行を削除しますか？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "以前の"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "行"
     }
   ],
   "workItems.request.agentOpened": [

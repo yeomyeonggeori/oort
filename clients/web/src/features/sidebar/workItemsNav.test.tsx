@@ -24,8 +24,8 @@ afterEach(() => {
   pane.entries = [];
 });
 
-const NEEDS: NeedsMe = { approvals: 1, panes: 1, mentions: 0, total: 2 };
-const NONE: NeedsMe = { approvals: 0, panes: 0, mentions: 0, total: 0 };
+const NEEDS: NeedsMe = { approvals: 1, panes: 1, mentions: 0, arrivals: 0, total: 2 };
+const NONE: NeedsMe = { approvals: 0, panes: 0, mentions: 0, arrivals: 0, total: 0 };
 
 function drawRow(needsMe: NeedsMe, workAsk: boolean) {
   return render(

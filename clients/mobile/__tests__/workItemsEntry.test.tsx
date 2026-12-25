@@ -1,300 +1,223 @@
-import type {Member} from '@momo/core/lib/api';
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
+import {StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {INITIAL_NAV, type NavState} from '../src/nav/state';
 import AppShell from '../src/shell/AppShell';
-import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
-import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {plusMenuGeometry} from '../src/shell/PlusMenu';
+import {barSlots, SHELL, shellGeometry, tabWidthFor} from '../src/shell/ShellChrome';
+import {forgetKnownServers, knownServer, parseKnownServers, rememberServer} from '../src/storage/knownServer';
+import {NON_SECRET_KEYS} from '../src/storage/kv';
+import {item, openShell, SELF, serve, world, type WorkWorld} from './fixtures/workServer';
+import {drainRender, installAppClock, makeQueryClient, mmkvStore, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
 
-// =============================================================================
-// 업무 목록의 입구와 연결(#7268). 셸 전체를 세우고 가짜는 서버의 답(`fetch`)뿐이다.
-//   ① 원장 표시가 꺼져 있으면 + 메뉴 줄은 「작업」이고 옛 작업 화면이 선다(바뀌는 것 0).
-//   ② 켜져 있으면 같은 줄이 「업무」이고, 목록 응답이 묶음으로 서고, 거르기 · 새 업무 시트가 실제로 돈다.
-// 표시는 코어 상수라 시험이 그 값만 바꿔 끼운다(나머지 코어 모형은 진짜).
-// =============================================================================
+// 하단 줄의 「내 업무」 칸 (#8202 · #8126). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 서버가 업무를 켜지 않았거나 내가 게스트면 칸이 없고, 아직 모르면 자리만
+// 비운다. 앱을 켤 때마다 단추가 옆으로 움직이지 않게, 마지막으로 안 답에서 시작한다.
 
-let mockLedger = false;
-jest.mock('@momo/core/features/workItems/model', () => {
-  const actual = jest.requireActual('@momo/core/features/workItems/model');
-  return {
-    ...actual,
-    get WORK_ITEMS_LEDGER_ENABLED() {
-      return mockLedger;
-    },
-  };
-});
-
-const WS = '22222222-2222-4222-8222-222222222222';
-const SELF_ID = '11111111-1111-4111-8111-111111111111';
-const OTHER_ID = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
-const CH = '33333333-3333-4333-8333-333333333333';
-const CH2 = '44444444-4444-4444-8444-444444444444';
-const BASE = 'https://api.example.com';
-const NOW = Date.now();
-
-const SELF: Member = {id: SELF_ID, workspaceId: WS, kind: 'human', displayName: '사람 A', handle: 'person-a'};
-const LOGIN_BODY = {
-  accessToken: 'access-token-1',
-  refreshToken: 'refresh-token-1',
-  realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
-  member: SELF,
-};
-
-function wireItem(number: number, over: Record<string, unknown> = {}) {
-  return {
-    id: `wi-${number}`,
-    number,
-    title: `업무 ${number}`,
-    homeChannelId: CH,
-    state: 'open',
-    assigneeMemberId: SELF_ID,
-    requestedByMemberId: SELF_ID,
-    onBehalfOfMemberId: SELF_ID,
-    createdAtMs: NOW - 60_000,
-    ...over,
-  };
-}
-
-const EMPTY_DIFF = {added: null, deleted: null, files: null, ahead: null, behind: null, uncommitted: null};
-/** 업무에 붙지 않은 에이전트 작업 하나(지금 「작업」 화면이 읽는 보드 줄 그대로). */
-const LOOSE_RUN = {
-  source: 'run',
-  runId: 'RUN-LOOSE',
-  requestedBy: {memberId: SELF_ID, displayName: '사람 A'},
-  stepCount: 1,
-  origin: 'agent_run',
-  label: '작업 A',
-  folderLabel: null,
-  status: 'done',
-  owner: {memberId: 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', displayName: '에이전트 A'},
-  homeChannel: {id: CH, name: 'ch-a'},
-  startedAtMs: NOW - 25 * 60_000,
-  endedAtMs: NOW - 60_000,
-  sharedAtMs: null,
-  repo: null,
-  branch: null,
-  harness: 'hosted',
-  state: 'done',
-  stages: [],
-  diff: EMPTY_DIFF,
-  prUrl: null,
-  lastActivityAt: Math.floor((NOW - 60_000) / 1000),
-  trigger: 'work',
-  phase: 'succeeded',
-};
-const ITEMS: Record<string, unknown>[] = [
-  wireItem(101, {activity: 'working'}),
-  wireItem(103, {state: 'done', closedAtMs: NOW, activity: 'none'}),
-  wireItem(104, {assigneeMemberId: OTHER_ID, homeChannelId: CH2, activity: 'approval'}),
-];
-const LIST_PARAMS = new Set(['view', 'group', 'channel', 'doer', 'dot', 'cursor', 'limit']);
-
-/** 서버 목록 계약(#7266)을 흉내 낸다: 모르는 칸은 400, 기본 묶음은 열림, 완료 묶음은 `group=done`으로 따로, 수는 `counts`. */
-function listResponse(query: URLSearchParams, failNextPage: boolean): Response {
-  if ([...query.keys()].some(key => !LIST_PARAMS.has(key))) return jsonResponse(400, {error: {code: 'bad_request', message: 'unknown'}});
-  if (query.get('cursor')) {
-    return failNextPage ? jsonResponse(500, {error: {code: 'internal', message: 'boom'}}) : jsonResponse(200, {workItems: [], counts: {open: 0}});
-  }
-  const view = query.get('view') ?? 'team';
-  let rows = ITEMS.filter(row => view === 'team' || row.assigneeMemberId === SELF_ID);
-  const channel = query.get('channel');
-  if (channel) rows = rows.filter(row => row.homeChannelId === channel);
-  const dot = query.get('dot');
-  if (dot) rows = rows.filter(row => row.activity === dot);
-  const open = rows.filter(row => row.state === 'open');
-  const done = rows.filter(row => row.state !== 'open');
-  return jsonResponse(200, {
-    workItems: query.get('group') === 'done' ? done : open,
-    counts: {open: open.length, done: done.length},
-    ...(failNextPage ? {nextCursor: 'k1'} : {}),
-  });
-}
-
-function jsonResponse(status: number, body: unknown): Response {
-  return {status, ok: status >= 200 && status < 300, text: async () => JSON.stringify(body)} as unknown as Response;
-}
-
-function installFetch({failNextPage = false}: {failNextPage?: boolean} = {}): jest.Mock {
-  const mock = jest.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const url = String(input);
-    const path = new URL(url).pathname;
-    if (path.endsWith('/work-items') && init?.method === 'POST') {
-      await new Promise(resolve => setTimeout(resolve, 20));
-      return jsonResponse(201, {workItem: wireItem(105, JSON.parse(String(init.body)))});
-    }
-    if (path.endsWith('/work-items')) return listResponse(new URL(url).searchParams, failNextPage);
-    if (url.includes('/work-sessions/shared')) {
-      return jsonResponse(200, {sessions: [LOOSE_RUN], nextCursor: null, who: new URL(url).searchParams.get('who')});
-    }
-    if (url.includes('/channels') && !url.includes('/messages')) {
-      return jsonResponse(200, {
-        channels: [
-          {id: CH, workspaceId: WS, kind: 'public', name: 'ch-a', muted: false},
-          {id: CH2, workspaceId: WS, kind: 'public', name: 'ch-b', muted: false},
-        ],
-      });
-    }
-    if (url.includes('/messages')) return jsonResponse(200, {messages: []});
-    if (url.includes('/roster')) return jsonResponse(200, {members: []});
-    if (url.includes('/read-state')) return jsonResponse(200, {read_states: []});
-    if (url.includes('/approvals')) return jsonResponse(200, {approvals: []});
-    return jsonResponse(404, {error: {code: 'not_found', message: 'not found'}});
-  });
-  globalThis.fetch = mock as unknown as typeof fetch;
-  return mock;
-}
-
-let queryClient: QueryClient | null = null;
-function renderShell() {
-  queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <AppShell member={SELF} />
-    </QueryClientProvider>,
-  );
-}
-
-const SETTLE = {timeout: 10_000};
-jest.setTimeout(30_000);
-const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}).__store;
-
-beforeEach(() => {
-  mmkvStore.clear();
-  __resetSessionStore();
-  __resetServerBaseCache();
-  setServerBase(BASE);
-  sessionPort.applyLogin(LOGIN_BODY);
-});
+jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
+beforeEach(() => installAppClock());
 afterEach(() => {
   cleanup();
-  queryClient?.clear();
-  queryClient = null;
-  mockLedger = false;
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
-async function openPlusWork(): Promise<void> {
-  await waitFor(() => expect(screen.getByTestId('shell-plus')).toBeTruthy(), SETTLE);
-  fireEvent.press(screen.getByTestId('shell-plus'));
-  await waitFor(() => expect(screen.getByTestId('plus-menu-work')).toBeTruthy(), SETTLE);
-}
+const HIDDEN = {includeHiddenElements: true} as const;
+const has = (id: string) => screen.queryByTestId(id, HIDDEN) !== null;
+const flat = (id: string) => StyleSheet.flatten(screen.getByTestId(id, HIDDEN).props.style) as {width: number; marginLeft: number; left: number; paddingBottom: number};
 
-test('① 표시가 꺼져 있으면 「작업」 줄이 옛 작업 화면을 연다', async () => {
-  installFetch();
-  renderShell();
-  await openPlusWork();
-  expect(within(screen.getByTestId('plus-menu-work')).getByText('작업')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('plus-menu-work'));
-  await waitFor(() => expect(screen.getByTestId('work-title')).toBeTruthy(), SETTLE);
-  expect(screen.queryByTestId('work-items-title')).toBeNull();
-});
-
-async function openLedger(): Promise<void> {
-  await openPlusWork();
-  expect(within(screen.getByTestId('plus-menu-work')).getByText('업무')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('plus-menu-work'));
-  await waitFor(() => expect(screen.getByTestId('work-items-title')).toBeTruthy(), SETTLE);
-  await waitFor(() => expect(screen.getByTestId('work-item-row-101')).toBeTruthy(), SETTLE);
-}
-
-test('② 표시가 켜지면 「업무」 줄 → 목록 묶음 · 탭 · 거르기(서버 질의)', async () => {
-  mockLedger = true;
-  const fetchMock = installFetch();
-  renderShell();
-  await openPlusWork();
-  expect(within(screen.getByTestId('plus-menu-work')).getByText('업무')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('plus-menu-work'));
-  await waitFor(() => expect(screen.getByTestId('work-items-title')).toBeTruthy(), SETTLE);
-  expect(screen.queryByTestId('work-title')).toBeNull();
-
-  // 내 작업: 담당이 나인 열린 업무, 점은 서버 activity, 남의 업무는 없음.
-  await waitFor(() => expect(screen.getByTestId('work-item-row-101')).toBeTruthy(), SETTLE);
-  expect(within(screen.getByTestId('work-item-row-101')).getByTestId(/^work-dots-run-/)).toBeTruthy();
-  expect(screen.queryByTestId('work-item-row-104')).toBeNull();
-  // 완료 묶음은 group=done 으로 따로 읽고, 수는 서버 counts.done. 접혀 있다가 펼치면 그 줄이 선다.
-  await waitFor(() => expect(screen.getByTestId('work-items-head-done').props.accessibilityLabel).toBe('완료 1'), SETTLE);
-  expect(screen.queryByTestId('work-item-row-103')).toBeNull();
-  fireEvent.press(screen.getByTestId('work-items-head-done'));
-  await waitFor(() => expect(screen.getByTestId('work-item-row-103')).toBeTruthy(), SETTLE);
-  const listUrls = fetchMock.mock.calls.map(([url]) => String(url)).filter(url => new URL(url).pathname.endsWith('/work-items'));
-  expect(listUrls.some(url => new URL(url).searchParams.get('group') === 'done')).toBe(true);
-  expect(listUrls.every(url => new URL(url).searchParams.get('view') !== null)).toBe(true);
-
-  // 팀 작업 + 거르기(채널): 고르면 줄이 줄고, 다시 누르면 풀린다.
-  fireEvent.press(screen.getByTestId('work-items-tab-team'));
-  await waitFor(() => expect(screen.getByTestId('work-item-row-104')).toBeTruthy(), SETTLE);
-  fireEvent.press(screen.getByTestId('work-items-filter'));
-  await waitFor(() => expect(screen.getByTestId(`work-item-filter-channel-${CH2}`)).toBeTruthy(), SETTLE);
-  fireEvent.press(screen.getByTestId(`work-item-filter-channel-${CH2}`));
-  await waitFor(() => {
-    expect(screen.queryByTestId('work-item-row-101')).toBeNull();
-    expect(screen.getByTestId('work-item-row-104')).toBeTruthy();
-  }, SETTLE);
-  expect(fetchMock.mock.calls.some(([url]) => new URL(String(url)).searchParams.get('channel') === CH2)).toBe(true);
-  fireEvent.press(screen.getByTestId(`work-item-filter-channel-${CH2}`));
-  await waitFor(() => expect(screen.getByTestId('work-item-row-101')).toBeTruthy(), SETTLE);
-  fireEvent.press(screen.getByTestId('work-item-filter-close'));
-  await waitFor(() => expect(screen.queryByTestId('work-item-filter-sheet')).toBeNull(), SETTLE);
-});
-
-test('③ 새 업무 시트: 본문은 제목 · 채널 둘, 두 번 눌러도 한 번만 간다', async () => {
-  mockLedger = true;
-  const fetchMock = installFetch();
-  renderShell();
-  await openLedger();
-
-  // 새 업무: 제목 · 채널을 고르고 두 번 눌러도 POST 는 한 번, 본문은 두 칸뿐.
-  fireEvent.press(screen.getByTestId('work-items-new'));
-  await waitFor(() => expect(screen.getByTestId('new-work-item-title')).toBeTruthy(), SETTLE);
-  fireEvent.changeText(screen.getByTestId('new-work-item-title'), '  제목 A ');
-  fireEvent.press(screen.getByTestId(`new-work-item-channel-${CH}`));
-  await act(async () => {
-    fireEvent.press(screen.getByTestId('new-work-item-submit'));
-    fireEvent.press(screen.getByTestId('new-work-item-submit'));
+/** 화면에 그려진 하단 줄: 칸마다 왼쪽 끝과 폭. 폭과 앞의 빈칸으로 세어 나간다. */
+function drawn(): {tabs: {id: string; left: number; width: number}[]; face: number | null; bar: number} {
+  let at = 1 + SHELL.barPadding;
+  const tabs = screen.getAllByTestId(/^tab-(home|work|inbox)$/, HIDDEN).map((node, i) => {
+    const {width, marginLeft} = StyleSheet.flatten(node.props.style) as {width: number; marginLeft: number};
+    const left = at + (i > 0 ? SHELL.barGap : 0) + marginLeft;
+    at = left + width;
+    return {id: String(node.props.testID), left, width};
   });
-  await waitFor(() => expect(screen.queryByTestId('new-work-item-sheet')).toBeNull(), SETTLE);
-  const posts = fetchMock.mock.calls.filter(
-    ([url, init]) => String(url).includes('/work-items') && (init as RequestInit | undefined)?.method === 'POST',
+  return {tabs, face: has('shell-ask') ? 1 + flat('shell-ask').left : null, bar: at + SHELL.barPadding + 1};
+}
+/** 창(시험의 폭 750) 안에서 + 원의 오른쪽 끝. 알약 + 틈 + 원이 한 묶음으로 가운데에 선다. */
+const plusRight = () => (750 + drawn().bar + SHELL.plusGap + SHELL.plus) / 2;
+const menuRight = () => {
+  fireEvent.press(screen.getByTestId('shell-plus'));
+  const {left, width} = flat('plus-menu');
+  fireEvent.press(screen.getByTestId('plus-menu-scrim', HIDDEN));
+  return left + width;
+};
+
+/** 앱을 다시 켠다: 기기에 적어 둔 것은 그대로이고 화면과 캐시는 새것이다. */
+async function relaunch(state: WorkWorld, nav: Partial<NavState> = {}): Promise<void> {
+  const kept = mmkvStore.get(NON_SECRET_KEYS.knownServer);
+  await drainRender();
+  resetSession();
+  signIn(SELF);
+  if (kept !== undefined) mmkvStore.set(NON_SECRET_KEYS.knownServer, kept);
+  serve(state);
+  render(
+    <QueryClientProvider client={makeQueryClient()}>
+      <AppShell member={SELF} initialNav={{...INITIAL_NAV, ...nav}} />
+    </QueryClientProvider>,
   );
-  expect(posts).toHaveLength(1);
-  expect(String(posts[0]![0])).toContain(`/v1/workspaces/${WS}/work-items`);
-  expect(JSON.parse(String((posts[0]![1] as RequestInit).body))).toEqual({title: '제목 A', homeChannelId: CH});
+}
+/** 업무를 켰는지 묻는 읽기가 끝나지 않는 서버. */
+const silent = (over: Partial<WorkWorld> = {}) => world({hold: '/projects', ...over});
+
+describe('업무가 켜진 서버', () => {
+  it('홈 · 내 업무 · 얼굴 · 인박스 차례로 서고, 누르면 목록이 탭으로 선다 — 뒤로 단추는 없고 목록 끝은 하단 줄만큼 빈다', async () => {
+    openShell(world({items: [item(1)]}));
+    await waitFor(() => expect(has('tab-work') && has('shell-ask')).toBe(true));
+    const {tabs, face} = drawn();
+    expect([...tabs.map(({id, left}) => ({id, left})), {id: 'shell-ask', left: face}].sort((a, b) => a.left! - b.left!).map(({id}) => id)).toEqual(['tab-home', 'tab-work', 'shell-ask', 'tab-inbox']);
+    expect(has('work-items-title')).toBe(false);
+    fireEvent.press(screen.getByTestId('tab-work'));
+    await waitFor(() => expect(screen.getByTestId('work-items-list')).toBeTruthy());
+    expect(screen.getByTestId('tab-work').props.accessibilityState).toEqual({selected: true});
+    expect(has('work-items-back')).toBe(false);
+    expect(StyleSheet.flatten(screen.getByTestId('work-items-list').props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(SHELL.clearance);
+    // 다른 탭에 다녀와도 목록은 내려가지 않는다(굴린 자리가 남는다).
+    fireEvent.press(screen.getByTestId('tab-home'));
+    expect(screen.queryByTestId('work-items-list')).toBeNull();
+    expect(has('work-items-list')).toBe(true);
+  });
+
+  it('켜져 있다가 꺼지면 홈으로 옮기고 칸이 사라진다', async () => {
+    const state = world({items: [item(1)]});
+    const {client} = openShell(state, {tab: 'work'});
+    await waitFor(() => expect(screen.getByTestId('work-items-list')).toBeTruthy());
+    state.projects = null;
+    await act(async () => { await client.refetchQueries({queryKey: ['projects']}); });
+    await waitFor(() => expect(has('tab-work')).toBe(false));
+    expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
+    expect(has('work-items-title')).toBe(false);
+    expect(knownServer(WS_ID).work).toBe(false);
+  });
 });
 
-test('④ 눈 켬: 끝남 · 업무 없는 작업(옛 작업 화면의 몫)이 서고, 줄을 누르면 그 대화가 열리고, 눈 상태는 기기에 남는다', async () => {
-  mockLedger = true;
-  installFetch();
-  renderShell();
-  await openLedger();
-  fireEvent.press(screen.getByTestId('work-items-eye-off'));
-  // 끝남은 완료 묶음(group=done)에서, 하는 중은 서버 activity(working)에서 온다.
-  await waitFor(() => expect(screen.getByTestId('work-activity-head-finished')).toBeTruthy(), SETTLE);
-  expect(screen.getByTestId('work-item-row-103')).toBeTruthy();
-  expect(screen.getByTestId('work-activity-head-doing')).toBeTruthy();
-  expect(screen.getByTestId('work-item-row-101')).toBeTruthy();
-  await waitFor(() => expect(screen.getByTestId('work-activity-head-withoutWorkItem-down')).toBeTruthy(), SETTLE);
-  fireEvent.press(screen.getByTestId('work-activity-head-withoutWorkItem'));
-  await waitFor(() => expect(screen.getByTestId('work-activity-run-RUN-LOOSE')).toBeTruthy(), SETTLE);
-  fireEvent.press(screen.getByTestId('work-activity-run-RUN-LOOSE'));
-  await waitFor(() => expect(screen.getByTestId('conversation-pane', {includeHiddenElements: true})).toBeTruthy(), SETTLE);
-
-  // 눈 켬은 이 기기에 남는다(코어 열쇠 · 값).
-  expect([...mmkvStore.values()]).toContain('on');
-  expect([...mmkvStore.entries()].find(([key]) => key.endsWith('oort.workItems.activityView'))?.[1]).toBe('on');
+describe('칸이 없는 곳', () => {
+  it.each([
+    ['업무를 켜지 않은 서버', {projects: null}],
+    ['게스트', {projects: [], guest: true}],
+  ])('%s: 칸이 없고 업무도 묻지 않으며, 내 업무로 가는 길은 홈이다', async (_who, over) => {
+    const state = world(over);
+    openShell(state, {tab: 'work'});
+    await waitFor(() => expect(has('shell-ask') && knownServer(WS_ID).work === false).toBe(true));
+    expect(drawn().tabs.map(({id}) => id)).toEqual(['tab-home', 'tab-inbox']);
+    expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
+    expect(has('work-items-title')).toBe(false);
+    fireEvent.press(screen.getByTestId('tab-inbox'));
+    await settle(2_000);
+    const asked = state.reads.filter(url => url.includes('/work-items')).length;
+    await settle(120_000);
+    expect(state.reads.filter(url => url.includes('/work-items'))).toHaveLength(asked);
+  });
 });
 
-test('⑤ 다음 쪽 읽기가 실패하면 그 쪽을 곧바로 다시 부르지 않는다', async () => {
-  mockLedger = true;
-  const fetchMock = installFetch({failNextPage: true});
-  renderShell();
-  await openLedger();
-  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=k1'))).toBe(true), SETTLE);
-  await new Promise(resolve => setTimeout(resolve, 300));
-  const nextPageCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('cursor=k1')).length;
-  // 열린 묶음 · 완료 묶음이 한 번씩(질의마다 한 번)만 다음 쪽을 부른다.
-  expect(nextPageCalls).toBeLessThanOrEqual(2);
+describe('앱을 켤 때 단추가 옆으로 움직이지 않는다', () => {
+  const places = () => drawn().tabs.filter(({id}) => id !== 'tab-work');
+
+  it('처음이라 모르면 자리만 비우고, 켜졌다는 답이 오면 그 자리에 선다', async () => {
+    const state = silent();
+    openShell(state);
+    await waitFor(() => expect(has('shell-ask')).toBe(true));
+    expect(has('tab-work')).toBe(false);
+    const before = places();
+    expect(before[1]!.left - before[0]!.left).toBe(3 * (before[0]!.width + SHELL.barGap));
+    expect(menuRight()).toBeCloseTo(plusRight());
+    await act(async () => state.release?.());
+    await waitFor(() => expect(has('tab-work')).toBe(true));
+    expect(places()).toEqual(before);
+  });
+
+  it.each([['켜졌던', {}, true], ['꺼졌던', {projects: null}, false]] as const)('%s 서버를 다시 켜면 답을 기다리지 않고 그대로 시작한다', async (_name, over, on) => {
+    openShell(world(over));
+    await waitFor(() => expect(knownServer(WS_ID).work).toBe(on));
+    await relaunch(silent(over));
+    // 첫 그림부터: 명부도 프로젝트도 아직 답하지 않았다.
+    expect(has('tab-work')).toBe(on);
+    const {tabs} = drawn();
+    await waitFor(() => expect(has('shell-ask')).toBe(true));
+    expect(drawn().tabs).toEqual(tabs);
+  });
+
+  it('읽기가 실패한 것은 없다는 답이 아니다: 자리를 그대로 두고 적지도 않는다', async () => {
+    const state = world({broken: {'/projects': 500}});
+    openShell(state);
+    await waitFor(() => expect(has('shell-ask')).toBe(true));
+    await settle(2_000);
+    expect(barSlots('pending', true)).toHaveLength(4);
+    expect(places()[1]!.left - places()[0]!.left).toBe(3 * (places()[0]!.width + SHELL.barGap));
+    expect(knownServer(WS_ID)).toEqual({latest: true});
+  });
+
+  it('로그아웃하면 지운다', async () => {
+    openShell(world());
+    await waitFor(() => expect(knownServer(WS_ID)).toEqual({work: true, latest: true}));
+    fireEvent.press(screen.getByTestId('profile-avatar'));
+    fireEvent.press(screen.getByTestId('sign-out'));
+    fireEvent.press(screen.getByTestId('sign-out-confirm'));
+    expect(mmkvStore.has(NON_SECRET_KEYS.knownServer)).toBe(false);
+  });
+});
+
+describe('적어 두는 값', () => {
+  beforeEach(() => forgetKnownServers());
+
+  it('워크스페이스마다 참 · 거짓 둘뿐이고, 망가진 값은 모르는 것으로 읽는다', () => {
+    rememberServer('a', {work: true});
+    rememberServer('b', {latest: false});
+    rememberServer('a', {latest: true});
+    expect([knownServer('a'), knownServer('b'), knownServer('c')]).toEqual([{work: true, latest: true}, {latest: false}, {}]);
+    expect(parseKnownServers('{"a":{"work":"yes","latest":true,"text":"안내문 두 번째 안 올렸어요"},"b":3}')).toEqual({a: {latest: true}});
+    for (const broken of [undefined, '', '[]', 'null', '{']) expect(parseKnownServers(broken)).toEqual({});
+  });
+});
+
+describe('칸의 수가 폭과 ＋ 메뉴의 자리를 정한다', () => {
+  it('얼굴은 늘 인박스 바로 앞이고, 모르는 칸은 자리만 있다', () => {
+    expect([barSlots('on', true), barSlots('pending', true), barSlots('off', true)]).toEqual([
+      ['home', 'work', 'summon', 'inbox'],
+      ['home', null, 'summon', 'inbox'],
+      ['home', 'summon', 'inbox'],
+    ]);
+    expect([barSlots('on', false), barSlots('pending', false), barSlots('off', false)]).toEqual([
+      ['home', 'work', 'inbox'],
+      ['home', null, 'inbox'],
+      ['home', 'inbox'],
+    ]);
+  });
+
+  it.each([
+    ['네 칸', {}, true, 4],
+    ['세 칸(업무 꺼짐)', {projects: null}, true, 3],
+  ])('%s: 그려진 알약과 메뉴가 같은 자리를 가리킨다', async (_name, over, face, slots) => {
+    openShell(world(over));
+    await waitFor(() => expect(has('shell-ask') === face && knownServer(WS_ID).work !== undefined).toBe(true));
+    const {tabs, bar} = drawn();
+    expect(tabs[0]!.width).toBe(tabWidthFor(750, slots));
+    expect(bar).toBe(shellGeometry(750, slots).barWidth);
+    expect(menuRight()).toBeCloseTo(plusRight());
+  });
+
+  it.each([2, 3, 4].flatMap(slots => [320, 375, 390, 430].map(width => [slots, width] as const)))('%i칸 · %i 폭: 한 묶음으로 가운데에 서고 넘치지 않으며, 메뉴의 오른쪽 끝은 + 를 따라간다', (slots, width) => {
+    const bar = shellGeometry(width, slots);
+    expect(bar.barLeft).toBeCloseTo(width - bar.plusRight);
+    expect(bar.barLeft).toBeGreaterThanOrEqual(16);
+    expect(bar.gap).toBe(SHELL.plusGap);
+    expect(tabWidthFor(width, slots)).toBeGreaterThanOrEqual(44);
+    expect(plusMenuGeometry(width, slots).right).toBeCloseTo(width - bar.plusRight);
+  });
+});
+
+it('＋ 메뉴의 「작업」은 전과 같은 작업 목록을 연다', async () => {
+  openShell(world());
+  await waitFor(() => expect(screen.getByTestId('shell-plus')).toBeTruthy());
+  fireEvent.press(screen.getByTestId('shell-plus'));
+  fireEvent.press(screen.getByTestId('plus-menu-work'));
+  await waitFor(() => expect(screen.getByTestId('work-title')).toBeTruthy());
+  expect(screen.queryByTestId('work-items-title')).toBeNull();
 });

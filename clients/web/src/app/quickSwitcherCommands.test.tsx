@@ -21,6 +21,7 @@ import {
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { holdGlobalShortcuts } from "@/app/globalShortcutHold";
 import { visibleCommands } from "@momo/core/features/commands/registry";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
 import {
   COMMAND_USAGE_STORAGE_KEY,
   parseCommandUsage,
@@ -234,7 +235,7 @@ function Host({ actionsResponse }: { actionsResponse?: unknown }) {
 }
 
 async function mount(
-  options: { path?: string; actionsResponse?: unknown; korean?: boolean } = {}
+  options: { path?: string; actionsResponse?: unknown; korean?: boolean; /** 「업무」가 이미 받아 둔 프로젝트. */ projects?: { id: string; name: string; archived: boolean }[] } = {}
 ): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
@@ -243,6 +244,10 @@ async function mount(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
+  if (options.projects) {
+    client.setQueryDefaults(projectQueryKeys.list(WS), { gcTime: Infinity });
+    client.setQueryData(projectQueryKeys.list(WS), options.projects);
+  }
   const tree: ReactElement = createElement(
     QueryClientProvider,
     { client },
@@ -1014,6 +1019,36 @@ describe("⌘K 걸러내기 (#4111)", () => {
       "switcher-message-search-channel",
       "switcher-ask",
     ]);
+  });
+
+  it("「업무」와, 받아 둔 프로젝트의 이름을 찾는다. 새로 묻지 않고, 보관한 것과 받아 둔 것이 없는 서버에는 줄이 없다 (#8202)", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) => { asked.push(String(input)); return Promise.reject(new TypeError("offline in tests")); });
+    const pay = "0190CCCC-0000-7000-8000-000000000001";
+    const projects = [{ id: pay, name: "결제 새로 짓기", archived: false }, { id: "p-old", name: "결제 옛 화면", archived: true }];
+    await mount({ path: `/c/${CH}`, korean: true, projects });
+    // 치기 전의 목록은 그대로다.
+    expect(itemKeys()).not.toContain("switcher-project");
+    await typeQuery("업무");
+    expect(commandRows().map((row) => row.dataset.commandId)).toContain("nav.work");
+    await typeQuery("결제");
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-testid='switcher-project']")];
+    expect(rows.map((row) => row.textContent)).toEqual(["결제 새로 짓기"]);
+    // 긴 이름은 이름이 잘린다. 그림은 눌리지 않는다.
+    expect(rows[0]!.querySelector("svg")!.classList.contains("shrink-0")).toBe(true);
+    // 이름을 치고 있으므로 이 줄이 검색 줄보다 앞이다.
+    expect(itemKeys()[0]).toBe("switcher-project");
+    await act(async () => { rows[0].click(); });
+    await settle();
+    expect(currentPath).toBe(`/work?project=${pay.toLowerCase()}`);
+    expect(asked.filter((url) => url.includes("/projects"))).toEqual([]);
+  });
+
+  it("프로젝트를 받아 둔 적이 없으면(기능이 꺼진 서버) 이름을 쳐도 묶음이 없다 (#8202)", async () => {
+    await mount({ path: `/c/${CH}`, korean: true });
+    await typeQuery("결제");
+    expect(itemKeys()).not.toContain("switcher-project");
+    expect([...document.querySelectorAll("[cmdk-group-heading]")].map((node) => node.textContent)).not.toContain("프로젝트");
   });
 
   it("id 조각(nav·agent.routing)을 쳐도 줄이 걸리지 않는다", async () => {

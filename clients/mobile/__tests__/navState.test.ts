@@ -1,8 +1,6 @@
 import {
   INITIAL_NAV,
   navReducer,
-  tabLabel,
-  TABS,
   visibleTabs,
   workConsoleAvailable,
   type NavState,
@@ -18,6 +16,8 @@ import {
 // 검색)으로 줄었다. 에이전트와 작업은 FAB 시트가 여는 **층**이 되었고, 검색은 층에서
 // 탭이 되었다. 아래 단정들은 그 옮김 뒤에도 같은 성질(한 겹씩 벗겨지는 뒤로가기,
 // 탭 탭이 모든 층을 걷는다)을 잰다.
+//
+// 폰 홈 새 구조(#8126, owner 2026-12-24): 층이던 「내 업무」가 하단 줄의 탭이 되고, 검색은 탭으로 남되 하단 줄에서 빠졌다(문은 홈 머리의 찾기 단추).
 // =============================================================================
 
 const OPEN = {channelId: 'CH-1', title: '#general'};
@@ -27,7 +27,7 @@ function nav(over: Partial<NavState> = {}): NavState {
   return {...INITIAL_NAV, ...over};
 }
 
-describe('the three tabs (ADR-0189 D1)', () => {
+describe('the tabs (ADR-0189 D1, #8126)', () => {
   it('starts on 홈 with nothing pushed over it', () => {
     expect(INITIAL_NAV).toEqual({
       tab: 'home',
@@ -85,12 +85,9 @@ describe('the three tabs (ADR-0189 D1)', () => {
     expect(pushed.channelBrowse).toBeNull();
   });
 
-  it('is exactly 홈·인박스·검색 — the 에이전트 and 작업 tabs are gone', () => {
-    expect(TABS).toEqual(['home', 'inbox', 'search']);
-    expect(TABS.map(tabLabel)).toEqual(['홈', '인박스', '검색']);
-    expect(visibleTabs()).toEqual(TABS);
-    expect(TABS).not.toContain('agents');
-    expect(TABS).not.toContain('work');
+  it('하단 줄은 홈 · 내 업무 · 인박스이고, 업무가 꺼진 곳에서는 홈 · 인박스다 — 검색 · 에이전트 · 작업은 칸이 없다', () => {
+    expect(visibleTabs(true)).toEqual(['home', 'work', 'inbox']);
+    expect(visibleTabs(false)).toEqual(['home', 'inbox']);
   });
 
   it('switches tabs', () => {
@@ -103,6 +100,31 @@ describe('the three tabs (ADR-0189 D1)', () => {
     // including two mounted lists — on every stray tap of the current tab.
     const next = navReducer(INITIAL_NAV, {type: 'selectTab', tab: 'home'});
     expect(next).toBe(INITIAL_NAV);
+  });
+});
+
+describe('내 업무는 탭이다 (#8126)', () => {
+  const ITEM = {number: 7};
+
+  it('내 업무로 가는 길은 열려 있던 층을 걷고 그 탭으로 온다', () => {
+    const next = navReducer(nav({conversation: OPEN, agentList: true}), {type: 'openMyWork'});
+    expect(next).toEqual(nav({tab: 'work'}));
+  });
+
+  it('업무 하나와 대화는 그 위의 층이다 — 뒤로 한 번씩 벗겨지고 탭은 그대로다', () => {
+    const work = nav({tab: 'work'});
+    const item = navReducer(work, {type: 'openWorkItem', workItem: ITEM});
+    expect(item).toEqual(nav({tab: 'work', workItem: ITEM}));
+    const talk = navReducer(item, {type: 'openConversation', conversation: OPEN});
+    expect(navReducer(talk, {type: 'back'})).toEqual(item);
+    expect(navReducer(item, {type: 'back'})).toEqual(work);
+    expect(navReducer(work, {type: 'back'})).toBe(work);
+  });
+
+  it('업무가 꺼지면 그 탭에 있던 사람만 홈으로 옮기고, 그 위에서 읽던 것은 걷지 않는다', () => {
+    expect(navReducer(nav({tab: 'work', conversation: OPEN}), {type: 'workTabGone'})).toEqual(nav({conversation: OPEN}));
+    const inbox = nav({tab: 'inbox'});
+    expect(navReducer(inbox, {type: 'workTabGone'})).toBe(inbox);
   });
 });
 
@@ -170,6 +192,13 @@ describe('검색 is a tab now, and a query handed to it arrives (ADR-0189 D1)', 
     expect(navReducer(away, {type: 'openSearch'}).searchSeed).toEqual(
       seeded.searchSeed,
     );
+  });
+
+  it('closing search goes home with a new, empty seed: the next opening starts clean (#8126)', () => {
+    const seeded = navReducer(INITIAL_NAV, {type: 'openSearch', initialQuery: '배포'});
+    const closed = navReducer(seeded, {type: 'closeSearch'});
+    expect(closed).toEqual({...INITIAL_NAV, searchSeed: {initialQuery: '', seq: 2}});
+    expect(navReducer(closed, {type: 'openSearch'}).searchSeed).toEqual({initialQuery: '', seq: 2});
   });
 
   it('a result opened from search comes back to the search tab', () => {

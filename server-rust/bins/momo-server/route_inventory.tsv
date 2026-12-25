@@ -72,6 +72,7 @@ GET	/v1/provider/link/chain	routes::provider_link::get_chain	auth::require_princ
 GET	/v1/provider/quota-snapshots	routes::provider_settings::get_quota_snapshots	auth::require_principal	-
 GET	/v1/self-media/{ws}/{token}	routes::self_media::serve	-	rate_limit::per_ip_self_media+rate_limit::per_ip_self_media_ceiling
 GET	/v1/status	routes::status::status	-	-
+GET	/v1/status/app-runs	routes::app_runs::week	-	-
 GET	/v1/workspaces/{ws}	routes::workspaces::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/actions	routes::actions::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-invites	routes::agent_invites::list	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
@@ -288,6 +289,7 @@ POST	/hooks/{token}	routes::webhook_ingress::receive_slack	-	-
 POST	/v1/admin/workspaces/{ws}/credits/topups	routes::credits::topup	auth::require_principal	-
 POST	/v1/agent-invites/{invite}/redeem	routes::agent_invites::redeem	routes::hosted_team_quick_add::no_store_middleware	rate_limit::per_ip_agent_invite
 POST	/v1/agent-runs/{run}/approval-decisions	routes::approvals::decide_by_run	auth::require_principal	-
+POST	/v1/app-runs	routes::app_runs::add	auth::require_principal	-
 POST	/v1/auth/device-link	routes::device_link::issue	auth::require_principal	-
 POST	/v1/auth/device-link/redeem	routes::device_link::redeem	-	rate_limit::per_ip_device_link
 POST	/v1/auth/device-link/{id}/confirm-sas	routes::device_link::confirm_sas	auth::require_principal	-
@@ -312,6 +314,7 @@ POST	/v1/webhooks/{ws}/{installation}	routes::webhook_ingress::receive_native	-	
 POST	/v1/workspaces	routes::workspaces::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-invites/{invite}/cancel	routes::agent_invites::cancel	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/agent-invites/{invite}/renew	routes::agent_invites::renew	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
+POST	/v1/workspaces/{ws}/agent-owner-notifications/{notification}/read	routes::agent_owner_notifications::mark_read	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/cancel	routes::agent_runs::cancel	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/complete	routes::agent_gateway::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::event	auth::require_principal	-

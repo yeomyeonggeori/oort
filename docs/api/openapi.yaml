@@ -289,6 +289,126 @@ paths:
                 - $ref: '#/components/schemas/PublicStatusResponse'
                 - $ref: '#/components/schemas/DetailedStatusResponse'
 
+  # ADR-0238 (#8174): how often the app was used and went down (default off behind MOMO_APP_RUNS=true).
+  /v1/app-runs:
+    post:
+      operationId: sendAppRuns
+      summary: Counts of how often this app was used and how often it went down
+      description: >
+        ADR-0238 D3. Default off: `404` unless the operator set `MOMO_APP_RUNS` to exactly `true`
+        (`WorkspaceDto.appRunsEnabled` says so beforehand). A person's full app session only; an agent, a
+        developer connection and the narrow push tokens are refused. The server keeps the counts and never
+        who sent them. `204` is the whole answer, for a new batch, for one that came before (it is not
+        counted again, even with other content) and for one whose new versions were over the day's limit
+        (they are counted in the row `other`, for that day and surface). A body that breaks one rule is
+        refused whole. `429` keeps nothing: send the same batch again after `Retry-After`.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        description: At most 4 KiB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppRunBatch'
+      responses:
+        '204':
+          description: Counted, now or before.
+        '400':
+          description: A field nobody knows, a value outside its limits, a day too far away, or more than 200 sessions over the lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: This server does not take them (`MOMO_APP_RUNS` is off).
+        '413':
+          description: The body is larger than 4 KiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >
+            More than 12 sends in an hour, or more than 200 sessions on this UTC day. `Retry-After` is the
+            seconds until the hour or the next UTC day lets it through.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >
+            Busy, or the database did not answer within ten seconds. The batch may still have been counted;
+            send the same batch again after `Retry-After` and it is counted once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ADR-0238 D5 (#8174): the operator's read. Needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN too.
+  /v1/status/app-runs:
+    get:
+      operationId: getAppRunsOfWeek
+      summary: One finished week of app runs, for the installation operator
+      description: >
+        ADR-0238 D5. Sums per surface, version and build over one finished UTC week, Monday to Sunday. Any
+        other period is `400`: an unfinished week, another first day, one day, two weeks. Opened by the
+        read-only operator status token of ADR-0234 only; no person's session opens it, a workspace owner's
+        included. `404` unless both `MOMO_APP_RUNS` and `OORT_STATUS_ENABLED` are `true`. The row with
+        `app_version` and `build` `other` holds what was over the day's limit of new versions: the store gate
+        uses only weeks that have none.
+      security: []
+      parameters:
+      - in: header
+        name: X-Oort-Status-Token
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: from
+        required: true
+        description: The Monday.
+        schema: {type: string, format: date}
+      - in: query
+        name: to
+        required: true
+        description: The Sunday of the same week, already over in UTC.
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: The week. No rows when nothing was counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppRunWeek'
+        '400':
+          description: Not one finished UTC week from Monday to Sunday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or a wrong `X-Oort-Status-Token`, or an `Authorization` header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route closed.
+        '429':
+          description: Too many wrong tokens from this address (`Retry-After` header set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   # ADR-0218: direct expression storage. Import/actions are #4829.
   /v1/workspaces/{ws}/expressions:
     parameters:
@@ -3466,7 +3586,9 @@ paths:
         ADR-0216 D25–D26. Full person app session only. The credential holder
         can read their own history. A workspace owner can read any member's,
         an admin only a member's or guest's. A revoked connection keeps its
-        history. At most 200 rows are kept per connection. Rows aged 30 days
+        history. When a connection limited to a project worked is its owner's
+        alone to read: anyone else gets the names and results without
+        `calledAtMs`, after it is revoked too (ADR-0236). At most 200 rows are kept per connection. Rows aged 30 days
         disappear from reads immediately and are deleted in retention batches.
         These diagnostics are best effort. After 240 recording attempts
         per connection in a rolling hour on this server, calls continue without
@@ -6335,7 +6457,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, moved or cancelled. Or `project_archived`, `client_request_id_used`.'
+          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, given to another taker, moved or cancelled. This request hands nothing on and its note is not kept. An earlier one that got no answer may have done both: sent again with its own `clientRequestId`, it tells. Otherwise take the item again and, at the same stage, send the same note. Or `project_archived`, `client_request_id_used`.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7561,7 +7683,8 @@ paths:
           required: false
           description: >
             `invite` also lists `invite_entered` and `invite_reused` (ADR-0162 증보 18). Without it they
-            are left out before `limit` is applied. Any other value is ignored.
+            are left out before `limit` is applied. An unread `invite_reused` waits for an answer, so it
+            has a place within `limit` before any newer row. Any other value is ignored.
           schema:
             type: string
       responses:
@@ -7581,6 +7704,44 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Not an active human workspace member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/agent-owner-notifications/{notificationId}/read:
+    post:
+      tags: [agents]
+      operationId: readAgentOwnerNotification
+      summary: Record that the recipient has seen one of their agent owner notifications.
+      description: >
+        ADR-0162 증보 18 IV7 (#8079). The recipient's own full app session only. The first call sets
+        `readAtMs`, and it never changes after that: calling again gives the same answer and writes
+        nothing. The first call also sends one `agent.owner_notified` frame, ids only, on the
+        recipient's personal channel, so their other devices read the list again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: notificationId
+          in: path
+          required: true
+          description: The `id` of an `AgentOwnerNotification` addressed to the caller.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Read, now or before.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active human workspace member in a full app session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The caller has no such notification. Another person's gets the same answer.
           content:
             application/json:
               schema:
@@ -20182,6 +20343,13 @@ paths:
         It sends only the path. The item's channel must be inside the token's
         restriction and the caller must still belong to it. The unread item
         count respects the same channel restriction.
+
+
+        In a full human session the id of a project the caller is in, and that
+        is not archived, clears its `joined` row of `workArrivalsPending`
+        (ADR-0236 addendum `#work-arrivals`); `readAt` is then the time of the
+        answer and is kept nowhere. On every other credential, and for every
+        other project, it is the 404 of an unknown id.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -23845,8 +24013,9 @@ paths:
         from invisible from forbidden.
 
         The narrow legacy adapter pins `2025-11-25`. Its first `initialize`
-        may omit `MCP-Protocol-Version`; every later request must carry that
-        exact version. It accepts `initialize`,
+        may omit `MCP-Protocol-Version` and may propose an older version: the
+        answer is `2025-11-25` either way, and every later request must carry
+        that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
         calls send `Content-Type: application/json` and an `Accept` value that
@@ -28806,7 +28975,9 @@ components:
           format: int64
           description: >
             A card's expiry, or a login session's live refresh half's (30 days idle
-            or the session's cap, whichever comes first).
+            or the session's cap, whichever comes first). On someone else's login session to a
+            project it is `lineageExpiresAtMs`: the idle one moves whenever the session works
+            (ADR-0236 D8).
         lineageExpiresAtMs:
           type: integer
           format: int64
@@ -28837,7 +29008,7 @@ components:
     DevCredentialCall:
       type: object
       additionalProperties: false
-      required: [name, result, calledAtMs]
+      required: [name, result]
       properties:
         name:
           type: string
@@ -28855,7 +29026,9 @@ components:
         calledAtMs:
           type: integer
           format: int64
-          description: Unix time in milliseconds when the result was recorded.
+          description: >
+            Unix time in milliseconds when the result was recorded. Absent on every row when the
+            connection is limited to a project and is not the caller's own (ADR-0236).
 
     RevokeDevCredentialResponse:
       type: object
@@ -30932,7 +31105,7 @@ components:
       type: object
       description: >
         A project's item only: where it stands (ADR-0236 D5 ~ D8, #8191). It has no time in it.
-      required: [textVersion, held, blocked, needs, assigneeAccepted]
+      required: [textVersion, held, blocked, needs, assigneeAccepted, assigneeAvailable, byHand]
       properties:
         textVersion: {type: string, description: 'Which title and description this answer carries. Accepting sends it back.'}
         stageId: {type: string, format: uuid, description: 'The stage it stands on or stopped after; absent on a proposal.'}
@@ -30958,6 +31131,8 @@ components:
               number: {type: integer, format: int64}
               state: {type: string, enum: [open, done, cancelled], description: 'Only `done` lets the item start.'}
         assigneeAccepted: {type: boolean, description: 'The assignee took what someone else gave them or rewrote.'}
+        assigneeAvailable: {type: boolean, description: 'False when the assignee left the project, is suspended or a guest: nobody''s tool may take the item.'}
+        byHand: {type: boolean, description: 'The assignee moved the item to this agent stage in the app and no tool has held the stage since: they are doing it themselves.'}
     TakeWorkItemRequest:
       type: object
       additionalProperties: false
@@ -32155,6 +32330,14 @@ components:
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
         readAtMs: {type: integer, format: int64}
+        inviteId:
+          type: string
+          format: uuid
+          description: The invite the notice is about. On `invite_entered` and `invite_reused` only.
+        channelId:
+          type: string
+          format: uuid
+          description: The channel that invite opened. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
@@ -40356,6 +40539,12 @@ components:
           description: >
             ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
             MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
+        appRunsEnabled:
+          type: boolean
+          description: >
+            ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
+            server takes POST /v1/app-runs. An app shows its notice and sends only when this is
+            true. Absent on older servers, and absent means the same as false.
 
     WorkspaceResponse:
       type: object
@@ -41043,6 +41232,45 @@ components:
             Work items waiting for this person's own confirmation, oldest first (ADR-0236 D10, #8191). First
             page of a full human session only; omitted when empty and on every other credential.
           items: {$ref: "#/components/schemas/WorkConfirmationInboxItem"}
+        workArrivalsPending:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: >
+            What came to this person and still waits (ADR-0236 addendum `#work-arrivals`, #8202): work someone
+            gave them, work someone returned to them, a project someone put them in. The work newest first,
+            then the projects newest first. First page of a full human session only; omitted when empty and on
+            every other credential. Counted in neither `todoCount` nor `unreadCount`, and `read-all` leaves it.
+          items: {$ref: "#/components/schemas/WorkArrivalInboxItem"}
+
+    WorkArrivalInboxItem:
+      type: object
+      additionalProperties: false
+      description: >
+        One row per work item at most, and none while the item waits for this person's own confirmation
+        (`workConfirmationsPending`). It goes by itself: `assigned` when accepted, `returned` when the item moves
+        on or a tool takes it, `joined` when the project is opened (`PUT …/inbox/{projectId}/read`). No time is
+        in it. A client neither draws nor counts a `kind` it does not know.
+      required: [kind, projectId, projectName]
+      properties:
+        kind: {type: string, enum: [assigned, returned, joined]}
+        projectId: {type: string, format: uuid}
+        projectName: {type: string}
+        byMemberId:
+          type: string
+          format: uuid
+          description: Who gave it, rewrote it, returned it or put the person in; absent when that is not known.
+        number: {type: integer, format: int64, description: The work item; absent on `joined`.}
+        title: {type: string, description: Absent on `joined`.}
+        reason: {type: string, description: Why it was returned; absent when its words were taken out.}
+        hasDescription:
+          type: boolean
+          description: Present, `false` too, only while this person has not accepted the item.
+        textVersion:
+          type: string
+          description: >
+            What `POST …/work-items/{number}/assignee/accept` names. Present only when `hasDescription` is
+            `false`: words the row does not show are read on the item before they are accepted.
 
     WorkConfirmationInboxItem:
       type: object
@@ -43530,7 +43758,11 @@ components:
       properties:
         protocolVersion:
           type: string
-          enum: ["2025-11-25"]
+          description: >
+            The version the client proposes. Whatever it is, the answer is
+            `2025-11-25`, the one version this adapter speaks, and every later
+            request must carry that. `2026-07-28` alone is refused with
+            `-32020`: that version has no `initialize`.
         capabilities:
           type: object
           additionalProperties: true
@@ -45434,6 +45666,67 @@ components:
           items:
             $ref: "#/components/schemas/TeamSubscriptionAdminNotification"
 
+    # ADR-0238 D3 · D5 (#8174): app run counts.
+    AppRunBatch:
+      type: object
+      additionalProperties: false
+      required: [batch, lines]
+      description: >
+        ADR-0238 D3 (#8174), and all of it: a new field needs that ADR first. The `sessions` of all lines add up
+        to 200 at most.
+      properties:
+        batch:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          description: A random UUIDv4 made for this batch and kept for its resends only.
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 14
+          items: {$ref: '#/components/schemas/AppRunLine'}
+    AppRunLine:
+      type: object
+      additionalProperties: false
+      required: [day, surface, app_version, build, sessions, crashed, ended_unknown, screen_lost]
+      description: The three reasons together are never more than `sessions`.
+      properties:
+        day:
+          type: string
+          format: date
+          description: The UTC day, no time. From 14 days before to one day after the server's today.
+        surface: {type: string, enum: [ios, macos]}
+        app_version: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
+        build: {type: string, maxLength: 32, pattern: '^[0-9]+(\.[0-9]+)*$'}
+        sessions:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: A day without a single use has no line; 0 is refused.
+        crashed: {type: integer, minimum: 0}
+        ended_unknown: {type: integer, minimum: 0}
+        screen_lost: {type: integer, minimum: 0}
+    AppRunWeek:
+      type: object
+      additionalProperties: false
+      required: [from, to, rows]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [surface, app_version, build, sessions, crashed, ended_unknown, screen_lost]
+            properties:
+              surface: {type: string, enum: [ios, macos]}
+              app_version: {type: string, description: Digits and dots or the word other}
+              build: {type: string, description: Digits and dots or the word other}
+              sessions: {type: integer, format: int64, minimum: 0}
+              crashed: {type: integer, format: int64, minimum: 0}
+              ended_unknown: {type: integer, format: int64, minimum: 0}
+              screen_lost: {type: integer, format: int64, minimum: 0}
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:
       type: object

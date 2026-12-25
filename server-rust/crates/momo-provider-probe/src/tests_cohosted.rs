@@ -344,13 +344,17 @@ async fn toolsets_is_a_third_request_only_when_asked_and_only_a_caution() {
 
 #[tokio::test]
 async fn toolsets_enabled_false_is_off_and_anything_else_stays_conservative() {
-    // Hermes v0.22.2 shape: a bare array, every toolset with `enabled`.
+    // Hermes v0.22.2 shape: every toolset with `enabled` and the tools it expands to, on or off
+    // (`_handle_toolsets`: the terminal toolset's list holds a tool of the same name).
     let locked = |t: bool, b: bool, c: bool| {
         serde_json::json!([
-            {"name": "browser", "enabled": b},
-            {"name": "terminal", "enabled": t},
-            {"name": "code_execution", "enabled": c},
-            {"name": "web", "enabled": true},
+            {"name": "browser", "label": "Browser", "description": "d", "enabled": b,
+             "configured": true, "tools": ["browser_click", "browser_navigate"]},
+            {"name": "terminal", "label": "Terminal", "description": "d", "enabled": t,
+             "configured": true, "tools": ["process_manage", "terminal"]},
+            {"name": "code_execution", "label": "Code", "description": "d", "enabled": c,
+             "configured": true, "tools": ["execute_code"]},
+            {"name": "web", "enabled": true, "tools": ["web_extract", "web_search"]},
             {"name": "file", "enabled": true}
         ])
     };
@@ -398,6 +402,19 @@ async fn toolsets_enabled_false_is_off_and_anything_else_stays_conservative() {
         ),
         (
             serde_json::json!([{"enabled": false, "name": ["terminal"]}]),
+            ToolsetsSignal::Listed(vec!["terminal"]),
+        ),
+        // So is a `tools` that is no plain list of names, and the tools of a set that is not off.
+        (
+            serde_json::json!([{"name": "x", "enabled": false, "tools": [{"name": "terminal"}]}]),
+            ToolsetsSignal::Listed(vec!["terminal"]),
+        ),
+        (
+            serde_json::json!([{"name": "x", "enabled": true, "tools": ["terminal"]}]),
+            ToolsetsSignal::Listed(vec!["terminal"]),
+        ),
+        (
+            serde_json::json!([{"name": "x", "tools": ["terminal"]}]),
             ToolsetsSignal::Listed(vec!["terminal"]),
         ),
         // Keyed-by-name map with an explicit off.

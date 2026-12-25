@@ -303,6 +303,10 @@
 @media (width < 600px) {
   .group-head {
     gap: var(--spacing-1);
+    /* 늘 보이는 단추는 여기서 손가락 크기로 자란다. 단추의 테두리가 카드의 테두리와 맞붙지 않게 한다. */
+    &:has(> .group-head-actions[data-steady]) {
+      padding-block: 6px;
+    }
   }
 }
 

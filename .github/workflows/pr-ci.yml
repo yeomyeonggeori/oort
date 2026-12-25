@@ -1387,6 +1387,9 @@ jobs:
       - name: typecheck — clients/mobile
         run: npm --prefix clients/mobile run typecheck
 
+      - name: lint
+        run: npm --prefix clients/mobile run lint -- --quiet
+
       - name: test — clients/mobile (jest)
         run: npm --prefix clients/mobile run test
 
@@ -1503,6 +1506,10 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: npm ci --prefix clients/web
 
+      - name: 글꼴 · 라이브러리 미리 받기 (느린 저장소면 끊고 다른 곳에서, #8031)
+        working-directory: clients/web
+        run: bash scripts/prefetch-chromium-deps.sh
+
       - name: 크로미엄만 내려받기 (OS 의존 포함)
         # 게이트의 기본 엔진이 크로미엄이다(`HEADER_FIT_ENGINES`로 웨빗을 켜는 것은 로컬 몫). `working-directory`가
         # 있어야 `npx`가 `clients/web`에 설치된 playwright를 쓴다 — 루트에는 playwright가 없어서 레지스트리에서 다른
@@ -1571,6 +1578,10 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: npm ci --prefix clients/web
 
+      - name: 글꼴 · 라이브러리 미리 받기 (느린 저장소면 끊고 다른 곳에서, #8031)
+        working-directory: clients/web
+        run: bash scripts/prefetch-chromium-deps.sh
+
       - name: 크로미엄만 내려받기 (OS 의존 포함)
         # `working-directory`가 있어야 `npx`가 `clients/web`에 설치된 playwright를 쓴다(`header_fit`과 같은 까닭).
         working-directory: clients/web
@@ -1619,6 +1630,10 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: npm ci --prefix clients/web
+
+      - name: 글꼴 · 라이브러리 미리 받기 (느린 저장소면 끊고 다른 곳에서, #8031)
+        working-directory: clients/web
+        run: bash scripts/prefetch-chromium-deps.sh
 
       - name: 크로미엄만 내려받기 (OS 의존 포함)
         # `working-directory`가 있어야 `npx`가 `clients/web`에 설치된 playwright를 쓴다(`header_fit`과 같은 까닭).

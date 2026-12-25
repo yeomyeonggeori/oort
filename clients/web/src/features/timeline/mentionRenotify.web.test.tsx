@@ -136,9 +136,15 @@ vi.mock("@/features/inbox/useInbox", () => ({
   useInvalidateApprovals: () => () => undefined,
 }));
 
+// 들어온 에이전트의 알림(#8079)은 `InboxRoute.arrival.test.tsx`가 진짜 읽기로 잰다.
+vi.mock("@/features/hostedAgents/useInviteNotices", () => ({
+  useAgentArrivals: () => [],
+  useReadInviteNotices: () => async () => undefined,
+}));
+
 // 내 확인을 기다리는 업무(#8202)는 `InboxRoute.confirm.test.tsx`가 진짜 읽기로 잰다.
 vi.mock("@/features/inbox/useWorkConfirmations", () => ({
-  useWorkConfirmations: () => ({ rows: [], isPending: false, isError: false, refetch: () => undefined }),
+  useWorkConfirmations: () => ({ rows: [], arrivals: [], isPending: false, isError: false, refetch: () => undefined }),
 }));
 
 vi.mock("@/features/inbox/workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));

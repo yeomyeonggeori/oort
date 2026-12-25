@@ -60,6 +60,10 @@ it("E-2 실행 자리와 주인으로 가르고 채널 밖의 활성 에이전�
     ownerHumanId: "ME", executionPlace: "external_connection", brain: "subscription",
   };
   expect(isMyExternalAgent(mine, "me")).toBe(true);
+  // 초대로 들인 팀 에이전트는 이은 사람이 나여도 내 것이 아니다(#8079). 분류를 주지 않는 옛 서버는 위의 줄 그대로다.
+  expect(isMyExternalAgent({ ...mine, classification: "personal" }, "me")).toBe(true);
+  expect(isMyExternalAgent({ ...mine, classification: "team" }, "me")).toBe(false);
+  expect(myExternalAgentsOutsideChannel([{ ...mine, classification: "team" }], "me", "c")).toEqual([]);
   const roster: RosterMember[] = [
     mine, { ...mine, kind: "human" }, { ...mine, ownerHumanId: "other" },
     { ...mine, ownerHumanId: undefined }, { ...mine, executionPlace: undefined, brain: "external" },

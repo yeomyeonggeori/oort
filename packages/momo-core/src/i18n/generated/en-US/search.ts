@@ -337,12 +337,6 @@ export const catalog: MessageCatalog = {
       "value": "People"
     }
   ],
-  "search.header.title": [
-    {
-      "type": 0,
-      "value": "Search"
-    }
-  ],
   "search.hint.shortQuery": [
     {
       "type": 0,
@@ -373,13 +367,7 @@ export const catalog: MessageCatalog = {
   "search.input.placeholder": [
     {
       "type": 0,
-      "value": "Search people, channels, messages"
-    }
-  ],
-  "search.kind.all": [
-    {
-      "type": 0,
-      "value": "All"
+      "value": "People, channels, messages"
     }
   ],
   "search.kind.channels": [
@@ -404,18 +392,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "People"
-    }
-  ],
-  "search.kind.reset": [
-    {
-      "type": 0,
-      "value": "Reset"
-    }
-  ],
-  "search.kind.resetLabel": [
-    {
-      "type": 0,
-      "value": "Clear all search filters"
     }
   ],
   "search.noResults.channelNamed": [

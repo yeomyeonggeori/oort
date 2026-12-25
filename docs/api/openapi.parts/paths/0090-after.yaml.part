@@ -4929,6 +4929,13 @@
         It sends only the path. The item's channel must be inside the token's
         restriction and the caller must still belong to it. The unread item
         count respects the same channel restriction.
+
+
+        In a full human session the id of a project the caller is in, and that
+        is not archived, clears its `joined` row of `workArrivalsPending`
+        (ADR-0236 addendum `#work-arrivals`); `readAt` is then the time of the
+        answer and is kept nowhere. On every other credential, and for every
+        other project, it is the 404 of an unknown id.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -8592,8 +8599,9 @@
         from invisible from forbidden.
 
         The narrow legacy adapter pins `2025-11-25`. Its first `initialize`
-        may omit `MCP-Protocol-Version`; every later request must carry that
-        exact version. It accepts `initialize`,
+        may omit `MCP-Protocol-Version` and may propose an older version: the
+        answer is `2025-11-25` either way, and every later request must carry
+        that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
         calls send `Content-Type: application/json` and an `Accept` value that

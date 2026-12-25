@@ -643,7 +643,7 @@ describe('the 인박스 tab', () => {
     fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
     await waitFor(() =>
       expect(screen.getByTestId('inbox-empty')).toHaveTextContent(
-        /지금 결정할 일이 없어요\. 조용한 게 정상이에요\./,
+        '지금 처리할 일이 없어요. 조용한 게 정상이에요.',
       ),
     );
   });

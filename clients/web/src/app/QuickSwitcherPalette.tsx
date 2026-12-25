@@ -127,6 +127,8 @@ import { useComposingEnterGuard } from "@/features/auth/scene/composingEnter";
 import { AI_HUB_NAV } from "@/features/sidebar/workspaceNav";
 import { QuickAskConversation } from "@/features/quickAsk/LazyQuickAskConversation";
 import { MessageHitsGroup } from "./QuickSwitcherMessages";
+import { ProjectNamesGroup } from "./QuickSwitcherProjects";
+import { useKnownProjects } from "./useKnownProjects";
 import { paletteFilter } from "./paletteFilter";
 import { itemClass } from "./paletteItemClass";
 
@@ -669,8 +671,10 @@ export function QuickSwitcherPalette({
     });
   }, [typed, commands, formatMessage]);
 
+  const projects = useKnownProjects(workspaceId);
+
   /**
-   * 채널 · 사람의 **이름**을 치고 있는가. 그러면 그 줄이 맨 앞이고 ↵는 거기로 간다(「이름은 가고 문장은 시킨다」).
+   * 채널 · 사람 · 프로젝트의 **이름**을 치고 있는가. 그러면 그 줄이 맨 앞이고 ↵는 거기로 간다(「이름은 가고 문장은 시킨다」).
    * 앞머리로만 견준다. 핸들 · id · 한 글자는 보지 않는다: 그 밖의 말에서 ↵는 예전처럼 메시지 검색이다.
    */
   const namesFirst = useMemo(() => {
@@ -680,9 +684,10 @@ export function QuickSwitcherPalette({
       ...groups.channels.map((channel) => channel.name ?? ""),
       ...groups.dms.map((channel) => channelLabelParts(formatMessage, channel, directory, session.member.id).text),
       ...people.filter((row) => row.selectable).map((row) => row.member.displayName),
+      ...projects.map((project) => project.name),
     ];
     return names.some((name) => name.toLowerCase().startsWith(query));
-  }, [formatMessage, typed, groups.channels, groups.dms, people, directory, session.member.id]);
+  }, [formatMessage, typed, groups.channels, groups.dms, people, projects, directory, session.member.id]);
 
   const sentence = looksLikeAsk(typed);
   const askFirst = target.kind === "ready" && (starter !== null || sentence);
@@ -848,7 +853,7 @@ export function QuickSwitcherPalette({
     [actionsResponse, actionsQuery.data]
   );
 
-  // 이름으로 찾는 묶음 넷(채널 · 참여하지 않은 채널 · 다이렉트 메시지 · 사람). 자리는 친 말이 정한다(위 `namesFirst`).
+  // 이름으로 찾는 묶음 다섯(채널 · 참여하지 않은 채널 · 다이렉트 메시지 · 사람 · 프로젝트). 자리는 친 말이 정한다(위 `namesFirst`).
   const nameGroups = (
     <>
       <Command.Group heading={formatMessage("sidebar.section.channels")}>
@@ -980,6 +985,9 @@ export function QuickSwitcherPalette({
           ))}
         </Command.Group>
       )}
+
+      {/* 치기 전의 목록은 그대로다: 프로젝트는 이름을 칠 때만 선다. */}
+      {typed.trim() !== "" && <ProjectNamesGroup projects={projects} onOpen={go} />}
     </>
   );
 

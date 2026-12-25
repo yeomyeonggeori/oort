@@ -15,8 +15,10 @@ name: 45-work-console
 
 # Dismiss the development LogBox away from the tab bar, using the same safe
 # detour as 40-agents-tab.
-- tapOn:
-    id: "sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: ${GENERAL_CHANNEL_ID}
 - extendedWaitUntil:
     visible:
       id: "composer-input"

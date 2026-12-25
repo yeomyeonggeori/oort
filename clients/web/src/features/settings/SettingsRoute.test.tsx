@@ -476,6 +476,19 @@ describe("SettingsRoute 전면 레이아웃", () => {
     ).toBe("page");
   });
 
+  it("프로젝트 화면이 건넨 주소(`?section=devTools&project=`)는 그 프로젝트를 고른 채로 만들기를 연다 (#8202)", async () => {
+    const pay = "00000000-0000-7000-8000-000000000301";
+    const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/dev-access")) return answer({ policy: "admins", canCreate: true, canManageAll: false, allowedScopes: ["dev:identity", "dev:work:read"] });
+      if (url.includes("/projects")) return answer({ projects: url.includes("archived") ? [] : [{ id: pay, name: "결제 새로 짓기", goal: null, state: "active", maxActiveSteps: 3, paused: false, myRole: "member", createdByMemberId: pay, createdAtMs: 1, archivedAtMs: null }], nextCursor: null });
+      return url.includes("/dev-access/credentials") ? answer({ credentials: [] }) : answer({ members: [], channels: [] });
+    });
+    const host = mountRoute(`/settings?section=devTools&project=${pay}`);
+    await waitFor(() => expect(host.querySelector('[data-testid="dev-access-project"]')?.textContent).toContain("결제 새로 짓기"));
+  });
+
   it("키보드: 목록에서 ↑↓가 행을 옮기고 끝에서 돌아온다", () => {
     const host = mountRoute("/settings?section=profile");
     const nav = host.querySelector('[data-testid="settings-nav"]') as HTMLElement;

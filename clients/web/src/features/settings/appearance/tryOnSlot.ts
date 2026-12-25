@@ -353,7 +353,8 @@ function measureChannelHeadMainEssential(mainEl: HTMLElement): number {
   }
 
   if (visibleCount > 1) total += gap * (visibleCount - 1);
-  return total;
+  // 넓은 창에서는 이 칸이 안쪽 여백을 가진 알약이다(`channel-head-pill`).
+  return total + parsePx(style.paddingLeft) + parsePx(style.paddingRight);
 }
 
 function measureSiblingWidth(el: HTMLElement): number {

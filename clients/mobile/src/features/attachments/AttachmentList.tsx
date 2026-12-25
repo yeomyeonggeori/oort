@@ -14,7 +14,7 @@ import {
   splitFileName,
   type MessageAttachment,
 } from '@momo/core/features/attachments/model';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useContext, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -47,6 +47,7 @@ import {
 } from '../../design/icons';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
 import { bubbleStack, CONV, type BodyJoin } from '../conversation/convDesign';
+import { MediaCapContext } from '../conversation/rowContexts';
 import type { LongPressTiming } from '../conversation/useLongPress';
 import { useSession } from '../../session/useSession';
 import {
@@ -744,6 +745,7 @@ export function AttachmentList({
   const { workspaceId } = useSession();
   const [viewing, setViewing] = useState<{index: number; origin: StageRect | null; pending: boolean;} | null>(null);
   const sources = useHeroSources();
+  const mediaCap = useContext(MediaCapContext);
   if (attachments.length === 0) return null;
   const images = attachments.filter(showsInlinePreview);
   // 앱 안에서 재생하는 영상(mp4·mov)은 자기 카드를 갖는다. WebM 같은 나머지 영상은 파일 카드와 공유시트로 남는다(#5208).
@@ -755,6 +757,7 @@ export function AttachmentList({
   // 전체 화면 보기가 넘기는 순서는 화면에 선 순서다: 사진 격자 → 영상 카드. 사진과 영상이 섞인 묶음도 한 줄로 넘긴다.
   const viewables = [...images, ...videos];
   const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind, themeCard.messageType);
+  const mediaMax = mediaCap === null ? maxWidth : Math.min(maxWidth ?? Number.POSITIVE_INFINITY, images.length > 1 ? mediaCap.many : mediaCap.one);
   const columns = imageGridColumns(images.length);
   const layout =
     columns === 1 ? 'single' : columns === 2 ? 'grid-2' : 'grid-3';
@@ -767,13 +770,13 @@ export function AttachmentList({
   const mineSide = side === 'start' && trailing !== undefined;
   // 모양 정보가 없는 전송 중 행도 확정된 행과 같은 격자 폭을 쓴다.
   const grouped = (!!shape && !cardIds?.size) || (columns !== 1 && trailing !== undefined);
-  const sizes = videos.map(video => attachmentMediaOf(video)?.hasPoster ? posterSize(video, maxWidth) : undefined);
+  const sizes = videos.map(video => attachmentMediaOf(video)?.hasPoster ? posterSize(video, mediaMax) : undefined);
   const layoutInput = grouped ? {
     mine: shape?.mine ?? mineSide,
     cornerPosition: shape?.cornerPosition ?? ('single' as const),
     radius: shape?.mine ? shape.corners.topLeft : shape?.corners.topRight,
     hasText: !!join, hasLink: followed, photoCount: images.length,
-    tileSizes: {2: gridTile(2, maxWidth, bubbleStack.gap), 3: gridTile(3, maxWidth, bubbleStack.gap)},
+    tileSizes: {2: gridTile(2, mediaMax, bubbleStack.gap), 3: gridTile(3, mediaMax, bubbleStack.gap)},
     cards: [...sizes.map(size => size ? 'video' as const : 'file' as const), ...files.map(() => 'file' as const)],
     cardHeights: sizes.map(size => size?.height),
   } : undefined;
@@ -833,7 +836,7 @@ export function AttachmentList({
                 sources.register(id, node);
                 for (const hidden of images.slice(position + 1)) sources.register(hidden.id, node);
               } : sources.register}
-              maxWidth={maxWidth}
+              maxWidth={mediaMax}
               onOpen={() => {
                 // Present immediately; native measurement prepares only the floating picture.
                 const opening = {index: position, origin: null, pending: sources.has(attachment.id)};

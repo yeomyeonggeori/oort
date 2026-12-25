@@ -356,27 +356,68 @@ pub fn read_reply(response: Response) -> Result<Reply, CliError> {
 
 /// The server's own refusal text: `{"error":{"message","code"?}}` (the app's envelope) or an OAuth
 /// error (`{"error":"invalid_grant"}`).
-fn refusal_text(body: &[u8]) -> (Option<String>, Option<String>) {
+#[derive(Default)]
+struct RefusalText {
+    message: Option<String>,
+    code: Option<String>,
+    /// Which of this person's own sessions holds the work item (ADR-0236 D8).
+    held_by: Option<String>,
+}
+
+fn refusal_text(body: &[u8]) -> RefusalText {
     let Ok(value) = serde_json::from_slice::<Value>(body) else {
-        return (None, None);
+        return RefusalText::default();
     };
     match value.get("error") {
-        Some(Value::Object(error)) => (
-            error.get("message").and_then(Value::as_str).map(|message| {
-                // Which of this person's own sessions holds the work item (ADR-0236 D8).
-                match error.get("heldBySession").and_then(Value::as_str) {
-                    Some(session) => format!("{message}: {session}"),
-                    None => message.to_string(),
-                }
-            }),
-            error
-                .get("code")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-        ),
-        Some(Value::String(code)) => (None, Some(code.clone())),
-        _ => (None, None),
+        Some(Value::Object(error)) => {
+            let text = |key: &str| error.get(key).and_then(Value::as_str).map(str::to_string);
+            RefusalText {
+                message: text("message"),
+                code: text("code"),
+                held_by: text("heldBySession"),
+            }
+        }
+        Some(Value::String(code)) => RefusalText {
+            code: Some(code.clone()),
+            ..RefusalText::default()
+        },
+        _ => RefusalText::default(),
     }
+}
+
+/// Why a work call was refused, in the words of the app. A code this build does not know keeps the
+/// server's own sentence.
+pub fn work_refusal(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "project_busy" => {
+            "이 프로젝트에서 한 번에 하는 업무가 다 찼어요. 하던 업무를 넘기거나 그만하면 자리가 나요. \
+             이끄는 사람은 프로젝트 설정에서 수를 늘릴 수 있어요."
+        }
+        "project_paused" => "모두 멈춰 둔 프로젝트예요.",
+        "project_archived" => "보관한 프로젝트예요. 읽기만 할 수 있어요.",
+        "work_item_is_proposal" => "아직 받지 않은 제안이에요. 앱에서 받은 뒤에 할 수 있어요.",
+        "work_item_not_yours" => "담당이 아닌 업무예요. 앱에서 담당을 바꾼 뒤에 할 수 있어요.",
+        "work_item_blocked" => "먼저 할 업무가 아직 끝나지 않았어요.",
+        "work_item_halted" => "멈춘 업무예요. 앱에서 사람이 다음으로 넘겨야 이어져요.",
+        "work_item_waits_for_person" => {
+            "사람의 확인을 기다리는 업무예요. 앱에서 확인한 뒤에 이어져요."
+        }
+        "work_item_for_another_taker" => {
+            "이 단계는 다른 쪽이 맡기로 했어요. 앱의 「단계마다 맡는 쪽」에서 바꿀 수 있어요."
+        }
+        "work_item_held" => "다른 세션이 하고 있는 업무예요.",
+        "work_item_step_closed" => {
+            "이 단계를 더는 쥐고 있지 않아서 넘기지 못했어요. 맡는 쪽이나 담당이 바뀌었거나, 단계가 \
+             이미 끝났거나, 누가 놓았거나, 다른 세션이 이어받았을 수 있어요."
+        }
+        "work_item_request_over" => {
+            "앞서 가져온 업무를 이제 쥐고 있지 않아요. 업무를 다시 가져와 주세요."
+        }
+        "client_request_id_used" => {
+            "같은 요청 번호를 다른 일에 이미 썼어요. 새 번호로 다시 해 주세요."
+        }
+        _ => return None,
+    })
 }
 
 fn shortened(text: &str) -> String {
@@ -391,7 +432,11 @@ fn shortened(text: &str) -> String {
 
 /// A reply that is not a success, as the error the exit code follows.
 pub fn refusal(reply: &Reply) -> CliError {
-    let (message, code) = refusal_text(&reply.body);
+    let RefusalText {
+        message,
+        code,
+        held_by,
+    } = refusal_text(&reply.body);
     let server_says = message.as_deref().map(shortened);
     let with_server = |base: &str| match &server_says {
         Some(text) if !text.is_empty() => format!("{base} (서버: {text})"),
@@ -442,6 +487,12 @@ pub fn refusal(reply: &Reply) -> CliError {
         ),
     };
     let mut error = error.with_status(reply.status);
+    if let Some(words) = code.as_deref().and_then(work_refusal) {
+        error.message = match held_by.as_deref().map(shortened) {
+            Some(session) => format!("{words} ({session})"),
+            None => words.to_string(),
+        };
+    }
     error.retry_after_seconds = reply.retry_after_seconds;
     error
 }
@@ -988,6 +1039,33 @@ mod tests {
             .code,
             "dev_scope_denied"
         );
+    }
+
+    /// A person reads why in the app's words; a code this build does not know keeps the server's sentence.
+    #[test]
+    fn a_refused_work_call_says_why_in_the_apps_words() {
+        let said = |status, code: &str| {
+            refusal(&reply(
+                status,
+                &format!(r#"{{"error":{{"message":"the server says","code":"{code}"}}}}"#),
+            ))
+        };
+        let busy = said(409, "project_busy");
+        assert!(busy.message.contains("다 찼어요"), "{}", busy.message);
+        assert!(!busy.message.contains("the server"), "{}", busy.message);
+        assert_eq!((busy.code.as_str(), busy.exit_code()), ("project_busy", 1));
+        let other = said(403, "work_item_not_yours");
+        assert!(other.message.contains("담당이 아닌"), "{}", other.message);
+        assert_eq!(other.exit_code(), 4);
+        let held = refusal(&reply(
+            409,
+            "{\"error\":{\"message\":\"m\",\"code\":\"work_item_held\",\"heldBySession\":\"결제\\u001b[31m\"}}",
+        ));
+        assert!(held.message.contains("(결제"), "{}", held.message);
+        assert!(!held.message.contains('\u{1b}'), "{}", held.message);
+        assert!(said(409, "from_a_newer_server")
+            .message
+            .contains("the server says"));
     }
 
     #[test]

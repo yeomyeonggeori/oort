@@ -286,6 +286,26 @@ export const catalog: MessageCatalog = {
       "value": "この端末では直接表示できない形式です。"
     }
   ],
+  "attachments.themeCard.applied": [
+    {
+      "type": 0,
+      "value": "適用しました"
+    }
+  ],
+  "attachments.themeCard.tryingOnFoot": [
+    {
+      "type": 0,
+      "value": "お試し中 · 残り"
+    },
+    {
+      "type": 1,
+      "value": "remaining"
+    },
+    {
+      "type": 0,
+      "value": " · この端末のみ"
+    }
+  ],
   "attachments.viewer.fractionCaption": [
     {
       "type": 2,

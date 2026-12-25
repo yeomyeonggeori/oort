@@ -6,6 +6,8 @@ import { workViewOf } from "@momo/core/features/workbench/workTab";
 
 export const projectPath = (id: string) => `/work?project=${encodeURIComponent(id.toLowerCase())}`;
 export const projectTeamPath = (id: string) => `${projectPath(id)}&tab=team`;
+/** 설정의 「명령줄·AI 도구」. 이 프로젝트를 고른 채로 연다. */
+export const projectToolsPath = (id: string) => `/settings?section=devTools&project=${encodeURIComponent(id.toLowerCase())}`;
 export const projectFlowPath = (id: string) => `${projectPath(id)}&tab=flow`;
 /** 지금 화면을 그대로 두고 업무 하나를 연다. null은 판을 닫는다. */
 export function itemPath(search: string, number: number | null): string {

@@ -1488,6 +1488,54 @@ export const catalog: MessageCatalog = {
       "value": "Style d'aperçu des liens"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "Translucide"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "Sombre"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de changer l’icône de l’app. Réessayez."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "Clair"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "Ciel nocturne"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "Anneau"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "Anneau bicolore"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "Icône de l’app"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -2763,7 +2811,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "Elle peut voir les tâches de ce projet, en suggérer et en faire avancer les étapes. Elle ne peut pas utiliser les messages."
+      "value": "Elle peut voir les tâches de ce projet, en suggérer, y noter l'avancement et en faire progresser les étapes. Elle ne peut pas utiliser les messages."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2799,7 +2847,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "Elle peut voir les tâches de ce projet et en faire avancer les étapes. Elle ne peut pas utiliser les messages."
+      "value": "Elle peut voir les tâches de ce projet, y noter l'avancement et en faire progresser les étapes. Elle ne peut pas utiliser les messages."
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -2856,6 +2904,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Chargement"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Dites à votre outil : « Fais la tâche suivante »."
     }
   ],
   "settings.devAccess.secretValueLabel": [
@@ -7194,10 +7248,34 @@ export const catalog: MessageCatalog = {
       "value": "L'hôte de travail ne peut être activé que dans l'application macOS."
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "Appliquer"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "Votre photo d’arrière-plan reste telle quelle."
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "Apparence précédente rétablie"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "Essayer"
     }
   ],
   "settings.usage.allSettledNote": [

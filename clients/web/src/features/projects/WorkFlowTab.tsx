@@ -13,6 +13,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { HolderShort } from "./HolderShort";
+import { OpenRow } from "./OpenRow";
 import type { ProjectView } from "./useProjects";
 import type { StepsOf } from "./useWorkSteps";
 import type { WorkListContext } from "./WorkList";
@@ -118,7 +119,7 @@ export function WorkFlowTab({ view, items, steps, ctx, filtered }: {
                 const next = after.get(item.number) ?? [];
                 return (
                   <li key={item.number} className="work-lane" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
-                    <Link to={ctx.itemPath(item.number)} aria-label={[item.title, stages[at]?.name].filter(Boolean).join(", ")} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
+                    <OpenRow to={ctx.itemPath(item.number)} aria-label={[item.title, stages[at]?.name].filter(Boolean).join(", ")} data-work-open={item.number} />
                     <WorkStateMark state={state} named />
                     <span className="grid min-w-0"><span className="work-row-name">{item.title}</span><span className="work-now">{nowWords(item, { needs: needs.get(item.number) })}</span></span>
                     <span className="work-track" aria-hidden="true">

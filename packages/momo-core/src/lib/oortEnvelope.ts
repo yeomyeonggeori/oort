@@ -42,3 +42,27 @@ export function maskOortEnvelopes(text: string, mark: string): { text: string; c
   }
   return { text: out + text.slice(done), count };
 }
+
+/** 백분율 글자를 겹친 만큼(세 번까지) 푼다. 찾기에만 쓰고 보여 주지 않는다. */
+function unescaped(text: string): string {
+  let out = text;
+  for (let turn = 0; turn < 3 && out.includes("%"); turn += 1) {
+    out = out.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  }
+  return out;
+}
+
+/** 사람 초대 링크: `join?` 뒤 어디든 `code=` 값이 있다. */
+const JOIN_LINK = /join\/?\?(?:.*[?&#])?code=/i;
+
+/**
+ * 초대가 든 낱말을 통째로 `mark`로 바꾼다: 사람 초대 링크와, 백분율로 바꿔 쓰거나 대문자가 섞인 oort 자격(자판은 문장의 첫 글자를 대문자로
+ * 바꾼다). 서버의 가리개(`momo_wire::invite_link::mask_links`)가 이들을 가리는 규칙과 같다. 원문을 받은 화면이 글의 사본(OS 알림)을 만들 때 쓴다.
+ */
+export function maskInviteWords(text: string, mark: string): string {
+  return text.replace(/\S+/g, (word) => {
+    const plain = unescaped(word);
+    const hidden = JOIN_LINK.test(plain) || maskOortEnvelopes(plain.toLowerCase(), "").count > 0;
+    return hidden ? mark : word;
+  });
+}

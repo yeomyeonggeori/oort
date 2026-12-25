@@ -50,6 +50,126 @@ paths:
                 - $ref: '#/components/schemas/PublicStatusResponse'
                 - $ref: '#/components/schemas/DetailedStatusResponse'
 
+  # ADR-0238 (#8174): how often the app was used and went down (default off behind MOMO_APP_RUNS=true).
+  /v1/app-runs:
+    post:
+      operationId: sendAppRuns
+      summary: Counts of how often this app was used and how often it went down
+      description: >
+        ADR-0238 D3. Default off: `404` unless the operator set `MOMO_APP_RUNS` to exactly `true`
+        (`WorkspaceDto.appRunsEnabled` says so beforehand). A person's full app session only; an agent, a
+        developer connection and the narrow push tokens are refused. The server keeps the counts and never
+        who sent them. `204` is the whole answer, for a new batch, for one that came before (it is not
+        counted again, even with other content) and for one whose new versions were over the day's limit
+        (they are counted in the row `other`, for that day and surface). A body that breaks one rule is
+        refused whole. `429` keeps nothing: send the same batch again after `Retry-After`.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        description: At most 4 KiB.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppRunBatch'
+      responses:
+        '204':
+          description: Counted, now or before.
+        '400':
+          description: A field nobody knows, a value outside its limits, a day too far away, or more than 200 sessions over the lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a person's full app session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: This server does not take them (`MOMO_APP_RUNS` is off).
+        '413':
+          description: The body is larger than 4 KiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >
+            More than 12 sends in an hour, or more than 200 sessions on this UTC day. `Retry-After` is the
+            seconds until the hour or the next UTC day lets it through.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >
+            Busy, or the database did not answer within ten seconds. The batch may still have been counted;
+            send the same batch again after `Retry-After` and it is counted once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ADR-0238 D5 (#8174): the operator's read. Needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN too.
+  /v1/status/app-runs:
+    get:
+      operationId: getAppRunsOfWeek
+      summary: One finished week of app runs, for the installation operator
+      description: >
+        ADR-0238 D5. Sums per surface, version and build over one finished UTC week, Monday to Sunday. Any
+        other period is `400`: an unfinished week, another first day, one day, two weeks. Opened by the
+        read-only operator status token of ADR-0234 only; no person's session opens it, a workspace owner's
+        included. `404` unless both `MOMO_APP_RUNS` and `OORT_STATUS_ENABLED` are `true`. The row with
+        `app_version` and `build` `other` holds what was over the day's limit of new versions: the store gate
+        uses only weeks that have none.
+      security: []
+      parameters:
+      - in: header
+        name: X-Oort-Status-Token
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: from
+        required: true
+        description: The Monday.
+        schema: {type: string, format: date}
+      - in: query
+        name: to
+        required: true
+        description: The Sunday of the same week, already over in UTC.
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: The week. No rows when nothing was counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppRunWeek'
+        '400':
+          description: Not one finished UTC week from Monday to Sunday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No or a wrong `X-Oort-Status-Token`, or an `Authorization` header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route closed.
+        '429':
+          description: Too many wrong tokens from this address (`Retry-After` header set).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   # ADR-0218: direct expression storage. Import/actions are #4829.
   /v1/workspaces/{ws}/expressions:
     parameters:
@@ -3227,7 +3347,9 @@ paths:
         ADR-0216 D25–D26. Full person app session only. The credential holder
         can read their own history. A workspace owner can read any member's,
         an admin only a member's or guest's. A revoked connection keeps its
-        history. At most 200 rows are kept per connection. Rows aged 30 days
+        history. When a connection limited to a project worked is its owner's
+        alone to read: anyone else gets the names and results without
+        `calledAtMs`, after it is revoked too (ADR-0236). At most 200 rows are kept per connection. Rows aged 30 days
         disappear from reads immediately and are deleted in retention batches.
         These diagnostics are best effort. After 240 recording attempts
         per connection in a rolling hour on this server, calls continue without
@@ -6096,7 +6218,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, moved or cancelled. Or `project_archived`, `client_request_id_used`.'
+          description: 'The token no longer holds this step (`work_item_step_closed`): handed on, let go of, taken over, reassigned, given to another taker, moved or cancelled. This request hands nothing on and its note is not kept. An earlier one that got no answer may have done both: sent again with its own `clientRequestId`, it tells. Otherwise take the item again and, at the same stage, send the same note. Or `project_archived`, `client_request_id_used`.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7322,7 +7444,8 @@ paths:
           required: false
           description: >
             `invite` also lists `invite_entered` and `invite_reused` (ADR-0162 증보 18). Without it they
-            are left out before `limit` is applied. Any other value is ignored.
+            are left out before `limit` is applied. An unread `invite_reused` waits for an answer, so it
+            has a place within `limit` before any newer row. Any other value is ignored.
           schema:
             type: string
       responses:
@@ -7342,6 +7465,44 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Not an active human workspace member, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/agent-owner-notifications/{notificationId}/read:
+    post:
+      tags: [agents]
+      operationId: readAgentOwnerNotification
+      summary: Record that the recipient has seen one of their agent owner notifications.
+      description: >
+        ADR-0162 증보 18 IV7 (#8079). The recipient's own full app session only. The first call sets
+        `readAtMs`, and it never changes after that: calling again gives the same answer and writes
+        nothing. The first call also sends one `agent.owner_notified` frame, ids only, on the
+        recipient's personal channel, so their other devices read the list again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: notificationId
+          in: path
+          required: true
+          description: The `id` of an `AgentOwnerNotification` addressed to the caller.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Read, now or before.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not an active human workspace member in a full app session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The caller has no such notification. Another person's gets the same answer.
           content:
             application/json:
               schema:

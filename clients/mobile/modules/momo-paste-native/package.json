@@ -1,0 +1,6 @@
+{
+  "name": "momo-paste-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#6589, mockup 9 V1). Wraps the composer TextInput so its RCTUITextView enables and intercepts user-initiated image paste (edit menu Paste / Cmd+V) without triggering the iOS paste permission alert. Never reads pasteboard contents outside UIResponder.paste(_:), and exposes no general clipboard-read functions."
+}

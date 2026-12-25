@@ -8,6 +8,7 @@ import {ExpressionImage} from '../expressions/ExpressionImage';
 import {hasProfileAvatarPreview} from '@momo/core/features/approvals/avatarPreview';
 import {messageEditDraftKey} from '../../lib/entryDrafts';
 import {haptics, hapticScope, type HapticEvent} from '../../lib/haptics';
+import {presentShareSheet} from '../../lib/shareSheet';
 import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {ThreadSummaryContent, useThreadSummaryView} from './ThreadSummary';
 import {
@@ -131,7 +132,6 @@ import {
   Image,
   Keyboard,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -287,6 +287,7 @@ import {
   withinArrivalWindow,
 } from './sendArrival';
 import {useSlowSend} from './sendSlow';
+import {SpreadBubbleKey} from './searchSpread';
 import {lastLineCenterFromBottom, SEND_ACTIONS_ROOM, SEND_REASON_KEYS, type SendFailure} from './sendMark';
 import {SendFailBelow, SendFailOver, SendFailSide, SendPendingMark, useSendMark, useSendTransition} from './SendMarks';
 import {useReduceMotion} from '../../lib/useReduceMotion';
@@ -2695,6 +2696,8 @@ export interface MessageRowProps {
    * 착지 틴트(`landed`, 1.5초)와 달리 검색 막대가 서 있는 동안 남는다. 문자열 하나라 동일성 비교로 충분하다.
    */
   searchMatch?: string;
+  /** 지금 보고 있는 결과의 줄인가(#8126, 시안 4판 A) — 말풍선에 고리가 서고 시각이 비켜선다. 한 번에 한 줄만 참이다. */
+  searchCurrent?: boolean;
   nowMs: number;
   /** A server-stored `failed` row offers a fresh send, not a replay. */
   onResend?: (message: Message) => void;
@@ -2904,6 +2907,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   deletedRepeat,
   landed,
   searchMatch,
+  searchCurrent,
   nowMs,
   onResend,
   actions,
@@ -3293,7 +3297,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   );
   const shareLink = useCallback((url: string) => {
     // iOS 공유 시트가 결과를 맡는다. 시트를 못 띄우는 기기는 이 행이 할 말이 없다(사람이 누른 것은 공유이고, 실패한 것은 기기의 사정이다).
-    void Share.share({url}).catch(() => undefined);
+    void presentShareSheet({url}).catch(() => undefined);
   }, []);
   const removeUnfurls = useCallback(
     () => actions?.onRemoveUnfurls?.(message) ?? Promise.resolve(),
@@ -3373,17 +3377,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     }),
     [longPress.onLongPress, longPress.pressTiming, longPress.consumeTap],
   );
-  // 멘션을 누르면 프로필이다(#4319). 얼굴과 같은 문이라 `onOpenProfile` 이 없으면 멘션은 글자 스타일뿐이다.
+  // 멘션을 누르면 프로필이다(#4319). 얼굴과 같은 문이라 `onOpenProfile` 이 없으면 멘션은 글자 스타일뿐이다. 링크는 어느 화면에서나 열리고,
+  // 둘 다 길게 누르기는 이 행의 메뉴다.
   const openProfile = actions?.onOpenProfile;
-  const mentionTap = useMemo(
-    () =>
-      openProfile
-        ? {
-            onOpen: openProfile,
-            onLongPress: longPress.onLongPress,
-            consumeTap: longPress.consumeTap,
-          }
-        : undefined,
+  const wordTap = useMemo(
+    () => ({onOpen: openProfile, onLongPress: longPress.onLongPress, consumeTap: longPress.consumeTap}),
     [openProfile, longPress.onLongPress, longPress.consumeTap],
   );
 
@@ -3916,6 +3914,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     <BubbleSideMeta
       side="start"
       lift={holdTime ? undefined : pills?.metadataLift}
+      nudge={searchCurrent}
       time={sideTime}
       chip={requestChipNode ?? undefined}
       spoken={!rowGrouped && bodyless && sideTime !== undefined ? `${authorLabel}, ${sideTime}` : undefined}
@@ -4009,7 +4008,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       ? 'quote'
       : null;
   const otherTime =
-    otherHost === null ? null : <BubbleSideMeta side="end" lift={pills?.metadataLift} time={timeLabel(message.createdAtMs)} />;
+    otherHost === null ? null : <BubbleSideMeta side="end" lift={pills?.metadataLift} nudge={searchCurrent} time={timeLabel(message.createdAtMs)} />;
   // 이름 줄이 시각을 지는가: 덩어리가 없는 묶음의 머리 줄(덧물음 ㄱ). 덩어리를 찾지 못한 줄도 머리 줄이면 이름 줄에 둔다 — 시각을 잃지 않는다.
   const otherHeadTime = otherSpot === 'head' || (otherSpot === 'chunk' && otherHost === null && startsGroup);
   const otherEdge: BubbleEdge | undefined =
@@ -4209,12 +4208,13 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
               // 시각 칸의 여백은 여기 없다. 그릇(`rowTimeReserve`)이 진다 —
               // 본문에 걸어 두었더니 본문이 첫 자식이 아닌 행마다 구멍이었다
               // (design-review M-1).
+              <SpreadBubbleKey messageId={message.id}>
               <MessageBody
                 corners={join?.body ?? shape?.corners}
                 body={body}
                 directory={directory}
                 selfMemberId={readerId}
-                mentionTap={mentionTap}
+                wordTap={wordTap}
                 // ===================================================
                 // 규칙: **모든 행에 텍스트를 꺼내는 길이 정확히 하나** (goal U4-b)
                 //
@@ -4237,9 +4237,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 quoteHead={quoteHeadSpec}
                 // 대화 안 검색으로 착지한 행이면 찾은 글자(#5384). 본문 글자 조각에서만 칠해지고 인용 머리는 칠하지 않는다.
                 searchMatch={searchMatch}
+                searchCurrent={searchCurrent}
                 // 내 글(#6187): 오른쪽 끝 · 폭 75% · 마지막 말풍선 옆의 시각 칸. 남의 글(#6188): 왼쪽 · 시각 칸을 비운 폭 · 오른쪽 아래 시각.
                 edge={bodyEdge ?? otherEdge}
               />
+              </SpreadBubbleKey>
             ) : null}
 
             {presentation.artifact ? (
@@ -4958,6 +4960,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   deletedRepeat: true,
   landed: true,
   searchMatch: true,
+  searchCurrent: true,
   nowMs: true,
   onResend: true,
   actions: true,
@@ -5046,6 +5049,7 @@ export function sameMessageRowProps(
     a.landed === b.landed &&
     // #5384. 문자열(없음 포함)이라 동일성으로 충분하다. 선택한 결과가 바뀔 때 그 행과 앞 행 둘만 다시 그려진다.
     a.searchMatch === b.searchMatch &&
+    a.searchCurrent === b.searchCurrent &&
     a.nowMs === b.nowMs &&
     a.onResend === b.onResend &&
     a.actions === b.actions &&
@@ -5812,6 +5816,9 @@ export function PendingRow({
 /** 내 글에 딸린 것(#6413)이 말풍선과 같은 오른쪽 끝에 서는 자리. 폭 상한(`maxWidth: mineMax`)은 부르는 곳이 얹는다. */
 const MINE_END = {alignSelf: 'flex-end'} as const;
 
+/** 이름 줄에서 핸들 · 「○○님이 관리」가 이름보다 먼저 줄어드는 비율. 이름(`flexShrink: 1`)은 이들이 다 줄어든 뒤에야 줄어든다. */
+const AUTHOR_NOTE_SHRINK = 1000;
+
 const buildStyles = (color: Palette) => StyleSheet.create({
   // 행 그릇 = 강조 면의 상자 (`rowFace.ts`). 화면 끝에서 `outer` 띄우고 모서리를 둥글게
   // 한다 — 서 있는 착지 틴트(`rowLanded`)와 물러나는 덮개가 이 상자를 입는다. 눌림 면은
@@ -6014,8 +6021,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubbleAuthorRow: {paddingLeft: space.md, alignItems: 'center', flexWrap: 'nowrap'},
   bubbleAuthor: {fontWeight: '600', fontSize: font.label, lineHeight: line.label, color: color.textMuted, flexShrink: 1},
   authorNameAgent: {color: color.agent},
-  authorHandle: {fontSize: font.meta, color: color.textFaint},
-  authorMeta: {fontSize: font.meta, color: color.textFaint},
+  // 자리가 모자라면 이름보다 먼저 줄어든다: 접히지 않는 줄(`authorRowNoWrap`)에서 큰 글자로 보면 이름이 0이 되고 「○○님이 관리」만 남았다.
+  authorHandle: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
+  authorMeta: {fontSize: font.meta, color: color.textFaint, flexShrink: AUTHOR_NOTE_SHRINK},
   // 앱이 말하는 문장이다 — 구분축은 `appVoice.ts` 의 `※` 가 든다. 인용 안의
   // 묘비와 **같은 낱말이므로 같은 모양이어야 한다**: 한 화면에 두 모양으로 나오면
   // 사람은 둘이 다른 것을 뜻한다고 읽는다.

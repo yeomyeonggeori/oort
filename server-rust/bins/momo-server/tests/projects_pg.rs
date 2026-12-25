@@ -20,6 +20,8 @@
 //! | `an_agent_is_usable_only_if_the_lead_can_call_it` | another person's agent and an unknown id are one answer; seat, handler, switch-off | `prove_group_dm_agents_in_tx` in `may_seat_in_tx` |
 //! | `blocked_connections_stay_blocked_on_the_person` | the block empties the stage it holds and survives leaving and coming back | the ON CONFLICT list in `add_member` |
 //! | `stages_and_milestones_are_named_and_ordered` | the two templates, renaming, moving, dates; an archived project is read only; audit rows carry no name | `template` · `update_milestone` · `judge_open` · `audit_in_tx` |
+//! | `being_put_in_a_project_is_told_until_it_is_opened` (#8202, ADR-0236 증보 `#work-arrivals` 가10의 9) | to a person someone else puts in, each time; not to the maker, an agent, a new lead or an admin who steps in; opening it twice is the same and leaves no time, audit row or frame | `entry_unseen` in `add_member` · in `restore_lead` |
+//! | `only_the_one_put_in_opens_it` (#8202, 10) | the person's own connection, an admin without a seat, a server with projects off and an archived project all get the 404 of an unknown id, and nobody opens it for another | `opens_projects` · `mark_project_entry_seen_in_tx` (`routes/inbox.rs`) |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -120,12 +122,16 @@ struct Stage {
 }
 
 async fn serve(state: AppState) -> String {
+    serve_router(build_app(state)).await
+}
+
+async fn serve_router(app: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind momo-server");
     let address: SocketAddr = listener.local_addr().expect("server address");
     tokio::spawn(async move {
-        let _ = axum::serve(listener, build_app(state)).await;
+        let _ = axum::serve(listener, app).await;
     });
     format!("http://{address}")
 }
@@ -1608,7 +1614,7 @@ async fn stages_and_milestones_are_named_and_ordered() {
         ["고르기", "쓰기", "다듬기", "확인", "보내기"]
     );
     assert_eq!(made["project"]["myRole"], json!("lead"));
-    assert_eq!(made["project"]["maxActiveSteps"], json!(3));
+    assert_eq!(made["project"]["maxActiveSteps"], json!(10));
     let project = format!("/projects/{}", made["project"]["id"].as_str().unwrap());
     let renamed = s
         .ok(
@@ -1757,6 +1763,181 @@ async fn stages_and_milestones_are_named_and_ordered() {
             "{name} in {details:?}"
         );
     }
+}
+
+// ---- 「들어감」 (#8202, ADR-0236 증보 #work-arrivals 가3 · 가7) --------------------------------------
+
+impl Stage {
+    /// The projects `who` was put in and has not opened, by their app's inbox.
+    async fn joined(&self, who: &Person) -> Vec<Value> {
+        let page = self.ok(who, Method::GET, "/inbox", Value::Null).await;
+        let rows = page["workArrivalsPending"].as_array();
+        rows.cloned().unwrap_or_default()
+    }
+
+    async fn open(&self, who: &str, project: Uuid) -> (u16, String) {
+        let path = format!("/inbox/{project}/read");
+        self.raw(who, Method::PUT, &path, Value::Null).await
+    }
+
+    /// The whole seat, and how much this workspace has written about anything.
+    async fn kept(&self, project: &str, member: Uuid) -> (Value, i64, i64) {
+        sqlx::query_as(
+            "SELECT to_jsonb(s), (SELECT count(*) FROM audit_log WHERE workspace_id = $1), \
+                    (SELECT count(*) FROM outbox WHERE workspace_id = $1) \
+               FROM project_member s WHERE s.workspace_id = $1 AND s.project_id = $2 AND s.member_id = $3",
+        )
+        .bind(self.ws)
+        .bind(id_of(project))
+        .bind(member)
+        .fetch_one(&self.su)
+        .await
+        .expect("a seat")
+    }
+
+    async fn unseen(&self, project: &str, member: Uuid) -> bool {
+        self.kept(project, member).await.0["entry_unseen"] == true
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn being_put_in_a_project_is_told_until_it_is_opened() {
+    let s = Stage::new().await;
+    let project = s.project(&s.lead).await;
+    assert!(s.joined(&s.lead).await.is_empty(), "I made it");
+    s.add(&s.lead, &project, s.member.id).await;
+    s.add(&s.lead, &project, s.agent).await;
+    assert!(!s.unseen(&project, s.agent).await, "an agent opens nothing");
+    let row = [json!({"kind": "joined", "projectId": id_of(&project),
+                      "projectName": "결제 새로 짓기", "byMemberId": s.lead.id})];
+    assert_eq!(s.joined(&s.member).await, row, "these keys only: no time");
+    // Every screen with a list of projects reads them all, so reading one is not opening it.
+    s.ok(&s.member, Method::GET, &project, Value::Null).await;
+    assert_eq!(s.joined(&s.member).await, row);
+
+    let mut before = s.kept(&project, s.member.id).await;
+    assert_eq!(before.0["entry_unseen"], true);
+    for _ in 0..2 {
+        let (status, answer) = s.open(&s.member.jwt, id_of(&project)).await;
+        assert_eq!(status, 200, "{answer}");
+        let answer: Value = serde_json::from_str(&answer).expect("json");
+        assert_eq!(answer["id"], json!(id_of(&project)));
+        assert!(
+            answer["readAt"].is_string(),
+            "the app asks for it: {answer}"
+        );
+        assert_eq!(answer["unreadCount"], 0);
+        assert!(s.joined(&s.member).await.is_empty());
+    }
+    before.0["entry_unseen"] = json!(false);
+    let after = s.kept(&project, s.member.id).await;
+    assert_eq!(after, before, "one switch: no time, no audit row, no frame");
+    s.set_role(&s.lead, &project, s.member.id, "lead").await;
+    assert!(s.joined(&s.member).await.is_empty(), "made a lead");
+
+    let seat = |project: &str, member: Uuid| format!("{project}/members/{member}");
+    let mine = seat(&project, s.member.id);
+    s.ok(&s.lead, Method::DELETE, &mine, Value::Null).await;
+    s.add(&s.lead, &project, s.member.id).await;
+    assert_eq!(s.joined(&s.member).await, row, "put in once more");
+
+    // An admin who steps into a project everybody left was not put in it, even if they once were.
+    let maker = s.member_again().await;
+    let left = s.project(&maker).await;
+    s.add(&maker, &left, s.owner.id).await;
+    let owners = seat(&left, s.owner.id);
+    s.ok(&maker, Method::DELETE, &owners, Value::Null).await;
+    assert!(s.unseen(&left, s.owner.id).await, "what the old seat kept");
+    s.add(&maker, &left, s.other.id).await;
+    let leaves = async |who: Uuid| {
+        let path = format!("/members/{who}");
+        s.ok(&s.owner, Method::DELETE, &path, Value::Null).await;
+    };
+    let in_charge = async |who: Uuid| {
+        let path = format!("{left}/lead");
+        s.ok(&s.owner, Method::POST, &path, json!({"memberId": who}))
+            .await;
+    };
+    leaves(maker.id).await;
+    in_charge(s.other.id).await;
+    assert_eq!(s.joined(&s.other).await.len(), 1, "still not opened");
+    leaves(s.other.id).await;
+    in_charge(s.owner.id).await;
+    assert!(s.joined(&s.owner).await.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn only_the_one_put_in_opens_it() {
+    let s = Stage::new().await;
+    let project = s.project(&s.lead).await;
+    for member in [s.member.id, s.other.id] {
+        s.add(&s.lead, &project, member).await;
+    }
+    let id = id_of(&project);
+    let unknown = s.open(&s.member.jwt, Uuid::new_v4()).await;
+    assert_eq!(unknown.0, 404);
+    let connection = developer_token(&s, s.member.id).await;
+    let agent = agent_bearer(&s).await;
+    for (who, why) in [
+        (&connection, "the same person's connection"),
+        (&s.owner.jwt, "an admin without a seat"),
+    ] {
+        assert_eq!(s.open(who, id).await, unknown, "{why}");
+    }
+    assert_eq!(
+        s.open(&agent, id).await,
+        s.open(&agent, Uuid::new_v4()).await
+    );
+    // The switch off, and the handler with no door in front: a credential of theirs nobody thought about.
+    let off = serve(state(s.app.clone())).await;
+    let door_less = axum::Router::new()
+        .route(
+            "/{ws}/inbox/{item}/read",
+            axum::routing::put(momo_server::routes::inbox::read_item),
+        )
+        .layer(axum::Extension(momo_auth::Principal {
+            kind: momo_auth::PrincipalKind::Human,
+            member_id: s.member.id,
+            workspace_id: s.ws,
+            token_id: None,
+            scopes: Vec::new(),
+        }))
+        .with_state(state(s.app.clone()).with_projects_enabled(true));
+    let door_less = serve_router(door_less).await;
+    for base in [format!("{off}/v1/workspaces"), door_less] {
+        let path = format!("{base}/{}/inbox/{id}/read", s.ws);
+        let answer = s.http.put(&path).bearer_auth(&s.member.jwt).send().await;
+        let answer = answer.expect("http call");
+        let answer = (answer.status().as_u16(), answer.text().await.expect("body"));
+        assert_eq!(answer, unknown, "{path}");
+    }
+    let page = s.http.get(format!("{off}/v1/workspaces/{}/inbox", s.ws));
+    let page = page.bearer_auth(&s.member.jwt).send().await;
+    let page: Value = page.expect("http call").json().await.expect("json");
+    assert!(page["items"].is_array(), "{page}");
+    assert!(
+        page.get("workArrivalsPending").is_none(),
+        "switched off, the row it still keeps is not told: {page}"
+    );
+
+    let second = s.project(&s.lead).await;
+    s.add(&s.lead, &second, s.other.id).await;
+    assert_eq!(s.joined(&s.other).await.len(), 2);
+    assert_eq!(s.open(&s.other.jwt, id).await.0, 200, "their own only");
+    assert!(!s.unseen(&project, s.other.id).await);
+    let left = s.joined(&s.other).await;
+    assert_eq!(left.len(), 1, "one project at a time");
+    assert_eq!(left[0]["projectId"], json!(id_of(&second)));
+    assert!(s.unseen(&project, s.member.id).await);
+    assert_eq!(s.joined(&s.member).await.len(), 1);
+
+    let archive = json!({"state": "archived"});
+    s.ok(&s.lead, Method::PATCH, &project, archive).await;
+    assert!(s.joined(&s.member).await.is_empty());
+    assert_eq!(s.open(&s.member.jwt, id).await, unknown, "read only now");
+    assert!(s.unseen(&project, s.member.id).await);
 }
 
 /// The handlers' own second layer: no middleware, no database.

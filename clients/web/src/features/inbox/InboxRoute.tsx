@@ -21,7 +21,7 @@ import {
 } from "@momo/core/features/timeline/mentionRenotify";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor } from "@/features/workspace/useWorkspace";
-import { renotifyAnchorPath, watchForMessageId } from "./anchor";
+import { channelPath, renotifyAnchorPath, searchHitPath, watchForMessageId } from "./anchor";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { Button } from "@/design/ui/button";
 import { FilterTabs } from "@/features/common/FilterTabs";
@@ -44,7 +44,9 @@ import {
   type MailboxEntry,
   type MailboxFilter,
 } from "@momo/core/features/inbox/mailbox";
-import { relativeLabel } from "@momo/core/features/inbox/model";
+import { findAgentArrivalLine, type AgentInviteNotice } from "@momo/core/features/hostedAgents/inviteNotices";
+import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
+import { mailboxSource, mailboxSourceLine } from "@momo/core/features/inbox/source";
 import {
   projectSignalInboxItems,
   type ProjectedSignalInboxItem,
@@ -64,10 +66,12 @@ import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
+import { useWorkArrivals } from "./useWorkArrivals";
+import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/useInviteNotices";
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useWorkConfirmMoves } from "./workConfirmMoves";
 import { WorkConfirmSection } from "./WorkConfirmSection";
-import { MailboxList } from "./MailboxList";
+import { MailboxList, type ArrivalRow } from "./MailboxList";
 import { InboxDetail } from "./InboxDetail";
 import {
   mailboxTabs,
@@ -98,7 +102,7 @@ import type { LocaleService } from "@momo/core/i18n";
 // 컨트롤을 패널 안에 놓고, 결정의 답(영수증)을 한 줄로 말하는 일만 한다.
 // =============================================================================
 
-type EmptyCopy = { headline: string; detail: string };
+type EmptyCopy = { headline: string; detail?: string };
 
 /** 서버 투영은 읽은 것을 30일 남기고, 구 서버는 남기지 않는다. 빈 화면이 그 사실을 말한다. */
 function emptyCopyFor(
@@ -109,10 +113,7 @@ function emptyCopyFor(
   const server = source === "server";
   switch (filter) {
     case "all":
-      return {
-        headline: formatMessage("inbox.empty.allHeadline"),
-        detail: formatMessage("inbox.empty.allDetail"),
-      };
+      return { headline: formatMessage("inbox.empty.allHeadline") };
     case "unread":
       return {
         headline: formatMessage("inbox.empty.unreadHeadline"),
@@ -153,10 +154,7 @@ function emptyCopyFor(
             detail: formatMessage("inbox.empty.threadComposedDetail"),
           };
     case "task":
-      return {
-        headline: formatMessage("inbox.empty.taskHeadline"),
-        detail: formatMessage("inbox.empty.taskDetail"),
-      };
+      return { headline: formatMessage("inbox.empty.taskHeadline") };
   }
 }
 
@@ -181,6 +179,9 @@ const INBOX_LIST_PX = 352;
 // 눌렸다(#5754). 문턱은 자리 608 = 사이드바를 편 창 940이다(창 900×600 · 사이드바 펼침은 한 칸).
 const INBOX_DETAIL_FLOOR_PX = 256;
 const INBOX_SPLIT_MIN_PX = INBOX_LIST_PX + INBOX_DETAIL_FLOOR_PX;
+
+/** 도착 줄을 찾는 동안 누른 사람을 세워 두는 가장 긴 때. 넘으면 채널만 연다. */
+const ARRIVAL_LOOKUP_MS = 1_500;
 
 /** 이 상자의 폭이 두 칸에 모자란가. 폭을 모르면(0 · ResizeObserver 없음) 모자라다고 하지 않는다. */
 function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
@@ -418,12 +419,64 @@ export function InboxRoute() {
     [formatMessage, invalidateApprovals]
   );
 
+  // 초대를 받고 들어온 에이전트(#8079, 시안 A). 메시지가 아니라 알림이라 투영과 따로 읽고, 종류를 가르지 않는 두 탭에만 선다.
+  const arrivals = useAgentArrivals();
+  const readNotices = useReadInviteNotices();
+  const arrivalsHere = filter === "all" || filter === "unread";
+  const unreadArrivals = arrivals.filter((notice) => !notice.read);
+  const arrivalRows = useMemo<ArrivalRow[]>(() => {
+    if (!arrivalsHere) return [];
+    // 아직 다 읽지 않은 목록의 끝보다 오래된 읽은 줄은 「더 보기」가 그 자리를 채울 때 선다.
+    const oldest = mailbox.hasMore ? (mailbox.entries.at(-1)?.atMs ?? 0) : 0;
+    return arrivals
+      .filter((notice) => !notice.read || (filter === "all" && notice.createdAtMs >= oldest))
+      .map((notice) => ({
+        kind: "arrival",
+        key: notice.id,
+        member: memberFor(context.directory, notice.agentMemberId) ?? null,
+        actor: actorToken(context.actorFor(notice.agentMemberId)),
+        actorIsAgent: true,
+        sourceLine: mailboxSourceLine(mailboxSource("mention", context.placeFor(notice.channelId), false), formatMessage),
+        preview: formatMessage("hostedAgents.invite.enteredNotice"),
+        atMs: notice.createdAtMs,
+        timeLabel: relativeLabel(formatMessage, notice.createdAtMs, Date.now()),
+        unread: !notice.read,
+        unreadCount: notice.read ? 0 : 1,
+      }));
+  }, [arrivals, arrivalsHere, context, filter, formatMessage, mailbox.entries, mailbox.hasMore]);
+  // 누르면 읽은 것이 되고, 그 채널의 도착 줄(「내보내기」가 선 자리)로 간다. 줄을 못 찾아도 채널은 연다.
+  const openingArrival = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const openArrival = useCallback(
+    async (notice: AgentInviteNotice) => {
+      if (openingArrival.current) return;
+      openingArrival.current = true;
+      const line = await Promise.race([
+        findAgentArrivalLine(session.member.workspaceId, notice).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ARRIVAL_LOOKUP_MS)),
+      ]);
+      openingArrival.current = false;
+      // 떠날 때 적는다: 먼저 적으면 「안 읽음」 탭에서 누른 줄이 손 밑에서 사라진 채 기다린다. 적지 못했으면 다시 안 읽음으로 선다.
+      if (!notice.read && !offline) void readNotices([notice.id]).catch(() => undefined);
+      if (!mounted.current) return;
+      navigate(line === null ? channelPath(notice.channelId) : searchHitPath(notice.channelId, line.id, line.seq));
+    },
+    [navigate, offline, readNotices, session.member.workspaceId]
+  );
+
   const markAllRead = useCallback(() => {
     setConfirmingAll(false);
     if (isServer) {
-      // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다.
+      // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다. 「두 번 쓰였어요」는 답해야 닫히므로 여기서 읽지 않는다.
       setReadError(null);
-      void markAllServerRead(filter).catch(() => {
+      const seen = arrivalsHere ? arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])) : [];
+      void Promise.all([markAllServerRead(filter), readNotices(seen)]).catch(() => {
         setReadError(formatMessage("inbox.error.markAllRead"));
       });
       return;
@@ -431,15 +484,19 @@ export function InboxRoute() {
     for (const channel of unreadChannels) {
       void markMentionsRead(channel.channelId, channel.seq);
     }
-  }, [filter, formatMessage, isServer, markAllServerRead, markMentionsRead, unreadChannels]);
+  }, [arrivals, arrivalsHere, filter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadChannels]);
 
   // 서버 경로는 읽어 온 쪽만 알 수 있어서 종류별 수를 지어내지 않는다. 서버가 센
-  // 전체 안 읽음 수만 「전체」·「안 읽음」에 쓴다.
+  // 전체 안 읽음 수(와 이 목록에 함께 서는 들어온 에이전트)만 「전체」·「안 읽음」에 쓴다.
+  const serverUnread =
+    mailbox.serverUnreadCount === null && unreadArrivals.length === 0
+      ? undefined
+      : (mailbox.serverUnreadCount ?? 0) + unreadArrivals.length;
   const tabCounts: Partial<Record<(typeof tabs)[number], number>> = isServer
     ? {
-        all: mailbox.serverUnreadCount ?? undefined,
-        unread: mailbox.serverUnreadCount ?? undefined,
-        task: needs.approvals + needs.panes,
+        all: serverUnread,
+        unread: serverUnread,
+        task: needs.approvals + needs.arrivals + needs.panes,
         reminders: reminderDueCount,
       }
     : {
@@ -448,7 +505,7 @@ export function InboxRoute() {
         mention: counts.mention,
         dm: counts.dm,
         thread: counts.thread,
-        task: needs.approvals + needs.panes,
+        task: needs.approvals + needs.arrivals + needs.panes,
         reminders: reminderDueCount,
       };
 
@@ -501,12 +558,14 @@ export function InboxRoute() {
     filter === "task" || filter === "all" ? projectedSignals : [];
   const hasVisibleSignals = visibleSignals.length > 0;
 
-  // 내 확인을 기다리는 업무(#8202)는 승인처럼 처리할 일이 섞이는 탭에 선다.
+  // 내 확인을 기다리는 업무와 나에게 온 업무(#8202)는 승인처럼 처리할 일이 섞이는 탭에 선다.
   const confirmations = useWorkConfirmations();
   const confirmationsHere = mailboxFilterHasTasks(filter);
   const visibleConfirmations = confirmationsHere ? confirmations.rows : [];
   const settledConfirmation = useCallback((text: string) => setNote({ tone: "neutral", text }), []);
   const confirmMoves = useWorkConfirmMoves(confirmations.rows, settledConfirmation);
+  const workArrivals = useWorkArrivals(confirmations.arrivals, confirmations.readAt, confirmationsHere && !listHidden, confirmMoves);
+  const hasVisibleWork = visibleConfirmations.length > 0 || workArrivals.shown.length > 0;
   const focusList = useCallback(() => {
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
@@ -601,7 +660,8 @@ export function InboxRoute() {
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
-    visibleConfirmations.length > 0;
+    arrivalRows.length > 0 ||
+    hasVisibleWork;
   // 아직 모르거나 읽지 못한 것을 「비어 있어요」라고 하지 않는다.
   const loadingRows = mailbox.isLoading || (confirmationsHere && confirmations.isPending);
   const failedRows = mailbox.error || (confirmationsHere && confirmations.isError);
@@ -632,14 +692,14 @@ export function InboxRoute() {
     filter !== "reminders" &&
     (serverUnreadHere ||
       ((filter === "all" || filter === "unread") &&
-        (mailbox.serverUnreadCount ?? 0) > 0));
+        (serverUnread ?? 0) > 0));
 
   return (
     <div ref={routeRef} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="inbox-route">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold">{formatMessage("inbox.route.title")}</h1>
+          <h1 className="text-title font-semibold">{formatMessage("inbox.route.title")}</h1>
           {/* 헤더 수 = 「나에게 필요한 일」(레일 배지와 같은 훅). 0이면 그리지 않는다. */}
           {needs.total > 0 && (
             <span
@@ -739,7 +799,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals && visibleConfirmations.length === 0 ? (
+              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -846,9 +906,11 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
-                      {visibleConfirmations.length > 0 && (
+                      {hasVisibleWork && (
                         <WorkConfirmSection
                           rows={visibleConfirmations}
+                          arrivals={workArrivals}
+                          whole={filter === "task"}
                           directory={context.directory}
                           moves={confirmMoves}
                           onLeft={focusList}
@@ -873,11 +935,16 @@ export function InboxRoute() {
                           onResumeAutomation={handleResumeSignalAutomation}
                         />
                       )}
-                      {shown.length > 0 && (
+                      {(shown.length > 0 || arrivalRows.length > 0) && (
                         <MailboxList
                           entries={shown}
+                          arrivals={arrivalRows}
                           selectedKey={active?.key ?? null}
                           onSelect={select}
+                          onOpenArrival={(key) => {
+                            const notice = arrivals.find((one) => one.id === key);
+                            if (notice) void openArrival(notice);
+                          }}
                           directory={context.directory}
                         />
                       )}
@@ -964,7 +1031,9 @@ export function InboxRoute() {
         </span>
       </Link>
 
-      <footer className="safe-area-bottom flex flex-wrap items-center gap-3 border-t border-line px-4 py-2">
+      {/* 안전 영역은 바깥 칸이, 여백은 안쪽 칸이 진다. 한 칸에 함께 두면 폰 폭에서 안전 영역(0일 때도)이 아래 여백을 덮어 단추가 화면 끝에 붙었다. */}
+      <footer className="safe-area-bottom border-t border-line">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-2">
         {isServer ? (
           confirmingAll ? (
             <>
@@ -1036,6 +1105,7 @@ export function InboxRoute() {
         >
           {formatMessage("inbox.action.notificationRules")}
         </Link>
+        </div>
       </footer>
     </div>
   );

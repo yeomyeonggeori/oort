@@ -12,7 +12,7 @@ use crate::AppState;
 /// Never recorded: what this scope opens — leaving progress on a work item, taking one and handing it on (L20 ~
 /// L22 and their five tools). An admin reads a connection's recent calls down the ladder, and when — or how
 /// often — a person's tool was at work is that person's alone (ADR-0222 증보 K5 · ADR-0236 D8 「시각」). The
-/// table's own list of names (migration 266) refuses them too.
+/// table's own list of names (migrations 266 and 334) refuses them too.
 fn is_recorded(scope: &str) -> bool {
     scope != momo_auth::SCOPE_DEV_WORK_REPORT
 }
@@ -165,6 +165,35 @@ mod tests {
                 "oort_me_work_hand_off"
             ]
         );
+    }
+
+    /// The table refuses a name it does not list, and a refused record is one warning in the log: the call itself is
+    /// answered. The work routes and tools came after 266 and no record of theirs was ever kept (#7453). So what the
+    /// code records and what the newest list takes are the same names.
+    #[test]
+    fn the_table_takes_exactly_the_names_that_are_recorded() {
+        let list =
+            include_str!("../../../../server/Migrations/334_dev_credential_call_work_names.sql");
+        let (_, list) = list.split_once("CHECK (name IN (").expect("the list");
+        let (list, _) = list.split_once("));").expect("its end");
+        let mut taken: Vec<&str> = list
+            .split(',')
+            .map(|name| name.trim().trim_matches('\''))
+            .collect();
+        taken.sort_unstable();
+
+        let routes = DEV_ROUTE_TABLE
+            .iter()
+            .filter(|row| is_recorded(row.scope))
+            .map(|row| format!("{} {}", row.method, row.template));
+        let tools = momo_mcp::human::HUMAN_TOOL_CATALOG
+            .iter()
+            .filter(|tool| is_recorded(tool.required_scope))
+            .map(|tool| tool.name.to_owned());
+        let mut recorded: Vec<String> = routes.chain(tools).collect();
+        recorded.sort_unstable();
+
+        assert_eq!(taken, recorded, "a new migration takes over the list");
     }
 
     fn sample_identity(role: &str, scopes: &[&str]) -> DevIdentity {

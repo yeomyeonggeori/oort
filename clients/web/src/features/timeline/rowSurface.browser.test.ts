@@ -28,7 +28,7 @@ const TOOLBAR_ICON_CLASS = "size-4";
  * 메시지 줄·줄 도구 막대·툴팁이 **엔진이 계산한 값**으로 계약을 지킨다 (#4324).
  *
  * 컴포넌트가 쓰는 클래스 상수를 그대로 `tokens.css` 컴파일 결과에 먹여 반경·크기·여백·불투명도를 잰다.
- * 스냅샷이 아니라 숫자다: 반경 14·바깥 4·안쪽 12(줄), 32px 원 단추·아이콘 16·반응 글리프 20·막대 안쪽 4·단추 사이 2·
+ * 스냅샷이 아니라 숫자다: 반경 14·바깥 4·안쪽 12(줄), 32px 원 단추·아이콘 16·반응 글리프 20·막대 안쪽 5·단추 사이 2·
  * 구분선 1×16(막대), 여백 12×6·반경 10·글자 12(툴팁), 호버 면 알파 0.5, 막대 자기 테두리 없음.
  */
 
@@ -50,6 +50,7 @@ const CANDIDATES = [
   "bg-warn-soft",
   "landed-surface",
   "bg-surface-pressed",
+  "glass-clear",
   "bg-line",
   "relative",
 ];
@@ -64,6 +65,7 @@ body { margin: 0; padding: 120px 40px; }
 <div id="warn-ref" class="bg-warn-soft" style="height:8px"></div>
 <div id="hover-ref" class="bg-surface-hover" style="height:8px"></div>
 <div id="pressed-ref" class="bg-surface-pressed" style="height:8px"></div>
+<div id="glass-ref" class="glass-clear" style="height:8px"></div>
 <div style="position:relative;height:160px">
   <div id="bar" class="${TOOLBAR_CLASS}" style="top:60px">
     <button id="react" class="${TOOLBAR_REACTION_CLASS}"><span>👍</span></button>
@@ -101,6 +103,7 @@ interface Snap {
   warnRef: string;
   hoverRef: string;
   pressedRef: string;
+  glassRef: { background: string; backdrop: string };
   row: Record<string, string>;
   bar: Record<string, string>;
   barBox: { h: number };
@@ -156,6 +159,7 @@ async function snap(page: Page): Promise<Snap> {
       warnRef: g("warn-ref").backgroundColor,
       hoverRef: g("hover-ref").backgroundColor,
       pressedRef: g("pressed-ref").backgroundColor,
+      glassRef: { background: g("glass-ref").backgroundColor, backdrop: g("glass-ref").backdropFilter },
       row: pick("row", [
         "margin-left",
         "margin-right",
@@ -307,20 +311,22 @@ describe("줄·도구 막대·툴팁의 계산된 값 (#4324)", () => {
               if (px(m.bar["border-top-left-radius"]) < m.barBox.h / 2) {
                 problems.push(`${at} 막대가 알약이 아님`);
               }
-              eq(`${at} 막대 테두리 두께`, px(m.bar["border-top-width"]), 1);
-              eq(`${at} 막대 안쪽 위`, px(m.bar["padding-top"]), 4);
-              eq(`${at} 막대 안쪽 왼쪽`, px(m.bar["padding-left"]), 4);
+              // 맑은 유리(#8126 B)는 자기 테두리가 없고 테까지 그림자가 그린다.
+              eq(`${at} 막대 테두리 두께`, px(m.bar["border-top-width"]), 0);
+              eq(`${at} 막대 안쪽 위`, px(m.bar["padding-top"]), 5);
+              eq(`${at} 막대 안쪽 왼쪽`, px(m.bar["padding-left"]), 5);
               eq(`${at} 막대 단추 사이`, px(m.bar["column-gap"]), 2);
-              eq(`${at} 막대 높이 = 32 + 8 + 2`, m.barBox.h, 42);
+              eq(`${at} 막대 높이 = 32 + 10`, m.barBox.h, 42);
               eq(`${at} 막대 오른쪽`, px(m.bar.right), 12);
-              const border = parseColor(m.bar["border-top-color"]);
-              eq(`${at} 막대 자기 테두리 알파(테는 그림자가 그린다 #8107)`, border[3], 0, 0.01);
               if (m.bar["box-shadow"] === "none") {
                 problems.push(`${at} 막대 그림자 없음`);
               }
-              const barBg = parseColor(m.bar["background-color"]);
-              const blurred = /blur\(4px\)/.test(m.bar["backdrop-filter"]);
-              eq(`${at} 막대 면 알파`, barBg[3], blurred ? 0.85 : 0.95, 0.01);
+              if (m.bar["background-color"] !== m.glassRef.background || m.bar["backdrop-filter"] !== m.glassRef.backdrop) {
+                problems.push(`${at} 막대가 맑은 유리가 아님: ${m.bar["background-color"]} · ${m.bar["backdrop-filter"]}`);
+              }
+              const blurred = /blur\(12px\)/.test(m.bar["backdrop-filter"]);
+              const alpha = parseColor(m.bar["background-color"])[3];
+              if (blurred ? alpha >= 1 : Math.abs(alpha - 0.94) > 0.01) problems.push(`${at} 막대 면 알파: ${alpha}`);
               if (m.bar["animation-name"] !== "motion-fade-in") {
                 problems.push(`${at} 막대 나타남 ${m.bar["animation-name"]}`);
               }
