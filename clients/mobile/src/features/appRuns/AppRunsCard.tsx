@@ -4,7 +4,7 @@ import {Image, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {OutlineButton, PrimaryButton, Sentence, STACK_PILL_SCALE} from '../../design/atoms';
 import {SHEET_ICONS} from '../../design/icons';
 import {useStyles} from '../../design/theme';
-import {BUTTON, font, line, radius, space, type Palette} from '../../design/tokens';
+import {BUTTON, font, homeLook, line, radius, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 /**
@@ -48,7 +48,8 @@ const buildStyles = (color: Palette) =>
       paddingVertical: space.md,
       paddingHorizontal: space.lg,
       borderRadius: radius.card,
-      backgroundColor: color.surface,
+      // 바로 위 답할 것 카드와 같은 면이다. 어두운 바탕에서도 한 단 떠 보인다.
+      backgroundColor: homeLook(color).lift,
       boxShadow: color.elevationRest,
     },
     title: {flexShrink: 1, fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text},

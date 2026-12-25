@@ -1,11 +1,11 @@
 import {act, cleanup, fireEvent, renderHook, screen, waitFor, within} from '@testing-library/react-native';
-import {AccessibilityInfo, FlatList, type ScrollView} from 'react-native';
+import {AccessibilityInfo, Dimensions, FlatList, type ScrollView} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {useHomePanes} from '../src/features/home/latest/useHomePanes';
-import {lightPalette} from '../src/design/tokens';
+import {lightPalette, space} from '../src/design/tokens';
 import {HIDDEN, flatOf, hold, lit, openHome, rowIds, scrollTo, swipeTo, toPane, world, type Pane} from './fixtures/homeServer';
 import {installAppClock, settle, SHELL_WAIT_TEST_TIMEOUT_MS} from './testkit';
 
@@ -87,6 +87,35 @@ describe('두 칸', () => {
     expect(small[0]).toBeLessThan(26);
     toPane('rooms');
     expect(new Set(sizes().filter(size => size !== 26))).toEqual(new Set(small));
+  });
+
+  it.each([
+    ['보통 글자 · 한 자리 수', 1, 100, 22],
+    ['보통 글자 · 99+', 1, 100, 37],
+    ['가장 큰 글자', 3, 160, 52],
+  ])('제목 둘과 옆의 수가 머리 안에 다 들어간다: %s', async (_what, fontScale, word, beside) => {
+    const sizes = {window: Dimensions.get('window'), screen: Dimensions.get('screen')};
+    act(() => Dimensions.set({window: {...sizes.window, fontScale}, screen: {...sizes.screen, fontScale}}));
+    await openHome(world());
+    await ready();
+    const room = 170;
+    const lay = (node: ReturnType<typeof screen.getByTestId>, width: number) => fireEvent(node, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width, height: 32}}});
+    lay(screen.getByTestId('home-title').parent!.parent!, room);
+    for (const label of ['사람', '채널']) lay(screen.getAllByText(label, HIDDEN).find(node => node.props.onLayout !== undefined)!, word);
+    // 넓은 수는 한 칸에만 있다. 어느 칸을 보고 있든 그 자리를 비워 둔다.
+    lay(screen.getByTestId('home-pane-count-room-people', HIDDEN), beside);
+    lay(screen.getByTestId('home-pane-count-room-rooms', HIDDEN), 22);
+    const shown = () => {
+      const [size] = screen.getAllByText('사람', HIDDEN).map(node => flatOf(node).fontSize as number).filter(each => each !== 26);
+      return size;
+    };
+    // 잰 폭은 26 의 폭이다. 줄인 크기에서는 같은 비율로 좁아진다.
+    const taken = (word * 2 * shown()) / 26 + space.lg + 5 + beside;
+    expect(taken).toBeLessThanOrEqual(room);
+    const before = shown();
+    toPane('rooms');
+    expect(shown()).toBe(before);
+    act(() => Dimensions.set(sizes));
   });
 });
 

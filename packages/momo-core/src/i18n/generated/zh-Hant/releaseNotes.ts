@@ -1025,7 +1025,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "程式工具在工作時留下的進度，現在可以在工作項裡看到。"
+      "value": "在網頁版和桌面版，程式工具在工作時留下的進度，現在可以在工作項裡看到。"
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "套用 cometto 推薦的裝扮後，卡片會收成一行，並可以當場還原。"
+      "value": "在網頁版和桌面版，套用 cometto 推薦的裝扮後，卡片會收成一行，並可以當場還原。"
     }
   ],
   "releaseNotes.v0152.settingsLine2": [

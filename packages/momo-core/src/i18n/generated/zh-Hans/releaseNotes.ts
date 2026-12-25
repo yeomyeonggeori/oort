@@ -1025,7 +1025,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "编程工具在工作时留下的进展，现在可以在工作项里看到。"
+      "value": "在网页端和桌面端，编程工具在工作时留下的进展，现在可以在工作项里看到。"
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "应用 cometto 推荐的装扮后，卡片会收成一行，并可以当场还原。"
+      "value": "在网页端和桌面端，应用 cometto 推荐的装扮后，卡片会收成一行，并可以当场还原。"
     }
   ],
   "releaseNotes.v0152.settingsLine2": [

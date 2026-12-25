@@ -1025,7 +1025,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.agentsLine2": [
     {
       "type": 0,
-      "value": "コーディングツールが作業中に残した進み具合を、業務で見られます。"
+      "value": "ウェブとデスクトップの業務で、コーディングツールが作業中に残した進み具合を見られます。"
     }
   ],
   "releaseNotes.v0152.attachmentsLine1": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine1": [
     {
       "type": 0,
-      "value": "comettoがすすめた着せ替えを適用すると、カードが1行にたたまれ、その場で元に戻せます。"
+      "value": "ウェブとデスクトップで、comettoがすすめた着せ替えを適用すると、カードが1行にたたまれ、その場で元に戻せます。"
     }
   ],
   "releaseNotes.v0152.settingsLine2": [
