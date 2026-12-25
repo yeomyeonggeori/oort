@@ -1489,6 +1489,15 @@ async function exerciseEmptyFirstAction(browser) {
       fill: getComputedStyle(node).backgroundColor,
       borderWidth: Number.parseFloat(getComputedStyle(node).borderTopWidth),
       borderStyle: getComputedStyle(node).borderTopStyle,
+      // 안쪽 1px 한 줄(`control-edge`)의 색. 없거나 투명하면 null.
+      edge: (() => {
+        const ring = getComputedStyle(node)
+          .boxShadow.split(/,(?![^(]*\))/)
+          .map((part) => part.trim())
+          .find((part) => /\binset\b/.test(part) && /\b0px 0px 0px 1px\b/.test(part));
+        const color = ring?.match(/^(?:rgba?|oklab|oklch|color|color-mix)\([^)]*\)/)?.[0] ?? null;
+        return color !== null && /[,/]\s*0\)$/.test(color) ? null : color;
+      })(),
       // 버튼 뒤에 실제로 칠해진 면: 투명하지 않은 첫 조상의 배경.
       backdrop: (() => {
         for (let el = node.parentElement; el; el = el.parentElement) {
@@ -1541,7 +1550,11 @@ async function exerciseEmptyFirstAction(browser) {
   // #2741: 보조는 전에 「자기 윤곽」으로 섰다. ADR-0189 D6(Accepted, DS2-1 #2738)이
   // 그 규칙을 바꿨다 — 버튼의 기본은 채움 알약이고 `--line-strong` 테두리는 텍스트
   // 입력 그릇에만 남는다(button.tsx `outline` = `secondary` = surface-muted 채움).
-  // 그래서 이 판은 「윤곽이 있는가」 대신 「채움이 뒤의 면과 갈리는가」를 잰다.
+  // 그래서 이 판은 「윤곽이 있는가」 대신 「채움이 뒤의 면과 갈리는가」를 쟀다.
+  //
+  // #8126: ADR-0189 증보 9가 보조에 안쪽 한 줄(`control-edge` = `--control-line` 1px)을
+  // 둘렀다. 흰 종이 위에서는 채움이 뒤의 면과 같은 색이고 그 한 줄이 단추를 세운다.
+  // 그래서 둘 가운데 하나를 요구한다: 채움이 뒤의 면과 갈리거나, 안쪽 한 줄이 보이거나.
   // 지키려는 것은 같다: 채움도 윤곽도 없으면 그것은 물러선 것이 아니라 사라진 것이다.
   const sendFill = await page
     .getByTestId("composer-send")
@@ -1561,19 +1574,18 @@ async function exerciseEmptyFirstAction(browser) {
     second.fill === "transparent" || /,\s*0\)$/.test(second.fill);
   console.log(
     `[empty] 보조 채움 ${second.fill} · 뒤 면 ${second.backdrop} · ` +
-      `테두리 ${second.borderStyle} ${second.borderWidth}px`
+      `테두리 ${second.borderStyle} ${second.borderWidth}px · 안쪽 한 줄 ${second.edge ?? "없음"}`
   );
-  if (transparentFill || second.fill === second.backdrop) {
+  if (second.edge === null && (transparentFill || second.fill === second.backdrop)) {
     throw new Error(
-      `보조 액션에 자기 채움이 없다(채움 ${second.fill} · 뒤 면 ${second.backdrop}): ` +
-        "채움도 윤곽도 없으면 그것은 물러선 것이 아니라 사라진 것이다 (ADR-0189 D6: " +
-        "버튼은 채움 알약)"
+      `보조 액션에 자기 채움도 안쪽 한 줄도 없다(채움 ${second.fill} · 뒤 면 ${second.backdrop}): ` +
+        "채움도 윤곽도 없으면 그것은 물러선 것이 아니라 사라진 것이다 (ADR-0189 D6 · 증보 9)"
     );
   }
   if (second.borderStyle !== "none" && second.borderWidth >= 1) {
     throw new Error(
       `보조 액션이 테두리(${second.borderStyle} ${second.borderWidth}px)를 들고 있다: ` +
-        "ADR-0189 D6에서 테두리는 텍스트 입력 그릇의 문법이다. 버튼에 두르면 " +
+        "ADR-0189 D6에서 진한 테두리는 텍스트 입력 그릇의 문법이다. 버튼에 두르면 " +
         "입력칸처럼 읽힌다"
     );
   }

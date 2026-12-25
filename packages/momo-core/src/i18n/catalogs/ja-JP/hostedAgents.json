@@ -391,7 +391,7 @@
   "hostedAgents.invite.teamGroup": "自分のチーム",
   "hostedAgents.invite.teamAi": "チームAI",
   "hostedAgents.invite.outsideGroup": "ほかの場所で使っているエージェント",
-  "hostedAgents.invite.genericDetail": "Claude Code や Codex など、MCP を使うエージェント",
+  "hostedAgents.invite.genericDetail": "Claude Code や Codex CLI など、MCP を使うエージェント",
   "hostedAgents.invite.action": "招待",
   "hostedAgents.invite.open": "見る",
   "hostedAgents.invite.title": "{name} を招待",
