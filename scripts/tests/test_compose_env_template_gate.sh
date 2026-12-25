@@ -367,6 +367,9 @@ assert "LOG_FORMAT: ${LOG_FORMAT:-}" in api_block, "api missing optional LOG_FOR
 # #8079 (ADR-0162 증보 18): the invite switch reaches api, with no value of its own.
 assert "MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}\n" in api_block, "api missing optional MOMO_AGENT_INVITES_ENABLED"
 assert "MOMO_AGENT_INVITES_ENABLED" not in outside_api, "MOMO_AGENT_INVITES_ENABLED passed outside api"
+# #7505 (ADR-0162 증보 17): so does the switch that puts a connected agent into one more channel.
+assert "MOMO_HOSTED_QUICK_ADD_ENABLED: ${MOMO_HOSTED_QUICK_ADD_ENABLED:-}\n" in api_block, "api missing optional MOMO_HOSTED_QUICK_ADD_ENABLED"
+assert "MOMO_HOSTED_QUICK_ADD_ENABLED" not in outside_api, "MOMO_HOSTED_QUICK_ADD_ENABLED passed outside api"
 PY
 pass "OORT_STATUS_ENABLED and OORT_STATUS_TOKEN are optional pass-throughs on api only (#6713)"
 
