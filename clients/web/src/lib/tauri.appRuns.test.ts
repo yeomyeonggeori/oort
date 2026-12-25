@@ -31,6 +31,16 @@ describe("desktopAppRuns (#8174)", () => {
     expect(await shell.read()).toEqual({ counts: false, on: false });
   });
 
+  it("셸의 답을 그대로 읽고, 다른 꼴로 답하면 세지 않는 것이다", async () => {
+    // 이 값은 화면이 그려지는 동안 읽힌다. 모르는 답을 그대로 넘기면 카드 하나 때문에 앱 전체가 하얘진다.
+    for (const said of [{ counts: true, on: true }, { counts: true, on: false }, { counts: false, on: false }]) {
+      expect(await (await load(true, () => Promise.resolve(said))).shell.read()).toEqual(said);
+    }
+    for (const said of [null, undefined, "on", {}, { counts: "yes", on: 1 }]) {
+      expect(await (await load(true, () => Promise.resolve(said))).shell.read()).toEqual({ counts: false, on: false });
+    }
+  });
+
   it("맥 셸에는 이 이름과 이 인자로 간다", async () => {
     const { shell, call } = await load(true);
     const line = { day: "2026-12-24", appVersion: "0.1.52", build: "0.1.52", sessions: 1, crashed: 0, endedUnknown: 0, screenLost: 0 };
