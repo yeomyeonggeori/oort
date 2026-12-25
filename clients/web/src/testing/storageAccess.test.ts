@@ -71,6 +71,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:i18n/boot.ts": { kind: "device", what: "언어" },
   "web:i18n/localeStore.ts": { kind: "device", what: "언어" },
   "web:app/commandUsageStore.ts": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)", erased: "accountData" },
+  "web:features/appRuns/appRuns.ts": { kind: "account", what: "앱이 꺼진 횟수 — 서버마다의 무작위 열쇠와 알림에 답한 멤버(#8174)", erased: "accountData" },
   "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글", erased: "accountData" },
   "web:features/chat/headerReserveStore.ts": { kind: "account", what: "대화 머리 예약 힌트(첫 방 종류 · 허들 유무) — 칸 · 워크스페이스 열쇠", erased: "accountData" },
   "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록", erased: "accountData" },

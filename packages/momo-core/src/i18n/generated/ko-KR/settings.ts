@@ -2361,6 +2361,54 @@ export const catalog: MessageCatalog = {
       "value": "링크 미리보기 모양"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "투명"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "어두운 바탕"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "앱 아이콘을 바꾸지 못했어요. 다시 눌러 주세요."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "밝은 바탕"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "밤하늘"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "고리"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "두 색 고리"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "앱 아이콘"
+    }
+  ],
   "settings.avatar.change": [
     {
       "type": 0,
@@ -3942,7 +3990,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
+      "value": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -3978,7 +4026,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "이 프로젝트의 업무를 보고, 맡은 단계를 진행해 넘겨요. 메시지는 쓰지 못해요."
+      "value": "이 프로젝트의 업무를 보고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요."
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -4031,6 +4079,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "불러오는 중"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "도구에게 「다음 업무 해 줘」라고 말해 보세요."
     }
   ],
   "settings.devAccess.secretValueLabel": [

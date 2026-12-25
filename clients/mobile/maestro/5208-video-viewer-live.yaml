@@ -29,8 +29,10 @@ name: "5208-video-viewer-live"
       momoAutomation: "YES"
 - runFlow: subflows/ensure-signed-in.yaml
 
-- tapOn:
-    id: "sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: ${GENERAL_CHANNEL_ID}
 - extendedWaitUntil:
     visible:
       id: "composer-input"

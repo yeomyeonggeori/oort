@@ -1016,6 +1016,216 @@ export const catalog: MessageCatalog = {
       "value": "Abre una conversación larga en el teléfono y desplázate hacia arriba y hacia abajo."
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Encargar trabajo desde el teléfono siempre se rechazaba. Ahora funciona con agentes conectados desde fuera."
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, el avance que deja una herramienta de programación ahora se ve en el trabajo."
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "En el teléfono, puedes pegar una imagen copiada directamente en el cuadro de texto."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "En el teléfono, mantener presionada la vista previa de un enlace y elegir compartir ahora abre la hoja para compartir."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "En el teléfono, mantener presionado un enlace dentro de un mensaje ahora abre el menú del mensaje sin salir de la app."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "Al buscar en una conversación quedan solo los resultados. Toca uno para abrir los mensajes de alrededor. Si cierras con todo plegado, vuelves a donde estabas."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "En el teléfono, mira solo los mensajes que encontraste"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "En el teléfono, toca la lupa en la parte superior de una conversación."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, el nombre y el cuadro de texto flotan sobre la conversación y los mensajes pasan por detrás."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "La parte de arriba y la de abajo de la conversación parecen de vidrio"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Abre una conversación larga y desplázate hacia arriba y hacia abajo."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "Un administrador copia una invitación al agregar miembros en un canal y la pega en Claude Code o Codex. El agente entra en ese canal y responde cuando lo llaman. Cada invitación sirve una vez, dentro de una hora."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "Trae al agente que ya usas con un solo mensaje"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "En un canal, abre la ventana para agregar miembros y elige “Agentes”. Aparece solo si el servidor lo tiene activado."
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "El punto de aviso del ícono en la barra de menús de la Mac es un poco más grande y se nota mejor."
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "Aspecto"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "Puedes elegir entre Cielo nocturno, Claro, Oscuro, Anillo, Anillo bicolor y Translúcido."
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "Elige el ícono de la app para Mac"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "En la app para Mac, abre la configuración y busca “Ícono de la app” en “Apariencia”."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "Desliza para cambiar. Primero van las conversaciones fijadas y luego las más recientes. Lo que espera tu respuesta se reúne en una tarjeta arriba."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "La primera pantalla del teléfono ahora tiene Personas y Canales"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "Mantén presionada una conversación para “Fijar” y luego arrástrala para cambiar el orden."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "En la web y el escritorio, al aplicar un aspecto de cometto la tarjeta se pliega y puedes deshacerlo ahí mismo."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Las apps de teléfono y Mac envían al operador cuántas veces fallaron y se usaron, solo si el servidor lo recibe."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "Te avisamos antes de enviar nada. No se envían mensajes ni nombres, y puedes desactivarlo en los ajustes de la app."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "En el teléfono, un mensaje nuevo podía quedar oculto en una conversación con pocos mensajes, y la pantalla podía quedar en blanco al llamar a un agente. Ambos problemas están corregidos."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "Los mensajes nuevos se ven enseguida en conversaciones cortas"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "En el teléfono, envía unos mensajes en una conversación recién creada."
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "Agrupa el trabajo en proyectos y entrégalo y confírmalo etapa por etapa. La primera pantalla del teléfono ahora tiene Personas y Canales, y un solo mensaje trae al agente que ya usas."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "Te avisa cuando te asignan trabajo, cuando vuelve con cambios pedidos y cuando entras en un proyecto. Acéptalo ahí mismo, en la bandeja de entrada. Si tiene descripción, ábrelo y léela antes de aceptar."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "El trabajo que te llega queda arriba en la bandeja de entrada"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "Cuando te llegue un trabajo, elige “Aceptar” o “Leer y aceptar” en la bandeja de entrada."
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "El trabajo de un proyecto pasa de una persona a otra por etapas como Decidir, Crear y Revisar, y puedes elegir quién toma cada una. En el teléfono, abre “Mi trabajo” en la barra inferior y responde ahí mismo."
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "Entrega el trabajo, confírmalo y pásalo"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "En el escritorio, abre “Trabajo” en el menú izquierdo y elige “Nuevo proyecto”. Aparece solo si el servidor tiene activado el trabajo."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

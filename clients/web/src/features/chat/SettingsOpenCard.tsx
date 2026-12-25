@@ -45,7 +45,7 @@ import { WorkRequestOpenSuggestion } from "./WorkRequestOpenCard";
 // =============================================================================
 
 export function CommandSuggestion(props: CommandSuggestSlotProps) {
-  if (props.card.kind === "appearance_suggest") return <AppearanceSuggestCard envelope={props.card} viewerMemberId={props.viewerMemberId} directory={props.directory} authorMemberId={props.authorMemberId} />;
+  if (props.card.kind === "appearance_suggest") return <AppearanceSuggestCard envelope={props.card} messageId={props.messageId} viewerMemberId={props.viewerMemberId} directory={props.directory} authorMemberId={props.authorMemberId} />;
   if (props.card.commandId === "settings.open") return <SettingsOpenSuggestion {...props} card={props.card} />;
   // #4972: 「작업 요청 열기」 — 입력창을 미리 채우는 카드(`WorkRequestOpenCard.tsx`).
   if (props.card.commandId === "work.request.open") return <WorkRequestOpenSuggestion {...props} card={props.card} />;

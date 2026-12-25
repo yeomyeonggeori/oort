@@ -1,5 +1,7 @@
 import type {MessageAttachment} from '@momo/core/lib/api';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import {Share, StyleSheet, type ShareAction} from 'react-native';
 
@@ -240,5 +242,26 @@ describe('첨부 카드 → 공유 시트 배선', () => {
     expect(shares).toHaveLength(0);
     expect(isShareSheetHeld()).toBe(false);
     expect(screen.queryByTestId('share-sheet-touch-shield')).toBeNull();
+  });
+});
+
+describe('공유 시트를 여는 문은 하나다', () => {
+  it('앱 소스에서 `Share.share(` 를 부르는 곳은 `lib/shareSheet.ts` 뿐이다 — 곧바로 부르면 그 호출만 터치가 샌다', () => {
+    const root = path.join(__dirname, '../src');
+    const callers: string[] = [];
+    let seen = 0;
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(entry.name)) {
+          seen += 1;
+          if (/\bShare\.share\(/.test(fs.readFileSync(full, 'utf8'))) callers.push(path.relative(root, full));
+        }
+      }
+    };
+    walk(root);
+    expect(seen).toBeGreaterThan(100);
+    expect(callers).toEqual(['lib/shareSheet.ts']);
   });
 });

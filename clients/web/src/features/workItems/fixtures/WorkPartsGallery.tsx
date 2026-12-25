@@ -270,8 +270,8 @@ export function WorkPartsGallery() {
             <LivePicker label="담당" width="sm" items={PEOPLE_ITEMS} first={[JIHU.id]} clear="비워 두기" />
             <LivePicker label="단계" width="sm" items={STAGE_ITEMS} first={["1"]} />
             <LivePicker label="우선순위" width="sm" items={priorities} first={["high"]} />
-            <LivePicker label="덩어리" width="sm" items={MILESTONES} first={["easy"]} create />
-            <LivePicker label="앞 업무" multiple items={PREDECESSORS} first={["card"]} />
+            <LivePicker label="중간 목표" width="sm" items={MILESTONES} first={["easy"]} create />
+            <LivePicker label="먼저 할 업무" multiple items={PREDECESSORS} first={["card"]} />
           </div>
         </Specimen>
         <div className="flex flex-wrap items-start gap-6">
@@ -279,8 +279,8 @@ export function WorkPartsGallery() {
           <Specimen title="못 고르는 줄과 그 자리에서 풀 수 있는 줄"><Panel><PickerList label="맡길 에이전트" items={LOCKED_ITEMS} value={[]} onPick={nothing} clear={{ label: "비워 두기", onClear: nothing }} /></Panel></Specimen>
           <Specimen title="단계"><Panel width="sm"><PickerList label="단계" items={STAGE_ITEMS} value={["1"]} onPick={nothing} /></Panel></Specimen>
           <Specimen title="우선순위"><Panel width="sm"><PickerList label="우선순위" items={priorities} value={["high"]} onPick={nothing} /></Panel></Specimen>
-          <Specimen title="여럿 고르기(앞 업무)"><Panel><PickerList label="앞 업무" multiple items={PREDECESSORS} value={["card", "server"]} onPick={nothing} /></Panel></Specimen>
-          <Specimen title="맞는 것이 없음"><Panel width="sm"><PickerList label="덩어리" items={[]} value={[]} onPick={nothing} /></Panel></Specimen>
+          <Specimen title="여럿 고르기(먼저 할 업무)"><Panel><PickerList label="먼저 할 업무" multiple items={PREDECESSORS} value={["card", "server"]} onPick={nothing} /></Panel></Specimen>
+          <Specimen title="맞는 것이 없음"><Panel width="sm"><PickerList label="중간 목표" items={[]} value={[]} onPick={nothing} /></Panel></Specimen>
         </div>
       </Part>
       <Part id="groups" title="묶음 머리와 진척 막대">

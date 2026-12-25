@@ -156,7 +156,7 @@ export function ProjectPage({ view, views, tab, ctx, notices, newSignal }: {
           <IconButton size="sm" label={formatMessage("workItems.project.back")} tooltipSide="bottom" className="tap-target text-ink-muted" onClick={() => navigate("/work")}>
             <ArrowLeft aria-hidden="true" />
           </IconButton>
-          <h1 className="min-w-0 shrink-0 max-w-full">
+          <h1 className="min-w-0 max-w-full">
             <Picker
               label={formatMessage("workItems.project.title")}
               width="sm"

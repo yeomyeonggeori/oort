@@ -32,29 +32,32 @@ import type {LayerTrack} from '../nav/EdgeSwipeBack';
 import {visibleTabs, type Tab} from '../nav/state';
 import {Avatar} from '../features/conversation/Avatar';
 import type {SummonSlot} from '../features/quickAsk/useSummonAgent';
+import type {WorkTab} from '../features/workItems/useWorkItems';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
-// 폰 셸의 크롬 — 바닥, 알약 탭바와 + 원 한 묶음 가운데, 스크롤 페이드
+// 폰 셸의 크롬 — 바닥, 알약 탭바와 + 원 한 묶음 가운데
 // (ADR-0189 D1, 12-15 확정 시안 P3-A · P3-S1 · Q14 · Q16 · Q17, #7514 IFS-4).
 //
-// ## 사양 표 (390pt 기준, 12-15 확정 시안 P3-A)
+// ## 칸 (#8126, 확정 시안 phone-home-3)
 //
-//   | 항목            | 부르기 없음(#7514 IFS-4)           | 부르기 있음(#8126, 확정 시안 b2)     |
-//   |-----------------|------------------------------------|--------------------------------------|
-//   | 하단 배치       | 알약 + 틈 8 + 원 한 묶음 가운데    | 같다                                 |
-//   | 390pt 양옆 여백 | 좌 58 · 우 58 (묶음 폭 274)        | **좌 36 · 우 36** (묶음 폭 318)      |
-//   | 탭바 크기       | 212×54 (유리 · 반경 27 · 1px 선)   | **256×54**                           |
-//   | 칸(선택 채움)   | 66×46 · 반경 23 (안쪽 4 · 틈 2)    | **60×46** — 홈 · 인박스 · 얼굴 · 검색 |
-//   | 새로 만들기     | 54 원 + (primary, 열리면 45도 X)   | 같다                                 |
-//   | + 누르면        | + 위 작은 팝오버 236 · 줄 48       | 같다                                 |
-//   | 스크롤 시       | 그대로(접힘·숨김 0, 아래 140 비움) | 같다                                 |
-//   | 바닥에서        | 30                                 | 같다                                 |
+//   홈 · 내 업무 · 내 에이전트 · 인박스, 그리고 떨어진 +. 「내 업무」는 업무를 쓰는 멤버에게만, 얼굴은 부를 에이전트가 있을 때만 있다 —
+//   칸은 둘에서 넷이다. 무엇이 몇 번째 칸인지는 `barSlots` 하나가 정하고 폭 · 캡슐 · 얼굴 · + 메뉴의 자리가 모두 그것을 읽는다.
+//   아직 모르는 칸은 자리를 비워 둔다: 답이 와도 옆 단추가 움직이지 않는다. 검색은 칸이 없다(홈 머리의 찾기 단추).
 //
-// ## 부르기는 탭 사이의 한 칸이다 (#8126, owner 2026-12-23 — + 위에 떠 있던 단추 #8125 를 대신한다)
+//   | 390pt 기준      | 칸 둘                              | 칸 셋           | 칸 넷           |
+//   |-----------------|------------------------------------|-----------------|-----------------|
+//   | 칸(선택 채움)   | 66×46 · 반경 23 (안쪽 4 · 틈 2)    | 같다            | **60×46**       |
+//   | 탭바 크기       | 144×54 (유리 · 반경 27 · 1px 선)   | 212×54          | 256×54          |
+//   | 양옆 여백       | 92 · 92 (묶음 폭 206)              | 58 · 58 (274)   | 36 · 36 (318)   |
 //
-// 셋째 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 시트가 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고, 보조기술에도 탭이
-// 아니라 단추다(`tablist` 밖의 형제가 탭 사이 빈칸 위에 앉는다). 부를 에이전트가 없는 공간에서는 칸이 없고 탭 셋이 예전 크기로 선다.
+//   알약 + 틈 8 + 원이 한 묶음으로 가운데에 선다. + 는 54 원(primary, 열리면 45도 X)이고 누르면 그 위에 작은 팝오버(236 · 줄 48)가 뜬다.
+//   스크롤해도 접히거나 숨지 않는다(목록이 아래 140을 비운다). 바닥에서 30.
+//
+// ## 부르기는 탭 사이의 한 칸이다 (owner 2026-12-23 — + 위에 떠 있던 단추 #8125 를 대신한다)
+//
+// 인박스 바로 앞 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 시트가 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고,
+// 보조기술에도 탭이 아니라 단추다(`tablist` 밖의 형제가 탭 사이 빈칸 위에 앉는다).
 //
 // 대화에 들어가면 줄이 아래로 빠지고, 뒤로 밀면 손가락을 따라 올라온다(`BottomChrome`, owner 2026-12-24 유리 B · 빠짐 A).
 //
@@ -65,7 +68,6 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 //   .pill .bd  17×17 · 11/700 · 가로 4 · 2px surface 고리 (인박스 「나에게 필요한 일」)
 //   .pill .ud  10×10 호박 점 · 2px surface 고리 (홈 안 읽음 유무)
 //   .fab     primary / onPrimary · elevationFloat · 지름 54 (탭바 높이와 같다)
-//   .fade    left 0 · right 0 · bottom 0 · height 150 · linear-gradient(180deg, transparent, bgBot 62%)
 //
 // ## 배지 문법 (#3342, 사이드바·알림 시안 §1.2 · 7)
 //
@@ -95,7 +97,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 // 없다.
 //
 // + 는 탭바 **밖**의 형제다. `tablist` 안에 넣으면 VoiceOver 가 「탭, 4개 중 4번째」로
-// 읽어 행위를 자리로 오해하게 한다. VoiceOver 는 탭 3개(`tablist`)와 별도 단추 1개로 읽는다.
+// 읽어 행위를 자리로 오해하게 한다. VoiceOver 는 탭(`tablist`)과 별도 단추로 나눠 읽는다.
 // =============================================================================
 
 /** 사양 수치. 캡처와 시험이 같은 이름을 읽는다. */
@@ -115,7 +117,7 @@ export const SHELL = {
   plus: 54,
   /** 알약 오른쪽 가장자리와 + 사이의 틈(한 묶음 고정 8pt). */
   plusGap: 8,
-  /** 홈의 거르기 줄이 탭바 위에서 차지하는 높이(알약 38 + 위아래 숨). 목록 끝을 이만큼 더 비운다. */
+  /** 되돌리기 줄이 탭바 위에서 차지하는 높이(줄 44 + 틈). 하단 줄이 내려갈 때 함께 화면 밖으로 나간다. */
   dockHeight: 48,
   dot: 17,
   /** 홈의 안 읽음 점 — 수를 못 그리는 자리라 알약보다 작다. 고리는 같은 2. */
@@ -127,10 +129,17 @@ export const SHELL = {
 /** 테두리 두 줄 + 가로 여백 둘 + 칸 사이 틈 — 칸 폭 밖에서 탭바가 먹는 폭. */
 const barChrome = (slots: number) => 2 + SHELL.barPadding * 2 + SHELL.barGap * (slots - 1);
 
-/** 하단 칸의 수: 탭 셋, 부를 에이전트가 있거나 아직 모르면 넷. */
-export type BarSlots = 3 | 4;
-/** 부르기 칸의 자리(0부터). 검색 앞이다. */
-const SUMMON_AT = 2;
+/** 하단 줄의 한 칸: 탭 · 내 에이전트의 얼굴. `null` 은 아직 답을 모르는 칸이라 자리만 비워 둔다. */
+export type BarSlot = Tab | 'summon' | null;
+
+/**
+ * 하단 줄의 칸, 왼쪽부터 (#8126). 그려지는 것 · 폭 · 선택 캡슐 · 얼굴 · + 메뉴의 자리가 모두 이 하나를 읽는다.
+ * 얼굴은 늘 인박스 바로 앞이고, 아직 모르는 얼굴의 빈자리도 같은 칸이다.
+ */
+export function barSlots(work: WorkTab, summoned: boolean): readonly BarSlot[] {
+  const tabs: BarSlot[] = visibleTabs(work !== 'off').map(tab => (tab === 'work' && work === 'pending' ? null : tab));
+  return summoned ? [...tabs.slice(0, -1), 'summon', ...tabs.slice(-1)] : tabs;
+}
 
 /** 선택 캡슐의 스프링 — 감쇠비 1(임계감쇠): damping = 2·√(stiffness·mass) = 2·√380 ≈ 39. */
 export const CAPSULE_SPRING = {stiffness: 380, damping: 39, mass: 1} as const;
@@ -139,7 +148,7 @@ export const CAPSULE_SPRING = {stiffness: 380, damping: 39, mass: 1} as const;
 export const PLUS_ROTATE_MS = 140;
 
 /** 탭 폭에서 탭바의 폭. */
-export function barWidthFor(tabWidth: number, slots: BarSlots = 3): number {
+export function barWidthFor(tabWidth: number, slots = 3): number {
   return tabWidth * slots + barChrome(slots);
 }
 
@@ -147,10 +156,10 @@ export function barWidthFor(tabWidth: number, slots: BarSlots = 3): number {
  * 창 폭에서 탭 하나의 폭.
  *
  * 알약 + 틈(8) + + 원(54)을 한 묶음으로 가운데에 놓고 양옆 최소 여백(`SAFE_GUTTER` 16)을
- * 지킨다. 칸이 셋이면 306pt(274 + 16×2)부터, 넷이면 350pt(318 + 16×2)부터 사양 값 그대로다.
+ * 지킨다. 칸이 셋이면 306pt(274 + 16×2)부터, 넷이면 350pt(318 + 16×2)부터 사양 값 그대로다(둘이면 238pt).
  * 그보다 좁은 창에서는 틈 8을 지킨 채 탭 폭만 줄이며 터치 하한(`TOUCH_TARGET` 44) 아래로는 가지 않는다.
  */
-export function tabWidthFor(windowWidth: number, slots: BarSlots = 3): number {
+export function tabWidthFor(windowWidth: number, slots = 3): number {
   const room = windowWidth - SAFE_GUTTER * 2 - SHELL.plus - SHELL.plusGap - barChrome(slots);
   return Math.max(TOUCH_TARGET, Math.min(slots === 4 ? SHELL.tabWidthOfFour : SHELL.tabWidth, Math.floor(room / slots)));
 }
@@ -159,7 +168,7 @@ export function tabWidthFor(windowWidth: number, slots: BarSlots = 3): number {
  * 하단 크롬의 가로 기하 — 렌더 트리와 시험이 같은 식을 읽는다.
  * 좌표는 창 왼쪽 가장자리에서 잰다. 알약과 + 원 한 묶음이 화면 정중앙에 선다.
  */
-export function shellGeometry(windowWidth: number, slots: BarSlots = 3): {
+export function shellGeometry(windowWidth: number, slots = 3): {
   tabWidth: number;
   barWidth: number;
   barLeft: number;
@@ -214,11 +223,11 @@ export function Canvas({children}: {children: React.ReactNode}): React.JSX.Eleme
 
 // ---- 하단 줄의 자리 ------------------------------------------------------------
 
-/** 내려간 거리: 탭바와 그 위의 거르기 줄, 그림자까지 화면 밖이다. */
+/** 내려간 거리: 탭바와 그 위의 되돌리기 줄, 그림자까지 화면 밖이다. */
 const DROP = SHELL.bottom + SHELL.barHeight + SHELL.dockHeight + SHELL.barHeight;
 
 /**
- * 하단 줄(홈의 거르기 + 탭바 + ＋)을 함께 내리고 올린다 (#8126, 확정 시안 phone-nav-glass ② A).
+ * 하단 줄(홈의 되돌리기 줄 + 탭바 + ＋)을 함께 내리고 올린다 (#8126, 확정 시안 phone-nav-glass ② A).
  *
  * 대화가 들어온 만큼 내려가고, 뒤로 미는 손가락을 따라 올라온다 — 대화 층의 자리(`LayerTrack`)를 그대로 읽으므로 둘이 어긋나지 않는다. 움직임 줄이기에서는 층이
  * 바로 서듯 줄도 바로 빠진다.
@@ -256,6 +265,7 @@ const FACE_TUCK = 26;
 
 const TAB_ICON: Readonly<Record<Tab, ShellIconName>> = {
   home: 'home',
+  work: 'work',
   inbox: 'inbox',
   search: 'search',
 };
@@ -290,6 +300,7 @@ export function ShellBottomBar({
   onPlus,
   plusOpen = false,
   plusRef,
+  work,
   summon = null,
   covered = false,
 }: {
@@ -304,20 +315,21 @@ export function ShellBottomBar({
   plusOpen?: boolean;
   /** + 메뉴가 바깥 누름·escape로 닫힐 때 VoiceOver 초점을 되돌릴 + 단추 ref. */
   plusRef?: React.RefObject<View | null>;
+  /** 「내 업무」 칸. 꺼졌으면(`off`) 칸도 없고, 아직 모르면(`pending`) 자리만 비운다. */
+  work: WorkTab;
   /** 부르기 칸. 부를 에이전트가 없으면 `null` 이고 칸도 없다. 아직 모르면(`pending`) 자리만 비운다. */
   summon?: SummonSlot | 'pending' | null;
   /** 층이 셸을 덮고 있는가(`coveredProps`). */
   covered?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const slots: BarSlots = summon === null ? 3 : 4;
-  const tabWidth = tabWidthFor(useWindowDimensions().width, slots);
+  const slots = barSlots(work, summon !== null);
+  const tabWidth = tabWidthFor(useWindowDimensions().width, slots.length);
   const material = useGlassMaterial();
-  const tabs = visibleTabs();
   const reduceMotion = useReduceMotionRef();
   // 선택 캡슐의 가로 자리. 첫 그림은 애니메이션 없이 제자리에 선다.
   const step = tabWidth + SHELL.barGap;
-  const index = slotOf(Math.max(0, tabs.indexOf(current)), slots);
+  const index = Math.max(0, slots.indexOf(current === 'work' && work === 'pending' ? null : current));
   const slide = useRef(new Animated.Value(index * step)).current;
   // 폭이 바뀌면(회전·창 크기) 옛 자리에서 미끄러지지 않고 새 자리에 선다 — 움직임은
   // 선택이 바뀔 때만이다.
@@ -365,27 +377,29 @@ export function ShellBottomBar({
               ]}
               testID="tab-capsule"
             />
-            {tabs.map((tab, at) => (
-              <TabButton
-                key={tab}
-                tab={tab}
-                width={tabWidth}
-                // 부르기 칸은 탭이 아니다: 탭 사이를 비워 두고 아래 단추가 그 위에 앉는다.
-                before={slots === 4 && at === SUMMON_AT ? tabWidth + SHELL.barGap : 0}
-                selected={tab === current}
-                badge={tab === 'inbox' ? inboxCount : 0}
-                unread={tab === 'home' && homeUnread}
-                onPress={() => {
-                  // 바뀔 때만: 같은 탭을 다시 누르는 것은 값이 넘어가는 것이 아니다.
-                  // 시각(탭 전환)과 같은 프레임 — 핸들러 안에서 동기로 부른다.
-                  if (tab !== current) haptics.selection();
-                  onSelect(tab);
-                }}
-              />
-            ))}
+            {slots.map((slot, at) =>
+              slot === null || slot === 'summon' ? null : (
+                <TabButton
+                  key={slot}
+                  tab={slot}
+                  width={tabWidth}
+                  // 탭이 아닌 칸(얼굴 · 아직 모르는 칸)만큼 비운다. 얼굴 단추는 아래에서 그 위에 앉는다.
+                  before={emptyBefore(slots, at) * step}
+                  selected={slot === current}
+                  badge={slot === 'inbox' ? inboxCount : 0}
+                  unread={slot === 'home' && homeUnread}
+                  onPress={() => {
+                    // 바뀔 때만: 같은 탭을 다시 누르는 것은 값이 넘어가는 것이 아니다.
+                    // 시각(탭 전환)과 같은 프레임 — 핸들러 안에서 동기로 부른다.
+                    if (slot !== current) haptics.selection();
+                    onSelect(slot);
+                  }}
+                />
+              ),
+            )}
           </View>
           {summon !== null && summon !== 'pending' ? (
-            <SummonButton summon={summon} width={tabWidth} left={SHELL.barPadding + SUMMON_AT * step} covered={covered} />
+            <SummonButton summon={summon} width={tabWidth} left={SHELL.barPadding + slots.indexOf('summon') * step} covered={covered} />
           ) : null}
         </View>
       </GlassSurface>
@@ -394,8 +408,12 @@ export function ShellBottomBar({
   );
 }
 
-/** 탭 차례에서 칸 자리로. 부르기 칸 뒤의 탭은 한 칸 밀린다. */
-const slotOf = (tabIndex: number, slots: BarSlots) => (slots === 4 && tabIndex >= SUMMON_AT ? tabIndex + 1 : tabIndex);
+/** 이 칸 바로 앞에 잇따라 비어 있는(탭이 아닌) 칸의 수. */
+function emptyBefore(slots: readonly BarSlot[], at: number): number {
+  let empty = 0;
+  while (at - empty > 0 && (slots[at - empty - 1] === null || slots[at - empty - 1] === 'summon')) empty += 1;
+  return empty;
+}
 
 /** 하단 줄의 한 칸 — 탭과 부르기가 같은 크기 · 같은 누름 자리다. */
 function Slot({role, label, selected, width, onPress, style, pressedStyle, hidden = false, testID, children}: {
@@ -459,6 +477,7 @@ function SummonButton({summon, width, left, covered = false}: {
  */
 const TAB_LABEL_KEYS = {
   home: 'sidebar.tab.home',
+  work: 'mobile.home.myWork',
   inbox: 'sidebar.destinations.inbox',
   search: 'sidebar.tab.search',
 } as const satisfies Record<Tab, string>;
@@ -486,7 +505,7 @@ function TabButton({
 }: {
   tab: Tab;
   width: number;
-  /** 앞에 비워 둘 폭(부르기 칸). */
+  /** 앞에 비워 둘 폭(탭이 아닌 칸). */
   before: number;
   selected: boolean;
   badge: number;

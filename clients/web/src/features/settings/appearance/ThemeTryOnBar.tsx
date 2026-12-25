@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatTryOnRemaining, tryOnRemainingMs } from "@momo/core/design/themeTryOn";
-import { toggleTryOnPill, useThemeTryOn } from "@/design/themeTryOn";
+import { toggleTryOnPill, tryOnReceivedFrom, useThemeTryOn } from "@/design/themeTryOn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useIsPhoneWidth } from "./tryOnSlot";
 import "@/design/appearance/try-on.css";
@@ -33,10 +33,8 @@ export function ThemeTryOnBar() {
   if (tryOn === null) return null;
 
   const remaining = formatTryOnRemaining(tryOnRemainingMs(tryOn.expiresAtMs, nowMs)).text;
-  const subject =
-    tryOn.source.origin.kind === "received"
-      ? t("attachments.themeCard.from", { name: tryOn.source.origin.from })
-      : tryOn.name;
+  const from = tryOnReceivedFrom(tryOn.source);
+  const subject = from !== null ? t("attachments.themeCard.from", { name: from }) : tryOn.name;
 
   return (
     <div data-testid="theme-try-on-root">

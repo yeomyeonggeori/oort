@@ -566,6 +566,16 @@ export const catalog: MessageCatalog = {
       "value": "要繼續嗎？"
     }
   ],
+  "workItems.flow.assigneeGone": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 目前無法檢視此專案"
+    }
+  ],
   "workItems.flow.byFlow": [
     {
       "type": 0,
@@ -651,6 +661,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "還不知道由誰在做"
+    }
+  ],
+  "workItems.flow.joined": [
+    {
+      "type": 0,
+      "value": "你已加入此專案"
+    }
+  ],
+  "workItems.flow.look": [
+    {
+      "type": 0,
+      "value": "開啟"
     }
   ],
   "workItems.flow.narrow": [
@@ -903,6 +925,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法傳送"
+    }
+  ],
+  "workItems.flow.sentBack": [
+    {
+      "type": 0,
+      "value": "收到修改要求"
     }
   ],
   "workItems.flow.steersOnly": [
@@ -1380,12 +1408,6 @@ export const catalog: MessageCatalog = {
       "value": "顯示中間過程"
     }
   ],
-  "workItems.nav.menuHint": [
-    {
-      "type": 0,
-      "value": "依計畫中、進行中、已完成查看工作項。"
-    }
-  ],
   "workItems.nav.title": [
     {
       "type": 0,
@@ -1655,6 +1677,12 @@ export const catalog: MessageCatalog = {
       "value": " · 工作計畫草稿"
     }
   ],
+  "workItems.project.activeLimit": [
+    {
+      "type": 0,
+      "value": "同時進行的工作項"
+    }
+  ],
   "workItems.project.addAndAssign": [
     {
       "type": 0,
@@ -1665,6 +1693,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "新增人員"
+    }
+  ],
+  "workItems.project.agentCannotStart": [
+    {
+      "type": 0,
+      "value": "還無法自行開始"
     }
   ],
   "workItems.project.agents": [
@@ -1755,6 +1789,39 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "目前無法加入"
+    }
+  ],
+  "workItems.project.change": [
+    {
+      "type": 0,
+      "value": "更改"
+    }
+  ],
+  "workItems.project.changeMayStop": [
+    {
+      "type": 0,
+      "value": "正在處理的工作項將會停止。"
+    }
+  ],
+  "workItems.project.changeStops": [
+    {
+      "type": 0,
+      "value": "正在處理的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工作項將會停止。"
+    }
+  ],
+  "workItems.project.changeTitle": [
+    {
+      "type": 0,
+      "value": "更改此階段的負責方？"
     }
   ],
   "workItems.project.channelWork": [
@@ -2345,6 +2412,45 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "階段"
+    }
+  ],
+  "workItems.report.delete": [
+    {
+      "type": 0,
+      "value": "刪除"
+    }
+  ],
+  "workItems.report.deleteFailed": [
+    {
+      "type": 0,
+      "value": "無法刪除。請再試一次。"
+    }
+  ],
+  "workItems.report.deleteTitle": [
+    {
+      "type": 0,
+      "value": "刪除這一行？"
+    }
+  ],
+  "workItems.report.deleting": [
+    {
+      "type": 0,
+      "value": "正在刪除"
+    }
+  ],
+  "workItems.report.earlier": [
+    {
+      "type": 0,
+      "value": "先前的 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 行"
     }
   ],
   "workItems.request.agentOpened": [

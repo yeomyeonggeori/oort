@@ -73,6 +73,21 @@ const APP_COMMANDS: &[&str] = &[
     // Installed font family names on this Mac (#6603): zero arguments, family names
     // only (no paths, no bytes). Granted only by capabilities/fonts.json.
     "installed_fonts_list",
+    // The app icon on this Mac (#8158): one of the six the app carries, by name. Granted only by
+    // capabilities/app-icon.json.
+    "app_icon_read",
+    "app_icon_set",
+    "app_icon_undo",
+    // How often the app is used and goes down (#8174, ADR-0238): the switch, which server is open, and the counts
+    // that wait to be sent. Granted only by capabilities/app-runs.json.
+    "app_runs_switch",
+    "app_runs_set_on",
+    "app_runs_open_server",
+    "app_runs_forget_server",
+    "app_runs_drop_unsent",
+    "app_runs_unsent",
+    "app_runs_seal",
+    "app_runs_keep_pending",
     "keychain_available",
     // Desktop: the webview's handle for the stored token (#3106).
     "keychain_refresh_token_handle",

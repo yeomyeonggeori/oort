@@ -54,26 +54,3 @@ export function buildTryOnPreview(
   const appearance = changeAppearance(saved, { theme: selected, ...plan.patch }, "theme-file", nowMs);
   return { appearance, userTheme };
 }
-
-/**
- * 적용 직전 저장된 모양의 모든 변경 가능 칸을 스냅샷으로 뽑는다.
- * 「되돌리기」 한 번으로 `updateAppearance(snapshot)`에 넘기면 직전 모양으로 그대로 돌아온다(옵션 칸의 `undefined` 포함).
- */
-export function appearanceSnapshotFields(state: WebAppearance): Partial<Omit<WebAppearance, "v" | "marks">> {
-  return {
-    scheme: state.scheme,
-    theme: state.theme,
-    signal: state.signal,
-    density: state.density,
-    fontSize: state.fontSize,
-    threadLayout: state.threadLayout,
-    prominentActive: state.prominentActive,
-    glass: state.glass,
-    wallpaper: state.wallpaper,
-    animateWallpaper: state.animateWallpaper,
-    fontSans: state.fontSans,
-    fontMono: state.fontMono,
-    bubble: state.bubble,
-    overrides: state.overrides,
-  };
-}

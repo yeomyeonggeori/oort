@@ -147,8 +147,12 @@ vi.mock("@/features/timeline/MessageRow", () => ({
 }));
 
 // 내 확인을 기다리는 업무(#8202)는 `InboxRoute.confirm.test.tsx`가 진짜 읽기로 잰다.
+vi.mock("@/features/hostedAgents/useInviteNotices", () => ({
+  useAgentArrivals: () => [],
+  useReadInviteNotices: () => async () => undefined,
+}));
 vi.mock("./useWorkConfirmations", () => ({
-  useWorkConfirmations: () => ({ rows: [], isPending: false, isError: false, refetch: () => undefined }),
+  useWorkConfirmations: () => ({ rows: [], arrivals: [], isPending: false, isError: false, refetch: () => undefined }),
 }));
 
 vi.mock("./workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));

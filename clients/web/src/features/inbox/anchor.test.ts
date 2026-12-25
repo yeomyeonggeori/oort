@@ -328,6 +328,23 @@ describe("watchForMessageId", () => {
     expect(queued).toHaveLength(1);
   });
 
+  it("에이전트의 도착 줄 같은 시스템 줄에도 내린다 (#8079)", () => {
+    const row = fakeRow();
+    const missed = vi.fn();
+    watchForMessageId("019F94E3-0E04-79CD-9DEE-208F47EDD9A8", {
+      doc: {
+        querySelector: (selector: string) =>
+          selector === '[data-testid="system-line"][data-message-id="019f94e3-0e04-79cd-9dee-208f47edd9a8"]' ? row : null,
+      } as unknown as Document,
+      now: () => 0,
+      schedule: () => 0,
+      cancel: () => {},
+      onExpire: missed,
+    });
+    expect(row.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(missed).not.toHaveBeenCalled();
+  });
+
   it("오버스캔의 화면 밖 행은 착지로 세지 않고 nudge를 다시 민다", () => {
     const row = fakeRow({ top: -589, bottom: -379, height: 210 });
     const nudge = vi.fn();

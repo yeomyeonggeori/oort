@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "app-runs",
+  "description": "How often this Mac app is used and how often it goes down (#8174, ADR-0238 D2): the switch, which server is open (a random key, never an address), and the counts of a day that wait to be sent. Numbers and versions only. For the main window's own webview (label `main`) on the bundled (local) origin only, macOS only. Scoped by webview like fonts.json so a child webview does not inherit it. No `remote` entry: a page from the network must never reach it.",
+  "webviews": [
+    "main"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "permissions": [
+    "allow-app-runs-switch",
+    "allow-app-runs-set-on",
+    "allow-app-runs-open-server",
+    "allow-app-runs-forget-server",
+    "allow-app-runs-drop-unsent",
+    "allow-app-runs-unsent",
+    "allow-app-runs-seal",
+    "allow-app-runs-keep-pending"
+  ]
+}

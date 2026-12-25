@@ -11,6 +11,49 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Added
+- Web, desktop and phone: when work comes to you, it stands at the top of the Inbox: work assigned to you, work sent back with a reason, and a project you were added to. You can accept it there; work with a description opens first so you can read it. Only you see it, and it never says when anyone was working. This appears where projects are on (`MOMO_PROJECTS_ENABLED=true`). Migration 337 (#8202, PR #8337 and PR #8349; ADR-0236).
+- Phone: "My work" shows your work in three groups, and you can accept it, approve it, ask for changes or stop it. The same variable turns it on (#8202, PR #8303 and PR #8329; ADR-0236).
+- Web and desktop: the work screen shows the last line your coding tool left while it worked. Only you see when it was left and can delete it (#8080, PR #8312; ADR-0222, ADR-0236).
+- Web and desktop: project settings have "Work items at a time" (1 to 10). New projects start at 10. Migration 335 (#8202, PR #8314 and PR #8315; ADR-0236).
+- Desktop: choose the app icon from six in Settings › Appearance on a Mac. The Dock changes right away and keeps your choice after a restart (#8158, PR #8350; ADR-0240).
+- Phone: paste a copied picture straight into the message box, from the press-and-hold menu, with ⌘V, or from the row above the keyboard. The clipboard is read only when you choose Paste (#6589, PR #8328).
+- Web, desktop and phone: when an agent you invited comes in, the Inbox has a line that takes you to its channel. If the same invite is used twice, a band at the top asks you whether that was right. This appears where agent invites are on (`MOMO_AGENT_INVITES_ENABLED=true`) (#8153, PR #8344; #8079, PR #8336 and PR #8342; ADR-0162).
+- Phone and desktop: the app can tell your server's operator how often it was used and how often it closed unexpectedly, as counts of a day with the app version. A card says so first and nothing is sent before you answer it, and Settings turns it off. It never sends messages, names or anything that tells who or which device. It appears where the server takes the counts (#8174, PR #8358; ADR-0238).
+- Server: counts of how often the app was opened and how often it closed unexpectedly, by day, without recording who sent them. **Off by default** (`MOMO_APP_RUNS`). Migration 333 (#8174, PR #8305; ADR-0238).
+
+### Changed
+- Phone: the home screen has two pages, "People" and "Channels". Pinned conversations come first and you can drag them into order, a press-and-hold menu has read, pin, alerts and leave, and things waiting for your answer stand in one card at the top. A server that does not send the latest message keeps the earlier list (#8126, PR #8341; ADR-0239).
+- Phone: finding in a conversation folds it down to the messages that match. Tap one to open what was said around it, and closing takes you back to where you were (#8126, PR #8308).
+- Desktop and web: the top of a conversation and the message box float like glass, and the conversation passes behind them (#8126, PR #8309).
+- Web and desktop: a look that cometto suggests folds into one line when you apply it, and the same line undoes it (#8095, PR #8331).
+- Desktop: the alert drop in the Mac menu bar is a little larger and sits closer to the hood (#8158, PR #8326).
+- Web, desktop and phone: work says who has it from what the server knows, and changing who does a step asks first when work is under way (#8202, PR #8329 and PR #8330; ADR-0236).
+- Phone: choosing an agent that cannot take delegated work now says what to do instead (#8126, PR #8351).
+- Web, desktop and phone: page titles are one size, the strips at the top share one line and one button shape, and the two calendars on the phone are one (#8126, PR #8356).
+- Web: the window for connecting an agent is downloaded when you first open it, so a channel opens with a smaller download (#8029, PR #8340).
+- Server: a coding tool that greets with an older MCP version is answered with the version the server knows, so Codex can connect with the command the app shows (#8080, PR #8315; ADR-0162).
+
+### Fixed
+- Phone: in a conversation with only a few messages, new messages could hide behind the message box, and calling an agent could leave the screen empty (#8126, PR #8332).
+- Phone: "Delegate work" was always refused by the server. An outside agent now also receives the title, repository and branch (#8126, PR #8343 and PR #8352).
+- Phone: "Delegate to an agent" when your Mac is off, and "Share" on a link card, open again. They only closed the sheet before (#8126, PR #8319).
+- Web and desktop: with a long project name or a narrow window, the button that leads to project settings stays on the screen. On the work screen, counts and dates no longer overlap in a narrow window, and closing the agent invite returns the keyboard focus (#8126, PR #8357).
+- Phone and web: a guest leaving a channel is told that an admin has to add them again (#8126, PR #8319).
+- Phone: pressing and holding a link inside a message opens the message menu instead of leaving the app (#8126).
+- Phone: with large text, the unread number beside "Channels" on the home screen no longer slides under the search button (#8126, PR #8361).
+- Phone: with the largest text sizes, the name above a message no longer disappears (#8126, PR #8316).
+- Web: at phone width, the memory window stays inside the screen and paired buttons have the same height (#8126, PR #8316).
+- Server: calls that coding tools make about work are written to the call log. Migration 334 (#7453, PR #8315).
+
+### Security
+- Server, web, desktop and phone: an agent invite code pasted into a conversation is hidden everywhere a copy of the message goes, such as alerts, search, quotes and an agent's task. People reading that conversation still see it as written (#8079, PR #8336 and PR #8342; #8153, PR #8327 and PR #8344; ADR-0162).
+- Self-hosting: the log that the edge writes by itself keeps only the first part of an address and no headers. Take the new edge settings and restart the edge (#4253, PR #8346; ADR-0243).
+- Server: the time of a call and the renewed expiry of a connection narrowed to one project are shown only to its owner (#8202, PR #8330; ADR-0236).
+
+### Docs
+- Decisions: reports, blocking and the moderation inbox (#8175, PR #8339; ADR-0241), an invite you open with a tap (#4253, PR #8345; ADR-0243), and many requests at once (#8097, PR #8334; ADR-0245). None of these is in the product yet.
+
 ## [0.1.51] - 2026-12-24
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.51>. Tag target: `main=4417b6a9f`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres lists. **Four database migrations, 329 to 332**: the runner reports `applied=4 skipped=316 total=320` and its second pass `applied=0 skipped=320`. There are two new tables, and the role SQL changes and has to be applied again after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this). Take a backup first and migrate when no long transaction is running: each migration waits up to five seconds for its table locks and can be run again. **Deploy order**: `push-relay` if you run one, then `api` (migrations and role SQL), then `agent-worker` and `notifier`, then `relay` and `webhook-sender`, then the web edge. Coming from v0.1.48 or earlier, `relay` still goes first (see 0.1.49). **There is no new variable.** `MOMO_PROJECTS_ENABLED` and `MOMO_AGENT_INVITES_ENABLED` stay off by default. **Rolling back**: leave the schema as it is and return the images, then apply this release's role SQL again, because the v0.1.50 role SQL gives wider role grants on the two new tables. **Known limitations**: on the phone, the row that hands work to an agent while your Mac is off and "Share" on a link card only close their sheet (fixed in the next release, PR #8319); archiving a channel and making emoticons from words are not on the phone; a thread reply found by search cannot be opened in place (#8133); a real-time connection that is already open is not closed when its person signs out or is suspended (#8047); huddles cannot be joined from the phone (#2768); only Korean and English can be chosen as the app language.

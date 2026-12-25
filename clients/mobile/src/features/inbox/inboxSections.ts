@@ -3,6 +3,7 @@ import type {FeedItem, InboxFilter} from '@momo/core/features/inbox/model';
 import type {ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 
 import type {InboxSignalItem} from './inboxSignalModel';
+import type {ArrivalOnScreen} from './useWorkArrivals';
 
 // =============================================================================
 // 폰 인박스 P1-A 순수 모델 (#7512 IFS-2, 12-15 확정 시안 P1-A1 ~ A4 · Q2 ~ Q8).
@@ -59,15 +60,15 @@ export function inboxTabsFor(input: {
 
 /**
  * 칩 수 표시 규칙 (AC4 · Q3):
- * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인과 내가 확인할 업무의 수(`needsMe.approvals`)
+ * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인과 내가 확인할 업무(`needsMe.approvals`), 나에게 온 업무(`needsMe.arrivals`)
  * - `멘션`(`mentions`): 안 읽은 멘션 수(`needsMe.mentions`)
  * - 나머지 칩은 모두 0(숨김). 끝난 결정·팀 기억 알림·신호는 칩 수에 더하지 않는다.
  */
 export function inboxChipCount(
   tab: InboxTab,
-  needsMe: {approvals: number; mentions: number},
+  needsMe: {approvals: number; arrivals: number; mentions: number},
 ): number {
-  if (tab === 'needs-action') return Math.max(0, needsMe.approvals);
+  if (tab === 'needs-action') return Math.max(0, needsMe.approvals + needsMe.arrivals);
   if (tab === 'mentions') return Math.max(0, needsMe.mentions);
   return 0;
 }
@@ -116,6 +117,13 @@ export type InboxTodoEntry =
       row: ServerWorkConfirmation;
     }
   | {
+      /** 나에게 온 업무(#8202). 시각이 없다: 맡기거나 되돌린 때를 말하면 그 사람이 언제 일하는지가 드러난다. */
+      kind: 'work-arrival';
+      key: string;
+      settled: false;
+      stand: ArrivalOnScreen;
+    }
+  | {
       kind: 'team-memory';
       key: string;
       atMs: number;
@@ -130,6 +138,31 @@ export type InboxTodoEntry =
       signal: InboxSignalItem;
     };
 
+type TimedTodo = Exclude<InboxTodoEntry, {kind: 'work-arrival'}>;
+
+/** 묶음 머리의 수. 「받았어요」를 말하느라 남은 줄은 서버의 답에서 이미 빠졌다: 칩 · 하단 줄의 수와 어긋나지 않게 세지 않는다. */
+export const todoCountOf = (items: readonly InboxTodoEntry[]): number =>
+  items.filter(todo => todo.kind !== 'work-arrival' || !todo.stand.gone).length;
+
+/**
+ * 줄마다 그 위에 선 것들. 이 글이 달라졌으면 윗줄이 빠졌거나 끼었거나 낮아져, 그 줄의 단추가 방금 손 밑으로 왔을 수 있다(`useArmed`). 받은 것은 넣지
+ * 않는다: 받은 줄은 높이가 그대로라, 넣으면 이어서 받는 손을 까닭 없이 막는다. `receiptOf`는 답한 줄에 단추 대신 선 말이다.
+ */
+export function todosAbove(items: readonly InboxTodoEntry[], receiptOf: (id: string | undefined) => string | undefined): string[] {
+  const seen: unknown[] = [];
+  return items.map(todo => {
+    const above = JSON.stringify(seen);
+    if (todo.kind === 'work-arrival') {
+      const {row} = todo.stand;
+      seen.push([todo.key, row.projectName, row.kind === 'joined' ? null : row.title, row.kind === 'returned' ? row.reason : null]);
+    } else {
+      const id = todo.kind === 'work-confirm' ? todo.row.stepId : todo.kind === 'approval' ? todo.item.approvalId : undefined;
+      seen.push([todo.key, receiptOf(id) ?? null]);
+    }
+    return above;
+  });
+}
+
 export interface TodoPartition {
   active: InboxTodoEntry[];
   settled: InboxTodoEntry[];
@@ -138,6 +171,7 @@ export interface TodoPartition {
 /**
  * 승인 · 팀 기억 알림 · 신호를 하나의 「처리할 일」 묶음으로 합치고
  * `지금 할 일`(`active`)과 `끝난 일`(`settled`)로 나눈다(AC3 · 중복 0개).
+ * 나에게 온 업무에는 시각이 없어서, 새것부터 선 줄들 다음에 받은 차례대로 선다(#8202).
  */
 export function partitionTodoItems(input: {
   approvals: readonly FeedItem[];
@@ -145,6 +179,7 @@ export function partitionTodoItems(input: {
   teamMemoryNotices: readonly TeamMemoryAdminNotice[];
   signals: readonly InboxSignalItem[];
   confirmations?: readonly ServerWorkConfirmation[];
+  arrivals?: readonly ArrivalOnScreen[];
   /**
    * 「전체」 탭(P1-A2)은 읽은 팀 기억 알림도 알림 묶음에 남겨 둔다(기존 `all` 조건).
    * 「처리할 일」 칩(P1-A4)은 읽은 알림을 「끝난 일」로 분리한다.
@@ -152,10 +187,10 @@ export function partitionTodoItems(input: {
   splitReadTeamMemoryAsDone: boolean;
 }): TodoPartition {
   const seen = new Set<string>();
-  const active: InboxTodoEntry[] = [];
-  const settled: InboxTodoEntry[] = [];
+  const active: TimedTodo[] = [];
+  const settled: TimedTodo[] = [];
 
-  const pushUnique = (entry: InboxTodoEntry) => {
+  const pushUnique = (entry: TimedTodo) => {
     if (seen.has(entry.key)) return;
     seen.add(entry.key);
     if (entry.settled) {
@@ -205,7 +240,22 @@ export function partitionTodoItems(input: {
   active.sort((a, b) => b.atMs - a.atMs);
   settled.sort((a, b) => b.atMs - a.atMs);
 
-  return {active, settled};
+  const arrivals = (input.arrivals ?? []).map(stand => ({kind: 'work-arrival' as const, key: `work-arrival:${stand.key}`, settled: false as const, stand}));
+  return {active: [...active, ...arrivals], settled};
+}
+
+/**
+ * 답하는 동안의 차례(#8202): 물음을 열 때 서 있던 줄은 그 자리에 두고, 그 뒤에 온 줄은 아래에 선다. 새 줄이 위에 끼면 답하던 줄이
+ * 「전체」의 셋 밖으로 밀려 쓰던 글과 함께 사라지거나, 단추가 자판과 아래 막대 뒤로 밀린다.
+ */
+export function keepPlaces(
+  active: readonly InboxTodoEntry[],
+  places: readonly string[] | null,
+): readonly InboxTodoEntry[] {
+  if (places === null) return active;
+  const at = new Map(places.map((key, index) => [key, index]));
+  const place = ({key}: InboxTodoEntry) => at.get(key) ?? places.length;
+  return [...active].sort((a, b) => place(a) - place(b));
 }
 
 /** 로컬 달력 기준 오늘 자정(00:00:00.000)의 epoch ms. */

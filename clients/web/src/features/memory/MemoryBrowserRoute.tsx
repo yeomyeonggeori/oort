@@ -202,7 +202,7 @@ export function MemoryBrowserRoute() {
         <div className="flex w-full items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <SidebarDrawerToggle />
-            <h1 className="text-body font-semibold">{formatMessage("memory.browser.title")}</h1>
+            <h1 className="text-title font-semibold">{formatMessage("memory.browser.title")}</h1>
           </div>
           <TryOnHeadSlot className="ms-auto" />
           <Button

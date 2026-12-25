@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type FocusEvent } from "react";
 import type { AppearanceCardId } from "@momo/core/design/customizeMap";
 import { useFormatMessage } from "../../i18n/useFormatMessage";
 import { FontFamilyRows } from "./FontFamilyRows";
+import { AppIconCard } from "./appearance/AppIconCard";
 import { AppearanceJumpBar } from "./appearance/AppearanceJumpBar";
 import {
   APPEARANCE_JUMP_ITEMS,
@@ -16,6 +17,7 @@ import { MyThemesCard } from "./appearance/MyThemesCard";
 import { SIDEBAR_COLOR_ROW_OPEN } from "./appearance/SidebarColorRow";
 import { ThisSettingCard } from "./appearance/ThisSettingCard";
 import { ThemeCard } from "./appearance/ThemeCard";
+import { useAppIconCardOpen } from "./appearance/useAppIconCardOpen";
 import { WALLPAPER_ROW_OPEN } from "./appearance/WallpaperRow";
 import { SettingsSection } from "./shell/SettingsSection";
 
@@ -28,16 +30,21 @@ import { SettingsSection } from "./shell/SettingsSection";
 // 소유 이슈가 열기 전까지 아무것도 그리지 않는다.
 //
 // 글꼴(#3774 · #6603)은 시스템 서체가 기본이고 설치된 글꼴 목록에서 고른다(FontFamilyRows).
-// 카드 순서는 이 세팅 → 색상 → (배경) → 글꼴 → 대화 표시 → 부품 모양 → (내 테마)다.
+// 카드 순서는 이 세팅 → (앱 아이콘) → 색상 → (배경) → 글꼴 → 대화 표시 → 부품 모양 → (내 테마)다.
+// 「앱 아이콘」(#8158)은 맥 앱에서만, 창이 폰 폭이 아닐 때만 선다. 그 밖에서는 건너뛰기 줄에도 자리가 없다.
 // =============================================================================
 
 export function AppearanceSection() {
   const formatMessage = useFormatMessage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const backdropOpen = WALLPAPER_ROW_OPEN || SIDEBAR_COLOR_ROW_OPEN;
+  const appIconOpen = useAppIconCardOpen();
   const items = useMemo(
-    () => APPEARANCE_JUMP_ITEMS.filter((item) => (item.id === "backdrop" ? backdropOpen : true)),
-    [backdropOpen]
+    () =>
+      APPEARANCE_JUMP_ITEMS.filter((item) =>
+        item.id === "backdrop" ? backdropOpen : item.id === "appIcon" ? appIconOpen : true
+      ),
+    [backdropOpen, appIconOpen]
   );
   const [active, setActive] = useState<AppearanceCardId>(() => items[0]?.id ?? "color");
 
@@ -64,6 +71,7 @@ export function AppearanceSection() {
     <div ref={containerRef} onFocusCapture={handleFocusCapture} className="flex min-w-0 flex-col gap-8">
       <AppearanceJumpBar items={items} active={active} onJump={jumpTo} />
       <ThisSettingCard />
+      {appIconOpen ? <AppIconCard /> : null}
       <ThemeCard />
       <BackdropCard />
       <SettingsSection

@@ -32,7 +32,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
-import {CONV} from './convDesign';
+import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
 import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
 import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../../design/HuddleChip';
@@ -613,13 +613,7 @@ const buildStyles = (color: Palette) =>
       ...StyleSheet.absoluteFill,
       experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop}, transparent)`,
     },
-    row: {
-      minHeight: CONV.headHeight,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: CONV.headGap,
-      paddingHorizontal: CONV.headPadX,
-    },
+    row: headRow,
     circle: {
       width: CONV.circle,
       height: CONV.circle,

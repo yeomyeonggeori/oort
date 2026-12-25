@@ -59,6 +59,8 @@ export function AttachmentTray({
   drafts,
   pickerIssue,
   rejected = 0,
+  reading = 0,
+  pasteNotice = null,
   onRemove,
   onRetry,
   onClear,
@@ -67,6 +69,10 @@ export function AttachmentTray({
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
   rejected?: number;
+  /** 붙였지만 아직 파일로 쓰이고 있는 그림 수(#6589). 그만큼 자리가 먼저 선다. */
+  reading?: number;
+  /** 입력창 붙여넣기가 오프라인 등으로 거절됐을 때의 까닭 한 줄(#6589, 시안 9 V4-7). */
+  pasteNotice?: string | null;
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
   onClear: () => void;
@@ -74,7 +80,8 @@ export function AttachmentTray({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const blockedKey = sendBlockKey(drafts);
+  const blockedKey =
+    sendBlockKey(drafts) ?? (reading > 0 ? ATTACH_COPY.sendBlocked : null);
   const blocked = blockedKey === null ? null : formatMessage(blockedKey);
   const blockReason = sendBlockReason(drafts);
   // 파일·실패 칩은 가로 줄 안에서도 **줄 폭 하나**를 쓴다(이름·상태 문장이 좁은 칸에서 네 줄로 접히지 않게). 줄 폭 = 창 − 알약의 바깥 여백(도크 가장자리) − 안쪽 좌우 `inset`. 다음 칩은 오른쪽에서 비쳐 민다.
@@ -131,7 +138,24 @@ export function AttachmentTray({
     );
   }, [formatMessage, rejected]);
 
-  if (drafts.length === 0 && pickerIssue === null && rejected === 0) return null;
+  // 오프라인 붙여넣기 거절 까닭도 같은 채널로 말한다(#6589, 시안 9 V4-7).
+  const announcedPasteNotice = useRef<string | null>(null);
+  useEffect(() => {
+    if (pasteNotice === announcedPasteNotice.current) return;
+    announcedPasteNotice.current = pasteNotice;
+    if (pasteNotice === null) return;
+    AccessibilityInfo.announceForAccessibility(pasteNotice);
+  }, [pasteNotice]);
+
+  if (
+    drafts.length === 0 &&
+    reading === 0 &&
+    pickerIssue === null &&
+    rejected === 0 &&
+    pasteNotice === null
+  ) {
+    return null;
+  }
 
   const pickerReason =
     pickerIssue === null ? null : formatMessage(uploadIssueKey(pickerIssue));
@@ -143,7 +167,7 @@ export function AttachmentTray({
     <View
       style={[styles.root, {paddingHorizontal: inset}]}
       testID="attachment-tray">
-      {drafts.length > 0 ? (
+      {drafts.length > 0 || reading > 0 ? (
         <>
           {/* 머리글은 없다 (#3820): 입력창 안의 칩은 목록 이름 없이도 첨부로 읽힌다.
               「모두 지우기」는 칩이 많을 때만 선다. */}
@@ -178,6 +202,9 @@ export function AttachmentTray({
                 onRemove={onRemove}
                 onRetry={onRetry}
               />
+            ))}
+            {Array.from({length: reading}, (_, index) => (
+              <ReadingTile key={`reading-${index}`} spoken={index === 0} />
             ))}
           </ScrollView>
           {/* 보낼 수 없는 까닭이 있을 때만 선다(알약 안이라 빈 줄을 늘 잡아 두면 글 줄 위가 휑하다). */}
@@ -237,6 +264,41 @@ export function AttachmentTray({
           </Text>
         </View>
       ) : null}
+      {pasteNotice !== null ? (
+        <View style={styles.pickerNotice} testID="attachment-paste-notice">
+          <Text
+            style={[styles.pickerReason, styles.pickerWarning]}
+            lineBreakStrategyIOS="hangul-word">
+            {pasteNotice}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 붙인 그림이 파일로 쓰이는 동안의 자리(#6589). 썸네일과 같은 크기 · 같은 진행 막대라 그림이 들어와도 줄이 밀리지 않는다.
+ * 여러 자리가 서도 낭독은 첫 자리 하나가 한다.
+ */
+function ReadingTile({spoken}: {spoken: boolean}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  return (
+    <View
+      accessible={spoken}
+      accessibilityElementsHidden={!spoken}
+      importantForAccessibility={spoken ? 'yes' : 'no-hide-descendants'}
+      accessibilityRole={spoken ? 'progressbar' : undefined}
+      accessibilityLabel={spoken ? formatMessage(ATTACH_COPY.uploading) : undefined}
+      style={styles.thumbChip}
+      testID="attachment-reading"
+    >
+      <View style={styles.progressSlot}>
+        <View style={styles.progressTrack}>
+          <View style={styles.progressIndeterminate} />
+        </View>
+      </View>
     </View>
   );
 }

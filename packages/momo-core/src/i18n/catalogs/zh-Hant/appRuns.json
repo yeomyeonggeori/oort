@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "應用程式會傳送當機次數",
+  "appRuns.notice.who": "連同使用次數，只會傳給你所登入伺服器的營運者。",
+  "appRuns.notice.not": "不會傳送訊息內容或姓名。",
+  "appRuns.notice.off": "關閉",
+  "appRuns.notice.ok": "知道了",
+  "appRuns.notice.offDone": "不會傳送",
+  "appRuns.setting.title": "傳送應用程式當機次數",
+  "appRuns.setting.on": "不會傳送訊息內容或姓名",
+  "appRuns.setting.off": "已傳送的次數無法辨認屬於誰，因此無法刪除",
+  "appRuns.setting.notTaken": "此伺服器不接收"
+}

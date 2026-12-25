@@ -146,8 +146,6 @@ it('limits raw queries to existing callers', () => {
     'features/work/jobs/useWorkJobs.ts useWorkJobsList.useInfiniteQuery',
     'features/work/queries.ts useWorkSessionEvents.useQuery',
     'features/work/teamBoard/useTeamBoard.ts useTeamBoardList.useInfiniteQuery useTeamBoardItem.useQuery',
-    'features/workItemDetail/useWorkItemDetail.ts useWorkItem.useQuery useWorkItemEvents.useQuery',
-    'features/workItems/useWorkItems.ts useWorkItemsGroup.useInfiniteQuery',
     'shell/AskMacSheet.tsx SheetBody.useQuery',
   ]);
 });

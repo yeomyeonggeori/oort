@@ -18,6 +18,8 @@
 //   pane signals  harness hooks -> app-only Unix socket -> the pane's channel (#2776)
 //   work host     this Mac as a work host (momo-workd sidecar) -> commands (#2778)
 //   device key    Secure Enclave P-256 signing key, the R2 root (#3025)
+//   app icon      the icon worn while the app runs, chosen on this Mac -> commands (#8158)
+//   app runs      how often the app is used and goes down, counts of a day -> commands (#8174)
 //
 // Everything above is exposed to the web bundle as plain app commands and two
 // events; the contract is documented in `clients/desktop/README.md` and consumed
@@ -32,6 +34,15 @@
 // `capabilities/agent-port.json` grants; `main.rs` also runs the helper.
 #[cfg(desktop)]
 pub mod agent_port;
+// The app icon chosen on this Mac, and the Dock's picture after an update (#8158, ADR-0240 D5). Reachable only
+// through the three `app_icon_*` commands, which only `capabilities/app-icon.json` grants.
+#[cfg(desktop)]
+mod app_icon;
+// How often this Mac app is used and how often it goes down (#8174, ADR-0238 D2): counts of a day, in one file.
+// Reachable only through the eight `app_runs_*` commands, which only `capabilities/app-runs.json` grants.
+#[cfg(desktop)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod app_runs;
 // Assisted Claude Code personal MCP connection install (#7459, ADR-0190 D3-j / D3-k).
 // Separate 2-command allowlist and disjoint store (`dev-mcp-me/`), granted only by
 // `capabilities/dev-mcp-install.json` to local `main` on macOS.
@@ -232,13 +243,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(updater::UpdaterState::default())
         .manage(tray::TrayState::default())
+        .manage(app_icon::AppIcon::default())
         .manage(pty::PtyState::default())
         .manage(work_host::WorkHostState::default())
         .manage(device_key::DeviceKeyState::default())
         .manage(rotation_hold::RotationHold::default())
         .manage(session_refresh::SessionShell::default())
         .manage(dev_mcp_install::DevMcpInstallState::default())
+        .manage(app_runs::AppRuns::default())
         .on_window_event(main_window::on_window_event)
+        .on_window_event(app_runs::on_window_event)
         .invoke_handler(tauri::generate_handler![
             locale::locale_preference_read,
             locale::locale_preference_write,
@@ -257,6 +271,17 @@ pub fn run() {
             window_vibrancy::window_vibrancy_set,
             window_vibrancy::app_theme_set,
             installed_fonts::installed_fonts_list,
+            app_icon::app_icon_read,
+            app_icon::app_icon_set,
+            app_icon::app_icon_undo,
+            app_runs::app_runs_switch,
+            app_runs::app_runs_set_on,
+            app_runs::app_runs_open_server,
+            app_runs::app_runs_forget_server,
+            app_runs::app_runs_drop_unsent,
+            app_runs::app_runs_unsent,
+            app_runs::app_runs_seal,
+            app_runs::app_runs_keep_pending,
             keychain::keychain_available,
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,
@@ -325,6 +350,10 @@ pub fn run() {
             device_key::device_key_sign_rebind,
             device_key::device_key_reset_signature_requirement,
         ]);
+
+    // The page's web process died: count it and load the page again (#8174).
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(app_runs::on_page_lost);
 
     // A (re)loaded main page cannot reach the sessions the previous page
     // opened (their channels died with it), so they end here (#2824 M3).
@@ -409,6 +438,14 @@ pub fn run() {
             Ok(())
         })
         .build(context())
+        .inspect(|_app| {
+            // The chosen icon goes on before any window is made (#8158).
+            #[cfg(target_os = "macos")]
+            app_icon::start(_app.handle());
+            // Before any window is made (#8174).
+            #[cfg(desktop)]
+            app_runs::start(_app.handle());
+        })
         .expect("error while building momo desktop shell")
         .run(|_app, _event| {
             // A click on the Dock icon while the window is put away (or minimized) brings it back (#5196).
@@ -426,6 +463,8 @@ pub fn run() {
             // vetoed, the former is the last event before the process ends.
             #[cfg(desktop)]
             if let tauri::RunEvent::Exit = _event {
+                // First: stopping the rest takes time, and a restart hands the count to the new process (#8174).
+                app_runs::finish(_app);
                 if let Some(state) = _app.try_state::<pty::PtyState>() {
                     state.0.kill_all();
                     if let Some(path) = state.0.hook_socket() {

@@ -32,6 +32,8 @@ export const messageKeys = [
   "mobile.convSearch.clearInput",
   "mobile.convSearch.close",
   "mobile.convSearch.continueSearch",
+  "mobile.convSearch.countSpoken",
+  "mobile.convSearch.countSpokenMore",
   "mobile.convSearch.datePickerClear",
   "mobile.convSearch.datePickerClose",
   "mobile.convSearch.datePickerNextMonth",
@@ -47,19 +49,16 @@ export const messageKeys = [
   "mobile.convSearch.dateRangeToggle",
   "mobile.convSearch.dayYesterday",
   "mobile.convSearch.emptyDetail",
-  "mobile.convSearch.emptyFilterGuide",
   "mobile.convSearch.emptyHeadline",
-  "mobile.convSearch.emptyQueryGuide",
   "mobile.convSearch.errorDetail",
   "mobile.convSearch.errorHeadline",
   "mobile.convSearch.filterDate",
-  "mobile.convSearch.filterDateActive",
   "mobile.convSearch.filterPerson",
-  "mobile.convSearch.filterPersonActive",
   "mobile.convSearch.idleHint",
   "mobile.convSearch.more",
   "mobile.convSearch.moreLoading",
   "mobile.convSearch.noMatches",
+  "mobile.convSearch.offline",
   "mobile.convSearch.open",
   "mobile.convSearch.personPickerAll",
   "mobile.convSearch.personPickerClose",
@@ -67,8 +66,7 @@ export const messageKeys = [
   "mobile.convSearch.personPickerTitle",
   "mobile.convSearch.placeholderChannel",
   "mobile.convSearch.placeholderDm",
-  "mobile.convSearch.position",
-  "mobile.convSearch.positionMore",
+  "mobile.convSearch.placeholderTerm",
   "mobile.convSearch.positionSpoken",
   "mobile.convSearch.positionSpokenMore",
   "mobile.convSearch.recentClear",
@@ -123,7 +121,6 @@ export const messageKeys = [
   "mobile.fileCard.shareNamed",
   "mobile.fileCard.sharing",
   "mobile.home.agents",
-  "mobile.home.allChannels",
   "mobile.home.cancelAsk",
   "mobile.home.cancelBusy",
   "mobile.home.cancelDetail",
@@ -144,26 +141,22 @@ export const messageKeys = [
   "mobile.home.emptyUnread",
   "mobile.home.failed",
   "mobile.home.filterCount",
-  "mobile.home.filterGroup",
   "mobile.home.index",
+  "mobile.home.more",
+  "mobile.home.moveDown",
+  "mobile.home.movedTo",
+  "mobile.home.moveUp",
+  "mobile.home.myWork",
   "mobile.home.newPosts",
   "mobile.home.open",
-  "mobile.home.peekEmpty",
-  "mobile.home.peekFailed",
   "mobile.home.people",
   "mobile.home.pin",
-  "mobile.home.pins",
   "mobile.home.pinsFull",
-  "mobile.home.read",
-  "mobile.home.showAll",
-  "mobile.home.titleUnread",
-  "mobile.home.titleUnreadAgents",
-  "mobile.home.titleUnreadChannels",
-  "mobile.home.titleUnreadPeople",
+  "mobile.home.toRead",
+  "mobile.home.toUnread",
   "mobile.home.undo",
   "mobile.home.unpin",
   "mobile.home.unread",
-  "mobile.home.waiting",
   "mobile.home.working",
   "mobile.home.yesterday",
   "mobile.huddleBand.alone",
@@ -326,6 +319,12 @@ export const argumentSpecs = {
   "mobile.convSearch.clearInput": {},
   "mobile.convSearch.close": {},
   "mobile.convSearch.continueSearch": {},
+  "mobile.convSearch.countSpoken": {
+    "count": "number"
+  },
+  "mobile.convSearch.countSpokenMore": {
+    "count": "number"
+  },
   "mobile.convSearch.datePickerClear": {},
   "mobile.convSearch.datePickerClose": {},
   "mobile.convSearch.datePickerNextMonth": {},
@@ -341,27 +340,18 @@ export const argumentSpecs = {
   "mobile.convSearch.dateRangeToggle": {},
   "mobile.convSearch.dayYesterday": {},
   "mobile.convSearch.emptyDetail": {},
-  "mobile.convSearch.emptyFilterGuide": {
-    "filters": "string"
-  },
   "mobile.convSearch.emptyHeadline": {
     "query": "string"
   },
-  "mobile.convSearch.emptyQueryGuide": {},
   "mobile.convSearch.errorDetail": {},
   "mobile.convSearch.errorHeadline": {},
   "mobile.convSearch.filterDate": {},
-  "mobile.convSearch.filterDateActive": {
-    "date": "string"
-  },
   "mobile.convSearch.filterPerson": {},
-  "mobile.convSearch.filterPersonActive": {
-    "name": "string"
-  },
   "mobile.convSearch.idleHint": {},
   "mobile.convSearch.more": {},
   "mobile.convSearch.moreLoading": {},
   "mobile.convSearch.noMatches": {},
+  "mobile.convSearch.offline": {},
   "mobile.convSearch.open": {},
   "mobile.convSearch.personPickerAll": {},
   "mobile.convSearch.personPickerClose": {},
@@ -369,14 +359,7 @@ export const argumentSpecs = {
   "mobile.convSearch.personPickerTitle": {},
   "mobile.convSearch.placeholderChannel": {},
   "mobile.convSearch.placeholderDm": {},
-  "mobile.convSearch.position": {
-    "index": "string",
-    "total": "string"
-  },
-  "mobile.convSearch.positionMore": {
-    "index": "string",
-    "total": "string"
-  },
+  "mobile.convSearch.placeholderTerm": {},
   "mobile.convSearch.positionSpoken": {
     "index": "string",
     "total": "string"
@@ -478,9 +461,6 @@ export const argumentSpecs = {
   },
   "mobile.fileCard.sharing": {},
   "mobile.home.agents": {},
-  "mobile.home.allChannels": {
-    "count": "number"
-  },
   "mobile.home.cancelAsk": {},
   "mobile.home.cancelBusy": {},
   "mobile.home.cancelDetail": {},
@@ -504,30 +484,28 @@ export const argumentSpecs = {
     "count": "number",
     "label": "string"
   },
-  "mobile.home.filterGroup": {},
   "mobile.home.index": {},
+  "mobile.home.more": {
+    "count": "number"
+  },
+  "mobile.home.moveDown": {},
+  "mobile.home.movedTo": {
+    "place": "number"
+  },
+  "mobile.home.moveUp": {},
+  "mobile.home.myWork": {},
   "mobile.home.newPosts": {
     "count": "number"
   },
   "mobile.home.open": {},
-  "mobile.home.peekEmpty": {},
-  "mobile.home.peekFailed": {},
   "mobile.home.people": {},
   "mobile.home.pin": {},
-  "mobile.home.pins": {},
   "mobile.home.pinsFull": {},
-  "mobile.home.read": {},
-  "mobile.home.showAll": {},
-  "mobile.home.titleUnread": {},
-  "mobile.home.titleUnreadAgents": {},
-  "mobile.home.titleUnreadChannels": {},
-  "mobile.home.titleUnreadPeople": {},
+  "mobile.home.toRead": {},
+  "mobile.home.toUnread": {},
   "mobile.home.undo": {},
   "mobile.home.unpin": {},
   "mobile.home.unread": {},
-  "mobile.home.waiting": {
-    "count": "number"
-  },
   "mobile.home.working": {
     "name": "string"
   },
@@ -741,6 +719,8 @@ export interface MessageArgs {
   "mobile.convSearch.clearInput": Record<string, never>;
   "mobile.convSearch.close": Record<string, never>;
   "mobile.convSearch.continueSearch": Record<string, never>;
+  "mobile.convSearch.countSpoken": { count: number };
+  "mobile.convSearch.countSpokenMore": { count: number };
   "mobile.convSearch.datePickerClear": Record<string, never>;
   "mobile.convSearch.datePickerClose": Record<string, never>;
   "mobile.convSearch.datePickerNextMonth": Record<string, never>;
@@ -756,19 +736,16 @@ export interface MessageArgs {
   "mobile.convSearch.dateRangeToggle": Record<string, never>;
   "mobile.convSearch.dayYesterday": Record<string, never>;
   "mobile.convSearch.emptyDetail": Record<string, never>;
-  "mobile.convSearch.emptyFilterGuide": { filters: string };
   "mobile.convSearch.emptyHeadline": { query: string };
-  "mobile.convSearch.emptyQueryGuide": Record<string, never>;
   "mobile.convSearch.errorDetail": Record<string, never>;
   "mobile.convSearch.errorHeadline": Record<string, never>;
   "mobile.convSearch.filterDate": Record<string, never>;
-  "mobile.convSearch.filterDateActive": { date: string };
   "mobile.convSearch.filterPerson": Record<string, never>;
-  "mobile.convSearch.filterPersonActive": { name: string };
   "mobile.convSearch.idleHint": Record<string, never>;
   "mobile.convSearch.more": Record<string, never>;
   "mobile.convSearch.moreLoading": Record<string, never>;
   "mobile.convSearch.noMatches": Record<string, never>;
+  "mobile.convSearch.offline": Record<string, never>;
   "mobile.convSearch.open": Record<string, never>;
   "mobile.convSearch.personPickerAll": Record<string, never>;
   "mobile.convSearch.personPickerClose": Record<string, never>;
@@ -776,8 +753,7 @@ export interface MessageArgs {
   "mobile.convSearch.personPickerTitle": Record<string, never>;
   "mobile.convSearch.placeholderChannel": Record<string, never>;
   "mobile.convSearch.placeholderDm": Record<string, never>;
-  "mobile.convSearch.position": { index: string; total: string };
-  "mobile.convSearch.positionMore": { index: string; total: string };
+  "mobile.convSearch.placeholderTerm": Record<string, never>;
   "mobile.convSearch.positionSpoken": { index: string; total: string };
   "mobile.convSearch.positionSpokenMore": { index: string; total: string };
   "mobile.convSearch.recentClear": Record<string, never>;
@@ -832,7 +808,6 @@ export interface MessageArgs {
   "mobile.fileCard.shareNamed": { name: string };
   "mobile.fileCard.sharing": Record<string, never>;
   "mobile.home.agents": Record<string, never>;
-  "mobile.home.allChannels": { count: number };
   "mobile.home.cancelAsk": Record<string, never>;
   "mobile.home.cancelBusy": Record<string, never>;
   "mobile.home.cancelDetail": Record<string, never>;
@@ -853,26 +828,22 @@ export interface MessageArgs {
   "mobile.home.emptyUnread": Record<string, never>;
   "mobile.home.failed": Record<string, never>;
   "mobile.home.filterCount": { count: number; label: string };
-  "mobile.home.filterGroup": Record<string, never>;
   "mobile.home.index": Record<string, never>;
+  "mobile.home.more": { count: number };
+  "mobile.home.moveDown": Record<string, never>;
+  "mobile.home.movedTo": { place: number };
+  "mobile.home.moveUp": Record<string, never>;
+  "mobile.home.myWork": Record<string, never>;
   "mobile.home.newPosts": { count: number };
   "mobile.home.open": Record<string, never>;
-  "mobile.home.peekEmpty": Record<string, never>;
-  "mobile.home.peekFailed": Record<string, never>;
   "mobile.home.people": Record<string, never>;
   "mobile.home.pin": Record<string, never>;
-  "mobile.home.pins": Record<string, never>;
   "mobile.home.pinsFull": Record<string, never>;
-  "mobile.home.read": Record<string, never>;
-  "mobile.home.showAll": Record<string, never>;
-  "mobile.home.titleUnread": Record<string, never>;
-  "mobile.home.titleUnreadAgents": Record<string, never>;
-  "mobile.home.titleUnreadChannels": Record<string, never>;
-  "mobile.home.titleUnreadPeople": Record<string, never>;
+  "mobile.home.toRead": Record<string, never>;
+  "mobile.home.toUnread": Record<string, never>;
   "mobile.home.undo": Record<string, never>;
   "mobile.home.unpin": Record<string, never>;
   "mobile.home.unread": Record<string, never>;
-  "mobile.home.waiting": { count: number };
   "mobile.home.working": { name: string };
   "mobile.home.yesterday": Record<string, never>;
   "mobile.huddleBand.alone": { elapsed: string };

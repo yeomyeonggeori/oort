@@ -28,6 +28,7 @@
   "desktop.tray.remainApprovals": "{count, plural, one {# approval is still waiting for you} other {# approvals are still waiting for you}}",
   "desktop.tray.remainPanes": "{count, plural, one {# pane is still waiting for you} other {# panes are still waiting for you}}",
   "desktop.tray.remainBoth": "{approvals, plural, one {# approval} other {# approvals}} and {panes, plural, one {# pane} other {# panes}} are still waiting for you",
+  "desktop.tray.remainTasks": "{count, plural, one {# to-do is still waiting for you} other {# to-dos are still waiting for you}}",
   "desktop.tray.closeNotice": "Closing the window keeps oort in the menu bar, so you still get notifications",
   "desktop.notify.threadSummary": "{count, plural, one {# thread reply} other {# thread replies}}",
   "desktop.notify.workPermission": "{session}: waiting for permission to run on your Mac",

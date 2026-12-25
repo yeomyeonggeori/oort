@@ -181,7 +181,7 @@ export const ComposerExpressionSuggest = forwardRef<ExpressionSuggestHandle, Com
 
   if (shown.length === 0 && muted === null) return null;
   return (
-    <div ref={anchor} className="expression-suggest-anchor relative" data-testid={anchorTestId}>
+    <div ref={anchor} className="expression-suggest-anchor relative" data-testid={anchorTestId} data-dock-bare="">
       <div className="pointer-events-none absolute bottom-full left-0 mb-2 flex w-full flex-col items-start gap-2">
         {muted !== null && (
           <div

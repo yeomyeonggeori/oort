@@ -496,6 +496,10 @@ describe('행이 말하는 것', () => {
     expect(screen.getByLabelText(/^헤르메스, 에이전트, /)).toBeTruthy();
     // ADR-0131: an agent has a human who is accountable for it.
     expect(screen.getByText('한지후님이 관리')).toBeTruthy();
+    // 자리가 모자라면(큰 글자) 「○○님이 관리」가 다 줄어든 뒤에야 이름이 줄어든다 — 앞서는 이름이 0이 되고 이 줄만 남았다(#8126).
+    const shrink = (text: string) => (StyleSheet.flatten(screen.getByText(text).props.style) as {flexShrink?: number}).flexShrink ?? 0;
+    expect(shrink('헤르메스')).toBe(1);
+    expect(shrink('한지후님이 관리')).toBeGreaterThanOrEqual(100);
   });
 
   it('「작업 중」 행도 배지 없이 낭독에만 「에이전트」를 말한다 (#4065)', () => {

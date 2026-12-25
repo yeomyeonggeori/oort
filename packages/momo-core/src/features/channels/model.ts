@@ -2,6 +2,7 @@ import { ApiError, type Channel, type MembershipRole } from "../../lib/api";
 import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import type { MessageKey } from "../../i18n/generated/messages";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import { canBrowseChannelsNow } from "./browse";
 
 // =============================================================================
 // 채널 만들기 model (AX-1a / MOMO-614). Everything the dialog decides without
@@ -270,7 +271,8 @@ export const CHANNEL_MUTE_FAILURE_KEY =
  *
  * 「다시 들어오는 길」은 지금 있는 길만 말한다: 채널에 사람을 넣는 라우트(`add_member`)가 소유자·관리자 권한이라, 나간
  * 뒤 스스로 다시 들어올 길이 없다. 공개 채널은 「둘러보기에 보이기」가 켜졌을 때만 채널 둘러보기로 돌아오는 길이 있다
- * (ADR-0224 D4, `bodyPublicBrowse`). 꺼진 공개 채널은 비공개처럼 관리자의 추가뿐이라 그 길을 약속하지 않는다.
+ * (ADR-0224 D4, `bodyPublicBrowse`). 꺼진 공개 채널은 비공개처럼 관리자의 추가뿐이라 그 길을 약속하지 않는다. 켜져 있어도
+ * 둘러보기를 못 여는 사람(게스트, 역할을 모를 때)에게는 약속하지 않는다 — 문이 서는 판정(`canBrowseChannelsNow`)과 같은 자로 잰다.
  * 비공개 채널은 하나를 더 말한다: 마지막 멤버가 나가면 서버가 같은 tx 에서 채널을 보관하고(`archived: true`), 보관된
  * 채널에는 아무도 다시 넣을 수 없다(`add_member` 404, 2026-11-14 실측).
  */
@@ -278,12 +280,13 @@ export type ChannelLeaveConfirmBodyKey = Extract<MessageKey, `timeline.channelLe
 
 export function channelLeaveConfirmBodyKey(
   kind: Channel["kind"] | undefined,
-  browseListed?: boolean
+  browseListed: boolean | undefined,
+  selfRole: MembershipRole | undefined
 ): ChannelLeaveConfirmBodyKey {
   if (kind === "private") return "timeline.channelLeave.bodyPrivate";
   // 「둘러보기에 보이기」가 켜진 공개 채널만 둘러보기로 돌아온다(ADR-0224 「#5778과 맞물리는 곳」). 꺼졌거나 표시를
   // 모르면(옛 서버) 관리자의 추가가 유일한 길이라 지금 문장 그대로다.
-  return kind === "public" && browseListed === true
+  return kind === "public" && browseListed === true && canBrowseChannelsNow(true, selfRole)
     ? "timeline.channelLeave.bodyPublicBrowse"
     : "timeline.channelLeave.bodyPublic";
 }

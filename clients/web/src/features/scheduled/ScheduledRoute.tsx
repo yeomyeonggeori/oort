@@ -295,7 +295,7 @@ export function ScheduledRoute() {
             ref={headingRef}
             tabIndex={-1}
             data-testid="scheduled-heading"
-            className="text-body font-semibold focus-visible:focus-ring"
+            className="text-title font-semibold focus-visible:focus-ring"
           >
             {formatMessage(SCHEDULED_COPY.list.title)}
           </h1>

@@ -1657,7 +1657,7 @@ mod icon_tests {
     /// The color icons are the face itself with colors changed, nothing drawn: the alpha channel is
     /// byte for byte the plain face's (so no dot, nothing added, nothing lost), the fully covered pixels
     /// carry exactly two colors (the face's and the ball's), and the ball's color is only inside the
-    /// ball's disc (24 grid: center (21.3333, 4), radius 1.9) while the face's never is. Only fully covered
+    /// ball's disc (24 grid: center (21, 4.3333), radius 2.3333) while the face's never is. Only fully covered
     /// pixels are judged by color: the edge pixels' RGB is rounded by the renderer.
     #[test]
     fn the_color_icons_are_the_faces_shape_with_only_the_ball_orange() {
@@ -1681,7 +1681,7 @@ mod icon_tests {
                 assert_eq!(p[3], c[3], "{name}: alpha differs at pixel {i}");
             }
             let scale = side as f64 / 24.0;
-            let (cx, cy, r) = (21.3333 * scale, 4.0 * scale, 1.9 * scale);
+            let (cx, cy, r) = (21.0 * scale, 4.3333 * scale, 2.3333 * scale);
             let mut colors = std::collections::BTreeSet::new();
             let mut ball_pixels = 0u32;
             for (i, c) in color.iter().enumerate().filter(|(_, c)| c[3] == 255) {

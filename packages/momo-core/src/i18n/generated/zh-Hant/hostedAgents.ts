@@ -902,6 +902,18 @@ export const catalog: MessageCatalog = {
       "value": "只能邀請到在瀏覽中顯示的公開頻道。"
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "現在無法確認，請再試一次。"
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -994,6 +1006,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 加入"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "已透過邀請加入"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1105,7 +1123,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "使用 MCP 的代理"
+      "value": "使用 MCP 的代理，例如 Claude Code 或 Codex CLI"
     }
   ],
   "hostedAgents.invite.joining": [
@@ -1193,7 +1211,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 裡用一句話打個招呼。"
+      "value": " 裡用一句話打個招呼。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [

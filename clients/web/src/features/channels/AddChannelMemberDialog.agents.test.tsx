@@ -17,6 +17,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
 import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
 import { useOpenAddChannelMember, type AddChannelMemberTarget } from "./useAddChannelMember";
 
@@ -185,6 +186,8 @@ let openFn: ((target: AddChannelMemberTarget) => void) | null = null;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 연결 창은 처음 열 때 받는다(#8029). 여기서는 받아 둔 뒤의 동작을 본다.
+  await HostedAgentWizard.preload();
   ko = await koreanLocale();
   en = await createAppLocale(
     {
@@ -772,6 +775,28 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     const testing = document.querySelector<HTMLElement>('[data-testid="agent-guide-testing"]')!;
     expect(testing.querySelectorAll("button")).toHaveLength(0);
     expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')?.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
+
+  it("#8126: 이 창에서 이어 연 안내를 닫으면 처음 연 단추로 돌아간다", async () => {
+    await mount();
+    const opener = document.createElement("button");
+    host!.append(opener);
+    opener.focus();
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="quick-add-connect-other"], [data-testid="quick-add-empty-connect"]')!.click();
+    });
+    await flush();
+    const guide = document.querySelector<HTMLElement>('[data-testid="agent-connect-guide-dialog"]')!;
+    await act(async () => {
+      guide.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="agent-connect-guide-dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 
   it("#8037: 일반 멤버는 안내에서 연결을 시작할 수 없고 까닭을 읽으며, 눌러도 만들기 요청은 0회다", async () => {

@@ -110,6 +110,7 @@ import {
   ReleaseNotesSettingRow,
   ReleaseNotesSettingsPage,
 } from '../releaseNotes/ReleaseNotesPage';
+import {AppRunsSettingRow} from '../appRuns/AppRunsSettingRow';
 import {ExpressionSuggestSettingRow} from './ExpressionSuggestSetting';
 import {LinkPreviewSettingRow, LinkPreviewSettingsPage} from './LinkPreviewSettings';
 import {TEAM_AI_HELPER_PAGE} from '@momo/core/features/settings/teamAiStageModel';
@@ -1062,6 +1063,7 @@ export function SettingsContent({
           onPress={copyDiagnostics}
           testID="settings-copy-connection-log"
         />
+        <AppRunsSettingRow workspaceId={workspaceId} />
       </GroupCard>
 
       {/* ⑨ 계정 — 마지막, 위험 행. 확인을 한 번 거친다. */}

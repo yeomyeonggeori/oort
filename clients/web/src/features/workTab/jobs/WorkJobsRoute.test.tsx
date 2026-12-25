@@ -84,7 +84,7 @@ beforeAll(async () => {
   koLocale = await koreanLocale();
 });
 
-function mount(entry = "/work"): ReactNode {
+function mount(entry = "/work", besideProjects = false): ReactNode {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <LocaleProvider locale={koLocale}>
@@ -93,7 +93,7 @@ function mount(entry = "/work"): ReactNode {
           <MemoryRouter initialEntries={[entry]}>
             <Probe />
             <Routes>
-              <Route path="/work" element={<WorkJobsRoute />} />
+              <Route path="/work" element={<WorkJobsRoute besideProjects={besideProjects} />} />
               <Route path="/c/:id" element={<div data-testid="channel-page" />} />
               <Route path="/" element={<div data-testid="home" />} />
             </Routes>
@@ -160,6 +160,25 @@ afterEach(() => {
   vi.restoreAllMocks();
   cleanup();
   resetEscapeLayers();
+});
+
+describe("제목과 돌아가는 길 (#8202)", () => {
+  const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+  const back = () => screen.queryByRole("button", { name: "업무로 돌아가기" });
+
+  it("「업무」가 프로젝트 화면인 공간에서는 「채널 업무」이고, 돌아가는 단추가 「업무」로 데려간다", async () => {
+    serve({ mine: [], team: [] });
+    render(mount("/work?who=mine", true));
+    expect(title()).toBe("채널 업무");
+    fireEvent.click(back()!);
+    await waitFor(() => expect(seen.search).toBe(""));
+  });
+
+  it("이 화면이 그 사람의 「업무」면(기능이 꺼진 서버 · 게스트) 제목도 「업무」이고 돌아갈 곳이 없다", () => {
+    serve({ mine: [], team: [] });
+    render(mount("/work?who=mine"));
+    expect([title(), back()]).toEqual(["업무", null]);
+  });
 });
 
 describe("「작업」 한 화면: 필터 (ADR-0202 D2)", () => {

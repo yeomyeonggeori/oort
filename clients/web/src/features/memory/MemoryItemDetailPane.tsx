@@ -498,8 +498,6 @@ export function MemoryItemDetailPane({
             <Button
               type="button"
               variant="destructive"
-              size="sm"
-              className="tap-target"
               aria-busy={forget.isPending || undefined}
               onClick={confirmForget}
               data-testid="memory-forget-confirm"

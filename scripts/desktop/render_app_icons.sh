@@ -6,6 +6,8 @@
 #
 # 원본: docs/brand/cometto/app-icon/cometto.png — owner가 고른 코메토 얼굴(1024, 투명 배경). sha256을 아래에 고정한다.
 # 밤하늘 바탕과 별은 그림이 아니라 이 스크립트의 값이다(SKY · STARS).
+# 원본(고를 수 있는 아이콘): docs/brand/cometto/app-icon/choices/*.png — 밤하늘 말고 넷(1024, 가장자리까지 채운 그림).
+# 「어두운 바탕」은 그림을 따로 두지 않는다: 같은 얼굴을 단색(INK) 위에 놓는다.
 #
 # 크기마다 다르게(실제 픽셀 기준). 작아질수록 별을 줄이고 하나씩 키운다. 작은 별은 먼지로 보인다.
 #   256부터 별 여덟 · 96부터 넷 · 48부터 둘 · 그 아래는 별 없이 얼굴을 당겨 채운다
@@ -20,6 +22,8 @@
 #   - 웹: favicon-16·32는 둥근 타일, apple-touch·icon-*은 전면. maskable은 얼굴이 안전 원(지름 80%)에 들도록
 #     오른쪽 아래를 붙잡고 줄인다(몸과 꼬리가 그 두 변에서 잘리므로 가운데로 줄이면 잘린 자리가 드러난다).
 #   - 폰의 화면이 보여 주는 앱 아이콘(app-icon-notify.png: 알림 안내 38pt · 새 버전 안내 80pt)도 여기서 나온다.
+#   - 맥에서 고르는 아이콘(설정 › 모양): 셸이 독에 입히는 512 타일(icons/choices/)과 화면의 작은 그림 108(54pt의 두 배).
+#     「밤하늘」은 앱 묶음의 icon.icns 그대로라 셸 쪽 그림이 없다.
 #   - 메뉴 막대 아이콘은 render_tray_icons.sh가 맡는다.
 set -euo pipefail
 
@@ -28,11 +32,19 @@ cd "$ROOT"
 
 SRC=docs/brand/cometto/app-icon/cometto.png
 SRC_SHA256=ccba0e4d524aebf87c6572db1829ede718cc24b701301cf97084cf0a7a77d1b3
+CHOICES=docs/brand/cometto/app-icon/choices
+CHOICES_SHA256="
+light=57dce9f09d7f3dd314b1a0e22048bc80b71b799cd0f52359289e552e81670d38
+ring=145cdb44bfea329d8ec4eb10cce2621f7e2e3445f977092600b22543e4e3c2ad
+ring2=63d008b1bbed3d4b34dc396edcf50ef9adfe711e3d310c45acca96c7da9cd0d9
+clear=1d54e3f2112ec80d979cc65244f8621053ca6364c412e9e76eb2e5a183243870
+"
 
 DESKTOP=clients/desktop/src-tauri
 IOS=clients/mobile/ios/MomoMobile/Images.xcassets/AppIcon.appiconset
 PHONE=clients/mobile/src/design/brand
 WEB=clients/web/public
+WEB_CHOICES=clients/web/src/assets/brand/app-icons
 OUTPUTS="
 $DESKTOP/app-icon.png
 $DESKTOP/icons/32x32.png $DESKTOP/icons/64x64.png $DESKTOP/icons/128x128.png $DESKTOP/icons/128x128@2x.png $DESKTOP/icons/icon.png
@@ -43,6 +55,10 @@ $DESKTOP/icons/icon.icns $DESKTOP/icons/icon.ico
 $IOS/AppIcon-1024.png $IOS/AppIcon-1024-dark.png $IOS/AppIcon-1024-tinted.png
 $PHONE/app-icon-notify.png
 $WEB/favicon-16.png $WEB/favicon-32.png $WEB/apple-touch-icon.png $WEB/icon-192.png $WEB/icon-512.png $WEB/icon-maskable-512.png
+$DESKTOP/icons/choices/mac-light.png $DESKTOP/icons/choices/mac-dark.png $DESKTOP/icons/choices/mac-ring.png
+$DESKTOP/icons/choices/mac-ring2.png $DESKTOP/icons/choices/mac-clear.png
+$WEB_CHOICES/app-icon-night.png $WEB_CHOICES/app-icon-light.png $WEB_CHOICES/app-icon-dark.png
+$WEB_CHOICES/app-icon-ring.png $WEB_CHOICES/app-icon-ring2.png $WEB_CHOICES/app-icon-clear.png
 "
 
 CHECK=0
@@ -61,7 +77,8 @@ WORK=$(mktemp -d)
 trap 'rm -f "$WORK"/*; rmdir "$WORK"' EXIT
 
 # SVG 조합 → rsvg-convert → sRGB 청크 → icns/ico 묶기. 결과 파일 이름은 OUTPUTS의 파일 이름과 같다.
-python3 - "$WORK" "$SRC" "$SRC_SHA256" <<'PY'
+# shellcheck disable=SC2086
+python3 - "$WORK" "$SRC" "$SRC_SHA256" "$CHOICES" $CHOICES_SHA256 <<'PY'
 import base64
 import hashlib
 import os
@@ -70,15 +87,29 @@ import subprocess
 import sys
 import zlib
 
-work, src, src_sha256 = sys.argv[1:4]
-art = open(src, "rb").read()
-if hashlib.sha256(art).hexdigest() != src_sha256:
-    sys.exit(f"{src} 가 owner가 고른 그림이 아니에요(sha256이 달라요)")
-ART = "data:image/png;base64," + base64.b64encode(art).decode()
+work, src, src_sha256, choices_dir = sys.argv[1:5]
+
+
+def picked(path, sha256):
+    try:
+        data = open(path, "rb").read()
+    except OSError:
+        sys.exit(f"원본이 없어요: {path}")
+    if hashlib.sha256(data).hexdigest() != sha256:
+        sys.exit(f"{path} 가 owner가 고른 그림이 아니에요(sha256이 달라요)")
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+ART = picked(src, src_sha256)
+CHOICE_ART = {
+    name: picked(os.path.join(choices_dir, f"{name}.png"), sha256)
+    for name, sha256 in (pair.split("=") for pair in sys.argv[5:])
+}
 
 # 값은 모두 1024 캔버스 좌표다.
 SKY = [(0, "#0e122e"), (0.5, "#222a60"), (0.82, "#5c5096"), (1, "#d68884")]
 STAR = "#fff4dc"
+INK = "#181b24"  # 「어두운 바탕」
 STARS = {  # 가장 작은 픽셀 크기: (x, y, 반지름)
     256: [(77.6, 98, 4.5), (189.4, 196, 2.9), (281.7, 75.1, 3.6), (469.5, 50.6, 2.8),
           (106.2, 303.8, 2.8), (963.6, 351.1, 3.9), (888.4, 273.6, 2.6), (367.5, 155.2, 2.4)],
@@ -310,7 +341,16 @@ full("icon-192.png", 192)
 full("icon-512.png", 512)
 full("icon-maskable-512.png", 512, scale=MASKABLE, stars=0)
 
-# 3. macOS icon.icns (결정론적 10슬롯: 16·32 1x는 macOS/tauri 표준 is32+s8mk · il32+l8mk, 나머지는 PNG)
+# 3. 맥에서 고르는 아이콘: 셸이 독에 입히는 512 타일 + 설정 화면의 작은 그림
+BLEED = '<rect width="1024" height="1024" fill="{}"/>'
+CHOICE_BODY = {name: f'<image width="1024" height="1024" href="{art}"/>' for name, art in CHOICE_ART.items()}
+CHOICE_BODY["dark"] = BLEED.format(INK) + scene(0, sky=False)
+for name, body in CHOICE_BODY.items():
+    render(f"mac-{name}.png", 512, svg(512, (512 * MAC[0], 512 * MAC[1]), RADIUS, body))
+    render(f"app-icon-{name}.png", 108, svg(108, (0, 108), RADIUS, body))
+full("app-icon-night.png", 108, rgb=False, radius=RADIUS)
+
+# 4. macOS icon.icns (결정론적 10슬롯: 16·32 1x는 macOS/tauri 표준 is32+s8mk · il32+l8mk, 나머지는 PNG)
 # iconutil -c iconset 으로 풀 때 모든 슬롯이 원본 PNG 와 픽셀 오차 0 으로 복원된다.
 rgb16, mask16 = make_icns_rgb_mask_pair(os.path.join(work, "px-16.png"))
 rgb32, mask32 = make_icns_rgb_mask_pair(os.path.join(work, "px-32.png"))
@@ -335,7 +375,7 @@ for tag, src_name in icns_png_slots:
 with open(os.path.join(work, "icon.icns"), "wb") as f:
     f.write(struct.pack(">4sI", b"icns", 8 + len(icns_body)) + bytes(icns_body))
 
-# 4. Windows icon.ico (6층 PNG 컨테이너)
+# 5. Windows icon.ico (6층 PNG 컨테이너)
 ico_sizes = [32, 16, 24, 48, 64, 256]
 ico_blobs = [open(os.path.join(work, f"px-{sz}.png"), "rb").read() for sz in ico_sizes]
 ico_header = struct.pack("<HHH", 0, 1, len(ico_sizes))
