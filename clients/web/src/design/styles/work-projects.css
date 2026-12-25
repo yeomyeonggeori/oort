@@ -1478,7 +1478,7 @@
   .work-return {
     grid-column: 1 / -1;
   }
-  /* 넘긴 에이전트가 없으면 얼굴도 없다. 제목이 왼쪽 끝에서 시작한다. */
+  /* 누가 넘겼는지 모르면 얼굴도 없다. 제목이 왼쪽 끝에서 시작한다. */
   .work-ask:not(:has(> .member-faces)) {
     grid-template-columns: minmax(0, 1fr) auto;
   }

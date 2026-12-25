@@ -1448,12 +1448,6 @@ export const catalog: MessageCatalog = {
       "value": "중간 과정 보이기"
     }
   ],
-  "workItems.nav.menuHint": [
-    {
-      "type": 0,
-      "value": "예정 · 진행 중 · 완료로 업무를 봐요."
-    }
-  ],
   "workItems.nav.title": [
     {
       "type": 0,

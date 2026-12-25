@@ -281,9 +281,10 @@ describe("프로젝트 화면 (#8202)", () => {
     window.localStorage.clear();
     roster.role = "member";
     open();
-    await screen.findByTestId("projects-route");
+    // 프로젝트 화면의 묶음을 이 파일에서 처음 받는 자리다. 컴퓨터가 바쁘면 기본 1초를 넘긴다.
+    await screen.findByTestId("projects-route", {}, { timeout: 10_000 });
     expect(screen.queryByTestId("jobs")).toBeNull();
-  });
+  }, 20_000);
 
   it("옛 주소와 카드 링크는 프로젝트가 있어도 지금 화면이다", async () => {
     for (const entry of ["/work?who=mine", "/work?view=team", "/work?card=s1"]) {

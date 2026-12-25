@@ -1155,7 +1155,7 @@
   "settings.devAccess.projectLost": "此專案已無法使用。請重新選擇。",
   "settings.devAccess.projectsFailed": "無法載入專案。",
   "settings.devAccess.pickTool": "請選擇用於哪個工具。",
-  "settings.devAccess.projectReportHint": "可以檢視此專案的工作項，並推進、交接階段。進行期間會在工作項中留下進度。無法使用訊息。",
-  "settings.devAccess.projectAllHint": "可以檢視此專案的工作項、提出建議，並推進、交接階段。進行期間會在工作項中留下進度。無法使用訊息。",
+  "settings.devAccess.projectReportHint": "可以檢視此專案的工作項，推進階段、留下進度並交接。無法使用訊息。",
+  "settings.devAccess.projectAllHint": "可以檢視此專案的工作項、提出建議，推進階段、留下進度並交接。無法使用訊息。",
   "settings.devAccess.sayNext": "試著對工具說「處理下一個工作項」。"
 }

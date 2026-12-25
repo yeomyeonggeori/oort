@@ -1748,7 +1748,7 @@
   "settings.devAccess.projectLost": "This project is no longer available. Choose again.",
   "settings.devAccess.projectsFailed": "Couldn't load your projects.",
   "settings.devAccess.pickTool": "Choose which tool this is for.",
-  "settings.devAccess.projectReportHint": "It can view this project's work and carry its stages through. It leaves progress on the work as it goes. It can't use messages.",
-  "settings.devAccess.projectAllHint": "It can view this project's work, suggest new work and carry stages through. It leaves progress on the work as it goes. It can't use messages.",
+  "settings.devAccess.projectReportHint": "It can view this project's work, leave progress and carry its stages through. It can't use messages.",
+  "settings.devAccess.projectAllHint": "It can view this project's work, suggest new work, leave progress and carry stages through. It can't use messages.",
   "settings.devAccess.sayNext": "Tell your tool: “Do the next work item.”"
 }

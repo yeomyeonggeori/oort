@@ -426,29 +426,6 @@ export function PrimaryButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="primary" {...buttonProps} />;
 }
 
-/** A count the SERVER supplied. Never rendered from a locally derived number. */
-export function CountBadge({
-  count,
-  tone = 'unread',
-  label,
-}: {
-  count: number;
-  tone?: 'unread' | 'mention';
-  label: string;
-}): React.JSX.Element | null {
-  const styles = useStyles(buildStyles);
-  if (count <= 0) return null;
-  return (
-    <View style={[styles.badge, tone === 'mention' && styles.badgeMention]}>
-      <Text
-        style={[styles.badgeText, tone === 'mention' && styles.badgeMentionText]}
-        accessibilityLabel={label}>
-        {count > 99 ? '99+' : String(count)}
-      </Text>
-    </View>
-  );
-}
-
 export function LoadingState({
   label,
   testID,
@@ -922,17 +899,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   btnLabelSmall: {fontSize: font.label, lineHeight: line.label},
   btnLarge: {minHeight: BUTTON.largeHeight},
   btnGlyph: {width: HOME_ICON_SIZE.down, height: HOME_ICON_SIZE.down},
-  badge: {
-    minWidth: 22,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    backgroundColor: color.border,
-    alignItems: 'center',
-  },
-  badgeMention: {backgroundColor: color.warn},
-  badgeText: {fontSize: font.meta, fontWeight: '600', color: color.text},
-  badgeMentionText: {color: color.onWarn},
   stateBlock: {
     paddingHorizontal: SAFE_GUTTER,
     paddingVertical: space.xl,

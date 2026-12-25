@@ -1460,12 +1460,6 @@ export const catalog: MessageCatalog = {
       "value": "Mostrar pasos intermedios"
     }
   ],
-  "workItems.nav.menuHint": [
-    {
-      "type": 0,
-      "value": "Ve el trabajo por planificado, en curso y hecho."
-    }
-  ],
   "workItems.nav.title": [
     {
       "type": 0,

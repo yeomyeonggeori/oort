@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { workItemListFromWire, type WorkItem } from "../workItems/model";
 import { projectOfWorkFrame } from "./api";
 import { nextMilestone } from "./model";
-import { evidenceFor, handedNote, sentBackTo, workStepsFromWire } from "./steps";
+import { evidenceFor, handedBy, handedNote, sentBackTo, workStepsFromWire } from "./steps";
 import { activeWork, awaitsTaking, changedSince, confirmsNow, countWork, decisionsOf, descriptionToSend, filterWork, groupWork, HOLDER_UNREAD, pickOf, progressOf, reachOfMove, readWords, stoppedByStageChange, titleToSend, withAssignee, workOfMember, workStateOf } from "./work";
 import { nowSays } from "./words";
 
@@ -198,6 +198,20 @@ describe("프로젝트 업무 (#8202)", () => {
     const closed = { actor: "person", outcome: "returned", agentReport: false, note: {} };
     expect(handedNote(steps(open, step(3, { ...closed, reasonCode: "reviewer_changed" }), step(2)))).toMatchObject({ note: { done: "비밀번호를 옮겼어요" } });
     expect(handedNote(steps(open, step(3, closed), step(2)))).toBeNull();
+  });
+
+  it("확인을 넘긴 쪽은 쪽지가 없어도 안다: 앱에서 옮긴 사람이 먼저이고, 없으면 보고한 에이전트다", () => {
+    const step = (seq: number, extra: Record<string, unknown> = {}) => ({ id: String(seq), seq, stageId: "s", stageName: "만들기", actor: "agent", outcome: "handed_on", holderMemberId: PEER, agentReport: true, note: {}, ...extra });
+    const open = step(3, { outcome: "open", actor: "person", holderMemberId: null, agentReport: false, reviewerMemberId: ME });
+    const by = (...rows: unknown[]) => handedBy(workStepsFromWire({ steps: rows, needs: [], stageChoices: [] }), "3");
+    expect(by(open, step(2))).toBe(PEER);
+    expect(by(open, step(2, { outcome: "moved", agentReport: false, endedByMemberId: ME }))).toBe(ME);
+    expect(by(open, step(9, { actor: "person", outcome: "returned", agentReport: false, holderMemberId: null, reasonCode: "reviewer_changed" }), step(2))).toBe(PEER);
+    // 답해서 닫힌 뒤에도 넘긴 쪽은 그대로다: 답한 나도, 그 뒤에 열린 줄도 아니다.
+    const answered = step(3, { actor: "person", holderMemberId: null, agentReport: false, reviewerMemberId: ME, endedByMemberId: ME });
+    expect(by(step(4, { outcome: "open", holderMemberId: null, agentReport: false }), answered, step(2))).toBe(PEER);
+    // 읽었는데 모르는 것(null)과 아직 읽지 않은 것(undefined)은 다르다.
+    expect([by(open), by(step(2)), handedBy(undefined, "3")]).toEqual([null, undefined, undefined]);
   });
 
   it("나에게 되돌아온 업무는 인박스와 같은 셈으로 가린다: 아무도 쥐지 않은 에이전트 단계의 바로 앞을 남이 앱에서 되돌렸을 때다", () => {

@@ -187,7 +187,6 @@ export const messageKeys = [
   "workItems.log.planRevised",
   "workItems.log.runFinished",
   "workItems.log.showIntermediate",
-  "workItems.nav.menuHint",
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
@@ -639,7 +638,6 @@ export const argumentSpecs = {
     "result": "string"
   },
   "workItems.log.showIntermediate": {},
-  "workItems.nav.menuHint": {},
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
@@ -1078,7 +1076,6 @@ export interface MessageArgs {
   "workItems.log.planRevised": { agent: string; josa: string };
   "workItems.log.runFinished": { agent: string; result: string };
   "workItems.log.showIntermediate": Record<string, never>;
-  "workItems.nav.menuHint": Record<string, never>;
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;

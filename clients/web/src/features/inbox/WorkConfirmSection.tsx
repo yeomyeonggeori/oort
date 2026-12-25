@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import type { ServerWorkConfirmation } from "@momo/core/features/inbox/serverInbox";
 import { arrivalTake } from "@momo/core/features/inbox/workArrivals";
-import { evidenceFor } from "@momo/core/features/projects/steps";
+import { evidenceFor, handedBy } from "@momo/core/features/projects/steps";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
@@ -98,7 +98,9 @@ export function WorkConfirmSection({ rows, arrivals, whole, moves, directory, on
         {rows.map((row, i) => {
           const item = items[i]!;
           const note = evidence[i] ?? null;
-          const holder = note?.holderMemberId;
+          // 쪽지 없이 사람이 옮겨 온 확인에도 얼굴이 선다: 없으면 이 줄만 제목이 왼쪽으로 당겨져 아래 줄들과 어긋난다(#8126). 읽는 동안에는 자리만
+          // 비워 두고, 끝내 모를 때만 자리도 없다: 뒤늦게 선 얼굴이 제목을 옆으로 밀지 않는다.
+          const by = handedBy(steps.get(row.number), row.stepId);
           const settled = answers[i] ?? null;
           const says = formatMessage(settled === null ? "workItems.flow.yourTurn" : SETTLED_KEY[settled]);
           return (
@@ -109,7 +111,7 @@ export function WorkConfirmSection({ rows, arrivals, whole, moves, directory, on
               project={row.projectName}
               to={itemPath("", row.number)}
               pending={settled === null}
-              faces={holder ? [memberFor(directory, holder)] : []}
+              faces={by ? [memberFor(directory, by)] : by === null || unread[i] ? [] : undefined}
               words={says}
               says={says}
             >

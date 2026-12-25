@@ -2811,7 +2811,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "Elle peut voir les tâches de ce projet, en suggérer et en faire avancer les étapes. Elle note l'avancement dans la tâche au fur et à mesure. Elle ne peut pas utiliser les messages."
+      "value": "Elle peut voir les tâches de ce projet, en suggérer, y noter l'avancement et en faire progresser les étapes. Elle ne peut pas utiliser les messages."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2847,7 +2847,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "Elle peut voir les tâches de ce projet et en faire avancer les étapes. Elle note l'avancement dans la tâche au fur et à mesure. Elle ne peut pas utiliser les messages."
+      "value": "Elle peut voir les tâches de ce projet, y noter l'avancement et en faire progresser les étapes. Elle ne peut pas utiliser les messages."
     }
   ],
   "settings.devAccess.projectsFailed": [
