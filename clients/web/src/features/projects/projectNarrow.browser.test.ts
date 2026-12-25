@@ -22,14 +22,14 @@ describe.skipIf(ENGINES.length === 0)("좁은 프로젝트 화면 (실제 엔진
     const browser = await (await import("playwright"))[engine].launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+      // 판의 폭은 창에서 왼쪽 메뉴와 여백을 뺀 것이다.
       const classes = [...BODY.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1]!.replaceAll("&amp;", "&").replaceAll("&gt;", ">").split(/\s+/));
-      await page.setContent(`<!doctype html><html lang="ko"><head><style>${await compileTokensCss(classes)} body{margin:0}</style></head><body>${BODY}</body></html>`);
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${await compileTokensCss(classes)} body{margin:0} #pane{width:calc(100vw - 332px)}</style></head><body>${BODY}</body></html>`);
       // 넓은 데서 좁혀 간다. WebKit은 좁게 여는 것보다 좁혀 갈 때 줄의 높이를 놓친다.
-      for (const [width, faces] of [[568, true], [428, false], [388, false]] as const) {
-        const seen = await page.evaluate((w) => {
-          const pane = document.getElementById("pane")!;
-          pane.style.width = `${w}px`;
-          const right = pane.getBoundingClientRect().right;
+      for (const [width, faces] of [[900, true], [760, false], [720, false]] as const) {
+        await page.setViewportSize({ width, height: 800 });
+        const seen = await page.evaluate(() => {
+          const right = document.getElementById("pane")!.getBoundingClientRect().right;
           const rows = [...document.querySelectorAll<HTMLElement>(".project-row:not([data-head])")];
           return {
             menu: document.getElementById("menu")!.getBoundingClientRect().right <= right,
@@ -40,7 +40,7 @@ describe.skipIf(ENGINES.length === 0)("좁은 프로젝트 화면 (실제 엔진
             }).length,
             stacked: rows[1]!.getBoundingClientRect().top >= rows[0]!.getBoundingClientRect().bottom - 1 && rows.every((el) => [...el.children].every((part) => part.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1)),
           };
-        }, width);
+        });
         expect({ width, ...seen }).toEqual({ width, menu: true, faces, overlaps: 0, stacked: true });
       }
     } finally {
