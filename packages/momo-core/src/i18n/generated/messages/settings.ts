@@ -331,14 +331,44 @@ export const messageKeys = [
   "settings.appearanceD.fontSizeSmaller",
   "settings.appearanceD.linkPreviewLabel",
   "settings.appearanceD.linkPreviewLegend",
+  "settings.appIcon.agent",
+  "settings.appIcon.ask",
+  "settings.appIcon.askAgain",
+  "settings.appIcon.asked",
+  "settings.appIcon.askFailed",
+  "settings.appIcon.changed",
+  "settings.appIcon.choice",
+  "settings.appIcon.choices",
   "settings.appIcon.clear",
+  "settings.appIcon.current",
   "settings.appIcon.dark",
+  "settings.appIcon.drawing",
+  "settings.appIcon.drawnBy",
   "settings.appIcon.failed",
   "settings.appIcon.light",
+  "settings.appIcon.made",
+  "settings.appIcon.make",
+  "settings.appIcon.makerNo",
+  "settings.appIcon.makerUnknown",
+  "settings.appIcon.makerVia",
+  "settings.appIcon.makerYes",
+  "settings.appIcon.makeTitle",
   "settings.appIcon.night",
+  "settings.appIcon.noAnswer",
+  "settings.appIcon.noMaker",
+  "settings.appIcon.noPicture",
+  "settings.appIcon.note",
   "settings.appIcon.ring",
   "settings.appIcon.ring2",
+  "settings.appIcon.stop",
+  "settings.appIcon.thisMac",
   "settings.appIcon.title",
+  "settings.appIcon.undo",
+  "settings.appIcon.undone",
+  "settings.appIcon.use",
+  "settings.appIcon.useAgain",
+  "settings.appIcon.wear",
+  "settings.appIcon.words",
   "settings.avatar.change",
   "settings.avatar.changeAria",
   "settings.avatar.changed",
@@ -2200,14 +2230,57 @@ export const argumentSpecs = {
   "settings.appearanceD.fontSizeSmaller": {},
   "settings.appearanceD.linkPreviewLabel": {},
   "settings.appearanceD.linkPreviewLegend": {},
+  "settings.appIcon.agent": {
+    "name": "string"
+  },
+  "settings.appIcon.ask": {},
+  "settings.appIcon.askAgain": {},
+  "settings.appIcon.asked": {},
+  "settings.appIcon.askFailed": {},
+  "settings.appIcon.changed": {},
+  "settings.appIcon.choice": {
+    "number": "number"
+  },
+  "settings.appIcon.choices": {},
   "settings.appIcon.clear": {},
+  "settings.appIcon.current": {},
   "settings.appIcon.dark": {},
+  "settings.appIcon.drawing": {},
+  "settings.appIcon.drawnBy": {
+    "josa": "string",
+    "name": "string"
+  },
   "settings.appIcon.failed": {},
   "settings.appIcon.light": {},
+  "settings.appIcon.made": {
+    "number": "number"
+  },
+  "settings.appIcon.make": {},
+  "settings.appIcon.makerNo": {},
+  "settings.appIcon.makerUnknown": {},
+  "settings.appIcon.makerVia": {
+    "name": "string"
+  },
+  "settings.appIcon.makerYes": {},
+  "settings.appIcon.makeTitle": {},
   "settings.appIcon.night": {},
+  "settings.appIcon.noAnswer": {},
+  "settings.appIcon.noMaker": {},
+  "settings.appIcon.noPicture": {},
+  "settings.appIcon.note": {},
   "settings.appIcon.ring": {},
   "settings.appIcon.ring2": {},
+  "settings.appIcon.stop": {},
+  "settings.appIcon.thisMac": {},
   "settings.appIcon.title": {},
+  "settings.appIcon.undo": {},
+  "settings.appIcon.undone": {
+    "icon": "string"
+  },
+  "settings.appIcon.use": {},
+  "settings.appIcon.useAgain": {},
+  "settings.appIcon.wear": {},
+  "settings.appIcon.words": {},
   "settings.avatar.change": {},
   "settings.avatar.changeAria": {},
   "settings.avatar.changed": {},
@@ -4288,14 +4361,44 @@ export interface MessageArgs {
   "settings.appearanceD.fontSizeSmaller": Record<string, never>;
   "settings.appearanceD.linkPreviewLabel": Record<string, never>;
   "settings.appearanceD.linkPreviewLegend": Record<string, never>;
+  "settings.appIcon.agent": { name: string };
+  "settings.appIcon.ask": Record<string, never>;
+  "settings.appIcon.askAgain": Record<string, never>;
+  "settings.appIcon.asked": Record<string, never>;
+  "settings.appIcon.askFailed": Record<string, never>;
+  "settings.appIcon.changed": Record<string, never>;
+  "settings.appIcon.choice": { number: number };
+  "settings.appIcon.choices": Record<string, never>;
   "settings.appIcon.clear": Record<string, never>;
+  "settings.appIcon.current": Record<string, never>;
   "settings.appIcon.dark": Record<string, never>;
+  "settings.appIcon.drawing": Record<string, never>;
+  "settings.appIcon.drawnBy": { josa: string; name: string };
   "settings.appIcon.failed": Record<string, never>;
   "settings.appIcon.light": Record<string, never>;
+  "settings.appIcon.made": { number: number };
+  "settings.appIcon.make": Record<string, never>;
+  "settings.appIcon.makerNo": Record<string, never>;
+  "settings.appIcon.makerUnknown": Record<string, never>;
+  "settings.appIcon.makerVia": { name: string };
+  "settings.appIcon.makerYes": Record<string, never>;
+  "settings.appIcon.makeTitle": Record<string, never>;
   "settings.appIcon.night": Record<string, never>;
+  "settings.appIcon.noAnswer": Record<string, never>;
+  "settings.appIcon.noMaker": Record<string, never>;
+  "settings.appIcon.noPicture": Record<string, never>;
+  "settings.appIcon.note": Record<string, never>;
   "settings.appIcon.ring": Record<string, never>;
   "settings.appIcon.ring2": Record<string, never>;
+  "settings.appIcon.stop": Record<string, never>;
+  "settings.appIcon.thisMac": Record<string, never>;
   "settings.appIcon.title": Record<string, never>;
+  "settings.appIcon.undo": Record<string, never>;
+  "settings.appIcon.undone": { icon: string };
+  "settings.appIcon.use": Record<string, never>;
+  "settings.appIcon.useAgain": Record<string, never>;
+  "settings.appIcon.wear": Record<string, never>;
+  "settings.appIcon.words": Record<string, never>;
   "settings.avatar.change": Record<string, never>;
   "settings.avatar.changeAria": Record<string, never>;
   "settings.avatar.changed": Record<string, never>;

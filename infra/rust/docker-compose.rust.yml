@@ -292,6 +292,9 @@ services:
       # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
       # delivery above must be on too; unset = off.
       MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}
+      # ADR-0162 증보 17 (#7505): put a connected team agent into one more channel from inside that
+      # channel. Exact lowercase `true` only, and hosted delivery above must be on too; unset = off.
+      MOMO_HOSTED_QUICK_ADD_ENABLED: ${MOMO_HOSTED_QUICK_ADD_ENABLED:-}
       # ADR-0193 D6 (#2815): subscription-agent kill switch. Blank/unset or
       # `true` = on (the default); any other value = off. `:-` so existing
       # stacks keep the default without a new required key.
@@ -363,6 +366,10 @@ services:
       # only exact `true` opens `POST /v1/app-runs`. The operator reads them at `GET /v1/status/app-runs`,
       # which also needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN below. Old counts leave either way.
       MOMO_APP_RUNS: ${MOMO_APP_RUNS:-}
+      # #8175 (ADR-0241 D2): where people reach you when nobody in their workspace can see a report, or nobody has
+      # looked at it for a day. Only `https://…` or `mailto:…`; anything else refuses to boot. Empty: the app says
+      # that this server has no address.
+      MOMO_OPERATOR_CONTACT_URL: ${MOMO_OPERATOR_CONTACT_URL:-}
       # #6457 (ADR-0229 D1-8): archiving a channel and bringing it back. OFF by default; only an exact
       # `true` opens the two routes, otherwise they answer 404. What is archived already stays archived.
       MOMO_CHANNEL_ARCHIVE_ENABLED: ${MOMO_CHANNEL_ARCHIVE_ENABLED:-}

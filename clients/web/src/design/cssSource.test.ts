@@ -227,6 +227,7 @@ describe("제품과 측정 화면의 스타일 진입점 순서 (#7581)", () => 
       "@/design/tokens.css",
       "@/features/expressions/expressions.css",
       "@/features/expressions/expressionSet.css",
+      "@/features/appIcon/appIconMake.css",
     ]);
   });
 

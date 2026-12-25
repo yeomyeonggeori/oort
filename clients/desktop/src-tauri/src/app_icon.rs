@@ -1,9 +1,9 @@
-//! The app icon on this Mac (#8158, ADR-0240 D5): six to choose from, kept on this Mac only.
+//! The app icon on this Mac (#8158, ADR-0240 D5): six the app carries and those made here, kept on this Mac only.
 //!
 //! An icon other than the bundle's own is worn while the app runs, through `NSApplication.applicationIconImage`. When the
 //! app is not running, the Dock and Finder show the bundle's icon: the bundle is signed, so its files are never touched.
 //! The choice is one small file in the app-data folder, put on again at the next launch before any window is made. It is
-//! never sent to a server.
+//! never sent to a server. The pictures made here are next to it (`app_icon_made.rs`).
 //!
 //! The same file asks for a fresh picture in the Dock after an update (B112): an app replaced in place kept its old icon
 //! there until the Dock was restarted. The first launch of another version tells Launch Services about the bundle, wears
@@ -13,10 +13,12 @@
 //! Nothing here may keep the app from starting: every failure ends in the bundle's own icon.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
+use crate::app_icon_made::{self as made, MadeIcon};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager, State};
+use uuid::Uuid;
 
 const CHOICE_FILE: &str = "app-icon.json";
 /// The version the installed app was last launched as. Apart from the choice, and from the app-run counts, whose switch
@@ -52,11 +54,42 @@ impl Icon {
     }
 }
 
+/// What the app can wear: an icon it carries, or one made here, by the id of the picture it was made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Worn {
+    Carried(Icon),
+    Made(Uuid),
+}
+
+impl Default for Worn {
+    fn default() -> Self {
+        Worn::Carried(Icon::default())
+    }
+}
+
+impl Worn {
+    fn made(self) -> Option<Uuid> {
+        match self {
+            Worn::Carried(_) => None,
+            Worn::Made(id) => Some(id),
+        }
+    }
+
+    /// `false`: nothing changed. The Dock would not take it, or it was made here and its file is gone or broken.
+    fn put_on(self, dir: &Path, dock: &impl Dock) -> bool {
+        match self {
+            Worn::Carried(icon) => dock.wear(icon.picture()),
+            Worn::Made(id) => made::load(dir, id).is_some_and(|icon| dock.wear(Some(&icon))),
+        }
+    }
+}
+
 /// What is worn, and what was worn before it (undo goes there).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
-    icon: Icon,
-    before: Icon,
+    icon: Worn,
+    before: Worn,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,15 +110,34 @@ impl AppIcon {
         *self.now() = launch(dir, version, bundle, dock);
     }
 
-    fn set(&self, dir: &Path, icon: Icon, dock: &impl Dock) -> Result<Icon, String> {
+    fn set(&self, dir: &Path, icon: Worn, dock: &impl Dock) -> Result<Worn, String> {
         let mut now = self.now();
         *now = change(dir, *now, icon, dock)?;
         Ok(now.icon)
     }
 
-    fn undo(&self, dir: &Path, dock: &impl Dock) -> Result<Icon, String> {
+    fn undo(&self, dir: &Path, dock: &impl Dock) -> Result<Worn, String> {
         let mut now = self.now();
         *now = change(dir, *now, now.before, dock)?;
+        Ok(now.icon)
+    }
+
+    /// Makes an icon of the picture, keeps it and wears it. A picture that is here already is worn as it is.
+    fn add(&self, dir: &Path, id: Uuid, picture: &str, dock: &impl Dock) -> Result<Worn, String> {
+        let mut now = self.now();
+        let is_new = !made::has(dir, id);
+        if is_new {
+            let icon = made::cut_base64(picture).ok_or("app-icon-not-a-picture")?;
+            made::save(dir, id, &icon).map_err(|_| "app-icon-write-failed")?;
+        }
+        *now = change(dir, *now, Worn::Made(id), dock).inspect_err(|_| {
+            if is_new {
+                made::remove(dir, id);
+            }
+        })?;
+        // One is worn, and undo goes back to the other.
+        let spared = [now.icon, now.before].map(Worn::made);
+        made::keep_six(dir, spared);
         Ok(now.icon)
     }
 }
@@ -130,14 +182,16 @@ fn launch(dir: &Path, version: &str, bundle: Option<&Path>, dock: &impl Dock) ->
         dock.wear(None);
     }
     let choice: Choice = read(dir, CHOICE_FILE).unwrap_or_default();
-    match choice.icon.picture() {
-        Some(picture) if !dock.wear(Some(picture)) => Choice::default(),
-        _ => choice,
+    // The bundle's own icon is there already.
+    if choice.icon == Worn::default() || choice.icon.put_on(dir, dock) {
+        choice
+    } else {
+        Choice::default()
     }
 }
 
 /// Saves the choice, then wears it. On an error the icon and the file are what they were.
-fn change(dir: &Path, now: Choice, icon: Icon, dock: &impl Dock) -> Result<Choice, String> {
+fn change(dir: &Path, now: Choice, icon: Worn, dock: &impl Dock) -> Result<Choice, String> {
     let before = if icon == now.icon {
         now.before
     } else {
@@ -145,7 +199,7 @@ fn change(dir: &Path, now: Choice, icon: Icon, dock: &impl Dock) -> Result<Choic
     };
     let next = Choice { icon, before };
     write(dir, CHOICE_FILE, &next).map_err(|_| "app-icon-write-failed")?;
-    if !dock.wear(icon.picture()) {
+    if !icon.put_on(dir, dock) {
         let _ = write(dir, CHOICE_FILE, &now);
         return Err("app-icon-unavailable".into());
     }
@@ -173,20 +227,37 @@ pub fn start(app: &AppHandle) {
 
 /// The icon the app wears now.
 #[tauri::command]
-pub fn app_icon_read(state: State<'_, AppIcon>) -> Icon {
+pub fn app_icon_read(state: State<'_, AppIcon>) -> Worn {
     state.now().icon
 }
 
-/// Wears one of the icons the app carries and remembers it.
+/// Wears one of the icons the app carries, or one made here, and remembers it.
 #[tauri::command]
-pub fn app_icon_set(app: AppHandle, state: State<'_, AppIcon>, icon: Icon) -> Result<Icon, String> {
+pub fn app_icon_set(app: AppHandle, state: State<'_, AppIcon>, icon: Worn) -> Result<Worn, String> {
     state.set(&folder(&app)?, icon, &SystemDock)
 }
 
 /// Back to the icon worn before this one.
 #[tauri::command]
-pub fn app_icon_undo(app: AppHandle, state: State<'_, AppIcon>) -> Result<Icon, String> {
+pub fn app_icon_undo(app: AppHandle, state: State<'_, AppIcon>) -> Result<Worn, String> {
     state.undo(&folder(&app)?, &SystemDock)
+}
+
+/// Makes an icon of a picture an agent drew (a PNG in base64, and the picture's id), keeps it here and wears it.
+#[tauri::command]
+pub fn app_icon_add(
+    app: AppHandle,
+    state: State<'_, AppIcon>,
+    id: Uuid,
+    picture: String,
+) -> Result<Worn, String> {
+    state.add(&folder(&app)?, id, &picture, &SystemDock)
+}
+
+/// The icons made here, oldest first. The one command off the main thread: it decodes up to six files and changes nothing.
+#[tauri::command(async)]
+pub fn app_icon_made(app: AppHandle) -> Vec<MadeIcon> {
+    folder(&app).map_or_else(|_| Vec::new(), |dir| made::list(&dir))
 }
 
 struct SystemDock;
@@ -265,11 +336,8 @@ fn drawn(bytes: &[u8]) -> Option<objc2::rc::Retained<objc2_app_kit::NSImage>> {
     use objc2_app_kit::NSImage;
     use objc2_foundation::NSData;
 
-    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
-        .read_info()
-        .ok()?;
-    let mut pixels = vec![0; reader.output_buffer_size()?];
-    reader.next_frame(&mut pixels).ok()?;
+    // Judged by its size before it is given room: a file on disk can say it is any size.
+    made::pixels(bytes, 1..=1024)?;
     NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes))
 }
 
@@ -284,7 +352,7 @@ fn installed_bundle(exe: &Path) -> Option<&Path> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
 
@@ -304,18 +372,24 @@ mod tests {
         super::launch(dir, version, APP.map(Path::new), dock)
     }
 
-    struct Folder(PathBuf);
+    /// Picks one of the carried icons.
+    fn change(dir: &Path, now: Choice, icon: Icon, dock: &FakeDock) -> Result<Choice, String> {
+        super::change(dir, now, Worn::Carried(icon), dock)
+    }
+
+    pub(crate) struct Folder(pub(crate) PathBuf);
 
     impl Folder {
-        fn new(tag: &str) -> Self {
+        pub(crate) fn new(tag: &str) -> Self {
             let path =
                 std::env::temp_dir().join(format!("oort-8158-icon-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&path);
             Folder(path)
         }
-        fn put(&self, name: &str, bytes: &[u8]) {
-            std::fs::create_dir_all(&self.0).unwrap();
-            std::fs::write(self.0.join(name), bytes).unwrap();
+        pub(crate) fn put(&self, name: &str, bytes: &[u8]) {
+            let path = self.0.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
         }
     }
 
@@ -349,10 +423,32 @@ mod tests {
             }
             if self.worn.replace(picture.is_some()) || picture.is_some() {
                 let icon = ALL.into_iter().find(|icon| icon.picture() == picture);
-                self.tell(format!("{icon:?}"));
+                self.tell(icon.map_or("made".into(), |icon| format!("{icon:?}")));
             }
             true
         }
+    }
+
+    /// Takes a picture only when it decodes, as the real one does.
+    #[derive(Default)]
+    struct RealPictures(Cell<bool>);
+
+    impl Dock for RealPictures {
+        fn announce(&self, _bundle: &Path) -> bool {
+            true
+        }
+        fn wear_bundle(&self) {}
+        fn wear(&self, picture: Option<&[u8]>) -> bool {
+            let taken = picture.is_none_or(|picture| made::pixels(picture, 1..=1024).is_some());
+            self.0.set(taken && picture.is_some());
+            taken
+        }
+    }
+
+    /// A picture as the server sends one.
+    fn picture_base64() -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(made::tests::picture(252))
     }
 
     impl FakeDock {
@@ -365,7 +461,10 @@ mod tests {
     }
 
     fn choice(icon: Icon, before: Icon) -> Choice {
-        Choice { icon, before }
+        Choice {
+            icon: Worn::Carried(icon),
+            before: Worn::Carried(before),
+        }
     }
 
     #[test]
@@ -376,16 +475,16 @@ mod tests {
         dock.told();
 
         let ring = change(&dir.0, first, Icon::Ring, &dock).unwrap();
-        assert_eq!(dock.told(), ["Some(Ring)"]);
+        assert_eq!(dock.told(), ["Ring"]);
 
         // The app ends: the icon lived in the process only. The next one starts from the file.
         assert_eq!(launch(&dir.0, "0.1.52", &dock), ring);
-        assert_eq!(dock.told(), ["Some(Ring)"]);
+        assert_eq!(dock.told(), ["Ring"]);
 
         // Night is the bundle's own icon: the Dock is handed nothing to wear, now or at the next launch.
         change(&dir.0, ring, Icon::Night, &dock).unwrap();
-        assert_eq!(dock.told(), ["Some(Night)"]);
-        assert_eq!(launch(&dir.0, "0.1.52", &dock).icon, Icon::Night);
+        assert_eq!(dock.told(), ["Night"]);
+        assert_eq!(launch(&dir.0, "0.1.52", &dock).icon, Worn::default());
         assert_eq!(dock.told(), [""; 0]);
     }
 
@@ -399,7 +498,7 @@ mod tests {
         assert_eq!(clear, choice(Icon::Clear, Icon::Light));
 
         let restarted = launch(&dir.0, "0.1.52", &dock);
-        let back = change(&dir.0, restarted, restarted.before, &dock).unwrap();
+        let back = super::change(&dir.0, restarted, restarted.before, &dock).unwrap();
         assert_eq!(back, choice(Icon::Light, Icon::Clear));
     }
 
@@ -413,6 +512,10 @@ mod tests {
             ("shape", b"[\"ring\"]"),
             ("unknown", b"{\"icon\":\"gold\",\"before\":\"night\"}"),
             ("path", b"{\"icon\":\"../../ring\",\"before\":\"night\"}"),
+            (
+                "gone",
+                b"{\"icon\":\"00000000-0000-4000-8000-000000008158\",\"before\":\"night\"}",
+            ),
         ] {
             let dir = Folder::new(tag);
             dir.put(CHOICE_FILE, bytes);
@@ -454,7 +557,7 @@ mod tests {
         std::fs::remove_file(&dir.0).unwrap();
     }
 
-    const REFRESH: [&str; 3] = ["announce /Applications/oort.app", "bundle", "Some(Night)"];
+    const REFRESH: [&str; 3] = ["announce /Applications/oort.app", "bundle", "Night"];
 
     #[test]
     fn the_dock_is_refreshed_once_per_version_before_the_choice_goes_on() {
@@ -469,9 +572,9 @@ mod tests {
         assert_eq!(told("0.1.52"), [""; 0]);
 
         change(&dir.0, Choice::default(), Icon::Dark, &FakeDock::default()).unwrap();
-        let refreshed_then_dark = [&REFRESH[..], &["Some(Dark)"]].concat();
+        let refreshed_then_dark = [&REFRESH[..], &["Dark"]].concat();
         assert_eq!(told("0.1.53"), refreshed_then_dark);
-        assert_eq!(told("0.1.53"), ["Some(Dark)"]);
+        assert_eq!(told("0.1.53"), ["Dark"]);
 
         // A broken record is no record.
         dir.put(LAUNCH_FILE, b"0.1.53");
@@ -487,7 +590,7 @@ mod tests {
         dir.put(LAUNCH_FILE, before);
         dock.told();
         assert_eq!(super::launch(&dir.0, "0.1.52", None, &dock), ring);
-        assert_eq!(dock.told(), ["Some(Ring)"]);
+        assert_eq!(dock.told(), ["Ring"]);
         assert_eq!(std::fs::read(dir.0.join(LAUNCH_FILE)).unwrap(), before);
 
         launch(&dir.0, "0.1.52", &dock);
@@ -504,12 +607,154 @@ mod tests {
         state.start(&dir.0, "0.1.52", None, &dock);
         assert_eq!(*state.now(), choice(Icon::Ring, Icon::Dark));
 
-        assert_eq!(state.set(&dir.0, Icon::Clear, &dock), Ok(Icon::Clear));
+        let [clear, ring] = [Icon::Clear, Icon::Ring].map(Worn::Carried);
+        assert_eq!(state.set(&dir.0, clear, &dock), Ok(clear));
         assert_eq!(*state.now(), choice(Icon::Clear, Icon::Ring));
-        assert_eq!(state.undo(&dir.0, &dock), Ok(Icon::Ring));
+        assert_eq!(state.undo(&dir.0, &dock), Ok(ring));
         assert_eq!(*state.now(), choice(Icon::Ring, Icon::Clear));
-        assert_eq!(dock.told(), ["Some(Ring)", "Some(Clear)", "Some(Ring)"]);
+        assert_eq!(dock.told(), ["Ring", "Clear", "Ring"]);
         assert_eq!(read(&dir.0, CHOICE_FILE), Some(*state.now()));
+    }
+
+    fn id(number: u128) -> Uuid {
+        Uuid::from_u128(0x8158_0000_4000_8000_0000_0000_0000 + number)
+    }
+
+    fn file_of(dir: &Folder, id: Uuid) -> PathBuf {
+        dir.0.join(format!("app-icons/{id}.png"))
+    }
+
+    #[test]
+    fn an_icon_made_here_is_kept_worn_and_put_on_again_at_the_next_launch() {
+        let (dir, dock, state) = (Folder::new("made"), FakeDock::default(), AppIcon::default());
+        let (fox, owl) = (id(1), id(2));
+        state.set(&dir.0, Worn::Carried(Icon::Ring), &dock).unwrap();
+        for icon in [fox, owl] {
+            let added = state.add(&dir.0, icon, &picture_base64(), &dock);
+            assert_eq!(added, Ok(Worn::Made(icon)));
+        }
+        assert_eq!(dock.told(), ["Ring", "made", "made"]);
+
+        // The next run reads both from the file, wears the one, and undo knows the other.
+        let next = AppIcon::default();
+        next.start(&dir.0, "0.1.53", None, &dock);
+        assert_eq!(next.now().icon, Worn::Made(owl));
+        assert_eq!(next.undo(&dir.0, &dock), Ok(Worn::Made(fox)));
+        assert_eq!(
+            next.set(&dir.0, Worn::default(), &dock),
+            Ok(Worn::default())
+        );
+        assert_eq!(next.undo(&dir.0, &dock), Ok(Worn::Made(fox)));
+        assert_eq!(dock.told(), ["made", "made", "Night", "made"]);
+
+        // The same picture again is the icon that is here, not one more.
+        let before = std::fs::metadata(file_of(&dir, owl)).unwrap().modified();
+        let again = next.add(&dir.0, owl, &picture_base64(), &dock);
+        assert_eq!(again, Ok(Worn::Made(owl)));
+        let after = std::fs::metadata(file_of(&dir, owl)).unwrap().modified();
+        assert_eq!(before.unwrap(), after.unwrap());
+        // …unless its file is broken by now.
+        std::fs::write(file_of(&dir, owl), b"cut").unwrap();
+        next.add(&dir.0, owl, &picture_base64(), &dock).unwrap();
+        assert!(made::has(&dir.0, owl));
+    }
+
+    /// Whatever became of the file, the app starts, and it starts as night.
+    #[test]
+    fn an_app_starts_as_night_when_its_made_icon_is_gone_or_broken() {
+        let whole = made::cut_base64(&picture_base64()).unwrap();
+        let mut vast = whole.clone();
+        vast[16..24].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0]); // says it is 65536 x 65536
+        let icon = id(3);
+        for (tag, bytes) in [
+            ("made-gone", None),
+            ("made-empty", Some(&b""[..])),
+            ("made-text", Some(b"not a picture")),
+            ("made-cut", Some(&whole[..whole.len() / 2])),
+            ("made-vast", Some(&vast)),
+        ] {
+            let dir = Folder::new(tag);
+            dir.put(
+                CHOICE_FILE,
+                format!("{{\"icon\":\"{icon}\",\"before\":\"ring\"}}").as_bytes(),
+            );
+            if let Some(bytes) = bytes {
+                dir.put(&format!("app-icons/{icon}.png"), bytes);
+            }
+            let dock = RealPictures::default();
+            assert_eq!(
+                super::launch(&dir.0, "0.1.53", None, &dock),
+                Choice::default(),
+                "{tag}"
+            );
+            assert!(!dock.0.get(), "{tag}: nothing is worn");
+        }
+        // A folder where the picture should be.
+        let dir = Folder::new("made-folder");
+        dir.put(
+            CHOICE_FILE,
+            format!("{{\"icon\":\"{icon}\",\"before\":\"ring\"}}").as_bytes(),
+        );
+        std::fs::create_dir_all(file_of(&dir, icon)).unwrap();
+        assert_eq!(
+            launch(&dir.0, "0.1.53", &FakeDock::default()),
+            Choice::default()
+        );
+    }
+
+    #[test]
+    fn six_made_icons_are_kept_and_never_without_the_worn_one_or_the_one_before() {
+        let (dir, dock, state) = (Folder::new("six"), FakeDock::default(), AppIcon::default());
+        let add = |number: u128| {
+            state
+                .add(&dir.0, id(number), &picture_base64(), &dock)
+                .unwrap();
+            let saved = std::time::UNIX_EPOCH + std::time::Duration::from_secs(number as u64);
+            let file = std::fs::File::options()
+                .write(true)
+                .open(file_of(&dir, id(number)));
+            file.unwrap().set_modified(saved).unwrap();
+        };
+        let kept = || {
+            (1..=9)
+                .filter(|number| made::has(&dir.0, id(*number)))
+                .collect::<Vec<_>>()
+        };
+        (1..=6).for_each(add);
+        assert_eq!(kept(), [1, 2, 3, 4, 5, 6]);
+        // The oldest goes…
+        add(7);
+        assert_eq!(kept(), [2, 3, 4, 5, 6, 7]);
+        // …but not when it is worn, and not when undo would go back to it.
+        state.set(&dir.0, Worn::Made(id(2)), &dock).unwrap();
+        add(8);
+        assert_eq!(kept(), [2, 4, 5, 6, 7, 8]);
+        assert_eq!(state.undo(&dir.0, &dock), Ok(Worn::Made(id(2))));
+        add(9);
+        assert_eq!(kept(), [2, 5, 6, 7, 8, 9]);
+    }
+
+    #[test]
+    fn what_cannot_be_made_or_worn_leaves_nothing_behind() {
+        let dir = Folder::new("left");
+        let ring = choice(Icon::Ring, Icon::Night);
+        let state = AppIcon(Mutex::new(ring));
+        let refuses = FakeDock {
+            refuses_pictures: true,
+            ..FakeDock::default()
+        };
+        let dock = FakeDock::default();
+        assert!(state
+            .add(&dir.0, id(1), "bm90IGEgcGljdHVyZQ==", &dock)
+            .is_err());
+        assert!(state.add(&dir.0, id(1), "not base64!", &dock).is_err());
+        assert!(state
+            .add(&dir.0, id(1), &picture_base64(), &refuses)
+            .is_err());
+        assert!(state.set(&dir.0, Worn::Made(id(1)), &dock).is_err());
+        assert_eq!(*state.now(), ring);
+        assert!(!file_of(&dir, id(1)).exists());
+        assert_eq!(dock.told(), [""; 0]);
     }
 
     /// Tauri makes the config's windows before it calls `setup`, so the place ahead of them is between `build` and
@@ -558,8 +803,27 @@ mod tests {
             ["night", "light", "dark", "ring", "ring2", "clear"].map(named),
             ALL.map(Some)
         );
-        for name in ["", "Night", "NIGHT", "ring3", "make", "night ", "../ring"] {
+        let worn = |name: &str| serde_json::from_value::<Worn>(name.into()).ok();
+        for name in [
+            "",
+            "Night",
+            "NIGHT",
+            "ring3",
+            "make",
+            "night ",
+            "../ring",
+            "../00000000-0000-4000-8000-000000008158",
+            "00000000-0000-4000-8000-000000008158.png",
+        ] {
             assert_eq!(named(name), None, "{name}");
+            assert_eq!(worn(name), None, "{name}");
+        }
+        assert_eq!(worn("ring"), Some(Worn::Carried(Icon::Ring)));
+        assert_eq!(worn(&id(1).to_string()), Some(Worn::Made(id(1))));
+        // The page is told the same names it sends.
+        for icon in [Worn::Carried(Icon::Ring2), Worn::Made(id(1))] {
+            let name = serde_json::to_value(icon).unwrap();
+            assert_eq!(worn(name.as_str().unwrap()), Some(icon));
         }
     }
 
@@ -602,7 +866,13 @@ mod tests {
         let remote = tauri::ipc::Origin::Remote {
             url: "https://example.invalid".parse().unwrap(),
         };
-        for command in ["app_icon_read", "app_icon_set", "app_icon_undo"] {
+        for command in [
+            "app_icon_read",
+            "app_icon_set",
+            "app_icon_undo",
+            "app_icon_add",
+            "app_icon_made",
+        ] {
             let allowed = |label: &str, origin: &tauri::ipc::Origin| {
                 authority
                     .resolve_access(command, label, label, origin)

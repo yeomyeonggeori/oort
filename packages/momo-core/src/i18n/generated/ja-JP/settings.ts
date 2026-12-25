@@ -1464,16 +1464,107 @@ export const catalog: MessageCatalog = {
       "value": "リンクプレビューの表示形式"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "依頼するエージェント: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "依頼する"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "もう一度依頼"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "依頼しました"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "依頼を送信できませんでした。接続を確認して、もう一度お試しください。"
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "アプリアイコンを変更しました"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "候補 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "アイコンの候補"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "クリア"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "現在のアイコン"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "ダーク"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "描いています"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が描画"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1488,10 +1579,85 @@ export const catalog: MessageCatalog = {
       "value": "ライト"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "マイアイコン "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "作成"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "ここでは依頼できません"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "描けるかまだわかりません"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に任せます"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "絵を描きます"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "アプリアイコンを作成"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "夜空"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "返答がないまま終わりました"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "絵を描けるエージェントがいません"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "画像が届きませんでした"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "直したい点があれば書いてください"
     }
   ],
   "settings.appIcon.ring": [
@@ -1506,10 +1672,120 @@ export const catalog: MessageCatalog = {
       "value": "2色のリング"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "やめる"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "このMacのみ"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "アプリアイコン"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "夜空"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "リング"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "2色のリング"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "クリア"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "前のアイコン"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "に戻しました"
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "このアイコンを使う"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "もう一度使う"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "このアイコンに変更"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "どんなアイコンですか？"
     }
   ],
   "settings.bubble.adjustedNotice": [
