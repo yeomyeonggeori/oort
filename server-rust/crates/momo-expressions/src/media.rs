@@ -1264,13 +1264,17 @@ pub const SHEET_CELL_MIN: u32 = 256;
 pub const SHEET_CELL_EDGE: u32 = 512;
 /// A sheet's longer side may be this much of the shorter, in percent **[추정]**.
 const SHEET_ASPECT_MAX_PERCENT: u64 = 110;
+/// What is cut off each edge of a cell: one part in this many of its side, rounded up. A model does not end a cell on the
+/// exact middle, and the neighbour's last pixels showed as a line on 11 of 40 cells it really drew (2026-12-24).
+const SHEET_CELL_BLEED: u32 = 128;
 /// What one cell may weigh. Four of them, as base64, fit [`CHILD_OUTPUT_MAX`].
 const SHEET_CELL_MAX_BYTES: usize = 1024 * 1024 + 256 * 1024;
 const _: () = assert!(SHEET_CELLS * SHEET_CELL_MAX_BYTES * 4 / 3 + 1024 < CHILD_OUTPUT_MAX);
 
-/// One picture of 2x2 cells as four square PNGs, left to right and top to bottom (ADR-0240 D3, #8158). Opened by the
-/// same checks as every picture and **encoded again from its pixels**. A sheet that is far from square, or whose cells
-/// are too small, is refused: what came is not the sheet that was asked for.
+/// One picture of 2x2 cells as four square PNGs, left to right and top to bottom, a sliver off each cell's edges
+/// ([`SHEET_CELL_BLEED`]) (ADR-0240 D3, #8158). Opened by the same checks as every picture and **encoded again from its
+/// pixels**. A sheet that is far from square, or whose cells are too small before that, is refused: what came is not the
+/// sheet that was asked for.
 pub fn cut_sheet(bytes: &[u8], end: Instant) -> Result<Vec<Prepared>, Rejected> {
     let Opened::Still(image, _) = open(bytes, end, RenditionTable::Legacy.sizes().motion_canvas)?
     else {
@@ -1285,15 +1289,17 @@ pub fn cut_sheet(bytes: &[u8], end: Instant) -> Result<Vec<Prepared>, Rejected> 
     {
         return Err(Rejected::Invalid);
     }
+    let bleed = side.div_ceil(SHEET_CELL_BLEED);
+    let kept = side - 2 * bleed;
     let mut cells = Vec::with_capacity(SHEET_CELLS);
     for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let mut cell = image.crop_imm(
-            column * cell_w + (cell_w - side) / 2,
-            row * cell_h + (cell_h - side) / 2,
-            side,
-            side,
+            column * cell_w + (cell_w - side) / 2 + bleed,
+            row * cell_h + (cell_h - side) / 2 + bleed,
+            kept,
+            kept,
         );
-        if side > SHEET_CELL_EDGE {
+        if kept > SHEET_CELL_EDGE {
             cell = cell.thumbnail_exact(SHEET_CELL_EDGE, SHEET_CELL_EDGE);
         }
         let mut out = output(SHEET_CELL_MAX_BYTES, end);
@@ -1445,30 +1451,37 @@ fn animated(bytes: &[u8], end: Instant, sizes: Sizes) -> Result<Processed, Rejec
 mod tests {
     use super::*;
 
+    /// A sheet of this size as a model would send it, drawn pixel by pixel.
+    fn sheet_of(width: u32, height: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> Vec<u8> {
+        let picture = image::RgbaImage::from_fn(width, height, |x, y| image::Rgba(pixel(x, y)));
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(picture)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
     /// ADR-0240 D3 (#8158): four cells, in reading order, square and encoded again; a sheet that is not one is refused.
+    /// The smallest cell is judged before its edges come off: 256 is taken and 255 is not.
     #[test]
     fn a_sheet_is_cut_into_four_squares_or_refused() {
         let end = || Instant::now() + DEADLINE;
         let sheet = |width: u32, height: u32| {
-            let picture = image::RgbaImage::from_fn(width, height, |x, y| {
-                image::Rgba([
+            sheet_of(width, height, |x, y| {
+                [
                     if x >= width / 2 { 200 } else { 10 },
                     if y >= height / 2 { 200 } else { 10 },
                     50,
                     255,
-                ])
-            });
-            let mut out = std::io::Cursor::new(Vec::new());
-            image::DynamicImage::ImageRgba8(picture)
-                .write_to(&mut out, image::ImageFormat::Png)
-                .unwrap();
-            out.into_inner()
+                ]
+            })
         };
         for (width, height, side) in [
-            (1024, 1024, 512),
-            (1100, 1000, 500),
-            (1040, 1400 - 260, 512),
-            (512, 512, 256),
+            (1254, 1254, 512),
+            (1024, 1024, 504),
+            (1100, 1000, 492),
+            (1040, 1140, 510),
+            (512, 512, 252),
         ] {
             let cells = cut_sheet(&sheet(width, height), end()).expect("a sheet");
             let colours: Vec<[u8; 4]> = cells
@@ -1503,6 +1516,33 @@ mod tests {
                 ),
                 "{width}x{height}"
             );
+        }
+    }
+
+    /// ADR-0240 증보 1 (#8158): what stands on the outer two pixels of a cell, the neighbour's edge or a line the model
+    /// drew between them, is in none of the four.
+    #[test]
+    fn the_outer_pixels_of_a_cell_are_in_none_of_the_four() {
+        const EDGE: [u8; 4] = [250, 0, 250, 255];
+        const DRAWN: [u8; 4] = [10, 120, 50, 255];
+        for (width, height) in [(1254, 1254), (1100, 1000), (1024, 1024), (512, 512)] {
+            let (cell_w, cell_h) = (width / 2, height / 2);
+            let sheet = sheet_of(width, height, |x, y| {
+                let inside = (2..cell_w - 2).contains(&(x % cell_w))
+                    && (2..cell_h - 2).contains(&(y % cell_h));
+                if inside {
+                    DRAWN
+                } else {
+                    EDGE
+                }
+            });
+            let cells = cut_sheet(&sheet, Instant::now() + DEADLINE).expect("a sheet");
+            assert_eq!(cells.len(), SHEET_CELLS);
+            for (index, cell) in cells.iter().enumerate() {
+                let cell = image::load_from_memory(&cell.data).unwrap().to_rgba8();
+                let strays = cell.pixels().filter(|pixel| pixel.0 != DRAWN).count();
+                assert_eq!(strays, 0, "{width}x{height}, picture {index}");
+            }
         }
     }
 
