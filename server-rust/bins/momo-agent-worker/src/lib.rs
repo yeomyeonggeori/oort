@@ -5002,6 +5002,7 @@ impl AgentWorker {
                                 is_final: true,
                                 outcome: close_outcome,
                                 provisional: false,
+                                over_rest: false,
                             },
                             EditedFrameRefs::OmitForNonAppRole,
                         )

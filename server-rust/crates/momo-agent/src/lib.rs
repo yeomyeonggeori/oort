@@ -160,6 +160,7 @@ pub mod dm;
 /// ADR-0240 D1 (#8158) — whether an agent came back with a picture the last time it was asked for one.
 pub mod drawing;
 pub mod effort;
+pub mod entangled;
 pub mod error;
 pub mod first_person;
 pub mod hosted_cadence;
