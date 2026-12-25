@@ -7027,7 +7027,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "ペインを閉じる"
+      "value": "セッションを終了"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "実行中や応答待ちのときは先に確認します。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -7045,13 +7051,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "番号でペインを移動"
+      "value": "番号でセッションを移動"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "ペイン一覧を開く"
+      "value": "セッション一覧を開く"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -7075,13 +7081,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "下に分割"
+      "value": "上下に分割"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "チャットの横のターミナルは 3 つまで分割できます。右では上下に、下では左右に分かれます。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "右に分割"
+      "value": "左右に分割"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -7099,7 +7111,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "全画面を切り替え"
+      "value": "ターミナルを拡大・元に戻す"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -7159,7 +7171,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "アプリがライトなら明るく、ダークなら暗く表示します。"
+      "value": "既定です。アプリがライトなら明るく、ダークなら暗く表示します。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -7171,13 +7183,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "既定です。アプリのテーマに関係なく暗い背景で表示します。多くのシェルプロンプトや TUI は暗い背景を前提にしています。"
+      "value": "アプリのテーマに関係なく暗い背景で表示します。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "このデバイスにのみ保存されます。ペインの枠線とヘッダーはアプリのテーマに従います。"
+      "value": "このデバイスにのみ保存されます。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7201,7 +7213,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "このデバイスに保存できませんでした。アプリを開き直すとダークに戻ります。"
+      "value": "このデバイスに保存できませんでした。アプリを開き直すとアプリのテーマに従います。"
     }
   ],
   "settings.themeCard.accentDefault": [

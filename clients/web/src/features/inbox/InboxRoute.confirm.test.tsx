@@ -653,8 +653,10 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
       await mount(path);
       await until(() => at("inbox-empty") !== null);
       expect(at("inbox-empty")!.textContent).toBe(says);
-      // 한 줄뿐이면 가운데에 선다(#8126).
-      expect([...at("inbox-empty")!.classList]).toEqual(expect.arrayContaining(["items-center", "text-center"]));
+      // 한 줄뿐이면 칸의 가운데에, 92 내려와 옅은 글로 선다(#8126).
+      expect([...at("inbox-empty")!.classList]).toEqual(expect.arrayContaining(["items-center", "text-center", "pt-empty-line"]));
+      expect(at("inbox-empty")!.classList.contains("items-start")).toBe(false);
+      expect(at("inbox-empty")!.querySelector("p")!.className).toBe("text-label text-ink-muted");
       act(() => root?.unmount());
     }
     // 설명이 붙은 빈 상태는 왼쪽에서 읽는다.
@@ -662,6 +664,7 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
     await until(() => at("inbox-empty") !== null);
     expect(at("inbox-empty")!.querySelectorAll("p").length).toBe(2);
     expect(at("inbox-empty")!.classList.contains("text-center")).toBe(false);
+    expect(at("inbox-empty")!.querySelector("p")!.className).toContain("font-medium");
   });
 
   it.each([

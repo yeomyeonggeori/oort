@@ -10,6 +10,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { useBoxNarrowerThan } from "@/features/common/useBoxNarrowerThan";
 import { useOffline } from "@/features/common/useOffline";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
@@ -76,6 +77,9 @@ function renderTopicCountText(text: string) {
   );
 }
 
+/** 목록 칸 384(`w-pane-picker`) + 상세가 글로 읽히는 바닥 256(인박스와 같은 값). */
+const SPLIT_MIN_PX = 384 + 256;
+
 export function MemoryBrowserRoute() {
   const { workspaceId, session } = useSession();
   const memberId = session?.member.id ?? "";
@@ -83,6 +87,10 @@ export function MemoryBrowserRoute() {
   const offline = useOffline();
   const { formatMessage, formatDate } = useLocaleService();
   const settingsLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const boxTooNarrow = useBoxNarrowerThan(boxRef, SPLIT_MIN_PX);
+  // 한 칸(목록 ↔ 상세): 폰 폭 셸이거나 이 자리가 두 칸에 모자랄 때(인박스와 같은 규칙).
+  const onePane = isMobile || boxTooNarrow;
   const [params, setParams] = useSearchParams();
   const channelId = params.get("channel") ?? "";
   const kindParam = params.get("kind");
@@ -193,11 +201,11 @@ export function MemoryBrowserRoute() {
   }
 
   const showDetail = itemId !== null;
-  const showList = !isMobile || !showDetail;
-  const showDetailPane = !isMobile || showDetail;
+  const showList = !onePane || !showDetail;
+  const showDetailPane = !onePane || showDetail;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="memory-browser">
+    <div ref={boxRef} className="flex min-w-0 flex-1 flex-col" data-testid="memory-browser">
       <header className="border-b border-line px-4 py-2">
         <div className="flex w-full items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -263,7 +271,7 @@ export function MemoryBrowserRoute() {
             aria-label={formatMessage("memory.browser.list")}
             className={cn(
               "flex min-h-0 min-w-0 flex-col",
-              isMobile ? "flex-1" : "w-pane-picker shrink-0 border-r border-line"
+              onePane ? "flex-1" : "w-pane-picker shrink-0 border-r border-line"
             )}
             data-testid="memory-browser-list-pane"
           >
@@ -428,7 +436,7 @@ export function MemoryBrowserRoute() {
                   selectedItemId={itemId}
                   channelNames={channelNames}
                   onOpenItem={(id) => {
-                    setFocusDetail(isMobile);
+                    setFocusDetail(onePane);
                     setParam("item", id);
                   }}
                 />
@@ -486,7 +494,7 @@ export function MemoryBrowserRoute() {
                             onClick={() => {
                               // 폰에서는 목록이 사라지므로 캐럿을 상세로 옮긴다. 데스크탑은 목록에
                               // 남아 화살표로 훑을 수 있게 둔다.
-                              setFocusDetail(isMobile);
+                              setFocusDetail(onePane);
                               setParam("item", item.id);
                             }}
                           >
@@ -540,7 +548,7 @@ export function MemoryBrowserRoute() {
             className="flex min-h-0 min-w-0 flex-1 flex-col"
             data-testid="memory-browser-detail-pane"
           >
-            {isMobile && showDetail && (
+            {onePane && showDetail && (
               <div className="border-b border-line px-4 py-2">
                 <Button
                   variant="ghost"

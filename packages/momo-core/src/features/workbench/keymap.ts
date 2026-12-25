@@ -83,13 +83,15 @@ const ARROWS: Record<string, Direction> = {
  *
  * | 동작 | 키 | `code` |
  * |---|---|---|
- * | 오른쪽으로 분할 | ⌘D | KeyD |
- * | 아래로 분할 | ⌘⇧D | KeyD |
+ * | 좌우로 나누기 | ⌘D | KeyD |
+ * | 위아래로 나누기 | ⌘⇧D | KeyD |
  * | 방향 이동 | ⌘⌥←↑→↓ | Arrow* |
  * | 순환 | ⌘] / ⌘[ | BracketRight / BracketLeft |
  * | 번호로 이동 | ⌃1..9 | Digit1..9 |
  * | 최대화 토글 | ⌘⇧↵ | Enter, NumpadEnter |
- * | 칸 닫기 | ⌘W | KeyW |
+ * | 세션 끝내기 | ⌘W | KeyW |
+ *
+ * 대화 옆 터미널은 자리가 나누는 방향을 정하므로 ⌘D와 ⌘⇧D가 같은 일을 한다(키웠을 때만 다르다, `dockAxis`).
  */
 export function resolveWorkbenchKey(
   event: WorkbenchKeyEvent,
@@ -139,13 +141,13 @@ export interface WorkbenchBinding {
 
 /** 도움말과 칸 머리 버튼의 툴팁이 같은 글을 쓰도록 한 곳에 둔다. */
 export const WORKBENCH_BINDINGS: readonly WorkbenchBinding[] = [
-  { id: "split-right", description: "오른쪽으로 분할", keycaps: ["⌘D"] },
-  { id: "split-down", description: "아래로 분할", keycaps: ["⌘⇧D"] },
+  { id: "split-right", description: "좌우로 나누기", keycaps: ["⌘D"] },
+  { id: "split-down", description: "위아래로 나누기", keycaps: ["⌘⇧D"] },
   { id: "focus-direction", description: "방향으로 칸 이동", keycaps: ["⌘⌥←", "⌘⌥↑", "⌘⌥→", "⌘⌥↓"] },
   { id: "focus-cycle", description: "다음 또는 이전 칸", keycaps: ["⌘]", "⌘["] },
-  { id: "focus-index", description: "번호로 칸 이동", keycaps: ["⌃1", "⌃9"] },
+  { id: "focus-index", description: "번호로 세션 이동", keycaps: ["⌃1", "⌃9"] },
   { id: "toggle-maximize", description: "칸 최대화 켜고 끄기", keycaps: ["⌘⇧↵"] },
-  { id: "close", description: "칸 닫기", keycaps: ["⌘W"] },
+  { id: "close", description: "세션 끝내기", keycaps: ["⌘W"] },
 ];
 
 // ---- 도크와 앱 전역 키 (#2774) ------------------------------------------------
@@ -162,10 +164,10 @@ export type DockCommand =
  *
  * | 동작 | 키 | `code` |
  * |---|---|---|
- * | 도크 열고 닫기 | ⌃` | Backquote |
- * | 전체 화면 켜고 끄기 | ⌃⇧` | Backquote |
- * | 새 세션 | ⌃⇧N (도크 포커스 중이면 ⌘T도) | KeyN, KeyT |
- * | 칸 목록 열기 | ⌘J | KeyJ |
+ * | 터미널 열고 숨기기 | ⌃` | Backquote |
+ * | 터미널 키우고 되돌리기 | ⌃⇧` | Backquote |
+ * | 새 세션 | ⌃⇧N (터미널에 포커스가 있으면 ⌘T도) | KeyN, KeyT |
+ * | 세션 목록 열기 | ⌘J | KeyJ |
  * | 다음 「응답 필요」 | ⌃⇧J | KeyJ |
  *
  * ⌃`는 `key`가 아니라 `code`로 판정한다. 한글 2벌식에서 같은 자판은 「₩」를
@@ -241,11 +243,11 @@ export interface TerminalAppBinding {
  * 표의 모든 키캡을 사건으로 바꿔 `isTerminalAppKey`가 참인지 잰다.
  */
 export const TERMINAL_APP_BINDINGS: readonly TerminalAppBinding[] = [
-  { id: "toggle-dock", description: "터미널 도크 열고 닫기", keycaps: ["⌃`"], note: "한글 입력 중에도 같은 자판으로 돼요." },
-  { id: "toggle-fullscreen", description: "전체 화면 켜고 끄기", keycaps: ["⌃⇧`"], note: "도크를 본문 판 전체로 키워요." },
-  { id: "new-session", description: "새 세션", keycaps: ["⌃⇧N", "⌘T"], note: "⌘T는 도크에 포커스가 있을 때만 돼요." },
+  { id: "toggle-dock", description: "터미널 열고 숨기기", keycaps: ["⌃`"], note: "한글 입력 중에도 같은 자판으로 돼요." },
+  { id: "toggle-fullscreen", description: "터미널 키우고 되돌리기", keycaps: ["⌃⇧`"], note: "터미널을 본문 전체로 키워요." },
+  { id: "new-session", description: "새 세션", keycaps: ["⌃⇧N", "⌘T"], note: "⌘T는 터미널에 포커스가 있을 때만 돼요." },
   ...WORKBENCH_BINDINGS.map((b) => ({ id: b.id, description: b.description, keycaps: b.keycaps })),
-  { id: "jump-palette", description: "칸 목록 열기", keycaps: ["⌘J"] },
+  { id: "jump-palette", description: "세션 목록 열기", keycaps: ["⌘J"] },
   { id: "next-waiting", description: "다음 「응답 필요」로", keycaps: ["⌃⇧J"] },
   {
     id: "toggle-sidebar",

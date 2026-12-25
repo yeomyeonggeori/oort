@@ -47,7 +47,7 @@ function quotedClassTokens(source: string): string[] {
     const chunk = match[1] ?? match[2] ?? "";
     if (chunk.includes("/") || chunk.includes("://") || chunk.includes(".tsx")) continue;
     for (const tok of chunk.split(/\s+/)) {
-      if (tok && /^[A-Za-z0-9_:[\]/%.-]+$/.test(tok) && /[a-z]/.test(tok)) tokens.push(tok);
+      if (tok && /^[A-Za-z0-9_@:[\]/%.-]+$/.test(tok) && /[a-z]/.test(tok)) tokens.push(tok);
     }
   }
   return tokens;
@@ -382,7 +382,7 @@ function GallerySpecimenScene() {
   const formatMessage = useFormatMessage();
   return (
     <div className="min-h-full bg-sheet p-admin-body" data-testid="admin-gallery-scene">
-      <div className="mx-auto flex max-w-admin-max flex-col gap-4">
+      <div className="@container mx-auto flex w-full max-w-admin-max flex-col gap-4">
         <h1 className="text-title font-semibold text-ink">
           {formatMessage("common.galleryAdmin.heading")}
         </h1>

@@ -7257,7 +7257,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "Fermer le volet"
+      "value": "Terminer la session"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "Demande d’abord si la session est en cours ou attend votre réponse."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -7275,13 +7281,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "Aller au volet par numéro"
+      "value": "Aller à la session par numéro"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "Ouvrir la liste des volets"
+      "value": "Ouvrir la liste des sessions"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -7305,13 +7311,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "Scinder en bas"
+      "value": "Scinder en haut et en bas"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "À côté d’une discussion, le terminal se scinde en trois au maximum : en haut et en bas à droite, côte à côte en bas."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "Scinder à droite"
+      "value": "Scinder côte à côte"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -7329,7 +7341,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "Activer ou quitter le plein écran"
+      "value": "Agrandir ou rétablir le terminal"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -7389,7 +7401,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "Clair lorsque l'application est claire, sombre lorsqu'elle est sombre."
+      "value": "Par défaut. Clair lorsque l’application est claire, sombre lorsqu’elle est sombre."
     }
   ],
   "settings.terminal.themeDark": [
@@ -7401,13 +7413,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "Par défaut. Utilise toujours un fond sombre quel que soit le thème de l'application. La plupart des invites shell et TUI supposent un fond sombre."
+      "value": "Utilise toujours un fond sombre quel que soit le thème de l’application."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "Enregistré uniquement sur cet appareil. Les bordures et en-têtes suivent le thème de l'application."
+      "value": "Enregistré uniquement sur cet appareil."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7431,7 +7443,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "Impossible d'enregistrer sur cet appareil. Le thème Sombre sera rétabli à la réouverture."
+      "value": "Impossible d’enregistrer sur cet appareil. À la réouverture, le terminal suivra le thème de l’app."
     }
   ],
   "settings.themeCard.accentDefault": [

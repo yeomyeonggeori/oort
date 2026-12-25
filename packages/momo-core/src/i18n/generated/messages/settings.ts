@@ -1422,6 +1422,7 @@ export const messageKeys = [
   "settings.teamRoles.hintWithAlwaysOn",
   "settings.teamRoles.unavailableWithReason",
   "settings.terminal.bindingClose",
+  "settings.terminal.bindingCloseNote",
   "settings.terminal.bindingFocusCycle",
   "settings.terminal.bindingFocusDirection",
   "settings.terminal.bindingFocusIndex",
@@ -1430,6 +1431,7 @@ export const messageKeys = [
   "settings.terminal.bindingNewSessionNote",
   "settings.terminal.bindingNextWaiting",
   "settings.terminal.bindingSplitDown",
+  "settings.terminal.bindingSplitNote",
   "settings.terminal.bindingSplitRight",
   "settings.terminal.bindingToggleDock",
   "settings.terminal.bindingToggleDockNote",
@@ -3600,6 +3602,7 @@ export const argumentSpecs = {
     "unavailable": "string"
   },
   "settings.terminal.bindingClose": {},
+  "settings.terminal.bindingCloseNote": {},
   "settings.terminal.bindingFocusCycle": {},
   "settings.terminal.bindingFocusDirection": {},
   "settings.terminal.bindingFocusIndex": {},
@@ -3608,6 +3611,7 @@ export const argumentSpecs = {
   "settings.terminal.bindingNewSessionNote": {},
   "settings.terminal.bindingNextWaiting": {},
   "settings.terminal.bindingSplitDown": {},
+  "settings.terminal.bindingSplitNote": {},
   "settings.terminal.bindingSplitRight": {},
   "settings.terminal.bindingToggleDock": {},
   "settings.terminal.bindingToggleDockNote": {},
@@ -5496,6 +5500,7 @@ export interface MessageArgs {
   "settings.teamRoles.hintWithAlwaysOn": { alwaysOn: string; hint: string };
   "settings.teamRoles.unavailableWithReason": { reason: string; unavailable: string };
   "settings.terminal.bindingClose": Record<string, never>;
+  "settings.terminal.bindingCloseNote": Record<string, never>;
   "settings.terminal.bindingFocusCycle": Record<string, never>;
   "settings.terminal.bindingFocusDirection": Record<string, never>;
   "settings.terminal.bindingFocusIndex": Record<string, never>;
@@ -5504,6 +5509,7 @@ export interface MessageArgs {
   "settings.terminal.bindingNewSessionNote": Record<string, never>;
   "settings.terminal.bindingNextWaiting": Record<string, never>;
   "settings.terminal.bindingSplitDown": Record<string, never>;
+  "settings.terminal.bindingSplitNote": Record<string, never>;
   "settings.terminal.bindingSplitRight": Record<string, never>;
   "settings.terminal.bindingToggleDock": Record<string, never>;
   "settings.terminal.bindingToggleDockNote": Record<string, never>;

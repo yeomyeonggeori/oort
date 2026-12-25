@@ -82,6 +82,12 @@ html, body { margin: 0; }
 .row.tall { height: auto; }
 .fold-card { height: 120px; }
 .fold-card.folded { height: 0; }
+#box.taller { height: 550px; }
+#box { width: 384px; }
+#box.wider { width: 752px; height: 550px; }
+#box.wider .row { height: 40px; }
+#box.wider .row.grow-120 { height: 160px; }
+#box.wider .row.grow-400 { height: 440px; }
 </style></head><body><div id="host"></div></body></html>`;
 
 /** 페이지 안의 실험대. 줄은 클래스로 키운다(이 트리의 규칙: 시험도 런타임에 스타일을 쓰지 않는다 — `designSystem.test.ts`). */
@@ -95,6 +101,7 @@ function installLab() {
   let list: HTMLElement;
   let hold: ReturnType<Window["__scrollHold"]["holdScrollPosition"]> | null = null;
   let rowAttribute = "data-row";
+  let drawOnScroll: (() => void) | null = null;
   const rowAt = (index: number) => list.children[index] as HTMLElement;
   /** 줄을 `amount`px 키운다(0 · 120 · 400 가운데 하나). */
   const grow = (row: HTMLElement, amount: number) => {
@@ -154,6 +161,12 @@ function installLab() {
           });
         }).observe(list);
       }
+      // 가상 목록은 스크롤 이벤트를 이 모듈보다 먼저 듣고 그 자리에서 줄을 더 그린다(`taller` 단계가 건다).
+      drawOnScroll = null;
+      box.addEventListener("scroll", () => {
+        drawOnScroll?.();
+        drawOnScroll = null;
+      });
       if (!withHold) return;
       // 진입 판정은 `Timeline.tsx` 와 같다: 상자에 `data-placed` 가 없으면 진입 중(값은 보지 않는다 — 안전판 `timeout` 도 자리 잡은 것).
       const scroller = box;
@@ -195,6 +208,21 @@ function installLab() {
           // 바닥 `amount`px 위에 선다(바닥으로 가던 스크립트 스크롤이 거기서 끊겼다).
           else if (name === "stopShort") box.scrollTop = box.scrollHeight - box.clientHeight - amount;
           else if (name === "margin") list.classList.add("margin-300");
+          // 상자가 400에서 550으로 커진다. 높이를 읽는 순간 브라우저가 스크롤을 바닥까지 당기고, 그 이벤트에서 목록이 `amount`px 을 더 그린다.
+          // WebKit 은 그 스크롤 이벤트를 ResizeObserver 보다 먼저 보낸다(맥 앱 실측). Chromium 은 나중이라 여기서 바로 보내 같은 순서로 만든다.
+          else if (name === "taller") {
+            box.classList.add("taller");
+            drawOnScroll = () => grow(rowAt(1), amount);
+            box.getBoundingClientRect();
+            box.dispatchEvent(new Event("scroll"));
+          }
+          // 상자가 넓어지고 높아지며(터미널이 오른쪽에서 아래로 갔다) 글이 짧아진다: 줄마다 50에서 40으로. 그 뒤는 `taller`와 같다.
+          else if (name === "wider") {
+            box.classList.add("wider");
+            drawOnScroll = () => grow(rowAt(1), amount);
+            box.getBoundingClientRect();
+            box.dispatchEvent(new Event("scroll"));
+          }
           else if (name === "prepend") lab.token += 1;
           else if (name === "append") {
             const row = document.createElement("div");
@@ -462,6 +490,41 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     expect(await gaps("plain", false)).toEqual([120, 400]);
     expect(await gaps("plain", true)).toEqual([0, 0]);
     expect(await gaps("virtual", true)).toEqual([0, 0]);
+  });
+
+  it.skipIf(!chromiumAvailable)("바닥: 목록 상자가 커지며 브라우저가 당긴 스크롤은 사람이 바닥을 떠난 것이 아니다 — 그 이벤트에서 목록이 줄을 더 그려도 바닥이다 (#8091)", async () => {
+    // 대화 아래의 터미널이 오른쪽으로 옮겨 가면 상자가 커지고 좁아진다. 자란 120px은 바닥 여유(64px)보다 커서 「바닥이었다」를 잃으면 돌아오지 않는다.
+    const control = await scene({ kind: "virtual", hold: false, startTop: "bottom", steps: ["taller:120"] });
+    expect(control.gap).toBe(120);
+    const held = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["taller:120"] });
+    expect(held.gap).toBeLessThanOrEqual(1);
+    const followed = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["taller:120", "append:1+append:1"] });
+    expect(followed.gap).toBeLessThanOrEqual(1);
+    // 같은 프레임에 사람이 휠로 위로 올렸으면 그 자리를 둔다: 옛 내용의 끝이 화면 밖이다.
+    const left = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["wheel:-300+taller:120"] });
+    expect(left.gap).toBe(270);
+  });
+
+  it.skipIf(!chromiumAvailable)("바닥: 목록 상자의 폭이 함께 바뀌어 글이 짧아져도 바닥이다 — 당겨진 끝이 옛 내용의 끝보다 한참 위여도 사람이 떠난 것이 아니다 (#8091)", async () => {
+    // 창을 좁히면서 높이면 오른쪽의 터미널이 아래로 가고 대화가 넓어진다. 2000이던 내용이 1600으로 짧아지고, 그 이벤트에서 120이 더 그려진다.
+    const control = await scene({ kind: "virtual", hold: false, startTop: "bottom", steps: ["wider:120"] });
+    expect(control.gap).toBe(120);
+    const held = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["wider:120"] });
+    expect(held.gap).toBeLessThanOrEqual(1);
+    const followed = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["wider:120", "append:1+append:1"] });
+    expect(followed.gap).toBeLessThanOrEqual(1);
+    // 짧아진 만큼 더 그려져 내용의 높이가 전과 같아도(2000) 바닥이다: 폭이 바뀐 것만으로 다시 붙인다.
+    const same = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["wider:400"] });
+    expect(same.gap).toBeLessThanOrEqual(1);
+    // 같은 프레임에 사람이 휠로 올렸으면 그 자리를 둔다.
+    const left = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["wheel:-900+wider:120"] });
+    expect(left.gap).toBe(470);
+    // 다른 글로 가는 이동(메시지로 이동)이 폭과 함께 바뀌어도 무르지 않는다.
+    const jumped = await scene({ kind: "virtual", hold: true, startTop: "bottom", steps: ["expectScripted:1+scroll:-900+wider:120"] });
+    expect(jumped.gap).toBe(470);
+    // 위를 읽던 사람은 데려가지 않는다.
+    const reading = await scene({ kind: "virtual", hold: true, startTop: 500, steps: ["wider:120"] });
+    expect(reading.gap).toBeGreaterThan(400);
   });
 
   /**

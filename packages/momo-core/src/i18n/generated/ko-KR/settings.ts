@@ -9772,7 +9772,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "칸 닫기"
+      "value": "세션 끝내기"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "실행 중이거나 답을 기다리면 먼저 물어요."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -9790,13 +9796,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "번호로 칸 이동"
+      "value": "번호로 세션 이동"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "칸 목록 열기"
+      "value": "세션 목록 열기"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -9820,13 +9826,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "아래로 분할"
+      "value": "위아래로 나누기"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "대화 옆 터미널은 셋까지 나눠요. 오른쪽에서는 위아래로, 아래에서는 좌우로 나뉘어요."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "오른쪽으로 분할"
+      "value": "좌우로 나누기"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -9844,7 +9856,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "전체 화면 켜고 끄기"
+      "value": "터미널 키우고 되돌리기"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -9904,7 +9916,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "앱이 라이트면 밝게, 다크면 어둡게 그려요."
+      "value": "기본이에요. 앱이 밝으면 밝게, 어두우면 어둡게 그려요."
     }
   ],
   "settings.terminal.themeDark": [
@@ -9916,13 +9928,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "기본이에요. 앱 테마와 상관없이 어두운 바탕에 그려요. 셸 프롬프트와 TUI 대부분이 이 바탕을 전제로 색을 골라요."
+      "value": "앱 테마와 상관없이 어두운 바탕에 그려요."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "이 기기에만 저장돼요. 칸 테두리와 머리 줄은 앱 테마를 따라요."
+      "value": "이 기기에만 저장돼요."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -9946,7 +9958,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 어둡게로 돌아가요."
+      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 앱 테마를 따라요."
     }
   ],
   "settings.themeCard.accentDefault": [
