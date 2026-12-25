@@ -1148,6 +1148,12 @@ export const catalog: MessageCatalog = {
       "value": "Al aplicar un aspecto sugerido por cometto, la tarjeta se pliega en una línea y puedes deshacerlo ahí mismo."
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "La app envía al operador cuántas veces falló y se usó, sin mensajes ni nombres. Avisa antes y se puede desactivar."
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,

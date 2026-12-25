@@ -201,6 +201,7 @@
   "releaseNotes.v0152.agentsLine1": "修复了在手机上交办任务总是被拒绝的问题，现在可以交给从外部连接的智能体。",
   "releaseNotes.v0152.agentsLine2": "编程工具在工作时留下的进展，现在可以在工作项里看到。",
   "releaseNotes.v0152.settingsLine1": "应用 cometto 推荐的装扮后，卡片会收成一行，并可以当场还原。",
+  "releaseNotes.v0152.settingsLine2": "应用会把崩溃次数和使用次数发给服务器的运营者。会先告诉你，不会发送消息内容或姓名，可以在设置里关闭。",
   "releaseNotes.v0152.lookTopic": "界面外观",
   "releaseNotes.v0152.lookLine1": "Mac 菜单栏图标上的提醒圆点稍微变大，更容易看到。"
 }

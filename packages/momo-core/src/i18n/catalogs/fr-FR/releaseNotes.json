@@ -201,6 +201,7 @@
   "releaseNotes.v0152.agentsLine1": "Confier un travail depuis le téléphone fonctionne maintenant avec les agents connectés de l’extérieur.",
   "releaseNotes.v0152.agentsLine2": "La progression laissée par un outil de code pendant son travail s’affiche maintenant dans le travail.",
   "releaseNotes.v0152.settingsLine1": "Quand vous appliquez un style proposé par cometto, la carte se replie sur une ligne et vous pouvez l’annuler sur place.",
+  "releaseNotes.v0152.settingsLine2": "Le nombre de plantages et d’utilisations va à l’opérateur, sans messages ni noms. Vous êtes prévenu et pouvez refuser.",
   "releaseNotes.v0152.lookTopic": "Apparence",
   "releaseNotes.v0152.lookLine1": "Le point d’alerte de l’icône dans la barre des menus du Mac est un peu plus grand et se remarque mieux."
 }

@@ -19,6 +19,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Desktop: choose the app icon from six in Settings › Appearance on a Mac. The Dock changes right away and keeps your choice after a restart (#8158, PR #8350; ADR-0240).
 - Phone: paste a copied picture straight into the message box, from the press-and-hold menu, with ⌘V, or from the row above the keyboard. The clipboard is read only when you choose Paste (#6589, PR #8328).
 - Web, desktop and phone: when an agent you invited comes in, the Inbox has a line that takes you to its channel. If the same invite is used twice, a band at the top asks you whether that was right. This appears where agent invites are on (`MOMO_AGENT_INVITES_ENABLED=true`) (#8153, PR #8344; #8079, PR #8336 and PR #8342; ADR-0162).
+- Phone and desktop: the app can tell your server's operator how often it was used and how often it closed unexpectedly, as counts of a day with the app version. A card says so first and nothing is sent before you answer it, and Settings turns it off. It never sends messages, names or anything that tells who or which device. It appears where the server takes the counts (#8174, PR #8358; ADR-0238).
 - Server: counts of how often the app was opened and how often it closed unexpectedly, by day, without recording who sent them. **Off by default** (`MOMO_APP_RUNS`). Migration 333 (#8174, PR #8305; ADR-0238).
 
 ### Changed
@@ -29,6 +30,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Desktop: the alert drop in the Mac menu bar is a little larger and sits closer to the hood (#8158, PR #8326).
 - Web, desktop and phone: work says who has it from what the server knows, and changing who does a step asks first when work is under way (#8202, PR #8329 and PR #8330; ADR-0236).
 - Phone: choosing an agent that cannot take delegated work now says what to do instead (#8126, PR #8351).
+- Web, desktop and phone: page titles are one size, the strips at the top share one line and one button shape, and the two calendars on the phone are one (#8126, PR #8356).
 - Web: the window for connecting an agent is downloaded when you first open it, so a channel opens with a smaller download (#8029, PR #8340).
 - Server: a coding tool that greets with an older MCP version is answered with the version the server knows, so Codex can connect with the command the app shows (#8080, PR #8315; ADR-0162).
 
@@ -36,6 +38,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Phone: in a conversation with only a few messages, new messages could hide behind the message box, and calling an agent could leave the screen empty (#8126, PR #8332).
 - Phone: "Delegate work" was always refused by the server. An outside agent now also receives the title, repository and branch (#8126, PR #8343 and PR #8352).
 - Phone: "Delegate to an agent" when your Mac is off, and "Share" on a link card, open again. They only closed the sheet before (#8126, PR #8319).
+- Web and desktop: with a long project name or a narrow window, the button that leads to project settings stays on the screen. On the work screen, counts and dates no longer overlap in a narrow window, and closing the agent invite returns the keyboard focus (#8126, PR #8357).
 - Phone and web: a guest leaving a channel is told that an admin has to add them again (#8126, PR #8319).
 - Phone: with the largest text sizes, the name above a message no longer disappears (#8126, PR #8316).
 - Web: at phone width, the memory window stays inside the screen and paired buttons have the same height (#8126, PR #8316).

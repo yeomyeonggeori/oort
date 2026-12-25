@@ -466,6 +466,7 @@ export const messageKeys = [
   "releaseNotes.v0152.phoneHomeTitle",
   "releaseNotes.v0152.phoneHomeTryIt",
   "releaseNotes.v0152.settingsLine1",
+  "releaseNotes.v0152.settingsLine2",
   "releaseNotes.v0152.shortTalkChanged",
   "releaseNotes.v0152.shortTalkTitle",
   "releaseNotes.v0152.shortTalkTryIt",
@@ -948,6 +949,7 @@ export const argumentSpecs = {
   "releaseNotes.v0152.phoneHomeTitle": {},
   "releaseNotes.v0152.phoneHomeTryIt": {},
   "releaseNotes.v0152.settingsLine1": {},
+  "releaseNotes.v0152.settingsLine2": {},
   "releaseNotes.v0152.shortTalkChanged": {},
   "releaseNotes.v0152.shortTalkTitle": {},
   "releaseNotes.v0152.shortTalkTryIt": {},
@@ -1434,6 +1436,7 @@ export interface MessageArgs {
   "releaseNotes.v0152.phoneHomeTitle": Record<string, never>;
   "releaseNotes.v0152.phoneHomeTryIt": Record<string, never>;
   "releaseNotes.v0152.settingsLine1": Record<string, never>;
+  "releaseNotes.v0152.settingsLine2": Record<string, never>;
   "releaseNotes.v0152.shortTalkChanged": Record<string, never>;
   "releaseNotes.v0152.shortTalkTitle": Record<string, never>;
   "releaseNotes.v0152.shortTalkTryIt": Record<string, never>;

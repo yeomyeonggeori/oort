@@ -1148,6 +1148,12 @@ export const catalog: MessageCatalog = {
       "value": "comettoがすすめた着せ替えを適用すると、カードが1行にたたまれ、その場で元に戻せます。"
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "アプリが落ちた回数と使った回数をサーバーの運営者に送ります。先にお知らせし、メッセージや名前は送りません。設定でオフにできます。"
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,

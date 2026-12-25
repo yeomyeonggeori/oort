@@ -17,7 +17,8 @@ import type { ReleaseNote } from "../model";
 //   8. shortTalk(고침): #8332(#8126).
 // 그 밖에 바뀐 점(others):
 //   conversations: Line1 #8319. attachments: Line1 #8328(#6589). agents: Line1 #8343 · #8351 · #8352, Line2 #8312(#8080, 업무가 켜진 서버).
-//   settings: Line1 #8331(#8095). look: Line1 #8326(#8158).
+//   settings: Line1 #8331(#8095), Line2 #8174(ADR-0238, 폰과 맥). **Line2는 서버의 `MOMO_APP_RUNS`가 켜져 있어야 카드와 스위치가 보인다.**
+//   look: Line1 #8326(#8158).
 //
 // 번호 (승격 때 통합자가 확정한다):
 //   · `phoneBuild`: 3116. v0.1.52를 처음 담는 폰 빌드의 번호다. **그 빌드가 이보다 작은 번호를 받으면 소식이 뜨지 않는다.**
@@ -118,6 +119,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       title: "releaseNotes.topic.settings",
       lines: [
         "releaseNotes.v0152.settingsLine1",
+        "releaseNotes.v0152.settingsLine2",
       ],
     },
     {

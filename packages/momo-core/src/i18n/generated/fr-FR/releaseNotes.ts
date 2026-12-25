@@ -1148,6 +1148,12 @@ export const catalog: MessageCatalog = {
       "value": "Quand vous appliquez un style proposé par cometto, la carte se replie sur une ligne et vous pouvez l’annuler sur place."
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Le nombre de plantages et d’utilisations va à l’opérateur, sans messages ni noms. Vous êtes prévenu et pouvez refuser."
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,

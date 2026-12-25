@@ -2798,6 +2798,12 @@ export const catalog: MessageCatalog = {
       "value": "When you apply a look that cometto suggests, the card folds into one line and you can undo it there."
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Crash and use counts go to your server’s operator, never messages or names. You’re told first and can turn it off."
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,

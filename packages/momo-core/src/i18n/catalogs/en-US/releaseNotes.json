@@ -476,6 +476,7 @@
   "releaseNotes.v0152.agentsLine1": "“Delegate work” on the phone was always refused. It now works with agents connected from outside.",
   "releaseNotes.v0152.agentsLine2": "Progress that a coding tool leaves while it works now shows in the work item.",
   "releaseNotes.v0152.settingsLine1": "When you apply a look that cometto suggests, the card folds into one line and you can undo it there.",
+  "releaseNotes.v0152.settingsLine2": "Crash and use counts go to your server’s operator, never messages or names. You’re told first and can turn it off.",
   "releaseNotes.v0152.lookTopic": "Look",
   "releaseNotes.v0152.lookLine1": "The alert dot on the Mac menu bar icon is slightly larger and easier to notice."
 }

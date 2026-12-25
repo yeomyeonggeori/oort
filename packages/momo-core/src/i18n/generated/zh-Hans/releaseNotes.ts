@@ -1148,6 +1148,12 @@ export const catalog: MessageCatalog = {
       "value": "应用 cometto 推荐的装扮后，卡片会收成一行，并可以当场还原。"
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "应用会把崩溃次数和使用次数发给服务器的运营者。会先告诉你，不会发送消息内容或姓名，可以在设置里关闭。"
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,

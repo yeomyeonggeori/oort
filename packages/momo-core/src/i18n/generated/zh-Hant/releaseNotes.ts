@@ -1148,6 +1148,12 @@ export const catalog: MessageCatalog = {
       "value": "套用 cometto 推薦的裝扮後，卡片會收成一行，並可以當場還原。"
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "應用程式會把當機次數和使用次數傳給伺服器的營運者。會先告訴你，不會傳送訊息內容或姓名，可以在設定裡關閉。"
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,

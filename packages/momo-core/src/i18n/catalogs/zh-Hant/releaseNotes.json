@@ -201,6 +201,7 @@
   "releaseNotes.v0152.agentsLine1": "修正了在手機上交辦任務總是被拒絕的問題，現在可以交給從外部連接的代理。",
   "releaseNotes.v0152.agentsLine2": "程式工具在工作時留下的進度，現在可以在工作項裡看到。",
   "releaseNotes.v0152.settingsLine1": "套用 cometto 推薦的裝扮後，卡片會收成一行，並可以當場還原。",
+  "releaseNotes.v0152.settingsLine2": "應用程式會把當機次數和使用次數傳給伺服器的營運者。會先告訴你，不會傳送訊息內容或姓名，可以在設定裡關閉。",
   "releaseNotes.v0152.lookTopic": "畫面外觀",
   "releaseNotes.v0152.lookLine1": "Mac 選單列圖示上的提醒圓點稍微變大，更容易看到。"
 }

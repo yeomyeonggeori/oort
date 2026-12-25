@@ -2798,6 +2798,12 @@ export const catalog: MessageCatalog = {
       "value": "코메토가 권한 꾸미기를 적용하면 카드가 한 줄로 접히고, 그 자리에서 되돌릴 수 있어요."
     }
   ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "앱이 꺼진 횟수를 쓴 횟수와 함께 서버의 운영자에게 보내요. 먼저 알리고 시작하고, 글이나 이름은 보내지 않아요. 설정에서 끌 수 있어요."
+    }
+  ],
   "releaseNotes.v0152.shortTalkChanged": [
     {
       "type": 0,
