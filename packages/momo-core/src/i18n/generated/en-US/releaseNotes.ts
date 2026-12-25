@@ -2825,7 +2825,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesChanged": [
     {
       "type": 0,
-      "value": "You hear about it when work is assigned to you, when it comes back with changes requested, and when you join a project. If it has a description, you can read it and accept right there."
+      "value": "You hear about it when work is assigned to you, when it comes back with changes requested, and when you join a project. Accept it right in the Inbox, or open it first when it has a description."
     }
   ],
   "releaseNotes.v0152.workArrivesTitle": [
@@ -2837,7 +2837,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesTryIt": [
     {
       "type": 0,
-      "value": "When work arrives, choose “Read and accept” in the Inbox."
+      "value": "When work arrives, choose “Accept” or “Read and accept” in the Inbox."
     }
   ],
   "releaseNotes.v0152.workStepsChanged": [

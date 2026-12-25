@@ -1243,7 +1243,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "MCP를 쓰는 에이전트"
+      "value": "Claude Code, Codex처럼 MCP를 쓰는 에이전트"
     }
   ],
   "hostedAgents.invite.joining": [

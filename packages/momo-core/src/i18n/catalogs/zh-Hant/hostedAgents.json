@@ -391,7 +391,7 @@
   "hostedAgents.invite.teamGroup": "我們的團隊",
   "hostedAgents.invite.teamAi": "團隊 AI",
   "hostedAgents.invite.outsideGroup": "在別處使用的代理",
-  "hostedAgents.invite.genericDetail": "使用 MCP 的代理",
+  "hostedAgents.invite.genericDetail": "使用 MCP 的代理，例如 Claude Code 或 Codex",
   "hostedAgents.invite.action": "邀請",
   "hostedAgents.invite.open": "查看",
   "hostedAgents.invite.title": "邀請 {name}",

@@ -391,7 +391,7 @@
   "hostedAgents.invite.teamGroup": "我们的团队",
   "hostedAgents.invite.teamAi": "团队 AI",
   "hostedAgents.invite.outsideGroup": "在别处使用的智能体",
-  "hostedAgents.invite.genericDetail": "使用 MCP 的智能体",
+  "hostedAgents.invite.genericDetail": "使用 MCP 的智能体，例如 Claude Code 或 Codex",
   "hostedAgents.invite.action": "邀请",
   "hostedAgents.invite.open": "查看",
   "hostedAgents.invite.title": "邀请 {name}",

@@ -1119,7 +1119,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "Un agent qui utilise MCP"
+      "value": "Un agent qui utilise MCP, comme Claude Code ou Codex"
     }
   ],
   "hostedAgents.invite.joining": [

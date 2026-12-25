@@ -1175,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesChanged": [
     {
       "type": 0,
-      "value": "業務を任されたとき、修正依頼で戻ってきたとき、プロジェクトに入ったときにお知らせします。説明があれば、その場で読んで受け取れます。"
+      "value": "業務を任されたとき、修正依頼で戻ってきたとき、プロジェクトに入ったときにお知らせします。受信箱でそのまま受け取れます。説明がある業務は、開いて読んでから受け取ります。"
     }
   ],
   "releaseNotes.v0152.workArrivesTitle": [
@@ -1187,7 +1187,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesTryIt": [
     {
       "type": 0,
-      "value": "業務が来たら、受信箱で「読んで受け取る」を押してみてください。"
+      "value": "業務が来たら、受信箱で「受け取る」か「読んで受け取る」を押してみてください。"
     }
   ],
   "releaseNotes.v0152.workStepsChanged": [

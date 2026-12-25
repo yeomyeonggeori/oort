@@ -2825,7 +2825,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesChanged": [
     {
       "type": 0,
-      "value": "업무를 맡았을 때, 수정 요청으로 되돌아왔을 때, 프로젝트에 들어갔을 때 알려요. 설명이 있으면 그 자리에서 읽고 받아요."
+      "value": "업무를 맡았을 때, 수정 요청으로 되돌아왔을 때, 프로젝트에 들어갔을 때 알려요. 인박스에서 바로 받고, 설명이 있으면 열어서 읽은 뒤에 받아요."
     }
   ],
   "releaseNotes.v0152.workArrivesTitle": [
@@ -2837,7 +2837,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesTryIt": [
     {
       "type": 0,
-      "value": "맡은 업무가 오면 인박스에서 「읽고 받기」를 눌러 보세요."
+      "value": "맡은 업무가 오면 인박스에서 「받기」나 「읽고 받기」를 눌러 보세요."
     }
   ],
   "releaseNotes.v0152.workStepsChanged": [

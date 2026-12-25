@@ -12,7 +12,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 ## [Unreleased]
 
 ### Added
-- Web, desktop and phone: when work comes to you, it stands at the top of the Inbox: work assigned to you, work sent back with a reason, and a project you were added to. You can read and accept it there. Only you see it, and it never says when anyone was working. This appears where projects are on (`MOMO_PROJECTS_ENABLED=true`). Migration 337 (#8202, PR #8337 and PR #8349; ADR-0236).
+- Web, desktop and phone: when work comes to you, it stands at the top of the Inbox: work assigned to you, work sent back with a reason, and a project you were added to. You can accept it there; work with a description opens first so you can read it. Only you see it, and it never says when anyone was working. This appears where projects are on (`MOMO_PROJECTS_ENABLED=true`). Migration 337 (#8202, PR #8337 and PR #8349; ADR-0236).
 - Phone: "My work" shows your work in three groups, and you can accept it, approve it, ask for changes or stop it. The same variable turns it on (#8202, PR #8303 and PR #8329; ADR-0236).
 - Web and desktop: the work screen shows the last line your coding tool left while it worked. Only you see when it was left and can delete it (#8080, PR #8312; ADR-0222, ADR-0236).
 - Web and desktop: project settings have "Work items at a time" (1 to 10). New projects start at 10. Migration 335 (#8202, PR #8314 and PR #8315; ADR-0236).

@@ -1175,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesChanged": [
     {
       "type": 0,
-      "value": "有工作项交给你、被要求修改后退回，或你加入项目时，都会提醒你。有说明的话，可以当场读完再接受。"
+      "value": "有工作项交给你、被要求修改后退回，或你加入项目时，都会提醒你。可以直接在收件箱里接受；有说明的，先打开读完再接受。"
     }
   ],
   "releaseNotes.v0152.workArrivesTitle": [
@@ -1187,7 +1187,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesTryIt": [
     {
       "type": 0,
-      "value": "收到工作项时，在收件箱里点“阅读后接受”试试。"
+      "value": "收到工作项时，在收件箱里点“接受”或“阅读后接受”试试。"
     }
   ],
   "releaseNotes.v0152.workStepsChanged": [

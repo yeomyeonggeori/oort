@@ -1175,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesChanged": [
     {
       "type": 0,
-      "value": "Te avisa cuando te asignan trabajo, cuando vuelve con cambios pedidos y cuando entras en un proyecto. Si tiene descripción, puedes leerla y aceptar ahí mismo."
+      "value": "Te avisa cuando te asignan trabajo, cuando vuelve con cambios pedidos y cuando entras en un proyecto. Acéptalo ahí mismo, en la bandeja de entrada. Si tiene descripción, ábrelo y léela antes de aceptar."
     }
   ],
   "releaseNotes.v0152.workArrivesTitle": [
@@ -1187,7 +1187,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesTryIt": [
     {
       "type": 0,
-      "value": "Cuando te llegue un trabajo, elige “Leer y aceptar” en la bandeja de entrada."
+      "value": "Cuando te llegue un trabajo, elige “Aceptar” o “Leer y aceptar” en la bandeja de entrada."
     }
   ],
   "releaseNotes.v0152.workStepsChanged": [

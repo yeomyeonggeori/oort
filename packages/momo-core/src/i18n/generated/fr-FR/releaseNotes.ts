@@ -1175,7 +1175,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesChanged": [
     {
       "type": 0,
-      "value": "Vous êtes prévenu quand un travail vous est confié, quand il revient avec des modifications demandées et quand vous rejoignez un projet. S’il a une description, vous pouvez la lire et accepter sur place."
+      "value": "Vous êtes prévenu quand un travail vous est confié, quand il revient avec des modifications demandées et quand vous rejoignez un projet. Acceptez-le directement dans la boîte de réception. S’il a une description, ouvrez-le et lisez-la avant d’accepter."
     }
   ],
   "releaseNotes.v0152.workArrivesTitle": [
@@ -1187,7 +1187,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.workArrivesTryIt": [
     {
       "type": 0,
-      "value": "Quand un travail arrive, choisissez « Lire et accepter » dans la boîte de réception."
+      "value": "Quand un travail arrive, choisissez « Accepter » ou « Lire et accepter » dans la boîte de réception."
     }
   ],
   "releaseNotes.v0152.workStepsChanged": [

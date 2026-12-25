@@ -1123,7 +1123,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "使用 MCP 的代理"
+      "value": "使用 MCP 的代理，例如 Claude Code 或 Codex"
     }
   ],
   "hostedAgents.invite.joining": [
