@@ -31,6 +31,9 @@ import { GithubNoticeStrip } from "@/features/github/GithubNoticeStrip";
 import { useAppNotice, useAppsTailContext } from "./appsTail";
 import { ArtifactCard } from "./ArtifactCard";
 import { AttachmentList } from "./AttachmentList";
+import { AppIconAnswer } from "./AppIconAnswer";
+import { myAppIconPicturesOf } from "@momo/core/features/appIcon/card";
+import { isMacDesktop } from "@/lib/tauri";
 import { makeRequestLine } from "@momo/core/features/expressions/makeRequestLine";
 import { MessageBody } from "./MessageBody";
 import { FindHighlightContext } from "@/features/search/findHighlight";
@@ -736,7 +739,9 @@ export function MessageRow({
   };
   // ADR-0151 — 서버가 완료된 것만 실어 준다. 없으면 빈 배열이고, 빈 배열은
   // `AttachmentList`가 아무것도 그리지 않는다.
-  const attachments = message.attachments ?? [];
+  // 내가 부탁한 앱 아이콘 후보(#8158)는 맥 앱에서만 카드다. 그때 그림 넷은 카드 안에 선다.
+  const iconPictures = isMacDesktop() ? myAppIconPicturesOf(message, author?.kind, session?.member.id) : null;
+  const attachments = iconPictures === null ? message.attachments ?? [] : [];
   // 액션 시트·리마인더가 이 메시지를 가리킬 한 줄. 글이 없고 사진·파일만 있으면 개수로 말한다 (#4294):
   // 「내용 없는 메시지」는 사진이 달린 메시지에게 하는 말이 아니다. 리마인더는 이 줄을 저장해 두고
   // 목록에서 다시 보이므로 한 번 잘못 말하면 그 말이 남는다.
@@ -1510,7 +1515,7 @@ export function MessageRow({
         {appNotice && <AppNoticeLine notice={appNotice} />}
         {!deleted && githubNotice && <GithubNoticeStrip notice={githubNotice} />}
         {teamAiReply && delegatedAnswer === null && <TeamAiReplyMeta meta={teamAiReply} />}
-        {delegatedAnswer && <TeamAiDelegationTail meta={teamAiReply} answer={delegatedAnswer} directory={directory} />}
+        {delegatedAnswer && iconPictures === null && <TeamAiDelegationTail meta={teamAiReply} answer={delegatedAnswer} directory={directory} />}
         {teamAiDelegate && (
           <TeamAiDelegateStrip
             delegate={teamAiDelegate}
@@ -1545,6 +1550,14 @@ export function MessageRow({
             }}
           />
           </BubbleLine>
+        )}
+        {iconPictures !== null && (
+          <AppIconAnswer
+            message={message}
+            pictures={iconPictures}
+            directory={directory}
+            fallback={<AttachmentList channelId={message.channelId} attachments={iconPictures} senderName={name} sentAtMs={message.createdAtMs} />}
+          />
         )}
         {!deleted && signal === null && unfurls.length > 0 && (
           <UnfurlCards

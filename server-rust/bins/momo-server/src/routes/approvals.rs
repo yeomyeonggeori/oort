@@ -5463,7 +5463,10 @@ async fn expression_refusal(
             StatusCode::CONFLICT,
             now,
         ))),
-        momo_expressions::Error::Db(error) => Err(error),
+        // A decision files no report.
+        error @ (momo_expressions::Error::TooManyReports | momo_expressions::Error::Db(_)) => {
+            Err(expression_db_error(error))
+        }
     }
 }
 
@@ -5586,7 +5589,9 @@ async fn execute_expression_set_create(
             StatusCode::CONFLICT,
             now,
         ))),
-        Err(momo_expressions::Error::Db(error)) => Err(error),
+        Err(error @ (momo_expressions::Error::TooManyReports | momo_expressions::Error::Db(_))) => {
+            Err(expression_db_error(error))
+        }
     }
 }
 

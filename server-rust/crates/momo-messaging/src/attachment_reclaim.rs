@@ -133,7 +133,10 @@ pub(crate) fn eligible_core_sql(ttl_param: u8) -> String {
 ///   "two rows, one object" case the delete would break for the other row;
 /// * a `file_vault_original` row published directly into the workspace file vault
 ///   (ADR-0231 증보 #6249, #6702) — messageless originals live outside the temporary
-///   draft reclaim sweep and have their own FK (`file_vault_original_attachment_fkey`).
+///   draft reclaim sweep and have their own FK (`file_vault_original_attachment_fkey`);
+/// * a report that is not purged yet (ADR-0241 D3, #8175). It is asked through a function: the
+///   sweep has no requester, and without one the policies of the report tables answer zero rows,
+///   which would read as "nobody holds it".
 pub(crate) const NO_OTHER_HOLD_SQL: &str = "\
      NOT EXISTS (SELECT 1 FROM huddle_transcription_job j \
                   WHERE j.workspace_id = a.workspace_id \
@@ -146,7 +149,8 @@ pub(crate) const NO_OTHER_HOLD_SQL: &str = "\
  AND NOT EXISTS (SELECT 1 FROM workspace_avatar_media w \
                   WHERE w.workspace_id = a.workspace_id AND w.drive_file_id = a.drive_file_id) \
  AND NOT EXISTS (SELECT 1 FROM file_vault_original v \
-                  WHERE v.workspace_id = a.workspace_id AND v.attachment_id = a.id)";
+                  WHERE v.workspace_id = a.workspace_id AND v.attachment_id = a.id) \
+ AND NOT momo_moderation_private.holds_file(a.workspace_id, a.id)";
 
 /// The full definition of "may be deleted": [`eligible_core_sql`] and
 /// [`NO_OTHER_HOLD_SQL`]. The per-workspace listing, the dry-run tally and the
@@ -773,6 +777,7 @@ mod tests {
             "w.drive_file_id = a.drive_file_id",
             "FROM file_vault_original v",
             "v.attachment_id = a.id",
+            "AND NOT momo_moderation_private.holds_file(a.workspace_id, a.id)",
         ] {
             assert!(full.contains(hold), "missing `{hold}` in {full}");
         }
@@ -792,13 +797,21 @@ mod tests {
 
     /// The operator compares the sweep's dry-run line with `infra/rust/sql/attachment_reclaim_check.sql`,
     /// so the SQL's candidate predicate must be the sweep's predicate **word for word** — only the
-    /// bound TTL is spelled out as a number. A change to one term in either place fails here, and
-    /// the PG suite then checks that the two count the same files.
+    /// bound TTL is spelled out as a number, and `holds_file` as the read it makes: the function
+    /// refuses to run without a bound workspace, and the operator's SQL looks at all of them. A
+    /// change to one term in either place fails here, and the PG suite then checks that the two
+    /// count the same files.
     #[test]
     fn the_operators_check_sql_embeds_the_sweeps_predicate_word_for_word() {
         let sql = include_str!("../../../../infra/rust/sql/attachment_reclaim_check.sql");
         let normalize = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let wanted = eligible_sql(1).replace("$1", &UNBOUND_TTL.as_secs().to_string());
+        let wanted = eligible_sql(1)
+            .replace("$1", &UNBOUND_TTL.as_secs().to_string())
+            .replace(
+                "NOT momo_moderation_private.holds_file(a.workspace_id, a.id)",
+                "NOT EXISTS (SELECT 1 FROM moderation_report r \
+                  WHERE r.workspace_id = a.workspace_id AND a.id = ANY (r.attachment_ids))",
+            );
         assert!(
             normalize(sql).contains(&normalize(&wanted)),
             "the check SQL's `cand` predicate drifted from `eligible_sql`:\n  wanted: {}\n",

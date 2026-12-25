@@ -2471,16 +2471,107 @@ export const catalog: MessageCatalog = {
       "value": "Link preview style"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "Agent to ask: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "Ask"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "Ask again"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "Asked"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t send the request. Check your connection and try again."
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "App icon changed"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "Choice "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "Icon choices"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "Clear"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "Current icon"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "Dark"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "Drawing"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "Drawn by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -2495,10 +2586,85 @@ export const catalog: MessageCatalog = {
       "value": "Light"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "My icon "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "Make one"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "Can’t be asked here"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "Not sure it can draw yet"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "Hands it to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "Draws pictures"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "Make an app icon"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "Night sky"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "It ended without an answer"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "No agent can draw pictures"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "No picture came"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "Anything to change?"
     }
   ],
   "settings.appIcon.ring": [
@@ -2513,10 +2679,120 @@ export const catalog: MessageCatalog = {
       "value": "Two-color ring"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "Stop"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "This Mac only"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "App icon"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "Back to "
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Night sky"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Light"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dark"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ring"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Two-color ring"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Clear"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "the previous icon"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "Use this icon"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "Use it again"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "Change to this icon"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "What should it look like?"
     }
   ],
   "settings.avatar.change": [

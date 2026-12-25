@@ -4360,7 +4360,7 @@ async fn an_app_icon_upload_becomes_four_pictures_or_none() {
         let cell = image::load_from_memory(&w.files.read(&row.drive_file_id).await)
             .unwrap()
             .to_rgba8();
-        assert_eq!(cell.dimensions(), (512, 512));
+        assert_eq!(cell.dimensions(), (504, 504), "512, and 4 off each edge");
         let corner = cell.get_pixel(0, 0).0;
         corners.push((corner[0] > 100, corner[1] > 100));
     }

@@ -201,7 +201,6 @@ export function shouldAskNotifications(settings: PermissionSnapshot): boolean {
 // 코메토의 말은 해요체 한 문장, 폼 라벨·오류는 합니다체다(D11).
 
 /** M0 / P1a 시작 · P1b 카메라 · 주소·초대 한 칸 (#6728). */
-export const WELCOME_TAGLINE_KEY = 'auth.entry.tagline';
 export const WELCOME_LINE_KEY = 'connect.phoneWelcome.line';
 export const WELCOME_QR_LABEL_KEY = 'connect.phoneWelcome.scan';
 export const WELCOME_ADDRESS_ENTRY_LABEL_KEY = 'connect.phoneWelcome.enterByAddressOrInvite';

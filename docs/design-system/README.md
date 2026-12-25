@@ -408,14 +408,13 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
   배치 57곳, 그중 인접 레이블조차 없는 36곳**(QuickSwitcher 12곳 포함). 이 축을 재는
   기계는 없다(§5.3).
 
-**로컬 SVG 예외 목록은 아래 열 파일로 닫혀 있다.** 브랜드 글리프 둘(인라인 하나 · 정적 하나), 브랜드 글자 하나, 첫 화면 장면 하나, 오브제 그림 부품 하나, 데이터가 행렬로 그려진 QR 하나, 그리고 외부 코딩 도구 공식 표식 원본 네 파일(받은 그대로 `<img>`로 렌더, 인라인 `<svg>` 없음). QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
+**로컬 SVG 예외 목록은 아래 아홉 파일로 닫혀 있다.** 브랜드 글리프 둘(인라인 하나 · 정적 하나), 브랜드 글자 하나, 오브제 그림 부품 하나, 데이터가 행렬로 그려진 QR 하나, 그리고 외부 코딩 도구 공식 표식 원본 네 파일(받은 그대로 `<img>`로 렌더, 인라인 `<svg>` 없음). QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
 모듈 격자로 렌더한 것이다. 기능 아이콘이 아니다.
 
 | 파일 | 존치 사유 |
 |---|---|
 | `clients/web/src/design/brand/OortMark.tsx` | Lucide에 없는 제품 브랜드 마크(C2-04 Bubble). 앱 안에서 `currentColor`를 상속한다. 기하 정본과 치수는 [`docs/brand/mark`](../brand/mark/README.md)다. |
 | `clients/web/src/design/brand/OortWord.tsx` | Lucide에 없는 제품 브랜드 글자(#8155). 코메토가 그 위에 앉으므로 기기 글꼴과 무관하게 윤곽이 같아야 한다. `currentColor`를 상속하고 늘 장식이다. |
-| `clients/web/src/features/auth/scene/EntryScene.tsx` | 로그인 전 화면의 하늘(별 · 궤도 · 달) 바탕 그림(#8155). 아이콘이 아니고 보조기술에서 숨긴다. 색은 `--entry-*` 토큰이다. |
 | `clients/web/src/design/objet/ObjetDrawing.tsx` | Lucide에 없는 oort 오브제(온보딩 · 권한 안내의 큰 그림) 스무 개를 그리는 부품 하나(#6727). 모양은 원본 [`docs/brand/objets`](../brand/objets/catalog.json)에서 만든 도형 목록이고, 색은 `--objet-*` 토큰 역할로만 칠한다. 기능 아이콘 자리에는 쓰지 않는다. |
 | `clients/web/src/features/settings/DeviceLinkCard.tsx` | 기기 연결 딥링크를 담는 스캔용 QR 행렬. Lucide `QrCode`는 16px 아이콘이라 페이로드를 인코드하지 못한다 (#1989). |
 | `clients/web/public/oort-mark.svg` | CSS가 닿지 않는 문서·배포·링크 미리보기용 정적 브랜드 자산. |

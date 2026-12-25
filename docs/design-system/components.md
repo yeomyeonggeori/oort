@@ -55,6 +55,7 @@
 | `completion_report` | 서버만 | `CompletionReportBody` | `CompletionReportCardView` |
 | `action_result` | 서버만 | `ActionResultCard` | `ActionResultCardView` |
 | `request_bundle` | 서버만 | `RequestBundleCard` | `RequestBundleCard` |
+| `app_icon` | 서버만 | `AppIconMakeCard` | `AttachmentList` |
 | `ai.connect` | 에이전트 제안 | `AiConnectSuggestion` | `AiConnectSuggestion` |
 | `settings.open` | 에이전트 제안 | `SettingsOpenSuggestion` | `SettingsOpenSuggestion` |
 | `work.request.open` | 에이전트 제안 | `WorkRequestOpenSuggestion` | `WorkRequestSuggestion` |
@@ -393,7 +394,8 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | `ToolReport` | 웹 `features/workItems/ToolReport.tsx` | 「지금」 상자 안, 내 도구가 남긴 한 줄. 시각 · 앞서 남긴 줄 · 지우기는 쓴 본인에게만 | 단계를 넘기며 남긴 글은 「단계 기록」(`WorkDetail`) |
 | `OpenRow` | 웹 `features/projects/OpenRow.tsx` | 줄을 통째로 여는 링크. 두 번 누름의 둘째는 받지 않는다 | 줄 안의 다른 단추는 이 위에 뜬다 |
 | `QuickSwitcherProjects` | 웹 `app/QuickSwitcherProjects.tsx` | ⌘K의 프로젝트 줄 | 메시지 결과는 `QuickSwitcherMessages` |
-| `AppIconCard` | 웹 `features/settings/appearance/AppIconCard.tsx` | 설정 › 모양의 「앱 아이콘」([#8158](https://github.com/yeomyeonggeori/oort/issues/8158), ADR-0240 D5). 여섯 가운데 하나를 누르면 이 맥의 Dock 아이콘이 바로 바뀐다. 저장 단추가 없다 | 맥 앱에서만, 창이 폰 폭이 아닐 때만 선다(`useAppIconCardOpen`). 그 밖에서는 건너뛰기 줄에도 자리가 없다. 고르는 칸은 `RadioTile`(칸 84 · 그림 54)이고, 고른 표시는 웹 저장소가 아니라 맥 셸의 답을 따른다 |
+| `AppIconCard` | 웹 `features/settings/appearance/AppIconCard.tsx` | 설정 › 모양의 「앱 아이콘」([#8158](https://github.com/yeomyeonggeori/oort/issues/8158), ADR-0240 D5). 하나를 누르면 이 맥의 Dock 아이콘이 바로 바뀐다. 저장 단추가 없다. 앱에 든 여섯 다음에 이 맥에서 만든 것(여섯까지), 끝에 「만들기」가 선다 | 맥 앱에서만, 창이 폰 폭이 아닐 때만 선다(`useAppIconCardOpen`). 그 밖에서는 건너뛰기 줄에도 자리가 없다. 고르는 칸은 `RadioTile`(칸 84 · 그림 54)이고, 고른 표시는 웹 저장소가 아니라 맥 셸의 답을 따른다(`appIconStore`: 설정 · 창 · 대화의 카드가 같은 것을 본다). 「만들기」는 서버가 부탁할 에이전트를 답할 때만 선다 |
+| `AppIconMakeWindow` · `AppIconMakeCard` | 웹 `features/appIcon/` | 앱 아이콘 만들기([#8158](https://github.com/yeomyeonggeori/oort/issues/8158), ADR-0240). 창은 쓰기 → 그리는 중 → 고르기, 카드는 대화에 온 후보 넷에서 고르기 → 바꿨어요 → 되돌렸어요 | 창 폭 560. 둘이 같은 그림 바닥(`AppIconStage`: 후보나 큰 아이콘 + 작은 독)을 쓰고 카드 쪽이 한 단 작다. 카드는 부탁한 사람의 맥 앱에서만 서고(코어 `myAppIconPicturesOf`) 그 밖에서는 그림 넷이 붙은 보통 글이다 |
 | 폰 홈의 줄 · 카드 · 하단 줄 | `features/home/latest/`(`LatestRow` · `HeldRow` · `HomeCount` · `LetterRail` · `WaitingCard`), `shell/HomeDock.tsx` | 규격과 자리의 값은 [phone-sheets.md](phone-sheets.md) §5.1 | 찾기의 줄(`ShelfRows`)은 홈의 줄을 빌려 쓴다. 인박스의 줄은 `FeedRow` |
 | `MonthCalendar` | 폰 `design/MonthCalendar.tsx` | 한 달 달력: 달 이름 17 굵기 700과 화살표 둘(44) · 요일 13 · 날 칸 44 안의 원 36. 고른 날은 신호색이 차고 오늘은 1px 테. 고른 두 날 사이는 옅은 신호색 | 웹의 `Calendar`는 고른 날이 먹색이다. 폰은 고른 줄(`ChoiceRow`)이 강조색이라 달력도 그 색이다 |
 | `WorkPickSheet` · `WorkDateSheet` | 폰 `features/workItemDetail/` | 업무 속성 하나를 고르는 시트. 줄은 `ChoiceRow`(여럿이면 `many`) | 대화 안 찾기의 사람 고르기는 한 사람만 고르고 「모든 사람」이 맨 위다 |

@@ -64,6 +64,26 @@ pub fn bring_forward<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// The window opens where it was left, as large as it was left. AppKit does all of it for a window that has a
+/// name: it writes the frame into the app's own preferences whenever the person moves or resizes the window,
+/// and reads it back here, fitted to a screen that is still there. A first start has nothing to read and keeps
+/// the size of `tauri.conf.json`. Main thread only (`setup` runs there).
+#[cfg(target_os = "macos")]
+pub fn remember_frame<R: Runtime>(app: &AppHandle<R>) {
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::NSString;
+    let Some(Ok(window)) = app.get_webview_window("main").map(|page| page.ns_window()) else {
+        return;
+    };
+    // SAFETY: tauri hands out the live NSWindow of a window it still owns, and this is the main thread.
+    let window: &NSWindow = unsafe { &*window.cast() };
+    window.setFrameAutosaveName(&NSString::from_str(FRAME_NAME));
+}
+
+/// The name of the frame in the preferences. Another name forgets everyone's window.
+#[cfg(target_os = "macos")]
+const FRAME_NAME: &str = "main";
+
 /// What the red button / Cmd+W does with this request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseAction {

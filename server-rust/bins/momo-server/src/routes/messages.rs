@@ -39,6 +39,7 @@ use momo_agent::{terminal_run_ids_in_tx, RunBindingRejected, PROP_ANSWERS_MESSAG
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
+use momo_messaging::server_mark::is_server_provenance_entry;
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
     clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
@@ -203,57 +204,6 @@ pub(crate) const SIGNAL_PROPS_KEY: &str = "signal";
 pub(crate) fn is_server_owned_props_entry(key: &str, value: &str) -> bool {
     (key == "kind" && SERVER_ONLY_PROPS_KINDS.contains(&value))
         || is_server_provenance_entry(key, value)
-}
-
-/// #5577 — the `source` values only the server, its worker or its sweeps put on a message.
-///
-/// The clients open a server result on these alone: `team_ai` is the closed world of the helper's
-/// answer tail (`teamAiReply`, `teamAiDelegation`), `hermes_gateway` says where a run ran
-/// (`appsRunSiteOf`), `agent_worker.final_text.v0` marks the settled turn record a cascade notice and
-/// the memory receipt hang on (`cascadeModel.turnRecordRunId`), `server.hosted_agent.notice.v1` is
-/// the hosted skip line (`noticeAction`). The prefixes are namespaces the server alone writes in:
-/// every `agent_worker.*` value is the worker's (`success_props`, `failure_props`, the welcome line),
-/// every `server.*` value a server notice (`HOSTED_SKIP_NOTICE_SOURCE`,
-/// `SUBSCRIPTION_NOTICE_SOURCE`). `github` has its own rule (`momo_webhook::is_github_owned_prop`);
-/// `external_webhook` is written by the webhook route but no reader trusts it.
-pub(crate) const SERVER_SOURCE_VALUES: [&str; 2] = ["team_ai", "hermes_gateway"];
-/// See [`SERVER_SOURCE_VALUES`].
-pub(crate) const SERVER_SOURCE_PREFIXES: [&str; 2] = ["agent_worker.", "server."];
-/// #5577 — the namespace of every `schema` value the server writes on a message
-/// (`momo.agent_gateway.timeline.v0` — the gateway's turn record, the other half of
-/// `turnRecordRunId` — and `momo.work_session.acp_event.v1`). No client or adapter sends a
-/// `schema` over REST; the Prime adapter's refinement travels as the top-level `harnessRefine`.
-pub(crate) const SERVER_SCHEMA_PREFIX: &str = "momo.";
-
-/// #5577 (ADR-0220 P1·P3; the `source: "github"` precedent, ADR-0205 H-1) — a provenance value
-/// under an ordinary key: `source` in [`SERVER_SOURCE_VALUES`] or one of
-/// [`SERVER_SOURCE_PREFIXES`], `schema` under [`SERVER_SCHEMA_PREFIX`].
-///
-/// **Why a client may not write one.** A member's REST props map is its own dictionary, and each of
-/// these values is what a client draws a result the server measured off — a turn record with its
-/// provider-cascade notice and memory receipt, the helper's 「팀 AI · 모델」 chip and tail, a server
-/// notice — while the author line still names the member. (The core also asks the author's kind
-/// before drawing, `serverResultAuthor.ts`; this is the server layer of the two.)
-///
-/// **What happens to a client's.** The entry is dropped and the send stays a 201 with every other
-/// key, as `source: "github"`, the server-only kinds and every server-owned key already were. So no
-/// adapter learns a new refusal. Matching trims and ignores ASCII case, as the GitHub rule does: the
-/// readers compare exactly today, and a spelling a later reader normalises must not reopen the door.
-/// A provenance the server never writes (`prime`, `agent_worker` without the dot, `prime.v1`) is the
-/// client's own and is kept.
-pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
-    let key = key.trim().to_ascii_lowercase();
-    let value = value.trim().to_ascii_lowercase();
-    match key.as_str() {
-        "source" => {
-            SERVER_SOURCE_VALUES.contains(&value.as_str())
-                || SERVER_SOURCE_PREFIXES
-                    .iter()
-                    .any(|prefix| value.starts_with(prefix))
-        }
-        "schema" => value.starts_with(SERVER_SCHEMA_PREFIX),
-        _ => false,
-    }
 }
 
 /// #5566 — every `props.kind` value that only the server, its worker or its sweeps put on a
@@ -2117,6 +2067,7 @@ async fn stream_edit(
         is_final: stream.is_final,
         outcome,
         provisional: false,
+        over_rest: true,
     };
 
     let message_refs_enabled = state.message_refs_enabled;

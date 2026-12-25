@@ -352,16 +352,21 @@
   --onboarding-line: #8b8996;
 
   /* --- 로그인 전 화면의 장면 (#8155, owner 확정 「나」) ------------------------
-   * 하늘 · 궤도 · 큰 글자의 값이다. 밤과 낮은 앱의 색 모드를 따라가고, 테마를 골라도 하늘은 그대로다(그림의 일부라
-   * 글자를 얹지 않는다). 글과 입력이 놓이는 면(--entry-side)은 셸의 면을 읽어 테마를 따라간다. */
+   * 하늘 · 별먼지 고리 · 큰 글자의 값이다. 밤과 낮은 앱의 색 모드를 따라가고, 테마를 골라도 하늘은 그대로다(그림의 일부라
+   * 글자를 얹지 않는다). 글과 입력이 놓이는 면(--entry-side)은 셸의 면을 읽어 테마를 따라간다. 움직이는 별 · 먼지 · 위성의
+   * 빛은 skyStage.ts가 읽는다(#8126, 여섯 자리 색으로 적는다): 별은 밤에만 있고, 밝은 하늘의 먼지는 흰 가루다. */
   --entry-sky-top: light-dark(#a5d0f6, #0a1024);
   --entry-sky-low: light-dark(#d9e9f6, #18214a);
   --entry-glow-core: light-dark(#ffb98a, #f08a5e);
   --entry-glow-mid: light-dark(#ffd3b0, #a7506a);
   --entry-glow-far: light-dark(#ffe3cc00, #3c3568);
-  --entry-star: light-dark(transparent, #fffaf0);
-  --entry-orbit: light-dark(#fffefc, #ffc79a);
+  --entry-star: #fffefc;
+  --entry-star-warm: #ffdcb8;
+  --entry-dust: light-dark(#fffefc, #ffe3df);
+  --entry-dust-cool: light-dark(#fffefc, #c3d8ff);
+  --entry-dust-warm: light-dark(#fffefc, #ffc48f);
   --entry-moon: #ff9f55;
+  --entry-moon-glow: light-dark(#ffc692, #ffb070);
   --entry-word: light-dark(#1b2450, #fbf2e4);
   --entry-spark: #fff6dc;
   --entry-spark-glow: #ffe7b0;

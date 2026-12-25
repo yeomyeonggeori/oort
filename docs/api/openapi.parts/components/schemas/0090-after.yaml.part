@@ -326,7 +326,10 @@
         response leaves `editedAtMs` null and `state` at `sent`, the message
         keeps its original `seq`, and the realtime frame is the usual
         `message.edited` carrying the whole body — so a client renders a slice
-        without re-reading anything.
+        without re-reading anything. A slice onto a message that is not growing —
+        its stream was closed, or it was never opened as one — or onto one the
+        server itself is writing stamps `editedAtMs` and still leaves `state` at
+        `sent` (ADR-0241 D2).
       required: [rev, final]
       additionalProperties: false
       properties:
@@ -742,8 +745,9 @@
               uniqueItems: true
               description: >
                 The bundles whose line the screen showed (the ones that carry a notice: `files`, `memory`,
-                and `hermes` — ADR-0201 증보 v4 P10, whose two-sentence notice says the request sentence goes to
-                the AI company Hermes uses and stays in Hermes's own record).
+                and `hermes` — ADR-0201 증보 v4 P10, whose notice says the request sentence goes to the AI company
+                Hermes uses and stays in Hermes's own record, and that an app icon's request goes as the person
+                wrote it, ADR-0240 D2).
               items: {type: string, enum: [files, memory, hermes]}
             noticeVersion:
               type: string
@@ -751,8 +755,9 @@
                 The wording version the screen showed. One of the versions the server lists
                 (`momo_agent::team_ai_roles::NOTICE_VERSIONS`, newest last); a new wording appends
                 a version and never removes one while a client can still show it. `2026-11-06.v2` added
-                the `hermes` notice (#5369); the `files` and `memory` lines are the same in both.
-              enum: ["2026-11-01.v1", "2026-11-06.v2"]
+                the `hermes` notice (#5369) and `2026-12-28.v3` its sentence about app icons (#8158); the
+                `files` and `memory` lines are the same in all three.
+              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
             via:
               type: string
               description: The screen. `card` is not here — a card's consent is the approval's own record.

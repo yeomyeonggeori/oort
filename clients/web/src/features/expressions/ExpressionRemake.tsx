@@ -1,15 +1,13 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
-import { fetchAgentRunDetail, fetchMessages } from "@momo/core/lib/api";
 import { MAKE_NOTE_MAX, withMakeNote } from "@momo/core/features/expressions/make";
-import { remakeSourceOf, triggerSeqOf, type RemakeSource } from "@momo/core/features/expressions/remake";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { seedComposerText } from "@/features/chat/draftStore";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { getCurrentSlot } from "@/lib/session";
-import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { makeFailureKey, MakeStepError, resumeAttempt, runMakeAttempt, type MakeAttempt } from "./makeFlow";
+import { useRemakeSource } from "./useRemakeSource";
 
 // =============================================================================
 // 승인 카드 · 실패 카드의 「다시 만들기」 (#8136). 한마디를 덧붙여 **같은 부탁을 새로** 보낸다(서버에 새 길은 없다: `makeFlow`).
@@ -27,17 +25,7 @@ export function ExpressionRemake({ workspaceId, channelId, runId, memberId, offl
   onSent: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const { data: source } = useGuardedCachedQuery<RemakeSource | null>({
-    queryKey: ["expression-remake", workspaceId, runId, memberId],
-    staleTime: Infinity,
-    queryFn: async () => {
-      const run = await fetchAgentRunDetail(workspaceId, runId);
-      const seq = triggerSeqOf(run);
-      if (seq === null) return null;
-      const page = await fetchMessages(workspaceId, channelId, { after: seq - 1, limit: 1 });
-      return remakeSourceOf(run, page.messages[0], memberId);
-    },
-  });
+  const source = useRemakeSource({ workspaceId, channelId, runId, memberId });
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);

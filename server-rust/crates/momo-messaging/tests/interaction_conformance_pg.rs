@@ -697,6 +697,7 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
         is_final,
         outcome: None,
         provisional: false,
+        over_rest: false,
     };
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
@@ -863,6 +864,7 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
         is_final,
         outcome: None,
         provisional: false,
+        over_rest: false,
     };
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
