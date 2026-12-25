@@ -1,4 +1,5 @@
 import { uuidEq, type Message, type WorkSession } from "../../lib/api";
+import { maskInviteWords, maskOortEnvelopes } from "../../lib/oortEnvelope";
 import { payloadToMessage, type MessageNewEvent } from "../../lib/realtimeEvents";
 import { attachmentPreviewLine } from "../attachments/model";
 import { mentionsMember } from "../inbox/model";
@@ -140,6 +141,9 @@ export type NotifyFormat = (
 /** Body budget. Longer than a macOS banner renders anyway. */
 export const BODY_MAX = 80;
 
+/** 뒤에 온 값을 통째로 가린다. 다른 꼴이 값의 일부만 먼저 가리면 나머지가 남으므로 가장 먼저 본다. */
+const BEARER = /\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi;
+
 /**
  * Token shapes that are secrets wherever they appear. The list is short and
  * literal on purpose: a greedy "looks random" heuristic would redact Korean
@@ -147,7 +151,6 @@ export const BODY_MAX = 80;
  * said something ordinary is its own kind of lie.
  */
 const SECRET_PATTERNS: RegExp[] = [
-  /\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi,
   /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]+/g, // JWT
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
@@ -172,8 +175,12 @@ export function notificationBody(raw: string | undefined, formatMessage: NotifyF
   if (raw === undefined) return undefined;
   let text = raw.replace(FENCED_CODE, "\n").replace(INLINE_CODE, ` ${formatMessage("notifications.banner.code")} `);
   const hadCode = text !== raw;
+  const secret = formatMessage("notifications.banner.secret");
+  // oort가 내는 자격(에이전트 초대 코드도)은 줄이기 전에 통째로 가린다. 80자로 자르면 앞부분이 배너에 남는다(ADR-0162 「가리는 자리」).
+  // 이 문장은 서버가 가리지 않은 실시간 글에서 만든다. 그래서 서버의 가리개처럼 사람 초대 링크와 백분율로 바꿔 쓴 자격도 여기서 가린다.
+  text = maskInviteWords(maskOortEnvelopes(text.replace(BEARER, secret), secret).text, secret);
   for (const pattern of SECRET_PATTERNS) {
-    text = text.replace(pattern, formatMessage("notifications.banner.secret"));
+    text = text.replace(pattern, secret);
   }
   const line = text
     .split("\n")

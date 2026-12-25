@@ -120,6 +120,8 @@ export type ChannelRail = Pick<
   | 'subscribeTyping'
   // N2 (#3594): 작업 상세의 답 조각. 이 한 방법만 늘렸다.
   | 'subscribeWorkSession'
+  // 프로젝트 업무의 신호(#8202, ADR-0236 D10). 방이 없는 업무라 내 개인 채널로 온다. 코어에서 선택 칸이다.
+  | 'subscribePersonal'
 > & {
   /**
    * 작업공간 출석부에 **세어진다**(ADR-0160 ② 가용성, #4692). `online:ws<WS>` 에 붙어 있는 동안 Centrifugo 의
@@ -336,6 +338,26 @@ export function createChannelRail(
         detachRoom();
         detachRelay?.();
       };
+    },
+
+    // 웹 `lib/realtime.ts`와 같다: 프레임을 읽지 않고 넘긴다(`work_item.changed`에는 `ts`가 없다). 방 구독이 이미 붙잡은 개인 채널이면 그 구독을
+    // 나눠 쓰는데, 살아 있는 구독에 붙은 손에는 `subscribed`가 오지 않는다. 붙기 전의 것은 놓쳤을 수 있으니 바로 한 번 알린다.
+    subscribePersonal(memberId, handlers) {
+      return attach(
+        readStateRailChannelName(memberId),
+        {recoverable: true, positioned: true},
+        sub => {
+          const onSubscribed = () => handlers.onResync();
+          const onPublication = (ctx: {data?: unknown}) => handlers.onFrame(ctx.data);
+          sub.on('subscribed', onSubscribed);
+          sub.on('publication', onPublication);
+          if (sub.state === 'subscribed') handlers.onResync();
+          return () => {
+            sub.off('subscribed', onSubscribed);
+            sub.off('publication', onPublication);
+          };
+        },
+      );
     },
 
     // N2 (#3594). 작업 상세가 열려 있는 동안 ACP 프레임(`agent.partial` 등)을 듣는다.

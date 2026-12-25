@@ -57,7 +57,7 @@ export function RequestBundleCard({ bundle, children, raw, footer, note, onOpenS
       {bundle.state !== "approval" && <p className="px-3 pb-2 text-meta text-ink-muted" data-testid="request-bundle-result">{bundle.sentence}</p>}
       {note}
       {bundle.waitingFor && <p className="px-3 py-2 text-meta text-ink-muted">{bundle.waitingFor}</p>}
-      {bundle.canDecide && onOpenStage ? <div className="px-3 pb-2"><Button size="sm" onClick={onOpenStage}>{formatMessage("timeline.requestBundle.openDecision")}</Button></div> : footer}
+      {bundle.canDecide && onOpenStage ? <div className="flex justify-end px-3 pb-2"><Button size="sm" onClick={onOpenStage}>{formatMessage("timeline.requestBundle.openDecision")}</Button></div> : footer}
       {bundle.next && isReachableHref(bundle.next.href) && <a className="mx-3 inline-flex text-meta text-ink underline press focus-visible:focus-ring" href={`#${bundle.next.href}`}>{bundle.next.label}</a>}
       <details data-testid="request-bundle-details" onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary className="cursor-pointer px-3 py-2 text-meta text-ink-muted row-wash focus-visible:focus-ring">{bundle.quietLine}</summary>

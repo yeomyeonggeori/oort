@@ -878,6 +878,18 @@ export const catalog: MessageCatalog = {
       "value": "招待できるのは、一覧に表示される公開チャンネルだけです。"
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "確認する"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "今は確認できません。もう一度お試しください。"
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -970,6 +982,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " に参加"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "招待を受けて参加しました"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1077,7 +1095,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "MCP を使うエージェント"
+      "value": "Claude Code や Codex CLI など、MCP を使うエージェント"
     }
   ],
   "hostedAgents.invite.joining": [
@@ -1165,7 +1183,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " に一行であいさつしてください。"
+      "value": " に一行であいさつしてください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [

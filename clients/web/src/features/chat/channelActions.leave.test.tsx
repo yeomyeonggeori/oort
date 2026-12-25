@@ -428,19 +428,21 @@ for (const surface of SURFACES) {
 // =============================================================================
 
 // ADR-0224 (#5842): 켜진 공개 채널은 둘러보기로 돌아오는 길을, 꺼진(또는 표시를 모르는) 공개 채널은 관리자의 추가를 말한다.
-// 표시는 채널 줄(`browseListed`)에서 오고, 그 값이 확인 문장까지 닿는지를 진짜 헤더 메뉴로 잰다.
-describe("나가기 확인 문장은 「둘러보기에 보이기」를 따른다", () => {
+// 표시는 채널 줄(`browseListed`)에서 오고, 그 값과 내 역할이 확인 문장까지 닿는지를 진짜 헤더 메뉴로 잰다.
+// 게스트에게는 둘러보기가 없으므로, 켜진 공개 채널이어도 그 길을 약속하지 않는다.
+describe("나가기 확인 문장은 「둘러보기에 보이기」와 내 역할을 따른다", () => {
   it.each([
-    [true, "timeline.channelLeave.bodyPublicBrowse"],
-    [false, "timeline.channelLeave.bodyPublic"],
-  ] as const)("browseListed %s → %s", async (browseListed, key) => {
+    [true, "member", "timeline.channelLeave.bodyPublicBrowse"],
+    [true, "guest", "timeline.channelLeave.bodyPublic"],
+    [false, "member", "timeline.channelLeave.bodyPublic"],
+  ] as const)("browseListed %s · %s → %s", async (browseListed, selfRole, key) => {
     mount(
       createElement(ChannelHeaderMenu, {
         workspaceId: WS,
         channel: channelFixture({ browseListed }),
         title: "general",
         selfMemberId: ME,
-        selfRole: "member",
+        selfRole,
       })
     );
     click("channel-title-menu");

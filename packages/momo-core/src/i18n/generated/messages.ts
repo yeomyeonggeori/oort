@@ -2,6 +2,7 @@
 import { argumentSpecs as activityArgumentSpecs, messageKeys as activityMessageKeys, type MessageArgs as ActivityMessageArgs } from "./messages/activity";
 import { argumentSpecs as aiHubArgumentSpecs, messageKeys as aiHubMessageKeys, type MessageArgs as AiHubMessageArgs } from "./messages/aiHub";
 import { argumentSpecs as appArgumentSpecs, messageKeys as appMessageKeys, type MessageArgs as AppMessageArgs } from "./messages/app";
+import { argumentSpecs as appRunsArgumentSpecs, messageKeys as appRunsMessageKeys, type MessageArgs as AppRunsMessageArgs } from "./messages/appRuns";
 import { argumentSpecs as attachmentsArgumentSpecs, messageKeys as attachmentsMessageKeys, type MessageArgs as AttachmentsMessageArgs } from "./messages/attachments";
 import { argumentSpecs as authArgumentSpecs, messageKeys as authMessageKeys, type MessageArgs as AuthMessageArgs } from "./messages/auth";
 import { argumentSpecs as blockedArgumentSpecs, messageKeys as blockedMessageKeys, type MessageArgs as BlockedMessageArgs } from "./messages/blocked";
@@ -53,6 +54,7 @@ export interface MessageArgs
   extends ActivityMessageArgs,
     AiHubMessageArgs,
     AppMessageArgs,
+    AppRunsMessageArgs,
     AttachmentsMessageArgs,
     AuthMessageArgs,
     BlockedMessageArgs,
@@ -107,6 +109,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...activityMessageKeys,
   ...aiHubMessageKeys,
   ...appMessageKeys,
+  ...appRunsMessageKeys,
   ...attachmentsMessageKeys,
   ...authMessageKeys,
   ...blockedMessageKeys,
@@ -159,6 +162,7 @@ export const argumentSpecs = {
   ...activityArgumentSpecs,
   ...aiHubArgumentSpecs,
   ...appArgumentSpecs,
+  ...appRunsArgumentSpecs,
   ...attachmentsArgumentSpecs,
   ...authArgumentSpecs,
   ...blockedArgumentSpecs,

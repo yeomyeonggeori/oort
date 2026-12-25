@@ -205,6 +205,8 @@ export interface ChannelActions {
     kind: Channel["kind"];
     /** 켜진 공개 채널은 「둘러보기에서 다시 들어올 수 있어요」로 말한다(ADR-0224, #5842). 옛 서버는 싣지 않는다 — 꺼짐. */
     browseListed: boolean;
+    /** 나가는 사람의 역할. 둘러보기를 못 여는 게스트에게는 그 길을 말하지 않는다. */
+    selfRole: MembershipRole | undefined;
     confirmOpen: boolean;
     open: () => void;
     close: () => void;
@@ -591,6 +593,7 @@ export function useChannelActions({
     leave: {
       kind: channel.kind,
       browseListed: channel.browseListed === true,
+      selfRole,
       confirmOpen: confirmLeave,
       open: () => {
         leaveOutcomeRef.current = null;
@@ -1170,7 +1173,7 @@ export function ChannelLeaveConfirmDialog({
       testId={testId}
       tone="destructive"
       title={formatMessage("timeline.channelLeave.title")}
-      description={formatMessage(channelLeaveConfirmBodyKey(leave.kind, leave.browseListed), { name: title })}
+      description={formatMessage(channelLeaveConfirmBodyKey(leave.kind, leave.browseListed, leave.selfRole), { name: title })}
       cancelLabel={formatMessage("timeline.channelLeave.cancel")}
       confirmLabel={formatMessage("timeline.channelLeave.confirm")}
       busyLabel={formatMessage("timeline.channelLeave.busy")}

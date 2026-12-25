@@ -309,7 +309,7 @@ function buildSeededClient(which: InboxP1SurfaceWhich, nowMs: number): QueryClie
   client.setQueryData(workspaceKeys.readState(WS), readStates);
   client.setQueryData(['inbox-surface', apiBase(), WS], 'present');
   client.setQueryData(['inbox', WS, 'all'], {pages: [page], pageParams: [undefined]});
-  client.setQueryData(projectQueryKeys.confirmations(WS), []);
+  client.setQueryData(projectQueryKeys.confirmations(WS), {confirmations: [], arrivals: []});
   client.setQueryData(['approvals', WS, 'pending'], pendingApprovals);
   client.setQueryData(['approvals', WS, 'approved'], approvedList);
   client.setQueryData(['approvals', WS, 'rejected'], []);

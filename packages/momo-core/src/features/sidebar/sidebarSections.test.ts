@@ -9,6 +9,7 @@ import {
   channelStarToggleKey,
   isChannelStarred,
   moveSidebarSection,
+  moveStarredChannel,
   reorderSidebarSection,
   SECTION_MOVE_DOWN_KEY,
   SECTION_MOVE_UP_KEY,
@@ -561,6 +562,71 @@ describe("BT-5 별표", () => {
   it("낱말이 상태다", () => {
     expect(ko(channelStarToggleKey(false))).not.toBe(ko(channelStarToggleKey(true)));
     expect(ko(channelStarToggleKey(true))).toContain("별표");
+  });
+});
+
+describe("별표 하나를 옮기기 (#8126)", () => {
+  // 사람 칸 셋(a · b · c)과 채널 칸 둘(x · y), 그리고 폰에 안 보이는 것 하나(gone)가 한 배열에 섞여 있다.
+  const mixed = ["a", "x", "b", "gone", "c", "y"];
+  const people = ["a", "b", "c"];
+  const move = (starredChannelIds: string[], id: string, to: number, pane = people) =>
+    moveStarredChannel(prefsWith([], { starredChannelIds }), pane, id, to).starredChannelIds;
+
+  it("한 칸의 것만 새 차례가 되고, 다른 칸의 것과 폰에 안 보이는 것은 제자리다", () => {
+    expect(move(mixed, "a", 2)).toEqual(["b", "x", "c", "gone", "a", "y"]);
+    expect(move(mixed, "c", 0)).toEqual(["c", "x", "a", "gone", "b", "y"]);
+    expect(move(mixed, "y", 0, ["x", "y"])).toEqual(["a", "y", "b", "gone", "c", "x"]);
+  });
+
+  it("어디로 옮겨도 잃거나 늘지 않고, 칸 밖의 것은 자리까지 그대로다", () => {
+    for (const id of people) {
+      for (let to = -1; to <= people.length; to += 1) {
+        const next = move(mixed, id, to);
+        expect([...next].sort()).toEqual([...mixed].sort());
+        expect(["x", "gone", "y"].map((other) => next.indexOf(other))).toEqual([1, 3, 5]);
+        expect(next.filter((one) => people.includes(one)).indexOf(id)).toBe(Math.min(Math.max(to, 0), 2));
+      }
+    }
+  });
+
+  it("위아래 끝을 넘겨 부르면 끝에 선다. 옮길 것이 없으면 받은 것을 그대로 돌려준다", () => {
+    expect(move(mixed, "b", -5).slice(0, 3)).toEqual(["b", "x", "a"]);
+    expect(move(mixed, "a", 99)).toEqual(["b", "x", "c", "gone", "a", "y"]);
+    const prefs = prefsWith([], { starredChannelIds: mixed });
+    expect(moveStarredChannel(prefs, people, "a", 0)).toBe(prefs);
+    expect(moveStarredChannel(prefs, people, "c", 2)).toBe(prefs);
+    expect(moveStarredChannel(prefs, people, "없는-것", 0)).toBe(prefs);
+  });
+
+  it("그 사이 다른 기기에서 하나가 풀렸으면 되살리지 않고, 남은 것 사이에 선다", () => {
+    // 보던 차례는 a · b · c 인데 방금 읽은 목록에는 b 가 없다.
+    expect(move(["a", "x", "c"], "a", 2)).toEqual(["c", "x", "a"]);
+    // 바로 위에 있어야 할 것이 풀렸으면 그 위의 것 아래에 선다.
+    expect(move(["a", "c", "d"], "d", 2, ["a", "b", "c", "d"])).toEqual(["a", "d", "c"]);
+    // 옮기던 것이 풀렸으면 아무것도 하지 않는다.
+    const prefs = prefsWith([], { starredChannelIds: ["b", "c"] });
+    expect(moveStarredChannel(prefs, people, "a", 1)).toBe(prefs);
+  });
+
+  it("그 사이 다른 기기에서 늘었거나 차례가 바뀌었으면 그것도 지킨다", () => {
+    expect(move(["a", "b", "c", "new"], "c", 0)).toEqual(["c", "a", "b", "new"]);
+    expect(move(["new", "a", "b", "c"], "a", 1)).toEqual(["new", "b", "a", "c"]);
+    // 다른 기기가 c 를 맨 앞으로 옮겨 둔 뒤에 a 를 b 아래로 옮긴다: c 의 새 자리는 그대로다.
+    expect(move(["c", "a", "b"], "a", 1)).toEqual(["c", "b", "a"]);
+  });
+
+  it("id 의 대소문자가 달라도 같은 것이고, 두 번 적힌 것은 한 번만 남는다", () => {
+    expect(move(["A", "x", "b", "C"], "c", 0)).toEqual(["C", "x", "A", "b"]);
+    expect(move(["a", "b", "A", "x", "c"], "c", 0)).toEqual(["c", "a", "b", "x"]);
+  });
+
+  it("섹션과 다른 칸은 건드리지 않고, 받은 payload 를 고치지 않는다", () => {
+    const sections = [{ id: "sec-1", name: "급한 일", order: 0, channelIds: ["a", "x"] }];
+    const prefs = prefsWith(sections, { starredChannelIds: [...mixed], sectionSort: "alpha" });
+    const next = moveStarredChannel(prefs, people, "a", 1);
+    expect(next.sections).toBe(sections);
+    expect(next.sectionSort).toBe("alpha");
+    expect(prefs.starredChannelIds).toEqual(mixed);
   });
 });
 

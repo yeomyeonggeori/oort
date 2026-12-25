@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMessageService, loadMessageCatalog } from "../../i18n";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { createAgentInvite, renewAgentInvite } from "./api";
 import {
   agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteFailureKey, agentInvitePasteText,
-  agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, lostAgentInvite,
-  nextAgentInviteDraft, parseAgentInvite, parseAgentInviteWithCode, type AgentInvite,
+  agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, knownAgentInviteBlock, lostAgentInvite,
+  nextAgentInviteDraft, parseAgentInvite, parseAgentInviteWithCode, reinvitedAgentDraft, renamedAgentInviteDraft, type AgentInvite,
 } from "./agentInvite";
 import { toHostedConnection, type HostedAgentConnection } from "./model";
 import { personalAssistantRows } from "./personalAssistants";
@@ -70,6 +71,37 @@ describe("초대의 답 읽기 (#8153)", () => {
 });
 
 describe("붙여 넣을 글 (IV-U8)", () => {
+  // 「그만하라고 할 때까지」가 빠지면 Codex는 인사한 뒤 할 일을 마쳤다고 보고 끝난다(#8079, 진짜 Codex로 3/3). 「제가」라고 쓰면 채널에서 그만하라는
+  // 말을 듣고도 초대한 사람인지 몰라 계속 기다린 일이 있어(진짜 Codex 일곱 번에 두 번), 누가 말해도 된다고 적는다.
+  // 「거기서」라고 쓰면 나중에 더 들어간 채널에서 불러도 답하지 않아(진짜 Codex), 자리를 채널이 아니라 oort로 적는다.
+  it("들어와서 인사하고, 그만하라고 할 때까지 부르면 답하라고 일곱 언어로 부탁한다", async () => {
+    const until = {
+      "ko-KR": "oort에서 누가 그만하라고 할 때까지", "en-US": "calls you in oort until someone tells you to stop", "ja-JP": "oort で誰かにやめるように言われるまで",
+      "zh-Hans": "在 oort 里叫你，就请回答，直到有人让你停下为止", "zh-Hant": "在 oort 裡叫你，就請回答，直到有人請你停下為止",
+      "es-419": "te llame en oort hasta que alguien te diga que pares", "fr-FR": "vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter",
+    } as const;
+    for (const [locale, words] of Object.entries(until)) {
+      const messageLocale = locale as keyof typeof until;
+      const { formatMessage } = createMessageService({ messageLocale, catalog: await loadMessageCatalog(messageLocale) });
+      const text = formatMessage("hostedAgents.invite.paste", { channel: "general" });
+      expect(text, locale).toContain(words);
+      expect(text.split("#general"), locale).toHaveLength(3);
+      expect(text, locale).not.toContain("\n");
+    }
+    const { formatMessage } = createMessageService({ messageLocale: "ko-KR", catalog: await loadMessageCatalog("ko-KR") });
+    expect(formatMessage("hostedAgents.invite.paste", { channel: "디자인" })).toBe(
+      "oort 채널 #디자인 초대예요. 아래 주소의 안내대로 들어온 다음, #디자인에 한 줄로 인사하고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
+    );
+  });
+
+  it("영어 확인 창은 이름 앞에 the를 붙이지 않고 묻고, 단추는 그 물음의 답이다", async () => {
+    const { formatMessage } = createMessageService({ messageLocale: "en-US", catalog: await loadMessageCatalog("en-US") });
+    expect(formatMessage("hostedAgents.invite.reusedBody", { name: "Hermes", josa: "other" })).toBe(
+      "The second use was blocked. Is Hermes, who joined first, the one you invited?"
+    );
+    expect(formatMessage("hostedAgents.invite.correct")).toBe("Yes, that's it");
+  });
+
   it("앱이 붙은 서버의 주소로만 짓고 코드는 # 뒤에 선다", () => {
     const address = agentInviteAddress("https://team.example.test/", "abc");
     expect(address).toBe("https://team.example.test/v1/agent-invites/abc");
@@ -82,12 +114,37 @@ describe("붙여 넣을 글 (IV-U8)", () => {
   });
 });
 
+describe("누르기 전에 아는 까닭 (#8079)", () => {
+  const channel = (over: Record<string, unknown> = {}) => ({ id: CHANNEL, kind: "public", browseListed: true, ...over }) as never;
+  const guest = (channelIds: string[]) => ({ kind: "human", status: "active", role: "guest", channelIds }) as never;
+
+  it("서버가 고르는 까닭과 차례가 같다", () => {
+    expect(knownAgentInviteBlock(channel(), [])).toBeNull();
+    expect(knownAgentInviteBlock(channel({ kind: "dm" }), [])).toBe("dm");
+    expect(knownAgentInviteBlock(channel({ archivedAtMs: 1 }), [])).toBe("archived");
+    expect(knownAgentInviteBlock(channel({ kind: "private", browseListed: undefined }), [guest([CHANNEL])])).toBe("not_listed");
+    expect(knownAgentInviteBlock(channel({ browseListed: false }), [])).toBe("not_listed");
+    expect(knownAgentInviteBlock(channel(), [guest([CHANNEL.toUpperCase()])])).toBe("has_guests");
+  });
+
+  it("모르면 막지 않는다: 채널이 목록에 없거나, 둘러보기를 말하지 않는 서버거나, 게스트가 다른 채널에 있다", () => {
+    expect(knownAgentInviteBlock(undefined, [])).toBeNull();
+    expect(knownAgentInviteBlock(channel({ browseListed: undefined }), [guest(["other"])])).toBeNull();
+  });
+});
+
 describe("지금 어디인가", () => {
   it("쓰이지 않은 채 한 시간이 지나면 서버가 옮기기 전에도 끝난 것이고, 자격을 받은 초대는 시계로 끝내지 않는다", () => {
     expect(agentInvitePhase(invite(), AT + HOUR - 1)).toBe("waiting");
     expect(agentInvitePhase(invite(), AT + HOUR)).toBe("expired");
     expect(agentInvitePhase(invite({ status: "redeemed" }), AT + 2 * HOUR)).toBe("joining");
     expect(agentInvitePhase(invite({ status: "entered", reusedAtMs: AT }), AT)).toBe("reused");
+  });
+
+  it("남은 분은 올림이고, 서버의 시계가 빨라도 1시간을 넘지 않는다", () => {
+    const minutes = (nowMs: number) => agentInviteMinutesLeft(invite(), nowMs);
+    expect([-60, 0, 1].map((ms) => minutes(AT + ms))).toEqual([60, 60, 60]);
+    expect([minutes(AT + 60_000), minutes(AT + 60_001), minutes(AT + HOUR - 1), minutes(AT + HOUR + 1)]).toEqual([59, 59, 1, 1]);
   });
 
   it("새로 복사는 초대한 사람만, 들어온 적 없는 초대에만", () => {
@@ -122,8 +179,46 @@ describe("이름과 도착 줄", () => {
     expect(nextAgentInviteDraft({ displayName: "에이전트 2", handle: "agent-2" })).toEqual({ displayName: "에이전트 3", handle: "agent-3" });
   });
 
+  it("부르는 이름이 이름을 따라간다", () => {
+    const seed = { displayName: "에이전트 2", handle: "agent-2" };
+    const named = (name: string, members: string[] = []) => renamedAgentInviteDraft(seed, name, members.map((handle) => ({ handle }))).handle;
+    expect(named("Codex")).toBe("codex");
+    expect(named("Claude Code")).toBe("claude-code");
+    expect(named("디자인 Codex 봇")).toBe("codex");
+    expect(named("Éclair")).toBe("eclair");
+    expect(named("Codex", ["codex", "CODEX-2"])).toBe("codex-3");
+    // 영문이 없으면 종류가 채운 것 그대로다. 숫자만 남은 이름(「팀 2」)도 부르는 이름이 되지 못한다.
+    for (const name of ["디자인 도우미", "팀 2", "", "a"]) expect(named(name), name).toBe("agent-2");
+    expect(renamedAgentInviteDraft(seed, "에이전트 2", [])).toEqual(seed);
+    // 모두를 부르는 낱말과 팀 AI의 별칭은 가져가지 않는다.
+    for (const name of ["디자인 all", "Here", "everyone"]) expect(named(name), name).toBe("agent-2");
+    expect(renamedAgentInviteDraft(seed, "Oort", [{ handle: "cometto", aliases: ["oort", "오르트"] }]).handle).toBe("oort-2");
+    const long = named("a".repeat(60));
+    expect(`${long}-999`).toMatch(/^[a-z0-9_-]{2,32}$/);
+  });
+
+  it("사람이 지은 이름은 번호로 끝나도 바꾸지 않고 핸들에만 번호를 붙인다", () => {
+    const seed = { displayName: "에이전트", handle: "agent" };
+    const claude = renamedAgentInviteDraft(seed, "Claude 4", []);
+    expect(claude).toMatchObject({ displayName: "Claude 4", handle: "claude-4" });
+    const second = nextAgentInviteDraft(claude);
+    expect(second).toMatchObject({ displayName: "Claude 4", handle: "claude-4-2" });
+    expect(nextAgentInviteDraft(second)).toMatchObject({ displayName: "Claude 4", handle: "claude-4-3" });
+    expect(nextAgentInviteDraft(renamedAgentInviteDraft(seed, "팀 2", []))).toMatchObject({ displayName: "팀 2", handle: "agent-2" });
+  });
+
+  it("다시 초대하면 이름은 그대로, 핸들은 내보낸 것의 다음 번호다", () => {
+    const again = (displayName: string, handle: string, members: string[] = [handle]) =>
+      reinvitedAgentDraft({ displayName, handle }, members.map((one) => ({ handle: one })));
+    expect(again("Hermes", "hermes")).toMatchObject({ displayName: "Hermes", handle: "hermes-2" });
+    expect(again("Hermes", "hermes-2", ["hermes", "hermes-2", "hermes-3"])).toMatchObject({ displayName: "Hermes", handle: "hermes-4" });
+    expect(again("Claude 4", "claude-4")).toMatchObject({ displayName: "Claude 4", handle: "claude-4-2" });
+    expect(again("디자인 도우미", "agent-2")).toMatchObject({ displayName: "디자인 도우미", handle: "agent-3" });
+  });
+
   it("서버가 쓴 시스템 줄만 도착 줄이다", () => {
     const props = { source: "server.agent_invite.v1", agent_member_id: "a", invited_by_member_id: "b" };
+    expect(agentInviteArrival({ type: "system", props: { ...props, agent_invite_id: "i" } })).toEqual({ agentMemberId: "a", invitedByMemberId: "b", inviteId: "i" });
     expect(agentInviteArrival({ type: "system", props })).toEqual({ agentMemberId: "a", invitedByMemberId: "b" });
     expect(agentInviteArrival({ type: "text", props })).toBeNull();
     expect(agentInviteArrival({ type: "system", props: { ...props, source: "agent_invite.v1" } })).toBeNull();

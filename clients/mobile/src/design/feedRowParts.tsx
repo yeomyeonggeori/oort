@@ -37,12 +37,13 @@ import {
 } from './icons/feedRowIcons';
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {
+  BUTTON,
   FEED_ROW,
   font,
+  homeLook,
   line,
   PRESSED_OPACITY,
   radius,
-  SAFE_GUTTER,
   SEARCH_CHROME,
   slopTo,
   space,
@@ -217,43 +218,26 @@ export function FeedWell({
   );
 }
 
-/** 가로 칩 줄(시안 `.chips`). `trailing` 을 넘기면 가로 스크롤 줄 오른쪽 끝에 고정한다(C1 ① · #7544). */
+/** 가로 칩 줄(시안 `.chips`). */
 export function FeedChipRow({
   children,
   scrollable = false,
-  trailing,
   accessibilityLabel,
   accessibilityRole = 'tablist',
   style,
+  contentStyle,
   testID,
 }: {
   children: React.ReactNode;
   scrollable?: boolean;
-  trailing?: React.ReactNode;
   accessibilityLabel?: string;
   accessibilityRole?: 'tablist' | 'none';
   style?: StyleProp<ViewStyle>;
+  /** 구르는 줄의 안쪽 여백을 바꾼다. */
+  contentStyle?: StyleProp<ViewStyle>;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  if (scrollable && trailing !== undefined && trailing !== null) {
-    return (
-      <View style={[styles.chipsStrip, style]}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
-          accessibilityLabel={accessibilityLabel}
-          style={styles.chipsRail}
-          contentContainerStyle={styles.chipsRailContent}
-          testID={testID}>
-          {children}
-        </ScrollView>
-        <View style={styles.chipsTrailing}>{trailing}</View>
-      </View>
-    );
-  }
   if (scrollable) {
     return (
       <ScrollView
@@ -263,7 +247,7 @@ export function FeedChipRow({
         accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
         accessibilityLabel={accessibilityLabel}
         style={[styles.chipsScroll, style]}
-        contentContainerStyle={styles.chipsContent}
+        contentContainerStyle={[styles.chipsContent, contentStyle]}
         testID={testID}>
         {children}
       </ScrollView>
@@ -605,7 +589,10 @@ export function FeedListRow({
   previewOutcome,
   previewLines = 1,
   unread = false,
+  strong = unread,
   chevron = false,
+  titleLines,
+  aside,
   actions,
   footnote,
   trailingAction,
@@ -633,7 +620,16 @@ export function FeedListRow({
   previewOutcome?: FeedPreviewOutcome;
   previewLines?: 1 | 2;
   unread?: boolean;
+  /** 굵은 이름과 진한 본문만 쓴다. 할 일의 줄이라 안 읽음 점은 없다. */
+  strong?: boolean;
   chevron?: boolean;
+  /** 이름이 설 줄 수. 0이면 다 보인다. 주면 출처가 제 폭을 지키고 이름이 줄을 바꾼다. */
+  titleLines?: number;
+  /**
+   * 이름 줄 아래 오른쪽 끝에 서는 단추(시안 `.wn-two`). `null`이면 자리만 지켜, 단추가 사라져도 줄의 높이가 그대로다. 줄을 누르는 면은 글과 단추의
+   * **밑에** 따로 깔린다: 단추가 누르는 면 안에 있으면 VoiceOver가 한 덩어리로 읽어 단추에 닿지 못한다. 큰 글자에서는 쓰지 않는다(`actions`).
+   */
+  aside?: React.ReactNode;
   actions?: React.ReactNode;
   footnote?: React.ReactNode;
   trailingAction?: React.ReactNode;
@@ -671,10 +667,10 @@ export function FeedListRow({
       return (
         <Text
           lineBreakStrategyIOS="hangul-word"
-          numberOfLines={largeType ? 2 : 1}
+          numberOfLines={titleLines ?? (largeType ? 2 : 1)}
           style={[
             largeType ? styles.titleStacked : styles.title,
-            unread && styles.titleUnread,
+            strong && styles.titleUnread,
           ]}
           testID={titleTestID}>
           {title}
@@ -711,7 +707,7 @@ export function FeedListRow({
         <Text
           lineBreakStrategyIOS="hangul-word"
           numberOfLines={largeType ? undefined : 1}
-          style={largeType ? styles.sourceStacked : styles.source}
+          style={largeType ? styles.sourceStacked : titleLines === undefined ? styles.source : styles.sourceKept}
           testID={resolvedSourceTestID}>
           {source}
         </Text>
@@ -747,7 +743,7 @@ export function FeedListRow({
           <Text
             lineBreakStrategyIOS="hangul-word"
             numberOfLines={largeType ? previewLines + 1 : previewLines}
-            style={[styles.preview, unread && styles.previewUnread]}
+            style={[styles.preview, strong && styles.previewUnread]}
             testID={previewTestID}>
             {hasLeadingOutcome ? (
               <>
@@ -785,22 +781,24 @@ export function FeedListRow({
     );
   };
 
-  const body = (
-    <View style={styles.body}>
-      <View
-        style={largeType ? styles.row1Stacked : styles.row1}
-        testID={headTestID ?? 'feed-row-head'}>
-        {renderTitle()}
-        {renderSource()}
-        {time !== undefined && time !== '' ? (
-          <Text
-            numberOfLines={largeType ? undefined : 1}
-            style={largeType ? styles.timeStacked : styles.time}
-            testID={timeTestID ?? 'feed-row-time'}>
-            {time}
-          </Text>
-        ) : null}
-      </View>
+  const head = (
+    <View
+      style={largeType ? styles.row1Stacked : styles.row1}
+      testID={headTestID ?? 'feed-row-head'}>
+      {renderTitle()}
+      {renderSource()}
+      {time !== undefined && time !== '' ? (
+        <Text
+          numberOfLines={largeType ? undefined : 1}
+          style={largeType ? styles.timeStacked : styles.time}
+          testID={timeTestID ?? 'feed-row-time'}>
+          {time}
+        </Text>
+      ) : null}
+    </View>
+  );
+  const under = (
+    <>
       {renderPreview()}
       {!hasPreview && (unread || chevron) ? (
         <View style={styles.row1Trailing}>
@@ -821,10 +819,47 @@ export function FeedListRow({
         </View>
       ) : null}
       {hasFootnote ? <View style={styles.footnote}>{footnote}</View> : null}
+    </>
+  );
+  const body = (
+    <View style={styles.body}>
+      {head}
+      {under}
     </View>
   );
 
   const paddingStyle = inCard ? styles.padInCard : styles.padStandalone;
+
+  if (aside !== undefined) {
+    const words = {pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants'} as const;
+    return (
+      <View style={[styles.rowGroup, paddingStyle, (localPressed || forcedPressed) && styles.rowPressed]} testID={testID}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          disabled={onPress === undefined}
+          onPress={onPress}
+          onPressIn={() => setLocalPressed(true)}
+          onPressOut={() => setLocalPressed(false)}
+          style={StyleSheet.absoluteFill}
+          testID={pressTestID}
+        />
+        <View pointerEvents="box-none" style={styles.row}>
+          <View {...words}>
+            <FeedLead lead={lead} badge={badge} inCard={inCard} />
+          </View>
+          <View pointerEvents="box-none" style={styles.body}>
+            <View {...words}>{head}</View>
+            <View pointerEvents="box-none" style={styles.asideLine}>
+              <View {...words} style={styles.asideWords}>{under}</View>
+              {aside}
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   if (!hasNestedControls) {
     if (!onPress) {
@@ -915,10 +950,11 @@ export function FeedListRow({
 }
 
 /**
- * 검색 입력 알약(시안 P2 `.sf`). 바탕 `surface` + 그림자, 입력 중에는 잉크 2px 테두리와
- * 칸 안 지우기 1개(`clearButtonMode="never"` 로 네이티브 중복 지우기 차단)를 둔다(#7513).
+ * 찾기의 입력 알약(#7513 · 확정 시안 phone-home-3). 홈의 찾기 단추와 같은 떠 있는 면이고, 글자가 있으면 칸 안 지우기 하나가 선다
+ * (`clearButtonMode="never"` 로 네이티브 지우기가 겹치지 않게). 폭은 놓인 줄의 남은 자리다.
  */
 export function FeedSearchField({
+  inputRef,
   value,
   onChangeText,
   placeholder,
@@ -930,6 +966,7 @@ export function FeedSearchField({
   pillTestID = 'search-input-pill',
   clearTestID = 'search-clear',
 }: {
+  inputRef?: React.Ref<TextInput>;
   value: string;
   onChangeText: (next: string) => void;
   placeholder: string;
@@ -944,18 +981,16 @@ export function FeedSearchField({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const keyboardAppearance = useKeyboardAppearance();
-  const [focused, setFocused] = useState(false);
 
   return (
-    <View
-      style={[styles.searchField, focused && styles.searchFieldFocused]}
-      testID={pillTestID}>
+    <View style={styles.searchField} testID={pillTestID}>
       <Image
         source={CONV_ICONS.search}
         style={styles.searchIcon}
         accessibilityElementsHidden
       />
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -967,8 +1002,6 @@ export function FeedSearchField({
         clearButtonMode="never"
         keyboardAppearance={keyboardAppearance}
         returnKeyType="search"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         onSubmitEditing={onSubmitEditing}
         style={styles.searchInput}
         testID={testID}
@@ -1130,30 +1163,6 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
     },
     chipsScroll: {flexGrow: 0},
-    chipsStrip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexGrow: 0,
-    },
-    chipsRail: {
-      flex: 1,
-      minWidth: 0,
-    },
-    chipsRailContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: FEED_ROW.chipsGap,
-      paddingLeft: FEED_ROW.chipsPadX,
-      paddingTop: FEED_ROW.chipsPadTop,
-      paddingBottom: FEED_ROW.chipsPadBottom,
-    },
-    chipsTrailing: {
-      flexShrink: 0,
-      paddingLeft: FEED_ROW.chipsGap,
-      paddingRight: FEED_ROW.chipsPadX,
-      paddingTop: FEED_ROW.chipsPadTop,
-      paddingBottom: FEED_ROW.chipsPadBottom,
-    },
     chipsContent: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1455,6 +1464,13 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    sourceKept: {
+      flexShrink: 0,
+      maxWidth: FEED_ROW.sourceMaxWidth,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
     sourceStacked: {
       fontSize: font.meta,
       lineHeight: line.meta,
@@ -1555,6 +1571,17 @@ const buildStyles = (color: Palette) =>
     actionsStacked: {
       paddingLeft: 0,
     },
+    asideLine: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: FEED_ROW.leadGap,
+      minHeight: BUTTON.smallHeight,
+    },
+    asideWords: {
+      flex: 1,
+      alignSelf: 'flex-start',
+      gap: FEED_ROW.bodyGap,
+    },
     footnote: {
       marginTop: FEED_ROW.bodyGap,
     },
@@ -1567,21 +1594,16 @@ const buildStyles = (color: Palette) =>
       alignItems: 'flex-start',
     },
     searchField: {
+      flex: 1,
+      minWidth: 0,
       flexDirection: 'row',
       alignItems: 'center',
       gap: space.sm,
       minHeight: TOUCH_TARGET,
-      marginTop: space.md,
-      marginHorizontal: SAFE_GUTTER,
       paddingHorizontal: SEARCH_CHROME.fieldPadX,
       borderRadius: radius.pill,
-      backgroundColor: color.surface,
+      backgroundColor: homeLook(color).lift,
       boxShadow: color.elevationRest,
-      borderWidth: 2,
-      borderColor: 'transparent',
-    },
-    searchFieldFocused: {
-      borderColor: color.text,
     },
     searchIcon: {
       width: SEARCH_CHROME.fieldIcon,
@@ -1593,8 +1615,8 @@ const buildStyles = (color: Palette) =>
       flex: 1,
       minWidth: 0,
       paddingVertical: space.sm,
+      // 줄 높이를 주지 않는다. iOS의 입력칸은 줄 높이를 주면 글자를 줄의 바닥에 앉혀, 큰 글자에서 글이 돋보기보다 처진다.
       fontSize: font.body,
-      lineHeight: line.heading,
       color: color.text,
     },
     clearButton: {

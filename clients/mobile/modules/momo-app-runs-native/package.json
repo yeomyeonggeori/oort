@@ -1,0 +1,6 @@
+{
+  "name": "momo-app-runs-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#8174, ADR-0238 D2). Counts how often the app was used and how often it ended without saying so, starting before React Native exists, so an app that dies before its first screen is counted at the next launch. Everything it knows is one file on the phone; sending is JS's (src/features/appRuns). Reached through requireOptionalNativeModule('MomoAppRuns')."
+}

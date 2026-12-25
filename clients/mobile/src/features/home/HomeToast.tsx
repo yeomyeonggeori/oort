@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Animated, StyleSheet, Text} from 'react-native';
 
 import {Sentence} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
@@ -8,7 +8,6 @@ import {useStyles} from '../../design/theme';
 import {font, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
-import {useHomeDock} from '../../shell/HomeDock';
 
 // 홈이 탭바 바로 위에서 잠깐 말하는 줄 (#8126): 무엇이 됐는지, 되돌릴 수 있으면 「되돌리기」까지.
 
@@ -41,15 +40,6 @@ export function useHomeToast(visible: boolean): {toast: Toast | null; say: Say; 
   return {toast, say, clear};
 }
 
-/** 채널 · DM 묶음의 홈이 쓰는 자리: 말할 것이 있을 때만 선다. */
-export function HomeReceipt({sayRef, visible}: {sayRef: React.MutableRefObject<Say | null>; visible: boolean}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const {toast, say} = useHomeToast(visible);
-  sayRef.current = say;
-  const dock = useHomeDock(toast === null ? null : <View pointerEvents="box-none" style={styles.dock}><ToastBar key={toast.id} toast={toast} label="" /></View>);
-  return <>{dock}</>;
-}
-
 export function ToastBar({toast, label}: {toast: Toast; label: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const reduceMotion = useReduceMotionRef();
@@ -79,7 +69,6 @@ export function ToastBar({toast, label}: {toast: Toast; label: string}): React.J
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    dock: {alignItems: 'center', paddingBottom: space.xs},
     toast: {maxWidth: '92%', flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.sheet, backgroundColor: color.primary, boxShadow: color.elevationFloat},
     toastWord: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.onPrimary},
     undo: {minHeight: TOUCH_TARGET, justifyContent: 'center', paddingLeft: space.lg},

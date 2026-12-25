@@ -350,6 +350,14 @@ export function updateCardDismissed(): boolean {
 /** The person closed the card (「나중에」, Esc, or a press outside it): it does not open itself again for this install. */
 export function noteUpdateCardClosed(): void {
   if (state.kind === "installed") cardDismissed = true;
+  notify();
+}
+
+const restartAsked = (): boolean => state.kind === "installed" && !cardDismissed;
+
+/** 「다시 시작할까요?」가 묻고 있고, 사람이 아직 닫지 않았다. 다른 알림은 이것이 닫힌 뒤에 선다(#8174). */
+export function useRestartAsked(): boolean {
+  return useSyncExternalStore(subscribe, restartAsked, restartAsked);
 }
 
 /**

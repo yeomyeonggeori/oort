@@ -12,7 +12,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // density 8/10, motion 2/10.
 
 // =============================================================================
-// 고르는 창 (#8146, 규격: docs/design-system/work-parts.md 「고르는 창」). 담당 · 에이전트 · 단계 · 우선순위 · 덩어리 · 앞 업무 ·
+// 고르는 창 (#8146, 규격: docs/design-system/work-parts.md 「고르는 창」). 담당 · 에이전트 · 단계 · 우선순위 · 중간 목표 · 먼저 할 업무 ·
 // 거르기가 모두 이 창 하나를 쓴다. `ListboxSelect`는 짧은 목록을 그냥 고르는 칸이고, 이 창은 **치면 걸러지는** 짝이다.
 //
 // - 초점은 늘 찾기 칸에 있고 가리키는 줄은 `aria-activedescendant`가 말한다. ↑ ↓ Home End로 옮기고 Enter로 고른다.

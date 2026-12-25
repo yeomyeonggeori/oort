@@ -263,6 +263,8 @@ function installFetch(overrides: RouteOverrides = {}): Fixture {
     if (target.includes('/read-state')) return jsonResponse(200, {read_states: []});
     if (target.includes('/messages')) return jsonResponse(200, {messages: []});
     if (target.includes('/channels')) return jsonResponse(200, {channels: CHANNELS});
+    // 인박스가 없는 옛 서버다. 답이 없으면(오류) 못 읽은 것이라 비었다고 하지 않는다(#8202).
+    if (target.includes('/inbox')) return jsonResponse(404, {error: {code: 'not_found', message: 'x'}});
     throw new Error(`unrouted request: ${target}`);
   });
   globalThis.fetch = mock as unknown as typeof fetch;
@@ -420,7 +422,7 @@ describe('결정 대기 목록의 네 가지 상태', () => {
     await openInbox();
     await waitForSettled(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy());
     expect(screen.getByTestId('inbox-empty')).toHaveTextContent(
-      /지금 결정할 일이 없어요/,
+      '지금 처리할 일이 없어요. 조용한 게 정상이에요.',
     );
   });
 

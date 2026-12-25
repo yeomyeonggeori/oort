@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "The app sends its crash count",
+  "appRuns.notice.who": "It goes only to the operator of the server you’re signed in to, along with how often you used the app.",
+  "appRuns.notice.not": "Your messages and names are never sent.",
+  "appRuns.notice.off": "Turn off",
+  "appRuns.notice.ok": "OK",
+  "appRuns.notice.offDone": "It won’t be sent",
+  "appRuns.setting.title": "Send crash count",
+  "appRuns.setting.on": "Your messages and names are never sent",
+  "appRuns.setting.off": "Counts already sent can’t be deleted, because nothing says whose they are",
+  "appRuns.setting.notTaken": "This server doesn’t accept it"
+}

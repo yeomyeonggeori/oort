@@ -3,7 +3,9 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createProjectWorkItem, setWorkItemAssignee, updateWorkItem } from "@momo/core/features/workItems/api";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import type { WorkSteps } from "@momo/core/features/projects/steps";
-import type { WorkItem } from "@momo/core/features/workItems/model";
+import { withAssignee } from "@momo/core/features/projects/work";
+import type { WorkItem, WorkToolReport } from "@momo/core/features/workItems/model";
+import { uuidEq } from "@momo/core/lib/api";
 import type { WorkPriority } from "@momo/core/features/workItems/workState";
 import { useOffline } from "@/features/common/useOffline";
 
@@ -35,11 +37,16 @@ export function refreshItem(client: QueryClient, workspaceId: string, number: nu
  * 열린 목록에서 빠져 끝난 목록에 선다: 두 목록 사이에서 사라지면 열린 판이 「찾을 수 없어요」가 된다.
  */
 export async function putWork(client: QueryClient, workspaceId: string, projectId: string, saved: WorkItem | readonly WorkItem[]): Promise<void> {
-  const items = [saved].flat() as WorkItem[];
-  const got = (old: WorkItem) => items.find((i) => i.id === old.id);
   const queryKey = projectQueryKeys.work(workspaceId, projectId);
   const doneKey = projectQueryKeys.done(workspaceId, projectId);
   await Promise.all([client.cancelQueries({ queryKey }), client.cancelQueries({ queryKey: doneKey })]);
+  // 쓰기의 답에는 도구가 남긴 한 줄도 없다. 담당이 그대로면 앞의 것을 지킨다. 담당이 바뀌었으면 그 줄은 새 담당의 것이 아니다.
+  const before = [queryKey, doneKey].flatMap((key) => client.getQueryData<WorkItem[]>(key) ?? []);
+  const items = ([saved].flat() as WorkItem[]).map((now) => {
+    const was = before.find((i) => i.id === now.id);
+    return was?.toolReport && !now.toolReport && sameHolder(was.assigneeMemberId, now.assigneeMemberId) ? { ...now, toolReport: was.toolReport } : now;
+  });
+  const got = (old: WorkItem) => items.find((i) => i.id === old.id);
   client.setQueryData<WorkItem[]>(doneKey, (old) => old && [...items.filter((i) => i.status === "done"), ...old.filter((i) => !got(i))]);
   client.setQueryData<WorkItem[]>(queryKey, (old) => {
     if (old === undefined) return old;
@@ -52,12 +59,25 @@ export async function putWork(client: QueryClient, workspaceId: string, projectI
   for (const item of items) refreshItem(client, workspaceId, item.number);
 }
 
+/** 도구의 한 줄을 지운 뒤, 받아 둔 두 목록에 남은 한 줄을 적고 다시 읽힌다. 지운 글이 받아 둔 것에 남지 않는다. */
+export async function putToolReport(client: QueryClient, workspaceId: string, projectId: string, number: number, toolReport: WorkToolReport | undefined): Promise<void> {
+  const keys = [projectQueryKeys.work(workspaceId, projectId), projectQueryKeys.done(workspaceId, projectId)];
+  await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
+  for (const queryKey of keys) {
+    client.setQueryData<WorkItem[]>(queryKey, (old) => old?.map((i) => (i.number === number ? { ...i, toolReport } : i)));
+    void client.invalidateQueries({ queryKey });
+  }
+}
+
+const sameHolder = (a: string | null, b: string | null) => (a === null || b === null ? a === b : uuidEq(a, b));
+
 const fieldOf = (change: WorkChange): WorkField =>
   change.priority !== undefined ? "priority" : change.milestoneId !== undefined ? "milestone" : change.dueDate !== undefined ? "date" : "assignee";
 
 function withChange(item: WorkItem, change: WorkChange | undefined): WorkItem {
   if (change === undefined) return item;
-  const next = { ...item, assigneeMemberId: change.assigneeMemberId ?? item.assigneeMemberId };
+  const next = { ...(change.assigneeMemberId === undefined ? item : withAssignee(item, change.assigneeMemberId)) };
+  if (!sameHolder(next.assigneeMemberId, item.assigneeMemberId)) next.toolReport = undefined;
   if (change.milestoneId !== undefined) next.milestoneId = change.milestoneId;
   if (change.dueDate !== undefined) next.dueDate = change.dueDate;
   if (change.priority !== undefined) next.priority = change.priority === "none" ? undefined : change.priority;

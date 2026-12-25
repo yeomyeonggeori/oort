@@ -80,10 +80,11 @@ export function createRowIds(): RowIds {
   };
 }
 
-/** 「모두 읽음 처리」가 닫지 못하는 것: 읽음이 아니라 결정으로만 닫히는 일의 수(`useNeedsMe`의 승인·칸). */
+/** 「모두 읽음 처리」가 닫지 못하는 것: 읽음이 아니라 결정으로만 닫히는 일의 수(`useNeedsMe`의 승인·칸·온 업무). */
 export interface StillWaiting {
   approvals: number;
   panes: number;
+  arrivals: number;
 }
 
 /** 메뉴의 낱말. 사람의 언어로 이미 만든 것이다(`trayCopy`). */
@@ -110,10 +111,12 @@ export function trayCopy(t: LocaleService["formatMessage"]): TrayCopy {
     stateWorking: t("desktop.tray.stateWorking"),
     stateBlocked: t("desktop.tray.stateBlocked"),
     more: (count) => t("desktop.tray.more", { count }),
-    remaining: ({ approvals, panes }) => {
+    remaining: ({ approvals, panes, arrivals }) => {
       if (approvals > 0 && panes > 0) return t("desktop.tray.remainBoth", { approvals, panes });
       if (approvals > 0) return t("desktop.tray.remainApprovals", { count: approvals });
       if (panes > 0) return t("desktop.tray.remainPanes", { count: panes });
+      // 메뉴 막대의 점은 온 업무만 있어도 켜진다. 까닭을 말하는 줄이 없으면 안 된다. 인박스의 「처리할 일」과 같은 이름이다.
+      if (arrivals > 0) return t("desktop.tray.remainTasks", { count: arrivals });
       return null;
     },
   };

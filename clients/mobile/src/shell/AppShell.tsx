@@ -34,6 +34,7 @@ import {OnlineRollCall} from '../features/presence/OnlineRollCall';
 import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
+import {WorkLiveSync} from '../features/workItems/WorkLiveSync';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {EdgeSwipeBack, useLayerTrack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
@@ -77,18 +78,17 @@ import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
+import {AppRunsSync} from '../features/appRuns/useAppRuns';
 import SidebarScreen from '../screens/SidebarScreen';
-import {createHomeDock, HomeDockHost, HomeDockProvider} from './HomeDock';
+import {createHomeDock, HomeDockHost, HomeDockProvider, HomeMenuHost} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkItemsScreen from '../screens/WorkItemsScreen';
-import {WORK_ITEMS_LEDGER_ENABLED} from '@momo/core/features/workItems/model';
-import {workMenuEntry} from '../features/workItems/model';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
-import {workItemLayerShown} from '../features/workItemDetail/detailModel';
 import {SessionProvider, useSession} from '../session/useSession';
 import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
 import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
+import {useWorkTab} from '../features/workItems/useWorkItems';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
@@ -99,6 +99,7 @@ import {ChannelMemberAddSheet, type ChannelMemberAddTarget} from './ChannelMembe
 import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
+  barSlots,
   Canvas,
   BottomChrome,
   coveredProps,
@@ -107,7 +108,7 @@ import {
 } from './ShellChrome';
 
 // =============================================================================
-// The signed-in tree: three tabs on a gradient canvas, a centred pill tab bar
+// The signed-in tree: the tabs on a gradient canvas, a centred pill tab bar
 // with a small + beside it, and the surfaces that cover them (ADR-0189 D1,
 // DS2-2 #2714; the + and its menu are DS2-2b #2750).
 //
@@ -126,8 +127,8 @@ import {
 // ## …but a tab is not mounted until it is first opened (goal RN-A1)
 //
 // "Stays mounted" is about not LOSING a position, and a tab nobody has opened
-// has no position to lose. The search tab and the two layers that used to be
-// tabs (에이전트 · 작업 — now opened from the + menu) cost real requests on
+// has no position to lose. The 내 업무 and search tabs and the two layers that used
+// to be tabs (에이전트 · 작업 — now opened from the + menu) cost real requests on
 // mount, and firing those on launch would spend a phone's radio on a screen the
 // person may never open. So the set of places that have been visited is
 // tracked and each is rendered from its first visit onward: mounting is
@@ -192,6 +193,8 @@ export default function AppShell({
             <PushPresentationSync />
             {/* 로그인된 워크스페이스 기본 모양 동기화(ADR-0174 증보 W, #7478). 화면은 없다. */}
             <WorkspaceDefaultAppearanceSync workspaceId={member.workspaceId} />
+            {/* 앱이 앞에 올 때 끝난 몫을 보내거나 버린다(#8174, ADR-0238). 화면은 없다. */}
+            <AppRunsSync workspaceId={member.workspaceId} />
           </RealtimeProvider>
         </LiveActivityProvider>
       </PushProvider>
@@ -202,7 +205,7 @@ export default function AppShell({
 /** + 가 연 것: 메뉴, 또는 그 메뉴가 넘긴 무거운 시트. */
 type CreateStep = 'menu' | 'dm' | 'channel' | null;
 
-/** 한 번 열린 뒤로 마운트된 채 남는 자리들. 탭 셋과, 탭이던 두 층. */
+/** 한 번 열린 뒤로 마운트된 채 남는 자리들. 탭과, 탭이던 두 층. */
 type Place = Tab | 'agentList' | 'workList';
 
 /**
@@ -242,6 +245,9 @@ export function Shell({
     setAsking(true);
   }, []);
   const summon = useSummonAgent(openAsk);
+  const work = useWorkTab();
+  // 서버가 업무를 껐거나 내가 게스트면 「내 업무」로 가는 길은 홈이다. 그리기 전에 옮긴다 — 칸 없는 탭이 한 번도 보이지 않게.
+  if (nav.tab === 'work' && work === 'off') dispatch({type: 'workTabGone'});
   // + 메뉴가 바깥 누름·escape로 실행 없이 닫히면 VoiceOver 초점을 + 로 되돌린다(#7514 IFS-4).
   const plusButtonRef = useRef<View>(null);
   const wasMenuOpenRef = useRef(false);
@@ -346,22 +352,28 @@ export function Shell({
     (initialQuery?: string) => dispatch({type: 'openSearch', initialQuery}),
     [],
   );
+  const onExitSearch = useCallback(() => dispatch({type: 'closeSearch'}), []);
   // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
   const coveredRef = useRef(false);
   const [homeTap, setHomeTap] = useState(0);
   const [homeDock] = useState(createHomeDock);
   const atHome = nav.tab === 'home';
+  // 찾기는 홈의 줄을 함께 쓴다(#8126): 보는 동안 홈이 새 글을 듣고, 줄에서 한 일의 결과도 같은 자리에서 말한다.
+  const homeRowsShown = atHome || nav.tab === 'search';
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
     // 홈에서 홈을 다시 누른 것이다. 대화 안의 하단 줄에서 누른 홈은 돌아가는 것이라 세지 않는다.
     if (tab === 'home' && atHome && !coveredRef.current) setHomeTap(count => count + 1);
     dispatch({type: 'selectTab', tab});
   }, [atHome]);
+  // 새 홈의 두 문(#8126): 빈 「사람」 칸의 「새 대화 시작」(＋ 메뉴와 같은 시트) · 답할 것 카드의 「N건 더」.
+  const onStartDm = useCallback(() => setCreate('dm'), []);
+  const onOpenInbox = useCallback(() => selectTab('inbox'), [selectTab]);
   const onOpenAgentList = useCallback(
     () => dispatch({type: 'openAgentList'}),
     [],
   );
-  // 「채널 둘러보기」 페이지(#5846): 홈 「채널」 섹션 ⋯ 메뉴 · 이름 검색 묶음이 연다.
+  // 「채널 둘러보기」 페이지(#5846): 홈의 채널 칸 · 찾기의 「참여하지 않은 공개 채널」이 연다. 옛 서버의 홈에서는 「채널」 섹션 ⋯ 메뉴 · 이름 검색 묶음이다.
   const onOpenChannelBrowse = useCallback(
     (initialQuery?: string) => dispatch({type: 'openChannelBrowse', initialQuery}),
     [],
@@ -420,6 +432,8 @@ export function Shell({
     () => dispatch({type: 'openWorkList'}),
     [],
   );
+  const onOpenMyWork = useCallback(() => dispatch({type: 'openMyWork'}), []);
+  const onOpenWorkItem = useCallback((number: number) => dispatch({type: 'openWorkItem', workItem: {number}}), []);
   const onOpenHostedList = useCallback(
     () => dispatch({type: 'openHostedList'}),
     [],
@@ -531,11 +545,12 @@ export function Shell({
     // 에이전트(그록봇)·팀 AI의 일은 코드 실행 호스트 없이도 생기므로, 이 문은 더 이상 호스트
     // 유무(`workConsoleAvailable`)로 접지 않는다(웹 사이드바 「작업」 줄과 같다). 호스트가
     // 필요한 것은 세션 상세(`openWorkSession`)뿐이고 그 문은 아래에서 그대로 접힌다.
-    // 업무 원장(#7268, ADR-0222 증보 H1): 표시가 켜지면 같은 줄이 「업무」가 되고 같은 층에 업무 목록이 선다.
+    // 「내 업무」는 여기 없다: 하단 줄의 제 칸이 연다(#8126).
     items.push({
       key: 'work',
       icon: 'work',
-      ...workMenuEntry(WORK_ITEMS_LEDGER_ENABLED),
+      labelKey: 'sidebar.plus.work',
+      hintKey: 'sidebar.plus.workHint',
       onPress: () => {
         menuPickedRef.current = true;
         dispatch({type: 'openWorkList'});
@@ -661,6 +676,8 @@ export function Shell({
       {/* Renders nothing. 승인 카드가 올라오면 승인 원장을 바로 다시 읽는다(#5125): 홈 「작업 중」 카드·에이전트 탭이
           원장을 따라 제때 바뀐다. 구독은 위 레일이 이미 가진 채널 구독을 나눠 쓴다. */}
       <ApprovalsLiveSync />
+      {/* Renders nothing. 프로젝트의 업무가 바뀌었다는 신호(번호와 id뿐)가 오면 내 확인 차례 · 내 업무 · 열린 상세를 서버에 다시 묻는다(#8202). */}
+      <WorkLiveSync />
       {/* Renders nothing and receives nothing. 이 폰이 작업공간 출석부에 세어져서 동료의 점에 「온라인」으로
           보이게 한다(ADR-0160 ②, #4692). 구독 하나이고 소켓을 따라 오르내린다. */}
       <OnlineRollCall />
@@ -675,13 +692,14 @@ export function Shell({
           `layerUnderConversation`) 안 빼면 낭독이 판 뒤의 홈 목록 행·업데이트 단추·내 얼굴에 닿는다. 숨김은 언마운트가 아니다 — 층이 걷히면
           (`covered` 가 거짓) 펼치는 것이 없어져 같은 자리 그대로 낭독에 돌아온다. */}
       <TabBarClearanceProvider>
+        <HomeDockProvider value={homeDock}>
         <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
-            <HomeDockProvider value={homeDock}>
             <TopBandSurfaceScope surfaceId="tab:home">
               <SidebarScreen
                 active={nav.tab === 'home'}
                 visible={nav.tab === 'home' && !covered}
+                rowsVisible={homeRowsShown && !covered}
                 homeTap={homeTap}
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
@@ -689,6 +707,8 @@ export function Shell({
                 onOpenAgentList={onOpenAgentList}
                 onOpenChannelBrowse={onOpenChannelBrowse}
                 onOpenWorkList={onOpenWorkList}
+                onStartDm={onStartDm}
+                onOpenInbox={onOpenInbox}
                 onOpenSettings={onOpenSettings}
                 onChannelLeft={onChannelLeft}
                 onDmLeftReceipt={setDmLeftReceipt}
@@ -698,8 +718,15 @@ export function Shell({
                 onDismissNotificationNotice={dismissCombinedNotificationNotice}
               />
             </TopBandSurfaceScope>
-            </HomeDockProvider>
           </TabPane>
+          {/* 「내 업무」(#8202 · #8126). 처음 열 때 서고, 그 뒤로는 숨어도 마운트된 채라 굴린 자리를 지킨다. 업무 하나와 그 대화는 아래에서 층으로 선다. */}
+          {work !== 'off' && visited.current.has('work') ? (
+            <TabPane active={nav.tab === 'work'} fadeOnMount>
+              <TopBandSurfaceScope surfaceId="tab:work">
+                <WorkItemsScreen active={nav.tab === 'work' && !covered} onOpenItem={onOpenWorkItem} />
+              </TopBandSurfaceScope>
+            </TabPane>
+          ) : null}
           <TabPane active={nav.tab === 'inbox'}>
             <TopBandSurfaceScope surfaceId="tab:inbox">
               {/* 숨김은 언마운트가 아니다 (goal RN-B4d / #1020). 탭을 여는 것이 마운트가
@@ -708,8 +735,11 @@ export function Shell({
                   그 순간을 화면에 말해 준다. */}
               <InboxScreen
                 active={nav.tab === 'inbox'}
+                visible={nav.tab === 'inbox' && !covered}
                 onOpenConversation={onOpenConversation}
                 onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
+                onOpenWorkItem={onOpenWorkItem}
+                onOpenMyWork={onOpenMyWork}
               />
             </TopBandSurfaceScope>
           </TabPane>
@@ -721,24 +751,33 @@ export function Shell({
                 <SearchScreen
                   key={nav.searchSeed?.seq ?? 0}
                   initialQuery={nav.searchSeed?.initialQuery ?? ''}
+                  active={nav.tab === 'search'}
+                  visible={nav.tab === 'search' && !covered}
                   onOpenResult={onOpenConversation}
+                  onOpenChannelBrowse={onOpenChannelBrowse}
+                  onExit={onExitSearch}
                 />
               </TopBandSurfaceScope>
             </TabPane>
           ) : null}
         </View>
+        </HomeDockProvider>
       </TabBarClearanceProvider>
+      {/* 홈과 찾기의 줄을 꾹 누른 메뉴. 두 판이 함께 써서 어느 판에도 속하지 않는다(`HomeDock`). */}
+      <HomeMenuHost dock={homeDock} />
 
       <BottomChrome track={conversationTrack} over={nav.conversation !== null && !layerUnderConversation} covered={covered}>
-      <HomeDockHost dock={homeDock} active={nav.tab === 'home'} covered={covered} />
+      <HomeDockHost dock={homeDock} active={homeRowsShown} covered={covered} />
       <ShellBottomBar
-        current={nav.tab}
+        // 검색은 칸이 없다: 홈의 찾기 단추에서 온 것이라 홈이 골라져 있고, 홈을 누르면 돌아온다.
+        current={nav.tab === 'search' ? 'home' : nav.tab}
         inboxCount={needsMe.total}
         homeUnread={needsMe.homeUnread}
         onSelect={selectTab}
         onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
         plusRef={plusButtonRef}
+        work={work}
         summon={summon}
         covered={covered}
       />
@@ -746,7 +785,7 @@ export function Shell({
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
-        <PlusMenu items={plusItems} slots={summon === null ? 3 : 4} onClose={closeCreate} />
+        <PlusMenu items={plusItems} slots={barSlots(work, summon !== null).length} onClose={closeCreate} />
       ) : null}
 
       {/* 「설정」 — 홈 머리의 내 얼굴이 여는 전체 화면(#4457). 층 중 가장 아래라 다른 층보다 먼저
@@ -782,29 +821,19 @@ export function Shell({
         <EdgeSwipeBack
           // 목록이 **맨 위**일 때만 모달 경계다. 시트의 「#채널에서 보기」는 세션 없이 대화를 이 목록 위에 열고, 그 대화의 작성자
           // 얼굴은 에이전트 상세를 연다 — 그때도 목록이 모달이면 iOS 는 형제인 위 층을 통째로 낭독에서 뺀다(#5546).
-          // 업무 상세(#7267)가 목록 위에 서면 목록은 경계가 아니다 — 아니면 iOS 가 위의 상세를 낭독에서 뺀다.
-          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.workItem === null && nav.agent === null && nav.conversation === null}
+          accessibilityViewIsModal={nav.workList && nav.workSession === null && nav.agent === null && nav.conversation === null}
           style={[styles.overlay, !nav.workList && styles.hidden]}
           onBack={onBack}
           testID="work-list-pane">
           <TopBandSurfaceScope surfaceId="layer:workList">
             {/* ADR-0202 D6: 결과 중심 「작업」 한 화면(내 것 / 팀 전체). 옛 팀 보드 판
                 (`TeamBoardScreen`)은 코드로 남는다. */}
-            {WORK_ITEMS_LEDGER_ENABLED ? (
-              <WorkItemsScreen
-                active={nav.workList && nav.workSession === null && nav.workItem === null}
-                onOpenConversation={onOpenConversation}
-                onSearch={() => dispatch({type: 'openSearch'})}
-                onBack={onBack}
-              />
-            ) : (
-              <WorkJobsScreen
-                active={nav.workList && nav.workSession === null && nav.workItem === null}
-                onOpenConversation={onOpenConversation}
-                onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
-                onBack={onBack}
-              />
-            )}
+            <WorkJobsScreen
+              active={nav.workList && nav.workSession === null}
+              onOpenConversation={onOpenConversation}
+              onOpenAgentSession={workConsole ? onOpenWorkSession : undefined}
+              onBack={onBack}
+            />
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}
@@ -871,15 +900,17 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {/* 업무 상세(#7267). 원장 표시가 켜질 때만 선다 — 꺼져 있으면 이 층을 여는 길도 없다. */}
-      {workItemLayerShown(nav, WORK_ITEMS_LEDGER_ENABLED) && nav.workItem ? (
+      {/* 업무 하나(#8202) — 「내 업무」 탭 위, 또는 알림이 연 자리 위. 바닥은 탭 판과 같은 그라데이션이다. */}
+      {nav.workItem ? (
         <EdgeSwipeBack
           accessibilityViewIsModal={nav.conversation === null}
           style={styles.overlay}
           onBack={onBack}
           testID="work-item-pane">
           <TopBandSurfaceScope surfaceId="layer:workItem">
-            <WorkItemDetailScreen active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
+            <Canvas>
+              <WorkItemDetailScreen key={nav.workItem.number} active={nav.conversation === null} number={nav.workItem.number} onBack={onBack} />
+            </Canvas>
           </TopBandSurfaceScope>
         </EdgeSwipeBack>
       ) : null}

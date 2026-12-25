@@ -12,8 +12,10 @@ import {createQueryClient, installReactQueryBridges} from './src/query/queryClie
 import ConnectScreen from './src/screens/ConnectScreen';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {useFormatMessage} from './src/i18n/useFormatMessage';
+import {useAppRunsServer} from './src/features/appRuns/useAppRuns';
 import {useAuthGate} from './src/session/useSession';
 import AppShell from './src/shell/AppShell';
+import {removeLeftoverAttachFilesSync} from './src/features/attachments/clipboardImage';
 import {startExpressionDiskBoot} from './src/features/expressions/disk/boot';
 import {installLiveActivityLinkInbox} from './src/liveActivity/linkInbox';
 import {getPersistedSession, initSessionStore} from './src/storage/secureSession';
@@ -75,6 +77,8 @@ function AppChrome(): React.JSX.Element {
     const teardownLiveActivityLinks = installLiveActivityLinkInbox();
     bootSpawnPort();
     let cancelled = false;
+    // 지난번에 보내지 않은 채 꺼진 첨부의 임시 파일을 지운다(#6589). 초안은 메모리에만 있어서 지금 남은 것은 모두 주인이 없다.
+    removeLeftoverAttachFilesSync();
     const sessionReady = initSessionStore();
     // 표현 그림의 기기 캐시 시작 청소(ADR-0218 §14 M2.5): 세션을 복원하기 **전에** 시작한다 — 앱이 죽어 남은 옛 임시 폴더와 수명이 지난 항목을 지우고, 세션 저장소가 자리를 잡으면
     // 저장된 자격이 없을 때 모든 칸을, 있을 때 현재 칸 밖을 지운다. 첫 화면을 기다리게 하지 않는다.
@@ -115,6 +119,7 @@ function AppChrome(): React.JSX.Element {
 function Gate(): React.JSX.Element {
   const {gate, retry} = useAuthGate();
   const formatMessage = useFormatMessage();
+  useAppRunsServer(gate.kind);
   if (gate.kind === 'restoring') {
     // A stored session whose rotation could not reach the server is still a
     // session. Saying so — and offering the retry — is the honest screen; a

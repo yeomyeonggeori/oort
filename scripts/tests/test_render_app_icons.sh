@@ -3,6 +3,7 @@
 #   - 커밋된 파일 = 원본에서 다시 만든 파일
 #   - 크기마다 별 수가 다르고, 작은 크기는 얼굴을 당긴 그림이다
 #   - 맥 타일 격자 · 폰 세 판 · maskable 안전 원 · icns/ico 안의 그림
+#   - 맥에서 고르는 아이콘: 독에 입히는 그림은 앱 아이콘과 같은 자리, 화면의 작은 그림은 여섯
 #   - 원본이나 결과가 바뀌면 --check가 잡는다
 set -euo pipefail
 
@@ -105,6 +106,23 @@ ys = [i // n for i, p in enumerate(px) if p[3] > 0]
 xs = [i % n for i, p in enumerate(px) if p[3] > 0]
 assert (n, min(xs), min(ys), max(xs), max(ys)) == (1024, 100, 100, 923, 923), (n, min(xs), min(ys), max(xs), max(ys))
 
+# 맥에서 고르는 아이콘(설정 › 모양): 독에 입히는 다섯은 앱 아이콘 512와 같은 자리에 앉고, 화면의 작은 그림은 여섯이다
+CHOICES = os.path.join(ICONS, "choices")
+THUMBS = os.path.join(root, "clients/web/src/assets/brand/app-icons")
+names = ["clear", "dark", "light", "ring", "ring2"]
+assert sorted(os.listdir(CHOICES)) == [f"mac-{k}.png" for k in names], sorted(os.listdir(CHOICES))
+assert sorted(os.listdir(THUMBS)) == sorted(f"app-icon-{k}.png" for k in names + ["night"]), sorted(os.listdir(THUMBS))
+_, _, bundled = decode(read(ICONS, "icon.png"))
+seen = set()
+for k in names:
+    n, ct, px = decode(read(CHOICES, f"mac-{k}.png"))
+    assert (n, ct) == (512, 6) and all((p[3] > 0) == (q[3] > 0) for p, q in zip(px, bundled)), f"mac-{k}: 앱 아이콘과 타일 자리가 달라요"
+    seen.add(tuple(px))
+assert len(seen) == len(names), "고르는 아이콘 가운데 같은 그림이 있어요"
+for k in names + ["night"]:
+    n, ct, px = decode(read(THUMBS, f"app-icon-{k}.png"))
+    assert (n, ct, px[0][3], px[n // 2][3]) == (108, 6, 0, 255), f"app-icon-{k}: {(n, ct, px[0], px[n // 2])}"
+
 # 폰: 보통은 알파 없음, 어둡게는 모서리가 투명, 색조는 회색
 n, ct, px = decode(read(IOS, "AppIcon-1024.png"))
 assert (n, ct, len(stars(n, px))) == (1024, 2, 4), (n, ct, len(stars(n, px)))
@@ -148,7 +166,7 @@ if shutil.which("iconutil"):  # 16·32px 칸은 압축 방식이 달라서 맥�
     finally:
         shutil.rmtree(tmp)
 PY
-pass "별 수 · 작은 크기 · 맥 격자 · 폰 세 판 · maskable · icns/ico"
+pass "별 수 · 작은 크기 · 맥 격자 · 고르는 아이콘 · 폰 세 판 · maskable · icns/ico"
 
 # 사본에서 바꿔 보면 --check가 잡아야 한다
 SANDBOX=$(mktemp -d)
@@ -157,7 +175,7 @@ copy() {
   mkdir -p "$1"
   (cd "$ROOT" && tar cf - docs/brand/cometto/app-icon clients/desktop/src-tauri/app-icon.png clients/desktop/src-tauri/icons \
     clients/mobile/ios/MomoMobile/Images.xcassets/AppIcon.appiconset clients/mobile/src/design/brand/app-icon-notify.png \
-    clients/web/public/*.png) | tar xf - -C "$1"
+    clients/web/public/*.png clients/web/src/assets/brand/app-icons) | tar xf - -C "$1"
 }
 expect_fail() {
   if OORT_APP_ICON_ROOT="$2" bash "$SCRIPT" --check >/dev/null 2>&1; then fail "바뀐 것을 놓쳤어요: $1"; fi
@@ -168,6 +186,12 @@ OORT_APP_ICON_ROOT="$SANDBOX/base" bash "$SCRIPT" --check >/dev/null || fail "�
 copy "$SANDBOX/art"
 cp "$ROOT/docs/brand/cometto/K6-flat-dark.png" "$SANDBOX/art/docs/brand/cometto/app-icon/cometto.png"
 expect_fail "원본 그림" "$SANDBOX/art"
+copy "$SANDBOX/choice"
+cp "$ROOT/docs/brand/cometto/app-icon/choices/ring2.png" "$SANDBOX/choice/docs/brand/cometto/app-icon/choices/ring.png"
+expect_fail "고르는 아이콘의 원본" "$SANDBOX/choice"
+copy "$SANDBOX/thumb"
+printf 'x' >> "$SANDBOX/thumb/clients/web/src/assets/brand/app-icons/app-icon-clear.png"
+expect_fail "화면의 작은 그림" "$SANDBOX/thumb"
 copy "$SANDBOX/out"
 printf 'x' >> "$SANDBOX/out/clients/mobile/ios/MomoMobile/Images.xcassets/AppIcon.appiconset/AppIcon-1024-tinted.png"
 expect_fail "나온 그림" "$SANDBOX/out"

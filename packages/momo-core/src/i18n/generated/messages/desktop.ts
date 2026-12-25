@@ -39,6 +39,7 @@ export const messageKeys = [
   "desktop.tray.remainApprovals",
   "desktop.tray.remainBoth",
   "desktop.tray.remainPanes",
+  "desktop.tray.remainTasks",
   "desktop.tray.running",
   "desktop.tray.stateBlocked",
   "desktop.tray.stateWorking",
@@ -121,6 +122,9 @@ export const argumentSpecs = {
   "desktop.tray.remainPanes": {
     "count": "number"
   },
+  "desktop.tray.remainTasks": {
+    "count": "number"
+  },
   "desktop.tray.running": {},
   "desktop.tray.stateBlocked": {},
   "desktop.tray.stateWorking": {},
@@ -200,6 +204,7 @@ export interface MessageArgs {
   "desktop.tray.remainApprovals": { count: number };
   "desktop.tray.remainBoth": { approvals: number; panes: number };
   "desktop.tray.remainPanes": { count: number };
+  "desktop.tray.remainTasks": { count: number };
   "desktop.tray.running": Record<string, never>;
   "desktop.tray.stateBlocked": Record<string, never>;
   "desktop.tray.stateWorking": Record<string, never>;

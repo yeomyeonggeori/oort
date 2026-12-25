@@ -121,6 +121,7 @@ export const WORK_RUN_REFUSAL_CODES = {
   hostedChannelNotApproved: "hosted_channel_not_approved",
   agentPaused: "agent_paused",
   claudeSubscriptionAgentPaused: "claude_subscription_agent_paused",
+  teamAiUseMention: "team_ai_use_mention",
 } as const;
 
 export type WorkRunFailureReason =
@@ -129,7 +130,7 @@ export type WorkRunFailureReason =
   | "agent_paused"
   | "claude_subscription_agent_paused"
   | "hosted_delivery_off"
-  | "gateway_off"
+  | "call_in_conversation"
   | "subscription_agents_off"
   | "idempotency_conflict"
   | "concurrent_limit"
@@ -197,6 +198,9 @@ const MESSAGE_HINTS = {
   notMember: "not an active human channel member",
 } as const;
 
+/** 앱에 든 에이전트(팀 AI와, 서버가 스스로 돌리는 에이전트)는 이 길로 일을 받지 않는다. 잠시 뒤에 다시 해도 같으니 되는 길을 말한다. */
+const CALL_IN_CONVERSATION = "이 에이전트는 대화에서 불러 주세요. 작업 맡기기는 밖에서 연결한 에이전트가 받아요.";
+
 function fail(
   reason: WorkRunFailureReason,
   sentence: string,
@@ -257,6 +261,8 @@ export function workRunFailure(error: unknown): WorkRunFailure {
           "이 에이전트가 잠시 멈춰 있어요. 다시 켜진 뒤에 맡겨 주세요.",
           "new_request"
         );
+      case WORK_RUN_REFUSAL_CODES.teamAiUseMention:
+        return fail("call_in_conversation", CALL_IN_CONVERSATION, "fix_elsewhere");
       default:
         break;
     }
@@ -296,11 +302,7 @@ export function workRunFailure(error: unknown): WorkRunFailure {
       );
     }
     if (message.includes(MESSAGE_HINTS.gatewayOff)) {
-      return fail(
-        "gateway_off",
-        "이 서버는 아직 에이전트에게 일을 맡길 준비가 되어 있지 않아요.",
-        "fix_elsewhere"
-      );
+      return fail("call_in_conversation", CALL_IN_CONVERSATION, "fix_elsewhere");
     }
     return fail("unknown", "지금은 이 에이전트에게 맡길 수 없어요. 잠시 뒤에 다시 시도해 주세요.", "new_request");
   }

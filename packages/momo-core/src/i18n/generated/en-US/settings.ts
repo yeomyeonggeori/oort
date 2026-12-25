@@ -2471,6 +2471,54 @@ export const catalog: MessageCatalog = {
       "value": "Link preview style"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "Clear"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "Dark"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't change the app icon. Try again."
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "Light"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "Night sky"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "Ring"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "Two-color ring"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "App icon"
+    }
+  ],
   "settings.avatar.change": [
     {
       "type": 0,
@@ -4082,7 +4130,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "It can view this project's work, suggest new work and carry stages through. It can't use messages."
+      "value": "It can view this project's work, suggest new work, leave progress and carry stages through. It can't use messages."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -4118,7 +4166,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "It can view this project's work and carry its stages through. It can't use messages."
+      "value": "It can view this project's work, leave progress and carry its stages through. It can't use messages."
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -4175,6 +4223,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Loading"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "Tell your tool: “Do the next work item.”"
     }
   ],
   "settings.devAccess.secretValueLabel": [

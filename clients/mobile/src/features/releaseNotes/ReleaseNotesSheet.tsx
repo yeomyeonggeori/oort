@@ -58,7 +58,7 @@ const SHEET_TEST_ID = 'release-notes-sheet';
  * 알림 미리 안내(M3)가 서 있거나 권한을 읽는 중인 게이트 이름. 이름을 키로 둔 표인 것은 직접 문구 장부가 낱말 하나짜리
  * 문자열을 문구로 세기 때문이다(키 자리의 이름은 세지 않는다). `DeviceKeyLinkGate` 가 같은 두 이름을 기다린다.
  */
-const PRIMER_GATES: Readonly<Record<string, true>> = {ask: true, checking: true};
+export const PRIMER_GATES: Readonly<Record<string, true>> = {ask: true, checking: true};
 
 export function ReleaseNotesSheet({
   note,

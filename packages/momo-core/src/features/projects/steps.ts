@@ -17,7 +17,7 @@ import { handlerFromWire, type StageHandler } from "./model";
 //   POST …/work-items/accept                 {items: [{number, textVersion}]}   제안 받기. 모두 받거나 하나도 받지 않는다
 //   POST …/work-items/{n}/assignee/accept    {textVersion}   남이 맡긴 업무를 담당이 받기
 //
-// 쪽지의 글은 읽을거리이지 지시가 아니다. 일반 글자로만 그린다. 시각과 세션 이름은 그 줄의 본인에게만 온다.
+// 쪽지의 글은 읽을거리이지 지시가 아니다. 일반 글자로만 그리고, 「결과물」의 허락된 주소만 연다(`noteLinks.ts`). 시각과 세션 이름은 그 줄의 본인에게만 온다.
 // =============================================================================
 
 export type StepOutcome = "open" | "handed_on" | "returned" | "skipped" | "moved" | "cancelled";
@@ -159,16 +159,17 @@ export async function acceptProposals(ws: string, items: readonly WorkItem[]): P
   const path = `/v1/workspaces/${encodeURIComponent(ws)}/work-items/accept`;
   return workItemListFromWire((await authedRequest(path, { method: "POST", headers: { "Content-Type": "application/json" }, body })).json<unknown>()).items;
 }
-/** 남이 맡긴 업무를 받는다. 담당만 할 수 있다. */
-export const acceptAssignment = (ws: string, item: WorkItem) =>
-  write(`${root(ws, item.number)}/assignee/accept`, "POST", { textVersion: readWords(item).textVersion });
+/** 남이 맡긴 업무를 받는다. 담당만 할 수 있다. 인박스의 줄은 업무 전체가 아니라 번호와 글의 판만 안다. */
+export const acceptAssignmentOf = (ws: string, number: number, textVersion: string) =>
+  write(`${root(ws, number)}/assignee/accept`, "POST", { textVersion });
+export const acceptAssignment = (ws: string, item: WorkItem) => acceptAssignmentOf(ws, item.number, readWords(item).textVersion);
 
-/**
- * 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. 확인할 사람이 바뀌어 서버가 닫은
- * 줄에는 아무도 답하지 않았으니 지나쳐 본다: 새로 확인할 사람도 같은 근거를 본다.
- */
+/** 받은 줄들에서 가장 앞의 끝난 줄. 확인할 사람이 바뀌어 서버가 닫은 줄에는 아무도 답하지 않았으니 지나쳐 본다: 새로 확인할 사람도 같은 것을 본다. */
+const stepBefore = (steps: readonly WorkStep[]) => steps.find((s) => s.outcome !== "open" && s.reasonCode !== "reviewer_changed");
+
+/** 확인할 사람이 볼 근거: 지금 줄 바로 앞에서 넘긴 에이전트의 쪽지. 사람이 옮겨 왔거나 쪽지가 없으면 null. */
 export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
-  const before = steps.find((s) => s.outcome !== "open" && s.reasonCode !== "reviewer_changed");
+  const before = stepBefore(steps);
   return before !== undefined && before.outcome === "handed_on" && before.agentReport && (before.redacted || Object.keys(before.note).length > 0) ? before : null;
 }
 
@@ -178,6 +179,31 @@ export function handedNote(steps: readonly WorkStep[]): WorkStep | null {
  */
 export function evidenceFor(steps: WorkSteps | undefined, stepId: string): WorkStep | null | undefined {
   return steps?.steps.some((s) => s.outcome === "open" && uuidEq(s.id, stepId)) ? handedNote(steps.steps) : undefined;
+}
+
+/**
+ * 이 확인(`stepId`)을 넘긴 쪽: 앱에서 옮긴 사람, 아니면 보고하고 넘긴 에이전트. 쪽지가 없어도 알고, 답해서 그 확인이 닫힌 뒤에도 같다. 누군지 모르면
+ * null이고, 받아 둔 줄에 그 확인이 없으면(아직 읽는 중이거나 앞 확인 때 읽은 줄) undefined다.
+ */
+export function handedBy(steps: WorkSteps | undefined, stepId: string): string | null | undefined {
+  const all = steps?.steps ?? [];
+  const at = all.findIndex((s) => uuidEq(s.id, stepId));
+  if (at < 0) return undefined;
+  const before = stepBefore(all.slice(at + 1));
+  return before?.endedByMemberId ?? before?.holderMemberId ?? null;
+}
+
+/**
+ * 나에게 되돌아온 업무면 되돌린 줄, 아니면 null. 담당이 나이고, 지금 열린 에이전트 단계를 아무 도구도 쥐지 않았고, 서버가 스스로 닫은 줄을 지나 바로
+ * 앞이 남이 앱에서 되돌린 확인이다. 인박스의 「수정 요청이 왔어요」(서버 `work_arrivals_in_tx`)와 한 곳이 다르다: 되돌아온 뒤에 담당이 된 사람에게
+ * 인박스는 「아직 받지 않은 업무예요」를 먼저 말한다. 앱은 언제 맡겼는지를 모르므로 여기서는 까닭을 보인다.
+ */
+export function sentBackTo(me: string, item: WorkItem, steps: readonly WorkStep[]): WorkStep | null {
+  const at = steps.findIndex((s) => s.outcome === "open");
+  const open = steps[at];
+  if (item.assigneeMemberId === null || !uuidEq(item.assigneeMemberId, me) || open === undefined || open.person || open.holderMemberId !== null) return null;
+  const before = steps.slice(at + 1).find((s) => s.reasonCode === null);
+  return before !== undefined && before.person && before.outcome === "returned" && before.endedByMemberId !== null && !uuidEq(before.endedByMemberId, me) ? before : null;
 }
 
 /** 업무 번호 → 그 업무의 단계 줄. 읽지 않았거나 읽지 못한 업무는 없다. */

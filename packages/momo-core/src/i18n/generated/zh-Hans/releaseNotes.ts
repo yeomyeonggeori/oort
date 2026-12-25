@@ -1016,6 +1016,216 @@ export const catalog: MessageCatalog = {
       "value": "在手机上打开一段很长的对话，上下滑动试试。"
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "修复了在手机上交办任务总是被拒绝的问题，现在可以交给从外部连接的智能体。"
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，编程工具在工作时留下的进展，现在可以在工作项里看到。"
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "在手机上，可以把复制的图片直接粘贴到输入框。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在手机上长按链接预览并选择分享，现在会打开分享面板。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "在手机上长按消息里的链接，现在会打开消息菜单，不会再跳出应用。"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "在对话里搜索时，只留下搜到的消息，点一下就会展开前后的对话。收起时关闭，会回到原来的位置。"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "在手机上只看搜到的消息"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "在手机上点对话顶部的放大镜试试。"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，对话名称和输入框浮在消息之上，消息从它们后面经过。"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "对话界面的上下两端像玻璃一样透亮"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "打开一个较长的对话，上下滚动看看。"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "管理员在频道的添加成员里复制邀请文字，粘贴到 Claude Code 或 Codex，那个智能体就会进入频道，叫它就会回答。每段邀请文字只能在一小时内使用一次。"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "用一段文字把你在用的智能体请进来"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "在频道的添加成员里选择“智能体”试试。服务器开启后才会显示。"
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "Mac 菜单栏图标上的提醒圆点稍微变大，更容易看到。"
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "界面外观"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "可以从夜空、浅色、深色、圆环、双色圆环、透明中选择。"
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "可以选择 Mac 应用的图标"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用的设置里，打开“外观”中的“应用图标”看看。"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "左右滑动即可切换。置顶的对话排在前面，其余按最近的消息排列。等你回复的事项集中在最上面的卡片里。"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "手机的首个界面分为成员和频道两栏"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "长按一个对话选择“置顶”，再按住拖动来调整顺序。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "在网页端和桌面端，应用 cometto 推荐的装扮后，卡片会收成一行，并可以当场还原。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "手机和 Mac 应用会把崩溃次数和使用次数发给服务器的运营者，仅限服务器已开启的情况。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "发送之前会先告诉你。不会发送消息内容或姓名，可以在应用的设置里关闭。"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "在手机上，只有几条消息的对话收到新消息时会被挡住，叫过智能体后界面会变空白，这两个问题都已修复。"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "消息很少的对话也能马上看到新消息"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "在手机上，给刚开始的对话发几条消息试试。"
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "把工作项归入项目，按阶段交办和确认。手机的首个界面分为成员和频道两栏，一段文字就能把你在用的智能体请进来。"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "有工作项交给你、被要求修改后退回，或你加入项目时，都会提醒你。可以直接在收件箱里接受；有说明的，先打开读完再接受。"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "分给你的工作项排在收件箱最上面"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "收到工作项时，在收件箱里点“接受”或“阅读后接受”试试。"
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "项目里的工作项会按确定、制作、审阅这样的阶段交给下一个人，每个阶段都能指定由谁负责。在手机上，打开底部的“我的工作”就能查看并当场回复。"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "交办工作项，确认后再传给下一位"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "在桌面端左侧菜单的“工作项”里点“新建项目”试试。服务器开启工作项后才会显示。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

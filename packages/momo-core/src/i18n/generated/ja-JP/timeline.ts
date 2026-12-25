@@ -69,13 +69,31 @@ export const catalog: MessageCatalog = {
   "timeline.appearanceCard.deviceScope": [
     {
       "type": 0,
-      "value": "この端末のみ変更されます。端末ごとに適用します。"
+      "value": "この端末のみ変更されます。"
     }
   ],
   "timeline.appearanceCard.displayTitle": [
     {
       "type": 0,
       "value": "会話表示を変更"
+    }
+  ],
+  "timeline.appearanceCard.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "」"
     }
   ],
   "timeline.appearanceCard.guideEmpty": [
@@ -106,6 +124,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "現在自分の写真を背景に使っています。変更は設定から行ってください。"
+    }
+  ],
+  "timeline.appearanceCard.previous": [
+    {
+      "type": 0,
+      "value": "変更前"
     }
   ],
   "timeline.appearanceCard.proposed": [
@@ -179,6 +203,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "テーマを変更"
+    }
+  ],
+  "timeline.appearanceCard.using": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を使っています"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.appearanceCard.wallpaperTitle": [

@@ -1,6 +1,7 @@
 import React, {createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Animated, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ViewProps, type ViewStyle} from 'react-native';
 import type {BubbleFlowStops} from '@momo/core/design/bubble';
+import {useSpreadCell} from './searchSpread';
 
 // =============================================================================
 // 내 말풍선의 색 흐름 (폰 확정 시안 「가」 ⑤, #8126)
@@ -98,8 +99,12 @@ export function BubbleFlowField({field, children}: {field: Field | null; childre
   return <FieldContext.Provider value={field}>{children}</FieldContext.Provider>;
 }
 
-/** 목록의 칸 하나. 받은 속성을 그대로 네이티브 뷰에 넘긴다(칸은 언제나 제 뷰를 지킨다 — `Timeline` 의 #2586 머리말). */
-export function BubbleFlowCell({onLayout, ...cell}: ViewProps): React.JSX.Element {
+/**
+ * 목록의 칸 하나. 받은 속성을 그대로 네이티브 뷰에 넘긴다(칸은 언제나 제 뷰를 지킨다 — `Timeline` 의 #2586 머리말). `spreadKey` 는 대화 안 찾기가 접고
+ * 펼칠 때 이 칸을 부르는 이름이다(`searchSpread.tsx`).
+ */
+export function BubbleFlowCell({onLayout, spreadKey, style, ...cell}: ViewProps & {spreadKey?: string}): React.JSX.Element {
+  const spread = useSpreadCell(spreadKey);
   const field = useContext(FieldContext);
   const root = useRef<View | null>(null);
   const top = useRef<number | null>(null);
@@ -111,6 +116,18 @@ export function BubbleFlowCell({onLayout, ...cell}: ViewProps): React.JSX.Elemen
       fills.forEach(place => place(moved));
     },
     [field, fills],
+  );
+  const {register} = spread;
+  const attach = useCallback(
+    (node: View | null) => {
+      root.current = node;
+      const leave = register(node);
+      return () => {
+        leave?.();
+        if (root.current === node) root.current = null;
+      };
+    },
+    [register],
   );
   const value = useMemo<Cell>(() => ({root, top: () => (top.current ??= topWithin(root.current, field?.content() ?? null)), fills}), [field, fills]);
   useLayoutEffect(() => {
@@ -129,7 +146,11 @@ export function BubbleFlowCell({onLayout, ...cell}: ViewProps): React.JSX.Elemen
   );
   return (
     <CellContext.Provider value={value}>
-      <View {...cell} ref={root} onLayout={laidOut} collapsable={false} />
+      {spread.moving ? (
+        <Animated.View {...(cell as object)} ref={attach as never} style={[style, spread.style]} onLayout={laidOut} collapsable={false} />
+      ) : (
+        <View {...cell} ref={attach} style={style} onLayout={laidOut} collapsable={false} />
+      )}
     </CellContext.Provider>
   );
 }

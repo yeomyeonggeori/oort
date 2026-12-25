@@ -104,6 +104,8 @@ export const messageKeys = [
   "hostedAgents.invite.channelHasGuests",
   "hostedAgents.invite.channelNotEligible",
   "hostedAgents.invite.channelNotListed",
+  "hostedAgents.invite.check",
+  "hostedAgents.invite.checkFailed",
   "hostedAgents.invite.closedAgent",
   "hostedAgents.invite.closedDisabled",
   "hostedAgents.invite.closedInviter",
@@ -117,6 +119,7 @@ export const messageKeys = [
   "hostedAgents.invite.copyFailed",
   "hostedAgents.invite.correct",
   "hostedAgents.invite.enteredAt",
+  "hostedAgents.invite.enteredNotice",
   "hostedAgents.invite.enteredTitle",
   "hostedAgents.invite.evict",
   "hostedAgents.invite.evictAndInvite",
@@ -614,6 +617,8 @@ export const argumentSpecs = {
   "hostedAgents.invite.channelHasGuests": {},
   "hostedAgents.invite.channelNotEligible": {},
   "hostedAgents.invite.channelNotListed": {},
+  "hostedAgents.invite.check": {},
+  "hostedAgents.invite.checkFailed": {},
   "hostedAgents.invite.closedAgent": {},
   "hostedAgents.invite.closedDisabled": {},
   "hostedAgents.invite.closedInviter": {},
@@ -630,6 +635,7 @@ export const argumentSpecs = {
     "handle": "string",
     "time": "string"
   },
+  "hostedAgents.invite.enteredNotice": {},
   "hostedAgents.invite.enteredTitle": {
     "josa": "string",
     "name": "string"
@@ -1223,6 +1229,8 @@ export interface MessageArgs {
   "hostedAgents.invite.channelHasGuests": Record<string, never>;
   "hostedAgents.invite.channelNotEligible": Record<string, never>;
   "hostedAgents.invite.channelNotListed": Record<string, never>;
+  "hostedAgents.invite.check": Record<string, never>;
+  "hostedAgents.invite.checkFailed": Record<string, never>;
   "hostedAgents.invite.closedAgent": Record<string, never>;
   "hostedAgents.invite.closedDisabled": Record<string, never>;
   "hostedAgents.invite.closedInviter": Record<string, never>;
@@ -1236,6 +1244,7 @@ export interface MessageArgs {
   "hostedAgents.invite.copyFailed": Record<string, never>;
   "hostedAgents.invite.correct": Record<string, never>;
   "hostedAgents.invite.enteredAt": { handle: string; time: string };
+  "hostedAgents.invite.enteredNotice": Record<string, never>;
   "hostedAgents.invite.enteredTitle": { josa: string; name: string };
   "hostedAgents.invite.evict": Record<string, never>;
   "hostedAgents.invite.evictAndInvite": Record<string, never>;

@@ -79,6 +79,9 @@ html, body { margin: 0; }
 .row.grow-120 { height: 170px; }
 .row.grow-400 { height: 450px; }
 .margin-300 { margin-bottom: 300px; }
+.row.tall { height: auto; }
+.fold-card { height: 120px; }
+.fold-card.folded { height: 0; }
 </style></head><body><div id="host"></div></body></html>`;
 
 /** 페이지 안의 실험대. 줄은 클래스로 키운다(이 트리의 규칙: 시험도 런타임에 스타일을 쓰지 않는다 — `designSystem.test.ts`). */
@@ -432,4 +435,194 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     const heldTop = await scene({ kind: "virtual", rows: 12, hold: true, startTop: 0, steps: ["growLast:120+scrollToEnd:1"], inFrame: true });
     expect(heldTop.scrollTop).toBe(0);
   });
+
+  it.skipIf(!chromiumAvailable)("바닥: 줄이 여러 프레임에 걸쳐 자라도(펴지는 카드) 앞 프레임에 놓은 스크롤의 이벤트가 「바닥이었다」를 지우지 않는다 (#8095)", async () => {
+    // 앞 프레임에 바닥으로 놓은 스크롤의 이벤트는 다음 프레임에, 그 프레임의 새 높이와 함께 온다. 거기서 다시 적으면 바닥이 아닌 것이 되어
+    // 관찰자가 붙이지 않는다(수리 전: 280px 위에 선 채로 남았다).
+    const gaps = (kind: Kind, hold: boolean) =>
+      page.evaluate(
+        async ({ kind, hold }) => {
+          const lab = window.__lab;
+          lab.build({ kind, rows: 40, hold });
+          const box = document.getElementById("box") as HTMLElement;
+          box.scrollTop = box.scrollHeight;
+          await new Promise((done) => setTimeout(done, 250));
+          const last = [...box.querySelectorAll(".row")].at(-1) as HTMLElement;
+          const seen: number[] = [];
+          for (const size of ["grow-120", "grow-400"]) {
+            last.classList.add(size);
+            await lab.frames(1);
+            await new Promise((done) => setTimeout(done, 0));
+            seen.push(Math.round(box.scrollHeight - box.scrollTop - box.clientHeight));
+          }
+          return seen;
+        },
+        { kind, hold }
+      );
+    expect(await gaps("plain", false)).toEqual([120, 400]);
+    expect(await gaps("plain", true)).toEqual([0, 0]);
+    expect(await gaps("virtual", true)).toEqual([0, 0]);
+  });
+
+  /**
+   * 접히는 카드(#8095)의 실험대. `cards` 의 줄마다 글(50px) 아래에 카드를 둔다: 펴지면 120px, 접히면 0px. `steps` 는 차례로
+   * `fold:<줄>` · `unfold:<줄>`(카드가 알리고 바꾼다. `+` 로 이으면 한 프레임), `quiet:<줄>`(알리지 않고 접는다), `rest`(붙드는 시간이 지난다),
+   * `grow`(맨 끝 줄이 120px 자란다 — 새 글). 단계마다 `watch` 줄의 위가
+   * 처음에서 움직인 값을 돌려준다.
+   */
+  const foldScene = (options: { kind: Kind; cards: { row: number; open: boolean }[]; marked?: boolean; top: number | { fromBottom: number }; watch: number; steps: string[] }) =>
+    page.evaluate(async ({ kind, cards, marked = true, top, watch, steps }) => {
+      const lab = window.__lab;
+      const { HOLD_BELOW_ATTRIBUTE, FOLD_HOLD_MS, foldInPlace, holdScrollPosition, plainListHold, virtualListHold } = window.__scrollHold;
+      lab.build({ kind, rows: 40, hold: false });
+      const box = document.getElementById("box") as HTMLElement;
+      const rows = [...box.querySelectorAll<HTMLElement>(".row")];
+      const cardOf = new Map<number, HTMLElement>();
+      for (const { row, open } of cards) {
+        const card = document.createElement("div");
+        card.className = "fold-card";
+        card.classList.toggle("folded", !open);
+        if (marked) card.setAttribute(HOLD_BELOW_ATTRIBUTE, "");
+        const text = document.createElement("div");
+        text.className = "row";
+        rows[row].classList.add("tall");
+        rows[row].append(text, card);
+        cardOf.set(row, card);
+      }
+      box.scrollTop = typeof top === "number" ? top : box.scrollHeight - box.clientHeight - top.fromBottom;
+      const hold = holdScrollPosition(box, kind === "plain" ? plainListHold("data-row") : virtualListHold(() => 0));
+      const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+      await pause(200);
+      const start = rows[watch].getBoundingClientRect().top;
+      const moved: number[] = [];
+      const above: boolean[] = [];
+      for (const step of steps) {
+        for (const action of step.split("+")) {
+          const [name, value] = action.split(":");
+          const card = cardOf.get(Number(value));
+          if (name === "rest") await pause(FOLD_HOLD_MS + 100);
+          else if (name === "grow") rows[39].classList.add("grow-120");
+          else {
+            if (name !== "quiet") above.push(foldInPlace(card as HTMLElement));
+            card?.classList.toggle("folded", name !== "unfold");
+          }
+        }
+        await lab.frames(4);
+        moved.push(Math.round(rows[watch].getBoundingClientRect().top - start));
+      }
+      const gap = Math.round(box.scrollHeight - box.scrollTop - box.clientHeight);
+      hold.stop();
+      return { moved, above, gap };
+    }, options);
+
+  it.skipIf(!chromiumAvailable)("접히는 카드: 카드의 위가 잘렸을 때만 카드 아래를 지키고, 글의 위만 잘렸으면 읽던 글을 지킨다 (#8095)", async () => {
+    // 10번째 줄(글 500~550px, 카드 550~670px) 바로 아래 줄을 본다. 글만 잘렸으면(20px) 그 글이 제자리라 아랫글이 올라온다.
+    const read = (top: number, marked = true) => foldScene({ kind: "virtual", cards: [{ row: 10, open: true }], marked, top, watch: 11, steps: ["fold:10", "rest", "unfold:10"] });
+    expect(await read(520)).toMatchObject({ moved: [-120, -120, 0], above: [false, false] });
+    // 카드가 20px 잘렸다: 아랫글이 제자리고 카드는 한 번에 바뀐다. 표식이 없으면 줄의 위를 지켜 아랫글이 딸려 올라간다.
+    expect(await read(570)).toMatchObject({ moved: [0, 0, 0], above: [true, true] });
+    expect(await read(570, false)).toMatchObject({ moved: [-120, -120, 0] });
+  });
+
+  it.skipIf(!chromiumAvailable).each(["plain", "virtual"] as const)("접히는 카드(%s): 줄어든 높이로 바닥이 가까워져도 읽던 글이 제자리고, 되돌리면 처음 자리로 온다 (#8095)", async (kind) => {
+    const near = (fromBottom: number, steps: string[]) => foldScene({ kind, cards: [{ row: 36, open: true }], top: { fromBottom }, watch: 35, steps });
+    // 바닥에서 160px 위: 접히면 40px 위라 바닥 여유(64px) 안이다. 되돌리기는 접힌 직후에도, 한참 뒤에도 제자리다.
+    expect(await near(160, ["fold:36", "unfold:36"])).toMatchObject({ moved: [0, 0], gap: 160 });
+    expect(await near(160, ["fold:36", "rest", "unfold:36"])).toMatchObject({ moved: [0, 0, 0], gap: 160 });
+    // 바닥에서 100px 위: 접히면 바닥까지 100px뿐이라 20px은 내려올 수밖에 없다. 되돌리면 처음 자리다.
+    expect(await near(100, ["fold:36", "rest", "unfold:36"])).toMatchObject({ moved: [20, 20, 0], gap: 100 });
+    // 접힌 뒤의 바닥은 여느 바닥이다: 새 글이 오면 따라간다. 그 뒤의 되돌리기는 바닥에 남는다.
+    expect((await near(160, ["fold:36", "rest", "grow"])).gap).toBe(0);
+    expect((await near(160, ["fold:36", "rest", "grow", "unfold:36"])).gap).toBe(0);
+    // 대조: 알리지 않고 접히면 되돌릴 때 바닥으로 딸려 간다.
+    expect((await near(160, ["quiet:36", "rest", "unfold:36"])).moved.at(-1)).not.toBe(0);
+  }, 20_000);
+
+  it.skipIf(!chromiumAvailable)("접히는 카드: 화면 밖 위의 카드가 펴진 만큼 누른 카드가 접혀 전체 높이가 그대로여도 읽던 글이 제자리다 (#8095)", async () => {
+    // 2번째 줄의 카드(화면 위 밖)와 14번째 줄의 카드(화면 안)가 한 프레임에 서로 바뀐다. 13번째 줄은 그 사이에 있다.
+    for (const kind of ["plain", "virtual"] as const) {
+      const pair = await foldScene({ kind, cards: [{ row: 2, open: false }, { row: 14, open: true }], top: 500, watch: 13, steps: ["unfold:2+fold:14", "rest", "fold:2+unfold:14"] });
+      expect(pair, kind).toMatchObject({ moved: [0, 0, 0], above: [true, false, true, false] });
+    }
+  });
+
+  /**
+   * 맨 아래에 붙은 채 마지막 줄의 카드가 접히고 펴진다. 가상 목록의 위쪽 보정(`virtualFixing` 과 같은 모형)은 이 모듈**보다 늦게** 건다: 진짜 목록은 다시
+   * 그려질 때 관찰자를 새로 걸어, 그 보정(rAF)이 이 모듈의 다시 확인보다 뒤에 돈다. 돌려주는 값은 그려진 프레임마다의 바닥 거리 가운데 가장 큰 값이다.
+   */
+  const foldAtBottom = (options: { announce: boolean; then?: "wheelUp" }) =>
+    page.evaluate(async ({ announce, then }) => {
+      const lab = window.__lab;
+      const { HOLD_BELOW_ATTRIBUTE, FOLD_HOLD_MS, foldInPlace, holdScrollPosition, virtualListHold } = window.__scrollHold;
+      lab.build({ kind: "virtual", rows: 40, hold: false });
+      const box = document.getElementById("box") as HTMLElement;
+      const list = box.querySelector('[data-testid="virtuoso-item-list"]') as HTMLElement;
+      const last = list.lastElementChild as HTMLElement;
+      const card = document.createElement("div");
+      card.className = "fold-card";
+      card.setAttribute(HOLD_BELOW_ATTRIBUTE, "");
+      last.classList.add("tall");
+      last.append(card);
+      box.scrollTop = box.scrollHeight;
+      const hold = holdScrollPosition(box, virtualListHold(() => 0));
+      let prevTop = box.scrollTop;
+      let prevHeight = list.offsetHeight;
+      let up = false;
+      box.addEventListener("scroll", () => {
+        up = box.scrollTop < prevTop;
+        prevTop = box.scrollTop;
+      });
+      const correct = () => {
+        const change = list.offsetHeight - prevHeight;
+        prevHeight = list.offsetHeight;
+        if (change !== 0 && up) box.scrollTop += change;
+      };
+      new ResizeObserver(() => requestAnimationFrame(correct)).observe(list);
+      await new Promise((done) => setTimeout(done, 200));
+      const gap = () => Math.round(box.scrollHeight - box.scrollTop - box.clientHeight);
+      const painted = async (until: number) => {
+        const gaps: number[] = [];
+        while (performance.now() < until) {
+          await lab.frames(1);
+          await new Promise((done) => setTimeout(done, 0));
+          gaps.push(gap());
+        }
+        return Math.max(...gaps);
+      };
+      const turn = (folded: boolean) => {
+        if (announce) foldInPlace(card);
+        card.classList.toggle("folded", folded);
+      };
+      turn(true);
+      if (then === "wheelUp") {
+        await lab.frames(6);
+        box.dispatchEvent(new WheelEvent("wheel", { deltaY: -90 }));
+        box.scrollTop -= 90;
+        await lab.frames(4);
+        hold.stop();
+        return { fold: gap(), unfold: 0 };
+      }
+      // 붙드는 시간이 지나도 목록이 아직 움직이는 중이면(느린 기기) 놓지 않는다: 프레임마다 위쪽 줄이 바뀌다가 멎고, 그 뒤에 늦은 보정이 온다.
+      const until = performance.now() + FOLD_HOLD_MS + 200;
+      let fold = 0;
+      for (let tall = true; performance.now() < until; tall = !tall) {
+        list.children[30].classList.toggle("grow-120", tall);
+        fold = Math.max(fold, await painted(performance.now() + 1));
+      }
+      await lab.frames(1);
+      box.scrollTop -= 90;
+      fold = Math.max(fold, await painted(performance.now() + FOLD_HOLD_MS));
+      turn(false);
+      const unfold = await painted(performance.now() + FOLD_HOLD_MS + 200);
+      hold.stop();
+      return { fold, unfold };
+    }, options);
+
+  it.skipIf(!chromiumAvailable)("접히는 카드: 맨 아래에서 접히고 펴지는 동안 가상 목록이 늦게 한 번 더 올려도 모든 프레임이 바닥이다 (#8095)", async () => {
+    expect(await foldAtBottom({ announce: true })).toEqual({ fold: 0, unfold: 0 });
+    // 대조: 알리지 않으면 목록의 보정이 그대로 남아 바닥을 떠난다.
+    expect((await foldAtBottom({ announce: false })).fold).toBeGreaterThan(64);
+    // 접히는 동안 사람이 위로 굴리면 바닥으로 되돌리지 않는다.
+    expect((await foldAtBottom({ announce: true, then: "wheelUp" })).fold).toBe(90);
+  }, 20_000);
 });

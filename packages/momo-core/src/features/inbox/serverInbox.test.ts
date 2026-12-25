@@ -385,6 +385,25 @@ describe("팀 기억 관리자 알림 (InboxPage.teamMemoryNotices, #7381 · #73
     expect("workConfirmations" in parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 })!).toBe(false);
   });
 
+  it("「나에게 온 업무」는 아는 종류만 싣고, 모르는 종류와 어긋난 줄은 버린다 (#8202)", () => {
+    const from = { projectId: "p", projectName: "겨울 꾸러미", byMemberId: "m" };
+    const read = (...rows: unknown[]) => parseInboxPage({ items: [], nextCursor: null, unreadCount: 0, todoCount: 0, workArrivalsPending: rows })?.workArrivals;
+    expect(read(
+      { ...from, kind: "assigned", number: 12, title: "책갈피 종이", hasDescription: false, textVersion: "v1" },
+      { ...from, kind: "returned", number: 9, title: "안내문", reason: "둘째 줄이 길어요" },
+      { kind: "joined", projectId: "p", projectName: "겨울 꾸러미" },
+      { ...from, kind: "handed_over", number: 3, title: "나중에 생긴 종류" },
+      { ...from, kind: "assigned", title: "번호 없는 줄" },
+    )).toEqual([
+      { ...from, kind: "assigned", number: 12, title: "책갈피 종이", hasDescription: false, textVersion: "v1" },
+      { ...from, kind: "returned", number: 9, title: "안내문", reason: "둘째 줄이 길어요", hasDescription: null, textVersion: null },
+      { kind: "joined", projectId: "p", projectName: "겨울 꾸러미", byMemberId: null },
+    ]);
+    // 설명이 있는지 모르는 맡음은 줄에서 받지 않고 열어 읽는다.
+    expect(read({ ...from, kind: "assigned", number: 12, title: "책갈피 종이", textVersion: "v1" })).toMatchObject([{ hasDescription: true }]);
+    expect(read()).toBeUndefined();
+  });
+
   it("개인 채널의 memory.agent_grant.admin_notified 신호만 참으로 가른다", () => {
     expect(isTeamMemoryAdminNotifiedSignal({ type: TEAM_MEMORY_ADMIN_NOTIFIED_EVENT })).toBe(true);
     expect(isTeamMemoryAdminNotifiedSignal({ type: "inbox_item.created" })).toBe(false);

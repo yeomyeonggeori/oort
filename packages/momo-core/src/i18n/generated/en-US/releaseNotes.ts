@@ -2666,6 +2666,216 @@ export const catalog: MessageCatalog = {
       "value": "Open a long conversation on your phone and scroll up and down."
     }
   ],
+  "releaseNotes.v0152.agentsLine1": [
+    {
+      "type": 0,
+      "value": "“Delegate work” on the phone was always refused. It now works with agents connected from outside."
+    }
+  ],
+  "releaseNotes.v0152.agentsLine2": [
+    {
+      "type": 0,
+      "value": "On the web and desktop, progress that a coding tool leaves while it works now shows in the work item."
+    }
+  ],
+  "releaseNotes.v0152.attachmentsLine1": [
+    {
+      "type": 0,
+      "value": "On the phone, you can paste a copied picture straight into the message box."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "On the phone, pressing and holding a link preview and choosing “Share” now opens the share sheet."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "On the phone, pressing and holding a link inside a message now opens the message menu instead of leaving the app."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkChanged": [
+    {
+      "type": 0,
+      "value": "When you search inside a conversation, only the matches stay. Tap one to unfold the messages around it. Close while it is folded and you are back where you were."
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTitle": [
+    {
+      "type": 0,
+      "value": "See only the messages you searched for on your phone"
+    }
+  ],
+  "releaseNotes.v0152.findInTalkTryIt": [
+    {
+      "type": 0,
+      "value": "On your phone, tap the magnifying glass at the top of a conversation."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkChanged": [
+    {
+      "type": 0,
+      "value": "On the web and desktop, the name and the message box float over the conversation while messages pass behind them."
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTitle": [
+    {
+      "type": 0,
+      "value": "The top and bottom of a conversation look like glass"
+    }
+  ],
+  "releaseNotes.v0152.glassTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Open a long conversation and scroll up and down."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentChanged": [
+    {
+      "type": 0,
+      "value": "An admin copies an invite from “Add members” in a channel and pastes it into Claude Code or Codex. The agent joins that channel and answers when called. An invite works once, within an hour."
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTitle": [
+    {
+      "type": 0,
+      "value": "Bring in an agent you already use with one message"
+    }
+  ],
+  "releaseNotes.v0152.inviteAgentTryIt": [
+    {
+      "type": 0,
+      "value": "In a channel, open “Add members” and choose “Agents”. It appears only when it is turned on for your server."
+    }
+  ],
+  "releaseNotes.v0152.lookLine1": [
+    {
+      "type": 0,
+      "value": "The alert dot on the Mac menu bar icon is slightly larger and easier to notice."
+    }
+  ],
+  "releaseNotes.v0152.lookTopic": [
+    {
+      "type": 0,
+      "value": "Look"
+    }
+  ],
+  "releaseNotes.v0152.macIconChanged": [
+    {
+      "type": 0,
+      "value": "Pick from Night sky, Light, Dark, Ring, Two-color ring and Clear."
+    }
+  ],
+  "releaseNotes.v0152.macIconTitle": [
+    {
+      "type": 0,
+      "value": "Choose the icon of the Mac app"
+    }
+  ],
+  "releaseNotes.v0152.macIconTryIt": [
+    {
+      "type": 0,
+      "value": "In the Mac app, open Settings and find “App icon” under “Appearance”."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeChanged": [
+    {
+      "type": 0,
+      "value": "Swipe to switch between them. Pinned conversations come first, then the most recent. Whatever waits for your answer gathers in a card at the top."
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTitle": [
+    {
+      "type": 0,
+      "value": "The phone’s first screen now has People and Channels"
+    }
+  ],
+  "releaseNotes.v0152.phoneHomeTryIt": [
+    {
+      "type": 0,
+      "value": "Press and hold a conversation to “Pin” it, then hold and drag to change the order."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine1": [
+    {
+      "type": 0,
+      "value": "On the web and desktop, a look that cometto suggests folds into one line once applied, and you can undo it there."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine2": [
+    {
+      "type": 0,
+      "value": "The phone and Mac apps send crash and use counts to your server’s operator, only where the server collects them."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "You’re told before anything is sent. Messages and names never go, and you can turn it off in the app’s settings."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkChanged": [
+    {
+      "type": 0,
+      "value": "On the phone, a new message could stay hidden in a conversation with only a few messages, and the screen could go blank after you called an agent. Both are fixed."
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTitle": [
+    {
+      "type": 0,
+      "value": "New messages show right away in short conversations"
+    }
+  ],
+  "releaseNotes.v0152.shortTalkTryIt": [
+    {
+      "type": 0,
+      "value": "On your phone, send a few messages in a conversation you just started."
+    }
+  ],
+  "releaseNotes.v0152.summary": [
+    {
+      "type": 0,
+      "value": "Group work into projects, then hand it over and check it step by step. The phone’s first screen is now People and Channels, and one message brings in an agent you already use."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesChanged": [
+    {
+      "type": 0,
+      "value": "You hear about it when work is assigned to you, when it comes back with changes requested, and when you join a project. Accept it right in the Inbox, or open it first when it has a description."
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTitle": [
+    {
+      "type": 0,
+      "value": "Work that comes to you sits at the top of the Inbox"
+    }
+  ],
+  "releaseNotes.v0152.workArrivesTryIt": [
+    {
+      "type": 0,
+      "value": "When work arrives, choose “Accept” or “Read and accept” in the Inbox."
+    }
+  ],
+  "releaseNotes.v0152.workStepsChanged": [
+    {
+      "type": 0,
+      "value": "Work in a project moves from person to person through steps such as Decide, Build and Review, and you can choose who takes each step. On your phone, open “My work” in the bottom bar and answer right there."
+    }
+  ],
+  "releaseNotes.v0152.workStepsTitle": [
+    {
+      "type": 0,
+      "value": "Hand work over, check it and pass it on"
+    }
+  ],
+  "releaseNotes.v0152.workStepsTryIt": [
+    {
+      "type": 0,
+      "value": "On desktop, open “Work” in the left menu and choose “New project”. It appears only when work is turned on for your server."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

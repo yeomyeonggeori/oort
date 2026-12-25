@@ -200,17 +200,16 @@ export function ShareDialog({
           onCancel={onClose}
         >
           {prepError ? (
-            <Button type="button" size="sm" data-testid="share-dialog-retry" onClick={() => setAttempt((n) => n + 1)}>
+            <Button type="button" data-testid="share-dialog-retry" onClick={() => setAttempt((n) => n + 1)}>
               {SHARE_COPY.prepareRetry}
             </Button>
           ) : hostBlocked && prep?.host !== "no_shell" ? (
-            <Button type="button" size="sm" data-testid="share-dialog-host-go" onClick={onOpenHostSettings}>
+            <Button type="button" data-testid="share-dialog-host-go" onClick={onOpenHostSettings}>
               {SHARE_COPY.hostGo}
             </Button>
           ) : (
             <Button
               type="button"
-              size="sm"
               disabled={!canSubmit}
               data-testid="share-dialog-submit"
               onClick={() => void submit()}

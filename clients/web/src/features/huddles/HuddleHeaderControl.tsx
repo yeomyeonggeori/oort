@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { Headphones, Loader2, RotateCw } from "lucide-react";
+import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { InlineBanner } from "@/features/common/States";
@@ -63,7 +64,7 @@ function HuddleChip({
   const count = huddle?.participants.length ?? null;
   return (
     <div
-      className="flex h-control min-w-0 items-center gap-1 overflow-hidden rounded-sm bg-ok-soft px-2 text-meta"
+      className="head-chip flex h-control min-w-0 items-center gap-1 overflow-hidden rounded-sm bg-ok-soft px-2 text-meta"
       data-testid="huddle-live"
       data-huddle-chip={kind}
       title={names}
@@ -208,7 +209,7 @@ export function HuddleHeaderControl({
   if (huddle.joined) {
     return (
       <div
-        className="flex min-w-0 items-center justify-end gap-1"
+        className="head-group flex min-w-0 items-center justify-end gap-1"
         data-testid="huddle-surface"
       >
         <HuddleChip huddle={huddle.active} kind="joined" />
@@ -227,7 +228,7 @@ export function HuddleHeaderControl({
         className={
           grouped
             ? "flex size-control shrink-0 items-center justify-center rounded-md text-ink-muted"
-            : "flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent text-ink-muted"
+            : "head-slot flex size-icon-button shrink-0 items-center justify-center rounded-md border border-transparent text-ink-muted"
         }
         aria-busy="true"
         data-testid="huddle-loading"
@@ -259,7 +260,7 @@ export function HuddleHeaderControl({
   const full = huddle.active !== null && huddleIsFull(huddle.active.participants.length);
   return (
     <div
-      className="flex min-w-0 items-center justify-end gap-1"
+      className={cn("flex min-w-0 items-center justify-end gap-1", huddle.active && "head-group")}
       data-testid="huddle-surface"
     >
       {huddle.active ? (

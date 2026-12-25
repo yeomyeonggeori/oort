@@ -38,6 +38,7 @@ import {
   destroyExpressionDisks,
   forgetExpressionDisk,
 } from '../features/expressions/disk/signOut';
+import {forgetKnownServers} from '../storage/knownServer';
 import {forgetExpressionShelf} from '../storage/kv';
 import {forgetMeasuredSizes} from '../storage/measureMemory';
 import {forgetAttachmentContent} from '../features/attachments/content';
@@ -235,6 +236,7 @@ export function useAuthGate(): AuthGateState {
       // `ExpressionProvider` 의 `dispose` 에만 걸지 않는다 — 만료된 채 앱이 켜져 로그인 화면으로 가면 그 provider 가 뜨지 않아 `dispose` 가 돌지 않는다.
       forgetExpressionDisk();
       forgetExpressionShelf();
+      forgetKnownServers();
       forgetMeasuredSizes();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
       forgetAttachmentContent();
@@ -287,6 +289,8 @@ export function SessionProvider({
       // (앞 저장소는 이 효과보다 먼저 `dispose` 로 놓인다).
       destroyExpressionDisks();
       forgetExpressionShelf();
+      // 같은 폰에 들어온 다음 사람은 게스트일 수 있다: 「내 업무」 칸과 홈의 모습도 새로 배운다(#8126).
+      forgetKnownServers();
       forgetMeasuredSizes();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
       forgetAttachmentContent();
@@ -385,6 +389,7 @@ export function SessionProvider({
     // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
     forgetAttachmentContent();
     forgetExpressionShelf();
+    forgetKnownServers();
     // 이모티콘 그림의 기기 캐시(모든 보관 칸)도 지운다(ADR-0218 §14 M2.5, #5455 B-2): 세대를 먼저 올려, 로그아웃과 겹쳐 늦게 닿은 저장이 지워진 칸을 되살리지 못하게 한다.
     forgetExpressionDisk();
     // 알림이 걷어 간 시트의 글(`lib/entryDrafts.ts`)도 같은 이유로 지운다 (#5058). 메모리에만 있어 프로세스와 함께 사라지지만,

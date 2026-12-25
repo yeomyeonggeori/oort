@@ -1,0 +1,93 @@
+appId: app.momo.ios
+name: 8343-delegate
+# No `env:` block — see the note at the top of 00-login.yaml.
+#   SERVER_URL EMAIL PASSWORD GENERAL_CHANNEL_ID AGENT_HANDLE
+---
+# 「작업 맡기기」가 서버에 받아들여진다 (#8126).
+#
+# 폰이 보내는 이름을 서버가 읽지 못해 늘 거절되던 길이다. 시트가 열리고 채워지는 것만으로는 그 거절을 모르므로, 맡긴 일이 「작업」 화면에 설
+# 때까지 간다.
+#
+# 준비: 서버가 `MOMO_HOSTED_DELIVERY_ENABLED=true` 이고, `AGENT_HANDLE` 은 밖에서 연결해 #general 에 들어온 에이전트다(앱에 든 에이전트는 이
+# 길로 일을 받지 않는다). 그 에이전트가 하고 있는 일이 있으면 서버가 거절하니 비어 있을 때 돌린다. 레인의 기본 목록에는 없다.
+- launchApp:
+    appId: app.momo.ios
+    arguments:
+      momoAutomation: "YES"
+- runFlow: subflows/ensure-signed-in.yaml
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: ${GENERAL_CHANNEL_ID}
+- extendedWaitUntil:
+    visible:
+      id: "composer-input"
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "long-press-hint"
+    commands:
+      - tapOn:
+          id: "long-press-hint-dismiss"
+- runFlow: subflows/dismiss-dev-logbox.yaml
+- tapOn:
+    id: "header-back"
+- extendedWaitUntil:
+    visible:
+      id: "shell-plus"
+    timeout: 30000
+
+- tapOn:
+    id: "shell-plus"
+- tapOn:
+    id: "plus-menu-ai"
+- extendedWaitUntil:
+    visible:
+      id: "ai-row-delegate"
+    timeout: 10000
+- tapOn:
+    id: "ai-row-delegate"
+- extendedWaitUntil:
+    visible:
+      id: "delegate-step-a"
+    timeout: 30000
+# 시트가 올라오는 도중에 누르면 아래 줄이 눌린다.
+- waitForAnimationToEnd
+- tapOn:
+    id: "delegate-agent-${AGENT_HANDLE}"
+- runFlow:
+    when:
+      visible:
+        id: "delegate-channels"
+    commands:
+      - tapOn:
+          id: "delegate-channel-general"
+- tapOn:
+    id: "delegate-next"
+- extendedWaitUntil:
+    visible:
+      id: "delegate-step-b"
+    timeout: 10000
+- tapOn:
+    id: "delegate-title"
+- inputText: "MAESTRO TEXT delegate one"
+- tapOn:
+    id: "delegate-brief"
+- inputText: "MAESTRO TEXT say hello"
+- takeScreenshot: 8343-filled
+- tapOn:
+    id: "delegate-send"
+
+# 거절되면 시트에 까닭이 서고 닫히지 않는다.
+- extendedWaitUntil:
+    notVisible:
+      id: "delegate-step-b"
+    timeout: 20000
+- assertNotVisible:
+    id: "delegate-error"
+- extendedWaitUntil:
+    visible:
+      text: ".*delegate one.*"
+    timeout: 30000
+- takeScreenshot: 8343-on-the-board

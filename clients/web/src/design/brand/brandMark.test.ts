@@ -77,6 +77,10 @@ describe("oort 마크는 한 기하에서 나온다", () => {
 describe("앱 아이콘 · 폰의 옛 표정은 owner가 고른 그림에서 나온다", () => {
   it.each([
     ["docs/brand/cometto/app-icon/cometto.png", join(REPO_ROOT, "scripts/desktop/render_app_icons.sh")],
+    ...["light", "ring", "ring2", "clear"].map((name) => [
+      `docs/brand/cometto/app-icon/choices/${name}.png`,
+      join(REPO_ROOT, "scripts/desktop/render_app_icons.sh"),
+    ]),
     ["docs/brand/cometto/K6-flat-dark.png", join(WEB_ROOT, "scripts/cometto-faces.mjs")],
   ])("%s", (file, script) => {
     const sha = createHash("sha256").update(readFileSync(join(REPO_ROOT, file))).digest("hex");

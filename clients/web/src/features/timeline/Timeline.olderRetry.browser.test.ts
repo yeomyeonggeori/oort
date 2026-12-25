@@ -114,7 +114,10 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
       "layer-content-float",
       "absolute",
       "inset-x-0",
-      "top-0",
+      "talk-fill",
+      // 본문 줄 높이(24.375px, #5681). 아래 추출이 놓치면 줄이 다른 높이로 서서 아래 자리 단정이 시험대 탓으로 깨진다.
+      "leading-relaxed",
+      "talk-line-top",
       "bg-pane",
       ...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))),
     ]),

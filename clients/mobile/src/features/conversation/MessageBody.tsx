@@ -49,10 +49,13 @@ import {
   quoteHeadFor,
   quoteHeadOnFlow,
   weakestFlowFill,
+  currentMatchFor,
   searchMatchFor,
 } from './bubble';
 import {CONV} from './convDesign';
 import {BubbleFlowFill, useInBubbleFlow} from './bubbleFlow';
+import {matchRing, useMatchHop} from './searchMatchRing';
+import {useSpreadBubble} from './searchSpread';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
@@ -217,11 +220,13 @@ export function bodyAffordances(body: string): BodyAffordances {
 }
 
 /**
- * 멘션을 누르면 그 멤버의 프로필을 연다 (#4319, owner 10-27 — 프로필 문은 얼굴과 멘션뿐이다).
- * 길게 누르기와 그 뒤 따라 울리는 탭은 행의 제스처(`useLongPress`)가 받는다: 멘션이 시트를 여는 손가락을 가로채지 않는다.
+ * 글 속에서 눌리는 낱말 둘(멘션 · 링크)이 행의 제스처와 나누는 것. 멘션은 그 멤버의 프로필을 열고(#4319, owner 10-27 — 프로필 문은
+ * 얼굴과 멘션뿐이다), 링크는 그 주소를 연다. 길게 누르기와 그 뒤 따라 울리는 탭은 행의 제스처(`useLongPress`)가 받는다: 낱말이 메뉴를
+ * 여는 손가락을 가로채지 않는다. 넘기지 않으면 링크를 꾹 누른 손가락을 떼는 순간 앱 밖으로 나간다.
  */
-interface MentionTap {
-  onOpen: (memberId: string) => void;
+interface WordTap {
+  /** 프로필 문이 없는 화면에서는 비어 있고, 그때 멘션은 글자일 뿐이다. */
+  onOpen?: (memberId: string) => void;
   onLongPress?: () => void;
   consumeTap?: () => boolean;
 }
@@ -231,7 +236,7 @@ interface MentionRendering {
   selfHandle: string | null;
   /** 핸들(소문자) → 멤버 id. 모르면 `null` — 별칭처럼 멤버가 아닌 이름은 누를 수 없다. */
   memberIdOf: (handle: string) => string | null;
-  tap: MentionTap | undefined;
+  tap: WordTap | undefined;
 }
 
 const NO_MENTIONS: MentionRendering = {
@@ -366,8 +371,8 @@ function InlineNode({
   if (node.kind === 'mention') {
     if (!mentions.activeHandles.has(node.handle)) return <>{node.raw}</>;
     const self = mentions.selfHandle === node.handle;
-    const tap = mentions.tap;
-    const openId = tap ? mentions.memberIdOf(node.handle) : null;
+    const open = mentions.tap?.onOpen;
+    const openId = open ? mentions.memberIdOf(node.handle) : null;
     return (
       <Text
         // 내 말풍선 위의 「나를 부름」 칩은 신호색 채움이 말풍선과 같아 사라진다 — 그때는 남의
@@ -376,15 +381,15 @@ function InlineNode({
         // 링크와 같은 문법이다: 행은 접근성 원소 하나이고 멘션은 그 문장 안의 낱말로 읽힌다. 멤버를 알 때만 눌린다.
         accessibilityRole={openId !== null ? 'link' : undefined}
         onPress={
-          tap && openId !== null
+          open && openId !== null
             ? () => {
                 // 길게 눌러 시트를 연 손가락을 떼면 따라 울리는 탭은 그 제스처의 것이다.
-                if (tap.consumeTap?.()) return;
-                tap.onOpen(openId);
+                if (mentions.tap?.consumeTap?.()) return;
+                open(openId);
               }
             : undefined
         }
-        onLongPress={tap && openId !== null ? tap.onLongPress : undefined}
+        onLongPress={openId !== null ? mentions.tap?.onLongPress : undefined}
         testID={self ? 'message-self-mention' : 'message-mention'}>
         {node.raw}
       </Text>
@@ -396,7 +401,12 @@ function InlineNode({
       // 링크 하나가 행의 탭 스톱을 하나 늘리지 않는다: 행은 접근성 원소 하나이고
       // (`MessageRow` 의 규칙), 링크는 그 문장 안의 낱말로 읽힌다. 누르는 것은
       // `onPress` 가 받는다.
-      onPress={() => openLink(literal(node.href))}
+      onPress={() => {
+        if (mentions.tap?.consumeTap?.()) return;
+        openLink(literal(node.href));
+      }}
+      // 꾹 누르면 보통 글과 똑같이 그 글의 메뉴다(답장 · 반응 · 복사).
+      onLongPress={mentions.tap?.onLongPress}
       style={[
         styles.link,
         ink && (ink.mine || contrast(palette.accentText, ink.bg) < BUBBLE_LINK_MIN_CONTRAST)
@@ -844,9 +854,10 @@ export function MessageBody({
   directory,
   selfMemberId,
   bubble = null,
-  mentionTap,
+  wordTap,
   quoteHead,
   searchMatch,
+  searchCurrent = false,
   edge,
 }: {
   corners?: PhoneShape['corners'];
@@ -875,8 +886,8 @@ export function MessageBody({
    * 꺼내는 **유일한** 길인 행)에서 그 길이 사라졌다. BL-2 의 잔여였다.
    */
   selectable?: boolean;
-  /** 주면 멘션이 그 멤버의 프로필로 가는 문이 된다(#4319). 안 주면 멘션은 예전처럼 글자 스타일뿐이다. */
-  mentionTap?: MentionTap;
+  /** 글 속의 멘션과 링크가 행의 제스처와 나누는 것. 안 주면 멘션은 글자 스타일뿐이고, 링크는 누르기만 있다. */
+  wordTap?: WordTap;
   /**
    * 인용 머리의 재료 (#5381 Q4). 주면 이 본문의 **첫 말풍선 안 윗칸**에 머리가 서고 가는 선 아래가 본문이다. 첫 말풍선이 없는 자리(코드 블록이
    * 첫 블록 · 이모티콘만 · 줄 보기 배치)에서는 머리가 자기 말풍선으로 본문 **위**에 선다(`QuoteHeadBubble`) — 인용을 그리지 않는 길은 없다.
@@ -887,6 +898,8 @@ export function MessageBody({
    * 본문 글자 잎을 거치지 않아 칠해지지 않는다. 안 주면(기본) 행은 평소와 같다.
    */
   searchMatch?: string | undefined;
+  /** 지금 보고 있는 결과인가(#8126). 말풍선에 고리가 서고 찾은 글자가 진해진다. */
+  searchCurrent?: boolean | undefined;
   /** 좌우 배치(#6187 내 글 · #6188 남의 글 `side: 'end'`) — 위 `BubbleEdge`. 안 주면(줄 보기 배치 · 배치를 모르는 표면) 예전 그대로 왼쪽 · 본문 칸 폭이다. */
   edge?: BubbleEdge | undefined;
 }): React.JSX.Element {
@@ -914,9 +927,16 @@ export function MessageBody({
   // 찾은 글자 강조(#5384): 칩 색은 말풍선에서 유도한다(내 말풍선이 신호색이어도 읽힌다). 말풍선이 없는 평면 행은 바탕 위 본문 글자색이 기준이다.
   const matchSpec = useMemo<SearchMatchSpec | null>(() => {
     if (searchMatch === undefined || searchMatch.trim() === '') return null;
-    const {fill} = searchMatchFor(palette, tone ?? {bg: palette.bg, fg: palette.text}, mine);
+    const base = tone ?? {bg: palette.bg, fg: palette.text};
+    if (searchCurrent) {
+      const {fill, ink: letters} = currentMatchFor(palette, base, mine);
+      return {query: searchMatch, style: [styles.match, {backgroundColor: fill, color: letters}]};
+    }
+    const {fill} = searchMatchFor(palette, base, mine);
     return {query: searchMatch, style: fill === null ? styles.match : [styles.match, {backgroundColor: fill}]};
-  }, [searchMatch, palette, tone, mine, styles.match]);
+  }, [searchMatch, searchCurrent, palette, tone, mine, styles.match]);
+  const spreadBubble = useSpreadBubble();
+  const hop = useMatchHop(searchCurrent);
   // 인용 머리 (#5381). 말풍선 안 윗칸(`inBubbleHead`)과 단독 말풍선(`standaloneHead`)은 같은 재료에서 나온다. 단독은 줄 보기 배치·첫 블록이 코드인 글·
   // 이모티콘에서 말풍선 대신 선다 — 그 자리에서 머리를 빼면 인용이 말없이 사라진다.
   const headTone = useMemo(
@@ -971,6 +991,8 @@ export function MessageBody({
     );
   // 행의 낭독 문장은 첫 말풍선 하나가 진다(`BubbleEdge.label`).
   let labelPending = edged?.label !== undefined;
+  // 접고 펼칠 때 자리를 맞추는 것은 줄의 첫 말풍선이다(#8126).
+  let spreadPending = spreadBubble !== undefined;
   const wrapProse = (
     children: React.ReactNode,
     key?: number,
@@ -1002,9 +1024,11 @@ export function MessageBody({
     const fill = flow !== null ? undefined : edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
     const fade = flow !== null ? edged?.sendTone : undefined;
     const flowing = flow !== null && (!muted || fade !== undefined);
-    const BubbleBox = mine ? Animated.View : View;
+    const spreadRef = spreadPending ? spreadBubble : undefined;
+    spreadPending = false;
     const box = (
-      <BubbleBox
+      <Animated.View
+        ref={spreadRef as never}
         accessible={shellSpoken !== undefined ? true : undefined}
         accessibilityLabel={shellSpoken}
         key={lined || press !== undefined ? undefined : key}
@@ -1020,6 +1044,7 @@ export function MessageBody({
           bubbleShape(corners),
           sendCorner,
           sendScale && [styles.sendOrigin, {transform: [{scale: sendScale}]}],
+          searchCurrent ? {boxShadow: matchRing(palette), transform: [{scale: hop}]} : null,
           // 머리가 있는 말풍선: 머리는 말풍선 가장자리까지 가득 차고(띠), 본문은 안쪽 여백을 따로 진다.
           head === null ? {paddingHorizontal: tokens.padX, paddingVertical: tokens.padY} : null,
           // 내 글: 오른쪽 끝에 묶고 폭 상한은 pt 값이다. 시각 칸은 이 폭을 정하지 않는다(줄지 않는다).
@@ -1051,7 +1076,7 @@ export function MessageBody({
         ) : (
           <View style={{paddingHorizontal: tokens.padX, paddingVertical: tokens.padY}}>{children}</View>
         )}
-      </BubbleBox>
+      </Animated.View>
     );
     const shell =
       press === undefined ? (
@@ -1093,9 +1118,9 @@ export function MessageBody({
       selfHandle: self?.handle.toLowerCase() ?? null,
       memberIdOf: handle =>
         directory.members.find(candidate => candidate.handle.toLowerCase() === handle)?.id ?? null,
-      tap: mentionTap,
+      tap: wordTap,
     };
-  }, [blocks, directory, selfMemberId, mentionTap]);
+  }, [blocks, directory, selfMemberId, wordTap]);
 
   if (expressionBody.replacements.size > 0 && expressionBody.size !== 'inline') {
     const row = (

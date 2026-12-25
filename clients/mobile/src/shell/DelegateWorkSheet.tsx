@@ -34,7 +34,6 @@ import {ChoiceRow, GroupCard, ListRow, SheetScroll} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
 import {
   font,
-  line,
   SAFE_GUTTER,
   SHEET,
   space,
@@ -555,10 +554,6 @@ function SheetBody({
         {/* 머리에는 확정 ✓ 가 없다 — 「다음」은 중간 단계라 시트 아래의 기본 단추다(아래). */}
         {header()}
         <SheetScroll testID="delegate-step-a">
-          <Sentence style={styles.intro}>
-            에이전트에게 일을 맡기면 작업 탭에서 진행을 볼 수 있어요.
-          </Sentence>
-
           {!lockedAgent ? (
             agents.length === 0 ? (
               <SheetNotice
@@ -894,12 +889,6 @@ function FieldIssue({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    intro: {
-      paddingHorizontal: space.xs,
-      fontSize: font.label,
-      lineHeight: line.label,
-      color: color.textMuted,
-    },
     // A 단계 바닥의 「다음」 단추 — 스크롤 밖, 몸과 같은 가로 거터.
     footer: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.sm},
     // 입력 한 칸의 묶음: 라벨 · 입력 · 실패.

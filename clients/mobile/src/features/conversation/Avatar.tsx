@@ -12,7 +12,7 @@ import {memberFor, type Directory} from '@momo/core/features/workspace/directory
 import React, {useMemo, useState} from 'react';
 import {Image, StyleSheet, Text, View, type ImageSourcePropType, type TextStyle} from 'react-native';
 import {AVATAR_INITIAL_MAX_SCALE} from '../../design/atoms';
-import {AGENT_BRAND_PLATE, font, radius, space, type Palette} from '../../design/tokens';
+import {AGENT_BRAND_PLATE, font, homeLook, radius, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {apiBase} from '../../storage/serverBase';
 import {useMemberAvatarUri} from './memberAvatarImage';
@@ -205,9 +205,10 @@ export function Avatar({
   /**
    * 사람 얼굴 원이 앉는 바닥. 대화 화면(DS2-4)의 바닥은 시안 `.a-conv` 대로 거의
    * `surface` 라, surface 원은 바닥에 녹아 이니셜만 떠 보인다. 거기서는 `muted`
-   * (surface2 + 선)로 원이 선다. 다른 표면은 기본값 그대로다.
+   * (surface2 + 선)로 원이 선다. 배경이 비치는 홈의 줄에서는 `lift` 로, 밤에 한 단
+   * 밝다(채널의 # 타일과 같은 바탕). 다른 표면은 기본값 그대로다.
    */
-  ground?: 'surface' | 'muted';
+  ground?: 'surface' | 'muted' | 'lift';
   directory: Directory;
   memberId: string;
   /**
@@ -271,6 +272,7 @@ export function Avatar({
         officialMark === 'hermes' && styles.hermesPlate,
         carriesColor && identity.kind === 'human' && styles.human,
         carriesColor && identity.kind === 'human' && ground === 'muted' && styles.humanMuted,
+        carriesColor && identity.kind === 'human' && ground === 'lift' && styles.humanLift,
         sized,
         corner,
       ]}
@@ -326,6 +328,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.border,
   },
+  humanLift: {backgroundColor: homeLook(color).lift},
   agent: {backgroundColor: color.agentSurface},
   /** 공식 표시의 바탕. 에이전트 색 위에 남의 표시를 얹지 않는다(#8170). */
   official: {

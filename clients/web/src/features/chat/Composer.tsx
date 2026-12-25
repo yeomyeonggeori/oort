@@ -932,9 +932,8 @@ export function Composer({
       onDrop={drop.onDrop}
       data-dragging={drop.dragging ? "" : undefined}
       className={cn(
-        // 떠 있는 컴포저 (DS2-6, 시안 A `.a-dcomp`): 넓은 창에서는 판 아래 좌우 24 인셋에
-        // 흰 카드(`composer-card`)로 뜬다. 카드 아래는 시안의 여백 18이 아니라 늘 서 있는
-        // 「작성 중」 줄(`typing-line`, 글 한 줄 + 위아래 숨 8 = 34)이다(#5567). 폰에서는
+        // 떠 있는 컴포저 (#8126 B): 넓은 창에서는 판 좌우 · 아래 24 인셋에 맑은 유리 카드(`composer-card`)로 뜨고
+        // 대화가 뒤로 지나간다. 카드 아래 24는 늘 서 있는 「작성 중」 줄(`typing-line`)이다(#5567). 폰에서는
         // 예전처럼 위 경계선 하나로 셸의 마지막 줄이고, 그림자가 없어 그 칸은 숨 4로 26이다(#5582, `composer-dock`).
         "composer-dock safe-area-bottom shrink-0",
         // 강조는 배경 한 겹이다. 점선 테두리와 가운데 정렬된 큼직한 안내는
@@ -1051,6 +1050,7 @@ export function Composer({
         className="relative p-3 pb-0 data-rail:pt-0"
         // 레일 칸이 윗 여백을 대신한다(칸 24 + 여백 12가 겹쳐 쌓이지 않는다).
         data-rail={railReserved ? "" : undefined}
+        data-dock-body=""
       >
         {/* 예약 띠(ADR-0208, UI 명세 1.6, 시안 7 D8 #6586): 카드와 같은 `<form>` 패딩 그릇 안에 서서 왼쪽·오른쪽 끝이
             카드와 같은 세로줄(0px)이고, `mb-2`로 카드 위 8px 틈을 둔다. */}

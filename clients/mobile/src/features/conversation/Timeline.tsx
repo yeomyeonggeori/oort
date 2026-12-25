@@ -116,7 +116,7 @@ import {
 } from './systemLineRows';
 import {HuddleRecordRow} from '../huddle/HuddleRecordRow';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
-import {holdsSideChunk, withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
+import {bodyHasBubble, holdsSideChunk, withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
 import {isQuoteRedundant, messageAboveIds, resolveQuote} from '@momo/core/features/timeline/quote';
 import {isStreamRunEnded} from '@momo/core/features/timeline/streamStop';
 import {useEndedRuns} from '../agents/endedRuns';
@@ -135,32 +135,6 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 
 const noRefresh = async (): Promise<void> => {};
 
-/**
- * 당김이 **꺼진 동안** 목록의 `refreshControl` 자리를 채우는 빈 요소 (#4949).
- *
- * 목록의 `refreshControl` prop 을 `undefined` 와 요소 사이로 오가게 하면 안 된다. RN 0.86 iOS 의
- * `ScrollView` 는 컨트롤이 있을 때 `{refreshControl}{contentContainer}` 두 자식을, 없을 때
- * `{contentContainer}` 하나를 그린다(`ScrollView.js` 1838~1858). 자식의 모양이 바뀌면 React 는 같은
- * 자리의 첫 자식이 달라졌다고 보고 **내용 컨테이너를 통째로 내렸다 다시 세운다** — 모든 행이 다시
- * 마운트되고 새 컨테이너는 높이 0 에서 다시 자란다. 목록은 바닥을 따라가는 중이었으므로 그 첫
- * `onContentSizeChange` 에서 끝으로 활강한다: 앱에 돌아올 때마다 위에서 아래로 빠르게 훑는 현상이다
- * (owner 10-31, v0.1.41).
- *
- * 방아쇠는 `pullEnabled` 가 연결 상태를 따라 뒤집히는 것이다 — 연결 복구 중에는 이력이 남은 방도
- * 당겨서 다시 맞추게 열어 두기 때문이다(#4783). 앱 복귀는 소켓을 일부러 다시 여니(`resume`) 이력이 긴
- * 방은 복귀 한 번에 두 번(복구 시작·끝) 뒤집혔다. 이력을 다 읽은 짧은 방은 늘 켜져 있어 겪지 않았고,
- * 시험의 `ScrollView` 모형은 `[refreshControl, <View>]` 두 자리를 늘 고정해 그려서 이 차이를 보여 주지
- * 못했다(`timelinePullStable.test.tsx` 가 실제 구조로 잰다).
- *
- * 그래서 꺼진 동안에는 **아무것도 그리지 않는 요소**를 같은 자리에 둔다. 자식은 늘 두 자리이고 바뀌는
- * 것은 첫 자리의 내용뿐이라 내용 컨테이너는 그대로다. 네이티브에는 아무 뷰도 서지 않으므로 꺼진
- * 목록은 예전처럼 당김 없이 그냥 튕긴다. iOS 전용이다(안드로이드는 컨트롤이 스크롤뷰를 감싸는
- * 구조라 이 방법이 맞지 않는다 — 이 앱에는 안드로이드 대상이 없다).
- */
-function NoPullSlot(): null {
-  return null;
-}
-const NO_PULL_SLOT = <NoPullSlot />;
 const NO_RUNS: readonly AgentRunProgress[] = [];
 
 /** 본류면 코어 판정(스레드로만 간 답글은 빠지고, 서버가 이 값을 모르면 오늘처럼 전부), 스레드 화면이면 든 행 전부 (#4888). */
@@ -174,6 +148,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ListScrollLockContext} from './rowContexts';
 import {leadFirst, ThreadLead, useLeadRoom} from './ThreadLead';
 import {BubbleFlowCell, BubbleFlowField, useBubbleFlowField} from './bubbleFlow';
+import {spreadContentHeight, spreadCovered, spreadFrame, spreadKeyOf, spreadMeasurable, useSpreadStage, type SpreadStage} from './searchSpread';
 import {phoneMainFlowMessages} from '@momo/core/features/timeline/threadHome';
 // 접기는 이제 **코어 정본**이다 (U4-6, #1102). 이 파일이 부르던 폰 로컬 판은
 // 자기 머리말에 「정본 자리는 코어다」라고 적어 두고 폰에 있는 이유가 설계가
@@ -447,6 +422,11 @@ const ENTRY_VEILED_STYLE = {opacity: 0} as const;
  * `ConversationLayout` 의 `composer-fade`). `overflow: 'visible'` 은 쓸 수 없다: 레이아웃 엔진이 내용의 길이를 창 높이로 눌러 목록이 밀리지 않는다.
  */
 export const UNDER_DOCK = 96;
+/** 접힌 대화에서 고른 말풍선을 앉히는 데 쓰는 가장 긴 시간(#8126). 넘으면 선 자리에서 펼친다. */
+const LANDING_MAX_MS = 1200;
+/** 이만큼 안이면 제자리다. */
+const LANDING_SLACK_PX = 0.75;
+
 const UNDER_DOCK_STYLE = {marginBottom: -UNDER_DOCK} as const;
 const UNDER_DOCK_ROOM = {height: UNDER_DOCK} as const;
 const UNDER_DOCK_INDICATOR = {bottom: UNDER_DOCK} as const;
@@ -463,6 +443,23 @@ const LOADING_KEY = 'chat.timeline.loading' as const;
  * a side effect that `TimelineCell` right below exists to cancel (#2586).
  */
 const KEEP_VISIBLE_POSITION = {minIndexForVisible: 0} as const;
+
+/**
+ * 같은 보정의 **짧은 대화** 판 (#8126). 내용이 창을 못 채우는 동안(`fits`)만 쓴다.
+ *
+ * 짧은 대화는 아래로 몰려 앉는다(`CONTENT_ALIGNMENT`). 새 줄이 서면 앞 줄들이 그 높이만큼 위로 옮겨 가고, 위 보정은 그것을 「읽던 줄이
+ * 밀렸다」로 읽어 `contentOffset` 에 그만큼을 clamp 없이 더한다(−55 · −61). 내용의 길이는 그대로라(창과 같다) `onContentSizeChange` 가
+ * 오지 않고, 따라가기도 안착 확인도 돌지 않는다: 새 글이 입력창 뒤에 숨은 채 남는다. 글 두 개짜리 1:1 에 상대가 다섯 번 쓰면
+ * 55 · 96 · 137 · 178 · 219pt 로 쌓여 다섯 개가 모두 안 보였다.
+ *
+ * 짧은 대화가 쉴 자리는 0 하나뿐이다. 그래서 보정 바로 뒤에 네이티브가 0 으로 활강하게 한다: 줄이 선 그 커밋에서 바로 시작하므로 새 줄이
+ * 아래에서 밀려 올라오는 것으로 보인다(긴 대화의 `followGlide` 와 같은 모습). 문턱은 「지금 자리가 이보다 위면」이라 짧은 대화의 어떤 자리도
+ * 넘지 않는 큰 값이다.
+ *
+ * prop 을 떼는 길(`undefined`)로는 풀지 않는다: 짧던 대화가 길어지는 바로 그 커밋에서 뗐다 붙이게 되고, 그것이 #2586 · #4689 의 낡은
+ * 앵커다. 두 값 모두 prop 이 서 있으므로 오가도 앵커가 이어진다.
+ */
+const KEEP_VISIBLE_POSITION_SHORT = {...KEEP_VISIBLE_POSITION, autoscrollToTopThreshold: 100_000} as const;
 
 // =============================================================================
 // ## 셀은 prop 이 빠져도 제 네이티브 뷰를 지킨다 (#2586, 실측)
@@ -559,10 +556,10 @@ function TimelineCell({
   // `VirtualizedList` 가 식별용으로 넘기는 값들 — 네이티브 뷰의 prop 이 아니다.
   cellKey: _cellKey,
   index: _index,
-  item: _item,
+  item,
   ...cell
 }: CellRendererProps<FoldedTimelineItem>): React.JSX.Element {
-  return <BubbleFlowCell {...cell} />;
+  return <BubbleFlowCell {...cell} spreadKey={item.kind === 'message' ? spreadKeyOf(item.message.id) : item.key} />;
 }
 
 /**
@@ -827,6 +824,23 @@ function distanceToEnd(geometry: TimelineGeometry): number | null {
   return geometry.contentHeight - (geometry.offsetY + geometry.viewportHeight);
 }
 
+/** 내용이 창을 못 채운다(또는 딱 맞는다) — 짧은 대화. 재지 못했으면 거짓이다. */
+function contentFits(geometry: TimelineGeometry): boolean {
+  return (
+    geometry.contentHeight > 0 &&
+    geometry.viewportHeight > 0 &&
+    geometry.contentHeight <= geometry.viewportHeight + ARRIVED_PX
+  );
+}
+
+/**
+ * 끝을 따라가는 자리인가. 끝에서 `FOLLOW_THRESHOLD_PX` 안이거나, 내용이 창을 못 채운다 — 짧은 대화에는 떠날 곳이 없으므로 새 줄을
+ * 밀어 올리는 동안의 거리(`KEEP_VISIBLE_POSITION_SHORT`)는 사람이 떠난 것이 아니다(#8126).
+ */
+function followsEnd(geometry: TimelineGeometry, left: number): boolean {
+  return left <= FOLLOW_THRESHOLD_PX || contentFits(geometry);
+}
+
 /** The offset at which the window's last pixel is the content's last pixel. */
 function contentEnd(geometry: TimelineGeometry): number {
   return Math.max(0, geometry.contentHeight - geometry.viewportHeight);
@@ -982,6 +996,27 @@ interface JumpTravel {
 // 사슬을 행 렌더 **수**로 잠근다 — 위 두 숫자가 그 파일에서 나온 것이다.
 // =============================================================================
 
+/** 이동 한 번. `token` 은 같은 곳을 두 번 가리키는 것을 두 번의 요청으로 만든다. */
+export interface TimelineJump {
+  messageId: string;
+  seq: number | null;
+  token: number;
+  /** 대화 안 찾기가 건 이동(#8126): 말풍선에 고리가 서므로 줄을 물들이지 않고, 머리와 넘기기 알약 사이의 가운데에 앉는다. */
+  search?: boolean;
+  /**
+   * 가려진 채로 앉힐 높이(목록 칸 기준). 앉은 것을 확인한 뒤에야 `onJumpLanded` 를 부른다. `'end'` 는 대화의 끝이다. `focus` 는 앉은 줄로 낭독 초점을
+   * 옮긴다.
+   */
+  landing?: {top: number; focus?: boolean} | 'end';
+}
+
+export interface TimelineSearchHighlight {
+  query: string;
+  currentId: string | null;
+  /** 이 글도 결과인가. */
+  shows: (message: Message) => boolean;
+}
+
 function TimelineInner({
   messages,
   directory,
@@ -1047,6 +1082,7 @@ function TimelineInner({
   onJumpMissed,
   onJumpLanded,
   detachedWindow = false,
+  hideJumpLatest = false,
   onReturnToLatest,
   onReaderTookList,
   jumpPills = false,
@@ -1249,12 +1285,13 @@ function TimelineInner({
    * id 만 보면 두 번째 누름은 아무 일도 안 일어난다. 값이 아니라 **사건**이므로
    * 사건마다 다른 값이 필요하다.
    */
-  jumpTarget?: {messageId: string; seq: number | null; token: number};
+  jumpTarget?: TimelineJump;
   /**
-   * 대화 안 검색에서 **고른 결과**의 메시지와 찾은 말(#5384). 그 행의 말풍선 본문에서 찾은 글자가 칠해진다(`MessageRow.searchMatch`). 착지 틴트(`landed`, 1.5초)와 달리 검색 막대가 서
-   * 있는 동안(호출부가 값을 주는 동안) 남는다. 호출부는 값이 바뀔 때만 새 객체를 건넨다 — 이 값은 `renderItem` 의 의존성이라 매 렌더 새 객체면 붙어 있는 행이 전부 다시 그려진다.
+   * 대화 안 검색에서 펼친 대화의 표시(#5384 · #8126). 찾은 말이 든 결과마다 글자가 칠해지고(`MessageRow.searchMatch`) 지금 보는 결과 하나에 고리가 선다
+   * (`searchCurrent`). 착지 틴트(`landed`, 1.5초)와 달리 펼쳐 둔 동안 남는다. 호출부는 값이 바뀔 때만 새 객체를 건넨다 — 이 값은 `renderItem` 의 의존성이라
+   * 매 렌더 새 객체면 붙어 있는 행이 전부 다시 그려진다.
    */
-  searchHighlight?: {messageId: string; query: string} | null;
+  searchHighlight?: TimelineSearchHighlight | null;
   /**
    * 그 행이 이 화면에 없다. 「더 위쪽이라 아직 안 불러왔다」와 「모르겠다」를
    * 가른 채로 돌려준다 — 인용은 원본의 `seq` 를 들고 오므로 그 구별이 추측이
@@ -1265,6 +1302,8 @@ function TimelineInner({
   onJumpLanded?: () => void;
   /** 오래된 검색 결과 주변 창만 띄운 상태인가(#6028) — 참이면 「최신으로」 필을 항상 보인다. */
   detachedWindow?: boolean;
+  /** 「최신으로」를 세우지 않는다 — 같은 자리에 넘기기 알약이 서 있는 동안(#8126). */
+  hideJumpLatest?: boolean;
   /** 주변 창에서 「최신으로」를 눌러 라이브 타임라인으로 돌아갈 때 부른다. */
   onReturnToLatest?: () => void;
   /**
@@ -1398,6 +1437,8 @@ function TimelineInner({
   const lastScrollAtRef = useRef(0);
   /** 안착 확인의 시계와, 미룬·붙인 횟수(`armSettle`, #5310). */
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** 정해 준 높이에 앉히는 중인 다음 프레임(`settleAt`, #8126). */
+  const landingFrameRef = useRef<number | undefined>(undefined);
   const settleDefersRef = useRef(0);
   const settleFixesRef = useRef(0);
   /** When a follow glide's pin lapses, its verdict is taken again (`followGlide`). */
@@ -1475,6 +1516,14 @@ function TimelineInner({
     contentHeight: 0,
     viewportHeight: 0,
   });
+  /**
+   * 짧은 대화인가(`contentFits`) — 목록의 보정이 어느 판을 쓸지 정한다(`KEEP_VISIBLE_POSITION_SHORT`, #8126).
+   *
+   * **내용의 길이가 실린 보고에서만** 고친다(`onContentSizeChange` · `onScroll`). 창만 바뀐 보고(`onLayout`)에서 고치면 입력창이 자라는
+   * 프레임마다 창이 먼저 줄고 내용이 뒤따라 값이 두 번 뒤집히며 목록을 다시 그린다.
+   */
+  const [fits, setFits] = useState(false);
+  const fitsRef = useRef(false);
   /** When the content height last changed, in ms — see `ENTRY_QUIET_MS` (#2604). */
   const lastGrowthAtRef = useRef(0);
 
@@ -1491,6 +1540,11 @@ function TimelineInner({
         lastGrowthAtRef.current = Date.now();
       }
       if (metricsRef) metricsRef.current = geometryRef.current;
+      if (next.contentHeight === undefined) return;
+      const nowFits = contentFits(geometryRef.current);
+      if (nowFits === fitsRef.current) return;
+      fitsRef.current = nowFits;
+      setFits(nowFits);
     },
     [metricsRef],
   );
@@ -2022,7 +2076,7 @@ function TimelineInner({
     const left = distanceToEnd(geometryRef.current);
     if (left === null) return;
     pendingVerdictRef.current = null;
-    noteFollowing(left <= FOLLOW_THRESHOLD_PX, waiting.leftAtSeq);
+    noteFollowing(followsEnd(geometryRef.current, left), waiting.leftAtSeq);
   }, [noteFollowing]);
 
   /**
@@ -2077,7 +2131,7 @@ function TimelineInner({
         : countNewerThan(drawnRows(messages, mainFlow), baselineSeq, myMemberId),
     [messages, baselineSeq, myMemberId, mainFlow],
   );
-  const showJumpLatest = jumpPills && (!atBottom || detachedWindow);
+  const showJumpLatest = jumpPills && !hideJumpLatest && (!atBottom || detachedWindow);
   if (pillsRef) {
     pillsRef.current = {
       unread: showJumpUnread,
@@ -2167,7 +2221,7 @@ function TimelineInner({
       // 걸린다(시뮬레이터에서 실제로 그렇게 위 필이 끝내 안 섰다). 앉았다는 것은
       // 진입 수렴이 끝났거나(`release`) 손가락이 목록을 잡았을 때(`onScrollBeginDrag`)
       // 뿐이다.
-      noteFollowing(distanceFromEnd <= FOLLOW_THRESHOLD_PX);
+      noteFollowing(followsEnd(geometryRef.current, distanceFromEnd));
     },
     [noteGeometry, noteFollowing, resolvePendingVerdict, scrollLogRef],
   );
@@ -2292,6 +2346,12 @@ function TimelineInner({
     }
     jumpTravelRef.current = null;
   }, []);
+  // 앉히기는 이동과 따로 거둔다: 이동은 목록이 잠깐 멎기만 해도 끝나지만, 줄이 더 그려지며 자리가 다시 밀릴 수 있다.
+  const cancelLanding = useCallback(() => {
+    if (landingFrameRef.current !== undefined) cancelAnimationFrame(landingFrameRef.current);
+    landingFrameRef.current = undefined;
+  }, []);
+  useEffect(() => cancelLanding, [cancelLanding]);
 
   /**
    * 이동이 끝났다 — 멈춘 자리에서 판정한다.
@@ -2334,7 +2394,7 @@ function TimelineInner({
     if (left === null) {
       pendingVerdictRef.current = {leftAtSeq: travel.leftAtSeq};
     } else {
-      const following = left <= FOLLOW_THRESHOLD_PX;
+      const following = followsEnd(geometryRef.current, left);
       noteFollowing(following, travel.leftAtSeq);
       // 메우는 것은 **가는 동안 남의 말이 붙었을 때**뿐이다. 붙은 것이 없는데 끝에서
       // 1–120pt 앞에 앉은 착지 — 「안읽음으로」가 구분선을 창 맨 위에 놓은 자리 — 를
@@ -3111,7 +3171,7 @@ function TimelineInner({
       if (scrollPinUntilRef.current !== until) return;
       scrollPinUntilRef.current = 0;
       const left = distanceToEnd(geometryRef.current);
-      if (left !== null) noteFollowing(left <= FOLLOW_THRESHOLD_PX);
+      if (left !== null) noteFollowing(followsEnd(geometryRef.current, left));
     }, GLIDE_SETTLE_MS);
   }, [listRef, noteFollowing]);
 
@@ -3549,12 +3609,9 @@ function TimelineInner({
           pausedRepeat={item.pausedRepeat}
           deletedRepeat={item.deletedRepeat}
           landed={landedId !== null && uuidEq(item.message.id, landedId)}
-          // 대화 안 검색에서 고른 결과의 행에만 찾은 말을 건넨다(#5384) — 한 번에 한 행이라 선택을 옮길 때 다시 그려지는 것은 앞 행과 새 행 둘뿐이다.
-          searchMatch={
-            searchHighlight != null && uuidEq(item.message.id, searchHighlight.messageId)
-              ? searchHighlight.query
-              : undefined
-          }
+          // 찾은 말이 든 결과의 행에만 건넨다(#5384 · #8126) — 선택을 옮길 때 다시 그려지는 것은 앞 행과 새 행 둘뿐이다.
+          searchMatch={searchHighlight != null && searchHighlight.query !== '' && searchHighlight.shows(item.message) ? searchHighlight.query : undefined}
+          searchCurrent={searchHighlight != null && searchHighlight.currentId !== null && uuidEq(item.message.id, searchHighlight.currentId) ? true : undefined}
           nowMs={nowMs}
           onResend={onResend}
           actions={actions}
@@ -3689,8 +3746,45 @@ function TimelineInner({
   // #5383), 읽을 수 없거나 읽어도 없으면 「더 위쪽에 있습니다」라고 말해 사람이 해야 할
   // 동작(위로 끌어올리기)을 알려 준다.
   const jumpToken = jumpTarget?.token;
+  const spreadStage = useSpreadStage();
+  /**
+   * 정해 준 높이에 앉을 때까지 지켜본다(#8126, 접힌 대화에서 고른 말풍선). 목록은 가려져 있으므로 움직임 없이 자리만 맞춘다: 줄이 그려지며 어림값이 진짜
+   * 높이로 바뀔 때마다 목표가 옮겨 가므로, 두 프레임 이어 제자리이고 창이 줄로 다 찼을 때 「앉았다」고 알린다.
+   */
+  const settleAt = (stage: SpreadStage, want: () => number | null, seated: () => void) => {
+    const giveUpAt = Date.now() + LANDING_MAX_MS;
+    let steady = 0;
+    const look = () => {
+      landingFrameRef.current = undefined;
+      const late = Date.now() >= giveUpAt;
+      const goal = jumpTravelRef.current?.recovering ? null : want();
+      if (goal !== null) {
+        const end = Math.max(0, (spreadContentHeight(stage) ?? geometryRef.current.contentHeight) - geometryRef.current.viewportHeight);
+        const offset = Math.min(end, Math.max(0, goal));
+        if (Math.abs(offset - geometryRef.current.offsetY) > LANDING_SLACK_PX) {
+          steady = 0;
+          listRef.current?.scrollToOffset({offset, animated: false});
+        } else if (spreadCovered(stage, contentTopInset)) {
+          steady += 1;
+        }
+      }
+      if (steady >= 2 || late) {
+        seated();
+        return;
+      }
+      landingFrameRef.current = requestAnimationFrame(look);
+    };
+    landingFrameRef.current = requestAnimationFrame(look);
+  };
   useEffect(() => {
     if (jumpTarget === undefined) return;
+    cancelLanding();
+    if (jumpTarget.landing === 'end') {
+      convergeToEnd('latest');
+      if (spreadStage !== null && spreadMeasurable(spreadStage)) settleAt(spreadStage, () => Number.MAX_SAFE_INTEGER, () => onJumpLanded?.());
+      else onJumpLanded?.();
+      return;
+    }
     let index = items.findIndex(
       item =>
         item.kind === 'message' && uuidEq(item.message.id, jumpTarget.messageId),
@@ -3750,6 +3844,25 @@ function TimelineInner({
     // 행 보고는 지나가는 구분선을 「창 안」이라고 한 번 말할 수 있고, 그 한 번에
     // 래치가 걸리면 새 방의 위 필이 끝내 서지 않는다 — 진입 스윕과 같은 모양이다.
     didInitialScrollRef.current = true;
+    const landingAt = jumpTarget.landing;
+    if (landingAt !== undefined && spreadStage !== null && spreadMeasurable(spreadStage)) {
+      const item = items[index]!;
+      const key = item.kind === 'message' ? spreadKeyOf(item.message.id) : item.key;
+      setLanded(null);
+      travelToIndex(index, 0, false);
+      settleAt(
+        spreadStage,
+        () => {
+          const frame = spreadFrame(spreadStage, key);
+          return frame === null ? null : frame.top - landingAt.top;
+        },
+        () => {
+          onJumpLanded?.();
+          if (landingAt.focus && item.kind === 'message') focusRow(item.message.id, 0);
+        },
+      );
+      return;
+    }
     // 도착했으므로 「못 찾았습니다」 고지는 물러난다 (design-review H-5).
     onJumpLanded?.();
     // 「방금 여기로 왔다」 (#1076). 가운데로 옮겨 놓는 것만으로는 **어느 줄이
@@ -3779,7 +3892,9 @@ function TimelineInner({
         gates: approvalGates,
         receipts: approvalReceipts,
       })?.decided === true;
-    setLanded(alreadyDecided ? null : {id: landingId, holdMs: null});
+    // 찾기가 건 이동은 말풍선에 고리가 서므로 줄을 물들이지 않는다(#8126). 말풍선이 없는 줄(사진 · 카드)만 틴트로 말한다.
+    const ringed = jumpTarget.search === true && landingMessage !== null && bodyHasBubble(landingMessage.body ?? '');
+    setLanded(alreadyDecided || ringed ? null : {id: landingId, holdMs: null});
     // 화면 가운데에 놓는다: 인용의 원본은 그 앞뒤가 함께 읽혀야 뜻이 산다.
     // 「동작 줄이기」면 즉시다 — 두 필과 같은 규율이다(R1 N-4). 이 클라에서 점프가
     // 움직임을 거르는 자리가 둘이면 같은 설정이 버튼마다 다르게 듣는다.
@@ -3796,7 +3911,8 @@ function TimelineInner({
           ? {id: current.id, holdMs: LANDED_HOLD_MS + delayMs}
           : current,
       );
-    });
+      // 넘기기는 머리 밑에서 넘기기 알약 위까지의 가운데에 앉힌다.
+    }, jumpTarget.search === true ? contentTopInset / 2 : 0);
   }, [jumpToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- 착지 틴트가 물러나는 두 길 (#3921) ---------------------------------------
@@ -3998,8 +4114,15 @@ function TimelineInner({
     if (!listShown) return undefined;
     const list = listRef.current;
     const inner = () => (list?.getScrollResponder?.() as {getInnerViewRef?: () => View | null} | null | undefined)?.getInnerViewRef?.() ?? null;
+    if (spreadStage !== null) {
+      spreadStage.list.current = {
+        content: inner,
+        offset: () => geometryRef.current.offsetY,
+        height: () => Math.max(0, geometryRef.current.viewportHeight - UNDER_DOCK),
+      };
+    }
     return attachFlow(list?.getNativeScrollRef?.() ?? null, inner);
-  }, [attachFlow, listKey, listRef, listShown]);
+  }, [attachFlow, listKey, listRef, listShown, spreadStage]);
   useLayoutEffect(remeasureFlow);
 
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
@@ -4038,15 +4161,32 @@ function TimelineInner({
   // #4783: 연결 복구 중에는 언제든 당겨서 다시 맞춘다. 연결됐으면 이전 이력을 다 읽은 뒤에만 켠다.
   const pullEnabled = onRefresh !== undefined &&
     (!realtimeConnected || (reachedStart === true && !loadingOlder));
+  // **당김을 끄고 켜는 것은 `enabled` 로만 한다** (#4949 · #8126). `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우면
+  // 스크롤뷰의 자식 모양이 바뀐다. RN 0.86 iOS 의 `ScrollView` 는 컨트롤이 있으면 `{refreshControl}{contentContainer}`, 없으면
+  // `{contentContainer}` 를 그려서(`ScrollView.js` 1838~1858) 내용 컨테이너가 통째로 다시 서고, 바닥을 따라가던 목록은 새 컨테이너의 첫
+  // `onContentSizeChange` 에서 끝으로 활강한다: 앱에 돌아올 때마다 위에서 아래로 훑던 현상이다(owner 10-31, v0.1.41). `pullEnabled` 는
+  // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
+  // (`refresh.tsx` 의 `PullHeaderSlot`).
   const {refreshControl, scrollProps, notice} = usePullRefresh(
-    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId},
+    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled},
   );
+  // 위로 넘침은 **손에서 시작했을 때만** 당김이다 (#8126). 짧은 대화는 새 줄을 밀어 올리며 손 없이도 잠깐 위로 넘친다
+  // (`KEEP_VISIBLE_POSITION_SHORT`) — 그때마다 로더가 비치면 새 글이 올 때마다 새로고침하는 것처럼 보인다.
+  const pullStartedRef = useRef(false);
   const pullScroll = useMemo(
     () =>
       withPullScroll((event: NativeSyntheticEvent<NativeScrollEvent>) => {
         noteFlowOffset(event.nativeEvent.contentOffset.y);
         onScroll(event);
-      }, pullEnabled ? scrollProps : undefined),
+      }, pullEnabled ? {
+        ...scrollProps,
+        onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          const over = event.nativeEvent.contentOffset.y < 0;
+          if (over && !pullStartedRef.current && !fingerOnListRef.current && !dragOwnsScrollRef.current) return;
+          pullStartedRef.current = over;
+          scrollProps.onScroll?.(event);
+        },
+      } : undefined),
     [noteFlowOffset, onScroll, pullEnabled, scrollProps],
   );
   // 빈 목록·로딩·오류에서도 원래 제공하던 고지의 닫기·근거 동작을 유지한다.
@@ -4138,7 +4278,7 @@ function TimelineInner({
       // The correction. See the header note: key-identity based, so the derived
       // stream's extra dividers cost nothing.
       maintainVisibleContentPosition={
-        chasingTail ? undefined : KEEP_VISIBLE_POSITION
+        chasingTail ? undefined : fits ? KEEP_VISIBLE_POSITION_SHORT : KEEP_VISIBLE_POSITION
       }
       // …and the reason taking it off above no longer empties the list: every
       // cell keeps its native view while it is off, so the anchor it comes back
@@ -4149,9 +4289,9 @@ function TimelineInner({
       // 먼 「최신으로」가 가는 동안만 한 판·창을 넓힌다(#4689 원인 B, `FAR_LATEST_BATCH`). `undefined` 는 목록의 기본값(10·21)이다.
       maxToRenderPerBatch={widenTail ? FAR_LATEST_BATCH : undefined}
       windowSize={widenTail ? FAR_LATEST_WINDOW : undefined}
-      // 당김이 꺼져도 자리는 비우지 않는다 — `NoPullSlot` 머리말. `onRefresh` 가 없는 표면(스레드 패널)은 처음부터 없다.
+      // 당김이 꺼져도 요소는 그대로다(위 `usePullRefresh` 의 `enabled`). `onRefresh` 가 없는 표면(스레드 패널)은 처음부터 없다.
       refreshControl={
-        onRefresh === undefined ? undefined : pullEnabled ? refreshControl : NO_PULL_SLOT
+        onRefresh === undefined ? undefined : refreshControl
       }
       onScroll={pullScroll.onScroll}
       // 탭 판정(#4614)과 끌기 판정(#4665): 읽기만 하는 터치 처리기 넷(둘을 한 벌로 묶었다). 아래 `keyboardShouldPersistTaps` 주석이 왜 이것이 필요한지 말한다.

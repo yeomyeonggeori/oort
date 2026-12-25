@@ -298,11 +298,11 @@ function landedIds(): string[] {
   return Array.from(new Set<string>(ids));
 }
 
-/** 홈 → 검색 탭 → 결과 한 건 누르기. 사람이 실제로 걷는 길 그대로다. */
+/** 홈 → 머리의 찾기 단추 → 결과 한 건 누르기. 사람이 실제로 걷는 길 그대로다(#8126). */
 async function openFromSearch(): Promise<void> {
   renderShell();
   await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
-  fireEvent.press(screen.getByTestId('tab-search'));
+  fireEvent.press(screen.getByTestId('home-search'));
   await waitFor(() => expect(screen.getByTestId('search-input')).toBeTruthy());
   fireEvent.changeText(screen.getByTestId('search-input'), '배포 로그');
   await waitFor(() => expect(screen.getByTestId('search-results')).toBeTruthy(), {

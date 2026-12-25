@@ -12,7 +12,7 @@ import { THEMES } from "@momo/core/design/themes";
  *
  * 앞서 보조 단추의 회색은 회색 칸 위에서 사라졌고(「놓기」 1.05:1), 그때마다 부르는 쪽이 면과 그림자를 손으로 다시 입혔다. 손질을 잊은 자리는
  * 단추로 보이지 않았다. 거꾸로 눌리지 않는 꼬리표가 테두리를 둘러 단추처럼 읽혔고, 주 단추는 화면마다 왼쪽이거나 오른쪽이었다.
- * 이 파일은 네 가지가 어긋나면 빨개진다: 테두리의 세기 · 부르는 쪽의 덧칠 · 주 단추의 자리 · 꼬리표의 테두리.
+ * 이 파일은 다섯 가지가 어긋나면 빨개진다: 테두리의 세기 · 부르는 쪽의 덧칠 · 주 단추의 자리 · 꼬리표의 테두리 · 창 발치에서 취소보다 작은 확인.
  */
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CSS = readFileSync(join(SRC, "design/tokens.css"), "utf8");
@@ -34,6 +34,7 @@ interface Found {
   misplaced: string[];
   framedTags: string[];
   handmade: string[];
+  smallConfirms: string[];
 }
 
 const words = (node: ts.Node): string => {
@@ -90,9 +91,24 @@ const primaryFirst = (row: Slot[], seen = false): boolean => {
 };
 
 export function inspect(name: string, source: string): Found {
-  const found: Found = { painted: [], misplaced: [], framedTags: [], handmade: [] };
+  const found: Found = { painted: [], misplaced: [], framedTags: [], handmade: [], smallConfirms: [] };
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const at = (n: ts.Node) => `${name}:${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+  const consts = new Map<string, string>();
+  const collect = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isStringLiteralLike(n.initializer)) consts.set(n.name.text, n.initializer.text);
+    ts.forEachChild(n, collect);
+  };
+  collect(file);
+  const named = (node: ts.Node): string => {
+    const out: string[] = [];
+    const walk = (n: ts.Node): void => {
+      if (ts.isIdentifier(n)) out.push(consts.get(n.text) ?? "");
+      ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return out.join(" ");
+  };
   const visit = (n: ts.Node): void => {
     // 부품을 쓰지 못하는 링크 · 전폭 줄도 옛 회색 면 대신 같은 면(`bg-control control-edge`)을 입는다.
     if (ts.isStringLiteralLike(n) && /(?:^| )rounded-/.test(n.text) && /(?:^| )bg-surface-muted(?: |$)/.test(n.text) && /(?:^| )hover:bg-surface-hover(?: |$)/.test(n.text))
@@ -102,7 +118,18 @@ export function inspect(name: string, source: string): Found {
       const tag = o.tagName.getText();
       const className = attribute(o, "className");
       const classes = className ? words(className).split(/\s+/).filter(Boolean) : [];
-      if (tag === "Button" && classes.some((c) => PAINT.test(c))) found.painted.push(at(n));
+      // 띠의 단추(`actionClassName`)도, 파일 위에 이름으로 빼 둔 클래스도 부르는 쪽의 덧칠이다.
+      const action = attribute(o, "actionClassName");
+      const worn = [...(tag === "Button" && className ? [className] : []), ...(action ? [action] : [])];
+      if (worn.some((w) => `${words(w)} ${named(w)}`.split(/\s+/).some((c) => PAINT.test(c)))) found.painted.push(at(n));
+      // 발치가 스스로 세우는 취소(`cancelLabel`)는 보통 크기다. 그 옆에 작은 단추를 두면 확인이 취소보다 작아진다.
+      if (tag === "DialogFooter" && attribute(o, "cancelLabel") && ts.isJsxElement(n)) {
+        const inFooter = (x: Slot[]): ts.JsxOpeningLikeElement[] => x.flatMap((y) => (Array.isArray(y) ? y.flatMap(inFooter) : [y]));
+        for (const b of inFooter(slots(n.children))) {
+          const size = attribute(b, "size");
+          if (size && words(size) === "sm") found.smallConfirms.push(at(b));
+        }
+      }
       // 세로로 쌓는 자리는 위가 먼저다. 부품(ButtonRow · DialogFooter)은 스스로 차례를 세운다.
       const stacked = classes.some((c) => c === "flex-col" || c === "onboarding-frame-col");
       if (/^[a-z]/.test(tag) && !stacked && ts.isJsxElement(n) && primaryFirst(slots(n.children))) found.misplaced.push(at(n));
@@ -158,6 +185,10 @@ describe("단추의 모양과 차례 (ADR-0189 증보 9)", () => {
     expect(workTag).not.toMatch(/box-shadow|border:/);
   });
 
+  it("창 발치의 확인 단추는 취소보다 작지 않다", () => {
+    expect(all.flatMap((f) => f.smallConfirms)).toEqual([]);
+  });
+
   it("검사 자신이 잡는다", () => {
     const row = (a: string, b: string) => inspect("x.tsx", `<div className="flex">${a}${b}</div>`).misplaced.length;
     const primary = "<Button>저장</Button>";
@@ -167,9 +198,13 @@ describe("단추의 모양과 차례 (ADR-0189 증보 9)", () => {
     const [save, copy, ask] = ["<SaveButton />", '<CopyButton variant="default" />', "<ConfirmButton />"] as const;
     expect([row(save, cancel), row(save, ask), row(copy, cancel), row(ask, save), row("<CopyButton />", primary)]).toEqual([1, 1, 1, 0, 0]);
     expect(inspect("x.tsx", '<Button variant="secondary" className="shrink-0 bg-surface shadow-sm">x</Button>').painted).toHaveLength(1);
+    expect(inspect("x.tsx", '<InlineBanner actionClassName="band-surface bg-surface shadow-sm" />').painted).toHaveLength(1);
+    expect(inspect("x.tsx", 'const worn = "shrink-0 bg-surface"; const x = <Button className={cn(worn, off && "opacity-50")}>x</Button>;').painted).toHaveLength(1);
     expect(inspect("x.tsx", '<span className="rounded-sm border border-line px-1 text-meta">x</span>').framedTags).toHaveLength(1);
     expect(inspect("x.tsx", '<span className="rounded-full px-2 text-meta ring-1 ring-line">x</span>').framedTags).toHaveLength(1);
     expect(inspect("x.tsx", '<a className="rounded-md bg-surface-muted px-3 hover:bg-surface-hover">x</a>').handmade).toHaveLength(1);
+    const footer = (button: string) => inspect("x.tsx", `<DialogFooter cancelLabel="취소">{busy ? null : ${button}}</DialogFooter>`).smallConfirms.length;
+    expect([footer('<Button size="sm">지우기</Button>'), footer("<Button>지우기</Button>")]).toEqual([1, 0]);
   });
 
   it("보조 단추의 테두리는 제 면 위 1.9 이상, 어느 면 위에서도 1.7 이상이다 (테마 셋 × 두 모드)", () => {
