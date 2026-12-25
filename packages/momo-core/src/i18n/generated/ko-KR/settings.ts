@@ -2361,16 +2361,117 @@ export const catalog: MessageCatalog = {
       "value": "링크 미리보기 모양"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "부탁할 에이전트: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "부탁하기"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "다시 부탁하기"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "부탁했어요"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "부탁을 보내지 못했어요. 연결을 확인하고 다시 눌러 주세요."
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "앱 아이콘을 바꿨어요"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "후보 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "아이콘 후보"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "투명"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "지금 아이콘"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "어두운 바탕"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "그리는 중"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 그림"
     }
   ],
   "settings.appIcon.failed": [
@@ -2385,10 +2486,85 @@ export const catalog: MessageCatalog = {
       "value": "밝은 바탕"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "내 아이콘 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "만들기"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "여기서는 부탁할 수 없어요"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "그릴 수 있는지 아직 몰라요"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 맡겨요"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "그림을 그려요"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "앱 아이콘 만들기"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "밤하늘"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "답 없이 끝났어요"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "그림을 그릴 에이전트가 없어요"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "그림이 오지 않았어요"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "고칠 점이 있으면 적어요"
     }
   ],
   "settings.appIcon.ring": [
@@ -2403,10 +2579,120 @@ export const catalog: MessageCatalog = {
       "value": "두 색 고리"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "그만하기"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "이 맥에만"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "앱 아이콘"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밤하늘로"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밝은 바탕으로"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어두운 바탕으로"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "고리로"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "두 색 고리로"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "투명으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "앞의 아이콘으로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 되돌렸어요"
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "이 아이콘 쓰기"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "다시 쓰기"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "이 아이콘으로 바꾸기"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "어떤 아이콘인가요"
     }
   ],
   "settings.avatar.change": [

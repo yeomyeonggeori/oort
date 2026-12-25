@@ -119,6 +119,13 @@ describe("teamAiDelegationWait (위임을 기다리는 동안의 진행 줄)", (
     expect(teamAiDelegationWait(search, STAGE_AT + 70_000)).toBeNull();
   });
 
+  it("앱 아이콘(ADR-0240): 그림과 같은 마감이고 답에 한 장짜리 그림 자리를 잡지 않는다(그림이 넷이다)", () => {
+    const icon = run("위임: 팀 Hermes · 앱 아이콘");
+    expect(teamAiDelegationWait(icon, STAGE_AT + 100_000)).toMatchObject({ kind: "app_icon", minutes: 2 });
+    expect(teamAiDelegationWait(icon, STAGE_AT + 120_000)).toBeNull();
+    expect(teamAiDelegatedAnswerOf(answer([{ kind: "app_icon", agent_member_id: HERMES }]), "agent")?.picture).toBe(false);
+  });
+
   it("받은 뒤·머리 낱말·다른 stage·도우미 작업 run이 아닌 run은 기다림이 아니다", () => {
     expect(teamAiDelegationWait(run("위임 결과 수신: 팀 Hermes"), STAGE_AT + 10_000)).toBeNull();
     expect(teamAiDelegationWait(run("위임 중"), STAGE_AT + 10_000)).toBeNull();
