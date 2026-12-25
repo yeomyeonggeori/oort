@@ -1,7 +1,7 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import React, {useEffect, useMemo, useState} from 'react';
 import {StatusBar, StyleSheet, Text, View} from 'react-native';
-import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-context';
 import {bootSpawnPort} from './src/boot/spawnPort';
 import {PrimaryButton} from './src/design/atoms';
 import {OortLoader} from './src/design/brand/OortLoader';
@@ -102,7 +102,8 @@ function AppChrome(): React.JSX.Element {
   }, []);
 
   return (
-    <SafeAreaProvider>
+    // 창에서 이미 읽어 둔 여백으로 첫 장부터 그린다. 주지 않으면 여백을 재는 동안 비어 있어, 어두운 앱을 켤 때마다 네이티브의 밝은 바탕이 번쩍인다(#8126).
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       {/* 상태바 글자는 배경의 반대다 (U2). 값을 「light-content」로 박아 두면
           라이트 스킴에서 종이 위에 흰 글자가 서고, 시계와 배터리가 사라진다. */}
       <StatusBar
