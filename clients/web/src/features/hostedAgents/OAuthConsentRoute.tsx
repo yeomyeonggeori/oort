@@ -644,7 +644,7 @@ function ConsentBody({
           size="sm"
           aria-disabled={!canDecide || undefined}
           aria-busy={approve.isPending || undefined}
-          className={cn(!canDecide && "opacity-50")}
+          className={cn("tap-target", !canDecide && "opacity-50")}
           onClick={() => {
             if (!canDecide || decided.current) return;
             approve.mutate();
@@ -660,7 +660,7 @@ function ConsentBody({
           size="sm"
           aria-disabled={!canDecide || undefined}
           aria-busy={deny.isPending || undefined}
-          className={cn(!canDecide && "opacity-50")}
+          className={cn("tap-target", !canDecide && "opacity-50")}
           onClick={() => {
             if (!canDecide || decided.current) return;
             deny.mutate();

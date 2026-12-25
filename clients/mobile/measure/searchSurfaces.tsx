@@ -268,8 +268,8 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
         : which === 'empty'
           ? '없는말'
           : '루나';
-  const kind: SearchKind =
-    which === 'messages' || which === 'picker' || scopedEmpty || scopedLong ? 'messages' : 'all';
+  const kind: SearchKind | null =
+    which === 'messages' || which === 'picker' || scopedEmpty || scopedLong ? 'messages' : null;
   const phase: SearchPhase =
     which === 'searching'
       ? 'searching'
@@ -296,6 +296,7 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
           directory={DIRECTORY}
           kind={kind}
           onKind={() => {}}
+          onExit={() => {}}
           onSubmit={() => {}}
           inputLabel="measure"
           scope={scope}

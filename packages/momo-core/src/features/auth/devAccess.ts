@@ -488,7 +488,12 @@ export function isDevCredentialCallResult(value: unknown): value is DevCredentia
 }
 
 /** One diagnostic call entry for a developer connection (no args, resolved paths, or secrets). */
-export interface DevCredentialCall { name: string; result: DevCredentialCallResult; calledAtMs: number }
+export interface DevCredentialCall {
+  name: string;
+  result: DevCredentialCallResult;
+  /** 없을 수 있다: 프로젝트로 좁힌 남의 연결이면 서버가 이 칸을 빼고 준다(ADR-0236 불변식 10). 비운 값(null)은 오지 않는다. */
+  calledAtMs?: number;
+}
 export interface ListDevCredentialCallsOptions { signal?: AbortSignal }
 /** Distinguishes a revoked connection's past history from an empty 200 call log (ADR-0216 D25). */
 export type DevCredentialCallsStateKind = "empty" | "active_history" | "revoked_history";
@@ -746,15 +751,16 @@ export function parseRevokeDevCredential(value: unknown): RevokeDevCredentialRes
 const CALL_NAME_FORBIDDEN =
   /[?\r\n]|momo_dev_v\d+\.|bearer\s+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-/** Keeps only `{ name, result, calledAtMs }` and fails closed on query strings, resolved UUID paths, or secret markers. */
+/** Keeps only `{ name, result, calledAtMs? }` and fails closed on query strings, resolved UUID paths, or secret markers. Only a missing time is allowed: a null or malformed one is not. */
 export function parseDevCredentialCall(value: unknown): DevCredentialCall {
   const source = record(value);
   if (source === null) throw new WireShapeError();
-  const name = required(source, "name"), result = str(source, "result"), calledAtMs = requiredNumber(source, "calledAtMs");
-  if (name.trim() === "" || CALL_NAME_FORBIDDEN.test(name) || !isDevCredentialCallResult(result) || !Number.isSafeInteger(calledAtMs) || calledAtMs < 0) {
+  const name = required(source, "name"), result = str(source, "result");
+  const calledAtMs = source.calledAtMs === undefined ? undefined : requiredNumber(source, "calledAtMs");
+  if (name.trim() === "" || CALL_NAME_FORBIDDEN.test(name) || !isDevCredentialCallResult(result) || (calledAtMs !== undefined && (!Number.isSafeInteger(calledAtMs) || calledAtMs < 0))) {
     throw new WireShapeError();
   }
-  return { name, result, calledAtMs };
+  return { name, result, ...(calledAtMs === undefined ? {} : { calledAtMs }) };
 }
 
 /** Preserves server order and same-millisecond distinct calls; enforces OpenAPI `maxItems: 20`. */

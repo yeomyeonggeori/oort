@@ -39,6 +39,10 @@ export interface WorkFlow {
   textVersion: string | null;
   /** 거짓이면 담당이 아직 받지 않았다: 남이 맡겼거나, 받은 뒤 남이 글을 고쳤다. */
   assigneeAccepted: boolean;
+  /** 거짓이면 담당이 프로젝트를 떠났거나 정지 · 게스트다. 쥘 수 있는 것은 담당의 도구뿐이라 아무도 가져가지 못한다. 옛 서버는 말하지 않는다(참). */
+  assigneeAvailable: boolean;
+  /** 담당이 앱에서 이 단계로 옮겼고 그 뒤 쥔 도구가 없다: 손으로 하고 있다. 도구가 쥐었다 놓았으면 아니다. 옛 서버는 말하지 않는다(거짓). */
+  byHand: boolean;
 }
 
 /** 앞 업무 하나. 완료여야만 그것을 기다리는 업무를 시작할 수 있다. */
@@ -60,6 +64,12 @@ export interface WorkItemNow {
   /** 내가 답해야 이어진다: 내가 확인할 줄이거나, 담당인 내가 「다음으로」를 누를 차례다. 승인 요청은 여기에 들지 않고 `dots`에 있다. */
   yourTurn: boolean;
 }
+
+/**
+ * 지금 담당의 코딩 도구가 마지막으로 남긴 한 줄(#8080, ADR-0222 증보 K5 · openapi `WorkItemToolReport`). 사람이 한 말이 아니라 「에이전트 보고」로
+ * 그린다. 언제 남겼는지는 쓴 본인에게만 온다.
+ */
+export interface WorkToolReport { text: string; reportedAtMs: number | null }
 
 export interface WorkItem {
   id: string;
@@ -99,6 +109,8 @@ export interface WorkItem {
   milestoneId?: string | null;
   flow?: WorkFlow;
   now?: WorkItemNow;
+  /** 목록과 하나 읽기에만 온다. 쓰기의 답과 옛 서버에는 없다. */
+  toolReport?: WorkToolReport;
 }
 
 /** 서버가 싣는 넷. 이름표가 든 `workState.ts`를 부르지 않는다: 이 파일은 로그인 화면의 묶음에도 실린다(#8029). */
@@ -138,6 +150,8 @@ function flowFromWire(value: unknown): WorkFlow | undefined {
     blocked: bool(value, "blocked") === true,
     textVersion: str(value, "textVersion") || null,
     assigneeAccepted: bool(value, "assigneeAccepted") !== false,
+    assigneeAvailable: bool(value, "assigneeAvailable") !== false,
+    byHand: bool(value, "byHand") === true,
   };
 }
 
@@ -162,6 +176,11 @@ function nowFromWire(value: unknown): WorkItemNow | undefined {
     waitsForHidden: bool(value, "waitsForHidden") === true,
     yourTurn: bool(value, "yourTurn") === true,
   };
+}
+
+function toolReportFromWire(value: unknown): WorkToolReport | undefined {
+  const text = str(value, "text");
+  return text ? { text, reportedAtMs: num(value, "reportedAtMs") ?? null } : undefined;
 }
 
 /** 한 줄. 모르는 상태 · 필수 칸이 빠진 줄은 null(그 줄만 버린다). */
@@ -201,6 +220,7 @@ export function workItemFromWire(value: unknown): WorkItem | null {
     milestoneId: str(value, "milestoneId"),
     flow: flowFromWire(record(value)?.flow),
     now: nowFromWire(record(value)?.now),
+    toolReport: toolReportFromWire(record(value)?.toolReport),
   };
 }
 

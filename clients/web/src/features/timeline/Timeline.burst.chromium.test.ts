@@ -138,6 +138,8 @@ async function launchBurstHarness(opts: { history?: number } = {}): Promise<{
     ENTER_CONVERSATION_CLASS,
     "h-full",
     "relative",
+    "talk-fill",
+    "leading-relaxed",
     // 따옴표 짝으로 읽는 아래 추출은 주석의 백틱과 어긋나 스크롤러 클래스를 놓친다(h-full · relative 와 같은 까닭). 규칙이
     // `tokens.css` 에서 빠지면 이 후보는 아무것도 만들지 않고, 클래스가 `Timeline.tsx` 에서 빠지면 스크롤러가 받지 않는다(#5638).
     "timeline-scroller",

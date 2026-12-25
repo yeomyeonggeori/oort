@@ -7,7 +7,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, StyleSheet, Text, View} from 'react-native';
 
 import {FailureBanner, LoadingState, Sentence} from '../design/atoms';
-import {PageSheet, usePageSheetClose} from '../design/PageSheet';
+import {PageSheet, usePageSheetClose, usePageSheetHandoff} from '../design/PageSheet';
 import {SheetHeader, type SheetConfirm} from '../design/SheetChrome';
 import {ChoiceRow, GroupCard, ListRow, SheetScroll} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
@@ -185,6 +185,8 @@ function SheetBody({
   const {member, workspaceId} = useSession();
   const client = useQueryClient();
   const slideClose = usePageSheetClose() ?? onClose;
+  // 「에이전트에게 맡기기」는 다른 시트를 연다 — 이 시트가 내려가는 중에 띄우면 iOS 가 거절해 아무것도 안 열린다(`AiSheet` 와 같은 까닭, #5417).
+  const afterDismissed = usePageSheetHandoff();
   const sender = port ?? spawnPort();
 
   const hostsQuery = useWorkHosts(workspaceId);
@@ -536,8 +538,7 @@ function SheetBody({
             <ListRow
               title={AGENT_SUGGEST_LABEL}
               accessory="chevron"
-              closesSheet
-              onPress={onUseAgent}
+              onPress={() => afterDismissed(onUseAgent)}
               testID="ask-mac-use-agent"
             />
           </GroupCard>

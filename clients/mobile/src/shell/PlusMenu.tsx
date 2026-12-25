@@ -24,7 +24,7 @@ import {
   type Palette,
 } from '../design/tokens';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {PLUS_LABEL_KEY, SHELL, shellGeometry, type BarSlots} from './ShellChrome';
+import {PLUS_LABEL_KEY, SHELL, shellGeometry} from './ShellChrome';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
@@ -73,7 +73,7 @@ export const PLUS_MENU = PLUS_MENU_CHROME;
  * 390pt에서 `left = 96`, `right = 58`, `bottom = 92`. 창이 좁아도 양옆 최소 여백
  * (`SAFE_GUTTER` 16) 안에 들어온다.
  */
-export function plusMenuGeometry(windowWidth: number, slots: BarSlots = 3): {
+export function plusMenuGeometry(windowWidth: number, slots = 3): {
   width: number;
   left: number;
   right: number;
@@ -100,8 +100,8 @@ export function PlusMenu({
   onClose,
 }: {
   items: readonly PlusMenuItem[];
-  /** 하단 칸의 수 — + 원의 자리가 함께 움직인다. */
-  slots?: BarSlots;
+  /** 하단 칸의 수(`barSlots`) — + 원의 자리가 함께 움직인다. */
+  slots?: number;
   onClose: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();

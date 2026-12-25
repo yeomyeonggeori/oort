@@ -50,7 +50,6 @@ export const messageKeys = [
   "inbox.detail.noMessages",
   "inbox.detailEmpty.composed",
   "inbox.detailEmpty.server",
-  "inbox.empty.allDetail",
   "inbox.empty.allHeadline",
   "inbox.empty.dmDetail",
   "inbox.empty.dmHeadline",
@@ -63,10 +62,8 @@ export const messageKeys = [
   "inbox.empty.phoneAgentDetail",
   "inbox.empty.phoneAgentHeadline",
   "inbox.empty.phoneMentionDetail",
-  "inbox.empty.phoneTaskHeadline",
   "inbox.empty.replyDetail",
   "inbox.empty.replyHeadline",
-  "inbox.empty.taskDetail",
   "inbox.empty.taskHeadline",
   "inbox.empty.threadComposedDetail",
   "inbox.empty.threadComposedHeadline",
@@ -295,7 +292,6 @@ export const argumentSpecs = {
   "inbox.detail.noMessages": {},
   "inbox.detailEmpty.composed": {},
   "inbox.detailEmpty.server": {},
-  "inbox.empty.allDetail": {},
   "inbox.empty.allHeadline": {},
   "inbox.empty.dmDetail": {},
   "inbox.empty.dmHeadline": {},
@@ -308,10 +304,8 @@ export const argumentSpecs = {
   "inbox.empty.phoneAgentDetail": {},
   "inbox.empty.phoneAgentHeadline": {},
   "inbox.empty.phoneMentionDetail": {},
-  "inbox.empty.phoneTaskHeadline": {},
   "inbox.empty.replyDetail": {},
   "inbox.empty.replyHeadline": {},
-  "inbox.empty.taskDetail": {},
   "inbox.empty.taskHeadline": {},
   "inbox.empty.threadComposedDetail": {},
   "inbox.empty.threadComposedHeadline": {},
@@ -633,7 +627,6 @@ export interface MessageArgs {
   "inbox.detail.noMessages": Record<string, never>;
   "inbox.detailEmpty.composed": Record<string, never>;
   "inbox.detailEmpty.server": Record<string, never>;
-  "inbox.empty.allDetail": Record<string, never>;
   "inbox.empty.allHeadline": Record<string, never>;
   "inbox.empty.dmDetail": Record<string, never>;
   "inbox.empty.dmHeadline": Record<string, never>;
@@ -646,10 +639,8 @@ export interface MessageArgs {
   "inbox.empty.phoneAgentDetail": Record<string, never>;
   "inbox.empty.phoneAgentHeadline": Record<string, never>;
   "inbox.empty.phoneMentionDetail": Record<string, never>;
-  "inbox.empty.phoneTaskHeadline": Record<string, never>;
   "inbox.empty.replyDetail": Record<string, never>;
   "inbox.empty.replyHeadline": Record<string, never>;
-  "inbox.empty.taskDetail": Record<string, never>;
   "inbox.empty.taskHeadline": Record<string, never>;
   "inbox.empty.threadComposedDetail": Record<string, never>;
   "inbox.empty.threadComposedHeadline": Record<string, never>;

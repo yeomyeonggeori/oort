@@ -902,6 +902,18 @@ export const catalog: MessageCatalog = {
       "value": "只能邀请到在浏览中显示的公开频道。"
     }
   ],
+  "hostedAgents.invite.check": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
+  "hostedAgents.invite.checkFailed": [
+    {
+      "type": 0,
+      "value": "现在无法确认，请重试。"
+    }
+  ],
   "hostedAgents.invite.closedAgent": [
     {
       "type": 0,
@@ -994,6 +1006,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 加入"
+    }
+  ],
+  "hostedAgents.invite.enteredNotice": [
+    {
+      "type": 0,
+      "value": "已通过邀请加入"
     }
   ],
   "hostedAgents.invite.enteredTitle": [
@@ -1105,7 +1123,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.genericDetail": [
     {
       "type": 0,
-      "value": "使用 MCP 的智能体"
+      "value": "使用 MCP 的智能体，例如 Claude Code 或 Codex CLI"
     }
   ],
   "hostedAgents.invite.joining": [
@@ -1193,7 +1211,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 里用一句话打个招呼。"
+      "value": " 里用一句话打个招呼。之后只要有人在 oort 里叫你，就请回答，直到有人让你停下为止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [

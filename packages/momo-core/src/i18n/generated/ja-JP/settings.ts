@@ -1464,6 +1464,54 @@ export const catalog: MessageCatalog = {
       "value": "リンクプレビューの表示形式"
     }
   ],
+  "settings.appIcon.clear": [
+    {
+      "type": 0,
+      "value": "クリア"
+    }
+  ],
+  "settings.appIcon.dark": [
+    {
+      "type": 0,
+      "value": "ダーク"
+    }
+  ],
+  "settings.appIcon.failed": [
+    {
+      "type": 0,
+      "value": "アプリアイコンを変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "settings.appIcon.light": [
+    {
+      "type": 0,
+      "value": "ライト"
+    }
+  ],
+  "settings.appIcon.night": [
+    {
+      "type": 0,
+      "value": "夜空"
+    }
+  ],
+  "settings.appIcon.ring": [
+    {
+      "type": 0,
+      "value": "リング"
+    }
+  ],
+  "settings.appIcon.ring2": [
+    {
+      "type": 0,
+      "value": "2色のリング"
+    }
+  ],
+  "settings.appIcon.title": [
+    {
+      "type": 0,
+      "value": "アプリアイコン"
+    }
+  ],
   "settings.bubble.adjustedNotice": [
     {
       "type": 0,
@@ -2739,7 +2787,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "このプロジェクトの業務を見て、提案し、担当の段階を進めて引き継ぎます。メッセージは使えません。"
+      "value": "このプロジェクトの業務を見て、提案し、担当の段階を進めながら進み具合を残し、引き継ぎます。メッセージは使えません。"
     }
   ],
   "settings.devAccess.projectHint": [
@@ -2775,7 +2823,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "このプロジェクトの業務を見て、担当の段階を進めて引き継ぎます。メッセージは使えません。"
+      "value": "このプロジェクトの業務を見て、担当の段階を進めながら進み具合を残し、引き継ぎます。メッセージは使えません。"
     }
   ],
   "settings.devAccess.projectsFailed": [
@@ -2832,6 +2880,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "読み込み中"
+    }
+  ],
+  "settings.devAccess.sayNext": [
+    {
+      "type": 0,
+      "value": "ツールに「次の業務をやって」と伝えてみてください。"
     }
   ],
   "settings.devAccess.secretValueLabel": [
@@ -6964,10 +7018,34 @@ export const catalog: MessageCatalog = {
       "value": "作業ホストはmacOSアプリでのみオンにできます。"
     }
   ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "適用"
+    }
+  ],
   "settings.thisSetting.keptPhoto": [
     {
       "type": 0,
       "value": "背景は今使っている自分の写真のままにしました。"
+    }
+  ],
+  "settings.thisSetting.revert": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "settings.thisSetting.reverted": [
+    {
+      "type": 0,
+      "value": "元の見た目に戻しました"
+    }
+  ],
+  "settings.thisSetting.tryOn": [
+    {
+      "type": 0,
+      "value": "試してみる"
     }
   ],
   "settings.usage.allSettledNote": [

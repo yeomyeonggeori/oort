@@ -146,13 +146,25 @@ name: 00-login
 
 - extendedWaitUntil:
     visible:
-      id: "sidebar-list"
+      id: "home-list|sidebar-list"
     timeout: 60000
 
 # Signed in AND the workspace actually arrived: the channel the rest of the lane
 # works in is present, and the tab bar the rest of the lane navigates by is up.
-- assertVisible:
-    id: "sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+# The home puts channels in its second pane (#8126); an older server still draws
+# the single list.
+- runFlow:
+    when:
+      visible:
+        id: "home-pane-title-rooms"
+    commands:
+      - tapOn:
+          id: "home-pane-title-rooms"
+- scrollUntilVisible:
+    element:
+      id: "home-row-${GENERAL_CHANNEL_ID}|sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+    direction: DOWN
+    timeout: 60000
 - assertVisible:
     id: "tab-home"
 - assertVisible:

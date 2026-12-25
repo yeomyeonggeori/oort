@@ -3,6 +3,7 @@ import {
   snippetSegments,
   trailsWithEllipsis,
 } from '@momo/core/features/search/searchModel';
+import type {BrowseChannel} from '@momo/core/features/channels/browse';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import type {Channel, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import React from 'react';
@@ -31,6 +32,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
   FEED_ROW,
   font,
+  HOME_PANE,
   line,
   radius,
   SAFE_GUTTER,
@@ -73,47 +75,33 @@ export function splitScopeChipTemplate(
   };
 }
 
+/** 거르는 칩 다섯. 고른 것을 다시 누르면 풀린다. */
 export function KindChips({
   kind,
   onKind,
   labels,
   groupLabel,
-  resetLabel,
-  resetAccessibilityLabel,
-  onReset,
 }: {
-  kind: SearchKind;
-  onKind: (next: SearchKind) => void;
+  kind: SearchKind | null;
+  onKind: (next: SearchKind | null) => void;
   labels: Readonly<Record<SearchKind, string>>;
   groupLabel: string;
-  resetLabel?: string;
-  resetAccessibilityLabel?: string;
-  /** 좁히기 칩이나 고른 대화가 하나라도 켜졌을 때만 넘긴다. 줄 오른쪽 끝에 「초기화」 글 칩이 선다(C1 ① · #7544). */
-  onReset?: () => void;
 }): React.JSX.Element {
+  const styles = useStyles(buildStyles);
   return (
     <FeedChipRow
       scrollable
-      trailing={
-        onReset && resetLabel ? (
-          <FeedChip
-            label={resetLabel}
-            accessibilityRole="button"
-            accessibilityLabel={resetAccessibilityLabel ?? resetLabel}
-            onPress={onReset}
-            testID="search-reset-filters"
-          />
-        ) : undefined
-      }
+      accessibilityRole="none"
       accessibilityLabel={groupLabel}
+      contentStyle={styles.chipsEdge}
       testID="search-kinds">
       {SEARCH_KINDS.map(candidate => (
         <FeedChip
           key={candidate}
           label={labels[candidate]}
           selected={candidate === kind}
-          accessibilityRole="tab"
-          onPress={() => onKind(candidate)}
+          accessibilityRole="button"
+          onPress={() => onKind(candidate === kind ? null : candidate)}
           testID={`search-kind-${candidate}`}
         />
       ))}
@@ -326,6 +314,51 @@ export function ChannelRow({
       onPress={onPress}
       testID={testID ?? `search-channel-${id}`}
     />
+  );
+}
+
+/** 결과 아래의 「참여하지 않은 공개 채널」. 누르면 그 이름으로 채널 둘러보기가 열린다. */
+export function NotJoinedChannels({
+  channels,
+  onMore,
+  onOpen,
+}: {
+  channels: readonly BrowseChannel[];
+  onMore?: () => void;
+  onOpen: (channel: BrowseChannel) => void;
+}): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
+  if (channels.length === 0) return null;
+  const title = formatMessage('channels.browse.paletteGroup');
+  return (
+    <View testID="search-not-joined">
+      <GroupHeader
+        title={title}
+        moreLabel={formatMessage('search.group.more')}
+        moreAccessibilityLabel={formatMessage('search.group.moreLabel', {group: title})}
+        onMore={onMore}
+        testID="search-head-not-joined"
+      />
+      <FeedWell>
+        {channels.map(channel => {
+          const members = formatMessage('channels.browse.memberCount', {count: channel.memberCount});
+          return (
+            <FeedListRow
+              key={channel.id}
+              lead={{kind: 'channel', isPrivate: false}}
+              title={channel.name}
+              // 갈 곳의 꺾쇠는 둘째 줄의 오른쪽 끝에 선다. 둘째 줄이 없으면 이름 아래 왼쪽으로 떨어진다.
+              preview={members}
+              chevron
+              accessibilityLabel={`${channel.name}, ${members}`}
+              accessibilityHint={formatMessage('channels.browse.homeRowHint')}
+              onPress={() => onOpen(channel)}
+              testID={`search-not-joined-${channel.id}`}
+            />
+          );
+        })}
+      </FeedWell>
+    </View>
   );
 }
 
@@ -819,8 +852,14 @@ export function SearchEmptyState({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    // 칩의 왼쪽 끝은 머리의 입력칸 · 아래 줄의 얼굴과 한 줄이다.
+    chipsEdge: {
+      paddingHorizontal: FEED_ROW.padX,
+      paddingTop: HOME_PANE.kindsTop,
+    },
     scopeRow: {
       paddingTop: space.xs,
+      paddingHorizontal: FEED_ROW.padX,
     },
     scopeRowWrap: {
       flexWrap: 'wrap',

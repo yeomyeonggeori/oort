@@ -176,6 +176,8 @@ import type { ReactionChip } from "@momo/core/features/timeline/reactions";
 import { OnboardingGuideGallery } from "@/features/onboarding/guide/OnboardingGuideGallery";
 // 업무 부품의 견본(#8146)은 이 파일에 있다: WorkStateMark · Picker · PickerList · GroupHead · ProgressBar.
 import { WorkPartsGallery } from "@/features/workItems/fixtures/WorkPartsGallery";
+// v0.1.52의 부품: 대화의 유리 머리 · 입력칸 · 접히는 제안 카드, 인박스에 온 업무와 들어온 에이전트의 줄, 화면 위 띠(#8126).
+import { TalkAndInboxGallery } from "@/features/inbox/fixtures/TalkAndInboxGallery";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import "./gallery-preview.css";
 
@@ -253,6 +255,7 @@ const MOTION_VOCABULARY = [
   "press-instant-fill",
   "scrim-press",
   "plugin-marketplace-row",
+  "channel-head",
   "row-wash",
   "underline-tab-hint",
   "motion-instant",
@@ -2071,6 +2074,15 @@ function GalleryBody() {
                   {name}
                 </button>
               </figure>
+            ) : name === "channel-head" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <div className="channel-head">
+                  <Button type="button" variant="ghost" className="head-control">
+                    {name}
+                  </Button>
+                </div>
+              </figure>
             ) : (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">
                 <figcaption className="text-meta text-ink-muted">{name}</figcaption>
@@ -2091,6 +2103,7 @@ function GalleryBody() {
       <UnderlineTabsGallery />
       <AdminComponentsGallery />
       <NewPartsGallery />
+      <TalkAndInboxGallery />
       <CalendarGallery />
 
       <FloatingSurfaceGallery />

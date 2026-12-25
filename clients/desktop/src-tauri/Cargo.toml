@@ -118,10 +118,11 @@ objc2 = "0.6"
 # The menu-bar icon's bar-look read and watch (#5358, `src/tray.rs`): the status item button's
 # `effectiveAppearance` (NSAppearance, NSStatusItem, NSStatusBarButton) and a key-value observer on it
 # (NSKeyValueObserving, NSDictionary, NSArray). NSUserDefaults is the app's own scrollbar default
-# (#8119, `src/overlay_scrollbars.rs`). Feature flags only: no crate is added and Cargo.lock does
-# not change (the build and the tests run with --locked).
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSGeometry", "NSArray", "NSDictionary", "NSKeyValueObserving", "NSUserDefaults", "objc2-core-foundation"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSResponder", "NSButton", "NSControl", "NSView", "NSScrollView", "NSTextView", "NSText", "NSClipView", "NSGraphics", "NSAppearance", "NSStatusItem", "NSStatusBarButton", "objc2-core-foundation"] }
+# (#8119, `src/overlay_scrollbars.rs`). NSData and NSImage are the chosen app icon (#8158,
+# `src/app_icon.rs`). Feature flags only: no crate is added and Cargo.lock does not change (the build and
+# the tests run with --locked).
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSGeometry", "NSData", "NSArray", "NSDictionary", "NSKeyValueObserving", "NSUserDefaults", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSResponder", "NSButton", "NSControl", "NSView", "NSScrollView", "NSTextView", "NSText", "NSClipView", "NSGraphics", "NSAppearance", "NSStatusItem", "NSStatusBarButton", "NSImage", "objc2-core-foundation"] }
 p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 unicode-normalization = "0.1"
 

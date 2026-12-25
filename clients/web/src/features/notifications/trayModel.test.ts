@@ -69,7 +69,7 @@ function build(
     unread: over.unread ?? 0,
     compose: over.compose ?? true,
     readAll: over.readAll ?? false,
-    left: over.left ?? { approvals: 0, panes: 0 },
+    left: over.left ?? { approvals: 0, panes: 0, arrivals: 0 },
     items,
     copy,
     rowIds: createRowIds(),
@@ -81,7 +81,7 @@ describe("메뉴 막대 상태 (#5193)", () => {
     const sent = build([blockedRun, workingSession], {
       unread: 3,
       readAll: true,
-      left: { approvals: 2, panes: 0 },
+      left: { approvals: 2, panes: 0, arrivals: 0 },
     }).status;
     expect(sent).toEqual(JSON.parse(shell("tests/fixtures/tray_status.json")));
   });
@@ -119,7 +119,7 @@ describe("메뉴 막대 상태 (#5193)", () => {
         unread: 0,
         compose: true,
         readAll: false,
-        left: { approvals: 0, panes: 0 },
+        left: { approvals: 0, panes: 0, arrivals: 0 },
         items,
         copy,
         rowIds: ids,
@@ -155,7 +155,7 @@ describe("메뉴 막대 상태 (#5193)", () => {
   });
 
   it("「모두 읽음 처리」의 켜짐과 남은 일 줄은 그대로 가고, 남은 게 없으면 줄이 없다 (#5195)", () => {
-    expect(build([], { readAll: true, left: { approvals: 2, panes: 0 } }).status).toMatchObject({
+    expect(build([], { readAll: true, left: { approvals: 2, panes: 0, arrivals: 0 } }).status).toMatchObject({
       readAll: true,
       remaining: "2 approvals are still waiting",
     });
@@ -181,16 +181,21 @@ describe("메뉴 막대 상태 (#5193)", () => {
         }).formatMessage
       ).remaining;
     const ko = await make("ko-KR");
-    expect(ko({ approvals: 3, panes: 0 })).toBe("승인 3건은 남아 있어요");
-    expect(ko({ approvals: 0, panes: 2 })).toBe("응답 필요 2칸은 남아 있어요");
-    expect(ko({ approvals: 1, panes: 2 })).toBe("승인 1건, 응답 필요 2칸은 남아 있어요");
-    expect(ko({ approvals: 0, panes: 0 })).toBeNull();
+    expect(ko({ approvals: 3, panes: 0, arrivals: 0 })).toBe("승인 3건은 남아 있어요");
+    expect(ko({ approvals: 0, panes: 2, arrivals: 0 })).toBe("응답 필요 2칸은 남아 있어요");
+    expect(ko({ approvals: 1, panes: 2, arrivals: 0 })).toBe("승인 1건, 응답 필요 2칸은 남아 있어요");
+    // 온 업무만 남아도 메뉴 막대의 점은 켜진다. 그 까닭을 말하고, 승인이나 칸이 남아 있으면 지금 문장 그대로다(#8202).
+    expect(ko({ approvals: 0, panes: 0, arrivals: 3 })).toBe("처리할 일 3건은 남아 있어요");
+    expect(ko({ approvals: 1, panes: 0, arrivals: 3 })).toBe("승인 1건은 남아 있어요");
+    expect(ko({ approvals: 0, panes: 2, arrivals: 3 })).toBe("응답 필요 2칸은 남아 있어요");
+    expect(ko({ approvals: 0, panes: 0, arrivals: 0 })).toBeNull();
     const en = await make("en-US");
-    expect(en({ approvals: 1, panes: 0 })).toBe("1 approval is still waiting for you");
-    expect(en({ approvals: 2, panes: 0 })).toBe("2 approvals are still waiting for you");
-    expect(en({ approvals: 0, panes: 1 })).toBe("1 pane is still waiting for you");
-    expect(en({ approvals: 2, panes: 1 })).toBe("2 approvals and 1 pane are still waiting for you");
-    expect(en({ approvals: 0, panes: 0 })).toBeNull();
+    expect(en({ approvals: 1, panes: 0, arrivals: 0 })).toBe("1 approval is still waiting for you");
+    expect(en({ approvals: 2, panes: 0, arrivals: 0 })).toBe("2 approvals are still waiting for you");
+    expect(en({ approvals: 0, panes: 1, arrivals: 0 })).toBe("1 pane is still waiting for you");
+    expect(en({ approvals: 2, panes: 1, arrivals: 0 })).toBe("2 approvals and 1 pane are still waiting for you");
+    expect(en({ approvals: 0, panes: 0, arrivals: 1 })).toBe("1 to-do is still waiting for you");
+    expect(en({ approvals: 0, panes: 0, arrivals: 0 })).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ import {PageSheet} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
 import {SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {BUTTON, font, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {BUTTON, font, homeLook, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {APP_STORE_URL, TESTFLIGHT_URL, type AppUpdateOffer} from './feed';
 
@@ -139,7 +139,8 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.surface,
       boxShadow: color.elevationRest,
     },
-    bannerFlush: {marginHorizontal: 0},
+    // 홈에서는 위의 카드들과 같은 면이다. 설정은 묶음 카드의 면을 따른다.
+    bannerFlush: {marginHorizontal: 0, backgroundColor: homeLook(color).lift},
     icon: {width: BUTTON.smallHeight, height: BUTTON.smallHeight, borderRadius: radius.badge},
     title: {flex: 1, fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text},
     header: {position: 'absolute', top: 0, left: 0, right: 0},

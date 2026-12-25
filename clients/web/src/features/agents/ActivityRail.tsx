@@ -330,6 +330,8 @@ export function ActivityRailView({
       className={cn(RAIL_SHELL_CLASS, "focus-visible:focus-ring")}
       data-testid="composer-working"
       data-state={children != null ? "asking" : rail === null ? "idle" : "active"}
+      // 빈 칸은 자리만 잡는다: 넓은 창에서 대화가 그 뒤로 보인다(`composer-dock`).
+      data-dock-bare={children == null && rail === null ? "" : undefined}
       data-live={live ? "" : undefined}
     >
       {children ??
@@ -369,7 +371,7 @@ function AskAgent({
   if (rail === null) return <span className={box}>{face}</span>;
   return (
     <RailAgentsPopover rail={rail} directory={directory} channelId={channelId}>
-      <Button type="button" variant="ghost" data-testid="composer-ask-agent" className={cn(box, "justify-start rounded-sm px-0")}>
+      <Button type="button" variant="ghost" data-narrow-face="" data-testid="composer-ask-agent" className={cn(box, "justify-start rounded-sm px-0")}>
         {face}
       </Button>
     </RailAgentsPopover>

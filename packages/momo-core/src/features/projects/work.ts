@@ -17,7 +17,9 @@ export function confirmsNow(item: WorkItem, me: string): boolean {
 
 /**
  * 지금 어떤가. 앞 업무를 기다리는 것(`flow.blocked`)은 막힘이 아니라 기다림이고, 막힘은 사람이 풀기 전에는 저절로 풀리지 않는 것이다.
- * 한 단계를 지났지만 아무도 쥐지 않은 업무는 서버의 상태가 진행 중이어도 「하고 있음」이 아니다. `approvalRequested`는 「내가 볼 수 있는 승인 요청이 걸려 있다」이지 「내가 답할 차례」가 아니다(서버 `activity`).
+ * 한 단계를 지났지만 아무도 쥐지 않은 업무는 서버의 상태가 진행 중이어도 「하고 있음」이 아니다. 담당이 손으로 하고 있을 때만 그렇고, 그것은
+ * 서버가 정한다(`flow.byHand`): 도구가 쥐었다 놓은 것은 단계 줄로 가릴 수 없다. 담당이 프로젝트에서 빠지면 누구의 도구도 쥐지 못해(ADR-0236 D8)
+ * 막힘이다. `approvalRequested`는 「내가 볼 수 있는 승인 요청이 걸려 있다」이지 「내가 답할 차례」가 아니다(서버 `activity`).
  * 답할 차례는 담당에게만 있다: 남의 업무의 요청은 기다림이다.
  */
 export function workStateOf(item: WorkItem, me: string): WorkState {
@@ -29,16 +31,38 @@ export function workStateOf(item: WorkItem, me: string): WorkState {
     if (flow.halt !== null) return "blocked";
   }
   if (item.dots.approvalRequested) return mine(item, me) ? "needsReply" : "waiting";
-  if (flow !== undefined) return flow.held || item.dots.inProgress ? "doing" : flow.blocked ? "waiting" : "ready";
+  if (flow !== undefined) {
+    if (flow.held || item.dots.inProgress) return "doing";
+    if (assigneeGone(item)) return "blocked";
+    return flow.blocked ? "waiting" : flow.byHand ? "doing" : "ready";
+  }
   if (item.dots.inProgress || item.status === "inProgress") return "doing";
   return item.doerMemberId === null ? "ready" : "waiting";
 }
 
+/** 담당이 지금 프로젝트에 없다. 제안은 업무로 세지 않아 막혔다고도 하지 않는다. */
+export const assigneeGone = (item: WorkItem) => item.proposal !== true && item.flow?.assigneeAvailable === false;
+
 const mine = (item: WorkItem, me: string) => item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, me);
+
+/**
+ * 담당을 막 바꾼 줄. 단계의 두 사실(`byHand` · `assigneeAvailable`)은 앞 담당의 것이라, 서버의 답이 올 때까지 새 담당의 말로 하지 않는다.
+ */
+export const withAssignee = (item: WorkItem, assigneeMemberId: string): WorkItem =>
+  (item.assigneeMemberId !== null && uuidEq(item.assigneeMemberId, assigneeMemberId)
+    ? item
+    : { ...item, assigneeMemberId, flow: item.flow && { ...item.flow, byHand: false, assigneeAvailable: true } });
 
 /** 남이 맡겼거나 받은 뒤 남이 글을 고쳐서, 내가 받아야 하는 업무(ADR-0236 D8). 글의 판을 모르면 받을 수 없어 묻지 않는다. */
 export const awaitsTaking = (item: WorkItem, me: string) =>
   item.proposal !== true && item.status !== "done" && item.status !== "cancelled" && mine(item, me) && item.flow?.assigneeAccepted === false && item.flow.textVersion !== null;
+
+/** 화면에 보인 글의 판: 업무 번호 → 그때의 판. 받기는 여기 적힌 글만 받는다(ADR-0236 D8). */
+export type ReadWords = ReadonlyMap<number, string | null>;
+export const readWords = (items: readonly WorkItem[]): ReadWords => new Map(items.map((i) => [i.number, i.flow?.textVersion ?? null]));
+/** 보인 뒤에 글이 바뀐 업무. 실시간으로 새 글이 와도 사람이 그것을 읽었다고 치지 않는다. */
+export const changedSince = (read: ReadWords, items: readonly WorkItem[]): WorkItem[] =>
+  items.filter((i) => read.has(i.number) && read.get(i.number) !== (i.flow?.textVersion ?? null));
 
 /**
  * 남에게 맡긴 업무를 그 사람이 아직 받지 않았나. 맡긴 사람은 이것으로 기다릴지 다른 사람에게 맡길지 정한다. 누가 맡겼는지는 서버가 주지
@@ -83,6 +107,16 @@ export function countWork(items: readonly WorkItem[], me: string): { needsReply:
   return { needsReply: of("needsReply"), doing: of("doing"), ...(knowsFlow(work) ? { blocked: of("blocked") } : {}) };
 }
 
+/**
+ * 이 단계의 맡는 쪽을 바꾸면 멈추는 업무의 수. 서버는 그 단계에서 누가 쥔 것을 놓되, 그 업무만의 맡는 쪽을 따로 정해 둔 것은 두고 간다. 그 표시는
+ * 단계 줄에만 있어서, 읽지 못한 업무가 하나라도 있으면 수를 모르는 것(null)이다.
+ */
+export function stoppedByStageChange(items: readonly WorkItem[] | undefined, stageId: string, steps: StepsByNumber): number | null {
+  if (items === undefined) return null;
+  const held = items.filter((i) => i.proposal !== true && i.flow?.held === true && i.flow.stageId !== null && uuidEq(i.flow.stageId, stageId));
+  return held.every((i) => steps.has(i.number)) ? held.filter((i) => !steps.get(i.number)!.choices.has(stageId.toLowerCase())).length : null;
+}
+
 /** 첫 화면의 「결정 대기」에 서나: 내가 답해야 이어지거나, 남이 맡겨서 내가 받아야 한다. */
 export const waitsForMe = (item: WorkItem, me: string) => workStateOf(item, me) === "needsReply" || awaitsTaking(item, me);
 
@@ -91,6 +125,31 @@ export function decisionsOf(items: readonly WorkItem[], me: string): WorkItem[] 
   const asked = sortWork(splitProposals(items).work.filter((i) => waitsForMe(i, me)), me);
   const replies = (i: WorkItem) => workStateOf(i, me) === "needsReply";
   return [...asked.filter(replies), ...asked.filter((i) => !replies(i))];
+}
+
+/** 「내 업무」의 세 묶음(폰, 확정 시안 B). 이 차례로 서고, 빈 묶음은 서지 않는다. */
+export const MY_WORK_GROUPS = ["needsReply", "doing", "waiting"] as const;
+export type MyWorkGroup = (typeof MY_WORK_GROUPS)[number];
+
+/**
+ * 내 업무 한 줄의 묶음. 끝난 것과 받지 않은 제안은 업무로 세지 않아 null이다.
+ *
+ * **내가 답할 차례인지는 서버의 `now.yourTurn`을 따른다.** `workStateOf`는 프로젝트를 보관했는지 몰라서, 거기서 내 확인을 기다리던 업무를
+ * 「응답 필요」로 센다(답할 길은 없다). 승인 요청만은 서버가 `yourTurn`에 넣지 않고 `activity`로 주므로 그것까지 더한다. `now`를 모르는 옛 서버
+ * (`view=mine`으로 물러난 목록)에서는 `workStateOf`의 판정 그대로다. 답할 것도 하는 중도 아니면 기다림이다: 어느 업무도 빠지지 않는다.
+ */
+export function myWorkGroupOf(item: WorkItem, me: string): MyWorkGroup | null {
+  const state = workStateOf(item, me);
+  if (state === "done" || item.proposal === true) return null;
+  const { flow, now } = item;
+  const byApproval = !flow?.reviewerMemberId && flow?.halt == null && item.dots.approvalRequested;
+  if (now === undefined ? state === "needsReply" : now.yourTurn || (state === "needsReply" && byApproval)) return "needsReply";
+  return state === "doing" ? "doing" : "waiting";
+}
+
+export function groupMyWork(items: readonly WorkItem[], me: string): { key: MyWorkGroup; items: WorkItem[] }[] {
+  const sorted = sortWork(items, me);
+  return MY_WORK_GROUPS.map((key) => ({ key, items: sorted.filter((i) => myWorkGroupOf(i, me) === key) })).filter((g) => g.items.length > 0);
 }
 
 /** 덩어리마다 전체와 끝난 수. 받은 업무만 세고 취소한 것은 세지 않는다. 열쇠는 소문자 ID이고 덩어리가 없으면 `""`다. */

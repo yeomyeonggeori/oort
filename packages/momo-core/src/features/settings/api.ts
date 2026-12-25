@@ -580,6 +580,8 @@ export interface WorkspaceIdentity {
   subscriptionAgentsEnabled: boolean;
   /** 미리 승인한 에이전트 초대를 이 서버가 받는가(ADR-0162 증보 18). 참으로 명시된 때만 켬이다. */
   agentInvitesEnabled?: boolean;
+  /** 이 서버가 앱이 꺼진 횟수를 받는가(ADR-0238 증보 1). 참으로 명시된 때만 켬이고, 칸이 없는 옛 서버는 받지 않음이다. */
+  appRunsEnabled?: boolean;
   /**
    * Member-readable projection of `workspace.settings.default_appearance`
    * (ADR-0174 증보 2026-11-30 W2, #6656). Omitted when unset or empty.
@@ -613,6 +615,7 @@ export async function fetchWorkspace(
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
     agentInvitesEnabled?: unknown;
+    appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
@@ -626,6 +629,8 @@ export async function fetchWorkspace(
   };
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
+  if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
+  else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
   else delete normalized.defaultAppearance;
   return normalized;
@@ -654,6 +659,7 @@ export async function renameWorkspace(
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
     agentInvitesEnabled?: unknown;
+    appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
@@ -667,6 +673,8 @@ export async function renameWorkspace(
   };
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
+  if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
+  else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
   else delete normalized.defaultAppearance;
   return normalized;

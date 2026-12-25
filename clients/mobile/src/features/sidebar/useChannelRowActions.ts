@@ -7,6 +7,7 @@ import {
   setChannelNotificationPref,
   uuidEq,
   type Channel,
+  type MembershipRole,
 } from '@momo/core/lib/api';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {
@@ -135,8 +136,10 @@ export type RowActionsOpenGesture = 'longPress' | 'tap';
 export interface ChannelLeaveStep {
   pending: boolean;
   error: string | null;
-  /** 그 채널이 둘러보기에 보이는가. 보이면 나간 뒤 스스로 다시 들어온다. */
+  /** 그 채널이 둘러보기에 보이는가. */
   browseListed?: boolean;
+  /** 나가는 사람의 역할. 둘러보기를 여는 사람만 나간 뒤 스스로 다시 들어온다(코어 `channelLeaveConfirmBodyKey`). */
+  selfRole?: MembershipRole;
 }
 
 export interface ChannelRowActions {
@@ -653,7 +656,7 @@ export function useChannelRowActions(
     copied,
     isPending,
     error,
-    leave: {pending: leavePending, error: leaveError, browseListed: active?.channel.browseListed},
+    leave: {pending: leavePending, error: leaveError, browseListed: active?.channel.browseListed, selfRole: active?.selfRole},
     dmLeave:
       dmLeave === null
         ? null

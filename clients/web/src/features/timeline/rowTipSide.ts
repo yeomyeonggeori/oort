@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { closestToolbarScrollContainer } from "./hoverToolbarModel";
+import { openBox } from "./talkInsets";
 
 // =============================================================================
 // 대화 줄 안 단추의 툴팁 방향 (#5980): 「다른 반응 고르기」 · 파일 카드의 내려받기 · PDF 열기.
@@ -23,7 +24,7 @@ export const ROW_TIP_ROOM = 34;
 export function rowTipSide(trigger: HTMLElement): RowTipSide {
   const scroller = closestToolbarScrollContainer(trigger);
   if (scroller === null) return "top";
-  const room = trigger.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  const room = trigger.getBoundingClientRect().top - openBox(scroller).top;
   return room < ROW_TIP_ROOM ? "bottom" : "top";
 }
 

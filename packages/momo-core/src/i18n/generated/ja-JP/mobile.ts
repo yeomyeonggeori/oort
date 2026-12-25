@@ -32,6 +32,30 @@ export const catalog: MessageCatalog = {
       "value": "写真に保存"
     }
   ],
+  "mobile.convSearch.authorSelf": [
+    {
+      "type": 0,
+      "value": "自分"
+    }
+  ],
+  "mobile.convSearch.barList": [
+    {
+      "type": 0,
+      "value": "結果一覧"
+    }
+  ],
+  "mobile.convSearch.barNewer": [
+    {
+      "type": 0,
+      "value": "次の結果"
+    }
+  ],
+  "mobile.convSearch.barOlder": [
+    {
+      "type": 0,
+      "value": "前の結果"
+    }
+  ],
   "mobile.convSearch.cancel": [
     {
       "type": 0,
@@ -66,10 +90,50 @@ export const catalog: MessageCatalog = {
       "value": "条件をクリア"
     }
   ],
+  "mobile.convSearch.clearInput": [
+    {
+      "type": 0,
+      "value": "入力を消去"
+    }
+  ],
+  "mobile.convSearch.close": [
+    {
+      "type": 0,
+      "value": "検索を閉じる"
+    }
+  ],
   "mobile.convSearch.continueSearch": [
     {
       "type": 0,
       "value": "さらに検索"
+    }
+  ],
+  "mobile.convSearch.countSpoken": [
+    {
+      "type": 0,
+      "value": "検索結果"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.convSearch.countSpokenMore": [
+    {
+      "type": 0,
+      "value": "検索結果"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件以上"
     }
   ],
   "mobile.convSearch.datePickerClear": [
@@ -150,24 +214,10 @@ export const catalog: MessageCatalog = {
       "value": "期間を選択"
     }
   ],
-  "mobile.convSearch.emptyFilterGuide": [
+  "mobile.convSearch.errorHeadline": [
     {
       "type": 0,
-      "value": "条件（"
-    },
-    {
-      "type": 1,
-      "value": "filters"
-    },
-    {
-      "type": 0,
-      "value": "）に一致する結果はありません。"
-    }
-  ],
-  "mobile.convSearch.emptyQueryGuide": [
-    {
-      "type": 0,
-      "value": "別の言葉で探してみてください。"
+      "value": "検索できませんでした"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -176,36 +226,28 @@ export const catalog: MessageCatalog = {
       "value": "日付で絞り込む"
     }
   ],
-  "mobile.convSearch.filterDateActive": [
-    {
-      "type": 0,
-      "value": "日付："
-    },
-    {
-      "type": 1,
-      "value": "date"
-    }
-  ],
   "mobile.convSearch.filterPerson": [
     {
       "type": 0,
       "value": "送信者で絞り込む"
     }
   ],
-  "mobile.convSearch.filterPersonActive": [
-    {
-      "type": 0,
-      "value": "送信者："
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "mobile.convSearch.noMatches": [
     {
       "type": 0,
       "value": "結果なし"
+    }
+  ],
+  "mobile.convSearch.offline": [
+    {
+      "type": 0,
+      "value": "オフラインです"
+    }
+  ],
+  "mobile.convSearch.open": [
+    {
+      "type": 0,
+      "value": "会話を検索"
     }
   ],
   "mobile.convSearch.personPickerAll": [
@@ -232,28 +274,28 @@ export const catalog: MessageCatalog = {
       "value": "送信者で絞り込む"
     }
   ],
-  "mobile.convSearch.position": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderChannel": [
     {
       "type": 0,
-      "value": " / "
-    },
-    {
-      "type": 1,
-      "value": "total"
+      "value": "このチャンネルを検索"
     }
   ],
-  "mobile.convSearch.positionMore": [
-    {
-      "type": 1,
-      "value": "index"
-    },
+  "mobile.convSearch.placeholderDm": [
     {
       "type": 0,
-      "value": " / "
+      "value": "この会話を検索"
+    }
+  ],
+  "mobile.convSearch.placeholderTerm": [
+    {
+      "type": 0,
+      "value": "検索する言葉"
+    }
+  ],
+  "mobile.convSearch.positionSpoken": [
+    {
+      "type": 0,
+      "value": "検索結果"
     },
     {
       "type": 1,
@@ -261,13 +303,81 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "+"
+      "value": "件中"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "件目"
+    }
+  ],
+  "mobile.convSearch.positionSpokenMore": [
+    {
+      "type": 0,
+      "value": "検索結果"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "件以上中"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": "件目"
+    }
+  ],
+  "mobile.convSearch.recentRow": [
+    {
+      "type": 0,
+      "value": "もう一度検索："
+    },
+    {
+      "type": 1,
+      "value": "query"
+    }
+  ],
+  "mobile.convSearch.resultLabel": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": "のメッセージ、"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "snippet"
     }
   ],
   "mobile.convSearch.retryShort": [
     {
       "type": 0,
       "value": "再試行"
+    }
+  ],
+  "mobile.convSearch.searching": [
+    {
+      "type": 0,
+      "value": "検索中です"
     }
   ],
   "mobile.convSearch.tooShortShort": [
@@ -601,17 +711,6 @@ export const catalog: MessageCatalog = {
       "value": "エージェント"
     }
   ],
-  "mobile.home.allChannels": [
-    {
-      "type": 0,
-      "value": "チャンネルをすべて見る "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "mobile.home.cancelAsk": [
     {
       "type": 0,
@@ -745,16 +844,54 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
-  "mobile.home.filterGroup": [
-    {
-      "type": 0,
-      "value": "会話を絞り込む"
-    }
-  ],
   "mobile.home.index": [
     {
       "type": 0,
       "value": "頭文字で探す"
+    }
+  ],
+  "mobile.home.more": [
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "mobile.home.moveDown": [
+    {
+      "type": 0,
+      "value": "下へ移動"
+    }
+  ],
+  "mobile.home.movedTo": [
+    {
+      "type": 2,
+      "value": "place",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "番目"
+    }
+  ],
+  "mobile.home.moveUp": [
+    {
+      "type": 0,
+      "value": "上へ移動"
+    }
+  ],
+  "mobile.home.myWork": [
+    {
+      "type": 0,
+      "value": "自分の業務"
     }
   ],
   "mobile.home.newPosts": [
@@ -774,18 +911,6 @@ export const catalog: MessageCatalog = {
       "value": "開く"
     }
   ],
-  "mobile.home.peekEmpty": [
-    {
-      "type": 0,
-      "value": "まだメッセージがありません"
-    }
-  ],
-  "mobile.home.peekFailed": [
-    {
-      "type": 0,
-      "value": "メッセージを読み込めませんでした"
-    }
-  ],
   "mobile.home.people": [
     {
       "type": 0,
@@ -798,52 +923,22 @@ export const catalog: MessageCatalog = {
       "value": "ピン留め"
     }
   ],
-  "mobile.home.pins": [
-    {
-      "type": 0,
-      "value": "ピン留めした会話"
-    }
-  ],
   "mobile.home.pinsFull": [
     {
       "type": 0,
       "value": "これ以上ピン留めできません。"
     }
   ],
-  "mobile.home.read": [
+  "mobile.home.toRead": [
     {
       "type": 0,
-      "value": "既読"
+      "value": "既読にする"
     }
   ],
-  "mobile.home.showAll": [
+  "mobile.home.toUnread": [
     {
       "type": 0,
-      "value": "すべて見る"
-    }
-  ],
-  "mobile.home.titleUnread": [
-    {
-      "type": 0,
-      "value": "未読の会話"
-    }
-  ],
-  "mobile.home.titleUnreadAgents": [
-    {
-      "type": 0,
-      "value": "未読のエージェント"
-    }
-  ],
-  "mobile.home.titleUnreadChannels": [
-    {
-      "type": 0,
-      "value": "未読チャンネル"
-    }
-  ],
-  "mobile.home.titleUnreadPeople": [
-    {
-      "type": 0,
-      "value": "未読の個別会話"
+      "value": "未読にする"
     }
   ],
   "mobile.home.undo": [
@@ -862,17 +957,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "未読"
-    }
-  ],
-  "mobile.home.waiting": [
-    {
-      "type": 0,
-      "value": "あなた待ち "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
     }
   ],
   "mobile.home.working": [

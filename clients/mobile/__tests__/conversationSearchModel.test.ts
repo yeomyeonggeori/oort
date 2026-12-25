@@ -1,16 +1,23 @@
+import {signalGroupingKey} from '@momo/core/features/timeline/signal';
 import type {Message, MessageSearchHit} from '@momo/core/lib/api';
 import {
   buildMonthGrid,
   conversationMemberIds,
   filterMessagesAsHits,
   filterSearchHits,
+  foldBody,
+  foldItems,
+  foldMessage,
   hasPassedDateFilter,
   isInDateFilter,
   isSameLocalDate,
+  landingTop,
   newerIndex,
   olderIndex,
   resolveDateFilterBounds,
   searchPosition,
+  searchTermOf,
+  spreadSlide,
 } from '../src/features/conversation/conversationSearchModel';
 import {
   AROUND_ABOVE_ROWS,
@@ -18,6 +25,7 @@ import {
   seekAroundPageLimit,
   seekAroundStartCursor,
 } from '../src/features/conversation/jumpSeek';
+import {createSpreadStage, spreadAnchor, spreadRows} from '../src/features/conversation/searchSpread';
 
 // =============================================================================
 // 대화 안 검색의 순수 규칙 (#5364 · #6028). 화면은 `conversationSearch.test.tsx` 가 잰다.
@@ -226,5 +234,150 @@ describe('#7515 대화 멤버 · 날짜 양끝 경계 · 서버 총수 분모', 
     expect(searchPosition(0, 20, true, 204)).toEqual({index: 1, total: 204, more: false});
     expect(searchPosition(0, 12, false, 12)).toEqual({index: 1, total: 12, more: false});
     expect(searchPosition(0, 20, true, null)).toEqual({index: 1, total: 20, more: true});
+  });
+});
+
+describe('#8126 접힌 대화 순수 규칙', () => {
+  const ME = 'AAAAAAAA-1111-4111-8111-111111111111';
+  const YOU = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0, 0).getTime();
+  const hitOf = (seq: number, author: string, createdAtMs: number, over: Partial<MessageSearchHit> = {}): MessageSearchHit => ({
+    channelId: 'ch',
+    messageId: `MSG-${seq}`,
+    seq,
+    authorMemberId: author,
+    createdAtMs,
+    snippet: `${seq}번 배포`,
+    matchOffset: 3,
+    ...over,
+  });
+  const loadedOf = (over: Partial<Message>): Message => ({
+    id: 'MSG-1',
+    channelId: 'ch',
+    seq: 1,
+    hlcTs: 7,
+    hlcCount: 0,
+    authorMemberId: YOU,
+    type: 'text',
+    body: '배포',
+    state: 'edited',
+    createdAtMs: at(20, 9),
+    ...over,
+  });
+
+  it('치는 중에 끝에 남은 낱자는 떼고 찾는다 — 낱자뿐인 말은 그대로다', () => {
+    expect(searchTermOf('배포ㅎ')).toBe('배포');
+    expect(searchTermOf(' 배포 일ㅈ')).toBe('배포 일');
+    expect(searchTermOf('회의 ㄱㄱ')).toBe('회의');
+    expect(searchTermOf('ㅋㅋ')).toBe('ㅋㅋ');
+    expect(searchTermOf('deploy')).toBe('deploy');
+    expect(searchTermOf('')).toBe('');
+  });
+
+  it('최근 순 결과를 오래된 글부터 세우고, 날이 바뀌는 자리에 날짜를 끼우고, 사람이 바뀌는 자리를 안다', () => {
+    const items = foldItems(
+      [hitOf(9, ME, at(21, 10)), hitOf(5, YOU, at(20, 11)), hitOf(5, YOU, at(20, 11)), hitOf(4, ME.toLowerCase(), at(20, 10)), hitOf(3, ME, at(20, 9))],
+      ME,
+    );
+    expect(items.map(item => (item.kind === 'day' ? item.key : `${item.hit.seq}${item.mine ? '나' : '남'}${item.turns ? '↔' : ''}`))).toEqual([
+      expect.stringMatching(/^day-/),
+      '3나',
+      '4나',
+      '5남↔',
+      expect.stringMatching(/^day-/),
+      '9나',
+    ]);
+    expect(new Set(items.map(item => item.key)).size).toBe(items.length);
+  });
+
+  it('짧은 글은 그대로, 긴 글은 찾은 말 둘레만 담고 잘린 끝에만 말줄임을 단다', () => {
+    const hit = hitOf(1, YOU, at(20, 9));
+    expect(foldBody(hit, '배포', loadedOf({body: '오늘 **배포** 해요'}))).toBe('오늘 **배포** 해요');
+    const long = `${'가'.repeat(300)}**배포**${'나'.repeat(300)}`;
+    const cut = foldBody(hit, '배포', loadedOf({body: long}));
+    expect(cut.startsWith('…')).toBe(true);
+    expect(cut.endsWith('…')).toBe(true);
+    expect(cut).toContain('배포');
+    expect(cut).not.toContain('**');
+    expect(Array.from(cut).length).toBeLessThanOrEqual(242);
+    // 아직 안 읽은 글은 서버가 준 조각으로 선다.
+    expect(foldBody(hit, '배포', undefined)).toBe('1번 배포');
+    expect(foldBody(hitOf(1, YOU, at(20, 9), {snippet: `${'가'.repeat(80)}배포`, matchOffset: 80}), '배포', undefined)).toBe(
+      `…${'가'.repeat(80)}배포`,
+    );
+    // 낱말 없이 사람 · 날짜로만 찾은 긴 글은 앞에서부터 담는다.
+    expect(foldBody(hitOf(1, YOU, at(20, 9), {snippet: '다'.repeat(400)}), '', undefined)).toBe(`${'다'.repeat(160)}…`);
+  });
+
+  it('접힌 말풍선은 글과 사진만 든다 — 인용 · 답글 · 카드를 만드는 필드는 싣지 않는다', () => {
+    const full = loadedOf({
+      replyToId: 'x',
+      rootId: 'y',
+      props: {anything: 1},
+      attachments: [{id: 'a1'}] as unknown as NonNullable<Message['attachments']>,
+    });
+    const folded = foldMessage(hitOf(1, YOU, at(20, 9)), '배포', full);
+    expect(folded).toEqual({
+      id: 'MSG-1',
+      channelId: 'ch',
+      seq: 1,
+      hlcTs: 7,
+      hlcCount: 0,
+      authorMemberId: YOU,
+      type: 'text',
+      body: '배포',
+      state: 'sent',
+      createdAtMs: at(20, 9),
+      attachments: full.attachments,
+    });
+    // 바깥 알림은 제 이름과 얼굴을 잃지 않는다. 인용과 답글 자리는 똑같이 덜어 낸다.
+    const signal = {source: 'external_webhook', webhook_installation_id: 'w1', webhook_label: 'GitHub'};
+    const alert = foldMessage(hitOf(1, YOU, at(20, 9)), '배포', loadedOf({replyToId: 'x', rootId: 'y', props: signal}));
+    expect(signalGroupingKey(alert)).not.toBeNull();
+    expect(alert).toMatchObject({body: '배포', props: signal});
+    expect(alert).not.toHaveProperty('replyToId');
+    expect(alert).not.toHaveProperty('rootId');
+    // 글도 사진도 없는 카드 글은 카드 그대로다.
+    const card = loadedOf({body: '', type: 'approval_request', props: {card: 1}});
+    expect(foldMessage(hitOf(1, YOU, at(20, 9), {snippet: ''}), '', card)).toBe(card);
+  });
+
+  it('고른 말풍선은 누른 자리를 지키되 앞뒤가 보이는 칸 안에 선다', () => {
+    const area = {top: 100, bottom: 700};
+    expect(landingTop(300, 40, area)).toBe(300);
+    expect(landingTop(110, 40, area)).toBe(220);
+    expect(landingTop(690, 40, area)).toBe(480);
+    expect(landingTop(null, 40, area)).toBe(380);
+    // 칸보다 긴 말풍선은 위 20% 자리에서 시작한다.
+    expect(landingTop(690, 900, area)).toBe(220);
+    expect(spreadSlide(300, 200)).toBeCloseTo(22);
+    expect(spreadSlide(300, 2000)).toBe(-70);
+    expect(spreadSlide(900, 0)).toBe(70);
+  });
+});
+
+describe('#8126 접고 펼칠 때 줄의 움직임', () => {
+  const frames = (tops: Record<string, number>) => new Map(Object.entries(tops).map(([key, top]) => [key, {top, height: 40}]));
+
+  it('양쪽에 다 보이는 줄은 그대로 미끄러지고, 새로 들어오는 줄만 옅게 시작하며, 화면 밖의 줄은 움직이지 않는다', () => {
+    const {rows, shared} = spreadRows(frames({a: 100, b: 200, far: -5000}), frames({a: 100, b: 320, far: 400, off: 9000}), 700, 'b');
+    expect([...shared].sort()).toEqual(['a', 'b']);
+    // 제자리인 줄은 움직임이 없고, 자리를 옮긴 줄은 옛 자리에서 투명도 없이 출발한다.
+    expect(rows.has('a')).toBe(false);
+    expect(rows.get('b')).toEqual({from: -120, fade: false});
+    // 앞에서는 화면 밖에 있던 줄은 새로 들어오는 줄이다.
+    expect(rows.get('far')).toEqual({from: spreadSlide(320, 400), fade: true});
+    expect(rows.has('off')).toBe(false);
+  });
+
+  it('닻은 머리띠 아래 처음 온전히 보이는 말풍선이다 — 말풍선이 없는 칸(날짜)은 닻이 아니다', () => {
+    const stage = createSpreadStage();
+    const at = (top: number) => ({measureLayout: (_onto: unknown, answer: (x: number, y: number, w: number, h: number) => void) => answer(0, top, 300, 40)}) as never;
+    stage.list.current = {content: () => ({}) as never, offset: () => 1000, height: () => 600, scrollTo: () => {}};
+    for (const [key, top] of [['day', 1100], ['cut', 1050], ['first', 1120], ['next', 1200]] as const) {
+      stage.cells.set(key, at(top));
+      if (key !== 'day') stage.bubbles.set(key, at(top));
+    }
+    expect(spreadAnchor(stage, 90)).toEqual({key: 'first', top: 120});
   });
 });

@@ -15,6 +15,7 @@ import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
+import { OpenRow } from "./OpenRow";
 import { PEOPLE_PATH, personPath } from "./paths";
 import type { ProjectView } from "./useProjects";
 import type { StepsOf } from "./useWorkSteps";
@@ -146,7 +147,7 @@ function Side({ name, none, items, projectOf, member, kind, steps, ctx, full, al
             const other = otherId === null ? null : memberFor(ctx.directory, otherId);
             return (
               <li key={item.id} className="work-held" data-work-item={item.number} data-picked={ctx.open === item.number ? "" : undefined}>
-                <Link to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} className="project-open press-instant-fill focus-visible:focus-ring" />
+                <OpenRow to={ctx.itemPath(item.number)} aria-label={item.title} data-work-open={item.number} />
                 <WorkStateMark state={state} named />
                 <span className="grid min-w-0">
                   <span className="work-row-name">{item.title}</span>

@@ -1,5 +1,6 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { ButtonRow } from "@/design/ui/button-row";
 import { Input } from "@/design/ui/input";
@@ -130,7 +131,7 @@ export function MemoryResetPanel({
             size="sm"
             aria-disabled={offline || undefined}
             aria-describedby={offline ? REASON_ID : undefined}
-            className={offline ? "opacity-50 text-danger" : "text-danger"}
+            className={cn("tap-target text-danger", offline && "opacity-50")}
             onClick={() => {
               if (offline) return;
               reset.reset();
@@ -170,7 +171,7 @@ export function MemoryResetPanel({
               size="sm"
               aria-disabled={!armed || offline || undefined}
               aria-busy={running || undefined}
-              className={!armed || offline ? "opacity-50" : undefined}
+              className={cn("tap-target", (!armed || offline) && "opacity-50")}
               data-testid="memory-reset-submit"
             >
               {running ? formatMessage("memory.reset.running") : formatMessage("memory.reset.submit")}
@@ -180,7 +181,7 @@ export function MemoryResetPanel({
               variant="ghost"
               size="sm"
               aria-disabled={running || undefined}
-              className={running ? "opacity-50" : undefined}
+              className={cn("tap-target", running && "opacity-50")}
               onClick={() => {
                 if (!running) close();
               }}

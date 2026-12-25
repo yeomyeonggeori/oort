@@ -3,14 +3,14 @@ import { themeFileOverrideCount, type ThemeFileApplyPlan } from "@momo/core/desi
 import { judgeThemeFileText } from "@momo/core/design/themeFileVerdict";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
 import { userThemeRef, type UserThemeOrigin } from "@momo/core/design/userTheme";
-import { getAppearance, updateAppearance } from "@/design/theme";
+import { captureAppearance, getAppearance, updateAppearance } from "@/design/theme";
 import {
-  captureSavedAppearanceSnapshot,
   recordAppliedUndo,
   runWithApplyGuard,
   type TryOnSource,
 } from "@/design/themeTryOn";
 import { storeUserTheme } from "@/design/userThemesWrite";
+import { applySuggestion } from "./applySuggestion";
 
 // =============================================================================
 // 세팅 적용 · 저장 단일 실행기 (#6245, ADR-0186 C10-3 9 · C10-22 4 · 5).
@@ -47,7 +47,7 @@ export async function applyThemePlan(options: {
   }
 
   // 적용 직전 **저장된** 모양 스냅샷(임시 입어 보기 값이 아니다).
-  const previous = captureSavedAppearanceSnapshot();
+  const previous = captureAppearance();
   let selected: ThemeRef = theme.base;
   let savedId: string | null = null;
   if (hasOverrides) {
@@ -71,6 +71,7 @@ export async function applyThemePlan(options: {
  * 판정에 지거나 20개 상한이면 저장 · 모양 변화가 모두 0건이다.
  */
 export async function revalidateAndApplyTryOn(source: TryOnSource, showBar = true): Promise<ApplyThemeResult> {
+  if ("suggestion" in source) return applySuggestion(source, showBar);
   const verdict = judgeThemeFileText(source.text, getAppearance(), { keepFontSize: source.keepFontSize });
   if (!verdict.ok) {
     const messageKey: PlainMessageKey =

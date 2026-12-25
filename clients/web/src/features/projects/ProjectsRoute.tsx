@@ -14,6 +14,7 @@ import { NewProject } from "./NewProject";
 import { composeState, itemOf, itemPath, projectPath, projectTeamPath } from "./paths";
 import { ProjectHome } from "./ProjectHome";
 import { ProjectPage } from "./ProjectPage";
+import { useProjectSeen } from "./useProjectSeen";
 import { flowsOf, useProjectsRail, useProjectViews } from "./useProjects";
 import { useWorkEdits } from "./useWorkEdits";
 import { useWorkMoves, type StepsRead } from "./useWorkSteps";
@@ -70,6 +71,11 @@ export function ProjectsRoute() {
   }, []);
 
   const lost = views !== undefined && wanted !== null && view === undefined;
+  // 판은 어느 화면에서나 그 곁에 선다. 번호는 공간에 하나뿐이라 내가 든 프로젝트에서 찾는다.
+  const pool = view === undefined ? views ?? [] : [view, ...(views ?? [])];
+  const found = number === null ? undefined : pool.flatMap((v) => [...edits.shown(v.work ?? []), ...(v.done ?? [])].filter((i) => i.number === number).map((item) => ({ item, view: v })))[0];
+  // 업무만 연 주소(`?item=`)에서도 그 프로젝트를 열어 본 것이고, 한눈에만 열면 아니다. 들어온 줄을 눌러 왔는데 그 사이 빠졌으면 서버의 404를 듣고 줄을 걷는다.
+  useProjectSeen([lost ? wanted : view?.project.id, found?.view.project.id]);
   if (views === undefined || lost) {
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-route">
@@ -100,9 +106,6 @@ export function ProjectsRoute() {
       ) : null}
     </>
   );
-  // 판은 어느 화면에서나 그 곁에 선다. 번호는 공간에 하나뿐이라 내가 든 프로젝트에서 찾는다.
-  const pool = view === undefined ? views : [view, ...views];
-  const found = number === null ? undefined : pool.flatMap((v) => [...edits.shown(v.work ?? []), ...(v.done ?? [])].filter((i) => i.number === number).map((item) => ({ item, view: v })))[0];
   const reading = !partial && pool.some((v) => v.work === undefined || v.done === undefined);
   const panel = number === null ? null : found ? (
     <WorkDetail key={number} item={found.item} view={found.view} ctx={ctx} returning={(state as { returning?: unknown } | null)?.returning === true} onClose={closeDetail} />

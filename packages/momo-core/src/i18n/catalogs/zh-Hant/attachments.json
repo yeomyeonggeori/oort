@@ -34,5 +34,7 @@
   "attachments.mediaList.saveStopped": "已停止儲存",
   "attachments.mediaList.limitCount": "一次最多可選擇 {max, number} 項",
   "attachments.mediaList.limitBytes": "一次最多可選擇 300MB",
-  "attachments.mediaList.tileOrder": "已選第 {order, number} 項"
+  "attachments.mediaList.tileOrder": "已選第 {order, number} 項",
+  "attachments.themeCard.applied": "已套用",
+  "attachments.themeCard.tryingOnFoot": "試用中 · 剩餘 {remaining} · 僅限此裝置"
 }
