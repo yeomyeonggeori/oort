@@ -448,6 +448,7 @@ export const messageKeys = [
   "releaseNotes.v0152.agentsLine2",
   "releaseNotes.v0152.attachmentsLine1",
   "releaseNotes.v0152.conversationsLine1",
+  "releaseNotes.v0152.conversationsLine2",
   "releaseNotes.v0152.findInTalkChanged",
   "releaseNotes.v0152.findInTalkTitle",
   "releaseNotes.v0152.findInTalkTryIt",
@@ -467,6 +468,7 @@ export const messageKeys = [
   "releaseNotes.v0152.phoneHomeTryIt",
   "releaseNotes.v0152.settingsLine1",
   "releaseNotes.v0152.settingsLine2",
+  "releaseNotes.v0152.settingsLine3",
   "releaseNotes.v0152.shortTalkChanged",
   "releaseNotes.v0152.shortTalkTitle",
   "releaseNotes.v0152.shortTalkTryIt",
@@ -931,6 +933,7 @@ export const argumentSpecs = {
   "releaseNotes.v0152.agentsLine2": {},
   "releaseNotes.v0152.attachmentsLine1": {},
   "releaseNotes.v0152.conversationsLine1": {},
+  "releaseNotes.v0152.conversationsLine2": {},
   "releaseNotes.v0152.findInTalkChanged": {},
   "releaseNotes.v0152.findInTalkTitle": {},
   "releaseNotes.v0152.findInTalkTryIt": {},
@@ -950,6 +953,7 @@ export const argumentSpecs = {
   "releaseNotes.v0152.phoneHomeTryIt": {},
   "releaseNotes.v0152.settingsLine1": {},
   "releaseNotes.v0152.settingsLine2": {},
+  "releaseNotes.v0152.settingsLine3": {},
   "releaseNotes.v0152.shortTalkChanged": {},
   "releaseNotes.v0152.shortTalkTitle": {},
   "releaseNotes.v0152.shortTalkTryIt": {},
@@ -1418,6 +1422,7 @@ export interface MessageArgs {
   "releaseNotes.v0152.agentsLine2": Record<string, never>;
   "releaseNotes.v0152.attachmentsLine1": Record<string, never>;
   "releaseNotes.v0152.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0152.conversationsLine2": Record<string, never>;
   "releaseNotes.v0152.findInTalkChanged": Record<string, never>;
   "releaseNotes.v0152.findInTalkTitle": Record<string, never>;
   "releaseNotes.v0152.findInTalkTryIt": Record<string, never>;
@@ -1437,6 +1442,7 @@ export interface MessageArgs {
   "releaseNotes.v0152.phoneHomeTryIt": Record<string, never>;
   "releaseNotes.v0152.settingsLine1": Record<string, never>;
   "releaseNotes.v0152.settingsLine2": Record<string, never>;
+  "releaseNotes.v0152.settingsLine3": Record<string, never>;
   "releaseNotes.v0152.shortTalkChanged": Record<string, never>;
   "releaseNotes.v0152.shortTalkTitle": Record<string, never>;
   "releaseNotes.v0152.shortTalkTryIt": Record<string, never>;

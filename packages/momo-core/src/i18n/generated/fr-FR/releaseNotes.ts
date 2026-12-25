@@ -1037,7 +1037,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "Sur téléphone, maintenir un lien appuyé et choisir le partage ouvre maintenant la feuille de partage."
+      "value": "Sur téléphone, maintenir l’aperçu d’un lien appuyé et choisir le partage ouvre maintenant la feuille de partage."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, maintenir un lien appuyé dans un message ouvre maintenant le menu du message sans quitter l’app."
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -1151,7 +1157,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "Le nombre de plantages et d’utilisations va à l’opérateur, sans messages ni noms. Vous êtes prévenu et pouvez refuser."
+      "value": "Les apps téléphone et Mac envoient à l’opérateur le nombre de plantages et d’utilisations, si le serveur le reçoit."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "Vous êtes prévenu avant tout envoi. Ni messages ni noms ne partent, et vous pouvez l’arrêter dans les réglages."
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

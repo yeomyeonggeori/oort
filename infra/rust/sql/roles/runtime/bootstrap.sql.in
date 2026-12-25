@@ -4806,4 +4806,103 @@ BEGIN
 END $$;
 -- END app-runs-lockdown
 
+-- BEGIN moderation-lockdown (#8175; ADR-0241 section 5). Identical in the migration that last issued it,
+-- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers. These tables say who
+-- reported whom, so what each of the ten runtime roles may do is written here in full. momo_app reads them through their
+-- policies and writes nothing: it calls the functions listed first below. Two columns are kept even from momo_app, the
+-- ones that decide who may see a case (hidden_from, only_for): a policy needs no privilege to use a column, and in a case
+-- that hides names those two would name the reporter. momo_notifier skips RLS and reads four columns: which case is due a
+-- reminder, and which pictures a report holds. The other eight hold nothing. The functions belong to two NOLOGIN
+-- NOBYPASSRLS roles; the one that looks across workspaces reads ids and times of due cases only. Idempotent and
+-- order-proof (a pass before the tables or the roles exist finishes what it can, the pass after lands the rest), and it
+-- fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  tables text[] := ARRAY['moderation_case', 'moderation_report', 'moderation_reporter', 'moderation_action'];
+  app_functions text[] := ARRAY[
+    'momo_moderation_private.requester_is_admin()',
+    'momo_moderation_private.behind_member(uuid, uuid)',
+    'momo_moderation_private.file_report(uuid, text, uuid, text, text, uuid[], boolean, text[])',
+    'momo_moderation_private.due_cases(integer)',
+    'momo_moderation_private.purge_due(uuid, uuid)',
+    'momo_moderation_private.remind_case(uuid, uuid)',
+    'momo_moderation_private.holds_file(uuid, uuid)'
+  ];
+  inner_functions text[] := ARRAY[
+    'momo_moderation_private.admins_of(uuid)',
+    'momo_moderation_private.expire_cases(uuid, uuid[])',
+    'momo_moderation_private.place_report(uuid, uuid, text, uuid, text, text, uuid[], boolean, text[], timestamptz)'
+  ];
+  t text;
+  f text;
+  r text;
+  p text;
+BEGIN
+  IF to_regclass('public.moderation_case') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH t IN ARRAY tables LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  END LOOP;
+  REVOKE ALL ON SCHEMA momo_moderation_private FROM PUBLIC;
+  FOREACH f IN ARRAY app_functions || inner_functions LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF NOT EXISTS (
+         SELECT 1 FROM pg_proc q JOIN pg_roles o ON o.oid = q.proowner
+          WHERE q.oid = to_regprocedure(f) AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+            AND o.rolname = CASE WHEN f LIKE '%.due_cases(%' THEN 'momo_moderation_due_definer' ELSE 'momo_moderation_definer' END
+       ) THEN
+      RAISE EXCEPTION '% must be owned by its own NOLOGIN NOSUPERUSER NOBYPASSRLS role', f;
+    END IF;
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF pg_has_role(r, 'momo_moderation_definer', 'MEMBER') OR pg_has_role(r, 'momo_moderation_due_definer', 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of a moderation function role', r;
+    END IF;
+    FOREACH t IN ARRAY tables LOOP
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    END LOOP;
+    EXECUTE format('REVOKE ALL ON SCHEMA momo_moderation_private FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT ON TABLE public.moderation_report, public.moderation_reporter, public.moderation_action TO momo_app;
+      GRANT SELECT (id, workspace_id, message_id, member_id, expression_id, target_id, names_shown, opened_at, remind_at,
+                    closed_at, outcome, closed_by, purged_at) ON public.moderation_case TO momo_app;
+      GRANT USAGE ON SCHEMA momo_moderation_private TO momo_app;
+    ELSIF r = 'momo_notifier' THEN
+      GRANT SELECT (id, workspace_id, remind_at) ON public.moderation_case TO momo_notifier;
+      GRANT SELECT (avatar_media_id) ON public.moderation_report TO momo_notifier;
+    END IF;
+    FOREACH t IN ARRAY tables LOOP
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p)
+           IS DISTINCT FROM (r = 'momo_app' AND p = 'SELECT' AND t <> 'moderation_case') THEN
+          RAISE EXCEPTION 'role % does not hold exactly what is written here: % on %', r, p, t;
+        END IF;
+      END LOOP;
+      IF has_any_column_privilege(r, 'public.' || t, 'INSERT, UPDATE, REFERENCES')
+         OR has_any_column_privilege(r, 'public.' || t, 'SELECT') IS DISTINCT FROM
+            (r = 'momo_app' OR (r = 'momo_notifier' AND t IN ('moderation_case', 'moderation_report'))) THEN
+        RAISE EXCEPTION 'role % does not hold exactly what is written here: columns of %', r, t;
+      END IF;
+    END LOOP;
+    IF has_schema_privilege(r, 'momo_moderation_private', 'USAGE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'only momo_app may use schema momo_moderation_private, not %', r;
+    END IF;
+    FOREACH f IN ARRAY app_functions || inner_functions LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_app' AND f = ANY (app_functions) THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO momo_app', f);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app' AND f = ANY (app_functions)) THEN
+        RAISE EXCEPTION 'role % does not hold exactly what is written here: running %', r, f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END moderation-lockdown
+
 COMMIT;

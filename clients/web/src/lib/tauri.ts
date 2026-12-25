@@ -2194,7 +2194,10 @@ export const desktopAppRuns = {
   async read(): Promise<{ counts: boolean; on: boolean }> {
     if (!IS_TAURI) return { counts: false, on: false };
     try {
-      return await invoke<{ counts: boolean; on: boolean }>("app_runs_switch");
+      // The conversation reads this while it draws. An answer of another shape is a shell that does not count, not a
+      // reason for the whole app to go blank.
+      const said = await invoke<{ counts?: unknown; on?: unknown } | null>("app_runs_switch");
+      return { counts: said?.counts === true, on: said?.on === true };
     } catch {
       return { counts: false, on: false };
     }

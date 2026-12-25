@@ -754,11 +754,13 @@ async fn work_in_tx(
     .bind(item.0)
     .fetch_all(&mut *conn)
     .await?;
+    // A tool reads what follows, and people and other tools wrote it: an invite in it is a placeholder (ADR-0243 D12).
+    let shown = |text: &str| momo_wire::invite_link::mask_links(text).into_owned();
     let written = |text: &str, code: &str| {
         // Only a person's app session edits an item.
         let editor = edits.iter().find(|(edited, _)| edited == code);
         WrittenTextDto {
-            text: text.to_string(),
+            text: shown(text),
             written_by_member_id: editor.map_or(item.9, |(_, by)| *by).to_string(),
             source: source(editor.is_none() && item.15 .1.is_some()),
         }
@@ -794,16 +796,17 @@ async fn work_in_tx(
             .into_iter()
             .map(
                 |(stage_name, outcome, by, via, reason, done, results, left, caution, redacted)| {
+                    let shown = |text: Option<String>| text.as_deref().map(shown);
                     WorkNoteDto {
                         stage_name,
                         outcome,
                         written_by_member_id: by.to_string(),
                         source: source(via != "app"),
-                        reason,
-                        done,
-                        results,
-                        left,
-                        caution,
+                        reason: shown(reason),
+                        done: shown(done),
+                        results: shown(results),
+                        left: shown(left),
+                        caution: shown(caution),
                         redacted,
                     }
                 },

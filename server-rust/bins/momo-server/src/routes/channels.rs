@@ -194,6 +194,7 @@ pub async fn list(
     // ADR-0216 D4 · R11 — a developer token's channel restriction, owned so the
     // transaction can carry it. `None` (a person's session, or a token with no
     // restriction) is the unchanged list.
+    let connection = dev_credential.is_some();
     let restricted_to: Option<Vec<Uuid>> =
         dev_credential.and_then(|Extension(credential)| credential.channel_ids);
 
@@ -224,7 +225,13 @@ pub async fn list(
         })
         .await;
 
-    let channels = settle_db("channels.list", outcome)?;
+    let mut channels = settle_db("channels.list", outcome)?;
+    if connection {
+        // A tool reads it: a topic says that an invite is there and not which (ADR-0243 D12).
+        for channel in &mut channels {
+            channel.topic = momo_messaging::invite_link::mask_body(channel.topic.take());
+        }
+    }
     Ok(Json(WorkspaceChannelsResponse {
         channels: channels.iter().map(channel_dto).collect(),
     }))
@@ -1054,7 +1061,9 @@ fn browse_dto(row: &BrowsableChannel) -> BrowseChannelDto {
     BrowseChannelDto {
         id: row.id.to_string(),
         name: row.name.clone(),
-        topic: row.topic.clone(),
+        // Whoever reads this list need not be in the room: a topic says that an invite is there and not which
+        // (ADR-0243 D12).
+        topic: momo_messaging::invite_link::mask_body(row.topic.clone()),
         member_count: row.member_count,
         is_member: row.is_member,
         is_default: row.is_default,
@@ -1274,7 +1283,8 @@ pub async fn preview(
         channel: crate::dto::PreviewChannelDto {
             id: channel.id.to_string(),
             name: channel.name,
-            topic: channel.topic,
+            // As in the list above (ADR-0243 D12).
+            topic: momo_messaging::invite_link::mask_body(channel.topic),
             member_count: channel.member_count,
             is_member: channel.is_member,
         },

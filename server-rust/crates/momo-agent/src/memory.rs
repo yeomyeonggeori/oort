@@ -1178,7 +1178,7 @@ const SOURCE_COLS: &str = "m.id, m.seq, m.root_id, a.display_name AS author_name
 /// "Streaming" here is "not final yet": a stream that is open, and also one a retried turn froze
 /// between two attempts (`momo.stream.provisional`, ADR-0204 증보 1 D8-a) — the retry will
 /// rewrite that half answer, and a digest that took it as evidence would cite text the message
-/// no longer holds (a stream write stamps no `edited_at`, so nothing would invalidate the ref).
+/// no longer holds (such a write stamps no `edited_at`, so nothing would invalidate the ref).
 const LIVE: &str = "m.type = 'text' AND m.deleted_at IS NULL AND m.state <> 'deleted' \
      AND m.body IS NOT NULL AND btrim(m.body) <> '' \
      AND COALESCE(m.props ->> 'kind', '') <> 'team_ai_invite_link' \

@@ -30,6 +30,9 @@ pub enum Error {
     Stale,
     #[error("expression draft expired")]
     Expired,
+    /// The day's limit on reports (ADR-0241 D10).
+    #[error("too many reports today")]
+    TooManyReports,
     #[error(transparent)]
     Db(#[from] momo_db::DbError),
 }
