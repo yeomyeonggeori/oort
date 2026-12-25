@@ -27,7 +27,7 @@
 //!   agent's own transaction would be the exact shape this ADR rejected.
 //! * **No argument normalisation.** The invite spec already has validators
 //!   (`momo_settings::{normalized_invite_role, validated_max_uses,
-//!   validated_expires_at_ms}`) and this crate does not depend on
+//!   checked_invite_terms}`) and this crate does not depend on
 //!   `momo-settings`. The server layer reuses them
 //!   (`routes::actions::validated_action_args`) rather than growing a second
 //!   set here — a second validator is a second answer to "is this a legal
@@ -1849,7 +1849,8 @@ pub const MESSAGE_PIN_CHANNEL_LIMIT: i64 = 100;
 /// **as written**, because that is the number the approver weighs the quote against.
 pub fn pin_card_excerpt(body: &str) -> (String, usize, bool) {
     let total = body.chars().count();
-    // The card is a copy in another place: no invite link rides on it (#4965).
+    // The card is a copy in another place: no invite link rides on it (#4965). The rule sees through
+    // every character that is dropped below.
     let body = momo_wire::invite_link::mask_links(body);
     let mut cleaned = String::with_capacity(body.len().min(512));
     let mut previous_space = true;
@@ -3020,11 +3021,21 @@ pub fn action_block(action: &WorkspaceAction, rows: Vec<Value>, rationale: Optio
 /// block), which is kept exactly; AX-4 renders `summary` as an opaque string, so
 /// nothing downstream reads the name out of it.
 pub fn proposal_summary(action: &WorkspaceAction) -> String {
+    proposal_summary_as(action, action.required_role.korean())
+}
+
+fn proposal_summary_as(action: &WorkspaceAction, authority: &str) -> String {
     format!(
-        "에이전트가 제안했어요. 승인하면 {} 권한으로 {}.",
-        action.required_role.korean(),
+        "에이전트가 제안했어요. 승인하면 {authority} 권한으로 {}.",
         action.effect
     )
+}
+
+/// [`proposal_summary`] of an `invite.create` that brings an admin in: an owner approves
+/// that one (`GatePlan::Owner`, ADR-0243 D3).
+pub fn invite_create_owner_summary() -> String {
+    let action = action_by_id(ACTION_INVITE_CREATE).expect("invite.create is registered");
+    proposal_summary_as(action, "소유자")
 }
 
 /// The one-line body of the `approval_request` message: the action as **one question**
@@ -5083,6 +5094,12 @@ mod tests {
             pin_card_excerpt(linked),
             ("들어와요 [초대 링크]".into(), linked.chars().count(), false)
         );
+
+        // Nor one that only reads as a link once the card has dropped what nobody sees (ADR-0243 D12).
+        let taken_apart = "앞말 https://oort.example/?co\u{202A}de=Ab3-_xYz01\u{2064}23456789abcd";
+        assert_eq!(pin_card_excerpt(taken_apart).0, "앞말 [초대 링크]");
+        let shown = momo_test_support::shapes_shown_by(|text| pin_card_excerpt(text).0);
+        assert_eq!(shown, Vec::<String>::new());
 
         // Exactly at the limit is whole; one more is cut and says so.
         let exact = "가".repeat(PIN_CARD_EXCERPT_CHARS);

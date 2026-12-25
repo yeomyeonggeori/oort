@@ -22,6 +22,7 @@
 //! | a `requesting_member` card's person (`member.avatar.set`) | [`momo_agent::pinned_target_member`] | the same function |
 //! | whose machine a spawn is about | [`momo_agent::approval::reference_execution_host`] | the same function |
 //! | an admin gate (`require_admin`) | `momo_auth::active_workspace_role` → `is_admin()` | the same two calls |
+//! | the owner gate of an admin invite (`require_owner`) | `momo_auth::active_workspace_role` → `Owner` | the same call |
 //! | an agent-editor gate (`require_profile_editor_in_tx`) | `momo_messaging::active_workspace_role` → `is_admin()`, then `agent_owner_in_tx` | the same calls, in the same order |
 //! | does this person own that host | `momo_t3::remote_host_owner_in_tx` | the same function |
 //!
@@ -152,6 +153,13 @@ impl CardAudience {
                         .is_some_and(|role| role.is_admin()),
                 )
             }
+            // `invite.create` of an admin: `require_owner`, the same call.
+            GatePlan::Owner => Ok(
+                momo_auth::active_workspace_role(conn, workspace_id, member_id)
+                    .await
+                    .map_err(DbError::from)?
+                    == Some(momo_auth::WorkspaceRole::Owner),
+            ),
             // `member.avatar.set`: the person the card was drawn for, and only them. The
             // route's gate compares the decider with the same pin; a card that pinned
             // nobody has nobody to wake (and the route fails it closed).

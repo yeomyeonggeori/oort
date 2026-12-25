@@ -5777,8 +5777,14 @@
         request is allowed: `status` is `ok` (with the card) or `failed`, and `failed`
         is the whole answer for every way of having no preview — the destination was
         refused, the site is down or slow or too big or not HTML, the page has nothing a
-        card can show, a switch is off — so a preview never says *why*. `blocked` and
-        `pending` are not returned here.
+        card can show, the address is a person's invite, a switch is off — so a preview
+        never says *why*. `blocked` and `pending` are not returned here.
+
+
+        **An invite is never read for a card** (ADR-0243 D12), whichever server it is
+        of: an address with an invite code in a `code` parameter is `failed` without a
+        request and without spending anything, a fetch that is redirected to one stops
+        there, and the same address in a sent message gets no card either.
 
 
         **Who may ask**: a person who is an active member of the workspace (a
@@ -7425,7 +7431,10 @@
             host), `member_host_agent_control_refused` (an agent's spawn approved
             onto a member-scoped host — refused for its owner too; the card
             stays `pending`), or `role_required` when the decider does not hold
-            the `required_role` the workspace action published (ADR-0186 D2).
+            the `required_role` the workspace action published (ADR-0186 D2),
+            or is an admin approving an `invite.create` whose role is `admin`:
+            whoever approves an invite makes it, and only an owner makes that
+            one (ADR-0243 D3).
             `role_required` does **not** consume the approval: it stays
             `pending`, no ledger row is written, and the request card is patched
             with `last_attempt: "role_required"`. That key is **removed** again

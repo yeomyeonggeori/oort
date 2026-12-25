@@ -697,7 +697,7 @@ async fn every_refusal_answers_the_status_and_sentence_swift_answers() {
     // The member proves the account first (#4625): the escalation answer is about
     // the account, so it is only owed to someone who holds it. The request therefore
     // carries the account's own password.
-    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 5).await;
+    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 1).await;
     let escalation = post_join(
         &http,
         &base,
@@ -1475,7 +1475,7 @@ async fn the_join_pre_flight_normalises_the_address_rather_than_trusting_its_cal
     );
 
     // -- (5) workspace_role_for_email: an admin link for an existing member --
-    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 5).await;
+    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 1).await;
     let escalation = redeem_directly(&app_pool, fixture.workspace, &admin_code, &typed).await;
     assert_rejected(
         escalation,
@@ -2545,7 +2545,7 @@ async fn an_existing_account_is_not_discussed_before_the_proof() {
     );
 
     // -- role escalation: only the holder is told ----------------------------
-    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 20).await;
+    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 1).await;
     let stranger = post_join(
         &http,
         &base,
@@ -3247,7 +3247,7 @@ async fn a_membership_change_that_meets_a_join_waits_for_it_and_has_the_last_wor
             .as_str()
             .expect("the member signs in")
             .to_string();
-        let (code, _) = issue_invite(&http, &base, &token, fixture.workspace, invite_role, 5).await;
+        let (code, _) = issue_invite(&http, &base, &token, fixture.workspace, invite_role, 1).await;
         let live_tokens = || async {
             sqlx::query_scalar::<_, i64>(
                 "SELECT count(*)::bigint FROM token \

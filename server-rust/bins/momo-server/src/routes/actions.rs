@@ -25,8 +25,8 @@
 //!
 //! `momo-agent` deliberately does not depend on `momo-settings`, and the invite
 //! spec's validators are the settings crate's
-//! (`normalized_invite_role`/`validated_max_uses`/`validated_expires_at_ms` —
-//! the very functions `routes::invites::create` calls). Writing a second set
+//! (`normalized_invite_role`/`validated_max_uses`/`checked_invite_terms` — the very
+//! functions the invite route and `momo_settings::create_invite` call). Writing a second set
 //! inside the registry would be a second answer to "is this a legal invite", and
 //! two answers drift. So the registry publishes the **schema** and this module
 //! re-proves it with the domain's own validators, exactly once, for both callers
@@ -1477,18 +1477,18 @@ mod tests {
     fn the_normalised_args_are_what_the_card_shows() {
         let validated = validated_action_args(
             invite(),
-            &json!({"role": "admin", "maxUses": 5, "expiresInDays": 14}),
+            &json!({"role": "member", "maxUses": 5, "expiresInDays": 14}),
             NOW_MS,
         )
         .expect("a legal proposal");
         assert_eq!(
             validated.normalized,
-            json!({"role": "admin", "maxUses": 5, "expiresInDays": 14})
+            json!({"role": "member", "maxUses": 5, "expiresInDays": 14})
         );
         assert_eq!(
             validated.rows,
             vec![
-                json!({"label": "역할", "value": "admin"}),
+                json!({"label": "역할", "value": "member"}),
                 json!({"label": "사용 횟수", "value": "5회"}),
                 json!({"label": "만료", "value": "14일"}),
                 json!({"label": "초대 링크", "value": "에이전트가 이 링크를 받아 전달해요"}),
@@ -1511,6 +1511,9 @@ mod tests {
             json!({"maxUses": "3"}),
             json!({"expiresInDays": 0}),
             json!({"expiresInDays": 31}),
+            // For an admin: one person, seven days (ADR-0243 D3).
+            json!({"role": "admin", "maxUses": 2}),
+            json!({"role": "admin", "expiresInDays": 8}),
             json!({"maxUse": 1}),
             json!([]),
         ] {
@@ -1518,17 +1521,15 @@ mod tests {
                 .expect_err(&format!("{refused} must be refused"));
             assert_eq!(error.status, 400, "{refused}");
         }
-        // **The narrowing is real, not decorative**: each of these is a value the
-        // invite REST surface's own validator accepts and the proposal refuses.
-        // Without this the "narrower than REST" claim would be a comment.
+        // **The narrowing is real, not decorative**: this is a value the invite REST
+        // surface's own validator accepts and the proposal refuses. Without this the
+        // "narrower than REST" claim would be a comment. (How long an invite may stand
+        // is the same on both, ADR-0243 D3.)
         assert_eq!(validated_max_uses(Some(10_000)), Ok(10_000));
-        assert!(validated_expires_at_ms(Some(NOW_MS + 365 * 86_400_000), NOW_MS).is_ok());
-        for wider in [json!({"maxUses": 10_000}), json!({"expiresInDays": 365})] {
-            assert!(
-                validated_action_args(invite(), &wider, NOW_MS).is_err(),
-                "{wider} is legal over REST and must still be refused as a proposal"
-            );
-        }
+        assert!(
+            validated_action_args(invite(), &json!({"maxUses": 10_000}), NOW_MS).is_err(),
+            "legal over REST and must still be refused as a proposal"
+        );
         // `guest` is not one of those: guest invites are paused (ADR-0128 D1,
         // ADR-0219 GS-0), so the domain validator the REST route shares refuses it
         // too. The proposal is refused twice over — by the registry's role list

@@ -952,10 +952,11 @@ pub fn redact_paged_messages_for_guest(messages: &mut [PagedMessage]) {
 }
 
 /// The page an agent, or a tool that reads as a person, gets: an invite in it says that one was posted and never
-/// what it was ([`crate::invite_link::for_model`]).
+/// what it was ([`crate::invite_link::for_model`]). `props` are the message as well: whoever posts one writes them.
 pub fn redact_paged_messages_for_model(messages: &mut [PagedMessage]) {
     for PagedMessage { message, .. } in messages {
         message.body = crate::invite_link::for_model(message.body.take(), &message.props);
+        crate::invite_link::mask_links_in(&mut message.props);
     }
 }
 
@@ -3443,6 +3444,10 @@ mod tests {
             let given = context_message_body("text", Some(&text), &json!({}));
             assert!(!given.contains("momo_"), "{lead}: {given}");
         }
+        // A person's invite, in every shape the app takes for one (ADR-0243 D12).
+        let given = |text: &str| context_message_body("text", Some(text), &json!({}));
+        let shown = momo_test_support::shapes_shown_by(given);
+        assert_eq!(shown, Vec::<String>::new());
         assert_eq!(
             context_message_body("text", Some("안녕"), &json!({"kind": "something_else"})),
             "안녕"
