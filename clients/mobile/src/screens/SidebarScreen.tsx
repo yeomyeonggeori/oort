@@ -101,6 +101,7 @@ import {useCancelRequest} from '../features/home/useCancelRequest';
 import {usePins} from '../features/home/latest/usePins';
 import {useReadAhead} from '../features/home/latest/useReadAhead';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
+import {useHomeTop} from '../features/home/useHomeTop';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
 import {
@@ -620,9 +621,20 @@ export default function SidebarScreen({
   // 목록의 현재 오프셋을 따라간다: 「취소」의 확인 줄이 열려 카드가 자라면 결정 단추까지 내릴 때 상대 거리를 절대 오프셋으로
   // 바꾸는 데 쓴다(아래 `revealCardEnd`, design-review #4285 r1 H1). 당김의 `onScroll`과 `withPullScroll`로 합친다.
   const scrollYRef = useRef(0);
+  // 두 칸 홈에서는 칸마다 제 자리가 있고 맨 위의 카드는 두 칸에 함께 선다. 안 보는 칸이 내려가 있어도 그 칸의 읽던 줄이 밀리니, 둘 다 맨 위여야 한다.
+  const {offsets} = panes;
+  const atTop = useCallback(
+    () => (newHome ? Math.max(offsets.current.people, offsets.current.rooms) : scrollYRef.current) <= space.xs,
+    [newHome, offsets],
+  );
+  const reachedTopRef = useRef<(() => void) | null>(null);
+  const onScrolled = useCallback(() => {
+    if (atTop()) reachedTopRef.current?.();
+  }, [atTop]);
   const trackScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollYRef.current = event.nativeEvent.contentOffset.y;
-  }, []);
+    onScrolled();
+  }, [onScrolled]);
   // 새 홈의 두 칸도 같은 것을 다시 읽는다. 당김은 칸마다 제 것이다(`HomePane`).
   const refreshAll = useCallback(
     () =>
@@ -968,6 +980,17 @@ export default function SidebarScreen({
   const listPaused = !listCached && (channelsQuery.isPaused || directoryQuery.isPaused);
   const showListFailure = !listCached && (listFailed || listPaused);
   const shelfReady = !loading && !showListFailure;
+  // 홈 맨 위의 카드 하나: 앱이 꺼진 횟수 알림(#8174) → 새 버전 배너(owner 결재 2026-10-16, 닫기·나중에는 없다).
+  const topCard = useHomeTop({
+    workspaceId,
+    memberId: member.id,
+    drawn: visible && !loading && !showListFailure && !nothingToShow,
+    atTop,
+    onTop: reachedTopRef,
+    update: updateOffer ? (
+      <AppUpdateBanner offer={updateOffer} onPress={() => setUpdateSheetOpen(true)} testID="home-update-banner" flush />
+    ) : null,
+  });
   const readFailureOf = useReadFailureOf();
   const listFailure = readFailureOf(listError);
   const readStatesSpoken = readFailureOf(readStates.error).spoken;
@@ -1297,7 +1320,8 @@ export default function SidebarScreen({
           onOpenInbox={() => onOpenInbox?.()}
           tails={homeTails}
           starts={homeStarts}
-          top={updateOffer ? <AppUpdateBanner offer={updateOffer} onPress={() => setUpdateSheetOpen(true)} testID="home-update-banner" flush /> : null}
+          top={topCard}
+          onScrolled={onScrolled}
           bottom={<MacAgentHomeCard spot={agentSpot} workspaceId={workspaceId} memberId={member.id} />}
           visible={visible}
           homeTap={homeTap}
@@ -1312,16 +1336,8 @@ export default function SidebarScreen({
           keyExtractor={row => row.key}
           ListHeaderComponent={
             <>
-              {/* owner 결재 2026-10-16: 홈 맨 위의 새 버전 배너. 검색 중에는 목록이
-                  검색 결과이므로 서지 않는다. 닫기·나중에는 없다. */}
-              {updateOffer && !searching ? (
-                <AppUpdateBanner
-                  offer={updateOffer}
-                  onPress={() => setUpdateSheetOpen(true)}
-                  testID="home-update-banner"
-                  flush
-                />
-              ) : null}
+              {/* 검색 중에는 목록이 검색 결과이므로 서지 않는다. */}
+              {searching ? null : topCard}
               {/* 「작업 중」은 **지금 도는 턴이 있을 때만** 선다 (상시 노출하지 않아 작업 상태가
                   모호해지지 않게 한다). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
                   묶음이고, 턴이 없으면 둘 다 없다 — 비어 있는 「작업」 머리 아래에 다른 문(에이전트

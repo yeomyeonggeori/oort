@@ -1,0 +1,12 @@
+{
+  "appRuns.notice.title": "La app envía cuántas veces falló",
+  "appRuns.notice.who": "Solo le llega al operador del servidor donde iniciaste sesión, junto con cuántas veces la usaste.",
+  "appRuns.notice.not": "Nunca se envían tus mensajes ni nombres.",
+  "appRuns.notice.off": "Desactivar",
+  "appRuns.notice.ok": "Entendido",
+  "appRuns.notice.offDone": "No se enviará",
+  "appRuns.setting.title": "Enviar cuántas veces falló la app",
+  "appRuns.setting.on": "Nunca se envían tus mensajes ni nombres",
+  "appRuns.setting.off": "Lo ya enviado no se puede borrar porque no se sabe de quién es",
+  "appRuns.setting.notTaken": "Este servidor no lo recibe"
+}
