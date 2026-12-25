@@ -28,7 +28,7 @@ import type { ReleaseNote } from "../model";
 
 export const RELEASE_NOTE_0_1_52: ReleaseNote = {
   version: "0.1.52",
-  releasedOn: "2026-12-26",
+  releasedOn: "2026-12-25",
   phoneBuild: 3116,
   desktopFrom: ["0.1.52"],
   summary: "releaseNotes.v0152.summary",
