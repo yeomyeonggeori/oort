@@ -61,6 +61,8 @@ export interface HomePaneShared {
   onCarry: (carrying: boolean) => void;
   onMovePin: (pane: readonly string[], id: string, to: number) => void;
   offsets: React.MutableRefObject<Record<HomePaneKey, number>>;
+  /** 칸이 굴렀다. 새 자리는 `offsets` 에 이미 있다. */
+  onScrolled: () => void;
   /** 홈 탭을 다시 누른 횟수. */
   homeTap: number;
   /** 맨 위에서 홈을 또 눌렀다. */
@@ -69,7 +71,7 @@ export interface HomePaneShared {
   /** 화면의 다른 자리가 같은 실패를 이미 말하고 있다. */
   noticeRedundant: boolean;
   clearance: number;
-  /** 두 칸의 첫머리(새 버전 배너). */
+  /** 두 칸의 첫머리(`useHomeTop` 의 카드 하나). */
   top: React.ReactNode;
 }
 
@@ -90,7 +92,7 @@ export interface HomePaneProps extends HomePaneShared {
 
 export function HomePane({
   pane, column, width, current, back, hands, tails, start, bottom,
-  visible, selfMemberId, directory, canPin, busyId, actionTargetFor, dragRef, locked, onCarry, onMovePin, offsets, homeTap, onTopAgain, onRefresh, noticeRedundant, clearance, top,
+  visible, selfMemberId, directory, canPin, busyId, actionTargetFor, dragRef, locked, onCarry, onMovePin, offsets, onScrolled, homeTap, onTopAgain, onRefresh, noticeRedundant, clearance, top,
 }: HomePaneProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -107,7 +109,8 @@ export function HomePane({
     const {y} = event.nativeEvent.contentOffset;
     offsets.current[pane] = y;
     hold(y);
-  }, [offsets, pane, hold]);
+    onScrolled();
+  }, [offsets, pane, hold, onScrolled]);
   const scrollProps = useMemo(() => withPullScroll(onScroll, pull), [onScroll, pull]);
   const rows = useMemo(() => [...column.pins, ...holdOrder(column.rest, held, selfMemberId).rows], [column, held, selfMemberId]);
   const {fresh} = holdOrder(all, held, selfMemberId);

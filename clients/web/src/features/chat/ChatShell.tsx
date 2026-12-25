@@ -178,6 +178,7 @@ import {
   wantsMissedSummary,
 } from "@momo/core/features/memory/presentation";
 import { MissedSummary } from "@/features/memory/MissedSummary";
+import { AppRunsNotice } from "@/features/appRuns/AppRunsNotice";
 import { CommandSuggestSlot, ExternalConnectSlot } from "@/features/timeline/commandSuggestSlot";
 import { registerLocalCardHost } from "./localCards";
 
@@ -1890,6 +1891,15 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           </HuddleHeaderState>
         ) : (
           renderChannelHeader(null)
+        )}
+
+        {/* 「앱이 꺼진 횟수를 보내요」(#8174). 맥 앱에서만, 답할 때까지 선다. */}
+        {stressCount === 0 && (
+          <AppRunsNotice
+            workspaceId={workspaceId}
+            ready={channelId !== null && timeline.status !== "loading" && welcomeBandPhase === null}
+            onAnswered={focusComposer}
+          />
         )}
 
         {find.isOpen && (

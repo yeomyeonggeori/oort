@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { GithubReturnLanding } from "@/features/github/GithubReturnLanding";
 import { GithubPublicReturn } from "@/features/github/GithubPublicReturn";
@@ -6,6 +6,7 @@ import { isGithubHandoffPath } from "@/features/github/handoff";
 import { githubReturnFromSearch } from "@momo/core/features/github/model";
 import { currentQueryClient } from "@/app/queryClient";
 import { useRestoredSession } from "@/app/session";
+import { noteAppRunsSession } from "@/features/appRuns/appRuns";
 import { startUpdateWatch } from "@/features/updates/store";
 import { localWorkSource } from "@/features/updates/localWorkSource";
 import { ConnectPage } from "@/features/auth/ConnectPage";
@@ -140,6 +141,10 @@ function DesignGalleryRoute() {
 export function App() {
   const { status, session, signIn, signOut, replaceSessionMember } =
     useRestoredSession();
+  // 어느 서버가 열려 있는지 셸에 말한다(#8174). 되살리는 중에는 지난번 서버 그대로다. 셸 화면이 보내기 전이어야 해서 레이아웃 효과다.
+  useLayoutEffect(() => {
+    if (status !== "restoring") noteAppRunsSession(status === "signed-in");
+  }, [status]);
   const workspaceSwitch = useWorkspaceSwitch();
   // 로그인 화면 위 「서버에 닿지 못했어요」의 다시 시도(#5221): 저장된 로그인으로 복원을 한 번 더 시도한다. 회전은 한 번에 하나만
   // 날아간다(`rotationInFlight`)라서 처음 시도가 아직 끝나지 않았어도 같은 요청에 합류한다.

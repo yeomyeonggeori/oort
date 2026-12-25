@@ -5,7 +5,8 @@
 // "ambiguous implicit" rather than internal — it fails the build outright.
 internal import Expo
 // `internal` for the same reason: ExpoModulesProvider.swift imports every module that
-// declares a Module — MomoPushActionNative included — as `internal import`.
+// declares a Module — the two below included — as `internal import`.
+internal import MomoAppRunsNative
 internal import MomoPushActionNative
 import React
 import React_RCTAppDelegate
@@ -71,6 +72,14 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     // expo's NotificationCenterManager has claimed UNUserNotificationCenter.delegate,
     // which iOS requires before this method returns.
     MomoPushActionInstaller.install()
+
+    // Before React Native too: an app that dies on its way to the first screen is counted at the next
+    // launch (#8174, ADR-0238 D2, modules/momo-app-runs-native). A development build does not count.
+#if DEBUG
+    MomoAppRuns.install(counts: false)
+#else
+    MomoAppRuns.install(counts: true)
+#endif
 
     let delegate = ReactNativeDelegate()
     // ExpoReactNativeFactory, not RCTReactNativeFactory: it routes root-view

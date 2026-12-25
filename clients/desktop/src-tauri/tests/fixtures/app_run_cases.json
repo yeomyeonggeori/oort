@@ -1,0 +1,43 @@
+{
+  "runDays": [
+    { "why": "자정을 넘겨도 시작한 날에 적는다", "startedAt": "2026-12-24T23:30:00Z", "endedAt": "2026-12-25T00:30:00Z", "ranForSeconds": 3600, "day": "2026-12-24" },
+    { "why": "사흘 내내 켜 둔 한 번", "startedAt": "2026-12-20T10:00:00Z", "endedAt": "2026-12-23T10:00:00Z", "ranForSeconds": 259200, "day": "2026-12-20" },
+    { "why": "시계가 1초 거꾸로 갔다", "startedAt": "2026-12-24T10:00:00Z", "endedAt": "2026-12-24T09:59:59Z", "ranForSeconds": 60, "day": null },
+    { "why": "시계가 꼭 하루 앞섰다", "startedAt": "2026-12-24T10:00:00Z", "endedAt": "2026-12-25T10:01:00Z", "ranForSeconds": 60, "day": "2026-12-24" },
+    { "why": "시계가 하루하고 1초 앞섰다", "startedAt": "2026-12-24T10:00:00Z", "endedAt": "2026-12-25T10:01:01Z", "ranForSeconds": 60, "day": null }
+  ],
+  "leftovers": [
+    { "why": "오늘", "day": "2026-12-24", "today": "2026-12-24", "counts": true },
+    { "why": "14일 전", "day": "2026-12-10", "today": "2026-12-24", "counts": true },
+    { "why": "15일 전", "day": "2026-12-09", "today": "2026-12-24", "counts": false },
+    { "why": "내일: 시계가 거꾸로 갔다", "day": "2026-12-25", "today": "2026-12-24", "counts": false },
+    { "why": "해를 넘긴 14일", "day": "2026-12-24", "today": "2027-01-07", "counts": true },
+    { "why": "날짜가 아니다", "day": "", "today": "2026-12-24", "counts": false }
+  ],
+  "adds": [
+    {
+      "why": "같은 날 같은 판은 한 줄이고, 꺼진 한 번도 쓴 횟수에 든다",
+      "runs": [
+        { "day": "2026-12-24", "appVersion": "0.1.52", "build": "3120", "end": "ended" },
+        { "day": "2026-12-24", "appVersion": "0.1.52", "build": "3120", "end": "endedUnknown" },
+        { "day": "2026-12-24", "appVersion": "0.1.52", "build": "3120", "end": "ended" }
+      ],
+      "lines": [{ "day": "2026-12-24", "appVersion": "0.1.52", "build": "3120", "sessions": 3, "endedUnknown": 1 }]
+    },
+    {
+      "why": "날 · 판 · 빌드 가운데 하나만 달라도 줄이 갈린다",
+      "runs": [
+        { "day": "2026-12-23", "appVersion": "0.1.52", "build": "3120", "end": "ended" },
+        { "day": "2026-12-24", "appVersion": "0.1.52", "build": "3120", "end": "ended" },
+        { "day": "2026-12-24", "appVersion": "0.1.53", "build": "3120", "end": "ended" },
+        { "day": "2026-12-24", "appVersion": "0.1.53", "build": "3121", "end": "endedUnknown" }
+      ],
+      "lines": [
+        { "day": "2026-12-23", "appVersion": "0.1.52", "build": "3120", "sessions": 1, "endedUnknown": 0 },
+        { "day": "2026-12-24", "appVersion": "0.1.52", "build": "3120", "sessions": 1, "endedUnknown": 0 },
+        { "day": "2026-12-24", "appVersion": "0.1.53", "build": "3120", "sessions": 1, "endedUnknown": 0 },
+        { "day": "2026-12-24", "appVersion": "0.1.53", "build": "3121", "sessions": 1, "endedUnknown": 1 }
+      ]
+    }
+  ]
+}
