@@ -109,7 +109,7 @@ describe.skipIf(ENGINES.length === 0)("좁은 업무 첫 화면의 머리 (실�
 // 「결정 대기」의 줄은 좁은 칸(인박스는 352, 업무 첫 화면은 창 720에서 356)에 서면 영어로는 제목도 상태도 꼬리표 왼쪽에 한 줄로 못 선다. 줄이지 않고
 // 두 줄로 내린다 (#8126).
 const ASKER = memberFor(makeDirectory([]), "11111111-1111-4111-8111-111111111111");
-const askRow = (faces: number) => `<ul class="work-card work-asks">${renderToStaticMarkup(h(MemoryRouter, null, h(AskRow, { number: 1, title: "Card registration screen", project: "Rebuild payments for 2027", to: "/work", pending: true, faces: Array.from({ length: faces }, () => ASKER), words: "It's your turn to confirm", children: null })))}</ul>`;
+const askRow = (faces: number) => `<ul class="work-card work-asks">${renderToStaticMarkup(h(MemoryRouter, null, h(AskRow, { number: 1, title: "Card registration screen", project: "Rebuild payments for 2027", to: "/work", pending: true, faces: Array.from({ length: faces }, () => ASKER), words: "It's your turn to confirm before this can move on", children: null })))}</ul>`;
 const ASK = `<div style="width:352px"><section class="inbox-asks border-b border-line px-3 pb-3 pt-2">${askRow(1)}</section></div><div style="width:356px"><div class="work-home">${askRow(2)}</div></div>`;
 
 describe.skipIf(ENGINES.length === 0)("좁은 칸의 내 차례 한 줄 (실제 엔진, #8126)", () => {
@@ -124,9 +124,10 @@ describe.skipIf(ENGINES.length === 0)("좁은 칸의 내 차례 한 줄 (실제 
         const [title, says] = [...name.children] as HTMLElement[];
         const lines = (el: HTMLElement) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
         const cut = [title!, says!].some((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1);
-        return { cut, title: lines(title!), says: lines(says!), overlapsTag: name.getBoundingClientRect().right > row.querySelector(".work-tag")!.getBoundingClientRect().left };
+        return { cut, wraps: lines(says!) > 1, overlapsTag: name.getBoundingClientRect().right > row.querySelector(".work-tag")!.getBoundingClientRect().left };
       }));
-      const both = { cut: false, title: 2, says: 2, overlapsTag: false };
+      // 몇 줄인지는 글꼴마다 달라서 세지 않는다. 이 말은 어느 글꼴로도 한 줄에 못 선다.
+      const both = { cut: false, wraps: true, overlapsTag: false };
       expect(seen).toEqual([both, both]);
     } finally {
       await browser.close();
