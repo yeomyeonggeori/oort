@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Laptop, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -20,6 +20,7 @@ import { cohostedStatusQuery } from "@/features/settings/cohostedReads";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { channelsQueryKey, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { appIconMakersKey, stopAppIconAsk, useAppIconResult, type SentAppIconAsk } from "./appIconAsk";
 import { wornPicture } from "./appIconLook";
 import { AppIconMakerMenu } from "./AppIconMakerMenu";
@@ -58,7 +59,7 @@ export function AppIconMakeWindow({ open, onOpenChange, makers: answer, opener }
   const now = wornPicture(useAppIcons());
   // 아이콘을 그리는 것은 같은 서버의 Hermes뿐이다(ADR-0240 D2). 바깥 에이전트를 이어도 여기서는 부탁할 수 없으므로 「에이전트 연결」은 그
   // Hermes를 아직 잇지 않았고 이을 수 있는 사람(서버 운영자, 서버의 답)에게만 선다.
-  const { data: hermes } = useQuery({ ...cohostedStatusQuery(workspaceId), enabled: open });
+  const { data: hermes } = useGuardedCachedQuery({ ...cohostedStatusQuery(workspaceId), enabled: open, keepPrevious: true });
   const connect = hermes?.kind === "ready" && hermes.status.connectedAgentId === null
     ? () => {
         onOpenChange(false);
