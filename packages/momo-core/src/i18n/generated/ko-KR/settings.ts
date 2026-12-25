@@ -3942,7 +3942,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectAllHint": [
     {
       "type": 0,
-      "value": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 진행해 넘겨요. 하는 동안 진행 상황을 업무에 남겨요. 메시지는 쓰지 못해요."
+      "value": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요."
     }
   ],
   "settings.devAccess.projectHint": [
@@ -3978,7 +3978,7 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.projectReportHint": [
     {
       "type": 0,
-      "value": "이 프로젝트의 업무를 보고, 맡은 단계를 진행해 넘겨요. 하는 동안 진행 상황을 업무에 남겨요. 메시지는 쓰지 못해요."
+      "value": "이 프로젝트의 업무를 보고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요."
     }
   ],
   "settings.devAccess.projectsFailed": [

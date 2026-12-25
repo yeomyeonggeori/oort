@@ -87,7 +87,6 @@ export function AgentInviteSection({
   if (rows.length === 0 && kinds.length === 0) return null;
 
   const locked = !isAdmin || block !== null || offline;
-  const buttonClass = "shrink-0 bg-surface shadow-sm hover:bg-surface-hover";
   return (
     <div className="flex flex-col gap-2">
       <ListGroup label={formatMessage("hostedAgents.invite.outsideGroup")} surface="sheet" testId="agent-invite-section">
@@ -103,8 +102,8 @@ export function AgentInviteSection({
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
-                className={buttonClass}
+                variant="secondary"
+                className="shrink-0"
                 aria-label={formatMessage("hostedAgents.invite.title", { name })}
                 onClick={() => onOpenInvite(invite)}
                 data-testid="agent-invite-open"
@@ -133,8 +132,8 @@ export function AgentInviteSection({
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
-                className={cn(buttonClass, locked && "opacity-50")}
+                variant="secondary"
+                className={cn("shrink-0", locked && "opacity-50")}
                 aria-label={formatMessage("hostedAgents.invite.title", { name })}
                 aria-disabled={locked || undefined}
                 aria-describedby={!isAdmin || block !== null ? "agent-invite-locked" : undefined}

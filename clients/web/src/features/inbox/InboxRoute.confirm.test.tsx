@@ -10,6 +10,7 @@ import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
+import { MEMBER_AVATAR_SIZE_CLASS } from "@/features/common/MemberAvatar";
 import { TabTitleCount } from "@/features/notifications/TabTitleCount";
 import { projectHintKey } from "@/features/projects/projectMemory";
 import { InboxRoute } from "./InboxRoute";
@@ -46,6 +47,8 @@ const server = vi.hoisted(() => ({
   sending: null as Promise<void> | null,
   /** 단계 줄. null이면 읽기가 실패한다. 없으면 지금 확인 앞에 쪽지가 있다. */
   steps: undefined as unknown[] | null | undefined,
+  /** 풀릴 때까지 단계 줄의 답을 붙들어 둔다. */
+  reading: null as Promise<void> | null,
 }));
 
 vi.mock("@momo/core/lib/api", async (original) => {
@@ -60,6 +63,7 @@ vi.mock("@momo/core/lib/api", async (original) => {
     },
     authedRequest: async (path: string, init?: { method?: string; body?: string }) => {
       if (init?.method !== "POST") {
+        await server.reading;
         if (server.steps === null) throw new real.ApiError(500, "x");
         const number = Number(/work-items\/(\d+)\/steps/.exec(path)![1]);
         const open = (server.turns as { number: number; stepId: string }[] | null)?.find((t) => t.number === number);
@@ -119,6 +123,9 @@ const until = async (check: () => boolean) => {
 };
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const rows = () => [...host.querySelectorAll<HTMLElement>("[data-testid='inbox-work-confirm'] [data-work-item]")];
+/** 줄마다 얼굴의 자리와, 그 자리에 실제로 선 얼굴의 수. */
+const slots = () => rows().map((row) => row.querySelectorAll(":scope > .member-faces").length);
+const faces = () => rows().map((row) => row.querySelectorAll(":scope > .member-faces > [data-testid='member-avatar']").length);
 /** 줄에 선 단추의 말. 줄 전체를 덮은 링크에는 글이 없다. */
 const names = (row: HTMLElement) => [...row.querySelectorAll("a, button")].map((b) => b.textContent).filter(Boolean);
 /** 손가락과 마우스의 누름. 막 선 단추는 받지 않는다. 키보드의 누름(`click()`)은 막지 않는다. */
@@ -174,7 +181,7 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
-  Object.assign(server, { turns: null, came: null, fails: false, reads: 0, posts: [], steps: undefined, slow: null, sending: null });
+  Object.assign(server, { turns: null, came: null, fails: false, reads: 0, posts: [], steps: undefined, reading: null, slow: null, sending: null });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -193,6 +200,47 @@ describe("인박스의 「결정 대기」 (#8202)", () => {
     expect(rows()[0]!.textContent).toContain("배너 글자 크기");
     expect(rows()[0]!.textContent).toContain("랜딩");
     expect(rows()[0]!.querySelector("a")!.getAttribute("href")).toBe("/work?item=12");
+  });
+
+  it("쪽지 없이 사람이 옮겨 온 확인에도 얼굴이 선다. 읽는 동안에는 자리만 비고 승인한 뒤에도 남아, 제목이 옆으로 움직이지 않는다 (#8126)", async () => {
+    const mine = { id: "s-1", seq: 2, stageId: "s2", stageName: "확인", actor: "person", outcome: "open", agentReport: false, note: {} };
+    const before = { id: "old", seq: 1, stageId: "s1", stageName: "만들기", actor: "agent", outcome: "moved", agentReport: false, endedByMemberId: BY, note: {} };
+    server.turns = [turn(12, "s-1")];
+    server.came = [given(20)];
+    server.steps = [mine, before];
+    const [reading, read] = held();
+    server.reading = reading;
+    await mount();
+    await until(() => rows().length === 2);
+    await settle();
+    expect([slots(), faces()]).toEqual([[1, 1], [0, 1]]);
+    // 빈 자리의 크기는 거기 설 얼굴과 같다.
+    expect(rows()[0]!.querySelector(":scope > .member-faces > span")!.className).toBe(MEMBER_AVATAR_SIZE_CLASS.pair);
+    await read();
+    await until(() => faces()[0] === 1);
+    expect(slots()).toEqual([1, 1]);
+    // 서버는 답한 확인을 닫고 다음 단계를 연다. 인박스의 답이 늦으면 답한 줄이 그동안 서 있다.
+    const [slow, free] = held();
+    server.slow = slow;
+    server.steps = [{ ...mine, id: "s-2", seq: 3, stageId: "s3", stageName: "올리기", actor: "agent" }, { ...mine, outcome: "handed_on", endedByMemberId: ME }, before];
+    act(() => button(rows()[0]!, "승인").click());
+    await until(() => client.getQueryData<{ steps: unknown[] }>(projectQueryKeys.steps(WS, 12, PROJECT))?.steps.length === 3);
+    await settle();
+    expect(rows()[0]!.textContent).toContain("승인했어요");
+    expect([slots(), faces()]).toEqual([[1, 1], [1, 1]]);
+    await free();
+  });
+
+  it("다 읽었는데 누가 넘겼는지 모르거나 읽지 못했으면 얼굴의 자리도 없다 (#8126)", async () => {
+    server.turns = [turn(12, "s-1")];
+    server.steps = [{ id: "s-1", seq: 1, stageId: "s2", stageName: "확인", actor: "person", outcome: "open", agentReport: false, note: {} }];
+    await mount();
+    await until(() => rows().length === 1 && slots()[0] === 0);
+    act(() => root?.unmount());
+    server.steps = null;
+    await mount();
+    await until(() => rows()[0]?.textContent?.includes("일부를 불러오지 못했어요") === true);
+    expect(slots()).toEqual([0]);
   });
 
   it("근거가 줄에 서고, 읽지 못했으면 업무의 첫 화면처럼 그렇다고 말한다", async () => {

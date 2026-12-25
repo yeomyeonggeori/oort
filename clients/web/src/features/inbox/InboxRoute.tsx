@@ -699,7 +699,7 @@ export function InboxRoute() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold">{formatMessage("inbox.route.title")}</h1>
+          <h1 className="text-title font-semibold">{formatMessage("inbox.route.title")}</h1>
           {/* 헤더 수 = 「나에게 필요한 일」(레일 배지와 같은 훅). 0이면 그리지 않는다. */}
           {needs.total > 0 && (
             <span

@@ -1408,12 +1408,6 @@ export const catalog: MessageCatalog = {
       "value": "显示中间过程"
     }
   ],
-  "workItems.nav.menuHint": [
-    {
-      "type": 0,
-      "value": "按计划中、进行中、已完成查看工作项。"
-    }
-  ],
   "workItems.nav.title": [
     {
       "type": 0,

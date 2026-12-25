@@ -1388,12 +1388,6 @@ export const catalog: MessageCatalog = {
       "value": "途中経過を表示"
     }
   ],
-  "workItems.nav.menuHint": [
-    {
-      "type": 0,
-      "value": "予定・進行中・完了で業務を見ます。"
-    }
-  ],
   "workItems.nav.title": [
     {
       "type": 0,

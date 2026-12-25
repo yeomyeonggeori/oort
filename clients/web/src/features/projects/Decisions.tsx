@@ -9,7 +9,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { useMovedGuard } from "@/features/common/arrivalGuard";
-import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { MEMBER_AVATAR_SIZE_CLASS, MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { OpenRow } from "./OpenRow";
 import { CHANNEL_WORK_PATH, returningState } from "./paths";
@@ -38,7 +38,8 @@ export function AskRow({ number, title, whole = false, project, to, pending, fac
   project?: string; to: string;
   /** 아직 내 답을 기다린다. */
   pending: boolean;
-  faces: readonly ComponentProps<typeof MemberAvatar>["member"][]; words: ReactNode;
+  /** 누군지 아직 읽는 중이면 undefined다: 얼굴 하나의 자리만 비워 둔다. 비었으면 자리도 없다. */
+  faces: readonly ComponentProps<typeof MemberAvatar>["member"][] | undefined; words: ReactNode;
   /** 줄의 이름에 함께 읽을 말. 줄만 듣고도 무슨 일인지 안다. */
   says?: string;
   /** 이름 바로 아래에 이어지는 글. */
@@ -48,7 +49,7 @@ export function AskRow({ number, title, whole = false, project, to, pending, fac
   return (
     <li className={cn("work-ask", className)} data-work-item={number ?? ""} data-settled={pending ? undefined : ""}>
       <OpenRow to={to} aria-label={[title, project, says].filter(Boolean).join(", ")} data-work-open={number ?? ""} />
-      {faces.length === 0 ? null : <span className="member-faces" aria-hidden="true">{faces.map((member, i) => <MemberAvatar key={i} member={member} size="pair" />)}</span>}
+      {faces?.length === 0 ? null : <span className="member-faces" aria-hidden="true">{faces?.map((member, i) => <MemberAvatar key={i} member={member} size="pair" />) ?? <span className={MEMBER_AVATAR_SIZE_CLASS.pair} />}</span>}
       <span className="work-ask-name">
         <b className={whole ? undefined : "truncate"}>{title}</b>
         <span className="truncate">{words}</span>

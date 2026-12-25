@@ -71,7 +71,6 @@ export function InviteReuseBand() {
         }
         actionLabel={formatMessage("hostedAgents.invite.check")}
         actionBusy={busy}
-        actionClassName="band-surface bg-surface shadow-sm"
         onAction={() => void check()}
         testId="agent-invite-reuse-band"
       />

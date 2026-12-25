@@ -94,6 +94,21 @@ export function inspect(name: string, source: string): Found {
   const found: Found = { painted: [], misplaced: [], framedTags: [], handmade: [], smallConfirms: [] };
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const at = (n: ts.Node) => `${name}:${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+  const consts = new Map<string, string>();
+  const collect = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isStringLiteralLike(n.initializer)) consts.set(n.name.text, n.initializer.text);
+    ts.forEachChild(n, collect);
+  };
+  collect(file);
+  const named = (node: ts.Node): string => {
+    const out: string[] = [];
+    const walk = (n: ts.Node): void => {
+      if (ts.isIdentifier(n)) out.push(consts.get(n.text) ?? "");
+      ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return out.join(" ");
+  };
   const visit = (n: ts.Node): void => {
     // 부품을 쓰지 못하는 링크 · 전폭 줄도 옛 회색 면 대신 같은 면(`bg-control control-edge`)을 입는다.
     if (ts.isStringLiteralLike(n) && /(?:^| )rounded-/.test(n.text) && /(?:^| )bg-surface-muted(?: |$)/.test(n.text) && /(?:^| )hover:bg-surface-hover(?: |$)/.test(n.text))
@@ -103,7 +118,10 @@ export function inspect(name: string, source: string): Found {
       const tag = o.tagName.getText();
       const className = attribute(o, "className");
       const classes = className ? words(className).split(/\s+/).filter(Boolean) : [];
-      if (tag === "Button" && classes.some((c) => PAINT.test(c))) found.painted.push(at(n));
+      // 띠의 단추(`actionClassName`)도, 파일 위에 이름으로 빼 둔 클래스도 부르는 쪽의 덧칠이다.
+      const action = attribute(o, "actionClassName");
+      const worn = [...(tag === "Button" && className ? [className] : []), ...(action ? [action] : [])];
+      if (worn.some((w) => `${words(w)} ${named(w)}`.split(/\s+/).some((c) => PAINT.test(c)))) found.painted.push(at(n));
       // 발치가 스스로 세우는 취소(`cancelLabel`)는 보통 크기다. 그 옆에 작은 단추를 두면 확인이 취소보다 작아진다.
       if (tag === "DialogFooter" && attribute(o, "cancelLabel") && ts.isJsxElement(n)) {
         const inFooter = (x: Slot[]): ts.JsxOpeningLikeElement[] => x.flatMap((y) => (Array.isArray(y) ? y.flatMap(inFooter) : [y]));
@@ -180,6 +198,8 @@ describe("단추의 모양과 차례 (ADR-0189 증보 9)", () => {
     const [save, copy, ask] = ["<SaveButton />", '<CopyButton variant="default" />', "<ConfirmButton />"] as const;
     expect([row(save, cancel), row(save, ask), row(copy, cancel), row(ask, save), row("<CopyButton />", primary)]).toEqual([1, 1, 1, 0, 0]);
     expect(inspect("x.tsx", '<Button variant="secondary" className="shrink-0 bg-surface shadow-sm">x</Button>').painted).toHaveLength(1);
+    expect(inspect("x.tsx", '<InlineBanner actionClassName="band-surface bg-surface shadow-sm" />').painted).toHaveLength(1);
+    expect(inspect("x.tsx", 'const worn = "shrink-0 bg-surface"; const x = <Button className={cn(worn, off && "opacity-50")}>x</Button>;').painted).toHaveLength(1);
     expect(inspect("x.tsx", '<span className="rounded-sm border border-line px-1 text-meta">x</span>').framedTags).toHaveLength(1);
     expect(inspect("x.tsx", '<span className="rounded-full px-2 text-meta ring-1 ring-line">x</span>').framedTags).toHaveLength(1);
     expect(inspect("x.tsx", '<a className="rounded-md bg-surface-muted px-3 hover:bg-surface-hover">x</a>').handmade).toHaveLength(1);

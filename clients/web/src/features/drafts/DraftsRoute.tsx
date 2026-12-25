@@ -267,7 +267,7 @@ export function DraftsRoute() {
             ref={headingRef}
             tabIndex={-1}
             data-testid="drafts-heading"
-            className="text-body font-semibold focus-visible:focus-ring"
+            className="text-title font-semibold focus-visible:focus-ring"
           >
             {formatMessage("drafts.route.title")}
           </h1>
