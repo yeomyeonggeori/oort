@@ -103,6 +103,8 @@ pub mod human_mcp;
 pub mod inbox;
 pub mod invites;
 pub mod join;
+/// ADR-0243 (#4253) — `GET /join`: the page an invite link opens, its card and its pictures.
+pub mod join_page;
 /// ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status reduction.
 pub mod live_activity;
 pub mod login_relay;

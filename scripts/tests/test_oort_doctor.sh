@@ -209,7 +209,7 @@ has_check "$OUT" env.role_passwords || fail "missing env.role_passwords"
 [ "$(check_field "$OUT" env.role_passwords status)" = "pass" ] || \
   fail "valid role passwords should pass"
 
-for id in stack.compose_ps stack.healthz stack.agent_port stack.outbox stack.scheduler stack.work_item_follow stack.migrate_idempotency roles.momo_notifier; do
+for id in stack.compose_ps stack.healthz stack.agent_port stack.join_page stack.outbox stack.scheduler stack.work_item_follow stack.migrate_idempotency roles.momo_notifier; do
   has_check "$OUT" "$id" || fail "missing $id"
   [ "$(check_field "$OUT" "$id" status)" = "skip" ] || \
     fail "$id should skip when stack is down: $(check_field "$OUT" "$id" status)"
@@ -591,12 +591,12 @@ validate_schema "$OUT" || fail "unknown platform JSON schema: $(head -c 400 "$OU
 [ "$(check_field "$OUT" env.platform status)" = "fail" ] || \
   fail "unknown platform env.platform status=$(check_field "$OUT" env.platform status) detail=$(check_field "$OUT" env.platform detail)"
 UNK_COUNT="$(jq -r '.checks[].id' "$OUT" | wc -l | tr -d '[:space:]')"
-[ "$UNK_COUNT" = "41" ] || \
-  fail "unknown platform check id count ${UNK_COUNT} != 41 (env.platform extra on the normal 40)"
+[ "$UNK_COUNT" = "43" ] || \
+  fail "unknown platform check id count ${UNK_COUNT} != 43 (env.platform extra on the normal 42)"
 if grep -F -- "$TOKEN_PG" "$OUT" "$ERR" >/dev/null; then
   fail "unknown platform leaked password"
 fi
-pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 40 ids"
+pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 42 ids"
 
 # -----------------------------------------------------------------------------
 # 5. outbox oracle: push_candidate|pending is non-failing without a push relay
@@ -716,12 +716,12 @@ printf '%s' "$SQL_FN" | grep -Eq '^SELECT 1;?$' && \
 T1_IDS="$SANDBOX/t1.ids"
 jq -r '.checks[].id' "$SANDBOX/status.out" | sort >"$T1_IDS"
 # status --json includes the same checks as doctor plus image; ids come from doctor.
-# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key, #8071 env.bool.work_item_from_run + stack.work_item_follow brought it to 40). 41 is not the happy path:
+# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key, #8071 env.bool.work_item_from_run + stack.work_item_follow brought it to 40, #4253 stack.join_page + public.join_page to 42). 43 is not the happy path:
 #   - stack.migrate_files (info) when server/Migrations and /opt/momo/migrations
 #     are both missing (see the missing-dir probe above)
 #   - env.platform (fail) when MOMO_SELF_HOST_PLATFORM is not a platform_profiles row
 T1_COUNT="$(wc -l <"$T1_IDS" | tr -d '[:space:]')"
-[ "$T1_COUNT" = "40" ] || fail "T1 check id count ${T1_COUNT} != 40 (normal case)"
+[ "$T1_COUNT" = "42" ] || fail "T1 check id count ${T1_COUNT} != 42 (normal case)"
 
 # #5623: Docker assigns the postgres host port at `docker run` and the mock
 # binds port 0 below. Both used to be picked here by probing, seconds before the
@@ -847,6 +847,21 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        # #4253: what an edge answers under /join. "page": the invite page; "ready": the api behind a new edge
+        # with the page switched off; "old": an edge that knows no /join and shows the web app everywhere.
+        join = config().get("join")
+        if join and (path == "/join" or path.startswith("/join/")):
+            art = path.startswith("/join/art/")
+            if art and join != "old":
+                self.send_response(404)
+                self.end_headers()
+                return
+            said = b'<link rel="icon" href="/join/art/x.png">' if join == "page" else b"<title>oort</title>"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(said)))
+            self.end_headers()
+            self.wfile.write(said)
+            return
         if path == "/connection/websocket" and self.headers.get("Upgrade", "").lower() == "websocket":
             origin = self.headers.get("Origin")
             with open(origin_log, "a", encoding="utf-8") as fh:
@@ -915,7 +930,7 @@ printf '%s' "$HEALTHZ_BODY" | jq -e '.status=="ok" and .service=="momo-server" a
 # server on 127.0.0.1 and rewrite a public fixture hostname via PATH curl.
 T2_FIXTURE_HOST="t2.example.test"
 T2_FIXTURE_ORIGIN="http://${T2_FIXTURE_HOST}:${MOCK_PORT}"
-printf '{"allowed_origins": ["%s"], "healthz": "json"}\n' "$T2_FIXTURE_ORIGIN" >"$MOCK_CONFIG"
+printf '{"allowed_origins": ["%s"], "healthz": "json", "join": "page"}\n' "$T2_FIXTURE_ORIGIN" >"$MOCK_CONFIG"
 REAL_CURL="$(command -v curl)"
 mkdir -p "$SANDBOX/bin"
 cat >"$SANDBOX/bin/curl" <<EOF
@@ -994,7 +1009,7 @@ validate_schema "$OUT" || fail "T2 doctor JSON schema: $(head -c 400 "$OUT")"
 T2_IDS="$SANDBOX/t2.ids"
 jq -r '.checks[].id' "$OUT" | sort >"$T2_IDS"
 T2_COUNT="$(wc -l <"$T2_IDS" | tr -d '[:space:]')"
-[ "$T2_COUNT" = "40" ] || fail "T2 check id count ${T2_COUNT} != 40 (normal case)"
+[ "$T2_COUNT" = "42" ] || fail "T2 check id count ${T2_COUNT} != 42 (normal case)"
 [ "$T1_COUNT" = "$T2_COUNT" ] || \
   fail "T2 check id count ${T2_COUNT} != T1 ${T1_COUNT}"
 cmp -s "$T1_IDS" "$T2_IDS" || \
@@ -1014,6 +1029,9 @@ done
   fail "T2 stack.healthz want pass: $(check_field "$OUT" stack.healthz detail)"
 [ "$(check_field "$OUT" stack.agent_port status)" = "pass" ] || \
   fail "T2 stack.agent_port want pass: $(check_field "$OUT" stack.agent_port detail)"
+for id in stack.join_page public.join_page; do
+  [ "$(check_field "$OUT" "$id" status)" = "pass" ] || fail "T2 $id want pass: $(check_field "$OUT" "$id" detail)"
+done
 [ "$(check_field "$OUT" stack.outbox status)" = "pass" ] || \
   fail "T2 stack.outbox want pass: $(check_field "$OUT" stack.outbox detail)"
 [ "$(check_field "$OUT" stack.scheduler status)" = "pass" ] || \
@@ -1077,6 +1095,41 @@ code="$(run_doctor "$T2_ENV" "$OUT" "$ERR" --json --tier t2)"
 printf '%s' "$(check_field "$OUT" public.healthz detail)" | grep -Fq 'momo-server' || \
   fail "empty-200 /healthz detail: $(check_field "$OUT" public.healthz detail)"
 pass "sabotage empty-200 /healthz → public.healthz fail (200 without momo-server JSON is not the api)"
+
+# #4253 (ADR-0243 D15) — what the operator is told about /join, by what the edge answers and what the switch says.
+# With the switch off an old edge and a new one both show the web app on /join itself, so a check that asked only
+# there could not say whether the edge is ready. None of it is a failure, a switch that is on without its page
+# included: invites open in the web app, and `oort upgrade` takes anything but PASS for a reason to go back.
+JOIN_CHECKS="$SANDBOX/join.checks"
+join_case() {
+  # usage: join_case <edge: page|ready|old|gone> <switch value|-> <severity> <status> <phrase>
+  local said base="http://127.0.0.1:${MOCK_PORT}"
+  [ "$1" != gone ] || base="http://127.0.0.1:1"
+  printf '{"join": "%s"}\n' "$1" >"$MOCK_CONFIG"
+  : >"$SANDBOX/join.norm"
+  [ "$2" = "-" ] || printf 'MOMO_JOIN_PAGE_ENABLED=%s\n' "$2" >"$SANDBOX/join.norm"
+  : >"$JOIN_CHECKS"
+  OORT_DOCTOR_CHECKS="$JOIN_CHECKS" OORT_DOCTOR_ENV_NORM="$SANDBOX/join.norm" oort_doctor_check_join_page stack.join_page "$base"
+  said="$(cat "$JOIN_CHECKS")"
+  case "$said" in
+    "$(printf 'stack.join_page\t%s\t%s\t' "$3" "$4")"*"$5"*) ;;
+    *) fail "/join: edge=$1 switch=$2 want $3 $4 '$5', got: $said" ;;
+  esac
+  (
+    OORT_DOCTOR_CHECKS="$JOIN_CHECKS"
+    oort_doctor_summarize
+    [ "$OORT_DOCTOR_VERDICT" = PASS ]
+  ) || fail "/join: edge=$1 switch=$2 alone turns the verdict to FAIL, and an upgrade would print its rollback"
+}
+join_case page true minor pass '이 서버의 /join이 초대 페이지로 답해요'
+join_case ready - minor info '스위치가 꺼져 있다'
+join_case ready false minor info '스위치가 꺼져 있다'
+join_case ready true minor info 'api 가 페이지를 주지 않는다'
+join_case ready True minor info '소문자 true 가 아니라 꺼져 있다'
+join_case old - minor info '엣지가 /join 을 api 로 넘기지 않는다'
+join_case old true minor info '엣지가 /join 을 api 로 넘기지 않는다'
+join_case gone true minor skip '초대 페이지를 확인하지 못했다'
+pass "/join: the page, a ready edge with the switch off, an old edge and a switch without its page are four different answers, and none of them fails an upgrade"
 printf '{"allowed_origins": ["%s"], "healthz": "json"}\n' "$T2_FIXTURE_ORIGIN" >"$MOCK_CONFIG"
 
 # Sabotage: GRANT DELETE ON outbox still passed attribute-only checks (N-2).

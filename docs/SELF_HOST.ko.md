@@ -626,6 +626,7 @@ OAuth로 모델 인증을 하는 경로는 별개이고 허용된다([ADR-0193](
 브라우저 ── http://localhost:8088 ──> web (Caddy, 같은 오리진 엣지)
                                         ├── /            SPA (이미지 안의 번들)
                                         ├── /v1/*        ──> api
+                                        ├── /join        ──> api (초대 페이지, 꺼져 있으면 SPA)
                                         └── /connection  ──> centrifugo
 api ── 트랜잭션 ──> PostgreSQL 18 (진실의 원천: message + seq + outbox)
                                           │
@@ -990,7 +991,7 @@ OORT_STATUS_DISABLED_WORKERS=notifier
 | 증상 | 원인과 조치 |
 |---|---|
 | 설치가 막혔는지 먼저 판정 | `scripts/oort doctor` (필요하면 `--json`). 도구·env·스택을 한 판정으로 본다. 스택이 아직 없으면 그 검사는 skip 하고 env 쪽만 판정한다. |
-| Day-2: 이미지 교체 (Update / 새 digest) | `scripts/oort upgrade` (`--to <releases/latest.json의 list digest로 pin된 이미지>` 또는 `--manifest URL` 또는 `--local-build`). 먼저 백업, 없는 env/볼륨은 거절. `compose build`/`pull` 전에 빠진 관리 키(`NOTIFIER_POSTGRES_PASSWORD`, `NOTIFIER_DATABASE_URL`)만 보강하고 기존 값은 건드리지 않는다 — v0.1.5(41키) env도 손편집 없이 업그레이드된다. 로컬 빌드는 `compose build`(pull 아님) 후 `up -d --wait`; 디지스트 모드는 기존처럼 `pull` 후 `up -d`. `IDEMPOTENCY_OK` 대기 후 doctor PASS. 실패 시 인쇄하는 롤백 명령은 실패한 명령과 다르다(로컬 빌드: 이전 커밋 체크아웃 또는 `scripts/oort restore <dump>`); 자동 롤백 없음; `down -v` 없음. |
+| Day-2: 이미지 교체 (Update / 새 digest) | `scripts/oort upgrade` (`--to <releases/latest.json의 list digest로 pin된 이미지>` 또는 `--manifest URL` 또는 `--local-build`). 먼저 백업, 없는 env/볼륨은 거절. `compose build`/`pull` 전에 빠진 관리 키(`NOTIFIER_POSTGRES_PASSWORD`, `NOTIFIER_DATABASE_URL`)만 보강하고 기존 값은 건드리지 않는다 — v0.1.5(41키) env도 손편집 없이 업그레이드된다. 로컬 빌드는 `compose build`(pull 아님) 후 `up -d --wait`; 디지스트 모드는 기존처럼 `pull` 후 `up -d`. Caddyfile 이 바뀐 엣지(`web`, `caddy`)를 다시 띄운다. `IDEMPOTENCY_OK` 대기 후 doctor PASS. 실패 시 인쇄하는 롤백 명령은 실패한 명령과 다르다(로컬 빌드: 이전 커밋 체크아웃 또는 `scripts/oort restore <dump>`); 자동 롤백 없음; `down -v` 없음. |
 | 3단계가 `port is already allocated` 로 실패 | 2단계 이후에 그 포트를 누가 잡았다. `down` 후 `local.secrets.env` 의 `MOMO_WEB_PORT` 를 바꾸고 다시 `up`. |
 | bind mount 가 실패한다 (`Caddyfile.local`: not a directory) 또는 클론이 Docker VM 공유 밖이다 | Docker Desktop / Colima 는 `/tmp`(그리고 홈이 아닌 경로)를 VM 과 공유하지 않는 경우가 많다. 홈 아래에 클론한다(`~/oort`). [`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.1 과 같다. |
 | 로그인이 `invalid credentials` | 2단계가 알려 준 값을 쓴다(`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). 비밀번호를 바꾸려면 아래 회전 명령. |
@@ -1064,8 +1065,8 @@ scripts/self_host_env.sh --public-origin https://<host>
 
 역방향 프록시 뒤라면 **`MOMO_PUBLIC_BASE_URL` 도 사람이 실제로 여는 절대 https
 오리진**(`https://<host>`, 뒤에 경로 없이)으로 설정한다. API 가 이 배포를 사람에게
-이름 붙여야 할 때 이 값을 읽는다 — 지금은 승인 결정이 1회로 돌려주는 초대 링크가
-그 자리다(ADR-0186). 설정하지 않으면 그 요청의 `Host` 헤더로 링크를 만든다. 한
+이름 붙여야 할 때 이 값을 읽는다 — 승인 결정이 1회로 돌려주는 초대 링크(ADR-0186),
+`scripts/oort member invite` 가 찍는 주소, 초대 카드의 그림 주소(ADR-0243)가 그 자리다. 설정하지 않으면 그 요청의 `Host` 헤더로 링크를 만든다. 한
 사이트가 SPA 와 `/v1` 을 함께 서빙하면 맞고, 아니면 틀린다. 절대 https 가 아닌
 값은 **무시되며** 기동 로그가 한 줄로 그 사실을 말한다 — 조용한 폴백은 없다.
 
@@ -1110,6 +1111,47 @@ docker compose --env-file "$ENV_FILE" \
 | 엣지 | `local.override.yml` + `Caddyfile.local` (`:80`) | `caddy.override.yml` + `Caddyfile` (`{$OORT_SITE_ADDRESS}`), `local.override.yml`(보관소 볼륨) 위에 |
 | 주소 | `http://localhost:<port>` | 운영자가 선언한 `https://<host>` |
 | CSP connect-src | 루프백 `ws://localhost:*` / `ws://127.0.0.1:*` | `--public-origin` 이 파생한 `OORT_CSP_CONNECT_SRC` |
+
+## 초대 페이지 (`/join`)
+
+초대 링크는 `https://<host>/join?code=<코드>` 다. 페이지를 켜면 이 주소가 어느
+워크스페이스의 초대인지와 앱 · 웹으로 들어가는 길을 보여 주고, 메신저에 붙이면 초대
+카드가 나온다([ADR-0243](adr/0243-invite-page-card-and-qr.md)). 누가 언제까지 부르는지는
+초대를 만든 앱이 언어와 시간대를 함께 보냈을 때만 보인다. `scripts/oort member invite`로
+만든 초대에는 워크스페이스 이름만 나온다. **기본은 꺼짐**이다. 꺼져 있으면 같은 링크가 웹 앱을 열고 앱이 같은 주소에서 코드를 읽는다.
+그래서 이미 보낸 링크는 켜든 끄든 열린다.
+
+켜는 차례:
+
+1. `scripts/oort upgrade`. 새 길은 엣지의 Caddyfile 에 있어서, 옛 파일로 돌고 있는
+   엣지는 계속 웹 앱을 보여 준다. `upgrade` 는 이 프로젝트의 루프백 엣지(`web`)와 공개
+   엣지(`caddy`)를 파일이 바뀌었을 때 다시 띄운다. 이 명령이 다루지 않는 엣지는 직접
+   다시 띄운다:
+
+   | 엣지 | 명령 |
+   |---|---|
+   | 손으로 띄운 것(`docker compose … -f infra/rust/caddy.override.yml`, 호스트 네트워크) | 체크아웃을 새로 받은 뒤 `docker compose -p <프로젝트> restart caddy`(또는 `web`) |
+   | Railway | **caddy** 서비스를 다시 배포한다. Caddyfile 이 그 이미지 안에 있다 |
+   | 이 엣지들 대신 쓰는 프록시 | `/join` 과 `/join/*` 를 api 로 넘기고, `Host` 를 그대로 두고, `X-Forwarded-Proto: https` 를 붙이고, 저장하지 않는다. api 가 404 · 5xx 이거나 답이 없으면 웹 앱을 준다 |
+
+2. `scripts/oort doctor`. `stack.join_page` 와 `public.join_page` 가 엣지가 `/join` 을
+   api 로 넘기는지 말한다. 페이지가 아직 답하지 않으면 스위치가 켜져 있든 꺼져 있든
+   실패가 아니라 `info` 줄이다.
+3. env 파일에 `MOMO_JOIN_PAGE_ENABLED=true` 를 적고 **api** 를 다시 띄운다
+   (`scripts/self_host_env.sh --compose up -d`). 정확히 소문자 `true` 만 켠다.
+4. 다시 `scripts/oort doctor`: 「이 서버의 /join이 초대 페이지로 답해요」.
+
+끄려면 그 줄을 지우고 **api** 를 다시 띄운다.
+
+**코드가 남을 수 있는 곳.** 주소를 가진 사람은 만료되거나 자리가 다 찰 때까지 들어올
+수 있다. api 와 이 저장소의 네 엣지는 `/join` 뒤를 기록에 적지 않는다. 그 둘레의 두
+곳은 적을 수 있다:
+
+- **엣지 앞에 선 것**(CDN, 로드밸런서, 다른 프록시)은 `?code=…` 까지 주소를 통째로
+  기록할 수 있다. `/join` 의 `?` 뒤를 기록하지 않게 하거나 잘라 낸다.
+- **PostgreSQL 의 문장 기록**(`log_statement`, `log_min_duration_statement`)은 질의의
+  값을 적는다. 초대 코드도 함께 남는다. 둘 다 기본은 꺼짐이다. 켜면 그 기록을
+  DB 처럼 지킨다.
 
 ## 설치 식별자 (`MOMO_INSTANCE_ID`)
 
