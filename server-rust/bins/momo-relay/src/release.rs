@@ -22,12 +22,22 @@ pub fn room_rails(workspace_id: Uuid, channel_id: Uuid, agent_ids: &[Uuid]) -> V
     rails.extend(
         agent_ids
             .iter()
-            .map(|agent| format!("agent:{room}.{}", upper(*agent))),
+            .map(|agent| agent_rail(workspace_id, channel_id, *agent)),
     );
     rails
 }
 
-fn upper(id: Uuid) -> String {
+/// An agent's progress rail in one room.
+pub(crate) fn agent_rail(workspace_id: Uuid, channel_id: Uuid, agent: Uuid) -> String {
+    format!(
+        "agent:ws{}.{}.{}",
+        upper(workspace_id),
+        upper(channel_id),
+        upper(agent)
+    )
+}
+
+pub(crate) fn upper(id: Uuid) -> String {
     id.to_string().to_uppercase()
 }
 

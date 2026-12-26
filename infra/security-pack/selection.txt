@@ -16,6 +16,7 @@ tenant-isolation momo-server workspace_membership_pg
 tenant-isolation momo-server dm_leave_conformance_pg
 tenant-isolation momo-server dm_leave_copies_pg
 tenant-isolation momo-server channel_browse_pg
+tenant-isolation momo-server member_rooms_read_doors_pg
 tenant-isolation momo-server channel_preview_pg
 tenant-isolation momo-server channel_rename_pg
 tenant-isolation momo-server app_runs_pg
