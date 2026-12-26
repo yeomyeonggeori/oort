@@ -1313,14 +1313,14 @@ async fn s7_a_stop_reaches_a_failed_run_whose_task_is_still_active() {
     }
 }
 
-/// Wait until some backend of this database is blocked on a row lock taken by a `SELECT … FOR UPDATE`
+/// Wait until some backend of this database is blocked on a row lock taken by a `SELECT … FOR NO KEY UPDATE`
 /// of `agent_run` — the stop, parked behind the closing transaction — or fail loudly.
 async fn wait_for_the_stop_to_wait_on_the_run_lock(su: &PgPool) {
     for _ in 0..300 {
         let waiting: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity \
               WHERE datname = current_database() AND wait_event_type = 'Lock' \
-                AND query LIKE '%FROM agent_run r%FOR UPDATE%'",
+                AND query LIKE '%FROM agent_run r%FOR NO KEY UPDATE%'",
         )
         .fetch_one(su)
         .await

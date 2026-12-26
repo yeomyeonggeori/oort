@@ -194,7 +194,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/interaction.rs", "edit_message_in_tx", "message", 1, Write, "edit write after lock_message_in_tx"),
     ("crates/momo-messaging/src/interaction.rs", "forget_props_in_tx", "message", 2, Write, "what a delete leaves of `props`, read and written back under the lock of the delete; from the reports desk both read boundaries are set aside for the one message the case is about, and nothing of it is answered (#8175)"),
     ("crates/momo-messaging/src/interaction.rs", "is_own_live_message_in_tx", "message", 1, Write, "delete target, asked before what it called is stopped; below the floor it is not theirs (#8175)"),
-    ("crates/momo-messaging/src/interaction.rs", "lock_message_in_tx", "message", 1, Write, "edit, reaction and pin target"),
+    ("crates/momo-messaging/src/interaction.rs", "locked_message_in_tx", "message", 1, Write, "edit, reaction and pin target"),
     ("crates/momo-messaging/src/interaction.rs", "make_tombstone_in_tx", "message", 1, Write, "delete write after lock_message_in_tx, or after the database named the message for the reports desk (#8175)"),
     ("crates/momo-messaging/src/interaction.rs", "message_props_in_tx", "message", 1, Write, "card props write"),
     ("crates/momo-messaging/src/interaction.rs", "open_stream_message_for_run_in_tx", "message", 1, Floor, "agent run stream; also read by the deliver and message routes"),

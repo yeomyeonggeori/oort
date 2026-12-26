@@ -140,6 +140,14 @@ pub struct AgentJobPayload {
     /// Server-owned signal metadata attached by `enqueue_signal_turn_in_tx` (#7742).
     #[serde(default)]
     pub signal: Option<serde_json::Value>,
+    /// ADR-0245 CQ2-8 (#8097) — the claim before left this turn over but for its end ([`crate::finish_only`]).
+    /// Undecoded here: a mark this build cannot read must not make the job one that cannot be read.
+    #[serde(default)]
+    pub finish_only: Option<serde_json::Value>,
+    /// ADR-0245 CQ2-8 — the call id of a tool that ran without a card. What it returned stands in the room, and
+    /// the turn is answered with it.
+    #[serde(default)]
+    pub ran_now: Option<serde_json::Value>,
 }
 
 /// The tool call a human approved (`approval.payload.tool_call`, projected by
