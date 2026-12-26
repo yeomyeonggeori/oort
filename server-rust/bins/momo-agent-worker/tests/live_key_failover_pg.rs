@@ -346,7 +346,7 @@ fn insufficient_quota_error_with_echoed_key(secret: &str) -> ProviderError {
         429,
         format!(
             r#"{{"error":{{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exceeded for {secret}"}}}}"#
-        ),
+        ).into(),
     )
 }
 
@@ -885,7 +885,7 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
         ),
         (
             "bare429",
-            ProviderError::HttpStatus(429, "Too Many Requests".to_string()),
+            ProviderError::HttpStatus(429, "Too Many Requests".into()),
         ),
     ] {
         let provider = Arc::new(ScriptedKeyProvider::new(vec![
@@ -1004,7 +1004,7 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
                     401,
                     format!(
                         r#"{{"error":{{"type":"authentication_error","message":"bad key {KEY_PRIMARY}"}}}}"#
-                    ),
+                    ).into(),
                 )),
             ),
             (

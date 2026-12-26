@@ -182,8 +182,8 @@ use momo_settings::{
     seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
     ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
     OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
-    ResealProviderLinkEnvelope, StoredAgentPin, VaultError, MODEL_ENVELOPE_FORMAT_LEGACY,
-    MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
+    ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink, VaultError,
+    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -443,6 +443,14 @@ impl ProviderLinkCache {
         })
     }
 
+    /// The cached link, held. A turn that panicked while it held it costs that turn alone (ADR-0245 CQ6-4):
+    /// every writer puts a whole value here, so what is inside is never half of one.
+    fn entry(&self) -> std::sync::MutexGuard<'_, Option<CachedLink>> {
+        self.entry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn is_decision_alive(&self, cached: &CachedLink, now: Instant) -> bool {
         now.saturating_duration_since(cached.decided_at) < self.max_decision_age
     }
@@ -649,6 +657,10 @@ pub struct AgentWorker {
     /// The OAuth token endpoint client (ADR-0147 결정 2). A seam, so the
     /// conformance suite can point it at its own server rather than the internet.
     refresher: Arc<dyn TokenRefresher>,
+    /// ADR-0245 CQ6-3 (#8097) — one refresh at a time. A rotating grant is good for one refresh, so a turn that
+    /// finds the token dead waits here for the turn that found it first, and then looks at the vault again.
+    /// Held from that look to the re-seal: whoever drops a turn in between loses the login (CQ4-4).
+    oauth_refresh: tokio::sync::Mutex<()>,
     config: WorkerConfig,
     link_cache: ProviderLinkCache,
     /// #3162 — the memory summary loop's process-local state (lease token, per-channel
@@ -849,6 +861,7 @@ impl AgentWorker {
             attachment_client,
             provider,
             refresher,
+            oauth_refresh: tokio::sync::Mutex::new(()),
             config,
             link_cache: ProviderLinkCache::new(
                 PROVIDER_LINK_CACHE_TTL,
@@ -1777,6 +1790,13 @@ impl AgentWorker {
                         }
                         Some(_) => {}
                     }
+                }
+                // ADR-0245 CQ6-2 (#8097): work another agent handed over waited in this line, and the person
+                // who began the chain may have left the room meanwhile. Asked once, before it begins.
+                if a2a::refuse_start_without_first_person_in_tx(conn, job_workspace_id, run_id)
+                    .await?
+                {
+                    return Ok(StartGate::Cancelled);
                 }
                 // ADR-0235 D8 · ADR-0229 R84 (#7755): sync signal flag from `agent_run.input`
                 // BEFORE starting the run, verify active address/assignment/channel/message scope,
@@ -7426,7 +7446,7 @@ impl AgentWorker {
 
         {
             let now = Instant::now();
-            let entry = self.link_cache.entry.lock().expect("provider link cache");
+            let entry = self.link_cache.entry();
             if let Some(cached) = entry.as_ref() {
                 if self.link_cache.is_fresh_hit(cached, now) {
                     if cached.vault_closed {
@@ -7472,6 +7492,13 @@ impl AgentWorker {
             self.store_cache(None, false, None);
             return env_transport().into();
         };
+        self.open_stored_link(stored).into()
+    }
+
+    /// The `provider_link` row just read, as a transport: opened, or closed for the reasons below. The
+    /// answer is cached.
+    fn open_stored_link(&self, stored: StoredProviderLink) -> ResolvedTransport {
+        let env_transport = || self.env_transport();
 
         // Unchanged since the last decrypt ⇒ reuse without paying SHA-256 +
         // AES-GCM again, ONLY while the open/closed decision is still within
@@ -7480,7 +7507,7 @@ impl AgentWorker {
         // unchanged.
         {
             let now = Instant::now();
-            let entry = self.link_cache.entry.lock().expect("provider link cache");
+            let entry = self.link_cache.entry();
             if let Some(cached) = entry.as_ref() {
                 if self
                     .link_cache
@@ -7491,10 +7518,9 @@ impl AgentWorker {
                     drop(entry);
                     self.touch_cache();
                     if vault_closed {
-                        return Self::vault_closed_transport().into();
+                        return Self::vault_closed_transport();
                     }
-                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport)
-                        .into();
+                    return transport_or_env(resolved, Some(stored.updated_at_ms), env_transport);
                 }
             }
         }
@@ -7547,7 +7573,7 @@ impl AgentWorker {
                     "provider_link model vault envelope closed; refusing env fallback"
                 );
                 self.store_cache(None, true, Some(stored.updated_at_ms));
-                return Self::vault_closed_transport().into();
+                return Self::vault_closed_transport();
             }
             Err(ModelOpenError::LegacyUnreadable(error)) => {
                 tracing::warn!(
@@ -7595,7 +7621,7 @@ impl AgentWorker {
             _ => None,
         };
         self.store_cache(link.clone(), false, Some(stored.updated_at_ms));
-        transport_or_env(link, Some(stored.updated_at_ms), env_transport).into()
+        transport_or_env(link, Some(stored.updated_at_ms), env_transport)
     }
 
     /// [`cached_or_closed`](AgentWorker::cached_or_closed), marking the answer a guess when no live
@@ -7606,7 +7632,7 @@ impl AgentWorker {
     ) -> CheckedTransport {
         let live = {
             let now = Instant::now();
-            let entry = self.link_cache.entry.lock().expect("provider link cache");
+            let entry = self.link_cache.entry();
             entry
                 .as_ref()
                 .is_some_and(|cached| self.link_cache.is_decision_alive(cached, now))
@@ -7629,7 +7655,7 @@ impl AgentWorker {
     ///   recovers.
     fn cached_or_closed(&self, env_transport: impl Fn() -> ResolvedTransport) -> ResolvedTransport {
         let now = Instant::now();
-        let mut entry = self.link_cache.entry.lock().expect("provider link cache");
+        let mut entry = self.link_cache.entry();
         match entry.as_mut() {
             Some(cached) if self.link_cache.is_decision_alive(cached, now) => {
                 // Throttle the retry to the TTL cadence so a struggling DB is
@@ -7655,7 +7681,7 @@ impl AgentWorker {
         updated_at_ms: Option<i64>,
     ) {
         let now = Instant::now();
-        *self.link_cache.entry.lock().expect("provider link cache") = Some(CachedLink {
+        *self.link_cache.entry() = Some(CachedLink {
             resolved,
             vault_closed,
             updated_at_ms,
@@ -7672,7 +7698,7 @@ impl AgentWorker {
     /// failed re-seal — the instance would keep working until it restarted, and
     /// then present a grant the provider had already retired.
     fn invalidate_cache(&self) {
-        *self.link_cache.entry.lock().expect("provider link cache") = None;
+        *self.link_cache.entry() = None;
     }
 
     // -----------------------------------------------------------------------
@@ -7688,13 +7714,17 @@ impl AgentWorker {
     /// re-seal then happens *before* the provider call, so a turn that crashes
     /// mid-flight has already durably recorded the rotation; a rotated grant that
     /// existed only in memory is a grant the next process cannot use.
+    ///
+    /// **One at a time, and from what the vault holds now** (ADR-0245 CQ6-3, #8097). Two turns may find the
+    /// same token dead at the same moment, and a rotated grant refuses the second refresh. So the second
+    /// waits, reads the link again and takes the token the first one brought.
     pub async fn refresh_and_reseal(
         &self,
         transport: &mut ResolvedTransport,
     ) -> Result<(), RefreshError> {
-        let Some(credential) = transport.oauth() else {
+        if !transport.is_oauth() {
             return Err(RefreshError::MissingGrant);
-        };
+        }
         // Fail closed before spending a refresh rotation if a v2 DB row cannot
         // be re-sealed with its exact row binding and installation id. Legacy
         // format-1 rows stay on format 1 regardless of the write switch.
@@ -7711,6 +7741,23 @@ impl AgentWorker {
                 return Err(RefreshError::VaultClosed(vault_error.to_string()));
             }
         }
+        let _one_at_a_time = self.oauth_refresh.lock().await;
+        if let Some(stored) = self.own_link_now(transport).await? {
+            let token = |transport: &ResolvedTransport| {
+                transport
+                    .oauth()
+                    .and_then(|credential| credential.access_token.clone())
+            };
+            let brought = token(&stored) != token(transport);
+            *transport = stored;
+            if brought && !transport.needs_refresh(now_ms()) {
+                tracing::info!("oauth access token was replaced meanwhile; using the stored one");
+                return Ok(());
+            }
+        }
+        let Some(credential) = transport.oauth() else {
+            return Err(RefreshError::MissingGrant);
+        };
         let token_endpoint = credential.token_endpoint_or_default().to_string();
         let client_id = credential.client_id.clone();
         let refresh_token = credential.refresh_token.clone();
@@ -7772,6 +7819,43 @@ impl AgentWorker {
             }
         }
         resealed
+    }
+
+    /// The account link this turn came with, as the vault holds it now — read past the cache, which may still
+    /// hold the row before a refresh.
+    ///
+    /// `None` keeps the turn on the credential it has: the link is not the instance's own `provider_link`
+    /// (another key must never be answered with that one), or it is gone, cannot be opened, or by now names
+    /// another address or another kind of key. Following it there would send this turn's words somewhere
+    /// nobody chose for it; the next turn resolves it with every check.
+    ///
+    /// An unreadable vault is an error, before anything is spent: a rotated grant that cannot be written back
+    /// is a lost login.
+    async fn own_link_now(
+        &self,
+        transport: &ResolvedTransport,
+    ) -> Result<Option<ResolvedTransport>, RefreshError> {
+        if transport.link_vault_meta.is_none() {
+            return Ok(None);
+        }
+        let mut conn = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| RefreshError::VaultUnreadable(error.to_string()))?;
+        let stored = read_link(&mut conn)
+            .await
+            .map_err(|error| RefreshError::VaultUnreadable(error.to_string()))?;
+        drop(conn);
+        let Some(stored) = stored else {
+            return Ok(None);
+        };
+        if self.check_vault_epoch_gate().await.is_err() {
+            return Ok(None);
+        }
+        let now = self.open_stored_link(stored);
+        let same_link = now.is_oauth() && now.endpoint.base_url == transport.endpoint.base_url;
+        Ok(same_link.then_some(now))
     }
 
     /// Write the refreshed credential back into `provider_link`.
@@ -7941,13 +8025,7 @@ impl AgentWorker {
     }
 
     fn touch_cache(&self) {
-        if let Some(cached) = self
-            .link_cache
-            .entry
-            .lock()
-            .expect("provider link cache")
-            .as_mut()
-        {
+        if let Some(cached) = self.link_cache.entry().as_mut() {
             // Refresh ONLY `fetched_at`, NEVER `decided_at`, so every cached
             // open/closed decision still expires at `max_decision_age`.
             cached.fetched_at = Instant::now();
@@ -9207,6 +9285,16 @@ pub async fn verify_voice_requester_and_channel_in_rls_tx(
     Ok(Ok(()))
 }
 
+/// Panic while holding `lock`, as a turn that dies inside it does (ADR-0245 CQ6-4).
+#[cfg(test)]
+pub(crate) fn die_holding<T>(lock: &Mutex<T>) {
+    let died = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _held = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        panic!("a turn died here, on purpose");
+    }));
+    assert!(died.is_err() && lock.is_poisoned());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9565,19 +9653,19 @@ mod tests {
         assert!(!is_auth_rejection(&ok));
         assert!(is_auth_rejection::<()>(&Err(ProviderError::HttpStatus(
             401,
-            String::new()
+            "".into()
         ))));
         assert!(is_auth_rejection::<()>(&Err(ProviderError::HttpStatus(
             403,
-            String::new()
+            "".into()
         ))));
         assert!(!is_auth_rejection::<()>(&Err(ProviderError::HttpStatus(
             400,
-            String::new()
+            "".into()
         ))));
         assert!(!is_auth_rejection::<()>(&Err(ProviderError::HttpStatus(
             429,
-            String::new()
+            "".into()
         ))));
         assert!(!is_auth_rejection::<()>(&Err(ProviderError::Unreachable(
             "x".into()
@@ -10212,6 +10300,128 @@ mod tests {
                 .is_none(),
             "expired cache entry must be cleared on DB error"
         );
+    }
+
+    /// ADR-0245 CQ6-3 (#8097): the second look at the vault is a look at the **instance's** link. A key that
+    /// came from somewhere else has no row there, and must not be answered with the team's. The database
+    /// here cannot be reached, so a look would be an error.
+    #[tokio::test]
+    async fn a_key_that_is_not_the_instances_link_is_never_answered_with_it() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(200))
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let refresher = Arc::new(oauth::MockTokenRefresher::answering(
+            oauth::RefreshedTokens {
+                access_token: "at-minted-for-its-own-grant".to_string(),
+                refresh_token: None,
+                expires_in_secs: Some(3600),
+            },
+        ));
+        let worker = AgentWorker::with_refresher(
+            pool,
+            Arc::new(provider::MockChatProvider::echo()),
+            Arc::clone(&refresher) as Arc<dyn TokenRefresher>,
+            WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused"),
+        );
+        let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-of-a-person");
+        credential.expires_at_ms = Some(1);
+        let mut transport = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://chatgpt.com/backend-api/codex".to_string(),
+                bearer: String::new(),
+                source: personal::PERSONAL_KEY_SOURCE,
+                wire: ProviderWire::Responses,
+                account_id: None,
+            },
+            credential: LinkCredential::OpenAiOAuth(Box::new(credential)),
+            link_updated_at_ms: None,
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(8097)),
+        };
+        worker
+            .refresh_and_reseal(&mut transport)
+            .await
+            .expect("its own grant is all it needs");
+        assert_eq!(transport.endpoint.bearer, "at-minted-for-its-own-grant");
+        assert_eq!(transport.endpoint.source, personal::PERSONAL_KEY_SOURCE);
+        let grants: Vec<String> = refresher.calls().into_iter().map(|call| call.2).collect();
+        assert_eq!(grants, ["rt-of-a-person"]);
+    }
+
+    /// ADR-0245 CQ6-4 (#8097): a turn that panicked while it held the link's lock costs that turn only.
+    /// Every place that takes the lock reads what is there and goes on.
+    #[tokio::test]
+    async fn a_turn_that_died_holding_the_link_leaves_the_link_usable() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://postgres:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let mut config = WorkerConfig::for_target("postgres://postgres:unused@127.0.0.1:1/unused");
+        config.provider.base_url = "https://env-8097.example.com/v1".to_string();
+        config.provider.bearer = "sk-env-8097-after-a-panic".to_string();
+        let worker = AgentWorker::new(pool, Arc::new(provider::MockChatProvider::echo()), config);
+        die_holding(&worker.link_cache.entry);
+
+        worker.store_cache(None, false, Some(7));
+        worker.touch_cache();
+        let served = worker.resolve_transport().await;
+        assert_eq!(served.endpoint.bearer, "sk-env-8097-after-a-panic");
+        let kept = worker.cached_or_closed_checked(|| worker.env_transport());
+        assert!(
+            !kept.read_failed,
+            "the decision made after the panic stands"
+        );
+        assert_eq!(kept.transport.endpoint.bearer, served.endpoint.bearer);
+        worker.invalidate_cache();
+        let closed = worker.cached_or_closed_checked(|| worker.env_transport());
+        assert!(closed.read_failed, "and it can still be dropped");
+    }
+
+    /// The rule behind it, for the locks nobody has written yet: outside the tests and the scripted
+    /// providers, this crate never turns a poisoned lock into a second panic.
+    #[test]
+    fn no_shared_lock_is_opened_with_expect() {
+        fn sources(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("the crate's source") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    sources(&path, found);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    found.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        assert!(
+            files.len() > 20,
+            "the walk found the crate: {}",
+            files.len()
+        );
+        let (mut opened, mut offenders) = (0, Vec::new());
+        for path in files {
+            let source = std::fs::read_to_string(&path).expect("read a source file");
+            let mut product = source.as_str();
+            for tests in ["#[cfg(test)]\nmod ", "#[cfg(test)]\npub(crate) mod "] {
+                product = product.split(tests).next().unwrap_or_default();
+            }
+            let packed: String = product.split_whitespace().collect();
+            opened += packed.matches(".lock().unwrap_or_else(").count();
+            for panics in [".lock().expect(", ".lock().unwrap()"] {
+                for (at, _) in packed.match_indices(panics) {
+                    let rest: String = packed[at..].chars().take(48).collect();
+                    // `MockChatProvider` · `MockTokenRefresher`: a test's own provider, not a turn's.
+                    if !rest.contains("(\"mock") {
+                        offenders.push(format!("{}: {rest}", path.display()));
+                    }
+                }
+            }
+        }
+        assert!(opened > 20, "the scan reads the locks there are: {opened}");
+        assert!(offenders.is_empty(), "{offenders:#?}");
     }
 
     /// #7368: `decode_window_messages` converts the wire projection built by

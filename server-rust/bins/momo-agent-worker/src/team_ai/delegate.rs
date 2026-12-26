@@ -355,6 +355,7 @@ impl AgentWorker {
             2,
             &payload.model,
             payload.model_source.as_deref(),
+            &payload.folded_message_ids,
         );
         let model_owned = model.to_string();
         let began = with_tenant_tx(&self.pool, workspace_id, move |conn| {

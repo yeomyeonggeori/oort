@@ -2085,6 +2085,7 @@ async fn t17_a_step_job_without_a_task_runs_nothing() {
                     2,
                     "team-ai-default",
                     Some("instance_default"),
+                    &[],
                 );
                 emit_outbox(
                     &mut *conn,

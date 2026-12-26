@@ -1219,6 +1219,11 @@ pub async fn settle_delegation_in_tx(
 /// nothing a step could mistake for an instruction: no message text, no author, no trigger — the
 /// requester is derived again from the run row at the start of every step (B5-6), and the model
 /// is resolved again from the team's 「기본 AI」 row.
+///
+/// `folded_message_ids` is the job's own list (ADR-0245 CQ8): what the first turn answered, every later
+/// step answers too. The run row says which message called; nothing but the job says what was folded
+/// into the turn, so a step written without it would forget half of the request.
+#[allow(clippy::too_many_arguments)]
 pub fn step_job_payload(
     workspace_id: Uuid,
     run_id: Uuid,
@@ -1227,6 +1232,7 @@ pub fn step_job_payload(
     step: i32,
     model: &str,
     model_source: Option<&str>,
+    folded_message_ids: &[Uuid],
 ) -> Value {
     let mut payload = json!({
         // Lowercase: `retire_pending_agent_jobs_for_run_in_tx` matches `lower(payload->>'run_id')`,
@@ -1243,6 +1249,9 @@ pub fn step_job_payload(
     });
     if let Some(source) = model_source {
         payload["model_source"] = json!(source);
+    }
+    if !folded_message_ids.is_empty() {
+        payload["folded_message_ids"] = json!(folded_message_ids);
     }
     payload
 }
@@ -1928,6 +1937,7 @@ mod tests {
             5,
             "team-ai-default",
             Some("instance_default"),
+            &[],
         );
         assert_eq!(payload["run_id"], run.to_string().to_lowercase());
         assert_eq!(payload[STEP_JOB_PAYLOAD_KEY], 5);
@@ -1938,12 +1948,26 @@ mod tests {
             "recent_messages",
             "trigger_message_id",
             "author_member_id",
+            "folded_message_ids",
         ] {
             assert!(
                 payload.get(absent).is_none(),
                 "{absent} must not ride a step job"
             );
         }
+        // ADR-0245 CQ8: what was folded into the turn rides along, as ids, and only when there is any.
+        let folded = [Uuid::from_u128(8), Uuid::from_u128(9)];
+        let payload = step_job_payload(
+            Uuid::from_u128(1),
+            run,
+            Uuid::from_u128(3),
+            Uuid::from_u128(4),
+            5,
+            "team-ai-default",
+            None,
+            &folded,
+        );
+        assert_eq!(payload["folded_message_ids"], json!(folded));
     }
 
     #[test]

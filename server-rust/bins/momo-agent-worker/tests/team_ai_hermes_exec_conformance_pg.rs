@@ -1360,6 +1360,7 @@ async fn x3_a_second_claim_never_calls_and_a_live_claim_is_waited_out_to_the_end
                 2,
                 "team-ai-default",
                 Some("instance_default"),
+                &[],
             );
             emit_outbox(
                 &mut *conn,
@@ -3544,6 +3545,7 @@ async fn x25_a_second_claim_of_the_step_draws_and_uploads_nothing_again() {
                 2,
                 "team-ai-default",
                 Some("instance_default"),
+                &[],
             );
             emit_outbox(
                 &mut *conn,

@@ -2772,7 +2772,7 @@ pub struct AgentRunSummaryDto {
     pub updated_at_ms: i64,
 }
 
-/// `?state=&limit=` on the channel run progress read (ADR-0200 D1/D2).
+/// `?state=&limit=&include=` on the channel run progress read (ADR-0200 D1/D2).
 #[derive(Debug, Deserialize)]
 pub struct AgentRunProgressQuery {
     /// `active` (not finished) or `all`; absent means `all`. Anything else is a 400.
@@ -2780,6 +2780,9 @@ pub struct AgentRunProgressQuery {
     pub state: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
+    /// `waiting` (ADR-0245 CQ7) or absent. Anything else is a 400.
+    #[serde(default)]
+    pub include: Option<String>,
 }
 
 /// `?include=` on the run event ledger read (ADR-0200 증보 2026-10-14). Only `doorbell`.
@@ -2850,7 +2853,8 @@ pub struct AgentRunProgressDto {
     /// otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub forwarded_by_owner: Option<bool>,
-    /// 1 = next to be claimed. Absent unless the run is unclaimed and claimable.
+    /// 1 = next to be claimed. Absent unless the run is unclaimed and claimable, and for a guest
+    /// (ADR-0219 P-7), who gets none of the four numbers below.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_position: Option<i64>,
     /// Unclaimed runs ahead of this one in the agent's queue, in any channel.
@@ -2859,6 +2863,11 @@ pub struct AgentRunProgressDto {
     /// The subset of those in channels the caller is a member of.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ahead: Vec<AheadRunDto>,
+    /// ADR-0245 CQ7, only with `include=waiting` and only for the person who asked: how many jobs of
+    /// the agent must end before this run's turn. 0 = next. Absent for everybody else, once the run
+    /// has begun, and while it is not in line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turns_ahead: Option<i64>,
     /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
     /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
     /// plan's text is never here (ADR-0200 증보 7 7-7).
@@ -2935,9 +2944,10 @@ pub struct AgentRunProgressPageResponse {
     pub runs: Vec<AgentRunProgressDto>,
 }
 
-/// `?state=&scope=&cursor=&limit=` on the workspace "running now" read
+/// `?state=&scope=&cursor=&limit=&include=` on the workspace "running now" read
 /// (ADR-0200 증보 2026-10-15 R1). `state` is `active` or absent; `scope` is
-/// `team` (default) or `mine`. Anything else is a 400.
+/// `team` (default) or `mine`; `include` is `waiting` (ADR-0245 CQ7) or absent. Anything
+/// else is a 400.
 #[derive(Debug, Deserialize)]
 pub struct AgentRunActiveQuery {
     #[serde(default)]
@@ -2948,6 +2958,8 @@ pub struct AgentRunActiveQuery {
     pub cursor: Option<String>,
     #[serde(default)]
     pub limit: Option<String>,
+    #[serde(default)]
+    pub include: Option<String>,
 }
 
 /// openapi `AgentRunActiveCounts.visible` — counts by derived phase over the
@@ -2964,13 +2976,15 @@ pub struct AgentRunVisibleCountsDto {
 
 /// openapi `AgentRunActiveCounts` — one agent's concurrency as the viewer may
 /// see it: per-phase counts of visible runs, plus `activeTotal`, the agent's
-/// non-terminal runs in the whole workspace as a bare number.
+/// non-terminal runs in the whole workspace as a bare number — which a guest of
+/// the workspace is not given (ADR-0219 P-7).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRunActiveCountsDto {
     pub agent_member_id: String,
     pub visible: AgentRunVisibleCountsDto,
-    pub active_total: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_total: Option<i64>,
 }
 
 /// openapi `AgentRunActivePage`.

@@ -64,6 +64,11 @@ pub use agent_job::{
     RUN_CANCELLED_JOB_LAST_ERROR, RUN_STALLED_JOB_LAST_ERROR, WORKER_JOB_METHOD,
     WORKER_JOB_METHODS,
 };
+// ADR-0245: a message joins a waiting job (CQ8), and an agent's line is counted (CQ7).
+pub use agent_job::{
+    fold_message_into_pending_agent_job_in_tx, runs_with_worker_job_in_tx,
+    turns_ahead_for_runs_in_tx,
+};
 pub use emit::{emit_outbox, emit_outbox_batch, OutboxKind};
 pub use gateway::{
     claim_gateway_jobs_in_tx, claim_hosted_gateway_jobs_in_tx, clamp_claim_limit,

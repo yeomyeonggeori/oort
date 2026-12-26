@@ -927,7 +927,7 @@ async fn b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_w
     let worker = build_worker(
         Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
             500,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))),
         retrying,
     )
@@ -966,7 +966,7 @@ async fn b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_w
     let worker = build_worker(
         Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
             500,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))),
         terminal,
     )
@@ -1019,7 +1019,7 @@ async fn b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_w
     let worker = build_worker(
         Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
             401,
-            "invalid api key".to_string(),
+            "invalid api key".into(),
         ))),
         generous,
     )
@@ -1753,7 +1753,7 @@ async fn a_provider_death_mid_answer_freezes_what_the_reader_already_read() {
     let provider = Arc::new(
         MockChatProvider::failing(ProviderError::HttpStatus(
             400,
-            "model refused the request".to_string(),
+            "model refused the request".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
     );
@@ -1874,7 +1874,7 @@ async fn a_retried_streamed_turn_announces_its_answer_once_at_the_close_that_end
         // A 5xx: an outage worth another attempt, after the reader has seen the beginning.
         first: MockChatProvider::failing(ProviderError::HttpStatus(
             503,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
         then: MockChatProvider::echo().streaming(2, Duration::from_millis(900)),
@@ -1975,7 +1975,7 @@ async fn a_streamed_turn_whose_last_attempt_dies_announces_the_half_answer_it_le
     let provider = Arc::new(
         MockChatProvider::failing(ProviderError::HttpStatus(
             503,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
     );
@@ -2030,7 +2030,7 @@ fn dies_once_after_half_an_answer(then: MockChatProvider) -> Arc<DiesOnceThenAns
         calls: AtomicUsize::new(0),
         first: MockChatProvider::failing(ProviderError::HttpStatus(
             503,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
         then,
@@ -2060,7 +2060,7 @@ async fn a_retried_turn_that_is_still_down_on_its_last_attempt_announces_the_fro
         enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 계속 안 되는 날").await;
 
     let provider = dies_once_after_half_an_answer(MockChatProvider::failing(
-        ProviderError::HttpStatus(503, "upstream model is unavailable".to_string()),
+        ProviderError::HttpStatus(503, "upstream model is unavailable".into()),
     ));
     let mut config = base_config();
     config.max_attempts = 3;
@@ -2146,7 +2146,7 @@ async fn a_retried_turn_that_is_refused_for_good_announces_the_frozen_half_answe
         enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 두 번째에 거절").await;
 
     let provider = dies_once_after_half_an_answer(MockChatProvider::failing(
-        ProviderError::HttpStatus(400, "model refused the request".to_string()),
+        ProviderError::HttpStatus(400, "model refused the request".into()),
     ));
     let mut config = base_config();
     config.max_attempts = 5;
@@ -3441,7 +3441,7 @@ impl ChatProvider for FailOnceOnResumeProvider {
         if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
             return Err(ProviderError::HttpStatus(
                 503,
-                "synthetic retryable outage after approved tool ran".to_string(),
+                "synthetic retryable outage after approved tool ran".into(),
             ));
         }
         res
@@ -3461,7 +3461,7 @@ impl ChatProvider for FailOnceOnResumeProvider {
         if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
             return Err(ProviderError::HttpStatus(
                 503,
-                "synthetic retryable outage after approved tool ran".to_string(),
+                "synthetic retryable outage after approved tool ran".into(),
             ));
         }
         res
@@ -4663,7 +4663,7 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
             if n == 0 {
                 return Err(ProviderError::HttpStatus(
                     503,
-                    "temporary upstream unavailable".to_string(),
+                    "temporary upstream unavailable".into(),
                 ));
             }
             let already_has_tool_result = request
@@ -5280,7 +5280,7 @@ async fn t7388_private_tool_loop_search_read_answer_sums_usage_and_buffers_final
         // Attempt 1 call 2: transient 503 -> requeue
         Err(ProviderError::HttpStatus(
             503,
-            "temporary unavailable".to_string(),
+            "temporary unavailable".into(),
         )),
         // Attempt 2 call 1: starts from scratch -> search tool again
         Ok(ChatCompletion {

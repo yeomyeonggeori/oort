@@ -435,7 +435,8 @@ pub use effort::{
 };
 pub use error::AgentError;
 pub use first_person::{
-    chain_origin_in_tx, first_person_is_present_in_tx, ChainOrigin, FirstPerson,
+    chain_origin_in_tx, first_person_is_present_in_tx, handed_over_run_in_tx, ChainOrigin,
+    FirstPerson, HandedOverRun,
 };
 // ADR-0200 증보 6 (#4621) — how often a hosted agent comes to the Agent Port.
 pub use hosted_cadence::{
@@ -538,6 +539,8 @@ pub use run::{
     RunBindingRejected, RunOrigin, RunStatus, RunTrigger, WelcomeKind, PROP_ANSWERS_MESSAGE_ID,
     TRIGGER_SUMMARY_LIMIT,
 };
+// Where a member is a guest (ADR-0219 P-7): the run reads take the queue's numbers away by it.
+pub use run::{guest_of_in_tx, GuestOf};
 pub use run_activity::{
     id_alphabet_ok, record_run_activity_in_tx, ActivityReport, RawActivity, RawPlanItem,
     ReportFault, ReportField, ReportRule, ACTIVITY_KINDS, ACTIVITY_ROWS_PER_RUN, ACTIVITY_STATUSES,
@@ -551,10 +554,11 @@ pub use run_event::{
 };
 pub use run_progress::{
     approval_is_named_to_viewer, assemble_run_progress, list_channel_run_progress_base_in_tx,
-    list_run_events_in_tx, list_run_ledger_in_tx, redact_unseen_approvals_in_tx,
-    visible_channels_in_tx, ActivityTallyRow, ActivityView, AheadRun, JobFacts, LeaseState,
-    PlanCounts, PlanStepView, QueueEntry, RunEventInclude, RunEventRow, RunLedger, RunPhase,
-    RunProgressBase, RunProgressRow, RunResultFacts, ToolTallyRow,
+    list_run_events_in_tx, list_run_ledger_in_tx, queued_channel_runs_in_tx,
+    redact_unseen_approvals_in_tx, visible_channels_in_tx, ActivityTallyRow, ActivityView,
+    AheadRun, JobFacts, LeaseState, PlanCounts, PlanStepView, QueueEntry, RunEventInclude,
+    RunEventRow, RunLedger, RunPhase, RunProgressBase, RunProgressRow, RunResultFacts,
+    ToolTallyRow,
 };
 pub use woken::{
     active_hosted_connection_id_in_tx, load_woken_agent_facts_in_tx, woken_clock_start,
@@ -568,9 +572,9 @@ pub use connector_trial::{
     ConnectorTrialAttest, ConnectorTrialFacts, ConnectorTrialStop,
 };
 pub use run_progress::{
-    active_run_cursor_in_tx, list_active_run_progress_base_in_tx, validated_active_run_limit,
-    visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope,
-    VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
+    active_run_cursor_in_tx, active_runs_asked_by_in_tx, list_active_run_progress_base_in_tx,
+    validated_active_run_limit, visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx,
+    ActiveRunScope, VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
 };
 pub use shared_runner::{
     insert_shared_runner_profile_in_tx, is_shared_runner_profile_in_tx,
@@ -611,7 +615,8 @@ pub use subscription::{
     SUBSCRIPTION_NOTICE_THROTTLE_SECONDS,
 };
 pub use thread_wake::{
-    find_unclaimed_dm_run_in_tx, find_unclaimed_thread_run_in_tx, load_thread_wake_target_in_tx,
+    find_unclaimed_dm_run_in_tx, find_unclaimed_team_ai_turns_in_tx,
+    find_unclaimed_thread_run_in_tx, load_thread_wake_target_in_tx, FoldPlace, UnclaimedTeamAiTurn,
     UnclaimedThreadTurn, THREAD_REPLY_WAKE_REASON,
 };
 pub use usage::{

@@ -174,6 +174,7 @@ impl AgentWorker {
             2,
             &payload.model,
             payload.model_source.as_deref(),
+            &payload.folded_message_ids,
         );
         let job_payload = carry_roster_read(job_payload, trace);
         let roster_read = trace.reads.roster();
@@ -892,6 +893,7 @@ impl AgentWorker {
             step + 1,
             &payload.model,
             payload.model_source.as_deref(),
+            &payload.folded_message_ids,
         );
         let job_payload = carry_roster_read(job_payload, trace);
         let roster_read = trace.reads.roster();
