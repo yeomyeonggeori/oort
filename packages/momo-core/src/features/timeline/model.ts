@@ -399,26 +399,42 @@ export function applyEditedMessage(
  * from one this client failed to receive, and the next reconnect would set out
  * to heal it.
  *
+ * 그 글을 **인용한 줄**도 함께 고친다(#8175). 서버가 풀어 준 `replyTo`에는 지운 말이 그대로 있어서, 두면 다음 읽기가
+ * 올 때까지 인용 칸이 지운 말을 계속 보여 준다. 원본이 이 목록에 없어도 고친다: 인용은 창 밖의 글도 가리킨다.
+ * 새 값은 서버가 지운 원본에 주는 꼴과 같다(본문도 `propsKind`도 없다).
+ *
  * Returns the same state when nothing matched, so a tombstone for a message this
- * client never loaded costs no render.
+ * client never loaded or quoted costs no render.
  */
 export function applyTombstone(
   state: TimelineState,
   messageId: string,
   deletedAtMs?: number
 ): TimelineState {
-  const idx = state.messages.findIndex((msg) => uuidEq(msg.id, messageId));
-  if (idx === -1) return state;
-  const existing = state.messages[idx];
-  if (existing.state === "deleted") return state;
-  const next = state.messages.slice();
-  next[idx] = {
-    ...existing,
-    state: "deleted",
-    body: undefined,
-    deletedAtMs: deletedAtMs ?? existing.deletedAtMs ?? Date.now(),
-  };
-  return { ...state, messages: next };
+  let touched = false;
+  const messages = state.messages.map((msg) => {
+    const buried = msg.state !== "deleted" && uuidEq(msg.id, messageId);
+    const quote = msg.replyTo;
+    const quotes = quote !== undefined && quote.state !== "deleted" && uuidEq(quote.id, messageId);
+    if (!buried && !quotes) return msg;
+    touched = true;
+    const at = deletedAtMs ?? (buried ? msg.deletedAtMs : undefined) ?? Date.now();
+    return {
+      ...msg,
+      ...(quotes && {
+        replyTo: {
+          id: quote.id,
+          seq: quote.seq,
+          authorMemberId: quote.authorMemberId,
+          type: quote.type,
+          state: "deleted" as const,
+          deletedAtMs: at,
+        },
+      }),
+      ...(buried && { state: "deleted" as const, body: undefined, deletedAtMs: at }),
+    };
+  });
+  return touched ? { ...state, messages } : state;
 }
 
 /**
