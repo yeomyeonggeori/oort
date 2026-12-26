@@ -2316,7 +2316,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -6233,7 +6233,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "코드 블록, 명령어, 숫자 열에 써요. 기본은 시스템 고정폭 서체예요."
+      "value": "코드 블록, 명령어, 숫자 열과 터미널에 써요. 기본은 시스템 고정폭 서체이고, 터미널은 D2Coding이에요."
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -6380,6 +6380,128 @@ export const catalog: MessageCatalog = {
       "value": "배경화면이 켜져 있어서 유리 배경을 쓸 수 없어요. 배경화면을 끄면 다시 켤 수 있어요."
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "한 명만 · 관리자로 들어와요 · 메일로는 보내지 마세요"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 한 명만 들어올 수 있어요."
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 소유자만 만들 수 있어요."
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 7일까지만 쓸 수 있어요."
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "한 명이 7일 안에 들어올 수 있어요."
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "님이 보냈어요. "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "까지, "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "한 명"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요."
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "에 초대해요"
+    }
+  ],
   "settings.invite.copyCard": [
     {
       "type": 0,
@@ -6402,6 +6524,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "딥링크 복사됨"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "초대 복사"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "복사했어요"
     }
   ],
   "settings.invite.createLabel": [
@@ -6484,6 +6618,12 @@ export const catalog: MessageCatalog = {
       "value": "유효 기간"
     }
   ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "초대는 30일까지만 쓸 수 있어요."
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -6520,6 +6660,48 @@ export const catalog: MessageCatalog = {
       "value": "초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요."
     }
   ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "한 명만"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명까지"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
   "settings.invite.listDescription": [
     {
       "type": 0,
@@ -6550,6 +6732,12 @@ export const catalog: MessageCatalog = {
       "value": "사용 횟수"
     }
   ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "이 주소는 같은 컴퓨터나 같은 망에서만 열려요."
+    }
+  ],
   "settings.invite.newTitle": [
     {
       "type": 0,
@@ -6574,6 +6762,24 @@ export const catalog: MessageCatalog = {
       "value": "초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."
     }
   ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "받는 사람에게 보이는 카드"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "초대 QR"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "이 QR을 아는 사람은 참여할 수 있어요"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -6590,6 +6796,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "역할"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "폰 카메라로 찍어 주세요"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "메일로 보내기"
     }
   ],
   "settings.invite.serverAddress": [

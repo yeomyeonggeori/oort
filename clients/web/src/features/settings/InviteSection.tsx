@@ -7,16 +7,17 @@ import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import {
   fetchWorkspace,
   listInvites,
+  resolveServerBaseUrl,
 } from "@momo/core/features/settings/api";
 import {
   errorMessage,
   formatDay,
   INVITE_EXPIRY_DAYS,
   inviteRoleName,
-  inviteRoles,
   inviteStatus,
   isOperatorDenied,
 } from "@momo/core/features/settings/model";
+import { inviteExpiresAtMs, inviteInput, inviteRoleChoices, inviteShare } from "@momo/core/features/settings/inviteShare";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { inviteIssueErrorCopy } from "./inviteIssueError";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
@@ -25,7 +26,7 @@ import { IssuedInviteCard } from "./IssuedInviteCard";
 import { ChoiceRadios, Field, OperatorNotice } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
-import { useIssueInvite } from "./useIssueInvite";
+import { useInviteMaker, useIssueInvite } from "./useIssueInvite";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
 
 // =============================================================================
@@ -42,8 +43,6 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 // 링크」(폼). 목록을 읽는 것부터 서버가 소유자·관리자에게만 열어 두므로(invites.rs `list`),
 // 403은 카드 안 `OperatorNotice`다. 발급 직후 코드는 세 번째 카드로 한 번만 보인다.
 // =============================================================================
-
-const DAY_MS = 86_400_000;
 
 /** 상태는 그릇 없는 글자다(#8108). 색은 낱말을 거들 뿐이다. */
 const INVITE_STATUS_TEXT = { ok: "text-ok", warn: "text-warn", muted: "text-ink-muted" } as const;
@@ -90,7 +89,17 @@ export function InviteSection({
   const [days, setDays] = useState("7");
   const [formError, setFormError] = useState<string | null>(null);
   const { issued, issuedRef, create, clearIssued } = useIssueInvite(workspaceId);
+  const maker = useInviteMaker(workspaceId);
   const formatMessage = useFormatMessage();
+  // 「관리자」는 소유자의 선택지다(ADR-0243 D13). 고른 뒤에 내 역할이 바뀌어 사라졌으면 멤버로 돌아간다.
+  const roles = inviteRoleChoices(maker.role, workspace.data?.roleLabels, formatMessage);
+  const chosen = roles.some((choice) => choice.id === role) ? role : "member";
+  const admin = chosen === "admin";
+  const workspaceName = workspace.data?.name ?? "oort";
+  // 눌러서 여는 초대가 서면 이 화면의 주 단추는 「초대 복사」다. 여섯 줄 글이 서면(옛 서버 · 바깥에서 안 열리는 주소) 만들기 그대로다.
+  const handingOver =
+    issued !== null &&
+    inviteShare({ workspaceName, appBaseUrl: resolveServerBaseUrl(), issued }, formatMessage).kind === "page";
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -99,20 +108,14 @@ export function InviteSection({
     // 같은 발급을 내므로 `onClick` 이 아니라 폼이 가드를 진다 (#1559).
     if (offline || create.isPending) return;
     const uses = Number(maxUses);
-    if (!Number.isInteger(uses) || uses < 1 || uses > 10_000) {
+    if (!admin && (!Number.isInteger(uses) || uses < 1 || uses > 10_000)) {
       setFormError(formatMessage("settings.invite.maxUsesInvalid"));
       return;
     }
     setFormError(null);
     clearIssued();
-    create.mutate({
-      role,
-      maxUses: uses,
-      expiresAtMs: Date.now() + Number(days) * DAY_MS,
-    });
+    create.mutate(inviteInput(chosen, uses, Number(days)));
   }
-
-  const roles = inviteRoles(workspace.data?.roleLabels, formatMessage);
 
   const description = formatMessage("settings.invite.description");
 
@@ -172,35 +175,38 @@ export function InviteSection({
             testId="invite-empty"
           />
         ) : (
-          // 줄마다 값이 같은 열에 선다(#8108). 열 폭은 목록이 한 번만 정하고 줄은 그대로 물려받는다. 좁은 폭에서는 두 줄로 접힌다.
-          <ul
-            className="flex flex-col divide-y divide-line sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] sm:gap-x-6"
-            data-testid="invite-list"
-          >
-            {rows.map((invite) => {
-              const status = inviteStatus(invite);
-              return (
-                <li
-                  key={invite.id}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 sm:col-span-full sm:grid sm:grid-cols-subgrid sm:gap-x-6"
-                >
-                  <span className="font-mono text-body text-ink" data-numeric>
-                    {invite.codePreview}
-                  </span>
-                  <span className={cn("text-meta", INVITE_STATUS_TEXT[status.tone])}>{status.label}</span>
-                  <span className="text-meta text-ink-muted">
-                    {inviteRoleName(invite.role, workspace.data?.roleLabels, formatMessage)}
-                  </span>
-                  <span className="text-meta text-ink-muted sm:text-right" data-numeric>
-                    {formatMessage("settings.invite.usedCount", { used: invite.usedCount, max: invite.maxUses })}
-                  </span>
-                  <span className="text-meta text-ink-muted sm:text-right" data-numeric>
-                    {formatMessage("settings.invite.until", { date: formatDay(invite.expiresAtMs) })}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          // 줄마다 값이 같은 열에 선다(#8108). 열 폭은 목록이 한 번만 정하고 줄은 그대로 물려받는다. 좁으면 두 줄로 접힌다. 창이 아니라 이
+          // 목록의 폭을 본다: 설정의 옆 목차가 서면 창이 넓어도 이 자리는 좁고, 그때 다섯 칸을 세우면 역할이 한 글자씩 꺾인다.
+          <div className="@container">
+            <ul
+              className="flex flex-col divide-y divide-line @lg:grid @lg:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] @lg:gap-x-6"
+              data-testid="invite-list"
+            >
+              {rows.map((invite) => {
+                const status = inviteStatus(invite);
+                return (
+                  <li
+                    key={invite.id}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 @lg:col-span-full @lg:grid @lg:grid-cols-subgrid @lg:gap-x-6"
+                  >
+                    <span className="font-mono text-body text-ink" data-numeric>
+                      {invite.codePreview}
+                    </span>
+                    <span className={cn("text-meta", INVITE_STATUS_TEXT[status.tone])}>{status.label}</span>
+                    <span className="text-meta text-ink-muted">
+                      {inviteRoleName(invite.role, workspace.data?.roleLabels, formatMessage)}
+                    </span>
+                    <span className="text-meta text-ink-muted @lg:text-right" data-numeric>
+                      {formatMessage("settings.invite.usedCount", { used: invite.usedCount, max: invite.maxUses })}
+                    </span>
+                    <span className="text-meta text-ink-muted @lg:text-right" data-numeric>
+                      {formatMessage("settings.invite.until", { date: formatDay(invite.expiresAtMs) })}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </SettingsSection>
 
@@ -220,54 +226,62 @@ export function InviteSection({
               그렇게 꺼지면 초점이 <body> 로 떨어져 발급 한 번에 패널 꼭대기로
               튕긴다. 형제 셋(`WebhookSection` 의 수신 방식, `WorkHostSection` 의
               엔진·티어)이 이미 그렇게 한다. */}
-          <div className="p-4">
-            <ChoiceRadios
-              name="invite-role"
-              legend={formatMessage("settings.invite.roleLegend")}
-              choices={roles}
-              value={role}
-              onChange={setRole}
-              busy={create.isPending}
-            />
-          </div>
-
-          <div className="px-4 py-3">
-            <Field
-              label={formatMessage("settings.invite.maxUsesLabel")}
-              htmlFor="invite-max-uses"
-              hint={formatMessage("settings.invite.maxUsesHint")}
-            >
-              {/* A count is not a URL: it gets the named narrow pane, not the
-                  full form width. max-w rather than a flat width so a window
-                  narrower than the pane shrinks the field instead of pushing a
-                  sideways scroll into the settings body (MOMO-610). */}
-              <Input
-                id="invite-max-uses"
-                name="maxUses"
-                type="number"
-                min={1}
-                max={10000}
-                value={maxUses}
-                onChange={(e) => setMaxUses(e.target.value)}
-                className="w-full max-w-pane"
+          {roles.length > 1 && (
+            <div className="p-4">
+              <ChoiceRadios
+                name="invite-role"
+                legend={formatMessage("settings.invite.roleLegend")}
+                choices={roles}
+                value={chosen}
+                onChange={setRole}
+                busy={create.isPending}
+                hint={admin ? formatMessage("settings.invite.adminTerms") : undefined}
               />
-            </Field>
-          </div>
+            </div>
+          )}
 
-          <div className="p-4">
-            <ChoiceRadios
-              name="invite-expiry"
-              legend={formatMessage("settings.invite.expiryLegend")}
-              choices={INVITE_EXPIRY_DAYS.map((d) => ({
-                id: String(d),
-                label: formatMessage("settings.invite.expiryDays", { days: d }),
-                detail: formatMessage("settings.invite.expiryDetail", { date: formatDay(Date.now() + d * DAY_MS) }),
-              }))}
-              value={days}
-              onChange={setDays}
-              busy={create.isPending}
-            />
-          </div>
+          {/* 관리자로 들어오는 초대는 언제나 한 명 · 7일이라 고를 것이 없다. */}
+          {!admin && (
+            <>
+              <div className="px-4 py-3">
+                <Field
+                  label={formatMessage("settings.invite.maxUsesLabel")}
+                  htmlFor="invite-max-uses"
+                  hint={formatMessage("settings.invite.maxUsesHint")}
+                >
+                  {/* A count is not a URL: it gets the named narrow pane, not the
+                      full form width. max-w rather than a flat width so a window
+                      narrower than the pane shrinks the field instead of pushing a
+                      sideways scroll into the settings body (MOMO-610). */}
+                  <Input
+                    id="invite-max-uses"
+                    name="maxUses"
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={maxUses}
+                    onChange={(e) => setMaxUses(e.target.value)}
+                    className="w-full max-w-pane"
+                  />
+                </Field>
+              </div>
+
+              <div className="p-4">
+                <ChoiceRadios
+                  name="invite-expiry"
+                  legend={formatMessage("settings.invite.expiryLegend")}
+                  choices={INVITE_EXPIRY_DAYS.map((d) => ({
+                    id: String(d),
+                    label: formatMessage("settings.invite.expiryDays", { days: d }),
+                    detail: formatMessage("settings.invite.expiryDetail", { date: formatDay(inviteExpiresAtMs(d)) }),
+                  }))}
+                  value={days}
+                  onChange={setDays}
+                  busy={create.isPending}
+                />
+              </div>
+            </>
+          )}
 
           {(formError || createError) && (
             <div className="flex flex-col gap-1 px-4 py-3">
@@ -307,6 +321,7 @@ export function InviteSection({
             <Button
               type="submit"
               size="sm"
+              variant={handingOver ? "secondary" : "default"}
               aria-disabled={offline || undefined}
               aria-busy={create.isPending || undefined}
               aria-describedby={offline ? OFFLINE_NOTE_ID : undefined}
@@ -322,9 +337,10 @@ export function InviteSection({
       {issued && (
         <SettingsSection title={formatMessage("settings.invite.issuedTitle")} testId="invite-issued-card">
           <IssuedInviteCard
-            bare
+            place="section"
             issued={issued}
-            workspaceName={workspace.data?.name ?? "oort"}
+            workspaceName={workspaceName}
+            makerName={maker.name}
             issuedRef={issuedRef}
           />
         </SettingsSection>

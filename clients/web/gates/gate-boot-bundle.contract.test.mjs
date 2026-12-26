@@ -12,7 +12,7 @@ const packageJson = JSON.parse(readFileSync(resolve(WEB_ROOT, "package.json"), "
 const LAZY = [
   "common.galleryTabs.narrow580", "Some screens are still in Korean.", "settings-drag-region", "ai-hub-title-row",
   "memory-browser-list-pane", "onboarding-flow", "local-terminal-start-label", "work-panel-wide", "team-expressions",
-  "projects-route", "hosted-agent-wizard",
+  "projects-route", "hosted-agent-wizard", "data-qr-modules", "invite-card-preview",
 ];
 
 /** 결정론적 고엔트로피 문자열(gzip으로도 거의 줄지 않는다). */
@@ -29,12 +29,24 @@ const healthy = {
   "rest-1.js": `export const rest = ${JSON.stringify(LAZY.join(" "))};`,
 };
 
-function run(chunks) {
+/** 터미널의 글꼴 셋과 그것을 부르는 CSS, 라이선스 글. 값이 `null`이면 그 파일을 두지 않는다. */
+const fonts = {
+  "D2Coding-Regular-1.woff2": "regular",
+  "D2Coding-Bold-1.woff2": "bold",
+  "TermBox-1.woff2": "box",
+  "D2Coding-OFL.txt": "SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007",
+  "terminal-1.css": "@font-face{src:url(/assets/TermBox-1.woff2)}",
+  "shell-1.css": ".app-shell{display:grid}",
+};
+const PRECACHED = ["/index.html", "/assets/index-main.js", "/assets/shell-1.js", "/assets/shell-1.css"];
+
+function run(chunks, precached = PRECACHED) {
   const dir = mkdtempSync(resolve(tmpdir(), "momo-boot-bundle-gate-"));
   try {
     mkdirSync(resolve(dir, "assets"), { recursive: true });
     writeFileSync(resolve(dir, "index.html"), `<script type="module" crossorigin src="/assets/index-main.js"></script>`);
-    for (const [name, content] of Object.entries(chunks)) writeFileSync(resolve(dir, "assets", name), content);
+    writeFileSync(resolve(dir, "sw.js"), `const SHELL_ASSETS = ${JSON.stringify(precached)};`);
+    for (const [name, content] of Object.entries({ ...fonts, ...chunks })) if (content !== null) writeFileSync(resolve(dir, "assets", name), content);
     return spawnSync(process.execPath, ["gates/gate-boot-bundle.mjs"], {
       cwd: WEB_ROOT, encoding: "utf8", env: { ...process.env, DIST: dir },
     });
@@ -64,6 +76,20 @@ describe("boot bundle gate contract (#8029)", () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain(message);
     expect(res.stderr).toContain("넘는다");
+  });
+
+  it.each([
+    ["the service worker precaches a font", {}, [...PRECACHED, "/assets/TermBox-1.woff2"], "터미널을 열기 전에 글꼴을 받게 된다"],
+    ["the stylesheet on the way to the channel names a font", { "shell-1.css": fonts["terminal-1.css"] }, PRECACHED, "터미널을 열기 전에 글꼴을 받게 된다(/assets/shell-1.css)"],
+    ["a font is inlined as data:, which the CSP refuses", { "terminal-1.css": "@font-face{src:url(data:font/woff2;base64,d09GMgAB)}" }, PRECACHED, "배포본의 CSP가 막는다"],
+    ["the small font never became a file", { "TermBox-1.woff2": null }, PRECACHED, "assetsInlineLimit"],
+    ["a fourth font ships", { "Other-1.woff2": "other" }, PRECACHED, "터미널의 셋"],
+    ["the license stays behind", { "D2Coding-OFL.txt": null }, PRECACHED, "라이선스 글"],
+    ["the license is the app's own index page", { "D2Coding-OFL.txt": "<!doctype html>" }, PRECACHED, "라이선스 글"],
+  ])("fails when %s (#8091)", (_what, change, precached, message) => {
+    const res = run({ ...healthy, ...change }, precached);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain(message);
   });
 
   it("fails when the shell itself is linked into the sign-in graph", () => {

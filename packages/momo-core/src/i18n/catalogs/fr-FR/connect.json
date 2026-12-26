@@ -8,6 +8,9 @@
   "connect.phoneWelcome.entryPlaceholder": "team.example.com ou lien d’invitation",
   "connect.phoneWelcome.entryClaimUnsupported": "Ouvrez les liens d’installation sur le web ou dans l’app Mac. Saisissez ici une adresse ou un lien d’invitation.",
   "connect.phoneWelcome.backToEntryHint": "Revient à l’écran d’adresse et de lien d’invitation.",
+  "connect.phoneScan.incompleteInvite": "Ce code QR d’invitation est incomplet.",
+  "connect.phoneScan.unknown": "Ce code QR n’est ni une invitation oort ni une liaison d’appareil.",
+  "connect.phoneJoin.inviteOver": "Cette invitation n’est pas utilisable pour le moment.\n{reason}",
   "connect.phoneWelcome.cameraDeniedDetail": "Vous pouvez accéder immédiatement avec une adresse ou un lien d’invitation.",
   "connect.phoneWelcome.cameraHint": "Active l’appareil photo."
 }

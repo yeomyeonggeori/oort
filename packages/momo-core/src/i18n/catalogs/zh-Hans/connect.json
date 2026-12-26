@@ -8,6 +8,9 @@
   "connect.phoneWelcome.entryPlaceholder": "team.example.com 或邀请链接",
   "connect.phoneWelcome.entryClaimUnsupported": "请在网页或 Mac 应用中打开安装链接。此处请输入工作区地址或邀请链接。",
   "connect.phoneWelcome.backToEntryHint": "返回地址或邀请链接输入界面。",
+  "connect.phoneScan.incompleteInvite": "这个邀请二维码不完整。",
+  "connect.phoneScan.unknown": "这不是 oort 的邀请二维码，也不是设备连接二维码。",
+  "connect.phoneJoin.inviteOver": "这个邀请现在无法使用。\n{reason}",
   "connect.phoneWelcome.cameraDeniedDetail": "可以通过地址或邀请链接直接进入。",
   "connect.phoneWelcome.cameraHint": "将打开相机。"
 }

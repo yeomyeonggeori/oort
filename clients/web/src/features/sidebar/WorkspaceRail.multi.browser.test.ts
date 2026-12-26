@@ -40,6 +40,8 @@ const ACCOUNT_SEEDS = Array.from({ length: 9 }, (_, idx) => {
   };
 });
 
+const ELSEWHERE_ID = "00000000-0000-7000-8000-0000000002f0";
+
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
 let vite: ViteDevServer | null = null;
@@ -128,8 +130,14 @@ async function openSeededApp(
     delaySlot2ChannelsMs?: number;
     reauthSlots?: number[];
     rememberedEmail?: string;
-    /** #7200: 쉬는 칸마다 확인기의 GET 둘이 받을 답 — 나를 부른 글 3 · 안 읽은 글만 · 없음 · 서버 오류. */
+    /** #7200: 쉬는 칸마다 확인기의 GET 둘이 받을 답 — 나를 부른 글 3 · 안 읽은 글만 · 없음 · 서버 오류. 지금 칸(1)도 같은 길로 읽는다. */
     idleReads?: Partial<Record<number, "mentions" | "unread" | "none" | "error">>;
+    /** 나를 부른 글의 수(`idleReads`의 "mentions"). 기본 3. */
+    mentions?: number;
+    /** 목록 열을 접은 채로 연다(⌘B). */
+    collapsed?: boolean;
+    /** 지금 워크스페이스에 안 읽은 글이 있는 채널을 하나 더 둔다(열려 있지 않아 저절로 읽히지 않는다). */
+    unreadElsewhere?: boolean;
   }
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await rig.browser.newContext({
@@ -210,8 +218,9 @@ async function openSeededApp(
         if (seed.slot === 2 && options.delaySlot2ChannelsMs) {
           await waitMs(options.delaySlot2ChannelsMs);
         }
+        const elsewhere = options.unreadElsewhere && seed.slot === 1 ? [{ id: ELSEWHERE_ID, workspaceId: seed.workspaceId, kind: "public", name: "random", muted: false }] : [];
         return json(route, {
-          channels: [{ id: seed.channelId, workspaceId: seed.workspaceId, kind: "public", name: "general", muted: false }],
+          channels: [{ id: seed.channelId, workspaceId: seed.workspaceId, kind: "public", name: "general", muted: false }, ...elsewhere],
         });
       }
       if (path === `/v1/workspaces/${seed.workspaceId}/roster`) {
@@ -272,9 +281,12 @@ async function openSeededApp(
               channel_id: seed.channelId,
               last_read_seq: 1,
               latest_seq: 4,
-              unread_count: 3,
-              mention_count: idle === "mentions" ? 3 : 0,
+              unread_count: options.mentions ?? 3,
+              mention_count: idle === "mentions" ? (options.mentions ?? 3) : 0,
             },
+            ...(options.unreadElsewhere && seed.slot === 1
+              ? [{ channel_id: ELSEWHERE_ID, last_read_seq: 1, latest_seq: 3, unread_count: 2, mention_count: 0 }]
+              : []),
           ],
         });
       }
@@ -303,15 +315,18 @@ async function openSeededApp(
       scheme,
       reauthSlots,
       rememberedEmail,
+      collapsed,
     }: {
       server: string;
       list: typeof ACCOUNT_SEEDS;
       scheme: string;
       reauthSlots: number[];
       rememberedEmail?: string;
+      collapsed: boolean;
     }) => {
       try {
         if (sessionStorage.getItem("fixture.seeded")) return;
+        if (collapsed) localStorage.setItem("momo.web.shell.listColumn.collapsed.v1", "1");
         localStorage.setItem("momo.web.server.v1", server);
         localStorage.setItem("momo.theme.v1", scheme);
         if (rememberedEmail) {
@@ -366,6 +381,7 @@ async function openSeededApp(
       scheme: options.colorScheme,
       reauthSlots: [...reauthSet],
       rememberedEmail: options.rememberedEmail,
+      collapsed: options.collapsed ?? false,
     }
   );
 
@@ -930,4 +946,286 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       }
     }
   }, 240_000);
+});
+
+// =============================================================================
+// #8126 물음 ① C · ③ C — 접은 왼쪽 메뉴(글 없이 그림만)와 프로필 바로 위의 「업데이트」. 자리와 색은 jsdom이 모르므로 두 엔진의 계산값으로 잰다.
+// 글꼴에 기대는 폭이나 줄 수는 재지 않는다. 데스크탑은 창 머리 띠가 40을 쓰므로 창 540 · 480은 이 시험의 500 · 440이다(480이 창의 최소 높이).
+// =============================================================================
+type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+const UPDATE = { version: "9.9.9", currentVersion: "9.9.8", notes: null, publishedAt: null };
+const UPDATE_STATES = [
+  { name: "없음", state: { kind: "idle" } },
+  { name: "새 판 있음", state: { kind: "available", update: UPDATE } },
+  { name: "받는 중", state: { kind: "installing", update: UPDATE, downloaded: 42, total: 100 } },
+  { name: "다시 시작", state: { kind: "installed", update: UPDATE } },
+] as const;
+
+/** 실제 앱의 업데이트 상태를 갈아 끼운다(같은 모듈). */
+async function seedUpdate(page: Page, state: (typeof UPDATE_STATES)[number]["state"]): Promise<void> {
+  // 카드가 열려 있는 동안에는 상태가 사라져도 단추가 남는다. 앞 상태의 카드를 먼저 닫는다.
+  const later = page.getByTestId("update-card-later");
+  if (await later.count()) await later.click();
+  // 글로 넘긴다: 함수로 넘기면 시험 도구가 `import()`를 제 것으로 바꿔 놓아 브라우저가 모른다.
+  await page.evaluate(`import("/src/features/updates/store.ts").then((store) => store.seedUpdateStateForTest(${JSON.stringify(state)}))`);
+  await expect.poll(() => page.getByTestId("update-pill").count(), { timeout: 10_000 }).toBe(state.kind === "idle" ? 0 : 1);
+}
+const rectOf = (page: Page, testId: string): Promise<Rect | null> =>
+  page.evaluate((id) => {
+    const el = [...document.querySelectorAll(`[data-testid="${id}"]`)].find((e) => e.getClientRects().length > 0);
+    if (!el) return null;
+    const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
+    return { left, top, right, bottom, width, height };
+  }, testId);
+const RAIL_ORDER = ["rail-find-or-ask", "rail-chat", "rail-inbox", "rail-work", "rail-ai", "rail-directory"];
+
+describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
+  it("칸 40 × 40에 글이 없고, 고른 면은 워크스페이스 타일과 다르며, 점과 수는 그림의 오른쪽 위에서 그림을 파낸다", async () => {
+    for (const rig of rigs) {
+      for (const [colorScheme, mentions] of [["light", 12], ["dark", 120]] as const) {
+        const tag = `${rig.engine} ${colorScheme}`;
+        const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 860 }, colorScheme, collapsed: true, idleReads: { 1: "mentions" }, mentions, unreadElsewhere: true });
+        try {
+          await page.getByTestId("rail-inbox-badge").waitFor({ timeout: 30_000 });
+          await page.getByTestId("rail-chat-dot").waitFor({ timeout: 30_000 });
+          const seen = await page.evaluate((order) => {
+            const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+            const face = (id: string) => {
+              const cs = getComputedStyle(el(id));
+              return { bg: cs.backgroundColor, shadow: cs.boxShadow };
+            };
+            /** 표지의 자리: 그림 상자의 왼쪽 위에서 잰다. */
+            const corner = (cell: string, mark: string) => {
+              const icon = el(cell).querySelector("svg")!.getBoundingClientRect();
+              const box = el(mark).getBoundingClientRect();
+              return { left: box.left - icon.left, top: box.top - icon.top, right: box.right, height: box.height };
+            };
+            /** 표지의 글이 표지 밖으로 나간 만큼(꺾여 세로로 서면 아래로 나간다). */
+            const spill = (mark: string) => {
+              const text = document.createRange();
+              text.selectNodeContents(el(mark));
+              const [inner, outer] = [text.getBoundingClientRect(), el(mark).getBoundingClientRect()];
+              return Math.max(outer.left - inner.left, inner.right - outer.right, outer.top - inner.top, inner.bottom - outer.bottom);
+            };
+            return {
+              rail: el("workspace-rail").getBoundingClientRect().right,
+              cells: order.map((id) => {
+                const box = el(id).getBoundingClientRect();
+                return [box.width, box.height, getComputedStyle(el(id)).borderRadius, el(id).innerText.replace(/\d+\+?/g, "").trim()];
+              }),
+              tops: order.map((id) => el(id).getBoundingClientRect().top),
+              current: order.filter((id) => el(id).hasAttribute("aria-current")),
+              chosen: face("rail-chat"),
+              resting: face("rail-ai"),
+              tile: face("workspace-current"),
+              dot: corner("rail-chat", "rail-chat-dot"),
+              count: corner("rail-inbox", "rail-inbox-badge"),
+              counted: el("rail-inbox-badge").textContent,
+              spill: spill("rail-inbox-badge"),
+              carved: order.slice(1).map((id) => getComputedStyle(el(id).querySelector("svg")!).maskImage !== "none"),
+            };
+          }, RAIL_ORDER);
+          expect(seen.cells, tag).toEqual(RAIL_ORDER.map(() => [40, 40, "12px", ""]));
+          expect(seen.tops, `${tag}: 보이는 차례`).toEqual([...seen.tops].sort((a, b) => a - b));
+          // 고른 칸: 그림자 없는 옅은 면. 워크스페이스 타일은 그림자를 가진 불투명한 면이다.
+          expect(seen.current, tag).toEqual(["rail-chat"]);
+          expect(seen.chosen.shadow, tag).toBe("none");
+          expect(seen.tile.shadow, tag).not.toBe("none");
+          expect(seen.chosen.bg, tag).not.toBe(seen.tile.bg);
+          expect(seen.chosen.bg, tag).not.toBe(seen.resting.bg);
+          expect(seen.chosen.bg, `${tag}: 비치는 면`).toMatch(/[,/] ?0?\.\d+\)$/);
+          // 점 8은 그림 20의 오른쪽 위 모서리에, 수 16은 그 바깥에 걸친다. 석 자(「99+」)는 레일을 넘지 않게 왼쪽으로 물러선다. 수의 폭은 글꼴마다 달라
+          // 오른쪽 끝은 재지 않는다.
+          expect(seen.dot, tag).toEqual({ left: 14, top: -1, right: expect.any(Number), height: 8 });
+          expect(seen.count, tag).toEqual({ left: mentions > 99 ? 5 : 13, top: -5, right: expect.any(Number), height: 16 });
+          expect(seen.dot.right, tag).toBeLessThanOrEqual(seen.rail);
+          expect(seen.counted, tag).toBe(mentions > 99 ? "99+" : "12");
+          expect(seen.spill, `${tag}: 두 자 · 석 자가 한 줄로 배지 안에 선다`).toBeLessThanOrEqual(2);
+          expect(seen.carved, `${tag}: 표지가 있는 그림만 파낸다`).toEqual([true, true, false, false, false]);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  }, 240_000);
+
+  it("Tab은 보이는 차례로 걷고, 닿은 칸의 이름이 오른쪽에 뜨며, 열린 카드와 겹치면 뜨지 않는다", async () => {
+    for (const rig of rigs) {
+      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 500 }, colorScheme: "light", collapsed: true, idleReads: { 1: "mentions" }, unreadElsewhere: true });
+      try {
+        await page.getByTestId("rail-inbox-badge").waitFor({ timeout: 30_000 });
+        // 이름은 낭독이 읽는 것이 정본이다: 수와 점의 뜻까지 함께 읽힌다.
+        await page.getByTestId("rail-chat-dot").waitFor({ timeout: 30_000 });
+        for (const name of ["대화, 안 읽은 채널이 있어요", "인박스, 나에게 필요한 일 3개", "업무", "AI", "멤버"]) {
+          expect(await page.getByTestId("rail-destinations").getByRole("link", { name, exact: true }).count(), `${rig.engine} ${name}`).toBe(1);
+        }
+        await seedUpdate(page, UPDATE_STATES[1].state);
+        await page.getByTestId("add-workspace").focus();
+        const walked: Array<[string | null, string | null]> = [];
+        for (let i = 0; i < 8; i++) {
+          // 맥 WebKit은 기본 설정에서 Tab이 링크를 건너뛴다.
+          await page.keyboard.press(rig.engine === "webkit" ? "Alt+Tab" : "Tab");
+          // 초점을 받은 칸이 가려져 있었으면 묶음이 굴러가고 이름표가 따라간다: 칸 바로 오른쪽에 설 때까지 본다.
+          const beside = () => {
+            const [cell, tip] = [document.activeElement!.getBoundingClientRect(), document.querySelector('[data-testid="tooltip"]')];
+            const box = tip?.getBoundingClientRect();
+            return box && box.left >= cell.right && Math.abs((box.top + box.bottom) / 2 - (cell.top + cell.bottom) / 2) <= 1 ? tip!.textContent : null;
+          };
+          await page.waitForFunction(beside, undefined, { timeout: 2_000 }).catch(() => undefined);
+          walked.push([await page.evaluate(() => document.activeElement!.getAttribute("data-testid")), await page.evaluate(beside)]);
+        }
+        expect(walked.slice(0, 6), rig.engine).toEqual(RAIL_ORDER.map((id, i) => [id, ["찾기", "대화", "인박스", "업무", "AI", "멤버"][i]]));
+        expect(walked.slice(6).map(([id]) => id), rig.engine).toEqual(["update-pill", "profile-card"]);
+
+        // 받기가 끝나 저절로 선 카드가 낮은 창에서 메뉴 옆을 덮는다: 그 자리의 이름표는 물러난다.
+        await seedUpdate(page, UPDATE_STATES[3].state);
+        await page.getByTestId("update-card").waitFor();
+        const card = (await rectOf(page, "update-card"))!;
+        // 걷던 초점이 프로필에 남아 있으면 그 이름표가 함께 떠 있어 가리킨 칸의 것과 섞인다.
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        const seen = { beside: new Set<boolean>(), clear: new Set<boolean>() };
+        for (const id of RAIL_ORDER) {
+          await page.getByTestId(id).hover();
+          await page.waitForTimeout(700);
+          // 가리키면서 묶음이 구를 수 있다: 자리는 가리킨 뒤에 잰다.
+          const cell = (await rectOf(page, id))!;
+          const shown = (await rectOf(page, "tooltip")) !== null;
+          const middle = (cell.top + cell.bottom) / 2;
+          if (middle > card.top && middle < card.bottom) seen.beside.add(shown);
+          else if (cell.bottom < card.top || cell.top > card.bottom) seen.clear.add(shown);
+        }
+        expect(seen, `${rig.engine}: 카드 옆 칸은 뜨지 않고, 비켜 있는 칸은 뜬다`).toEqual({ beside: new Set([false]), clear: new Set([true]) });
+
+        // 있는 곳이 맨 아래 칸이면 창이 낮아져도 그 칸은 보이는 자리에 남는다.
+        await page.setViewportSize({ width: 1280, height: 860 });
+        await page.getByTestId("rail-directory").click();
+        await expect.poll(() => page.getByTestId("rail-directory").getAttribute("aria-current"), { timeout: 10_000 }).toBe("page");
+        await page.setViewportSize({ width: 1280, height: 440 });
+        await expect
+          .poll(async () => {
+            const [cell, box] = [(await rectOf(page, "rail-directory"))!, (await rectOf(page, "rail-destinations"))!];
+            return cell.top >= box.top && cell.bottom <= box.bottom;
+          }, { timeout: 5_000, message: `${rig.engine}: 지금 있는 칸` })
+          .toBe(true);
+      } finally {
+        await context.close();
+      }
+    }
+  }, 240_000);
+
+  it("업데이트 네 상태 × 접음 · 펼침: 내 이름과 얼굴의 자리가 그대로이고, 낮은 창에서도 창 안이다 (워크스페이스 1 · 8)", async () => {
+    for (const rig of rigs) {
+      for (const count of [1, 8]) {
+        const { context, page } = await openSeededApp(rig, { count, viewport: { width: 1280, height: 860 }, colorScheme: "light" });
+        try {
+          for (const collapsed of [false, true]) {
+            if (collapsed) {
+              await page.getByTestId("sidebar-toggle").click();
+              await page.getByTestId("rail-destinations").waitFor();
+            }
+            for (const height of [860, 500, 440]) {
+              await page.setViewportSize({ width: 1280, height });
+              let still: Array<Rect | null> | null = null;
+              for (const { name, state } of UPDATE_STATES) {
+                const tag = `${rig.engine} ${count}칸 ${collapsed ? "접음" : "펼침"} ${height} ${name}`;
+                await seedUpdate(page, state);
+                const [me, self, tile] = [await rectOf(page, "profile-card"), await rectOf(page, "self-name"), await rectOf(page, "workspace-current")];
+                // 업데이트가 뜨고 져도 내 이름과 얼굴은 같은 자리 · 같은 폭이다.
+                still ??= [me, self];
+                expect([me, self], tag).toEqual(still);
+                expect(self === null, tag).toBe(collapsed);
+                expect(me!.bottom, tag).toBeLessThanOrEqual(height);
+                expect(tile!.top, tag).toBeGreaterThanOrEqual(0);
+                expect(tile!.bottom, tag).toBeLessThanOrEqual(me!.top);
+                const pill = await rectOf(page, "update-pill");
+                if (pill === null) continue;
+                // 프로필 바로 위: 펼치면 찾기 칸과 같은 폭의 한 줄, 접으면 44 × 36.
+                const find = await rectOf(page, "open-quick-switcher");
+                expect([pill.width, pill.height], tag).toEqual([collapsed ? 44 : find!.width, 36]);
+                expect(pill.bottom, tag).toBeLessThanOrEqual(me!.top);
+                expect(me!.top - pill.bottom, tag).toBeLessThanOrEqual(12);
+                if (collapsed) {
+                  // 가운데 메뉴만 굴러간다: 마지막 칸까지 굴리면 업데이트 위에 온전히 보인다.
+                  const places = (await rectOf(page, "rail-destinations"))!;
+                  expect(places.bottom, tag).toBeLessThanOrEqual(pill.top + 0.5);
+                  expect(places.height, `${tag}: 메뉴 세 칸`).toBeGreaterThanOrEqual(128);
+                  // 굴리기와 재기를 한 번에 한다: 묶음이 방금 낮아졌으면 지금 있는 칸을 찾아가는 일이 그 사이에 끼어든다.
+                  const last = await page.getByTestId("rail-directory").evaluate((el) => {
+                    const box = el.closest('[data-testid="rail-destinations"]')!;
+                    box.scrollTo(0, 9999);
+                    const [cell, view] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+                    return { above: view.top - cell.top, below: cell.bottom - view.bottom };
+                  });
+                  expect(Math.max(last.above, last.below), `${tag}: 마지막 칸`).toBeLessThanOrEqual(0);
+                }
+              }
+            }
+          }
+          if (count === 1) continue;
+          // 여덟 칸이면 「+」가 가려져 있다가 초점을 받으면 굴러 나온다. 맥 WebKit은 초점을 먼저 주고 그다음 굴린다: 이름표가 따라가 단추 옆에 선다.
+          await seedUpdate(page, UPDATE_STATES[0].state);
+          await page.getByTestId("workspace-current").focus();
+          await page.keyboard.press(rig.engine === "webkit" ? "Alt+Tab" : "Tab");
+          await expect
+            .poll(async () => {
+              const [cell, tip] = [await rectOf(page, "add-workspace"), await rectOf(page, "tooltip")];
+              const on = await page.evaluate(() => document.activeElement!.getAttribute("data-testid"));
+              return [on, tip === null ? null : Math.abs((tip.top + tip.bottom) / 2 - (cell!.top + cell!.bottom) / 2) <= 1];
+            }, { timeout: 5_000, message: `${rig.engine}: 「+」의 이름표` })
+            .toEqual(["add-workspace", true]);
+          // 업데이트가 떠서 묶음이 낮아져도 초점이 있는 칸이 가려지지 않는다(지금 있는 칸으로 되돌리지 않는다).
+          await seedUpdate(page, UPDATE_STATES[1].state);
+          await expect
+            .poll(async () => {
+              const [cell, box] = [(await rectOf(page, "add-workspace"))!, await page.locator(".rail-spaces").evaluate((el) => el.getBoundingClientRect().bottom)];
+              return cell.bottom <= box;
+            }, { timeout: 5_000, message: `${rig.engine}: 초점이 있는 칸` })
+            .toBe(true);
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  }, 300_000);
+
+  it("상태를 못 바꿨다는 한 줄은 「업데이트」 줄을 덮지 않고, 서 있는 동안 업데이트가 뜨고 져도 바로 위에 선다", async () => {
+    for (const rig of rigs) {
+      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 860 }, colorScheme: "light" });
+      try {
+        await page.route("**/presence**", (route) => (route.request().method() === "GET" ? route.fallback() : json(route, {}, 500)));
+        await page.getByTestId("profile-card").click();
+        await page.getByTestId("profile-status").click();
+        await page.getByTestId("profile-status-menu").locator('[role^="menuitem"]').nth(1).click();
+        await page.getByTestId("presence-failed").waitFor();
+        for (const [state, under] of [[UPDATE_STATES[0], "profile-card"], [UPDATE_STATES[1], "update-pill"], [UPDATE_STATES[0], "profile-card"]] as const) {
+          await seedUpdate(page, state.state);
+          await expect
+            .poll(async () => (await rectOf(page, under))!.top - (await rectOf(page, "presence-failed"))!.bottom, { timeout: 5_000, message: `${rig.engine} ${state.name}` })
+            .toBeCloseTo(8, 0);
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
+
+  it("접은 메뉴에서 그 한 줄은 대화 판의 왼쪽 24, 입력칸 위에 선다. 가운데로 옮겨 간 큰 창의 입력 카드는 따라가지 않는다 (#8126 ⑤)", async () => {
+    for (const rig of rigs) {
+      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1440, height: 860 }, colorScheme: "light", collapsed: true });
+      try {
+        await page.route("**/presence**", (route) => (route.request().method() === "GET" ? route.fallback() : json(route, {}, 500)));
+        await page.getByTestId("profile-card").click();
+        await page.getByTestId("profile-status").click();
+        await page.getByTestId("profile-status-menu").locator('[role^="menuitem"]').nth(1).click();
+        await page.getByTestId("presence-failed").waitFor();
+        const at = async () => {
+          const [line, dock, card] = [(await rectOf(page, "presence-failed"))!, (await rectOf(page, "composer"))!, (await rectOf(page, "composer-frame"))!];
+          return { left: Math.round(line.left - dock.left), above: Math.round(dock.top - line.bottom), clear: line.right < card.left };
+        };
+        await expect.poll(at, { timeout: 5_000, message: rig.engine }).toEqual({ left: 24, above: 8, clear: true });
+      } finally {
+        await context.close();
+      }
+    }
+  }, 120_000);
 });

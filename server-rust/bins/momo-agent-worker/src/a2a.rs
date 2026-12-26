@@ -31,7 +31,7 @@
 //!
 //! [`route_a2a_mentions_in_tx`] is called from `AgentWorker::commit_turn`,
 //! inside the same transaction, and **after**
-//! `finish_run_in_tx` + `record_run_usage_in_tx`. All three positions are
+//! `finish_run_in_tx` + `record_attempt_usage_in_tx`. All three positions are
 //! load-bearing:
 //!
 //! * *inside the transaction* — the reply and the run it triggers commit

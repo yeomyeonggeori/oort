@@ -58,9 +58,12 @@ pub mod stats;
 pub mod webhook;
 
 pub use agent_job::{
-    claim_agent_job_batch, refresh_pending_agent_job_recent_messages_in_tx, requeue_for_turn_wait,
-    retire_pending_agent_jobs_for_run_in_tx, retire_pending_agent_jobs_for_run_with_reason_in_tx,
-    ClaimedAgentJob, DEFAULT_WORKER_LEASE_SECONDS, RESUME_APPROVAL_JOB_METHOD,
+    begin_claimed_job_in_tx, claim_agent_job_batch, close_claimed_job_in_tx, closed_by_this_claim,
+    finish_only_is_left, hold_claimed_job_in_tx, name_run_of_claimed_job_in_tx,
+    refresh_pending_agent_job_recent_messages_in_tx, renew_claimed_jobs, requeue_claimed_job_in_tx,
+    requeue_for_turn_wait, retire_pending_agent_jobs_for_run_in_tx,
+    retire_pending_agent_jobs_for_run_with_reason_in_tx, settle_claimed_job, ClaimError,
+    ClaimedAgentJob, JobEnd, DEFAULT_WORKER_LEASE_SECONDS, RESUME_APPROVAL_JOB_METHOD,
     RUN_CANCELLED_JOB_LAST_ERROR, RUN_STALLED_JOB_LAST_ERROR, WORKER_JOB_METHOD,
     WORKER_JOB_METHODS,
 };

@@ -591,6 +591,10 @@ function createSlotStore(slot: number) {
     if (next !== current) changes += 1;
     if (next === null) {
       if (current === null) return;
+      // A sign-out marks the line before it erases the record (D3). An expiry
+      // the other tab met leaves it, waiting for the same person.
+      const line = rowOf(readLedger(), slot);
+      if (!line || line.removing) announceSignedElsewhere(slot);
       // Signed out elsewhere. `authExpired` is the lever the app shell already
       // answers by returning to the connect screen (app/session.tsx); its local
       // clearSession() then finds the store already empty.
@@ -618,6 +622,7 @@ function createSlotStore(slot: number) {
       // caches and realtime rail all belong to the old identity; start over.
       persisted = next;
       accessToken = null;
+      announceSignedElsewhere(slot);
       if (slot !== currentSlot) return; // not on screen in this tab: nothing to restart
       try {
         globalThis.location?.reload();
@@ -628,7 +633,10 @@ function createSlotStore(slot: number) {
     }
     if (current?.refreshToken === next.refreshToken) return;
     persisted = next;
-    if (!current) authExpired = false;
+    if (!current) {
+      authExpired = false;
+      announceSignedElsewhere(slot);
+    }
     notify();
   }
 
@@ -1176,6 +1184,33 @@ function announceAdded(slot: number, memberId: string, session: LoginResponse): 
   }
 }
 
+/**
+ * Another tab signed this tab's account out, or signed one in where this tab
+ * had none or another (#4253). What this tab still held for whoever was on it
+ * goes with that, as it does when they sign out here (`app/session.tsx`). A
+ * rotation is not one of these, nor is an expiry: the same person goes on.
+ */
+const elsewhereListeners = new Set<() => void>();
+
+export function subscribeSignedElsewhere(listener: () => void): () => void {
+  elsewhereListeners.add(listener);
+  return () => {
+    elsewhereListeners.delete(listener);
+  };
+}
+
+/** Told before the store notifies, so the next screen starts without it. A slot this tab is not showing says nothing. */
+function announceSignedElsewhere(slot: number): void {
+  if (slot !== currentSlot) return;
+  for (const listener of elsewhereListeners) {
+    try {
+      listener();
+    } catch {
+      // One listener's failure does not hold back the session change.
+    }
+  }
+}
+
 function announceErased(slot: number, row: LedgerRow | null, retainDrafts = false): void {
   try {
     sessionStorage.removeItem(slotScopedName("momo.web.deviceLinkLive.v1", slot));
@@ -1589,6 +1624,8 @@ function onStorage(event: StorageEvent): void {
     // goes back to slot 1, where the next sign-in belongs (I-6).
     if (!rowOf(readLedger(), currentSlot) && (readLedger() !== null || currentSlot !== FIRST_SLOT)) {
       const previous = currentSlot;
+      // The line can be gone before its record's own event arrives here.
+      if (storeFor(previous).getPersistedSession()) announceSignedElsewhere(previous);
       currentSlot = startingSlot();
       nextSessionEpoch();
       announceSwitched(previous, currentSlot);

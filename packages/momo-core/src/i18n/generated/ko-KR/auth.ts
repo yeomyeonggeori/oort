@@ -1817,13 +1817,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "맥 앱에서 설정 › 기기 › 폰 연결을 열어 QR을 만들고, 네모 안에 비춰요."
+      "value": "초대 QR이나, 맥 앱의 설정 › 기기 › 폰 연결에서 만든 QR을 네모 안에 비춰요."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "맥 앱의 QR을 찍어요"
+      "value": "QR 찍기"
     }
   ],
   "auth.deviceLink.retryLabel": [
@@ -1928,6 +1928,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "설치 링크가 잘렸어요. 설치가 끝날 때 나온 주소를 끝까지 복사해 붙여 넣으세요."
+    }
+  ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "초대 링크가 잘렸어요. 받은 주소를 끝까지 복사해 붙여 넣으세요."
     }
   ],
   "auth.entry.invalidAddress": [
@@ -2120,6 +2126,12 @@ export const catalog: MessageCatalog = {
       "value": "쓸 수 없는 초대 코드예요. 초대한 사람에게 링크를 다시 확인하세요."
     }
   ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "이 초대는 지금 쓸 수 없어요."
+    }
+  ],
   "auth.join.notPermitted": [
     {
       "type": 0,
@@ -2147,13 +2159,13 @@ export const catalog: MessageCatalog = {
   "auth.join.submit": [
     {
       "type": 0,
-      "value": "팀에 들어가기"
+      "value": "팀에 참여"
     }
   ],
   "auth.join.submitting": [
     {
       "type": 0,
-      "value": "들어가는 중…"
+      "value": "참여 중…"
     }
   ],
   "auth.join.unmapped": [

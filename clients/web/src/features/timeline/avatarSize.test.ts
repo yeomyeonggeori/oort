@@ -7,6 +7,7 @@ import {
   AVATAR_SHAPE,
   AVATAR_SIZE,
 } from "@momo/core/features/workspace/avatar";
+import { BUBBLE_AVATAR_SIZE } from "@momo/core/features/timeline/bubbleLayout";
 import {
   MESSAGE_AVATAR_GUTTER_CLASS,
   MESSAGE_AVATAR_SIZE_CLASS,
@@ -56,6 +57,13 @@ describe("아바타 크기 다리", () => {
     // 이름 단계(`--spacing-message-avatar`)를 읽는다(AP-2a #4189): 「편하게」(기본) 값이 AVATAR_SIZE다.
     expect(spacingStep("8")).toBe(AVATAR_SIZE);
     expect(spacingStep("message-avatar")).toBe(AVATAR_SIZE);
+  });
+
+  it("말풍선 옆 사진은 코어의 두 값 그대로다: 데스크탑 토큰 하나, 폰 폭의 덮어쓰기 하나", () => {
+    expect(spacingStep("bubble-avatar")).toBe(BUBBLE_AVATAR_SIZE.desktop);
+    const bubblesCss = readFileSync(new URL("../../design/styles/bubbles.css", import.meta.url), "utf8");
+    const narrow = bubblesCss.match(/@media \(width < 600px\) \{\s*:root \{\s*--spacing-bubble-avatar: (\d+)px;/);
+    expect(Number(narrow?.[1])).toBe(BUBBLE_AVATAR_SIZE.phone);
   });
 
   it("행과 대기행이 그 단계를 쓴다: 아바타와 거터가 같은 한 변이다", () => {

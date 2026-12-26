@@ -122,7 +122,7 @@
   /* 선택 행의 안쪽 고리 (#3280, #3282 Medium 「다크 선택 줄 대비」). 다크에서 선택 행의 면
    * (--surface #1b1e25)이 창 바닥(#171a20~#0f141c) 위에 서면 면 차이가 약 1.1:1이라 선택이
    * 그림자 하나에만 기댔다. 다크에서만 --line-strong(3:1) 1px 고리를 두르고, 라이트는 투명이라
-   * 그대로다. `sidebar-row-selected`·`rail-item-selected`·세션 목록 선택 줄이 같은 토큰을 읽는다. */
+   * 그대로다. `sidebar-row-selected`·현재 워크스페이스 타일·세션 목록 선택 줄이 같은 토큰을 읽는다. */
   --selected-edge: light-dark(transparent, var(--line-strong));
   /* 대화 머리의 구분 그림자 (#4591, owner 2026-10-26). 머리 아래 1px 선(`--line`) 대신 판 위에 옅게
    * 드리우는 두 겹이다: 머리 가장자리에 붙는 좁은 그림자 하나, 한 뼘 아래로 번지는 그림자 하나.
@@ -520,7 +520,8 @@
 }
 
 @theme {
-  /* Self-contained system stacks only: no webfont, no CDN (CSP + offline). */
+  /* Self-contained system stacks only: no font from outside, no CDN (CSP + offline). A terminal is drawn in the
+   * app's own font files, declared beside it (features/workbench/local/terminal.css). */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas,
@@ -589,8 +590,9 @@
    * 설정 미리보기뿐이다 — 디렉터리·받은편지함의 아바타는 대화 밀도를 따르지 않는다. */
   --spacing-message-avatar: 32px;
 
-  /* 말풍선 꼴의 상대 사진 한 변 28 (ADR-0189 증보 8 D-2). 대화 밀도를 따르지 않는다. `size-bubble-avatar`. */
-  --spacing-bubble-avatar: 28px;
+  /* 말풍선 꼴의 상대 사진 한 변 36 (ADR-0189 증보 8 D-2 · 증보 10). 폰 폭은 28이다(`bubbles.css`). 대화 밀도를 따르지 않는다. 코어의 짝은
+   * `BUBBLE_AVATAR_SIZE`다. `size-bubble-avatar`. */
+  --spacing-bubble-avatar: 36px;
 
   /* 마크다운 블록(문단·목록·코드) 사이 간격 (AP-2a #4189). 지금까지 `gap-2`(8)였고 밀도가
    * 6·10으로 바꾼다. 같은 말을 `--spacing-2`로 쓰면 8px가 모든 곳에서 밀도를 따라야 하므로
@@ -613,6 +615,9 @@
    * `threadFaceTokens.test.ts`가 코어 상수와 대조한다. 바탕색 2px 링은 `ring-2`(스톡 유틸)다. */
   --spacing-thread-face: 20px;
   --spacing-thread-face-overlap: 6px;
+
+  /* 대화 머리의 상대 얼굴 28 (#8126 ④, 폰 대화 머리와 같다). 넓은 창의 이름 알약(40) 안에서 위아래 · 왼쪽이 모두 6이다. `size-head-face`. */
+  --spacing-head-face: 28px;
 
   /* Control heights are a separate dimension from spacing. */
   --spacing-control-xs: 26px; /* 데스크탑에만 있는 빽빽한 줄(대화 옆 터미널의 머리 38, #8091)의 단추와 탭 */
@@ -777,6 +782,9 @@
   /* 「보낸 곳」 카드의 폭 상한(시안 2 R3, #7209). 값은 고르개 천장과 같은 360이지만 뜻이 달라 따로 둔다 —
    * 고르개 천장이 바뀌어도 스레드 패널 안 카드 폭(발췌 한 줄 + 「글 보기」 단추)은 그대로여야 한다. */
   --spacing-sent-place-card: 360px;
+  /* 받는 사람의 메신저가 그릴 초대 카드의 폭 (#4253, 확정 시안 3번 A 「카드 옆에」). 그림이 1200 × 630이라 높이 131로 앉고, 대화 상자의
+   * 464 안에 QR(196)과 틈 24를 두고 나란히 선다. 바닥은 목록의 `--spacing-pane-sm`(192)이고, 그것도 안 되면 QR이 아래로 접힌다. */
+  --spacing-invite-card: 250px;
   /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
    * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
    * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
@@ -897,9 +905,9 @@
   --spacing-diff-body: 400px;
 
   /* 관전 터미널 본문 (MOMO-619 / ADR-0126 D1). A read-only terminal is measured
-   * in ROWS, not in rhythm steps: at the 12px monospace role a row measures 14px
-   * (2026-07-26), so 320px draws 22 rows, the smallest window in which a command
-   * and the output it produced are visible together. It scrolls inside itself
+   * in ROWS, not in rhythm steps: a row is 21px whatever the font (terminalFont.ts,
+   * #8091), so 320px draws 15 rows, room for a command and the output it produced
+   * together. It scrolls inside itself
    * (xterm owns its own viewport), so a host that prints for an hour never grows
    * the session pane. A height, so it is not a pane; and the scale has no step
    * near 320, so like --spacing-diff-body the measure gets a NAME, not
@@ -916,12 +924,12 @@
    * 사고다. 축을 빌려 쓰지 않는다.
    *
    * 도크 높이는 터미널 **줄 수** 에서 나온다. `--spacing-terminal-body`(320) 가
-   * 12px 모노 롤에서 22줄이고, 그것이 「명령과 그 출력이 함께 보이는 가장 작은
-   * 창」이다. HEAD 실측에서 탭 바·관전 헤더·안내·상태줄이 182px 을 먼저 먹으므로
+   * 21px 줄로 15줄이고(#8091), 명령과 그 출력이 함께 보이는
+   * 창이다. HEAD 실측에서 탭 바·관전 헤더·안내·상태줄이 182px 을 먼저 먹으므로
    * 도크 목표 = 320 + 182 = 502, 8px 격자로 올린 504. 유틸 `terminal-dock` 이
    * 이 값을 flex 기준선으로 들고, 작은 높이에서는 도크가 먼저 줄어든다.
    *
-   * 22줄은 **접힘 상한 `vh − reserve` 가 504 이상일 때만** 성립한다. reserve 280
+   * 15줄은 **접힘 상한 `vh − reserve` 가 504 이상일 때만** 성립한다. reserve 280
    * 이면 그 높이는 vh ≳ 784. 그 아래에서는 양보 순서(터미널 → 타임라인 띠 →
    * 컴포저)가 줄 수를 회수한다. 504를 보장으로 읽지 마라.
    *
@@ -938,7 +946,7 @@
   --spacing-terminal-dock-lg: 800px;
   --spacing-terminal-dock-reserve: 280px;
 
-  /* 세로로 터미널 상자를 접는 바닥 (#1758 R2-H2 / R3-H1). xterm 셀 14px × 4줄.
+  /* 세로로 터미널 상자를 접는 바닥 (#1758 R2-H2 / R3-H1). 21px 줄로 두 줄 남짓이다(#8091).
    * 상자의 실높이가 이보다 짧으면 그리지 않고 한 문장만 남긴다. 크롬은 폭에
    * 따라 달라지므로 상수로 대조하지 않는다. */
   --spacing-terminal-floor: 56px;
@@ -2599,37 +2607,109 @@
   }
 }
 
-/* 앱 레일의 단추 (#2854 시안 ① `.rbtn`, #3280에서 모든 탭의 레일이 이 단추를 쓴다): 44 폭 · 최소 44 · 반경 12 · 아이콘 20
- * 위 글자 한 줄. 글자는 시안의 10px 대신 닫힌 글자 사다리의 가장 작은 칸(11)이다.
- * 선택은 사이드바 선택 행과 같은 문법(흰 면 + rest 그림자)이다. */
+/* 앱 레일의 칸 (#8126 물음 ① C, 시안 fold-head `shape: c`): 글 없이 그림만 선다. 40 × 40 · 반경 12 · 그림 20. 이름은 가리키거나 키보드로
+ * 닿으면 오른쪽 툴팁이, 낭독은 단추의 이름이 말한다. 면은 그림자 없는 옅은 잉크 하나뿐이라 흰 면으로 뜬 워크스페이스 타일과 갈린다.
+ * 농도를 뿌리가 아니라 이 자리에서 섞는 까닭: 띠(노을띠) 위에서는 `--ink`가 on-band로 다시 묶인다. 띠 위는 띠의 채움 단(10% · 16%)을 쓰고,
+ * 누름만 한 단 더 간다. `--band-fill*`은 띠가 없으면 무효라 뒤 값으로 떨어진다. 가리킴과 누름은 다른 칸과 같은 이름(`--surface-hover` ·
+ * `--surface-pressed`)을 읽고 값만 여기서 묶는다. */
 @utility rail-item {
+  --rail-wash: var(--band-fill-strong, light-dark(color-mix(in srgb, var(--ink) 9%, transparent), color-mix(in srgb, var(--ink) 13%, transparent)));
+  --surface-hover: var(--band-fill, light-dark(color-mix(in srgb, var(--ink) 5%, transparent), color-mix(in srgb, var(--ink) 7%, transparent)));
+  --rail-press-on-band: color-mix(in srgb, var(--on-band) 22%, transparent);
+  --surface-pressed: var(--rail-press-on-band, light-dark(color-mix(in srgb, var(--ink) 13%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)));
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--spacing-control-lg);
+  block-size: var(--spacing-control-lg);
+  border-radius: 12px;
+  color: var(--ink-muted);
+
+  /* 「시키기」의 코메토 얼굴은 짙은 판이라 테가 없다. 흰 판(Hermes)이나 사진은 제 테를 지킨다. */
+  & :is([data-brand-face="badge"], [data-brand-face="mark"]) {
+    border-width: 0;
+  }
+}
+/* 레일의 그림 상자. 점과 수는 모두 그림의 오른쪽 위에 앉고, 그림이 그만큼 비켜 준다: 바탕이 그라데이션이든 고른 면이든 이음매가 없게 두르는
+ * 고리 대신 마스크로 파낸다(틈 2). 수가 석 자(「99+」)면 레일(56) 밖으로 나가지 않게 왼쪽으로 물러서고, 파낸 자리도 따라간다. */
+@utility rail-icon {
+  position: relative;
+  display: block;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+
+  & > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  & > :is(.sidebar-dot, .sidebar-badge) {
+    position: absolute;
+  }
+  & > .sidebar-dot {
+    inset-inline-start: 14px;
+    inset-block-start: -1px;
+  }
+  /* 기준 상자가 그림(20)이라 줄바꿈을 막지 않으면 두 자 수가 글자마다 꺾여 세로로 선다. */
+  & > .sidebar-badge {
+    inset-inline-start: 13px;
+    inset-block-start: -5px;
+    min-inline-size: 16px;
+    block-size: 16px;
+    padding-inline: 4.5px;
+    white-space: nowrap;
+  }
+  &[data-mark="dot"] > svg {
+    mask-image: radial-gradient(circle at 18px 3px, transparent 6px, var(--ink) 6.5px);
+  }
+  &[data-mark="count"] > svg {
+    mask-image: radial-gradient(circle at 21px 3px, transparent 9.5px, var(--ink) 10px);
+  }
+  &[data-mark="wide"] {
+    & > .sidebar-badge {
+      inset-inline-start: 5px;
+    }
+    & > svg {
+      mask-image:
+        radial-gradient(circle at 13px 3px, transparent 9.5px, var(--ink) 10px),
+        conic-gradient(from 0deg at 13px 13px, transparent 90deg, var(--ink) 0);
+      mask-composite: intersect;
+    }
+  }
+}
+/* 레일의 두 묶음 (#8126). 위(워크스페이스 타일과 「+」)와 아래(업데이트 · 내 얼굴)는 늘 서 있고 낮은 창에서는 가운데 메뉴만 스스로 굴러간다.
+ * 타일이 많아 메뉴에 남는 자리가 세 칸(`--rail-places-floor`)보다 작아지면 그때부터 타일 묶음도 굴러간다. 두 상자는 레일 전폭이다: 왼쪽 막대와
+ * 모서리 표지가 잘리지 않는다. 더 있으면 아래가 옅어진다. 옅어지는 길이는 끝 여백과 같아서 다 보이거나 끝까지 굴리면 아무것도 옅지 않다. */
+@utility rail-scroll {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  inline-size: var(--spacing-rail-tile);
-  min-block-size: var(--spacing-rail-tile);
-  border-radius: 12px;
-  color: var(--ink-muted);
-  font-size: var(--text-timestamp);
-  line-height: 1.2;
-  font-weight: 600;
-  text-align: center;
-  word-break: keep-all;
+  inline-size: 100%;
+  margin-block-end: calc(var(--spacing-2) * -1);
+  padding-block-end: var(--rail-fade, var(--spacing-2));
+  scroll-padding-block: var(--rail-fade, var(--spacing-2));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--rail-fade, var(--spacing-2))), transparent);
 
-  & svg {
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-    flex: none;
-  }
-}
-/* 접힌 레일의 「찾거나 시키기」 문 (#8125). 가장 낮은 창(480)의 레일은 목적지 다섯과 아래 프로필로 꽉 차서, 문까지 서면 프로필이
- * 밀려나 안 보인다. 그 높이에서는 문을 접는다: 같은 칸은 ⌘K로 열린다. */
-@utility rail-find-or-ask {
-  @media (height < 540px) {
+  &::-webkit-scrollbar {
     display: none;
   }
+}
+@utility rail-spaces {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  gap: var(--spacing-2);
+  margin-block-start: calc(var(--spacing-2) * -1);
+  padding-block-start: var(--spacing-2);
+}
+@utility rail-places {
+  --rail-fade: var(--spacing-4);
+  --rail-places-floor: calc(var(--spacing-control-lg) * 3 + var(--spacing-1) * 2);
+  flex: 1 1 0;
+  min-block-size: var(--rail-places-floor);
+  gap: var(--spacing-1);
 }
 /* 현재 워크스페이스 타일 (#3280): 선택 행과 같은 문법(rest 그림자 + 다크 안쪽 고리). */
 @utility rail-tile-current {
@@ -2673,17 +2753,15 @@
     transition: none;
   }
 }
+/* 고른 칸: 면 하나다. 그림자도 안쪽 고리도 없다(#8126: 앞서 흰 면 + 그림자라 워크스페이스 타일과 나란히 서면 고른 것이 둘로 보였다).
+ * 띠 위의 옅은 채움에서는 신호색 초점 고리가 3:1에 못 미쳐(노을띠 밝게 2.5) 고리를 띠 위 글자색으로 긋는다. */
 @utility rail-item-selected {
-  background-color: var(--surface);
-  box-shadow:
-    var(--elevation-rest),
-    inset 0 0 0 1px var(--selected-edge);
+  --focus-ring-ink: var(--on-band, var(--accent));
+  background-color: var(--rail-wash);
   color: var(--ink);
 
   @media (prefers-contrast: more) {
-    box-shadow:
-      var(--elevation-rest),
-      inset 0 0 0 1px var(--line-strong);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 }
 
@@ -2701,8 +2779,8 @@
   font-weight: 700;
 }
 
-/* 수 없는 점 (표시 문법, 시안 `?panel=grammar`): 접혀서 수를 못 그릴 때만. 8px 원이고, 면에
- * 놓이면 바탕과 같은 링으로 떨어져 보인다(레일 아이콘 모서리). */
+/* 수 없는 점 (표시 문법, 시안 `?panel=grammar`): 접혀서 수를 못 그릴 때만. 8px 원이고, 워크스페이스 타일에
+ * 놓이면 바탕과 같은 링으로, 레일의 그림에서는 그림을 파낸 자리(`rail-icon`)로 떨어져 보인다. */
 @utility sidebar-dot {
   display: inline-block;
   flex: none;
@@ -2774,7 +2852,8 @@
       background-image: var(--talk-head-fade, linear-gradient(var(--pane) calc(100% - 25px), transparent));
     }
 
-    & [data-head-icon] svg {
+    /* # · 자물쇠만 18이다. 얼굴(`face` · `faces`) 안의 그림은 얼굴의 것이다. */
+    & [data-head-icon=""] svg {
       inline-size: 1.125rem;
       block-size: 1.125rem;
     }
@@ -2908,6 +2987,11 @@
 @utility timeline-scroller {
   overflow-anchor: none;
   scroll-padding-block: var(--talk-clear-top, 0px) var(--talk-bottom, 0px);
+
+  /* 글이 짧아 막대가 없을 때도 막대의 자리는 같다: 입력칸이 이 폭만큼 비켜 선다(`composer-dock`). 떠 있는 막대는 자리가 없어 아무 일도 하지 않는다. */
+  [data-talk-lane] & {
+    scrollbar-gutter: stable;
+  }
 }
 
 /* 대화가 머리와 입력칸 뒤로 지나간다 (#8126 B, owner 2026-12-24). 목록 상자(대화의 `timeline-inset`, 스레드의 답글 상자)를 위아래로
@@ -2991,9 +3075,127 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-label);
+  font-size: var(--text-code);
   line-height: var(--text-label--line-height);
   color: var(--ink-muted);
+}
+/* 이름 뒤의 한 마디 (#8126 ④ A): 상태 글 · 자리 비움 · 방해 금지 · 오프라인 · 여럿의 「N명」. 토픽과 같은 13 / 20이다(13 역할은 코드 글자 크기와
+ * 같은 단이라 크기만 빌린다). 자리가 모자라면 이름은 그대로 두고 이것만 줄어든다(줄어드는 몫이 이름의 10만 배라 이름은 1/64px도 내지 않는다:
+ * 1000배일 때 0.02px이 모자라 짧은 이름이 「이…」로 줄었다). 세 글자쯤(3em)보다 좁아지면 조각이 아니라 통째로 물러난다(`channel-head-handle`과
+ * 같은 「둘째 줄로 보내 숨기기」). 상대가 쓴 긴 상태 글은 48을 지키고 그때는 이름이 준다. 폰 폭에서는 「N명」만 선다. */
+@utility channel-head-note {
+  display: flex;
+  flex: 0 100000 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-inline-size: 0;
+  margin-inline-start: 1px;
+  overflow: hidden;
+  block-size: var(--text-label--line-height);
+  font-size: var(--text-code);
+  line-height: var(--text-label--line-height);
+  color: var(--ink-muted);
+
+  &::before {
+    content: "";
+    flex: none;
+    inline-size: 0;
+    block-size: var(--text-label--line-height);
+  }
+  & > * {
+    flex: 1 1 3em;
+    min-inline-size: 0;
+    max-inline-size: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (width < 600px) {
+    &:not([data-count]) {
+      display: none;
+    }
+  }
+  /* 짧은 글에는 걸지 않는다: 글보다 넓은 빈자리가 알약 끝에 남는다. */
+  &[data-mood="long"] {
+    min-inline-size: 48px;
+  }
+  /* 「N명」: 대화 옆에 터미널이나 스레드가 서서 머리가 좁으면(안쪽 25rem · 판 432 미만) 눈에서만 물러난다. 이름과 단추가 한 줄에 서는 쪽이 먼저다. */
+  &[data-count] {
+    @media (width >= 600px) {
+      @container channel-head (inline-size < 25rem) {
+        position: absolute;
+        inline-size: 1px;
+        clip-path: inset(50%);
+      }
+    }
+  }
+}
+/* 이름 바로 옆의 표시: 고정 → 알림 끔, 14. 이름과 한 마디가 줄어도 이것은 줄지 않는다. */
+@utility channel-head-flag {
+  flex: none;
+  color: var(--icon);
+
+  & svg {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
+}
+/* 여럿 대화의 얼굴: 24 둘이 6 겹친다. 뒤 얼굴이 앞 얼굴을 덮는 자리는 색 고리로 두르지 않고 2 떨어지게 파낸다(`avatar-status`와 같은 까닭:
+ * 유리 · 사진 위에서도 테가 없다). 앞 얼굴의 한 글자는 보이는 쪽의 가운데로 온다. 뒤 얼굴이 네모(에이전트)면 곧은 금으로 파낸다. */
+@utility head-faces {
+  display: inline-flex;
+
+  & > * {
+    flex: none;
+  }
+  & > * + * {
+    margin-inline-start: -6px;
+  }
+  & > :first-child:not(:last-child) {
+    mask-image: radial-gradient(circle at 30px 50%, transparent 13.5px, var(--ink) 14px);
+
+    &:not(:has(img, svg)) {
+      padding-inline-end: 5px;
+    }
+    &:has(+ [data-avatar-kind="agent"]) {
+      mask-image: linear-gradient(to right, var(--ink) 15.5px, transparent 16px);
+    }
+  }
+}
+/* 1:1 대화의 이름 단추. 넓은 창에서는 이름 알약 전체가 상대의 프로필을 연다: 누르는 면은 알약을 덮고, 올림 · 누름 · 초점 고리도 알약이 입는다
+ * (채움은 유리 위에 얹는 한 겹이다: `channel-head-main`의 `--head-state`). 눌림에 줄어들지 않는다(줄어들면 면의 기준이 단추로 바뀌어 누름이 새어
+ * 나간다, `request-card-open`과 같다). */
+@utility head-name-button {
+  @media (width < 600px) {
+    &:is(:hover, :active) {
+      color: var(--ink);
+    }
+  }
+  @media (width >= 600px) {
+    scale: none !important;
+    transform: none !important;
+
+    .channel-head-main:has(&:hover) {
+      --head-state: var(--surface-hover);
+    }
+    .channel-head-main:has(&:active) {
+      --head-state: var(--surface-pressed);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+    }
+    &&:focus-visible {
+      outline-color: transparent;
+    }
+    &:focus-visible::after {
+      outline: 2px solid var(--focus-ring-ink, var(--accent));
+      outline-offset: -2px;
+    }
+  }
 }
 
 /* 본문 머리의 세 칸 (#4230). 머리(`channel-head`)는 `flex-wrap` 한 줄이 기본이고 안에 칸이 둘이다.
@@ -3020,9 +3222,37 @@
 
   @media (width >= 600px) {
     @apply channel-head-pill;
-    /* 58 = 안쪽 여백 32 + 종류 아이콘 18 + 틈 8. */
-    flex-basis: calc(var(--text-heading) * 8 + 58px);
+    /* 얼굴은 알약의 둥근 끝에 6 안쪽으로 앉고, # · 자물쇠는 14 안쪽이다(#8126 ④ A). 기본 폭 = 제목 8자 + 왼쪽 여백 + 맨 앞 그림 + 이름 옆 표시 +
+     * 24(틈 8 · 오른쪽 여백 16). */
+    --head-lead: 14px;
+    --head-mark: 18px;
+    --head-flags: 0px;
+    position: relative;
+    padding-inline: var(--head-lead) 16px;
+    flex-basis: calc(var(--text-heading) * 8 + var(--head-lead) + var(--head-mark) + var(--head-flags) + 24px);
     max-inline-size: max-content;
+
+    &:has(> [data-head-icon="face"]) {
+      --head-lead: 6px;
+      --head-mark: var(--spacing-head-face);
+    }
+    &:has(> [data-head-icon="faces"]) {
+      --head-lead: 6px;
+      --head-mark: 42px;
+    }
+    /* 표시의 폭은 제목의 8자 몫에 더해 잡는다. 좁은 머리(안쪽 25rem · 판 432 미만)에서는 제목이 낸다: 표시 하나 때문에 단추가 아랫줄로 내려가지 않는다. */
+    @container channel-head (inline-size >= 25rem) {
+      &:has(.channel-head-flag) {
+        --head-flags: 22px;
+      }
+      &:has(.channel-head-flag + .channel-head-flag) {
+        --head-flags: 44px;
+      }
+    }
+    /* 이름 단추가 알약 전체를 덮으므로 올림 · 누름은 알약이 입는다. 유리 위에 얹는 한 겹이다(`head-control`과 같다). 색은 `head-name-button`이 고른다. */
+    &:has(.head-name-button) {
+      background-image: linear-gradient(var(--head-state, transparent), var(--head-state, transparent));
+    }
   }
 }
 /* 이름 알약의 면. 대화 머리는 이름 묶음 전체가, 스레드 판의 머리는 제목(`h2`)이 입는다. 폰 폭에서는 아무것도 하지 않는다. */
@@ -3106,6 +3336,18 @@
       inline-size: 0;
       block-size: var(--text-label--line-height);
     }
+
+    /* 토픽도 세 글자쯤(3em)이 들어갈 때만 선다. 더 좁으면 조각이 아니라 통째로 물러난다. 허들 이름 글이 함께 있으면 그 글이 먼저이고 토픽은 나머지다. */
+    &:not(:has(> .channel-head-names)) > .channel-head-topic {
+      flex: 1 1 3em;
+      max-inline-size: max-content;
+    }
+
+    /* 대화 옆에 터미널이나 스레드가 서서 머리가 좁으면(안쪽 25rem · 판 432 미만) 토픽이 물러난다: 토픽의 글 폭 때문에 이름이 짧은 채널의 단추까지
+     * 아랫줄로 내려가던 자리다. 전문은 ⋮ 메뉴에 있다. */
+    @container channel-head (inline-size < 25rem) {
+      display: none;
+    }
   }
 }
 @utility channel-head-names {
@@ -3168,6 +3410,23 @@
   }
 }
 
+/* 말풍선 꼴의 대화 칸 (ADR-0189 증보 8 D-2 · 증보 10): 가운데 최대 720. 말풍선 줄(`bubbles.css`)과 그 아래에 서는 것이 같은 값을 읽어, 상대 얼굴의
+ * 왼쪽 끝과 내 글의 오른쪽 끝이 입력칸의 양 끝과 한 선에 선다. 줄 보기는 글이 판 끝까지 가므로 열(`chat-region`)에 `data-talk-lane`이 없고
+ * 입력칸도 판 전체다. 스레드 판에도 없다. `--talk-lane-gutter`는 판의 끝에서 칸 안쪽(좌우 16을 뺀 688)까지이고, 판이 좁으면 음수라 쓰는 쪽이
+ * 제 여백과 `max()`로 견준다. */
+:root {
+  --talk-lane: 720px;
+  --talk-lane-gutter: calc((100% - var(--talk-lane)) / 2 + var(--spacing-4));
+}
+/* 입력칸 자리의 글 줄(보관한 채널 · 길게 누르기 안내): 경계선은 판 끝까지, 글과 단추는 대화 칸 안에 선다. */
+@utility talk-lane-pad {
+  @media (width >= 600px) {
+    [data-talk-lane] > & {
+      padding-inline: max(var(--spacing-4), var(--talk-lane-gutter));
+    }
+  }
+}
+
 /* 떠 있는 컴포저 (시안 `.a-dcomp`): 좌우 24 · 반경 20 · float 그림자 + 1px 선 고리 · 흰 면. 시안의 아래 18 자리는
  * 늘 서 있는 「작성 중」 칸(`typing-line`, 넓은 창 34 · 폰 폭 26)이 진다(#5567, #5582). 시안은 타임라인 위에 절대 위치로 얹지만 여기서는 흐름
  * 안에 선다(PR 차이 표: 높이가 트레이·라우팅 줄·줄바꿈으로 바뀌고, 타임라인의
@@ -3182,6 +3441,10 @@
   @media (width >= 600px) {
     margin-inline: var(--spacing-6);
     margin-block-end: var(--spacing-1);
+
+    [data-talk-lane] > & {
+      margin-inline: max(var(--spacing-6), var(--talk-lane-gutter));
+    }
   }
 }
 
@@ -3255,6 +3518,17 @@
      * 서므로 카드는 판 바닥에서 24 위에 늘 같은 자리로 뜬다. */
     & > form {
       padding: var(--spacing-2) var(--spacing-6) 0;
+    }
+
+    /* 말풍선 꼴이면 독의 줄마다 대화 칸과 같은 가운데 칸에 선다. 줄은 저마다 좌우 24를 지고 목록은 좌우 8을 더하므로(`timeline-inset`), 720 + 16
+     * 안에 세우면 카드 폭이 688이다. 판이 736보다 좁으면 아무 일도 하지 않는다. */
+    [data-talk-lane] > & > :not(.sr-only) {
+      max-inline-size: calc(var(--talk-lane) + var(--spacing-4));
+      margin-inline: auto;
+    }
+    /* 막대가 자리를 차지하는 브라우저(마우스를 꽂은 맥 · Windows)에서는 목록이 막대만큼 좁다. 독도 그만큼 비워야 두 칸의 가운데가 같다. */
+    [data-talk-lane] > & {
+      padding-inline-end: var(--scrollbar-size, 0px);
     }
 
     /* 컴포저의 후보 목록(`@`·`#`·`:`)과 `/` 명령 목록은 폼 안에 절대 위치로 서고, 가로는 폰 폭의 폼 여백(`p-3`, 12)에
@@ -4615,7 +4889,7 @@
  * `<svg>` 없이 CSS 마스크다(ADR-0172).
  *
  * 크기는 코어 `statusBadgeGeometry`(아바타 한 변 → 점 지름·틈·이니셜 옮김) 한 함수가 정하고 아래 값은 그 표를 옮긴 것이다
- * (`avatarStatus.geometry.test.ts` 가 대조한다): 24 → 8 · 2, 32 → 12 · 2, 112 → 28 · 4. 인라인 스타일을 쓰지 않으므로 크기는
+ * (`avatarStatus.geometry.test.ts` 가 대조한다): 24 → 8 · 2, 28 → 10 · 2, 32 → 12 · 2, 112 → 28 · 4. 인라인 스타일을 쓰지 않으므로 크기는
  * `data-status-face` 로 고른다. 점은 아바타 상자 **안** 오른쪽 아래에 붙고, 도려낸 원은 점과 중심이 같다(두 값이 같은
  * 변수에서 나온다).
  *
@@ -4644,6 +4918,10 @@
     --status-gap: 2px;
     --status-glyph-shift: 1px;
   }
+  &[data-status-face="28"] {
+    --status-gap: 2px;
+    --status-glyph-shift: 0px;
+  }
   &[data-status-face="32"] {
     --status-gap: 2px;
     --status-glyph-shift: 0px;
@@ -4661,6 +4939,9 @@
   &[data-status-dot-size="8"] {
     --status-dot: 8px;
     --status-moon-radius: 2.5px;
+  }
+  &[data-status-dot-size="10"] {
+    --status-dot: 10px;
   }
   &[data-status-dot-size="12"] {
     --status-dot: 12px;
@@ -6765,6 +7046,83 @@
   }
 }
 
+/* 「업데이트」 단추 (#8126 물음 ③ C, 시안 fold-head `upd: c`). 프로필 바로 위에 선다: 펼쳤을 때는 「찾거나 시키기」 칸과 같은 유리 한 줄(폭 전부 · 36 ·
+ * 반경 12), 접었을 때는 44 × 36의 같은 면에 그림 하나다. 주황은 그림과 차오르는 면에만 있다. 받는 동안에는 왼쪽부터 `update-fill`이 받은 만큼
+ * 차오른다: 길이가 데이터라 인라인 스타일(CSP) 대신 `<progress>`의 value/max가 그린다. 흰 면이라 띠 위에서도 원래 글자 역할(`band-surface`)이다. */
+@utility update-entry {
+  @apply glass;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  block-size: var(--spacing-field);
+  border: 0;
+  border-radius: 12px;
+  padding-inline: 10px;
+  overflow: hidden;
+  box-shadow: var(--elevation-rest);
+  color: var(--ink);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+
+  & > :not(.update-fill) {
+    position: relative;
+  }
+  & svg {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    color: var(--signal-text);
+  }
+  & .update-amount {
+    margin-inline-start: auto;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    color: var(--ink-muted);
+  }
+  &[data-placement="rail"] {
+    justify-content: center;
+    inline-size: var(--spacing-rail-tile);
+    padding-inline: 0;
+  }
+  &[data-placement="rail"] .update-amount {
+    margin: 0;
+    font-size: var(--text-timestamp);
+    line-height: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  @media (prefers-contrast: more) {
+    border: 1px solid var(--line-strong);
+  }
+}
+@utility update-fill {
+  position: absolute;
+  inset: 0;
+  appearance: none;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+  background: transparent;
+
+  &::-webkit-progress-bar {
+    background: transparent;
+  }
+  &::-webkit-progress-value {
+    background: var(--signal-soft);
+    transition: inline-size var(--motion-instant) linear;
+  }
+  &::-moz-progress-bar {
+    background: var(--signal-soft);
+  }
+}
+
 /* Determinate download progress (설정 > 업데이트, MOMO-606). A native
  * <progress> rather than a div with a width: CSP is style-src 'self', so the
  * only way to draw a bar whose length is data is to let the platform control do
@@ -6775,7 +7133,7 @@
  * `:indeterminate` (no value, i.e. no Content-Length yet, #4019): `appearance:
  * none` strips the platform's own sweep, so without the drift below the bar is
  * an empty track and reads as frozen. */
-/* 프로필 줄 위에 서는 업데이트 카드(#3904). 폭은 사이드바 목록 열에서 양쪽 안쪽 여백(16px씩)을
+/* 「업데이트」 단추 위에 서는 진행 카드(#3904). 폭은 사이드바 목록 열에서 양쪽 안쪽 여백(16px씩)을
  * 뺀 값이다: 카드가 그 열보다 넓으면 본문 위로 넘어가 「줄에 붙은 카드」가 아니라
  * 「떠다니는 창」으로 읽힌다. 창이 더 좁아지면(드로어 폭) 화면 안에 머문다. */
 @utility update-card {

@@ -13,7 +13,6 @@ describe("inviteIssueErrorCopy", () => {
   it("서버가 답한 거절은 서버의 문장이 아니라 이 화면의 안내를 말하고 상태는 보조로만 남긴다", () => {
     for (const [status, wire] of [
       [400, "maxUses must be between 1 and 100"],
-      [403, "forbidden: only owners can invite"],
       [429, "too many invites"],
       [503, "HTTP 503"],
     ] as const) {
@@ -35,10 +34,17 @@ describe("inviteIssueErrorCopy", () => {
     });
   });
 
-  // 지키는 것: 게스트 초대 멈춤은 사전 키로 말한다(서버 영어가 아니다).
-  it("게스트 초대가 멈춰 있으면 사전 키로 말한다", () => {
-    expect(inviteIssueErrorCopy(new ApiError(400, "guest invites are paused", "guest_invites_paused"))).toEqual({
-      key: "settings.invite.guestInvitesPaused",
-    });
+  // 지키는 것: 서버가 까닭을 대고 거절하면 그 까닭을 사전의 말로 옮긴다(서버 영어도, 「다시 시도하세요」도 아니다).
+  it.each([
+    [400, "guest_invites_paused", "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있어요."],
+    [403, "invite_owner_required", "관리자 초대는 소유자만 만들 수 있어요."],
+    [400, "admin_invite_one_person", "관리자 초대는 한 명만 들어올 수 있어요."],
+    [400, "admin_invite_expiry_too_far", "관리자 초대는 7일까지만 쓸 수 있어요."],
+    [400, "invite_expiry_too_far", "초대는 30일까지만 쓸 수 있어요."],
+    [403, undefined, "초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."],
+  ])("%i %s 은 그 까닭을 말한다", (status, code, sentence) => {
+    const copy = inviteIssueErrorCopy(new ApiError(status, "server's own English", code));
+    expect(copy.key && koreanFormatMessage(copy.key)).toBe(sentence);
+    expect(copy.message).toBeUndefined();
   });
 });

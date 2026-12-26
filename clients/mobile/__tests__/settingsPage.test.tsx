@@ -715,6 +715,7 @@ describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는
     linkPreview: true,
     teamAiHelper: true,
     'ai-limits': true,
+    'invite-members': true,
     usage: true,
     theme: true,
     deviceKey: true,
