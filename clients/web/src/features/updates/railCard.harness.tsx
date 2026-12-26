@@ -11,8 +11,8 @@ import { seedUpdateStateForTest } from "@/features/updates/store";
  * 업데이트 카드 시험대(#5661 수리 2·3회차). 제품 경로가 아니다. 앱과 같은 줄기로 왼쪽 열과 대화 판(바닥에 입력창 독 `composer-dock` ·
  * 그릇 `composer-card`)을 세우고, 설치를 마친 업데이트를 심어 카드가 저절로 열리게 한다.
  * - `window.__railCardMode`: "busy"(이 맥에서 도는 작업이 있음) · "clear"(없음).
- * - `window.__railCardPlacement`: "rail"(접힌 레일 바닥, 기본) · "row"(펼친 사이드바의 프로필 줄) · "settings"(설정 전면의 목록 —
- *   목록 바닥에 붙는 알약, 수리 3회차).
+ * - `window.__railCardPlacement`: "rail"(접힌 레일 바닥, 기본) · "row"(펼친 사이드바의 프로필 줄 바로 위) · "settings"(설정 전면의 목록 —
+ *   목록 바닥에 붙는 단추, 수리 3회차).
  * - `window.__railCard.relaunches()`: 다시 시작 문을 지난 횟수(다시 시작 직전 신호 `BEFORE_RELAUNCH_EVENT`를 센다).
  */
 
@@ -50,11 +50,11 @@ export function Shell() {
       : createElement(
           "aside",
           { className: "flex w-pane-picker shrink-0 flex-col justify-end p-2" },
+          createElement(UpdateButton, { placement: "row" }),
           createElement(
             "div",
             { "data-testid": "sidebar-profile-foot", className: "flex items-center gap-1 pt-2" },
-            createElement("div", { "data-testid": "profile-card", className: "size-8 rounded-full bg-surface-muted" }),
-            createElement(UpdateButton, { placement: "row" })
+            createElement("div", { "data-testid": "profile-card", className: "size-8 rounded-full bg-surface-muted" })
           )
         );
   return createElement(

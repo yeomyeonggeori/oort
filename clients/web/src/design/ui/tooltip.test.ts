@@ -557,3 +557,77 @@ describe("옆(right) 툴팁: 폭 228에서 줄을 바꾸고 서랍 위 층에 �
     expect(TOKENS).toMatch(/--spacing-tooltip-reason: 228px;/);
   });
 });
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+/** 세로로 구르는 왼쪽 레일(#8126): 묶음(56 × 207) · 칸 · 열린 카드의 상자와 이름표의 크기만 가짜다. */
+function mountInRail(layout: { cell: { top: number; bottom: number }; card?: Box }, { side = "right", inCard = false }: { side?: "right" | "top"; inCard?: boolean } = {}) {
+  const rect = ({ left, top, right, bottom }: Box) =>
+    ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.hasAttribute("data-pane")) return rect({ left: 0, top: 40, right: 56, bottom: 247 });
+    if (this.classList.contains("relative")) return rect({ left: 6, right: 50, ...layout.cell });
+    return rect((this.hasAttribute("data-overlay-layer") && layout.card) || { left: 0, top: 0, right: 0, bottom: 0 });
+  });
+  const size = (width: number) => function (this: HTMLElement) {
+    return this.getAttribute("data-testid") === "tooltip" ? width : 0;
+  };
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(size(110));
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(size(30));
+  const real = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation(((el: Element, pseudo?: string | null) =>
+    el.hasAttribute("data-pane") ? ({ overflowX: "hidden", overflowY: "auto" } as CSSStyleDeclaration) : real(el, pseudo)) as typeof window.getComputedStyle);
+  const card = document.createElement("div");
+  card.setAttribute("data-overlay-layer", "surface");
+  const pane = document.createElement("div");
+  pane.setAttribute("data-pane", "");
+  document.body.append(card);
+  (inCard ? card : document.body).append(pane);
+  root = createRoot(pane);
+  act(() =>
+    root?.render(createElement(Tooltip, { label: "워크스페이스 추가", side, portal: true, children: createElement("button", { type: "button", "aria-label": "워크스페이스 추가" }, "+") }))
+  );
+  const button = pane.querySelector("button") as HTMLButtonElement;
+  focusVisible(button, true);
+  act(() => button.focus());
+  return { pane, tip: () => document.body.querySelector<HTMLElement>('[data-testid="tooltip"]') };
+}
+
+describe("구르는 레일의 옆 이름표 (#8126)", () => {
+  it("단추가 가려져 있는 동안은 보이지 않다가, 굴러 나오면 그 옆에 선다(맥 WebKit은 초점을 먼저 주고 그다음 굴린다)", () => {
+    const layout = { cell: { top: 464, bottom: 508 } };
+    const { pane, tip } = mountInRail(layout);
+    const seen = () => (tip()!.hidden ? null : tip()!.style.getPropertyValue("--tooltip-y"));
+    const scrollTo = (top: number) => {
+      layout.cell = { top, bottom: top + 44 };
+      act(() => void pane.dispatchEvent(new Event("scroll")));
+    };
+    expect(seen()).toBeNull();
+    // 초점보다 먼저 있던 스크롤의 신호가 늦게 와도(단추는 아직 가려져 있다) 닫히지 않는다.
+    scrollTo(464);
+    expect(seen()).toBeNull();
+    scrollTo(195);
+    expect(seen()).toBe("202");
+    scrollTo(100);
+    expect(seen()).toBe("107");
+    scrollTo(464);
+    expect(seen()).toBeNull();
+  });
+
+  it("열려 있는 카드와 겹치면 뜨지 않는다. 비켜 서는 카드, 단추를 품은 표면, 위 · 아래 이름표는 막지 않는다", () => {
+    const cell = { top: 195, bottom: 239 };
+    const over = { left: 60, top: 180, right: 296, bottom: 300 };
+    const shown = (layout: Parameters<typeof mountInRail>[0], options?: Parameters<typeof mountInRail>[1]) => {
+      const seen = mountInRail(layout, options).tip() !== null;
+      act(() => root?.unmount());
+      root = null;
+      document.body.replaceChildren();
+      vi.restoreAllMocks();
+      return seen;
+    };
+    expect(shown({ cell, card: over })).toBe(false);
+    expect(shown({ cell, card: { ...over, top: 233 } })).toBe(true);
+    expect(shown({ cell, card: over }, { inCard: true })).toBe(true);
+    expect(shown({ cell, card: over }, { side: "top" })).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 
@@ -104,9 +105,13 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
     "railCard.harness.tsx",
     "../../design/ui/popover.tsx",
     "../../design/ui/button.tsx",
+    "../../design/ui/tooltip.tsx",
     "../settings/shell/SettingsNav.tsx",
   ];
-  const css = compiler.build([...new Set(sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))))]);
+  // 툴팁의 자리 클래스(`left-1/2`)는 `/`가 들어 위의 읽기가 건너뛴다. 빠지면 이름표가 흐름 안에 끼어들어 단추를 밀고(앱에서는 떠 있다)
+  // 누르는 사이 단추가 움직여 클릭이 빗나간다.
+  const tooltip = [TOOLTIP_CLASS, ...Object.values(TOOLTIP_SIDE_CLASS)].flatMap((chunk) => chunk.split(" ")).filter(Boolean);
+  const css = compiler.build([...new Set([...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))), ...tooltip])]);
   return { js, css };
 }
 

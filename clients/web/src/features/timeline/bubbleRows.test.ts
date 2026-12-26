@@ -31,12 +31,12 @@ const facts = (extra: Partial<BubbleFacts> = {}): BubbleFacts => ({
 });
 
 describe("웹 말풍선 ① — 코어 판정에 넘기는 목록", () => {
-  it("1:1 DM: 받은 묶음은 보낸 쪽(왼쪽) 모서리만 4로 잇고, 사진 28은 마지막 말풍선에만, 이름은 없다", () => {
+  it("1:1 DM: 받은 묶음은 보낸 쪽(왼쪽) 모서리만 4로 잇고, 사진 36은 마지막 말풍선에만, 이름은 없다", () => {
     const items = [msg(PEER, T0), msg(PEER, T0 + 30_000), msg(PEER, T0 + 60_000)];
     const views = items.map((item) => bubbleViews(items, facts()).get(item.key));
     expect(views.map((v) => v?.shape)).toEqual(["first", "middle", "last"]);
     expect(views.map((v) => v?.joins)).toEqual([["bl"], ["tl", "bl"], ["tl"]]);
-    expect(views.map((v) => v?.avatarSize)).toEqual([0, 0, 28]);
+    expect(views.map((v) => v?.avatarSize)).toEqual([0, 0, 36]);
     expect(views.every((v) => v?.side === "other" && !v.showName)).toBe(true);
   });
 

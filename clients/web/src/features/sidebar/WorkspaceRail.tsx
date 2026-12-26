@@ -4,6 +4,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Link } from "react-router-dom";
 import { Inbox, ListChecks, MessageSquare, Plus, Search, Sparkles, Users } from "lucide-react";
@@ -31,9 +32,9 @@ import { isTileMenuSummonKey, summonTileMenu } from "./workspaceTileActions";
 
 // 앱 레일 (#3280 → #3334). 이 파일의 컴포넌트가 하나의 레일(56px)이다: 워크스페이스 타일과
 // 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(owner 2026-10-02): 목적지
-// (인박스·업무·멤버·AI)는 목록 열의 「검색과 이동」 바로 아래에 있다
+// (인박스·업무·AI·멤버)는 목록 열의 「검색과 이동」 바로 아래에 있다
 // (`SidebarDestinations`). ⌘B로 목록 열이 접힌 동안에만 레일이 구분선
-// 아래에 대화와 그 넷을 같은 차례로 이어 붙인다(#8081) — 접힘은
+// 아래에 「시키기」와, 얇은 줄 아래 대화와 그 넷을 같은 차례로 이어 붙인다(#8081, #8126) — 접힘은
 // 사람이 누른 동작이라 「탭을 옮겨도 왼쪽 크롬이 바뀌지 않는다」(#3275/#3280)를 깨지 않는다.
 // 모든 탭·라우트에서 같은 노드·같은 자리·같은 폭이고, 탭이 바뀌어도 언마운트하거나 숨기지
 // 않는다. 접힘도 목록 열만 접고 레일은 남는다(Cursor의 Activity Bar 방식).
@@ -44,6 +45,26 @@ import { isTileMenuSummonKey, summonTileMenu } from "./workspaceTileActions";
 // 타일은 44px(=--tap-target)라 그 크기가 곧 히트영역이다. 세로 아이콘 스택에는
 // shadcn/Radix 프리미티브가 없어 손으로 그린다; 스위처 메뉴 자체는 멀티 워크스페이스
 // 세션 스왑(ADR-0161 4b-3)이 랜딩할 때 DropdownMenu 로 온다.
+
+/**
+ * 스스로 구르는 묶음에서 지금 있는 칸을 보이는 자리에 둔다(#8126): 있는 곳이나 상자의 크기가 바뀔 때. 끝의 옅은 16에도 걸리지 않게 한다.
+ * 키보드로 그 묶음을 걷는 중이면 초점이 있는 칸이 먼저다: 창이 낮아지거나 「업데이트」가 뜨고 질 때 초점이 가려지지 않는다.
+ */
+function useCurrentInView(ref: RefObject<HTMLElement | null>, current: unknown) {
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const focused = document.activeElement;
+      const cell = (box.contains(focused) ? focused : box.querySelector("[aria-current]"))?.getBoundingClientRect();
+      if (!cell) return;
+      const { top, bottom } = box.getBoundingClientRect();
+      box.scrollTop += Math.min(0, cell.top - top - 16) + Math.max(0, cell.bottom - bottom + 16);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [ref, current]);
+}
 
 export function WorkspaceRail({
   workspace,
@@ -89,11 +110,11 @@ export function WorkspaceRail({
   collapsed?: boolean;
   /** 접힌 동안의 「찾거나 시키기」 문(#8125). 펼친 동안에는 목록 열 머리의 단추가 같은 칸을 연다. */
   onFindOrAsk?: () => void;
-  /** 그 문이 그리는 얼굴(24): 지금 시킬 상대. 없으면 돋보기와 「찾기」다. */
+  /** 그 문이 그리는 얼굴(28): 지금 시킬 상대. 없으면 돋보기와 「찾기」다. */
   askFace?: ReactNode;
   /**
    * 목적지별 표지(`destinationMarks`): 펼친 목록 열의 줄과 **같은 함수의 결과**다. 접힌 레일의
-   * 아이콘 모서리에 알약(잉크=나에게 필요, 호박=안 읽음) 또는 수를 못 그리는 점이 선다.
+   * 그림 오른쪽 위에 알약(잉크=나에게 필요) 또는 수를 못 그리는 점이 선다.
    */
   marks?: DestinationMarks;
   /** 아래 칸: 연결 상태 막대, 그리고 ⌘B 접힘일 때만 프로필 아바타(#3574). 펼친 동안 프로필은 목록 끝 줄이다. */
@@ -108,6 +129,8 @@ export function WorkspaceRail({
   const avatarDataUrl = useWorkspaceAvatar(avatarUrl);
   const openAddWorkspace = useOpenAddWorkspace();
   const addWorkspaceRef = useRef<HTMLButtonElement>(null);
+  const spacesRef = useRef<HTMLElement>(null);
+  const placesRef = useRef<HTMLDivElement>(null);
   const tileListRef = useRef<HTMLUListElement>(null);
   const singleTileRef = useRef<HTMLSpanElement>(null);
 
@@ -131,6 +154,10 @@ export function WorkspaceRail({
   useEffect(() => {
     setFocusedSlot(activeTileSlot);
   }, [activeTileSlot]);
+
+  // 타일이 많고 창이 낮으면 타일 묶음도 구른다(#8126).
+  useCurrentInView(spacesRef, activeTileSlot);
+  useCurrentInView(placesRef, collapsed ? active : null);
 
   // 키보드(Enter · Space 등 비포인터 활성화)로 전환이 끝난 뒤 새로 열린 워크스페이스의 현재 타일에 초점을 돌려준다.
   useEffect(() => {
@@ -170,17 +197,18 @@ export function WorkspaceRail({
   };
 
   return (
-    // 56px 레일 열 (`--spacing-rail`). 안쪽 nav 는 44px 타일만 감싸므로
-    // 셸 게이트는 이 래퍼(`workspace-rail`)를 잰다 — nav 를 재면 44가 나온다.
+    // 56px 레일 열 (`--spacing-rail`). 폭을 재는 시험은 이 래퍼(`workspace-rail`)를 본다.
     <div
       data-testid="workspace-rail"
       // DS2-6 (#2718): 레일은 창 바닥 위에 녹는다(시안 A에는 레일이 없다, ADR-0161
       // 표면이라 남긴다). 바탕도 경계선도 없다.
-      className="flex h-full w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden py-2"
+      // 레일 자신은 구르지 않는다(#8126): 위(워크스페이스)와 아래(업데이트 · 내 얼굴)는 늘 서 있고 가운데 메뉴만 구른다(`rail-places`).
+      className="flex h-full w-rail shrink-0 flex-col items-center gap-2 overflow-hidden py-2"
     >
       <nav
+        ref={spacesRef}
         aria-label={formatMessage("workspace.menu.fallbackTitle")}
-        className="flex shrink-0 flex-col items-center gap-2"
+        className="rail-scroll rail-spaces"
       >
       {isMultiTile ? (
         /* 다중 워크스페이스 타일 (시안 5 K1 · #6657): 타일 44×44 · 모서리 10 · 사이 8 · 17/24 600.
@@ -268,7 +296,7 @@ export function WorkspaceRail({
             );
             return (
               <li key={item.slot}>
-                <Tooltip label={item.label} side="right">
+                <Tooltip label={item.label} side="right" portal>
                   {tileMenu ? (
                     <WorkspaceTileMenu
                       slot={item.slot}
@@ -297,7 +325,7 @@ export function WorkspaceRail({
           "selected" grammar as the sidebar row (DS2-6, owner 2026-09-26: never
           amber), and it carries `aria-current` so a screen reader knows which one
           is current without seeing the bar. */
-      <Tooltip label={tile.label} side="right">
+      <Tooltip label={tile.label} side="right" portal>
         <WorkspaceTileMenu
           slot={currentSlot}
           name={workspace.name?.trim() || tile.label}
@@ -368,7 +396,7 @@ export function WorkspaceRail({
           자리에서 연다. 윤곽선은 컨트롤 윤곽선이라 --line 이 아니라 --line-strong(3:1)
           을 쓰고, 현재 타일과 같은 44px 사각형이되 액센트 바도 채운 표면도 없어
           "현재"로 오인되지 않는다. 패널 접기는 타이틀바에 한 자리만 산다 (#1864). */}
-      <Tooltip label={formatMessage("workspace.add.title")} side="right">
+      <Tooltip label={formatMessage("workspace.add.title")} side="right" portal>
         <button
           ref={addWorkspaceRef}
           type="button"
@@ -397,59 +425,66 @@ export function WorkspaceRail({
 
       {/* 접힘(⌘B)에서만: 위는 「어느 워크스페이스」, 아래는 「어디로」. 펼친 동안 목적지는
           목록 열에 있어 레일에는 구분선도 목적지도 없다(같은 줄을 두 곳에 두면 한 목적지가 두
-          기능처럼 읽힌다, #1146 N4). 항목은 44px 아이콘+11px 글자(`rail-item`), 선택은 사이드바
-          선택 행과 같은 문법(흰 면 + rest 그림자)이다. */}
-      {collapsed && (
+          기능처럼 읽힌다, #1146 N4). 「시키기」는 가는 곳이 아니라 하는 일이라 얇은 줄로 따로 선다. */}
+      {collapsed ? (
         <>
           <span aria-hidden="true" className="h-px w-6 shrink-0 bg-line" data-testid="rail-divider" />
-          <nav aria-label={formatMessage("sidebar.rail.navigationLabel")} className="flex flex-col items-center" data-testid="rail-destinations">
-            <ul className="flex flex-col items-center gap-2">
-              {onFindOrAsk && (
-                <li className="rail-find-or-ask">
+          <div ref={placesRef} className="rail-scroll rail-places" data-testid="rail-destinations">
+            {onFindOrAsk && (
+              <>
+                <Tooltip label={formatMessage(askFace ? "quickAsk.door.ask" : "quickAsk.door.find")} side="right" portal>
                   <button
                     type="button"
                     data-testid="rail-find-or-ask"
                     onClick={onFindOrAsk}
                     aria-label={formatMessage(askFace ? "quickAsk.box.label" : "sidebar.action.searchAndNavigate")}
-                    className="rail-item relative hover:bg-surface-hover hover:text-ink focus-visible:focus-ring active:bg-surface-pressed"
+                    className="rail-item hover:bg-surface-hover hover:text-ink press-instant-fill focus-visible:focus-ring"
                   >
-                    {askFace ?? <span aria-hidden="true"><Search /></span>}
-                    <span className="-mx-1">{formatMessage(askFace ? "quickAsk.door.ask" : "quickAsk.door.find")}</span>
+                    {askFace ?? <span aria-hidden="true" className="rail-icon"><Search /></span>}
                   </button>
-                </li>
-              )}
-              <RailLink to="/" icon={<MessageSquare />} label={formatMessage("sidebar.rail.conversations")} testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel={formatMessage("sidebar.rail.unreadChannels")} />
-              <RailLink
-                to="/inbox"
-                icon={<Inbox />}
-                label={formatMessage("sidebar.destinations.inbox")}
-                testId="rail-inbox"
-                current={active === "inbox"}
-                mark={marks?.inbox}
-                pillLabel={formatMessage("sidebar.rail.needsMe")}
-              />
-              <RailLink
-                to={WORK_PATH}
-                icon={<ListChecks />}
-                label={formatMessage("workItems.nav.title")}
-                testId="rail-work"
-                current={active === "work"}
-                mark={marks?.work}
-                dotLabel={formatMessage("sidebar.destinations.workAsk")}
-              />
-              <RailLink to="/directory" icon={<Users />} label={formatMessage("sidebar.destinations.members")} testId="rail-directory" current={active === "directory"} />
-              <RailLink to={AI_HUB_NAV.to} icon={<Sparkles />} label={AI_HUB_NAV.label} testId="rail-ai" current={active === "ai"} />
-            </ul>
-          </nav>
+                </Tooltip>
+                <span aria-hidden="true" className="h-px w-6 shrink-0 bg-line" data-testid="rail-ask-divider" />
+              </>
+            )}
+            <nav aria-label={formatMessage("sidebar.rail.navigationLabel")}>
+              <ul className="flex flex-col items-center gap-1">
+                <RailLink to="/" icon={<MessageSquare />} label={formatMessage("sidebar.rail.conversations")} testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel={formatMessage("sidebar.rail.unreadChannels")} />
+                <RailLink
+                  to="/inbox"
+                  icon={<Inbox />}
+                  label={formatMessage("sidebar.destinations.inbox")}
+                  testId="rail-inbox"
+                  current={active === "inbox"}
+                  mark={marks?.inbox}
+                  pillLabel={formatMessage("sidebar.rail.needsMe")}
+                />
+                <RailLink
+                  to={WORK_PATH}
+                  icon={<ListChecks />}
+                  label={formatMessage("workItems.nav.title")}
+                  testId="rail-work"
+                  current={active === "work"}
+                  mark={marks?.work}
+                  dotLabel={formatMessage("sidebar.destinations.workAsk")}
+                />
+                <RailLink to={AI_HUB_NAV.to} icon={<Sparkles />} label={AI_HUB_NAV.label} testId="rail-ai" current={active === "ai"} />
+                <RailLink to="/directory" icon={<Users />} label={formatMessage("sidebar.destinations.members")} testId="rail-directory" current={active === "directory"} />
+              </ul>
+            </nav>
+          </div>
         </>
+      ) : (
+        <span className="min-h-0 flex-1" />
       )}
-      <span className="min-h-0 flex-1" />
       {footer}
     </div>
   );
 }
 
 export type RailDestination = "chat" | "inbox" | "work" | "directory" | "ai";
+
+/** 그림 모서리의 수는 여기까지 세고, 넘으면 「99+」다. */
+const PILL_MAX = 99;
 
 function RailLink({
   to,
@@ -475,45 +510,36 @@ function RailLink({
   const formatMessage = useFormatMessage();
   const pill = mark?.pill ?? null;
   const dot = mark?.dot ?? null;
-  // 접근 가능한 이름은 펼친 줄의 `badgeLabel`과 같은 문장이다. 호박 알약은 이 레일에 서지
+  // 글이 없는 칸이라 이름은 늘 낭독 이름이 진다. 표지가 있으면 펼친 줄의 `badgeLabel`과 같은 문장이다. 호박 알약은 이 레일에 서지
   // 않는다(안 읽음은 점으로만): 일반 안 읽음 수는 채널·DM 줄에서만 센다.
   const accessible =
     pill && pillLabel
       ? formatMessage("sidebar.rail.pillLabel", { label, meaning: pillLabel, count: pill.count })
       : dot && dotLabel
         ? formatMessage("sidebar.rail.dotLabel", { label, meaning: dotLabel })
-        : undefined;
+        : label;
   return (
     <li>
-      {/* NavLink가 아니라 Link다: NavLink는 경로만 봐서 「팀 작업」(`/work?view=team`)도
-          `/work`에서 켜지고, 넘긴 aria-current도 자기 판정이 아니면 지운다. 선택은 셸이 정한다. */}
-      <Link
-        to={to}
-        data-testid={testId}
-        aria-current={current ? "page" : undefined}
-        aria-label={accessible}
-        className={cn(
-          "rail-item relative focus-visible:focus-ring active:bg-surface-pressed",
-          current
-            ? "band-surface rail-item-selected"
-            : "hover:bg-surface-hover hover:text-ink"
-        )}
-      >
-        <span aria-hidden="true">{icon}</span>
-        {/* 글자 칸은 타일보다 좌우 4 넓다: 영어 「Members」가 두 줄로 쪼개지지 않게(#8081). */}
-        <span className="-mx-1">{label}</span>
-        {pill ? (
-          <span aria-hidden="true" className="absolute -right-1 -top-1">
-            <AttentionPill spec={pill} testId={`${testId}-badge`} max={99} />
+      <Tooltip label={label} side="right" portal className="flex">
+        {/* NavLink가 아니라 Link다: NavLink는 경로만 봐서 「팀 작업」(`/work?view=team`)도
+            `/work`에서 켜지고, 넘긴 aria-current도 자기 판정이 아니면 지운다. 선택은 셸이 정한다. */}
+        <Link
+          to={to}
+          data-testid={testId}
+          aria-current={current ? "page" : undefined}
+          aria-label={accessible}
+          className={cn("rail-item press-instant-fill focus-visible:focus-ring", current ? "rail-item-selected" : "hover:bg-surface-hover hover:text-ink")}
+        >
+          <span aria-hidden="true" className="rail-icon" data-mark={pill ? (pill.count > PILL_MAX ? "wide" : "count") : dot ? "dot" : undefined}>
+            {icon}
+            {pill ? (
+              <AttentionPill spec={pill} testId={`${testId}-badge`} max={PILL_MAX} />
+            ) : dot ? (
+              <AttentionDot tone={dot} testId={`${testId}-dot`} />
+            ) : null}
           </span>
-        ) : dot ? (
-          <AttentionDot
-            tone={dot}
-            testId={`${testId}-dot`}
-            className="absolute right-2 top-1 ring-2 ring-surface"
-          />
-        ) : null}
-      </Link>
+        </Link>
+      </Tooltip>
     </li>
   );
 }

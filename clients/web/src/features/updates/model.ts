@@ -275,40 +275,25 @@ export function pillTooltip(
 }
 
 /**
- * 알약이 그리는 아이콘(#6083, 2026-11-20 시안 장면 3 추천안): 새 판 있음은 내려받기, 받는 중은 도는 표시, 다시 시작 대기는
- * 다시 시작 화살표. 설치 실패는 다시 받기를 권하므로 새 판 있음과 같다. 그림은 `UpdateButton`이 고른다.
+ * 단추가 그리는 그림(#6083, #8126): 새 판 있음과 받는 중은 내려받기(받는 중은 면이 차올라 갈린다), 크기를 모르는 받는 중은 차오를 면이 없어 도는
+ * 표시, 다시 시작 대기는 다시 시작 화살표. 설치 실패는 다시 받기를 권하므로 새 판 있음과 같다. 그림은 `UpdateButton`이 고른다.
  */
 export type PillGlyph = "download" | "progress" | "restart";
 
 export function pillGlyph(state: UpdateState): PillGlyph {
-  if (state.kind === "installing") return "progress";
+  if (state.kind === "installing" && progressPercent(state.downloaded, state.total) === null) return "progress";
   if (state.kind === "installed") return "restart";
   return "download";
 }
 
 /**
- * 알약의 낱말(#6083): 새 판 있음 「업데이트」 · 받는 중 「42%」 · 다시 시작 대기 「다시 시작」. 받는 중인데 길이를 모르면 퍼센트가
- * 없으므로 「업데이트」에 도는 표시만 선다(상태는 아이콘이 말하고, 낱말이 알약 폭을 늘리지 않는다).
+ * 펼친 단추의 낱말(#8126): 새 판 있음 「업데이트」 · 받는 중 「받는 중」 · 다시 시작 대기 「다시 시작」. 퍼센트는 낱말이 아니라 줄 끝에 따로 선다
+ * (접은 단추에는 퍼센트만 선다).
  */
 export function pillWord(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string {
-  if (state.kind === "installing") {
-    const percent = progressPercent(state.downloaded, state.total);
-    if (percent !== null) return formatMessage("settings.updates.pillPercent", { percent });
-  }
+  if (state.kind === "installing") return formatMessage("settings.updates.progressUnknown");
   if (state.kind === "installed") return formatMessage("settings.updates.restartLabel");
   return formatMessage("settings.updates.label");
-}
-
-/**
- * 알약이 설 수 있는 모든 낱말(가장 긴 퍼센트 「100%」 포함). 펼친 프로필 줄의 알약은 이 낱말들을 보이지 않게 겹쳐 두어 가장 긴 것의
- * 폭을 차지한다: 상태가 바뀌어도 알약 폭이 같아 옆의 프로필 줄 · 도움말 단추가 움직이지 않는다(언어마다 낱말 길이가 달라 고정 폭을 쓰지 않는다).
- */
-export function pillWords(formatMessage: LocaleService["formatMessage"]): readonly string[] {
-  return [
-    formatMessage("settings.updates.label"),
-    formatMessage("settings.updates.pillPercent", { percent: 100 }),
-    formatMessage("settings.updates.restartLabel"),
-  ];
 }
 
 /**
