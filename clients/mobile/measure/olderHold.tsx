@@ -16,6 +16,7 @@ import {Timeline} from '../src/features/conversation/Timeline';
 import type {PillState, ScrollLogEntry, TimelineGeometry, TimelineJump} from '../src/features/conversation/Timeline';
 import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 import {forgetUnfurlHeight} from '../src/features/conversation/unfurlReserve';
+import {HiddenContext, type HiddenReports} from '../src/features/moderation/hiddenContext';
 import {usePinnedServerBase} from './stubServerBase';
 
 // =============================================================================
@@ -62,12 +63,13 @@ const NIGHT = MORNING + 23 * 60 * MINUTE;
  *   media   옛 쪽의 끝이 사진 · 링크 카드 · 파일 · 승인 카드 · 코드            card    1000번의 링크 카드가 글보다 1초 늦게 온다
  *   unread  든 글이 모두 안 읽음이라 구분선이 맨 위에 있다    fold    1001번이 1000번 승인 카드의 도구 결과다(붙으면 줄이 없어진다)
  *   deleted 998 ~ 1002번이 한 사람의 지운 글이다(한 줄로 접힌다)  tall    1001번이 한 화면보다 길다
+ *   hidden  998 ~ 1002번은 내가 신고해 가린 글이다(쪽이 갈리는 곳에 걸쳐 한 줄로 겹친다)
  *   solo · few  처음 든 쪽에 보이는 글이 하나 · 일곱뿐이다(나머지는 스레드 답글). few 는 맨 아래도 맨 위 근처라 조금만 움직여도 옛 쪽을 부른다
  *   thin    옛 쪽마다 보이는 글이 둘뿐이다(나머지는 스레드 답글)     brief   한 마디씩 주고받은 짧은 대화. 모두 안 읽음이다
  *   sparse  쪽마다 보이는 글이 셋뿐이라 옛 쪽이 붙어도 화면을 못 채운다(나머지는 스레드 답글)    bulge  그런데 옛 쪽의 끝 글이 길어 화면을 넘긴다
  *   rooted  스레드처럼 맨 앞 글은 그대로이고 옛 글이 그 바로 뒤로 끼어든다
  */
-type Kind = 'turn' | 'newday' | 'join' | 'reply' | 'media' | 'card' | 'unread' | 'fold' | 'deleted' | 'tall' | 'solo' | 'few' | 'brief' | 'thin' | 'sparse' | 'bulge' | 'rooted';
+type Kind = 'turn' | 'newday' | 'join' | 'reply' | 'media' | 'card' | 'unread' | 'fold' | 'deleted' | 'hidden' | 'tall' | 'solo' | 'few' | 'brief' | 'thin' | 'sparse' | 'bulge' | 'rooted';
 
 const WORDS = '회의실은 삼층으로 잡아 두었어요 오후 세 시에 봬요 자료는 공유 폴더에 올렸고 빠진 표는 저녁까지 채워 둘게요 궁금한 점은 여기 남겨 주세요 좋아요 그렇게 해요 확인했어요'.split(' ');
 /** 글마다 길이와 낱말이 다르다. 같은 모양이 되풀이되면 영상에서 얼마나 밀렸는지 셀 수 없다. */
@@ -76,6 +78,10 @@ function bodyOf(seq: number): string {
   return seq + '번 ' + Array.from({length: words}, (_, i) => WORDS[(seq * 31 + i * 17 + ((seq * i) % 11)) % WORDS.length]).join(' ');
 }
 const idOf = (seq: number) => '00000000-0000-7000-8000-00005641' + String(seq).padStart(4, '0');
+
+/** 쪽이 갈리는 곳(1000번과 1001번 사이)에 걸친 가린 글. */
+const HIDDEN: HiddenReports = {book: {reported: new Set([998, 999, 1000, 1001, 1002].map(idOf))}, canReport: true, hide() {}, hold() {}};
+const NOT_HIDDEN: HiddenReports = {...HIDDEN, book: {reported: new Set()}};
 
 function make(kind: Kind, channelId: string, dm: boolean, seq: number): Message {
   const others = dm ? [A, SELF] : [A, B];
@@ -428,6 +434,7 @@ function Stage({job, index, onDone}: {job: Job; index: number; onDone: () => voi
       </View>
       <ConversationLayout
         list={
+          <HiddenContext.Provider value={job.kind === 'hidden' ? HIDDEN : NOT_HIDDEN}>
           <Timeline
             messages={state.messages}
             directory={DIRECTORY}
@@ -459,6 +466,7 @@ function Stage({job, index, onDone}: {job: Job; index: number; onDone: () => voi
             }}
             jumpPills
           />
+          </HiddenContext.Provider>
         }
         composer={<Composer recipient={dm ? 'person' : 'place'} channelLabel={dm ? '이도현' : '디자인'} directory={DIRECTORY} draftKey={DRAFT} inputRef={inputRef} onSend={noop} />}
       />

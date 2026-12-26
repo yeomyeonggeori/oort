@@ -36,7 +36,7 @@ const flag = (name, otherwise) => (rest.includes('--' + name) ? rest[rest.indexO
 /** 한 자리에 앉아 옛 쪽을 받는다. 멀리(1,000pt)는 맨 위에서 부르고 내려온 뒤에 받는 느린 쪽이다. */
 const sit = (at, ask) => [['go', at > 350 ? 0 : at], ['asked', ask], ...(at > 350 ? [['go', at]] : []), ['wait', 1500], ['pick']];
 /** 붙으면 1001번 줄이 없어지는 모양은 그 아래의 살아남는 글로 잰다. */
-const survivor = kind => (kind === 'fold' || kind === 'deleted' ? [['hold', 1003]] : []);
+const survivor = kind => (kind === 'fold' || kind === 'deleted' || kind === 'hidden' ? [['hold', 1003]] : []);
 const still = (kind, dm, at) => ({
   id: [kind, dm ? 'dm' : 'ch', at].join('-'), kind, dm, set: 'still', asks: 2,
   steps: [...sit(at, 1), ...survivor(kind), ['read', 'one-before'], ['attach'], ['read', 'one-after'], ['wait', 300], ...sit(at, 2), ['read', 'two-before'], ['attach'], ['read', 'two-after']],
@@ -48,7 +48,7 @@ const thin = at => ({id: 'thin-ch-' + at, kind: 'thin', set: 'still', steps: [..
 const PLACES = [0, 60, 100, 320, 1000];
 const STILL = [
   ...['turn', 'newday', 'join', 'reply', 'media', 'card'].flatMap(kind => [false, true].flatMap(dm => PLACES.map(at => still(kind, dm, at)))),
-  ...['unread', 'fold', 'deleted', 'tall'].flatMap(kind => [0, 100].map(at => still(kind, false, at))),
+  ...['unread', 'fold', 'deleted', 'hidden', 'tall'].flatMap(kind => [0, 100].map(at => still(kind, false, at))),
   ...[0, 60, 100].flatMap(at => [last(7, at), last(0, at), thin(at)]),
 ];
 /** 같은 장면을 영상으로 찍어 붙는 동안의 모든 장을 본다. */
