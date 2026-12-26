@@ -326,6 +326,12 @@ async fn converge_in_tx(
     // sweep that loses the race (or runs again) writes nothing.
     let mut noticed = false;
     if transitioned {
+        crate::session_name::forget_name_of_a_lost_session_in_tx(
+            conn,
+            candidate.workspace_id,
+            candidate.session_id,
+        )
+        .await?;
         // Guarded (#5614 H1): a line the DM write boundary — or anything else — refuses
         // is rolled back alone; the settlement and the transition above still commit, so
         // a refused line can never keep a session (or its paid host) from being orphaned.
