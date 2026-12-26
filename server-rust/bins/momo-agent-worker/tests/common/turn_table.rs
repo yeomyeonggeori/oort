@@ -51,13 +51,22 @@ pub struct Spent {
 }
 
 impl Table {
+    /// One person and one agent (and the workspace's helper).
     pub async fn set(script: impl Fn(&Asked) -> Answer + Send + Sync + 'static) -> Table {
+        Table::with(1, 1, script).await
+    }
+
+    pub async fn with(
+        people: usize,
+        agents: usize,
+        script: impl Fn(&Asked) -> Answer + Send + Sync + 'static,
+    ) -> Table {
         let alone = test_lock().await;
         ensure_schema_and_roles();
         let su = superuser_pool().await;
         sweep(&su).await;
         let app = momo_app_pool().await;
-        let room = Room::open(&su, &app, 1, 1).await;
+        let room = Room::open(&su, &app, people, agents).await;
         let model = SlowModel::start(script).await;
         link(&su, &model, room.owner).await;
         Table {
@@ -79,8 +88,12 @@ impl Table {
     }
 
     pub async fn ask(&self, what: &str) -> Request {
-        let whom = self.asked_agent(what);
-        let sent = send(&self.app, self.room.ask(0, what, &[whom])).await;
+        self.ask_as(0, what, self.asked_agent(what)).await
+    }
+
+    /// Person `who` asks `whom`.
+    pub async fn ask_as(&self, who: usize, what: &str, whom: Uuid) -> Request {
+        let sent = send(&self.app, self.room.ask(who, what, &[whom])).await;
         let run = sent.runs[0];
         let job = sqlx::query_scalar(
             "SELECT id FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job' \

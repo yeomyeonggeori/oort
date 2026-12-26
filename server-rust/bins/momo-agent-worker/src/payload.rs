@@ -238,6 +238,11 @@ impl AgentJobPayload {
             .map(momo_agent::ToolGrant::from_json_array)
     }
 
+    /// Is the turn over, but for its end that a claim before could not write (ADR-0245 CQ2-8)?
+    pub(crate) fn has_only_its_end_left(&self) -> bool {
+        self.finish_only.is_some() || self.ran_now.is_some()
+    }
+
     /// Is this job the resume of an approved tool call?
     pub fn is_resume(&self) -> bool {
         self.resume_from_approval_id.is_some()
