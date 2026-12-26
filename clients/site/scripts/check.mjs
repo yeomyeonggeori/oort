@@ -12,6 +12,8 @@
 //         글자가 화면이나 행성 밖으로 나가지 않음, 누르는 자리 44, 글자 대비, 탭 제목·설명, noindex
 //  scene  내리면 말이 사라지고 앱 화면이 화면 안에 내려앉는다. 앱 화면은 두 번 돌고 멈춘다. 다시 올리면 돌아온다
 //  flat   움직임 줄이기 · 스크립트 꺼짐: 붙박이 없이 첫 화면 → 앱 화면 → 직접 설치가 차례로 읽힌다
+//  sky    하늘의 층: 지금 색의 고리와 위성만 받아 그라데이션 위에 놓고 움직인다(색이 바뀌면 다시). 앱 화면이 내려앉거나 다른 탭이면 멎고, 움직임 줄이기면
+//         한 장, 대비 높이기면 무늬도 요청도 없음, 그림이 막히면 그라데이션만, 스크립트가 꺼지면 멈춘 고리와 위성(두 엔진)
 //  chip   칩 고르기(키보드), x86 이면 저절로 Intel, 사람이 고른 것은 그대로
 //  copy   직접 설치 두 줄과 주소 복사, 막혔을 때 글을 그대로 보인다
 //  phone  폰 흉내 × 높이 다섯: 받기 대신 주소 복사가 첫 화면 안. 스크립트가 꺼지면 맥 받기
@@ -40,7 +42,7 @@ const LANGS = ["ko", "en", "ja", "zh-Hans", "zh-Hant", "es", "fr"];
 const values = JSON.parse(readFileSync(resolve(SITE, "values.json"), "utf8"));
 const cats = Object.fromEntries(LANGS.map((l) => [l, JSON.parse(readFileSync(resolve(SITE, `i18n/${l}.json`), "utf8"))]));
 const ko = cats.ko;
-const ALL = "pages,scene,flat,chip,copy,phone,lang,logo,webkit,docs,weight";
+const ALL = "pages,scene,flat,sky,chip,copy,phone,lang,logo,webkit,docs,weight";
 const ONLY = new Set((process.env.ONLY || ALL).split(",").map((s) => s.trim()));
 const VIEWS = [[320, 640], [390, 844], [768, 1024], [1280, 720], [1728, 1000]];
 const INSTALL = "git clone https://github.com/yeomyeonggeori/oort.git\ncd oort && scripts/self_host_env.sh";
@@ -245,6 +247,123 @@ async function main() {
     const ok = pos !== "sticky" && title.y >= first.y + first.height && win.y >= title.y + title.height && own.y >= win.y + win.height && win.x >= 0 && win.x + win.width <= w;
     check(`${how === "reduce" ? "움직임 줄이기" : "스크립트 꺼짐"} ${w}: 첫 화면 → 앱 화면 → 직접 설치`, ok, [first, title, win, own].map((b) => Math.round(b.y)).join(" → "));
     await ctx.close();
+  }
+
+  if (ONLY.has("sky")) for (const [engine, name] of [[chromium, "Chromium"], [webkit, "WebKit"]]) {
+    const own = await engine.launch();
+    const open = async (options, before) => {
+      const ctx = await own.newContext({ viewport: { width: 1280, height: 720 }, ...options });
+      const page = await ctx.newPage();
+      const asked = [];
+      page.on("request", (r) => { const m = /assets\/(sky-[a-z-]+)\.webp/.exec(r.url()); if (m) asked.push(m[1]); });
+      if (before) await before(page);
+      await page.goto(`${BASE}/en/`, { waitUntil: "load" });
+      await page.waitForTimeout(1200);
+      return { ctx, page, asked };
+    };
+    // 캔버스의 글자열이 같으면 멎은 것이다. dots 는 칠해진 칸, moon 은 처음 자리(그림의 425 · 270) 둘레의 주황 칸(1초에 16씩 가므로 넉넉히 본다)
+    const look = (page) => page.evaluate(() => {
+      const sky = document.querySelector(".sky");
+      const live = sky.querySelector(".live");
+      const [ring, moon] = [sky.querySelector(".ring"), sky.querySelector(".moon")];
+      const css = (el, key) => (el ? getComputedStyle(el)[key] : null);
+      const out = {
+        base: css(sky, "backgroundImage").split("-gradient").length - 1, alone: css(sky, "isolation"),
+        ring: `${css(ring, "mixBlendMode")} ${css(ring, "opacity")} ${css(ring, "display")}`, moon: `${css(moon, "opacity")} ${css(moon, "display")}`,
+        src: ring.currentSrc.split("/").pop(), live: null,
+      };
+      if (!live) return out;
+      const { data, width } = live.getContext("2d").getImageData(0, 0, live.width, live.height);
+      const scale = Math.max(sky.clientWidth / 1000, sky.clientHeight / 800) * (live.width / live.clientWidth);
+      const x0 = (sky.clientWidth * live.width) / live.clientWidth / 2 + (425 - 500) * scale;
+      const y0 = live.height - (800 - 270) * scale;
+      let dots = 0;
+      let orange = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 40) dots += 1;
+        const near = Math.hypot(((i / 4) % width) - x0, Math.floor(i / 4 / width) - y0) < 140 * scale;
+        if (near && data[i + 3] > 200 && data[i] > 200 && data[i + 1] < 190 && data[i + 2] < 140) orange += 1;
+      }
+      // 칸 수는 하늘의 한 칸(scale)으로 나눠 어느 폭에서든 같은 잣대로 본다
+      dots = Math.round(dots / scale ** 2);
+      orange = Math.round(orange / scale ** 2);
+      out.live = { over: Boolean(ring.compareDocumentPosition(live) & 4), blend: css(live, "mixBlendMode"), opacity: css(live, "opacity"), dots, orange, art: live.toDataURL() };
+      return out;
+    });
+    const moves = async (page) => { const a = await look(page); await page.waitForTimeout(700); return a.live?.art !== (await look(page)).live?.art; };
+    const short = (s) => JSON.stringify({ ...s, live: s.live && { ...s.live, art: undefined } });
+    const laid = (s) => s.base === 2 && s.alone === "isolate" && s.ring === "screen 1 block" && s.moon.startsWith("0") && s.live?.over && s.live.blend === "normal" && s.live.opacity === "1" && s.live.dots > 400 && s.live.orange > 40;
+
+    for (const scheme of ["light", "dark"]) {
+      const { ctx, page, asked } = await open({ colorScheme: scheme });
+      const a = await look(page);
+      await page.waitForTimeout(1000);
+      const b = await look(page);
+      const mine = [`sky-moon-${scheme}`, `sky-ring-${scheme}`];
+      check(`하늘 ${name} ${scheme}: 그라데이션 → 고리(빛만) → 별 · 먼지 · 위성, 지금 색의 그림만, 움직인다`, laid(a) && a.live.art !== b.live.art && [...asked].sort().join() === mine.join(), `${asked} ${short(a)}`);
+      const other = scheme === "light" ? "dark" : "light";
+      await page.emulateMedia({ colorScheme: other });
+      await page.waitForTimeout(1200);
+      const c = await look(page);
+      check(`하늘 ${name}: ${scheme} 에서 ${other} 로 바뀌면 그 색의 하늘로`, laid(c) && c.src === `sky-ring-${other}.webp` && (await page.locator(".live").count()) === 1, short(c));
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open({ reducedMotion: "reduce", viewport: { width: 390, height: 640 } });
+      const a = await look(page);
+      await page.waitForTimeout(1500);
+      const b = await look(page);
+      check(`하늘 ${name}: 움직임 줄이기면 놓인 한 장이 그대로`, laid(a) && a.live.art === b.live?.art, short(a));
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      const got = [await moves(page)];
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(500);
+      got.push(await moves(page));
+      check(`하늘 ${name}: 움직임 줄이기를 끄면 돌고, 화면 밖이면 멎는다`, got.join() === "true,false", got.join());
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open({});
+      const got = [await moves(page)];
+      const hide = (yes) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, yes);
+      await hide(true);
+      got.push(await moves(page));
+      await hide(false);
+      got.push(await moves(page));
+      for (const to of [1, 0]) {
+        await page.evaluate(toScene, to);
+        await page.waitForTimeout(1500);
+        got.push(await moves(page));
+      }
+      check(`하늘 ${name}: 다른 탭과 앱 화면이 내려앉은 뒤에 멎고, 돌아오면 다시 돈다`, got.join() === "true,false,true,false,true", got.join());
+      await ctx.close();
+    }
+    {
+      const { ctx, page, asked } = await open({ contrast: "more" });
+      const s = await look(page);
+      check(`하늘 ${name}: 대비 높이기면 한 색만, 그림은 받지 않는다`, s.base === 0 && !s.live && s.ring.endsWith("none") && s.moon.endsWith("none") && asked.length === 0, `${asked} ${short(s)}`);
+      const live = [];
+      for (const contrast of ["no-preference", "more", "no-preference"]) {
+        await page.emulateMedia({ contrast });
+        await page.waitForTimeout(1200);
+        live.push(await page.locator(".live").count());
+      }
+      check(`하늘 ${name}: 대비를 되돌리면 놓고, 다시 높이면 걷는다`, live.join() === "1,0,1", live.join());
+      await ctx.close();
+    }
+    for (const lost of ["ring", "moon"]) {
+      const { ctx, page } = await open({}, (p) => p.route(`**/sky-${lost}-*`, (r) => r.abort()));
+      const s = await look(page);
+      check(`하늘 ${name}: ${lost === "ring" ? "고리" : "위성"} 그림을 못 받으면 그라데이션만`, s.base === 2 && !s.live && s.ring.startsWith("screen 0") && s.moon.startsWith("0"), short(s));
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open({ javaScriptEnabled: false });
+      const s = await look(page);
+      check(`하늘 ${name}: 스크립트가 꺼지면 멈춘 고리와 위성`, s.base === 2 && !s.live && s.ring === "screen 1 block" && s.moon.startsWith("1"), short(s));
+      await ctx.close();
+    }
+    await own.close();
   }
 
   if (ONLY.has("chip")) {
@@ -670,7 +789,7 @@ async function main() {
   if (ONLY.has("weight")) {
     const dist = resolve(SITE, "dist");
     const kb = (n) => statSync(resolve(dist, n)).size / 1000;
-    const first = kb("assets/cometto-perch.webp") + kb("assets/cometto-perch-eyes.webp");
+    const first = kb("assets/cometto-perch.webp") + kb("assets/cometto-perch-eyes.webp") + kb("assets/sky-ring-light.webp") + kb("assets/sky-moon-light.webp");
     const shots = ["work", "turn", "done"].map((s) => kb(`assets/app-en-${s}-light.webp`)).reduce((a, b) => a + b, 0);
     console.log(`무게: 페이지 ${kb("en/index.html").toFixed(0)}KB · 첫 화면 그림 ${first.toFixed(0)}KB · 내리면 앱 화면 ${shots.toFixed(0)}KB`);
   }

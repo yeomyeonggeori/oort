@@ -15,11 +15,11 @@
 | `values.json` | 바뀌는 값 한 곳: 설치 파일 주소(`DMG_ARM_URL`·`DMG_X64_URL`), `VERSION`, `MIN_MACOS`, `WEB_URL`, `SITE_HOST`(hreflang 절대 주소와 폰의 「주소 복사」) |
 | `i18n/<lang>.json` | 첫 장의 문구. en·ko·ja·zh-Hans·zh-Hant·es·fr, 모든 언어의 키가 같아야 해요. 문서 틀도 몇 개를 같이 써요 |
 | `src/index.html` | 첫 장의 틀. `{{t.키}}`는 문구, `{{v.키}}`는 값 |
-| `src/home.css` · `src/home.js` | 첫 장의 모양과 스크롤 장면. 행성이 다가오는 만큼이 `--a`, 앱 화면이 내려앉는 만큼이 `--b`예요 |
+| `src/home.css` · `src/home.js` | 첫 장의 모양과 스크롤 장면. 행성이 다가오는 만큼이 `--a`, 앱 화면이 내려앉는 만큼이 `--b`예요. 하늘의 별 · 먼지 · 위성도 `home.js`가 그려요(아래 「하늘」) |
 | `src/flat.css` | 움직임을 줄였거나 스크립트가 꺼졌을 때 위에서 아래로 그냥 읽히게 하는 모양(빌드가 두 자리에 넣어요) |
-| `src/sky.svg` · `src/word.svg` | 하늘의 별과 궤도, oort 글자 |
+| `src/sky.html` · `src/word.svg` | 하늘의 그림 둘(고리 · 위성, 지금 색만 받아요), oort 글자 |
 | `src/site.js` | 칩 고르기·복사·언어 메뉴와 기억(첫 장과 문서가 함께 써요) |
-| `assets/` | 앱 화면(`app-{ko,en}-{work,turn,done}-{light,dark}.webp`, 크기와 자리는 `app-shots.json`), 코메토, 아이콘 |
+| `assets/` | 앱 화면(`app-{ko,en}-{work,turn,done}-{light,dark}.webp`, 크기와 자리는 `app-shots.json`), 하늘(`sky-{ring,moon}-{light,dark}.webp`), 코메토, 아이콘 |
 | `docs/{ko,en}/*.md` | 문서 일곱 쪽(아래 「문서」). 쪽 이름과 순서는 `build.py`의 `DOCS_PAGES` |
 | `docs/strings.json` | 문서 틀의 문구(ko·en, 두 언어의 키가 같아야 해요) |
 | `src/docs.html` · `src/site.css` · `src/docs.css` | 문서 틀과 모양 |
@@ -48,7 +48,7 @@ SITE_URL=http://127.0.0.1:21410 SHOTS_DIR=/tmp/site-shots node clients/site/scri
 ONLY=chip,lang node clients/site/scripts/check.mjs   # 일부만
 ```
 
-무엇을 재는지와 `ONLY`에 쓰는 이름은 `scripts/check.mjs` 머리말에 있어요. 첫 장은 7개 언어 × 폭 320~1728 × 밝게·어둡게에서 넘침, 낱말 가운데 끊김, 받기가 첫 화면 안, 글자가 행성 밖으로 나가지 않음, 누르는 자리 44, 대비 4.5, 바깥 요청 0을 재고, 장면(내리고 올리기), 움직임 줄이기와 스크립트 꺼짐, 칩, 복사, 폰, 언어 고르기, WebKit을 따로 봐요.
+무엇을 재는지와 `ONLY`에 쓰는 이름은 `scripts/check.mjs` 머리말에 있어요. 첫 장은 7개 언어 × 폭 320~1728 × 밝게·어둡게에서 넘침, 낱말 가운데 끊김, 받기가 첫 화면 안, 글자가 행성 밖으로 나가지 않음, 누르는 자리 44, 대비 4.5, 바깥 요청 0을 재고, 장면(내리고 올리기), 움직임 줄이기와 스크립트 꺼짐, 하늘의 층과 멎는 때, 칩, 복사, 폰, 언어 고르기, WebKit을 따로 봐요.
 
 ## 문서 (`/docs`, #5590)
 
@@ -91,6 +91,13 @@ sources:
 
 출처 경로가 저장소에서 사라지면 빌드가 실패해요. 그 쪽의 사실을 다시 확인하고 출처와 `checked`를 함께 고쳐요.
 
+## 하늘
+
+첫 장의 하늘은 앱의 첫 화면과 같은 「별먼지 고리」예요(#8126 · #5665). 앱이 정본이에요: 그림 넷은 `clients/web/src/assets/brand/entry/`의 것과 바이트까지 같고, 셈은 `clients/web/src/features/auth/scene/skyStage.ts`, 색은 `tokens.css`의 `--entry-*`를 옮겼어요. 앱의 하늘이 바뀌면 그림 · `home.js` · `home.css` 머리의 색을 함께 바꾸고 README 머리 그림도 다시 만들어요(`readme-assets.mjs hero`).
+
+- 첫 화면은 그림을 기다리지 않아요. 그라데이션이 먼저 서고, 지금 색의 그림 둘이 다 오면 고리와 움직임이 차올라요. 못 받으면 그라데이션만 남아요.
+- 초당 30장이고, 다른 탭 · 화면 밖 · 행성이 하늘을 다 덮은 뒤에는 멎어요. 움직임 줄이기면 한 장, 대비 높이기면 한 색(그림도 받지 않아요), 스크립트가 꺼지면 멈춘 고리와 위성이에요.
+
 ## 첫 문구 바꾸기
 
 - 문구는 `i18n/<lang>.json`의 `hero_title`(첫 화면), `land_title`(앱 화면 위), `own_title`·`own_body`(직접 설치)예요. 7개 언어를 함께 바꿔요(빌드가 키를 맞춰 봐요). 줄표는 쓰지 않아요.
@@ -115,7 +122,7 @@ sources:
 ```sh
 npm ci && npm --prefix clients/web ci && npm --prefix clients/web run build
 CAPTURE_PORT=21401 node clients/site/scripts/capture-app.mjs
-node clients/site/scripts/readme-assets.mjs       # 저장소 README 그림도 함께(Python의 Pillow가 필요해요)
+node clients/site/scripts/readme-assets.mjs       # 저장소 README 그림도 함께(Python의 Pillow가 필요해요). 맨 위 그림만이면 뒤에 hero
 ```
 
 새 판을 낼 때 이 세 줄이면 페이지와 README의 화면이 함께 바뀌어요. 지금의 웹 클라이언트를 가상 인물(이도현·최민수·박서연, 「달무리 스튜디오」)로 찍고, 백엔드 없이 `/v1`을 고정 응답으로 채워요. 시계도 고정이라 다시 찍어도 시각이 같아요. 카드가 서지 않거나 화면 오류가 나면 실패해요. 실제 이름·대화·서버 주소는 넣지 않아요. 장면은 지금 되는 것만 그려요. 까닭은 `capture-app.mjs` 머리말에 있어요.
