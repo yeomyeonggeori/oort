@@ -517,7 +517,7 @@ impl ChatProvider for FailoverRevocationProvider {
             return Err(ProviderError::HttpStatus(
                 402,
                 r#"{"error":{"code":"insufficient_quota","message":"pre-execution insufficient balance"}}"#
-                    .to_string(),
+                    .into(),
             ));
         }
         self.fallback_calls.fetch_add(1, Ordering::SeqCst);

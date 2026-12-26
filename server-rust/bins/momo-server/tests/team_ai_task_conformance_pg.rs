@@ -410,6 +410,7 @@ async fn s3_a_stop_by_any_member_of_the_room_ends_the_task_and_retires_its_job()
         2,
         "team-ai-default",
         Some("instance_default"),
+        &[],
     );
     let job_id = emit_outbox(
         &su,
@@ -1176,6 +1177,7 @@ async fn s7_a_stop_reaches_a_failed_run_whose_task_is_still_active() {
         2,
         "team-ai-default",
         Some("instance_default"),
+        &[],
     );
     let job_id = emit_outbox(
         &su,

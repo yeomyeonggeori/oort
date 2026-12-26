@@ -22,7 +22,7 @@
 //!
 //! | id | quantity | trips when | Swift default |
 //! |---|---|---|---|
-//! | G1 | other **`status='running'`** runs of the target agent, stale ones excluded | `>= agent.max_concurrent_runs` | `MAX_CONCURRENT_RUNS` fallback, `G1_STALE_RUNNING_SECONDS=600` |
+//! | G1 | other **`status='running'`** runs of the target agent, stale ones excluded — **none** when the work goes to our own worker's line (below) | `>= agent.max_concurrent_runs` | `MAX_CONCURRENT_RUNS` fallback, `G1_STALE_RUNNING_SECONDS=600` |
 //! | G2 | the target agent's `type='text'` utterances since the channel's last **human** message, one per run | `>= MAX_CONSECUTIVE_AUTO` | 3 |
 //! | G3 | the **source** run's `step_count` | `>= min(run.max_steps, MAX_STEPS)` | 12 |
 //! | `a2a_depth` | the source run's `depth` | `> MAX_DEPTH` run-side / `>= MAX_DEPTH` at spawn | 4 |
@@ -36,6 +36,14 @@
 //!   durable record precisely because the canonical L4 §3.3 G4 is the SimHash
 //!   semantic-loop detector (`isSemanticLoop`, still a stub). This module keeps
 //!   that label, so an audit row written by either implementation reads the same.
+//!
+//! ## G1 and our own line (ADR-0245 CQ6-2, #8097)
+//!
+//! The worker's claim already runs one turn of an agent at a time and keeps the rest in line, so work for an
+//! agent **our worker** runs waits there instead of being refused: the snapshot counts nobody
+//! (`waits_in_our_line`). How many turns an agent that runs elsewhere can take is that machine's business,
+//! and it is refused as before. What ends a chain that calls itself in circles is not G1 but the streak, the
+//! step cap, the depth and the budget, and those do not ask whose line it is.
 //!
 //! ## Ordering
 //!
@@ -154,7 +162,8 @@ pub struct A2aGateSnapshot {
     pub source_step_count: i32,
     /// `agent_run.max_steps` of that same run.
     pub source_max_steps: i32,
-    /// Other `status='running'`, non-stale runs of the **target** agent — G1.
+    /// Other `status='running'`, non-stale runs of the **target** agent — G1. `0` when the work waits in
+    /// our own worker's line.
     pub active_other_runs: i32,
     /// `agent.max_concurrent_runs` of the target agent.
     pub max_concurrent_runs: i32,
@@ -509,6 +518,9 @@ pub fn inherited_depth(source_depth: i32, limits: &A2aLimits) -> Option<i32> {
 /// `consecutive_auto_streak` is a parameter rather than a query: it counts
 /// `message` rows, and `momo_messaging` owns those (see the module docs).
 ///
+/// `waits_in_our_line` is one too: whether the work goes to our own worker's queue is decided where the job
+/// is written. `true` only for that; anything else keeps G1's count.
+///
 /// Returns `None` when the source run does not exist in this workspace — there
 /// is nothing to delegate *from*, which is the same fail-closed answer B5.2
 /// gives the HTTP path.
@@ -518,6 +530,7 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     source_run_id: Uuid,
     target_agent_member_id: Uuid,
     consecutive_auto_streak: i32,
+    waits_in_our_line: bool,
     limits: &A2aLimits,
 ) -> Result<Option<A2aGateSnapshot>, DbError> {
     let source = sqlx::query(
@@ -551,7 +564,8 @@ pub async fn load_a2a_gate_snapshot_in_tx(
                 (a.invocation_scope = 'owner_only') AS target_owner_only, a.uses_owner_key, \
                 (a.connector_owner_human_id IS NOT NULL) AS target_connector_owner, \
                 ( SELECT count(*)::int FROM agent_run r \
-                   WHERE r.workspace_id = $1 \
+                   WHERE NOT $5 \
+                     AND r.workspace_id = $1 \
                      AND r.agent_member_id = $2 \
                      AND r.id <> $3 \
                      AND r.status = 'running' \
@@ -564,6 +578,7 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     .bind(target_agent_member_id)
     .bind(source_run_id)
     .bind(limits.g1_stale_running_seconds as f64)
+    .bind(waits_in_our_line)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(concurrency) = concurrency else {

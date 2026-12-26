@@ -37,6 +37,11 @@ pub struct AgentJobPayload {
     pub trigger_message_id: Option<Uuid>,
     #[serde(default)]
     pub trigger_message_seq: Option<i64>,
+    /// ADR-0245 CQ8 (#8097): the messages the same person added while this turn waited — the team AI's
+    /// jobs only, and absent when there are none. Its turn answers the trigger **and these**
+    /// (`momo_workspace_actions::team_ai_request`), and nothing else of the conversation.
+    #[serde(default)]
+    pub folded_message_ids: Vec<Uuid>,
     /// The resolved model (ADR-0134 D4: always on the payload). Empty means
     /// "fall back to `AGENT_MODEL`", matching Swift's `?? ""` decode.
     #[serde(default)]
