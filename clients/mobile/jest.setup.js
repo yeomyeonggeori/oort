@@ -252,6 +252,11 @@ jest.mock('expo-file-system', () => {
       if (stored !== undefined) return new Uint8Array(stored);
       throw new Error(`file not readable: ${this.uri}`);
     }
+    textSync() {
+      const stored = state.contents.get(this.uri);
+      if (stored !== undefined) return Buffer.from(stored).toString('utf8');
+      throw new Error(`file not readable: ${this.uri}`);
+    }
     write(bytes) {
       files.add(this.uri);
       if (bytes instanceof Uint8Array) {

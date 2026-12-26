@@ -317,6 +317,8 @@ export interface NavState {
    * 인박스의 관리자 알림 줄에서만 연다. 닫으면 인박스 탭으로 돌아온다.
    */
   teamMemoryGrants: boolean;
+  /** 신고 알림을 누른 횟수(ADR-0241 D7). 칩은 인박스가 쥐므로, 여기에는 「처리함을 열어 달라」는 말만 싣는다: 오를 때마다 연다. */
+  reportsAsked: number;
 }
 
 export interface OpenChannelPreview {
@@ -348,6 +350,7 @@ export const INITIAL_NAV: NavState = {
   tab: 'home',
   searchSeed: null,
   ...NO_LAYERS,
+  reportsAsked: 0,
 };
 
 export type NavAction =
@@ -366,6 +369,7 @@ export type NavAction =
   | {type: 'workTabGone'}
   | {type: 'openWorkItem'; workItem: OpenWorkItem}
   | {type: 'openWorkItemFromNotification'; workItem: OpenWorkItem}
+  | {type: 'openReportsFromNotification'}
   | {type: 'openHostedList'}
   | {type: 'openHostedConnection'; connection: OpenHostedConnection}
   | {type: 'openAppsList'}
@@ -533,6 +537,9 @@ export function navReducer(state: NavState, action: NavAction): NavState {
     case 'openWorkItemFromNotification':
       // 알림 · 링크는 **새 입구**다(`openFromNotification` 과 같은 이유): 층을 모두 걷고 홈 탭 위에 상세 하나를 연다.
       return {...state, tab: 'home', ...NO_LAYERS, workItem: action.workItem};
+    case 'openReportsFromNotification':
+      // 신고 알림도 새 입구다. 인박스의 「신고」 칩으로 간다.
+      return {...state, tab: 'inbox', ...NO_LAYERS, reportsAsked: state.reportsAsked + 1};
     case 'openWorkSession':
       return {
         ...state,

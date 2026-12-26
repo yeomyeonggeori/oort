@@ -97,6 +97,7 @@ import {QuickAskLayer} from '../features/quickAsk/QuickAskLayer';
 import {useQuickAsk} from '../features/quickAsk/useQuickAsk';
 import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {useWorkTab} from '../features/workItems/useWorkItems';
+import {HiddenProvider} from '../features/moderation/HiddenProvider';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
@@ -189,7 +190,10 @@ export default function AppShell({
             <ExpressionProvider>
               {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
               <HuddleRoot>
-                <Shell initialNav={initialNav} />
+                {/* 내가 신고한 글을 가리는 재료(ADR-0241). 화면은 없다. */}
+                <HiddenProvider>
+                  <Shell initialNav={initialNav} />
+                </HiddenProvider>
               </HuddleRoot>
             </ExpressionProvider>
             {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
@@ -780,6 +784,7 @@ export function Shell({
               <InboxScreen
                 active={nav.tab === 'inbox'}
                 visible={nav.tab === 'inbox' && !covered}
+                reportsAsked={nav.reportsAsked}
                 onOpenConversation={onOpenConversation}
                 onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
                 onOpenWorkItem={onOpenWorkItem}

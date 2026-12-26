@@ -13,5 +13,11 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "サーバーに接続できないため今は決定できません。再接続後、ここで承認または拒否できます。"
     }
+  ],
+  "connection.load.reportsTitle": [
+    {
+      "type": 0,
+      "value": "報告を読み込めませんでした"
+    }
   ]
 };

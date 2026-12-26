@@ -221,6 +221,7 @@ async function openApp(rig: Rig, peerCount: number): Promise<Fixture> {
     if (path.endsWith("/huddles/" + HUDDLE + "/leave"))
       return json(route, { huddle: active, ended: false });
     if (path.includes("/messages")) return json(route, { messages: [] });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
   const page = await context.newPage();

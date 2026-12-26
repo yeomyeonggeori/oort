@@ -46,7 +46,15 @@ describe('the tabs (ADR-0189 D1, #8126)', () => {
       channelBrowse: null,
       channelPreview: null,
       teamMemoryGrants: false,
+      reportsAsked: 0,
     });
+  });
+
+  it('신고 알림(ADR-0241 D7)은 층을 모두 걷고 인박스로 가며, 누를 때마다 「처리함을 열어 달라」는 수가 오른다', () => {
+    const deep = nav({conversation: OPEN, settings: true, agentList: true});
+    const first = navReducer(deep, {type: 'openReportsFromNotification'});
+    expect(first).toEqual(nav({tab: 'inbox', reportsAsked: 1}));
+    expect(navReducer(first, {type: 'openReportsFromNotification'}).reportsAsked).toBe(2);
   });
 
   it('채널 미리 보기(#5847): 둘러보기 위의 층 — 뒤로 한 번이면 둘러보기, 참여하면 둘 다 걷고 그 대화, 둘러보기 없이는 안 선다', () => {

@@ -56,6 +56,11 @@ describe("needsMeFrom (#3337)", () => {
     expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 2, total: 3 });
   });
 
+  it("처리함에 열린 신고도 합에 든다 (ADR-0241 D11)", () => {
+    const n = needsMeFrom({ approvalItems: [approval("a1")], paneEntries: [], unreadMentions: 0, openReports: 2, desktop: false });
+    expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 0, total: 3 });
+  });
+
   it("승인을 무시하지 않는다 (멘션만 세던 옛 배지)", () => {
     expect(
       needsMeFrom({ approvalItems: [approval("a1")], paneEntries: [], unreadMentions: 0, desktop: false }).total

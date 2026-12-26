@@ -50,7 +50,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 위 후보 줄과 같은 채움 전용 행 단추로 짠다.
   "features/chat": { button: 7, textarea: 1 },
   "features/common": { button: 1 },
-  "features/directory": { button: 2 },
+  // features/directory: #8175 프로필 창의 「신고하기」 전폭 줄(+1). 이웃한 관리 줄(정지 · 내보내기)과 같은 채움 전용 줄이라(B4-3) 눌림 스케일이
+  // 붙는 공용 Button이 맞지 않는다.
+  "features/directory": { button: 3 },
   "features/downloads": { button: 2 },
   "features/emoji": { button: 4, dialogPad: 1 },
   // features/expressions: #8136. button +1 = 이모티콘 창의 전폭 줄 「‘배고파’ 만들기」(확정 시안 「없을 때」). 공용 Button은
@@ -63,6 +65,11 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/huddles": { button: 1, input: 1 },
   "features/inbox": { button: 2, textarea: 1 },
   "features/memory": { button: 7, textarea: 1, dialogPad: 1 },
+  // features/moderation: #8175 가린 글(시안 A). 하나는 말풍선이 곧 단추다(겹친 장과 흐린 무늬가 제자리의 말풍선이어야 한다). 하나는 말풍선
+  // 머리의 전폭 인용 줄이고 이웃한 `QuoteBlock`과 같은 칸이다. 둘 다 공용 Button의 알약과 높이가 설 자리가 아니다.
+  // input 1 = 내보내기를 물을 때 함께 고르는 「이 글도 지우기」(ADR-0241 D7). 공용 체크 부품이 없고, 켜고 끄는 설정이 아니라 그 물음 하나에 딸린
+  // 고르기라 Switch가 아니다(위 expressions의 체크와 같은 꼴).
+  "features/moderation": { button: 2, input: 1 },
   "features/plugins": { button: 1, input: 1 },
   // features/projects: #8202 업무 설명을 제자리에서 고치는 여러 줄 칸. 공용 여러 줄 부품이 아직 없다.
   "features/projects": { textarea: 1 },

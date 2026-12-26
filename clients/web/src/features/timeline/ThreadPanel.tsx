@@ -51,6 +51,8 @@ import { ConversationFindBar } from "@/features/search/ConversationFindBar";
 import { FIND_THREAD_MAX_PAGES } from "@/features/search/conversationFindModel";
 import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
 import { isFindKey, useFindShortcut } from "@/features/search/useFindShortcut";
+import { foldHiddenRuns } from "@momo/core/features/moderation/hiddenRuns";
+import { useHidden, useHiddenVerdict, useReveal } from "@/features/moderation/hiddenContext";
 import { useThreadFind } from "@/features/search/useThreadFind";
 import { viewThread } from "@/features/notifications/viewedThread";
 import type { RealtimeHandle } from "@/lib/realtime";
@@ -288,7 +290,11 @@ function ThreadPanelFrame({
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const runStatusFor = (message: Message) => runStatusForMessage({ message, directory, myMemberId: actions?.myMemberId, runsByMessage });
 
-  const allReplies = query.data?.messages ?? NO_REPLIES;
+  // 신고한 글의 목록을 모르면 답글을 받지 않은 것으로 친다(`Timeline`과 같다): 뼈대가 서고 루트도 가려져 있다.
+  const waiting = useHidden().book === null;
+  const verdictOf = useHiddenVerdict();
+  const reveal = useReveal(root.id);
+  const allReplies = (waiting ? undefined : query.data?.messages) ?? NO_REPLIES;
 
   // 답글 목록의 자리 지키기 (#5649). 가상화 없는 평범한 스크롤 상자이고 브라우저 스크롤 앵커링을 끈다(`timeline-scroller`) — 앵커링이
   // 없는 엔진(문서상 macOS 14~26 의 WebKit)에서도 같게 움직이도록 타임라인과 같은 손(`scrollHold`)이 지킨다: 위를 읽는 중이면 보던
@@ -436,6 +442,12 @@ function ThreadPanelFrame({
   const replyIds = useRef(new Set<string>());
   replyIds.current = new Set(allReplies.map((message) => message.id.toLowerCase()));
   const replies = presentableRows(allReplies);
+  const rows = foldHiddenRuns(
+    replies.map((message, index) => ({ message, startsGroup: startsAuthorGroup(replies[index - 1], message) })),
+    ({ message }) => message,
+    verdictOf,
+    reveal.isOpen
+  );
   const visibleOriginMessages = useMemo(() => [root, ...replies.filter((r, i) => startsAuthorGroup(replies[i - 1], r))], [root, replies]);
   const resolvedOriginChannels = originChannels ?? channels;
   const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
@@ -653,6 +665,7 @@ function ThreadPanelFrame({
         <MessageRow
           key={root.id}
           message={root}
+          reveal={reveal}
           startsGroup
           directory={directory}
           actions={rowActions(root)}
@@ -693,8 +706,8 @@ function ThreadPanelFrame({
             적고, 실제 엔진에서 잰다(`threadSurface.browser.test.ts`). */}
         <div className={THREAD_REPLIES_LEAD_CLASS} data-testid="thread-replies">
           {(landingMissed || targetMissing) && <InlineBanner message={formatMessage("timeline.thread.landingMissing")} actionLabel={formatMessage("timeline.thread.reload")} onAction={() => void query.refetch()} testId="thread-landing-missing" />}
-          <Skeleton ready={!query.isLoading} rows={3} className="p-4">
-            {query.error &&
+          <Skeleton ready={!waiting && !query.isLoading} rows={3} className="p-4">
+            {!waiting && query.error &&
               (replies.length === 0 ? (
                 <LoadFailureBox
                   titleKey={CONNECTION_KEYS.loadThreadTitle}
@@ -710,23 +723,26 @@ function ThreadPanelFrame({
                   testId="thread-error"
                 />
               ))}
-            {!query.isLoading && !query.error && replies.length === 0 && pendingReplies.length === 0 && (
+            {!waiting && !query.isLoading && !query.error && replies.length === 0 && pendingReplies.length === 0 && (
               <EmptyInvite
                 headline={formatMessage("timeline.thread.empty")}
                 className="mx-4 rounded-md border border-dashed border-line"
                 testId="thread-empty"
               />
             )}
-            {replies.map((reply, index) => {
+            {rows.map(({ message: reply, startsGroup, hidden, deletedFoldedIds }, index) => {
               const sentEntry = sentByReplyId.get(reply.id);
               return (
               <Fragment key={reply.seq}>
               <MessageRow
                 message={reply}
-                startsGroup={startsAuthorGroup(replies[index - 1], reply)}
+                hidden={hidden}
+                reveal={reveal}
+                deletedFoldedIds={deletedFoldedIds}
+                startsGroup={startsGroup}
                 // 스레드 목록은 루트 다음에 답글이 줄줄이 이어지고(구분선도 사이의 벽도 없다) 바로 위는 앞 답글이거나 첫 답글의 루트다. 에이전트의 답이
                 // 이 메시지를 가리키면 인용을 그리지 않는다(#5357 — 판정은 본류와 같은 코어 `isQuoteRedundant`, 행이 한다).
-                aboveMessageId={(index === 0 ? root : replies[index - 1])?.id}
+                aboveMessageId={(index === 0 ? root : rows[index - 1]!.message).id}
                 directory={directory}
                 actions={rowActions(reply)}
                 channelArchived={readOnly}

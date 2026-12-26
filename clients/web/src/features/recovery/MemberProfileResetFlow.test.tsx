@@ -15,7 +15,8 @@ import type { WorkspaceIdentity } from "@momo/core/features/settings/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
-import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
+import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
+import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { useOpenMemberProfile } from "@/features/directory/memberProfileContext";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
@@ -59,6 +60,7 @@ let koLocale: AppLocale;
 const writeText = vi.fn<(text: string) => Promise<void>>();
 
 beforeAll(async () => {
+  await MemberProfileDialog.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   koLocale = await koreanLocaleForTest();
 });

@@ -15,6 +15,8 @@ import {ReactionPickerSheet, timeLabel} from './MessageActionSheet';
 import type {MessageRowActions} from './MessageRow';
 import {LeadReactContext, ThreadLeadContext} from './rowContexts';
 import {ROW_FACE} from './rowFace';
+import type {HiddenRun} from '@momo/core/features/moderation/hiddenRuns';
+import {HiddenNameMark} from '../moderation/HiddenRow';
 
 // =============================================================================
 // 스레드 화면 맨 위의 원글 (#8126, 확정 시안 phone-ui-a #thread — owner 2026-12-23).
@@ -25,8 +27,10 @@ import {ROW_FACE} from './rowFace';
 // 읽어 「줄 보기」 모양으로 서고, 얼굴과 이름만 이 그릇이 맡는다(눈의 것이라 낭독에서는 숨는다 — 줄이 이미 누가 언제를 말한다).
 // =============================================================================
 
-export function ThreadLead({message, directory, nowMs, replyCount, hasChips, actions, children}: {
+export function ThreadLead({message, hidden, directory, nowMs, replyCount, hasChips, actions, children}: {
   message: Message;
+  /** 내가 신고한 원글(ADR-0241 D5). 가려져 있으면 얼굴 · 이름 · 때 · 반응 더하기가 없고, 펼치면 이름 옆에 작은 표시가 선다. */
+  hidden?: HiddenRun;
   directory: Directory;
   nowMs: number;
   replyCount: number;
@@ -44,7 +48,8 @@ export function ThreadLead({message, directory, nowMs, replyCount, hasChips, act
   const day = dividerText(dayDividerSegments(formatMessage, message.createdAtMs, nowMs));
   const openProfile = actions?.onOpenProfile;
   const face = <Avatar directory={directory} memberId={message.authorMemberId} size={LEAD.face} ground="muted" />;
-  const react = actions !== undefined && canReactToMessage(message) ? (
+  const veiled = hidden?.open === false;
+  const react = !veiled && actions !== undefined && canReactToMessage(message) ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={formatMessage('chat.actionSheet.allEmoji')}
@@ -57,15 +62,18 @@ export function ThreadLead({message, directory, nowMs, replyCount, hasChips, act
   ) : null;
   return (
     <View style={styles.lead} testID="thread-lead">
-      <View style={[styles.inset, styles.who]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {veiled ? null : <View style={[styles.inset, styles.who]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {openProfile ? (
           <Pressable onPress={event => withFaceOrigin(event, from => openProfile(message.authorMemberId, from))} hitSlop={slopTo(LEAD.face)} testID="thread-lead-face">{face}</Pressable>
         ) : face}
         <View style={styles.names}>
-          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+          <View style={styles.nameLine}>
+            <Text style={styles.name} numberOfLines={1}>{name}</Text>
+            {hidden ? <HiddenNameMark /> : null}
+          </View>
           <Text style={styles.when} testID="thread-lead-when">{[day, timeLabel(message.createdAtMs)].join(' ')}</Text>
         </View>
-      </View>
+      </View>}
       <LeadReactContext.Provider value={hasChips ? react : null}>
         <ThreadLeadContext.Provider value>{children}</ThreadLeadContext.Provider>
       </LeadReactContext.Provider>
@@ -160,7 +168,8 @@ const buildStyles = (color: Palette) =>
     inset: {paddingHorizontal: ROW_FACE.outer + ROW_FACE.inner},
     who: {flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.sm},
     names: {flex: 1},
-    name: {fontSize: font.body, lineHeight: line.heading, fontWeight: '700', color: color.text},
+    nameLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
+    name: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, fontWeight: '700', color: color.text},
     when: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted, fontVariant: ['tabular-nums']},
     reactAlone: {paddingTop: space.sm},
     react: {

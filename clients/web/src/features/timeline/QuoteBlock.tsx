@@ -1,6 +1,6 @@
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { CornerUpLeft, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   QUOTE_CANCEL_KEY,
   QUOTE_DELETED_KEY,
@@ -13,6 +13,8 @@ import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
+import { HiddenQuote, HideQuote } from "@/features/moderation/hiddenParts";
 
 // =============================================================================
 // 인용 = 답장 카드의 **윗칸 머리** (ADR-0148 · goal B3 W1 → #5381 Q4, owner 2026-11-05).
@@ -200,12 +202,22 @@ const HEAD =
  * `divider`는 이 머리 **아래에 본문이 선다**는 뜻이다: 그때만 가는 구분선을 긋는다(본문 없는
  * 카드 — 첨부만 보낸 답장 — 는 머리가 카드 전부라 선이 갈 곳이 없다).
  */
-export function QuoteBlock({
+export function QuoteBlock(props: Parameters<typeof OpenQuoteBlock>[0]) {
+  const hidden = useHiddenVerdict()(props.block.targetId) !== null;
+  const [open, setOpen] = useState(false);
+  if (hidden && !open) return <HiddenQuote targetId={props.block.targetId} divider={props.divider} onOpen={() => setOpen(true)} />;
+  return <OpenQuoteBlock {...props} onHide={hidden ? () => setOpen(false) : undefined} />;
+}
+
+function OpenQuoteBlock({
   block,
   directory,
   onJump,
+  onHide,
   divider = false,
 }: {
+  /** 신고한 글을 펼친 인용이면 다시 가리는 길. */
+  onHide?: () => void;
   block: QuoteBlockModel;
   directory: Directory;
   /** 없으면 읽는 글이 된다 (읽기 전용 마운트: 갈 곳 없는 버튼을 만들지 않는다). */
@@ -218,15 +230,12 @@ export function QuoteBlock({
     "data-kind": block.kind,
     "data-target-id": block.targetId.toLowerCase(),
   };
-  const lineClass = divider ? "border-b border-line" : undefined;
-  if (!onJump) {
-    return (
-      <div {...shared} className={cn(HEAD, lineClass)}>
-        <QuoteHeadContent block={block} directory={directory} />
-      </div>
-    );
-  }
-  return (
+  const lineClass = divider && !onHide ? "border-b border-line" : undefined;
+  const head = !onJump ? (
+    <div {...shared} className={cn(HEAD, lineClass)}>
+      <QuoteHeadContent block={block} directory={directory} />
+    </div>
+  ) : (
     <button
       type="button"
       {...shared}
@@ -248,6 +257,7 @@ export function QuoteBlock({
       <span className="sr-only">{formatMessage(QUOTE_JUMP_KEY)}</span>
     </button>
   );
+  return onHide ? <HideQuote divider={divider} onHide={onHide}>{head}</HideQuote> : head;
 }
 
 /**
@@ -339,6 +349,7 @@ export function QuoteChip({
   attached?: boolean;
 }) {
   const formatMessage = useFormatMessage();
+  const hidden = useHiddenVerdict()(block.targetId) !== null;
   return (
     <div
       className={cn(
@@ -349,7 +360,8 @@ export function QuoteChip({
       data-target-id={block.targetId.toLowerCase()}
     >
       <div className="flex min-w-0 flex-1 flex-col text-left text-meta text-ink-muted">
-        <QuoteHeadContent block={block} directory={directory} />
+        {/* 답장을 쓰다가 그 글을 신고했으면 걸어 둔 인용도 가린다. 답장은 그대로 보낼 수 있다. */}
+        {hidden ? <HiddenQuote targetId={block.targetId} /> : <QuoteHeadContent block={block} directory={directory} />}
       </div>
       <IconButton
         size="sm"

@@ -591,6 +591,7 @@ async function installMocks(context) {
       messages: [],
       workSessions: [],
       workHosts: [],
+      reports: [],
     });
   });
 }

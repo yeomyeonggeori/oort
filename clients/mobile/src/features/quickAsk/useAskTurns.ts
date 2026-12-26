@@ -27,6 +27,7 @@ import type {PhoneShape} from '../conversation/groupEnds';
 import {usePendingApprovals} from '../conversation/usePendingApprovals';
 import {useTimeline, type UseTimelineResult} from '../conversation/useTimeline';
 import {useInvalidateApprovals, useMarkRead} from '../inbox/useInbox';
+import {useHiddenText} from '../moderation/useHiddenText';
 import {useAppForeground} from '../readState/useViewingBeat';
 import {useReadStates} from '../workspace/queries';
 import {deskKey, type AskBook, type AskSession} from './askBook';
@@ -179,6 +180,7 @@ export function useAskTurns({session, book, directory, nowMs, radius, shown, see
   const {member, workspaceId} = useSession();
   const {rail} = useRealtime();
   const formatMessage = useFormatMessage();
+  const hiddenText = useHiddenText();
   const {agent, channelId, floorSeq, sendIds, sentAtMs} = session;
   const key = deskKey(agent);
   const timeline = useTimeline(rail, workspaceId, channelId, member.id);
@@ -204,7 +206,8 @@ export function useAskTurns({session, book, directory, nowMs, radius, shown, see
     if (mine(message)) {
       drafts.push({key: sendId === undefined ? message.id : saidKey(sendId), kind: 'said', text: message.body ?? '', atMs: message.createdAtMs});
     } else if (message.type === 'system') {
-      drafts.push({key: message.id, kind: 'notice', text: wordsOf(message.body ?? ''), atMs: message.createdAtMs});
+      // 신고한 글의 말은 여기서도 비추지 않는다(ADR-0241 D5). 답은 대화와 같은 줄이라 그 줄이 가린다.
+      drafts.push({key: message.id, kind: 'notice', text: wordsOf(hiddenText(message.id, message.body ?? '')), atMs: message.createdAtMs});
     } else drafts.push({key: message.id, kind: 'answer', message, atMs: message.createdAtMs});
   }
   for (const row of pending) {

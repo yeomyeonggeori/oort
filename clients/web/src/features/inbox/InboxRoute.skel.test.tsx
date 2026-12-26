@@ -157,6 +157,11 @@ vi.mock("./useWorkConfirmations", () => ({
 
 vi.mock("./workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));
 
+// 관리자의 처리함(ADR-0241). 카드는 `ReportsDesk.test.tsx`가 잰다.
+const desk = { desk: "none" as "none" | "reports" | "unknown", count: 0, dataUpdatedAt: NOW };
+vi.mock("@/features/moderation/useOpenReports", () => ({ useOpenReports: () => desk }));
+vi.mock("@/features/moderation/LazyReportsDesk", () => ({ ReportsDesk: () => createElement("div", { "data-testid": "reports-desk" }) }));
+
 vi.mock("./InboxDetail", () => ({
   InboxDetail: ({ entry: e }: { entry: MailboxEntry }) =>
     createElement("section", { "data-testid": "inbox-detail", "data-key": e.key }, e.typeLabel),
@@ -235,6 +240,7 @@ beforeEach(() => {
   state.hasMore = false;
   state.ledgerAnswered = false;
   offlineFlag.value = false;
+  Object.assign(desk, { desk: "none", count: 0 });
   fetchMore.mockClear();
   markAllRead.mockClear();
   approvalItems.value = [ITEM];
@@ -396,6 +402,46 @@ describe("InboxRoute mailbox", () => {
       "멘션 모두 읽음 처리"
     );
     expect(host.querySelector('[data-testid="inbox-load-more"]')).toBeNull();
+  });
+});
+
+describe("InboxRoute: 관리자의 「신고」 칸 (ADR-0241 D11)", () => {
+  const at = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it("관리자가 아니거나 처리함이 없는 옛 서버면 칸이 없고, 주소로 와도 「전체」다", async () => {
+    const host = await mount("/inbox?filter=reports");
+    expect(at(host, "inbox-tab-reports")).toBeNull();
+    expect(at(host, "reports-desk")).toBeNull();
+    expect(at(host, "inbox-tab-all")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("칸은 맨 끝이고 남은 수가 붙는다. 그 수는 머리의 수에도 든다", async () => {
+    Object.assign(desk, { desk: "reports", count: 3 });
+    approvalItems.value = [];
+    const host = await mount("/inbox", { korean: true });
+    expect(Array.from(host.querySelectorAll('[role="tab"]')).at(-1)).toBe(at(host, "inbox-tab-reports"));
+    expect(at(host, "inbox-tab-reports")?.textContent).toMatch(/신고.*3/);
+    expect(at(host, "inbox-needs-me-count")?.textContent).toBe("3");
+    // 열기 전에는 카드를 그리지 않는다: 그린 카드는 사건을 읽는다.
+    expect(at(host, "reports-desk")).toBeNull();
+  });
+
+  it("칸을 열면 카드가 메일함의 줄과 「모두 읽음」 자리를 대신한다", async () => {
+    Object.assign(desk, { desk: "reports", count: 1 });
+    Object.assign(state, { source: "server", serverUnreadCount: 2 });
+    const host = await mount();
+    expect(at(host, "mark-all-read")).not.toBeNull();
+    await act(async () => at(host, "inbox-tab-reports")!.click());
+    expect(host.querySelector("#inbox-panel-reports")?.contains(at(host, "reports-desk"))).toBe(true);
+    expect(at(host, "inbox-list")).toBeNull();
+    expect(at(host, "mark-all-read")).toBeNull();
+  });
+
+  it("관리자인지 아직 모르면 주소로 온 칸을 세워 둔다. 「전체」를 보이다가 바꾸지 않는다", async () => {
+    Object.assign(desk, { desk: "unknown" });
+    expect(at(await mount("/inbox?filter=reports"), "reports-desk")).not.toBeNull();
+    act(() => mountedRoot?.unmount());
+    expect(at(await mount("/inbox"), "inbox-tab-reports")).toBeNull();
   });
 });
 

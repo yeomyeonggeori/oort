@@ -58,7 +58,7 @@ import {matchRing, useMatchHop} from './searchMatchRing';
 import {useSpreadBubble} from './searchSpread';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
-import {QuoteBlock} from './Quote';
+import {QuoteBlock, type QuoteVeil} from './Quote';
 import {RaisedBubbleContext, ThreadLeadContext} from './rowContexts';
 
 // =============================================================================
@@ -666,6 +666,7 @@ export interface QuoteHeadSpec {
   /** 원본 줄로 이동. 없으면 머리는 누를 수 없는 글이다. */
   onJump?: (() => void) | undefined;
   attachmentCount?: number | undefined;
+  veil?: QuoteVeil | undefined;
 }
 
 /**

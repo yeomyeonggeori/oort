@@ -1,0 +1,92 @@
+/* 신고 한 장 (ADR-0241 D11, 시안 「신고와 차단」 물음 1의 B) -----------------------------------------------------------------------------------------
+ *
+ * 단위 px: 폭 316 · 안 여백 위와 옆 16 · 아래 14 · 사이 12 · 사유 알약 높이 32 · 좌우 12 · 사이 6 · 글자 13/18 · 결과는 여백 14 × 16에 표지
+ * 34(아이콘 20). 글자는 글자 크기 설정(`--type-rem`)을 따른다. 폭 600 아래에서는 알약과 단추가 손가락 크기(44)가 된다. */
+.report-card {
+  inline-size: min(316px, var(--radix-popover-content-available-width, 316px));
+}
+.report-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 14px;
+}
+.report-body[data-done] {
+  padding: 14px 16px;
+  animation: report-swap var(--motion-standard) var(--motion-ease-standard);
+}
+@keyframes report-swap {
+  from {
+    opacity: 0;
+  }
+}
+.report-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.report-reason {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding-inline: 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background-color: var(--control-fill);
+  color: var(--ink);
+  font-size: var(--text-code);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .report-reason:not([data-selected]):hover {
+    background-color: var(--surface-hover);
+  }
+}
+.report-reason[data-selected] {
+  border-color: transparent;
+  background-color: var(--primary);
+  color: var(--on-primary);
+}
+.report-notice {
+  font-size: var(--text-code);
+  line-height: calc(var(--type-rem) * 1.125);
+  text-wrap: pretty;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.report-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 999px;
+}
+.report-mark > svg {
+  inline-size: 20px;
+  block-size: 20px;
+  animation: report-tick var(--motion-arrival) var(--motion-ease-arrival);
+}
+@keyframes report-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.report-wide {
+  inline-size: 100%;
+  min-block-size: 36px;
+}
+/* 아직 보낼 수 없을 때: 진한 채움이 아니라 눌린 면이다(시안). */
+.report-wide[aria-disabled="true"]:not([data-busy]) {
+  background-color: var(--surface-pressed);
+  color: var(--ink-muted);
+  opacity: 1;
+  cursor: default;
+}
+@media (width < 600px) {
+  .report-reason,
+  .report-wide {
+    min-block-size: var(--tap-target);
+  }
+}

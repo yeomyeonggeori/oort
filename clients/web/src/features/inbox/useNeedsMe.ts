@@ -17,12 +17,15 @@ import { approvalRowControl, awaitedApprovalId } from "./approvalsPanel";
 import { useAgentArrivals } from "@/features/hostedAgents/useInviteNotices";
 import { useMentionCount, useNeedsAction } from "./useInbox";
 import { useWorkConfirmations } from "./useWorkConfirmations";
+import { useHiddenText } from "@/features/moderation/useHiddenText";
+import { useOpenReports } from "@/features/moderation/useOpenReports";
 
 // =============================================================================
 // 「나에게 필요한 일」 수의 웹 단일 출처 (#3337). 레일 인박스 배지, 인박스 머리·
 // 탭 배지, 이후의 독 배지·접힘 합산 알약은 전부 이 훅 하나를 읽는다.
 // 정의와 중복 제거는 core `needsMe`가 갖고, 여기는 웹의 세 원천을 그 입력으로
-// 옮기는 일만 한다. 여기에 내 확인을 기다리는 업무와 나에게 온 업무(#8202), 내가 초대해 들어온 에이전트(#8079)가 더해진다.
+// 옮기는 일만 한다. 여기에 내 확인을 기다리는 업무와 나에게 온 업무(#8202), 내가 초대해 들어온 에이전트(#8079), 처리함에 열려 있는
+// 신고(ADR-0241)가 더해진다.
 // =============================================================================
 
 /** 내가 결정할 대기 승인 하나: 배지가 세는 id와, 그 승인을 요청한 run(있을 때). */
@@ -105,6 +108,8 @@ export function needsMeFrom(sources: {
   unreadMentions: number;
   /** 아직 안 읽은 「초대를 받고 들어왔어요」. 인박스의 줄과 같은 읽기다. */
   unreadArrivalIds?: readonly string[];
+  /** 처리함에 열려 있는 신고. 인박스의 「신고」 칸과 같은 읽기다. */
+  openReports?: number;
   desktop: boolean;
 }): NeedsMe {
   return needsMe({
@@ -116,6 +121,7 @@ export function needsMeFrom(sources: {
     unreadMentions: sources.unreadMentions,
     workArrivalKeys: sources.arrivals?.map(workArrivalKey),
     unreadArrivalIds: sources.unreadArrivalIds,
+    openReports: sources.openReports,
   });
 }
 
@@ -135,6 +141,7 @@ export function useNeedsMe(): NeedsMe {
   const desktop = isDesktop();
   const { rows: confirmations, arrivals } = useWorkConfirmations();
   const joined = useAgentArrivals();
+  const { count: openReports } = useOpenReports();
   return useMemo(
     () =>
       needsMeFrom({
@@ -144,9 +151,10 @@ export function useNeedsMe(): NeedsMe {
         paneEntries,
         unreadMentions,
         unreadArrivalIds: joined.flatMap((notice) => (notice.read ? [] : [notice.id])),
+        openReports,
         desktop,
       }),
-    [needsAction.items, confirmations, arrivals, paneEntries, unreadMentions, joined, desktop]
+    [needsAction.items, confirmations, arrivals, paneEntries, unreadMentions, joined, openReports, desktop]
   );
 }
 
@@ -171,6 +179,7 @@ export interface WorkDecisions {
 export function useWorkDecisions(): WorkDecisions {
   const needsAction = useDecisionLedger();
   const progress = useSyncExternalStore(subscribeRunProgress, runProgressSnapshot, runProgressSnapshot);
+  const hiddenText = useHiddenText();
   // 원장이 한 번이라도 답했다(`dataUpdatedAt > 0`)고, 「이 서버에는 없다」가 아니다.
   const ledgerKnown = isSurfaceProvided("approvals") && needsAction.updatedAtMs > 0 && !needsAction.absent;
   return useMemo(() => {
@@ -185,10 +194,12 @@ export function useWorkDecisions(): WorkDecisions {
         const snapshot = run === undefined ? undefined : runBundleSnapshot(run);
         if (snapshot === undefined) return null;
         if (approvalId !== undefined && !uuidEq(snapshot.approvalId ?? "", approvalId)) return null;
-        return snapshot.intent ?? null;
+        // 문장은 카드 글의 말이다: 그 글이 가린 글이면 「가린 글」이다(ADR-0241 D5).
+        const card = needsAction.items.find((item) => uuidEq(item.approvalId ?? "", snapshot.approvalId ?? ""));
+        return hiddenText(card?.messageId, snapshot.intent ?? null);
       },
     };
-  }, [needsAction.items, progress, ledgerKnown, needsAction.ledgerLoading]);
+  }, [needsAction.items, progress, hiddenText, ledgerKnown, needsAction.ledgerLoading]);
 }
 
 export function useNeedsMeCount(): number {

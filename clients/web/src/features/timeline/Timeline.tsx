@@ -79,6 +79,10 @@ import {
   foldDeletedRuns,
   type DeletedFoldFields,
 } from "@momo/core/features/timeline/deletedFold";
+import { foldHiddenRuns, type HiddenRunFields } from "@momo/core/features/moderation/hiddenRuns";
+import { useHidden, useHiddenVerdict, useReveal } from "@/features/moderation/hiddenContext";
+import { HideAgain } from "@/features/moderation/hiddenParts";
+import { useShownRollup } from "@/features/moderation/useShownRollup";
 import { isStreamRunEnded } from "@momo/core/features/timeline/streamStop";
 import { groupRepliesByRoot, liveThreadRollup } from "@momo/core/features/timeline/threadSummary";
 import { mainFlowMessages } from "@momo/core/features/timeline/threadHome";
@@ -193,6 +197,7 @@ const SMOOTH_JUMP_QUIET_MS = 1_300;
 
 /** 답글이 없는 루트가 부르는 빈 배열 — 렌더마다 새 배열을 만들지 않는다. */
 const NO_REPLIES: readonly Message[] = [];
+const NO_MESSAGES: Message[] = [];
 
 /**
  * 이 목록이 그리는 항목. 코어 스트림에 삭제 접기의 두 필드가 얹힌 것이다
@@ -200,8 +205,8 @@ const NO_REPLIES: readonly Message[] = [];
  * 커서도 그것을 모른다.
  */
 type FoldedItem =
-  | (TimelineItem & DeletedFoldFields)
-  | ChannelIntroItem;
+  | (TimelineItem & DeletedFoldFields & HiddenRunFields)
+  | (ChannelIntroItem & { hidden?: undefined });
 
 /** Oldest message currently in the stream, with its position. */
 function anchorOf(
@@ -232,9 +237,10 @@ function seqRangeOf(
   return firstSeq === null || lastSeq === null ? null : { firstSeq, lastSeq };
 }
 
+/** 겹쳐 둔 가린 글이면 그 글을 대신해 서 있는 자리다(`moderation/hiddenRuns.ts`). */
 function indexOfSeq(items: FoldedItem[], seq: number): number {
   return items.findIndex(
-    (item) => item.kind === "message" && item.message.seq === seq
+    (item) => item.kind === "message" && (item.message.seq === seq || (item.hidden?.open === false && item.hidden.seqs.includes(seq)))
   );
 }
 
@@ -324,9 +330,9 @@ interface AnchorState {
 // 조용히 틀릴 수 있어서 따로 산다: `navigation.ts`.
 
 export function Timeline({
-  messages,
+  messages: received,
   directory,
-  status,
+  status: loadStatus,
   channelKind,
   channelArchived,
   messageLayout = "bubble",
@@ -550,6 +556,13 @@ export function Timeline({
   // 행이 있을 때 조회가 2500번이 되고, 그 값은 스크롤마다 다시 계산된다. 키는
   // 소문자 id다 - 와이어가 대소문자를 섞어 보낸다(Swift `uuidString`은 대문자,
   // 페이지 행은 소문자).
+  // 신고한 글의 목록을 한 번도 못 읽은 기기는 답을 1초까지 기다렸다가 글을 그린다(ADR-0241 D5). 그동안은 글을 받지 않은 것으로 친다: 뼈대와 들어온
+  // 자리 잡기가 첫 쪽을 기다릴 때와 같은 길로 돈다.
+  const waiting = useHidden().book === null;
+  const messages = waiting ? NO_MESSAGES : received;
+  const status = waiting ? "loading" : loadStatus;
+  const verdictOf = useHiddenVerdict();
+  const reveal = useReveal(received[0]?.channelId ?? null);
   const byId = useMemo(() => {
     const index = new Map<string, Message>();
     for (const message of messages) index.set(message.id.toLowerCase(), message);
@@ -577,10 +590,13 @@ export function Timeline({
   // `viewing`은 그리는 쪽만 켠다(아래 행 렌더): 열린 스레드가 바뀌어도 이 함수의 동일성은 그대로여야 삭제 접기(`items`)의 스트림이
   // 다시 지어지지 않는다 — 접기가 묻는 것은 「요약이 있는가」뿐이고 그것은 `viewing`과 상관없다.
   const viewingKey = viewingThreadId == null ? null : viewingThreadId.toLowerCase();
+  const shownRollup = useShownRollup(byId);
   const rollupFor = useCallback(
-    (message: Message, viewing = false) =>
-      liveThreadRollup(message, repliesByRoot.get(message.id.toLowerCase()) ?? NO_REPLIES, myMemberIdForFold, viewing),
-    [repliesByRoot, myMemberIdForFold]
+    (message: Message, viewing = false) => {
+      const replies = repliesByRoot.get(message.id.toLowerCase()) ?? NO_REPLIES;
+      return shownRollup(message, liveThreadRollup(message, replies, myMemberIdForFold, viewing), replies);
+    },
+    [repliesByRoot, myMemberIdForFold, shownRollup]
   );
 
   // 연달아 지워진 메시지는 한 줄로 접힌다 (감사 M-1). 폰이 먼저 고쳤고, 코어 승격과
@@ -658,14 +674,20 @@ export function Timeline({
   );
   const items = useMemo(() => {
     const folded = foldDeletedRuns(
-      buildTimelineItems(presentableRows(mainMessages), {
-        lastReadSeq,
-        unreadCount,
-        recoveryMarkers,
-        pending,
-        echoPins,
-        serverOffsetMs,
-      }),
+      // 가린 글을 먼저 겹친다: 지워진 글도 신고했으면 이름 없이 가려져 있어야 한다.
+      foldHiddenRuns(
+        buildTimelineItems(presentableRows(mainMessages), {
+          lastReadSeq,
+          unreadCount,
+          recoveryMarkers,
+          pending,
+          echoPins,
+          serverOffsetMs,
+        }),
+        (item) => (item.kind === "message" ? item.message : null),
+        verdictOf,
+        reveal.isOpen
+      ),
       (item) => ({
         hasRollup: rollupFor(item.message) !== null,
         hasReactions:
@@ -691,6 +713,8 @@ export function Timeline({
     myMemberIdForFold,
     rollupFor,
     showIntro,
+    verdictOf,
+    reveal,
   ]);
 
   // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 `items` 에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
@@ -1447,21 +1471,30 @@ export function Timeline({
           // 하나도 붙지 않는다. 판정은 코어 `isRunCancelledNotice` 하나(폰과 같다).
           // 허들 기록 글(#2766): 통화 중에는 카드, 끝나면 같은 글이 한 줄이다. 「편집됨」이 붙는 일반 행으로 가지 않는다.
           // 이 화면이 모르는 payload는 위와 같은 시스템 줄로 떨어진다.
+          // 가린 글은 어떤 종류든 아래 갈래에 닿지 않는다: 허들 기록 · 추가 요청 카드 · 시스템 줄도 신고할 수 있다.
+          const { hidden } = item;
+          if (hidden?.open === false) {
+            return <MessageRow message={item.message} startsGroup hidden={hidden} reveal={reveal} bubble={bubbles?.get(item.key)} directory={directory} />;
+          }
+          // 이름이 없는 줄은 펼친 뒤 「다시 가리기」만 옆에 선다.
+          const line = (row: ReactNode) => inLane(hidden?.last ? <div className="flex items-center gap-2"><div className="min-w-0 flex-1">{row}</div><HideAgain run={hidden} reveal={reveal} /></div> : row);
           const huddleRecord = huddleRecordOf(item.message);
           if (huddleRecord !== null) {
-            return inLane(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
+            return line(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
           }
           // 「채널에 추가 요청」 카드 글(#7204): 판정이 맞으면 카드, 아니면 아래 길 그대로.
           const seatCard = hostedSeatRequestCard(item.message);
           if (seatCard !== null) {
-            return inLane(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
+            return line(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
           }
           if (isSystemLineMessage(item.message)) {
-            return inLane(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
+            return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
           }
           return (
             <MessageRow
               message={item.message}
+              hidden={hidden}
+              reveal={reveal}
               startsGroup={item.startsGroup}
               bubble={bubbles?.get(item.key)}
               directory={directory}

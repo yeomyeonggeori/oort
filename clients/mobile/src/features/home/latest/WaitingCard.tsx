@@ -8,6 +8,7 @@ import {AccessibilityInfo, Image, LayoutAnimation, ScrollView, StyleSheet, Text,
 
 import {PrimaryButton, Sentence, STACK_PILL_SCALE} from '../../../design/atoms';
 import {HOME_ICONS, SHEET_ICONS} from '../../../design/icons';
+import {MODERATION_ICONS} from '../../../design/icons/moderationIcons';
 import {LiftedPressable} from '../../../design/LiftedPress';
 import {CONFIRM_ARM_MS} from '../../../design/sheetParts';
 import {useStyles} from '../../../design/theme';
@@ -20,6 +21,7 @@ import {ApprovalDecision, decisionReceiptCopy} from '../../inbox/ApprovalDecisio
 import {useInvalidateApprovals, useNeedsAction} from '../../inbox/useInbox';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../../inbox/useOnline';
 import {useWorkConfirmations} from '../../inbox/useWorkConfirmations';
+import {useHidden} from '../../moderation/hiddenContext';
 
 // =============================================================================
 // 답할 것 카드 한 장 (#8126, 확정 시안 phone-home-3). 인박스의 「결정 대기」와 **같은 읽기 · 같은 결정**이다: 새 길을 만들지 않는다.
@@ -48,18 +50,20 @@ export interface WaitingWork {
 export function useWaitingWork(): WaitingWork {
   const approvals = useNeedsAction(isSurfaceProvided('approvals'));
   const confirmations = useWorkConfirmations();
+  // 가릴 목록을 처음 읽는 동안(길어도 1초)은 승인을 세우지 않는다: 「가린 글」로 섰다가 바뀌지 않게.
+  const known = useHidden().book !== null;
   const items = useMemo<Item[]>(() => [
-    ...approvals.items.flatMap(item => (item.kind === 'approval' && item.pending && item.approvalId !== undefined ? [{key: item.approvalId, kind: 'approval' as const, item}] : [])),
+    ...(known ? approvals.items : []).flatMap(item => (item.kind === 'approval' && item.pending && item.approvalId !== undefined ? [{key: item.approvalId, kind: 'approval' as const, item}] : [])),
     ...confirmations.rows.map(row => ({key: row.stepId, kind: 'confirm' as const, row})),
-  ], [approvals.items, confirmations.rows]);
+  ], [approvals.items, confirmations.rows, known]);
   const again = useRef([approvals.refetch, confirmations.refetch]);
   again.current = [approvals.refetch, confirmations.refetch];
   return {items, refetch: useCallback(() => Promise.all(again.current.map(read => read())), [])};
 }
 
-/** 이 자리에서 정할 수 있는 승인인가. 아니면 「보기」다. */
+/** 이 자리에서 정할 수 있는 승인인가. 아니면 「보기」다. 신고해서 가린 카드도 「보기」다: 무엇을 허락하는지 펼쳐 본 다음에 정한다(ADR-0241 D5). */
 const decidesHere = (entry: Item): boolean =>
-  entry.kind === 'approval' && !approvalOpensOnCard(entry.item) && entry.item.execution == null && entry.item.deadlinePassed !== true;
+  entry.kind === 'approval' && !approvalOpensOnCard(entry.item) && entry.item.execution == null && entry.item.deadlinePassed !== true && !entry.item.hidden;
 const actorOf = (entry: Item): string[] => (entry.kind === 'approval' && entry.item.actorMemberId !== undefined ? [entry.item.actorMemberId] : []);
 
 /** 누른 대로 적혔다. 아니면 체크를 세우지 않는다. */
@@ -144,9 +148,10 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
     // 승인은 카드가 실린 글의 id 만 안다(차례는 모른다). 그 글로 가는 데는 id 로 넉넉하다.
     onOpenConversation(channelId, channelLabel, messageId === undefined ? undefined : {messageId, seq});
   };
+  const veiled = front.kind === 'approval' && front.item.hidden === true;
   const {who, question} = front.kind === 'confirm'
     ? {who: `${front.row.projectName} · ${front.row.stageName}`, question: front.row.title}
-    : {who: front.item.actor, question: front.item.predicate};
+    : veiled ? {who: '', question: front.item.actor} : {who: front.item.actor, question: front.item.predicate};
   return (
     <View style={[styles.card, most !== undefined && {maxHeight: most}]} testID="home-waiting">
       <View style={styles.main} testID={`home-waiting-${front.key}`}>
@@ -165,7 +170,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
             {front.kind === 'approval' && front.item.actorMemberId !== undefined ? (
               <Avatar directory={directory} memberId={front.item.actorMemberId} size={HOME_PANE.cardFace} squareRadius={radius.badge} ground="muted" />
             ) : (
-              <View style={styles.tile}><Image source={front.kind === 'confirm' ? HOME_ICONS.layers : HOME_ICONS.bot} style={styles.tileIcon} /></View>
+              <View style={styles.tile}><Image source={veiled ? MODERATION_ICONS.flagRow : front.kind === 'confirm' ? HOME_ICONS.layers : HOME_ICONS.bot} style={styles.tileIcon} /></View>
             )}
             <View style={styles.text}>
               {who ? <Text numberOfLines={1} style={styles.who}>{who}</Text> : null}

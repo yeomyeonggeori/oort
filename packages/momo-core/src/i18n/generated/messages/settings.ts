@@ -1174,6 +1174,7 @@ export const messageKeys = [
   "settings.navD.sectionDevices",
   "settings.navD.sectionDevTools",
   "settings.navD.sectionMembers",
+  "settings.navD.sectionMyReports",
   "settings.navD.sectionNotifications",
   "settings.navD.sectionProfile",
   "settings.navD.sectionSecurity",
@@ -3289,6 +3290,7 @@ export const argumentSpecs = {
   "settings.navD.sectionDevices": {},
   "settings.navD.sectionDevTools": {},
   "settings.navD.sectionMembers": {},
+  "settings.navD.sectionMyReports": {},
   "settings.navD.sectionNotifications": {},
   "settings.navD.sectionProfile": {},
   "settings.navD.sectionSecurity": {},
@@ -5308,6 +5310,7 @@ export interface MessageArgs {
   "settings.navD.sectionDevices": Record<string, never>;
   "settings.navD.sectionDevTools": Record<string, never>;
   "settings.navD.sectionMembers": Record<string, never>;
+  "settings.navD.sectionMyReports": Record<string, never>;
   "settings.navD.sectionNotifications": Record<string, never>;
   "settings.navD.sectionProfile": Record<string, never>;
   "settings.navD.sectionSecurity": Record<string, never>;

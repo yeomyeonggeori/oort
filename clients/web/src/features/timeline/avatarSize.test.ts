@@ -107,6 +107,8 @@ describe("아바타 크기 다리", () => {
     expect(found.sort()).toEqual([
       // AI 계정 카드는 타임라인 꼬리 행이라 본문 줄에 서려고 거터 폭을 비운다. 손으로 쓴 w-8이면 밀도를 바꿀 때 카드만 어긋난다.
       "features/chat/AiConnectCard.tsx",
+      // 가린 글의 줄 보기 꼴: 얼굴 자리에 깃발이 선다(ADR-0241 D5).
+      "features/moderation/HiddenRow.tsx",
       "features/settings/shell/ConversationPreview.tsx",
       "features/timeline/MessageRow.tsx",
       "features/timeline/PendingRow.tsx",

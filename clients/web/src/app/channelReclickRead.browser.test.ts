@@ -268,6 +268,7 @@ async function openSignedInApp(rig: Rig): Promise<{ context: BrowserContext; pag
       traffic.pins.push(channelIdFromPath(path));
       return json(route, { pins: [] });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 

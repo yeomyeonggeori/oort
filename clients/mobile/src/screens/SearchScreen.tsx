@@ -104,6 +104,7 @@ import {
 } from '../features/search/SearchRows';
 import {ShelfRows, type ShelfKind} from '../features/search/ShelfRows';
 import {useMessageSearch, type MessageSearch} from '../features/search/useMessageSearch';
+import type {SearchHit} from '../features/search/useSearchWiring';
 import {useChannels, useDirectory, useRememberOpenedDm} from '../features/workspace/queries';
 import {useHomeShelf} from '../shell/HomeDock';
 import {useTabBarClearance} from '../shell/ShellChrome';
@@ -435,7 +436,7 @@ export default function SearchScreen({
   );
 
   const messageRow = useCallback(
-    (hit: MessageSearchHit) => (
+    (hit: SearchHit) => (
       <ResultRow
         key={hit.messageId}
         hit={hit}
@@ -603,7 +604,7 @@ interface SearchViewProps {
   onOpenPerson: (match: PersonMatch) => void;
   onOpenSuggestedChannel?: (channel: Channel) => void;
   onOpenSuggestedPerson?: (member: RosterMember) => void;
-  renderMessage: (hit: MessageSearchHit) => React.JSX.Element;
+  renderMessage: (hit: SearchHit) => React.JSX.Element;
   dmFailure: {message: string; retry?: () => void} | null;
   /** 목록 끝에 더할 여백(탭바 높이). 셸 밖에서는 0. */
   clearance: number;

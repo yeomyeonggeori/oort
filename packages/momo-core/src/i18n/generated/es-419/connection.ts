@@ -13,5 +13,11 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
     }
+  ],
+  "connection.load.reportsTitle": [
+    {
+      "type": 0,
+      "value": "No se pudieron cargar los reportes"
+    }
   ]
 };

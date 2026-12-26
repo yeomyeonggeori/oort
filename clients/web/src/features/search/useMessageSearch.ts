@@ -7,6 +7,7 @@ import {
   type MessageSearchPage,
 } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import {
   isSearchable,
   normalizeQuery,
@@ -48,6 +49,9 @@ function useDebounced(value: string, delayMs: number): string {
   return settled;
 }
 
+/** 가린 글(ADR-0241 D5)은 어디의 언제 글인지만 남는다. 쓴 사람과 글은 여기서 비워서, 결과를 그리는 자리가 잊어도 비치지 않는다. */
+export type SearchHit = MessageSearchHit & { hidden?: true };
+
 export interface MessageSearch {
   /** 입력 상자에 그대로 묶이는 값. */
   raw: string;
@@ -57,7 +61,7 @@ export interface MessageSearch {
   phase: SearchPhase;
   /** 방금 친 말을 아직 보내지 않았다(디바운스 중). 그동안의 `hits`는 앞 질의의 것이다. */
   settling: boolean;
-  hits: MessageSearchHit[];
+  hits: SearchHit[];
   /** 서버가 센 전체 건수. 한 대화로 좁힌 검색에만 온다(#7700). */
   totalCount: number | null;
   hasMore: boolean;
@@ -121,9 +125,13 @@ export function useMessageSearch(
     staleTime: 30_000,
   });
 
-  const hits = useMemo(
-    () => (result.data?.pages ?? []).flatMap((page) => page.hits),
-    [result.data]
+  const verdictOf = useHiddenVerdict();
+  const hits = useMemo<SearchHit[]>(
+    () =>
+      (result.data?.pages ?? [])
+        .flatMap((page) => page.hits)
+        .map((hit) => (verdictOf(hit.messageId) === null ? hit : { ...hit, authorMemberId: "", snippet: "", matchOffset: 0, hidden: true })),
+    [result.data, verdictOf]
   );
 
   const totalCount = result.data?.pages.at(-1)?.totalCount ?? null;

@@ -96,6 +96,7 @@ import {
   canPinMessage,
   canReactToMessage,
   canReplyToMessage,
+  canReportMessage,
   echoAtMs,
   hasAnyAction,
   type MessageActionAvailability,
@@ -334,6 +335,12 @@ import {
   type CompletionTone,
 } from '@momo/core/features/timeline/completionReportCard';
 import {quoteAccessibilityPhrase} from './Quote';
+import {hiddenOpenLabel} from '@momo/core/features/moderation/hiddenLook';
+import type {HiddenRun} from '@momo/core/features/moderation/hiddenRuns';
+import {SHUT, soleRun, useHidden, useHiddenVerdict, useReveal, type Reveal} from '../moderation/hiddenContext';
+import {focusOn, HiddenBubble, HiddenFace, HiddenNameMark, HideAgain, Settle, stackDrop} from '../moderation/HiddenRow';
+import {useHiddenText} from '../moderation/useHiddenText';
+import {useMaskCard} from '../moderation/maskCard';
 import {useLongPress, type PressDragSink} from './useLongPress';
 import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
@@ -790,6 +797,7 @@ function Author({
   directory,
   memberId,
   overrideName,
+  mark,
   time,
   pendingMark,
   requestChip,
@@ -802,6 +810,8 @@ function Author({
   memberId: string;
   /** 신호 글의 주소 이름(한 번만 표시, 에이전트/핸들 꼬리 없음). */
   overrideName?: string;
+  /** 이름 바로 뒤의 작은 표시(신고한 글을 펼쳤다, ADR-0241 D5). */
+  mark?: React.ReactNode;
   /**
    * 이름 뒤 같은 줄의 시각 (DS2-4 규격: 이름 굵게 + 시간 회색 한 줄).
    *
@@ -872,6 +882,7 @@ function Author({
         testID={overrideName !== undefined ? 'signal-author-name' : undefined}>
         {overrideName ?? parts.name}
       </Text>
+      {mark}
       {overrideName === undefined && parts.handle ? (
         <Text style={styles.authorHandle} numberOfLines={1}>
           {parts.handle}
@@ -2149,7 +2160,7 @@ function AgentCard({
             「초 / 대 링크」처럼 낱말 가운데를 자른다(#2513 캡처 실측). */}
         {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누구 권한으로 실행되는지를
             결정 **전에** 말한다. 이름은 디렉터리가 먼저, 없으면 서버가 박은 이름. */}
-        {card.proposedVia !== undefined ? (
+        {card.proposedVia !== undefined && !card.proposedVia.hidden ? (
           <View style={styles.factRows}>
             <FactRow
               label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)}
@@ -2730,6 +2741,10 @@ export interface MessageRowProps {
    * 것」인지는 이 값으로 정한다. `actions` 가 있으면 그쪽이 이긴다.
    */
   viewerMemberId?: string;
+  /** 내가 신고한 글이면 그 묶음(ADR-0241 D5). 목록이 접어서 건넨다. 목록이 없는 자리에서는 줄의 문이 스스로 짓는다. */
+  hidden?: HiddenRun;
+  /** 이 방에서 펼친 글. `hidden`이 있는 줄에만 건넨다: 펼치고 가릴 때마다 새 값이라, 모든 줄에 주면 목록이 통째로 다시 그려진다. */
+  reveal?: Reveal;
   /**
    * The reply rollup to draw, folded from the server's and this client's own
    * (`threadContext.rollupFor`). Absent on a surface that has no list around it
@@ -2861,6 +2876,9 @@ const UNFURL_OPEN_ACTION_PREFIX = 'momoUnfurlOpen:';
 /** 길게 눌러 시트를 여는 손맛 — 메시지 시트와 링크 시트가 같은 이벤트를 쓴다. */
 const MESSAGE_MENU_HAPTIC: HapticEvent = 'messageMenu';
 const UNFURL_MENU_ACTION_NAME = 'momoUnfurlMenu';
+/** 가린 글의 로터 행동: 인용을 이 자리에서 펴고 접기, 펼친 묶음을 다시 가리기(ADR-0241 D5). */
+const QUOTE_VEIL_ACTION_NAME = 'momoQuoteVeil';
+const HIDE_AGAIN_ACTION_NAME = 'momoHideAgain';
 const NO_CARD_MODELS: ReturnType<typeof cardModelsFor> = [];
 
 /**
@@ -2956,6 +2974,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   channels,
   resolvedOriginRefs,
   viewerMemberId,
+  hidden,
+  reveal,
   } = rowProps;
   const readerId = actions?.myMemberId ?? viewerMemberId;
   const styles = useStyles(buildStyles);
@@ -2987,7 +3007,23 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const drawnQuote = quoteRedundant ? null : quote;
   // #5577 — 서버 결과 카드·칩(턴 기록·도우미 꼬리)은 작성자가 에이전트일 때만 선다: 종류는 멤버 목록에서 온다.
   const authorKind = memberFor(directory, message.authorMemberId)?.kind;
-  const presentation = useMemo(() => rowPresentation(message, authorKind), [message, authorKind]);
+  // 신고한 글을 가리키는 카드는 그 말을 비운다(ADR-0241 D5). 낭독 문장도 같은 카드에서 온다.
+  const maskCard = useMaskCard();
+  const presentation = useMemo(() => {
+    const own = rowPresentation(message, authorKind);
+    return own.card ? {...own, card: maskCard(own.card)} : own;
+  }, [message, authorKind, maskCard]);
+  const reports = useHidden();
+  const verdictOf = useHiddenVerdict();
+  const hiddenText = useHiddenText();
+  // 이 줄이 가리키는 가린 글을 이 자리에서 펼쳤는가(ADR-0241 D5).
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const quoteVeiled = drawnQuote != null && verdictOf(drawnQuote.targetId) !== null;
+  // 신고한 글을 막 펼쳤다: 누른 무늬가 사라져서, 화면 읽기의 초점은 그 자리에 선 첫 글이 받는다.
+  useEffect(() => {
+    if (hidden?.ids[0] === messageId && reveal?.isFresh(messageId)) focusOn(hostRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // 이 줄에 링크 카드 묶음이 서는가(#6188): 남의 글의 시각은 맨 아래 덩어리 옆이라 카드가 서면 카드 옆이다. 훅이라 늘 부른다.
   const unfurlMay = message.state !== 'deleted' && messageMayHaveUnfurls(message.body);
   const unfurlShows = useUnfurlShows(unfurls, message.id, unfurlMay) && message.state !== 'deleted' && (unfurls.length > 0 || unfurlMay);
@@ -3005,9 +3041,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     if (!requestCardTarget) return undefined;
     const target = rowPresentation(requestCardTarget).card;
     return target?.kind === 'approval'
-      ? phoneRequestBundle(formatMessage, target, directory, undefined, null, undefined, nowMs, false, requestRun).sentence
+      ? hiddenText(requestCardTarget.id, phoneRequestBundle(formatMessage, maskCard(target), directory, undefined, null, undefined, nowMs, false, requestRun).sentence)
       : undefined;
-  }, [requestCardTarget, directory, formatMessage, nowMs, requestRun]);
+  }, [requestCardTarget, directory, formatMessage, nowMs, requestRun, hiddenText, maskCard]);
   const suggestion = useMemo(
     () => commandSuggestCard(message, directory),
     [message, directory],
@@ -3044,7 +3080,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     channelId: message.channelId,
     viewerMemberId: readerId,
     sourceBody:
-      teamAiDelegate === null
+      // 맡길 원래 글을 내가 신고했으면 그 말을 옮기지 않는다(ADR-0241 D5).
+      teamAiDelegate === null || verdictOf(teamAiDelegate.sourceMessageId) !== null
         ? null
         : delegateSourceBody(teamAiDelegate, message, quote),
     teamAiNames:
@@ -3169,6 +3206,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const [pressAt, setPressAt] = useState<React.ComponentProps<typeof MessageActionSheet>['anchor']>(null);
   /** 떠 있는 사본이 서서 목록의 줄은 비켜 있다. */
   const [lifted, setLifted] = useState(false);
+  /** 방금 여기서 신고했다(ADR-0241 D11): 떠 있는 사본은 이미 무늬이고, 닫는 순간 목록의 줄도 가려진다. */
+  const [reported, setReported] = useState(false);
+  const releaseHeld = reports.hold;
   const pressDrag = useRef<PressDragSink | null>(null);
   const lockScroll = useContext(ListScrollLockContext);
   // 꼬리의 「수정됨」을 눌러 고친 시각 문장을 펼쳤는가(#5326). 행이 가진 화면 상태 하나이고 서버에는 가지 않는다.
@@ -3275,7 +3315,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
     isMarkedReply && !deleted && message.rootId !== undefined
-      ? replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
+      ? verdictOf(message.rootId) !== null ? formatMessage('moderation.hidden.replied') : replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
           directory,
           myMemberId: readerId,
           formatMessage,
@@ -3346,8 +3386,10 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       edit: actions !== undefined && canEditMessage(message, actions.myMemberId),
       delete:
         actions !== undefined && canDeleteMessage(message, actions.myMemberId),
+      // 이 서버에 신고가 있고 남이 쓴 글일 때만이다(ADR-0241 D1). 이미 신고해서 펼친 글에도 있다: 끝난 신고 뒤에 다시 하면 새 신고다.
+      report: actions !== undefined && reports.canReport && canReportMessage(message, actions.myMemberId),
     }),
-    [actions, message, replyInline, replyThread],
+    [actions, message, replyInline, replyThread, reports.canReport],
   );
   const actionable = actions !== undefined && hasAnyAction(available);
 
@@ -3387,7 +3429,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     lockScroll?.(false);
     setLifted(false);
     setSheetOpen(false);
-  }, [lockScroll]);
+    if (!reported) return;
+    // 같은 그림에서 가린다: 메뉴가 걷히고 나서 원래 글이 한 번이라도 다시 비치지 않게. 펼쳐 두었던 가린 글도 다시 가린다.
+    setReported(false);
+    releaseHeld(null);
+    if (hidden) reveal?.set(hidden.ids, false);
+  }, [lockScroll, reported, releaseHeld, hidden, reveal]);
   // 메뉴가 선 채 줄이 사라져도 목록은 다시 밀린다.
   useEffect(() => (sheetOpen ? () => lockScroll?.(false) : undefined), [sheetOpen, lockScroll]);
 
@@ -3520,6 +3567,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         case 'momoQuoteJump':
           actions?.onJumpToQuoted?.(message);
           return;
+        case QUOTE_VEIL_ACTION_NAME:
+          setQuoteOpen(open => !open);
+          return;
+        case HIDE_AGAIN_ACTION_NAME:
+          if (hidden) reveal?.set(hidden.ids, false);
+          return;
         case 'momoPin':
           togglePin();
           return;
@@ -3615,6 +3668,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       cardModels,
       openLinkSheet,
       formatMessage,
+      hidden,
+      reveal,
     ],
   );
 
@@ -3665,7 +3720,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     // 아래 넷이 H-1 이 더한 것이다. 묘비에는 하나도 붙지 않는다 — 지워진
     // 메시지에는 열 링크도 복사할 코드도 없다.
     if (!deleted) {
-      if (drawnQuote && drawnQuote.kind !== 'unresolved' && actions?.onJumpToQuoted) {
+      if (quoteVeiled) {
+        const open = hiddenOpenLabel(1);
+        list.push({name: QUOTE_VEIL_ACTION_NAME, label: quoteOpen ? formatMessage('moderation.hidden.close') : formatMessage(open.key, open.values)});
+      }
+      if (drawnQuote && (!quoteVeiled || quoteOpen) && drawnQuote.kind !== 'unresolved' && actions?.onJumpToQuoted) {
         list.push({name: 'momoQuoteJump', label: formatMessage('chat.rotor.quote')});
       }
       if (affordances.firstLink) {
@@ -3703,12 +3762,17 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         });
       }
     }
+    if (hidden?.last && reveal) list.push({name: HIDE_AGAIN_ACTION_NAME, label: formatMessage('moderation.hidden.close')});
     return list.length > 0 ? list : undefined;
   }, [
     actionable,
     threadTarget,
     deleted,
     drawnQuote,
+    quoteVeiled,
+    quoteOpen,
+    hidden,
+    reveal,
     actions,
     affordances,
     presentation.artifact,
@@ -3868,6 +3932,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 actions.onJumpToQuoted?.(message);
               }
             : undefined,
+          veil: quoteVeiled ? {open: quoteOpen, set: setQuoteOpen} : undefined,
         }
       : undefined;
   // 인용 머리가 단독 말풍선으로 서는 자리(#6188 수리 1) — 목록이 덩어리를 셀 때와 같은 함수(`standaloneQuoteHead`)다.
@@ -3928,7 +3993,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   } : undefined;
   const attachmentShape = !hasBody && !unfurlShows ? bubbleShape : undefined;
   const onPillAnchor = hasAttachments ? undefined : measurePills;
-  const showName = !sideMine && (bubbleShape?.showName ?? startsGroup);
+  // 신고한 글을 펼치면 1:1에서도 이름이 선다: 그 옆이 작은 표시의 자리다(ADR-0241 D5).
+  const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || (hidden !== undefined && startsGroup));
   const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
@@ -3956,13 +4022,15 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const originAnswer = originFirst && hasOriginStub
     ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
     : null;
-  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage}).spoken : null;
+  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage, hidden: verdictOf(originAnswer.messageId) !== null}).spoken : null;
   const rowLabel = [
+      ...(hidden ? [formatMessage('moderation.hidden.mark')] : []),
       rowAccessibilityLabel({
       formatMessage,
       message: {
         ...message,
-        body: signalSummarySpoken ?? spokenExpression(body),
+        // 가린 글을 가리키는 카드의 글에도 그 말이 섞여 있다.
+        body: signalSummarySpoken ?? hiddenText(presentation.card?.kind === 'approval' ? presentation.card.action?.messagePreview?.messageId : undefined, spokenExpression(body)),
       },
       authorLabel,
       authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
@@ -3975,7 +4043,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       replyTo: replyToSpoken,
       quoted:
         drawnQuote && !deleted
-          ? quoteAccessibilityPhrase(drawnQuote, directory, formatMessage, quoteAttachmentCount)
+          ? quoteVeiled && !quoteOpen
+            ? formatMessage('chat.quote.spoken', {head: formatMessage('moderation.hidden.quote'), excerpt: formatMessage('moderation.hidden.text')})
+            : quoteAccessibilityPhrase(drawnQuote, directory, formatMessage, quoteAttachmentCount)
           : null,
       }),
       // 도우미가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
@@ -4033,8 +4103,10 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       : quoteSpot === 'row'
       ? 'quote'
       : null;
+  // 펼친 묶음의 끝 줄: 「다시 가리기」는 시각 다음이고, 시각을 질 덩어리가 없는 글(카드 · 「줄로 보기」)이면 아래 한 줄이다.
+  const hideAgain = hidden?.last && reveal ? <HideAgain run={hidden} reveal={reveal} /> : null;
   const otherTime =
-    otherHost === null ? null : <BubbleSideMeta side="end" lift={pills?.metadataLift} nudge={searchCurrent} time={timeLabel(message.createdAtMs)} />;
+    otherHost === null ? null : <BubbleSideMeta side="end" lift={pills?.metadataLift} nudge={searchCurrent} time={timeLabel(message.createdAtMs)} mark={hideAgain} />;
   // 이름 줄이 시각을 지는가: 덩어리가 없는 묶음의 머리 줄(덧물음 ㄱ). 덩어리를 찾지 못한 줄도 머리 줄이면 이름 줄에 둔다 — 시각을 잃지 않는다.
   const otherHeadTime = otherSpot === 'head' || (otherSpot === 'chunk' && otherHost === null && startsGroup);
   const otherEdge: BubbleEdge | undefined =
@@ -4138,6 +4210,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             directory={directory}
             memberId={message.authorMemberId}
             overrideName={signal?.addressLabel}
+            mark={hidden ? <HiddenNameMark /> : undefined}
             // 남의 글(#6188)은 시각이 말풍선 옆으로 갔다 — 이름 줄은 덩어리가 없는 묶음에서만 시각을 오른쪽 끝에 진다.
             time={!sideOther || otherHeadTime ? timeLabel(message.createdAtMs) : undefined}
             timeAtEnd={sideOther}
@@ -4443,6 +4516,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           </View>
         ) : null}
 
+        {hideAgain !== null && otherHost === null && !isHeld ? <View style={styles.tailRow}>{hideAgain}</View> : null}
+
         {pausedRepeat !== undefined && pausedRepeat > 1 ? (
           <Text style={styles.cardMeta}>
             {formatMessage('chat.row.pausedRepeat', { count:pausedRepeat})}
@@ -4712,9 +4787,21 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           anchor={pressAt}
           end={sideMine}
           start={sideOther && shape ? avatarColumn + ROW_FACE.inner : isLead ? ROW_FACE.inner : ROW_FACE.inner + CONV.avatar + CONV.avatarGap}
-          held={<MessageRowInner {...rowProps} landed={false} registerRowNode={undefined} />}
+          held={
+            reported ? (
+              <View style={[styles.heldVeil, {minHeight: pressAt?.height}]}>
+                <Settle fresh melt>
+                  <HiddenMessageRow message={message} shape={shape} hidden={soleRun(message, SHUT)} reveal={SHUT} />
+                </Settle>
+              </View>
+            ) : (
+              <MessageRowInner {...rowProps} landed={false} registerRowNode={undefined} />
+            )
+          }
           dragRef={pressDrag}
-          onLifted={setLifted}
+          // 신고한 뒤에 닫을 때는 목록의 줄이 먼저 돌아오지 않는다. 가려진 채로 `closeSheet`에서 선다.
+          onLifted={on => (on || !reported ? setLifted(on) : undefined)}
+          onReported={() => setReported(true)}
           onClose={closeSheet}
           onToggleReaction={emoji => {
             closeSheet();
@@ -5015,7 +5102,15 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   channels: true,
   resolvedOriginRefs: true,
   viewerMemberId: true,
+  hidden: true,
+  reveal: true,
 };
+
+/** 가린 글의 묶음은 목록이 접을 때마다 새 객체라 값으로 본다. */
+function sameHiddenRun(a: HiddenRun | undefined, b: HiddenRun | undefined): boolean {
+  if (a === b) return true;
+  return a !== undefined && b !== undefined && a.mark === b.mark && a.open === b.open && a.last === b.last && sameIds(a.ids, b.ids);
+}
 
 /**
  * `chips`·`rollup` 과 같은 이유로 **값**으로 본다.
@@ -5080,6 +5175,8 @@ export function sameMessageRowProps(
     a.onResend === b.onResend &&
     a.actions === b.actions &&
     a.viewerMemberId === b.viewerMemberId &&
+    sameHiddenRun(a.hidden, b.hidden) &&
+    a.reveal === b.reveal &&
     a.replyParent === b.replyParent &&
     sameChips(a.chips, b.chips) &&
     sameRollup(a.rollup, b.rollup) &&
@@ -5154,7 +5251,68 @@ function MessageRowSwipeable(props: MessageRowProps): React.JSX.Element {
   );
 }
 
-export const MessageRow = React.memo(MessageRowSwipeable, sameMessageRowProps);
+/**
+ * **가릴지 정하는 문**이다(ADR-0241 D5). 가린 글은 `HiddenMessageRow`(본문 · 이름 · 첨부를 받지 않는다), 그 밖은 원래의 줄이다. 밀기 컨테이너보다
+ * 바깥에 있어서, 가린 글을 밀어 이름과 말이 답글 머리에 뜨는 길도 없다. 이 줄을 빌려 쓰는 자리(대화 · 스레드 · 찾은 글 · 바로 시키기)는 저절로
+ * 가려진다.
+ */
+function MessageRowGate(row: MessageRowProps): React.JSX.Element {
+  const {message} = row;
+  const verdict = useHiddenVerdict()(message.id);
+  const alone = useReveal(message.id);
+  if (verdict === null) return <MessageRowSwipeable {...row} hidden={undefined} reveal={undefined} />;
+  const reveal = row.reveal ?? alone;
+  const run = verdict === 'unknown' ? undefined : row.hidden ?? soleRun(message, reveal);
+  if (run?.open !== true) return <HiddenMessageRow {...row} hidden={run} reveal={reveal} />;
+  return (
+    <Settle fresh={reveal.isFresh(message.id)}>
+      <MessageRowSwipeable {...row} hidden={run} reveal={reveal} />
+    </Settle>
+  );
+}
+
+/** 가린 글 한 줄. 자리(그릇 · 여백 · 착지 틴트)는 원래의 줄과 같고, 안에는 무늬만 있다. 글에서 읽는 것은 번호뿐이다. */
+export function HiddenMessageRow({message, shape, landed, standby, registerRowNode, hidden, reveal}: Pick<
+  MessageRowProps,
+  'shape' | 'landed' | 'standby' | 'registerRowNode' | 'hidden'
+> & {message: Pick<Message, 'id'>; reveal: Reveal}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const isLead = useContext(ThreadLeadContext);
+  const choice = useBubbleChoice();
+  const bubble = !isLead && choice?.layout !== 'row' ? shape : undefined;
+  const face = isLead || bubble?.conversation === 'dm' ? 0 : bubble ? CONV.bubbleAvatar : CONV.avatar;
+  // 얼굴의 자리. 글은 그만큼 들여 선다(원래의 줄과 같다).
+  const column = face === 0 ? 0 : bubble ? bubbleColumn : CONV.avatar + CONV.avatarGap;
+  const paddingLeft = ROW_FACE.inner + column;
+  const {id} = message;
+  const nodeRef = useCallback(
+    (node: View | null) => (node !== null && registerRowNode !== undefined ? registerRowNode(id, node) : undefined),
+    [registerRowNode, id],
+  );
+  return (
+    <View
+      ref={nodeRef}
+      style={[styles.row, !standby && styles.rowStartsGroup, standby && styles.rowStandby, landed && styles.rowLanded]}
+      pointerEvents={standby ? 'none' : undefined}
+      accessibilityElementsHidden={standby ? true : undefined}
+      importantForAccessibility={standby ? 'no-hide-descendants' : undefined}
+      testID={standby ? 'message-row-standby' : 'hidden-row'}>
+      <LandedTintFade landed={landed === true} />
+      <View style={[styles.rowInner, {paddingLeft}]}>
+        <View>
+          {face ? (
+            <View style={[styles.hiddenFace, {left: -column, bottom: stackDrop(hidden?.ids.length ?? 1)}]}>
+              <HiddenFace size={face} flagged={hidden !== undefined} />
+            </View>
+          ) : null}
+          <HiddenBubble messageId={id} run={hidden} tail={bubble !== undefined} reveal={reveal} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export const MessageRow = React.memo(MessageRowGate, sameMessageRowProps);
 // `React.memo` 는 이름을 지우므로 다시 붙인다 — 리액트 개발자 도구와 테스트
 // 실패 메시지가 「Memo」 대신 이 이름을 말하게 하려고.
 MessageRow.displayName = 'MessageRow';
@@ -5903,6 +6061,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    */
   bubbleColumn: {...bubbleStack, marginLeft: -bubbleColumn, paddingLeft: bubbleColumn},
   bubbleFace: {position: 'absolute', left: 0, bottom: 0},
+  // 가린 글의 얼굴 자리. 뒤에 겹친 장이 아니라 앞 장의 아래 끝에 맞춘다.
+  hiddenFace: {position: 'absolute'},
+  heldVeil: {justifyContent: 'flex-end'},
   rowAvatar: {
     position: 'absolute',
     left: ROW_FACE.inner,

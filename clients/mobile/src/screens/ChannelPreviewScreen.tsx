@@ -29,6 +29,7 @@ import {
   useChannelPreviewQuery,
   useJoinBrowsedChannel,
 } from '../features/channelBrowse/useChannelBrowse';
+import {useHiddenVerdict} from '../features/moderation/hiddenContext';
 import type {OpenChannelPreview} from '../nav/state';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useLocaleService} from '../i18n/useLocaleService';
@@ -286,8 +287,20 @@ function useStamp(): (ms: number) => string {
   );
 }
 
-/** 읽기 전용 글 한 줄. 눌리는 것이 없고, 낭독은 한 덩어리(글쓴이 · 시각 · 본문 · 첨부 · 답글)다. */
+/** 내가 신고한 글(ADR-0241 D5)은 「가린 글」뿐이다. 참여하기 전이라 여기서는 펼치지 못한다. */
 export function PreviewRow({message}: {message: PreviewMessage}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const hidden = useFormatMessage()('moderation.hidden.text');
+  if (useHiddenVerdict()(message.id) === null) return <ShownPreviewRow message={message} />;
+  return (
+    <View style={styles.msg} accessible accessibilityLabel={hidden} testID={`channel-preview-message-${message.id}`}>
+      <Text style={styles.tombstone}>{hidden}</Text>
+    </View>
+  );
+}
+
+/** 읽기 전용 글 한 줄. 눌리는 것이 없고, 낭독은 한 덩어리(글쓴이 · 시각 · 본문 · 첨부 · 답글)다. */
+function ShownPreviewRow({message}: {message: PreviewMessage}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const stamp = useStamp();

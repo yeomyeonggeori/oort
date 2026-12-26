@@ -30,7 +30,7 @@ vi.mock("@/features/workspace/AddWorkspaceDialog", () => ({ AddWorkspaceProvider
 vi.mock("@/features/channels/AddChannelMemberDialog", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/NewDmDialog", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/routing/AgentProfileDialog", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/directory/MemberProfileDialog", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/directory/MemberProfileProvider", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/app/AppTitlebar", () => ({ AppTitlebar: () => null }));
 vi.mock("@/features/sidebar/Sidebar", () => ({ Sidebar: () => null }));
 vi.mock("@/features/inbox/InboxHotkeys", () => ({ InboxHotkeys: () => null }));

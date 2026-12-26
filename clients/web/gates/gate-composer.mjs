@@ -651,6 +651,7 @@ async function installRoutes(context) {
       });
     }
 
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

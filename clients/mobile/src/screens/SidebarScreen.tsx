@@ -102,6 +102,7 @@ import {usePins} from '../features/home/latest/usePins';
 import {useReadAhead} from '../features/home/latest/useReadAhead';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
 import {useHomeTop} from '../features/home/useHomeTop';
+import {useHidden} from '../features/moderation/hiddenContext';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading} from '../features/home/workspaceLogo';
 import {WORKSPACE_LOGO, WorkspaceLogoSlot} from '../features/home/WorkspaceLogoSlot';
@@ -853,14 +854,15 @@ export default function SidebarScreen({
     () => new Set(channelsQuery.groups.dms.filter(dm => (dm.memberIds?.length ?? 0) > 2).map(dm => idKey(dm.id))),
     [channelsQuery.groups.dms],
   );
+  const {book} = useHidden();
   const latestRows = useMemo<HomeRow[]>(
     () =>
       newHome
         ? homeRows({
-            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs,
+            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, book,
           })
         : [],
-    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs],
+    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, book],
   );
   const ahead = useReadAhead(latestRows);
   // 찾기에 내주는 줄은 예전 목록의 이름 거르기와 무관하다. 옛 서버에는 마지막 글이 없어 이름과 안 읽은 수만 선다.

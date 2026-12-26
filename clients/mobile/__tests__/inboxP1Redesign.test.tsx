@@ -241,6 +241,8 @@ interface World {
   readStates?: unknown[];
   mentionMessages?: unknown[];
   agentRuns?: unknown[];
+  /** 처리함에 열려 있는 신고(ADR-0241). 없으면 처리함이 없는 옛 서버(404)다. */
+  openReports?: number;
   failInbox?: boolean;
   holdInbox?: Promise<void>;
   removeApprovalAfterDecision?: boolean;
@@ -279,6 +281,11 @@ function installFetch(world: World = {}) {
         decidedBy: ME,
         decidedAtMs: NOW,
       });
+    }
+
+    if (target.includes('/moderation/')) {
+      if (world.openReports === undefined || !target.includes('/cases')) return json(404, {});
+      return json(200, {openCount: world.openReports, cases: []});
     }
 
     if (/\/inbox(\/|$)/.test(parsed.pathname)) {
@@ -541,23 +548,37 @@ describe('AC1: 제목 30/36pt와 칩 8개 순서', () => {
     expect(screen.queryByText(/결정 대기/)).toBeNull();
   });
 
-  it('순수 함수 inboxTabsFor가 확정 8개 순서를 지킨다', () => {
+  it('관리자의 「신고」는 「처리할 일」 다음에 열려 있는 수와 함께 선다 (ADR-0241 D11)', async () => {
+    installFetch({inboxItems: [wireInboxItem('m1')], openReports: 3});
+    mountInbox();
+    const chip = await screen.findByTestId('inbox-tab-reports', {}, SETTLE);
+    const order = screen.getAllByTestId(/^inbox-tab-(?!count-)/).map(c => c.props.testID);
+    expect(order.indexOf('inbox-tab-reports')).toBe(order.indexOf('inbox-tab-needs-action') + 1);
+    expect(chip.props.accessibilityLabel).toMatch(/신고.*3/);
+  });
+
+  it('처리함을 볼 수 없는 사람에게는 「신고」가 없다', async () => {
+    installFetch({role: 'member', inboxItems: [wireInboxItem('m1')], openReports: 3});
+    mountInbox();
+    await waitFor(() => expect(screen.getByTestId('inbox-tab-reply')).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('inbox-tab-reports')).toBeNull();
+  });
+
+  it('순수 함수 inboxTabsFor가 확정 순서를 지킨다', () => {
     expect(INBOX_CHIP_ORDER).toEqual([
       'all',
       'unread',
       'needs-action',
+      'reports',
       'mentions',
       'dm',
       'thread',
       'reply',
       'agents',
     ]);
-    expect(
-      inboxTabsFor({
-        source: 'server',
-        availableFilters: ['needs-action', 'mentions', 'agents'],
-      }),
-    ).toEqual(INBOX_CHIP_ORDER);
+    const input = {source: 'server', availableFilters: ['needs-action', 'mentions', 'agents']} as const;
+    expect(inboxTabsFor({...input, reports: true})).toEqual(INBOX_CHIP_ORDER);
+    expect(inboxTabsFor(input)).toEqual(INBOX_CHIP_ORDER.filter(tab => tab !== 'reports'));
   });
 });
 

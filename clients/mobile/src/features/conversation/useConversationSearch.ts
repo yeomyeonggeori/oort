@@ -11,6 +11,7 @@ import {
   type RecentSearch,
 } from '../search/searchRecents';
 import {useSearchWiring} from '../search/useSearchWiring';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 import {
   filterMessagesAsHits,
   filterSearchHits,
@@ -282,16 +283,18 @@ export function useConversationSearch({
   const filterOnlyHasMore =
     !effectiveReachedStart && effectiveCursor !== null && !passedDateCutoff;
 
+  // 가린 글은 찾지 않는다(ADR-0241 D5): 찾은 줄에 서는 것만으로 그 말이 들어 있다는 것이 비친다.
+  const verdictOf = useHiddenVerdict();
   const hits = useMemo(() => {
     if (querySearchable) {
-      return filterSearchHits(rawHits, {
+      return filterSearchHits(rawHits.filter(hit => !hit.hidden), {
         authorMemberId,
         date: dateFilter,
         nowMs: effectiveNowMs,
       });
     }
     if (filterOnly) {
-      return filterMessagesAsHits(scannedMessages, channelId, {
+      return filterMessagesAsHits(scannedMessages.filter(message => verdictOf(message.id) === null), channelId, {
         authorMemberId,
         date: dateFilter,
         nowMs: effectiveNowMs,
@@ -299,6 +302,7 @@ export function useConversationSearch({
     }
     return [];
   }, [
+    verdictOf,
     querySearchable,
     rawHits,
     filterOnly,
@@ -545,8 +549,8 @@ export function useConversationSearch({
   else if (ending !== null) heldRef.current = {hits: EMPTY_HITS, term: settledTerm};
   const held = searching && hits.length === 0 ? heldRef.current : null;
   const heldHits = useMemo(
-    () => (held === null ? EMPTY_HITS : filterSearchHits(held.hits, {authorMemberId, date: dateFilter, nowMs: effectiveNowMs})),
-    [held, authorMemberId, dateFilter, effectiveNowMs],
+    () => (held === null ? EMPTY_HITS : filterSearchHits(held.hits.filter(hit => verdictOf(hit.messageId) === null), {authorMemberId, date: dateFilter, nowMs: effectiveNowMs})),
+    [held, authorMemberId, dateFilter, effectiveNowMs, verdictOf],
   );
 
   const view: ConversationSearchView = !active
@@ -722,7 +726,8 @@ export function useConversationSearch({
     }
   }, [selected, requestHitJump]);
 
-  const serverTotalCount = querySearchable ? wiringTotalCount : null;
+  // 서버의 수에는 가린 글도 들어 있다. 받은 쪽에서 본 것만큼 뺀다.
+  const serverTotalCount = querySearchable && wiringTotalCount !== null ? wiringTotalCount - rawHits.filter(hit => hit.hidden).length : null;
   const count =
     hits.length === 0 || searching
       ? null

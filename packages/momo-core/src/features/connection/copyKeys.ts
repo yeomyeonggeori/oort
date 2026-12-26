@@ -93,6 +93,8 @@ export const CONNECTION_KEYS = {
   loadAgentLedgerReopenTail: "connection.load.agentLedgerReopenTail",
   loadAgentPaneProgressTitle: "connection.load.agentPaneProgressTitle",
   loadTeamExpressionsTitle: "connection.load.teamExpressionsTitle",
+  /** 처리함의 칸 · 신고 하나, 그리고 설정의 「내가 한 신고」. */
+  loadReportsTitle: "connection.load.reportsTitle",
   loadReasonOffline: "connection.load.reasonOffline",
   loadReasonServer: "connection.load.reasonServer",
   loadReasonUnknown: "connection.load.reasonUnknown",

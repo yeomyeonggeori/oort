@@ -142,9 +142,10 @@ export function foldDeletedRuns<T extends TimelineStreamItem>(
   let runAt = -1;
 
   for (const item of items) {
-    if (item.kind !== "message" || item.message.state !== "deleted") {
+    if (item.kind !== "message" || item.message.state !== "deleted" || "hidden" in item) {
       // 구분선도, 대기 행도, 살아 있는 메시지도 전부 묶음을 끊는다. 사이에 무엇이
-      // 하나라도 들어오면 그 둘은 「연달아」가 아니다.
+      // 하나라도 들어오면 그 둘은 「연달아」가 아니다. 신고한 글(`moderation/hiddenRuns.ts`)은 지워진 것이어도
+      // 제 묶음이 있다: 여기로 접히면 가린 글이 남의 이름 아래에 선다.
       out.push(item);
       runAt = -1;
       continue;

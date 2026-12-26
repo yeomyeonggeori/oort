@@ -1,4 +1,5 @@
 {
   "connection.approval.offline": "Sin conexión: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí.",
-  "connection.approval.serverUnreachable": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
+  "connection.approval.serverUnreachable": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí.",
+  "connection.load.reportsTitle": "No se pudieron cargar los reportes"
 }

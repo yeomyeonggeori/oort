@@ -696,6 +696,8 @@ async function installRoutes(context, scenario, delayMs) {
 
     if (path.includes("/messages")) return json(route, { messages: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/moderation/cases")) return json(route, { openCount: 0, cases: [] });
     return json(route, {});
   });
 

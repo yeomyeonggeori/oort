@@ -8,6 +8,7 @@ import {
   quoteHeadAuthorId,
   type QuoteBlock as QuoteBlockModel,
 } from '@momo/core/features/timeline/quote';
+import {hiddenOpenLabel} from '@momo/core/features/moderation/hiddenLook';
 import type {MessageService} from '@momo/core/i18n/types';
 import {
   memberNameParts,
@@ -20,6 +21,8 @@ import {LiftedPressable} from '../../design/LiftedPress';
 import {usePalette, useStyles} from '../../design/theme';
 import {font, line, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
+import {HideButton, Mist} from '../moderation/HiddenRow';
 import {appNote} from './appVoice';
 import {otherBubbleFill, quoteHeadFor, type QuoteHeadColors} from './bubble';
 import {CONV} from './convDesign';
@@ -96,6 +99,15 @@ import {CONV} from './convDesign';
  * 칸으로 두면 블록이 이유 없이 자리만 차지한다. `MessageRow` 가 같은 경우에 이미
  * 쓰는 낱말이다 — 같은 사실에 두 가지 말을 만들지 않는다.
  */
+/**
+ * 내가 신고한 글을 가리키는 인용(ADR-0241 D5)을 이 자리에서 펼쳤는가. 행이 든다: 화면 낭독의 문장과 동작이 같은 값을 읽는다. 없는 자리(보내는 중인
+ * 글 · 쓰고 있는 답장)에서는 펼치지 못한다.
+ */
+export interface QuoteVeil {
+  open: boolean;
+  set(open: boolean): void;
+}
+
 /** 발췌 줄들을 한 덩이로. 비었으면 빈 칸 대신 그렇다고 말한다. */
 function excerptText(
   lines: readonly string[],
@@ -154,6 +166,7 @@ export function QuoteBlock({
   directory,
   onJump,
   attachmentCount = 0,
+  veil,
   colors,
   divider = false,
   radius = 0,
@@ -165,6 +178,7 @@ export function QuoteBlock({
   onJump?: () => void;
   /** 이미 로드된 원본 행이 가진 첨부 수. 바이트를 중첩하지 않고 유실만 막는다. */
   attachmentCount?: number;
+  veil?: QuoteVeil;
   colors?: QuoteHeadColors;
   divider?: boolean;
   /**
@@ -182,6 +196,7 @@ export function QuoteBlock({
     [palette],
   );
   const c = colors ?? fallback;
+  const hidden = useHiddenVerdict()(block.targetId) !== null;
   const jumpable = onJump !== undefined && block.kind !== 'unresolved';
   const label = quoteHeadLabel(block, directory, formatMessage);
   const headStyle = [
@@ -191,15 +206,40 @@ export function QuoteBlock({
       ? {borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line}
       : {borderBottomLeftRadius: corners?.bottomLeft ?? radius, borderBottomRightRadius: corners?.bottomRight ?? radius},
   ];
+  const icon = (
+    <Image
+      source={CONV_ICONS.quoteReply}
+      style={[styles.icon, {tintColor: c.label}]}
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+    />
+  );
+  // 가린 글을 가리키는 인용은 이름 없이 「답장」과 무늬만이다. 누르면 원본으로 가지 않고 이 자리에서 펼친다: 누구의 무슨 말에 단 답인지 모르는 채로
+  // 옮겨 가면 읽던 자리만 잃는다.
+  if (hidden && veil?.open !== true) {
+    const open = hiddenOpenLabel(1);
+    return (
+      <Pressable
+        accessibilityRole={veil ? 'button' : 'text'}
+        accessibilityLabel={veil ? formatMessage(open.key, open.values) : formatMessage('moderation.hidden.text')}
+        disabled={veil === undefined}
+        onPress={() => veil?.set(true)}
+        style={({pressed}) => [headStyle, pressed && styles.headPressed]}
+        testID="quote-hidden">
+        <View style={styles.labelRow}>
+          {icon}
+          <Text style={[styles.label, {color: c.label}]} numberOfLines={1}>
+            {formatMessage('moderation.hidden.quote')}
+          </Text>
+        </View>
+        <Mist messageId={block.targetId} ink={c.excerpt} small />
+      </Pressable>
+    );
+  }
   const inner = (
     <>
       <View style={styles.labelRow}>
-        <Image
-          source={CONV_ICONS.quoteReply}
-          style={[styles.icon, {tintColor: c.label}]}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        />
+        {icon}
         <Text style={[styles.label, {color: c.label}]} numberOfLines={1} testID="quote-head-label">
           {label}
         </Text>
@@ -249,6 +289,21 @@ export function QuoteBlock({
     </>
   );
 
+  if (hidden) {
+    return (
+      <View style={[headStyle, styles.headOpened]} testID="quote-block">
+        <Pressable
+          accessibilityRole={jumpable ? 'button' : 'text'}
+          accessibilityLabel={jumpable ? formatMessage(QUOTE_JUMP_KEY) : undefined}
+          disabled={!jumpable}
+          onPress={onJump}
+          style={({pressed}) => [styles.headOpenedText, pressed && styles.headPressed]}>
+          {inner}
+        </Pressable>
+        <HideButton ink={c.label} onPress={() => veil?.set(false)} testID="hidden-quote-close" />
+      </View>
+    );
+  }
   if (!jumpable) {
     return (
       <View style={headStyle} testID="quote-block">
@@ -335,7 +390,9 @@ export function QuoteDraftBar({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const formatMessage = useFormatMessage();
-  const label = quoteHeadLabel(block, directory, formatMessage);
+  // 답장을 쓰다가 그 글을 신고했으면 걸어 둔 인용도 가린다. 답장은 그대로 보낼 수 있다.
+  const hidden = useHiddenVerdict()(block.targetId) !== null;
+  const label = hidden ? formatMessage('moderation.hidden.quote') : quoteHeadLabel(block, directory, formatMessage);
   const preview =
     block.kind === 'deleted'
       ? formatMessage(QUOTE_DELETED_KEY)
@@ -356,9 +413,13 @@ export function QuoteDraftBar({
             {label}
           </Text>
         </View>
-        <Text style={styles.draftBody} numberOfLines={1} testID="quote-draft-body">
-          {preview}
-        </Text>
+        {hidden ? (
+          <Mist messageId={block.targetId} ink={palette.textMuted} small />
+        ) : (
+          <Text style={styles.draftBody} numberOfLines={1} testID="quote-draft-body">
+            {preview}
+          </Text>
+        )}
       </View>
       <LiftedPressable
         accessibilityRole="button"
@@ -392,6 +453,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingVertical: space.sm,
   },
   headPressed: {opacity: 0.7},
+  headOpened: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
+  headOpenedText: {flexShrink: 1, minWidth: 0},
   labelRow: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
   icon: {width: CONV_ICON_SIZE.quoteReply, height: CONV_ICON_SIZE.quoteReply},
   // 머리 첫 줄: 이름 문장. 굵게(600) 한 줄 — 원문(줄 아래)보다 한 단 작다(12 · 13).

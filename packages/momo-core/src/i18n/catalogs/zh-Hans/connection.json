@@ -1,4 +1,5 @@
 {
   "connection.approval.offline": "当前离线，无法决定。重新连接后可在此批准或拒绝。",
-  "connection.approval.serverUnreachable": "无法连接服务器，现在无法决定。重新连接后可在此批准或拒绝。"
+  "connection.approval.serverUnreachable": "无法连接服务器，现在无法决定。重新连接后可在此批准或拒绝。",
+  "connection.load.reportsTitle": "无法加载举报"
 }

@@ -226,6 +226,7 @@ async function installBackend(context) {
       if (url.searchParams.has("after") || url.searchParams.has("before")) return json(route, { messages: [] });
       return json(route, { messages: state.messages });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
   // 가짜 실시간(센트리퓨고 JSON 프로토콜의 최소판). 공용 가짜 서버(`timeline-fake-backend`)와 같은 `routeWebSocket` 이다: 앱이 소켓 객체를 직접

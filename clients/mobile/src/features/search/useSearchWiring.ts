@@ -12,6 +12,7 @@ import {
 } from '@momo/core/features/search/searchModel';
 import {useInfiniteQuery} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useHidden, useHiddenVerdict} from '../moderation/hiddenContext';
 
 // =============================================================================
 // 메시지 검색의 배선 — 홈 검색(`useMessageSearch`)과 대화 안 검색(`useConversationSearch`)이 **같이 쓰는 한 벌** (#5384).
@@ -47,6 +48,9 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 /** 웹과 같은 값. 한 글자 더 치는 사이에 요청이 나가지 않을 만큼만. */
 const DEBOUNCE_MS = 250;
 
+/** 가린 글(ADR-0241 D5)은 어디의 언제 글인지만 남는다. 쓴 사람과 글은 여기서 비워서, 결과를 그리는 자리가 잊어도 비치지 않는다. */
+export type SearchHit = MessageSearchHit & {hidden?: true};
+
 interface SearchWiring {
   /** 입력창이 그대로 되읽는 값. 동기. */
   query: string;
@@ -58,7 +62,7 @@ interface SearchWiring {
   phase: SearchPhase;
   /** 이 결과가 어떤 질의에 대한 것인지 — 문구·강조·막대가 인용할 값. */
   settledQuery: string;
-  hits: MessageSearchHit[];
+  hits: SearchHit[];
   /** 서버가 돌려준 조건별 전체 건수(나27 계약). 구형 서버에서는 `null`. */
   totalCount: number | null;
   hasMore: boolean;
@@ -125,6 +129,8 @@ export function useSearchWiring({
     [authorMemberId, fromMs, toMs],
   );
 
+  // 신고한 글의 목록을 처음 읽는 동안(길어도 1초)은 묻지 않는다: 모두 가려진 결과가 섰다가 바뀌거나, 대화 안 찾기가 다음 쪽을 더 부르지 않게.
+  const known = useHidden().book !== null;
   const result = useInfiniteQuery<MessageSearchPage>({
     // 워크스페이스 id 는 대소문자가 섞여 오므로 키에서 접는다. 같은 검색이 두 캐시 항목으로 갈라지는 것을 막는다.
     // 범위(대화 id)와 조건(사람·기간)도 키의 일부다 — 조건이 바뀌면 커서와 이전 응답이 새 조건을 덮지 않는다(#7515).
@@ -140,16 +146,20 @@ export function useSearchWiring({
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
-    enabled: enabled && isSearchable(debounced),
+    enabled: enabled && known && isSearchable(debounced),
     // 검색은 사람이 친 것에 대한 답이다. 화면에 돌아왔다고 다시 부르면 방금 읽던 결과가 이유 없이 새로 그려진다.
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: 30_000,
   });
 
-  const hits = useMemo(
-    () => (result.data?.pages ?? []).flatMap(page => page.hits),
-    [result.data],
+  const verdictOf = useHiddenVerdict();
+  const hits = useMemo<SearchHit[]>(
+    () =>
+      (result.data?.pages ?? [])
+        .flatMap(page => page.hits)
+        .map(hit => (verdictOf(hit.messageId) === null ? hit : {...hit, authorMemberId: '', snippet: '', matchOffset: 0, hidden: true})),
+    [result.data, verdictOf],
   );
 
   const totalCount = useMemo(() => {
