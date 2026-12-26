@@ -64,6 +64,9 @@ import {
 import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
 import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
+import { ReportsDesk } from "@/features/moderation/LazyReportsDesk";
+import { useMaskedMailbox, useMaskEntry } from "@/features/moderation/maskInbox";
+import { useOpenReports } from "@/features/moderation/useOpenReports";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
 import { useWorkArrivals } from "./useWorkArrivals";
@@ -76,6 +79,7 @@ import { InboxDetail } from "./InboxDetail";
 import {
   mailboxTabs,
   mailboxTabsSpec,
+  mailFilterOf,
   parseWebMailboxFilter,
   webMailboxPanelId,
   webMailboxTabId,
@@ -217,16 +221,20 @@ export function InboxRoute() {
   const tasksProvided = isSurfaceProvided("approvals");
   // 「답글」은 서버 투영에만 있는 종류다. 구 서버에서는 항상 빈 탭이 되므로 세우지 않는다.
   const rawFilter = params.get("filter");
-  const mailbox = useMailbox(
-    rawFilter === "reminders" ? "reminders" : parseMailboxFilter(rawFilter)
+  const mailbox = useMaskedMailbox(
+    useMailbox(rawFilter === "reminders" ? "reminders" : parseMailboxFilter(rawFilter))
   );
   const formatMessage = useFormatMessage();
   const isServer = mailbox.source === "server";
+  const reports = useOpenReports();
+  // 관리자인지 아직 모르는데 「신고」로 들어왔으면 칸부터 세운다: 「전체」를 보이다가 바꾸지 않는다.
+  const hasReportsTab = reports.desk === "reports" || (reports.desk === "unknown" && rawFilter === "reports");
   const tabs = useMemo(
-    () => mailboxTabs(tasksProvided, isServer),
-    [tasksProvided, isServer]
+    () => mailboxTabs(tasksProvided, isServer, hasReportsTab),
+    [tasksProvided, isServer, hasReportsTab]
   );
   const filter = parseWebMailboxFilter(rawFilter, tabs);
+  const mailFilter = mailFilterOf(filter);
   const context = useFeedContext();
   const mentionCount = useMentionCount();
   const reminders = useReminders(session.member.workspaceId);
@@ -253,7 +261,10 @@ export function InboxRoute() {
   // 고른 항목은 읽음 처리로 서버 투영에서 사라질 수 있다(읽은 멘션). 그래도 패널과
   // 목록의 그 줄은 사용자가 다른 줄을 고를 때까지 남는다 — 메일함이 읽은 편지를
   // 손 밑에서 치우지 않는 것과 같다. 스냅샷은 사라진 줄만 대신한다.
-  const [selected, setSelected] = useState<MailboxEntry | null>(null);
+  const [picked, setSelected] = useState<MailboxEntry | null>(null);
+  // 스냅샷도 가린다: 고른 뒤에 신고한 글이면 붙들어 둔 줄에 옛 이름과 글이 남아 있다.
+  const maskEntry = useMaskEntry();
+  const selected = useMemo(() => picked && maskEntry(picked), [picked, maskEntry]);
 
   const live = useMemo(
     () =>
@@ -303,8 +314,8 @@ export function InboxRoute() {
   const counts = useMemo(() => mailboxCounts(mailbox.entries), [mailbox.entries]);
 
   const shown = useMemo(() => {
-    if (filter === "reminders") return [];
-    const filtered = filterMailbox(mailbox.entries, filter);
+    if (mailFilter === null) return [];
+    const filtered = filterMailbox(mailbox.entries, mailFilter);
     if (
       selected === null ||
       selectedGone ||
@@ -322,7 +333,7 @@ export function InboxRoute() {
           ? 1
           : b.atMs - a.atMs
     );
-  }, [mailbox.entries, filter, selected, active, selectedGone, selectedUnverified]);
+  }, [mailbox.entries, mailFilter, selected, active, selectedGone, selectedUnverified]);
 
   useEffect(() => {
     setNote(null);
@@ -476,7 +487,7 @@ export function InboxRoute() {
       // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다. 「두 번 쓰였어요」는 답해야 닫히므로 여기서 읽지 않는다.
       setReadError(null);
       const seen = arrivalsHere ? arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])) : [];
-      void Promise.all([markAllServerRead(filter), readNotices(seen)]).catch(() => {
+      void Promise.all([markAllServerRead(mailFilter ?? "all"), readNotices(seen)]).catch(() => {
         setReadError(formatMessage("inbox.error.markAllRead"));
       });
       return;
@@ -484,7 +495,7 @@ export function InboxRoute() {
     for (const channel of unreadChannels) {
       void markMentionsRead(channel.channelId, channel.seq);
     }
-  }, [arrivals, arrivalsHere, filter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadChannels]);
+  }, [arrivals, arrivalsHere, mailFilter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadChannels]);
 
   // 서버 경로는 읽어 온 쪽만 알 수 있어서 종류별 수를 지어내지 않는다. 서버가 센
   // 전체 안 읽음 수(와 이 목록에 함께 서는 들어온 에이전트)만 「전체」·「안 읽음」에 쓴다.
@@ -498,6 +509,7 @@ export function InboxRoute() {
         unread: serverUnread,
         task: needs.approvals + needs.arrivals + needs.panes,
         reminders: reminderDueCount,
+        reports: reports.count,
       }
     : {
         all: counts.all,
@@ -507,9 +519,10 @@ export function InboxRoute() {
         thread: counts.thread,
         task: needs.approvals + needs.arrivals + needs.panes,
         reminders: reminderDueCount,
+        reports: reports.count,
       };
 
-  const showDetail = active !== null && filter !== "reminders";
+  const showDetail = active !== null && mailFilter !== null;
   const listHidden = isMobile && showDetail;
   const wasListHidden = useRef(false);
   useLayoutEffect(() => {
@@ -676,20 +689,20 @@ export function InboxRoute() {
 
   // 오프라인 띠의 「마지막 동기화 …. 아래는 그때의 상태예요」는 **아래에 받아 둔 목록이 서 있을 때만** 참이다(#5307 L4, 검수 5b). 스켈레톤이나 오류 상자
   // 위에서는 그때의 상태가 아래에 없으므로 「아직 이 목록을 한 번도 받지 못했어요」로 말한다. 시각은 값이 없으면(0) 같은 갈래다.
-  // 「나중에」 탭은 자기 목록(`RemindersPanel`)이 자기 로딩을 말하므로 그 목록의 시각을 그대로 쓴다.
-  const bandSyncedAtMs = filter === "reminders" ? reminders.dataUpdatedAt : mailbox.updatedAtMs;
-  const bandListBelow = filter === "reminders" || hasVisibleItems || !(mailbox.isLoading || mailbox.error);
+  // 「나중에」와 「신고」 탭은 자기 목록이 자기 로딩을 말하므로 그 목록의 시각을 그대로 쓴다.
+  const bandSyncedAtMs = filter === "reminders" ? reminders.dataUpdatedAt : filter === "reports" ? reports.dataUpdatedAt : mailbox.updatedAtMs;
+  const bandListBelow = mailFilter === null || hasVisibleItems || !(mailbox.isLoading || mailbox.error);
   const bandRelativeTime = bandListBelow && bandSyncedAtMs > 0 ? relativeLabel(formatMessage, bandSyncedAtMs, Date.now()) : null;
 
   const emptyCopy =
     filter === "task" && localWaiting > 0
       ? emptyWithLocalWaiting(formatMessage)
-      : emptyCopyFor(filter === "reminders" ? "all" : filter, mailbox.source, formatMessage);
-  const scopeLabel = formatMessage(mailboxFilterLabelKey(filter === "reminders" ? "all" : filter));
+      : emptyCopyFor(mailFilter ?? "all", mailbox.source, formatMessage);
+  const scopeLabel = formatMessage(mailboxFilterLabelKey(mailFilter ?? "all"));
   const serverUnreadHere = shown.some((e) => e.itemId !== undefined && e.unread);
   const canMarkAllServer =
-    filter !== "task" &&
-    filter !== "reminders" &&
+    mailFilter !== null &&
+    mailFilter !== "task" &&
     (serverUnreadHere ||
       ((filter === "all" || filter === "unread") &&
         (serverUnread ?? 0) > 0));
@@ -764,14 +777,14 @@ export function InboxRoute() {
         />
       )}
 
-      {filter === "reminders" ? (
+      {mailFilter === null ? (
         <div
           role="tabpanel"
           id={webMailboxPanelId(filter)}
           aria-labelledby={webMailboxTabId(filter)}
           className="min-h-0 flex-1 overflow-y-auto"
         >
-          <RemindersPanel />
+          {filter === "reports" ? <ReportsDesk /> : <RemindersPanel />}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
@@ -825,10 +838,9 @@ export function InboxRoute() {
                         const sourceText = formatMessage("inbox.renotify.sourceMention", {
                           channel: entry.channelLabel,
                         });
-                        const metaText = formatMessage("inbox.renotify.metaLine", {
-                          name: entry.actor,
-                          time: formatRenotifyClockLabel(locale, renotify.requestedAtMs, Date.now()),
-                        });
+                        const clock = formatRenotifyClockLabel(locale, renotify.requestedAtMs, Date.now());
+                        // 다시 부른 사람이 곧 쓴 사람이다: 가린 글이면 때만 남는다.
+                        const metaText = entry.hidden ? clock : formatMessage("inbox.renotify.metaLine", { name: entry.actor, time: clock });
                         return (
                           <section
                             aria-label={formatMessage("inbox.renotify.sectionTitle")}
@@ -1059,7 +1071,7 @@ export function InboxRoute() {
                 {formatMessage("inbox.action.markRead")}
               </Button>
             </>
-          ) : filter === "task" || filter === "reminders" ? null : (
+          ) : mailFilter === null || mailFilter === "task" ? null : (
             <Button
               size="sm"
               variant="ghost"

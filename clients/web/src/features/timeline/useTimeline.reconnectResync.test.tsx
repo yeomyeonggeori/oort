@@ -27,6 +27,7 @@ const server = vi.hoisted(() => ({
   reactions: {} as Record<string, Record<string, string[]>>,
   pins: [] as unknown[],
   calls: { messages: [] as string[], reactions: 0, pins: 0 },
+  down: false,
 }));
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
@@ -35,6 +36,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
     ...actual,
     fetchMessages: vi.fn(async (_ws: string, _ch: string, query: MessageQuery = {}) => {
       server.calls.messages.push(JSON.stringify(query));
+      if (server.down && query.before !== undefined) throw new Error("망 끊김");
       let rows = (server.rows as Message[]).slice().sort((a, b) => b.seq - a.seq);
       if (query.after !== undefined) rows = rows.filter((m) => m.seq > query.after!).reverse();
       if (query.before !== undefined) rows = rows.filter((m) => m.seq < query.before!);
@@ -224,5 +226,77 @@ describe("useTimeline · 재연결 뒤 열린 대화 다시 읽기 (#5885, D17 �
     expect(out.state?.messages).toBe(before.state?.messages);
     expect(out.reactions).toBe(before.reactions);
     expect(out.pins).toBe(before.pins);
+  });
+});
+
+// #8175 (ADR-0241 10절) — 글이 지워지면 실시간 서버는 그 방의 이력을 비운다. 그 뒤에 복구되지 않은 채로 붙은 앱은 화면 밖까지 든 줄을 모두 다시
+// 읽어 맞춘다. 화면에 든 구간만 읽으면(`whole` 을 버리면) 아래 둘이 빨강이다.
+describe("useTimeline · 복구되지 않은 재연결은 든 줄을 모두 맞춘다 (#8175)", () => {
+  const HELD = 260;
+  const gone = (seq: number) => row(seq, "", { state: "deleted", body: undefined, deletedAtMs: 1_700_000_091_000 });
+  const at = (seq: number) => {
+    const held = out.state!.messages.find((m) => m.seq === seq);
+    return held?.state === "deleted" ? "지워짐" : held?.body;
+  };
+
+  /** 50줄로 열고 나머지는 붙어 있는 동안 받았다. 위로 올려 본 적은 없다. 끊긴 사이에 30번 · 250번이 지워지고 31번이 고쳐지고 새 글이 하나 왔다. */
+  async function awayFromALongConversation(): Promise<void> {
+    server.rows = Array.from({ length: 50 }, (_, i) => row(i + 1, `글 ${i + 1}`));
+    server.reactions = {};
+    server.pins = [];
+    server.calls = { messages: [], reactions: 0, pins: 0 };
+    await mount();
+    await subscribed(false);
+    await settle(AFTER_SETTLE);
+    await act(async () => {
+      for (let seq = 51; seq <= HELD; seq += 1) {
+        server.rows.push(row(seq, `글 ${seq}`));
+        rail.handlers?.onMessage?.({
+          type: "message.new",
+          v: 1,
+          ts: 1_700_000_000_000 + seq * 1000,
+          seq,
+          payload: {
+            id: id(seq), channel_id: CH, seq, type: "text", body: `글 ${seq}`, author_member_id: OTHER,
+            hlc_ts: 1_700_000_000_000 + seq * 1000, hlc_count: 0, created_at_ms: 1_700_000_000_000 + seq * 1000, state: "sent",
+          },
+        } as never);
+      }
+      await Promise.resolve();
+    });
+    expect(out.state!.messages).toHaveLength(HELD);
+    server.rows = (server.rows as Message[]).map((m) =>
+      m.seq === 30 || m.seq === 250 ? gone(m.seq) : m.seq === 31 ? row(31, "고친 글", { editedAtMs: 1_700_000_091_000 }) : m
+    );
+    server.rows.push(row(HELD + 1, "새 글"));
+    server.calls.messages = [];
+  }
+
+  afterEach(() => {
+    server.down = false;
+  });
+
+  it("화면 밖의 든 줄도 지움과 고침이 맞고, 200개씩 나눠 읽는다", async () => {
+    await awayFromALongConversation();
+    await subscribed(false);
+    await settle(AFTER_SETTLE);
+    expect([at(30), at(31), at(32), at(250), at(HELD + 1)]).toEqual(["지워짐", "고친 글", "글 32", "지워짐", "새 글"]);
+    const pages = server.calls.messages.map((q) => JSON.parse(q) as MessageQuery).filter((q) => q.before !== undefined);
+    expect(pages).toEqual([
+      { before: HELD + 2, limit: 200 },
+      { before: HELD + 2 - 200, limit: HELD + 1 - 200 },
+    ]);
+  });
+
+  it("읽지 못했으면 다음에 복구된 채로 붙어도 든 줄을 모두 읽는다", async () => {
+    await awayFromALongConversation();
+    server.down = true;
+    await subscribed(false);
+    await settle(AFTER_SETTLE);
+    expect(at(30)).toBe("글 30");
+    server.down = false;
+    await subscribed(true);
+    await settle(AFTER_SETTLE);
+    expect([at(30), at(31), at(250)]).toEqual(["지워짐", "고친 글", "지워짐"]);
   });
 });

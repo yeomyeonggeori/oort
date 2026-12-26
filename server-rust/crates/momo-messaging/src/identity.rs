@@ -553,9 +553,10 @@ pub struct RosterMember {
     pub avatar_media_id: Option<Uuid>,
     /// Workspace role (`workspace_membership.role`), not a channel role.
     pub role: Option<WorkspaceRole>,
-    /// How many channels this member is currently in — **as the viewer may see
-    /// it**: a guest counts only the channels it shares with them.
+    /// How many channels this member is currently in **that the viewer may see**: the length of
+    /// `channel_ids`, never a number of anything else.
     pub channel_count: i32,
+    /// Those channels, in joining order (rule 1 of [`list_workspace_roster`]).
     pub channel_ids: Vec<Uuid>,
     /// Agent capability labels declared in `agent.config->'capabilities'`.
     pub capabilities: Vec<String>,
@@ -716,11 +717,12 @@ pub async fn members_visible_to_viewer_in_tx(
 /// Three properties this statement carries, each of which is the whole point of
 /// the query rather than a detail:
 ///
-/// 1. **A guest sees only what it shares.** `viewer_is_guest` narrows three
-///    different things — which members appear, how many channels each is
-///    reported to be in, and which channel ids are listed. Narrowing the row set
-///    but not the counts would still disclose the shape of the workspace to
-///    someone invited into one channel.
+/// 1. **A member's channels are told as far as the viewer may see them** (#8175). `channel_ids`
+///    names the channels the viewer is in now and the channels open to people
+///    ([`momo_auth::channel_open_to_people_sql`], ADR-0224), and `channel_count` is their number.
+///    Every role reads by this rule, an owner's and an admin's too: a private channel or somebody
+///    else's direct message is told to the people in it. A guest is told only the channels it is
+///    in, and sees only the members it shares one with (`viewer_is_guest` narrows both).
 /// 2. **`workspace_membership` is the join, not a filter.** A `member` row with
 ///    no workspace membership is not on the roster at all, which is what makes
 ///    the projection agree with every other workspace-scoped read (ADR-0128).
@@ -779,6 +781,26 @@ pub enum RosterStatusScope {
     ActiveAndSuspendedHumans,
 }
 
+/// `rows` with the rooms its viewer may be told about in front of it, as `told_room(id)` (rule 1 of
+/// [`list_workspace_roster`]): `$1` the workspace, `$2` the viewer, `$4` whether the viewer is a guest.
+/// It is read once for the page, and the ids and their number both come through it. A row asks it with
+/// `(… IN (…)) IS TRUE`, not a join: a join lets the plan a server settles on look every room up again
+/// for every member.
+fn with_told_rooms(rows: &str) -> String {
+    format!(
+        "WITH told_room AS MATERIALIZED ( \
+           SELECT c.id FROM channel c \
+            WHERE c.workspace_id = $1 \
+              AND (c.id IN (SELECT viewer_ms.channel_id FROM membership viewer_ms \
+                             WHERE viewer_ms.workspace_id = $1 \
+                               AND viewer_ms.member_id = $2 \
+                               AND viewer_ms.left_at IS NULL) \
+                   OR (NOT $4 AND {open_to_people}))) \
+         {rows}",
+        open_to_people = momo_auth::channel_open_to_people_sql("c"),
+    )
+}
+
 /// [`list_workspace_roster`] with the lifecycle scope spelled out. The SQL is
 /// one statement for both scopes, so the guest narrowing, the projection and
 /// the ordering cannot drift apart between the two views.
@@ -797,7 +819,7 @@ pub async fn list_workspace_roster_with_status(
 ) -> Result<Vec<RosterMember>, DbError> {
     let carry_suspended_humans =
         status_scope == RosterStatusScope::ActiveAndSuspendedHumans && !viewer_is_guest;
-    let rows = sqlx::query(concat!(
+    let rows = sqlx::query(&with_told_rooms(concat!(
         "SELECT m.id, \
                 m.workspace_id, \
                 m.kind::text AS kind, \
@@ -807,7 +829,7 @@ pub async fn list_workspace_roster_with_status(
                 m.avatar_url, \
                 COALESCE(m.avatar_media_id, m.avatar_image_id) AS avatar_media_id, \
                 wm.role::text AS role, \
-                COALESCE(cc.channel_count, 0) AS channel_count, \
+                COALESCE(ch.channel_count, 0) AS channel_count, \
                 COALESCE(ch.channel_ids, '{}'::uuid[]) AS channel_ids, \
                 COALESCE(( \
                   SELECT array_agg(capability.value #>> '{}' ORDER BY capability.ordinality) \
@@ -877,28 +899,12 @@ pub async fn list_workspace_roster_with_status(
            LEFT JOIN agent_profile ap \
              ON ap.workspace_id = m.workspace_id AND ap.agent_member_id = m.id \
            LEFT JOIN LATERAL ( \
-             SELECT count(*)::int AS channel_count \
+             SELECT count(*)::int AS channel_count, \
+                    array_agg(ms.channel_id ORDER BY ms.joined_at, ms.channel_id) AS channel_ids \
                FROM membership ms \
               WHERE ms.member_id = m.id \
                 AND ms.left_at IS NULL \
-                AND (NOT $4 OR EXISTS ( \
-                  SELECT 1 FROM membership viewer_ms \
-                   WHERE viewer_ms.channel_id = ms.channel_id \
-                     AND viewer_ms.member_id = $2 \
-                     AND viewer_ms.left_at IS NULL)) \
-           ) cc ON true \
-           LEFT JOIN LATERAL ( \
-             SELECT COALESCE( \
-                      array_agg(ms.channel_id ORDER BY ms.joined_at, ms.channel_id), \
-                      '{}'::uuid[]) AS channel_ids \
-               FROM membership ms \
-              WHERE ms.member_id = m.id \
-                AND ms.left_at IS NULL \
-                AND (NOT $4 OR EXISTS ( \
-                  SELECT 1 FROM membership viewer_ms \
-                   WHERE viewer_ms.channel_id = ms.channel_id \
-                     AND viewer_ms.member_id = $2 \
-                     AND viewer_ms.left_at IS NULL)) \
+                AND (ms.channel_id IN (SELECT id FROM told_room)) IS TRUE \
            ) ch ON true \
           WHERE m.workspace_id = $1 \
             AND m.deleted_at IS NULL \
@@ -915,7 +921,7 @@ pub async fn list_workspace_roster_with_status(
         member_visibility_sql!(),
         " ORDER BY m.kind::text, m.handle, m.id \
           LIMIT $5"
-    ))
+    )))
     .bind(workspace_id)
     .bind(viewer_member_id)
     .bind(kind_filter.map(MemberKind::as_db_label))

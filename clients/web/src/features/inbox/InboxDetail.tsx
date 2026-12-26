@@ -47,6 +47,9 @@ import {
 } from "./approvalsPanel";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { foldHiddenRuns, type HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
+import { useHiddenVerdict, useReveal, type Reveal } from "@/features/moderation/hiddenContext";
+import { HiddenNameMark, HiddenRow, HideAgain } from "@/features/moderation/hiddenParts";
 
 // =============================================================================
 // 인박스 오른쪽 패널 (#3663): 목록에서 고른 항목의 **맥락**.
@@ -83,6 +86,8 @@ function timeText(ms: number): string {
 
 function ContextRow({
   message,
+  hidden,
+  reveal,
   directory,
   selfMemberId,
   highlighted,
@@ -90,6 +95,9 @@ function ContextRow({
   targetRef,
 }: {
   message: Message;
+  /** 신고한 글을 이 패널에서 펼쳤다(ADR-0241 D5). */
+  hidden: HiddenRun | undefined;
+  reveal: Reveal;
   directory: Directory;
   selfMemberId: string;
   highlighted: boolean;
@@ -120,7 +128,8 @@ function ContextRow({
       data-highlighted={highlighted ? "true" : undefined}
       className={cn(
         "flex gap-3 rounded-md px-3 py-2",
-        highlighted && "landed-surface"
+        highlighted && "landed-surface",
+        hidden && reveal.isFresh(message.id) && "hidden-clear"
       )}
     >
       <span className="shrink-0 pt-px">
@@ -136,9 +145,11 @@ function ContextRow({
           >
             {name}
           </span>
+          {hidden && <HiddenNameMark />}
           <span className="text-timestamp text-ink-muted" data-numeric>
             {timeText(message.createdAtMs)}
           </span>
+          {hidden?.last && <HideAgain run={hidden} reveal={reveal} />}
         </span>
         <span
           className={cn(
@@ -314,6 +325,8 @@ export function InboxDetail({
   const client = useQueryClient();
   const channelsQuery = useChannels(workspaceId);
   const context = useContextMessages(entry);
+  const verdictOf = useHiddenVerdict();
+  const reveal = useReveal(entry.key);
   const channels = useMemo(
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups]
@@ -387,7 +400,9 @@ export function InboxDetail({
   const control =
     entry.task === undefined
       ? null
-      : approvalRowControl(entry.task, {
+      : entry.hidden
+        ? null // 무엇을 허락하는지 가려진 채로는 결정하지 않는다. 「대화에서 보기」로 가서 펼친 다음에 한다.
+        : approvalRowControl(entry.task, {
           offline,
           settled: settledLine !== null,
         });
@@ -580,24 +595,32 @@ export function InboxDetail({
                 </p>
               ) : (
                 <ul className="flex flex-col" data-testid="inbox-context">
-                  {messages.map((message) =>
-                    isSystemLineMessage(message) ? (
+                  {foldHiddenRuns(messages.map((message) => ({ message })), ({ message }) => message, verdictOf, reveal.isOpen).map(({ message, hidden }) => {
+                    const closed = hidden ? !hidden.open : verdictOf(message.id) !== null;
+                    // 항목 메시지가 겹친 글 속에 있으면 대신 서 있는 줄이 그 자리다.
+                    const isTarget = message.id === targetId || (closed && targetId !== undefined && hidden?.ids.includes(targetId) === true);
+                    return closed ? (
+                      <li key={message.id} ref={isTarget ? targetRef : undefined} data-target={isTarget ? "true" : undefined} aria-current={isTarget ? "true" : undefined}>
+                        <HiddenRow message={message} run={hidden} reveal={reveal} />
+                      </li>
+                    ) : isSystemLineMessage(message) ? (
                       <ContextSystemLine key={message.id} message={message} directory={directory} />
                     ) : (
                       <ContextRow
                         key={message.id}
+                        hidden={hidden}
+                        reveal={reveal}
                         message={message}
                         directory={directory}
                         selfMemberId={session.member.id}
-                        isTarget={message.id === targetId}
+                        isTarget={isTarget}
                         targetRef={targetRef}
                         highlighted={
-                          message.id === targetId &&
-                          flashKey === `${entry.key}|${targetId}`
+                          isTarget && flashKey === `${entry.key}|${targetId}`
                         }
                       />
-                    )
-                  )}
+                    );
+                  })}
                 </ul>
               )}
             </Skeleton>

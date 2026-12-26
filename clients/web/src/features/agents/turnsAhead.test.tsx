@@ -8,7 +8,7 @@ import type { Channel, Message, RosterMember } from "@momo/core/lib/api";
 import type { AgentProgressEvent, RealtimeHandle } from "@momo/core/lib/realtimeEvents";
 import { WAITING_REREAD_MS } from "@momo/core/features/agents/ourRuns";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
-import { makeDirectory } from "@momo/core/features/workspace/directory";
+import { makeDirectory, type Directory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { QuickAskConversation } from "@/features/quickAsk/QuickAskConversation";
@@ -37,7 +37,6 @@ const T0 = 1_800_000_000_000;
 const member = (id: string, kind: "human" | "agent", displayName: string) =>
   ({ id, workspaceId: WS, kind, status: "active", displayName, handle: displayName, channelCount: 1, channelIds: [DM], capabilities: [], createdAtMs: 0, updatedAtMs: 0 }) as RosterMember;
 const ROSTER = [member(ME, "human", "한지후"), member(HELPER, "agent", "코메토")];
-const directory = makeDirectory(ROSTER);
 const DMS = [{ id: DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, HELPER] }] as Channel[];
 const call = { id: CALL, channelId: DM, seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: ME, type: "text", body: "회의록을 정리해 줘", state: "sent", createdAtMs: T0 } as Message;
 
@@ -74,7 +73,7 @@ const realtime = new Proxy({}, {
   },
 }) as RealtimeHandle;
 
-function UnderTheMessage() {
+function UnderTheMessage({ directory }: { directory: Directory }) {
   const runStatus = runsByTriggerMessage(useChannelRuns(DM)).get(CALL) ?? [];
   return <MessageRow message={call} startsGroup directory={directory} viewerMemberId={ME} channelKind="dm" showRollup={false} runStatus={runStatus} showThought />;
 }
@@ -85,15 +84,16 @@ async function pass(ms: number) {
   });
 }
 
-async function mount() {
+async function mount(roster = ROSTER) {
+  const directory = makeDirectory(roster);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } } });
   client.setQueryData(["channels", WS], DMS);
-  client.setQueryData(["roster", WS], ROSTER);
+  client.setQueryData(["roster", WS], roster);
   const session = {
     session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" } },
     workspaceId: WS, realtime, connStatus: "connected",
   } as unknown as SessionContextValue;
-  const ask = { agent: ROSTER[1]!, channelId: DM, floorSeq: 0, hadUnread: false, asks: [call.body!], sendIds: [] };
+  const ask = { agent: roster[1]!, channelId: DM, floorSeq: 0, hadUnread: false, asks: [call.body!], sendIds: [] };
   render(
     <LocaleProvider locale={ko}>
       <QueryClientProvider client={client}>
@@ -101,7 +101,7 @@ async function mount() {
           <SessionProvider value={session}>
             <OpenMemberProfileContext.Provider value={() => undefined}>
               <AgentWorkingRail />
-              <TimelineLiveRegionProvider><UnderTheMessage /></TimelineLiveRegionProvider>
+              <TimelineLiveRegionProvider><UnderTheMessage directory={directory} /></TimelineLiveRegionProvider>
               <ComposerActivityRail channelId={DM} directory={directory} reserved live />
               <QuickAskConversation ask={ask} directory={directory} onNewest={() => undefined} />
             </OpenMemberProfileContext.Provider>
@@ -184,6 +184,19 @@ describe("내가 부탁한 일이 기다리는 동안", () => {
     await mount();
     expect(said()).toEqual({ line: null, rail: "코메토 · 받음", ask: "답하는 중…" });
   });
+});
+
+it("코메토는 앞에 남은 일이 있는 동안 쉬고, 시작하면 같은 자리에서 일한다 (#8097)", async () => {
+  runs = [waiting(2)];
+  await mount([ROSTER[0]!, { ...ROSTER[1]!, defaultIdentity: true }]);
+  await act(async () => void (await vi.dynamicImportSettled()));
+  const places = () => [...document.querySelectorAll<HTMLElement>("[data-cometto-at-work]")];
+  const doing = () => places().map(({ dataset }) => [dataset.comettoAtWork, dataset.doing]);
+  expect(doing()).toEqual([["talk", "waiting"], ["ask", "waiting"]]);
+  const before = places();
+  act(() => onEvent(status("running")));
+  expect(doing()).toEqual([["talk", "working"], ["ask", "working"]]);
+  expect(places()).toEqual(before);
 });
 
 it("동료가 부탁한 일에는 숫자가 없고, 받았다는 표시는 6분이 지나도 남는다", async () => {

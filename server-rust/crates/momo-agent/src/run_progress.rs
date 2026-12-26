@@ -40,7 +40,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::run::{decode_run_summary, AgentRunSummaryRow, GuestOf, SUMMARY_COLS};
+use crate::run::{decode_run_summary, AgentRunSummaryRow, SUMMARY_COLS};
 
 /// ADR-0200 D1 `phase`, derived — never stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -673,7 +673,7 @@ pub fn approval_is_named_to_viewer(
 ///   `bundle` follows. The caller asks for the queue's channels and the approvals' channels
 ///   in one go.
 /// * `turns_ahead` holds the viewer's own runs only: whoever reads it here is told.
-/// * `guest`: a guest of the run's room is told no number about the queue, not even the ones a
+/// * `guest`: a guest is told no number about the queue, not even the ones a
 ///   teammate gets (ADR-0219 P-7 · A-13).
 pub fn assemble_run_progress(
     base: Vec<RunProgressBase>,
@@ -681,7 +681,7 @@ pub fn assemble_run_progress(
     queue: &[QueueEntry],
     turns_ahead: &HashMap<Uuid, i64>,
     visible: &HashSet<Uuid>,
-    guest: &GuestOf,
+    guest: bool,
 ) -> Vec<RunProgressRow> {
     use crate::run::RunStatus;
     let mut by_agent: HashMap<Uuid, Vec<&QueueEntry>> = HashMap::new();
@@ -712,9 +712,8 @@ pub fn assemble_run_progress(
                 Some(job) if job.leased => LeaseState::Stale,
                 _ => LeaseState::None,
             };
-            let is_guest = guest.channel(run.summary.channel_id);
             let (queue_position, ahead_total, ahead) = match job {
-                Some(job) if status == RunStatus::Queued && !job.leased && !is_guest => {
+                Some(job) if status == RunStatus::Queued && !job.leased && !guest => {
                     position_in_queue(job.job_id, by_agent.get(&run.agent_member_id), visible)
                 }
                 _ => (None, 0, Vec::new()),
@@ -733,10 +732,7 @@ pub fn assemble_run_progress(
                 queue_position,
                 ahead_total,
                 ahead,
-                turns_ahead: turns_ahead
-                    .get(&run.summary.id)
-                    .copied()
-                    .filter(|_| !is_guest),
+                turns_ahead: turns_ahead.get(&run.summary.id).copied().filter(|_| !guest),
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,
@@ -1286,14 +1282,7 @@ mod tests {
 
     fn assemble(base: Vec<RunProgressBase>, visible: &[Uuid]) -> Vec<RunProgressRow> {
         let visible: HashSet<Uuid> = visible.iter().copied().collect();
-        assemble_run_progress(
-            base,
-            &HashMap::new(),
-            &[],
-            &HashMap::new(),
-            &visible,
-            &GuestOf::default(),
-        )
+        assemble_run_progress(base, &HashMap::new(), &[], &HashMap::new(), &visible, false)
     }
 
     #[test]
@@ -1330,8 +1319,8 @@ mod tests {
 
     #[test]
     fn a_guest_is_told_no_number_about_a_queue() {
-        let (here, other) = (Uuid::from_u128(1), Uuid::from_u128(2));
-        let told = |guest: GuestOf| {
+        let here = Uuid::from_u128(1);
+        let told = |guest: bool| {
             let mut run = parked(here, None);
             run.summary.status = RunStatus::Queued;
             let (id, agent) = (run.summary.id, run.agent_member_id);
@@ -1352,7 +1341,7 @@ mod tests {
                 &[entry(1, Uuid::new_v4()), entry(2, id)],
                 &HashMap::from([(id, 3)]),
                 &HashSet::from([here]),
-                &guest,
+                guest,
             );
             assert_eq!(rows[0].phase, RunPhase::Queued, "that it waits is told");
             (
@@ -1362,14 +1351,8 @@ mod tests {
                 rows[0].turns_ahead,
             )
         };
-        let of = |workspace, channel: Uuid| GuestOf {
-            workspace,
-            channels: HashSet::from([channel]),
-        };
-        assert_eq!(told(GuestOf::default()), (Some(2), 1, 1, Some(3)));
-        assert_eq!(told(of(false, other)), (Some(2), 1, 1, Some(3)));
-        assert_eq!(told(of(false, here)), (None, 0, 0, None));
-        assert_eq!(told(of(true, other)), (None, 0, 0, None));
+        assert_eq!(told(false), (Some(2), 1, 1, Some(3)));
+        assert_eq!(told(true), (None, 0, 0, None));
     }
 
     /// The actor of a ledger row: every row has one, so that a row that loses its actor is

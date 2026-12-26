@@ -40,6 +40,8 @@ export interface TeamAiProposal {
   requesterId: string | null;
   /** 서버가 카드에 박은 이름(무해화됨). 디렉터리에서 못 찾을 때만 쓴다. */
   requesterName: string | null;
+  /** 부탁한 글을 이 사람이 가렸다(ADR-0241 D5). 도우미가 올린 카드인 것은 그대로이고, 부탁한 사람을 말하는 줄만 그리지 않는다. */
+  hidden?: true;
 }
 
 /**

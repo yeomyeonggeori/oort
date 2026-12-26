@@ -18,6 +18,7 @@ import { bumpSessionGeneration, readSessionGeneration } from "@/features/express
 import { destroyExpressionDisksForSlot } from "@/features/expressions/disk/idb";
 import { forgetExpressionSuggestion } from "@/features/expressions/suggestSetting";
 import { forgetFirstMentionRecords } from "@/features/hostedAgents/firstMentionStore";
+import { forgetHidden } from "@/features/moderation/hiddenStore";
 import { forgetDesktopNotificationKinds } from "@/features/notifications/preference";
 import { forgetDurableForAccount } from "@/features/onboarding/durableSlot";
 import { resetOwnerOnboardingLoadState } from "@/features/onboarding/ownerOnboardingStore";
@@ -91,6 +92,7 @@ function installAccountDataEraser(): void {
       forgetCommandUsage(slot);
       forgetDownloadsForSlot(slot);
       forgetHiddenDefaults(slot);
+      forgetHidden(slot);
       forgetDeviceLinkLive(slot);
       forgetSidebarSectionPreference(slot);
       forgetDesktopNotificationKinds(slot);

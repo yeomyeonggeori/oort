@@ -20,6 +20,7 @@ pub mod alert_audit;
 pub mod audit;
 pub mod dev_calls;
 pub mod error;
+pub mod guest;
 pub mod heartbeat;
 pub mod migrate;
 pub mod moderation;

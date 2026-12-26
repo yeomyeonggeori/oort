@@ -37,6 +37,8 @@
 //!    membership. `agent:` = observer and agent are BOTH live members of that
 //!    exact channel. `agentwork:` = only that agent, and only while it is
 //!    active. `online:` (#4692) = an **active human on that workspace's roster**.
+//!    On the rails of a channel (the first two groups) a subscriber with a read floor there is allowed
+//!    without recovery (ADR-0177 증보 D17·D22, ADR-0219 D2).
 //!
 //! `typing:` (ADR-0149) joins the first group rather than getting a rule of its
 //! own, and that is the point: 「작성 중」 carries no text, but *who is typing in
@@ -396,16 +398,7 @@ pub async fn subscribe(
             }
             let allowed = match parsed {
                 ParsedChannel::Channel { channel, .. } => {
-                    if !is_channel_member(conn, channel, user_member_id).await? {
-                        return Ok(Some(Admission::Refused));
-                    }
-                    // ADR-0177 증보 D17·D22: a subscriber with a history floor in this channel
-                    // gets no recovery, so the publications kept from before the floor are never
-                    // replayed to them. Live delivery is unchanged.
-                    if has_history_floor_in_tx(conn, channel, user_member_id).await? {
-                        return Ok(Some(Admission::WithoutRecovery));
-                    }
-                    true
+                    is_channel_member(conn, channel, user_member_id).await?
                 }
                 ParsedChannel::Agent {
                     channel,
@@ -433,11 +426,20 @@ pub async fn subscribe(
                         .is_some()
                 }
             };
-            Ok(Some(if allowed {
-                Admission::Allowed
-            } else {
-                Admission::Refused
-            }))
+            if !allowed {
+                return Ok(Some(Admission::Refused));
+            }
+            // ADR-0177 증보 D17·D22: a subscriber with a history floor in this channel gets no
+            // recovery, so the publications kept from before the floor are never replayed to them.
+            // Live delivery is unchanged. What an agent reports in a room is the room's too (#8175).
+            if let ParsedChannel::Channel { channel, .. } | ParsedChannel::Agent { channel, .. } =
+                parsed
+            {
+                if has_history_floor_in_tx(conn, channel, user_member_id).await? {
+                    return Ok(Some(Admission::WithoutRecovery));
+                }
+            }
+            Ok(Some(Admission::Allowed))
         })
     })
     .await

@@ -526,6 +526,32 @@ export const catalog: MessageCatalog = {
       "value": "Written by the agent"
     }
   ],
+  "timeline.agentRail.cometto": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " is working on this: "
+    },
+    {
+      "type": 1,
+      "value": "what"
+    }
+  ],
   "timeline.agentRail.open": [
     {
       "type": 1,

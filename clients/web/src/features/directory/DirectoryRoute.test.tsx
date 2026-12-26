@@ -17,7 +17,8 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { DirectoryRoute } from "./DirectoryRoute";
-import { MemberProfileProvider } from "./MemberProfileDialog";
+import { MemberProfileDialog } from "./LazyMemberProfileDialog";
+import { MemberProfileProvider } from "./MemberProfileProvider";
 
 // #5800: 멤버 탭 후속 수용 기준 검증
 //   AC1: 마우스로 들어와 검색 칸 ↓ → 첫 줄(초점 고리) → Enter → 프로필(초점 고리) → Esc → 연 줄 복귀
@@ -70,6 +71,7 @@ let client: QueryClient;
 let stopModality: (() => void) | null = null;
 
 beforeAll(async () => {
+  await MemberProfileDialog.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
   en = await createAppLocale(

@@ -511,8 +511,10 @@ describe('영어 화면의 권한 카드와 지시 칸에는 한국어가 없다
     ['보내지 못함', 'work-permission-allow', new Error('offline')],
   ] as const)('답한 뒤(%s)', async (_name, button, error) => {
     english({}, actions({allow: jest.fn(async () => { if (error) throw error; })}));
+    // 사전이 선 뒤에 누른다. `act` 안에서 기다리면 사전을 받은 화면이 그 `act` 가 끝날 때까지 서지 않는다.
+    const press = await screen.findByTestId(button);
     await act(async () => {
-      fireEvent.press(await screen.findByTestId(button));
+      fireEvent.press(press);
     });
     expect(screen.queryByTestId('work-permission-outcome') ?? screen.queryByTestId('work-permission-error')).toBeTruthy();
     expect(koreanLeft()).toEqual([]);

@@ -2,14 +2,17 @@ import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-na
 import React from 'react';
 import {AppState, type AppStateStatus} from 'react-native';
 
-import {ComettoSprite} from '../src/features/quickAsk/ComettoSprite';
-import {COMETTO_ASLEEP_FRAME, COMETTO_LINES, COMETTO_SHEETS} from '../src/features/quickAsk/comettoMotion';
+import {ComettoSprite as Sprite} from '../src/design/brand/ComettoSprite';
+import {COMETTO_ASLEEP_FRAME, COMETTO_LINES, COMETTO_SHEETS} from '../src/design/brand/comettoMotion';
 import {askPlace, botAt} from '../src/features/quickAsk/askGeometry';
 import {ASK_LAYER} from '../src/design/tokens';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // 「시키기」 층에 앉는 코메토 (#8126, ADR-0179 증보 2026-12-25): 되풀이해 움직이는 하나뿐인 그림이라, 멈추는 때를 여기서 잰다.
+
+/** 「시키기」 층이 세우는 크기 그대로. */
+const ComettoSprite = (props: Omit<React.ComponentProps<typeof Sprite>, 'size'>) => <Sprite size={ASK_LAYER.bot} {...props} />;
 
 const heard = new Set<(state: AppStateStatus) => void>();
 const appState = AppState as unknown as {currentState: AppStateStatus; addEventListener: jest.Mock};

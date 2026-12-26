@@ -1,0 +1,6 @@
+{
+  "name": "momo-answer-store-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#4253). The app's one place for server answers kept between launches. An answer stays only when the server said for how long, and leaving a server empties it. It is installed natively before the first request; JS only asks it to forget (src/storage/answerStore.ts). Reached through requireOptionalNativeModule('MomoAnswerStore')."
+}

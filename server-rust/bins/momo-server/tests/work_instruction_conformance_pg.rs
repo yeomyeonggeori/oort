@@ -11,6 +11,7 @@
 //! | `offline_and_closed_are_refused_before_the_nonce_is_spent` | check the host or the session after the signature (the nonce burns; the resend is 409) |
 //! | `only_the_owner_instructs` | drop the session-owner or host-owner check |
 //! | `every_misplaced_signature_is_refused_and_v1_input_is_refused` | rebuild from the request instead of the session/host/text/mode, or accept a v1 `input` again (#3154: v1 is retired) |
+//! | `an_instruction_leaves_the_ledger_with_its_message` (#8175) | leave `payload.text` alone when the line it was sent as is deleted, before or after the host settles it |
 //! | `a_signed_resume_runs_under_the_session_the_owner_named` | allocate the successor id on the server, drop the tool/channel binding, or keep the E3 blanket 403 |
 //!
 //! `#[ignore]` — needs a real Postgres plus the runtime roles:
@@ -1436,4 +1437,58 @@ async fn a_retried_signed_resume_answers_with_the_successor_it_made() {
         "a stranger cannot fish the session out: {body}"
     );
     assert_eq!(resume_footprint(&s).await, made);
+}
+
+/// ADR-0241 D7 ④ (#8175): an instruction is a line in the thread too. When that line is deleted its words leave the ledger:
+/// at once when the host is done with them, and otherwise as soon as it is.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_instruction_leaves_the_ledger_with_its_message() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    let session = s.session().await;
+    s.host_online(true).await;
+    let words = "테스트 돌려 줘";
+    let mut sent = Vec::new();
+    for _ in 0..3 {
+        let (status, body, _) = s.instruct(session, words, InputMode::Queue).await;
+        assert_eq!(status, 201, "{body}");
+        let id = |value: &Value| Uuid::parse_str(value.as_str().expect("an id")).expect("an id");
+        sent.push((id(&body["message"]["id"]), id(&body["workControl"]["id"])));
+    }
+    let [(done_line, done), (going_line, going), (_, stays)] = sent[..] else {
+        panic!("three instructions");
+    };
+    let ack = async |control: Uuid| {
+        let path = format!("/v1/workspaces/{}/work-controls/{control}/ack", s.workspace);
+        let (status, body) = s
+            .host_request("POST", &path, Some(json!({ "ok": true })))
+            .await;
+        assert_eq!(status, 200, "{body}");
+    };
+    let delete = async |line: Uuid| {
+        let path = format!("/v1/workspaces/{}/messages/{line}", s.workspace);
+        let (status, body) = s
+            .call(reqwest::Method::DELETE, &path, &s.access, None)
+            .await;
+        assert_eq!(status, 200, "{body}");
+    };
+    let in_the_ledger = async |control: Uuid| -> (String, Value) {
+        sqlx::query_as("SELECT status, payload FROM work_control WHERE id = $1")
+            .bind(control)
+            .fetch_one(&s.su)
+            .await
+            .expect("a control")
+    };
+    let is = |status: &str, text: &str| (status.to_string(), json!({ "text": text }));
+
+    ack(done).await;
+    delete(done_line).await;
+    delete(going_line).await;
+    assert_eq!(in_the_ledger(done).await, is("acked", "(deleted)"));
+    assert_eq!(in_the_ledger(going).await, is("dispatched", words));
+    ack(going).await;
+    ack(stays).await;
+    assert_eq!(in_the_ledger(going).await, is("acked", "(deleted)"));
+    assert_eq!(in_the_ledger(stays).await, is("acked", words));
 }

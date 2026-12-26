@@ -1,6 +1,7 @@
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
-import type {Directory} from '@momo/core/features/workspace/directory';
-import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {uuidEq} from '@momo/core/lib/api';
+import React, {createContext, memo, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Image, PanResponder, StyleSheet, Text, View} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../../../design/atoms';
@@ -8,11 +9,13 @@ import {CONV_ICONS, HOME_ICONS} from '../../../design/icons';
 import {LiftedPressable} from '../../../design/LiftedPress';
 import {EASE_OUT} from '../../../design/motion';
 import {usePalette, useStyles} from '../../../design/theme';
-import {font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
+import {COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
+import {ComettoSpot, wearsCometto, type ComettoTurn} from '../../agents/ComettoSpot';
 import {RespondingDots} from '../../agents/RespondingDots';
+import {agentTurnsInChannel, useAgentWorkingSignals} from '../../agents/workingSignal';
 import {Avatar} from '../../conversation/Avatar';
 import {holdDim} from '../../conversation/holdDim';
 import type {MenuOrigin} from '../../conversation/MoreMenu';
@@ -61,9 +64,11 @@ function RowFace({row, directory, ground}: {row: HomeRow; directory: Directory; 
       </View>
     );
   }
+  const face = <Avatar directory={directory} memberId={row.faceId} size={HOME_PANE.face} squareRadius={radius.row} ground={ground === undefined ? 'lift' : 'muted'} />;
+  const cometto = row.kind === 'agent' && wearsCometto(memberFor(directory, row.faceId));
   return (
     <View style={styles.face}>
-      <Avatar directory={directory} memberId={row.faceId} size={HOME_PANE.face} squareRadius={radius.row} ground={ground === undefined ? 'lift' : 'muted'} />
+      {cometto ? <ComettoRowFace channelId={row.id} memberId={row.faceId} working={row.working && row.worker?.id === row.faceId} still={ground !== undefined} face={face} /> : face}
       {status === null ? null : (
         <View style={styles.dotRoom}>
           <FaceStatusDot face={DOT_FACE} tone={status.tone} kind={row.row.isAgent ? 'agent' : 'human'} ground={ground ?? palette.bg} testID="home-row-status-dot" />
@@ -72,6 +77,24 @@ function RowFace({row, directory, ground}: {row: HomeRow; directory: Directory; 
     </View>
   );
 }
+
+/** 이 목록이 보이는가. 덮였거나 옆 칸을 보는 동안에는 줄의 코메토가 서 있던 장에서 멈춘다. */
+export const HomeLive = createContext(false);
+
+/**
+ * 1:1 줄에서 일하는 코메토(#8097, 확정 시안 「일하는 코메토」의 홈). 얼굴(44) 자리에 62로 넘쳐 서고 줄의 높이는 그대로다. 언제 일하는지는 줄이 말하는 것
+ * (`row.working`)과 같고, 무엇을 하는지는 여기서 스스로 듣는다: 단계가 바뀔 때마다 줄을 다시 짓지 않는다.
+ */
+function ComettoRowFace({channelId, memberId, working, still, face}: {channelId: string; memberId: string; working: boolean; still: boolean; face: React.ReactElement}): React.JSX.Element | null {
+  const live = useContext(HomeLive);
+  const signal = agentTurnsInChannel(useAgentWorkingSignals(), channelId, Date.now()).find(each => uuidEq(each.memberId, memberId));
+  // 신호가 먼저 걷혀도 줄이 「작업 중」인 동안은 하던 턴 그대로다.
+  const last = useRef<ComettoTurn>(WORKING);
+  if (signal !== undefined) last.current = signal;
+  else if (!working) last.current = WORKING;
+  return <ComettoSpot turn={working ? last.current : null} face={face} place="home" size={COMETTO_WORK.home} room={HOME_PANE.face} live={live && !still} />;
+}
+const WORKING: ComettoTurn = {state: 'working'};
 
 /** 안 읽은 수의 알약. 나를 부른 글은 잉크 `@N`, 알림을 끈 대화는 흐리다. */
 export function HomeCount({text, tone = 'new', testID}: {text: string; tone?: 'new' | 'called' | 'quiet'; testID: string}): React.JSX.Element {

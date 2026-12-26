@@ -1,5 +1,6 @@
 import type {LoginResponse, Member} from '@momo/core/lib/api';
 
+import {forgetHidden} from '../../src/features/moderation/hiddenStore';
 import {__resetSessionStore, sessionPort} from '../../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../../src/storage/serverBase';
 import {BASE_URL} from './ids';
@@ -26,10 +27,11 @@ export const keychainItems = (
 
 /**
  * 저장소·세션·서버 주소 캐시를 빈 상태로. `beforeEach` 첫머리에 둔다. 기존 시험이 네 줄로 하던
- * 것과 같은 순서다: MMKV 를 비우고, 세션 저장소를 되돌리고, 서버 주소 캐시를 되돌린다.
+ * 것과 같은 순서다: MMKV 를 비우고, 세션 저장소를 되돌리고, 서버 주소 캐시를 되돌린다. 신고한 글의 목록은 MMKV 가 아니라 파일이라 따로 지운다.
  */
 export function resetSession(): void {
   mmkvStore.clear();
+  forgetHidden();
   __resetSessionStore();
   __resetServerBaseCache();
 }

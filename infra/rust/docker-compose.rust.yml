@@ -375,6 +375,10 @@ services:
       # looked at it for a day. Only `https://…` or `mailto:…`; anything else refuses to boot. Empty: the app says
       # that this server has no address.
       MOMO_OPERATOR_CONTACT_URL: ${MOMO_OPERATOR_CONTACT_URL:-}
+      # #8175 (ADR-0241 D7): finish, once, the messages that were deleted before a delete took everything along. OFF:
+      # it runs only for the workspaces named here (ids, commas between them), in the background after a start. A value
+      # that is no such list names none. Take it out when the log says that they are finished.
+      MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES: ${MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES:-}
       # #6457 (ADR-0229 D1-8): archiving a channel and bringing it back. OFF by default; only an exact
       # `true` opens the two routes, otherwise they answer 404. What is archived already stays archived.
       MOMO_CHANNEL_ARCHIVE_ENABLED: ${MOMO_CHANNEL_ARCHIVE_ENABLED:-}

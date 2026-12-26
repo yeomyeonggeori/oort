@@ -1,7 +1,7 @@
 import type {ChannelActionItem, ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {channelLeaveConfirmBodyKey, type ChannelLeaveConfirmBodyKey} from '@momo/core/features/channels/model';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
-import type {Channel} from '@momo/core/lib/api';
+import type {Channel, RosterMember} from '@momo/core/lib/api';
 import React, {useRef, useState, type MutableRefObject} from 'react';
 import {StyleSheet, useWindowDimensions, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
@@ -10,6 +10,8 @@ import {CONFIRM_ARM_MS, ConfirmStep} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {MemberReport} from '../moderation/MemberReport';
+import {MOD} from '../moderation/moderationDesign';
 import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
 import type {ChannelLeaveStep, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {PressMenu, PressMenuItem, type PressMenuControl} from './PressMenu';
@@ -41,6 +43,8 @@ export interface MoreMenuRow {
   value?: string | undefined;
   danger?: boolean;
   busy?: boolean;
+  /** 눌리지 않고 까닭만 말하는 줄(「소유자는 내보낼 수 없어요」). */
+  disabled?: boolean;
   press: (menu: MoreMenuControl) => void;
 }
 
@@ -49,8 +53,9 @@ export interface MoreMenuControl extends PressMenuControl {
   continueIn: (action: () => void) => void;
 }
 
-/** 확인 단계. 있으면 줄 대신 선다. */
+/** 확인 단계. 있으면 줄 대신 선다. `report`는 사람 신고의 한 장이다(ADR-0241 D11): 확인이 아니라 고르고 보내는 자리이고, 결과도 거기서 말한다. */
 export type MoreMenuConfirm =
+  | {kind: 'report'; member: RosterMember}
   | ({kind: 'channel'; channelKind: Channel['kind'] | undefined; onConfirm: () => void; onCancel: () => void} & ChannelLeaveStep)
   | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void}
   | {kind: 'request'; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void};
@@ -101,6 +106,7 @@ export function MoreMenu(props: MoreMenuProps): React.JSX.Element | null {
 /** 큰 글자에서 메뉴 폭이 자라는 끝(글을 꾹 누를 때와 같다). */
 const WIDEST = 1.3;
 const CONFIRM_ESTIMATE = 140;
+const REPORT_ESTIMATE = 214;
 
 function Menu({
   origin, end = false, raised = false, near, far = NO_ROWS, confirm = null, error, accessibilityLabel, dismissLabel, dragRef, prefix, testID, confirmPrefix = prefix, onClose,
@@ -108,21 +114,23 @@ function Menu({
 }: MoreMenuProps & {closing: boolean; onGone: () => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const {fontScale} = useWindowDimensions();
+  const {fontScale, width} = useWindowDimensions();
   const [page, setPage] = useState<'near' | 'far'>('near');
+  const [sending, setSending] = useState(false);
 
   // 더 볼 것이 하나뿐이고 위험한 줄이 아니면 한 번 더 누르게 하지 않는다.
   const only = far.length === 1 && far[0]?.danger !== true;
   const split = far.length > 0 && !only;
   const rows: readonly MoreMenuRow[] =
     split && page === 'far' ? far : only ? [...near, ...far] : near;
-  const view = confirm !== null ? 'confirm' : split ? page : 'near';
+  const reporting = confirm?.kind === 'report';
+  const view = reporting ? 'report' : confirm !== null ? 'confirm' : split ? page : 'near';
 
   const scale = Math.max(1, fontScale);
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
   const estimate =
-    view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
-  const locked = confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending;
+    reporting ? REPORT_ESTIMATE * scale : view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
+  const locked = sending || (confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending);
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
     row.press({
@@ -145,7 +153,8 @@ function Menu({
       strip={NO_STRIP}
       dragRef={dragRef}
       view={view}
-      width={PRESS_MENU.width * Math.min(scale, WIDEST)}
+      form={reporting}
+      width={reporting ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
       estimate={estimate}
       locked={locked}
       closing={closing}
@@ -158,7 +167,9 @@ function Menu({
       backdropTestID={`${prefix}-backdrop`}
       testID={testID}>
       {confirm !== null ? (
-        confirm.kind === 'dm' ? (
+        confirm.kind === 'report' ? (
+          <MemberReport member={confirm.member} onSending={setSending} />
+        ) : confirm.kind === 'dm' ? (
           <DmLeaveConfirm
             inMenu
             step={confirm.step}
@@ -223,6 +234,7 @@ function Menu({
               value={row.value}
               danger={row.danger}
               busy={row.busy}
+              disabled={row.disabled}
               onPress={press(row)}
               testID={row.testID}
             />

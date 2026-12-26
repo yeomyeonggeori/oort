@@ -1,5 +1,6 @@
+import { useContext } from "react";
 import { Ban, CircleAlert, CircleDot, CircleX, Clock, Eye, Hand, ShieldQuestion, type LucideIcon } from "lucide-react";
-import type { AgentRunProgress } from "@momo/core/lib/api";
+import { uuidEq, type AgentRunProgress } from "@momo/core/lib/api";
 import { nextUncollectedDeadlineMs } from "@momo/core/features/agents/runException";
 import { unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import {
@@ -14,6 +15,7 @@ import { cn } from "@/design/lib/cn";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { TRIGGER_CHIP_CLASS, TRIGGER_CHIP_TONE_CLASS } from "./triggerChipClasses";
 import { memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
+import { RequestCardAsks } from "./requestCardStore";
 import { useRerenderAt } from "./useRerenderAt";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 
@@ -244,10 +246,13 @@ export function MessageTriggerChip({
 }) {
   const formatMessage = useFormatMessage();
   const chip = useTriggerChip(runs, directory);
+  const asks = useContext(RequestCardAsks);
   if (chip === null) return null;
   const selectedRun = runs.find((run) => chip.runIds.includes(run.id));
   const bundle = selectedRun ? runBundleSnapshot(selectedRun) : undefined;
-  const namedChip = bundle?.intent && selectedRun ? { ...chip, label: `${memberNameParts(directory, selectedRun.agentMemberId, unknownAgentName(formatMessage)).name} ${chip.word}: ${bundle.intent}` } : chip;
+  // 입력창 위 줄과 같은 물음을 읽는다: 카드 글이 가린 글이면 거기서 이미 「가린 글」이다.
+  const question = asks.find((ask) => uuidEq(ask.approvalId, bundle?.approvalId))?.question ?? bundle?.intent;
+  const namedChip = question && selectedRun ? { ...chip, label: `${memberNameParts(directory, selectedRun.agentMemberId, unknownAgentName(formatMessage)).name} ${chip.word}: ${question}` } : chip;
   return (
     <TriggerChipView
       chip={namedChip}

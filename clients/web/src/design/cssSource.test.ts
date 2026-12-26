@@ -403,6 +403,7 @@ describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
       "./styles/cometto.css",
       "./styles/work-parts.css",
       "./styles/work-projects.css",
+      "./styles/hidden.css",
       "./styles/bubbles.css",
       "./styles/reaction-pills.css",
       "./styles/onboarding-flow.css",

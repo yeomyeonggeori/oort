@@ -233,7 +233,7 @@ import {AppsSurface} from './apps';
 import {ChannelBrowseSurface} from './channelBrowse';
 import {ChannelPreviewSurface} from './channelPreview';
 import {AppsTailSurface} from './appsTail';
-import {OortLoaderSurface} from './oortLoader';
+import {ComettoWaitSurface} from './comettoWait';
 import {ButtonsSurface} from './buttons';
 import {ConnectionStripSurface} from './connectionStrip';
 import {HuddleSurface} from './huddle';
@@ -2398,9 +2398,9 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name.startsWith('photo-card')) {
     return <PhotoCardSurface which={name.slice('photo-card'.length).replace(/^-/, '')} />;
   }
-  // #3961: 오르트 로더. 연결 띠·첫 로딩은 실제 컴포넌트(`measure/oortLoader.tsx`).
-  if (name.startsWith('oort-loader')) {
-    return <OortLoaderSurface which={name.slice('oort-loader'.length).replace(/^-/, '')} />;
+  // #8097: 기다리는 코메토. 켜는 층·연결 띠는 실제 컴포넌트(`measure/comettoWait.tsx`).
+  if (name.startsWith('cometto-wait')) {
+    return <ComettoWaitSurface which={name.slice('cometto-wait'.length).replace(/^-/, '')} />;
   }
   // #5222: 폰 셸 띠(홈·받은함·에이전트 위)와 대화 화면 띠. 실제 연결 공급자·실제 띠가 스크립트된 기기·소켓·REST 사건 위에서 선다.
   if (name.startsWith('conn-strip')) {

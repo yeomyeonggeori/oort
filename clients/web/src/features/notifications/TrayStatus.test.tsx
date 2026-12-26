@@ -22,6 +22,7 @@ const hoisted = vi.hoisted(() => ({
   approvals: 0,
   panes: 0,
   workArrivals: 0,
+  openReports: 0,
   readRows: [] as unknown[],
   refetchable: false,
   arrivals: [] as { id: string; read: boolean }[],
@@ -64,6 +65,7 @@ vi.mock("@/features/inbox/useNeedsMe", () => ({
     total: hoisted.needsMe,
   }),
 }));
+vi.mock("@/features/moderation/useOpenReports", () => ({ useOpenReports: () => ({ count: hoisted.openReports }) }));
 vi.mock("@/features/hostedAgents/useInviteNotices", () => ({
   useAgentArrivals: () => hoisted.arrivals,
   useReadInviteNotices: () => hoisted.readNotices,
@@ -171,6 +173,7 @@ beforeEach(() => {
   hoisted.approvals = 0;
   hoisted.panes = 0;
   hoisted.workArrivals = 0;
+  hoisted.openReports = 0;
   hoisted.readRows = [];
   hoisted.refetchable = false;
   hoisted.arrivals = [];
@@ -373,6 +376,11 @@ describe("TrayStatus: 셸로 보내기 (#5193)", () => {
     hoisted.panes = 0;
     render();
     expect(lastStatus().remaining).toBe("3 to-dos are still waiting for you");
+    // 처리함에 열린 신고만 남아도 점은 켜진다(ADR-0241 D11): 왜 켜졌는지 같은 줄이 말한다.
+    hoisted.workArrivals = 0;
+    hoisted.openReports = 2;
+    render();
+    expect(lastStatus()).toMatchObject({ readAll: false, remaining: "2 to-dos are still waiting for you" });
   });
 });
 

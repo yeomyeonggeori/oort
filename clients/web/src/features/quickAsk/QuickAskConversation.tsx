@@ -8,6 +8,7 @@ import { idKey, type Directory } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { LoadFailureLine } from "@/features/common/LoadFailureBox";
+import { ComettoSpot, wearsCometto, type ComettoTurn } from "@/features/agents/ComettoSpot";
 import { RespondingDots } from "@/features/agents/RespondingIndicator";
 import { agentTurnsInChannel, useAgentWorkingSignals } from "@/features/agents/agentWorkingSignal";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
@@ -45,16 +46,22 @@ function Ask({ text }: { text: string }) {
   );
 }
 
-function WaitingRow({ agent, children }: { agent: RosterMember; children: ReactNode }) {
+/** 아직 턴이 보이지 않는다: 방금 시켰다. */
+const ASKED: ComettoTurn = { state: "working" };
+
+/** 기다리는 줄. 차례가 와도 얼굴은 같은 자리에 그대로 서 있고 글만 바뀐다. */
+function WaitingRow({ agent, turn, children }: { agent: RosterMember; turn: ComettoTurn; children: ReactNode }) {
+  const face = <Avatar member={agent} />;
   return (
     <p className="flex items-center gap-2 px-4 py-3 text-label text-ink-muted" data-testid="quick-ask-waiting">
-      <Avatar member={agent} />
+      {/* 코메토는 온몸으로 답한다(#8097): 앞에 남은 일이 있으면 쉬고, 말이 「닫아도 돼요」로 바뀌는 20초에 별을 굴리기 시작한다. */}
+      {wearsCometto(agent) ? <ComettoSpot place="ask" turn={turn} face={face} /> : face}
       {children}
     </p>
   );
 }
 
-function Answering({ agent }: { agent: RosterMember }) {
+function Answering() {
   const formatMessage = useFormatMessage();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -62,10 +69,10 @@ function Answering({ agent }: { agent: RosterMember }) {
     return () => window.clearTimeout(timer);
   }, []);
   return (
-    <WaitingRow agent={agent}>
+    <>
       <span>{formatMessage(slow ? "quickAsk.turn.slow" : "quickAsk.turn.waiting")}</span>
       <RespondingDots />
-    </WaitingRow>
+    </>
   );
 }
 
@@ -215,15 +222,12 @@ export function QuickAskConversation({
                     <Ask key={row.clientMsgId} text={row.body} />
                   )
                 )}
-                {/* 줄에서 기다린 시간은 답이 늦는 시간이 아니다: 「답하는 중」의 시계는 차례가 온 때부터 잰다. */}
-                {answering &&
-                  (ahead === null ? (
-                    <Answering key={ask.asks.length} agent={agent} />
-                  ) : (
-                    <WaitingRow agent={agent}>
-                      <span data-numeric>{ahead}</span>
-                    </WaitingRow>
-                  ))}
+                {answering && (
+                  <WaitingRow key={ask.asks.length} agent={agent} turn={turn ?? ASKED}>
+                    {/* 줄에서 기다린 시간은 답이 늦는 시간이 아니다: 「답하는 중」의 시계는 차례가 온 때부터 잰다. */}
+                    {ahead === null ? <Answering /> : <span data-numeric>{ahead}</span>}
+                  </WaitingRow>
+                )}
               </TimelineLiveRegionProvider>
             </div>
           </div>

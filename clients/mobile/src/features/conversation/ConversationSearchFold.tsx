@@ -5,8 +5,9 @@ import {rowPresentation} from '@momo/core/features/timeline/rowModel';
 import {signalGroupingKey} from '@momo/core/features/timeline/signal';
 import {uuidEq, type Channel, type Message, type MessageSearchHit} from '@momo/core/lib/api';
 import React, {memo, useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
 import {QuietButton} from '../../design/atoms';
+import {ComettoMini} from '../../design/brand/ComettoMini';
 import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -173,7 +174,6 @@ export function ConversationSearchFold({
   onReflow,
 }: ConversationSearchFoldProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const palette = usePalette();
   const formatMessage = useFormatMessage();
   const stage = useSpreadStage();
   const items = useMemo(() => foldItems(hits, myMemberId), [hits, myMemberId]);
@@ -317,7 +317,9 @@ export function ConversationSearchFold({
             testID="conversation-search-fold-scroll">
             <View ref={content} collapsable={false} style={[styles.content, room]}>
               {loadingMore ? (
-                <ActivityIndicator color={palette.accentText} style={styles.more} testID="conversation-search-more-loading" />
+                <View accessible accessibilityLabel={formatMessage('mobile.convSearch.moreLoading')} style={styles.more} testID="conversation-search-more-loading">
+                  <ComettoMini />
+                </View>
               ) : moreFailed ? (
                 <View style={styles.more}>
                   <QuietButton size="small" label={formatMessage('mobile.convSearch.retryShort')} onPress={onRetryMore} testID="conversation-search-more-retry" />

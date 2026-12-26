@@ -3558,11 +3558,16 @@
           $ref: "#/components/schemas/MembershipRole"
         channelCount:
           type: integer
+          description: The number of `channelIds`.
         channelIds:
           type: array
           items:
             type: string
             format: uuid
+          description: >
+            The member's channels, as far as the caller may see them: those the
+            caller is in, and public channels listed in browse (for a guest,
+            only the former). The same for a workspace owner or admin.
         capabilities:
           type: array
           items:
@@ -6205,7 +6210,7 @@
           minimum: 1
           description: >
             1 = next to be claimed. Present only for an unclaimed, claimable run of a hosted
-            agent. A guest (of the workspace or of this channel) gets none of `queuePosition`,
+            agent. A guest gets none of `queuePosition`,
             `aheadTotal`, `ahead` and `turnsAhead` (ADR-0219 P-7).
         aheadTotal:
           type: integer

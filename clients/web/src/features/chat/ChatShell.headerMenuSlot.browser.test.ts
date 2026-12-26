@@ -421,6 +421,7 @@ async function setupContext(
       const chId = chMatch?.[1] ?? CH_ID;
       return json(route, { pins: makePins(chId, state.pinCount) });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 

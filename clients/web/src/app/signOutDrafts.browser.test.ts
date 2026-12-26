@@ -155,6 +155,7 @@ async function openApp(rig: Rig, { holdPosts = false } = {}): Promise<Fixture> {
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });
     if (path.endsWith(`/workspaces/${WS}`)) return json(route, { workspace: { id: WS, slug: "saebyeok", name: "새벽팀", updatedAtMs: 1_760_000_000_000, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "", subscriptionAgentsEnabled: false } });
     if (path.includes("/messages")) return json(route, { messages: [] });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
   const page = await context.newPage();

@@ -542,8 +542,6 @@ pub use run::{
     NewAgentRun, ParkedRun, RunBindingRejected, RunOrigin, RunStatus, RunTrigger, WelcomeKind,
     PROP_ANSWERS_MESSAGE_ID, TRIGGER_SUMMARY_LIMIT,
 };
-// Where a member is a guest (ADR-0219 P-7): the run reads take the queue's numbers away by it.
-pub use run::{guest_of_in_tx, GuestOf};
 pub use run_activity::{
     id_alphabet_ok, record_run_activity_in_tx, ActivityReport, RawActivity, RawPlanItem,
     ReportFault, ReportField, ReportRule, ACTIVITY_KINDS, ACTIVITY_ROWS_PER_RUN, ACTIVITY_STATUSES,
