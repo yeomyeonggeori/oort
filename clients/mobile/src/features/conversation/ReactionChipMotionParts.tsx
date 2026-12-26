@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useState} from 'react';
 import {Animated, PixelRatio, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle} from 'react-native';
 
+import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {
   REACTION_ARRIVE_MS,
   REACTION_COUNT_MS,
@@ -164,10 +165,13 @@ export function ReactionChipLeaving({
 export function ReactionEmojiBump({
   play,
   style,
+  capped = false,
   children,
 }: {
   play: ReactionChipPlay;
   style?: StyleProp<TextStyle>;
+  /** 알약의 글자인가. 알약은 면과 함께 배율 끝에서 멈춘다 — 멈춘 칩의 글자와 같아야 끝날 때 크기가 바뀌지 않는다. */
+  capped?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {
   const fresh = useFresh(play);
@@ -186,13 +190,13 @@ export function ReactionEmojiBump({
     });
     return () => run.stop();
   }, [progress]);
-  if (done || progress === null) return <Text style={style}>{children}</Text>;
+  if (done || progress === null) return <Text style={style} maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined}>{children}</Text>;
   const scale = progress.interpolate({
     inputRange: [...REACTION_EMOJI_BUMP.inputRange],
     outputRange: [...REACTION_EMOJI_BUMP.outputRange],
   });
   return (
-    <Animated.Text style={[style, {transform: [{scale}]}]} testID="reaction-emoji-bump">
+    <Animated.Text style={[style, {transform: [{scale}]}]} maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined} testID="reaction-emoji-bump">
       {children}
     </Animated.Text>
   );
@@ -211,12 +215,15 @@ export function ReactionCountRoll({
   dir,
   count,
   style,
+  capped = false,
 }: {
   play: ReactionChipPlay;
   from: number;
   dir: 'up' | 'down';
   count: number;
   style?: StyleProp<TextStyle>;
+  /** `ReactionEmojiBump` 의 것과 같다. */
+  capped?: boolean;
 }): React.JSX.Element {
   const fresh = useFresh(play);
   const [done, setDone] = useState(!fresh);
@@ -234,17 +241,18 @@ export function ReactionCountRoll({
     });
     return () => run.stop();
   }, [progress]);
-  if (done || progress === null) return <Text style={style}>{count}</Text>;
+  if (done || progress === null) return <Text style={style} maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined}>{count}</Text>;
   const size = StyleSheet.flatten(style)?.fontSize ?? 0;
-  const travel = Math.ceil(size * LINE_RATIO * PixelRatio.getFontScale()) * (dir === 'up' ? 1 : -1);
+  const travel = Math.ceil(size * LINE_RATIO * Math.min(PixelRatio.getFontScale(), capped ? BAR_CONTROL_MAX_SCALE : Infinity)) * (dir === 'up' ? 1 : -1);
   const coming = progress.interpolate({inputRange: [0, 1], outputRange: [travel, 0]});
   const going = progress.interpolate({inputRange: [0, 1], outputRange: [0, -travel]});
   const fading = progress.interpolate({inputRange: [0, 1], outputRange: [1, 0]});
   return (
     <View style={layout.roll} testID="reaction-count-roll">
-      <Animated.Text style={[style, {opacity: progress, transform: [{translateY: coming}]}]}>{count}</Animated.Text>
+      <Animated.Text maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined} style={[style, {opacity: progress, transform: [{translateY: coming}]}]}>{count}</Animated.Text>
       <Animated.Text
         numberOfLines={1}
+        maxFontSizeMultiplier={capped ? BAR_CONTROL_MAX_SCALE : undefined}
         style={[style, layout.rollOut, {opacity: fading, transform: [{translateY: going}]}]}>
         {from}
       </Animated.Text>

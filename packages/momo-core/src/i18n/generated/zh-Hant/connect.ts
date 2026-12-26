@@ -2,6 +2,28 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "connect.phoneJoin.inviteOver": [
+    {
+      "type": 0,
+      "value": "這個邀請目前無法使用。\n"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "connect.phoneScan.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "這個邀請 QR 碼不完整。"
+    }
+  ],
+  "connect.phoneScan.unknown": [
+    {
+      "type": 0,
+      "value": "這不是 oort 的邀請 QR 碼，也不是裝置連結 QR 碼。"
+    }
+  ],
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,

@@ -794,9 +794,12 @@ describe("re-read confirmation & permission description", () => {
       const text1 = ko.formatMessage(since1.read.key, since1.read.values as never);
       const text2 = ko.formatMessage(since2.read.key, since2.read.values as never);
       expect(text1).not.toBe(text2);
-      expect(text1).toContain("이번 연결 승인 전의 글도 읽어요");
-      expect(text2).toContain("이번 연결 승인 전의 글도 읽어요");
-      expect(text1).toContain(GRANT_ID);
+      expect(text1).toContain("지금 추가하기 전의 글도 읽어요");
+      expect(text2).toContain("지금 추가하기 전의 글도 읽어요");
+      // 긴 ID는 문장이 아니라 카드의 「자세히」 안에 선다(#8126 16번). 사실은 빠지지 않는다.
+      expect(text1).not.toContain(GRANT_ID);
+      expect(since1.readGrantId).toBe(GRANT_ID);
+      expect(ko.formatMessage("hostedAgents.quickAdd.permReadGrantId", { grantId: since1.readGrantId! })).toContain(GRANT_ID);
     }
 
     for (const tier of ["since_approved", "history"] as const) {
@@ -888,6 +891,7 @@ describe("re-read confirmation & permission description", () => {
     expect(allowedA).toEqual({
       explainable: true,
       read: { key: "hostedAgents.quickAdd.permReadNone", values: { channel: "ops-room" } },
+      readGrantId: null,
       receive: { key: "hostedAgents.quickAdd.permReceiveInboxOnly" },
       write: { key: "hostedAgents.quickAdd.permWriteMessagesOnly" },
       propose: { key: "hostedAgents.quickAdd.permProposeNone" },
@@ -918,8 +922,9 @@ describe("re-read confirmation & permission description", () => {
       explainable: true,
       read: {
         key: "hostedAgents.quickAdd.permReadHistory",
-        values: { channel: "ops-room", approvedAt: APPROVED_AT_1, grantId: GRANT_ID },
+        values: { channel: "ops-room", approvedAt: APPROVED_AT_1 },
       },
+      readGrantId: GRANT_ID,
       receive: { key: "hostedAgents.quickAdd.permReceiveJobsOnly" },
       write: { key: "hostedAgents.quickAdd.permWriteAndReportRuns" },
       propose: { key: "hostedAgents.quickAdd.permProposeAllowed" },

@@ -33,6 +33,7 @@ import {
   OperatorNotice,
 } from "@/features/settings/SettingsFields";
 import { LOGIN_WORKSPACE_ID_LABEL_KEY } from "@/features/auth/loginWorkspaceEntry";
+import { pageInvite, releaseInvite } from "@/features/auth/heldInvite";
 import { useJoinPrefill } from "@/features/auth/useJoinPrefill";
 import { ApiError, type LoginResponse } from "@momo/core/lib/api";
 import {
@@ -336,7 +337,7 @@ function AddWorkspacePanel({
   // 「들어가기」를 열 때 명부에서 이메일을 알았나. 그 순간에 한 번 정하고, 명부가 나중에 바뀌어도 칸 모양은 그대로다.
   const [enterEmailKnown, setEnterEmailKnown] = useState(false);
   const [fieldError, setFieldError] = useState<{ field: "email" | "password"; text: string } | null>(null);
-  const [addError, setAddError] = useState<string | null>(null);
+  const [addError, setAddError] = useState<{ text: string; inviteOver?: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -613,6 +614,11 @@ function AddWorkspacePanel({
     }
     const fromSlot = getCurrentSlot();
     if (!beginWorkspaceAdd({ fromSession: session, fromSlot, targetLabel })) return;
+    // 이 일이 끝나면 놓을 초대: 보낼 때 이 탭이 들고 있던 것. 답을 기다리는 사이 온 다른 초대는 이 일의 것이 아니다.
+    const held = pageInvite()?.inviteCode;
+    const releaseHeld = () => {
+      if (held !== undefined) releaseInvite(held);
+    };
     addingRef.current = true;
     setAdding(true);
     // 첫 실행 표지는 새 칸이 채택된 그 순간에만 찍는다(칸이 바뀐 뒤, 새 화면이 그려지기 전). 실패 · 칸 없음 ·
@@ -620,6 +626,9 @@ function AddWorkspacePanel({
     const stopFirstRun = subscribeAccountAdded(({ session: added }) => recordFirstRun(added));
     try {
       const result = await perform();
+      // 「칸이 다 찼다」는 거의 언제나 보내기 전에 멈춘 것이라 남긴다(창을 닫으면 지운다). 나머지는 초대가 이미 쓰였다: 이 탭이 들고
+      // 있던 것도 끝난다(ADR-0243 D9). 셸이 먼저 내려가 있어도 지운다.
+      if (result.kind !== "full") releaseHeld();
       if (!mountedRef.current) return;
       if (result.kind === "existing" && result.slot === fromSlot) {
         // 지금 보고 있는 그 계정이다: 늘지도 바뀌지도 않는다.
@@ -628,13 +637,13 @@ function AddWorkspacePanel({
       }
       if (result.kind === "full" || result.kind === "replace-needs-confirmation") {
         setPassword("");
-        setAddError(
-          formatMessage(
+        setAddError({
+          text: formatMessage(
             result.kind === "full"
               ? "workspace.switch.reauthSlotsFull"
               : "workspace.switch.reauthReplaceBlocked"
-          )
-        );
+          ),
+        });
         setPendingFocus("password");
         return;
       }
@@ -642,7 +651,9 @@ function AddWorkspacePanel({
       onOpenChange(false);
     } catch (cause) {
       if (!mountedRef.current) return;
-      setAddError(failureMessageText(formatMessage, failureCopy(cause).message));
+      const { message, inviteOver } = failureCopy(cause);
+      if (inviteOver) releaseHeld();
+      setAddError({ text: failureMessageText(formatMessage, message), inviteOver });
       // 비밀번호는 거절된 뒤에 남기지 않는다(#2809). 서버가 판정하지 않은 실패(응답 없음 · 오프라인)는 입력을 둔다.
       if (cause instanceof ApiError && cause.status === 401) {
         setPassword("");
@@ -1154,7 +1165,10 @@ function AddWorkspacePanel({
               )}
               {addError && (
                 <p className="text-meta text-danger" role="alert" data-testid="add-workspace-account-error">
-                  {addError}
+                  {addError.inviteOver && (
+                    <strong className="block font-semibold">{formatMessage("auth.join.inviteOver")}</strong>
+                  )}
+                  {addError.text}
                 </p>
               )}
             </form>
@@ -1516,7 +1530,7 @@ export function AddWorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
   // 로그인한 채 받은 참여 링크(웹의 페이지 주소 · 데스크탑의 oort:// 링크, ADR-0227 D8 · I-9): 스스로 더하거나 바꾸거나
   // 덮어쓰지 않는다. 이 창을 확인 걸음으로 열 뿐이고, 사람이 「계속」을 눌러야 참여 걸음으로 간다. 읽는 길은 로그인
-  // 화면과 같은 `useJoinPrefill`이다(주소창의 코드는 읽는 순간 지운다).
+  // 화면과 같은 `useJoinPrefill`이다(주소창의 코드는 읽는 순간 지우고, 이 창이 열려 있는 동안은 새로 고쳐도 다시 선다).
   const prefill = useJoinPrefill();
   useEffect(() => {
     const target = joinTargetFromSignedInLink(prefill, absoluteApiBase());
@@ -1528,6 +1542,8 @@ export function AddWorkspaceProvider({ children }: { children: ReactNode }) {
   const onOpenChange = useCallback((next: boolean) => {
     setOpen(next);
     if (next) return;
+    // 확인 창을 닫으면 그 초대를 놓은 것이다: 새로 고쳐도 다시 묻지 않는다(ADR-0243 D9).
+    releaseInvite();
     setLink(null);
     const opener = openerRef.current;
     queueMicrotask(() => {

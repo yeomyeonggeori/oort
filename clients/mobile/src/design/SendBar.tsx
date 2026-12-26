@@ -1,19 +1,17 @@
 import React, {forwardRef} from 'react';
 import {Image, Pressable, StyleSheet, TextInput, View, type TextInputProps} from 'react-native';
 
-import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from './icons';
+import {CONV_ICONS, CONV_ICON_SIZE} from './icons';
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
-import {DISABLED_OPACITY, font, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TARGET, type Palette} from './tokens';
+import {ASK_LAYER, DISABLED_OPACITY, font, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TARGET, type Palette} from './tokens';
 
 // =============================================================================
-// 한 줄 보내기 막대 (#8125): 앞에 얼굴 하나, 가운데 한 줄 입력, 끝에 잉크 원의 ↑. 대화 입력창과 같은 알약(반경 27 · 원 36)이고
-// 첨부 · 멘션 · 여러 줄이 필요 없는 시트가 쓴다. 자판의 보내기도 같은 `onSubmit` 을 부른다.
+// 한 줄 보내기 막대 (#8125 · #8126): 한 줄 입력과 끝에 잉크 원의 ↑. 대화 입력창과 같은 알약(반경 27 · 원 36)이고 첨부 · 멘션 · 여러 줄이
+// 필요 없는 자리가 쓴다. 자판의 보내기도 같은 `onSubmit` 을 부른다.
 // =============================================================================
 
 /** 보내기 원(대화 입력창 `CONV.composerCircle` 과 같은 값). 누르는 자리는 44 다. */
 const SEND_SIZE = 36;
-/** 얼굴 옆 아래 화살표. 누르면 고를 것이 있을 때만 선다. */
-const MORE_SIZE = 14;
 
 export const SendBar = forwardRef<
   TextInput,
@@ -21,17 +19,15 @@ export const SendBar = forwardRef<
     value: string;
     onChangeText: (text: string) => void;
     onSubmit: (text: string) => void;
-    /** 앞의 얼굴. 누르면 고를 것이 열리면 `onPressLeading` 과 이름을 함께 준다(얼굴 옆에 아래 화살표가 선다). */
-    leading?: React.ReactNode;
-    onPressLeading?: () => void;
-    leadingLabel?: string;
-    leadingExpanded?: boolean;
-    leadingTestID?: string;
     placeholder: string;
     accessibilityLabel: string;
     sendLabel: string;
-    /** 보낼 상대가 없으면 글이 있어도 잠긴다. */
+    /** 보낼 상대가 없으면 통째로 잠긴다. 쓰던 글은 흐려진 채 남는다. */
     locked?: boolean;
+    /** 지금은 보내지 못한다. 쓰는 것은 그대로 되고 보내기만 꺼진다. */
+    waiting?: boolean;
+    /** 흐린 바탕 위에 떠 있다(「시키기」 층, #8126): 그림자를 진다. */
+    raised?: boolean;
     autoFocus?: TextInputProps['autoFocus'];
     testID: string;
   }
@@ -40,15 +36,12 @@ export const SendBar = forwardRef<
     value,
     onChangeText,
     onSubmit,
-    leading,
-    onPressLeading,
-    leadingLabel,
-    leadingExpanded,
-    leadingTestID,
     placeholder,
     accessibilityLabel,
     sendLabel,
     locked = false,
+    waiting = false,
+    raised = false,
     autoFocus,
     testID,
   },
@@ -57,31 +50,14 @@ export const SendBar = forwardRef<
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const keyboardAppearance = useKeyboardAppearance();
-  const canSend = !locked && value.trim() !== '';
+  const canSend = !locked && !waiting && value.trim() !== '';
   return (
-    <View style={styles.pill}>
-      {onPressLeading === undefined ? (
-        leading
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={leadingLabel}
-          accessibilityState={{expanded: leadingExpanded}}
-          hitSlop={space.sm}
-          onPress={onPressLeading}
-          style={({pressed}) => [styles.leading, pressed && styles.pressed]}
-          testID={leadingTestID}>
-          {leading}
-          <Image
-            source={HOME_ICONS.down}
-            style={[styles.more, leadingExpanded && styles.moreOpen]}
-            testID={leadingTestID ? `${leadingTestID}-more` : undefined}
-          />
-        </Pressable>
-      )}
+    <View style={[styles.pill, raised && styles.raised]}>
       <TextInput
         ref={ref}
         autoFocus={autoFocus}
+        editable={!locked}
+        accessibilityState={{disabled: locked}}
         value={value}
         onChangeText={onChangeText}
         onSubmitEditing={event => onSubmit(event.nativeEvent.text)}
@@ -92,7 +68,7 @@ export const SendBar = forwardRef<
         placeholder={placeholder}
         placeholderTextColor={palette.textMuted}
         keyboardAppearance={keyboardAppearance}
-        style={styles.input}
+        style={[styles.input, locked && styles.off]}
         testID={`${testID}-input`}
       />
       <Pressable
@@ -102,7 +78,7 @@ export const SendBar = forwardRef<
         disabled={!canSend}
         hitSlop={slopTo(SEND_SIZE)}
         onPress={() => onSubmit(value)}
-        style={({pressed}) => [styles.send, !canSend && styles.sendOff, pressed && styles.pressed]}
+        style={({pressed}) => [styles.send, !canSend && styles.off, pressed && styles.pressed]}
         testID={`${testID}-send`}>
         <Image source={CONV_ICONS.up} style={styles.sendGlyph} />
       </Pressable>
@@ -117,15 +93,14 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       gap: space.sm,
       minHeight: radius.composer * 2,
-      paddingHorizontal: space.sm,
+      paddingLeft: ASK_LAYER.inputPad,
+      paddingRight: space.sm,
       borderRadius: radius.composer,
       borderWidth: 1,
       borderColor: color.border,
       backgroundColor: color.surface,
     },
-    leading: {flexDirection: 'row', alignItems: 'center', gap: space.xs / 2},
-    more: {width: MORE_SIZE, height: MORE_SIZE, tintColor: color.textMuted},
-    moreOpen: {transform: [{rotate: '180deg'}]},
+    raised: {boxShadow: color.elevationFloat},
     input: {flex: 1, minHeight: TOUCH_TARGET, paddingVertical: 0, fontSize: font.body, color: color.text},
     send: {
       width: SEND_SIZE,
@@ -135,7 +110,7 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       backgroundColor: color.primary,
     },
-    sendOff: {opacity: DISABLED_OPACITY},
+    off: {opacity: DISABLED_OPACITY},
     sendGlyph: {width: CONV_ICON_SIZE.up, height: CONV_ICON_SIZE.up, tintColor: color.onPrimary},
     pressed: {opacity: PRESSED_OPACITY},
   });

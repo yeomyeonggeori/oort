@@ -47,7 +47,7 @@
   "huddles.panel.output": "Output",
   "huddles.panel.outputPicker": "Choose where sound plays",
   "huddles.panel.outputUnsupported": "This device can't switch where sound plays. It follows your system setting.",
-  "huddles.panel.outputEmpty": "No speaker is connected.",
+  "huddles.panel.outputEmpty": "No speaker is connected",
   "huddles.panel.outputUnnamed": "Speaker {number, number}",
   "huddles.panel.joined": "{name} joined",
   "huddles.panel.left": "{name} left",
@@ -57,6 +57,6 @@
   "huddles.mic.gain": "Input volume",
   "huddles.mic.permissionPrompt": "Allow microphone access to choose a device.",
   "huddles.mic.permissionDenied": "Microphone access is blocked, so you can't choose a device. Allow it in your browser settings.",
-  "huddles.mic.empty": "No microphone is connected.",
+  "huddles.mic.empty": "No microphone is connected",
   "huddles.mic.unnamed": "Microphone {number, number}"
 }

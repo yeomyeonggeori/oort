@@ -2,11 +2,19 @@
 export const messageKeys = [
   "quickAsk.agent.choose",
   "quickAsk.agent.chooseFailed",
+  "quickAsk.agent.saveFailed",
   "quickAsk.ask.row",
+  "quickAsk.bar.answer",
+  "quickAsk.bar.doing",
   "quickAsk.box.followUp",
   "quickAsk.box.label",
   "quickAsk.box.task",
   "quickAsk.chat.open",
+  "quickAsk.cut.awaitingNamedOwner",
+  "quickAsk.cut.awaitingOwner",
+  "quickAsk.cut.closed",
+  "quickAsk.cut.connection",
+  "quickAsk.cut.off",
   "quickAsk.door.ask",
   "quickAsk.door.find",
   "quickAsk.example.agent",
@@ -25,10 +33,12 @@ export const messageKeys = [
   "quickAsk.palette.hidePanel",
   "quickAsk.palette.showPanel",
   "quickAsk.palette.workstreams",
+  "quickAsk.past.label",
   "quickAsk.rest.asleepAdmin",
   "quickAsk.rest.asleepMember",
   "quickAsk.rest.asleepOnPhone",
   "quickAsk.rest.noneAdmin",
+  "quickAsk.rest.now",
   "quickAsk.rest.pausedAdmin",
   "quickAsk.rest.pausedMember",
   "quickAsk.rest.pausedOnPhone",
@@ -37,9 +47,16 @@ export const messageKeys = [
   "quickAsk.starter.find",
   "quickAsk.starter.invite",
   "quickAsk.starter.summary",
+  "quickAsk.turn.ahead",
+  "quickAsk.turn.ended",
   "quickAsk.turn.label",
+  "quickAsk.turn.silent",
   "quickAsk.turn.slow",
-  "quickAsk.turn.waiting"
+  "quickAsk.turn.taken",
+  "quickAsk.turn.waiting",
+  "quickAsk.who.asleep",
+  "quickAsk.who.paused",
+  "quickAsk.who.unavailable"
 ] as const;
 
 export const argumentSpecs = {
@@ -47,13 +64,37 @@ export const argumentSpecs = {
     "name": "string"
   },
   "quickAsk.agent.chooseFailed": {},
+  "quickAsk.agent.saveFailed": {
+    "name": "string"
+  },
   "quickAsk.ask.row": {
+    "name": "string"
+  },
+  "quickAsk.bar.answer": {},
+  "quickAsk.bar.doing": {
+    "doing": "string",
     "name": "string"
   },
   "quickAsk.box.followUp": {},
   "quickAsk.box.label": {},
   "quickAsk.box.task": {},
   "quickAsk.chat.open": {
+    "name": "string"
+  },
+  "quickAsk.cut.awaitingNamedOwner": {
+    "name": "string",
+    "owner": "string"
+  },
+  "quickAsk.cut.awaitingOwner": {
+    "name": "string"
+  },
+  "quickAsk.cut.closed": {
+    "name": "string"
+  },
+  "quickAsk.cut.connection": {
+    "name": "string"
+  },
+  "quickAsk.cut.off": {
     "name": "string"
   },
   "quickAsk.door.ask": {},
@@ -78,6 +119,7 @@ export const argumentSpecs = {
   "quickAsk.palette.hidePanel": {},
   "quickAsk.palette.showPanel": {},
   "quickAsk.palette.workstreams": {},
+  "quickAsk.past.label": {},
   "quickAsk.rest.asleepAdmin": {
     "name": "string"
   },
@@ -88,6 +130,9 @@ export const argumentSpecs = {
     "name": "string"
   },
   "quickAsk.rest.noneAdmin": {},
+  "quickAsk.rest.now": {
+    "name": "string"
+  },
   "quickAsk.rest.pausedAdmin": {
     "name": "string"
   },
@@ -102,21 +147,38 @@ export const argumentSpecs = {
   "quickAsk.starter.find": {},
   "quickAsk.starter.invite": {},
   "quickAsk.starter.summary": {},
+  "quickAsk.turn.ahead": {
+    "count": "number"
+  },
+  "quickAsk.turn.ended": {},
   "quickAsk.turn.label": {
     "name": "string"
   },
+  "quickAsk.turn.silent": {},
   "quickAsk.turn.slow": {},
-  "quickAsk.turn.waiting": {}
+  "quickAsk.turn.taken": {},
+  "quickAsk.turn.waiting": {},
+  "quickAsk.who.asleep": {},
+  "quickAsk.who.paused": {},
+  "quickAsk.who.unavailable": {}
 } as const;
 
 export interface MessageArgs {
   "quickAsk.agent.choose": { name: string };
   "quickAsk.agent.chooseFailed": Record<string, never>;
+  "quickAsk.agent.saveFailed": { name: string };
   "quickAsk.ask.row": { name: string };
+  "quickAsk.bar.answer": Record<string, never>;
+  "quickAsk.bar.doing": { doing: string; name: string };
   "quickAsk.box.followUp": Record<string, never>;
   "quickAsk.box.label": Record<string, never>;
   "quickAsk.box.task": Record<string, never>;
   "quickAsk.chat.open": { name: string };
+  "quickAsk.cut.awaitingNamedOwner": { name: string; owner: string };
+  "quickAsk.cut.awaitingOwner": { name: string };
+  "quickAsk.cut.closed": { name: string };
+  "quickAsk.cut.connection": { name: string };
+  "quickAsk.cut.off": { name: string };
   "quickAsk.door.ask": Record<string, never>;
   "quickAsk.door.find": Record<string, never>;
   "quickAsk.example.agent": Record<string, never>;
@@ -135,10 +197,12 @@ export interface MessageArgs {
   "quickAsk.palette.hidePanel": Record<string, never>;
   "quickAsk.palette.showPanel": Record<string, never>;
   "quickAsk.palette.workstreams": Record<string, never>;
+  "quickAsk.past.label": Record<string, never>;
   "quickAsk.rest.asleepAdmin": { name: string };
   "quickAsk.rest.asleepMember": { name: string };
   "quickAsk.rest.asleepOnPhone": { name: string };
   "quickAsk.rest.noneAdmin": Record<string, never>;
+  "quickAsk.rest.now": { name: string };
   "quickAsk.rest.pausedAdmin": { name: string };
   "quickAsk.rest.pausedMember": { name: string };
   "quickAsk.rest.pausedOnPhone": { name: string };
@@ -147,7 +211,14 @@ export interface MessageArgs {
   "quickAsk.starter.find": Record<string, never>;
   "quickAsk.starter.invite": Record<string, never>;
   "quickAsk.starter.summary": Record<string, never>;
+  "quickAsk.turn.ahead": { count: number };
+  "quickAsk.turn.ended": Record<string, never>;
   "quickAsk.turn.label": { name: string };
+  "quickAsk.turn.silent": Record<string, never>;
   "quickAsk.turn.slow": Record<string, never>;
+  "quickAsk.turn.taken": Record<string, never>;
   "quickAsk.turn.waiting": Record<string, never>;
+  "quickAsk.who.asleep": Record<string, never>;
+  "quickAsk.who.paused": Record<string, never>;
+  "quickAsk.who.unavailable": Record<string, never>;
 }

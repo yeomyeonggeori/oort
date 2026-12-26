@@ -162,7 +162,7 @@ describe("아9 #7482 — 개요 0·1·3명 · 다섯 갈래 명부 · 보안 · 
     renderTree(routes, { path: "/ai" });
     await until("ai-hub-card-agents");
     await until("ai-hub-hero-member");
-    await waitFor(() => expect(q("ai-hub-hero-member")?.textContent).toContain("아직 활동 중인 에이전트가 없어요."));
+    await waitFor(() => expect(q("ai-hub-hero-member")?.textContent).toContain("아직 활동 중인 에이전트가 없어요"));
     expect(document.querySelectorAll('[data-testid^="ai-hub-agents-preview-item-"]')).toHaveLength(0);
 
     // 1명

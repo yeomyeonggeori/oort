@@ -960,7 +960,7 @@ describe("AC7 · 네 상태(불러오는 중·빈·오류·연결 없음)와 영
     const { host } = await renderSection({ role: "admin" });
     await waitUntil(() => byTestId(host, "memory-agent-grants-empty") !== null, "empty state");
     expect(byTestId(host, "memory-agent-grants-empty")?.textContent).toContain(
-      "허용할 에이전트가 아직 없어요."
+      "허용할 에이전트가 아직 없어요"
     );
   });
 

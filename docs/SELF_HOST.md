@@ -691,6 +691,7 @@ in, and the vendor-terms judgment is the operator's. See `SELF_HOST_AGENT.md`
 browser ── http://localhost:8088 ──> web (Caddy, same-origin edge)
                                         ├── /            SPA (bundle inside the image)
                                         ├── /v1/*        ──> api
+                                        ├── /join        ──> api (invite page; the SPA while it is off)
                                         └── /connection  ──> centrifugo
 api ── transaction ──> PostgreSQL 18 (source of truth: message + seq + outbox)
                                           │
@@ -1163,9 +1164,9 @@ OORT_STATUS_DISABLED_WORKERS=notifier
 | Judge first whether the install is stuck | `scripts/oort doctor` (`--json` if you need it). Tools, env, and stack as one verdict. If the stack is not up yet those checks skip and only the env side is judged. |
 | Day-2: is this stack healthy, current, behind? | `scripts/oort status` (`--json` if you need it). Same exit codes as doctor, plus image digest vs `releases/latest.json`. |
 | Day-2: read service logs without leaking secrets | `scripts/oort logs` `[service] [--since 10m] [--follow]`. Env secret keys, Bearer tokens, and postgres URL passwords are `***`. |
-| Day-2: replace the image (Update / new digest) | `scripts/oort upgrade` (`--to <image ref pinned by its list digest, read from releases/latest.json>` or `--manifest URL` or `--local-build`). Backs up first, refuses missing env/volumes. Before `compose build`/`pull` it backfills missing managed keys (`NOTIFIER_POSTGRES_PASSWORD`, `NOTIFIER_DATABASE_URL`) without rewriting existing values — a v0.1.5 (41-key) env upgrades without hand-edits. Local-build rebuilds (`compose build`, not `pull`) then `up -d --wait`; digest mode still `pull` then `up -d`. Waits for `IDEMPOTENCY_OK`, then doctor PASS. On failure prints a rollback that is not the failed command (local-build: previous-commit checkout or `scripts/oort restore <dump>`); never auto-rolls back; never `down -v`. |
+| Day-2: replace the image (Update / new digest) | `scripts/oort upgrade` (`--to <image ref pinned by its list digest, read from releases/latest.json>` or `--manifest URL` or `--local-build`). Backs up first, refuses missing env/volumes. Before `compose build`/`pull` it backfills missing managed keys (`NOTIFIER_POSTGRES_PASSWORD`, `NOTIFIER_DATABASE_URL`) without rewriting existing values — a v0.1.5 (41-key) env upgrades without hand-edits. Local-build rebuilds (`compose build`, not `pull`) then `up -d --wait`; digest mode still `pull` then `up -d`. Restarts this project's edges (`web`, `caddy`) whose Caddyfile changed. Waits for `IDEMPOTENCY_OK`, then doctor PASS. On failure prints a rollback that is not the failed command (local-build: previous-commit checkout or `scripts/oort restore <dump>`); never auto-rolls back; never `down -v`. |
 | Day-2: take or restore a dump | `scripts/oort backup` (`--out DIR`) and `scripts/oort restore <dump>`. Restore refuses a non-empty stack. If `momo_app`/`momo_relay`/`momo_worker` are absent it runs the stack's `runtime-roles` one-shot first, then `scripts/self_host_pg_restore.sh`. |
-| Day-2: invite a human or issue an agent bearer | `scripts/oort member invite` and `scripts/oort member credential --agent <handle>`. The invite code and agent token print once. |
+| Day-2: invite a human or issue an agent bearer | `scripts/oort member invite` and `scripts/oort member credential --agent <handle>`. The invite code and agent token print once. `invite` also prints the whole address to send (`link=`, see [The invite page](#the-invite-page-join)). An invite that brings an admin in (`--role admin`) needs the owner's token and stands for one person, 7 days at most. |
 | Step 3 fails with `port is already allocated` | Something grabbed that port after step 2. `down`, change `MOMO_WEB_PORT` in `local.secrets.env`, `up` again. |
 | Bind mount fails (`Caddyfile.local`: not a directory) or the clone is outside the Docker VM share | Docker Desktop / Colima often does not share `/tmp` (and other non-home paths) with the VM. Clone under the home directory (`~/oort`), matching [`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.1. |
 | Sign-in says `invalid credentials` | Use the values step 2 told you (`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). To change the password, the rotate command below. |
@@ -1244,9 +1245,10 @@ written — the local loopback path stays as-is.
 
 Behind a reverse proxy, also set **`MOMO_PUBLIC_BASE_URL` to the absolute
 https origin people actually open** (`https://<host>`, no trailing path).
-The API reads it when it has to name this deployment to a person — today
-that is the one-time invite link an approval decision answers with
-(ADR-0186). Unset, the link is built from that request's `Host` header,
+The API reads it when it has to name this deployment to a person — the
+one-time invite link an approval decision answers with (ADR-0186), the
+address `scripts/oort member invite` prints and the picture on an invite's
+card (ADR-0243). Unset, the link is built from that request's `Host` header,
 which is correct when one site serves both the SPA and `/v1` and wrong when
 it does not. A value that is not absolute https is **ignored** and the
 server says so in one line at startup, rather than silently falling back.
@@ -1299,6 +1301,53 @@ and order ACME.
 | Edge | `local.override.yml` + `Caddyfile.local` (`:80`) | `caddy.override.yml` + `Caddyfile` (`{$OORT_SITE_ADDRESS}`), on top of `local.override.yml` (archive volume) |
 | Address | `http://localhost:<port>` | Operator-declared `https://<host>` |
 | CSP connect-src | loopback `ws://localhost:*` / `ws://127.0.0.1:*` | `OORT_CSP_CONNECT_SRC` derived by `--public-origin` |
+
+## The invite page (`/join`)
+
+An invite link is `https://<host>/join?code=<code>`. With the page switched on,
+opening it shows which workspace the invite is for, with the ways into the apps
+and the web; pasted into a messenger it shows an invite card
+([ADR-0243](adr/0243-invite-page-card-and-qr.md)). Who invites and until when are
+there only when the app that made the invite sent its language and time zone. An
+invite made with `scripts/oort member invite` names the workspace alone. The page
+is **off by default**.
+Off, the same link opens the web app, which reads the code from the same
+address, so links already sent keep working either way.
+
+Turn it on in this order:
+
+1. `scripts/oort upgrade`. The new route is in the edge's Caddyfile, so an edge
+   that keeps running its old file keeps showing the web app. `upgrade` restarts
+   the loopback edge (`web`) and the public one (`caddy`) of this project when
+   their file changed. An edge it does not manage is yours to restart:
+
+   | Edge | Command |
+   |---|---|
+   | started by hand (`docker compose … -f infra/rust/caddy.override.yml`, host network) | `docker compose -p <project> restart caddy` (or `web`) after updating the checkout |
+   | Railway | redeploy the **caddy** service; its Caddyfile is inside that image |
+   | your own proxy instead of these | hand `/join` and `/join/*` to the api, keep `Host`, send `X-Forwarded-Proto: https`, do not cache; when the api answers 404 or 5xx or not at all, show the web app |
+
+2. `scripts/oort doctor`. `stack.join_page` and `public.join_page` say whether
+   the edge hands `/join` to the api. Until the page answers that is an `info`
+   line, not a failure, whether the switch is on or off.
+3. Add `MOMO_JOIN_PAGE_ENABLED=true` to the env file and restart **api**
+   (`scripts/self_host_env.sh --compose up -d`). Only the exact lowercase
+   `true` turns it on.
+4. `scripts/oort doctor` again: 「이 서버의 /join이 초대 페이지로 답해요」.
+
+To turn it off, remove the line and restart **api**.
+
+**Where a code can be left behind.** Whoever has the address can join until it
+expires or is used up. The api and the four edges in this repository never write
+the part after `/join` to a log, but two things around them can:
+
+- **What stands in front of the edge** (a CDN, a load balancer, another proxy)
+  may log whole addresses, `?code=…` included. Turn off or cut the query part
+  for `/join`.
+- **PostgreSQL statement logging** (`log_statement`,
+  `log_min_duration_statement`) writes the values of a query, invite codes
+  included. Both are off by default; if you turn one on, keep that log as you
+  keep the database.
 
 ## Installation ID (`MOMO_INSTANCE_ID`)
 

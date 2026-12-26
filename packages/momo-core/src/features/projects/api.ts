@@ -162,7 +162,7 @@ export function listMyWork(workspaceId: string): Promise<WorkItem[]> {
   });
 }
 
-/** 인박스의 「결정 대기」에 서는 업무. */
+/** 인박스의 「처리할 일」에 서는 업무. */
 export interface WorkWaiting {
   /** 내 확인을 기다리는 업무, 오래 기다린 것부터. */
   confirmations: ServerWorkConfirmation[];

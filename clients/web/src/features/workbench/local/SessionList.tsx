@@ -514,7 +514,7 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
       >
         {model.rows.length === 0 && model.pending.length === 0 ? (
           <div className="sl-empty" data-testid="session-list-empty">
-            <p>{query ? "찾는 세션이 없어요." : SESSION_LIST_EMPTY[prefs.filter]}</p>
+            <p>{query ? "찾는 세션이 없어요" : SESSION_LIST_EMPTY[prefs.filter]}</p>
             {prefs.filter !== "all" || query ? (
               <button
                 type="button"

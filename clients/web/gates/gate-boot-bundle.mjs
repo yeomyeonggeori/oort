@@ -53,6 +53,8 @@ const LAZY_MARKERS = [
   ["팀 보관함(이모티콘)", "team-expressions"],
   ["프로젝트 화면", "projects-route"],
   ["에이전트 연결 창", "hosted-agent-wizard"],
+  ["QR 그리기", "data-qr-modules"],
+  ["초대 카드 미리보기", "invite-card-preview"],
 ];
 
 /** 앱이 담은 글꼴과, 글꼴을 나눠 줄 때 함께 주어야 하는 글. */

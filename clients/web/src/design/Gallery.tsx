@@ -126,6 +126,7 @@ import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
 import { Tooltip } from "@/design/ui/tooltip";
 import { BUTTON_SHAPES, type ButtonShape } from "@/design/buttonShape";
+import { QrCode } from "@/design/ui/qr-code";
 import { RadioTile } from "@/design/ui/radio-tile";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
@@ -2464,6 +2465,11 @@ function NewPartsGallery() {
             retryLabel={t("app.load.retry")}
             onRetry={() => undefined}
           />
+        </Card>
+        <Card className="p-card">
+          <Export name="QrCode">
+            <QrCode payload="oort" label={t("settings.invite.qrLabel")} testId="gallery-qr-code" />
+          </Export>
         </Card>
       </div>
     </section>

@@ -403,7 +403,15 @@ describe("세션 목록 (#2856)", () => {
   it("필터 「응답 필요」는 한 줄 + 「전부 보기」, 묶기 선택은 기억한다", async () => {
     await mountTwo();
     act(() => q("session-list-filter-waiting")!.click());
-    expect(q("session-list-empty")?.textContent).toContain("응답이 필요한 세션이 없어요.");
+    expect(q("session-list-empty")?.querySelector("p")?.textContent).toBe("응답이 필요한 세션이 없어요");
+    // 찾은 것이 없을 때도 한 문장이고 마침표가 없다(#8126 8번).
+    act(() => q("session-list-search-toggle")!.click());
+    const find = q("session-list-search") as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, "없는이름");
+      find.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(q("session-list-empty")?.querySelector("p")?.textContent).toBe("찾는 세션이 없어요");
     expect(q("session-list-filter-waiting")?.getAttribute("aria-pressed")).toBe("true");
     act(() => q("session-list-show-all")!.click());
     expect(rows()).toHaveLength(2);

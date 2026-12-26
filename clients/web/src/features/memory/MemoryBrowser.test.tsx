@@ -540,7 +540,7 @@ describe("기억 브라우저: 잊기", () => {
 });
 
 it.each([
-  ["empty", "/memory", "No memories yet."],
+  ["empty", "/memory", "No memories yet"],
   ["no-match", "/memory?q=query", "Clear filters"],
   ["error", "/memory", "Couldn’t load memories."],
   ["row", "/memory", "Edited by Unknown member"],
@@ -626,7 +626,7 @@ describe("English memory detail (#7174)", () => {
     editMemoryItem.mockRejectedValueOnce(new ApiError(409, "stale"));
     const { host } = await renderEn();
     await waitUntil(has(host, "memory-detail-edit"), "detail loaded");
-    expect(byTestId(host, "memory-detail-evidence-empty")?.textContent).toBe("No source messages are linked.");
+    expect(byTestId(host, "memory-detail-evidence-empty")?.textContent).toBe("No source messages are linked");
     click(byTestId(host, "memory-detail-edit"));
     typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "Queue tripled");
     click(byTestId(host, "memory-edit-save"));

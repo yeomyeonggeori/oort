@@ -1,1 +1,5 @@
-{}
+{
+  "activity.workJobs.answeredInChannel": "A répondu dans le canal",
+  "activity.workJobs.answeredInDm": "A répondu dans la conversation",
+  "activity.workJobs.openAnswer": "Voir la réponse"
+}

@@ -565,8 +565,8 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     expect(cards).toHaveLength(2);
     const workerCard = cards.find((c) => c.dataset.connectionId === TEAM_CONN)!;
     expect(workerCard.textContent).toContain("지난 대화를 읽어요");
-    expect(workerCard.textContent).toContain("일반 글 쓰기 불가 · 일감 결과 글 게시 가능");
-    expect(workerCard.textContent).toContain("작업 제안 가능");
+    expect(workerCard.textContent).toContain("대화에 글은 쓰지 못해요 · 맡긴 일의 결과를 올려요");
+    expect(workerCard.textContent).toContain("워크스페이스를 바꾸자고 제안해요");
     expect(workerCard.textContent).not.toContain("읽기 전용");
     expect(workerCard.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
 
@@ -936,13 +936,15 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     const permEarly = cardEarly.querySelector('[data-testid="quick-add-permission"]')?.textContent ?? "";
     const permLater = cardLater.querySelector('[data-testid="quick-add-permission"]')?.textContent ?? "";
 
-    // 두 시각의 표시 문자열이 실제로 달라야 하며, 이번 연결 승인 전 글 읽기 사실을 밝혀야 한다.
+    // 두 시각의 표시 문자열이 실제로 달라야 하며, 지금 추가하기 전의 글도 읽는다는 사실을 밝혀야 한다. 허락의 긴 ID는 「자세히」 안에 선다.
+    const grantOf = (card: HTMLElement) => card.querySelector('[data-testid="quick-add-details"] [data-testid="quick-add-read-grant-id"]')?.textContent ?? "";
     expect(permEarly).not.toBe(permLater);
     expect(permEarly).toContain("읽을 수 있는 범위");
-    expect(permEarly).toContain("이번 연결 승인 전의 글도 읽어요");
-    expect(permEarly).toContain(GRANT_1);
-    expect(permLater).toContain("이번 연결 승인 전의 글도 읽어요");
-    expect(permLater).toContain(GRANT_2);
+    expect(permEarly).toContain("지금 추가하기 전의 글도 읽어요");
+    expect(permEarly).not.toContain(GRANT_1);
+    expect(grantOf(cardEarly)).toContain(GRANT_1);
+    expect(permLater).toContain("지금 추가하기 전의 글도 읽어요");
+    expect(grantOf(cardLater)).toContain(GRANT_2);
     expect(cardEarly.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
     expect(cardLater.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
 
@@ -959,6 +961,27 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
       });
     }
     expect(approveQuickAddMock).toHaveBeenCalledTimes(0);
+  });
+
+  it("보안 회귀(QA2 ⑥): 「자세히」가 이미 켜진 팀 기억 읽기를 연결마다 사실대로 말한다", async () => {
+    const CONN_ON = "00000000-0000-7000-8000-000000000331";
+    const CONN_OFF = "00000000-0000-7000-8000-000000000332";
+    listAddableMock.mockResolvedValueOnce(
+      makeListOk(CH_A, [
+        makeCandidate({ connectionId: CONN_ON, agentMemberId: "00000000-0000-7000-8000-000000000431", handle: "memory-on", existingTeamMemoryGrant: true }),
+        makeCandidate({ connectionId: CONN_OFF, agentMemberId: "00000000-0000-7000-8000-000000000432", handle: "memory-off", existingTeamMemoryGrant: false }),
+      ])
+    );
+    await mount(ko);
+    await act(async () => {
+      openFn!({ id: CH_A, name: "ops-room", kind: "public", initialTab: "agents" });
+    });
+    await flush();
+
+    const memoryOf = (connId: string) =>
+      document.querySelector(`[data-connection-id="${connId}"] [data-testid="quick-add-details"] [data-testid="quick-add-team-memory"]`)?.textContent;
+    expect(memoryOf(CONN_ON)).toBe("팀 기억을 이미 읽을 수 있어요");
+    expect(memoryOf(CONN_OFF)).toBe("팀 기억은 읽지 못해요");
   });
 
   it("보안 회귀(r2 Medium #1): 승인 전 카드에 인증 방식 · 승인 채널 수 변화 · 방 공개 상태 · 부름/일감 수신 · 새 권한 0건 · 표시용 ID를 노출하고 previewToken은 숨긴다", async () => {
@@ -984,12 +1007,12 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
 
     const card = document.querySelector<HTMLElement>('[data-testid="quick-add-team-card"]')!;
     expect(card.querySelector('[data-testid="quick-add-account-meta"]')?.textContent).toContain("OAuth");
-    expect(card.querySelector('[data-testid="quick-add-account-meta"]')?.textContent).toContain("3 → 4 / 50");
+    expect(card.querySelector('[data-testid="quick-add-account-meta"]')?.textContent).toContain("3곳 → 4곳 (최대 50곳)");
     expect(card.querySelector('[data-testid="quick-add-visible-ids"]')?.textContent).toContain(TEAM_AGENT);
     expect(card.querySelector('[data-testid="quick-add-visible-ids"]')?.textContent).toContain(TEAM_CONN);
-    expect(card.querySelector('[data-testid="quick-add-channel-meta"]')?.textContent).toContain("공개 채널 · 둘러보기 표시");
+    expect(card.querySelector('[data-testid="quick-add-channel-meta"]')?.textContent).toMatch(/공개 채널 · 채널 둘러보기에 보임 · 멤버 \d+명 · 게스트 없음 · 기밀 채널 아님 · 보관한 채널 아님/);
     expect(card.querySelector('[data-testid="quick-add-channel-meta"]')?.textContent).toContain(CH_A);
-    expect(card.querySelector('[data-testid="quick-add-permission-capabilities"]')?.textContent).toContain("부름 수신 가능 · 일감 수신 가능");
+    expect(card.querySelector('[data-testid="quick-add-permission-capabilities"]')?.textContent).toContain("부르면 알림을 받아요 · 맡긴 일을 받아요");
     expect(card.querySelector('[data-testid="quick-add-zero-grants"]')?.textContent).toContain("0개");
     expect(card.querySelector('[data-testid="quick-add-zero-grants"]')?.textContent).toContain("0건");
     expect(card.textContent ?? "").not.toContain("qapv1.secret-preview.mac");
@@ -1278,7 +1301,7 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
         .querySelector('[data-testid="quick-add-account-line"]')?.textContent
     ).toContain("디자인 팀");
 
-    // 일반 연결은 기본 아이콘과 일반 연결 문구를 유지한다.
+    // 일반 연결은 기본 아이콘과 「바깥 연결」 문구를 유지한다.
     const genericTile = document.querySelector<HTMLElement>('[data-testid="quick-add-logo-generic-bot"]')!;
     expect(genericTile.dataset.brandKind).toBe("default");
     expect(genericTile.querySelector("img")).toBeNull();
@@ -1286,7 +1309,7 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
       genericTile
         .closest('[data-testid="quick-add-team-card"]')!
         .querySelector('[data-testid="quick-add-account-line"]')?.textContent
-    ).toContain("일반 연결");
+    ).toContain("바깥 연결");
 
     // I5-5 제품 안내 창에도 네 제품 공식 그림이 붙고 일반 연결에만 기본 아이콘이 남는다.
     await act(async () => {

@@ -26,6 +26,7 @@
 | **계정 저장소** | AI 기본값 개인 행 선택(`aiDefaultsStore`) | `localStorage` (`features/settings/aiDefaultsStore.ts`) | 해당 칸 삭제 | 전체 삭제 | **유지**(`retainDrafts=true`) |
 | **기기 캐시(계정별)** | 표현 그림 디스크 캐시(IndexedDB) | `indexedDB` (`features/expressions/disk/idb.ts`) | 해당 칸 DB 삭제 + 세대 올림 | 전체 삭제 + 세대 올림 | 해당 칸 DB 삭제 + 세대 올림 |
 | **메모리 캐시** | 쿼리 캐시(`QueryClient`), 사용량·할당량 캐시(`usageModel`·`quotaModel`), 첨부 미리보기(`attachments/content.ts`), 링크 이미지 캐시(`useUnfurlImage.ts`), 아바타 이미지 캐시(`avatarImageStore.ts`), 결정 영수증(`settledApprovals.ts`), 스레드 추적 장부(`threadFollowStore.ts`), 첨부 자연 크기(`AttachmentList.tsx`), 테마 파일 카드 캐시(`ThemeFileCardBody.tsx`), 아티팩트 열림 메모리(`ArtifactCard.tsx`) | 메모리 (지움 구독 · `app/accountData.ts`) | 해당 칸 삭제 + 지움 세대 증가로 늦은 응답 재오염 차단 | 전체 삭제 | 해당 칸 삭제 |
+| **일회성 탭 저장소** | 이 탭이 들고 있는 초대 코드(길어도 30분, [ADR-0243](../adr/0243-invite-page-card-and-qr.md) D9) | `sessionStorage` (`features/auth/heldInvite.ts`) | 화면의 계정이면 삭제(다른 탭에서 로그아웃해도) | 같음 | **유지**(같은 사람이 다시 로그인해 이어서 참여) |
 | **일회성 탭 메모리** | 대화상자 입력(`entryDrafts`), 승인 아바타 미리보기, 열린 초안 채널, 세션 안내(서버 전환 안내 제외), ADE 서랍, 타이핑·작업 로그·실행 진행·깨우기 쿨다운·DM 나가기 확인창·온보딩 불러오기·킥오프 보류·원격 작업 안내 | 메모리 (`app/accountData.ts`) | 현재 화면의 칸이 지워질 때 비움(계정 전환 시에도 비움) | 비움 | 현재 화면의 칸이면 비움 |
 
 ## 조건부로 지워지는 것

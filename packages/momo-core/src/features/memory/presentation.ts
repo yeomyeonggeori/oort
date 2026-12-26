@@ -121,7 +121,7 @@ export const MEMORY_OFF_COPY: Record<MemoryOffReason, string> = {
 
 export const MISSED_NOT_YET_COPY =
   "아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요.";
-export const MISSED_EMPTY_COPY = "요약할 만큼 쌓인 대화가 아직 없어요.";
+export const MISSED_EMPTY_COPY = "요약할 만큼 쌓인 대화가 아직 없어요";
 export const MISSED_ERROR_COPY = "요약을 불러오지 못했어요.";
 
 /**

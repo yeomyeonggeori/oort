@@ -177,7 +177,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.emptyHeadline": [
     {
       "type": 0,
-      "value": "There are no public channels you haven't joined yet."
+      "value": "There are no public channels you haven't joined yet"
     }
   ],
   "channels.browse.groupJoined": [
@@ -413,7 +413,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "”."
+      "value": "”"
     }
   ],
   "channels.browse.noMatchJoinable": [
@@ -927,7 +927,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.emptyWorkspaceHeadline": [
     {
       "type": 0,
-      "value": "There are no other members in this workspace."
+      "value": "There are no other members in this workspace"
     }
   ],
   "channels.memberAdd.forbidden": [
@@ -985,7 +985,7 @@ export const catalog: MessageCatalog = {
   "channels.memberAdd.noMatchHeadline": [
     {
       "type": 0,
-      "value": "No matching members."
+      "value": "No matching members"
     }
   ],
   "channels.memberAdd.notFound": [
@@ -1145,7 +1145,7 @@ export const catalog: MessageCatalog = {
   "channels.memberPanel.emptyHeadline": [
     {
       "type": 0,
-      "value": "No members in this channel."
+      "value": "No members in this channel"
     }
   ],
   "channels.memberPanel.failedLabel": [
@@ -1309,7 +1309,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.markRead": [
     {
       "type": 0,
-      "value": "Mark as read"
+      "value": "Mark read"
     }
   ],
   "channels.menu.markReadBusy": [
@@ -1327,7 +1327,7 @@ export const catalog: MessageCatalog = {
   "channels.menu.markUnread": [
     {
       "type": 0,
-      "value": "Mark as unread"
+      "value": "Mark unread"
     }
   ],
   "channels.menu.markUnreadBusy": [

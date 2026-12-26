@@ -268,13 +268,13 @@ export const catalog: MessageCatalog = {
   "workItems.empty.mine": [
     {
       "type": 0,
-      "value": "맡은 업무가 없어요."
+      "value": "맡은 업무가 없어요"
     }
   ],
   "workItems.empty.team": [
     {
       "type": 0,
-      "value": "팀 업무가 없어요."
+      "value": "팀 업무가 없어요"
     }
   ],
   "workItems.error.load": [
@@ -623,7 +623,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.decisions": [
     {
       "type": 0,
-      "value": "결정 대기"
+      "value": "처리할 일"
     }
   ],
   "workItems.flow.editWords": [
@@ -2637,7 +2637,7 @@ export const catalog: MessageCatalog = {
   "workItems.section.relatedRunsEmpty": [
     {
       "type": 0,
-      "value": "관련 작업이 없어요."
+      "value": "관련 작업이 없어요"
     }
   ],
   "workItems.state.cancelled": [

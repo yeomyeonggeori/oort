@@ -20,8 +20,9 @@ import React, {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
-import {AccessibilityInfo, Animated, findNodeHandle, Keyboard, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, findNodeHandle, Keyboard, StyleSheet, useWindowDimensions, View} from 'react-native';
 import {LiquidGlassAllowed} from '../design/glass';
 import {TopBandInsetProvider, TopBandSurfaceScope} from '../design/topBandInset';
 import {EASE_OUT, TAB_FADE_MS} from '../design/motion';
@@ -42,6 +43,7 @@ import {
   INITIAL_NAV,
   navReducer,
   workConsoleAvailable,
+  type ConversationAnchor,
   type OpenAgent,
   type OpenChannelPreview,
   type OpenHostedConnection,
@@ -78,15 +80,19 @@ import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
+import {InviteLinkSheet, useInviteLink} from '../features/invite/InviteLinkSheet';
 import {AppRunsSync} from '../features/appRuns/useAppRuns';
 import SidebarScreen from '../screens/SidebarScreen';
-import {createHomeDock, HomeDockHost, HomeDockProvider, HomeMenuHost} from './HomeDock';
+import {createHomeDock, HomeDockHost, HomeDockProvider, HomeMenuHost, useHomeDockShown} from './HomeDock';
 import WorkJobsScreen from '../screens/WorkJobsScreen';
 import WorkItemsScreen from '../screens/WorkItemsScreen';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {SessionProvider, useSession} from '../session/useSession';
-import {QuickAskSheet} from '../features/quickAsk/QuickAskSheet';
+import {AskDesks} from '../features/quickAsk/AskDesks';
+import {askDoor} from '../features/quickAsk/askSay';
+import {QuickAskLayer} from '../features/quickAsk/QuickAskLayer';
+import {useQuickAsk} from '../features/quickAsk/useQuickAsk';
 import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {useWorkTab} from '../features/workItems/useWorkItems';
 import {AiSheet} from './AiSheet';
@@ -104,6 +110,7 @@ import {
   BottomChrome,
   coveredProps,
   ShellBottomBar,
+  summonCenter,
   TabBarClearanceProvider,
 } from './ShellChrome';
 
@@ -236,15 +243,33 @@ export function Shell({
   // + 가 여는 것: 메뉴, 또는 메뉴에서 고른 무거운 시트 하나. 한 번에 하나만 선다.
   const [create, setCreate] = useState<CreateStep>(initialCreate);
   const closeCreate = useCallback(() => setCreate(null), []);
-  // 하단 줄의 부르기 칸(#8125 · #8126)이 여는 「시키기」 시트.
-  const [asking, setAsking] = useState(false);
-  const closeAsk = useCallback(() => setAsking(false), []);
+  // 하단 줄의 부르기 칸(#8125 · #8126)이 여는 「시키기」 층. 시킨 일은 층이 아니라 셸이 든다: 닫아도 계속하고, 다시 열면 그 일이 선다.
+  const quickAsk = useQuickAsk();
+  /** 열려 있으면 선 자리. 시킨 일이 없으면 `agent` 가 `null` 이고 고른 에이전트 앞에 선다. */
+  const [asking, setAsking] = useState<{agent: string | null} | null>(null);
+  const summonButtonRef = useRef<View>(null);
+  const closeAsk = useCallback(() => {
+    setAsking(null);
+    const handle = findNodeHandle(summonButtonRef.current);
+    if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
+  }, []);
   const openAsk = useCallback(() => {
     Keyboard.dismiss();
     setCreate(null);
-    setAsking(true);
-  }, []);
-  const summon = useSummonAgent(openAsk);
+    setAsking({agent: askDoor(quickAsk.book)});
+  }, [quickAsk.book]);
+  // 결정의 답을 기다리지 않고 닫았는데 그 답에 다시 볼 수 없는 연결 코드가 실려 왔다: 그 카드로 층을 다시 세운다. 만들기 시트에 쓰던 것이 있으면 그 시트가
+  // 닫힌 뒤다.
+  const raised = useSyncExternalStore(quickAsk.book.subscribe, () => quickAsk.book.read().raise);
+  useEffect(() => {
+    if (raised === null || asking !== null || (create !== null && create !== 'menu')) return;
+    Keyboard.dismiss();
+    setCreate(null);
+    setAsking({agent: raised});
+    quickAsk.book.write({raise: null});
+  }, [raised, asking, create, quickAsk.book]);
+  const summon = useSummonAgent(quickAsk.book, openAsk);
+  const screen = useWindowDimensions();
   const work = useWorkTab();
   // 서버가 업무를 껐거나 내가 게스트면 「내 업무」로 가는 길은 홈이다. 그리기 전에 옮긴다 — 칸 없는 탭이 한 번도 보이지 않게.
   if (nav.tab === 'work' && work === 'off') dispatch({type: 'workTabGone'});
@@ -321,12 +346,14 @@ export function Shell({
     dismissLiveActivityNotice();
     dismissPushNotice();
   }, [dismissLiveActivityNotice, dismissPushNotice]);
+  // 로그인된 폰에 온 초대 링크(ADR-0243 D9). 어느 화면에서든 그 위에 선다.
+  const inviteLink = useInviteLink();
 
   const onOpenConversation = useCallback(
     (
       channelId: string,
       title: string,
-      anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'},
+      anchor?: ConversationAnchor,
     ) => {
       dispatch({
         type: 'openConversation',
@@ -360,6 +387,7 @@ export function Shell({
   const atHome = nav.tab === 'home';
   // 찾기는 홈의 줄을 함께 쓴다(#8126): 보는 동안 홈이 새 글을 듣고, 줄에서 한 일의 결과도 같은 자리에서 말한다.
   const homeRowsShown = atHome || nav.tab === 'search';
+  const docked = useHomeDockShown(homeDock) && homeRowsShown;
   const selectTab = useCallback((tab: Tab) => {
     setCreate(null);
     // 홈에서 홈을 다시 누른 것이다. 대화 안의 하단 줄에서 누른 홈은 돌아가는 것이라 세지 않는다.
@@ -391,6 +419,8 @@ export function Shell({
   // 설정은 닫히면 언마운트되고 `initialPage` 는 마운트 때 한 번만 읽히므로, 다른 입구는 열기 전에 첫 장으로 되돌린다.
   // `undefined` 가 첫 장이다(`SettingsPage` 의 기본값): 직접 문구 장부가 낱말 하나짜리 문자열을 문구로 세므로 이름을 다시 적지 않는다.
   const [settingsEntry, setSettingsEntry] = useState<SettingsPageName | undefined>(undefined);
+  // 이미 열려 있는 설정의 안쪽 장 위에서도 「설정 열기」가 설정으로 데려가게, 그때만 새 방문으로 센다(`key`).
+  const [settingsVisit, setSettingsVisit] = useState(0);
   // 홈 머리의 내 얼굴 → 「설정」 페이지(층, #4457).
   const onOpenSettings = useCallback(() => {
     setSettingsEntry(undefined);
@@ -405,6 +435,11 @@ export function Shell({
     setSettingsEntry(undefined);
     dispatch({type: 'openSettingsFromConversation'});
   }, []);
+  // 「초대를 받았어요」 시트의 「설정 열기」(ADR-0243 D9). 이 시트만은 설정이 열려 있을 때도 그 위에 선다.
+  const onOpenSettingsFromInvite = useCallback(() => {
+    onOpenSettingsFromConversation();
+    setSettingsVisit(visit => visit + 1);
+  }, [onOpenSettingsFromConversation]);
   // 「업데이트 소식」 시트의 「자세히 보기」(#4937): 소식 장으로 연다. 시트가 뜬 뒤 알림 탭으로 층이 생겼어도 설정이 그 밑에
   // 가려지지 않게 층을 모두 걷는 쪽의 동작(위)을 쓰고, 그 직후 처음 열 장만 소식 장으로 바꾼다(같은 렌더에 묶여 뒤의 값이 이긴다).
   const onOpenReleaseNotes = useCallback(() => {
@@ -681,6 +716,8 @@ export function Shell({
       {/* Renders nothing and receives nothing. 이 폰이 작업공간 출석부에 세어져서 동료의 점에 「온라인」으로
           보이게 한다(ADR-0160 ②, #4692). 구독 하나이고 소켓을 따라 오르내린다. */}
       <OnlineRollCall />
+      {/* 그리는 것이 없다. 시킨 일을 층이 닫힌 뒤에도, 다른 화면에서도 지켜본다(#8126). 하단 줄과 층이 같은 사실을 읽는다. */}
+      <AskDesks key={`desks-${quickAsk.book.scope}`} book={quickAsk.book} directory={quickAsk.directory} openChannelId={nav.conversation?.channelId ?? null} />
       {/* Renders nothing. 셸 띠(홈·받은함·에이전트)가 서는 순간 VoiceOver 가 한 번 읽는다(#5262). 띠는 화면마다 서고 숨은 탭도 마운트돼 있어서
           낭독은 띠 안이 아니라 셸에 하나만 둔다 - 띠마다 달면 한 번 끊김이 두세 번 들린다. */}
       <ShellStripAnnouncer />
@@ -779,6 +816,8 @@ export function Shell({
         plusRef={plusButtonRef}
         work={work}
         summon={summon}
+        summonRef={summonButtonRef}
+        docked={docked}
         covered={covered}
       />
       </BottomChrome>
@@ -799,7 +838,7 @@ export function Shell({
           onBack={onBack}
           enter="rise"
           testID="settings-pane">
-          <SettingsScreen onBack={onBack} initialPage={settingsEntry} />
+          <SettingsScreen key={settingsVisit} onBack={onBack} initialPage={settingsEntry} />
         </EdgeSwipeBack>
       ) : null}
 
@@ -1136,7 +1175,6 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {asking ? <QuickAskSheet onOpenConversation={onOpenConversation} onClose={closeAsk} /> : null}
       {create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}
@@ -1216,11 +1254,29 @@ export function Shell({
         headerHeight={activeHeaderHeight}
         onBandHeightChange={setBandHeight}
       />
+      {inviteLink.server !== null ? (
+        <InviteLinkSheet
+          server={inviteLink.server}
+          onClose={inviteLink.close}
+          onOpenSettings={onOpenSettingsFromInvite}
+        />
+      ) : null}
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
-        idle={!covered && create === null && !asking && !ai && !askMac && delegate === null}
+        idle={!covered && create === null && asking === null && !ai && !askMac && delegate === null && !inviteLink.met}
         onOpenDetails={onOpenReleaseNotes}
       />
+      {/* 「시키기」 층(#8126). 맨 끝에 그려 하단 줄도 통화 띠도 그 뒤에서 함께 흐려진다. 사람이나 워크스페이스가 바뀌면 새로 선다. */}
+      {asking !== null ? (
+        <QuickAskLayer
+          key={quickAsk.book.scope}
+          quickAsk={quickAsk}
+          door={asking.agent}
+          from={summonCenter(screen.width, screen.height, barSlots(work, summon !== null))}
+          onOpenConversation={onOpenConversation}
+          onClose={closeAsk}
+        />
+      ) : null}
     </Canvas>
     </TopBandInsetProvider>
   );

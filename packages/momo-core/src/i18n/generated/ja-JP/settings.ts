@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "まだ接続されたエージェントはありません。"
+      "value": "まだ接続されたエージェントはありません"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "接続済みのサブスクリプションはまだありません。"
+      "value": "接続済みのサブスクリプションはまだありません"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1419,7 +1419,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。アプリはフォントをダウンロードせず、このデバイスにない場合はシステムフォントで表示されます。"
+      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。このデバイスにない場合はシステムフォントで表示されます。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -2997,13 +2997,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "このワークスペースにはまだ作成された接続がありません。"
+      "value": "このワークスペースにはまだ作成された接続がありません"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "まだ作成された接続がありません。"
+      "value": "まだ作成された接続がありません"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3795,7 +3795,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "送信 Webhook はまだありません。"
+      "value": "送信 Webhook はまだありません"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -4013,7 +4013,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "読み込めるインストール済みフォントが見つかりませんでした。"
+      "value": "読み込めるインストール済みフォントが見つかりませんでした"
     }
   ],
   "settings.font.listError": [
@@ -4122,7 +4122,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "一致するフォントがありません。"
+      "value": "一致するフォントがありません"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4176,7 +4176,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "コードブロック、コマンド、数値列に使います。初期設定はシステムの等幅フォントです。"
+      "value": "コードブロック、コマンド、数値列、ターミナルに使います。初期設定はシステムの等幅フォントで、ターミナルはD2Codingです。"
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4327,6 +4327,192 @@ export const catalog: MessageCatalog = {
       "value": "壁紙がオンのためガラス背景を使用できません。壁紙をオフにすると再びオンにできます。"
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "1人のみ · 管理者として参加 · メールでは送らないでください"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "管理者の招待で参加できるのは1人だけです。"
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "管理者の招待を作成できるのはオーナーだけです。"
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "管理者の招待が使えるのは7日間までです。"
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "7日以内に1人が参加できます。"
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "さんから。"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "まで、"
+    },
+    {
+      "type": 1,
+      "value": "people"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "招待が届きました。"
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "に招待します"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "招待をコピー"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "コピーしました"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "招待が使えるのは30日間までです。"
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1人のみ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "人まで"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "まで"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "このアドレスは、同じコンピューターか同じネットワークでのみ開けます。"
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "受け取る人に表示されるカード"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "招待QRコード"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "このQRコードを知っている人は参加できます"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4337,6 +4523,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネルの閲覧と投稿ができます。"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "スマホのカメラで読み取ってください"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "メールで送る"
     }
   ],
   "settings.macHost.adaptersLabel": [
@@ -4899,7 +5097,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "保存したテーマはまだありません。"
+      "value": "保存したテーマはまだありません"
     }
   ],
   "settings.myTheme.full": [
@@ -5458,6 +5656,18 @@ export const catalog: MessageCatalog = {
       "value": "自分の通知ルール"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "作業の完了"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "自分が始めた作業が1分以上動いて終わると知らせます。その作業を見ている間は届きません。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5614,6 +5824,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "トークン発行URL"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "情報"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理者設定"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "いつも届く通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "プロフィール写真（薄く表示）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "プロフィール写真"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "設定を閉じる"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "接続"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "このスマホがエージェントに指示できるかと、フィンガープリントを確認します。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "おやすみモードの期限を選ぶ画面を開きます。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "接続ログをコピーしました"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "押すと、通知を止める期限を選べます。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "通知を止める期限を選ぶ画面を開きます。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "絵文字と短い文、消える時刻を選びます。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "テーマ、"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "画面モード、テーマ、アクセントカラーを選びます。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "このデバイスだけに適用されます。デスクトップとウェブのテーマは別に選びます。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "長押しすると接続ログをコピーします。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "表示"
     }
   ],
   "settings.quota.description": [
@@ -5877,7 +6211,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "まだ預けたものはありません。"
+      "value": "まだ預けたものはありません"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6028,13 +6362,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "チームで使うキーはまだありません。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "オーナーと管理者だけに表示されます。"
+      "value": "チームで使うキーはまだありません"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7611,7 +7939,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "登録されたホストはまだありません。"
+      "value": "登録されたホストはまだありません"
     }
   ],
   "settings.workHost.hostIdTail": [

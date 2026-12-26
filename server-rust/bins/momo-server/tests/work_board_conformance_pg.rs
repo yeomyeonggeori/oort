@@ -2360,13 +2360,23 @@ async fn b14_jobs_list_every_agent_kinds_work_runs_with_the_job_fields() {
     let managed_run = seed_work_run(&b.su, &b.tenant, done).await;
     let reply = seed_result_message(&b.su, &b.tenant, managed, managed_run).await;
 
+    // The message that called the hosted run (ADR-0241 D5): its id, to `include=jobs` alone.
+    let call = seed_result_message(&b.su, &b.tenant, b.alice, hosted_run).await;
+    sqlx::query("UPDATE agent_run SET trigger_message_id = $1 WHERE id = $2")
+        .bind(call)
+        .bind(hosted_run)
+        .execute(&b.su)
+        .await
+        .expect("name the call");
+
     // ③ Before: the shipped `include=runs` never lists the managed run.
     let runs = b.list(&b.alice_token, "?include=runs&limit=100").await;
     assert!(
         row(&runs, managed_run).is_none(),
         "include=runs is unchanged"
     );
-    assert!(row(&runs, hosted_run).is_some());
+    let shipped = row(&runs, hosted_run).expect("the hosted run");
+    assert!(shipped.get("triggerMessageId").is_none(), "{shipped}");
 
     // ③ include=jobs lists both agent kinds.
     let list = jobs(&b, &b.alice_token, "").await;
@@ -2393,6 +2403,8 @@ async fn b14_jobs_list_every_agent_kinds_work_runs_with_the_job_fields() {
         })
     );
     assert_eq!(hosted["trigger"], "work");
+    assert_eq!(hosted["triggerMessageId"], call.to_string());
+    assert!(item.get("triggerMessageId").is_none(), "nobody's message");
     assert_eq!(hosted["phase"], "running");
     assert!(hosted.get("durationMs").is_none(), "not finished yet");
     assert!(hosted.get("agentReported").is_none(), "nothing reported");

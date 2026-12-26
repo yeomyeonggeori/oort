@@ -6,8 +6,16 @@
   "memory.topics.failed": "Impossible de charger les sujets.",
   "memory.topics.heading": "Sujets par canal",
   "memory.topics.itemCount": "{count, plural, one {Au moins # souvenir confirmé} other {Au moins # souvenirs confirmés}}",
-  "memory.topics.noSummaryHeadline": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée.",
+  "memory.topics.noSummaryHeadline": "Aucun sujet n’est créé tant qu’aucune IA de résumé n’est configurée",
   "memory.topics.offHeadline": "La mémoire d’équipe est désactivée.",
   "memory.topics.pausedHeadline": "La mémoire d’équipe est en pause.",
-  "memory.byChannel.moreAria": "Plus de mémoire dans {name}"
+  "memory.byChannel.moreAria": "Plus de mémoire dans {name}",
+  "memory.phonePause.detailOff": "Tant que c’est activé, aucun nouveau souvenir n’est collecté ni utilisé dans les réponses des agents. Les souvenirs existants sont conservés.",
+  "memory.phonePause.detailOn": "En pause pour l’instant. Désactivez pour résumer et utiliser à nouveau les souvenirs dans les réponses.",
+  "memory.phonePause.workspaceOff": "La mémoire est désactivée dans les réglages de l’équipe.",
+  "memory.phonePause.loadFailed": "Impossible de charger les réglages de la mémoire.",
+  "memory.phonePause.saveFailed": "Impossible de modifier. Vérifiez votre connexion, puis réessayez.",
+  "memory.phonePause.admin": "Mémoire de l’équipe et des canaux",
+  "memory.phonePause.adminDetail": "L’interrupteur de l’équipe et les exclusions par canal se modifient sur l’ordinateur.",
+  "memory.phonePause.checking": "Vérification des réglages de la mémoire."
 }

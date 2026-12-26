@@ -23,6 +23,24 @@ export const SERVER_URL_PLACEHOLDER = "https://oort.example.com";
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
 /**
+ * `http(s)` 주소에서 호스트가 서는 자리의 글자, 웹 주소가 아니면 `null`. `URL`이 아니라 글자로 본다: `@`가 하나라도 있으면
+ * 알아야 하는데 `URL`은 빈 사용자 이름(`https://@나`)을 말해 주지 않는다. `URL`처럼 줄바꿈과 탭은 없는 것으로, 이어진
+ * 빗금은 하나로 본다.
+ */
+export function webAuthority(address: string): string | null {
+  return /^https?:[/\\]*([^/\\?#]*)/i.exec(address.replace(/[\t\n\r]/g, ""))?.[1] ?? null;
+}
+
+/**
+ * 「가」로 읽히지만 「나」로 가는 서버 주소(`https://가@나`, 스킴 없이 `가@나`)인가(ADR-0243 D1). `normalizeServerUrl`은 `@` 앞을
+ * 말없이 버리므로, 남이 적어 보낸 주소는 그 앞에서 이것으로 거른다.
+ */
+export function disguisesHost(raw: string): boolean {
+  const address = raw.trim();
+  return (webAuthority(address) ?? webAuthority(`https://${address}`) ?? "").includes("@");
+}
+
+/**
  * Validate and normalise a server address (the web sibling of the mac client's
  * `MomoServerSessionForm.validatedBaseURL()`).
  *

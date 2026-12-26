@@ -209,7 +209,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.empty": [
     {
       "type": 0,
-      "value": "目前没有可管理的代理。"
+      "value": "目前没有可管理的代理"
     }
   ],
   "memoryGrants.screen.emptyDetail": [

@@ -17,7 +17,7 @@ export const catalog: MessageCatalog = {
   "activity.empty.allHeadline": [
     {
       "type": 0,
-      "value": "No agent activity yet."
+      "value": "No agent activity yet"
     }
   ],
   "activity.empty.approvalsDetail": [
@@ -29,7 +29,7 @@ export const catalog: MessageCatalog = {
   "activity.empty.approvalsHeadline": [
     {
       "type": 0,
-      "value": "No approval history yet."
+      "value": "No approval history yet"
     }
   ],
   "activity.empty.doneDetail": [
@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "activity.empty.doneHeadline": [
     {
       "type": 0,
-      "value": "No completed work yet."
+      "value": "No completed work yet"
     }
   ],
   "activity.empty.mineDetail": [
@@ -53,13 +53,31 @@ export const catalog: MessageCatalog = {
   "activity.empty.mineHeadline": [
     {
       "type": 0,
-      "value": "No activity from agents you manage yet."
+      "value": "No activity from agents you manage yet"
     }
   ],
   "activity.header.title": [
     {
       "type": 0,
       "value": "Activity"
+    }
+  ],
+  "activity.workJobs.answeredInChannel": [
+    {
+      "type": 0,
+      "value": "Answered in the channel"
+    }
+  ],
+  "activity.workJobs.answeredInDm": [
+    {
+      "type": 0,
+      "value": "Answered in the chat"
+    }
+  ],
+  "activity.workJobs.openAnswer": [
+    {
+      "type": 0,
+      "value": "See the answer"
     }
   ]
 };

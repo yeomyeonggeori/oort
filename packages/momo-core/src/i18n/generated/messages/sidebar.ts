@@ -106,7 +106,7 @@ export const messageKeys = [
   "sidebar.now.phoneWorkTitle",
   "sidebar.now.progressAccessible",
   "sidebar.now.queued",
-  "sidebar.now.queuedPosition",
+  "sidebar.now.queuedAhead",
   "sidebar.now.stale",
   "sidebar.now.stepNotStarted",
   "sidebar.now.stepResponding",
@@ -348,8 +348,8 @@ export const argumentSpecs = {
     "step": "string"
   },
   "sidebar.now.queued": {},
-  "sidebar.now.queuedPosition": {
-    "position": "number"
+  "sidebar.now.queuedAhead": {
+    "count": "number"
   },
   "sidebar.now.stale": {},
   "sidebar.now.stepNotStarted": {},
@@ -637,7 +637,7 @@ export interface MessageArgs {
   "sidebar.now.phoneWorkTitle": Record<string, never>;
   "sidebar.now.progressAccessible": { status: string; step: string };
   "sidebar.now.queued": Record<string, never>;
-  "sidebar.now.queuedPosition": { position: number };
+  "sidebar.now.queuedAhead": { count: number };
   "sidebar.now.stale": Record<string, never>;
   "sidebar.now.stepNotStarted": Record<string, never>;
   "sidebar.now.stepResponding": Record<string, never>;

@@ -403,6 +403,13 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 승격마다 한 번([#8126](https://github.com/yeomyeonggeori/oort/issues/8126)) 그 판에 새로 생긴 것을 여기 적고, 같은 일을 하던 것은 합친다.
 
+### v0.1.53
+
+| 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
+|---|---|---|---|
+| `QrCode` | 웹 `design/ui/qr-code.tsx` | QR 하나. 기기 연결 카드 둘과 초대 카드가 같은 그리기를 쓴다. 화면이 설 때 따로 받는다(첫 묶음에 싣지 않는다) | 폰은 `features/invite/InviteQrCode.tsx`: 어두운 테마에서도 종이는 밝고, 앱을 떠나는 동안에는 그리지 않는다 |
+| 초대 카드의 미리보기 · `--spacing-invite-card` | 웹 `features/settings/InviteCardPreview.tsx`, 폰 `features/invite/InviteCardPreview.tsx` | 받는 사람이 메신저에서 볼 카드를 보내기 전에 그대로 보여 준다. 그림과 말은 서버가 보내는 것과 같다(코어 `inviteCardPreview`) | 대화 안 링크 카드(`LinkCard`)는 받은 글에 서는 것이고 누르면 열린다. 이것은 누르지 않는다 |
+
 ### v0.1.52
 
 값과 규칙이 다른 문서에 있는 것은 그곳을 가리키기만 한다.
@@ -411,7 +418,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 |---|---|---|---|
 | 떠 있는 유리 머리 · 입력칸 | 웹 `tokens.css`의 `channel-head*` · `composer-card` · `talk-*`, `features/chat/ComposerCard.tsx` | 대화가 머리와 입력칸 뒤로 지나간다. 규격은 README §2.9 · §2.18 | 재료는 `glass-clear` 하나다. 입력칸은 글을 쓰는 면이라 더 짙다(76% · 흐림 18). 폰 폭(600 아래)은 띠 그대로다 |
 | `AppearanceSuggestCard` · 「되돌리기」 줄 | 웹 `features/chat/AppearanceSuggestCard.tsx`, `suggest-fold*` | 에이전트가 권한 모양을 그 자리에서 입어 보고 적용한다. 적용하면 한 줄(표시 16 · 「○○을 쓰고 있어요」 · 되돌리기)로 접힌다 | 단추 두 자리는 상태가 바뀌어도 같은 자리다: 조용한 쪽 왼쪽, 주 단추 오른쪽 끝. 접히지 않는 제안은 `SettingsOpenCard` 가족 |
-| `AskRow` · `WorkArrivalRow` | 웹 `features/projects/Decisions.tsx` · `features/inbox/WorkArrivalRow.tsx`, 폰 `features/inbox/WorkConfirmRow.tsx` · `WorkArrivalRow.tsx` | 「결정 대기」의 한 줄: 확인할 차례 · 나에게 온 업무 | 얼굴 28 · 이름 15 굵기 650 · 말 13 · 꼬리표 오른쪽 위 · 단추 오른쪽 아래. 얼굴은 화면마다 다르다. 인박스 = 업무를 나에게 넘긴 쪽(온 업무는 맡기거나 되돌린 사람, 확인은 옮긴 사람이나 보고한 에이전트, 코어 `handedBy`). 업무 첫 화면 = 담당과 에이전트(쪽지를 넘긴 쪽, 없으면 지금 하는 쪽). 인박스의 얼굴은 읽는 동안 자리만 비워 두고 답한 뒤에도 남는다. 끝내 누군지 모를 때만 자리 없이 왼쪽 끝에서 시작한다. 폰의 확인 줄은 얼굴 대신 업무 타일이고 단추 둘이 글 아래 왼쪽에 선다(확정 시안) |
+| `AskRow` · `WorkArrivalRow` | 웹 `features/projects/Decisions.tsx` · `features/inbox/WorkArrivalRow.tsx`, 폰 `features/inbox/WorkConfirmRow.tsx` · `WorkArrivalRow.tsx` | 「처리할 일」의 한 줄: 확인할 차례 · 나에게 온 업무 | 얼굴 28 · 이름 15 굵기 650 · 말 13 · 꼬리표 오른쪽 위 · 단추 오른쪽 아래. 얼굴은 화면마다 다르다. 인박스 = 업무를 나에게 넘긴 쪽(온 업무는 맡기거나 되돌린 사람, 확인은 옮긴 사람이나 보고한 에이전트, 코어 `handedBy`). 업무 첫 화면 = 담당과 에이전트(쪽지를 넘긴 쪽, 없으면 지금 하는 쪽). 인박스의 얼굴은 읽는 동안 자리만 비워 두고 답한 뒤에도 남는다. 끝내 누군지 모를 때만 자리 없이 왼쪽 끝에서 시작한다. 폰의 확인 줄은 얼굴 대신 업무 타일이고 단추 둘이 글 아래 왼쪽에 선다(확정 시안) |
 | 인박스의 들어온 에이전트 줄 | 웹 `features/inbox/MailboxList.tsx`(`ArrivalRow`) | 초대를 받고 들어온 에이전트. 메시지 줄과 같은 줄이고, 누르면 옆 칸이 아니라 그 채널로 간다 | 메시지가 아니라서 읽음 메뉴가 없다 |
 | 화면 위 띠 | 웹 `features/hostedAgents/InviteReuseBand.tsx` = `InlineBanner`(`bar`) | 답하기 전에는 사라지지 않는 한 줄. 어느 화면 위에나 선다 | 단추가 있는 `InlineBanner`는 아이콘 · 글의 첫 줄 · 단추(32)의 가운데가 한 줄이고, 단추는 어느 바탕에서나 보조 단추 그대로다. 로그인 화면의 안내 줄만 그 화면의 단추(`onboarding-action-sm`)를 쓴다. 카드 안의 안내는 `variant="band"` |
 | `ToolReport` | 웹 `features/workItems/ToolReport.tsx` | 「지금」 상자 안, 내 도구가 남긴 한 줄. 시각 · 앞서 남긴 줄 · 지우기는 쓴 본인에게만 | 단계를 넘기며 남긴 글은 「단계 기록」(`WorkDetail`) |
@@ -500,7 +507,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 주 | `PrimaryButton` | 잉크 `primary` | `onPrimary` | 화면의 주 행동 하나. 신호색(`accent`) · 커스텀 강조색은 칠하지 않는다(ADR-0189 D3) |
 | 보조 | `OutlineButton` | `controlLook` 면 + 1px 테두리(웹 `--control-fill` · `--control-line`과 같은 수, core `CONTROL_LOOK`). 카드 · 바닥 · 시트 어디서나 한 모양 | `text` | 주 행동 곁의 다른 길. 목록 줄의 「참여 · 참여 중」은 보조 · 작게 |
 | 조용한 | `QuietButton` | 없음 | `text` | 막대 끝의 「뒤로」 · 「취소」 · 언어 칩. 막대 끝에서는 `flush` |
-| 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「멈추기」 · 「거부 보내기」) |
+| 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「그만하기」 · 「거부 보내기」) |
 
 | 치수 | 기본 | 작게 | 이름 |
 |---|---|---|---|

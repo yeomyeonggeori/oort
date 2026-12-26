@@ -177,7 +177,7 @@ const historyReady = (host: HTMLElement, id = "memory-detail-event") => () => by
 
 // #7193: the timeline copy moved from core constants to keys; the Korean is the old constants' text.
 const CLEANUP_NOTE = "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요.";
-const TIMELINE_EMPTY_HEADLINE = "아직 결정 기억이 없어요.";
+const TIMELINE_EMPTY_HEADLINE = "아직 결정 기억이 없어요";
 const TIMELINE_LINKS_ERROR = "일부 결정의 변경 기록을 불러오지 못했어요.";
 const TIMELINE_LOAD_ERROR = "결정 타임라인을 불러오지 못했어요.";
 
@@ -354,7 +354,7 @@ describe("English decision timeline (#7193)", () => {
   });
 
   it.each([
-    ["empty", () => listMemoryItems.mockResolvedValue({ items: [] }), "memory-timeline-empty", "No decision memories yet."],
+    ["empty", () => listMemoryItems.mockResolvedValue({ items: [] }), "memory-timeline-empty", "No decision memories yet"],
     ["failed", () => listMemoryItems.mockRejectedValue(new ApiError(500, "x")), "memory-timeline-error", "Couldn’t load the decision timeline."],
     ["absent", () => listMemoryItems.mockRejectedValue(new ApiError(404, "x")), "memory-timeline-error", "This server doesn’t support team memory yet."],
     ["links error", () => getMemoryItemEvents.mockRejectedValue(new ApiError(500, "x")), "memory-timeline-links-error", "Couldn’t load the change history for some decisions."],

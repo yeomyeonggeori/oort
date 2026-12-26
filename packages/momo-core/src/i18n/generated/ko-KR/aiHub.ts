@@ -77,7 +77,7 @@ export const catalog: MessageCatalog = {
   "aiHub.accounts.myAgentsEmpty": [
     {
       "type": 0,
-      "value": "아직 만든 에이전트가 없어요."
+      "value": "아직 만든 에이전트가 없어요"
     }
   ],
   "aiHub.accounts.myAgentsFailed": [
@@ -179,7 +179,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.empty": [
     {
       "type": 0,
-      "value": "아직 에이전트가 없어요."
+      "value": "아직 에이전트가 없어요"
     }
   ],
   "aiHub.agents.emptyCanCreate": [
@@ -319,7 +319,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.sectionEmpty": [
     {
       "type": 0,
-      "value": "이 갈래에는 아직 에이전트가 없어요."
+      "value": "이 갈래에는 아직 에이전트가 없어요"
     }
   ],
   "aiHub.agents.sectionExternal": [
@@ -1318,7 +1318,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "아직 활동 중인 에이전트가 없어요."
+      "value": "아직 활동 중인 에이전트가 없어요"
     }
   ],
   "aiHub.hero.openDm": [

@@ -197,6 +197,13 @@ function TeamAgentCard({
                 {t('hostedAgents.quickAdd.permZeroExtraGrants')}
               </Sentence>
             ) : null}
+            {perm.explainable && safeToApprove && authModeRef && perm.readGrantId !== null ? (
+              <Text
+                style={styles.metaLine}
+                testID={`quick-add-read-grant-id-${candidate.handle}`}>
+                {t('hostedAgents.quickAdd.permReadGrantId', {grantId: perm.readGrantId})}
+              </Text>
+            ) : null}
             <Sentence
               style={styles.metaLine}
               testID={`quick-add-team-memory-${candidate.handle}`}>

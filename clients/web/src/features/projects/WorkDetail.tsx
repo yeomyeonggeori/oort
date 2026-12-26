@@ -469,8 +469,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
           </>
         ) : (
           <>
-            {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. */}
-            {takes && state === "ready" ? mineOnly : <section>
+            {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. 되돌아온 업무는 위의 까닭이 지금이다(#8126). */}
+            {(takes || sentBack !== null) && state === "ready" ? mineOnly : <section>
               <h3 className="work-section-name">{formatMessage("workItems.project.now")}</h3>
               <div className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span>
                 <Release key={item.number} item={owned} ctx={ctx} panel={box} may={releasable} />

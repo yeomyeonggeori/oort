@@ -8,5 +8,7 @@
   "appRuns.setting.title": "앱이 꺼진 횟수 보내기",
   "appRuns.setting.on": "글이나 이름은 보내지 않아요",
   "appRuns.setting.off": "이미 보낸 것은 누구 것인지 몰라 지울 수 없어요",
-  "appRuns.setting.notTaken": "이 서버는 받지 않아요"
+  "appRuns.setting.notTaken": "이 서버는 받지 않아요",
+  "appRuns.setting.offFailed": "끄지 못했어요. 다시 눌러 주세요.",
+  "appRuns.setting.onFailed": "켜지 못했어요. 다시 눌러 주세요."
 }

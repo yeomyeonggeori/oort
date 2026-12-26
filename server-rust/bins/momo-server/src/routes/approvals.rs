@@ -1104,7 +1104,8 @@ async fn settle_link_then_decide_in_tx(
     if let Some(message_id) = settled.request_message_id {
         momo_db::sqlx::query(
             "UPDATE message SET props = jsonb_set(COALESCE(props, '{}'::jsonb), '{action,expression}', $3, true) \
-              WHERE workspace_id = $1 AND id = $2 AND props #> '{action}' IS NOT NULL",
+              WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+                AND props #> '{action}' IS NOT NULL",
         )
         .bind(parts.workspace_id)
         .bind(message_id)
@@ -6042,7 +6043,9 @@ pub(crate) fn is_url_safe_code_byte(byte: u8) -> bool {
 ///
 /// `None` only when both fail, which needs an HTTP/1.1 request with no usable
 /// `Host` at all. The executor answers that with a refusal rather than a link.
-fn invite_link_origin(settings: &T3Settings, headers: &HeaderMap) -> Option<String> {
+/// The page that link opens asks the same question (ADR-0243 D1), and does without
+/// its picture's address.
+pub(crate) fn invite_link_origin(settings: &T3Settings, headers: &HeaderMap) -> Option<String> {
     if let Some(configured) = settings.ready_public_base_url() {
         return Some(configured);
     }

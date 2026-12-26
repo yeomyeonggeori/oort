@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "Todavía no hay agentes conectados."
+      "value": "Todavía no hay agentes conectados"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "Aún no hay ninguna suscripción conectada."
+      "value": "Aún no hay ninguna suscripción conectada"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1443,7 +1443,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "Elige una fuente instalada en este dispositivo para usarla en la app. La app no descarga fuentes y usa la fuente del sistema si la elegida no está disponible en este dispositivo."
+      "value": "Elige una fuente instalada en este dispositivo para usarla en la app. La app usa la fuente del sistema si la elegida no está disponible en este dispositivo."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -3021,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "Todavía no se creó ninguna conexión en este espacio de trabajo."
+      "value": "Todavía no se creó ninguna conexión en este espacio de trabajo"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "Todavía no creaste ninguna conexión."
+      "value": "Todavía no creaste ninguna conexión"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3831,7 +3831,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay webhooks salientes."
+      "value": "Aún no hay webhooks salientes"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -4049,7 +4049,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron fuentes instaladas."
+      "value": "No se encontraron fuentes instaladas"
     }
   ],
   "settings.font.listError": [
@@ -4158,7 +4158,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "No hay fuentes que coincidan."
+      "value": "No hay fuentes que coincidan"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4212,7 +4212,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "Se usa para bloques de código, comandos y columnas numéricas. Por defecto usa la fuente monoespaciada del sistema."
+      "value": "Se usa para bloques de código, comandos, columnas numéricas y terminales. Por defecto usa la fuente monoespaciada del sistema, y D2Coding en las terminales."
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4359,6 +4359,310 @@ export const catalog: MessageCatalog = {
       "value": "No se puede usar el fondo de vidrio mientras el fondo de pantalla está activado. Desactívalo para volver a activarlo."
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "Solo una persona · Entra como administrador · No la envíes por correo"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "Una invitación de administrador es para una sola persona."
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Solo los propietarios del espacio de trabajo pueden crear invitaciones de administrador."
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "Una invitación de administrador dura 7 días como máximo."
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "Una persona puede unirse en un plazo de 7 días."
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "enero"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "febrero"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "marzo"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "abril"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "mayo"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "junio"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "julio"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "agosto"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "septiembre"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "octubre"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "noviembre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "diciembre"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "De "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": ". Para "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": ", hasta el "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 persona"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " personas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "Recibiste una invitación."
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "Te invitamos a "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "Copiar invitación"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "Copiado"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "Una invitación dura 30 días como máximo."
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Solo 1 persona"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hasta "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " personas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · Hasta el "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "Esta dirección solo se abre en la misma computadora o red."
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "Tarjeta que verá quien la reciba"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "Código QR de la invitación"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "Cualquiera que tenga este código QR puede unirse"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4369,6 +4673,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lee y escribe en los canales."
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "Escanea con la cámara del teléfono"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "Enviar por correo"
     }
   ],
   "settings.macHost.adaptersLabel": [
@@ -4957,7 +5273,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "Aún no hay temas guardados."
+      "value": "Aún no hay temas guardados"
     }
   ],
   "settings.myTheme.full": [
@@ -5520,6 +5836,18 @@ export const catalog: MessageCatalog = {
       "value": "Mis reglas de notificación"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Trabajo terminado"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Te avisa cuando un trabajo que iniciaste termina después de más de un minuto. No llega mientras lo estás viendo."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5680,6 +6008,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "URL de emisión de tokens"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "Acerca de"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Cuenta"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Configuración de administrador"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Siempre activas"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Foto de perfil (atenuada)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Foto de perfil"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Cerrar configuración"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Conexión"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "Mira si este teléfono puede dar instrucciones a los agentes, y su huella digital."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Abre la pantalla para elegir hasta cuándo dura No molestar."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Registro de conexión copiado"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Toca para elegir hasta cuándo pausar las notificaciones."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Abre la pantalla para elegir hasta cuándo se pausan las notificaciones."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Elige un emoji, un texto corto y cuándo se borra."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Tema, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Elige el modo, el tema y el color de acento."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "Se aplica solo a este dispositivo. El tema del escritorio y de la web se elige aparte."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Mantén presionado para copiar el registro de conexión."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Vista"
     }
   ],
   "settings.quota.description": [
@@ -6019,7 +6471,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Todavía no hay nada guardado."
+      "value": "Todavía no hay nada guardado"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6262,13 +6714,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "El equipo todavía no tiene claves compartidas."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Solo lo ven los propietarios y administradores."
+      "value": "El equipo todavía no tiene claves compartidas"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7853,7 +8299,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay hosts registrados."
+      "value": "Aún no hay hosts registrados"
     }
   ],
   "settings.workHost.hostIdTail": [

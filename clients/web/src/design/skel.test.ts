@@ -180,13 +180,13 @@ function callSiteChildren(site: CallSite) {
   }
   if (site === "drafts") {
     return createElement(EmptyInvite, {
-      headline: "아직 초안이 없어요.",
+      headline: "아직 초안이 없어요",
       detail: "쓰다 만 글은 자동으로 저장돼요.",
       testId: "drafts-empty",
     });
   }
   return createElement(EmptyInvite, {
-    headline: "에이전트 활동이 아직 없어요.",
+    headline: "에이전트 활동이 아직 없어요",
     detail:
       "에이전트가 실행 승인을 요청하거나 작업을 마치면 한 줄씩 쌓여요. 담당자도 함께 표시돼요.",
     testId: "activity-empty",

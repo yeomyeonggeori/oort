@@ -939,10 +939,23 @@ export const messageKeys = [
   "settings.glass.unusable",
   "settings.glass.valueText",
   "settings.glass.wallpaper",
+  "settings.invite.adminLimit",
+  "settings.invite.adminOnePerson",
+  "settings.invite.adminOwnerOnly",
+  "settings.invite.adminSevenDays",
+  "settings.invite.adminTerms",
+  "settings.invite.cardDay",
+  "settings.invite.cardFrom",
+  "settings.invite.cardPeople",
+  "settings.invite.cardShort",
+  "settings.invite.cardShortAny",
+  "settings.invite.cardTitle",
   "settings.invite.copyCard",
   "settings.invite.copyCardDone",
   "settings.invite.copyDeepLink",
   "settings.invite.copyDeepLinkDone",
+  "settings.invite.copyInvite",
+  "settings.invite.copyInviteDone",
   "settings.invite.createLabel",
   "settings.invite.deepLink",
   "settings.invite.description",
@@ -953,24 +966,32 @@ export const messageKeys = [
   "settings.invite.expiryDays",
   "settings.invite.expiryDetail",
   "settings.invite.expiryLegend",
+  "settings.invite.expiryTooFar",
   "settings.invite.guestInvitesPaused",
   "settings.invite.inviteCode",
   "settings.invite.issuedHelp",
   "settings.invite.issuedLead",
   "settings.invite.issuedTitle",
   "settings.invite.issueFailed",
+  "settings.invite.limit",
   "settings.invite.listDescription",
   "settings.invite.listTitle",
   "settings.invite.maxUsesHint",
   "settings.invite.maxUsesInvalid",
   "settings.invite.maxUsesLabel",
+  "settings.invite.nearbyOnly",
   "settings.invite.newTitle",
   "settings.invite.openMailDraft",
   "settings.invite.operatorContact",
   "settings.invite.operatorOnly",
+  "settings.invite.previewLabel",
+  "settings.invite.qrLabel",
+  "settings.invite.qrOpen",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
   "settings.invite.roleLegend",
+  "settings.invite.scanHint",
+  "settings.invite.sendMail",
   "settings.invite.serverAddress",
   "settings.invite.until",
   "settings.invite.usedCount",
@@ -1180,6 +1201,8 @@ export const messageKeys = [
   "settings.notifRules.pauseSaveFailed",
   "settings.notifRules.saveFailed",
   "settings.notifRules.title",
+  "settings.notifRules.workComplete",
+  "settings.notifRules.workCompleteDetail",
   "settings.oauthGrant.absent",
   "settings.oauthGrant.accessToken",
   "settings.oauthGrant.accessTokenExpired",
@@ -1205,6 +1228,26 @@ export const messageKeys = [
   "settings.oauthGrant.refreshToken",
   "settings.oauthGrant.refreshTokenRead",
   "settings.oauthGrant.tokenEndpoint",
+  "settings.phonePage.about",
+  "settings.phonePage.account",
+  "settings.phonePage.admin",
+  "settings.phonePage.always",
+  "settings.phonePage.avatarBlurred",
+  "settings.phonePage.avatarTitle",
+  "settings.phonePage.close",
+  "settings.phonePage.connection",
+  "settings.phonePage.deviceKeyHint",
+  "settings.phonePage.dndUntilHint",
+  "settings.phonePage.logCopied",
+  "settings.phonePage.pauseHint",
+  "settings.phonePage.pauseUntilHint",
+  "settings.phonePage.statusHint",
+  "settings.phonePage.statusNone",
+  "settings.phonePage.themeAria",
+  "settings.phonePage.themeHint",
+  "settings.phonePage.themeNote",
+  "settings.phonePage.versionHint",
+  "settings.phonePage.view",
   "settings.profile.accountDescription",
   "settings.profile.accountTitle",
   "settings.profile.description",
@@ -1292,7 +1335,6 @@ export const messageKeys = [
   "settings.security.statusRevoked",
   "settings.security.teamKeyRoleBackup",
   "settings.security.teamVaultEmpty",
-  "settings.security.teamVaultNote",
   "settings.security.teamVaultTitle",
   "settings.security.unavailable",
   "settings.security.useBackup",
@@ -2945,10 +2987,34 @@ export const argumentSpecs = {
     "percent": "string"
   },
   "settings.glass.wallpaper": {},
+  "settings.invite.adminLimit": {},
+  "settings.invite.adminOnePerson": {},
+  "settings.invite.adminOwnerOnly": {},
+  "settings.invite.adminSevenDays": {},
+  "settings.invite.adminTerms": {},
+  "settings.invite.cardDay": {
+    "day": "string",
+    "month": "string"
+  },
+  "settings.invite.cardFrom": {
+    "day": "string",
+    "maker": "string",
+    "people": "string"
+  },
+  "settings.invite.cardPeople": {
+    "count": "number"
+  },
+  "settings.invite.cardShort": {},
+  "settings.invite.cardShortAny": {},
+  "settings.invite.cardTitle": {
+    "workspace": "string"
+  },
   "settings.invite.copyCard": {},
   "settings.invite.copyCardDone": {},
   "settings.invite.copyDeepLink": {},
   "settings.invite.copyDeepLinkDone": {},
+  "settings.invite.copyInvite": {},
+  "settings.invite.copyInviteDone": {},
   "settings.invite.createLabel": {},
   "settings.invite.deepLink": {},
   "settings.invite.description": {},
@@ -2966,24 +3032,35 @@ export const argumentSpecs = {
     "date": "string"
   },
   "settings.invite.expiryLegend": {},
+  "settings.invite.expiryTooFar": {},
   "settings.invite.guestInvitesPaused": {},
   "settings.invite.inviteCode": {},
   "settings.invite.issuedHelp": {},
   "settings.invite.issuedLead": {},
   "settings.invite.issuedTitle": {},
   "settings.invite.issueFailed": {},
+  "settings.invite.limit": {
+    "count": "number",
+    "day": "string"
+  },
   "settings.invite.listDescription": {},
   "settings.invite.listTitle": {},
   "settings.invite.maxUsesHint": {},
   "settings.invite.maxUsesInvalid": {},
   "settings.invite.maxUsesLabel": {},
+  "settings.invite.nearbyOnly": {},
   "settings.invite.newTitle": {},
   "settings.invite.openMailDraft": {},
   "settings.invite.operatorContact": {},
   "settings.invite.operatorOnly": {},
+  "settings.invite.previewLabel": {},
+  "settings.invite.qrLabel": {},
+  "settings.invite.qrOpen": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
   "settings.invite.roleLegend": {},
+  "settings.invite.scanHint": {},
+  "settings.invite.sendMail": {},
   "settings.invite.serverAddress": {},
   "settings.invite.until": {
     "date": "string"
@@ -3239,6 +3316,8 @@ export const argumentSpecs = {
   "settings.notifRules.pauseSaveFailed": {},
   "settings.notifRules.saveFailed": {},
   "settings.notifRules.title": {},
+  "settings.notifRules.workComplete": {},
+  "settings.notifRules.workCompleteDetail": {},
   "settings.oauthGrant.absent": {},
   "settings.oauthGrant.accessToken": {},
   "settings.oauthGrant.accessTokenExpired": {
@@ -3268,6 +3347,28 @@ export const argumentSpecs = {
   "settings.oauthGrant.refreshToken": {},
   "settings.oauthGrant.refreshTokenRead": {},
   "settings.oauthGrant.tokenEndpoint": {},
+  "settings.phonePage.about": {},
+  "settings.phonePage.account": {},
+  "settings.phonePage.admin": {},
+  "settings.phonePage.always": {},
+  "settings.phonePage.avatarBlurred": {},
+  "settings.phonePage.avatarTitle": {},
+  "settings.phonePage.close": {},
+  "settings.phonePage.connection": {},
+  "settings.phonePage.deviceKeyHint": {},
+  "settings.phonePage.dndUntilHint": {},
+  "settings.phonePage.logCopied": {},
+  "settings.phonePage.pauseHint": {},
+  "settings.phonePage.pauseUntilHint": {},
+  "settings.phonePage.statusHint": {},
+  "settings.phonePage.statusNone": {},
+  "settings.phonePage.themeAria": {
+    "value": "string"
+  },
+  "settings.phonePage.themeHint": {},
+  "settings.phonePage.themeNote": {},
+  "settings.phonePage.versionHint": {},
+  "settings.phonePage.view": {},
   "settings.profile.accountDescription": {},
   "settings.profile.accountTitle": {},
   "settings.profile.description": {},
@@ -3386,7 +3487,6 @@ export const argumentSpecs = {
   "settings.security.statusRevoked": {},
   "settings.security.teamKeyRoleBackup": {},
   "settings.security.teamVaultEmpty": {},
-  "settings.security.teamVaultNote": {},
   "settings.security.teamVaultTitle": {},
   "settings.security.unavailable": {},
   "settings.security.useBackup": {},
@@ -4973,10 +5073,23 @@ export interface MessageArgs {
   "settings.glass.unusable": Record<string, never>;
   "settings.glass.valueText": { percent: string };
   "settings.glass.wallpaper": Record<string, never>;
+  "settings.invite.adminLimit": Record<string, never>;
+  "settings.invite.adminOnePerson": Record<string, never>;
+  "settings.invite.adminOwnerOnly": Record<string, never>;
+  "settings.invite.adminSevenDays": Record<string, never>;
+  "settings.invite.adminTerms": Record<string, never>;
+  "settings.invite.cardDay": { day: string; month: string };
+  "settings.invite.cardFrom": { day: string; maker: string; people: string };
+  "settings.invite.cardPeople": { count: number };
+  "settings.invite.cardShort": Record<string, never>;
+  "settings.invite.cardShortAny": Record<string, never>;
+  "settings.invite.cardTitle": { workspace: string };
   "settings.invite.copyCard": Record<string, never>;
   "settings.invite.copyCardDone": Record<string, never>;
   "settings.invite.copyDeepLink": Record<string, never>;
   "settings.invite.copyDeepLinkDone": Record<string, never>;
+  "settings.invite.copyInvite": Record<string, never>;
+  "settings.invite.copyInviteDone": Record<string, never>;
   "settings.invite.createLabel": Record<string, never>;
   "settings.invite.deepLink": Record<string, never>;
   "settings.invite.description": Record<string, never>;
@@ -4987,24 +5100,32 @@ export interface MessageArgs {
   "settings.invite.expiryDays": { days: number };
   "settings.invite.expiryDetail": { date: string };
   "settings.invite.expiryLegend": Record<string, never>;
+  "settings.invite.expiryTooFar": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
   "settings.invite.inviteCode": Record<string, never>;
   "settings.invite.issuedHelp": Record<string, never>;
   "settings.invite.issuedLead": Record<string, never>;
   "settings.invite.issuedTitle": Record<string, never>;
   "settings.invite.issueFailed": Record<string, never>;
+  "settings.invite.limit": { count: number; day: string };
   "settings.invite.listDescription": Record<string, never>;
   "settings.invite.listTitle": Record<string, never>;
   "settings.invite.maxUsesHint": Record<string, never>;
   "settings.invite.maxUsesInvalid": Record<string, never>;
   "settings.invite.maxUsesLabel": Record<string, never>;
+  "settings.invite.nearbyOnly": Record<string, never>;
   "settings.invite.newTitle": Record<string, never>;
   "settings.invite.openMailDraft": Record<string, never>;
   "settings.invite.operatorContact": Record<string, never>;
   "settings.invite.operatorOnly": Record<string, never>;
+  "settings.invite.previewLabel": Record<string, never>;
+  "settings.invite.qrLabel": Record<string, never>;
+  "settings.invite.qrOpen": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
   "settings.invite.roleLegend": Record<string, never>;
+  "settings.invite.scanHint": Record<string, never>;
+  "settings.invite.sendMail": Record<string, never>;
   "settings.invite.serverAddress": Record<string, never>;
   "settings.invite.until": { date: string };
   "settings.invite.usedCount": { max: number; used: number };
@@ -5214,6 +5335,8 @@ export interface MessageArgs {
   "settings.notifRules.pauseSaveFailed": Record<string, never>;
   "settings.notifRules.saveFailed": Record<string, never>;
   "settings.notifRules.title": Record<string, never>;
+  "settings.notifRules.workComplete": Record<string, never>;
+  "settings.notifRules.workCompleteDetail": Record<string, never>;
   "settings.oauthGrant.absent": Record<string, never>;
   "settings.oauthGrant.accessToken": Record<string, never>;
   "settings.oauthGrant.accessTokenExpired": { time: string };
@@ -5239,6 +5362,26 @@ export interface MessageArgs {
   "settings.oauthGrant.refreshToken": Record<string, never>;
   "settings.oauthGrant.refreshTokenRead": Record<string, never>;
   "settings.oauthGrant.tokenEndpoint": Record<string, never>;
+  "settings.phonePage.about": Record<string, never>;
+  "settings.phonePage.account": Record<string, never>;
+  "settings.phonePage.admin": Record<string, never>;
+  "settings.phonePage.always": Record<string, never>;
+  "settings.phonePage.avatarBlurred": Record<string, never>;
+  "settings.phonePage.avatarTitle": Record<string, never>;
+  "settings.phonePage.close": Record<string, never>;
+  "settings.phonePage.connection": Record<string, never>;
+  "settings.phonePage.deviceKeyHint": Record<string, never>;
+  "settings.phonePage.dndUntilHint": Record<string, never>;
+  "settings.phonePage.logCopied": Record<string, never>;
+  "settings.phonePage.pauseHint": Record<string, never>;
+  "settings.phonePage.pauseUntilHint": Record<string, never>;
+  "settings.phonePage.statusHint": Record<string, never>;
+  "settings.phonePage.statusNone": Record<string, never>;
+  "settings.phonePage.themeAria": { value: string };
+  "settings.phonePage.themeHint": Record<string, never>;
+  "settings.phonePage.themeNote": Record<string, never>;
+  "settings.phonePage.versionHint": Record<string, never>;
+  "settings.phonePage.view": Record<string, never>;
   "settings.profile.accountDescription": Record<string, never>;
   "settings.profile.accountTitle": Record<string, never>;
   "settings.profile.description": Record<string, never>;
@@ -5326,7 +5469,6 @@ export interface MessageArgs {
   "settings.security.statusRevoked": Record<string, never>;
   "settings.security.teamKeyRoleBackup": Record<string, never>;
   "settings.security.teamVaultEmpty": Record<string, never>;
-  "settings.security.teamVaultNote": Record<string, never>;
   "settings.security.teamVaultTitle": Record<string, never>;
   "settings.security.unavailable": Record<string, never>;
   "settings.security.useBackup": Record<string, never>;

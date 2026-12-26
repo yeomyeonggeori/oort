@@ -316,7 +316,7 @@ describe("English missed-summary card (#7174)", () => {
 
   it.each<[string, () => void, string]>([
     ["ready", () => listMemoryDigests.mockResolvedValue(page({ digests: ascii, summarizedThroughSeq: 26 })), "Summarized 18 messages"],
-    ["empty", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 30 })), "There isn’t enough conversation to summarize yet."],
+    ["empty", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 30 })), "There isn’t enough conversation to summarize yet"],
     ["notYet", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 12 })), "The summary isn’t ready yet."],
     ["off", () => getMemorySettings.mockResolvedValue(settings({ me: { paused: true } })), "You paused memory, so summaries aren’t shown."],
     ["error", () => listMemoryDigests.mockRejectedValue(new ApiError(500, "boom")), "Couldn’t load the summary."],

@@ -375,7 +375,7 @@ test('빈·로딩·오류는 장을 결정할 수 없고 오류에서는 다시 
   await act(async () =>
     view.rerender(wrap(<DecisionStage {...view.props} loading={false} />)),
   );
-  expect(view.getByText('지금 살펴볼 결정이 없어요.')).toBeTruthy();
+  expect(view.getByText('지금 살펴볼 결정이 없어요')).toBeTruthy();
   expect(view.queryByTestId('decision-stage-approve')).toBeNull();
 });
 
@@ -988,7 +988,7 @@ test('한글 글자 훑기: 영수증·한 번만 보이는 값·완료·불러�
   expect(sweepHangulWord(failed.getByTestId('decision-stage')).checked).toBeGreaterThan(2);
   failed.unmount();
   const empty = await mount({entries: []});
-  expect(empty.getByText('지금 살펴볼 결정이 없어요.')).toBeTruthy();
+  expect(empty.getByText('지금 살펴볼 결정이 없어요')).toBeTruthy();
   expect(sweepHangulWord(empty.getByTestId('decision-stage')).missing).toEqual([]);
   expect(sweepHangulWord(empty.getByTestId('decision-stage')).checked).toBeGreaterThan(1);
 });

@@ -10,6 +10,7 @@ import { SESSION_STATUS_LABEL } from "./sessionList";
 import { TEAM_BOARD_COPY, stateChipLabel } from "./teamBoard";
 import {
   WORK_JOBS_COPY,
+  WORK_JOBS_FILTER_KEYS,
   inProgressCount,
   inProgressLabel,
   initialWorkFilter,
@@ -23,6 +24,7 @@ import {
   keepNeedsMeSlots,
   awaitingMeItem,
   rowNeedsMe,
+  workJobAnsweredKey,
   workJobResultHasControls,
   workJobResultKind,
   workJobStateLabel,
@@ -454,7 +456,7 @@ describe("fetchWorkJobs (ADR-0202 D4)", () => {
 
 describe("보기 전환 낱말 — 필터 라벨은 「내 작업」으로 통일한다", () => {
   it("작업 목록과 옛 팀 보드가 같은 낱말 「내 작업」을 쓴다 — 웹·데스크탑·폰이 이 상수를 읽는다", () => {
-    expect(WORK_JOBS_COPY.filterMine).toBe("내 작업");
+    expect(ko(WORK_JOBS_FILTER_KEYS.mine)).toBe("내 작업");
     expect(TEAM_BOARD_COPY.filterMine).toBe("내 작업");
   });
 });
@@ -579,6 +581,21 @@ describe("결과 칸의 종류 — 한 판정 (#5640 수리 1회차)", () => {
     expect(workJobResultKind(reported, false)).toBe("reported");
     expect(workJobResultKind(workJobRow(row(wireRun({ phase: "running", pr: { url: prUrl } })), NOW), false)).toBe("pr");
     expect(workJobResultKind(workJobRow(row(wireRun({ phase: "running" })), NOW), false)).toBe("none");
+  });
+
+  it("끝난 run이 대화에 글을 남겼으면 「채널에 답했어요」다 — 도는 중의 글 · 옛 서버 · 보고나 PR이 있는 줄은 아니다 (#8126)", () => {
+    const answered = (over: Record<string, unknown>) =>
+      workJobRow(row(wireRun({ phase: "succeeded", status: "done", state: "done", resultMessageId: "m-1", ...over })), NOW);
+    const plain = answered({});
+    expect(plain.answerMessageId).toBe("m-1");
+    expect(workJobResultKind(plain, false)).toBe("answered");
+    expect(workJobResultHasControls(plain, "answered", false)).toBe(true);
+    expect(ko(workJobAnsweredKey(plain))).toBe("채널에 답했어요");
+    expect(ko(workJobAnsweredKey(answered({ homeChannel: { id: "d-1", name: null } })))).toBe("대화에 답했어요");
+    expect(workJobResultKind(answered({ resultMessageId: undefined }), false)).toBe("none");
+    expect(workJobResultKind(answered({ phase: "running", status: "running", state: "running" }), false)).toBe("none");
+    expect(workJobResultKind(answered({ pr: { url: prUrl } }), false)).toBe("pr");
+    expect(workJobResultKind(answered({ agentReported: { resultKind: "pr_opened" } }), false)).toBe("reported");
   });
 
   it("결과 칸 아래층은 컨트롤이 있을 때만 선다 — 「열어서 답하기」는 데스크탑 앱에서만", () => {

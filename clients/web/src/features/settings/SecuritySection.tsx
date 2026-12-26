@@ -549,7 +549,6 @@ function TeamVaultCard({
   return (
     <SettingsSection
       title={formatMessage("settings.security.teamVaultTitle")}
-      description={formatMessage("settings.security.teamVaultNote")}
       action={
         <Button
           type="button"

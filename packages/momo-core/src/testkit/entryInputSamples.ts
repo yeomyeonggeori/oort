@@ -18,12 +18,19 @@ export type EntryClassifySample = [
 
 export const ENTRY_CLASSIFY_SAMPLES: readonly EntryClassifySample[] = [
   // --- 초대 링크
+  ["초대 주소 (/join?code=)", `https://team.example.com/join?code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
+  ["초대 글 두 줄 통째로", `아침상자에 초대해요\nhttps://team.example.com/join?code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
+  ["이름이 주소처럼 생긴 초대 글", `https://acme.example에 초대해요\nhttps://team.example.com/join?code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
+  ["말이 바로 붙은 초대 주소", `여기로요 https://team.example.com/join?code=${ENTRY_SAMPLE_CODE}로 들어와요`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
+  ["스킴 없이 온 초대 주소", `team.example.com:8443/join?code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com:8443", inviteCode: ENTRY_SAMPLE_CODE }],
+  // 웹 주소에서는 그 주소의 호스트가 곧 서버다. 붙어 온 server=는 읽지 않는다(ADR-0243 D1).
+  ["초대 주소에 붙어 온 server=", `https://team.example.com/join?code=${ENTRY_SAMPLE_CODE}&server=https%3A%2F%2Fother.example.com`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["oort:// 초대", `oort://join?server=https%3A%2F%2Fteam.example.com&code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["momo:// 옛 스킴 초대", `momo://join?code=${ENTRY_SAMPLE_CODE}&server=https%3A%2F%2Fteam.example.com`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["대문자 스킴 초대", `OORT://join?server=https%3A%2F%2Fteam.example.com&code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["https 웹 초대 (?code=)", `https://team.example.com/?code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["https 웹 초대 (해시 쿼리)", `https://team.example.com/#/?code=${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
-  ["https 웹 초대 (?join= 감싼 링크)", `https://team.example.com/?join=${encodeURIComponent(`oort://join?server=https%3A%2F%2Fother.example.com&code=${ENTRY_SAMPLE_CODE}`)}`, "invite", { serverUrl: "https://other.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
+  ["https 웹 초대 (?join= 감싼 링크)", `https://team.example.com/?join=${encodeURIComponent(`oort://join?server=https%3A%2F%2Fother.example.com&code=${ENTRY_SAMPLE_CODE}`)}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["초대 코드만", ENTRY_SAMPLE_CODE, "invite", { serverUrl: "", inviteCode: ENTRY_SAMPLE_CODE }],
   ["초대 카드 문단 통째로", `여명거리 워크스페이스에 초대해요.\n\n1. oort 앱을 설치하고 아래 링크를 열어요.\n   oort://join?server=https%3A%2F%2Fteam.example.com&code=${ENTRY_SAMPLE_CODE}\n\n2. 링크가 앱에서 열리지 않으면 직접 입력하세요.\n   서버 주소: https://team.example.com\n   초대 코드: ${ENTRY_SAMPLE_CODE}`, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
   ["꺾쇠·따옴표로 감싼 초대", `  "<oort://join?server=https%3A%2F%2Fteam.example.com&code=${ENTRY_SAMPLE_CODE}>"  `, "invite", { serverUrl: "https://team.example.com", inviteCode: ENTRY_SAMPLE_CODE }],
@@ -53,6 +60,9 @@ export const ENTRY_CLASSIFY_SAMPLES: readonly EntryClassifySample[] = [
   ["ftp 스킴", "ftp://team.example.com", "invalid"],
   ["기기 연결 링크", `oort://link?server=https%3A%2F%2Fteam.example.com&token=${ENTRY_SAMPLE_TOKEN}`, "invalid"],
   ["짧은 코드 모양", "Ab3-_x", "invalid"],
+  ["코드가 빠진 초대 주소", "https://team.example.com/join", "invalid"],
+  ["코드가 잘린 초대 주소", `https://team.example.com/join?code=${ENTRY_SAMPLE_CODE.slice(0, 9)}`, "invalid"],
+  ["사용자 이름으로 호스트를 속이는 주소", `https://team.example.com@other.example.com/join?code=${ENTRY_SAMPLE_CODE}`, "invalid"],
 ];
 
 export const ENTRY_GLUED_NEXT_INVITE = `https://next.example.com/?code=${ENTRY_SAMPLE_CODE}`;

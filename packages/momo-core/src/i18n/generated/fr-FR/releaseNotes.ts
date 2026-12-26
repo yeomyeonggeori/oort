@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "Aucune nouveauté à afficher pour le moment."
+      "value": "Aucune nouveauté à afficher pour le moment"
     }
   ],
   "releaseNotes.page.openHint": [

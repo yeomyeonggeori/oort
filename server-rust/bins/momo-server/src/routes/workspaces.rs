@@ -63,6 +63,7 @@ fn workspace_dto(
     subscription_agents_enabled: bool,
     agent_invites_enabled: bool,
     app_runs_enabled: bool,
+    operator_contact_url: Option<String>,
 ) -> WorkspaceDto {
     WorkspaceDto {
         id: workspace.id.to_string(),
@@ -87,6 +88,7 @@ fn workspace_dto(
         subscription_agents_enabled,
         agent_invites_enabled,
         app_runs_enabled,
+        operator_contact_url,
         default_appearance: workspace.default_appearance.clone(),
     }
 }
@@ -121,6 +123,7 @@ pub async fn get(
             state.agent_port.config.subscription_agents_enabled,
             state.agent_invites_open(),
             state.app_runs_enabled,
+            state.operator_contact_url.clone(),
         ),
     }))
 }
@@ -210,6 +213,7 @@ pub async fn rename(
             state.agent_port.config.subscription_agents_enabled,
             state.agent_invites_open(),
             state.app_runs_enabled,
+            state.operator_contact_url.clone(),
         ),
     }))
 }
@@ -564,6 +568,7 @@ mod tests {
                 false,
                 false,
                 false,
+                None,
             ),
         })
         .expect("serialize");
@@ -596,6 +601,11 @@ mod tests {
         assert_eq!(json["workspace"]["subscriptionAgentsEnabled"], false);
         // ADR-0238 증보 1 (#8174): off is said out loud too.
         assert_eq!(json["workspace"]["appRunsEnabled"], false);
+        // ADR-0241 D2 (#8175): a server without an address says nothing, and the app says that there is none.
+        assert!(
+            json["workspace"].get("operatorContactUrl").is_none(),
+            "{json}"
+        );
     }
 
     /// ADR-0238 증보 1 (#8174): an app may meet a server that is older than the field. The contract
@@ -651,6 +661,7 @@ mod tests {
             true,
             false,
             true,
+            Some("mailto:operator@example.com".into()),
         );
         let url = dto.avatar_url.as_deref().expect("avatar url present");
         assert!(url.starts_with("/v1/workspaces/"), "{url}");
@@ -667,6 +678,10 @@ mod tests {
             })
         );
         assert_eq!(serialized["appRunsEnabled"], true);
+        assert_eq!(
+            serialized["operatorContactUrl"],
+            "mailto:operator@example.com"
+        );
         assert!(serialized.get("settings").is_none(), "{serialized}");
     }
 }

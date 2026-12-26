@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 연결된 에이전트가 없어요."
+      "value": "아직 연결된 에이전트가 없어요"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -156,7 +156,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.empty": [
     {
       "type": 0,
-      "value": "이번 달에 기록된 작업이 없어요."
+      "value": "이번 달에 기록된 작업이 없어요"
     }
   ],
   "settings.agentUsage.error": [
@@ -437,7 +437,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "아직 연결한 구독이 없어요."
+      "value": "아직 연결한 구독이 없어요"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -2316,7 +2316,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4210,13 +4210,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "이 워크스페이스에는 아직 만든 연결이 없어요."
+      "value": "이 워크스페이스에는 아직 만든 연결이 없어요"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "아직 만든 연결이 없어요."
+      "value": "아직 만든 연결이 없어요"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -5852,7 +5852,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 나가는 웹훅이 없어요."
+      "value": "아직 나가는 웹훅이 없어요"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -6070,7 +6070,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "불러올 수 있는 설치 글꼴이 없어요."
+      "value": "불러올 수 있는 설치 글꼴이 없어요"
     }
   ],
   "settings.font.listError": [
@@ -6179,7 +6179,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "맞는 글꼴이 없어요."
+      "value": "맞는 글꼴이 없어요"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -6233,7 +6233,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "코드 블록, 명령어, 숫자 열에 써요. 기본은 시스템 고정폭 서체예요."
+      "value": "코드 블록, 명령어, 숫자 열과 터미널에 써요. 기본은 시스템 고정폭 서체이고, 터미널은 D2Coding이에요."
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -6380,6 +6380,128 @@ export const catalog: MessageCatalog = {
       "value": "배경화면이 켜져 있어서 유리 배경을 쓸 수 없어요. 배경화면을 끄면 다시 켤 수 있어요."
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "한 명만 · 관리자로 들어와요 · 메일로는 보내지 마세요"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 한 명만 들어올 수 있어요."
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 소유자만 만들 수 있어요."
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 7일까지만 쓸 수 있어요."
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "한 명이 7일 안에 들어올 수 있어요."
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "님이 보냈어요. "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "까지, "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "한 명"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요."
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "에 초대해요"
+    }
+  ],
   "settings.invite.copyCard": [
     {
       "type": 0,
@@ -6402,6 +6524,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "딥링크 복사됨"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "초대 복사"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "복사했어요"
     }
   ],
   "settings.invite.createLabel": [
@@ -6431,7 +6565,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 발급한 초대 링크가 없어요."
+      "value": "아직 발급한 초대 링크가 없어요"
     }
   ],
   "settings.invite.expires": [
@@ -6484,6 +6618,12 @@ export const catalog: MessageCatalog = {
       "value": "유효 기간"
     }
   ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "초대는 30일까지만 쓸 수 있어요."
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -6520,6 +6660,48 @@ export const catalog: MessageCatalog = {
       "value": "초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요."
     }
   ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "한 명만"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명까지"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
   "settings.invite.listDescription": [
     {
       "type": 0,
@@ -6550,6 +6732,12 @@ export const catalog: MessageCatalog = {
       "value": "사용 횟수"
     }
   ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "이 주소는 같은 컴퓨터나 같은 망에서만 열려요."
+    }
+  ],
   "settings.invite.newTitle": [
     {
       "type": 0,
@@ -6574,6 +6762,24 @@ export const catalog: MessageCatalog = {
       "value": "초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."
     }
   ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "받는 사람에게 보이는 카드"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "초대 QR"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "이 QR을 아는 사람은 참여할 수 있어요"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -6590,6 +6796,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "역할"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "폰 카메라로 찍어 주세요"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "메일로 보내기"
     }
   ],
   "settings.invite.serverAddress": [
@@ -6695,7 +6913,7 @@ export const catalog: MessageCatalog = {
   "settings.linkedDevices.empty": [
     {
       "type": 0,
-      "value": "연결된 기기가 없어요."
+      "value": "연결된 기기가 없어요"
     }
   ],
   "settings.linkedDevices.forbidden": [
@@ -7320,7 +7538,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "아직 저장한 테마가 없어요."
+      "value": "아직 저장한 테마가 없어요"
     }
   ],
   "settings.myTheme.full": [
@@ -7995,6 +8213,18 @@ export const catalog: MessageCatalog = {
       "value": "내 알림 규칙"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "작업 끝남"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "내가 시작한 작업이 1분 넘게 돌다가 끝나면 알려요. 그 작업을 보고 있을 때는 오지 않아요."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -8151,6 +8381,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "토큰 발급 주소"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "정보"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "계정"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "관리자 설정"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "항상 오는 알림"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "프로필 사진(흐림)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "프로필 사진"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "설정 닫기"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "연결"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "이 폰이 에이전트에게 지시할 수 있는지와 지문을 봐요."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "방해 금지를 켜 두는 기한을 고르는 화면을 열어요."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "연결 기록 복사됨"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "누르면 알림을 멈출 기한을 골라요."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "알림을 멈추는 기한을 고르는 화면을 열어요."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "이모지와 짧은 글, 사라질 때를 골라요."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "테마, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "화면 모드, 테마, 강조색을 골라요."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "이 기기에서만 적용돼요. 데스크탑과 웹의 테마는 따로 골라요."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "길게 누르면 연결 기록을 복사해요."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "보기"
     }
   ],
   "settings.profile.accountDescription": [
@@ -8328,7 +8682,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 보고된 구독 잔여량이 없어요."
+      "value": "아직 보고된 구독 잔여량이 없어요"
     }
   ],
   "settings.quota.notReported": [
@@ -8614,7 +8968,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "아직 맡긴 것이 없어요."
+      "value": "아직 맡긴 것이 없어요"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -8765,13 +9119,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "팀이 함께 쓰는 키가 아직 없어요."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "소유자와 관리자에게만 보여요."
+      "value": "팀이 함께 쓰는 키가 아직 없어요"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -10429,7 +10777,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareEmpty": [
     {
       "type": 0,
-      "value": "보낼 곳이 없어요."
+      "value": "보낼 곳이 없어요"
     }
   ],
   "settings.thisSetting.shareFailed": [
@@ -11156,7 +11504,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byAgentEmpty": [
     {
       "type": 0,
-      "value": "이 기간에 기록된 에이전트가 없어요."
+      "value": "이 기간에 기록된 에이전트가 없어요"
     }
   ],
   "settings.usage.byModel": [
@@ -11168,7 +11516,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byModelEmpty": [
     {
       "type": 0,
-      "value": "이 기간에 기록된 모델이 없어요."
+      "value": "이 기간에 기록된 모델이 없어요"
     }
   ],
   "settings.usage.description": [
@@ -11186,7 +11534,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyHeadline": [
     {
       "type": 0,
-      "value": "이 기간에 기록된 사용량이 없어요."
+      "value": "이 기간에 기록된 사용량이 없어요"
     }
   ],
   "settings.usage.estimatedIncluded": [
@@ -11554,7 +11902,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "등록된 호스트가 아직 없어요."
+      "value": "등록된 호스트가 아직 없어요"
     }
   ],
   "settings.workHost.hostIdTail": [

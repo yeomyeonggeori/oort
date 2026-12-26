@@ -44,7 +44,6 @@
   "directory.callCometto.refusedRole": "Only owners and admins can call it.",
   "directory.callCometto.failed": "Couldn’t call it. Try again.",
   "directory.manage.heading": "Manage",
-  "directory.manage.hint": "Only people with the {owner} or {admin} role see this",
   "directory.role.label": "Role",
   "directory.role.placeholder": "Choose a role",
   "directory.role.changed": "Changed",

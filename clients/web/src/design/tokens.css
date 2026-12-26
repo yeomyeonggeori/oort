@@ -671,6 +671,9 @@
   --spacing-cometto-band: 52px;
   --spacing-band-action: 34px;
 
+  /* 한 줄뿐인 빈 목록이 위에서 내려오는 길이 (#8126, owner 확정 그림의 빈 「처리할 일」). */
+  --spacing-empty-line: 92px;
+
   /* 코메토와의 빈 대화에 온몸으로 서는 크기 (#8179, owner 확정 그림의 「빈 화면 130」). */
   --spacing-cometto-empty: 130px;
 
@@ -775,6 +778,9 @@
   /* 「보낸 곳」 카드의 폭 상한(시안 2 R3, #7209). 값은 고르개 천장과 같은 360이지만 뜻이 달라 따로 둔다 —
    * 고르개 천장이 바뀌어도 스레드 패널 안 카드 폭(발췌 한 줄 + 「글 보기」 단추)은 그대로여야 한다. */
   --spacing-sent-place-card: 360px;
+  /* 받는 사람의 메신저가 그릴 초대 카드의 폭 (#4253, 확정 시안 3번 A 「카드 옆에」). 그림이 1200 × 630이라 높이 131로 앉고, 대화 상자의
+   * 464 안에 QR(196)과 틈 24를 두고 나란히 선다. 바닥은 목록의 `--spacing-pane-sm`(192)이고, 그것도 안 되면 QR이 아래로 접힌다. */
+  --spacing-invite-card: 250px;
   /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
    * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
    * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
@@ -7748,7 +7754,8 @@
 }
 
 /* --- AI 연결 공용 컨트롤 (#2814, 라디오 · 명령 줄 · 보조 단추) ---------------
- * 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. */
+ * 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. 보이는 라디오는 모두 이것이다(#8126): 맥이 그리는 라디오는 창이 뒤에
+ * 있으면 어두운 화면에서 테두리가 사라지고 점만 남는다. 위 맞춤 줄에서는 글 첫 줄의 가운데에 선다. */
 .ai-connect-radio {
   appearance: none;
   display: grid;
@@ -7756,10 +7763,22 @@
   flex: none;
   inline-size: 18px;
   block-size: 18px;
-  margin: 0;
+  margin: calc((var(--text-body--line-height) - 18px) / 2) 0 0;
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
   background-color: transparent;
+}
+.items-center > .ai-connect-radio {
+  margin: 0;
+}
+/* 고대비에서는 채움이 바탕색으로 바뀌어 점이 사라진다. 그때는 맥 · 윈도우가 그린 것을 쓴다. */
+@media (forced-colors: active) {
+  .ai-connect-radio {
+    appearance: auto;
+    &::after {
+      display: none;
+    }
+  }
 }
 
 .ai-connect-radio:checked {

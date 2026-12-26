@@ -147,7 +147,7 @@ describe('요약 카드 — 화면', () => {
 
   it('요약할 게 없음은 요약 전과 다른 문장이다', () => {
     view({kind: 'empty'});
-    expect(screen.getByText(copy.MISSED_EMPTY)).toBeTruthy();
+    expect(screen.getByText('요약할 만큼 쌓인 대화가 아직 없어요')).toBeTruthy();
     expect(screen.queryByText(copy.MISSED_NOT_SUMMARIZED)).toBeNull();
   });
 
@@ -590,7 +590,7 @@ describe('개인 일시정지 (프로필 시트)', () => {
     fireEvent(pauseSwitch(), 'valueChange', true);
     await waitFor(() => expect(mockPatchMe).toHaveBeenCalledWith(WS, true));
     await waitFor(() => expect(pauseSwitch().props.value).toBe(true));
-    expect(screen.getByText(copy.MEMORY_PAUSE_DETAIL_ON)).toBeTruthy();
+    expect(screen.getByText('지금 멈춰 있어요. 끄면 다시 요약하고 답에 실어요.')).toBeTruthy();
   });
 
   it('쓰기가 실패하면 되돌리고 문장으로 말한다', async () => {
@@ -600,7 +600,7 @@ describe('개인 일시정지 (프로필 시트)', () => {
     fireEvent(pauseSwitch(), 'valueChange', true);
     await waitFor(() => expect(screen.getByTestId('memory-pause-failure')).toBeTruthy());
     expect(pauseSwitch().props.value).toBe(false);
-    expect(screen.getByText(copy.MEMORY_PAUSE_SAVE_FAILED)).toBeTruthy();
+    expect(screen.getByText('바꾸지 못했어요. 연결을 확인하고 다시 눌러 주세요.')).toBeTruthy();
   });
 
   it('읽기 실패면 스위치 대신 다시 불러오기를 주고, 「꺼짐」을 그리지 않는다', async () => {
@@ -608,15 +608,15 @@ describe('개인 일시정지 (프로필 시트)', () => {
     mount();
     await waitFor(() => expect(screen.getByTestId('memory-pause-retry')).toBeTruthy());
     expect(pauseSwitch(true)).toBeNull();
-    expect(screen.getByText(copy.MEMORY_PAUSE_LOAD_FAILED)).toBeTruthy();
+    expect(screen.getByText('기억 설정을 불러오지 못했어요.')).toBeTruthy();
     // 복구 길은 강조색 글자다(옛 판의 `tone="accent"`) — 눌리지 않는 안내 행과 갈린다(design-review #4457 r3 M1).
     const retry = StyleSheet.flatten(
-      within(screen.getByTestId('memory-pause-retry')).getByText(copy.MEMORY_PAUSE_RETRY).props.style,
+      within(screen.getByTestId('memory-pause-retry')).getByText('다시 불러오기').props.style,
     );
     expect(retry).toMatchObject({fontWeight: '600'});
     expect(retry.color).not.toBe(
       StyleSheet.flatten(
-        within(screen.getByTestId('memory-admin-row')).getByText(copy.MEMORY_ADMIN_ROW).props.style,
+        within(screen.getByTestId('memory-admin-row')).getByText('팀·채널 기억 설정').props.style,
       ).color,
     );
   });
@@ -625,7 +625,7 @@ describe('개인 일시정지 (프로필 시트)', () => {
     mockSettings.mockResolvedValue({...SETTINGS, workspace: {enabled: false, paused: false, resetEpoch: 0}});
     mount();
     await waitFor(() => expect(screen.getByTestId('memory-workspace-off')).toBeTruthy());
-    expect(screen.getByText(copy.MEMORY_ADMIN_DETAIL)).toBeTruthy();
+    expect(screen.getByText('팀 전체 스위치와 채널별 제외는 데스크탑에서 바꿀 수 있어요.')).toBeTruthy();
   });
 });
 

@@ -328,6 +328,10 @@ export default defineConfig({
   // machine `availableParallelism() - 1` keeps the default, so a 4-vCPU CI
   // runner still gets 3.
   //
+  // Heap cap (#8138). The heaviest file here holds under 0.6 GB. A test that never ends (a render loop, a
+  // broken timer) grows to Node's default limit instead, which is over 4 GB on a 48 GB machine: fifteen
+  // such forks held 101 GB and froze it. With the cap the fork dies within seconds and the run goes red.
+  //
   // Retry policy (#4708). Every test's `retry` is set from `test-retry.json` by the custom runner:
   // only registered, unexpired tests re-run, once. Everything else is 0 — a per-test `{ retry }`
   // option or `--retry` cannot get around the registry. See `src/testing/retryRegistry.ts`.
@@ -341,6 +345,7 @@ export default defineConfig({
         // tinypool refuses a max below its (cores - 1) default min, so the floor is stated.
         minForks: 1,
         maxForks: Math.min(8, Math.max(availableParallelism() - 1, 1)),
+        execArgv: ["--max-old-space-size=2048"],
       },
     },
   },
@@ -348,6 +353,6 @@ export default defineConfig({
   test: {
     runner: string;
     env: { TZ: string };
-    poolOptions: { forks: { minForks: number; maxForks: number } };
+    poolOptions: { forks: { minForks: number; maxForks: number; execArgv: string[] } };
   };
 });

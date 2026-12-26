@@ -60,6 +60,7 @@ use crate::config::PushConfig;
 
 mod agent_invite;
 mod badge_sync;
+mod moderation_report;
 mod system;
 
 pub use badge_sync::BADGE_SYNC_COALESCE_WINDOW_SECS;

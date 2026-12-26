@@ -171,7 +171,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.emptyHeadline": [
     {
       "type": 0,
-      "value": "Todavía no hay canales públicos a los que no te hayas unido."
+      "value": "Todavía no hay canales públicos a los que no te hayas unido"
     }
   ],
   "channels.browse.groupJoined": [
@@ -381,7 +381,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "»."
+      "value": "»"
     }
   ],
   "channels.browse.noMatchJoinable": [
