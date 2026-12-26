@@ -4081,10 +4081,9 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         app
     };
-    let app = app
-        .with_state(state)
-        // An API answer that says nothing about being kept is not kept (`unstored`).
-        .layer(axum::middleware::from_fn(unstored::unless_the_route_chose));
+    let app = app.with_state(state);
+    // An API answer that says nothing about being kept is not kept (`unstored`).
+    let app = app.layer(axum::middleware::from_fn(unstored::unless_the_route_chose));
     // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
     // matched route template's group (`layer`, so the matched template is in the request
     // extensions; never the request path). With metrics off the layer is not attached at all, so
