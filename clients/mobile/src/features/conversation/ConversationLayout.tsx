@@ -166,12 +166,18 @@ export function ConversationLayout({
   list,
   composer,
   resetPanel = false,
+  holdDown = false,
   floor,
 }: {
   list: React.ReactNode;
   composer: React.ReactNode;
   /** 참이 되면 열려 있던 키보드 자리 창(이모티콘 등)을 닫는다(#6028 — 검색을 열 때 창이 뒤에 남아 입력창이 뜨지 않게). */
   resetPanel?: boolean;
+  /**
+   * 자판이 올라와 있어도 대화를 들어 올리지 않는다(#8126 — 접힌 대화를 펼치는 순간). 켜는 커밋에 바로 내려앉으므로 부르는 쪽이 같은 커밋에서 줄의 자리를
+   * 맞춘다. 자판이 다 내려간 뒤에 끈다.
+   */
+  holdDown?: boolean;
   /**
    * 대화 바닥의 색(#8126). 주면 목록이 입력창 밑으로 지나가는 자리를 이 색으로 옅게 덮는다. 배경 사진처럼 한 색이 아닌 바닥이면 주지 않는다 —
    * 칠하면 사진 위에 띠가 다시 생긴다.
@@ -192,7 +198,7 @@ export function ConversationLayout({
   // 키보드가 올렸을 때와 똑같이 대화 전체가 통째로 올라가고 위쪽만 잘린다(`styles.clip`). 이 둘과 `bottomInset` 이 **한 커밋**에 바뀌어야 도크가 안 움직인다.
   const lift = panelOpen ? Math.max(0, panel.state.height + KEYBOARD_GAP - resting) : 0;
   // 창이 서 있는 동안 네이티브 리프트를 눕힌다: 리프트는 `키보드 높이 - bottomInset`(0 아래로는 안 내려간다)이라, 창 높이보다 큰 값이면 키보드가 와도 가도 안 움직인다.
-  const paneInset = panelOpen ? Math.max(windowHeight, panel.state.height) : Math.max(0, resting - KEYBOARD_GAP);
+  const paneInset = panelOpen || holdDown ? Math.max(windowHeight, panel.state.height) : Math.max(0, resting - KEYBOARD_GAP);
   // 창이 마운트되어 빈 칸이 레이아웃에 닿은 **뒤에** 키보드를 내린다. 먼저 내리면 네이티브가 옛 리프트를 내리는 애니메이션을 시작해 버린다.
   const phaseRef = useRef(panel.state.phase);
   phaseRef.current = panel.state.phase;

@@ -8,6 +8,7 @@ import {
   hasChosenAppearance,
   readWebAppearance,
   serializeAppearance,
+  type AppearanceSource,
   type SchemeChoice,
   type WebAppearance,
 } from "@momo/core/design/appearance";
@@ -291,11 +292,24 @@ function readStored(): AppearanceState | null {
  * 테마에서 물러난 테마 등)를 낡은 값으로 되살린다. 쓰기가 실패하면(공간 부족 · 막힌 브라우저) 여기에 남았다가 저장소가 돌아온 뒤의
  * 다음 쓰기에 최신 기록 위로 합쳐진다. 시각을 같이 두는 것은 이 탭에 먼저 선 기록과 저장한 기록의 표식이 같게 하려는 것이다.
  */
-let unsaved: { fields: AppearancePatch; at: number }[] = [];
+let unsaved: AppearanceStep[] = [];
+
+/** 한 번의 고침. `saved`면 칸이 아니라 기록을 통째로 그때로 돌린다(`restoreAppearance`). */
+type AppearanceStep = { fields: AppearancePatch; at: number; source: AppearanceSource } | { saved: SavedAppearance };
+
+/** 되돌릴 때 돌려놓을 모양(#8095). */
+export interface SavedAppearance {
+  /** 그때 쓰고 있던 모양. 고른 적이 없는 기기면 워크스페이스 기본이다. */
+  readonly shown: AppearanceState;
+  /** 그때의 기록. 고른 적이 없으면 고른 적이 없는 기록이다(`marks`가 `null`). */
+  readonly state: AppearanceState;
+  /** 저장소에 적혀 있던 글자 그대로. 적힌 것이 없었으면 `null`이다. */
+  readonly raw: string | null;
+}
 
 /** `base` 위에 못 쓴 고침을 차례대로 얹는다. */
-function replay(base: AppearanceState, steps: readonly { fields: AppearancePatch; at: number }[]): AppearanceState {
-  return steps.reduce((state, step) => changeAppearance(state, step.fields, "self", step.at), base);
+function replay(base: AppearanceState, steps: readonly AppearanceStep[]): AppearanceState {
+  return steps.reduce((state, step) => ("saved" in step ? step.saved.state : changeAppearance(state, step.fields, step.source, step.at)), base);
 }
 
 /** 쓰기 직전의 최신 기록: 저장소의 기록 + 이 탭이 아직 못 쓴 고침. 저장소를 읽을 수 없으면 이 탭의 기록이다. */
@@ -308,10 +322,13 @@ function latestAppearance(): AppearanceState {
  * 고른 내 테마(`user:<id>`)가 최신 목록에 없으면 그 참조를 쓰지 않는다(다른 탭이 그 사이 지웠다, 없는 참조를 골랐다): 적용기가
  * 없어진 참조를 풀 때와 같은 기본 테마로 쓴다.
  */
-function withoutGoneTheme(fields: AppearancePatch): AppearancePatch {
-  const id = fields.theme === undefined ? null : userThemeIdOf(fields.theme);
-  if (id === null || latestUserThemes().some((theme) => theme.id === id)) return fields;
-  return { ...fields, theme: DEFAULT_THEME_ID };
+function withoutGoneTheme(step: AppearanceStep): AppearanceStep {
+  const picked = "saved" in step ? step.saved.state.theme : step.fields.theme;
+  const id = picked === undefined ? null : userThemeIdOf(picked);
+  if (id === null || latestUserThemes().some((theme) => theme.id === id)) return step;
+  if (!("saved" in step)) return { ...step, fields: { ...step.fields, theme: DEFAULT_THEME_ID } };
+  const state = { ...step.saved.state, theme: DEFAULT_THEME_ID };
+  return { saved: { ...step.saved, state, raw: serializeAppearance(state) } };
 }
 
 /**
@@ -320,10 +337,14 @@ function withoutGoneTheme(fields: AppearancePatch): AppearancePatch {
  */
 function persistNow(): void {
   const stored = readStored();
-  const next = stored === null ? replay(localAppearance, unsaved) : replay(stored, unsaved.map((step) => ({ ...step, fields: withoutGoneTheme(step.fields) })));
+  const steps = stored === null ? unsaved : unsaved.map(withoutGoneTheme);
+  const next = replay(stored ?? localAppearance, steps);
   if (stored !== null) {
     try {
-      if (next !== stored) localStorage.setItem(APPEARANCE_STORAGE_KEY, serializeAppearance(next));
+      const last = steps[steps.length - 1];
+      const raw = last !== undefined && "saved" in last ? last.saved.raw : serializeAppearance(next);
+      if (raw === null) localStorage.removeItem(APPEARANCE_STORAGE_KEY);
+      else if (next !== stored) localStorage.setItem(APPEARANCE_STORAGE_KEY, raw);
       unsaved = [];
     } catch {
       // 저장이 막힌 브라우저(공간 부족, 프라이빗 모드, 임베디드 웹뷰 정책): 고른 것은 이 탭이 살아 있는 동안 유지되고 못 쓴 필드는
@@ -451,7 +472,7 @@ export function isFollowingWorkspaceDefault(): boolean {
  * 공통 잠금 안에서 최신 기록에 바꾸는 필드만 합친다, `persist`). 테마·신호가 바뀌면 부트 캐시를 즉시 비운다(다음 부팅 첫 프레임에
  * 지난 테마의 색이 번쩍이지 않게; 파생 엔진은 새 변수를 꽂은 뒤 다시 쓴다).
  */
-function commit(patch: AppearancePatch): void {
+function commit(patch: AppearancePatch, source: AppearanceSource): void {
   const latest = latestAppearance();
   const baseFields: AppearancePatch =
     !hasChosenAppearance(latest) && workspaceDefault !== null
@@ -467,14 +488,42 @@ function commit(patch: AppearancePatch): void {
   const mergedPatch: AppearancePatch = { ...baseFields, ...patch };
   const fields = "theme" in mergedPatch ? { ...mergedPatch, theme: normalizeThemeRef(mergedPatch.theme) } : mergedPatch;
   const at = Date.now();
-  const normalized = changeAppearance(latest, fields, "self", at);
+  const normalized = changeAppearance(latest, fields, source, at);
   if (normalized === latest) {
     // 저장된 기록에서는 바뀔 것이 없다. 이 탭의 기록이 낡았으면(다른 탭이 썼다) 저장된 기록을 따른다.
-    if (latest !== localAppearance && serializeAppearance(latest) !== serializeAppearance(localAppearance)) adopt(latest);
+    refreshAppearance();
     return;
   }
-  unsaved = [...unsaved, { fields, at }];
+  unsaved = [...unsaved, { fields, at, source }];
   adopt(normalized);
+  persist();
+}
+
+/** 이 탭의 기록이 저장소보다 늦었으면(다른 탭이 썼다) 저장된 기록을 따른다. 바뀌었으면 `true`. */
+export function refreshAppearance(): boolean {
+  const latest = latestAppearance();
+  if (latest === localAppearance || serializeAppearance(latest) === serializeAppearance(localAppearance)) return false;
+  // 그 탭이 새로 만든 내 테마를 고른 것일 수 있다: 목록을 먼저 읽어야 없는 테마로 보이지 않는다.
+  refreshUserThemes();
+  adopt(latest);
+  return true;
+}
+
+/** 지금의 저장 기록을 되돌릴 수 있게 통째로 뜬다. */
+export function captureAppearance(): SavedAppearance {
+  const state = latestAppearance();
+  // 아직 못 쓴 고침이 있으면 저장소의 글자는 그보다 낡았다.
+  const stored = unsaved.length === 0 && readStored() !== null;
+  return { shown: effectiveAppearance, state, raw: stored ? localStorage.getItem(APPEARANCE_STORAGE_KEY) : serializeAppearance(state) };
+}
+
+/**
+ * 떠 둔 기록으로 통째로 돌린다. 칸마다 다시 고르면 저장소가 그때와 같지 않다: 표식이 모두 「직접 고름」이 되고, 고른 적이 없던 기기는
+ * 워크스페이스 기본을 더는 따르지 않는다(ADR-0186 되돌리기 인수 조건 12). 쓰는 길은 다른 고침과 같다(탭 공통 잠금 안에서).
+ */
+export function restoreAppearance(saved: SavedAppearance): void {
+  unsaved = [...unsaved, { saved }];
+  adopt(saved.state);
   persist();
 }
 
@@ -497,7 +546,7 @@ export function releaseUserTheme(id: string, gone: Pick<UserTheme, "base" | "sig
     if (latestUserThemes().some((theme) => theme.id === id)) refreshUserThemes();
     else if (userThemeIdOf(latest.theme) === id) {
       const fromTheme = gone !== null && JSON.stringify(latest.signal) === JSON.stringify(gone.signal);
-      unsaved = [...unsaved, { fields: { theme: gone?.base ?? DEFAULT_THEME_ID, signal: fromTheme ? null : latest.signal }, at: Date.now() }];
+      unsaved = [...unsaved, { fields: { theme: gone?.base ?? DEFAULT_THEME_ID, signal: fromTheme ? null : latest.signal }, at: Date.now(), source: "self" }];
     }
     persistNow();
   };
@@ -563,8 +612,8 @@ function getFontMono(): string | undefined {
  * 파일을 열지 않고 자기 필드를 저장하는 길이다. 정규화·비교·저장·적용·구독 알림은 `commit`이
  * 맡으므로 호출자는 값만 넘긴다. 첫 선택 뒤 같은 값을 다시 고르면 쓰기를 건너뛴다.
  */
-export function updateAppearance(patch: AppearancePatch): void {
-  commit(patch);
+export function updateAppearance(patch: AppearancePatch, source: AppearanceSource = "self"): void {
+  commit(patch, source);
 }
 
 /** 고른 스킴을 저장하고 화면에 바로 적용한다. 저장 버튼이 없는 설정이다. */

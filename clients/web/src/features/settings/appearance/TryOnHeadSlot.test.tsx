@@ -5,11 +5,13 @@ import { installWebLocks, uninstallTabLocks } from "@/design/tabLockTestKit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
-import { reloadAppearanceForTest } from "@/design/theme";
+import { captureAppearance, reloadAppearanceForTest } from "@/design/theme";
 import {
+  getAppliedUndo,
   recordAppliedUndo,
   resetThemeTryOnForTest,
   startThemeTryOn,
+  suggestionKey,
 } from "@/design/themeTryOn";
 import { reloadUserThemesForTest } from "@/design/userThemes";
 import { ThemeTryOnBar } from "./ThemeTryOnBar";
@@ -688,7 +690,7 @@ describe("입어 보기 대화 머리 안 알약 · 검수가 잴 숫자 (#6245 
         recordAppliedUndo({
           sourceKey: "card:att-slot",
           appliedName: "바다 안개",
-          previous: {},
+          previous: captureAppearance(),
           showBar: true,
         });
       });
@@ -711,6 +713,24 @@ describe("입어 보기 대화 머리 안 알약 · 검수가 잴 숫자 (#6245 
       delete document.documentElement.dataset.fontSize;
       rectSpy.mockRestore();
       styleSpy.mockRestore();
+    }
+  });
+
+  it("적용 안내의 「닫기」는 꾸미기 제안이면 안내만 접어 카드의 「되돌리기」를 남기고, 테마 파일이면 되돌릴 값도 함께 버린다 (#8095)", async () => {
+    render(
+      wrap(
+        <header className="channel-head">
+          <div className="channel-head-tools">
+            <TryOnHeadSlot />
+          </div>
+        </header>
+      )
+    );
+    for (const [sourceKey, kept] of [[suggestionKey("m1"), true], ["card:att-slot", false]] as const) {
+      act(() => recordAppliedUndo({ sourceKey, appliedName: "성운", previous: captureAppearance(), showBar: true }));
+      fireEvent.click(await screen.findByTestId("theme-undo-bar-close"));
+      expect(screen.queryByTestId("theme-undo-bar")).toBeNull();
+      expect(getAppliedUndo()?.showBar ?? null, sourceKey).toBe(kept ? false : null);
     }
   });
 });

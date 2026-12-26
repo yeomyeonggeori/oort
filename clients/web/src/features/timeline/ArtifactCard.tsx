@@ -34,7 +34,7 @@ import {
 // It is the BODY of a message, not a floating panel: MessageRow keeps the
 // shared grid, avatar and typography and this only fills the body slot, exactly
 // as AgentCard does (design-taste-web §9). Same frame, same measure
-// (max-w-pane-lg), same title-row-then-typed-rows-then-disclosure anatomy, so a
+// (conversation-card), same title-row-then-typed-rows-then-disclosure anatomy, so a
 // diff card and a tool card read as one family instead of two designs.
 //
 // Four things this card refuses to do:
@@ -485,7 +485,7 @@ function DiffCard({
         additions: formatCount(diff.additions),
         deletions: formatCount(diff.deletions),
       })}
-      className="mt-2 max-w-pane-lg rounded-md border border-line bg-surface-raised"
+      className="mt-2 conversation-card border border-line bg-surface-raised"
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FileDiff className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
@@ -586,7 +586,7 @@ function OversizedCard({
       data-artifact-kind="oversized"
       data-status={state?.status}
       aria-label={formatMessage("timeline.artifact.oversizedLabel", { title: artifactTitleText(formatMessage, oversized.title) })}
-      className="mt-2 max-w-pane-lg rounded-md border border-line bg-surface-raised"
+      className="mt-2 conversation-card border border-line bg-surface-raised"
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FileDiff className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
@@ -741,7 +741,7 @@ function LinkCard({
       ]
         .filter((part): part is string => Boolean(part))
         .join(", ")}
-      className="mt-2 max-w-pane-lg rounded-md border border-line bg-surface-raised"
+      className="mt-2 conversation-card border border-line bg-surface-raised"
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <Icon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />

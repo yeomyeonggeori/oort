@@ -353,6 +353,111 @@ export function recordAttachmentOverflow(key: string, count: number): void {
   write(key, {...surface, pickerIssue: null, rejected: surface.rejected + count});
 }
 
+/**
+ * 붙여넣은 그림(1장 또는 여러 장)을 남은 칸만큼만 원자적으로 받아들이고, 넘친 임시 파일은
+ * 즉시 지운 뒤 못 넣은 개수를 `rejected` 로 남긴다(#6589). 예외로 끝나지 않는다.
+ *
+ * `totalCount` 는 네이티브가 남은 칸 상한으로 미리 자른 몫까지 포함한 전체 그림 수다.
+ */
+export function addPastedFiles(
+  key: string,
+  target: AttachmentTarget,
+  picked: PickedAttachmentFile[],
+  totalCount: number = picked.length,
+): {admitted: number; rejected: number} {
+  const surface = read(key);
+  const total = Math.max(picked.length, totalCount);
+  if (total === 0) return {admitted: 0, rejected: 0};
+
+  const room = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - surface.drafts.length);
+  const accepted = picked.slice(0, room);
+  const dropped = picked.slice(room);
+  for (const file of dropped) discardTemporaryFile(file);
+
+  const overflow = Math.max(0, total - accepted.length);
+  if (accepted.length === 0) {
+    if (overflow > 0) {
+      write(key, {
+        ...surface,
+        pickerIssue: null,
+        rejected: surface.rejected + overflow,
+      });
+    }
+    return {admitted: 0, rejected: overflow};
+  }
+
+  const incoming = accepted.map(file => {
+    const localId = crypto.randomUUID();
+    files.set(localId, file);
+    return draftFor(localId, file);
+  });
+  write(key, {
+    drafts: [...surface.drafts, ...incoming],
+    pickerIssue: null,
+    rejected: overflow > 0 ? surface.rejected + overflow : 0,
+  });
+  void pump(key, target);
+  return {admitted: accepted.length, rejected: overflow};
+}
+
+export type PastedAttachOutcome =
+  | {kind: 'attached'; admitted: number; rejected: number}
+  | {kind: 'overflow'; rejected: number}
+  | {kind: 'offline'}
+  | {kind: 'failed'};
+
+/**
+ * 붙여넣은 그림(첨부 메뉴 단추 V2 · 입력창 바로 붙여넣기 V1 공용)을 트레이에 넣는다(#6589).
+ *
+ * - 오프라인이면 임시 파일을 모두 지우고 `{kind: 'offline'}` 만 돌려준다(조용히 버리지 않음).
+ * - 남은 칸을 넘기면 남은 자리만큼만 넣고, 넘친 임시 파일은 즉시 지우며, 못 넣은 수를 트레이에 기록한다.
+ * - 여러 장 가운데 못 읽은 것이 있으면 나머지를 넣고, 못 넣었다는 말도 함께 남긴다.
+ * - 어떤 예외도 화면으로 올리지 않고 실패·정리로 접는다.
+ */
+export function attachPastedFiles(
+  key: string,
+  target: AttachmentTarget,
+  picked: PickedAttachmentFile[],
+  options: {
+    offline?: boolean;
+    totalCount?: number;
+    failedCount?: number;
+  } = {},
+): PastedAttachOutcome {
+  if (options.offline === true) {
+    for (const file of picked) discardTemporaryFile(file);
+    return {kind: 'offline'};
+  }
+
+  const total = Math.max(picked.length, options.totalCount ?? picked.length);
+  const failedCount = options.failedCount ?? 0;
+
+  if (total === 0) {
+    if (failedCount > 0) {
+      setPickerIssue(key, 'unavailable');
+      return {kind: 'failed'};
+    }
+    return {kind: 'attached', admitted: 0, rejected: 0};
+  }
+
+  try {
+    const result = addPastedFiles(key, target, picked, total);
+    if (failedCount > 0) setPickerIssue(key, 'unavailable');
+    if (result.admitted === 0 && result.rejected > 0) {
+      return {kind: 'overflow', rejected: result.rejected};
+    }
+    return {
+      kind: 'attached',
+      admitted: result.admitted,
+      rejected: result.rejected,
+    };
+  } catch {
+    for (const file of picked) discardTemporaryFile(file);
+    setPickerIssue(key, 'unavailable');
+    return {kind: 'failed'};
+  }
+}
+
 export function addPickedFiles(
   key: string,
   target: AttachmentTarget,

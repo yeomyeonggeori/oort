@@ -1,11 +1,13 @@
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { LocaleService } from "../../i18n";
-import { uuidEq, type Message } from "../../lib/api";
+import { uuidEq, type Channel, type Message, type RosterMember } from "../../lib/api";
 import { directionParticle, takesFinalForm } from "../../lib/koreanParticle";
 import { arrayField, num, record, str } from "../../lib/wire";
+import { GROUP_MENTION_TOKEN_RE } from "../timeline/mentionRenotify";
 import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "./externalPresets";
 import { boundedLabel, type HostedAgentConnection } from "./model";
 import { agentPortEndpoint, type HostedPresetId } from "./presets";
+import { hasChannelGuests } from "./quickAdd";
 
 // =============================================================================
 // 미리 승인한 에이전트 초대 (ADR-0162 증보 18, 서버 #8079 · 화면 #8153).
@@ -75,6 +77,21 @@ export type AgentInviteChannelReason = keyof typeof CHANNEL_REASON_KEY;
 
 export function agentInviteChannelReasonKey(reason: AgentInviteChannelReason | null): PlainMessageKey {
   return reason === null ? "hostedAgents.invite.channelNotEligible" : CHANNEL_REASON_KEY[reason];
+}
+
+/**
+ * 누르기 전에 아는 「이 채널에는 초대할 수 없어요」의 까닭. 서버가 고르는 차례 그대로다(DM · 보관 · 공개 목록 · 게스트).
+ * 화면이 모르는 것(기밀 채널)은 `null`이고, 그때는 서버의 답을 따른다.
+ */
+export function knownAgentInviteBlock(
+  channel: Pick<Channel, "id" | "kind" | "browseListed" | "archivedAtMs"> | undefined,
+  members: readonly RosterMember[]
+): AgentInviteChannelReason | null {
+  if (channel === undefined) return null;
+  if (channel.kind === "dm") return "dm";
+  if (channel.archivedAtMs !== undefined) return "archived";
+  if (channel.kind === "private" || channel.browseListed === false) return "not_listed";
+  return hasChannelGuests(members, channel.id) ? "has_guests" : null;
 }
 
 export type AgentInviteFailure =
@@ -156,6 +173,8 @@ export function agentInviteFallbackPreset(kind: AgentInviteKind): HostedPresetId
 export interface AgentInviteDraft {
   displayName: string;
   handle: string;
+  /** 사람이 이름을 지었다: 그 이름에서 나온 핸들의 뿌리. 겹치면 핸들에만 번호를 붙이고 이름은 그대로 둔다. */
+  base?: string;
 }
 
 /** 종류에서 채운 이름과 핸들. 겹치면 둘에 같은 번호를 붙인다. */
@@ -175,8 +194,76 @@ export function agentInviteSeed(
 
 const HANDLE_NUMBER = /-(\d+)$/;
 
-/** 그 핸들은 이미 있다고 서버가 말했다. 다음 번호로 바꾸고, 번호가 붙어 있던 이름이면 이름의 번호도 함께 바꾼다. */
+/** 서버의 핸들은 32자까지다. 번호(`-999`)가 들어갈 자리를 남긴다. */
+const HANDLE_ROOT_MAX = 28;
+
+/**
+ * 이름에서 부르는 이름으로 쓸 수 있는 영문 · 숫자. 「Codex」는 `codex`. 영문이 하나도 없거나(「팀 2」 · 「디자인 도우미」) 모두를 부르는
+ * 낱말이면(「디자인 all」) `null`이다. 서버는 `@all`도 받아서 여기서 막는다.
+ */
+function handleRootOf(name: string): string | null {
+  const root = name
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, HANDLE_ROOT_MAX)
+    .replace(/-+$/, "");
+  return root.length >= 2 && /[a-z]/.test(root) && !GROUP_MENTION_TOKEN_RE.test(root) ? root : null;
+}
+
+type Named = { handle: string; aliases?: readonly string[] };
+
+/**
+ * 뿌리에서 비어 있는 첫 핸들. `from`은 이미 안 된다고 들은 번호의 다음이다. 팀 AI의 별칭(`@oort`)도 이미 쓰는 이름으로 센다:
+ * 새 멤버의 핸들이 별칭과 겹치면 서버가 별칭을 지워서, 그 이름으로 팀 AI를 부르던 말이 새 에이전트에게 간다.
+ */
+function freeHandle(base: string, members: readonly Named[], from = 1): string {
+  const taken = new Set(members.flatMap((member) => [member.handle.trim().toLowerCase(), ...(member.aliases ?? [])]));
+  for (let number = from; ; number += 1) {
+    const handle = number === 1 ? base : `${base}-${number}`;
+    if (!taken.has(handle)) return handle;
+  }
+}
+
+/**
+ * 사람이 이름을 고쳤다. 부르는 이름이 이름을 따라간다: 「Codex」면 `@codex`. 쓸 글자가 없으면 종류가 채운 핸들로 돌아간다.
+ * 종류가 채운 이름 그대로면 채운 것 그대로다.
+ */
+export function renamedAgentInviteDraft(
+  seed: AgentInviteDraft,
+  displayName: string,
+  members: readonly Named[]
+): AgentInviteDraft {
+  if (displayName.trim() === seed.displayName) return { ...seed, displayName };
+  const base = handleRootOf(displayName);
+  return base === null
+    ? { displayName, handle: seed.handle, base: seed.base ?? seed.handle.replace(HANDLE_NUMBER, "") }
+    : { displayName, handle: freeHandle(base, members), base };
+}
+
+/** 내보낸 에이전트의 자리에 다시 초대한다. 그 핸들은 아직 쓰이고 있어서 이름은 그대로 두고 핸들만 다음 번호다. */
+export function reinvitedAgentDraft(
+  agent: { displayName: string; handle: string },
+  members: readonly Named[]
+): AgentInviteDraft {
+  const root = handleRootOf(agent.displayName);
+  const base = root !== null && (agent.handle === root || agent.handle.startsWith(`${root}-`)) ? root : agent.handle.replace(HANDLE_NUMBER, "");
+  return { displayName: agent.displayName, handle: freeHandle(base, members, handleNumber(agent.handle, base) + 1), base };
+}
+
+/** `base`에 붙은 번호. 붙지 않았으면 1이다. */
+function handleNumber(handle: string, base: string): number {
+  return handle.startsWith(`${base}-`) ? Number(HANDLE_NUMBER.exec(handle)?.[1] ?? 1) : 1;
+}
+
+/**
+ * 그 핸들은 이미 있다고 서버가 말했다. 다음 번호로 바꾸고, 종류가 번호를 붙여 채운 이름이면 이름의 번호도 함께 바꾼다.
+ * 사람이 지은 이름(「Claude 4」)은 번호로 끝나도 그대로 둔다.
+ */
 export function nextAgentInviteDraft(draft: AgentInviteDraft): AgentInviteDraft {
+  if (draft.base !== undefined) return { ...draft, handle: `${draft.base}-${handleNumber(draft.handle, draft.base) + 1}` };
   const number = Number(HANDLE_NUMBER.exec(draft.handle)?.[1] ?? 1);
   const next = number + 1;
   const nameNumber = ` ${number}`;
@@ -245,8 +332,10 @@ export function agentInviteStillMoving(invite: AgentInvite, nowMs: number): bool
   return phase === "waiting" || phase === "joining";
 }
 
+/** 올림한 남은 분. 서버의 시계가 이 기계보다 조금만 빨라도 「1시간」이 61분이 되므로, 만든 때부터의 길이를 넘지 않는다. */
 export function agentInviteMinutesLeft(invite: AgentInvite, nowMs: number): number {
-  return Math.max(1, Math.ceil((invite.expiresAtMs - nowMs) / 60_000));
+  const left = Math.min(invite.expiresAtMs - nowMs, invite.expiresAtMs - invite.createdAtMs);
+  return Math.max(1, Math.ceil(left / 60_000));
 }
 
 const CLOSED_LINE = {
@@ -337,12 +426,15 @@ export const AGENT_INVITE_ARRIVAL_SOURCE = "server.agent_invite.v1";
 export interface AgentInviteArrival {
   agentMemberId: string;
   invitedByMemberId: string;
+  /** 알림에서 이 줄을 찾아올 때 맞춘다. */
+  inviteId?: string;
 }
 
-export function agentInviteArrival(message: Partial<Pick<Message, "type" | "props">>): AgentInviteArrival | null {
+export function agentInviteArrival(message: { type?: string; props?: Message["props"] }): AgentInviteArrival | null {
   if (message.type !== "system" || message.props?.["source"] !== AGENT_INVITE_ARRIVAL_SOURCE) return null;
   const props = record(message.props);
   const agentMemberId = str(props, "agent_member_id");
   const invitedByMemberId = str(props, "invited_by_member_id");
-  return agentMemberId && invitedByMemberId ? { agentMemberId, invitedByMemberId } : null;
+  const inviteId = str(props, "agent_invite_id");
+  return agentMemberId && invitedByMemberId ? { agentMemberId, invitedByMemberId, ...(inviteId ? { inviteId } : {}) } : null;
 }

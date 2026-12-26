@@ -195,24 +195,6 @@ export const catalog: MessageCatalog = {
       "value": "在討論串中尋找"
     }
   ],
-  "search.header.title": [
-    {
-      "type": 0,
-      "value": "搜尋"
-    }
-  ],
-  "search.kind.reset": [
-    {
-      "type": 0,
-      "value": "重設"
-    }
-  ],
-  "search.kind.resetLabel": [
-    {
-      "type": 0,
-      "value": "清除所有搜尋條件"
-    }
-  ],
   "search.palette.conversation": [
     {
       "type": 0,

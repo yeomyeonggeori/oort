@@ -45,8 +45,9 @@ export function externalAgentEntry(input: {
   } as const;
 }
 
+/** 내가 이어 둔 바깥 에이전트. 팀 에이전트(초대로 들인 것)는 이은 사람이 나여도 내 것이 아니다. 분류를 주지 않는 옛 서버에서는 지금처럼 내 것이다. */
 export function isMyExternalAgent(member: RosterMember, viewerId: string): boolean {
-  return member.kind === "agent" && member.executionPlace === "external_connection" &&
+  return member.kind === "agent" && member.executionPlace === "external_connection" && member.classification !== "team" &&
     typeof member.ownerHumanId === "string" && uuidEq(member.ownerHumanId, viewerId);
 }
 

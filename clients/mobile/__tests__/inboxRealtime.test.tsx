@@ -160,6 +160,8 @@ function installFetch(): jest.Mock {
     if (url.includes('/agent-runs') || url.includes('/runs')) {
       return jsonResponse(200, {runs: []});
     }
+    // 인박스가 없는 옛 서버다. 답이 없으면(오류) 못 읽은 것이라 비었다고 하지 않는다(#8202).
+    if (url.includes('/inbox')) return jsonResponse(404, {error: {code: 'not_found', message: 'x'}});
     throw new Error(`unrouted request: ${url}`);
   });
   globalThis.fetch = mock as unknown as typeof fetch;

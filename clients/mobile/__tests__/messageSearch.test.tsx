@@ -315,6 +315,8 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
   const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
   const selected = (kind: string) =>
     screen.getByTestId(`search-kind-${kind}`).props.accessibilityState.selected;
+  const anySelected = () =>
+    screen.getAllByTestId(/^search-kind-/).some(chip => chip.props.accessibilityState.selected);
 
   // 디바운스(250ms)가 지나고, 그 뒤에 나간 요청의 답이 화면까지 오는 두 박자.
   const searched = async () => {
@@ -354,13 +356,11 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     return {...view, onOpenResult};
   }
 
-  it('처음 열면 큰 제목 「검색」(30/36pt)과 칩 넷이 서고 왼쪽 위 X 는 없으며, 최근이 없으면 제안과 2자 안내가 서고 서버 메시지 검색은 부르지 않는다', async () => {
+  it('처음 열면 칩 다섯이 아무것도 고르지 않은 채 서고, 최근이 없으면 제안과 2자 안내가 서며 서버 메시지 검색은 부르지 않는다', async () => {
     await mountSearch();
-    expect(screen.getByTestId('search-title')).toHaveTextContent(t('search.header.title'));
-    expect(screen.queryByTestId('search-exit')).toBeNull();
     expect(screen.queryByTestId('search-clear')).toBeNull();
-    expect(screen.getAllByTestId(/^search-kind-/)).toHaveLength(4);
-    expect(selected('all')).toBe(true);
+    expect(screen.getAllByTestId(/^search-kind-/)).toHaveLength(5);
+    expect(anySelected()).toBe(false);
     expect(screen.getByTestId('search-suggest-channels')).toBeTruthy();
     expect(screen.getByTestId('search-suggest-people')).toBeTruthy();
     expect(screen.getByTestId('search-idle')).toHaveTextContent(t('search.state.shortHintMessages'));
@@ -381,8 +381,12 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     const rows = screen.getAllByTestId('search-recent-search');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('루나');
+    // 다 친 말이라 열 때 뜬 자판을 내린다(#8126) - 결과를 덮는다.
+    const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     fireEvent.press(rows[0]);
     expect(input().props.value).toBe('루나');
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    dismiss.mockRestore();
 
     // 칸 안 지우기로 입력을 비우면 최근 목록이 돌아오고, 「모두 지우기」는 검색어만 지운다.
     press('search-clear');
@@ -394,7 +398,7 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     expect(recentsFor(scope).conversations).toEqual([CH_PROJECT.id]);
   });
 
-  it('「전체」: 채널·사람은 서버를 기다리지 않고 바로, 메시지는 250ms 뒤 서버 결과로 — 찾은 글자가 강조된다', async () => {
+  it('칩을 고르지 않으면: 채널·사람은 서버를 기다리지 않고 바로, 메시지는 250ms 뒤 서버 결과로 — 찾은 글자가 강조된다', async () => {
     searchMessages.mockResolvedValue({hits: [hit(1, CH_PROJECT.id), hit(2, CH_LAUNCH.id)]});
     await mountSearch();
     enter('루나');
@@ -437,13 +441,13 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     expect(within(rows[1]).getByTestId('feed-row-source')).not.toHaveTextContent('루나');
   });
 
-  it('칩이 종류를 좁힌다 — 「전체」의 메시지 묶음은 셋까지이고 「더 보기」는 「메시지」 칩으로, 「채널」·「사람」은 서버를 다시 부르지 않는다', async () => {
+  it('칩이 종류를 좁힌다 — 고르지 않았을 때의 메시지 묶음은 셋까지이고 「더 보기」는 「메시지」 칩으로, 「채널」·「사람」은 서버를 다시 부르지 않는다', async () => {
     searchMessages.mockResolvedValue({hits: [1, 2, 3, 4].map(n => hit(n, CH_PROJECT.id))});
     await mountSearch();
     enter('루나');
     await searched();
     const calls = searchMessages.mock.calls.length;
-    // 「전체」: 메시지 묶음은 셋까지만 보이고 머리의 「더 보기」가 남는다.
+    // 고르지 않으면 메시지 묶음은 셋까지만 보이고 머리의 「더 보기」가 남는다.
     expect(screen.getAllByTestId('search-result')).toHaveLength(3);
 
     press('search-kind-channels');
@@ -457,8 +461,9 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     await searched();
     expect(searchMessages.mock.calls.length).toBe(calls);
 
-    // 「더 보기」는 그 종류 칩으로 보낸다: 메시지는 넷 모두, 채널·사람 묶음은 사라지고 범위 줄이 선다.
-    press('search-kind-all');
+    // 다시 누르면 풀린다. 「더 보기」는 그 종류 칩으로 보낸다: 메시지는 넷 모두, 채널·사람 묶음은 사라지고 범위 줄이 선다.
+    press('search-kind-people');
+    expect(anySelected()).toBe(false);
     expect(screen.queryByTestId('search-scope')).toBeNull();
     press('search-head-messages-more');
     expect(selected('messages')).toBe(true);
@@ -513,7 +518,7 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     // 입력을 비우고 범위도 풀어 처음 모양으로 돌아오면 그 줄이 범위 칩(대화 이름)과 함께 선다.
     press('search-clear');
     press('search-scope-all');
-    press('search-kind-all');
+    press('search-kind-messages');
     expect(screen.getByTestId('search-recent-search')).toHaveTextContent(/롤백/);
     expect(within(screen.getByTestId('search-recent-search')).getByTestId('search-recent-scope')).toHaveTextContent(
       CH_PROJECT.name as string,
@@ -543,20 +548,16 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     expect(screen.queryByTestId('search-recent-scope')).toBeNull();
     fireEvent.press(screen.getByTestId('search-recent-search'));
     expect(input().props.value).toBe('나간 대화의 말');
-    // 범위를 되살리지 않는다 - 「전체」 칩 그대로다.
-    expect(selected('all')).toBe(true);
+    // 범위를 되살리지 않는다 - 아무 칩도 고르지 않은 그대로다.
+    expect(anySelected()).toBe(false);
     expect(screen.queryByTestId('search-scope-chosen')).toBeNull();
   });
 
-  it('입력 중에는 칸 안 지우기 1개만 서고, 누르면 검색어만 지우며 왼쪽 위 X 는 없다(Q10 · #7513)', async () => {
+  it('입력 중에는 칸 안 지우기 1개만 서고, 누르면 검색어만 지운다(Q10 · #7513)', async () => {
     await mountSearch();
-    expect(screen.queryByTestId('search-exit')).toBeNull();
     expect(screen.queryByTestId('search-clear')).toBeNull();
-    expect(screen.getByTestId('search-title')).toBeTruthy();
 
     enter('루나');
-    expect(screen.queryByTestId('search-exit')).toBeNull();
-    expect(screen.queryByTestId('search-title')).toBeNull();
     expect(screen.getAllByTestId('search-clear')).toHaveLength(1);
     expect(screen.getByTestId('search-clear')).toHaveProp(
       'accessibilityLabel',
@@ -566,7 +567,6 @@ describe('검색 탭 — 종류 칩·묶음 결과·최근 목록·대화 고르
     press('search-clear');
     expect(input().props.value).toBe('');
     expect(screen.queryByTestId('search-clear')).toBeNull();
-    expect(screen.getByTestId('search-title')).toBeTruthy();
   });
 
   it('결과를 누르면 메시지는 그 메시지로, 채널은 그 채널로, 사람은 DM 으로 가고, 친 말이 최근 검색에 남는다', async () => {

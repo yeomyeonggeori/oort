@@ -1216,6 +1216,15 @@ describe("developer credential recent calls (#7877, ADR-0216 D25-D26/D29)", () =
     expect(() => parseDevCredentialCallList({ calls: over })).toThrow(WireShapeError);
   });
 
+  // 프로젝트로 좁힌 남의 연결이면 서버가 시각의 칸을 뺀다(ADR-0236 불변식 10). 그 한 줄 때문에 기록 전체를 못 읽으면 안 된다.
+  it("reads a call whose time the server left out, and still refuses a null or malformed time", () => {
+    const timeless = omit(CALL_ROW(), "calledAtMs");
+    const read = parseDevCredentialCallList({ calls: [timeless, CALL_ROW()] });
+    expect(read).toEqual([{ name: "GET /v1/workspaces/{ws}/dev-access/self", result: "success" }, CALL_ROW()]);
+    expect(Object.keys(read[0]!)).not.toContain("calledAtMs");
+    expect(() => parseDevCredentialCall(CALL_ROW({ calledAtMs: null }))).toThrow(WireShapeError);
+  });
+
   it("preserves two distinct calls at the exact same calledAtMs in server order", () => {
     const sameMs = 1_800_000_000_123;
     const rows: DevCredentialCall[] = [

@@ -1,7 +1,7 @@
 import React, {forwardRef} from 'react';
 import {Image, Pressable, StyleSheet, TextInput, View, type TextInputProps} from 'react-native';
 
-import {CONV_ICONS, CONV_ICON_SIZE} from './icons';
+import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from './icons';
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {DISABLED_OPACITY, font, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TARGET, type Palette} from './tokens';
 
@@ -12,6 +12,8 @@ import {DISABLED_OPACITY, font, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TA
 
 /** 보내기 원(대화 입력창 `CONV.composerCircle` 과 같은 값). 누르는 자리는 44 다. */
 const SEND_SIZE = 36;
+/** 얼굴 옆 아래 화살표. 누르면 고를 것이 있을 때만 선다. */
+const MORE_SIZE = 14;
 
 export const SendBar = forwardRef<
   TextInput,
@@ -19,7 +21,7 @@ export const SendBar = forwardRef<
     value: string;
     onChangeText: (text: string) => void;
     onSubmit: (text: string) => void;
-    /** 앞의 얼굴. 누르면 할 일이 있으면 `onPressLeading` 과 이름을 함께 준다. */
+    /** 앞의 얼굴. 누르면 고를 것이 열리면 `onPressLeading` 과 이름을 함께 준다(얼굴 옆에 아래 화살표가 선다). */
     leading?: React.ReactNode;
     onPressLeading?: () => void;
     leadingLabel?: string;
@@ -67,9 +69,14 @@ export const SendBar = forwardRef<
           accessibilityState={{expanded: leadingExpanded}}
           hitSlop={space.sm}
           onPress={onPressLeading}
-          style={({pressed}) => pressed && styles.pressed}
+          style={({pressed}) => [styles.leading, pressed && styles.pressed]}
           testID={leadingTestID}>
           {leading}
+          <Image
+            source={HOME_ICONS.down}
+            style={[styles.more, leadingExpanded && styles.moreOpen]}
+            testID={leadingTestID ? `${leadingTestID}-more` : undefined}
+          />
         </Pressable>
       )}
       <TextInput
@@ -116,6 +123,9 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
       backgroundColor: color.surface,
     },
+    leading: {flexDirection: 'row', alignItems: 'center', gap: space.xs / 2},
+    more: {width: MORE_SIZE, height: MORE_SIZE, tintColor: color.textMuted},
+    moreOpen: {transform: [{rotate: '180deg'}]},
     input: {flex: 1, minHeight: TOUCH_TARGET, paddingVertical: 0, fontSize: font.body, color: color.text},
     send: {
       width: SEND_SIZE,

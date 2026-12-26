@@ -21,6 +21,8 @@ import {
   type MessageRowActions,
 } from '../src/features/conversation/MessageRow';
 import {resetUnfurlImagesForTest} from '../src/features/conversation/unfurlImage';
+import {isShareSheetHeld, resetShareSheetForTest} from '../src/lib/shareSheet';
+import {captureNativeDismiss, isModalDown} from './fixtures/nativeDismiss';
 
 // =============================================================================
 // 행 안의 링크 카드 (#4883) — 행은 카드를 **놓을 자리·낭독·로터·시트**만 맡는다.
@@ -147,6 +149,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetUnfurlImagesForTest();
+  resetShareSheetForTest();
   jest.restoreAllMocks();
 });
 
@@ -230,8 +233,16 @@ describe('길게 누르면 링크 시트 — 복사 · 공유', () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({action: 'dismissedAction'});
     render(row());
     await openLinkSheet();
+    const dismissed = captureNativeDismiss('link-action-sheet');
     fireEvent.press(screen.getByTestId('link-sheet-share'));
+    // 공유 시트도 iOS 가 띄우는 창이다. 링크 시트가 내려가는 중에 띄우면 거절당하므로, 다 내려갔다는 신호 전에는 부르지 않는다(#5417).
+    await waitFor(() => expect(isModalDown('link-action-sheet')).toBe(true), {timeout: 8000});
+    expect(share).not.toHaveBeenCalled();
+    expect(isShareSheetHeld()).toBe(false);
+    dismissed();
     await waitFor(() => expect(share).toHaveBeenCalledWith({url: URL}));
+    // 공유 시트를 여는 문은 하나다(`presentShareSheet`) — 시트가 서 있는 동안 뒤 화면의 터치를 막는다(#5207).
+    expect(isShareSheetHeld()).toBe(true);
   });
 
   it('작성자가 아니면 「미리보기 지우기」가 없다 — 서버가 403 으로 지키는 규칙을 화면이 먼저 지킨다', async () => {

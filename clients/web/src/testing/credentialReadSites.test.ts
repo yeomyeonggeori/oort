@@ -49,6 +49,7 @@ const SITES: Readonly<Record<string, Site>> = {
   },
   "web:lib/serverBase.ts": { counts: { getRefreshToken: 1, apiBase: 1 }, why: "서버 주소 호스트: 서버를 바꾸기 전에 지금 세션을 끝낸다" },
   "web:lib/realtime.ts": { counts: { apiBase: 1 }, why: "실시간 주소의 루프백 다듬기. 토큰은 코어의 요청 문을 지난다" },
+  "web:features/appRuns/appRuns.ts": { counts: { getPersistedSession: 2 }, why: NO_TOKEN },
   "web:features/expressions/transport.ts": { counts: { getAccessToken: 1, getRefreshToken: 1 }, why: "묶음을 쓰고, 401 뒤에는 같은 세션의 새 토큰을 잡아 둔 서버로만 보낸다" },
   "web:features/inbox/useMailbox.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
   "web:features/onboarding/durableSlot.ts": { counts: { getPersistedSession: 1 }, why: NO_TOKEN },

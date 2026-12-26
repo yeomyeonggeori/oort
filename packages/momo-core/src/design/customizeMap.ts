@@ -122,6 +122,9 @@ const LATER_SHARE: CustomizeScope = { me: "planned", teamDefault: "none", share:
 const LATER_TEAM_SHARE: CustomizeScope = { me: "planned", teamDefault: "planned", share: "planned" };
 
 export const CUSTOMIZE_MAP = {
+  // 카드 「앱 아이콘」(맥 앱에서만, #8158, ADR-0240 D5). 고른 것은 맥 셸이 이 맥에만 저장한다. 이름은 셸 `app_icon.rs`의 `Icon`과
+  // 같다(웹 시험이 견준다). 에이전트 · 서버가 바꾸는 길은 만들지 않는다.
+  appIcon: { status: "live", shape: { kind: "choice", options: ["night", "light", "dark", "ring", "ring2", "clear"] }, scope: ME_ONLY, settings: "appearance", agent: "none" },
   // 카드 「색상」
   scheme: { status: "live", shape: { kind: "choice", options: ["system", "light", "dark"] satisfies readonly SchemeChoice[] }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
   theme: { status: "live", shape: { kind: "themeRef" }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
@@ -174,6 +177,8 @@ export function customizeItem(id: CustomizeItemId): CustomizeItem {
 
 /** 줄이 서는 조건. 조건이 없는 줄은 늘 선다. */
 export type AppearanceRowCondition =
+  /** 맥 데스크탑 앱이고 창이 폰 폭이 아니다. */
+  | "mac-app"
   /** 맥 데스크탑 앱에서 유리를 켰고 조절할 수 있다(`GlassRows`의 `showSlider`). */
   | "glass-adjustable"
   | "wallpaper-chosen"
@@ -187,7 +192,7 @@ export type AppearanceRow =
   | { item: CustomizeItemId; anchor: string; when?: AppearanceRowCondition }
   | { aid: AppearanceAid; anchor: string; when?: AppearanceRowCondition };
 
-export type AppearanceCardId = "thisSetting" | "color" | "backdrop" | "font" | "display" | "componentShape" | "myThemes";
+export type AppearanceCardId = "thisSetting" | "appIcon" | "color" | "backdrop" | "font" | "display" | "componentShape" | "myThemes";
 
 export interface AppearanceCard {
   card: AppearanceCardId;
@@ -203,6 +208,10 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
   {
     card: "thisSetting",
     rows: [{ aid: "transfer", anchor: "this-setting-row" }],
+  },
+  {
+    card: "appIcon",
+    rows: [{ item: "appIcon", anchor: "app-icon-row", when: "mac-app" }],
   },
   {
     card: "color",

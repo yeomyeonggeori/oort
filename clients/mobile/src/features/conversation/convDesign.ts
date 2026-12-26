@@ -226,6 +226,15 @@ export const CONV = {
   agentRailSlot: 16,
 } as const;
 
+/** 머리 띠의 한 줄 — 대화 머리와 대화 정보가 같이 쓴다. 들어가고 나와도 왼쪽 뒤로 단추가 제자리다(#8126). */
+export const headRow = {
+  minHeight: CONV.headHeight,
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: CONV.headGap,
+  paddingHorizontal: CONV.headPadX,
+} as const;
+
 export const bubbleColumn = CONV.bubbleAvatar + CONV.bubbleAvatarGap;
 
 // A-4. 본문과 뒤 덩어리 사이에서만 보낸 쪽 끝을 잇는다.

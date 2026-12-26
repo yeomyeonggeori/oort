@@ -43,6 +43,19 @@ describe("needsMeFrom (#3337)", () => {
     expect(n).toMatchObject({ approvals: 2, panes: 1, mentions: 2, total: 5 });
   });
 
+  it("나에게 온 업무는 합에 들고 「응답 필요」에는 들지 않는다. 같은 업무가 두 줄로 와도 하나다 (#8202)", () => {
+    const from = { projectId: "P", projectName: "랜딩", byMemberId: null };
+    const work = { ...from, number: 9, title: "안내문", hasDescription: true, textVersion: null };
+    const n = needsMeFrom({
+      approvalItems: [approval("a1")],
+      arrivals: [{ ...work, kind: "assigned" }, { ...work, kind: "returned", reason: null }, { ...from, kind: "joined" }],
+      paneEntries: [],
+      unreadMentions: 0,
+      desktop: false,
+    });
+    expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 2, total: 3 });
+  });
+
   it("승인을 무시하지 않는다 (멘션만 세던 옛 배지)", () => {
     expect(
       needsMeFrom({ approvalItems: [approval("a1")], paneEntries: [], unreadMentions: 0, desktop: false }).total

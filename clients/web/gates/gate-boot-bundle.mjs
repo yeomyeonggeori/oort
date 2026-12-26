@@ -30,7 +30,7 @@ const dist = resolve(process.env.DIST || join(webRoot, "dist"));
 
 /** 이슈 #8029 의 상한(gzip). 가르기 전에는 한 덩어리 1,740 KB 였다. */
 const CEILING = 1_200_000;
-// 2026-12-22 실측 434 KB · 1,069 KB 에 여유 약 5%.
+// 2026-12-22 실측 434 KB · 1,069 KB 에 여유 약 5%. 12-25에 채널까지 1,127 KB가 되어 에이전트 연결 창을 처음 열 때 받게 옮겼다(1,112 KB).
 const BOOT_BUDGET = 460_000;
 const CHANNEL_BUDGET = 1_120_000;
 
@@ -50,6 +50,7 @@ const LAZY_MARKERS = [
   ["작업 세션 판", "work-panel-wide"],
   ["팀 보관함(이모티콘)", "team-expressions"],
   ["프로젝트 화면", "projects-route"],
+  ["에이전트 연결 창", "hosted-agent-wizard"],
 ];
 
 function fail(message) {

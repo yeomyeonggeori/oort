@@ -388,6 +388,38 @@ describe("⑥-2 돌아온 순간은 확인하고, 끊겼으면 기다리지 않�
     expect(reconnect).toHaveBeenCalledTimes(1);
   });
 
+  it("다시 연 소켓이 금방 붙어 끊김과 붙음이 한 번에 그려져도 「연결 중」이나 「끊김」이 서지 않는다", () => {
+    mountHealthy();
+    // 화면이 바쁜 순간: 소켓은 끊었다가 바로 붙었고, React는 둘을 모아 마지막 값(연결됨)만 그린다. 처음 값과 같아서 바뀐 것이 없다.
+    reconnect.mockImplementation(() => {
+      root!.render(tree("disconnected"));
+      root!.render(tree("connected"));
+    });
+    visibility("hidden");
+    advance(35_000);
+    visibility("visible");
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    for (const ms of [999, 1, 9_000, 60_000]) {
+      advance(ms);
+      expect(card()).toBeNull();
+      expect(probe().dataset.phase).toBe("ok");
+    }
+  });
+
+  it("다시 연 소켓이 정말 안 붙으면 전처럼 1초에 「연결 중」, 10초에 「끊김」이다", () => {
+    mountHealthy();
+    reconnect.mockImplementation(() => root!.render(tree("disconnected")));
+    visibility("hidden");
+    advance(35_000);
+    visibility("visible");
+    advance(999);
+    expect(card()).toBeNull();
+    advance(1);
+    expect(card()!.dataset.tone).toBe("connecting");
+    advance(9_000);
+    expect(card()!.dataset.tone).toBe("down");
+  });
+
   it("다시 붙기를 기다리는 중이면 5초만 비웠다 돌아와도 곧바로 연다(백오프의 남은 시간을 기다리지 않는다)", () => {
     mountHealthy();
     setStatus("disconnected");
@@ -557,6 +589,8 @@ describe("⑧ 서버에 닿지 못함 카드는 앱이 스스로 다시 확인�
     visibility("hidden");
     await advanceAsync(300_000);
     expect(probes()).toHaveLength(0);
+    // 돌아오면 소켓을 다시 연다. 서버는 아직 내려가 있어서 붙지 않는다(여는 순간 소켓이 스스로 끊김을 알린다).
+    reconnect.mockImplementation(() => root!.render(tree("disconnected")));
     visibility("visible");
     await advanceAsync(1_999);
     expect(probes()).toHaveLength(0);

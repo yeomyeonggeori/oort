@@ -34,8 +34,10 @@ name: 30-approval
       momoAutomation: "YES"
 - runFlow: subflows/ensure-signed-in.yaml
 
-- tapOn:
-    id: "sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: ${GENERAL_CHANNEL_ID}
 - extendedWaitUntil:
     visible:
       id: "composer-input"
@@ -166,19 +168,17 @@ name: 30-approval
       id: "inbox-approval-.*-approve"
     timeout: 60000
 
-# One tap decides (#3819): tapping Approve commits immediately without a second confirmation step.
-# The two-step this flow used to walk — `-approve` arms, `-confirm` shows
-# 「승인하면 에이전트가 이어서 진행합니다. 되돌릴 수 없습니다.」, `-commit` decides — was
-# taken out of ApprovalDecision; the guard that protects a mistaken tap is now
-# what the card shows BEFORE the tap, and the idempotency key after it. The stop
-# control (20-stop) is the one place that still asks twice.
-#
-# There is deliberately no assertion that `-confirm` is absent: it could only be
-# checked at the instant of the tap, which proves nothing. The proof is the next
-# wait — `inbox-decision-note` exists only once the decision went out, so a
-# confirm step that came back would stall this flow right here.
+# The inbox asks once more before it sends (#7512): the first tap opens the question in
+# the row, `-confirm-commit` sends it. Both taps are walked here. If the question went
+# away and one tap decided again, this flow would stall on the second one.
 - tapOn:
     id: "inbox-approval-.*-approve"
+- extendedWaitUntil:
+    visible:
+      id: "inbox-approval-.*-confirm-commit"
+    timeout: 20000
+- tapOn:
+    id: "inbox-approval-.*-confirm-commit"
 
 # The receipt is `inbox-decision-note`, NOT `decision-receipt-{key}`. The two are
 # easy to swap and mean opposite things: `decision-receipt-*` is what the screen
@@ -197,8 +197,10 @@ name: 30-approval
 # session row actually changed.
 - tapOn:
     id: "tab-home"
-- tapOn:
-    id: "sidebar-row-channel:${GENERAL_CHANNEL_ID}"
+- runFlow:
+    file: subflows/open-channel.yaml
+    env:
+      OPEN_CHANNEL_ID: ${GENERAL_CHANNEL_ID}
 - extendedWaitUntil:
     notVisible:
       id: "composer-working"

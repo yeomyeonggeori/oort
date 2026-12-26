@@ -237,7 +237,7 @@ export function SearchRoute() {
       <header className="flex items-center gap-2 border-b border-line px-4 py-2">
         <SidebarDrawerToggle />
         {/* 도착한 표면이 자기 이름을 말한다. ⌘K의 묶음 머리와 **같은 사전 키**다 (이슈 #1146 N4). */}
-        <h1 className="text-body font-semibold" data-testid="search-title">
+        <h1 className="text-title font-semibold" data-testid="search-title">
           {formatMessage("search.entry.phoneTitle")}
         </h1>
         <TryOnHeadSlot className="ms-auto" />

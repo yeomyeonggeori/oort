@@ -6,11 +6,12 @@
 
 ## 앱 아이콘 (#8158)
 
-### 원본 둘
+### 원본
 
 | 원본 | 무엇 | 쓰는 스크립트 |
 |---|---|---|
 | `docs/brand/cometto/app-icon/cometto.png` | owner가 고른 얼굴. 1024, 투명 배경 | `scripts/desktop/render_app_icons.sh` |
+| `docs/brand/cometto/app-icon/choices/*.png` | 맥에서 고르는 아이콘 넷(밝은 바탕 · 고리 · 두 색 고리 · 투명). 1024, 가장자리까지 채운 그림 | `scripts/desktop/render_app_icons.sh` |
 | `docs/brand/cometto/app-icon/menubar.svg` | 같은 얼굴의 한 색 판. 18 · 36px에 맞춰 눈과 방울을 키웠다 | `scripts/desktop/render_tray_icons.sh`, 설치 창 배경 |
 
 - 얼굴 그림은 다시 그리거나 비례를 바꾸지 않는다. 스크립트가 sha256을 고정한다.
@@ -41,6 +42,8 @@
 | 탭 | `clients/web/public/favicon-16.png`, `favicon-32.png` | 둥근 타일. 원본이 그림이라 SVG 판은 두지 않는다 |
 | 홈 화면 · PWA | `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | 전면 |
 | PWA maskable | `icon-maskable-512.png` | 별 없음. 오른쪽 아래를 붙잡고 0.93배로 줄여 얼굴 창을 안전 원(지름 80%)에 넣는다. 몸과 꼬리가 그 두 변에서 잘리므로 가운데로 줄이면 잘린 자리가 드러난다 |
+| 맥에서 고르는 아이콘(설정 › 모양) | `clients/desktop/src-tauri/icons/choices/mac-*.png` | 앱이 켜져 있는 동안 독에 입히는 다섯. 512, 앱 아이콘과 같은 타일 자리. 「밤하늘」은 앱 묶음의 `icon.icns` 그대로라 파일이 없고, 「어두운 바탕」은 얼굴을 단색 위에 놓아 만든다 |
+| 그 고르는 줄의 작은 그림 | `clients/web/src/assets/brand/app-icons/app-icon-*.png` | 여섯. 108px 둥근 타일(54pt의 두 배) |
 | 맥 설치 디스크 | `build_styled_dmg.sh` | 디스크 아이콘은 `icon.icns`, 창 배경은 `dmg/background.svg` |
 
 알림의 아이콘은 맥과 아이폰이 앱 아이콘을 그대로 쓴다. 따로 넣는 파일은 없다.

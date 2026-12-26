@@ -239,12 +239,14 @@ import {ConnectionStripSurface} from './connectionStrip';
 import {HuddleSurface} from './huddle';
 import {PhotoCardSurface} from './photoCard';
 import {AttachMenuSurface} from './attachMenu';
+import {PasteInputSurface} from './pasteInput';
 import {AvatarApprovalSurface} from './avatarApproval';
 import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
 import {ASK_RAIL, seedQuickAsk} from './quickAsk';
 import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
+import {seedMyWork} from './myWork';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
@@ -1002,7 +1004,7 @@ function PlaceholderProbe(): React.JSX.Element {
  * 시트가 **상한에 실제로 닿는** 로스터 (#1480).
  *
  * 기본 `DIRECTORY` 는 셋이라 어떤 상한에서도 다 든다 — 그 사진은 상한을 안 잰다.
- * `matchMembers` 의 목록 상한(`MENTION_LIMIT`)까지 채워야 「몇 개를 보여 주는가」가
+ * `matchMembers` 의 목록 상한(`MENTION_CANDIDATE_LIMIT`)까지 채워야 「몇 개를 보여 주는가」가
  * 화면에서 갈리고, before/after 가 다른 그림이 된다. 이름은 이 제품이 쓰는 모양
  * (한글 이름 + 라틴 핸들)을 지킨다 — 라틴만 든 목록은 행 높이를 다르게 잰다.
  *
@@ -2427,6 +2429,11 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   // #4180: 첨부 메뉴(+ 원에서 펼쳐지는 카드). 실제 머리·타임라인·컴포저, 여는 것은 Maestro 의 실제 탭.
   if (name.startsWith('attach-menu')) {
     return <AttachMenuSurface which={name.slice('attach-menu'.length).replace(/^-/, '')} />;
+  }
+
+  // #6589: 입력창 그림 바로 붙여넣기(시안 9 V1). 캡처(idle/offline/full18)와 실기기 1단계 관문·대조(gate).
+  if (name.startsWith('paste-input')) {
+    return <PasteInputSurface which={name.slice('paste-input'.length).replace(/^-/, '')} />;
   }
 
   // #4293: 사진 뷰어(안전 영역·아래로 쓸어 닫기). 실제 대화에 사진 메시지, 여는 것은 Maestro 의 실제 탭.
@@ -5054,8 +5061,16 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <Shell />
         </RealtimeContext.Provider>
       );
-    // #8126: 첫 화면 2판(마지막 글이 있는 서버).
+    // #8126: 홈의 두 칸(마지막 글이 있는 서버). 이름마다의 판은 `homeLatest.ts` 머리에 있다.
     case 'shell-latest':
+    case 'shell-latest-day':
+    case 'shell-latest-one':
+    case 'shell-latest-late':
+    case 'shell-latest-pins':
+    case 'shell-latest-many':
+    case 'shell-latest-new':
+    case 'shell-latest-nowork':
+    case 'shell-latest-old':
     case 'shell-latest-live':
     case 'shell-latest-few':
     case 'shell-latest-read':
@@ -5069,6 +5084,28 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         <MobileLocaleProvider createController={releaseNotesKo}>
           <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
             <Shell />
+          </RealtimeContext.Provider>
+        </MobileLocaleProvider>
+      );
+    // #8202: 「내 업무」. 하단 줄의 제 칸을 눌러 들어간다. `-360`은 같은 셸을 폭 360 안에 세우고, `-en`은 영어다.
+    case 'shell-latest-work':
+    case 'shell-latest-work-off':
+    case 'shell-latest-work-empty':
+    case 'shell-latest-work-long':
+    case 'shell-latest-work-360':
+    case 'shell-latest-work-empty-360':
+    case 'shell-latest-work-long-360':
+    case 'shell-latest-work-given':
+    case 'shell-latest-work-given-off':
+    case 'shell-latest-work-given-en':
+    case 'shell-latest-work-en':
+    case 'shell-latest-work-en-360':
+      return (
+        <MobileLocaleProvider createController={name.includes('-en') ? releaseNotesEn : releaseNotesKo}>
+          <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+            <View style={name.endsWith('-360') ? styles.narrow : styles.wide}>
+              <Shell />
+            </View>
           </RealtimeContext.Provider>
         </MobileLocaleProvider>
       );
@@ -6158,7 +6195,7 @@ export default function SurfacesHarness({
     <FixedScheme
       scheme={scheme}
       theme={c6Theme}
-      background={name.startsWith('tint-list') && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
+      background={(name.startsWith('tint-list') || name.startsWith('convsearch')) && name.includes('+back') ? {kind: 'preset', id: 'saebyeok'} : undefined}
       bubble={
         c6Bubble ??
         (name.startsWith('bubble-row') ||
@@ -7597,6 +7634,8 @@ function seedDevTools(surface: string): void {
 }
 
 function seedShell(surface: string): void {
+  // 마지막 글에 답하는 가짜 서버는 `shell-latest` 표면에만 있다. 다른 표면은 답이 오지 않아 홈이 기다리기만 하므로 스위치를 끈다(#8126).
+  LATEST_HOME.on = surface.startsWith('shell-latest') && !surface.includes('-off');
   // 셸은 명시적으로 켜진 질의(인박스·에이전트 레일)도 세운다. 서버가 없는 하네스에서
   // 그 요청이 실패하면 세션 만료로 읽혀 캐시가 통째로 지워지고(`useSession` 의
   // 로그아웃 경로), 씨앗이 사라진 빈 목록이 찍힌다. 하네스는 데이터를 받지 않으므로
@@ -7750,14 +7789,15 @@ function seedShell(surface: string): void {
   }
 
   if (surface.startsWith('shell-latest')) {
-    LATEST_HOME.on = !surface.includes('-off');
     seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
     if (!LATEST_HOME.on) {
       const asked = Date.now() - 5 * 3_600_000;
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
     }
-    markAgentWorking({memberId: 'a-route', channelId: 'ch-ship', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
-    if (!surface.endsWith('-few')) markAgentWorking({memberId: 'a-recipe', channelId: 'ch-recipe', state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    const busy: [string, string][] = surface.endsWith('-day') ? [['a-recipe', 'dm-recipe']]
+      : surface.endsWith('-new') ? [] : [['a-route', 'ch-ship'], ...(surface.endsWith('-few') ? [] : [['a-recipe', 'ch-recipe'], ['a-recipe', 'dm-recipe']] as [string, string][])];
+    for (const [memberId, channelId] of busy) markAgentWorking({memberId, channelId, state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
     forceNetwork(true);
     return;
   }
@@ -8326,6 +8366,8 @@ function WorkStreamingSurface(): React.JSX.Element {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+    wide: {flex: 1},
+    narrow: {flex: 1, width: 360, alignSelf: 'center', overflow: 'hidden'},
     lockedFrame: {paddingHorizontal: 16, paddingTop: 8},
     // 하네스 자신의 라벨. 제품이 아니라 **사진의 캡션**이라 토큰을 든다: 라이트
     // 판에서 어두운 회색 글자가 종이 위에 그대로 서야 캡션이 읽힌다.

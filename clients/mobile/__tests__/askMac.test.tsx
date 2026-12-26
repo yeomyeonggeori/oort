@@ -43,6 +43,7 @@ import {
   releaseReduceMotion,
   setReduceMotion as setSheetReduceMotion,
 } from './fixtures/sheetContract';
+import {captureNativeDismiss, isModalDown} from './fixtures/nativeDismiss';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import {__resetEntryDrafts} from '../src/lib/entryDrafts';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
@@ -307,9 +308,14 @@ describe('② 맥이 꺼져 있으면 보내기가 막히고 에이전트만 제
     expect(screen.getByText(/기다렸다가 보내지 않아요/)).toBeTruthy();
     // 자동 전환이 아니다: 누르기 전에는 에이전트 시트로 가지 않았다.
     expect(handlers.onUseAgent).not.toHaveBeenCalled();
+    const dismissed = captureNativeDismiss('ask-mac-sheet');
     fireEvent.press(screen.getByTestId('ask-mac-use-agent'));
     // 시트가 먼저 미끄러져 내려간 뒤에 N8 로 간다(#4458) — 누른 순간에는 아직 부르지 않는다.
     expect(handlers.onUseAgent).not.toHaveBeenCalled();
+    // N8 도 시트다. iOS 가 「다 내려갔다」고 알리기 전에 열면 거절당해 아무 일도 일어나지 않은 것처럼 보인다(#5417).
+    await waitFor(() => expect(isModalDown('ask-mac-sheet')).toBe(true), {timeout: 8000});
+    expect(handlers.onUseAgent).not.toHaveBeenCalled();
+    dismissed();
     await waitFor(() => expect(handlers.onUseAgent).toHaveBeenCalledTimes(1), {timeout: 8000});
     expect(port.spawn).not.toHaveBeenCalled();
   });

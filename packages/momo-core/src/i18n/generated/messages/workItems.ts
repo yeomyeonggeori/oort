@@ -79,6 +79,7 @@ export const messageKeys = [
   "workItems.flow.approved",
   "workItems.flow.askOther",
   "workItems.flow.askYou",
+  "workItems.flow.assigneeGone",
   "workItems.flow.byFlow",
   "workItems.flow.cancelledNeed",
   "workItems.flow.changed",
@@ -92,6 +93,8 @@ export const messageKeys = [
   "workItems.flow.following",
   "workItems.flow.history",
   "workItems.flow.holderUnread",
+  "workItems.flow.joined",
+  "workItems.flow.look",
   "workItems.flow.narrow",
   "workItems.flow.needFirst",
   "workItems.flow.needLimit",
@@ -132,6 +135,7 @@ export const messageKeys = [
   "workItems.flow.reviewer",
   "workItems.flow.reviewerChanged",
   "workItems.flow.sendFailed",
+  "workItems.flow.sentBack",
   "workItems.flow.steersOnly",
   "workItems.flow.tab",
   "workItems.flow.take",
@@ -183,7 +187,6 @@ export const messageKeys = [
   "workItems.log.planRevised",
   "workItems.log.runFinished",
   "workItems.log.showIntermediate",
-  "workItems.nav.menuHint",
   "workItems.nav.title",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
@@ -218,8 +221,10 @@ export const messageKeys = [
   "workItems.plan.steps",
   "workItems.plan.stop",
   "workItems.plan.title",
+  "workItems.project.activeLimit",
   "workItems.project.addAndAssign",
   "workItems.project.addPerson",
+  "workItems.project.agentCannotStart",
   "workItems.project.agents",
   "workItems.project.agentUnavailable",
   "workItems.project.anySide",
@@ -232,6 +237,10 @@ export const messageKeys = [
   "workItems.project.back",
   "workItems.project.busyWith",
   "workItems.project.cannotAdd",
+  "workItems.project.change",
+  "workItems.project.changeMayStop",
+  "workItems.project.changeStops",
+  "workItems.project.changeTitle",
   "workItems.project.channelWork",
   "workItems.project.clearDate",
   "workItems.project.create",
@@ -317,6 +326,11 @@ export const messageKeys = [
   "workItems.property.priority",
   "workItems.property.saveFailed",
   "workItems.property.stage",
+  "workItems.report.delete",
+  "workItems.report.deleteFailed",
+  "workItems.report.deleteTitle",
+  "workItems.report.deleting",
+  "workItems.report.earlier",
   "workItems.request.agentOpened",
   "workItems.request.cli",
   "workItems.request.onBehalf",
@@ -467,6 +481,9 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workItems.flow.askYou": {},
+  "workItems.flow.assigneeGone": {
+    "name": "string"
+  },
   "workItems.flow.byFlow": {},
   "workItems.flow.cancelledNeed": {},
   "workItems.flow.changed": {},
@@ -482,6 +499,8 @@ export const argumentSpecs = {
   "workItems.flow.following": {},
   "workItems.flow.history": {},
   "workItems.flow.holderUnread": {},
+  "workItems.flow.joined": {},
+  "workItems.flow.look": {},
   "workItems.flow.narrow": {},
   "workItems.flow.needFirst": {},
   "workItems.flow.needLimit": {},
@@ -526,6 +545,7 @@ export const argumentSpecs = {
   "workItems.flow.reviewer": {},
   "workItems.flow.reviewerChanged": {},
   "workItems.flow.sendFailed": {},
+  "workItems.flow.sentBack": {},
   "workItems.flow.steersOnly": {},
   "workItems.flow.tab": {},
   "workItems.flow.take": {},
@@ -618,7 +638,6 @@ export const argumentSpecs = {
     "result": "string"
   },
   "workItems.log.showIntermediate": {},
-  "workItems.nav.menuHint": {},
   "workItems.nav.title": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
@@ -678,8 +697,10 @@ export const argumentSpecs = {
   "workItems.plan.title": {
     "agent": "string"
   },
+  "workItems.project.activeLimit": {},
   "workItems.project.addAndAssign": {},
   "workItems.project.addPerson": {},
+  "workItems.project.agentCannotStart": {},
   "workItems.project.agents": {},
   "workItems.project.agentUnavailable": {},
   "workItems.project.anySide": {},
@@ -697,6 +718,12 @@ export const argumentSpecs = {
     "title": "string"
   },
   "workItems.project.cannotAdd": {},
+  "workItems.project.change": {},
+  "workItems.project.changeMayStop": {},
+  "workItems.project.changeStops": {
+    "count": "number"
+  },
+  "workItems.project.changeTitle": {},
   "workItems.project.channelWork": {},
   "workItems.project.clearDate": {},
   "workItems.project.create": {},
@@ -798,6 +825,13 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workItems.property.stage": {},
+  "workItems.report.delete": {},
+  "workItems.report.deleteFailed": {},
+  "workItems.report.deleteTitle": {},
+  "workItems.report.deleting": {},
+  "workItems.report.earlier": {
+    "count": "number"
+  },
   "workItems.request.agentOpened": {},
   "workItems.request.cli": {},
   "workItems.request.onBehalf": {
@@ -934,6 +968,7 @@ export interface MessageArgs {
   "workItems.flow.approved": Record<string, never>;
   "workItems.flow.askOther": { name: string };
   "workItems.flow.askYou": Record<string, never>;
+  "workItems.flow.assigneeGone": { name: string };
   "workItems.flow.byFlow": Record<string, never>;
   "workItems.flow.cancelledNeed": Record<string, never>;
   "workItems.flow.changed": Record<string, never>;
@@ -947,6 +982,8 @@ export interface MessageArgs {
   "workItems.flow.following": Record<string, never>;
   "workItems.flow.history": Record<string, never>;
   "workItems.flow.holderUnread": Record<string, never>;
+  "workItems.flow.joined": Record<string, never>;
+  "workItems.flow.look": Record<string, never>;
   "workItems.flow.narrow": Record<string, never>;
   "workItems.flow.needFirst": Record<string, never>;
   "workItems.flow.needLimit": Record<string, never>;
@@ -987,6 +1024,7 @@ export interface MessageArgs {
   "workItems.flow.reviewer": Record<string, never>;
   "workItems.flow.reviewerChanged": Record<string, never>;
   "workItems.flow.sendFailed": Record<string, never>;
+  "workItems.flow.sentBack": Record<string, never>;
   "workItems.flow.steersOnly": Record<string, never>;
   "workItems.flow.tab": Record<string, never>;
   "workItems.flow.take": Record<string, never>;
@@ -1038,7 +1076,6 @@ export interface MessageArgs {
   "workItems.log.planRevised": { agent: string; josa: string };
   "workItems.log.runFinished": { agent: string; result: string };
   "workItems.log.showIntermediate": Record<string, never>;
-  "workItems.nav.menuHint": Record<string, never>;
   "workItems.nav.title": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;
@@ -1073,8 +1110,10 @@ export interface MessageArgs {
   "workItems.plan.steps": Record<string, never>;
   "workItems.plan.stop": Record<string, never>;
   "workItems.plan.title": { agent: string };
+  "workItems.project.activeLimit": Record<string, never>;
   "workItems.project.addAndAssign": Record<string, never>;
   "workItems.project.addPerson": Record<string, never>;
+  "workItems.project.agentCannotStart": Record<string, never>;
   "workItems.project.agents": Record<string, never>;
   "workItems.project.agentUnavailable": Record<string, never>;
   "workItems.project.anySide": Record<string, never>;
@@ -1087,6 +1126,10 @@ export interface MessageArgs {
   "workItems.project.back": Record<string, never>;
   "workItems.project.busyWith": { count: number; title: string };
   "workItems.project.cannotAdd": Record<string, never>;
+  "workItems.project.change": Record<string, never>;
+  "workItems.project.changeMayStop": Record<string, never>;
+  "workItems.project.changeStops": { count: number };
+  "workItems.project.changeTitle": Record<string, never>;
   "workItems.project.channelWork": Record<string, never>;
   "workItems.project.clearDate": Record<string, never>;
   "workItems.project.create": Record<string, never>;
@@ -1172,6 +1215,11 @@ export interface MessageArgs {
   "workItems.property.priority": Record<string, never>;
   "workItems.property.saveFailed": { josa: string; name: string };
   "workItems.property.stage": Record<string, never>;
+  "workItems.report.delete": Record<string, never>;
+  "workItems.report.deleteFailed": Record<string, never>;
+  "workItems.report.deleteTitle": Record<string, never>;
+  "workItems.report.deleting": Record<string, never>;
+  "workItems.report.earlier": { count: number };
   "workItems.request.agentOpened": Record<string, never>;
   "workItems.request.cli": Record<string, never>;
   "workItems.request.onBehalf": { name: string };
