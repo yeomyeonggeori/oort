@@ -1827,6 +1827,24 @@ pub async fn mark_run_started_in_tx(
     Ok(updated.rows_affected() > 0)
 }
 
+/// `running → queued` for a turn that had begun, and whose job goes back in line before it asks anybody (ADR-0245
+/// CQ6-7): nobody is at work on it. A run in any other state is left as it is.
+pub async fn put_run_back_in_line_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let updated = sqlx::query(
+        "UPDATE agent_run SET status = 'queued'::run_status, updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2 AND status = 'running'",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
 /// `failed → running` for the attempt that is running **now**, when its job was re-claimed after a
 /// transient failure (#4820 C2b 2부).
 ///

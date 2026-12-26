@@ -72,6 +72,8 @@ pub struct Answer {
     pub searches: i64,
     /// The gate the answer waits behind, if any.
     pub gate: Option<String>,
+    /// The id of its function call; without one, a new one each time.
+    pub call_id: Option<String>,
 }
 
 impl Answer {
@@ -82,6 +84,7 @@ impl Answer {
             usage: (100, 20),
             searches: 0,
             gate: None,
+            call_id: None,
         }
     }
 
@@ -108,6 +111,14 @@ impl Answer {
         Answer {
             usage: (prompt, completion),
             searches,
+            ..self
+        }
+    }
+
+    /// The same call, under this id: some providers begin to count anew in every answer.
+    pub fn numbered(self, call_id: &str) -> Answer {
+        Answer {
+            call_id: Some(call_id.to_string()),
             ..self
         }
     }
@@ -140,6 +151,8 @@ struct Ledger {
     by_mark: HashMap<(bool, String), usize>,
     open: usize,
     most_open: usize,
+    open_at_hermes: usize,
+    most_open_at_hermes: usize,
 }
 
 pub struct SlowModel {
@@ -222,6 +235,11 @@ impl SlowModel {
         self.ledger.lock().unwrap().most_open
     }
 
+    /// The same for the requests to the operator's Hermes alone.
+    pub fn most_open_at_hermes(&self) -> usize {
+        self.ledger.lock().unwrap().most_open_at_hermes
+    }
+
     /// Let no answer behind `gate` out until [`open`](Self::open).
     pub fn shut(&self, gate: &str) {
         self.shut.send_modify(|gates| {
@@ -294,6 +312,8 @@ async fn serve(
         });
         ledger.open += 1;
         ledger.most_open = ledger.most_open.max(ledger.open);
+        ledger.open_at_hermes += usize::from(door == Door::Hermes);
+        ledger.most_open_at_hermes = ledger.most_open_at_hermes.max(ledger.open_at_hermes);
         (
             ledger.heard.len() - 1,
             Asked {
@@ -335,12 +355,13 @@ async fn serve(
             }),
         ),
         said => {
+            let call_id = answer.call_id.clone();
             let message = match said {
                 Said::Call { name, arguments } => json!({
                     "role": "assistant",
                     "content": null,
                     "tool_calls": [{
-                        "id": format!("call-{index}"),
+                        "id": call_id.unwrap_or_else(|| format!("call-{index}")),
                         "type": "function",
                         "function": {"name": name, "arguments": arguments.to_string()},
                     }],
@@ -376,6 +397,7 @@ async fn serve(
     let _ = socket.shutdown().await;
     let mut ledger = ledger.lock().unwrap();
     ledger.open -= 1;
+    ledger.open_at_hermes -= usize::from(door == Door::Hermes);
     if delivered {
         ledger.heard[index].status = Some(status);
     }
