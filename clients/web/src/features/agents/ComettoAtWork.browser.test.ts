@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContextOptions, Page } from "playwright";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { COMETTO_LONG_AFTER_MS } from "@momo/core/features/cometto/doing";
 import { COMETTO_LAP_MS, COMETTO_LINES, type ComettoMove } from "@momo/core/features/cometto/motion";
 import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
@@ -13,6 +13,9 @@ import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/
 //   칸의 차례와 시간대가 표와 같은가 · 한 화면에 움직임이 하나인가 · 끝나면 신남 한 번 뒤 원래 얼굴인가 · 실패하면 놀람인가 · 취소면 곧바로인가 ·
 //   화면 밖과 다른 탭에서 멈추는가 · 움직임 줄이기에서 되풀이가 없는가 · 줄의 높이가 그대로인가 · 그림이 늦거나 오지 않아도 지금 하는 일에 맞는가
 // =============================================================================
+
+// 첫 시험이 묶음을 짓고 브라우저를 켠다. 바쁜 기계에서는 그것만 몇 초다.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "../..");
@@ -309,7 +312,7 @@ describe.skipIf(ENGINES.length === 0)("일하는 코메토", () => {
       } finally {
         await close();
       }
-    }, 20_000);
+    });
 
     it("화면 밖과 다른 탭에서는 도는 것이 없다", async () => {
       const { page, close } = await open(engine);
