@@ -354,9 +354,10 @@ async fn an_error_page_is_read_only_as_deep_as_its_snippet() {
         LONG,
     )
     .await;
-    let Err(ProviderError::HttpStatus(500, snippet)) = result else {
+    let Err(ProviderError::HttpStatus(500, answer)) = result else {
         panic!("a 500 is a status: {result:?}");
     };
+    let snippet = answer.text;
     assert_eq!(
         snippet.chars().count(),
         300,

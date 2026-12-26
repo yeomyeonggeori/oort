@@ -18,7 +18,8 @@
 //! let the provider search the web (H5). The loop is bounded on every axis
 //! (H9-I11, H10): at most [`team_ai::MAX_MODEL_CALLS`] model calls, at most
 //! [`team_ai::MAX_TOOL_CALLS`] read calls, each call under the 20-second cut and
-//! the whole request under [`crate::WorkerConfig::team_ai_request_deadline`].
+//! the whole request under [`crate::WorkerConfig::team_ai_request_deadline`]. A 429 that names its wait
+//! (`Retry-After`) is waited out once a request, inside that same deadline (ADR-0245 CQ16-2, #8097).
 //!
 //! * Each read runs in its own transaction **as the requester**:
 //!   `SET LOCAL ROLE momo_helper_read` first (NOBYPASSRLS, SELECT only), then the
@@ -65,6 +66,7 @@ use momo_workspace_actions::team_ai_hermes::{
 };
 use momo_workspace_actions::team_ai_hermes_request::{self, CallVerdict, IdentityContext};
 use momo_workspace_actions::team_ai_limits::{self, LimitHit, Usage};
+use momo_workspace_actions::team_ai_request::{self, RequestText};
 use momo_workspace_actions::team_ai_tools::{self, ToolOutcome};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -125,8 +127,9 @@ struct HermesGather {
     one_to_one: bool,
     /// The workspace's own name, for the identity filter's list of names that only the context holds.
     workspace_name: String,
-    /// What the requester **wrote** — the raw message body, without the lines the server appends to the
-    /// trigger turn (ids, types, sizes). The only text a name may legitimately come from (P1).
+    /// What the requester **wrote** — the raw words of every message this turn answers
+    /// ([`RequestText::words`]), without the lines the server appends to the trigger turn (ids, types,
+    /// sizes). The only text a name may legitimately come from (P1).
     trigger_body: String,
     /// Tasks running in this workspace / for this requester (G6's task bounds; a delegation is a task).
     tasks_workspace: i64,
@@ -146,7 +149,7 @@ impl HermesGather {
         workspace_id: Uuid,
         helper: Uuid,
         requester: &momo_agent::card_suggest::SuggestionRequester,
-        trigger_message_id: Option<Uuid>,
+        trigger_body: String,
     ) -> Result<HermesGather, DbError> {
         let pinned = team_ai_hermes::pinned_agents_in_tx(conn, workspace_id, helper).await?;
         let guest = momo_agent::is_guest_in_channel_in_tx(
@@ -164,18 +167,6 @@ impl HermesGather {
                 .fetch_optional(&mut *conn)
                 .await?
                 .unwrap_or_default();
-        let trigger_body: String = match trigger_message_id {
-            Some(id) => momo_db::sqlx::query_scalar(
-                "SELECT body FROM message WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
-            )
-            .bind(workspace_id)
-            .bind(id)
-            .fetch_optional(&mut *conn)
-            .await?
-            .flatten()
-            .unwrap_or_default(),
-            None => String::new(),
-        };
         let (tasks_workspace, tasks_requester) = momo_agent::team_ai_task::running_counts_in_tx(
             conn,
             workspace_id,
@@ -396,12 +387,14 @@ impl AgentWorker {
         let agent = payload.agent_member_id;
         let channel_id = payload.channel_id;
         let trigger_message_id = payload.trigger_message_id;
+        let folded_message_ids = payload.folded_message_ids.clone();
 
         // ADR-0201 증보 v4 (#5369): has the operator opened the delegation on this process? Without it the
         // door is shut whatever the database says, so nothing of it is read.
         let hermes_delegation_opened = self.config.hermes_delegation_opened();
         let app_icons = self.config.app_icons;
         let gathered = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            let folded_message_ids = folded_message_ids.clone();
             Box::pin(async move {
                 // One read of the settings row: the team AI state and the default-identity keys (#6794).
                 let (state, settings) =
@@ -433,9 +426,20 @@ impl AgentWorker {
                         momo_agent::run_trigger_message_in_tx(conn, workspace_id, run_id).await?
                     }
                 };
-                let trigger_text: String = match trigger_message_id {
-                    Some(id) => sqlx_body(conn, workspace_id, id, files_on).await?,
-                    None => String::new(),
+                // The request's own text, from the database (not from the job payload, which carries
+                // a window of other people's messages): the trigger and what was folded into it.
+                let request = match trigger_message_id {
+                    Some(id) => {
+                        team_ai_request::request_text_in_tx(
+                            conn,
+                            workspace_id,
+                            id,
+                            &folded_message_ids,
+                            files_on,
+                        )
+                        .await?
+                    }
+                    None => RequestText::default(),
                 };
                 let task = momo_agent::team_ai_task::load_in_tx(conn, workspace_id, run_id).await?;
                 let run_status =
@@ -495,7 +499,7 @@ impl AgentWorker {
                                 workspace_id,
                                 agent,
                                 requester,
-                                trigger_message_id,
+                                request.words.clone(),
                             )
                             .await?,
                         )
@@ -517,7 +521,7 @@ impl AgentWorker {
                     recent_requests,
                     state,
                     requester,
-                    trigger_text,
+                    trigger_text: request.turn,
                     used_today,
                     month_micro_usd,
                     roster,
@@ -777,6 +781,7 @@ impl AgentWorker {
         let mut prompt_after_read = false;
         let started = Instant::now();
         let deadline = self.config.team_ai_request_deadline;
+        let mut waited = false;
 
         let mut card_call: Option<ProviderToolCall> = None;
         // ADR-0201 증보 v4 P4-4 (#5370): a call of the delegation tool that passed every check ends this
@@ -881,21 +886,42 @@ impl AgentWorker {
                 .iter()
                 .map(|message| message.content.chars().count())
                 .sum();
-            let cut = self
-                .config
-                .team_ai_model_timeout
-                .min(deadline.saturating_sub(elapsed));
-            let call_started = Instant::now();
-            let attempt = tokio::time::timeout(cut, async {
-                if attached.is_empty() {
-                    self.provider.complete(&transport.endpoint, &request).await
-                } else {
-                    self.provider
-                        .complete_with_images(&transport.endpoint, &request, &attached)
-                        .await
+            let ask = || {
+                let left = deadline.saturating_sub(started.elapsed());
+                let cut = self.config.team_ai_model_timeout.min(left);
+                tokio::time::timeout(cut, async {
+                    if attached.is_empty() {
+                        self.provider.complete(&transport.endpoint, &request).await
+                    } else {
+                        self.provider
+                            .complete_with_images(&transport.endpoint, &request, &attached)
+                            .await
+                    }
+                })
+            };
+            let mut call_started = Instant::now();
+            let mut attempt = ask().await;
+            // ADR-0245 CQ16-2 (#8097): the provider is busy and said for how long. Waited out once a
+            // request, if an answer still fits behind it. It is the same call, so it is counted once, and the
+            // refusal cost nothing.
+            let left = deadline.saturating_sub(started.elapsed());
+            if let Some(wait) = wait_that_fits(&attempt, left).filter(|_| !waited) {
+                waited = true;
+                tracing::warn!(
+                    run_id = %run_id,
+                    status = 429,
+                    wait_ms = wait.as_millis() as u64,
+                    model_calls = trace.model_calls + 1,
+                    "team ai model call refused for now; waiting as asked, once"
+                );
+                tokio::time::sleep(wait).await;
+                // Long enough for the person to have stopped it.
+                let live = self.check_run_liveness(workspace_id, run_id).await;
+                if matches!(live, Ok(crate::RunLiveness::Live)) {
+                    call_started = Instant::now();
+                    attempt = ask().await;
                 }
-            })
-            .await;
+            }
             trace.model_calls += 1;
             let call_ms = millis(call_started);
             let completion = match attempt {
@@ -905,7 +931,8 @@ impl AgentWorker {
                     completion
                 }
                 // Timed out, errored, or said nothing: hand off, do not retry (a
-                // retry would spend the budget again and still miss it).
+                // retry would spend the budget again and still miss it). The one
+                // refusal worth a second try had it above.
                 other => {
                     tracing::warn!(
                         run_id = %run_id,
@@ -2812,101 +2839,6 @@ fn ledger_report(spend: Option<Spend>, model: &str, payload: &AgentJobPayload) -
     }
 }
 
-/// The trigger's own text, from the database (not from the job payload, which
-/// carries a window of other people's messages).
-async fn sqlx_body(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    message_id: Uuid,
-    files_on: bool,
-) -> Result<String, DbError> {
-    let body: Option<String> = momo_db::sqlx::query_scalar(
-        "SELECT body FROM message WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
-    )
-    .bind(workspace_id)
-    .bind(message_id)
-    .fetch_optional(&mut *conn)
-    .await?
-    .flatten();
-    let images =
-        momo_messaging::image_attachments_for_messages_in_tx(conn, workspace_id, &[message_id])
-            .await?;
-    let ids = images
-        .into_iter()
-        .filter_map(|(_, id, _, _, size)| {
-            (size <= momo_messaging::AGENT_AVATAR_IN_MAX_BYTES_ATTACHMENT as i64).then_some(id)
-        })
-        .take(20)
-        .collect::<Vec<_>>();
-    // #4970: the readable files of the message (ids, types, sizes — never a name) while `files` is on.
-    let listed = if files_on {
-        team_ai_files::attachment_list_block(
-            &team_ai_files::readable_attachments_of_message_in_tx(conn, workspace_id, message_id)
-                .await?,
-        )
-    } else {
-        String::new()
-    };
-    Ok(trigger_turn_with_attachments(
-        &body.unwrap_or_default(),
-        &ids,
-        &listed,
-    ))
-}
-
-// Reserve room for this trigger's server-owned image ids. The caller bounds the
-// final user turn again; appending after truncation would silently lose the ids.
-#[cfg(test)]
-fn trigger_turn_with_images(body: &str, ids: &[Uuid]) -> String {
-    trigger_turn_with_attachments(body, ids, "")
-}
-
-/// The least of the final turn that stays the person's own words, whatever is listed after them.
-const MIN_REQUEST_CHARS: usize = 600;
-
-/// The whole lines of `block` that fit in `room` characters (an empty string when not even one entry
-/// does: a header with nothing under it names no id).
-fn whole_lines_within(block: &str, room: usize) -> String {
-    if block.chars().count() <= room {
-        return block.to_string();
-    }
-    let mut kept = String::new();
-    for line in block.split_inclusive('\n') {
-        if kept.chars().count() + line.chars().count() > room {
-            break;
-        }
-        kept.push_str(line);
-    }
-    if kept.matches(" · ").count() == 0 {
-        return String::new();
-    }
-    kept
-}
-
-/// [`trigger_turn_with_images`] plus the readable-files block (#4970), which is server-owned too. The
-/// suffix is reserved **first**, so a long request is cut before an id is — but the files block yields
-/// to a floor of [`MIN_REQUEST_CHARS`] for the person's own words (a message with twenty pictures and a
-/// few documents must not squeeze its request down to a few characters): whole entries only. An invite
-/// in the words is a placeholder, as in every other text the helper reads (#8079), before that cut.
-fn trigger_turn_with_attachments(body: &str, ids: &[Uuid], files_block: &str) -> String {
-    let body = momo_messaging::invite_link::mask_links(body);
-    let mut suffix = String::new();
-    if !ids.is_empty() {
-        suffix.push_str("\n[데이터: 이 메시지의 이미지 attachmentId]\n");
-        for id in ids.iter().take(20) {
-            suffix.push_str(&format!("{id}\n"));
-        }
-    }
-    let room = team_ai::MAX_TRIGGER_CHARS
-        .saturating_sub(MIN_REQUEST_CHARS)
-        .saturating_sub(suffix.chars().count());
-    suffix.push_str(&whole_lines_within(files_block, room));
-    let body_budget = team_ai::MAX_TRIGGER_CHARS.saturating_sub(suffix.chars().count());
-    let mut turn: String = body.chars().take(body_budget).collect();
-    turn.push_str(&suffix);
-    turn
-}
-
 /// Did the provider refuse a call **that carried a picture** because of the picture? The wire can carry one
 /// (`wire_sees_images`), but the model behind a compatible gateway may not read it, and then the provider
 /// answers the image block itself with a 4xx. Only the statuses that mean 「this request, as written, is
@@ -2920,6 +2852,22 @@ fn image_was_refused<E>(
         attempt,
         Ok(Err(ProviderError::HttpStatus(400 | 413 | 415 | 422, _)))
     )
+}
+
+/// What a request keeps for the answer itself when it waits out a 429: below this the wait would only make
+/// the same 「제때 답하지 못했어요」 come later.
+const ANSWER_ROOM: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The wait the provider asked for, if this call ended in one and `left` holds it with room for the answer.
+fn wait_that_fits<E>(
+    attempt: &Result<Result<crate::provider::ChatCompletion, ProviderError>, E>,
+    left: std::time::Duration,
+) -> Option<std::time::Duration> {
+    let Ok(Err(error)) = attempt else {
+        return None;
+    };
+    let wait = error.wait_asked()?;
+    (wait <= left.checked_sub(ANSWER_ROOM)?).then_some(wait)
 }
 
 fn millis(since: Instant) -> i64 {
@@ -2951,93 +2899,6 @@ fn answer_props(props: Value, run_id: Uuid, label: Option<Value>) -> Value {
 #[cfg(test)]
 mod profile_tests_4791 {
     use super::*;
-    #[test]
-    fn a_long_profile_request_keeps_its_image_ids_inside_the_final_turn_budget() {
-        let ids = (1..=20).map(Uuid::from_u128).collect::<Vec<_>>();
-        let turn = trigger_turn_with_images(&"가".repeat(2000), &ids);
-        let final_turn = team_ai::user_turn(&turn);
-        assert_eq!(final_turn.chars().count(), team_ai::MAX_TRIGGER_CHARS);
-        for id in ids {
-            assert!(final_turn.contains(&id.to_string()));
-        }
-        assert_eq!(trigger_turn_with_images("짧은 부탁", &[]), "짧은 부탁");
-    }
-
-    /// #8079: an invite a person pasted beside the call goes to no provider, wherever the cut falls.
-    #[test]
-    fn an_invite_in_the_request_is_a_placeholder_wherever_the_cut_falls() {
-        let code = format!("momo_ainv_v1.{}.{}", Uuid::nil(), "Zq7-".repeat(10));
-        for link in [code, "https://oort.example/join?code=Zq7Ab3xK9".to_string()] {
-            for lead in 0..=team_ai::MAX_TRIGGER_CHARS {
-                let turn = trigger_turn_with_images(&format!("{} {link}", "가".repeat(lead)), &[]);
-                assert!(!turn.contains("Zq7"), "{lead}: {turn}");
-            }
-        }
-        // Every shape the app takes for a person's invite (ADR-0243 D12).
-        let shown = momo_test_support::shapes_shown_by(|text| trigger_turn_with_images(text, &[]));
-        assert_eq!(shown, Vec::<String>::new());
-    }
-
-    /// #4970: the readable-files block is reserved **before** the request's own text is cut, like the
-    /// image ids, so a long request loses its tail and never an id; and a message with no files adds
-    /// nothing.
-    #[test]
-    fn a_long_request_keeps_its_file_list_inside_the_final_turn_budget() {
-        let files: Vec<(Uuid, String, i64)> = (1..=8)
-            .map(|i| (Uuid::from_u128(i), "application/pdf".to_string(), 123_456))
-            .collect();
-        let block = momo_workspace_actions::team_ai_attachments::attachment_list_block(&files);
-        let turn = trigger_turn_with_attachments(&"가".repeat(3000), &[], &block);
-        let final_turn = team_ai::user_turn(&turn);
-        assert_eq!(final_turn.chars().count(), team_ai::MAX_TRIGGER_CHARS);
-        for (id, _, _) in &files {
-            assert!(final_turn.contains(&id.to_string()), "{id} was cut");
-        }
-        assert!(final_turn.contains("read_attachment"));
-        // the person's own words still get most of the turn
-        assert!(
-            final_turn.chars().filter(|c| *c == '가').count() > 700,
-            "the request was squeezed out"
-        );
-        assert_eq!(
-            trigger_turn_with_attachments("짧은 부탁", &[], ""),
-            "짧은 부탁"
-        );
-    }
-
-    /// #4970: twenty pictures (the image-id block) and eight documents (the files block) in one message
-    /// still leave the person's request its floor; the pictures' ids are never cut, and the files block
-    /// keeps whole entries only.
-    #[test]
-    fn many_attachments_never_squeeze_the_request_below_its_floor() {
-        let ids: Vec<Uuid> = (1..=20).map(Uuid::from_u128).collect();
-        let files: Vec<(Uuid, String, i64)> = (101..=108)
-            .map(|i| (Uuid::from_u128(i), "application/pdf".to_string(), 123_456))
-            .collect();
-        let block = momo_workspace_actions::team_ai_attachments::attachment_list_block(&files);
-        let turn = trigger_turn_with_attachments(&"가".repeat(3000), &ids, &block);
-        let final_turn = team_ai::user_turn(&turn);
-        assert_eq!(final_turn.chars().count(), team_ai::MAX_TRIGGER_CHARS);
-        assert!(
-            final_turn.chars().filter(|c| *c == '가').count() >= MIN_REQUEST_CHARS,
-            "the request kept less than its floor"
-        );
-        for id in &ids {
-            assert!(
-                final_turn.contains(&id.to_string()),
-                "picture id {id} was cut"
-            );
-        }
-        // some entries fit, and each one that is there is whole
-        let listed = final_turn.matches("application/pdf · 123456바이트").count();
-        assert!(listed >= 1 && listed < files.len(), "{listed} entries");
-        for line in final_turn.lines().filter(|l| l.contains(" · ")) {
-            assert!(line.ends_with("바이트"), "a half-listed entry: {line}");
-        }
-        // room for nothing is no block, not a header over nothing
-        assert_eq!(whole_lines_within(&block, 10), "");
-        assert_eq!(whole_lines_within(&block, 10_000), block);
-    }
 
     /// #4970 review L4: only a 4xx that says 「this request, as written, is not acceptable」 is the
     /// picture's doing; the key, the model, time, rate and the provider's own faults are not.
@@ -3046,10 +2907,7 @@ mod profile_tests_4791 {
         use crate::provider::ChatCompletion;
         type Attempt = Result<Result<ChatCompletion, ProviderError>, ()>;
         let refused = |status: u16| -> Attempt {
-            Ok(Err(ProviderError::HttpStatus(
-                status,
-                "no images".to_string(),
-            )))
+            Ok(Err(ProviderError::HttpStatus(status, "no images".into())))
         };
         for status in [400, 413, 415, 422] {
             assert!(image_was_refused(&refused(status)), "{status}");

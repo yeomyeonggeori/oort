@@ -416,10 +416,40 @@ impl ProviderEndpoint {
     }
 }
 
+/// What came with a status that is not 200.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusAnswer {
+    /// The first characters of the body — the provider's own words.
+    pub text: String,
+    /// How long it asked us to wait (`Retry-After`), if it named a time (ADR-0245 CQ16-2, #8097).
+    pub retry_after: Option<Duration>,
+}
+
+impl From<String> for StatusAnswer {
+    fn from(text: String) -> StatusAnswer {
+        StatusAnswer {
+            text,
+            retry_after: None,
+        }
+    }
+}
+
+impl From<&str> for StatusAnswer {
+    fn from(text: &str) -> StatusAnswer {
+        text.to_string().into()
+    }
+}
+
+impl std::fmt::Display for StatusAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProviderError {
     #[error("provider answered with HTTP {0}: {1}")]
-    HttpStatus(u16, String),
+    HttpStatus(u16, StatusAnswer),
     /// No answer at all: connect refused, DNS, TLS, timeout.
     #[error("provider did not answer: {0}")]
     Unreachable(String),
@@ -463,8 +493,9 @@ impl ProviderError {
         }
         let clean = |message: String| message.replace(secret, "<redacted>");
         match self {
-            ProviderError::HttpStatus(status, message) => {
-                ProviderError::HttpStatus(status, clean(message))
+            ProviderError::HttpStatus(status, answer) => {
+                let text = clean(answer.text);
+                ProviderError::HttpStatus(status, StatusAnswer { text, ..answer })
             }
             ProviderError::Unreachable(message) => ProviderError::Unreachable(clean(message)),
             ProviderError::InvalidResponse(message) => {
@@ -575,10 +606,10 @@ impl ProviderError {
                 rate_limit_delay_confirmed: false,
             };
         }
-        let ProviderError::HttpStatus(status, body) = self else {
+        let ProviderError::HttpStatus(status, answer) = self else {
             return LiveFailureHints::default();
         };
-        let Ok(value) = serde_json::from_str::<Value>(body) else {
+        let Ok(value) = serde_json::from_str::<Value>(&answer.text) else {
             return LiveFailureHints::default();
         };
         let err_obj = value.get("error").unwrap_or(&value);
@@ -647,6 +678,19 @@ impl ProviderError {
             | ProviderError::ErrorEnvelope(_)
             | ProviderError::BodyTooLarge { .. } => false,
         }
+    }
+
+    /// How long the provider asked us to wait before this same request is worth sending again: a 429 that
+    /// names a time (ADR-0245 CQ16-2, #8097). `None` when it names none — we do not make one up — and for a
+    /// used-up balance, which no wait refills.
+    pub fn wait_asked(&self) -> Option<Duration> {
+        let ProviderError::HttpStatus(429, answer) = self else {
+            return None;
+        };
+        let used_up = self
+            .infer_live_failure_hints(false)
+            .pre_execution_insufficient_balance;
+        answer.retry_after.filter(|_| !used_up)
     }
 
     /// Convenience mapping from [`ProviderError`] directly to [`ModelKeyStopReason`].
@@ -977,11 +1021,30 @@ async fn post(
         // Measured worth: NCP's live smoke reduced the ChatGPT backend's refusal
         // to this one sentence — "Stream must be set to true" — which is the
         // fact B5.4c is built on.
+        let retry_after = retry_after(response.headers(), chrono::Utc::now());
         let body = read_error_body(response).await;
-        let snippet: String = body.chars().take(300).collect();
-        return Err(ProviderError::HttpStatus(status, snippet));
+        let text: String = body.chars().take(300).collect();
+        return Err(ProviderError::HttpStatus(
+            status,
+            StatusAnswer { text, retry_after },
+        ));
     }
     Ok(response)
+}
+
+/// `Retry-After`, in either form it may take: seconds, or a date. `None` when there is none, or it says
+/// nothing a clock can read. A date that has passed is no wait at all.
+fn retry_after(
+    headers: &reqwest::header::HeaderMap,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<Duration> {
+    let value = headers.get(reqwest::header::RETRY_AFTER)?;
+    let value = value.to_str().ok()?.trim();
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(Duration::from_secs(seconds));
+    }
+    let at = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+    Some(at.signed_duration_since(now).to_std().unwrap_or_default())
 }
 
 // ---------------------------------------------------------------------------
@@ -1694,6 +1757,50 @@ mod tests {
         );
     }
 
+    /// ADR-0245 CQ16-2 (#8097): what the header says, and what is made of it.
+    #[test]
+    fn a_wait_is_what_the_provider_named_and_nothing_else() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-26T05:00:00Z")
+            .expect("a time")
+            .with_timezone(&chrono::Utc);
+        let read = |value: &str| {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert("retry-after", value.parse().expect("a header value"));
+            retry_after(&headers, now)
+        };
+        let seconds = |n| Some(Duration::from_secs(n));
+        assert_eq!(read("7"), seconds(7));
+        assert_eq!(read(" 0 "), seconds(0));
+        assert_eq!(read("Sat, 26 Dec 2026 05:00:12 GMT"), seconds(12));
+        assert_eq!(read("Sat, 26 Dec 2026 04:59:00 GMT"), seconds(0));
+        for nothing in ["", "soon", "-3", "1.5", "2026-12-26"] {
+            assert_eq!(read(nothing), None, "{nothing:?}");
+        }
+        assert_eq!(
+            retry_after(&reqwest::header::HeaderMap::new(), now),
+            None,
+            "no header"
+        );
+
+        let refused = |status, text: &str, retry_after| {
+            let text = text.to_string();
+            ProviderError::HttpStatus(status, StatusAnswer { text, retry_after })
+        };
+        let busy = r#"{"error":{"type":"rate_limit_error","message":"slow down sk-secret-key"}}"#;
+        let used_up = r#"{"error":{"code":"insufficient_quota"}}"#;
+        assert_eq!(refused(429, busy, seconds(7)).wait_asked(), seconds(7));
+        assert_eq!(refused(429, busy, None).wait_asked(), None);
+        assert_eq!(refused(429, used_up, seconds(7)).wait_asked(), None);
+        assert_eq!(refused(503, busy, seconds(7)).wait_asked(), None);
+        // Every real error passes the scrub on its way out.
+        let scrubbed = refused(429, busy, seconds(7)).scrub("sk-secret-key");
+        assert_eq!(scrubbed.wait_asked(), seconds(7));
+        assert!(
+            !scrubbed.to_string().contains("sk-secret-key"),
+            "{scrubbed}"
+        );
+    }
+
     /// A 200 with an error object must not decode as an empty successful turn —
     /// that is how a user's question disappears without a trace.
     #[test]
@@ -1766,7 +1873,7 @@ mod tests {
     /// times, at cost, and hide the real cause.
     #[test]
     fn only_no_response_and_5xx_429_are_worth_retrying() {
-        let status = |code| ProviderError::HttpStatus(code, String::new());
+        let status = |code| ProviderError::HttpStatus(code, "".into());
         assert!(ProviderError::Unreachable("connect refused".into()).is_retryable());
         // A deadline is an availability failure too (the door counts its attempts differently, the
         // retry decision is the same).
@@ -1785,8 +1892,7 @@ mod tests {
         // The diagnostic snippet is evidence for an operator, never an input to
         // the decision: a 400 that *reads* like an outage is still a 400.
         assert!(
-            !ProviderError::HttpStatus(400, "Stream must be set to true".to_string())
-                .is_retryable(),
+            !ProviderError::HttpStatus(400, "Stream must be set to true".into()).is_retryable(),
             "the measured ChatGPT refusal is a client bug to fix, not a retry to spend"
         );
     }
@@ -1795,7 +1901,7 @@ mod tests {
     /// operator reading a log must see the provider's own sentence.
     #[test]
     fn an_http_failure_carries_the_providers_own_sentence() {
-        let error = ProviderError::HttpStatus(400, "Stream must be set to true".to_string());
+        let error = ProviderError::HttpStatus(400, "Stream must be set to true".into());
         assert_eq!(
             error.to_string(),
             "provider answered with HTTP 400: Stream must be set to true"
@@ -1968,7 +2074,7 @@ mod tests {
             ) -> Result<ChatCompletion, ProviderError> {
                 Err(ProviderError::HttpStatus(
                     401,
-                    format!("invalid x-api-key: {}", endpoint.bearer),
+                    format!("invalid x-api-key: {}", endpoint.bearer).into(),
                 ))
             }
         }
@@ -2128,7 +2234,7 @@ mod picture_tests {
         let dirty_body = format!("billing error for key {secret} fp={fp}");
 
         // Explicit pre-execution insufficient balance -> allows next candidate after send.
-        let no_credit = ProviderError::HttpStatus(402, dirty_body.clone())
+        let no_credit = ProviderError::HttpStatus(402, dirty_body.clone().into())
             .classify_live_stop_reason(LiveFailureHints {
                 pre_execution_insufficient_balance: true,
                 ..Default::default()
@@ -2141,32 +2247,31 @@ mod picture_tests {
         assert!(no_credit.allows_next_candidate_after_send());
 
         // Partial output ALWAYS stops even if the trailing status was 402/429.
-        let partial = ProviderError::HttpStatus(402, dirty_body.clone()).classify_live_stop_reason(
-            LiveFailureHints {
+        let partial = ProviderError::HttpStatus(402, dirty_body.clone().into())
+            .classify_live_stop_reason(LiveFailureHints {
                 had_partial_output: true,
                 pre_execution_insufficient_balance: true,
                 ..Default::default()
-            },
-        );
+            });
         assert_eq!(partial, ModelKeyStopReason::PartialOutput);
         assert!(!partial.allows_next_candidate());
         assert!(!partial.allows_next_candidate_after_send());
 
         // 401/403 without explicit pre-execution balance signal -> PermissionDenied (stops).
-        let auth = ProviderError::HttpStatus(401, dirty_body.clone())
+        let auth = ProviderError::HttpStatus(401, dirty_body.clone().into())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(auth, ModelKeyStopReason::PermissionDenied);
         assert!(!auth.allows_next_candidate());
         assert!(!auth.allows_next_candidate_after_send());
 
         // 503 and confirmed rate-limit 429 -> LatencyOrRateLimit (stops; NOT next candidate!).
-        let overloaded = ProviderError::HttpStatus(503, dirty_body.clone())
+        let overloaded = ProviderError::HttpStatus(503, dirty_body.clone().into())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(overloaded, ModelKeyStopReason::LatencyOrRateLimit);
         assert!(!overloaded.allows_next_candidate());
         assert!(!overloaded.allows_next_candidate_after_send());
 
-        let rate_limited = ProviderError::HttpStatus(429, dirty_body.clone())
+        let rate_limited = ProviderError::HttpStatus(429, dirty_body.clone().into())
             .classify_live_stop_reason(LiveFailureHints {
                 rate_limit_delay_confirmed: true,
                 ..Default::default()
@@ -2176,7 +2281,7 @@ mod picture_tests {
         assert!(!rate_limited.allows_next_candidate_after_send());
 
         // Bare 429 and timeout/unreachable -> Unknown (stops).
-        let bare_429 = ProviderError::HttpStatus(429, dirty_body.clone())
+        let bare_429 = ProviderError::HttpStatus(429, dirty_body.clone().into())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(bare_429, ModelKeyStopReason::Unknown);
         assert!(!bare_429.allows_next_candidate());
@@ -2190,13 +2295,13 @@ mod picture_tests {
 
         // #6475 Acceptance 1: no post-send ProviderError ever maps to KeyLimitReached.
         let sample_errors = [
-            ProviderError::HttpStatus(400, dirty_body.clone()),
-            ProviderError::HttpStatus(401, dirty_body.clone()),
-            ProviderError::HttpStatus(402, dirty_body.clone()),
-            ProviderError::HttpStatus(403, dirty_body.clone()),
-            ProviderError::HttpStatus(429, dirty_body.clone()),
-            ProviderError::HttpStatus(500, dirty_body.clone()),
-            ProviderError::HttpStatus(503, dirty_body.clone()),
+            ProviderError::HttpStatus(400, dirty_body.clone().into()),
+            ProviderError::HttpStatus(401, dirty_body.clone().into()),
+            ProviderError::HttpStatus(402, dirty_body.clone().into()),
+            ProviderError::HttpStatus(403, dirty_body.clone().into()),
+            ProviderError::HttpStatus(429, dirty_body.clone().into()),
+            ProviderError::HttpStatus(500, dirty_body.clone().into()),
+            ProviderError::HttpStatus(503, dirty_body.clone().into()),
             ProviderError::EgressDenied(dirty_body.clone()),
             ProviderError::TimedOut(dirty_body.clone()),
             ProviderError::Unreachable(dirty_body.clone()),
@@ -2256,7 +2361,7 @@ mod picture_tests {
         let openai_quota = ProviderError::HttpStatus(
             429,
             r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exceeded"}}"#
-                .to_string(),
+                .into(),
         );
         let h_openai = openai_quota.infer_live_failure_hints(false);
         assert!(h_openai.pre_execution_insufficient_balance);
@@ -2269,7 +2374,7 @@ mod picture_tests {
         let anthropic_credit = ProviderError::HttpStatus(
             400,
             r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the API."}}"#
-                .to_string(),
+                .into(),
         );
         let h_anthropic = anthropic_credit.infer_live_failure_hints(false);
         assert!(h_anthropic.pre_execution_insufficient_balance);
@@ -2288,8 +2393,7 @@ mod picture_tests {
         // 401 with echoed text must NEVER be treated as insufficient balance.
         let auth_spoof = ProviderError::HttpStatus(
             401,
-            r#"{"error":{"type":"billing_error","message":"credit balance is too low"}}"#
-                .to_string(),
+            r#"{"error":{"type":"billing_error","message":"credit balance is too low"}}"#.into(),
         );
         let h_auth = auth_spoof.infer_live_failure_hints(false);
         assert!(!h_auth.pre_execution_insufficient_balance);
@@ -2300,7 +2404,7 @@ mod picture_tests {
         assert!(auth_spoof.is_confirmed_pre_execution_rejection(h_auth));
 
         // Bare 429 -> Unknown, NOT released.
-        let bare_429 = ProviderError::HttpStatus(429, "Too Many Requests".to_string());
+        let bare_429 = ProviderError::HttpStatus(429, "Too Many Requests".into());
         let h_bare_429 = bare_429.infer_live_failure_hints(false);
         assert!(!h_bare_429.pre_execution_insufficient_balance);
         assert!(!h_bare_429.rate_limit_delay_confirmed);
@@ -2315,7 +2419,7 @@ mod picture_tests {
         let h_timeout = timeout.infer_live_failure_hints(false);
         assert!(!timeout.is_confirmed_pre_execution_rejection(h_timeout));
 
-        let err_503 = ProviderError::HttpStatus(503, "overloaded".to_string());
+        let err_503 = ProviderError::HttpStatus(503, "overloaded".into());
         let h_503 = err_503.infer_live_failure_hints(false);
         assert!(!err_503.is_confirmed_pre_execution_rejection(h_503));
     }
