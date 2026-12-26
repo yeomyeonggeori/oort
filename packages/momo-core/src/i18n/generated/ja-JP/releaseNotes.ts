@@ -1226,6 +1226,222 @@ export const catalog: MessageCatalog = {
       "value": "デスクトップの左メニューの「業務」で「新しいプロジェクト」を押してみてください。サーバーで業務をオンにしている場合に表示されます。"
     }
   ],
+  "releaseNotes.v0153.adminInviteChanged": [
+    {
+      "type": 0,
+      "value": "管理者として入る招待はオーナーだけが作れます。1つの招待で入れるのは1人だけで、作ってから7日たつと使えなくなります。"
+    }
+  ],
+  "releaseNotes.v0153.adminInviteTitle": [
+    {
+      "type": 0,
+      "value": "管理者の招待はオーナーだけが作れて、1人だけ入れます"
+    }
+  ],
+  "releaseNotes.v0153.adminInviteTryIt": [
+    {
+      "type": 0,
+      "value": "オーナーなら、設定の「メンバーと招待」で役割に「管理者」を選んでみてください。"
+    }
+  ],
+  "releaseNotes.v0153.agentsLine1": [
+    {
+      "type": 0,
+      "value": "エージェントの作業を止めるボタンの言葉をそろえました。"
+    }
+  ],
+  "releaseNotes.v0153.agentsLine2": [
+    {
+      "type": 0,
+      "value": "エージェントとの1対1では作業の様子を1行だけで伝え、返事が届くとチェックマークは残りません。"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountChanged": [
+    {
+      "type": 0,
+      "value": "エージェントに頼んで順番を待つ間、「前に2件」のように見えます。comettoに続けて送ったメッセージには、まとめて答えます。"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountTitle": [
+    {
+      "type": 0,
+      "value": "待っている間、前に何件あるかが見えます"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountTryIt": [
+    {
+      "type": 0,
+      "value": "comettoがほかのことをしている間に、もう一つ頼んでみてください。"
+    }
+  ],
+  "releaseNotes.v0153.askLayerChanged": [
+    {
+      "type": 0,
+      "value": "下の中央の顔を押すと、選んだエージェントが画面の上に座り、答えも承認もその場で続きます。閉じておくと、答えが届いたときにその顔に点が付きます。"
+    }
+  ],
+  "releaseNotes.v0153.askLayerTitle": [
+    {
+      "type": 0,
+      "value": "スマホで頼むと、エージェントがホームの上に座ります"
+    }
+  ],
+  "releaseNotes.v0153.askLayerTryIt": [
+    {
+      "type": 0,
+      "value": "スマホの下の中央の顔を押して、頼みたいことを書いてみてください。先にAIをつないでおく必要があります。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "スマホで会話の一番下を引き上げると、もう一度読み込みます。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "狭いウィンドウで、業務の見出し、スレッドの送信ボタン、判断を待つ行が切れていたのを直しました。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "過去のメッセージを読み込んでも、読んでいた位置が動きません。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "スマホで会話の上のボタンと名前が大きくなり、未読の要約は要約があるときだけ表示されます。"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsChanged": [
+    {
+      "type": 0,
+      "value": "エージェントを呼んだメッセージを削除すると、そこから始まった作業が止まり、待っていた承認も取り消されます。自分のパソコンですでに動いている作業は続きます。"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsTitle": [
+    {
+      "type": 0,
+      "value": "呼んだメッセージを削除すると、エージェントの作業も止まります"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsTryIt": [
+    {
+      "type": 0,
+      "value": "間違えて頼んだときは、そのメッセージのメニューから削除してみてください。スマホではメッセージを長押しして「その他」を押すと出ます。"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrChanged": [
+    {
+      "type": 0,
+      "value": "オーナーか管理者が招待を作ると、リンクとQRコードが一緒に出ます。スマホでも招待を作れるようになりました。 リンクを開くと、誰がどこに招待したかを書いたページが出ます。"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrTitle": [
+    {
+      "type": 0,
+      "value": "招待にQRコードが付きます"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrTryIt": [
+    {
+      "type": 0,
+      "value": "オーナーか管理者なら、設定の「メンバーと招待」で招待リンクを作ってみてください。スマホでは設定の「メンバーを招待」です。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine1": [
+    {
+      "type": 0,
+      "value": "たたんだ左のメニューはアイコンだけになり、アップデートは自分の名前の上に、会話の上には相手の顔が出ます。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine2": [
+    {
+      "type": 0,
+      "value": "ターミナルのフォントがD2Codingになり、ハングルが2マスにぴったり収まり、表の線がつながります。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine3": [
+    {
+      "type": 0,
+      "value": "入る画面の空に星くずの輪ができました。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine4": [
+    {
+      "type": 0,
+      "value": "読み込みを待つ間はcomettoが星を転がし、頼んだことをしている間も動きます。"
+    }
+  ],
+  "releaseNotes.v0153.lookTopic": [
+    {
+      "type": 0,
+      "value": "画面の見た目"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageChanged": [
+    {
+      "type": 0,
+      "value": "メッセージのメニューやプロフィールから報告でき、送る前に誰に何が見えるかを確かめられます。報告したメッセージは自分の画面だけでぼやけ、押せばまた見られます。"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageTitle": [
+    {
+      "type": 0,
+      "value": "気になるメッセージを報告できます"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageTryIt": [
+    {
+      "type": 0,
+      "value": "ほかの人のメッセージのメニューで「報告する」を選んでみてください。スマホではメッセージを長押しして「その他」を押すと出ます。"
+    }
+  ],
+  "releaseNotes.v0153.summary": [
+    {
+      "type": 0,
+      "value": "Macではターミナルを会話の横に置けて、スマホでは選んだエージェントがホームの上に座って答えます。招待にはQRコードが付き、待っている間は前に何件あるかが見えます。"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideChanged": [
+    {
+      "type": 0,
+      "value": "Macアプリでターミナルが会話の右に開き、下に移したり、3つまで分けて見たりできます。隠しても作業は続きます。"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideTitle": [
+    {
+      "type": 0,
+      "value": "ターミナルが会話の横に並びます"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideTryIt": [
+    {
+      "type": 0,
+      "value": "⌘Kを押して「ターミナルを開く」を選んでみてください。"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceChanged": [
+    {
+      "type": 0,
+      "value": "Macアプリをもう一度開くと、最後に置いた大きさと位置で開きます。最初のウィンドウも少し広くなりました。"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceTitle": [
+    {
+      "type": 0,
+      "value": "Macアプリがウィンドウの大きさと位置を覚えます"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "ウィンドウを動かして大きさを変えてから、アプリを終了してもう一度開いてみてください。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

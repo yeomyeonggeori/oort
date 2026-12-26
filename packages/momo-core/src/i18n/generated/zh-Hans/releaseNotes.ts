@@ -1226,6 +1226,222 @@ export const catalog: MessageCatalog = {
       "value": "在桌面端左侧菜单的“工作项”里点“新建项目”试试。服务器开启工作项后才会显示。"
     }
   ],
+  "releaseNotes.v0153.adminInviteChanged": [
+    {
+      "type": 0,
+      "value": "只有所有者能创建以管理员身份加入的邀请，每个邀请只能加入一人，创建 7 天后失效。"
+    }
+  ],
+  "releaseNotes.v0153.adminInviteTitle": [
+    {
+      "type": 0,
+      "value": "管理员邀请只能由所有者创建，每次只限一人"
+    }
+  ],
+  "releaseNotes.v0153.adminInviteTryIt": [
+    {
+      "type": 0,
+      "value": "如果你是所有者，请在设置的“成员与邀请”里把角色选为“管理员”看看。"
+    }
+  ],
+  "releaseNotes.v0153.agentsLine1": [
+    {
+      "type": 0,
+      "value": "停止智能体工作的按钮，现在用词一致。"
+    }
+  ],
+  "releaseNotes.v0153.agentsLine2": [
+    {
+      "type": 0,
+      "value": "与智能体一对一时，进度只用一行显示，收到回复后不再留下对勾。"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountChanged": [
+    {
+      "type": 0,
+      "value": "交给智能体的事在排队时，你会看到“前面还有 2 项”这样的提示。连续发给 cometto 的消息会一起回答。"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountTitle": [
+    {
+      "type": 0,
+      "value": "等待时能看到前面有几项"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountTryIt": [
+    {
+      "type": 0,
+      "value": "在 cometto 忙着别的事时，再交办一件试试。"
+    }
+  ],
+  "releaseNotes.v0153.askLayerChanged": [
+    {
+      "type": 0,
+      "value": "点底部中间的头像，你选的智能体就会坐到屏幕上方，回答和批准都在那里继续。先关掉也没关系，回答到了，头像上会出现一个圆点。"
+    }
+  ],
+  "releaseNotes.v0153.askLayerTitle": [
+    {
+      "type": 0,
+      "value": "在手机上交办时，智能体会坐在首页上方"
+    }
+  ],
+  "releaseNotes.v0153.askLayerTryIt": [
+    {
+      "type": 0,
+      "value": "点手机底部中间的头像，写下要交办的事。需要先连接 AI。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "在手机上，把对话最底部往上拉，就会重新加载。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "修复了窗口较窄时，工作项标题栏、话题的发送按钮和等待决定的几行被截断的问题。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "加载更早的消息时，正在看的消息不再移动。"
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "在手机上，对话顶部的按钮和名称变大了，未读摘要只在有摘要时显示。"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsChanged": [
+    {
+      "type": 0,
+      "value": "删除召唤智能体的消息后，由它开始的工作会停止，正在等待的批准也会取消。已经在你自己电脑上运行的工作会继续。"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsTitle": [
+    {
+      "type": 0,
+      "value": "删除召唤智能体的消息，它的工作也会停止"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsTryIt": [
+    {
+      "type": 0,
+      "value": "如果交办错了，可以在那条消息的菜单里删除它。在手机上长按消息，再点“更多”就能看到。"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrChanged": [
+    {
+      "type": 0,
+      "value": "所有者或管理员创建邀请时，链接和二维码会一起出现。现在也可以在手机上创建邀请。打开链接会看到一个页面，写明是谁邀请你、加入哪里。"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrTitle": [
+    {
+      "type": 0,
+      "value": "邀请附带二维码"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrTryIt": [
+    {
+      "type": 0,
+      "value": "如果你是所有者或管理员，请在设置的“成员与邀请”里创建一个邀请链接看看。手机上也在设置里。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine1": [
+    {
+      "type": 0,
+      "value": "收起的左侧菜单只留图标，更新按钮移到你的名字上方，对话顶部会显示对方的头像。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine2": [
+    {
+      "type": 0,
+      "value": "终端改用 D2Coding 字体，韩文正好占两格，表格线也连在一起。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine3": [
+    {
+      "type": 0,
+      "value": "登录前的画面换成了带星尘圆环的夜空。"
+    }
+  ],
+  "releaseNotes.v0153.lookLine4": [
+    {
+      "type": 0,
+      "value": "加载时 cometto 会滚动一颗星星，替你做事时也会动起来。"
+    }
+  ],
+  "releaseNotes.v0153.lookTopic": [
+    {
+      "type": 0,
+      "value": "界面外观"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageChanged": [
+    {
+      "type": 0,
+      "value": "可以从消息菜单或个人资料里举报，发送前会先告诉你谁能看到什么。举报过的消息只在你的屏幕上变模糊，点一下可以再看。"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageTitle": [
+    {
+      "type": 0,
+      "value": "可以举报让你不舒服的消息"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageTryIt": [
+    {
+      "type": 0,
+      "value": "在别人消息的菜单里选择“举报”。在手机上长按消息，再点“更多”就能看到。"
+    }
+  ],
+  "releaseNotes.v0153.summary": [
+    {
+      "type": 0,
+      "value": "在 Mac 上，终端可以放在对话旁边；在手机上，你选的智能体会坐在首页上方回答。邀请附带二维码，等待时还能看到前面有几项。"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideChanged": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用里，终端会在对话右侧打开，也可以移到下方，或分成最多三个一起看。隐藏后，正在进行的工作会继续运行。"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideTitle": [
+    {
+      "type": 0,
+      "value": "终端并排放在对话旁边"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideTryIt": [
+    {
+      "type": 0,
+      "value": "按 ⌘K，选择“打开终端”试试。"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceChanged": [
+    {
+      "type": 0,
+      "value": "再次打开 Mac 应用时，窗口会恢复到你上次的大小和位置。第一次打开的窗口也比以前稍大。"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceTitle": [
+    {
+      "type": 0,
+      "value": "Mac 应用会记住窗口的大小和位置"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "移动窗口并改变大小，退出应用后再打开看看。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
