@@ -158,7 +158,7 @@ export function AgentChannelsSection({
         />
       ) : placement.present.length === 0 ? (
         <EmptyInvite
-          headline="아직 어떤 채널에도 들어가 있지 않아요"
+          headline="볼 수 있는 채널에는 아직 없어요"
           detail="채널에 넣으면 그 채널의 멤버들이 이 에이전트를 멘션할 수 있어요."
           testId="agent-hub-channels-empty"
         />
