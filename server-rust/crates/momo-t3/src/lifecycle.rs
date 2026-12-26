@@ -748,6 +748,9 @@ pub async fn work_session_scope_in_tx(
 ///
 /// `Ok(None)` means the row was not in `('running','idle')` — someone else moved
 /// it first, which Swift answers with 409 rather than a silent no-op.
+///
+/// If the message the work was called from is deleted, the session comes back with the fixed name
+/// ([`crate::session_name`]): the caller tells the room from this row.
 pub async fn end_work_session_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -773,7 +776,13 @@ pub async fn end_work_session_in_tx(
         .bind(exit_code)
         .fetch_optional(&mut *conn)
         .await?;
-    row.as_ref().map(decode_detail).transpose()
+    let Some(mut ended) = row.as_ref().map(decode_detail).transpose()? else {
+        return Ok(None);
+    };
+    if crate::session_name::forget_name_at_the_end_in_tx(conn, workspace_id, session_id).await? {
+        ended.label = crate::session_name::NAME_PLACEHOLDER.to_string();
+    }
+    Ok(Some(ended))
 }
 
 /// Host-signed idle/running write (`WorkSessionRoutes.transitionToolLifecycle`

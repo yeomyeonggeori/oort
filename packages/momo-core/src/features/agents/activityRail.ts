@@ -1,6 +1,6 @@
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
-import { elapsedSpan, REQUEST_WORD, RUN_PHASE_PAUSED } from "./runPhase";
+import { elapsedSpan, REQUEST_WORD, RUN_PHASE_PAUSED, turnsAheadWord } from "./runPhase";
 import {
   RUN_STATUS_CLAIMED,
   RUN_STATUS_WORKING,
@@ -22,13 +22,14 @@ import type { AgentTurnState, AgentWorkingSignal } from "./workingSignal";
 //   grok · 작업 중 · 설계 문서 읽는 중      (한 에이전트)
 //   grok +1                                  (둘 이상은 합친다)
 //   grok · 승인 대기 +1                      (합친 줄을 이끄는 쪽이 사람을 기다리면 그 낱말을 남긴다)
+//   코메토 · 앞에 2건                        (내가 부탁한 일이 우리 워커의 줄에서 기다린다, ADR-0245 CQ7)
 //
 // 레일은 입력창에 붙은 **높이가 예약된 한 줄**이고, 서고 사라지고 바뀌어도 타임라인을 밀지
 // 않는다(높이는 표면의 몫, 글자는 이 모델의 몫). 그래서 이 줄의 글자는 **가만히 있어야** 한다:
 //
 //   - 초 단위 숫자가 없다. 분 단위 경과도 줄에는 없다 — 경과는 팝오버의 `detail`에서만, 1분 단위
 //     (`elapsedSpan`)로 말한다. 매초 바뀌는 글자는 줄을 흔들고(폰 #4613) 보조기술을 초당 한 번
-//     깨운다.
+//     깨운다. 앞에 남은 수는 시계가 아니라 사실이라 줄에 선다: 앞의 일이 끝나거나 늘 때만 바뀐다.
 //   - 낱말은 `runPhase`·`runStatusLine` 어휘를 그대로 쓴다. 새로 정한 것은 두 낱말뿐이다:
 //     「받음」(요청이 닿음)과 「깨움」(깨우는 신호가 닿음). 승인 대기·일시 정지는 `runPhaseLabel`의
 //     것이다.
@@ -99,7 +100,7 @@ export interface RailAgent {
   name: AgentNameParts;
   state: AgentTurnState;
   phase: RailPhase;
-  /** 국면의 한 낱말(받음·깨움·가져감·작업 중·승인 대기·일시 정지). */
+  /** 국면의 한 낱말(받음·깨움·가져감·작업 중·승인 대기·일시 정지). 내 일 앞에 남은 수를 알면 「앞에 n건」. */
   word: string;
   /** 에이전트가 보고한 최근 단계. 작업 중에만 있다. */
   stage?: string;
@@ -230,7 +231,7 @@ function railAgentOf(
     word:
       phase === "approval" && options.approvalWordFor !== undefined
         ? options.approvalWordFor(turn.memberId)
-        : railWord(phase, options.formatMessage),
+        : (turnsAheadWord(turn.server, options.formatMessage) ?? railWord(phase, options.formatMessage)),
     ...(phase === "working" && headline !== "" ? { stage: headline } : {}),
     active: phase === "working" || (phase === "claimed" && !stale),
     needsHuman: phase === "approval",

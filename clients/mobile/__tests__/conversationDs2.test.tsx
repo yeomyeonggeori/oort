@@ -198,7 +198,7 @@ describe('머리 — 원형 뒤로 · ⋮ 메뉴 · 허들 자리 · 연결 띠'
     expect(screen.getByTestId('conversation-member-count')).toHaveTextContent('6명');
     calm.unmount();
     const down = header({memberCount: '6명', band: realtimeDownScene().band});
-    // 띠의 오르트 로더가 「동작 줄이기」 첫 답을 받는다(#3961). 흘려보내 act 밖 갱신을 막는다.
+    // 띠의 한 색 코메토가 「동작 줄이기」 첫 답을 받는다(#8097). 흘려보내 act 밖 갱신을 막는다.
     await act(async () => {});
     expect(screen.getByTestId('connection-banner')).toHaveTextContent('실시간 연결이 끊겼어요');
     // 보조 글은 방의 정체를 그대로 말한다 — 연결 문장으로 바뀌지 않는다.

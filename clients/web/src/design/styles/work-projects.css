@@ -1048,11 +1048,17 @@
     margin-block: -4px;
     margin-inline-start: auto;
   }
+  /* 코메토가 쥐면 큰 코메토가 앞에 서고 말은 그 옆 가운데다(#8097, 확정 시안의 업무 카드). */
+  &[data-cometto] {
+    align-items: center;
+    gap: 14px;
+    padding: var(--spacing-3) 16px var(--spacing-3) var(--spacing-3);
+  }
   /* 도구가 남긴 줄은 상태 줄 아래 한 단이다. 줄이 있는 상자만 접힌다. */
   &:has(> .work-report) {
     flex-wrap: wrap;
     row-gap: 10px;
-    & > span {
+    & > span:not(.cometto-spot) {
       flex: 1;
       min-inline-size: 0;
     }

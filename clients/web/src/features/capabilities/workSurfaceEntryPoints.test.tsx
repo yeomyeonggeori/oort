@@ -26,6 +26,7 @@ import { QuickSwitcher } from "@/app/QuickSwitcher";
 import { SettingsRoute } from "@/features/settings/SettingsRoute";
 import { ChatShell } from "@/features/chat/ChatShell";
 import { WORK_HOST_OFFLINE_GRACE_MS } from "./useSurfaceProvided";
+import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
 import { paneAttention } from "@/features/workbench/local/paneAttention";
 import {
   dockSnapshot,
@@ -915,13 +916,13 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
     // 문서 순서: 검색 → 머리 → 채널 목록.
     expect(search.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(head.compareDocumentPosition(channels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // #3662: 「대화」 줄은 없다. 메뉴는 넷이고 차례가 정해져 있다(#8081, owner 2026-12-22). 구획 머리는 없다.
+    // #3662: 「대화」 줄은 없다. 메뉴는 넷이고 차례가 정해져 있다(#8081, #8126). 구획 머리는 없다.
     expect(host.querySelector('[data-testid="nav-chat"]')).toBeNull();
     expect(labelsIn(head as HTMLElement, '[data-testid="sidebar-destinations"] nav')).toEqual([
       "인박스",
       "업무",
-      "멤버",
       "AI",
+      "멤버",
     ]);
     expect(head.querySelector('[data-testid^="sidebar-section-"]')).toBeNull();
     expect(host.querySelector('[data-testid="nav-agents"]')).toBeNull();
@@ -994,7 +995,7 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
     }
   );
 
-  it("위아래 화살표로 인박스 · 업무 · 멤버 · AI · 첫 채널을 차례로 걷는다 (#8081)", async () => {
+  it("위아래 화살표로 인박스 · 업무 · AI · 멤버 · 첫 채널을 차례로 걷는다 (#8081, #8126)", async () => {
     const host = await mount({ switcherOpen: false });
     const at = () => document.activeElement?.getAttribute("data-testid");
     act(() => host.querySelector<HTMLElement>('[data-testid="nav-inbox"]')!.focus());
@@ -1005,7 +1006,7 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
       });
       walked.push(at());
     }
-    expect(walked).toEqual(["nav-inbox", "nav-work", "nav-directory", "nav-ai", "channel-item"]);
+    expect(walked).toEqual(["nav-inbox", "nav-work", "nav-ai", "nav-directory", "channel-item"]);
   });
 
   it("안 읽은 멘션 수는 인박스 줄의 잉크 알약으로 서고 이름에 뜻이 붙는다", async () => {
@@ -1022,8 +1023,8 @@ describe("펼침: 레일은 워크스페이스 전용, 목적지는 목록 열�
   });
 });
 
-describe("접힘(⌘B): 레일이 대화와 메뉴 넷을 같은 차례로 이어 붙인다 (#3334, #8081)", () => {
-  const RAIL_DEST_IDS = ["rail-chat", "rail-inbox", "rail-work", "rail-directory", "rail-ai"];
+describe("접힘(⌘B): 레일이 대화와 메뉴 넷을 같은 차례로 이어 붙인다 (#3334, #8081, #8126)", () => {
+  const RAIL_DEST_IDS = ["rail-chat", "rail-inbox", "rail-work", "rail-ai", "rail-directory"];
   const railIcons = (host: HTMLElement) =>
     [...host.querySelectorAll('[data-testid="workspace-rail"] nav[aria-label="앱 탐색"] a')].map((a) =>
       a.getAttribute("data-testid")
@@ -1040,10 +1041,11 @@ describe("접힘(⌘B): 레일이 대화와 메뉴 넷을 같은 차례로 이�
     for (const id of ["workspace-current", "add-workspace", "profile-card"]) {
       expect(rail.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
     }
-    // 아이콘마다 이름(글자)이 있다: 이름 없는 아이콘이 「내 작업」이 어디 갔는지 모르게 했다.
-    expect(
-      [...rail.querySelectorAll('nav[aria-label="앱 탐색"] a')].map((a) => a.textContent)
-    ).toEqual(["대화", "인박스", "업무", "멤버", "AI"]);
+    // 칸에는 글이 없다(#8126). 이름은 낭독 이름과 툴팁이 말한다: 이름 없는 아이콘이 「내 작업」이 어디 갔는지 모르게 했다.
+    const cells = [...rail.querySelectorAll<HTMLElement>('nav[aria-label="앱 탐색"] a')];
+    expect(cells.map((a) => a.getAttribute("aria-label"))).toEqual(["대화", "인박스", "업무", "AI", "멤버"]);
+    expect(cells.map((a) => a.textContent)).toEqual(["", "", "", "", ""]);
+    expect(cells.map((a) => tooltipTextOf(a))).toEqual(["대화", "인박스", "업무", "AI", "멤버"]);
   });
 
   it("접힌 인박스 아이콘의 배지가 나에게 필요한 일 수다", async () => {

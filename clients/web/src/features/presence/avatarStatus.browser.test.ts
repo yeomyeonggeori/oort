@@ -12,6 +12,7 @@ import {
   WEB_STATUS_BADGE_FACES,
   statusBadgeGeometry,
   type StatusBadgeSubject,
+  type WebStatusBadgeFace,
 } from "@momo/core/features/presence/statusBadge";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 import { AvatarStatus } from "./AvatarStatus";
@@ -24,7 +25,7 @@ import { captureShot } from "@/testing/screenshot";
  * 엔진마다 다르게 그려질 수 있으므로 번들 WebKit 과 Chromium 둘 다에서 잰다(다른 브라우저 시험과 같은 규약: 엔진이 없으면
  * 경고를 남기고 건너뛴다. 이 칸의 PR 은 실제로 돈 엔진 수를 적는다).
  *
- * 무엇을 재나(크기 24·32·112 × 네 톤 × 바탕 다섯 × 밝게/어둡게, 기기 배율 2):
+ * 무엇을 재나(크기 24·28·32·112 × 네 톤 × 바탕 다섯 × 밝게/어둡게, 기기 배율 2):
  *   틈    점 중심에서 「점 반지름 + 틈/2」 거리의 세 점(왼쪽·왼쪽 위·위 — 아바타 위)이 **바탕 색 그대로**다. 예전의 면색 테는
  *         가리킴·선택·띠·사진 위에서 바탕과 다른 색이었다 — 그 색 테가 없다는 것이 이 줄이다.
  *   점    모양(뜻): 사람 ok 는 가운데가 표식, 사람 warn 은 왼쪽 위(덜어 낸 원)가 바탕이고 오른쪽 아래가 표식, danger 는
@@ -73,6 +74,7 @@ async function loadStylesheet(id: string, base: string) {
 
 const FACE_CLASS: Record<number, string> = {
   24: "flex size-6 rounded-full border border-line bg-avatar-1-soft",
+  28: "flex size-head-face rounded-full border border-line bg-avatar-2-soft",
   32: "flex size-8 rounded-full border border-line bg-avatar-3-soft",
   112: "flex avatar-hero rounded-full bg-avatar-5-soft",
 };
@@ -145,7 +147,7 @@ function pageHtml(css: string, cells: Cell[]): string {
       });
       const avatar = renderToStaticMarkup(
         createElement(AvatarStatus, {
-          face: cell.face as 24 | 32 | 112,
+          face: cell.face as WebStatusBadgeFace,
           tone: cell.tone,
           kind: cell.subject,
           children: face,
@@ -413,7 +415,7 @@ describe("아바타 상태 점 — 도려낸 틈을 픽셀로 (#5786)", () => {
   }, 60_000);
 
   it.skipIf(ENGINES.length === 0)(
-    "WebKit·Chromium × 밝게/어둡게 × 24·32·112 × 네 톤 × 바탕 다섯: 틈은 바탕 그대로, 모양·가장자리·큰 얼굴 그림자",
+    "WebKit·Chromium × 밝게/어둡게 × 24·28·32·112 × 네 톤 × 바탕 다섯: 틈은 바탕 그대로, 모양·가장자리·큰 얼굴 그림자",
     async () => {
       const css = await buildCss();
       const cells = layout();

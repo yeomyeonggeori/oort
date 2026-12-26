@@ -1028,8 +1028,6 @@ pub async fn propose_in_tx(
     // A re-claimed job finds its run `failed` (the between-attempts mark): this attempt takes it back.
     momo_agent::run::resume_run_between_attempts_in_tx(conn, run.run_id).await?;
     momo_agent::mark_run_started_in_tx(conn, run.run_id).await?;
-    // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
-    momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, run.run_id).await?;
     // The turn is over once the card stands: nothing resumes behind it (ADR-0218 §22 R11).
     if !momo_agent::run::park_finished_run_on_expression_card_in_tx(
         conn,
@@ -1118,6 +1116,9 @@ pub async fn propose_in_tx(
     .await?;
     momo_agent::attach_request_message_in_tx(conn, workspace_id, approval_id, sent.message.id)
         .await?;
+    // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx, after the card (ADR-0245 CQ2-7, as in
+    // `team_ai`).
+    momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, run.run_id).await?;
     Ok(Ok(Raised {
         approval_id,
         card_message_id: sent.message.id,

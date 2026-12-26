@@ -197,7 +197,7 @@ describe("사이드바 「예약됨」 줄", () => {
     scheduledApi.listAllScheduledMessages.mockResolvedValue([row()]);
     await mount();
     const links = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="워크스페이스 탐색"] a')].map((a) => a.getAttribute("data-testid"));
-    expect(links).toEqual(["nav-inbox", "nav-work", "nav-directory", "nav-ai", "nav-scheduled"]);
+    expect(links).toEqual(["nav-inbox", "nav-work", "nav-ai", "nav-directory", "nav-scheduled"]);
   });
 });
 

@@ -50,7 +50,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 위 후보 줄과 같은 채움 전용 행 단추로 짠다.
   "features/chat": { button: 7, textarea: 1 },
   "features/common": { button: 1 },
-  "features/directory": { button: 2 },
+  // features/directory: #8175 프로필 창의 「신고하기」 전폭 줄(+1). 이웃한 관리 줄(정지 · 내보내기)과 같은 채움 전용 줄이라(B4-3) 눌림 스케일이
+  // 붙는 공용 Button이 맞지 않는다.
+  "features/directory": { button: 3 },
   "features/downloads": { button: 2 },
   "features/emoji": { button: 4, dialogPad: 1 },
   // features/expressions: #8136. button +1 = 이모티콘 창의 전폭 줄 「‘배고파’ 만들기」(확정 시안 「없을 때」). 공용 Button은
@@ -63,6 +65,11 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/huddles": { button: 1, input: 1 },
   "features/inbox": { button: 2, textarea: 1 },
   "features/memory": { button: 7, textarea: 1, dialogPad: 1 },
+  // features/moderation: #8175 가린 글(시안 A). 하나는 말풍선이 곧 단추다(겹친 장과 흐린 무늬가 제자리의 말풍선이어야 한다). 하나는 말풍선
+  // 머리의 전폭 인용 줄이고 이웃한 `QuoteBlock`과 같은 칸이다. 둘 다 공용 Button의 알약과 높이가 설 자리가 아니다.
+  // input 1 = 내보내기를 물을 때 함께 고르는 「이 글도 지우기」(ADR-0241 D7). 공용 체크 부품이 없고, 켜고 끄는 설정이 아니라 그 물음 하나에 딸린
+  // 고르기라 Switch가 아니다(위 expressions의 체크와 같은 꼴).
+  "features/moderation": { button: 2, input: 1 },
   "features/plugins": { button: 1, input: 1 },
   // features/projects: #8202 업무 설명을 제자리에서 고치는 여러 줄 칸. 공용 여러 줄 부품이 아직 없다.
   "features/projects": { textarea: 1 },
@@ -77,10 +84,13 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
   // #8124 아직 대화가 없는 개인 에이전트의 DM 줄(+1): 갈 주소가 없고 누르면 대화를 만드는 줄이라 링크인 SidebarRow를 쓸 수 없다.
   // 이웃 DM 줄과 같은 상자(`sidebar-row`)의 전폭 줄이라 눌림 스케일이 붙는 공용 Button도 맞지 않는다(B4-3).
-  // #8125 접힌 레일의 「찾거나 시키기」 문(+1): 갈 주소가 없고 칸을 여는 일이라 이웃 목적지 줄(RailLink)이 될 수 없다. 얼굴 아래 이름이
-  // 서는 두 층 칸(`rail-item`)이고 이웃과 같은 채움 눌림이어야 해서 공용 Button · IconButton도 맞지 않는다.
+  // #8125 접힌 레일의 「찾거나 시키기」 문(+1): 갈 주소가 없고 칸을 여는 일이라 이웃 목적지 줄(RailLink)이 될 수 없다. 그림 대신 얼굴이
+  // 서는 칸(`rail-item`)이고 이웃과 같은 채움 눌림이어야 해서 공용 Button · IconButton도 맞지 않는다.
   "features/sidebar": { button: 13, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },
+  // features/updates: #8126 물음 ③ C. 「업데이트」 단추는 「찾거나 시키기」 칸과 같은 유리 한 줄(접으면 44 × 36의 같은 면)이고, 왼쪽부터 차오르는 면이
+  // 그 안에 선다. 공용 Button은 높이 · 반경 · 여백 · 굵기를 모두 덮어써야 하고 전폭에서 눌림 스케일이 붙는다(B4-3).
+  "features/updates": { button: 1 },
   // features/welcome: #6839 모양 장(O2)의 그림 카드 라디오 둘(색 구성 카드 · 목록을 못 받았을 때의 기본 테마 타일).
   // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.
   "features/welcome": { button: 4, input: 2, dialogPad: 3 },

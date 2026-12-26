@@ -455,7 +455,7 @@ impl ChatProvider for Script {
         if let Some(status) = *self.picture_refusal.lock().unwrap() {
             return Err(ProviderError::HttpStatus(
                 status,
-                "this model does not take image input".to_string(),
+                "this model does not take image input".into(),
             ));
         }
         Ok(self.next())

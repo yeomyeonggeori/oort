@@ -25,7 +25,7 @@
 //! | `a11_web_search_rides_only_a_wire_that_has_it` | H13-A11 | offer the tool on every wire, or offer `web_fetch` |
 //! | `a12_no_search_after_a_workspace_read` | H13-A12 | drop `!read_used` from the tool choice |
 //! | `a17_a18_no_secret_keys_and_no_bodies_in_audit` | H13-A17·A18 | widen `SETTINGS_READ_KEYS`, or put text in `team_ai.turn` |
-//! | `a19_the_daily_search_cap_withholds_the_tool` | H13-A19 | skip `record_web_searches_in_tx` or the cap check |
+//! | `a19_the_daily_search_cap_withholds_the_tool` | H13-A19 | leave `web_search_requests` out of `record_attempt_usage_in_tx`, or skip the cap check |
 //! | `b9_the_search_allowance_is_the_teams_to_set` | v3 B9 (#4944) | bring a fixed search default back, ignore `dailySearches`, or let a workspace value win over the env ceiling |
 //! | `the_tool_loop_is_bounded` | H9-I11, H10 | drop the `MAX_MODEL_CALLS` check |
 //! | `an_answer_after_a_read_or_search_triggers_no_link_fetch` | #3899 review (H5 → answer) | drop `withhold_link_previews_in_tx` from `team_ai_finish` |

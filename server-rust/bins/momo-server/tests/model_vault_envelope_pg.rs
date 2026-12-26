@@ -1499,15 +1499,25 @@ async fn worker_oauth_refresh_preserves_legacy_format_when_switch_on_and_round_t
         worker_pool.clone(),
         switch_off_with_inst.clone(),
         ProviderConfig::default(),
-        refresher_v2,
+        Arc::clone(&refresher_v2) as Arc<dyn TokenRefresher>,
     );
     let mut transport_v2 = worker_v2.resolve_transport().await;
+    // ADR-0245 CQ6-3 (#8097): another turn that read the link before this refresh.
+    let mut beside_v2 = worker_v2.resolve_transport().await;
     assert_eq!(transport_v2.endpoint.source, "database");
     assert!(transport_v2.is_oauth());
     worker_v2
         .refresh_and_reseal(&mut transport_v2)
         .await
         .expect("v2 oauth refresh must round-trip in v2");
+    // Its row is the one before: refreshing from it would spend a second rotation, match no row on the way
+    // back and close the vault. It takes the stored token instead.
+    worker_v2
+        .refresh_and_reseal(&mut beside_v2)
+        .await
+        .expect("the turn beside takes what the vault holds");
+    assert_eq!(beside_v2.endpoint.bearer, "at-v2-rotated-1");
+    assert_eq!(refresher_v2.calls().len(), 1);
 
     type V2RowState = (i16, Option<i32>, Option<i32>, Option<String>, bool, bool);
     let (fmt_2, body_gen_2, wrap_gen_2, pfmt_2, legacy_null_2, sealed_present_2): V2RowState =

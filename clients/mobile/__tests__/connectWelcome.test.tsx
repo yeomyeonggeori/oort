@@ -268,11 +268,11 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     expect(cameraMock.__state.cameraActive).toBe(1);
 
     expect(screen.getByTestId('header-title')).toHaveTextContent(SCANNER_TITLE);
-    expect(screen.getByTestId('header-title')).toHaveTextContent('맥 앱의 QR을 찍어요');
+    expect(screen.getByTestId('header-title')).toHaveTextContent('QR 찍기');
     expect(screen.getByTestId('qr-scanner-instruction')).toHaveTextContent(SCANNER_INSTRUCTION);
-    // 안내는 QR을 만드는 길을 말하는 한 문장뿐이다(맥 앱 설정 › 기기 › 폰 연결).
+    // 안내는 무엇을 비추는지 말하는 한 문장뿐이다: 초대 QR, 또는 맥 앱에서 만든 QR(#4253).
     expect(screen.getByTestId('qr-scanner-instruction')).toHaveTextContent(
-      '맥 앱에서 설정 › 기기 › 폰 연결을 열어 QR을 만들고, 네모 안에 비춰요.',
+      '초대 QR이나, 맥 앱의 설정 › 기기 › 폰 연결에서 만든 QR을 네모 안에 비춰요.',
       {exact: true},
     );
     expect(SCANNER_INSTRUCTION.match(/[.!?。]/g)).toHaveLength(1);
@@ -381,7 +381,7 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
 
     expect(screen.getByTestId('invite-code-input')).toBeTruthy();
     expect(screen.getByTestId('display-name-input')).toBeTruthy();
-    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 들어가기');
+    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 참여');
     expect(expression()).toBe('happy');
     // 「이미 계정이 있나요? 로그인」 goes to M-b in place.
     fireEvent.press(screen.getByTestId('mode-toggle'));

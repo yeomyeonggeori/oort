@@ -58,8 +58,8 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ② 계산값 (시안 D-3b)
         expect(m.flushTop).toBe("0px");
         expect(m.name).toEqual(["13px", "18px"]);
         expect(m.time).toBe("12px");
-        expect(m.tail).toEqual([64, 4, 28]);
-        expect(m.card).toEqual([52, 16]);
+        expect(m.tail).toEqual([72, 4, 28]);
+        expect(m.card).toEqual([60, 16]);
         for (const ratio of m.contrast) expect([theme, ratio >= 4.5]).toEqual([theme, true]);
       }
     } finally {
@@ -69,7 +69,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ② 계산값 (시안 D-3b)
 });
 
 describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 · C-1b · C-2)", () => {
-  it.each(ENGINES)("%s: 칸 720 가운데 · 사진 28 아래 끝 · 왼쪽 52 · 오른쪽 16 · 간격 16 / 2 · 반경 18 / 4 · 폭 45 ~ min(75%%, 420) · 안 여백 12 × 8", async (engine) => {
+  it.each(ENGINES)("%s: 칸 720 가운데 · 사진 36 아래 끝 · 왼쪽 60 · 오른쪽 16 · 간격 16 / 2 · 반경 18 / 4 · 폭 45 ~ min(75%%, 420) · 안 여백 12 × 8", async (engine) => {
     const playwright = await import("playwright");
     const browser = await playwright[engine].launch();
     try {
@@ -88,9 +88,9 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 �
         };
       });
       expect([m.rowWidth, m.rowLeft]).toEqual([720, 240]);
-      expect([m.left, m.restLeft, m.right]).toEqual([52, 52, 16]);
+      expect([m.left, m.restLeft, m.right]).toEqual([60, 60, 16]);
       expect(m.widthWide).toBe(420);
-      expect(m.face).toEqual([28, 28, 0]);
+      expect(m.face).toEqual([36, 36, 0]);
       expect(m.widthNarrow).toBeCloseTo(m.narrowContent * 0.75, 0);
       expect(m.minWidth).toBeGreaterThanOrEqual(45);
       expect(m.timeBeforeMine).toBe(true);
@@ -98,6 +98,50 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 �
       expect(m.pad).toEqual(["12px", "8px"]);
       expect(m.other).toEqual(["18px", "4px", "18px"]);
       expect(m.mine).toEqual(["18px", "4px", "4px"]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+// 얼굴 36(#8126 증보 10): 사진 옆에 서는 것은 모두 한 값(`--spacing-bubble-avatar`)에서 자리를 센다. 하나라도 옛 28을 세면 글의 시작 선이 갈라진다.
+// 폰 폭(600 미만)은 폰 앱과 같은 28이고, 사진이 없을 때의 한 글자도 사진을 따라간다.
+const START = (id: string, tag: string) => `<div id="${id}" class="bubble-row" data-bubble-side="other" data-bubble-shape="single" ${tag}><div data-row-body class="min-w-0 flex-1">
+  <div id="${id}-name" class="bubble-name font-semibold">상대</div><div class="bubble-line"><span class="bubble-avatar"><span id="${id}-face" class="flex size-bubble-avatar text-meta">상</span></span><div class="bubble-anchor"><div id="${id}-shape" class="bubble-shape">글</div></div></div>
+  <div id="${id}-origin" class="bubble-origin">스레드에서</div><div id="${id}-rest">알림 한 줄</div><div id="${id}-tail" class="mt-1 bubble-tail">답글 4개</div></div></div>`;
+
+describe.skipIf(ENGINES.length === 0)("말풍선 글의 시작 자리 (#8126 증보 10)", () => {
+  it.each(ENGINES)("%s: 이름 · 글 · 갈래 줄 · 답글 줄이 한 선에 서고, 카드와 딸린 줄은 말풍선의 왼쪽 끝에 선다", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const css = await compileTokensCss(["min-w-0", "flex-1", "flex", "font-semibold", "text-meta", "mt-1", "size-bubble-avatar"]);
+      const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0}</style></head><body>${START("a", "")}${START("k", 'data-bubble-content="fullCard"')}</body></html>`);
+      const measure = () => page.evaluate(() => {
+        const el = (id: string) => document.getElementById(id)!;
+        // 글자가 실제로 시작하는 자리: 상자가 아니라 글자의 범위를 잰다.
+        const text = (id: string) => { const range = document.createRange(); range.selectNodeContents(el(id)); return Math.round(range.getBoundingClientRect().left - el(id.split("-")[0]).getBoundingClientRect().left); };
+        const left = (id: string) => el(id).getBoundingClientRect().left - el(id.split("-")[0]).getBoundingClientRect().left;
+        const face = el("a-face").getBoundingClientRect();
+        return {
+          face: [face.width, face.height, left("a-face")],
+          initial: getComputedStyle(el("a-face")).fontSize,
+          text: ["a-name", "a-shape", "a-origin", "a-tail"].map(text),
+          edge: ["a-shape", "a-rest", "k-rest", "k-tail"].map(left),
+        };
+      });
+      const wide = await measure();
+      expect(wide.face).toEqual([36, 36, 16]);
+      expect(wide.initial).toBe("15px");
+      expect(wide.text).toEqual([72, 72, 72, 72]);
+      expect(wide.edge).toEqual([60, 60, 60, 60]);
+      await page.setViewportSize({ width: 500, height: 700 });
+      const narrow = await measure();
+      expect(narrow.face).toEqual([28, 28, 16]);
+      expect(narrow.initial).toBe("12px");
+      expect(narrow.text).toEqual([64, 64, 64, 64]);
+      expect(narrow.edge).toEqual([52, 52, 52, 52]);
     } finally {
       await browser.close();
     }

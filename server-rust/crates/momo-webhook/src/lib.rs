@@ -134,10 +134,10 @@ pub use raw_json::{
     RAW_JSON_TRUNCATION_SUFFIX,
 };
 pub use raw_payload::{
-    delete_expired_raw_payloads_in_tx, insert_raw_json_unfurl_tombstone_in_tx,
-    insert_raw_payload_in_tx, load_readable_raw_payload_in_tx,
-    workspaces_with_expired_raw_payloads, NewRawPayload, StoredRawPayload,
-    RAW_PAYLOAD_RETENTION_DAYS,
+    delete_expired_raw_payloads_in_tx, forget_raw_payload_in_tx,
+    insert_raw_json_unfurl_tombstone_in_tx, insert_raw_payload_in_tx,
+    load_readable_raw_payload_in_tx, workspaces_with_expired_raw_payloads, NewRawPayload,
+    StoredRawPayload, RAW_PAYLOAD_RETENTION_DAYS,
 };
 pub use signal_dispatch::{
     author_is_agent_in_tx, decide_signal_assignee_inbox, decide_signal_job_for_delivery_in_tx,

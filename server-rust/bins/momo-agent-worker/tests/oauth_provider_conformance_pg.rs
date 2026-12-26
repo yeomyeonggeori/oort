@@ -40,6 +40,9 @@
 //! | `b54_2_an_expired_token_refreshes_reseals_and_the_next_turn_reuses_it` | drop `reseal_link` from `refresh_and_reseal`, or keep the refreshed credential in the in-memory cache instead of invalidating it |
 //! | `b54_3_a_refused_grant_fails_the_run_with_a_relogin_message` | treat a refused grant as retryable, or reuse `degraded_provider_message` instead of `relogin_message` |
 //! | `b54_4_no_vault_plaintext_reaches_a_row_a_message_or_an_error` | remove `redact_secrets` from the refresh path, or start logging/persisting the grant |
+//! | `b54_5_two_turns_that_find_the_same_dead_token_refresh_it_once` (ADR-0245 CQ-A 13, #8097) | drop the lock in `refresh_and_reseal`, or the second look at the vault behind it |
+//! | `b54_6_a_turn_refreshes_what_the_vault_holds_now` | refresh the grant the turn carried in, or follow a link that now points somewhere else |
+//! | `b54_7_a_grant_is_not_spent_while_the_vault_cannot_be_read` | refresh although the second look failed |
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -308,6 +311,10 @@ fn worker_config() -> WorkerConfig {
 /// on the envelope kind, exactly as `main.rs` builds it) and the shipped HTTP
 /// token-endpoint client.
 async fn build_worker(config: WorkerConfig) -> AgentWorker {
+    build_worker_on(momo_worker_pool().await, config)
+}
+
+fn build_worker_on(pool: PgPool, config: WorkerConfig) -> AgentWorker {
     // #2852/#2894: the mock provider AND the mock token endpoint are loopback
     // listeners, which the egress guard only admits under the operator's
     // ADR-0004 증보 opt-in — for both the turn and the refresh.
@@ -315,7 +322,7 @@ async fn build_worker(config: WorkerConfig) -> AgentWorker {
     config.egress.allow_local = true;
     let provider = http_provider(config.request_timeout, config.egress.clone())
         .expect("build the shipped provider pair");
-    AgentWorker::new(momo_worker_pool().await, provider, config)
+    AgentWorker::new(pool, provider, config)
 }
 
 fn now_ms() -> i64 {
@@ -427,6 +434,8 @@ struct MockState {
     /// `expires_in` handed out on each refresh.
     access_token_ttl_secs: i64,
     rotations: u32,
+    /// How long the token endpoint takes to answer (it has read the grant by then).
+    token_delay: std::time::Duration,
     /// `(refresh_token, client_id)` per accepted or refused call.
     token_calls: Vec<(String, Option<String>)>,
     /// `(authorization_header, chatgpt_account_id_header)` per chat call.
@@ -441,6 +450,7 @@ impl MockState {
             refuse_refresh: false,
             access_token_ttl_secs: 3_600,
             rotations: 0,
+            token_delay: std::time::Duration::ZERO,
             token_calls: Vec::new(),
             chat_calls: Vec::new(),
         }
@@ -514,6 +524,8 @@ async fn handle_connection(mut socket: TcpStream, state: Arc<Mutex<MockState>>) 
     let headers = parse_headers(&head);
 
     let (status, payload) = if target.starts_with("/oauth/token") {
+        let delay = state.lock().expect("mock state").token_delay;
+        tokio::time::sleep(delay).await;
         token_response(&state, &body)
     } else if target.starts_with("/v1/chat/completions") {
         chat_response(&state, &headers, Wire::ChatCompletions)
@@ -1041,4 +1053,241 @@ async fn b54_4_no_vault_plaintext_reaches_a_row_a_message_or_an_error() {
         sealed_len > 28,
         "the sealed credential is still stored (version + nonce + tag is 29 bytes of framing)"
     );
+}
+
+// ---------------------------------------------------------------------------
+// b54_5 ~ b54_7 — turns side by side (ADR-0245 CQ6-3, #8097)
+// ---------------------------------------------------------------------------
+
+/// CQ-A 13. Two turns of one worker meet the same dead token at the same time: one that ran out by the
+/// clock, and one the provider retired early (the 401 path). The provider refuses a spent grant, so a second
+/// refresh is not a wasted call but a failed turn.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_5_two_turns_that_find_the_same_dead_token_refresh_it_once() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    for (label, expires_in_ms, refused_first) in [
+        ("ran out by the clock", -1_000, 0),
+        ("retired early", 3_600_000, 2),
+    ] {
+        settle_residual_worker_jobs(&su).await;
+        clear_provider_link(&worker_pool).await;
+        let tenants = [seed_tenant(&su).await, seed_tenant(&su).await];
+
+        let mut state = MockState::new("rt-seeded", "at-never-valid");
+        state.token_delay = std::time::Duration::from_millis(1_500);
+        let provider = MockProvider::start(state).await;
+        let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-seeded");
+        credential.access_token = Some("at-dead".to_string());
+        credential.expires_at_ms = Some(now_ms() + expires_in_ms);
+        credential.token_endpoint = Some(provider.token_endpoint());
+        seed_oauth_link(
+            &worker_pool,
+            &tenants[0],
+            &provider.chat_base_url(),
+            credential,
+        )
+        .await;
+
+        let mut runs = Vec::new();
+        for tenant in &tenants {
+            runs.push(enqueue_mention_turn(&su, tenant, "@hermes 같은 때").await.0);
+        }
+        let mut config = worker_config();
+        config.claim_batch_size = 1;
+        let worker = build_worker(config).await;
+        // The second takes its job when the first has taken one: two claims at the same instant may still
+        // take the same job until the claim itself asks twice (#8097), and this is about two turns.
+        let second = async {
+            let taken =
+                "SELECT count(*) FROM outbox WHERE kind = 'agent_job' AND status = 'processing'";
+            while sqlx::query_scalar::<_, i64>(taken)
+                .fetch_one(&su)
+                .await
+                .expect("jobs")
+                == 0
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+            worker.drain_once().await
+        };
+        let (one, two) = tokio::join!(worker.drain_once(), second);
+        let (one, two) = (one.expect("drain"), two.expect("drain"));
+        assert_eq!((one.claimed, two.claimed), (1, 1), "{label}: side by side");
+
+        for run in runs {
+            assert_eq!(
+                run_status(&su, run).await,
+                "succeeded",
+                "{label}: {}",
+                run_error(&su, run).await
+            );
+        }
+        let state = provider.state();
+        assert_eq!(
+            state.token_calls.len(),
+            1,
+            "{label}: one refresh for both: {:?}",
+            state.token_calls
+        );
+        let bearers: Vec<&str> = state
+            .chat_calls
+            .iter()
+            .map(|call| call.0.as_str())
+            .collect();
+        assert_eq!(
+            bearers[..refused_first],
+            vec!["Bearer at-dead"; refused_first],
+            "{label}"
+        );
+        assert_eq!(
+            bearers[refused_first..],
+            ["Bearer at-minted-1", "Bearer at-minted-1"],
+            "{label}: both answer with the token of the one refresh"
+        );
+    }
+}
+
+/// The turn read the link, then waited its turn to refresh. What it refreshes, or takes, is what the vault
+/// holds by then — as long as that is still the same account link at the same address. A link that points
+/// somewhere else by now is another conversation's: this turn keeps the one it began with, as before.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_6_a_turn_refreshes_what_the_vault_holds_now() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    #[derive(Debug)]
+    enum Since {
+        /// Logged in again, with a token that works.
+        LoggedInAgain,
+        /// Logged in again with a grant alone: there is nothing to take, and the old grant is not it.
+        ANewGrantAlone,
+        /// The operator pointed the link at another address.
+        AnotherAddress,
+        /// The operator put an API key where the account was.
+        AnApiKey,
+    }
+    for since in [
+        Since::LoggedInAgain,
+        Since::ANewGrantAlone,
+        Since::AnotherAddress,
+        Since::AnApiKey,
+    ] {
+        clear_provider_link(&worker_pool).await;
+        let provider = MockProvider::start(MockState::new("rt-seeded", "at-live")).await;
+        let link = |grant: &str, access: Option<&str>, expires_at_ms: i64| {
+            let mut credential = OpenAiOAuthCredential::from_refresh_token(grant);
+            credential.access_token = access.map(str::to_string);
+            credential.expires_at_ms = Some(expires_at_ms);
+            credential.token_endpoint = Some(provider.token_endpoint());
+            credential
+        };
+        let here = provider.chat_base_url();
+        seed_oauth_link(
+            &worker_pool,
+            &tenant,
+            &here,
+            link("rt-seeded", Some("at-expired"), now_ms() - 1_000),
+        )
+        .await;
+        let worker = build_worker(worker_config()).await;
+        let mut transport = worker.resolve_transport().await;
+        assert!(transport.is_oauth());
+
+        let later = now_ms() + 3_600_000;
+        match since {
+            Since::LoggedInAgain => {
+                let again = link("rt-again", Some("at-live"), later);
+                seed_oauth_link(&worker_pool, &tenant, &here, again).await;
+            }
+            Since::ANewGrantAlone => {
+                provider.state().live_refresh_token = "rt-again".to_string();
+                let again = link("rt-again", None, 0);
+                seed_oauth_link(&worker_pool, &tenant, &here, again).await;
+            }
+            Since::AnotherAddress => {
+                let other = link("rt-other", Some("at-other"), later);
+                seed_oauth_link(&worker_pool, &tenant, "https://other.invalid/v1", other).await;
+            }
+            Since::AnApiKey => {
+                let sealed = seal_bearer("sk-operator-key-a1b2c3", MASTER_KEY).expect("seal");
+                let mut conn = worker_pool.acquire().await.expect("acquire");
+                upsert_link(
+                    &mut conn,
+                    &here,
+                    &sealed,
+                    "external-hermes",
+                    tenant.human_id,
+                )
+                .await
+                .expect("replace the link");
+            }
+        }
+        worker
+            .refresh_and_reseal(&mut transport)
+            .await
+            .unwrap_or_else(|error| panic!("{since:?}: {error}"));
+
+        assert_eq!(transport.endpoint.base_url, here, "{since:?}");
+        assert!(transport.is_oauth(), "{since:?}");
+        let grants: Vec<String> = provider
+            .state()
+            .token_calls
+            .iter()
+            .map(|call| call.0.clone())
+            .collect();
+        let (bearer, spent) = match since {
+            Since::LoggedInAgain => ("at-live", vec![]),
+            Since::ANewGrantAlone => ("at-minted-1", vec!["rt-again"]),
+            Since::AnotherAddress | Since::AnApiKey => ("at-minted-1", vec!["rt-seeded"]),
+        };
+        assert_eq!(transport.endpoint.bearer, bearer, "{since:?}");
+        assert_eq!(grants, spent, "{since:?}");
+        // The rotated grant is the vault's when the row is this link's, and never overwrites another's.
+        let stored = stored_credential(&worker_pool).await;
+        let grant = stored.as_openai_oauth().map(|o| o.refresh_token.as_str());
+        let expected = match since {
+            Since::LoggedInAgain => Some("rt-again"),
+            Since::ANewGrantAlone => Some("rt-rotated-1"),
+            Since::AnotherAddress => Some("rt-other"),
+            Since::AnApiKey => None,
+        };
+        assert_eq!(grant, expected, "{since:?}");
+    }
+}
+
+/// A rotated grant that cannot be written back is a lost login. When the vault cannot even be read, the
+/// refresh is not begun, and the turn is tried again later.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_7_a_grant_is_not_spent_while_the_vault_cannot_be_read() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    clear_provider_link(&worker_pool).await;
+    let tenant = seed_tenant(&su).await;
+    let provider = MockProvider::start(MockState::new("rt-seeded", "at-live")).await;
+    let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-seeded");
+    credential.access_token = Some("at-expired".to_string());
+    credential.expires_at_ms = Some(now_ms() - 1_000);
+    credential.token_endpoint = Some(provider.token_endpoint());
+    seed_oauth_link(&worker_pool, &tenant, &provider.chat_base_url(), credential).await;
+
+    let its_pool = momo_worker_pool().await;
+    let worker = build_worker_on(its_pool.clone(), worker_config());
+    let mut transport = worker.resolve_transport().await;
+    its_pool.close().await;
+    let refused = worker
+        .refresh_and_reseal(&mut transport)
+        .await
+        .expect_err("nothing to write the grant back to");
+    assert!(refused.is_retryable(), "{refused}");
+    assert!(provider.state().token_calls.is_empty());
 }

@@ -17,7 +17,8 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
-import { MemberProfileProvider } from "./MemberProfileDialog";
+import { MemberProfileDialog } from "./LazyMemberProfileDialog";
+import { MemberProfileProvider } from "./MemberProfileProvider";
 import { useOpenMemberProfile } from "./memberProfileContext";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -63,6 +64,7 @@ let mountedHost: HTMLElement | null = null;
 let ko: AppLocale;
 const writeText = vi.fn(async (_text: string) => undefined);
 beforeAll(async () => {
+  await MemberProfileDialog.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
 });

@@ -86,20 +86,23 @@ impl ConsolidateState {
     }
 
     fn skip(&self, channel: Uuid, slot: DateTime<Utc>) -> bool {
-        let settled = self.settled.lock().expect("consolidate memo lock");
+        let settled = self.settled.lock().unwrap_or_else(|p| p.into_inner());
         matches!(settled.get(&channel), Some((s, until)) if *s == slot && Instant::now() < *until)
     }
 
     fn settle(&self, channel: Uuid, slot: DateTime<Utc>, for_how_long: Duration) {
         self.settled
             .lock()
-            .expect("consolidate memo lock")
+            .unwrap_or_else(|p| p.into_inner())
             .insert(channel, (slot, Instant::now() + for_how_long));
     }
 
     /// Forget everything (tests: "a fresh process").
     pub fn forget_channels(&self) {
-        self.settled.lock().expect("consolidate memo lock").clear();
+        self.settled
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clear();
     }
 }
 
@@ -794,6 +797,19 @@ mod tests {
 
     fn at(s: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    /// ADR-0245 CQ6-4 (#8097): a sweep that panicked while it held the lock costs that sweep only.
+    #[test]
+    fn a_sweep_that_died_holding_the_lock_leaves_the_loop_working() {
+        let state = ConsolidateState::new();
+        crate::die_holding(&state.settled);
+        let (channel, slot) = (Uuid::new_v4(), at("2026-09-29T19:30:00Z"));
+        assert!(!state.skip(channel, slot));
+        state.settle(channel, slot, Duration::from_secs(60));
+        assert!(state.skip(channel, slot));
+        state.forget_channels();
+        assert!(!state.skip(channel, slot));
     }
 
     #[test]

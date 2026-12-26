@@ -989,6 +989,42 @@ export const catalog: MessageCatalog = {
       "value": "取消"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "无法创建邀请链接。请稍后再试。"
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "邀请成员"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "关闭邀请提示"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "如需加入，请先在设置中退出登录，再重新打开此链接。"
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "你收到了一个邀请"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,

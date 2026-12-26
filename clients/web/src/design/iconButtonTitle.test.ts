@@ -53,6 +53,11 @@ const ALLOWED: readonly Allowed[] = [
     reason: "글자가 보이는 제출 단추(들어가기 · 참여)가 막힌 까닭을 푸는 설명. 로그인 전 화면이라 두 줄(754 · 896)이 같은 식이다. 아이콘 단추가 아니다.",
   },
   {
+    file: "features/chat/ChannelHead.tsx",
+    title: '{title.filter(Boolean).join(" · ")}',
+    reason: "글(상대의 이름)이 보이는 대화 머리의 이름 단추. title은 핸들까지 담은 전체 이름과 상태 점의 뜻 풀이다(단추의 이름은 따로 aria-label). 아이콘 단추가 아니다.",
+  },
+  {
     file: "features/inbox/MailboxList.tsx",
     title: "{entry.reason}",
     reason: "받은함 한 줄 전체가 단추이고(아바타 · 이름 · 미리보기 글이 보인다) title은 「왜 여기 왔는지」 부가 설명이다. 아이콘 단추가 아니다.",

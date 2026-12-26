@@ -170,7 +170,7 @@ enum Resolution {
     Unknown,
 }
 
-fn uuid_at(data: &Value, pointer: &str) -> Option<Uuid> {
+pub(crate) fn uuid_at(data: &Value, pointer: &str) -> Option<Uuid> {
     data.pointer(pointer)
         .and_then(Value::as_str)
         .and_then(|raw| Uuid::parse_str(raw).ok())

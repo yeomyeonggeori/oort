@@ -50,7 +50,8 @@
 //! laptop", and an empty list is not. [`spawn_host_is_eligible_in_tx`] is the
 //! single-host form the executor calls, so the picker and the gate cannot drift.
 
-use momo_db::{sqlx, PgConnection};
+use momo_db::{sqlx, DbError, PgConnection};
+use momo_wire::human_control::MAX_CLOCK_SKEW_MS;
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
@@ -860,6 +861,10 @@ async fn transition_control(
 
 /// `dispatched` → `acked`/`failed`, binding the session a successful spawn
 /// produced (Swift `acknowledge` :318-335).
+///
+/// The host is done with the words of the control. If the message they came from was deleted in the
+/// meantime they go now, so neither the row nor what is told about it has them
+/// ([`forget_words_of_message_in_tx`]).
 pub async fn settle_control_ack_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -882,10 +887,43 @@ pub async fn settle_control_ack_in_tx(
         .bind(session_id)
         .fetch_optional(&mut *conn)
         .await?;
-    row.as_ref()
-        .map(decode_control)
-        .transpose()
-        .map_err(Into::into)
+    let Some(mut settled) = row.as_ref().map(decode_control).transpose()? else {
+        return Ok(None);
+    };
+    // A statement of its own: the row is held by now, so whoever deleted the message meanwhile is seen.
+    let without_words: Option<Value> = sqlx::query_scalar(&format!(
+        "UPDATE work_control c SET payload = {PAYLOAD_WITHOUT_WORDS} \
+           FROM message m \
+          WHERE c.id = $1 AND c.workspace_id = $2 AND m.workspace_id = $2 \
+            AND m.deleted_at IS NOT NULL AND {CAME_OUT_OF_M} \
+        RETURNING c.payload"
+    ))
+    .bind(control_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(payload) = without_words {
+        settled.payload = payload;
+    } else if let (KIND_SPAWN, Some(session)) = (settled.kind.as_str(), settled.session_id) {
+        // What took a session up again came out of no message itself, and it has the name of the work. The session is held,
+        // as whoever deletes the call holds it: either they are seen here, or the room is told about this one first.
+        sqlx::query("SELECT 1 FROM work_session WHERE workspace_id = $1 AND id = $2 FOR SHARE")
+            .bind(workspace_id)
+            .bind(session)
+            .execute(&mut *conn)
+            .await?;
+        if crate::session_name::call_is_deleted_in_tx(conn, workspace_id, session).await? {
+            settled.payload = sqlx::query_scalar(&format!(
+                "UPDATE work_control c SET payload = {PAYLOAD_WITHOUT_WORDS} \
+                  WHERE c.id = $1 AND c.workspace_id = $2 RETURNING c.payload"
+            ))
+            .bind(control_id)
+            .bind(workspace_id)
+            .fetch_one(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(Some(settled))
 }
 
 /// Send an already-approved control to a different host — ADR-0125 D6-A's write
@@ -950,6 +988,91 @@ pub async fn bind_control_session_in_tx(
         .map(decode_control)
         .transpose()
         .map_err(Into::into)
+}
+
+// ---------------------------------------------------------------------------
+// the words of a message that was deleted (ADR-0241 D7 ④, #8175)
+// ---------------------------------------------------------------------------
+
+/// `c.payload` with a fixed word in place of the words it has. Its keys stay: `work_control_payload_ck` wants them filled,
+/// and that there is a `prompt` is what tells a new task from a resume.
+pub(crate) const PAYLOAD_WITHOUT_WORDS: &str = "c.payload || ( \
+    SELECT COALESCE(jsonb_object_agg(k, '(deleted)'), '{}'::jsonb) FROM jsonb_object_keys(c.payload) AS k \
+     WHERE k IN ('label', 'prompt', 'text'))";
+
+/// `m` is the message that the control `c` came out of: the card that asked for it, the message its owner called from, or
+/// the line an instruction was sent as (`routes::work_instructions` writes the two under one number).
+const CAME_OUT_OF_M: &str = "(c.approval_message_id = m.id \
+    OR c.human_spawn_origin_message_id = m.id \
+    OR (c.kind = 'input' AND c.human_nonce = m.client_msg_id \
+        AND c.requester_member_id = m.author_member_id AND c.channel_id = m.channel_id))";
+
+/// Nobody acts on the words of the control `c` any more: it is settled, its card was closed without a yes, or what the owner
+/// signed is out of time and the host refuses it (`check_control_window`).
+pub(crate) fn words_are_spent_sql() -> String {
+    format!(
+        "(c.status IN ('{STATUS_DENIED}', '{STATUS_ACKED}', '{STATUS_FAILED}') \
+          OR (c.status = '{STATUS_PENDING_APPROVAL}' AND NOT EXISTS ( \
+                SELECT 1 FROM approval a \
+                 WHERE a.workspace_id = c.workspace_id AND a.status = 'pending' \
+                   AND a.request_message_id = c.approval_message_id)) \
+          OR c.human_expires_at_ms + {MAX_CLOCK_SKEW_MS} \
+             < floor(extract(epoch FROM clock_timestamp()) * 1000))"
+    )
+}
+
+/// Take the words of a message that is being deleted out of every control that came out of it. The row stays, with its
+/// status and its numbers: it says what was done, and nobody runs it twice.
+///
+/// Only where nobody acts on the words any more ([`words_are_spent_sql`]). **One that is still under way keeps them**,
+/// because the host checks the signature over exactly these words. [`settle_control_ack_in_tx`] takes them out of that one.
+/// It is locked here nevertheless, so that the two cannot pass each other by: whoever comes second sees what the first did.
+pub async fn forget_words_of_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), DbError> {
+    let controls: Vec<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT c.id FROM work_control c JOIN message m ON {CAME_OUT_OF_M} \
+          WHERE c.workspace_id = $1 AND m.workspace_id = $1 AND m.id = $2 \
+          ORDER BY c.id \
+            FOR UPDATE OF c"
+    ))
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if controls.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(&format!(
+        "UPDATE work_control c SET payload = {PAYLOAD_WITHOUT_WORDS} \
+          WHERE c.workspace_id = $1 AND c.id = ANY($2) AND {spent}",
+        spent = words_are_spent_sql()
+    ))
+    .bind(workspace_id)
+    .bind(&controls)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Of these messages, the ones [`forget_words_of_message_in_tx`] would take words of. Reads only.
+pub async fn messages_with_words_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<Vec<Uuid>, DbError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT DISTINCT m.id FROM work_control c JOIN message m ON {CAME_OUT_OF_M} \
+          WHERE c.workspace_id = $1 AND m.workspace_id = $1 AND m.id = ANY($2) \
+            AND c.payload <> {PAYLOAD_WITHOUT_WORDS} AND {spent}",
+        spent = words_are_spent_sql()
+    ))
+    .bind(workspace_id)
+    .bind(message_ids)
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 // ---------------------------------------------------------------------------
@@ -1856,7 +1979,54 @@ pub async fn spawn_ack_session_matches_in_tx(
 /// (`session_id IS NULL`). The session owner is the requesting agent's human
 /// owner — never a host-supplied identity. `None` is Swift's 409
 /// (`spawn control is not dispatchable by this host`).
+///
+/// **`None` as well once the message behind the control is deleted**: what was asked for and has not started does not start
+/// any more (ADR-0241 D7 ④, #8175). The host answers that it did not run, and the ledger loses the words.
 pub async fn dispatched_spawn_owner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    control_id: Uuid,
+    channel_id: Uuid,
+    host_id: Uuid,
+    tool: &str,
+    label: &str,
+) -> Result<Option<Uuid>, T3Error> {
+    let owner = spawn_owner_in_tx(
+        conn,
+        workspace_id,
+        control_id,
+        channel_id,
+        host_id,
+        tool,
+        label,
+    )
+    .await?;
+    // A statement of its own: the row is held by now, so whoever deleted the message meanwhile is seen.
+    if owner.is_some()
+        && message_of_control_is_deleted_in_tx(conn, workspace_id, control_id).await?
+    {
+        return Ok(None);
+    }
+    Ok(owner)
+}
+
+/// Is the message that this control came out of deleted? The caller holds the row of the control.
+pub async fn message_of_control_is_deleted_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    control_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 FROM work_control c JOIN message m ON {CAME_OUT_OF_M} \
+          WHERE c.id = $1 AND c.workspace_id = $2 AND m.workspace_id = $2 AND m.deleted_at IS NOT NULL)"
+    ))
+    .bind(control_id)
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+async fn spawn_owner_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     control_id: Uuid,

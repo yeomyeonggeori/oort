@@ -1432,29 +1432,6 @@ pub async fn searches_used_today_in_tx(
     Ok(used.unwrap_or(0))
 }
 
-/// Stamp the web-search count on this run's ledger row (written by
-/// `record_run_usage_in_tx` just before, one row per run).
-pub async fn record_web_searches_in_tx(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    run_id: Uuid,
-    searches: i32,
-) -> Result<(), DbError> {
-    if searches <= 0 {
-        return Ok(());
-    }
-    sqlx::query(
-        "UPDATE usage_ledger SET web_search_requests = $3 \
-          WHERE workspace_id = $1 AND run_id = $2",
-    )
-    .bind(workspace_id)
-    .bind(run_id)
-    .bind(searches)
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
 /// H5's exfiltration guard, carried to the answer itself (#3899 review).
 ///
 /// The server fetches every `http(s)` URL a new message carries (ADR-0170 link
@@ -2635,8 +2612,6 @@ pub async fn propose_with_avatar_in_tx(
     }
 
     momo_agent::run::mark_run_started_in_tx(conn, context.run_id).await?;
-    // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
-    momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, context.run_id).await?;
     if !momo_agent::run::park_run_for_approval_in_tx(conn, context.run_id, context.expires_at)
         .await?
     {
@@ -2783,6 +2758,9 @@ pub async fn propose_with_avatar_in_tx(
         card.message.id,
     )
     .await?;
+    // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx. After the card (ADR-0245 CQ2-7): the eye
+    // locks the asker's message, and an answer to that message takes the channel's counter first.
+    momo_messaging::status_reaction::on_run_taken_in_tx(conn, workspace_id, context.run_id).await?;
 
     // The audit row: who asked, who proposed, which model, how long, how many
     // tokens. Ids and numbers only. `run_to_card_ms` is the database's own clock,

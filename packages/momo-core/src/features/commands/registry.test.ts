@@ -106,9 +106,10 @@ describe("명령 레지스트리", () => {
     }
   });
 
-  it("맨 앞 넷이 사이드바와 같은 차례다: 인박스 · 업무 · 멤버 · AI (#8081)", () => {
+  it("맨 앞 넷이 사이드바와 같은 차례다: 인박스 · 업무 · AI · 멤버, AI 안의 구획은 그 뒤다 (#8081, #8126)", () => {
     const commands = visibleCommands(env());
-    expect(commands.slice(0, 4).map((command) => command.id)).toEqual(["nav.inbox", "nav.work", "nav.directory", "nav.ai"]);
+    expect(commands.slice(0, 4).map((command) => command.id)).toEqual(["nav.inbox", "nav.work", "nav.ai", "nav.directory"]);
+    expect(commands.findIndex((command) => command.id.startsWith("nav.ai."))).toBeGreaterThan(3);
     const work = commands[1]!;
     const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     expect(work.title).toBe("업무");

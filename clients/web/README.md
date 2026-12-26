@@ -192,12 +192,17 @@ additions, each of which also has to work when the answer is "nothing to show":
   same-origin. **The existing web deployment and the dev proxy are unchanged**:
   a blank field IS the same-origin path. Inside the Tauri shell there is no
   same-origin API, so the field is required there.
-- **Invite deep link.** `momo://join?server=…&code=…`
-  (`docs/onboarding-deeplink.md`) is consumed from the desktop shell event, and
-  in a browser from the page query (`?server=&code=`, `?code=`, or a whole link
-  as `?join=`). The code is stripped from the address bar as soon as it is read.
-  Submitting redeems it through `POST /v1/join`, with display name and handle
-  derived from the email exactly as the mac client derives them.
+- **Invite deep link.** `oort://join?server=…&code=…`
+  (`docs/onboarding-deeplink.md`; `momo://` still opens) is consumed from the
+  desktop shell event, and in a browser from the page's own address
+  (`/join?code=`, `/#join?code=`, `/?code=`, or a whole link as `?join=`). There
+  the page's host is the server: a `server` that came along is not read
+  (ADR-0243 D1). The code is stripped from the address bar as soon as it is read,
+  and the tab keeps it (`sessionStorage`, 30 minutes at most) so a reload does not
+  lose the invite; joining, signing in or leaving the join step drops it
+  (`src/features/auth/heldInvite.ts`, ADR-0243 D9). Submitting redeems it through
+  `POST /v1/join`, with display name and handle derived from the email exactly as
+  the mac client derives them.
 - **LAN discovery card.** `_momo._tcp` sightings reported by the shell, offered
   only when the advertised `baseUrl` is a usable http(s) URL. Browsers have no
   mDNS, so the card never renders there; nothing found is silence, not an error
@@ -590,7 +595,8 @@ The liveness claim, and the two things a terminal costs:
 | 안내 한 줄 | `src/features/pwa/*` + `src/main.tsx` | 설치 안내(기기당 1회), 새 버전 알림 |
 
 **오프라인 정직성이 이 배치의 계약이다.** 워커는 `/v1`과 `/health`를 손대지
-않고 그대로 통과시킨다. 그래서 네트워크가 없을 때 뜨는 것은 캐시된 셸 + 각
+않고 그대로 통과시킨다. 서버가 그리는 초대 페이지(`/join`)도 그렇다: 셸 자리에 담기면 끊긴 뒤 앱
+대신 초대 페이지가 선다(ADR-0243 D7). 그래서 네트워크가 없을 때 뜨는 것은 캐시된 셸 + 각
 표면의 오프라인 상태이지, 어제 받아 둔 메시지가 아니다. 낡은 목록을 최신인 척
 보여주면 그 화면에서 사람이 내리는 판단("아무도 답을 안 했네")이 틀리게 되고,
 그 판단은 되돌릴 수 없다. 오프라인 동기화는 RN이 세션·읽음 상태와 함께 설계할

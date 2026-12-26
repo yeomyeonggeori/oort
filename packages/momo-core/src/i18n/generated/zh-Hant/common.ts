@@ -572,6 +572,12 @@ export const catalog: MessageCatalog = {
       "value": "僅維運人員可變更"
     }
   ],
+  "common.masked.invite": [
+    {
+      "type": 0,
+      "value": "[邀請連結]"
+    }
+  ],
   "common.permission.operatorOnly": [
     {
       "type": 0,

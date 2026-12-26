@@ -826,12 +826,13 @@ async fn signal_loop_breakers_stop_agent_author_signal_mention_and_self_reentry(
         Box::pin(async move {
             let limits = A2aLimits::default();
             let snap_sig =
-                load_a2a_gate_snapshot_in_tx(c, s.ws, signal_run_id, s.other, 0, &limits)
+                load_a2a_gate_snapshot_in_tx(c, s.ws, signal_run_id, s.other, 0, false, &limits)
                     .await?
                     .expect("signal run snapshot");
-            let snap_hum = load_a2a_gate_snapshot_in_tx(c, s.ws, human_run_id, s.other, 0, &limits)
-                .await?
-                .expect("human run snapshot");
+            let snap_hum =
+                load_a2a_gate_snapshot_in_tx(c, s.ws, human_run_id, s.other, 0, false, &limits)
+                    .await?
+                    .expect("human run snapshot");
             Ok((
                 evaluate_a2a_spawn(&snap_sig, &limits),
                 evaluate_a2a_spawn(&snap_hum, &limits),

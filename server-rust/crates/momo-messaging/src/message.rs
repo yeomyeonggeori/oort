@@ -740,6 +740,20 @@ impl Inserted {
     }
 }
 
+/// Take the channel's counter now, for a transaction that writes its line in the room last and other messages, or the
+/// jobs of a run, before it (ADR-0245 CQ2-7). Whatever is written in a room begins with this lock; one that comes to it
+/// late, holding a row that such a write needs, and that write wait for each other. The insert takes the same lock again.
+pub async fn lock_channel_counter_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT 1 FROM channel_seq WHERE channel_id = $1 FOR NO KEY UPDATE")
+        .bind(channel_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// Steps 1+2 of the spine: row-locked seq allocation and idempotent insert,
 /// advancing `channel_seq.last_seq` only when a new row is actually inserted.
 /// Returns the stored row and whether it was a dedup hit.

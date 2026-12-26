@@ -288,16 +288,41 @@ pub async fn lock_message_in_tx(
     conn: &mut PgConnection,
     message_id: Uuid,
 ) -> Result<Option<LockedMessage>, DbError> {
-    let row = sqlx::query(
+    locked_message_in_tx(conn, message_id, "FOR UPDATE").await
+}
+
+/// [`lock_message_in_tx`] for the reactions the server gives in an agent's name
+/// ([`crate::status_reaction`]), which leave the message's own row as it is. It waits for the same edits,
+/// deletions and reactions, and they for it — but not for a row that only refers to the message, and no such row
+/// waits for it.
+///
+/// A run is such a row (ADR-0245 CQ2-7). The second update of a run in one transaction checks its reference to the
+/// asker's message again, and holds that message from then on; a transaction that raises a card does that before
+/// it comes to the channel's counter. An answer to the same message has the counter by then and takes its eye off
+/// last: under `FOR UPDATE` each waits for the other.
+pub(crate) async fn lock_message_for_status_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+) -> Result<Option<LockedMessage>, DbError> {
+    locked_message_in_tx(conn, message_id, "FOR NO KEY UPDATE").await
+}
+
+async fn locked_message_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    strength: &'static str,
+) -> Result<Option<LockedMessage>, DbError> {
+    let sql = format!(
         "SELECT channel_id, author_member_id, seq, state::text AS state, deleted_at, \
                 type::text AS message_type, props ->> 'kind' AS props_kind \
            FROM message \
           WHERE id = $1 \
-          FOR UPDATE",
-    )
-    .bind(message_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+          {strength}"
+    );
+    let row = sqlx::query(&sql)
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
     let Some(row) = row else { return Ok(None) };
     Ok(Some(LockedMessage {
         channel_id: row.try_get("channel_id")?,

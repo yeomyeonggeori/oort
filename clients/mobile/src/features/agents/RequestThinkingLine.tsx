@@ -4,9 +4,11 @@ import {
   requestWord,
   runPhaseLabel,
   serverFactsOf,
+  turnsAheadWord,
   approvalEndState,
 } from '@momo/core/features/agents/runPhase';
 import {railWord} from '@momo/core/features/agents/activityRail';
+import {agentLabel, unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {
   ledgerRows,
   RUN_LEDGER_LIMIT_SENTENCE,
@@ -28,6 +30,7 @@ import {
 } from '@momo/core/features/timeline/requestBundle';
 import {
   memberFor,
+  memberNameParts,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {useQuery} from '@tanstack/react-query';
@@ -153,7 +156,9 @@ export function RequestThinkingLine({
     <View
       style={end === undefined ? {minHeight: height} : {minHeight: height, ...THINKING_END, maxWidth: end}}
       testID="request-thinking-slot">
-      {progress ? (
+      {progress?.ours !== undefined ? (
+        <WaitingBody progress={progress} directory={directory} height={height} end={end !== undefined} />
+      ) : progress ? (
         <ThinkingBody
           key={progress.id}
           progress={progress}
@@ -164,6 +169,44 @@ export function RequestThinkingLine({
           requesterId={requesterId}
         />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * 우리 워커의 줄에서 기다리는 요청의 「앞에 n건」(ADR-0245 CQ7). 아직 시작하지 않아 점도, 펼쳐 볼 과정도, 읽을 원장도 없다. 입력창 레일이
+ * 같은 수를 함께 말하고, 시작하면 이 줄이 빠지고 레일이 이어서 말한다.
+ */
+function WaitingBody({
+  progress,
+  directory,
+  height,
+  end,
+}: {
+  progress: AgentRunProgress;
+  directory: Directory;
+  height: number;
+  end: boolean;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const name = agentLabel(memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)));
+  const said = `${name} · ${turnsAheadWord(serverFactsOf(progress), formatMessage) ?? railWord('received', formatMessage)}`;
+  const told = useRef(said);
+  useEffect(() => {
+    if (told.current !== said) AccessibilityInfo.announceForAccessibility(said);
+    told.current = said;
+  }, [said]);
+  return (
+    <View accessible accessibilityLabel={said} style={[styles.row, {height}]} testID="request-waiting-line">
+      <Avatar directory={directory} memberId={progress.agentMemberId} size={line.label} />
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        style={[styles.lead, end && styles.shrinkOnly]}
+      >
+        {said}
+      </Text>
     </View>
   );
 }

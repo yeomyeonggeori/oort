@@ -1,6 +1,7 @@
 //! Centrifugo server-API client — `POST {api_url}/publish` (and `/broadcast` for a room frame
 //! diverted to personal channels, ADR-0177 증보 D17; `/batch` of `unsubscribe` and `/disconnect`
-//! for a member who left, #5393) with `X-API-Key`.
+//! for a member who left, #5393; `/history_remove` for a message that was taken down, #8175) with
+//! `X-API-Key`.
 //!
 //! Invariant #2 in one file: **this is the only Centrifugo writer in the
 //! workspace.** Domain crates and `momo-server` have no HTTP client at all, so
@@ -69,6 +70,7 @@ pub struct CentrifugoClient {
     broadcast_url: String,
     batch_url: String,
     disconnect_url: String,
+    history_remove_url: String,
     api_key: String,
 }
 
@@ -84,6 +86,7 @@ impl CentrifugoClient {
             broadcast_url: format!("{base}/broadcast"),
             batch_url: format!("{base}/batch"),
             disconnect_url: format!("{base}/disconnect"),
+            history_remove_url: format!("{base}/history_remove"),
             api_key: api_key.into(),
         })
     }
@@ -148,6 +151,15 @@ impl CentrifugoClient {
     pub async fn disconnect(&self, user: &str) -> PublishOutcome {
         let body = serde_json::json!({ "user": user });
         self.send(&self.disconnect_url, &body, disconnect_error)
+            .await
+    }
+
+    /// Take everything out of `channel`'s history. The channel keeps its position: open subscriptions
+    /// go on, and one that comes back from an earlier position is told that it could not be recovered.
+    /// Safe to repeat.
+    pub async fn history_remove(&self, channel: &str) -> PublishOutcome {
+        let body = serde_json::json!({ "channel": channel });
+        self.send(&self.history_remove_url, &body, history_remove_error)
             .await
     }
 
@@ -279,13 +291,31 @@ fn unsubscribe_error(body: &str, expected: usize) -> Option<BodyError> {
 
 /// What is wrong with the answer to a disconnect, if anything. Silence is not success either.
 fn disconnect_error(body: &str) -> Option<BodyError> {
+    unconfirmed(body, "disconnect")
+}
+
+/// Centrifugo's 「not available」: the namespace keeps no history.
+const CODE_NOT_AVAILABLE: u64 = 108;
+
+/// What is wrong with the answer to a history removal, if anything. A channel that keeps no history has
+/// nothing left in it.
+fn history_remove_error(body: &str) -> Option<BodyError> {
+    let value: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    match value.pointer("/error/code").and_then(|code| code.as_u64()) {
+        Some(CODE_NOT_AVAILABLE | CODE_UNKNOWN_CHANNEL) => None,
+        _ => unconfirmed(body, "history_remove"),
+    }
+}
+
+/// Anything but a readable `result` is a failure of `call`.
+fn unconfirmed(body: &str, call: &str) -> Option<BodyError> {
     if let Some(error) = error_text(body) {
         return Some(BodyError::Permanent(error));
     }
     let value: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
     match value.get("result") {
         Some(_) => None,
-        None => Some(BodyError::Transient("unreadable disconnect answer".into())),
+        None => Some(BodyError::Transient(format!("unreadable {call} answer"))),
     }
 }
 
@@ -409,6 +439,31 @@ mod tests {
             disconnect_error(""),
             Some(BodyError::Transient(_))
         ));
+    }
+
+    /// The first four bodies are what Centrifugo 6.9.1 answered. Revert: read silence as a success, and a history that was
+    /// never emptied counts as empty.
+    #[test]
+    fn a_history_is_empty_when_the_broker_says_so_or_keeps_none() {
+        assert_eq!(history_remove_error(r#"{"result":{}}"#), None);
+        let keeps_none = r#"{"error":{"code":108,"message":"not available"}}"#;
+        assert_eq!(history_remove_error(keeps_none), None);
+        let no_such_channel = r#"{"error":{"code":102,"message":"unknown channel"}}"#;
+        assert_eq!(history_remove_error(no_such_channel), None);
+        assert_eq!(
+            history_remove_error(r#"{"error":{"code":107,"message":"bad request"}}"#),
+            Some(BodyError::Permanent("code=107 message=bad request".into()))
+        );
+        assert!(history_remove_error(
+            r#"{"error":{"code":100,"message":"internal server error"}}"#
+        )
+        .is_some());
+        for silent in ["", "{}", "<html>"] {
+            assert!(
+                matches!(history_remove_error(silent), Some(BodyError::Transient(_))),
+                "{silent}"
+            );
+        }
     }
 
     #[test]

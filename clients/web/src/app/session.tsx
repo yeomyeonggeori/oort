@@ -30,6 +30,7 @@ import {
   hasPersistedSession,
   replacePersistedMember,
   subscribeSession,
+  subscribeSignedElsewhere,
 } from "@/lib/session";
 import { channelsQueryKey } from "@/features/workspace/useWorkspace";
 import {
@@ -58,6 +59,7 @@ import {
   markBootUnreachableNotice,
   markSessionExpiredNotice,
 } from "@/lib/sessionNotice";
+import { releaseInvite } from "@/features/auth/heldInvite";
 import { clearEntryDrafts } from "@/lib/entryDrafts";
 import { clearDownloadHistory } from "@/features/downloads/downloadsStore";
 import { clearAllFirstMentionRecords } from "@/features/hostedAgents/firstMentionStore";
@@ -332,6 +334,9 @@ export function useRestoredSession(): SessionLifecycle {
     };
   }, [resumable, restoreHeld, switchState.phase]);
 
+  // 다른 탭에서 나가거나 들어온 것도 계정 경계다: 이 탭이 들고 있던 초대를 놓는다(ADR-0243 D9). 만료는 여기로 오지 않는다.
+  useEffect(() => subscribeSignedElsewhere(() => releaseInvite()), []);
+
   // A 401 that survived a rotation means the refresh token is gone for good.
   // Returning to the login form is the honest response; leaving the shell up to
   // fail every request one surface at a time is not.
@@ -402,6 +407,7 @@ export function useRestoredSession(): SessionLifecycle {
     // 알림 클릭이 걷어 간 대화상자의 입력(`lib/entryDrafts.ts`)도 같은 이유로 지운다 — 메모리에만 있지만, 같은 페이지에서 같은
     // 워크스페이스로 다른 사람이 이어 들어오면 앞 사람의 검색어·상태 문구가 그 사람의 대화상자에 나타난다(#5058).
     clearEntryDrafts();
+    releaseInvite(); // 앞 사람이 이 탭에서 연 초대도(ADR-0243 D9). 만료는 지우지 않는다: 같은 사람이 이어서 참여한다.
     clearAllAttachmentTrays(slot); // 이 칸의 올리던 첨부만 비운다(#5799 · #6368).
     setSession(null);
     setStatus("anonymous");

@@ -154,6 +154,10 @@ export const CONV_ICONS = {
   message: require('./message-circle20.png') as ImageSourcePropType,
   mention: require('./at-sign20.png') as ImageSourcePropType,
   person: require('./user20.png') as ImageSourcePropType,
+  // 메시지 메뉴 · 얼굴 카드의 「신고하기」(ADR-0241). 굽는 법은 `moderationIcons.ts`.
+  flag: require('./flag20.png') as ImageSourcePropType,
+  // 처리함의 「내보내기」. Lucide `user-minus`.
+  removePerson: require('./user-minus20.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -207,6 +211,8 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   message: 20,
   mention: 20,
   person: 20,
+  flag: 20,
+  removePerson: 20,
 };
 
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------

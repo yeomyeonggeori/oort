@@ -22,7 +22,7 @@
 //! | `t2_steps_go_on_and_end_in_one_report` | B5-4·9, A10, r1 L4c | write the final report once per step, keep the note after the end, or count the usage `runs` by ledger rows (a three-step task is one run) |
 //! | `t3_the_bundle_off_offers_nothing_and_a_call_of_it_is_refused` | B13-I5, A16 | drop `task_continue` from the `long_research` row, or skip the `tool_allowed` check at a call |
 //! | `t4_a_reclaimed_first_turn_job_does_not_run_step_one_again` | A6 | judge by the payload instead of the row (`decide_step`) |
-//! | `t5_two_workers_for_one_step_call_the_model_once` | A6 | drop the claim (`claim_step_in_tx` always `Claimed`) |
+//! | `t5_two_workers_for_one_step_never_run_it_together` | A6, ADR-0245 CQ2 | drop the claim (`claim_step_in_tx` always `Claimed`), or let a step commit without ending its own job |
 //! | `t6_a_live_claim_blocks_and_an_expired_one_is_taken_over` | A6 | drop the `claim_until` test from the claim |
 //! | `t7_each_bound_ends_the_task_with_one_interim_report` | A7 | drop a bound from `TaskLimits::hit`, or the pre-commit check |
 //! | `t8_a_stop_ends_the_task_and_the_spend_stays` | A8 | drop the cancel hook in `cancel_run_in_tx`, or the per-call stop read |
@@ -41,7 +41,7 @@
 //! | `t21_a_steps_usage_limits_are_judged_by_the_quick_paths_function` | #4944, B9-2, B5-5 | judge a step by anything but `team_ai_limits::judge`/`search_cap` (a fixed default back, the workspace's limits or the month ignored, the operator's switch or ceiling ignored) |
 //! | `t22_a_late_commit_after_a_takeover_writes_nothing` | r1 M3, A6 | drop `steps_done = $3` or `claim_token = $4` from `commit_step_in_tx` |
 //! | `t23_a_tasks_report_gets_no_link_preview_even_when_its_last_step_read_nothing` | r1 M2 (#3899) | drop `trace.task_step.is_some()` from `team_ai_finish`'s `withhold_previews` |
-//! | `t24_a_stopped_steps_web_searches_count_toward_the_days_allowance` | r1 L4a, B9-2 | pass `0` instead of the trace's `web_searches` to `team_ai_task_drop` |
+//! | `t24_a_stopped_steps_web_searches_count_toward_the_days_allowance` | r1 L4a, B9-2 | pass `0` instead of the trace's `web_searches` to `note_request_spend` |
 //! | `t25_a_task_and_the_work_request_card_never_both_end_one_request` | #4972 × #4967, B13-I4 | check `card_suggest` before `task_continue`, or offer a step the card tool |
 //! | `t26_each_step_reports_what_it_did_and_the_plan_that_remains` | #4968 B5-7, 증보 7 | drop the `record_step_progress` call of the first turn, of a step's commit or of the last step's finish; count a kind wrong; write the plan in a different shape than "first in progress, rest pending" |
 //! | `t27_the_note_the_request_and_what_was_read_never_reach_the_ledgers_text` | #4968 (fence), B13-I6 | let the note, the request or a read result into a stage, a label, an id or a plan step |
@@ -1030,18 +1030,23 @@ async fn t4_a_reclaimed_first_turn_job_does_not_run_step_one_again() {
 }
 
 /// B15-A6, the race: a second worker takes over the **job** of a step while the first is still inside
-/// its model call (the lease ran out). The row's claim keeps the second from calling the model; the
-/// step is run once and committed once.
+/// its model call (the lease ran out). The row's claim keeps the second from calling the model beside it.
+/// ADR-0245 CQ2: the first has lost the job, so its step is undone whole when it does come — what it spent
+/// is not — and the step is run by whoever holds the job once the claim is over. It is committed once.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
-async fn t5_two_workers_for_one_step_call_the_model_once() {
+async fn t5_two_workers_for_one_step_never_run_it_together() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
     let t = seed(&su, &pool).await;
     seed_link(&su, t.owner_id).await;
-    let model = ScriptedModel::new([cont(&["둘째 단계"], "N1"), cont(&["셋째 단계"], "N2")]);
+    let model = ScriptedModel::new([
+        cont(&["둘째 단계"], "N1"),
+        cont(&["늦은 단계"], "옛 주인의 노트"),
+        cont(&["셋째 단계"], "N2"),
+    ]);
     let a = Arc::new(worker_with(model.clone(), |_| {}).await);
     let b = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &a, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -1078,22 +1083,57 @@ async fn t5_two_workers_for_one_step_call_the_model_once() {
         "B waits its turn instead of running the step"
     );
 
+    let step_three_jobs = || async {
+        let jobs = live_jobs(&su, &t).await;
+        jobs.iter()
+            .filter(|job| job["team_ai_task_step"] == 3)
+            .count()
+    };
     release.notify_one();
     runner.await.unwrap();
     let row = task_row(&su, run).await.unwrap();
     assert_eq!(
         (row.state.as_str(), row.steps_done),
-        ("active", 2),
+        ("active", 1),
+        "A holds the job no more: its step is not committed"
+    );
+    assert_eq!(step_three_jobs().await, 0);
+    assert_eq!(
+        ledger_of(&su, run).await.0,
+        2,
+        "…and what it spent is on the ledger all the same"
+    );
+
+    // A's claim on the step is over: the job runs it.
+    sqlx::query(
+        "UPDATE team_ai_task SET claim_until = now() - interval '1 second' WHERE run_id = $1",
+    )
+    .bind(run)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE outbox SET available_at = now() \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND status = 'pending'",
+    )
+    .bind(t.workspace_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    b.drain_once().await.expect("worker B runs the step");
+    let row = task_row(&su, run).await.unwrap();
+    assert_eq!(
+        (row.state.as_str(), row.steps_done, row.note.as_deref()),
+        ("active", 2, Some("N2")),
         "committed once"
     );
-    assert_eq!(model.calls(), 2);
-    let jobs: Vec<Value> = live_jobs(&su, &t)
-        .await
-        .into_iter()
-        .filter(|job| job["team_ai_task_step"] == 3)
-        .collect();
-    assert_eq!(jobs.len(), 1, "one step-3 job, not two");
-    assert_eq!(ledger_of(&su, run).await.0, 2, "two steps, two ledger rows");
+    assert_eq!(model.calls(), 3);
+    assert_eq!(step_three_jobs().await, 1, "one step-3 job, not two");
+    assert_eq!(
+        ledger_of(&su, run).await.0,
+        3,
+        "three calls, three ledger rows"
+    );
 }
 
 /// B15-A6, the claim's two halves: a live claim of someone else blocks the step (no model call, the
@@ -2085,6 +2125,7 @@ async fn t17_a_step_job_without_a_task_runs_nothing() {
                     2,
                     "team-ai-default",
                     Some("instance_default"),
+                    &[],
                 );
                 emit_outbox(
                     &mut *conn,

@@ -614,7 +614,7 @@ const JOIN_TAP_TARGETS = [
   ["login-email", "이메일 입력"],
   ["login-password", "비밀번호 입력"],
   ["onboarding-profile-name", "표시 이름 입력"],
-  ["login-submit", "팀에 들어가기"],
+  ["login-submit", "팀에 참여"],
 ];
 
 // ADR-0134 계약 픽스처. 단위 테스트(routingModel.test.ts)와 라우팅 캡처가 이미

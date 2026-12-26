@@ -807,8 +807,15 @@ async fn a_ring_is_recorded_on_the_waiting_runs_ledger_and_only_there() {
     let app = superuser_pool().await;
     let base = with_tenant_tx(&app, workspace, move |conn| {
         Box::pin(async move {
-            momo_agent::list_channel_run_progress_base_in_tx(conn, workspace, channel, true, 10)
-                .await
+            momo_agent::list_channel_run_progress_base_in_tx(
+                conn,
+                workspace,
+                channel,
+                true,
+                &[],
+                10,
+            )
+            .await
         })
     })
     .await

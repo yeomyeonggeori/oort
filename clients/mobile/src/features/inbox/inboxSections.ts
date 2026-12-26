@@ -18,7 +18,8 @@ export type MailboxView = Extract<
   'all' | 'unread' | 'reply' | 'dm' | 'thread'
 >;
 
-export type InboxTab = MailboxView | InboxFilter;
+/** `reports`는 메일함의 줄도 원장도 아닌 제 목록이다: 관리자의 처리함(ADR-0241 D11). */
+export type InboxTab = MailboxView | InboxFilter | 'reports';
 
 /**
  * 확정 시안 Q3 · AC1 칩 순서(8개).
@@ -28,6 +29,7 @@ export const INBOX_CHIP_ORDER: readonly InboxTab[] = [
   'all',
   'unread',
   'needs-action',
+  'reports',
   'mentions',
   'dm',
   'thread',
@@ -45,14 +47,17 @@ export function isMailboxViewTab(tab: InboxTab): tab is MailboxView {
  * 현재 서버 능력과 메일함 원천에 따라 보이는 칩을 확정 순서대로 돌려준다.
  * - 구 서버(`source !== 'server'`)에서는 `reply`를 빼고(기존 계약)
  * - 승인/실행 이력 미제공 시 `availableFilters`에 없는 원장 칩은 뺀다(fail-closed).
+ * - 「신고」는 처리함을 볼 수 있는 사람에게만 선다.
  */
 export function inboxTabsFor(input: {
   source: string;
   availableFilters: readonly InboxFilter[];
+  reports?: boolean;
 }): InboxTab[] {
   const allowedLedger = new Set<InboxFilter>(input.availableFilters);
   return INBOX_CHIP_ORDER.filter(tab => {
     if (tab === 'reply') return input.source === 'server';
+    if (tab === 'reports') return input.reports === true;
     if (isMailboxViewTab(tab)) return true;
     return allowedLedger.has(tab);
   });
@@ -62,14 +67,16 @@ export function inboxTabsFor(input: {
  * 칩 수 표시 규칙 (AC4 · Q3):
  * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인과 내가 확인할 업무(`needsMe.approvals`), 나에게 온 업무(`needsMe.arrivals`)
  * - `멘션`(`mentions`): 안 읽은 멘션 수(`needsMe.mentions`)
+ * - `신고`(`reports`): 처리함에 열려 있는 신고(서버가 센 수)
  * - 나머지 칩은 모두 0(숨김). 끝난 결정·팀 기억 알림·신호는 칩 수에 더하지 않는다.
  */
 export function inboxChipCount(
   tab: InboxTab,
-  needsMe: {approvals: number; arrivals: number; mentions: number},
+  needsMe: {approvals: number; arrivals: number; mentions: number; reports?: number},
 ): number {
   if (tab === 'needs-action') return Math.max(0, needsMe.approvals + needsMe.arrivals);
   if (tab === 'mentions') return Math.max(0, needsMe.mentions);
+  if (tab === 'reports') return needsMe.reports ?? 0;
   return 0;
 }
 

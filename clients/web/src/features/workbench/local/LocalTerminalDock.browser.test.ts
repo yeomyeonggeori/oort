@@ -1,10 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
-import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
+import { ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
+import { buildTerminalPage, launchTerminalBrowsers, openTerminalPage, PROMPT, terminalReady, type TerminalPage } from "@/testkit/terminalPage.browser";
 
 // =============================================================================
 // 대화 옆 터미널을 진짜 엔진에서 본다 (#8091).
@@ -19,64 +17,12 @@ import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 // 엔진이 없으면 건너뛴다(`compileTokensTestKit`와 같은 규약).
 // =============================================================================
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const WEB_ROOT = join(HERE, "../../../..");
-const ORIGIN = "http://side-terminal.test/";
-const PROMPT = "~/momo $";
-
-const ENTRY = `
-import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
-import { LocalTerminalHarness } from "./LocalTerminalHarness";
-createRoot(document.getElementById("root")!).render(
-  <MemoryRouter initialEntries={["/" + window.location.search]}><LocalTerminalHarness /></MemoryRouter>
-);
-`;
-
-/** 소스에 적힌 글자 가운데 클래스 이름일 수 있는 것. */
-function classTokens(source: string): string[] {
-  return [...source.matchAll(/"([^"\n]+)"/g)]
-    .flatMap((match) => match[1]!.split(/\s+/))
-    .filter((token) => /^[a-z0-9@[\]&*_:/.()=%>-]+$/i.test(token));
-}
-
-async function buildPage(): Promise<string> {
-  const esbuild = await import("esbuild");
-  const bundled = await esbuild.build({
-    absWorkingDir: WEB_ROOT,
-    stdin: { contents: ENTRY, resolveDir: HERE, loader: "tsx", sourcefile: "side-terminal.harness.tsx" },
-    bundle: true,
-    write: false,
-    outdir: "side-terminal",
-    format: "iife",
-    platform: "browser",
-    jsx: "automatic",
-    alias: { "@": join(WEB_ROOT, "src"), "@momo/core": join(WEB_ROOT, "../../packages/momo-core/src") },
-    banner: { js: "var __glob = () => ({});" },
-    define: {
-      "import.meta.env": JSON.stringify({ DEV: false, PROD: true, MODE: "design", SSR: false }),
-      "import.meta.glob": "__glob",
-      "process.env.NODE_ENV": '"production"',
-    },
-    loader: { ".svg": "dataurl", ".png": "dataurl", ".webp": "dataurl", ".woff2": "dataurl" },
-    logLevel: "silent",
-  });
-  const part = (ext: string) => bundled.outputFiles.find((file) => file.path.endsWith(ext))?.text ?? "";
-  const sources = [HERE, join(WEB_ROOT, "src/design/ui")].flatMap((dir) =>
-    readdirSync(dir).filter((name) => name.endsWith(".tsx") && !name.includes(".test.")).map((name) => readFileSync(join(dir, name), "utf8"))
-  );
-  const css = await compileTokensCss(sources.flatMap(classTokens));
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${css}</style><style>${part(".css")}</style>
-<style>html, body, #root { margin: 0; height: 100%; }</style></head><body><div id="root"></div><script>${part(".js").replaceAll("</script", "<\\/script")}</script></body></html>`;
-}
-
 describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#8091)", () => {
-  let html = "";
-  const browsers = new Map<string, Browser>();
+  let built: TerminalPage;
+  let browsers: Map<string, Browser>;
   beforeAll(async () => {
-    html = await buildPage();
-    const playwright = await import("playwright");
-    for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch());
+    built = await buildTerminalPage();
+    browsers = await launchTerminalBrowsers();
   }, 60_000);
   afterAll(async () => {
     for (const browser of browsers.values()) await browser.close();
@@ -85,9 +31,8 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
   async function open(engine: string, query: string): Promise<Page> {
     const context = await browsers.get(engine)!.newContext({ viewport: { width: 1440, height: 860 }, locale: "en-US" });
     const page = await context.newPage();
-    await page.route(ORIGIN + "**", (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.goto(ORIGIN + query);
-    await page.waitForFunction((prompt) => document.querySelector("[data-pane-id][data-focused] .xterm-rows")?.textContent?.includes(prompt), PROMPT);
+    await openTerminalPage(page, built, query);
+    await terminalReady(page);
     await page.locator("[data-pane-id][data-focused] .xterm-helper-textarea").focus();
     return page;
   }

@@ -21,6 +21,7 @@ import {
   type AppsTailPlugin,
 } from '@momo/core/features/timeline/teamAiReply';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 
 // =============================================================================
 // 「쓴 앱」 꼬리의 바깥 사실 — 폰 (ADR-0113 증보 2 E8·E10, #3950). 웹 `appsTail.ts` 와 같은 길이다:
@@ -94,8 +95,9 @@ export function useAppsTailContext(
 
   const appsUsed = run.data ?? null;
   const trigger = message.replyTo?.authorMemberId;
-  // 위임 사용자는 사람이다(E5). 받는 글이 에이전트 것이면 명의를 말하지 않는다.
-  const triggerMember = trigger ? memberFor(directory, trigger) : null;
+  // 위임 사용자는 사람이다(E5). 받는 글이 에이전트 것이면 명의를 말하지 않는다. 가린 글이면 그 이름도 글과 함께 가린다(ADR-0241 D5).
+  const veiled = useHiddenVerdict()(message.replyTo?.id) !== null;
+  const triggerMember = trigger && !veiled ? memberFor(directory, trigger) : null;
   const onBehalfOf =
     triggerMember?.kind === 'human' ? triggerMember.displayName : null;
   const plugins = useMemo(() => pluginMap(catalog.data?.plugins), [catalog.data]);

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -286,7 +287,8 @@ async function mountAt(path: string): Promise<HTMLElement> {
     )
   );
   await act(async () => {
-    mountedRoot?.render(tree);
+    // 머리의 얼굴은 목록의 줄과 같은 훅(사진 · 에이전트 생존 판정)을 읽어 QueryClient가 필요하다(#8126).
+    mountedRoot?.render(createElement(QueryClientProvider, { client: new QueryClient() }, tree));
     await Promise.resolve();
   });
   return host;

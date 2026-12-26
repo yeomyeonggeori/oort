@@ -38,7 +38,9 @@
 //! eye of a run that is alive. Lock order everywhere here: (the caller's own run / outbox locks) →
 //! `message` → `agent_run` with `SKIP LOCKED` for the per-run count, so this module never waits on
 //! a run row another transaction holds (the claim path holds the outbox row and must not wait on
-//! a run a cancel holds — migration 128's deadlock).
+//! a run a cancel holds — migration 128's deadlock). The lock is `FOR NO KEY UPDATE`: this module
+//! writes beside the message and not to it, and must not wait for a run that merely refers to it
+//! ([`lock_message_for_status_in_tx`], ADR-0245 CQ2-7).
 //!
 //! ## Never in the way of the run (L7 3)
 //!
@@ -63,7 +65,7 @@ use uuid::Uuid;
 
 use crate::identity::is_channel_member;
 use crate::interaction::{
-    build_reaction_payload, lock_message_in_tx, ReactionAction, ReactionDelta,
+    build_reaction_payload, lock_message_for_status_in_tx, ReactionAction, ReactionDelta,
     MESSAGE_REACTION_LIMIT,
 };
 
@@ -289,7 +291,7 @@ async fn remove_eye_unless_taken(
     agent_member_id: Uuid,
 ) -> Result<bool, DbError> {
     // The lock first, alone; the judgement after it, in a fresh statement (N2).
-    let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
+    let Some(locked) = lock_message_for_status_in_tx(&mut *conn, message_id).await? else {
         return Ok(false);
     };
     if pair_is_taken(&mut *conn, workspace_id, message_id, agent_member_id).await? {
@@ -333,7 +335,7 @@ async fn insert_if_allowed(
     agent_member_id: Uuid,
     emoji: &str,
 ) -> Result<Option<(Uuid, i64)>, DbError> {
-    let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
+    let Some(locked) = lock_message_for_status_in_tx(&mut *conn, message_id).await? else {
         return Ok(None);
     };
     if locked.is_deleted() {
@@ -394,7 +396,7 @@ pub async fn on_run_taken_in_tx(
                 return Ok(outcome);
             }
             // The lock, then the judgement (the run must be taken as of now).
-            if lock_message_in_tx(&mut *conn, message_id).await?.is_none() {
+            if lock_message_for_status_in_tx(&mut *conn, message_id).await?.is_none() {
                 return Ok(outcome);
             }
             if !run_is_taken(conn, workspace_id, run_id).await? {

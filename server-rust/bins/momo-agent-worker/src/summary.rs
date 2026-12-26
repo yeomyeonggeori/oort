@@ -159,7 +159,7 @@ impl RegenQueue {
     }
 
     fn record_event(&self, ws: Uuid, ch: Uuid, now: Instant) {
-        let mut pending = self.pending.lock().expect("regen pending lock");
+        let mut pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(entry) = pending.get_mut(&(ws, ch)) {
             entry.last_at = now;
         } else if pending.len() < MAX_PENDING_REGEN_CHANNELS {
@@ -182,7 +182,7 @@ impl RegenQueue {
     }
 
     fn next_due(&self, debounce: Duration, max_wait: Duration) -> Option<Instant> {
-        let pending = self.pending.lock().expect("regen pending lock");
+        let pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
         pending
             .values()
             .map(|entry| Self::due_at(*entry, debounce, max_wait))
@@ -195,7 +195,7 @@ impl RegenQueue {
         debounce: Duration,
         max_wait: Duration,
     ) -> Vec<(Uuid, Uuid)> {
-        let mut pending = self.pending.lock().expect("regen pending lock");
+        let mut pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
         let mut ready = Vec::new();
         pending.retain(|&(ws, ch), entry| {
             if Self::due_at(*entry, debounce, max_wait) <= now {
@@ -250,7 +250,11 @@ impl SummaryState {
     }
 
     pub fn pending_regen_count(&self) -> usize {
-        self.regen.pending.lock().expect("regen pending lock").len()
+        self.regen
+            .pending
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .len()
     }
 
     pub fn is_regen_listener_ready(&self) -> bool {
@@ -287,7 +291,7 @@ impl SummaryState {
         self.regen
             .last_event_stats
             .lock()
-            .expect("regen stats lock")
+            .unwrap_or_else(|p| p.into_inner())
             .clone()
     }
 
@@ -301,7 +305,7 @@ impl SummaryState {
             .regen
             .last_event_stats
             .lock()
-            .expect("regen stats lock") = stats.clone();
+            .unwrap_or_else(|p| p.into_inner()) = stats.clone();
         let next = *self.regen.events_drained.borrow() + 1;
         self.regen.events_drained.send_replace(next);
     }
@@ -311,7 +315,10 @@ impl SummaryState {
             return false;
         }
         let window = Duration::from_secs(min_age_seconds as u64);
-        let throttle = self.regen_throttle.lock().expect("regen throttle lock");
+        let throttle = self
+            .regen_throttle
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         throttle
             .get(&digest_id)
             .is_some_and(|at| now.saturating_duration_since(*at) < window)
@@ -322,7 +329,10 @@ impl SummaryState {
             return;
         }
         let window = Duration::from_secs(min_age_seconds as u64);
-        let mut throttle = self.regen_throttle.lock().expect("regen throttle lock");
+        let mut throttle = self
+            .regen_throttle
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         if throttle.len() >= MAX_REGEN_THROTTLE_TRACKED {
             throttle.retain(|_, at| now.saturating_duration_since(*at) < window);
             if throttle.len() >= MAX_REGEN_THROTTLE_TRACKED {
@@ -336,7 +346,7 @@ impl SummaryState {
     }
 
     fn memo_allows(&self, channel: Uuid, head: i64, has_stale: bool) -> bool {
-        let memos = self.memos.lock().expect("memo lock");
+        let memos = self.memos.lock().unwrap_or_else(|p| p.into_inner());
         match memos.get(&channel) {
             None => true,
             Some(memo) => {
@@ -350,7 +360,7 @@ impl SummaryState {
     }
 
     fn memo_done(&self, channel: Uuid, head: i64, recheck: Duration) {
-        self.memos.lock().expect("memo lock").insert(
+        self.memos.lock().unwrap_or_else(|p| p.into_inner()).insert(
             channel,
             ChannelMemo {
                 head,
@@ -362,7 +372,7 @@ impl SummaryState {
     }
 
     fn memo_failed(&self, channel: Uuid, head: i64) {
-        let mut memos = self.memos.lock().expect("memo lock");
+        let mut memos = self.memos.lock().unwrap_or_else(|p| p.into_inner());
         let failures = memos.get(&channel).map_or(0, |memo| memo.failures) + 1;
         // 1 min, 2, 4 … capped at 30 min: a broken model or a poisoned range is not hammered.
         let backoff = Duration::from_secs((60u64 << failures.min(5)).min(1800));
@@ -379,16 +389,19 @@ impl SummaryState {
 
     /// Forget everything (tests: "a fresh sweep, as after a restart").
     pub fn forget_channels(&self) {
-        self.memos.lock().expect("memo lock").clear();
-        self.audited.lock().expect("audited lock").clear();
+        self.memos.lock().unwrap_or_else(|p| p.into_inner()).clear();
+        self.audited
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clear();
         self.regen_throttle
             .lock()
-            .expect("regen throttle lock")
+            .unwrap_or_else(|p| p.into_inner())
             .clear();
     }
 
     pub(crate) fn should_audit(&self, workspace: Uuid, kind: &'static str) -> bool {
-        let mut audited = self.audited.lock().expect("audited lock");
+        let mut audited = self.audited.lock().unwrap_or_else(|p| p.into_inner());
         let now = Instant::now();
         let window = Duration::from_secs(AUDIT_THROTTLE_HOURS as u64 * 3600);
         match audited.get(&(workspace, kind)) {
@@ -2874,6 +2887,48 @@ mod tests {
             queue.take_ready(t0 + max_wait, debounce, max_wait),
             vec![(ws, ch)]
         );
+    }
+
+    /// ADR-0245 CQ6-4 (#8097): a sweep that panicked while it held a lock costs that sweep only.
+    #[test]
+    fn a_sweep_that_died_holding_a_lock_leaves_the_loop_working() {
+        let state = SummaryState::new();
+        crate::die_holding(&state.memos);
+        crate::die_holding(&state.audited);
+        crate::die_holding(&state.regen_throttle);
+        crate::die_holding(&state.regen.pending);
+        crate::die_holding(&state.regen.last_event_stats);
+
+        let (ws, ch, now) = (Uuid::new_v4(), Uuid::new_v4(), Instant::now());
+        state.enqueue_regen_event(ws, ch);
+        assert_eq!(state.pending_regen_count(), 1);
+        assert!(state
+            .regen
+            .next_due(Duration::ZERO, Duration::ZERO)
+            .is_some());
+        let ready = state
+            .regen
+            .take_ready(Instant::now(), Duration::ZERO, Duration::ZERO);
+        assert_eq!(ready, [(ws, ch)]);
+
+        let stats = RegenStats::default();
+        state.record_events_drained(&stats);
+        assert_eq!(state.last_event_stats(), stats);
+
+        assert!(state.memo_allows(ch, 3, false));
+        state.memo_done(ch, 3, Duration::from_secs(60));
+        assert!(!state.memo_allows(ch, 3, false));
+        state.memo_failed(ch, 4);
+        assert!(!state.memo_allows(ch, 5, true), "backing off");
+
+        state.note_regen_throttled(ch, 60, now);
+        assert!(state.is_regen_throttled(ch, 60, now));
+        assert!(state.should_audit(ws, "kind"));
+        assert!(!state.should_audit(ws, "kind"));
+        state.forget_channels();
+        assert!(state.memo_allows(ch, 5, false));
+        assert!(!state.is_regen_throttled(ch, 60, now));
+        assert!(state.should_audit(ws, "kind"));
     }
 
     #[test]

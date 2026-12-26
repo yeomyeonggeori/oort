@@ -1,13 +1,19 @@
 /* 말풍선 꼴 (ADR-0189 증보 8 D-2 · C-1b · C-2, 기본 — 줄 보기를 고르면 줄 꼴) ------------------------------------------------------------------
  *
  * 판정은 코어 `bubbleLayout`(`features/timeline/bubbleRows.ts`)이 하고 행은 `data-bubble-*`로만 찍는다. 단위 px:
- * 대화 칸 가운데 최대 720 · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 52(16 + 사진 28 + 틈 8) · 말풍선 75% 안에서 최대 420 ·
+ * 대화 칸 가운데 최대 720(`--talk-lane`) · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 60(16 + 사진 36 + 틈 8, 증보 10) · 말풍선 75% 안에서 최대 420 ·
  * 최소 45 · 안 여백 12 × 8 · 큰 반경 18 · 보낸 쪽 맞닿는 모서리 4 · 시각은 말풍선 옆 아래(틈 4 · 칸 38). 색은 받은 글 `--bubble-other`(#8107),
- * 내 글 신호색 채움. 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. */
+ * 내 글 신호색 채움. 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. 사진 옆의 자리(글 · 이름 · 카드 · 답글 줄)는 모두
+ * `--spacing-bubble-avatar`에서 센다: 폰 폭은 폰 앱과 같은 28이라 그 값 하나만 바뀐다. */
+@media (width < 600px) {
+  :root {
+    --spacing-bubble-avatar: 28px;
+  }
+}
 .bubble-row {
   display: flex;
   width: 100%;
-  max-width: 720px;
+  max-width: var(--talk-lane);
   margin-inline: auto;
   padding: 16px 16px 0;
 }
@@ -24,7 +30,7 @@
 }
 .bubble-lane {
   width: 100%;
-  max-width: 720px;
+  max-width: var(--talk-lane);
   margin-inline: auto;
 }
 .bubble-row[data-bubble-side="mine"] [data-row-body] {
@@ -33,17 +39,17 @@
   align-items: flex-end;
 }
 .bubble-row[data-bubble-side="other"] [data-row-body] > :not(.bubble-line, .bubble-name) {
-  margin-inline-start: 36px;
+  margin-inline-start: calc(var(--spacing-bubble-avatar) + 8px);
 }
 /* 이름 줄 13 / 18(증보 8 M-2 ~ M-4): 13 역할은 코드 글자 크기와 같은 단이라 크기만 빌리고 줄 높이는 18(메타 줄 높이)이다. */
 .bubble-name {
-  margin: 0 0 2px 48px;
+  margin: 0 0 2px calc(var(--spacing-bubble-avatar) + 20px);
   font-size: var(--text-code);
   line-height: var(--text-meta--line-height);
 }
-/* 스레드 답글 줄 · 꼬리 한 줄: 말풍선 아래 4(`mt-1`), 글 시작 선(받은 글 28 + 8 + 12 = 48 · 내 글은 오른쪽 끝에서 12). */
+/* 스레드 답글 줄 · 꼬리 한 줄: 말풍선 아래 4(`mt-1`), 글 시작 선(받은 글 사진 36 + 8 + 12 = 56 · 내 글은 오른쪽 끝에서 12). */
 .bubble-row[data-bubble-side="other"] [data-row-body] > :is(.bubble-tail, .bubble-origin) {
-  margin-inline-start: 48px;
+  margin-inline-start: calc(var(--spacing-bubble-avatar) + 20px);
 }
 .bubble-row[data-bubble-side="mine"] .bubble-tail {
   margin-inline-end: 12px;
@@ -62,16 +68,16 @@
   inline-size: 100%;
   margin-inline-start: auto;
 }
-/* 넓은 카드(승인 등)는 사진 자리 36만 비우고 칸 폭 전체다. 내 쪽도 오른쪽으로 줄어들지 않는다. */
+/* 넓은 카드(승인 등)는 사진 자리(36 + 8)만 비우고 칸 폭 전체다. 내 쪽도 오른쪽으로 줄어들지 않는다. */
 .bubble-row[data-bubble-content="fullCard"] [data-row-body] {
   align-items: stretch;
 }
 .bubble-row[data-bubble-content="fullCard"] [data-row-body] > * {
-  margin-inline-start: 36px;
+  margin-inline-start: calc(var(--spacing-bubble-avatar) + 8px);
 }
 /* 넓은 카드 아래 답글 줄은 카드 왼끝에서 시작한다(받은 · 내 쪽 같음, #6949 검수 M-5). */
 .bubble-row[data-bubble-content="fullCard"] [data-row-body] > .bubble-tail {
-  margin-inline: 36px 0;
+  margin-inline: calc(var(--spacing-bubble-avatar) + 8px) 0;
 }
 .bubble-line {
   display: flex;
@@ -107,8 +113,18 @@
 .bubble-avatar {
   display: flex;
   flex: none;
-  width: 28px;
+  width: var(--spacing-bubble-avatar);
   margin-inline-end: 4px;
+}
+/* 사진이 없을 때의 한 글자는 사진과 함께 자란다: 36에서 15, 폰 폭의 28에서 12. */
+.bubble-avatar .size-bubble-avatar {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+
+  @media (width < 600px) {
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+  }
 }
 .bubble-shape {
   --bubble-r: 18px;

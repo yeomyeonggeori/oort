@@ -20,6 +20,7 @@ import {
   AddWorkspaceProvider,
   type WorkspaceDraft,
 } from "./AddWorkspaceDialog";
+import { pageInvite, releaseInvite } from "@/features/auth/heldInvite";
 import type { JoinTarget } from "./joinHandoff";
 
 // 레일 「+」 완료 패널의 막다른 길 (#4198, 멀티 조직 P0-A).
@@ -186,6 +187,7 @@ afterEach(() => {
   }
   mountedHost?.remove();
   mountedHost = null;
+  releaseInvite();
   Reflect.deleteProperty(window.navigator, "clipboard");
   vi.unstubAllGlobals();
 });
@@ -1175,6 +1177,143 @@ describe("#6849 로그인한 채 받은 참여 링크: 확인 장부터, 저절�
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(q("add-workspace-dialog")).toBeNull();
+  });
+});
+
+// ADR-0243 D9 · I-10 · 받아들임 10의 로그인한 채. 로그인 전은 `ConnectPage.test.tsx`, 진짜 새로 고침과 라우터는
+// `heldInvite.browser.test.ts`가 본다.
+interface Settle {
+  answer: (result: unknown) => void;
+  refuse: (cause: unknown) => void;
+}
+
+describe("로그인한 채 받은 초대를 이 탭이 들고 있다가, 창이 놓으면 지운다", () => {
+  const INVITE = "Q".repeat(24);
+  const left = () => JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href]);
+  const step = () => q("add-workspace-dialog")?.getAttribute("data-step") ?? null;
+  const leaveShell = () => {
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+  };
+  const reload = async () => {
+    leaveShell();
+    mount(korean, null, true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  const ARRIVALS: [string, () => Promise<void> | void][] = [
+    ["새로 연 주소", () => {
+      window.history.replaceState(null, "", "/#join?code=" + INVITE);
+      mount(korean, null, true);
+    }],
+    ["열려 있던 탭에서 # 뒤만", async () => {
+      mount(korean, null, true);
+      await act(async () => {
+        window.location.hash = "join?code=" + INVITE;
+        await vi.waitFor(() => expect(window.location.href).not.toContain(INVITE));
+      });
+    }],
+  ];
+  const fillAccount = async () => {
+    await act(async () => q("add-workspace-link-continue")?.click());
+    await vi.waitFor(() => expect(step()).toBe("join-account"));
+    type("add-workspace-email", "new@example.test");
+    type("add-workspace-password", "pw-new-1");
+  };
+
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  describe.each(ARRIVALS)("%s", (_, arrive) => {
+    it("새로 고치면 다시 확인 장이다. 「취소」하면 0이고 다시 묻지 않는다", async () => {
+      await arrive();
+      await vi.waitFor(() => expect(step()).toBe("link"));
+      expect(window.location.href).not.toContain(INVITE);
+      await reload();
+      expect(step()).toBe("link");
+      expect(addAccountByInviteMock).not.toHaveBeenCalled();
+      await act(async () => q("add-workspace-link-cancel")?.click());
+      expect(left()).not.toContain(INVITE);
+      await reload();
+      expect(step()).toBeNull();
+    });
+
+    it("참여하면 0이다. 셸이 먼저 내려가도 그렇다", async () => {
+      let answer = (_: unknown) => {};
+      addAccountByInviteMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await arrive();
+      await vi.waitFor(() => expect(step()).toBe("link"));
+      await fillAccount();
+      await submitAccount();
+      expect(addAccountByInviteMock).toHaveBeenCalledWith(expect.objectContaining({ code: INVITE }));
+      expect(left()).toContain(INVITE);
+      leaveShell();
+      await act(async () => answer({ kind: "added", slot: 2 }));
+      expect(left()).not.toContain(INVITE);
+      await reload();
+      expect(step()).toBeNull();
+    });
+
+    it("그 사이 끝난 초대: 그렇게 말하고, 채운 칸은 두고, 0이다", async () => {
+      addAccountByInviteMock.mockRejectedValue(new ApiError(410, "invite code is revoked"));
+      await arrive();
+      await vi.waitFor(() => expect(step()).toBe("link"));
+      await fillAccount();
+      await submitAccount();
+      await vi.waitFor(() => expect(q("add-workspace-account-error")).not.toBeNull());
+      expect(text("add-workspace-account-error")).toBe(
+        "이 초대는 지금 쓸 수 없어요.회수된 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+      );
+      expect((q("add-workspace-email") as HTMLInputElement).value).toBe("new@example.test");
+      expect((q("add-workspace-password") as HTMLInputElement).value).toBe("pw-new-1");
+      expect(step()).toBe("join-account");
+      expect(left()).not.toContain(INVITE);
+    });
+  });
+
+  it("서버는 받았는데 이 기기에 둘 자리가 없는 참여(같은 워크스페이스의 다른 계정)도 쓴 초대다: 0이다", async () => {
+    addAccountByInviteMock.mockResolvedValue({ kind: "replace-needs-confirmation", slot: 1 });
+    await ARRIVALS[0]?.[1]();
+    await vi.waitFor(() => expect(step()).toBe("link"));
+    await fillAccount();
+    await submitAccount();
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).toContain("다른 계정으로 이미 로그인돼 있어요"));
+    expect(left()).not.toContain(INVITE);
+  });
+
+  it.each([
+    ["참여가 되어도", (settle: Settle) => settle.answer({ kind: "added", slot: 2 })],
+    ["끝난 초대라고 해도", (settle: Settle) => settle.refuse(new ApiError(410, "invite code is revoked"))],
+  ])("답을 기다리는 사이 온 다른 초대는, 먼저 보낸 것이 %s 남는다", async (_, end) => {
+    const second = "R".repeat(24);
+    const settle = {} as Settle;
+    addAccountByInviteMock.mockReturnValue(new Promise((answer, refuse) => Object.assign(settle, { answer, refuse })));
+    await ARRIVALS[0]?.[1]();
+    await vi.waitFor(() => expect(step()).toBe("link"));
+    await fillAccount();
+    await submitAccount();
+    await act(async () => {
+      window.location.hash = "join?code=" + second;
+      await vi.waitFor(() => expect(window.location.href).not.toContain(second));
+    });
+    expect(step()).toBe("link");
+    await act(async () => end(settle));
+    expect(left()).not.toContain(INVITE);
+    expect(pageInvite()?.inviteCode).toBe(second);
+    await reload();
+    expect(step()).toBe("link");
+  });
+
+  it("아직 들어가지 못했으면(칸이 다 찼다는 답) 놓지 않는다", async () => {
+    addAccountByInviteMock.mockResolvedValue({ kind: "full" });
+    await ARRIVALS[0]?.[1]();
+    await vi.waitFor(() => expect(step()).toBe("link"));
+    await fillAccount();
+    await submitAccount();
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).toContain("최대 9개"));
+    expect(text("add-workspace-account-error")).not.toContain("쓸 수 없어요");
+    expect(left()).toContain(INVITE);
   });
 });
 

@@ -22,6 +22,7 @@ import {
 import {
   addPickedFiles,
   attachmentSurfaceKey,
+  clearAllAttachmentDrafts,
   draftPickedUri,
   dropDraft,
   resetAttachmentDraftsForTest,
@@ -163,6 +164,20 @@ describe('보내지 않은 채 앱이 꺼졌을 때 (#6589)', () => {
     expect(removeLeftoverAttachFilesSync()).toBe(2);
     expect([...fileSystem.__files]).toEqual([other]);
     expect(removeLeftoverAttachFilesSync()).toBe(0);
+  });
+
+  it('세션이 끝나면 고른 사진 · 파일의 사본도 지운다 — 이미 보낸 것까지 (#4253)', () => {
+    const other = seedTempFile('oort-expr-img-v1.png');
+    for (const name of [
+      'oort-sanitized-attach', 'oort-photo-attach', 'oort-file-preview',
+      // 시스템 고르기 창 · 줄이기 · 올리기가 만드는 이름이다.
+      'ImagePicker', 'DocumentPicker', 'ImageManipulator', 'uploads',
+    ]) {
+      new fileSystem.Directory(fileSystem.Paths.cache, name).create();
+      seedTempFile(`${name}/1.jpg`);
+    }
+    clearAllAttachmentDrafts();
+    expect([...fileSystem.__files]).toEqual([other]);
   });
 });
 

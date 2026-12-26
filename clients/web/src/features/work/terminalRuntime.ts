@@ -13,8 +13,9 @@
 //     than anything injected at runtime by this client.
 //
 // The library itself is vendored through npm and bundled locally: no CDN, no
-// remote font, nothing the CSP or an offline Tauri shell would refuse
-// (design-taste-web §1).
+// font from anywhere but this origin, nothing the CSP or an offline Tauri shell
+// would refuse (design-taste-web §1). The fonts and the size of a cell come from
+// the one place every terminal in this client shares (#8091).
 //
 // What xterm DOES inject at runtime is measured and documented in
 // ObserverTerminal.tsx: its DOM renderer writes a <style> element and one
@@ -26,7 +27,15 @@
 // =============================================================================
 
 import "@xterm/xterm/css/xterm.css";
+import "@/features/workbench/local/terminal.css";
 
 export { Terminal } from "@xterm/xterm";
 export { FitAddon } from "@xterm/addon-fit";
+export {
+  applyTerminalType,
+  fitTerminal,
+  openTerminal,
+  terminalFontsReady,
+  watchTerminalType,
+} from "@/features/workbench/local/terminalFont";
 export type { ITheme } from "@xterm/xterm";

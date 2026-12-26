@@ -68,6 +68,38 @@ describe("oort 마크는 한 기하에서 나온다", () => {
   });
 });
 
+// ---- 메신저 카드 (#4253, ADR-0243 D14) ------------------------------------------
+
+/** JPEG의 틀 머리(SOF)에 적힌 폭과 높이. */
+function jpegSize(bytes: Buffer): string {
+  for (let at = 2; at < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    const marker = bytes[at + 1];
+    if (marker >= 0xc0 && marker <= 0xc3) return `${bytes.readUInt16BE(at + 7)}x${bytes.readUInt16BE(at + 5)}`;
+  }
+  return "";
+}
+
+describe("서버 주소를 메신저에 붙이면 뜨는 카드", () => {
+  const html = read(join(WEB_ROOT, "index.html"));
+  const said = (name: string) =>
+    new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`).exec(html)?.[1];
+
+  it("제목 · 설명 · 그림이 있고 그림은 적힌 크기 그대로다", () => {
+    expect(said("og:title")).toBe("oort");
+    expect(said("og:description")).toBe("사람과 에이전트가 같이 쓰는 메신저예요.");
+    expect(said("description")).toBe(said("og:description"));
+    expect(said("twitter:card")).toBe("summary_large_image");
+    expect(said("og:image")).toBe("/cards/card.jpg");
+    expect(`${said("og:image:width")}x${said("og:image:height")}`).toBe("1200x630");
+  });
+
+  it("초대 카드의 미리보기가 쓰는 세 그림도 같은 크기다", () => {
+    for (const file of ["card.jpg", "card-ko.jpg", "card-en.jpg"]) {
+      expect(jpegSize(readFileSync(join(WEB_ROOT, "public/cards", file))), file).toBe("1200x630");
+    }
+  });
+});
+
 // ---- 그림 원본 (#2732 R2, #8158) -----------------------------------------------
 //
 // 앱 아이콘과 폰의 옛 표정은 owner가 고른 그림을 그대로 쓴다. 파생은 만드는 스크립트의

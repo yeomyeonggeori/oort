@@ -1759,6 +1759,42 @@ export const catalog: MessageCatalog = {
       "value": " huddle. Switch?"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t create the invite link. Try again in a moment."
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "Invite members"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "Close invite"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "To join, sign out in Settings, then open this link again."
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "Open settings"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "You’re invited"
+    }
+  ],
   "mobile.ios.cameraUsage": [
     {
       "type": 0,

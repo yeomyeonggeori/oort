@@ -28,8 +28,8 @@ import {
   deviceLinkFailureCopy,
   deviceLinkSasDigits,
 } from '@momo/core/features/auth/deviceLinkModel';
-import {classifyEntry} from '@momo/core/features/auth/entryInput';
-import type {DeviceLinkPrefill} from '@momo/core/features/auth/deepLink';
+import {classifyEntry, classifyScan} from '@momo/core/features/auth/entryInput';
+import type {DeviceLinkPrefill, JoinPrefill} from '@momo/core/features/auth/deepLink';
 import {useCameraPermissions} from 'expo-camera';
 import {displayNameFromEmail} from '@momo/core/lib/api';
 import NetInfo from '@react-native-community/netinfo';
@@ -65,7 +65,8 @@ import {
   arrivalFromDeviceLinkUrl,
   useDeviceLinkArrival,
 } from '../deeplink/deviceLink';
-import {useJoinPrefill} from '../deeplink/joinLink';
+import {fillFromInvite} from '../deeplink/joinFields';
+import {takeJoinArrival, useJoinArrival} from '../deeplink/joinLink';
 import {LanguageChip} from '../i18n/LanguageChip';
 import {deviceLinkDevice} from '../features/deviceLink/deviceIdentity';
 import {focusTextInput} from '../features/deviceLink/focusTextInput';
@@ -251,7 +252,7 @@ export default function ConnectScreen({
   const palette = usePalette();
   const formatMessage = useFormatMessage();
   const keyboardAppearance = useKeyboardAppearance();
-  const prefill = useJoinPrefill();
+  const joinArrival = useJoinArrival();
   const deviceLinkArrival = useDeviceLinkArrival();
 
   const [mode, setMode] = useState<ConnectMode>('signIn');
@@ -264,6 +265,8 @@ export default function ConnectScreen({
   const [formOrigin, setFormOrigin] = useState<'entry' | 'direct'>('direct');
   // 한 칸 입력의 동기 로컬 상태(IME 조합 안전). 저장된 서버가 있으면 채우고, 첫 설치는 비운다.
   const [entry, setEntry] = useState(() => getServerBase() ?? '');
+  // 저장된 주소가 그대로 든 칸은 사람이 친 칸이 아니다.
+  const entryTyped = useRef(false);
   const [entryError, setEntryError] = useState<FailureMessage | null>(null);
   const [entryFocused, setEntryFocused] = useState(false);
   // An invite link filled the address and the code: they show as one chip.
@@ -286,6 +289,7 @@ export default function ConnectScreen({
   const [workspace, setWorkspace] = useState('');
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  const [codeTyped, setCodeTyped] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [phase, setPhase] = useState<Phase>(IDLE);
   const [online, setOnline] = useState(true);
@@ -302,6 +306,12 @@ export default function ConnectScreen({
     unreachable: boolean;
   } | null>(null);
   const consumedLink = useRef<string | null>(null);
+  const handledDeviceLink = useRef<typeof deviceLinkArrival>(null);
+  // 지금 서버 칸의 값. 답을 기다린 뒤에도 그 순간의 값과 견준다.
+  const serverNow = useRef(serverUrl);
+  serverNow.current = serverUrl;
+  // 이 화면이 새 일을 시작한 횟수(초대가 칸을 채움 · 로그인이나 참여를 보냄). 먼저 보낸 기기 연결의 늦은 답이 새 일의 서버를 되돌리지 못하게 한다.
+  const turn = useRef(0);
   // P1a가 서는 것만으로 카메라를 켜거나 권한을 묻지 않는다(#6728).
   // 권한 확인과 요청은 「QR로 로그인」을 누른 바로 그때 한다.
   const [, requestCameraPermission, getCameraPermission] =
@@ -428,43 +438,6 @@ export default function ConnectScreen({
     return unsubscribe;
   }, []);
 
-  // A link fills the form once, and only where the person has not already typed
-  // their own value — a link arriving mid-edit must not overwrite what they are
-  // in the middle of writing.
-  const [prefillApplied, setPrefillApplied] = useState(false);
-  useEffect(() => {
-    if (!prefill || prefillApplied) return;
-    setPrefillApplied(true);
-    // The link wins over a SEEDED address, and loses to a typed one. Keeping a
-    // stored server here is how an invite to workspace B gets redeemed against
-    // workspace A and comes back as "유효하지 않은 초대 코드입니다" — copy that
-    // blames the code for a server mismatch the person cannot see.
-    const nextServer =
-      prefill.serverUrl !== '' && !serverTyped ? prefill.serverUrl : serverUrl;
-    if (nextServer !== serverUrl) setServerUrl(nextServer);
-    if (prefill.inviteCode !== '') {
-      setInviteCode(prefill.inviteCode);
-      // An invite link is an instruction about which form this is.
-      setMode('join');
-      // The chip stands only for what the LINK decided. An address the person
-      // typed over it stays a field they can see and fix.
-      setLinkFilled(prefill.serverUrl !== '' && nextServer === prefill.serverUrl);
-    }
-    // A link skips P1a/entry (ADR-0193 D7).
-    setFormOrigin('direct');
-    setStep('form');
-    setPhase(IDLE);
-    // Where the cursor goes is the core's decision, not this screen's: land on
-    // the first thing still missing rather than at the top of a half-filled form.
-    const target = prefillFocus({
-      serverUrl: nextServer,
-      email,
-      password,
-      requiresServer: requiresServerUrl(),
-    });
-    pendingFocus.current = target;
-  }, [prefill, prefillApplied, serverTyped, serverUrl, email, password]);
-
   useEffect(() => {
     if (step !== 'entry' || !pendingEntryFocus.current) return;
     pendingEntryFocus.current = false;
@@ -515,6 +488,7 @@ export default function ConnectScreen({
       return;
     }
     setPhase({busy: true, failure: null});
+    turn.current += 1;
     // Stored BEFORE the request: the core reads the base through the host port
     // when it builds the URL — `login()` has no server argument, by design.
     setServerBase(checked.base);
@@ -563,7 +537,7 @@ export default function ConnectScreen({
   // object, which `onSubmit` creates once per answer, so a re-render (the mode
   // following "로그인하세요") does not say it again.
   useEffect(() => {
-    if (phase.failure) AccessibilityInfo.announceForAccessibility(failureMessageText(formatMessage, phase.failure.message));
+    if (phase.failure) AccessibilityInfo.announceForAccessibility(connectFailureText(formatMessage, phase.failure));
   }, [phase.failure, formatMessage]);
 
   /** Rows that leave with the join form report nothing as they go. */
@@ -610,6 +584,70 @@ export default function ConnectScreen({
     [forgetJoinRows, forgetWorkspaceRow],
   );
 
+  /**
+   * 사람이 서버 칸에 직접 치는 것 말고 서버가 바뀌는 길(초대 · 한 칸 입력 · 기기 연결)은 모두 여기를 지난다. 앞 서버에 치던 비밀번호는
+   * 새 서버로 가지 않는다: 웹의 `commitServer`와 같은 규칙이다(#5785, #4253). 돌려주는 것은 칸에 남은 비밀번호다.
+   */
+  const moveServer = useCallback(
+    (next: string): string => {
+      const moved = serverIdentity(serverNow.current) !== serverIdentity(next);
+      setServerUrl(next);
+      if (moved) setPassword('');
+      return moved ? '' : password;
+    },
+    [password],
+  );
+
+  /**
+   * An invite fills the form (ADR-0243 D9): one that arrived as a link, one
+   * pasted into the entry field, or one the scanner read. `fillFromInvite` has
+   * the rule about whose value stands. Nothing is sent to its server from here;
+   * that waits for 참여.
+   */
+  const fillInvite = useCallback(
+    (invite: JoinPrefill, from: 'link' | 'entry' | 'scan') => {
+      turn.current += 1;
+      const fill = fillFromInvite(
+        {serverUrl, serverTyped, inviteCode, codeTyped},
+        invite,
+        getServerBase(),
+        from !== 'link',
+      );
+      const keptPassword = moveServer(fill.serverUrl);
+      setServerTyped(fill.serverTyped);
+      setInviteCode(fill.inviteCode);
+      setCodeTyped(fill.codeTyped);
+      setLinkFilled(fill.whole);
+      // The newest thing the person opened is what they are looking at.
+      setScannerOpen(false);
+      setSasWait(null);
+      setPermissionDenied(false);
+      setFormOrigin(from === 'entry' ? 'entry' : 'direct');
+      // Where the cursor goes is the core's decision: the first thing still
+      // missing, with the email this server is about to bring back.
+      const known = emailTyped.current ? email : (remembered.recall(fill.serverUrl) ?? '');
+      openForm(
+        fill.mode,
+        prefillFocus({
+          serverUrl: fill.serverUrl,
+          email: known,
+          password: keptPassword,
+          requiresServer: requiresServerUrl(),
+        }),
+      );
+    },
+    [codeTyped, email, inviteCode, moveServer, openForm, remembered, serverTyped, serverUrl],
+  );
+
+  // Every link that arrives, not only the first. While a join is in the air it
+  // waits: a refusal gives this form back and the link fills it, and a success
+  // leaves the link for the signed-in shell to show.
+  useEffect(() => {
+    if (joinArrival === null || phase.busy) return;
+    takeJoinArrival(joinArrival.token);
+    fillInvite(joinArrival.prefill, 'link');
+  }, [joinArrival, phase.busy, fillInvite]);
+
   /** P1a → 주소 · 초대 링크 한 칸 입력 화면 (#6728). */
   const openEntry = useCallback((focus = false) => {
     setEntryError(null);
@@ -629,8 +667,8 @@ export default function ConnectScreen({
         return;
       }
       case 'server': {
-        setServerUrl(decision.base);
-        setServerTyped(true);
+        moveServer(decision.base);
+        setServerTyped(entryTyped.current);
         setLinkFilled(false);
         setFormOrigin('entry');
         const recalled = emailTyped.current
@@ -640,15 +678,7 @@ export default function ConnectScreen({
         return;
       }
       case 'invite': {
-        const hasServer = decision.serverUrl !== '';
-        if (hasServer) {
-          setServerUrl(decision.serverUrl);
-          setServerTyped(true);
-        }
-        setInviteCode(decision.inviteCode);
-        setLinkFilled(hasServer);
-        setFormOrigin('entry');
-        openForm('join', hasServer ? 'email' : 'server');
+        fillInvite(decision, 'entry');
         return;
       }
       case 'claim': {
@@ -663,7 +693,7 @@ export default function ConnectScreen({
         return;
       }
     }
-  }, [email, entry, openForm, remembered]);
+  }, [email, entry, fillInvite, moveServer, openForm, remembered]);
 
   /** entry → P1a. 입력한 글자는 남긴다. */
   const backToWelcome = useCallback(() => {
@@ -745,10 +775,12 @@ export default function ConnectScreen({
       noteConnectRoute('qr');
       const previousBase = getServerBase();
       const previousField = serverUrl;
+      const mine = turn.current;
       setServerBase(link.serverUrl);
       try {
         const result = await redeemDeviceLink(link.token, deviceLinkDevice());
-        setServerUrl(link.serverUrl);
+        if (turn.current !== mine) return;
+        moveServer(link.serverUrl);
         if (!result.pendingSas) return;
         setSasWait({
           session: result.session,
@@ -762,24 +794,29 @@ export default function ConnectScreen({
         // A newer link (or a sign-in) moved the server while this one was in the
         // air: that one owns the server and the screen now, so this failure does
         // not put the older choice back over it (#5816).
-        if (getServerBase() !== link.serverUrl) return;
+        if (getServerBase() !== link.serverUrl || turn.current !== mine) return;
         setServerBase(previousBase);
-        setServerUrl(previousField);
+        moveServer(previousField);
         setLinkFailure(deviceLinkFailureCopy(error));
         setStep(current => (current === 'entry' ? 'welcome' : current));
       }
     },
-    [serverUrl],
+    [moveServer, serverUrl],
   );
+
+  /** 찍거나 연 것이 쓸 수 없는 것일 때: 까닭을 말하고 다시 찍기를 준다. */
+  const refuseLink = useCallback((failure: ConnectFailure) => {
+    setScannerOpen(false);
+    setSasWait(null);
+    setPermissionDenied(false);
+    setLinkFailure(failure);
+    setStep(current => (current === 'entry' ? 'welcome' : current));
+  }, []);
 
   const applyArrival = useCallback(
     (arrival: {kind: 'prefill'; prefill: DeviceLinkPrefill} | {kind: 'malformed'}) => {
       if (arrival.kind === 'malformed') {
-        setScannerOpen(false);
-        setSasWait(null);
-        setPermissionDenied(false);
-        setLinkFailure(deviceLinkFailureCopy(new DeviceLinkFormatError()));
-        setStep(current => (current === 'entry' ? 'welcome' : current));
+        refuseLink(deviceLinkFailureCopy(new DeviceLinkFormatError()));
         return;
       }
       const key = `${arrival.prefill.serverUrl}\0${arrival.prefill.token}`;
@@ -787,24 +824,37 @@ export default function ConnectScreen({
       consumedLink.current = key;
       void redeemPrefill(arrival.prefill);
     },
-    [redeemPrefill],
+    [redeemPrefill, refuseLink],
   );
 
   useEffect(() => {
-    if (!deviceLinkArrival) return;
+    // Once per link: `applyArrival` is a new function whenever an invite moves the server.
+    if (!deviceLinkArrival || handledDeviceLink.current === deviceLinkArrival) return;
+    handledDeviceLink.current = deviceLinkArrival;
     applyArrival(deviceLinkArrival);
   }, [deviceLinkArrival, applyArrival]);
 
+  /** 찍은 QR 하나 (ADR-0243 D10). 종류는 코어가 가르고, 찍은 주소를 브라우저로 여는 길은 없다. */
   const onScan = useCallback(
     (data: string) => {
-      const arrival = arrivalFromDeviceLinkUrl(data);
-      if (!arrival) {
-        applyArrival({kind: 'malformed'});
-        return;
+      const scanned = classifyScan(data);
+      switch (scanned.kind) {
+        case 'invite':
+          fillInvite(scanned, 'scan');
+          return;
+        case 'deviceLink':
+          applyArrival(arrivalFromDeviceLinkUrl(data) ?? {kind: 'malformed'});
+          return;
+        case 'incomplete':
+          refuseLink(scanFailure(SCAN_INCOMPLETE_INVITE_KEY));
+          return;
+        // 데스크탑을 로그인시키는 화면은 아직 폰에 없다(ADR-0237). 생길 때까지는 「그 밖」과 같은 말이다.
+        case 'desktopLogin':
+        case 'other':
+          refuseLink(scanFailure(SCAN_UNKNOWN_KEY));
       }
-      applyArrival(arrival);
     },
-    [applyArrival],
+    [applyArrival, fillInvite, refuseLink],
   );
 
   const wasOnline = useRef(online);
@@ -1122,6 +1172,7 @@ export default function ConnectScreen({
                   style={[styles.input, entryFocused && styles.inputFocus]}
                   value={entry}
                   onChangeText={next => {
+                    entryTyped.current = true;
                     setEntry(next);
                     if (entryError !== null) setEntryError(null);
                   }}
@@ -1252,7 +1303,8 @@ export default function ConnectScreen({
             {joining && linkFilled ? (
               <View style={styles.chipStart}>
                 <View style={styles.chip} testID="invite-link-chip">
-                  <Text style={styles.chipText} numberOfLines={1}>
+                  {/* 줄이지 않고 접는다: 긴 주소의 뒤가 잘리면 비밀번호를 어느 서버에 정하는지 알 수 없다. */}
+                  <Text style={styles.chipText}>
                     {hostOf(serverUrl) ?? serverUrl}
                   </Text>
                 </View>
@@ -1311,7 +1363,10 @@ export default function ConnectScreen({
                   keyboardAppearance={keyboardAppearance}
                   style={[styles.input, focusRow === 'code' && styles.inputFocus]}
                   value={inviteCode}
-                  onChangeText={setInviteCode}
+                  onChangeText={next => {
+                    setCodeTyped(true);
+                    setInviteCode(next);
+                  }}
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="off"
@@ -1499,7 +1554,7 @@ export default function ConnectScreen({
                 content coordinates only because its parent is the content. */}
             {phase.failure ? (
               <FailureBanner
-                message={failureMessageText(formatMessage, phase.failure.message)}
+                message={connectFailureText(formatMessage, phase.failure)}
                 // A retry is offered only where pressing again with the same input
                 // could work — nothing answered, or the server faulted. A wrong
                 // password or a spent invite needs the input to change first, and
@@ -1552,6 +1607,25 @@ const INVITE_CODE_LABEL_KEY = 'connect.phoneJoin.inviteCode';
 const JOIN_LINE_KEY = 'connect.phoneJoin.line';
 const JOIN_DETAIL_KEY = 'auth.connectGuide.joinDetail';
 const JOIN_SUBMIT_LABEL_KEY = 'auth.join.submit';
+const SCAN_INCOMPLETE_INVITE_KEY = 'connect.phoneScan.incompleteInvite';
+const SCAN_UNKNOWN_KEY = 'connect.phoneScan.unknown';
+
+/** 찍었지만 쓸 수 없는 QR. 다시 찍으면 되는 일이다. */
+const scanFailure = (
+  key: typeof SCAN_INCOMPLETE_INVITE_KEY | typeof SCAN_UNKNOWN_KEY,
+): ConnectFailure => ({message: {key}, suggestSignIn: false, retryable: true});
+
+/**
+ * 로그인·참여 실패의 글. 끝난 초대는 그 사실을 까닭 앞에 말한다(ADR-0243 D9). 웹처럼 얼굴 옆 줄에 두지 않는 것은 키보드가 올라온 폰에서
+ * 그 줄이 화면 밖이기 때문이다(#2678).
+ */
+function connectFailureText(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  failure: ConnectFailure,
+): string {
+  const reason = failureMessageText(formatMessage, failure.message);
+  return failure.inviteOver ? formatMessage('connect.phoneJoin.inviteOver', {reason}) : reason;
+}
 
 /** 시안 M2 값. */
 const SAS = {
@@ -1565,6 +1639,12 @@ const SAS = {
   chip: 28,
   chipPadH: 10,
 } as const;
+
+/** 두 주소가 같은 서버인지 견줄 때의 글자. 손으로 친 `team.example.com`과 링크의 `https://team.example.com`은 같다. */
+function serverIdentity(url: string): string {
+  const checked = normalizeServerUrl(url);
+  return checked.ok ? checked.base : url.trim();
+}
 
 /** 주소의 호스트(칩). 읽을 수 없으면 null. */
 function hostOf(url: string): string | null {
@@ -1685,6 +1765,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   chip: {
     minHeight: SAS.chip,
     paddingHorizontal: SAS.chipPadH,
+    paddingVertical: space.xs,
     borderRadius: SAS.chip / 2,
     backgroundColor: color.surfaceMuted,
     justifyContent: 'center',

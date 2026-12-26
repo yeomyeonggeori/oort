@@ -54,6 +54,7 @@ import {
   space,
   type Palette,
 } from '../../design/tokens';
+import {MyReportsPage, MyReportsSettingRow} from '../moderation/MyReportsPage';
 import {useNow} from '../../lib/useNow';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {
@@ -125,6 +126,7 @@ import {
   TeamAiLimitsSettingRow,
   TeamAiLimitsSettingsPage,
 } from './TeamAiLimitsSettings';
+import {INVITE_PAGE, InviteMemberPage, InviteMemberSettingRow} from '../invite/InviteMemberPage';
 
 // =============================================================================
 // 「설정」 페이지 — 홈 머리의 내 얼굴이 여는 전체 화면 (#4457, owner 2026-10-25; 옛 `ProfileSheet` 의 자리).
@@ -200,9 +202,11 @@ export type SettingsSubPage =
   | 'language'
   | 'releaseNotes'
   | 'linkPreview'
+  | 'myReports'
   | typeof TEAM_AI_HELPER_PAGE
   // 「사용 한도」 장(#5026). 이름은 `TeamAiLimitsSettings` 가 하이픈 낱말로 짓고 JSX 밖에서 선언한다(직접 문구 장부).
   | typeof AI_LIMITS_PAGE
+  | typeof INVITE_PAGE
   | 'usage'
   | 'theme'
   | 'deviceKey'
@@ -227,7 +231,8 @@ const SUB_PAGE_TITLE_KEY = {
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    'language' | 'releaseNotes' | 'linkPreview' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | typeof INVITE_PAGE
   >,
   string
 > = {
@@ -310,8 +315,10 @@ export function SettingsPage({
             onOpenLanguage={() => setPage('language')}
             onOpenReleaseNotes={() => setPage(RELEASE_NOTES_SETTINGS_PAGE)}
             onOpenLinkPreview={() => setPage('linkPreview')}
+            onOpenMyReports={() => setPage('myReports')}
             onOpenTeamAiHelper={() => setPage(TEAM_AI_HELPER_PAGE)}
             onOpenAiLimits={() => setPage(AI_LIMITS_PAGE)}
+            onOpenInvite={() => setPage(INVITE_PAGE)}
             onOpenStatus={() => setStatusOpen(true)}
             onOpenDeviceKey={() => setPage('deviceKey')}
             onOpenDevTools={() => setPage('devTools')}
@@ -339,6 +346,8 @@ export function SettingsPage({
             <ReleaseNotesSettingsPage onBack={backToMain} />
           ) : page === 'linkPreview' ? (
             <LinkPreviewSettingsPage onBack={backToMain} />
+          ) : page === 'myReports' ? (
+            <MyReportsPage workspaceId={workspaceId} memberId={member.id} directory={directory} onBack={backToMain} />
           ) : page === TEAM_AI_HELPER_PAGE ? (
             <TeamAiHelperSettingsPage
               workspaceId={workspaceId}
@@ -347,6 +356,13 @@ export function SettingsPage({
             />
           ) : page === AI_LIMITS_PAGE ? (
             <TeamAiLimitsSettingsPage workspaceId={workspaceId} onBack={backToMain} />
+          ) : page === INVITE_PAGE ? (
+            <InviteMemberPage
+              workspaceId={workspaceId}
+              member={member}
+              directory={directory}
+              onBack={backToMain}
+            />
           ) : (
             <SubPage
               page={page}
@@ -381,7 +397,8 @@ function SubPage({
 }: {
   page: Exclude<
     SettingsSubPage,
-    'language' | 'releaseNotes' | 'linkPreview' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'myReports' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | typeof INVITE_PAGE
   >;
   workspaceId: string;
   member: Member;
@@ -504,8 +521,10 @@ export function SettingsContent({
   onOpenLanguage,
   onOpenReleaseNotes,
   onOpenLinkPreview,
+  onOpenMyReports,
   onOpenTeamAiHelper,
   onOpenAiLimits,
+  onOpenInvite,
   onOpenStatus,
   onOpenDeviceKey,
   onOpenDevTools,
@@ -527,10 +546,14 @@ export function SettingsContent({
   onOpenReleaseNotes?: () => void;
   /** 「링크 미리보기」 장(작게·크게·끄기, #4883)을 연다. 없으면 행이 서지 않는다(캡처 하네스). */
   onOpenLinkPreview?: () => void;
+  /** 「내가 한 신고」 장을 연다(ADR-0241 D11). 없으면 행이 서지 않는다(캡처 하네스). */
+  onOpenMyReports?: () => void;
   /** 관리자의 「도우미」 장(이름·할 수 있는 일, #4945)을 연다. 없으면 행이 서지 않고 아무것도 읽지 않는다(캡처 하네스). */
   onOpenTeamAiHelper?: () => void;
   /** 「사용 한도」 장(#5026)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
   onOpenAiLimits?: () => void;
+  /** 「멤버 초대」 장(ADR-0243)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
+  onOpenInvite?: () => void;
   /** 「상태 설정」 바텀시트를 연다. */
   onOpenStatus: () => void;
   onOpenDeviceKey: () => void;
@@ -1053,8 +1076,9 @@ export function SettingsContent({
         ) : null}
       </GroupCard>
 
-      {isAdmin && (onOpenUsage || teamAiRow || onOpenAiLimits) ? (
+      {isAdmin && (onOpenInvite || onOpenUsage || teamAiRow || onOpenAiLimits) ? (
         <GroupCard label={formatMessage('settings.phonePage.admin')}>
+          {onOpenInvite ? <InviteMemberSettingRow onPress={onOpenInvite} /> : null}
           {onOpenUsage ? (
             <ListRow title={AGENT_USAGE_COPY.report} accessory="chevron" onPress={onOpenUsage} testID="settings-agent-usage" />
           ) : null}
@@ -1066,6 +1090,7 @@ export function SettingsContent({
       {/* ⑧ 정보 — 연결 기록 복사. 계정(로그아웃) 위다(owner 10-31, #4936): 위험 행이 마지막 카드로 선다. */}
       <GroupCard label={formatMessage('settings.phonePage.about')} testID="settings-about-card">
         {onOpenReleaseNotes ? <ReleaseNotesSettingRow onPress={onOpenReleaseNotes} /> : null}
+        {onOpenMyReports ? <MyReportsSettingRow onPress={onOpenMyReports} /> : null}
         <ListRow
           title={formatMessage(
             diagCopied ? 'settings.phonePage.logCopied' : 'settings.connectionLog.copy',

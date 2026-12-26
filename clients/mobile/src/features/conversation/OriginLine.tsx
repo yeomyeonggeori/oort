@@ -8,6 +8,7 @@ import {HEAD_MAX_SCALE} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {font, line, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 import {
   getRosterServerSnapshot,
   getWorkspaceAuthSnapshot,
@@ -33,9 +34,13 @@ function requesterText(id: string | undefined, dir: Directory, me: string | unde
   return fm('timeline.origin.requester', {name: p.handle ? `${p.name} ${p.handle}` : p.name});
 }
 
-export function originLineCopy(ref: ResolvedMessageRef, ctx: {directory: Directory; channels?: readonly Channel[]; myMemberId?: string; formatMessage: Format}): OriginLineCopy {
+export function originLineCopy(ref: ResolvedMessageRef, ctx: {
+  directory: Directory; channels?: readonly Channel[]; myMemberId?: string; formatMessage: Format;
+  /** 부탁한 글이 가린 글이다: 그 사람의 이름도 가린다(ADR-0241 D5). */
+  hidden?: boolean;
+}): OriginLineCopy {
   const {directory: dir, channels, myMemberId: me, formatMessage: fm} = ctx;
-  const who = requesterText(ref.onBehalfOfMemberId, dir, me, fm);
+  const who = requesterText(ctx.hidden ? undefined : ref.onBehalfOfMemberId, dir, me, fm);
   const plain = (where: string): OriginLineCopy => ({visual: fm('timeline.origin.linePlain', {who, where}), spoken: [who, where].join(', '), muted: true});
   if (ref.state === 'hidden') return plain(fm('timeline.sentPlaces.hidden'));
   const ch = ref.channelId ? channels?.find(c => uuidEq(c.id, ref.channelId)) : undefined;
@@ -50,8 +55,9 @@ export function OriginLine({originRef, directory, channels, myMemberId, end = fa
   originRef: ResolvedMessageRef | undefined; directory: Directory; channels?: readonly Channel[]; myMemberId?: string; end?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles), formatMessage = useFormatMessage();
+  const hidden = useHiddenVerdict()(originRef?.messageId) !== null;
   if (originRef === undefined) return (<View style={[styles.row, end && styles.rowEnd]} testID="origin-line-pending"><Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={[styles.text, styles.hold]} testID="origin-line-hold">{'\u00A0'}</Text></View>);
-  const copy = originLineCopy(originRef, {directory, channels, myMemberId, formatMessage});
+  const copy = originLineCopy(originRef, {directory, channels, myMemberId, formatMessage, hidden});
   return (<View accessible accessibilityLabel={copy.spoken} style={[styles.row, end && styles.rowEnd]} testID="origin-line"><Text ellipsizeMode="tail" maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={[styles.text, copy.muted && styles.muted]} testID="origin-line-text">{copy.visual}</Text></View>);
 }
 

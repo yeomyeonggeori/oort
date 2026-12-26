@@ -1665,6 +1665,42 @@ export const catalog: MessageCatalog = {
       "value": " 허들에 있어요. 옮길까요?"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들지 못했어요. 잠시 뒤 다시 해 주세요."
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "멤버 초대"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "초대 안내 닫기"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "설정에서 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요."
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요"
+    }
+  ],
   "mobile.ios.cameraUsage": [
     {
       "type": 0,

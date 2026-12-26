@@ -10,6 +10,7 @@ import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { localSessions, type LocalSessions, type LocalSessionView, type PaneStart } from "./localSessions";
 import { attachHangulInput, isImeProcessedKey } from "./hangulInput";
 import type { ITheme, Terminal } from "./localTerminalRuntime";
+import { openTerminal, terminalFontsReady } from "./terminalFont";
 import { fitToPane, keepSurface, keptSurface, type TerminalSurface } from "./terminalSurface";
 import { terminalSchemeAttribute, useTerminalTheme } from "./terminalTheme";
 import "./terminal.css";
@@ -121,25 +122,8 @@ export function readTerminalTheme(surface: HTMLElement, probes: HTMLElement): Te
   return theme;
 }
 
-/** 줄 높이와 글 대비의 바닥. 세션마다 xterm이 하나라 어느 자리에서나 같다. */
-const LINE_HEIGHT = 1.42;
+/** 글 대비의 바닥. */
 const MIN_CONTRAST = 4.5;
-
-/** 한글 서체(terminal.css `Term KR`)를 기다리는 가장 긴 시간. 이 기기의 서체라 보통 한 프레임 안이다. */
-const FONT_WAIT_MS = 300;
-
-/** xterm은 글자마다 폭을 한 번 재서 기억한다. 한글 서체가 서기 전에 재면 그 폭으로 굳으므로 먼저 부른다. */
-async function terminalFontReady(font: { fontFamily: string; fontSize: number }): Promise<void> {
-  if (typeof document === "undefined" || !document.fonts?.load) return;
-  const load = Promise.all(["", "bold "].map((weight) => document.fonts.load(`${weight}${font.fontSize}px ${font.fontFamily}`, "한")));
-  await Promise.race([load.catch(() => undefined), new Promise((done) => setTimeout(done, FONT_WAIT_MS))]);
-}
-
-/** 칸의 글꼴과 크기. 큰 글자 설정을 바꾸면 살아 있는 터미널도 다음에 붙을 때 따라온다. */
-function readTerminalFont(surface: HTMLElement): { fontFamily: string; fontSize: number } {
-  const style = getComputedStyle(surface);
-  return { fontFamily: style.fontFamily, fontSize: Number.parseFloat(style.fontSize) || 12 };
-}
 
 /** 캐럿이 이미 이 칸(머리 포함) 안에 있는가. */
 function paneOwnsFocus(mount: HTMLElement): boolean {
@@ -258,13 +242,10 @@ export function LocalTerminalPane({
     let cancelled = false;
     let detach: (() => void) | null = null;
 
-    /** 상자를 칸에 넣고 크기를 맞춘다. */
+    /** 상자를 칸에 넣고 색 · 글꼴 · 크기를 맞춘다. */
     const show = (surface: TerminalSurface, returning: boolean) => {
       const { terminal, host } = surface;
       if (host.parentElement !== mount) mount.append(host);
-      const font = readTerminalFont(mount);
-      if (terminal.options.fontSize !== font.fontSize) terminal.options.fontSize = font.fontSize;
-      if (terminal.options.fontFamily !== font.fontFamily) terminal.options.fontFamily = font.fontFamily;
       terminalRef.current = terminal;
       const applyTheme = () => {
         const theme = readTerminalTheme(mount, probes);
@@ -302,22 +283,18 @@ export function LocalTerminalPane({
       void (async () => {
         let runtime: typeof import("./localTerminalRuntime");
         try {
-          runtime = await import("./localTerminalRuntime");
+          // 글꼴은 터미널을 처음 여는 지금 부르고, xterm을 받는 동안 함께 받는다.
+          [runtime] = await Promise.all([import("./localTerminalRuntime"), terminalFontsReady(mount)]);
         } catch {
           if (!cancelled) setRuntimeFailed(true);
           return;
         }
-        if (cancelled) return;
-        const font = readTerminalFont(mount);
-        await terminalFontReady(font);
         if (cancelled) return;
         const host = document.createElement("div");
         host.className = "term-host";
         mount.append(host);
         const theme = readTerminalTheme(mount, probes);
         const terminal = new runtime.Terminal({
-          ...font,
-          lineHeight: LINE_HEIGHT,
           minimumContrastRatio: MIN_CONTRAST,
           scrollback: 5_000,
           cursorBlink: false,
@@ -333,7 +310,7 @@ export function LocalTerminalPane({
         );
         const fit = new runtime.FitAddon();
         terminal.loadAddon(fit);
-        terminal.open(host);
+        openTerminal(terminal, host);
         host.querySelector(".xterm-viewport")?.setAttribute("data-scroll-x", "");
         const cleanups: Array<() => void> = [() => terminal.dispose()];
         const surface: TerminalSurface = {
@@ -413,7 +390,7 @@ export function LocalTerminalPane({
           aria-description={hint ?? (label === undefined ? formatMessage("desktop.terminal.paneHint") : undefined)}
           data-testid="local-terminal"
           data-phase={phase}
-          className="term-text relative min-h-0 flex-1 overflow-hidden"
+          className="term-text term-type relative min-h-0 flex-1 overflow-hidden"
         />
         <div ref={probesRef} aria-hidden="true" className="hidden">
           <span data-term-probe="ground" className="term-ground" />

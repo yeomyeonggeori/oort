@@ -469,6 +469,9 @@ describe('영어 화면의 작업 세션 (#8126 28번)', () => {
     installFetch();
     renderLanding();
     await waitFor(() => expect(screen.getByTestId('work-stop-ask')).toBeTruthy(), SETTLE);
+    // 권한 요청을 읽기 전에는 상태가 「실행 중」이다. 다 읽은 화면을 본다.
+    const settled = value === 'required' ? 'work-permission-card' : 'work-detail-permission-elsewhere';
+    await waitFor(() => expect(screen.getByTestId(settled)).toBeTruthy(), SETTLE);
     // 이름 셋, 그리고 웹과 함께 쓰는 코어의 상태 · 실행 자리 · 진행 줄 낱말이다. 뒤의 것은 #8355에서 옮긴다.
     const names = ['배포 스크립트 정리', '김도현', '도현 맥북'];
     const sharedWords = ['응답 필요', '승인을 요청함', '대기', '데스크탑 앱'];

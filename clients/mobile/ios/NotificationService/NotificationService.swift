@@ -11,6 +11,7 @@
 //     (ADR-0204 D7), a push it cannot read stays the relay's placeholder, and the whole thing still ends
 //     in one `contentHandler` call. A single lock now guards that call: the donation finishes on a system
 //     queue while the system's own expiry call arrives on another.
+//   - #4253: it removes the files of the store it no longer uses (`MomoFormerAnswers`).
 //
 // Origin: clients/iOS/NotificationService/NotificationService.swift
 // Inherited by: goal RN-N1 (ADR-0137 이행 순서 5), 2026-08-03.
@@ -50,6 +51,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         lock.lock()
         bestAttemptContent = content
         lock.unlock()
+        // 더는 쓰지 않는 자리를 치운다. 이 확장의 폴더는 앱이 닿지 못해 여기서 한다(#4253).
+        MomoFormerAnswers.remove()
         // ADR-0204 D7: 아래 어느 길로든 본문을 못 채우고 끝나면 승인 버튼을 뗀다(fail-open 도 마찬가지).
         content.categoryIdentifier = MomoPushCategoryDemotion.categoryIdentifier(
             current: content.categoryIdentifier, resolved: false)

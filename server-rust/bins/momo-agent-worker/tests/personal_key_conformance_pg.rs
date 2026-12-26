@@ -774,7 +774,7 @@ async fn no_row_carries_the_key() {
     // "invalid key sk-…" shape), then a normal answer.
     let provider = Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
         401,
-        format!("invalid api key {KEY_M}"),
+        format!("invalid api key {KEY_M}").into(),
     )));
     let worker = worker_with(&provider, Some(TEAM_ENV_BEARER), momo_worker_pool().await);
     job(&su, &t, t.pm, t.m, "실패하는 턴", false).await;

@@ -10,6 +10,8 @@ import ReactDOM from "react-dom/client";
 import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
 import { AppShell } from "@/app/screens";
+import { WaitLayer } from "@/app/WaitLayer";
+import { startHeldInvite } from "@/features/auth/heldInvite";
 import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { ThemeTryOnBar } from "@/features/settings/appearance/ThemeTryOnBar";
@@ -98,10 +100,15 @@ function render(locale: AppLocale) {
             </div>
           </div>
         </AccountQueryProvider>
+        {/* 첫 로딩의 코메토(#8097). 앱이 선 뒤에도 0.3초 물러나므로 앱 바깥에 선다. */}
+        <WaitLayer />
       </LocaleGate>
     </LocaleProvider>
   );
 }
+
+// 주소로 온 초대는 첫 그림 앞에서 꺼내 이 탭이 들고, 주소에서는 지운다(ADR-0243 D9). 라우터보다 먼저 듣는다.
+startHeldInvite();
 
 // 첫 프레임보다 먼저 (goal B10). 여기서 하는 일은 리스너를 거는 것뿐이고,
 // 서비스 워커 등록은 store.ts가 load 이후로 미룬다. 그래서 렌더와 경쟁하지

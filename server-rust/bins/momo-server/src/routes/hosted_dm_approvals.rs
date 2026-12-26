@@ -23,7 +23,8 @@ use axum::{Extension, Json};
 use momo_agent::{
     hosted_dm_delivery, list_hosted_agent_dms_in_tx, load_dm_audience_in_tx,
     load_hosted_dm_connection_in_tx, load_mention_candidates_in_tx, resolve_dm_addressing,
-    set_hosted_dm_approval_in_tx, DmAddressing, HostedDmApprovalError, HostedDmRow,
+    set_hosted_dm_approval_in_tx, DmAddressing, HostedDmApprovalError, HostedDmDelivery,
+    HostedDmRow,
 };
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -335,7 +336,7 @@ pub async fn dm_delivery(
                 else {
                     return Ok(Ok(none));
                 };
-                let delivery = hosted_dm_delivery(
+                let mut delivery = hosted_dm_delivery(
                     agent,
                     caller,
                     one_to_one,
@@ -344,6 +345,19 @@ pub async fn dm_delivery(
                     claude_subscription_agents_enabled,
                     &connector_trial,
                 );
+                // ADR-0219 D8-2 (#8175): the selector refuses a guest's call of an agent outside
+                // this server whatever state its connection is in. No new word: every app version
+                // has a sentence for this one, and it is true.
+                if matches!(
+                    delivery,
+                    HostedDmDelivery::Open
+                        | HostedDmDelivery::AwaitingOwner
+                        | HostedDmDelivery::ConnectionUnavailable
+                        | HostedDmDelivery::DeliveryDisabled
+                ) && momo_db::guest::is_guest_in_tx(conn, workspace_id, caller).await?
+                {
+                    delivery = HostedDmDelivery::NotApprovable;
+                }
                 Ok(Ok(AgentDmDeliveryResponse {
                     channel_id: channel_id.to_string(),
                     agent_member_id: Some(agent_member_id.to_string()),

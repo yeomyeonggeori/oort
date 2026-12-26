@@ -25,6 +25,7 @@ export type SettingsSectionId =
   | "shortcuts"
   | "devices"
   | "security"
+  | "myReports"
   | "workspace"
   | "members"
   | "memory"
@@ -114,6 +115,8 @@ export interface SettingsSectionMeta {
    * stays so that a desktop member can still read the registry before any host is online.
    */
   desktopAlways?: boolean;
+  /** 신고를 받는 서버에서만 선다(ADR-0241 D11). 옛 서버면 신고하는 메뉴도, 이 줄도 없다. */
+  reporting?: boolean;
 }
 
 const updatesRow: SettingsSectionMeta = {
@@ -144,6 +147,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   { id: "shortcuts", labelKey: "settings.shortcuts.title", group: "personal", scope: "device" },
   { id: "devices", labelKey: "settings.navD.sectionDevices", group: "personal", scope: "account" },
   { id: "security", labelKey: "settings.navD.sectionSecurity", group: "personal", scope: "workspace-mixed" },
+  { id: "myReports", labelKey: "settings.navD.sectionMyReports", group: "personal", scope: "account", scopeVisible: false, reporting: true },
   { id: "workspace", labelKey: "settings.navD.sectionWorkspace", group: "workspace", scope: "workspace" },
   { id: "members", labelKey: "settings.navD.sectionMembers", group: "workspace", scope: "workspace" },
   // 팀 기억(ADR-0196 D9 · QA 시안 12-09 Q6, #6679): 기억 설정은 기억 화면의 하위 화면
@@ -242,11 +246,14 @@ export function reachableSettingsSections(
   // #2780: 작업 표면은 런타임(온라인 호스트) 판정이다. 훅을 부를 수 있는 쪽
   // (`SettingsRoute`)은 `useSurfaceProvidedPredicate()`를 넘기고, 훅 밖에서 묻는
   // 쪽은 정적 표로 답한다.
-  provided: (surface: SurfaceId) => boolean = isSurfaceProvided
+  provided: (surface: SurfaceId) => boolean = isSurfaceProvided,
+  // 신고 목록을 한 번이라도 읽었는지는 셸(`useHidden`)만 안다. 모르는 쪽은 서 있지 않다고 답한다.
+  canReport = false
 ): SettingsSectionMeta[] {
   return SETTINGS_SECTIONS.filter(
     (item) =>
       (!item.desktopOnly || isDesktop()) &&
+      (!item.reporting || canReport) &&
       (item.surface === undefined ||
         (item.desktopAlways === true && isDesktop()) ||
         provided(item.surface))

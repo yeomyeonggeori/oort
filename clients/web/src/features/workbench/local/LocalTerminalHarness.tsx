@@ -42,14 +42,18 @@ import { useAgentPaneBindings } from "../agent/agentPanes";
 // 이름을 붙임 · `&work=1` 첫 세션이 일하는 중 · `&done=3` 셋째 세션이 턴을 끝냄 · `&folder=api` 처음 여는 셸의 폴더 이름. 창 머리에는
 // 터미널 알약이 설 자리가 있다.
 //
-// `?scene=one|four|full|palette|exited|failed|exited-four|failed-four|exited-harness-four|storage-fail|stack3|stack3-exited|settings-web|settings-desktop`
+// `?scene=one|four|full|palette|type|exited|failed|exited-four|failed-four|exited-harness-four|storage-fail|stack3|stack3-exited|settings-web|settings-desktop`
 // `agent-tab|agent-one|agent-observer|agent-long|agent-unavailable`(#2779): 「내 작업」 탭에
 // A 칸(에이전트 작업 레인 진행 뷰)을 섞어 그린다. 원천은 흉내(`agentPaneFixtures`).
 // `&term=dark|app|light`: 칸 색 테마(#2849). 없으면 저장된 값(기본 앱 테마 따르기).
 // `palette` 장면은 ANSI 16색·powerline 모양 프롬프트·Claude Code 모양 TUI를 찍고,
 // 채널 자리에 설정 › 터미널의 색 고르기를 둔다(바꾸면 칸이 바로 따라 바뀐다).
+// `type` 장면은 글꼴을 본다(`terminalFont.browser.test.ts`가 이 줄들을 잰다): 상자 그림 · 표 · 나무 · 진행 막대 · 굵은 한글 · 프롬프트의 그림.
 
 const ENC = new TextEncoder();
+
+/** 한글을 되울리고 새 프롬프트를 낸다. */
+const ECHO = ["\u001b[32m~/momo\u001b[0m $ echo 한글 입력 확인", "한글 입력 확인", "\u001b[32m~/momo\u001b[0m $ "];
 
 const BANNER = [
   "\u001b[2mLast login: Sat Sep 26 20:02:58 on ttys004\u001b[0m",
@@ -59,9 +63,7 @@ const BANNER = [
   "test pty::tests::queued_input_arrives_in_order_and_in_full ... \u001b[32mok\u001b[0m",
   "test pty::tests::closing_the_app_kills_every_session ... \u001b[32mok\u001b[0m",
   "test result: \u001b[32mok\u001b[0m. 75 passed; 0 failed",
-  "\u001b[32m~/momo\u001b[0m $ echo 한글 입력 확인",
-  "한글 입력 확인",
-  "\u001b[32m~/momo\u001b[0m $ ",
+  ...ECHO,
 ].join("\r\n");
 
 const ANSI_NAMES = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
@@ -89,10 +91,32 @@ const PALETTE_BANNER = [
   "\u001b[1m❯\u001b[0m 터미널 색을 어둡게로 바꿔 줘",
   "\u001b[2m" + "─".repeat(48) + "\u001b[0m",
   "  \u001b[33m⏵⏵ auto mode on\u001b[0m \u001b[2m(shift+tab to cycle)\u001b[0m",
-  "\u001b[32m~/momo\u001b[0m $ echo 한글 입력 확인",
-  "한글 입력 확인",
-  "\u001b[32m~/momo\u001b[0m $ ",
+  ...ECHO,
 ].join("\r\n");
+
+/** 글꼴 장면. 프롬프트의 그림은 그 그림이 든 글꼴이 깔린 기기에서만 보인다. */
+const TYPE_BANNER = `\u001b[44;30m \uf179 \u001b[34;40m\ue0b0\u001b[36m \uf07c ~/morning-app \u001b[30;42m\ue0b0 \uf126 main \uf00c \u001b[0;32m\ue0b0\u001b[0m
+┌────────────────┬──────────┬────────────┐
+│ 파일           │ 상태     │ 걸린 시간  │
+├────────────────┼──────────┼────────────┤
+│ orders.ts      │ \u001b[32m통과\u001b[0m     │ 1.3 s      │
+│ 주문 목록.ts   │ \u001b[31m실패\u001b[0m     │ 0.8 s      │
+└────────────────┴──────────┴────────────┘
+╭──────────────────────╮
+│ \u001b[1m저장할까요?\u001b[0m   (y/n)  │
+╰──────────────────────╯
+morning-app
+├── src
+│   ├── orders.ts
+│   └── 주문 목록.ts
+└── package.json
+빌드 \u001b[32m████████████▌\u001b[0m\u001b[2m░░░░░░░\u001b[0m 62%
+조각 █ ▌ ▐ ▀ ▄ ░ ▒ ▓
+\u001b[1m굵은 한글과 Bold 0123\u001b[0m 보통 한글과 Regular 0123
+~/momo $ `.replaceAll("\n", "\r\n");
+
+/** 장면마다 처음에 찍는 글. */
+const BANNERS: Record<string, string> = { palette: PALETTE_BANNER, type: TYPE_BANNER };
 
 /** 알약 · 탭 장면(`tools=1`)의 하던 일. 터미널이 알려 주는 제목(OSC 0)으로 온다. */
 const TASKS = ["Match the button spacing", "Move the order deadline", "Check before deploy", "Rebuild the checkout flow and its long summary"];
@@ -292,7 +316,7 @@ export function LocalTerminalHarness() {
             : scene.startsWith("failed")
               ? "failed"
               : "live",
-          scene === "palette" ? PALETTE_BANNER : BANNER,
+          BANNERS[scene] ?? BANNER,
           { waits, works, done, named: tools }
         ),
         loadMirror: loadBrowserMirror,

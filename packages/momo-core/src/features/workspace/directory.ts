@@ -227,6 +227,8 @@ export interface ChannelLabelParts {
   isAgent: boolean;
   /** 이름이 어디서 왔나: 채널 이름 / 상대 / 나 혼자 / 명부 대기 / 명부에 없음. */
   kind: ChannelLabelKind;
+  /** 셋 이상 DM(`kind: "group"`)만: `text`를 이루는 두 조각. 이름과 수를 따로 세우는 자리(웹 대화 머리, #8126)가 읽는다. */
+  group?: { names: string; count: number };
 }
 
 /** 명부에 없는 멤버(은퇴·정지·나감)의 이름 키. DM 상대뿐 아니라 그 멤버가 쓴 글의 글쓴이에도 같은 이름을 쓴다. 사람 이름도 id도 지어내지 않는다. */
@@ -320,14 +322,13 @@ export function channelLabelParts(
       .filter((id) => idKey(id) !== idKey(selfMemberId))
       .map((id) => memberNameParts(directory, id, missing))
       .map((part) => part.handle ? `${part.name} ${part.handle}` : part.name);
+    const group = { names: names.join(", "), count: channel.memberIds!.length };
     return {
-      text: formatMessage("workspace.directory.groupDm", {
-        names: names.join(", "),
-        count: channel.memberIds!.length,
-      }),
+      text: formatMessage("workspace.directory.groupDm", group),
       handle: null,
       isAgent: false,
       kind: "group",
+      group,
     };
   }
   const member = dmPeer(channel, directory, selfMemberId);

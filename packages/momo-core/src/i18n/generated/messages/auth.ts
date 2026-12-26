@@ -247,6 +247,7 @@ export const messageKeys = [
   "auth.entry.discoveredServers",
   "auth.entry.firstInstall",
   "auth.entry.incompleteClaim",
+  "auth.entry.incompleteInvite",
   "auth.entry.invalidAddress",
   "auth.entry.invalidScheme",
   "auth.entry.more",
@@ -278,6 +279,7 @@ export const messageKeys = [
   "auth.join.expired",
   "auth.join.guestPaused",
   "auth.join.invalidCode",
+  "auth.join.inviteOver",
   "auth.join.notPermitted",
   "auth.join.passwordHint",
   "auth.join.revoked",
@@ -766,6 +768,7 @@ export const argumentSpecs = {
   "auth.entry.discoveredServers": {},
   "auth.entry.firstInstall": {},
   "auth.entry.incompleteClaim": {},
+  "auth.entry.incompleteInvite": {},
   "auth.entry.invalidAddress": {},
   "auth.entry.invalidScheme": {},
   "auth.entry.more": {},
@@ -799,6 +802,7 @@ export const argumentSpecs = {
   "auth.join.expired": {},
   "auth.join.guestPaused": {},
   "auth.join.invalidCode": {},
+  "auth.join.inviteOver": {},
   "auth.join.notPermitted": {},
   "auth.join.passwordHint": {},
   "auth.join.revoked": {},
@@ -1230,6 +1234,7 @@ export interface MessageArgs {
   "auth.entry.discoveredServers": Record<string, never>;
   "auth.entry.firstInstall": Record<string, never>;
   "auth.entry.incompleteClaim": Record<string, never>;
+  "auth.entry.incompleteInvite": Record<string, never>;
   "auth.entry.invalidAddress": Record<string, never>;
   "auth.entry.invalidScheme": Record<string, never>;
   "auth.entry.more": Record<string, never>;
@@ -1261,6 +1266,7 @@ export interface MessageArgs {
   "auth.join.expired": Record<string, never>;
   "auth.join.guestPaused": Record<string, never>;
   "auth.join.invalidCode": Record<string, never>;
+  "auth.join.inviteOver": Record<string, never>;
   "auth.join.notPermitted": Record<string, never>;
   "auth.join.passwordHint": Record<string, never>;
   "auth.join.revoked": Record<string, never>;
