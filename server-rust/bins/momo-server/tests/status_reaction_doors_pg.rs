@@ -12,6 +12,10 @@
 //! "full app session" judgement by itself: a person past every earlier door, with and without the
 //! marker.
 //!
+//! `an_outside_agents_answer_in_a_one_to_one_stands_for_the_check` (증보 9, #8097) is another door: an
+//! outside agent takes a turn and ends it over the Agent Port, and the marks on the message that asked
+//! are read after each end.
+//!
 //! The agent's action arguments and the Agent Port's `oort_action_propose` share one judge —
 //! `momo_workspace_actions::action_resolve::tests::no_proposal_can_name_the_agent_reaction_switch`.
 //!
@@ -20,7 +24,11 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //! ```
 
+#[path = "common/apps_pg.rs"]
+mod apps_pg;
 mod common;
+#[path = "common/modern_wire.rs"]
+mod modern_wire;
 
 use common::{login, TEST_PASSWORD};
 use momo_db::sqlx;
@@ -510,4 +518,141 @@ async fn a_person_past_every_other_door_still_needs_the_app_session_marker() {
         stored(&su, ws, agent.id).await,
         (Some(json!("free")), Some("free".to_string()))
     );
+}
+
+// ---------------------------------------------------------------------------
+// 증보 9 (#8097) — an outside agent ends its turn in a 1:1
+// ---------------------------------------------------------------------------
+
+/// How an outside agent ends a turn it took.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// `oort_run_complete` with a body: the server posts it as the answer.
+    WithBody,
+    /// The answer goes up first, over REST and under the run (`runId`); the end carries no body.
+    PostedUnderTheRun,
+    /// `oort_message_post`, which ties a post to no run when it stands where the agent was asked
+    /// (ADR-0226 D2), and an end with no body: the server cannot tell that it is this run's answer.
+    PostedWithNoRun,
+    /// An end with no body and nothing said.
+    Silent,
+}
+
+/// The whole road of an outside agent: a person writes to it, `oort_job_start` takes the turn (the eye
+/// goes on), the agent ends it. In a 1:1 the answer that stands under the run takes the check's place;
+/// where none does, and in a channel, the check goes on as before.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn an_outside_agents_answer_in_a_one_to_one_stands_for_the_check() {
+    const EYE: &str = "\u{1F440}";
+    const CHECK: &str = "\u{2705}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let base = apps_pg::start_server(app_pool().await, apps_pg::ServerOptions::hosted_open()).await;
+    let http = reqwest::Client::new();
+    let ws = seed_workspace(&su).await;
+    let (person, person_jwt) = apps_pg::seed_human(&su, ws, "member", "이도현").await;
+    let channel = apps_pg::seed_channel(&su, ws, "public", &[person]).await;
+    let dm = apps_pg::seed_channel(&su, ws, "dm", &[person]).await;
+    let agent = apps_pg::seed_hosted_agent(&su, ws, person, "grok", &[channel], true, false).await;
+    for room in [channel, dm] {
+        apps_pg::join_channel(&su, ws, room, agent.id).await;
+    }
+    let rest_bearer = apps_pg::seed_generic_agent_bearer(&su, ws, agent.id).await;
+    let wire = modern_wire::Wire::new(&base, agent.bearer.as_deref().expect("a live connection"));
+
+    let post = |room: Uuid, token: String, body: Value| {
+        let request = http
+            .post(format!(
+                "{base}/v1/workspaces/{ws}/channels/{room}/messages"
+            ))
+            .bearer_auth(token)
+            .json(&body);
+        async move {
+            let response = request.send().await.expect("send");
+            let status = response.status().as_u16();
+            let value: Value = response.json().await.expect("send body");
+            assert_eq!(status, 201, "send: {value}");
+            Uuid::parse_str(value["id"].as_str().expect("id")).expect("message uuid")
+        }
+    };
+    let marks = |message: Uuid| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT emoji FROM reaction WHERE message_id = $1 AND member_id = $2 ORDER BY emoji",
+            )
+            .bind(message)
+            .bind(agent.id)
+            .fetch_all(&su)
+            .await
+            .expect("marks")
+        }
+    };
+
+    for (room, end, left) in [
+        (dm, End::WithBody, None),
+        (dm, End::PostedUnderTheRun, None),
+        (dm, End::PostedWithNoRun, Some(CHECK)),
+        (dm, End::Silent, Some(CHECK)),
+        (channel, End::WithBody, Some(CHECK)),
+    ] {
+        let at = format!("{end:?}, one_to_one={}", room == dm);
+        let asked = post(
+            room,
+            person_jwt.clone(),
+            json!({"clientMsgId": Uuid::new_v4(), "body": format!("@{} 정리해줄래요?", agent.handle)}),
+        )
+        .await;
+        let started = wire.job_start().await;
+        assert!(started.is_ok(), "{at}: {started:?}");
+        let handle = started.structured()["job"]["leaseHandle"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{at}: the turn is handed over: {started:?}"))
+            .to_string();
+        let run: Uuid = sqlx::query_scalar(
+            "SELECT id FROM agent_run WHERE workspace_id = $1 AND trigger_message_id = $2",
+        )
+        .bind(ws)
+        .bind(asked)
+        .fetch_one(&su)
+        .await
+        .expect("the turn's run");
+        assert_eq!(marks(asked).await, [EYE], "{at}: taken");
+
+        let mut complete = json!({"leaseHandle": handle, "status": "succeeded"});
+        match end {
+            End::WithBody => complete["body"] = json!("정리했어요"),
+            End::PostedUnderTheRun => {
+                post(
+                    room,
+                    rest_bearer.clone(),
+                    json!({"clientMsgId": Uuid::new_v4(), "body": "정리했어요", "runId": run}),
+                )
+                .await;
+            }
+            End::PostedWithNoRun => {
+                let posted = wire
+                    .tool(
+                        "oort_message_post",
+                        json!({"channelId": room, "clientMsgId": Uuid::new_v4(),
+                               "body": "정리했어요", "leaseHandle": handle}),
+                    )
+                    .await;
+                assert!(posted.is_ok(), "{at}: {posted:?}");
+            }
+            End::Silent => {}
+        }
+        // The same completion twice: a retry says the same and leaves the same.
+        for time in ["first", "again"] {
+            let ended = wire.tool("oort_run_complete", complete.clone()).await;
+            assert!(ended.is_ok(), "{at} {time}: {ended:?}");
+            assert_eq!(ended.structured()["status"], json!("succeeded"), "{at}");
+            assert_eq!(
+                marks(asked).await,
+                left.into_iter().collect::<Vec<_>>(),
+                "{at} {time}"
+            );
+        }
+    }
 }

@@ -275,6 +275,7 @@ async fn grow_stream(app: &PgPool, tenant: &Tenant, message_id: Uuid, rev: i64) 
                     outcome: None,
                     provisional: false,
                     over_rest: false,
+                    refuse_closed: false,
                 },
                 EditedFrameRefs::IncludeIfEnabled(true),
             )
@@ -493,6 +494,7 @@ async fn a_closed_stream_asks_no_questions_about_its_run() {
                     outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                     provisional: false,
                     over_rest: false,
+                    refuse_closed: false,
                 },
                 EditedFrameRefs::IncludeIfEnabled(true),
             )

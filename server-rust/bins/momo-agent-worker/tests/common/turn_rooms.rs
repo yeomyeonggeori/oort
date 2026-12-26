@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use crate::slow_model::SlowModel;
 
-const MASTER_KEY: &str = "conformance-8097-turns-master-key-0123456789";
+pub const MASTER_KEY: &str = "conformance-8097-turns-master-key-0123456789";
 const BEARER: &str = "sk-conformance-8097-turns-a1b2c3";
 /// The tool a card is raised with. Only the workspace's helper is given it.
 pub const PROPOSE: &str = "workspace_action_propose";
@@ -466,11 +466,49 @@ impl Worker {
 
     /// SIGTERM, as a deployment sends it.
     pub fn ask_to_stop(&self) {
+        self.signal("TERM");
+    }
+
+    /// The process stands still, and so does nothing else: its leases run on.
+    pub fn fall_asleep(&self) {
+        self.signal("STOP");
+    }
+
+    pub fn wake_up(&self) {
+        self.signal("CONT");
+    }
+
+    fn signal(&self, name: &str) {
         let sent = Command::new("sh")
-            .args(["-c", &format!("kill -TERM {}", self.child.id())])
+            .args(["-c", &format!("kill -{name} {}", self.child.id())])
             .status()
             .expect("send the signal");
         assert!(sent.success());
+    }
+
+    /// Wait until the process has ended by itself, and say how long that took; `None` when it did not within `patience`.
+    pub async fn leaves(&mut self, patience: Duration) -> Option<Duration> {
+        let since = Instant::now();
+        while since.elapsed() < patience {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return Some(since.elapsed());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        None
+    }
+
+    /// Wait until it has logged `line`.
+    pub async fn says(&self, line: &str) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !self.text().contains(line) {
+            assert!(
+                Instant::now() < deadline,
+                "never said: {line}\n{}",
+                self.text()
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 }
 
