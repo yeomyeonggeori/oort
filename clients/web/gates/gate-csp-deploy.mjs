@@ -408,12 +408,13 @@ function assertDeployHeaders(target, runner) {
     problems.push("Referrer-Policy 가 없다");
   }
 
-  // 웹을 서빙하는 handle 안의 한 줄이 정본이다. 여러 개가 렌더되면(사이트가
-  // 늘었다는 뜻) 멈춘다 — 어느 것을 재는지 모르는 판은 안 재는 판보다 나쁘다.
-  const csps = headers.get("content-security-policy") ?? [];
+  // 정책은 파일에 하나다. 앱 화면을 주는 자리는 둘이라(마지막 handle, 그리고 /join 이
+  // 페이지를 받지 못했을 때의 handle_errors — ADR-0243 D4) 같은 값이 두 번 렌더된다.
+  // 서로 다른 값이 렌더되면 멈춘다 — 어느 것을 재는지 모르는 판은 안 재는 판보다 나쁘다.
+  const csps = [...new Set(headers.get("content-security-policy") ?? [])];
   let policy = null;
   if (csps.length !== 1) {
-    problems.push(`Content-Security-Policy 헤더가 ${csps.length}개 렌더됐다 (1개여야 한다)`);
+    problems.push(`Content-Security-Policy 값이 ${csps.length}가지 렌더됐다 (한 가지여야 한다): ${JSON.stringify(csps)}`);
   } else {
     policy = csps[0];
   }

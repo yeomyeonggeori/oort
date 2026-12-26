@@ -3,6 +3,7 @@ import koChannels from "../../i18n/catalogs/ko-KR/channels.json";
 import { ApiError } from "../../lib/api";
 import { formatFailureWithReason, NetworkError } from "../../lib/http";
 import { createMessageService } from "../../i18n/service";
+import { catalog as en } from "../../i18n/generated/en-US";
 import { catalog as ko } from "../../i18n/generated/ko-KR";
 import {
   CHANNEL_COPY_FAILURE_KEY,
@@ -560,7 +561,6 @@ describe("channelCopyNameKey", () => {
   it("동사구다: 메뉴의 형제 항목들과 같은 꼴", () => {
     // 「메시지 복사하기」·「링크 복사하기」·「채널 나가기」와 같은 결.
     expect(koText(CHANNEL_COPY_NAME_KEY).endsWith("하기")).toBe(true);
-    expect(koText(CHANNEL_MARK_READ_KEY).endsWith("하기")).toBe(true);
   });
 });
 
@@ -608,10 +608,13 @@ describe("channelCopyIdKey", () => {
   });
 });
 
-describe("읽지 않음으로 표시 · DM 닫기 낱말", () => {
-  it("읽음 처리와 서로 다른 낱말이고, 같은 메뉴의 형제 항목처럼 -기 동사구다", () => {
-    expect(koText(CHANNEL_MARK_UNREAD_KEY)).toBe("읽지 않음으로 표시하기");
-    expect(koText(CHANNEL_MARK_UNREAD_KEY)).not.toBe(koText(CHANNEL_MARK_READ_KEY));
+describe("읽음 · 안 읽음으로 · DM 닫기 낱말", () => {
+  it("웹 옆 메뉴와 폰 대화 메뉴가 같은 말이다 (#8126 3번)", () => {
+    expect([koText(CHANNEL_MARK_READ_KEY), koText(CHANNEL_MARK_UNREAD_KEY)]).toEqual(["읽음", "안 읽음으로"]);
+    for (const catalog of [ko, en]) {
+      expect(catalog[CHANNEL_MARK_READ_KEY]).toEqual(catalog["mobile.home.toRead"]);
+      expect(catalog[CHANNEL_MARK_UNREAD_KEY]).toEqual(catalog["mobile.home.toUnread"]);
+    }
     expect(koText(CHANNEL_MARK_UNREAD_BUSY_KEY)).not.toBe(koText(CHANNEL_MARK_UNREAD_KEY));
   });
 

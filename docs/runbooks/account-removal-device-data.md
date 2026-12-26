@@ -26,6 +26,7 @@
 | **계정 저장소** | AI 기본값 개인 행 선택(`aiDefaultsStore`) | `localStorage` (`features/settings/aiDefaultsStore.ts`) | 해당 칸 삭제 | 전체 삭제 | **유지**(`retainDrafts=true`) |
 | **기기 캐시(계정별)** | 표현 그림 디스크 캐시(IndexedDB) | `indexedDB` (`features/expressions/disk/idb.ts`) | 해당 칸 DB 삭제 + 세대 올림 | 전체 삭제 + 세대 올림 | 해당 칸 DB 삭제 + 세대 올림 |
 | **메모리 캐시** | 쿼리 캐시(`QueryClient`), 사용량·할당량 캐시(`usageModel`·`quotaModel`), 첨부 미리보기(`attachments/content.ts`), 링크 이미지 캐시(`useUnfurlImage.ts`), 아바타 이미지 캐시(`avatarImageStore.ts`), 결정 영수증(`settledApprovals.ts`), 스레드 추적 장부(`threadFollowStore.ts`), 첨부 자연 크기(`AttachmentList.tsx`), 테마 파일 카드 캐시(`ThemeFileCardBody.tsx`), 아티팩트 열림 메모리(`ArtifactCard.tsx`) | 메모리 (지움 구독 · `app/accountData.ts`) | 해당 칸 삭제 + 지움 세대 증가로 늦은 응답 재오염 차단 | 전체 삭제 | 해당 칸 삭제 |
+| **일회성 탭 저장소** | 이 탭이 들고 있는 초대 코드(길어도 30분, [ADR-0243](../adr/0243-invite-page-card-and-qr.md) D9) | `sessionStorage` (`features/auth/heldInvite.ts`) | 화면의 계정이면 삭제(다른 탭에서 로그아웃해도) | 같음 | **유지**(같은 사람이 다시 로그인해 이어서 참여) |
 | **일회성 탭 메모리** | 대화상자 입력(`entryDrafts`), 승인 아바타 미리보기, 열린 초안 채널, 세션 안내(서버 전환 안내 제외), ADE 서랍, 타이핑·작업 로그·실행 진행·깨우기 쿨다운·DM 나가기 확인창·온보딩 불러오기·킥오프 보류·원격 작업 안내 | 메모리 (`app/accountData.ts`) | 현재 화면의 칸이 지워질 때 비움(계정 전환 시에도 비움) | 비움 | 현재 화면의 칸이면 비움 |
 
 ## 조건부로 지워지는 것
@@ -43,7 +44,7 @@
 | **기기 모양 · 언어** | 테마, 테마 캐시, 내 테마 목록(`userThemes`), 언어(`localeStore`), 링크 미리보기 접힘, 업무 탭 보기 방식 | `localStorage` (`testing/storageAccess.test.ts` `device` 행) | 계정이 아닌 이 기기의 화면 취향(ADR-0227 D5). |
 | **손버릇 · 창 배치** | 단축키, 보내기 키, 이모지 사용 빈도·살색, 길게 누르기 힌트, 목록 칸 접힘, 작업대 배치, 마이크 장치, 안내·업데이트 소식 본 표시, 연결 진단 기록 | `localStorage` (`testing/storageAccess.test.ts` `device` 행) | 이 기기의 입력·창 습관. |
 | **서버 · 로그인 기억** | 이 기기가 고른 서버 주소(`serverBase`), 최근 서버 목록(`recentServers`), 로그인 화면이 기억하는 서버·이메일(`rememberedLogin`) | `localStorage` (`lib/serverBase.ts`, `features/auth/rememberedLogin.ts`) | 같은 서버 재접속 편의용. 공용 기기에서는 로그인 화면의 「이메일 기억하기」를 끄거나 브라우저 사이트 데이터를 지움. |
-| **데스크탑 로컬 터미널** | 이 Mac의 터미널 배치·목록 열림·독 비율·로컬 세션·시작 폴더·터미널 테마 | `localStorage` (`features/workbench/local/*`) | 서버 계정이 아니라 이 Mac 자체의 터미널 환경. |
+| **데스크탑 로컬 터미널** | 이 Mac의 터미널 배치·목록 열림·자리와 크기·로컬 세션·시작 폴더·터미널 테마 | `localStorage` (`features/workbench/local/*`) | 서버 계정이 아니라 이 Mac 자체의 터미널 환경. |
 | **정적 자산 캐시** | PWA 서비스 워커 정적 번들 캐시 | Cache Storage (`features/pwa/sw.js`) | 앱 정적 파일만 담고 API 데이터 요청은 캐시하지 않음. |
 | **OS 디스크 파일** | 사용자가 이미 내려받은 첨부 파일 본체 | OS 다운로드 폴더 (`features/downloads/downloadsStore.ts`) | 앱은 **목록 기록만** 지우며, 운영체제 디스크에 저장된 실제 파일은 직접 삭제하지 않음. 공용 기기에서는 다운로드 폴더를 따로 정리. |
 | **지연 쓰기 차단 표지** | 칸별 초안 로그아웃 닫힘 표지(`momo.drafts.signed-out-mark.v1`), 표현 디스크 세대 표지(`oort.expressions.disk.generation.v1`) | `localStorage` (`features/chat/draftStore.ts`, `features/expressions/disk/generation.ts`) | 글 본문이나 비밀이 없는 무작위 표지 값 1개. 다른 탭의 지연 쓰기가 지운 자리를 되살리지 못하게 남김. |

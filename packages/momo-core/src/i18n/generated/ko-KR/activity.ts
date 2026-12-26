@@ -17,7 +17,7 @@ export const catalog: MessageCatalog = {
   "activity.empty.allHeadline": [
     {
       "type": 0,
-      "value": "에이전트 활동이 아직 없어요."
+      "value": "에이전트 활동이 아직 없어요"
     }
   ],
   "activity.empty.approvalsDetail": [
@@ -29,7 +29,7 @@ export const catalog: MessageCatalog = {
   "activity.empty.approvalsHeadline": [
     {
       "type": 0,
-      "value": "승인 기록이 아직 없어요."
+      "value": "승인 기록이 아직 없어요"
     }
   ],
   "activity.empty.doneDetail": [
@@ -41,7 +41,7 @@ export const catalog: MessageCatalog = {
   "activity.empty.doneHeadline": [
     {
       "type": 0,
-      "value": "끝난 작업이 아직 없어요."
+      "value": "끝난 작업이 아직 없어요"
     }
   ],
   "activity.empty.mineDetail": [
@@ -53,13 +53,31 @@ export const catalog: MessageCatalog = {
   "activity.empty.mineHeadline": [
     {
       "type": 0,
-      "value": "내가 맡은 에이전트의 활동이 아직 없어요."
+      "value": "내가 맡은 에이전트의 활동이 아직 없어요"
     }
   ],
   "activity.header.title": [
     {
       "type": 0,
       "value": "활동"
+    }
+  ],
+  "activity.workJobs.answeredInChannel": [
+    {
+      "type": 0,
+      "value": "채널에 답했어요"
+    }
+  ],
+  "activity.workJobs.answeredInDm": [
+    {
+      "type": 0,
+      "value": "대화에 답했어요"
+    }
+  ],
+  "activity.workJobs.openAnswer": [
+    {
+      "type": 0,
+      "value": "답 보기"
     }
   ]
 };

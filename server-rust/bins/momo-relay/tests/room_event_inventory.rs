@@ -45,6 +45,8 @@ const SITES: &[Site] = &[
     ("bins/momo-notifier/src/run_stall_sweep.rs", "settle_stalled_run_in_tx", 1, &[("agent", "agent.status")]),
     ("bins/momo-notifier/src/share_retention_sweep.rs", "sweep_workspace_in_tx", 1, &[("ch", "work.session.share_changed")]),
     ("bins/momo-notifier/src/team_memory_rollout_sweep.rs", "emit_rollout_notification_frame_in_tx", 1, &[("user", "memory.agent_grant.admin_notified")]),
+    // ADR-0241 D4 (#8175): 「다시 읽어요」, to whoever may see a case and whoever reported it. No room frame says it.
+    ("bins/momo-server/src/moderation_notice.rs", "read_again_in_tx", 1, &[("user", "moderation.changed")]),
     ("bins/momo-server/src/routes/agent_mentions.rs", "enqueue_turn_in_tx", 1, &[("agentwork", "agent.job")]),
     ("bins/momo-server/src/routes/agent_owner_notifications.rs", "emit_owner_notification_frame_in_tx", 1, &[("user", "agent.owner_notified")]),
     ("bins/momo-server/src/routes/agent_promotion.rs", "emit_ownership_transition_notifications_in_tx", 1, &[("user", "agent.ownership_transition.notified")]),
@@ -57,6 +59,8 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/channel_access_requests.rs", "create_access_request", 1, &[("user", "channel.access_request.admin_notified")]),
     ("bins/momo-server/src/routes/display_attach.rs", "emit_control_closed_in_tx", 1, &[("ch", "work.session.control")]),
     ("bins/momo-server/src/routes/display_attach.rs", "issue_in_tx", 2, &[("ch", "work.session.control"), ("ch", "work.session.observer")]),
+    // ADR-0241 D7 (#8175): the approval of a card that was taken down, without a word of what it asked for.
+    ("bins/momo-server/src/routes/message_delete.rs", "end_what_writes_it_in_tx", 1, &[("ch", "approval.decided")]),
     ("bins/momo-server/src/routes/personal_agents.rs", "enable", 1, &[("user", "channel.access_request.admin_notified")]),
     ("bins/momo-server/src/routes/shared.rs", "emit_rail_frame", 1, &[("agent", "agent.status"), ("agent", "agent.partial")]),
     ("bins/momo-server/src/routes/team_subscription_turns.rs", "emit_team_subscription_admin_notices_in_tx", 1, &[("user", "team_subscription.login_owner_unavailable")]),
@@ -83,7 +87,7 @@ const SITES: &[Site] = &[
     ("crates/momo-messaging/src/huddle.rs", "emit_huddle_event", 2, &[("ch", "huddle_started"), ("ch", "huddle_participants_changed"), ("ch", "huddle_ended"), ("user", "huddle_started"), ("user", "huddle_participants_changed"), ("user", "huddle_ended")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_item_read_in_tx", 1, &[("user", "inbox_item.read")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_read_all_in_tx", 1, &[("user", "inbox.read_all")]),
-    ("crates/momo-messaging/src/interaction.rs", "delete_message_in_tx", 1, &[("ch", "message.deleted")]),
+    ("crates/momo-messaging/src/interaction.rs", "make_tombstone_in_tx", 1, &[("ch", "message.deleted")]),
     ("crates/momo-messaging/src/interaction.rs", "publish_message_edited_in_tx", 1, &[("ch", "message.edited")]),
     // `reaction.<ReactionAction::as_wire_label>` and `message.<PinAction::as_wire_label>`.
     ("crates/momo-messaging/src/interaction.rs", "set_pin_in_tx", 1, &[("ch", "message.pinned"), ("ch", "message.unpinned")]),

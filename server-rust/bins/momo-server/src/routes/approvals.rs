@@ -1104,7 +1104,8 @@ async fn settle_link_then_decide_in_tx(
     if let Some(message_id) = settled.request_message_id {
         momo_db::sqlx::query(
             "UPDATE message SET props = jsonb_set(COALESCE(props, '{}'::jsonb), '{action,expression}', $3, true) \
-              WHERE workspace_id = $1 AND id = $2 AND props #> '{action}' IS NOT NULL",
+              WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+                AND props #> '{action}' IS NOT NULL",
         )
         .bind(parts.workspace_id)
         .bind(message_id)
@@ -2591,29 +2592,40 @@ async fn args_invalid_refusal_in_tx(
         return Ok(args_invalid_refusal(approval, input, now));
     };
     if approval.payload.pointer("/action/pins/hostedConnection") != Some(&json!(connection)) {
-        write_audit(
-            conn,
-            &AuditEntry::new(input.workspace_id, "action.refused")
-                .by(input.member_id)
-                .about(approval.requested_by)
-                .target("approval", approval.id)
-                .via_token(input.via_token_id)
-                .run(approval.run_id)
-                .with_schema(
-                    "momo.action.refused.v1",
-                    stamp_via(
-                        input.credential_via,
-                        json!({
-                            "action_id": approval.payload.pointer("/action/id"),
-                            "approval_id": approval.id.to_string(),
-                            "reason": "hosted_connection_changed",
-                        }),
-                    ),
-                ),
-        )
-        .await?;
+        audit_refused_in_tx(conn, approval, input, "hosted_connection_changed").await?;
     }
     Ok(args_invalid_refusal(approval, input, now))
+}
+
+/// Why a card that no longer stands was not run.
+async fn audit_refused_in_tx(
+    conn: &mut PgConnection,
+    approval: &LockedApproval,
+    input: &DecisionInput<'_>,
+    reason: &'static str,
+) -> Result<(), momo_db::DbError> {
+    write_audit(
+        conn,
+        &AuditEntry::new(input.workspace_id, "action.refused")
+            .by(input.member_id)
+            .about(approval.requested_by)
+            .target("approval", approval.id)
+            .via_token(input.via_token_id)
+            .run(approval.run_id)
+            .with_schema(
+                "momo.action.refused.v1",
+                stamp_via(
+                    input.credential_via,
+                    json!({
+                        "action_id": approval.payload.pointer("/action/id"),
+                        "approval_id": approval.id.to_string(),
+                        "reason": reason,
+                    }),
+                ),
+            ),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Approve a `workspace_action`: run it here, now, as the person who said yes.
@@ -2766,6 +2778,20 @@ async fn execute_workspace_action(
     } else {
         None
     };
+    // ADR-0219 D8-2 (#8175): approving an in-place card sends one person's call out of this server,
+    // so whether that person is a guest is asked now. The card is not consumed, as above.
+    if momo_agent::in_place_grant::is_in_place_grant(&approval.payload)
+        && crate::routes::agent_mentions::granted_caller_is_guest_in_tx(
+            conn,
+            input.workspace_id,
+            approval.run_id,
+        )
+        .await?
+    {
+        let reason = crate::routes::agent_mentions::SKIP_GUEST_NOT_ALLOWED;
+        audit_refused_in_tx(conn, approval, input, reason).await?;
+        return Ok(Ok(args_invalid_refusal(approval, input, now)));
+    }
     let resolution = if let Some(card_connection) = card_connection {
         resolve_stored_initiative_action_in_tx(
             conn,
@@ -6042,7 +6068,9 @@ pub(crate) fn is_url_safe_code_byte(byte: u8) -> bool {
 ///
 /// `None` only when both fail, which needs an HTTP/1.1 request with no usable
 /// `Host` at all. The executor answers that with a refusal rather than a link.
-fn invite_link_origin(settings: &T3Settings, headers: &HeaderMap) -> Option<String> {
+/// The page that link opens asks the same question (ADR-0243 D1), and does without
+/// its picture's address.
+pub(crate) fn invite_link_origin(settings: &T3Settings, headers: &HeaderMap) -> Option<String> {
     if let Some(configured) = settings.ready_public_base_url() {
         return Some(configured);
     }

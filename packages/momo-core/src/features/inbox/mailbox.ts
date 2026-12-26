@@ -5,6 +5,7 @@ import { attachmentPreviewLine } from "../attachments/model";
 import type { FilterTabsSpec } from "../common/filterTabs";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
+import { copyWithoutInvites } from "../../lib/inviteMask";
 import type { InboxWireKind, ServerInboxItem } from "./serverInbox";
 import {
   mailboxSource,
@@ -193,7 +194,8 @@ function unreadCountOf(readState: ReadState | undefined): number {
 
 function bodyLine(formatMessage: FormatMessage, message: Message): string {
   if (message.state === "deleted") return formatMessage("inbox.preview.deleted");
-  const body = (message.body ?? "").trim().replace(/\s+/g, " ");
+  // 받은함의 한 줄은 사본이다: 초대 코드는 싣지 않는다(ADR-0243 D12).
+  const body = copyWithoutInvites(message.body ?? "", formatMessage).trim().replace(/\s+/g, " ");
   if (body.length > 0) return body;
   // 글 없이 사진·파일만 보낸 메시지(#4294): 「내용 없는 메시지」가 아니라 무엇이 왔는지 말한다.
   return (

@@ -49,6 +49,7 @@ import { catalog as settingsCatalog } from "./fr-FR/settings";
 import { catalog as sidebarCatalog } from "./fr-FR/sidebar";
 import { catalog as teamAiCatalog } from "./fr-FR/teamAi";
 import { catalog as timelineCatalog } from "./fr-FR/timeline";
+import { catalog as workCatalog } from "./fr-FR/work";
 import { catalog as workItemsCatalog } from "./fr-FR/workItems";
 import { catalog as workspaceCatalog } from "./fr-FR/workspace";
 
@@ -102,6 +103,7 @@ export const catalog: MessageCatalog = {
   ...sidebarCatalog,
   ...teamAiCatalog,
   ...timelineCatalog,
+  ...workCatalog,
   ...workItemsCatalog,
   ...workspaceCatalog,
 };

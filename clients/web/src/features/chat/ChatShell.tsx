@@ -23,7 +23,7 @@ import { surfaceKey, useAttachmentSurface } from "@/features/attachments/draftSt
 import { returnRejectedToComposer } from "@/features/timeline/rejectedToComposer";
 import { useRequestThreadLanding } from "@/features/timeline/useRequestThreadLanding";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Hash, Lock, MessageSquare, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import {
   fetchMessages,
   uuidEq,
@@ -59,6 +59,7 @@ import {
   labelRecipientKind,
   dmAutoReplyAgent,
   dmGroupFacts,
+  dmFace,
   dmPeer,
   makeDirectory,
   memberFor,
@@ -89,6 +90,7 @@ import { isActiveOriginRefParticipant } from "@/features/timeline/OriginRefLine"
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
+import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote } from "@/features/chat/ChannelHead";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
 import { ConversationFindBar } from "@/features/search/ConversationFindBar";
 import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
@@ -105,9 +107,8 @@ import type { OpenWorkSession } from "@/features/work/openWorkSession";
 import { WorkPlanDock } from "@/features/work/WorkPlanDock";
 import { usePersonalCall } from "@/features/chat/usePersonalCall";
 import { closeWorkPanel, useWorkPanelTarget } from "@/features/agents/workLogStore";
-import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
+import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
 import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
-import { HumanPresenceLabel } from "@/features/presence/HumanPresence";
 import type { WorkScope } from "@momo/core/features/work/workSessionModel";
 import { useTimeline } from "@/features/timeline/useTimeline";
 import { useTalkChrome } from "@/features/timeline/talkInsets";
@@ -366,6 +367,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     ? channelLabel(formatMessage, channel, directory, session.member.id, labelOptions)
     : formatMessage("chat.shell.channelFallback");
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
+  // 머리의 얼굴 · 점 · 한 마디의 주인(#8126). 나 혼자인 대화에서는 상대가 없고 얼굴이 나라서 `peer`와 갈린다.
+  const headFace = channel ? dmFace(channel, directory, session.member.id) : null;
   // 상대가 내 개인 에이전트인가(#8124). 목록은 말하지 않고, 연 대화의 소개와 설정 문이 읽는다.
   const peerOnlyMine = peer !== null && myPersonalAgent(peer, session.member.id) !== null;
   // 머리 ⋮ 의 「에이전트 설정 열기」. 내 개인 에이전트는 내 도구 화면, 그 밖에는 그 에이전트의 설정 창이다.
@@ -925,7 +928,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const [urlAnchor, setUrlAnchor] = useState<UrlAnchor | null>(null);
   const requestThreadMissing = useCallback(() => setAnchorMissed("unknown"), []);
   const openRequestThread = useCallback((root: Message) => { closeWorkPanel(); setWorkOpen(false); setThread(root); }, []);
-  const requestThreadLanding = useRequestThreadLanding({ workspaceId, channelId, messages, onOpen: openRequestThread, onMissing: requestThreadMissing });
+  // 찾은 답이 스레드가 아니라 채널에 선 글이면 보통의 `?msg=` 착지다.
+  const landInChannel = useCallback(
+    (message: Message) => setUrlAnchor((previous) => takeUrlAnchor(previous, { channelId: message.channelId, msg: message.id, seq: String(message.seq) })),
+    []
+  );
+  const requestThreadLanding = useRequestThreadLanding({ workspaceId, channelId, messages, onOpen: openRequestThread, onChannel: landInChannel, onMissing: requestThreadMissing });
   useEffect(() => {
     if (anchorThread !== null) return;
     if (anchorMsg === null && anchorSeq === null) return;
@@ -1658,6 +1666,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     stressCount === 0 && channel && channel.kind !== "dm"
       ? (channel.topic?.trim() ?? "")
       : "";
+  // 머리의 얼굴 점은 목록과 같은 판정이다: 생존 경고는 다시 깨울 수 있는 사람(owner/admin)에게만 경고로 보인다.
+  const mayActOnAgents = mayActOnLiveness(memberFor(directory, session.member.id)?.role);
   // 제목 칸 꼬리에 설 것이 있나: 토픽(채널) 또는 허들 참가자 이름 글.
   const headerTailShown = (huddle: HuddleController | null) =>
     headerTopic !== "" ||
@@ -1685,15 +1695,13 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           {/* 폰에서 채널 목록으로 돌아가는 길 (goal B6). 사이드바가 열이 아니라
               서랍이므로, 목록은 이 컨트롤로만 다시 열린다. */}
           <SidebarDrawerToggle />
-          <span aria-hidden="true" className="shrink-0 text-ink" data-head-icon="">
-            {channel?.kind === "dm" ? (
-              <MessageSquare className="size-4" />
-            ) : channel?.kind === "private" ? (
-              <Lock className="size-4" />
-            ) : (
-              <Hash className="size-4" />
-            )}
-          </span>
+          {/* 채널은 # · 자물쇠, 1:1은 상대의 얼굴 28 + 상태 점, 여럿은 겹친 얼굴 둘(#8126 ④). */}
+          <ChannelHeadMark
+            channel={stressCount === 0 ? channel : null}
+            directory={directory}
+            selfId={session.member.id}
+            mayAct={mayActOnAgents}
+          />
           {/* 제목 칸(`channel-head-body`): 서랍 단추·아이콘 뒤에서 남는 폭을 전부 받는다. 안에서는 제목이 글 폭만큼
               서고 토픽이 그 뒤 남은 자리를 받는다. 칸의 기본 폭은 0이라 긴 이름·긴 토픽이 윗 묶음의 폭을 부풀리지
               못한다(그래서 컨트롤 묶음을 밀어내지 못한다). */}
@@ -1716,20 +1724,14 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               className="channel-head-title flex min-w-0 items-center"
               title={label}
             >
-              <button
-                type="button"
-                data-testid="dm-profile-trigger"
-                aria-label={formatMessage("chat.shell.openProfile", { name: label })}
-                onClick={(event) =>
-                  openMemberProfile(peer.id, event.currentTarget)
-                }
-                className={cn(
-                  "min-w-0 truncate rounded-sm press hover:text-ink focus-visible:focus-ring",
-                  labelParts?.isAgent ? "text-agent" : "text-ink"
-                )}
+              <DmNameButton
+                peer={peer}
+                label={label}
+                mayAct={mayActOnAgents}
+                onOpen={(anchor) => openMemberProfile(peer.id, anchor)}
               >
                 {labelParts?.text ?? label}
-              </button>
+              </DmNameButton>
             </h1>
           ) : (
             <h1
@@ -1739,9 +1741,10 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               )}
               title={stressCount > 0 ? undefined : labelParts?.text ?? label}
             >
+              {/* 여럿은 이름만 제목이고 「N명」은 뒤의 한 마디다. `title`은 둘을 합친 전문이다. */}
               {stressCount > 0
                 ? formatMessage("chat.shell.scrollMeasure", { count: stressCount })
-                : labelParts?.text ?? label}
+                : labelParts?.group?.names ?? labelParts?.text ?? label}
             </h1>
           )}
           {archived && (
@@ -1763,15 +1766,11 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               </span>
             </span>
           )}
-          {/* 에이전트와의 DM 머리: 지금 살아 있는가(ADR-0200 D4). */}
-          {stressCount === 0 && channel?.kind === "dm" && peer?.kind === "agent" && (
-            <AgentLivenessLabel agentId={peer.id} className="wide-only" />
-          )}
-          {/* 사람과의 DM 머리: 지금 접속해 있는가, 또는 스스로 정한 자리 비움·방해 금지(ADR-0160, #4692).
-              모르면 아무것도 서지 않는다. */}
-          {stressCount === 0 && channel?.kind === "dm" && peer?.kind === "human" && (
-            <HumanPresenceLabel member={peer} className="wide-only" />
-          )}
+          {/* 이름 바로 옆: 고정 · 알림 끔. 그 뒤의 한 마디는 말이 필요할 때만 선다: 상대가 쓴 상태 글, 사람의 자리 비움 · 방해 금지 ·
+              오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4), 여럿의 「N명」. 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
+          {stressCount === 0 && channel && <ChannelHeadFlags channel={channel} />}
+          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}
+          {stressCount === 0 && labelParts?.group && <GroupHeadNote count={labelParts.group.count} />}
           <span className="sr-only" data-testid="message-count">
             {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>
@@ -1784,11 +1783,11 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             <div className="channel-head-tail">
               {/* 토픽 한 줄 (시안 A `.a-mhd .tp`). 읽기 전용 글자이고 컨트롤이 아니다:
                   토픽을 읽고 고치는 문은 여전히 ⋮ 메뉴 하나다(BZ-2). 넓은 창에서만
-                  선다 — 폰 헤더 한 줄은 제목이 먼저다(`wide-only`). `ms-1`은 칸 틈 8과 합쳐 예전 제목-토픽 틈 12를
-                  지킨다. 참가자 이름 글이 있으면 그 글이 먼저 폭을 받고 토픽이 나머지다. */}
+                  선다 — 폰 헤더 한 줄은 제목이 먼저다(`wide-only`). `ms-px`는 칸 틈 8과 합쳐 이름과 한 마디 사이 9다
+                  (#8126 ④). 참가자 이름 글이 있으면 그 글이 먼저 폭을 받고 토픽이 나머지다. */}
               {headerTopic && (
                 <span
-                  className="channel-head-topic wide-only ms-1 flex-1"
+                  className="channel-head-topic wide-only ms-px flex-1"
                   data-testid="channel-header-topic"
                   title={headerTopic}
                 >
@@ -1872,6 +1871,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           장치이고, 그쪽이 못 보던 판(pane이 이 상자 **안쪽**에 설 때)을 든다. */}
       <div
         ref={coveredRef}
+        // 말풍선 꼴의 대화 칸(가운데 최대 720)을 입력칸도 따른다. 줄 보기는 글이 판 끝까지라 없다(`tokens.css` `--talk-lane`).
+        data-talk-lane={messageLayoutOf(bubbleChoice) === "bubble" ? "" : undefined}
         className="chat-region flex flex-1 flex-col"
         data-url-anchor-msg={
           urlAnchorForChannel(urlAnchor, channelId)?.msg ?? undefined

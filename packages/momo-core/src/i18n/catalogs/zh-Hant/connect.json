@@ -8,6 +8,9 @@
   "connect.phoneWelcome.entryPlaceholder": "team.example.com 或邀請連結",
   "connect.phoneWelcome.entryClaimUnsupported": "請在網頁或 Mac App 中開啟安裝連結。此處請輸入工作區地址或邀請連結。",
   "connect.phoneWelcome.backToEntryHint": "返回地址或邀請連結輸入畫面。",
+  "connect.phoneScan.incompleteInvite": "這個邀請 QR 碼不完整。",
+  "connect.phoneScan.unknown": "這不是 oort 的邀請 QR 碼，也不是裝置連結 QR 碼。",
+  "connect.phoneJoin.inviteOver": "這個邀請目前無法使用。\n{reason}",
   "connect.phoneWelcome.cameraDeniedDetail": "可以透過地址或邀請連結直接進入。",
   "connect.phoneWelcome.cameraHint": "將會開啟相機。"
 }

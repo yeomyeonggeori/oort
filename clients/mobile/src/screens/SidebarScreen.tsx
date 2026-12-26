@@ -14,7 +14,6 @@ import {
 } from '@momo/core/features/channels/dmLeave';
 import {isUntakenHumanRun} from '@momo/core/features/agents/runWaiting';
 import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
-import {coreSession} from '@momo/core/runtime/host';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -44,6 +43,7 @@ import {
   Sentence,
   STACK_PILL_SCALE,
 } from '../design/atoms';
+import {useLaunchHold, useLaunching} from '../boot/launch';
 import {GlassSurface} from '../design/glass';
 import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
@@ -104,7 +104,8 @@ import {useWaitingWork} from '../features/home/latest/WaitingCard';
 import {useHomeTop} from '../features/home/useHomeTop';
 import {useHidden} from '../features/moderation/hiddenContext';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
-import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
+import {workspaceHeading} from '../features/home/workspaceLogo';
+import {WORKSPACE_LOGO, WorkspaceLogoSlot} from '../features/home/WorkspaceLogoSlot';
 import {
   buildSidebarSections,
   type SidebarRow,
@@ -124,7 +125,7 @@ import {
   useWorkspaceIdentity,
   workspaceKeys,
 } from '../features/workspace/queries';
-import {Avatar, COMETTO_FACE} from '../features/conversation/Avatar';
+import {Avatar} from '../features/conversation/Avatar';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {HoldDimLayer, holdDim} from '../features/conversation/holdDim';
 import type {MenuOrigin} from '../features/conversation/MoreMenu';
@@ -155,7 +156,6 @@ import {useRealtime} from '../realtime/RealtimeProvider';
 import {useSession} from '../session/useSession';
 import {myToolsGateOpen} from '../features/ai/aiSheetModel';
 import {MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
-import {apiBase} from '../storage/serverBase';
 
 // =============================================================================
 // 홈 — 시안 A `#a-home` (DS2-3 #2715, ADR-0189 D1).
@@ -963,6 +963,9 @@ export default function SidebarScreen({
   const searching = query.trim() !== '';
   // 새 목록인지 예전 목록인지 모르는 동안은 어느 쪽도 그리지 않는다 — 하나를 그렸다가 갈아 끼우지 않게.
   const loading = channelsQuery.isLoading || directoryQuery.isLoading || latest.state === 'waiting' || (newHome && !pins.settled);
+  // 앱을 켤 때는 켜는 코메토가 이 화면 위에서 첫 목록을 이어 기다린다(#8097). 켠 뒤에 다시 읽는 것은 아래의 표시가 말한다.
+  const launching = useLaunching();
+  useLaunchHold(loading && visible, {framed: true, speak: formatMessage, joins: true});
   // The ROSTER counts as a list failure, not a detail that degrades quietly.
   // Without it every DM falls back to the handle-less "다이렉트 메시지", the
   // agents disappear from the DM section, and the two 김인턴 collapse into one
@@ -1281,7 +1284,9 @@ export default function SidebarScreen({
       {/* 영수증을 닫은 직후 그 자리로 올라온 단추를 손가락이 두 번째로 누르지 않게 잠깐 덮는다(`noticeDismissGuard.tsx`). */}
       {dismissGuard.guard}
 
-      {loading ? (
+      {loading && launching ? (
+        <View accessible accessibilityLabel={formatMessage('sidebar.list.phoneLoading')} style={styles.launching} testID="channels-loading" />
+      ) : loading ? (
         <LoadingState label={formatMessage('sidebar.list.phoneLoading')} testID="channels-loading" />
       ) : showListFailure ? (
         <LoadFailureBox
@@ -1512,46 +1517,6 @@ export default function SidebarScreen({
 /** 섹션 메뉴의 두 낱말. 시험이 같은 상수를 누른다. */
 const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
 export const AGENT_LIST_ACTION_KEY = 'sidebar.section.phoneAgentList';
-
-// ---- 머리 ---------------------------------------------------------------------
-
-/**
- * 로고 자리 (44 둥근 사각, #8126 확정 시안 b2). 기본은 코메토이고 워크스페이스 이미지가 있으면 그것이다. 무엇을 그릴지는 `workspaceHeading` 이
- * 정했다. 옆의 큰 제목이 이름을 말하므로 이 그림은 보조기술에서 숨는다.
- */
-function WorkspaceLogoSlot({logo}: {logo: WorkspaceLogo}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const [failed, setFailed] = useState(false);
-  const base = apiBase();
-  let content: React.ReactNode = null;
-  if (logo.kind === 'avatar' && !failed && base !== '') {
-    const token = coreSession().getAccessToken();
-    content = (
-      <Image
-        source={{
-          uri: `${base}${logo.path}`,
-          headers: token === null ? undefined : {Authorization: `Bearer ${token}`},
-        }}
-        onError={() => setFailed(true)}
-        style={styles.logoImage}
-        testID="home-logo-avatar-image"
-      />
-    );
-  } else if (logo.kind !== 'pending') {
-    content = (
-      <Image source={COMETTO_FACE} style={styles.logoImage} testID="home-logo-brand-image" />
-    );
-  }
-  return (
-    <View
-      style={styles.logo}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      testID={`home-logo-${logo.kind}`}>
-      {content}
-    </View>
-  );
-}
 
 // ---- 섹션 머리 (시안 `.a-sec-h`) ------------------------------------------------
 
@@ -2160,7 +2125,7 @@ export const HOME = {
   topPadTop: 14,
   topPadX: 20,
   topGap: 12,
-  logo: 44,
+  logo: WORKSPACE_LOGO,
   largeTitleLine: 33,
   largeTitleTracking: -1.05,
   selfFace: 42,
@@ -2246,19 +2211,10 @@ function alpha(hex: string, fraction: number): string {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+  /** 켜는 코메토가 기다리는 동안의 목록 자리. 그리는 것이 없고 화면을 읽어 주는 이름만 있다(#8097). */
+  launching: {flex: 1},
   // ---- 머리 ------------------------------------------------------------------
   top: HOME_TOP,
-  logo: {
-    width: HOME.logo,
-    height: HOME.logo,
-    // 워크스페이스는 사람(원)도 에이전트(작은 사각)도 아니다 — 확정 시안 b2 의 둥근 사각.
-    borderRadius: radius.row,
-    backgroundColor: color.surface,
-    boxShadow: color.elevationRest,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoImage: {width: HOME.logo, height: HOME.logo, borderRadius: radius.row},
   largeTitle: {
     flex: 1,
     fontSize: font.display,

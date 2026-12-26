@@ -49,6 +49,15 @@
   --prominent-fg: var(--on-band-prominent, var(--band, var(--on-primary-base)));
 }
 
+/* 레일의 고른 칸은 끔 상태가 흰 면이 아니라 띠 위의 옅은 채움이라(#8126) 줄이 고른 채움으로는 켬과 끔이 3:1에 못 미친다(노을띠 밝게 2.5).
+ * 채움을 띠 위 글자색 쪽으로 4분의 1 밀고 글자는 띠 색으로 둔다: 띠 · 끔 면과 멀어지면서 강조색이 남아 흰 워크스페이스 타일과도 갈린다. 띠가 없으면
+ * 섞기가 무효라 뒤 값으로 떨어진다. */
+:root[data-prominent-active] .sidebar-drawer .rail-item-selected {
+  --rail-prominent: color-mix(in srgb, var(--band-prominent) 75%, var(--on-band));
+  --prominent-bg: var(--rail-prominent, var(--on-band, var(--primary-base)));
+  --prominent-fg: var(--band, var(--on-primary-base));
+}
+
 @media (width >= 600px) {
   :root[data-prominent-active] .settings-nav .sidebar-row-selected {
     --prominent-bg: var(--band-prominent, var(--on-band, var(--primary-base)));

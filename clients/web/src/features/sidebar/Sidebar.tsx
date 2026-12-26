@@ -99,7 +99,9 @@ import { workspaceRailTile } from "./workspaceRailModel";
 import { ComettoMark } from "@/design/brand/ComettoMark";
 import { ProfileCard } from "./ProfileCard";
 import { PauseBanner } from "./PauseBanner";
+import { awaitsTake } from "@momo/core/features/inbox/workArrivals";
 import { useNeedsMe } from "@/features/inbox/useNeedsMe";
+import { useWorkConfirmations } from "@/features/inbox/useWorkConfirmations";
 import {
   isWorkPath,
   workViewOf,
@@ -170,7 +172,7 @@ import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
-import { DmAvatar, DmStatusText } from "./DmAvatar";
+import { DmRowFace, DmStatusText } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // =============================================================================
@@ -241,6 +243,7 @@ function AgentTurnBadge({
 
 /** 「보관됨」 구역을 펼쳤다는 표시(접힘 원장의 열쇠). */
 const ARCHIVED_OPEN_KEY = "archived-open";
+const NO_TURNS: readonly AgentWorkingSignal[] = [];
 
 export function Sidebar({
   onOpenQuickSwitcher,
@@ -285,6 +288,7 @@ export function Sidebar({
             : null;
   // 「나에게 필요한 일」 단일 출처(#3337): 승인+응답 필요 칸+안 읽은 멘션.
   const needsMeState = useNeedsMe();
+  const { rows: confirmations, arrivals } = useWorkConfirmations();
 
   // 폰에서 이 사이드바는 서랍이다 (goal B6). 닫혀 있는 동안에는 화면 밖으로
   // 밀려 있을 뿐 DOM에는 남아 있으므로(스크롤 위치와 마운트를 지킨다), 탭 순서와
@@ -701,8 +705,9 @@ export function Sidebar({
       ),
     [ordered, openId, readStates.byChannel]
   );
-  // 「업무」의 점(#8081): 채널 줄의 점과 같은 물음, 그리고 이 기기의 응답 필요 칸.
-  const workAsk = askingChannels.size > 0 || needsMeState.panes > 0;
+  // 「업무」의 점(#8081 · #8126): 업무 안에 내가 답할 것이 있다 — 확인할 차례, 받지 않은 업무, 채널 줄의 점과 같은 승인 물음, 이 기기의 응답 필요
+  // 칸. 인박스가 이미 읽은 값이라 새로 묻지 않는다. 「프로젝트에 들어왔어요」는 답할 것이 아니라서 켜지 않는다.
+  const workAsk = askingChannels.size > 0 || needsMeState.panes > 0 || confirmations.length > 0 || arrivals.some(awaitsTake);
   // 목적지 표지(#3338): 접힌 레일 아이콘과 펼친 목록 열의 줄이 **같은 함수**로 푼다.
   const railMarks = useMemo(
     () =>
@@ -888,10 +893,11 @@ export function Sidebar({
         }
         icon={
           channel.kind === "dm" ? (
-            <DmAvatar
+            <DmRowFace
               member={dmPeerMember}
               nowMs={nowMs}
               viewerMayAct={viewerMayAct}
+              turns={railLive ? rowTurns : NO_TURNS}
             />
           ) : channel.kind === "private" ? (
             <Lock className="size-4" />
@@ -1050,13 +1056,13 @@ export function Sidebar({
           active={railActive}
           collapsed={railCollapsed}
           onFindOrAsk={onOpenQuickSwitcher}
-          askFace={ask.kind === "ready" ? <Avatar member={ask.agent} className="size-6" faceSize={24} /> : undefined}
+          askFace={ask.kind === "ready" ? <Avatar member={ask.agent} className="size-control-sm" faceSize={28} /> : undefined}
           marks={railMarks}
           tileMenu={tileMenu}
           idleStateOf={idleStateOf}
           footer={
-            <div className="safe-area-bottom flex flex-col items-center gap-2">
-              {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
+            <div className="safe-area-bottom flex shrink-0 flex-col items-center gap-2">
+              {/* 「업데이트」의 접은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
                   레일은 위(목적지)와 아래(아바타)에 붙어 있고 그 사이 빈 칸이 이 자리를 받으므로 뜨고 질 때 아무것도 움직이지 않는다. */}
               {railCollapsed && <UpdateButton placement="rail" />}
               {/* 접힘(⌘B)에서만 프로필이 레일에 아바타로 선다. 펼친 동안은 목록 끝의 한 줄이다(#3574). */}
@@ -1738,14 +1744,14 @@ export function Sidebar({
             {/* 통화 중이면 프로필 줄 바로 위에 떠 있는 허들 줄(#2764, 시안 3 S11). 통화는 셸이 쥐고 있어 접힘(⌘B)에서
                 줄이 서지 않아도 이어진다. */}
             {!railCollapsed && <HuddleBar />}
+            {/* 「업데이트」 한 줄(#8126 물음 ③ C): 새 버전이 있는 동안만 프로필 바로 위에 선다. 프로필 줄 안에 있던 때는 내 이름을
+                밀어냈다(97 가운데 40만 보임). 위에 쌓이므로 뜨고 져도 프로필 줄의 자리는 같다. 접힘에서는 레일 아바타 위의 접은 모양이 대신 선다. */}
+            {!railCollapsed && <UpdateButton />}
             <div
               className="flex items-center gap-1 pt-2"
               data-testid="sidebar-profile-foot"
             >
               {!railCollapsed && profileCard(false)}
-              {/* 「업데이트」 알약(owner 결재 2026-10-16, Cursor 방식): 새 버전이 있는 동안만,
-                  펼친 프로필 줄 오른쪽 도움말 아이콘 앞에. 접힘에서는 레일 아바타 위의 작은 모양이 대신 선다. */}
-              {!railCollapsed && <UpdateButton />}
               <ShortcutHelpDialog />
             </div>
           </div>

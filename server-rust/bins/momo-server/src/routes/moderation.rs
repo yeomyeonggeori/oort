@@ -1,19 +1,24 @@
-//! ADR-0241 D1 · D2 (#8175) — reporting a message or a member to the people who run the workspace.
+//! ADR-0241 D1 · D2 · D7 (#8175) — reporting a message or a member to the people who run the workspace, and what they do
+//! about it. What they read of a case is [`super::moderation_cases`].
 //!
 //! ```text
 //! POST /v1/workspaces/{ws}/moderation/reports/check   {target}                 -> will my name be hidden
 //! POST /v1/workspaces/{ws}/moderation/reports         {target, reason, note?}  -> was it sent
 //! GET  /v1/workspaces/{ws}/moderation/reports/mine                             -> what I reported, and how it went
+//! POST /v1/workspaces/{ws}/moderation/cases/{case}/actions   {action, seen, …} -> one button on the desk (D7)
 //! ```
 //!
 //! * **A person's full app session.** An agent, a developer token and the narrow tokens have no row here, and the three
 //!   routes are `no-store`.
 //! * **Who reports is told to nobody but the database.** No audit row, no log line, no metric by member, and no budget
-//!   whose refusal would write one: the day's limit is counted from the reporter's own rows.
+//!   whose refusal would write one: the day's limit is counted from the reporter's own rows. Their own apps are told to read
+//!   again ([`crate::moderation_notice`]), in a frame that says the same to everybody who gets one.
 //! * **An answer says nothing about other people's reports.** A target that is missing, deleted or not the caller's to
 //!   read is one 404, whether they ask or report. `check` does not say whether anybody could see the report.
 //! * **A refusal undoes the transaction** ([`Stopped`]): `file_report` may have closed a case that ran out of time
-//!   before it says no.
+//!   before it says no, and a button on the desk writes that something was done before it is done.
+//! * **A case somebody may not see answers like one that does not exist**, to the letter and without waiting for whoever
+//!   is busy with it.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
@@ -21,26 +26,34 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_agent::entangled::{entangled_with_line_in_tx, AgentLine, Entangled};
 use momo_auth::Principal;
+use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::moderation::{
-    file_report_in_tx, member_is_unclear_in_tx, my_reports_in_tx, NewReport, ReportOutcome,
-    ReportTarget,
+    close_case_in_tx, file_report_in_tx, member_is_unclear_in_tx, my_reports_in_tx,
+    who_takes_down_in_tx, DeskPress, DeskVerdict, DeskWork, NewReport, ReportOutcome, ReportTarget,
+    SeenCase, TakeDownBy,
 };
 use momo_db::{sqlx, with_tenant_tx_prelude, DbError, PgConnection};
+use momo_expressions::DeskChange;
 use momo_messaging::report::{card_words, reportable_message_in_tx};
-use momo_messaging::server_mark::written_by_the_server;
+use momo_messaging::server_mark::{worded_by_the_server, written_by_the_server};
 use momo_messaging::{
-    active_workspace_role, begin_preview_snapshot, members_visible_to_viewer_in_tx,
+    active_workspace_role, begin_preview_snapshot, members_visible_to_viewer_in_tx, WorkspaceRole,
 };
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
-    ModerationCheckRequest, ModerationCheckResponse, ModerationReason, ModerationReportRequest,
-    ModerationReportResponse, ModerationTarget, ModerationTargetKind, MyModerationReport,
+    ModerationActionRequest, ModerationActionResponse, ModerationCheckRequest,
+    ModerationCheckResponse, ModerationReason, ModerationReportRequest, ModerationReportResponse,
+    ModerationSeen, ModerationTarget, ModerationTargetKind, MyModerationReport,
     MyModerationReportsResponse, MyModerationTarget,
 };
 use crate::error::ApiError;
-use crate::routes::shared::{path_uuid, require_human, workspace_scope};
+use crate::moderation_notice::{read_again_in_tx, report_filed_in_tx};
+use crate::routes::member_lifecycle::{remove_in_tx, Removal};
+use crate::routes::message_delete::{self, TakeDown, TakenDownBy};
+use crate::routes::shared::{audit_via_token_id, path_uuid, require_human, workspace_scope};
 use crate::AppState;
 
 const APP_SESSION_ONLY: &str = "reporting needs a person's app session";
@@ -49,10 +62,15 @@ const BAD_CHECK: &str = "body must be {target: {kind: message or member, id: uui
 const BAD_REPORT: &str =
     "body must be {target: {kind: message or member, id: uuid}, reason, note} \
                           with a reason of the list and a note of at most 500 characters";
+const BAD_ACTION: &str = "body must be {action: keep, delete_message, remove_member, restore_expression or \
+                          delete_expression, seen: open or kept}, with deleteMessage: true or false for \
+                          remove_member, or {action: note, note} with at most 500 characters";
 const NOTE_MAX_CHARS: usize = 500;
+/// How long a button waits for its locks. The rest of the request waits no longer than `close_case` does.
+const LOCK_WAIT: &str = "5s";
 
 /// Why a request stopped inside its transaction. Either way everything it did is undone.
-enum Stopped {
+pub(super) enum Stopped {
     Refused(ApiError),
     Failed(DbError),
 }
@@ -75,8 +93,17 @@ impl From<sqlx::Error> for Stopped {
     }
 }
 
-/// `file_report` waits five seconds for its locks. Not getting them is a "try again", not a fault.
-fn stopped(context: &'static str, why: Stopped) -> ApiError {
+impl From<momo_expressions::Error> for Stopped {
+    fn from(error: momo_expressions::Error) -> Self {
+        match error {
+            momo_expressions::Error::Db(error) => Stopped::Failed(error),
+            other => Stopped::Refused(super::expressions::failure(other)),
+        }
+    }
+}
+
+/// `file_report` and `close_case` wait five seconds for their locks. Not getting them is a "try again", not a fault.
+pub(super) fn stopped(context: &'static str, why: Stopped) -> ApiError {
     match why {
         Stopped::Refused(refusal) => refusal,
         Stopped::Failed(DbError::Sqlx(sqlx::Error::Database(error)))
@@ -88,7 +115,7 @@ fn stopped(context: &'static str, why: Stopped) -> ApiError {
     }
 }
 
-fn person(
+pub(super) fn person(
     principal: &Principal,
     full: Option<Extension<FullPersonSession>>,
 ) -> Result<(), ApiError> {
@@ -183,6 +210,7 @@ async fn aim_in_tx(
                     proven_run_id: message
                         .run_id
                         .filter(|_| written_by_the_server(&message.props)),
+                    worded_here: worded_by_the_server(&message.props),
                     edited: message.edited,
                 };
                 entangled_with_line_in_tx(conn, workspace_id, line).await?
@@ -328,7 +356,10 @@ pub async fn report(
                 )
                 .await?;
                 match filed.outcome {
-                    ReportOutcome::Sent | ReportOutcome::NoViewer => Ok(filed),
+                    ReportOutcome::Sent | ReportOutcome::NoViewer => {
+                        report_filed_in_tx(conn, workspace_id, me, &filed.viewers).await?;
+                        Ok(filed)
+                    }
                     // It was deleted, or the caller left the room, since the look above.
                     ReportOutcome::NotFound => Err(not_found().into()),
                     ReportOutcome::Own => Err(own().into()),
@@ -387,24 +418,210 @@ pub async fn mine(
     Ok(Json(MyModerationReportsResponse {
         reports: reports
             .into_iter()
-            .map(|report| {
-                let (kind, id) = match report.target {
-                    ReportTarget::Message(id) => ("message", id),
-                    ReportTarget::Member(id) => ("member", id),
-                    ReportTarget::Expression(id) => ("expression", id),
-                };
-                MyModerationReport {
-                    target: MyModerationTarget {
-                        kind,
-                        id: id.to_string(),
-                    },
-                    reported_at_ms: report.reported_at_ms,
-                    state: report.state,
-                    operator_contact_url: contact.clone().filter(|_| report.contact_due),
-                }
+            .map(|report| MyModerationReport {
+                target: MyModerationTarget {
+                    kind: report.target.kind(),
+                    id: report.target.id().to_string(),
+                },
+                reported_at_ms: report.reported_at_ms,
+                state: report.state,
+                operator_contact_url: contact.clone().filter(|_| report.contact_due),
             })
             .collect(),
     }))
+}
+
+pub(super) fn no_such_case() -> ApiError {
+    ApiError::not_found("case not found")
+}
+
+/// What the button asks the database, and what to say when it says no.
+fn pressed(request: &ModerationActionRequest) -> Result<DeskPress<'_>, ApiError> {
+    use ModerationActionRequest as Asked;
+    let seen = |seen: &ModerationSeen| match seen {
+        ModerationSeen::Open => SeenCase::Open,
+        ModerationSeen::Kept => SeenCase::Kept,
+    };
+    Ok(match request {
+        Asked::Keep { seen: state } => DeskPress::Keep(seen(state)),
+        Asked::DeleteMessage { seen: state } => DeskPress::DeleteMessage(seen(state)),
+        Asked::RemoveMember {
+            seen: state,
+            delete_message,
+        } => DeskPress::RemoveMember {
+            seen: seen(state),
+            delete_message: *delete_message,
+        },
+        Asked::RestoreExpression { seen: state } => DeskPress::RestoreExpression(seen(state)),
+        Asked::DeleteExpression { seen: state } => DeskPress::DeleteExpression(seen(state)),
+        Asked::Note { note } => {
+            let note = note.trim();
+            if note.is_empty() || note.chars().count() > NOTE_MAX_CHARS || note.contains('\0') {
+                return Err(ApiError::bad_request(BAD_ACTION));
+            }
+            DeskPress::Note(note)
+        }
+    })
+}
+
+fn allowed(verdict: DeskVerdict) -> Result<DeskWork, ApiError> {
+    let impossible = |code, message| {
+        Err(ApiError::coded(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            message,
+        ))
+    };
+    match verdict {
+        DeskVerdict::Done(work) => Ok(work),
+        DeskVerdict::NotFound => Err(no_such_case()),
+        DeskVerdict::CaseClosed => Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            "case_closed",
+            "the case is not as you saw it any more; read it again",
+        )),
+        DeskVerdict::WrongTarget => impossible(
+            "case_wrong_target",
+            "that cannot be done about what this case is about",
+        ),
+        DeskVerdict::OwnReport => Err(ApiError::coded(
+            StatusCode::FORBIDDEN,
+            "case_reported_by_you",
+            "you reported this yourself; somebody else has to take it down",
+        )),
+        DeskVerdict::OtherReasons => impossible(
+            "case_other_reasons",
+            "it was reported for its rights or a face, so it does not come back",
+        ),
+    }
+}
+
+/// `POST …/moderation/cases/{case}/actions` — one button on the desk. What was pressed and the end of the case are one
+/// transaction: the case says it was done, then it is done, and if any of it is refused none of it happened.
+///
+/// The locks, in this order: the membership (only to remove somebody) or the catalogue of expressions, the case, and then
+/// what [`message_delete`] and [`remove_in_tx`] take. The message goes before the person, so that the notes about the
+/// work somebody leaves behind do not quote it in a title.
+pub async fn act(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, case)): Path<(String, String)>,
+    body: Result<Json<ModerationActionRequest>, JsonRejection>,
+) -> Result<Json<ModerationActionResponse>, ApiError> {
+    person(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let case_id = path_uuid(&case, "invalid case id")?;
+    let Json(request) = body.map_err(|_| ApiError::bad_request(BAD_ACTION))?;
+    pressed(&request)?;
+    let me = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
+    let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
+    let outcome = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |_conn| Box::pin(async move { Ok(()) }),
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                let button = pressed(&request)?;
+                // Whoever runs nothing here never has a case, and takes no lock to hear it.
+                let role = active_workspace_role(conn, workspace_id, me).await?;
+                if !matches!(role, Some(WorkspaceRole::Owner | WorkspaceRole::Admin)) {
+                    return Err(no_such_case().into());
+                }
+                sqlx::query("SELECT set_config('lock_timeout', $1, true)")
+                    .bind(LOCK_WAIT)
+                    .execute(&mut *conn)
+                    .await?;
+                let actor = momo_expressions::Actor {
+                    workspace: workspace_id,
+                    member: me,
+                };
+                let picture = match button {
+                    DeskPress::RestoreExpression(_) => Some(DeskChange::Restore),
+                    DeskPress::DeleteExpression(_) => Some(DeskChange::Delete),
+                    _ => None,
+                };
+                if matches!(button, DeskPress::RemoveMember { .. }) {
+                    momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+                }
+                if picture.is_some() {
+                    momo_expressions::lock_catalog_for_desk_in_tx(conn, actor).await?;
+                }
+
+                let work = allowed(close_case_in_tx(conn, workspace_id, case_id, button).await?)?;
+                // The server's own look at it: nobody takes down alone what they reported themselves. Only after the
+                // case let them in, so that the refusal tells nobody else that there is one.
+                let takes_down = work.message_to_delete.is_some()
+                    || matches!(button, DeskPress::RestoreExpression(_));
+                if takes_down
+                    && who_takes_down_in_tx(conn, workspace_id, case_id).await?
+                        != Some(TakeDownBy::You)
+                {
+                    allowed(DeskVerdict::OwnReport)?;
+                }
+                if let Some(message_id) = work.message_to_delete {
+                    match message_delete::delete_in_tx(
+                        conn,
+                        workspace_id,
+                        message_id,
+                        TakenDownBy::Desk(me),
+                        via_token,
+                        message_refs_enabled,
+                    )
+                    .await?
+                    {
+                        TakeDown::Done(_) => {}
+                        TakeDown::Busy => return Err(ApiError::busy(5).into()),
+                        TakeDown::Refused(_) => return Err(sqlx::Error::RowNotFound.into()),
+                    }
+                }
+                if let Some(target_id) = work.member_to_remove {
+                    let removal = Removal {
+                        actor_id: me,
+                        target_id,
+                        ban: false,
+                        reason: None,
+                        via_token,
+                    };
+                    remove_in_tx(
+                        conn,
+                        workspace_id,
+                        removal,
+                        message_refs_enabled,
+                        handoff_notifications_enabled,
+                    )
+                    .await??;
+                }
+                if let (Some(expression_id), Some(change)) = (work.expression_to_change, picture) {
+                    momo_expressions::change_from_desk_in_tx(conn, actor, expression_id, change)
+                        .await?;
+                }
+                // A note is for whoever may see the case. That one was written is not in the audit trail.
+                if !matches!(button, DeskPress::Note(_)) {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, "moderation.case_handled")
+                            .by(me)
+                            .target("moderation_case", case_id)
+                            .via_token(via_token)
+                            .with_schema(
+                                "momo.moderation.case_handled.v1",
+                                json!({ "outcome": work.outcome }),
+                            ),
+                    )
+                    .await?;
+                }
+                read_again_in_tx(conn, workspace_id, &work.told).await?;
+                Ok(work.outcome)
+            })
+        },
+    )
+    .await
+    .map_err(|why| stopped("moderation.act", why))?;
+    Ok(Json(ModerationActionResponse { outcome }))
 }
 
 #[cfg(test)]

@@ -278,6 +278,7 @@ export function FeedChip({
   leadingIcon,
   trailingIcon,
   shrink = false,
+  raised = false,
   onPress,
   accessibilityRole = 'tab',
   accessibilityLabel,
@@ -295,6 +296,8 @@ export function FeedChip({
   leadingIcon?: ImageSourcePropType;
   trailingIcon?: ImageSourcePropType;
   shrink?: boolean;
+  /** 흐린 바탕 위에 떠 있다(「시키기」 층, #8126): 홈의 떠 보이는 면과 얕은 그림자. */
+  raised?: boolean;
   onPress: () => void;
   accessibilityRole?: 'tab' | 'button' | 'radio';
   accessibilityLabel?: string;
@@ -341,6 +344,7 @@ export function FeedChip({
       style={({pressed}) => [
         styles.chip,
         shrink && styles.chipShrink,
+        raised && styles.chipRaised,
         isSignal && styles.chipSignal,
         selected && !isSignal && styles.chipSelected,
         pressed && !selected && styles.rowPressed,
@@ -1191,6 +1195,7 @@ const buildStyles = (color: Palette) =>
       flexShrink: 1,
       minWidth: 0,
     },
+    chipRaised: {backgroundColor: homeLook(color).lift, boxShadow: color.elevationRest},
     chipSelected: {
       backgroundColor: color.primary,
       borderColor: color.primary,

@@ -49,6 +49,7 @@ import { catalog as settingsCatalog } from "./ko-KR/settings";
 import { catalog as sidebarCatalog } from "./ko-KR/sidebar";
 import { catalog as teamAiCatalog } from "./ko-KR/teamAi";
 import { catalog as timelineCatalog } from "./ko-KR/timeline";
+import { catalog as workCatalog } from "./ko-KR/work";
 import { catalog as workItemsCatalog } from "./ko-KR/workItems";
 import { catalog as workspaceCatalog } from "./ko-KR/workspace";
 
@@ -102,6 +103,7 @@ export const catalog: MessageCatalog = {
   ...sidebarCatalog,
   ...teamAiCatalog,
   ...timelineCatalog,
+  ...workCatalog,
   ...workItemsCatalog,
   ...workspaceCatalog,
 };

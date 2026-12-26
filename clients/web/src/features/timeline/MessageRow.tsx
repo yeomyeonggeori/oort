@@ -1172,7 +1172,7 @@ function OpenMessageRow({
   const bubbleShaped = bubble !== undefined && !bubblePlain && bubble.content !== "fullCard";
   // 내 글 등장(S-3, #7006): 확정된 줄은 스스로 시작하지 않고, 메아리가 오름 도중에 바뀌었을 때만 이어 받는다(`sendArrive.ts`).
   useSendArrive(rowRef, bubbleShaped && bubble?.side === "mine" && bubble.content !== "largeEmoji" ? sendArriveKey : undefined, undefined, bubble?.showName);
-  // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(덩어리 모양은 아래 `attBlock`).
+  // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 36(폰 폭 28) · 시각이 선다(덩어리 모양은 아래 `attBlock`).
   const bubbleBare = bubble !== undefined && bubblePlain && !editing && !deleted && attachments.length > 0;
   // 첨부 덩어리(A-1 ~ A-4): 글이 있으면 글 말풍선 아래 따로 선 덩어리(사이 2 · 맞닿는 보낸 쪽 4), 없으면 바탕 없는 첨부만.
   // 반응 알약 · 시각 · 사진은 글에 한 번, 맨 아래 덩어리에 선다.

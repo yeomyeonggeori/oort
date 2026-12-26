@@ -28,6 +28,7 @@ import {
 import {CONFIRM_ARM_MS} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {dismissApprovalNotifications} from '../../push/approvalNotifications';
+import {DecisionFlightContext} from '../conversation/rowContexts';
 import {useSession} from '../../session/useSession';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {SpawnHostChoice} from './SpawnHostChoice';
@@ -199,7 +200,10 @@ export function ApprovalDecision({
   const formatMessage = useFormatMessage();
   const queryClient = useContext(QueryClientContext);
   /** 지금 서버에 나가 있는 결정의 방향. 없으면 `null`. */
-  const [sending, setSending] = useState<Direction | null>(null);
+  const [sendingHere, setSending] = useState<Direction | null>(null);
+  /** 이 카드가 화면에서 빠졌다 다시 섰어도 앞에서 누른 결정이 아직 나가 있으면 보내는 중이다(「시키기」 층, #8126). */
+  const flight = useContext(DecisionFlightContext);
+  const sending = sendingHere ?? flight?.ids.get(approvalId) ?? null;
   /** 인박스 줄 1회 확인 단계에서 고른 방향(#7512). 취소하거나 응답이 오면 `null`로 돌아간다. */
   const [pendingConfirm, setPendingConfirm] = useState<Direction | null>(
     confirmBeforeCommit ? initialConfirm : null,
@@ -236,7 +240,7 @@ export function ApprovalDecision({
 
   const commit = useCallback(
     async (direction: Direction, spoken = false) => {
-      if (sendingRef.current) return;
+      if (sendingRef.current || flight?.ids.has(approvalId) === true) return;
       // 실행할 호스트가 하나도 없으면 승인은 나가지 않는다. 서버가 409로 답할 것을
       // 결정 전에 알고 있고(코어 `spawnHostGate`), 알면서 보내는 것은 헛걸음이다.
       // **거부는 막지 않는다** — 서버도 거부에는 호스트를 묻지 않고, 실행할 수 없는
@@ -245,6 +249,7 @@ export function ApprovalDecision({
       const approve = direction === 'approve';
       keys.current[direction] ??= newDecisionId();
       sendingRef.current = true;
+      flight?.tell(approvalId, direction);
       onBusyChange?.(true);
       setSending(direction);
       setErrorCopy(null);
@@ -303,6 +308,7 @@ export function ApprovalDecision({
         }
       } finally {
         sendingRef.current = false;
+        flight?.tell(approvalId, null);
         onBusyChange?.(false);
         setSending(null);
         setPendingConfirm(null);
@@ -312,6 +318,7 @@ export function ApprovalDecision({
       approvalId,
       chosenHostId,
       execution,
+      flight,
       forbiddenCopy,
       formatMessage,
       canApprove,

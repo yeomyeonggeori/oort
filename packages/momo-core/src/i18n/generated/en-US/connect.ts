@@ -44,6 +44,16 @@ export const catalog: MessageCatalog = {
       "value": "Join with an invite link"
     }
   ],
+  "connect.phoneJoin.inviteOver": [
+    {
+      "type": 0,
+      "value": "This invite can’t be used right now.\n"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "connect.phoneJoin.joining": [
     {
       "type": 0,
@@ -116,6 +126,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Scan a QR code to use oort on your phone."
+    }
+  ],
+  "connect.phoneScan.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "This invite QR code is incomplete."
+    }
+  ],
+  "connect.phoneScan.unknown": [
+    {
+      "type": 0,
+      "value": "This QR code isn’t an oort invite or a device link."
     }
   ],
   "connect.phoneSignIn.backHint": [

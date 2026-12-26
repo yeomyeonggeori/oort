@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "No connected agents yet."
+      "value": "No connected agents yet"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.empty": [
     {
       "type": 0,
-      "value": "No runs recorded this month."
+      "value": "No runs recorded this month"
     }
   ],
   "settings.agentUsage.error": [
@@ -547,7 +547,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "No subscription connected yet."
+      "value": "No subscription connected yet"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -2426,7 +2426,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "Choose a font installed on this device to display the app in that font. The app does not download fonts, and falls back to the system font if a chosen font is unavailable on this device."
+      "value": "Choose a font installed on this device to display the app in that font. The app falls back to the system font if the font isn't available on this device."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4340,13 +4340,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "No connections have been created in this workspace yet."
+      "value": "No connections have been created in this workspace yet"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "No connections created yet."
+      "value": "No connections created yet"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -6078,7 +6078,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "No outgoing webhooks yet."
+      "value": "No outgoing webhooks yet"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -6296,7 +6296,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No installed fonts were found."
+      "value": "No installed fonts were found"
     }
   ],
   "settings.font.listError": [
@@ -6405,7 +6405,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "No matching fonts."
+      "value": "No matching fonts"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -6459,7 +6459,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "Used for code blocks, commands, and numeric columns. Defaults to the system monospace font."
+      "value": "Used for code blocks, commands, numeric columns, and terminals. Defaults to the system monospace font, or D2Coding in terminals."
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -6606,6 +6606,226 @@ export const catalog: MessageCatalog = {
       "value": "Glass background cannot be used while wallpaper is enabled. Turn off wallpaper to enable it again."
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "One person only · Joins as an admin · Don’t send it by email"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "An admin invite is for one person only."
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace owners can create admin invites."
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "An admin invite can last up to 7 days."
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "One person can join within 7 days."
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "January"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "February"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "March"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "April"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "May"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "June"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "July"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "August"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "September"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "October"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "November"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "December"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": ". For "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": ", until "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "You’re invited."
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "You’re invited to "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
   "settings.invite.copyCard": [
     {
       "type": 0,
@@ -6628,6 +6848,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Deep link copied"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "Copy invite"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "Copied"
     }
   ],
   "settings.invite.createLabel": [
@@ -6657,7 +6889,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.emptyHeadline": [
     {
       "type": 0,
-      "value": "No invite links yet."
+      "value": "No invite links yet"
     }
   ],
   "settings.invite.expires": [
@@ -6758,6 +6990,12 @@ export const catalog: MessageCatalog = {
       "value": "Valid for"
     }
   ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "An invite can last up to 30 days."
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -6794,6 +7032,48 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't create the invite link. Try again in Settings › Members & invites."
     }
   ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 person only"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Up to "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · Until "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
   "settings.invite.listDescription": [
     {
       "type": 0,
@@ -6824,6 +7104,12 @@ export const catalog: MessageCatalog = {
       "value": "Uses"
     }
   ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "This address only opens on the same computer or network."
+    }
+  ],
   "settings.invite.newTitle": [
     {
       "type": 0,
@@ -6848,6 +7134,24 @@ export const catalog: MessageCatalog = {
       "value": "Only workspace owners or admins can create invite links."
     }
   ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "Card the recipient sees"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "Invite QR code"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "Anyone with this QR code can join"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -6864,6 +7168,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Role"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "Scan with a phone camera"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "Send by email"
     }
   ],
   "settings.invite.serverAddress": [
@@ -6971,7 +7287,7 @@ export const catalog: MessageCatalog = {
   "settings.linkedDevices.empty": [
     {
       "type": 0,
-      "value": "No linked devices."
+      "value": "No linked devices"
     }
   ],
   "settings.linkedDevices.forbidden": [
@@ -7626,7 +7942,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "No saved themes yet."
+      "value": "No saved themes yet"
     }
   ],
   "settings.myTheme.full": [
@@ -8315,6 +8631,18 @@ export const catalog: MessageCatalog = {
       "value": "My notification rules"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Work finished"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Lets you know when work you started finishes after running for more than a minute. You won’t get it while you’re viewing that work."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -8475,6 +8803,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Token endpoint"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "About"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Admin settings"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Always on"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Profile photo (dimmed)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Profile photo"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Close settings"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Connection"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "See whether this phone can instruct agents, and its fingerprint."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Opens where you choose how long Do Not Disturb stays on."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Connection log copied"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Tap to choose how long to pause notifications."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Opens where you choose how long notifications stay paused."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Choose an emoji, a short note, and when it clears."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Theme, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Choose the mode, theme, and accent color."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "Applies to this device only. Choose the desktop and web themes separately."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Touch and hold to copy the connection log."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Display"
     }
   ],
   "settings.profile.accountDescription": [
@@ -8656,7 +9108,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.emptyHeadline": [
     {
       "type": 0,
-      "value": "No subscription remaining reported yet."
+      "value": "No subscription remaining reported yet"
     }
   ],
   "settings.quota.notReported": [
@@ -9010,7 +9462,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Nothing here yet."
+      "value": "Nothing here yet"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -9253,13 +9705,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "The team has no shared keys yet."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Only owners and admins can see this."
+      "value": "The team has no shared keys yet"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -10134,7 +10580,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "Close pane"
+      "value": "End session"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "Asks first if the session is running or waiting for you."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -10152,13 +10604,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "Focus pane by number"
+      "value": "Go to session by number"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "Open pane list"
+      "value": "Open session list"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -10182,13 +10634,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "Split down"
+      "value": "Split top and bottom"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "Next to a chat, the terminal splits into up to three: top and bottom on the right, side by side at the bottom."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "Split right"
+      "value": "Split side by side"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -10206,7 +10664,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "Toggle fullscreen"
+      "value": "Expand or restore the terminal"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -10266,7 +10724,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "Uses light when the app is light and dark when the app is dark."
+      "value": "Default. Light when the app is light, dark when the app is dark."
     }
   ],
   "settings.terminal.themeDark": [
@@ -10278,13 +10736,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "Default. Always uses a dark background regardless of app theme. Most shell prompts and TUIs expect a dark background."
+      "value": "Always uses a dark background, whatever the app theme."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "Saved only on this device. Pane borders and headers follow the app theme."
+      "value": "Saved only on this device."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -10308,7 +10766,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "Could not save on this device. It will return to Dark when you reopen the app."
+      "value": "Couldn’t save on this device. It follows the app theme again when you reopen the app."
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -10959,7 +11417,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareEmpty": [
     {
       "type": 0,
-      "value": "There is nowhere to send it."
+      "value": "There is nowhere to send it"
     }
   ],
   "settings.thisSetting.shareFailed": [
@@ -11766,7 +12224,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byAgentEmpty": [
     {
       "type": 0,
-      "value": "No agents recorded in this period."
+      "value": "No agents recorded in this period"
     }
   ],
   "settings.usage.byModel": [
@@ -11778,7 +12236,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byModelEmpty": [
     {
       "type": 0,
-      "value": "No models recorded in this period."
+      "value": "No models recorded in this period"
     }
   ],
   "settings.usage.description": [
@@ -11796,7 +12254,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyHeadline": [
     {
       "type": 0,
-      "value": "No usage recorded in this period."
+      "value": "No usage recorded in this period"
     }
   ],
   "settings.usage.estimatedIncluded": [
@@ -12164,7 +12622,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "No hosts registered yet."
+      "value": "No hosts registered yet"
     }
   ],
   "settings.workHost.hostIdTail": [

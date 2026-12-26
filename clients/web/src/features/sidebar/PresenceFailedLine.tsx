@@ -9,11 +9,14 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 const FAILED_LINE_GAP = 8;
 /** 창 가장자리에서 띄우는 여백(팝오버의 `collisionPadding`과 같다). */
 const FAILED_LINE_EDGE = 8;
+/** 접힌 사이드바에서 대화 판의 왼쪽 끝과 한 줄 사이. 판이 좁을 때 입력창 카드가 서는 자리와 같다(`composer-dock`). */
+const FAILED_LINE_INSET = 24;
 
 /**
  * 접힌 사이드바에서 한 줄이 기대는 입력창: 대화 영역의 입력창 가운데 가장 왼쪽(스레드 판의 입력창이 아니라 본 대화의 것).
- * 왼쪽 끝은 입력창 카드(`.composer-card`)에 맞추고, 아래 끝은 독(`[data-composer-shell]`) 위 끝 위에 둔다 — 독 안의 예약 배너 ·
- * 상태 줄 · 링크 카드도 덮지 않게.
+ * 왼쪽 끝은 입력창 카드(`.composer-card`)에 맞추되 판에서 24를 넘지 않는다: 큰 창의 카드는 대화와 함께 가운데 서므로(#8126 ⑤) 거기까지 따라가면
+ * 내 얼굴에서 멀어지고 마지막 말풍선을 덮는다. 아래 끝은 독(`[data-composer-shell]`) 위 끝 위에 둔다 — 독 안의 예약 배너 · 상태 줄 · 링크 카드도
+ * 덮지 않게.
  */
 function composerAnchor(): { left: number; top: number } | null {
   let best: { left: number; top: number } | null = null;
@@ -21,17 +24,23 @@ function composerAnchor(): { left: number; top: number } | null {
     const box = shell.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) continue;
     const card = shell.querySelector(".composer-card")?.getBoundingClientRect();
-    const anchor = { left: card && card.width > 0 ? card.left : box.left, top: box.top };
+    const anchor = { left: card && card.width > 0 ? Math.min(card.left, box.left + FAILED_LINE_INSET) : box.left, top: box.top };
     if (best === null || anchor.left < best.left) best = anchor;
   }
   return best;
 }
 
+/** 펼친 사이드바에서 한 줄이 기대는 위 끝: 프로필 줄 바로 위에 「업데이트」 줄이 서 있으면 그 줄(#8126), 없으면 프로필 줄. */
+function profileStackTop(trigger: HTMLElement): number {
+  const update = trigger.closest(".safe-area-bottom")?.querySelector(".update-entry");
+  return (update ?? trigger).getBoundingClientRect().top;
+}
+
 /**
  * 상태를 못 바꿨을 때의 한 줄(#6082 수리 1회차, r1 코드 H3 · 화면 H1 · H2). 규격은 README 「프로필 메뉴」.
  *
- * - **자리.** 펼친 사이드바에서는 프로필 줄 위(줄의 왼쪽 끝에 맞춤). 접힌 사이드바(레일 아바타)에서는 레일 오른쪽 대화
- *   영역 안, 입력창 위(타임라인 아래 가장자리)에 서서 입력창의 단추 줄 · 입력 칸 · 레일의 업데이트 알약을 덮지 않는다.
+ * - **자리.** 펼친 사이드바에서는 프로필 줄 위(줄의 왼쪽 끝에 맞춤), 「업데이트」 줄이 서 있으면 그 줄 위. 접힌 사이드바(레일
+ *   아바타)에서는 레일 오른쪽 대화 영역 안, 입력창 위(타임라인 아래 가장자리). 입력창의 단추 줄 · 입력 칸 · 「업데이트」를 덮지 않는다.
  *   입력창이 없는 화면에서는 레일 아바타 오른쪽에 아래 끝을 맞춘다. `position: fixed`라 어떤 줄도 밀지 않는다.
  * - **닫히는 길은 넷뿐.** 「다시 시도」 성공 · 메뉴를 다시 열 때 · 포인터로 바깥을 누를 때 · 이 줄에 초점이 있을 때의 Esc.
  *   초점이 밖으로 나갔다고 닫지 않는다 — 실패는 몇 초 뒤에 올 수 있고 그때 사람은 다른 곳에 있다. 다른 창(⌘K 등) 안을
@@ -74,8 +83,9 @@ export function PresenceFailedLine({
     const line = ref.current;
     if (line === null) return;
     const place = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect();
-      if (!trigger) return;
+      const row = triggerRef.current;
+      if (row === null) return;
+      const trigger = row.getBoundingClientRect();
       const composer = compact ? composerAnchor() : null;
       const width = line.offsetWidth;
       const height = line.offsetHeight;
@@ -83,7 +93,7 @@ export function PresenceFailedLine({
       let top: number;
       if (!compact) {
         left = trigger.left;
-        top = trigger.top - FAILED_LINE_GAP - height;
+        top = profileStackTop(row) - FAILED_LINE_GAP - height;
       } else if (composer !== null) {
         left = composer.left;
         top = composer.top - FAILED_LINE_GAP - height;
@@ -103,6 +113,9 @@ export function PresenceFailedLine({
     place();
     const observer = new ResizeObserver(place);
     if (triggerRef.current) observer.observe(triggerRef.current);
+    // 한 줄이 서 있는 동안 「업데이트」 줄이 뜨거나 지면 프로필 묶음의 높이가 바뀐다.
+    const stack = triggerRef.current?.closest(".safe-area-bottom");
+    if (stack) observer.observe(stack);
     for (const node of document.querySelectorAll("[data-composer-shell]")) observer.observe(node);
     observer.observe(line);
     window.addEventListener("resize", place);

@@ -13,6 +13,8 @@
 //!   (`left_at IS NULL` + `history_from_seq`), and filters `expires_at > now()`.
 //!   A non-member, departed member, other workspace, or expired payload sees
 //!   `None` (404).
+//! * **Delete** ([`forget_raw_payload_in_tx`]): goes with its message, in the transaction that deletes the message
+//!   (ADR-0241 D7 ④).
 //! * **Retention** ([`workspaces_with_expired_raw_payloads`] +
 //!   [`delete_expired_raw_payloads_in_tx`]): follows the notifier two-pool shape
 //!   — `momo_notifier` holds column-level `SELECT (workspace_id, expires_at)`
@@ -174,6 +176,21 @@ pub async fn load_readable_raw_payload_in_tx(
         created_at: row.try_get("created_at")?,
         expires_at: row.try_get("expires_at")?,
     }))
+}
+
+/// Take the payload of a message that is being deleted along with it (ADR-0241 D7 ④, #8175). Its receipt stays, so that it
+/// is still known that the delivery came in.
+pub async fn forget_raw_payload_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM webhook_raw_payload WHERE workspace_id = $1 AND message_id = $2")
+        .bind(workspace_id)
+        .bind(message_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// Cross-tenant candidate discovery for the retention sweep. Touches ONLY

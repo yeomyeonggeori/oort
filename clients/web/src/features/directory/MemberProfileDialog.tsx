@@ -506,19 +506,13 @@ function roleNames(labels: RoleLabels, t: Format) {
   };
 }
 
-function ManageSection({ children, labels, t }: { children: ReactNode; labels: RoleLabels; t: Format }) {
+function ManageSection({ children, t }: { children: ReactNode; t: Format }) {
   const headingId = useId();
-  const names = roleNames(labels, t);
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2" data-testid="member-profile-manage">
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 px-4">
-        <h3 id={headingId} className="text-meta font-semibold text-ink-muted">
-          {t("directory.manage.heading")}
-        </h3>
-        <span className="break-keep text-meta text-ink-muted">
-          {t("directory.manage.hint", { owner: names.owner, admin: names.admin })}
-        </span>
-      </div>
+      <h3 id={headingId} className="px-4 text-meta font-semibold text-ink-muted">
+        {t("directory.manage.heading")}
+      </h3>
       <Group>{children}</Group>
     </section>
   );
@@ -1196,7 +1190,7 @@ function ReadyProfile({
               )}
 
               {canManage && (
-                <ManageSection labels={labels} t={t}>
+                <ManageSection t={t}>
                   {(assignable.length > 0 || member.role !== undefined) && (
                     <RoleRow
                       member={member}

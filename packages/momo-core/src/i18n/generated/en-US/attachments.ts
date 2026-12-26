@@ -377,7 +377,7 @@ export const catalog: MessageCatalog = {
   "attachments.lightbox.emptyTitle": [
     {
       "type": 0,
-      "value": "No image to display."
+      "value": "No image to display"
     }
   ],
   "attachments.lightbox.fallbackTitle": [

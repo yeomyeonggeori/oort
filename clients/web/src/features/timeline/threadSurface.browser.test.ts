@@ -337,7 +337,7 @@ describe("말풍선 아래 요약 줄의 폭 (실제 엔진, #8043)", () => {
     joins: [],
     showTime: true,
     showName: false,
-    avatarSize: side === "other" ? 28 : 0,
+    avatarSize: side === "other" ? 36 : 0,
     flush: false,
   });
   const BODIES = { short: "네", long: "배포 노트 초안을 올려 뒀으니 오늘 안에 한 번씩 읽어 주세요. ".repeat(3) };
@@ -427,9 +427,9 @@ describe("말풍선 아래 요약 줄의 폭 (실제 엔진, #8043)", () => {
               // 길이 표본은 글꼴이 넓은 기계에서 390 칸을 꽉 채울 수 있다: 그때(양쪽 여백 16에서 단추의 안 여백 4만큼 바깥)만 줄어도 된다.
               const full = m.sample && Math.abs(Math.min(m.start, m.end) - 12) < 0.1;
               if (!full) expect.soft(m.missing, `${at}: 잘린 폭`).toBeLessThan(0.1);
-              // 글 시작 선 64 · 끝 선 28에서 단추의 안 여백 4만큼 바깥이다.
+              // 글 시작 선(넓은 창 72 · 폰 폭 64, #8126 ⑤) · 끝 선 28에서 단추의 안 여백 4만큼 바깥이다.
               if (m.at.startsWith("mine")) expect.soft(m.end, `${at}: 오른쪽 끝`).toBeCloseTo(24, 1);
-              else expect.soft(m.start, `${at}: 왼쪽 시작`).toBeCloseTo(60, 1);
+              else expect.soft(m.start, `${at}: 왼쪽 시작`).toBeCloseTo(width < 600 ? 60 : 68, 1);
               expect.soft(Math.min(m.start, m.end), `${at}: 칸 안`).toBeGreaterThanOrEqual(0);
             }
           }

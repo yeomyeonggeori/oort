@@ -133,7 +133,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.empty": [
     {
       "type": 0,
-      "value": "配信履歴はまだありません。"
+      "value": "配信履歴はまだありません"
     }
   ],
   "outboundNotifications.deliveries.failureClientError": [
@@ -829,7 +829,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.noEligibleChannels": [
     {
       "type": 0,
-      "value": "選択できる公開・非公開チャンネルがありません。"
+      "value": "選択できる公開・非公開チャンネルがありません"
     }
   ],
   "outboundNotifications.scope.privateChannelBadge": [

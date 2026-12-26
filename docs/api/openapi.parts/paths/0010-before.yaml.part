@@ -9655,6 +9655,8 @@ paths:
         Computed from the same candidate row the mention selector decides on.
         `state` is null unless the caller is a human member of a 1:1 DM with
         exactly one agent, so a non-member learns nothing about the room.
+        For a guest and an agent that runs outside this server it is
+        `not_approvable` (ADR-0219 D8), unless the agent answers its owner only.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10197,7 +10199,8 @@ paths:
         ADR-0201 B5) is listed, because it lives for minutes and keeps its own ledger
         rows — a progress line per step, its activities and its plan. Its row carries
         `spent`. The team AI's quick answers (seconds, no task) stay unlisted like every
-        other managed run.
+        other managed run — unless `include=waiting` asks for the ones that have to wait
+        (ADR-0245 CQ7).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10208,13 +10211,22 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+        - name: include
+          in: query
+          description: >
+            `waiting` also lists the runs of this channel that wait for oort's own worker and
+            have not begun, whichever agent they are of: `phase` `queued`, `leaseState` `none`.
+            Every member of the channel sees that they wait; `turnsAhead` goes to the caller who
+            asked and to nobody else. Without it the answer is what it was before the value
+            existed. Any other value is a 400.
+          schema: {type: string, enum: [waiting]}
       responses:
         "200":
           description: Progress per run, newest first.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunProgressPage"}
-        "400": {description: Malformed identifier or unknown state, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Malformed identifier, unknown state or unknown include", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Active human channel membership required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
@@ -10236,7 +10248,7 @@ paths:
         `agents[]` gives each agent with at least one listed run its per-phase
         counts over the whole visible set in that scope (independent of `limit`
         and `cursor`) and `activeTotal`, the agent's non-terminal runs in the
-        whole workspace as a bare number. No id, channel, requester or title of
+        whole workspace as a bare number (not for a guest of the workspace). No id, channel, requester or title of
         a run in a channel the caller cannot see appears anywhere; an agent with
         no visible run is not listed. Human members only. The row of a team AI
         task run (ADR-0201 B5) also carries `spent` (#4968). The channel run list is
@@ -10263,13 +10275,19 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: include
+          in: query
+          description: >
+            `waiting` adds `turnsAhead` (ADR-0245 CQ7) to the listed runs the caller asked for and
+            still waits for; which runs are listed does not change. Any other value is a 400.
+          schema: {type: string, enum: [waiting]}
       responses:
         "200":
           description: One keyset page of running runs, newest first, and per-agent counts.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunActivePage"}
-        "400": {description: Malformed identifier, unknown state or scope, or a cursor the caller cannot see, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Malformed identifier, unknown state, scope or include, or a cursor the caller cannot see", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace member required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
@@ -11934,6 +11952,176 @@ paths:
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
         "503":
           description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases:
+    get:
+      tags: [moderation]
+      operationId: listModerationCases
+      summary: The reports desk. What waits, or what was handled, without a word of it.
+      description: >
+        ADR-0241 D3 · D7. The cases the caller may see, 50 a page. `open` starts with the oldest, `ended` with the one that
+        was ended last. Neither what was reported nor anybody's name is here: a card asks for its own case. A case leaves
+        both lists when its copy is emptied, 30 days after it ended and never later than 180 days after it was opened. An
+        owner or administrator who is kept out of a case finds neither it nor its count.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: list, in: query, required: false, schema: {type: string, enum: [open, ended], default: open}}
+        - {name: cursor, in: query, required: false, description: Opaque. `nextCursor` of the page before., schema: {type: string}}
+      responses:
+        "200":
+          description: One page.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModerationCaseListResponse"}
+        "400":
+          description: Another list, or a cursor that is none.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an owner's or administrator's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases/{caseId}:
+    get:
+      tags: [moderation]
+      operationId: getModerationCase
+      summary: One case with the copies that were taken when it was reported.
+      description: >
+        ADR-0241 D3 · D7. To ask for a case is to open it: the audit trail gets one line for each person and case, with the
+        number of the case and nothing it says. So a client asks for the cards that are on the screen. The copies are what
+        was there at the moment of each report. What became of it since is `changed` and `gone`, and never the new words.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The case.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModerationCaseResponse"}
+        "400":
+          description: A malformed case id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a person's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing case, one that was emptied and one the caller may not see answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases/{caseId}/files/{fileId}:
+    get:
+      tags: [moderation]
+      operationId: getModerationCaseFile
+      summary: One file that a case holds.
+      description: >
+        ADR-0241 D3. `files[].id` or `pictureId` of one of the reports of this very case: a file of the reported message, also
+        after the message was deleted; the photo the reported person had then; the picture of a reported expression or agent.
+        It opens the case like `getModerationCase`. Files of the message and photos answer `Range` like
+        `getAttachmentContent`; a picture out of the copy comes whole. Every answer is a download and is never rendered
+        inline.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: fileId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Range, in: header, required: false, description: As in `getAttachmentContent`., schema: {type: string}}
+      responses:
+        "200":
+          description: The bytes.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store, "private, no-store, no-transform"]}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        "206":
+          description: The bytes that `Range` asked for.
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        "400":
+          description: A malformed id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a person's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: The case is not there for the caller, or it holds no such file.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "416":
+          description: The range starts past the end of the file.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "502":
+          description: The archive did not answer.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases/{caseId}/actions:
+    post:
+      tags: [moderation]
+      operationId: handleModerationCase
+      summary: One button on the reports desk. It does what it says and ends the case.
+      description: >
+        ADR-0241 D7. What was pressed and the end of the case are one transaction: when any of it is refused, nothing
+        happened. For the owners and administrators who may see the case. Everybody else gets the 404 of a case that
+        does not exist. `delete_message` takes down the one message the case is about, whoever wrote it, together with
+        what runs, approvals and link cards copied out of it; the runs it called that have not ended are cancelled with
+        `error.code` `message_deleted`. `remove_member` is `removeWorkspaceMember`: the same ranks and the same
+        refusals, never a ban, and no reason. A note ends nothing. A case that was kept can still be changed until its
+        copy is emptied, 30 days after it ended.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModerationActionRequest"}
+      responses:
+        "200":
+          description: >
+            What was done, which is not always what was pressed: whoever left by themselves is not removed again.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModerationActionResponse"}
+        "400":
+          description: A malformed case id, or a body that is none of the shapes above.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: >
+            Not an active member's full app session. `case_reported_by_you`: the caller reported this, so somebody else
+            has to take it down. Or the removal is refused for the caller's rank, as `removeWorkspaceMember` refuses it.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing case and one the caller may not see answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: >
+            `case_closed`: the case is not as the caller saw it. Somebody ended it first, or its copy was emptied. Or the
+            removal is refused as `removeWorkspaceMember` refuses it, such as the last owner.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: >
+            `case_wrong_target`: that cannot be done about what the case is about. `case_other_reasons`: an expression
+            that was reported for its rights or a face does not come back.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`. Nothing happened.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/agents/makers:

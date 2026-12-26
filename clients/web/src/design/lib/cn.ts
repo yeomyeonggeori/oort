@@ -27,8 +27,8 @@ const TEXT_ROLES = ["timestamp", "meta", "code", "label", "body", "heading", "ti
 /**
  * The named measures from tokens.css `@theme { --spacing-* }` that are words,
  * not numbers: marker(2) · row(6) · row-fixed(6, 밀도를 안 따르는 쌍둥이) · 대화 밀도 4종
- * row-head/message-avatar/prose/list-item (AP-2a #4189) · thread-face/thread-face-overlap (#4878) ·
- * control-sm/control/control-lg(28/32/40) ·
+ * row-head/message-avatar/prose/list-item (AP-2a #4189) · head-face(28, #8126) · thread-face/thread-face-overlap (#4878) ·
+ * control-xs/control-sm/control/control-lg(26/28/32/40) ·
  * action-sm/action/action-band(96/144/216~240) · chat-min · rail 3종 · pane 5종 ·
  * diff-body · terminal-body · terminal-dock 3종 · terminal-floor · theme-tile-min ·
  * timeline-strip · preview-frame · unfurl-hero · unfurl-tile · unfurl-thumb · tray-max · tray-thumb · tray-card · tray-card-wide · inline-image-* · onboarding-mark ·
@@ -58,10 +58,12 @@ export const NAMED_MEASURES = [
   "row-head",
   "message-avatar",
   "bubble-avatar",
+  "head-face",
   "prose",
   "list-item",
   "thread-face",
   "thread-face-overlap",
+  "control-xs",
   "control-sm",
   "control",
   "control-lg",
@@ -90,6 +92,7 @@ export const NAMED_MEASURES = [
   "select-list-min",
   "select-list-max",
   "sent-place-card",
+  "invite-card",
   "menu-schedule",
   "menu-two-line",
   "tooltip-reason",
@@ -160,6 +163,10 @@ export const NAMED_MEASURES = [
   "admin-hero-avatar",
   "cometto-band",
   "cometto-empty",
+  "cometto-line",
+  "cometto-row",
+  "cometto-card",
+  "empty-line",
   "band-action",
   "loader-hero",
   "loader-bleed",

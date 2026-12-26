@@ -111,14 +111,14 @@ use momo_agent::{
     SUBSCRIPTION_NOTICE_THROTTLED_ACTION,
 };
 use momo_agent::{
-    create_agent_run_from_in_tx, find_unclaimed_dm_run_in_tx, find_unclaimed_thread_run_in_tx,
-    load_dm_audience_in_tx, load_mention_candidates_in_tx, load_thread_wake_target_in_tx,
-    mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
-    mention_run_input, paused_mention_body, paused_mention_props, resolve_dm_addressing,
-    resolve_mention_routing_with_shared_runner, stamp_addressing, Addressing, DmAddressing,
-    MentionCandidate, MentionRouting, MentionTrigger, NewAgentRun, RequestedRouting,
-    RoutingInvalid, RunTrigger, MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER,
-    THREAD_REPLY_WAKE_REASON,
+    create_agent_run_from_in_tx, find_unclaimed_dm_run_in_tx, find_unclaimed_team_ai_turns_in_tx,
+    find_unclaimed_thread_run_in_tx, load_dm_audience_in_tx, load_mention_candidates_in_tx,
+    load_thread_wake_target_in_tx, mention_diagnostic_detail, mention_job_broadcast_payload,
+    mention_job_payload, mention_run_input, paused_mention_body, paused_mention_props,
+    resolve_dm_addressing, resolve_mention_routing_with_shared_runner, stamp_addressing,
+    Addressing, DmAddressing, FoldPlace, MentionCandidate, MentionRouting, MentionTrigger,
+    NewAgentRun, RequestedRouting, RoutingInvalid, RunTrigger, MENTION_JOB_METHOD_GATEWAY,
+    MENTION_JOB_METHOD_WORKER, THREAD_REPLY_WAKE_REASON,
 };
 use momo_agent::{
     hosted_skip_notice_body_with_owner, hosted_skip_notice_key, hosted_skip_notice_props,
@@ -131,8 +131,10 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{sqlx, DbError, PgConnection};
 use momo_messaging::{
     agent_context_window_for_member_in_tx, contains_mention_with_aliases, send_message_in_tx,
-    send_thread_notice_in_tx, MessageType, NewMessage,
+    send_thread_notice_in_tx, speaks_to_another_in_tx, MessageType, NewMessage,
 };
+use momo_workspace_actions::team_ai::TeamAiWorkspace;
+use momo_workspace_actions::team_ai_request;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -145,6 +147,8 @@ const MENTION_QUEUED_ACTION: &str = "agent.mention.queued";
 const MENTION_SKIPPED_ACTION: &str = "agent.mention.skipped";
 const MENTION_PAUSED_ACTION: &str = "agent.mention.paused";
 const MODEL_PREF_IGNORED_ACTION: &str = "agent.profile.model_pref.ignored";
+/// ADR-0219 D8-2 (#8175): why a guest's call of an agent outside this server started nothing.
+pub(crate) const SKIP_GUEST_NOT_ALLOWED: &str = "agent_guest_not_allowed";
 /// ADR-0162 증보 5 W1~W2 (#3851) — the thread-reply wake's three outcomes, on
 /// the mention outcomes' diagnostic schema.
 const THREAD_WAKE_QUEUED_ACTION: &str = "agent.thread_wake.queued";
@@ -420,7 +424,9 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 subscription_notice(&mut *conn, &send, agent, kind).await?;
                 continue;
             }
-            DeliveryGate::PersonalAgent(None) | DeliveryGate::NotChannelMember => {
+            DeliveryGate::PersonalAgent(None)
+            | DeliveryGate::NotChannelMember
+            | DeliveryGate::GuestNotAllowed => {
                 skip(
                     &mut *conn,
                     &send,
@@ -731,10 +737,17 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // read from the refreshed `recent_messages`. A words-only 「만들기」 request (#8136, ADR-0218 §22)
         // is such a choice too: folded into a queued ordinary turn it would be answered in words and its
         // picture would never be made, so it gets a turn of its own.
-        if *addressing == Addressing::DirectMessage
+        let bare_dm = *addressing == Addressing::DirectMessage
             && send.routing.is_none()
-            && send.root_id.is_none()
-        {
+            && send.root_id.is_none();
+        if bare_dm && is_team_ai(agent) {
+            if let Some(run_id) =
+                join_team_ai_turn_in_tx(&mut *conn, &send, agent, FoldPlace::DirectMessage).await?
+            {
+                dm_coalesced_audit(&mut *conn, &send, &trigger, agent, run_id).await?;
+                continue;
+            }
+        } else if bare_dm {
             let pending = match find_unclaimed_dm_run_in_tx(
                 &mut *conn,
                 send.workspace_id,
@@ -777,27 +790,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 )
                 .await?;
                 if refreshed {
-                    let mut detail = mention_diagnostic_detail(
-                        &trigger,
-                        agent,
-                        "coalesced_into_queued_run",
-                        Some(pending.run_id),
-                        None,
-                        None,
-                        None,
-                    );
-                    stamp_addressing(&mut detail, Addressing::DirectMessage);
-                    write_audit(
-                        &mut *conn,
-                        &AuditEntry::new(send.workspace_id, DM_COALESCED_ACTION)
-                            .by(send.author_member_id)
-                            .about(agent.member_id)
-                            .target("message", send.message_id)
-                            .via_token(send.via_token_id)
-                            .run(pending.run_id)
-                            .with_schema(MENTION_DIAGNOSTIC_SCHEMA, detail),
-                    )
-                    .await?;
+                    dm_coalesced_audit(&mut *conn, &send, &trigger, agent, pending.run_id).await?;
                     continue;
                 }
             }
@@ -867,6 +860,10 @@ enum DeliveryGate {
     PersonalAgent(Option<SubscriptionNoticeKind>),
     /// Not an active member of the channel: a no-op, not an error.
     NotChannelMember,
+    /// ADR-0219 D8-2 (#8175) — a guest called an agent that runs outside this
+    /// server ([`guest_calls_outside_in_tx`]). The same shape as
+    /// `NotChannelMember`: one audit row, and nothing else.
+    GuestNotAllowed,
     /// ADR-0193 D4·D6 (#2815) — a subscription agent is its owner's alone.
     /// Before every hosted-delivery question, on purpose: a non-owner's call is
     /// refused whatever the delivery state is.
@@ -912,6 +909,7 @@ impl DeliveryGate {
             DeliveryGate::PersonalAgent(Some(_)) => SKIP_OWNER_ONLY_NON_OWNER,
             DeliveryGate::PersonalAgent(None) => SKIP_PERSONAL_AGENT_CLIENT_SIGNS,
             DeliveryGate::NotChannelMember => "agent_not_channel_member",
+            DeliveryGate::GuestNotAllowed => SKIP_GUEST_NOT_ALLOWED,
             DeliveryGate::OwnerOnly(SubscriptionNoticeKind::NonOwner) => SKIP_OWNER_ONLY_NON_OWNER,
             DeliveryGate::OwnerOnly(SubscriptionNoticeKind::ClaudePaused) => {
                 CLAUDE_SUBSCRIPTION_AGENT_PAUSED
@@ -933,6 +931,32 @@ impl DeliveryGate {
     }
 }
 
+/// ADR-0219 D8-2 (#8175): is this a guest calling an agent that runs outside this server? Every
+/// road from a person's words to such an agent asks it: the gate below, and a direct message's
+/// question whether the agent may come in ([`dm_admission_invocable_in_tx`]).
+///
+/// An agent that answers its owner alone says so first, to a guest as to anyone: those refusals
+/// start nothing either, and theirs is the sentence people know. Every other state of the agent
+/// (paused, not connected, not approved here) is not the guest's to hear.
+async fn guest_calls_outside_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+) -> Result<bool, DbError> {
+    if !agent.hosted_delivery_disabled
+        || matches!(
+            delivery_gate(agent, send),
+            DeliveryGate::PersonalAgent(_)
+                | DeliveryGate::OwnerOnly(_)
+                | DeliveryGate::ConnectorOwner(_)
+                | DeliveryGate::ConnectorOwnerNonPerson
+        )
+    {
+        return Ok(false);
+    }
+    momo_db::guest::is_guest_in_tx(conn, send.workspace_id, send.author_member_id).await
+}
+
 async fn message_gate_in_tx(
     conn: &mut PgConnection,
     agent: &MentionCandidate,
@@ -940,6 +964,9 @@ async fn message_gate_in_tx(
     addressing: Addressing,
 ) -> Result<DeliveryGate, DbError> {
     use teammate_call::server::{call_in_tx, Call, Entry};
+    if guest_calls_outside_in_tx(conn, agent, send).await? {
+        return Ok(DeliveryGate::GuestNotAllowed);
+    }
     if agent.classification != Some(momo_agent::AgentClassification::Personal)
         || agent.hosted_delivery_disabled
         || agent.connector_owner.is_some()
@@ -1778,14 +1805,34 @@ async fn wake_thread_opener_in_tx(
     // the reply from every turn. The job row is locked by the lookup (claimers
     // skip it until this send commits), and the snapshot is re-read here,
     // anchored on this reply, in the same transaction.
-    let pending = find_unclaimed_thread_run_in_tx(
-        &mut *conn,
-        send.workspace_id,
-        agent.member_id,
-        send.channel_id,
-        root_id,
-    )
-    .await?;
+    let pending = if is_team_ai(agent) {
+        // The team AI answers from the messages its job names, and only from one person's.
+        if let Some((action, reason, run_id)) =
+            team_ai_reply_without_a_turn_in_tx(&mut *conn, send, agent, root_id).await?
+        {
+            wake_audit(
+                &mut *conn,
+                send,
+                &trigger,
+                agent,
+                action,
+                reason,
+                Some(run_id),
+            )
+            .await?;
+            return Ok(None);
+        }
+        None
+    } else {
+        find_unclaimed_thread_run_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            agent.member_id,
+            send.channel_id,
+            root_id,
+        )
+        .await?
+    };
     // A teammate's wake must stay revocable independently of a queued
     // owner turn in this thread. Only fold calls by the same person.
     use teammate_call::server::{queued_call_in_tx, Call};
@@ -1888,6 +1935,186 @@ async fn wake_thread_opener_in_tx(
         record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
     }
     Ok(queued)
+}
+
+/// Is this agent the workspace's team AI (its switch on or off)?
+fn is_team_ai(agent: &MentionCandidate) -> bool {
+    TeamAiWorkspace::from_settings(&agent.workspace_settings).is_team_ai(agent.member_id)
+}
+
+/// ADR-0245 CQ8 (#8097) — may this reply in the thread `root_id` go without a turn of the team AI's own?
+/// If so, the audit row that says why, and the run it is about. While a turn waits there:
+///
+/// * a reply that **calls somebody else** with an `@` was said to them. It starts nothing — a turn that
+///   waits keeps a new one from starting (ADR-0162 증보 5 W2), whoever's it is — and its words are in
+///   nobody's request, so the row is a `skipped` one: `coalesced` says that the run answered it
+///   (`momo_agent::entangled`);
+/// * a reply that calls the team AI as well (「@oort-helper야 @민수에게 보낼 안내도 써 줘」), or that only
+///   **quotes** somebody else (「이것도 고쳐 줘」), may be a request: it is mixed into nothing and gets its
+///   own turn;
+/// * any other joins the sender's own waiting turn.
+///
+/// With no turn waiting the reply wakes the team AI, whomever it calls (W1).
+async fn team_ai_reply_without_a_turn_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    root_id: Uuid,
+) -> Result<Option<(&'static str, &'static str, Uuid)>, DbError> {
+    let said_to = speaks_to_another_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        send.message_id,
+        agent.member_id,
+    )
+    .await?;
+    if said_to.calls && !said_to.calls_listener {
+        let waiting = find_unclaimed_thread_run_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            agent.member_id,
+            send.channel_id,
+            root_id,
+        )
+        .await?;
+        return Ok(waiting.map(|turn| {
+            (
+                THREAD_WAKE_SKIPPED_ACTION,
+                SKIP_SAID_TO_ANOTHER,
+                turn.run_id,
+            )
+        }));
+    }
+    if said_to.at_all() {
+        return Ok(None);
+    }
+    let joined =
+        join_team_ai_turn_in_tx(&mut *conn, send, agent, FoldPlace::Thread(root_id)).await?;
+    Ok(joined.map(|run_id| {
+        (
+            THREAD_WAKE_COALESCED_ACTION,
+            "coalesced_into_queued_run",
+            run_id,
+        )
+    }))
+}
+
+/// ADR-0245 CQ8 (#8097) — fold this message into the sender's own team AI turn that nothing has
+/// started, and say which run took it. `None` means nothing took it, and the message gets a turn of its
+/// own.
+///
+/// In a thread the turn must have begun as a request to the team AI: one whose own message calls or quotes
+/// somebody else takes nothing in. In a 1:1 there is nobody else to speak to, so a name there is a word of
+/// the request.
+///
+/// The team AI's model is shown the message that called it and the ones its job names, never the
+/// conversation. So the fold has to write the name down, and it must not promise what the model will not
+/// be shown: when the messages together are longer than one turn (or carry more files than it lists),
+/// this one waits for its own.
+async fn join_team_ai_turn_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    place: FoldPlace,
+) -> Result<Option<Uuid>, DbError> {
+    let mut waiting = None;
+    for turn in find_unclaimed_team_ai_turns_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        agent.member_id,
+        send.channel_id,
+        send.message_id,
+        place,
+    )
+    .await?
+    {
+        let said_to_the_team_ai = place == FoldPlace::DirectMessage
+            || !speaks_to_another_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                turn.trigger_message_id,
+                agent.member_id,
+            )
+            .await?
+            .at_all();
+        if said_to_the_team_ai {
+            waiting = Some(turn);
+            break;
+        }
+    }
+    let Some(turn) = waiting else {
+        return Ok(None);
+    };
+    // A 「만들기」 request is a turn of its own whichever of the two carries it (see the DM rule above).
+    for message_id in [send.message_id, turn.trigger_message_id] {
+        if momo_messaging::message_is_make_request_in_tx(&mut *conn, send.workspace_id, message_id)
+            .await?
+        {
+            return Ok(None);
+        }
+    }
+    let mut folded = turn.folded_message_ids;
+    folded.push(send.message_id);
+    let request = team_ai_request::request_text_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        turn.trigger_message_id,
+        &folded,
+        true,
+    )
+    .await?;
+    if !request.whole {
+        return Ok(None);
+    }
+    let window = agent_context_window_for_member_in_tx(
+        &mut *conn,
+        send.channel_id,
+        send.message_id,
+        send.context_max_messages,
+        Some(agent.member_id),
+    )
+    .await?;
+    let joined = momo_outbox::fold_message_into_pending_agent_job_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        turn.job_outbox_id,
+        &Value::Array(window),
+        send.message_id,
+    )
+    .await?;
+    Ok(joined.then_some(turn.run_id))
+}
+
+/// The audit row of a DM message that joined a waiting turn instead of starting one.
+async fn dm_coalesced_audit(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    trigger: &MentionTrigger<'_>,
+    agent: &MentionCandidate,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    let mut detail = mention_diagnostic_detail(
+        trigger,
+        agent,
+        "coalesced_into_queued_run",
+        Some(run_id),
+        None,
+        None,
+        None,
+    );
+    stamp_addressing(&mut detail, Addressing::DirectMessage);
+    write_audit(
+        conn,
+        &AuditEntry::new(send.workspace_id, DM_COALESCED_ACTION)
+            .by(send.author_member_id)
+            .about(agent.member_id)
+            .target("message", send.message_id)
+            .via_token(send.via_token_id)
+            .run(run_id)
+            .with_schema(MENTION_DIAGNOSTIC_SCHEMA, detail),
+    )
+    .await?;
+    Ok(())
 }
 
 /// The audit row of a wake that did not start a turn. Same diagnostic schema
@@ -2238,6 +2465,7 @@ async fn in_place_grant_card(
 ///
 /// `Ok(None)` = the agent is no longer a deliverable candidate here; the caller
 /// rolls the whole decision back rather than widen a grant with no job behind it.
+/// The caller has asked [`granted_caller_is_guest_in_tx`] first.
 pub(crate) async fn enqueue_granted_mention_job_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -2258,8 +2486,7 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     };
     let text = |key: &str| run.input.get(key).and_then(Value::as_str);
     let body = text("prompt").unwrap_or_default().to_string();
-    let Some(author_member_id) = text("author_member_id").and_then(|id| Uuid::parse_str(id).ok())
-    else {
+    let Some(author_member_id) = held_caller(run) else {
         return Ok(None);
     };
     let message_seq = run
@@ -2356,8 +2583,35 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     Ok(Some(job_outbox_id))
 }
 
+/// Who made the call a held run carries, as the run recorded it.
+fn held_caller(run: &momo_agent::AgentRunRow) -> Option<Uuid> {
+    run.input
+        .get("author_member_id")
+        .and_then(Value::as_str)
+        .and_then(|id| Uuid::parse_str(id).ok())
+}
+
+/// ADR-0219 D8-2 (#8175): is the person whose call an in-place card holds a guest **now**?
+/// Approving the card is what sends the call out, so it is asked then.
+pub(crate) async fn granted_caller_is_guest_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let Some(run) = momo_agent::load_agent_run_in_tx(&mut *conn, workspace_id, run_id).await?
+    else {
+        return Ok(false);
+    };
+    let Some(caller) = held_caller(&run) else {
+        return Ok(false);
+    };
+    momo_db::guest::is_guest_in_tx(conn, workspace_id, caller).await
+}
+
 /// #6760: the skip reason of a call a personal external connection's seat closed.
 const SKIP_TEAMMATE_CALL_CLOSED: &str = "teammate_call_closed";
+/// A thread reply that calls somebody else while a turn of the team AI waits in the thread (ADR-0245 CQ8).
+const SKIP_SAID_TO_ANOTHER: &str = "said_to_another";
 
 /// `message.props.source` of the 「확인 뒤 전달」 card (ADR-0193 D19 증보 T3).
 pub(crate) const TEAMMATE_FORWARD_CARD_SOURCE: &str = "server.teammate_forward.v1";
@@ -3132,6 +3386,9 @@ pub(crate) async fn dm_admission_invocable_in_tx(
     send: &MentionSend<'_>,
     channel: Option<Uuid>,
 ) -> Result<bool, DbError> {
+    if guest_calls_outside_in_tx(conn, agent, send).await? {
+        return Ok(false);
+    }
     let server_call = if agent.classification == Some(momo_agent::AgentClassification::Personal)
         && !agent.hosted_delivery_disabled
         && agent.connector_owner.is_none()
@@ -3281,7 +3538,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
     message: Uuid,
     requested: Option<&RequestedRouting>,
 ) -> Result<(), DbError> {
-    let row = momo_messaging::find_message_in_tx(conn, channel, message)
+    let row = momo_messaging::hold_message_in_tx(conn, channel, message)
         .await?
         .ok_or(sqlx::Error::RowNotFound)?;
     if row.author_member_id != requester || row.state == "deleted" {
@@ -3363,7 +3620,7 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
     request: &teammate_call::ForwardRequest,
 ) -> Result<ForwardedJob, DbError> {
     let Some(row) =
-        momo_messaging::find_message_in_tx(conn, request.channel_id, request.message_id).await?
+        momo_messaging::hold_message_in_tx(conn, request.channel_id, request.message_id).await?
     else {
         return Ok(ForwardedJob::NotQueued);
     };
@@ -3875,9 +4132,10 @@ mod tests {
             DeliveryGate::HostedDeliveryNotEnabled => F8View::Blocked(Blocked::HostedOff),
             DeliveryGate::HostedConnectionUnavailable => F8View::Blocked(Blocked::Connection),
             DeliveryGate::Paused => F8View::Blocked(Blocked::Paused),
-            DeliveryGate::HostedChannelUnapproved | DeliveryGate::NotChannelMember => {
-                F8View::PerConversation
-            }
+            // It turns on who asks (#8175), so it cannot be said once for the agent, as the two beside it cannot.
+            DeliveryGate::HostedChannelUnapproved
+            | DeliveryGate::NotChannelMember
+            | DeliveryGate::GuestNotAllowed => F8View::PerConversation,
             DeliveryGate::PersonalAgent(_)
             | DeliveryGate::OwnerOnly(_)
             | DeliveryGate::ClassificationPending

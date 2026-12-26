@@ -32,7 +32,7 @@ import {
   withOpenRequest,
   withRunnerSubject,
 } from "./workSessionModel";
-import { workRunnerPlace, workRunnerSubject } from "./workLocation";
+import { workRunnerPlace } from "./workLocation";
 import { silenceLabel } from "./workSessionFormat";
 
 // =============================================================================
@@ -921,9 +921,9 @@ describe("맥 연결 낱말 — 한 자리에 한 말 (#5593 수리 3회차 M2·
       ["unknown", "실행하는 컴퓨터 연결 안 됨"],
     ]);
     // 답할 곳: 이름이 있으면 이름(실행 위치와 상관없이), 없으면 같은 주어.
-    expect(workRunnerPlace(" 사무실 맥 mini ", "t2")).toBe("사무실 맥 mini");
-    expect(workRunnerPlace("", "t1")).toBe("맥");
-    expect(workRunnerPlace(null, "unknown")).toBe(workRunnerSubject("unknown"));
+    expect(workRunnerPlace(" 사무실 맥 mini ", "t2")).toEqual({ where: "host", host: "사무실 맥 mini" });
+    expect(workRunnerPlace("", "t1")).toEqual({ where: "mac", host: "" });
+    expect(workRunnerPlace(null, "unknown")).toEqual({ where: "other", host: "" });
   });
 
   it("폰 세션 머리는 「연결 안 됨」으로 읽는 두 열쇠에 주어를 붙이고, 다른 상태는 그대로 둔다", () => {

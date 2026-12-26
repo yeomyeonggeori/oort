@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "c4addaa98b8d66cb27f402f319593da5c363fbdef4c3cef7d87173fd658df3ac",
+  "revision": "14aef330aa2eaf1d274bb84cd0c4d22696cfa9a7f88ecce8a8efffc2a3fee90b",
   "categories": [
     "commands",
     "settings",
@@ -62,12 +62,12 @@
     }
   ],
   "toc": {
-    "revision": "c4addaa98b8d66cb27f402f319593da5c363fbdef4c3cef7d87173fd658df3ac",
+    "revision": "14aef330aa2eaf1d274bb84cd0c4d22696cfa9a7f88ecce8a8efffc2a3fee90b",
     "categories": [
       {
         "category": "commands",
         "entryPoint": "commands",
-        "count": 56
+        "count": 58
       },
       {
         "category": "settings",
@@ -77,12 +77,12 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 35
+        "count": 36
       }
     ]
   },
   "index": {
-    "revision": "c4addaa98b8d66cb27f402f319593da5c363fbdef4c3cef7d87173fd658df3ac",
+    "revision": "14aef330aa2eaf1d274bb84cd0c4d22696cfa9a7f88ecce8a8efffc2a3fee90b",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -962,6 +962,22 @@
         ]
       },
       {
+        "path": "commands/client/nav.settings.terminal",
+        "category": "commands",
+        "title": "터미널 설정",
+        "summary": "터미널 설정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "commands",
+          "nav.settings.terminal",
+          "navigate",
+          "settings",
+          "terminal",
+          "터미널 설정"
+        ]
+      },
+      {
         "path": "commands/client/nav.work",
         "category": "commands",
         "title": "업무",
@@ -1028,6 +1044,22 @@
           "settings.open",
           "설정",
           "설정 열기"
+        ]
+      },
+      {
+        "path": "commands/client/terminal.open",
+        "category": "commands",
+        "title": "터미널 열기",
+        "summary": "터미널 열기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "commands",
+          "navigate",
+          "shell",
+          "terminal",
+          "terminal.open",
+          "터미널 열기"
         ]
       },
       {
@@ -1344,6 +1376,21 @@
           "screens",
           "settings",
           "설정"
+        ]
+      },
+      {
+        "path": "screens/app/settings.terminal",
+        "category": "screens",
+        "title": "터미널 설정",
+        "summary": "터미널 설정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "screens",
+          "settings",
+          "settings.terminal",
+          "terminal",
+          "터미널 설정"
         ]
       },
       {
@@ -3629,6 +3676,38 @@
       }
     },
     {
+      "path": "commands/client/nav.settings.terminal",
+      "category": "commands",
+      "id": "nav.settings.terminal",
+      "title": "터미널 설정",
+      "summary": "터미널 설정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:nav.settings.terminal"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "navigate",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [
+          "terminal",
+          "settings"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
       "path": "commands/client/nav.work",
       "category": "commands",
       "id": "nav.work",
@@ -3755,6 +3834,38 @@
         "surfaceProvided": null,
         "slashOnPhone": null,
         "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/terminal.open",
+      "category": "commands",
+      "id": "terminal.open",
+      "title": "터미널 열기",
+      "summary": "터미널 열기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:terminal.open"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [
+          "terminal",
+          "shell"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
       }
     },
     {
@@ -4307,6 +4418,36 @@
         "origin": "app_nav",
         "parentPath": null,
         "route": "/settings",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/settings.terminal",
+      "category": "screens",
+      "id": "settings.terminal",
+      "title": "터미널 설정",
+      "summary": "터미널 설정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "symbol": "STATIC_COMMANDS:nav.settings.terminal"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": null,
         "group": null,
         "scope": null,
         "scopeLabel": null,

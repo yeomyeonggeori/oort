@@ -96,7 +96,7 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 
 const OFFLINE_NOTE_ID = "ai-team-keys-offline-note";
 const OFFLINE_REASON: BlockedFrame = "changeAiLink";
-const COLS = "sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,1.1fr)]";
+const COLS = "@lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,1.1fr)]";
 
 function loopbackHint(error: unknown, url: string): string | null {
   return isLoopbackProviderUrl(url) && isLoopbackProviderRefusal(error) ? loopbackProviderGuidance() : null;
@@ -349,7 +349,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
         ) : link ? (
           <div className="flex min-w-0 flex-col" data-testid="ai-team-keys-table">
             <div
-              className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted", hasRow && "sm:grid", COLS)}
+              className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted", hasRow && "@lg:grid", COLS)}
               aria-hidden="true"
             >
               <span>{formatMessage(AI_TEAM_KEYS_KEYS.columns.company)}</span>
@@ -688,7 +688,7 @@ function KeyRow({
   const formatMessage = useFormatMessage();
   return (
     <li className="flex min-w-0 flex-col gap-2 border-b border-line px-2 py-3" data-testid={testId}>
-      <div className={cn("grid min-w-0 grid-cols-1 gap-2 sm:items-start sm:gap-3", COLS)}>
+      <div className={cn("grid min-w-0 grid-cols-1 gap-2 @lg:items-start @lg:gap-3", COLS)}>
         <div className="flex min-w-0 items-start gap-2" data-testid={`${testId}-company`}>
           <TeamKeyLogo baseUrl={baseUrl} />
           <span className="flex min-w-0 flex-col">

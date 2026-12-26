@@ -481,7 +481,7 @@ function UnlinkedInstallations({ workspaceId, offline }: { workspaceId: string; 
         />
       ) : unlinked.data.length === 0 ? (
         <p className="break-keep text-meta text-ink-muted" data-testid="github-unlinked-empty">
-          연결을 기다리는 설치가 없어요.
+          연결을 기다리는 설치가 없어요
         </p>
       ) : (
         <ul className="flex min-w-0 flex-col" data-testid="github-unlinked">

@@ -729,12 +729,20 @@ export interface InviteCode {
 export interface CreatedInvite {
   invite: InviteCode;
   code: string;
+  /** This server draws `GET /join`, so its address can be handed out as it is (ADR-0243 D11). Absent on older servers and while the switch is off. */
+  joinPage?: boolean;
+  /** The address the operator says this server is reached at (https). It goes before the one this device uses (ADR-0243 D1). */
+  publicBaseUrl?: string;
 }
 
 export interface InviteInput {
   role: string;
   maxUses: number;
-  expiresAtMs: number;
+  /** Absent = seven days by the server's own clock. */
+  expiresAtMs?: number;
+  /** The words of the card a messenger draws. Names and the day are on it only when both are sent (ADR-0243 D2). */
+  locale?: string;
+  timeZone?: string;
 }
 
 export async function listInvites(workspaceId: string): Promise<InviteCode[]> {

@@ -583,5 +583,29 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Couldn't upload because the server isn't responding"
     }
+  ],
+  "connection.wait.offlineDetail": [
+    {
+      "type": 0,
+      "value": "We'll reconnect automatically."
+    }
+  ],
+  "connection.wait.signIn": [
+    {
+      "type": 0,
+      "value": "Checking your sign-in."
+    }
+  ],
+  "connection.wait.slow": [
+    {
+      "type": 0,
+      "value": "Your connection is slow"
+    }
+  ],
+  "connection.wait.unreachableDetail": [
+    {
+      "type": 0,
+      "value": "Your saved sign-in is still here, and we'll keep trying once you're connected."
+    }
   ]
 };

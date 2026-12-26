@@ -113,6 +113,17 @@ export function messageAnchorPath(channelId: string, messageId: string): string 
   )}`;
 }
 
+/** `?thread=` 의 뿌리를 아직 모른다: 대화가 찾는다(`useRequestThreadLanding`). */
+export const THREAD_UNKNOWN = "find";
+
+/**
+ * 업무 줄의 「답 보기」가 여는 자리 (#8126). 줄은 답의 id만 알고, 채널에서 부른 일의 답은 스레드 답글이라 채널에는 없다. 그래서 대화가 답을 찾아
+ * 스레드 답이면 그 스레드를 열고, 채널에 선 글이면 그 글로 간다.
+ */
+export function answerPath(channelId: string, messageId: string): string {
+  return `${messageAnchorPath(channelId, messageId)}&thread=${THREAD_UNKNOWN}`;
+}
+
 /**
  * 받은편지함 「다시 알림」 줄에서 원문으로 가는 경로 (A2 #7509 · 시안 R4).
  * 원문이 삭제됐거나 사라졌을 때 R4-d 한 줄 안내를 낼 수 있게 `renotify=1` 표식을 함께 싣는다.

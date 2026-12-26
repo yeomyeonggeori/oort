@@ -31,6 +31,7 @@ import {
   sweepAgentWorking,
   ZOMBIE_CLEAR_MS,
 } from '../src/features/agents/workingSignal';
+import * as runProgress from '../src/features/agents/agentRunProgressStore';
 import {pendingApprovalsKey} from '../src/features/conversation/usePendingApprovals';
 import {color} from '../src/design/tokens';
 import AppShell from '../src/shell/AppShell';
@@ -456,6 +457,17 @@ describe('와이어 — 두 클라이언트가 같은 프레임을 읽는다', (
       expect(screen.queryByTestId(`agent-turn-${KIM_AGENT}`)).toBeNull(),
     );
     expect(row()).not.toHaveTextContent(/작업 중/);
+  });
+
+  it('끝난 프레임을 보면 서버의 진행을 그때 한 번 당겨 읽는다 (#8097)', async () => {
+    // 서버가 진행을 적는 일(맡긴 일)은 서버의 답이 끝을 말한다. 당겨 읽지 않으면 답이 선 뒤에도 30초까지 「하고 있어요」가 남는다.
+    const nudge = jest.spyOn(runProgress, 'nudgeRunProgress');
+    await openAgentsTab();
+    await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 20);
+    expect(nudge).not.toHaveBeenCalled();
+    await deliver(statusFrame({phase: 'done', run_status: 'succeeded'}), 20);
+    expect(nudge.mock.calls).toEqual([[GENERAL]]);
+    nudge.mockRestore();
   });
 
   it('회복 배치의 종료 프레임은 없던 턴을 만들지 못한다', async () => {

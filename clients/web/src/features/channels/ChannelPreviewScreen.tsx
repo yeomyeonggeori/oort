@@ -345,7 +345,7 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
               </h1>
               {topic !== undefined && (
                 <div className="channel-head-tail">
-                  <span className="channel-head-topic wide-only ms-1 flex-1" title={topic} data-testid="channel-preview-topic">
+                  <span className="channel-head-topic wide-only ms-px flex-1" title={topic} data-testid="channel-preview-topic">
                     {topic}
                   </span>
                 </div>

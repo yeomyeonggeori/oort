@@ -149,6 +149,9 @@ vi.mock("@/features/inbox/useWorkConfirmations", () => ({
 
 vi.mock("@/features/inbox/workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));
 
+// 신고 칸(#8175)은 `InboxRoute.skel.test.tsx`와 `ReportsDesk.test.tsx`가 잰다.
+vi.mock("@/features/moderation/useOpenReports", () => ({ useOpenReports: () => ({ desk: "none", count: 0 }) }));
+
 vi.mock("@/features/timeline/MessageRow", () => ({
   Avatar: () => null,
 }));

@@ -533,6 +533,6 @@ it('S1 #4789 머리 여백은 스크롤 안에 있고 날짜·안 읽음 자리�
   expect(StyleSheet.flatten(list.props.contentContainerStyle)).toMatchObject({paddingTop: 121, flexGrow: 1, justifyContent: 'flex-end'});
   expect(StyleSheet.flatten(list.props.style)?.paddingTop).toBeUndefined();
   expect(StyleSheet.flatten(screen.getByTestId('timeline-top-pills').props.style).top).toBe(121);
-  // 옛 대화를 불러오는 스피너는 목록 **안**(머리)에 하나다. 진입 베일(#5403)의 덮개가 목록 밖에 세우는 불러오는 화면의 스피너는 세지 않는다.
-  expect(within(list).UNSAFE_getAllByType(require('react-native').ActivityIndicator)).toHaveLength(1);
+  // 옛 대화를 불러오는 중이라는 이름은 목록 **안**(머리)에 하나다. 그림은 0.3초 뒤에 선다(`entryWait.test`). 진입 베일(#5403)이 목록 밖에 세우는 같은 이름은 세지 않는다.
+  expect(within(list).getAllByLabelText('대화를 불러오는 중이에요.')).toHaveLength(1);
 });

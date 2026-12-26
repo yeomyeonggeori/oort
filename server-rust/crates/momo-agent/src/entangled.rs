@@ -59,6 +59,9 @@ pub struct AgentLine {
     /// `message.run_id`, and only when the line carries a mark no sender can write. Over REST an agent names any run
     /// of its own, so without the mark the column would let it put the blame, and the blindfold, on whom it likes.
     pub proven_run_id: Option<Uuid>,
+    /// The words came out of a turn this server ran. They did not when the turn was finished from outside or the line was
+    /// posted with a tool: then whoever holds the key typed them, and that is not one of the people the run knows.
+    pub worded_here: bool,
     /// The words were changed after the line was finished. The run that is on record did not write them.
     pub edited: bool,
 }
@@ -70,7 +73,7 @@ pub async fn entangled_with_line_in_tx(
     line: AgentLine,
 ) -> Result<Entangled, DbError> {
     let mut found = Entangled {
-        unknown: line.edited,
+        unknown: line.edited || !line.worded_here,
         ..Entangled::default()
     };
     // A line posted elsewhere on somebody's request says so in a row of its own (ADR-0226 D3).

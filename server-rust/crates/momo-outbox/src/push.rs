@@ -295,16 +295,20 @@ pub enum PushSystemReason {
     AgentInviteEntered,
     /// An agent invite's code was used a second time (same section). To whoever can act on it.
     AgentInviteReused,
+    /// Something was reported, or a report has waited for most of a day (ADR-0241 D7, #8175). To whoever may see it.
+    /// The row says nothing else: neither its `ref_id` nor its collapse id leads to the case.
+    ModerationReport,
 }
 
 impl PushSystemReason {
     /// Every reason, for the contract test that compares this list with the notifier's vocabulary
     /// and the relay's.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::TestNotification,
         Self::BadgeSync,
         Self::AgentInviteEntered,
         Self::AgentInviteReused,
+        Self::ModerationReport,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -313,6 +317,7 @@ impl PushSystemReason {
             PushSystemReason::BadgeSync => "badge_sync",
             PushSystemReason::AgentInviteEntered => "agent_invite_entered",
             PushSystemReason::AgentInviteReused => "agent_invite_reused",
+            PushSystemReason::ModerationReport => "moderation_report",
         }
     }
 
@@ -322,6 +327,7 @@ impl PushSystemReason {
             "badge_sync" => Some(PushSystemReason::BadgeSync),
             "agent_invite_entered" => Some(PushSystemReason::AgentInviteEntered),
             "agent_invite_reused" => Some(PushSystemReason::AgentInviteReused),
+            "moderation_report" => Some(PushSystemReason::ModerationReport),
             _ => None,
         }
     }

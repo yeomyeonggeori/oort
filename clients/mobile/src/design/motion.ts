@@ -71,6 +71,19 @@ export const PRESS_VISUAL_DELAY_MS = 120;
  */
 export const LANDED_TINT_FADE_MS = 240;
 
+/** 켜는 화면의 밝은 바탕이 걷히며 앱의 틀이 드러나는 시간 (#8097, 확정 시안 logo-motion). 사다리의 `standard` 다. */
+export const LAUNCH_COVER_MS = 240;
+
+/**
+ * 맨 아래에서 부른 새로고침이 끝날 때 (#8097, 확정 시안 logo-motion B 「맨 아래에서」): 로더가 먼저 옅어지고 틈이 뒤따라 닫힌다. 곡선은 `EASE_OUT`.
+ * 위에서 부른 것은 표준 컨트롤이 제 박자로 닫는다.
+ */
+export const PULL_FOOT = {fadeDelay: 60, fade: 140, closeDelay: 180, close: 320} as const;
+export const PULL_FOOT_CLOSE_MS = PULL_FOOT.closeDelay + PULL_FOOT.close;
+
+/** 연 대화의 글이 나타나는 시간과 떠오르는 거리(pt) (#8097, 확정 시안 logo-motion 「대화 열 때」). 곡선은 `EASE_OUT`. */
+export const ENTRY_RISE = {ms: 180, from: 12} as const;
+
 // =============================================================================
 // 첨부 메뉴 (#4180) — + 원에서 카드가 펼쳐지고, 접혀 들어간다.
 //
@@ -360,6 +373,103 @@ export const HUDDLE_CHIP_RETURN_MS = 300;
 
 /** 「동작 줄이기」 — 움직임 없이 칩 안쪽 내용만 150ms 겹쳐 바뀐다(유리 조상에는 불투명도를 걸지 않는다). */
 export const HUDDLE_CHIP_REDUCED_MS = 150;
+
+// =============================================================================
+// 「시키기」 층과 코메토 (#8126, 확정 시안 ask-cometto B — ADR-0179 증보 2026-12-25). 길이는 시안의 원본에 적힌 값이다.
+//
+// 넘치는 것은 코메토의 몸 하나다: 하단 줄에서 뛰어나와 자리에 앉을 때, 답이 와서 자리를 옮길 때 한 번씩. 값은 허들 칩과 같지만 이름은 따로다 —
+// 한쪽을 고쳐도 다른 쪽이 따라 움직이지 않는다. 말풍선 · 카드 · 입력칸은 넘치지 않는다(`EASE_OUT`).
+// 「동작 줄이기」면 아무것도 옮겨 다니지 않고 `ASK_REDUCED_MS` 동안 나타나고 사라지기만 한다.
+// =============================================================================
+
+/** 코메토가 자리를 옮기는 스프링. 감쇠비 ≈ 0.685(일부러 한 번 넘침). */
+export const COMETTO_SPRING = {stiffness: 360, damping: 26, mass: 1} as const;
+/** 닫을 때 하단 줄로 돌아가는 길이와 곡선. 층이 걷히는 길이도 이것이다. */
+export const COMETTO_RETURN_MS = 240;
+export const COMETTO_RETURN_EASE = Easing.bezier(0.4, 0, 0.2, 1);
+/** 톡톡에서 굴리기로 바꿀 때의 폴짝: 길이와 높이(그림 칸의 몫). 그림은 꼭대기에서 바뀐다. */
+export const COMETTO_HOP_MS = 260;
+export const COMETTO_HOP_RISE = 0.07;
+/** 입력칸이 올라오는 길이 · 거리 · 나타나는 길이. */
+export const ASK_BOX_MS = 260;
+export const ASK_BOX_RISE = 34;
+export const ASK_BOX_FADE_MS = 160;
+/**
+ * 머리 알약: 코메토가 자리에 닿아 한 번 넘친 뒤에 나타난다(코메토는 약 230ms 에 가장 높다). 넘치지 않는 스프링이고, 자리의 90% 에서(약 240ms) 나타나기
+ * 시작해 98.5% 에서(약 390ms) 다 보인다.
+ *
+ * 길이로 도는 움직임(`timing`)이 아닌 까닭: 첫 그림에서 화면이 멈칫하면 네이티브의 스프링은 64ms 만 나아가고 길이로 도는 것은 멈춘 만큼 건너뛴다. 그러면
+ * 코메토가 닿기 전에 이름이 떠 있다. 같은 시계로 돌아야 순서가 지켜진다.
+ */
+export const ASK_TAG_SPRING = {stiffness: 256, damping: 32, mass: 1} as const;
+export const ASK_TAG_SEEN = [0.9, 0.985] as const;
+/** 내 말이 입력칸에서 올라오는 길이 · 새 답이 나타나는 길이와 늦춤과 거리 · 있던 글이 새 자리로 옮기는 길이. */
+export const ASK_SAID_MS = 440;
+export const ASK_ANSWER_MS = 260;
+export const ASK_ANSWER_DELAY_MS = 150;
+export const ASK_ANSWER_RISE = 14;
+export const ASK_SHIFT_MS = 300;
+/** 복사하지 않은 연결 코드를 두고 닫으려 할 때 카드가 한 번 흔들린다: 길이와 가로 자리(pt). */
+export const ASK_SHAKE_MS = 340;
+export const ASK_SHAKE_X = [0, -7, 6, -4, 3, 0] as const;
+/** 「동작 줄이기」에서 나타나고 사라지는 길이. */
+export const ASK_REDUCED_MS = 120;
+
+// ---- 다른 에이전트의 얼굴 판 (#8126, 확정 시안 ask-other 「얼굴에 숨」) ----------------------
+// 되풀이하는 것은 셋이다: 숨 · 둘레를 도는 빛 · 뒤로 번지는 빛. 모두 옮기기 · 키우기 · 돌리기 · 투명도라 네이티브가 돌린다.
+
+/** 숨 한 번: 쉴 때 · 일할 때 · 아직 받지 않았을 때. 판의 키에 대한 오르는 몫과 부푸는 몫. */
+export const PLATE_BREATH_MS = {rest: 3400, work: 2600, late: 5200} as const;
+export const PLATE_BREATH = {rise: 0.04, swell: 0.012} as const;
+/** 뒤로 번지는 빛의 숨: 가장 클 때와 가장 옅을 때. */
+export const PLATE_HAZE_BREATH = {swell: 1.09, least: 0.74} as const;
+/** 빛이 둘레를 한 바퀴 도는 길이. */
+export const PLATE_TURN_MS = 2100;
+/** 빛이 켜지고 꺼지는 길이 · 답이 와서 번쩍 퍼지는 길이. */
+export const PLATE_LIGHT_MS = 300;
+export const PLATE_FLASH_MS = 1400;
+/** 글을 치는 동안 입력칸 쪽으로 기울어 있는 시간(마지막 글자에서) · 기우는 각도와 거리. */
+export const PLATE_LEAN_HOLD_MS = 1300;
+export const PLATE_LEAN = {deg: 20, y: 5} as const;
+
+/**
+ * 판이 한 번 하는 움직임. 시안의 글쇠 값 그대로다(112 판에서의 pt — 작은 판은 그만큼 줄인다).
+ *   push   보낼 때: 글쇠처럼 눌렸다가 튀어 오른다
+ *   cheer  답이 왔을 때: 폴짝 뛰며 갸웃한다
+ *   nod    글자 하나마다 살짝
+ *   land   고른 얼굴이 내려앉는 무게
+ */
+export const PLATE_BEATS = {
+  push: {ms: 560, at: [0, 0.26, 0.56, 0.82, 1], y: [0, 3, -15, 2, 0], sx: [1, 1.02, 0.985, 1, 1], sy: [1, 0.97, 1.02, 1, 1], deg: [0, 0, 0, 0, 0]},
+  cheer: {ms: 820, at: [0, 0.14, 0.36, 0.6, 0.78, 1], y: [0, 4, -20, 0, -6, 0], sx: [1, 1.04, 1, 1, 1, 1], sy: [1, 0.95, 1, 1, 1, 1], deg: [0, 0, -5, 4, -2, 0]},
+  nod: {ms: 170, at: [0, 0.4, 1], y: [0, 2.4, 0], sx: [1, 1, 1], sy: [1, 1, 1], deg: [0, 0, 0]},
+  land: {ms: 380, at: [0, 0.36, 1], y: [0, 6, 0], sx: [1, 1.03, 1], sy: [1, 0.95, 1], deg: [0, 0, 0]},
+} as const;
+/** 새로 고른 얼굴이 들어오는 자리와 늦춤 · 있던 얼굴이 비켜나는 자리와 길이. */
+export const SEAT_ENTER = {x: 58, y: -46, deg: 14, scale: 0.66, delayMs: 90, fadeMs: 125} as const;
+export const SEAT_LEAVE = {x: -74, y: -10, deg: -10, scale: 0.6, ms: 230} as const;
+export const SEAT_LAND_DELAY_MS = 300;
+/** 고르는 줄: 일하는 얼굴의 테두리가 숨 쉬는 길이와 가장 짙을 때 · 옅을 때, 쉬는 까닭이 펼쳐져 있는 시간. */
+export const WHO_RING_MS = 1400;
+export const WHO_RING_OPACITY = [0.55, 0.12] as const;
+export const WHO_WHY_MS = 2600;
+
+// ---- 하단 줄에서 고개 내밀기 (#8126, 확정 시안 ask-cometto 「고개 내밀기」 · ask-other 「그 얼굴」) ---------
+/** 솟을 때의 거리와 크기(스프링은 `COMETTO_SPRING`) · 내려갈 때의 길이와 거리. */
+export const PEEK_RISE = {y: 24, scale: 0.86} as const;
+export const PEEK_SINK_MS = 260;
+/** 일하는 동안 좌우로 한 번 흔들리는 길이와 각도 · 오른쪽 끝에서 떠오르는 만큼 · 흔들리기 시작하고 똑바로 서는 길이. */
+export const PEEK_SWAY_MS = 2700;
+export const PEEK_SWAY_DEG = 6;
+export const PEEK_SWAY_RISE = 2;
+export const PEEK_TILT_MS = 260;
+/** 답이 오면: 반기기 한 번의 길이 · 몇 번 · 점이 서는 때 · 내려가기 시작하는 때. */
+export const PEEK_HELLO_MS = 720;
+export const PEEK_HELLO_TIMES = 3;
+export const PEEK_DOT_MS = 1300;
+export const PEEK_GREET_MS = 2250;
+/** 하단 줄에서 계속 움직이는 가장 긴 시간. 오래 걸리는 일이면 그 뒤로는 고개를 내민 채 서 있다. */
+export const PEEK_BUSY_MS = 60_000;
 
 // =============================================================================
 // 대화 「작성 중」 띠 (#6149, 시안 1 P1) — 짧은 세로 이동만, 불투명도 애니메이션 0건.

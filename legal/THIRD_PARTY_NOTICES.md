@@ -233,6 +233,7 @@ full transitive graph is still only license-gated, not bundled.
 | expo-media-library | 57.0.5 | MIT | `clients/mobile` (npm + CocoaPods `ExpoMediaLibrary`; 시스템 프레임워크 Photos·PhotosUI) | ADR-0168 증보 1, #4181 (첨부 메뉴의 최근 사진 그리드: 사진 보관함을 읽어 썸네일·목록·자산별 로컬 파일을 얻는다. 쓰기·앨범·삭제 API는 부르지 않는다). 전이 의존 없음(peer `expo`·`react-native`) |
 | expo-video | 57.0.5 | MIT | `clients/mobile` (npm + CocoaPods `ExpoVideo`; 시스템 프레임워크 AVFoundation·AVKit) | ADR-0168 증보 2, #5208 (영상 첨부를 앱 안에서 재생: 포스터 카드·전체 화면 플레이어, 구간 읽기). 전이 의존 없음(peer `expo`·`react`·`react-native`). 캐시·AirPlay·백그라운드 재생은 쓰지 않는다 |
 | Lucide icon paths `home`·`inbox`·`search`·`plus` | via design mockup A | ISC | `clients/mobile/src/design/icons/*.png` (rasterized) | #2714 (shell icons; same set the web uses as `lucide-react`) |
+| Lucide icon paths `globe`·`folder`·`download`·`copy`·`check` | from `lucide-react`, the set the web bundles | ISC | `server-rust/bins/momo-server/src/routes/join_page/view.rs` (inline SVG) | ADR-0243, #4253 (the invite page the server draws) |
 
 ### Desktop client direct additions
 
@@ -276,6 +277,16 @@ Official marks shown as an agent's face when the server confirms which product t
 | Claude (Anthropic) | web: the `claude-mark-clay.svg` listed above; phone `clients/mobile/src/design/brand/agents/claude.png` | the press-kit zip listed above, `3 Claude Spark/PNG/Claude Spark - Clay.png` (the PNG export of the same mark) | sha256 `c7d8415b1edba67e5337d3684b480b563826f07be9e28e10ccc14bf92037ef6d` (zip ETag `"4db2b7eab62bbb1112e5aade1e898a40"`, file date 2025-10-07) · fetched 2026-12-22 | Same as the Claude Code row above | 상표는 각 회사의 것이며 ADR-0193 D28 증보의 자리 · 꼴 조건으로만 쓴다 |
 
 MIT License (Hermes Agent), Copyright (c) 2025 Nous Research. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+### Terminal font (#8091, ADR-0190 증보 2026-12-26)
+
+The terminals of the web client and the desktop app are drawn in font files bundled under `clients/web/src/features/workbench/local/fonts/`. No other surface uses them.
+
+| Component | Version | License | Bundled file(s) | Source · changes |
+|---|---|---|---|---|
+| D2Coding | 1.4.0 | OFL-1.1, Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding; Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding-Bold | `D2Coding-Regular.woff2` (sha256 `e856e578eae86551ae9a61b66f4f27b6c102086525598e21b6091ca42eba5419`), `D2Coding-Bold.woff2` (sha256 `04ea99aba419eb50a87c93417cacb732393b621c860165c1c68424f944542cc9`) | https://github.com/naver/d2-coding-font release `VER1.4.0`, `D2Coding-Ver1.4.0-20261003.zip` (sha256 `17e2da5e2879006eb725b87943f7988736ef8b6c9f8b84bc8e3bdbcb8dd46744`). Every table is byte-identical to the release; the files are only compressed to WOFF2 (`clients/web/scripts/terminal-font/woff2.mjs`), so the reserved name stays. Removing or changing a glyph would require renaming the font (OFL section 3) |
+
+The license text ships beside the fonts: `OFL.txt` in the source tree, `assets/D2Coding-OFL.txt` in the web build and in the desktop app. `npm run gate:boot-bundle` fails when a build leaves it out. `TermBox.woff2` in the same folder is this project's own work (box drawing, block elements and four prompt separators, drawn by `clients/web/scripts/terminal-font/term_box.py`; the fontTools library that writes the file is a build-time tool and is not shipped). Icon fonts for shell prompts are not bundled: the terminal uses one only when it is installed on the device.
 
 ## Historical (frozen snapshots)
 

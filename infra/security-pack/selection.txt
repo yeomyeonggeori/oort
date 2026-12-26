@@ -7,6 +7,8 @@ tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
 tenant-isolation momo-db moderation_intake_pg
 tenant-isolation momo-server moderation_reports_pg
+tenant-isolation momo-server moderation_desk_pg
+tenant-isolation momo-server moderation_cases_pg
 tenant-isolation momo-server http_smoke_pg
 tenant-isolation momo-server scheduled_message_boot_pg
 tenant-isolation momo-server search_scope_conformance_pg
@@ -14,6 +16,7 @@ tenant-isolation momo-server workspace_membership_pg
 tenant-isolation momo-server dm_leave_conformance_pg
 tenant-isolation momo-server dm_leave_copies_pg
 tenant-isolation momo-server channel_browse_pg
+tenant-isolation momo-server member_rooms_read_doors_pg
 tenant-isolation momo-server channel_preview_pg
 tenant-isolation momo-server channel_rename_pg
 tenant-isolation momo-server app_runs_pg
@@ -60,6 +63,7 @@ auth momo-server human_mcp_conformance_pg
 auth momo-server status_reaction_doors_pg
 auth momo-server agent_invites_pg
 auth momo-server invite_rules_pg
+auth momo-server join_page_pg
 approval momo-agent approval_pg
 approval momo-server sec07_gateway_pg
 approval momo-server work_control_spawn_conformance_pg

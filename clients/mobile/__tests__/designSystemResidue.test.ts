@@ -171,6 +171,9 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/moderation': 3,
   'features/onboarding': 2,
   'features/profile': 12,
+  // #8126: 「시키기」 층의 얼굴 줄 · 말풍선 사이의 빈 곳 · 톡 누르면 놀라는 코메토(owner 확정 시안 2026-12-25). 셋 다 단추 부품의 자리가 아니다.
+  // 얼굴 줄이 공용 부품이 되면 하나를 줄여요.
+  'features/quickAsk': 3,
   'features/search': 11,
   'features/work': 4,
   // #8202: 업무 상세의 링크 한 줄 · 날짜 달력의 앞뒤 화살표 · 날 칸 — 새 표면 등록(업무 목록의 셋은 함께 걷었다).

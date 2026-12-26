@@ -759,6 +759,7 @@ pub async fn stamp_control_window_on_cards_in_tx(
             SET props = (m.props - 'control_ended_at_ms' - 'control_end_reason') \
                         || $4::jsonb \
           WHERE m.workspace_id = $1 \
+            AND m.deleted_at IS NULL \
             AND m.type = 'approval_request' \
             AND m.props->>'kind' = $3 \
             AND m.props->>'session_id' = $2::text \

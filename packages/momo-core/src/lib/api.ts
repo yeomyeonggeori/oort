@@ -5988,6 +5988,11 @@ export interface SharedWorkSession {
   workItemNumber?: number | null;
   /** `include=jobs` 응답의 run 줄에만: 이 실행을 부른 글의 번호(ADR-0241 D5). `label`이 그 글의 말이라, 그 글을 가리면 이것도 가린다. */
   triggerMessageId?: string | null;
+  /**
+   * `include=jobs` 응답의 run 줄에만: 이 실행이 대화에 남긴 가장 새 글의 id(글 자체는 싣지 않는다). 남긴 글이 없거나
+   * 옛 서버면 null이다.
+   */
+  resultMessageId?: string | null;
 }
 
 export type SharedBoardSource = "session" | "run";
@@ -6122,6 +6127,7 @@ export function sharedWorkSessionFromWire(value: unknown): SharedWorkSession | n
     hasWorkItem: workItem.hasWorkItem ?? null,
     workItemNumber: workItem.workItemNumber ?? null,
     triggerMessageId: isRun ? sharedText(raw, "triggerMessageId") : null,
+    resultMessageId: isRun ? sharedText(raw, "resultMessageId") : null,
   };
 }
 

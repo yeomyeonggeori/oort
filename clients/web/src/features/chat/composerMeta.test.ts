@@ -14,14 +14,15 @@ const tokens = readFileSync(
 );
 
 describe("컴포저 공유 액션 슬롯 (U-8 · #1749)", () => {
-  it("넓은 화면에서는 힌트, 폰은 키 힌트 없이 빈 슬롯이다", () => {
-    const idle = { hasDmHint: false, keysHintNeeded: true, isMobile: false };
-    expect(composerMetaMode(idle)).toBe("hint");
+  it("할 말이 없으면 빈 슬롯이고, 넓은 화면의 1:1 안내는 이 슬롯에 선다", () => {
+    const idle = { hasDmHint: false, isMobile: false };
+    expect(composerMetaMode(idle)).toBe("empty");
     expect(composerMetaMode({ ...idle, isMobile: true })).toBe("empty");
+    expect(composerMetaMode({ ...idle, hasDmHint: true })).toBe("hint");
   });
 
   it("폰 DM 안내는 공유 슬롯 밖에서 상시 유지한다", () => {
-    const phoneDm = { hasDmHint: true, keysHintNeeded: true, isMobile: true };
+    const phoneDm = { hasDmHint: true, isMobile: true };
     expect(keepPhoneDmHint(phoneDm)).toBe(true);
     expect(composerMetaMode(phoneDm)).toBe("empty");
   });
@@ -30,7 +31,6 @@ describe("컴포저 공유 액션 슬롯 (U-8 · #1749)", () => {
     expect(
       composerMetaMode({
         hasDmHint: false,
-        keysHintNeeded: false,
         isMobile: true,
         hasPendingLink: true,
       })

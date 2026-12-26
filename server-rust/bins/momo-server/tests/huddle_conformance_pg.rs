@@ -2532,28 +2532,23 @@ async fn ending_with_zero_updated_record_rows_skips_deleted_and_records_unclosed
     assert_eq!(left1.status(), 200);
     assert_eq!(left1.json::<Value>().await.unwrap()["ended"], json!(true));
 
-    let (ended1, record1_state, record1_deleted, record1_props_state): (
-        bool,
-        String,
-        bool,
-        Option<String>,
-    ) = sqlx::query_as(
-        "SELECT h.ended_at IS NOT NULL, m.state::text, m.deleted_at IS NOT NULL, \
-                m.props ->> 'state' \
+    let (ended1, record1_state, record1_deleted, record1_props): (bool, String, bool, Value) =
+        sqlx::query_as(
+            "SELECT h.ended_at IS NOT NULL, m.state::text, m.deleted_at IS NOT NULL, m.props \
            FROM huddle h JOIN message m ON m.id = h.record_message_id \
           WHERE h.id = $1",
-    )
-    .bind(huddle1)
-    .fetch_one(&su)
-    .await
-    .expect("read deleted-record huddle");
+        )
+        .bind(huddle1)
+        .fetch_one(&su)
+        .await
+        .expect("read deleted-record huddle");
     assert!(ended1, "the huddle ends even when its record was deleted");
     assert_eq!(record1_state, "deleted");
     assert!(record1_deleted);
     assert_eq!(
-        record1_props_state.as_deref(),
-        Some("live"),
-        "the tombstone props are not rewritten"
+        record1_props,
+        json!({"kind": "huddle"}),
+        "a delete leaves what it is (ADR-0241 D7, #8175), and the end does not write into it"
     );
     assert_eq!(
         message_frames(&su, ws, record1, "message.edited").await,

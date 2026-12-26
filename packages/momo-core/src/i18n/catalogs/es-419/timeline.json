@@ -220,7 +220,7 @@
   "timeline.requestCard.stopAsk": "Detener, pide confirmación",
   "timeline.requestCard.stopBusy": "Deteniendo",
   "timeline.requestCard.stopKeep": "Dejar como está",
-  "timeline.requestCard.stopConfirm": "Si lo detienes, este trabajo termina aquí. Puedes volver a pedirlo.",
+  "timeline.requestCard.stopConfirm": "¿Detener este trabajo? Termina aquí. Puedes volver a pedirlo.",
   "timeline.requestCard.stopReceipt": "Se detuvo el trabajo de {name}.",
   "timeline.requestCard.stopReceiptLinked": "{count, plural, one {Se detuvo el trabajo de {name}. # sesión de trabajo vinculada sigue activa.} other {Se detuvo el trabajo de {name}. # sesiones de trabajo vinculadas siguen activas.}}",
   "timeline.requestCard.stopOver": "Este trabajo ya terminó.",

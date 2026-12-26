@@ -56,13 +56,20 @@ export function workRunnerSubject(key: WorkExecutionLocationKey): string {
   return key === "t1" ? "맥" : "실행하는 컴퓨터";
 }
 
-/** 답할 곳: 실행하는 컴퓨터의 이름이 있으면 그 이름, 없으면 실행 위치의 주어(`workRunnerSubject`). */
+/** 답할 곳. 이름(`host`)이 있으면 그 이름이고, 없으면 맥인지 그 밖의 컴퓨터인지만 안다. 낱말은 문장의 사전이 고른다. */
+export interface WorkRunnerPlace {
+  where: "host" | "mac" | "other";
+  host: string;
+}
+
+/** 실행하는 컴퓨터의 이름이 있으면 그 이름, 없으면 실행 위치가 말하는 것(`workRunnerSubject`와 같은 판정). */
 export function workRunnerPlace(
   name: string | null | undefined,
   key: WorkExecutionLocationKey
-): string {
-  const trimmed = name?.trim() ?? "";
-  return trimmed !== "" ? trimmed : workRunnerSubject(key);
+): WorkRunnerPlace {
+  const host = name?.trim() ?? "";
+  if (host !== "") return { where: "host", host };
+  return { where: key === "t1" ? "mac" : "other", host };
 }
 
 /** `work_host.type`이 증명한 실행 위치만 공용 표시 계약으로 옮긴다. */

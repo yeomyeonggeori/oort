@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "更新消息",
   "releaseNotes.page.description": "各版本的變更與試用方式。",
-  "releaseNotes.page.empty": "目前還沒有可顯示的更新消息。",
+  "releaseNotes.page.empty": "目前還沒有可顯示的更新消息",
   "releaseNotes.page.openHint": "查看各版本的變更。",
   "releaseNotes.page.back": "返回設定",
   "releaseNotes.version.label": "版本 {version}",

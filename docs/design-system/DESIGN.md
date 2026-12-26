@@ -177,11 +177,12 @@ Required.
 | body | 메시지 본문과 컨트롤 | system sans | 14px | 400 | 22px |
 | title | 표면 제목 | system sans | 16px | 600 | 24px |
 | display | 표면당 최대 하나의 표시 제목 | system sans | 20px | 700 | 28px |
-| mono | 코드·terminal·고정폭 데이터 | system monospace |  |  |  |
+| mono | 코드·고정폭 데이터 | system monospace |  |  |  |
+| terminal | terminal(기본 글꼴) | D2Coding | 15px | 400 | 21px |
 
 ### Rules
 
-- 외부 webfont와 CDN을 쓰지 않고 시스템 글꼴 stack으로 offline과 CSP를 지킨다.
+- 바깥에서 받는 webfont와 CDN을 쓰지 않고 시스템 글꼴 stack으로 offline과 CSP를 지킨다. terminal만 앱에 담은 글꼴 파일을 같은 출처에서 쓴다.
 
 - 크기를 직접 고르지 않고 timestamp·meta·body·title·display 역할을 고른다.
 

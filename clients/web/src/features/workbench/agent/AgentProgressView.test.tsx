@@ -7,7 +7,7 @@ import { ApiError, type WorkSession } from "@momo/core/lib/api";
 import type { WorkSessionEvent } from "@momo/core/features/work/workSessionModel";
 import {
   PERMISSION_HOST_WAIT_MS,
-  PERMISSION_LAPSED_LINE,
+  PERMISSION_LAPSED_KEY,
   agentPaneModel,
   type AgentPaneModel,
 } from "@momo/core/features/workbench/agentPane";
@@ -26,10 +26,14 @@ import {
   type InstructFrom,
 } from "@momo/core/features/auth/humanSignature";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 
 // 문장은 사전(`auth.json`)에 있다(#6064). 한국어 언어 객체 아래에서 예전 한국어를 그대로 단정한다.
 const koLocale = await koreanLocale();
+const koreanBlockLine = (reason: Parameters<typeof permissionPreviewBlockLine>[0]) => {
+  const line = permissionPreviewBlockLine(reason);
+  return koreanFormatMessage(line.key, line.values as never);
+};
 const ALLOW_IN_APP_LINE = koLocale.service.formatMessage(ALLOW_IN_APP_KEY);
 const REPLY_IN_APP_HINT = koLocale.service.formatMessage(REPLY_IN_APP_KEY);
 const humanSignatureRefusal = (error: unknown) => {
@@ -38,7 +42,7 @@ const humanSignatureRefusal = (error: unknown) => {
 };
 import vectorsV3 from "../../../../../../docs/api/human-control-signing-v3.vectors.json";
 import {
-  PERMISSION_PREVIEW_BLOCK_LINE,
+  permissionPreviewBlockLine,
   permissionPreviewGate,
   type PermissionPreviewGate,
 } from "@momo/core/features/workbench/permissionPreviewGate";
@@ -389,7 +393,7 @@ describe("decision outcomes (#3013)", () => {
     expect(q('[data-testid="agent-permission-allow"]')).not.toBeNull();
     act(() => vi.advanceTimersByTime(PERMISSION_HOST_WAIT_MS));
     expect(q('[data-testid="agent-permission-allow"]')).toBeNull();
-    expect(q('[data-testid="agent-permission-outcome"]')!.textContent).toBe(PERMISSION_LAPSED_LINE);
+    expect(q('[data-testid="agent-permission-outcome"]')!.textContent).toBe(koreanFormatMessage(PERMISSION_LAPSED_KEY));
     expect(decide).not.toHaveBeenCalled();
   });
 });
@@ -808,10 +812,10 @@ describe("signed preview gate (#3128)", () => {
   });
 
   it.each([
-    ["swapped by the server", () => permissionPreviewGate(HOST.preview_sha256, read({ ...HOST.preview, kind: "read", title: "Read README.md" })), PERMISSION_PREVIEW_BLOCK_LINE.mismatch],
-    ["cut", () => permissionPreviewGate(CUT.preview_sha256, read(CUT.preview)), PERMISSION_PREVIEW_BLOCK_LINE.truncated],
-    ["missing (old host)", () => permissionPreviewGate(null, read(null)), PERMISSION_PREVIEW_BLOCK_LINE.missing],
-    ["read failed", () => permissionPreviewGate(HOST.preview_sha256, { status: "error" }), PERMISSION_PREVIEW_BLOCK_LINE.unavailable],
+    ["swapped by the server", () => permissionPreviewGate(HOST.preview_sha256, read({ ...HOST.preview, kind: "read", title: "Read README.md" })), koreanBlockLine("mismatch")],
+    ["cut", () => permissionPreviewGate(CUT.preview_sha256, read(CUT.preview)), koreanBlockLine("truncated")],
+    ["missing (old host)", () => permissionPreviewGate(null, read(null)), koreanBlockLine("missing")],
+    ["read failed", () => permissionPreviewGate(HOST.preview_sha256, { status: "error" }), koreanBlockLine("unavailable")],
   ])("%s: both allows stay shut, one sentence says why, reject still works", async (_what, gate, line) => {
     const decide = vi.fn(async () => undefined);
     renderGated(gate(), signed(decide));

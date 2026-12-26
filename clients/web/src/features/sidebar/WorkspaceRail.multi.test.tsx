@@ -388,7 +388,8 @@ describe("범위 4 — 네 상태(빈 · 불러오는 중 · 오류 · 정상)�
     expect(narrowStart).toBeGreaterThan(-1);
     const narrow = shellBlock.slice(narrowStart);
     expect(narrow).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\);/);
-    // 레일은 고정 56px + overflow-y-auto overflow-x-hidden이라 타일이 9개로 늘어도 가로 폭이 56px로 불변이다
-    expect(RAIL_SOURCE).toContain("w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden");
+    // 레일은 고정 56px이고 넘친 것을 자른다. 타일이 9개로 늘면 타일 묶음이 스스로 굴러(#8126) 가로 폭이 56px로 불변이다
+    expect(RAIL_SOURCE).toContain("w-rail shrink-0 flex-col items-center gap-2 overflow-hidden");
+    expect(RAIL_SOURCE).toContain('className="rail-scroll rail-spaces"');
   });
 });

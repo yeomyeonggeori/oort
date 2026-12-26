@@ -14,6 +14,7 @@ import {
   type PhotoPage,
 } from './photoLibrary';
 import {addPermissionFromResponse, libraryExtension, type SavePorts} from './saveAttachment';
+import {PHOTO_ATTACH_DIRECTORY} from './tempNames';
 
 // =============================================================================
 // 사진 보관함의 네이티브 포트 — `expo-media-library` 가 닿는 **유일한** 파일 (ADR-0168 증보 1).
@@ -34,9 +35,6 @@ import {addPermissionFromResponse, libraryExtension, type SavePorts} from './sav
 
 /** HEIC·HEIF 를 JPEG 로 다시 쓸 때의 품질(#7344 · #7346 공통 규칙 0.8). */
 export const HEIC_JPEG_QUALITY = CAMERA_PHOTO_JPEG_QUALITY;
-
-/** 앱 캐시 아래 복사본이 사는 디렉터리. OS 가 용량이 모자라면 비우는 자리다. */
-export const PHOTO_ATTACH_DIRECTORY = 'oort-photo-attach';
 
 function toAsset(asset: MediaLibrary.Asset): PhotoAsset {
   const isScreenshot = Array.isArray(asset.mediaSubtypes)

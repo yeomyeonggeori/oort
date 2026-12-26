@@ -18,14 +18,15 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {
-  SIGNING_OFF_NOTICE,
-  SIGNING_UNKNOWN_NOTICE,
+  SIGNING_OFF_KEY,
+  SIGNING_UNKNOWN_KEY,
 } from '../src/features/work/WorkConversation';
 import {RealtimeContext} from '../src/realtime/RealtimeProvider';
 import WorkSessionDetailScreen from '../src/screens/WorkSessionDetailScreen';
 import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {English, koreanLeft} from './testkit/english';
 
 // =============================================================================
 // 권한 요청 알림이 착지하는 세션 화면 (#5593 수리 1회차 — design-review H1·M2·M3).
@@ -186,6 +187,9 @@ function installFetch(hosts: typeof HOSTS = HOSTS): void {
 
 let queryClient: QueryClient | null = null;
 
+/** 영어로 그린다(#8126). */
+let inEnglish = false;
+
 /** `landing: null` 은 목록 줄로 들어간 길이다 — 셸의 `openWorkSession` 은 `{sessionId}` 만 넘긴다(알림 착지 없음). */
 function renderLanding({
   landing = {requestEventId: REQUEST, token: 1},
@@ -193,17 +197,20 @@ function renderLanding({
   queryClient = new QueryClient({
     defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
   });
+  const detail = (
+    <WorkSessionDetailScreen
+      active
+      sessionId={SID}
+      permissionLanding={landing ?? undefined}
+      onBack={() => {}}
+      onOpenConversation={() => {}}
+    />
+  );
   return render(
     <QueryClientProvider client={queryClient}>
       <SessionProvider member={SELF}>
         <RealtimeContext.Provider value={{rail: null, status: 'connecting', subscriptionsWanted: false}}>
-          <WorkSessionDetailScreen
-            active
-            sessionId={SID}
-            permissionLanding={landing ?? undefined}
-            onBack={() => {}}
-            onOpenConversation={() => {}}
-          />
+          {inEnglish ? <English>{detail}</English> : detail}
         </RealtimeContext.Provider>
       </SessionProvider>
     </QueryClientProvider>,
@@ -223,6 +230,7 @@ beforeEach(() => {
   sessionPort.applyLogin(LOGIN_BODY);
   signing = 'required';
   signingHold = null;
+  inEnglish = false;
 });
 
 afterEach(() => {
@@ -245,7 +253,7 @@ describe('H1 카드를 그릴 수 없는 착지도 이유와 답할 곳을 말�
     expect(within(elsewhere).getByText(formatMessage('mobile.workPermission.elsewhereTitle'))).toBeTruthy();
     expect(
       within(elsewhere).getByText(
-        `${SIGNING_OFF_NOTICE} ${formatMessage('mobile.workPermission.elsewhereOnHost', {host: '도현 맥북'})}`,
+        `${formatMessage(SIGNING_OFF_KEY)} ${formatMessage('mobile.workPermission.elsewhereOnHost', {host: '도현 맥북'})}`,
       ),
     ).toBeTruthy();
     // 꺼짐은 서버의 정해진 답이라 다시 물을 단추가 없다. 카드도, 「이미 닫혔어요」도 없다.
@@ -265,7 +273,7 @@ describe('H1 카드를 그릴 수 없는 착지도 이유와 답할 곳을 말�
     );
     expect(
       within(elsewhere).getByText(
-        `${SIGNING_UNKNOWN_NOTICE} ${formatMessage('mobile.workPermission.elsewhereOnHost', {host: '도현 맥북'})}`,
+        `${formatMessage(SIGNING_UNKNOWN_KEY)} ${formatMessage('mobile.workPermission.elsewhereOnHost', {host: '도현 맥북'})}`,
       ),
     ).toBeTruthy();
     expect(screen.queryByTestId('work-permission-card')).toBeNull();
@@ -290,8 +298,8 @@ describe('수리 3회차 — 「다시 확인」은 읽는 동안을 보이고, 
       SETTLE,
     );
     // 문장이 권하는 행동이 바로 아래 단추와 같다(「다시 열어 주세요」가 아니다).
-    expect(within(elsewhere).getByText(`${SIGNING_UNKNOWN_NOTICE} ${answerWhere}`)).toBeTruthy();
-    expect(SIGNING_UNKNOWN_NOTICE).toMatch(/다시 확인해 주세요\.$/);
+    expect(within(elsewhere).getByText(`${formatMessage(SIGNING_UNKNOWN_KEY)} ${answerWhere}`)).toBeTruthy();
+    expect(formatMessage(SIGNING_UNKNOWN_KEY)).toMatch(/다시 확인해 주세요\.$/);
     expect(within(elsewhere).getByTestId('work-detail-permission-recheck')).toHaveTextContent(
       formatMessage('mobile.workPermission.recheck'),
     );
@@ -443,7 +451,7 @@ describe('수리 3회차 L1 — 목록 줄로 들어간 길도 카드 없는 착
     );
     expect(
       within(elsewhere).getByText(
-        `${SIGNING_OFF_NOTICE} ${formatMessage('mobile.workPermission.elsewhereOnHost', {host: '도현 맥북'})}`,
+        `${formatMessage(SIGNING_OFF_KEY)} ${formatMessage('mobile.workPermission.elsewhereOnHost', {host: '도현 맥북'})}`,
       ),
     ).toBeTruthy();
     expect(screen.queryByTestId('work-permission-card')).toBeNull();
@@ -451,5 +459,22 @@ describe('수리 3회차 L1 — 목록 줄로 들어간 길도 카드 없는 착
     // `InteractionManager` 로 미뤄져 뒤 시험의 초점 단정에 섞일 수 있다.)
     expect(screen.queryByTestId('work-detail-permission-gone')).toBeNull();
     await waitFor(() => expect(focus).toHaveBeenCalledWith('work-detail-focus'), SETTLE);
+  });
+});
+
+describe('영어 화면의 작업 세션 (#8126 28번)', () => {
+  it.each(['off', 'required', 'fail'] as const)('서명 설정 %s: 제목 · 진행 · 권한 자리 · 세션 사실이 영어다', async value => {
+    inEnglish = true;
+    signing = value;
+    installFetch();
+    renderLanding();
+    await waitFor(() => expect(screen.getByTestId('work-stop-ask')).toBeTruthy(), SETTLE);
+    // 권한 요청을 읽기 전에는 상태가 「실행 중」이다. 다 읽은 화면을 본다.
+    const settled = value === 'required' ? 'work-permission-card' : 'work-detail-permission-elsewhere';
+    await waitFor(() => expect(screen.getByTestId(settled)).toBeTruthy(), SETTLE);
+    // 이름 셋, 그리고 웹과 함께 쓰는 코어의 상태 · 실행 자리 · 진행 줄 낱말이다. 뒤의 것은 #8355에서 옮긴다.
+    const names = ['배포 스크립트 정리', '김도현', '도현 맥북'];
+    const sharedWords = ['응답 필요', '승인을 요청함', '대기', '데스크탑 앱'];
+    expect(koreanLeft([...names, ...sharedWords])).toEqual([]);
   });
 });

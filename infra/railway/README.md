@@ -25,7 +25,7 @@ moves, update all of them in the same change
 |---|---|---|---|---|
 | **postgres** | `pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c9302…` (compose pin) | image default | `/var/lib/postgresql` | no |
 | **centrifugo** | `centrifugo/centrifugo:v6@sha256:8ba0c944…` (compose pin) | `centrifugo` | — | no — Caddy `/connection/*` |
-| **api** | `ghcr.io/yeomyeonggeori/oort@sha256:…` | `/bin/sh -c '… exec setpriv … momo-rust-entrypoint api'` + pre-deploy | `/var/lib/oort/drive` | no — Caddy `/v1/*`, `/hooks/*`, `/__momo_stub/*`, `/healthz` |
+| **api** | `ghcr.io/yeomyeonggeori/oort@sha256:…` | `/bin/sh -c '… exec setpriv … momo-rust-entrypoint api'` + pre-deploy | `/var/lib/oort/drive` | no — Caddy `/v1/*`, `/hooks/*`, `/__momo_stub/*`, `/join`, `/join/*`, `/healthz` |
 | **relay** | same image | `momo-rust-entrypoint relay` | — | no |
 | **webhook-sender** | same image | `momo-rust-entrypoint webhook-sender` | — | no |
 | **agent-worker** | same image | `momo-rust-entrypoint agent-worker` | — | no |
@@ -173,8 +173,10 @@ compose's default (`${CENTRIFUGO_LOG_LEVEL:-info}`). Paste them decoded, e.g.
 | api | `MOMO_ATTACHMENT_RECLAIM` | (선택, 기본 꺼짐) 로컬 볼륨 첨부 청소(#4443, ADR-0151 증보 2)를 켠다. **정확히 `1`일 때만 지운다**(`true`·`yes`·빈 값은 꺼짐). 꺼진 채로도 틱마다 지울 수 있는 파일 수·바이트를 로그 한 줄로 남긴다. 켜기 전에 `infra/rust/sql/attachment_reclaim_check.sql`로 대조한다(위 Drive 절). 주기 `MOMO_ATTACHMENT_RECLAIM_INTERVAL_MS`(기본 600000, 최소 10000), 틱당 `MOMO_ATTACHMENT_RECLAIM_BATCH`(기본 50, 1..500). `local` 백엔드에서만 도는 api 프로세스의 잡이고 Google Drive는 notifier가 한다 |
 | api | `MOMO_WORK_ITEM_FROM_RUN_ENABLED` | `false` — 사람이 앱에서 에이전트를 부른 일을 업무로 만든다(#8071, ADR-0222 증보 2026-12-22 K7). **정확히 `true`일 때만 켜진다.** 업무 화면이 나간 뒤에 켠다. 꺼진 동안의 일은 나중에 켜도 되짚지 않는다 |
 | api | `MOMO_PROJECTS_ENABLED` | `false` — 프로젝트와 그 업무의 흐름을 연다(#8191, ADR-0236). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 프로젝트의 모든 길이 404다. 프로젝트 화면이 나가고 모든 서버가 새 판이 된 뒤에 켠다. 켠 뒤 앞 판으로 되돌릴 때는 프로젝트로 좁힌 연결을 먼저 모두 끊는다(ADR-0236 D9) |
+| api | `MOMO_JOIN_PAGE_ENABLED` | `false` — 초대 링크(`/join?code=…`)를 누르면 초대 페이지가, 메신저에 붙이면 초대 카드가 나온다(#4253, ADR-0243). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 `/join`이 404라 엣지가 앱 화면을 주고, 앱이 같은 주소를 읽어 초대는 그대로 된다. 켜는 차례: api를 새 판으로 → **caddy 서비스를 다시 배포**(`/join` 줄은 그 이미지 안의 `Caddyfile.railway`에 있다) → `scripts/oort doctor --tier t2`의 `public.join_page`가 「엣지는 준비됐다」고 말하면 `true`로 바꾸고 api를 다시 배포 |
 | api | `MOMO_APP_RUNS` | `false` — 앱이 쓴 횟수와 꺼진 수를 받는다(#8174, ADR-0238). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 두 길이 404다. 읽으려면 이 표에 없는 두 값(`OORT_STATUS_ENABLED=true` · `OORT_STATUS_TOKEN`, 32바이트 이상 무작위)을 api에 따로 넣는다. 읽는 법은 `docs/cicd/07-crash-analytics-spec.md` 4절 |
 | api | `MOMO_OPERATOR_CONTACT_URL` | (선택, 비어 있음) — 신고를 볼 사람이 그 워크스페이스에 없거나 하루가 지나도 안 봤을 때, 신고한 사람에게 보이는 운영자의 문의처(#8175, ADR-0241 D2). `https://…`나 `mailto:…`만 받고 다른 값이면 api가 켜지지 않는다. 비워 두면 앱이 연락처가 없다고 말한다 |
+| api | `MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES` | (선택, 비어 있음) — 적은 워크스페이스(id, 여럿이면 쉼표)의 먼저 지운 글에 지금의 지우기가 하는 일을 한 번 마저 한다(#8175, ADR-0241 D7). 모든 api가 새 판이 된 뒤에 적고, 로그에 `messages deleted earlier are finished`가 나오면 다시 비운다. id가 아닌 것이 섞이면 아무것도 하지 않는다 |
 | api | `MOMO_CHANNEL_ARCHIVE_ENABLED` | `false` — 채널 보관과 복원을 연다(#6457, ADR-0229 D1-8). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 두 길이 404이고, 이미 보관한 채널은 보관된 채로 남는다 |
 | api | `MEMORY_TOPIC_READ_ENABLED` | `false` — 앱에서 팀 기억을 주제로 읽는 길 넷을 연다(#6504, ADR-0196 증보). **정확히 `true`일 때만 켜진다.** 꺼져 있으면 404다 |
 | api | `CENT_API_URL` | `http://centrifugo.railway.internal:8000/api` |

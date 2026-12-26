@@ -108,15 +108,19 @@ pub enum RefreshError {
     /// (symbolic reason only, never secret material). Terminal.
     #[error("model vault closed: {0}")]
     VaultClosed(String),
+    /// ADR-0245 CQ6-3 (#8097): the link could not be read again right before the refresh. Nothing was spent.
+    #[error("provider link could not be read before the refresh: {0}")]
+    VaultUnreadable(String),
 }
 
 impl RefreshError {
-    /// Only "no answer" and 5xx are worth a second attempt. A rejected grant, a
+    /// Only "no answer" — the endpoint's or our database's — and 5xx are worth
+    /// a second attempt. A rejected grant, a
     /// 4xx, and an undecodable body all repeat identically, and each retry
     /// leaves the user waiting through another backoff for the same outcome.
     pub fn is_retryable(&self) -> bool {
         match self {
-            RefreshError::Unreachable(_) => true,
+            RefreshError::Unreachable(_) | RefreshError::VaultUnreadable(_) => true,
             RefreshError::HttpStatus(status) => (500..600).contains(status),
             RefreshError::Rejected(_)
             | RefreshError::InvalidResponse(_)
@@ -138,7 +142,7 @@ impl RefreshError {
 /// the provider's own body, which is JSON at best and quoted the token it
 /// refused at worst; that text belongs in `agent_run.error.reason`, which is
 /// where it now goes, and not on a channel timeline.
-pub fn relogin_message() -> &'static str {
+pub const fn relogin_message() -> &'static str {
     "연결된 계정의 로그인이 만료됐어요. 내 맥에서 다시 로그인한 뒤 AI 화면에서 다시 등록해 주세요."
 }
 

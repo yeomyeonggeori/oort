@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚无已连接的智能体。"
+      "value": "尚无已连接的智能体"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "尚未连接任何订阅。"
+      "value": "尚未连接任何订阅"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1435,7 +1435,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "选择此设备上已安装的字体后，应用将以该字体显示。应用不会下载字体，若此设备上没有该字体，则会回退为系统字体。"
+      "value": "选择此设备上已安装的字体后，应用将以该字体显示。若此设备上没有该字体，则会回退为系统字体。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -3021,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "此工作区尚未创建任何连接。"
+      "value": "此工作区尚未创建任何连接"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "尚未创建任何连接。"
+      "value": "尚未创建任何连接"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3823,7 +3823,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有传出 Webhook。"
+      "value": "还没有传出 Webhook"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -4041,7 +4041,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "未找到可加载的已安装字体。"
+      "value": "未找到可加载的已安装字体"
     }
   ],
   "settings.font.listError": [
@@ -4150,7 +4150,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "没有匹配的字体。"
+      "value": "没有匹配的字体"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4204,7 +4204,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "用于代码块、命令和数字列。默认为系统等宽字体。"
+      "value": "用于代码块、命令、数字列和终端。默认为系统等宽字体，终端默认为 D2Coding。"
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4355,6 +4355,196 @@ export const catalog: MessageCatalog = {
       "value": "当前已开启壁纸，无法使用玻璃背景。关闭壁纸后即可重新开启。"
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "仅限 1 人 · 以管理员身份加入 · 请不要用邮件发送"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "管理员邀请只能供 1 人加入。"
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "只有工作区所有者可以创建管理员邀请。"
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "管理员邀请最长有效 7 天。"
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "7 天内可供 1 人加入。"
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "来自 "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "。限 "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": "，有效期至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 人"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "你收到了一个邀请。"
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "邀请你加入 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "复制邀请"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "邀请最长有效 30 天。"
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "仅限 1 人"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最多 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " 人"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · 有效期至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "这个地址只能在同一台电脑或同一网络中打开。"
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "对方会看到的卡片"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "邀请二维码"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "知道这个二维码的人都可以加入"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4365,6 +4555,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可阅读并在频道中发言。"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "请用手机相机扫描"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "用邮件发送"
     }
   ],
   "settings.macHost.adaptersLabel": [
@@ -4927,7 +5129,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "还没有保存的主题。"
+      "value": "还没有保存的主题"
     }
   ],
   "settings.myTheme.full": [
@@ -5496,6 +5698,18 @@ export const catalog: MessageCatalog = {
       "value": "我的通知规则"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "工作完成"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "你发起的工作运行超过一分钟并完成时通知你。正在查看该工作时不会通知。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5656,6 +5870,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "令牌签发地址"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "关于"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "账号"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理员设置"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "始终会收到的通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "个人资料照片（已变暗）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "个人资料照片"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "关闭设置"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "查看这部手机能否向智能体发送指示以及其指纹。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "打开选择勿扰模式时长的页面。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "已复制连接记录"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "点按以选择暂停通知的时长。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "打开选择暂停通知时长的页面。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "选择表情、简短文字和清除时间。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "主题，"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "选择显示模式、主题和强调色。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "仅应用于此设备。桌面端和网页端的主题需另行选择。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "长按可复制连接记录。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "显示"
     }
   ],
   "settings.quota.description": [
@@ -5907,7 +6245,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "还没有存放任何内容。"
+      "value": "还没有存放任何内容"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6058,13 +6396,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "团队还没有共用的密钥。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "仅所有者和管理员可见。"
+      "value": "团队还没有共用的密钥"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -6939,7 +7271,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "关闭窗格"
+      "value": "结束会话"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "会话正在运行或等待你回复时，会先询问。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6957,13 +7295,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "按编号切换窗格"
+      "value": "按编号切换会话"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "打开窗格列表"
+      "value": "打开会话列表"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6987,13 +7325,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "向下拆分"
+      "value": "上下拆分"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "聊天旁的终端最多拆分为三个：在右侧时上下拆分，在下方时左右拆分。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "向右拆分"
+      "value": "左右拆分"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -7011,7 +7355,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "切换全屏"
+      "value": "放大或还原终端"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -7071,7 +7415,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "应用为浅色时显示浅色，深色时显示深色。"
+      "value": "默认选项。应用为浅色时显示浅色，深色时显示深色。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -7083,13 +7427,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "默认选项。无论应用主题如何，始终使用深色背景。大多数终端提示符和 TUI 都基于深色背景配色。"
+      "value": "无论应用主题如何，始终使用深色背景。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "仅保存在此设备上。窗格边框和标题栏跟随应用主题。"
+      "value": "仅保存在此设备上。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7113,7 +7457,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "无法保存到此设备。重新打开应用后将恢复为深色。"
+      "value": "无法保存到此设备。重新打开应用后将跟随应用主题。"
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -7641,7 +7985,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有已注册的主机。"
+      "value": "还没有已注册的主机"
     }
   ],
   "settings.workHost.hostIdTail": [

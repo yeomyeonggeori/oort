@@ -18,7 +18,7 @@ import {
   teamAiProposalLine,
   TEAM_AI_PROPOSAL_AUTHORITY_KEY,
 } from '@momo/core/features/timeline/teamAi';
-import React, {useImperativeHandle, useRef, useState} from 'react';
+import React, {useContext, useImperativeHandle, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   Pressable,
@@ -53,6 +53,7 @@ import {LinkOnce} from './LinkOnce';
 import type {ApprovalGate, ApprovalReceipt} from './approvalGate';
 import {deadlinePassed} from './approvalGate';
 import {phoneRequestBundle} from './requestLoop';
+import {ApprovalsCheckingContext, DecisionFlightContext, RaisedBubbleContext} from './rowContexts';
 import {copyText} from './copy';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
@@ -109,6 +110,8 @@ export function RequestBundleCard({
     () => ({decide: direction => decision.current?.decide(direction)}),
     [],
   );
+  // 「시키기」 층의 카드는 그 자리에서 한 번에 정해진다(#8126): 값을 접지 않는다.
+  const onLayer = useContext(RaisedBubbleContext);
   const model = phoneRequestBundle(
     formatMessage,
     card,
@@ -119,7 +122,14 @@ export function RequestBundleCard({
     nowMs,
     offline,
     run,
+    onLayer,
   );
+  /** 내가 정할 수 있는지 아직 모른다. 모르는 동안 「관리자의 승인을 기다려요」라고 하지 않는다. */
+  const checking = useContext(ApprovalsCheckingContext) && gate === null && receipt === undefined && offline !== true;
+  const waitingFor = checking && model.waitingFor !== undefined ? formatMessage('common.state.checking') : model.waitingFor;
+  /** 카드는 이미 끝났는데 결정의 답은 아직 오는 중이다. 한 번만 보이는 값이 그 답에 실려 온다. */
+  const receiving =
+    useContext(DecisionFlightContext)?.ids.has(card.approvalId ?? '') === true && receipt === undefined && !(model.canDecide && gate !== null);
   const decideAfterReconnect =
     offline === true &&
     phoneRequestBundle(
@@ -216,7 +226,8 @@ export function RequestBundleCard({
         model.word,
         model.state !== 'approval' ? model.sentence : '',
         ...model.valueChips.map(value => value.labelText),
-        model.waitingFor ?? '',
+        receiving ? '' : waitingFor ?? '',
+        receiving ? formatMessage('timeline.card.receiving') : '',
         receipt?.note ?? '',
         ...(expanded ? details.map(row => `${row.label}: ${row.value}`) : []),
       ]
@@ -247,8 +258,9 @@ export function RequestBundleCard({
           case 'copyLink':
             if (receipt?.secretOnce)
               void copyText(receipt.secretOnce.value).then(ok => {
-                if (ok)
-                  AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
+                if (!ok) return;
+                receipt.onSecretCopied?.();
+                AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
               });
             break;
         }
@@ -342,15 +354,22 @@ export function RequestBundleCard({
                 ? roleRequiredCopy(card.action.requiredRole, formatMessage)
                 : null
             }
+            // 서버가 줄여 보낸 값은 층에서도 다 보여 줄 수 없다. 그때만 인박스처럼 한 번 더 묻는다.
+            confirmBeforeCommit={onLayer && model.moreValues > 0}
             onSettled={outcome => onSettled?.(gate.approvalId, outcome)}
             testIDPrefix={`card-approval-${gate.approvalId}`}
           />
         )
-      ) : model.state === 'approval' ? (
+      ) : model.state === 'approval' && !receiving ? (
         <Sentence style={styles.meta} testID="request-bundle-waiting">
           {decideAfterReconnect
             ? blockedLine ?? formatMessage('chat.request.reconnectDecision')
-            : model.waitingFor}
+            : waitingFor}
+        </Sentence>
+      ) : null}
+      {receiving ? (
+        <Sentence style={styles.meta} testID="request-bundle-receiving">
+          {formatMessage('timeline.card.receiving')}
         </Sentence>
       ) : null}
       {receipt !== undefined ? (
@@ -359,7 +378,7 @@ export function RequestBundleCard({
         </Sentence>
       ) : null}
       {receipt?.secretOnce !== undefined ? (
-        <LinkOnce secret={receipt.secretOnce} />
+        <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
       ) : null}
       {resultTarget && card.channelId && onOpenMessage ? (
         <Pressable

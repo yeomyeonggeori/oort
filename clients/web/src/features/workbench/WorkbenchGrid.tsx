@@ -152,11 +152,6 @@ export interface WorkbenchGridProps {
    */
   notice?: string | null;
   /**
-   * 자리가 좁아 한 칸만 보일 때(cramped) 격자 문장 뒤에 붙일 호스트의 길(예: 도크의
-   * 「⌃⇧` 전체 화면」). macOS 키캡으로 적는다.
-   */
-  crampedHelp?: string;
-  /**
    * 호스트의 오래 가는 알림(도는 칸의 저장 실패 등). 좁은 자리 안내보다 뒤다:
    * 칸이 왜 사라졌는지가 먼저 읽혀야 한다. `notice`는 방금 한 일에 대한 답이라
    * 좁은 자리 안내보다 앞이다.
@@ -178,9 +173,8 @@ const STORAGE_COPY =
 
 const IDLE_HINT = "⌘D 오른쪽으로 분할 · ⌘⇧D 아래로 분할 · ⌘⌥화살표 칸 이동 · ⌘] 다음 칸 · ⌘⇧↵ 최대화";
 
-function crampedHint(index: number, hidden: number, help: string | undefined): string {
-  const ways = ["⌘] 다음 칸", ...(help ? [help] : []), "칸 닫기"].join(" · ");
-  return `자리가 좁아 ${index}번 칸만 보여요(칸 ${hidden}개 가려짐). ${ways}`;
+function crampedHint(index: number, hidden: number): string {
+  return `자리가 좁아 ${index}번 칸만 보여요(칸 ${hidden}개 가려짐). ⌘] 다음 칸 · 칸 닫기`;
 }
 
 
@@ -252,7 +246,6 @@ export function WorkbenchGrid({
   onCloseLastPane,
   onRequestClose,
   notice: hostNotice = null,
-  crampedHelp,
   lingeringNotice = null,
   label = "작업 공간 격자",
   className,
@@ -362,7 +355,7 @@ export function WorkbenchGrid({
   const ids = paneIds(layout.root);
   const single = layout.root.kind === "pane";
   const crampedCopy = cramped
-    ? modLabel(platform, crampedHint(ids.indexOf(shown.focused) + 1, ids.length - 1, crampedHelp))
+    ? modLabel(platform, crampedHint(ids.indexOf(shown.focused) + 1, ids.length - 1))
     : null;
   // 순서: 방금 한 일에 대한 답(격자·호스트) > 좁은 자리 안내 > 오래 가는 알림 > 저장 실패.
   const message =

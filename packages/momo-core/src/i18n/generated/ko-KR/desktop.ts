@@ -171,6 +171,479 @@ export const catalog: MessageCatalog = {
       "value": "세션 찾기"
     }
   ],
+  "desktop.terminal.agentSession": [
+    {
+      "type": 0,
+      "value": "에이전트 세션"
+    }
+  ],
+  "desktop.terminal.askBody": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」의 일이 멈추고, 이 화면도 지워져요."
+    }
+  ],
+  "desktop.terminal.askSavedBody": [
+    {
+      "type": 0,
+      "value": "앱을 다시 열기 전의 화면이 이 기기에 남아 있어요. 끝내면 그 화면도 지워져요."
+    }
+  ],
+  "desktop.terminal.askSavedTitle": [
+    {
+      "type": 0,
+      "value": "이 세션을 끝낼까요?"
+    }
+  ],
+  "desktop.terminal.askTitle": [
+    {
+      "type": 0,
+      "value": "실행 중인 세션을 끝낼까요?"
+    }
+  ],
+  "desktop.terminal.beside": [
+    {
+      "type": 0,
+      "value": "나란히 보기"
+    }
+  ],
+  "desktop.terminal.besideNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 나란히 보기"
+    }
+  ],
+  "desktop.terminal.closeNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 닫기"
+    }
+  ],
+  "desktop.terminal.closeTab": [
+    {
+      "type": 0,
+      "value": "탭 닫기"
+    }
+  ],
+  "desktop.terminal.end": [
+    {
+      "type": 0,
+      "value": "끝내기"
+    }
+  ],
+  "desktop.terminal.ended": [
+    {
+      "type": 0,
+      "value": "프로세스가 끝났어요."
+    }
+  ],
+  "desktop.terminal.endNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 끝내기"
+    }
+  ],
+  "desktop.terminal.endSession": [
+    {
+      "type": 0,
+      "value": "세션 끝내기"
+    }
+  ],
+  "desktop.terminal.grow": [
+    {
+      "type": 0,
+      "value": "키우기"
+    }
+  ],
+  "desktop.terminal.hide": [
+    {
+      "type": 0,
+      "value": "숨기기"
+    }
+  ],
+  "desktop.terminal.moveBottom": [
+    {
+      "type": 0,
+      "value": "아래로 옮기기"
+    }
+  ],
+  "desktop.terminal.moveRight": [
+    {
+      "type": 0,
+      "value": "오른쪽으로 옮기기"
+    }
+  ],
+  "desktop.terminal.moving": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.newSession": [
+    {
+      "type": 0,
+      "value": "새 세션"
+    }
+  ],
+  "desktop.terminal.newShell": [
+    {
+      "type": 0,
+      "value": "새 셸 시작"
+    }
+  ],
+  "desktop.terminal.noWaiting": [
+    {
+      "type": 0,
+      "value": "응답이 필요한 세션이 없어요."
+    }
+  ],
+  "desktop.terminal.open": [
+    {
+      "type": 0,
+      "value": "터미널 열기"
+    }
+  ],
+  "desktop.terminal.openFailed": [
+    {
+      "type": 0,
+      "value": "터미널을 열지 못했어요."
+    }
+  ],
+  "desktop.terminal.paneHint": [
+    {
+      "type": 0,
+      "value": "입력은 이 터미널로 가요. ⌃` 숨기기, ⌘] 다음 칸."
+    }
+  ],
+  "desktop.terminal.paneLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 터미널"
+    }
+  ],
+  "desktop.terminal.pill": [
+    {
+      "type": 0,
+      "value": "내 터미널"
+    }
+  ],
+  "desktop.terminal.pillRunning": [
+    {
+      "type": 0,
+      "value": "실행 중 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.reopen": [
+    {
+      "type": 0,
+      "value": "다시 열기"
+    }
+  ],
+  "desktop.terminal.reported": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 알린 상태예요"
+    }
+  ],
+  "desktop.terminal.resizeHeight": [
+    {
+      "type": 0,
+      "value": "터미널 높이 조절"
+    }
+  ],
+  "desktop.terminal.resizePanes": [
+    {
+      "type": 0,
+      "value": "나눈 칸 크기 조절"
+    }
+  ],
+  "desktop.terminal.resizeWidth": [
+    {
+      "type": 0,
+      "value": "터미널 폭 조절"
+    }
+  ],
+  "desktop.terminal.restartNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 다시 시작"
+    }
+  ],
+  "desktop.terminal.sessionLimit": [
+    {
+      "type": 0,
+      "value": "세션은 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개까지 열 수 있어요. 하나를 끝낸 뒤 열어 주세요."
+    }
+  ],
+  "desktop.terminal.sessionList": [
+    {
+      "type": 0,
+      "value": "세션 목록"
+    }
+  ],
+  "desktop.terminal.sessions": [
+    {
+      "type": 0,
+      "value": "세션"
+    }
+  ],
+  "desktop.terminal.settings": [
+    {
+      "type": 0,
+      "value": "터미널 설정"
+    }
+  ],
+  "desktop.terminal.shell": [
+    {
+      "type": 0,
+      "value": "셸"
+    }
+  ],
+  "desktop.terminal.shrink": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "desktop.terminal.splitColumn": [
+    {
+      "type": 0,
+      "value": "위아래로 나누기"
+    }
+  ],
+  "desktop.terminal.splitLimit": [
+    {
+      "type": 0,
+      "value": "셋까지 나눌 수 있어요. 나눈 칸을 하나 뺀 뒤 나눠 주세요."
+    }
+  ],
+  "desktop.terminal.splitRow": [
+    {
+      "type": 0,
+      "value": "좌우로 나누기"
+    }
+  ],
+  "desktop.terminal.startAt": [
+    {
+      "type": 0,
+      "value": "시작 위치"
+    }
+  ],
+  "desktop.terminal.startDefaultLogin": [
+    {
+      "type": 0,
+      "value": "이 맥 기본 로그인"
+    }
+  ],
+  "desktop.terminal.startGone": [
+    {
+      "type": 0,
+      "value": "고른 폴더를 찾을 수 없어서 홈에서 시작해요."
+    }
+  ],
+  "desktop.terminal.startHome": [
+    {
+      "type": 0,
+      "value": "홈에서 시작"
+    }
+  ],
+  "desktop.terminal.startPick": [
+    {
+      "type": 0,
+      "value": "폴더 고르기…"
+    }
+  ],
+  "desktop.terminal.startWorktree": [
+    {
+      "type": 0,
+      "value": "새 worktree에서 격리"
+    }
+  ],
+  "desktop.terminal.startWorktreeEmpty": [
+    {
+      "type": 0,
+      "value": "아직 커밋이 없어서 쓸 수 없어요"
+    }
+  ],
+  "desktop.terminal.startWorktreeHome": [
+    {
+      "type": 0,
+      "value": "홈에서는 쓸 수 없어요"
+    }
+  ],
+  "desktop.terminal.startWorktreeOff": [
+    {
+      "type": 0,
+      "value": "git 저장소를 고르면 켤 수 있어요"
+    }
+  ],
+  "desktop.terminal.stateDone": [
+    {
+      "type": 0,
+      "value": "끝남"
+    }
+  ],
+  "desktop.terminal.stateFailed": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "desktop.terminal.stateIdle": [
+    {
+      "type": 0,
+      "value": "대기"
+    }
+  ],
+  "desktop.terminal.stateReview": [
+    {
+      "type": 0,
+      "value": "검토 대기"
+    }
+  ],
+  "desktop.terminal.stateRunning": [
+    {
+      "type": 0,
+      "value": "실행 중"
+    }
+  ],
+  "desktop.terminal.stateStopped": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "desktop.terminal.stateWaiting": [
+    {
+      "type": 0,
+      "value": "응답 필요"
+    }
+  ],
+  "desktop.terminal.storageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 지금은 쓸 수 있지만, 앱을 다시 열면 처음 모습으로 돌아가요."
+    }
+  ],
+  "desktop.terminal.takeOut": [
+    {
+      "type": 0,
+      "value": "나누기에서 빼기"
+    }
+  ],
+  "desktop.terminal.title": [
+    {
+      "type": 0,
+      "value": "터미널"
+    }
+  ],
+  "desktop.terminal.tooSmall": [
+    {
+      "type": 0,
+      "value": "자리가 좁아 더 나눌 수 없어요. 터미널을 키우거나 나눈 칸을 하나 빼 주세요."
+    }
+  ],
+  "desktop.terminal.viewFailed": [
+    {
+      "type": 0,
+      "value": "터미널 화면을 불러오지 못했어요. 앱을 다시 열어 주세요."
+    }
+  ],
+  "desktop.terminal.waitsAnswer": [
+    {
+      "type": 0,
+      "value": "답을 기다려요"
+    }
+  ],
+  "desktop.terminal.waitsInput": [
+    {
+      "type": 0,
+      "value": "입력을 기다려요"
+    }
+  ],
+  "desktop.terminal.waitsPermission": [
+    {
+      "type": 0,
+      "value": "실행 허락을 기다려요"
+    }
+  ],
   "desktop.terminalDock.close": [
     {
       "type": 0,

@@ -233,7 +233,7 @@ export const catalog: MessageCatalog = {
   "emoji.picker.teamEmpty": [
     {
       "type": 0,
-      "value": "Your team doesn't have any emoji yet."
+      "value": "Your team doesn't have any emoji yet"
     }
   ],
   "emoji.picker.teamTab": [

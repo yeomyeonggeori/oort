@@ -18,6 +18,20 @@ export const catalog: MessageCatalog = {
       "value": "無法更換，請重新選擇。"
     }
   ],
+  "quickAsk.agent.saveFailed": [
+    {
+      "type": 0,
+      "value": "無法儲存選擇，這次仍會交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -26,6 +40,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.bar.answer": [
+    {
+      "type": 0,
+      "value": "新回覆"
+    }
+  ],
+  "quickAsk.bar.doing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "doing"
     }
   ],
   "quickAsk.box.followUp": [
@@ -58,6 +92,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 的對話"
+    }
+  ],
+  "quickAsk.cut.awaitingNamedOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 核准此對話後，才能送達 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "quickAsk.cut.awaitingOwner": [
+    {
+      "type": 0,
+      "value": "擁有者核准此對話後，才能送達 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "quickAsk.cut.closed": [
+    {
+      "type": 0,
+      "value": "此對話不會送達 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "quickAsk.cut.connection": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的連線已中斷，無法回覆。"
+    }
+  ],
+  "quickAsk.cut.off": [
+    {
+      "type": 0,
+      "value": "此伺服器目前無法送達 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "。"
     }
   ],
   "quickAsk.door.ask": [
@@ -180,6 +284,12 @@ export const catalog: MessageCatalog = {
       "value": "工作流程"
     }
   ],
+  "quickAsk.past.label": [
+    {
+      "type": 0,
+      "value": "之前交辦的事"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -214,6 +324,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "設定可交辦的代理"
+    }
+  ],
+  "quickAsk.rest.now": [
+    {
+      "type": 0,
+      "value": "現在無法交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.rest.pausedAdmin": [
@@ -276,6 +396,27 @@ export const catalog: MessageCatalog = {
       "value": "摘要對話"
     }
   ],
+  "quickAsk.turn.ahead": [
+    {
+      "type": 0,
+      "value": "前面還有 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 項"
+    }
+  ],
+  "quickAsk.turn.ended": [
+    {
+      "type": 0,
+      "value": "已結束，沒有回覆"
+    }
+  ],
   "quickAsk.turn.label": [
     {
       "type": 0,
@@ -290,16 +431,46 @@ export const catalog: MessageCatalog = {
       "value": " 的事"
     }
   ],
+  "quickAsk.turn.silent": [
+    {
+      "type": 0,
+      "value": "還沒有回覆"
+    }
+  ],
   "quickAsk.turn.slow": [
     {
       "type": 0,
       "value": "仍在回覆。關閉後，回覆會留在對話中。"
     }
   ],
+  "quickAsk.turn.taken": [
+    {
+      "type": 0,
+      "value": "已收到"
+    }
+  ],
   "quickAsk.turn.waiting": [
     {
       "type": 0,
       "value": "正在回覆"
+    }
+  ],
+  "quickAsk.who.asleep": [
+    {
+      "type": 0,
+      "value": "沒有可用的 AI"
+    }
+  ],
+  "quickAsk.who.paused": [
+    {
+      "type": 0,
+      "value": "已暫停"
+    }
+  ],
+  "quickAsk.who.unavailable": [
+    {
+      "type": 0,
+      "value": "現在無法使用"
     }
   ]
 };

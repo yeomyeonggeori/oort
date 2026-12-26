@@ -114,6 +114,13 @@ export interface OpenLiveActivityRun {
   token: number;
 }
 
+export interface ConversationAnchor {
+  messageId: string;
+  seq?: number | null;
+  /** `renotify` = 받은편지함의 「다시 알림」. `answer` = 업무 줄의 「답 보기」: 스레드 답이면 그 스레드까지 연다(#8126). */
+  origin?: 'renotify' | 'answer';
+}
+
 export interface OpenConversation {
   channelId: string;
   /** Already disambiguated by `@momo/core/features/workspace/directory`. */
@@ -123,7 +130,7 @@ export interface OpenConversation {
    * a search result. Both halves travel: the id finds the row, and the seq is
    * what lets a miss be *explained* instead of swallowed (B12 R2 High-3).
    */
-  anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'};
+  anchor?: ConversationAnchor;
   /**
    * 알림 본문을 눌러 열렸을 때만 선다 — 어디에 착지할지 (#2569).
    *

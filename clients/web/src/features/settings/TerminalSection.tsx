@@ -3,6 +3,7 @@ import {
   keyPlatformOf,
   type KeyPlatform,
 } from "@momo/core/features/workbench/keymap";
+import { useEffect } from "react";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { isDesktop } from "@/lib/tauri";
 import {
@@ -25,7 +26,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 //
 // 바꾸는 자리는 없다(보기만). 다시 매핑은 이 이슈 밖이다.
 //
-// 터미널 색(#2849)은 데스크탑에서만 고른다. 기본은 어둡게이고, 저장 버튼 없이
+// 터미널 색(#2849)은 데스크탑에서만 고른다. 기본은 앱 테마 따르기이고(#8091), 저장 버튼 없이
 // 누르는 즉시 열려 있는 칸이 바뀐다(설정 › 테마와 같은 이유).
 
 const TERMINAL_THEME_DETAIL_KEYS: Record<TerminalThemeChoice, PlainMessageKey> = {
@@ -38,9 +39,9 @@ export function TerminalThemeChoiceGroup() {
   const formatMessage = useFormatMessage();
   const { theme, storageFailed } = useTerminalTheme();
   const options: SegmentOption<TerminalThemeChoice>[] = [
-    { value: "dark", label: formatMessage("settings.terminal.themeDark") },
     { value: "app", label: formatMessage("settings.terminal.themeApp") },
     { value: "light", label: formatMessage("settings.terminal.themeLight") },
+    { value: "dark", label: formatMessage("settings.terminal.themeDark") },
   ];
   const themeLabel = formatMessage("settings.terminal.themeLabel");
   return (
@@ -96,6 +97,11 @@ export function TerminalSection({
   const description = formatMessage(
     desktop ? "settings.terminal.shortcutsDescDesktop" : "settings.terminal.shortcutsDescWeb"
   );
+  // 「찾거나 시키기」의 「터미널 설정」(`?section=terminal`)으로 왔으면 단축키 목록 아래에 있는 이 구획을 바로 보인다.
+  useEffect(() => {
+    if (!/[?&]section=terminal\b/.test(window.location.href)) return;
+    document.querySelector('[data-testid="terminal-theme-section"]')?.scrollIntoView?.({ block: "start" });
+  }, []);
   return (
     <>
       {desktop ? (

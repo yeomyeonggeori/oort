@@ -748,6 +748,9 @@ pub async fn work_session_scope_in_tx(
 ///
 /// `Ok(None)` means the row was not in `('running','idle')` — someone else moved
 /// it first, which Swift answers with 409 rather than a silent no-op.
+///
+/// If the message the work was called from is deleted, the session comes back with the fixed name
+/// ([`crate::session_name`]): the caller tells the room from this row.
 pub async fn end_work_session_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -773,7 +776,13 @@ pub async fn end_work_session_in_tx(
         .bind(exit_code)
         .fetch_optional(&mut *conn)
         .await?;
-    row.as_ref().map(decode_detail).transpose()
+    let Some(mut ended) = row.as_ref().map(decode_detail).transpose()? else {
+        return Ok(None);
+    };
+    if crate::session_name::forget_name_at_the_end_in_tx(conn, workspace_id, session_id).await? {
+        ended.label = crate::session_name::NAME_PLACEHOLDER.to_string();
+    }
+    Ok(Some(ended))
 }
 
 /// Host-signed idle/running write (`WorkSessionRoutes.transitionToolLifecycle`
@@ -1170,19 +1179,23 @@ pub async fn mark_work_session_resumed_in_tx(
 /// session row; leaving them stale would make a re-rendered history show a
 /// finished session as still running. This is the **only** `message` write in
 /// this crate and it touches exactly the one row the session already owns
-/// (`work_session.root_message_id`), never the message body, seq or author.
+/// (`work_session.root_message_id`), never the message body, seq or author. A card that was deleted
+/// stays as it is (ADR-0241 D7).
 pub async fn update_session_card_props_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     root_message_id: Uuid,
     props_json: &str,
 ) -> Result<(), T3Error> {
-    sqlx::query("UPDATE message SET props = $3::jsonb WHERE workspace_id = $1 AND id = $2")
-        .bind(workspace_id)
-        .bind(root_message_id)
-        .bind(props_json)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE message SET props = $3::jsonb \
+          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(root_message_id)
+    .bind(props_json)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

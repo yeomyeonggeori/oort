@@ -2029,13 +2029,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "In the Mac app, open Settings › Devices › Link phone to create a QR code, then fit it inside the frame."
+      "value": "Fit an invite QR code, or one from Settings › Devices › Link phone in the Mac app, inside the frame."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "Scan the Mac app QR code"
+      "value": "Scan QR code"
     }
   ],
   "auth.deviceLink.retryLabel": [
@@ -2140,6 +2140,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The setup link is incomplete. Copy and paste the full address shown after installation."
+    }
+  ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "The invite link is incomplete. Copy and paste the full address you received."
     }
   ],
   "auth.entry.invalidAddress": [
@@ -2330,6 +2336,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This invite code isn't valid. Ask the person who invited you to check the link again."
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "This invite can’t be used right now."
     }
   ],
   "auth.join.notPermitted": [

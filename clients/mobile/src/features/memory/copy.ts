@@ -18,7 +18,7 @@ export const MISSED_ERROR = '요약을 불러오지 못했어요.';
 export const MISSED_RETRY = '다시 시도';
 export const MISSED_NOT_SUMMARIZED =
   '아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요.';
-export const MISSED_EMPTY = '요약할 만큼 쌓인 대화가 아직 없어요.';
+export const MISSED_EMPTY = '요약할 만큼 쌓인 대화가 아직 없어요';
 export const MISSED_PARTIAL = '가장 최근 대화는 아직 요약하지 못했어요.';
 const EVIDENCE_LABEL = '근거';
 
@@ -77,25 +77,6 @@ export const WITHHELD_EXPLAIN =
 export function digestSourceLine(sourceCount: number): string {
   return `대화 ${sourceCount}개를 요약했어요`;
 }
-
-// ---- 개인 일시정지 (프로필 시트) ---------------------------------------------
-
-export const MEMORY_SECTION = '기억';
-export const MEMORY_PAUSE_LABEL = '내 기억 일시정지';
-export const MEMORY_PAUSE_DETAIL_OFF =
-  '켜 두면 새 기억을 모으지도, 에이전트 답에 싣지도 않아요. 이미 있는 기억은 지우지 않고 그대로 둬요.';
-export const MEMORY_PAUSE_DETAIL_ON =
-  '지금 멈춰 있어요. 끄면 다시 요약하고 답에 실어요.';
-export const MEMORY_PAUSE_WORKSPACE_OFF =
-  '지금은 팀 설정에서 기억이 꺼져 있어요.';
-export const MEMORY_PAUSE_LOAD_FAILED = '기억 설정을 불러오지 못했어요.';
-export const MEMORY_PAUSE_SAVE_FAILED =
-  '바꾸지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
-export const MEMORY_PAUSE_RETRY = '다시 불러오기';
-export const MEMORY_ADMIN_ROW = '팀·채널 기억 설정';
-export const MEMORY_ADMIN_DETAIL =
-  '팀 전체 스위치와 채널별 제외는 데스크탑에서 바꿀 수 있어요.';
-export const MEMORY_PAUSE_CHECKING = '기억 설정을 확인하고 있어요.';
 
 // ---- 「기억해 둘게요」 제안 카드 (#3171, plan.md §5 V3 / ADR-0196 D4·D9) ------------
 //

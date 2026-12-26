@@ -83,11 +83,12 @@
   white-space: nowrap;
 }
 
-/* ── 프로젝트 줄 ── 열은 표 전체의 것이다. 수의 열은 머리의 낱말만큼 넓어져 긴 언어에서도 머리끼리 붙지 않는다. */
+/* ── 프로젝트 줄 ── 열은 표 전체의 것이다. 수의 열은 머리의 낱말만큼 넓어져 긴 언어에서도 머리끼리 붙지 않는다. 칸 사이는 16이다: 8이면 「막힘」과
+ * 「하고 있음」이 한 낱말처럼 읽힌다(#8126). */
 .project-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) repeat(2, minmax(58px, auto)) minmax(134px, auto);
-  column-gap: var(--spacing-3);
+  column-gap: var(--spacing-4);
 }
 .project-row {
   position: relative;
@@ -170,7 +171,7 @@
     align-content: start;
     min-inline-size: 0;
   }
-  & .progress-bar {
+  & .work-progress-bar {
     inline-size: 100%;
   }
 }
@@ -219,7 +220,6 @@
 @container work-home (width < 860px) {
   .project-rows {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) repeat(2, minmax(54px, auto)) minmax(122px, auto);
-    column-gap: var(--spacing-2);
   }
   .project-rows[data-flows] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) repeat(3, minmax(44px, auto)) minmax(122px, auto);
@@ -753,11 +753,17 @@
   color: var(--danger);
   font-size: var(--text-meta);
 }
+/* 나란히 서면 에이전트가 왼쪽이고, 한 줄로 쌓이면 단계와 사람이 먼저다. DOM의 차례도 화면이 그대로 맞춘다(`ProjectTeam`, #8126). 폭이 막 바뀐 한
+ * 그림 동안은 `order`가 보이는 차례를 지킨다. */
+.project-team[data-stacked] > .project-team-right {
+  order: 1;
+}
 @container project-team (width < 760px) {
   .project-team {
     grid-template-columns: minmax(0, 1fr);
   }
-  .project-team-right {
+  .project-team > .project-team-right,
+  .project-team[data-stacked] > .project-team-right {
     order: -1;
   }
 }
@@ -1042,11 +1048,17 @@
     margin-block: -4px;
     margin-inline-start: auto;
   }
+  /* 코메토가 쥐면 큰 코메토가 앞에 서고 말은 그 옆 가운데다(#8097, 확정 시안의 업무 카드). */
+  &[data-cometto] {
+    align-items: center;
+    gap: 14px;
+    padding: var(--spacing-3) 16px var(--spacing-3) var(--spacing-3);
+  }
   /* 도구가 남긴 줄은 상태 줄 아래 한 단이다. 줄이 있는 상자만 접힌다. */
   &:has(> .work-report) {
     flex-wrap: wrap;
     row-gap: 10px;
-    & > span {
+    & > span:not(.cometto-spot) {
       flex: 1;
       min-inline-size: 0;
     }
@@ -1363,7 +1375,7 @@
   }
 }
 
-/* ── 결정 대기 ── */
+/* ── 처리할 일 ── */
 /* 열은 표 전체의 것이다. 까닭이나 긴 말이 단추 옆에 서도 줄마다 이름표의 자리가 어긋나지 않는다. 양 끝 열은 줄의 안여백(16)만큼 넓다. */
 .work-asks {
   display: grid;
@@ -1502,7 +1514,7 @@
   }
 }
 
-/* 인박스의 「결정 대기」. 목록 칸(352px)은 늘 좁은 꼴이다. */
+/* 인박스의 「처리할 일」. 목록 칸(352px)은 늘 좁은 꼴이다. */
 .inbox-asks {
   container: work-home / inline-size;
   .work-return {
@@ -1554,6 +1566,27 @@
     flex: none;
     inline-size: 14px;
     block-size: 14px;
+  }
+}
+/* 할 말을 다 한 줄이 접히며 빠진다(#8126). 높이는 `useFoldAway`가 재어 건넨다. 줄임 모션이면 --motion-fast가 0이라 바로 접힌다. */
+.fold-away {
+  overflow: hidden;
+  pointer-events: none;
+  animation: motion-fold-away var(--motion-fast) var(--motion-ease-standard) both;
+  & :is(button, a, input) {
+    pointer-events: none;
+  }
+}
+@keyframes motion-fold-away {
+  from {
+    block-size: var(--fold-from);
+  }
+  to {
+    block-size: 0;
+    min-block-size: 0;
+    padding-block: 0;
+    border-block-width: 0;
+    opacity: 0;
   }
 }
 @container work-home (width < 600px) {

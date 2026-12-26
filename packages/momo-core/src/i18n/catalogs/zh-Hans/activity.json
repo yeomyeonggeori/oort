@@ -1,1 +1,5 @@
-{}
+{
+  "activity.workJobs.answeredInChannel": "已在频道中回复",
+  "activity.workJobs.answeredInDm": "已在对话中回复",
+  "activity.workJobs.openAnswer": "查看回复"
+}

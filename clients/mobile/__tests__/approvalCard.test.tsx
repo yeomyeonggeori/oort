@@ -9,7 +9,7 @@ import React from 'react';
 import {StyleSheet} from 'react-native';
 
 import {LOGIN_HANDOFF_KIND} from '@momo/core/features/timeline/loginHandoffCard';
-import {OortLoader} from '../src/design/brand/OortLoader';
+import {ComettoMini} from '../src/design/brand/ComettoMini';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {
@@ -816,7 +816,7 @@ describe('M-3 — 승인 카드 세 문장의 격', () => {
       />,
     );
     const banner = headerView.getByTestId('connection-banner');
-    expect(within(banner).UNSAFE_getByType(OortLoader).props.still).toBe(false);
+    expect(within(banner).UNSAFE_getByType(ComettoMini).props.still).toBe(false);
     const headerLine = StyleSheet.flatten(
       within(banner).getByText('연결 중…').props.style,
     ) as {color?: string};

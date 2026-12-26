@@ -30,7 +30,7 @@
   "search.find.retry": "重試",
   "search.find.reservedKey": "無法設定。這是「在對話中尋找」的按鍵。",
   "search.palette.messages": "訊息",
-  "search.palette.noMessages": "找不到訊息。",
+  "search.palette.noMessages": "找不到訊息",
   "search.palette.viewAll": "檢視全部結果",
   "search.palette.conversation": "對話"
 }

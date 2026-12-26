@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無已連線的代理程式。"
+      "value": "尚無已連線的代理程式"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "尚未連接任何訂閱。"
+      "value": "尚未連接任何訂閱"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1435,7 +1435,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "選擇此裝置已安裝的字型後，應用程式會以該字型顯示。應用程式不會下載字型，若此裝置沒有該字型，則會改用系統字型。"
+      "value": "選擇此裝置已安裝的字型後，應用程式會以該字型顯示。若此裝置沒有該字型，則會改用系統字型。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -3021,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "此工作區尚未建立任何連線。"
+      "value": "此工作區尚未建立任何連線"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "尚未建立任何連線。"
+      "value": "尚未建立任何連線"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3823,7 +3823,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無傳出 Webhook。"
+      "value": "尚無傳出 Webhook"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -4041,7 +4041,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "找不到可載入的已安裝字體。"
+      "value": "找不到可載入的已安裝字體"
     }
   ],
   "settings.font.listError": [
@@ -4150,7 +4150,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "沒有相符的字體。"
+      "value": "沒有相符的字體"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4204,7 +4204,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "用於程式碼區塊、指令與數字欄。預設為系統等寬字型。"
+      "value": "用於程式碼區塊、指令、數字欄與終端機。預設為系統等寬字型，終端機預設為 D2Coding。"
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4355,6 +4355,196 @@ export const catalog: MessageCatalog = {
       "value": "已開啟背景圖片，無法使用玻璃背景。關閉背景圖片後即可重新開啟。"
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "僅限 1 人 · 以管理員身分加入 · 請不要用電子郵件傳送"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "管理員邀請只能供 1 人加入。"
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "只有工作區擁有者可以建立管理員邀請。"
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "管理員邀請最長有效 7 天。"
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "7 天內可供 1 人加入。"
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "來自 "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "。限 "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": "，有效至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 人"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "你收到了一個邀請。"
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "邀請你加入 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "複製邀請"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "已複製"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "邀請最長有效 30 天。"
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "僅限 1 人"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最多 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " 人"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · 有效至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "這個網址只能在同一台電腦或同一個網路中開啟。"
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "對方會看到的卡片"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "邀請 QR 碼"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "知道這個 QR 碼的人都可以加入"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4365,6 +4555,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可閱讀並在頻道中發言。"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "請用手機相機掃描"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "用電子郵件傳送"
     }
   ],
   "settings.macHost.adaptersLabel": [
@@ -4927,7 +5129,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "還沒有儲存的主題。"
+      "value": "還沒有儲存的主題"
     }
   ],
   "settings.myTheme.full": [
@@ -5496,6 +5698,18 @@ export const catalog: MessageCatalog = {
       "value": "我的通知規則"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "工作完成"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "你發起的工作執行超過一分鐘並完成時通知你。正在查看該工作時不會通知。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5656,6 +5870,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "權杖核發位址"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "關於"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "帳號"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理員設定"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "一律會收到的通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "個人資料照片（已變暗）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "個人資料照片"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "關閉設定"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "連線"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "查看這支手機能否向代理程式傳送指示以及其指紋。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "打開選擇勿擾模式時長的頁面。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "已複製連線紀錄"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "點按以選擇暫停通知的時長。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "打開選擇暫停通知時長的頁面。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "選擇表情符號、簡短文字和清除時間。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "主題，"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "選擇顯示模式、主題和強調色。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "僅套用於此裝置。桌面版和網頁版的主題需另行選擇。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "長按可複製連線紀錄。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "顯示"
     }
   ],
   "settings.quota.description": [
@@ -5907,7 +6245,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "還沒有存放任何內容。"
+      "value": "還沒有存放任何內容"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6058,13 +6396,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "團隊還沒有共用的金鑰。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "僅擁有者和管理員可見。"
+      "value": "團隊還沒有共用的金鑰"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -6939,7 +7271,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "關閉窗格"
+      "value": "結束工作階段"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "工作階段執行中或等待你回應時，會先詢問。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6957,13 +7295,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "依編號切換窗格"
+      "value": "依編號切換工作階段"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "開啟窗格清單"
+      "value": "開啟工作階段清單"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6987,13 +7325,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "向下分割"
+      "value": "上下分割"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "聊天旁的終端機最多分割為三個：在右側時上下分割，在下方時左右分割。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "向右分割"
+      "value": "左右分割"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -7011,7 +7355,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "切換全螢幕"
+      "value": "放大或還原終端機"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -7071,7 +7415,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "應用程式為淺色時顯示淺色，深色時顯示深色。"
+      "value": "預設選項。應用程式為淺色時顯示淺色，深色時顯示深色。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -7083,13 +7427,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "預設選項。不論應用程式主題為何，一律使用深色背景。大多數 Shell 提示字元與 TUI 皆以深色背景為前提配色。"
+      "value": "不論應用程式主題為何，一律使用深色背景。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "只會儲存在這部裝置上。窗格邊框與標題列會跟隨應用程式主題。"
+      "value": "只會儲存在這部裝置上。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7113,7 +7457,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "無法儲存到這部裝置。重新開啟應用程式後會恢復為深色。"
+      "value": "無法儲存到這部裝置。重新開啟應用程式後會跟隨應用程式主題。"
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -7641,7 +7985,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "還沒有已註冊的主機。"
+      "value": "還沒有已註冊的主機"
     }
   ],
   "settings.workHost.hostIdTail": [

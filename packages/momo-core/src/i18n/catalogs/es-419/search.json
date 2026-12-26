@@ -30,7 +30,7 @@
   "search.find.retry": "Reintentar",
   "search.find.reservedKey": "No se puede asignar. Esta tecla abre Buscar en la conversación.",
   "search.palette.messages": "Mensajes",
-  "search.palette.noMessages": "No se encontraron mensajes.",
+  "search.palette.noMessages": "No se encontraron mensajes",
   "search.palette.viewAll": "Ver todos los resultados",
   "search.palette.conversation": "Conversación"
 }

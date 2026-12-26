@@ -822,7 +822,7 @@ describe('what the upload declares stays true of the code (#2568)', () => {
   // categories the app declares: file timestamps, UserDefaults, system boot time, disk space. The face cache keeps
   // "when it was last used" in the file NAME for exactly this reason (MomoPushPresentationStore.swift).
   //
-  // The files the extension compiles: its own, the kit, and the one store file it shares with the app's pod.
+  // The files the extension compiles: its own, the kit, and the two files it shares with the app's pods.
   // `swiftCode` drops comments and string text, so the reasoning that names these APIs does not trip the guard.
   it('keeps the notification extension clear of required-reason APIs: no file timestamps, no UserDefaults, no boot time, no disk space', () => {
     const EXTENSION_FILES = [
@@ -830,6 +830,7 @@ describe('what the upload declares stays true of the code (#2568)', () => {
       'ios/MomoPushKit/PushNotification.swift',
       'ios/MomoPushKit/PushCommunication.swift',
       'modules/momo-push-native/ios/MomoPushPresentationStore.swift',
+      'modules/momo-answer-store-native/ios/MomoFormerAnswers.swift',
     ].map(file => join(APP_ROOT, file));
     const REQUIRED_REASON_APIS: [string, RegExp][] = [
       [
@@ -1184,7 +1185,7 @@ describe('the app icon App Store Connect requires (#2643)', () => {
   });
 });
 
-describe('the launch screen is the boot background and nothing else (#2668)', () => {
+describe('the launch screen is the boot background and one standing picture (#2668, #8097)', () => {
   // TestFlight build 3023.1 opened on the RN template's launch screen:
   // 「MomoMobile」 and 「Powered by React Native」 on system white, unchanged since
   // the scaffold (faebfcaf). Apple's HIG asks for a launch screen that is the
@@ -1212,6 +1213,13 @@ describe('the launch screen is the boot background and nothing else (#2668)', ()
   // phone that never chose boots in), and the premise is asserted below. The
   // mirror cost is accepted: a phone that chose dark (or follows a dark system)
   // sees one light surface before its first dark frame.
+  //
+  // #8097 (owner 2026-12-25) put one thing on that background: Cometto standing
+  // by the star it is about to roll, which is exactly the first frame of what JS
+  // draws next. It is still not a logo and still says nothing. What this suite
+  // holds is that it stays ONE named picture, centred at a fixed size, and that
+  // the app paints the same screen behind React until JS takes the picture over
+  // (`launchFrame.test.tsx` holds the other half: that JS puts it in the same place).
   const IOS_APP = join(APP_ROOT, 'ios/MomoMobile');
   const COLOR_NAME = 'LaunchBackground';
   const plist = readFileSync(join(IOS_APP, 'Info.plist'), 'utf8');
@@ -1243,16 +1251,34 @@ describe('the launch screen is the boot background and nothing else (#2668)', ()
     expect(storyboard()).toContain('launchScreen="YES"');
   });
 
-  it('carries no words and no mark', () => {
+  it('carries no words, and one picture', () => {
     const xml = storyboard();
     expect(xml).not.toContain('Powered by React Native');
     expect(xml).not.toContain('MomoMobile');
-    expect(xml.match(/<label\b/g) ?? []).toHaveLength(0);
-    expect(xml.match(/<imageView\b/g) ?? []).toHaveLength(0);
-    // Not only labels: a button title or a text view is text too. Background
-    // only means the view has nothing inside it.
-    expect(xml).not.toContain('<subviews>');
+    // Not only labels: a button title or a text view is text too. The view has
+    // one child and it is the picture.
+    const [, inside] = xml.match(/<subviews>([\s\S]*?)<\/subviews>/) ?? [];
+    expect(inside?.match(/<([a-zA-Z]+View|label|button)\b/g)).toEqual(['<imageView']);
+    expect(inside).toContain('image="ComettoLaunch"');
     expect(xml).not.toMatch(/\btext="/);
+  });
+
+  it('stands that picture in the centre at the size it was drawn for', () => {
+    const xml = storyboard();
+    const id = xml.match(/<imageView\b[^>]*\bid="([^"]+)"/)![1];
+    for (const axis of ['centerX', 'centerY']) {
+      expect(xml).toMatch(new RegExp(`<constraint firstItem="${id}" firstAttribute="${axis}" secondItem="[^"]+" secondAttribute="${axis}"[^>]*/>`));
+    }
+    for (const side of ['width', 'height']) expect(xml).toMatch(new RegExp(`<constraint firstAttribute="${side}" constant="188"`));
+    // No 1x (no such phone), and no dark variant: the screen is light whatever the device says.
+    const set = join(IOS_APP, 'Images.xcassets/ComettoLaunch.imageset');
+    const pictures = (JSON.parse(readFileSync(join(set, 'Contents.json'), 'utf8')).images as Array<{filename?: string; scale: string; appearances?: unknown}>).filter(each => each.filename);
+    expect(pictures.map(each => each.scale)).toEqual(['2x', '3x']);
+    expect(pictures.every(each => each.appearances === undefined)).toBe(true);
+    for (const {filename, scale} of pictures) {
+      const png = readFileSync(join(set, filename!));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([188 * parseInt(scale, 10), 188 * parseInt(scale, 10)]);
+    }
   });
 
   it('paints one named colour, not a system one', () => {
@@ -1332,6 +1358,12 @@ describe('the launch screen is the boot background and nothing else (#2668)', ()
   it('is what the React root view paints until the first frame', () => {
     // A statement at the start of a line, so a comment naming it does not count.
     const swift = readFileSync(join(IOS_APP, 'AppDelegate.swift'), 'utf8');
+    // The same screen lies behind React, so there is no frame without the picture
+    // between the launch screen and JS's first one. It is the storyboard itself,
+    // not a second drawing of it.
+    expect(swift).toMatch(/^\s*layLaunchScene\(behind: rootView\)/m);
+    expect(swift).toContain(`UIStoryboard(name: "${storyboardName}"`);
+    expect(swift).toMatch(/^\s*rootView\.insertSubview\(scene, at: 0\)/m);
     expect(swift).toMatch(
       new RegExp(
         `^\\s*rootView\\.backgroundColor\\s*=\\s*UIColor\\(named:\\s*"${COLOR_NAME}"\\)`,

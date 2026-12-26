@@ -42,6 +42,7 @@ const MAX_REMEMBERED = 256;
 
 /** 삽입 순서를 유지하는 `Set` — 넘치면 가장 오래된 것부터 버린다. */
 let ended: ReadonlySet<string> = new Set();
+const results = new Map<string, string>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -70,11 +71,19 @@ function remember(keys: readonly string[]): void {
  * 터미널 프레임을 본다. 터미널이 아니거나 이미 아는 run 이면 아무 일도 없다.
  */
 export function observeAgentProgress(event: AgentProgressEvent): void {
-  if (!isTerminalProgressFrame(event)) return;
+  if (!isTerminalProgressFrame(event) || event.type !== 'agent.status') return;
   const runId = event.payload.run_id;
   if (typeof runId !== "string" || runId === "") return;
+  if (event.payload.run_status !== 'cancelled') results.set(runId.toLowerCase(), event.payload.run_status);
+  if (results.size > MAX_REMEMBERED) results.delete([...results.keys()][0]!);
   remember([runId.toLowerCase()]);
 }
+
+/**
+ * 끝난 것을 본 run 의 결과(`succeeded` · `failed` · `timed_out`). 일하던 코메토의 마지막 모습이 읽는다(#8097).
+ * 취소와, 페이지 읽기로만 안 종결은 없다: 무엇으로 끝났는지 모르면 신나지도 놀라지도 않는다.
+ */
+export const endedRunResult = (runId: string | undefined): string | undefined => (runId === undefined ? undefined : results.get(runId.toLowerCase()));
 
 /**
  * 페이지 읽기가 들고 온 종결 (#1166 — `Message.runEnded`).
@@ -100,6 +109,7 @@ export function seedEndedRuns(runIds: readonly string[]): void {
 
 /** 세션이 바뀌면 아무것도 물려받지 않는다 — 다른 워크스페이스의 run id 다. */
 export function resetEndedRuns(): void {
+  results.clear();
   if (ended.size === 0) return;
   ended = new Set();
   emit();

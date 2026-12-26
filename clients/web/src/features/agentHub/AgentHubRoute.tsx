@@ -390,7 +390,7 @@ export function AgentHubRoute() {
 
   return (
     <div
-      className="flex min-w-0 flex-1 flex-col"
+      className="@container flex min-w-0 flex-1 flex-col"
       data-testid="agent-hub-route"
     >
       <header className="border-b border-line px-4 py-2">
@@ -491,7 +491,7 @@ export function AgentHubRoute() {
             />
           ) : agents.length === 0 ? (
             <EmptyInvite
-              headline="이 워크스페이스에는 에이전트가 없어요."
+              headline="이 워크스페이스에는 에이전트가 없어요"
               detail={
                 mayCreate
                   ? "에이전트를 만들고 채널에 넣으면 그 채널에서 멘션할 수 있어요."
@@ -1358,7 +1358,7 @@ function AgentHistorySection({
         />
       ) : runs.length === 0 ? (
         <EmptyInvite
-          headline="표시할 작업 이력이 없어요."
+          headline="표시할 작업 이력이 없어요"
           detail="현재 참여 중인 채널에서 이 에이전트가 실행한 작업이 생기면 최신순으로 표시돼요."
           actions={
             <Button variant="secondary" size="sm" onClick={onOpenProfile}>

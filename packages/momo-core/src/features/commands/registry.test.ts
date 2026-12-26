@@ -62,7 +62,7 @@ function context(opened = false): CommandContext & {
 describe("명령 레지스트리", () => {
   it("id가 겹치지 않고 KNOWN_COMMAND_IDS가 고정 명령 전부를 덮는다", () => {
     const ids = visibleCommands(
-      env({ sidebarList: { collapsed: false }, huddle: { action: "start" } })
+      env({ sidebarList: { collapsed: false }, huddle: { action: "start" }, terminal: true })
     ).map(
       (command) => command.id
     );
@@ -106,15 +106,40 @@ describe("명령 레지스트리", () => {
     }
   });
 
-  it("맨 앞 넷이 사이드바와 같은 차례다: 인박스 · 업무 · 멤버 · AI (#8081)", () => {
+  it("맨 앞 넷이 사이드바와 같은 차례다: 인박스 · 업무 · AI · 멤버, AI 안의 구획은 그 뒤다 (#8081, #8126)", () => {
     const commands = visibleCommands(env());
-    expect(commands.slice(0, 4).map((command) => command.id)).toEqual(["nav.inbox", "nav.work", "nav.directory", "nav.ai"]);
+    expect(commands.slice(0, 4).map((command) => command.id)).toEqual(["nav.inbox", "nav.work", "nav.ai", "nav.directory"]);
+    expect(commands.findIndex((command) => command.id.startsWith("nav.ai."))).toBeGreaterThan(3);
     const work = commands[1]!;
     const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
     expect(work.title).toBe("업무");
     expect(ko(work.titleKey!)).toBe(work.title);
     // 옛 이름으로도 찾힌다.
     expect(commandSearchTerms(work).some((term) => term.split(" ").includes("작업"))).toBe(true);
+  });
+
+  it("터미널 두 줄은 이 기기에서 셸을 띄울 수 있을 때만 서고, 이름으로 찾힌다 (#8091)", () => {
+    const rows = (terminal: boolean | undefined) =>
+      visibleCommands(env({ terminal })).filter((command) => command.title.includes("터미널"));
+    expect(rows(undefined)).toEqual([]);
+    expect(rows(false)).toEqual([]);
+    expect(rows(true).map((command) => [command.id, command.title])).toEqual([
+      ["terminal.open", "터미널 열기"],
+      ["nav.settings.terminal", "터미널 설정"],
+    ]);
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+    for (const command of rows(true)) {
+      expect(ko(command.titleKey!)).toBe(command.title);
+      expect(commandSearchTerms(command).join(" ")).toContain("terminal");
+    }
+    // 여는 일은 능력이다. 셸이 넣지 않으면 아무 일도 하지 않는다.
+    const openTerminal = vi.fn();
+    expect(rows(true)[0]!.run({ ...context(), openTerminal })).toEqual({ status: null, closesSurface: true });
+    expect(openTerminal).toHaveBeenCalledTimes(1);
+    expect(rows(true)[0]!.run(context())).toEqual({ status: null, closesSurface: true });
+    const ctx = context();
+    void rows(true)[1]!.run(ctx);
+    expect(ctx.navigate).toHaveBeenCalledWith("/settings?section=terminal");
   });
 
   it("환경이 항목을 실제로 줄인다", () => {

@@ -338,8 +338,11 @@ export function ObserverTerminal({
     const probe = selectionProbeRef.current;
     if (!mount || !probe) return null;
     const runtime = await import("./terminalRuntime");
+    await runtime.terminalFontsReady(mount);
+    // A second start can pass the check at the top while the first one waits
+    // here, and one box holds one terminal.
+    if (terminalRef.current) return terminalRef.current;
     if (!mountRef.current) return null;
-    const style = getComputedStyle(mount);
     const terminal = new runtime.Terminal({
       // Read-only, stated to the library itself: with stdin disabled xterm
       // neither echoes nor emits key data, so there is no path from a keystroke
@@ -347,18 +350,13 @@ export function ObserverTerminal({
       disableStdin: true,
       cursorBlink: false,
       cursorInactiveStyle: "none",
-      // Type comes from the token scale (the mount carries font-mono text-meta),
-      // so the terminal is 12px in the same monospace stack as every other
-      // figure in this client instead of xterm's stock 15px sans-adjacent size.
-      fontFamily: style.fontFamily,
-      fontSize: Number.parseFloat(style.fontSize),
       scrollback: 5_000,
       theme: readTheme(mount, probe),
     });
     terminal.attachCustomKeyEventHandler(terminalOwnsKey);
     const fit = new runtime.FitAddon();
     terminal.loadAddon(fit);
-    terminal.open(mount);
+    runtime.openTerminal(terminal, mount);
     // 가로 스크롤은 xterm 의 `.xterm-viewport` 가 한다. 마운트 상자는
     // overflow-hidden 이라 후보가 아니고, 면제 선언은 실제로 끄는 상자에 둔다
     // (#1758 M-2). 하네스는 overflow-x:auto|scroll 상자만 보고 data-scroll-x 를
@@ -368,15 +366,27 @@ export function ObserverTerminal({
     // pty keeps the size it was created with: fitting changes how many rows this
     // browser draws, never how the host wraps the output it writes. Which is
     // exactly why `columns` is published to the reader (HOST_COLUMNS).
+    //
+    // The fonts and the size are named by the mount (`term-type`), measured into
+    // the same cell as the terminals on this computer, and measured again when a
+    // font arrives late or the settings change (terminalFont.ts).
+    let retype = true;
     const refit = () => {
+      if (retype) retype = !runtime.applyTerminalType(terminal, mount);
       try {
-        fit.fit();
+        runtime.fitTerminal(terminal, fit);
       } catch {
         /* the pane can be mid-layout; the next resize event fits again */
       }
     };
     refit();
     refitRef.current = refit;
+    const stopType = runtime.watchTerminalType(mount, () => {
+      retype = true;
+      refit();
+    });
+    // An addon, so that disposing the terminal is what ends the watching.
+    terminal.loadAddon({ activate: () => undefined, dispose: stopType });
     terminal.onResize(({ cols }) => setColumns(cols));
     terminal.onWriteParsed(syncTail);
     terminal.onScroll(syncTail);
@@ -651,15 +661,15 @@ export function ObserverTerminal({
   /**
    * A dead terminal is as tall as what it holds, not as tall as a live one.
    *
-   * 320px is 22 rows at the measured 14px cell, the smallest window in which a
-   * command and its output are visible together, and it is the right measure
-   * while bytes are arriving. A stream that failed after one line kept the same
+   * 320px is 15 rows of the 21px cell, the smallest window in which a command
+   * and its output are visible together, and it is the right measure while bytes
+   * are arriving. A stream that failed after one line kept the same
    * box and left a 300px empty band under a single sentence (R1 M7, the same
    * regression the diff card had to fix in MOMO-518 R2 H1). xterm sizes its own
    * viewport from its row count, so hugging the content means telling the
    * terminal how many rows it has; the box then follows, because the mount
    * carries no padding for FitAddon to double count (see the frame below).
-   * Measured: 320px/22 rows becomes 42px/3 rows for a two line transcript, and
+   * Measured: 320px/15 rows becomes 63px/3 rows for a two line transcript, and
    * the height holds still there instead of chasing its own fit.
    */
   useEffect(() => {
@@ -1094,7 +1104,7 @@ export function ObserverTerminal({
             // would put that live region back.
             //
             className={cn(
-              "overflow-hidden bg-surface-raised font-mono text-meta text-ink",
+              "term-type overflow-hidden bg-surface-raised text-ink",
               docked
                 ? "min-h-0 flex-1"
                 : !bodyFitsContent && "h-terminal-body"

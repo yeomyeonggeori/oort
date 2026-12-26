@@ -5,6 +5,7 @@ import type { FeedItem } from "@momo/core/features/inbox/model";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import {
   WORK_JOBS_COPY,
+  workJobAnsweredKey,
   type WorkJobResultKind,
   type WorkJobRow,
 } from "@momo/core/features/workbench/workJobs";
@@ -19,13 +20,13 @@ import { approvalRowControl, awaitedApprovalId, settledStatusLine } from "@/feat
 import type { DecidableApproval } from "@/features/inbox/useNeedsMe";
 import { useSettledApproval } from "@/features/timeline/settledApprovals";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { ApprovalCardLink, JobPrLink, ReportedTag } from "./WorkJobParts";
+import { ApprovalCardLink, JobAnswerLink, JobPrLink, ReportedTag } from "./WorkJobParts";
 
 // =============================================================================
 // 「작업」 줄의 결과 칸 (ADR-0202 D1, 증보 2026-11-11 #5640).
 //
 // 한 작업 = 한 덩어리. 결과 칸 머리의 꼬리표가 이 줄이 무엇을 말하는지 먼저 말한다(owner 2026-11-11): 「승인 요청」 · 「권한 요청」 ·
-// 「에이전트 보고」, 꼬리표 없는 PR 번호 · 「결과 없음」. 종류는 코어 `workJobResultKind` 한 판정이다. 꼬리표 아래 내용은 서버가 준 사실
+// 「에이전트 보고」, 꼬리표 없는 PR 번호 · 「채널에 답했어요」(#8126) · 「결과 없음」. 종류는 코어 `workJobResultKind` 한 판정이다. 꼬리표 아래 내용은 서버가 준 사실
 // 그대로다(승인 원장의 행·서버가 쓴 카드 문장). 서버가 안 준 것은 지어내지 않는다: 맥 세션의 권한 요청은 목록 응답에 도구·미리보기가
 // 없어서(#5639 계약) 내용 없이 꼬리표만 서고, 답은 그 세션의 승인 카드에서 한다.
 //
@@ -276,6 +277,13 @@ export function JobResultCell({
       </span>
     );
   }
+  if (kind === "answered") {
+    return (
+      <span className="min-w-0 truncate text-meta text-ink" data-testid="work-job-result" data-kind={kind}>
+        {formatMessage(workJobAnsweredKey(row))}
+      </span>
+    );
+  }
   return (
     <span className="min-w-0 truncate text-meta text-ink-muted" data-testid="work-job-result" data-kind="none">
       {row.finished ? WORK_JOBS_COPY.noResultReported : WORK_JOBS_COPY.noResultYet}
@@ -292,6 +300,7 @@ export function JobResultCell({
  * - 권한 요청, 데스크탑 앱: 「열어서 답하기」 하나 — 줄의 Enter와 같은 길(그 세션의 칸을 열고 승인 카드에 초점). 목록이 요청 내용을
  *   싣지 않아 내용 없이 허락 단추를 세우지 않는다. 브라우저에는 컨트롤이 없다(위 칸의 안내 한 줄).
  * - PR이 있으면 PR 링크.
+ * - 대화에 답했으면 그 글로 가는 「답 보기」.
  */
 export function JobResultActions({
   row,
@@ -354,6 +363,9 @@ export function JobResultActions({
           </ControlBox>
         ))}
       {!card && row.pr !== null && <JobPrLink pr={row.pr} />}
+      {!card && kind === "answered" && row.answerMessageId !== null && (
+        <JobAnswerLink channelId={row.channelId} channel={row.channel} messageId={row.answerMessageId} />
+      )}
     </span>
   );
 }

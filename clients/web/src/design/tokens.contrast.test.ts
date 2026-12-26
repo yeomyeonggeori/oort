@@ -1190,7 +1190,24 @@ const TERM_SCHEMES = [
   { name: "어둡게", index: 1, backgroundRole: ["black"] },
 ] as const;
 
-const DIM = "bright-black";
+/**
+ * 글자가 서는 바탕: 판과 같은 색이거나, 나눈 칸에서는 `--ink`를 4%(다른 칸) · 6%(지금 칸) 얹은 색이다(#8091, `dock.css`의 `.dock-pane`).
+ * 가장 진한 6%까지 잰다.
+ */
+const SPLIT_INK = [0, 0.04, 0.06];
+
+function termBackgrounds(index: 0 | 1): string[] {
+  const bg = TOKENS["pane"]![index];
+  const ink = TOKENS["ink"]![index];
+  const part = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+  return SPLIT_INK.map(
+    (share) =>
+      "#" +
+      [1, 3, 5]
+        .map((at) => Math.round(part(ink, at) * share + part(bg, at) * (1 - share)).toString(16).padStart(2, "0"))
+        .join("")
+  );
+}
 
 /** 이 시험 파일의 자리. catalog 시험이 이 파일을 다시 불러도 같은 폴더를 본다. */
 const THIS_DIR = new URL(".", import.meta.url);
@@ -1208,6 +1225,10 @@ describe("local terminal palette (#2849)", () => {
     }
   });
 
+  it("the terminal has no ground of its own: it is the pane's color (#8091)", () => {
+    expect(termPair("bg")).toEqual(TOKENS["pane"]);
+  });
+
   it("dark is actually dark and light is actually light", () => {
     const [lightBg, darkBg] = termPair("bg");
     expect(luminance(darkBg), `dark bg ${darkBg}`).toBeLessThan(0.02);
@@ -1219,18 +1240,21 @@ describe("local terminal palette (#2849)", () => {
       const bg = termPair("bg")[scheme.index];
       const fg = termPair("fg")[scheme.index];
 
-      it("default foreground on background ≥ 4.5:1", () => {
-        expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+      const grounds = termBackgrounds(scheme.index);
+
+      it("default foreground on every ground ≥ 4.5:1", () => {
+        for (const ground of grounds) expect(contrast(fg, ground), ground).toBeGreaterThanOrEqual(4.5);
       });
 
-      it("every ANSI color used as text ≥ 4.5:1, the dim color ≥ 3:1", () => {
+      it("every ANSI color used as text ≥ 4.5:1 on every ground, the dim one too", () => {
         const failures: string[] = [];
         for (const ansi of TERM_ANSI) {
           if ((scheme.backgroundRole as readonly string[]).includes(ansi)) continue;
           const color = termPair(`ansi-${ansi}`)[scheme.index];
-          const floor = ansi === DIM ? 3 : 4.5;
-          const ratio = contrast(color, bg);
-          if (ratio < floor) failures.push(`ansi-${ansi} ${color} on ${bg} = ${ratio.toFixed(2)} < ${floor}`);
+          for (const ground of grounds) {
+            const ratio = contrast(color, ground);
+            if (ratio < 4.5) failures.push(`ansi-${ansi} ${color} on ${ground} = ${ratio.toFixed(2)}`);
+          }
         }
         expect(failures).toEqual([]);
       });

@@ -290,6 +290,17 @@ describe('한 줄', () => {
     expect(words('ch-ship')).toBe('배송 길잡이');
   });
 
+  it('일하는 것이 코메토면 얼굴 자리에 몸으로 서고 줄의 높이는 그대로다. 다른 에이전트의 얼굴은 바뀌지 않는다 (#8097)', async () => {
+    const state = world({runs: [run('dm-comet', {agentMemberId: COMETTO}), run('dm-route')], seats: {[COMETTO]: {defaultIdentity: true}}});
+    state.rooms.push({id: 'dm-comet', kind: 'dm', others: [COMETTO], said: said(COMETTO, '네, 볼게요', 2)}, {id: 'dm-comet-idle', kind: 'dm', others: [COMETTO, JIAN], said: said(JIAN, '좋아요', 3)});
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(row('dm-comet').getByTestId('cometto-spot-home', HIDDEN)).toBeTruthy());
+    expect(screen.getAllByTestId('cometto-spot-home', HIDDEN)).toHaveLength(1);
+    expect(flatOf(screen.getByTestId('home-row-dm-comet')).height).toBe(flatOf(screen.getByTestId('home-row-dm-jian')).height);
+    expect(row('dm-route').queryByTestId(/^cometto-/, HIDDEN)).toBeNull();
+  });
+
   it('안 읽은 줄은 이름과 글이 굵고 말풍선이 뜬다. 알림을 끈 대화는 굵어지지 않고 수가 흐리다', async () => {
     await openHome(world());
     await answered();

@@ -1,81 +1,110 @@
 import {parseJoinDeepLink, type JoinPrefill} from '@momo/core/features/auth/deepLink';
-import {useEffect, useState} from 'react';
+import {useEffect, useSyncExternalStore} from 'react';
 import {Linking} from 'react-native';
 
 // =============================================================================
 // Invite deep links on iOS (`oort://join?server=…&code=…`).
 //
-// The parser is the core's and is not touched: spike #837 gate 2 confirmed
-// `deepLink.ts` passes unmodified once the URL polyfill is installed, so the
-// same file that serves the browser and the mac client serves this one. What
-// belongs here is only the platform half — how a URL reaches the app.
-//
-// Two ways in, and BOTH are needed. Missing the first is the classic bug:
+// The parser is the core's. What belongs here is only the platform half — how a
+// URL reaches the app — and there are two ways in, both needed:
 //
 //   cold start   the link launched the app. There is no event to listen for
-//                because it fired before this component existed;
+//                because it fired before anything here existed;
 //                `getInitialURL()` is the only way to see it.
 //   warm         the app was already running. `Linking` emits 'url'.
 //
-// The invite code is a bearer secret. It is parsed and handed to the form, and
-// it is never logged — including in the failure paths below, which report only
-// that a link did not parse and not what it contained.
+// ## One inbox for the whole app (ADR-0243 D9, #4253)
 //
-// NOT verified by the spike, and worth knowing when this is first run on a
-// device: the OS-level round trip (tapping a link in Safari and having iOS hand
-// it to this app) requires `CFBundleURLTypes` in `Info.plist`. That registration
-// is now present for `oort` and `momo`, but the spike report is explicit that
-// what it proved was the PARSER, not the hand-off. The hand-off is an
-// orchestrator device check.
+// `App.tsx` installs it once, and whoever is on screen reads it: the connect
+// screen fills its form from EVERY link that arrives, and the signed-in shell
+// shows 「초대를 받았어요」. A link is held until one of them takes it, so it
+// survives the session being restored, and it is taken once — `getInitialURL()`
+// keeps answering with the launch link for the life of the process, so a reader
+// per screen would hand the same spent invite back after every sign-out.
+//
+// The invite code is a bearer secret. It lives in this one variable until it is
+// taken, and it is never stored and never logged — including in the failure
+// path below, which says nothing at all.
 // =============================================================================
 
-/** Parse a URL as a join link. Null when it is not one, or carries nothing. */
-function joinPrefillFromUrl(url: string | null): JoinPrefill | null {
-  if (!url) {
-    return null;
-  }
-  return parseJoinDeepLink(url);
+export interface JoinArrival {
+  readonly token: number;
+  readonly prefill: JoinPrefill;
 }
 
-/**
- * The prefill carried by the link that opened (or reached) the app.
- *
- * Returns null until a link arrives, so the connect screen renders its own state
- * immediately rather than waiting on `getInitialURL()` — which resolves on a
- * later tick even when there is no link at all.
- */
-export function useJoinPrefill(): JoinPrefill | null {
-  const [prefill, setPrefill] = useState<JoinPrefill | null>(null);
+let pending: JoinArrival | null = null;
+let nextToken = 1;
+let holders = 0;
+let stop: (() => void) | null = null;
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    let cancelled = false;
+function put(next: JoinArrival | null): void {
+  pending = next;
+  for (const listener of [...listeners]) listener();
+}
 
-    Linking.getInitialURL()
-      .then(url => {
-        if (!cancelled) {
-          const parsed = joinPrefillFromUrl(url);
-          if (parsed) {
-            setPrefill(parsed);
-          }
-        }
-      })
-      .catch(() => {
-        // No initial URL, or the platform declined to answer. A person who did
-        // not arrive by link is the normal case, not an error to report.
-      });
+/** True when the URL was a join link, whether or not it carried a code. */
+function offer(url: string | null): boolean {
+  const prefill = url ? parseJoinDeepLink(url) : null;
+  if (!prefill) return false;
+  put({token: nextToken++, prefill});
+  return true;
+}
 
-    const subscription = Linking.addEventListener('url', ({url}) => {
-      const parsed = joinPrefillFromUrl(url);
-      if (parsed) {
-        setPrefill(parsed);
-      }
+function listen(): () => void {
+  let live = true;
+  // A link that arrives while the launch link is still being read is the newer one.
+  let newer = false;
+  const subscription = Linking.addEventListener('url', ({url}) => {
+    if (offer(url)) newer = true;
+  });
+  Linking.getInitialURL()
+    .then(url => {
+      if (live && !newer) offer(url);
+    })
+    .catch(() => {
+      // No initial URL, or the platform declined to answer. A person who did
+      // not arrive by link is the normal case, not an error to report.
     });
+  return () => {
+    live = false;
+    subscription.remove();
+    put(null);
+  };
+}
 
-    return () => {
-      cancelled = true;
-      subscription.remove();
-    };
-  }, []);
+/** Starts listening, once however many ask. The last one to let go stops it and forgets the held link. */
+export function installJoinLinkInbox(): () => void {
+  holders += 1;
+  stop ??= listen();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    holders -= 1;
+    if (holders > 0) return;
+    stop?.();
+    stop = null;
+  };
+}
 
-  return prefill;
+/** Whoever acts on a link takes it. A token that has been replaced takes nothing. */
+export function takeJoinArrival(token: number): void {
+  if (pending?.token === token) put(null);
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const peek = () => pending;
+
+/** The join link nobody has taken yet. Null until one arrives, and again once it is taken. */
+export function useJoinArrival(): JoinArrival | null {
+  // The app has installed the inbox already. A screen that stands alone starts it itself.
+  useEffect(() => installJoinLinkInbox(), []);
+  return useSyncExternalStore(subscribe, peek, peek);
 }

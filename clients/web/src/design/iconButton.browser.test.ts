@@ -50,13 +50,13 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 // 웹 아이콘 단추 브라우저 실측 (DS-12, #6080)
 //
 // 지키는 것:
-//   (1) 공용 IconButton 크기 3종(sm 28 · md 32 · default 34)의 계산 크기가 규격과 일치하고,
+//   (1) 공용 IconButton 크기 4종(xs 26 · sm 28 · md 32 · default 34)의 계산 크기가 규격과 일치하고,
 //       진행 중(busy) 토글과 키보드 초점(Tab) 시 크기 · 자리 이동이 0px이며 안쪽 2px 초점 고리가 보인다.
 //   (2) 옮긴 다섯 기능 폴더(attachments · drafts · emoji · reminders · workConsole)마다 한 곳 이상(실제 7장면:
 //       AttachmentDownloadButton 타임라인/라이트박스 · AttachmentOpenPdfButton · DraftRow 메뉴 ·
 //       EmojiPickerPanel 카테고리 탭 · ReminderRow 메뉴 · WorkConsoleRoute 넓게 보기)의 옮기기 전/후 크기 · 자리 이동 0px,
 //       모서리 반경 동일, 키보드 초점 고리 가시성을 밝게 · 어둡게에서 실측한다.
-//   (3) 갤러리 아이콘 단추 구역(크기 3 × 상태 6 + 종류 4 · 열린 툴팁)이 폭 1280과 420에서
+//   (3) 갤러리 아이콘 단추 구역(크기 4 × 상태 6 + 종류 4 · 열린 툴팁)이 폭 1280과 420에서
 //       가로 넘침 0px이고, OORT_CAPTURE_6080_DIR이 지정되면 밝게 · 어둡게 스크린샷과 실측 JSON을 남긴다.
 // =============================================================================
 
@@ -1063,7 +1063,7 @@ function buildMigratedSitePairs(): SitePair[] {
 
 describe("IconButton 브라우저 실측 (DS-12 #6080 · #6673)", () => {
   it.skipIf(TARGET_ENGINES.length === 0)(
-    "크기 3종(28 · 32 · 34) · 옮긴 20폴더 24장면 0px 이동 · 초점 고리 · 갤러리 밝게/어둡게 실측",
+    "크기 4종(26 · 28 · 32 · 34) · 옮긴 20폴더 24장면 0px 이동 · 초점 고리 · 갤러리 밝게/어둡게 실측",
     async () => {
       const sites = buildMigratedSitePairs();
       for (const site of sites) {
@@ -1073,6 +1073,7 @@ describe("IconButton 브라우저 실측 (DS-12 #6080 · #6673)", () => {
       }
 
       const sizesSpec: readonly { size: IconButtonSize; px: number }[] = [
+        { size: "xs", px: 26 },
         { size: "sm", px: 28 },
         { size: "md", px: 32 },
         { size: "default", px: 34 },
@@ -1153,7 +1154,7 @@ describe("IconButton 브라우저 실측 (DS-12 #6080 · #6673)", () => {
               const page = await ctx.newPage();
               const tabKey = engine === "webkit" ? "Alt+Tab" : "Tab";
 
-              // (1) IconButton 크기 3종(28 · 32 · 34) + busy 0px + Tab 초점 고리.
+              // (1) IconButton 크기 4종(26 · 28 · 32 · 34) + busy 0px + Tab 초점 고리.
               await page.setContent(
                 htmlDoc(
                   fullCss,
@@ -1185,8 +1186,9 @@ describe("IconButton 브라우저 실측 (DS-12 #6080 · #6673)", () => {
                   });
                 expect(ghostRect.w, `${engine} ${colorScheme} ${size} width`).toBe(px);
                 expect(ghostRect.h, `${engine} ${colorScheme} ${size} height`).toBe(px);
-                expect(ghostRect.svgW, `${engine} ${colorScheme} ${size} svgW`).toBe(16);
-                expect(ghostRect.svgH, `${engine} ${colorScheme} ${size} svgH`).toBe(16);
+                const glyph = size === "xs" ? 15 : 16;
+                expect(ghostRect.svgW, `${engine} ${colorScheme} ${size} svgW`).toBe(glyph);
+                expect(ghostRect.svgH, `${engine} ${colorScheme} ${size} svgH`).toBe(glyph);
                 expect(busyRect.w, `${engine} ${colorScheme} ${size} busy width`).toBe(px);
                 expect(busyRect.h, `${engine} ${colorScheme} ${size} busy height`).toBe(px);
 
@@ -1339,7 +1341,7 @@ describe("IconButton 브라우저 실측 (DS-12 #6080 · #6673)", () => {
                 };
               }
 
-              // (3) 갤러리 크기 × 상태 18칸 + 종류 4 · 열린 툴팁: 폭 1280 캡처 + 폭 420 가로 넘침 0px.
+              // (3) 갤러리 크기 × 상태 24칸 + 종류 4 · 열린 툴팁: 폭 1280 캡처 + 폭 420 가로 넘침 0px.
               await page.setContent(
                 htmlDoc(
                   fullCss,

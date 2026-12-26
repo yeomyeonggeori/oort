@@ -2944,7 +2944,8 @@ It compares the running/env digest with `releases/latest.json`
 (`digest_list`, regex `sha256:` + 64 lowercase hex; list ≠ arch), takes
 `scripts/oort backup` first (`--no-backup` to skip), re-checks that env
 and the named volumes/`Caddyfile.local` bind exist (it will not create
-or delete a volume), `compose pull` + `up -d`, waits for migrate
+or delete a volume), `compose pull` + `up -d`, restarts this project's
+edges (`web`, `caddy`) whose Caddyfile changed, waits for migrate
 `IDEMPOTENCY_OK`, waits for `/healthz`, then `scripts/oort doctor` PASS.
 On failure it **prints** the rollback command (`scripts/oort upgrade
 --to <previous> --no-backup --yes`) and does not run it.
@@ -3031,6 +3032,7 @@ string (doctor already prints `fix` on fail). Summary of ids:
 | `stack.compose_ps` | missing/unhealthy service | `--compose ps` / `logs` for that service. `runtime-roles` exit 1 with `password authentication failed for user "momo"` means leftover pgdata vs a newly generated env — `down -v`, delete env, §2.3 again (or retry `up` with the **original** env). |
 | `stack.healthz` | not 200 `database:ok` | `logs api`. |
 | `stack.agent_port` | not 401 + Bearer scope | Wrong image; check `releases/latest.json`. |
+| `stack.join_page` / `public.join_page` | **info** = `/join` still answers with the web app: the page is switched off (the line says whether the edge is ready for it), or `MOMO_JOIN_PAGE_ENABLED` is set and the page is not there. Never a fail | An edge that does not hand `/join` over runs an old Caddyfile: restart it (`SELF_HOST.md` § The invite page). Otherwise the api was not restarted with the switch, the value is not lowercase `true`, or the image is older than the page. Invite links open in the web app meanwhile. |
 | `stack.outbox` | non-`done` rows | `push_candidate` pending is **info** (count) when no push relay is configured (no `PUSH_RELAY_URL` / `docker-compose.push.yml` `push-relay`/`notifier`). A `push_candidate` whose `available_at` is still in the future (`pending_deferred`: a phone push waiting out a member's delay of at most 300 s) is **info** in every case, never FAIL; one that is already due stays FAIL when a relay is configured. `webhook_delivery` failed is **info** (per-subscription delivery failure; check subscription status and `logs webhook-sender`) and never turns the whole outbox red. `webhook_delivery` pending/processing and `agent_job` pending younger than 5 minutes are info; older are major (`logs webhook-sender` for stalled `webhook_delivery`, `logs relay` for other kinds). |
 | `stack.scheduler` | a scheduled message is more than 5 minutes past its time and still `pending` (major; says "past the grace window" when it is past `MOMO_SCHEDULER_GRACE_SECONDS`, default 3600) | The api tick is not running or cannot close the row: `logs api` for `scheduled messages tick`; `MOMO_SCHEDULER_ENABLED=0` stops it. **info** = schedules the server missed in the last 24 h (no action; their author decides). **skip** = the connection cannot skip row-level security, so the count is unknown (use the owner URL). |
 | `stack.work_item_follow` | **info** = runs the api gave up on after five tries while keeping their work items up to date (minor; they block nothing else) | `logs api` for `work item follow failed` and its `sqlstate`. A new step of the same run is tried again. **skip** = the count is unknown (migrations not done, or the connection cannot skip row-level security). |

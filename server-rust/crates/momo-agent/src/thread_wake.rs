@@ -139,6 +139,7 @@ pub async fn find_unclaimed_dm_run_in_tx(
             AND o.partition_key = $2 \
             AND o.status = 'pending' \
             AND o.lease_owner IS NULL \
+            AND NOT o.payload ? 'finish_only' \
             AND r.agent_member_id = $2 AND r.channel_id = $3 \
             AND r.status = 'queued' \
             AND r.input->>'addressing' = 'dm_implicit' \
@@ -164,7 +165,9 @@ pub async fn find_unclaimed_dm_run_in_tx(
 /// record it differently: the managed worker moves the row to `processing`, a
 /// gateway / Agent Port claim leaves it `pending` and writes a lease. A job that
 /// is `pending` with no lease owner has been taken by nobody. Any other state
-/// means the turn is underway and the new reply needs a turn of its own.
+/// means the turn is underway and the new reply needs a turn of its own — and so
+/// does `finish_only` on the job (ADR-0245 CQ8-6): that turn is over but for its
+/// end, and whatever joined it would vanish with it.
 ///
 /// **`FOR UPDATE OF o`** (#3855 review): the job row stays locked until the send
 /// commits. Every claimer takes these rows `FOR UPDATE … SKIP LOCKED`, so
@@ -177,6 +180,10 @@ pub async fn find_unclaimed_dm_run_in_tx(
 ///   anyone can read it. Without the lock a claim could lease the job between
 ///   this read and the send's commit, and the coalesced reply would be in
 ///   nobody's turn.
+///
+/// **Never a run another run handed over** (`parent_run_id`, ADR-0245 CQ6-2, #8097): that work waits for
+/// the person who began its chain and is cancelled without a word when they leave the room, and a reply
+/// folded into it would go with it.
 pub async fn find_unclaimed_thread_run_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -194,8 +201,9 @@ pub async fn find_unclaimed_thread_run_in_tx(
             AND o.partition_key = $2 \
             AND o.status = 'pending' \
             AND o.lease_owner IS NULL \
+            AND NOT o.payload ? 'finish_only' \
             AND r.agent_member_id = $2 AND r.channel_id = $3 \
-            AND r.status = 'queued' \
+            AND r.status = 'queued' AND r.parent_run_id IS NULL \
             AND COALESCE(tm.root_id, tm.id) = $4 \
           ORDER BY r.created_at DESC LIMIT 1 \
           FOR UPDATE OF o",
@@ -210,4 +218,95 @@ pub async fn find_unclaimed_thread_run_in_tx(
         run_id,
         job_outbox_id,
     }))
+}
+
+/// Where a person's new message may join a turn of the team AI that has not started (ADR-0245 CQ8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoldPlace {
+    /// The top level of their 1:1 with it: a turn the DM rule started.
+    DirectMessage,
+    /// The thread with this root.
+    Thread(Uuid),
+}
+
+/// The team AI's waiting turn a new message joins, with what the turn answers so far.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnclaimedTeamAiTurn {
+    pub run_id: Uuid,
+    pub job_outbox_id: i64,
+    pub trigger_message_id: Uuid,
+    /// The messages folded into it before this one (`payload.folded_message_ids`).
+    pub folded_message_ids: Vec<Uuid>,
+}
+
+/// ADR-0245 CQ8 (#8097) — the team AI's twin of the two finders above, stricter in one way each:
+///
+/// * **the same person.** The turn's trigger and the new message have one author. The team AI reads as
+///   the person who asked (ADR-0201 B5-6), so two people's requests in one turn would mix two people's
+///   rights;
+/// * **not started and not ended.** The run is `queued` and its job waits with no lease, as above, and
+///   the job is not one that only has an ending left to write (`finish_only`);
+/// * the trigger is still there and a person typed it.
+///
+/// **All of them, newest first**: whether a message was said to the team AI is read from its words and the
+/// workspace's names, which are `momo_messaging`'s, so the caller asks that of the trigger and takes the
+/// first turn that is left.
+///
+/// The same `FOR UPDATE OF o` holds the jobs until the send commits, so the caller can name the new
+/// message on one before any claimer reads it.
+pub async fn find_unclaimed_team_ai_turns_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    new_message_id: Uuid,
+    place: FoldPlace,
+) -> Result<Vec<UnclaimedTeamAiTurn>, DbError> {
+    let root = match place {
+        FoldPlace::DirectMessage => None,
+        FoldPlace::Thread(root) => Some(root),
+    };
+    let found: Vec<(Uuid, i64, Uuid, Option<serde_json::Value>)> = sqlx::query_as(
+        "SELECT r.id, o.id, tm.id, o.payload->'folded_message_ids' FROM outbox o \
+           JOIN agent_run r ON r.workspace_id = o.workspace_id \
+                           AND upper(r.id::text) = upper(o.payload->>'run_id') \
+           JOIN message tm ON tm.workspace_id = r.workspace_id AND tm.id = r.trigger_message_id \
+           JOIN message nm ON nm.workspace_id = o.workspace_id AND nm.id = $4 \
+                          AND nm.author_member_id = tm.author_member_id \
+          WHERE o.workspace_id = $1 \
+            AND o.kind = 'agent_job' \
+            AND o.partition_key = $2 \
+            AND o.status = 'pending' \
+            AND o.lease_owner IS NULL \
+            AND NOT (o.payload ? 'finish_only') \
+            AND r.agent_member_id = $2 AND r.channel_id = $3 \
+            AND r.status = 'queued' \
+            AND tm.deleted_at IS NULL AND tm.sent_via IS DISTINCT FROM 'server_template' \
+            AND CASE WHEN $5::uuid IS NULL \
+                     THEN r.input->>'addressing' = 'dm_implicit' AND tm.root_id IS NULL \
+                     ELSE COALESCE(tm.root_id, tm.id) = $5 \
+                END \
+          ORDER BY r.created_at DESC \
+          FOR UPDATE OF o",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(channel_id)
+    .bind(new_message_id)
+    .bind(root)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(found
+        .into_iter()
+        .map(
+            |(run_id, job_outbox_id, trigger_message_id, folded)| UnclaimedTeamAiTurn {
+                run_id,
+                job_outbox_id,
+                trigger_message_id,
+                folded_message_ids: folded
+                    .and_then(|ids| serde_json::from_value(ids).ok())
+                    .unwrap_or_default(),
+            },
+        )
+        .collect())
 }

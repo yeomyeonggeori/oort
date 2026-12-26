@@ -143,6 +143,26 @@ const classesOf = (html: string) =>
 
 const HARNESS_CLASSES = ["p-3", "pt-0", "flex", "shrink-0"];
 
+/**
+ * 글의 폭을 재는 두 시험의 글꼴. 폭은 그 컴퓨터에 깔린 한글 글꼴에 달렸고, 리눅스 러너에는 한 자가 10px인 것과 11px인 것이 함께 있어
+ * 같은 코드가 초록도 빨강도 됐다(#8402). 저장소가 싣는 글꼴을 맥의 시스템 한글과 비슷한 폭(한정 문장이 11px에서 약 265, 가장 좁은 칸 272 안)으로 줄여 어디서나 같은 폭으로 잰다.
+ */
+const FACE_URL = "https://face.test/hangul.woff2";
+const FACE_CSS = `@font-face { /* design-preflight-allow: 저장소에 담은 파일을 시험 쪽이 내준다 */ font-family: "rail-face"; src: url(${FACE_URL}) format("woff2"); size-adjust: 86%; }
+#chat { font-family: "rail-face"; }`;
+
+async function serveFace(ctx: import("playwright").BrowserContext): Promise<void> {
+  const body = readFileSync(resolve(process.cwd(), "src/features/workbench/local/fonts/D2Coding-Regular.woff2"));
+  await ctx.route(FACE_URL, (route) => route.fulfill({ body, contentType: "font/woff2", headers: { "access-control-allow-origin": "*" } }));
+}
+
+/** 폭을 바꿔 그리고, 글꼴이 실린 다음에 돌아온다. */
+async function drawAt(p: import("playwright").Page, css: string, html: string, width: number): Promise<void> {
+  await p.setContent(page(`${css}\n${FACE_CSS}`, html).replace("width: 720px", `width: ${width}px`));
+  const faces = await p.evaluate(async () => (await document.fonts.load('11px "rail-face"', "가A.")).length);
+  if (faces !== 1) throw new Error("시험 글꼴이 실리지 않았다");
+}
+
 /** 채팅 열: 바닥에 붙은 목록, 레일 칸, 입력창 카드. 높이는 고정이라 칸의 높이가 바뀌면 목록이 밀린다. */
 function page(css: string, railHtml: string): string {
   return `<!doctype html><html lang="ko"><head><style>${css}
@@ -322,12 +342,13 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
         const browser = await playwright[engine].launch();
         try {
           const ctx = await browser.newContext({ viewport: { width: 1200, height: 700 } });
+          await serveFace(ctx);
           try {
             const p = await ctx.newPage();
             // 열 폭 = 칸 안쪽 + 48(`px-6` 둘). 문턱 둘이 안쪽 20rem(320)·32rem(512)이라 열 폭으로는 368·560이다: 그 앞뒤 1px,
             // 지원하는 가장 좁은 폭(320)·360, 폰(375·390), 데스크탑 최소 창의 열(약 388), 중간 폭, 넓은 창(1000)을 훑는다.
             for (const width of [320, 360, 367, 368, 375, 390, 400, 440, 480, 559, 560, 600, 720, 1000]) {
-              await p.setContent(page(css, html).replace("width: 720px", `width: ${width}px`));
+              await drawAt(p, css, html, width);
               const g = await p.evaluate(() => {
                 const shell = document.querySelector<HTMLElement>('[data-testid="composer-working"]')!;
                 const stale = shell.querySelector<HTMLElement>('[data-testid="composer-working-stale"]')!;
@@ -412,10 +433,11 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
         const browser = await playwright[engine].launch();
         try {
           const ctx = await browser.newContext({ viewport: { width: 1200, height: 700 } });
+          await serveFace(ctx);
           try {
             const p = await ctx.newPage();
             for (const width of [368, 375, 390, 440, 559, 560, 720, 1000]) {
-              await p.setContent(page(css, html).replace("width: 720px", `width: ${width}px`));
+              await drawAt(p, css, html, width);
               const g = await p.evaluate(() => {
                 const shell = document.querySelector<HTMLElement>('[data-testid="composer-working"]')!;
                 const stale = shell.querySelector<HTMLElement>('[data-testid="composer-working-stale"]')!;

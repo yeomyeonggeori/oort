@@ -392,6 +392,19 @@ export function usePalette(): Palette {
   return useResolvedPalette();
 }
 
+/**
+ * 이 아래에서는 줄 보기(`layout: 'row'`)를 골랐어도 말풍선으로 선다 (#8126). 흐린 바탕 위의 층에 맨 글을 세우면 뒤의 글과 섞여 읽히지 않는다.
+ * 색과 모서리는 고른 그대로다.
+ */
+export function BubblesOnly({children}: {children: React.ReactNode}): React.JSX.Element {
+  const theme = useTheme();
+  const value = useMemo<ThemeValue>(
+    () => (theme.bubble?.layout === 'row' ? {...theme, bubble: {...theme.bubble, layout: undefined}} : theme),
+    [theme],
+  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 /** 말풍선 개인 덮어쓰기(#4383). 말풍선을 그리는 자리가 읽는다. 프로바이더 밖이면 `undefined`(기본). */
 export function useBubbleChoice(): BubbleChoice | undefined {
   return useContext(ThemeContext).bubble;
@@ -679,22 +692,33 @@ export function FixedScheme({
  */
 export function BrandAppearance({children}: {children: React.ReactNode}): React.JSX.Element {
   const parent = useContext(ThemeContext);
-  const scheme = parent.scheme;
-  const value = useMemo<ThemeValue>(() => {
-    const resolved = resolveAppearance(DEFAULT_THEME_ID, scheme, null);
-    return {
-      ...parent,
-      scheme,
-      palette: resolved.palette,
-      themeId: DEFAULT_THEME_ID,
-      signal: null,
-      signalState: resolved.signal,
-      // 온보딩은 배경·단추 모양도 영향 밖이다 — 로그인 전 화면은 늘 알약 단추다(ADR-0186 증보 v10 C10-16).
-      backgroundActive: false,
-      backgroundFallback: null,
-      followingWorkspaceDefault: false,
-      buttonShape: DEFAULT_BUTTON_SHAPE,
-    };
-  }, [parent, scheme]);
+  const value = useMemo(() => brandValue(parent, parent.scheme), [parent]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/**
+ * 켜는 화면(#8097): 네이티브가 이미 칠해 둔 밝은 한 색 위라서, 그 바탕이 걷힐 때까지(`on`) 고른 테마도 스킴도 따르지 않는다. 걷히면 그 밑의 앱과 같다.
+ * 켜고 끄는 동안 아래를 새로 세우지 않게 늘 같은 자리에 선다.
+ */
+export function LaunchAppearance({on, children}: {on: boolean; children: React.ReactNode}): React.JSX.Element {
+  const parent = useContext(ThemeContext);
+  const value = useMemo(() => (on ? brandValue(parent, 'light') : parent), [parent, on]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+function brandValue(parent: ThemeValue, scheme: ColorScheme): ThemeValue {
+  const resolved = resolveAppearance(DEFAULT_THEME_ID, scheme, null);
+  return {
+    ...parent,
+    scheme,
+    palette: resolved.palette,
+    themeId: DEFAULT_THEME_ID,
+    signal: null,
+    signalState: resolved.signal,
+    // 온보딩은 배경·단추 모양도 영향 밖이다 — 로그인 전 화면은 늘 알약 단추다(ADR-0186 증보 v10 C10-16).
+    backgroundActive: false,
+    backgroundFallback: null,
+    followingWorkspaceDefault: false,
+    buttonShape: DEFAULT_BUTTON_SHAPE,
+  };
 }

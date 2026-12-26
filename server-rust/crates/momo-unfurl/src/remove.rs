@@ -53,6 +53,24 @@ pub async fn remove_unfurls_in_tx(
     }))
 }
 
+/// The message is being deleted: its cards go with it, and none that is still being fetched is added later. Nothing is
+/// announced, because whoever hears that the message is gone draws no card for it (ADR-0241 D7 ④, #8175).
+///
+/// The caller holds the message's row, and writing a card needs a lock on it. So a card that was about to be written is
+/// either here to be deleted, or its writer waits, finds the tombstone and takes it back.
+pub async fn forget_cards_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    removed_by: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM message_unfurl WHERE message_id = $1")
+        .bind(message_id)
+        .execute(&mut *conn)
+        .await?;
+    plant_tombstone_in_tx(conn, workspace_id, message_id, removed_by).await
+}
+
 /// Plant the tombstone that keeps a message from ever getting cards: the worker looks for it
 /// before it fetches anything and again before it commits (ADR-0170 D4).
 ///

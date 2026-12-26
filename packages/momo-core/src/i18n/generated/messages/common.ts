@@ -98,6 +98,7 @@ export const messageKeys = [
   "common.listboxGallery.readOnlyLabel",
   "common.listboxGallery.readOnlyMutedLabel",
   "common.listboxGallery.readOnlyMutedText",
+  "common.masked.invite",
   "common.members.count",
   "common.permission.operatorOnly",
   "common.permission.workspaceAdminOnly",
@@ -219,6 +220,7 @@ export const argumentSpecs = {
   "common.listboxGallery.readOnlyLabel": {},
   "common.listboxGallery.readOnlyMutedLabel": {},
   "common.listboxGallery.readOnlyMutedText": {},
+  "common.masked.invite": {},
   "common.members.count": {
     "count": "number"
   },
@@ -337,6 +339,7 @@ export interface MessageArgs {
   "common.listboxGallery.readOnlyLabel": Record<string, never>;
   "common.listboxGallery.readOnlyMutedLabel": Record<string, never>;
   "common.listboxGallery.readOnlyMutedText": Record<string, never>;
+  "common.masked.invite": Record<string, never>;
   "common.members.count": { count: number };
   "common.permission.operatorOnly": Record<string, never>;
   "common.permission.workspaceAdminOnly": Record<string, never>;

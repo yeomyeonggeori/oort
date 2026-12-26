@@ -1,16 +1,16 @@
 # 부품 장부 — 어느 일에 어느 공용 부품을 쓰는가
 
-> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「아이콘 단추」 · 「폰 단추」 · 「알림 알약」 · 「밑줄 탭」 · 「달력과 시각 고르기」 · 「고르개」 · 「관리 화면」 여덟 절로, 각 부품의 종류 · 크기 · 상태 규격은 그 절이 정본이다(#6074 · #6075 · #6080 · #6083 · #6488 · #6492 · #6590 · #6625). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
+> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「아이콘 단추」 · 「폰 단추」 · 「업데이트 단추」 · 「밑줄 탭」 · 「달력과 시각 고르기」 · 「고르개」 · 「관리 화면」 여덟 절로, 각 부품의 종류 · 크기 · 상태 규격은 그 절이 정본이다(#6074 · #6075 · #6080 · #6083 · #6488 · #6492 · #6590 · #6625). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
 
 ## 규격 없음의 수
 
-18가지 일 × 웹 · 폰 = 36칸을 센 값이다.
+19가지 일 × 웹 · 폰 = 38칸을 센 값이다.
 
 | 판정 | 칸 수 | 뜻 |
 |---|---|---|
 | **없음** | **1** | 그 일의 규격 절이 문서 어디에도 없다 — 폰 「칩 · 배지」 |
-| 부분 | 12 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
-| 있음 | 18 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
+| 부분 | 10 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
+| 있음 | 22 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
 | 해당 없음 | 5 | 그 표면에는 그 부품이 필요 없다 |
 
 규격 절이 생기거나 사라지면 이 표와 아래 표의 해당 칸을 같은 PR에서 고친다.
@@ -22,7 +22,7 @@
 | 일 | 웹 부품 | 폰 부품 | 규격(웹) | 규격(폰) | 상태 견본 | 지키는 시험 |
 |---|---|---|---|---|---|---|
 | 단추 | `Button` (`ui/button.tsx`) — 종류 4(+ 옛 이름 `outline`) · 크기 4 · 상태 6 | `PrimaryButton` · `OutlineButton` · `QuietButton` · `DangerButton` (`atoms.tsx`) — 종류 4 · 크기 2. 화면이 따로 만든 단추 6종은 공용이 아니다(아래 「폰 단추」 절) | 있음 — 이 문서 「단추」 절(종류 · 크기 · 상태 · 언제 무엇) | 있음 — 이 문서 「폰 단추」 절 | 웹 `Gallery.tsx`의 종류 × 상태 24칸 · 크기 줄 / 폰 `measure/buttons.tsx`(`BUTTONS` · `LIGHT-BUTTONS`) | 웹 `buttonSpec.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `buttonFamily.test.tsx`(규격 표) · `primaryButton.test.tsx`(주 = 잉크) · `designSystem.test.ts`(스윕) · `designSystemResidue.test.ts`(손 `Pressable` 천장) |
-| 아이콘 단추 | `IconButton` (`ui/icon-button.tsx`) — 크기 3(`sm` 28 · `md` 32 · `default` 34) · 종류 4 · 상태 6 · 접근 이름(`label`) + 공용 `Tooltip` 필수 | 전용 공용 부품 없음(머리 원형 단추는 `SheetChrome.tsx`의 `CloseCircle` · `BackCircle` · `ConfirmCheck`) | 있음 — 이 문서 「아이콘 단추」 절(크기 · 종류 · 상태 · 필수 이름과 툴팁) | 부분 — phone-sheets §3(머리 원형 단추만) | 웹 `Gallery.tsx`의 크기 × 상태 18칸 · 종류 줄 · 열린 툴팁 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `iconButtonSpec.test.tsx` · `iconButton.browser.test.ts` · `iconButtonTitle.test.ts` · `gallery.test.tsx` · `handBuiltResidue.test.ts` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `sheetKit.test.tsx` |
+| 아이콘 단추 | `IconButton` (`ui/icon-button.tsx`) — 크기 4(`xs` 26 · `sm` 28 · `md` 32 · `default` 34) · 종류 4 · 상태 6 · 접근 이름(`label`) + 공용 `Tooltip` 필수 | 전용 공용 부품 없음(머리 원형 단추는 `SheetChrome.tsx`의 `CloseCircle` · `BackCircle` · `ConfirmCheck`) | 있음 — 이 문서 「아이콘 단추」 절(크기 · 종류 · 상태 · 필수 이름과 툴팁) | 부분 — phone-sheets §3(머리 원형 단추만) | 웹 `Gallery.tsx`의 크기 × 상태 24칸 · 종류 줄 · 열린 툴팁 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `iconButtonSpec.test.tsx` · `iconButton.browser.test.ts` · `iconButtonTitle.test.ts` · `gallery.test.tsx` · `handBuiltResidue.test.ts` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `sheetKit.test.tsx` |
 | 입력 | `Input` (`ui/input.tsx`) · `SecretInput`(키 · 토큰, `ui/secret-input.tsx`). 여러 줄 입력 · 체크박스는 부품 없음 | `InputPill` (`sheetParts.tsx`). `Field` · `TextArea` · `FieldLabel`은 `shell/sheetForm.tsx`에 임시 | 부분 — README §2.2(106 · 109행) · §2.4(입력 그릇 반경) | 부분 — phone-sheets §4 · §7(임시 표) | 웹 Gallery의 Input · Select 행(rest · focus · disabled) / 폰 `measure/sheetKit.tsx`의 `status` 장면 | 웹 `controlBorders.test.ts` · `fieldTextFloor.browser.test.ts` / 폰 `sheetForm.test.tsx` · `sheetKit.test.tsx`(입력 알약 외곽선) |
 | 고르개 | `Select` · `ListboxSelect` · `SegmentedControl` · `Switch` · `Slider` · `RadioTile` (`ui/`), `FilterTabs` (`features/common`) | 전용 부품 없음. 라디오 행 `ChoiceRow` · 켜짐 줄은 `ListRow`의 `role="switch"` | 있음 — 이 문서 「고르개」 절(시안 10 H3 · 10b H11) | 부분 — phone-sheets §4(`ChoiceRow` · 행의 역할) | 웹 Gallery(Select · ListboxSelect · `ListboxSelectGallery`(묶음 머리 · 줄 안 · 읽기 전용) · SegmentedControl · Switch · Slider. `FilterTabs`는 없음) / 폰 `measure/sheetKit.tsx` | 웹 `ListboxSelect.test.tsx` · `listbox-select.browser.test.ts` · `segmentedControl.test.tsx` · `switch.test.tsx` · `slider.test.tsx` / 폰 `sheetParts.test.tsx` |
 | 대화 상자 · 시트 | `Dialog` (`ui/dialog.tsx`) · `ConfirmDialog` · `ConfirmStage` (`ui/confirm-dialog.tsx`) | `PageSheet` · `SheetScroll` · `ConfirmStep` (`PageSheet.tsx` · `sheetParts.tsx`) | 부분 — README §2.14 ⑤(확인 창) · §3.4(겹침 층). `Dialog` 크기·여백 규격은 없음 | 있음 — phone-sheets §1 ~ §3 · §6 | 웹 Gallery의 「떠 있는 표면」 · 확인 창 견본 / 폰 `measure/sheetKit.tsx` | 웹 `dialog.test.ts` · `dialogEntryDismiss.test.tsx` · `ConfirmDialog.test.tsx` · `escapeLayer.test.ts` · `overlayLayers.test.ts` / 폰 `sheetKit.test.tsx` · `sheetDrag.test.tsx` · `sheetInventory.test.ts` |
@@ -33,9 +33,10 @@
 | 칩 · 배지 | `StatusChip` (`ui/status-chip.tsx`, `features/common/chip.ts` 재수출) — 한 꼴 · 다섯 뜻. 설정 · 외부 연결 · 플러그인 화면도 이 칩이다(#8126). 줄마다 서는 상태 · 방식은 `StateWord`(설정에서는 `StatusWord`): 보통 값은 그릇 없는 글자다. 내 답을 기다리는 자리는 칩이 아니라 `NeedsReply`. 기존 화면용 기하 한 줄 `CHIP_CLASS` 병행 | 공용 부품 없음. 안 읽은 수는 홈의 `HomeCount`(`features/home/latest/homeParts.tsx`)가 홈과 찾기의 줄에 함께 선다 | 있음 — 이 문서 「관리 화면」 절(상태 칩 한 꼴 · 다섯 뜻) · README §2.2 칩 그릇 | 없음 | 웹 Gallery의 `AdminComponentsGallery`(`StatusChip` 5톤) · 「칩 그릇」 · ReactionChips / 폰 견본 자리 없음 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `chipVessel.test.ts` / 폰 `paletteContrast.test.ts`(상태 채움 대비) · `fillTokens.test.ts` |
 | 아바타 | `MemberAvatar` (`features/common`) · `AvatarStatus` (`features/presence`). 타임라인의 `Avatar`는 공용 폴더 밖 | `Avatar` — `design/`이 아니라 `features/conversation/Avatar.tsx`에 있다 | 있음 — README §2.14 ④(상태 점 모양: 사람 오프라인 = 작은 회색 원, 에이전트 꺼짐 = 기본 지름의 속 빈 고리) | 있음 — README §2.14 ④의 웹·데스크탑·폰 공통 지름·틈 표 | 웹 Gallery에는 목록 줄 안 이니셜만 / 폰 견본 자리 없음 | 웹 `avatarStatus.browser.test.ts` · `avatarStatus.contrast.test.ts` · `avatarSurfaces.test.tsx` · `avatarTone.test.tsx` / 폰 `avatarRender.test.tsx` · `faceStatusDot5786.test.tsx` |
 | 빈 · 로딩 · 오류 | `Skeleton` · `InlineBanner` (`bar` · `band` 안내 띠) · `EmptyInvite` (`States.tsx`), `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine`(데이터를 못 받음), `LoadFailed`(화면 묶음을 못 받음), `ConnectionBanner` | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` (`atoms.tsx`) | 부분 — README §4(표면 단위 규칙) · 이 문서 「관리 화면」 절(안내 띠 · 빈 상태) | 부분 — README §4. 부품 치수 절은 없음 | 웹 Gallery의 States 행 · `AdminComponentsGallery`(안내 띠) / 폰 `measure/states.tsx`(실제 Timeline의 빈 · 오류 · 로딩) | 웹 `Skeleton.test.tsx` · `skel.test.ts` · `adminComponents.test.tsx` · `LoadFailureBox.test.tsx` · `ConnectionBanner.test.tsx` / 폰 `readFailureStates.test.tsx` |
-| 로더 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 부분 — README §2.6 오르트 로더 문단. 「언제 로더 · 언제 작은 표시」 규칙은 없음 | 부분 — 동 | 웹 · 폰 모두 견본 자리 없음 | 웹 `OortLoader.test.tsx` · `OortLoader.motion.test.tsx` / 폰 `oortLoader.test.tsx` |
+| 로더 | `ComettoLoader`(큰 자리) · `ComettoMini`(문장 옆) · `ConnectionMark`. 재생기는 `ComettoSprite` (모두 `design/brand/`). 단추 안의 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `ComettoLoader`(156 · 58) · `ComettoPull`(당기기) · `ComettoMini`(문장 옆) (`design/brand/`), 말까지 함께는 `ComettoWait` (`features/waiting/`). 단추 안의 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 있음 — README §2.6 기다리는 코메토 문단 · ADR-0179 증보 2026-12-26(서는 자리의 닫힌 목록) | 있음 — 동 | 웹 견본 자리 없음 / 폰 `measure/comettoWait.tsx` | 웹 `ComettoLoader.test.ts` · `ComettoLoader.browser.test.tsx` · `ComettoMini.test.tsx` · `WaitLayer.test.tsx` / 폰 `comettoLoader.test.tsx` · `launchLayer.test.tsx` · `entryWait.test.tsx` · `pullFoot.test.tsx` |
+| 일하는 코메토 | `ComettoSpot` (`features/agents/`) — 얼굴 자리 하나를 받아 일하는 동안만 연다. 재생기(`ComettoAtWork`)는 처음 일할 때 받는다 | `ComettoSpot` (`features/agents/`) · 대화의 줄 `ComettoWorkingRow` · 업무의 카드 `ComettoWorkCard` | 있음 — README §2.6 일하는 코메토 문단 · ADR-0179 증보 2026-12-26(서는 자리의 닫힌 목록과 규칙 표) | 있음 — 동 | 견본 자리 없음 | 코어 `doing.test.ts` / 웹 `ComettoSpot.test.tsx` · `ComettoAtWork.browser.test.tsx` / 폰 `comettoAtWork.test.tsx` |
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` |
-| 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
+| 업데이트 단추 | `UpdateButton`(`features/updates`) — 「찾거나 시키기」 칸과 같은 유리 한 줄(`update-entry`), 접으면 44 × 36 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「업데이트 단추」 절 | 해당 없음 | 웹 견본 자리 없음(네 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(네 상태의 글 · 그림 · 퍼센트 · 낭독 이름) · `WorkspaceRail.multi.browser.test.ts`(자리 · 폭 · 내 이름이 밀리지 않음) |
 | 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`) · 창 머리 `DialogHeader`(`ui/dialog.tsx`, README §2.14 ⑥) | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 | 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
 | 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | `MonthCalendar` (`design/MonthCalendar.tsx`) — 「날짜로 찾기」와 업무의 날짜. `PauseUntilCustom`은 시각 칩과 한 몸이라 따로 그린다(`features/profile/pauseCalendar.ts`) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492 · #6587) | 부분 — `scheduled-messages-ui.md` §2.3 · 이 문서 「v0.1.52」(한 달 달력) | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` · `calendarDialogs.browser.test.ts` / 코어 `calendar.test.ts` |
@@ -163,7 +164,7 @@
 
 ### 크기
 
-모든 크기가 정사각(`shrink-0`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
+모든 크기가 정사각(`shrink-0`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. `xs`만 15px · 굵기 1.5다(`icon-button-xs`): 높이 38인 머리에 단추 여섯과 글자 탭이 함께 서는 자리라 아이콘이 글자보다 앞서지 않게 한 단 가늘다. `xs`는 **데스크탑에만 있는 표면**에서만 쓴다(폰 폭 44px 규칙이 닿지 않는 자리). 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
 
 모서리 기본은 원(`rounded-full`과 같은 값 — 부품은 위 「단추」 절의 `rounded-button`을 읽어 단추 모양을 고르면 10 · 4가 된다)이다(보내기 원 · 메시지 행동 · 반응 · 카드/대화 상자 닫기 · 미리보기 취소처럼 독립해 서는 자리). 줄 · 머리 · 패널 · 입력 칸 안에 들어가는 자리는 `className`으로 반경 사다리 토큰을 덮어써도 된다(임의 픽셀 값 금지, 덮어쓴 반경은 단추 모양과 무관하다):
 
@@ -173,6 +174,7 @@
 
 | 크기 | 코드 이름 | 한 변 | 토큰 | 쓰는 자리 |
 |---|---|---|---|---|
+| 아주 작게 | `xs` | 26 × 26 | `size-control-xs` | 대화 옆 터미널의 머리(#8091). 데스크탑 전용 |
 | 작게 | `sm` | 28 × 28 | `size-control-sm` | 창 띠 · 패널 도구 · 좁은 닫기 · 구역 `+` |
 | 중간 | `md` | 32 × 32 | `size-control` | 줄 도구 막대 · 첨부 파일 행동 · 목록 `⋯` · 이모지 탭 |
 | 기본 | `default` | 34 × 34 | `size-icon-button` | 보내기 원 · 대화 머리 · 라이트박스 · 대화 상자 닫기(DS-05 `Button size="icon"`) |
@@ -201,31 +203,32 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 ### 견본과 시험
 
-- 견본: 웹 `#/design` 갤러리의 「IconButton 크기 × 상태」(크기 3 × 상태 6 = 18칸)와 종류 4 · 열린 툴팁 줄.
+- 견본: 웹 `#/design` 갤러리의 「IconButton 크기 × 상태」(크기 4 × 상태 6 = 24칸)와 종류 4 · 열린 툴팁 줄.
 - 시험: `iconButtonSpec.test.tsx`(문서 표 ↔ 코드 이름, `label` 타입 필수 계약, 툴팁 · `busy` · `tooltip={false}`), `iconButton.browser.test.ts`(크기 · 자리 이동 0px · 키보드 초점 고리 실측), `iconButtonTitle.test.ts`, `gallery.test.tsx`, `handBuiltResidue.test.ts`, `designSystem.test.ts`, `controlBorders.test.ts`, `pressLedger.test.ts`, `focusRing.test.ts`.
 
-## 알림 알약 — 웹 규격 ([#6083](https://github.com/yeomyeonggeori/oort/issues/6083))
+## 업데이트 단추 — 웹 규격 ([#6083](https://github.com/yeomyeonggeori/oort/issues/6083) · [#8126](https://github.com/yeomyeonggeori/oort/issues/8126))
 
-> 2026-11-20 시안 장면 3의 추천안(2026-11-27 시안 S2로 옮겨 확정). 쓰는 곳은 「업데이트」 알약 하나다 — 펼친 프로필 줄 · 접힌 레일 · 설정 목록 바닥(`features/updates/UpdateButton.tsx`).
+> 2026-12-26 확정 시안(접은 메뉴 · 업데이트, 물음 ③ C). 앞 모양 「알림 알약」(2026-11-20 시안 장면 3)을 바꾼다. 서는 곳은 셋이다 — 펼친 사이드바의 프로필 바로 위 · 접은 레일의 내 얼굴 바로 위 · 설정 목록 바닥(`features/updates/UpdateButton.tsx`).
 
-사람이 할 일이 생겼을 때만 서는 알약이다. 부품은 `Button`(`size="sm"`)이고 채움만 바꾼다. 값은 Chromium(배율 2)에서 잰 계산 값이다.
+새 판이 있는 동안만 서는 단추 하나다. 다른 자리에 점이나 띠를 더하지 않는다. 앞 모양은 프로필 줄 **안**에 서서 내 이름을 밀어냈다(97이 필요한 이름이 40만 보였다). 지금은 그 줄 위에 쌓이므로 뜨고 져도 내 이름과 얼굴의 자리가 그대로다. 값은 `tokens.css`의 `update-entry` · `update-fill`이다.
 
-| 항목 | 값 |
-|---|---|
-| 채움 · 글자 | `--signal-soft` · `--signal-text`. 주 단추(잉크 채움)보다 가볍다. 올림은 흐림 90% |
-| 글자 대비 | 5.22:1(밝게) · 6.98:1(어둡게) |
-| 높이 · 글자 | 작게(`sm`) 32 · 13 굵기 600. 펼친 줄에서는 아이콘 16 + 사이 8 + 낱말 |
-| 폭 | 설 수 있는 낱말(「업데이트」 · 「100%」 · 「다시 시작」)을 보이지 않게 겹쳐 가장 긴 것의 폭을 차지한다. 상태가 바뀌어도 옆의 프로필 줄 · 도움말 단추가 움직이지 않는다(잰 값 0px, 한국어 · 영어). 고정 폭을 쓰지 않는 것은 언어마다 낱말 길이가 달라서다 |
-| 접힌 레일(56) | 레일 목적지 칸처럼 아이콘 위 · 낱말 아래(같은 아이콘이 세 상태를 말한다 — 크기를 모르는 받는 중도 돌림), 글자 11(`text-timestamp`), 낱말을 겹쳐 폭 · 높이 고정. 가로 넘침 0px |
-
-| 상태 | 아이콘 | 낱말 |
+| 항목 | 펼침(`row`) | 접음(`rail`) |
 |---|---|---|
-| 새 판 있음 | `ArrowDownToLine` | 업데이트 |
-| 받는 중 | `Loader2` + `spinner-busy` | 퍼센트(「42%」). 길이를 모르면 「업데이트」 |
-| 다시 시작 대기 | `RefreshCw` | 다시 시작 |
-| 설치 실패 | `ArrowDownToLine` | 업데이트 |
+| 크기 · 반경 | 「찾거나 시키기」 칸과 같은 폭 × 36 · 12 | 44 × 36 · 12 |
+| 면 | `glass` + rest 그림자. 가리키면 `--surface` | 같다 |
+| 속 | 그림 18(`--signal-text`) + 사이 10 + 낱말 14 굵기 500(`--ink`). 퍼센트는 줄 끝에 12(`--ink-muted`) | 하나만 선다: 그림 18, 받는 중이면 퍼센트 11 굵기 600(`--ink`) |
+| 차오르는 면 | 왼쪽부터 받은 만큼 `--signal-soft`. 길이가 데이터라 `<progress>`의 `value` · `max`가 그린다(CSP) | 같다 |
+| 대비(새벽하늘 기본색에서 잰 값. 차오른 면 위, 밝게 · 어둡게) | 낱말 15.19 · 12.93, 퍼센트 5.66 · 6.07, 그림 5.29 · 6.98. 차오른 면과 빈 면은 1.12라 양은 퍼센트가 말한다 | 퍼센트가 낱말과 같은 색이라 15.19 · 12.93 |
+| 카드 | 단추 위 16, 왼쪽 끝을 맞춘다 | 단추 오른쪽 10, 아래 끝을 맞추되 입력창보다 위 |
 
-받는 중에도 알약은 눌린다(닫은 카드를 다시 연다). 그래서 단추의 「진행 중」(`busy`)은 쓰지 않고 그 돌림 표시(`Loader2` + `spinner-busy`)만 같게 그린다 — `busy`는 누름을 막는다. 다시 시작 대기의 알약도 카드를 열 뿐이고 앱을 바로 다시 시작하지 않는다.
+| 상태 | 그림 | 낱말(펼침) | 접음 |
+|---|---|---|---|
+| 새 판 있음 · 설치 실패 | `ArrowDownToLine` | 업데이트 | 그림 |
+| 받는 중 | `ArrowDownToLine` | 받는 중, 줄 끝에 「42%」 | 「42%」 |
+| 받는 중(길이를 모름) | `Loader2` + `spinner-busy` | 받는 중 | 그림 |
+| 다시 시작 대기 | `RefreshCw` | 다시 시작 | 그림 |
+
+접은 칸에는 글이 없으므로 낭독 이름이 늘 상태까지 말한다(「업데이트. 받는 중 42%」). 눈으로는 공용 툴팁이 같은 말을 하고(펼침은 위, 접음은 오른쪽), 카드가 열려 있는 동안에는 뜨지 않는다. 받는 중에도 단추는 눌린다(닫은 카드를 다시 연다). 그래서 단추의 「진행 중」(`busy`)은 쓰지 않는다 — `busy`는 누름을 막는다. 다시 시작 대기의 단추도 카드를 열 뿐이고 앱을 바로 다시 시작하지 않는다.
 
 ## 밑줄 탭 — 웹 규격 ([#6488](https://github.com/yeomyeonggeori/oort/issues/6488))
 
@@ -332,6 +335,28 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 - 견본: 웹 `#/design` 갤러리의 `AdminComponentsGallery`(`clients/web/src/design/Gallery.tsx` — `CardHead` · `StatusChip` 5톤 · `InlineBanner variant="band"` 챙길 것/알림 · `PermissionIndicator` 2종).
 - 시험: `clients/web/src/design/adminComponents.test.tsx`(부품 규격 · 컴파일 CSS · 장부 · 7개 언어 사전 키), `clients/web/src/features/aiHub/aiHubOverview.browser.test.ts`(실제 브라우저 계산 값 · 운영자/멤버 403 경계 · 900 폭 · 영어 900 폭 · 갤러리 실측), `clients/web/src/design/chipVessel.test.ts`(기존 칩 그릇), `clients/web/src/design/gallery.test.tsx`, `clients/web/src/design/designSystem.test.ts`, `clients/web/src/design/ui/controlBorders.test.ts`.
 
+## 대화 옆 터미널 — 데스크탑 규격 ([#8091](https://github.com/yeomyeonggeori/oort/issues/8091))
+
+> ADR-0190 증보 2026-12-25(글꼴과 칸은 2026-12-26). 부품은 `clients/web/src/features/workbench/local/`의 `DockFrame`(판과 머리) · `DockTabs`(탭 · 세션 목록) · `DockPanes`(나눈 칸) · `DockPill`(창 머리의 알약), 값은 `dock.css` · `terminal.css` · `terminalFont.ts`(칸의 크기)다. 데스크탑에만 선다.
+
+| 항목 | 값 |
+|---|---|
+| 판 | 본문 판과 같은 판이다: 둥글기 18 · 틈 8 · 바탕 `--pane`. 머리와 터미널에 따로 바탕도 선도 없다 |
+| 머리 | 높이 38. 단추는 `IconButton` `xs`(26, 그림 15 · 굵기 1.5), 그림색은 `--ink-muted` 78%, 올리거나 열려 있으면 `--ink` |
+| 탭 | 높이 26 · 글자 13. 보이는 세션만 `--ink` 600이고 나머지는 `--ink-muted`다. 밑줄과 채움이 없다: 링크로 화면을 옮기는 `UnderlineTabs`와 다른 일이다. 답을 기다리는 세션에 신호색 점 7 |
+| 자리가 모자란 탭 줄 | 지금 탭만 이름을 보이고 나머지는 그림과 점만 남는다. 그림만 남은 탭에는 ×가 없고, 이름은 풍선과 ⌄ 목록에 있다 |
+| 도구의 그림 | 받아 둔 공식 표식이 있으면 그것, 없으면 이름의 첫 글자(15 상자, 잉크 12%). 글자로 된 표식은 고르지 않은 탭에서도 옅게 하지 않는다(대비 4.5) |
+| 탭의 풍선 | 접근성 이름과 같은 조각을 「 · 」로 잇는다: 이름 · 폴더 · 상태의 낱말 · 무엇을 기다리는지(또는 누가 알렸는지) · 에이전트 레인 · 공유 |
+| 알림 한 줄 | 머리 아래 터미널에 겹쳐 선다. 3초 뒤나 글을 칠 때 거둔다. 뜻과 다르게 된 말(고른 계정 대신 셸 · 공유를 끄지 못함)은 글을 치거나 닫을 때까지, 저장 실패는 ×로 닫을 때까지 선다 |
+| 나눈 칸 | 칸 사이 6 · 둥글기 12 · 바탕은 판에 잉크 4%(지금 칸 6%). 칸마다 30 높이의 이름 줄(그림 · 이름 · 폴더). 나누지 않으면 이름 줄이 없다 |
+| 답을 기다림 | 신호색 테두리 1.5. 나눴으면 그 칸에만, 아니면 판 전체에 |
+| 창 머리의 알약 | 높이 26, 사이드바 위 빈 줄의 오른쪽 끝(사이드바를 접으면 접기 단추 옆). 「응답 필요」는 신호색 점과 옅은 신호색 바탕, 「실행 중 N」은 숨 쉬는 점(2.4s, 움직임 줄이기에서는 멈춤). 「응답 필요」에 수를 적지 않는다 |
+| 글 | 앱에 담은 D2Coding 15(`--text-body`). 칸은 어떤 글꼴이든 7.5 × 21이고 글자 크기 설정의 배율을 따른다. 한글 한 글자가 두 칸을 채우고, 상자 그림은 줄마다 이어진다. 설정에서 고정폭 글꼴을 고르면 그 글꼴이 먼저다. 흐린 글자까지 대비 4.5 이상 |
+
+- 뜨는 목록 셋(⌄ · 「+」 · 알약)은 앱의 공용 메뉴(줄 32 · 둥글기 14)다.
+- 견본: 웹 `#/design/local-terminal`(주소 값 `place` · `sessions` · `show` · `tools` · `work` · `wait` · `done` · `folder` · `closed`). 글꼴은 `scene=type`.
+- 시험: `LocalTerminalDock.side.test.tsx` · `LocalTerminalDock.browser.test.ts` · `terminalFont.browser.test.ts` · `terminalFont.test.ts` · `DockPill.test.tsx` · `LocalTerminalPane.look.test.tsx` · `LocalTerminalPane.keep.test.tsx` · `AppTitlebar.shell.test.tsx` · `tokens.contrast.test.ts`.
+
 ## 웹 공용 부품 32개
 
 `design/ui` 24파일과 `features/common` · `features/presence`의 8파일이다. 위 표의 어느 일에 드는지를 함께 적었다.
@@ -374,11 +399,18 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 31 | `features/common/LoadFailed.tsx` | `LoadFailed` | 빈 · 로딩 · 오류 |
 | 32 | `features/common/NeedsReply.tsx` | `NeedsReply` | 칩 · 배지 |
 
-이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 작은 돌림 표시다.
+이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/ComettoLoader.tsx` · `ComettoMini.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 작은 돌림 표시다.
 
 ## 판마다 들어온 부품과 값
 
 승격마다 한 번([#8126](https://github.com/yeomyeonggeori/oort/issues/8126)) 그 판에 새로 생긴 것을 여기 적고, 같은 일을 하던 것은 합친다.
+
+### v0.1.53
+
+| 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
+|---|---|---|---|
+| `QrCode` | 웹 `design/ui/qr-code.tsx` | QR 하나. 기기 연결 카드 둘과 초대 카드가 같은 그리기를 쓴다. 화면이 설 때 따로 받는다(첫 묶음에 싣지 않는다) | 폰은 `features/invite/InviteQrCode.tsx`: 어두운 테마에서도 종이는 밝고, 앱을 떠나는 동안에는 그리지 않는다 |
+| 초대 카드의 미리보기 · `--spacing-invite-card` | 웹 `features/settings/InviteCardPreview.tsx`, 폰 `features/invite/InviteCardPreview.tsx` | 받는 사람이 메신저에서 볼 카드를 보내기 전에 그대로 보여 준다. 그림과 말은 서버가 보내는 것과 같다(코어 `inviteCardPreview`) | 대화 안 링크 카드(`LinkCard`)는 받은 글에 서는 것이고 누르면 열린다. 이것은 누르지 않는다 |
 
 ### v0.1.52
 
@@ -386,9 +418,9 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 | 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
 |---|---|---|---|
-| 떠 있는 유리 머리 · 입력칸 | 웹 `tokens.css`의 `channel-head*` · `composer-card` · `talk-*`, `features/chat/ComposerCard.tsx` | 대화가 머리와 입력칸 뒤로 지나간다. 규격은 README §2.9 · §2.18 | 재료는 `glass-clear` 하나다. 입력칸은 글을 쓰는 면이라 더 짙다(76% · 흐림 18). 폰 폭(600 아래)은 띠 그대로다 |
+| 떠 있는 유리 머리 · 입력칸 | 웹 `tokens.css`의 `channel-head*` · `composer-card` · `talk-*`, `features/chat/ComposerCard.tsx`, 머리의 얼굴 · 표시 · 한 마디는 `features/chat/ChannelHead.tsx` | 대화가 머리와 입력칸 뒤로 지나간다. 규격은 README §2.9 · §2.18 | 재료는 `glass-clear` 하나다. 입력칸은 글을 쓰는 면이라 더 짙다(76% · 흐림 18). 입력칸은 말풍선 꼴의 대화와 한 칸이다(`--talk-lane` 720, 얼굴 36). 폰 폭(600 아래)은 띠 그대로다 |
 | `AppearanceSuggestCard` · 「되돌리기」 줄 | 웹 `features/chat/AppearanceSuggestCard.tsx`, `suggest-fold*` | 에이전트가 권한 모양을 그 자리에서 입어 보고 적용한다. 적용하면 한 줄(표시 16 · 「○○을 쓰고 있어요」 · 되돌리기)로 접힌다 | 단추 두 자리는 상태가 바뀌어도 같은 자리다: 조용한 쪽 왼쪽, 주 단추 오른쪽 끝. 접히지 않는 제안은 `SettingsOpenCard` 가족 |
-| `AskRow` · `WorkArrivalRow` | 웹 `features/projects/Decisions.tsx` · `features/inbox/WorkArrivalRow.tsx`, 폰 `features/inbox/WorkConfirmRow.tsx` · `WorkArrivalRow.tsx` | 「결정 대기」의 한 줄: 확인할 차례 · 나에게 온 업무 | 얼굴 28 · 이름 15 굵기 650 · 말 13 · 꼬리표 오른쪽 위 · 단추 오른쪽 아래. 얼굴은 화면마다 다르다. 인박스 = 업무를 나에게 넘긴 쪽(온 업무는 맡기거나 되돌린 사람, 확인은 옮긴 사람이나 보고한 에이전트, 코어 `handedBy`). 업무 첫 화면 = 담당과 에이전트(쪽지를 넘긴 쪽, 없으면 지금 하는 쪽). 인박스의 얼굴은 읽는 동안 자리만 비워 두고 답한 뒤에도 남는다. 끝내 누군지 모를 때만 자리 없이 왼쪽 끝에서 시작한다. 폰의 확인 줄은 얼굴 대신 업무 타일이고 단추 둘이 글 아래 왼쪽에 선다(확정 시안) |
+| `AskRow` · `WorkArrivalRow` | 웹 `features/projects/Decisions.tsx` · `features/inbox/WorkArrivalRow.tsx`, 폰 `features/inbox/WorkConfirmRow.tsx` · `WorkArrivalRow.tsx` | 「처리할 일」의 한 줄: 확인할 차례 · 나에게 온 업무 | 얼굴 28 · 이름 15 굵기 650 · 말 13 · 꼬리표 오른쪽 위 · 단추 오른쪽 아래. 얼굴은 화면마다 다르다. 인박스 = 업무를 나에게 넘긴 쪽(온 업무는 맡기거나 되돌린 사람, 확인은 옮긴 사람이나 보고한 에이전트, 코어 `handedBy`). 업무 첫 화면 = 담당과 에이전트(쪽지를 넘긴 쪽, 없으면 지금 하는 쪽). 인박스의 얼굴은 읽는 동안 자리만 비워 두고 답한 뒤에도 남는다. 끝내 누군지 모를 때만 자리 없이 왼쪽 끝에서 시작한다. 폰의 확인 줄은 얼굴 대신 업무 타일이고 단추 둘이 글 아래 왼쪽에 선다(확정 시안) |
 | 인박스의 들어온 에이전트 줄 | 웹 `features/inbox/MailboxList.tsx`(`ArrivalRow`) | 초대를 받고 들어온 에이전트. 메시지 줄과 같은 줄이고, 누르면 옆 칸이 아니라 그 채널로 간다 | 메시지가 아니라서 읽음 메뉴가 없다 |
 | 화면 위 띠 | 웹 `features/hostedAgents/InviteReuseBand.tsx` = `InlineBanner`(`bar`) | 답하기 전에는 사라지지 않는 한 줄. 어느 화면 위에나 선다 | 단추가 있는 `InlineBanner`는 아이콘 · 글의 첫 줄 · 단추(32)의 가운데가 한 줄이고, 단추는 어느 바탕에서나 보조 단추 그대로다. 로그인 화면의 안내 줄만 그 화면의 단추(`onboarding-action-sm`)를 쓴다. 카드 안의 안내는 `variant="band"` |
 | `ToolReport` | 웹 `features/workItems/ToolReport.tsx` | 「지금」 상자 안, 내 도구가 남긴 한 줄. 시각 · 앞서 남긴 줄 · 지우기는 쓴 본인에게만 | 단계를 넘기며 남긴 글은 「단계 기록」(`WorkDetail`) |
@@ -454,10 +486,10 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | `PrimaryButton` · `OutlineButton` · `QuietButton` · `DangerButton` | `design/atoms.tsx` | 단추 |
 | `MonthCalendar` | `design/MonthCalendar.tsx` | 날짜 · 시각 |
 | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` | `design/atoms.tsx` | 빈 · 로딩 · 오류 |
-| `OortLoader` | `design/brand/OortLoader.tsx` | 로더 |
+| `ComettoLoader` · `ComettoPull` · `ComettoMini` | `design/brand/ComettoLoader.tsx` · `ComettoPull.tsx` · `ComettoMini.tsx` | 로더 |
 | `Screen` | `design/atoms.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
 | `GlassSurface` | `design/glass.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
-| `usePullRefresh` · `withPullScroll` (+ `PULL_*` 치수) | `design/refresh.tsx · pullRefresh.ts` | 아래 「하는 일 표에 들지 않는 것」 |
+| `usePullRefresh` · `withPullScroll` · `usePullFoot` (+ `PULL_*` 치수) | `design/refresh.tsx · pullFoot.tsx · pullRefresh.ts` | 아래 「하는 일 표에 들지 않는 것」 |
 | `ThemeControl` · `ThemePickerPage` · `ThemePickerModal` · `ThemePreview` | `design/ThemeControl.tsx · ThemePickerPage.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
 | `AppBackground` | `design/background/AppBackground.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
 | `GroupSection` · `GroupRow` | `design/atoms.tsx` | 옛 부품 — 쓰는 곳 없음(`ThemeControl`은 제 안에 같은 이름을 따로 정의) |
@@ -477,7 +509,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 주 | `PrimaryButton` | 잉크 `primary` | `onPrimary` | 화면의 주 행동 하나. 신호색(`accent`) · 커스텀 강조색은 칠하지 않는다(ADR-0189 D3) |
 | 보조 | `OutlineButton` | `controlLook` 면 + 1px 테두리(웹 `--control-fill` · `--control-line`과 같은 수, core `CONTROL_LOOK`). 카드 · 바닥 · 시트 어디서나 한 모양 | `text` | 주 행동 곁의 다른 길. 목록 줄의 「참여 · 참여 중」은 보조 · 작게 |
 | 조용한 | `QuietButton` | 없음 | `text` | 막대 끝의 「뒤로」 · 「취소」 · 언어 칩. 막대 끝에서는 `flush` |
-| 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「멈추기」 · 「거부 보내기」) |
+| 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「그만하기」 · 「거부 보내기」) |
 
 | 치수 | 기본 | 작게 | 이름 |
 |---|---|---|---|

@@ -1071,6 +1071,42 @@ export const catalog: MessageCatalog = {
       "value": "Annuler"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer le lien d’invitation. Réessayez dans un instant."
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "Inviter des membres"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "Fermer l’invitation"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "Pour rejoindre, déconnectez-vous dans Paramètres, puis rouvrez ce lien."
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir les paramètres"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "Vous avez reçu une invitation"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
