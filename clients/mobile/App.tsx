@@ -17,6 +17,7 @@ import {useAuthGate} from './src/session/useSession';
 import AppShell from './src/shell/AppShell';
 import {installJoinLinkInbox} from './src/deeplink/joinLink';
 import {removeLeftoverAttachFilesSync} from './src/features/attachments/clipboardImage';
+import {forgetAttachmentContent} from './src/features/attachments/content';
 import {startExpressionDiskBoot} from './src/features/expressions/disk/boot';
 import {installLiveActivityLinkInbox} from './src/liveActivity/linkInbox';
 import {getPersistedSession, initSessionStore} from './src/storage/secureSession';
@@ -81,6 +82,8 @@ function AppChrome(): React.JSX.Element {
     let cancelled = false;
     // 지난번에 보내지 않은 채 꺼진 첨부의 임시 파일을 지운다(#6589). 초안은 메모리에만 있어서 지금 남은 것은 모두 주인이 없다.
     removeLeftoverAttachFilesSync();
+    // 지난번에 받은 첨부도 지운다(#4253). 다시 켠 뒤에는 쓰이지 않고, 지금 들어올 사람의 것인지도 모른다.
+    forgetAttachmentContent();
     const sessionReady = initSessionStore();
     // 표현 그림의 기기 캐시 시작 청소(ADR-0218 §14 M2.5): 세션을 복원하기 **전에** 시작한다 — 앱이 죽어 남은 옛 임시 폴더와 수명이 지난 항목을 지우고, 세션 저장소가 자리를 잡으면
     // 저장된 자격이 없을 때 모든 칸을, 있을 때 현재 칸 밖을 지운다. 첫 화면을 기다리게 하지 않는다.

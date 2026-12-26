@@ -3,7 +3,7 @@ import {
   type RememberedLoginPort,
   type RememberedLoginStore,
 } from '@momo/core/features/auth/rememberedLogin';
-import {NON_SECRET_KEYS, nonSecretStore} from './kv';
+import {NON_SECRET_KEYS, nonSecretStore, rewriteNonSecretStore} from './kv';
 
 // =============================================================================
 // 「이메일 기억하기」(#4669)의 폰 저장소 — 서버 주소를 기억하는 자리(`serverBase.ts`)의 옆이다. 규칙(서버별 ·
@@ -25,6 +25,8 @@ function mobileRememberedLoginPort(): RememberedLoginPort {
       try {
         if (value === null) nonSecretStore().remove(NON_SECRET_KEYS.rememberedLogin);
         else nonSecretStore().set(NON_SECRET_KEYS.rememberedLogin, value);
+        // 끄거나 다른 사람의 것으로 바뀐 앞의 이메일은 파일에도 두지 않는다(#4253). 로그인에 성공했을 때와 스위치를 만질 때만 온다.
+        rewriteNonSecretStore();
       } catch {
         // 저장소를 못 쓰면 이번 실행에서만 기억하고 로그인은 그대로다(`serverBase.ts`와 같은 약속).
       }

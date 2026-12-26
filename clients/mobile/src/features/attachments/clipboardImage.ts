@@ -3,7 +3,7 @@ import {Directory, File, Paths} from 'expo-file-system';
 
 import type {NativePastedImage} from './pasteInput';
 import type {PickedAttachmentFile} from './picker';
-import {PASTED_FILE_PREFIX, SANITIZE_CACHE_DIRECTORY} from './tempNames';
+import {COPY_DIRECTORIES, PASTED_FILE_PREFIX} from './tempNames';
 
 // =============================================================================
 // 클립보드의 그림 → 첨부 파일 (#6367 시안 9 V2 · #6589 시안 9 V1 공용 도우미)
@@ -111,8 +111,8 @@ export function pastedImageToFile(
 }
 
 /**
- * 앱이 그대로 꺼져 남은 첨부 임시 파일을 지운다(#6589). 첨부 초안은 메모리에만 있으므로 앱을 켤 때 남아 있는 것은
- * 모두 주인이 없다. 던지지 않는다 — 못 지운 것은 다음 시작이 다시 지운다. 지운 개수를 돌려준다.
+ * 첨부가 캐시에 둔 사본을 모두 지운다: 앱을 켤 때(#6589)와 세션이 끝날 때(#4253, `clearAllAttachmentDrafts`). 첨부 초안은
+ * 메모리에만 있으므로 두 때 모두 남아 있는 것은 주인이 없다. 던지지 않는다 — 못 지운 것은 다음 시작이 다시 지운다. 지운 개수를 돌려준다.
  */
 export function removeLeftoverAttachFilesSync(): number {
   let removed = 0;
@@ -125,8 +125,10 @@ export function removeLeftoverAttachFilesSync(): number {
     }
   };
   try {
-    const shrunk = new Directory(Paths.cache, SANITIZE_CACHE_DIRECTORY);
-    if (shrunk.exists) remove(shrunk);
+    for (const name of COPY_DIRECTORIES) {
+      const copies = new Directory(Paths.cache, name);
+      if (copies.exists) remove(copies);
+    }
     for (const item of Paths.cache.list()) {
       const name = item.uri.slice(item.uri.lastIndexOf('/') + 1);
       if (name.startsWith(PASTED_FILE_PREFIX)) remove(item);

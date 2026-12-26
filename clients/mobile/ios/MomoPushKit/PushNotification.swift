@@ -17,6 +17,7 @@
 //     agent, and the roster's avatar content path when it is exactly this member's — never any other
 //     URL), so `PushCommunication.swift` can dress the push as a communication notification. `fetch`
 //     still answers with the display alone, byte for byte as before.
+//   - #4253: `MomoPushRESTFetcher`'s own session keeps nothing of what it read.
 //
 // Origin: clients/iOS/MomoiOSKit/Sources/MomoiOSPushKit/PushNotification.swift
 // Inherited by: goal RN-N1 (ADR-0137 이행 순서 5), 2026-08-03.
@@ -610,9 +611,18 @@ public actor MomoPushRESTFetcher: PushMessageFetching, PushMessageResolving {
     private let session: URLSession
     private let decoder = JSONDecoder()
 
-    public init(session: URLSession = .shared) {
+    public init(session: URLSession = MomoPushRESTFetcher.unstored) {
         self.session = session
     }
+
+    /// What this reads is shown once and not written down: no cache, no cookies (#4253).
+    public static let unstored: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
 
     public func fetch(envelope: MomoPushEnvelope, session fetchSession: PushFetchSession) async throws -> PushDisplayContent {
         try await resolve(envelope: envelope, session: fetchSession).display
