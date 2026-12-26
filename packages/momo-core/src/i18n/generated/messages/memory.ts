@@ -108,19 +108,10 @@ export const messageKeys = [
   "memory.history.loading",
   "memory.missed.behind",
   "memory.missed.dismiss",
-  "memory.missed.empty",
-  "memory.missed.error",
   "memory.missed.hideOlder",
-  "memory.missed.loading",
-  "memory.missed.notYet",
   "memory.missed.showOlder",
   "memory.missed.source",
   "memory.missed.title",
-  "memory.missedOff.channelExcluded",
-  "memory.missedOff.channelPaused",
-  "memory.missedOff.mePaused",
-  "memory.missedOff.workspaceOff",
-  "memory.missedOff.workspacePaused",
   "memory.notice.absent",
   "memory.notice.agentDmMessageText",
   "memory.notice.attachments",
@@ -408,11 +399,7 @@ export const argumentSpecs = {
   "memory.history.loading": {},
   "memory.missed.behind": {},
   "memory.missed.dismiss": {},
-  "memory.missed.empty": {},
-  "memory.missed.error": {},
   "memory.missed.hideOlder": {},
-  "memory.missed.loading": {},
-  "memory.missed.notYet": {},
   "memory.missed.showOlder": {
     "count": "number"
   },
@@ -420,11 +407,6 @@ export const argumentSpecs = {
     "count": "number"
   },
   "memory.missed.title": {},
-  "memory.missedOff.channelExcluded": {},
-  "memory.missedOff.channelPaused": {},
-  "memory.missedOff.mePaused": {},
-  "memory.missedOff.workspaceOff": {},
-  "memory.missedOff.workspacePaused": {},
   "memory.notice.absent": {},
   "memory.notice.agentDmMessageText": {},
   "memory.notice.attachments": {},
@@ -719,19 +701,10 @@ export interface MessageArgs {
   "memory.history.loading": Record<string, never>;
   "memory.missed.behind": Record<string, never>;
   "memory.missed.dismiss": Record<string, never>;
-  "memory.missed.empty": Record<string, never>;
-  "memory.missed.error": Record<string, never>;
   "memory.missed.hideOlder": Record<string, never>;
-  "memory.missed.loading": Record<string, never>;
-  "memory.missed.notYet": Record<string, never>;
   "memory.missed.showOlder": { count: number };
   "memory.missed.source": { count: number };
   "memory.missed.title": Record<string, never>;
-  "memory.missedOff.channelExcluded": Record<string, never>;
-  "memory.missedOff.channelPaused": Record<string, never>;
-  "memory.missedOff.mePaused": Record<string, never>;
-  "memory.missedOff.workspaceOff": Record<string, never>;
-  "memory.missedOff.workspacePaused": Record<string, never>;
   "memory.notice.absent": Record<string, never>;
   "memory.notice.agentDmMessageText": Record<string, never>;
   "memory.notice.attachments": Record<string, never>;

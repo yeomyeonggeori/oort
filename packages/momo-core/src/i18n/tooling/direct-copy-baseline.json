@@ -2829,7 +2829,7 @@
       "en": 0
     },
     "clients/mobile/src/features/memory/copy.ts": {
-      "ko": 57,
+      "ko": 47,
       "en": 0
     },
     "clients/mobile/src/features/onboarding/NotificationPrimer.tsx": {
@@ -3968,6 +3968,10 @@
       "ko": 12,
       "en": 0
     },
+    "clients/web/src/features/workbench/local/LocalTerminalHarness.tsx": {
+      "ko": 8,
+      "en": 1
+    },
     "clients/web/src/features/workbench/local/LocalTerminalPane.tsx": {
       "ko": 6,
       "en": 0
@@ -4198,6 +4202,10 @@
     },
     "packages/momo-core/src/features/inbox/model.ts": {
       "ko": 0,
+      "en": 0
+    },
+    "packages/momo-core/src/features/memory/presentation.ts": {
+      "ko": 105,
       "en": 0
     },
     "packages/momo-core/src/features/memory/timeline.ts": {
@@ -4447,10 +4455,6 @@
     "packages/momo-core/src/lib/wire.ts": {
       "ko": 0,
       "en": 0
-    },
-    "clients/web/src/features/workbench/local/LocalTerminalHarness.tsx": {
-      "ko": 8,
-      "en": 1
     }
   },
   "raises": [

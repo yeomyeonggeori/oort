@@ -26,7 +26,7 @@ import {ComettoMini} from '../../design/brand/ComettoMini';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
@@ -108,7 +108,7 @@ export function ConversationHeader({
   /** 채널 알약의 보조 글 — 짧은 멤버 수(「6명」). 긴 부제(「6명 · 김인턴 참여 중」)는 정보 페이지의 것이다. 모르면 없다. */
   memberCount?: string;
   kind: 'public' | 'private' | 'dm' | undefined;
-  /** DM 상대. 있으면 제목 앞에 그 얼굴(28)이 선다. */
+  /** DM 상대. 있으면 제목 앞에 그 얼굴이 선다. */
   peerId?: string | null;
   /** DM 상대의 상태 점 톤(#4016). 없으면 점이 없다. 판정은 호출자가 core 로 한다. */
   peerStatusTone?: StatusDotTone | null;
@@ -335,7 +335,8 @@ export function ConversationHeader({
   const secondaryText = place !== undefined ? place : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
   const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
-  const {startWidth, showSecondary} = headerLayout({
+  // 다섯 글자의 자리도 없으면 알약의 모양이 바뀐다(`fit`: 좁은 간격 → 얼굴 비킴 → 글자 배율의 끝, #8126).
+  const {startWidth, showSecondary, fit} = headerLayout({
     name: title,
     secondary: secondaryText,
     leading,
@@ -365,7 +366,7 @@ export function ConversationHeader({
     .join(', ');
   const body = (
     <>
-      {isDm ? (
+      {fit.leading === 0 ? null : isDm ? (
         <View style={styles.face} testID="conversation-title-face">
           <Avatar directory={directory} memberId={peerId as string} size={CONV.titleFace} ground="muted" />
           {peerStatusTone !== null ? (
@@ -393,7 +394,7 @@ export function ConversationHeader({
         style={[styles.title, place !== undefined && styles.titleWhole]}
         numberOfLines={1}
         ellipsizeMode="tail"
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        maxFontSizeMultiplier={Math.min(BAR_CONTROL_MAX_SCALE, fit.nameScale)}
         testID={titleTestID}>
         {title}
       </Text>
@@ -409,19 +410,20 @@ export function ConversationHeader({
     </>
   );
 
+  const pillPad = {paddingHorizontal: fit.padX};
   const centerPill = onOpenInfo ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={pillLabel}
       onPress={onOpenInfo}
       hitSlop={PILL_SLOP}
-      style={({pressed}) => [styles.pill, pressed && styles.pillPressed]}
+      style={({pressed}) => [styles.pill, pillPad, pressed && styles.pillPressed]}
       testID="conversation-info-button">
       <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
       {body}
     </Pressable>
   ) : (
-    <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine]} testID="conversation-title-line">
+    <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine, pillPad]} testID="conversation-title-line">
       {body}
     </GlassSurface>
   );
@@ -431,7 +433,7 @@ export function ConversationHeader({
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
       <View pointerEvents="none" style={[styles.statusFade, {height: insets.top + CONV.headHeight}]} testID="conversation-status-fade" />
       {searchRow ?? (
-      <View pointerEvents="box-none" style={styles.row} testID="conversation-header-row">
+      <View pointerEvents="box-none" style={[styles.row, {gap: fit.gap}]} testID="conversation-header-row">
         <View pointerEvents="box-none" style={[styles.slot, {width: startWidth}]} testID="conversation-header-start">
           <Pressable
             accessibilityRole="button"
@@ -586,9 +588,9 @@ function AnimatedHeaderCenter({
   );
 }
 
-/** 원(36)과 누르는 자리(44)의 차이 — 한 변에 4. 칸(`slot`)이 줄 높이를 다 쓰고 옆으로는 머리 여백과 칸 사이가 있어 잘리지 않는다. */
-const CIRCLE_SLOP = (TOUCH_TARGET - CONV.circle) / 2;
-/** 알약(최소 높이 36)을 엄지에 44 로 만드는 여유 — 위아래 한 변에 4. 가로는 이미 넉넉하다. */
+/** 원이 누르는 자리(44)보다 작을 때 한 변에 모자란 몫. 칸(`slot`)이 줄 높이를 다 쓰고 옆으로는 머리 여백과 칸 사이가 있어 잘리지 않는다. */
+const CIRCLE_SLOP = slopTo(CONV.circle);
+/** 알약도 같다 — 위아래만. 가로는 이미 넉넉하다. */
 const PILL_SLOP = {top: CIRCLE_SLOP, bottom: CIRCLE_SLOP} as const;
 
 /**
@@ -642,7 +644,6 @@ const buildStyles = (color: Palette) =>
       gap: CONV.headPillGap,
       maxWidth: '100%',
       minHeight: CONV.circle,
-      paddingHorizontal: CONV.headPillPadX,
       borderRadius: ds2Radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: color.border,

@@ -1,0 +1,140 @@
+import {makeDirectory} from '@momo/core/features/workspace/directory';
+import type {RosterMember} from '@momo/core/lib/api';
+import React from 'react';
+import {Dimensions, StyleSheet} from 'react-native';
+
+import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
+import {HEADER_PARTS, headerParts} from '../src/design/headerParts';
+import {HeaderActionGroup} from '../src/design/HeaderActionGroup';
+import {estimateTextWidth} from '../src/design/textEstimate';
+import {font, space, TOUCH_TARGET} from '../src/design/tokens';
+import {CONV, headRow} from '../src/features/conversation/convDesign';
+import {ConversationHeader, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
+import {headerEndWidth, headerLayout, headerRowGeometry, pillContainerWidth} from '../src/features/conversation/headerPill';
+import {cleanup, render, screen} from './fixtures/darkWorld';
+
+// =============================================================================
+// 대화 머리의 크기 (#8126) — 숫자 하나가 원 · 그림 · 얼굴 · 이름 글자 · 칩 · 초록 면을 함께 움직이고, 좁은 폭과 큰 글자에서도 이름 다섯 글자가
+// 읽히며 단추와 겹치지 않는다.
+// =============================================================================
+
+const WINDOW_BEFORE = Dimensions.get('window');
+afterEach(() => {
+  cleanup();
+  Dimensions.set({window: WINDOW_BEFORE, screen: WINDOW_BEFORE});
+});
+
+const flatten = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID, {includeHiddenElements: true}).props.style) as Record<string, number>;
+
+describe('크기는 숫자 하나다', () => {
+  it('그려 본 세 벌이 그대로 나온다', () => {
+    const drawn = ({circle, glyph, face, title}: ReturnType<typeof headerParts>) => [circle, glyph, face, title];
+    expect([36, 42, 44].map(circle => drawn(headerParts(circle)))).toEqual([
+      [36, 19, 28, 16],
+      [42, 21, 32, 17],
+      [44, 22, 34, 17],
+    ]);
+  });
+
+  it('쓰는 벌은 44 이고, 대화 머리의 그림 · 얼굴 · 이름 · 초록 면이 모두 그 벌을 읽는다', () => {
+    expect(HEADER_PARTS).toEqual(headerParts(44));
+    expect([CONV.circle, CONV.glyph, CONV.titleFace, CONV.titleSize, CONV.cellFillH]).toEqual([44, 22, 34, 17, 38]);
+  });
+
+  it('다른 숫자를 골라도 얼굴과 초록 면은 원 안에 들고 누르는 자리는 44 이상이다', () => {
+    for (let circle = 36; circle <= 48; circle += 1) {
+      const parts = headerParts(circle);
+      expect([circle, parts.face % 2, parts.face <= circle - 8, parts.cellFillH < circle]).toEqual([circle, 0, true, true]);
+      expect(parts.cellHeight - 2 * parts.faceInset).toBe(circle);
+      expect(Math.min(parts.cellHeight, parts.groupCell)).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    }
+  });
+});
+
+describe('이름 다섯 글자는 읽힌다', () => {
+  const NAME = '달무리 스튜디오 디자인팀 도우미';
+  /** 「달무리 스튜…」 — 다섯 글자 · 띄어쓰기 하나 · 말줄임이 17pt 에서 차지하는 폭(시뮬레이터에서 잰 값). */
+  const FIVE = (89.3 / 17) * CONV.titleSize;
+  const cases = [320, 375, 393, 402].flatMap(width => [1, 2, 3].flatMap(cells => [1, 1.5, 3.1].flatMap(scale => [CONV.titleFace, CONV.titleGlyph].map(leading => ({width, cells, scale, leading})))));
+
+  it.each(cases)('폭 $width · 오른쪽 칸 $cells · 글자 $scale 배 · 앞 표지 $leading', ({width, cells, scale, leading}) => {
+    const endWidth = headerEndWidth({cells});
+    const {startWidth, fit} = headerLayout({name: NAME, secondary: null, leading, windowWidth: width, fontScale: scale, endWidth});
+    const shown = Math.min(scale, fit.nameScale);
+    const room = pillContainerWidth(width, startWidth, endWidth, fit.gap) - 2 * fit.padX - (fit.leading > 0 ? fit.leading + CONV.headPillGap : 0);
+    expect(room / shown).toBeGreaterThanOrEqual(FIVE - 0.01);
+    expect(shown).toBeGreaterThanOrEqual(1);
+
+    const row = headerRowGeometry({name: NAME, secondary: null, leading, windowWidth: width, fontScale: scale, groupCells: cells, chipWidth: null});
+    expect(row.pill.x - row.back.right).toBeGreaterThanOrEqual(space.xs);
+    expect(row.group.x - row.pill.right).toBeGreaterThanOrEqual(space.xs);
+    expect(row.pill.x + row.pill.right).toBeCloseTo(row.pillContainer.x + row.pillContainer.right, 4);
+  });
+
+  it('이름이 덜 커지는 것은 폭 320 뿐이다 — 그 밖에서는 글자가 끝까지 자란다', () => {
+    const capped = cases.filter(({width, cells, scale, leading}) =>
+      headerLayout({name: NAME, secondary: null, leading, windowWidth: width, fontScale: scale, endWidth: headerEndWidth({cells})}).fit.nameScale < Math.min(scale, BAR_CONTROL_MAX_SCALE));
+    expect(new Set(capped.map(({width}) => width))).toEqual(new Set([320]));
+  });
+
+  it('자리가 넉넉하면 아무것도 비키지 않고, 짧은 이름은 폭 320 에서도 얼굴을 지킨다', () => {
+    const at = (name: string, windowWidth: number, cells: number) =>
+      headerLayout({name, secondary: null, leading: CONV.titleFace, windowWidth, fontScale: 1, endWidth: headerEndWidth({cells})}).fit;
+    expect(at(NAME, 402, 2)).toMatchObject({gap: CONV.headGap, padX: CONV.headPillPadX, leading: CONV.titleFace});
+    expect(at('코메토', 320, 2)).toMatchObject({gap: CONV.headGap, leading: CONV.titleFace});
+    expect(at(NAME, 320, 2)).toMatchObject({gap: space.xs, leading: CONV.titleFace});
+    expect(at(NAME, 320, 3)).toMatchObject({gap: space.xs, leading: 0});
+  });
+});
+
+describe('머리가 그 모양대로 그린다', () => {
+  const PEER = '00000000-0000-7000-8000-0000000000d1';
+  const DIRECTORY = makeDirectory([{id: PEER, kind: 'agent', displayName: '달무리 스튜디오 디자인팀 도우미', handle: 'helper', status: 'active', workspaceId: 'w', channelIds: [], capabilities: [], channelCount: 0, createdAtMs: 0, updatedAtMs: 0} as unknown as RosterMember]);
+  const huddle: HuddleSlot = {state: 'idle', label: '허들 시작', onPress: () => {}};
+  const mount = (width: number, fontScale: number, slot?: HuddleSlot) => {
+    const window = {...WINDOW_BEFORE, width, fontScale};
+    Dimensions.set({window, screen: window});
+    render(
+      <ConversationHeader title="달무리 스튜디오 디자인팀 도우미" kind="dm" peerId={PEER} peerStatusTone="ok" peerStatusLabel="응답함" directory={DIRECTORY}
+        onBack={() => {}} onOpenInfo={() => {}} onOpenMenu={() => {}} onOpenSearch={() => {}} huddle={slot} railStatus="connected" />,
+    );
+  };
+
+  it('폭 402: 얼굴 · 이름 · 상태 낱말이 원과 같은 높이의 알약에 선다', () => {
+    mount(402, 1);
+    expect(flatten('header-back')).toMatchObject({width: HEADER_PARTS.circle, height: HEADER_PARTS.circle});
+    expect(flatten('conversation-info-button')).toMatchObject({minHeight: HEADER_PARTS.circle, paddingHorizontal: CONV.headPillPadX});
+    expect(flatten('conversation-title-face')).toMatchObject({width: HEADER_PARTS.face, height: HEADER_PARTS.face});
+    expect(flatten('conversation-title').fontSize).toBe(HEADER_PARTS.title);
+    expect(flatten('conversation-header-row').gap).toBe(headRow.gap);
+    expect(screen.getByTestId('conversation-title-status')).toBeTruthy();
+  });
+
+  it('폭 320 · 칸 셋 · 큰 글자: 얼굴이 비키고 이름은 정한 배율까지만 자라며, 단추 셋은 모두 44 로 남는다', () => {
+    mount(320, 1.5, huddle);
+    expect(screen.queryByTestId('conversation-title-face', {includeHiddenElements: true})).toBeNull();
+    const {fit} = headerLayout({name: '달무리 스튜디오 디자인팀 도우미', secondary: null, leading: CONV.titleFace, windowWidth: 320, fontScale: 1.5, endWidth: headerEndWidth({cells: 3})});
+    expect(screen.getByTestId('conversation-title').props.maxFontSizeMultiplier).toBe(fit.nameScale);
+    expect(flatten('conversation-header-row').gap).toBe(space.xs);
+    expect(flatten('conversation-info-button').paddingHorizontal).toBe(space.sm);
+    for (const id of ['conversation-huddle', 'conversation-search', 'conversation-menu']) {
+      expect([id, flatten(id).width, flatten(id).height]).toEqual([id, TOUCH_TARGET, TOUCH_TARGET]);
+    }
+  });
+});
+
+it('열린 허들의 초록 면은 원의 크기를 따라가고 묶음의 유리 면은 원과 같은 높이다', () => {
+  render(<HeaderActionGroup actions={[
+    {key: 'huddle', testID: 'huddle', iconTestID: 'huddle-icon', label: '허들 참가', icon: 'headphones', live: {count: 12}, onPress: () => {}},
+    {key: 'menu', testID: 'menu', label: '메뉴', icon: 'kebab', onPress: () => {}},
+  ]} />);
+  const fill = flatten('huddle-fill');
+  expect(fill.height).toBe(HEADER_PARTS.circle - 6);
+  // 헤드폰과 두 자리 수가 둥근 면 안에 든다: 헤드폰의 위 모서리 높이에서 잰 면의 가로가 둘의 폭보다 넓다.
+  const icon = flatten('huddle-icon').height;
+  const wide = icon + space.xs / 2 + estimateTextWidth('12', font.meta, 1);
+  expect(2 * Math.sqrt((fill.height / 2) ** 2 - (icon / 2) ** 2)).toBeGreaterThanOrEqual(wide);
+  const face = flatten('conversation-header-group-face');
+  expect(flatten('conversation-header-group').height).toBe(HEADER_PARTS.cellHeight);
+  expect(HEADER_PARTS.cellHeight - face.top - face.bottom).toBe(HEADER_PARTS.circle);
+});

@@ -20,6 +20,7 @@ import {
 import React from 'react';
 import {Image, StyleSheet, type StyleProp, type ViewStyle} from 'react-native';
 
+import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {SHEET_ICONS} from '../src/design/icons';
 import {TOUCH_TARGET} from '../src/design/tokens';
 import {PILL_HEIGHT} from '../src/features/memory/EvidencePills';
@@ -115,45 +116,12 @@ afterEach(cleanup);
 const noop = () => {};
 
 describe('요약 카드 — 화면', () => {
-  const view = (state: React.ComponentProps<typeof MissedDigestCardView>['state'], extra = {}) =>
-    render(<MissedDigestCardView state={state} onDismiss={noop} {...extra} />);
-
-  it('로딩', () => {
-    view({kind: 'loading'});
-    expect(screen.getByTestId('missed-digest-loading')).toBeTruthy();
-    expect(screen.getByText(copy.MISSED_LOADING)).toBeTruthy();
-  });
-
-  it('오류는 다시 시도를 준다', () => {
-    const onRetry = jest.fn();
-    view({kind: 'error'}, {onRetry});
-    expect(screen.getByText(copy.MISSED_ERROR)).toBeTruthy();
-    fireEvent.press(screen.getByTestId('missed-digest-retry'));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(Object.entries(copy.MISSED_OFF))('꺼짐/일시정지(%s)는 이유를 말한다', (cause, sentence) => {
-    view({kind: 'off', cause: cause as keyof typeof copy.MISSED_OFF});
-    expect(screen.getByTestId('missed-digest-off')).toBeTruthy();
-    expect(screen.getByText(sentence)).toBeTruthy();
-    expect(screen.queryByTestId('missed-digest-ready')).toBeNull();
-  });
-
-  it('요약 전은 만들어지면 보여 준다고 말한다', () => {
-    view({kind: 'notSummarized'});
-    expect(screen.getByText(copy.MISSED_NOT_SUMMARIZED)).toBeTruthy();
-    expect(screen.queryByText(copy.MISSED_EMPTY)).toBeNull();
-  });
-
-  it('요약할 게 없음은 요약 전과 다른 문장이다', () => {
-    view({kind: 'empty'});
-    expect(screen.getByText('요약할 만큼 쌓인 대화가 아직 없어요')).toBeTruthy();
-    expect(screen.queryByText(copy.MISSED_NOT_SUMMARIZED)).toBeNull();
-  });
+  const view = (extra: Partial<React.ComponentProps<typeof MissedDigestCardView>> = {}) =>
+    render(<MissedDigestCardView digests={[digest()]} partial={false} onDismiss={noop} {...extra} />);
 
   it('요약은 줄로 나오고, 근거를 누르면 그 링크가 올라간다', () => {
     const onOpenEvidence = jest.fn();
-    view({kind: 'ready', digests: [digest()], partial: false}, {onOpenEvidence});
+    view({onOpenEvidence});
     expect(screen.getByText('배포 일정이 금요일로 정해졌어요.')).toBeTruthy();
     expect(screen.getByText('롤백 절차는 그대로 가요.')).toBeTruthy();
     fireEvent.press(screen.getByTestId('missed-digest-evidence-2'));
@@ -162,38 +130,38 @@ describe('요약 카드 — 화면', () => {
   });
 
   it('워커가 덜 따라왔으면 그 사실을 함께 말한다', () => {
-    view({kind: 'ready', digests: [digest()], partial: true});
+    view({partial: true});
     expect(screen.getByText(copy.MISSED_PARTIAL)).toBeTruthy();
   });
 
   it('닫기를 누르면 onDismiss 가 불린다', () => {
     const onDismiss = jest.fn();
-    view({kind: 'empty'}, {onDismiss});
+    view({onDismiss});
     fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  it('스레드의 카드는 줄을 바꾸는 본문이라 글자 크기에 상한이 없다', () => {
+    view();
+    expect(screen.getByText(copy.MISSED_TITLE).props.maxFontSizeMultiplier).toBeUndefined();
+  });
+
   it('닫기는 글자가 아니라 시트와 같은 X 글리프다 — 이름은 그대로 「안 읽은 동안 요약 닫기」 (#4458)', () => {
-    view({kind: 'empty'});
+    view();
     const dismiss = screen.getByTestId('missed-digest-dismiss');
     expect(dismiss.props.accessibilityLabel).toBe(copy.MISSED_DISMISS_A11Y);
     expect(within(dismiss).UNSAFE_getByType(Image).props.source).toBe(SHEET_ICONS.close);
     expect(screen.queryByText('닫기')).toBeNull();
   });
-
-  it('hidden 이면 아무것도 그리지 않는다', () => {
-    view({kind: 'hidden'});
-    expect(screen.queryByTestId('missed-digest-card')).toBeNull();
-  });
 });
 
 describe('요약 카드 — 한 줄 띠 (#5436)', () => {
-  const band = (state: React.ComponentProps<typeof MissedDigestCardView>['state'], extra = {}) =>
-    render(<MissedDigestCardView compact state={state} onDismiss={noop} {...extra} />);
+  const band = (extra: Partial<React.ComponentProps<typeof MissedDigestCardView>> = {}) =>
+    render(<MissedDigestCardView compact digests={[digest()]} partial={false} onDismiss={noop} {...extra} />);
 
   it('요약은 한 줄(말줄임)만 서고 근거 알약·나머지 줄은 띠에 없다 — 전문은 「더 보기」가 연다', () => {
     const onMore = jest.fn();
-    band({kind: 'ready', digests: [digest()], partial: false}, {onMore});
+    band({onMore});
     const first = screen.getByText('배포 일정이 금요일로 정해졌어요.');
     expect(first.props.numberOfLines).toBe(1);
     expect(first.props.ellipsizeMode).toBe('tail');
@@ -205,48 +173,23 @@ describe('요약 카드 — 한 줄 띠 (#5436)', () => {
     expect(onMore).toHaveBeenCalledTimes(1);
   });
 
-  it('오류는 한 문장 한 줄이고 다시 시도만 준다', () => {
-    const onRetry = jest.fn();
-    band({kind: 'error'}, {onRetry});
-    expect(screen.getByText(copy.MISSED_ERROR).props.numberOfLines).toBe(1);
-    fireEvent.press(screen.getByTestId('missed-digest-retry'));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('missed-digest-more')).toBeNull();
-  });
-
-  it('요약 전은 한 문장 한 줄이고 행동 단추가 없다', () => {
-    band({kind: 'notSummarized'});
-    expect(screen.getByText(copy.MISSED_NOT_SUMMARIZED).props.numberOfLines).toBe(1);
-    expect(screen.queryByTestId('missed-digest-retry')).toBeNull();
-    expect(screen.queryByTestId('missed-digest-more')).toBeNull();
-  });
-
-  it('카드는 불투명한 뒷면 안에 한 줄 높이로 서고, 닫기는 그대로 눌린다', () => {
+  it('카드가 한 줄 높이로 떠서 서고 그 뒤에 면을 깔지 않는다 — 닫기는 그대로 눌린다', () => {
     const onDismiss = jest.fn();
-    band({kind: 'notSummarized'}, {onDismiss});
-    const back = screen.getByTestId('missed-digest-band');
-    // 뒷면은 대화 바닥 색 한 장이다 - 투명하면 카드 둘레 틈·모서리로 밑을 지나는 목록 글자가 비친다(검수 M2).
-    expect(StyleSheet.flatten(back.props.style).backgroundColor).toMatch(/^#[0-9a-f]{6}$/i);
-    const card = within(back).getByTestId('missed-digest-card');
-    // 카드 안은 한 줄(옛 카드의 `head` 줄: 최소 높이 = 눌림 크기)뿐이고 아래 여백이 없다.
+    band({onDismiss});
+    const card = screen.getByTestId('missed-digest-card');
+    // 카드 뒤에 화면 폭의 면을 깔면 밑을 지나는 말풍선이 가로로 잘려 보인다(#8126). 카드가 가장 바깥이다.
+    expect(screen.toJSON()).toMatchObject({props: {testID: 'missed-digest-card'}});
+    // 카드 안은 한 줄(카드의 `head` 줄: 최소 높이 = 눌림 크기)뿐이고 아래 여백이 없다.
     expect(card.children).toHaveLength(1);
     expect(StyleSheet.flatten((card.children[0] as {props: {style: StyleProp<ViewStyle>}}).props.style).minHeight).toBe(TOUCH_TARGET);
     expect(StyleSheet.flatten(card.props.style).paddingBottom).toBe(0);
-    // 뒷면 아래끝 이음매: 흐름(Maestro)이 「목록 첫 내용 ≥ 띠 아래끝」을 이것 `below` 로 잰다.
-    expect(StyleSheet.flatten(within(back).getByTestId('missed-digest-band-end').props.style)).toMatchObject({position: 'absolute', bottom: 0, height: 1});
     fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ['ready', 'missed-digest-more'],
-    ['error', 'missed-digest-retry'],
-  ] as const)('%s 의 단추: 눌림은 보이는 28pt 가 아니라 44pt 이고 ✕ 의 눌림 상자와 겹치지 않는다 (재검수 H2)', (kind, id) => {
-    band(
-      kind === 'ready' ? {kind: 'ready', digests: [digest()], partial: false} : {kind: 'error'},
-      {onMore: noop, onRetry: noop},
-    );
-    const button = screen.getByTestId(id);
+  it('「더 보기」의 눌림은 보이는 28pt 가 아니라 44pt 이고 ✕ 의 눌림 상자와 겹치지 않는다 (재검수 H2)', () => {
+    band({onMore: noop});
+    const button = screen.getByTestId('missed-digest-more');
     const hit = (button.props.hitSlop ?? {}) as {top?: number; bottom?: number; left?: number; right?: number};
     const visible = StyleSheet.flatten(button.props.style).minHeight;
     // 보이는 크기는 알약 그대로, 눌림 높이 = 보이는 높이 + 위아래 hitSlop >= 44.
@@ -259,14 +202,21 @@ describe('요약 카드 — 한 줄 띠 (#5436)', () => {
     expect(StyleSheet.flatten(dismiss.props.style).minWidth).toBe(TOUCH_TARGET);
     expect(
       within(screen.getByTestId('missed-digest-card'))
-        .getAllByTestId(new RegExp(`^(${id}|missed-digest-dismiss)$`))
+        .getAllByTestId(/^missed-digest-(more|dismiss)$/)
         .map(node => node.props.testID),
-    ).toEqual([id, 'missed-digest-dismiss']);
+    ).toEqual(['missed-digest-more', 'missed-digest-dismiss']);
+  });
+
+  it('띠의 글자는 막대의 상한까지만 커져 가장 큰 글자에서도 ✕ 가 화면 안에 남는다 (#8126)', () => {
+    band({onMore: noop});
+    for (const text of [copy.MISSED_TITLE, '배포 일정이 금요일로 정해졌어요.', copy.MISSED_MORE]) {
+      expect(screen.getByText(text).props.maxFontSizeMultiplier).toBe(BAR_CONTROL_MAX_SCALE);
+    }
   });
 
   it('긴 요약 첫 줄도 줄바꿈하지 않는다 — numberOfLines 1 이 높이를 한 줄로 못 박는다', () => {
     const long = '아주 긴 요약 문장이 한 줄을 넘어가도 띠는 한 줄이다. '.repeat(6);
-    band({kind: 'ready', digests: [digest({body: `- ${long}\n- 두 번째 줄`})], partial: false});
+    band({digests: [digest({body: `- ${long}\n- 두 번째 줄`})]});
     expect(screen.getByTestId('missed-digest-ready').props.numberOfLines).toBe(1);
     expect(screen.queryByText('두 번째 줄')).toBeNull();
   });
@@ -319,33 +269,41 @@ describe('요약 카드 — 서버와의 계약', () => {
     expect(screen.queryByTestId('missed-digest-card')).toBeNull();
   });
 
-  it('꺼진 방에는 요약 요청을 보내지 않고 이유를 말한다', async () => {
+  it('꺼진 방에는 요약 요청을 보내지 않고 아무것도 그리지 않는다', async () => {
     mockSettings.mockResolvedValue({...SETTINGS, me: {paused: true}});
-    mount();
-    await waitFor(() => expect(screen.getByTestId('missed-digest-off')).toBeTruthy());
-    expect(screen.getByText(copy.MISSED_OFF.me)).toBeTruthy();
+    const view = mount();
+    await waitFor(() => expect(mockSettings).toHaveBeenCalled());
+    await act(async () => {});
     expect(mockList).not.toHaveBeenCalled();
+    expect(view.toJSON()).toBeNull();
   });
 
-  it('빈 목록 + 워커가 뒤 → 요약 전', async () => {
-    mockList.mockResolvedValue({digests: [], afterSeq: 10, summarizedThroughSeq: 12});
-    mount();
-    await waitFor(() => expect(screen.getByTestId('missed-digest-pending')).toBeTruthy());
+  it.each([
+    ['아직 요약 전', () => mockList.mockResolvedValue({digests: [], afterSeq: 10, summarizedThroughSeq: 12})],
+    ['요약할 것이 없음', () => mockList.mockResolvedValue({digests: [], afterSeq: 10, summarizedThroughSeq: 20})],
+    ['실패', () => mockList.mockRejectedValue(new ApiError(500, 'boom'))],
+    ['읽는 중', () => mockList.mockReturnValue(new Promise(() => {}))],
+  ])('%s에는 아무것도 그리지 않는다 (#8126)', async (_name, answer) => {
+    answer();
+    const view = mount();
+    await waitFor(() => expect(mockList).toHaveBeenCalled());
+    await act(async () => {});
+    expect(view.toJSON()).toBeNull();
   });
 
-  it('빈 목록 + 워커가 따라잡음 → 요약할 게 없음', async () => {
-    mockList.mockResolvedValue({digests: [], afterSeq: 10, summarizedThroughSeq: 20});
-    mount();
-    await waitFor(() => expect(screen.getByTestId('missed-digest-empty')).toBeTruthy());
-  });
-
-  it('요청이 실패하면 오류 상태이고 다시 시도가 다시 묻는다', async () => {
-    mockList.mockRejectedValueOnce(new ApiError(500, 'boom'));
-    mount();
-    await waitFor(() => expect(screen.getByTestId('missed-digest-error')).toBeTruthy());
-    mockList.mockResolvedValue({digests: [digest()], afterSeq: 10, summarizedThroughSeq: 20});
-    fireEvent.press(screen.getByTestId('missed-digest-retry'));
-    await waitFor(() => expect(screen.getByTestId('missed-digest-ready')).toBeTruthy());
+  it('요약이 늦게 만들어지면 다시 물어 그때 카드가 선다 — 요약 전이라도 묻기를 그만두지 않는다', async () => {
+    jest.useFakeTimers();
+    try {
+      mockList.mockResolvedValue({digests: [], afterSeq: 10, summarizedThroughSeq: 12});
+      const view = mount();
+      await act(async () => jest.advanceTimersByTimeAsync(50));
+      expect(view.toJSON()).toBeNull();
+      mockList.mockResolvedValue({digests: [digest()], afterSeq: 10, summarizedThroughSeq: 20});
+      await act(async () => jest.advanceTimersByTimeAsync(20_100));
+      expect(screen.getByTestId('missed-digest-ready')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('닫으면 사라진다', async () => {
