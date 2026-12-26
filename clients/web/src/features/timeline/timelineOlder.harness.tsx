@@ -39,6 +39,8 @@ const TOTAL: Record<ChannelName, number> = { general: 0, long: 300, short: 120, 
 const HEAD: Record<ChannelName, number> = { general: 0, long: 50, short: 4, replies: 50, turns: 50, mixed: 50 };
 /** `replies` 대화에서 스레드 답글인 줄(본류 밖). */
 const isHiddenReply = (name: ChannelName, seq: number) => name === "replies" && seq >= 101 && seq <= 196;
+/** 한 문장만큼의 한글 자리(낱말 길이만 있다). 뜻이 있는 글을 적으면 화면의 직접 문구로 세어진다. */
+const SENTENCE = " " + [2, 3, 2, 3, 2, 3, 3].map((letters) => String.fromCodePoint(0xac00).repeat(letters)).join(" ") + ".";
 /** `mixed` 의 긴 글: 줄마다 덧붙이는 문장 수. */
 const LONG_TAIL = [0, 4, 0, 8, 0, 0, 12, 4];
 const messageId = (name: ChannelName, seq: number) =>
@@ -84,7 +86,7 @@ function message(name: ChannelName, seq: number): Message {
     hlcCount: 0,
     authorMemberId: (name === "turns" || name === "mixed") && seq % 2 === 0 ? ME : OTHER,
     type: "text",
-    body: [name, seq].join(" ") + (name === "mixed" ? " 배포 순서와 롤백 절차를 함께 확인해 주세요.".repeat(LONG_TAIL[seq % LONG_TAIL.length]) : ""),
+    body: [name, seq].join(" ") + (name === "mixed" ? SENTENCE.repeat(LONG_TAIL[seq % LONG_TAIL.length]) : ""),
     state: "sent",
     // 1분 간격 — 묶음이 줄마다 머리를 세워 줄 높이가 고르다.
     createdAtMs: 1_762_000_000_000 + seq * 60_000,
