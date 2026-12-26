@@ -26,6 +26,7 @@ use momo_outbox::{
     close_claimed_job_in_tx, hold_claimed_job_in_tx, requeue_claimed_job_in_tx, ClaimError,
     ClaimedAgentJob, JobEnd,
 };
+use momo_t3::{with_t3_lifecycle_tx_prelude, T3Error, T3LockLadder};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -54,6 +55,23 @@ impl From<ClaimError> for JobTxError {
     }
 }
 
+impl From<T3Error> for JobTxError {
+    fn from(error: T3Error) -> JobTxError {
+        JobTxError::Db(crate::t3_as_db(error))
+    }
+}
+
+/// What the body of such a transaction comes to.
+type Written<'c, T> = Pin<Box<dyn Future<Output = Result<T, JobTxError>> + Send + 'c>>;
+
+/// A closure of that shape, to be kept in a variable. By itself it would be taken for one of a single lifetime.
+fn body_of<T, F>(body: F) -> F
+where
+    F: for<'c> FnOnce(&'c mut PgConnection) -> Written<'c, T>,
+{
+    body
+}
+
 /// [`momo_db::with_tenant_tx`] for a body that may find out that the job is not ours: that is not a
 /// database error, and the caller must be able to tell the two apart.
 pub(crate) async fn with_job_tx<T, F>(
@@ -63,10 +81,7 @@ pub(crate) async fn with_job_tx<T, F>(
 ) -> Result<T, JobTxError>
 where
     T: Send,
-    F: for<'c> FnOnce(
-            &'c mut PgConnection,
-        ) -> Pin<Box<dyn Future<Output = Result<T, JobTxError>> + Send + 'c>>
-        + Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> Written<'c, T> + Send,
 {
     with_tenant_tx_prelude(
         pool,
@@ -135,12 +150,25 @@ pub(crate) async fn with_result_tx<T, F>(
 ) -> Result<T, JobTxError>
 where
     T: Clone + Send + 'static,
-    F: for<'c> Fn(
-            &'c mut PgConnection,
-        ) -> Pin<Box<dyn Future<Output = Result<T, JobTxError>> + Send + 'c>>
-        + Send
-        + Sync,
+    F: for<'c> Fn(&'c mut PgConnection) -> Written<'c, T> + Send + Sync,
 {
+    with_tool_tx(pool, job.workspace_id, Some(job), None, body).await
+}
+
+/// [`with_result_tx`] for what a tool does and the line that says so (ADR-0245 CQ6-1), under the locks of a paid machine
+/// when it touches one. There is no `job` when a test runs the tool by itself.
+pub(crate) async fn with_tool_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    job: Option<&ClaimedAgentJob>,
+    machine: Option<&T3LockLadder>,
+    body: F,
+) -> Result<T, JobTxError>
+where
+    T: Clone + Send + 'static,
+    F: for<'c> Fn(&'c mut PgConnection) -> Written<'c, T> + Send + Sync,
+{
+    let outbox_id = job.map(|job| job.id);
     let mut pauses = TRY_AGAIN_AFTER.into_iter();
     let mut unsure: Option<Unsure<T>> = None;
     loop {
@@ -148,7 +176,7 @@ where
             match went_through(pool, &asked.xact).await {
                 Ok(Some(true)) => {
                     tracing::warn!(
-                        outbox_id = job.id,
+                        outbox_id,
                         error = %asked.error,
                         "the reply to a commit was lost; the database says that it went through"
                     );
@@ -169,32 +197,35 @@ where
         } else {
             // its number, and what its body came to
             let trace: Arc<Mutex<(Option<String>, Option<T>)>> = Arc::default();
-            let result = with_tenant_tx_prelude(
-                pool,
-                job.workspace_id,
-                |_| Box::pin(async { Ok(()) }),
-                |conn| {
-                    let trace = Arc::clone(&trace);
-                    Box::pin(async move {
-                        let xact = momo_db::sqlx::query_scalar("SELECT pg_current_xact_id()::text")
-                            .fetch_one(&mut *conn)
-                            .await?;
-                        trace.lock().unwrap_or_else(PoisonError::into_inner).0 = Some(xact);
-                        Ok(())
-                    })
-                },
-                |conn| {
-                    let trace = Arc::clone(&trace);
-                    let written = body(conn);
-                    Box::pin(async move {
-                        let outcome = written.await?;
-                        trace.lock().unwrap_or_else(PoisonError::into_inner).1 =
-                            Some(outcome.clone());
-                        Ok(outcome)
-                    })
-                },
-            )
-            .await;
+            let number = Arc::clone(&trace);
+            let begin = body_of(move |conn| {
+                Box::pin(async move {
+                    let xact = momo_db::sqlx::query_scalar("SELECT pg_current_xact_id()::text")
+                        .fetch_one(&mut *conn)
+                        .await?;
+                    number.lock().unwrap_or_else(PoisonError::into_inner).0 = Some(xact);
+                    Ok(())
+                })
+            });
+            let write = body_of(|conn| {
+                let trace = Arc::clone(&trace);
+                let written = body(conn);
+                Box::pin(async move {
+                    let outcome = written.await?;
+                    trace.lock().unwrap_or_else(PoisonError::into_inner).1 = Some(outcome.clone());
+                    Ok(outcome)
+                })
+            });
+            let result = match machine {
+                None => {
+                    let nothing = body_of(|_| Box::pin(async { Ok(()) }));
+                    with_tenant_tx_prelude(pool, workspace_id, nothing, begin, write).await
+                }
+                Some(locks) => {
+                    with_t3_lifecycle_tx_prelude(pool, workspace_id, locks.clone(), begin, write)
+                        .await
+                }
+            };
             let Err(JobTxError::Db(error)) = result else {
                 return result;
             };
@@ -216,7 +247,7 @@ where
             return Err(JobTxError::Db(error));
         };
         tracing::warn!(
-            outbox_id = job.id,
+            outbox_id,
             error = %error,
             again_in_ms = u64::try_from(pause.as_millis()).unwrap_or(u64::MAX),
             "a result is not in the database; it is tried again"

@@ -9,6 +9,8 @@
 //! from here: a binary that could answer with canned text because an env var was
 //! mistyped would be a far worse failure than refusing to boot.
 
+use std::sync::Arc;
+
 use momo_agent_worker::{AgentWorker, WorkerConfig};
 
 /// `momo-agent-worker --embed-check` — load the memory embedding model from
@@ -183,7 +185,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
              photo turns of the co-hosted Hermes are ordinary turns"
         );
     }
-    let worker = AgentWorker::connect(config).await?;
+    // ADR-0245 CQ4-3: with several turns side by side a panic ends one of them and not the process.
+    if config.seats() > 1 {
+        momo_agent_worker::tell_panics_by_their_place();
+    }
+    let worker = Arc::new(AgentWorker::connect(config).await?);
     worker.run(shutdown_signal()).await;
     Ok(())
 }
