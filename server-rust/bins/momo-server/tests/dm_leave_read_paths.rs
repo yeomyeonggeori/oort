@@ -248,6 +248,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/scheduled.rs", "schedule_attachments_in_tx", "attachment", 1, Write, "the author's own schedule"),
     ("crates/momo-messaging/src/search.rs", "SEARCH_FROM", "message", 1, Floor, "search"),
     ("crates/momo-messaging/src/self_media.rs", "trigger_photo_in_tx", "attachment", 1, Machine, "agent self media"),
+    ("crates/momo-messaging/src/status_reaction.rs", "answered_in_one_to_one", "message", 1, Floor, "the end of a run asks whether its answer stands in a 1:1 with an agent, a yes or no that only decides the check mark; nobody is handed anything (#8097)"),
     ("crates/momo-messaging/src/thread_follow.rs", "AUTO_FOLLOW_SQL", "message", 2, Write, "auto follow at send"),
     ("crates/momo-messaging/src/thread_follow.rs", "followed_unread_by_channel_in_tx", "message", 1, Floor, "followed thread counts"),
     ("crates/momo-messaging/src/thread_follow.rs", "mark_followed_threads_read_in_tx", "message", 1, Floor, "followed threads read"),
