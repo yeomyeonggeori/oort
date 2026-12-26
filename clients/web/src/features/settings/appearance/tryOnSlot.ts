@@ -313,7 +313,7 @@ export function measureSlotNaturalWidth(slotEl: HTMLElement): number | null {
 
 /**
  * `.channel-head-main` 안의 줄일 수 없는 몫(서랍 단추 · 아이콘 · 제목 본래 폭 · 핸들)만 잰다.
- * `.channel-head-tail`(토픽 · 허들 참가자 글)은 알약에 자리를 내줄 수 있어 뺀다(시안 B1).
+ * `.channel-head-tail`(토픽 · 허들 참가자 글)과 `.channel-head-note`(이름 뒤의 한 마디)는 알약에 자리를 내줄 수 있어 뺀다(시안 B1).
  */
 function measureChannelHeadMainEssential(mainEl: HTMLElement): number {
   const style = getComputedStyle(mainEl);
@@ -330,7 +330,7 @@ function measureChannelHeadMainEssential(mainEl: HTMLElement): number {
       let bodyVisible = 0;
       for (const rawInner of Array.from(rawChild.children)) {
         if (!(rawInner instanceof HTMLElement) || isHiddenElement(rawInner)) continue;
-        if (rawInner.classList.contains("channel-head-tail")) continue;
+        if (rawInner.classList.contains("channel-head-tail") || rawInner.classList.contains("channel-head-note")) continue;
         if (rawInner.classList.contains("sr-only")) continue;
         if (rawInner.classList.contains("channel-head-handle")) {
           // 핸들은 좁으면 통째로 숨는 보조 글이라 알약 폭을 막지 않는다.

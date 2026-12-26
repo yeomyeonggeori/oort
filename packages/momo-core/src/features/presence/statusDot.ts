@@ -59,6 +59,8 @@ export interface StatusDot {
   tone: StatusDotTone;
   /** 상태 낱말. 행의 접근 가능한 이름과 툴팁의 첫 줄이다. */
   label: string;
+  /** 짧은 낱말(에이전트 생존 판정만: 「꺼짐」 · 「응답 없음」). 이름 옆 한 마디처럼 좁은 자리에 쓰고, 없으면 `label`이 이미 짧다. */
+  short?: string;
   /** 낱말의 뜻 한 문장(에이전트 생존 판정만). 툴팁의 둘째 줄이다. */
   meaning?: string;
 }
@@ -90,6 +92,7 @@ export function agentLivenessDot(
   return {
     tone: agentDotTone(view, mayAct),
     label: view.text,
+    short: view.short,
     meaning: view.meaning,
   };
 }

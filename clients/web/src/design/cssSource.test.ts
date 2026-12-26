@@ -334,7 +334,7 @@ describe("로컬 CSS @import 펼침과 누락·순환 검출 (#7581)", () => {
   it("말풍선과 알약은 줄 보기 칩 앞뒤에서 한 번씩만 펼쳐진다", async () => {
     const shared = readSharedTokensCss();
     expect(shared).not.toMatch(/\.(?:bubble-shape|reaction-pill)\s*\{/);
-    expect(shared).toContain("--spacing-bubble-avatar: 28px;");
+    expect(shared).toContain("--spacing-bubble-avatar: 36px;");
     expect(() => parseCssImports('.row {} @import "./other.css";', TOKENS_ENTRY_PATH))
       .toThrow(/CSS @import after rules/);
 

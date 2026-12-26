@@ -26,6 +26,7 @@ vi.mock("@/lib/tauri", () => ({
 import { RELEASE_NOTE_0_1_47 } from "@momo/core/features/releaseNotes/notes/v0_1_47";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
 import type { UpdateState } from "./model";
 import { UpdateButton } from "./UpdateButton";
 import {
@@ -107,14 +108,9 @@ describe("업데이트 알약: 상태 → UI (owner 결재 2026-10-16)", () => {
     mount();
     seed({ kind: "available", update: UPDATE });
     expect(byId("update-pill-word")?.textContent).toBe("업데이트");
-    // 연한 신호색 채움이 보조 단추의 회색 채움 · 올림을 덮는다(class 병합에서 회색이 남지 않는다, #6083).
-    expect(pill()?.className).toMatch(/\bbg-signal-soft\b/);
-    expect(pill()?.className).not.toMatch(/surface-muted|surface-hover/);
-    expect(byId("update-pill-tooltip")?.textContent).toBe(
-      "0.1.28로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요."
-    );
-    expect(pill()?.getAttribute("aria-describedby")).toBe(byId("update-pill-tooltip")?.id);
-    expect(pill()?.getAttribute("aria-label")).toContain("0.1.28로 업데이트할 수 있어요");
+    // 자리와 폭(찾기 칸과 같은 폭, 접으면 44 × 36)은 `WorkspaceRail.multi.browser.test.ts`가 실제 브라우저에서 잰다.
+    expect(tooltipTextOf(pill()!)).toBe("0.1.28로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요.");
+    expect(pill()?.getAttribute("aria-label")).toBe("업데이트. 0.1.28로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요.");
     expect(document.querySelector('[data-testid="update-badge"]')).toBeNull();
     // 받기 전에는 닫기·나중에 같은 거절 단추가 없다.
     expect(host?.querySelectorAll("button").length).toBe(1);
@@ -123,40 +119,45 @@ describe("업데이트 알약: 상태 → UI (owner 결재 2026-10-16)", () => {
   it("받는 중: 툴팁이 퍼센트를 말하고, 길이를 모르면 퍼센트가 없다", () => {
     mount();
     seed({ kind: "installing", update: UPDATE, downloaded: 26, total: 100 });
-    expect(byId("update-pill-tooltip")?.textContent).toBe("받는 중 26%");
+    expect(tooltipTextOf(pill()!)).toBe("받는 중 26%");
     seed({ kind: "installing", update: UPDATE, downloaded: 26, total: null });
-    expect(byId("update-pill-tooltip")?.textContent).toBe("받는 중이에요.");
+    expect(tooltipTextOf(pill()!)).toBe("받는 중이에요.");
   });
 
   it("설치 실패: 알약이 남아 다시 확인을 권한다", () => {
     mount();
     seed(installFailed);
     expect(pill()).not.toBeNull();
-    expect(byId("update-pill-tooltip")?.textContent).toBe(
-      "업데이트하지 못했어요. 눌러서 다시 확인해요."
-    );
+    expect(tooltipTextOf(pill()!)).toBe("업데이트하지 못했어요. 눌러서 다시 확인해요.");
   });
 });
 
-describe("알약 세 상태 (#6083, 시안 장면 3)", () => {
-  // 접힌 레일(수리 1회차)도 같은 세 상태를 아이콘으로 말한다. 크기를 모르는 받는 중은 낱말이 「새 판 있음」과 같은 「업데이트」라
-  // 아이콘(도는 표시)만이 둘을 가른다.
+describe("단추 네 상태 × 펼침 · 접음 (#6083, #8126 물음 ③ C)", () => {
+  const known: UpdateState = { kind: "installing", update: UPDATE, downloaded: 42, total: 100 };
+  const unknown: UpdateState = { kind: "installing", update: UPDATE, downloaded: 42, total: null };
+  // 접은 칸에는 하나만 선다(그림, 받는 중이면 퍼센트). 크기를 모르는 받는 중에는 차오를 면도 퍼센트도 없어 도는 표시만이 「새 판 있음」과 가른다.
   it.each([
-    ["새 판 있음", "row", { kind: "available", update: UPDATE }, "업데이트", /\blucide-arrow-down-to-line\b/],
-    ["받는 중", "row", { kind: "installing", update: UPDATE, downloaded: 42, total: 100 }, "42%", /\blucide-loader/],
-    ["다시 시작 대기", "row", { kind: "installed", update: UPDATE }, "다시 시작", /\blucide-refresh-cw\b/],
-    ["새 판 있음", "rail", { kind: "available", update: UPDATE }, "업데이트", /\blucide-arrow-down-to-line\b/],
-    ["받는 중", "rail", { kind: "installing", update: UPDATE, downloaded: 42, total: 100 }, "42%", /\blucide-loader/],
-    ["받는 중(크기 모름)", "rail", { kind: "installing", update: UPDATE, downloaded: 42, total: null }, "업데이트", /\blucide-loader/],
-    ["다시 시작 대기", "rail", { kind: "installed", update: UPDATE }, "다시 시작", /\blucide-refresh-cw\b/],
-  ] as const)("%s(%s): 상태마다 다른 글과 아이콘이다", (_name, placement, state, word, icon) => {
+    ["새 판 있음", "row", { kind: "available", update: UPDATE }, "업데이트", null, /\blucide-arrow-down-to-line\b/, null, "0.1.28로 업데이트할 수 있어요"],
+    ["받는 중", "row", known, "받는 중", "42%", /\blucide-arrow-down-to-line\b/, "42/100", "받는 중 42%"],
+    ["받는 중(크기 모름)", "row", unknown, "받는 중", null, /\blucide-loader/, null, "받는 중이에요."],
+    ["다시 시작 대기", "row", { kind: "installed", update: UPDATE }, "다시 시작", null, /\blucide-refresh-cw\b/, null, "설치를 마쳤어요"],
+    ["새 판 있음", "rail", { kind: "available", update: UPDATE }, null, null, /\blucide-arrow-down-to-line\b/, null, "0.1.28로 업데이트할 수 있어요"],
+    ["받는 중", "rail", known, null, "42%", null, "42/100", "받는 중 42%"],
+    ["받는 중(크기 모름)", "rail", unknown, null, null, /\blucide-loader/, null, "받는 중이에요."],
+    ["다시 시작 대기", "rail", { kind: "installed", update: UPDATE }, null, null, /\blucide-refresh-cw\b/, null, "설치를 마쳤어요"],
+  ] as const)("%s(%s): 글 · 퍼센트 · 그림 · 차오르는 면 · 낭독 이름", (_name, placement, state, word, amount, icon, fill, spoken) => {
     mount({ placement });
     seed(state as UpdateState);
-    expect(byId("update-pill-word")?.textContent).toBe(word);
-    // 폭을 잡으려고 겹쳐 둔 보이지 않는 낱말 칸(`aria-hidden`) 밖의, 지금 보이는 아이콘 하나.
-    const glyphs = [...(pill()?.querySelectorAll("svg") ?? [])].filter((svg) => svg.closest('[aria-hidden="true"]:not(svg)') === null);
-    expect(glyphs).toHaveLength(1);
-    expect(glyphs[0]?.getAttribute("class")).toMatch(icon);
+    expect(byId("update-pill-word")?.textContent ?? null).toBe(word);
+    expect(byId("update-pill-amount")?.textContent ?? null).toBe(amount);
+    const glyphs = [...(pill()?.querySelectorAll("svg") ?? [])].map((svg) => svg.getAttribute("class") ?? "");
+    expect(glyphs).toHaveLength(icon === null ? 0 : 1);
+    if (icon !== null) expect(glyphs[0]).toMatch(icon);
+    const bar = pill()?.querySelector("progress");
+    expect(bar ? `${bar.getAttribute("value")}/${bar.getAttribute("max")}` : null).toBe(fill);
+    // 인라인 스타일이 없다(CSP). 접은 칸에는 글이 없으므로 이름이 늘 상태를 말한다.
+    expect(pill()?.querySelector("[style]")).toBeNull();
+    expect(pill()?.getAttribute("aria-label")).toContain(`업데이트. ${spoken}`);
   });
 
   it("접힌 레일: 크기를 모르는 받는 중에도 눌러 카드를 다시 열고, 받기를 새로 시작하지 않는다", () => {
@@ -204,7 +205,7 @@ describe("업데이트 카드", () => {
     expect(byId("update-card-title")?.textContent).toBe("0.1.27 → 0.1.28");
     expect(byId("update-card-subline")?.textContent).toBe("앱은 그대로 쓸 수 있어요");
     // 툴팁은 카드가 열리면 물러난다.
-    expect(byId("update-pill-tooltip")).toBeNull();
+    expect(tooltipTextOf(pill()!)).toBeNull();
   });
 
   it("게이지: 길이를 알면 value/max 속성, 모르면 value 없는 불확정 막대", () => {

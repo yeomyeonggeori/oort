@@ -112,10 +112,10 @@ const TWO_LINE_WIDTHS = [390, 720, 744, 768, 900];
  */
 const maxTwoLineHeaderPx = (viewportWidth) => (viewportWidth >= 600 ? 130 : 105);
 /**
- * 참가자 이름 글의 문턱(`channel-head-names`: 8rem이 꼬리 칸에 들어갈 때만 선다)에서 토픽의 왼쪽 여백(`ms-1`, 4px)을 뺀 값.
+ * 참가자 이름 글의 문턱(`channel-head-names`: 8rem이 꼬리 칸에 들어갈 때만 선다)에서 토픽의 왼쪽 여백(`ms-px`, 1px)을 뺀 값.
  * 보이는 이름 글은 이보다 좁은 조각이 아니다.
  */
-const NAMES_MIN_PX = 8 * 16 - 4;
+const NAMES_MIN_PX = 8 * 16 - 1;
 /** 줄바꿈한 툴팁의 줄 수 상한. 긴 영문 이름(85자)이 폰 320에서 세 줄이다: 판에 맞추려고 폭을 너무 좁혀 길쭉해지면 넘는다. */
 const TOOLTIP_MAX_LINES = 4;
 /** 글자 크기·밀도의 루트 속성 값. 계산된 값은 `design/appearance/{typography-scale,density}.css`가 정한다. */

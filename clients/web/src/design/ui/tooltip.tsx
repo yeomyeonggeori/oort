@@ -66,7 +66,8 @@ interface TooltipProps {
    * `top`·`bottom`도 `right`처럼 `document.body`에 창 기준으로 그린다(#5980). 트리거가 자르는 조상 안에 있어 위로도 아래로도
    * 알약이 잘리는 자리(이모티콘 창의 가로 스크롤 묶음 띠)에만 켠다. 기본은 끔이라 다른 자리의 마크업·동작은 그대로다.
    * 켜면 알약은 떠 있는 표면(`layer-overlay-surface`, 팝오버 위)에 서고, 가로는 창 안으로 민다. 조상이 스크롤하면 다시 재고,
-   * 트리거가 그 조상의 보이는 폭 밖으로 나가면 닫는다.
+   * 트리거가 그 조상의 보이는 폭 밖으로 나가면 닫는다. `right`는 늘 `body`에 서므로 켜도 자리는 같고, 구르는 묶음을 따라가는 것만 더해진다
+   * (#8126 레일: 맥 WebKit은 초점을 먼저 주고 그다음 묶음을 굴려, 따라가지 않으면 이름표가 단추와 떨어져 선다).
    */
   portal?: boolean;
   /** 처음부터 떠 있게 한다(갤러리·캡처 전용). 평소는 가리키거나 키보드 초점일 때만 뜬다. */
@@ -89,6 +90,19 @@ export const TOOLTIP_SIDE_CLASS: Record<TooltipSide, string> = {
   bottom: "top-full mt-1",
   right: "",
 };
+
+/**
+ * 오른쪽 이름표가 열려 있는 메뉴 · 카드 위에 겹쳐 서게 되는가(#8126). 겹치면 뜨지 않는다: 비모달 카드(업데이트)가 열린 채로 낮은 창에서
+ * 레일을 가리키면 이름표가 카드의 글을 덮었다. 트리거를 품은 표면(메뉴 안의 단추, 서랍)과 닫히는 중인 표면은 세지 않는다. 위 · 아래 이름표는
+ * 묻지 않는다: 열린 창 위에 겹쳐 연 창 안의 이름표까지 사라진다.
+ */
+function overlapsOpenSurface(anchor: Element, x: number, y: number, width: number, height: number): boolean {
+  return [...document.querySelectorAll('[data-overlay-layer="surface"]:not([data-state="closed"])')].some((surface) => {
+    if (surface.contains(anchor)) return false;
+    const box = surface.getBoundingClientRect();
+    return box.left < x + width && box.right > x && box.top < y + height && box.bottom > y;
+  });
+}
 
 function isKeyboardFocus(target: EventTarget): boolean {
   if (!(target instanceof HTMLElement)) return true;
@@ -141,6 +155,14 @@ export function Tooltip({
     // 창 기준 자리. 크기는 `offset*`로 읽는다(나타남 애니메이션의 축소가 상자에 섞이지 않게).
     const place = () => {
       const box = anchor.getBoundingClientRect();
+      // 오른쪽 이름표가 서는 레일은 세로로 구른다(#8126). 트리거가 가려져 있는 동안은 그리지만 않는다: 맥 WebKit은 초점을 먼저 주고 그다음
+      // 묶음을 굴리므로, 여기서 닫으면 굴러 나온 단추에 이름이 없고 그대로 그리면 엉뚱한 높이에 선다.
+      if (side === "right") {
+        const level = box.top + box.height / 2;
+        const rows = clipRangeY(anchor);
+        tip.hidden = level < rows.top || level > rows.bottom;
+        if (tip.hidden) return;
+      }
       const width = tip.offsetWidth;
       const height = tip.offsetHeight;
       const x =
@@ -160,6 +182,7 @@ export function Tooltip({
       const y = Math.min(Math.max(pad, natural), Math.max(pad, window.innerHeight - height - pad));
       tip.style.setProperty("--tooltip-x", String(Math.round(x)));
       tip.style.setProperty("--tooltip-y", String(Math.round(y)));
+      if (side === "right" && overlapsOpenSurface(anchor, x, y, width, height)) setOpen(false);
     };
     place();
     if (!portal) return;

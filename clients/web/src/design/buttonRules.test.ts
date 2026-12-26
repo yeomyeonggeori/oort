@@ -24,7 +24,6 @@ const PAINTED: Record<string, string> = {
   "features/plugins/PluginSection.tsx": "고르기 전의 확정 단추(까닭을 말하는 글자의 대비)",
   "features/settings/appearance/TryOnHeadSlot.tsx": "대화 위에 뜨는 입어 보기 알약",
   "features/timeline/ReactionChips.tsx": "반응 알약",
-  "features/updates/UpdateButton.tsx": "업데이트 알약의 신호색",
   "features/workItems/WorkItemsRoute.tsx": "고른 탭의 채움",
 };
 const PAINT = /^(?:[a-z-]+:)*(?:bg-(?!transparent$)|shadow-|border(?:-|$)|band-surface$)/;

@@ -37,7 +37,7 @@ export function ArchivedChannelFoot({ workspaceId, channel, selfRole }: { worksp
   }, [asksName]);
   const failure = archive.failure !== null && !naming && !asksName ? channelFailureText(locale, archive.failure) : null;
   return (
-    <div className="mt-2 flex shrink-0 items-center gap-3 border-t border-line px-4 py-3" data-testid="channel-archived-foot">
+    <div className="talk-lane-pad mt-2 flex shrink-0 items-center gap-3 border-t border-line px-4 py-3" data-testid="channel-archived-foot">
       {failure !== null ? (
         <p role="alert" className="min-w-0 flex-1 break-keep text-meta text-danger">{failure}</p>
       ) : (

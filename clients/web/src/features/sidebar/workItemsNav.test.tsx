@@ -58,7 +58,8 @@ describe("「업무」 줄의 점 (#8081)", () => {
     expect(row.getByTestId("nav-work").querySelector('[data-testid="row-dot"]')).not.toBeNull();
     expect(rail.getByTestId("rail-work-dot").dataset.tone).toBe("amber");
     expect(row.getByTestId("nav-work").textContent).toBe("Work");
-    expect(rail.getByTestId("rail-work").textContent).toBe("Work");
+    // 접힌 칸에는 글도 수도 없다(#8126). 이름과 뜻은 위의 낭독 이름이 진다.
+    expect(rail.getByTestId("rail-work").textContent).toBe("");
     expect(row.getByTestId("nav-inbox").textContent).toContain("2");
     expect(rail.getByTestId("rail-inbox-badge").textContent).toBe("2");
   });

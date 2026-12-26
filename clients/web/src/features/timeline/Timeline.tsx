@@ -58,6 +58,7 @@ import { prefersReducedMotion } from "@/app/sidebarPane";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import type { DmGroupFacts } from "@momo/core/features/workspace/directory";
 import type { OpenWorkSession } from "@/features/work/openWorkSession";
+import { cn } from "@/design/lib/cn";
 import { Skeleton } from "@/features/common/States";
 import {
   buildTimelineItems,
@@ -1294,7 +1295,8 @@ export function Timeline({
     // Virtuoso owns a height:100% scroller. Overlaying a fixed-height bar
     // block in the same grid cell fights that ownership (and would floor
     // the pane the way B-1 did on shorter surfaces). Keep the old pop.
-    return <Skeleton ready={false} rows={6} className="p-4" />;
+    // 말풍선 꼴이면 뼈대도 글이 설 칸(가운데 최대 720)에 선다: 글이 오는 순간 옆으로 옮겨 가지 않는다.
+    return <Skeleton ready={false} rows={6} className={cn("p-4", messageLayout === "bubble" && "bubble-lane")} />;
   }
 
   return (
@@ -1319,7 +1321,7 @@ export function Timeline({
         />
       )}
       <TimelineLiveRegionProvider>
-      <TimelineTailContext.Provider value={tail}>
+      <TimelineTailContext.Provider value={tail && bubbles ? inLane(tail) : tail}>
       <Virtuoso
         key={epoch}
         ref={ref}
@@ -1382,7 +1384,7 @@ export function Timeline({
         computeItemKey={(_index, item: FoldedItem) => item.key}
         itemContent={(_index, item: FoldedItem) => {
           if (item.kind === "intro") {
-            return (
+            return inLane(
               <ChannelIntroBlock
                 intro={intro}
                 empty={empty}
