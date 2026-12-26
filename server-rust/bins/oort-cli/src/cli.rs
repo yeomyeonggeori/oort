@@ -2,6 +2,7 @@
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::attachments::Tool;
 use crate::store::StoragePref;
 
 /// Names of the operator script `scripts/oort` (ADR-0216 D10 rule 1): reserved, never used here.
@@ -43,8 +44,10 @@ pub struct Global {
 pub enum Command {
     /// 로그인해요 (기본은 브라우저 승인)
     Login(LoginArgs),
-    /// 서버에서 이 로그인을 끝내고 저장된 자격을 지워요
-    Logout,
+    /// 서버에서 이 로그인을 끝내고 저장된 자격을 지워요 (`--here`면 이 폴더를 떼요)
+    Logout(LogoutArgs),
+    /// 이 컴퓨터에서 프로젝트에 붙인 폴더를 보여 줘요
+    Attached(AttachedArgs),
     /// 지금 어느 서버·워크스페이스에 어떤 권한으로 붙어 있는지 보여 줘요
     Whoami,
     /// 볼 수 있는 채널을 보여 줘요
@@ -69,8 +72,8 @@ pub enum Command {
     Work(WorkArgs),
     /// 지금 쓸 토큰을 표준출력으로 내보내요
     Token(TokenArgs),
-    /// Claude Code·Codex 같은 도구에 붙일 stdio MCP 서버
-    Mcp,
+    /// Claude Code·Codex 같은 도구에 붙일 stdio MCP 서버 (붙인 폴더의 연결을 써요)
+    Mcp(McpArgs),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -104,9 +107,39 @@ pub struct LoginArgs {
     /// 표준입력에서 카드 토큰 한 줄을 읽어 저장해요 (토큰을 인자로 받지 않아요)
     #[arg(long)]
     pub with_token: bool,
+    /// 지금 폴더에 붙여요: 프로젝트 하나로 좁힌 연결을 여기서 연 도구만 써요 (하나의 로그인은 그대로예요)
+    #[arg(long)]
+    pub here: bool,
     /// 자격을 어디에 둘지
     #[arg(long, value_enum, default_value_t = StorageArg::Auto)]
     pub storage: StorageArg,
+}
+
+#[derive(Args, Debug)]
+pub struct LogoutArgs {
+    /// 지금 폴더에 붙인 연결을 끊고 떼요 (하나의 로그인은 그대로예요)
+    #[arg(long, conflicts_with = "connection")]
+    pub here: bool,
+    /// 이 번호의 연결을 끊고 떼요 (`oort attached`에 보여요)
+    #[arg(long, value_name = "연결 번호")]
+    pub connection: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct AttachedArgs {
+    /// 읽을 수 없게 된 목록을 이름을 바꿔 남기고, 빈 목록으로 다시 시작해요
+    #[arg(long)]
+    pub start_over: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct McpArgs {
+    /// 이 항목을 넣은 도구 (폴더에 도구마다 연결이 있을 때 자기 것을 써요)
+    #[arg(long, value_enum, value_name = "도구")]
+    pub tool: Option<Tool>,
+    /// 붙이지 않은 폴더에서는 하나의 로그인을 써요 (붙인 폴더에서는 그대로 붙인 연결이에요)
+    #[arg(long)]
+    pub anywhere: bool,
 }
 
 #[derive(Args, Debug)]
@@ -242,6 +275,9 @@ pub struct MarkReadArgs {
 
 #[derive(Args, Debug)]
 pub struct WorkArgs {
+    /// 이 명령을 부르는 도구 (폴더에 도구마다 연결이 있을 때 자기 것을 써요)
+    #[arg(long, value_enum, value_name = "도구", global = true)]
+    pub tool: Option<Tool>,
     #[command(subcommand)]
     pub command: WorkCommand,
 }
@@ -410,6 +446,7 @@ mod tests {
         for expected in [
             "login",
             "logout",
+            "attached",
             "whoami",
             "channels",
             "read",
@@ -425,6 +462,41 @@ mod tests {
             "mcp",
         ] {
             assert!(names.iter().any(|name| name == expected), "{expected}");
+        }
+    }
+
+    /// ADR-0216 증보 D33 · D34: a tool says which tool it is and nothing else. A flag that named a folder, a project or a
+    /// connection would let a repository's settings point at another one.
+    #[test]
+    fn nothing_on_the_command_line_names_a_folder_or_a_connection_to_use() {
+        let command = Cli::command();
+        let flags = |name: &str| -> Vec<String> {
+            command
+                .find_subcommand(name)
+                .expect(name)
+                .get_arguments()
+                .map(|argument| argument.get_id().to_string())
+                .collect()
+        };
+        assert_eq!(flags("mcp"), ["tool", "anywhere"]);
+        assert_eq!(flags("work"), ["tool"]);
+        // The two that name one end it.
+        assert_eq!(flags("logout"), ["here", "connection"]);
+        assert_eq!(flags("attached"), ["start_over"]);
+        for (line, tool) in [
+            ("oort mcp", None),
+            ("oort mcp --tool claude_code", Some(Tool::ClaudeCode)),
+        ] {
+            match Cli::try_parse_from(line.split(' ')).expect(line).command {
+                Some(Command::Mcp(args)) => assert_eq!((args.tool, args.anywhere), (tool, false)),
+                other => panic!("{line}: {other:?}"),
+            }
+        }
+        for line in ["oort work --tool codex list", "oort work list --tool codex"] {
+            match Cli::try_parse_from(line.split(' ')).expect(line).command {
+                Some(Command::Work(args)) => assert_eq!(args.tool, Some(Tool::Codex), "{line}"),
+                other => panic!("{line}: {other:?}"),
+            }
         }
     }
 
