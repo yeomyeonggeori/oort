@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 연결된 에이전트가 없어요."
+      "value": "아직 연결된 에이전트가 없어요"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -156,7 +156,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.empty": [
     {
       "type": 0,
-      "value": "이번 달에 기록된 작업이 없어요."
+      "value": "이번 달에 기록된 작업이 없어요"
     }
   ],
   "settings.agentUsage.error": [
@@ -437,7 +437,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "아직 연결한 구독이 없어요."
+      "value": "아직 연결한 구독이 없어요"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -2361,16 +2361,117 @@ export const catalog: MessageCatalog = {
       "value": "링크 미리보기 모양"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "부탁할 에이전트: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "부탁하기"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "다시 부탁하기"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "부탁했어요"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "부탁을 보내지 못했어요. 연결을 확인하고 다시 눌러 주세요."
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "앱 아이콘을 바꿨어요"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "후보 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "아이콘 후보"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "투명"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "지금 아이콘"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "어두운 바탕"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "그리는 중"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 그림"
     }
   ],
   "settings.appIcon.failed": [
@@ -2385,10 +2486,85 @@ export const catalog: MessageCatalog = {
       "value": "밝은 바탕"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "내 아이콘 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "만들기"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "여기서는 부탁할 수 없어요"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "그릴 수 있는지 아직 몰라요"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 맡겨요"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "그림을 그려요"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "앱 아이콘 만들기"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "밤하늘"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "답 없이 끝났어요"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "그림을 그릴 에이전트가 없어요"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "그림이 오지 않았어요"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "고칠 점이 있으면 적어요"
     }
   ],
   "settings.appIcon.ring": [
@@ -2403,10 +2579,120 @@ export const catalog: MessageCatalog = {
       "value": "두 색 고리"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "그만하기"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "이 맥에만"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "앱 아이콘"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밤하늘로"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "밝은 바탕으로"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "어두운 바탕으로"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "고리로"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "두 색 고리로"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "투명으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "앞의 아이콘으로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 되돌렸어요"
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "이 아이콘 쓰기"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "다시 쓰기"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "이 아이콘으로 바꾸기"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "어떤 아이콘인가요"
     }
   ],
   "settings.avatar.change": [
@@ -3924,13 +4210,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "이 워크스페이스에는 아직 만든 연결이 없어요."
+      "value": "이 워크스페이스에는 아직 만든 연결이 없어요"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "아직 만든 연결이 없어요."
+      "value": "아직 만든 연결이 없어요"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -5566,7 +5852,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 나가는 웹훅이 없어요."
+      "value": "아직 나가는 웹훅이 없어요"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -5784,7 +6070,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "불러올 수 있는 설치 글꼴이 없어요."
+      "value": "불러올 수 있는 설치 글꼴이 없어요"
     }
   ],
   "settings.font.listError": [
@@ -5893,7 +6179,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "맞는 글꼴이 없어요."
+      "value": "맞는 글꼴이 없어요"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -6279,7 +6565,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 발급한 초대 링크가 없어요."
+      "value": "아직 발급한 초대 링크가 없어요"
     }
   ],
   "settings.invite.expires": [
@@ -6627,7 +6913,7 @@ export const catalog: MessageCatalog = {
   "settings.linkedDevices.empty": [
     {
       "type": 0,
-      "value": "연결된 기기가 없어요."
+      "value": "연결된 기기가 없어요"
     }
   ],
   "settings.linkedDevices.forbidden": [
@@ -7252,7 +7538,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "아직 저장한 테마가 없어요."
+      "value": "아직 저장한 테마가 없어요"
     }
   ],
   "settings.myTheme.full": [
@@ -7927,6 +8213,18 @@ export const catalog: MessageCatalog = {
       "value": "내 알림 규칙"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "작업 끝남"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "내가 시작한 작업이 1분 넘게 돌다가 끝나면 알려요. 그 작업을 보고 있을 때는 오지 않아요."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -8083,6 +8381,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "토큰 발급 주소"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "정보"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "계정"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "관리자 설정"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "항상 오는 알림"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "프로필 사진(흐림)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "프로필 사진"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "설정 닫기"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "연결"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "이 폰이 에이전트에게 지시할 수 있는지와 지문을 봐요."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "방해 금지를 켜 두는 기한을 고르는 화면을 열어요."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "연결 기록 복사됨"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "누르면 알림을 멈출 기한을 골라요."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "알림을 멈추는 기한을 고르는 화면을 열어요."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "이모지와 짧은 글, 사라질 때를 골라요."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "테마, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "화면 모드, 테마, 강조색을 골라요."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "이 기기에서만 적용돼요. 데스크탑과 웹의 테마는 따로 골라요."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "길게 누르면 연결 기록을 복사해요."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "보기"
     }
   ],
   "settings.profile.accountDescription": [
@@ -8260,7 +8682,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 보고된 구독 잔여량이 없어요."
+      "value": "아직 보고된 구독 잔여량이 없어요"
     }
   ],
   "settings.quota.notReported": [
@@ -8546,7 +8968,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "아직 맡긴 것이 없어요."
+      "value": "아직 맡긴 것이 없어요"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -8697,13 +9119,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "팀이 함께 쓰는 키가 아직 없어요."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "소유자와 관리자에게만 보여요."
+      "value": "팀이 함께 쓰는 키가 아직 없어요"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -9574,7 +9990,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "칸 닫기"
+      "value": "세션 끝내기"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "실행 중이거나 답을 기다리면 먼저 물어요."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -9592,13 +10014,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "번호로 칸 이동"
+      "value": "번호로 세션 이동"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "칸 목록 열기"
+      "value": "세션 목록 열기"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -9622,13 +10044,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "아래로 분할"
+      "value": "위아래로 나누기"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "대화 옆 터미널은 셋까지 나눠요. 오른쪽에서는 위아래로, 아래에서는 좌우로 나뉘어요."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "오른쪽으로 분할"
+      "value": "좌우로 나누기"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -9646,7 +10074,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "전체 화면 켜고 끄기"
+      "value": "터미널 키우고 되돌리기"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -9706,7 +10134,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "앱이 라이트면 밝게, 다크면 어둡게 그려요."
+      "value": "기본이에요. 앱이 밝으면 밝게, 어두우면 어둡게 그려요."
     }
   ],
   "settings.terminal.themeDark": [
@@ -9718,13 +10146,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "기본이에요. 앱 테마와 상관없이 어두운 바탕에 그려요. 셸 프롬프트와 TUI 대부분이 이 바탕을 전제로 색을 골라요."
+      "value": "앱 테마와 상관없이 어두운 바탕에 그려요."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "이 기기에만 저장돼요. 칸 테두리와 머리 줄은 앱 테마를 따라요."
+      "value": "이 기기에만 저장돼요."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -9748,7 +10176,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 어둡게로 돌아가요."
+      "value": "이 기기에 저장하지 못했어요. 앱을 다시 열면 앱 테마를 따라요."
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -10349,7 +10777,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareEmpty": [
     {
       "type": 0,
-      "value": "보낼 곳이 없어요."
+      "value": "보낼 곳이 없어요"
     }
   ],
   "settings.thisSetting.shareFailed": [
@@ -11076,7 +11504,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byAgentEmpty": [
     {
       "type": 0,
-      "value": "이 기간에 기록된 에이전트가 없어요."
+      "value": "이 기간에 기록된 에이전트가 없어요"
     }
   ],
   "settings.usage.byModel": [
@@ -11088,7 +11516,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byModelEmpty": [
     {
       "type": 0,
-      "value": "이 기간에 기록된 모델이 없어요."
+      "value": "이 기간에 기록된 모델이 없어요"
     }
   ],
   "settings.usage.description": [
@@ -11106,7 +11534,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyHeadline": [
     {
       "type": 0,
-      "value": "이 기간에 기록된 사용량이 없어요."
+      "value": "이 기간에 기록된 사용량이 없어요"
     }
   ],
   "settings.usage.estimatedIncluded": [
@@ -11474,7 +11902,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "등록된 호스트가 아직 없어요."
+      "value": "등록된 호스트가 아직 없어요"
     }
   ],
   "settings.workHost.hostIdTail": [

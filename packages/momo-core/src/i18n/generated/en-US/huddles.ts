@@ -186,7 +186,7 @@ export const catalog: MessageCatalog = {
   "huddles.mic.empty": [
     {
       "type": 0,
-      "value": "No microphone is connected."
+      "value": "No microphone is connected"
     }
   ],
   "huddles.mic.gain": [
@@ -353,7 +353,7 @@ export const catalog: MessageCatalog = {
   "huddles.panel.outputEmpty": [
     {
       "type": 0,
-      "value": "No speaker is connected."
+      "value": "No speaker is connected"
     }
   ],
   "huddles.panel.outputPicker": [

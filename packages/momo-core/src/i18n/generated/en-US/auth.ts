@@ -2029,13 +2029,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "In the Mac app, open Settings › Devices › Link phone to create a QR code, then fit it inside the frame."
+      "value": "Fit an invite QR code, or one from Settings › Devices › Link phone in the Mac app, inside the frame."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "Scan the Mac app QR code"
+      "value": "Scan QR code"
     }
   ],
   "auth.deviceLink.retryLabel": [

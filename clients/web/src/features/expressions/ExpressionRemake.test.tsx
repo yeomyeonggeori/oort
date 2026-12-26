@@ -46,6 +46,8 @@ async function mount(props: Record<string, unknown>) {
   const message = { id: "card-1", channelId: DM, seq: 4, hlcTs: 0, hlcCount: 0, authorMemberId: HERMES, type: "approval_request", body: "팀 표현을 추가해도 될까요?", state: "sent", createdAtMs: 0, props: { approval_id: "approval-1", run_id: RUN, channel_id: DM, action_type: "workspace_action", title: "팀 표현 추가", ...props } } as unknown as Message;
   const store = new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, createExpressionFixtureTransport(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID));
   const view = render(<LocaleProvider locale={ko}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ExpressionsContext.Provider value={store}><AgentCard card={agentCardModel(message)!} expressionProps={message.props} directory={makeDirectory([])} viewerMemberId={FIXTURE_MEMBER_ID} /></ExpressionsContext.Provider></QueryClientProvider></LocaleProvider>);
+  // 「다시 만들기」는 따로 받는 묶음이다: 묶음이 온 다음에 부탁한 글을 되찾는다.
+  await act(async () => void await import("./ExpressionRemake"));
   await act(async () => {});
   return view;
 }

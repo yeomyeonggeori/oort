@@ -17,7 +17,7 @@ import {nudgeRunProgress} from '../agents/agentRunProgressStore';
 // 없었다 — 멈추기(`StopTurnControl`)는 대화 화면의 진행 줄에만 있었다(2026-10-23 폰 홈 캡처,
 // 5시간째 대기). 이 컴포넌트는 같은 컨트롤을 카드 아래에 놓는다. 호출·한 겹의 확인·409와 오류를 읽는
 // 규칙은 그대로이고(`cancelAgentRun`, 채널의 사람 멤버만), 달라지는 것은 낱말뿐이다: 가져간 적 없는
-// 요청에 「중단」은 거짓이라 「취소」다(`UNTAKEN_WORDING`).
+// 요청에 「그만하기」는 거짓이라 「취소」다(`UNTAKEN_WORDING`).
 //
 // 카드 안이 아니라 **카드의 누르는 면 밖**에 선다. 카드 본문은 대화를 여는 `Pressable`이고, 누르는
 // 면 안에 누르는 면을 겹치지 않는다(`WorkSeeAllRow` 주석의 같은 규칙).

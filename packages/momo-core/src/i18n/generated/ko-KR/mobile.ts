@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "mobile.addMember.emptyWorkspace": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 다른 멤버가 아직 없어요."
+      "value": "이 워크스페이스에 다른 멤버가 아직 없어요"
     }
   ],
   "mobile.addMember.kindAgent": [
@@ -55,7 +55,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "」 검색 결과가 없어요."
+      "value": "」 검색 결과가 없어요"
     }
   ],
   "mobile.addMember.present": [
@@ -335,7 +335,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "’ 검색 결과가 없어요."
+      "value": "’ 검색 결과가 없어요"
     }
   ],
   "mobile.convSearch.errorDetail": [

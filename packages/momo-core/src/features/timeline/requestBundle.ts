@@ -392,6 +392,8 @@ export interface RequestBundleContext {
   canDecide?: boolean;
   approverMemberIds?: readonly string[];
   isWorkspaceAdmin?: boolean;
+  /** 값을 둘만 보이고 접지 않고 모두 세워요. 카드에서 바로 한 번에 정하는 자리(폰의 「시키기」 층)가 켜요. */
+  allValues?: boolean;
 }
 export interface RequestValueChip extends BundleValue {
   labelText: string;
@@ -571,7 +573,8 @@ export function requestBundleModel(
     state === "done" && result !== undefined && result.rows.length > 0
       ? result.omittedRows
       : card.action?.omittedRows ?? 0;
-  const valueChips = rows.slice(0, 2).map((row) => ({
+  const shown = context.allValues === true ? rows.length : 2;
+  const valueChips = rows.slice(0, shown).map((row) => ({
     ...row,
     labelText:
       row.after === undefined
@@ -609,7 +612,7 @@ export function requestBundleModel(
     headline,
     sentence: resultLine ?? (codeKey === null ? sentences[state] : formatMessage(codeKey)),
     valueChips,
-    moreValues: Math.max(0, rows.length - 2) + omittedRows,
+    moreValues: Math.max(0, rows.length - shown) + omittedRows,
     quietLine: quiet
       ? formatMessage("timeline.requestBundle.quietWithDetails", { quiet })
       : formatMessage("timeline.requestBundle.details"),

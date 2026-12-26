@@ -87,7 +87,7 @@ describe("생존 라벨 (ADR-0200 D4): 「연결됨」이 아니라 「지금 �
 
   it("좁은 자리용 낱말이 있고 접근성 이름은 뜻을 덧붙인다", () => {
     expect(view("responsive", 3).short).toBe("응답함");
-    // 사이드바의 다른 알약(「대기 n번째」)과 낱말이 겹치지 않는다.
+    // 사이드바의 다른 알약(「앞에 n건」)과 낱말이 겹치지 않는다.
     expect(view("work_waiting").short).toBe("일이 밀림");
     expect(view("work_waiting").short).not.toContain("대기");
     expect(view("woken_not_collected").short).toBe("안 가져감");

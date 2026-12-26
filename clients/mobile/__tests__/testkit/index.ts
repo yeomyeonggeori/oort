@@ -16,6 +16,7 @@
  *   render.tsx   `makeQueryClient`, `renderWithQuery`, `flat`(스타일 펴기), `settle`·`flush`(비우기),
  *                `drainRender`(describe 로 감싼 `afterEach` 가 RNTL 정리보다 먼저 돌 때의 순서 보정)
  *   query.ts     역할·레이블로 찾기(`control`·`labelled`…) — 한국어 문장을 시험에 박지 않는다
+ *   english.tsx  `English`(화면을 영어로), `koreanLeft`(그 화면에 남은 한국어 — 보이는 글 · 읽는 이름 · 힌트 · 자리 글)
  *   catalog.ts   문구 카탈로그 검사의 재료(`blankCopy`·`missingKeys`·`copyModules`)
  *
  * `mount`는 공용 코어의 수명 관리와 폰 renderer를 연결한다. 화면마다 다른 라우트 표·props는
@@ -44,3 +45,4 @@ export {
 export {accountSwitch} from './accountSwitch';
 export {withFontScale} from './fontScale';
 export {assertSecretMasked, withMockClipboard} from './secret';
+export {English, koreanLeft} from './english';

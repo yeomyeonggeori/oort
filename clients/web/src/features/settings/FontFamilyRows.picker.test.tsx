@@ -960,7 +960,7 @@ describe("FontFamilyRows #6703: 언어 지원 감지 묶음 · 오른쪽 수 · 
         expect(searchInput.placeholder).not.toMatch(/[\uAC00-\uD7A3]/);
         setSearchInputValue(searchInput, "zzz-no-match");
         expect(byId<HTMLElement>(document, "font-sans-search-empty").textContent).toBe(
-          "No matching fonts."
+          "No matching fonts"
         );
         expect(byId<HTMLElement>(document, "font-sans-search-empty").textContent).not.toMatch(
           /[\uAC00-\uD7A3]/
@@ -1158,7 +1158,7 @@ describe("FontFamilyRows #6703: 언어 지원 감지 묶음 · 오른쪽 수 · 
     expect(document.querySelector('[data-testid="font-sans-group-search"]')).toBeNull();
     const emptyEl = byId<HTMLElement>(document, "font-sans-search-empty");
     expect(emptyEl.getAttribute("role")).toBe("status");
-    expect(emptyEl.textContent).toBe("맞는 글꼴이 없어요.");
+    expect(emptyEl.textContent).toBe("맞는 글꼴이 없어요");
 
     // Clear search -> selected row becomes active again and scrollIntoView/container scroll reveals it.
     const scrollIntoViewSpy = vi.fn();
@@ -1216,7 +1216,7 @@ describe("FontPicker #6871: 찾기 칸의 낭독 구조 — combobox · 펼침 �
     // 맞는 글꼴이 없으면: 알림은 status 역할로 서되 listbox 안이 아니다. listbox 안에는 option · group 밖의 것이 없다.
     setSearchInputValue(searchInput, "존재하지않는글꼴xyz");
     const status = getByRole(document.body, "status");
-    expect(status.textContent).toBe("맞는 글꼴이 없어요.");
+    expect(status.textContent).toBe("맞는 글꼴이 없어요");
     expect(status.closest('[role="listbox"]')).toBeNull();
     expect(listbox.contains(status)).toBe(false);
     expect(listbox.querySelector('[role="status"]')).toBeNull();

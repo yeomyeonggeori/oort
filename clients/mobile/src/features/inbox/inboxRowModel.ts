@@ -255,7 +255,7 @@ export function teamMemoryNoticeRowView(input: {
   const title = usesAgentName
     ? trimmedAgentName
     : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
-  // 묶음(처리할 일 · 지금 할 일 · 끝난 일) 안의 줄이므로 출처에는 종류만 남긴다(R10 · R11 · #7512).
+  // 묶음(처리할 일 · 끝난 일) 안의 줄이므로 출처에는 종류만 남긴다(R10 · R11 · #7512).
   const source = formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
   const preview =
     notice.kind === 'teammate_call_enabled'

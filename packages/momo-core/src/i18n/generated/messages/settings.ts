@@ -331,14 +331,44 @@ export const messageKeys = [
   "settings.appearanceD.fontSizeSmaller",
   "settings.appearanceD.linkPreviewLabel",
   "settings.appearanceD.linkPreviewLegend",
+  "settings.appIcon.agent",
+  "settings.appIcon.ask",
+  "settings.appIcon.askAgain",
+  "settings.appIcon.asked",
+  "settings.appIcon.askFailed",
+  "settings.appIcon.changed",
+  "settings.appIcon.choice",
+  "settings.appIcon.choices",
   "settings.appIcon.clear",
+  "settings.appIcon.current",
   "settings.appIcon.dark",
+  "settings.appIcon.drawing",
+  "settings.appIcon.drawnBy",
   "settings.appIcon.failed",
   "settings.appIcon.light",
+  "settings.appIcon.made",
+  "settings.appIcon.make",
+  "settings.appIcon.makerNo",
+  "settings.appIcon.makerUnknown",
+  "settings.appIcon.makerVia",
+  "settings.appIcon.makerYes",
+  "settings.appIcon.makeTitle",
   "settings.appIcon.night",
+  "settings.appIcon.noAnswer",
+  "settings.appIcon.noMaker",
+  "settings.appIcon.noPicture",
+  "settings.appIcon.note",
   "settings.appIcon.ring",
   "settings.appIcon.ring2",
+  "settings.appIcon.stop",
+  "settings.appIcon.thisMac",
   "settings.appIcon.title",
+  "settings.appIcon.undo",
+  "settings.appIcon.undone",
+  "settings.appIcon.use",
+  "settings.appIcon.useAgain",
+  "settings.appIcon.wear",
+  "settings.appIcon.words",
   "settings.avatar.change",
   "settings.avatar.changeAria",
   "settings.avatar.changed",
@@ -1171,6 +1201,8 @@ export const messageKeys = [
   "settings.notifRules.pauseSaveFailed",
   "settings.notifRules.saveFailed",
   "settings.notifRules.title",
+  "settings.notifRules.workComplete",
+  "settings.notifRules.workCompleteDetail",
   "settings.oauthGrant.absent",
   "settings.oauthGrant.accessToken",
   "settings.oauthGrant.accessTokenExpired",
@@ -1196,6 +1228,26 @@ export const messageKeys = [
   "settings.oauthGrant.refreshToken",
   "settings.oauthGrant.refreshTokenRead",
   "settings.oauthGrant.tokenEndpoint",
+  "settings.phonePage.about",
+  "settings.phonePage.account",
+  "settings.phonePage.admin",
+  "settings.phonePage.always",
+  "settings.phonePage.avatarBlurred",
+  "settings.phonePage.avatarTitle",
+  "settings.phonePage.close",
+  "settings.phonePage.connection",
+  "settings.phonePage.deviceKeyHint",
+  "settings.phonePage.dndUntilHint",
+  "settings.phonePage.logCopied",
+  "settings.phonePage.pauseHint",
+  "settings.phonePage.pauseUntilHint",
+  "settings.phonePage.statusHint",
+  "settings.phonePage.statusNone",
+  "settings.phonePage.themeAria",
+  "settings.phonePage.themeHint",
+  "settings.phonePage.themeNote",
+  "settings.phonePage.versionHint",
+  "settings.phonePage.view",
   "settings.profile.accountDescription",
   "settings.profile.accountTitle",
   "settings.profile.description",
@@ -1283,7 +1335,6 @@ export const messageKeys = [
   "settings.security.statusRevoked",
   "settings.security.teamKeyRoleBackup",
   "settings.security.teamVaultEmpty",
-  "settings.security.teamVaultNote",
   "settings.security.teamVaultTitle",
   "settings.security.unavailable",
   "settings.security.useBackup",
@@ -1392,6 +1443,7 @@ export const messageKeys = [
   "settings.teamRoles.hintWithAlwaysOn",
   "settings.teamRoles.unavailableWithReason",
   "settings.terminal.bindingClose",
+  "settings.terminal.bindingCloseNote",
   "settings.terminal.bindingFocusCycle",
   "settings.terminal.bindingFocusDirection",
   "settings.terminal.bindingFocusIndex",
@@ -1400,6 +1452,7 @@ export const messageKeys = [
   "settings.terminal.bindingNewSessionNote",
   "settings.terminal.bindingNextWaiting",
   "settings.terminal.bindingSplitDown",
+  "settings.terminal.bindingSplitNote",
   "settings.terminal.bindingSplitRight",
   "settings.terminal.bindingToggleDock",
   "settings.terminal.bindingToggleDockNote",
@@ -2221,14 +2274,57 @@ export const argumentSpecs = {
   "settings.appearanceD.fontSizeSmaller": {},
   "settings.appearanceD.linkPreviewLabel": {},
   "settings.appearanceD.linkPreviewLegend": {},
+  "settings.appIcon.agent": {
+    "name": "string"
+  },
+  "settings.appIcon.ask": {},
+  "settings.appIcon.askAgain": {},
+  "settings.appIcon.asked": {},
+  "settings.appIcon.askFailed": {},
+  "settings.appIcon.changed": {},
+  "settings.appIcon.choice": {
+    "number": "number"
+  },
+  "settings.appIcon.choices": {},
   "settings.appIcon.clear": {},
+  "settings.appIcon.current": {},
   "settings.appIcon.dark": {},
+  "settings.appIcon.drawing": {},
+  "settings.appIcon.drawnBy": {
+    "josa": "string",
+    "name": "string"
+  },
   "settings.appIcon.failed": {},
   "settings.appIcon.light": {},
+  "settings.appIcon.made": {
+    "number": "number"
+  },
+  "settings.appIcon.make": {},
+  "settings.appIcon.makerNo": {},
+  "settings.appIcon.makerUnknown": {},
+  "settings.appIcon.makerVia": {
+    "name": "string"
+  },
+  "settings.appIcon.makerYes": {},
+  "settings.appIcon.makeTitle": {},
   "settings.appIcon.night": {},
+  "settings.appIcon.noAnswer": {},
+  "settings.appIcon.noMaker": {},
+  "settings.appIcon.noPicture": {},
+  "settings.appIcon.note": {},
   "settings.appIcon.ring": {},
   "settings.appIcon.ring2": {},
+  "settings.appIcon.stop": {},
+  "settings.appIcon.thisMac": {},
   "settings.appIcon.title": {},
+  "settings.appIcon.undo": {},
+  "settings.appIcon.undone": {
+    "icon": "string"
+  },
+  "settings.appIcon.use": {},
+  "settings.appIcon.useAgain": {},
+  "settings.appIcon.wear": {},
+  "settings.appIcon.words": {},
   "settings.avatar.change": {},
   "settings.avatar.changeAria": {},
   "settings.avatar.changed": {},
@@ -3220,6 +3316,8 @@ export const argumentSpecs = {
   "settings.notifRules.pauseSaveFailed": {},
   "settings.notifRules.saveFailed": {},
   "settings.notifRules.title": {},
+  "settings.notifRules.workComplete": {},
+  "settings.notifRules.workCompleteDetail": {},
   "settings.oauthGrant.absent": {},
   "settings.oauthGrant.accessToken": {},
   "settings.oauthGrant.accessTokenExpired": {
@@ -3249,6 +3347,28 @@ export const argumentSpecs = {
   "settings.oauthGrant.refreshToken": {},
   "settings.oauthGrant.refreshTokenRead": {},
   "settings.oauthGrant.tokenEndpoint": {},
+  "settings.phonePage.about": {},
+  "settings.phonePage.account": {},
+  "settings.phonePage.admin": {},
+  "settings.phonePage.always": {},
+  "settings.phonePage.avatarBlurred": {},
+  "settings.phonePage.avatarTitle": {},
+  "settings.phonePage.close": {},
+  "settings.phonePage.connection": {},
+  "settings.phonePage.deviceKeyHint": {},
+  "settings.phonePage.dndUntilHint": {},
+  "settings.phonePage.logCopied": {},
+  "settings.phonePage.pauseHint": {},
+  "settings.phonePage.pauseUntilHint": {},
+  "settings.phonePage.statusHint": {},
+  "settings.phonePage.statusNone": {},
+  "settings.phonePage.themeAria": {
+    "value": "string"
+  },
+  "settings.phonePage.themeHint": {},
+  "settings.phonePage.themeNote": {},
+  "settings.phonePage.versionHint": {},
+  "settings.phonePage.view": {},
   "settings.profile.accountDescription": {},
   "settings.profile.accountTitle": {},
   "settings.profile.description": {},
@@ -3367,7 +3487,6 @@ export const argumentSpecs = {
   "settings.security.statusRevoked": {},
   "settings.security.teamKeyRoleBackup": {},
   "settings.security.teamVaultEmpty": {},
-  "settings.security.teamVaultNote": {},
   "settings.security.teamVaultTitle": {},
   "settings.security.unavailable": {},
   "settings.security.useBackup": {},
@@ -3539,6 +3658,7 @@ export const argumentSpecs = {
     "unavailable": "string"
   },
   "settings.terminal.bindingClose": {},
+  "settings.terminal.bindingCloseNote": {},
   "settings.terminal.bindingFocusCycle": {},
   "settings.terminal.bindingFocusDirection": {},
   "settings.terminal.bindingFocusIndex": {},
@@ -3547,6 +3667,7 @@ export const argumentSpecs = {
   "settings.terminal.bindingNewSessionNote": {},
   "settings.terminal.bindingNextWaiting": {},
   "settings.terminal.bindingSplitDown": {},
+  "settings.terminal.bindingSplitNote": {},
   "settings.terminal.bindingSplitRight": {},
   "settings.terminal.bindingToggleDock": {},
   "settings.terminal.bindingToggleDockNote": {},
@@ -4344,14 +4465,44 @@ export interface MessageArgs {
   "settings.appearanceD.fontSizeSmaller": Record<string, never>;
   "settings.appearanceD.linkPreviewLabel": Record<string, never>;
   "settings.appearanceD.linkPreviewLegend": Record<string, never>;
+  "settings.appIcon.agent": { name: string };
+  "settings.appIcon.ask": Record<string, never>;
+  "settings.appIcon.askAgain": Record<string, never>;
+  "settings.appIcon.asked": Record<string, never>;
+  "settings.appIcon.askFailed": Record<string, never>;
+  "settings.appIcon.changed": Record<string, never>;
+  "settings.appIcon.choice": { number: number };
+  "settings.appIcon.choices": Record<string, never>;
   "settings.appIcon.clear": Record<string, never>;
+  "settings.appIcon.current": Record<string, never>;
   "settings.appIcon.dark": Record<string, never>;
+  "settings.appIcon.drawing": Record<string, never>;
+  "settings.appIcon.drawnBy": { josa: string; name: string };
   "settings.appIcon.failed": Record<string, never>;
   "settings.appIcon.light": Record<string, never>;
+  "settings.appIcon.made": { number: number };
+  "settings.appIcon.make": Record<string, never>;
+  "settings.appIcon.makerNo": Record<string, never>;
+  "settings.appIcon.makerUnknown": Record<string, never>;
+  "settings.appIcon.makerVia": { name: string };
+  "settings.appIcon.makerYes": Record<string, never>;
+  "settings.appIcon.makeTitle": Record<string, never>;
   "settings.appIcon.night": Record<string, never>;
+  "settings.appIcon.noAnswer": Record<string, never>;
+  "settings.appIcon.noMaker": Record<string, never>;
+  "settings.appIcon.noPicture": Record<string, never>;
+  "settings.appIcon.note": Record<string, never>;
   "settings.appIcon.ring": Record<string, never>;
   "settings.appIcon.ring2": Record<string, never>;
+  "settings.appIcon.stop": Record<string, never>;
+  "settings.appIcon.thisMac": Record<string, never>;
   "settings.appIcon.title": Record<string, never>;
+  "settings.appIcon.undo": Record<string, never>;
+  "settings.appIcon.undone": { icon: string };
+  "settings.appIcon.use": Record<string, never>;
+  "settings.appIcon.useAgain": Record<string, never>;
+  "settings.appIcon.wear": Record<string, never>;
+  "settings.appIcon.words": Record<string, never>;
   "settings.avatar.change": Record<string, never>;
   "settings.avatar.changeAria": Record<string, never>;
   "settings.avatar.changed": Record<string, never>;
@@ -5184,6 +5335,8 @@ export interface MessageArgs {
   "settings.notifRules.pauseSaveFailed": Record<string, never>;
   "settings.notifRules.saveFailed": Record<string, never>;
   "settings.notifRules.title": Record<string, never>;
+  "settings.notifRules.workComplete": Record<string, never>;
+  "settings.notifRules.workCompleteDetail": Record<string, never>;
   "settings.oauthGrant.absent": Record<string, never>;
   "settings.oauthGrant.accessToken": Record<string, never>;
   "settings.oauthGrant.accessTokenExpired": { time: string };
@@ -5209,6 +5362,26 @@ export interface MessageArgs {
   "settings.oauthGrant.refreshToken": Record<string, never>;
   "settings.oauthGrant.refreshTokenRead": Record<string, never>;
   "settings.oauthGrant.tokenEndpoint": Record<string, never>;
+  "settings.phonePage.about": Record<string, never>;
+  "settings.phonePage.account": Record<string, never>;
+  "settings.phonePage.admin": Record<string, never>;
+  "settings.phonePage.always": Record<string, never>;
+  "settings.phonePage.avatarBlurred": Record<string, never>;
+  "settings.phonePage.avatarTitle": Record<string, never>;
+  "settings.phonePage.close": Record<string, never>;
+  "settings.phonePage.connection": Record<string, never>;
+  "settings.phonePage.deviceKeyHint": Record<string, never>;
+  "settings.phonePage.dndUntilHint": Record<string, never>;
+  "settings.phonePage.logCopied": Record<string, never>;
+  "settings.phonePage.pauseHint": Record<string, never>;
+  "settings.phonePage.pauseUntilHint": Record<string, never>;
+  "settings.phonePage.statusHint": Record<string, never>;
+  "settings.phonePage.statusNone": Record<string, never>;
+  "settings.phonePage.themeAria": { value: string };
+  "settings.phonePage.themeHint": Record<string, never>;
+  "settings.phonePage.themeNote": Record<string, never>;
+  "settings.phonePage.versionHint": Record<string, never>;
+  "settings.phonePage.view": Record<string, never>;
   "settings.profile.accountDescription": Record<string, never>;
   "settings.profile.accountTitle": Record<string, never>;
   "settings.profile.description": Record<string, never>;
@@ -5296,7 +5469,6 @@ export interface MessageArgs {
   "settings.security.statusRevoked": Record<string, never>;
   "settings.security.teamKeyRoleBackup": Record<string, never>;
   "settings.security.teamVaultEmpty": Record<string, never>;
-  "settings.security.teamVaultNote": Record<string, never>;
   "settings.security.teamVaultTitle": Record<string, never>;
   "settings.security.unavailable": Record<string, never>;
   "settings.security.useBackup": Record<string, never>;
@@ -5405,6 +5577,7 @@ export interface MessageArgs {
   "settings.teamRoles.hintWithAlwaysOn": { alwaysOn: string; hint: string };
   "settings.teamRoles.unavailableWithReason": { reason: string; unavailable: string };
   "settings.terminal.bindingClose": Record<string, never>;
+  "settings.terminal.bindingCloseNote": Record<string, never>;
   "settings.terminal.bindingFocusCycle": Record<string, never>;
   "settings.terminal.bindingFocusDirection": Record<string, never>;
   "settings.terminal.bindingFocusIndex": Record<string, never>;
@@ -5413,6 +5586,7 @@ export interface MessageArgs {
   "settings.terminal.bindingNewSessionNote": Record<string, never>;
   "settings.terminal.bindingNextWaiting": Record<string, never>;
   "settings.terminal.bindingSplitDown": Record<string, never>;
+  "settings.terminal.bindingSplitNote": Record<string, never>;
   "settings.terminal.bindingSplitRight": Record<string, never>;
   "settings.terminal.bindingToggleDock": Record<string, never>;
   "settings.terminal.bindingToggleDockNote": Record<string, never>;

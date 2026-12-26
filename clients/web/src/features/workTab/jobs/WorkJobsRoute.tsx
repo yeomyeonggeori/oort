@@ -22,6 +22,7 @@ import { approvalWaitingLine } from "@momo/core/features/timeline/requestBundle"
 import {
   NEEDS_ME_SECTION,
   WORK_JOBS_COPY,
+  WORK_JOBS_FILTER_KEYS,
   inProgressCount,
   inProgressLabel,
   keepNeedsMeSlots,
@@ -52,7 +53,7 @@ import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { SegmentedControl } from "@/design/ui/segmented-control";
-import { JobPrLink } from "./WorkJobParts";
+import { JobAnswerLink, JobPrLink } from "./WorkJobParts";
 import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
@@ -626,15 +627,10 @@ export function WorkJobsRoute({ besideProjects = false }: { besideProjects?: boo
         />
         <div
           role="group"
-          aria-label={WORK_JOBS_COPY.filterGroup}
+          aria-label={formatMessage(WORK_JOBS_FILTER_KEYS.group)}
           className="flex shrink-0 gap-1 rounded-lg bg-surface-muted p-1"
         >
-          {(
-            [
-              ["mine", WORK_JOBS_COPY.filterMine],
-              ["team", WORK_JOBS_COPY.filterTeam],
-            ] as const
-          ).map(([key, label]) => (
+          {(["mine", "team"] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -646,7 +642,7 @@ export function WorkJobsRoute({ besideProjects = false }: { besideProjects?: boo
                 filter === key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"
               )}
             >
-              {label}
+              {formatMessage(WORK_JOBS_FILTER_KEYS[key])}
             </button>
           ))}
         </div>
@@ -1362,6 +1358,9 @@ function JobRow({
         <div className="work-job-card-footer flex min-w-0 items-center gap-2 text-meta text-ink-muted">
           <span id={`${id}-channel`} className="min-w-0 truncate" title={row.channel}>{row.channel}</span>
           {row.pr && <JobPrLink pr={row.pr} />}
+          {kind === "answered" && row.answerMessageId !== null && (
+            <JobAnswerLink channelId={row.channelId} channel={row.channel} messageId={row.answerMessageId} />
+          )}
         </div>
       )}
     </li>

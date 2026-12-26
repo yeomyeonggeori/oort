@@ -7,15 +7,20 @@ import {
   DEVICE_LINK_QR_INSTRUCTION_KEY,
   DEVICE_LINK_QR_KEY,
 } from '@momo/core/features/auth/deviceLinkModel';
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {Linking} from 'react-native';
+import {AccessibilityInfo, Linking, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {BUTTON_MAX_SCALE} from '../src/design/atoms';
+import {FixedScheme} from '../src/design/theme';
+import {contrast} from '@momo/core/design/color';
+import {darkPalette, homeLook, lightPalette} from '../src/design/tokens';
 import {ComettoFace} from '../src/features/onboarding/ComettoGuide';
+import {EntryScene} from '../src/features/onboarding/EntryScene';
+import {ENTRY_ACTIONS} from '../src/features/onboarding/entrySceneLayout';
 import {
   CAMERA_DENIED_DETAIL_KEY,
   CAMERA_DENIED_LINE_KEY,
@@ -29,7 +34,6 @@ import {
   WELCOME_ADDRESS_ENTRY_LABEL_KEY,
   WELCOME_LINE_KEY,
   WELCOME_QR_LABEL_KEY,
-  WELCOME_TAGLINE_KEY,
 } from '../src/features/onboarding/phoneFlow';
 import ConnectScreen from '../src/screens/ConnectScreen';
 import {__resetSessionStore, keychainSettled} from '../src/storage/secureSession';
@@ -40,7 +44,6 @@ import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 const SAS_DETAIL = formatIsolatedKoreanMessage(SAS_DETAIL_KEY);
 const SAS_LINE = formatIsolatedKoreanMessage(SAS_LINE_KEY);
 const WELCOME_LINE = formatIsolatedKoreanMessage(WELCOME_LINE_KEY);
-const WELCOME_TAGLINE = formatIsolatedKoreanMessage(WELCOME_TAGLINE_KEY);
 const WELCOME_QR_LABEL = formatIsolatedKoreanMessage(WELCOME_QR_LABEL_KEY);
 const WELCOME_ADDRESS_ENTRY_LABEL = formatIsolatedKoreanMessage(WELCOME_ADDRESS_ENTRY_LABEL_KEY);
 const SCANNER_TITLE = formatIsolatedKoreanMessage(DEVICE_LINK_QR_KEY);
@@ -122,28 +125,36 @@ afterEach(() => {
 
 const HIDDEN = {includeHiddenElements: true} as const;
 
+/** 폼 · 확인 번호의 안내자 얼굴. */
 function expression(): string {
   return screen.UNSAFE_getByType(ComettoFace).props.expression as string;
 }
 
+/** 첫 화면의 장면. */
+const scene = () => screen.UNSAFE_getByType(EntryScene).props as React.ComponentProps<typeof EntryScene>;
+
 describe('P1a 시작 · P1b 카메라 (#6728)', () => {
-  it('P1a: 코메토 큰 그림 · 제목(설명 문장 없음) · 주 단추 「QR로 로그인」 · 아래 링크 하나, 카메라·권한 호출 0번', () => {
+  it('P1a: 화면 전체의 장면 · 보이는 문장 없음 · 주 단추 「QR로 로그인」 · 아래 링크 하나, 카메라·권한 호출 0번', () => {
     cameraMock.__state.permission = {granted: false, canAskAgain: true, status: 'undetermined'};
-    render(<ConnectScreen />);
+    render(
+      <FixedScheme scheme="light">
+        <ConnectScreen />
+      </FixedScheme>,
+    );
 
     expect(screen.getByTestId('connect-welcome')).toBeTruthy();
     // 주 단추와 링크는 바닥에 붙들려 가장 작은 폰·가장 큰 글자 크기에서도 화면 안에 남는다.
     expect(screen.getByTestId('connect-welcome-pinned')).toBeTruthy();
-    // 큰 그림은 지금 코메토 그대로다(Acceptance 12).
-    expect(screen.getAllByTestId('cometto-face', HIDDEN)).toHaveLength(1);
-    expect(screen.UNSAFE_getByType(ComettoFace).props.size).toBe('hero');
-    expect(expression()).toBe('idle');
-    expect(screen.getByText('oort')).toBeTruthy();
-    expect(screen.getByText(WELCOME_TAGLINE)).toBeTruthy();
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(WELCOME_LINE);
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent('oort 시작하기', {exact: true});
-    // 제목 아래 설명 문장은 없다(owner 확정 12-10).
-    expect(screen.queryByTestId('cometto-guide-detail')).toBeNull();
+    // 하늘 한 장 위에 큰 oort 글자와 앉은 코메토(#8126). 안내자의 얼굴과 말풍선은 없다.
+    expect(scene()).toEqual({expression: 'idle', actions: ENTRY_ACTIONS, notice: 0, paused: false});
+    for (const part of ['entry-sky', 'entry-word', 'entry-cometto']) {
+      expect(screen.getByTestId(part, HIDDEN)).toBeTruthy();
+      expect(screen.queryByTestId(part)).toBeNull();
+    }
+    expect(screen.queryByTestId('cometto-guide', HIDDEN)).toBeNull();
+    // 보이는 글은 단추 둘뿐이다(언어는 앱의 언어 서비스가 있을 때 선다): 소개 한 줄도 「oort 시작하기」 말풍선도 없다.
+    expect(screen.queryByText(WELCOME_LINE)).toBeNull();
+    expect(screen.queryByText('oort')).toBeNull();
 
     const qrButton = screen.getByTestId('qr-connect-button');
     expect(qrButton).toHaveTextContent(WELCOME_QR_LABEL);
@@ -159,6 +170,8 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     const linkText = screen.getByText('주소 · 초대 링크로 들어가기');
     expect(linkText.props.maxFontSizeMultiplier).toBe(BUTTON_MAX_SCALE);
     expect(linkText.props.lineBreakStrategyIOS).toBe('hangul-word');
+    // 노을 위에서 4.5:1 이 되도록 흐린 글자색이 아니라 본문 잉크다(#8126).
+    expect(StyleSheet.flatten(linkText.props.style).color).toBe(lightPalette.text);
 
     // 첫 화면에는 입력칸·진행 점이 없다.
     expect(screen.queryByTestId('entry-input')).toBeNull();
@@ -175,18 +188,68 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     expect(cameraMock.__state.getCalls).toBe(0);
   });
 
-  it('P1a 기다림: 제목 아래 설명 문장이 다시 생기면 빨강이다(화면 · 낭독 모두)', () => {
-    cameraMock.__state.permission = {granted: false, canAskAgain: true, status: 'undetermined'};
+  it('P1a 기다림: 화면의 이름은 읽는 말로만 남는다', () => {
     render(<ConnectScreen />);
 
-    expect(screen.getByTestId('welcome-guide')).toBeTruthy();
-    expect(expression()).toBe('idle');
-    // 말풍선에는 제목 한 줄만 선다. 설명 줄(cometto-guide-detail)이 돌아오면 여기서 깨진다.
-    expect(screen.queryByTestId('cometto-guide-detail')).toBeNull();
-    const bubble = screen.getByTestId('cometto-guide-bubble');
-    // 낭독도 제목만 읽는다: 설명을 붙이면 「제목 설명」으로 길어진다.
-    expect(bubble.props.accessibilityLabel).toBe(WELCOME_LINE);
-    expect(bubble).toHaveTextContent(WELCOME_LINE, {exact: true});
+    const name = screen.getByRole('header');
+    expect(name.props.testID).toBe('welcome-name');
+    expect(name.props.accessibilityLabel).toBe('oort 시작하기');
+    expect(name).toHaveTextContent('', {exact: true});
+  });
+
+  it('P1a: 안내가 서면 장면이 카드의 높이만큼 비켜서고, 바뀐 말을 한 번 알린다', async () => {
+    const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    render(<ConnectScreen />);
+    fireEvent(screen.getByTestId('connect-welcome-pinned'), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 402, height: 150}}});
+    expect(scene().actions).toBe(150);
+    // 첫 모습은 알리지 않는다(읽는 순서대로 한 번 읽힌다).
+    expect(said).not.toHaveBeenCalled();
+
+    act(() => {
+      netInfoMock.__emit({isConnected: false, isInternetReachable: false});
+    });
+    const card = screen.getByTestId('connect-offline');
+    fireEvent(card, 'layout', {nativeEvent: {layout: {x: 22, y: 0, width: 358, height: 66}}});
+    expect(scene().notice).toBe(66);
+    const words = within(card).getByRole('header');
+    expect(said.mock.calls).toEqual([[words.props.accessibilityLabel]]);
+    expect(words.props.accessibilityLabel).toContain(OFFLINE_LINE);
+
+    // 다시 이어지면 카드가 걷히고 장면이 제자리로 돌아온다.
+    act(() => {
+      netInfoMock.__emit({isConnected: true, isInternetReachable: true});
+    });
+    expect(scene()).toMatchObject({expression: 'idle', notice: 0});
+    expect(screen.getByTestId('welcome-name')).toBeTruthy();
+  });
+
+  it.each([['light', lightPalette], ['dark', darkPalette]] as const)('P1a: 안내의 두 줄은 하늘이 아니라 카드의 바탕 위에서 읽힌다 (%s)', (scheme, palette) => {
+    render(
+      <FixedScheme scheme={scheme}>
+        <ConnectScreen />
+      </FixedScheme>,
+    );
+    act(() => {
+      netInfoMock.__emit({isConnected: false, isInternetReachable: false});
+    });
+    const {lift} = homeLook(palette);
+    expect(StyleSheet.flatten(screen.getByTestId('connect-offline').props.style).backgroundColor).toBe(lift);
+    const lines = within(screen.getByTestId('connect-offline')).getAllByText(/./);
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      const {color} = StyleSheet.flatten(line.props.style) as {color: string};
+      expect(contrast(color, lift)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('P1a: 카메라가 화면을 덮은 동안에는 장면이 멈춘다', async () => {
+    cameraMock.__state.permission = {granted: true, canAskAgain: true, status: 'granted'};
+    render(<ConnectScreen />);
+    fireEvent.press(screen.getByTestId('qr-connect-button'));
+    await waitFor(() => expect(screen.getByTestId('qr-scanner-sheet')).toBeTruthy());
+    expect(scene().paused).toBe(true);
+    fireEvent.press(screen.getByTestId('header-back'));
+    expect(scene().paused).toBe(false);
   });
 
   it('P1b: 「QR로 로그인」을 누른 바로 그때 권한을 묻고 카메라가 서며, 뒤로 가면 P1a로 돌아오고 카메라가 꺼진다', async () => {
@@ -205,11 +268,11 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     expect(cameraMock.__state.cameraActive).toBe(1);
 
     expect(screen.getByTestId('header-title')).toHaveTextContent(SCANNER_TITLE);
-    expect(screen.getByTestId('header-title')).toHaveTextContent('맥 앱의 QR을 찍어요');
+    expect(screen.getByTestId('header-title')).toHaveTextContent('QR 찍기');
     expect(screen.getByTestId('qr-scanner-instruction')).toHaveTextContent(SCANNER_INSTRUCTION);
-    // 안내는 QR을 만드는 길을 말하는 한 문장뿐이다(맥 앱 설정 › 기기 › 폰 연결).
+    // 안내는 무엇을 비추는지 말하는 한 문장뿐이다: 초대 QR, 또는 맥 앱에서 만든 QR(#4253).
     expect(screen.getByTestId('qr-scanner-instruction')).toHaveTextContent(
-      '맥 앱에서 설정 › 기기 › 폰 연결을 열어 QR을 만들고, 네모 안에 비춰요.',
+      '초대 QR이나, 맥 앱의 설정 › 기기 › 폰 연결에서 만든 QR을 네모 안에 비춰요.',
       {exact: true},
     );
     expect(SCANNER_INSTRUCTION.match(/[.!?。]/g)).toHaveLength(1);
@@ -227,25 +290,24 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     render(<ConnectScreen />);
 
     // 1) 기다림
-    expect(screen.getByTestId('welcome-guide')).toBeTruthy();
-    expect(expression()).toBe('idle');
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(WELCOME_LINE);
+    expect(screen.getByTestId('welcome-name')).toBeTruthy();
+    expect(scene().expression).toBe('idle');
 
     // 2) 오프라인
     act(() => {
       netInfoMock.__emit({isConnected: false, isInternetReachable: false});
     });
-    expect(screen.getByTestId('connect-offline')).toBeTruthy();
-    expect(expression()).toBe('flustered');
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(OFFLINE_LINE);
+    expect(screen.getByTestId('connect-offline')).toHaveTextContent(OFFLINE_LINE, {exact: false});
+    expect(scene().expression).toBe('flustered');
+    expect(screen.queryByTestId('welcome-name')).toBeNull();
     expect(screen.queryByTestId('qr-permission-denied')).toBeNull();
 
     // 3) 카메라 거절 (오프라인과 겹쳐도 한 번에 한 상태만)
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-permission-denied')).toBeTruthy());
     expect(screen.queryByTestId('connect-offline')).toBeNull();
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(CAMERA_DENIED_LINE);
-    expect(screen.getByTestId('cometto-guide-detail')).toHaveTextContent(CAMERA_DENIED_DETAIL);
+    expect(screen.getByText(CAMERA_DENIED_LINE)).toBeTruthy();
+    expect(screen.getByText(CAMERA_DENIED_DETAIL)).toBeTruthy();
     expect(screen.getByTestId('qr-permission-fallback')).toHaveTextContent(
       WELCOME_ADDRESS_ENTRY_LABEL,
     );
@@ -270,7 +332,8 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     });
     await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
     expect(screen.queryByTestId('qr-permission-denied')).toBeNull();
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(LINK_FAILED_LINE);
+    expect(screen.getByText(LINK_FAILED_LINE)).toBeTruthy();
+    expect(screen.getByTestId('device-link-failure-retry')).toHaveTextContent('QR 다시 찍기');
 
     // 4-b) QR 연결 실패 (401 응답)
     screen.unmount();
@@ -280,7 +343,8 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
     );
     render(<ConnectScreen />);
     await waitFor(() => expect(screen.getByTestId('device-link-failure')).toBeTruthy());
-    expect(screen.getByTestId('cometto-guide-line')).toHaveTextContent(LINK_FAILED_LINE);
+    expect(screen.getByText(LINK_FAILED_LINE)).toBeTruthy();
+    expect(scene().expression).toBe('flustered');
     expect(screen.queryByTestId('qr-permission-denied')).toBeNull();
   });
 

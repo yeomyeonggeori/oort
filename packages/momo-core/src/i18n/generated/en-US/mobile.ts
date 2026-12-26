@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "mobile.addMember.emptyWorkspace": [
     {
       "type": 0,
-      "value": "No one else is in this workspace yet."
+      "value": "No one else is in this workspace yet"
     }
   ],
   "mobile.addMember.kindAgent": [
@@ -55,7 +55,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "”."
+      "value": "”"
     }
   ],
   "mobile.addMember.present": [
@@ -375,7 +375,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "’."
+      "value": "’"
     }
   ],
   "mobile.convSearch.errorDetail": [

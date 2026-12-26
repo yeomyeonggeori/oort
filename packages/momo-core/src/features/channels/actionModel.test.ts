@@ -472,7 +472,7 @@ describe("진행 낱말과 메뉴 이름 (design-review #1937)", () => {
     expect(busy.get("leave")).toBeUndefined();
   });
 
-  it("읽지 않음으로 표시도 왕복이라 진행 낱말을 든다 (#3963)", () => {
+  it("안 읽음으로도 왕복이라 진행 낱말을 든다 (#3963)", () => {
     const unread = channelActionItems(
       channelActionAvailability({
         channel: channel(),
@@ -483,7 +483,7 @@ describe("진행 낱말과 메뉴 이름 (design-review #1937)", () => {
       REST
     ).find((i) => i.key === "mark-unread");
     expect(unread?.label).toBe(ko(CHANNEL_MARK_UNREAD_KEY));
-    expect(unread?.busyLabel).toBe("읽지 않음으로 표시 중");
+    expect(unread?.busyLabel).toBe("안 읽음으로 표시 중");
   });
 
   it("알림은 두 상태의 이름과 아이콘만 쓰며 진행 낱말은 없다", () => {

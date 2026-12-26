@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "Todavía no hay agentes conectados."
+      "value": "Todavía no hay agentes conectados"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "Aún no hay ninguna suscripción conectada."
+      "value": "Aún no hay ninguna suscripción conectada"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1488,16 +1488,107 @@ export const catalog: MessageCatalog = {
       "value": "Estilo de vista previa de enlaces"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "Agente al que pedir: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "Pedir"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "Volver a pedir"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "Pedido"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar la solicitud. Revisa la conexión e inténtalo de nuevo."
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "Ícono de la app cambiado"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "Opción "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "Opciones de ícono"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "Translúcido"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "Ícono actual"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "Oscuro"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "Dibujando"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "Dibujado por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1512,10 +1603,85 @@ export const catalog: MessageCatalog = {
       "value": "Claro"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "Mi ícono "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "Crear"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "No se le puede pedir aquí"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "Aún no sabemos si puede dibujar"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "Se lo encarga a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "Dibuja imágenes"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "Crear un ícono de la app"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "Cielo nocturno"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "Terminó sin respuesta"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "No hay agentes que dibujen"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "No llegó ninguna imagen"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "¿Quieres cambiar algo?"
     }
   ],
   "settings.appIcon.ring": [
@@ -1530,10 +1696,120 @@ export const catalog: MessageCatalog = {
       "value": "Anillo bicolor"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "Detener"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "Solo en esta Mac"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "Ícono de la app"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "Deshacer"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "Se volvió a: "
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cielo nocturno"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Claro"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oscuro"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anillo"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anillo bicolor"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Translúcido"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ícono anterior"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "Usar este ícono"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "Volver a usar"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "Cambiar a este ícono"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "¿Cómo quieres que sea?"
     }
   ],
   "settings.bubble.adjustedNotice": [
@@ -2745,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "Todavía no se creó ninguna conexión en este espacio de trabajo."
+      "value": "Todavía no se creó ninguna conexión en este espacio de trabajo"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "Todavía no creaste ninguna conexión."
+      "value": "Todavía no creaste ninguna conexión"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3555,7 +3831,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay webhooks salientes."
+      "value": "Aún no hay webhooks salientes"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3773,7 +4049,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No se encontraron fuentes instaladas."
+      "value": "No se encontraron fuentes instaladas"
     }
   ],
   "settings.font.listError": [
@@ -3882,7 +4158,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "No hay fuentes que coincidan."
+      "value": "No hay fuentes que coincidan"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4997,7 +5273,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "Aún no hay temas guardados."
+      "value": "Aún no hay temas guardados"
     }
   ],
   "settings.myTheme.full": [
@@ -5560,6 +5836,18 @@ export const catalog: MessageCatalog = {
       "value": "Mis reglas de notificación"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Trabajo terminado"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Te avisa cuando un trabajo que iniciaste termina después de más de un minuto. No llega mientras lo estás viendo."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5720,6 +6008,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "URL de emisión de tokens"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "Acerca de"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Cuenta"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Configuración de administrador"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Siempre activas"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Foto de perfil (atenuada)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Foto de perfil"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Cerrar configuración"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Conexión"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "Mira si este teléfono puede dar instrucciones a los agentes, y su huella digital."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Abre la pantalla para elegir hasta cuándo dura No molestar."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Registro de conexión copiado"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Toca para elegir hasta cuándo pausar las notificaciones."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Abre la pantalla para elegir hasta cuándo se pausan las notificaciones."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Elige un emoji, un texto corto y cuándo se borra."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Tema, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Elige el modo, el tema y el color de acento."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "Se aplica solo a este dispositivo. El tema del escritorio y de la web se elige aparte."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Mantén presionado para copiar el registro de conexión."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Vista"
     }
   ],
   "settings.quota.description": [
@@ -6059,7 +6471,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Todavía no hay nada guardado."
+      "value": "Todavía no hay nada guardado"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -6302,13 +6714,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "El equipo todavía no tiene claves compartidas."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Solo lo ven los propietarios y administradores."
+      "value": "El equipo todavía no tiene claves compartidas"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -7179,7 +7585,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "Cerrar panel"
+      "value": "Terminar sesión"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "Pregunta antes si la sesión está en ejecución o espera tu respuesta."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -7197,13 +7609,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "Ir al panel por número"
+      "value": "Ir a la sesión por número"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "Abrir lista de paneles"
+      "value": "Abrir la lista de sesiones"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -7227,13 +7639,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "Dividir hacia abajo"
+      "value": "Dividir en filas"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "Junto al chat, la terminal se divide hasta en tres: en filas a la derecha y en columnas abajo."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "Dividir a la derecha"
+      "value": "Dividir en columnas"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -7251,7 +7669,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "Activar o salir de pantalla completa"
+      "value": "Ampliar o restaurar la terminal"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -7311,7 +7729,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "Usa claro cuando la app es clara y oscuro cuando es oscura."
+      "value": "Predeterminado. Claro cuando la app es clara y oscuro cuando es oscura."
     }
   ],
   "settings.terminal.themeDark": [
@@ -7323,13 +7741,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "Predeterminado. Usa siempre fondo oscuro sin importar el tema de la app. La mayoría de los prompts y TUI asumen fondo oscuro."
+      "value": "Usa siempre fondo oscuro sin importar el tema de la app."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "Se guarda solo en este dispositivo. Los bordes y encabezados de panel siguen el tema de la app."
+      "value": "Se guarda solo en este dispositivo."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -7353,7 +7771,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "No se pudo guardar en este dispositivo. Al reabrir la app volverá a Oscuro."
+      "value": "No se pudo guardar en este dispositivo. Al reabrir la app volverá a seguir su tema."
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -7881,7 +8299,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay hosts registrados."
+      "value": "Aún no hay hosts registrados"
     }
   ],
   "settings.workHost.hostIdTail": [

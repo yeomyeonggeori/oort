@@ -100,6 +100,7 @@
 //!   semantics decision (`momo_agent::a2a`) rather than a wiring one. Serving
 //!   `runId` made the follow-up possible; it did not make it correct by default.
 
+use momo_agent::entangled::{DM_COALESCED_ACTION, THREAD_WAKE_COALESCED_ACTION};
 use momo_agent::teammate_call::{self, ClosedReason, TeammateRoute};
 use momo_agent::{
     connector_owner_notice_body, lock_and_find_recent_notice_in_tx, notice_root, notice_thread_key,
@@ -148,10 +149,6 @@ const MODEL_PREF_IGNORED_ACTION: &str = "agent.profile.model_pref.ignored";
 /// the mention outcomes' diagnostic schema.
 const THREAD_WAKE_QUEUED_ACTION: &str = "agent.thread_wake.queued";
 const THREAD_WAKE_SKIPPED_ACTION: &str = "agent.thread_wake.skipped";
-/// #4017 — a 1:1 DM message folded into the same agent's still-unclaimed
-/// `dm_implicit` run instead of starting a second one.
-const DM_COALESCED_ACTION: &str = "agent.dm.coalesced";
-const THREAD_WAKE_COALESCED_ACTION: &str = "agent.thread_wake.coalesced";
 /// ADR-0235 D4 (#7742): signal run + job queued through the shared mention path.
 const SIGNAL_QUEUED_ACTION: &str = "agent.signal.queued";
 
@@ -3284,7 +3281,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
     message: Uuid,
     requested: Option<&RequestedRouting>,
 ) -> Result<(), DbError> {
-    let row = momo_messaging::find_message_in_tx(conn, channel, message)
+    let row = momo_messaging::hold_message_in_tx(conn, channel, message)
         .await?
         .ok_or(sqlx::Error::RowNotFound)?;
     if row.author_member_id != requester || row.state == "deleted" {
@@ -3366,7 +3363,7 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
     request: &teammate_call::ForwardRequest,
 ) -> Result<ForwardedJob, DbError> {
     let Some(row) =
-        momo_messaging::find_message_in_tx(conn, request.channel_id, request.message_id).await?
+        momo_messaging::hold_message_in_tx(conn, request.channel_id, request.message_id).await?
     else {
         return Ok(ForwardedJob::NotQueued);
     };

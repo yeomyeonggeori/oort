@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "まだ接続されたエージェントはありません。"
+      "value": "まだ接続されたエージェントはありません"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "接続済みのサブスクリプションはまだありません。"
+      "value": "接続済みのサブスクリプションはまだありません"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1464,16 +1464,107 @@ export const catalog: MessageCatalog = {
       "value": "リンクプレビューの表示形式"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "依頼するエージェント: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "依頼する"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "もう一度依頼"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "依頼しました"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "依頼を送信できませんでした。接続を確認して、もう一度お試しください。"
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "アプリアイコンを変更しました"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "候補 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "アイコンの候補"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "クリア"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "現在のアイコン"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "ダーク"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "描いています"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が描画"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1488,10 +1579,85 @@ export const catalog: MessageCatalog = {
       "value": "ライト"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "マイアイコン "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "作成"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "ここでは依頼できません"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "描けるかまだわかりません"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に任せます"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "絵を描きます"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "アプリアイコンを作成"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "夜空"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "返答がないまま終わりました"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "絵を描けるエージェントがいません"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "画像が届きませんでした"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "直したい点があれば書いてください"
     }
   ],
   "settings.appIcon.ring": [
@@ -1506,10 +1672,120 @@ export const catalog: MessageCatalog = {
       "value": "2色のリング"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "やめる"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "このMacのみ"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "アプリアイコン"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "夜空"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ライト"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ダーク"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "リング"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "2色のリング"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "クリア"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "前のアイコン"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "に戻しました"
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "このアイコンを使う"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "もう一度使う"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "このアイコンに変更"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "どんなアイコンですか？"
     }
   ],
   "settings.bubble.adjustedNotice": [
@@ -2721,13 +2997,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "このワークスペースにはまだ作成された接続がありません。"
+      "value": "このワークスペースにはまだ作成された接続がありません"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "まだ作成された接続がありません。"
+      "value": "まだ作成された接続がありません"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3519,7 +3795,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "送信 Webhook はまだありません。"
+      "value": "送信 Webhook はまだありません"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3737,7 +4013,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "読み込めるインストール済みフォントが見つかりませんでした。"
+      "value": "読み込めるインストール済みフォントが見つかりませんでした"
     }
   ],
   "settings.font.listError": [
@@ -3846,7 +4122,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "一致するフォントがありません。"
+      "value": "一致するフォントがありません"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4821,7 +5097,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "保存したテーマはまだありません。"
+      "value": "保存したテーマはまだありません"
     }
   ],
   "settings.myTheme.full": [
@@ -5380,6 +5656,18 @@ export const catalog: MessageCatalog = {
       "value": "自分の通知ルール"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "作業の完了"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "自分が始めた作業が1分以上動いて終わると知らせます。その作業を見ている間は届きません。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5536,6 +5824,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "トークン発行URL"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "情報"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理者設定"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "いつも届く通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "プロフィール写真（薄く表示）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "プロフィール写真"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "設定を閉じる"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "接続"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "このスマホがエージェントに指示できるかと、フィンガープリントを確認します。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "おやすみモードの期限を選ぶ画面を開きます。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "接続ログをコピーしました"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "押すと、通知を止める期限を選べます。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "通知を止める期限を選ぶ画面を開きます。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "絵文字と短い文、消える時刻を選びます。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "テーマ、"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "画面モード、テーマ、アクセントカラーを選びます。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "このデバイスだけに適用されます。デスクトップとウェブのテーマは別に選びます。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "長押しすると接続ログをコピーします。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "表示"
     }
   ],
   "settings.quota.description": [
@@ -5799,7 +6211,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "まだ預けたものはありません。"
+      "value": "まだ預けたものはありません"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -5950,13 +6362,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "チームで使うキーはまだありません。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "オーナーと管理者だけに表示されます。"
+      "value": "チームで使うキーはまだありません"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -6819,7 +7225,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "ペインを閉じる"
+      "value": "セッションを終了"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "実行中や応答待ちのときは先に確認します。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6837,13 +7249,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "番号でペインを移動"
+      "value": "番号でセッションを移動"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "ペイン一覧を開く"
+      "value": "セッション一覧を開く"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6867,13 +7279,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "下に分割"
+      "value": "上下に分割"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "チャットの横のターミナルは 3 つまで分割できます。右では上下に、下では左右に分かれます。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "右に分割"
+      "value": "左右に分割"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -6891,7 +7309,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "全画面を切り替え"
+      "value": "ターミナルを拡大・元に戻す"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -6951,7 +7369,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "アプリがライトなら明るく、ダークなら暗く表示します。"
+      "value": "既定です。アプリがライトなら明るく、ダークなら暗く表示します。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -6963,13 +7381,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "既定です。アプリのテーマに関係なく暗い背景で表示します。多くのシェルプロンプトや TUI は暗い背景を前提にしています。"
+      "value": "アプリのテーマに関係なく暗い背景で表示します。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "このデバイスにのみ保存されます。ペインの枠線とヘッダーはアプリのテーマに従います。"
+      "value": "このデバイスにのみ保存されます。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -6993,7 +7411,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "このデバイスに保存できませんでした。アプリを開き直すとダークに戻ります。"
+      "value": "このデバイスに保存できませんでした。アプリを開き直すとアプリのテーマに従います。"
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -7521,7 +7939,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "登録されたホストはまだありません。"
+      "value": "登録されたホストはまだありません"
     }
   ],
   "settings.workHost.hostIdTail": [

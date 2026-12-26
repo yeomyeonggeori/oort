@@ -1,4 +1,5 @@
 import type {LocaleService} from '@momo/core/i18n/context';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {uuidEq} from '@momo/core/lib/api';
 import {
@@ -40,11 +41,11 @@ export const HOSTED_UNKNOWN: HostedRead = {kind: 'unknown'};
 
 export type RestReason = 'paused' | 'subscription_paused' | 'not_connected';
 
-export const REST_SENTENCE: Readonly<Record<RestReason, string>> = {
-  paused: '지금 쉬어요',
-  subscription_paused: '이 서버에서는 쉬게 해 두었어요',
-  not_connected: 'oort와 연결이 끊겨 있어요',
-};
+export const REST_KEYS = {
+  paused: 'workspace.delegate.restPaused',
+  subscription_paused: 'workspace.delegate.restSubscription',
+  not_connected: 'workspace.delegate.restNotConnected',
+} as const satisfies Record<RestReason, PlainMessageKey>;
 
 export interface DelegateAgent {
   member: RosterMember;
@@ -178,11 +179,6 @@ export function destinationLine(
   });
 }
 
-export const NO_APPROVED_CHANNEL_SENTENCE =
-  '이 에이전트는 아직 승인된 채널이 없어요. 승인은 데스크탑에서 해요.';
-export const NO_AGENT_SENTENCE =
-  '지금 작업을 맡길 수 있는 에이전트가 없어요. 에이전트가 들어 있는 채널에 참여하면 여기에 나와요.';
-
 // ---- 같은 의도에는 같은 id ---------------------------------------------------
 
 /**
@@ -248,11 +244,11 @@ export function failureAction(failure: WorkRunFailure): FailureAction {
   }
 }
 
-export const FAILURE_ACTION_LABEL: Readonly<Record<'retry' | 'new' | 'repick', string>> = {
-  retry: '다시 보내기',
-  new: '새로 맡기기',
-  repick: '다른 곳에 맡기기',
-};
+export const FAILURE_ACTION_KEYS = {
+  retry: 'workspace.delegate.actionRetry',
+  new: 'workspace.delegate.actionNew',
+  repick: 'workspace.delegate.actionRepick',
+} as const satisfies Record<'retry' | 'new' | 'repick', PlainMessageKey>;
 
 // ---- 바이트 한도의 카운터 -----------------------------------------------------
 

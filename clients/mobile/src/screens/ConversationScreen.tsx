@@ -178,6 +178,7 @@ import {
 } from '../features/conversation/LongPressHint';
 import type {MessageRowActions} from '../features/conversation/MessageRow';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
+import {findAnswer} from '@momo/core/features/timeline/findAnswer';
 import {HoldDimLayer} from '../features/conversation/holdDim';
 import {ThreadPanel} from '../features/conversation/ThreadPanel';
 import {useLayerClose} from '../nav/EdgeSwipeBack';
@@ -220,7 +221,7 @@ import {
   planNotificationLanding,
   type NotificationLanding,
 } from '../push/tapArrival';
-import type {OpenLiveActivityRun} from '../nav/state';
+import type {ConversationAnchor, OpenLiveActivityRun} from '../nav/state';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 import {useRealtime} from '../realtime/RealtimeProvider';
 import {useAgentLiveness} from '../features/agents/useAgentLiveness';
@@ -418,7 +419,7 @@ export default function ConversationScreen({
    * shipped this surface without it and a search result silently dropped people
    * at the bottom of a channel (B12 R2 High-3) — 모르면 모른다고 말한다.
    */
-  anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'};
+  anchor?: ConversationAnchor;
   /**
    * 알림 본문 탭이 가리킨 자리 (#2569). 답글이면 스레드를 열고 그 안에서,
    * 아니면 채널에서 그 메시지에 착지한다. `token` 이 바뀔 때마다 한 번이다.
@@ -2350,8 +2351,32 @@ export default function ConversationScreen({
         return;
       }
     }
+    if (anchor.origin === 'answer') {
+      // 업무 줄은 답의 id만 안다. 채널에서 부른 일의 답은 스레드 답글이라 채널 목록에는 없다: 답을 찾아 그 스레드를 열고 거기 내려앉는다(#8126).
+      const {messageId} = anchor;
+      const stale = () => firedEntryAnchorRef.current !== messageId;
+      void findAnswer(workspaceId, channelId, messageId).then(
+        found => {
+          if (stale()) return;
+          if (found === null || found.root === null) {
+            requestJump('search', messageId, found?.message.seq ?? null);
+            return;
+          }
+          setThread({root: found.root});
+          setThreadLanding({messageId, token: Date.now()});
+        },
+        () => {
+          if (!stale()) requestJump('search', messageId, null);
+        },
+      );
+      return;
+    }
     requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
-  }, [anchor, timeline.status, timeline.state.messages, requestJump, formatMessage]);
+  }, [anchor, workspaceId, channelId, timeline.status, timeline.state.messages, requestJump, formatMessage]);
+  // 떠난 화면에 늦게 온 답은 아무것도 열지 않는다.
+  useEffect(() => () => {
+    firedEntryAnchorRef.current = null;
+  }, []);
 
   // ---- 알림이 가리킨 자리에 **내려앉는다** (#2569) --------------------------
   //

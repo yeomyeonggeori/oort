@@ -63,13 +63,12 @@ const SHIPPED_SOURCES = filesUnder(SRC_DIR, /\.tsx?$/)
   }));
 
 describe("ADR-0172 lucide 아이콘 경계", () => {
-  it("기능 표면의 raw SVG는 브랜드 글리프 · 글자 · 첫 화면 장면 · 오브제 그림 · 데이터 행렬(QR)만 남는다", () => {
+  it("기능 표면의 raw SVG는 브랜드 글리프 · 글자 · 오브제 그림 · 데이터 행렬(QR)만 남는다", () => {
     expect(LOCAL_SVG_COMPONENTS).toEqual([
       "src/design/brand/OortMark.tsx",
       "src/design/brand/OortWord.tsx",
       "src/design/objet/ObjetDrawing.tsx",
       "src/design/ui/qr-code.tsx",
-      "src/features/auth/scene/EntryScene.tsx",
     ]);
   });
 

@@ -12,17 +12,20 @@ import {
   type Directory,
 } from '@momo/core/features/workspace/directory';
 
-const EXPLICIT_TIME = new Intl.DateTimeFormat('ko-KR', {
+/** 언어를 아는 화면은 이 모양을 언어 서비스에 넘긴다(`formatDate(atMs, EXPLICIT_TIME)`). */
+export const EXPLICIT_TIME = {
   year: 'numeric',
   month: 'numeric',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
-});
+} as const satisfies Intl.DateTimeFormatOptions;
+
+const KOREAN_EXPLICIT_TIME = new Intl.DateTimeFormat('ko-KR', EXPLICIT_TIME);
 
 /** A wall-clock fact, never an elapsed value that keeps a hidden list ticking. */
 export function explicitTimeLabel(atMs: number): string {
-  return EXPLICIT_TIME.format(new Date(atMs));
+  return KOREAN_EXPLICIT_TIME.format(new Date(atMs));
 }
 
 interface WorkSessionPresentation {
@@ -49,24 +52,24 @@ export function workSessionPresentation(
 ): WorkSessionPresentation {
   const location = workExecutionLocation(session, hosts);
   const channel = channels.find(candidate => uuidEq(candidate.id, session.channelId));
-  const owner = memberNameParts(directory, session.memberId, '담당자 확인 필요');
+  const owner = memberNameParts(directory, session.memberId, formatMessage('work.name.ownerUnknown'));
   return {
-    label: session.label.trim() || '이름 없는 작업',
-    tool: session.tool.trim() || '도구 확인 필요',
+    label: session.label.trim() || formatMessage('work.name.untitled'),
+    tool: session.tool.trim() || formatMessage('work.name.toolUnknown'),
     channelName:
       channel === undefined
-        ? '대화 확인 필요'
+        ? formatMessage('work.name.channelUnknown')
         : channelLabel(formatMessage, channel, directory, selfMemberId),
     ownerName: owner.handle ? `${owner.name} ${owner.handle}` : owner.name,
     hostName:
       location.host?.displayName.trim() ||
-      (location.host === null ? '컴퓨터 확인 필요' : '이름 없는 컴퓨터'),
+      formatMessage(location.host === null ? 'work.name.hostUnknown' : 'work.name.hostUntitled'),
     hostState:
       location.host === null
-        ? '상태 확인 필요'
+        ? formatMessage('work.name.hostStateUnknown')
         : location.host.online
-          ? '연결됨'
-          : '연결 안 됨',
+          ? formatMessage('common.state.connected')
+          : formatMessage('common.state.notConnected'),
     location,
   };
 }

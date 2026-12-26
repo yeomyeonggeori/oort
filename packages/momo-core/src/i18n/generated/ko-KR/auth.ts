@@ -1817,13 +1817,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "맥 앱에서 설정 › 기기 › 폰 연결을 열어 QR을 만들고, 네모 안에 비춰요."
+      "value": "초대 QR이나, 맥 앱의 설정 › 기기 › 폰 연결에서 만든 QR을 네모 안에 비춰요."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "맥 앱의 QR을 찍어요"
+      "value": "QR 찍기"
     }
   ],
   "auth.deviceLink.retryLabel": [

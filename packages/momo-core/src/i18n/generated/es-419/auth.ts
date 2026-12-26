@@ -541,13 +541,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "En la app de Mac, abre Configuración › Dispositivos › Vincular teléfono para crear el código QR y colócalo dentro del recuadro."
+      "value": "Coloca dentro del recuadro el código QR de una invitación o el que creaste en Configuración › Dispositivos › Vincular teléfono de la app de Mac."
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "Escanea el código QR de la app de Mac"
+      "value": "Escanear código QR"
     }
   ],
   "auth.entry.incompleteInvite": [

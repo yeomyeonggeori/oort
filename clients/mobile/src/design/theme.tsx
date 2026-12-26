@@ -392,6 +392,19 @@ export function usePalette(): Palette {
   return useResolvedPalette();
 }
 
+/**
+ * 이 아래에서는 줄 보기(`layout: 'row'`)를 골랐어도 말풍선으로 선다 (#8126). 흐린 바탕 위의 층에 맨 글을 세우면 뒤의 글과 섞여 읽히지 않는다.
+ * 색과 모서리는 고른 그대로다.
+ */
+export function BubblesOnly({children}: {children: React.ReactNode}): React.JSX.Element {
+  const theme = useTheme();
+  const value = useMemo<ThemeValue>(
+    () => (theme.bubble?.layout === 'row' ? {...theme, bubble: {...theme.bubble, layout: undefined}} : theme),
+    [theme],
+  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 /** 말풍선 개인 덮어쓰기(#4383). 말풍선을 그리는 자리가 읽는다. 프로바이더 밖이면 `undefined`(기본). */
 export function useBubbleChoice(): BubbleChoice | undefined {
   return useContext(ThemeContext).bubble;

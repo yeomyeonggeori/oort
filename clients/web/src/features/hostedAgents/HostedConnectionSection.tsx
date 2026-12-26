@@ -365,7 +365,7 @@ export function HostedConnectionSection({
       {!list.isPending && !list.isError && found === null && (
         <EmptyInvite
           className="px-0"
-          headline="이 에이전트는 외부 연결로 들어오지 않았어요."
+          headline="이 에이전트는 외부 연결로 들어오지 않았어요"
           detail="이 워크스페이스가 직접 실행하는 에이전트이므로 AI 회사에 정리할 설정이 없어요."
           testId="hosted-disconnect-absent"
         />
@@ -598,10 +598,10 @@ function StartPanel({
   const lockReasonId = blocked ? blockedId : undefined;
   return (
     <div
-      className="flex min-w-0 flex-col gap-3 rounded-md border border-line p-3"
+      className="@container flex min-w-0 flex-col gap-3 rounded-md border border-line p-3"
       data-landing="start"
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1">
           <h4 className="text-body font-semibold text-ink">
             {DISCONNECT_IMMEDIATE_HEADLINE}
@@ -820,7 +820,7 @@ function CleanupPanel({
       {artifacts.length === 0 ? (
         <EmptyInvite
           className="px-0"
-          headline="정리 목록이 비어 있어요."
+          headline="정리 목록이 비어 있어요"
           detail={MANIFEST_REPAIR_NOTE}
           actions={
             // 잠긴 버튼은 tab order 를 떠나지 않는다 (#1403, 줄의 트리거와 같은

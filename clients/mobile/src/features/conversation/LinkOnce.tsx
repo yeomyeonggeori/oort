@@ -50,9 +50,12 @@ import {COPY_RECEIPT_MS, copyText} from './copy';
 
 export function LinkOnce({
   secret,
+  onCopied,
   testIDPrefix = 'card-approval',
 }: {
   secret: SecretOnce;
+  /** 값이 클립보드에 담겼다(`ApprovalReceipt.onSecretCopied`). */
+  onCopied?: () => void;
   /** 타임라인에 카드가 여럿이어도 한 훅이 두 요소에 답하지 않게. */
   testIDPrefix?: string;
 }): React.JSX.Element {
@@ -77,11 +80,12 @@ export function LinkOnce({
   const onCopy = useCallback(() => {
     void copyText(secret.value).then(ok => {
       if (!ok) return;
+      onCopied?.();
       setCopied(true);
       if (revertRef.current !== null) clearTimeout(revertRef.current);
       revertRef.current = setTimeout(() => setCopied(false), COPY_RECEIPT_MS);
     });
-  }, [secret.value]);
+  }, [secret.value, onCopied]);
 
   return (
     <View style={styles.wrap} testID={`${testIDPrefix}-link-once`}>

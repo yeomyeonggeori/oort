@@ -18,6 +18,20 @@ export const catalog: MessageCatalog = {
       "value": "Le changement a échoué. Choisissez à nouveau."
     }
   ],
+  "quickAsk.agent.saveFailed": [
+    {
+      "type": 0,
+      "value": "Choix non enregistré. Cette fois, la demande ira à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -26,6 +40,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.bar.answer": [
+    {
+      "type": 0,
+      "value": "Nouvelle réponse"
+    }
+  ],
+  "quickAsk.bar.doing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "doing"
     }
   ],
   "quickAsk.box.followUp": [
@@ -54,6 +88,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.cut.awaitingNamedOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " doit approuver cette conversation pour qu’elle parvienne à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.awaitingOwner": [
+    {
+      "type": 0,
+      "value": "Le propriétaire doit approuver cette conversation pour qu’elle parvienne à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.closed": [
+    {
+      "type": 0,
+      "value": "Cette conversation ne parvient pas à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.connection": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " est déconnecté et n’a pas pu répondre."
+    }
+  ],
+  "quickAsk.cut.off": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas joindre "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pour l’instant."
     }
   ],
   "quickAsk.door.ask": [
@@ -176,6 +280,12 @@ export const catalog: MessageCatalog = {
       "value": "Flux de travail"
     }
   ],
+  "quickAsk.past.label": [
+    {
+      "type": 0,
+      "value": "Demandes précédentes"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -214,6 +324,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Choisir un agent à qui demander"
+    }
+  ],
+  "quickAsk.rest.now": [
+    {
+      "type": 0,
+      "value": "Impossible de demander à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pour l’instant"
     }
   ],
   "quickAsk.rest.pausedAdmin": [
@@ -284,6 +408,23 @@ export const catalog: MessageCatalog = {
       "value": "Résumer une conversation"
     }
   ],
+  "quickAsk.turn.ahead": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " devant"
+    }
+  ],
+  "quickAsk.turn.ended": [
+    {
+      "type": 0,
+      "value": "Terminé sans réponse"
+    }
+  ],
   "quickAsk.turn.label": [
     {
       "type": 0,
@@ -294,16 +435,46 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.turn.silent": [
+    {
+      "type": 0,
+      "value": "Pas encore de réponse"
+    }
+  ],
   "quickAsk.turn.slow": [
     {
       "type": 0,
       "value": "Réponse en cours. Si vous fermez, elle restera dans la conversation."
     }
   ],
+  "quickAsk.turn.taken": [
+    {
+      "type": 0,
+      "value": "Bien reçu"
+    }
+  ],
   "quickAsk.turn.waiting": [
     {
       "type": 0,
       "value": "Répond"
+    }
+  ],
+  "quickAsk.who.asleep": [
+    {
+      "type": 0,
+      "value": "Aucune IA connectée"
+    }
+  ],
+  "quickAsk.who.paused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "quickAsk.who.unavailable": [
+    {
+      "type": 0,
+      "value": "Indisponible pour l’instant"
     }
   ]
 };

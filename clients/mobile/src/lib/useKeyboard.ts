@@ -114,11 +114,11 @@ interface KeyboardState {
  * a few points off mid-flight is invisible next to starting late, which is the
  * thing this file exists to fix.
  */
-const KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
+export const KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
 
 /** iOS occasionally reports 0; a keyboard that took no time still needs a tick. */
 const MIN_DURATION_MS = 10;
-const DEFAULT_DURATION_MS = 250;
+export const DEFAULT_DURATION_MS = 250;
 
 export function useKeyboard(): KeyboardState {
   const [height, setHeight] = useState(0);

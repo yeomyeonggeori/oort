@@ -545,13 +545,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "在 Mac App 中開啟「設定 › 裝置 › 連接手機」產生 QR 碼，然後將其對準框內。"
+      "value": "將邀請 QR 碼，或在 Mac App「設定 › 裝置 › 連接手機」中產生的 QR 碼對準框內。"
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "掃描 Mac App 的 QR 碼"
+      "value": "掃描 QR 碼"
     }
   ],
   "auth.entry.incompleteInvite": [

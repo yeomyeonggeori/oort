@@ -26,12 +26,13 @@ import type { ServerRunFacts } from "./workingSignal";
 // =============================================================================
 
 /**
- * The confirm sentence. Both halves are load-bearing and neither may be dropped:
- * the first is the loss (this run ends here, its partial work is not resumed),
- * the second is the reason this is not an approval-sized decision.
+ * The confirm sentence: the question in the button's own words (#8126), then two
+ * facts. Both facts are load-bearing and neither may be dropped: the first is the
+ * loss (this run ends here, its partial work is not resumed), the second is the
+ * reason this is not an approval-sized decision.
  */
 export const CANCEL_CONFIRM_SENTENCE =
-  "중단하면 이 실행은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요.";
+  "이 작업을 그만할까요? 하던 일은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요.";
 
 /**
  * The confirm sentence, plus what it does NOT reach when the agent has more than
@@ -53,14 +54,13 @@ export function cancelConfirmSentence(runCount: number | undefined): string {
   return `${CANCEL_CONFIRM_SENTENCE} 이 에이전트는 이 대화에서 실행 ${runCount}개를 하고 있고, 그중 가장 먼저 시작한 하나만 멈춰요.`;
 }
 
-/** The first tap, which asks rather than acts. */
-export const CANCEL_ACTION_LABEL = "중단";
-
-/** The second tap, which acts. */
-export const CANCEL_COMMIT_LABEL = "중단 확정";
+/**
+ * 첫 탭(묻는 단추)과 두 번째 탭(보내는 단추)의 낱말. 작업 세션 · 「내 업무」 · 요청 카드의 단추도 같은 말이다(#8126 26번).
+ */
+export const CANCEL_ACTION_LABEL = "그만하기";
 
 /** While the request is out. */
-export const CANCEL_BUSY_LABEL = "중단 중";
+export const CANCEL_BUSY_LABEL = "멈추는 중";
 
 /**
  * What happened, in one shape.
@@ -80,14 +80,14 @@ export type CancelOutcome =
  * The receipt. It names WHO, states what stopped, and states what did not.
  *
  * The name is not decoration (2R M2). This sentence lands under a list that can
- * hold three agents' turns at once, so an unattributed 「중단했습니다」 sits
+ * hold three agents' turns at once, so an unattributed 「멈췄어요」 sits
  * directly beneath whichever line happens to be there and reads as a statement
  * about that one. The reader would be told that the agent still working has
  * stopped.
  *
  * `workSessionsTerminated` is `false` on this server and the linked ids are
  * listed precisely so a client can say the second half out loud. A receipt that
- * said only "중단했습니다" while a terminal kept running would be the same shape
+ * said only 「멈췄어요」 while a terminal kept running would be the same shape
  * of lie as a pause notice that claimed to kill a running job — which is the
  * sentence this very goal is here to correct.
  */
@@ -100,10 +100,10 @@ export function cancelReceipt(
   const subject = `${agentName}의`;
   const linked = result.linkedWorkSessionIds.length;
   if (result.workSessionsTerminated) {
-    return `${subject} 실행을 중단했어요. 연결된 작업 세션도 함께 끝났어요.`;
+    return `${subject} 실행을 멈췄어요. 연결된 작업 세션도 함께 끝났어요.`;
   }
-  if (linked === 0) return `${subject} 실행을 중단했어요.`;
-  return `${subject} 실행을 중단했어요. 이 실행에 연결된 작업 세션 ${linked}개는 계속 돌아요. 세션은 데스크탑에서 멈출 수 있어요.`;
+  if (linked === 0) return `${subject} 실행을 멈췄어요.`;
+  return `${subject} 실행을 멈췄어요. 이 실행에 연결된 작업 세션 ${linked}개는 계속 돌아요. 세션은 데스크탑에서 멈출 수 있어요.`;
 }
 
 /** 200 → the receipt, as an outcome. */
@@ -173,8 +173,8 @@ export function cancelFailureOutcome(
 }
 
 /**
- * 실패 문장의 낱말. 문장의 짜임(어느 상태 코드가 어느 문장인가)은 「중단」과 「취소」가 같고
- * 동작·대상의 낱말만 다르다(#4285): 「취소」 버튼 뒤에 「중단하지 못했어요」가 서면 사람은 방금
+ * 실패 문장의 낱말. 문장의 짜임(어느 상태 코드가 어느 문장인가)은 「그만하기」와 「취소」가 같고
+ * 동작·대상의 낱말만 다르다(#4285): 「취소」 버튼 뒤에 「멈추지 못했어요」가 서면 사람은 방금
  * 누른 것과 다른 일이 실패했다고 읽는다. 409(`alreadyOver`)는 실패가 아니라 답이라 두 한 벌이
  * 같은 말을 한다.
  */
@@ -188,14 +188,14 @@ export interface CancelFailureWords {
   other: string;
 }
 
-/** 기존의 「중단」 실패 문장 여섯 개. 글자 하나도 바뀌지 않았다. */
+/** 「그만하기」의 실패 문장 여섯 개. 요청 카드와 폰의 작업 세션도 「멈추지 못했어요」라고 말한다. */
 const STOP_FAILURE_WORDS: CancelFailureWords = {
-  forbidden: "중단하지 못했어요. 이 실행이 있는 채널의 멤버만 중단할 수 있어요.",
-  gone: "중단하지 못했어요. 그 실행이 이미 없어졌거나, 이 서버가 실행 중단을 아직 받지 않아요.",
-  tooMany: "중단하지 못했어요. 요청이 너무 잦아요. 잠시 뒤에 다시 해 주세요.",
-  server: "중단하지 못했어요. 서버가 오류로 답했어요.",
-  network: (message) => `중단하지 못했어요. ${message} 실행은 그대로예요.`,
-  other: "중단하지 못했어요. 잠시 뒤에 다시 해 주세요.",
+  forbidden: "멈추지 못했어요. 이 실행이 있는 채널의 멤버만 멈출 수 있어요.",
+  gone: "멈추지 못했어요. 그 실행이 이미 없어졌거나, 이 서버가 멈추는 요청을 아직 받지 않아요.",
+  tooMany: "멈추지 못했어요. 요청이 너무 잦아요. 잠시 뒤에 다시 해 주세요.",
+  server: "멈추지 못했어요. 서버가 오류로 답했어요.",
+  network: (message) => `멈추지 못했어요. ${message} 실행은 그대로예요.`,
+  other: "멈추지 못했어요. 잠시 뒤에 다시 해 주세요.",
 };
 
 /**
@@ -239,14 +239,14 @@ export function cancelFailureOutcomeWith(
 //
 // 같은 호출(`POST …/agent-runs/{run}/cancel`)이고 같은 규칙(채널의 사람 멤버만, 한 겹의
 // 확인, 409는 오류가 아니라 답)이다. 달라지는 것은 **낱말뿐**이다. 아직 시작하지 않은 일에
-// 「중단」은 돌고 있는 것을 세운다는 말이라 거짓이다: 이 요청은 에이전트가 받은 적이 없고
+// 「그만하기」는 하던 것을 그만둔다는 말이라 거짓이다: 이 요청은 에이전트가 받은 적이 없고
 // 취소하면 그냥 끝난다. 그래서 `queued`(아무도 가져가지 않음)인 run은 「취소」로 말한다.
-// 가져간(`claimed`) 뒤부터는 에이전트가 일을 잡았으므로 「중단」이다.
+// 가져간(`claimed`) 뒤부터는 에이전트가 일을 잡았으므로 「그만하기」다.
 //
 // 두 낱말을 컨트롤마다 고르게 하면 같은 run이 홈 카드에서는 「취소」, 대화 아래에서는
-// 「중단」이 된다. 그래서 고르는 규칙(`cancelWordingFor`)과 문장을 한 벌로 묶어 둔다.
+// 「그만하기」가 된다. 그래서 고르는 규칙(`cancelWordingFor`)과 문장을 한 벌로 묶어 둔다.
 
-/** 컨트롤이 쓰는 낱말·문장 한 벌. `STOP_WORDING`이 기존 「중단」이다. */
+/** 컨트롤이 쓰는 낱말·문장 한 벌. `STOP_WORDING`이 「그만하기」다. */
 export interface CancelWording {
   /** 첫 탭(묻는 단추). */
   action: string;
@@ -270,26 +270,27 @@ export interface CancelWording {
   receipt: (result: AgentRunCancelResult, agentName: string) => string;
   /**
    * 실패·거절을 읽은 문장. 상태 코드와 문장의 짜임은 같고 동작·대상의 낱말만 한 벌을 따른다 —
-   * 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다. 409는 실패가 아니라 답이라 같다.
+   * 「취소」 버튼 뒤에 「멈추지 못했어요」가 서지 않는다. 409는 실패가 아니라 답이라 같다.
    */
   failure: (formatMessage: MessageService["formatMessage"], error: unknown) => CancelOutcome;
   /** 컨트롤이 선 영역의 이름(웹의 랜드마크). 버튼이 말하는 동작과 같은 낱말이다. */
   regionName: string;
 }
 
-/** 기존의 「중단」. 돌고 있는(가져간) 실행에 쓴다. */
+/** 「그만하기」. 돌고 있는(가져간) 실행에 쓴다. */
 export const STOP_WORDING: CancelWording = {
   action: CANCEL_ACTION_LABEL,
-  commit: CANCEL_COMMIT_LABEL,
+  commit: CANCEL_ACTION_LABEL,
   busy: CANCEL_BUSY_LABEL,
-  armName: `실행 ${CANCEL_ACTION_LABEL}, 확인 필요`,
-  armHint: "누르면 중단할지 물어요.",
-  dismissName: "중단하지 않기",
-  announce: (consequence) => `${consequence} 중단할지 물어요.`,
+  armName: `${CANCEL_ACTION_LABEL}, 확인 필요`,
+  armHint: "누르면 그만할지 물어요.",
+  dismissName: "그만하지 않기",
+  // 확인 문장이 이미 묻는 말로 시작한다.
+  announce: (consequence) => consequence,
   consequence: cancelConfirmSentence,
   receipt: cancelReceipt,
   failure: cancelFailureOutcome,
-  regionName: "실행 중단",
+  regionName: "작업 그만하기",
 };
 
 /** 아직 아무도 가져가지 않은 요청의 확인 문장. */
@@ -308,7 +309,7 @@ export function cancelUntakenConfirmSentence(runCount: number | undefined): stri
 
 /**
  * 영수증. 가져간 적 없는 run에는 이어진 작업 세션이 없으므로 요청을 취소했다고만 말한다. 그래도
- * 세션이 이어져 있다면(서버가 그렇게 답했다면) 「중단」의 영수증이 그 사실을 말한다 — 답이 말한 것을
+ * 세션이 이어져 있다면(서버가 그렇게 답했다면) 「그만하기」의 영수증이 그 사실을 말한다 — 답이 말한 것을
  * 줄이지 않는다.
  */
 export function cancelUntakenReceipt(
@@ -352,7 +353,7 @@ export const UNTAKEN_WORDING: CancelWording = {
 
 /**
  * 어느 낱말을 쓰는가: 서버가 「아무도 가져가지 않았다」(`queued`)고 답한 run만 「취소」다.
- * 서버가 모르는 run(관리형·옛 서버)은 알 수 없으므로 기존 「중단」이다.
+ * 서버가 모르는 run(관리형·옛 서버)은 알 수 없으므로 「그만하기」다.
  */
 export function cancelWordingFor(
   facts: Pick<ServerRunFacts, "phase"> | null | undefined

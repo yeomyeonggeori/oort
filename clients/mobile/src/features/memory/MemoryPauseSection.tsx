@@ -1,25 +1,13 @@
 import React from 'react';
 
 import {GroupCard, ListRow} from '../../design/sheetParts';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
   ActionRow,
   SettingsNote,
   SettingsSection,
   SwitchRow,
 } from '../profile/settingsRows';
-import {
-  MEMORY_ADMIN_DETAIL,
-  MEMORY_ADMIN_ROW,
-  MEMORY_PAUSE_CHECKING,
-  MEMORY_PAUSE_DETAIL_OFF,
-  MEMORY_PAUSE_DETAIL_ON,
-  MEMORY_PAUSE_LABEL,
-  MEMORY_PAUSE_LOAD_FAILED,
-  MEMORY_PAUSE_RETRY,
-  MEMORY_PAUSE_SAVE_FAILED,
-  MEMORY_PAUSE_WORKSPACE_OFF,
-  MEMORY_SECTION,
-} from './copy';
 import {useMyMemoryPause} from './queries';
 
 // =============================================================================
@@ -38,20 +26,23 @@ export function MemoryPauseSection({
 }: {
   workspaceId: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const pause = useMyMemoryPause(workspaceId);
   const locked = !pause.ready || pause.pending;
-  const detail = pause.loadFailed
-    ? MEMORY_PAUSE_LOAD_FAILED
-    : !pause.ready
-      ? MEMORY_PAUSE_CHECKING
-      : pause.paused
-        ? MEMORY_PAUSE_DETAIL_ON
-        : MEMORY_PAUSE_DETAIL_OFF;
+  const detail = formatMessage(
+    pause.loadFailed
+      ? 'memory.phonePause.loadFailed'
+      : !pause.ready
+        ? 'memory.phonePause.checking'
+        : pause.paused
+          ? 'memory.phonePause.detailOn'
+          : 'memory.phonePause.detailOff',
+  );
   return (
     <SettingsSection>
-      <GroupCard label={MEMORY_SECTION} testID="memory-section">
+      <GroupCard label={formatMessage('memory.browser.title')} testID="memory-section">
         <SwitchRow
-          title={MEMORY_PAUSE_LABEL}
+          title={formatMessage('memory.settings.pauseMine')}
           detail={detail}
           checked={pause.paused}
           a11yDisabled={locked}
@@ -75,26 +66,26 @@ export function MemoryPauseSection({
         {pause.loadFailed ? (
           // 복구 길은 강조색 글자다(옛 판의 `tone="accent"`) — 눌리지 않는 안내 행과 갈린다.
           <ActionRow
-            title={MEMORY_PAUSE_RETRY}
+            title={formatMessage('common.action.reload')}
             tone="accent"
             onPress={pause.retryLoad}
             testID="memory-pause-retry"
           />
         ) : null}
         <ListRow
-          title={MEMORY_ADMIN_ROW}
-          detail={MEMORY_ADMIN_DETAIL}
+          title={formatMessage('memory.phonePause.admin')}
+          detail={formatMessage('memory.phonePause.adminDetail')}
           testID="memory-admin-row"
         />
       </GroupCard>
       {pause.ready && !pause.workspaceEnabled ? (
         <SettingsNote testID="memory-workspace-off">
-          {MEMORY_PAUSE_WORKSPACE_OFF}
+          {formatMessage('memory.phonePause.workspaceOff')}
         </SettingsNote>
       ) : null}
       {pause.failed ? (
         <SettingsNote tone="danger" testID="memory-pause-failure">
-          {MEMORY_PAUSE_SAVE_FAILED}
+          {formatMessage('memory.phonePause.saveFailed')}
         </SettingsNote>
       ) : null}
     </SettingsSection>

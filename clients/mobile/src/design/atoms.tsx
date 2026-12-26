@@ -10,6 +10,7 @@ import {
   type GestureResponderEvent,
   type RefreshControlProps,
   type StyleProp,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import {buttonShapeRadius} from '@momo/core/design/buttonShape';
@@ -36,6 +37,7 @@ import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
 import {TopBandSpacer, useReportHeaderHeight} from './topBandInset';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // The shell's shared pieces.
@@ -233,6 +235,8 @@ export function TapRow({
   children,
   onPress,
   accessibilityLabel,
+  accessibilityActions,
+  onAccessibilityAction,
   selected,
   rowRef,
   testID,
@@ -240,6 +244,9 @@ export function TapRow({
   children: React.ReactNode;
   onPress: () => void;
   accessibilityLabel: string;
+  /** 줄 안에서 따로 눌리는 것(결과의 「답 보기」 등)을 화면을 읽어 주는 기능에는 동작으로 준다. */
+  accessibilityActions?: ViewProps['accessibilityActions'];
+  onAccessibilityAction?: ViewProps['onAccessibilityAction'];
   selected?: boolean;
   /** Optional native handle for restoring VoiceOver focus after a pushed screen. */
   rowRef?: React.Ref<React.ElementRef<typeof Pressable>>;
@@ -251,6 +258,8 @@ export function TapRow({
       ref={rowRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       accessibilityState={selected === undefined ? undefined : {selected}}
       onPress={onPress}
       style={({pressed}) => [
@@ -499,7 +508,7 @@ export function ErrorState({
   headline,
   detail,
   onRetry,
-  retryLabel = '다시 시도',
+  retryLabel,
   testID,
 }: {
   headline: string;
@@ -508,6 +517,7 @@ export function ErrorState({
   retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.stateBlock} testID={testID}>
@@ -517,7 +527,7 @@ export function ErrorState({
       {detail ? <Text style={styles.stateDetail}>{detail}</Text> : null}
       {onRetry ? (
         <OutlineButton
-          label={retryLabel}
+          label={retryLabel ?? formatMessage('common.action.retry')}
           size="small"
           onPress={onRetry}
           testID={testID ? `${testID}-retry` : undefined}
@@ -639,7 +649,7 @@ export function QuietButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="quiet" {...buttonProps} />;
 }
 
-/** 위험 — 빨강 채움. 지우기 · 멈추기 · 거부처럼 되돌리기 어려운 행동을 확인하는 자리. */
+/** 위험 — 빨강 채움. 지우기 · 그만하기 · 거부처럼 되돌리기 어려운 행동을 확인하는 자리. */
 export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="danger" {...buttonProps} />;
 }
@@ -648,7 +658,7 @@ export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
 export function FailureBanner({
   message,
   onRetry,
-  retryLabel = '다시 시도',
+  retryLabel,
   testID,
 }: {
   message: string;
@@ -656,6 +666,7 @@ export function FailureBanner({
   retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View
@@ -666,7 +677,7 @@ export function FailureBanner({
       {onRetry ? (
         <View style={styles.retryRow}>
           <OutlineButton
-            label={retryLabel}
+            label={retryLabel ?? formatMessage('common.action.retry')}
             size="small"
             onPress={onRetry}
             testID={testID ? `${testID}-retry` : undefined}

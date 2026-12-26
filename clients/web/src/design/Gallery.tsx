@@ -235,8 +235,9 @@ const BUTTON_KINDS = [
   },
 ] as const;
 
-/** 아이콘 단추 크기 셋과 한 변(px) (DS-12 #6080, components.md 「아이콘 단추」 절). */
+/** 아이콘 단추 크기 넷과 한 변(px) (DS-12 #6080, components.md 「아이콘 단추」 절). */
 const ICON_BUTTON_SIZES = [
+  { size: "xs", px: 26 },
   { size: "sm", px: 28 },
   { size: "md", px: 32 },
   { size: "default", px: 34 },
@@ -379,7 +380,7 @@ function ButtonSpecGallery() {
   );
 }
 
-/** 아이콘 단추 크기 3 × 상태 6 = 18칸 + 종류 4 · 열린 툴팁 (DS-12 #6080). */
+/** 아이콘 단추 크기 4 × 상태 6 = 24칸 + 종류 4 · 열린 툴팁 (DS-12 #6080). */
 function IconButtonSpecGallery() {
   const t = useFormatMessage();
   return (

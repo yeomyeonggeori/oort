@@ -133,6 +133,8 @@ export function PressBackdrop({amount, label, locked = false, onPress, testID}: 
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={locked ? {disabled: true} : undefined}
+        // 화면을 읽어 주는 기능의 두 번 톡은 이 자리의 가운데를 누른 것이 되는데, 거기에는 말풍선이나 입력칸이 서 있다. 닫기를 바로 받는다.
+        onAccessibilityTap={onPress}
         onPress={onPress}
         style={StyleSheet.absoluteFill}
         testID={testID}

@@ -44,7 +44,7 @@
 | **기기 모양 · 언어** | 테마, 테마 캐시, 내 테마 목록(`userThemes`), 언어(`localeStore`), 링크 미리보기 접힘, 업무 탭 보기 방식 | `localStorage` (`testing/storageAccess.test.ts` `device` 행) | 계정이 아닌 이 기기의 화면 취향(ADR-0227 D5). |
 | **손버릇 · 창 배치** | 단축키, 보내기 키, 이모지 사용 빈도·살색, 길게 누르기 힌트, 목록 칸 접힘, 작업대 배치, 마이크 장치, 안내·업데이트 소식 본 표시, 연결 진단 기록 | `localStorage` (`testing/storageAccess.test.ts` `device` 행) | 이 기기의 입력·창 습관. |
 | **서버 · 로그인 기억** | 이 기기가 고른 서버 주소(`serverBase`), 최근 서버 목록(`recentServers`), 로그인 화면이 기억하는 서버·이메일(`rememberedLogin`) | `localStorage` (`lib/serverBase.ts`, `features/auth/rememberedLogin.ts`) | 같은 서버 재접속 편의용. 공용 기기에서는 로그인 화면의 「이메일 기억하기」를 끄거나 브라우저 사이트 데이터를 지움. |
-| **데스크탑 로컬 터미널** | 이 Mac의 터미널 배치·목록 열림·독 비율·로컬 세션·시작 폴더·터미널 테마 | `localStorage` (`features/workbench/local/*`) | 서버 계정이 아니라 이 Mac 자체의 터미널 환경. |
+| **데스크탑 로컬 터미널** | 이 Mac의 터미널 배치·목록 열림·자리와 크기·로컬 세션·시작 폴더·터미널 테마 | `localStorage` (`features/workbench/local/*`) | 서버 계정이 아니라 이 Mac 자체의 터미널 환경. |
 | **정적 자산 캐시** | PWA 서비스 워커 정적 번들 캐시 | Cache Storage (`features/pwa/sw.js`) | 앱 정적 파일만 담고 API 데이터 요청은 캐시하지 않음. |
 | **OS 디스크 파일** | 사용자가 이미 내려받은 첨부 파일 본체 | OS 다운로드 폴더 (`features/downloads/downloadsStore.ts`) | 앱은 **목록 기록만** 지우며, 운영체제 디스크에 저장된 실제 파일은 직접 삭제하지 않음. 공용 기기에서는 다운로드 폴더를 따로 정리. |
 | **지연 쓰기 차단 표지** | 칸별 초안 로그아웃 닫힘 표지(`momo.drafts.signed-out-mark.v1`), 표현 디스크 세대 표지(`oort.expressions.disk.generation.v1`) | `localStorage` (`features/chat/draftStore.ts`, `features/expressions/disk/generation.ts`) | 글 본문이나 비밀이 없는 무작위 표지 값 1개. 다른 탭의 지연 쓰기가 지운 자리를 되살리지 못하게 남김. |

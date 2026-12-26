@@ -2298,7 +2298,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.approvedChannelCount": [
     {
       "type": 0,
-      "value": "承認チャンネル "
+      "value": "許可したチャンネル "
     },
     {
       "type": 2,
@@ -2316,30 +2316,34 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "（最大 "
     },
     {
       "type": 2,
       "value": "max",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "）"
     }
   ],
   "hostedAgents.quickAdd.authModeOauth": [
     {
       "type": 0,
-      "value": "認証: OAuth"
+      "value": "接続した方法: アドレスで接続（OAuth）"
     }
   ],
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "認証: 接続値を貼り付け"
+      "value": "接続した方法: 接続値の貼り付け"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [
     {
       "type": 0,
-      "value": "一般接続"
+      "value": "外部接続"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -2359,7 +2363,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelIdLabel": [
     {
       "type": 0,
-      "value": "チャンネル ID "
+      "value": "チャンネルの固有番号 "
     },
     {
       "type": 1,
@@ -2381,7 +2385,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelPrivate": [
     {
       "type": 0,
-      "value": "非公開チャンネル · 一覧非表示 · メンバー "
+      "value": "非公開チャンネル · チャンネル一覧に非表示 · メンバー "
     },
     {
       "type": 2,
@@ -2390,13 +2394,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "人 · ゲストなし · 非機密"
+      "value": "人 · ゲストなし · 機密チャンネルではない · アーカイブされていない"
     }
   ],
   "hostedAgents.quickAdd.channelPublicListed": [
     {
       "type": 0,
-      "value": "公開チャンネル · 一覧表示 · メンバー "
+      "value": "公開チャンネル · チャンネル一覧に表示 · メンバー "
     },
     {
       "type": 2,
@@ -2405,13 +2409,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "人 · ゲストなし · 非機密"
+      "value": "人 · ゲストなし · 機密チャンネルではない · アーカイブされていない"
     }
   ],
   "hostedAgents.quickAdd.channelPublicUnlisted": [
     {
       "type": 0,
-      "value": "公開チャンネル · 一覧非表示 · メンバー "
+      "value": "公開チャンネル · チャンネル一覧に非表示 · メンバー "
     },
     {
       "type": 2,
@@ -2420,7 +2424,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "人 · ゲストなし · 非機密"
+      "value": "人 · ゲストなし · 機密チャンネルではない · アーカイブされていない"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -2450,13 +2454,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.detailsHide": [
     {
       "type": 0,
-      "value": "承認の詳細を閉じる"
+      "value": "閉じる"
     }
   ],
   "hostedAgents.quickAdd.detailsShow": [
     {
       "type": 0,
-      "value": "承認の詳細を見る"
+      "value": "詳細"
     }
   ],
   "hostedAgents.quickAdd.disconnected": [
@@ -2606,7 +2610,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.memberNeedsApproval": [
     {
       "type": 0,
-      "value": "すでにチャンネルメンバーですが、接続の承認が必要です"
+      "value": "すでにこのチャンネルのメンバーです。この接続はまだ許可していません。"
     }
   ],
   "hostedAgents.quickAdd.mentionAddCount": [
@@ -2685,19 +2689,29 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "作業提案が可能（人の承認が必要）"
+      "value": "ワークスペースの変更を提案します（人が承認すると変わります）"
     }
   ],
   "hostedAgents.quickAdd.permProposeNone": [
     {
       "type": 0,
-      "value": "作業提案は不可"
+      "value": "ワークスペースの変更は提案できません"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadGrantId": [
+    {
+      "type": 0,
+      "value": "読み取り許可の固有番号 "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
     }
   ],
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "読み取り範囲: #"
+      "value": "読める範囲: #"
     },
     {
       "type": 1,
@@ -2705,7 +2719,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "の過去の会話を読みます · 今回の接続承認前の投稿も含まれます (既存の読み取り承認 "
+      "value": "の過去の会話 · 今追加する前の投稿も読みます (読み取りを許可した時点: "
     },
     {
       "type": 3,
@@ -2720,14 +2734,6 @@ export const catalog: MessageCatalog = {
       "type": 4,
       "value": "approvedAt",
       "style": "short"
-    },
-    {
-      "type": 0,
-      "value": " · ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
     },
     {
       "type": 0,
@@ -2737,7 +2743,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "読み取り範囲: #"
+      "value": "読める範囲: #"
     },
     {
       "type": 1,
@@ -2745,13 +2751,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "でメンションされた投稿とスレッドだけを読みます · 過去の会話は読みません"
+      "value": "で呼ばれた投稿とそのスレッドだけ · 過去の会話は読みません"
     }
   ],
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "読み取り範囲: #"
+      "value": "読める範囲: #"
     },
     {
       "type": 1,
@@ -2759,13 +2765,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "でメンションされた投稿だけを見ます · 過去の会話は読みません"
+      "value": "で呼ばれたときに届いた投稿だけ · 過去の会話は読みません"
     }
   ],
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "読み取り範囲: #"
+      "value": "読める範囲: #"
     },
     {
       "type": 1,
@@ -2773,7 +2779,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "の既存の読み取り承認("
+      "value": "で読み取りを許可した時点("
     },
     {
       "type": 3,
@@ -2791,69 +2797,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
-      "value": ")以降の会話を読みます · 今回の接続承認前の投稿も読みます"
+      "value": ")より後の投稿 · 今追加する前の投稿も読みます"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
     {
       "type": 0,
-      "value": "呼び出し受信可 · ジョブ受信可"
+      "value": "呼ばれると通知を受け取ります · 任せた仕事を受け取ります"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxOnly": [
     {
       "type": 0,
-      "value": "呼び出し受信可 · ジョブ受信不可"
+      "value": "呼ばれると通知を受け取ります · 任せた仕事は受け取れません"
     }
   ],
   "hostedAgents.quickAdd.permReceiveJobsOnly": [
     {
       "type": 0,
-      "value": "呼び出し受信不可 · ジョブ受信可"
+      "value": "呼ばれても通知は受け取れません · 任せた仕事を受け取ります"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
     {
       "type": 0,
-      "value": "通常の投稿は不可 · ジョブ結果の投稿が可能"
+      "value": "会話には投稿できません · 任せた仕事の結果を投稿します"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
-      "value": "チームメモリの読み取り権限が有効です"
+      "value": "チームメモリをすでに読めます"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemoryNone": [
     {
       "type": 0,
-      "value": "既存のチームメモリ権限なし"
+      "value": "チームメモリは読めません"
     }
   ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
-      "value": "通常の投稿が可能 · ジョブ結果の投稿が可能"
+      "value": "会話に投稿します · 任せた仕事の結果を投稿します"
     }
   ],
   "hostedAgents.quickAdd.permWriteMessagesOnly": [
     {
       "type": 0,
-      "value": "通常の投稿が可能 · 結果の投稿は不可"
+      "value": "会話に投稿します · 任せた仕事の結果は投稿できません"
     }
   ],
   "hostedAgents.quickAdd.permZeroExtraGrants": [
     {
       "type": 0,
-      "value": "新規権限・チームメモリ・読み取り拡大・同僚呼び出しの付与 0件 · 自動実行ジョブ 0件"
+      "value": "今あらたに渡すもの: 権限 0件 · チームメモリ 0件 · 過去の投稿の読み取り 0件 · メンバーが呼び出す権限 0件 · 自動で始まる仕事 0件"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -3093,7 +3091,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.visibleIds": [
     {
       "type": 0,
-      "value": "エージェント ID "
+      "value": "エージェントの固有番号 "
     },
     {
       "type": 1,
@@ -3101,7 +3099,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 接続 ID "
+      "value": " · 接続の固有番号 "
     },
     {
       "type": 1,
@@ -3600,7 +3598,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.wizard.noChannels": [
     {
       "type": 0,
-      "value": "選べるチャンネルがありません。"
+      "value": "選べるチャンネルがありません"
     }
   ],
   "hostedAgents.wizard.noChannelsDetail": [

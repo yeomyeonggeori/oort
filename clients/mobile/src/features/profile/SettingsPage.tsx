@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {AgentMonthlyReport} from '../agents/AgentUsage';
 import {AGENT_USAGE_COPY} from '@momo/core/features/settings/agentUsage';
 import {
@@ -18,8 +19,8 @@ import {
   NOTIFICATION_PAUSE_LABEL,
   NOTIFICATION_PAUSE_LOAD_FAILED,
   NOTIFICATION_PAUSE_SAVE_FAILED,
-  PUSH_WORK_COMPLETE_DESCRIPTION,
-  PUSH_WORK_COMPLETE_LABEL,
+  PUSH_WORK_COMPLETE_DETAIL_KEY,
+  PUSH_WORK_COMPLETE_LABEL_KEY,
 } from '@momo/core/features/settings/notificationRules';
 import {
   CUSTOM_STATUS_MENU_LABEL_KEY,
@@ -216,18 +217,25 @@ export type SettingsPageName = 'main' | SettingsSubPage;
 /** 안쪽 장의 첫 요소 위 여백 — 설정 첫 장·시트와 같은 `space.md`. 스타일(`subContent`)과 기한 장의 펼침 셈(`revealAt`)이 함께 읽는다. */
 const SUB_PAGE_TOP = space.md;
 
+/** 이름이 사전에 있는 장. */
+const SUB_PAGE_TITLE_KEY = {
+  theme: 'settings.thisSetting.itemTheme',
+  avatar: 'settings.phonePage.avatarTitle',
+  deviceKey: DEVICE_KEY_TITLE_KEY,
+  dndUntil: declaredStatusLabelKey('dnd'),
+} as const satisfies Partial<Record<SettingsSubPage, PlainMessageKey>>;
+
+/** 이름이 아직 코어의 낱말인 장. */
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    | 'language' | 'releaseNotes' | 'linkPreview' | 'dndUntil' | 'deviceKey' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | keyof typeof SUB_PAGE_TITLE_KEY | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
     | typeof INVITE_PAGE
   >,
   string
 > = {
   usage: AGENT_USAGE_COPY.report,
-  theme: '테마',
   devTools: DEV_TOOLS_TITLE,
-  avatar: '프로필 사진',
   pauseUntil: NOTIFICATION_PAUSE_LABEL,
 };
 
@@ -251,6 +259,7 @@ export function SettingsPage({
   /** 처음 열 장. 앱은 늘 `main` 이고, 측정 하네스가 안쪽 장을 찍을 때 쓴다. */
   initialPage?: SettingsPageName;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState<SettingsPageName>(initialPage);
@@ -280,8 +289,8 @@ export function SettingsPage({
     <View style={styles.root} onAccessibilityEscape={onClose} testID="settings-page">
       <Screen>
         <PageHeader
-          title="설정"
-          closeLabel="설정 닫기"
+          title={formatMessage('mobile.faceCard.settings')}
+          closeLabel={formatMessage('settings.phonePage.close')}
           onClose={onClose}
           closeTestID="settings-close"
           titleTestID="settings-title"
@@ -407,11 +416,9 @@ function SubPage({
     [],
   );
   const title =
-    page === 'dndUntil'
-      ? formatMessage(declaredStatusLabelKey('dnd'))
-      : page === 'deviceKey'
-        ? formatMessage(DEVICE_KEY_TITLE_KEY)
-        : SUB_PAGE_TITLE[page];
+    page === 'usage' || page === 'devTools' || page === 'pauseUntil'
+      ? SUB_PAGE_TITLE[page]
+      : formatMessage(SUB_PAGE_TITLE_KEY[page]);
   // ‹ · VoiceOver escape · 「기한/사진을 고른 뒤 돌아가기」는 모두 같은 길로 한 겹만 벗긴다: 들어온 길의 반대로
   // 물러난 뒤 `onBack`(층 밖에서는 곧바로 `onBack`).
   const closeLayer = useLayerClose();
@@ -425,7 +432,7 @@ function SubPage({
           // 안쪽 장의 머리는 ‹ 뒤로다(X 가 아니다) — X 는 「설정 전체를 닫는다」이고 ‹ 는 「한 겹만 벗기고 설정으로
           // 돌아간다」(iOS 관례, planner 결정). 이름은 어디로 가는지 말한다.
           back={{
-            label: '설정으로 돌아가기',
+            label: formatMessage('mobile.locale.backToSettings'),
             onPress: goBack,
             testID: 'settings-back',
           }}
@@ -478,12 +485,13 @@ function SubPage({
 }
 
 function ThemePage(): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.themePage}>
       <ThemeControl />
       <Sentence style={styles.caption}>
-        이 기기에서만 적용돼요. 데스크탑과 웹의 테마는 따로 골라요.
+        {formatMessage('settings.phonePage.themeNote')}
       </Sentence>
     </View>
   );
@@ -675,7 +683,7 @@ export function SettingsContent({
           // 낭독은 아래 「사진 바꾸기」 행이 맡는다 — 같은 단추를 두 번 읽지 않게 얼굴은 눈으로 누르는 길이다.
           accessible={onOpenAvatar === undefined}
           accessibilityRole="button"
-          accessibilityLabel={onOpenAvatar === undefined ? '프로필 사진(흐림)' : undefined}
+          accessibilityLabel={onOpenAvatar === undefined ? formatMessage('settings.phonePage.avatarBlurred') : undefined}
           importantForAccessibility={onOpenAvatar === undefined ? 'auto' : 'no-hide-descendants'}
           accessibilityElementsHidden={onOpenAvatar !== undefined}
           disabled={onOpenAvatar === undefined}
@@ -740,14 +748,14 @@ export function SettingsContent({
 
       {/* ① 보기 — 얼굴 영역(프로필: 얼굴·이름·상태 알약) 바로 아래(owner 10-31, #4936). 긴 「알림」 목록 밑에서 찾아 내려가던 것을
           올렸다. 새 버전 배너는 알림이라 얼굴 바로 밑에 그대로 서고, 테마는 그 다음이다. 맨 아래 「이모티콘 추천」 켜기·끄기(#5493)는 이 폰의 다른 보기 선택과 같은 카드에 둔다. */}
-      <GroupCard label="보기" testID="settings-view-card">
+      <GroupCard label={formatMessage('settings.phonePage.view')} testID="settings-view-card">
         <ListRow
-          title="테마"
+          title={formatMessage('settings.thisSetting.itemTheme')}
           value={themeValue}
           accessory="chevron"
           onPress={onOpenTheme}
-          accessibilityLabel={`테마, ${themeValue}`}
-          accessibilityHint="화면 모드, 테마, 강조색을 골라요."
+          accessibilityLabel={formatMessage('settings.phonePage.themeAria', {value: themeValue})}
+          accessibilityHint={formatMessage('settings.phonePage.themeHint')}
           testID="profile-theme-row"
         />
         {onOpenLinkPreview ? <LinkPreviewSettingRow onPress={onOpenLinkPreview} /> : null}
@@ -759,13 +767,13 @@ export function SettingsContent({
         <GroupCard testID="settings-status-card">
           <ListRow
             title={formatMessage(CUSTOM_STATUS_MENU_LABEL_KEY)}
-            value={customLine ?? '없음'}
+            value={customLine ?? formatMessage('settings.phonePage.statusNone')}
             accessory="chevron"
             onPress={onOpenStatus}
             accessibilityLabel={formatMessage('presence.statusDialog.menuAria', {
-              line: customLine ?? '없음',
+              line: customLine ?? formatMessage('settings.phonePage.statusNone'),
             })}
-            accessibilityHint="이모지와 짧은 글, 사라질 때를 골라요."
+            accessibilityHint={formatMessage('settings.phonePage.statusHint')}
             testID="profile-status-row"
           />
         </GroupCard>
@@ -813,7 +821,7 @@ export function SettingsContent({
                   }
                   accessory="chevron"
                   onPress={onOpenDndUntil}
-                  accessibilityHint="방해 금지를 켜 두는 기한을 고르는 화면을 열어요."
+                  accessibilityHint={formatMessage('settings.phonePage.dndUntilHint')}
                   testID="profile-dnd-until-row"
                 />
               ) : null}
@@ -829,13 +837,13 @@ export function SettingsContent({
 
       {/* ④ 프로필 — Buzz 「Edit photo ›」. */}
       {onOpenAvatar || onOpenLanguage ? (
-        <GroupCard label="프로필" testID="settings-profile-card">
+        <GroupCard label={formatMessage('settings.navD.sectionProfile')} testID="settings-profile-card">
           {onOpenAvatar ? (
             <ListRow
-              title="사진 바꾸기"
+              title={formatMessage('settings.avatar.change')}
               accessory="chevron"
               onPress={onOpenAvatar}
-              accessibilityLabel="프로필 사진 바꾸기"
+              accessibilityLabel={formatMessage('settings.avatar.changeAria')}
               testID="self-profile-avatar-change"
             />
           ) : null}
@@ -845,7 +853,7 @@ export function SettingsContent({
 
       {/* ⑤ 알림. */}
       <SettingsSection>
-        <GroupCard label="알림" testID="settings-notify-card">
+        <GroupCard label={formatMessage('settings.navD.sectionNotifications')} testID="settings-notify-card">
           {/* 이 폰의 스위치 (#3924, ADR-0204 D1). 켬 = OS 허용 + 사람이 끄지 않음. 끄면 이 기기의 서버
               등록만 지워지고(데스크탑·다른 기기는 그대로), 다시 켜기 전에는 앱을 다시 켜도 등록하지
               않는다. OS 가 막았으면 누르는 것이 허용 창(묻지 않음)·iOS 설정(거부)을 연다 — 두 길 다
@@ -912,7 +920,7 @@ export function SettingsContent({
             onPress={togglePause}
             // 꺼진 스위치는 누르면 켜지는 대신 기한 장이 열린다 — 방해 금지 줄의 힌트와 같은 말로 알린다.
             accessibilityHint={
-              pause.ready && !pause.paused ? '누르면 알림을 멈출 기한을 골라요.' : pauseDetail
+              pause.ready && !pause.paused ? formatMessage('settings.phonePage.pauseHint') : pauseDetail
             }
             control={
               pause.ready
@@ -944,7 +952,7 @@ export function SettingsContent({
               }
               accessory="chevron"
               onPress={onOpenPauseUntil}
-              accessibilityHint="알림을 멈추는 기한을 고르는 화면을 열어요."
+              accessibilityHint={formatMessage('settings.phonePage.pauseUntilHint')}
               testID="profile-pause-until-row"
             />
           ) : null}
@@ -952,7 +960,7 @@ export function SettingsContent({
               알림」)과 같은 모양이라 눌러야 하는 줄이 안 보인다(design-review #4457 r3 M1). */}
           {pause.loadFailed ? (
             <ActionRow
-              title="다시 불러오기"
+              title={formatMessage('common.action.reload')}
               tone="accent"
               onPress={pause.retryLoad}
               testID="profile-pause-retry"
@@ -962,18 +970,18 @@ export function SettingsContent({
               세우지 않는다 — 켜도 아무 일 없는 스위치는 약속이다. */}
           {kinds.absent ? null : (
             <SwitchRow
-              title={PUSH_WORK_COMPLETE_LABEL}
+              title={formatMessage(PUSH_WORK_COMPLETE_LABEL_KEY)}
               detail={
                 kinds.loadFailed
                   ? NOTIFICATION_PAUSE_LOAD_FAILED
                   : kinds.ready
-                    ? PUSH_WORK_COMPLETE_DESCRIPTION
+                    ? formatMessage(PUSH_WORK_COMPLETE_DETAIL_KEY)
                     : formatMessage('settings.notifications.checking')
               }
               checked={kinds.workComplete}
               a11yDisabled={!kinds.ready || kinds.pending}
               onPress={() => kinds.setWorkComplete(!kinds.workComplete)}
-              accessibilityHint={PUSH_WORK_COMPLETE_DESCRIPTION}
+              accessibilityHint={formatMessage(PUSH_WORK_COMPLETE_DETAIL_KEY)}
               control={
                 kinds.ready
                   ? {
@@ -992,7 +1000,7 @@ export function SettingsContent({
           )}
           {kinds.loadFailed ? (
             <ActionRow
-              title="다시 불러오기"
+              title={formatMessage('common.action.reload')}
               tone="accent"
               onPress={kinds.retryLoad}
               testID="profile-work-complete-retry"
@@ -1000,7 +1008,7 @@ export function SettingsContent({
           ) : null}
           {kinds.absent ? null : (
             <ListRow
-              title="항상 오는 알림"
+              title={formatMessage('settings.phonePage.always')}
               detail={formatMessage('settings.notifications.alwaysDetail')}
               testID="profile-always-row"
             />
@@ -1027,9 +1035,9 @@ export function SettingsContent({
       <MemoryPauseSection workspaceId={workspaceId} />
 
       {/* ⑦ 연결. */}
-      <GroupCard label="연결" testID="settings-connect-card">
+      <GroupCard label={formatMessage('settings.phonePage.connection')} testID="settings-connect-card">
         <ListRow
-          title="서버"
+          title={formatMessage('workspace.add.serverLabel')}
           detail={server ?? formatMessage('settings.connection.noServer')}
           testID="profile-server-row"
         />
@@ -1039,7 +1047,7 @@ export function SettingsContent({
           accessory="chevron"
           onPress={onOpenDeviceKey}
           accessibilityLabel={formatMessage('auth.phoneKeyStatus.rowAccessibility', {badge: deviceKeyBadge})}
-          accessibilityHint="이 폰이 에이전트에게 지시할 수 있는지와 지문을 봐요."
+          accessibilityHint={formatMessage('settings.phonePage.deviceKeyHint')}
           testID="profile-device-key-row"
         />
         {devTools.visible && onOpenDevTools ? (
@@ -1061,7 +1069,7 @@ export function SettingsContent({
       </GroupCard>
 
       {isAdmin && (onOpenInvite || onOpenUsage || teamAiRow || onOpenAiLimits) ? (
-        <GroupCard label="관리자 설정">
+        <GroupCard label={formatMessage('settings.phonePage.admin')}>
           {onOpenInvite ? <InviteMemberSettingRow onPress={onOpenInvite} /> : null}
           {onOpenUsage ? (
             <ListRow title={AGENT_USAGE_COPY.report} accessory="chevron" onPress={onOpenUsage} testID="settings-agent-usage" />
@@ -1072,10 +1080,12 @@ export function SettingsContent({
       ) : null}
 
       {/* ⑧ 정보 — 연결 기록 복사. 계정(로그아웃) 위다(owner 10-31, #4936): 위험 행이 마지막 카드로 선다. */}
-      <GroupCard label="정보" testID="settings-about-card">
+      <GroupCard label={formatMessage('settings.phonePage.about')} testID="settings-about-card">
         {onOpenReleaseNotes ? <ReleaseNotesSettingRow onPress={onOpenReleaseNotes} /> : null}
         <ListRow
-          title={diagCopied ? '연결 기록 복사됨' : '연결 기록 복사'}
+          title={formatMessage(
+            diagCopied ? 'settings.phonePage.logCopied' : 'settings.connectionLog.copy',
+          )}
           onPress={copyDiagnostics}
           testID="settings-copy-connection-log"
         />
@@ -1083,17 +1093,18 @@ export function SettingsContent({
       </GroupCard>
 
       {/* ⑨ 계정 — 마지막, 위험 행. 확인을 한 번 거친다. */}
-      <GroupCard label="계정" testID="settings-account-card">
+      <GroupCard label={formatMessage('settings.phonePage.account')} testID="settings-account-card">
         {confirming ? (
           <ConfirmStep
             // 이 카드가 곧 확인의 그릇이라 카드를 한 겹 더 두지 않는다.
             inMenu
             testID="sign-out-confirm-block"
             // 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이다 (리뷰 M5).
-            headline="로그아웃할까요?"
-            detail="로그아웃하면 이 기기에 쓰다 만 초안이 지워져요."
-            confirmLabel="로그아웃"
-            pendingLabel="로그아웃"
+            headline={formatMessage('sidebar.profile.logoutTitle')}
+            detail={formatMessage('sidebar.profile.logoutDetail')}
+            confirmLabel={formatMessage('settings.profile.logoutLabel')}
+            pendingLabel={formatMessage('settings.profile.logoutLabel')}
+            cancelLabel={formatMessage('common.action.cancel')}
             onCancel={() => setConfirming(false)}
             onConfirm={onSignOut}
             cancelTestID="sign-out-cancel"
@@ -1101,7 +1112,7 @@ export function SettingsContent({
           />
         ) : (
           <ListRow
-            title="로그아웃"
+            title={formatMessage('settings.profile.logoutLabel')}
             tone="danger"
             onPress={() => setConfirming(true)}
             testID="sign-out"
@@ -1113,8 +1124,8 @@ export function SettingsContent({
         style={styles.version}
         testID="profile-version"
         onLongPress={copyDiagnostics}
-        accessibilityHint="길게 누르면 연결 기록을 복사해요.">
-        {diagCopied ? '연결 기록 복사됨' : currentAppVersionLabel()}
+        accessibilityHint={formatMessage('settings.phonePage.versionHint')}>
+        {diagCopied ? formatMessage('settings.phonePage.logCopied') : currentAppVersionLabel()}
       </Text>
     </>
   );

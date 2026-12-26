@@ -526,6 +526,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
         // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
         .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())
+        // ADR-0243 D15 (#4253): the page an invite link opens ships off; `MOMO_JOIN_PAGE_ENABLED=true` mounts it.
+        .with_join_page_enabled(momo_server::config::join_page_enabled_from_env())
+        .with_operator_contact_url(config.operator_contact_url.clone())
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
@@ -772,6 +775,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ADR-0238 D6 (#8174): old counts and batch ids leave once a day, with the switch off too.
     let (stop_app_runs, app_runs_stop) = tokio::sync::watch::channel(false);
     let app_runs_task = momo_server::app_runs::start_purge(&state, app_runs_stop);
+    // ADR-0241 D3 (#8175): what was reported leaves on its day. No switch.
+    let (stop_reports, reports_stop) = tokio::sync::watch::channel(false);
+    let reports_task = momo_server::moderation_purge::start(
+        config.db.clone(),
+        std::sync::Arc::clone(&state.drive),
+        reports_stop,
+    );
+    // ADR-0241 D7 (#8175): an open case is announced once more before its day is over. No switch.
+    let (stop_reminders, reminders_stop) = tokio::sync::watch::channel(false);
+    let reminders_task = momo_server::moderation_notice::start(state.pool.clone(), reminders_stop);
     if state.app_runs_enabled && !(state.status.enabled && state.status.token.is_some()) {
         tracing::warn!(
             "MOMO_APP_RUNS is on but nobody can read the counts: set OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN"
@@ -806,6 +819,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = stop_status_eyes.send(true);
         let _ = stop_work_items.send(true);
         let _ = stop_app_runs.send(true);
+        let _ = stop_reports.send(true);
+        let _ = stop_reminders.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -847,6 +862,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .is_err()
     {
         tracing::warn!("the app runs purge did not stop within 10 seconds");
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(10), reports_task)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the purge of old reports did not stop within 10 seconds");
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(10), reminders_task)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the reminders of waiting reports did not stop within 10 seconds");
     }
     Ok(())
 }

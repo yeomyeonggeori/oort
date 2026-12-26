@@ -33,9 +33,9 @@ const EXPECTED_ROLE_LABELS_KO: [&str; 7] = [
 ];
 
 /// R100..R105 are held by the ADR-0196 amendment (agent memo) until its own cell adds them.
-const LAST_ROW_NUMBER: usize = 124;
+const LAST_ROW_NUMBER: usize = 127;
 const RESERVED_ROW_NUMBERS: std::ops::RangeInclusive<usize> = 100..=105;
-const EXPECTED_ROW_COUNT: usize = 118;
+const EXPECTED_ROW_COUNT: usize = 121;
 const EXPECTED_ROLE_COUNT: usize = 7;
 const EXPECTED_CELL_COUNT: usize = EXPECTED_ROW_COUNT * EXPECTED_ROLE_COUNT;
 const MIN_VERIFIED_ROWS: usize = 5;
@@ -538,7 +538,7 @@ fn validate_matrix_doc(
         || doc.source.role_count != EXPECTED_ROLE_COUNT
         || doc.source.cell_count != EXPECTED_CELL_COUNT
     {
-        errors.push("source counts must be 118 / 7 / 826".to_string());
+        errors.push("source counts must be 121 / 7 / 847".to_string());
     }
 
     // Messenger map header contract (AC7)
@@ -736,7 +736,7 @@ fn validate_matrix_doc(
         }
     }
     if actual_ids.len() == EXPECTED_ROW_COUNT && actual_ids != expected_ids {
-        errors.push("rows must be ordered R01..R99, R106..R124".to_string());
+        errors.push("rows must be ordered R01..R99, R106..R127".to_string());
     }
     if total_cells != EXPECTED_CELL_COUNT {
         errors.push(format!(
@@ -790,10 +790,10 @@ fn permission_matrix_golden_file_satisfies_schema_ledger_and_real_test_refs() {
     let doc = load_golden();
     let stats = validate_matrix_doc(&doc, &server_rust_root())
         .unwrap_or_else(|errs| panic!("permission matrix validation failed:\n{}", errs.join("\n")));
-    assert_eq!(stats.rows, 118);
-    assert_eq!(stats.cells, 826);
-    assert_eq!(stats.conditional_rows, 92);
-    assert_eq!(stats.verified_rows, 17);
+    assert_eq!(stats.rows, 121);
+    assert_eq!(stats.cells, 847);
+    assert_eq!(stats.conditional_rows, 95);
+    assert_eq!(stats.verified_rows, 20);
     assert_eq!(stats.unverified_rows, 101);
     assert_eq!(stats.passing_rows, stats.verified_rows);
 }

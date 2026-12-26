@@ -248,13 +248,13 @@ export const catalog: MessageCatalog = {
   "workItems.empty.mine": [
     {
       "type": 0,
-      "value": "担当の業務はありません。"
+      "value": "担当の業務はありません"
     }
   ],
   "workItems.empty.team": [
     {
       "type": 0,
-      "value": "チームの業務はありません。"
+      "value": "チームの業務はありません"
     }
   ],
   "workItems.error.load": [
@@ -603,7 +603,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.decisions": [
     {
       "type": 0,
-      "value": "決定待ち"
+      "value": "やること"
     }
   ],
   "workItems.flow.editWords": [
@@ -2571,7 +2571,7 @@ export const catalog: MessageCatalog = {
   "workItems.section.relatedRunsEmpty": [
     {
       "type": 0,
-      "value": "関連する作業はありません。"
+      "value": "関連する作業はありません"
     }
   ],
   "workItems.state.cancelled": [

@@ -4516,6 +4516,8 @@ export interface SendMessageOptions {
    * 답에는 코드가 없다. 그때 표시만 떼어 다시 보내지 않는다 - 카드가 오지 않는 부탁이 된다.
    */
   expressionMake?: boolean;
+  /** ADR-0240 D2(#8158) - 이 글은 앱 아이콘을 부탁하는 글이다. `expressionMake`와 같은 규칙이고 함께 보내지 않는다. */
+  appIconMake?: boolean;
 }
 
 export function sendMessage(
@@ -4543,6 +4545,7 @@ export function sendMessage(
   }
   if (options?.suppressUnfurl === true) body.suppressUnfurl = true;
   if (options?.expressionMake === true) body.expressionMake = true;
+  if (options?.appIconMake === true) body.appIconMake = true;
   return request<Message>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
@@ -5983,6 +5986,11 @@ export interface SharedWorkSession {
   hasWorkItem?: boolean | null;
   /** 그 업무의 번호. 내가 볼 수 없는 업무면 `hasWorkItem`이 참이어도 null이다. */
   workItemNumber?: number | null;
+  /**
+   * `include=jobs` 응답의 run 줄에만: 이 실행이 대화에 남긴 가장 새 글의 id(글 자체는 싣지 않는다). 남긴 글이 없거나
+   * 옛 서버면 null이다.
+   */
+  resultMessageId?: string | null;
 }
 
 export type SharedBoardSource = "session" | "run";
@@ -6116,6 +6124,7 @@ export function sharedWorkSessionFromWire(value: unknown): SharedWorkSession | n
     agentReported: isRun ? agentReportedFromWire(raw.agentReported) : null,
     hasWorkItem: workItem.hasWorkItem ?? null,
     workItemNumber: workItem.workItemNumber ?? null,
+    resultMessageId: isRun ? sharedText(raw, "resultMessageId") : null,
   };
 }
 

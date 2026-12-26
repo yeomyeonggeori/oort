@@ -30,7 +30,7 @@
   "search.find.retry": "Réessayer",
   "search.find.reservedKey": "Impossible à attribuer. Cette touche ouvre Rechercher dans la conversation.",
   "search.palette.messages": "Messages",
-  "search.palette.noMessages": "Aucun message trouvé.",
+  "search.palette.noMessages": "Aucun message trouvé",
   "search.palette.viewAll": "Voir tous les résultats",
   "search.palette.conversation": "Conversation"
 }

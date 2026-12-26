@@ -8,5 +8,7 @@
   "appRuns.setting.title": "Send crash count",
   "appRuns.setting.on": "Your messages and names are never sent",
   "appRuns.setting.off": "Counts already sent can’t be deleted, because nothing says whose they are",
-  "appRuns.setting.notTaken": "This server doesn’t accept it"
+  "appRuns.setting.notTaken": "This server doesn’t accept it",
+  "appRuns.setting.offFailed": "Couldn’t turn it off. Try again.",
+  "appRuns.setting.onFailed": "Couldn’t turn it on. Try again."
 }

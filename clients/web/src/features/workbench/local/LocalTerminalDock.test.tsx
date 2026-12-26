@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { createLocalSessions, type LocalSessions, type MirrorTerminal } from "./localSessions";
 import { dockSnapshot, resetDockStateForTest } from "./dockState";
+import { dockPlaceSnapshot, resetDockPlaceForTest } from "./dockPlace";
 import {
   SIDEBAR_COLLAPSED_KEY,
   resetSidebarCollapsedForTest,
@@ -153,6 +154,7 @@ beforeEach(() => {
   } catch {
     /* jsdom storage */
   }
+  resetDockPlaceForTest();
   resetSidebarCollapsedForTest();
 });
 
@@ -184,12 +186,16 @@ describe("⌃` 도크 (ADR-0190 D5)", () => {
     expect(document.activeElement).toBe(composer);
   });
 
-  it("⌃⇧`는 전체 화면으로 연다", async () => {
+  it("⌃⇧`는 키워서 열고, 다시 누르면 고른 자리로 되돌린다", async () => {
     const { sessions } = fakeSessions();
     await mount(sessions);
     key(document.body, { code: "Backquote", key: "~", ctrlKey: true, shiftKey: true });
-    expect(dockSnapshot()).toMatchObject({ open: true, fullscreen: true });
-    await vi.waitFor(() => expect(q("local-terminal-dock")?.hasAttribute("data-fullscreen")).toBe(true));
+    expect(dockSnapshot().open).toBe(true);
+    await vi.waitFor(() => expect(q("local-terminal-dock")?.dataset.at).toBe("max"));
+    expect(q("local-terminal-fullscreen")?.getAttribute("aria-pressed")).toBe("true");
+    key(document.body, { code: "Backquote", key: "~", ctrlKey: true, shiftKey: true });
+    expect(dockSnapshot().open).toBe(true);
+    expect(q("local-terminal-dock")?.dataset.at).not.toBe("max");
   });
 });
 
@@ -219,15 +225,13 @@ describe("터미널 입력이 먼저", () => {
     expect(windowKeys).toEqual(["⌘k"]);
   });
 
-  it("터미널 안의 ⌘D는 격자가 받는다(표의 앱 키)", async () => {
+  it("터미널 안의 ⌘D는 앱이 받는다(표의 앱 키)", async () => {
     const { input } = await openWithPane();
     const event = key(input, { code: "KeyD", key: "ㅇ", metaKey: true });
-    // jsdom에는 크기가 없어 격자가 「좁다」고 거부한다. 거부 문구가 떴다는 것이
-    // 격자가 키를 받았다는 증거다.
+    // jsdom에는 크기가 없어 「좁다」고 거부한다. 거부 문구가 떴다는 것이
+    // 앱이 키를 받았다는 증거다.
     expect(event.defaultPrevented).toBe(true);
-    await vi.waitFor(() =>
-      expect(q("workbench-status")?.textContent).toContain("칸이 좁아 더 나눌 수 없어요")
-    );
+    await vi.waitFor(() => expect(q("workbench-notice")?.textContent).toContain("Not enough room to split"));
   });
 
   it("⌘W는 실행 중인 칸을 바로 닫지 않고 확인을 받는다. 확인하면 프로세스를 끝내고 도크를 닫는다", async () => {
@@ -244,7 +248,7 @@ describe("터미널 입력이 먼저", () => {
     const { input } = await openWithPane();
     key(input, { code: "KeyJ", key: "J", ctrlKey: true, shiftKey: true });
     await vi.waitFor(() =>
-      expect(q("workbench-notice")?.textContent).toBe("응답이 필요한 칸이 없어요.")
+      expect(q("workbench-notice")?.textContent).toBe("No sessions need a response.")
     );
   });
 });
@@ -272,7 +276,8 @@ describe("「내 작업」 탭 (#2854)", () => {
     const full = key(document.body, { code: "Backquote", key: "~", ctrlKey: true, shiftKey: true });
     expect(toggle.defaultPrevented).toBe(true);
     expect(full.defaultPrevented).toBe(true);
-    expect(dockSnapshot()).toMatchObject({ open: false, fullscreen: false });
+    expect(dockSnapshot().open).toBe(false);
+    expect(dockPlaceSnapshot().max).toBe(false);
   });
 
   it("마지막 칸을 닫아도 탭은 닫히지 않고 빈 칸 하나로 돌아간다. 도크 상태도 건드리지 않는다", async () => {
@@ -288,6 +293,11 @@ describe("「내 작업」 탭 (#2854)", () => {
     expect(kills).toEqual([1]);
     expect(q("my-work-tab")).not.toBeNull();
     expect(dockSnapshot().open).toBe(true);
+    // 그 빈 칸에서 새 세션을 열면 뜬다. 칸의 id가 그대로라 칸이 다시 서지 않으면 아무 일도 일어나지 않는다.
+    expect(sessions.getSnapshot().has("p1")).toBe(false);
+    key(document.body, { code: "KeyN", key: "N", ctrlKey: true, shiftKey: true });
+    await vi.waitFor(() => expect(sessions.getSnapshot().get("p1")?.phase).toBe("running"));
+    expect(document.querySelectorAll("[data-pane-id]")).toHaveLength(1);
   });
 });
 
@@ -301,6 +311,8 @@ describe("도는 칸 알림은 격자 상태 줄로 (R5 B-1)", () => {
       ["p3", { ...base, paneId: "p3", phase: "exited" as const, inputNotice: "x", storageFailed: true }],
     ]);
     expect(runningPaneNotice(views, ["p1", "p2", "p3"])).toBe("2번 칸: 보내지 못했어요.");
+    // 번호가 보이지 않는 대화 옆에서는 이름으로 말한다.
+    expect(runningPaneNotice(views, ["p1", "p2", "p3"], (id) => `「${id}」`)).toBe("「p2」: 보내지 못했어요.");
     views.delete("p2");
     expect(runningPaneNotice(views, ["p1", "p3"])).toMatch(/^1번 칸의 화면을 저장하지 못했어요/);
     expect(runningPaneNotice(new Map(), [])).toBeNull();
@@ -391,7 +403,15 @@ describe("세션 목록 (#2856)", () => {
   it("필터 「응답 필요」는 한 줄 + 「전부 보기」, 묶기 선택은 기억한다", async () => {
     await mountTwo();
     act(() => q("session-list-filter-waiting")!.click());
-    expect(q("session-list-empty")?.textContent).toContain("응답이 필요한 세션이 없어요.");
+    expect(q("session-list-empty")?.querySelector("p")?.textContent).toBe("응답이 필요한 세션이 없어요");
+    // 찾은 것이 없을 때도 한 문장이고 마침표가 없다(#8126 8번).
+    act(() => q("session-list-search-toggle")!.click());
+    const find = q("session-list-search") as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find, "없는이름");
+      find.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(q("session-list-empty")?.querySelector("p")?.textContent).toBe("찾는 세션이 없어요");
     expect(q("session-list-filter-waiting")?.getAttribute("aria-pressed")).toBe("true");
     act(() => q("session-list-show-all")!.click());
     expect(rows()).toHaveLength(2);
@@ -445,7 +465,7 @@ describe("세션 목록 (#2856)", () => {
     expect(pane("p2").querySelector("[data-testid='status-mark']")?.getAttribute("data-status")).toBe("done");
     // 이제 기다리는 칸이 없다.
     key(document.body, { code: "KeyJ", key: "J", ctrlKey: true, shiftKey: true });
-    await vi.waitFor(() => expect(q("workbench-notice")?.textContent).toBe("응답이 필요한 칸이 없어요."));
+    await vi.waitFor(() => expect(q("workbench-notice")?.textContent).toBe("No sessions need a response."));
   });
 
   it("턴 실패 보고는 칸 머리·목록에서 「실패」(빨간 ✕)이고, 상태의 출처를 단다 (#5584 H1·M2)", async () => {

@@ -91,19 +91,19 @@ export const catalog: MessageCatalog = {
       "value": "排隊中"
     }
   ],
-  "sidebar.now.queuedPosition": [
+  "sidebar.now.queuedAhead": [
     {
       "type": 0,
-      "value": "排隊第 "
+      "value": "前面還有 "
     },
     {
       "type": 2,
-      "value": "position",
+      "value": "count",
       "style": null
     },
     {
       "type": 0,
-      "value": " 位"
+      "value": " 項"
     }
   ],
   "sidebar.now.stale": [

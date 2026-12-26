@@ -591,7 +591,7 @@ export default function InboxScreen({
     mailboxMessages,
   ]);
 
-  // 「처리할 일」 칩: 지금 할 일(승인 대기 · 안 읽은 팀 기억 · 활성 신호) / 끝난 일 분리.
+  // 「처리할 일」 칩: 같은 이름의 묶음(승인 대기 · 안 읽은 팀 기억 · 활성 신호) / 끝난 일 분리.
   const todoTabPartition = useMemo(() => {
     if (mailboxActive || filter !== 'needs-action') {
       return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};

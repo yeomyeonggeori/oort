@@ -1,0 +1,14 @@
+# moderation-lockdown (#8175; ADR-0241 section 5): who reported what, and what an administrator did about it.
+# momo_app reads through the policies and writes nothing; the functions of momo_moderation_private write. Two of the columns
+# kept from it decide who may see a case, and in a case that hides names they would name the reporter. The third is a note of
+# the purge to itself.
+# momo_notifier skips RLS: it reads which pictures a report holds, and no case. The server's own loop finds what is due.
+moderation_case
+moderation_report
+moderation_reporter
+moderation_action
+allow moderation_report momo_app SELECT
+allow moderation_reporter momo_app SELECT
+allow moderation_action momo_app SELECT
+col-select moderation_case momo_app except:hidden_from,only_for,files_named_at
+col-select moderation_report momo_notifier avatar_media_id

@@ -111,7 +111,8 @@ export type CommandIcon =
   | "ai-connect"
   | "ai-hub"
   | "sidebar"
-  | "huddle";
+  | "huddle"
+  | "terminal";
 
 /** 명령이 알아야 하는 나 자신. 지금은 멤버 id 하나면 충분하다. */
 export interface CommandSession {
@@ -156,6 +157,11 @@ export interface CommandContext {
    * 없으면 `huddle.toggle`은 `CommandEnv.huddle`도 없어 표에서 빠진다.
    */
   readonly toggleHuddle?: () => void;
+  /**
+   * 대화 옆의 로컬 터미널을 연다(#8091). 선택 능력이다: 이 기기에서 셸을 띄울 수 있는 데스크탑만 넣고, 없으면 `terminal.open`은
+   * `CommandEnv.terminal`도 없어 표에서 빠진다.
+   */
+  readonly openTerminal?: () => void;
 }
 
 /**
@@ -187,6 +193,8 @@ export interface Command {
   readonly kind: CommandKind;
   /** `keyboardShortcuts.ts`의 `KeyboardShortcut.id`. 시험이 실존을 강제한다. */
   readonly shortcutId?: string;
+  /** 앱 전역 표가 아니라 터미널의 표(`TERMINAL_APP_BINDINGS`)에 있는 키. 시험이 그 표와 맞춘다. */
+  readonly keycaps?: readonly string[];
   /** 이름으로 못 찾을 때 걸리는 별칭. cmdk의 `value`에 함께 실린다. */
   readonly keywords: readonly string[];
   readonly icon: CommandIcon;
@@ -278,6 +286,8 @@ export interface CommandEnv {
    * 오프라인이거나 · 방이 가득 찼으면(참가 단추도 잠긴다) 누를 일이 없다. 줄의 이름이 이 값을 따른다.
    */
   readonly huddle?: { readonly action: "start" | "join" | "leave" };
+  /** 대화 옆에 로컬 터미널을 열 수 있는가(#8091). 데스크탑이고, 모든 세션이 이미 보이는 「작업」의 격자가 아닐 때다. */
+  readonly terminal?: boolean;
 }
 
 interface StaticCommand extends Command {
@@ -859,6 +869,38 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: (ctx) => {
       if (ctx.toggleHuddle === undefined) return { status: null, closesSurface: false };
       ctx.toggleHuddle();
+      return { status: null, closesSurface: true };
+    },
+  },
+  {
+    // 대화 옆 터미널(#8091, ADR-0190 증보 2026-12-25). 단추는 대화 머리에 없고, 여는 길은 ⌃` · 이 줄 · 창 머리의 알약이다.
+    id: "terminal.open",
+    title: "터미널 열기",
+    titleKey: "desktop.terminal.open",
+    group: "navigate",
+    kind: "navigate",
+    keycaps: ["⌃`"],
+    keywords: ["terminal", "shell"],
+    icon: "terminal",
+    testId: "switcher-terminal",
+    available: (env) => env.terminal === true,
+    run: (ctx) => {
+      ctx.openTerminal?.();
+      return { status: null, closesSurface: true };
+    },
+  },
+  {
+    id: "nav.settings.terminal",
+    title: "터미널 설정",
+    titleKey: "desktop.terminal.settings",
+    group: "settings",
+    kind: "navigate",
+    keywords: ["terminal", "settings"],
+    icon: "settings",
+    testId: "switcher-settings-terminal",
+    available: (env) => env.terminal === true,
+    run: (ctx) => {
+      ctx.navigate("/settings?section=terminal");
       return { status: null, closesSurface: true };
     },
   },

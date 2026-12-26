@@ -86,8 +86,9 @@ pub const SWITCHABLE_BUNDLES: [&str; 7] = [
 /// **Bump this when any notice below changes (or one is added)** — and append the new version to
 /// [`NOTICE_VERSIONS`]: the consent record names this value, and a record that quotes an old
 /// version says the admin did not read the new words. `2026-11-06.v2` adds the `hermes` bundle's
-/// notice (ADR-0201 증보 v4 P10, #5369); the two older lines are unchanged.
-pub const NOTICE_VERSION: &str = "2026-11-06.v2";
+/// notice (ADR-0201 증보 v4 P10, #5369) and `2026-12-28.v3` that notice's sentence about app icons
+/// (ADR-0240 D2, #8158); the two older lines are unchanged.
+pub const NOTICE_VERSION: &str = "2026-12-28.v3";
 
 /// Every wording a **screen** may still be showing when it records that an admin read the line
 /// (`PATCH …/settings` `team_ai_roles_notice`, #5040): the screen's sentence lives in the client's
@@ -98,7 +99,7 @@ pub const NOTICE_VERSION: &str = "2026-11-06.v2";
 /// entry. **Append a new version when the wording changes; never remove one** while an installed
 /// client can still show it (a test holds every released version in this list). Spelled out
 /// rather than built from [`NOTICE_VERSION`], so bumping that constant cannot drop the old entry.
-pub const NOTICE_VERSIONS: [&str; 2] = ["2026-11-01.v1", "2026-11-06.v2"];
+pub const NOTICE_VERSIONS: [&str; 3] = ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"];
 
 const NOTICE_FILES: &str =
     "파일을 켜면 도우미가 읽은 첨부 파일의 내용이 팀 AI 공급자(팀 키를 발급한 AI 회사)에게 전달돼요.";
@@ -106,8 +107,10 @@ const NOTICE_MEMORY: &str =
     "기억을 켜면 도우미가 찾은 팀 기억의 내용이 팀 AI 공급자(팀 키를 발급한 AI 회사)에게 전달돼요.";
 /// ADR-0201 증보 v4 P10 고지 두 줄 (one string: the card shows it as one row). The first says what
 /// leaves — the one sentence the helper writes to Hermes, which Hermes sends on to the AI company it
-/// uses; the second says it stays in Hermes's own record (R4) and whose setting keeps it.
+/// uses, or for an app icon what the person wrote, word for word (ADR-0240 D2); the second says it stays
+/// in Hermes's own record (R4) and whose setting keeps it.
 const NOTICE_HERMES: &str = "Hermes 도움을 켜면 도우미가 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. \
+     앱 아이콘은 내가 쓴 글 그대로 전해져요. \
      Hermes는 맡긴 요청 문장과 결과를 자기 기록(state.db)에 남겨요. 그 보관과 삭제는 oort가 아니라 운영자 설정이에요.";
 
 /// One bundle and what it owns.
@@ -1069,6 +1072,21 @@ mod tests {
         assert_eq!(roles_set_rows(bundle, true, false).len(), 1);
     }
 
+    /// ADR-0240 D2 (#8158): an app icon hands on what the person wrote, word for word, so the `hermes` notice says
+    /// that sentence exactly while icons are made, under a wording of its own. The switch, the sentence and the version
+    /// move together: any one of them alone is red.
+    #[test]
+    fn the_hermes_notice_speaks_of_app_icons_exactly_while_they_are_made() {
+        const SENTENCE: &str = "앱 아이콘은 내가 쓴 글 그대로 전해져요.";
+        const FIRST_TO_SAY_IT: &str = "2026-12-28.v3";
+        let said = notice_for(HERMES).unwrap().contains(SENTENCE);
+        assert_eq!(said, crate::drawing::APP_ICONS_READY, "the sentence");
+        // Versions start with their day, so a later wording sorts after this one.
+        let numbered = NOTICE_VERSION >= FIRST_TO_SAY_IT;
+        assert_eq!(numbered, crate::drawing::APP_ICONS_READY, "the version");
+        assert!(NOTICE_VERSIONS.contains(&FIRST_TO_SAY_IT));
+    }
+
     /// B13-I5 / ADR-0201 증보 v4 G1 (#5369): `ask_hermes` is owned by the `hermes` bundle and by
     /// nothing else — the request builder's `tool_allowed` filter drops it with that one bundle, no
     /// other switch moves it, and unreadable settings never offer it.
@@ -1115,13 +1133,13 @@ mod tests {
     #[test]
     fn the_listed_notice_versions_end_with_the_current_one_hold_no_duplicate_and_lose_none() {
         // Every wording that has shipped to a screen. Append when a new wording ships; never edit
-        // or remove a line.
-        const RELEASED: [&str; 1] = ["2026-11-01.v1"];
-        // `2026-11-06.v2` (the hermes line, #5369) is listed but not RELEASED: no screen shows that
-        // wording yet (the core's `TEAM_AI_NOTICE_VERSION` still says v1 until the screens that show the
-        // hermes row ship, ADR-0201 증보 v4 P14-S6/S7/S8) — it joins this const with them.
-        assert_eq!(NOTICE_VERSIONS, ["2026-11-01.v1", "2026-11-06.v2"]);
-        assert_eq!(NOTICE_VERSION, "2026-11-06.v2");
+        // or remove a line. (`2026-12-28.v3` joins it once the screens that show it have shipped.)
+        const RELEASED: [&str; 2] = ["2026-11-01.v1", "2026-11-06.v2"];
+        assert_eq!(
+            NOTICE_VERSIONS,
+            ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
+        );
+        assert_eq!(NOTICE_VERSION, "2026-12-28.v3");
         assert_eq!(NOTICE_VERSIONS.last(), Some(&NOTICE_VERSION));
         for released in RELEASED {
             assert!(

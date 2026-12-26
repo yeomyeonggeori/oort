@@ -541,13 +541,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "Macアプリで「設定 › デバイス › スマホ連携」を開いてQRを作成し、枠内に合わせてください。"
+      "value": "招待のQRコードか、Macアプリの「設定 › デバイス › スマホ連携」で作成したQRコードを枠内に合わせてください。"
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "MacアプリのQRをスキャンします"
+      "value": "QRコードをスキャン"
     }
   ],
   "auth.entry.incompleteInvite": [

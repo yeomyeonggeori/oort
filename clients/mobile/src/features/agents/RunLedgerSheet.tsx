@@ -15,7 +15,7 @@ import {
   runPhaseDetail,
   serverFactsOf,
 } from '@momo/core/features/agents/runPhase';
-import {runStateWord} from '@momo/core/features/agents/runWaiting';
+import {isUncollected, runStateWord} from '@momo/core/features/agents/runWaiting';
 import {
   agentLabel,
   turnStaleSentence,
@@ -173,7 +173,10 @@ export function SheetBody({
   const nowMs = Date.now();
   useRerenderAt(open ? nextRunDeadlineMs({facts, events, nowMs, live: connected}) : null);
   // 시트는 1분 단위로만 말한다(`minutesOnly`): 초를 말하려면 초마다 다시 그려야 한다.
-  const detail = runPhaseDetail(facts, nowMs, formatMessage, {minutesOnly: true});
+  const detail = runPhaseDetail(facts, nowMs, formatMessage, {
+    minutesOnly: true,
+    sayAhead: isUncollected(facts, nowMs),
+  });
   // 건강 줄(#4657): 서버가 적어 둔 사실만으로 말한다. 시간 신호는 연결이 살아 있을 때만 센다. 말할 신호가 없으면 줄이 서지 않는다.
   // 머리의 근거 글이 이미 「마지막 보고 n분 전」을 말하므로 이 줄은 그 시간을 되풀이하지 않는다.
   const healthLine = workHealthLine(

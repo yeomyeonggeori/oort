@@ -31,9 +31,9 @@ import type {UpdateReadStateOptions} from '@momo/core/lib/api';
 //
 // 행을 길게 눌러 여는 시트(#4229)가 웹의 두 갈래를 같은 모양으로 더했다:
 //
-//   mark_read_menu  시트의 「읽음 처리하기」 → `explicit_open`. 사람이 그 채널을 읽었다고
+//   mark_read_menu  시트의 「읽음」 → `explicit_open`. 사람이 그 채널을 읽었다고
 //                   말한 것이라 열람과 같은 뜻이다(웹 `mark_read_menu`).
-//   mark_unread     시트의 「읽지 않음으로 표시하기」 → 생략 + `markUnreadBeforeSeq`.
+//   mark_unread     시트의 「안 읽음으로」 → 생략 + `markUnreadBeforeSeq`.
 //                   **여기에 explicit_open 을 실으면 마크를 건 바로 그 tx 가 마크를
 //                   지운다** — 그래서 이 갈래는 와이어 판별자를 절대 싣지 않는다.
 // =============================================================================

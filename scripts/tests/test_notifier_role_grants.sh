@@ -423,6 +423,7 @@ SCAN_SCOPE = [
                 "drive_reclaimed_at",
             ],
             "workspace": ["avatar_media_id"],
+            "moderation_report": ["avatar_media_id"],
         },
         "why": (
             "notifier avatar_reclaim.rs: avatar_reclaim_candidates on the "
@@ -430,8 +431,10 @@ SCAN_SCOPE = [
             "from AvatarKind (Member → member_avatar_media / member, Workspace → "
             "workspace_avatar_media / workspace), which a literal scan cannot see, "
             "so the relations are named here: `member` (table grant) and, as column "
-            "reads, the two media tables (never name/mime/member_id) and "
-            "`workspace.avatar_media_id` (o.avatar_media_id), hence column grants. "
+            "reads, the two media tables (never name/mime/member_id), "
+            "`workspace.avatar_media_id` (o.avatar_media_id) and "
+            "`moderation_report.avatar_media_id` (#8175: a picture a report holds), "
+            "hence column grants. "
             "reclaim_avatar_media_in_tx is the momo_app write half and is not scanned."
         ),
     },
@@ -1386,6 +1389,15 @@ print(
     "[test-notifier-role-grants] ok: sabotage drop hosted_agent_connection column GRANT → RED "
     f"({[p for p in probs_g if 'hosted_agent_connection' in p][0]})"
 )
+
+# (g2) #8175: the notifier finds no case and reads none. The server's own loop does, through a function that answers ids.
+# A column of moderation_case granted to this role again has no reader → RED.
+col_g2 = {t: set(c) for t, c in COLUMN_GRANTS.items()}
+col_g2.setdefault("moderation_case", set()).add("remind_at")
+probs_g2 = compare(used_real, grants, real, col_grants=col_g2)
+if not any("over-grant column moderation_case.remind_at" in p for p in probs_g2):
+    fail(f"sabotage GRANT SELECT (remind_at) ON moderation_case stayed GREEN (problems={probs_g2})")
+print("[test-notifier-role-grants] ok: sabotage a moderation_case column for the notifier → RED")
 
 # (h) #3930: the grant that lets the notifier invalidate a dead push token. The dev
 # bootstrap gives the notifier every verb, so only this scan and the production-role

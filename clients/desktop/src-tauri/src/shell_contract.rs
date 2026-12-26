@@ -626,6 +626,24 @@ fn only_main_window_decides_what_a_close_means() {
     );
 }
 
+/// The window opens where the person left it (#8126). No test can run AppKit's half, so this pins ours: `setup`
+/// hands the window its name before it does anything else (later, the window is seen jumping from the first-start
+/// size to theirs), and the name stays the same (another one forgets everyone's window).
+#[test]
+fn setup_first_gives_the_window_the_frame_it_was_left_with() {
+    let lib = code_only(LIB_RS);
+    let setup = lib.split_once(".setup(|app| {").expect("lib.rs `setup`").1;
+    let first = setup
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with("#["));
+    assert_eq!(first, Some("main_window::remember_frame(app.handle());"));
+    // Read whole: `code_only` blanks what a string says, and the name is a string.
+    let main_window = include_str!("main_window.rs");
+    assert!(main_window.contains("window.setFrameAutosaveName(&NSString::from_str(FRAME_NAME));"));
+    assert!(main_window.contains("const FRAME_NAME: &str = \"main\";"));
+}
+
 /// The close decision's answer to "can the app stay without its window" is written where the menu model it
 /// follows is stored: `apply`, in `tray.rs`. `apply` needs a real status item, so no test can run it; this
 /// pins the one line that feeds `TrayState::keeps_app_running` — a build that loses it still passes every
@@ -1538,13 +1556,15 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
                 [
                     "allow-app-icon-read",
                     "allow-app-icon-set",
-                    "allow-app-icon-undo"
+                    "allow-app-icon-undo",
+                    "allow-app-icon-add",
+                    "allow-app-icon-made"
                 ]
             );
             assert_eq!(
                 permission_ids(cap).len(),
-                3,
-                "app-icon.json grants three commands"
+                5,
+                "app-icon.json grants five commands"
             );
             assert_eq!(cap["webviews"], serde_json::json!(["main"]));
             assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));

@@ -32,6 +32,466 @@ export const catalog: MessageCatalog = {
       "value": "Rechercher des sessions"
     }
   ],
+  "desktop.terminal.agentSession": [
+    {
+      "type": 0,
+      "value": "Session d’agent"
+    }
+  ],
+  "desktop.terminal.askBody": [
+    {
+      "type": 0,
+      "value": "« "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » s’arrête et cet écran est effacé."
+    }
+  ],
+  "desktop.terminal.askSavedBody": [
+    {
+      "type": 0,
+      "value": "L’écran d’avant la réouverture de l’app est encore enregistré sur cet appareil. Il sera aussi effacé."
+    }
+  ],
+  "desktop.terminal.askSavedTitle": [
+    {
+      "type": 0,
+      "value": "Terminer cette session ?"
+    }
+  ],
+  "desktop.terminal.askTitle": [
+    {
+      "type": 0,
+      "value": "Terminer la session en cours ?"
+    }
+  ],
+  "desktop.terminal.beside": [
+    {
+      "type": 0,
+      "value": "Afficher à côté"
+    }
+  ],
+  "desktop.terminal.besideNamed": [
+    {
+      "type": 0,
+      "value": "Afficher "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " à côté"
+    }
+  ],
+  "desktop.terminal.closeNamed": [
+    {
+      "type": 0,
+      "value": "Fermer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.closeTab": [
+    {
+      "type": 0,
+      "value": "Fermer l’onglet"
+    }
+  ],
+  "desktop.terminal.end": [
+    {
+      "type": 0,
+      "value": "Terminer"
+    }
+  ],
+  "desktop.terminal.ended": [
+    {
+      "type": 0,
+      "value": "Le processus est terminé."
+    }
+  ],
+  "desktop.terminal.endNamed": [
+    {
+      "type": 0,
+      "value": "Terminer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.endSession": [
+    {
+      "type": 0,
+      "value": "Terminer la session"
+    }
+  ],
+  "desktop.terminal.grow": [
+    {
+      "type": 0,
+      "value": "Agrandir"
+    }
+  ],
+  "desktop.terminal.hide": [
+    {
+      "type": 0,
+      "value": "Masquer"
+    }
+  ],
+  "desktop.terminal.moveBottom": [
+    {
+      "type": 0,
+      "value": "Placer en bas"
+    }
+  ],
+  "desktop.terminal.moveRight": [
+    {
+      "type": 0,
+      "value": "Placer à droite"
+    }
+  ],
+  "desktop.terminal.moving": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " + "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.newSession": [
+    {
+      "type": 0,
+      "value": "Nouvelle session"
+    }
+  ],
+  "desktop.terminal.newShell": [
+    {
+      "type": 0,
+      "value": "Démarrer un nouveau shell"
+    }
+  ],
+  "desktop.terminal.noWaiting": [
+    {
+      "type": 0,
+      "value": "Aucune session n’attend de réponse."
+    }
+  ],
+  "desktop.terminal.open": [
+    {
+      "type": 0,
+      "value": "Ouvrir le terminal"
+    }
+  ],
+  "desktop.terminal.openFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le terminal."
+    }
+  ],
+  "desktop.terminal.paneHint": [
+    {
+      "type": 0,
+      "value": "La saisie va à ce terminal. ⌃` le masque, ⌘] passe au volet suivant."
+    }
+  ],
+  "desktop.terminal.paneLabel": [
+    {
+      "type": 0,
+      "value": "Terminal "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.pill": [
+    {
+      "type": 0,
+      "value": "Mon terminal"
+    }
+  ],
+  "desktop.terminal.pillRunning": [
+    {
+      "type": 0,
+      "value": "En cours : "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.reopen": [
+    {
+      "type": 0,
+      "value": "Rouvrir"
+    }
+  ],
+  "desktop.terminal.reported": [
+    {
+      "type": 0,
+      "value": "État signalé par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "desktop.terminal.resizeHeight": [
+    {
+      "type": 0,
+      "value": "Ajuster la hauteur du terminal"
+    }
+  ],
+  "desktop.terminal.resizePanes": [
+    {
+      "type": 0,
+      "value": "Ajuster les volets scindés"
+    }
+  ],
+  "desktop.terminal.resizeWidth": [
+    {
+      "type": 0,
+      "value": "Ajuster la largeur du terminal"
+    }
+  ],
+  "desktop.terminal.restartNamed": [
+    {
+      "type": 0,
+      "value": "Redémarrer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.sessionLimit": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " sessions au maximum. Terminez-en une, puis réessayez."
+    }
+  ],
+  "desktop.terminal.sessionList": [
+    {
+      "type": 0,
+      "value": "Liste des sessions"
+    }
+  ],
+  "desktop.terminal.sessions": [
+    {
+      "type": 0,
+      "value": "Sessions"
+    }
+  ],
+  "desktop.terminal.settings": [
+    {
+      "type": 0,
+      "value": "Réglages du terminal"
+    }
+  ],
+  "desktop.terminal.shell": [
+    {
+      "type": 0,
+      "value": "Shell"
+    }
+  ],
+  "desktop.terminal.shrink": [
+    {
+      "type": 0,
+      "value": "Rétablir"
+    }
+  ],
+  "desktop.terminal.splitColumn": [
+    {
+      "type": 0,
+      "value": "Scinder en haut et en bas"
+    }
+  ],
+  "desktop.terminal.splitLimit": [
+    {
+      "type": 0,
+      "value": "Trois volets au maximum. Retirez-en un, puis scindez."
+    }
+  ],
+  "desktop.terminal.splitRow": [
+    {
+      "type": 0,
+      "value": "Scinder côte à côte"
+    }
+  ],
+  "desktop.terminal.startAt": [
+    {
+      "type": 0,
+      "value": "Démarrer dans"
+    }
+  ],
+  "desktop.terminal.startDefaultLogin": [
+    {
+      "type": 0,
+      "value": "Connexion par défaut de ce Mac"
+    }
+  ],
+  "desktop.terminal.startGone": [
+    {
+      "type": 0,
+      "value": "Le dossier choisi est introuvable ; le démarrage se fait dans le dossier personnel."
+    }
+  ],
+  "desktop.terminal.startHome": [
+    {
+      "type": 0,
+      "value": "Dossier personnel"
+    }
+  ],
+  "desktop.terminal.startPick": [
+    {
+      "type": 0,
+      "value": "Choisir un dossier…"
+    }
+  ],
+  "desktop.terminal.startWorktree": [
+    {
+      "type": 0,
+      "value": "Isoler dans un nouveau worktree"
+    }
+  ],
+  "desktop.terminal.startWorktreeEmpty": [
+    {
+      "type": 0,
+      "value": "Nécessite au moins un commit"
+    }
+  ],
+  "desktop.terminal.startWorktreeHome": [
+    {
+      "type": 0,
+      "value": "Indisponible dans le dossier personnel"
+    }
+  ],
+  "desktop.terminal.startWorktreeOff": [
+    {
+      "type": 0,
+      "value": "Choisissez un dépôt git pour l’activer"
+    }
+  ],
+  "desktop.terminal.stateDone": [
+    {
+      "type": 0,
+      "value": "Terminée"
+    }
+  ],
+  "desktop.terminal.stateFailed": [
+    {
+      "type": 0,
+      "value": "Échec"
+    }
+  ],
+  "desktop.terminal.stateIdle": [
+    {
+      "type": 0,
+      "value": "Inactive"
+    }
+  ],
+  "desktop.terminal.stateReview": [
+    {
+      "type": 0,
+      "value": "En attente de revue"
+    }
+  ],
+  "desktop.terminal.stateRunning": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "desktop.terminal.stateStopped": [
+    {
+      "type": 0,
+      "value": "Arrêtée"
+    }
+  ],
+  "desktop.terminal.stateWaiting": [
+    {
+      "type": 0,
+      "value": "Réponse requise"
+    }
+  ],
+  "desktop.terminal.storageFailed": [
+    {
+      "type": 0,
+      "value": "Enregistrement impossible sur cet appareil. Cela fonctionne pour l’instant, mais la disposition sera réinitialisée à la réouverture."
+    }
+  ],
+  "desktop.terminal.takeOut": [
+    {
+      "type": 0,
+      "value": "Retirer de la division"
+    }
+  ],
+  "desktop.terminal.title": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "desktop.terminal.tooSmall": [
+    {
+      "type": 0,
+      "value": "Pas assez de place pour scinder. Agrandissez le terminal ou retirez un volet."
+    }
+  ],
+  "desktop.terminal.viewFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l’affichage du terminal. Rouvrez l’app."
+    }
+  ],
+  "desktop.terminal.waitsAnswer": [
+    {
+      "type": 0,
+      "value": "En attente d’une réponse"
+    }
+  ],
+  "desktop.terminal.waitsInput": [
+    {
+      "type": 0,
+      "value": "En attente d’une saisie"
+    }
+  ],
+  "desktop.terminal.waitsPermission": [
+    {
+      "type": 0,
+      "value": "En attente d’une autorisation d’exécution"
+    }
+  ],
   "desktop.terminalDock.close": [
     {
       "type": 0,

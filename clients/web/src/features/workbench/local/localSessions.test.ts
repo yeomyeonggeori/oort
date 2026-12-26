@@ -270,6 +270,14 @@ describe("복원과 저장", () => {
     expect(h.mirrors[0]!.disposed).toBe(true);
   });
 
+  it("앱을 다시 켠 뒤 열지 않은 세션을 끝내도 저장한 화면이 지워진다: 같은 id의 새 세션에 붙지 않는다", () => {
+    const storage = memoryStorage({ [scrollbackEntry("dock", "p2")]: "a" });
+    const h = harness({ storage });
+    h.sessions.close("p2");
+    expect(storage.map.size).toBe(0);
+    expect(h.kills).toEqual([]);
+  });
+
   it("지금 배치에 없는 칸의 항목만 정리한다", () => {
     const storage = memoryStorage({
       [scrollbackEntry("dock", "p1")]: "a",
@@ -279,6 +287,39 @@ describe("복원과 저장", () => {
     const h = harness({ storage });
     h.sessions.prune(["p1"]);
     expect([...storage.map.keys()].sort()).toEqual([scrollbackEntry("dock", "p1"), "momo.web.theme"].sort());
+  });
+});
+
+describe("크기 알리기(#8091)", () => {
+  it("폭을 끄는 동안 프로그램에는 띄엄띄엄 알리고, 마지막 크기는 꼭 간다. 미러도 같은 크기다", async () => {
+    const h = harness();
+    await h.sessions.ensure("p1", 80, 24);
+    h.resizes.length = 0;
+    // 3초 동안 프레임마다 한 칸씩 좁힌다.
+    for (let frame = 0; frame < 180; frame++) {
+      h.sessions.resize("p1", 200 - frame, 24);
+      vi.advanceTimersByTime(16);
+    }
+    expect(h.resizes.length).toBeLessThanOrEqual(21);
+    vi.advanceTimersByTime(1000);
+    expect(h.resizes.at(-1)).toEqual([1, 21, 24]);
+    expect(h.mirrors[0]!.cols).toBe(21);
+    // 같은 크기를 다시 알리지 않는다.
+    const count = h.resizes.length;
+    h.sessions.resize("p1", 21, 24);
+    vi.advanceTimersByTime(1000);
+    expect(h.resizes).toHaveLength(count);
+  });
+
+  it("끄는 중에 끝낸 세션에는 늦은 크기가 가지 않는다", async () => {
+    const h = harness();
+    await h.sessions.ensure("p1", 80, 24);
+    h.sessions.resize("p1", 100, 24);
+    h.sessions.resize("p1", 90, 24);
+    h.resizes.length = 0;
+    h.sessions.close("p1");
+    vi.advanceTimersByTime(1000);
+    expect(h.resizes).toEqual([]);
   });
 });
 

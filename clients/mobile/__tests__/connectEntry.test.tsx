@@ -303,9 +303,9 @@ describe('영어 화면 한글 0 — P1a · P1b · 한 칸 화면 (#6728 Accepta
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-scanner-sheet')).toBeTruthy());
     expect(screen.getByTestId('header-back').props.accessibilityLabel).toBe('Close scanner');
-    expect(screen.getByTestId('header-title')).toHaveTextContent('Scan the Mac app QR code');
+    expect(screen.getByTestId('header-title')).toHaveTextContent('Scan QR code');
     expect(screen.getByTestId('qr-scanner-instruction')).toHaveTextContent(
-      'In the Mac app, open Settings › Devices › Link phone to create a QR code, then fit it inside the frame.',
+      'Fit an invite QR code, or one from Settings › Devices › Link phone in the Mac app, inside the frame.',
       {exact: true},
     );
     for (const text of collectVisibleStrings(view.toJSON() as {children?: unknown[]})) {

@@ -220,6 +220,20 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_join_private.invite_workspace_id(text)",
     "momo_join_private.login_workspace_id(text)",
     "momo_join_private.owner_claim_workspace_id(text)",
+    // #8175 (ADR-0241 5절): file a report or press a button on the desk as the bound requester, freeze who may see a case
+    // when somebody is raised, empty a case whose time has come, take its one reminder, ask whether a case holds a file.
+    // Only the three due_ functions look across workspaces, and they answer ids.
+    "momo_moderation_private.close_case(uuid, uuid, text, text, boolean, text)",
+    "momo_moderation_private.due_cases(integer)",
+    "momo_moderation_private.due_files(integer)",
+    "momo_moderation_private.due_reminders(integer)",
+    "momo_moderation_private.file_report(uuid, text, uuid, text, text, uuid[], boolean, text[])",
+    "momo_moderation_private.freeze_cases(uuid, uuid)",
+    "momo_moderation_private.holds_file(uuid, uuid)",
+    "momo_moderation_private.who_takes_down(uuid, uuid)",
+    "momo_moderation_private.purge_due(uuid, uuid)",
+    "momo_moderation_private.remind_case(uuid, uuid)",
+    "momo_moderation_private.requester_is_admin()",
     "momo_schedule_private.due_scheduled_messages(integer)",
     "momo_schedule_private.expired_scheduled_messages(integer)",
     "momo_vault_private.workspace_visible_server_team_keys()",

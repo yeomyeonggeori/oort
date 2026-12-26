@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "アップデート情報",
   "releaseNotes.page.description": "バージョンごとの変更点と試し方をまとめました。",
-  "releaseNotes.page.empty": "まだお知らせできるアップデートはありません。",
+  "releaseNotes.page.empty": "まだお知らせできるアップデートはありません",
   "releaseNotes.page.openHint": "バージョンごとの変更点を見ます。",
   "releaseNotes.page.back": "設定に戻る",
   "releaseNotes.version.label": "バージョン {version}",

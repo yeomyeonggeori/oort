@@ -49,6 +49,8 @@ pub mod inbox_wait;
 mod livekit;
 // ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
 pub mod log_format;
+pub mod moderation_notice;
+pub mod moderation_purge;
 /// ADR-0113 D6 manifest admission (port of the retired Swift validator, #3859).
 pub mod plugin_manifest;
 /// ADR-0113 P3 (#3914): the registry's four writes as domain functions. The REST
@@ -62,6 +64,7 @@ pub mod routes;
 pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
+mod unstored;
 pub mod work_host_auth;
 /// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
 pub mod work_item_follow;
@@ -329,6 +332,14 @@ pub struct AppState {
     pub app_runs_enabled: bool,
     /// ADR-0238 D3 (#8174) — who sent how much today, in this process's memory and nowhere else.
     pub app_run_intake: Arc<app_runs::AppRunIntake>,
+    /// ADR-0243 D15 (#4253) — the operator's switch for the page an invite link opens (`MOMO_JOIN_PAGE_ENABLED`,
+    /// default **off**). Off, `/join` is not mounted and no answer says `joinPage`.
+    pub join_page_enabled: bool,
+    /// ADR-0243 D6 (#4253) — how many of that page's look-ups run at once, and for how long.
+    pub join_page_lookups: Arc<routes::join_page::Lookups>,
+    /// ADR-0241 D2 (#8175) — where to reach the operator (`MOMO_OPERATOR_CONTACT_URL`), for a report nobody can see
+    /// or nobody looked at. Default: none, and the app says so.
+    pub operator_contact_url: Option<String>,
     /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
     /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
     pub shared_runner_allowed_models: Vec<String>,
@@ -616,6 +627,9 @@ impl AppState {
             projects_enabled: false,
             app_runs_enabled: false,
             app_run_intake: Arc::default(),
+            join_page_enabled: false,
+            join_page_lookups: Arc::default(),
+            operator_contact_url: None,
             shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1152,6 +1166,18 @@ impl AppState {
     /// Set the switch of ADR-0238 (`MOMO_APP_RUNS`, #8174). Default: off.
     pub fn with_app_runs_enabled(mut self, enabled: bool) -> Self {
         self.app_runs_enabled = enabled;
+        self
+    }
+
+    /// Set the switch of the invite page (`MOMO_JOIN_PAGE_ENABLED`, ADR-0243 D15, #4253). Default: off.
+    pub fn with_join_page_enabled(mut self, enabled: bool) -> Self {
+        self.join_page_enabled = enabled;
+        self
+    }
+
+    /// Set where to reach the operator (`MOMO_OPERATOR_CONTACT_URL`, ADR-0241, #8175). Default: nowhere.
+    pub fn with_operator_contact_url(mut self, url: Option<String>) -> Self {
+        self.operator_contact_url = url;
         self
     }
 
@@ -3639,6 +3665,55 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
+    // ADR-0241 (#8175) — reporting a message or a member, and the desk. Own sub-router so `no_store_middleware` wraps
+    // `require_principal` and the handlers. No `member_write` gate: its refusal writes the member into the audit log
+    // and the server log, and who reports is written in one place only. The day's limit is counted from the rows.
+    let moderation = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/moderation/reports/check",
+            post(routes::moderation::check),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/reports",
+            post(routes::moderation::report),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/reports/mine",
+            get(routes::moderation::mine),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases/{case}/actions",
+            post(routes::moderation::act),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases",
+            get(routes::moderation_cases::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases/{case}",
+            get(routes::moderation_cases::get),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+    // A file says `no-store` itself, with `no-transform` beside it: its ranges count bytes.
+    let moderation_files = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases/{case}/files/{file}",
+            get(routes::moderation_cases::file),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::moderation_cases::never_stored,
+        ));
+
     // ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status
     // reduction. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
     // `require_principal` (401/403) and the handlers (200/201/4xx/5xx), guaranteeing
@@ -3687,6 +3762,7 @@ pub fn build_app(state: AppState) -> Router {
     let status_enabled = state.status.enabled;
     let app_run_weeks_mounted = state.app_runs_enabled && state.status.enabled;
     let metrics_mounted = state.status.metrics_mounted();
+    let join_page_enabled = state.join_page_enabled;
     let http_metrics = Arc::clone(&state.http_metrics);
 
     let app = Router::new()
@@ -3713,6 +3789,16 @@ pub fn build_app(state: AppState) -> Router {
     // answers the same 404 as an unknown path. Every edge Caddyfile answers it 403.
     let app = if metrics_mounted {
         app.route(routes::metrics::METRICS_PATH, get(routes::metrics::metrics))
+    } else {
+        app
+    };
+    // ADR-0243 D4 (#4253) — the page an invite link opens, and its pictures. Public for the reason `/v1/join` is: who
+    // opens it holds a code and nothing else. It reads and never writes, and answers 200 whatever it is asked, so its
+    // limit is on what it may ask of the database (`Lookups`, D6) and not on an address. Mounted only while
+    // `MOMO_JOIN_PAGE_ENABLED=true` (default off): off, both are the 404 of an unknown path and the edge shows the app.
+    let app = if join_page_enabled {
+        app.route("/join", get(routes::join_page::page))
+            .route("/join/art/{file}", get(routes::join_page::art))
     } else {
         app
     };
@@ -3962,6 +4048,8 @@ pub fn build_app(state: AppState) -> Router {
         .merge(agent_invites)
         .merge(agent_invite_doors)
         .merge(hosted_seat_request_withdraw)
+        .merge(moderation)
+        .merge(moderation_files)
         .merge(live_activity)
         .merge(human_mcp);
 
@@ -3994,6 +4082,8 @@ pub fn build_app(state: AppState) -> Router {
         app
     };
     let app = app.with_state(state);
+    // An API answer that says nothing about being kept is not kept (`unstored`).
+    let app = app.layer(axum::middleware::from_fn(unstored::unless_the_route_chose));
     // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
     // matched route template's group (`layer`, so the matched template is in the request
     // extensions; never the request path). With metrics off the layer is not attached at all, so

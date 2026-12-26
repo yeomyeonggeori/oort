@@ -678,9 +678,9 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
 });
 
 // =============================================================================
-// AC 3 & AC 4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 · 권한 · 칩 수 & 하단 탭 수
+// AC 3 & AC 4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 · 권한 · 칩 수 & 하단 탭 수
 // =============================================================================
-describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 · 칩 수와 하단 탭 수', () => {
+describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 · 칩 수와 하단 탭 수', () => {
   it('승인 1 · 팀 기억 1 · 신호 1 · 멘션 1이면 묶음 3, 칩 1과 1, 하단 탭 2이며 모두 보기가 처리할 일 칩으로 간다', async () => {
     const signals = [makeSignals()[0]];
     installFetch({
@@ -742,7 +742,7 @@ describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 �
       expect(screen.queryByTestId(`inbox-tab-count-${hiddenTab}`)).toBeNull();
     }
 
-    // 「모두 보기」를 1회 누르면 처리할 일 칩으로 이동하고 지금 할 일 3개 + 끝난 일 1개로 나뉜다.
+    // 「모두 보기」를 1회 누르면 처리할 일 칩으로 이동하고 처리할 일 3개 + 끝난 일 1개로 나뉜다.
     fireEvent.press(screen.getByTestId('inbox-todo-see-all'));
     await waitFor(
       () =>
@@ -1903,7 +1903,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     expect(missingMemberView.accessibilityLabel).toContain('팀 기억 허용, 팀 기억, ');
     expect(missingMemberView.accessibilityLabel).not.toContain('팀 기억, 에이전트');
 
-    // (b) P1-A2(알림 2개) 및 P1-A4(처리할 일 — 지금 할 일 / 끝난 일) 한국어 확인
+    // (b) P1-A2(알림 2개) 및 P1-A4(처리할 일 — 처리할 일 / 끝난 일) 한국어 확인
     installFetch({
       role: 'owner',
       inboxItems: [],
@@ -2001,7 +2001,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     ).not.toContain('Team memory, Agent');
   });
 
-  it('Medium ①: 402pt 기본 글자에서 「지금 할 일」과 숫자가 한 텍스트로 묶여 숫자만 줄바꿈되지 않으며 큰 글자 줄바꿈은 유지된다', async () => {
+  it('Medium ①: 402pt 기본 글자에서 「처리할 일」과 숫자가 한 텍스트로 묶여 숫자만 줄바꿈되지 않으며 큰 글자 줄바꿈은 유지된다', async () => {
     const baseWindow = Dimensions.get('window');
     const w402 = {...baseWindow, width: 402, height: 874, fontScale: 1.0};
     Dimensions.set({window: w402, screen: w402});
@@ -2036,7 +2036,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
       // 제목과 숫자가 비분리 공백(\u00A0)으로 이어진 단일 Text 안에 함께 서고 numberOfLines 제한이 없다.
       const titleNode = screen.getByTestId('inbox-section-active-todo-header-title');
       expect(titleNode.props.numberOfLines).toBeUndefined();
-      expect(titleNode).toHaveTextContent('지금 할 일\u00A03');
+      expect(titleNode).toHaveTextContent('처리할 일\u00A03');
       const countNode = within(titleNode).getByTestId('inbox-section-active-todo-count');
       expect(countNode).toHaveTextContent('3');
     } finally {

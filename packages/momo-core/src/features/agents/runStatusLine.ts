@@ -121,7 +121,7 @@ export function runStatusLine(
   }
   if (!open) steps.push({ key: "result", text: runPhaseLabel(facts, formatMessage) });
   // 대기 중인 줄은 「앞에 m건」을 함께 말한다: 깨웠는데도 안 가져가는 이유가 그것일 수 있다.
-  const detail = runPhaseDetail(facts, nowMs, formatMessage);
+  const detail = runPhaseDetail(facts, nowMs, formatMessage, { sayAhead: true });
   return {
     runId: progress.id,
     agentMemberId: progress.agentMemberId,

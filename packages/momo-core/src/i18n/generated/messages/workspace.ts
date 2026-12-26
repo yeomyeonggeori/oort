@@ -64,8 +64,71 @@ export const messageKeys = [
   "workspace.create.slugLabel",
   "workspace.create.slugPlaceholder",
   "workspace.create.submit",
+  "workspace.delegate.actionNew",
+  "workspace.delegate.actionRepick",
+  "workspace.delegate.actionRetry",
+  "workspace.delegate.agentMissing",
+  "workspace.delegate.agents",
+  "workspace.delegate.almostFull",
+  "workspace.delegate.branchField",
+  "workspace.delegate.branchPlaceholder",
+  "workspace.delegate.briefField",
+  "workspace.delegate.briefPlaceholder",
+  "workspace.delegate.change",
+  "workspace.delegate.changeAria",
+  "workspace.delegate.channels",
+  "workspace.delegate.close",
+  "workspace.delegate.destination",
   "workspace.delegate.destinationChannel",
   "workspace.delegate.destinationDm",
+  "workspace.delegate.failAgentNotFound",
+  "workspace.delegate.failBusy",
+  "workspace.delegate.failCallInConversation",
+  "workspace.delegate.failClaudePaused",
+  "workspace.delegate.failDeliveryOff",
+  "workspace.delegate.failGuest",
+  "workspace.delegate.failIdempotency",
+  "workspace.delegate.failInvalid",
+  "workspace.delegate.failNetwork",
+  "workspace.delegate.failNotActive",
+  "workspace.delegate.failNotApproved",
+  "workspace.delegate.failNotMember",
+  "workspace.delegate.failNotNow",
+  "workspace.delegate.failOwnerOnly",
+  "workspace.delegate.failPaused",
+  "workspace.delegate.failServer",
+  "workspace.delegate.failSignedOut",
+  "workspace.delegate.failSubscriptionOff",
+  "workspace.delegate.failTooMany",
+  "workspace.delegate.failUnknown",
+  "workspace.delegate.loading",
+  "workspace.delegate.lockedAgent",
+  "workspace.delegate.longBranch",
+  "workspace.delegate.longBrief",
+  "workspace.delegate.longRepo",
+  "workspace.delegate.longTitle",
+  "workspace.delegate.missingBrief",
+  "workspace.delegate.missingTitle",
+  "workspace.delegate.moreClose",
+  "workspace.delegate.moreOpen",
+  "workspace.delegate.next",
+  "workspace.delegate.noAgent",
+  "workspace.delegate.noApprovedChannel",
+  "workspace.delegate.noChannel",
+  "workspace.delegate.received",
+  "workspace.delegate.receivedDetail",
+  "workspace.delegate.refusedAgent",
+  "workspace.delegate.refusedChannel",
+  "workspace.delegate.repoField",
+  "workspace.delegate.repoNote",
+  "workspace.delegate.repoPlaceholder",
+  "workspace.delegate.restNotConnected",
+  "workspace.delegate.restPaused",
+  "workspace.delegate.restSubscription",
+  "workspace.delegate.submit",
+  "workspace.delegate.title",
+  "workspace.delegate.titleField",
+  "workspace.delegate.titlePlaceholder",
   "workspace.directory.goneAgent",
   "workspace.directory.goneMember",
   "workspace.directory.groupDm",
@@ -210,6 +273,21 @@ export const argumentSpecs = {
   "workspace.create.slugLabel": {},
   "workspace.create.slugPlaceholder": {},
   "workspace.create.submit": {},
+  "workspace.delegate.actionNew": {},
+  "workspace.delegate.actionRepick": {},
+  "workspace.delegate.actionRetry": {},
+  "workspace.delegate.agentMissing": {},
+  "workspace.delegate.agents": {},
+  "workspace.delegate.almostFull": {},
+  "workspace.delegate.branchField": {},
+  "workspace.delegate.branchPlaceholder": {},
+  "workspace.delegate.briefField": {},
+  "workspace.delegate.briefPlaceholder": {},
+  "workspace.delegate.change": {},
+  "workspace.delegate.changeAria": {},
+  "workspace.delegate.channels": {},
+  "workspace.delegate.close": {},
+  "workspace.delegate.destination": {},
   "workspace.delegate.destinationChannel": {
     "agent": "string",
     "channel": "string"
@@ -217,6 +295,54 @@ export const argumentSpecs = {
   "workspace.delegate.destinationDm": {
     "agent": "string"
   },
+  "workspace.delegate.failAgentNotFound": {},
+  "workspace.delegate.failBusy": {},
+  "workspace.delegate.failCallInConversation": {},
+  "workspace.delegate.failClaudePaused": {},
+  "workspace.delegate.failDeliveryOff": {},
+  "workspace.delegate.failGuest": {},
+  "workspace.delegate.failIdempotency": {},
+  "workspace.delegate.failInvalid": {},
+  "workspace.delegate.failNetwork": {},
+  "workspace.delegate.failNotActive": {},
+  "workspace.delegate.failNotApproved": {},
+  "workspace.delegate.failNotMember": {},
+  "workspace.delegate.failNotNow": {},
+  "workspace.delegate.failOwnerOnly": {},
+  "workspace.delegate.failPaused": {},
+  "workspace.delegate.failServer": {},
+  "workspace.delegate.failSignedOut": {},
+  "workspace.delegate.failSubscriptionOff": {},
+  "workspace.delegate.failTooMany": {},
+  "workspace.delegate.failUnknown": {},
+  "workspace.delegate.loading": {},
+  "workspace.delegate.lockedAgent": {},
+  "workspace.delegate.longBranch": {},
+  "workspace.delegate.longBrief": {},
+  "workspace.delegate.longRepo": {},
+  "workspace.delegate.longTitle": {},
+  "workspace.delegate.missingBrief": {},
+  "workspace.delegate.missingTitle": {},
+  "workspace.delegate.moreClose": {},
+  "workspace.delegate.moreOpen": {},
+  "workspace.delegate.next": {},
+  "workspace.delegate.noAgent": {},
+  "workspace.delegate.noApprovedChannel": {},
+  "workspace.delegate.noChannel": {},
+  "workspace.delegate.received": {},
+  "workspace.delegate.receivedDetail": {},
+  "workspace.delegate.refusedAgent": {},
+  "workspace.delegate.refusedChannel": {},
+  "workspace.delegate.repoField": {},
+  "workspace.delegate.repoNote": {},
+  "workspace.delegate.repoPlaceholder": {},
+  "workspace.delegate.restNotConnected": {},
+  "workspace.delegate.restPaused": {},
+  "workspace.delegate.restSubscription": {},
+  "workspace.delegate.submit": {},
+  "workspace.delegate.title": {},
+  "workspace.delegate.titleField": {},
+  "workspace.delegate.titlePlaceholder": {},
   "workspace.directory.goneAgent": {},
   "workspace.directory.goneMember": {},
   "workspace.directory.groupDm": {
@@ -389,8 +515,71 @@ export interface MessageArgs {
   "workspace.create.slugLabel": Record<string, never>;
   "workspace.create.slugPlaceholder": Record<string, never>;
   "workspace.create.submit": Record<string, never>;
+  "workspace.delegate.actionNew": Record<string, never>;
+  "workspace.delegate.actionRepick": Record<string, never>;
+  "workspace.delegate.actionRetry": Record<string, never>;
+  "workspace.delegate.agentMissing": Record<string, never>;
+  "workspace.delegate.agents": Record<string, never>;
+  "workspace.delegate.almostFull": Record<string, never>;
+  "workspace.delegate.branchField": Record<string, never>;
+  "workspace.delegate.branchPlaceholder": Record<string, never>;
+  "workspace.delegate.briefField": Record<string, never>;
+  "workspace.delegate.briefPlaceholder": Record<string, never>;
+  "workspace.delegate.change": Record<string, never>;
+  "workspace.delegate.changeAria": Record<string, never>;
+  "workspace.delegate.channels": Record<string, never>;
+  "workspace.delegate.close": Record<string, never>;
+  "workspace.delegate.destination": Record<string, never>;
   "workspace.delegate.destinationChannel": { agent: string; channel: string };
   "workspace.delegate.destinationDm": { agent: string };
+  "workspace.delegate.failAgentNotFound": Record<string, never>;
+  "workspace.delegate.failBusy": Record<string, never>;
+  "workspace.delegate.failCallInConversation": Record<string, never>;
+  "workspace.delegate.failClaudePaused": Record<string, never>;
+  "workspace.delegate.failDeliveryOff": Record<string, never>;
+  "workspace.delegate.failGuest": Record<string, never>;
+  "workspace.delegate.failIdempotency": Record<string, never>;
+  "workspace.delegate.failInvalid": Record<string, never>;
+  "workspace.delegate.failNetwork": Record<string, never>;
+  "workspace.delegate.failNotActive": Record<string, never>;
+  "workspace.delegate.failNotApproved": Record<string, never>;
+  "workspace.delegate.failNotMember": Record<string, never>;
+  "workspace.delegate.failNotNow": Record<string, never>;
+  "workspace.delegate.failOwnerOnly": Record<string, never>;
+  "workspace.delegate.failPaused": Record<string, never>;
+  "workspace.delegate.failServer": Record<string, never>;
+  "workspace.delegate.failSignedOut": Record<string, never>;
+  "workspace.delegate.failSubscriptionOff": Record<string, never>;
+  "workspace.delegate.failTooMany": Record<string, never>;
+  "workspace.delegate.failUnknown": Record<string, never>;
+  "workspace.delegate.loading": Record<string, never>;
+  "workspace.delegate.lockedAgent": Record<string, never>;
+  "workspace.delegate.longBranch": Record<string, never>;
+  "workspace.delegate.longBrief": Record<string, never>;
+  "workspace.delegate.longRepo": Record<string, never>;
+  "workspace.delegate.longTitle": Record<string, never>;
+  "workspace.delegate.missingBrief": Record<string, never>;
+  "workspace.delegate.missingTitle": Record<string, never>;
+  "workspace.delegate.moreClose": Record<string, never>;
+  "workspace.delegate.moreOpen": Record<string, never>;
+  "workspace.delegate.next": Record<string, never>;
+  "workspace.delegate.noAgent": Record<string, never>;
+  "workspace.delegate.noApprovedChannel": Record<string, never>;
+  "workspace.delegate.noChannel": Record<string, never>;
+  "workspace.delegate.received": Record<string, never>;
+  "workspace.delegate.receivedDetail": Record<string, never>;
+  "workspace.delegate.refusedAgent": Record<string, never>;
+  "workspace.delegate.refusedChannel": Record<string, never>;
+  "workspace.delegate.repoField": Record<string, never>;
+  "workspace.delegate.repoNote": Record<string, never>;
+  "workspace.delegate.repoPlaceholder": Record<string, never>;
+  "workspace.delegate.restNotConnected": Record<string, never>;
+  "workspace.delegate.restPaused": Record<string, never>;
+  "workspace.delegate.restSubscription": Record<string, never>;
+  "workspace.delegate.submit": Record<string, never>;
+  "workspace.delegate.title": Record<string, never>;
+  "workspace.delegate.titleField": Record<string, never>;
+  "workspace.delegate.titlePlaceholder": Record<string, never>;
   "workspace.directory.goneAgent": Record<string, never>;
   "workspace.directory.goneMember": Record<string, never>;
   "workspace.directory.groupDm": { count: number; names: string };

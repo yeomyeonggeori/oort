@@ -129,6 +129,23 @@ describe("기억 브라우저: 목록", () => {
     expect(listMemoryItems).toHaveBeenCalledWith(WS, expect.objectContaining({ status: "active" }));
   });
 
+  it("창이 넓어도 이 자리가 좁으면 한 칸이다: 목록만 보이고, 고르면 상세와 「뒤로」가 선다(#8091)", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 639 } as DOMRect);
+    const { host } = await render();
+    expect(rows(host)).toHaveLength(1);
+    expect(byTestId(host, "memory-browser-detail-pane")).toBeNull();
+    unmount();
+    const picked = await render({ route: "/memory?item=" + ITEM });
+    expect(byTestId(picked.host, "memory-browser-list-pane")).toBeNull();
+    expect(byTestId(picked.host, "memory-browser-back")).not.toBeNull();
+    unmount();
+    width.mockReturnValue({ width: 640 } as DOMRect);
+    const wide = await render({ route: "/memory?item=" + ITEM });
+    expect(byTestId(wide.host, "memory-browser-list-pane")).not.toBeNull();
+    expect(byTestId(wide.host, "memory-browser-back")).toBeNull();
+    width.mockRestore();
+  });
+
   it("고른 필터와 검색어를 서버 질의로 옮기고, 검색 중에는 상태 필터를 잠근다", async () => {
     const { host } = await render({ route: "/memory?kind=fact&channel=" + CH });
     expect(listMemoryItems).toHaveBeenLastCalledWith(
@@ -523,7 +540,7 @@ describe("기억 브라우저: 잊기", () => {
 });
 
 it.each([
-  ["empty", "/memory", "No memories yet."],
+  ["empty", "/memory", "No memories yet"],
   ["no-match", "/memory?q=query", "Clear filters"],
   ["error", "/memory", "Couldn’t load memories."],
   ["row", "/memory", "Edited by Unknown member"],
@@ -609,7 +626,7 @@ describe("English memory detail (#7174)", () => {
     editMemoryItem.mockRejectedValueOnce(new ApiError(409, "stale"));
     const { host } = await renderEn();
     await waitUntil(has(host, "memory-detail-edit"), "detail loaded");
-    expect(byTestId(host, "memory-detail-evidence-empty")?.textContent).toBe("No source messages are linked.");
+    expect(byTestId(host, "memory-detail-evidence-empty")?.textContent).toBe("No source messages are linked");
     click(byTestId(host, "memory-detail-edit"));
     typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "Queue tripled");
     click(byTestId(host, "memory-edit-save"));

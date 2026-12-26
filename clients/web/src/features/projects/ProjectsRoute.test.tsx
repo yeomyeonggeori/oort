@@ -577,6 +577,42 @@ describe("프로젝트 화면 (#8202)", () => {
     expect(screen.queryByTestId("project-tools")).toBeNull();
   });
 
+  it("사람과 에이전트: 읽는 차례와 Tab 차례가 보이는 차례다. 한 줄로 쌓이면 단계 · 사람이 앞서고, 나란히 서면 에이전트가 앞선다 (#8126)", async () => {
+    server.projects[0]!.role = "lead";
+    // jsdom에는 배치가 없다. 그려진 칸의 폭만 준다. 어느 폭에서 몇 칸인지는 `projectTeamOrder.browser.test.ts`가 실제 엔진으로 잰다.
+    const real = window.getComputedStyle.bind(window);
+    let columns = "320px";
+    const style = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el.classList.contains("project-team") ? ({ gridTemplateColumns: columns } as CSSStyleDeclaration) : real(el, pseudo));
+    // 지켜보라고 한 상자의 크기가 바뀔 때만 알린다.
+    const watched = new Map<Element, () => void>();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private readonly tell: () => void) {}
+      observe(el: Element) { watched.set(el, this.tell); }
+      unobserve(el: Element) { watched.delete(el); }
+      disconnect() { for (const [el, tell] of watched) if (tell === this.tell) watched.delete(el); }
+    });
+    const orders = { "320px": ["Who takes each stage", "People", "Agents"], "400px 600px": ["Agents", "Who takes each stage", "People"] };
+    try {
+      for (const [first, then] of [["320px", "400px 600px"], ["400px 600px", "320px"]] as const) {
+        columns = first;
+        open(`/work?project=${P1}&tab=team`);
+        const team = await screen.findByTestId("project-team");
+        const order = () => [...team.querySelectorAll("h2")].map((h) => h.textContent);
+        expect(order(), first).toEqual(orders[first]);
+        // 열어 둔 채 창의 폭을 바꾸면 차례도 따라 바뀐다.
+        columns = then;
+        act(() => watched.get(team)?.());
+        expect(order(), `${first} → ${then}`).toEqual(orders[then]);
+        cleanup();
+        expect(watched.has(team)).toBe(false);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      style.mockRestore();
+    }
+  });
+
   it("에이전트를 넣지 못한 404로는 프로젝트를 걷지 않는다", async () => {
     server.projects[0]!.role = "lead";
     server.addable = false;
@@ -1084,6 +1120,8 @@ describe("프로젝트 화면 (#8202)", () => {
       await screen.findByText("Step notes");
       const card = screen.queryByTestId("work-sent-back");
       expect(card === null ? undefined : [...card.querySelectorAll("b, p")].map((e) => e.textContent).join(""), why).toBe(says);
+      // 까닭이 서면 「지금: 맡길 수 있어요」는 같은 말이라 따로 서지 않는다(#8126).
+      expect(screen.queryByRole("heading", { name: "Now" }) === null, why).toBe(says !== undefined);
       cleanup();
     }
   });

@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "No connected agents yet."
+      "value": "No connected agents yet"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -173,7 +173,7 @@ export const catalog: MessageCatalog = {
   "settings.agentUsage.empty": [
     {
       "type": 0,
-      "value": "No runs recorded this month."
+      "value": "No runs recorded this month"
     }
   ],
   "settings.agentUsage.error": [
@@ -547,7 +547,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "No subscription connected yet."
+      "value": "No subscription connected yet"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -2471,16 +2471,107 @@ export const catalog: MessageCatalog = {
       "value": "Link preview style"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "Agent to ask: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "Ask"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "Ask again"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "Asked"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t send the request. Check your connection and try again."
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "App icon changed"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "Choice "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "Icon choices"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "Clear"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "Current icon"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "Dark"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "Drawing"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "Drawn by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -2495,10 +2586,85 @@ export const catalog: MessageCatalog = {
       "value": "Light"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "My icon "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "Make one"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "Can’t be asked here"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "Not sure it can draw yet"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "Hands it to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "Draws pictures"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "Make an app icon"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "Night sky"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "It ended without an answer"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "No agent can draw pictures"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "No picture came"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "Anything to change?"
     }
   ],
   "settings.appIcon.ring": [
@@ -2513,10 +2679,120 @@ export const catalog: MessageCatalog = {
       "value": "Two-color ring"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "Stop"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "This Mac only"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "App icon"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "Back to "
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Night sky"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Light"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dark"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ring"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Two-color ring"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Clear"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "the previous icon"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "Use this icon"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "Use it again"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "Change to this icon"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "What should it look like?"
     }
   ],
   "settings.avatar.change": [
@@ -4064,13 +4340,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "No connections have been created in this workspace yet."
+      "value": "No connections have been created in this workspace yet"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "No connections created yet."
+      "value": "No connections created yet"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -5802,7 +6078,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "No outgoing webhooks yet."
+      "value": "No outgoing webhooks yet"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -6020,7 +6296,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "No installed fonts were found."
+      "value": "No installed fonts were found"
     }
   ],
   "settings.font.listError": [
@@ -6129,7 +6405,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "No matching fonts."
+      "value": "No matching fonts"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -6613,7 +6889,7 @@ export const catalog: MessageCatalog = {
   "settings.invite.emptyHeadline": [
     {
       "type": 0,
-      "value": "No invite links yet."
+      "value": "No invite links yet"
     }
   ],
   "settings.invite.expires": [
@@ -7011,7 +7287,7 @@ export const catalog: MessageCatalog = {
   "settings.linkedDevices.empty": [
     {
       "type": 0,
-      "value": "No linked devices."
+      "value": "No linked devices"
     }
   ],
   "settings.linkedDevices.forbidden": [
@@ -7666,7 +7942,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "No saved themes yet."
+      "value": "No saved themes yet"
     }
   ],
   "settings.myTheme.full": [
@@ -8349,6 +8625,18 @@ export const catalog: MessageCatalog = {
       "value": "My notification rules"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "Work finished"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "Lets you know when work you started finishes after running for more than a minute. You won’t get it while you’re viewing that work."
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -8509,6 +8797,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Token endpoint"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "About"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "Admin settings"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "Always on"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "Profile photo (dimmed)"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "Profile photo"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "Close settings"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "Connection"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "See whether this phone can instruct agents, and its fingerprint."
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "Opens where you choose how long Do Not Disturb stays on."
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "Connection log copied"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "Tap to choose how long to pause notifications."
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "Opens where you choose how long notifications stay paused."
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "Choose an emoji, a short note, and when it clears."
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "Theme, "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "Choose the mode, theme, and accent color."
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "Applies to this device only. Choose the desktop and web themes separately."
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "Touch and hold to copy the connection log."
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "Display"
     }
   ],
   "settings.profile.accountDescription": [
@@ -8690,7 +9102,7 @@ export const catalog: MessageCatalog = {
   "settings.quota.emptyHeadline": [
     {
       "type": 0,
-      "value": "No subscription remaining reported yet."
+      "value": "No subscription remaining reported yet"
     }
   ],
   "settings.quota.notReported": [
@@ -9044,7 +9456,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "Nothing here yet."
+      "value": "Nothing here yet"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -9287,13 +9699,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "The team has no shared keys yet."
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "Only owners and admins can see this."
+      "value": "The team has no shared keys yet"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -10168,7 +10574,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "Close pane"
+      "value": "End session"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "Asks first if the session is running or waiting for you."
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -10186,13 +10598,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "Focus pane by number"
+      "value": "Go to session by number"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "Open pane list"
+      "value": "Open session list"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -10216,13 +10628,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "Split down"
+      "value": "Split top and bottom"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "Next to a chat, the terminal splits into up to three: top and bottom on the right, side by side at the bottom."
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "Split right"
+      "value": "Split side by side"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -10240,7 +10658,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "Toggle fullscreen"
+      "value": "Expand or restore the terminal"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -10300,7 +10718,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "Uses light when the app is light and dark when the app is dark."
+      "value": "Default. Light when the app is light, dark when the app is dark."
     }
   ],
   "settings.terminal.themeDark": [
@@ -10312,13 +10730,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "Default. Always uses a dark background regardless of app theme. Most shell prompts and TUIs expect a dark background."
+      "value": "Always uses a dark background, whatever the app theme."
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "Saved only on this device. Pane borders and headers follow the app theme."
+      "value": "Saved only on this device."
     }
   ],
   "settings.terminal.themeLabel": [
@@ -10342,7 +10760,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "Could not save on this device. It will return to Dark when you reopen the app."
+      "value": "Couldn’t save on this device. It follows the app theme again when you reopen the app."
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -10993,7 +11411,7 @@ export const catalog: MessageCatalog = {
   "settings.thisSetting.shareEmpty": [
     {
       "type": 0,
-      "value": "There is nowhere to send it."
+      "value": "There is nowhere to send it"
     }
   ],
   "settings.thisSetting.shareFailed": [
@@ -11800,7 +12218,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byAgentEmpty": [
     {
       "type": 0,
-      "value": "No agents recorded in this period."
+      "value": "No agents recorded in this period"
     }
   ],
   "settings.usage.byModel": [
@@ -11812,7 +12230,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.byModelEmpty": [
     {
       "type": 0,
-      "value": "No models recorded in this period."
+      "value": "No models recorded in this period"
     }
   ],
   "settings.usage.description": [
@@ -11830,7 +12248,7 @@ export const catalog: MessageCatalog = {
   "settings.usage.emptyHeadline": [
     {
       "type": 0,
-      "value": "No usage recorded in this period."
+      "value": "No usage recorded in this period"
     }
   ],
   "settings.usage.estimatedIncluded": [
@@ -12198,7 +12616,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "No hosts registered yet."
+      "value": "No hosts registered yet"
     }
   ],
   "settings.workHost.hostIdTail": [

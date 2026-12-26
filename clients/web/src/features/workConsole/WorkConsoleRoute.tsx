@@ -484,7 +484,7 @@ export function WorkConsoleRoute() {
             />
           ) : sessions.length === 0 ? (
             <EmptyInvite
-              headline="아직 작업 세션이 없어요."
+              headline="아직 작업 세션이 없어요"
               detail="에이전트가 작업을 시작하면 실행 위치와 상태가 여기에 쌓여요."
               testId="work-console-empty"
             />
@@ -621,7 +621,7 @@ export function WorkConsoleRoute() {
             />
           ) : (
             <EmptyInvite
-              headline="확인할 세션을 골라 주세요."
+              headline="확인할 세션을 골라 주세요"
               detail="상태와 실행 위치를 비교한 뒤 진행 내역이나 터미널 관전을 열 수 있어요."
               testId="work-console-detail-empty"
             />

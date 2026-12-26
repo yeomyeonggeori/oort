@@ -46,6 +46,7 @@ export function phoneRequestBundle(
   nowMs: number,
   offline = false,
   run?: AgentRunProgress,
+  allValues = false,
 ) {
   const viewer = memberFor(directory, viewerMemberId);
   const status = receipt?.status ?? card.status;
@@ -63,6 +64,7 @@ export function phoneRequestBundle(
       nowMs,
       formatMessage,
       run,
+      allValues,
       viewerMemberId,
       viewerKind: viewer?.kind,
       // 현장의 문(대기 목록·영수증·연결)에 더해, 서버가 이 승인에 대해 보는 사람에게 「못 한다」고

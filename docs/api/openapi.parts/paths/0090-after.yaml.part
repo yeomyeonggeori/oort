@@ -2392,7 +2392,8 @@
         contributes no row and no count. A jobs run row also carries trigger
         (work, mention or thread_reply), phase (the ADR-0200 word: queued,
         claimed, running, awaiting_approval, paused, succeeded, failed,
-        timed_out, cancelled), durationMs once finished, resultMessageId (the
+        timed_out, cancelled), durationMs once finished, triggerMessageId (the message that
+        called the agent; the id only), resultMessageId (the
         agent's newest text message of the run; the id only) and agentReported
         (the closed code-task result the agent reported, ADR-0162 증보 5 C1 and
         C2, never verified by the server), and hasWorkItem with workItemNumber
@@ -5086,8 +5087,8 @@
         Two writes share this route. Without a `stream` block it is a human
         revision: `state` becomes `edited` and `editedAtMs` is stamped. With one
         (#1130 전제①) it is a slice of a growing answer — same 200, same
-        `message.edited` broadcast, but no edit stamp, and a `rev` that is not
-        newer than the stored one is a no-op. Authorship, membership, the
+        `message.edited` broadcast, but no edit stamp while the answer is still
+        growing (unless the server itself is writing it), and a `rev` that is not newer than the stored one is a no-op. Authorship, membership, the
         tombstone rule and "no interaction consumes a seq" guard both. The
         slice that closes a stream may also name an `outcome` (ADR-0155) when
         the answer was stopped rather than completed.
@@ -5153,6 +5154,9 @@
         body is not copied into audit detail. Repeating an already-completed
         delete returns the same tombstone without another outbox event. A work item
         titled by this message keeps a fixed word instead (`titleSource: removed`).
+        The runs this message called that have not ended are cancelled with
+        `error.code` `message_deleted`, and what runs, approvals and link cards
+        copied out of it is blanked (ADR-0241 D7).
       security:
         - bearerAuth: []
       parameters:
@@ -5186,7 +5190,8 @@
         "409":
           description: >
             `work_item_lock_conflict`: a work item titled by this message was being written at the
-            same moment. Nothing changed; retry after `Retry-After`.
+            same moment, or an agent was being called with it. Nothing changed; retry after
+            `Retry-After`.
           headers:
             Retry-After:
               schema: {type: integer, minimum: 1}

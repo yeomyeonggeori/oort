@@ -474,8 +474,8 @@ export function sessionRowsOf(model: SessionListModel): SessionRow[] {
 /** 필터가 비었을 때 한 줄(§5 states: 한 문장 + 한 행동). */
 export const SESSION_LIST_EMPTY: Readonly<Record<SessionFilter, string>> = {
   all: "이 기기에서 연 세션이 없어요. 세션은 이 기기에서만 돌고 서버에 기록하지 않아요.",
-  waiting: "응답이 필요한 세션이 없어요.",
-  shared: "팀에 공유한 세션이 없어요.",
+  waiting: "응답이 필요한 세션이 없어요",
+  shared: "팀에 공유한 세션이 없어요",
 };
 
 export const SESSION_FILTER_LABEL: Readonly<Record<SessionFilter, string>> = {

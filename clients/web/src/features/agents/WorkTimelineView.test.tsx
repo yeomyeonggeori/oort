@@ -177,13 +177,13 @@ describe("「oort 기록」 칸의 네 상태", () => {
       agentRunLedgerFromWire({ runId: RUN, events: [], toolTally: [], toolCallRowsCapped: false })
     );
     const open = render(createElement(OortRecordSection, { record, open: true, nowMs: T }));
-    expect(text(q(open, "agent-work-panel-oort-empty"))).toBe("아직 oort가 잰 도구 호출이 없어요.");
+    expect(text(q(open, "agent-work-panel-oort-empty"))).toBe("아직 oort가 잰 도구 호출이 없어요");
     expect(q(open, "agent-work-panel-oort-summary")).toBeNull();
     expect(q(open, "agent-work-panel-oort-unsupported")).toBeNull();
     act(() => root?.unmount());
     host?.remove();
     const ended = render(createElement(OortRecordSection, { record, open: false, nowMs: T }));
-    expect(text(q(ended, "agent-work-panel-oort-empty"))).toBe("이 일에서 oort가 잰 도구 호출은 없었어요.");
+    expect(text(q(ended, "agent-work-panel-oort-empty"))).toBe("이 일에서 oort가 잰 도구 호출은 없었어요");
   });
 });
 

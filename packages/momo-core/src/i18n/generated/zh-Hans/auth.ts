@@ -545,13 +545,13 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "在 Mac 应用中打开「设置 › 设备 › 连接手机」生成二维码，然后将其对准框内。"
+      "value": "将邀请二维码，或在 Mac 应用「设置 › 设备 › 连接手机」中生成的二维码对准框内。"
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "扫描 Mac 应用的二维码"
+      "value": "扫描二维码"
     }
   ],
   "auth.entry.incompleteInvite": [
