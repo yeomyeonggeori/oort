@@ -540,10 +540,20 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
           labels: Array.from(document.querySelectorAll("[data-workspace-tile]")).map((t) => t.getAttribute("aria-label")),
         };
       });
-    const showRail = async (page: Page) => {
-      const list = page.getByTestId("workspace-tile-list");
-      if (!(await list.isVisible())) await page.getByTestId("sidebar-toggle").click();
-      await list.waitFor({ state: "visible", timeout: 30_000 });
+    // 타일은 네 폭 모두 처음부터 서 있어 접기 단추를 누를 일이 없다. 느린 러너에서 한 번 안 섰고 까닭은 아직 모른다(#8031): 기다리고, 끝내 안 서면
+    // 그때의 모습을 남긴다.
+    const showRail = async (page: Page, tag: string) => {
+      try {
+        await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
+      } catch (err) {
+        const seen = await page.evaluate(() => ({
+          path: location.pathname,
+          tiles: document.querySelectorAll("[data-workspace-tile]").length,
+          rail: document.querySelector('[data-testid="workspace-rail"]')?.outerHTML.slice(0, 600) ?? null,
+          accounts: localStorage.getItem("momo.accounts.ledger.v1"),
+        }));
+        throw new Error(`${tag}: ${JSON.stringify(seen)}`, { cause: err });
+      }
     };
     const measured: string[] = [];
     for (const rig of rigs) {
@@ -559,14 +569,14 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
         const plain = await open(false);
         let before: Awaited<ReturnType<typeof geometry>>;
         try {
-          await showRail(plain.page);
+          await showRail(plain.page, `${tag} plain`);
           before = await geometry(plain.page);
         } finally {
           await plain.context.close();
         }
         const lit = await open(true);
         try {
-          await showRail(lit.page);
+          await showRail(lit.page, `${tag} lit`);
           await lit.page.getByTestId("workspace-tile-2-badge").waitFor({ state: "visible", timeout: 30_000 });
           await lit.page.getByTestId("workspace-tile-3-dot").waitFor({ state: "visible", timeout: 30_000 });
           const after = await geometry(lit.page);
