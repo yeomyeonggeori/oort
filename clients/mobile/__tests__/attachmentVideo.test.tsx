@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { File } from 'expo-file-system';
 import React from 'react';
 import { Dimensions, Share } from 'react-native';
 import { inspect } from 'util';
@@ -19,7 +20,7 @@ import { AttachmentList } from '../src/features/attachments/AttachmentList';
 import { AttachmentViewer } from '../src/features/attachments/AttachmentViewer';
 import { ReplySwipeContainer } from '../src/features/conversation/ReplySwipeContainer';
 import { finger } from './fixtures/finger';
-import { resetAttachmentContentForTest } from '../src/features/attachments/content';
+import { forgetAttachmentContent, resetAttachmentContentForTest } from '../src/features/attachments/content';
 import { resetVideoContentForTest } from '../src/features/attachments/videoContent';
 import { __resetSessionStore, sessionPort } from '../src/storage/secureSession';
 import { __resetServerBaseCache, setServerBase } from '../src/storage/serverBase';
@@ -174,6 +175,20 @@ describe('① 대화 속 영상 카드 — 문서 아이콘이 아니다', () =>
     expect(image.props.source.uri).toContain('v1-poster');
     // 영상 바이트는 카드를 그리는 데 쓰이지 않는다.
     expect(fileSystem.__state.downloads.some(download => download.url === CONTENT)).toBe(false);
+  });
+
+  it('세션 경계 뒤에는 앞 세션의 포스터 요청을 이어받지 않고 새로 받는다 (#4253)', async () => {
+    const posters = () => fileSystem.__state.downloads.filter(download => download.url === POSTER);
+    const held = jest.spyOn(File, 'downloadFileAsync').mockImplementationOnce(() => new Promise(() => {}));
+    const before = render(<AttachmentList channelId="ch" attachments={[video()]} />);
+    await act(async () => {});
+    expect(held).toHaveBeenCalledTimes(1);
+    before.unmount();
+    forgetAttachmentContent();
+    render(<AttachmentList channelId="ch" attachments={[video()]} />);
+    await act(async () => {});
+    expect(posters()).toHaveLength(1);
+    expect(screen.getByTestId('attachment-video-poster')).toBeTruthy();
   });
 
   it('포스터가 없는 영상은 영상기 아이콘 카드다: 길이가 든 줄, 포스터를 요청하지 않는다', async () => {

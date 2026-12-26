@@ -4,6 +4,7 @@
 // (`LaunchBackground`)이 비쳐, 어두운 테마를 고른 폰은 켤 때마다 어두운 첫 로딩과 밤하늘 사이에서 한 번 번쩍였다. jest.setup 의 가짜는 여백을 늘
 // 알고 있어서 이 틈이 보이지 않으므로, 여기서는 진짜 프로바이더를 세우고 네이티브가 아직 답하지 않은 순간을 잰다.
 import {act, cleanup, render, screen} from '@testing-library/react-native';
+import {Directory, File, Paths} from 'expo-file-system';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 
@@ -37,4 +38,17 @@ it('첫 로딩이 걷히는 장에 앱의 바탕이 이미 서 있다', async ()
     await act(async () => {});
   }
   expect(StyleSheet.flatten(screen.getByTestId('booting').props.style)).toMatchObject({flex: 1, backgroundColor: darkPalette.bg});
+});
+
+it('앞선 실행이 받은 첨부와 고른 파일의 사본은, 누구의 세션인지 정해지기 전에 지운다 (#4253)', async () => {
+  const left = ['oort-attachments', 'oort-file-preview'].map(name => {
+    const folder = new Directory(Paths.cache, name);
+    folder.create();
+    const file = new File(folder, 'from-an-earlier-run');
+    file.write('x');
+    return file;
+  });
+  render(<App />);
+  await act(async () => {});
+  expect(left.map(file => file.exists)).toEqual([false, false]);
 });

@@ -822,7 +822,7 @@ describe('what the upload declares stays true of the code (#2568)', () => {
   // categories the app declares: file timestamps, UserDefaults, system boot time, disk space. The face cache keeps
   // "when it was last used" in the file NAME for exactly this reason (MomoPushPresentationStore.swift).
   //
-  // The files the extension compiles: its own, the kit, and the one store file it shares with the app's pod.
+  // The files the extension compiles: its own, the kit, and the two files it shares with the app's pods.
   // `swiftCode` drops comments and string text, so the reasoning that names these APIs does not trip the guard.
   it('keeps the notification extension clear of required-reason APIs: no file timestamps, no UserDefaults, no boot time, no disk space', () => {
     const EXTENSION_FILES = [
@@ -830,6 +830,7 @@ describe('what the upload declares stays true of the code (#2568)', () => {
       'ios/MomoPushKit/PushNotification.swift',
       'ios/MomoPushKit/PushCommunication.swift',
       'modules/momo-push-native/ios/MomoPushPresentationStore.swift',
+      'modules/momo-answer-store-native/ios/MomoFormerAnswers.swift',
     ].map(file => join(APP_ROOT, file));
     const REQUIRED_REASON_APIS: [string, RegExp][] = [
       [

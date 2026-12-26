@@ -33,6 +33,9 @@ export interface NonSecretStore {
   /** MMKV v4's name. v3 called this `delete`; the rename is not cosmetic here,
    *  because a v3-shaped interface silently fails to match the v4 object. */
   remove(key: string): boolean;
+  /** 아래 둘은 파일을 새로 쓰는 `rewriteNonSecretStore` 만 쓴다. */
+  trim?(): void;
+  readonly byteSize?: number;
 }
 
 /**
@@ -320,6 +323,27 @@ export function nonSecretStore(): NonSecretStore {
  */
 export function forgetExpressionShelf(): void {
   nonSecretStore().remove(NON_SECRET_KEYS.expressionShelf);
+}
+
+/** MMKV 파일의 가장 작은 크기(iOS 의 한 장). */
+const FIRST_PAGE = 16 * 1024;
+
+/**
+ * 파일을 지금 남은 값만으로 새로 쓴다: 지운 값은 파일에도 없어야 한다(#4253). 세션이 끝나 지울 것을 다 지운 뒤, 다음 사람이 들어온
+ * 뒤(`session/useSession.tsx`), 기억한 이메일이 바뀐 뒤(`rememberedLogin.ts`)에 부른다. MMKV 는 자리가 모자랄 때 파일을 늘리며 남은 값을 앞으로
+ * 모으므로, 들어가지 않는 빈칸을 적어 모으게 하고 그 빈칸으로 뒤를 덮는다. 남은 값은 한 번도 지우지 않는다: 늘릴 자리가 없으면 아무것도 바뀌지 않고, 다음에 부를 때 다시 한다. 던지지 않는다.
+ */
+export function rewriteNonSecretStore(): void {
+  try {
+    const store = nonSecretStore();
+    if (!store.trim) return;
+    store.trim();
+    store.set('blank', ' '.repeat(FIRST_PAGE + (store.byteSize ?? 0)));
+    store.remove('blank');
+    store.trim();
+  } catch {
+    // 위의 까닭으로 남은 값은 그대로다.
+  }
 }
 
 /** Test seam: swap the store, or pass null to fall back to the real MMKV. */

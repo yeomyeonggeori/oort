@@ -38,8 +38,9 @@ import {
   destroyExpressionDisks,
   forgetExpressionDisk,
 } from '../features/expressions/disk/signOut';
+import {forgetServerAnswers} from '../storage/answerStore';
 import {forgetKnownServers} from '../storage/knownServer';
-import {forgetExpressionShelf} from '../storage/kv';
+import {forgetExpressionShelf, rewriteNonSecretStore} from '../storage/kv';
 import {forgetMeasuredSizes} from '../storage/measureMemory';
 import {forgetAttachmentContent} from '../features/attachments/content';
 import {revokeDevice} from '../push/devices';
@@ -238,6 +239,8 @@ export function useAuthGate(): AuthGateState {
       forgetExpressionShelf();
       forgetKnownServers();
       forgetMeasuredSizes();
+      // 서버가 두어도 된다고 한 그림도 그 팀의 것이다(#4253).
+      forgetServerAnswers();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
       forgetAttachmentContent();
       // Live Activity 표시·불투명 키·대기 탭은 세션 경계에서 즉시 정리한다(#7524, LA-P2 AC2·AC4).
@@ -245,6 +248,13 @@ export function useAuthGate(): AuthGateState {
       clearLiveActivityOnSessionEnd();
     }
   }, [leftSession]);
+
+  // 로그아웃 · 내려간 세션 트리 · 위의 줄들이 지울 것을 다 지운 뒤다(#4253). 거절된 복원은 만료를 먼저 알리고 그 **뒤에** 세션을 지우므로, 멤버가
+  // 없어진 때에도 한 번 더 한다.
+  const noMember = member === null;
+  useEffect(() => {
+    if (leftSession) rewriteNonSecretStore();
+  }, [leftSession, noMember]);
 
   return useMemo(() => ({gate, retry: retryRestore}), [gate, retryRestore]);
 }
@@ -292,6 +302,8 @@ export function SessionProvider({
       // 같은 폰에 들어온 다음 사람은 게스트일 수 있다: 「내 업무」 칸과 홈의 모습도 새로 배운다(#8126).
       forgetKnownServers();
       forgetMeasuredSizes();
+      // 서버가 두어도 된다고 한 그림도 그 팀의 것이다(#4253).
+      forgetServerAnswers();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
       forgetAttachmentContent();
       // 알림 확장에게 건넨 얼굴·채널 이름과, 시스템에 기부한 커뮤니케이션 기록도 같은 경계에서 지운다(#4316).
@@ -310,6 +322,8 @@ export function SessionProvider({
   useEffect(() => {
     openFailedSendsForSession(memberId);
     keepOnlyDraftsOf(memberId);
+    // 만료된 사람의 것은 여기서야 지워진다: 다음 사람의 세션 동안 파일에 남지 않게 한다(#4253).
+    rewriteNonSecretStore();
   }, [memberId]);
 
   // 보내기 줄은 세션에 하나다(#6805). 세션이 서면 이 기기에 남은 이 사람의 글을 줄에 되살린다(처음 보낸 때로부터 5분 안이면 이어 보내고, 넘었으면
@@ -386,6 +400,8 @@ export function SessionProvider({
     // 잰 사진 크기·링크 카드 높이(`storage/measureMemory.ts`)와 기기에 남긴 표현 보관함도 지운다(#5473): 서버가 만든 id → 숫자·표현 이름이라 비밀은 아니지만,
     // 로그아웃은 「이 기기에서 내 흔적을 지운다」이고 두 지도는 계정 구분이 없다.
     forgetMeasuredSizes();
+    // 서버가 두어도 된다고 한 그림도 그 팀의 것이다(#4253).
+    forgetServerAnswers();
     // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
     forgetAttachmentContent();
     forgetExpressionShelf();
