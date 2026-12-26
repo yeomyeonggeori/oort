@@ -39,8 +39,10 @@ interface SpotProps {
   live: boolean;
 }
 
-export function ComettoSpot({turn, face = null, room, onOver, ...work}: SpotProps & {
+export function ComettoSpot({turn, was = turn, face = null, room, onOver, ...work}: SpotProps & {
   turn: ComettoTurn | null;
+  /** 이 자리가 새로 서기 전에 하던 턴. 서는 순간 이미 끝나 있어도 마지막 모습을 한다. */
+  was?: ComettoTurn | null;
   /** 일하지 않을 때와, 그림이 풀리기 전의 얼굴. */
   face?: React.ReactElement | null;
   /** 줄에서 차지하는 한 변. 그림은 그 가운데에 넘쳐 선다. */
@@ -48,7 +50,7 @@ export function ComettoSpot({turn, face = null, room, onOver, ...work}: SpotProp
   /** 마지막 모습까지 마쳤다. */
   onOver?: () => void;
 }): React.JSX.Element | null {
-  const [before, keep] = useState<{turn: ComettoTurn | null; end?: string}>({turn});
+  const [before, keep] = useState<{turn: ComettoTurn | null; end?: string}>({turn: was});
   const kept = before.turn === turn ? before : {turn, end: turn === null ? endedRunResult(before.turn?.runId) : undefined};
   if (kept !== before) keep(kept);
   const on = turn !== null || kept.end !== undefined;

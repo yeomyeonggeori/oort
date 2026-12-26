@@ -350,6 +350,7 @@ import type {TriggerChip} from '@momo/core/features/agents/triggerChip';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {RequestStatusChip} from '../agents/RequestStatusChip';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
+import type {RequestQuiet} from '../agents/workBelow';
 import {RequestBundleCard} from './RequestBundleCard';
 import {
   EXPRESSION_SET_ACTION_ID,
@@ -2846,6 +2847,8 @@ export interface MessageRowProps {
   requestCardTarget?: Message;
   requestRun?: AgentRunProgress;
   requestThinking?: boolean;
+  /** 하는 일을 맨 아래 줄이 말하는 동안 그 줄이 비켜선 모습(#8126). */
+  requestQuiet?: RequestQuiet;
   /**
    * 이 행의 접근성 요소(아래 `accessible` 뿌리)를 목록에 알린다 (#1892 R1 M-3).
    *
@@ -2968,6 +2971,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   requestCardTarget,
   requestRun,
   requestThinking,
+  requestQuiet,
   registerRowNode,
   standby,
   signalState,
@@ -4630,6 +4634,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             nowMs={nowMs}
             end={sideMine ? mineMax : undefined}
             requesterId={message.authorMemberId}
+            quiet={requestQuiet}
           />
         ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
@@ -5094,6 +5099,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestCardTarget: true,
   requestRun: true,
   requestThinking: true,
+  requestQuiet: true,
   registerRowNode: true,
   channelKind: true,
   channelArchived: true,
@@ -5207,6 +5213,7 @@ export function sameMessageRowProps(
     a.requestCardTarget === b.requestCardTarget &&
     a.requestRun === b.requestRun &&
     a.requestThinking === b.requestThinking &&
+    a.requestQuiet === b.requestQuiet &&
     // #1892 R1 M-3. 목록이 한 함수를 모든 행에 나눠 주므로 동일성으로 충분하다.
     // 빠지면 필이 켜진 표면으로 옮겨 온 행이 노드를 알리지 않아 초점이 그 행에
     // 가지 못한다.
@@ -5450,9 +5457,12 @@ export function rowAccessibilityLabel({
 export function WorkingRow({
   memberId,
   directory,
+  body,
 }: {
   memberId: string;
   directory: Directory;
+  /** 에이전트와 1:1의 줄이 스스로 하는 말(#8126). 이름표와 누르는 일은 감싼 `TalkWorkingRow` 가 든다. */
+  body?: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -5468,11 +5478,11 @@ export function WorkingRow({
   return (
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
-      accessible
+      accessible={body === undefined}
       accessibilityLabel={formatMessage('chat.working.spoken', {
         name:parts.name})}
       style={[styles.row, styles.rowStartsGroup]}
-      testID={`working-row-${memberId}`}>
+      testID={body === undefined ? `working-row-${memberId}` : undefined}>
       <View style={[styles.rowInner, styles.rowAvatarReserve]}>
         <View style={styles.rowAvatar}>
           <Avatar directory={directory} memberId={memberId} size={CONV.avatar} ground="muted" />
@@ -5496,7 +5506,7 @@ export function WorkingRow({
         </View>
         {/* 코어의 낱말 그대로다. 「작업 중」은 열린 턴 하나를 뜻하고, 승인 대기는
             애초에 이 행을 얻지 못한다(`turnPlaceholderKey`). */}
-        <Text style={styles.workingBody}>{formatMessage('chat.working.body')}</Text>
+        {body ?? <Text style={styles.workingBody}>{formatMessage('chat.working.body')}</Text>}
       </View>
     </View>
   );

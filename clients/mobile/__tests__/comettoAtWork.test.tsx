@@ -7,13 +7,14 @@ import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-na
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import {AppState, ScrollView, Text, View, type AppStateStatus} from 'react-native';
+import {AppState, ScrollView, StyleSheet, Text, View, type AppStateStatus} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {ComettoSprite} from '../src/design/brand/ComettoSprite';
 import {usePullRefresh} from '../src/design/refresh';
+import {COMETTO_WORK} from '../src/design/tokens';
 import {useComettoFloor} from '../src/features/agents/comettoFloor';
 import {ComettoSpot, wearsCometto, type ComettoTurn} from '../src/features/agents/ComettoSpot';
 import {observeAgentProgress, resetEndedRuns} from '../src/features/agents/endedRuns';
@@ -292,18 +293,30 @@ describe('대화의 하는 일 줄', () => {
 
   it('하는 일을 한마디 적고, 화면 읽기에는 한 문장이다. 모르면 「작업 중…」', async () => {
     await act(async () => markAgentWorking(signal()));
-    render(<ComettoWorkingRow channelId="dm" memberId="cometto" name="코메토" />);
+    render(<ComettoWorkingRow channelId="dm" memberId="cometto" name="코메토" nowMs={Date.now()} />);
     expect(screen.getByTestId('cometto-doing').props.children).toBe('사진 고르는 중');
     expect(screen.getByTestId('working-row-cometto').props.accessibilityLabel).toBe('코메토가 하고 있어요: 사진 고르는 중');
     await act(async () => markAgentWorking(signal({headlines: []})));
     expect(screen.getByTestId('cometto-doing').props.children).toBe('작업 중…');
+    await act(async () => markAgentWorking(signal({headlines: [], server: {...HANDED.server!, latestStage: '표지 고르는 중'}})));
+    expect(screen.getByTestId('cometto-doing').props.children).toBe('표지 고르는 중');
+    // 채널의 줄은 눌리지 않는다. 기록은 부른 글에서 연다.
+    expect(screen.getByTestId('working-row-cometto').props.accessibilityRole).toBeUndefined();
   });
 
-  /** 대화 화면이 하는 것 그대로: 신호에서 자리표시를 만들고, 마지막 모습까지 남긴다. */
-  const Talk = () => {
+  it('소식이 끊긴 일은 얼마나 조용한지를 그 자리에 적는다 (#8126)', async () => {
+    const quiet = {phase: 'running', leaseState: 'stale', queuedAtMs: 0, lastEventAtMs: Date.now() - 4 * 60_000} as const;
+    await act(async () => markAgentWorking(signal({server: quiet})));
+    render(<ComettoWorkingRow channelId="dm" memberId="cometto" name="코메토" nowMs={Date.now()} onOpen={() => {}} />);
+    expect(screen.getByTestId('cometto-doing').props.children).toBe('4분째 소식 없음');
+    expect(screen.getByTestId('working-row-cometto').props.accessibilityLabel).toBe('코메토 · 4분째 소식 없음');
+  });
+
+  /** 대화 화면이 하는 것 그대로: 신호에서 자리표시를 만들고, 마지막 모습까지 남긴다. `cell` 이 바뀌면 목록이 줄을 새로 세운 것이다. */
+  const Talk = ({cell = 0}: {cell?: number}) => {
     const turns = agentTurnsInChannel(useAgentWorkingSignals(), 'dm', Date.now());
     const key = useComettoFinale('dm', turnPlaceholderKey(turns), turns, directory);
-    return <View>{parseTurnPlaceholderKey(key).map(({memberId}) => <ComettoWorkingRow key={memberId} channelId="dm" memberId={memberId} name="코메토" />)}</View>;
+    return <View>{parseTurnPlaceholderKey(key).map(({memberId}) => <ComettoWorkingRow key={`${memberId}-${cell}`} channelId="dm" memberId={memberId} name="코메토" nowMs={Date.now()} />)}</View>;
   };
   const directory = makeDirectory([cometto]);
 
@@ -318,6 +331,74 @@ describe('대화의 하는 일 줄', () => {
     expect(seen.map(({move}) => move).filter(move => move !== 'tap')).toEqual(['excited', '얼굴']);
     expect(screen.queryByTestId('working-row-cometto', {includeHiddenElements: true})).toBeNull();
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('답과 끝이 한꺼번에 와서 목록이 줄을 새로 세워도, 말은 지고 한 번 신난 뒤 걷힌다 (#8126)', async () => {
+    await act(async () => markAgentWorking(signal()));
+    const view = render(<Talk />);
+    await watch(300);
+    standing = new Set();
+    await act(async () => {
+      observeAgentProgress({type: 'agent.status', v: 1, ts: 0, payload: {run_id: 'run', channel_id: 'dm', run_status: 'succeeded', phase: 'done'}} as never);
+      clearAgentWorking('dm', 'cometto');
+      view.rerender(<Talk cell={1} />);
+    });
+    expect(screen.queryByTestId('cometto-doing', {includeHiddenElements: true})).toBeNull();
+    expect((await watch(COMETTO_LAP_MS.excited + 600)).map(({move}) => move)).toEqual(['excited', '얼굴']);
+    expect(screen.queryByTestId('working-row-cometto', {includeHiddenElements: true})).toBeNull();
+  });
+
+  /** 걷히는 동안 줄이 지나간 높이들. 접히지 않은 줄에는 높이가 없다. */
+  const heights = async (ms: number) => {
+    const seen: number[] = [];
+    for (let left = ms; left > 0; left -= 20) {
+      await decode();
+      const line = (screen.toJSON() as {children: {props: {style?: object}}[] | null}).children?.[0];
+      const tall = (StyleSheet.flatten(line?.props.style) as {height?: number} | undefined)?.height;
+      if (tall !== undefined && tall !== seen[seen.length - 1]) seen.push(tall);
+      await pass(20);
+    }
+    return seen;
+  };
+  const finish = async () => {
+    await end('succeeded');
+    await act(async () => clearAgentWorking('dm', 'cometto'));
+  };
+
+  it('줄은 접히며 걷히고(읽던 글이 한 번에 내려오지 않는다), 「동작 줄이기」면 바로 걷힌다 (#8126)', async () => {
+    await act(async () => markAgentWorking(signal()));
+    const view = render(<Talk />);
+    await watch(300);
+    await finish();
+    const seen = await heights(COMETTO_LAP_MS.excited + 1_000);
+    expect(seen.length).toBeGreaterThan(5);
+    expect(seen).toEqual([...seen].sort((a, b) => b - a));
+    expect(seen[0]).toBeLessThanOrEqual(COMETTO_WORK.top + COMETTO_WORK.talk + COMETTO_WORK.bottom);
+    expect(seen[seen.length - 1]).toBeLessThan(2);
+    expect(screen.queryByTestId('working-row-cometto', {includeHiddenElements: true})).toBeNull();
+    view.unmount();
+
+    release();
+    release = await pinReduceMotion(true);
+    resetEndedRuns();
+    await act(async () => markAgentWorking(signal()));
+    render(<Talk />);
+    await decode();
+    await finish();
+    expect(await heights(9_000)).toEqual([]);
+    expect(screen.queryByTestId('working-row-cometto', {includeHiddenElements: true})).toBeNull();
+  });
+
+  it('1:1에서는 누르면 그 에이전트의 일을 열고, 마지막 모습은 눌리지 않는다 (#8126)', async () => {
+    const open = jest.fn();
+    await act(async () => markAgentWorking(signal()));
+    const {rerender} = render(<ComettoWorkingRow channelId="dm" memberId="cometto" name="코메토" nowMs={Date.now()} onOpen={open} />);
+    fireEvent.press(screen.getByTestId('working-row-cometto'));
+    expect(open.mock.calls).toEqual([['cometto']]);
+    await finish();
+    rerender(<ComettoWorkingRow channelId="dm" memberId="cometto" name="코메토" nowMs={Date.now()} onOpen={open} />);
+    fireEvent.press(screen.getByTestId('working-row-cometto', {includeHiddenElements: true}));
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('무엇으로 끝났는지 모르거나 취소했으면 줄이 곧바로 걷힌다', async () => {

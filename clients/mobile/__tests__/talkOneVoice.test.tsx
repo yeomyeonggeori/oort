@@ -1,0 +1,362 @@
+import type {Member} from '@momo/core/lib/api';
+import {centrifugoAgentChannelName, centrifugoChannelName} from '@momo/core/lib/realtimeEvents';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import React from 'react';
+import {AccessibilityInfo, StyleSheet} from 'react-native';
+
+import '../src/boot/polyfills';
+import '../src/boot/coreHost';
+
+import {nudgeRunProgress, resetRunProgress} from '../src/features/agents/agentRunProgressStore';
+import {resetEndedRuns} from '../src/features/agents/endedRuns';
+import {resetAgentWorking} from '../src/features/agents/workingSignal';
+import {stopSendLine} from '../src/features/conversation/sendLine';
+import AppShell from '../src/shell/AppShell';
+import {__setNonSecretStore} from '../src/storage/kv';
+import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
+import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
+
+// 에이전트와 1:1에서 일하는 동안 같은 말은 맨 아래 한 번만 선다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면). 가짜는 서버의 답과 소켓이 실어 온 것뿐이고,
+// 화면 · 신호 · 레일 · 목록은 제품의 것이다. 그래서 어느 자리가 다시 말하기 시작해도 여기서 센 수가 늘어난다.
+
+const WS = '22222222-2222-4222-8222-222222222222';
+const ME = '11111111-1111-4111-8111-111111111111';
+const COMETTO = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const HERMES = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+const TALK = '44444444-4444-4444-8444-444444444444';
+const TALK2 = '88888888-4444-4444-8444-444444444444';
+const GENERAL = '33333333-3333-4333-8333-333333333333';
+const RUN = '0199aa11-2222-7000-8000-0000000000d1';
+const NEXT_RUN = '0199aa11-2222-7000-8000-0000000000d2';
+const SELF: Member = {id: ME, workspaceId: WS, kind: 'human', displayName: '정하윤', handle: 'hayun'};
+const HIDDEN = {includeHiddenElements: true} as const;
+
+type Row = Record<string, unknown>;
+let world: {rows: Row[]; runs: Row[]; approvals: Row[]};
+
+const member = (id: string, extra: object) => ({
+  id, workspaceId: WS, kind: 'agent', status: 'active', role: 'member', displayName: id, handle: id.slice(0, 4), classification: 'team',
+  channelCount: 1, channelIds: [TALK, TALK2, GENERAL], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...extra,
+});
+const ROSTER = [
+  member(ME, {kind: 'human', role: 'owner', displayName: '정하윤', handle: 'hayun'}),
+  member(COMETTO, {displayName: '코메토', handle: 'cometto', defaultIdentity: true, asleep: false, paused: false}),
+  member(HERMES, {displayName: 'Hermes', handle: 'hermes'}),
+];
+const talkWith = (id: string, agent: string) => ({id, workspaceId: WS, kind: 'dm', muted: false, memberIds: [ME, agent]});
+const idOf = (seq: number) => `99999999-0000-4000-8000-${String(seq).padStart(12, '0')}`;
+const said = (channelId: string, seq: number, author: string, body: string, extra: object = {}): Row => ({
+  id: idOf(seq), channelId, seq, hlcTs: seq, hlcCount: 0, authorMemberId: author, type: 'text', body, state: 'sent', createdAtMs: Date.now(), ...extra,
+});
+/** 서버가 진행을 적는 일(맡긴 일). 우리 워커의 짧은 답에는 이 기록이 없다. */
+const work = (channelId: string, agent: string, extra: object = {}): Row => ({
+  id: RUN, channelId, agentMemberId: agent, triggerMessageId: idOf(1), triggerSummary: '새해 상자에 넣을 사진 골라 주세요', status: 'running', phase: 'running',
+  leaseState: 'live', stepCount: 1, latestStage: '사진 고르는 중', hasWorkItem: false, createdAtMs: Date.now(), startedAtMs: Date.now(), lastEventAtMs: Date.now(), updatedAtMs: Date.now(), ...extra,
+});
+/** 우리 워커의 줄에서 기다리는 실행. */
+const waiting = (channelId: string, agent: string, extra: object = {}): Row => ({
+  ...work(channelId, agent), id: NEXT_RUN, triggerMessageId: idOf(2), status: 'queued', phase: 'queued', leaseState: 'none', latestStage: undefined, startedAtMs: undefined, lastEventAtMs: undefined, turnsAhead: 1, ...extra,
+});
+
+const json = (status: number, body: unknown) => ({status, ok: status < 300, text: async () => JSON.stringify(body)}) as unknown as Response;
+function serve(url: string): Response {
+  if (url.includes('/agent-runs/progress')) return json(200, {runs: world.runs.filter(run => url.includes(String(run.channelId)))});
+  if (/\/agent-runs\/[^/]+\/events/.test(url)) return json(200, {runId: RUN, events: [{ordinal: 1, kind: 'stage', stage: '사진 고르는 중', createdAtMs: Date.now()}]});
+  if (url.includes('/liveness') || url.includes('/agent-dm-delivery') || url.includes('/projects')) return json(404, {error: {code: 'not_found', message: 'not found'}});
+  if (url.includes('/messages')) return json(200, {messages: world.rows.filter(row => url.includes(String(row.channelId)))});
+  if (url.includes('/roster')) return json(200, {members: ROSTER});
+  if (url.includes('/read-state')) return json(200, {read_states: []});
+  if (url.includes('/approvals')) return json(200, {approvals: world.approvals});
+  if (/\/channels(\?|$)/.test(url)) return json(200, {channels: [{id: GENERAL, workspaceId: WS, kind: 'public', name: '새해 상자', muted: false}, talkWith(TALK, COMETTO), talkWith(TALK2, HERMES)]});
+  return json(200, {});
+}
+
+interface FakeSub {
+  __emit: (event: string, frame: unknown) => void;
+  __subscribed: () => void;
+}
+const sockets = jest.requireMock('centrifuge') as {
+  __clients: {getSubscription: (name: string) => FakeSub | null; connect: () => void; disconnect: () => void}[];
+  __reset: () => void;
+};
+const socket = () => sockets.__clients[sockets.__clients.length - 1]!;
+const pass = async (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+/** 에이전트의 국면이 실시간으로 온다. */
+const frame = async (channelId: string, agent: string, status: string, runId = RUN) => {
+  await act(async () => {
+    socket().getSubscription(centrifugoAgentChannelName(WS, channelId, agent))?.__emit('publication', {
+      data: {type: 'agent.status', v: 1, ts: Date.now(), payload: {run_id: runId, agent_member_id: agent, channel_id: channelId, run_status: status, phase: status === 'running' ? 'thinking' : status}},
+    });
+  });
+};
+/** 새 글이 서버에 서고 실시간으로 온다. */
+const arrive = async (row: Row) => {
+  world.rows.push(row);
+  await act(async () => {
+    socket().getSubscription(centrifugoChannelName(WS, String(row.channelId)))?.__emit('publication', {
+      data: {
+        type: 'message.new', v: 1, ts: Date.now(), seq: row.seq,
+        payload: {id: row.id, channel_id: row.channelId, seq: row.seq, type: row.type, body: row.body, props: row.props, author_member_id: row.authorMemberId, hlc_ts: row.seq, hlc_count: 0, created_at_ms: row.createdAtMs},
+      },
+    });
+  });
+};
+/** 서버의 기록이 바뀌고 앱이 다시 읽는다. */
+const read = async (runs: Row[]) => {
+  world.runs = runs;
+  await act(async () => runs.forEach(run => nudgeRunProgress(String(run.channelId))));
+  await pass(400);
+};
+const answer = (channelId: string, agent: string, seq: number) =>
+  arrive(said(channelId, seq, agent, '열두 장 골랐어요', {props: {source: 'agent_worker.final_text.v0', run_id: RUN}}));
+
+let client: QueryClient;
+async function openTalk(channelId: string, kind: 'dm' | 'channel' = 'dm'): Promise<void> {
+  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
+  render(<QueryClientProvider client={client}><AppShell member={SELF} /></QueryClientProvider>);
+  fireEvent.press(await screen.findByTestId(`sidebar-row-${kind}:${channelId}`));
+  await screen.findByTestId('conversation-pane');
+  await screen.findByText('새해 상자에 넣을 사진 골라 주세요');
+  await waitFor(() => expect(socket().getSubscription(centrifugoChannelName(WS, channelId))).toBeTruthy());
+  await act(async () => socket().getSubscription(centrifugoChannelName(WS, channelId))!.__subscribed());
+}
+
+/** 대화 화면에 서 있는 「하고 있다」는 말들. */
+const busyWords = () =>
+  within(screen.getByTestId('conversation-pane')).queryAllByText(/작업 중|생각 중|실행 중|답하는 중|사진 고르는 중/).map(node => [node.props.children].flat(3).join(''));
+/** 부른 글마다의 칸: 자리를 지키거나, 접히는 중이거나, 접혔거나. */
+const slots = () =>
+  screen.queryAllByTestId('request-thinking-slot', HIDDEN).map(slot => {
+    const {minHeight, height} = (StyleSheet.flatten(slot.props.style) ?? {}) as {minHeight?: number; height?: unknown};
+    return minHeight !== undefined ? 'open' : height !== undefined ? 'folding' : 'folded';
+  });
+const row = (agent: string) => screen.queryByTestId(`working-row-${agent}`);
+
+jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
+beforeEach(() => {
+  installAppClock();
+  sockets.__reset();
+  resetAgentWorking();
+  resetEndedRuns();
+  resetRunProgress();
+  const kept = new Map<string, string>();
+  __setNonSecretStore({getString: key => kept.get(key), set: (key, value) => void kept.set(key, String(value)), remove: key => kept.delete(key)});
+  __resetSessionStore();
+  __resetServerBaseCache();
+  setServerBase('https://api.example.com');
+  sessionPort.applyLogin({accessToken: 'test-access', refreshToken: 'test-refresh', member: SELF, realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket'});
+  world = {rows: [said(TALK, 1, ME, '새해 상자에 넣을 사진 골라 주세요'), {...said(TALK2, 1, ME, '새해 상자에 넣을 사진 골라 주세요')}], runs: [], approvals: []};
+  globalThis.fetch = jest.fn(async (url: string) => serve(String(url))) as unknown as typeof fetch;
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+  resetAgentWorking();
+  stopSendLine();
+  __setNonSecretStore(null);
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+const AGENTS = [
+  ['코메토', COMETTO, TALK, 'cometto-doing', '코메토가 하고 있어요: 사진 고르는 중'],
+  ['Hermes', HERMES, TALK2, 'talk-doing', 'Hermes가 하고 있어요: 사진 고르는 중'],
+] as const;
+
+describe('일하는 동안 말은 맨 아래 하나다', () => {
+  it.each(AGENTS)('맡긴 일 — %s: 칩도 글 아래 줄도 레일도 비켜서고, 줄을 누르면 작업 기록이 열린다', async (name, agent, talk, doing, label) => {
+    world.runs = [work(talk, agent)];
+    await openTalk(talk);
+    await frame(talk, agent, 'running');
+    await pass(400);
+    expect(screen.getByTestId(doing)).toHaveTextContent('사진 고르는 중');
+    // 두 줄로 접혀도 낱말 가운데서 끊지 않는다.
+    expect(screen.getByTestId(doing).props.lineBreakStrategyIOS).toBe('hangul-word');
+    expect(busyWords()).toEqual(['사진 고르는 중']);
+    // 칸까지 접혔다: 글과 줄 사이에 빈 자리가 남지 않는다.
+    expect(slots()).toEqual(['folded']);
+    expect(row(agent)!.props).toMatchObject({accessibilityRole: 'button', accessibilityLabel: label});
+    expect(row(agent)!.props.accessibilityHint).toBe(`${name} 작업 기록 열기`);
+    fireEvent.press(row(agent)!);
+    expect(await screen.findByTestId('run-ledger-sheet')).toBeTruthy();
+  });
+
+  it.each(AGENTS)('짧은 답 — %s: 기록이 없는 일도 한 줄이고, 줄을 누르면 그만하기가 있는 시트가 열린다', async (_name, agent, talk, doing) => {
+    await openTalk(talk);
+    await frame(talk, agent, 'running');
+    await pass(400);
+    expect(busyWords()).toEqual([screen.getByTestId(doing).props.children]);
+    expect(slots()).toEqual(['folded']);
+    expect(row(agent)!.props.accessibilityHint).toBe('일하는 에이전트 보기');
+    fireEvent.press(row(agent)!);
+    expect(await screen.findByTestId('composer-working-sheet')).toBeTruthy();
+    expect(screen.getByTestId(`turn-stop-${agent}-arm`)).toBeTruthy();
+    await frame(talk, agent, 'succeeded');
+    // 짧은 답이 끝나도 접힌 칸이 도로 열리지 않는다.
+    await answer(talk, agent, 2);
+    await pass(400);
+    expect(slots()).toEqual(['folded']);
+  });
+
+  it('들어올 때 이미 일하고 있었어도 한 줄이다', async () => {
+    client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
+    render(<QueryClientProvider client={client}><AppShell member={SELF} /></QueryClientProvider>);
+    await waitFor(() => expect(socket().getSubscription(centrifugoAgentChannelName(WS, TALK, COMETTO))).toBeTruthy());
+    await frame(TALK, COMETTO, 'running');
+    fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${TALK}`));
+    await screen.findByText('새해 상자에 넣을 사진 골라 주세요');
+    await pass(400);
+    expect(busyWords()).toEqual(['작업 중…']);
+    expect(slots()).toEqual(['folded']);
+  });
+
+  it('보내는 중인 글의 칸도 일이 시작되면 접힌다', async () => {
+    await openTalk(TALK);
+    let confirm = () => {};
+    const held = new Promise<void>(resolve => { confirm = resolve; });
+    const answers = globalThis.fetch as jest.Mock;
+    const real = answers.getMockImplementation()!;
+    answers.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST' || !String(url).includes('/messages')) return real(url, init);
+      await held;
+      return json(200, said(TALK, 2, ME, '표지도 골라 주세요'));
+    });
+    fireEvent.changeText(screen.getByTestId('composer-input'), '표지도 골라 주세요');
+    fireEvent.press(screen.getByTestId('composer-send'));
+    await pass(50);
+    expect(slots()).toEqual(['open', 'open']);
+    await frame(TALK, COMETTO, 'running');
+    expect(slots()).toEqual(['folded', 'folded']);
+    await act(async () => confirm());
+    await pass(400);
+  });
+
+  it('소식이 끊긴 일은 줄이 얼마나 조용한지를 말하고 점이 멎는다', async () => {
+    world.runs = [work(TALK2, HERMES)];
+    await openTalk(TALK2);
+    await frame(TALK2, HERMES, 'running');
+    await read([work(TALK2, HERMES)]);
+    const dots = () => within(row(HERMES)!).queryByTestId('responding-dots', HIDDEN);
+    expect(dots()).toBeTruthy();
+    await read([work(TALK2, HERMES, {leaseState: 'stale', lastEventAtMs: Date.now() - 4.5 * 60_000})]);
+    expect(screen.getByTestId('talk-doing')).toHaveTextContent('4분째 소식 없음');
+    expect(row(HERMES)!.props.accessibilityLabel).toBe('Hermes · 4분째 소식 없음');
+    expect(dots()).toBeNull();
+  });
+
+  it('줄이 서 있지 않으면 비켜서지 않는다: 연결이 끊기면 글 곁과 아래가 도로 말하고, 다시 붙으면 한 줄이다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(400);
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
+    await act(async () => socket().disconnect());
+    expect(row(COMETTO)).toBeNull();
+    expect(busyWords()).toEqual(['작업 중', '코메토 · 생각 중 · 사진 고르는 중']);
+    await act(async () => socket().connect());
+    await pass(400);
+    expect(busyWords()).toEqual(['사진 고르는 중']);
+    // 국면은 그대로다: 끊겼다 붙었다고 같은 말을 또 읽지 않는다.
+    expect(heard.mock.calls).toEqual([]);
+  });
+});
+
+describe('그대로 말하는 것', () => {
+  it('앞에 남은 일은 부른 글 아래에 서고, 제 차례가 되면 접힌다', async () => {
+    world.rows.push(said(TALK, 2, ME, '표지도 골라 주세요'));
+    world.runs = [waiting(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await frame(TALK, COMETTO, 'queued', NEXT_RUN);
+    await pass(400);
+    expect(screen.getByTestId('request-waiting-line').props.accessibilityLabel).toBe('코메토 · 앞에 1건');
+    // 앞의 일은 줄이 말하고 뒤의 일은 제 칸이 말한다.
+    expect(slots()).toEqual(['folded', 'open']);
+    world.runs = [];
+    await frame(TALK, COMETTO, 'succeeded');
+    await frame(TALK, COMETTO, 'running', NEXT_RUN);
+    await pass(400);
+    expect(screen.queryByTestId('request-waiting-line', HIDDEN)).toBeNull();
+    expect(slots()).toEqual(['folded', 'folded']);
+    expect(busyWords()).toEqual(['작업 중…']);
+  });
+
+  it('승인을 기다리는 동안에는 줄이 없고 글 아래가 말한다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    world.approvals = [{
+      id: '55555555-5555-4555-8555-555555555555', workspace_id: WS, run_id: RUN, channel_id: TALK, requested_by: COMETTO, action_type: 'tool_call', status: 'pending',
+      expires_at_ms: Date.now() + 600_000, created_at_ms: Date.now(), payload: {},
+    }];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(100);
+    // 기록은 아직 일하는 중이라 말하지만 카드가 사람을 기다린다: 칸은 열려 있고 틀린 낱말은 적지 않는다.
+    expect(row(COMETTO)).toBeNull();
+    expect(busyWords()).toEqual([]);
+    expect(slots()).toEqual(['open']);
+    world.runs = [work(TALK, COMETTO, {status: 'awaiting_approval', phase: 'awaiting_approval'})];
+    await act(async () => void (await client.refetchQueries()));
+    await pass(31_000);
+    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
+  });
+});
+
+describe('채널', () => {
+  it('부른 글 곁의 칩은 그대로이고, 맨 아래 줄은 눌리지 않는다', async () => {
+    world.rows.push(said(GENERAL, 1, ME, '새해 상자에 넣을 사진 골라 주세요'));
+    world.runs = [work(GENERAL, HERMES)];
+    await openTalk(GENERAL, 'channel');
+    await frame(GENERAL, HERMES, 'running');
+    await pass(400);
+    expect(screen.getByTestId('request-status-chip')).toHaveTextContent('작업 중');
+    expect(row(HERMES)!.props.accessibilityRole).toBeUndefined();
+    expect(screen.queryByTestId('talk-doing')).toBeNull();
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/Hermes · 작업 중/);
+  });
+});
+
+describe('끝나는 순간', () => {
+  it.each(AGENTS)('%s: 칸은 답과 함께 열리고, 끝난 뒤의 한 줄이 그 칸에 선다', async (name, agent, talk) => {
+    world.runs = [work(talk, agent)];
+    await openTalk(talk);
+    await frame(talk, agent, 'running');
+    await pass(400);
+    await answer(talk, agent, 2);
+    // 끝났다는 기록이 오기 전이다: 칸은 이미 열려 있고 아직 아무 말도 하지 않는다.
+    expect(slots()).toEqual(['open']);
+    expect(screen.queryByTestId('request-thinking-line')).toBeNull();
+    // 마지막 모습이 있는 코메토만 남고, 다른 에이전트의 줄은 답과 함께 걷힌다.
+    expect(row(agent) === null).toBe(agent === HERMES);
+    const now = Date.now();
+    world.runs = [work(talk, agent, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', startedAtMs: now - 20_000, finishedAtMs: now})];
+    await frame(talk, agent, 'succeeded');
+    await pass(300);
+    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent(/ · 1분 미만 · 단계 1 · 에이전트 보고$/);
+    expect(busyWords()).toEqual([]);
+  });
+
+  it('낭독은 국면마다 한 번이다: 시작은 레일이, 끝은 답 곁의 한 줄이 말한다', async () => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await openTalk(TALK);
+    heard.mockClear();
+    await frame(TALK, COMETTO, 'queued');
+    await frame(TALK, COMETTO, 'running');
+    await read([work(TALK, COMETTO)]);
+    await answer(TALK, COMETTO, 2);
+    await frame(TALK, COMETTO, 'succeeded');
+    await read([work(TALK, COMETTO, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()})]);
+    await pass(5_000);
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['코메토 에이전트가 일을 아직 가져가지 않았어요.', '코메토 에이전트가 작업 중이에요.', '코메토 · 끝']);
+  });
+
+  it('끝났다는 소식을 놓치고 다시 읽은 기록으로 알았어도 끝을 읽는다', async () => {
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await read([work(TALK, COMETTO)]);
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
+    await read([work(TALK, COMETTO, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()})]);
+    expect(heard.mock.calls).toEqual([['코메토 · 끝']]);
+  });
+});

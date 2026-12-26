@@ -4,7 +4,6 @@ import { WORK_LOG_EMPTY_HEADLINE } from "../features/agents/workLog";
 import { DM_APPROVAL_EMPTY_HEADLINE } from "../features/hostedAgents/dmApproval";
 import { HOSTED_LIST_EMPTY_HEADLINE } from "../features/hostedAgents/status";
 import { BROWSER_EMPTY_HEADLINE, DETAIL_EVIDENCE_EMPTY, DETAIL_HISTORY_EMPTY } from "../features/memory/browser";
-import { MISSED_EMPTY_COPY } from "../features/memory/presentation";
 import { ADE_DRAWER_EMPTY_HEADLINE } from "../features/work/adeControl";
 import { SESSION_LIST_EMPTY } from "../features/workbench/sessionList";
 import { catalog as enUS } from "./generated/en-US";
@@ -31,7 +30,7 @@ const FIRST_LINES: Record<string, readonly string[]> = {
   inboundWebhooks: ["section.emptyHeadline", "row.deliveriesEmpty"],
   inbox: ["detail.noMessages", "empty.replyHeadline", "empty.dmHeadline", "empty.threadServerHeadline", "empty.threadComposedHeadline", "empty.localWaitingHeadline"],
   memberList: ["empty.headline", "noMatch.headline", "newDm.emptyHeadline"],
-  memory: ["browser.empty", "browser.noMatch", "detail.evidenceEmpty", "history.empty", "missed.empty", "timeline.emptyHeadline", "topics.noSummaryHeadline"],
+  memory: ["browser.empty", "browser.noMatch", "detail.evidenceEmpty", "history.empty", "timeline.emptyHeadline", "topics.noSummaryHeadline"],
   memoryGrants: ["screen.empty"],
   // 폰의 빈 화면
   mobile: ["addMember.emptyWorkspace", "addMember.noMatch", "convSearch.emptyHeadline", "home.emptyKind", "home.emptyUnread"],
@@ -49,7 +48,7 @@ const FIRST_LINES: Record<string, readonly string[]> = {
 const IN_CODE = [
   ...([null, "queued", "claimed", "succeeded"] as const).map((phase) => runEmptyState(phase === null ? null : { phase }).headline),
   WORK_LOG_EMPTY_HEADLINE, HOSTED_LIST_EMPTY_HEADLINE, DM_APPROVAL_EMPTY_HEADLINE, BROWSER_EMPTY_HEADLINE, DETAIL_EVIDENCE_EMPTY, DETAIL_HISTORY_EMPTY, ADE_DRAWER_EMPTY_HEADLINE,
-  MISSED_EMPTY_COPY, ...Object.values(SESSION_LIST_EMPTY),
+  ...Object.values(SESSION_LIST_EMPTY),
 ];
 const KEYS = Object.entries(FIRST_LINES).flatMap(([feature, keys]) => keys.map((key) => `${feature}.${key}`));
 const CATALOGS = { "ko-KR": koKR, "en-US": enUS, "ja-JP": jaJP, "zh-Hans": zhHans, "zh-Hant": zhHant, "es-419": es419, "fr-FR": frFR };

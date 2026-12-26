@@ -11,7 +11,7 @@ import {
   digestLines,
   evidenceOf,
   MISSED_MIN_UNREAD,
-  missedCardState,
+  missedCard,
   receiptChipModel,
   receiptSheetModel,
   summaryLines,
@@ -19,11 +19,11 @@ import {
 } from '../src/features/memory/model';
 
 // =============================================================================
-// #3166 MEM-M1 폰 — 요약 카드의 다섯 상태와 「기억 n개 참고」 칩의 판정.
+// #3166 MEM-M1 폰 — 요약 카드가 서는 조건과 「기억 n개 참고」 칩의 판정.
 //
-// 화면은 이 판정이 낸 갈래를 그릴 뿐이라, 상태와 「개수만 보이는 보류」 규칙은 렌더
-// 없이 여기서 잰다. 서버가 빈 목록을 주는 이유는 여럿이다(요약 전 · 요약할 게 없음 ·
-// 권한으로 가림): 이 파일은 그 셋을 서로 다른 갈래로 가른다.
+// 화면은 이 판정이 낸 갈래를 그릴 뿐이라, 조건과 「개수만 보이는 보류」 규칙은 렌더
+// 없이 여기서 잰다. 요약이 없는 까닭은 여럿이지만(요약 전 · 요약할 게 없음 · 꺼짐 · 실패)
+// 카드는 어느 까닭에도 서지 않는다(ADR-0196 증보 2026-12-26).
 // =============================================================================
 
 const CH = 'cccccccc-1111-4111-8111-cccccccccccc';
@@ -62,86 +62,52 @@ function input(over: Partial<MissedCardInput> = {}): MissedCardInput {
     unreadCount: MISSED_MIN_UNREAD,
     eligible: true,
     headSeq: 20,
-    settingsPhase: 'ready',
+    settingsPending: false,
     settings: settings(),
-    digestsPhase: 'ready',
     page: page(),
     ...over,
   };
 }
 
-describe('놓친 대화 요약 카드 — 상태 판정', () => {
-  it('요약이 있으면 ready, 워커가 머리까지 왔으면 partial 이 아니다', () => {
-    const state = missedCardState(input());
-    expect(state).toMatchObject({kind: 'ready', partial: false});
+describe('놓친 대화 요약 카드 — 보여 줄 요약이 있을 때만 있다 (#8126)', () => {
+  it('요약이 있으면 있고, 워커가 머리까지 왔으면 partial 이 아니다', () => {
+    expect(missedCard(input())).toMatchObject({digests: [{id: 'd-1'}], partial: false});
   });
 
   it('워커가 머리보다 뒤에 있으면 요약이 있어도 partial 이다', () => {
-    const state = missedCardState(input({headSeq: 30}));
-    expect(state).toMatchObject({kind: 'ready', partial: true});
-  });
-
-  it('요약이 0건이고 워커가 머리까지 왔으면 「요약할 게 없음」이다', () => {
-    const state = missedCardState(input({page: page({digests: []})}));
-    expect(state.kind).toBe('empty');
-  });
-
-  it('요약이 0건이고 워커가 못 따라왔으면 「아직 요약 전」이다 (빈 목록을 없음으로 읽지 않는다)', () => {
-    const behind = missedCardState(
-      input({page: page({digests: [], summarizedThroughSeq: 12})}),
-    );
-    expect(behind.kind).toBe('notSummarized');
-    // 워커가 이 채널을 시작도 안 했으면 서버는 그 필드를 뺀다.
-    const notStarted = missedCardState(
-      input({page: {digests: [], afterSeq: 10}}),
-    );
-    expect(notStarted.kind).toBe('notSummarized');
-  });
-
-  it('읽는 중은 loading, 실패는 error', () => {
-    expect(
-      missedCardState(input({digestsPhase: 'loading', page: undefined})).kind,
-    ).toBe('loading');
-    expect(
-      missedCardState(input({settingsPhase: 'loading', settings: undefined}))
-        .kind,
-    ).toBe('loading');
-    expect(
-      missedCardState(input({digestsPhase: 'error', page: undefined})).kind,
-    ).toBe('error');
-  });
-
-  it('설정을 못 읽었다고 요약까지 가리지 않는다', () => {
-    const state = missedCardState(
-      input({settingsPhase: 'error', settings: undefined}),
-    );
-    expect(state.kind).toBe('ready');
+    expect(missedCard(input({headSeq: 30}))).toMatchObject({partial: true});
   });
 
   it.each([
-    ['워크스페이스 꺼짐', settings({workspace: {enabled: false, paused: false, resetEpoch: 0}}), 'workspace'],
-    ['워크스페이스 일시정지', settings({workspace: {enabled: true, paused: true, resetEpoch: 0}}), 'workspacePaused'],
-    ['채널 제외', settings({channels: [{channelId: CH, excluded: true, paused: false}]}), 'channel'],
-    ['채널 일시정지', settings({channels: [{channelId: CH, excluded: false, paused: true}]}), 'channelPaused'],
-    ['내 일시정지', settings({me: {paused: true}}), 'me'],
-  ] as const)('%s → off(%s), 요약이 와 있어도 보여 주지 않는다', (_name, s, cause) => {
-    const state = missedCardState(input({settings: s}));
-    expect(state).toEqual({kind: 'off', cause});
+    ['읽는 중 · 실패(답이 없다)', {page: undefined}],
+    ['설정을 묻는 중', {settingsPending: true, settings: undefined}],
+    ['요약할 것이 없음(워커가 머리까지 왔다)', {page: page({digests: []})}],
+    ['아직 요약 전(워커가 뒤에 있다)', {page: page({digests: [], summarizedThroughSeq: 12})}],
+    ['아직 요약 전(워커가 시작도 안 했다)', {page: {digests: [], afterSeq: 10}}],
+    ['요약이 왔지만 글이 비어 있음', {page: page({digests: [digest({body: ' \n- \n'})]})}],
+    ['워크스페이스 꺼짐', {settings: settings({workspace: {enabled: false, paused: false, resetEpoch: 0}})}],
+    ['워크스페이스 멈춤', {settings: settings({workspace: {enabled: true, paused: true, resetEpoch: 0}})}],
+    ['채널 제외', {settings: settings({channels: [{channelId: CH, excluded: true, paused: false}]})}],
+    ['채널 멈춤', {settings: settings({channels: [{channelId: CH, excluded: false, paused: true}]})}],
+    ['내 기억 멈춤', {settings: settings({me: {paused: true}})}],
+    ['안 읽은 수가 문턱 밑', {unreadCount: MISSED_MIN_UNREAD - 1}],
+    ['자격이 없는 방', {eligible: false}],
+  ] as const)('%s → 카드가 없다', (_name, over) => {
+    expect(missedCard(input(over as Partial<MissedCardInput>))).toBeNull();
+  });
+
+  it('글이 빈 넓은 요약이 글이 있는 좁은 요약을 가리지 않는다', () => {
+    const blankDay = digest({id: 'day', level: 'day', fromSeq: 1, toSeq: 30, body: ''});
+    expect(missedCard(input({page: page({digests: [blankDay, digest()]})}))?.digests.map(d => d.id)).toEqual(['d-1']);
+  });
+
+  it('설정을 못 읽었다고 요약까지 가리지 않는다', () => {
+    expect(missedCard(input({settings: undefined}))).not.toBeNull();
   });
 
   it('다른 채널의 제외는 이 채널에 걸리지 않는다', () => {
     const other = 'dddddddd-1111-4111-8111-dddddddddddd';
-    const state = missedCardState(
-      input({settings: settings({channels: [{channelId: other, excluded: true, paused: false}]})}),
-    );
-    expect(state.kind).toBe('ready');
-  });
-
-  it('안 읽은 수가 문턱 밑이거나 자격이 없는 방이면 아예 없다 (로딩도 그리지 않는다)', () => {
-    expect(
-      missedCardState(input({unreadCount: MISSED_MIN_UNREAD - 1, digestsPhase: 'loading', page: undefined})),
-    ).toEqual({kind: 'hidden'});
-    expect(missedCardState(input({eligible: false}))).toEqual({kind: 'hidden'});
+    expect(missedCard(input({settings: settings({channels: [{channelId: other, excluded: true, paused: false}]})}))).not.toBeNull();
   });
 });
 
@@ -220,10 +186,7 @@ describe('「기억 n개 참고」 칩', () => {
 describe('문장은 해요체다', () => {
   const strings = Object.entries(copy)
     .filter(([, value]) => typeof value === 'string')
-    .flatMap(([name, value]) => [[name, value as string]])
-    .concat(
-      Object.entries(copy.MISSED_OFF).map(([name, value]) => [`MISSED_OFF.${name}`, value]),
-    );
+    .flatMap(([name, value]) => [[name, value as string]]);
   const functions = [
     copy.evidenceLabel(1),
     copy.evidenceA11y(1),
@@ -242,8 +205,8 @@ describe('문장은 해요체다', () => {
   });
 
   it('문장은 실제로 해요체로 끝난다 (위 검사가 빈 목록으로 통과할 수 없다)', () => {
-    expect(copy.MISSED_LOADING).toMatch(/요\.$/);
-    expect(copy.MISSED_OFF.me).toMatch(/요\.$/);
+    expect(copy.MISSED_PARTIAL).toMatch(/요\.$/);
+    expect(copy.PROPOSAL_ACCEPTED).toMatch(/요\.$/);
     expect(strings.length).toBeGreaterThan(20);
   });
 });

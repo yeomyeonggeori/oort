@@ -874,34 +874,10 @@ export const catalog: MessageCatalog = {
       "value": "Close summary"
     }
   ],
-  "memory.missed.empty": [
-    {
-      "type": 0,
-      "value": "There isn’t enough conversation to summarize yet"
-    }
-  ],
-  "memory.missed.error": [
-    {
-      "type": 0,
-      "value": "Couldn’t load the summary."
-    }
-  ],
   "memory.missed.hideOlder": [
     {
       "type": 0,
       "value": "Hide earlier summaries"
-    }
-  ],
-  "memory.missed.loading": [
-    {
-      "type": 0,
-      "value": "Loading the summary"
-    }
-  ],
-  "memory.missed.notYet": [
-    {
-      "type": 0,
-      "value": "The summary isn’t ready yet. It will appear here when it is."
     }
   ],
   "memory.missed.showOlder": [
@@ -980,36 +956,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "While you were away"
-    }
-  ],
-  "memory.missedOff.channelExcluded": [
-    {
-      "type": 0,
-      "value": "This channel is left out of summaries."
-    }
-  ],
-  "memory.missedOff.channelPaused": [
-    {
-      "type": 0,
-      "value": "Summaries for this channel are paused."
-    }
-  ],
-  "memory.missedOff.mePaused": [
-    {
-      "type": 0,
-      "value": "You paused memory, so summaries aren’t shown."
-    }
-  ],
-  "memory.missedOff.workspaceOff": [
-    {
-      "type": 0,
-      "value": "Memory is turned off for this workspace."
-    }
-  ],
-  "memory.missedOff.workspacePaused": [
-    {
-      "type": 0,
-      "value": "Team memory is paused, so no summaries are made."
     }
   ],
   "memory.notice.absent": [

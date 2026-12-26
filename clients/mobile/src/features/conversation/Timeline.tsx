@@ -136,7 +136,9 @@ import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
 import {wearsCometto} from '../agents/ComettoSpot';
 import {useFireAt} from '../agents/railClock';
 import {ComettoWorkingRow} from './ComettoWorkingRow';
+import {TalkWorkingRow} from './TalkWorkingRow';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
+import {useRequestQuiet, type WorkBelow} from '../agents/workBelow';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 
 const noRefresh = async (): Promise<void> => {};
@@ -1053,6 +1055,8 @@ function TimelineInner({
   echoPins,
   serverOffsetMs,
   working,
+  workBelow,
+  onOpenWork,
   reactions,
   pins,
   unfurls,
@@ -1111,6 +1115,7 @@ function TimelineInner({
   headerContent,
   bottomOverlay,
   contentTopInset = 0,
+  above,
   bottomInset = 0,
   topPillInset = 0,
   metricsRef,
@@ -1169,6 +1174,10 @@ function TimelineInner({
    * 전파가 그대로 돌아온다. 그래서 호출자는 키로 memo 한다.
    */
   working?: readonly {memberId: string}[];
+  /** 에이전트와 1:1에서 하는 일을 맨 아래 줄 하나가 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
+  workBelow?: WorkBelow | null;
+  /** 그 줄을 누르면 하던 일을 연다. 없으면(채널) 줄은 눌리지 않는다. */
+  onOpenWork?: (memberId: string) => void;
   reactions?: ReactionMap;
   /**
    * 이슈 #1112 — 채널의 고정들. 행마다의 `pinned` 는 여기서 유도한다: 행이 지도를
@@ -1396,6 +1405,11 @@ function TimelineInner({
   bottomOverlay?: React.ReactNode;
   /** 떠 있는 머리의 실제 높이 + 위 안전 영역. 스크롤 안쪽 여백이라 목록은 머리 뒤로 흐른다. */
   contentTopInset?: number;
+  /**
+   * `headerContent` 가 첫 줄 **위 바깥**에 세운 것(스레드의 「안 읽은 동안」, #8126)의 높이와, 목록의 스크롤 자리를 받을 값. 글의 배치에는 끼지 않으므로
+   * 언제 서도 읽던 글이 움직이지 않고, 맨 위에서 더 당기면 `high` 만큼 내려와 보인다.
+   */
+  above?: {high: number; scrollY: Animated.Value};
   /** 화면 아래 안전 영역. 스레드 화면만 준다(`useLeadRoom`). */
   bottomInset?: number;
   /**
@@ -3468,6 +3482,7 @@ function TimelineInner({
   const channelRuns = useChannelRuns(timelineChannelId);
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const requests = useMemo(() => requestLoopIndex(messages, channelRuns), [messages, channelRuns]);
+  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns);
   // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
@@ -3480,12 +3495,15 @@ function TimelineInner({
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
       // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
-      const unsaid = requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs;
+      // 1:1에서 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126).
+      const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(
+        run => quietOf({...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot) === undefined,
+      );
       const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3500,7 +3518,7 @@ function TimelineInner({
     return byMessage;
   }, [runsByMessage, requests]);
   // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요. 한 번 줄이 선 칸도 남아요: 「앞에 n건」은 시작하는 순간 걷히므로
-  // (ADR-0245 CQ7) 칸까지 걷으면 아래 글이 그때마다 밀려요.
+  // (ADR-0245 CQ7) 칸까지 걷으면 아래 글이 그때마다 밀려요. 1:1에서만 맨 아래 줄이 이어 말하는 동안 접혀요(`quietOf`, #8126).
   const reservedRequests = useRef(new Set<string>());
 
   // 보내지 못한 글이 여럿일 때의 알약(#5222 → #6838 P-8): 실패한 글이 둘 이상이면 **마지막 실패 줄 아래에** 한 번만 선다. 알약이 줄에 붙은 것이 아니라
@@ -3523,7 +3541,10 @@ function TimelineInner({
         const worker = memberFor(directory, item.memberId);
         // 코메토는 온몸으로 앉아 일한다(#8097). 다른 에이전트는 지금 모습 그대로다.
         if (timelineChannelId !== null && worker !== null && wearsCometto(worker)) {
-          return <ComettoWorkingRow channelId={timelineChannelId} memberId={item.memberId} name={worker.displayName} />;
+          return <ComettoWorkingRow channelId={timelineChannelId} memberId={item.memberId} name={worker.displayName} nowMs={nowMs} onOpen={onOpenWork} />;
+        }
+        if (timelineChannelId !== null && onOpenWork !== undefined) {
+          return <TalkWorkingRow channelId={timelineChannelId} memberId={item.memberId} directory={directory} nowMs={nowMs} isOver={isOver} onOpen={onOpenWork} />;
         }
         return <WorkingRow memberId={item.memberId} directory={directory} />;
       }
@@ -3568,7 +3589,7 @@ function TimelineInner({
           />
         );
         const withThoughts =
-          requestThoughts && channelKind === 'dm' ? <View>{pendingRow}<RequestThinkingLine directory={directory} nowMs={nowMs} /></View> : pendingRow;
+          requestThoughts && channelKind === 'dm' ? <View>{pendingRow}<RequestThinkingLine directory={directory} nowMs={nowMs} quiet={quietOf(undefined, item.pending)} /></View> : pendingRow;
         return resendAll !== null && onResendAll !== undefined && item.pending.clientMsgId === resendAll.anchorId ? (
           <View>
             {withThoughts}
@@ -3741,6 +3762,7 @@ function TimelineInner({
           requestCardTarget={leadingRun ? requests.cardFor(leadingRun) : undefined}
           requestRun={requests.runForCard.get(requestKey) ?? thoughtProgress.get(requestKey)}
           requestThinking={thinking}
+          requestQuiet={thinking ? quietOf(requests.runForCard.get(requestKey) ?? thoughtProgress.get(requestKey), item.message) : undefined}
           // 필이 착지한 행에 초점을 줄 때만 읽는다(R1 M-3). 필이 없는 표면에서는
           // 모을 이유가 없다.
           registerRowNode={jumpPills ? registerRowNode : undefined}
@@ -3805,6 +3827,9 @@ function TimelineInner({
       requestChips,
       requestThoughts,
       requestRootId,
+      quietOf,
+      isOver,
+      onOpenWork,
       channelKind,
       channelArchived,
       viewingThreadId,
@@ -4167,6 +4192,26 @@ function TimelineInner({
     // 목록의 `scrollToEnd` 는 안 잰 칸을 어림해 모자라게 앉는다 — 위 창 보고와 같은 네이티브 길로 간다.
     if (followingRef.current && !readerHoldsList() && scrollToNativeEnd()) armSettle();
   });
+  const aboveHigh = above?.high ?? 0;
+  const scrollY = above?.scrollY;
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (aboveHigh > 0 || geometryRef.current.offsetY >= 0) {
+      setOpened(aboveHigh);
+      return undefined;
+    }
+    // 당겨 보던 것이 걷혔다(닫기). 자리부터 닫으면 글이 한 번에 튀어 오르므로, 제자리로 활강한 뒤에 닫는다.
+    listRef.current?.scrollToOffset({offset: 0, animated: true});
+    const closing = setTimeout(() => setOpened(0), GLIDE_SETTLE_MS);
+    return () => clearTimeout(closing);
+  }, [aboveHigh, listRef]);
+  // 목록 머리 칸을 그만큼 위로 넓힌다. 흐름에서는 0 이라 글은 그대로이고, 세운 것이 제 칸 안에 든다 — 높이 0 인 칸 안의 것은 VoiceOver 가 찾지 못한다.
+  const roomAbove = useMemo(
+    () => (opened > 0 ? {inset: {top: opened}, header: {marginTop: -opened, paddingTop: opened}} : undefined),
+    [opened],
+  );
+  // 글이 짧아도 창을 채워 둔다: iOS 는 창보다 짧은 내용을 위 여백만큼 내려 앉히므로, 채워 두지 않으면 위를 여는 순간 원글이 내려간다.
+  const listStyle = useMemo(() => (scrollY === undefined ? contentStyle : [contentStyle, PULL_FILL]), [contentStyle, scrollY]);
   const lockScroll = useCallback((locked: boolean) => listRef.current?.setNativeProps?.({scrollEnabled: !locked}), [listRef]);
 
   // #4783: 연결 복구 중에는 언제든 당겨서 다시 맞춘다. 연결됐으면 이전 이력을 다 읽은 뒤에만 켠다.
@@ -4307,6 +4352,7 @@ function TimelineInner({
     () =>
       withPullScroll((event: NativeSyntheticEvent<NativeScrollEvent>) => {
         noteFlowOffset(event.nativeEvent.contentOffset.y);
+        scrollY?.setValue(event.nativeEvent.contentOffset.y);
         onScroll(event);
         onFootScroll(event);
       }, pullEnabled ? {
@@ -4318,7 +4364,7 @@ function TimelineInner({
           scrollProps.onScroll?.(event);
         },
       } : undefined),
-    [noteFlowOffset, onScroll, onFootScroll, pullEnabled, scrollProps],
+    [noteFlowOffset, onScroll, onFootScroll, pullEnabled, scrollProps, scrollY],
   );
   // A local echo counts as content: the first message in an empty channel must
   // appear the moment it is sent, not after the round trip finishes.
@@ -4435,7 +4481,8 @@ function TimelineInner({
       onScrollToIndexFailed={onScrollToIndexFailed}
       // See `CONTENT_ALIGNMENT`: a conversation shorter than the screen packs to
       // the bottom, because the keyboard lifts this list's top edge out of sight.
-      contentContainerStyle={contentStyle}
+      contentContainerStyle={listStyle}
+      contentInset={roomAbove?.inset}
       // 진입이 앉기 전의 목록은 그리지 않는다(진입 베일, 위 `entryVeiled`).
       style={
         leadRoom > 0
@@ -4491,6 +4538,7 @@ function TimelineInner({
       onStartReached={reachedStart || !olderReady ? undefined : onStartReached}
       onStartReachedThreshold={0.5}
       ListHeaderComponent={listHeader}
+      ListHeaderComponentStyle={roomAbove?.header}
       ListFooterComponent={listFooter}
       // ## Putting the keyboard away (goal RN-U1 결함 1)
       //
