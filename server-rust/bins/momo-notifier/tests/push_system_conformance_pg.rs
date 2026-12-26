@@ -40,6 +40,10 @@
 //! | `an_invite_notice_outlives_ten_minutes_but_not_a_day` | (#8079) apply the test's five minutes / drop the 24-hour limit |
 //! | `an_invite_notice_with_its_attempts_spent_is_parked` | (#8079) retry without the attempt limit |
 //! | `the_real_relay_speaks_a_fixed_sentence_for_both_invite_notices` | (#8079) leave a reason out of the relay's list / say 「새 알림」 / put a name in |
+//! | `a_notice_about_reports_rings_once_an_hour_and_never_into_a_pause` | (#8175) leave out one of the four questions of `claim_report_push_in_tx`, stop at the first person who cannot be reached, or put an id that means something into the envelope |
+//! | `two_notifiers_ring_once` | (#8175) drop the lock on the person |
+//! | `a_notice_about_reports_is_not_sent_after_a_day` | (#8175) drop the 24-hour limit / apply the test's five minutes |
+//! | `the_real_relay_says_only_that_there_is_a_report` | (#8175) leave the reason out of the relay's list / say 「새 알림」 / put anything else in |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1832,5 +1836,273 @@ async fn the_real_relay_speaks_a_fixed_sentence_for_both_invite_notices() {
         assert!(last.contains(sentence), "{last}");
         assert!(!last.contains(marker()), "{last}");
     }
+    std::fs::remove_file(&capture).ok();
+}
+
+// ---------------------------------------------------------------------------
+// notices about reports (#8175, ADR-0241 D7)
+// ---------------------------------------------------------------------------
+
+/// Enqueue one the way the server does.
+async fn emit_report(su: &PgPool, tenant: &Tenant, member: Uuid) {
+    let push = Uuid::new_v4();
+    emit_push_system(
+        su,
+        tenant.workspace,
+        PushSystemReason::ModerationReport,
+        member,
+        None,
+        push,
+        &momo_push::moderation_report_collapse_id(push),
+    )
+    .await
+    .expect("enqueue a notice about reports");
+}
+
+async fn seat(su: &PgPool, tenant: &Tenant, member: Uuid, role: &str) {
+    sqlx::query(&format!(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, '{role}') \
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET role = EXCLUDED.role"
+    ))
+    .bind(tenant.workspace)
+    .bind(member)
+    .execute(su)
+    .await
+    .expect("seat a member");
+}
+
+/// Why a finished row was not sent, in the order the rows were written.
+async fn held(su: &PgPool, workspace: Uuid) -> Vec<Option<String>> {
+    let rows = outbox_state(su, workspace).await;
+    rows.into_iter()
+        .map(|(status, _, note)| {
+            assert_eq!(status, "done", "{note:?}");
+            note
+        })
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn a_notice_about_reports_rings_once_an_hour_and_never_into_a_pause() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let mut people = vec![tenant.me, tenant.other];
+    for label in ["rested", "paused", "resting", "lowered"] {
+        people.push(seed_member(&su, tenant.workspace, label).await);
+    }
+    let [me, other, rested, paused, resting, lowered] = people[..] else {
+        unreachable!()
+    };
+    for (member, role) in [
+        (me, "owner"),
+        (other, "admin"),
+        (rested, "admin"),
+        (paused, "admin"),
+        (resting, "admin"),
+        (lowered, "member"),
+    ] {
+        seat(&su, &tenant, member, role).await;
+        seed_token(&su, tenant.workspace, member).await;
+        emit_report(&su, &tenant, member).await;
+    }
+    // One pause is over, one has no end, and one ends later.
+    for (member, until) in [
+        (rested, "now() - interval '1 minute'"),
+        (paused, "NULL"),
+        (resting, "now() + interval '1 hour'"),
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO notification_rule (workspace_id, member_id, dnd, dnd_until) VALUES ($1, $2, true, {until})"
+        ))
+        .bind(tenant.workspace)
+        .bind(member)
+        .execute(&su)
+        .await
+        .expect("pause notifications");
+    }
+    focus(&su, &[tenant.workspace]).await;
+    let mut config = PushConfig::for_target();
+    config.bulk_push_per_minute = 0;
+    let relay = RecordingRelay::answering(DispatchOutcome::TransientFailure("HTTP 429".into()));
+    let push = PushDrain::new(notifier, config, relay.clone());
+
+    // Nobody can be reached yet, and the first who cannot does not keep the others waiting.
+    let stats = push.drain_system_once(32).await.expect("drain");
+    assert_eq!(
+        (stats.claimed, stats.requeued, relay.sent().len()),
+        (6, 3, 3),
+        "{stats:?}"
+    );
+    // A second report, while the first notice is on its way.
+    emit_report(&su, &tenant, me).await;
+    let stats = push.drain_system_once(32).await.expect("drain");
+    assert_eq!((stats.claimed, stats.requeued), (1, 1), "{stats:?}");
+    assert_eq!(relay.sent().len(), 3, "it waits for the first");
+
+    *relay.outcome.lock().unwrap() = DispatchOutcome::Accepted {
+        apns_status: 200,
+        apns_reason: None,
+    };
+    for _ in 0..3 {
+        due(&su, tenant.workspace).await;
+        push.drain_system_once(32).await.expect("drain");
+    }
+    let sent = relay.sent().split_off(3);
+    assert_eq!(sent.len(), 3, "one for each of the three: {sent:?}");
+    let nowhere = Uuid::nil().to_string();
+    let mut collapse: Vec<&str> = sent.iter().map(|push| push.collapse_id.as_str()).collect();
+    for push in &sent {
+        assert_eq!(
+            (push.reason, push.category),
+            ("moderation_report", "momo.system")
+        );
+        for id in [&push.channel_id, &push.message_id, &push.thread_id] {
+            assert_eq!(*id, nowhere, "it leads nowhere");
+        }
+        assert!(push.collapse_id.starts_with("r:"));
+        assert!(!serde_json::to_string(push).unwrap().contains(marker()));
+    }
+    collapse.sort_unstable();
+    collapse.dedup();
+    assert_eq!(
+        collapse.len(),
+        3,
+        "nothing says that they are about one thing"
+    );
+    let hour = Some("held: one an hour".to_string());
+    let pause = Some("held: notifications are paused".to_string());
+    assert_eq!(
+        held(&su, tenant.workspace).await,
+        [
+            None,
+            None,
+            None,
+            pause.clone(),
+            pause,
+            Some("held: not an owner or administrator any more".to_string()),
+            hour.clone(),
+        ]
+    );
+
+    // Not in the same hour, and again in the next one.
+    for (age, rings) in [("50 minutes", false), ("11 minutes", true)] {
+        sqlx::query(&format!(
+            "UPDATE push_dispatch_log SET created_at = created_at - interval '{age}' WHERE workspace_id = $1"
+        ))
+        .bind(tenant.workspace)
+        .execute(&su)
+        .await
+        .expect("let time pass");
+        let before = relay.sent().len();
+        emit_report(&su, &tenant, me).await;
+        push.drain_system_once(32).await.expect("drain");
+        assert_eq!(relay.sent().len() - before, usize::from(rings), "{age}");
+        let last = held(&su, tenant.workspace).await.pop().expect("a row");
+        assert_eq!(last, hour.clone().filter(|_| !rings), "{age}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn two_notifiers_ring_once() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let tenant = seed_tenant(&su).await;
+    seat(&su, &tenant, tenant.me, "owner").await;
+    seed_token(&su, tenant.workspace, tenant.me).await;
+    let relay = RecordingRelay::accepting();
+    for round in 0..10 {
+        for _ in 0..8 {
+            emit_report(&su, &tenant, tenant.me).await;
+        }
+        focus(&su, &[tenant.workspace]).await;
+        let drains = (0..8).map(|_| {
+            let relay = relay.clone();
+            async move {
+                let push = drain(&momo_notifier_pool().await, relay);
+                push.drain_system_once(1).await.expect("drain");
+            }
+        });
+        futures::future::join_all(drains).await;
+        for _ in 0..3 {
+            due(&su, tenant.workspace).await;
+            drain(&momo_notifier_pool().await, relay.clone())
+                .drain_system_once(32)
+                .await
+                .expect("drain");
+        }
+        assert_eq!(relay.sent().len(), round + 1);
+        held(&su, tenant.workspace).await;
+        sqlx::query("UPDATE push_dispatch_log SET created_at = created_at - interval '61 minutes' WHERE workspace_id = $1")
+            .bind(tenant.workspace)
+            .execute(&su)
+            .await
+            .expect("let an hour pass");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn a_notice_about_reports_is_not_sent_after_a_day() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    for (age, goes) in [("23 hours", true), ("25 hours", false)] {
+        let tenant = seed_tenant(&su).await;
+        seat(&su, &tenant, tenant.me, "owner").await;
+        seed_token(&su, tenant.workspace, tenant.me).await;
+        emit_report(&su, &tenant, tenant.me).await;
+        sqlx::query(&format!(
+            "UPDATE outbox SET created_at = now() - interval '{age}' WHERE workspace_id = $1"
+        ))
+        .bind(tenant.workspace)
+        .execute(&su)
+        .await
+        .expect("age the row");
+        focus(&su, &[tenant.workspace]).await;
+        let relay = RecordingRelay::accepting();
+        drain(&notifier, relay.clone())
+            .drain_system_once(32)
+            .await
+            .expect("drain");
+        assert_eq!(relay.sent().len(), usize::from(goes), "{age}");
+        let note = held(&su, tenant.workspace).await.remove(0);
+        assert_eq!(
+            note.is_some_and(|note| note.starts_with("expired")),
+            !goes,
+            "{age}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn the_real_relay_says_only_that_there_is_a_report() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let notifier = momo_notifier_pool().await;
+    let (url, seed, capture) = spawn_real_relay(None).await;
+    let tenant = seed_tenant(&su).await;
+    seat(&su, &tenant, tenant.me, "owner").await;
+    seed_token(&su, tenant.workspace, tenant.me).await;
+    emit_report(&su, &tenant, tenant.me).await;
+    focus(&su, &[tenant.workspace]).await;
+    drain(&notifier, over_http(url, Some(seed)))
+        .drain_system_once(32)
+        .await
+        .expect("drain");
+    let log = log_rows(&su, tenant.workspace, tenant.me).await;
+    assert_eq!(log[0].status, Some(200), "{:?}", log[0].reason);
+    let lines = std::fs::read_to_string(&capture).expect("relay capture");
+    let last = lines.lines().last().expect("a captured push");
+    assert!(last.contains("확인할 신고가 있어요"), "{last}");
+    assert!(!last.contains(marker()), "{last}");
     std::fs::remove_file(&capture).ok();
 }

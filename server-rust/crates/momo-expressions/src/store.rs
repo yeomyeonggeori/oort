@@ -556,6 +556,8 @@ pub(crate) enum Effect<'a> {
     Edited(Uuid),
     /// Hidden by a report: this id must leave every screen at once.
     Hidden(Uuid),
+    /// Put back by the reports desk (ADR-0241 D7). It may be drawn again, so nothing goes down.
+    Restored(Uuid),
     /// Deleted: this id must leave every screen at once.
     Deleted(Uuid),
     /// The add policy changed. No picture is involved.
@@ -572,15 +574,17 @@ impl Effect<'_> {
             Effect::Created(_) => "expression.created",
             Effect::Edited(_) => "expression.edited",
             Effect::Hidden(_) => "expression.hidden",
+            Effect::Restored(_) => "expression.restored",
             Effect::Deleted(_) => "expression.deleted",
             Effect::PolicyChanged => "expression.policy_changed",
         }
     }
-    /// The detail notice's `action` word (`ChangedDetail.action`).
+    /// The detail notice's `action` word (`ChangedDetail.action`). The clients know five words, and a picture that is
+    /// back is to them one that changed: they read it again and take nothing down.
     fn notice_action(&self) -> &'static str {
         match self {
             Effect::Created(_) => "created",
-            Effect::Edited(_) => "edited",
+            Effect::Edited(_) | Effect::Restored(_) => "edited",
             Effect::Hidden(_) => "hidden",
             Effect::Deleted(_) => "deleted",
             Effect::PolicyChanged => "policy_changed",
@@ -589,7 +593,10 @@ impl Effect<'_> {
     fn ids(&self) -> Vec<Uuid> {
         match self {
             Effect::Created(ids) => ids.to_vec(),
-            Effect::Edited(id) | Effect::Hidden(id) | Effect::Deleted(id) => vec![*id],
+            Effect::Edited(id)
+            | Effect::Hidden(id)
+            | Effect::Restored(id)
+            | Effect::Deleted(id) => vec![*id],
             Effect::PolicyChanged => Vec::new(),
         }
     }
@@ -826,29 +833,116 @@ pub async fn mutate_with(
         let (old_v,member,row)=locked_expression(conn,actor,id).await?;
         if row.try_get::<Uuid,_>("created_by")?!=actor.member && !member.admin() {return Err(Error::Role);}
         let status:String=row.try_get("status")?;
-        if patch.is_some() && status!="active" {return Err(Error::NotFound);}
-        let changes=patch.is_some() || status!="deleted";
-        let (row,v)=if changes {
-            let effect=if patch.is_some(){Effect::Edited(id)}else{Effect::Deleted(id)};
-            let v=changed(conn,actor,id,None,effect).await?;
-            let next=if patch.is_some(){"active"}else{"deleted"};
+        let (row,v)=if let Some(patch)=patch {
+            if status!="active" {return Err(Error::NotFound);}
+            let v=changed(conn,actor,id,None,Effect::Edited(id)).await?;
             let meta=metadata(&row)?;
-            let display=patch.as_ref().and_then(|p|p.display_name.clone()).unwrap_or(meta.display_name);
-            let tags=patch.and_then(|p|p.tags).unwrap_or(meta.tags);
-            let row=sqlx::query("UPDATE expression SET display_name=$3,tags=$4,status=$5,version=$6,deleted_at=CASE WHEN $5='deleted' THEN clock_timestamp() ELSE deleted_at END WHERE workspace_id=$1 AND id=$2 RETURNING *")
-                .bind(actor.workspace).bind(id).bind(display).bind(json!(tags)).bind(next).bind(v).fetch_one(&mut *conn).await?;
-            if next=="deleted" {sqlx::query("DELETE FROM expression_image WHERE workspace_id=$1 AND expression_id=$2").bind(actor.workspace).bind(id).execute(&mut *conn).await?;}
+            let display=patch.display_name.unwrap_or(meta.display_name);
+            let tags=patch.tags.unwrap_or(meta.tags);
+            let row=sqlx::query("UPDATE expression SET display_name=$3,tags=$4,version=$5 WHERE workspace_id=$1 AND id=$2 RETURNING *")
+                .bind(actor.workspace).bind(id).bind(display).bind(json!(tags)).bind(v).fetch_one(&mut *conn).await?;
             (row,v)
+        }else if status!="deleted" {
+            delete_locked(conn,actor,id).await?
         }else{(row,old_v)};
         Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}))
     })).await
+}
+
+/// Delete the expression that [`locked_expression`] holds: its pictures go, its name stays taken.
+async fn delete_locked(
+    conn: &mut PgConnection,
+    actor: Actor,
+    id: Uuid,
+) -> Result<(PgRow, i64), Error> {
+    let version = changed(conn, actor, id, None, Effect::Deleted(id)).await?;
+    let row = sqlx::query(
+        "UPDATE expression SET status='deleted',version=$3,deleted_at=clock_timestamp() \
+          WHERE workspace_id=$1 AND id=$2 RETURNING *",
+    )
+    .bind(actor.workspace)
+    .bind(id)
+    .bind(version)
+    .fetch_one(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM expression_image WHERE workspace_id=$1 AND expression_id=$2")
+        .bind(actor.workspace)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    Ok((row, version))
+}
+
+/// What the reports desk does to a reported picture (ADR-0241 D7, #8175).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeskChange {
+    /// Back for everybody. The database takes it only in the transaction that writes the desk's `restore_expression`.
+    Restore,
+    Delete,
+}
+
+/// The catalogue's lock, for a change that is decided somewhere else first. A report takes the catalogue before the case,
+/// so the desk does too, and calls this before it asks about the case.
+pub async fn lock_catalog_for_desk_in_tx(
+    conn: &mut PgConnection,
+    actor: Actor,
+) -> Result<(), Error> {
+    sqlx::query("SELECT set_config('app.expression_member_id',$1,true)")
+        .bind(actor.member.to_string())
+        .execute(&mut *conn)
+        .await?;
+    catalog(conn, actor.workspace).await?;
+    Ok(())
+}
+
+/// The change itself, after `momo_db::moderation::close_case_in_tx` said yes in the same transaction. A picture that is
+/// already the way it should be stays so, without a second notice: two cases may be about the same one.
+pub async fn change_from_desk_in_tx(
+    conn: &mut PgConnection,
+    actor: Actor,
+    id: Uuid,
+    change: DeskChange,
+) -> Result<(), Error> {
+    let (_, member, row) = locked_expression(conn, actor, id).await?;
+    if !member.admin() {
+        return Err(Error::Role);
+    }
+    let status: String = row.try_get("status")?;
+    match (change, status.as_str()) {
+        (DeskChange::Restore, "hidden") => {
+            let version = changed(conn, actor, id, None, Effect::Restored(id)).await?;
+            sqlx::query(
+                "UPDATE expression SET status='active',version=$3,hidden_at=NULL \
+                  WHERE workspace_id=$1 AND id=$2",
+            )
+            .bind(actor.workspace)
+            .bind(id)
+            .bind(version)
+            .execute(&mut *conn)
+            .await?;
+        }
+        (DeskChange::Restore, "active") | (DeskChange::Delete, "deleted") => {}
+        (DeskChange::Restore, _) => return Err(Error::NotFound),
+        (DeskChange::Delete, _) => {
+            delete_locked(conn, actor, id).await?;
+        }
+    }
+    Ok(())
+}
+
+/// What a report of an expression leaves to its caller.
+pub struct Reported {
+    /// For the person who reported it.
+    pub answer: Value,
+    /// Who may see the case. For notices only, never for the answer (`momo_db::moderation::FiledReport::viewers`).
+    pub viewers: Vec<Uuid>,
 }
 
 /// Report one expression as the person who asks, inside [`transaction`] (ADR-0241 D1, #8175). `people` and `unknown` are
 /// what the caller found out about who had it made.
 ///
 /// A report still hides the picture from the whole team at once, and the answer is the one it always was. New are the
-/// case it opens and the day's limit.
+/// case it opens, who is to be told about it and the day's limit.
 pub async fn report_in_tx(
     conn: &mut PgConnection,
     actor: Actor,
@@ -857,7 +951,7 @@ pub async fn report_in_tx(
     people: &[Uuid],
     unknown: bool,
     agent_keys: bool,
-) -> Result<Value, Error> {
+) -> Result<Reported, Error> {
     report.validate()?;
     let (mut version, _, mut row) = locked_expression(conn, actor, id).await?;
     let filed = file_report_in_tx(
@@ -890,9 +984,10 @@ pub async fn report_in_tx(
         .fetch_one(&mut *conn)
         .await?;
     }
-    Ok(
-        json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}),
-    )
+    Ok(Reported {
+        answer: json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}),
+        viewers: filed.viewers,
+    })
 }
 
 pub async fn image(

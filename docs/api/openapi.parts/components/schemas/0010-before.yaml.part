@@ -8950,6 +8950,184 @@
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    ModerationOutcome:
+      type: string
+      nullable: true
+      enum: [kept, message_deleted, member_removed, message_deleted_member_removed, expression_restored, expression_deleted, null]
+      description: 'What was done to the case so far. Null while it is open. `kept` is the one end that can still be changed.'
+    ModerationCaseListResponse:
+      type: object
+      additionalProperties: false
+      required: [openCount, cases]
+      properties:
+        openCount: {type: integer, format: int64, description: 'Every open case the caller sees, on this page or not.'}
+        cases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, openedAtMs, outcome]
+            properties:
+              id: {type: string, format: uuid}
+              kind: {type: string, enum: [message, member, expression]}
+              openedAtMs: {type: integer, format: int64, description: When it was reported first.}
+              outcome: {$ref: "#/components/schemas/ModerationOutcome"}
+        nextCursor: {type: string, description: Present only when more follow.}
+    ModerationPerson:
+      type: object
+      additionalProperties: false
+      required: [memberId, name]
+      properties:
+        memberId: {type: string, format: uuid}
+        name: {type: string}
+    ModerationCaseResponse:
+      type: object
+      additionalProperties: false
+      required: [id, target, openedAtMs, outcome, nameHidden, gone, whose, reports, history]
+      properties:
+        id: {type: string, format: uuid}
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          properties:
+            kind: {type: string, enum: [message, member, expression]}
+            id: {type: string, format: uuid}
+        openedAtMs: {type: integer, format: int64}
+        outcome: {$ref: "#/components/schemas/ModerationOutcome"}
+        nameHidden:
+          type: boolean
+          description: >
+            The server does not know who asked for what was reported, so nobody is told who reported it. The same for
+            whoever asks, the reporter too.
+        gone:
+          type: boolean
+          description: The message or the expression was deleted, or the member is not in the workspace any more.
+        whose:
+          type: object
+          additionalProperties: false
+          required: [memberId, name, kind]
+          description: The author, the member, or whoever uploaded the expression.
+          properties:
+            memberId: {type: string, format: uuid}
+            name: {type: string, description: 'As it was at the first report. Of an uploader, as it is now.'}
+            kind: {type: string, enum: [human, agent]}
+        place:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          description: Of a message only, where it was written.
+          properties:
+            kind: {type: string, enum: [public, private, direct, group]}
+            channelId:
+              type: string
+              format: uuid
+              description: Only of a public channel, or when the caller sits in it. The same for `name`.
+            name: {type: string}
+        reports:
+          type: array
+          description: The first one first. A case that hides names has one.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, reason, reportedAtMs, copy, changed]
+            properties:
+              id: {type: string, format: uuid}
+              reason: {type: string, enum: [harassment, sexual, spam, violence, privacy, copyright, face, other]}
+              note: {type: string}
+              reportedAtMs: {type: integer, format: int64}
+              by:
+                allOf: [{$ref: "#/components/schemas/ModerationPerson"}]
+                description: Left out with `nameHidden`, and when it is not known any more who it was.
+              copy:
+                type: object
+                additionalProperties: false
+                required: [name, cardWords, edited, files]
+                properties:
+                  name: {type: string, description: 'Of the author, the member or the expression.'}
+                  messageType: {type: string, description: Of a message only.}
+                  body: {type: string, description: Of a message only.}
+                  cardWords:
+                    type: array
+                    items: {type: string}
+                    description: What the card of the message said, line by line. Whoever sent it wrote these.
+                  edited: {type: boolean, description: It had been edited before it was reported.}
+                  files:
+                    type: array
+                    description: None of a confidential channel, not even a count.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, mime, sizeBytes]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        mime: {type: string}
+                        sizeBytes: {type: integer, format: int64}
+                  pictureId:
+                    type: string
+                    format: uuid
+                    description: The picture of a member or an expression. Ask for it as a file of the case.
+              changed: {type: boolean, description: The message says something else by now.}
+        takeDown:
+          type: string
+          enum: [you, another, nobody]
+          description: >
+            Who can delete the message or bring the expression back. `another`: the caller reported it, and somebody else sees
+            the case too. `nobody`: the caller reported it and is alone with it; point at the server's operator. Left out for a
+            member.
+        removal:
+          type: string
+          enum: [allowed, owner, rank, left]
+          description: Can the caller remove the person. Left out when what was reported leads to no person.
+        history:
+          type: array
+          description: What was done, the first thing first. The last line that is no `note` says who ended the case and when.
+          items:
+            type: object
+            additionalProperties: false
+            required: [action, atMs, messageDeleted]
+            properties:
+              action: {type: string, enum: [keep, delete_message, remove_member, restore_expression, delete_expression, note]}
+              by: {$ref: "#/components/schemas/ModerationPerson"}
+              atMs: {type: integer, format: int64}
+              messageDeleted: {type: boolean, description: A removal that took the message down as well.}
+              note: {type: string}
+    ModerationCaseSeen:
+      type: string
+      enum: [open, kept]
+      description: >
+        How the case stood on the caller's screen. `kept` is a case that ended with `keep`, the one end that can still
+        be changed. When the case is not like that any more, the answer is 409 `case_closed`.
+    ModerationActionRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, seen]
+          properties:
+            action: {type: string, enum: [keep, delete_message, restore_expression, delete_expression]}
+            seen: {$ref: "#/components/schemas/ModerationCaseSeen"}
+        - type: object
+          additionalProperties: false
+          required: [action, seen, deleteMessage]
+          properties:
+            action: {type: string, enum: [remove_member]}
+            seen: {$ref: "#/components/schemas/ModerationCaseSeen"}
+            deleteMessage:
+              type: boolean
+              description: Take the message down as well. Ignored when the case is about a member and not a message.
+        - type: object
+          additionalProperties: false
+          required: [action, note]
+          properties:
+            action: {type: string, enum: [note]}
+            note: {type: string, minLength: 1, maxLength: 500, description: For whoever may see the case. Not blank.}
+    ModerationActionResponse:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: {$ref: "#/components/schemas/ModerationOutcome"}
     PictureMakersResponse:
       type: object
       required: [agents]
@@ -11508,6 +11686,10 @@
           type: string
           format: uuid
           description: "include=jobs run row only: the agent's newest live text message of this run. The id only."
+        triggerMessageId:
+          type: string
+          format: uuid
+          description: "include=jobs run row only: the message that called the agent, absent when none did. The label is made of its words, so a client that hides the message hides the label."
         agentReported:
           $ref: "#/components/schemas/AgentReportedResult"
         hasWorkItem:

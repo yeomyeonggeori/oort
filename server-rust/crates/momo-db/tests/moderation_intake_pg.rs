@@ -27,13 +27,34 @@
 //! | the_old_expression_reports_move_once | the move loses a row, shows a name it cannot vouch for, or runs twice |
 //! | the_move_lets_a_report_of_the_previous_release_finish_first | the migration takes the old table without the catalogue |
 //! | a_hidden_expression_comes_back_only_through_its_case | the trigger opens another way back, or a restored expression hides again for "other" |
+//!
+//! The desk (339):
+//!
+//! | test | goes red when |
+//! |---|---|
+//! | whoever_may_not_see_a_case_gets_the_answer_of_a_missing_one | `close_case` tells the two apart, by its answer or by waiting for the lock of a case the person cannot see |
+//! | thirty_presses_end_a_case_once | the case is judged before it is locked |
+//! | an_end_and_a_report_at_the_same_moment_leave_nobody_waiting | `close_case` tells only those who had reported before it had the case, or a report joins a case that is ending |
+//! | the_record_says_what_was_done | an outcome, a state, a date or the work left to the server is another one than the table of D7 says |
+//! | nobody_takes_down_alone_what_they_reported_unless_only_they_can_see_it | one of the two conditions of a reporter's own case is dropped, `who_takes_down` and `close_case` disagree, or it tells whether the other viewer reported it too |
+//! | an_expression_comes_back_only_when_every_report_gave_another_reason | only the reports of the pressed case are looked at |
+//! | whoever_rises_is_followed_by_nobody | `freeze_cases` misses a case, or freezes one that is about somebody else |
+//! | a_report_and_a_promotion_at_the_same_moment_leave_no_open_roster | the lock that a report shares with a promotion is dropped on either side |
+//! | a_role_change_waits_for_every_press_alike | a role change waits only for a press about the person it is about, which tells that there is a case |
+//! | the_files_of_a_deleted_message_are_named_until_they_are_gone | a purge forgets files that the archive did not delete |
+//! | two_cases_emptied_at_once_do_not_leave_a_file_to_each_other | the purges of one target do not wait for each other |
+//! | reminders_are_found_across_workspaces | a case that is closed, or not due, is named |
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use futures::future::{join_all, BoxFuture};
 use momo_db::migrate::default_migrations_dir;
-use momo_db::moderation::{my_reports_in_tx, ReportTarget};
+use momo_db::moderation::{
+    close_case_in_tx, due_cases, due_files, due_reminders, freeze_cases_in_tx, my_reports_in_tx,
+    who_takes_down_in_tx, CaseRef, DeskPress, DeskVerdict, DeskWork, ReportTarget, SeenCase,
+    TakeDownBy,
+};
 use momo_db::sqlx;
 use momo_db::tenant::REQUEST_HUMAN_MEMBER;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
@@ -1475,11 +1496,10 @@ async fn purging_empties_the_case_and_keeps_the_veil() {
     )
     .await;
     exec(&su, &format!("UPDATE moderation_case SET closed_at = now() - interval '31 days', opened_at = opened_at - interval '31 days' WHERE id = '{}'", both[0])).await;
-    let deleted = purge(&app, &w, both[0]).await;
     assert_eq!(
-        (deleted.0, sorted(deleted.1)),
-        (true, sorted(files.to_vec())),
-        "the files of a message deleted from a case"
+        purge(&app, &w, both[0]).await,
+        (true, vec![]),
+        "the message was deleted from this case, and the other one still needs its files"
     );
     assert!(
         holds(&app, &w, files[0]).await && holds(&app, &w, files[1]).await,
@@ -1490,7 +1510,7 @@ async fn purging_empties_the_case_and_keeps_the_veil() {
     assert_eq!(
         (last.0, sorted(last.1)),
         (true, sorted(files.to_vec())),
-        "the last case hands them out again"
+        "the last case hands them out"
     );
     assert!(!holds(&app, &w, files[0]).await && !holds(&app, &w, files[1]).await);
     // A message that was kept keeps its files.
@@ -1887,13 +1907,16 @@ async fn who_may_report_and_what() {
 }
 
 /// Every function that takes a workspace, called for the workspace of "w".
-fn calls(w: &World) -> [String; 4] {
+fn calls(w: &World) -> [String; 7] {
     let (ws, id) = (w.ws, w.m2);
     [
         format!("SELECT count(*) FROM momo_moderation_private.file_report('{ws}', 'member', '{id}', 'spam', NULL, '{{}}', false, NULL)"),
         format!("SELECT count(*) FROM momo_moderation_private.purge_due('{ws}', '{id}')"),
         format!("SELECT count(*) FROM momo_moderation_private.remind_case('{ws}', '{id}')"),
         format!("SELECT count(*) FROM (SELECT momo_moderation_private.holds_file('{ws}', '{id}')) AS q"),
+        format!("SELECT count(*) FROM momo_moderation_private.close_case('{ws}', '{id}', 'keep', 'open', false, NULL)"),
+        format!("SELECT count(momo_moderation_private.who_takes_down('{ws}', '{id}'))"),
+        format!("SELECT count(*) FROM (SELECT momo_moderation_private.freeze_cases('{ws}', '{id}')) AS q"),
     ]
 }
 
@@ -2071,13 +2094,18 @@ const TABLES: [&str; 4] = [
     "moderation_action",
 ];
 
-/// The migration, found by what it is called and not by its number.
+/// The migration of the reports.
 fn migration() -> String {
+    migration_named("_moderation_reports.sql")
+}
+
+/// A migration, found by what it is called and not by its number.
+fn migration_named(ending: &str) -> String {
     let dir = default_migrations_dir();
     let path = std::fs::read_dir(&dir)
         .expect("migrations")
         .map(|entry| entry.expect("entry").path())
-        .find(|path| path.to_string_lossy().ends_with("_moderation_reports.sql"))
+        .find(|path| path.to_string_lossy().ends_with(ending))
         .expect("the migration of this test");
     std::fs::read_to_string(path).expect("read the migration")
 }
@@ -2095,11 +2123,10 @@ async fn each_role_holds_exactly_the_columns_written_down() {
     let _guard = test_lock().await;
     let (su, app) = setup().await;
     let may_read = |role: &str, table: &str, column: &str| match (role, table) {
-        ("momo_app", "moderation_case") => !["hidden_from", "only_for"].contains(&column),
-        ("momo_app", _) => true,
-        ("momo_notifier", "moderation_case") => {
-            ["id", "workspace_id", "remind_at"].contains(&column)
+        ("momo_app", "moderation_case") => {
+            !["hidden_from", "only_for", "files_named_at"].contains(&column)
         }
+        ("momo_app", _) => true,
         ("momo_notifier", "moderation_report") => column == "avatar_media_id",
         _ => false,
     };
@@ -2118,7 +2145,8 @@ async fn each_role_holds_exactly_the_columns_written_down() {
         .await
         .expect("grant everything");
     }
-    let text = migration();
+    // The migration that last issued the block.
+    let text = migration_named("_moderation_desk.sql");
     sqlx::raw_sql(section(
         &text,
         "-- BEGIN moderation-lockdown",
@@ -2140,7 +2168,7 @@ async fn each_role_holds_exactly_the_columns_written_down() {
     .expect("column privileges");
     assert_eq!(
         held.len(),
-        10 * 4 * 49,
+        10 * 4 * 50,
         "ten roles, four privileges, every column of the four tables"
     );
     for (role, table, column, privilege, holds) in &held {
@@ -2167,12 +2195,17 @@ async fn each_role_holds_exactly_the_columns_written_down() {
     .expect("who runs what");
     let only_app = [
         "behind_member",
+        "close_case",
         "due_cases",
+        "due_files",
+        "due_reminders",
         "file_report",
+        "freeze_cases",
         "holds_file",
         "purge_due",
         "remind_case",
         "requester_is_admin",
+        "who_takes_down",
     ];
     assert_eq!(
         runs,
@@ -2222,6 +2255,8 @@ async fn each_role_holds_exactly_the_columns_written_down() {
     }
     for inner in [
         "admins_of(gen_random_uuid())",
+        "viewers_of(gen_random_uuid(), '{}', NULL)",
+        "own_report_allows(gen_random_uuid(), gen_random_uuid(), gen_random_uuid())",
         "expire_cases(gen_random_uuid(), '{}')",
         "place_report(gen_random_uuid(), gen_random_uuid(), 'member', gen_random_uuid(), 'spam', NULL, '{}', false, NULL, NULL)",
     ] {
@@ -2706,6 +2741,7 @@ async fn a_hidden_expression_comes_back_only_through_its_case() {
     // Every other rule of the trigger is as it was, also for a role that cannot read the case tables.
     exec(&su, &hide).await;
     for broken in [
+        "stays_hidden = false",
         "name = 'other_name'",
         "status = 'deleted', created_by = proposed_by",
         "status = 'active'",
@@ -2728,4 +2764,1262 @@ async fn a_hidden_expression_comes_back_only_through_its_case() {
     .execute(&mut *tx)
     .await
     .expect("a role with no access to the case tables still makes the other changes");
+}
+
+// ---- the desk ----------------------------------------------------------------------------------------------------
+
+const OPEN: SeenCase = SeenCase::Open;
+const KEPT: SeenCase = SeenCase::Kept;
+
+fn remove(seen: SeenCase, delete_message: bool) -> DeskPress<'static> {
+    DeskPress::RemoveMember {
+        seen,
+        delete_message,
+    }
+}
+
+async fn press(
+    app: &PgPool,
+    w: &World,
+    me: Uuid,
+    case: Uuid,
+    button: DeskPress<'static>,
+) -> DeskVerdict {
+    let ws = w.ws;
+    as_person(app, ws, Some(me), move |conn| {
+        Box::pin(async move { close_case_in_tx(conn, ws, case, button).await })
+    })
+    .await
+    .expect("press a button")
+}
+
+async fn who_takes_down(app: &PgPool, w: &World, me: Uuid, case: Uuid) -> Option<TakeDownBy> {
+    let ws = w.ws;
+    as_person(app, ws, Some(me), move |conn| {
+        Box::pin(async move { who_takes_down_in_tx(conn, ws, case).await })
+    })
+    .await
+    .expect("ask")
+}
+
+fn done(verdict: DeskVerdict) -> DeskWork {
+    match verdict {
+        DeskVerdict::Done(work) => work,
+        other => panic!("not done: {other:?}"),
+    }
+}
+
+/// The new role, and the freeze that belongs to it, as one transaction.
+async fn rise(app: &PgPool, w: &World, member: Uuid, role: &'static str) {
+    let ws = w.ws;
+    as_person(app, ws, Some(w.owner), move |conn| {
+        Box::pin(async move { raise(conn, ws, member, role).await })
+    })
+    .await
+    .expect("a new role");
+}
+
+async fn raise(conn: &mut PgConnection, ws: Uuid, member: Uuid, role: &str) -> Result<(), DbError> {
+    sqlx::query("UPDATE workspace_membership SET role = $3::membership_role WHERE workspace_id = $1 AND member_id = $2")
+        .bind(ws)
+        .bind(member)
+        .bind(role)
+        .execute(&mut *conn)
+        .await?;
+    freeze_cases_in_tx(conn, ws, member).await
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn whoever_may_not_see_a_case_gets_the_answer_of_a_missing_one() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let (w, other) = (World::new(&su).await, World::new(&su).await);
+    let said = w.say(&su, w.room, w.owner, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    let case = cases(&su, said).await[0];
+    let later = w.seat(&su, "later").await;
+    let buttons = [
+        DeskPress::Keep(OPEN),
+        DeskPress::Keep(KEPT),
+        DeskPress::DeleteMessage(OPEN),
+        remove(OPEN, true),
+        DeskPress::RestoreExpression(OPEN),
+        DeskPress::DeleteExpression(OPEN),
+        DeskPress::Note("words"),
+    ];
+
+    // Somebody is busy with the case for as long as this block runs. Whoever cannot see it is answered all the same.
+    let mut busy = su.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM moderation_case WHERE id = $1 FOR UPDATE")
+        .bind(case)
+        .execute(&mut *busy)
+        .await
+        .expect("hold the case");
+    for (world, who) in [
+        (&w, w.owner),
+        (&w, later),
+        (&w, w.m1),
+        (&w, w.guest),
+        (&w, w.team),
+        (&other, other.owner),
+    ] {
+        for button in buttons {
+            for case in [case, Uuid::new_v4()] {
+                assert_eq!(
+                    press(&app, world, who, case, button).await,
+                    DeskVerdict::NotFound,
+                    "{button:?}"
+                );
+            }
+        }
+        assert_eq!(who_takes_down(&app, world, who, case).await, None);
+    }
+    busy.rollback().await.expect("let go");
+
+    // Control: x can. And an administrator who was made a member while waiting for the case cannot any more.
+    let mut demotion = su.begin().await.expect("begin");
+    sqlx::raw_sql(&format!(
+        "SELECT 1 FROM moderation_case WHERE id = '{case}' FOR UPDATE; \
+         UPDATE workspace_membership SET role = 'member' WHERE member_id = '{}'",
+        w.y
+    ))
+    .execute(&mut *demotion)
+    .await
+    .expect("demote y");
+    let (verdict, ()) = tokio::join!(press(&app, &w, w.y, case, DeskPress::Keep(OPEN)), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        demotion.commit().await.expect("commit");
+    });
+    assert_eq!(verdict, DeskVerdict::NotFound);
+    done(press(&app, &w, w.x, case, DeskPress::Keep(OPEN)).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn thirty_presses_end_a_case_once() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    let case = cases(&su, said).await[0];
+    // The case is held until every connection waits for it. Otherwise one press could be over before the next one starts.
+    let mut busy = su.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM moderation_case WHERE id = $1 FOR UPDATE")
+        .bind(case)
+        .execute(&mut *busy)
+        .await
+        .expect("hold the case");
+    let presses = join_all((0..30).map(|n| {
+        let (app, w) = (&app, &w);
+        let button = [DeskPress::Keep(OPEN), DeskPress::DeleteMessage(OPEN)][n % 2];
+        async move { press(app, w, [w.x, w.y, w.owner][n % 3], case, button).await }
+    }));
+    let (all, ()) = tokio::join!(presses, async {
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        busy.rollback().await.expect("let go");
+    });
+    let ended = all
+        .iter()
+        .filter(|verdict| matches!(verdict, DeskVerdict::Done(_)))
+        .count();
+    let late = all
+        .iter()
+        .filter(|verdict| **verdict == DeskVerdict::CaseClosed)
+        .count();
+    assert_eq!((ended, late), (1, 29));
+    let actions = format!("SELECT count(*) FROM moderation_action WHERE case_id = '{case}'");
+    assert_eq!(one::<i64>(&su, &actions).await, 1);
+}
+
+/// Whoever came first is through but has not committed. That happens once the other one waits for it.
+async fn commit_when_waited_for(
+    su: &PgPool,
+    first: sqlx::Transaction<'static, sqlx::Postgres>,
+    second: &str,
+) {
+    let waiting = format!(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%{second}%'"
+    );
+    let started = std::time::Instant::now();
+    while one::<i64>(su, &waiting).await == 0 {
+        assert!(started.elapsed().as_secs() < 5, "{second} did not wait");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    first.commit().await.expect("commit");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn an_end_and_a_report_at_the_same_moment_leave_nobody_waiting() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let begin = async |me: Uuid| {
+        let mut tx = app.begin().await.expect("begin");
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true), set_config('app.requester_member_id', $2, true)")
+            .bind(w.ws.to_string())
+            .bind(me.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("bind");
+        tx
+    };
+    for round in 0..30 {
+        // A new message and new reporters every time: a person may report only so often in a day.
+        let said = w.say(&su, w.room, w.team, "words").await;
+        let [first, second] = [w.seat(&su, "first").await, w.seat(&su, "second").await];
+        file(&app, &w, first, &message(said)).await;
+        let case = cases(&su, said).await[0];
+        let end_comes_first = round % 2 == 0;
+        if end_comes_first {
+            let mut end = begin(w.x).await;
+            let verdict = close_case_in_tx(&mut end, w.ws, case, DeskPress::Keep(OPEN)).await;
+            done(verdict.expect("press"));
+            let target = message(said);
+            let report = file(&app, &w, second, &target);
+            let (answer, ()) =
+                tokio::join!(report, commit_when_waited_for(&su, end, "file_report"));
+            assert_eq!(answer.result, "sent", "round {round}");
+        } else {
+            let mut report = begin(second).await;
+            let filed: String = sqlx::query_scalar(
+                "SELECT result FROM momo_moderation_private.file_report($1, 'message', $2, 'spam', NULL, '{}', false, '{}')",
+            )
+            .bind(w.ws)
+            .bind(said)
+            .fetch_one(&mut *report)
+            .await
+            .expect("file");
+            assert_eq!(filed, "sent", "round {round}");
+            let end = press(&app, &w, w.x, case, DeskPress::Keep(OPEN));
+            let (verdict, ()) =
+                tokio::join!(end, commit_when_waited_for(&su, report, "close_case"));
+            done(verdict);
+        }
+        // Too late for the case, the second report opens one of its own. In time, it ends with it.
+        let (state, how_many) = if end_comes_first {
+            ("received", 2)
+        } else {
+            ("handled", 1)
+        };
+        assert_eq!(
+            states(&app, &w, first, said).await,
+            ["handled"],
+            "round {round}"
+        );
+        assert_eq!(
+            states(&app, &w, second, said).await,
+            [state],
+            "round {round}"
+        );
+        assert_eq!(cases(&su, said).await.len(), how_many, "round {round}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_record_says_what_was_done() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let recorded = |case: Uuid| {
+        format!(
+            "SELECT concat_ws(' ', c.outcome, c.closed_by = '{x}', c.remind_at IS NULL, \
+                    (SELECT string_agg(a.action || CASE WHEN a.message_deleted THEN '+message' ELSE '' END, ',' ORDER BY a.action) \
+                       FROM moderation_action a WHERE a.case_id = c.id), \
+                    (SELECT string_agg(DISTINCT l.state, ',') FROM moderation_reporter l JOIN moderation_report r ON r.id = l.report_id WHERE r.case_id = c.id)) \
+               FROM moderation_case c WHERE c.id = '{case}'",
+            x = w.x
+        )
+    };
+    let (gone, leaver) = (Uuid::new_v4(), Uuid::new_v4());
+    for id in [gone, leaver] {
+        exec(&su, &format!(
+            "INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ('{id}', '{}', 'human', 'gone', '{id}')",
+            w.ws
+        ))
+        .await;
+    }
+
+    // What was reported, the button, and then: the outcome and the action on record, and whether the server has a message
+    // to delete and somebody to remove.
+    for (target, button, outcome, action, message_too, person_too) in [
+        (
+            Some(w.m2),
+            DeskPress::Keep(OPEN),
+            "kept",
+            "keep",
+            false,
+            false,
+        ),
+        (
+            Some(w.m2),
+            DeskPress::DeleteMessage(OPEN),
+            "message_deleted",
+            "delete_message",
+            true,
+            false,
+        ),
+        (
+            Some(w.team),
+            DeskPress::DeleteMessage(OPEN),
+            "message_deleted",
+            "delete_message",
+            true,
+            false,
+        ),
+        (
+            Some(w.m2),
+            remove(OPEN, true),
+            "message_deleted_member_removed",
+            "remove_member+message",
+            true,
+            true,
+        ),
+        (
+            Some(w.m2),
+            remove(OPEN, false),
+            "member_removed",
+            "remove_member",
+            false,
+            true,
+        ),
+        // They left by themselves. What is written down is what happened, not what was pressed.
+        (
+            Some(gone),
+            remove(OPEN, true),
+            "message_deleted",
+            "delete_message",
+            true,
+            false,
+        ),
+        (
+            Some(gone),
+            remove(OPEN, false),
+            "kept",
+            "keep",
+            false,
+            false,
+        ),
+    ] {
+        let author = target.expect("an author");
+        let said = w.say(&su, w.room, author, "words").await;
+        file(&app, &w, w.guest, &message(said)).await;
+        let case = cases(&su, said).await[0];
+        let work = done(press(&app, &w, w.x, case, button).await);
+        assert_eq!(
+            work,
+            DeskWork {
+                outcome: Some(outcome.into()),
+                message_to_delete: message_too.then_some(said),
+                member_to_remove: person_too.then_some(author),
+                expression_to_change: None,
+                told: sorted(vec![w.owner, w.x, w.y, w.guest]),
+            },
+            "{button:?}"
+        );
+        assert_eq!(
+            one::<String>(&su, &recorded(case)).await,
+            format!("{outcome} t t {action} handled"),
+            "{button:?}"
+        );
+        exec(
+            &su,
+            "DELETE FROM moderation_reporter WHERE reported_at IS NOT NULL",
+        )
+        .await;
+    }
+
+    // Somebody who is reported as a person, and left before anybody looked.
+    exec(&su, &format!(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ('{}', '{leaver}', 'member')", w.ws
+    ))
+    .await;
+    file(&app, &w, w.m1, &member(leaver)).await;
+    exec(
+        &su,
+        &format!("DELETE FROM workspace_membership WHERE member_id = '{leaver}'"),
+    )
+    .await;
+    let case = cases(&su, leaver).await[0];
+    let nothing_left = DeskWork {
+        outcome: Some("kept".into()),
+        message_to_delete: None,
+        member_to_remove: None,
+        expression_to_change: None,
+        told: sorted(vec![w.owner, w.x, w.y, w.m1]),
+    };
+    assert_eq!(
+        done(press(&app, &w, w.x, case, remove(OPEN, true)).await),
+        nothing_left,
+        "there is no message to delete either"
+    );
+    // And again from there: there is still nothing to do, and no second line says so.
+    assert_eq!(
+        done(press(&app, &w, w.x, case, remove(KEPT, true)).await),
+        nothing_left
+    );
+    assert_eq!(
+        one::<String>(&su, &recorded(case)).await,
+        "kept t t keep handled"
+    );
+
+    // Kept by mistake: one more end, with the day of the first one. Then it is over.
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    let case = cases(&su, said).await[0];
+    done(press(&app, &w, w.y, case, DeskPress::Keep(OPEN)).await);
+    exec(&su, &format!("UPDATE moderation_case SET closed_at = closed_at - interval '3 days' WHERE id = '{case}'")).await;
+    let first_day = format!("SELECT closed_at::text FROM moderation_case WHERE id = '{case}'");
+    let first_day = (one::<String>(&su, &first_day).await, first_day);
+    for stale in [
+        DeskPress::Keep(OPEN),
+        DeskPress::Keep(KEPT),
+        DeskPress::DeleteMessage(OPEN),
+        remove(OPEN, false),
+    ] {
+        assert_eq!(
+            press(&app, &w, w.x, case, stale).await,
+            DeskVerdict::CaseClosed,
+            "{stale:?}"
+        );
+    }
+    let work = done(press(&app, &w, w.x, case, DeskPress::DeleteMessage(KEPT)).await);
+    assert_eq!(work.message_to_delete, Some(said));
+    assert_eq!(
+        one::<String>(&su, &recorded(case)).await,
+        "message_deleted t t delete_message,keep handled"
+    );
+    assert_eq!(
+        one::<String>(&su, &first_day.1).await,
+        first_day.0,
+        "it is emptied when it would have been"
+    );
+    for over in [OPEN, KEPT] {
+        assert_eq!(
+            press(&app, &w, w.y, case, remove(over, true)).await,
+            DeskVerdict::CaseClosed
+        );
+    }
+
+    // Notes, before the end and after it, and only the viewers are told.
+    let note = press(&app, &w, w.x, case, DeskPress::Note("  a memo ")).await;
+    assert_eq!(
+        done(note),
+        DeskWork {
+            outcome: Some("message_deleted".into()),
+            message_to_delete: None,
+            member_to_remove: None,
+            expression_to_change: None,
+            told: sorted(vec![w.owner, w.x, w.y]),
+        }
+    );
+    let notes =
+        format!("SELECT string_agg(note, ',') FROM moderation_action WHERE case_id = '{case}'");
+    assert_eq!(one::<String>(&su, &notes).await, "a memo");
+    exec(&su, &format!("UPDATE moderation_case SET opened_at = opened_at - interval '60 days', closed_at = closed_at - interval '40 days' WHERE id = '{case}'")).await;
+    assert!(purge(&app, &w, case).await.0);
+    for button in [
+        DeskPress::Note("late"),
+        DeskPress::DeleteMessage(KEPT),
+        DeskPress::Keep(OPEN),
+    ] {
+        assert_eq!(
+            press(&app, &w, w.x, case, button).await,
+            DeskVerdict::CaseClosed,
+            "an emptied case"
+        );
+    }
+    // One that was kept is emptied too, and what was allowed until then is not any more.
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    let case = cases(&su, said).await[0];
+    done(press(&app, &w, w.y, case, DeskPress::Keep(OPEN)).await);
+    age(&su, said, 31).await;
+    assert!(purge(&app, &w, case).await.0);
+    assert_eq!(
+        press(&app, &w, w.x, case, DeskPress::DeleteMessage(KEPT)).await,
+        DeskVerdict::CaseClosed
+    );
+
+    // What cannot be done about this. An agent, a webhook's name and an expression are not removed from here.
+    let face = w.expression(&su, w.m2, None).await;
+    let theirs = w.say(&su, w.room, w.team, "words").await;
+    for (report, wrong) in [
+        (
+            message(theirs),
+            vec![
+                remove(OPEN, true),
+                DeskPress::RestoreExpression(OPEN),
+                DeskPress::DeleteExpression(OPEN),
+            ],
+        ),
+        (
+            member(w.team),
+            vec![remove(OPEN, false), DeskPress::DeleteMessage(OPEN)],
+        ),
+        (
+            member(w.m2),
+            vec![
+                DeskPress::DeleteMessage(OPEN),
+                DeskPress::RestoreExpression(OPEN),
+            ],
+        ),
+        (
+            expression(face, "other"),
+            vec![remove(OPEN, false), DeskPress::DeleteMessage(OPEN)],
+        ),
+    ] {
+        file(&app, &w, w.guest, &report).await;
+        let case = cases(&su, report.target).await[0];
+        for button in wrong {
+            assert_eq!(
+                press(&app, &w, w.x, case, button).await,
+                DeskVerdict::WrongTarget,
+                "{} {button:?}",
+                report.kind
+            );
+        }
+        assert_eq!(
+            states(&app, &w, w.guest, report.target).await,
+            ["received"],
+            "nothing was written"
+        );
+    }
+    // A conversation x left and came back to: they do not see what was said before, and still handle what is reported.
+    exec(&su, &format!(
+        "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ('{ws}', '{dm}', '{guest}'); \
+         UPDATE membership SET history_from_seq = 1000000000 WHERE channel_id = '{dm}' AND member_id = '{x}'",
+        ws = w.ws, dm = w.dm, guest = w.guest, x = w.x
+    ))
+    .await;
+    let earlier = w.say(&su, w.dm, w.m1, "words").await;
+    file(&app, &w, w.guest, &message(earlier)).await;
+    let count = format!("SELECT count(*)::text FROM message WHERE id = '{earlier}'");
+    assert_eq!(
+        rows(&app, w.ws, Some(w.x), &count).await,
+        ["0"],
+        "x does not see it"
+    );
+    let work = done(
+        press(
+            &app,
+            &w,
+            w.x,
+            cases(&su, earlier).await[0],
+            remove(OPEN, false),
+        )
+        .await,
+    );
+    assert_eq!(work.member_to_remove, Some(w.m1));
+    // The hook has no agent row and no seat; a message of it is a person's no more than the agent's is.
+    let hooked = w.say(&su, w.room, w.hook, "words").await;
+    file(&app, &w, w.m1, &message(hooked)).await;
+    assert_eq!(
+        press(
+            &app,
+            &w,
+            w.x,
+            cases(&su, hooked).await[0],
+            remove(OPEN, true)
+        )
+        .await,
+        DeskVerdict::WrongTarget
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn nobody_takes_down_alone_what_they_reported_unless_only_they_can_see_it() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    // Who wrote it, who reports it, who is no administrator any more, whether somebody reported it too, and who may take it
+    // down, asked by the reporter.
+    struct Shape {
+        why: &'static str,
+        author: fn(&World) -> Uuid,
+        involved: fn(&World) -> Vec<Uuid>,
+        reporter: fn(&World) -> Uuid,
+        demoted: fn(&World) -> Vec<Uuid>,
+        reported_too: bool,
+        who: TakeDownBy,
+    }
+    let shapes = [
+        Shape {
+            why: "somebody else can see it",
+            author: |w| w.m2,
+            involved: |_| vec![],
+            reporter: |w| w.x,
+            demoted: |w| vec![w.y],
+            reported_too: false,
+            who: TakeDownBy::Another,
+        },
+        Shape {
+            why: "one owner and one administrator, who reports the owner",
+            author: |w| w.owner,
+            involved: |_| vec![],
+            reporter: |w| w.x,
+            demoted: |w| vec![w.y],
+            reported_too: false,
+            who: TakeDownBy::Nobody,
+        },
+        Shape {
+            why: "and the owner's personal agent",
+            author: |w| w.personal,
+            involved: |_| vec![],
+            reporter: |w| w.x,
+            demoted: |w| vec![w.y],
+            reported_too: false,
+            who: TakeDownBy::Nobody,
+        },
+        Shape {
+            why: "somebody of the same rank is behind it, and nobody else is left",
+            author: |w| w.y,
+            involved: |w| vec![w.owner],
+            reporter: |w| w.x,
+            demoted: |_| vec![],
+            reported_too: false,
+            who: TakeDownBy::Nobody,
+        },
+        Shape {
+            why: "one administrator about the other, with no owner who could look",
+            author: |w| w.y,
+            involved: |_| vec![],
+            reporter: |w| w.x,
+            demoted: |w| vec![w.owner],
+            reported_too: false,
+            who: TakeDownBy::Nobody,
+        },
+        Shape {
+            why: "the only owner, about a member",
+            author: |w| w.m2,
+            involved: |_| vec![],
+            reporter: |w| w.owner,
+            demoted: |w| vec![w.x, w.y],
+            reported_too: false,
+            who: TakeDownBy::You,
+        },
+        Shape {
+            why: "the only owner, about an answer they asked for themselves",
+            author: |w| w.team,
+            involved: |w| vec![w.owner],
+            reporter: |w| w.owner,
+            demoted: |w| vec![w.x, w.y],
+            reported_too: false,
+            who: TakeDownBy::You,
+        },
+        Shape {
+            why: "the owner, about the one administrator there is",
+            author: |w| w.x,
+            involved: |_| vec![],
+            reporter: |w| w.owner,
+            demoted: |w| vec![w.y],
+            reported_too: false,
+            who: TakeDownBy::You,
+        },
+        Shape {
+            why: "a member reported it as well, and it is still their own report",
+            author: |w| w.m2,
+            involved: |_| vec![],
+            reporter: |w| w.x,
+            demoted: |w| vec![w.y],
+            reported_too: true,
+            who: TakeDownBy::Another,
+        },
+    ];
+    for shape in shapes {
+        let w = World::new(&su).await;
+        for admin in (shape.demoted)(&w) {
+            w.role(&su, admin, "member").await;
+        }
+        let said = w.say(&su, w.room, (shape.author)(&w), "words").await;
+        let me = (shape.reporter)(&w);
+        let report = Report {
+            involved: (shape.involved)(&w),
+            ..message(said)
+        };
+        file(&app, &w, me, &report).await;
+        let case = if shape.reported_too {
+            // Not the case of their own report: another one of the same message.
+            file(
+                &app,
+                &w,
+                w.guest,
+                &Report {
+                    unknown: Some(true),
+                    ..report
+                },
+            )
+            .await;
+            one::<Uuid>(
+                &su,
+                &format!(
+                    "SELECT id FROM moderation_case WHERE target_id = '{said}' AND NOT names_shown"
+                ),
+            )
+            .await
+        } else {
+            cases(&su, said).await[0]
+        };
+        assert_eq!(
+            who_takes_down(&app, &w, me, case).await,
+            Some(shape.who),
+            "{}",
+            shape.why
+        );
+        let mut buttons = vec![DeskPress::DeleteMessage(OPEN)];
+        if [w.owner, w.x, w.y, w.m2].contains(&(shape.author)(&w)) {
+            buttons.push(remove(OPEN, true));
+        }
+        if shape.who != TakeDownBy::You {
+            for button in buttons {
+                assert_eq!(
+                    press(&app, &w, me, case, button).await,
+                    DeskVerdict::OwnReport,
+                    "{}: {button:?}",
+                    shape.why
+                );
+            }
+            assert_eq!(
+                seen(&app, &w, Some(me)).await.split(' ').next_back(),
+                Some("0"),
+                "{}: nothing on record",
+                shape.why
+            );
+            // They may keep it, and somebody who did not report it may take it down.
+            if (shape.author)(&w) == w.m2 {
+                assert_eq!(
+                    who_takes_down(&app, &w, w.owner, case).await,
+                    Some(TakeDownBy::You),
+                    "{}",
+                    shape.why
+                );
+                assert_eq!(
+                    done(press(&app, &w, w.owner, case, DeskPress::DeleteMessage(OPEN)).await)
+                        .message_to_delete,
+                    Some(said)
+                );
+            } else {
+                done(press(&app, &w, me, case, DeskPress::Keep(OPEN)).await);
+            }
+        } else {
+            assert_eq!(
+                done(press(&app, &w, me, case, buttons[0]).await).message_to_delete,
+                Some(said),
+                "{}",
+                shape.why
+            );
+        }
+    }
+
+    // Two administrators see a case that hides names. Whether the other one reported it as well would name them.
+    let w = World::new(&su).await;
+    w.role(&su, w.owner, "member").await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    let hidden = Report {
+        unknown: Some(true),
+        ..message(said)
+    };
+    file(&app, &w, w.x, &hidden).await;
+    let case = cases(&su, said).await[0];
+    let before = who_takes_down(&app, &w, w.x, case).await;
+    file(&app, &w, w.y, &hidden).await;
+    assert_eq!(before, Some(TakeDownBy::Another));
+    assert_eq!(who_takes_down(&app, &w, w.x, case).await, before);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn an_expression_comes_back_only_when_every_report_gave_another_reason() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let restore = DeskPress::RestoreExpression(OPEN);
+
+    // Only for another reason.
+    let face = w.expression(&su, w.m2, None).await;
+    file(&app, &w, w.m1, &expression(face, "other")).await;
+    let work = done(press(&app, &w, w.x, cases(&su, face).await[0], restore).await);
+    assert_eq!(
+        (work.outcome.as_deref(), work.expression_to_change),
+        (Some("expression_restored"), Some(face))
+    );
+
+    // An administrator who uploaded it cannot see the report about its rights. They report it themselves, for another
+    // reason, and get a case of their own.
+    let face = w.expression(&su, w.x, None).await;
+    file(&app, &w, w.m1, &expression(face, "copyright")).await;
+    file(&app, &w, w.x, &expression(face, "other")).await;
+    let theirs = rows(
+        &app,
+        w.ws,
+        Some(w.x),
+        &format!("SELECT id::text FROM moderation_case WHERE target_id = '{face}'"),
+    )
+    .await;
+    let theirs: Uuid = theirs[0].parse().expect("one case");
+    assert_eq!(cases(&su, face).await.len(), 2);
+    assert_eq!(
+        press(&app, &w, w.x, theirs, restore).await,
+        DeskVerdict::OwnReport
+    );
+    // Nor does somebody else put it back from there. It may stay hidden or go.
+    assert_eq!(
+        press(&app, &w, w.y, theirs, restore).await,
+        DeskVerdict::OtherReasons
+    );
+    let work = done(press(&app, &w, w.y, theirs, DeskPress::DeleteExpression(OPEN)).await);
+    assert_eq!(
+        (work.outcome.as_deref(), work.expression_to_change),
+        (Some("expression_deleted"), Some(face))
+    );
+
+    // What it was reported for is remembered when the report is gone, or was never kept: said the second time by the same
+    // person, and said while nobody could see it, the first time or the second.
+    let alone = World::new(&su).await;
+    for admin in [alone.x, alone.y] {
+        alone.role(&su, admin, "member").await;
+    }
+    let mut marked = Vec::new();
+    for (w, reasons) in [
+        (&w, ["other", "face"]),
+        (&w, ["other", "other"]),
+        (&alone, ["other", "copyright"]),
+        (&alone, ["face", "other"]),
+        (&alone, ["other", "other"]),
+    ] {
+        let face = w.expression(&su, w.owner, None).await;
+        for reason in reasons {
+            file(&app, w, w.m1, &expression(face, reason)).await;
+        }
+        let stays = reasons != ["other", "other"];
+        marked.push((face, stays, w.ws == alone.ws));
+        let kept = format!("SELECT stays_hidden FROM expression WHERE id = '{face}'");
+        assert_eq!(one::<bool>(&su, &kept).await, stays, "{reasons:?}");
+    }
+    alone.role(&su, alone.y, "admin").await;
+    for (face, stays, nobody_saw) in &marked {
+        let (w, by) = if *nobody_saw {
+            (&alone, alone.y)
+        } else {
+            (&w, w.x)
+        };
+        if !nobody_saw {
+            close(&su, w, *face, w.y).await;
+            age(&su, *face, 31).await;
+            assert!(purge(&app, w, cases(&su, *face).await[0]).await.0);
+        }
+        file(&app, w, w.m2, &expression(*face, "other")).await;
+        let last = one::<Uuid>(
+            &su,
+            &format!(
+                "SELECT id FROM moderation_case WHERE target_id = '{face}' AND closed_at IS NULL"
+            ),
+        )
+        .await;
+        let verdict = press(&app, w, by, last, restore).await;
+        match stays {
+            true => assert_eq!(verdict, DeskVerdict::OtherReasons),
+            false => assert_eq!(done(verdict).expression_to_change, Some(*face)),
+        }
+    }
+    // The migration fills it in from what there is. A line whose reason is gone counts as one that forbids it.
+    let rights = w.expression(&su, w.m2, None).await;
+    file(&app, &w, w.m1, &expression(rights, "copyright")).await;
+    let another = w.expression(&su, w.m2, None).await;
+    file(&app, &w, w.m1, &expression(another, "other")).await;
+    let untouched = w.expression(&su, w.m2, None).await;
+    let text = migration_named("_moderation_desk.sql");
+    exec(&su, &format!(
+        "BEGIN; SET LOCAL session_replication_role = replica; UPDATE expression SET stays_hidden = false; SET LOCAL session_replication_role = origin; \
+         {}\nCOMMIT;",
+        section(&text, "-- FILL START", "-- FILL END")
+    ))
+    .await;
+    let mut want = vec![(rights, true), (another, false), (untouched, false)];
+    want.extend(marked.iter().map(|(face, ..)| (*face, true)));
+    for (face, stays) in want {
+        let kept = format!("SELECT stays_hidden FROM expression WHERE id = '{face}'");
+        assert_eq!(one::<bool>(&su, &kept).await, stays, "{face}");
+    }
+
+    // Deleted since: there is no picture to bring back.
+    let face = w.expression(&su, w.m2, None).await;
+    file(&app, &w, w.m1, &expression(face, "other")).await;
+    exec(
+        &su,
+        &format!("UPDATE expression SET status = 'deleted' WHERE id = '{face}'"),
+    )
+    .await;
+    assert_eq!(
+        press(&app, &w, w.x, cases(&su, face).await[0], restore).await,
+        DeskVerdict::WrongTarget
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn whoever_rises_is_followed_by_nobody() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let their_case =
+        |target: Uuid| format!("SELECT id::text FROM moderation_case WHERE target_id = '{target}'");
+    let see = |who: Uuid, target: Uuid| {
+        let sql = their_case(target);
+        let (app, ws) = (app.clone(), w.ws);
+        async move { rows(&app, ws, Some(who), &sql).await.len() }
+    };
+
+    // Reported while m2 was a member: open, ended, emptied, about them as a person, and an answer nobody can vouch for
+    // that m2 reported and may have asked for. And one that has nothing to do with m2.
+    let mut theirs = Vec::new();
+    for n in 0..3 {
+        let said = w.say(&su, w.room, w.m2, "words").await;
+        file(&app, &w, w.m1, &message(said)).await;
+        if n > 0 {
+            done(
+                press(
+                    &app,
+                    &w,
+                    w.x,
+                    cases(&su, said).await[0],
+                    DeskPress::Keep(OPEN),
+                )
+                .await,
+            );
+        }
+        if n > 1 {
+            age(&su, said, 31).await;
+            assert!(purge(&app, &w, cases(&su, said).await[0]).await.0);
+        }
+        theirs.push(said);
+    }
+    file(&app, &w, w.m1, &member(w.m2)).await;
+    theirs.push(w.m2);
+    let answer = w.say(&su, w.room, w.team, "words").await;
+    file(
+        &app,
+        &w,
+        w.m2,
+        &Report {
+            unknown: Some(true),
+            ..message(answer)
+        },
+    )
+    .await;
+    theirs.push(answer);
+    let unrelated = w.say(&su, w.room, w.guest, "words").await;
+    file(&app, &w, w.m1, &message(unrelated)).await;
+
+    // m2 is made an administrator, and makes z one.
+    rise(&app, &w, w.m2, "admin").await;
+    let z = w.seat(&su, "z").await;
+    for target in &theirs {
+        assert_eq!(see(z, *target).await, 0, "seated after m2 rose");
+        for viewer in [w.owner, w.x, w.y] {
+            assert_eq!(
+                see(viewer, *target).await,
+                1,
+                "whoever could see it still can"
+            );
+        }
+    }
+    assert_eq!(see(z, unrelated).await, 1, "not about m2");
+    // The same word for an owner.
+    let said = w.say(&su, w.room, w.guest, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    rise(&app, &w, w.guest, "owner").await;
+    let late = w.seat(&su, "late").await;
+    assert_eq!((see(late, said).await, see(z, said).await), (0, 1));
+
+    // Down and up again with a new report in between. The second freeze must not run into the first one.
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    for reporter in [w.m1, w.guest] {
+        file(&app, &w, reporter, &message(said)).await;
+        rise(&app, &w, w.m2, "admin").await;
+        w.role(&su, w.m2, "member").await;
+    }
+    assert_eq!(cases(&su, said).await.len(), 2);
+
+    // Nobody is left who could see it when m2 rises. The case stays open, for nobody: the reporter's own list points at
+    // the operator after a day.
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    for admin in [w.owner, w.x, w.y] {
+        w.role(&su, admin, "member").await;
+    }
+    rise(&app, &w, w.m2, "owner").await;
+    let ally = w.seat(&su, "ally").await;
+    let count = format!("SELECT count(*)::text FROM moderation_case WHERE target_id = '{said}'");
+    for who in [w.m2, ally] {
+        assert_eq!(rows(&app, w.ws, Some(who), &count).await, ["0"]);
+    }
+    assert_eq!(one::<i64>(&su, &format!("SELECT count(*) FROM moderation_case WHERE target_id = '{said}' AND closed_at IS NULL")).await, 1);
+    age(&su, said, 2).await;
+    let (ws, m1) = (w.ws, w.m1);
+    let mine = as_person(&app, ws, Some(m1), move |conn| {
+        Box::pin(async move { my_reports_in_tx(conn, ws, m1).await })
+    })
+    .await
+    .expect("my reports");
+    assert_eq!(
+        (mine[0].state.as_str(), mine[0].contact_due),
+        ("received", true)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_report_and_a_promotion_at_the_same_moment_leave_no_open_roster() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let open_rosters = |ws: Uuid| {
+        format!(
+            "SELECT count(*) FROM moderation_case WHERE workspace_id = '{ws}' AND only_for IS NULL"
+        )
+    };
+    let bind = "SELECT set_config('app.workspace_id', $1, true), set_config('app.requester_member_id', $2, true)";
+    let pause = std::time::Duration::from_millis(300);
+
+    // The report read the old role and is not through yet when m2 rises.
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    let mut report = app.begin().await.expect("begin");
+    sqlx::query(bind)
+        .bind(w.ws.to_string())
+        .bind(w.m1.to_string())
+        .execute(&mut *report)
+        .await
+        .expect("bind");
+    let filed: String = sqlx::query_scalar("SELECT result FROM momo_moderation_private.file_report($1, 'message', $2, 'spam', NULL, '{}', false, '{}')")
+        .bind(w.ws)
+        .bind(said)
+        .fetch_one(&mut *report)
+        .await
+        .expect("file");
+    assert_eq!(filed, "sent");
+    tokio::join!(rise(&app, &w, w.m2, "admin"), async {
+        tokio::time::sleep(pause).await;
+        report.commit().await.expect("commit");
+    });
+    assert_eq!(
+        one::<i64>(&su, &open_rosters(w.ws)).await,
+        0,
+        "the promotion waited and saw the case"
+    );
+
+    // m2 rose, and that is not through yet when the report arrives.
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    let mut promotion = app.begin().await.expect("begin");
+    sqlx::query(bind)
+        .bind(w.ws.to_string())
+        .bind(w.owner.to_string())
+        .execute(&mut *promotion)
+        .await
+        .expect("bind");
+    raise(&mut promotion, w.ws, w.m2, "admin")
+        .await
+        .expect("a new role");
+    let report = message(said);
+    tokio::join!(file(&app, &w, w.m1, &report), async {
+        tokio::time::sleep(pause).await;
+        promotion.commit().await.expect("commit");
+    });
+    assert_eq!(cases(&su, said).await.len(), 1);
+    assert_eq!(
+        one::<i64>(&su, &open_rosters(w.ws)).await,
+        0,
+        "the report waited and saw the new role"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_role_change_waits_for_every_press_alike() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    file(&app, &w, w.m1, &message(said)).await;
+    let case = cases(&su, said).await[0];
+    // m2 is in a case and m1 is in none. Somebody presses on that case, on one they may not see, or on none at all.
+    for who in [w.m2, w.m1] {
+        for (desk, pressed) in [(w.x, case), (w.m1, case), (w.x, Uuid::new_v4())] {
+            let mut press = app.begin().await.expect("begin");
+            sqlx::query("SELECT set_config('app.workspace_id', $1, true), set_config('app.requester_member_id', $2, true)")
+                .bind(w.ws.to_string())
+                .bind(desk.to_string())
+                .execute(&mut *press)
+                .await
+                .expect("bind");
+            close_case_in_tx(&mut press, w.ws, pressed, DeskPress::Note("a note"))
+                .await
+                .expect("press");
+            tokio::join!(
+                rise(&app, &w, who, "admin"),
+                commit_when_waited_for(&su, press, "freeze_cases")
+            );
+            w.role(&su, who, "member").await;
+        }
+    }
+}
+
+/// The cases to empty, and the emptied ones with files left.
+async fn due(app: &PgPool, ws: Uuid) -> (Vec<Uuid>, Vec<Uuid>) {
+    let mut conn = app.acquire().await.expect("a connection");
+    let here = |found: Vec<CaseRef>| {
+        let found = found.into_iter().filter(|case| case.workspace_id == ws);
+        found.map(|case| case.case_id).collect()
+    };
+    (
+        here(due_cases(&mut conn, 200).await.expect("due cases")),
+        here(due_files(&mut conn, 200).await.expect("due files")),
+    )
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_files_of_a_deleted_message_are_named_until_they_are_gone() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let w = World::new(&su).await;
+    let said = w.say(&su, w.room, w.m2, "words").await;
+    let files = sorted(vec![
+        attach(&su, &w, said).await,
+        attach(&su, &w, said).await,
+    ]);
+    file(&app, &w, w.m1, &message(said)).await;
+    let case = cases(&su, said).await[0];
+    done(press(&app, &w, w.x, case, DeskPress::DeleteMessage(OPEN)).await);
+    assert_eq!(due(&app, w.ws).await, (vec![], vec![]));
+    age(&su, said, 31).await;
+    assert_eq!(due(&app, w.ws).await, (vec![case], vec![]));
+    assert_eq!(purge(&app, &w, case).await, (true, files.clone()));
+
+    // The archive did not answer. The case is empty, its files are still there, and it comes back, apart from the new ones.
+    let fresh = w.say(&su, w.room, w.m2, "words").await;
+    let last = attach(&su, &w, fresh).await;
+    file(&app, &w, w.m1, &message(fresh)).await;
+    let fresh = cases(&su, fresh).await[0];
+    done(press(&app, &w, w.x, fresh, DeskPress::DeleteMessage(OPEN)).await);
+    exec(&su, &format!(
+        "UPDATE moderation_case SET opened_at = opened_at - interval '60 days', closed_at = closed_at - interval '31 days' WHERE id = '{fresh}'"
+    ))
+    .await;
+    assert_eq!(due(&app, w.ws).await, (vec![fresh], vec![case]));
+    // Whichever was named longest ago comes first, whatever is older.
+    assert_eq!(purge(&app, &w, fresh).await, (true, vec![last]));
+    assert_eq!(due(&app, w.ws).await, (vec![], vec![case, fresh]));
+    assert_eq!(purge(&app, &w, case).await, (false, files.clone()));
+    assert_eq!(due(&app, w.ws).await, (vec![], vec![fresh, case]));
+    let purged_at = format!("SELECT purged_at::text FROM moderation_case WHERE id = '{case}'");
+    let first = one::<String>(&su, &purged_at).await;
+    exec(
+        &su,
+        &format!("DELETE FROM attachment WHERE id = '{}'", files[0]),
+    )
+    .await;
+    assert_eq!(purge(&app, &w, case).await, (false, vec![files[1]]));
+    exec(
+        &su,
+        &format!("DELETE FROM attachment WHERE id = '{}'", files[1]),
+    )
+    .await;
+    assert_eq!(
+        due(&app, w.ws).await,
+        (vec![], vec![fresh, case]),
+        "until it is asked once more"
+    );
+    assert_eq!(purge(&app, &w, case).await, (false, vec![]));
+    assert_eq!(due(&app, w.ws).await, (vec![], vec![fresh]));
+    assert_eq!(
+        one::<String>(&su, &purged_at).await,
+        first,
+        "emptied when it was emptied"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn two_cases_emptied_at_once_do_not_leave_a_file_to_each_other() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    for _ in 0..15 {
+        let w = World::new(&su).await;
+        let said = w.say(&su, w.room, w.team, "words").await;
+        let held = attach(&su, &w, said).await;
+        for (reporter, unknown) in [(w.m1, false), (w.m2, true)] {
+            file(
+                &app,
+                &w,
+                reporter,
+                &Report {
+                    unknown: Some(unknown),
+                    ..message(said)
+                },
+            )
+            .await;
+        }
+        let both = cases(&su, said).await;
+        assert_eq!(both.len(), 2);
+        done(press(&app, &w, w.x, both[0], DeskPress::DeleteMessage(OPEN)).await);
+        age(&su, said, 181).await;
+        let (one, other) = tokio::join!(purge(&app, &w, both[0]), purge(&app, &w, both[1]));
+        let named: Vec<Uuid> = one.1.into_iter().chain(other.1).collect();
+        assert_eq!((one.0, other.0, named), (true, true, vec![held]));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn reminders_are_found_across_workspaces() {
+    let _guard = test_lock().await;
+    let (su, app) = setup().await;
+    let mut waiting = Vec::new();
+    for hours in [21, 22] {
+        let w = World::new(&su).await;
+        let [due, young, closed] = [
+            w.say(&su, w.room, w.m2, "words").await,
+            w.say(&su, w.room, w.m2, "words").await,
+            w.say(&su, w.room, w.m2, "words").await,
+        ];
+        for said in [due, young, closed] {
+            file(&app, &w, w.m1, &message(said)).await;
+        }
+        for said in [due, closed] {
+            exec(&su, &format!("UPDATE moderation_case SET remind_at = remind_at - interval '{hours} hours' WHERE target_id = '{said}'")).await;
+        }
+        done(
+            press(
+                &app,
+                &w,
+                w.x,
+                cases(&su, closed).await[0],
+                DeskPress::Keep(OPEN),
+            )
+            .await,
+        );
+        waiting.push(CaseRef {
+            workspace_id: w.ws,
+            case_id: cases(&su, due).await[0],
+        });
+    }
+    let mine: Vec<Uuid> = waiting.iter().map(|case| case.workspace_id).collect();
+    let mut conn = app.acquire().await.expect("a connection");
+    let found = due_reminders(&mut conn, 200).await.expect("reminders");
+    let found: Vec<CaseRef> = found
+        .into_iter()
+        .filter(|case| mine.contains(&case.workspace_id))
+        .collect();
+    waiting.reverse();
+    assert_eq!(
+        found, waiting,
+        "the oldest first, and nothing that is closed or not due"
+    );
 }

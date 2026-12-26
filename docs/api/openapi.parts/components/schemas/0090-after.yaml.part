@@ -975,6 +975,11 @@
             ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
             server takes POST /v1/app-runs. An app shows its notice and sends only when this is
             true. Absent on older servers, and absent means the same as false.
+        operatorContactUrl:
+          type: string
+          description: >
+            ADR-0241 D2 (#8175). Where people reach whoever runs this server (MOMO_OPERATOR_CONTACT_URL): an https or a
+            mailto link. Absent when the server has none, and on older servers.
 
     WorkspaceResponse:
       type: object

@@ -1104,7 +1104,8 @@ async fn settle_link_then_decide_in_tx(
     if let Some(message_id) = settled.request_message_id {
         momo_db::sqlx::query(
             "UPDATE message SET props = jsonb_set(COALESCE(props, '{}'::jsonb), '{action,expression}', $3, true) \
-              WHERE workspace_id = $1 AND id = $2 AND props #> '{action}' IS NOT NULL",
+              WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+                AND props #> '{action}' IS NOT NULL",
         )
         .bind(parts.workspace_id)
         .bind(message_id)

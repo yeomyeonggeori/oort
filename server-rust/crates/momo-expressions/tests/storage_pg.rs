@@ -140,7 +140,11 @@ async fn report(
         detail: detail.map(Into::into),
     };
     let filed = e::transaction(api, who, move |conn| {
-        Box::pin(async move { e::report_in_tx(conn, who, id, &report, &[], false, false).await })
+        Box::pin(async move {
+            Ok(e::report_in_tx(conn, who, id, &report, &[], false, false)
+                .await?
+                .answer)
+        })
     });
     REQUEST_HUMAN_MEMBER.scope(who.member, filed).await
 }
@@ -862,6 +866,12 @@ async fn migration_167_blanks_the_words_of_drafts_that_expired_before_it() {
     );
     let migration =
         include_str!("../../../../server/Migrations/167_expression_draft_expiry_blanks_prompt.sql");
+    // Later migrations changed the trigger function that this one lays again, and the other tests need theirs.
+    let latest: String =
+        sqlx::query_scalar("SELECT pg_get_functiondef('expression_immutable'::regproc)")
+            .fetch_one(&su)
+            .await
+            .unwrap();
     for _ in 0..2 {
         let mut tx = su.begin().await.unwrap();
         sqlx::raw_sql(migration).execute(&mut *tx).await.unwrap();
@@ -871,6 +881,7 @@ async fn migration_167_blanks_the_words_of_drafts_that_expired_before_it() {
         assert_eq!(origin_of(&su, ws, id).await, expected);
         assert_eq!(state_of(&su, ws, id).await, "expired");
     }
+    sqlx::raw_sql(&latest).execute(&su).await.unwrap();
 }
 
 // ---- ADR-0218 증보 4 §10 (#4961): the kind of a registration ----------------------------------
