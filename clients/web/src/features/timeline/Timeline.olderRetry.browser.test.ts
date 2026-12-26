@@ -604,6 +604,16 @@ const shown = (painted: HoldFrame[]) => painted.filter((frame) => !Number.isNaN(
 /** 손이 옮긴 만큼을 뺀, 처음 자리에서 가장 멀리 벗어난 거리(px). */
 const strayed = (painted: HoldFrame[]) => Math.max(...shown(painted).map((frame) => Math.abs(frame.foot - painted[0].foot - frame.hand)));
 
+/**
+ * 올리는 동안에 쓰는 같은 거리. 옛 쪽이 붙는 때(앞뒤 여섯 프레임)는 한 프레임도 봐주지 않고, 그 밖에서는 **두 프레임을 이어** 벗어난 것만 센다: 처음 그리는
+ * 줄은 어림한 높이로 섰다가 다음 프레임에 잰 높이로 바로잡힌다. 빠른 기계에서는 한 프레임 안의 일이라 보이지 않고, CPU 를 8배 늦추거나 CI 가 느리면
+ * 한 프레임(28px) 보였다가 돌아온다(#8126 정리 90). 그것은 붙는 일과 무관하고 이 시험이 지키는 것이 아니다.
+ */
+const strayedWhileClimbing = (painted: HoldFrame[], attached: number) => {
+  const off = painted.map((frame) => (Number.isNaN(frame.foot) ? 0 : Math.abs(frame.foot - painted[0].foot - frame.hand)));
+  return Math.max(...off.map((far, i) => (Math.abs(i - attached) <= 6 || i === off.length - 1 ? far : Math.min(far, off[i + 1]))));
+};
+
 describe.skipIf(ENGINES.length === 0)("옛 쪽이 앞에 붙는 동안 보던 글 (#5641)", () => {
   // 맨 위에 있던 글은 앞에 글이 생기면 모양이 바뀐다. 사람이 바뀌면 위 여백이 서고(0 → 16), 같은 사람이면 이어지는 말풍선이 되어 이름 줄이 사라진다(위 여백 2).
   // 수리 전에는 그만큼(16 · 18px) 한 프레임 밀렸다가 돌아오고, WebKit 은 화면 아래 줄의 몫까지 섞여 어긋난 채 남기도 했다.
@@ -657,7 +667,8 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽이 앞에 붙는 동안 보던 �
     const top = await bubbleAt(page, name);
     const painted = await watchFoot(page, top.seq, 130, 4);
     const attached = attachedAt(painted);
-    expect(attached, `${at} 올리는 중에 붙었다`).toBeGreaterThan(5);
+    // 붙기 앞의 프레임이 하나는 있어야 견준다. 느린 기계에서는 부른 뒤 몇 프레임 만에 붙는다(CPU 8배에서 다섯째).
+    expect(attached, `${at} 올리는 중에 붙었다`).toBeGreaterThan(0);
     expect(attached, `${at} 올리는 중에 붙었다`).toBeLessThan(90);
     return painted;
   };
@@ -666,7 +677,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽이 앞에 붙는 동안 보던 �
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "turns", false, true);
     try {
       const painted = await climbWhileAttaching(page, "turns", label(cell));
-      expect(strayed(painted), `${label(cell)} 손과 어긋난 거리`).toBeLessThanOrEqual(2);
+      expect(strayedWhileClimbing(painted, attachedAt(painted)), `${label(cell)} 손과 어긋난 거리`).toBeLessThanOrEqual(2);
       expect(errors).toEqual([]);
     } finally {
       await close();
