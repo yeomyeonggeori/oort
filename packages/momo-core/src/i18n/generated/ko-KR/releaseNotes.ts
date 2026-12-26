@@ -2876,6 +2876,222 @@ export const catalog: MessageCatalog = {
       "value": "데스크탑 왼쪽 메뉴의 「업무」에서 「새 프로젝트」를 눌러 보세요. 서버에서 업무를 켜 두어야 보여요."
     }
   ],
+  "releaseNotes.v0153.adminInviteChanged": [
+    {
+      "type": 0,
+      "value": "관리자로 들어오는 초대는 소유자만 만들 수 있고, 초대 하나로 한 명만 들어와요. 만든 지 7일이 지나면 쓸 수 없어요."
+    }
+  ],
+  "releaseNotes.v0153.adminInviteTitle": [
+    {
+      "type": 0,
+      "value": "관리자 초대는 소유자만 만들고 한 명만 들어와요"
+    }
+  ],
+  "releaseNotes.v0153.adminInviteTryIt": [
+    {
+      "type": 0,
+      "value": "소유자라면 설정의 「멤버와 초대」에서 역할을 「관리자」로 골라 보세요."
+    }
+  ],
+  "releaseNotes.v0153.agentsLine1": [
+    {
+      "type": 0,
+      "value": "에이전트의 일을 멈추는 단추의 말을 「그만하기」로 맞췄어요."
+    }
+  ],
+  "releaseNotes.v0153.agentsLine2": [
+    {
+      "type": 0,
+      "value": "에이전트와의 1:1에서는 하는 일이 한 줄로만 보이고, 답이 오면 체크 표시가 남지 않아요."
+    }
+  ],
+  "releaseNotes.v0153.aheadCountChanged": [
+    {
+      "type": 0,
+      "value": "에이전트에게 시키고 차례를 기다리는 동안 「앞에 2건」처럼 보여요. 코메토에게 이어 쓴 글은 한 번에 함께 답해요."
+    }
+  ],
+  "releaseNotes.v0153.aheadCountTitle": [
+    {
+      "type": 0,
+      "value": "기다릴 때 앞에 몇 건인지 보여요"
+    }
+  ],
+  "releaseNotes.v0153.aheadCountTryIt": [
+    {
+      "type": 0,
+      "value": "코메토가 다른 일을 하는 동안 부탁을 하나 더 보내 보세요."
+    }
+  ],
+  "releaseNotes.v0153.askLayerChanged": [
+    {
+      "type": 0,
+      "value": "아래쪽 가운데 얼굴을 누르면 고른 에이전트가 화면 위쪽에 앉고, 답과 승인도 그 자리에서 이어져요. 닫아 두면 답이 왔을 때 그 얼굴에 점이 서요."
+    }
+  ],
+  "releaseNotes.v0153.askLayerTitle": [
+    {
+      "type": 0,
+      "value": "폰에서 시키면 에이전트가 홈 위에 앉아요"
+    }
+  ],
+  "releaseNotes.v0153.askLayerTryIt": [
+    {
+      "type": 0,
+      "value": "폰 아래쪽 가운데 얼굴을 누르고, 시킬 일을 적어 보세요. AI를 먼저 연결해 두어야 해요."
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "폰에서 대화의 맨 아래를 끌어올리면 새로 받아요."
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "좁은 창에서 업무 화면 위쪽, 스레드의 보내기 단추, 결정을 기다리는 줄이 잘리던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "위로 올려 지난 글을 불러와도 보던 글이 제자리에 있어요."
+    }
+  ],
+  "releaseNotes.v0153.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "폰에서 대화 위쪽의 단추와 이름이 커졌고, 「안 읽은 동안」은 요약이 있을 때만 보여요."
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsChanged": [
+    {
+      "type": 0,
+      "value": "에이전트를 부른 글을 지우면, 그 글로 시작한 일이 함께 멈추고 기다리던 승인도 취소돼요. 내 컴퓨터에서 이미 도는 일은 그대로 이어져요."
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsTitle": [
+    {
+      "type": 0,
+      "value": "부른 글을 지우면 에이전트의 일도 멈춰요"
+    }
+  ],
+  "releaseNotes.v0153.deleteStopsTryIt": [
+    {
+      "type": 0,
+      "value": "잘못 시켰다면 부른 글의 메뉴에서 「지우기」를 눌러 보세요. 폰에서는 글을 꾹 누르고 「더 보기」를 누르면 나와요."
+    }
+  ],
+  "releaseNotes.v0153.inviteQrChanged": [
+    {
+      "type": 0,
+      "value": "소유자나 관리자가 초대를 만들면 링크와 QR이 함께 나와요. 이제 폰에서도 초대를 만들 수 있어요. 링크를 열면 누가 어디로 불렀는지 적힌 페이지가 떠요."
+    }
+  ],
+  "releaseNotes.v0153.inviteQrTitle": [
+    {
+      "type": 0,
+      "value": "초대에 QR이 함께 서요"
+    }
+  ],
+  "releaseNotes.v0153.inviteQrTryIt": [
+    {
+      "type": 0,
+      "value": "소유자나 관리자라면 설정의 「멤버와 초대」에서 「초대 링크 만들기」를 눌러 보세요. 폰에서는 설정의 「멤버 초대」예요."
+    }
+  ],
+  "releaseNotes.v0153.lookLine1": [
+    {
+      "type": 0,
+      "value": "왼쪽 메뉴를 접으면 그림만 남고, 업데이트 알림은 내 이름 위에, 대화 위쪽에는 상대 얼굴이 보여요."
+    }
+  ],
+  "releaseNotes.v0153.lookLine2": [
+    {
+      "type": 0,
+      "value": "터미널 글꼴이 D2Coding으로 바뀌어 한글이 두 칸을 꼭 채우고 표의 선이 이어져요."
+    }
+  ],
+  "releaseNotes.v0153.lookLine3": [
+    {
+      "type": 0,
+      "value": "들어오는 화면의 하늘에 별먼지 고리가 생겼어요."
+    }
+  ],
+  "releaseNotes.v0153.lookLine4": [
+    {
+      "type": 0,
+      "value": "기다릴 때는 코메토가 별을 굴리고, 시킨 일을 하는 동안에도 움직여요."
+    }
+  ],
+  "releaseNotes.v0153.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageChanged": [
+    {
+      "type": 0,
+      "value": "글의 메뉴나 프로필에서 신고하고, 보내기 전에 누가 무엇을 보는지 먼저 확인해요. 신고한 글은 내 화면에서만 흐려지고, 누르면 다시 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0153.reportMessageTitle": [
+    {
+      "type": 0,
+      "value": "불편한 글을 신고할 수 있어요"
+    }
+  ],
+  "releaseNotes.v0153.reportMessageTryIt": [
+    {
+      "type": 0,
+      "value": "다른 사람 글의 메뉴에서 「신고하기」를 눌러 보세요. 폰에서는 글을 꾹 누르고 「더 보기」를 누르면 나와요."
+    }
+  ],
+  "releaseNotes.v0153.summary": [
+    {
+      "type": 0,
+      "value": "맥에서는 터미널을 대화 옆에 두고, 폰에서는 고른 에이전트가 홈 위에 앉아 답해요. 초대에는 QR이 서고, 기다릴 때는 앞에 몇 건인지 보여요."
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideChanged": [
+    {
+      "type": 0,
+      "value": "맥 앱에서 터미널이 대화 오른쪽에 열리고, 아래로 옮기거나 셋까지 나눠 볼 수 있어요. 숨겨도 하던 일은 계속 돌아요."
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideTitle": [
+    {
+      "type": 0,
+      "value": "터미널이 대화 옆에 나란히 서요"
+    }
+  ],
+  "releaseNotes.v0153.terminalBesideTryIt": [
+    {
+      "type": 0,
+      "value": "⌘K를 누르고 「터미널 열기」를 골라 보세요."
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceChanged": [
+    {
+      "type": 0,
+      "value": "맥 앱을 다시 켜면 마지막에 두었던 크기와 자리로 열려요. 처음 여는 창도 전보다 조금 넓어졌어요."
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceTitle": [
+    {
+      "type": 0,
+      "value": "맥 앱이 창 크기와 자리를 기억해요"
+    }
+  ],
+  "releaseNotes.v0153.windowPlaceTryIt": [
+    {
+      "type": 0,
+      "value": "창을 옮기고 크기를 바꾼 뒤 앱을 끄고 다시 켜 보세요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
