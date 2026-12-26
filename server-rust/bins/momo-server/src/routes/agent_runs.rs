@@ -77,16 +77,16 @@ use momo_agent::approval::is_active_channel_member_in_tx;
 use momo_agent::{
     active_run_cursor_in_tx, active_runs_asked_by_in_tx, agent_run_cursor_is_visible_in_tx,
     assemble_run_progress, cancel_pending_approvals_for_run_in_tx, cancel_run_in_tx,
-    create_agent_run_from_in_tx, guest_of_in_tx, is_active_agent_in_tx,
-    is_active_human_channel_member_in_tx, linked_work_session_ids_in_tx,
-    list_active_run_progress_base_in_tx, list_agent_run_summaries_in_tx,
-    list_channel_run_progress_base_in_tx, list_channel_work_runs_in_tx, list_run_ledger_in_tx,
-    load_agent_run_in_tx, load_agent_run_with_visibility_in_tx, load_eligible_agent_in_tx,
-    lock_run_for_cancel_in_tx, queued_channel_runs_in_tx, redact_unseen_approvals_in_tx,
-    validated_active_run_limit, validated_run_limit, visible_active_run_counts_in_tx,
-    visible_channels_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow,
-    GuestOf, JobFacts, NewAgentRun, QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase,
-    RunProgressRow, RunResultFacts, RunStatus, RunTrigger,
+    create_agent_run_from_in_tx, is_active_agent_in_tx, is_active_human_channel_member_in_tx,
+    linked_work_session_ids_in_tx, list_active_run_progress_base_in_tx,
+    list_agent_run_summaries_in_tx, list_channel_run_progress_base_in_tx,
+    list_channel_work_runs_in_tx, list_run_ledger_in_tx, load_agent_run_in_tx,
+    load_agent_run_with_visibility_in_tx, load_eligible_agent_in_tx, lock_run_for_cancel_in_tx,
+    queued_channel_runs_in_tx, redact_unseen_approvals_in_tx, validated_active_run_limit,
+    validated_run_limit, visible_active_run_counts_in_tx, visible_channels_in_tx,
+    workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow, JobFacts, NewAgentRun,
+    QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase, RunProgressRow, RunResultFacts,
+    RunStatus, RunTrigger,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -1059,8 +1059,8 @@ pub async fn progress(
 /// read so a row's `phase`, `leaseState` and `queuePosition` mean one thing.
 ///
 /// Each row comes with its `bundle` (ADR-0186 v6 R-f): one approval of the run, read
-/// for `member_id` as of `now` (`routes::run_bundle`). Beside the rows: where the viewer is a
-/// guest, which is what took the numbers off some of them.
+/// for `member_id` as of `now` (`routes::run_bundle`). Beside the rows: whether the viewer is a
+/// guest, which is what took the numbers off them.
 async fn assemble_progress_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1069,11 +1069,10 @@ async fn assemble_progress_in_tx(
     with_waiting: bool,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
-) -> Result<(Vec<ProgressItem>, GuestOf), momo_db::DbError> {
-    let rooms: Vec<Uuid> = base.iter().map(|run| run.summary.channel_id).collect();
-    let guest = guest_of_in_tx(conn, workspace_id, member_id, &rooms).await?;
-    let turns_ahead = if with_waiting {
-        turns_ahead_in_tx(conn, workspace_id, member_id, &base, &guest).await?
+) -> Result<(Vec<ProgressItem>, bool), momo_db::DbError> {
+    let guest = momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await?;
+    let turns_ahead = if with_waiting && !guest {
+        turns_ahead_in_tx(conn, workspace_id, member_id, &base).await?
     } else {
         HashMap::new()
     };
@@ -1122,7 +1121,7 @@ async fn assemble_progress_in_tx(
         .collect();
     let visible = visible_channels_in_tx(conn, workspace_id, member_id, &named_channels).await?;
 
-    let rows = assemble_run_progress(base, &jobs, &queue, &turns_ahead, &visible, &guest);
+    let rows = assemble_run_progress(base, &jobs, &queue, &turns_ahead, &visible, guest);
     let run_ids: Vec<Uuid> = rows.iter().map(|row| row.summary.id).collect();
     let mut bundles = run_bundles_in_tx(conn, workspace_id, member_id, &run_ids, now).await?;
     // ADR-0201 v3 B12 (#4968): the run's own ledger sums, for a team-AI task run only — one
@@ -1173,13 +1172,10 @@ async fn turns_ahead_in_tx(
     workspace_id: Uuid,
     member_id: Uuid,
     base: &[RunProgressBase],
-    guest: &GuestOf,
 ) -> Result<HashMap<Uuid, i64>, momo_db::DbError> {
     let mut waiting: Vec<(Uuid, Uuid)> = base
         .iter()
-        .filter(|run| {
-            run.summary.status == RunStatus::Queued && !guest.channel(run.summary.channel_id)
-        })
+        .filter(|run| run.summary.status == RunStatus::Queued)
         .map(|run| (run.summary.id, run.agent_member_id))
         .collect();
     let ids: Vec<Uuid> = waiting.iter().map(|(run, _)| *run).collect();
@@ -1396,7 +1392,7 @@ pub async fn active(
 
                 let counts =
                     visible_active_run_counts_in_tx(conn, workspace_id, member_id, scope).await?;
-                let totals = if guest.workspace {
+                let totals = if guest {
                     None
                 } else {
                     let agents: Vec<Uuid> =

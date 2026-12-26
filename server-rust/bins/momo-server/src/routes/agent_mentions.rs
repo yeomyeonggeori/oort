@@ -147,6 +147,8 @@ const MENTION_QUEUED_ACTION: &str = "agent.mention.queued";
 const MENTION_SKIPPED_ACTION: &str = "agent.mention.skipped";
 const MENTION_PAUSED_ACTION: &str = "agent.mention.paused";
 const MODEL_PREF_IGNORED_ACTION: &str = "agent.profile.model_pref.ignored";
+/// ADR-0219 D8-2 (#8175): why a guest's call of an agent outside this server started nothing.
+pub(crate) const SKIP_GUEST_NOT_ALLOWED: &str = "agent_guest_not_allowed";
 /// ADR-0162 증보 5 W1~W2 (#3851) — the thread-reply wake's three outcomes, on
 /// the mention outcomes' diagnostic schema.
 const THREAD_WAKE_QUEUED_ACTION: &str = "agent.thread_wake.queued";
@@ -422,7 +424,9 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 subscription_notice(&mut *conn, &send, agent, kind).await?;
                 continue;
             }
-            DeliveryGate::PersonalAgent(None) | DeliveryGate::NotChannelMember => {
+            DeliveryGate::PersonalAgent(None)
+            | DeliveryGate::NotChannelMember
+            | DeliveryGate::GuestNotAllowed => {
                 skip(
                     &mut *conn,
                     &send,
@@ -856,6 +860,10 @@ enum DeliveryGate {
     PersonalAgent(Option<SubscriptionNoticeKind>),
     /// Not an active member of the channel: a no-op, not an error.
     NotChannelMember,
+    /// ADR-0219 D8-2 (#8175) — a guest called an agent that runs outside this
+    /// server ([`guest_calls_outside_in_tx`]). The same shape as
+    /// `NotChannelMember`: one audit row, and nothing else.
+    GuestNotAllowed,
     /// ADR-0193 D4·D6 (#2815) — a subscription agent is its owner's alone.
     /// Before every hosted-delivery question, on purpose: a non-owner's call is
     /// refused whatever the delivery state is.
@@ -901,6 +909,7 @@ impl DeliveryGate {
             DeliveryGate::PersonalAgent(Some(_)) => SKIP_OWNER_ONLY_NON_OWNER,
             DeliveryGate::PersonalAgent(None) => SKIP_PERSONAL_AGENT_CLIENT_SIGNS,
             DeliveryGate::NotChannelMember => "agent_not_channel_member",
+            DeliveryGate::GuestNotAllowed => SKIP_GUEST_NOT_ALLOWED,
             DeliveryGate::OwnerOnly(SubscriptionNoticeKind::NonOwner) => SKIP_OWNER_ONLY_NON_OWNER,
             DeliveryGate::OwnerOnly(SubscriptionNoticeKind::ClaudePaused) => {
                 CLAUDE_SUBSCRIPTION_AGENT_PAUSED
@@ -922,6 +931,32 @@ impl DeliveryGate {
     }
 }
 
+/// ADR-0219 D8-2 (#8175): is this a guest calling an agent that runs outside this server? Every
+/// road from a person's words to such an agent asks it: the gate below, and a direct message's
+/// question whether the agent may come in ([`dm_admission_invocable_in_tx`]).
+///
+/// An agent that answers its owner alone says so first, to a guest as to anyone: those refusals
+/// start nothing either, and theirs is the sentence people know. Every other state of the agent
+/// (paused, not connected, not approved here) is not the guest's to hear.
+async fn guest_calls_outside_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+) -> Result<bool, DbError> {
+    if !agent.hosted_delivery_disabled
+        || matches!(
+            delivery_gate(agent, send),
+            DeliveryGate::PersonalAgent(_)
+                | DeliveryGate::OwnerOnly(_)
+                | DeliveryGate::ConnectorOwner(_)
+                | DeliveryGate::ConnectorOwnerNonPerson
+        )
+    {
+        return Ok(false);
+    }
+    momo_db::guest::is_guest_in_tx(conn, send.workspace_id, send.author_member_id).await
+}
+
 async fn message_gate_in_tx(
     conn: &mut PgConnection,
     agent: &MentionCandidate,
@@ -929,6 +964,9 @@ async fn message_gate_in_tx(
     addressing: Addressing,
 ) -> Result<DeliveryGate, DbError> {
     use teammate_call::server::{call_in_tx, Call, Entry};
+    if guest_calls_outside_in_tx(conn, agent, send).await? {
+        return Ok(DeliveryGate::GuestNotAllowed);
+    }
     if agent.classification != Some(momo_agent::AgentClassification::Personal)
         || agent.hosted_delivery_disabled
         || agent.connector_owner.is_some()
@@ -2427,6 +2465,7 @@ async fn in_place_grant_card(
 ///
 /// `Ok(None)` = the agent is no longer a deliverable candidate here; the caller
 /// rolls the whole decision back rather than widen a grant with no job behind it.
+/// The caller has asked [`granted_caller_is_guest_in_tx`] first.
 pub(crate) async fn enqueue_granted_mention_job_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -2447,8 +2486,7 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     };
     let text = |key: &str| run.input.get(key).and_then(Value::as_str);
     let body = text("prompt").unwrap_or_default().to_string();
-    let Some(author_member_id) = text("author_member_id").and_then(|id| Uuid::parse_str(id).ok())
-    else {
+    let Some(author_member_id) = held_caller(run) else {
         return Ok(None);
     };
     let message_seq = run
@@ -2543,6 +2581,31 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     )
     .await?;
     Ok(Some(job_outbox_id))
+}
+
+/// Who made the call a held run carries, as the run recorded it.
+fn held_caller(run: &momo_agent::AgentRunRow) -> Option<Uuid> {
+    run.input
+        .get("author_member_id")
+        .and_then(Value::as_str)
+        .and_then(|id| Uuid::parse_str(id).ok())
+}
+
+/// ADR-0219 D8-2 (#8175): is the person whose call an in-place card holds a guest **now**?
+/// Approving the card is what sends the call out, so it is asked then.
+pub(crate) async fn granted_caller_is_guest_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let Some(run) = momo_agent::load_agent_run_in_tx(&mut *conn, workspace_id, run_id).await?
+    else {
+        return Ok(false);
+    };
+    let Some(caller) = held_caller(&run) else {
+        return Ok(false);
+    };
+    momo_db::guest::is_guest_in_tx(conn, workspace_id, caller).await
 }
 
 /// #6760: the skip reason of a call a personal external connection's seat closed.
@@ -3323,6 +3386,9 @@ pub(crate) async fn dm_admission_invocable_in_tx(
     send: &MentionSend<'_>,
     channel: Option<Uuid>,
 ) -> Result<bool, DbError> {
+    if guest_calls_outside_in_tx(conn, agent, send).await? {
+        return Ok(false);
+    }
     let server_call = if agent.classification == Some(momo_agent::AgentClassification::Personal)
         && !agent.hosted_delivery_disabled
         && agent.connector_owner.is_none()
@@ -4066,9 +4132,10 @@ mod tests {
             DeliveryGate::HostedDeliveryNotEnabled => F8View::Blocked(Blocked::HostedOff),
             DeliveryGate::HostedConnectionUnavailable => F8View::Blocked(Blocked::Connection),
             DeliveryGate::Paused => F8View::Blocked(Blocked::Paused),
-            DeliveryGate::HostedChannelUnapproved | DeliveryGate::NotChannelMember => {
-                F8View::PerConversation
-            }
+            // It turns on who asks (#8175), so it cannot be said once for the agent, as the two beside it cannot.
+            DeliveryGate::HostedChannelUnapproved
+            | DeliveryGate::NotChannelMember
+            | DeliveryGate::GuestNotAllowed => F8View::PerConversation,
             DeliveryGate::PersonalAgent(_)
             | DeliveryGate::OwnerOnly(_)
             | DeliveryGate::ClassificationPending

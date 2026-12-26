@@ -7,7 +7,7 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `four_viewers_of_one_line` (CQ-A 14) | the asker, another person of the room, somebody outside it and a guest read the same line: only the asker gets `turnsAhead`, a guest gets none of the five numbers, nobody is told what is ahead | the asker check or the guest check is dropped, on either read |
-//! | `a_guest_of_one_room_is_a_guest_there` | a teammate who is a guest of one room gets no number in that room and keeps the others | the check asks the workspace role alone |
+//! | `a_rooms_old_guest_row_makes_nobody_a_guest` | a member of the workspace whose row in one room still says guest is told what every member is (ADR-0219 D1) | the check asks the role in the room |
 //! | `an_app_that_does_not_ask_reads_what_it_read_before` (CQ-A 15) | without `include` both answers are what they were, key for key | the waiting runs or the number are added without being asked for |
 //! | `the_numbers_are_the_order_the_worker_takes_them_in` | three people on a shared login, one job of a dead worker, one tried again: n is told to the asker whose job is taken after n others, each begun and finished in between | the count has an order or a "may be taken" of its own, or forgets that a turn moves its person back — and trying again does not |
 //! | `what_is_ahead_is_counted_once` | running: one; taken over from a dead worker: one; waiting to be tried again, or over: none — and mine has no number while it is mine that waits | the running one is dropped or counted twice, or a wait is counted |
@@ -252,26 +252,35 @@ async fn four_viewers_of_one_line() {
     }
 }
 
+/// Whoever is a member of the workspace is no guest, whatever a room's old row says (ADR-0219 D1).
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18"]
-async fn a_guest_of_one_room_is_a_guest_there() {
+async fn a_rooms_old_guest_row_makes_nobody_a_guest() {
     let w = world().await;
     let here = call(&w, &w.me, w.channel, "회의록을 정리해 줘").await;
-    let there = run_of(&w, w.say(&w.me, w.dm, None, "표로 만들어 줘").await).await;
+    let numbers = |page: &Value| told(listed(page, here));
+    let read = || async {
+        [
+            channel_read(&w, &w.me, w.channel, "?include=waiting").await,
+            workspace_read(&w, &w.me, "?include=waiting").await,
+        ]
+    };
+    let before = read().await;
+    assert!(!numbers(&before[0]).is_empty(), "{}", before[0]);
     sqlx::query("UPDATE membership SET role = 'guest' WHERE channel_id = $1 AND member_id = $2")
         .bind(w.channel)
         .bind(w.me.id)
         .execute(&w.su)
         .await
-        .expect("a guest of this room");
-    let page = channel_read(&w, &w.me, w.channel, "?include=waiting").await;
-    assert!(told(listed(&page, here)).is_empty(), "{page}");
-    let page = workspace_read(&w, &w.me, "?include=waiting").await;
-    assert!(told(listed(&page, here)).is_empty(), "{page}");
-    assert_eq!(listed(&page, there)["turnsAhead"], json!(1), "{page}");
+        .expect("an old row");
+    let after = read().await;
+    for (then, now) in before.iter().zip(&after) {
+        assert_eq!(numbers(then), numbers(now), "{now}");
+    }
     assert!(
-        page["agents"][0]["activeTotal"].is_i64(),
-        "still a teammate: {page}"
+        after[1]["agents"][0]["activeTotal"].is_i64(),
+        "{}",
+        after[1]
     );
 }
 
