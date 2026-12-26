@@ -145,6 +145,11 @@
   gap: 12px;
   padding-block: 72px 40px;
   text-align: center;
+  /* 못 불러왔을 때의 글과 단추도 이 칸의 가운데 줄에 선다. */
+  & > [data-testid="desk-failed"] {
+    align-items: center;
+    padding-block: 0;
+  }
 }
 .desk-face {
   inline-size: 56px;

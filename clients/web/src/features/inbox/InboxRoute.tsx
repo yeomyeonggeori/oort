@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { BellRing, ChevronRight } from "lucide-react";
+import { BellRing } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
@@ -713,16 +713,6 @@ export function InboxRoute() {
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
           <h1 className="text-title font-semibold">{formatMessage("inbox.route.title")}</h1>
-          {/* 헤더 수 = 「나에게 필요한 일」(레일 배지와 같은 훅). 0이면 그리지 않는다. */}
-          {needs.total > 0 && (
-            <span
-              data-testid="inbox-needs-me-count"
-              aria-label={formatMessage("inbox.route.needsMeCount", { count: needs.total })}
-              className="sidebar-badge bg-signal text-on-signal"
-            >
-              {needs.total > 99 ? "99+" : needs.total}
-            </span>
-          )}
         </div>
         <TryOnHeadSlot className="ms-auto" />
         <FilterTabs
@@ -1001,6 +991,19 @@ export function InboxRoute() {
                   )}
                 </Skeleton>
               )}
+              {/* 에이전트가 한 일 전체는 활동에서 본다(#3337). 인박스는 나에게 필요한 것만 담으므로 「전체」를 다 본 끝에 글 한 줄로만 선다.
+                  비었거나 못 불러왔을 때도 이 길은 남는다. */}
+              {filter === "all" && state !== "loading" && (
+                <p className="px-4 py-3">
+                  <Link
+                    to="/activity"
+                    className="rounded-sm text-meta text-ink-muted underline underline-offset-2 press hover:text-ink focus-visible:focus-ring"
+                    data-testid="inbox-activity-link"
+                  >
+                    {formatMessage("inbox.activity.allWork")}
+                  </Link>
+                </p>
+              )}
             </div>
           )}
           {showDetail && active ? (
@@ -1029,22 +1032,6 @@ export function InboxRoute() {
         </div>
       )}
 
-      {/* 에이전트가 한 일 전체는 활동에서 본다(#3337). 인박스는 나에게 필요한 것만 담는다.
-          이 줄은 칼럼 전체 폭이라 눌림은 채움만 한다: `press`(0.98배)는 넓은 면을 줄여 가장자리가 흔들린다. `press-instant-fill`이
-          `:active`에 크기 없이 `--surface-pressed`를 칠한다(#5094, #5048 D7, 넓은 줄 규칙). 쉬는 면이 이미 `--surface-hover`라
-          호버(`--surface-pressed`)와 눌림이 같은 채움을 쓴다 — 손가락(호버 없음)에서는 쉼 → 눌림이 눈에 보인다. */}
-      <Link
-        to="/activity"
-        data-testid="inbox-activity-link"
-        className="press-instant-fill mx-4 mb-2 mt-2 flex h-control items-center justify-between rounded-lg bg-surface-hover px-3 text-body text-ink-muted hover:bg-surface-pressed hover:text-ink focus-visible:focus-ring"
-      >
-        <span>{formatMessage("inbox.activity.allWork")}</span>
-        <span className="flex items-center gap-1 text-ink">
-          {formatMessage("inbox.activity.open")}
-          <ChevronRight className="size-4" aria-hidden="true" />
-        </span>
-      </Link>
-
       {/* 안전 영역은 바깥 칸이, 여백은 안쪽 칸이 진다. 한 칸에 함께 두면 폰 폭에서 안전 영역(0일 때도)이 아래 여백을 덮어 단추가 화면 끝에 붙었다. */}
       <footer className="safe-area-bottom border-t border-line">
         <div className="flex flex-wrap items-center gap-3 px-4 py-2">
@@ -1057,7 +1044,7 @@ export function InboxRoute() {
               {/* 누른 버튼이 확인 줄로 바뀌므로 포커스를 확인 버튼으로 옮긴다. */}
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => setConfirmingAll(false)}
               >
                 {formatMessage("common.action.cancel")}
@@ -1089,7 +1076,7 @@ export function InboxRoute() {
             </span>
             <Button
               size="sm"
-              variant="ghost"
+              variant="secondary"
               onClick={() => setConfirmingAll(false)}
             >
               {formatMessage("common.action.cancel")}

@@ -581,7 +581,7 @@ export function JumpLatestSurface({which}: {which: string}): React.JSX.Element {
           }
           steady = 0;
           // 그 행이 이미 불러온 범위 안인데 안 보인다 — (a) 한 번 보였다가 지나쳐서 멀어졌거나, (b) 위 끝에 선 채 옛 페이지가 **연달아** 붙어 행이 아래로 밀렸다.
-          // (b) 는 앱의 실제 동작이다: 맨 위(오프셋 0)에서는 머리(「대화의 시작입니다」/스피너)가 맨 앞 보이는 뷰라 `maintainVisibleContentPosition` 이 머리를 붙들고, 새 페이지는 그 밑에 끼어 창은
+          // (b) 는 #5641 전의 앱 동작이다(지금은 보던 글이 그대로 선다): 맨 위(오프셋 0)에서는 머리(「대화의 시작입니다」/스피너)가 맨 앞 보이는 뷰라 `maintainVisibleContentPosition` 이 머리를 붙들고, 새 페이지는 그 밑에 끼어 창은
           // 계속 맨 위에 선다 → 목록이 위 끝에서 `onStartReached` 를 연달아 불러 방 전체가 순식간에 붙는다(실측 1.4초에 6쪽). 둘 다 사람이라면 행 쪽으로 되돌아간다:
           // 마지막으로 본 자리가 창 아래쪽이면(없으면: 위 끝에 서 있으면) 아래로 — 행이 다시 마운트될 때까지 꾸준히(오르내리며 떨지 않게 `descending` 을 쥔다).
           if (targetSeq !== null && oldestRef.current <= targetSeq) {

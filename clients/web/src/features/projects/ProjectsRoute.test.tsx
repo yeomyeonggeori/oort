@@ -1032,6 +1032,8 @@ describe("프로젝트 화면 (#8202)", () => {
     expect(row(2).textContent).toContain("You haven't accepted this yet");
     expect(within(row(2)).queryByTestId("work-take")).toBeNull();
     expect(within(row(2)).getByRole("link", { name: "Read and accept" }).getAttribute("href")).toContain("item=2");
+    // 줄의 「받기」는 인박스와 같은 보조 단추다. 줄마다 검은 단추가 서면 무엇이 먼저인지 알 수 없다(#8126).
+    expect(within(row(1)).getByTestId("work-take").classList.contains("control-edge")).toBe(true);
     press(within(row(1)).getByTestId("work-take"));
     await waitFor(() => expect(row(1).textContent).toContain("Accepted"));
     expect(server.takes).toEqual([{ textVersion: "v1" }]);
@@ -1135,6 +1137,8 @@ describe("프로젝트 화면 (#8202)", () => {
     open(`/work?project=${P1}&item=1`);
     const card = await screen.findByTestId("work-sent-back");
     const take = within(card.closest(".work-detail-body") as HTMLElement).getByTestId("work-take");
+    // 상세에서는 이것이 그 화면의 주 단추다.
+    expect(take.classList.contains("bg-primary")).toBe(true);
     expect(card.compareDocumentPosition(take) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

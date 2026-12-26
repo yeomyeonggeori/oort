@@ -12,6 +12,7 @@ import type { FeedItem } from "@momo/core/features/inbox/model";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import { NetworkError } from "@momo/core/lib/http";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { TabTitleCount } from "@/features/notifications/TabTitleCount";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
@@ -195,8 +196,8 @@ function sessionValue(): SessionContextValue {
   };
 }
 
-/** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). 켜면 뿌리가 달라지므로 다시 그리는 시험은 쓰지 않는다. */
-async function mount(path = "/inbox", options: { korean?: boolean } = {}): Promise<HTMLElement> {
+/** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). 켜면 뿌리가 달라지므로 다시 그리는 시험은 쓰지 않는다. `counted`는 수를 단 탭 제목을 곁에 세운다(`needsMe`). */
+async function mount(path = "/inbox", options: { korean?: boolean; counted?: boolean } = {}): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
@@ -207,7 +208,8 @@ async function mount(path = "/inbox", options: { korean?: boolean } = {}): Promi
     createElement(
       MemoryRouter,
       { initialEntries: [path] },
-      createElement(InboxRoute)
+      createElement(InboxRoute),
+      ...(options.counted ? [createElement(TabTitleCount)] : [])
     )
   );
   const tree: ReactElement = options.korean ? createElement(LocaleProvider, { locale: ko, children: page }) : page;
@@ -217,6 +219,9 @@ async function mount(path = "/inbox", options: { korean?: boolean } = {}): Promi
   });
   return host;
 }
+
+/** 나에게 필요한 일의 수. 메뉴의 배지와 같은 셈(`useNeedsMeCount`)을 탭 제목에서 읽는다. */
+const needsMe = () => /^\((.+?)\)/.exec(document.title)?.[1] ?? null;
 
 let ko: AppLocale;
 beforeAll(async () => {
@@ -310,17 +315,39 @@ describe("InboxRoute mailbox", () => {
     expect(host.querySelector('[data-testid="inbox-tab-mention"]')?.textContent).toContain("1");
   });
 
-  it("머리 수 = 승인 + 멘션 (레일 배지와 같은 단일 출처)", async () => {
+  it("필요한 일이 있어도 제목 곁에는 수가 없다: 수는 메뉴의 배지와 그 종류의 칸이 말한다 (#8126)", async () => {
     mentionCount.value = 2;
     approvalItems.value = [{ ...ITEM, approvalId: "ap-1" }];
-    const host = await mount();
-    expect(host.querySelector('[data-testid="inbox-needs-me-count"]')?.textContent).toBe("3");
+    const host = await mount("/inbox", { counted: true });
+    expect(needsMe()).toBe("3");
+    expect(host.querySelector("h1")!.parentElement!.textContent).toBe(host.querySelector("h1")!.textContent);
+    expect(host.querySelector('[data-testid="inbox-tab-task"]')?.textContent).toContain("1");
   });
 
-  it("필요한 일이 없으면 머리 수를 그리지 않는다", async () => {
-    approvalItems.value = [];
-    const host = await mount();
-    expect(host.querySelector('[data-testid="inbox-needs-me-count"]')).toBeNull();
+  it("활동으로 가는 글은 「전체」의 맨 끝에만 선다: 비었거나 못 불러왔어도 남는다 (#8126)", async () => {
+    const link = (host: HTMLElement) => host.querySelector('[data-testid="inbox-activity-link"]');
+    const last = (host: HTMLElement) => host.querySelector('[data-testid="inbox-list-pane"]')!.lastElementChild!.contains(link(host));
+    let host = await mount();
+    expect(link(host)?.getAttribute("href")).toBe("/activity");
+    expect(last(host)).toBe(true);
+    // 글 한 줄이다: 줄 전체를 칠한 단추도, 곁의 다른 말도 없다.
+    expect(link(host)!.className).not.toMatch(/\bbg-|\bflex\b/);
+    expect(link(host)!.parentElement!.textContent).toBe(link(host)!.textContent);
+    for (const [entries, error] of [[[], false], [[], true]] as const) {
+      act(() => mountedRoot!.unmount());
+      Object.assign(state, { entries, error });
+      approvalItems.value = [];
+      host = await mount();
+      expect(last(host), `error ${error}`).toBe(true);
+    }
+    act(() => mountedRoot!.unmount());
+    Object.assign(state, { entries: [], error: false, isLoading: true });
+    expect(link(await mount())).toBeNull();
+    for (const filter of ["unread", "mention", "dm", "task"]) {
+      act(() => mountedRoot!.unmount());
+      state.isLoading = false;
+      expect(link(await mount(`/inbox?filter=${filter}`)), filter).toBeNull();
+    }
   });
 
   it("안 읽은 줄을 고르면 맥락 패널이 열리고 그 항목이 읽음 처리된다", async () => {
@@ -415,13 +442,13 @@ describe("InboxRoute: 관리자의 「신고」 칸 (ADR-0241 D11)", () => {
     expect(at(host, "inbox-tab-all")?.getAttribute("aria-selected")).toBe("true");
   });
 
-  it("칸은 맨 끝이고 남은 수가 붙는다. 그 수는 머리의 수에도 든다", async () => {
+  it("칸은 맨 끝이고 남은 수가 붙는다. 그 수는 나에게 필요한 일에도 든다", async () => {
     Object.assign(desk, { desk: "reports", count: 3 });
     approvalItems.value = [];
-    const host = await mount("/inbox", { korean: true });
+    const host = await mount("/inbox", { korean: true, counted: true });
     expect(Array.from(host.querySelectorAll('[role="tab"]')).at(-1)).toBe(at(host, "inbox-tab-reports"));
     expect(at(host, "inbox-tab-reports")?.textContent).toMatch(/신고.*3/);
-    expect(at(host, "inbox-needs-me-count")?.textContent).toBe("3");
+    expect(needsMe()).toBe("3");
     // 열기 전에는 카드를 그리지 않는다: 그린 카드는 사건을 읽는다.
     expect(at(host, "reports-desk")).toBeNull();
   });
@@ -508,6 +535,9 @@ describe("InboxRoute mailbox: 서버 투영 경로", () => {
     expect(host.querySelector('[data-testid="mark-all-text"]')?.textContent).toContain(
       "채널의 읽음 위치는 바뀌지 않아요"
     );
+    // 주 단추 곁의 「취소」도 단추로 보인다: 보조 단추의 테두리(#8126, ADR-0189 증보 9).
+    const cancel = host.querySelector('[data-testid="mark-all-confirm"]')!.previousElementSibling!;
+    expect([cancel.textContent, cancel.classList.contains("control-edge")]).toEqual(["취소", true]);
     await act(async () => {
       (host.querySelector('[data-testid="mark-all-confirm"]') as HTMLElement).click();
       await Promise.resolve();

@@ -156,7 +156,7 @@ const line = (id: string, side: string, inner: string, extra = "", hovered = tru
   <div id="${id}-anchor" class="bubble-anchor" data-bubble-anchor><div id="${id}-shape" class="bubble-shape">${inner}</div>${hovered ? bar(`${id}-bar`) : ""}</div><span id="${id}-slot" class="bubble-send-slot"><span data-send-pending>●●●</span></span><time class="bubble-time" data-shown>10:41</time></div></div></div>`;
 const card = (id: string, side: string) =>
   `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" data-bubble-content="fullCard"><div data-row-body class="min-w-0 flex-1"><div id="${id}-card">승인</div><div id="${id}-tail" class="mt-1 bubble-tail">답글 2개</div></div></div>`;
-const THREE = line("o", "other", "짧은 글") + line("m", "mine", `<code id="m-code" class="rounded-sm bg-surface-hover font-mono text-meta px-1">x = 1</code><div class="quote-card"><span id="m-quote" class="text-ink-muted">인용 글</span></div>`, "data-bubble-after-thread")
+const THREE = line("o", "other", "짧은 글") + line("m", "mine", `<code id="m-code" class="rounded-sm bg-surface-hover font-mono text-meta px-1">x = 1</code><div class="quote-card"><div data-quote-head><span id="m-quote" class="text-ink-muted">인용 글</span></div></div>`, "data-bubble-after-thread")
   + card("w", "other") + card("v", "mine") + `<div id="narrow">${line("no", "other", LONG, "", false)}${line("nm", "mine", LONG, "", false)}</div>`;
 
 describe.skipIf(ENGINES.length === 0)("웹 말풍선 ③ 계산값 (시안 D-3b · L-2)", () => {

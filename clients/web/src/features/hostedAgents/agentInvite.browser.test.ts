@@ -653,7 +653,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         await signal(page, "invite_entered");
         const row = page.locator('[data-testid="mailbox-row"][data-kind="arrival"]');
         await row.waitFor();
-        expect(await page.getByTestId("inbox-needs-me-count").innerText()).toBe("1");
+        await expect.poll(() => page.title()).toMatch(/^\(1\)/);
         expect(await row.innerText()).toContain("초대를 받고 들어왔어요");
         await shot(page, rig, "inbox-arrival", options);
         await row.focus();
@@ -668,7 +668,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         await page.getByTestId("nav-inbox").click();
         await row.waitFor();
         expect(await row.getAttribute("data-unread")).toBe("false");
-        expect(await page.getByTestId("inbox-needs-me-count").count()).toBe(0);
+        expect(await page.title()).not.toMatch(/^\(/);
       }
     );
   }, 200_000);

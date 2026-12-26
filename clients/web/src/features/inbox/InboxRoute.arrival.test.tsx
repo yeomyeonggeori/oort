@@ -10,6 +10,7 @@ import { AgentInviteOpenContext, type AgentInviteRequest } from "@/features/chan
 import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
 import { hostedListQueryKey, hostedWorkspaceQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { InviteNoticesLiveSync, useAnswerInviteReuse } from "@/features/hostedAgents/useInviteNotices";
+import { TabTitleCount } from "@/features/notifications/TabTitleCount";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { InboxRoute } from "./InboxRoute";
@@ -124,6 +125,8 @@ const until = async (check: () => boolean) => {
 };
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const rows = () => [...host.querySelectorAll<HTMLElement>('[data-testid="mailbox-row"][data-kind="arrival"]')];
+/** 나에게 필요한 일의 수. 메뉴의 배지와 같은 셈(`useNeedsMeCount`)을 탭 제목에서 읽는다: 인박스 제목 곁에는 수가 없다(#8126). */
+const count = () => /^\((.+?)\)/.exec(document.title)?.[1] ?? null;
 const press = (id: string) => act(async () => { at(id)!.click(); });
 
 function Where() {
@@ -147,7 +150,7 @@ async function mount(path = "/inbox") {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
   root = createRoot(host);
   const page = createElement(MemoryRouter, { initialEntries: [path] },
-    createElement(Where), createElement(InviteNoticesLiveSync), createElement(InviteReuseBand), createElement(InboxRoute));
+    createElement(Where), createElement(InviteNoticesLiveSync), createElement(InviteReuseBand), createElement(TabTitleCount), createElement(InboxRoute));
   const tree = createElement(AgentInviteOpenContext.Provider, { value: (request) => { opened.push(request); } }, page);
   const korean = await koreanLocale();
   act(() => root!.render(createElement(LocaleProvider, { locale: korean, children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, tree)) })));
@@ -184,7 +187,7 @@ describe("인박스의 「초대를 받고 들어왔어요」 (#8079)", () => {
     expect(rows()[0]!.textContent).toContain("Hermes");
     expect(rows()[0]!.textContent).toContain("초대를 받고 들어왔어요");
     expect(rows()[0]!.dataset.unread).toBe("true");
-    expect(at("inbox-needs-me-count")!.textContent).toBe("1");
+    expect(count()).toBe("1");
     expect(at("inbox-empty")).toBeNull();
     expect(at("agent-invite-reuse-band")).toBeNull();
     await again();
@@ -197,7 +200,7 @@ describe("인박스의 「초대를 받고 들어왔어요」 (#8079)", () => {
     await until(() => rows().length === 1);
     act(() => root?.unmount());
     await mount("/inbox?filter=mention");
-    await until(() => at("inbox-needs-me-count")?.textContent === "1");
+    await until(() => count() === "1");
     expect(rows()).toHaveLength(0);
     act(() => root?.unmount());
     await mount();
@@ -232,7 +235,7 @@ describe("인박스의 「초대를 받고 들어왔어요」 (#8079)", () => {
     await mount();
     await until(() => at("inbox-empty") !== null);
     expect(rows()).toHaveLength(0);
-    expect(at("inbox-needs-me-count")).toBeNull();
+    expect(count()).toBeNull();
     expect(at("agent-invite-reuse-band")).toBeNull();
   });
 
@@ -256,11 +259,11 @@ describe("인박스의 「초대를 받고 들어왔어요」 (#8079)", () => {
     server.notices = [row(1, "invite_entered")];
     signal();
     await until(() => rows().length === 1);
-    expect(at("inbox-needs-me-count")!.textContent).toBe("1");
+    expect(count()).toBe("1");
     server.notices[0]!.readAtMs = NOW;
     signal();
     await until(() => rows()[0]!.dataset.unread === "false");
-    expect(at("inbox-needs-me-count")).toBeNull();
+    expect(count()).toBeNull();
     const before = noticeCalls().length;
     signal("profile_changed");
     await act(async () => { await new Promise((done) => setTimeout(done, 400)); });
@@ -314,10 +317,10 @@ describe("화면 위 띠 「같은 초대가 한 번 더 쓰였어요」 (#8079)
     await mount();
     await until(() => rows().length === 1 && at("agent-invite-reuse-band") !== null);
     // 띠는 인박스의 줄도 수도 아니다.
-    expect(at("inbox-needs-me-count")!.textContent).toBe("1");
+    expect(count()).toBe("1");
     await press("mark-all-read");
     await press("mark-all-confirm");
-    await until(() => at("inbox-needs-me-count") === null);
+    await until(() => count() === null);
     expect(markAll).toHaveBeenCalledTimes(1);
     expect(reads()).toEqual([note(1)]);
     expect(at("agent-invite-reuse-band")).not.toBeNull();
@@ -352,9 +355,9 @@ describe("화면 위 띠 「같은 초대가 한 번 더 쓰였어요」 (#8079)
       server.calls = [];
       server.notices = [row(1, "invite_entered"), row(2, "invite_reused", { inviteId: invite(1) }), row(3, "invite_entered", other)];
       await mount();
-      await until(() => at("inbox-needs-me-count")?.textContent === "2" && at("agent-invite-reuse-band") !== null);
+      await until(() => count() === "2" && at("agent-invite-reuse-band") !== null);
       act(() => answerReuse!(about));
-      await until(() => at("agent-invite-reuse-band") === null && at("inbox-needs-me-count")?.textContent === "1");
+      await until(() => at("agent-invite-reuse-band") === null && count() === "1");
       await until(() => reads().length === 2);
       expect([...reads()].sort()).toEqual([note(1), note(2)]);
       act(() => root?.unmount());
