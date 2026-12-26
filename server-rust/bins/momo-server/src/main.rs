@@ -775,6 +775,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ADR-0238 D6 (#8174): old counts and batch ids leave once a day, with the switch off too.
     let (stop_app_runs, app_runs_stop) = tokio::sync::watch::channel(false);
     let app_runs_task = momo_server::app_runs::start_purge(&state, app_runs_stop);
+    // ADR-0241 D3 (#8175): what was reported leaves on its day. No switch.
+    let (stop_reports, reports_stop) = tokio::sync::watch::channel(false);
+    let reports_task = momo_server::moderation_purge::start(
+        config.db.clone(),
+        std::sync::Arc::clone(&state.drive),
+        reports_stop,
+    );
+    // ADR-0241 D7 (#8175): an open case is announced once more before its day is over. No switch.
+    let (stop_reminders, reminders_stop) = tokio::sync::watch::channel(false);
+    let reminders_task = momo_server::moderation_notice::start(state.pool.clone(), reminders_stop);
     if state.app_runs_enabled && !(state.status.enabled && state.status.token.is_some()) {
         tracing::warn!(
             "MOMO_APP_RUNS is on but nobody can read the counts: set OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN"
@@ -809,6 +819,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = stop_status_eyes.send(true);
         let _ = stop_work_items.send(true);
         let _ = stop_app_runs.send(true);
+        let _ = stop_reports.send(true);
+        let _ = stop_reminders.send(true);
     })
     .await?;
     if let Some(task) = scheduler_task {
@@ -850,6 +862,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .is_err()
     {
         tracing::warn!("the app runs purge did not stop within 10 seconds");
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(10), reports_task)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the purge of old reports did not stop within 10 seconds");
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(10), reminders_task)
+        .await
+        .is_err()
+    {
+        tracing::warn!("the reminders of waiting reports did not stop within 10 seconds");
     }
     Ok(())
 }

@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 119,
+    "rowCount": 121,
     "roleCount": 7,
-    "cellCount": 833
+    "cellCount": 847
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R125)",
+      "rowId": "rows[i].id (R01..R99 · R106..R127)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,10 +67,10 @@
     }
   ],
   "summary": {
-    "totalRows": 119,
+    "totalRows": 121,
     "roleCount": 7,
-    "totalCells": 833,
-    "verifiedRows": 18,
+    "totalCells": 847,
+    "verifiedRows": 20,
     "unverifiedRows": 101
   },
   "rows": [
@@ -2860,6 +2860,63 @@
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r125_reporting_matrix"
         ],
         "evidence": "POST /v1/workspaces/{ws}/moderation/reports 와 …/check 실제 입구에서 사람 다섯 역할 ◐(읽을 수 있는 남의 글과 보이는 멤버 200, 앉지 않은 비공개 채널의 글 · 지운 글 · 없는 글 · 없는 멤버는 글자까지 같은 404, 내 글과 나 422, 게스트가 채널을 같이 쓰지 않는 멤버 404), 에이전트 자격 × 403, 공간 밖 설치 운영자 × 403, 거절된 요청이 남긴 줄 0건을 검증"
+      }
+    },
+    {
+      "id": "R126",
+      "section": "신고 (ADR-0241)",
+      "action": "처리함 보고 그대로 두기",
+      "adrActionAndCondition": "처리함 보고 그대로 두기 (얽히지 않은 사건)",
+      "conditions": [
+        "앱의 온전한 사람 세션이어야 함(개발자 연결 · 에이전트 자격 · 좁은 토큰은 403)",
+        "지금 공간의 소유자나 관리자여야 함(아니면 목록은 403, 사건은 없는 사건과 같은 404)",
+        "그 사건이 겨눈 사람과 얽히지 않아야 함(얽힌 관리자에게는 목록에도 수에도 없고 없는 사건과 같은 404)",
+        "사건의 내용을 아직 비우지 않았어야 함(끝난 뒤 30일, 처음 신고된 뒤 180일)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r126_reports_desk_matrix"
+        ],
+        "evidence": "GET /v1/workspaces/{ws}/moderation/cases · …/{case} 와 POST …/{case}/actions(keep) 실제 입구에서 얽히지 않은 관리자 ◐(목록 200 · 자세히 200 · 그대로 두기 200), 같은 공간의 얽힌 관리자는 목록 0 · 수 0이고 자세히와 누르기는 없는 사건과 글자까지 같은 404, 나머지 사람 넷 × 목록 403 · 사건 404, 에이전트 자격 × 403, 공간 밖 설치 운영자 × 403, 거절된 요청이 남긴 감사와 처리 0건을 검증"
+      }
+    },
+    {
+      "id": "R127",
+      "section": "신고 (ADR-0241)",
+      "action": "신고된 글 지우기와 이모티콘 되살리기",
+      "adrActionAndCondition": "신고된 글 지우기와 이모티콘 되살리기 (얽히지 않은 사건, 스스로 신고한 것이면 혼자일 때만)",
+      "conditions": [
+        "앱의 온전한 사람 세션이어야 함(개발자 연결 · 에이전트 자격 · 좁은 토큰은 403)",
+        "지금 공간의 소유자나 관리자이고 그 사건이 겨눈 사람과 얽히지 않아야 함(아니면 없는 사건과 같은 404)",
+        "스스로 신고한 것이면 볼 사람이 자기뿐이고 나를 뺀 얽힌 사람이 모두 아래 역할이어야 함(아니면 403)",
+        "이모티콘을 되살리려면 까닭이 「그 밖」뿐이어야 함(아니면 422)",
+        "앱이 본 상태가 지금 상태와 같아야 함(아니면 409)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r127_reported_message_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/moderation/cases/{case}/actions 의 delete_message · restore_expression 실제 입구에서 얽히지 않은 관리자 ◐(200, 글은 지워지고 이모티콘은 다시 쓰임), 스스로 신고하고 볼 사람이 더 있는 관리자 403, 얽힌 관리자 404, 까닭이 「그 밖」이 아닌 이모티콘 422, 이미 끝난 사건 409, 나머지 사람 넷 × 404, 에이전트 자격과 공간 밖 설치 운영자 × 403, 거절된 요청 뒤 글과 이모티콘이 그대로인 것을 검증"
       }
     }
   ]

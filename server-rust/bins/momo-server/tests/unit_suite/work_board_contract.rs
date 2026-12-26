@@ -107,6 +107,7 @@ fn sample() -> SharedWorkSessionDto {
         phase: None,
         duration_ms: None,
         result_message_id: None,
+        trigger_message_id: None,
         agent_reported: None,
         has_work_item: None,
         work_item_number: None,
@@ -135,6 +136,7 @@ fn sample_run() -> SharedWorkSessionDto {
         phase: Some("succeeded"),
         duration_ms: Some(61_000),
         result_message_id: Some("m".into()),
+        trigger_message_id: Some("c".into()),
         agent_reported: Some(AgentReportedDto {
             result_kind: Some("pr_opened"),
             tests: Some(AgentReportedTestsDto {
@@ -243,6 +245,7 @@ fn the_spec_and_the_board_dto_name_the_same_fields() {
         "phase",
         "durationMs",
         "resultMessageId",
+        "triggerMessageId",
         "agentReported",
         "hasWorkItem",
         "workItemNumber",
@@ -267,6 +270,7 @@ fn the_default_shape_is_byte_identical_to_the_shipped_one() {
         phase: None,
         duration_ms: None,
         result_message_id: None,
+        trigger_message_id: None,
         agent_reported: None,
         has_work_item: None,
         work_item_number: None,

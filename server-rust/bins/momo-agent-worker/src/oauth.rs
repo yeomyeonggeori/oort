@@ -142,7 +142,7 @@ impl RefreshError {
 /// the provider's own body, which is JSON at best and quoted the token it
 /// refused at worst; that text belongs in `agent_run.error.reason`, which is
 /// where it now goes, and not on a channel timeline.
-pub fn relogin_message() -> &'static str {
+pub const fn relogin_message() -> &'static str {
     "연결된 계정의 로그인이 만료됐어요. 내 맥에서 다시 로그인한 뒤 AI 화면에서 다시 등록해 주세요."
 }
 

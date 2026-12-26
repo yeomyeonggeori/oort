@@ -108,6 +108,7 @@ use crate::dto::{
     AgentRunVisibleCountsDto, AheadRunDto, CreateAgentRunRequest,
 };
 use crate::error::ApiError;
+use crate::routes::agent_initiative::is_deadlock_victim;
 use crate::routes::run_bundle::run_bundles_in_tx;
 use crate::routes::run_work_item::visible_item_numbers_in_tx;
 use crate::routes::shared::{
@@ -1647,6 +1648,13 @@ fn run_already(status: RunStatus) -> ApiError {
 /// what keeps a cancelled run out of any "what broke" reading of the column.
 const CANCEL_ERROR_CODE: &str = "human_cancelled";
 
+/// How often a stop is run when the database picks it as the victim of a deadlock: the first time, and once more.
+///
+/// A stop takes the run and then the cards that wait on it; a decision on such a card takes the card and then the run.
+/// Pressed in the same moment one of the two is undone. A decision is run once more then (`approvals::decide`), and so
+/// is a stop: it is one transaction with no effect outside the database, and finds the run as the other left it.
+const CANCEL_ATTEMPTS: u32 = 2;
+
 /// `POST /v1/workspaces/{ws}/agent-runs/{run}/cancel` (Swift `cancel`, :437-607).
 ///
 /// ## Who may stop a run
@@ -1692,9 +1700,9 @@ pub async fn cancel(
     let via_token_id = audit_via_token_id(&principal);
     let message_refs_enabled = state.message_refs_enabled;
 
-    let linked_session_ids = settle_db(
-        "agent_runs.cancel",
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+    let mut attempt = 1;
+    let stopped = loop {
+        let stopped = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 cancel_in_tx(
                     conn,
@@ -1709,8 +1717,19 @@ pub async fn cancel(
                 .await
             })
         })
-        .await,
-    )?;
+        .await;
+        match &stopped {
+            Err(error) if attempt < CANCEL_ATTEMPTS && is_deadlock_victim(error) => {
+                attempt += 1;
+                tracing::warn!(
+                    run_id = %run_id,
+                    "a stop was the victim of a deadlock; running it once more"
+                );
+            }
+            _ => break stopped,
+        }
+    };
+    let linked_session_ids = settle_db("agent_runs.cancel", stopped)?;
 
     Ok(Json(AgentRunCancelResponse {
         run_id: run_id.to_string(),
@@ -1772,6 +1791,10 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // ---- writes ------------------------------------------------------------
     let linked_json: Vec<String> = linked.iter().map(Uuid::to_string).collect();
 
+    // ADR-0245 CQ2-7: the run, the channel's counter, messages, jobs. The line below needs the counter, and the
+    // cleanup before it takes the run's job and the asker's message — both of which a message that is being
+    // written in this room at this moment may want while it holds the counter.
+    momo_messaging::lock_channel_counter_in_tx(conn, run.channel_id).await?;
     let cancelled = cancel_run_and_cleanup_in_tx(
         conn,
         workspace_id,

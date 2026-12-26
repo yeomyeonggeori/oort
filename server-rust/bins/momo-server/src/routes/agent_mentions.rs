@@ -3472,7 +3472,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
     message: Uuid,
     requested: Option<&RequestedRouting>,
 ) -> Result<(), DbError> {
-    let row = momo_messaging::find_message_in_tx(conn, channel, message)
+    let row = momo_messaging::hold_message_in_tx(conn, channel, message)
         .await?
         .ok_or(sqlx::Error::RowNotFound)?;
     if row.author_member_id != requester || row.state == "deleted" {
@@ -3554,7 +3554,7 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
     request: &teammate_call::ForwardRequest,
 ) -> Result<ForwardedJob, DbError> {
     let Some(row) =
-        momo_messaging::find_message_in_tx(conn, request.channel_id, request.message_id).await?
+        momo_messaging::hold_message_in_tx(conn, request.channel_id, request.message_id).await?
     else {
         return Ok(ForwardedJob::NotQueued);
     };

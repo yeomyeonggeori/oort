@@ -33,7 +33,7 @@ use momo_agent::team_ai_task::{
     self as store, ClaimOutcome, CreateOutcome, DelegationMark, DelegationState, NewDelegation,
     NewTask, TaskRow,
 };
-use momo_outbox::{backoff_seconds, emit_outbox, requeue, OutboxKind};
+use momo_outbox::{emit_outbox, OutboxKind};
 use momo_workspace_actions::team_ai_hermes_exec as exec;
 
 use crate::agent_picture::{PictureRefusal, PictureWriter};
@@ -225,6 +225,7 @@ pub(super) async fn write_delegate_progress(
 }
 
 /// How the first turn's attempt to start a delegation ended.
+#[derive(Clone)]
 enum Began {
     Started,
     /// Too many tasks are running, or the run has no step left to spend.
@@ -329,7 +330,6 @@ impl AgentWorker {
         candidates: &[(Uuid, String, String)],
         start: DelegationStart,
         spend: Option<Spend>,
-        model: &str,
         trace: &TurnTrace,
     ) -> Settlement {
         let workspace_id = job.workspace_id;
@@ -337,7 +337,8 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let requester_id = requester.member_id;
         let limits = self.config.team_ai_task;
-        let ledger = spend.map(|usage| ledger_report(Some(usage), model, payload));
+        let spent = self.spend.of(job);
+        let claim = job.clone();
         let (model_calls, tool_calls, searches) = (
             trace.model_calls,
             i32::try_from(trace.tools.len()).unwrap_or(i32::MAX),
@@ -357,35 +358,25 @@ impl AgentWorker {
             payload.model_source.as_deref(),
             &payload.folded_message_ids,
         );
-        let model_owned = model.to_string();
-        let began = with_tenant_tx(&self.pool, workspace_id, move |conn| {
-            let ledger = ledger.clone();
-            let model = model_owned.clone();
+        let began = with_result_tx(&self.pool, job, move |conn| {
             let audit_detail = audit_detail.clone();
             let job_payload = job_payload.clone();
             let stage = stage.clone();
             let request = start.request.clone();
             let kind = start.kind;
+            let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
                     store::end_in_tx(conn, workspace_id, run_id, store::END_AGENT_GONE).await?;
+                    if let Some(spent) = &spent {
+                        spent.record_in_tx(conn).await?;
+                    }
                     return Ok(Began::Gone);
                 };
                 // What this turn spent is real whatever comes of the delegation: written first.
-                if let Some(report) = ledger {
-                    let mut resolved = RunUsageReport::resolve(Some(&report), &model, None, None);
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    store::record_step_usage_in_tx(
-                        conn,
-                        workspace_id,
-                        run_id,
-                        agent,
-                        channel_id,
-                        &resolved,
-                        searches,
-                    )
-                    .await?;
+                if let Some(spent) = &spent {
+                    spent.record_in_tx(conn).await?;
                 }
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(Began::Gone);
@@ -475,14 +466,26 @@ impl AgentWorker {
                         .with_schema("momo.team_ai_turn.v1", audit_detail),
                 )
                 .await?;
+                // ADR-0245 CQ2-1. Only here: the job that will call Hermes is this one's result. Every other
+                // way out has a sentence that follows, or nothing to say.
+                close_claimed_job_in_tx(
+                    conn,
+                    &claim,
+                    JobEnd::Done,
+                    Some("team ai delegation started"),
+                )
+                .await?;
                 Ok(Began::Started)
             })
         })
         .await;
+        if began.is_ok() {
+            self.spend.written(job);
+        }
         match began {
             Ok(Began::Started) => {
                 tracing::info!(run_id = %run_id, "team ai delegation started");
-                self.settle_done(job.id, Some("team ai delegation started"))
+                self.settle_done(job, Some("team ai delegation started"))
                     .await;
                 Settlement::Skipped
             }
@@ -506,7 +509,6 @@ impl AgentWorker {
                     run_id,
                     team_ai::ROLE_OFF_SENTENCE,
                     None,
-                    model,
                     OUTCOME_REFUSED_ROLE_OFF,
                     trace,
                     Some(momo_agent::tools::ASK_HERMES),
@@ -514,16 +516,17 @@ impl AgentWorker {
                 .await
             }
             Ok(Began::AlreadyExists) => {
-                self.settle_done(job.id, Some(store::SkipReason::StepDone.as_str()))
+                self.settle_done(job, Some(store::SkipReason::StepDone.as_str()))
                     .await;
                 Settlement::Skipped
             }
             Ok(Began::Gone) => {
-                self.settle_done(job.id, Some("team ai delegation: run is gone or cancelled"))
+                self.settle_done(job, Some("team ai delegation: run is gone or cancelled"))
                     .await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 self.settle_retryable(
                     job,
                     &format!("team ai delegation start failed: {error}"),
@@ -563,7 +566,7 @@ impl AgentWorker {
             ..TurnTrace::default()
         };
         let Some(mark) = task.delegation.clone() else {
-            self.settle_done(job.id, Some(store::SkipReason::NoTask.as_str()))
+            self.settle_done(job, Some(store::SkipReason::NoTask.as_str()))
                 .await;
             return Settlement::Skipped;
         };
@@ -573,12 +576,12 @@ impl AgentWorker {
         match gathered.run_status {
             Some(RunStatus::Cancelled) => {
                 return self
-                    .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_CANCELLED)
+                    .team_ai_task_drop(job, run_id, store::END_CANCELLED)
                     .await
             }
             Some(RunStatus::Succeeded) | Some(RunStatus::TimedOut) | None => {
                 return self
-                    .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_RUN_ENDED)
+                    .team_ai_task_drop(job, run_id, store::END_RUN_ENDED)
                     .await
             }
             Some(_) => {}
@@ -593,7 +596,6 @@ impl AgentWorker {
                     None,
                     json!({}),
                     None,
-                    &model,
                     Ending::Closed(store::END_REQUESTER_GONE),
                     Some(trace),
                 )
@@ -607,9 +609,7 @@ impl AgentWorker {
         // A marker that already finished while the row is still active is not a thing this code writes
         // (the marker and the row end in one transaction); close the row rather than run anything.
         if matches!(mark.state, DelegationState::Done | DelegationState::Failed) {
-            return self
-                .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_FAILED)
-                .await;
+            return self.team_ai_task_drop(job, run_id, store::END_FAILED).await;
         }
         if mark.state == DelegationState::Pending
             && transport.needs_refresh(crate::now_ms())
@@ -645,7 +645,7 @@ impl AgentWorker {
                     .await
             }
             Ok(ClaimOutcome::Gone) => {
-                self.settle_done(job.id, Some(store::SkipReason::StepDone.as_str()))
+                self.settle_done(job, Some(store::SkipReason::StepDone.as_str()))
                     .await;
                 return Settlement::Skipped;
             }
@@ -660,7 +660,7 @@ impl AgentWorker {
             }
         };
         let Some(mark) = claimed_row.delegation.clone() else {
-            self.settle_done(job.id, Some(store::SkipReason::NoTask.as_str()))
+            self.settle_done(job, Some(store::SkipReason::NoTask.as_str()))
                 .await;
             return Settlement::Skipped;
         };
@@ -670,12 +670,12 @@ impl AgentWorker {
         // worker's — it never calls again; the honest ending is `failed` (T7: no picture twice).
         if mark.state != DelegationState::Pending {
             return self
-                .team_ai_delegation_reclaimed(job, payload, run_id, &model, &mark, trace)
+                .team_ai_delegation_reclaimed(job, payload, run_id, &mark, trace)
                 .await;
         }
         let Some(kind) = kind else {
             return self
-                .team_ai_delegation_unavailable(job, payload, run_id, &model, trace, &mark, None)
+                .team_ai_delegation_unavailable(job, payload, run_id, trace, &mark, None)
                 .await;
         };
 
@@ -747,15 +747,7 @@ impl AgentWorker {
         };
         let Some(pre_target) = pre_target else {
             return self
-                .team_ai_delegation_unavailable(
-                    job,
-                    payload,
-                    run_id,
-                    &model,
-                    trace,
-                    &mark,
-                    Some(kind),
-                )
+                .team_ai_delegation_unavailable(job, payload, run_id, trace, &mark, Some(kind))
                 .await;
         };
 
@@ -783,21 +775,13 @@ impl AgentWorker {
             Ok(Called::Limit(code)) => {
                 return self
                     .team_ai_delegation_ended_without_call(
-                        job, payload, run_id, &model, trace, &mark, kind, code,
+                        job, payload, run_id, trace, &mark, kind, code,
                     )
                     .await
             }
             Ok(Called::Unavailable) => {
                 return self
-                    .team_ai_delegation_unavailable(
-                        job,
-                        payload,
-                        run_id,
-                        &model,
-                        trace,
-                        &mark,
-                        Some(kind),
-                    )
+                    .team_ai_delegation_unavailable(job, payload, run_id, trace, &mark, Some(kind))
                     .await
             }
             Ok(Called::RoleOff) => {
@@ -809,7 +793,6 @@ impl AgentWorker {
                         Some(team_ai::ROLE_OFF_SENTENCE.to_string()),
                         json!({}),
                         None,
-                        &model,
                         Ending::Closed(store::END_ROLE_OFF),
                         Some(trace),
                     )
@@ -817,11 +800,11 @@ impl AgentWorker {
             }
             Ok(Called::Cancelled) => {
                 return self
-                    .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_CANCELLED)
+                    .team_ai_task_drop(job, run_id, store::END_CANCELLED)
                     .await
             }
             Ok(Called::Gone) | Ok(Called::Lost) => {
-                self.settle_done(job.id, Some("team ai delegation: not ours to call"))
+                self.settle_done(job, Some("team ai delegation: not ours to call"))
                     .await;
                 return Settlement::Skipped;
             }
@@ -848,7 +831,7 @@ impl AgentWorker {
             .unwrap_or(false)
         {
             return self
-                .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_CANCELLED)
+                .team_ai_task_drop(job, run_id, store::END_CANCELLED)
                 .await;
         }
         let reply = self
@@ -901,7 +884,6 @@ impl AgentWorker {
                         Some(exec::fixed_sentence(code).to_string()),
                         json!({}),
                         None,
-                        &model,
                         Ending::Closed(closed_code(code)),
                         Some(trace),
                     )
@@ -1026,7 +1008,6 @@ impl AgentWorker {
                     Some(sentence.to_string()),
                     json!({}),
                     None,
-                    &model,
                     Ending::Closed(closed_code(code)),
                     Some(trace),
                 )
@@ -1047,7 +1028,6 @@ impl AgentWorker {
                     None,
                     json!({}),
                     None,
-                    &model,
                     Ending::Closed(store::END_CANCELLED),
                     Some(trace),
                 )
@@ -1059,6 +1039,9 @@ impl AgentWorker {
             Merged::Text(momo_agent::app_icon::CARD_SENTENCE.to_string())
         } else {
             self.delegation_merge(
+                job,
+                payload,
+                run_id,
                 transport,
                 &model,
                 &gathered.trigger_text,
@@ -1096,7 +1079,6 @@ impl AgentWorker {
                     Some(exec::fixed_sentence(DelegateCode::Failed).to_string()),
                     json!({}),
                     spend,
-                    &model,
                     Ending::Closed(closed_code(DelegateCode::Failed)),
                     Some(trace),
                 )
@@ -1123,7 +1105,6 @@ impl AgentWorker {
                         None,
                         json!({}),
                         spend,
-                        &model,
                         Ending::Closed(store::END_CANCELLED),
                         Some(trace),
                     )
@@ -1173,7 +1154,6 @@ impl AgentWorker {
                             Some(exec::fixed_sentence(DelegateCode::PictureFailed).to_string()),
                             json!({}),
                             spend,
-                            &model,
                             Ending::Closed(closed_code(DelegateCode::PictureFailed)),
                             Some(trace),
                         )
@@ -1218,7 +1198,6 @@ impl AgentWorker {
             Some(body),
             props,
             spend,
-            &model,
             Ending::Answered,
             Some(trace),
         )
@@ -1483,8 +1462,12 @@ impl AgentWorker {
     /// web search, no `task_continue`, no card, no proposal. Hermes's answer reaches it as the fenced data
     /// block and nothing else; a model that calls a tool anyway ends the delegation with the fixed
     /// `failed` sentence. At most two attempts (the first one failing on the provider's side).
+    #[allow(clippy::too_many_arguments)]
     async fn delegation_merge(
         &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
         transport: &ResolvedTransport,
         model: &str,
         trigger_text: &str,
@@ -1524,6 +1507,14 @@ impl AgentWorker {
                 Ok(Ok(completion)) => {
                     *spend = Spend::add(*spend, Spend::of(completion.usage, prompt_chars));
                     trace.web_searches += completion.web_search_requests.max(0);
+                    self.note_request_spend(
+                        job,
+                        payload,
+                        run_id,
+                        *spend,
+                        model,
+                        trace.web_searches,
+                    );
                     if !completion.tool_calls.is_empty() {
                         // Offered nothing, so any call is off-script: no second chance.
                         return Merged::Failed;
@@ -1533,8 +1524,22 @@ impl AgentWorker {
                         return Merged::Text(text);
                     }
                 }
-                _ => {
+                other => {
+                    tracing::warn!(
+                        run_id = %run_id,
+                        timed_out = other.is_err(),
+                        status = refused_status(&other),
+                        "team ai delegation: the merging call produced no usable answer"
+                    );
                     *spend = Spend::add(*spend, Spend::of(None, prompt_chars));
+                    self.note_request_spend(
+                        job,
+                        payload,
+                        run_id,
+                        *spend,
+                        model,
+                        trace.web_searches,
+                    );
                 }
             }
         }
@@ -1542,11 +1547,11 @@ impl AgentWorker {
     }
 
     /// Another worker holds a live claim on this very step. **Wait out the lease and not one attempt
-    /// longer, nor shorter** (the review's Low): the job comes back when the claim has expired (or after
-    /// the usual backoff if that is sooner), and the attempts count does not end the delegation — a
-    /// delegation that ended at attempt 8 (≈182 s of backoff) could end while the first worker's claim
-    /// was still alive and its answer on the way. The claim is bounded (`mark_called_in_tx` never stretches
-    /// it past the outbox lease), so the wait is too.
+    /// longer, nor shorter** (the review's Low): the job comes back when the claim has expired — all of what
+    /// is left of it and a second — and the wait is not an attempt (ADR-0245 CQ3-4 · 6): it costs none, or a
+    /// delegation that waited eight times would be taken for one that failed eight times while the first
+    /// worker's claim was still alive and its answer on the way. The claim is bounded (`mark_called_in_tx`
+    /// never stretches it past the outbox lease), so the wait is too.
     async fn team_ai_delegation_wait(
         &self,
         job: &ClaimedAgentJob,
@@ -1561,21 +1566,16 @@ impl AgentWorker {
         .await
         .ok()
         .flatten();
-        let delay = match remaining {
-            Some(left) => backoff_seconds(job.attempts).clamp(1, left.saturating_add(1)),
-            None => 1,
-        };
-        if let Err(error) = requeue(
-            &self.pool,
-            job.id,
+        // No claim to wait for any more, or it could not be read: look again at once.
+        let delay = remaining.map_or(1, |left| left.max(0).saturating_add(1));
+        self.hand_back(
+            job,
             delay,
             "team ai delegation step is held by another worker",
+            false,
+            None,
         )
         .await
-        {
-            tracing::error!(outbox_id = job.id, error = %error, "requeue failed");
-        }
-        Settlement::Requeued
     }
 
     /// A claim that is ours and a marker that is not `pending`: a worker went before us and may or may not
@@ -1586,7 +1586,6 @@ impl AgentWorker {
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-        model: &str,
         mark: &DelegationMark,
         mut trace: TurnTrace,
     ) -> Settlement {
@@ -1617,7 +1616,6 @@ impl AgentWorker {
             Some(exec::fixed_sentence(DelegateCode::Failed).to_string()),
             json!({}),
             None,
-            model,
             Ending::Closed(closed_code(DelegateCode::Failed)),
             Some(trace),
         )
@@ -1627,13 +1625,11 @@ impl AgentWorker {
     /// A gate that can change no longer holds (the target, the declarations, the pin, a switch): Hermes is
     /// not called and the person gets the fixed `unavailable` sentence (P4-5). The marker is `pending`, so
     /// there is no ledger row; the audit row says how it ended.
-    #[allow(clippy::too_many_arguments)]
     async fn team_ai_delegation_unavailable(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-        model: &str,
         trace: TurnTrace,
         mark: &DelegationMark,
         kind: Option<HermesKind>,
@@ -1645,7 +1641,6 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            model,
             trace,
             mark,
             kind,
@@ -1662,7 +1657,6 @@ impl AgentWorker {
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-        model: &str,
         mut trace: TurnTrace,
         mark: &DelegationMark,
         kind: HermesKind,
@@ -1702,7 +1696,6 @@ impl AgentWorker {
             Some(sentence.to_string()),
             json!({}),
             None,
-            model,
             Ending::Closed(closed_code(code)),
             Some(trace),
         )
@@ -1727,6 +1720,7 @@ mod tests {
             lease_id: Uuid::nil(),
             lease_expires_at: now + Span::seconds(left_secs),
             created_at: now,
+            taken_over: false,
         }
     }
 

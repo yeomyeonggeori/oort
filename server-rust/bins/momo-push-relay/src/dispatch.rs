@@ -39,17 +39,19 @@ const REQUIRED_KEYS: &[&str] = &[
 /// #4341: the test push a member sends to their own devices, under the new `momo.system`
 /// category, with its own static body; the ninth, `huddle_start`, is ADR-0206 증보 6
 /// HN1·HN7 / #2767: a huddle started in a channel or DM, under `momo.message` with the
-/// default static body 「새 알림」); the tenth, `badge_sync`, is ADR-0109 D6 / #7494; the last two,
+/// default static body 「새 알림」); the tenth, `badge_sync`, is ADR-0109 D6 / #7494; the next two,
 /// `agent_invite_entered` and `agent_invite_reused`, are ADR-0162 증보 18 IV7 / #8079: the security
-/// notices of a pre-approved agent invite, under `momo.system`, each with its own static body).
+/// notices of a pre-approved agent invite, under `momo.system`, each with its own static body; the thirteenth,
+/// `moderation_report`, is ADR-0241 D7 / #8175: a report waits for the people who may see it, also under
+/// `momo.system` with its own static body).
 /// `work_session_idle` is the 「작업 끝남」 push; the server decides who gets it
 /// (the starter only, turns of 60 s or more, not while looking) — the relay only
 /// checks the label is one it knows. `work_run_done` is the same push for a hosted
 /// agent's work run (the requester only), under the same `momo.work` category.
 ///
 /// **Deploy order:** ship this relay BEFORE the notifier that can emit
-/// `work_run_done`, `thread_reply`, `test_notification`, `huddle_start` or an invite reason; an old relay
-/// answers an unknown reason with a closed-vocabulary refusal, so the notifier's first
+/// `work_run_done`, `thread_reply`, `test_notification`, `huddle_start`, an invite reason or
+/// `moderation_report`; an old relay answers an unknown reason with a closed-vocabulary refusal, so the notifier's first
 /// such dispatch would fail (for a test push the diagnostics then say `relay_outdated`
 /// and nothing retries it).
 const ALLOWED_REASONS: &[&str] = &[
@@ -65,6 +67,7 @@ const ALLOWED_REASONS: &[&str] = &[
     "badge_sync",
     "agent_invite_entered",
     "agent_invite_reused",
+    "moderation_report",
 ];
 /// The closed category vocabulary. `momo.approval.open` is ADR-0204 D7 (#3928):
 /// an approval that must be opened in the app to be decided (one 「열어서 결정」
@@ -144,11 +147,13 @@ const DEFAULT_BODY: &str = "새 알림";
 /// pressed 「시험 알림」 and sees 「새 알림」 cannot tell their own test from any push.
 ///
 /// The two invite reasons speak too: they are security notices, and 「새 알림」 would not say that an
-/// agent just came in. An app that does not know them yet shows exactly this text.
+/// agent just came in. An app that does not know them yet shows exactly this text. So does the report's, which says that
+/// there is something to look at and nothing about what it is.
 const REASON_BODIES: &[(&str, &str)] = &[
     ("test_notification", "시험 알림이에요"),
     ("agent_invite_entered", "초대한 에이전트가 들어왔어요"),
     ("agent_invite_reused", "에이전트 초대가 두 번 쓰였어요"),
+    ("moderation_report", "확인할 신고가 있어요"),
 ];
 
 /// The static alert body for `reason`.
@@ -897,8 +902,8 @@ mod tests {
     }
 
     /// The static alert text is a table by reason, written out here rather than read from the
-    /// code: the test and the two invite notices have a sentence of their own, every other alerting reason keeps
-    /// 「새 알림」, and `badge_sync` emits no alert at all (silent badge-only).
+    /// code: the test, the two invite notices and the report have a sentence of their own, every other alerting reason
+    /// keeps 「새 알림」, and `badge_sync` emits no alert at all (silent badge-only).
     #[test]
     fn every_reason_speaks_its_static_body() {
         let alert_table: &[(&str, &str)] = &[
@@ -913,6 +918,7 @@ mod tests {
             ("huddle_start", "새 알림"),
             ("agent_invite_entered", "초대한 에이전트가 들어왔어요"),
             ("agent_invite_reused", "에이전트 초대가 두 번 쓰였어요"),
+            ("moderation_report", "확인할 신고가 있어요"),
         ];
         let mut names: BTreeSet<&str> = alert_table.iter().map(|(reason, _)| *reason).collect();
         names.insert("badge_sync");
@@ -1014,7 +1020,7 @@ mod tests {
     }
 
     #[test]
-    fn the_reason_vocabulary_is_exactly_twelve() {
+    fn the_reason_vocabulary_is_exactly_thirteen() {
         let expected: BTreeSet<&str> = [
             "dm",
             "mention",
@@ -1028,6 +1034,7 @@ mod tests {
             "badge_sync",
             "agent_invite_entered",
             "agent_invite_reused",
+            "moderation_report",
         ]
         .into_iter()
         .collect();

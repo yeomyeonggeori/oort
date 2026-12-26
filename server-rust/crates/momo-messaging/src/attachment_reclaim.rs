@@ -295,13 +295,18 @@ pub enum AttachmentReclaimOutcome {
     Refused,
 }
 
-/// Reclaim one attachment inside the caller's tenant transaction.
-///
-/// `delete` receives the row's `drive_file_id` and runs **while the row lock is
-/// held**, after the row's delete and its audit row are written inside a
-/// `SAVEPOINT`. On anything but [`DriveDelete::Deleted`] / [`DriveDelete::Gone`] the
-/// savepoint is rolled back, so the transaction commits **no** change and the row is
-/// exactly as it was.
+/// The re-check for a file of a message that was taken down (ADR-0241 D3, #8175): the message is a tombstone, and
+/// nothing holds the file any more, a report included.
+fn taken_down_sql() -> String {
+    format!(
+        "SELECT a.drive_file_id, a.channel_id, a.uploader_member_id, a.mime, a.size_bytes \
+           FROM attachment a JOIN message g ON g.workspace_id = a.workspace_id AND g.id = a.message_id \
+          WHERE a.id = $1 AND a.workspace_id = $2 AND g.deleted_at IS NOT NULL AND {NO_OTHER_HOLD_SQL}"
+    )
+}
+
+/// Reclaim one attachment inside the caller's tenant transaction, in the way
+/// [`delete_file_and_row_in_tx`] deletes a file.
 pub async fn reclaim_unbound_attachment_in_tx<F>(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -313,13 +318,7 @@ where
     F: for<'a> FnOnce(&'a str) -> DriveDeleteFuture<'a> + Send,
 {
     // 1. Lock the row. Everything below is decided after this point.
-    let locked =
-        sqlx::query("SELECT id FROM attachment WHERE id = $1 AND workspace_id = $2 FOR UPDATE")
-            .bind(attachment_id)
-            .bind(workspace_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    if locked.is_none() {
+    if !lock_attachment_in_tx(conn, workspace_id, attachment_id).await? {
         return Ok(AttachmentReclaimOutcome::SkippedNotEligible);
     }
 
@@ -332,9 +331,95 @@ where
         .bind(workspace_id)
         .fetch_optional(&mut *conn)
         .await?;
-    let Some(row) = row else {
+    // 3, 4. The row, then the object.
+    match row {
+        Some(row) => {
+            delete_file_and_row_in_tx(
+                conn,
+                workspace_id,
+                attachment_id,
+                &row,
+                "unbound_ttl",
+                delete,
+            )
+            .await
+        }
+        None => Ok(AttachmentReclaimOutcome::SkippedNotEligible),
+    }
+}
+
+/// Delete a file of a message that was taken down from the reports desk, inside the caller's tenant transaction. The
+/// database names the file (`momo_moderation_private.purge_due`) once the last report that holds it is emptied, and it is
+/// judged again here under the lock of its row. Neither [`UNBOUND_TTL`] nor the operator's switch
+/// ([`delete_switch_is_on`]) has a say: those are for files nobody sent, and this is a promise with a day on it.
+pub async fn delete_file_of_deleted_message_in_tx<F>(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    attachment_id: Uuid,
+    delete: F,
+) -> Result<AttachmentReclaimOutcome, DbError>
+where
+    F: for<'a> FnOnce(&'a str) -> DriveDeleteFuture<'a> + Send,
+{
+    if !lock_attachment_in_tx(conn, workspace_id, attachment_id).await? {
         return Ok(AttachmentReclaimOutcome::SkippedNotEligible);
-    };
+    }
+    let row = sqlx::query(&taken_down_sql())
+        .bind(attachment_id)
+        .bind(workspace_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    match row {
+        Some(row) => {
+            delete_file_and_row_in_tx(
+                conn,
+                workspace_id,
+                attachment_id,
+                &row,
+                "message_deleted",
+                delete,
+            )
+            .await
+        }
+        None => Ok(AttachmentReclaimOutcome::SkippedNotEligible),
+    }
+}
+
+/// `false`: there is no such row.
+async fn lock_attachment_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    attachment_id: Uuid,
+) -> Result<bool, DbError> {
+    let locked =
+        sqlx::query("SELECT id FROM attachment WHERE id = $1 AND workspace_id = $2 FOR UPDATE")
+            .bind(attachment_id)
+            .bind(workspace_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(locked.is_some())
+}
+
+/// Delete one file and its row. The caller locked the row, judged it in a fresh statement and hands over what that
+/// statement read (`row`: `drive_file_id`, `channel_id`, `uploader_member_id`, `mime`, `size_bytes`). `reason` is a fixed
+/// word for the audit trail.
+///
+/// `delete` receives the row's `drive_file_id` and runs **while the row lock is
+/// held**, after the row's delete and its audit row are written inside a
+/// `SAVEPOINT`. On anything but [`DriveDelete::Deleted`] / [`DriveDelete::Gone`] the
+/// savepoint is rolled back, so the transaction commits **no** change and the row is
+/// exactly as it was.
+async fn delete_file_and_row_in_tx<F>(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    attachment_id: Uuid,
+    row: &sqlx::postgres::PgRow,
+    reason: &'static str,
+    delete: F,
+) -> Result<AttachmentReclaimOutcome, DbError>
+where
+    F: for<'a> FnOnce(&'a str) -> DriveDeleteFuture<'a> + Send,
+{
     let drive_file_id: Option<String> = row.try_get("drive_file_id")?;
     let Some(drive_file_id) = drive_file_id else {
         return Ok(AttachmentReclaimOutcome::SkippedNotEligible);
@@ -344,8 +429,8 @@ where
     let mime: String = row.try_get("mime")?;
     let size_bytes: i64 = row.try_get("size_bytes")?;
 
-    // 3. Delete the row and write its audit row inside a savepoint, so a Drive
-    //    failure below can take both back without touching the transaction.
+    // Delete the row and write its audit row inside a savepoint, so a Drive
+    // failure below can take both back without touching the transaction.
     sqlx::query("SAVEPOINT attachment_reclaim")
         .execute(&mut *conn)
         .await?;
@@ -372,7 +457,7 @@ where
                 "momo.attachment.expired.v1",
                 json!({
                     "channel_id": channel_id.to_string(),
-                    "reason": "unbound_ttl",
+                    "reason": reason,
                     "mime": mime,
                     "size_bytes": size_bytes.to_string(),
                 }),
@@ -380,7 +465,7 @@ where
     )
     .await?;
 
-    // 4. Drive, under the lock. Anything but success takes the row delete back.
+    // Drive, under the lock. Anything but success takes the row delete back.
     match delete(&drive_file_id).await {
         DriveDelete::Deleted | DriveDelete::Gone => Ok(AttachmentReclaimOutcome::Reclaimed),
         DriveDelete::Failed => {
@@ -871,6 +956,21 @@ mod tests {
             "one row, in its workspace: {sql}"
         );
         assert_ne!(sql, eligible_core_sql(2), "not the core part alone");
+    }
+
+    /// A file of a message that was taken down goes only when nothing else holds it, a report included.
+    /// Revert: drop a term, and a file that another case still shows leaves with the first one.
+    #[test]
+    fn a_taken_down_messages_file_is_judged_with_every_other_hold() {
+        let sql = taken_down_sql();
+        for term in [
+            "a.id = $1 AND a.workspace_id = $2",
+            "g.id = a.message_id",
+            "g.deleted_at IS NOT NULL",
+            NO_OTHER_HOLD_SQL,
+        ] {
+            assert!(sql.contains(term), "missing `{term}` in {sql}");
+        }
     }
 
     #[test]

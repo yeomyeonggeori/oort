@@ -38,7 +38,7 @@
 //!
 //! | test | revert that makes it red |
 //! |---|---|
-//! | `b51_1_a_turn_answers_in_the_channel_and_bills_the_run` | route the reply around `send_message_in_tx` (no `seq`, no broadcast), or drop `record_run_usage_in_tx`/`finish_run_in_tx` from the turn transaction |
+//! | `b51_1_a_turn_answers_in_the_channel_and_bills_the_run` | route the reply around `send_message_in_tx` (no `seq`, no broadcast), or drop `record_spent_in_tx`/`finish_run_in_tx` from the turn transaction |
 //! | `b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_worth_it` | post the failure notice on every attempt instead of the last, or widen `is_retryable` so a 4xx is retried |
 //! | `b51_3_one_agent_runs_one_job_at_a_time_and_two_agents_run_together` | drop the `NOT EXISTS` in-flight predicate or the `row_number() = 1` rank, or "fix" the claim into a global `LIMIT 1` |
 //! | `b51_4_the_operators_bearer_never_reaches_a_row_a_message_or_an_error` | remove `redact_secrets`, or start logging/persisting the resolved endpoint |
@@ -55,6 +55,7 @@
 //! | `a_retried_streamed_turn_announces_its_answer_once_at_the_close_that_ends_it` | make the freeze between two attempts enqueue a candidate (drop the `provisional` flag, or pass `false` from `settle_retryable`), or drop the retry's own close |
 //! | `a_retried_turn_that_is_still_down_on_its_last_attempt_announces_the_frozen_half_answer` | let a failed attempt that never reopened the stream write a second freeze, or make BOTH of the last attempt's closes (the terminal close's lookup and the failure commit's `open_stream_rev`) ignore a `provisional` freeze — either one alone is covered by the other, and caught by the step-cap and refused-for-good tests |
 //! | `a_retried_turn_that_is_refused_for_good_announces_the_frozen_half_answer` | make the failure turn's commit ignore a `provisional` freeze (`open_stream_rev`) |
+//! | `a_half_answer_whose_end_the_database_refuses_is_ended_by_the_next_claim` | close the job in `write_failure_turn` when the database refuses the end (the half answer stays paused for good), or begin the turn again (the provider is asked twice) — ADR-0245 CQ2-8 |
 //! | `a_retry_that_answers_in_one_piece_finishes_the_message_it_froze_and_announces_once` | the same, on the success path: the commit dedupes into the frozen row and leaves the half answer under a `succeeded` run |
 //! | `a_retried_turn_that_runs_out_of_steps_announces_the_frozen_half_answer` | hand `mark_run_failed` the retry flag from the step-cap path, so a run that is over leaves its stream frozen for good |
 //! | `a_retried_turn_that_is_refused_before_it_runs_announces_the_frozen_half_answer` | leave `settle_refused_turn` without a stream close: a refusal notice dedupes into the frozen message and nothing else would ever end it |
@@ -84,6 +85,10 @@ use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool,
 use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
+
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{Refusal, Write};
 
 // ---------------------------------------------------------------------------
 // harness
@@ -586,7 +591,7 @@ async fn b51_1_a_turn_answers_in_the_channel_and_bills_the_run() {
     .fetch_all(&su)
     .await
     .expect("read ledger");
-    assert_eq!(ledger.len(), 1, "exactly one immutable ledger row per run");
+    assert_eq!(ledger.len(), 1, "one attempt, one immutable ledger row");
     assert_eq!(ledger[0].get::<String, _>("source"), "measured");
     assert_eq!(ledger[0].get::<String, _>("model"), AGENT_MODEL);
     assert_eq!(ledger[0].get::<i32, _>("prompt_tokens"), 11);
@@ -1573,7 +1578,7 @@ async fn a_streaming_turn_grows_one_message_and_the_commit_finishes_it() {
         .fetch_one(&su)
         .await
         .expect("count ledger");
-    assert_eq!(ledger, 1, "exactly one immutable ledger row per run");
+    assert_eq!(ledger, 1, "one attempt, one immutable ledger row");
 
     // The arithmetic, printed so the PR can quote it rather than assert a
     // number that will move the next time a provider is faster.
@@ -1725,7 +1730,10 @@ async fn a_cancel_during_a_streaming_turn_leaves_exactly_one_frozen_message() {
         .fetch_one(&su)
         .await
         .expect("count ledger");
-    assert_eq!(ledger, 0, "a suppressed commit bills nothing");
+    assert_eq!(
+        ledger, 1,
+        "the answer nobody got was asked for all the same (ADR-0245 CQ2-9)"
+    );
 }
 
 /// **The third ending.** The provider dies with half an answer already in the
@@ -2178,6 +2186,71 @@ async fn a_retried_turn_that_is_refused_for_good_announces_the_frozen_half_answe
     );
     assert_eq!(run_status(&su, run_id).await, "failed");
     assert_eq!(job_row(&su, job_id).await.0, "failed");
+}
+
+/// **ADR-0245 CQ2-8 meets a half answer.** The provider refuses for good after the reader has seen
+/// the beginning, and then the database refuses the end of it, four times over. The half answer
+/// waits as it does between two attempts, paused and announced to nobody; the next claim ends it —
+/// marked, and announced once — and does not ask the provider, who would answer by now.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn a_half_answer_whose_end_the_database_refuses_is_ended_by_the_next_claim() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let (run_id, _trigger_message_id, job_id) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 끝을 못 적음").await;
+
+    let provider = Arc::new(DiesOnceThenAnswers {
+        calls: AtomicUsize::new(0),
+        first: MockChatProvider::failing(ProviderError::HttpStatus(
+            400,
+            "model refused the request".into(),
+        ))
+        .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
+        then: MockChatProvider::echo(),
+    });
+    let mut config = base_config();
+    config.max_attempts = 5;
+    let worker = build_worker(provider.clone(), config).await;
+    let refusal = Refusal::of(&su, Write::status_of(run_id, "failed"), 4).await;
+
+    let stats = worker.drain_once().await.expect("drain");
+    assert_eq!(
+        stats.requeued, 1,
+        "its end is still to be written: {stats:?}"
+    );
+    let (message_id, _, body, _) = agent_messages(&su, &tenant, tenant.agent_id)
+        .await
+        .into_iter()
+        .next()
+        .expect("the half answer is in the channel");
+    assert_eq!(body, "생각해 보면 그건");
+    let paused = stream_props(&su, message_id).await;
+    assert_eq!(paused["streaming"], json!(false), "{paused}");
+    assert_eq!(paused["provisional"], json!(true), "{paused}");
+    assert_eq!(stream_closed_candidates(&su, message_id).await, 0);
+
+    let_the_backoff_end(&su, job_id).await;
+    let stats = worker.drain_once().await.expect("drain");
+    assert_eq!(stats.failed, 1, "{stats:?}");
+    let messages = agent_messages(&su, &tenant, tenant.agent_id).await;
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].2, "생각해 보면 그건");
+    let ended = stream_props(&su, message_id).await;
+    assert_eq!(ended["outcome"], json!("failed"), "{ended}");
+    assert!(ended.get("provisional").is_none(), "{ended}");
+    assert_eq!(
+        stream_closed_candidates(&su, message_id).await,
+        1,
+        "announced once, by the end"
+    );
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(run_status(&su, run_id).await, "failed");
+    assert_eq!(job_row(&su, job_id).await.0, "failed");
+    refusal.lift().await;
 }
 
 /// **Review of #3987, M1.** The half answer was frozen for the backoff, and the retry
@@ -5346,23 +5419,17 @@ async fn t7388_private_tool_loop_search_read_answer_sums_usage_and_buffers_final
     assert!(attempt2_second_text.contains(retry_res_2));
     assert!(!attempt2_second_text.contains(retry_res_1));
 
-    let retry_ledger = sqlx::query(
+    // ADR-0245 CQ2-9: each attempt has a row of its own — the first one's search was asked for too.
+    let retry_ledger: Vec<(i32, i32)> = sqlx::query_as(
         "SELECT prompt_tokens, completion_tokens FROM usage_ledger \
-          WHERE workspace_id = $1 AND run_id = $2",
+          WHERE workspace_id = $1 AND run_id = $2 ORDER BY prompt_tokens",
     )
     .bind(tenant.workspace_id)
     .bind(retry_run_id)
-    .fetch_one(&su)
+    .fetch_all(&su)
     .await
     .expect("retry usage ledger");
-    assert_eq!(
-        retry_ledger.try_get::<i32, _>("prompt_tokens").unwrap(),
-        150
-    );
-    assert_eq!(
-        retry_ledger.try_get::<i32, _>("completion_tokens").unwrap(),
-        30
-    );
+    assert_eq!(retry_ledger, [(50, 10), (150, 30)]);
 
     assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_1).await;
     assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_2).await;

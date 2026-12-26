@@ -30,9 +30,10 @@ use momo_agent::run_event::{append_run_event_in_tx, AppendedRunEvent};
 use momo_agent::team_ai_task::{
     self as store, ClaimOutcome, CreateOutcome, NewTask, StepCommit, TaskContinueArgs,
 };
-use momo_outbox::{backoff_seconds, emit_outbox, requeue, OutboxKind};
+use momo_outbox::{backoff_seconds, emit_outbox, OutboxKind};
 
 /// How the first turn's attempt to start a task ended.
+#[derive(Clone)]
 enum Began {
     Started,
     /// Too many tasks are running (workspace or requester), or the run has no step left to spend.
@@ -48,6 +49,7 @@ enum Began {
 }
 
 /// How a step's commit ended.
+#[derive(Clone)]
 enum Committed {
     /// `steps_done` moved, the progress line and the next step's job were written.
     Continued,
@@ -148,7 +150,6 @@ impl AgentWorker {
         candidates: &[(Uuid, String, String)],
         args: TaskContinueArgs,
         spend: Option<Spend>,
-        model: &str,
         trace: &TurnTrace,
     ) -> Settlement {
         let workspace_id = job.workspace_id;
@@ -156,7 +157,8 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let requester_id = requester.member_id;
         let limits = self.config.team_ai_task;
-        let ledger = spend.map(|usage| ledger_report(Some(usage), model, payload));
+        let spent = self.spend.of(job);
+        let claim = job.clone();
         let (model_calls, tool_calls, searches) = (
             trace.model_calls,
             i32::try_from(trace.tools.len()).unwrap_or(i32::MAX),
@@ -178,36 +180,26 @@ impl AgentWorker {
         );
         let job_payload = carry_roster_read(job_payload, trace);
         let roster_read = trace.reads.roster();
-        let model_owned = model.to_string();
-        let began = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let began = with_result_tx(&self.pool, job, move |conn| {
             let args = args.clone();
-            let ledger = ledger.clone();
-            let model = model_owned.clone();
             let audit_detail = audit_detail.clone();
             let job_payload = job_payload.clone();
+            let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
                     // A run that cannot be called any more keeps no task row (#5029; normally there
                     // is none yet, and this is then a no-op).
                     store::end_in_tx(conn, workspace_id, run_id, store::END_AGENT_GONE).await?;
+                    if let Some(spent) = &spent {
+                        spent.record_in_tx(conn).await?;
+                    }
                     return Ok(Began::Gone);
                 };
                 // What this step spent is real whatever comes of the task: it is written first and
                 // stays in every outcome below.
-                if let Some(report) = ledger {
-                    let mut resolved = RunUsageReport::resolve(Some(&report), &model, None, None);
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    store::record_step_usage_in_tx(
-                        conn,
-                        workspace_id,
-                        run_id,
-                        agent,
-                        channel_id,
-                        &resolved,
-                        searches,
-                    )
-                    .await?;
+                if let Some(spent) = &spent {
+                    spent.record_in_tx(conn).await?;
                 }
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(Began::Gone);
@@ -292,14 +284,21 @@ impl AgentWorker {
                         .with_schema("momo.team_ai_turn.v1", audit_detail),
                 )
                 .await?;
+                // ADR-0245 CQ2-1. Only here: the job of the next step is this one's result. Every other way
+                // out has a sentence that follows, or nothing to say.
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("team ai task started"))
+                    .await?;
                 Ok(Began::Started)
             })
         })
         .await;
+        if began.is_ok() {
+            self.spend.written(job);
+        }
         match began {
             Ok(Began::Started) => {
                 tracing::info!(run_id = %run_id, "team ai task started");
-                self.settle_done(job.id, Some("team ai task started")).await;
+                self.settle_done(job, Some("team ai task started")).await;
                 Settlement::Skipped
             }
             // The spend is already on the ledger (written first, above), so the reply charges nothing.
@@ -323,7 +322,6 @@ impl AgentWorker {
                     run_id,
                     team_ai::ROLE_OFF_SENTENCE,
                     None,
-                    model,
                     OUTCOME_REFUSED_ROLE_OFF,
                     trace,
                     Some(momo_agent::tools::TASK_CONTINUE),
@@ -339,23 +337,23 @@ impl AgentWorker {
                     None,
                     json!({}),
                     None,
-                    model,
                     Ending::Closed(READ_SCOPE_REVOKED),
                     Some(trace.clone()),
                 )
                 .await
             }
             Ok(Began::AlreadyExists) => {
-                self.settle_done(job.id, Some(store::SkipReason::StepDone.as_str()))
+                self.settle_done(job, Some(store::SkipReason::StepDone.as_str()))
                     .await;
                 Settlement::Skipped
             }
             Ok(Began::Gone) => {
-                self.settle_done(job.id, Some("team ai task: run is gone or cancelled"))
+                self.settle_done(job, Some("team ai task: run is gone or cancelled"))
                     .await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 self.settle_retryable(
                     job,
                     &format!("team ai task start failed: {error}"),
@@ -392,7 +390,7 @@ impl AgentWorker {
         };
         trace.reads.record_roster(payload.team_ai_roster_read);
         let Some(task) = gathered.task.clone() else {
-            self.settle_done(job.id, Some(store::SkipReason::NoTask.as_str()))
+            self.settle_done(job, Some(store::SkipReason::NoTask.as_str()))
                 .await;
             return Settlement::Skipped;
         };
@@ -411,12 +409,12 @@ impl AgentWorker {
         match gathered.run_status {
             Some(RunStatus::Cancelled) => {
                 return self
-                    .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_CANCELLED)
+                    .team_ai_task_drop(job, run_id, store::END_CANCELLED)
                     .await
             }
             Some(RunStatus::Succeeded) | Some(RunStatus::TimedOut) | None => {
                 return self
-                    .team_ai_task_drop(job, payload, run_id, None, 0, &model, store::END_RUN_ENDED)
+                    .team_ai_task_drop(job, run_id, store::END_RUN_ENDED)
                     .await
             }
             Some(_) => {}
@@ -431,7 +429,6 @@ impl AgentWorker {
                     None,
                     json!({}),
                     None,
-                    &model,
                     Ending::Closed(store::END_REQUESTER_GONE),
                     Some(trace),
                 )
@@ -539,7 +536,7 @@ impl AgentWorker {
                     .await
             }
             Ok(ClaimOutcome::Gone) => {
-                self.settle_done(job.id, Some(store::SkipReason::StepDone.as_str()))
+                self.settle_done(job, Some(store::SkipReason::StepDone.as_str()))
                     .await;
                 return Settlement::Skipped;
             }
@@ -665,15 +662,25 @@ impl AgentWorker {
                         run_id = %run_id,
                         step,
                         timed_out = other.is_err(),
+                        status = refused_status(&other),
                         "team ai task step: the model call produced no usable answer"
                     );
                     // The provider may have spent tokens before it failed: charge the estimate.
                     spend = Spend::add(spend, Spend::of(None, prompt_chars));
+                    self.note_request_spend(
+                        job,
+                        payload,
+                        run_id,
+                        spend,
+                        &model,
+                        trace.web_searches,
+                    );
                     break StepEnd::ProviderError;
                 }
             };
             spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars));
             trace.web_searches += completion.web_search_requests.max(0);
+            self.note_request_spend(job, payload, run_id, spend, &model, trace.web_searches);
 
             if completion.tool_calls.is_empty() {
                 let text: String = completion
@@ -774,7 +781,6 @@ impl AgentWorker {
                     Some(text),
                     json!({}),
                     spend,
-                    &model,
                     Ending::Answered,
                     Some(trace),
                 )
@@ -805,7 +811,7 @@ impl AgentWorker {
                         .await;
                 }
                 self.team_ai_task_commit(
-                    job, payload, run_id, step, token, args, spend, &model, &trace, transport,
+                    job, payload, run_id, step, token, args, spend, &trace, transport,
                 )
                 .await
             }
@@ -837,16 +843,8 @@ impl AgentWorker {
             }
             StepEnd::Cancelled => {
                 // The calls this step made before the stop was read spent tokens AND searches.
-                self.team_ai_task_drop(
-                    job,
-                    payload,
-                    run_id,
-                    spend,
-                    trace.web_searches,
-                    &model,
-                    store::END_CANCELLED,
-                )
-                .await
+                self.team_ai_task_drop(job, run_id, store::END_CANCELLED)
+                    .await
             }
             StepEnd::Retry(reason) => {
                 // Give the claim back so the retry does not wait it out, then retry the job.
@@ -869,7 +867,6 @@ impl AgentWorker {
         token: Uuid,
         args: TaskContinueArgs,
         spend: Option<Spend>,
-        model: &str,
         trace: &TurnTrace,
         transport: &ResolvedTransport,
     ) -> Settlement {
@@ -877,7 +874,8 @@ impl AgentWorker {
         let agent = payload.agent_member_id;
         let channel_id = payload.channel_id;
         let limits = self.config.team_ai_task;
-        let ledger = spend.map(|usage| ledger_report(Some(usage), model, payload));
+        let spent = self.spend.of(job);
+        let claim = job.clone();
         let (model_calls, tool_calls, searches) = (
             trace.model_calls,
             i32::try_from(trace.tools.len()).unwrap_or(i32::MAX),
@@ -898,35 +896,25 @@ impl AgentWorker {
         let job_payload = carry_roster_read(job_payload, trace);
         let roster_read = trace.reads.roster();
         let requester_id = trace.requester_member_id;
-        let model_owned = model.to_string();
-        let committed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let committed = with_result_tx(&self.pool, job, move |conn| {
             let args = args.clone();
-            let ledger = ledger.clone();
-            let model = model_owned.clone();
             let audit_detail = audit_detail.clone();
             let job_payload = job_payload.clone();
+            let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
                     // A run that cannot be called any more has no next step: its task ends with it,
                     // so no row, slot or note is left behind (#5029).
                     store::end_in_tx(conn, workspace_id, run_id, store::END_AGENT_GONE).await?;
+                    if let Some(spent) = &spent {
+                        spent.record_in_tx(conn).await?;
+                    }
                     return Ok(Committed::Gone);
                 };
                 // Spent is spent: the row is written before any judgement and stays in every outcome.
-                if let Some(report) = ledger {
-                    let mut resolved = RunUsageReport::resolve(Some(&report), &model, None, None);
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    store::record_step_usage_in_tx(
-                        conn,
-                        workspace_id,
-                        run_id,
-                        agent,
-                        channel_id,
-                        &resolved,
-                        searches,
-                    )
-                    .await?;
+                if let Some(spent) = &spent {
+                    spent.record_in_tx(conn).await?;
                 }
                 if snapshot.status == RunStatus::Cancelled {
                     store::end_in_tx(conn, workspace_id, run_id, store::END_CANCELLED).await?;
@@ -1009,15 +997,20 @@ impl AgentWorker {
                         .with_schema("momo.team_ai_turn.v1", audit_detail),
                 )
                 .await?;
+                // ADR-0245 CQ2-1. Only here, like the start of the task: the next step's job is the result.
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("team ai task step done"))
+                    .await?;
                 Ok(Committed::Continued)
             })
         })
         .await;
+        if committed.is_ok() {
+            self.spend.written(job);
+        }
         match committed {
             Ok(Committed::Continued) => {
                 tracing::info!(run_id = %run_id, step, "team ai task step committed");
-                self.settle_done(job.id, Some("team ai task step done"))
-                    .await;
+                self.settle_done(job, Some("team ai task step done")).await;
                 Settlement::Skipped
             }
             // The row is already at its last note; what the person gets is that note.
@@ -1043,18 +1036,18 @@ impl AgentWorker {
                     None,
                     json!({}),
                     None,
-                    model,
                     Ending::Closed(READ_SCOPE_REVOKED),
                     Some(trace.clone()),
                 )
                 .await
             }
             Ok(Committed::Lost) | Ok(Committed::Cancelled) | Ok(Committed::Gone) => {
-                self.settle_done(job.id, Some("team ai task step not committed"))
+                self.settle_done(job, Some("team ai task step not committed"))
                     .await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 self.team_ai_task_release(workspace_id, run_id, token).await;
                 self.settle_retryable(
                     job,
@@ -1089,7 +1082,6 @@ impl AgentWorker {
             Some(body),
             json!({}),
             usage,
-            &trace.model.clone(),
             Ending::Closed(code),
             Some(trace.clone()),
         )
@@ -1097,43 +1089,21 @@ impl AgentWorker {
     }
 
     /// A step ends without a message: a stop (the cancel route already wrote its own line and ended
-    /// the row — this only keeps what the step spent on the ledger and makes sure the row is ended)
-    /// or a run that ended through a path that does not know tasks. `searches` are the web searches
-    /// the cut-short step had already made: they are on the ledger row like its tokens, so the day's
-    /// search allowance (B9-2) counts them (security review r1 L4a).
-    #[allow(clippy::too_many_arguments)]
+    /// the row — this only keeps what the step spent on the ledger, tokens and searches alike, so the day's
+    /// allowances (B9-2) count them, and makes sure the row is ended)
+    /// or a run that ended through a path that does not know tasks.
     pub(super) async fn team_ai_task_drop(
         &self,
         job: &ClaimedAgentJob,
-        payload: &AgentJobPayload,
         run_id: Uuid,
-        spend: Option<Spend>,
-        searches: i32,
-        model: &str,
         reason: &'static str,
     ) -> Settlement {
         let workspace_id = job.workspace_id;
-        let agent = payload.agent_member_id;
-        let channel_id = payload.channel_id;
-        let ledger = spend.map(|usage| ledger_report(Some(usage), model, payload));
-        let model_owned = model.to_string();
+        let spent = self.spend.of(job);
         let done = with_tenant_tx(&self.pool, workspace_id, move |conn| {
-            let ledger = ledger.clone();
-            let model = model_owned.clone();
             Box::pin(async move {
-                if let Some(report) = ledger {
-                    let mut resolved = RunUsageReport::resolve(Some(&report), &model, None, None);
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    store::record_step_usage_in_tx(
-                        conn,
-                        workspace_id,
-                        run_id,
-                        agent,
-                        channel_id,
-                        &resolved,
-                        searches,
-                    )
-                    .await?;
+                if let Some(spent) = &spent {
+                    spent.record_in_tx(conn).await?;
                 }
                 store::end_in_tx(conn, workspace_id, run_id, reason).await?;
                 Ok(())
@@ -1142,7 +1112,8 @@ impl AgentWorker {
         .await;
         match done {
             Ok(()) => {
-                self.settle_done(job.id, Some(reason)).await;
+                self.spend.written(job);
+                self.settle_done(job, Some(reason)).await;
                 Settlement::Skipped
             }
             Err(error) => {
@@ -1183,18 +1154,14 @@ impl AgentWorker {
                 )
                 .await;
         }
-        let backoff = backoff_seconds(job.attempts);
-        if let Err(error) = requeue(
-            &self.pool,
-            job.id,
-            backoff,
+        self.hand_back(
+            job,
+            backoff_seconds(job.attempts),
             "team ai task step is held by another worker",
+            true,
+            None,
         )
         .await
-        {
-            tracing::error!(outbox_id = job.id, error = %error, "requeue failed");
-        }
-        Settlement::Requeued
     }
 
     /// Has a person stopped this run? (B5-8, read before every model call of a step.)

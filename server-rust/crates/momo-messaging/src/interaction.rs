@@ -288,16 +288,41 @@ pub async fn lock_message_in_tx(
     conn: &mut PgConnection,
     message_id: Uuid,
 ) -> Result<Option<LockedMessage>, DbError> {
-    let row = sqlx::query(
+    locked_message_in_tx(conn, message_id, "FOR UPDATE").await
+}
+
+/// [`lock_message_in_tx`] for the reactions the server gives in an agent's name
+/// ([`crate::status_reaction`]), which leave the message's own row as it is. It waits for the same edits,
+/// deletions and reactions, and they for it — but not for a row that only refers to the message, and no such row
+/// waits for it.
+///
+/// A run is such a row (ADR-0245 CQ2-7). The second update of a run in one transaction checks its reference to the
+/// asker's message again, and holds that message from then on; a transaction that raises a card does that before
+/// it comes to the channel's counter. An answer to the same message has the counter by then and takes its eye off
+/// last: under `FOR UPDATE` each waits for the other.
+pub(crate) async fn lock_message_for_status_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+) -> Result<Option<LockedMessage>, DbError> {
+    locked_message_in_tx(conn, message_id, "FOR NO KEY UPDATE").await
+}
+
+async fn locked_message_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    strength: &'static str,
+) -> Result<Option<LockedMessage>, DbError> {
+    let sql = format!(
         "SELECT channel_id, author_member_id, seq, state::text AS state, deleted_at, \
                 type::text AS message_type, props ->> 'kind' AS props_kind \
            FROM message \
           WHERE id = $1 \
-          FOR UPDATE",
-    )
-    .bind(message_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+          {strength}"
+    );
+    let row = sqlx::query(&sql)
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
     let Some(row) = row else { return Ok(None) };
     Ok(Some(LockedMessage {
         channel_id: row.try_get("channel_id")?,
@@ -1023,7 +1048,7 @@ async fn reread_interaction_in_tx(
 /// stamping a boundary fact onto a card did not. This function only reads and
 /// publishes — the write is the caller's, in the caller's transaction.
 ///
-/// Answers `false` when the id names no row, so a caller that raced a delete
+/// Answers `false` when the id names no row or a deleted one, so a caller that raced a delete
 /// publishes nothing instead of failing.
 pub async fn emit_message_edited_in_tx(
     conn: &mut PgConnection,
@@ -1034,6 +1059,9 @@ pub async fn emit_message_edited_in_tx(
     let Some(projection) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
         return Ok(false);
     };
+    if projection.message.deleted_at.is_some() {
+        return Ok(false);
+    }
     publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
     Ok(true)
 }
@@ -1365,20 +1393,90 @@ pub async fn delete_message_in_tx(
     }
 
     if locked.is_deleted() {
-        let sql = format!("SELECT {INTERACTION_COLS} FROM message WHERE id = $1");
-        let row = sqlx::query(&sql)
-            .bind(message_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-        let Some(row) = row else {
+        let Some(message) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
             return Ok(Err(InteractionRefused::NotFound));
         };
         return Ok(Ok(DeletedMessage {
-            message: decode_interaction(&row)?,
+            message,
             already_deleted: true,
         }));
     }
+    let deleted = make_tombstone_in_tx(&mut *conn, workspace_id, message_id).await?;
+    Ok(deleted.ok_or(InteractionRefused::NotFound))
+}
 
+/// Would [`delete_message_in_tx`] take this message down for `actor_member_id`? Without a lock and without a reason: it
+/// is asked before the runs behind the message are ended, which comes before the message is locked. The delete itself
+/// judges again.
+pub async fn is_own_live_message_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let own: Option<Uuid> = sqlx::query_scalar(
+        "SELECT channel_id FROM message \
+          WHERE id = $1 AND author_member_id = $2 AND deleted_at IS NULL AND state <> 'deleted'",
+    )
+    .bind(message_id)
+    .bind(actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match own {
+        Some(channel_id) => is_channel_member(&mut *conn, channel_id, actor_member_id).await,
+        None => Ok(false),
+    }
+}
+
+/// Take one message down from the reports desk (ADR-0241 D7, #8175). What is left is what a delete by the author leaves. A
+/// message that was deleted when a delete still kept its `props` loses them now.
+///
+/// **It asks nothing about the caller**, neither the seat in the room nor the authorship. Whoever calls it has just been
+/// told by `momo_db::moderation::close_case_in_tx`, in this transaction, that this person takes down this message.
+/// `None`: there is no such message.
+pub async fn take_down_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<Option<DeletedMessage>, DbError> {
+    let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
+        return Ok(None);
+    };
+    if !locked.is_deleted() {
+        return make_tombstone_in_tx(&mut *conn, workspace_id, message_id).await;
+    }
+    forget_props_in_tx(&mut *conn, message_id).await?;
+    Ok(reread_interaction_in_tx(&mut *conn, message_id)
+        .await?
+        .map(|message| DeletedMessage {
+            message,
+            already_deleted: true,
+        }))
+}
+
+/// Leave nothing in `props` but the closed list of [`crate::kept_props`]. The caller holds the row.
+async fn forget_props_in_tx(conn: &mut PgConnection, message_id: Uuid) -> Result<(), DbError> {
+    let props: Option<Value> = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if let Some(props) = props {
+        sqlx::query("UPDATE message SET props = $2 WHERE id = $1")
+            .bind(message_id)
+            .bind(crate::kept_props::kept_props(&props))
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The one place a message becomes a tombstone. The caller holds its row. Its `props` go with its body, whoever deletes it
+/// (ADR-0241 D7 ①): the words of a card are in them.
+async fn make_tombstone_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<Option<DeletedMessage>, DbError> {
+    forget_props_in_tx(&mut *conn, message_id).await?;
     let sql = format!(
         "UPDATE message \
             SET state = 'deleted', body = NULL, deleted_at = clock_timestamp() \
@@ -1390,7 +1488,7 @@ pub async fn delete_message_in_tx(
         .fetch_optional(&mut *conn)
         .await?;
     let Some(row) = row else {
-        return Ok(Err(InteractionRefused::NotFound));
+        return Ok(None);
     };
     let projection = decode_interaction(&row)?;
 
@@ -1425,7 +1523,7 @@ pub async fn delete_message_in_tx(
         projection.message.channel_id,
     )
     .await?;
-    Ok(Ok(DeletedMessage {
+    Ok(Some(DeletedMessage {
         message: projection,
         already_deleted: false,
     }))

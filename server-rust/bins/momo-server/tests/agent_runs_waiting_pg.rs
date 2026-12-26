@@ -16,6 +16,7 @@
 //! | `a_run_that_waits_for_my_turn_with_another_agent_has_no_place_in_line` | what waits for its person's turn elsewhere is told no number and is ahead of nobody | every running turn of the person is left out of the count of the login, not this agent's alone |
 //! | `only_a_run_that_waits_for_our_worker_is_added` | taken but not begun: listed, 0 ahead; begun, an outside queue's, or nobody's: not listed, no number | the runs are chosen without asking the outbox |
 //! | `every_agent_our_worker_runs_has_its_own_line` | another agent's run is listed too, and its number counts that agent's jobs alone | the count forgets the agent |
+//! | `a_deleted_request_leaves_the_line` | a request deleted while it waits is in neither read, and neither are its words | deleting a message stops ending the runs it called |
 //! | `an_unknown_include_is_refused` | a typo is a 400 on both reads | the value is read as "nothing extra" |
 //!
 //! Isolated database only:
@@ -697,6 +698,34 @@ async fn every_agent_our_worker_runs_has_its_own_line() {
     let page = channel_read(&w, &w.me, w.channel, "?include=waiting").await;
     assert_eq!(listed(&page, mine)["turnsAhead"], json!(1), "{page}");
     assert_eq!(listed(&page, other)["turnsAhead"], json!(0), "{page}");
+}
+
+/// The line shows the words of the request (`triggerSummary`). When the message is deleted its run ends in the same
+/// transaction, so the words go with it.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_deleted_request_leaves_the_line() {
+    let w = world().await;
+    let message = w
+        .say(&w.me, w.channel, None, "@oort-helper 급여표 초안을 봐 줘")
+        .await;
+    let run = run_of(&w, message).await;
+    let kept = call(&w, &w.me, w.channel, "회의록을 정리해 줘").await;
+    for (deleted, seen) in [(false, true), (true, false)] {
+        if deleted {
+            w.delete(&w.me, message).await;
+        }
+        for who in [&w.me, &w.mate] {
+            for page in [
+                channel_read(&w, who, w.channel, "?state=active&include=waiting").await,
+                workspace_read(&w, who, "?include=waiting&limit=100").await,
+            ] {
+                assert_eq!(row(&page, run).is_some(), seen, "{page}");
+                assert_eq!(page.to_string().contains("급여표"), seen, "{page}");
+                listed(&page, kept);
+            }
+        }
+    }
 }
 
 #[tokio::test]

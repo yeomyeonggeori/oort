@@ -197,7 +197,8 @@ async fn login(
     email: &str,
     password: &str,
 ) -> Value {
-    http.post(format!("{base}/v1/auth/login"))
+    let response = http
+        .post(format!("{base}/v1/auth/login"))
         .json(&json!({
             "email": email,
             "password": password,
@@ -205,10 +206,24 @@ async fn login(
         }))
         .send()
         .await
-        .expect("login")
-        .json()
-        .await
-        .expect("login body")
+        .expect("login");
+    assert_not_kept(&response);
+    response.json().await.expect("login body")
+}
+
+/// Whatever a sign-in door answers, a client's cache may not keep it, nor the body that asked
+/// (`src/unstored.rs`). Every login and join of this file is read through here.
+fn assert_not_kept(response: &reqwest::Response) {
+    assert_eq!(
+        response
+            .headers()
+            .get("cache-control")
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store"),
+        "{} {}",
+        response.status(),
+        response.url().path()
+    );
 }
 
 async fn owner_token(http: &reqwest::Client, base: &str, fixture: &Fixture) -> String {
@@ -268,6 +283,7 @@ async fn post_join(http: &reqwest::Client, base: &str, payload: Value) -> JoinAt
         .send()
         .await
         .expect("join request");
+    assert_not_kept(&response);
     let status = response.status().as_u16();
     let body: Value = response.json().await.unwrap_or(Value::Null);
     JoinAttempt { status, body }

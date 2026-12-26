@@ -1713,6 +1713,27 @@ pub async fn run_answer_root_in_tx(
     Ok(answer_place_root(&answer_place_from_row(&row)?))
 }
 
+/// Is the run over? Asked by whoever is about to publish what a model still says. The answer holds until this transaction
+/// ends: a delete of the message behind the run takes the run's row `FOR UPDATE` before it ends it (ADR-0241 D7 ④, #8175),
+/// so it waits for the words, or they see that it was there. A run that does not exist is over.
+pub async fn run_is_over_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT status::text FROM agent_run WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(status
+        .as_deref()
+        .and_then(RunStatus::from_db_label)
+        .is_none_or(RunStatus::is_terminal))
+}
+
 /// Lock the run and read the gateway's view of it, or `None` when no such run is
 /// *callable*.
 ///
@@ -2222,9 +2243,12 @@ impl CancellableRun {
 
 /// Lock the run for a cancel and read the two facts the decision needs.
 ///
-/// `FOR UPDATE` on `agent_run` is what serializes two people tapping 중지 at
+/// The row lock on `agent_run` is what serializes two people tapping 중지 at
 /// once: the second waits, then reads `status = 'cancelled'` and takes the
-/// idempotent path instead of writing a second system line.
+/// idempotent path instead of writing a second system line. `FOR NO KEY UPDATE`,
+/// because a stop does not touch the key: a message that joins this turn names the
+/// run on its audit row, and holds the channel's counter while it does (ADR-0245
+/// CQ2-7).
 ///
 /// `None` is "no such run **in this tenant**" — the workspace predicate is in
 /// the statement beside RLS, so another tenant's run id is a 404 rather than a
@@ -2252,7 +2276,7 @@ pub async fn lock_run_for_cancel_in_tx(
                 ) AS task_active \
            FROM agent_run r \
           WHERE r.workspace_id = $1 AND r.id = $2 \
-          FOR UPDATE",
+          FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(run_id)

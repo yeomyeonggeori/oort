@@ -1,8 +1,10 @@
 //! The `push_system` drain — the second consumer of the push feed (ADR-0206 D15, #4341).
 //!
 //! A `push_system` row is a push that names **no message**: the silent badge sync
-//! ([`super::badge_sync`]), the two agent-invite notices ([`super::agent_invite`]), and the test
-//! notification — which the contract below is about — a member sends to their own devices (`POST …/notification-diagnostics/test`). It never runs through
+//! ([`super::badge_sync`]), the two agent-invite notices ([`super::agent_invite`]), the notice that a report
+//! waits ([`super::moderation_report`], which does ask for the pause and says why), and the test
+//! notification — which the contract below is about — a member sends to their own devices
+//! (`POST …/notification-diagnostics/test`). It never runs through
 //! judgment — the question a test answers is "does the delivery path work", so a pause, a channel
 //! mute or a kind switch must not stop it (those are what the diagnostics `GET` reports). What keeps
 //! that from being a way to push strangers is the shape of this drain: the row names **one member**
@@ -230,15 +232,29 @@ impl PushDrain {
                 } else {
                     PushReason::AgentInviteEntered
                 };
-                match self
+                let delivered = self
                     .deliver_agent_invite_notice(&row, &payload, reason, stats)
-                    .await
-                {
-                    Ok(None) => self.settle_outbox_done(row.id, stats).await,
-                    Ok(Some(note)) => self.settle_outbox_done_with_note(row.id, &note).await,
-                    Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
-                }
+                    .await;
+                self.settle_notice(&row, delivered, stats).await;
             }
+            PushSystemReason::ModerationReport => {
+                let delivered = self.deliver_report_notice(&row, &payload, stats).await;
+                self.settle_notice(&row, delivered, stats).await;
+            }
+        }
+    }
+
+    /// What a notice left of its row: finished, finished without sending, or to be tried again.
+    async fn settle_notice(
+        &self,
+        row: &ClaimedPushSystem,
+        delivered: Result<Option<String>, String>,
+        stats: &mut DrainStats,
+    ) {
+        match delivered {
+            Ok(None) => self.settle_outbox_done(row.id, stats).await,
+            Ok(Some(note)) => self.settle_outbox_done_with_note(row.id, &note).await,
+            Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
         }
     }
 

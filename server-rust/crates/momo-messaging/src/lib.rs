@@ -94,6 +94,8 @@ pub mod identity;
 pub mod inbox;
 pub mod interaction;
 pub mod invite_link;
+/// ADR-0241 D7 (#8175) — what is left of the props of a message that was taken down.
+pub mod kept_props;
 /// ADR-0239 D7 (#8125) — the agent a person put on their button.
 pub mod main_agent;
 pub mod member_activity;
@@ -122,6 +124,7 @@ pub mod refine;
 /// ADR-0175 / #1888 — personal message reminders (no outbox fan-out).
 pub mod reminder;
 pub mod report;
+pub mod report_desk;
 /// ADR-0208 / #4214 — scheduled messages: every `scheduled_message` statement (owner-scoped FORCE RLS).
 pub mod scheduled;
 pub mod search;
@@ -336,14 +339,14 @@ pub use inbox::{
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
     build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
-    edit_message_in_tx, emit_message_edited_in_tx, lock_message_in_tx,
+    edit_message_in_tx, emit_message_edited_in_tx, is_own_live_message_in_tx, lock_message_in_tx,
     open_stream_message_for_run_in_tx, open_stream_run_id, opening_stream_props, set_pin_in_tx,
     set_reaction_in_tx, set_reaction_within_in_tx, stream_message_body_in_tx,
-    validate_reaction_emoji, DeletedMessage, EditedFrameRefs, InteractionMessage,
-    InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta, PinnedMessage,
-    ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot, StreamCloseOutcome,
-    StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV,
-    REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
+    take_down_message_in_tx, validate_reaction_emoji, DeletedMessage, EditedFrameRefs,
+    InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta,
+    PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot,
+    StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT,
+    OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
 pub use main_agent::{main_agent_in_tx, set_main_agent_in_tx};
 pub use member_activity::{
@@ -412,10 +415,11 @@ pub use message::{
     agent_signal_thread_context_window_in_tx, build_broadcast_payload,
     build_thread_updated_payload, cent_channel, clamp_history_limit, clamp_replies_limit,
     context_message_body, counts_as_thread_reply, fetch_thread_rollup_in_tx,
-    find_client_message_in_tx, find_message_in_tx, guest_redacted_subscription_notice_body,
-    guest_redacted_subscription_notice_body_by_kind, list_channel_page,
-    list_channel_page_for_thread, list_channel_page_within_floor, list_messages,
-    list_thread_replies, list_thread_replies_within_floor, message_ids_in_thread_in_tx,
+    find_client_message_in_tx, find_message_in_tx, forget_quoted_call_in_tx,
+    guest_redacted_subscription_notice_body, guest_redacted_subscription_notice_body_by_kind,
+    hold_message_in_tx, list_channel_page, list_channel_page_for_thread,
+    list_channel_page_within_floor, list_messages, list_thread_replies,
+    list_thread_replies_within_floor, lock_channel_counter_in_tx, message_ids_in_thread_in_tx,
     message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
     patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
     redact_paged_messages_for_guest, redact_paged_messages_for_model, send_message,

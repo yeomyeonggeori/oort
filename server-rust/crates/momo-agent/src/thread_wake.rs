@@ -139,6 +139,7 @@ pub async fn find_unclaimed_dm_run_in_tx(
             AND o.partition_key = $2 \
             AND o.status = 'pending' \
             AND o.lease_owner IS NULL \
+            AND NOT o.payload ? 'finish_only' \
             AND r.agent_member_id = $2 AND r.channel_id = $3 \
             AND r.status = 'queued' \
             AND r.input->>'addressing' = 'dm_implicit' \
@@ -164,7 +165,9 @@ pub async fn find_unclaimed_dm_run_in_tx(
 /// record it differently: the managed worker moves the row to `processing`, a
 /// gateway / Agent Port claim leaves it `pending` and writes a lease. A job that
 /// is `pending` with no lease owner has been taken by nobody. Any other state
-/// means the turn is underway and the new reply needs a turn of its own.
+/// means the turn is underway and the new reply needs a turn of its own — and so
+/// does `finish_only` on the job (ADR-0245 CQ8-6): that turn is over but for its
+/// end, and whatever joined it would vanish with it.
 ///
 /// **`FOR UPDATE OF o`** (#3855 review): the job row stays locked until the send
 /// commits. Every claimer takes these rows `FOR UPDATE … SKIP LOCKED`, so
@@ -198,6 +201,7 @@ pub async fn find_unclaimed_thread_run_in_tx(
             AND o.partition_key = $2 \
             AND o.status = 'pending' \
             AND o.lease_owner IS NULL \
+            AND NOT o.payload ? 'finish_only' \
             AND r.agent_member_id = $2 AND r.channel_id = $3 \
             AND r.status = 'queued' AND r.parent_run_id IS NULL \
             AND COALESCE(tm.root_id, tm.id) = $4 \

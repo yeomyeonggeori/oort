@@ -4,6 +4,8 @@
 //! server. Two readers trust a line for that and must mean the same mark: a report, which then believes the line's
 //! `run_id` (ADR-0241 D2), and [`crate::stream_message_body_in_tx`], which must notice when somebody rewrites such a
 //! line over REST.
+//!
+//! The mark vouches for the run, not for the words: [`worded_by_the_server`] is the narrower question.
 
 use serde_json::Value;
 
@@ -70,6 +72,21 @@ pub fn written_by_the_server(props: &Value) -> bool {
     })
 }
 
+/// Did the words of this line come out of a turn the server ran itself? The answer of a turn that somebody finished from
+/// outside carries a mark too, the gateway's, whether an agent ended it with `oort_run_complete` or an app that takes the
+/// jobs of a server in gateway mode did. The run is the right one, but whoever holds the key typed the words, and nobody
+/// here knows who that was (ADR-0241 D2). The same goes for what a computer of somebody's sends up
+/// (`momo.work_session.acp_event.v1`). So the marks that count are listed, and any other one is taken for such a line.
+pub fn worded_by_the_server(props: &Value) -> bool {
+    let source = props.get("source").and_then(Value::as_str);
+    source.is_some_and(|source| {
+        source == "team_ai"
+            || SERVER_SOURCE_PREFIXES
+                .iter()
+                .any(|prefix| source.starts_with(prefix))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,6 +113,30 @@ mod tests {
             json!({"card": {"source": "agent_worker.final_text.v0"}}),
         ] {
             assert!(!written_by_the_server(&not_proven), "{not_proven}");
+        }
+    }
+
+    /// Revert: let any mark stand for the words as well, and whoever typed an insult into `oort_run_complete` reads who
+    /// reported it.
+    #[test]
+    fn a_line_finished_from_outside_has_the_mark_and_not_the_words_of_the_server() {
+        for worked_out_here in [
+            json!({"source": "agent_worker.final_text.v0"}),
+            json!({"source": "team_ai", "schema": "momo.team_ai.v0"}),
+            json!({"source": "server.subscription_notice"}),
+        ] {
+            assert!(worded_by_the_server(&worked_out_here), "{worked_out_here}");
+        }
+        for typed_elsewhere in [
+            json!({"schema": "momo.agent_gateway.timeline.v0", "source": "hermes_gateway"}),
+            json!({"schema": "momo.work_session.acp_event.v1"}),
+            json!({"source": "a_mark_that_is_new"}),
+            json!({"schema": "momo.agent_worker.v1"}),
+            json!({"source": "agent_worker"}),
+            json!({}),
+            json!(null),
+        ] {
+            assert!(!worded_by_the_server(&typed_elsewhere), "{typed_elsewhere}");
         }
     }
 }

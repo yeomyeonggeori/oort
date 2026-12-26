@@ -50,13 +50,11 @@ mod task;
 
 use std::time::Instant;
 
-use momo_agent::{
-    finish_run_in_tx, lock_gateway_run_in_tx, record_run_usage_in_tx, RunStatus, RunUsageReport,
-};
+use momo_agent::{finish_run_in_tx, lock_gateway_run_in_tx, RunStatus, RunUsageReport};
 use momo_db::audit::{self, AuditEntry};
-use momo_db::{with_tenant_tx, DbError};
+use momo_db::{with_tenant_tx, DbError, PgConnection};
 use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
-use momo_outbox::ClaimedAgentJob;
+use momo_outbox::{close_claimed_job_in_tx, ClaimedAgentJob, JobEnd};
 use momo_workspace_actions::cometto_persona::{self, Persona};
 use momo_workspace_actions::team_ai::{
     self, FallbackReason, ProposalContext, ProposalRefusal, TeamAiWorkspace, ViaAi, WebSearch,
@@ -73,10 +71,13 @@ use momo_workspace_actions::team_ai_tools::{self, ToolOutcome};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+use crate::job_tx::{with_result_tx, JobTxError};
 use crate::payload::AgentJobPayload;
 use crate::provider::{
-    ChatMessage, ChatRequest, ChatUsage, ModelImage, ProviderError, ProviderToolCall, ProviderWire,
+    ChatCompletion, ChatMessage, ChatRequest, ChatUsage, ModelImage, ProviderError,
+    ProviderToolCall, ProviderWire,
 };
+use crate::spend::Spent;
 use crate::{
     emit_awaiting_approval_agent_status, emit_terminal_agent_status, AgentWorker,
     ResolvedTransport, Settlement,
@@ -595,7 +596,7 @@ impl AgentWorker {
                     reason = reason.as_str(),
                     "team ai task job dropped: the run's row says there is nothing to run"
                 );
-                self.settle_done(job.id, Some(reason.as_str())).await;
+                self.settle_done(job, Some(reason.as_str())).await;
                 return Some(Settlement::Skipped);
             }
             momo_agent::team_ai_task::StepDecision::RunStep(step) => {
@@ -657,7 +658,6 @@ impl AgentWorker {
                     &gathered.candidates,
                     FallbackReason::RateLimited,
                     None,
-                    "",
                 )
                 .await,
             );
@@ -685,7 +685,6 @@ impl AgentWorker {
                     &gathered.candidates,
                     FallbackReason::Slow,
                     None,
-                    "",
                 )
                 .await,
             );
@@ -938,6 +937,7 @@ impl AgentWorker {
                     tracing::warn!(
                         run_id = %run_id,
                         timed_out = other.is_err(),
+                        status = refused_status(&other),
                         latency_ms = call_ms,
                         model_calls = trace.model_calls,
                         "team ai model call produced no usable answer"
@@ -946,6 +946,14 @@ impl AgentWorker {
                     // or failed: charge a conservative estimate so the daily
                     // ceiling still moves.
                     spend = Spend::add(spend, Spend::of(None, prompt_chars));
+                    self.note_request_spend(
+                        job,
+                        payload,
+                        run_id,
+                        spend,
+                        &model,
+                        trace.web_searches,
+                    );
                     trace.latency_ms = millis(started);
                     let reason = if !attached.is_empty() && image_was_refused(&other) {
                         FallbackReason::ImageRefused
@@ -971,6 +979,7 @@ impl AgentWorker {
             };
             spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars));
             trace.web_searches += completion.web_search_requests.max(0);
+            self.note_request_spend(job, payload, run_id, spend, &model, trace.web_searches);
 
             if completion.tool_calls.is_empty() {
                 break (completion, None);
@@ -1019,7 +1028,6 @@ impl AgentWorker {
                                 &gathered.candidates,
                                 args,
                                 spend,
-                                &model,
                                 &trace,
                             )
                             .await,
@@ -1261,7 +1269,6 @@ impl AgentWorker {
                         display_name,
                     },
                     spend,
-                    &model,
                     &trace,
                 )
                 .await,
@@ -1279,7 +1286,6 @@ impl AgentWorker {
                     &card,
                     &card_commands,
                     spend,
-                    &model,
                     &trace,
                 )
                 .await,
@@ -1302,7 +1308,6 @@ impl AgentWorker {
                     Some(text),
                     json!({}),
                     spend,
-                    &model,
                     Ending::Answered,
                     Some(trace),
                 )
@@ -1360,7 +1365,6 @@ impl AgentWorker {
                     run_id,
                     team_ai::ROLE_OFF_SENTENCE,
                     usage,
-                    &model,
                     OUTCOME_REFUSED_ROLE_OFF,
                     &trace,
                     proposed_action,
@@ -1423,9 +1427,8 @@ impl AgentWorker {
             model_calls: trace.model_calls,
             web_searches: trace.web_searches,
         };
-        let ledger = ledger_report(usage, &model, payload);
-        let fallback_model = model.clone();
-        let searches = trace.web_searches;
+        let spent = self.spend.of(job);
+        let claim = job.clone();
         // #5873: a turn that ends in a card writes no `team_ai.turn` row of its own (the card's
         // `team_ai.proposed` row carries `via_ai`, which is also the approval card's payload and
         // must never name the channels that were read). The turn row is written here, in the same
@@ -1433,14 +1436,14 @@ impl AgentWorker {
         let turn_detail = trace.audit_detail(usage, OUTCOME_PROPOSED);
         let roster_read = trace.reads.roster();
         let requester_id = trace.requester_member_id;
-        let proposed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let proposed = with_result_tx(&self.pool, job, move |conn| {
             let via = via.clone();
             let action_id = action_id.clone();
             let args = args.clone();
             let rationale = rationale.clone();
-            let ledger = ledger.clone();
-            let fallback_model = fallback_model.clone();
             let turn_detail = turn_detail.clone();
+            let prepared_avatar = prepared_avatar.clone();
+            let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
                 let context = ProposalContext {
                     workspace_id,
@@ -1504,16 +1507,22 @@ impl AgentWorker {
                 }
                 // The ledger row is written whether or not a card came of it: the
                 // tokens were spent, and the daily ceiling reads this table.
-                let mut resolved =
-                    RunUsageReport::resolve(Some(&ledger), &fallback_model, None, None);
-                resolved.source = momo_agent::UsageSource::Measured;
-                record_run_usage_in_tx(conn, workspace_id, run_id, agent, channel_id, &resolved)
-                    .await?;
-                team_ai::record_web_searches_in_tx(conn, workspace_id, run_id, searches).await?;
+                if let Some(spent) = &spent {
+                    spent.record_in_tx(conn).await?;
+                }
+                // ADR-0245 CQ2-1. A card is this request's result. Without one a sentence follows, in a
+                // transaction of its own, and that one ends the job.
+                if matches!(outcome, Some(Ok(_))) {
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("awaiting approval"))
+                        .await?;
+                }
                 Ok(outcome)
             })
         })
         .await;
+        if proposed.is_ok() {
+            self.spend.written(job);
+        }
         match proposed {
             Ok(None) => Some(
                 self.team_ai_finish(
@@ -1523,7 +1532,6 @@ impl AgentWorker {
                     None,
                     json!({}),
                     None,
-                    &model,
                     Ending::Closed(READ_SCOPE_REVOKED),
                     Some(trace.clone()),
                 )
@@ -1538,7 +1546,7 @@ impl AgentWorker {
                     model_calls = trace.model_calls,
                     "team ai proposal card raised"
                 );
-                self.settle_done(job.id, Some("awaiting approval")).await;
+                self.settle_done(job, Some("awaiting approval")).await;
                 Some(Settlement::Skipped)
             }
             // The tokens are already on the ledger (the proposal transaction wrote
@@ -1553,41 +1561,42 @@ impl AgentWorker {
                 ProposalRefusal::RequesterLacksRole => {
                     self.team_ai_finish(job, payload, run_id,
                         Some("이 일은 관리자만 승인할 수 있어요. 관리자에게 부탁해 볼까요?".to_string()),
-                        json!({}), None, &model, Ending::Answered, Some(trace.clone())).await
+                        json!({}), None, Ending::Answered, Some(trace.clone())).await
                 }
                 ProposalRefusal::TooManyPending => {
                     self.team_ai_finish(job, payload, run_id,
                         Some("승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.".to_string()),
-                        json!({}), None, &model, Ending::Answered, Some(trace.clone())).await
+                        json!({}), None, Ending::Answered, Some(trace.clone())).await
                 }
                 ProposalRefusal::TargetBusy => {
                     self.team_ai_finish(job, payload, run_id,
                         Some("같은 대상에 승인을 기다리는 카드가 있어요. 그 카드를 먼저 처리해 주세요.".to_string()),
-                        json!({}), None, &model, Ending::Answered, Some(trace.clone())).await
+                        json!({}), None, Ending::Answered, Some(trace.clone())).await
                 }
                 // B13-I5: the bundle that owns this card was switched off while the model was
                 // thinking (or the model named an id it was not offered). Say so, once.
                 ProposalRefusal::RoleOff => {
                     self.team_ai_refused(job, payload, run_id, team_ai::ROLE_OFF_SENTENCE, None,
-                        &model, OUTCOME_REFUSED_ROLE_OFF, &trace, proposed_action).await
+                        OUTCOME_REFUSED_ROLE_OFF, &trace, proposed_action).await
                 }
                 // B4-3: this request read something, so this card is not one it may raise.
                 ProposalRefusal::AfterRead => {
                     self.team_ai_refused(job, payload, run_id,
                         team_ai::after_read_sentence(proposed_action.unwrap_or("")),
-                        None, &model, OUTCOME_REFUSED_AFTER_READ, &trace, proposed_action).await
+                        None, OUTCOME_REFUSED_AFTER_READ, &trace, proposed_action).await
                 }
                 // B4-4 구현 확정: the helper does not make an admin invite link — it says where a
                 // person does. No card, no hand-off to another agent (nobody else can raise it).
                 ProposalRefusal::InviteRoleNotOffered => {
                     self.team_ai_refused(job, payload, run_id, team_ai::ADMIN_INVITE_SENTENCE,
-                        None, &model, OUTCOME_REFUSED_INVITE_ROLE, &trace, proposed_action).await
+                        None, OUTCOME_REFUSED_INVITE_ROLE, &trace, proposed_action).await
                 }
                 ProposalRefusal::NoHumanRequester | ProposalRefusal::RunNotParkable => {
                     self.team_ai_close(job, payload, run_id, "team_ai_not_proposable").await
                 }
             }),
-            Err(error) => Some(
+            Err(JobTxError::NotMine) => Some(self.job_was_lost(job, run_id)),
+            Err(JobTxError::Db(error)) => Some(
                 self.settle_retryable(job, &format!("team ai proposal failed: {error}"), &transport.endpoint).await,
             ),
         }
@@ -1708,7 +1717,6 @@ impl AgentWorker {
         run_id: Uuid,
         sentence: &str,
         usage: Option<Spend>,
-        model: &str,
         outcome: &'static str,
         trace: &TurnTrace,
         refused_action: Option<&'static str>,
@@ -1722,7 +1730,6 @@ impl AgentWorker {
             Some(sentence.to_string()),
             json!({}),
             usage,
-            model,
             Ending::Refused(outcome),
             Some(trace),
         )
@@ -1755,7 +1762,6 @@ impl AgentWorker {
         call: &ProviderToolCall,
         offered: &[&'static str],
         usage: Option<Spend>,
-        model: &str,
         trace: &TurnTrace,
     ) -> Settlement {
         use momo_agent::card_suggest::{
@@ -1781,7 +1787,6 @@ impl AgentWorker {
                     run_id,
                     team_ai::ROLE_OFF_SENTENCE,
                     usage,
-                    model,
                     OUTCOME_REFUSED_ROLE_OFF,
                     trace,
                     Some(command),
@@ -1820,7 +1825,6 @@ impl AgentWorker {
             Some(body),
             json!({}),
             usage,
-            model,
             Ending::Suggested(Box::new(SuggestedCard {
                 suggestion,
                 requester_member_id: requester.member_id,
@@ -1846,7 +1850,6 @@ impl AgentWorker {
             None,
             json!({}),
             None,
-            "",
             Ending::Closed(code),
             None,
         )
@@ -1864,7 +1867,6 @@ impl AgentWorker {
         candidates: &[(Uuid, String, String)],
         reason: FallbackReason,
         usage: Option<Spend>,
-        model: &str,
     ) -> Settlement {
         let props = team_ai::fallback_props(
             reason,
@@ -1880,7 +1882,6 @@ impl AgentWorker {
             Some(reason.sentence().to_string()),
             props,
             usage,
-            model,
             Ending::Closed(reason.as_str()),
             None,
         )
@@ -1913,7 +1914,6 @@ impl AgentWorker {
             Some(hit.sentence().to_string()),
             props,
             None,
-            "",
             Ending::Closed(FallbackReason::OverBudget.as_str()),
             None,
         )
@@ -1948,7 +1948,6 @@ impl AgentWorker {
             Some(reason.sentence().to_string()),
             props,
             usage,
-            &trace.model.clone(),
             Ending::Closed(reason.as_str()),
             Some(trace.clone()),
         )
@@ -2067,7 +2066,6 @@ impl AgentWorker {
                 Some(sentence.to_string()),
                 json!({}),
                 None,
-                &model,
                 Ending::Refused(code),
                 Some(trace.clone()),
             )
@@ -2133,15 +2131,14 @@ impl AgentWorker {
                 display_name,
             },
             None,
-            &model,
             &trace,
         )
         .await
     }
 
-    /// One transaction: the message (if any), the run's end, the ledger row (if
-    /// tokens were spent), the rail's terminal frame. **Routes nothing** — what
-    /// the team AI says does not start another agent.
+    /// One transaction: the message (if any), the run's end, the rail's terminal frame, the ledger row (if
+    /// tokens were spent and none is written yet) and the end of the job. **Routes nothing** — what
+    /// the team AI says does not start another agent. `usage` is what the audit row says.
     #[allow(clippy::too_many_arguments)]
     async fn team_ai_finish(
         &self,
@@ -2151,16 +2148,15 @@ impl AgentWorker {
         body: Option<String>,
         props: Value,
         usage: Option<Spend>,
-        model: &str,
         ending: Ending,
         trace: Option<TurnTrace>,
     ) -> Settlement {
         let workspace_id = job.workspace_id;
         let agent = payload.agent_member_id;
         let channel_id = payload.channel_id;
-        let model = model.to_string();
         let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
-        let ledger = usage.map(|usage| ledger_report(Some(usage), &model, payload));
+        let spent = self.spend.of(job);
+        let claim = job.clone();
         // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
         // so the switches are re-read and props go through `command_suggest_props_in_tx`.
         let (succeeded, error_code, outcome, task_end_reason, suggested_card) = match ending {
@@ -2197,7 +2193,6 @@ impl AgentWorker {
             Some(command) => suggested_card_refusal_audits(trace.as_ref(), usage, command),
             None => (None, None),
         };
-        let searches = trace.as_ref().map(|trace| trace.web_searches).unwrap_or(0);
         // ADR-0201 증보 v4 P11 (#5370): how the delegation ended — one `team_ai.delegate` row (kind, closed
         // code, ms, the target agent's id; never the request sentence, a result or a picture), the marker's
         // move and the Hermes ledger row, all in the finishing transaction.
@@ -2237,7 +2232,7 @@ impl AgentWorker {
         }
         let roster_read = trace.as_ref().and_then(|t| t.reads.roster());
         let trace_requester_id: Option<Uuid> = trace.as_ref().and_then(|t| t.requester_member_id);
-        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let result = with_result_tx(&self.pool, job, move |conn| {
             let label = label.clone();
             let mut audit_detail = audit_detail.clone();
             let refused_audit_detail = refused_audit_detail.clone();
@@ -2245,11 +2240,10 @@ impl AgentWorker {
             let suggested_card = suggested_card.clone();
             let body = body.clone();
             let props = props.clone();
-            let ledger = ledger.clone();
-            let model = model.clone();
             let delegate_settle = delegate_settle.clone();
             let read_channels = read_channels.clone();
             let read_floors = read_floors.clone();
+            let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
@@ -2263,6 +2257,7 @@ impl AgentWorker {
                         momo_agent::team_ai_task::END_AGENT_GONE,
                     )
                     .await?;
+                    end_request_in_tx(conn, &claim, spent.as_ref(), error_code).await?;
                     return Ok(error_code);
                 };
                 // B5-2: a run with a task row is in task mode — its ledger rows are per step and
@@ -2280,23 +2275,8 @@ impl AgentWorker {
                     .cloned();
                 if snapshot.status == RunStatus::Cancelled {
                     if in_task {
-                        // B5-8: a stop that lands while a step is finishing still leaves what the
-                        // step spent on the ledger, and the task ends (idempotent with the route's).
-                        if let Some(report) = ledger {
-                            let mut resolved =
-                                RunUsageReport::resolve(Some(&report), &model, None, None);
-                            resolved.source = momo_agent::UsageSource::Measured;
-                            momo_agent::team_ai_task::record_step_usage_in_tx(
-                                conn,
-                                workspace_id,
-                                run_id,
-                                agent,
-                                channel_id,
-                                &resolved,
-                                searches,
-                            )
-                            .await?;
-                        }
+                        // B5-8: a stop that lands while a step is finishing ends the task
+                        // (idempotent with the route's).
                         momo_agent::team_ai_task::end_in_tx(
                             conn,
                             workspace_id,
@@ -2305,6 +2285,8 @@ impl AgentWorker {
                         )
                         .await?;
                     }
+                    // …and what the request spent before the stop is on the ledger all the same.
+                    end_request_in_tx(conn, &claim, spent.as_ref(), error_code).await?;
                     return Ok(error_code);
                 }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
@@ -2505,36 +2487,6 @@ impl AgentWorker {
                     },
                 )
                 .await?;
-                if let Some(report) = ledger {
-                    let mut resolved = RunUsageReport::resolve(Some(&report), &model, None, None);
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    if in_task {
-                        // One row per step: the run-level writer keeps one row per run, which the
-                        // task's earlier steps have already taken.
-                        momo_agent::team_ai_task::record_step_usage_in_tx(
-                            conn,
-                            workspace_id,
-                            run_id,
-                            agent,
-                            channel_id,
-                            &resolved,
-                            searches,
-                        )
-                        .await?;
-                    } else {
-                        record_run_usage_in_tx(
-                            conn,
-                            workspace_id,
-                            run_id,
-                            agent,
-                            channel_id,
-                            &resolved,
-                        )
-                        .await?;
-                        team_ai::record_web_searches_in_tx(conn, workspace_id, run_id, searches)
-                            .await?;
-                    }
-                }
                 // ADR-0201 증보 v4 P4-8 (#5370): the delegation is settled BEFORE the row ends, in the same
                 // transaction as the message and the run's end — the marker's move is the compare-and-swap that
                 // makes the Hermes ledger row exactly one (a cancel that ended the row first has already
@@ -2652,19 +2604,22 @@ impl AgentWorker {
                         .await?;
                     }
                 }
+                end_request_in_tx(conn, &claim, spent.as_ref(), error_code).await?;
                 Ok(error_code)
             })
         })
         .await;
         match result {
             Ok(final_error_code) => {
-                self.settle_done(job.id, final_error_code).await;
+                self.spend.written(job);
+                self.settle_done(job, final_error_code).await;
                 Settlement::Answered {
                     delegated: 0,
                     blocked: 0,
                 }
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 self.settle_retryable(
                     job,
                     &format!("team ai finish failed: {error}"),
@@ -2673,6 +2628,56 @@ impl AgentWorker {
                 .await
             }
         }
+    }
+
+    /// [`Self::note_spend`] for a request of the team AI: `spend` is what all of its calls have cost so far,
+    /// the estimate of a call that never answered included.
+    fn note_request_spend(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        spend: Option<Spend>,
+        model: &str,
+        searches: i32,
+    ) {
+        self.spend.note(
+            job,
+            Spent {
+                row: Uuid::new_v4(),
+                workspace_id: job.workspace_id,
+                run_id,
+                agent_member_id: payload.agent_member_id,
+                channel_id: payload.channel_id,
+                report: ledger_report(spend, model, payload),
+                model: model.to_string(),
+                searches,
+            },
+        );
+    }
+}
+
+/// The last statements of a transaction that ends a request of the team AI, however it ends: what the request
+/// spent, and then its job.
+async fn end_request_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    spent: Option<&Spent>,
+    note: Option<&str>,
+) -> Result<(), JobTxError> {
+    if let Some(spent) = spent {
+        spent.record_in_tx(conn).await?;
+    }
+    close_claimed_job_in_tx(conn, job, JobEnd::Done, note).await?;
+    Ok(())
+}
+
+/// The HTTP status a model company refused a call with — the number and nothing else: the company's own words
+/// may repeat what it was sent.
+fn refused_status<E>(attempt: &Result<Result<ChatCompletion, ProviderError>, E>) -> Option<u16> {
+    match attempt {
+        Ok(Err(ProviderError::HttpStatus(status, _))) => Some(*status),
+        _ => None,
     }
 }
 
@@ -2770,7 +2775,7 @@ struct Spend {
 
 impl Spend {
     /// The request's running total across its model calls (one ledger row per
-    /// run). An estimate anywhere makes the sum an estimate.
+    /// attempt). An estimate anywhere makes the sum an estimate.
     fn add(total: Option<Spend>, next: Spend) -> Option<Spend> {
         Some(match total {
             None => next,
@@ -3394,7 +3399,19 @@ mod suggested_card_gate_tests_6570 {
                             lease_id: Uuid::new_v4(),
                             lease_expires_at: chrono::Utc::now() + chrono::Duration::seconds(60),
                             created_at: chrono::Utc::now(),
+                            taken_over: false,
                         };
+                        // the row as a claim leaves it: only its holder may end it
+                        sqlx::query(
+                            "UPDATE outbox SET status = 'processing', attempts = 1, \
+                                    lease_owner = $2, lease_acquired_at = now(), lease_expires_at = $3 \
+                              WHERE id = $1",
+                        )
+                        .bind(job.id)
+                        .bind(job.lease_id)
+                        .bind(job.lease_expires_at)
+                        .execute(&mut *conn)
+                        .await?;
                         Ok((trigger.message.id, created.id, job, payload))
                     })
                 })
@@ -3432,7 +3449,6 @@ mod suggested_card_gate_tests_6570 {
                 Some(bad_card_body.to_string()),
                 json!({}),
                 None,
-                "test-model",
                 Ending::Suggested(Box::new(SuggestedCard {
                     suggestion: bad_suggestion,
                     requester_member_id: requester_id,
@@ -3534,7 +3550,6 @@ mod suggested_card_gate_tests_6570 {
                 Some(ok_card_body.to_string()),
                 json!({}),
                 None,
-                "test-model",
                 Ending::Suggested(Box::new(SuggestedCard {
                     suggestion: ok_suggestion,
                     requester_member_id: requester_id,

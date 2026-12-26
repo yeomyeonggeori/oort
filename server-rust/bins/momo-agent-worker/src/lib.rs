@@ -30,13 +30,16 @@
 //!    clients through relay → Centrifugo; **this binary publishes nothing**
 //!    (invariant #2).
 //! 5. **transition + bill** — [`momo_agent::finish_run_in_tx`] and
-//!    [`momo_agent::record_run_usage_in_tx`], in the **same transaction** as
+//!    [`momo_agent::record_attempt_usage_in_tx`], in the **same transaction** as
 //!    the message, so a run can never be `succeeded` without the answer that
-//!    justifies it, and can never be billed twice.
-//! 6. **settle** — `done`; a retryable provider failure → `pending` with
-//!    exponential backoff; exhaustion or a non-retryable failure → `failed`,
-//!    with a user-visible message in the channel first (Swift
-//!    `degradedProviderMessage`).
+//!    justifies it. Every attempt that reached a model has a ledger row of its own;
+//!    one whose result was not kept writes it in a transaction of its own (`spend`).
+//! 6. **end the job** — `done`; a retryable provider failure → `pending` with
+//!    exponential backoff; exhaustion or a non-retryable failure → `failed`, with a
+//!    user-visible message in the channel (Swift `degradedProviderMessage`). This is
+//!    the **last statement of the transaction that writes the result** (ADR-0245 CQ2,
+//!    `job_tx`): a worker that dies wrote both or neither, and one that has lost the
+//!    job to another worker writes neither.
 //!
 //! Wakeups are `LISTEN outbox` (the schema's `outbox_notify_trg` fires
 //! `pg_notify('outbox', kind)` AFTER INSERT) with a poll ticker as the fallback,
@@ -98,12 +101,16 @@ pub mod context;
 pub mod egress;
 pub mod embed;
 pub mod extract;
+/// What stands on a job whose turn is over but for its end, and the claim that writes it (ADR-0245 CQ2-8).
+mod finish_only;
 // ADR-0205 증보 2026-12-10 §2-3 (#6853): the single GitHub gate. Not wired into the turn loop yet.
 /// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
 mod cometto;
 pub mod github_gate;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
+/// ADR-0245 CQ2 (#8097) — a transaction that writes a turn's result ends the turn's job.
+mod job_tx;
 /// #7443 (아17) · #7790 (로5) — live-reply key failover, preview/pre-send entitlement parity,
 /// candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
@@ -122,6 +129,8 @@ pub mod responses;
 /// #4934 — and the worker's own read of a requester's attachment through the api's private address.
 pub mod self_media;
 pub mod serving;
+/// ADR-0245 CQ2-9 (#8097) — what an attempt has spent, until a ledger row says it.
+mod spend;
 pub mod sse;
 pub mod stream;
 pub mod summary;
@@ -157,10 +166,9 @@ use momo_agent::{
 use momo_agent::{
     approval_reason, chain_origin_in_tx, consume_run_step_in_tx, create_agent_run_in_tx,
     finish_run_in_tx, load_agent_resume_context_in_tx, lock_gateway_run_in_tx,
-    mark_run_started_in_tx, park_run_for_approval_in_tx, record_run_usage_in_tx, welcome_run_input,
-    FirstPerson, GatewayRunSnapshot, NewAgentRun, RunStatus, RunTrigger, RunUsageReport,
-    WelcomeKind, AUDIT_APPROVAL_REQUESTED, PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED,
-    WELCOME_AUDIT_SCHEMA,
+    mark_run_started_in_tx, park_run_for_approval_in_tx, welcome_run_input, FirstPerson,
+    GatewayRunSnapshot, NewAgentRun, RunStatus, RunTrigger, WelcomeKind, AUDIT_APPROVAL_REQUESTED,
+    PROVIDER_REQUIRED_BODY, WELCOME_AUDIT_PROVIDER_REQUIRED, WELCOME_AUDIT_SCHEMA,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::postgres::PgListener;
@@ -172,8 +180,8 @@ use momo_messaging::{
     MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_outbox::{
-    backoff_seconds, claim_agent_job_batch, mark_done, mark_failed, requeue, ClaimedAgentJob,
-    NOTIFY_CHANNEL,
+    backoff_seconds, begin_claimed_job_in_tx, claim_agent_job_batch, close_claimed_job_in_tx,
+    name_run_of_claimed_job_in_tx, settle_claimed_job, ClaimedAgentJob, JobEnd, NOTIFY_CHANNEL,
 };
 use momo_settings::{
     check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link,
@@ -191,12 +199,17 @@ use uuid::Uuid;
 
 pub use config::WorkerConfig;
 use context::{assemble, now_context_block};
+use finish_only::End;
+use job_tx::{
+    give_back_in_tx, with_job_tx, with_result_tx, AfterFailure, JobTxError, Left, Marked, TurnEnd,
+};
 use oauth::{relogin_message, HttpTokenRefresher, RefreshError, TokenRefresher, EXPIRY_SKEW_MS};
 use payload::{AgentJobPayload, RecentMessage};
 use provider::{
     http_provider, ChatMessage, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint,
     ProviderError, ProviderToolCall, ProviderWire,
 };
+use spend::{turn_report, SpendBook, Spent};
 use tool_exec::ToolContext;
 
 /// What the producer transaction decided about one tool call.
@@ -233,6 +246,8 @@ enum WelcomePrep {
     StaticPosted,
     Failed,
     Requeued,
+    /// Somebody else holds the job by now.
+    Lost,
 }
 
 /// What a `work.session.spawn` approval needs to know before it is raised.
@@ -313,7 +328,7 @@ pub struct DrainStats {
 ///
 /// A turn that fails silently is still worse than one that says so, so this is
 /// written on the timeline exactly where the answer would have been.
-pub fn degraded_provider_message() -> &'static str {
+pub const fn degraded_provider_message() -> &'static str {
     "지금은 답변을 만들지 못했어요. 잠시 뒤에 다시 멘션해 주세요."
 }
 
@@ -682,6 +697,8 @@ pub struct AgentWorker {
     /// #7379 — closed registry of built-in private tools (never mutated by
     /// profile, arguments, or model output).
     private_tools: Arc<private_tools::PrivateToolRegistry>,
+    /// ADR-0245 CQ2-9 — what the turns in flight have spent and no ledger row says yet.
+    spend: SpendBook,
 }
 
 /// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
@@ -764,7 +781,6 @@ struct CompletedTurn {
     read_floor_snapshot: read_floor::ReadFloorSnapshot,
     door_turn: Option<hosted_door::DoorTurn>,
     self_media_line: Option<String>,
-    usage: Option<provider::ChatUsage>,
     completion: provider::ChatCompletion,
 }
 
@@ -874,6 +890,7 @@ impl AgentWorker {
             seal_listener: Mutex::new(None),
             scripted_clock: None,
             private_tools: Arc::new(private_tools),
+            spend: SpendBook::default(),
         }
     }
 
@@ -1126,7 +1143,28 @@ impl AgentWorker {
     // stack-overflow the default 2 MiB tokio/libtest thread stack)
     // -----------------------------------------------------------------------
 
+    /// One claimed job, whatever becomes of it — and then what it spent.
     async fn process(&self, job: ClaimedAgentJob) -> Settlement {
+        let attempt = job.lease_id;
+        let settlement = Box::pin(self.run_claimed_job(job)).await;
+        self.write_unwritten_spend(attempt).await;
+        settlement
+    }
+
+    async fn run_claimed_job(&self, job: ClaimedAgentJob) -> Settlement {
+        // ADR-0245 CQ2-8. Whatever a claim before left to write comes first: that turn is over, and nothing of
+        // it is run again.
+        if let Some(ended) = Box::pin(self.end_what_was_left(&job)).await {
+            return ended;
+        }
+        // CQ3-3. A job that comes back this often takes its worker down with it, or finds it gone:
+        // no model is asked again, the person is told instead.
+        if job.attempts > self.config.max_attempts {
+            return Box::pin(
+                self.settle_last_attempt(&job, "the job came back more often than it may be tried"),
+            )
+            .await;
+        }
         let mut prepared = None;
         let early = Box::pin(self.prepare_job_turn(job, &mut prepared)).await;
         let Some(mut prepared) = prepared else {
@@ -1165,7 +1203,7 @@ impl AgentWorker {
 
     async fn prepare_job_turn(
         &self,
-        job: ClaimedAgentJob,
+        mut job: ClaimedAgentJob,
         next: &mut Option<Box<PreparedTurn>>,
     ) -> Settlement {
         let mut payload: AgentJobPayload = match serde_json::from_str(&job.payload) {
@@ -1176,7 +1214,7 @@ impl AgentWorker {
                 // and, with per-agent serialization, from blocking every other
                 // job for that agent behind it.
                 tracing::error!(outbox_id = job.id, error = %error, "agent_job payload decode failed");
-                self.settle_failed(job.id, &format!("payload decode: {error}"))
+                self.settle_failed(&job, &format!("payload decode: {error}"))
                     .await;
                 return Settlement::Failed;
             }
@@ -1305,7 +1343,7 @@ impl AgentWorker {
                 return match payload.run_id {
                     Some(run_id) => self.settle_owner_only_refused(&job, &payload, run_id).await,
                     None => {
-                        self.settle_done(job.id, Some(OWNER_ONLY_NOT_WORKER)).await;
+                        self.settle_done(&job, Some(OWNER_ONLY_NOT_WORKER)).await;
                         Settlement::Skipped
                     }
                 };
@@ -1322,7 +1360,7 @@ impl AgentWorker {
         if owner_key_turn && payload.is_welcome() {
             // A welcome speaks on the team's behalf (the team's opener); a
             // personal agent has no team voice and the team key is not its key.
-            self.settle_done(job.id, Some(OWNER_KEY_NO_WELCOME)).await;
+            self.settle_done(&job, Some(OWNER_KEY_NO_WELCOME)).await;
             return Settlement::Skipped;
         }
 
@@ -1347,14 +1385,14 @@ impl AgentWorker {
             // A welcome is the team's opener (the 「기본 AI」 summary row on the
             // team link). A pinned agent has its own link and no team voice, so
             // it does not welcome, and the team's link is never spent for it.
-            self.settle_done(job.id, Some(PINNED_NO_WELCOME)).await;
+            self.settle_done(&job, Some(PINNED_NO_WELCOME)).await;
             return Settlement::Skipped;
         }
 
         if payload.is_welcome() {
-            match self.prepare_welcome(&job, &mut payload).await {
+            match self.prepare_welcome(&mut job, &mut payload).await {
                 WelcomePrep::Ready => {}
-                WelcomePrep::StaticPosted => return Settlement::Skipped,
+                WelcomePrep::StaticPosted | WelcomePrep::Lost => return Settlement::Skipped,
                 WelcomePrep::Failed => return Settlement::Failed,
                 WelcomePrep::Requeued => return Settlement::Requeued,
             }
@@ -1366,7 +1404,7 @@ impl AgentWorker {
         // that nothing can attribute. Retire it instead.
         let Some(run_id) = payload.run_id else {
             tracing::warn!(outbox_id = job.id, "agent_job carries no run_id; skipping");
-            self.settle_done(job.id, Some("no run_id")).await;
+            self.settle_done(&job, Some("no run_id")).await;
             return Settlement::Skipped;
         };
 
@@ -1380,11 +1418,8 @@ impl AgentWorker {
         .await;
         let call = match call {
             Ok(Call::Closed) => {
-                self.mark_run_failed(ws, run_id, "personal agent call closed", false)
-                    .await;
-                self.settle_done(job.id, Some("personal agent call closed"))
-                    .await;
-                return Settlement::Skipped;
+                let reason = "personal agent call closed";
+                return self.close_failed_run(&job, run_id, reason, reason).await;
             }
             Ok(call) => call,
             Err(error) => {
@@ -1431,11 +1466,14 @@ impl AgentWorker {
             shared_runner_allowed_models.as_deref(),
             payload.model_or(&self.config.default_model),
         ) {
-            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+            return self
+                .close_failed_run(
+                    &job,
+                    run_id,
+                    "shared runner model not allowed",
+                    "shared_runner_model_not_allowed",
+                )
                 .await;
-            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
-                .await;
-            return Settlement::Skipped;
         }
 
         // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
@@ -1453,8 +1491,7 @@ impl AgentWorker {
             Ok(TeamSubscriptionStartVerdict::NotApplicable)
             | Ok(TeamSubscriptionStartVerdict::Acquired) => {}
             Ok(TeamSubscriptionStartVerdict::Wait) => {
-                if let Err(error) = momo_outbox::requeue_for_turn_wait(&self.pool, job.id, 1).await
-                {
+                if let Err(error) = momo_outbox::requeue_for_turn_wait(&self.pool, &job, 1).await {
                     tracing::error!(outbox_id = job.id, error = %error, "requeue_for_turn_wait failed");
                 }
                 return Settlement::Requeued;
@@ -1472,7 +1509,7 @@ impl AgentWorker {
                     })
                 })
                 .await;
-                self.settle_done(job.id, Some(code)).await;
+                self.settle_done(&job, Some(code)).await;
                 return Settlement::Skipped;
             }
             Err(error) => {
@@ -1536,16 +1573,8 @@ impl AgentWorker {
                     if !permitted || payload.approved_by.is_some_and(|id| id != holder) {
                         if matches!(call, Call::Allowed { owner, caller } if owner == holder && caller != holder)
                         {
-                            self.mark_run_failed(
-                                job.workspace_id,
-                                run_id,
-                                "legacy_personal_key_owner_only",
-                                false,
-                            )
-                            .await;
-                            self.settle_done(job.id, Some("legacy_personal_key_owner_only"))
-                                .await;
-                            return Settlement::Skipped;
+                            let reason = "legacy_personal_key_owner_only";
+                            return self.close_failed_run(&job, run_id, reason, reason).await;
                         }
                         return self
                             .settle_personal_key_unavailable(
@@ -1713,11 +1742,14 @@ impl AgentWorker {
             shared_runner_allowed_models.as_deref(),
             payload.model_or(&self.config.default_model),
         ) {
-            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+            return self
+                .close_failed_run(
+                    &job,
+                    run_id,
+                    "shared runner model not allowed",
+                    "shared_runner_model_not_allowed",
+                )
                 .await;
-            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
-                .await;
-            return Settlement::Skipped;
         }
 
         // queued → running (or failed → running when re-claimed for a retry attempt
@@ -1759,8 +1791,12 @@ impl AgentWorker {
             },
             Ineligible,
             Cancelled,
+            /// The run has its result, or waits for a person: what is left is a job nobody closed.
+            AlreadyEnded,
         }
         let is_resume = payload.is_resume();
+        // A step of a longer piece of work asks its own row whether it is over (`team_ai/task.rs`).
+        let is_task_step = payload.team_ai_task_step.is_some();
         let payload_is_signal = payload.is_signal();
         let started_channel_id = payload.channel_id;
         let started_agent_member_id = payload.agent_member_id;
@@ -1769,9 +1805,23 @@ impl AgentWorker {
             .iter()
             .filter_map(|message| message.message_id)
             .collect();
-        let started = with_tenant_tx(&self.pool, job.workspace_id, move |conn| {
+        let claim = job.clone();
+        let lease_seconds = self.config.lease_seconds;
+        let started = with_job_tx(&self.pool, job.workspace_id, move |conn| {
             Box::pin(async move {
                 let snapshot = lock_gateway_run_in_tx(conn, job_workspace_id, run_id).await?;
+                // ADR-0245 CQ3-2. The job an approval releases does not meet this: the decision puts the run
+                // back to `queued` in the transaction that writes that job.
+                if !is_task_step
+                    && snapshot.as_ref().is_some_and(|snapshot| {
+                        matches!(
+                            snapshot.status,
+                            RunStatus::Succeeded | RunStatus::AwaitingApproval
+                        )
+                    })
+                {
+                    return Ok(StartGate::AlreadyEnded);
+                }
                 if is_resume {
                     match snapshot.as_ref() {
                         None => {
@@ -1912,6 +1962,12 @@ impl AgentWorker {
                     )
                     .await?;
                 }
+                // ADR-0245 CQ3-1. Last, because the job is the last row to lock (CQ2-7): the turn starts now, so
+                // its lease runs from now, however long it waited behind the batch it was claimed with. If
+                // somebody else holds the job by now, nothing of this start stays.
+                if !begin_claimed_job_in_tx(conn, &claim, lease_seconds).await? {
+                    return Err(JobTxError::NotMine);
+                }
                 Ok(StartGate::Proceed {
                     started,
                     locked_channel_id,
@@ -1963,7 +2019,7 @@ impl AgentWorker {
                         run_id = %run_id,
                         "resumed run stopped: agent no longer eligible"
                     );
-                    self.settle_failed(job.id, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
+                    self.settle_failed(&job, SUPPRESSED_RUN_OR_AGENT_INELIGIBLE)
                         .await;
                     return Settlement::Failed;
                 }
@@ -1973,11 +2029,20 @@ impl AgentWorker {
                         run_id = %run_id,
                         "resumed run stopped: run already cancelled"
                     );
-                    self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
-                        .await;
+                    self.settle_done(&job, Some(SUPPRESSED_RUN_CANCELLED)).await;
                     return Settlement::Skipped;
                 }
-                Err(error) => {
+                Ok(StartGate::AlreadyEnded) => {
+                    tracing::info!(
+                        outbox_id = job.id,
+                        run_id = %run_id,
+                        "the run already has its result; closing the job left behind"
+                    );
+                    self.settle_done(&job, Some(RUN_ALREADY_ENDED)).await;
+                    return Settlement::Skipped;
+                }
+                Err(JobTxError::NotMine) => return self.job_was_lost(&job, run_id),
+                Err(JobTxError::Db(error)) => {
                     // A DB error here is transient by nature: do not run the turn.
                     return self
                         .settle_retryable(
@@ -2007,31 +2072,23 @@ impl AgentWorker {
                     false,
                 )
                 .await;
-                self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
-                    .await;
+                self.settle_done(&job, Some(SUPPRESSED_RUN_CANCELLED)).await;
                 return Settlement::Skipped;
             }
             Ok(RunLiveness::TimedOut { mark_row }) => {
                 if mark_row {
-                    self.mark_run_timed_out_with_usage(
-                        &job,
-                        &payload,
-                        run_id,
-                        "run deadline reached",
-                        None,
-                    )
-                    .await;
-                } else {
-                    self.close_stopped_stream(
-                        job.workspace_id,
-                        run_id,
-                        StreamCloseOutcome::Failed,
-                        false,
-                    )
-                    .await;
+                    return self
+                        .close_timed_out_run(&job, run_id, "run deadline reached")
+                        .await;
                 }
-                self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
-                    .await;
+                self.close_stopped_stream(
+                    job.workspace_id,
+                    run_id,
+                    StreamCloseOutcome::Failed,
+                    false,
+                )
+                .await;
+                self.settle_done(&job, Some(SUPPRESSED_RUN_TIMED_OUT)).await;
                 return Settlement::Skipped;
             }
             Err(error) => {
@@ -2093,7 +2150,6 @@ impl AgentWorker {
             started_address,
             input_taint,
         } = turn;
-        let ws = job.workspace_id;
         let locked_channel_id = started_address.channel_id;
         let locked_agent_member_id = started_address.agent_member_id;
 
@@ -2360,10 +2416,9 @@ impl AgentWorker {
         ) {
             Ok(request) => request,
             Err(code) => {
-                self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                return self
+                    .close_failed_run(&job, run_id, "shared runner model not allowed", code)
                     .await;
-                self.settle_done(job.id, Some(code)).await;
-                return Settlement::Skipped;
             }
         };
 
@@ -2445,6 +2500,7 @@ impl AgentWorker {
         let turn_deadline = self.config.request_timeout;
         let loop_token_cap = self.config.private_tool_loop_max_tokens;
         let mut loop_usage = private_tools::LoopUsage::default();
+        let mut loop_searches: i32 = 0;
         let mut private_calls_used: usize = 0;
         let mut memory_tool_calls: usize = 0;
         let mut cumulative_result_chars: usize = 0;
@@ -2477,38 +2533,23 @@ impl AgentWorker {
                 // timed_out / deadline_at) before issuing any subsequent model
                 // call: a cancelled or timed-out run makes zero further calls.
                 if turn_started.elapsed() >= turn_deadline {
-                    self.mark_run_timed_out_with_usage(
-                        &job,
-                        &payload,
-                        run_id,
-                        "private tool loop time cap reached",
-                        loop_usage.total_usage(),
-                    )
-                    .await;
-                    self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                    return self
+                        .close_timed_out_run(&job, run_id, "private tool loop time cap reached")
                         .await;
-                    return Settlement::Skipped;
                 }
                 match self.check_run_liveness(job.workspace_id, run_id).await {
                     Ok(RunLiveness::Live) => {}
                     Ok(RunLiveness::Cancelled) => {
-                        self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
-                            .await;
+                        self.settle_done(&job, Some(SUPPRESSED_RUN_CANCELLED)).await;
                         return Settlement::Skipped;
                     }
                     Ok(RunLiveness::TimedOut { mark_row }) => {
                         if mark_row {
-                            self.mark_run_timed_out_with_usage(
-                                &job,
-                                &payload,
-                                run_id,
-                                "run deadline reached",
-                                loop_usage.total_usage(),
-                            )
-                            .await;
+                            return self
+                                .close_timed_out_run(&job, run_id, "run deadline reached")
+                                .await;
                         }
-                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
-                            .await;
+                        self.settle_done(&job, Some(SUPPRESSED_RUN_TIMED_OUT)).await;
                         return Settlement::Skipped;
                     }
                     Err(error) => {
@@ -2594,10 +2635,7 @@ impl AgentWorker {
             {
                 Ok(live_key_failover::PreSendGuardVerdict::Allowed) => {}
                 Ok(live_key_failover::PreSendGuardVerdict::SilentStop(reason)) => {
-                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
-                        .await;
-                    self.settle_done(job.id, Some(reason)).await;
-                    return Settlement::Skipped;
+                    return self.close_failed_run(&job, run_id, reason, reason).await;
                 }
                 Err(error) => {
                     return self
@@ -2756,7 +2794,7 @@ impl AgentWorker {
                         transport = used_transport;
                         completion
                     }
-                    live_key_failover::LiveCallExecution::EmptyCompletion { endpoint } => {
+                    live_key_failover::LiveCallExecution::EmptyCompletion { endpoint, usage } => {
                         let reason = "provider returned no text";
                         tracing::warn!(
                             outbox_id = job.id,
@@ -2764,22 +2802,22 @@ impl AgentWorker {
                             reason,
                             "empty completion"
                         );
+                        loop_usage.add(usage, prompt_chars);
+                        self.note_spend(
+                            &job,
+                            &payload,
+                            run_id,
+                            loop_usage.total_usage(),
+                            loop_searches,
+                        );
                         return self
                             .settle_terminal_failure(&job, &payload, run_id, reason, &endpoint)
                             .await;
                     }
                     live_key_failover::LiveCallExecution::LoopTimedOut => {
-                        self.mark_run_timed_out_with_usage(
-                            &job,
-                            &payload,
-                            run_id,
-                            "private tool loop time cap reached",
-                            loop_usage.total_usage(),
-                        )
-                        .await;
-                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                        return self
+                            .close_timed_out_run(&job, run_id, "private tool loop time cap reached")
                             .await;
-                        return Settlement::Skipped;
                     }
                     live_key_failover::LiveCallExecution::StoppedBeforeSend {
                         reason,
@@ -2790,10 +2828,7 @@ impl AgentWorker {
                             .await;
                     }
                     live_key_failover::LiveCallExecution::EntitlementRevoked { reason } => {
-                        self.mark_run_failed(job.workspace_id, run_id, reason, false)
-                            .await;
-                        self.settle_done(job.id, Some(reason)).await;
-                        return Settlement::Skipped;
+                        return self.close_failed_run(&job, run_id, reason, reason).await;
                     }
                     live_key_failover::LiveCallExecution::ProviderFailed {
                         error,
@@ -2853,10 +2888,7 @@ impl AgentWorker {
                                 reason,
                             ),
                         ) => {
-                            self.mark_run_failed(job.workspace_id, run_id, reason, false)
-                                .await;
-                            self.settle_done(job.id, Some(reason)).await;
-                            return Settlement::Skipped;
+                            return self.close_failed_run(&job, run_id, reason, reason).await;
                         }
                         Ok(
                             live_key_failover::NonFailoverEntitlementVerdict::StoppedBeforeSend(
@@ -2897,17 +2929,13 @@ impl AgentWorker {
                         {
                             Ok(result) => result,
                             Err(_) => {
-                                self.mark_run_timed_out_with_usage(
-                                    &job,
-                                    &payload,
-                                    run_id,
-                                    "private tool loop time cap reached",
-                                    loop_usage.total_usage(),
-                                )
-                                .await;
-                                self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                                return self
+                                    .close_timed_out_run(
+                                        &job,
+                                        run_id,
+                                        "private tool loop time cap reached",
+                                    )
                                     .await;
-                                return Settlement::Skipped;
                             }
                         }
                     } else {
@@ -2984,17 +3012,13 @@ impl AgentWorker {
                                         if let Some(pump) = pump {
                                             let _ = pump.await;
                                         }
-                                        self.mark_run_timed_out_with_usage(
-                                            &job,
-                                            &payload,
-                                            run_id,
-                                            "private tool loop time cap reached",
-                                            loop_usage.total_usage(),
-                                        )
-                                        .await;
-                                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                                        return self
+                                            .close_timed_out_run(
+                                                &job,
+                                                run_id,
+                                                "private tool loop time cap reached",
+                                            )
                                             .await;
-                                        return Settlement::Skipped;
                                     }
                                 }
                             } else {
@@ -3039,6 +3063,16 @@ impl AgentWorker {
                         // "the agent chose to say nothing".
                         let reason = "provider returned no text";
                         tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
+                        // An empty answer is billed like any other.
+                        loop_usage.add(completion.usage, prompt_chars);
+                        loop_searches += completion.web_search_requests.max(0);
+                        self.note_spend(
+                            &job,
+                            &payload,
+                            run_id,
+                            loop_usage.total_usage(),
+                            loop_searches,
+                        );
                         return self
                             .settle_terminal_failure(
                                 &job,
@@ -3098,6 +3132,14 @@ impl AgentWorker {
             };
 
             loop_usage.add(completion.usage, prompt_chars);
+            loop_searches += completion.web_search_requests.max(0);
+            self.note_spend(
+                &job,
+                &payload,
+                run_id,
+                loop_usage.total_usage(),
+                loop_searches,
+            );
 
             // goal SRV-T1 — the producer. A turn that asked for a tool does not
             // write a text answer; it records the call, and either parks on a human
@@ -3129,8 +3171,8 @@ impl AgentWorker {
                         &payload,
                         run_id,
                         refusal_body,
-                        loop_usage.total_usage(),
                         read_floor_snapshot,
+                        None,
                     )
                     .await;
             }
@@ -3157,8 +3199,8 @@ impl AgentWorker {
                         &payload,
                         run_id,
                         refusal_body,
-                        loop_usage.total_usage(),
                         read_floor_snapshot,
+                        None,
                     )
                     .await;
             }
@@ -3188,32 +3230,15 @@ impl AgentWorker {
                         token_cap = loop_token_cap,
                         "private tool loop token cap reached"
                     );
-                    self.mark_run_failed_with_usage(
-                        &job,
-                        &payload,
-                        run_id,
-                        "private tool loop token cap reached",
-                        loop_usage.total_usage(),
-                    )
-                    .await;
-                    self.settle_done(job.id, Some("private tool loop token cap reached"))
-                        .await;
-                    return Settlement::Skipped;
+                    let reason = "private tool loop token cap reached";
+                    return self.close_failed_run_with_usage(&job, run_id, reason).await;
                 }
 
                 // Wall-clock deadline check before executing the private tool.
                 if turn_started.elapsed() >= turn_deadline {
-                    self.mark_run_timed_out_with_usage(
-                        &job,
-                        &payload,
-                        run_id,
-                        "private tool loop time cap reached",
-                        loop_usage.total_usage(),
-                    )
-                    .await;
-                    self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
+                    return self
+                        .close_timed_out_run(&job, run_id, "private tool loop time cap reached")
                         .await;
-                    return Settlement::Skipped;
                 }
 
                 // DB liveness check (cancelled / timed_out / deadline_at) before
@@ -3221,23 +3246,16 @@ impl AgentWorker {
                 match self.check_run_liveness(job.workspace_id, run_id).await {
                     Ok(RunLiveness::Live) => {}
                     Ok(RunLiveness::Cancelled) => {
-                        self.settle_done(job.id, Some(SUPPRESSED_RUN_CANCELLED))
-                            .await;
+                        self.settle_done(&job, Some(SUPPRESSED_RUN_CANCELLED)).await;
                         return Settlement::Skipped;
                     }
                     Ok(RunLiveness::TimedOut { mark_row }) => {
                         if mark_row {
-                            self.mark_run_timed_out_with_usage(
-                                &job,
-                                &payload,
-                                run_id,
-                                "run deadline reached",
-                                loop_usage.total_usage(),
-                            )
-                            .await;
+                            return self
+                                .close_timed_out_run(&job, run_id, "run deadline reached")
+                                .await;
                         }
-                        self.settle_done(job.id, Some(SUPPRESSED_RUN_TIMED_OUT))
-                            .await;
+                        self.settle_done(&job, Some(SUPPRESSED_RUN_TIMED_OUT)).await;
                         return Settlement::Skipped;
                     }
                     Err(error) => {
@@ -3278,8 +3296,8 @@ impl AgentWorker {
                                 &payload,
                                 run_id,
                                 PRIVATE_TOOL_TURN_FALLBACK_REPLY,
-                                loop_usage.total_usage(),
                                 read_floor_snapshot,
+                                None,
                             )
                             .await;
                     }
@@ -3382,17 +3400,8 @@ impl AgentWorker {
 
                 match disposition {
                     private_tools::PrivateToolCallDisposition::StepExhausted { .. } => {
-                        self.mark_run_failed_with_usage(
-                            &job,
-                            &payload,
-                            run_id,
-                            "tool step cap reached",
-                            loop_usage.total_usage(),
-                        )
-                        .await;
-                        self.settle_done(job.id, Some("tool step cap reached"))
-                            .await;
-                        return Settlement::Skipped;
+                        let reason = "tool step cap reached";
+                        return self.close_failed_run_with_usage(&job, run_id, reason).await;
                     }
                     private_tools::PrivateToolCallDisposition::NotEnabled {
                         canonical_name,
@@ -3507,8 +3516,8 @@ impl AgentWorker {
                         &payload,
                         run_id,
                         PRIVATE_TOOL_TURN_FALLBACK_REPLY,
-                        loop_usage.total_usage(),
                         read_floor_snapshot,
+                        None,
                     )
                     .await;
             }
@@ -3549,7 +3558,6 @@ impl AgentWorker {
                 &payload,
                 run_id,
                 call,
-                loop_usage.total_usage(),
                 &transport,
                 read_floor_snapshot,
                 is_shared_runner_profile,
@@ -3572,7 +3580,6 @@ impl AgentWorker {
             read_floor_snapshot,
             door_turn,
             self_media_line,
-            usage: loop_usage.total_usage(),
             completion,
         }));
         Settlement::Skipped
@@ -3587,7 +3594,6 @@ impl AgentWorker {
             read_floor_snapshot,
             door_turn,
             self_media_line,
-            usage,
             completion,
         } = turn;
         let props = success_props(&payload, run_id);
@@ -3608,7 +3614,6 @@ impl AgentWorker {
                 &payload,
                 run_id,
                 &completion.text,
-                usage,
                 self_media_line.is_some(),
                 &transport.endpoint,
             ))
@@ -3731,6 +3736,9 @@ impl AgentWorker {
             }
         };
 
+        // ADR-0245 CQ2-8 — Hermes has answered a door turn, and is not asked again because its answer could not be
+        // written down: this is how the turn ends then.
+        let door_end = door_turn.map(|_| End::of_door_answer(body.as_deref()));
         // The message, the run transition and the ledger row commit together or
         // not at all: a `succeeded` run whose answer rolled back would be a lie
         // the user can see, and a ledger row without a run would be an unbilled
@@ -3741,11 +3749,11 @@ impl AgentWorker {
             run_id,
             body,
             props,
-            usage,
             TurnOutcome::Succeeded,
             None,
             report,
             read_floor_snapshot,
+            TurnEnd::Done(None),
         ))
         .await;
         match outcome {
@@ -3757,21 +3765,27 @@ impl AgentWorker {
                     a2a_blocked = blocked,
                     "agent turn committed"
                 );
-                self.settle_done(job.id, None).await;
+                self.settle_done(&job, None).await;
                 Settlement::Answered { delegated, blocked }
             }
             Ok(TurnCommit::Suppressed(reason)) => {
                 tracing::info!(outbox_id = job.id, run_id = %run_id, reason, "agent turn suppressed");
-                self.settle_done(job.id, Some(reason)).await;
+                self.settle_done(&job, Some(reason)).await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(&job, run_id),
+            Err(JobTxError::Db(error)) => {
                 // The provider was already paid for; a DB failure here is
                 // transient, so retry rather than losing the turn.
                 let reason = format!("turn commit failed: {error}");
                 tracing::error!(outbox_id = job.id, run_id = %run_id, reason, "turn commit failed");
-                self.settle_retryable(&job, &reason, &transport.endpoint)
-                    .await
+                match door_end {
+                    Some(end) => self.leave_end(&job, run_id, end, &reason).await,
+                    None => {
+                        self.settle_retryable(&job, &reason, &transport.endpoint)
+                            .await
+                    }
+                }
             }
         }
     }
@@ -3853,7 +3867,6 @@ impl AgentWorker {
         payload: &AgentJobPayload,
         run_id: Uuid,
         call: ProviderToolCall,
-        usage: Option<ChatUsage>,
         transport: &ResolvedTransport,
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
         is_shared_runner_profile: bool,
@@ -3867,8 +3880,8 @@ impl AgentWorker {
                     payload,
                     run_id,
                     refusal_body,
-                    usage,
                     read_floor_snapshot,
+                    None,
                 )
                 .await;
         }
@@ -3879,8 +3892,8 @@ impl AgentWorker {
                     payload,
                     run_id,
                     refusal_body,
-                    usage,
                     read_floor_snapshot,
+                    None,
                 )
                 .await;
         }
@@ -3917,17 +3930,14 @@ impl AgentWorker {
                     approval_id = %approval_id,
                     "run parked awaiting human approval"
                 );
-                self.settle_done(job.id, Some("awaiting approval")).await;
+                self.settle_done(job, Some("awaiting approval")).await;
                 Settlement::Skipped
             }
             Ok(ToolDisposition::StepExhausted) => {
                 // G3 said no. The run ends rather than looping, and the channel
                 // is told by the `tool_result` the same transaction wrote.
-                self.mark_run_failed(job.workspace_id, run_id, "tool step cap reached", false)
-                    .await;
-                self.settle_done(job.id, Some("tool step cap reached"))
-                    .await;
-                Settlement::Skipped
+                let reason = "tool step cap reached";
+                self.close_failed_run(job, run_id, reason, reason).await
             }
             Ok(ToolDisposition::Refused { result }) => {
                 // No card was raised and nothing ran. The refusal is answered
@@ -3959,8 +3969,8 @@ impl AgentWorker {
                             payload,
                             run_id,
                             &result.output,
-                            usage,
                             read_floor_snapshot,
+                            Some(&result.call_id),
                         )
                         .await
                     }
@@ -4009,8 +4019,8 @@ impl AgentWorker {
                             payload,
                             run_id,
                             &result.output,
-                            usage,
                             read_floor_snapshot,
+                            Some(&result.call_id),
                         )
                         .await
                     }
@@ -4024,7 +4034,8 @@ impl AgentWorker {
                     }
                 }
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 let reason = format!("tool call record failed: {error}");
                 tracing::error!(outbox_id = job.id, run_id = %run_id, reason, "tool call record failed");
                 self.settle_retryable(job, &reason, &transport.endpoint)
@@ -4048,7 +4059,7 @@ impl AgentWorker {
         call: &ToolCall,
         raw_arguments: &str,
         reason: ApprovalReason,
-    ) -> Result<ToolDisposition, DbError> {
+    ) -> Result<ToolDisposition, JobTxError> {
         let workspace_id = job.workspace_id;
         let channel_id = payload.channel_id;
         let agent_member_id = payload.agent_member_id;
@@ -4077,8 +4088,16 @@ impl AgentWorker {
             })
             .cloned();
 
-        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let claim = job.clone();
+        let spent = self.spend.of(job);
+        let recorded = with_result_tx(&self.pool, job, move |conn| {
+            let (call, raw_arguments, grant) = (call.clone(), raw_arguments.clone(), grant.clone());
+            let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
+                // ADR-0245 CQ2-7: the run, then the channel's counter, then messages, then the job. The step below
+                // is a write to the run, and the call card before it takes the counter; a new owner of this job
+                // holds the run when it comes to the counter.
+                lock_run_first_in_tx(conn, workspace_id, run_id).await?;
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the run's cards and tool lines stand
                 // where its answer will — under the request's thread, or under the request itself at
                 // a channel's top level, the main flow in a 1:1 DM. Decided once, here, and read
@@ -4120,6 +4139,8 @@ impl AgentWorker {
 
                 // (2) G3. `rows_affected() > 0` IS the verdict — a read-then-write
                 // would race the run's other consumers.
+                // The step is counted even when the card above was there already: a call id is the
+                // provider's, and whoever repeats one spends a step each time.
                 if !consume_run_step_in_tx(conn, run_id, step_ceiling).await? {
                     return Ok(ToolDisposition::StepExhausted);
                 }
@@ -4241,7 +4262,7 @@ impl AgentWorker {
                 // The hold. Guarded on `running`, so a re-claimed turn that
                 // finds the run already parked cannot raise a second approval.
                 if !park_run_for_approval_in_tx(conn, run_id, expires_at).await? {
-                    return Err(DbError::from(momo_db::sqlx::Error::RowNotFound));
+                    return Err(momo_db::sqlx::Error::RowNotFound.into());
                 }
                 // #5084 — the rail is told the run now waits on a person. In the park's own
                 // transaction, after the card (so a reader who sees 「승인 대기」 can find the
@@ -4291,10 +4312,22 @@ impl AgentWorker {
                     .await?;
                 }
 
+                // ADR-0245 CQ2-9: the turn ends on a card. What it spent to get there is written with it.
+                if let Some(spent) = &spent {
+                    spent.record_in_tx(conn).await?;
+                }
+                // Only here: every other way out of this transaction has a turn that goes on, and ends the
+                // job with its answer.
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("awaiting approval"))
+                    .await?;
                 Ok(ToolDisposition::Parked { approval_id })
             })
         })
-        .await
+        .await?;
+        if matches!(recorded, ToolDisposition::Parked { .. }) {
+            self.spend.written(job);
+        }
+        Ok(recorded)
     }
 
     /// ADR-0188 R0.1 (A′) — the request-side half of 「에이전트 컨트롤은
@@ -4593,14 +4626,18 @@ impl AgentWorker {
     /// Uses the same [`commit_turn`](Self::commit_turn) as an ordinary turn, so
     /// the run transition, the ledger row and the A2A pass are identical — the
     /// only difference is where the body came from.
+    ///
+    /// `call` is the call whose result `body` is, when it is one and not a fixed sentence of ours. The database
+    /// may refuse the answer; the tool has run by then, so the next claim answers with what is written of it
+    /// (ADR-0245 CQ2-8) — the result by its call, the sentence by its code.
     async fn finish_tool_turn(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
         body: &str,
-        usage: Option<ChatUsage>,
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
+        call: Option<&str>,
     ) -> Settlement {
         let props = success_props(payload, run_id);
         match self
@@ -4610,28 +4647,39 @@ impl AgentWorker {
                 run_id,
                 Some(body.to_string()),
                 props,
-                usage,
                 TurnOutcome::Succeeded,
                 None,
                 // A tool turn's body is the tool's own output, not model prose,
                 // so there is no fence in it to read (#1454).
                 None,
                 read_floor_snapshot,
+                TurnEnd::Done(None),
             )
             .await
         {
             Ok(TurnCommit::Committed { delegated, blocked }) => {
-                self.settle_done(job.id, None).await;
+                self.settle_done(job, None).await;
                 Settlement::Answered { delegated, blocked }
             }
             Ok(TurnCommit::Suppressed(reason)) => {
-                self.settle_done(job.id, Some(reason)).await;
+                self.settle_done(job, Some(reason)).await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 let reason = format!("tool turn commit failed: {error}");
-                self.settle_failed(job.id, &reason).await;
-                Settlement::Failed
+                tracing::error!(outbox_id = job.id, run_id = %run_id, reason, "tool turn commit failed");
+                match call {
+                    Some(call_id) => {
+                        let left = Left::Result(call_id.to_string());
+                        self.give_back(job, run_id, END_AGAIN_SECONDS, &reason, Some(left))
+                            .await
+                    }
+                    None => {
+                        self.leave_end(job, run_id, End::saying(body), &reason)
+                            .await
+                    }
+                }
             }
         }
     }
@@ -4650,7 +4698,6 @@ impl AgentWorker {
         // absent, so this is a shape both sides already have a word for.
         body: Option<String>,
         props: Value,
-        usage: Option<ChatUsage>,
         outcome: TurnOutcome,
         // The redacted provider text for `agent_run.error.reason`. `None` on a
         // success. It is a separate argument rather than the message body
@@ -4670,13 +4717,15 @@ impl AgentWorker {
         // #7437 (ADR-0229 D1-5) — the read-floor snapshot recorded when the context window
         // was built; re-checked inside this commit tx right before publishing the reply.
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
-    ) -> Result<TurnCommit, DbError> {
+        // ADR-0245 CQ2-1 — how the job ends with this turn, in the same transaction.
+        end: TurnEnd,
+    ) -> Result<TurnCommit, JobTxError> {
         let failure_reason = failure_reason.map(str::to_string);
         let workspace_id = job.workspace_id;
         let agent_member_id = payload.agent_member_id;
         let channel_id = payload.channel_id;
-        let effort = payload.effort.clone();
-        let fallback_model = payload.model_or(&self.config.default_model).to_string();
+        let claim = job.clone();
+        let spent = self.spent_so_far(job, payload, run_id);
         // B7.2: the same text the channel gets is the text the mention parser
         // reads. Cloned rather than re-derived, so "what the agent said" and
         // "who the agent addressed" can never be two different strings.
@@ -4690,16 +4739,26 @@ impl AgentWorker {
         let payload_is_signal = payload.is_signal();
         let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
 
-        let commit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let commit = with_result_tx(&self.pool, job, move |conn| {
+            let (claim, end, spent) = (claim.clone(), end.clone(), spent.clone());
+            let (body, mention_body) = (body.clone(), mention_body.clone());
+            let (props, report) = (props.clone(), report.clone());
+            let failure_reason = failure_reason.clone();
+            let shared_runner_allowed_models = shared_runner_allowed_models.clone();
             Box::pin(async move {
-                // `FOR UPDATE` on the run is what makes the ledger's
-                // `NOT EXISTS` a decision rather than a TOCTOU window, and its
-                // `None` is an authorization: it is absent when the agent is no
+                // The run is locked first and the job last (ADR-0245 CQ2-7). The
+                // lock's `None` is an authorization: it is absent when the agent is no
                 // longer an active member of the run's channel.
                 let Some(snapshot): Option<GatewayRunSnapshot> =
                     lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
+                    return hold_turn_back_in_tx(
+                        conn,
+                        &claim,
+                        &end,
+                        SUPPRESSED_RUN_OR_AGENT_INELIGIBLE,
+                    )
+                    .await;
                 };
                 if snapshot.status == RunStatus::Cancelled {
                     // A human cancelled between enqueue and commit. Never revive
@@ -4717,10 +4776,12 @@ impl AgentWorker {
                     // the only thing left to do is close it. The caller does
                     // that outside this transaction, because a marking that
                     // fails must not turn a settled cancel into a retried job.
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
+                    return hold_turn_back_in_tx(conn, &claim, &end, SUPPRESSED_RUN_CANCELLED)
+                        .await;
                 }
                 if snapshot.status == RunStatus::TimedOut {
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_TIMED_OUT));
+                    return hold_turn_back_in_tx(conn, &claim, &end, SUPPRESSED_RUN_TIMED_OUT)
+                        .await;
                 }
                 if momo_agent::teammate_call::server::queued_call_in_tx(
                     conn,
@@ -4739,38 +4800,30 @@ impl AgentWorker {
                         agent_member_id,
                     )
                     .await?;
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
+                    return hold_turn_back_in_tx(
+                        conn,
+                        &claim,
+                        &end,
+                        SUPPRESSED_RUN_OR_AGENT_INELIGIBLE,
+                    )
+                    .await;
                 }
                 // ADR-0229 R22 (#6666) — re-read right before the answer is posted:
                 // the channel may have been archived while the model was answering.
                 // The run closes `cancelled` and nothing is posted. (Should an
                 // archive commit after this read, the message spine refuses the
                 // insert and the job retries into the claim-time gate above.)
-                if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
-                    close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
-                }
-                // #7794 AC4 — re-check live membership right before posting when the channel
-                // became private mid-turn: cancel run and write 0 messages.
-                if private_channel_membership_missing_in_tx(
+                // #7794 AC4 and ADR-0229 D1-8 · R18 (#7658) are read at the same moment.
+                if let Some(why) = close_silenced_run_in_tx(
                     conn,
                     workspace_id,
+                    run_id,
                     channel_id,
                     agent_member_id,
                 )
                 .await?
                 {
-                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
-                        .await?;
-                    return Ok(TurnCommit::Suppressed(
-                        SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED,
-                    ));
-                }
-                // ADR-0229 D1-8 · R18 (#7658) — re-read right before posting the answer:
-                // the team agent may have been archived while the model was answering.
-                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
-                    close_run_for_archived_agent_in_tx(conn, workspace_id, run_id).await?;
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_TEAM_AGENT_ARCHIVED));
+                    return hold_turn_back_in_tx(conn, &claim, &end, why).await;
                 }
                 // ADR-0229 D1-5 · 위협 표 「회수 · 보관 뒤에도 읽기 · 전달 · 게시가 이어짐」
                 // (#7437) — re-check the agent's channel read floor right before publishing:
@@ -4794,7 +4847,8 @@ impl AgentWorker {
                         run_id,
                     )
                     .await?;
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_READ_TIER_NARROWED));
+                    return hold_turn_back_in_tx(conn, &claim, &end, SUPPRESSED_READ_TIER_NARROWED)
+                        .await;
                 }
 
                 // ADR-0240 D2: …and to a conversation of two only, still, as it is posted.
@@ -4809,7 +4863,13 @@ impl AgentWorker {
                         agent_member_id,
                     )
                     .await?;
-                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
+                    return hold_turn_back_in_tx(
+                        conn,
+                        &claim,
+                        &end,
+                        SUPPRESSED_RUN_OR_AGENT_INELIGIBLE,
+                    )
+                    .await;
                 }
 
                 let is_signal_commit = payload_is_signal
@@ -4841,7 +4901,13 @@ impl AgentWorker {
                                 run_id,
                             )
                             .await?;
-                            return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
+                            return hold_turn_back_in_tx(
+                                conn,
+                                &claim,
+                                &end,
+                                SUPPRESSED_RUN_CANCELLED,
+                            )
+                            .await;
                         }
                     }
                 } else {
@@ -5097,41 +5163,10 @@ impl AgentWorker {
                 )
                 .await?;
 
-                let report = RunUsageReport {
-                    model: Some(snapshot.model.clone()),
-                    effort: effort.clone(),
-                    prompt_tokens: usage.map(|usage| usage.prompt_tokens),
-                    completion_tokens: usage.map(|usage| usage.completion_tokens),
-                    cached_tokens: usage.map(|usage| usage.cached_tokens),
-                    reasoning_tokens: usage.map(|usage| usage.reasoning_tokens),
-                    // No price table reader exists on this server yet, so the
-                    // honest value is 0 rather than an invented rate — the token
-                    // counts are the measured part. See the PR body.
-                    cost_micro_usd: None,
-                    // A turn whose provider reported no usage object has not
-                    // been measured; the summary surfaces that as
-                    // `totals.estimatedMicroUsd`.
-                    was_estimated: Some(usage.is_none()),
-                };
-                let mut resolved = RunUsageReport::resolve(
-                    Some(&report),
-                    &fallback_model,
-                    snapshot.requested_effort.as_deref(),
-                    snapshot.profile_effort_pref.as_deref(),
-                );
-                resolved.source = momo_agent::UsageSource::Measured;
-                record_run_usage_in_tx(
-                    conn,
-                    workspace_id,
-                    run_id,
-                    snapshot.agent_member_id,
-                    snapshot.channel_id,
-                    &resolved,
-                )
-                .await?;
+                record_spent_in_tx(conn, &spent, &snapshot).await?;
 
-                // B7.2 — A2A. Last in the transaction, and that position is the
-                // argument: the ledger row above is part of this chain's spend,
+                // B7.2 — A2A. After the ledger row, and that position is the
+                // argument: the row above is part of this chain's spend,
                 // so a ceiling evaluated before it would always be one turn
                 // stale and could be overshot by the very hop it is meant to
                 // stop.
@@ -5185,10 +5220,16 @@ impl AgentWorker {
                         (0, 0)
                     };
 
+                // ADR-0245 CQ2-1, and the last statement there is: the answer and the end of
+                // its job are one commit, or neither is there.
+                end.close_in_tx(conn, &claim, None).await?;
                 Ok(TurnCommit::Committed { delegated, blocked })
             })
         })
         .await?;
+        if matches!(commit, TurnCommit::Committed { .. }) {
+            self.spend.written(job);
+        }
 
         // ADR-0155 — after the transaction, never inside it.
         //
@@ -5273,48 +5314,8 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Settlement {
         let reason = redact_secrets(reason, &endpoint.bearer);
-        // Decided before the run is marked, because the mark leaves a freeze in the
-        // channel and the freeze has to know whether another attempt follows it.
-        let last_attempt = job.attempts >= self.config.max_attempts;
-        // Swift `updateRunStatus(.error)` runs before the requeue decision
-        // (:555), so a run that is between attempts reads as `failed` rather
-        // than `running`. That is not cosmetic: G1's live-run count
-        // (`live_run_count_in_tx`) treats `running` as occupying the agent's
-        // concurrency slot, so a run left `running` across a backoff would hold
-        // the semaphore for a turn that is not executing. The retry re-claims it
-        // because `failed` is in the claimable set.
-        if let Ok(payload) = serde_json::from_str::<AgentJobPayload>(&job.payload) {
-            if let Some(run_id) = payload.run_id {
-                self.mark_run_failed(job.workspace_id, run_id, &reason, !last_attempt)
-                    .await;
-            }
-        }
-        if last_attempt {
-            tracing::error!(
-                outbox_id = job.id,
-                attempts = job.attempts,
-                reason,
-                "max attempts reached"
-            );
-            if let Ok(payload) = serde_json::from_str::<AgentJobPayload>(&job.payload) {
-                if let Some(run_id) = payload.run_id {
-                    self.write_failure_turn(
-                        job,
-                        &payload,
-                        run_id,
-                        &reason,
-                        degraded_provider_message(),
-                        PROVIDER_FAILED,
-                    )
-                    .await;
-                    // ADR-0201 증보 v3 B13-I7 (#4967): the run has failed for good, so the team AI's
-                    // task of it (if any) ends with it — its note must not outlive the run.
-                    self.team_ai_task_end_failed(job.workspace_id, run_id).await;
-                }
-            }
-            self.settle_failed(job.id, &format!("max attempts: {reason}"))
-                .await;
-            return Settlement::Failed;
+        if job.attempts >= self.config.max_attempts {
+            return self.settle_last_attempt(job, &reason).await;
         }
         let backoff = backoff_seconds(job.attempts);
         tracing::warn!(
@@ -5324,10 +5325,124 @@ impl AgentWorker {
             reason,
             "transient job failure; requeueing"
         );
-        if let Err(error) = requeue(&self.pool, job.id, backoff, &reason).await {
-            tracing::error!(outbox_id = job.id, error = %error, "requeue failed");
+        // Swift `updateRunStatus(.error)` runs before the requeue decision
+        // (:555), so a run that is between attempts reads as `failed` rather
+        // than `running`. That is not cosmetic: G1's live-run count
+        // (`live_run_count_in_tx`) treats `running` as occupying the agent's
+        // concurrency slot, so a run left `running` across a backoff would hold
+        // the semaphore for a turn that is not executing. The retry re-claims it
+        // because `failed` is in the claimable set.
+        match job_run_id(job) {
+            Some(run_id) => self.give_back(job, run_id, backoff, &reason, None).await,
+            None => self.hand_back(job, backoff, &reason, true, None).await,
         }
-        Settlement::Requeued
+    }
+
+    /// Give this attempt up, with what is `left` of the turn (ADR-0245 CQ2-8). The run reads `failed` until the
+    /// next claim and the job goes back in line `delay` seconds from now, in one transaction (CQ2-4). If the job
+    /// is over already — this attempt's own commit went through and only its reply was lost — nothing is marked,
+    /// and what is in the room stands.
+    async fn give_back(
+        &self,
+        job: &ClaimedAgentJob,
+        run_id: Uuid,
+        delay: i64,
+        reason: &str,
+        left: Option<Left>,
+    ) -> Settlement {
+        let retry = AfterFailure::Retry {
+            delay,
+            reason: reason.to_string(),
+            left: left.clone(),
+        };
+        match self.mark_run_failed(job, run_id, reason, retry).await {
+            Ok(Marked::AsAsked) => Settlement::Requeued,
+            Ok(Marked::OverBefore) => Settlement::Skipped,
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            // The run could not be marked; the job goes back on its own.
+            Err(JobTxError::Db(_)) => self.hand_back(job, delay, reason, true, left).await,
+        }
+    }
+
+    /// Put the job back in line, to be taken again `delay` seconds from now. `spend = false` is a wait, not
+    /// an attempt.
+    async fn hand_back(
+        &self,
+        job: &ClaimedAgentJob,
+        delay: i64,
+        reason: &str,
+        spend: bool,
+        left: Option<Left>,
+    ) -> Settlement {
+        let claim = job.clone();
+        let reason = reason.to_string();
+        let back = with_job_tx(&self.pool, job.workspace_id, move |conn| {
+            Box::pin(async move {
+                give_back_in_tx(conn, &claim, delay, &reason, spend, left.as_ref()).await
+            })
+        })
+        .await;
+        match back {
+            Ok(()) => Settlement::Requeued,
+            Err(JobTxError::NotMine) => {
+                tracing::warn!(
+                    outbox_id = job.id,
+                    "the job is no longer this claim's to hand back"
+                );
+                Settlement::Skipped
+            }
+            // It comes back by itself, once its lease has run out.
+            Err(JobTxError::Db(error)) => {
+                tracing::error!(outbox_id = job.id, error = %error, "requeue failed");
+                Settlement::Requeued
+            }
+        }
+    }
+
+    /// The attempts are spent: the run fails, the room is told, the job is over. No model is asked — this
+    /// is also where a job goes that comes back after its last attempt (ADR-0245 CQ3-3), because the worker
+    /// that had it died with it, or before it could say the sentence.
+    async fn settle_last_attempt(&self, job: &ClaimedAgentJob, reason: &str) -> Settlement {
+        tracing::error!(
+            outbox_id = job.id,
+            attempts = job.attempts,
+            reason,
+            "max attempts reached"
+        );
+        let note = format!("max attempts: {reason}");
+        let payload = serde_json::from_str::<AgentJobPayload>(&job.payload).ok();
+        let Some((payload, run_id)) =
+            payload.and_then(|payload| payload.run_id.map(|run_id| (payload, run_id)))
+        else {
+            self.settle_failed(job, &note).await;
+            return Settlement::Failed;
+        };
+        match self
+            .mark_run_failed(job, run_id, reason, AfterFailure::KeepOpen)
+            .await
+        {
+            Ok(Marked::OverBefore) => return Settlement::Skipped,
+            Err(JobTxError::NotMine) => return self.job_was_lost(job, run_id),
+            // A run that could not be marked is marked by the sentence's own transaction.
+            Ok(Marked::AsAsked) | Err(JobTxError::Db(_)) => {}
+        }
+        let settlement = self
+            .write_failure_turn(
+                job,
+                &payload,
+                run_id,
+                reason,
+                degraded_provider_message(),
+                PROVIDER_FAILED,
+                note,
+            )
+            .await;
+        if settlement == Settlement::Failed {
+            // ADR-0201 증보 v3 B13-I7 (#4967): the run has failed for good, so the team AI's
+            // task of it (if any) ends with it — its note must not outlive the run.
+            self.team_ai_task_end_failed(job.workspace_id, run_id).await;
+        }
+        settlement
     }
 
     /// A non-retryable failure: say so in the channel, fail the run, bill the
@@ -5348,10 +5463,9 @@ impl AgentWorker {
             &reason,
             degraded_provider_message(),
             PROVIDER_FAILED,
+            reason.clone(),
         )
-        .await;
-        self.settle_failed(job.id, &reason).await;
-        Settlement::Failed
+        .await
     }
 
     /// A refresh that did not produce a token (ADR-0147 결정 2: "갱신 실패 = run
@@ -5387,24 +5501,19 @@ impl AgentWorker {
                 .await;
         }
         let (body, code) = if matches!(error, RefreshError::VaultClosed(_)) {
-            (
-                "모델 금고 봉투를 열거나 다시 봉인할 수 없어 요청을 닫았어요. 운영자에게 모델 키 설정을 확인해 달라고 요청해 주세요.",
-                MODEL_VAULT_CLOSED,
-            )
+            (MODEL_VAULT_SENTENCE, MODEL_VAULT_CLOSED)
         } else {
             (relogin_message(), PROVIDER_AUTH_FAILED)
         };
-        self.write_failure_turn(job, payload, run_id, &reason, body, code)
-            .await;
-        self.settle_failed(job.id, &format!("token refresh failed: {reason}"))
-            .await;
-        Settlement::Failed
+        let note = format!("token refresh failed: {reason}");
+        self.write_failure_turn(job, payload, run_id, &reason, body, code, note)
+            .await
     }
 
-    /// The user-visible half of a failed turn. Best effort by design: if this
-    /// write fails the job still settles, because leaving the row `processing`
-    /// would block every later job for this agent behind a turn that is already
-    /// over.
+    /// The user-visible half of a failed turn, and the end of its job (`note` is what the job's row says):
+    /// one transaction. If the database refuses it the job goes back with the sentence it owes (ADR-0245
+    /// CQ2-8): nobody but the person would notice that it was never said.
+    #[allow(clippy::too_many_arguments)]
     async fn write_failure_turn(
         &self,
         job: &ClaimedAgentJob,
@@ -5413,16 +5522,16 @@ impl AgentWorker {
         reason: &str,
         body: &'static str,
         code: &'static str,
-    ) {
+        note: String,
+    ) -> Settlement {
         let props = failure_props(payload, run_id, code);
-        if let Err(error) = self
+        let told = self
             .commit_turn(
                 job,
                 payload,
                 run_id,
                 Some(body.to_string()),
                 props,
-                None,
                 TurnOutcome::Failed(code),
                 // The provider's own words, redacted, going to the run record
                 // rather than to the channel (goal B8 H2).
@@ -5431,21 +5540,29 @@ impl AgentWorker {
                 // record of finished work, and this turn did not finish.
                 None,
                 read_floor::ReadFloorSnapshot::Exempt,
+                TurnEnd::Failed(note.clone()),
             )
-            .await
-        {
-            tracing::error!(
-                outbox_id = job.id,
-                run_id = %run_id,
-                error = %error,
-                "failure notice commit failed"
-            );
+            .await;
+        match told {
+            Ok(_) => {}
+            Err(JobTxError::NotMine) => return self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
+                tracing::error!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    error = %error,
+                    "failure notice commit failed"
+                );
+                let end = End::Sentence(code.to_string());
+                return self.leave_end(job, run_id, end, reason).await;
+            }
         }
+        self.settle_failed(job, &note).await;
+        Settlement::Failed
     }
 
-    /// Move the run to `failed` without writing a message — the between-attempts
-    /// state. Best effort: the durable progress marker is the job's own status,
-    /// and a run-status write that fails must not strand the job `processing`.
+    /// Move the run to `failed` without writing a message, and do with its job what `then` says, in the
+    /// same transaction.
     ///
     /// ADR-0155 — "without writing a message" is still true of the *run record*,
     /// but a turn that was already streaming has a half-grown message in the
@@ -5455,262 +5572,417 @@ impl AgentWorker {
     /// leaves a sentence that stops mid-word, which is worse than nothing until
     /// it is marked.
     ///
-    /// `retrying` is true when another attempt follows this failure. The freeze the
-    /// failure leaves in the channel is then provisional — marked as a pause, announcing
+    /// The freeze a failure leaves in the channel is provisional when another attempt follows it
+    /// ([`AfterFailure::Retry`]) — marked as a pause, announcing
     /// nothing, expected to be reopened by the retry; a failure that ends the turn closes the
     /// stream for good, and that close is the one that tells the asker (ADR-0204 증보 1 D8-a,
     /// #3987). It finds a block an earlier attempt froze even when no attempt reopened it:
     /// a provider that is still down on the last attempt fails before it streams a word.
     async fn mark_run_failed(
         &self,
-        workspace_id: Uuid,
+        job: &ClaimedAgentJob,
         run_id: Uuid,
         reason: &str,
-        retrying: bool,
-    ) {
+        then: AfterFailure,
+    ) -> Result<Marked, JobTxError> {
+        let workspace_id = job.workspace_id;
+        let lease_seconds = self.config.lease_seconds;
+        let claim = job.clone();
         let reason = reason.to_string();
-        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let retrying = matches!(then, AfterFailure::Retry { .. });
+        let result = with_result_tx(&self.pool, job, move |conn| {
+            let (claim, reason, then) = (claim.clone(), reason.clone(), then.clone());
             Box::pin(async move {
+                let snapshot = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?;
                 // A human's cancellation outranks a provider's failure, and
-                // `finish_run_in_tx` carries no status guard of its own.
-                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
-                else {
-                    return Ok(false);
-                };
-                if snapshot.status == RunStatus::Cancelled || snapshot.status == RunStatus::TimedOut
+                // `finish_run_in_tx` carries no status guard of its own. Whatever
+                // was to follow the failure, nothing follows this.
+                if let Some((why, stream)) = snapshot
+                    .as_ref()
+                    .and_then(|snapshot| over_before(snapshot.status))
                 {
-                    return Ok(false);
+                    let why = match &then {
+                        AfterFailure::Close(note) => note.as_str(),
+                        AfterFailure::Retry { .. } | AfterFailure::KeepOpen => why,
+                    };
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(why)).await?;
+                    return Ok((Marked::OverBefore, stream));
                 }
-                let error = json!({"code": PROVIDER_FAILED, "reason": reason});
-                finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
-                // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
-                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
+                if let Some(snapshot) = &snapshot {
+                    let error = json!({"code": PROVIDER_FAILED, "reason": reason});
+                    finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+                    // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+                    momo_messaging::status_reaction::on_run_terminal_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                    )
                     .await?;
-                // A turn that died before it could answer still ended, and the
-                // badge has to learn that from somewhere (goal SRV-B3c). This is
-                // the path where it matters most: on the non-streaming path
-                // there is no message in the channel to imply it either.
-                emit_terminal_agent_status(
-                    conn,
-                    workspace_id,
-                    snapshot.channel_id,
-                    snapshot.agent_member_id,
-                    run_id,
-                    RunStatus::Failed,
-                )
-                .await?;
-                Ok(true)
+                    // A turn that died before it could answer still ended, and the
+                    // badge has to learn that from somewhere (goal SRV-B3c). This is
+                    // the path where it matters most: on the non-streaming path
+                    // there is no message in the channel to imply it either.
+                    emit_terminal_agent_status(
+                        conn,
+                        workspace_id,
+                        snapshot.channel_id,
+                        snapshot.agent_member_id,
+                        run_id,
+                        RunStatus::Failed,
+                    )
+                    .await?;
+                }
+                match then {
+                    AfterFailure::Retry {
+                        delay,
+                        reason,
+                        left,
+                    } => {
+                        give_back_in_tx(conn, &claim, delay, &reason, true, left.as_ref()).await?;
+                    }
+                    // ADR-0245 CQ2-5: not closed — the sentence that follows does that — but
+                    // checked, or an owner that has lost the job would fail the new one's run.
+                    AfterFailure::KeepOpen => {
+                        if !begin_claimed_job_in_tx(conn, &claim, lease_seconds).await? {
+                            return Err(JobTxError::NotMine);
+                        }
+                    }
+                    AfterFailure::Close(note) => {
+                        close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&note)).await?;
+                    }
+                }
+                Ok((
+                    Marked::AsAsked,
+                    snapshot.is_some().then_some(StreamCloseOutcome::Failed),
+                ))
             })
         })
         .await;
+        // Only after the run is durably over. Marking a message
+        // 「응답이 끊김」 while the run row still says `running` would put a
+        // verdict in the channel that the run record contradicts — and this
+        // path is also reached between retry attempts, where the next
+        // attempt may yet answer. A run a person stopped is closed as stopped, not as
+        // failed: the reader must not be told that the provider died when they pressed stop.
         match result {
-            // Only after the run is durably `failed`. Marking a message
-            // 「응답이 끊김」 while the run row still says `running` would put a
-            // verdict in the channel that the run record contradicts — and this
-            // path is also reached between retry attempts, where the next
-            // attempt may yet answer.
-            Ok(true) => {
-                self.close_stopped_stream(
-                    workspace_id,
-                    run_id,
-                    StreamCloseOutcome::Failed,
-                    retrying,
-                )
-                .await;
+            Ok((marked, stream)) => {
+                if let Some(outcome) = stream {
+                    let provisional = retrying && marked == Marked::AsAsked;
+                    self.close_stopped_stream(job.workspace_id, run_id, outcome, provisional)
+                        .await;
+                }
+                Ok(marked)
             }
-            // The run was cancelled, or vanished. A cancel closes its own stream
-            // through `commit_turn`, with its own outcome — overwriting it with
-            // `failed` here would tell the reader the provider died when in fact
-            // they pressed stop.
-            Ok(false) => {}
             Err(error) => {
                 tracing::warn!(run_id = %run_id, error = %error, "run failure transition failed");
+                Err(error)
             }
         }
     }
 
+    /// A run that may not go on: `failed`, its job closed with it, and nothing said in the room. `note` is
+    /// what the job's row says.
+    async fn close_failed_run(
+        &self,
+        job: &ClaimedAgentJob,
+        run_id: Uuid,
+        reason: &str,
+        note: &str,
+    ) -> Settlement {
+        let closed = self
+            .mark_run_failed(job, run_id, reason, AfterFailure::Close(note.to_string()))
+            .await
+            .map(|_| ());
+        let end = End::Failed(reason.to_string());
+        self.after_closing(job, run_id, closed, note, end).await
+    }
+
+    /// [`Self::close_failed_run`] for a turn that has asked its model: what it spent is written with it.
+    async fn close_failed_run_with_usage(
+        &self,
+        job: &ClaimedAgentJob,
+        run_id: Uuid,
+        reason: &str,
+    ) -> Settlement {
+        let closed = self.mark_run_failed_with_usage(job, run_id, reason).await;
+        let end = End::Failed(reason.to_string());
+        self.after_closing(job, run_id, closed, reason, end).await
+    }
+
+    /// The run's time ran out: `timed_out`, its job closed with it, and nothing said in the room.
+    async fn close_timed_out_run(
+        &self,
+        job: &ClaimedAgentJob,
+        run_id: Uuid,
+        reason: &str,
+    ) -> Settlement {
+        let closed = self
+            .mark_run_timed_out_with_usage(job, run_id, reason)
+            .await;
+        let end = End::TimedOut(reason.to_string());
+        self.after_closing(job, run_id, closed, SUPPRESSED_RUN_TIMED_OUT, end)
+            .await
+    }
+
+    /// What follows a transaction that ended a run without a word in the room: nothing. If the database refused
+    /// it, that `end` is left for the next claim (ADR-0245 CQ2-8) — the turn may have run a tool by now, and
+    /// must not begin again.
+    async fn after_closing(
+        &self,
+        job: &ClaimedAgentJob,
+        run_id: Uuid,
+        closed: Result<(), JobTxError>,
+        note: &str,
+        end: End,
+    ) -> Settlement {
+        match closed {
+            Ok(()) => {
+                self.settle_done(job, Some(note)).await;
+                Settlement::Skipped
+            }
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(_)) => self.leave_end(job, run_id, end, note).await,
+        }
+    }
+
+    /// The job is somebody else's, or over. What this attempt had to say is not said, and the job is left
+    /// alone; what it spent is written like any other's ([`Self::process`]).
+    fn job_was_lost(&self, job: &ClaimedAgentJob, run_id: Uuid) -> Settlement {
+        tracing::warn!(
+            outbox_id = job.id,
+            run_id = %run_id,
+            attempts = job.attempts,
+            "the job is no longer this claim's; the attempt leaves nothing"
+        );
+        Settlement::Skipped
+    }
+
     /// Terminal failure for a multi-turn private-tool loop cap stop (step cap or
     /// token cap) that also records the accumulated model usage into
-    /// `usage_ledger` in the same `FOR UPDATE` transaction (#7388).
+    /// `usage_ledger` and closes the job in the same `FOR UPDATE` transaction (#7388).
     async fn mark_run_failed_with_usage(
         &self,
         job: &ClaimedAgentJob,
-        payload: &AgentJobPayload,
         run_id: Uuid,
         reason: &str,
-        usage: Option<ChatUsage>,
-    ) {
+    ) -> Result<(), JobTxError> {
         let workspace_id = job.workspace_id;
+        let claim = job.clone();
         let reason = reason.to_string();
-        let effort = payload.effort.clone();
-        let fallback_model = payload.model_or(&self.config.default_model).to_string();
-        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let spent = self.spend.of(job);
+        let result = with_result_tx(&self.pool, job, move |conn| {
+            let (claim, reason, spent) = (claim.clone(), reason.clone(), spent.clone());
             Box::pin(async move {
-                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
-                else {
-                    return Ok(false);
-                };
-                if snapshot.status == RunStatus::Cancelled || snapshot.status == RunStatus::TimedOut
-                {
-                    return Ok(false);
-                }
-                let error = json!({"code": PROVIDER_FAILED, "reason": reason});
-                finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
-                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
-                    .await?;
-                emit_terminal_agent_status(
-                    conn,
-                    workspace_id,
-                    snapshot.channel_id,
-                    snapshot.agent_member_id,
-                    run_id,
-                    RunStatus::Failed,
-                )
-                .await?;
-                if let Some(usage) = usage {
-                    let report = RunUsageReport {
-                        model: Some(snapshot.model.clone()),
-                        effort: effort.clone(),
-                        prompt_tokens: Some(usage.prompt_tokens),
-                        completion_tokens: Some(usage.completion_tokens),
-                        cached_tokens: Some(usage.cached_tokens),
-                        reasoning_tokens: Some(usage.reasoning_tokens),
-                        cost_micro_usd: None,
-                        was_estimated: Some(false),
-                    };
-                    let mut resolved = RunUsageReport::resolve(
-                        Some(&report),
-                        &fallback_model,
-                        snapshot.requested_effort.as_deref(),
-                        snapshot.profile_effort_pref.as_deref(),
-                    );
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    record_run_usage_in_tx(
+                let snapshot = lock_gateway_run_in_tx(conn, workspace_id, run_id)
+                    .await?
+                    .filter(|snapshot| over_before(snapshot.status).is_none());
+                if let Some(snapshot) = &snapshot {
+                    let error = json!({"code": PROVIDER_FAILED, "reason": reason});
+                    finish_run_in_tx(conn, run_id, false, &json!({}), Some(&error)).await?;
+                    momo_messaging::status_reaction::on_run_terminal_in_tx(
                         conn,
                         workspace_id,
                         run_id,
-                        snapshot.agent_member_id,
-                        snapshot.channel_id,
-                        &resolved,
                     )
                     .await?;
+                    emit_terminal_agent_status(
+                        conn,
+                        workspace_id,
+                        snapshot.channel_id,
+                        snapshot.agent_member_id,
+                        run_id,
+                        RunStatus::Failed,
+                    )
+                    .await?;
+                    if let Some(spent) = &spent {
+                        record_spent_in_tx(conn, spent, snapshot).await?;
+                    }
                 }
-                Ok(true)
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&reason)).await?;
+                Ok(snapshot.is_some())
             })
         })
         .await;
-        match result {
+        self.after_marking_with_usage(job, run_id, result).await
+    }
+
+    /// What the two `…_with_usage` transitions do once they are over: the spend is written with them, and a
+    /// message the turn left open is closed.
+    async fn after_marking_with_usage(
+        &self,
+        job: &ClaimedAgentJob,
+        run_id: Uuid,
+        marked: Result<bool, JobTxError>,
+    ) -> Result<(), JobTxError> {
+        match marked {
             Ok(true) => {
-                self.close_stopped_stream(workspace_id, run_id, StreamCloseOutcome::Failed, false)
-                    .await;
+                self.spend.written(job);
+                self.close_stopped_stream(
+                    job.workspace_id,
+                    run_id,
+                    StreamCloseOutcome::Failed,
+                    false,
+                )
+                .await;
+                Ok(())
             }
-            Ok(false) => {}
+            Ok(false) => Ok(()),
             Err(error) => {
-                tracing::warn!(run_id = %run_id, error = %error, "run failure transition with usage failed");
+                tracing::warn!(run_id = %run_id, error = %error, "run transition with usage failed");
+                Err(error)
             }
         }
     }
 
     /// Terminal `timed_out` transition for a run that hit its wall-clock
-    /// timeout or `agent_run.deadline_at`, recording accumulated model usage in
+    /// timeout or `agent_run.deadline_at`, recording accumulated model usage and closing the job in
     /// the same `FOR UPDATE` transaction (#7388).
     async fn mark_run_timed_out_with_usage(
         &self,
         job: &ClaimedAgentJob,
-        payload: &AgentJobPayload,
         run_id: Uuid,
         reason: &str,
-        usage: Option<ChatUsage>,
-    ) {
+    ) -> Result<(), JobTxError> {
         let workspace_id = job.workspace_id;
+        let claim = job.clone();
         let reason = reason.to_string();
-        let effort = payload.effort.clone();
-        let fallback_model = payload.model_or(&self.config.default_model).to_string();
-        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let spent = self.spend.of(job);
+        let result = with_result_tx(&self.pool, job, move |conn| {
+            let (claim, reason, spent) = (claim.clone(), reason.clone(), spent.clone());
             Box::pin(async move {
-                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
-                else {
-                    return Ok(false);
-                };
-                if snapshot.status == RunStatus::Cancelled || snapshot.status == RunStatus::TimedOut
-                {
-                    return Ok(false);
-                }
-                let error = json!({"code": "run_timed_out", "reason": reason});
-                momo_db::sqlx::query(
-                    "UPDATE agent_run \
-                        SET status = 'timed_out'::run_status, \
-                            error = $2, \
-                            deadline_at = NULL, \
-                            updated_at = now(), \
-                            finished_at = now() \
-                      WHERE id = $1",
-                )
-                .bind(run_id)
-                .bind(&error)
-                .execute(&mut *conn)
-                .await?;
-                momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id)
+                let snapshot = lock_gateway_run_in_tx(conn, workspace_id, run_id)
+                    .await?
+                    .filter(|snapshot| over_before(snapshot.status).is_none());
+                if let Some(snapshot) = &snapshot {
+                    let error = json!({"code": "run_timed_out", "reason": reason});
+                    momo_db::sqlx::query(
+                        "UPDATE agent_run \
+                            SET status = 'timed_out'::run_status, \
+                                error = $2, \
+                                deadline_at = NULL, \
+                                updated_at = now(), \
+                                finished_at = now() \
+                          WHERE id = $1",
+                    )
+                    .bind(run_id)
+                    .bind(&error)
+                    .execute(&mut *conn)
                     .await?;
-                emit_terminal_agent_status(
-                    conn,
-                    workspace_id,
-                    snapshot.channel_id,
-                    snapshot.agent_member_id,
-                    run_id,
-                    RunStatus::TimedOut,
-                )
-                .await?;
-                if let Some(usage) = usage {
-                    let report = RunUsageReport {
-                        model: Some(snapshot.model.clone()),
-                        effort: effort.clone(),
-                        prompt_tokens: Some(usage.prompt_tokens),
-                        completion_tokens: Some(usage.completion_tokens),
-                        cached_tokens: Some(usage.cached_tokens),
-                        reasoning_tokens: Some(usage.reasoning_tokens),
-                        cost_micro_usd: None,
-                        was_estimated: Some(false),
-                    };
-                    let mut resolved = RunUsageReport::resolve(
-                        Some(&report),
-                        &fallback_model,
-                        snapshot.requested_effort.as_deref(),
-                        snapshot.profile_effort_pref.as_deref(),
-                    );
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    record_run_usage_in_tx(
+                    momo_messaging::status_reaction::on_run_terminal_in_tx(
                         conn,
                         workspace_id,
                         run_id,
-                        snapshot.agent_member_id,
-                        snapshot.channel_id,
-                        &resolved,
                     )
                     .await?;
+                    emit_terminal_agent_status(
+                        conn,
+                        workspace_id,
+                        snapshot.channel_id,
+                        snapshot.agent_member_id,
+                        run_id,
+                        RunStatus::TimedOut,
+                    )
+                    .await?;
+                    if let Some(spent) = &spent {
+                        record_spent_in_tx(conn, spent, snapshot).await?;
+                    }
                 }
-                Ok(true)
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(SUPPRESSED_RUN_TIMED_OUT))
+                    .await?;
+                Ok(snapshot.is_some())
             })
         })
         .await;
-        match result {
-            Ok(true) => {
-                self.close_stopped_stream(workspace_id, run_id, StreamCloseOutcome::Failed, false)
-                    .await;
-            }
-            Ok(false) => {}
-            Err(error) => {
-                tracing::warn!(run_id = %run_id, error = %error, "run timed_out transition failed");
-            }
+        self.after_marking_with_usage(job, run_id, result).await
+    }
+
+    /// Close the job of a road that had nothing to write. It is also the net under the roads that did: their
+    /// own transaction has closed the job by then, and finding nothing to close is normal.
+    async fn settle_done(&self, job: &ClaimedAgentJob, reason: Option<&str>) {
+        self.settle(job, JobEnd::Done, reason).await;
+    }
+
+    /// [`Self::settle_done`] for a turn that failed.
+    async fn settle_failed(&self, job: &ClaimedAgentJob, reason: &str) {
+        self.settle(job, JobEnd::Failed, Some(reason)).await;
+    }
+
+    async fn settle(&self, job: &ClaimedAgentJob, end: JobEnd, reason: Option<&str>) {
+        if let Err(error) = settle_claimed_job(&self.pool, job, end, reason).await {
+            // At-least-once: the job is taken again once its lease has run out, and what
+            // is there by then (the run's state, the attempts) says that nothing is left to run.
+            tracing::error!(outbox_id = job.id, end = ?end, error = %error, "closing the job failed");
         }
     }
 
-    async fn settle_done(&self, id: i64, reason: Option<&str>) {
-        if let Err(error) = mark_done(&self.pool, id, reason).await {
-            // At-least-once: a lost status write means the job is re-claimed
-            // after its lease expires, and the run_id-keyed message idempotency
-            // makes that harmless.
-            tracing::error!(outbox_id = id, error = %error, "mark_done failed");
+    // -----------------------------------------------------------------------
+    // what an attempt spent (ADR-0245 CQ2-9, `spend`)
+    // -----------------------------------------------------------------------
+
+    /// The company has answered: from here on this attempt has spent `usage`, whatever becomes of the answer.
+    fn note_spend(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        usage: Option<ChatUsage>,
+        searches: i32,
+    ) {
+        let spent = self.spent(job, payload, run_id, usage, searches);
+        self.spend.note(job, spent);
+    }
+
+    /// What this attempt has spent. One that never reached a model has a row to write all the same: it says
+    /// that nothing was measured.
+    fn spent_so_far(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+    ) -> Spent {
+        self.spend
+            .of(job)
+            .unwrap_or_else(|| self.spent(job, payload, run_id, None, 0))
+    }
+
+    fn spent(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        usage: Option<ChatUsage>,
+        searches: i32,
+    ) -> Spent {
+        Spent {
+            row: Uuid::new_v4(),
+            workspace_id: job.workspace_id,
+            run_id,
+            agent_member_id: payload.agent_member_id,
+            channel_id: payload.channel_id,
+            report: turn_report(payload, usage),
+            model: payload.model_or(&self.config.default_model).to_string(),
+            searches,
+        }
+    }
+
+    /// The turn is over. What it spent and no transaction of its own has written gets its ledger row here:
+    /// the person stopped it, the job was somebody else's by then, the write was undone, another attempt
+    /// follows.
+    async fn write_unwritten_spend(&self, attempt: Uuid) {
+        let Some(spent) = self.spend.take(attempt) else {
+            return;
+        };
+        let run_id = spent.run_id;
+        let written = with_tenant_tx(&self.pool, spent.workspace_id, move |conn| {
+            Box::pin(async move { spent.record_in_tx(conn).await })
+        })
+        .await;
+        if let Err(error) = written {
+            tracing::error!(
+                run_id = %run_id,
+                error = %error,
+                "what this attempt spent is not in the ledger"
+            );
         }
     }
 
@@ -5720,12 +5992,11 @@ impl AgentWorker {
 
     async fn prepare_welcome(
         &self,
-        job: &ClaimedAgentJob,
+        job: &mut ClaimedAgentJob,
         payload: &mut AgentJobPayload,
     ) -> WelcomePrep {
         if payload.welcome_kind.as_deref() == Some(WelcomeKind::Closer.as_key()) {
-            self.settle_done(job.id, Some("welcome closer reserved"))
-                .await;
+            self.settle_done(job, Some("welcome closer reserved")).await;
             return WelcomePrep::StaticPosted;
         }
         let checked = self.resolve_transport_checked().await;
@@ -5781,11 +6052,19 @@ impl AgentWorker {
             .ensure_welcome_run(job, payload, WelcomeKind::Opener)
             .await
         {
-            Ok(run_id) => {
+            Ok((run_id, named)) => {
                 payload.run_id = Some(run_id);
+                job.payload = named;
                 WelcomePrep::Ready
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => {
+                tracing::warn!(
+                    outbox_id = job.id,
+                    "the welcome job is no longer this claim's; no run is made for it"
+                );
+                WelcomePrep::Lost
+            }
+            Err(JobTxError::Db(error)) => {
                 tracing::warn!(
                     outbox_id = job.id,
                     error = %error,
@@ -5842,17 +6121,22 @@ impl AgentWorker {
         .await
     }
 
+    /// The run of this greeting — made now, or found: a person is greeted once — and the job's payload with that run
+    /// in it. The server asks for a greeting without a run, so until this commit nobody but this claim could tell which
+    /// one the job is for: not the next claim, which has to write what is left of the turn (ADR-0245 CQ2-8), nor the
+    /// last attempt, which has to tell the room that it failed.
     async fn ensure_welcome_run(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         kind: WelcomeKind,
-    ) -> Result<Uuid, DbError> {
+    ) -> Result<(Uuid, String), JobTxError> {
         let Some(member_id) = payload.author_member_id else {
-            return Err(DbError::from(momo_db::sqlx::Error::Protocol(
+            return Err(JobTxError::from(momo_db::sqlx::Error::Protocol(
                 "welcome job missing author_member_id".into(),
             )));
         };
+        let claim = job.clone();
         let workspace_id = job.workspace_id;
         let agent_member_id = payload.agent_member_id;
         let channel_id = payload.channel_id;
@@ -5875,7 +6159,7 @@ impl AgentWorker {
             &prompt,
             &idempotency_key,
         );
-        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        with_job_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let created = create_agent_run_in_tx(
                     conn,
@@ -5890,7 +6174,8 @@ impl AgentWorker {
                     },
                 )
                 .await?;
-                Ok(created.id)
+                let named = name_run_of_claimed_job_in_tx(conn, &claim, created.id).await?;
+                Ok((created.id, named))
             })
         })
         .await
@@ -5903,7 +6188,7 @@ impl AgentWorker {
         transport: &ResolvedTransport,
     ) -> WelcomePrep {
         let Some(member_id) = payload.author_member_id else {
-            self.settle_failed(job.id, "welcome job missing author_member_id")
+            self.settle_failed(job, "welcome job missing author_member_id")
                 .await;
             return WelcomePrep::Failed;
         };
@@ -5928,7 +6213,9 @@ impl AgentWorker {
             PROVIDER_REQUIRED_BODY,
             &idempotency_key,
         );
-        let outcome = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let claim = job.clone();
+        let outcome = with_result_tx(&self.pool, job, move |conn| {
+            let (input, claim) = (input.clone(), claim.clone());
             Box::pin(async move {
                 let created = create_agent_run_in_tx(
                     conn,
@@ -5944,7 +6231,9 @@ impl AgentWorker {
                 )
                 .await?;
                 if !created.created {
-                    return Ok(created.id);
+                    // An earlier job greeted this person: there is nothing to say, and this job is over.
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, None).await?;
+                    return Ok(());
                 }
                 // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
                 // its own text, the mark on, no reaction; every other agent keeps the line below.
@@ -5966,7 +6255,8 @@ impl AgentWorker {
                         },
                     )
                     .await?;
-                    return Ok(created.id);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, None).await?;
+                    return Ok(());
                 }
                 mark_run_started_in_tx(conn, created.id).await?;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
@@ -6025,16 +6315,24 @@ impl AgentWorker {
                     created.id,
                 )
                 .await?;
-                Ok(created.id)
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, None).await?;
+                Ok(())
             })
         })
         .await;
         match outcome {
-            Ok(_) => {
-                self.settle_done(job.id, None).await;
+            Ok(()) => {
+                self.settle_done(job, None).await;
                 WelcomePrep::StaticPosted
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => {
+                tracing::warn!(
+                    outbox_id = job.id,
+                    "the welcome job is no longer this claim's; nothing is posted"
+                );
+                WelcomePrep::Lost
+            }
+            Err(JobTxError::Db(error)) => {
                 tracing::warn!(
                     outbox_id = job.id,
                     error = %error,
@@ -6132,8 +6430,7 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("channel-archived close: {error}"), &endpoint)
                 .await;
         }
-        self.settle_done(job.id, Some(CHANNEL_ARCHIVED_CLOSED))
-            .await;
+        self.settle_done(job, Some(CHANNEL_ARCHIVED_CLOSED)).await;
         Settlement::Skipped
     }
 
@@ -6193,7 +6490,7 @@ impl AgentWorker {
                 )
                 .await;
         }
-        self.settle_done(job.id, Some(PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED))
+        self.settle_done(job, Some(PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED))
             .await;
         Settlement::Skipped
     }
@@ -6238,7 +6535,7 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("agent-archived close: {error}"), &endpoint)
                 .await;
         }
-        self.settle_done(job.id, Some(TEAM_AGENT_ARCHIVED_CLOSED))
+        self.settle_done(job, Some(TEAM_AGENT_ARCHIVED_CLOSED))
             .await;
         Settlement::Skipped
     }
@@ -6289,7 +6586,7 @@ impl AgentWorker {
                 .settle_retryable(job, &format!("connector-owner close: {error}"), &endpoint)
                 .await;
         }
-        self.settle_done(job.id, Some(code)).await;
+        self.settle_done(job, Some(code)).await;
         Settlement::Skipped
     }
 
@@ -6398,10 +6695,7 @@ impl AgentWorker {
                 )
                 .await;
         }
-        self.mark_run_failed(workspace_id, run_id, reason, false)
-            .await;
-        self.settle_done(job.id, Some(reason)).await;
-        Settlement::Skipped
+        self.close_failed_run(job, run_id, reason, reason).await
     }
 
     /// #3396 — a turn for an owner-key agent whose owner's key is not there
@@ -6454,8 +6748,8 @@ impl AgentWorker {
     }
 
     /// Close a turn the worker must not run: the run `failed`, one #2871
-    /// system line (throttled per person, thread, reason and window), audit and
-    /// rail frame, all in one transaction. No model is called; the job is done.
+    /// system line (throttled per person, thread, reason and window), audit, rail frame and the end
+    /// of the job, all in one transaction. No model is called; the job is done.
     ///
     /// A stream an earlier attempt left behind is ended after that transaction, as a separate
     /// best-effort write ([`Self::close_stopped_stream`]) — only when this call finished the
@@ -6498,15 +6792,18 @@ impl AgentWorker {
         // author is the delegating agent) still gets a line, keyed on the agent.
         let recipient = payload.author_member_id.unwrap_or(agent_member_id);
         let trigger_message_id = payload.trigger_message_id.unwrap_or(run_id);
-        let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let claim = job.clone();
+        let note = code.clone();
+        let result = with_result_tx(&self.pool, job, move |conn| {
+            let (error, claim, note) = (error.clone(), claim.clone(), note.clone());
             Box::pin(async move {
-                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id)
+                    .await?
+                    .filter(|snapshot| snapshot.status != RunStatus::Cancelled)
                 else {
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&note)).await?;
                     return Ok(false);
                 };
-                if snapshot.status == RunStatus::Cancelled {
-                    return Ok(false);
-                }
                 if let Some(line) = sleeping {
                     if momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
                         conn,
@@ -6529,6 +6826,7 @@ impl AgentWorker {
                             },
                         )
                         .await?;
+                        close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&note)).await?;
                         return Ok(true);
                     }
                 }
@@ -6645,6 +6943,7 @@ impl AgentWorker {
                     RunStatus::Failed,
                 )
                 .await?;
+                close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&note)).await?;
                 Ok(true)
             })
         })
@@ -6667,10 +6966,11 @@ impl AgentWorker {
                     )
                     .await;
                 }
-                self.settle_done(job.id, Some(&code)).await;
+                self.settle_done(job, Some(&code)).await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 tracing::warn!(
                     outbox_id = job.id,
                     error = %error,
@@ -6683,12 +6983,6 @@ impl AgentWorker {
                 self.settle_retryable(job, &format!("{code}: {error}"), &endpoint)
                     .await
             }
-        }
-    }
-
-    async fn settle_failed(&self, id: i64, reason: &str) {
-        if let Err(error) = mark_failed(&self.pool, id, reason).await {
-            tracing::error!(outbox_id = id, error = %error, "mark_failed failed");
         }
     }
 
@@ -8461,6 +8755,108 @@ const SUPPRESSED_RUN_CANCELLED: &str = "run cancelled";
 /// model call or before commit.
 const SUPPRESSED_RUN_TIMED_OUT: &str = "run timed out";
 
+/// ADR-0245 CQ3-2 — why a job is closed whose run already has its result, or waits for a person.
+const RUN_ALREADY_ENDED: &str = "run already ended";
+
+/// Why a run that is over already is not made to fail, and how a message it left open is closed (ADR-0155).
+fn over_before(status: RunStatus) -> Option<(&'static str, Option<StreamCloseOutcome>)> {
+    match status {
+        RunStatus::Cancelled => Some((
+            SUPPRESSED_RUN_CANCELLED,
+            Some(StreamCloseOutcome::Cancelled),
+        )),
+        RunStatus::TimedOut => Some((SUPPRESSED_RUN_TIMED_OUT, Some(StreamCloseOutcome::Failed))),
+        RunStatus::Succeeded | RunStatus::AwaitingApproval => Some((RUN_ALREADY_ENDED, None)),
+        RunStatus::Queued | RunStatus::Running | RunStatus::Paused | RunStatus::Failed => None,
+    }
+}
+
+/// How far past its attempts a job may come back to write how its turn ended (ADR-0245 CQ2-8). A job that comes back
+/// once more is closed with a line in the log: one sentence that can never be written must not hold every later
+/// request to its agent.
+const CLAIMS_PAST_THE_CAP: i32 = 3;
+
+/// How soon a job is taken again that has only its end left to write. A person waits for that sentence, and nothing
+/// is asked for it; the pauses between attempts are for models.
+const END_AGAIN_SECONDS: i64 = 2;
+
+/// Lock a run before anything else of its transaction (ADR-0245 CQ2-7), for one that comes to write it only after it
+/// has written messages. No judgement is made here.
+async fn lock_run_first_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_db::sqlx::query(
+        "SELECT 1 FROM agent_run WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The run a claimed job is for, when its payload names one.
+fn job_run_id(job: &ClaimedAgentJob) -> Option<Uuid> {
+    serde_json::from_str::<AgentJobPayload>(&job.payload)
+        .ok()
+        .and_then(|payload| payload.run_id)
+}
+
+/// The ledger row of an attempt of the common lane, in the transaction that ends its run.
+async fn record_spent_in_tx(
+    conn: &mut PgConnection,
+    spent: &Spent,
+    snapshot: &GatewayRunSnapshot,
+) -> Result<(), DbError> {
+    spent
+        .record_under_in_tx(conn, snapshot, &spent.resolved_for_agent(snapshot))
+        .await
+}
+
+/// A turn that says nothing after all. Its job is over all the same, in the transaction that found out.
+async fn hold_turn_back_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    end: &TurnEnd,
+    why: &'static str,
+) -> Result<TurnCommit, JobTxError> {
+    end.close_in_tx(conn, job, Some(why)).await?;
+    Ok(TurnCommit::Suppressed(why))
+}
+
+/// May the agent still speak in this room, now that something of its is about to be put up? While the model was
+/// answering the channel may have been archived (ADR-0229 R22, #6666) or made private without the agent (#7794 AC4),
+/// and the agent itself may have been archived (ADR-0229 D1-8 · R18, #7658). If so the run is closed `cancelled`, and
+/// this is why: nothing is posted, and the caller still has the job to end.
+///
+/// A result that is put up without this question is refused by the message spine when the channel is archived — and a
+/// job that carries only its end (`finish_only`) comes back to be refused again.
+async fn close_silenced_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<&'static str>, DbError> {
+    if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
+        close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+        return Ok(Some(SUPPRESSED_CHANNEL_ARCHIVED));
+    }
+    if private_channel_membership_missing_in_tx(conn, workspace_id, channel_id, agent_member_id)
+        .await?
+    {
+        close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id).await?;
+        return Ok(Some(SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED));
+    }
+    if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+        close_run_for_archived_agent_in_tx(conn, workspace_id, run_id).await?;
+        return Ok(Some(SUPPRESSED_TEAM_AGENT_ARCHIVED));
+    }
+    Ok(None)
+}
+
 /// Result of checking `agent_run` status + `deadline_at` before issuing a model
 /// call or executing a private tool (#7388).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8645,6 +9041,13 @@ const PROVIDER_FAILED: &str = "provider_failed";
 const PROVIDER_AUTH_FAILED: &str = "provider_auth_failed";
 /// ADR-0228 D4 (#6456) — closed model vault envelope error code.
 const MODEL_VAULT_CLOSED: &str = "model_vault_closed";
+/// …and what the person is told of it.
+const MODEL_VAULT_SENTENCE: &str = "모델 금고 봉투를 열거나 다시 봉인할 수 없어 요청을 닫았어요. 운영자에게 모델 키 설정을 확인해 달라고 요청해 주세요.";
+/// What a turn answers whose model asked for a tool that a shared runner's personal profile may not use (#7791).
+const SHARED_RUNNER_TOOL_SENTENCE: &str =
+    "공동 실행기 개인 프로필에서는 임의 코드나 도구를 실행할 수 없어요.";
+/// …or a signal run's for one outside its closed list (#7755).
+const SIGNAL_TOOL_SENTENCE: &str = "신호 실행에서 허용되지 않은 도구 호출을 거절했어요.";
 /// #2897 — the run's error code (and the job's done reason) when a turn found
 /// no team key. The same word as the #2871 line's `props.reason`.
 const PROVIDER_REQUIRED: &str = "provider_required";
@@ -9157,7 +9560,7 @@ fn shared_runner_turn_tool_refusal_body(
     tool_name: &str,
 ) -> Option<&'static str> {
     if is_shared_runner_profile && !momo_agent::shared_runner_tool_allowed(tool_name) {
-        Some("공동 실행기 개인 프로필에서는 임의 코드나 도구를 실행할 수 없어요.")
+        Some(SHARED_RUNNER_TOOL_SENTENCE)
     } else {
         None
     }
@@ -9171,7 +9574,7 @@ fn signal_turn_tool_refusal_body(
     tool_name: &str,
 ) -> Option<&'static str> {
     if payload.refuses_tool_call(tool_name) {
-        Some("신호 실행에서 허용되지 않은 도구 호출을 거절했어요.")
+        Some(SIGNAL_TOOL_SENTENCE)
     } else {
         None
     }
@@ -10772,6 +11175,7 @@ mod tests {
             lease_id: Uuid::nil(),
             lease_expires_at: now,
             created_at: now,
+            taken_over: false,
         };
         let preview_req = LiveEntitlementPreviewRequest {
             workspace_id: Uuid::nil(),
