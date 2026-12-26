@@ -172,13 +172,11 @@ describe('리스트 구성 — 정방향과 프리펜드 보정', () => {
     renderTimeline();
     const list = screen.getByTestId('timeline-list');
     // This testID lands on the underlying ScrollView, which is the useful place
-    // to assert: React Native adds the ListHeaderComponent offset on the way
-    // down (`minIndexForVisible + (ListHeaderComponent ? 1 : 0)`), so the value
-    // the native side receives is one more than the value passed in.
-    //
-    // 1 here means 0 was passed — the OLDEST data row. Passing 1 to "skip the
-    // header" would arrive as 2 and pin the second row, leaving the first one
-    // uncorrected on every prepend. This test caught exactly that.
+    // to assert: it is the value the native side receives, and it counts native
+    // subviews. 1 is the slot right after the header — the oldest data row. It is
+    // decided by `AnchoredScrollView`, not by the number the list is given
+    // (`KEEP_FROM_ROW`): while an older page is on its way the slot moves down
+    // (`timelineOlderHold.test.tsx`), and a resting list always comes back here.
     expect(list.props.maintainVisibleContentPosition).toEqual({
       minIndexForVisible: 1,
     });
