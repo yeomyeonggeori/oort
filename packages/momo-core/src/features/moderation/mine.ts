@@ -1,5 +1,5 @@
 import { ApiError, authedRequest } from "../../lib/api";
-import { arrayField, record, str, WireShapeError } from "../../lib/wire";
+import { arrayField, num, record, str, WireShapeError } from "../../lib/wire";
 
 // =============================================================================
 // 내가 한 신고 (ADR-0241 D5 · 6절 `GET …/moderation/reports/mine`). 가리기의 재료다. 새것부터 전부 온다(쪽 나눔 없음).
@@ -24,16 +24,33 @@ export async function readModeration(workspaceId: string, tail: string): Promise
 
 /** 가리기와 설정의 「내가 한 신고」가 이 열쇠의 답 하나를 나눠 쓴다. */
 export const myReportsKey = (workspaceId: string, memberId: string) => ["moderation-mine", `${workspaceId}:${memberId}`.toLowerCase()] as const;
-export const fetchMyReports = (workspaceId: string) => readModeration(workspaceId, "reports/mine");
+
+/**
+ * 내 신고 목록. **두 화면이 고르는 칸(`reportedMessageIds` · `myReports`)이 빠진 답은 여기서 던진다.** 고르는 함수(`select`)에서 던지면
+ * 질의 라이브러리가 볼 때마다 새 오류를 내서 그리기가 끝나지 않고, 앱이 통째로 내려간다.
+ */
+export async function fetchMyReports(workspaceId: string): Promise<unknown> {
+  const answer = await readModeration(workspaceId, "reports/mine");
+  if (answer === null) return null;
+  for (const row of reportRows(answer)) {
+    const target = record(row)?.target;
+    if (!str(target, "kind") || !str(target, "id") || num(row, "reportedAtMs") === undefined || !str(row, "state")) throw new WireShapeError();
+  }
+  return answer;
+}
+
+function reportRows(answer: unknown): unknown[] {
+  const rows = arrayField(record(answer), "reports");
+  if (rows === null) throw new WireShapeError();
+  return rows;
+}
 
 /**
  * 가릴 글의 번호(소문자). 사람이나 이모티콘의 신고는 화면에서 아무것도 가리지 않는다. 무엇의 신고인지 모르거나 글의 신고인데 번호가 없으면
  * 오류다: 건너뛰면 신고한 글이 비친다.
  */
 export function reportedMessageIds(answer: unknown): string[] {
-  const rows = arrayField(record(answer), "reports");
-  if (rows === null) throw new WireShapeError();
-  return rows.flatMap((row) => {
+  return reportRows(answer).flatMap((row) => {
     const target = record(record(row)?.target);
     const kind = str(target, "kind");
     const id = str(target, "id");

@@ -138,6 +138,19 @@ describe('못 읽었을 때', () => {
   });
 });
 
+describe('알 수 없는 답', () => {
+  it('앱이 내려가지 않는다: 못 읽은 것으로 보고 글을 보인다', async () => {
+    // 볼 때마다 시각이 달라야 끝나지 않는 그리기가 드러난다. 빠른 기계에서는 같은 1ms 안에서 멎어 보인다.
+    let clock = Date.now();
+    jest.spyOn(Date, 'now').mockImplementation(() => (clock += 1));
+    reply = () => jsonResponse(200, {});
+    open();
+    await rest(FIRST_ANSWER_MS / 5);
+    expect(leaks()).toContain(MARK.body);
+    expect(hidden.canReport).toBe(false);
+  });
+});
+
 describe('기기에 둔 목록', () => {
   it('읽은 목록을 사람과 워크스페이스의 이름을 적어 둔다. 글도 이름도 사유도 적지 않는다', async () => {
     open();

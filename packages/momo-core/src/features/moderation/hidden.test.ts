@@ -11,6 +11,7 @@ import { withoutHiddenFaces } from "./hiddenFaces";
 import { hiddenOpenLabel, mistGlyphs } from "./hiddenLook";
 import { foldHiddenRuns } from "./hiddenRuns";
 import { fetchMyReports, isModerationChanged, reportedMessageIds } from "./mine";
+import { myReports } from "./myReports";
 
 // 가린 글의 재료와 판정 (ADR-0241 D5). 화면이 무엇을 그리는지는 두 앱의 시험이 본다.
 
@@ -78,6 +79,18 @@ describe("내가 한 신고를 읽는다", () => {
     expect(() => reportedMessageIds({})).toThrow(WireShapeError);
     expect(() => reportedMessageIds({ reports: [{ target: { id: m(1).id } }] })).toThrow(WireShapeError);
     expect(() => reportedMessageIds({ reports: [{ target: { kind: "message" } }] })).toThrow(WireShapeError);
+  });
+
+  it("화면이 고를 수 없는 답은 읽기에서 실패한다: 고르다 던지면 그리기가 끝나지 않는다", async () => {
+    const good = row("message", m(1).id);
+    const bad = [{}, { reports: null }, ...(["target", "reportedAtMs", "state"] as const).map((key) => ({ reports: [good, { ...good, [key]: undefined }] })), { reports: [{ ...good, target: { kind: "member" } }] }];
+    for (const body of bad) {
+      answer(200, body);
+      await expect(fetchMyReports(WS), JSON.stringify(body)).rejects.toBeInstanceOf(WireShapeError);
+    }
+    const whole = { reports: [good, row("member", LOUD)] };
+    answer(200, whole);
+    expect(myReports(await fetchMyReports(WS))).toHaveLength(2);
   });
 
   it("다시 읽으라는 신호는 하나뿐이다", () => {
