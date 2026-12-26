@@ -1737,6 +1737,7 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
         }
         let _ = stop_tx.send(());
     };
+    let worker = Arc::new(worker);
     tokio::join!(worker.run(async { drop(stop_rx.await) }), watch);
     let link = get("/v1/provider/link").await;
     assert_eq!(link["bearerLast4"], json!("4321"), "start-up pass: {link}");

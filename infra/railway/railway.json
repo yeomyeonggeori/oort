@@ -176,7 +176,11 @@
         "OORT_COHOSTED_AGENT_CONNECTOR_APPS": "",
         "OORT_SELF_MEDIA_ORIGIN": "https://${{shared.OORT_SITE_ADDRESS}}",
         "OORT_API_INTERNAL_ORIGIN": "http://api.railway.internal:8080",
-        "OORT_HOSTED_MEDIA_STRICT": ""
+        "OORT_HOSTED_MEDIA_STRICT": "",
+        "WORKER_TURN_SEATS": "1",
+        "WORKER_DB_MAX_CONNECTIONS": "",
+        "HERMES_CALLS_MAX": "1",
+        "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "15"
       }
     },
     "hermes": {
