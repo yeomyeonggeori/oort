@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createReminder,
@@ -9,7 +10,10 @@ import {
   REMINDERS_POLL_MS,
   type CreateReminderInput,
   type MessageReminder,
+  type ReminderPage,
 } from "@momo/core/features/reminders/model";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
  * Reminder list for this workspace.
@@ -24,7 +28,18 @@ export function remindersQueryKey(workspaceId: string) {
 }
 
 export function useReminders(workspaceId: string) {
+  // 신고한 글의 다시 알림은 줄에도 배너에도 그 글이 서지 않는다(ADR-0241 D5). 내가 적은 메모와 때는 그대로다. 줄 · 미루기 창 · 배너가 모두 이
+  // 읽기 하나를 나눠 쓰므로 여기서 비운다.
+  const verdictOf = useHiddenVerdict();
+  const hiddenText = useFormatMessage()("moderation.hidden.text");
   return useQuery({
+    select: useCallback(
+      (page: ReminderPage): ReminderPage => ({
+        ...page,
+        reminders: page.reminders.map((row) => (verdictOf(row.messageId) === null ? row : { ...row, messagePreview: hiddenText })),
+      }),
+      [verdictOf, hiddenText]
+    ),
     queryKey: remindersQueryKey(workspaceId),
     queryFn: () => listReminders(workspaceId, { state: "pending" }),
     refetchInterval: REMINDERS_POLL_MS,

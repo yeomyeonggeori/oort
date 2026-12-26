@@ -166,6 +166,9 @@ const PRESSABLE_CEILING: Readonly<Counts> = {
   'features/expressions': 22,
   'features/inbox': 3,
   'features/memory': 10,
+  // #8175: 가린 글의 말풍선(눌러서 펼친다) · 「다시 가리기」의 작은 원 · 처리함의 「이 글도 지우기」 칸 — 새 표면 등록.
+  // 폰 공용 확인 칸 · 작은 아이콘 단추 부품이 생기면 옮기고 내려요.
+  'features/moderation': 3,
   'features/onboarding': 2,
   'features/profile': 12,
   'features/search': 11,

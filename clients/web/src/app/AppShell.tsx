@@ -10,6 +10,7 @@ import {
 } from "@/lib/realtime";
 import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
 import { SessionProvider, type SignOutOptions } from "@/app/session";
+import { HiddenProvider } from "@/features/moderation/HiddenProvider";
 import {
   ROUTE_REGION_DOM_ID,
   ShellNavProvider,
@@ -61,7 +62,8 @@ import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
 import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
-import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
+import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
+import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
 import { DesktopNotifications } from "@/features/notifications/DesktopNotifications";
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
@@ -382,7 +384,7 @@ export function AppShell({
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
 
-  useEffect(() => (stress ? undefined : preloadWhenIdle(OFTEN_OPENED, 2_000)), [stress]);
+  useEffect(() => (stress ? undefined : preloadWhenIdle([...OFTEN_OPENED, MemberProfileDialog], 2_000)), [stress]);
 
   return (
     <SessionProvider
@@ -407,6 +409,8 @@ export function AppShell({
         replaceSessionMember,
       }}
     >
+      {/* 내가 신고한 글을 가리는 목록(ADR-0241 D5). 글과 배너가 서는 모든 자리보다 바깥이어야 답이 오기 전에 한 번도 비치지 않는다. */}
+      <HiddenProvider enabled={!stress}>
       {/* 연결 상태 모델은 앱에 하나다(#5220). 위의 connStatus(`?agentwork=` 덮어쓰기까지 거친 값)를 읽으므로
        * 세션 공급자 **안**에 서고, 쓰기 게이트(`useOffline`)와 연결 카드·띠가 모두 이 한 벌을 읽는다. */}
       <ConnectionProvider>
@@ -673,6 +677,7 @@ export function AppShell({
       </TeamExpressionsProvider>
       </HuddleSessionProvider>
       </ConnectionProvider>
+      </HiddenProvider>
     </SessionProvider>
   );
 }

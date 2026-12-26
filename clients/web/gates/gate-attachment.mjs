@@ -693,6 +693,7 @@ async function installRoutes(context, archive, sink) {
       return json(route, { messages: page() });
     }
 
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

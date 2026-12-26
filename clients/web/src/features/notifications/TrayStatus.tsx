@@ -14,6 +14,7 @@ import { useAdeControl } from "@/features/ade/useAdeControl";
 import { useSurfaceProvidedWhileOpen } from "@/features/capabilities/useSurfaceProvided";
 import { openWorkPanel } from "@/features/agents/workLogStore";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
+import { useOpenReports } from "@/features/moderation/useOpenReports";
 import { useChannels, useReadStates } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isDesktop, onTrayAction, setTrayStatus, type TrayStatusWire } from "@/lib/tauri";
@@ -72,6 +73,7 @@ export function TrayStatus() {
   // 따라가는 스레드의 답글 몫(#5690). 채널 위치로는 안 꺼지므로 따로 센다.
   const threadShare = hasFollowedThreadShare(readStates.data ?? []);
 
+  const { count: openReports } = useOpenReports();
   const arrivals = useAgentArrivals();
   const readNotices = useReadInviteNotices();
   const unreadArrivals = useMemo(() => arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])), [arrivals]);
@@ -85,7 +87,8 @@ export function TrayStatus() {
     unread,
     compose: true,
     readAll: targets.length > 0 || threadShare || unreadArrivals.length > 0,
-    left: { approvals: needs.approvals, panes: needs.panes, arrivals: needs.arrivals },
+    // 열려 있는 신고도 「처리할 일」이다: 신고만 남았을 때도 점이 왜 켜졌는지 말한다.
+    left: { approvals: needs.approvals, panes: needs.panes, arrivals: needs.arrivals + openReports },
     items,
     copy: trayCopy(formatMessage),
     rowIds,

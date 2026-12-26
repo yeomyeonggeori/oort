@@ -308,13 +308,15 @@ export interface ButtonProps {
   size?: ButtonSize;
   /** 낱말 앞의 글리프(QR 모서리 · 새로 고침). 색은 부르는 쪽이 그 종류의 글자색으로 칠한다. 진행 중이면 표시기가 이 자리에 선다. */
   icon?: React.ReactNode;
-  /** `expand`: 낱말 뒤 ⌄ — 「여기서 고른다」(언어 칩, #5101). `ListRow accessory="expand"` 와 같은 글리프다. */
+  /** `expand`: 낱말 뒤 ⌄ — 「여기서 고른다」(언어 칩, #5101). `ListRow accessory="expand"` 와 같은 글리프이고, `expanded`면 똑같이 뒤집힌다. */
   accessory?: 'expand';
   /**
    * 막대 끝에 붙는 조용한 단추(「뒤로」·「취소」·언어 칩): 옆 여백을 걷고 낱말을 상자의 그쪽 끝에 붙인다. 채움이 없는 종류라
    * 여백은 보이지 않고, 막대의 여백 선과 글자가 맞는다. 상자는 `TOUCH_TARGET` 아래로 좁아지지 않는다.
    */
   flush?: 'start' | 'end';
+  /** 보조 단추의 낱말만 위험색이다: 누르면 한 번 더 묻는 「글 지우기」. 부르는 쪽이 `icon`도 같은 색으로 칠한다. */
+  dangerInk?: boolean;
   /** 눈에 보이는 낱말보다 긴 낭독 문장이 필요할 때(「김인턴과의 대화 열기」). 진행 중이면 `busyLabel` 이 이긴다. */
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -339,6 +341,7 @@ function ButtonFace({
   icon,
   accessory,
   flush,
+  dangerInk = false,
   accessibilityLabel,
   accessibilityHint,
   expanded,
@@ -353,7 +356,7 @@ function ButtonFace({
   const locked = disabled === true && !working;
   const small = size === 'small';
   const borderRadius = buttonShapeRadius(buttonShape, small ? 'small' : 'regular', radius.pill);
-  const ink = buttonInk(palette, kind);
+  const ink = dangerInk ? palette.danger : buttonInk(palette, kind);
   const shown = working && busyLabel ? busyLabel : label;
   return (
     <LiftedPressable
@@ -392,7 +395,7 @@ function ButtonFace({
       {accessory === 'expand' ? (
         <Image
           source={HOME_ICONS.down}
-          style={[styles.btnGlyph, {tintColor: ink}]}
+          style={[styles.btnGlyph, {tintColor: ink}, expanded && styles.btnGlyphUp]}
           accessibilityElementsHidden
           testID={testID ? `${testID}-expand` : undefined}
         />
@@ -899,6 +902,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   btnLabelSmall: {fontSize: font.label, lineHeight: line.label},
   btnLarge: {minHeight: BUTTON.largeHeight},
   btnGlyph: {width: HOME_ICON_SIZE.down, height: HOME_ICON_SIZE.down},
+  btnGlyphUp: {transform: [{rotate: '180deg'}]},
   stateBlock: {
     paddingHorizontal: SAFE_GUTTER,
     paddingVertical: space.xl,

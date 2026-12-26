@@ -1954,7 +1954,7 @@ export async function authedResponse(
  * when it would leave the pin; a redirect is not followed; the one 401 rotation
  * resends to the same server. Answers the `Response` whatever its status.
  */
-async function boundContentFetch(path: string, signal?: AbortSignal): Promise<Response> {
+export async function boundContentFetch(path: string, signal?: AbortSignal): Promise<Response> {
   const sentAs = sessionStamp();
   const bound = bindCredential();
   const send = async (token: string | null): Promise<Response> => {
@@ -5986,6 +5986,8 @@ export interface SharedWorkSession {
   hasWorkItem?: boolean | null;
   /** 그 업무의 번호. 내가 볼 수 없는 업무면 `hasWorkItem`이 참이어도 null이다. */
   workItemNumber?: number | null;
+  /** `include=jobs` 응답의 run 줄에만: 이 실행을 부른 글의 번호(ADR-0241 D5). `label`이 그 글의 말이라, 그 글을 가리면 이것도 가린다. */
+  triggerMessageId?: string | null;
 }
 
 export type SharedBoardSource = "session" | "run";
@@ -6119,6 +6121,7 @@ export function sharedWorkSessionFromWire(value: unknown): SharedWorkSession | n
     agentReported: isRun ? agentReportedFromWire(raw.agentReported) : null,
     hasWorkItem: workItem.hasWorkItem ?? null,
     workItemNumber: workItem.workItemNumber ?? null,
+    triggerMessageId: isRun ? sharedText(raw, "triggerMessageId") : null,
   };
 }
 

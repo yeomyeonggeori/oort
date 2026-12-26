@@ -11,6 +11,7 @@ import {font, line, PRESSED_OPACITY, slopTo, TOUCH_TARGET, type Palette} from '.
 import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useExpressionItems} from '../expressions/ExpressionProvider';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 
 // =============================================================================
 // 「↳ ○○님 스레드에 답글」 + 원문 한 줄 — 대화에 선 답글이 **어느 스레드의 것인지** 말하는 줄 (이슈 #4888).
@@ -53,11 +54,14 @@ export function ReplyHomeLine({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const expressions = useExpressionItems();
-  const copy = replyHomeCopy(replyHomeLineOf(formatMessage, rootId, root ?? undefined, expressions), {
+  const shown = replyHomeCopy(replyHomeLineOf(formatMessage, rootId, root ?? undefined, expressions), {
     directory,
     myMemberId,
     formatMessage,
   });
+  // 가린 글의 스레드면 이름도 말도 없이 「가린 글에 답글」이다(ADR-0241 D5). 스레드로 가는 문은 그대로다: 거기서 펼친다.
+  const replied = formatMessage('moderation.hidden.replied');
+  const copy = useHiddenVerdict()(rootId) === null ? shown : {...shown, header: replied, excerpt: null, spoken: replied};
   const body = (
     <View style={[styles.lines, end && styles.linesEnd]}>
       <Text

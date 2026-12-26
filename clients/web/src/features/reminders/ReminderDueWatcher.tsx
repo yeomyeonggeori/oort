@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSession } from "@/app/session";
 import { dueArrivalPlan } from "@momo/core/features/reminders/model";
+import { useHidden } from "@/features/moderation/hiddenContext";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   fireReminderBacklogNotification,
@@ -17,6 +18,7 @@ import { readReminderWatermark, writeReminderWatermark } from "./watermark";
 export function ReminderDueWatcher() {
   const { workspaceId } = useSession();
   const query = useReminders(workspaceId);
+  const { book } = useHidden();
   const announcedRef = useRef(new Set<string>());
   const lastStampRef = useRef<number>(0);
   const formatMessage = useFormatMessage();
@@ -33,7 +35,8 @@ export function ReminderDueWatcher() {
 
   useEffect(() => {
     const page = query.data;
-    if (!page) return;
+    // 신고한 글의 목록을 모르면 배너도 기다린다(ADR-0241 D5). 때를 적기 전에 멈춰야 목록이 온 다음 그 알림이 빠지지 않는다.
+    if (!page || book === null) return;
     if (query.dataUpdatedAt === lastStampRef.current) return;
     lastStampRef.current = query.dataUpdatedAt;
     const nowMs = Date.now();
@@ -58,7 +61,7 @@ export function ReminderDueWatcher() {
       if (!reminder) continue;
       void fireReminderNotification(reminder, announcedRef.current, formatRef.current);
     }
-  }, [query.data, query.dataUpdatedAt, workspaceId]);
+  }, [query.data, query.dataUpdatedAt, workspaceId, book]);
 
   return null;
 }

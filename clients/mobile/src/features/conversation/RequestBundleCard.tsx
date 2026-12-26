@@ -265,7 +265,7 @@ export function RequestBundleCard({
         </Sentence>
         <RequestStateFace state={model.state} />
       </Pressable>
-      {card.proposedVia !== undefined ? (
+      {card.proposedVia !== undefined && !card.proposedVia.hidden ? (
         <Sentence style={styles.meta}>
           {teamAiProposalLine(
             formatMessage,

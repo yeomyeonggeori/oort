@@ -1705,6 +1705,7 @@
   "settings.thisMac.errorOtherAccount": "Only the account that registered this Mac can change this.",
   "settings.thisMac.errorNotRegistered": "This Mac is not registered as a work host yet.",
   "settings.navD.sectionSecurity": "Security",
+  "settings.navD.sectionMyReports": "My reports",
   "settings.security.openFromAiHub": "Open vault",
   "settings.security.lastChecked": "Last checked {time}",
   "settings.security.loadFailed": "Could not load security status.",

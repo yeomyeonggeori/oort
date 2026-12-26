@@ -508,6 +508,7 @@ async function installRoutes(context, scenario) {
     // 잰 판과 찍은 판이 달라진다.
     if (path.endsWith("/work-sessions")) return json(route, { workSessions: [] });
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

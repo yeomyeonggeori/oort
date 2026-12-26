@@ -136,6 +136,9 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 const noRefresh = async (): Promise<void> => {};
 
 const NO_RUNS: readonly AgentRunProgress[] = [];
+import type {ReactionChip} from '@momo/core/features/timeline/reactions';
+
+type SeenItem = FoldedTimelineItem & HiddenRunFields;
 
 /** 본류면 코어 판정(스레드로만 간 답글은 빠지고, 서버가 이 값을 모르면 오늘처럼 전부), 스레드 화면이면 든 행 전부 (#4888). */
 function drawnRows(rows: Message[], mainFlow: boolean): Message[] {
@@ -147,6 +150,10 @@ import {buildThreadContext, parentOf, rollupFor} from './threadContext';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ListScrollLockContext} from './rowContexts';
 import {leadFirst, ThreadLead, useLeadRoom} from './ThreadLead';
+import {foldHiddenRuns, type HiddenRunFields} from '@momo/core/features/moderation/hiddenRuns';
+import {useHidden, useHiddenVerdict, useReveal} from '../moderation/hiddenContext';
+import {HideAgain} from '../moderation/HiddenRow';
+import {useShownRollup} from '../moderation/useShownRollup';
 import {BubbleFlowCell, BubbleFlowField, useBubbleFlowField} from './bubbleFlow';
 import {spreadContentHeight, spreadCovered, spreadFrame, spreadKeyOf, spreadMeasurable, useSpreadStage, type SpreadStage} from './searchSpread';
 import {phoneMainFlowMessages} from '@momo/core/features/timeline/threadHome';
@@ -569,6 +576,8 @@ function TimelineCell({
  * 객체는 `chipsFor` 를 거쳐 새 배열이 된다. 상수 하나면 그 사슬이 끊긴다.
  */
 const NO_REACTIONS: ReactionMap = {};
+const NO_CHIPS: ReactionChip[] = [];
+const NO_MESSAGES: Message[] = [];
 /** 같은 이유의 상수 (이슈 #1112). */
 const NO_PINS: PinMap = {};
 /** 남는 메아리가 없는 상태 — 매번 새 빈 배열이면 효과가 매 렌더 다시 걸린다. */
@@ -1018,9 +1027,9 @@ export interface TimelineSearchHighlight {
 }
 
 function TimelineInner({
-  messages,
+  messages: given,
   directory,
-  status,
+  status: givenStatus,
   channelId,
   channelKind,
   channelArchived,
@@ -1077,7 +1086,7 @@ function TimelineInner({
   arrivalSurface = ARRIVAL_SURFACE_CHANNEL,
   anchorSeq,
   anchorRef,
-  jumpTarget,
+  jumpTarget: givenTarget,
   searchHighlight,
   onJumpMissed,
   onJumpLanded,
@@ -1396,6 +1405,12 @@ function TimelineInner({
   /** Same seam: lets the harness put the reader mid-history before measuring. */
   listRef?: React.MutableRefObject<FlatList<TimelineStreamItem> | null>;
 }): React.JSX.Element {
+  // 신고한 글의 목록을 아직 모르는 동안(기기에 둔 것이 없을 때, 길어도 1초 — ADR-0241 D5)에는 글을 받지 않은 것으로 친다. 불러오는 모습 ·
+  // 들어온 자리 잡기 · 누른 알림으로 가기가 모두 첫 쪽을 기다릴 때와 같은 길로 돈다.
+  const notYet = useHidden().book === null;
+  const messages = notYet ? NO_MESSAGES : given;
+  const status = notYet ? 'loading' : givenStatus;
+  const jumpTarget = notYet ? undefined : givenTarget;
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -1629,6 +1644,18 @@ function TimelineInner({
   // the server's rollup predates". See `threadContext.ts` for why the second one
   // is the difference between replying and replying visibly.
   const threads = useMemo(() => buildThreadContext(messages), [messages]);
+  const shownRollup = useShownRollup(threads);
+
+  // 내가 신고한 글(ADR-0241 D5). 이어진 것은 하나로 겹치고, 펼친 것은 이 방을 떠나면 다시 가려진다. 지워진 글을 접기 **전**이다: 지워진 글도
+  // 신고했으면 이름 없이 가려져 있어야 한다. 스레드의 원글은 답글과 겹치지 않는다: 누구의 스레드인지 말하는 자리라 늘 따로 선다.
+  const verdictOf = useHiddenVerdict();
+  const reveal = useReveal(threadRootId ?? channelId ?? '');
+  const seen = useMemo(() => {
+    const fold = (part: typeof stream) =>
+      foldHiddenRuns(part, item => (item.kind === 'message' ? item.message : null), verdictOf, reveal.isOpen);
+    const lead = threadRootId === undefined ? -1 : stream.findIndex(item => item.kind === 'message' && uuidEq(item.message.id, threadRootId));
+    return [...fold(stream.slice(0, lead + 1)), ...fold(stream.slice(lead + 1))];
+  }, [stream, verdictOf, reveal, threadRootId]);
 
   // 연달아 지워진 메시지는 한 줄로 접힌다 (감사 M-1). 무엇을 접지 **않는지**와
   // 그 이유는 코어 `features/timeline/deletedFold.ts` 머리말에 있다.
@@ -1640,7 +1667,7 @@ function TimelineInner({
   const groupEndCache = useRef<GroupEndCache>(new WeakMap());
   const folds = useMemo(
     () =>
-      foldDeletedRuns(stream, item => ({
+      foldDeletedRuns(seen, item => ({
         // `showRollup` 이 거짓인 표면(스레드 패널)은 롤업을 아예 안 그리므로,
         // 그 표면에서 롤업은 접기를 막을 이유가 되지 못한다 — 없는 문은 문이
         // 아니다.
@@ -1649,7 +1676,7 @@ function TimelineInner({
           chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)
             .length > 0,
       })),
-    [stream, threads, reactions, myMemberId, showRollup],
+    [seen, threads, reactions, myMemberId, showRollup],
   );
   const folded = useMemo(() => (threadRootId === undefined ? folds : leadFirst(folds, threadRootId)), [folds, threadRootId]);
 
@@ -1722,6 +1749,8 @@ function TimelineInner({
       // 스레드의 원글은 말풍선이 아니라서 답글의 묶음 모양에 끼지 않는다(#8126).
       if (threadRootId !== undefined && uuidEq(message.id, threadRootId)) return {kind: 'system'};
       const {authorMemberId, createdAtMs, id} = message;
+      // 가린 글은 아무도 아닌 사람의 한 줄이다: 앞뒤 글의 이름 · 얼굴 · 모서리가 이어지지 않는다(쓴 사람이 같아도).
+      if (item.hidden?.open === false) return {kind, startsGroup: true, authorMemberId: '', createdAtMs};
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
         kind, startsGroup, authorMemberId, createdAtMs,
@@ -3460,7 +3489,7 @@ function TimelineInner({
 
   const replyCount = threadRootId === undefined ? 0 : messages.filter(m => !uuidEq(m.id, threadRootId) && m.state !== 'deleted').length + (pending?.length ?? 0);
   const renderItem = useCallback(
-    ({item}: {item: WithGroupEnd<FoldedTimelineItem>}) => {
+    ({item}: {item: WithGroupEnd<SeenItem>}) => {
       renderItemCalls += 1;
       if (item.kind === 'day') return <DayDivider atMs={item.atMs} nowMs={nowMs} />;
       if (item.kind === 'unread') return <UnreadDivider count={item.count} />;
@@ -3554,23 +3583,45 @@ function TimelineInner({
         }
         return row;
       };
+      const {hidden} = item;
+      // 원글은 말풍선 모양을 읽지 않는다. 아래 원래의 줄도 같다.
+      const isLead = threadRootId !== undefined && uuidEq(item.message.id, threadRootId);
+      const isLanded = landedId !== null && uuidEq(item.message.id, landedId);
+      const lead = (row: React.JSX.Element) => (
+        <ThreadLead message={item.message} hidden={hidden} directory={directory} nowMs={nowMs} replyCount={replyCount} hasChips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId).length > 0} actions={actions}>{row}</ThreadLead>
+      );
+      // 가린 글은 어떤 종류든 아래 갈래에 닿지 않는다: 허들 기록 · 추가 요청 카드 · 시스템 줄도 신고할 수 있다.
+      if (hidden?.open === false) {
+        const veiled = (
+          <MessageRow
+            message={item.message}
+            hidden={hidden}
+            reveal={reveal}
+            startsGroup
+            shape={isLead ? undefined : item.shape}
+            directory={directory}
+            chips={NO_CHIPS}
+            nowMs={nowMs}
+            landed={isLanded}
+            registerRowNode={jumpPills ? registerRowNode : undefined}
+          />
+        );
+        return anchored(item.message.seq, isLead ? lead(veiled) : veiled);
+      }
+      // 말풍선이 아닌 줄은 이름이 없어서, 펼친 뒤에 「다시 가리기」만 옆에 선다.
+      const line = (row: React.JSX.Element) =>
+        anchored(item.message.seq, hidden?.last ? <View style={styles.openedLine}><View style={styles.openedLineBody}>{row}</View><HideAgain run={hidden} reveal={reveal} /></View> : row);
       // 서버가 방에 알리는 중단 줄(#5067)은 누가 한 말이 아니다 — 말풍선이 아니라 가운데의 시스템 줄이고, 요청 칸·생각 줄·행 동작이 하나도 붙지 않는다.
       // (작성자가 멈춘 사람이라 아래 「내 요청」 예약에 걸리면 이 줄 밑에 생각 줄이 설 수 있어서, 예약 앞에서 가른다.)
       // 허들 기록 글(#2768)은 통화 중엔 카드, 끝나면 한 줄이다 — 시스템 줄과 같은 이유로 말풍선도 행 동작도 없다.
       const huddleRecord = huddleRecordOf(item.message);
       if (huddleRecord !== null) {
-        return anchored(
-          item.message.seq,
-          <HuddleRecordRow record={huddleRecord} channelId={item.message.channelId} directory={directory} />,
-        );
+        return line(<HuddleRecordRow record={huddleRecord} channelId={item.message.channelId} directory={directory} />);
       }
       // 「추가 요청」 카드(E-5a4) — 서버가 요청마다 채널에 올리는 글이다. 같은 이유로 말풍선도 행 동작도 없다.
       const seatCard = hostedSeatRequestCard(item.message);
       if (seatCard !== null) {
-        return anchored(
-          item.message.seq,
-          <SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />,
-        );
+        return line(<SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />);
       }
       if (isSystemLineMessage(item.message)) {
         const notice = parseChannelAutomationNotice(item.message);
@@ -3580,7 +3631,7 @@ function TimelineInner({
                 resolveMemberName: memberId => memberFor(directory, memberId)?.displayName,
               })
             : (item.message.body ?? '');
-        return anchored(item.message.seq, <SystemLine text={lineText} />);
+        return line(<SystemLine text={lineText} />);
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).
@@ -3591,10 +3642,11 @@ function TimelineInner({
         Date.now() - item.message.createdAtMs < 15_000) reservedRequests.current.add(requestKey);
       const thinking = requestThoughts && (requestRuns.length > 0 || requestRootId === item.message.id || reservedRequests.current.has(requestKey));
       const rowSignalState = lookupMessageSignalState(item.message, signalStates);
-      const isLead = threadRootId !== undefined && uuidEq(item.message.id, threadRootId);
       const row = (
         <MessageRow
           message={item.message}
+          hidden={hidden}
+          reveal={hidden && reveal}
           signalState={rowSignalState}
           startsGroup={isLead ? false : item.startsGroup}
           shape={isLead ? undefined : item.shape}
@@ -3608,7 +3660,7 @@ function TimelineInner({
           resolvedOriginRefs={originRefs}
           pausedRepeat={item.pausedRepeat}
           deletedRepeat={item.deletedRepeat}
-          landed={landedId !== null && uuidEq(item.message.id, landedId)}
+          landed={isLanded}
           // 찾은 말이 든 결과의 행에만 건넨다(#5384 · #8126) — 선택을 옮길 때 다시 그려지는 것은 앞 행과 새 행 둘뿐이다.
           searchMatch={searchHighlight != null && searchHighlight.query !== '' && searchHighlight.shows(item.message) ? searchHighlight.query : undefined}
           searchCurrent={searchHighlight != null && searchHighlight.currentId !== null && uuidEq(item.message.id, searchHighlight.currentId) ? true : undefined}
@@ -3621,11 +3673,14 @@ function TimelineInner({
           // 롤업으로 되돌아간다 — 끄려는 자리에서 정확히 반대가 된다.
           rollup={
             showRollup
-              ? rollupFor(
+              ? shownRollup(
                   item.message,
-                  threads,
-                  myMemberId,
-                  viewingThreadId != null && uuidEq(item.message.id, viewingThreadId),
+                  rollupFor(
+                    item.message,
+                    threads,
+                    myMemberId,
+                    viewingThreadId != null && uuidEq(item.message.id, viewingThreadId),
+                  ),
                 )
               : null
           }
@@ -3665,14 +3720,12 @@ function TimelineInner({
           standby={isStandbyItem(item) ? true : undefined}
         />
       );
-      return anchored(
-        item.message.seq,
-        isLead ? (
-          <ThreadLead message={item.message} directory={directory} nowMs={nowMs} replyCount={replyCount} hasChips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId).length > 0} actions={actions}>{row}</ThreadLead>
-        ) : row,
-      );
+      return anchored(item.message.seq, isLead ? lead(row) : row);
     },
     [
+      reveal,
+      shownRollup,
+      styles,
       directory,
       formatMessage,
       serverOffsetMs,
@@ -4472,6 +4525,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   headerLabel: {fontSize: font.meta, color: color.textFaint},
   footer: {height: space.sm},
+  openedLine: {flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingRight: SAFE_GUTTER},
+  openedLineBody: {flex: 1, minWidth: 0},
   /** 필이 떠 있을 틀. 목록과 같은 자리·같은 크기다. */
   pillFrame: {flex: 1},
   /** 진입 베일이 서 있는 동안 목록을 덮는 불러오는 화면(#5403). 목록과 같은 자리·같은 크기이고, 손을 받는다: 보이지 않는 목록의 행이 눌리지 않게 한다. */

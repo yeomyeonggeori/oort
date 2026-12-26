@@ -43,6 +43,8 @@ import { followingKnown, resolveFollowing } from "./threadFollowStore";
 import { isChannelViewed } from "./viewedChannel";
 import { isThreadViewed } from "./viewedThread";
 import { isAgentSessionViewed } from "./viewedAgentSession";
+import { hiddenVerdict } from "@momo/core/features/moderation/hidden";
+import { useHidden } from "@/features/moderation/hiddenContext";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -88,6 +90,10 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // the phone push is stopped by the server for the same rule, so this device
 // reads the server's answer (`useServerPause`) instead of deciding alone.
 // =============================================================================
+
+type HeldEvent = [event: MessageNewEvent, answered: boolean, signalled: boolean];
+/** 목록을 모르는 동안 세워 두는 배너의 상한. 오래 못 읽었으면 가장 최근 것만 이어서 띄운다. */
+const HELD_MAX = 20;
 
 /** 옛 어림: 알림 하나의 재료를 무장 상태(`armOpen`)에 보탠다. 이벤트 시점 무장과 일반 배너 무장이 같은 규칙을 쓴다. */
 function applyArm(
@@ -207,11 +213,20 @@ export function DesktopNotifications() {
     []
   );
 
+  // 신고한 글의 목록을 한 번도 못 읽은 기기는 답을 받은 다음에 배너를 그린다(ADR-0241 D5). 그동안 온 글은 세워 두었다가 이어서 판정한다.
+  const { book } = useHidden();
+  const bookRef = useRef(book);
+  bookRef.current = book;
+  const heldRef = useRef<HeldEvent[]>([]);
+
   const handle = useCallback(function handleEvent(
     event: MessageNewEvent,
     answered = false,
     signalled = false
   ): void {
+    const verdict = hiddenVerdict(bookRef.current, { messageId: event.payload.id });
+    if (verdict === "unknown") heldRef.current = [...heldRef.current, [event, answered, signalled] satisfies HeldEvent].slice(-HELD_MAX);
+    if (verdict !== null) return;
     const current = contextRef.current;
     // 읽기 하한 아래 seq 는 알리지 않는다(ADR-0177 증보 2026-11-14 D18·D22, #5825). 하한 위의 새 글은 평소처럼 알린다(D19).
     if (belowFloor(event.payload.channel_id, event.payload.seq)) return;
@@ -356,6 +371,11 @@ export function DesktopNotifications() {
       ...(work ? {} : { arm }),
     });
   }, [belowFloor, roomMuted, roomOnScreen, windowInFront]);
+  useEffect(() => {
+    if (book === null) return;
+    for (const held of heldRef.current.splice(0)) handle(...held);
+  }, [book, handle]);
+  useEffect(() => () => void heldRef.current.splice(0), [workspaceId]);
 
   // ---- the rail -----------------------------------------------------------
 

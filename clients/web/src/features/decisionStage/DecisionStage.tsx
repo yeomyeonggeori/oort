@@ -26,6 +26,8 @@ import {
 import { useDecisionStageDrag } from "./useDecisionStageDrag";
 import "./DecisionStage.css";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
+import { useMaskCard } from "@/features/moderation/maskCard";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /** 셸 한 곳에 둬요. 카드·칩은 openDecisionStage만 부르면 돼요. */
@@ -41,13 +43,20 @@ export function DecisionStageHost() {
 }
 
 /** Web and Tauri use the same Radix focus trap and S1 hero lifecycle. */
-export function DecisionStage({ request, open, onClose }: {
+export function DecisionStage({ request: received, open, onClose }: {
   request: DecisionStageRequest;
   open: boolean;
   onClose: () => void;
 }) {
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
+  // 신고한 카드 글은 무대에 올리지 않고(대화에서 펼친 다음 정한다), 신고한 글을 가리키는 카드는 그 말을 비운다(ADR-0241 D5).
+  const verdictOf = useHiddenVerdict();
+  const maskCard = useMaskCard();
+  const request = useMemo(() => ({
+    ...received,
+    cards: received.cards.filter((entry) => verdictOf(entry.id) === null).map((entry) => ({ ...entry, card: maskCard(entry.card) })),
+  }), [received, verdictOf, maskCard]);
   const offline = useOffline();
   const [nowMs, setNowMs] = useState(Date.now);
   const [selection, setSelection] = useState(() => createDecisionStage(

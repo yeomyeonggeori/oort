@@ -26,6 +26,7 @@ import {
   jumpNoticeSpeech,
 } from '../src/features/conversation/jumpNotice';
 import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
+import {forgetHidden} from '../src/features/moderation/hiddenStore';
 import {PUSH_ACTION} from '../src/push/contract';
 import {
   planNotificationLanding,
@@ -322,6 +323,10 @@ interface FetchOptions {
    * 그 길을 재는 시험만 이 응답자를 든다. 결정이 나가면 그 뒤의 대기 원장 읽기는 비어서 온다.
    */
   decisionResponder?: (approvalId: string) => Response | Promise<Response>;
+  /** 내가 관리자이고 처리함에 열려 있는 신고의 수(ADR-0241). 없으면 신고를 모르는 옛 서버다. */
+  openReports?: number;
+  /** 내가 신고한 글(ADR-0241 D5). 없으면 신고가 없는 옛 서버(404)다. */
+  reported?: readonly string[];
 }
 
 type FetchInit = {method?: string; body?: unknown};
@@ -417,7 +422,16 @@ function installFetch(options: FetchOptions = {}): jest.Mock {
       const list = lists ? lists[Math.min(call, lists.length - 1)] : CHANNELS;
       return jsonResponse(200, {channels: list});
     }
-    if (url.includes('/roster')) return jsonResponse(200, {members: ROSTER});
+    if (url.includes('/moderation/')) {
+      if (options.reported !== undefined && url.includes('/reports/mine')) {
+        return jsonResponse(200, {reports: options.reported.map(id => ({target: {kind: 'message', id}, reportedAtMs: 1, state: 'received'}))});
+      }
+      if (options.openReports === undefined || !url.includes('/cases')) return jsonResponse(404, {});
+      return jsonResponse(200, {openCount: options.openReports, cases: []});
+    }
+    if (url.includes('/roster')) {
+      return jsonResponse(200, {members: options.openReports === undefined ? ROSTER : ROSTER.map(one => ({...one, role: one.displayName === '한지후' ? 'admin' : 'member'}))});
+    }
     if (url.includes('/messages')) {
       const channelId = channelOf(url);
       const all = serverRows(url);
@@ -1101,6 +1115,41 @@ describe('갈 수 없으면 한 문장 — 조용히 무시하지 않는다 (#25
       ([url]) => String(url).includes('/channels') && !String(url).includes('/messages'),
     ).length;
     expect(channelReadsAfter).toBe(channelReadsBefore);
+  });
+
+  it('신고 알림도 대화가 없는 알림이다: 채널을 찾지 않고 인박스의 「신고」를 연다. 다른 칩을 보던 중이어도 같다 (ADR-0241 D7)', async () => {
+    const fetchMock = installFetch({openReports: 2});
+    renderShell();
+    await waitForSidebar();
+    const NIL = '00000000-0000-0000-0000-000000000000';
+    const tap = () => tapWhileRunning(apnsPayload({channelId: NIL, messageId: NIL, threadId: NIL, category: 'momo.system', reason: 'moderation_report'}));
+    const selected = () => screen.getByTestId('inbox-tab-reports').props.accessibilityState.selected;
+    const lists = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('list=open')).length;
+
+    await tap();
+    await waitFor(() => expect(selected()).toBe(true), SETTLE);
+    expect(screen.getByTestId('reports-desk')).toBeTruthy();
+    expect(screen.queryByTestId('notification-tap-notice')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('inbox-tab-all'));
+    await waitFor(() => expect(selected()).toBe(false), SETTLE);
+    const before = lists();
+    await tap();
+    await waitFor(() => expect(selected()).toBe(true), SETTLE);
+    // 알림은 새 신고가 왔다는 말이다: 목록도 다시 읽는다.
+    await waitFor(() => expect(lists()).toBeGreaterThan(before), SETTLE);
+  });
+
+  it('신고한 글의 알림을 눌러 그 방에 가도 그 글은 가려져 있다. 셸이 가리기를 세운다 (ADR-0241 D5)', async () => {
+    installFetch({reported: [PLAIN]});
+    renderShell();
+    await waitForSidebar();
+
+    await tapWhileRunning(apnsPayload({messageId: PLAIN}));
+    await waitFor(() => expect(screen.getByTestId('hidden-message')).toBeTruthy(), SETTLE);
+    expect(screen.queryAllByText('배포 끝났습니다', EVEN_HIDDEN)).toEqual([]);
+    // 기기에 둔 목록이 다음 시험의 첫 그림을 가리지 않게.
+    forgetHidden();
   });
 
   it('허들 시작 알림을 누르면 해당 채널만 열고 자동으로 참가하지 않는다 (ADR-0206 증보 6 HN4·#2767)', async () => {

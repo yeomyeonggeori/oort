@@ -1705,6 +1705,7 @@
   "settings.thisMac.errorOtherAccount": "이 맥을 등록한 계정에서만 바꿀 수 있어요.",
   "settings.thisMac.errorNotRegistered": "이 맥이 아직 작업 호스트로 등록되지 않았어요.",
   "settings.navD.sectionSecurity": "보안",
+  "settings.navD.sectionMyReports": "내가 한 신고",
   "settings.security.openFromAiHub": "금고 열기",
   "settings.security.lastChecked": "마지막 확인 {time}",
   "settings.security.loadFailed": "보안 상태를 불러오지 못했어요.",

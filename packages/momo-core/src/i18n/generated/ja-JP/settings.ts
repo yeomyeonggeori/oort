@@ -5368,6 +5368,12 @@ export const catalog: MessageCatalog = {
       "value": "メンバーと招待"
     }
   ],
+  "settings.navD.sectionMyReports": [
+    {
+      "type": 0,
+      "value": "自分の報告"
+    }
+  ],
   "settings.navD.sectionNotifications": [
     {
       "type": 0,

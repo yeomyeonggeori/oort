@@ -52,7 +52,8 @@ import {
 } from './channelMediaModel';
 import {createFreshSaveDownloader, forgetChannelAttachmentContent} from './content';
 import {useGridStage} from './heroSource';
-import {MediaGridTile, MediaSkeletonGrid} from './MediaGridTile';
+import {useShownMedia} from '../moderation/useShownMedia';
+import {HiddenMediaTile, MediaGridTile, MediaSkeletonGrid} from './MediaGridTile';
 import {createBatchSave, type BatchSaveJob, type BatchSaveResult, type SavePorts} from './saveAttachment';
 import {nativeSavePorts} from './saveNative';
 import {useChannelMediaFeed} from './useChannelMedia';
@@ -154,6 +155,8 @@ function ChannelMediaBody({
     channelId,
     online: isOnline,
   });
+
+  const {hides, shown, shownTotal} = useShownMedia(feed);
 
   // 404 · 405 · 501로 표면 열쇠가 접히면 페이지를 닫아 두 문이 함께 사라진 상태와 맞춘다.
   useEffect(() => {
@@ -271,24 +274,24 @@ function ChannelMediaBody({
     }));
     void (retry ? job.retryFailed() : job.save()).then(r => settleBatch(gen, r));
   }, [readable, selection.items, savePorts, workspaceId, channelId, batch, settleBatch]);
-  const handleTilePress = useCallback((entry: ChannelMediaItem, flatIndex: number) => {
+  const handleTilePress = useCallback((entry: ChannelMediaItem) => {
     if (accessRevoked || feed.surfaceDisabled || feed.status === 'error') return;
-    if (!selection.active) { if (batch.phase !== 'idle') setBatch({phase: 'idle'}); openViewer(flatIndex, entry.attachment.id, classifyChannelMediaTile(entry.attachment) === 'image'); return; }
+    if (!selection.active) { if (batch.phase !== 'idle') setBatch({phase: 'idle'}); openViewer(shown.indexOf(entry), entry.attachment.id, classifyChannelMediaTile(entry.attachment) === 'image'); return; }
     if (!readable || savingRef.current) return;
     const res = toggleChannelMediaItem(selection, scope, rows, entry.attachment.id); setSelection(res.state);
     if (res.rejected === 'count-limit' || res.rejected === 'bytes-limit') {
       setLimitNotice(res.rejected);
       AccessibilityInfo.announceForAccessibility(res.rejected === 'count-limit' ? formatMessage('attachments.mediaList.limitCount', {max: CHANNEL_MEDIA_SELECTION_MAX_COUNT}) : formatMessage('attachments.mediaList.limitBytes'));
     } else { setLimitNotice(null); if (batch.phase !== 'idle') { jobRef.current = null; setBatch({phase: 'idle'}); } }
-  }, [accessRevoked, feed.surfaceDisabled, feed.status, readable, selection, scope, rows, batch.phase, formatMessage, openViewer]);
+  }, [accessRevoked, feed.surfaceDisabled, feed.status, readable, selection, scope, rows, batch.phase, formatMessage, openViewer, shown]);
 
   const viewerImages = useMemo(
-    () => feed.items.map(entry => entry.attachment),
-    [feed.items],
+    () => shown.map(entry => entry.attachment),
+    [shown],
   );
   const viewerMeta = useMemo<AttachmentViewerItemMeta[]>(() => {
     const fallback = formatMessage(missingMemberLabelKey(directory));
-    return feed.items.map(entry => ({
+    return shown.map(entry => ({
       senderName: memberNameParts(
         directory,
         entry.message.authorMemberId,
@@ -296,7 +299,7 @@ function ChannelMediaBody({
       ).name,
       sentAtMs: entry.message.createdAtMs,
     }));
-  }, [feed.items, directory, formatMessage]);
+  }, [shown, directory, formatMessage]);
 
   const headerCount = formatChannelMediaTotal(
     formatMessage,
@@ -317,7 +320,7 @@ function ChannelMediaBody({
           : initialVisibleKeys.has(row.key);
       return (
         <View style={styles.gridRow} testID={`channel-media-row-${row.dayKey}-${row.rowIndex}`}>
-          {row.items.map((entry, colIndex) => (
+          {row.items.map(entry => hides(entry) ? <HiddenMediaTile key={entry.attachment.id} size={cellSize} /> : (
             <MediaGridTile
               key={entry.attachment.id}
               workspaceId={workspaceId}
@@ -327,7 +330,7 @@ function ChannelMediaBody({
               visible={visible}
               selectionOrder={selection.active ? channelMediaSelectionOrderOf(selection, entry.attachment.id) : undefined}
               selectionLocked={batch.phase === 'saving'}
-              onPress={() => handleTilePress(entry, row.startIndex + colIndex)}
+              onPress={() => handleTilePress(entry)}
               registerSource={register}
             />
           ))}
@@ -341,7 +344,7 @@ function ChannelMediaBody({
       workspaceId,
       channelId,
       cellSize,
-      selection, batch.phase, handleTilePress, register,
+      selection, batch.phase, handleTilePress, register, hides,
     ],
   );
 
@@ -504,7 +507,7 @@ function ChannelMediaBody({
           measureSource={measureSource}
           itemMeta={viewerMeta}
           positionFormat="fraction"
-          totalCount={feed.total ?? viewerImages.length}
+          totalCount={shownTotal}
           totalCapped={feed.totalCapped}
           lazy
           onClose={closeViewer}

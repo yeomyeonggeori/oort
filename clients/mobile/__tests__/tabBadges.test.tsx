@@ -199,12 +199,15 @@ interface Fixture {
   unread: number;
   latest: number;
   approvals: ReturnType<typeof wireApproval>[];
+  /** 처리함에 열려 있는 신고(ADR-0241). 있으면 나는 관리자다. */
+  reports?: number;
 }
 
 function installFetch(fixture: Fixture): jest.Mock {
   const roster = [
     {
       id: SELF_ID, workspaceId: WS, kind: 'human', status: 'active', displayName: '한지후',
+      ...(fixture.reports === undefined ? {} : {role: 'admin'}),
       handle: 'jihu', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0,
     },
     {
@@ -213,6 +216,9 @@ function installFetch(fixture: Fixture): jest.Mock {
     },
   ];
   const mock = jest.fn(async (url: string) => {
+    if (url.includes('/moderation/')) {
+      return fixture.reports === undefined || !url.includes('/cases') ? jsonResponse(404, {}) : jsonResponse(200, {openCount: fixture.reports, cases: []});
+    }
     if (url.includes('/work-sessions')) return jsonResponse(200, {workSessions: []});
     if (url.includes('/work-hosts')) return jsonResponse(200, {workHosts: []});
     if (url.includes('/channels') && !url.includes('/messages')) {
@@ -311,6 +317,13 @@ describe('셸의 탭 배지 (#3342)', () => {
       'accessibilityLabel',
       '인박스, 나에게 필요한 일 5개',
     );
+  });
+
+  it('관리자에게는 처리함에 열려 있는 신고도 더해진다 (ADR-0241 D11)', async () => {
+    installFetch({mentions: 1, unread: 1, latest: 11, approvals: [wireApproval(APPROVAL_A)], reports: 2});
+    renderShell();
+    await waitFor(() => expect(screen.getByTestId('tab-dot-inbox')).toHaveTextContent('4'), SETTLE);
+    expect(screen.getByTestId('tab-inbox')).toHaveProp('accessibilityLabel', '인박스, 나에게 필요한 일 4개');
   });
 
   it('알약은 인박스 필터 칩 두 수의 합이다 — 같은 합의 두 몫', async () => {

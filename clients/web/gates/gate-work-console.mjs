@@ -609,6 +609,7 @@ async function installRoutes(context, state) {
     if (path.includes("/messages/") && path.endsWith("/replies")) {
       return json(route, { messages: [] });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

@@ -194,7 +194,7 @@ async function installMocks(context) {
       return json(route, { huddle: null });
     }
     return json(route, {
-      channels: [], members: [], read_states: [], invites: [], approvals: [], runs: [],
+      channels: [], members: [], read_states: [], invites: [], approvals: [], runs: [], reports: [],
     });
   });
 }

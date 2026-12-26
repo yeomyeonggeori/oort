@@ -127,6 +127,7 @@ import {
   resolveApprovalCard,
   rationaleTag,
 } from "@momo/core/features/timeline/agentInitiative";
+import { useMaskCard } from "@/features/moderation/maskCard";
 import { MessagePreviewLink } from "./MessagePreviewLink";
 import {
   rememberSettledApproval,
@@ -731,7 +732,7 @@ function ApprovalBody({
     >
       {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누가 제안했는지를 결정
           **전에** 말한다. 이름은 디렉터리가 먼저고, 없으면 서버가 박은 이름이다. */}
-      {card.proposedVia && (
+      {card.proposedVia && !card.proposedVia.hidden && (
         <LabeledRow label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)} testId="approval-team-ai">
           {teamAiProposalLine(
             formatMessage,
@@ -1532,7 +1533,7 @@ export function CardFrame({
 }
 
 export function AgentCard({
-  card,
+  card: received,
   expressionProps,
   directory,
   viewerMemberId,
@@ -1551,6 +1552,7 @@ export function AgentCard({
   onOpenStage?: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const card = useMaskCard()(received);
   if (card.kind === "approval") {
     if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} run={expressionRunOf(expressionProps)} directory={directory} />;
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.

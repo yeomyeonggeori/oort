@@ -1112,6 +1112,7 @@
   "settings.thisMac.errorOtherAccount": "Seul le compte qui a enregistré ce Mac peut modifier cela.",
   "settings.thisMac.errorNotRegistered": "Ce Mac n'est pas encore enregistré comme hôte de travail.",
   "settings.navD.sectionSecurity": "Sécurité",
+  "settings.navD.sectionMyReports": "Mes signalements",
   "settings.security.openFromAiHub": "Ouvrir le coffre",
   "settings.security.lastChecked": "Dernière vérification {time}",
   "settings.security.loadFailed": "Impossible de charger l'état de sécurité.",

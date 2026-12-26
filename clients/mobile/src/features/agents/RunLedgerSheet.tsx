@@ -46,6 +46,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {RunLedgerLiveActivitySection} from '../../liveActivity/LiveActivityControls';
 import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
+import {useHiddenText} from '../moderation/useHiddenText';
 import {useRunRow} from './agentRunProgressStore';
 import {
   RUN_LEDGER_POLL_MS,
@@ -184,7 +185,8 @@ export function SheetBody({
   const name = agentLabel(
     memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)),
   );
-  const summary = progress.triggerSummary?.trim();
+  // 부른 글이 가린 글이면 그 말 대신 「가린 글」이다(ADR-0241 D5). 상태와 시간은 그대로다.
+  const summary = useHiddenText()(progress.triggerMessageId, progress.triggerSummary?.trim());
   const empty = runEmptyState(progress);
 
   return (

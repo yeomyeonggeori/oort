@@ -666,6 +666,7 @@ async function installRoutes(context, state) {
       return json(route, { messages: [handoffMessage] });
     }
     if (path.includes("/workstreams")) return json(route, { workstreams: [] });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

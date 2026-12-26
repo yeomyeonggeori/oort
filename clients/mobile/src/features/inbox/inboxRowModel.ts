@@ -31,6 +31,7 @@ import {
   type FeedPreviewOutcome,
 } from '../../design/feedRowParts';
 import type {FeedBadgeKind} from '../../design/icons/feedRowIcons';
+import {NO_WORDS} from '../moderation/maskInbox';
 
 type FormatMessage = LocaleService['formatMessage'];
 
@@ -47,6 +48,9 @@ export interface FeedRowPresentation {
   chevron: boolean;
   accessibilityLabel: string;
 }
+
+/** 신고한 글의 줄은 얼굴 자리에 깃발이 선다(ADR-0241 D5). 이름과 말은 `maskInbox`가 이미 비웠다. */
+export const HIDDEN_LEAD: FeedLeadSpec = {kind: 'tile', icon: 'hidden', tone: 'neutral'};
 
 function firstInitial(text: string): string {
   const trimmed = text.trim();
@@ -89,6 +93,8 @@ export function mailboxRowView(input: {
   selfMemberId: string;
 }): FeedRowPresentation {
   const {entry, formatMessage, directory, channel, selfMemberId} = input;
+  // 가린 DM 줄은 제목에 사람 이름이 서지 않는다. 어느 대화인지는 다른 줄처럼 출처가 말한다(웹과 같다).
+  const dm = entry.kind === 'dm' && !entry.hidden;
   const isServerPath = entry.itemId !== undefined;
   const isMine =
     entry.actorMemberId !== undefined && uuidEq(entry.actorMemberId, selfMemberId);
@@ -99,7 +105,7 @@ export function mailboxRowView(input: {
       : [];
 
   let title: string;
-  if (entry.kind === 'dm') {
+  if (dm) {
     title =
       groupDm && dmNames.length > 1
         ? formatDmGroupTitle(dmNames, formatMessage)
@@ -109,7 +115,7 @@ export function mailboxRowView(input: {
   }
 
   let source: string;
-  if (entry.kind === 'dm') {
+  if (dm) {
     source = feedChannelSource({
       channel: {kind: 'dm'},
       formatMessage,
@@ -140,7 +146,7 @@ export function mailboxRowView(input: {
   }
 
   let preview = entry.preview;
-  if (entry.kind === 'dm') {
+  if (dm) {
     if (isMine) {
       // 구 서버 후퇴 경로(`dmEntry`)는 이미 `previewMine`을 붙였고, 서버 경로는 원문만 싣는다.
       preview = isServerPath
@@ -155,7 +161,9 @@ export function mailboxRowView(input: {
   }
 
   let lead: FeedLeadSpec;
-  if (entry.kind === 'task') {
+  if (entry.hidden) {
+    lead = HIDDEN_LEAD;
+  } else if (entry.kind === 'task') {
     if (entry.task !== undefined && approvalOpensOnCard(entry.task)) {
       lead = {kind: 'tile', icon: 'expression', tone: 'neutral'};
     } else {
@@ -208,7 +216,7 @@ export function mailboxRowView(input: {
           : undefined;
 
   const dmPeerMember =
-    entry.kind === 'dm' && !groupDm && channel
+    dm && !groupDm && channel
       ? dmPeer(channel, directory, selfMemberId)
       : null;
   const rowIsAgent =
@@ -366,6 +374,7 @@ export function feedItemRowView(input: {
     lead = expressionSet
       ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
       : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
+    if (item.hidden) lead = HIDDEN_LEAD;
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
     if (!item.pending) {
       const decision = approvalDecisionLabel(item, formatMessage);
@@ -374,7 +383,7 @@ export function feedItemRowView(input: {
       // 한 줄 줄임표에서도 결과를 바로 읽을 수 있게 한다(#7512).
       preview = [decision, execution, basePreview].filter(Boolean).join(' · ');
     } else {
-      preview = item.outcome ? `${basePreview} → ${item.outcome}` : basePreview;
+      preview = item.outcome ? [basePreview, item.outcome].filter(Boolean).join(' → ') : basePreview;
     }
   } else if (item.kind === 'run') {
     source = formatMessage('inbox.row.sourceAgent', {
@@ -396,8 +405,9 @@ export function feedItemRowView(input: {
     }
   } else {
     source = feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage});
-    lead =
-      item.actorMemberId !== undefined
+    lead = item.hidden
+      ? HIDDEN_LEAD
+      : item.actorMemberId !== undefined
         ? {kind: 'member', directory, memberId: item.actorMemberId}
         : {kind: 'fallback', isAgent: item.actorIsAgent, initial: firstInitial(title)};
     badge = 'mention';
@@ -439,14 +449,14 @@ export function feedItemRowView(input: {
             item.reason,
           ];
   const accessibilityLabel = spokenParts
-    .filter((part): part is string => part !== null && part.trim() !== '')
+    .flatMap(part => part?.trim() || [])
     .join('. ');
 
   return {
     title,
     source,
     time: item.timeLabel,
-    preview,
+    preview: preview || NO_WORDS,
     previewOutcome,
     previewLines: 1,
     lead,

@@ -35,6 +35,8 @@ import {
   proposalEvidenceA11y,
   proposalEvidenceLine,
 } from './copy';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 import {
   proposalErrorOutcome,
   proposalView,
@@ -342,8 +344,12 @@ function EvidenceRow({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const text = useProposalEvidenceText(workspaceId, channelId, row);
-  const source =
-    text.isPending
+  // 신고한 글이 근거면 쓴 사람도 말도 없다(ADR-0241 D5). 누르면 그 글로 가고, 거기서 펼친다.
+  const veil = useFormatMessage()('moderation.hidden.text');
+  const hidden = useHiddenVerdict()(row.messageId) !== null;
+  const source = hidden
+    ? veil
+    : text.isPending
       ? PROPOSAL_EVIDENCE_LOADING
       : text.data == null
       ? PROPOSAL_EVIDENCE_UNREADABLE
@@ -351,12 +357,12 @@ function EvidenceRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={proposalEvidenceA11y(author, row.seq)}
+      accessibilityLabel={hidden ? veil : proposalEvidenceA11y(author, row.seq)}
       disabled={onOpen === undefined}
       onPress={() => onOpen?.({messageId: row.messageId, channelId, seq: row.seq})}
       style={({pressed}) => [styles.evidenceRow, pressed && styles.pressed]}
       testID={`memory-proposal-evidence-${row.seq}`}>
-      <Text style={styles.evidenceAuthor}>{proposalEvidenceLine(author, row.seq)}</Text>
+      {hidden ? null : <Text style={styles.evidenceAuthor}>{proposalEvidenceLine(author, row.seq)}</Text>}
       <Sentence numberOfLines={2} style={styles.evidenceText}>
         {source}
       </Sentence>

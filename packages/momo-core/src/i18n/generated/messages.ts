@@ -29,6 +29,7 @@ import { argumentSpecs as memoryArgumentSpecs, messageKeys as memoryMessageKeys,
 import { argumentSpecs as memoryGrantsArgumentSpecs, messageKeys as memoryGrantsMessageKeys, type MessageArgs as MemoryGrantsMessageArgs } from "./messages/memoryGrants";
 import { argumentSpecs as memoryGrantsAdminArgumentSpecs, messageKeys as memoryGrantsAdminMessageKeys, type MessageArgs as MemoryGrantsAdminMessageArgs } from "./messages/memoryGrantsAdmin";
 import { argumentSpecs as mobileArgumentSpecs, messageKeys as mobileMessageKeys, type MessageArgs as MobileMessageArgs } from "./messages/mobile";
+import { argumentSpecs as moderationArgumentSpecs, messageKeys as moderationMessageKeys, type MessageArgs as ModerationMessageArgs } from "./messages/moderation";
 import { argumentSpecs as myToolsArgumentSpecs, messageKeys as myToolsMessageKeys, type MessageArgs as MyToolsMessageArgs } from "./messages/myTools";
 import { argumentSpecs as notificationsArgumentSpecs, messageKeys as notificationsMessageKeys, type MessageArgs as NotificationsMessageArgs } from "./messages/notifications";
 import { argumentSpecs as onboardingArgumentSpecs, messageKeys as onboardingMessageKeys, type MessageArgs as OnboardingMessageArgs } from "./messages/onboarding";
@@ -81,6 +82,7 @@ export interface MessageArgs
     MemoryGrantsMessageArgs,
     MemoryGrantsAdminMessageArgs,
     MobileMessageArgs,
+    ModerationMessageArgs,
     MyToolsMessageArgs,
     NotificationsMessageArgs,
     OnboardingMessageArgs,
@@ -136,6 +138,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...memoryGrantsMessageKeys,
   ...memoryGrantsAdminMessageKeys,
   ...mobileMessageKeys,
+  ...moderationMessageKeys,
   ...myToolsMessageKeys,
   ...notificationsMessageKeys,
   ...onboardingMessageKeys,
@@ -189,6 +192,7 @@ export const argumentSpecs = {
   ...memoryGrantsArgumentSpecs,
   ...memoryGrantsAdminArgumentSpecs,
   ...mobileArgumentSpecs,
+  ...moderationArgumentSpecs,
   ...myToolsArgumentSpecs,
   ...notificationsArgumentSpecs,
   ...onboardingArgumentSpecs,

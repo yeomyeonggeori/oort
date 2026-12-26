@@ -435,9 +435,9 @@ function watchForRow(
   };
 }
 
-/** Jump to a message by its channel-ordered seq (인박스 · 활동). */
+/** Jump to a message by its channel-ordered seq (인박스 · 활동). 가린 글이 겹쳐 있으면 그 글을 대신해 서 있는 줄이다(`moderation/HiddenRow`). */
 export function watchForMessage(seq: number, options: WatchOptions = {}): () => void {
-  return watchForRow(messageSelector(seq), options);
+  return watchForRow([messageSelector(seq), `[data-testid="timeline-message"][data-hidden-seqs~="${seq}"]`], options);
 }
 
 /**

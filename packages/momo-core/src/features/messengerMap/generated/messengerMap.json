@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "31dbe5c963b583106e5daa511fffe66256c2c32473ea224d0b34108ad174c04a",
+  "revision": "c4addaa98b8d66cb27f402f319593da5c363fbdef4c3cef7d87173fd658df3ac",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "31dbe5c963b583106e5daa511fffe66256c2c32473ea224d0b34108ad174c04a",
+    "revision": "c4addaa98b8d66cb27f402f319593da5c363fbdef4c3cef7d87173fd658df3ac",
     "categories": [
       {
         "category": "commands",
@@ -77,12 +77,12 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 34
+        "count": 35
       }
     ]
   },
   "index": {
-    "revision": "31dbe5c963b583106e5daa511fffe66256c2c32473ea224d0b34108ad174c04a",
+    "revision": "c4addaa98b8d66cb27f402f319593da5c363fbdef4c3cef7d87173fd658df3ac",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1502,6 +1502,22 @@
           "screens",
           "기억 열기",
           "워크스페이스"
+        ]
+      },
+      {
+        "path": "screens/settings/myReports",
+        "category": "screens",
+        "title": "내가 한 신고",
+        "summary": "내 계정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=myReports",
+          "account",
+          "myReports",
+          "screens",
+          "개인",
+          "내가 한 신고"
         ]
       },
       {
@@ -4634,6 +4650,40 @@
       }
     },
     {
+      "path": "screens/settings/myReports",
+      "category": "screens",
+      "id": "myReports",
+      "title": "내가 한 신고",
+      "summary": "내 계정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:myReports"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionMyReports"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=myReports",
+        "group": "개인",
+        "scope": "account",
+        "scopeLabel": "내 계정",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
       "path": "screens/settings/notifications",
       "category": "screens",
       "id": "notifications",
@@ -5904,6 +5954,13 @@
       "reason": "value_registry_not_in_adr_0230",
       "expectedSource": "settings/members",
       "relatedPath": "screens/settings/members"
+    },
+    {
+      "id": "settings.section.myReports",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/myReports",
+      "relatedPath": "screens/settings/myReports"
     },
     {
       "id": "settings.section.profile",

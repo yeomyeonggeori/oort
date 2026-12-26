@@ -10,7 +10,7 @@ import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberDi
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
-import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
+import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { ShellNavProvider, useIsMobileShell } from "@/app/shellNav";
 import { Sidebar } from "@/features/sidebar/Sidebar";
 import { ThreadPanel } from "@/features/timeline/ThreadPanel";

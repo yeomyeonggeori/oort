@@ -1,0 +1,180 @@
+/* 처리함 (ADR-0241 D7 · D11, 시안 「신고와 차단」 물음 4의 A) ----------------------------------------------------------------------------------------
+ *
+ * 단위 px: 칸 폭 480 · 위 18 · 옆 16 · 아래 24 · 카드 사이 14 · 카드 안 16 · 속 사이 12 · 신고된 글은 말풍선 그대로 10 × 14에 모서리 18(제 쪽 아래만 5)
+ * · 신고된 사람 10 × 12 ~ 18. 글자는 글자 크기 설정(`--type-rem`)을 따른다. */
+.desk {
+  max-inline-size: 480px;
+  margin-inline: auto;
+  padding: 18px 16px 24px;
+}
+/* 빠지는 카드는 제 키를 접고 간다. 밀려 올라오는 아래 카드가 튀지 않는다. */
+.desk-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  padding-block-end: 14px;
+  transition:
+    grid-template-rows var(--motion-standard) var(--motion-ease-standard),
+    padding-block-end var(--motion-standard) var(--motion-ease-standard),
+    opacity var(--motion-standard) var(--motion-ease-standard);
+}
+.desk-slot[data-leaving] {
+  grid-template-rows: 0fr;
+  padding-block-end: 0;
+  opacity: 0;
+}
+.desk-fold {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.desk-slot[data-leaving] > .desk-fold {
+  overflow: hidden;
+}
+.desk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.desk-card[aria-busy="true"] {
+  min-block-size: 236px;
+}
+.desk-card > * {
+  transition: opacity var(--motion-standard) var(--motion-ease-standard);
+}
+.desk-card[data-over] > :not(.desk-over) {
+  opacity: 0.42;
+}
+.desk-small {
+  font-size: var(--text-code);
+  line-height: calc(var(--type-rem) * 1.125);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.desk-said {
+  align-self: flex-start;
+  max-inline-size: 100%;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border-end-start-radius: 5px;
+  background-color: var(--bubble-other);
+  overflow-wrap: anywhere;
+}
+.desk-subject {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 10px;
+  max-inline-size: 100%;
+  padding: 10px 18px 10px 12px;
+  border-radius: 18px;
+  background-color: var(--bubble-other);
+}
+.desk-picture {
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  object-fit: cover;
+}
+.desk-picture[data-kind="expression"] {
+  inline-size: 72px;
+  block-size: 72px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.desk-image {
+  max-inline-size: 100%;
+  max-block-size: 320px;
+  border-radius: 10px;
+}
+.desk-file {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.desk-why {
+  max-inline-size: 50%;
+}
+.desk-pencil {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-block-start: 2px;
+}
+.desk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.desk-more {
+  margin-inline-end: auto;
+}
+.desk-line {
+  flex: 1 1 60%;
+}
+.desk-ask {
+  font-size: var(--text-code);
+  font-weight: 600;
+  line-height: calc(var(--type-rem) * 1.125);
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+.desk-also {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 28px;
+}
+.desk-done {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-block-size: 32px;
+}
+.desk-done > svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+.desk-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-block: 72px 40px;
+  text-align: center;
+}
+.desk-face {
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 17px;
+}
+/* 읽기 전의 끝난 줄. 읽은 줄(`ListRow`)과 같은 자리다. */
+.desk-row {
+  display: flex;
+  align-items: center;
+  min-block-size: 56px;
+  padding-inline: 16px;
+}
+/* 펴 본 끝난 신고는 이름 아래에 맞춘다: 16 + 얼굴 32 + 12. */
+.desk-again {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 16px 16px 60px;
+}
+@media (width < 600px) {
+  .desk-also {
+    min-block-size: var(--tap-target);
+  }
+  .desk-again {
+    padding-inline-start: 16px;
+  }
+  /* 단추 옆에 다 들어가지 않는 폭이다. 말이 먼저 한 줄, 단추가 그 아래 한 줄. */
+  .desk-line {
+    flex-basis: 100%;
+    order: -1;
+  }
+}

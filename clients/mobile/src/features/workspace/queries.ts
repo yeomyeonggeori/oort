@@ -74,6 +74,8 @@ export function useWorkspaceIdentity(workspaceId: string) {
     name: query.data?.name,
     avatarUrl: query.data?.avatarUrl,
     defaultAppearance: query.data?.defaultAppearance,
+    /** 서버를 둔 사람이 적은 문의처(ADR-0241). 부르는 쪽이 `contactUrl`로 거른다. */
+    operatorContactUrl: query.data?.operatorContactUrl,
     /** 이 서버가 앱이 꺼진 횟수를 받는가(#8174). 아직 읽지 못했으면 null 이다 — 「받지 않음」과 다르다. */
     appRunsEnabled: query.data === undefined ? null : query.data.appRunsEnabled === true,
     isPending: query.isPending,

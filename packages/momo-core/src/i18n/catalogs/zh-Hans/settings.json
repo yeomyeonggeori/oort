@@ -1112,6 +1112,7 @@
   "settings.thisMac.errorOtherAccount": "只有注册此 Mac 的账号可以更改。",
   "settings.thisMac.errorNotRegistered": "此 Mac 尚未注册为工作主机。",
   "settings.navD.sectionSecurity": "安全",
+  "settings.navD.sectionMyReports": "我的举报",
   "settings.security.openFromAiHub": "打开保险库",
   "settings.security.lastChecked": "上次检查 {time}",
   "settings.security.loadFailed": "无法加载安全状态。",

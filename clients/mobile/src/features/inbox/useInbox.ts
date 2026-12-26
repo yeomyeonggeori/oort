@@ -46,6 +46,7 @@ import {
   workspaceKeys,
 } from '../workspace/queries';
 import {fetchMentionsAfter} from './mentions';
+import {useMaskItem, useMaskRun} from '../moderation/maskInbox';
 
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 // =============================================================================
@@ -276,24 +277,28 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   });
 
   const nowMs = useNow();
+  const mask = useMaskItem();
   const items = useMemo(() => {
     return orderFeed(
       (query.data ?? []).map(approval =>
-        approvalItem(
-          formatMessage,
-          approval,
-          context.actorFor(approval.requestedBy),
-          context.labelFor(approval.channelId),
-          nowMs,
-          {
-            run: progress
-              .get(approval.channelId.toLowerCase())
-              ?.find(run => uuidEq(run.id, approval.runId)),
-          },
+        mask(
+          approvalItem(
+            formatMessage,
+            approval,
+            context.actorFor(approval.requestedBy),
+            context.labelFor(approval.channelId),
+            nowMs,
+            {
+              run: progress
+                .get(approval.channelId.toLowerCase())
+                ?.find(run => uuidEq(run.id, approval.runId)),
+            },
+          ),
+          approval.requestMessageId,
         ),
       ),
     );
-  }, [query.data, context, nowMs, progress, formatMessage]);
+  }, [query.data, context, nowMs, progress, formatMessage, mask]);
 
   return {
     items,
@@ -339,24 +344,28 @@ export function useSettledApprovals(enabled: boolean): Feed {
   });
 
   const nowMs = useNow();
+  const mask = useMaskItem();
   const items = useMemo(() => {
     return orderFeed(
       queries.approvals.map(approval =>
-        approvalItem(
-          formatMessage,
-          approval,
-          context.actorFor(approval.requestedBy),
-          context.labelFor(approval.channelId),
-          nowMs,
-          {
-            run: progress
-              .get(approval.channelId.toLowerCase())
-              ?.find(run => uuidEq(run.id, approval.runId)),
-          },
+        mask(
+          approvalItem(
+            formatMessage,
+            approval,
+            context.actorFor(approval.requestedBy),
+            context.labelFor(approval.channelId),
+            nowMs,
+            {
+              run: progress
+                .get(approval.channelId.toLowerCase())
+                ?.find(run => uuidEq(run.id, approval.runId)),
+            },
+          ),
+          approval.requestMessageId,
         ),
       ),
     );
-  }, [queries.approvals, context, nowMs, progress, formatMessage]);
+  }, [queries.approvals, context, nowMs, progress, formatMessage, mask]);
 
   const refetch = useCallback(
     () =>
@@ -436,19 +445,23 @@ export function useMentions(enabled: boolean): Feed {
   const {results, readStates} = useMentionMessages(enabled);
 
   const nowMs = useNow();
+  const mask = useMaskItem();
   const items = useMemo(() => {
     return orderFeed(
       results.messages.map(message =>
-        mentionItem(
-          formatMessage,
-          message,
-          context.actorFor(message.authorMemberId),
-          context.labelFor(message.channelId),
-          nowMs,
+        mask(
+          mentionItem(
+            formatMessage,
+            message,
+            context.actorFor(message.authorMemberId),
+            context.labelFor(message.channelId),
+            nowMs,
+          ),
+          message.id,
         ),
       ),
     );
-  }, [results.messages, context, nowMs, formatMessage]);
+  }, [results.messages, context, nowMs, formatMessage, mask]);
 
   // Depends on the query CLIENT, not on the `readStates` object — that object is
   // `{...query, byChannel}`, a fresh identity every render, which would make this
@@ -544,6 +557,8 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
   });
 
   const nowMs = useNow();
+  const mask = useMaskItem();
+  const maskRun = useMaskRun();
   const items = useMemo(() => {
     // ADR-0131: an agent has a human who is accountable for it, and this tab is
     // "what did MY agents do" — not "what did every agent in the workspace do".
@@ -555,17 +570,20 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
     for (const approval of approvalQueries.approvals) {
       if (!mine(approval.requestedBy)) continue;
       rows.push(
-        approvalItem(
-          formatMessage,
-          approval,
-          context.actorFor(approval.requestedBy),
-          context.labelFor(approval.channelId),
-          nowMs,
-          {
-            run: progress
-              .get(approval.channelId.toLowerCase())
-              ?.find(run => uuidEq(run.id, approval.runId)),
-          },
+        mask(
+          approvalItem(
+            formatMessage,
+            approval,
+            context.actorFor(approval.requestedBy),
+            context.labelFor(approval.channelId),
+            nowMs,
+            {
+              run: progress
+                .get(approval.channelId.toLowerCase())
+                ?.find(run => uuidEq(run.id, approval.runId)),
+            },
+          ),
+          approval.requestMessageId,
         ),
       );
     }
@@ -574,7 +592,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
       rows.push(
         runItem(
           formatMessage,
-          run,
+          maskRun(run),
           context.actorFor(run.agentMemberId),
           context.labelFor(run.channelId),
           nowMs,
@@ -582,7 +600,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
       );
     }
     return orderFeed(rows);
-  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, nowMs, progress, formatMessage]);
+  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, nowMs, progress, formatMessage, mask, maskRun]);
 
   // Invalidation rather than a list of `refetch()` calls: this feed fans out
   // over four approval status pages and up to twelve channels, and the fan-out

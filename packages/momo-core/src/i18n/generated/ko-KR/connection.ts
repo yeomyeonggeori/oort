@@ -393,6 +393,12 @@ export const catalog: MessageCatalog = {
       "value": "문제가 생겼어요."
     }
   ],
+  "connection.load.reportsTitle": [
+    {
+      "type": 0,
+      "value": "신고를 불러오지 못했어요"
+    }
+  ],
   "connection.load.sentence": [
     {
       "type": 1,

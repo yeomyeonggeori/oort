@@ -30,13 +30,21 @@ function urlOf(input: string | URL | Request): string {
 }
 
 /**
+ * 셸이 화면과 상관없이 늘 묻는 것의 기본 답. 시험의 `route` 가 먼저다. 신고(ADR-0241)는 「신고가 없는 옛 서버」(404)라서 아무것도 가리지 않고 처리함도
+ * 없다: 답하지 않으면 앱이 1초를 기다렸다 글을 그린다.
+ */
+function standing(url: string): Response | undefined {
+  return url.includes('/moderation/') ? jsonResponse(404, {}) : undefined;
+}
+
+/**
  * `globalThis.fetch` 를 `route` 로 갈아 끼운다. 되돌리는 일은 시험의 몫이다
  * (`jest.restoreAllMocks()` 를 `afterEach` 에 둔 시험은 이미 한다).
  */
 export function installFetch(route: FetchRoute): jest.Mock {
   const mock = jest.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = urlOf(input);
-    const answer = await route(url, init);
+    const answer = (await route(url, init)) ?? standing(url);
     if (answer === undefined) {
       throw new Error(`unrouted request: ${url}`);
     }

@@ -112,6 +112,7 @@ import { EnabledToolsSection } from "./EnabledToolsSection";
 import { RunReportSection } from "./RunReportSection";
 import { StatusChip } from "./StatusChip";
 import { networkErrorMessage } from "@momo/core/lib/http";
+import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAgentToolCatalog } from "./useAgentToolCatalog";
 import { toolsProfilePut } from "./enabledToolsModel";
@@ -1423,6 +1424,7 @@ function HistoryRow({
   onOpen: (button: HTMLButtonElement) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const hiddenText = useHiddenText();
   const live =
     run.status === "running" ||
     run.status === "queued" ||
@@ -1438,7 +1440,7 @@ function HistoryRow({
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium text-ink">
-            {run.triggerSummary ?? "제목이 기록되지 않은 실행"}
+            {hiddenText(run.triggerMessageId, run.triggerSummary ?? "제목이 기록되지 않은 실행")}
           </span>
           <span className="mt-1 block text-meta text-ink-muted">
             {DATE_TIME.format(run.createdAtMs)}
@@ -1539,13 +1541,18 @@ function AgentRunDetailDialog({
 
 function RunDetail({ run }: { run: AgentRun }) {
   const formatMessage = useFormatMessage();
-  const title =
+  const hiddenText = useHiddenText();
+  // 부른 글이 가린 글이면 제목 자리에 「가린 글」만 서고 설명은 없다(ADR-0241 D5). 상태와 때는 그대로다.
+  const title = hiddenText(
+    run.triggerMessageId,
     typeof run.input?.title === "string"
       ? run.input.title
       : typeof run.input?.prompt === "string"
         ? run.input.prompt
-        : "제목이 기록되지 않은 실행";
-  const brief = typeof run.input?.brief === "string" ? run.input.brief : null;
+        : "제목이 기록되지 않은 실행"
+  );
+  const written = typeof run.input?.brief === "string" ? run.input.brief : null;
+  const brief = hiddenText(run.triggerMessageId, written) === written ? written : null;
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="min-w-0">

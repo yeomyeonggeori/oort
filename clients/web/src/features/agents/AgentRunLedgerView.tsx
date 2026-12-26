@@ -17,6 +17,7 @@ import { runStateWord } from "@momo/core/features/agents/runWaiting";
 import { channelLabelParts } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
+import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRunRow } from "./agentRunProgressStore";
 
@@ -42,9 +43,13 @@ function chipClass(progress: AgentRunProgress): string {
   return STATE_CHIP[state];
 }
 
-function summaryOf(progress: AgentRunProgress | null): string {
-  const text = progress?.triggerSummary?.trim();
-  return text === undefined || text === "" ? "요청" : text;
+/** 부른 글이 가린 글이면 그 말 대신 「가린 글」이다(ADR-0241 D5). 상태와 순번은 그대로 말한다. */
+function useSummaryOf(): (progress: AgentRunProgress | null) => string {
+  const hiddenText = useHiddenText();
+  return (progress) => {
+    const text = progress?.triggerSummary?.trim();
+    return hiddenText(progress?.triggerMessageId, text === undefined || text === "" ? "요청" : text);
+  };
 }
 
 // ---- 여러 run: 진행 중(병렬) · 대기열(순서) · 끝난 일 -----------------------------
@@ -61,6 +66,7 @@ export function RunListView({
   onSelect: (progress: AgentRunProgress) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const summaryOf = useSummaryOf();
   const sections: RunListSection[] = ["active", "queue", "done"];
   return (
     <nav
@@ -153,6 +159,7 @@ function AheadRow({
   selfMemberId: string;
 }) {
   const formatMessage = useFormatMessage();
+  const summaryOf = useSummaryOf();
   const row = useRunRow(runId);
   const channel = channels.find((c) => uuidEq(c.id, channelId));
   const place = channel ? channelLabelParts(formatMessage, channel, directory, selfMemberId) : null;

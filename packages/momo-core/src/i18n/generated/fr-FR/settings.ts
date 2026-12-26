@@ -5426,6 +5426,12 @@ export const catalog: MessageCatalog = {
       "value": "Membres et invitations"
     }
   ],
+  "settings.navD.sectionMyReports": [
+    {
+      "type": 0,
+      "value": "Mes signalements"
+    }
+  ],
   "settings.navD.sectionNotifications": [
     {
       "type": 0,

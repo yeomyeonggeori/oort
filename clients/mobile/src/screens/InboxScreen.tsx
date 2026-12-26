@@ -82,6 +82,7 @@ import {
 } from '../features/inbox/ApprovalDecision';
 import {
   feedItemRowView,
+  HIDDEN_LEAD,
   mailboxRowView,
   teamMemoryNoticeRowView,
 } from '../features/inbox/inboxRowModel';
@@ -133,6 +134,9 @@ import {
   filterVisibleTeamMemoryNotices,
 } from '../features/memory/agentGrantsPhoneModel';
 import {useChannels, useDirectory} from '../features/workspace/queries';
+import {useMaskedMailbox} from '../features/moderation/maskInbox';
+import {ReportsDesk} from '../features/moderation/ReportsDesk';
+import {useOpenReports} from '../features/moderation/useOpenReports';
 import {seeProject} from '../features/workItems/useProjectSeen';
 import {useNow} from '../lib/useNow';
 import {
@@ -183,6 +187,7 @@ const EMPTY_KEYS: Record<InboxFilter, EmptyKeys> = {
 
 function tabLabelKey(tab: InboxTab): PlainMessageKey {
   if (tab === 'needs-action') return 'inbox.mailbox.filterTask';
+  if (tab === 'reports') return 'moderation.desk.tab';
   return isMailboxViewTab(tab) ? mailboxFilterLabelKey(tab) : filterLabelKey(tab);
 }
 
@@ -256,6 +261,7 @@ export default function InboxScreen({
   onOpenMyWork,
   signals,
   initialTab = 'all',
+  reportsAsked = 0,
   initialConfirmApprovalId,
 }: {
   active?: boolean;
@@ -274,6 +280,8 @@ export default function InboxScreen({
   signals?: readonly InboxSignalItem[];
   /** 캡처 하네스 · 시험용 초기 칩 선택. 앱 기본값은 `'all'`. */
   initialTab?: InboxTab;
+  /** 신고 알림을 누를 때마다 오른다(`NavState.reportsAsked`). 오르면 「신고」를 연다. */
+  reportsAsked?: number;
   /** 캡처 하네스 전용: 승인 확인 단계가 열린 장면을 촬영할 때만 사용한다. */
   initialConfirmApprovalId?: string;
 }): React.JSX.Element {
@@ -310,7 +318,14 @@ export default function InboxScreen({
     () => availableInboxFilters(surface => isSurfaceProvided(surface)),
     [],
   );
-  const [tab, setTab] = useState<InboxTab>(initialTab);
+  const [picked, setTab] = useState<InboxTab>(initialTab);
+  const reports = useOpenReports();
+  // 처리함을 볼 수 없게 되면(권한이 내려갔다) 「전체」로 돌아온다. 아직 모르는 동안에는 그대로 둔다.
+  const tab: InboxTab = picked === 'reports' && reports.desk === 'none' ? 'all' : picked;
+  const deskOpen = tab === 'reports';
+  useEffect(() => {
+    if (reportsAsked > 0) setTab('reports');
+  }, [reportsAsked]);
   const [doneVisibleLimit, setDoneVisibleLimit] = useState(TODO_DONE_PAGE_SIZE);
   const mailboxListRef = useRef<FlatList<MailboxListBlock>>(null);
   const todoListRef = useRef<FlatList<TodoTabBlock>>(null);
@@ -323,8 +338,9 @@ export default function InboxScreen({
       setDoneVisibleLimit(TODO_DONE_PAGE_SIZE);
     }
   }, [tab]);
-  const mailboxActive = isMailboxViewTab(tab);
-  const filter: InboxFilter = isMailboxViewTab(tab)
+  // 처리함도 승인 · 멘션 · 에이전트의 원장이 아니다. 메일함은 「답글」 칩이 서 있게 받아 둔다.
+  const mailboxActive = deskOpen || isMailboxViewTab(tab);
+  const filter: InboxFilter = deskOpen || isMailboxViewTab(tab)
     ? parseFilter(null, availableFilters)
     : tab;
   const approvals = serverSurface('approvals');
@@ -356,11 +372,13 @@ export default function InboxScreen({
   );
   const mentions = useMentions(!mailboxActive && filter === 'mentions');
   const agentFeed = useAgentFeed(!mailboxActive && filter === 'agents', member.id);
-  const mailbox = useMailbox(
-    mailboxActive || filter === 'needs-action' || filter === 'mentions',
-    isMailboxViewTab(tab) ? tab : filter === 'mentions' ? 'mention' : 'all',
-    tab,
-    active,
+  const mailbox = useMaskedMailbox(
+    useMailbox(
+      mailboxActive || filter === 'needs-action' || filter === 'mentions',
+      isMailboxViewTab(tab) ? tab : filter === 'mentions' ? 'mention' : 'all',
+      tab,
+      active,
+    ),
   );
   const signalHandlers = useMemo<MobileInboxSignalHandlers>(
     () => ({
@@ -435,15 +453,15 @@ export default function InboxScreen({
   }, [signals, hookSignals, accessibleChannels, channelsReady]);
 
   const tabs = useMemo<InboxTab[]>(
-    () => inboxTabsFor({source: mailbox.source, availableFilters}),
-    [mailbox.source, availableFilters],
+    () => inboxTabsFor({source: mailbox.source, availableFilters, reports: deskOpen || reports.desk === 'reports'}),
+    [mailbox.source, availableFilters, deskOpen, reports.desk],
   );
   const hasTodoChip = availableFilters.includes('needs-action');
   const markItemRead = useMarkInboxItemRead();
   const markTeamMemoryNoticeRead = useMarkTeamMemoryNoticeRead();
   const mailboxShown = useMemo(
-    () => (mailboxActive ? filterMailbox(mailbox.entries, tab) : []),
-    [mailbox.entries, mailboxActive, tab],
+    () => (isMailboxViewTab(tab) ? filterMailbox(mailbox.entries, tab) : []),
+    [mailbox.entries, tab],
   );
   const visibleMentionRenotify = canReachServer ? (mailbox.mentionRenotify ?? null) : null;
   const openMentionRenotify = useCallback(
@@ -693,11 +711,14 @@ export default function InboxScreen({
     mailbox.accessibleChannelIds,
   ]);
   const panelSurface = PANEL_SURFACE[filter];
+  const syncedAtMs = deskOpen ? reports.dataUpdatedAt : mailboxActive ? mailbox.updatedAtMs : feed.updatedAtMs;
 
   const refetchConfirmations = confirmations.refetch;
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을 알고 있다.
   // 처리할 일 탭은 승인 원장 + 서버 `/inbox` 첫 쪽(팀 기억 · 신호), 멘션 탭은 상단 「다시 알림」을 함께 갱신한다.
+  const refetchDesk = reports.refresh;
   const refetchCurrent = useCallback(() => {
+    if (deskOpen) return refetchDesk();
     if (mailboxActive) return Promise.all([mailbox.refetch(), refetchConfirmations()]);
     if (filter === 'needs-action') {
       return Promise.all([
@@ -711,7 +732,7 @@ export default function InboxScreen({
       return Promise.all([feed.refetch(), mailbox.refetch()]);
     }
     return feed.refetch();
-  }, [mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations]);
+  }, [deskOpen, refetchDesk, mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations]);
 
   const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
     refetchCurrent,
@@ -890,6 +911,8 @@ export default function InboxScreen({
   const renderDecision = useCallback(
     (item: FeedItem, allowInlineDecision: boolean): React.ReactNode => {
       if (item.kind !== 'approval' || !item.pending) return null;
+      // 무엇을 허락하는지 가려진 채로는 정하지 않는다(ADR-0241 D5). 대화에서 펼친 다음에 정한다.
+      if (item.hidden) return null;
       if (!approvalsProvided) {
         return (
           <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
@@ -1181,13 +1204,9 @@ export default function InboxScreen({
       {!online ? (
         <NoticeBlock
           headline={
-            (mailboxActive ? mailbox.updatedAtMs : feed.updatedAtMs) > 0
+            syncedAtMs > 0
               ? formatMessage(CONNECTION_KEYS.lastSynced, {
-                  relativeTime: relativeLabel(
-                    formatMessage,
-                    mailboxActive ? mailbox.updatedAtMs : feed.updatedAtMs,
-                    Date.now(),
-                  ),
+                  relativeTime: relativeLabel(formatMessage, syncedAtMs, Date.now()),
                 })
               : formatMessage(CONNECTION_KEYS.neverSynced)
           }
@@ -1205,7 +1224,9 @@ export default function InboxScreen({
 
       {notice}
 
-      {mailboxActive ? (
+      {deskOpen ? (
+        <ReportsDesk visible={visible} clearance={clearance} pull={pullScrollProps} refreshControl={refreshControl} />
+      ) : mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
         (mailbox.isLoading || confirmsPending) && !mailboxHasRows ? underReceipt(
@@ -1604,12 +1625,12 @@ function MentionRenotifySection({
   const sourceText = locale.formatMessage('inbox.renotify.sourceMention', {
     channel: entry.channelLabel,
   });
-  const metaText = locale.formatMessage('inbox.renotify.metaLine', {
-    name: entry.actor,
-    time: formatRenotifyClockLabel(locale, renotify.requestedAtMs, nowMs),
-  });
-  const lead =
-    entry.actorMemberId !== undefined
+  const clock = formatRenotifyClockLabel(locale, renotify.requestedAtMs, nowMs);
+  // 다시 부른 사람이 곧 쓴 사람이다: 신고한 글이면 때만 남는다(ADR-0241 D5).
+  const metaText = entry.hidden ? clock : locale.formatMessage('inbox.renotify.metaLine', {name: entry.actor, time: clock});
+  const lead = entry.hidden
+    ? HIDDEN_LEAD
+    : entry.actorMemberId !== undefined
       ? ({kind: 'member', directory, memberId: entry.actorMemberId} as const)
       : ({
           kind: 'fallback',

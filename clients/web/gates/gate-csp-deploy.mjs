@@ -663,6 +663,7 @@ async function installRoutes(context, seen, session) {
       );
     }
     if (path.endsWith("/messages")) return json(route, { messages: [] });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

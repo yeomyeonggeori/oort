@@ -1112,6 +1112,7 @@
   "settings.thisMac.errorOtherAccount": "この Mac を登録したアカウントでのみ変更できます。",
   "settings.thisMac.errorNotRegistered": "この Mac はまだ作業ホストとして登録されていません。",
   "settings.navD.sectionSecurity": "セキュリティ",
+  "settings.navD.sectionMyReports": "自分の報告",
   "settings.security.openFromAiHub": "保管庫を開く",
   "settings.security.lastChecked": "最終確認 {time}",
   "settings.security.loadFailed": "セキュリティ状態を読み込めませんでした。",

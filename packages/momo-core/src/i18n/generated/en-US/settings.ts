@@ -8147,6 +8147,12 @@ export const catalog: MessageCatalog = {
       "value": "Members & invites"
     }
   ],
+  "settings.navD.sectionMyReports": [
+    {
+      "type": 0,
+      "value": "My reports"
+    }
+  ],
   "settings.navD.sectionNotifications": [
     {
       "type": 0,

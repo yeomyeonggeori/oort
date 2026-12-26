@@ -7833,6 +7833,12 @@ export const catalog: MessageCatalog = {
       "value": "멤버와 초대"
     }
   ],
+  "settings.navD.sectionMyReports": [
+    {
+      "type": 0,
+      "value": "내가 한 신고"
+    }
+  ],
   "settings.navD.sectionNotifications": [
     {
       "type": 0,

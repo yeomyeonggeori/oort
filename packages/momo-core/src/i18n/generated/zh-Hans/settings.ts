@@ -5400,6 +5400,12 @@ export const catalog: MessageCatalog = {
       "value": "成员与邀请"
     }
   ],
+  "settings.navD.sectionMyReports": [
+    {
+      "type": 0,
+      "value": "我的举报"
+    }
+  ],
   "settings.navD.sectionNotifications": [
     {
       "type": 0,

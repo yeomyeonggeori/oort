@@ -145,6 +145,8 @@ function answer(path, f) {
     return { approvals: f.run.bundle ? [{ id: APPROVAL, workspaceId: WS, runId: RUN, channelId: REL, requestedBy: NOVA, actionType: "workspace_action", workspaceActionId: "channel.create", payload: {}, status: "pending", createdAtMs: f.run.createdAtMs, decisionMode: "inline", isDirect: false, requestMessageId: f.run.triggerMessageId }] : [] };
   }
   if (path.endsWith("/reminders")) return { reminders: [] };
+  if (path.endsWith("/moderation/reports/mine")) return { reports: [] };
+  if (path.endsWith("/moderation/cases")) return { openCount: 0, cases: [] };
   if (path.endsWith(`/workspaces/${WS}`)) return { workspace: f.workspace };
   if (path.includes(`/channels/${REL}/messages`)) return { messages: f.messages };
   if (path.includes("/messages")) return { messages: [] };

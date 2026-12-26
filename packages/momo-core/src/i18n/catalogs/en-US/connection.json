@@ -57,6 +57,7 @@
   "connection.load.agentLedgerReopenTail": "Reopen the panel to read it again.",
   "connection.load.agentPaneProgressTitle": "Couldn't load progress",
   "connection.load.teamExpressionsTitle": "Couldn't load the team pictures",
+  "connection.load.reportsTitle": "Couldn't load the reports",
   "connection.load.reasonOffline": "You're offline. You can try again once you're connected.",
   "connection.load.reasonServer": "We can't reach the server. Try again in a moment.",
   "connection.load.reasonUnknown": "Something went wrong. Try again.",

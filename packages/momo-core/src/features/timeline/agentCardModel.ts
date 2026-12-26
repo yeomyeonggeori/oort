@@ -676,6 +676,8 @@ interface AgentApprovalFields {
   requestedByMemberId?: string;
   /** 이 카드가 선 채널. */
   channelId?: string;
+  /** 이 카드가 선 스레드의 첫 글. 대화의 본류에 선 카드에는 없다. */
+  rootId?: string;
   /**
    * 팀 AI(「oort 도우미」)가 올린 카드인가 (ADR-0201 D6-3, `props.proposed_via`).
    * 없으면 지금까지의 카드 그대로다. 모르는 `kind` 도 없음으로 읽는다(`teamAi.ts`).
@@ -869,6 +871,7 @@ function approvalCard(
     card.requestedByMemberId = message.authorMemberId;
   }
   if (message.channelId !== "") card.channelId = message.channelId;
+  if (message.rootId) card.rootId = message.rootId;
   const proposedVia = parseTeamAiProposal(props["proposed_via"]);
   if (proposedVia !== null) card.proposedVia = proposedVia;
   if (props["origin"] === AGENT_INITIATED_ORIGIN) card.agentInitiated = true;

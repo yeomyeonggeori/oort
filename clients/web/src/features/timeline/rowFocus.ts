@@ -383,8 +383,9 @@ export function createRowDialogFocusTarget(
       const root: ParentNode | null = listConnected
         ? list
         : (options.doc ?? (typeof document !== "undefined" ? document : null));
+      // 방금 신고한 글이 옆의 가린 글에 겹쳐 들어갔으면 대신 서 있는 줄이다(`moderation/HiddenRow`).
       const remounted = root?.querySelector<HTMLElement>(
-        `[data-testid="timeline-message"][data-seq="${String(options.seq)}"]`
+        `[data-testid="timeline-message"]:is([data-seq="${String(options.seq)}"], [data-hidden-seqs~="${String(options.seq)}"])`
       );
       if (remounted?.isConnected) {
         return { kind: "remountedRow", el: remounted };

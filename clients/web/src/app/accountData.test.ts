@@ -70,6 +70,8 @@ describe("an account's things go with it, and only its", () => {
     caches.currentQueryClient().setQueryData(["me"], "첫 번째");
     localStorage.setItem(drafts.draftKey(WS1, CH, 1), JSON.stringify({ text: "첫 계정 초안", savedAtMs: Date.now(), author: "m-1" }));
     localStorage.setItem(drafts.draftKey(WS2, CH, 2), JSON.stringify({ text: "둘째 계정 초안", savedAtMs: Date.now(), author: "m-2" }));
+    // 신고한 글의 번호 목록 (ADR-0241 D5): 누가 무엇을 신고했는지다.
+    for (const key of ["momo.web.hidden.v1", "momo.web.hidden.v1.slot2"]) localStorage.setItem(key, JSON.stringify(["owner", "message"]));
     usage.rememberUsage(WS1, SCOPE, {} as never, 1);
     usage.rememberUsage(WS2, SCOPE, {} as never, 1);
 
@@ -77,6 +79,7 @@ describe("an account's things go with it, and only its", () => {
 
     expect(localStorage.getItem(drafts.draftKey(WS2, CH, 2))).toBeNull();
     expect(localStorage.getItem(drafts.draftKey(WS1, CH, 1))).not.toBeNull();
+    expect([localStorage.getItem("momo.web.hidden.v1.slot2"), localStorage.getItem("momo.web.hidden.v1") !== null]).toEqual([null, true]);
     expect(usage.recallUsage(WS2, SCOPE)).toBeNull();
     expect(usage.recallUsage(WS1, SCOPE)).not.toBeNull();
     expect(localStorage.getItem("oort.aiDefaults.v1.slot2")).toBeNull();
@@ -91,7 +94,7 @@ describe("an account's things go with it, and only its", () => {
     session.switchAccount(1);
     ai.writeAiDefaults({ appCommand: { kind: "teamKey" } });
     session.forgetAllAccounts();
-    expect(Object.keys(localStorage).filter((key) => key.includes("aiDefaults"))).toEqual([]);
+    expect(Object.keys(localStorage).filter((key) => key.includes("aiDefaults") || key.includes("web.hidden"))).toEqual([]);
     expect(ai.readAiDefaults()).toEqual({});
   });
 });
