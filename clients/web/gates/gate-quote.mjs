@@ -593,14 +593,20 @@ async function exercise(browser, layout) {
           )[0] ?? null;
         const metaEl = box.querySelector('[data-testid="message-meta"]');
         const card = head?.closest('[data-testid="quote-card"]') ?? null;
+        // 답의 글이 실제로 서 있는 면: 위로 올라가며 처음 칠해진 그릇이다.
+        let floor = bodyEl;
+        while (floor !== null && floor !== article && /^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(getComputedStyle(floor).backgroundColor)) {
+          floor = floor.parentElement;
+        }
         return {
           // 말풍선 꼴에서 인용 카드는 답한 글의 말풍선 안에 선다(#6999). 줄 꼴에는 말풍선이 없다.
           inBubble: card !== null && card.closest(".bubble-shape") !== null,
           quote: head === null ? -1 : order.indexOf(head),
           meta: metaEl === null ? -1 : order.indexOf(metaEl),
           body: bodyEl === null ? -1 : order.indexOf(bodyEl),
-          // 머리와 본문이 한 카드에 든다(Q4 계약).
+          // 머리와 본문이 한 덩어리에 든다(Q4 계약).
           sameCard: card !== null && bodyEl !== null && card.contains(bodyEl),
+          bodyFloor: floor?.closest(".quote-card") ? "card" : floor?.classList.contains("bubble-shape") ? "bubble" : "none",
         };
       };
       return {
@@ -635,6 +641,12 @@ async function exercise(browser, layout) {
   if (!placement.quoting.sameCard) {
     throw new Error(
       "the quote head and the reply body must be ONE card (#5381 Q4); the body stood outside the quote card"
+    );
+  }
+  if (placement.quoting.bodyFloor !== (layout === "bubble" ? "bubble" : "card")) {
+    throw new Error(
+      `the reply stood on "${placement.quoting.bodyFloor}" in the ${layout} layout: ` +
+        "말풍선 꼴에서는 인용만 카드이고 답은 말풍선 면에 선다 (#8126)"
     );
   }
   if (
@@ -698,8 +710,8 @@ async function exercise(browser, layout) {
     }
     const block = blocks[0];
     const card = block?.closest('[data-testid="quote-card"]') ?? null;
-    // 카드의 채움은 안쪽 상자가 진다(바깥은 폭 상한용 flex 자리다).
-    const fill = card?.firstElementChild ?? null;
+    // 카드의 채움은 안쪽 상자가 지고(바깥은 폭 상한용 flex 자리다), 말풍선 안에서는 머리의 칸이 진다(#8126).
+    const fill = card?.querySelector(card.closest(".bubble-shape") ? "[data-quote-head]" : ".quote-card") ?? null;
     const sides = (node) => {
       const style = getComputedStyle(node);
       return (

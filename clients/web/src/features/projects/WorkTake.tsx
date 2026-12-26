@@ -31,7 +31,7 @@ function TakeButton({ changed, onReread, ...take }: { items: readonly WorkItem[]
   return <Take key={`${take.items.map((i) => i.flow?.textVersion).join()} ${again}`} {...take} onReread={again ? onReread : undefined} />;
 }
 
-function Take({ items, projectId, ctx, size, onReread }: { items: readonly WorkItem[]; projectId: string; ctx: WorkListContext; size?: "sm"; onReread?: () => void }) {
+function Take({ items, projectId, ctx, size, variant, onReread }: { items: readonly WorkItem[]; projectId: string; ctx: WorkListContext; size?: "sm"; variant?: "secondary"; onReread?: () => void }) {
   const formatMessage = useFormatMessage();
   const { moves, workspaceId } = ctx;
   const guard = useArrivalGuard();
@@ -44,7 +44,7 @@ function Take({ items, projectId, ctx, size, onReread }: { items: readonly WorkI
   return (
     <span className="work-decide-buttons" onPointerDownCapture={guard.onPointerDownCapture} onClickCapture={guard.onClickCapture}>
       {onReread ? <Button size={size} data-decision="yes" className={size && "tap-target"} onClick={reread} data-testid="work-reread">{formatMessage("workItems.flow.readAndTake")}</Button> : (
-        <Button size={size} data-decision="yes" className={size && "tap-target"} disabled={moves.offline || items.length === 0} busy={taking(items, ctx)} onClick={take} data-testid="work-take">
+        <Button size={size} variant={variant} data-decision="yes" className={size && "tap-target"} disabled={moves.offline || items.length === 0} busy={taking(items, ctx)} onClick={take} data-testid="work-take">
           {formatMessage("workItems.flow.take")}
         </Button>
       )}
@@ -61,7 +61,8 @@ function TakeWords({ number, changed = false, ctx }: { number: number | undefine
   return key === null ? null : <span role="alert" className="text-meta text-danger">{formatMessage(key)}</span>;
 }
 
-/** 첫 화면 줄의 받는 자리. 설명이 있으면 줄에 다 서지 않으니 다 읽을 수 있는 판으로 보내고, 제목뿐이면 이 자리에서 받는다. 그 제목이 바뀌었으면 역시 판이다. */
+/** 첫 화면 줄의 받는 자리. 설명이 있으면 줄에 다 서지 않으니 다 읽을 수 있는 판으로 보내고, 제목뿐이면 이 자리에서 받는다. 그 제목이 바뀌었으면 역시 판이다.
+ * 줄에 선 단추라 인박스의 같은 단추처럼 보조다(주 단추는 판과 창의 것이다). */
 export function TakeHere({ item, projectId, ctx }: { item: WorkItem; projectId: string; ctx: WorkListContext }) {
   const formatMessage = useFormatMessage();
   const [read] = useState(() => readWords([item]));
@@ -71,7 +72,7 @@ export function TakeHere({ item, projectId, ctx }: { item: WorkItem; projectId: 
       {/* 판이 열려 있으면 거절의 까닭은 거기 선다. */}
       {ctx.open === item.number ? null : <TakeWords number={item.number} ctx={ctx} />}
       {item.description || changed ? <Button asChild size="sm" variant="secondary" className="tap-target"><Link to={ctx.itemPath(item.number)}>{formatMessage("workItems.flow.readAndTake")}</Link></Button>
-        : <Take key={item.flow?.textVersion} size="sm" items={[item]} projectId={projectId} ctx={ctx} />}
+        : <Take key={item.flow?.textVersion} size="sm" variant="secondary" items={[item]} projectId={projectId} ctx={ctx} />}
     </span>
   );
 }

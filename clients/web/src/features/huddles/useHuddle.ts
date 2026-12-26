@@ -43,6 +43,10 @@ export interface HuddleController {
   setMicrophoneGain: (gainPercent: number) => void;
 }
 
+/** 못 읽은 것은 새 소식이 아니다. 허들이 없다고 들은 서버는 끊긴 동안에도 없는 것이라, 흐린 단추를 세우지 않는다(#8126). */
+const failedLoad = (workspaceId: string) =>
+  readHeaderHuddleHint(workspaceId) === "unconfigured" ? ("load-unconfigured" as const) : ("load-failed" as const);
+
 /**
  * One channel's view of huddles: the REST projection of the huddle standing in
  * this channel, plus the shell's call when that call is in this channel.
@@ -94,7 +98,7 @@ export function useHuddle(
           writeHeaderHuddleHint(workspaceId, "unconfigured");
           dispatch({ type: "load-unconfigured", requestId });
         } else {
-          dispatch({ type: "load-failed", requestId });
+          dispatch({ type: failedLoad(workspaceId), requestId });
         }
       });
   }, [workspaceId, channelId]);
@@ -138,7 +142,7 @@ export function useHuddle(
           writeHeaderHuddleHint(workspaceId, "unconfigured");
         }
         dispatch({
-          type: unsupported ? "load-unconfigured" : "load-failed",
+          type: unsupported ? "load-unconfigured" : failedLoad(workspaceId),
           requestId,
         });
       });

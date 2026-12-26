@@ -135,7 +135,8 @@ const press = (el: HTMLElement) => act(() => {
 });
 const signal = (number: number) => act(() => frame!({ type: "work_item.changed", v: 1, payload: { project_id: PROJECT, work_item_number: number } }));
 const button = (row: HTMLElement, name: string) => [...row.querySelectorAll("button")].find((b) => b.textContent === name)!;
-const count = () => at("inbox-needs-me-count")?.textContent ?? null;
+/** 나에게 필요한 일의 수. 메뉴의 배지와 같은 셈(`useNeedsMeCount`)을 탭 제목에서 읽는다: 인박스 제목 곁에는 수가 없다(#8126). */
+const count = () => /^\((.+?)\)/.exec(document.title)?.[1] ?? null;
 
 const later = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 /** 붙들어 둔 답. 부르면 풀린다. */
@@ -293,6 +294,8 @@ describe("인박스의 「처리할 일」 (#8202)", () => {
     await until(() => rows().length === 1);
     act(() => button(rows()[0]!, "수정 요청").click());
     const reason = at("work-return-reason") as HTMLInputElement;
+    // 「수정 요청」 곁의 「취소」는 보조 단추의 테두리를 두른다(#8126).
+    expect(button(reason.closest("form")!, "취소").classList.contains("control-edge")).toBe(true);
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(reason, "글자를 조금 더 크게요");
       reason.dispatchEvent(new Event("input", { bubbles: true }));
@@ -340,14 +343,14 @@ describe("인박스의 「처리할 일」 (#8202)", () => {
 });
 
 describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-arrivals)", () => {
-  it("확인할 차례 아래 같은 카드에 서고, 접힌 줄까지 센 수가 머리 · 탭 · 탭 제목에서 같다. 모르는 종류는 그리지도 세지도 않는다", async () => {
+  it("확인할 차례 아래 같은 카드에 서고, 접힌 줄까지 센 수가 탭과 탭 제목에서 같다. 모르는 종류는 그리지도 세지도 않는다", async () => {
     server.turns = [turn(12, "s-1")];
     server.came = [back(9), given(10), given(11, "여는 시간 고치기", "겨울에는 한 시간 늦게 열어요"), joined(), { ...given(77), kind: "handed_over" }];
     await mount();
     await until(() => rows().length === 4);
     expect(rows().map((r) => r.getAttribute("data-work-item"))).toEqual(["12", "9", "10", "11"]);
     expect(at("inbox-empty")).toBeNull();
-    expect([count(), at("inbox-tab-task")!.textContent, document.title.slice(0, 3)]).toEqual(["5", "처리할 일5", "(5)"]);
+    expect([count(), at("inbox-tab-task")!.textContent]).toEqual(["5", "처리할 일5"]);
     // 맡음의 단추는 하나다. 설명이 있으면 열어 읽는다.
     expect(rows().slice(1).map(names)).toEqual([["열어 보기"], ["받기"], ["읽고 받기"]]);
     expect(rows()[3]!.textContent).toContain("아직 받지 않은 업무예요");

@@ -972,7 +972,9 @@ function AddWorkspacePanel({
               )}
             </div>
           </DialogBody>
+          {/* 「계속」을 누른 그 순간 다음 걸음이 선다. 바닥 줄을 이어 쓰면 같은 단추가 「참여하고 들어가기」로 바뀌어, 그 누름이 빈 양식을 보낸다. */}
           <DialogFooter
+            key="link"
             cancelLabel={formatMessage("workspace.add.cancel")}
             onCancel={() => onOpenChange(false)}
             cancelTestId="add-workspace-link-cancel"
@@ -1174,6 +1176,7 @@ function AddWorkspacePanel({
             </form>
           </DialogBody>
           <DialogFooter
+            key="account"
             cancelLabel={formatMessage("workspace.add.back")}
             cancelDisabled={adding}
             onCancel={() => {

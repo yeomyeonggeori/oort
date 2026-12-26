@@ -70,7 +70,7 @@ describe("PR 브라우저 시험 선택", () => {
     ]],
     ["timeline/QuoteBlock.tsx", ["src/features/timeline/quoteCardSurface.browser.test.ts"]],
     ["inbox/FeedRow.tsx", ["src/features/timeline/rowSurface.browser.test.ts"]],
-    ["inbox/InboxRoute.tsx", ["src/features/inbox/inboxActivityLink.press.browser.test.ts"]],
+    ["inbox/InboxRoute.tsx", ["src/features/hostedAgents/agentInvite.browser.test.ts"]],
     ["chat/Composer.tsx", ["src/design/fieldTextFloor.browser.test.ts"]],
   ] as const)("앱·하네스·소스 읽기 경로로 %s에 닿는 시험을 고른다", (screen, expected) => {
     const source = `src/features/${screen}`;

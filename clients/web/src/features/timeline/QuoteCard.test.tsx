@@ -244,9 +244,11 @@ describe("답장 한 덩어리 카드: 머리 + 구분선 + 본문", () => {
     // 카드는 본문을 안에 들고, 구분선은 머리 아래에만 선다.
     expect(card.dataset.hasBody).toBe("true");
     expect(card.textContent).toContain("세 단계예요.");
-    expect(head.className).toContain("border-b");
-    // 본문 칸은 머리 **다음** 형제다(머리 위·옆이 아니다).
-    expect(head.nextElementSibling?.textContent).toContain("세 단계예요.");
+    const body = card.querySelector("[data-quote-body]")!;
+    expect(body.className).toContain("border-t");
+    // 본문 칸은 머리 **다음** 형제다(머리 위·옆이 아니다). 말풍선 배치에서는 머리만 카드로 남으므로 본문은 머리 칸 안에 들지 않는다(#8126).
+    expect(head.closest("[data-quote-head]")!.nextElementSibling).toBe(body);
+    expect(body.textContent).toContain("세 단계예요.");
   });
 
   it("세로선·막대가 카드 어디에도 없다", () => {
@@ -319,7 +321,7 @@ describe("답장 한 덩어리 카드: 머리 + 구분선 + 본문", () => {
     showTimeline([QUESTION, FILLER, replyTo(3, QUESTION, ME, { body: "" })]);
     const card = cards()[0]!;
     expect(card.dataset.hasBody).toBe("false");
-    expect(within(card).getByTestId("quote-block").className).not.toContain("border-b");
+    expect(card.querySelector("[data-quote-body]")).toBeNull();
     expect(card.children[0]?.children).toHaveLength(1);
   });
 
@@ -399,7 +401,7 @@ describe("편집 중인 답장: 머리만 선 카드 + 편집기", () => {
     const card = cards()[0]!;
     expect(card.dataset.hasBody).toBe("false");
     expect(card.contains(editor)).toBe(false);
-    expect(within(card).getByTestId("quote-block").className).not.toContain("border-b");
+    expect(card.querySelector("[data-quote-body]")).toBeNull();
   });
 });
 
