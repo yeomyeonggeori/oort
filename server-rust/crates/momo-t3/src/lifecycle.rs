@@ -1170,19 +1170,23 @@ pub async fn mark_work_session_resumed_in_tx(
 /// session row; leaving them stale would make a re-rendered history show a
 /// finished session as still running. This is the **only** `message` write in
 /// this crate and it touches exactly the one row the session already owns
-/// (`work_session.root_message_id`), never the message body, seq or author.
+/// (`work_session.root_message_id`), never the message body, seq or author. A card that was deleted
+/// stays as it is (ADR-0241 D7).
 pub async fn update_session_card_props_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     root_message_id: Uuid,
     props_json: &str,
 ) -> Result<(), T3Error> {
-    sqlx::query("UPDATE message SET props = $3::jsonb WHERE workspace_id = $1 AND id = $2")
-        .bind(workspace_id)
-        .bind(root_message_id)
-        .bind(props_json)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE message SET props = $3::jsonb \
+          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(root_message_id)
+    .bind(props_json)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
