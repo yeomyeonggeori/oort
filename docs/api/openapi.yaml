@@ -10444,7 +10444,8 @@ paths:
         ADR-0201 B5) is listed, because it lives for minutes and keeps its own ledger
         rows — a progress line per step, its activities and its plan. Its row carries
         `spent`. The team AI's quick answers (seconds, no task) stay unlisted like every
-        other managed run.
+        other managed run — unless `include=waiting` asks for the ones that have to wait
+        (ADR-0245 CQ7).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10455,13 +10456,22 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+        - name: include
+          in: query
+          description: >
+            `waiting` also lists the runs of this channel that wait for oort's own worker and
+            have not begun, whichever agent they are of: `phase` `queued`, `leaseState` `none`.
+            Every member of the channel sees that they wait; `turnsAhead` goes to the caller who
+            asked and to nobody else. Without it the answer is what it was before the value
+            existed. Any other value is a 400.
+          schema: {type: string, enum: [waiting]}
       responses:
         "200":
           description: Progress per run, newest first.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunProgressPage"}
-        "400": {description: Malformed identifier or unknown state, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Malformed identifier, unknown state or unknown include", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Active human channel membership required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
@@ -10483,7 +10493,7 @@ paths:
         `agents[]` gives each agent with at least one listed run its per-phase
         counts over the whole visible set in that scope (independent of `limit`
         and `cursor`) and `activeTotal`, the agent's non-terminal runs in the
-        whole workspace as a bare number. No id, channel, requester or title of
+        whole workspace as a bare number (not for a guest of the workspace). No id, channel, requester or title of
         a run in a channel the caller cannot see appears anywhere; an agent with
         no visible run is not listed. Human members only. The row of a team AI
         task run (ADR-0201 B5) also carries `spent` (#4968). The channel run list is
@@ -10510,13 +10520,19 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: include
+          in: query
+          description: >
+            `waiting` adds `turnsAhead` (ADR-0245 CQ7) to the listed runs the caller asked for and
+            still waits for; which runs are listed does not change. Any other value is a 400.
+          schema: {type: string, enum: [waiting]}
       responses:
         "200":
           description: One keyset page of running runs, newest first, and per-agent counts.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunActivePage"}
-        "400": {description: Malformed identifier, unknown state or scope, or a cursor the caller cannot see, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Malformed identifier, unknown state, scope or include, or a cursor the caller cannot see", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace member required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
@@ -32982,14 +32998,17 @@ components:
         queuePosition:
           type: integer
           minimum: 1
-          description: 1 = next to be claimed. Present only for an unclaimed, claimable run.
+          description: >
+            1 = next to be claimed. Present only for an unclaimed, claimable run of a hosted
+            agent. A guest gets none of `queuePosition`,
+            `aheadTotal`, `ahead` and `turnsAhead` (ADR-0219 P-7).
         aheadTotal:
           type: integer
           minimum: 0
-          description: Unclaimed runs ahead in the agent's queue, in any channel.
+          description: Unclaimed runs ahead in the agent's queue, in any channel. Not for a guest.
         ahead:
           type: array
-          description: The subset of those in channels the caller is a member of.
+          description: The subset of those in channels the caller is a member of. Not for a guest.
           items:
             type: object
             additionalProperties: false
@@ -32997,6 +33016,19 @@ components:
             properties:
               runId: {type: string, format: uuid}
               channelId: {type: string, format: uuid}
+        turnsAhead:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            ADR-0245 CQ7. Only with `include=waiting`, only on a run that waits for oort's own
+            worker, and **only for the caller who asked for it** (the author of
+            `triggerMessageId`): how many jobs of this agent must end before this run's turn,
+            counting the one that runs now, in any channel. 0 = next. Nothing says what they are.
+            It may go up between two reads, and it is an estimate where two agents run on one shared
+            login: whoever has just had a turn there, with either agent, goes behind the others.
+            Absent for everybody else, once the run has begun, and while it has no place in line (it
+            waits to be tried again).
         planDone:
           type: integer
           minimum: 0
@@ -33116,7 +33148,7 @@ components:
     AgentRunActiveCounts:
       type: object
       additionalProperties: false
-      required: [agentMemberId, visible, activeTotal]
+      required: [agentMemberId, visible]
       properties:
         agentMemberId: {type: string, format: uuid}
         visible:
@@ -33138,7 +33170,8 @@ components:
             and every requester — as one number (never less than the visible
             sum). Runs in channels the caller cannot see are counted here and
             named nowhere. Several at once may run in parallel for a hosted
-            agent; the number does not assert that they do.
+            agent; the number does not assert that they do. Absent for a guest of
+            the workspace (ADR-0219 P-7), and for nobody else.
 
     AgentRunEvent:
       type: object

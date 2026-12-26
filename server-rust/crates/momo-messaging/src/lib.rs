@@ -419,10 +419,11 @@ pub use message::{
     guest_redacted_subscription_notice_body, guest_redacted_subscription_notice_body_by_kind,
     hold_message_in_tx, list_channel_page, list_channel_page_for_thread,
     list_channel_page_within_floor, list_messages, list_thread_replies,
-    list_thread_replies_within_floor, message_ids_in_thread_in_tx, message_ids_within_floor_in_tx,
-    newest_channel_page_sql, parse_replies_cursor, patch_and_prune_message_props_in_tx,
-    patch_message_props_in_tx, redact_paged_messages_for_guest, redact_paged_messages_for_model,
-    send_message, send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
+    list_thread_replies_within_floor, lock_channel_counter_in_tx, message_ids_in_thread_in_tx,
+    message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
+    patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
+    redact_paged_messages_for_guest, redact_paged_messages_for_model, send_message,
+    send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
     send_message_with_mentions_in_tx, send_message_with_mentions_via_in_tx, send_run_line_in_tx,
     send_signed_message_in_tx, send_thread_notice_in_tx,
     send_thread_notice_with_broadcast_body_in_tx, send_thread_notice_with_run_pictures_in_tx,
@@ -471,9 +472,9 @@ pub use presence::{
 pub use read_state::{
     build_read_state_payload, contains_mention, contains_mention_with_aliases, effective_cursor,
     list_read_state, list_read_state_projection, mention_id_token, read_state_channel,
-    record_mentions_in_tx, unread_count, update_read_cursor_in_tx,
+    record_mentions_in_tx, speaks_to_another_in_tx, unread_count, update_read_cursor_in_tx,
     update_read_cursor_with_intent_in_tx, MarkUnreadWrite, ReadCursorOutcome, ReadCursorUpdate,
-    ReadIntent, ReadState, ReadStateProjection, MENTION_PROPS_KEY,
+    ReadIntent, ReadState, ReadStateProjection, SpeaksToAnother, MENTION_PROPS_KEY,
 };
 pub use refine::{
     harness_refine_client_msg_id, harness_refine_input_props, validate_harness_refine,

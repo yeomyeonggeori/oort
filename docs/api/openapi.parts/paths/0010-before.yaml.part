@@ -10199,7 +10199,8 @@ paths:
         ADR-0201 B5) is listed, because it lives for minutes and keeps its own ledger
         rows — a progress line per step, its activities and its plan. Its row carries
         `spent`. The team AI's quick answers (seconds, no task) stay unlisted like every
-        other managed run.
+        other managed run — unless `include=waiting` asks for the ones that have to wait
+        (ADR-0245 CQ7).
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10210,13 +10211,22 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+        - name: include
+          in: query
+          description: >
+            `waiting` also lists the runs of this channel that wait for oort's own worker and
+            have not begun, whichever agent they are of: `phase` `queued`, `leaseState` `none`.
+            Every member of the channel sees that they wait; `turnsAhead` goes to the caller who
+            asked and to nobody else. Without it the answer is what it was before the value
+            existed. Any other value is a 400.
+          schema: {type: string, enum: [waiting]}
       responses:
         "200":
           description: Progress per run, newest first.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunProgressPage"}
-        "400": {description: Malformed identifier or unknown state, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Malformed identifier, unknown state or unknown include", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Active human channel membership required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
@@ -10238,7 +10248,7 @@ paths:
         `agents[]` gives each agent with at least one listed run its per-phase
         counts over the whole visible set in that scope (independent of `limit`
         and `cursor`) and `activeTotal`, the agent's non-terminal runs in the
-        whole workspace as a bare number. No id, channel, requester or title of
+        whole workspace as a bare number (not for a guest of the workspace). No id, channel, requester or title of
         a run in a channel the caller cannot see appears anywhere; an agent with
         no visible run is not listed. Human members only. The row of a team AI
         task run (ADR-0201 B5) also carries `spent` (#4968). The channel run list is
@@ -10265,13 +10275,19 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: include
+          in: query
+          description: >
+            `waiting` adds `turnsAhead` (ADR-0245 CQ7) to the listed runs the caller asked for and
+            still waits for; which runs are listed does not change. Any other value is a 400.
+          schema: {type: string, enum: [waiting]}
       responses:
         "200":
           description: One keyset page of running runs, newest first, and per-agent counts.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunActivePage"}
-        "400": {description: Malformed identifier, unknown state or scope, or a cursor the caller cannot see, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Malformed identifier, unknown state, scope or include, or a cursor the caller cannot see", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace member required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 

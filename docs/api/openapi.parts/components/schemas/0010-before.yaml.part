@@ -6208,14 +6208,17 @@
         queuePosition:
           type: integer
           minimum: 1
-          description: 1 = next to be claimed. Present only for an unclaimed, claimable run.
+          description: >
+            1 = next to be claimed. Present only for an unclaimed, claimable run of a hosted
+            agent. A guest gets none of `queuePosition`,
+            `aheadTotal`, `ahead` and `turnsAhead` (ADR-0219 P-7).
         aheadTotal:
           type: integer
           minimum: 0
-          description: Unclaimed runs ahead in the agent's queue, in any channel.
+          description: Unclaimed runs ahead in the agent's queue, in any channel. Not for a guest.
         ahead:
           type: array
-          description: The subset of those in channels the caller is a member of.
+          description: The subset of those in channels the caller is a member of. Not for a guest.
           items:
             type: object
             additionalProperties: false
@@ -6223,6 +6226,19 @@
             properties:
               runId: {type: string, format: uuid}
               channelId: {type: string, format: uuid}
+        turnsAhead:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >
+            ADR-0245 CQ7. Only with `include=waiting`, only on a run that waits for oort's own
+            worker, and **only for the caller who asked for it** (the author of
+            `triggerMessageId`): how many jobs of this agent must end before this run's turn,
+            counting the one that runs now, in any channel. 0 = next. Nothing says what they are.
+            It may go up between two reads, and it is an estimate where two agents run on one shared
+            login: whoever has just had a turn there, with either agent, goes behind the others.
+            Absent for everybody else, once the run has begun, and while it has no place in line (it
+            waits to be tried again).
         planDone:
           type: integer
           minimum: 0
@@ -6342,7 +6358,7 @@
     AgentRunActiveCounts:
       type: object
       additionalProperties: false
-      required: [agentMemberId, visible, activeTotal]
+      required: [agentMemberId, visible]
       properties:
         agentMemberId: {type: string, format: uuid}
         visible:
@@ -6364,7 +6380,8 @@
             and every requester — as one number (never less than the visible
             sum). Runs in channels the caller cannot see are counted here and
             named nowhere. Several at once may run in parallel for a hosted
-            agent; the number does not assert that they do.
+            agent; the number does not assert that they do. Absent for a guest of
+            the workspace (ADR-0219 P-7), and for nobody else.
 
     AgentRunEvent:
       type: object

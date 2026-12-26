@@ -438,7 +438,8 @@ pub use effort::{
 };
 pub use error::AgentError;
 pub use first_person::{
-    chain_origin_in_tx, first_person_is_present_in_tx, ChainOrigin, FirstPerson,
+    chain_origin_in_tx, first_person_is_present_in_tx, handed_over_run_in_tx, ChainOrigin,
+    FirstPerson, HandedOverRun,
 };
 // ADR-0200 증보 6 (#4621) — how often a hosted agent comes to the Agent Port.
 pub use hosted_cadence::{
@@ -554,10 +555,11 @@ pub use run_event::{
 };
 pub use run_progress::{
     approval_is_named_to_viewer, assemble_run_progress, list_channel_run_progress_base_in_tx,
-    list_run_events_in_tx, list_run_ledger_in_tx, redact_unseen_approvals_in_tx,
-    visible_channels_in_tx, ActivityTallyRow, ActivityView, AheadRun, JobFacts, LeaseState,
-    PlanCounts, PlanStepView, QueueEntry, RunEventInclude, RunEventRow, RunLedger, RunPhase,
-    RunProgressBase, RunProgressRow, RunResultFacts, ToolTallyRow,
+    list_run_events_in_tx, list_run_ledger_in_tx, queued_channel_runs_in_tx,
+    redact_unseen_approvals_in_tx, visible_channels_in_tx, ActivityTallyRow, ActivityView,
+    AheadRun, JobFacts, LeaseState, PlanCounts, PlanStepView, QueueEntry, RunEventInclude,
+    RunEventRow, RunLedger, RunPhase, RunProgressBase, RunProgressRow, RunResultFacts,
+    ToolTallyRow,
 };
 pub use woken::{
     active_hosted_connection_id_in_tx, load_woken_agent_facts_in_tx, woken_clock_start,
@@ -571,9 +573,9 @@ pub use connector_trial::{
     ConnectorTrialAttest, ConnectorTrialFacts, ConnectorTrialStop,
 };
 pub use run_progress::{
-    active_run_cursor_in_tx, list_active_run_progress_base_in_tx, validated_active_run_limit,
-    visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope,
-    VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
+    active_run_cursor_in_tx, active_runs_asked_by_in_tx, list_active_run_progress_base_in_tx,
+    validated_active_run_limit, visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx,
+    ActiveRunScope, VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
 };
 pub use shared_runner::{
     insert_shared_runner_profile_in_tx, is_shared_runner_profile_in_tx,
@@ -614,17 +616,18 @@ pub use subscription::{
     SUBSCRIPTION_NOTICE_THROTTLE_SECONDS,
 };
 pub use thread_wake::{
-    find_unclaimed_dm_run_in_tx, find_unclaimed_thread_run_in_tx, load_thread_wake_target_in_tx,
+    find_unclaimed_dm_run_in_tx, find_unclaimed_team_ai_turns_in_tx,
+    find_unclaimed_thread_run_in_tx, load_thread_wake_target_in_tx, FoldPlace, UnclaimedTeamAiTurn,
     UnclaimedThreadTurn, THREAD_REPLY_WAKE_REASON,
 };
 pub use usage::{
     agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_usage_in_tx,
     latest_ledger_model_in_tx, pricing_available_for_model_in_tx, provider_spend_in_tx,
-    record_run_usage_in_tx, usage_summary_in_tx, usage_summary_visible_in_tx, validated_window,
-    AgentMonthSpend, AgentUsageRow, ChainUsage, ProviderModelSpend, ResolvedUsage, RunUsageReport,
-    UsageAgentRow, UsageBucket, UsageBucketRow, UsageBudget, UsageModelRow, UsageSource,
-    UsageSummary, UsageTotals, UsageWindow, UsageWindowError, DEFAULT_LOOKBACK_DAYS,
-    MAX_RANGE_DAYS,
+    record_attempt_usage_in_tx, record_run_usage_in_tx, usage_summary_in_tx,
+    usage_summary_visible_in_tx, validated_window, AgentMonthSpend, AgentUsageRow, AttemptUsage,
+    ChainUsage, ProviderModelSpend, ResolvedUsage, RunUsageReport, UsageAgentRow, UsageBucket,
+    UsageBucketRow, UsageBudget, UsageModelRow, UsageSource, UsageSummary, UsageTotals,
+    UsageWindow, UsageWindowError, DEFAULT_LOOKBACK_DAYS, MAX_RANGE_DAYS,
 };
 pub use welcome::{
     configure_welcome_hosted_signal_hours, ensure_agent_in_general_in_tx,
