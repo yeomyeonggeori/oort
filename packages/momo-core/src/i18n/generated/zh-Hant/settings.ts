@@ -5602,6 +5602,12 @@ export const catalog: MessageCatalog = {
       "value": "成員與邀請"
     }
   ],
+  "settings.navD.sectionMyReports": [
+    {
+      "type": 0,
+      "value": "我的檢舉"
+    }
+  ],
   "settings.navD.sectionNotifications": [
     {
       "type": 0,

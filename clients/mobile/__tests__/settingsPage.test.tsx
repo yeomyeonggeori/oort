@@ -713,6 +713,7 @@ describe('머리의 자리 — 닫기 X 는 오른쪽 위, 안쪽 장의 ‹ 는
     language: true,
     releaseNotes: true,
     linkPreview: true,
+    myReports: true,
     teamAiHelper: true,
     'ai-limits': true,
     'invite-members': true,

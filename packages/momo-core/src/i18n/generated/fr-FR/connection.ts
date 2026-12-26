@@ -13,5 +13,11 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Serveur injoignable : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici."
     }
+  ],
+  "connection.load.reportsTitle": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les signalements"
+    }
   ]
 };

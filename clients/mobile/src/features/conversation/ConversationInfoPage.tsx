@@ -38,7 +38,7 @@ import {
 } from '../attachments/channelMediaModel';
 import {forgetChannelAttachmentContent} from '../attachments/content';
 import {useGridStage} from '../attachments/heroSource';
-import {MediaGridTile, MediaSkeletonGrid} from '../attachments/MediaGridTile';
+import {HiddenMediaTile, MediaGridTile, MediaSkeletonGrid} from '../attachments/MediaGridTile';
 import {useChannelMediaFeed} from '../attachments/useChannelMedia';
 import {
   BigFace,
@@ -53,6 +53,8 @@ import {PROFILE_ICONS} from '../directory/profileIcons';
 import {QuickAction, QuickActions} from '../../design/QuickActions';
 import {HuddleQuickAction} from '../huddle/HuddleQuickAction';
 import {useOnline} from '../inbox/useOnline';
+import {useHidden} from '../moderation/hiddenContext';
+import {useShownMedia} from '../moderation/useShownMedia';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
 import {CONV, headRow} from './convDesign';
@@ -249,6 +251,10 @@ function InfoBody({
   const [addingAgent, setAddingAgent] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreOrigin, setMoreOrigin] = useState<MenuOrigin | null>(null);
+  // 사람 신고(ADR-0241 D11): 지금 있는 누구에게나, 이 서버에 신고가 있을 때만. 상대(`peer`)는 내가 아니다. 메뉴가 그 자리에서 한 장으로 바뀐다.
+  const [reporting, setReporting] = useState(false);
+  const {canReport} = useHidden();
+  const reportable = canReport && peer?.status === 'active';
   const moreRef = useRef<View>(null);
   const [dmPending, setDmPending] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
@@ -271,6 +277,7 @@ function InfoBody({
     online,
     enabled: media !== undefined,
   });
+  const {hides, shown, shownTotal} = useShownMedia(feed);
   const {viewing, open: openViewer, close: closeViewer, register, measureSource, windowRef, coveredTop} = useGridStage();
   const accessRevoked = feed.accessRevoked;
   const mediaWorkspaceId = media?.workspaceId;
@@ -315,12 +322,12 @@ function InfoBody({
 
   const viewerMeta = useMemo<AttachmentViewerItemMeta[]>(() => {
     const fallback = formatMessage(missingMemberLabelKey(directory));
-    return feed.items.map(entry => ({
+    return shown.map(entry => ({
       senderName: memberNameParts(directory, entry.message.authorMemberId, fallback).name,
       sentAtMs: entry.message.createdAtMs,
     }));
-  }, [feed.items, directory, formatMessage]);
-  const viewerImages = useMemo(() => feed.items.map(entry => entry.attachment), [feed.items]);
+  }, [shown, directory, formatMessage]);
+  const viewerImages = useMemo(() => shown.map(entry => entry.attachment), [shown]);
 
   // ---- 머리의 작은 이름 -------------------------------------------------------------
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -482,7 +489,7 @@ function InfoBody({
           testID={`conversation-info-${mute.testKey}`}
         />
       ) : null}
-      {rest.length > 0 ? (
+      {rest.length > 0 || reportable ? (
         moreAction
       ) : null}
     </QuickActions>
@@ -605,7 +612,7 @@ function InfoBody({
     const visible = viewableKeys !== null && viewableKeys.size > 0 ? viewableKeys.has(row.key) : index <= FIRST_MEDIA_ROWS;
     return (
       <View style={styles.mediaRow} testID={`conversation-info-${row.key}`}>
-        {row.items.map((entry, column) => (
+        {row.items.map(entry => hides(entry) ? <HiddenMediaTile key={entry.attachment.id} size={cellSize} /> : (
           <MediaGridTile
             key={entry.attachment.id}
             workspaceId={media.workspaceId}
@@ -616,7 +623,7 @@ function InfoBody({
             registerSource={register}
             onPress={() =>
               openViewer(
-                row.startIndex + column,
+                shown.indexOf(entry),
                 entry.attachment.id,
                 classifyChannelMediaTile(entry.attachment) === 'image',
               )
@@ -707,9 +714,13 @@ function InfoBody({
         open={menuOpen}
         origin={moreOrigin}
         end
-        near={actions(rest, ['copy-name', 'copy-link', 'copy-id', 'close-dm', 'leave', 'leave-dm'])}
+        near={[
+          ...actions(rest, ['copy-name', 'copy-link', 'copy-id', 'close-dm']),
+          ...(reportable ? [{testID: 'conversation-info-report', icon: 'flag' as const, title: formatMessage('moderation.report.action'), press: () => setReporting(true)}] : []),
+          ...actions(rest, ['leave', 'leave-dm']),
+        ]}
         confirm={
-          dmLeave !== null && onConfirmDmLeave && onCancelDmLeave
+          reporting && peer !== null ? {kind: 'report', member: peer} : dmLeave !== null && onConfirmDmLeave && onCancelDmLeave
             ? {kind: 'dm', step: dmLeave, onConfirm: onConfirmDmLeave, onCancel: onCancelDmLeave}
             : confirmingLeave
               ? {kind: 'channel', channelKind: kind, ...leave, onConfirm: onConfirmLeave, onCancel: onCancelLeave}
@@ -723,6 +734,7 @@ function InfoBody({
         testID="conversation-info-more-sheet"
         onClose={() => {
           setMoreOpen(false);
+          setReporting(false);
           if (dmLeave !== null) onCancelDmLeave?.();
           else if (confirmingLeave) onCancelLeave();
         }}
@@ -741,7 +753,7 @@ function InfoBody({
           measureSource={measureSource}
           itemMeta={viewerMeta}
           positionFormat="fraction"
-          totalCount={feed.total ?? viewerImages.length}
+          totalCount={shownTotal}
           totalCapped={feed.totalCapped}
           lazy
           onClose={closeViewer}

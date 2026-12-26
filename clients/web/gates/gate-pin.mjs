@@ -659,6 +659,7 @@ async function installRoutes(context, traffic, options = {}) {
       return json(route, { messages: historyPage() });
     }
 
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

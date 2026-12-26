@@ -30,6 +30,7 @@ import { catalog as memoryCatalog } from "./fr-FR/memory";
 import { catalog as memoryGrantsCatalog } from "./fr-FR/memoryGrants";
 import { catalog as memoryGrantsAdminCatalog } from "./fr-FR/memoryGrantsAdmin";
 import { catalog as mobileCatalog } from "./fr-FR/mobile";
+import { catalog as moderationCatalog } from "./fr-FR/moderation";
 import { catalog as myToolsCatalog } from "./fr-FR/myTools";
 import { catalog as notificationsCatalog } from "./fr-FR/notifications";
 import { catalog as onboardingCatalog } from "./fr-FR/onboarding";
@@ -83,6 +84,7 @@ export const catalog: MessageCatalog = {
   ...memoryGrantsCatalog,
   ...memoryGrantsAdminCatalog,
   ...mobileCatalog,
+  ...moderationCatalog,
   ...myToolsCatalog,
   ...notificationsCatalog,
   ...onboardingCatalog,

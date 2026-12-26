@@ -153,6 +153,8 @@ describe("threadEntry", () => {
       lastReply: msg({ seq: 9, authorMemberId: BOT, body: "끝났어요" }),
     });
     expect(e).toMatchObject({ kind: "thread", unread: true, preview: "끝났어요", actor: "김인턴", actorIsAgent: true, rootId: root().id, seq: 9 });
+    // 줄은 내 글에 걸리지만 이름과 말은 답글의 것이다: 그 답글을 신고했으면 이것으로 가린다 (ADR-0241 D5).
+    expect([e?.messageId, e?.saidInMessageId]).toEqual([root().id, msg({ seq: 9, authorMemberId: BOT }).id]);
   });
 
   it("이미 읽은 답글이면 항목이 아니다", () => {

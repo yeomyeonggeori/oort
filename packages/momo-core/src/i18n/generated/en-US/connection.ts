@@ -422,6 +422,12 @@ export const catalog: MessageCatalog = {
       "value": "Something went wrong."
     }
   ],
+  "connection.load.reportsTitle": [
+    {
+      "type": 0,
+      "value": "Couldn't load the reports"
+    }
+  ],
   "connection.load.sentence": [
     {
       "type": 1,

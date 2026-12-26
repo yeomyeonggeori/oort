@@ -12,6 +12,7 @@
 @import "./styles/cometto.css";
 @import "./styles/work-parts.css";
 @import "./styles/work-projects.css";
+@import "./styles/hidden.css";
 
 /* =============================================================================
  * oort design tokens — 새벽하늘(Dawn Sky), 디자인 시스템 2.0 (ADR-0189).

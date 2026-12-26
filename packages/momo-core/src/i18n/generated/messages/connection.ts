@@ -61,6 +61,7 @@ export const messageKeys = [
   "connection.load.reasonServerBare",
   "connection.load.reasonUnknown",
   "connection.load.reasonUnknownBare",
+  "connection.load.reportsTitle",
   "connection.load.sentence",
   "connection.load.teamBoardStaleTitle",
   "connection.load.teamExpressionsTitle",
@@ -156,6 +157,7 @@ export const argumentSpecs = {
   "connection.load.reasonServerBare": {},
   "connection.load.reasonUnknown": {},
   "connection.load.reasonUnknownBare": {},
+  "connection.load.reportsTitle": {},
   "connection.load.sentence": {
     "reason": "string",
     "title": "string"
@@ -248,6 +250,7 @@ export interface MessageArgs {
   "connection.load.reasonServerBare": Record<string, never>;
   "connection.load.reasonUnknown": Record<string, never>;
   "connection.load.reasonUnknownBare": Record<string, never>;
+  "connection.load.reportsTitle": Record<string, never>;
   "connection.load.sentence": { reason: string; title: string };
   "connection.load.teamBoardStaleTitle": Record<string, never>;
   "connection.load.teamExpressionsTitle": Record<string, never>;

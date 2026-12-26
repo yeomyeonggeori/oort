@@ -101,14 +101,9 @@ fn push_category_variants_from_server(source: &str) -> Vec<String> {
 }
 
 /// Reasons the server and the relay know and the phone app does not yet (ADR-0162 증보 18 IV7: the
-/// phone's list is AO-5's; ADR-0241 D7: `moderation_report` comes with the phone's reports desk). An app that meets one
-/// shows the relay's fixed sentence. **Those two empty this list**; the test below fails while a name here is already in the
-/// app, so it cannot be forgotten.
-const PHONE_LEARNS_LATER: [&str; 3] = [
-    "agent_invite_entered",
-    "agent_invite_reused",
-    "moderation_report",
-];
+/// phone's list is AO-5's). An app that meets one shows the relay's fixed sentence. **AO-5 empties this
+/// list**; the test below fails while a name here is already in the app, so it cannot be forgotten.
+const PHONE_LEARNS_LATER: [&str; 2] = ["agent_invite_entered", "agent_invite_reused"];
 
 /// The `push_system` reasons a producer may write, the notifier's vocabulary and the relay's agree
 /// (ADR-0162 증보 18 IV-T21).

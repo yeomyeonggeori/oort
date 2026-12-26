@@ -23,7 +23,7 @@ import {
   useDirectory,
 } from "@/features/workspace/useWorkspace";
 import { FilterTabs } from "@/features/common/FilterTabs";
-import { uuidEq, type MessageSearchHit } from "@momo/core/lib/api";
+import { uuidEq } from "@momo/core/lib/api";
 import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { SurfaceUnavailableSection } from "@/features/capabilities/SurfaceUnavailable";
@@ -48,7 +48,7 @@ import {
   type SearchChannelContext,
   type SearchScope,
 } from "@momo/core/features/search/searchModel";
-import { useMessageSearch } from "./useMessageSearch";
+import { useMessageSearch, type SearchHit } from "./useMessageSearch";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
@@ -73,7 +73,7 @@ function HitRow({
   isAgent,
   nowMs,
 }: {
-  hit: MessageSearchHit;
+  hit: SearchHit;
   query: string;
   channelName: string;
   authorName: string;
@@ -101,7 +101,7 @@ function HitRow({
           </span>
           {/* 에이전트 정체성은 --agent 토큰뿐이다. 행 모양도 배경도 바꾸지 않는다. */}
           <span
-            className={`min-w-0 truncate text-meta ${
+            className={`min-w-0 truncate text-meta empty:hidden ${
               isAgent ? "text-agent" : "text-ink-muted"
             }`}
           >
@@ -111,7 +111,8 @@ function HitRow({
             {relativeLabel(formatMessage, hit.createdAtMs, nowMs)}
           </span>
         </span>
-        <span className="break-words text-body text-ink">
+        {hit.hidden && <span className="text-body text-ink-muted">{formatMessage("moderation.hidden.text")}</span>}
+        <span className="break-words text-body text-ink empty:hidden">
           {leadsWithEllipsis(hit.matchOffset) && (
             <span className="text-ink-muted" aria-hidden="true">
               …
@@ -400,7 +401,7 @@ export function SearchRoute() {
               <>
                 <ul data-testid="search-results">
                   {search.hits.map((hit) => {
-                    const author = authorFor(hit.authorMemberId);
+                    const author = hit.hidden ? { name: "", isAgent: false } : authorFor(hit.authorMemberId);
                     return (
                       <HitRow
                         key={hit.messageId}

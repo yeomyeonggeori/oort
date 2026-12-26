@@ -226,6 +226,7 @@ async function installBackend(context) {
       if (url.searchParams.has("after") || url.searchParams.has("before")) return json(route, { messages: [] });
       return json(route, { messages: state.messages });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

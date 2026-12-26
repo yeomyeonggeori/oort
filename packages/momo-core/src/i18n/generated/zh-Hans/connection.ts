@@ -13,5 +13,11 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "无法连接服务器，现在无法决定。重新连接后可在此批准或拒绝。"
     }
+  ],
+  "connection.load.reportsTitle": [
+    {
+      "type": 0,
+      "value": "无法加载举报"
+    }
   ]
 };

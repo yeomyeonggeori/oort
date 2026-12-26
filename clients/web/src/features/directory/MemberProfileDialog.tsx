@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ArrowRight, AtSign, Check, Copy, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { ArrowRight, AtSign, Check, Copy, Flag, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import { uuidEq, type RosterMember, type WorkspaceMemberLifecycle } from "@momo/core/lib/api";
 import {
@@ -82,10 +82,12 @@ import {
 } from "./useChangeWorkspaceRole";
 import { useMemberLifecycle, type MemberLifecycleHandle } from "./useMemberLifecycle";
 import { useOpenDm } from "./useOpenDm";
-import {
-  OpenMemberProfileContext,
-  type OpenMemberProfile,
-} from "./memberProfileContext";
+import type { ReportOutcome } from "@momo/core/features/moderation/report";
+import { MemberReportStage } from "@/features/moderation/MemberReportStage";
+import { useHidden } from "@/features/moderation/hiddenContext";
+import { ReportResult } from "@/features/moderation/ReportForm";
+import { usePressGuard } from "@/features/moderation/usePressGuard";
+import { DIRECTORY_ROW, type MemberProfileTarget } from "./memberProfileTarget";
 import { memberProfileViewState } from "./memberProfileModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -100,6 +102,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 //   큰 얼굴(점) · 이름 [정지됨·초대됨 칩] · 「@핸들 · 역할」 · 접속 낱말·한 줄 상태
 //   → 행동(메시지 보내기 · 멘션 복사 · 에이전트면 라우팅 설정)
 //   → 정보(이메일 + 복사 · 에이전트면 책임자)
+//   → 신고하기(나 말고 누구에게나, 서버에 신고가 있을 때만 — ADR-0241)
 //   → 관리(역할 · 비밀번호 재설정 링크 · 정지(정지된 멤버면 정지 풀기) · 워크스페이스에서 내보내기 — 소유자·관리자에게만)
 //
 // 옛 창의 「종류」·「상태」 키-값 줄은 없다: 종류는 얼굴 모양·이름 색·「@핸들 · 에이전트」가 말하고, 상태는 대부분 「활성」이라
@@ -142,29 +145,6 @@ const OFFLINE_REASON_ID = "member-profile-offline-reason";
 
 type Format = MessageService["formatMessage"];
 
-interface MemberProfileTarget {
-  memberId: string;
-  opener: HTMLElement | null;
-  /**
-   * 연 줄이 멤버 탭의 줄이면 닫을 때 초점을 돌릴 줄의 멤버 id 차례: 그 사람(정지되면 「정지됨」 묶음으로 옮겨 새 줄이 선다) →
-   * 열 때의 다음 줄 → 앞 줄. 연 줄이 그대로 있으면 쓰지 않는다.
-   */
-  neighbors: string[];
-}
-
-const DIRECTORY_ROW = "[data-directory-row]";
-
-/** 멤버 탭에서 연 줄 자신과 이웃(다음 줄이 먼저, 없으면 앞 줄)의 멤버 id. 다른 자리(채널·스레드·멘션)에서 열었으면 없다. */
-function openerNeighbors(opener: HTMLElement | null): string[] {
-  if (opener === null || !opener.matches(DIRECTORY_ROW)) return [];
-  const rows = Array.from(document.querySelectorAll<HTMLElement>(DIRECTORY_ROW));
-  const index = rows.indexOf(opener);
-  if (index < 0) return [];
-  return [opener, rows[index + 1], rows[index - 1]]
-    .map((row) => row?.dataset.memberId)
-    .filter((id): id is string => id !== undefined);
-}
-
 /** 연 줄이 사라진 뒤의 초점: 이웃 줄 → 멤버 탭 검색 칸. 둘 다 없으면 `false`(초점은 기본 동작). */
 function focusOpenerFallback(neighbors: string[]): boolean {
   const rows = Array.from(document.querySelectorAll<HTMLElement>(DIRECTORY_ROW));
@@ -199,6 +179,14 @@ interface LifecycleStage {
   /** 취소 단추·Esc. 요청이 도는 동안에는 아무 일 없다(역할 단계와 같은 가드). */
   cancel: () => void;
   finish: () => void;
+}
+
+/** 신고 단계(ADR-0241). 역할 단계와 같은 자리이고, 보내는 동안에는 물러서지 않는다. */
+interface ReportStage {
+  open: boolean;
+  sending: { current: boolean };
+  begin: () => void;
+  end: () => void;
 }
 
 /**
@@ -806,6 +794,49 @@ function RemovedResult({ member, close, t }: { member: RosterMember; close: () =
   );
 }
 
+/** 신고하기 줄. 보낸 뒤에는 그 자리가 결과다. */
+function ReportRow({ outcome, offline, onOpen, rowRef, t }: {
+  outcome: ReportOutcome | null;
+  offline: boolean;
+  onOpen: () => void;
+  rowRef: RefObject<HTMLDivElement>;
+  t: Format;
+}) {
+  const guard = usePressGuard(outcome);
+  const plain = outcome?.sent === true && !outcome.nameHidden && !outcome.noteDropped;
+  return (
+    <div ref={rowRef} onClickCapture={outcome === null ? undefined : guard}>
+      <Group testId="member-profile-report-group">
+        {outcome === null ? (
+          <button
+            type="button"
+            className={cn(ROW_CLASS, "w-full rounded-lg text-start text-body text-ink row-wash focus-visible:focus-ring disabled:opacity-50")}
+            disabled={offline}
+            aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
+            onClick={onOpen}
+            data-testid="member-profile-report"
+          >
+            <Flag aria-hidden="true" className="size-4 text-ink-muted" />
+            {t("moderation.report.action")}
+          </button>
+        ) : (
+          <div tabIndex={-1} className={cn(ROW_CLASS, "rounded-lg focus-visible:focus-ring")} data-testid="member-profile-reported">
+            {plain ? (
+              <>
+                <Flag aria-hidden="true" className="size-4 text-ink-muted" />
+                <span className="min-w-0 flex-1 text-body text-ink-muted">{t("moderation.report.action")}</span>
+                <span role="status" className="text-meta text-ink-muted">{t("moderation.report.sent")}</span>
+              </>
+            ) : (
+              <ReportResult outcome={outcome} target="member" className="flex-1" />
+            )}
+          </div>
+        )}
+      </Group>
+    </div>
+  );
+}
+
 function ReadyProfile({
   member,
   directory,
@@ -815,6 +846,7 @@ function ReadyProfile({
   roleStage,
   lifecycle,
   lifecycleStage,
+  reportStage,
   held,
   hold,
 }: {
@@ -826,6 +858,7 @@ function ReadyProfile({
   roleStage: RoleStage;
   lifecycle: MemberLifecycleHandle;
   lifecycleStage: LifecycleStage;
+  reportStage: ReportStage;
   /** 이 창이 붙든 사람(명부에서 빠진 뒤에도 보이는 값). 없으면 명부의 값이 그대로다. */
   held: HeldMember | null;
   hold: (next: HeldMember) => void;
@@ -901,6 +934,20 @@ function ReadyProfile({
         : '[data-testid="member-profile-suspend"], [data-testid="member-profile-reinstate"]';
     lifecycleRowsRef.current?.querySelector<HTMLElement>(selector)?.focus();
   }, [lifecycleStage.pending, removed]);
+  // 신고 단계가 내려가면(취소 · Esc · 보냄) 초점이 신고하기 줄로 돌아온다. 보낸 뒤에는 그 자리의 결과가 받는다.
+  const { canReport } = useHidden();
+  const reportable = canReport && member.status === "active" && !uuidEq(member.id, session.member.id);
+  const [reported, setReported] = useState<ReportOutcome | null>(null);
+  const reportRowRef = useRef<HTMLDivElement>(null);
+  const wasReporting = useRef(false);
+  useEffect(() => {
+    if (wasReporting.current && !reportStage.open) {
+      reportRowRef.current
+        ?.querySelector<HTMLElement>('[data-testid="member-profile-report"], [data-testid="member-profile-reported"]')
+        ?.focus({ preventScroll: true });
+    }
+    wasReporting.current = reportStage.open;
+  }, [reportStage.open]);
   const availability = dmAvailability(member, session.member.id);
   const offline = useOffline();
   const opening = pendingMemberId === member.id;
@@ -944,6 +991,7 @@ function ReadyProfile({
     reset.phase !== PasswordResetPhase.Idle ||
     roleStage.pending !== null ||
     lifecycleStage.pending !== null ||
+    reportStage.open ||
     removed;
   // 오프라인 사유 줄. 잠긴 단추들이 이 문장을 `aria-describedby` 로 가리키므로 한 번만 선다: 단계가 서 있으면 단계 위의 띠
   // (창 위 모서리를 따라 둥글게 — 창은 넘치는 것을 자르지 않는다), 프로필 본문이면 얼굴 아래·행동 위의 둥근 줄
@@ -986,6 +1034,16 @@ function ReadyProfile({
       />
     ) : removed ? (
       <RemovedResult member={member} close={close} t={t} />
+    ) : reportStage.open ? (
+      <MemberReportStage
+        member={member}
+        sending={reportStage.sending}
+        onCancel={reportStage.end}
+        onDone={(outcome) => {
+          setReported(outcome);
+          reportStage.end();
+        }}
+      />
     ) : null;
 
   // 단계가 서면 그 단계가 보이게 바깥 스크롤을 가장 적게 움직인다(좁은 창·200%에서 큰 얼굴 아래 단계가 접힌 아래에 서지 않게).
@@ -997,7 +1055,9 @@ function ReadyProfile({
         ? "lifecycle"
         : removed
           ? "removed"
-          : null;
+          : reportStage.open
+            ? "report"
+            : null;
   const underHero = stageUp && !resetUp;
   useEffect(() => {
     if (stageKey === null) return;
@@ -1123,6 +1183,10 @@ function ReadyProfile({
                   offline={offline}
                   offlineReasonId={OFFLINE_REASON_ID}
                 />
+              )}
+
+              {reportable && (
+                <ReportRow outcome={reported} offline={offline} onOpen={reportStage.begin} rowRef={reportRowRef} t={t} />
               )}
 
               {canManage && (
@@ -1277,6 +1341,14 @@ function MemberProfilePanel({
     cancel: cancelLifecycleStage,
     finish: useCallback(() => setPendingLifecycle(null), []),
   };
+  const [reporting, setReporting] = useState(false);
+  const reportSending = useRef(false);
+  const reportStage: ReportStage = {
+    open: reporting,
+    sending: reportSending,
+    begin: () => setReporting(true),
+    end: () => setReporting(false),
+  };
   const [held, setHeld] = useState<HeldMember | null>(null);
   const query = useDirectory(workspaceId);
   const live = memberFor(query.directory, target.memberId);
@@ -1298,7 +1370,7 @@ function MemberProfilePanel({
   // 그 사람이 명부에서 사라졌으면(그사이 다른 사람이 내보냄 → 다시 읽은 명부) 단계는 서지 않으니 X 가 선다.
   const showClose =
     member === null ||
-    (reset.phase === PasswordResetPhase.Idle && pendingRole === null && pendingLifecycle === null && held?.removed !== true);
+    (reset.phase === PasswordResetPhase.Idle && pendingRole === null && pendingLifecycle === null && !reporting && held?.removed !== true);
 
   return (
     <DialogContent
@@ -1331,6 +1403,11 @@ function MemberProfilePanel({
         if (pendingLifecycle !== null) {
           event.preventDefault();
           cancelLifecycleStage();
+          return;
+        }
+        if (reporting) {
+          event.preventDefault();
+          if (!reportSending.current) setReporting(false);
         }
       }}
       onInteractOutside={(event) => {
@@ -1338,7 +1415,8 @@ function MemberProfilePanel({
           reset.phase === PasswordResetPhase.Issuing ||
           reset.phase === PasswordResetPhase.Issued ||
           roleChange.pending ||
-          lifecycle.pending
+          lifecycle.pending ||
+          reportSending.current
         ) {
           event.preventDefault();
         }
@@ -1368,6 +1446,7 @@ function MemberProfilePanel({
             roleStage={roleStage}
             lifecycle={lifecycle}
             lifecycleStage={lifecycleStage}
+            reportStage={reportStage}
             held={held}
             hold={setHeld}
           />
@@ -1414,26 +1493,11 @@ function MemberProfilePanel({
   );
 }
 
-export function MemberProfileProvider({ children }: { children: ReactNode }) {
-  const [target, setTarget] = useState<MemberProfileTarget | null>(null);
-  const open = useCallback<OpenMemberProfile>(
-    (memberId, opener = null) => setTarget({ memberId, opener, neighbors: openerNeighbors(opener) }),
-    []
-  );
-  const close = useCallback(() => setTarget(null), []);
-
+/** 프로필 창. 여는 문은 `MemberProfileProvider`이고, 이 파일은 처음 열 때 받는다. */
+export function MemberProfileDialog({ target, close }: { target: MemberProfileTarget | null; close: () => void }) {
   return (
-    <OpenMemberProfileContext.Provider value={open}>
-      {children}
-      <Dialog open={target !== null} onOpenChange={(next) => !next && close()}>
-        {target && (
-          <MemberProfilePanel
-            key={target.memberId}
-            target={target}
-            close={close}
-          />
-        )}
-      </Dialog>
-    </OpenMemberProfileContext.Provider>
+    <Dialog open={target !== null} onOpenChange={(next) => !next && close()}>
+      {target && <MemberProfilePanel key={target.memberId} target={target} close={close} />}
+    </Dialog>
   );
 }
