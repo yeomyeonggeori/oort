@@ -19,6 +19,7 @@ import {SHELL_ICONS, SHELL_ICON_SIZE, type ShellIconName} from '../design/icons'
 import {BAR_CONTROL_MAX_SCALE} from '../design/atoms';
 import {usePalette, useStyles} from '../design/theme';
 import {
+  ASK_PEEK,
   DISABLED_OPACITY,
   PRESSED_OPACITY,
   radius,
@@ -31,7 +32,10 @@ import {
 import type {LayerTrack} from '../nav/EdgeSwipeBack';
 import {visibleTabs, type Tab} from '../nav/state';
 import {Avatar} from '../features/conversation/Avatar';
+import {AskPeek, usePeekers} from '../features/quickAsk/AskPeek';
+import {useAskCrew} from '../features/quickAsk/useAskCrew';
 import type {SummonSlot} from '../features/quickAsk/useSummonAgent';
+import {useAppForeground} from '../features/readState/useViewingBeat';
 import type {WorkTab} from '../features/workItems/useWorkItems';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
@@ -56,8 +60,9 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 //
 // ## 부르기는 탭 사이의 한 칸이다 (owner 2026-12-23 — + 위에 떠 있던 단추 #8125 를 대신한다)
 //
-// 인박스 바로 앞 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 시트가 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고,
-// 보조기술에도 탭이 아니라 단추다(`tablist` 밖의 형제가 탭 사이 빈칸 위에 앉는다).
+// 인박스 바로 앞 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 층이 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고,
+// 보조기술에도 탭이 아니라 단추다(`tablist` 밖의 형제가 탭 사이 빈칸 위에 앉는다). 시킨 일이 있는 동안에는 일하는 쪽이 이 칸에서 고개를 내밀고,
+// 답이 오면 점이 선다(`features/quickAsk/AskPeek`). 유리의 바깥 틀은 넘친 것을 자르지 않으므로 그림만 줄 위로 나온다.
 //
 // 대화에 들어가면 줄이 아래로 빠지고, 뒤로 밀면 손가락을 따라 올라온다(`BottomChrome`, owner 2026-12-24 유리 B · 빠짐 A).
 //
@@ -188,6 +193,15 @@ export function shellGeometry(windowWidth: number, slots = 3): {
   return {tabWidth, barWidth, barLeft, barRight, plusLeft, plusRight, gap: plusLeft - barRight};
 }
 
+/** 부르기 얼굴의 가운데(창 좌표). 「시키기」 층의 코메토가 여기서 뛰어나오고 여기로 돌아간다(#8126). */
+export function summonCenter(windowWidth: number, windowHeight: number, slots: readonly BarSlot[]): {x: number; y: number} {
+  const {barLeft, tabWidth} = shellGeometry(windowWidth, slots.length);
+  return {
+    x: barLeft + 1 + SHELL.barPadding + Math.max(0, slots.indexOf('summon')) * (tabWidth + SHELL.barGap) + tabWidth / 2,
+    y: windowHeight - SHELL.bottom - SHELL.barHeight / 2,
+  };
+}
+
 // ---- 탭 화면의 아래 여백 ------------------------------------------------------
 
 const TabBarClearance = createContext(0);
@@ -302,6 +316,8 @@ export function ShellBottomBar({
   plusRef,
   work,
   summon = null,
+  summonRef,
+  docked = false,
   covered = false,
 }: {
   current: Tab;
@@ -319,6 +335,10 @@ export function ShellBottomBar({
   work: WorkTab;
   /** 부르기 칸. 부를 에이전트가 없으면 `null` 이고 칸도 없다. 아직 모르면(`pending`) 자리만 비운다. */
   summon?: SummonSlot | 'pending' | null;
+  /** 「시키기」 층이 닫힐 때 화면을 읽어 주는 기능의 초점을 되돌릴 부르기 칸. */
+  summonRef?: React.RefObject<View | null>;
+  /** 탭바 바로 위에 되돌리기 줄이 서 있다. */
+  docked?: boolean;
   /** 층이 셸을 덮고 있는가(`coveredProps`). */
   covered?: boolean;
 }): React.JSX.Element {
@@ -399,7 +419,7 @@ export function ShellBottomBar({
             )}
           </View>
           {summon !== null && summon !== 'pending' ? (
-            <SummonButton summon={summon} width={tabWidth} left={SHELL.barPadding + slots.indexOf('summon') * step} covered={covered} />
+            <SummonButton summon={summon} width={tabWidth} left={SHELL.barPadding + slots.indexOf('summon') * step} buttonRef={summonRef} covered={covered} docked={docked} />
           ) : null}
         </View>
       </GlassSurface>
@@ -416,7 +436,7 @@ function emptyBefore(slots: readonly BarSlot[], at: number): number {
 }
 
 /** 하단 줄의 한 칸 — 탭과 부르기가 같은 크기 · 같은 누름 자리다. */
-function Slot({role, label, selected, width, onPress, style, pressedStyle, hidden = false, testID, children}: {
+function Slot({role, label, selected, width, onPress, style, pressedStyle, hidden = false, slotRef, testID, children}: {
   role: 'tab' | 'button';
   label: string;
   selected?: boolean;
@@ -425,12 +445,14 @@ function Slot({role, label, selected, width, onPress, style, pressedStyle, hidde
   style?: StyleProp<ViewStyle>;
   pressedStyle: StyleProp<ViewStyle>;
   hidden?: boolean;
+  slotRef?: React.RefObject<View | null>;
   testID: string;
   children: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     <Pressable
+      ref={slotRef}
       accessibilityRole={role}
       accessibilityState={role === 'tab' ? {selected} : undefined}
       accessibilityLabel={label}
@@ -443,30 +465,48 @@ function Slot({role, label, selected, width, onPress, style, pressedStyle, hidde
   );
 }
 
-/** 부르기 칸(#8126). 얼굴은 내 에이전트이고, 쉬고 있으면 흐리다 — 눌러서 까닭을 볼 수 있다. */
-function SummonButton({summon, width, left, covered = false}: {
+/**
+ * 부르기 칸(#8126). 얼굴은 내 에이전트이고, 쉬고 있으면 흐리다 — 눌러서 까닭을 볼 수 있다. 시킨 일이 있으면 일하는 쪽이 여기서 고개를 내밀고(`AskPeek`), 안 본
+ * 답이 있으면 점이 선다. 칸의 크기와 누르는 자리는 그대로다.
+ */
+function SummonButton({summon, width, left, buttonRef, covered = false, docked = false}: {
   summon: SummonSlot;
+  buttonRef?: React.RefObject<View | null>;
   width: number;
   /** 탭바 안의 자리. */
   left: number;
   covered?: boolean;
+  /** 바로 위에 되돌리기 줄이 서 있다. 고개를 줄 위로 내밀지 않는다. */
+  docked?: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
+  const crew = useAskCrew(summon.book);
+  const reduceMotion = useReduceMotion(false);
+  const foreground = useAppForeground();
+  const {line, dot} = usePeekers(crew, reduceMotion);
+  const name = formatMessage('quickAsk.ask.row', {name: summon.agent.displayName});
   return (
     <Slot
       role="button"
-      label={formatMessage('quickAsk.ask.row', {name: summon.agent.displayName})}
+      label={crew.words === '' ? name : `${name}, ${crew.words}`}
       width={width}
       onPress={() => {
         haptics.light();
         summon.onPress();
       }}
-      style={[styles.summonInBar, {left}, summon.resting && styles.resting]}
+      // 일하는 쪽이 고개를 내밀고 있으면 흐리지 않는다: 쉬는 것은 고른 에이전트이지 일하는 쪽이 아니다.
+      style={[styles.summonInBar, {left}, summon.resting && line.length === 0 && styles.resting]}
       pressedStyle={styles.summonPressed}
       hidden={covered}
+      slotRef={buttonRef}
       testID="shell-ask">
-      <Avatar directory={summon.directory} memberId={summon.agent.id} size={SHELL.face} squareRadius={radius.badge} />
+      {line.length === 0 ? (
+        <Avatar directory={summon.directory} memberId={summon.agent.id} size={SHELL.face} squareRadius={radius.badge} />
+      ) : (
+        <AskPeek line={line} directory={summon.directory} moving={!reduceMotion && foreground && !covered} low={docked} />
+      )}
+      {dot ? <View pointerEvents="none" style={[styles.answerDot, line.length > 0 && !docked && styles.answerDotAside]} testID="shell-ask-dot" /> : null}
     </Slot>
   );
 }
@@ -516,6 +556,8 @@ function TabButton({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const icon = TAB_ICON[tab];
+  // 수가 커진 만큼 알약도 커진다(#8126 25번). 가운데는 그대로다.
+  const dot = SHELL.dot * Math.min(Math.max(useWindowDimensions().fontScale, 1), BAR_CONTROL_MAX_SCALE);
   return (
     <Slot
       role="tab"
@@ -545,7 +587,9 @@ function TabButton({
         />
       ) : null}
       {badge > 0 ? (
-        <View style={styles.dot} testID={`tab-dot-${tab}`}>
+        <View
+          style={[styles.dot, {top: 8 - (dot - SHELL.dot) / 2, minWidth: dot, height: dot, borderRadius: dot / 2}]}
+          testID={`tab-dot-${tab}`}>
           <Text
             style={styles.dotLabel}
             maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
@@ -704,6 +748,19 @@ const buildStyles = (color: Palette) =>
     summonInBar: {position: 'absolute', top: SHELL.barPadding - 1},
     summonPressed: {transform: [{scale: 0.9}]},
     resting: {opacity: DISABLED_OPACITY},
+    // 새 답의 점. 얼굴의 오른쪽 어깨에 서고, 내민 얼굴이 있으면 그만큼 비킨다.
+    answerDot: {
+      position: 'absolute',
+      top: ASK_PEEK.dotTop,
+      left: '50%',
+      marginLeft: ASK_PEEK.dotRight,
+      width: ASK_PEEK.dot,
+      height: ASK_PEEK.dot,
+      borderRadius: ASK_PEEK.dot / 2,
+      backgroundColor: color.accent,
+      boxShadow: `0 0 0 2px ${color.surface}`,
+    },
+    answerDotAside: {transform: [{translateX: ASK_PEEK.dotAside}, {translateY: -ASK_PEEK.dotTop}]},
     dot: {
       position: 'absolute',
       top: 8,

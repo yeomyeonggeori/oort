@@ -54,7 +54,7 @@ import {pinServerBase} from './stubServerBase';
 //                         대화 화면과 같은 구조: 머리·목록을 한 틀에 담고 덮개는 틀 뒤 형제.
 //             panel-flat  `panel` 인데 머리·목록을 틀 없이 `Screen` 직속으로 둔다 — **되살린 결함**(머리 `zIndex` 가 덮개 위로 올라온다)의 사진용.
 //
-//   #4331 「입력해도 대화가 출렁이지 않는가」 — **에이전트 DM** 에 「대기 1번째 N시간째 기다려요 · 그만하기」 활동 줄이 서 있는 도크.
+//   #4331 「입력해도 대화가 출렁이지 않는가」 — **에이전트 DM** 에 「N시간째 기다려요 · 그만하기」 활동 줄이 서 있는 도크.
 //             tick        활동 줄이 선 채 「N분째」 글자가 1초마다 바뀐다(59분 50초에서 시작해 「1시간째」로 넘어간다).
 //             bar         활동 줄이 3번 나타났다 사라진다.
 //             live        70초 동안 재기만 한다 — 사람(Maestro)이 진짜로 치고 보낸다(`maestro/103-input-steady.yaml`): 1→2→3줄, 지우기, 2줄 보내기.
@@ -99,7 +99,7 @@ import {pinServerBase} from './stubServerBase';
 //             enter       기본 75초. 대기 중 run 의 나이는 3초에서 시작해 매초 글자가 바뀐다.
 //             `+age17h`   run 나이 17시간(#4620: 레일의 글에는 시간이 없어 `+age17h` 와 같은 글이다).   `+nobar` 레일 줄 없음(대조군).
 //             `+label`    (#4620 이후 아무 일도 안 한다: 레일은 서버 생존 판정 글을 싣지 않는다.)
-//             `+ahead2`   근거 글 끝에 「에이전트 앞에 2건」.   `+grok` 에이전트 이름을 짧게(grok). 글자 크기는 `xcrun simctl ui <udid> content_size <단계>` 로 바꾼다(활동 줄 줄바꿈은 폭 × 글자 크기 × 문구의 곱이다).
+//             `+ahead2`   근거 글 끝에 「앞에 2건」.   `+grok` 에이전트 이름을 짧게(grok). 글자 크기는 `xcrun simctl ui <udid> content_size <단계>` 로 바꾼다(활동 줄 줄바꿈은 폭 × 글자 크기 × 문구의 곱이다).
 //             `+T<초>`    재는 시간. 프레임마다 맨 아래 행 y·목록 높이·입력창 높이·도크 높이·알약·포커스를 남기고, 스크롤 보고마다 출처(손가락/목록이 낸 것)와
 //             `chasingTail` 전이를 `scrollLog` 로, 햅틱 호출을 `haptics` 로(`expo-haptics` 를 이 하네스가 감싼다 — 배포 코드 무영향) 싱크에 보낸다.
 //
@@ -206,7 +206,7 @@ const AGENT_HISTORY: readonly {self: boolean; body: string}[] = [
 /** `+tall`(#8126): 한 화면이 안 차던 대화를 한 번에 넘치게 하는 긴 답. */
 const TALL_REPLY = Array.from({length: 14}, (_, index) => `${index + 1}) 이번 주에 할 일을 한 줄로 정리했어요`).join('\n');
 
-/** 대기 중인 run 하나. 활동 줄이 「hermes: 대기 1번째 · N째 기다려요」로 선다(`queued` 는 목록 안 자리표시를 만들지 않는다). */
+/** 대기 중인 run 하나. 활동 줄이 「hermes: N째 기다려요」로 선다(`queued` 는 목록 안 자리표시를 만들지 않는다). */
 function queuedTurn(ageMs: number, ahead = 0): AgentWorkingSignal {
   const now = Date.now();
   return {
@@ -1175,7 +1175,7 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
     if (inputScene && mods.includes('newday')) pinHistoryToYesterday();
     return null;
   });
-  // `enter` 변형(#4613): `+grok` 짧은 이름 · `+ahead2` 「에이전트 앞에 2건」.
+  // `enter` 변형(#4613): `+grok` 짧은 이름 · `+ahead2` 「앞에 2건」.
   const grok = base === 'enter' && mods.includes('grok');
   const ahead = base === 'enter' && mods.includes('ahead2') ? 2 : 0;
   // `+channel`(#8126): 에이전트가 든 **채널** 꼴 — 머리가 채널 이름, 레일 칸을 미리 잡지 않고, `@` 가 멘션 목록을 연다.

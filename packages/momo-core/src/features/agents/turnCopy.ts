@@ -163,20 +163,20 @@ export function activitySuffix(
   if (isRespondingLine(line)) {
     return formatMessage("sidebar.turn.activityRespondingSuffix", { josa });
   }
-  // 사람이 부른 요청을 아무도 가져가지 않은 채 N분이 넘었다(`runWaiting`, #4285). 「대기 n번째」는
+  // 사람이 부른 요청을 아무도 가져가지 않은 채 N분이 넘었다(`runWaiting`, #4285). 「앞에 n건」은
   // 곧 가져간다는 말로 읽힌다. 시계가 없는 호출(접근성 이름 등)은 기존 말 그대로다.
   if (nowMs !== undefined && line.state === "queued" && isUncollected(line.server, nowMs)) {
     return `: ${uncollectedWord(formatMessage)}`;
   }
   // 아직 시작하지 않은 run에는 「작업 중」이라는 낱말을 쓰지 않는다(ADR-0200).
-  // 서버가 말해 준 단계(대기 n번째·가져감)가 있으면 그대로, 없으면 대기 중이다.
+  // 서버가 말해 준 단계(앞에 n건·가져감)가 있으면 그대로, 없으면 대기 중이다.
   return line.server === undefined
     ? formatMessage("sidebar.turn.activityQueuedSuffix", { josa })
     : `: ${runPhaseLabel(line.server, formatMessage)}`;
 }
 
 /**
- * 활동 줄 옆에 붙는 근거 한 줄(「11분째 기다려요 · 에이전트 앞에 2건」). 시간이 흐르면
+ * 활동 줄 옆에 붙는 근거 한 줄(「11분째 기다려요」). 시간이 흐르면
  * 숫자가 바뀌므로 접근성 이름이 아니라 보이는 보조 글에만 쓴다. 에이전트가 보고한
  * 진행 단계(headline)는 이 줄 맨 앞에 선다: 「답하는 중」이라는 문장을 지키고, 단계는
  * 그 곁의 보조 글이다.
@@ -411,7 +411,7 @@ export function agentTurnBadgeCopy(
 
 /**
  * The pill's one word. A queued turn takes the server's own stage word when
- * exactly one run leads (「대기 2번째」·「가져감」); several runs, or a server that
+ * exactly one run leads (「앞에 1건」·「가져감」); several runs, or a server that
  * did not say, read 「대기 중」.
  */
 function badgeWord(

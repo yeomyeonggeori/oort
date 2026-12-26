@@ -576,6 +576,10 @@ export function useChannels(workspaceId: string) {
  * 그러면 DM 머리의 상대 얼굴·「에이전트」 부제·자동 응답 안내가 전부 빠진다(3047 실기기: grok DM
  * 머리에 이름만). 응답을 캐시에 먼저 넣어 첫 그림부터 DM 으로 서게 하고, 서버 목록은 뒤따라
  * 다시 읽어 맞춘다.
+ *
+ * **명부의 `channelIds` 에도 넣는다** (#8126). 에이전트 레일과 승인 원장의 실시간은 「그 에이전트가 이 방의 멤버인가」를 명부에서 읽는다
+ * (`agentSubscriptionPairs`). 명부는 30초마다 다시 읽히므로, 그대로 두면 방금 연 1:1 에서 최대 30초 동안 일하는 것도 승인할 것도 모른다. 이미
+ * 그 방을 아는 명부면 아무것도 하지 않는다.
  */
 export function useRememberOpenedDm(
   workspaceId: string,
@@ -599,6 +603,17 @@ export function useRememberOpenedDm(
         },
       );
       void client.invalidateQueries({queryKey});
+      const members = new Set((channel.memberIds ?? []).map(idKey));
+      const joins = (row: RosterMember) =>
+        members.has(idKey(row.id)) && !row.channelIds.some(id => idKey(id) === idKey(channel.id));
+      const rosterKey = workspaceKeys.roster(workspaceId);
+      if (client.getQueryData<RosterMember[]>(rosterKey)?.some(joins) !== true) return;
+      // 날아가 있던 읽기는 이 방을 모르는 답이라 먼저 거둔다.
+      void client.cancelQueries({queryKey: rosterKey, exact: true});
+      client.setQueryData<RosterMember[]>(rosterKey, rows =>
+        rows?.map(row => (joins(row) ? {...row, channelIds: [...row.channelIds, channel.id]} : row)),
+      );
+      void client.invalidateQueries({queryKey: rosterKey});
     },
     [client, workspaceId],
   );

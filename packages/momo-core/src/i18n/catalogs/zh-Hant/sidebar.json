@@ -7,7 +7,7 @@
   "sidebar.destinations.workAsk": "有需要你回覆的事項",
   "sidebar.now.uncollected": "尚未領取",
   "sidebar.now.connectionMaybeOff": "連線可能已關閉",
-  "sidebar.now.queuedPosition": "排隊第 {position, number} 位",
+  "sidebar.now.queuedAhead": "前面還有 {count, number} 項",
   "sidebar.now.queued": "排隊中",
   "sidebar.now.claimed": "已領取",
   "sidebar.now.awaitingApproval": "需要核准",

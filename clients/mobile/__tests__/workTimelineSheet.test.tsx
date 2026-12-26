@@ -617,7 +617,7 @@ describe('작업 타임라인 시트: 초 시계가 없다', () => {
         lastEventAtMs: undefined,
       }),
     );
-    expect(screen.getByTestId('run-ledger-phase')).toHaveTextContent('대기 1번째');
+    expect(screen.getByTestId('run-ledger-phase')).toHaveTextContent('대기 중');
     await waitFor(() => expect(screen.getByTestId('run-ledger-phase')).toHaveTextContent(UNCOLLECTED_WORD), {
       timeout: 5_000,
     });

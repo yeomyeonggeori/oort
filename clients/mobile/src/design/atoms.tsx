@@ -10,6 +10,7 @@ import {
   type GestureResponderEvent,
   type RefreshControlProps,
   type StyleProp,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import {buttonShapeRadius} from '@momo/core/design/buttonShape';
@@ -234,6 +235,8 @@ export function TapRow({
   children,
   onPress,
   accessibilityLabel,
+  accessibilityActions,
+  onAccessibilityAction,
   selected,
   rowRef,
   testID,
@@ -241,6 +244,9 @@ export function TapRow({
   children: React.ReactNode;
   onPress: () => void;
   accessibilityLabel: string;
+  /** 줄 안에서 따로 눌리는 것(결과의 「답 보기」 등)을 화면을 읽어 주는 기능에는 동작으로 준다. */
+  accessibilityActions?: ViewProps['accessibilityActions'];
+  onAccessibilityAction?: ViewProps['onAccessibilityAction'];
   selected?: boolean;
   /** Optional native handle for restoring VoiceOver focus after a pushed screen. */
   rowRef?: React.Ref<React.ElementRef<typeof Pressable>>;
@@ -252,6 +258,8 @@ export function TapRow({
       ref={rowRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       accessibilityState={selected === undefined ? undefined : {selected}}
       onPress={onPress}
       style={({pressed}) => [

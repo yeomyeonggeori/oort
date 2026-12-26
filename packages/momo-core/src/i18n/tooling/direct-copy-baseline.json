@@ -1001,7 +1001,7 @@
     "packages/momo-core/src/features/agents/agentOps.ts": {"ko": 38, "en": 0},
     "packages/momo-core/src/features/agents/hubModel.ts": {"ko": 4, "en": 0},
     "packages/momo-core/src/features/agents/runCancel.ts": {"ko": 45, "en": 0},
-    "packages/momo-core/src/features/agents/runPhase.ts": {"ko": 27, "en": 0},
+    "packages/momo-core/src/features/agents/runPhase.ts": {"ko": 25, "en": 0},
     "packages/momo-core/src/features/agents/triggerChip.ts": {"ko": 2, "en": 0},
     "packages/momo-core/src/features/agents/turnCopy.ts": {"ko": 2, "en": 0},
     "packages/momo-core/src/features/agents/workLog.ts": {"ko": 10, "en": 0},
