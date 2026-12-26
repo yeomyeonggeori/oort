@@ -1419,7 +1419,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。アプリはフォントをダウンロードせず、このデバイスにない場合はシステムフォントで表示されます。"
+      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。このデバイスにない場合はシステムフォントで表示されます。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4176,7 +4176,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "コードブロック、コマンド、数値列に使います。初期設定はシステムの等幅フォントです。"
+      "value": "コードブロック、コマンド、数値列、ターミナルに使います。初期設定はシステムの等幅フォントで、ターミナルはD2Codingです。"
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4327,6 +4327,192 @@ export const catalog: MessageCatalog = {
       "value": "壁紙がオンのためガラス背景を使用できません。壁紙をオフにすると再びオンにできます。"
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "1人のみ · 管理者として参加 · メールでは送らないでください"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "管理者の招待で参加できるのは1人だけです。"
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "管理者の招待を作成できるのはオーナーだけです。"
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "管理者の招待が使えるのは7日間までです。"
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "7日以内に1人が参加できます。"
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "さんから。"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "まで、"
+    },
+    {
+      "type": 1,
+      "value": "people"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "招待が届きました。"
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "に招待します"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "招待をコピー"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "コピーしました"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "招待が使えるのは30日間までです。"
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1人のみ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "人まで"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "まで"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "このアドレスは、同じコンピューターか同じネットワークでのみ開けます。"
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "受け取る人に表示されるカード"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "招待QRコード"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "このQRコードを知っている人は参加できます"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4337,6 +4523,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネルの閲覧と投稿ができます。"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "スマホのカメラで読み取ってください"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "メールで送る"
     }
   ],
   "settings.macHost.adaptersLabel": [

@@ -336,7 +336,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 ## 대화 옆 터미널 — 데스크탑 규격 ([#8091](https://github.com/yeomyeonggeori/oort/issues/8091))
 
-> ADR-0190 증보 2026-12-25. 부품은 `clients/web/src/features/workbench/local/`의 `DockFrame`(판과 머리) · `DockTabs`(탭 · 세션 목록) · `DockPanes`(나눈 칸) · `DockPill`(창 머리의 알약), 값은 `dock.css` · `terminal.css`다. 데스크탑에만 선다.
+> ADR-0190 증보 2026-12-25(글꼴과 칸은 2026-12-26). 부품은 `clients/web/src/features/workbench/local/`의 `DockFrame`(판과 머리) · `DockTabs`(탭 · 세션 목록) · `DockPanes`(나눈 칸) · `DockPill`(창 머리의 알약), 값은 `dock.css` · `terminal.css` · `terminalFont.ts`(칸의 크기)다. 데스크탑에만 선다.
 
 | 항목 | 값 |
 |---|---|
@@ -350,11 +350,11 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 나눈 칸 | 칸 사이 6 · 둥글기 12 · 바탕은 판에 잉크 4%(지금 칸 6%). 칸마다 30 높이의 이름 줄(그림 · 이름 · 폴더). 나누지 않으면 이름 줄이 없다 |
 | 답을 기다림 | 신호색 테두리 1.5. 나눴으면 그 칸에만, 아니면 판 전체에 |
 | 창 머리의 알약 | 높이 26, 사이드바 위 빈 줄의 오른쪽 끝(사이드바를 접으면 접기 단추 옆). 「응답 필요」는 신호색 점과 옅은 신호색 바탕, 「실행 중 N」은 숨 쉬는 점(2.4s, 움직임 줄이기에서는 멈춤). 「응답 필요」에 수를 적지 않는다 |
-| 글 | 12.5(`--text-code`의 12.5/13) · 줄 높이 1.42 · 흐린 글자까지 대비 4.5 이상. 한글은 이 기기의 서체를 119%로 불러 두 칸을 채운다 |
+| 글 | 앱에 담은 D2Coding 15(`--text-body`). 칸은 어떤 글꼴이든 7.5 × 21이고 글자 크기 설정의 배율을 따른다. 한글 한 글자가 두 칸을 채우고, 상자 그림은 줄마다 이어진다. 설정에서 고정폭 글꼴을 고르면 그 글꼴이 먼저다. 흐린 글자까지 대비 4.5 이상 |
 
 - 뜨는 목록 셋(⌄ · 「+」 · 알약)은 앱의 공용 메뉴(줄 32 · 둥글기 14)다.
-- 견본: 웹 `#/design/local-terminal`(주소 값 `place` · `sessions` · `show` · `tools` · `work` · `wait` · `done` · `folder` · `closed`).
-- 시험: `LocalTerminalDock.side.test.tsx` · `LocalTerminalDock.browser.test.ts` · `DockPill.test.tsx` · `LocalTerminalPane.look.test.tsx` · `LocalTerminalPane.keep.test.tsx` · `AppTitlebar.shell.test.tsx` · `tokens.contrast.test.ts`.
+- 견본: 웹 `#/design/local-terminal`(주소 값 `place` · `sessions` · `show` · `tools` · `work` · `wait` · `done` · `folder` · `closed`). 글꼴은 `scene=type`.
+- 시험: `LocalTerminalDock.side.test.tsx` · `LocalTerminalDock.browser.test.ts` · `terminalFont.browser.test.ts` · `terminalFont.test.ts` · `DockPill.test.tsx` · `LocalTerminalPane.look.test.tsx` · `LocalTerminalPane.keep.test.tsx` · `AppTitlebar.shell.test.tsx` · `tokens.contrast.test.ts`.
 
 ## 웹 공용 부품 32개
 
@@ -403,6 +403,13 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 ## 판마다 들어온 부품과 값
 
 승격마다 한 번([#8126](https://github.com/yeomyeonggeori/oort/issues/8126)) 그 판에 새로 생긴 것을 여기 적고, 같은 일을 하던 것은 합친다.
+
+### v0.1.53
+
+| 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
+|---|---|---|---|
+| `QrCode` | 웹 `design/ui/qr-code.tsx` | QR 하나. 기기 연결 카드 둘과 초대 카드가 같은 그리기를 쓴다. 화면이 설 때 따로 받는다(첫 묶음에 싣지 않는다) | 폰은 `features/invite/InviteQrCode.tsx`: 어두운 테마에서도 종이는 밝고, 앱을 떠나는 동안에는 그리지 않는다 |
+| 초대 카드의 미리보기 · `--spacing-invite-card` | 웹 `features/settings/InviteCardPreview.tsx`, 폰 `features/invite/InviteCardPreview.tsx` | 받는 사람이 메신저에서 볼 카드를 보내기 전에 그대로 보여 준다. 그림과 말은 서버가 보내는 것과 같다(코어 `inviteCardPreview`) | 대화 안 링크 카드(`LinkCard`)는 받은 글에 서는 것이고 누르면 열린다. 이것은 누르지 않는다 |
 
 ### v0.1.52
 

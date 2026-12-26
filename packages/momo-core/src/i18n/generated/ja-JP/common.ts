@@ -572,6 +572,12 @@ export const catalog: MessageCatalog = {
       "value": "運用者のみ変更できます"
     }
   ],
+  "common.masked.invite": [
+    {
+      "type": 0,
+      "value": "[招待リンク]"
+    }
+  ],
   "common.permission.operatorOnly": [
     {
       "type": 0,

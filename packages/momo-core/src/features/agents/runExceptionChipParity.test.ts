@@ -221,7 +221,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
         expect(chip!.word, where).toBe(card!.word);
         expect(runStateWord(facts, now, routine), where).toBe(card!.word);
       } else {
-        // 유예 안에서는 카드가 서버의 낱말(「대기 n번째」 따위) 그대로이고 줄은 없으며 칩은 진행 낱말이다.
+        // 유예 안에서는 카드가 서버의 낱말(「앞에 n건」 따위) 그대로이고 줄은 없으며 칩은 진행 낱말이다.
         expect(card!.word, where).not.toBe(UNCOLLECTED_WORD);
         expect(exception, where).toBeNull();
         expect(chip!.word, where).not.toBe(UNCOLLECTED_WORD);

@@ -5986,6 +5986,11 @@ export interface SharedWorkSession {
   hasWorkItem?: boolean | null;
   /** 그 업무의 번호. 내가 볼 수 없는 업무면 `hasWorkItem`이 참이어도 null이다. */
   workItemNumber?: number | null;
+  /**
+   * `include=jobs` 응답의 run 줄에만: 이 실행이 대화에 남긴 가장 새 글의 id(글 자체는 싣지 않는다). 남긴 글이 없거나
+   * 옛 서버면 null이다.
+   */
+  resultMessageId?: string | null;
 }
 
 export type SharedBoardSource = "session" | "run";
@@ -6119,6 +6124,7 @@ export function sharedWorkSessionFromWire(value: unknown): SharedWorkSession | n
     agentReported: isRun ? agentReportedFromWire(raw.agentReported) : null,
     hasWorkItem: workItem.hasWorkItem ?? null,
     workItemNumber: workItem.workItemNumber ?? null,
+    resultMessageId: isRun ? sharedText(raw, "resultMessageId") : null,
   };
 }
 

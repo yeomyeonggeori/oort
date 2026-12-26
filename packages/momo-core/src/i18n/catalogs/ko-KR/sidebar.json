@@ -182,7 +182,7 @@
   "sidebar.now.phoneOtherWork": " · 그 밖에 {count}건",
   "sidebar.now.uncollected": "아직 받지 않았어요",
   "sidebar.now.connectionMaybeOff": "연결이 꺼져 있을 수 있어요",
-  "sidebar.now.queuedPosition": "대기 {position, number}번째",
+  "sidebar.now.queuedAhead": "앞에 {count, number}건",
   "sidebar.now.queued": "대기 중",
   "sidebar.now.claimed": "가져감",
   "sidebar.now.awaitingApproval": "승인 필요",

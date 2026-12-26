@@ -45,6 +45,7 @@
 //! | [`quota`] | `quota_snapshot` read side | `Routes/ProviderQuotaSnapshotRoutes.swift:list` |
 //! | [`invite`] | `invite_code` create/list/read/revoke/regenerate/redeem | `Routes/InviteRoutes.swift` |
 //! | [`invite_rules`] | what makes an invite usable, who may make one, what ends it (ADR-0243) | no Swift ancestor |
+//! | [`invite_page`] | what the page an invite link opens may say about the invite (ADR-0243) | no Swift ancestor |
 //! | [`join`] | spending an invite (`POST /v1/join`) | `Routes/JoinRoutes.swift` |
 //! | [`workspace`] | tenant provisioning (`POST /v1/workspaces`) | `Routes/WorkspaceRoutes.create` |
 //! | [`workspace_settings`] | `workspace.settings` bag GET/PATCH (#1800, `role_labels` #1770) | no Swift ancestor |
@@ -68,6 +69,7 @@ pub mod github_gate_job;
 pub mod github_ingress;
 pub mod github_signal_pr;
 pub mod invite;
+pub mod invite_page;
 pub mod invite_rules;
 pub mod join;
 pub mod key_budget;
@@ -132,6 +134,7 @@ pub use invite::{
     RedeemedInvite, RevokedInvite, GUEST_INVITES_ENABLED, GUEST_INVITES_PAUSED_CODE,
     GUEST_INVITES_PAUSED_MESSAGE, INVITE_CREATED_AUDIT_ACTION, INVITE_CREATED_AUDIT_SCHEMA,
 };
+pub use invite_page::{look_up_invite_page, InvitePage, InvitePageSaid};
 pub use invite_rules::{
     checked_invite_terms, end_invites_beyond_standing_in_tx, hold_live_invite, invite_days_ceiling,
     invite_max_uses_ceiling, may_mint_invite, mintable_invite_roles, read_invite_life,

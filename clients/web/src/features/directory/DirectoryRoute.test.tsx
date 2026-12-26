@@ -35,6 +35,12 @@ const api = vi.hoisted(() => ({
   fetchRoster: vi.fn(),
   fetchAgentLiveness: vi.fn(),
   fetchChannels: vi.fn(),
+  createInvite: vi.fn(),
+}));
+
+vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()),
+  createInvite: (...args: unknown[]) => api.createInvite(...args),
 }));
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
@@ -60,6 +66,7 @@ let ko: AppLocale;
 let en: AppLocale;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let client: QueryClient;
 let stopModality: (() => void) | null = null;
 
 beforeAll(async () => {
@@ -196,7 +203,7 @@ async function mountDirectory({
     replaceSessionMember: () => undefined,
   };
 
-  const client = new QueryClient({
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(workspaceIdentityKey(WS), {
@@ -430,5 +437,36 @@ describe("「멤버 추가」 (#8124, 시안 1-5)", () => {
   it("게스트에게는 단추가 없다", async () => {
     await mountDirectory({ locale: ko, viewerId: GUEST });
     expect(byId("directory-add-member")).toBeNull();
+  });
+
+  // ADR-0243 D10 · D13 (#4253): 카드와 QR이 나란히 서고, 창을 닫으면 코드가 문서에도 쿼리 캐시에도 남지 않는다.
+  it("만든 초대는 카드와 QR로 서고, 창을 닫으면 사라진다", async () => {
+    const code = "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01";
+    api.createInvite.mockResolvedValue({
+      invite: { id: "i1", workspaceId: WS, codePreview: "SAMPLE", role: "member", maxUses: 10, usedCount: 0, expiresAtMs: Date.UTC(2027, 0, 1), createdBy: ADMIN, createdAtMs: 0, updatedAtMs: 0 },
+      code,
+      joinPage: true,
+      publicBaseUrl: "https://team.oort.example",
+    });
+    await mountDirectory({ locale: en, viewerId: ADMIN });
+    await press("directory-add-member");
+    const before = Date.now();
+    await press("add-member-invite");
+    // 멤버로, 열 명까지, 7일 동안.
+    const [workspace, input] = api.createInvite.mock.calls[0] as [string, { role: string; maxUses: number; expiresAtMs: number }];
+    expect([workspace, input.role, input.maxUses]).toEqual([WS, "member", 10]);
+    expect(input.expiresAtMs).toBeGreaterThanOrEqual(before + 7 * 86_400_000);
+    expect(input.expiresAtMs).toBeLessThanOrEqual(Date.now() + 7 * 86_400_000);
+    expect(byId("invite-card-preview")?.textContent).toContain("From Mina Cho. For 10 people, until January 1");
+    expect(byId("invite-qr")).not.toBeNull();
+    expect(byId("add-member-dialog")?.textContent).not.toMatch(/[가-힣]/);
+
+    await press("add-member-dialog-close");
+    expect(byId("invite-qr")).toBeNull();
+    expect(document.documentElement.innerHTML).not.toContain(code);
+    expect(JSON.stringify(client.getMutationCache().getAll().map((mutation) => mutation.state))).not.toContain(code);
+    await press("directory-add-member");
+    expect(byId("add-member-invite")).not.toBeNull();
+    expect(byId("invite-issued")).toBeNull();
   });
 });

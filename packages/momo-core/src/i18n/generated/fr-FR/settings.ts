@@ -1443,7 +1443,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "Choisissez une police installée sur cet appareil pour l'utiliser dans l'application. L'application ne télécharge pas de polices et utilise la police système si la police choisie est absente de cet appareil."
+      "value": "Choisissez une police installée sur cet appareil pour l'utiliser dans l'application. L'application utilise la police système si la police choisie est absente de cet appareil."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4208,7 +4208,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "Utilisée pour les blocs de code, les commandes et les colonnes numériques. Par défaut, la police à chasse fixe du système est utilisée."
+      "value": "Utilisée pour les blocs de code, les commandes, les colonnes numériques et les terminaux. Par défaut, la police à chasse fixe du système est utilisée, et D2Coding dans les terminaux."
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4355,6 +4355,310 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d'utiliser l'arrière-plan en verre lorsque le fond d'écran est activé. Désactivez le fond d'écran pour le réactiver."
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "Une seule personne · Rejoint en tant qu’admin · Ne l’envoyez pas par e-mail"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "Une invitation d’administrateur est réservée à une seule personne."
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Seuls les propriétaires de l’espace de travail peuvent créer des invitations d’administrateur."
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "Une invitation d’administrateur est valable 7 jours au maximum."
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "Une personne peut rejoindre dans les 7 jours."
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "janvier"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "février"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "mars"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "avril"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "mai"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "juin"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "juillet"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "août"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "septembre"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "octobre"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "novembre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "décembre"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "De la part de "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": ". Pour "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": ", jusqu’au "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 personne"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " personnes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "Vous avez reçu une invitation."
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "Rejoignez "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "Copier l’invitation"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "Copié"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "Une invitation est valable 30 jours au maximum."
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 personne seulement"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jusqu’à "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " personnes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · Jusqu’au "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "Cette adresse ne s’ouvre que sur le même ordinateur ou le même réseau."
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "Carte vue par la personne invitée"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "Code QR d’invitation"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "Toute personne qui a ce code QR peut rejoindre"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4365,6 +4669,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lit et écrit dans les canaux."
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "Scannez avec l’appareil photo du téléphone"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "Envoyer par e-mail"
     }
   ],
   "settings.macHost.adaptersLabel": [

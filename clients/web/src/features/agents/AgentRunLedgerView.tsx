@@ -13,7 +13,7 @@ import {
   serverFactsOf,
   turnStateOfPhase,
 } from "@momo/core/features/agents/runPhase";
-import { runStateWord } from "@momo/core/features/agents/runWaiting";
+import { isUncollected, runStateWord } from "@momo/core/features/agents/runWaiting";
 import { channelLabelParts } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
@@ -82,9 +82,8 @@ export function RunListView({
             <ul>
               {rows.map(({ runId, progress }) => {
                 const facts = serverFactsOf(progress);
-                // 대기열 줄의 「앞에 N건」은 이 줄이 서 있는 순번 옆의 사실이다. 다만 아래
-                // 「앞에 있는 일」이 같은 건수를 자세히 말하는 줄은 그 구역에 맡긴다.
-                const detail = runPhaseDetail(facts, nowMs, formatMessage);
+                // 「앞에 N건」은 칩이 말한다. 칩이 「아직 받지 않았어요」인 줄에서만 근거 줄이 이어 말한다.
+                const detail = runPhaseDetail(facts, nowMs, formatMessage, { sayAhead: isUncollected(facts, nowMs) });
                 const selected = uuidEq(runId, selectedRunId);
                 return (
                   <li key={runId}>

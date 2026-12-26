@@ -16,6 +16,7 @@ import type { SpawnExecutionPlan } from "../../lib/executionPlan";
 import type { FilterTabsSpec } from "../common/filterTabs";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
+import { copyWithoutInvites } from "../../lib/inviteMask";
 import {
   agentRunReport,
   artifactSummary,
@@ -395,7 +396,8 @@ export function mentionItem(
   channelLabel: string,
   nowMs: number
 ): FeedItem {
-  const body = (message.body ?? "").trim();
+  // 받은함의 한 줄은 사본이다: 초대 코드는 싣지 않는다(ADR-0243 D12).
+  const body = copyWithoutInvites(message.body ?? "", formatMessage).trim();
   return {
     key: `mention:${message.id}`,
     kind: "mention",

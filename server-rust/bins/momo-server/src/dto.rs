@@ -2099,6 +2099,10 @@ pub struct SharedWorkSessionDto {
     /// this run (its result). The id only — never the text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result_message_id: Option<String>,
+    /// `include=jobs` run rows only: the message that called the agent (ADR-0241 D5, #8175). The label is made of what
+    /// it says, so an app that hides the message hides the label. Absent when no message called the run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger_message_id: Option<String>,
     /// `include=jobs` run rows only, when the agent reported any closed field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_reported: Option<AgentReportedDto>,
@@ -4126,6 +4130,193 @@ pub struct MyModerationReportsResponse {
     pub reports: Vec<MyModerationReport>,
 }
 
+/// `GET …/moderation/cases?list=&cursor=`.
+#[derive(Debug, Deserialize)]
+pub struct ModerationCaseListQuery {
+    /// `open` (when it is left out) or `ended`.
+    pub list: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// One case in the list. There is no word, name or picture in it: those are in the case itself, and asking for one is what
+/// the audit trail calls opening it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationCaseLine {
+    pub id: String,
+    /// `message` · `member` · `expression`.
+    pub kind: &'static str,
+    pub opened_at_ms: i64,
+    /// What was done. `null` while the case is open.
+    pub outcome: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationCaseListResponse {
+    /// Every open case the caller sees, on this page or not.
+    pub open_count: i64,
+    pub cases: Vec<ModerationCaseLine>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationPerson {
+    pub member_id: String,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationWhose {
+    pub member_id: String,
+    /// The name they had when it was reported. Of an expression, who uploaded it, by the name they have now.
+    pub name: String,
+    pub kind: &'static str,
+}
+
+/// Where a reported message was written. `channel_id` and `name` only of a public channel, or for somebody who sits in it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationPlace {
+    /// `public` · `private` · `direct` · `group`.
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationFile {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub size_bytes: i64,
+}
+
+/// What was there when it was reported.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationCopy {
+    /// The name of the author, of the member or of the expression.
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// What its card said, line by line. The sender wrote these.
+    pub card_words: Vec<String>,
+    /// It had been edited before it was reported.
+    pub edited: bool,
+    /// None of a confidential channel.
+    pub files: Vec<ModerationFile>,
+    /// The picture of a member or an expression, to be asked for like a file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationReportedBy {
+    pub id: String,
+    pub reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub reported_at_ms: i64,
+    /// Left out when the case hides names, and when it is not known any more who it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<ModerationPerson>,
+    pub copy: ModerationCopy,
+    /// The message says something else by now. What it says is not told.
+    pub changed: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationHandled {
+    /// `keep` · `delete_message` · `remove_member` · `restore_expression` · `delete_expression` · `note`.
+    pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<ModerationPerson>,
+    pub at_ms: i64,
+    /// A removal that took the message down as well.
+    pub message_deleted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// `GET …/moderation/cases/{case}`. No `Debug` on any of these: what they hold is for whoever may see the case.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModerationCaseResponse {
+    pub id: String,
+    pub target: MyModerationTarget,
+    pub opened_at_ms: i64,
+    pub outcome: Option<String>,
+    pub name_hidden: bool,
+    /// The message or the expression was deleted, or the member is not in the workspace any more.
+    pub gone: bool,
+    pub whose: ModerationWhose,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<ModerationPlace>,
+    pub reports: Vec<ModerationReportedBy>,
+    /// Who can take it down: `you`, `another` viewer or `nobody` here. Left out for a member, who is nothing to take down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub take_down: Option<&'static str>,
+    /// Can the caller remove the person behind it: `allowed`, or why not (`owner` · `rank` · `left`). Left out when there is
+    /// no person to remove.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removal: Option<&'static str>,
+    pub history: Vec<ModerationHandled>,
+}
+
+/// What the app showed when a button on the desk was pressed (ADR-0241 D7, #8175).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModerationSeen {
+    Open,
+    /// Ended with 「그대로 두기」, which is the one end that can still be changed.
+    Kept,
+}
+
+/// `POST …/moderation/cases/{case}/actions`. No `Debug`: a note is for whoever may see the case.
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ModerationActionRequest {
+    Keep {
+        seen: ModerationSeen,
+    },
+    DeleteMessage {
+        seen: ModerationSeen,
+    },
+    RemoveMember {
+        seen: ModerationSeen,
+        /// 「이 글도 지우기」. Always sent, so that nobody's message goes by default.
+        #[serde(rename = "deleteMessage")]
+        delete_message: bool,
+    },
+    RestoreExpression {
+        seen: ModerationSeen,
+    },
+    DeleteExpression {
+        seen: ModerationSeen,
+    },
+    Note {
+        note: String,
+    },
+}
+
+/// `outcome` is what was done, which is not always what was pressed: whoever left by themselves is not removed. `null`
+/// after a note on a case that is still open.
+#[derive(Debug, Serialize)]
+pub struct ModerationActionResponse {
+    pub outcome: Option<String>,
+}
+
 /// `GET/PUT …/members/me/sidebar-prefs` response (ADR-0177 D3).
 ///
 /// `updatedAtMs` is omitted for a member who has never saved — the same
@@ -4674,6 +4865,10 @@ pub struct WorkspaceDto {
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
     pub app_runs_enabled: bool,
+    /// ADR-0241 D2 (#8175): where people reach whoever runs this server (`MOMO_OPERATOR_CONTACT_URL`, an `https` or
+    /// `mailto` link), for the settings and for what nobody in the workspace can settle. Omitted when there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator_contact_url: Option<String>,
     /// Member-readable projection of `workspace.settings.default_appearance`
     /// (ADR-0174 증보 2026-11-30 W2, #6647). Omitted when unset or empty; the
     /// rest of the settings bag is never carried on this DTO.
@@ -5933,6 +6128,14 @@ pub struct InviteListResponse {
 pub struct CreateInviteResponse {
     pub invite: InviteCodeDto,
     pub code: String,
+    /// ADR-0243 D11 (#4253): `true` while `https://<server>/join?code=<code>` opens the invite page here. Absent
+    /// otherwise, and the app sends the text it always sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_page: Option<bool>,
+    /// ADR-0243 D1 (#4253): the public address the operator set, which goes in front of the link. Absent when none is
+    /// set; the app then uses the address it reaches this server at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_base_url: Option<String>,
 }
 
 /// Swift `CreateInviteRequest`.

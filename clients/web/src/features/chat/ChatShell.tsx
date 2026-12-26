@@ -928,7 +928,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const [urlAnchor, setUrlAnchor] = useState<UrlAnchor | null>(null);
   const requestThreadMissing = useCallback(() => setAnchorMissed("unknown"), []);
   const openRequestThread = useCallback((root: Message) => { closeWorkPanel(); setWorkOpen(false); setThread(root); }, []);
-  const requestThreadLanding = useRequestThreadLanding({ workspaceId, channelId, messages, onOpen: openRequestThread, onMissing: requestThreadMissing });
+  // 찾은 답이 스레드가 아니라 채널에 선 글이면 보통의 `?msg=` 착지다.
+  const landInChannel = useCallback(
+    (message: Message) => setUrlAnchor((previous) => takeUrlAnchor(previous, { channelId: message.channelId, msg: message.id, seq: String(message.seq) })),
+    []
+  );
+  const requestThreadLanding = useRequestThreadLanding({ workspaceId, channelId, messages, onOpen: openRequestThread, onChannel: landInChannel, onMissing: requestThreadMissing });
   useEffect(() => {
     if (anchorThread !== null) return;
     if (anchorMsg === null && anchorSeq === null) return;

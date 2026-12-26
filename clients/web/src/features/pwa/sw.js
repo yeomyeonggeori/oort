@@ -89,6 +89,9 @@ self.addEventListener("fetch", (event) => {
   // 여기서 return하면 요청은 워커가 없는 것과 똑같이 네트워크로 나가고,
   // 오프라인이면 그대로 실패해서 앱의 오프라인 상태가 켜진다.
   if (url.pathname.startsWith("/v1/") || url.pathname === "/health") return;
+  // 초대 페이지는 서버가 그때그때 그린다(ADR-0243 D7 · I-7). 아래로 보내면 문서가 모두 셸의 열쇠에 담기므로, 다음에 오프라인에서 연 앱
+  // 자리에 초대 페이지가 선다. 거꾸로 셸로 답하면 거둔 초대가 살아 보인다. 그 페이지의 그림도 셸이 아니다.
+  if (url.pathname === "/join" || url.pathname.startsWith("/join/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(freshShellFirst(event, request));

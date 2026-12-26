@@ -61,5 +61,23 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "Activity"
     }
+  ],
+  "activity.workJobs.answeredInChannel": [
+    {
+      "type": 0,
+      "value": "Answered in the channel"
+    }
+  ],
+  "activity.workJobs.answeredInDm": [
+    {
+      "type": 0,
+      "value": "Answered in the chat"
+    }
+  ],
+  "activity.workJobs.openAnswer": [
+    {
+      "type": 0,
+      "value": "See the answer"
+    }
   ]
 };

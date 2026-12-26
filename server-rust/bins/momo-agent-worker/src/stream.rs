@@ -80,6 +80,11 @@ pub enum StreamError {
     /// was built, so no slice of the answer may be published (ADR-0229 D1-5, #7437).
     #[error("channel read tier narrowed or revoked before publish")]
     ReadFloorNarrowed,
+    /// The run ended before this slice was written: somebody stopped it, or the message behind it was deleted. What the
+    /// model still says is not published, and no message is opened for it. Its props would quote the call, and a call that
+    /// was taken down must not come back that way (ADR-0241 D7 ④, #8175).
+    #[error("the run ended before this slice was published")]
+    RunOver,
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -301,7 +306,10 @@ impl MessageStream {
                 )
                 .await?
                 {
-                    return Ok(None);
+                    return Ok(Err(StreamError::ReadFloorNarrowed));
+                }
+                if momo_agent::run_is_over_in_tx(conn, workspace_id, run_id).await? {
+                    return Ok(Err(StreamError::RunOver));
                 }
                 // The spine that keeps the thread's rollup (#4622): when `root_id` is
                 // set this is the write that creates the answer *inside* the thread,
@@ -336,11 +344,10 @@ impl MessageStream {
                     },
                 )
                 .await
-                .map(Some)
+                .map(Ok)
             })
         })
-        .await?
-        .ok_or(StreamError::ReadFloorNarrowed)?;
+        .await??;
 
         self.message_id = Some(sent.message.id);
         // Rule 2: a re-claimed turn resumes the counter it left behind. Starting
@@ -366,6 +373,7 @@ impl MessageStream {
         let workspace_id = self.workspace_id;
         let channel_id = self.channel_id;
         let author_member_id = self.author_member_id;
+        let run_id = self.run_id;
         let body = self.visible().to_string();
         let read_floor = self.read_floor;
         let access_layer_enabled = self.access_layer_enabled;
@@ -391,7 +399,10 @@ impl MessageStream {
                 )
                 .await?
                 {
-                    return Ok(None);
+                    return Ok(Err(StreamError::ReadFloorNarrowed));
+                }
+                if momo_agent::run_is_over_in_tx(conn, workspace_id, run_id).await? {
+                    return Ok(Err(StreamError::RunOver));
                 }
                 stream_message_body_in_tx(
                     conn,
@@ -403,12 +414,10 @@ impl MessageStream {
                     EditedFrameRefs::OmitForNonAppRole,
                 )
                 .await
-                .map(Some)
+                .map(|written| written.map_err(StreamError::Refused))
             })
         })
-        .await?
-        .ok_or(StreamError::ReadFloorNarrowed)?
-        .map_err(StreamError::Refused)?;
+        .await??;
 
         // Advance only on an accepted write. A `Stale` outcome means something
         // else already spoke for this message at that revision; re-using the

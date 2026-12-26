@@ -76,6 +76,8 @@ interface PendingApprovals {
   waits: readonly ApprovalWait[];
   /** 서버가 승인 경로를 실었는가. 안 실었으면 카드는 예전 문장을 유지한다. */
   provided: boolean;
+  /** 원장을 마지막으로 읽은 때(이 기기의 시계). 아직이면 0. 방금 선 카드를 이 원장이 아는지 가른다(「시키기」 층, #8126). */
+  readAtMs: number;
 }
 
 const EMPTY: ReadonlyMap<string, ApprovalGate> = new Map();
@@ -103,7 +105,7 @@ function usePendingApprovalLedger() {
   const {workspaceId} = useSession();
   const provided = approvalsProvided();
   const query = useQuery(pendingApprovalsQuery(workspaceId, provided));
-  return {approvals: query.data, provided};
+  return {approvals: query.data, provided, readAtMs: query.dataUpdatedAt};
 }
 
 /**
@@ -127,7 +129,7 @@ export function usePendingApprovalLedgerKeeper(): boolean {
 }
 
 export function usePendingApprovals(channelId: string): PendingApprovals {
-  const {approvals, provided} = usePendingApprovalLedger();
+  const {approvals, provided, readAtMs} = usePendingApprovalLedger();
 
   const gates = useMemo(
     () =>
@@ -140,7 +142,7 @@ export function usePendingApprovals(channelId: string): PendingApprovals {
     [approvals, channelId],
   );
 
-  return {gates, waits, provided};
+  return {gates, waits, provided, readAtMs};
 }
 
 /**

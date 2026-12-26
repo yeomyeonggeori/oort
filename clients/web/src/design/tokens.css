@@ -520,7 +520,8 @@
 }
 
 @theme {
-  /* Self-contained system stacks only: no webfont, no CDN (CSP + offline). */
+  /* Self-contained system stacks only: no font from outside, no CDN (CSP + offline). A terminal is drawn in the
+   * app's own font files, declared beside it (features/workbench/local/terminal.css). */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas,
@@ -781,6 +782,9 @@
   /* 「보낸 곳」 카드의 폭 상한(시안 2 R3, #7209). 값은 고르개 천장과 같은 360이지만 뜻이 달라 따로 둔다 —
    * 고르개 천장이 바뀌어도 스레드 패널 안 카드 폭(발췌 한 줄 + 「글 보기」 단추)은 그대로여야 한다. */
   --spacing-sent-place-card: 360px;
+  /* 받는 사람의 메신저가 그릴 초대 카드의 폭 (#4253, 확정 시안 3번 A 「카드 옆에」). 그림이 1200 × 630이라 높이 131로 앉고, 대화 상자의
+   * 464 안에 QR(196)과 틈 24를 두고 나란히 선다. 바닥은 목록의 `--spacing-pane-sm`(192)이고, 그것도 안 되면 QR이 아래로 접힌다. */
+  --spacing-invite-card: 250px;
   /* 예약 보내기 메뉴 판과 두 줄 프리셋 행, 막힌 까닭 툴팁, 입력창 위 띠 (시안 7 D5 · D6 · D8, #6586).
    * 272는 두 줄 프리셋(이름 / 시각 · 날짜)과 앞 아이콘을 말줄임 없이 담는 메뉴 폭이고, 44는 두 줄 항목(text-label 20 +
    * text-meta 18 + 숨 6)의 높이, 228은 막힌 까닭 툴팁이 판 가장자리까지 뻗지 않도록 어절로 접히는 가로 상한, 36은
@@ -901,9 +905,9 @@
   --spacing-diff-body: 400px;
 
   /* 관전 터미널 본문 (MOMO-619 / ADR-0126 D1). A read-only terminal is measured
-   * in ROWS, not in rhythm steps: at the 12px monospace role a row measures 14px
-   * (2026-07-26), so 320px draws 22 rows, the smallest window in which a command
-   * and the output it produced are visible together. It scrolls inside itself
+   * in ROWS, not in rhythm steps: a row is 21px whatever the font (terminalFont.ts,
+   * #8091), so 320px draws 15 rows, room for a command and the output it produced
+   * together. It scrolls inside itself
    * (xterm owns its own viewport), so a host that prints for an hour never grows
    * the session pane. A height, so it is not a pane; and the scale has no step
    * near 320, so like --spacing-diff-body the measure gets a NAME, not
@@ -920,12 +924,12 @@
    * 사고다. 축을 빌려 쓰지 않는다.
    *
    * 도크 높이는 터미널 **줄 수** 에서 나온다. `--spacing-terminal-body`(320) 가
-   * 12px 모노 롤에서 22줄이고, 그것이 「명령과 그 출력이 함께 보이는 가장 작은
-   * 창」이다. HEAD 실측에서 탭 바·관전 헤더·안내·상태줄이 182px 을 먼저 먹으므로
+   * 21px 줄로 15줄이고(#8091), 명령과 그 출력이 함께 보이는
+   * 창이다. HEAD 실측에서 탭 바·관전 헤더·안내·상태줄이 182px 을 먼저 먹으므로
    * 도크 목표 = 320 + 182 = 502, 8px 격자로 올린 504. 유틸 `terminal-dock` 이
    * 이 값을 flex 기준선으로 들고, 작은 높이에서는 도크가 먼저 줄어든다.
    *
-   * 22줄은 **접힘 상한 `vh − reserve` 가 504 이상일 때만** 성립한다. reserve 280
+   * 15줄은 **접힘 상한 `vh − reserve` 가 504 이상일 때만** 성립한다. reserve 280
    * 이면 그 높이는 vh ≳ 784. 그 아래에서는 양보 순서(터미널 → 타임라인 띠 →
    * 컴포저)가 줄 수를 회수한다. 504를 보장으로 읽지 마라.
    *
@@ -942,7 +946,7 @@
   --spacing-terminal-dock-lg: 800px;
   --spacing-terminal-dock-reserve: 280px;
 
-  /* 세로로 터미널 상자를 접는 바닥 (#1758 R2-H2 / R3-H1). xterm 셀 14px × 4줄.
+  /* 세로로 터미널 상자를 접는 바닥 (#1758 R2-H2 / R3-H1). 21px 줄로 두 줄 남짓이다(#8091).
    * 상자의 실높이가 이보다 짧으면 그리지 않고 한 문장만 남긴다. 크롬은 폭에
    * 따라 달라지므로 상수로 대조하지 않는다. */
   --spacing-terminal-floor: 56px;

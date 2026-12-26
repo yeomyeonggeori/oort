@@ -32,7 +32,11 @@ import {
   tapArrival,
   workSessionForTap,
 } from '../src/push/tapArrival';
+import ConversationScreen from '../src/screens/ConversationScreen';
 import AppShell from '../src/shell/AppShell';
+import PushProvider from '../src/push/PushProvider';
+import {RealtimeProvider} from '../src/realtime/RealtimeProvider';
+import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
@@ -3088,5 +3092,36 @@ describe('팀 보드 재조회 (#3589 N9)', () => {
         expect(queryClient?.getQueryState(boardKey)?.isInvalidated).toBe(stale),
       SETTLE,
     );
+  });
+});
+
+describe('업무 줄의 「답 보기」도 같은 자리에 내려앉는다 (#8126)', () => {
+  const mount = (messageId: string) => {
+    queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}}});
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider member={SELF}>
+          <PushProvider>
+            <RealtimeProvider>
+              <ConversationScreen channelId={GENERAL} title="#general" anchor={{messageId, origin: 'answer'}} onBack={() => {}} />
+            </RealtimeProvider>
+          </PushProvider>
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it('답이 스레드에 있으면 그 스레드를 열고 답글에 내려앉는다 — 채널에서 찾지 못했다고 하지 않는다', async () => {
+    installFetch();
+    mount(REPLY);
+    await expectLanded('general', REPLY, true);
+    expect(jumpTargets().map(({messageId}) => messageId)).toEqual([REPLY]);
+    expect(screen.queryByTestId('jump-missed', EVEN_HIDDEN)).toBeNull();
+  });
+
+  it('채널에 선 답이면 스레드를 열지 않고 그 글에 내려앉는다', async () => {
+    installFetch();
+    mount(PLAIN);
+    await expectLanded('general', PLAIN, false);
   });
 });

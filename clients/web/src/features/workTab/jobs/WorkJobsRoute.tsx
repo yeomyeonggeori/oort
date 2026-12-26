@@ -53,7 +53,7 @@ import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { cn } from "@/design/lib/cn";
 import { SegmentedControl } from "@/design/ui/segmented-control";
-import { JobPrLink } from "./WorkJobParts";
+import { JobAnswerLink, JobPrLink } from "./WorkJobParts";
 import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
@@ -1358,6 +1358,9 @@ function JobRow({
         <div className="work-job-card-footer flex min-w-0 items-center gap-2 text-meta text-ink-muted">
           <span id={`${id}-channel`} className="min-w-0 truncate" title={row.channel}>{row.channel}</span>
           {row.pr && <JobPrLink pr={row.pr} />}
+          {kind === "answered" && row.answerMessageId !== null && (
+            <JobAnswerLink channelId={row.channelId} channel={row.channel} messageId={row.answerMessageId} />
+          )}
         </div>
       )}
     </li>

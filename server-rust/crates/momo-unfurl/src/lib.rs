@@ -52,7 +52,7 @@ pub use proxy::{
     fetch_record_icon, fetch_record_image, icon_path, image_path, proxy_goes_outbound,
     proxy_image_in_tx, CachedImage, ImageCache, ProxyError, ProxyImage, ProxyLimits, ProxySlot,
 };
-pub use remove::{plant_tombstone_in_tx, remove_unfurls_in_tx, RemoveOutcome};
+pub use remove::{forget_cards_in_tx, plant_tombstone_in_tx, remove_unfurls_in_tx, RemoveOutcome};
 pub use settings::{load_setting_in_tx, upsert_setting_in_tx, UnfurlSetting};
 pub use source::{
     fetch_source, parse_source_url, SourceFailure, SourceUrl, SourceUrlError, SOURCE_DEADLINE,

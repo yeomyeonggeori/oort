@@ -1013,6 +1013,20 @@ export const SEARCH_CHROME = {
   emptyDetailMaxWidth: 280,
 } as const;
 
+/** 「멤버 초대」 페이지 (ADR-0243 D13, 확정 시안 phone-home-3 의 초대 장, 2026-12-24). 색은 QR과 카드가 늘 밝은 종이인 것 말고 모두 `Palette` 역할이다. */
+export const INVITE_PANE = {
+  /** QR이 놓이는 종이의 한 변과 모서리. 아래의 카드 미리보기도 같은 폭이다. */
+  paper: 272,
+  paperRadius: 36,
+  /** QR이 들어가는 칸. 종이에 남는 둘레가 QR의 빈 둘레(네 칸)를 넘긴다. */
+  qr: 220,
+  /** 가운데 로고를 두른 종이색 고리. */
+  logoRing: 5,
+  icon: 18,
+  /** 아래 두 단추 사이. */
+  actionGap: 10,
+} as const;
+
 /**
  * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, owner 확정 시안 phone-home-3 — 2026-12-24).
  *
@@ -1073,6 +1087,155 @@ export const HOME_PANE = {
   fade: 72,
   /** 찾기: 입력칸 아래 끝에서 칩까지. */
   kindsTop: 21,
+} as const;
+
+/**
+ * 「시키기」 층의 치수 (#8126, 확정 시안 ask-cometto B 「코메토는 위」). 402 x 874 에서 잰 값이고 색은 `Palette` 와 `homeLook` 만 쓴다.
+ * 자리는 `features/quickAsk/askGeometry.ts` 가 이 표에서 셈한다.
+ */
+export const ASK_LAYER = {
+  /** 안전 영역에서 머리 알약까지 · 입력칸 줄이 쉬는 바닥 · 자판 위의 틈. */
+  top: 2,
+  rest: 30,
+  keyboardGap: 10,
+  /** 머리 알약: 높이 · 그 아래 틈 · 가장 넓은 폭 · 안쪽 여백 · 반경. */
+  tag: 36,
+  tagGap: 10,
+  tagMaxWidth: 320,
+  tagPadX: 14,
+  tagPadY: 6,
+  tagRadius: 18,
+  /** 코메토의 키: 처음 · 답이 온 뒤. 자판이 떠서 자리가 모자라면 각각 `least` 까지 줄고, 남겨 두는 높이가 `room` 이다. */
+  seat: 150,
+  seatLeast: 116,
+  seatRoom: 232,
+  seatAnswer: 104,
+  seatAnswerLeast: 56,
+  seatAnswerRoom: 420,
+  /** 그림 칸 한 변 · 그 안에서 코메토의 키와 가운데(재서 넣은 값) · 하단 줄의 얼굴에서 뛰어나올 때의 크기. */
+  bot: 216,
+  botFigure: 0.69,
+  botMiddle: 0.508,
+  botFrom: 0.27,
+  /** 다른 에이전트의 얼굴 판(그림 칸 안): 한 변 · 도톰한 옆면 · 칸의 위에서 판까지. */
+  plate: 112,
+  plateThick: 9,
+  plateTop: 47,
+  /** 말이 이어지는 자리: 코메토 아래의 틈 · 안쪽 위아래 · 입력칸 위의 틈 · 잘리는 끝이 흐려지는 높이. */
+  talkTop: 2,
+  talkPadY: 12,
+  talkBottom: 10,
+  fade: 28,
+  /** 같은 쪽이 잇는 글 사이 · 쪽이 바뀌는 사이 · 카드 곁. */
+  turnJoin: 2,
+  turnGap: 16,
+  cardGap: 10,
+  /** 쉬는 까닭의 말풍선. */
+  restMaxWidth: 250,
+  restPadY: 10,
+  /** 아래로 쓸기: 끌기로 보는 거리 · 놓으면 닫히는 거리. */
+  pullStart: 8,
+  pullClose: 70,
+  /** 입력칸 아래의 알약 줄 · 입력칸과의 틈 · 쉴 때(줄 없음) 바닥까지. */
+  rowHeight: 36,
+  rowGap: 10,
+  restBottom: 34,
+  /** 입력칸의 글이 시작하는 자리(둥근 끝 안쪽). */
+  inputPad: 19,
+  /** 누구에게 시킬지 고르는 얼굴 줄: 누르는 칸 · 얼굴 · 사이 · 입력칸 위의 틈. */
+  who: TOUCH_TARGET,
+  whoFace: 36,
+  whoGap: 6,
+  whoBottom: 12,
+  /** 얼굴 줄이 이름을 말해 머리 알약이 없을 때 코메토 위를 비우는 만큼. */
+  whoTop: 14,
+  /** 얼굴 줄이 서 있으면 자리가 그만큼 모자란다: 가장 작은 키 · 남겨 두는 높이. */
+  whoSeatLeast: 88,
+  whoSeatRoom: 258,
+  /** 시킨 뒤에 다시 고르는 동안에는 머리 알약과 시킨 말 한 줄이 설 만큼을 더 남긴다. */
+  whoSeatAsked: 100,
+  /** 쉬거나 끊긴 얼굴의 짙기. */
+  whoOff: 0.38,
+  /** 일하고 있는 얼굴의 테두리(얼굴 밖으로 나가는 만큼) · 새 답의 점(지름 · 모서리 밖으로). */
+  whoRing: 3,
+  whoDot: 12,
+  whoDotOut: 3,
+  /** 서버가 남긴 한 줄의 가장 넓은 폭. */
+  noticeMaxWidth: 300,
+  /** 전에 시킨 일의 알약 하나의 가장 넓은 폭. */
+  pastMaxWidth: 240,
+} as const;
+
+/**
+ * 하단 줄에서 고개를 내미는 모습 (#8126, 확정 시안 ask-cometto 2 C · ask-other 3 A). 단추의 얼굴(36) 안에서의 자리다. 단추의 칸과 누르는 자리는 그대로이고
+ * 그림만 위로 나온다.
+ */
+export const ASK_PEEK = {
+  /** 얼굴 칸. `SHELL.face` 와 같다(시험이 붙든다). */
+  tile: 36,
+  /** 그림을 자르는 창: 위로 · 옆으로 나가는 만큼 · 아래 모서리. 둘이 함께 서면 옆이 더 넓다. */
+  rise: 34,
+  side: 16,
+  sideOfTwo: 26,
+  foot: 10,
+  /** 코메토의 그림 칸 · 아래로 숨는 만큼 · 가운데에서 왼쪽으로 가는 만큼. */
+  bot: 78,
+  botSink: 9,
+  botShift: 36,
+  botOfTwo: 66,
+  /** 되돌리기 줄이 바로 위에 서 있으면 솟지 않고 칸 안에서 일한다: 그때의 그림 칸. */
+  botInside: 58,
+  /** 얼굴 판: 한 변 · 옆면 · 바닥에서 뜬 만큼. */
+  plate: 36,
+  plateThick: 3,
+  plateLift: 14,
+  plateOfTwo: 28,
+  plateThickOfTwo: 2.5,
+  plateLiftOfTwo: 10,
+  plateLeftOfTwo: 19,
+  /** 코메토 없이 얼굴 판 둘이 함께 설 때, 먼저 시킨 쪽의 자리. 칸의 가운데에서 둘이 같은 만큼 떨어진다. */
+  plateLeftOfPair: -11,
+  /** 판을 끼운 앞턱의 높이 · 받기만 한 판이 들어가 있는 만큼. */
+  lip: 19,
+  waitSink: 4,
+  /** 새 답의 점: 지름 · 얼굴 가운데에서 오른쪽으로 · 칸의 위에서 · 내민 얼굴을 비키는 만큼. */
+  dot: 12,
+  dotRight: 11,
+  dotTop: 3,
+  dotAside: 8,
+} as const;
+
+/** 디자인 시스템의 파랑(하늘빛)을 종이 흰색으로 밝힌 빛. 도는 빛의 그림(`brand/agent-light`)도 이 색으로 구웠다. */
+const PAPER = '#fffefc';
+const LIGHT = mixOklab('#3b80ce', PAPER, 0.32);
+
+/**
+ * 도톰한 얼굴 판의 색 (#8126, 확정 시안 ask-other). 앞면은 앱이 그 얼굴을 그리는 그대로이고, 옆면은 그 채움을 에이전트 색으로 짙게 한 것이다.
+ * `mark` 는 흰 판 위에 앉는 공식 표시(Hermes · Claude)다.
+ */
+export function platePaint(color: Palette, mark: boolean): {side: string; light: string; haze: string; top: string; bottom: string} {
+  const dark = color.mode === 'dark';
+  return {
+    side: mark ? mixOklab(dark ? '#737782' : '#e5e4e2', color.agent, dark ? 0.34 : 0.24) : mixOklab(color.agentSurface, color.agent, 0.38),
+    light: LIGHT,
+    haze: dark ? LIGHT : mark ? PAPER : mixOklab(LIGHT, PAPER, 0.45),
+    top: dark ? '#ffffff4d' : '#ffffff85',
+    bottom: dark ? '#00000000' : '#0000001f',
+  };
+}
+
+/** 판 밑의 그늘(가운데 · 중간 · 가장자리)과 옆면의 어둠. 옆면은 어느 벌에서나 같은 그늘이다. */
+export const plateShade = (color: Palette): readonly [string, string, string] =>
+  color.mode === 'dark' ? ['#000000b8', '#00000052', '#00000000'] : ['#0b0d1259', '#0b0d1220', '#00000000'];
+export const PLATE_SIDE = {photo: '#00000061', foot: 'inset 0px -1px 0px #0000002e'} as const;
+
+/** 고개를 내민 뒤의 밤하늘 칸과, 얼굴 판을 끼운 앞턱(코메토 얼굴 그림의 바탕색). */
+export const PEEK_SKY = {
+  tile: 'linear-gradient(180deg, #18214a 0%, #292958 50%, #383064 100%)',
+  slot: 'linear-gradient(180deg, #111737 0%, #1d1d44 100%)',
+  lip: 'linear-gradient(180deg, #343a7c 0%, #383064 100%)',
+  slotShade: 'inset 0px 2px 5px #00000066',
+  lipShade: 'inset 0px 1px 0px #ffffff47, 0px -2px 5px #0000003d',
 } as const;
 
 /** 읽은 말풍선 면의 짙기(시안 62%). 나머지만큼 뒤의 바탕이 비친다. */

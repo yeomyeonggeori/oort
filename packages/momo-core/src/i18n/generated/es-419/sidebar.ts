@@ -112,15 +112,15 @@ export const catalog: MessageCatalog = {
       "value": "En cola"
     }
   ],
-  "sidebar.now.queuedPosition": [
-    {
-      "type": 0,
-      "value": "En cola n.º "
-    },
+  "sidebar.now.queuedAhead": [
     {
       "type": 2,
-      "value": "position",
+      "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": " por delante"
     }
   ],
   "sidebar.now.stale": [

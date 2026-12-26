@@ -405,7 +405,7 @@ describe('joining with an invite code', () => {
 
     const banner = await screen.findByTestId('failure');
     expect(banner).toHaveTextContent(
-      'Guest invites are paused until per-channel invites are ready. Contact a workspace admin.',
+      'This invite can’t be used right now.\nGuest invites are paused until per-channel invites are ready. Contact a workspace admin.',
     );
     expect(banner).not.toHaveTextContent(/\p{Script=Hangul}/u);
   });
@@ -420,7 +420,7 @@ describe('joining with an invite code', () => {
 
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(screen.getByTestId('failure')).toHaveTextContent(
-      '만료된 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요.',
+      '이 초대는 지금 쓸 수 없어요.\n만료된 초대예요. 워크스페이스 관리자에게 새 초대 링크를 요청하세요.',
     );
   });
 });
@@ -478,7 +478,8 @@ describe('an invite deep link', () => {
     );
   });
 
-  it('does not overwrite an address the person is in the middle of typing', async () => {
+  // 서버와 코드가 함께 든 링크는 치던 주소도 바꾼다(ADR-0243 D9). 그쪽은 inviteLinks.test.tsx가 본다.
+  it('a code without a server does not overwrite an address the person is in the middle of typing', async () => {
     let resolveLink: (url: string) => void = () => {};
     jest.spyOn(Linking, 'getInitialURL').mockReturnValue(
       new Promise<string>(resolve => {
@@ -491,7 +492,7 @@ describe('an invite deep link', () => {
       screen.getByTestId('server-url-input'),
       'https://mine.example.com',
     );
-    resolveLink('oort://join?server=https%3A%2F%2Flink.example.com&code=INVITE-9');
+    resolveLink('oort://join?code=INVITE-9');
 
     await waitFor(() => expect(screen.getByTestId('invite-code-input')).toBeTruthy());
     // Not a chip: the address is the person's, so it stays a field they can see.

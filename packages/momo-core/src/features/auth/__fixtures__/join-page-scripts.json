@@ -1,0 +1,9 @@
+{
+  "about": "The scripts of the invite page (server-rust/bins/momo-server/src/routes/join_page, ADR-0243). joinPageScripts.test.ts runs them: three repeat something the app has and are held to it, page.js is pressed. The server holds the digests.",
+  "sha256": {
+    "qr.js": "d96c9d45b6d47a80978535156ddf49d8c480773b1a3da6c2b27d8f7ce90cb460",
+    "device.js": "4a33de01c3dd91a475941f934bb4f4f558c624716a9cbafe39fae8430e0d9e91",
+    "address.js": "d937ef5458e485860feefb54688797393038d57df05328bea11149b2b530d644",
+    "page.js": "f4c114036b3f7f3d1d81f48e521637d91bcadc065189d6ffea5b0dfc46a49c25"
+  }
+}

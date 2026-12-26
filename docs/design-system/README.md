@@ -417,7 +417,7 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 | `clients/web/src/design/brand/OortMark.tsx` | Lucide에 없는 제품 브랜드 마크(C2-04 Bubble). 앱 안에서 `currentColor`를 상속한다. 기하 정본과 치수는 [`docs/brand/mark`](../brand/mark/README.md)다. |
 | `clients/web/src/design/brand/OortWord.tsx` | Lucide에 없는 제품 브랜드 글자(#8155). 코메토가 그 위에 앉으므로 기기 글꼴과 무관하게 윤곽이 같아야 한다. `currentColor`를 상속하고 늘 장식이다. |
 | `clients/web/src/design/objet/ObjetDrawing.tsx` | Lucide에 없는 oort 오브제(온보딩 · 권한 안내의 큰 그림) 스무 개를 그리는 부품 하나(#6727). 모양은 원본 [`docs/brand/objets`](../brand/objets/catalog.json)에서 만든 도형 목록이고, 색은 `--objet-*` 토큰 역할로만 칠한다. 기능 아이콘 자리에는 쓰지 않는다. |
-| `clients/web/src/features/settings/DeviceLinkCard.tsx` | 기기 연결 딥링크를 담는 스캔용 QR 행렬. Lucide `QrCode`는 16px 아이콘이라 페이로드를 인코드하지 못한다 (#1989). |
+| `clients/web/src/design/ui/qr-code.tsx` | 기기 연결 링크와 초대 주소를 담는 스캔용 QR 행렬(#1989 · #4253). Lucide `QrCode`는 16px 아이콘이라 페이로드를 인코드하지 못한다. |
 | `clients/web/public/oort-mark.svg` | CSS가 닿지 않는 문서·배포·링크 미리보기용 정적 브랜드 자산. |
 | `clients/web/src/assets/tools/claude-mark-clay.svg`, `grok.svg`, `antigravity-dark.svg`, `antigravity-light.svg` | Lucide에 없는 외부 코딩 도구 공식 표식 원본 네 파일(어두운 화면용 `grok-mono-white.png`와 함께 `toolLogoCatalog.ts` · `toolCardParts.tsx`에서 받은 그대로 `<img>`로 렌더, ADR-0193 D28, #7818, 2026-12-21 owner 결정). 색 덮어쓰기 · 자르기 · 다시 그리기 금지, 글자 없는 공식 표식이 없는 Codex는 글자 칸 그대로 유지. 출처 · 판 · 받은 날 · 사용 조건은 [`legal/THIRD_PARTY_NOTICES.md`](../../legal/THIRD_PARTY_NOTICES.md)에 적는다. |
 
@@ -1105,7 +1105,7 @@ owner(2026-11-14, Buzz 우클릭 메뉴 대조): 「버즈에선 우클릭했을
 | 6 | 폰 taste 스킬 방언 · design-review 계약 재조준 | ADR-0159 D4 — Swift 삭제 배치에 흡수 |
 | 7 | `light-dark()`의 실제 브라우저 하한선 | Tauri macOS는 WKWebView(OS 버전에 묶임). **미확인** |
 | 8 | 액센트 후보 세트 확정 | **결정됨** [ADR-0189](../adr/0189-design-system-2-dawn-sky-multi-theme.md) D2·D3: 테마 3종(새벽하늘·흑연·노을띠) × 모드, 신호 프리셋 4종과 커스텀 hex. 값은 [테마 토큰 표](themes-2.0.md)에 있다 |
-| 9 | 타이포 체계 재정의 (본문 기준 크기, 한글 서체, 폰 Dynamic Type, 굵기 800 폐지) | **결정됨 (2026-10-13)** [typography-proposal.md](typography-proposal.md) (#3774): 웹 본문 15, 시스템 서체 + 사용자 글꼴 설정, 폰 본문은 Dynamic Type 상한 없음·크롬 1.6, 800 폐지 |
+| 9 | 타이포 체계 재정의 (본문 기준 크기, 한글 서체, 폰 Dynamic Type, 굵기 800 폐지) | **결정됨 (2026-10-13)** [typography-proposal.md](typography-proposal.md) (#3774): 웹 본문 15, 시스템 서체 + 사용자 글꼴 설정(터미널만 앱에 담은 D2Coding, 2026-12-26 [ADR-0190](../adr/0190-local-terminal-lane.md) 증보), 폰 본문은 Dynamic Type 상한 없음·크롬 1.6, 800 폐지 |
 | 10 | 「작게」 단계의 가장 작은 글자(캡션 10.3px)에 `max()` 바닥을 둘 것인가 | **미결** (AP-2a #4189): 글자 크기 배율 14/15/16([ADR-0189](../adr/0189-design-system-2-dawn-sky-multi-theme.md) 증보 3 D8)으로 「작게」의 `text-timestamp`가 11 × 14/15 = 10.3px가 됐다. 지금은 `typographyScale.test.ts`의 10px 안전선만 있고 규칙이 아니다. 올린다면 `--text-timestamp`를 `max()`로 묶는 한 줄이다 |
 | 11 | 서버만 쓰는 카드에 서버 표지를 붙이고, 화면은 표지가 있을 때만 그 카드를 그릴 것인가 (§2.13 ⑦) | **미결** [#5576](https://github.com/yeomyeonggeori/oort/issues/5576)(열림): 서버만 붙이는 키 하나를 두고, 코어는 그 키가 있을 때만 그 종류의 카드와 시스템 줄을 그리는 방향이다. 서버 소유 키는 공개 API라서 ADR-0186 증보가 먼저다. 그 전까지 ⑦은 서버 걸러내기(PR #5573)로 지킨다 |
 | 12 | 결정 낱말(「승인」 · 「거부」 · 「허락」)을 결정 카드만 쓰게 묶을 것인가. 묶는다면 어느 카드가 결정 카드인가 (§2.13 ⑤) | **미결** (#5591 초안 규칙 3). 「허락」은 지금 승인 카드 밖에서도 쓴다: 작업 세션의 「이 세션 동안 허락」([ADR-0188](../adr/0188-phone-remote-work-host.md) §8.6)과 그룹 DM 에이전트 착석의 허락 카드([ADR-0217](../adr/0217-consented-agent-group-dm.md)). 승인 카드(`approval_request`)만 결정 카드로 볼지, 이 셋을 모두 볼지가 먼저다. 버튼이 등록된 명령만 실행하고 서버를 바꾸는 일이 승인 카드를 거친다는 것은 이미 규칙이다(⑤) |
