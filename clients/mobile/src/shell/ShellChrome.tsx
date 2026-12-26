@@ -556,6 +556,8 @@ function TabButton({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const icon = TAB_ICON[tab];
+  // 수가 커진 만큼 알약도 커진다(#8126 25번). 가운데는 그대로다.
+  const dot = SHELL.dot * Math.min(Math.max(useWindowDimensions().fontScale, 1), BAR_CONTROL_MAX_SCALE);
   return (
     <Slot
       role="tab"
@@ -585,7 +587,9 @@ function TabButton({
         />
       ) : null}
       {badge > 0 ? (
-        <View style={styles.dot} testID={`tab-dot-${tab}`}>
+        <View
+          style={[styles.dot, {top: 8 - (dot - SHELL.dot) / 2, minWidth: dot, height: dot, borderRadius: dot / 2}]}
+          testID={`tab-dot-${tab}`}>
           <Text
             style={styles.dotLabel}
             maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}

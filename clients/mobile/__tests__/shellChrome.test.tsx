@@ -15,11 +15,12 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {AccessibilityInfo, Animated, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Animated, Dimensions, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {EASE_OUT, TAB_FADE_MS} from '../src/design/motion';
 import {GlassSurface, LiquidGlassAllowed, resetBlurSupportForTests, resetLiquidGlassSupportForTests} from '../src/design/glass';
@@ -371,6 +372,21 @@ describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
       'accessibilityLabel',
       '인박스, 나에게 필요한 일 2개',
     );
+  });
+
+  it.each([[1, 1], [1.4, 1.4], [3.1, BAR_CONTROL_MAX_SCALE]])('글자 %d배: 수의 알약이 %d배로 커지고 가운데는 그대로다 (#8126)', async (fontScale, by) => {
+    const sizes = {window: Dimensions.get('window'), screen: Dimensions.get('screen')};
+    act(() => Dimensions.set({window: {...sizes.window, fontScale}, screen: {...sizes.screen, fontScale}}));
+    try {
+      installFetch(2);
+      await renderReady();
+      await waitFor(() => expect(screen.getByTestId('tab-dot-inbox')).toBeTruthy());
+      const dot = StyleSheet.flatten(screen.getByTestId('tab-dot-inbox').props.style);
+      expect([dot.height, dot.minWidth, dot.borderRadius * 2]).toEqual([SHELL.dot * by, SHELL.dot * by, SHELL.dot * by]);
+      expect(dot.top + dot.height / 2).toBe(8 + SHELL.dot / 2);
+    } finally {
+      act(() => Dimensions.set(sizes));
+    }
   });
 
   it('검색은 홈 머리의 찾기 단추가 열고, 누르기 전에는 마운트되지 않는다 — 보는 동안 하단 줄은 홈을 가리킨다 (#8126)', async () => {
