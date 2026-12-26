@@ -4,9 +4,9 @@
 //!
 //! * **Serving** — [`EmbedService::embed_query`] turns the question of an agent turn into a
 //!   vector under a strict budget (`MEMORY_EMBED_QUERY_TIMEOUT_MS`). It never waits for the model
-//!   to load, never queues behind more than a couple of other queries, and answers `None` on
-//!   *anything* wrong (no model, timeout, error). The caller then serves keyword-only: the reply
-//!   never depends on this module (memory is an enhancement, ADR-0196 D7).
+//!   to load, waits for a place among the others only inside that same budget, and answers `None` on
+//!   *anything* wrong (no model, no place in time, timeout, error). The caller then serves
+//!   keyword-only: the reply never depends on this module (memory is an enhancement, ADR-0196 D7).
 //! * **Backfill / new items** — [`AgentWorker::embed_sweep`] embeds live items that have no vector
 //!   for the current model yet, in small batches with a per-workspace cap per sweep. New items,
 //!   edited copies, accepted proposals and old history are the same code path: "no embedding row
@@ -37,8 +37,9 @@ use crate::AgentWorker;
 
 type Loader = dyn Fn() -> Result<Arc<dyn TextEmbedder>, EmbedError> + Send + Sync;
 
-/// Concurrent serving-side embeddings allowed. A third simultaneous reply serves keyword-only
-/// rather than queue behind a saturated model.
+/// Concurrent serving-side embeddings allowed. A third simultaneous reply waits for a place, and the wait is
+/// part of its budget: behind a saturated model it serves keyword-only at the moment it always did
+/// (ADR-0245 CQ6-5, #8097).
 const MAX_QUERY_INFLIGHT: usize = 2;
 /// A workspace with nothing to embed is not asked again for this long (unless this process
 /// stored a new item, which wakes it).
@@ -213,20 +214,20 @@ impl EmbedService {
     }
 
     /// Embed a search question for SQL. `None` for every kind of trouble — disabled, not loaded
-    /// yet, too many in flight, model error, timeout — and the caller serves keyword-only. The
+    /// yet, no place in time, model error, timeout — and the caller serves keyword-only. The
     /// timeout is real: the blocking task is abandoned (it finishes on its own) and the reply
-    /// moves on.
+    /// moves on. One deadline covers the wait for a place and the embedding, so waiting never makes a
+    /// reply later than the budget.
     pub async fn embed_query(&self, text: &str) -> Option<QueryVector> {
         let embedder = self.ready()?;
+        let deadline = tokio::time::Instant::now() + self.inner.query_timeout;
         // The permit travels with the blocking task, not with this future: an abandoned (timed
         // out) task keeps its slot until it really finishes, so a saturated model cannot pile up
         // an unbounded queue of stale queries behind the timeouts.
-        let permit = match self.inner.inflight.clone().try_acquire_owned() {
-            Ok(permit) => permit,
-            Err(_) => {
-                tracing::debug!("memory embed: model busy; serving keyword-only");
-                return None;
-            }
+        let place = self.inner.inflight.clone().acquire_owned();
+        let Ok(Ok(permit)) = tokio::time::timeout_at(deadline, place).await else {
+            tracing::debug!("memory embed: no place in time; serving keyword-only");
+            return None;
         };
         let model = embedder.model_id().to_string();
         let owned = text.to_string();
@@ -236,7 +237,7 @@ impl EmbedService {
                 .embed_query(&owned)
                 .and_then(|v| vector_literal(&v))
         });
-        let outcome = tokio::time::timeout(self.inner.query_timeout, task).await;
+        let outcome = tokio::time::timeout_at(deadline, task).await;
         match outcome {
             Ok(Ok(Ok(literal))) => Some(QueryVector { literal, model }),
             Ok(Ok(Err(error))) => {
@@ -648,6 +649,59 @@ mod tests {
             "the reply must not wait for a slow model: {:?}",
             started.elapsed()
         );
+    }
+
+    /// ADR-0245 CQ6-5 (#8097). Two questions are being embedded; the third takes the next place.
+    #[tokio::test]
+    async fn a_third_question_waits_for_a_place() {
+        let s = service(Mode::Slow(Duration::from_millis(100)), 2_000);
+        s.embedder().await;
+        let (one, two, three) = tokio::join!(
+            s.embed_query("하나"),
+            s.embed_query("둘"),
+            s.embed_query("셋")
+        );
+        assert!(one.is_some() && two.is_some());
+        assert!(three.is_some(), "it waited instead of giving up");
+    }
+
+    /// The wait and the embedding spend one budget. Each embedding takes 400 ms and the budget is 700: the
+    /// third gets its place at 400 and would be done at 800, inside two budgets and outside one.
+    #[tokio::test]
+    async fn waiting_and_embedding_share_one_budget() {
+        let s = service(Mode::Slow(Duration::from_millis(400)), 700);
+        s.embedder().await;
+        let (one, two, three) = tokio::join!(
+            s.embed_query("하나"),
+            s.embed_query("둘"),
+            s.embed_query("셋")
+        );
+        assert!(one.is_some() && two.is_some());
+        assert!(three.is_none(), "the reply is not later than it was");
+    }
+
+    /// No place in the whole budget: the reply goes on at the budget, and the question never reaches the
+    /// model, then or later.
+    #[tokio::test]
+    async fn a_question_that_got_no_place_is_never_embedded() {
+        let model =
+            Arc::new(MockEmbedder::new(&[]).with_mode(Mode::Slow(Duration::from_millis(600))));
+        let s = EmbedService::with_embedder(model.clone(), Duration::from_millis(150));
+        s.embedder().await;
+        let started = Instant::now();
+        let asked = tokio::join!(
+            s.embed_query("하나"),
+            s.embed_query("둘"),
+            s.embed_query("셋")
+        );
+        assert_eq!(asked, (None, None, None));
+        let took = started.elapsed();
+        assert!(
+            took >= Duration::from_millis(150) && took < Duration::from_millis(500),
+            "{took:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert_eq!(model.calls(), 2);
     }
 
     #[tokio::test]
