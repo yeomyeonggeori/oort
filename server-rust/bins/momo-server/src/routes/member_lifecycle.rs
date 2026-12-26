@@ -606,207 +606,221 @@ pub async fn remove(
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                // #4636, then ADR-0162 증보 18 IV4: as in `set_status`. An owner removing their own
-                // personal agent passes here (#6651 R05).
-                if let Err(error) = momo_settings::precheck_member_removal_in_tx(
+                remove_in_tx(
                     conn,
                     workspace_id,
-                    actor_id,
-                    target_id,
-                    ban,
+                    Removal {
+                        actor_id,
+                        target_id,
+                        ban,
+                        reason: reason.as_deref(),
+                        via_token,
+                    },
+                    message_refs_enabled,
+                    handoff_notifications_enabled,
                 )
-                .await?
-                {
-                    return Ok(Err(lifecycle_http(error)));
-                }
-                momo_settings::lock_membership_mutation(conn, workspace_id).await?;
-                let agent_invites = super::agent_invites::lock_invites_of_party_in_tx(
-                    conn,
-                    workspace_id,
-                    momo_auth::AgentInviteParty::Agent(target_id),
-                )
-                .await?;
-                match remove_workspace_member_in_tx(
-                    conn,
-                    workspace_id,
-                    actor_id,
-                    target_id,
-                    ban,
-                    reason.as_deref(),
-                )
-                .await?
-                {
-                    Ok(applied) => {
-                        super::agent_invites::close_locked_invites_in_tx(
-                            conn,
-                            &agent_invites,
-                            momo_auth::AgentInviteClosedReason::AgentNotEligible,
-                        )
-                        .await?;
-                        super::agent_invites::close_invites_of_departed_inviter_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            None,
-                        )
-                        .await?;
-                        // ADR-0243 D3: and the invites they made for people.
-                        super::invites::end_invites_beyond_standing_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            None,
-                            None,
-                            super::invites::StandingChange::Removed,
-                            actor_id,
-                            via_token,
-                        )
-                        .await?;
-                        // ADR-0236 D8 (#8191): what their tools hold is let go of.
-                        super::work_item_take::let_go_for_member_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                        )
-                        .await?;
-                        super::agent_runs::cancel_agent_runs_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            None,
-                            actor_id,
-                            message_refs_enabled,
-                        )
-                        .await?;
-                        // Removal revokes every token of the member, and with
-                        // them every push registration (#2677) and device key (#3022).
-                        end_member_sessions_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            RevocationCause::Removed,
-                        )
-                        .await?;
-                        // ADR-0162 증보 13 PX1 (#6760): a removed owner's own external
-                        // connections stop in this same transaction.
-                        super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            actor_id,
-                            via_token,
-                            super::hosted_agent_connections::OwnerDeparture::Removed,
-                        )
-                        .await?;
-                        // ADR-0228 D3 (#7757): removing a team subscription login steward stops
-                        // waiting & new runs and notifies workspace admins in this transaction.
-                        super::team_subscription_turns::handle_member_unavailable_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            actor_id,
-                            via_token,
-                            momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerRemoved,
-                        )
-                        .await?;
-                        super::webhooks::pause_webhooks_and_notify_admins_in_tx(
-                            conn,
-                            workspace_id,
-                            None,
-                            target_id,
-                            momo_webhook::AssigneePauseReason::WorkspaceLeft,
-                            actor_id,
-                            via_token,
-                        )
-                        .await?;
-                        // ADR-0208 D14 point 3: someone who is no longer here has nobody to
-                        // re-read a held schedule, so what they armed is cancelled (the body
-                        // erased), not held. `momo-settings` cannot depend on `momo-messaging`,
-                        // so this sits in the route layer beside the session end.
-                        momo_messaging::cancel_member_schedules_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            RevocationCause::Removed,
-                        )
-                        .await?;
-                        let notice_target = resolve_owner_notification_target_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            actor_id,
-                        )
-                        .await?;
-                        let mut detail = serde_json::json!({
-                            "old": applied.old_status,
-                            "new": "deleted",
-                            "ban": if applied.banned { "true" } else { "false" },
-                            "tokens_revoked": applied.revoked.total.to_string(),
-                            "agent_credentials_revoked":
-                                applied.revoked.agent_bearers.to_string(),
-                        });
-                        if let Some(extra) = notice_target.audit_fields() {
-                            if let (Some(dst), Some(src)) =
-                                (detail.as_object_mut(), extra.as_object())
-                            {
-                                for (key, value) in src {
-                                    dst.insert(key.clone(), value.clone());
-                                }
-                            }
-                        }
-                        let departure_id = write_audit(
-                            conn,
-                            &AuditEntry::new(workspace_id, "member.removed")
-                                .by(actor_id)
-                                .about(target_id)
-                                .target("member", target_id)
-                                .via_token(via_token)
-                                .with_schema("momo.membership.removed.v1", detail),
-                        )
-                        .await?;
-                        record_personal_agent_owner_notification_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            actor_id,
-                            OwnerNoticeAction::Removed,
-                            departure_id,
-                            &notice_target,
-                        )
-                        .await?;
-                        momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            None,
-                        )
-                        .await?;
-                        // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per
-                        // open work item still assigned to the removed member and notify each home
-                        // channel's eligible managers (or post one title-free line if none).
-                        // Ships off by default. Channel leave, suspend, and guest demotion do not
-                        // call this.
-                        super::work_item_handoffs::record_departure_handoffs_in_tx(
-                            conn,
-                            workspace_id,
-                            target_id,
-                            departure_id,
-                            super::work_item_handoffs::DepartureKind::WorkspaceRemoved,
-                            handoff_notifications_enabled,
-                        )
-                        .await?;
-                        Ok(Ok(MembershipLifecycleResponse {
-                            member_id: target_id.to_string(),
-                            status: "deleted".to_string(),
-                        }))
-                    }
-                    Err(error) => Ok(Err(lifecycle_http(error))),
-                }
+                .await
             })
         })
         .await;
 
     Ok(Json(settle_work_item_db("membership.remove", outcome)?))
+}
+
+/// Who removes whom, and how.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Removal<'a> {
+    pub actor_id: Uuid,
+    pub target_id: Uuid,
+    pub ban: bool,
+    pub reason: Option<&'a str>,
+    pub via_token: Option<Uuid>,
+}
+
+/// Everything a removal does, in the caller's transaction: the route above and the reports desk (ADR-0241 D7, #8175) do
+/// the same, and the ranks are judged here for both. On a refusal nothing was written yet.
+pub(super) async fn remove_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    removal: Removal<'_>,
+    message_refs_enabled: bool,
+    handoff_notifications_enabled: bool,
+) -> DbRejectable<MembershipLifecycleResponse> {
+    let Removal {
+        actor_id,
+        target_id,
+        ban,
+        reason,
+        via_token,
+    } = removal;
+    // #4636, then ADR-0162 증보 18 IV4: as in `set_status`. An owner removing their own
+    // personal agent passes here (#6651 R05).
+    if let Err(error) =
+        momo_settings::precheck_member_removal_in_tx(conn, workspace_id, actor_id, target_id, ban)
+            .await?
+    {
+        return Ok(Err(lifecycle_http(error)));
+    }
+    momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+    let agent_invites = super::agent_invites::lock_invites_of_party_in_tx(
+        conn,
+        workspace_id,
+        momo_auth::AgentInviteParty::Agent(target_id),
+    )
+    .await?;
+    match remove_workspace_member_in_tx(conn, workspace_id, actor_id, target_id, ban, reason)
+        .await?
+    {
+        Ok(applied) => {
+            super::agent_invites::close_locked_invites_in_tx(
+                conn,
+                &agent_invites,
+                momo_auth::AgentInviteClosedReason::AgentNotEligible,
+            )
+            .await?;
+            super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                None,
+            )
+            .await?;
+            // ADR-0243 D3: and the invites they made for people.
+            super::invites::end_invites_beyond_standing_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                None,
+                None,
+                super::invites::StandingChange::Removed,
+                actor_id,
+                via_token,
+            )
+            .await?;
+            // ADR-0236 D8 (#8191): what their tools hold is let go of.
+            super::work_item_take::let_go_for_member_in_tx(conn, workspace_id, target_id).await?;
+            super::agent_runs::cancel_agent_runs_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                None,
+                actor_id,
+                message_refs_enabled,
+            )
+            .await?;
+            // Removal revokes every token of the member, and with
+            // them every push registration (#2677) and device key (#3022).
+            end_member_sessions_in_tx(conn, workspace_id, target_id, RevocationCause::Removed)
+                .await?;
+            // ADR-0162 증보 13 PX1 (#6760): a removed owner's own external
+            // connections stop in this same transaction.
+            super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                actor_id,
+                via_token,
+                super::hosted_agent_connections::OwnerDeparture::Removed,
+            )
+            .await?;
+            // ADR-0228 D3 (#7757): removing a team subscription login steward stops
+            // waiting & new runs and notifies workspace admins in this transaction.
+            super::team_subscription_turns::handle_member_unavailable_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                actor_id,
+                via_token,
+                momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerRemoved,
+            )
+            .await?;
+            super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                conn,
+                workspace_id,
+                None,
+                target_id,
+                momo_webhook::AssigneePauseReason::WorkspaceLeft,
+                actor_id,
+                via_token,
+            )
+            .await?;
+            // ADR-0208 D14 point 3: someone who is no longer here has nobody to
+            // re-read a held schedule, so what they armed is cancelled (the body
+            // erased), not held. `momo-settings` cannot depend on `momo-messaging`,
+            // so this sits in the route layer beside the session end.
+            momo_messaging::cancel_member_schedules_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                RevocationCause::Removed,
+            )
+            .await?;
+            let notice_target =
+                resolve_owner_notification_target_in_tx(conn, workspace_id, target_id, actor_id)
+                    .await?;
+            let mut detail = serde_json::json!({
+                "old": applied.old_status,
+                "new": "deleted",
+                "ban": if applied.banned { "true" } else { "false" },
+                "tokens_revoked": applied.revoked.total.to_string(),
+                "agent_credentials_revoked":
+                    applied.revoked.agent_bearers.to_string(),
+            });
+            if let Some(extra) = notice_target.audit_fields() {
+                if let (Some(dst), Some(src)) = (detail.as_object_mut(), extra.as_object()) {
+                    for (key, value) in src {
+                        dst.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+            let departure_id = write_audit(
+                conn,
+                &AuditEntry::new(workspace_id, "member.removed")
+                    .by(actor_id)
+                    .about(target_id)
+                    .target("member", target_id)
+                    .via_token(via_token)
+                    .with_schema("momo.membership.removed.v1", detail),
+            )
+            .await?;
+            record_personal_agent_owner_notification_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                actor_id,
+                OwnerNoticeAction::Removed,
+                departure_id,
+                &notice_target,
+            )
+            .await?;
+            momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                None,
+            )
+            .await?;
+            // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per
+            // open work item still assigned to the removed member and notify each home
+            // channel's eligible managers (or post one title-free line if none).
+            // Ships off by default. Channel leave, suspend, and guest demotion do not
+            // call this.
+            super::work_item_handoffs::record_departure_handoffs_in_tx(
+                conn,
+                workspace_id,
+                target_id,
+                departure_id,
+                super::work_item_handoffs::DepartureKind::WorkspaceRemoved,
+                handoff_notifications_enabled,
+            )
+            .await?;
+            Ok(Ok(MembershipLifecycleResponse {
+                member_id: target_id.to_string(),
+                status: "deleted".to_string(),
+            }))
+        }
+        Err(error) => Ok(Err(lifecycle_http(error))),
+    }
 }
 
 /// `POST /v1/workspaces/{ws}/bans`

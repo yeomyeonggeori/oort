@@ -386,6 +386,28 @@ pub async fn read_current_member_avatar_media_in_tx(
         .map_err(DbError::from)
 }
 
+/// The photo a report holds (ADR-0241 D3, #8175), whether its person still wears it or not. **Whoever calls it has checked that a
+/// case the reader may see holds this very photo.**
+pub(crate) async fn load_reported_avatar_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    media_id: Uuid,
+) -> Result<Option<MemberAvatarMedia>, DbError> {
+    let sql = format!(
+        "SELECT {MEMBER_AVATAR_COLS} FROM member_avatar_media \
+          WHERE workspace_id = $1 AND id = $2 AND status = 'complete'"
+    );
+    let row = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(media_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    row.as_ref()
+        .map(decode_member_avatar)
+        .transpose()
+        .map_err(DbError::from)
+}
+
 /// Move a pending avatar to `complete` or `failed`, and on success re-point **the
 /// caller's own** member row at it. The `failed` write is not a rollback: it
 /// commits an audited record of the divergence and the caller answers 409 after.

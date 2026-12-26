@@ -8,7 +8,7 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (17 rows):
+//! Covered `verified` rows (19 rows):
 //!   - `R16` (`r16_co_owner_transfer_and_revert_matrix`, #7787)
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
 //!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
@@ -26,6 +26,8 @@
 //!   - `R87` (`r87_member_registration_switch_matrix`)
 //!   - `R88` (`r88_personal_external_registration_matrix`)
 //!   - `R125` (`r125_reporting_matrix`, #8175)
+//!   - `R126` (`r126_reports_desk_matrix`, #8175)
+//!   - `R127` (`r127_reported_message_matrix`, #8175)
 //!
 //! Measured but still `unverified` (other paths of the row are not built yet):
 //!   - `R57` automatic loading only (`r57_team_memory_serving_follows_the_agent_grant`, #7353)
@@ -6477,4 +6479,262 @@ async fn r125_reporting_matrix() {
     );
 
     assert_all_seven_roles_measured("R125", &tested);
+}
+
+// ===========================================================================
+// R126 · R127: 처리함 보고 그대로 두기 · 신고된 글 지우기와 이모티콘 되살리기 (◐ × × × × × ×) — #8175, ADR-0241 D3 · D7
+// ===========================================================================
+
+/// A room everybody of the rig sits in, somebody who writes in it, and another administrator.
+struct Desk {
+    room: Uuid,
+    author: Uuid,
+    other_admin: Uuid,
+}
+
+impl Desk {
+    async fn new(rig: &Rig) -> Desk {
+        let (su, ws, actors) = (&rig.su, rig.actors.workspace, &rig.actors);
+        let author = seed_human(su, ws, "member", "desk-author").await.id;
+        let other_admin = seed_human(su, ws, "admin", "desk-admin").await.id;
+        let room = seed_channel(su, ws, "private", "desk-room", false, author).await;
+        for id in [
+            author,
+            other_admin,
+            actors.workspace_admin.0.id,
+            actors.channel_admin.0.id,
+            actors.member.0.id,
+            actors.guest.0.id,
+            actors.owner.0.id,
+            actors.self_agent.0,
+        ] {
+            join_channel(su, ws, room, id, "member").await;
+        }
+        Desk {
+            room,
+            author,
+            other_admin,
+        }
+    }
+
+    /// A line by `by`, reported by the actor `reporter`, and the case about it.
+    async fn reported(&self, rig: &Rig, by: Uuid, reporter: &str) -> (Uuid, Uuid) {
+        let (su, ws) = (&rig.su, rig.actors.workspace);
+        let line = seed_timed_message(su, ws, self.room, by, "words", Utc::now(), None).await;
+        let target = json!({ "kind": "message", "id": line });
+        let [_, sent] = r125_ask_and_report(rig, rig.actors.token(reporter), &target).await;
+        assert_eq!(sent.1["sent"], json!(true), "{}", sent.1);
+        (line, case_about(su, line).await)
+    }
+}
+
+async fn case_about(su: &PgPool, target: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM moderation_case WHERE target_id = $1")
+        .bind(target)
+        .fetch_one(su)
+        .await
+        .expect("the case")
+}
+
+async fn desk_press(rig: &Rig, token: &str, case: Uuid, action: &str) -> (u16, Value) {
+    let url = format!(
+        "{}/v1/workspaces/{}/moderation/cases/{case}/actions",
+        rig.base, rig.actors.workspace
+    );
+    let body = json!({ "action": action, "seen": "open" });
+    call_json(&rig.http, Method::POST, url, token, Some(body)).await
+}
+
+/// The list, and the case itself.
+async fn desk_read(rig: &Rig, token: &str, case: Uuid) -> [(u16, Value); 2] {
+    let url = format!(
+        "{}/v1/workspaces/{}/moderation/cases",
+        rig.base, rig.actors.workspace
+    );
+    [
+        call_json(&rig.http, Method::GET, url.clone(), token, None).await,
+        call_json(&rig.http, Method::GET, format!("{url}/{case}"), token, None).await,
+    ]
+}
+
+/// Everybody the two rows refuse, and what a case is to them.
+fn refused_at_the_desk<'a>(
+    rig: &'a Rig,
+    row: &MatrixRow,
+    tested: &mut BTreeSet<&'static str>,
+) -> Vec<(&'static str, &'a str, u16)> {
+    let mut refused = Vec::new();
+    for (role, status) in [
+        ("channel_admin", 404),
+        ("member", 404),
+        ("guest", 404),
+        ("owner", 404),
+        ("self_agent", 403),
+        ("operator", 403),
+    ] {
+        expect_verdict(row, role, "×", tested);
+        refused.push((role, rig.actors.token(role), status));
+    }
+    let both = rig.actors.ws_member_operator.1.as_str();
+    refused.push(("member+operator", both, 404));
+    refused
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r126_reports_desk_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R126", "r126_reports_desk_matrix");
+    let rig = boot_rig("r126").await;
+    let desk = Desk::new(&rig).await;
+    let mut tested = BTreeSet::new();
+    let admin = rig.actors.token("workspace_admin");
+    let (_, case) = desk.reported(&rig, desk.author, "member").await;
+    let about_me = rig.actors.workspace_admin.0.id;
+    let (_, hidden) = desk.reported(&rig, about_me, "member").await;
+    let nowhere = Uuid::new_v4();
+
+    for (role, token, status) in refused_at_the_desk(&rig, &row, &mut tested) {
+        let [list, one] = desk_read(&rig, token, case).await;
+        assert_eq!((list.0, one.0), (403, status), "R126 {role}: {}", one.1);
+        assert_eq!(one, desk_read(&rig, token, nowhere).await[1], "R126 {role}");
+        let pressed = desk_press(&rig, token, case, "keep").await;
+        assert_eq!(pressed.0, status, "R126 {role}: {}", pressed.1);
+        let missing = desk_press(&rig, token, nowhere, "keep").await;
+        assert_eq!(pressed, missing, "R126 {role}");
+    }
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action LIKE 'moderation.%') \
+              + (SELECT count(*) FROM moderation_action WHERE workspace_id = $1)",
+    )
+    .bind(rig.actors.workspace)
+    .fetch_one(&rig.su)
+    .await
+    .expect("count");
+    assert_eq!(left, 0, "R126 a refusal opens and does nothing");
+
+    // ◐ whoever runs the workspace reads and keeps what has nothing to do with them, and does not find the rest.
+    expect_verdict(&row, "workspace_admin", "◐", &mut tested);
+    let missing = desk_read(&rig, admin, nowhere).await[1].clone();
+    assert_eq!(missing.0, 404);
+    let [list, one] = desk_read(&rig, admin, hidden).await;
+    assert_eq!(one, missing, "R126 the reported administrator");
+    assert_eq!(desk_press(&rig, admin, hidden, "keep").await, missing);
+    assert_eq!((list.0, &list.1["openCount"]), (200, &json!(1)));
+    assert_eq!(list.1["cases"][0]["id"], json!(case), "{}", list.1);
+    let [_, one] = desk_read(&rig, admin, case).await;
+    assert_eq!((one.0, &one.1["id"]), (200, &json!(case)), "{}", one.1);
+    let kept = desk_press(&rig, admin, case, "keep").await;
+    assert_eq!(kept, (200, json!({ "outcome": "kept" })));
+
+    assert_all_seven_roles_measured("R126", &tested);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r127_reported_message_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R127", "r127_reported_message_matrix");
+    let rig = boot_rig("r127").await;
+    let (su, ws) = (&rig.su, rig.actors.workspace);
+    let desk = Desk::new(&rig).await;
+    let mut tested = BTreeSet::new();
+    let admin = rig.actors.token("workspace_admin");
+
+    let mut faces = Vec::new();
+    for (name, reason) in [("r127_other", "other"), ("r127_face", "face")] {
+        let id = Uuid::new_v4();
+        sqlx::raw_sql(&format!(
+            "INSERT INTO expression (workspace_id, id, name, display_name, tags, origin, created_by, version) \
+               VALUES ('{ws}', '{id}', '{name}', 'a face', '[]', '{{\"kind\":\"upload\"}}', '{}', 1); \
+             INSERT INTO expression_image (workspace_id, expression_id, variant, mime, bytes, sha256, width, height, frame_count, duration_ms) \
+               SELECT '{ws}', '{id}', v, 'image/png', b, encode(sha256(b), 'hex'), 8, 8, 1, 0 \
+                 FROM (VALUES ('small', 'one'::bytea), ('large', 'two'::bytea), ('thumb', 'three'::bytea)) AS p(v, b);",
+            desk.author
+        ))
+        .execute(su)
+        .await
+        .expect("a face");
+        let url = format!("{}/v1/workspaces/{ws}/expressions/{id}/report", rig.base);
+        let body = Some(json!({ "reason": reason }));
+        let sent = call_json(
+            &rig.http,
+            Method::POST,
+            url,
+            rig.actors.token("member"),
+            body,
+        )
+        .await;
+        assert_eq!(sent.0, 200, "{}", sent.1);
+        faces.push((id, case_about(su, id).await));
+    }
+    let (line, case) = desk.reported(&rig, desk.author, "member").await;
+    let about_me = rig.actors.workspace_admin.0.id;
+    let (mine, hidden) = desk.reported(&rig, about_me, "member").await;
+    let (by_me, own) = desk.reported(&rig, desk.author, "workspace_admin").await;
+    let standing = async || {
+        let state: String = sqlx::query_scalar(
+            "SELECT concat_ws(' ', (SELECT string_agg(state::text, ',') FROM message WHERE id = ANY ($1)), \
+                                   (SELECT string_agg(status::text, ',') FROM expression WHERE id = ANY ($2)))",
+        )
+        .bind(vec![line, mine, by_me])
+        .bind(vec![faces[0].0, faces[1].0])
+        .fetch_one(su)
+        .await
+        .expect("what stands");
+        state
+    };
+    let before = standing().await;
+
+    let buttons = [(case, "delete_message"), (faces[0].1, "restore_expression")];
+    for (role, token, status) in refused_at_the_desk(&rig, &row, &mut tested) {
+        for (case, action) in buttons {
+            let pressed = desk_press(&rig, token, case, action).await;
+            assert_eq!(pressed.0, status, "R127 {role} {action}: {}", pressed.1);
+            let missing = desk_press(&rig, token, Uuid::new_v4(), action).await;
+            assert_eq!(pressed, missing, "R127 {role} {action}");
+        }
+    }
+
+    // ◐ one condition dropped at a time: it is about them, they reported it and are not alone, it was a face.
+    expect_verdict(&row, "workspace_admin", "◐", &mut tested);
+    for (case, action, status) in [
+        (hidden, "delete_message", 404),
+        (own, "delete_message", 403),
+        (faces[1].1, "restore_expression", 422),
+    ] {
+        let refused = desk_press(&rig, admin, case, action).await;
+        assert_eq!(refused.0, status, "R127 {action}: {}", refused.1);
+    }
+    assert_eq!(standing().await, before, "R127 a refusal changes nothing");
+    for (case, action) in buttons {
+        let done = desk_press(&rig, admin, case, action).await;
+        assert_eq!(done.0, 200, "R127 {action}: {}", done.1);
+        let again = desk_press(&rig, admin, case, action).await;
+        assert_eq!(again.0, 409, "R127 it is not open any more: {}", again.1);
+    }
+    let (gone, back): (bool, bool) = sqlx::query_as(
+        "SELECT (SELECT state = 'deleted' AND body IS NULL FROM message WHERE id = $1), \
+                (SELECT status = 'active' FROM expression WHERE id = $2)",
+    )
+    .bind(line)
+    .bind(faces[0].0)
+    .fetch_one(su)
+    .await
+    .expect("what stands");
+    assert!(
+        gone && back,
+        "R127 the message is gone and the face is back"
+    );
+    // Alone with their own report, and nobody above them in it.
+    sqlx::query("UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2")
+        .bind(ws)
+        .bind(desk.other_admin)
+        .execute(su)
+        .await
+        .expect("lower the other administrator");
+    let done = desk_press(&rig, admin, own, "delete_message").await;
+    assert_eq!(done.0, 200, "R127 alone with it: {}", done.1);
+
+    assert_all_seven_roles_measured("R127", &tested);
 }

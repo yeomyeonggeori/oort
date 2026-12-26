@@ -42,20 +42,19 @@ use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::server_mark::is_server_provenance_entry;
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
-    clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
-    is_following_thread_in_tx, list_channel_page, list_channel_page_within_floor,
-    list_message_ref_stubs_in_tx, list_thread_replies, list_thread_replies_within_floor,
-    message_ids_within_floor_in_tx, open_stream_run_id, parse_replies_cursor,
-    resolve_message_refs_in_tx, set_pin_in_tx, set_reaction_within_in_tx,
-    stream_message_body_in_tx, validate_harness_refine, validate_reaction_emoji,
-    validate_replies_root_in_tx, AttachmentLinkRejected, ChannelPageReadFloor, ChannelRestriction,
-    EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor, InteractionMessage,
-    InteractionRefused, MessageAttachment, MessageRefStub, MessageType, NewMessage, PagedMessage,
-    PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
-    ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected, SentVia,
-    StoredMessage, StreamCloseOutcome, StreamEdit, ThreadReplyPage, ThreadRollup,
-    ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV,
-    STREAM_PROPS_KEY,
+    clamp_replies_limit, edit_message_in_tx, is_channel_member, is_following_thread_in_tx,
+    list_channel_page, list_channel_page_within_floor, list_message_ref_stubs_in_tx,
+    list_thread_replies, list_thread_replies_within_floor, message_ids_within_floor_in_tx,
+    open_stream_run_id, parse_replies_cursor, resolve_message_refs_in_tx, set_pin_in_tx,
+    set_reaction_within_in_tx, stream_message_body_in_tx, validate_harness_refine,
+    validate_reaction_emoji, validate_replies_root_in_tx, AttachmentLinkRejected,
+    ChannelPageReadFloor, ChannelRestriction, EditedFrameRefs, HarnessRefine, HarnessRefineInvalid,
+    HistoryCursor, InteractionMessage, InteractionRefused, MessageAttachment, MessageRefStub,
+    MessageType, NewMessage, PagedMessage, PinAction, PinnedMessage, ProvenanceRejected,
+    QuoteTargetInvalid, QuotedMessage, ReactionAction, ReactionSnapshot, RefViewer,
+    ResolvedMessageRef, SendRejected, SentVia, StoredMessage, StreamCloseOutcome, StreamEdit,
+    ThreadReplyPage, ThreadRollup, ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY,
+    MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV, STREAM_PROPS_KEY,
 };
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
@@ -74,8 +73,9 @@ use crate::error::{db_error, ApiError};
 use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
+use crate::routes::message_delete::{self, TakeDown, TakenDownBy};
 use crate::routes::shared::{audit_via_token_id, workspace_scope};
-use crate::routes::work_item_handoffs::work_item_lock_conflict;
+use crate::routes::work_item_handoffs::{work_item_busy, work_item_lock_conflict};
 use crate::AppState;
 
 /// Server-owned props key: a save-time parsing result that a client may never
@@ -1850,7 +1850,7 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
 /// `by(...).about_optional(None)` because Swift sets `actor_member_id` and
 /// leaves `subject_member_id` NULL: the subject of "I edited my message" is the
 /// message, already named by `target`, not a second member.
-async fn record_interaction_audit(
+pub(super) async fn record_interaction_audit(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
@@ -2271,38 +2271,27 @@ pub async fn delete_message(
 ) -> Result<Json<MessageDto>, ApiError> {
     let (workspace_id, message_id) = message_scope_ids(&workspace, &message, &principal)?;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
+    // Every way out but `Done` is an `Err`: what the delete ended on its way (ADR-0241 D7 ④) comes back with it.
     let deleted = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            let deleted =
-                match delete_message_in_tx(conn, workspace_id, message_id, principal.member_id)
-                    .await?
-                {
-                    Ok(deleted) => deleted,
-                    Err(refused) => {
-                        return Err(SendFailure::Rejected(interaction_refusal(refused)))
-                    }
-                };
-            // Deleting an already-deleted message is a success that records
-            // nothing (Swift :730-734): a second audit row would claim a
-            // deletion that did not happen, and a second broadcast would tell
-            // every client something it already applied.
-            if !deleted.already_deleted {
-                // ADR-0222 증보 K2-3 (#8071): the words of a deleted message do not stay as a title.
-                crate::work_item_title::retitle_removed_in_tx(conn, workspace_id, message_id)
-                    .await?;
-                record_interaction_audit(
-                    conn,
-                    workspace_id,
-                    deleted.message.message.channel_id,
-                    message_id,
-                    principal.member_id,
-                    via_token_id,
-                    "message.deleted",
-                )
-                .await?;
+            match message_delete::delete_in_tx(
+                conn,
+                workspace_id,
+                message_id,
+                TakenDownBy::Author(principal.member_id),
+                via_token_id,
+                message_refs_enabled,
+            )
+            .await?
+            {
+                TakeDown::Done(deleted) => Ok(*deleted),
+                TakeDown::Refused(refused) => {
+                    Err(SendFailure::Rejected(interaction_refusal(refused)))
+                }
+                TakeDown::Busy => Err(SendFailure::Rejected(work_item_busy())),
             }
-            Ok(deleted)
         })
     })
     .await
