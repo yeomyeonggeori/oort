@@ -356,6 +356,7 @@ impl AgentWorker {
             2,
             &payload.model,
             payload.model_source.as_deref(),
+            &payload.folded_message_ids,
         );
         let began = with_result_tx(&self.pool, job, move |conn| {
             let audit_detail = audit_detail.clone();
