@@ -157,7 +157,10 @@ pub(crate) enum LiveCallExecution {
         used_transport: ResolvedTransport,
     },
     /// Model returned HTTP 200 with empty text and no tool calls (settled, never failed over).
-    EmptyCompletion { endpoint: ProviderEndpoint },
+    EmptyCompletion {
+        endpoint: ProviderEndpoint,
+        usage: Option<ChatUsage>,
+    },
     /// Private tool loop wall-clock deadline expired mid-call (not released, never failed over).
     LoopTimedOut,
     /// Provider call failed and failover was not permitted or exhausted.
@@ -2857,6 +2860,7 @@ impl AgentWorker {
                     .await;
                     return LiveCallExecution::EmptyCompletion {
                         endpoint: current_transport.endpoint,
+                        usage: completion.usage,
                     };
                 }
                 Ok(completion) => {
@@ -3304,6 +3308,7 @@ mod tests {
             lease_id: Uuid::new_v4(),
             lease_expires_at: now,
             created_at: now,
+            taken_over: false,
         };
         let payload: AgentJobPayload = serde_json::from_value(serde_json::json!({
             "channel_id": ch,

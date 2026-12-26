@@ -1336,9 +1336,9 @@ async fn x2_a_provider_that_may_not_reach_hermes_ends_unavailable_and_the_same_s
 
 /// P15-A12 and the review's Low. (a) A duplicate of the step job, claimed after the delegation ended, calls
 /// nothing: the count stays 1. (b) A step whose marker is `called` and whose claim is **alive** is waited
-/// out — never ended, never called — however many attempts the job has had (the old cap of 8 attempts
-/// ended it after ~182 s of backoff while the first worker's lease was still running); the wait is as long as
-/// the lease and no longer. (c) The same step with the claim **expired** ends `failed` without a call, with
+/// out — never ended, never called — however often the job comes back to it: a wait is not an attempt
+/// (ADR-0245 CQ3-4), or the cap on attempts would end a delegation whose first worker is still at it; and
+/// each wait is as long as what is left of the claim, no shorter (CQ3-6) and no longer. (c) The same step with the claim **expired** ends `failed` without a call, with
 /// one ledger row.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
@@ -1410,30 +1410,30 @@ async fn x3_a_second_claim_never_calls_and_a_live_claim_is_waited_out_to_the_end
     .execute(&w.su)
     .await
     .unwrap();
-    // …and this job has already been tried twenty times (the old cap was eight)
-    sqlx::query("UPDATE outbox SET attempts = 20 WHERE id = $1")
+    // …and this job comes back to it more often than anything may be tried (the cap is eight)
+    for time in 1..=10 {
+        w.release_step(step_job).await;
+        let waiting = worker.drain_once().await.expect("the waiting claim");
+        assert_eq!(waiting.claimed, 1);
+        let (status, attempts, after_the_claim): (String, i32, f64) = sqlx::query_as(
+            "SELECT o.status::text, o.attempts, extract(epoch FROM (o.available_at - t.claim_until))::float8 \
+               FROM outbox o, team_ai_task t WHERE o.id = $1 AND t.run_id = $2",
+        )
         .bind(step_job)
-        .execute(&w.su)
+        .bind(run)
+        .fetch_one(&w.su)
         .await
         .unwrap();
-    w.release_step(step_job).await;
-    let waiting = worker.drain_once().await.expect("the waiting claim");
-    assert_eq!(waiting.claimed, 1);
-    let (status, wait_secs): (String, f64) = sqlx::query_as(
-        "SELECT status::text, extract(epoch FROM (available_at - now()))::float8 FROM outbox WHERE id = $1",
-    )
-    .bind(step_job)
-    .fetch_one(&w.su)
-    .await
-    .unwrap();
-    assert_eq!(
-        status, "pending",
-        "the job is back in the queue, not settled"
-    );
-    assert!(
-        (30.0..=92.0).contains(&wait_secs),
-        "it comes back within the lease ({wait_secs}s), not never and not after a fixed cap"
-    );
+        assert_eq!(
+            (status.as_str(), attempts),
+            ("pending", 0),
+            "time {time}: the job is back in the queue, not settled, and none of its attempts is spent"
+        );
+        assert!(
+            (0.0..=3.0).contains(&after_the_claim),
+            "time {time}: it comes back when the claim is over ({after_the_claim}s after it), not before"
+        );
+    }
     let task = w.task(run).await;
     assert_eq!(
         (task.state.as_str(), task.marker.as_deref()),
