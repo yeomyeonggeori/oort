@@ -46,7 +46,7 @@ vi.mock("./localTerminalRuntime", () => {
     onResize = off;
   }
   class FitAddon {
-    fit() {
+    proposeDimensions() {
       fits.push(document.querySelector("[data-share]") !== null);
     }
   }

@@ -15,6 +15,8 @@
 //      예산을 그 위로 올릴 수 없다.
 //   2. 구조. 표식 문자열이 있어야 할 묶음에 있다. 크기만 재면 큰 화면 하나가 들어오고 다른 것이 빠진 날을 놓친다.
 //      표식을 어디서도 못 찾으면 실패한다: 이름이 바뀌었는데 게이트가 헛도는 것을 막는다.
+//   3. 글꼴 (#8091). 앱이 담은 글꼴은 터미널의 셋(3.5 MB)이고 터미널을 처음 열 때만 받는다: 서비스 워커가 미리 받는 것(첫 묶음과 채널까지의 JS ·
+//      CSS 전부)에 글꼴도, 글꼴을 부르는 CSS도 없다. `data:`로 CSS에 넣은 글꼴도 없다: 배포본의 CSP가 막는다. 라이선스 글이 함께 나간다.
 //
 // 사용(빌드 뒤): npm run gate:boot-bundle
 // 압축은 Vite가 보고하는 크기와 같은 방식(Node `gzip` 기본)이고, KB 는 1000 바이트다.
@@ -53,6 +55,10 @@ const LAZY_MARKERS = [
   ["에이전트 연결 창", "hosted-agent-wizard"],
 ];
 
+/** 앱이 담은 글꼴과, 글꼴을 나눠 줄 때 함께 주어야 하는 글. */
+const FONTS = ["D2Coding-Regular", "D2Coding-Bold", "TermBox"];
+const FONT_LICENSE = ["D2Coding-OFL.txt", "SIL OPEN FONT LICENSE Version 1.1"];
+
 function fail(message) {
   throw new Error(message);
 }
@@ -83,6 +89,26 @@ function closure(chunks, roots) {
     for (const [, dep] of chunks.get(name).matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)) stack.push(dep);
   }
   return seen;
+}
+
+function checkFonts() {
+  const assets = join(dist, "assets");
+  const names = readdirSync(assets);
+  const fonts = names.filter((name) => /\.(woff2?|ttf|otf)$/.test(name));
+  if (fonts.length !== FONTS.length || !FONTS.every((font) => fonts.some((name) => name.startsWith(`${font}-`)))) {
+    fail(`담은 글꼴이 터미널의 셋(${FONTS.join(", ")})이 아니다: ${fonts.join(", ") || "하나도 없다"}. 작은 글꼴이 \`data:\`로 들어갔으면 vite.config.ts의 assetsInlineLimit을 본다.`);
+  }
+  const inlined = names.filter((name) => /\.(css|js)$/.test(name) && /data:(font|application)\/[\w.+-]*(woff|ttf|otf|font)/.test(readFileSync(join(assets, name), "utf8")));
+  if (inlined.length > 0) fail(`글꼴을 \`data:\`로 넣은 파일이 있다(${inlined.join(", ")}). 배포본의 CSP가 막는다: 글꼴은 파일로 낸다.`);
+  const [license, title] = FONT_LICENSE;
+  if (!names.includes(license) || !readFileSync(join(assets, license), "utf8").includes(title)) {
+    fail(`글꼴의 라이선스 글(assets/${license})이 빌드에 없다. 글꼴과 함께 나가야 한다(OFL).`);
+  }
+  const precached = readFileSync(join(dist, "sw.js"), "utf8").match(/SHELL_ASSETS = (\[[^\]]*\])/)?.[1];
+  if (!precached) fail("sw.js에서 미리 받는 목록(SHELL_ASSETS)을 찾지 못했다");
+  const early = JSON.parse(precached).filter((path) => path.endsWith(".woff2") || (/\.(css|js)$/.test(path) && readFileSync(join(dist, path), "utf8").includes(".woff2")));
+  if (early.length > 0) fail(`터미널을 열기 전에 글꼴을 받게 된다(${early.join(", ")}). 글꼴을 부르는 CSS는 터미널 묶음에만 둔다.`);
+  return `글꼴: 터미널을 열 때 받음 (${fonts.length}개 파일, 라이선스 글 함께)`;
 }
 
 function main() {
@@ -124,6 +150,7 @@ function main() {
     if (total > budget) fail(`${what} gzip ${kb(total)}이 예산 ${kb(budget)}을 넘는다 (${detail})`);
     lines.push(`${what}: gzip ${kb(total)} / 예산 ${kb(budget)}, 청크 ${sizes.length}개 (${detail})`);
   }
+  lines.push(checkFonts());
   for (const name of holders(LAZY_MARKERS[0][1]).sort()) lines.push(`  사전 ${name}  gzip ${kb(gzipSync(chunks.get(name)).length)}`);
 
   console.log(["GATE PASS: 첫 묶음 예산", ...lines.map((line) => `  ${line}`)].join("\n"));

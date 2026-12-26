@@ -9,6 +9,12 @@
 // it writes a <style> element and inline truecolour cell styles at runtime, so
 // the intentional style-src 'unsafe-inline' exception has an executable proof.
 //
+// The terminal's three fonts matter too (#8091): `font-src 'self'` refuses a
+// `data:` font, and Vite inlines any asset under 4KB as one. That only happens in
+// a build, so only a built bundle under the shipped policy can show that the
+// fonts load and that a cell is 7.5 x 21. A second walk holds the fonts back until
+// the terminal is open, as a slow network does.
+//
 // Run after `npm run build`:
 //   npm run gate:csp
 //
@@ -19,9 +25,10 @@
 // fail. It is deliberately an environment-only test seam: the default always
 // reads the unmodified Tauri configuration.
 //
-// LIMIT: this is Chromium against Vite preview, not the macOS WKWebView and not
-// Tauri's protocol/IPC injection. The cargo-tauri smoke owned by the
-// orchestrator remains the real-webview check.
+// LIMIT: this is Playwright's Chromium and WebKit against Vite preview, not the
+// macOS WKWebView and not Tauri's protocol/IPC injection. The cargo-tauri smoke
+// owned by the orchestrator remains the real-webview check. CSP_GATE_ENGINES
+// narrows the engines (default: chromium,webkit).
 //
 // LIMIT: one path is not every path. A directive that only bites on a route this
 // walk never opens would pass here. The other two Playwright gates already walk
@@ -43,7 +50,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
@@ -51,6 +58,11 @@ const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tauriConfigPath = resolve(webRoot, "../desktop/src-tauri/tauri.conf.json");
 const port = Number(process.env.CSP_GATE_PORT || 5181);
 const origin = `http://127.0.0.1:${port}`;
+const engines = (process.env.CSP_GATE_ENGINES || "chromium,webkit").split(",").map((name) => {
+  const engine = { chromium, webkit }[name.trim()];
+  if (!engine) throw new Error(`CSP_GATE_ENGINES: unknown engine ${JSON.stringify(name)}`);
+  return engine;
+});
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
 const channelId = "00000000-0000-7000-8000-000000000201";
@@ -199,6 +211,181 @@ async function installMocks(context) {
   });
 }
 
+/** What a reader gets: the shipped fonts, and a cell of 7.5 x 21 (15px type). */
+const TERMINAL_TYPE = { box: ["loaded"], regular: ["loaded"], bold: ["loaded"], row: "21px", size: "15px" };
+
+/** A line the stand-in host prints, long enough to read the width of one cell from. */
+const LINE = "morning-app";
+/** What the late fonts have to end up as: the size and the width of one cell on that line. */
+const LATE_TYPE = { size: "15px", cell: 7.5 };
+
+/** Reads the page until it says `expected` (10 seconds at most), then reports whatever is there. */
+async function settled(page, read, arg, expected) {
+  let seen = await page.evaluate(read, arg);
+  for (let i = 0; i < 40 && JSON.stringify(seen) !== JSON.stringify(expected); i++) {
+    await page.waitForTimeout(250);
+    seen = await page.evaluate(read, arg);
+  }
+  return seen;
+}
+
+/**
+ * The fonts arrive after the terminal opens, so give them time and then report whatever is there. The size is 15px only
+ * when the terminal measured the shipped font (another one is drawn smaller to fit the same cell). The row is read as a
+ * style and not as a box: with no host to answer, the panel hides the empty terminal a moment later, and WebKit then
+ * lists the unused fonts as unloaded, so each font is asked for by name.
+ */
+function terminalType(page) {
+  const read = async () => {
+    const load = (font) => document.fonts.load(font, "\u2502").then((faces) => faces.map((face) => face.status), String);
+    const rows = document.querySelector(".xterm-rows");
+    return {
+      box: await load('15px "Term Box"'),
+      regular: await load('15px "Term D2"'),
+      bold: await load('bold 15px "Term D2"'),
+      row: rows?.firstElementChild ? getComputedStyle(rows.firstElementChild).height : null,
+      size: rows ? getComputedStyle(rows).fontSize : null,
+    };
+  };
+  return settled(page, read, null, TERMINAL_TYPE);
+}
+
+/** The size of the type and the width of one cell, read from the line the stand-in host printed. */
+function lateType(line) {
+  const rows = document.querySelector(".xterm-rows");
+  const run = [...(rows?.children ?? [])].find((row) => row.textContent.startsWith(line))?.querySelector("span");
+  return {
+    size: rows ? getComputedStyle(rows).fontSize : null,
+    cell: run ? Number((run.getBoundingClientRect().width / line.length).toFixed(2)) : null,
+  };
+}
+
+async function newContext(browser, options = {}) {
+  const context = await browser.newContext({
+    locale: "ko-KR",
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: "reduce",
+    ...options,
+  });
+  await context.addInitScript(() => {
+    window.__momoCspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.__momoCspViolations.push({
+        blockedURI: event.blockedURI,
+        effectiveDirective: event.effectiveDirective || event.violatedDirective,
+      });
+    });
+  });
+  await installMocks(context);
+  return context;
+}
+
+/** Login -> shell -> observer terminal. */
+async function openObserver(page) {
+  await page.goto(origin, { waitUntil: "networkidle" });
+  await advanceToAccount(page);
+  await page.getByTestId("login-email").fill("csp@example.test");
+  await page.getByTestId("login-password").fill("not-a-secret");
+  await page.getByTestId("login-submit").click();
+  await page.waitForSelector("nav[aria-label='워크스페이스 탐색']");
+
+  // This is the smallest real shell route that loads the lazy xterm chunk:
+  // `?work=` deep link -> WorkPanel ObserverTerminal -> observer start.
+  // A fixture-only style tag would prove the browser, not the application
+  // dependency that needs the exception.
+  //
+  // #2753: this gate runs on the production dist, where the header dock
+  // now sits behind isSurfaceProvided("work") and is not drawn. The `?work=`
+  // link (timeline session cards, workstream run history) is not
+  // surface-gated and mounts the same ObserverTerminal, so the xterm chunk
+  // is still exercised under the shipped CSP.
+  await page.evaluate(
+    ({ channel, session }) => {
+      location.hash = `/c/${channel}?work=${session}`;
+    },
+    { channel: channelId, session: workSessionId }
+  );
+  await page.getByTestId("work-observer-start").click();
+  await page.locator(".xterm").waitFor({ state: "attached", timeout: 15_000 });
+}
+
+/** The bundled shell under the shipped policy, down to the terminal and its fonts. */
+async function walk(browser, engine) {
+  const context = await newContext(browser);
+  const page = await context.newPage();
+  await openObserver(page);
+  await page.waitForTimeout(300);
+  const scrollMount = await page.evaluate(() => {
+    const viewport = document.querySelector(".xterm-viewport");
+    return {
+      attached: Boolean(viewport),
+      hasScrollX: viewport?.hasAttribute("data-scroll-x") ?? false,
+    };
+  });
+  if (!scrollMount.attached || !scrollMount.hasScrollX) {
+    throw new Error(
+      `xterm-viewport 에 data-scroll-x 가 없다: ${JSON.stringify(scrollMount)}`
+    );
+  }
+
+  const type = await terminalType(page);
+  // The shell refuses the web app manifest on purpose (`manifest-src 'none'`): it
+  // is not installed from a browser. Only WebKit asks for one and says so.
+  const violations = (await page.evaluate(() => window.__momoCspViolations ?? [])).filter(
+    ({ effectiveDirective }) => effectiveDirective !== "manifest-src"
+  );
+  if (
+    process.env.CSP_GATE_PROVE_RED_STYLE === "1" &&
+    !violations.some((violation) => violation.effectiveDirective.startsWith("style-src"))
+  ) {
+    throw new Error(
+      `red proof did not observe xterm's expected style-src violation: ${JSON.stringify(violations)}`
+    );
+  }
+  if (violations.length > 0) {
+    throw new Error(`CSP blocked the bundled shell: ${JSON.stringify(violations)}`);
+  }
+  if (JSON.stringify(type) !== JSON.stringify(TERMINAL_TYPE)) {
+    throw new Error(`${engine.name()}: the terminal is not drawn in its own fonts: ${JSON.stringify(type)}`);
+  }
+  await context.close();
+}
+
+/**
+ * The same terminal when its fonts are slower than the terminal waits for (300ms). This is where that happens: a reader
+ * in a browser gets 3.5MB of fonts over a network, while the walk above has them at once. The browser changes the letters
+ * to the new font by itself, so the terminal has to measure the cell again or every table on it stays crooked.
+ *
+ * The host is a stand-in, because there has to be text to measure. The walk above keeps the real socket, so `connect-src`
+ * is still its question.
+ */
+async function walkLateFonts(browser, engine) {
+  // A service worker would fetch the fonts where the route below cannot hold them.
+  const context = await newContext(browser, { serviceWorkers: "block" });
+  let held = 0;
+  let deliver;
+  const delivered = new Promise((done) => (deliver = done));
+  await context.route("**/*.woff2", async (route) => {
+    held += 1;
+    await delivered;
+    await route.continue();
+  });
+  const page = await context.newPage();
+  await page.routeWebSocket(/observer-terminal/, (host) => host.onMessage(() => host.send(`${LINE}\r\n`)));
+  await openObserver(page);
+  await page.locator(".xterm-rows").getByText(LINE).waitFor();
+  const early = await page.evaluate(lateType, LINE);
+  if (held === 0 || early.size === LATE_TYPE.size) {
+    throw new Error(`${engine.name()}: the fonts were not late, so this walk proves nothing: ${JSON.stringify({ held, early })}`);
+  }
+  deliver();
+  const late = await settled(page, lateType, LINE, LATE_TYPE);
+  if (JSON.stringify(late) !== JSON.stringify(LATE_TYPE)) {
+    throw new Error(`${engine.name()}: the terminal did not measure its cell again when the fonts came late: ${JSON.stringify(late)}`);
+  }
+  await context.close();
+}
+
 async function main() {
   if (!existsSync(resolve(webRoot, "dist/index.html"))) {
     throw new Error("dist/ is missing. Run npm run build first.");
@@ -221,85 +408,22 @@ async function main() {
       );
     }
 
-    const browser = await chromium.launch();
-    try {
-      const context = await browser.newContext({
-        locale: "ko-KR",
-        viewport: { width: 1280, height: 800 },
-        reducedMotion: "reduce",
-      });
-      await context.addInitScript(() => {
-        window.__momoCspViolations = [];
-        document.addEventListener("securitypolicyviolation", (event) => {
-          window.__momoCspViolations.push({
-            blockedURI: event.blockedURI,
-            effectiveDirective: event.effectiveDirective || event.violatedDirective,
-          });
-        });
-      });
-      await installMocks(context);
-
-      const page = await context.newPage();
-      await page.goto(origin, { waitUntil: "networkidle" });
-      await advanceToAccount(page);
-      await page.getByTestId("login-email").fill("csp@example.test");
-      await page.getByTestId("login-password").fill("not-a-secret");
-      await page.getByTestId("login-submit").click();
-      await page.waitForSelector("nav[aria-label='워크스페이스 탐색']");
-
-      // This is the smallest real shell route that loads the lazy xterm chunk:
-      // `?work=` deep link -> WorkPanel ObserverTerminal -> observer start.
-      // A fixture-only style tag would prove the browser, not the application
-      // dependency that needs the exception.
-      //
-      // #2753: this gate runs on the production dist, where the header dock
-      // now sits behind isSurfaceProvided("work") and is not drawn. The `?work=`
-      // link (timeline session cards, workstream run history) is not
-      // surface-gated and mounts the same ObserverTerminal, so the xterm chunk
-      // is still exercised under the shipped CSP.
-      await page.evaluate(
-        ({ channel, session }) => {
-          location.hash = `/c/${channel}?work=${session}`;
-        },
-        { channel: channelId, session: workSessionId }
-      );
-      await page.getByTestId("work-observer-start").click();
-      await page.locator(".xterm").waitFor({ state: "attached", timeout: 15_000 });
-      await page.waitForTimeout(300);
-      const scrollMount = await page.evaluate(() => {
-        const viewport = document.querySelector(".xterm-viewport");
-        return {
-          attached: Boolean(viewport),
-          hasScrollX: viewport?.hasAttribute("data-scroll-x") ?? false,
-        };
-      });
-      if (!scrollMount.attached || !scrollMount.hasScrollX) {
-        throw new Error(
-          `xterm-viewport 에 data-scroll-x 가 없다: ${JSON.stringify(scrollMount)}`
-        );
+    for (const engine of engines) {
+      const browser = await engine.launch();
+      try {
+        await walk(browser, engine);
+        await walkLateFonts(browser, engine);
+      } finally {
+        await browser.close();
       }
-
-      const violations = await page.evaluate(() => window.__momoCspViolations ?? []);
-      if (
-        process.env.CSP_GATE_PROVE_RED_STYLE === "1" &&
-        !violations.some((violation) => violation.effectiveDirective.startsWith("style-src"))
-      ) {
-        throw new Error(
-          `red proof did not observe xterm's expected style-src violation: ${JSON.stringify(violations)}`
-        );
-      }
-      if (violations.length > 0) {
-        throw new Error(`CSP blocked the bundled shell: ${JSON.stringify(violations)}`);
-      }
-      await context.close();
-    } finally {
-      await browser.close();
     }
   } finally {
     await server.stop();
   }
 
-  console.log("GATE PASS: tauri.conf.json CSP reached preview unchanged and allowed login, shell, and xterm.");
+  console.log(
+    `GATE PASS: tauri.conf.json CSP reached preview unchanged and allowed login, shell, xterm, and the terminal's fonts (${engines.map((engine) => engine.name()).join(", ")}).`
+  );
 }
 
 main().catch((error) => {

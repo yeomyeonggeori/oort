@@ -177,7 +177,9 @@ http://{$OORT_SITE_ADDRESS} {
 		#    코드분할 청크(terminalRuntime · huddleRuntime)가 전부 같은 오리진의
 		#    파일이다. 번들에 eval/new Function/WebAssembly/new Worker 0건
 		#    (dist 실측). 서비스워커는 /sw.js 이고 worker-src는 default-src로
-		#    떨어진다. 웹폰트 없음(빌드된 CSS에 url() 0건)이라 font-src도 같다.
+		#    떨어진다. 글꼴은 터미널의 셋뿐이고 같은 오리진의 파일이라
+		#    (/assets/*.woff2, #8091) font-src도 같다. data: 로 CSS에 넣은 글꼴은
+		#    여기서 막히므로 빌드가 늘 파일로 낸다(clients/web/vite.config.ts).
 		#
 		#  connect-src {$OORT_CSP_CONNECT_SRC}
 		#    생성기가 --public-origin 에서 파생한다. 기본 토큰:
