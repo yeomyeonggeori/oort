@@ -409,7 +409,8 @@ async function main() {
     }
 
     for (const engine of engines) {
-      const browser = await engine.launch();
+      // Chromium on Linux rounds the width of a letter to a whole pixel (7.5 becomes 8) unless hinting is off.
+      const browser = await engine.launch(engine.name() === "chromium" ? { args: ["--font-render-hinting=none"] } : {});
       try {
         await walk(browser, engine);
         await walkLateFonts(browser, engine);

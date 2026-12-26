@@ -67,7 +67,9 @@ describe.skipIf(ENGINES.length === 0)("터미널의 글꼴과 칸, 진짜 엔진
   beforeAll(async () => {
     built = await buildTerminalPage();
     const playwright = await import("playwright");
-    for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch());
+    // 리눅스의 크로미엄은 2배 화면을 흉내만 내면 글자의 폭을 정수로 맞추기도 한다(7.5가 8이 된다). 맥과 진짜 2배 화면처럼 소수로 재게 한다.
+    const args = { chromium: ["--font-render-hinting=none"], webkit: [] };
+    for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch({ args: args[engine] }));
   }, 60_000);
   afterAll(async () => {
     for (const browser of browsers.values()) await browser.close();
