@@ -32,6 +32,9 @@ npx --prefix clients/web playwright install --with-deps chromium webkit
 WEB_NIGHTLY_ENGINES=chromium WEB_NIGHTLY_ONLY=gate:fold,gate:quote npm --prefix clients/web run gate:nightly
 ```
 
+### 재지 않음 (종료 코드 3)
+게이트는 재지 못한 밤을 스스로 말한다: `gate:timeline-still`은 부하가 문턱(`TIMELINE_STILL_LOAD_MAX`)을 넘거나 알려진 장면을 만들지 못하면 종료 코드 3으로 끝난다. 러너는 어느 게이트든 3을 「재지 않음」으로 따로 세어 요약에 이름을 남긴다. 통과가 아니고, 야간을 빨갛게 하지도 않는다(하나도 통과하지 못한 밤은 빨강이다). 1과 그 밖의 코드는 실패다.
+
 ### 격리 목록 (`clients/web/gates/quarantine.json`)
 흔들리거나 알려진 미해결 이슈로 야간 레인을 막는 게이트·시험은 `clients/web/gates/quarantine.json`의 `entries`에 `{ "name": "...", "reason": "..." }` 형식으로 적는다. 러너는 격리된 항목을 건너뛰고 요약에 수와 까닭을 남기며, 모르는 이름이 목록에 남아 있으면 실패한다.
 

@@ -306,12 +306,13 @@ function expressionItem(def, version) {
  * @param {object} options
  * @param {number} options.port               미리보기 포트(로그인 응답의 실시간 주소에만 쓴다)
  * @param {object[]} [options.rows]           대화 기록(기본 `history()`)
+ * @param {object[]} [options.channelRows]    채널(`generalId`)의 기록(기본 없음 — 이름 줄이 서는 대화의 재료)
  * @param {boolean} [options.paged]           참이면 `limit`·`before` 대로 쪽을 나누고 `nextBefore` 를 싣는다(위로 더 불러오기)
  * @param {number} [options.olderDelayMs]     `before` 쪽 응답을 늦추는 시간
  * @param {number} [options.imageDelayMs]     그림(이모티콘 · 링크 카드) 응답을 늦추는 시간
  * @param {Record<string, { restDelayMs?: number, cards: object[] }>} [options.unfurls]  메시지 id → 처음 읽을 때의 링크 카드
  */
-export async function installBackend(context, { port, rows = history(), paged = false, olderDelayMs = 0, imageDelayMs = 250, unfurls = {} } = {}) {
+export async function installBackend(context, { port, rows = history(), channelRows = [], paged = false, olderDelayMs = 0, imageDelayMs = 250, unfurls = {} } = {}) {
   const state = {
     restMode: "ok", // ok | abort
     imageMode: "ok", // ok | abort
@@ -332,6 +333,8 @@ export async function installBackend(context, { port, rows = history(), paged = 
     /** 아직 답하지 않은 옛 쪽 읽기 수, 그리고 그 응답의 지연(장면마다 바꿀 수 있다). */
     olderInFlight: 0,
     olderDelayMs,
+    /** 약속을 두면 옛 쪽 응답을 그것이 풀릴 때까지 붙잡는다(휠로 올리는 도중에 붙게 한다). */
+    olderHold: null,
     unfurlReads: 0,
     unfurlImageReads: 0,
   };
@@ -439,16 +442,18 @@ export async function installBackend(context, { port, rows = history(), paged = 
       return json(route, { unfurls: entry?.cards ?? [] });
     }
     if (path.includes("/messages")) {
-      if (!path.includes(dmChannelId) || url.searchParams.has("after")) return json(route, { messages: [] });
-      if (!paged) return json(route, { messages: rows });
+      const talk = path.includes(dmChannelId) ? rows : path.includes(generalId) ? channelRows : [];
+      if (url.searchParams.has("after")) return json(route, { messages: [] });
+      if (!paged) return json(route, { messages: talk });
       const limit = Number(url.searchParams.get("limit") || 50);
       const before = url.searchParams.get("before");
-      const pool = before === null ? rows : rows.filter((row) => row.seq < Number(before));
+      const pool = before === null ? talk : talk.filter((row) => row.seq < Number(before));
       const page = pool.slice(-limit);
       if (before !== null) {
         state.olderReads += 1;
         state.olderInFlight += 1;
         await wait(state.olderDelayMs);
+        await state.olderHold;
         state.olderInFlight -= 1;
       }
       return json(route, { messages: page, ...(pool.length > page.length ? { nextBefore: page[0].seq } : {}) });
@@ -563,15 +568,15 @@ export const scrollerSelector = '[data-testid="chat-timeline"] [data-virtuoso-sc
 
 /**
  * DM 을 열고 기록 · 그림이 다 서고 바닥에 앉을 때까지 기다린다. `settle: false` 면 바닥으로 다시 놓지 않는다(진입 장면).
- * `minOverflow` 는 「기록이 다 그려졌다」로 칠 넘침(px)이다 — 줄이 적은 대화(#5717 작은 대화 진입)는 낮춰 준다.
+ * `minOverflow` 는 「기록이 다 그려졌다」로 칠 넘침(px)이다 — 줄이 적은 대화(#5717 작은 대화 진입)는 낮춰 준다. `channelId` 를 주면 그 대화를 연다.
  */
-export async function openDm(page, backend, origin, { settle = true, minImages = 4, minOverflow = 200 } = {}) {
+export async function openDm(page, backend, origin, { settle = true, minImages = 4, minOverflow = 200, channelId = dmChannelId } = {}) {
   await page.goto(origin, { waitUntil: "networkidle" });
   await advanceToAccount(page);
   await page.getByTestId("login-email").fill("haneul@example.test");
   await page.getByTestId("login-password").fill("gate-only");
   await page.getByTestId("login-submit").click();
-  const item = page.locator(`[data-testid="channel-item"][data-channel-id="${dmChannelId}"]`);
+  const item = page.locator(`[data-testid="channel-item"][data-channel-id="${channelId}"]`);
   if ((page.viewportSize()?.width ?? 1280) >= 600) {
     await item.click();
   } else {
@@ -579,7 +584,7 @@ export async function openDm(page, backend, origin, { settle = true, minImages =
     await item.waitFor({ state: "attached" });
     await page.evaluate((id) => {
       window.location.hash = `#/c/${id}`;
-    }, dmChannelId);
+    }, channelId);
   }
   await page.getByTestId("composer-input").waitFor();
   const deadline = Date.now() + 15_000;

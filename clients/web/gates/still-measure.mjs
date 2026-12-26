@@ -245,6 +245,8 @@ export async function startStillRecorder(page, spec) {
     R.frames = [];
     R.pillMounts = 0;
     R.scrolls = 0;
+    // 창을 연 뒤 목록 위에서 위로 굴린 휠의 합(`handNumbers`).
+    let wheelUp = 0;
     R.on = true;
     const live = () => R.on && R.gen === gen;
     const t0 = performance.now();
@@ -278,15 +280,20 @@ export async function startStillRecorder(page, spec) {
     const onScroll = () => {
       if (live()) R.scrolls += 1;
     };
+    const onWheel = (event) => {
+      if (live()) wheelUp -= event.deltaY;
+    };
     const round = (value) => Math.round(value * 100) / 100;
     const read = () => {
       const scroller = scrollerNow();
       if (scroller !== watchedScroller) {
         watchedScroller?.removeEventListener("scroll", onScroll);
+        watchedScroller?.removeEventListener("wheel", onWheel);
         scroller?.addEventListener("scroll", onScroll, { passive: true });
+        scroller?.addEventListener("wheel", onWheel, { passive: true });
         watchedScroller = scroller;
       }
-      const frame = { t: Math.round(performance.now() - t0), pill: pillNow(), watch: {} };
+      const frame = { t: Math.round(performance.now() - t0), pill: pillNow(), wheelUp, watch: {} };
       if (scroller) {
         frame.top = scroller.scrollTop;
         frame.sh = scroller.scrollHeight;
@@ -326,6 +333,7 @@ export async function startStillRecorder(page, spec) {
       previous = null;
       if (!live()) {
         watchedScroller?.removeEventListener("scroll", onScroll);
+        watchedScroller?.removeEventListener("wheel", onWheel);
         mo.disconnect();
         changeWatch.disconnect();
         probe.remove();
@@ -590,53 +598,14 @@ export function frameGaps(frames) {
 /**
  * 장면표의 알려진 실패: 지금 코드에서 실패하고 수리는 다른 칸에 있는 칸. 키는 **정확한** `장면|엔진|폭`이다(별표 없음 — 지금
  * 통과하는 칸을 덮지 않게, #5641 검수 r1 M2). 줄마다 수리 이슈 번호(`issue`)가 있다. `placeholder: true` 는 수리 이슈가 아직 없어
- * 찾은 칸(#5641)을 단 줄이다(planner 가 이슈를 열면 번호만 바꾼다). 적은 상한은 2026-11-12 이 게이트(그리기 직전 표본)로 잰 값에
- * 바짝 붙였다. **적지 않은 숫자는 보지 않는 것이 아니라 그 장면의 평소 문턱을 따른다**(`withinKnown`).
+ * 찾은 칸(#5641)을 단 줄이다(planner 가 이슈를 열면 번호만 바꾼다). 상한은 이 게이트(그리기 직전 표본)로 잰 값에 바짝 붙인다.
+ * **적지 않은 숫자는 보지 않는 것이 아니라 그 장면의 평소 문턱을 따른다**(`withinKnown`).
  * `notBuilt` 는 「장면을 못 만든 까닭」의 앞부분이다 — 그 까닭으로 못 만든 칸은 통과가 아니라 따로 센다(`finalVerdict`).
+ *
+ * 지금은 비어 있다: 11월에 적은 스물한 줄(진입 · 반응 · 위로 더 불러오기)이 2026-12-26 두 엔진 · 세 폭에서 세 번씩 모두 통과했다. 고쳐진 뒤 다시 나빠지면
+ * 바로 빨강이다.
  */
-const ENTRY_HEAD = "진입 첫 프레임: 이 대화의 줄이 붙은 첫 1~3프레임에 목록 맨 위 · 가장 새 줄 없는 목록이 그려지고 20~80ms 뒤 자리 잡음";
-const NO_ISSUE = { issue: "#5641", placeholder: true };
-export const TIMELINE_KNOWN_FAILURES = Object.freeze(
-  [
-    // 2026-11-12 실측: 이 게이트(그리기 직전 표본), Playwright Chromium 149 · WebKit 26.5. Chromium 은 세 폭 × 3번 같은 값(부하 8~39),
-    // WebKit 은 낮은 부하(6~11) 3번 + 높은 부하(18~33) 2번 가운데 가장 큰 값. 자리 잡기 전 프레임은 `entrySettle` 의 머리다.
-    { key: "entry|chromium|1280", ...NO_ISSUE, what: `${ENTRY_HEAD}(2프레임 · scrollTop 0 · 바닥 거리 2,038px)`, maxUnsettledFrames: 2 },
-    { key: "entry|chromium|900", ...NO_ISSUE, what: `${ENTRY_HEAD}(2프레임 · scrollTop 0 · 바닥 거리 2,038px)`, maxUnsettledFrames: 2 },
-    { key: "entry|chromium|390", ...NO_ISSUE, what: `${ENTRY_HEAD}(2프레임 · scrollTop 0 · 바닥 거리 2,297px)`, maxUnsettledFrames: 2 },
-    { key: "entry|webkit|1280", ...NO_ISSUE, what: `${ENTRY_HEAD}(대개 1~2프레임 가장 새 줄 없음, 가끔 3프레임 — 맨 위 → 제자리에서 811px → 없음)`, maxUnsettledFrames: 3 },
-    { key: "entry|webkit|900", ...NO_ISSUE, what: `${ENTRY_HEAD}(1~3프레임)`, maxUnsettledFrames: 3 },
-    { key: "entry|webkit|390", ...NO_ISSUE, what: `${ENTRY_HEAD}(2~3프레임)`, maxUnsettledFrames: 3 },
-    { key: "entry-card|chromium|1280", ...NO_ISSUE, what: `${ENTRY_HEAD}(2프레임) + 진입 중 링크 카드가 0.7초 늦게 서면 마지막 줄 4.75px`, maxUnsettledFrames: 2, maxUnexplainedPx: 4.75 },
-    { key: "entry-card|chromium|900", ...NO_ISSUE, what: `${ENTRY_HEAD}(2프레임) + 진입 중 링크 카드가 0.7초 늦게 서면 마지막 줄 4.75px`, maxUnsettledFrames: 2, maxUnexplainedPx: 4.75 },
-    { key: "entry-card|chromium|390", ...NO_ISSUE, what: `${ENTRY_HEAD}(2프레임)`, maxUnsettledFrames: 2 },
-    // 가끔(앞 회차 K3 · 검수 r1: 세 번에 한 번꼴 — 카드가 서는 순간이 진입의 어느 프레임과 겹치느냐). 그리기 직전 표본으로 4.38px(11-12, 900),
-    // 옛 기록기로 4px. 다른 회차는 1px.
-    { key: "entry-card|webkit|1280", ...NO_ISSUE, what: `${ENTRY_HEAD}(1~3프레임) + 진입 중 카드가 서면 가끔 마지막 줄 4.38px`, maxUnsettledFrames: 3, maxUnexplainedPx: 4.38 },
-    { key: "entry-card|webkit|900", ...NO_ISSUE, what: `${ENTRY_HEAD}(1~3프레임) + 진입 중 카드가 서면 가끔 마지막 줄 4.38px`, maxUnsettledFrames: 3, maxUnexplainedPx: 4.38 },
-    { key: "entry-card|webkit|390", ...NO_ISSUE, what: `${ENTRY_HEAD}(2~3프레임)`, maxUnsettledFrames: 3 },
-    { key: "older|chromium|1280", ...NO_ISSUE, what: "위로 더 불러오기: 옛 쪽이 붙은 다음 프레임에 보던 줄 5.25px 내려앉음", maxUnexplainedPx: 5.25 },
-    { key: "older|chromium|900", ...NO_ISSUE, what: "위로 더 불러오기: 옛 쪽이 붙은 다음 프레임에 보던 줄 5.25px 내려앉음", maxUnexplainedPx: 5.25 },
-    { key: "older|chromium|390", ...NO_ISSUE, what: "위로 더 불러오기: 옛 쪽이 붙은 다음 프레임에 보던 줄 5.25px 내려앉음", maxUnexplainedPx: 5.25 },
-    {
-      key: "older|webkit|1280",
-      issue: "#5662",
-      what: "맨 위에 닿아도 옛 쪽을 안 불러옴(빈 대화를 거쳐 첫 쪽이 한 프레임 안에 온 대화 — 낮은 부하 3/3) · 불러온 때(높은 부하 1/2)는 보던 줄 4.69px",
-      maxUnexplainedPx: 4.69,
-      notBuilt: "옛 쪽이 붙지 않았다(읽기 0",
-    },
-    {
-      key: "older|webkit|900",
-      issue: "#5662",
-      what: "맨 위에 닿아도 옛 쪽을 안 불러옴(낮은 부하 3/3) · 불러온 때(높은 부하 1/1)는 보던 줄 4.69px",
-      maxUnexplainedPx: 4.69,
-      notBuilt: "옛 쪽이 붙지 않았다(읽기 0",
-    },
-    { key: "reaction-bottom-added|webkit|1280", ...NO_ISSUE, what: "WebKit 맨 아래 반응 추가: 마지막 줄 1.63px", maxUnexplainedPx: 1.63 },
-    { key: "reaction-bottom-added|webkit|900", ...NO_ISSUE, what: "WebKit 맨 아래 반응 추가: 마지막 줄 1.63px", maxUnexplainedPx: 1.63 },
-    { key: "reaction-bottom-removed|webkit|1280", ...NO_ISSUE, what: "WebKit 맨 아래 반응 제거: 바닥 거리 2px", maxGapPx: 2 },
-    { key: "reaction-bottom-removed|webkit|900", ...NO_ISSUE, what: "WebKit 맨 아래 반응 제거: 바닥 거리 2px", maxGapPx: 2 },
-  ].map((entry) => Object.freeze(entry))
-);
+export const TIMELINE_KNOWN_FAILURES = Object.freeze([]);
 
 /** 그 칸의 알려진 실패 항목(정확한 키만). */
 export function knownFailureFor(scene, engine, width, list = TIMELINE_KNOWN_FAILURES) {
@@ -755,6 +724,24 @@ export function rapidSettleWithin({ reversals, maxBackPx }, bound = SEND_KNOWN.r
 /** 바닥 거리가 알려진 모자람 안인가. 표본이 없으면(`null`) 안이 아니다 — 실패다. */
 export function shortfallWithin(gapPx, bound = SEND_KNOWN.shortfall) {
   return typeof gapPx === "number" && Number.isFinite(gapPx) && gapPx <= bound.maxGapPx;
+}
+
+/**
+ * 사람이 휠로 위로 올리는 동안의 숫자 넷(#5641): 보던 줄은 손이 굴린 만큼만, 한 방향으로만 내려가야 한다. ②는 어느 프레임에서든 손보다 앞서 간 만큼과,
+ * 끝에서 손보다 덜 간 만큼 가운데 큰 쪽이다. 도중에 덜 간 것은 보지 않는다: 휠 사건이 먼저 오고 목록이 따라온다(WebKit 은 다음 휠이 와야 알리기도 한다).
+ * 튐이 아닌 어긋남 둘은 뺀다. 목록이 휠 사건보다 한 프레임 먼저 움직이기도 해서, 앞섬은 다음 프레임까지 들은 휠과 견준다. 끝에서는 휠 한 칸(`stepPx`)까지
+ * 덜 가도 된다: WebKit 은 scrollTop 이 정수라, 가상 목록이 처음 그리는 줄의 높이를 소수로 맞출 때마다 손에서 1px 를 잃는다(#5641 수리 전에도 같다).
+ * 굴린 거리는 `sentPx` 로 준다 — Chromium 은 기기 배율이 2이면 `deltaY` 를 절반으로 알려서, 사건의 합은 비율로만 쓴다.
+ */
+export function handNumbers(record, { watch, sentPx, stepPx }) {
+  const numbers = numbersFromRecord(record, { watch });
+  const seen = record.frames.filter((frame) => typeof frame.watch?.[watch] === "number");
+  const heardPx = seen.at(-1)?.wheelUp ?? 0;
+  // 휠이 하나도 닿지 않았으면 손이 없던 장면이다(`judgeCell` 이 「장면 못 만듦」으로 읽는다).
+  if (numbers.motion === null || !(heardPx > 0)) return { ...numbers, motion: null, unexplainedPx: null };
+  const moved = (frame) => frame.watch[watch] - seen[0].watch[watch];
+  const ahead = seen.map((frame, i) => moved(frame) - ((seen[i + 1] ?? frame).wheelUp / heardPx) * sentPx);
+  return { ...numbers, unexplainedPx: round2(Math.max(0, ...ahead, sentPx - moved(seen.at(-1)) - stepPx)), expectedPx: sentPx };
 }
 
 /** 모은 프레임에서 한 줄의 숫자 넷. */

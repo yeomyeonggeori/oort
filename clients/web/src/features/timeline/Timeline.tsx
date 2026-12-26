@@ -1121,6 +1121,16 @@ export function Timeline({
     };
   }, [scrollerEl]);
 
+  // 옛 쪽이 앞에 붙는 커밋을 위 바로잡기에 알린다(#5641). 목록은 받은 값을 제 레이아웃 효과에서 퍼뜨리고 줄은 이 커밋이 끝난 뒤에 다시 그리므로, 여기서
+  // 재는 줄은 아직 붙기 전의 자리다. 붙은 뒤에도 같은 글인 것은 지금까지 가장 옛 글과 그 아래의 줄뿐이다(위의 날짜 · 안 읽음 줄은 옮겨 간다).
+  const shownRef = useRef<{ epoch: number; firstItemIndex: number; oldest: number } | null>(null);
+  useLayoutEffect(() => {
+    const before = shownRef.current;
+    shownRef.current = { epoch, firstItemIndex, oldest: firstItemIndex + (anchorOf(items)?.index ?? Number.POSITIVE_INFINITY) };
+    if (before?.epoch !== epoch || firstItemIndex >= before.firstItemIndex) return;
+    holdRef.current?.prepended((row) => Number(row) >= before.oldest);
+  }, [items, epoch, firstItemIndex]);
+
   // 진입 첫 그림(#5678): 새로 선 스크롤 상자는 가장 새 줄이 바닥에 붙을 때까지 그리지 않는다(`entryReveal.ts`). 상자가 바뀌면(대화를
   // 바꿔 목록이 다시 섬) 새 상자는 `data-placed` 없이 태어나 저절로 가려지고 여기서 다시 지켜본다.
   useEffect(() => {
