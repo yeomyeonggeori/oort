@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
+import type { AgentRunProgress, Message, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
-import { NO_RUNS, runStatusForMessage } from "./runStatus";
+import { answeredRuns, NO_RUNS, runStatusForMessage } from "./runStatus";
 
 // =============================================================================
 // 한 메시지 행이 받는 「이 메시지가 일으킨 run들」 (#4619 planner 결정 2). 타임라인은 가상 목록이라 jsdom에서 그려 볼 수
@@ -114,5 +114,24 @@ describe("행이 받는 run (#4619 planner 결정 2)", () => {
 
   it("메시지 id는 대소문자를 가리지 않는다", () => {
     expect(forMessage(M_THEIRS.toUpperCase(), SEOYEON)).toBe(runsByMessage.get(M_THEIRS));
+  });
+});
+
+describe("답이 이미 선 run (#8126)", () => {
+  const wrote = (authorMemberId: string, props?: object) => ({ id: M_BOT, channelId: CH, seq: 1, authorMemberId, type: "text", props }) as unknown as Message;
+  const RUN = "0199BB11-0000-7000-8000-00000000000A";
+  const found = (message: Message) => [...answeredRuns([message], directory)];
+
+  it("에이전트가 일을 마치며 쓴 답의 run만 센다. id는 소문자로 맞춘다", () => {
+    expect(found(wrote(BOT, { source: "team_ai", run_id: RUN }))).toEqual([RUN.toLowerCase()]);
+    expect(found(wrote(BOT, { source: "agent_worker.final_text.v0", run_id: RUN }))).toEqual([RUN.toLowerCase()]);
+  });
+
+  it("중간 글 · 표 없는 글 · 사람이 같은 표를 단 글 · 명부에 없는 이의 글은 세지 않는다", () => {
+    expect(found(wrote(BOT, { run_id: RUN }))).toEqual([]);
+    expect(found(wrote(BOT))).toEqual([]);
+    expect(found(wrote(BOT, { source: "team_ai" }))).toEqual([]);
+    expect(found(wrote(ME, { source: "team_ai", run_id: RUN }))).toEqual([]);
+    expect(found(wrote(STRANGER, { source: "team_ai", run_id: RUN }))).toEqual([]);
   });
 });

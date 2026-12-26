@@ -3008,7 +3008,17 @@
  *
  * `isolation`: 목록 안에서 뜨는 것(줄 도구 막대)이 `--layer-content-float`를 써도 머리 알약 위로 올라오지 않는다. 폰 폭은 예전 그대로다. */
 @utility talk-bleed {
+  /* 폰 폭의 입력칸은 대화를 덮지 않는다: 목록 상자가 코메토의 머리만큼 짧아진다(#8126). 비운 칸(`talk-foot-space`)으로 두면 진입한 목록이 그보다
+   * 조금 모자란 자리를 바닥으로 친다(`entryReveal`의 8). */
+  @media (width < 600px) {
+    &:has(~ [data-composer-shell] > form[data-rail]) {
+      padding-block-end: var(--cometto-over);
+    }
+  }
   @media (width >= 600px) {
+    &:has(~ [data-composer-shell] > form[data-rail]) {
+      --talk-stand: var(--cometto-over);
+    }
     --talk-top: 0px;
     --talk-clear-top: 0px;
     --talk-bottom: 0px;
@@ -3046,8 +3056,10 @@
 @utility talk-head-space {
   block-size: var(--talk-top, 0px);
 }
+/* `--talk-stand`: 에이전트가 있는 대화는 입력창 위에 서는 코메토의 머리만큼 더 비운다(#8126, 폰 폭은 `talk-bleed`). 설 때만 벌리면 읽던 글이 밀리므로
+ * 늘 같은 값이다. */
 @utility talk-foot-space {
-  block-size: var(--talk-bottom, 0px);
+  block-size: calc(var(--talk-bottom, 0px) + var(--talk-stand, 0px));
 }
 /* 목록 맨 위에 떠 있는 실패 한 줄과 위 · 아래 이동 알약의 자리. 아래 알약은 입력 카드에서 12 위다(독의 위 여백 8 + 4). 작업 띠 칸(36)이
  * 비어 있으면 그 칸 안으로 내려와 같은 12에 서고, 띠에 글이 서면 띠 위로 비킨다. */
@@ -3500,6 +3512,14 @@
       background-size: 100% calc(100% - var(--spacing-2)), 100% var(--spacing-2);
       background-position: bottom, top;
       background-repeat: no-repeat;
+    }
+
+    /* 작업 띠 바로 위에 다른 줄(라우팅 · 알림)이나 이모티콘 추천이 서면 코메토의 머리만큼 떨어져 선다(#8126): 줄의 글과 추천 카드도 밟지 않는다. */
+    & > :not([data-dock-bare], .sr-only) + [data-testid="composer-working"] {
+      margin-block-start: var(--spacing-2);
+    }
+    &:has(> form[data-rail]) > .expression-suggest-anchor > * {
+      margin-block-end: var(--cometto-over);
     }
 
     /* 비어 보이는 자리(빈 작업 띠 · 카드 둘레)는 뒤의 대화와 이동 알약이 누름과 휠을 받는다. 파일을 끄는 동안에는 독 전체가 받는다. */

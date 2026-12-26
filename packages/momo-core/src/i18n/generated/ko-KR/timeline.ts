@@ -568,6 +568,16 @@ export const catalog: MessageCatalog = {
       "value": " 작업 기록 열기"
     }
   ],
+  "timeline.agentRail.quiet": [
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": "분째 소식 없음"
+    }
+  ],
   "timeline.agentRail.sheetClose": [
     {
       "type": 0,

@@ -102,7 +102,15 @@ describe.skipIf(ENGINES.length === 0)("대화는 떠 있는 머리와 입력칸 
     });
     const end = await measure(page);
     expect(end.gap).toBe(0);
-    expect(end.last).toBe(end.dockTop);
+    // 에이전트가 있는 대화는 입력창 위에 서는 코메토의 머리만큼(14) 더 비켜 선다. 없는 대화는 입력칸에 바로 닿는다(#8126).
+    expect(end.dockTop - end.last).toBe(14);
+    await page.evaluate(() => {
+      document.querySelector("form")!.removeAttribute("data-rail");
+      const list = document.getElementById("list")!;
+      list.scrollTop = list.scrollHeight;
+    });
+    const plain = await measure(page);
+    expect([plain.gap, plain.dockTop - plain.last]).toEqual([0, 0]);
     await page.close();
   });
 
@@ -151,7 +159,8 @@ describe.skipIf(ENGINES.length === 0)("대화는 떠 있는 머리와 입력칸 
   it.each(ENGINES)("%s: 폰 폭(600 미만)에서는 목록이 머리와 입력칸 사이에만 선다", async (engine) => {
     const page = await open(engine, 390);
     const at = await measure(page);
-    expect(at.list).toEqual({ top: HEAD, bottom: 600 - DOCK });
+    // 에이전트가 있는 대화는 코메토의 머리만큼(6) 목록이 짧다(#8126).
+    expect(at.list).toEqual({ top: HEAD, bottom: 600 - DOCK - 6 });
     expect(at.first).toBe(HEAD);
     expect(at.padding).toEqual(["0px", "0px"]);
     await page.close();
