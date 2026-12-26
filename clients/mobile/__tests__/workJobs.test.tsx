@@ -124,6 +124,9 @@ const OTHER_SESSION = {
   lastActivityAt: Math.floor((NOW - 30_000) / 1000),
 };
 
+/** 이 줄들만 서는 시험. 비어 있으면 기본 줄이다. */
+let extraRuns: object[] = [];
+
 function jsonResponse(status: number, body: unknown): Response {
   return {
     status,
@@ -140,7 +143,7 @@ function installFetch(): jest.Mock {
       const include = query.get('include');
       const who = query.get('who');
       if (include === 'runs,jobs' && (who === 'mine' || who === 'team')) {
-        const sessions = who === 'mine' ? [APPROVAL_RUN, MINE_RUN] : [APPROVAL_RUN, MINE_RUN, OTHER_SESSION];
+        const sessions = extraRuns.length > 0 ? extraRuns : who === 'mine' ? [APPROVAL_RUN, MINE_RUN] : [APPROVAL_RUN, MINE_RUN, OTHER_SESSION];
         return jsonResponse(200, {sessions, nextCursor: null, who});
       }
       return jsonResponse(400, {error: {message: 'bad query'}});
@@ -181,6 +184,7 @@ function renderJobs(props: Partial<React.ComponentProps<typeof WorkJobsScreen>> 
 const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}).__store;
 
 beforeEach(() => {
+  extraRuns = [];
   mmkvStore.clear();
   __resetSessionStore();
   __resetServerBaseCache();
@@ -234,6 +238,29 @@ describe('결과 중심 줄 (ADR-0202 D1)', () => {
     );
     expect(screen.getByTestId('work-job-row-RUN-1')).toHaveTextContent(/24분 동안 작업 · #agent-lab/);
     expect(screen.getByText('지금 진행 1')).toBeTruthy();
+  });
+
+  it('대화에 글로 답한 일은 「채널에 답했어요」이고, 누르면 바로 그 글로 간다 — 줄의 나머지는 지금처럼 상세를 연다 (#8126)', async () => {
+    extraRuns = [
+      wireRun({prUrl: null, agentReported: undefined, resultMessageId: 'M-ANSWER'}),
+      wireRun({runId: 'RUN-SILENT', prUrl: null, agentReported: undefined}),
+    ];
+    const opened: unknown[][] = [];
+    installFetch();
+    renderJobs({onOpenConversation: (...args) => void opened.push(args)});
+    await waitFor(() => expect(screen.getByTestId('work-job-result-RUN-1')).toHaveTextContent('채널에 답했어요'));
+    // 남긴 글이 없는 일은 전과 같고 누를 것도 없다.
+    expect(screen.getByTestId('work-job-result-RUN-SILENT')).toHaveTextContent('알린 결과 없음');
+    expect(screen.queryByTestId('work-job-answer-RUN-SILENT')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('work-job-answer-RUN-1'));
+    expect(opened).toEqual([[CH_A, '#agent-lab', {messageId: 'M-ANSWER', origin: 'answer'}]]);
+    expect(screen.queryByTestId('team-detail-sheet')).toBeNull();
+    // 화면을 읽어 주는 기능에는 줄의 동작이다.
+    const row = screen.getByTestId('work-job-row-RUN-1');
+    expect(row.props.accessibilityActions).toEqual([{name: 'openAnswer', label: '답 보기'}]);
+    fireEvent(row, 'accessibilityAction', {nativeEvent: {actionName: 'openAnswer'}});
+    expect(opened).toHaveLength(2);
   });
 
   it('승인 필요 줄은 맨 위에 서고 「승인 필요」이며, 결정 단추 없이 카드 자리로 가는 길만 있다', async () => {

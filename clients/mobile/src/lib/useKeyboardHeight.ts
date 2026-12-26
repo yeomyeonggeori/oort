@@ -19,12 +19,26 @@ import {Keyboard, type KeyboardEvent} from 'react-native';
  * (입력 중에 길게 눌러 시트를 연다).
  */
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(() =>
-    Keyboard.isVisible() ? Keyboard.metrics()?.height ?? 0 : 0,
-  );
+  return useKeyboardTravel().height;
+}
+
+export interface KeyboardTravel {
+  readonly height: number;
+  /** 자판이 그 높이까지 가는 길이(ms). 모르면 0. */
+  readonly ms: number;
+}
+
+/** 도착점과 함께 거기까지 가는 길이도 든다: 자판을 따라 스스로 움직이는 자리(「시키기」 층, #8126)가 같은 길이로 간다. */
+export function useKeyboardTravel(): KeyboardTravel {
+  const [travel, setTravel] = useState<KeyboardTravel>(() => ({
+    height: Keyboard.isVisible() ? Keyboard.metrics()?.height ?? 0 : 0,
+    ms: 0,
+  }));
   useEffect(() => {
-    const up = (event: KeyboardEvent) => setHeight(event.endCoordinates.height);
-    const down = () => setHeight(0);
+    const go = (height: number, ms: number | undefined) =>
+      setTravel(now => (now.height === height ? now : {height, ms: ms ?? 0}));
+    const up = (event: KeyboardEvent) => go(event.endCoordinates.height, event.duration);
+    const down = (event?: KeyboardEvent) => go(0, event?.duration);
     const subscriptions = [
       Keyboard.addListener('keyboardWillShow', up),
       Keyboard.addListener('keyboardDidShow', up),
@@ -33,5 +47,5 @@ export function useKeyboardHeight(): number {
     ];
     return () => subscriptions.forEach(subscription => subscription.remove());
   }, []);
-  return height;
+  return travel;
 }

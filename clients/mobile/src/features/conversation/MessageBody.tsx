@@ -36,7 +36,7 @@ import {ReduceMotionRefContext} from './LandedTintFade';
 import {BUBBLE_LINK_MIN_CONTRAST} from '@momo/core/design/bubble';
 import {contrast} from '@momo/core/design/color';
 import {headroomLineHeight} from '../../design/lineHeadroom';
-import {font, line, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
+import {font, homeLook, line, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
 import {usePalette, useStyles, useTheme} from '../../design/theme';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
@@ -59,7 +59,7 @@ import {useSpreadBubble} from './searchSpread';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
-import {ThreadLeadContext} from './rowContexts';
+import {RaisedBubbleContext, ThreadLeadContext} from './rowContexts';
 
 // =============================================================================
 // 메시지 본문 — 웹 `MessageBody.tsx` 의 RN 판 (goal U4-a / #1048, BL-1·BL-3).
@@ -674,7 +674,14 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
   );
   // 스레드 화면의 원글(#8126)은 말풍선 없이 선다.
   const lead = useContext(ThreadLeadContext);
-  const baseTone = bubble !== null && !lead && tokens.layout === 'bubble' ? tokens[bubble] : null;
+  // 뜬 층에 선 남의 말풍선(#8126)은 홈의 카드와 같은 떠 보이는 면이다.
+  const onLayer = useContext(RaisedBubbleContext);
+  const raised = onLayer && bubble === 'other';
+  const own = bubble !== null && !lead && tokens.layout === 'bubble' ? tokens[bubble] : null;
+  const baseTone = useMemo(
+    () => (own !== null && raised ? {bg: homeLook(palette).lift, fg: palette.text} : own),
+    [own, raised, palette],
+  );
   // 보내지 못한 말풍선(`muted`, #5294 검수 5a M5): 옅기는 채움만 맡고 글자는 그 위에서 4.5:1 을 지키는 잉크다(`failedBubbleFor`). 말풍선 전체에
   // 불투명도 막을 걸면 글자까지 바탕으로 녹아 밝음 2.66:1 · 어두움 3.52:1 이 됐다.
   const tone = useMemo(
@@ -686,8 +693,11 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
   // 색 흐름(#8126)은 목록 안에 선 내 글에만 깔린다. 못 보낸 글은 옅은 한 색이다.
   const inFlow = useInBubbleFlow();
   const flow = mine && inFlow ? tokens.mineFlow : null;
-  return {palette, tokens, tone, mine, flow};
+  return {palette, tokens, tone, mine, flow, shadow: raised ? palette.elevationRest : undefined, claim: onLayer ? always : undefined};
 }
+
+/** 뜬 층에서는 말풍선 밖의 빈 곳을 누르면 층이 닫힌다. 말풍선은 그 누름을 제가 받아 읽던 답이 사라지지 않게 한다. */
+const always = () => true;
 
 /**
  * 인용 머리를 **자기 말풍선**에 담아 단독으로 그린다. 말풍선 **안** 윗칸이 되어야 할 머리가 앉을 말풍선이 없는 자리에서 쓴다:
@@ -908,7 +918,7 @@ export function MessageBody({
   );
   const probe = useContext(BubbleProbeContext);
   const lead = useContext(ThreadLeadContext);
-  const {palette, tokens, tone, mine, flow} = useBubbleTone(bubble, muted);
+  const {palette, tokens, tone, mine, flow, shadow, claim} = useBubbleTone(bubble, muted);
   const sendCorner = useSendCorner(mine ? corners : undefined);
   const ink = useMemo(
     () =>
@@ -1025,6 +1035,7 @@ export function MessageBody({
         accessible={shellSpoken !== undefined ? true : undefined}
         accessibilityLabel={shellSpoken}
         key={lined || press !== undefined ? undefined : key}
+        onStartShouldSetResponder={claim}
         testID="message-bubble"
         onLayout={probe || (lined && edged.onPillAnchor) ? event => {
           const frame = event.nativeEvent.layout;
@@ -1033,7 +1044,7 @@ export function MessageBody({
         } : undefined}
         style={[
           styles.bubble,
-          {backgroundColor: tone.bg, borderRadius: tokens.radius},
+          {backgroundColor: tone.bg, borderRadius: tokens.radius, boxShadow: shadow},
           bubbleShape(corners),
           sendCorner,
           sendScale && [styles.sendOrigin, {transform: [{scale: sendScale}]}],

@@ -1,0 +1,6 @@
+{
+  "name": "momo-edge-fade-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#8126). A container whose top and bottom edges fade to transparent, so scrolled content thins out over whatever is behind it instead of being painted over with a colour. React Native has no gradient mask. No JS entry point on purpose: callers use src/lib/edgeFade.tsx."
+}

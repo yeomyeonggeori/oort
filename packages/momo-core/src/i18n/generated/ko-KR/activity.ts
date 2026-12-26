@@ -61,5 +61,23 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "활동"
     }
+  ],
+  "activity.workJobs.answeredInChannel": [
+    {
+      "type": 0,
+      "value": "채널에 답했어요"
+    }
+  ],
+  "activity.workJobs.answeredInDm": [
+    {
+      "type": 0,
+      "value": "대화에 답했어요"
+    }
+  ],
+  "activity.workJobs.openAnswer": [
+    {
+      "type": 0,
+      "value": "답 보기"
+    }
   ]
 };

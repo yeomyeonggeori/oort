@@ -341,7 +341,7 @@ export function PanelHeader({
   const detail =
     server === null || listShown
       ? undefined
-      : runPhaseDetail(server, nowMs, formatMessage, { omitAhead: server.phase === "queued" });
+      : runPhaseDetail(server, nowMs, formatMessage);
   const overlaysRoute = usePaneOverlaysRoute();
   return (
     <header className="flex flex-col gap-1 border-b border-line px-4 py-2">

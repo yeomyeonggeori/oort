@@ -22,7 +22,7 @@ import type {
 // 시계(`now − lastActivity > 90s`)가 그 낱말을 정했고, 에이전트가 11분 뒤에
 // 정상적으로 가져가는 run을 55초에 소실로 그렸다.
 //
-// 상태 어휘(owner 결재, ADR-0200): 대기 n번째 / 가져감 / 진행 단계 / 승인 대기 /
+// 상태 어휘(owner 결재, ADR-0200 · ADR-0245 CQ7-8): 앞에 n건 / 가져감 / 진행 단계 / 승인 대기 /
 // 끝(사유). 「승인 대기」는 #3751이 카드·알약에 이미 쓴 낱말 그대로다.
 // =============================================================================
 
@@ -239,9 +239,22 @@ export function isSignalLostByServer(facts: ServerRunFacts): boolean {
 }
 
 /**
+ * 내 차례 앞에 남은 일의 수. 서버가 세어 주지 않은 run은 undefined다 — 화면이 짐작하지 않는다.
+ *
+ * 「n번째」가 아니라 「앞에 n건」으로 말한다(ADR-0245 CQ7-8, owner 2026-12-24): 번호표가 아니라 어림이고, 첫째가
+ * 「앞에 0건」이 되지 않게 0은 부르는 쪽이 다른 말(「대기 중」 · 「답하는 중」)로 받는다.
+ */
+export function queuedAhead(
+  facts: Pick<ServerRunFacts, "aheadTotal" | "queuePosition">
+): number | undefined {
+  if (facts.aheadTotal !== undefined) return facts.aheadTotal;
+  return facts.queuePosition === undefined ? undefined : Math.max(0, facts.queuePosition - 1);
+}
+
+/**
  * 한 낱말 라벨. 알약·헤더 칩이 이 문자열을 그대로 쓴다.
  *
- *   queued              대기 n번째 (순번이 없으면 대기 중)
+ *   queued              앞에 n건 (다음 차례이거나 서버가 세지 않았으면 대기 중)
  *   claimed             가져감
  *   running             작업 중
  *   awaiting_approval   승인 대기
@@ -256,11 +269,12 @@ export function runPhaseLabel(
   const approvalEnd = !isOpenRunPhase(facts.phase) ? approvalEndState(facts.endReason) : null;
   if (approvalEnd !== null) return requestWord(approvalEnd, formatMessage);
   switch (facts.phase) {
-    case "queued":
-      if (facts.queuePosition !== undefined) {
-        return formatMessage("sidebar.now.queuedPosition", { position: facts.queuePosition });
-      }
-      return formatMessage("sidebar.now.queued");
+    case "queued": {
+      const ahead = queuedAhead(facts) ?? 0;
+      return ahead > 0
+        ? formatMessage("sidebar.now.queuedAhead", { count: ahead })
+        : formatMessage("sidebar.now.queued");
+    }
     case "claimed":
       return formatMessage("sidebar.now.claimed");
     case "running":
@@ -288,7 +302,7 @@ export function runPhaseLabel(
 /**
  * 라벨 옆에 붙는 한 줄(근거). 서버가 알려 준 사실만 쓴다.
  *
- *   queued   「n초째 기다려요 · 에이전트 앞에 m건」(초부터 센다)
+ *   queued   「n초째 기다려요」(초부터 센다). 앞에 남은 수는 라벨이 이미 말하므로 되풀이하지 않는다.
  *   claimed  「n분 전에 가져감」, lease가 만료됐으면 「가져간 뒤 n분째 소식이 없어요」
  *   running  「12분째 · 마지막 보고 1분 전」(`runDuration.runWorkingText`)
  *   끝       「3분 12초 걸림」 + 종료 사유 문장(`runDuration.runTookText`)
@@ -299,12 +313,14 @@ export function runPhaseLabel(
  * `minutesOnly`: 초 시계가 없는 표면(폰 기록 시트, #4658)용이다. 1분이 안 된 구간은 「40초째」 대신 「방금 들어왔어요」·
  * 「방금 시작」·「마지막 보고 방금」으로 말한다. 시계 없이 그린 초 숫자는 다음에 다시 그릴 때까지 그대로 서서 거짓이 된다.
  * 끝난 run의 길이(`runTookText`)는 변하지 않으므로 이 옵션과 무관하다.
+ *
+ * `sayAhead`: 곁의 낱말이 앞에 남은 수를 말하지 않는 자리(「아직 받지 않았어요」 · 낱말 없는 상태 줄)에서만 여기에 덧붙인다.
  */
 export function runPhaseDetail(
   facts: ServerRunFacts,
   nowMs: number,
   formatMessage: MessageService["formatMessage"],
-  options: { omitAhead?: boolean; minutesOnly?: boolean } = {}
+  options: { sayAhead?: boolean; minutesOnly?: boolean } = {}
 ): string | undefined {
   switch (facts.phase) {
     case "queued": {
@@ -314,14 +330,9 @@ export function runPhaseDetail(
       // 1초가 안 됐으면 「1초 미만째」가 아니라 「방금 들어왔어요」다.
       const waited = ongoingSpan(nowMs - facts.queuedAtMs, options.minutesOnly === true);
       parts.push(waited === undefined ? "방금 들어왔어요" : `${waited}째 기다려요`);
-      if (
-        options.omitAhead !== true &&
-        facts.aheadTotal !== undefined &&
-        facts.aheadTotal > 0
-      ) {
-        parts.push(`에이전트 앞에 ${facts.aheadTotal}건`);
-      }
-      return parts.length === 0 ? undefined : parts.join(" · ");
+      const ahead = options.sayAhead === true ? queuedAhead(facts) ?? 0 : 0;
+      if (ahead > 0) parts.push(formatMessage("sidebar.now.queuedAhead", { count: ahead }));
+      return parts.join(" · ");
     }
     case "claimed": {
       const since = facts.lastEventAtMs ?? facts.claimedAtMs;

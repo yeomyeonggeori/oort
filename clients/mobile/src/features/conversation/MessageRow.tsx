@@ -154,7 +154,7 @@ import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, samePh
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
 import {holdDim} from './holdDim';
-import {HELD_HIDDEN, LeadReactContext, ListScrollLockContext, ThreadLeadContext, useHeldMessage} from './rowContexts';
+import {ApprovalsCheckingContext, DecisionFlightContext, HELD_HIDDEN, LeadReactContext, ListScrollLockContext, ThreadLeadContext, useHeldMessage} from './rowContexts';
 import {LinkActionSheet} from './LinkActionSheet';
 import {
   cardModelsFor,
@@ -2044,6 +2044,9 @@ function AgentCard({
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const approvalNoteStyle = useStyles(buildApprovalNoteStyle);
+  // 「시키기」 층(#8126): 원장을 아직 못 읽었으면 다른 데서 정하라고 하지 않고, 카드가 먼저 끝나도 결정의 답이 오는 중이면 그렇게 말한다.
+  const checkingApprovals = useContext(ApprovalsCheckingContext);
+  const receiving = useContext(DecisionFlightContext)?.ids.has(card.kind === 'approval' ? card.approvalId ?? '' : '') === true;
   const completionToneStyle = useStyles(buildCompletionToneStyle);
   // 승인을 막은 원인의 문장(#5262): 막을지는 화면이 `approvalOffline` 으로 정했고, 무슨 말을 할지는 연결 모델이 고른 사전 키가 정한다.
   const approvalOfflineText = useApprovalBlockedLine();
@@ -2209,14 +2212,20 @@ function AgentCard({
             <Text
               style={[styles.cardNote, approvalNoteStyle[note.tone]]}
               testID={`card-approval-${note.kind}`}>
-              {note.text}
+              {note.kind !== 'elsewhere'
+                ? note.text
+                : receiving
+                  ? formatMessage('timeline.card.receiving')
+                  : checkingApprovals
+                    ? formatMessage('common.state.checking')
+                    : note.text}
             </Text>
             {/* 버튼이 있던 자리에 링크가 선다 (ADR-0182 ① · ADR-0186 D4). 영수증
                 **아래**인 것은 웹과 같은 읽는 순서다: 방금 무엇이 기록됐는지가
                 먼저이고, 그 결과로 받은 값이 그다음이다. 값은 화면의 영수증 표 —
                 메모리 — 에서만 온다(`ApprovalReceipt.secretOnce`). */}
             {note.kind === 'receipt' && receipt?.secretOnce !== undefined ? (
-              <LinkOnce secret={receipt.secretOnce} />
+              <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
             ) : null}
           </>
         ) : approval !== null ? (
@@ -2249,6 +2258,10 @@ function AgentCard({
             shape="pill"
             decisionRef={decisionRef}
           />
+        ) : receiving ? (
+          <Text style={[styles.cardNote, approvalNoteStyle.guidance]} testID="card-approval-receiving">
+            {formatMessage('timeline.card.receiving')}
+          </Text>
         ) : null}
         </ApprovalFooter>
       </AgentCardFrame>
@@ -3040,11 +3053,12 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 복사 버튼에 VoiceOver 가 닿지 못한다 — 코드 상자의 복사가 로터로 나온 것과
   // 같은 이유로 여기서 로터에 세운다. 값은 영수증 표(화면의 메모리)에서만 읽고,
   // 그 표가 링크를 그리는 조건(`LinkOnce`)과 같은 값을 본다.
-  const linkOnce =
+  const linkReceipt =
     presentation.card?.kind === 'approval' &&
     presentation.card.approvalId !== null
-      ? approvalReceipts?.get(presentation.card.approvalId)?.secretOnce
+      ? approvalReceipts?.get(presentation.card.approvalId)
       : undefined;
+  const linkOnce = linkReceipt?.secretOnce;
   // 승인 카드의 결정 버튼 (#2595). 같은 이유로 — 행이 요소 하나라 카드 안의 승인·
   // 거부에 VoiceOver 가 닿지 못한다 — 로터에 「승인」·「거부」를 세운다. 서는 조건은
   // 카드가 버튼을 세우는 조건과 **같은 함수**(`readApprovalCard`)의 답이고, 로터가
@@ -3528,7 +3542,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           // 낱말을 소리로 한 번 말한다. 값 자체는 읽지 않는다.
           if (linkOnce) {
             void copyText(linkOnce.value).then(ok => {
-              if (ok) AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
+              if (!ok) return;
+              linkReceipt?.onSecretCopied?.();
+              AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
             });
           }
           return;
@@ -3586,6 +3602,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       presentation.artifact,
       togglePin,
       linkOnce,
+      linkReceipt,
       messageRotor,
       onOpenMessage,
       teamAiSend,

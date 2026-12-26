@@ -182,7 +182,7 @@
   "sidebar.now.phoneOtherWork": " · {count} other items",
   "sidebar.now.uncollected": "Not picked up yet",
   "sidebar.now.connectionMaybeOff": "Connection may be off",
-  "sidebar.now.queuedPosition": "Queued #{position, number}",
+  "sidebar.now.queuedAhead": "{count, number} ahead",
   "sidebar.now.queued": "Queued",
   "sidebar.now.claimed": "Picked up",
   "sidebar.now.awaitingApproval": "Approval needed",

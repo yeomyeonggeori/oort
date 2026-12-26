@@ -8,5 +8,8 @@
   "activity.empty.doneHeadline": "No completed work yet.",
   "activity.empty.doneDetail": "Completed agent work appears here.",
   "activity.header.title": "Activity",
-  "activity.action.openInbox": "Handle in inbox"
+  "activity.action.openInbox": "Handle in inbox",
+  "activity.workJobs.answeredInChannel": "Answered in the channel",
+  "activity.workJobs.answeredInDm": "Answered in the chat",
+  "activity.workJobs.openAnswer": "See the answer"
 }

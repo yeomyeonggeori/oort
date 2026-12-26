@@ -18,6 +18,20 @@ export const catalog: MessageCatalog = {
       "value": "바꾸지 못했어요. 다시 골라 주세요."
     }
   ],
+  "quickAsk.agent.saveFailed": [
+    {
+      "type": 0,
+      "value": "고른 것을 저장하지 못했어요. 이번에는 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 가요."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 1,
@@ -26,6 +40,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에게 시키기"
+    }
+  ],
+  "quickAsk.bar.answer": [
+    {
+      "type": 0,
+      "value": "새 답"
+    }
+  ],
+  "quickAsk.bar.doing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "doing"
     }
   ],
   "quickAsk.box.followUp": [
@@ -54,6 +88,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 대화 열기"
+    }
+  ],
+  "quickAsk.cut.awaitingNamedOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "님이 이 대화를 승인해야 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 전달돼요."
+    }
+  ],
+  "quickAsk.cut.awaitingOwner": [
+    {
+      "type": 0,
+      "value": "소유자가 이 대화를 승인해야 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 전달돼요."
+    }
+  ],
+  "quickAsk.cut.closed": [
+    {
+      "type": 0,
+      "value": "이 대화는 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 전달되지 않아요."
+    }
+  ],
+  "quickAsk.cut.connection": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "의 연결이 끊겨 있어서 답하지 못했어요."
+    }
+  ],
+  "quickAsk.cut.off": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 지금 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 전달하지 못해요."
     }
   ],
   "quickAsk.door.ask": [
@@ -176,6 +280,12 @@ export const catalog: MessageCatalog = {
       "value": "작업 흐름"
     }
   ],
+  "quickAsk.past.label": [
+    {
+      "type": 0,
+      "value": "전에 시킨 일"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -222,6 +332,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "시킬 에이전트 정하기"
+    }
+  ],
+  "quickAsk.rest.now": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게는 지금 시킬 수 없어요"
     }
   ],
   "quickAsk.rest.pausedAdmin": [
@@ -292,6 +412,27 @@ export const catalog: MessageCatalog = {
       "value": "대화 요약하기"
     }
   ],
+  "quickAsk.turn.ahead": [
+    {
+      "type": 0,
+      "value": "앞에 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "quickAsk.turn.ended": [
+    {
+      "type": 0,
+      "value": "답 없이 끝났어요"
+    }
+  ],
   "quickAsk.turn.label": [
     {
       "type": 1,
@@ -302,16 +443,46 @@ export const catalog: MessageCatalog = {
       "value": "에게 시킨 일"
     }
   ],
+  "quickAsk.turn.silent": [
+    {
+      "type": 0,
+      "value": "아직 답이 없어요"
+    }
+  ],
   "quickAsk.turn.slow": [
     {
       "type": 0,
       "value": "아직 답하는 중이에요. 닫아도 답은 대화에 남아요."
     }
   ],
+  "quickAsk.turn.taken": [
+    {
+      "type": 0,
+      "value": "받았어요"
+    }
+  ],
   "quickAsk.turn.waiting": [
     {
       "type": 0,
       "value": "답하는 중"
+    }
+  ],
+  "quickAsk.who.asleep": [
+    {
+      "type": 0,
+      "value": "쓸 AI가 없어요"
+    }
+  ],
+  "quickAsk.who.paused": [
+    {
+      "type": 0,
+      "value": "일시정지 중이에요"
+    }
+  ],
+  "quickAsk.who.unavailable": [
+    {
+      "type": 0,
+      "value": "지금은 쓸 수 없어요"
     }
   ]
 };

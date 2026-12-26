@@ -264,7 +264,7 @@ describe('홈 카드: 아직 받지 않았어요', () => {
       '연결이 꺼져 있을 수 있어요',
     );
     // 서버가 말한 순번 낱말은 더는 카드의 말이 아니다.
-    expect(screen.queryByText('대기 1번째')).toBeNull();
+    expect(screen.queryByText('대기 중')).toBeNull();
     // 「취소」: 낱말·낭독 이름·힌트가 모두 취소이고, 첫 탭은 묻는다.
     await waitFor(() => expect(screen.getByTestId(ARM)).toBeTruthy());
     expect(screen.getByTestId(ARM)).toHaveTextContent('취소');
@@ -284,11 +284,11 @@ describe('홈 카드: 아직 받지 않았어요', () => {
     expect(screen.getByTestId(ARM)).toBeTruthy();
   });
 
-  it('5분이 안 된 요청은 「대기 1번째」 그대로이고 취소가 없다', async () => {
+  it('5분이 안 된 요청은 「대기 중」 그대로이고 취소가 없다', async () => {
     await mountHome();
     act(() => markAgentWorking(waiting({}, 2 * 60_000)));
     await waitFor(() =>
-      expect(screen.getByTestId('home-working-state')).toHaveTextContent('대기 1번째'),
+      expect(screen.getByTestId('home-working-state')).toHaveTextContent('대기 중'),
     );
     expect(screen.queryByTestId('home-working-stop')).toBeNull();
     expect(screen.queryByTestId('home-working-reason')).toBeNull();

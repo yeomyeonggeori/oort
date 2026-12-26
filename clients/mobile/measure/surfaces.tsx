@@ -5053,9 +5053,22 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     // #5846 `shell-home-browse`: 정식 멤버(역할 member)의 홈 — 「채널」 섹션 ⋯ 메뉴에 「채널 둘러보기」가 선다(기본 명부에는 역할 칸이 없어 문이 없다).
     case 'shell-ask':
     case 'shell-ask-waiting':
+    case 'shell-ask-ahead':
+    case 'shell-ask-code':
+    case 'shell-ask-long':
+    case 'shell-ask-bundle':
     case 'shell-ask-two':
+    case 'shell-ask-crew':
+    case 'shell-ask-crew-answer':
+    case 'shell-ask-crew-wait':
+    case 'shell-ask-crew-late':
+    case 'shell-ask-crew-cut':
     case 'shell-ask-offline':
+    case 'shell-ask-fail':
+    case 'shell-ask-cut':
     case 'shell-ask-resting':
+    case 'shell-ask-member':
+    case 'shell-ask-paused':
       return (
         <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: ASK_RAIL}}>
           <Shell />
@@ -7449,6 +7462,9 @@ function keepPauseSeeds(): void {
  * 풀리며 줄이 한 칸 내려앉고, 그 사이에 누른 좌표가 다른 줄을 눌렀다(캡처가 흔들렸다). 구독자에게 처음부터
  * 정해진 값만 알린다 — 화면은 진짜다.
  */
+/** 이미 듣고 있는 화면. 나중에 부르면 그때의 값을 듣는다(`shell-ask-cut`). */
+const networkListeners = new Set<(state: object) => void>();
+
 function forceNetwork(online: boolean): void {
   const forced = {
     isConnected: online,
@@ -7462,8 +7478,10 @@ function forceNetwork(online: boolean): void {
     }
   ).addEventListener = listener => {
     listener(forced);
-    return () => {};
+    networkListeners.add(listener as (state: object) => void);
+    return () => networkListeners.delete(listener as (state: object) => void);
   };
+  for (const listener of [...networkListeners]) listener(forced);
 }
 
 /** `seedShell` 이 깐 규칙(꺼짐)을 이 표면의 모양으로 덮는다. */
@@ -7802,7 +7820,7 @@ function seedShell(surface: string): void {
     return;
   }
   if (surface.startsWith('shell-ask')) {
-    seedQuickAsk(harnessClient, surface, ADE_WS, SELF);
+    seedQuickAsk(harnessClient, surface, ADE_WS, SELF, forceNetwork);
     forceNetwork(true);
     return;
   }

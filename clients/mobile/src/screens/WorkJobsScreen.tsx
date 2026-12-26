@@ -13,6 +13,8 @@ import {
   inProgressLabel,
   reportedSummary,
   requesterToAgent,
+  workJobAnsweredKey,
+  workJobResultKind,
   workJobRow,
   workJobSections,
   type WorkFilter,
@@ -22,6 +24,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   findNodeHandle,
+  Image,
   Pressable,
   SectionList,
   StyleSheet,
@@ -40,13 +43,17 @@ import {
   SectionLabel,
   TapRow,
 } from '../design/atoms';
+import {WORK_ITEM_ICON_SIZE, WORK_ITEM_ICONS} from '../design/icons';
+import type {ConversationAnchor} from '../nav/state';
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {useStyles} from '../design/theme';
 import {
   font,
   line,
+  PRESSED_OPACITY,
   radius,
   SAFE_GUTTER,
+  slopTo,
   space,
   TOUCH_TARGET,
   type Palette,
@@ -109,7 +116,7 @@ export default function WorkJobsScreen({
 }: {
   /** False while this visited layer is hidden; disables its reads, signals and clock. */
   active: boolean;
-  onOpenConversation: (channelId: string, title: string) => void;
+  onOpenConversation: (channelId: string, title: string, anchor?: ConversationAnchor) => void;
   /** 내가 시킨 에이전트 세션의 기존 화면(허락 서명 컨트롤이 있는 곳)으로 이동한다. */
   onOpenAgentSession?: (sessionId: string) => void;
   onBack?: () => void;
@@ -283,6 +290,10 @@ export default function WorkJobsScreen({
                 }
                 setOpenId(row.id);
               }}
+              onOpenAnswer={messageId => {
+                lastOpenedRef.current = row.id;
+                onOpenConversation(row.channelId, row.channel, {messageId, origin: 'answer'});
+              }}
             />
           )}
           ListFooterComponent={
@@ -377,6 +388,7 @@ function JobRow({
   permissionWaiting,
   rowRef,
   onPress,
+  onOpenAnswer,
 }: {
   row: WorkJobRow;
   /** 그 세션의 맥(#5593). 모르면 null — 점을 그리지 않는다. */
@@ -385,14 +397,22 @@ function JobRow({
   permissionWaiting: boolean;
   rowRef: React.Ref<React.ElementRef<typeof Pressable>>;
   onPress: () => void;
+  /** 결과 칸의 답을 누르면 대화의 그 글로 간다(#8126, 웹 「답 보기」와 같은 길). */
+  onOpenAnswer: (messageId: string) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const answerId = workJobResultKind(row, false) === 'answered' ? row.answerMessageId : null;
   const reported = reportedSummary(row.reported);
   const who = requesterToAgent(row);
   const result =
     reported ??
     row.pr?.number ??
-    (row.finished ? WORK_JOBS_COPY.noResultReported : WORK_JOBS_COPY.noResultYet);
+    (answerId !== null
+      ? formatMessage(workJobAnsweredKey(row))
+      : row.finished
+        ? WORK_JOBS_COPY.noResultReported
+        : WORK_JOBS_COPY.noResultYet);
   const macName = mac !== null && mac.name !== '' ? mac.name : null;
   const meta = [row.durationText, row.channel].filter(
     (part): part is string => part !== null && part !== '',
@@ -432,6 +452,12 @@ function JobRow({
       ]
         .filter((part): part is string => part !== null && part !== '')
         .join(', ')}
+      accessibilityActions={
+        answerId === null ? undefined : [{name: 'openAnswer', label: formatMessage('activity.workJobs.openAnswer')}]
+      }
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === 'openAnswer' && answerId !== null) onOpenAnswer(answerId);
+      }}
       testID={`work-job-row-${row.id}`}>
       <View style={styles.rowBody}>
         <Text style={styles.rowTitle} numberOfLines={2}>
@@ -448,15 +474,29 @@ function JobRow({
         <View style={styles.chipLine}>
           <StateChip item={chipItem} testID={`work-job-state-${row.id}`} />
         </View>
-        <View style={styles.resultLine}>
-          {reported !== null ? <ReportedTag testID={`work-job-reported-tag-${row.id}`} /> : null}
-          <Text
-            style={[styles.rowResult, reported === null && row.pr === null && styles.rowResultMuted]}
-            numberOfLines={2}
-            testID={`work-job-result-${row.id}`}>
-            {result}
-          </Text>
-        </View>
+        {answerId === null ? (
+          <View style={styles.resultLine}>
+            {reported !== null ? <ReportedTag testID={`work-job-reported-tag-${row.id}`} /> : null}
+            <Text
+              style={[styles.rowResult, reported === null && row.pr === null && styles.rowResultMuted]}
+              numberOfLines={2}
+              testID={`work-job-result-${row.id}`}>
+              {result}
+            </Text>
+          </View>
+        ) : (
+          <Pressable
+            accessible={false}
+            hitSlop={slopTo(line.label)}
+            onPress={() => onOpenAnswer(answerId)}
+            style={({pressed}) => [styles.answer, pressed && styles.answerPressed]}
+            testID={`work-job-answer-${row.id}`}>
+            <Text style={styles.rowResult} numberOfLines={2} testID={`work-job-result-${row.id}`}>
+              {result}
+            </Text>
+            <Image source={WORK_ITEM_ICONS.arrow} style={styles.answerArrow} />
+          </Pressable>
+        )}
         {row.awaitingApproval ? (
           <Text style={styles.rowApproval} testID={`work-job-approval-${row.id}`}>
             {WORK_JOBS_COPY.approvalHint}
@@ -518,6 +558,9 @@ const buildStyles = (color: Palette) =>
     resultLine: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm},
     rowResult: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, color: color.text},
     rowResultMuted: {color: color.textMuted},
+    answer: {flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: space.xs},
+    answerPressed: {opacity: PRESSED_OPACITY},
+    answerArrow: {width: WORK_ITEM_ICON_SIZE, height: WORK_ITEM_ICON_SIZE, tintColor: color.textMuted},
     rowApproval: {fontSize: font.meta, lineHeight: line.meta, color: color.text, fontWeight: '600'},
     metaLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
     rowMeta: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},

@@ -8,5 +8,8 @@
   "activity.empty.doneHeadline": "끝난 작업이 아직 없어요.",
   "activity.empty.doneDetail": "에이전트의 작업 실행이 끝나면 한 줄씩 남아요.",
   "activity.header.title": "활동",
-  "activity.action.openInbox": "인박스에서 처리"
+  "activity.action.openInbox": "인박스에서 처리",
+  "activity.workJobs.answeredInChannel": "채널에 답했어요",
+  "activity.workJobs.answeredInDm": "대화에 답했어요",
+  "activity.workJobs.openAnswer": "답 보기"
 }

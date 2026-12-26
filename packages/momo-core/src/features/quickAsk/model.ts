@@ -69,6 +69,32 @@ export function askTarget(
   return { kind: "resting", agent: resting, reason: resting.paused === true ? "paused" : "asleep" };
 }
 
+/** 고르는 자리에 서지만 지금은 시킬 수 없는 까닭. 명부가 아는 만큼만이다: 연결이 끊겼는지는 1:1이 있어야 안다. */
+export type AskRest = "paused" | "asleep" | "unavailable";
+
+export interface AskSeat {
+  readonly agent: RosterMember;
+  /** `null` 이면 시킬 수 있다. */
+  readonly rest: AskRest | null;
+}
+
+/**
+ * 고르는 자리에 서는 에이전트. 시킬 수 있는 상대(`askableAgents`)에 **쉬지만 않으면 내가 시킬 수 있는** 에이전트를 까닭과 함께 더한다.
+ * 나는 부를 수 없는 에이전트(주인만 부르는 것 · 개인 에이전트)는 여기에도 없다. 차례는 기본 신원, 그다음은 명부의 차례 그대로다 —
+ * 쉬었다 깨도 얼굴의 자리가 바뀌지 않는다.
+ */
+export function askLineup(members: readonly RosterMember[], selfMemberId: string): AskSeat[] {
+  const seats = members.flatMap((member): AskSeat[] => {
+    const [able] = askableAgents([member], selfMemberId);
+    if (able !== undefined) return [{ agent: able, rest: null }];
+    // 쉬는 까닭을 걷어 낸 채로 다시 묻는다: 그래도 부를 수 없으면 쉬는 것이 아니라 내 것이 아니다.
+    const awake: RosterMember = { ...member, paused: false, asleep: false, brainUnavailableReason: undefined };
+    if (askableAgents([awake], selfMemberId).length === 0) return [];
+    return [{ agent: member, rest: member.paused === true ? "paused" : member.asleep === true ? "asleep" : "unavailable" }];
+  });
+  return [...seats.filter(({ agent }) => isDefaultIdentity(agent)), ...seats.filter(({ agent }) => !isDefaultIdentity(agent))];
+}
+
 /** 상대가 없거나 쉬는 때, 그것을 바꿀 수 있는 사람인가(AI 화면으로 가는 줄을 세운다). */
 export function canSeatAskAgent(role: MembershipRole | undefined): boolean {
   return role === "owner" || role === "admin";

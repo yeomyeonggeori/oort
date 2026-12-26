@@ -745,19 +745,19 @@ export const catalog: MessageCatalog = {
       "value": "대기 중"
     }
   ],
-  "sidebar.now.queuedPosition": [
+  "sidebar.now.queuedAhead": [
     {
       "type": 0,
-      "value": "대기 "
+      "value": "앞에 "
     },
     {
       "type": 2,
-      "value": "position",
+      "value": "count",
       "style": null
     },
     {
       "type": 0,
-      "value": "번째"
+      "value": "건"
     }
   ],
   "sidebar.now.stale": [

@@ -32,13 +32,16 @@ const DOT = 4;
  */
 export const RESPONDING_DOTS_WIDTH = DOTS.length * DOT + (DOTS.length - 1) * space.xs;
 
-/** 점 셋. `human`은 사람의 「작성 중」 줄이라는 뜻이다 — 점이 에이전트 색 대신 흐린 잉크다. */
-export function RespondingDots({human = false}: {human?: boolean} = {}): React.JSX.Element {
+/**
+ * 점 셋. `human`은 사람의 「작성 중」 줄이라는 뜻이다 — 점이 에이전트 색 대신 흐린 잉크다. `paused`면 동작 줄이기와 같은 모습으로 서 있다(「시키기」 층이
+ * 앱이 뒤에 있는 동안 쓴다, #8126).
+ */
+export function RespondingDots({human = false, paused = false}: {human?: boolean; paused?: boolean} = {}): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const reduceMotion = useReduceMotion();
+  const still = useReduceMotion() || paused;
   const values = useRef(DOTS.map(() => new Animated.Value(LOW))).current;
   useEffect(() => {
-    if (reduceMotion) {
+    if (still) {
       values.forEach(v => v.setValue(STILL));
       return;
     }
@@ -67,7 +70,7 @@ export function RespondingDots({human = false}: {human?: boolean} = {}): React.J
     });
     loops.forEach(loop => loop.start());
     return () => loops.forEach(loop => loop.stop());
-  }, [reduceMotion, values]);
+  }, [still, values]);
   return (
     <View
       accessibilityElementsHidden
@@ -78,7 +81,7 @@ export function RespondingDots({human = false}: {human?: boolean} = {}): React.J
         <Animated.View
           key={DOTS[index]}
           style={[styles.dot, human && styles.dotHuman, {opacity}]}
-          testID={`responding-dot-${reduceMotion ? 'still' : 'moving'}`}
+          testID={`responding-dot-${still ? 'still' : 'moving'}`}
         />
       ))}
     </View>

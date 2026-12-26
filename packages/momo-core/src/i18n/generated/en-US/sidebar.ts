@@ -792,15 +792,15 @@ export const catalog: MessageCatalog = {
       "value": "Queued"
     }
   ],
-  "sidebar.now.queuedPosition": [
-    {
-      "type": 0,
-      "value": "Queued #"
-    },
+  "sidebar.now.queuedAhead": [
     {
       "type": 2,
-      "value": "position",
+      "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": " ahead"
     }
   ],
   "sidebar.now.stale": [

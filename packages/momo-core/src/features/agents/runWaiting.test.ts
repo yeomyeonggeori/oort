@@ -199,14 +199,14 @@ describe("마감은 한 함수가 정한다 — 기본 5분, 예상 확인 시�
     const routine = { typicalMinutes: 15, expectedCheckAtMs: Q + 14 * MIN };
     const before = queuedWaitCopy(ko, { facts: f, nowMs: Q + 13 * MIN, routine });
     expect(before?.uncollected).toBe(false);
-    expect(before?.word).toBe("대기 1번째");
+    expect(before?.word).toBe("대기 중");
     expect(before?.reason).toBeUndefined();
     const after = queuedWaitCopy(ko, { facts: f, nowMs: Q + 14 * MIN, routine, liveness: liveness("unresponsive") });
     expect(after?.uncollected).toBe(true);
     expect(after?.word).toBe(UNCOLLECTED_WORD);
     expect(after?.reason).toBe(routineWaitText(routine));
     expect(runStateWord(f, Q + 14 * MIN, routine)).toBe(UNCOLLECTED_WORD);
-    expect(runStateWord(f, Q + 14 * MIN - 1, routine)).toBe("대기 1번째");
+    expect(runStateWord(f, Q + 14 * MIN - 1, routine)).toBe("대기 중");
     // 박자를 모르는 카드(오늘의 웹·폰)는 전과 같다.
     const plain = queuedWaitCopy(ko, { facts: f, nowMs: Q + 6 * MIN, liveness: liveness("unresponsive") });
     expect(plain?.uncollected).toBe(true);
@@ -266,13 +266,13 @@ describe("이유 한 문장 「연결이 꺼져 있을 수 있어요」", () => 
 });
 
 describe("queuedWaitCopy — 낱말·근거 줄·이유", () => {
-  it("5분 전까지는 서버가 말한 「대기 n번째」 그대로, 넘으면 「아직 받지 않았어요」", () => {
+  it("5분 전까지는 서버가 말한 「앞에 n건」 그대로, 넘으면 「아직 받지 않았어요」", () => {
     const young = queuedWaitCopy(ko, {
       facts: facts({ queuePosition: 2, aheadTotal: 1, queuedAtMs: NOW - 4 * MIN }),
       nowMs: NOW,
     });
     expect(young?.uncollected).toBe(false);
-    expect(young?.word).toBe("대기 2번째");
+    expect(young?.word).toBe("앞에 1건");
     expect(young?.word).toBe(runPhaseLabel(facts({ queuePosition: 2 })));
 
     const old = queuedWaitCopy(ko, {
@@ -284,17 +284,21 @@ describe("queuedWaitCopy — 낱말·근거 줄·이유", () => {
     expect(old?.word).toBe("아직 받지 않았어요");
   });
 
-  it("생존 문구가 없으면 근거 줄은 전과 같다 (순번 대신 앞선 건수는 남는다)", () => {
+  it("생존 문구가 없으면 근거 줄은 전과 같다 (낱말 대신 앞선 건수를 말한다)", () => {
     const f = facts({ queuePosition: 2, aheadTotal: 1, queuedAtMs: NOW - 11 * MIN });
     const copy = queuedWaitCopy(ko, { facts: f, nowMs: NOW, liveness: liveness("responsive", 1) });
-    expect(copy?.detail).toBe("11분째 기다려요 · 에이전트 앞에 1건");
-    expect(copy?.detail).toBe(runPhaseDetail(f, NOW, ko));
+    expect(copy?.detail).toBe("11분째 기다려요 · 앞에 1건");
+    expect(copy?.detail).toBe(runPhaseDetail(f, NOW, ko, { sayAhead: true }));
+    // 낱말이 이미 「앞에 1건」이면 근거 줄은 시간만 말한다.
+    const young = facts({ queuePosition: 2, aheadTotal: 1, queuedAtMs: NOW - 2 * MIN });
+    const quiet = queuedWaitCopy(ko, { facts: young, nowMs: NOW, liveness: liveness("responsive", 1) });
+    expect([quiet?.word, quiet?.detail]).toEqual(["앞에 1건", "2분째 기다려요"]);
   });
 
   it("경고 라벨이 있으면 그 문구가 맨 앞이고 경과 시간이 뒤다", () => {
     const f = facts({ queuedAtMs: NOW - 5 * 60 * MIN, aheadTotal: 2 });
     const copy = queuedWaitCopy(ko, { facts: f, nowMs: NOW, liveness: liveness("woken_not_collected") });
-    expect(copy?.detail).toBe("깨웠지만 아직 안 가져감 · 5시간째 기다려요 · 에이전트 앞에 2건");
+    expect(copy?.detail).toBe("깨웠지만 아직 안 가져감 · 5시간째 기다려요 · 앞에 2건");
   });
 
   it("라벨이 서는 때는 N과 무관하다 — 응답 없는 에이전트에게 방금 보낸 요청에도 그 사실이 먼저 보인다", () => {
@@ -472,13 +476,13 @@ describe("대화 아래 활동 줄", () => {
 
   it("시계를 주지 않은 호출(접근성 이름·옛 호출)은 기존 말 그대로다", () => {
     const line = lineOf(turn({ queuePosition: 2, queuedAtMs: NOW - 17 * 60 * MIN }));
-    expect(activitySuffix(line)).toBe(": 대기 2번째");
-    expect(activityText(line)).toBe("달무리봇: 대기 2번째");
+    expect(activitySuffix(line)).toBe(": 앞에 1건");
+    expect(activityText(line)).toBe("달무리봇: 앞에 1건");
   });
 
-  it("5분 안의 요청은 「대기 n번째」 그대로, 근거 줄은 전과 같다", () => {
+  it("5분 안의 요청은 「앞에 n건」 그대로, 근거 줄은 전과 같다", () => {
     const line = lineOf(turn({ queuePosition: 1, queuedAtMs: NOW - 2 * MIN }));
-    expect(activitySuffix(line, NOW)).toBe(": 대기 1번째");
+    expect(activitySuffix(line, NOW)).toBe(": 대기 중");
     expect(activityDetail(ko, line, NOW)).toBe("2분째 기다려요");
   });
 
@@ -490,7 +494,7 @@ describe("대화 아래 활동 줄", () => {
 
   it("시스템 작업 줄과 가져간 줄은 기존 규칙이다", () => {
     const welcome = lineOf(turn({ system: true, queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN }), liveness("woken_not_collected"));
-    expect(activitySuffix(welcome, NOW)).toBe(": 대기 1번째");
+    expect(activitySuffix(welcome, NOW)).toBe(": 대기 중");
     expect(activityDetail(ko, welcome, NOW)).toBe("17시간째 기다려요");
 
     const claimed = lineOf(
@@ -686,14 +690,14 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
 });
 
 describe("작업 패널의 상태 칩도 같은 낱말이다 (#4285)", () => {
-  // 「취소」가 서는 패널이 카드·활동 줄과 다른 말(「대기 1번째」)을 하면 사람은 다른 일로 읽는다.
+  // 「취소」가 서는 패널이 카드·활동 줄과 다른 말(「대기 중」)을 하면 사람은 다른 일로 읽는다.
   const log = openWorkLog({ runId: "0199aa11-2222-7000-8000-0000000000b1", memberId: AGENT, channelId: CH }, NOW);
 
-  it("5분을 넘은 사람 요청은 「아직 받지 않았어요」, 5분 안은 서버의 「대기 n번째」 그대로다", () => {
+  it("5분을 넘은 사람 요청은 「아직 받지 않았어요」, 5분 안은 서버의 「앞에 n건」 그대로다", () => {
     const old = facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN });
     expect(workLogStateLabel(log, "live", old, NOW)).toBe(UNCOLLECTED_WORD);
     const young = facts({ queuePosition: 1, queuedAtMs: NOW - 2 * MIN });
-    expect(workLogStateLabel(log, "live", young, NOW)).toBe("대기 1번째");
+    expect(workLogStateLabel(log, "live", young, NOW)).toBe("대기 중");
     // 경계는 카드와 같다: 5분 정각부터.
     expect(workLogStateLabel(log, "live", facts({ queuePosition: 1, queuedAtMs: NOW - 5 * MIN }), NOW)).toBe(
       UNCOLLECTED_WORD
@@ -702,34 +706,34 @@ describe("작업 패널의 상태 칩도 같은 낱말이다 (#4285)", () => {
 
   it("시계를 주지 않으면 서버의 낱말 그대로, 가져간 run·시스템 작업도 바뀌지 않는다", () => {
     const old = facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN });
-    expect(workLogStateLabel(log, "live", old)).toBe("대기 1번째");
+    expect(workLogStateLabel(log, "live", old)).toBe("대기 중");
     const claimed = facts({ phase: "claimed", leaseState: "live", claimedAtMs: NOW - MIN, queuedAtMs: NOW - 17 * 60 * MIN });
     expect(workLogStateLabel(log, "live", claimed, NOW)).toBe(runPhaseLabel(claimed));
     const system = facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN, system: true });
-    expect(workLogStateLabel(log, "live", system, NOW)).toBe("대기 1번째");
+    expect(workLogStateLabel(log, "live", system, NOW)).toBe("대기 중");
   });
 });
 
 describe("한 run의 상태 낱말은 한 함수가 고른다 (#4285 design-review r1 H5)", () => {
   // 카드 오른쪽 낱말·작업 패널 머리 칩·run 목록 칩·폰 기록 시트의 칩이 모두 `runStateWord`를 부른다.
-  // 같은 run을 한 화면에서 두 낱말(「아직 받지 않았어요」 / 「대기 1번째」)로 말하지 않는다.
+  // 같은 run을 한 화면에서 두 낱말(「아직 받지 않았어요」 / 「대기 중」)로 말하지 않는다.
   it("가져가는 이 없이 5분을 넘은 사람 요청은 「아직 받지 않았어요」, 5분 안은 서버의 낱말이다", () => {
     expect(runStateWord(facts({ queuePosition: 2, queuedAtMs: NOW - 17 * 60 * MIN }), NOW)).toBe(UNCOLLECTED_WORD);
-    expect(runStateWord(facts({ queuePosition: 2, queuedAtMs: NOW - 2 * MIN }), NOW)).toBe("대기 2번째");
+    expect(runStateWord(facts({ queuePosition: 2, queuedAtMs: NOW - 2 * MIN }), NOW)).toBe("앞에 1건");
     // 경계는 5분 정각부터(카드·패널 머리 칩과 같다).
     expect(runStateWord(facts({ queuePosition: 1, queuedAtMs: NOW - UNCOLLECTED_AFTER_MS }), NOW)).toBe(UNCOLLECTED_WORD);
-    expect(runStateWord(facts({ queuePosition: 1, queuedAtMs: NOW - UNCOLLECTED_AFTER_MS + 1 }), NOW)).toBe("대기 1번째");
+    expect(runStateWord(facts({ queuePosition: 1, queuedAtMs: NOW - UNCOLLECTED_AFTER_MS + 1 }), NOW)).toBe("대기 중");
   });
 
   it("시계가 없으면 서버의 낱말 그대로다", () => {
-    expect(runStateWord(facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN }))).toBe("대기 1번째");
+    expect(runStateWord(facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN }))).toBe("대기 중");
   });
 
   it("가져간 run·시스템 작업은 서버의 낱말 그대로다 — 「받지 않았어요」는 기다리는 사람이 있고 아무도 안 가져갔을 때의 말이다", () => {
     const claimed = facts({ phase: "claimed", leaseState: "live", claimedAtMs: NOW - MIN, queuedAtMs: NOW - 17 * 60 * MIN });
     expect(runStateWord(claimed, NOW)).toBe(runPhaseLabel(claimed));
     const system = facts({ queuePosition: 1, queuedAtMs: NOW - 17 * 60 * MIN, system: true });
-    expect(runStateWord(system, NOW)).toBe("대기 1번째");
+    expect(runStateWord(system, NOW)).toBe("대기 중");
   });
 
   it("카드의 낱말(queuedWaitCopy)·패널 머리 칩(workLogStateLabel)·목록 칩(runStateWord)이 같은 run에 같은 낱말이다", () => {

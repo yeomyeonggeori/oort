@@ -9,7 +9,7 @@ import type { ServerRunFacts } from "./workingSignal";
 // (ADR-0200 증보 3 E6, #4285 — 서버 짝은 #4284 `woken_not_collected`).
 //
 // 회귀 배경: 홈 카드의 대기 문구와 DM 아래 경과 문구가 수 시간째 그대로 남는 사례가 있었다.
-// 둘 다 서버가 말한 사실(대기 1번째, 경과 시간)이었지만
+// 둘 다 서버가 말한 사실(대기 중, 경과 시간)이었지만
 // 사람은 「에이전트가 곧 가져간다」로 읽었다. 에이전트는 깨어나 ping만 보내고 받은편지함을
 // 읽지 않았고, 서버는 그것을 D4 `woken_not_collected`로 이미 알고 있었다. 화면이 그 판정을
 // 말하지 않은 것이 문제다.
@@ -21,7 +21,7 @@ import type { ServerRunFacts } from "./workingSignal";
 // ## 무엇을 바꾸나
 //
 //   1. 낱말: 사람이 부른 run이 아무에게도 가져가지 않은 채(`phase=queued`) N분을 넘으면
-//      「대기 n번째」 대신 「아직 받지 않았어요」.
+//      「앞에 n건」 대신 「아직 받지 않았어요」.
 //   2. 근거 줄: 에이전트에게 D4 경고 라벨이 있으면 그 문구를 **맨 앞**에, 경과 시간은 뒤에.
 //      라벨이 서는 때는 N과 무관하다(응답 없음 3시간인 에이전트에게 방금 보낸 요청에도
 //      그 사실이 먼저 보인다). 라벨이 없으면 근거 줄은 전과 같다.
@@ -53,7 +53,7 @@ export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
 /**
  * 「아직 받지 않았어요」: **아무도 가져가지 않은 일의 유일한 낱말**이다. 홈 카드의 오른쪽 낱말, 작업
  * 패널의 머리 칩, 대화 아래 예외 줄의 머리말, 메시지 머리의 칩이 모두 이 상수를 읽는다(#4619 planner
- * 결정 1: 세 표면의 낱말을 하나로). 「대기 n번째」를 대신한다.
+ * 결정 1: 세 표면의 낱말을 하나로). 「앞에 n건」을 대신한다.
  */
 export const UNCOLLECTED_WORD = "아직 받지 않았어요";
 
@@ -189,11 +189,11 @@ export function isUncollected(
 /**
  * 한 run의 상태 낱말 — 카드의 오른쪽 낱말·작업 패널의 머리 칩과 run 목록 칩·폰 기록 시트의 칩이 모두
  * 이 함수 하나로 고른다. 사람이 부른 요청이 가져가는 이 없이 마감을 넘었으면 「아직 받지 않았어요」,
- * 아니면 서버가 말한 낱말(`runPhaseLabel`: 대기 n번째 · 가져감 · 진행 중 · 승인 대기 · 끝).
+ * 아니면 서버가 말한 낱말(`runPhaseLabel`: 앞에 n건 · 가져감 · 진행 중 · 승인 대기 · 끝).
  * 시계(`nowMs`)를 안 주면 서버의 낱말 그대로다.
  *
  * 낱말을 고르는 자리를 하나로 둔 이유: 같은 run을 한 화면에서 두 낱말로 말하면 사람은 다른 일로
- * 읽는다. 「취소」가 서는 패널의 머리 칩은 「아직 받지 않았어요」인데 바로 아래 목록 칩이 「대기 1번째」이던
+ * 읽는다. 「취소」가 서는 패널의 머리 칩은 「아직 받지 않았어요」인데 바로 아래 목록 칩이 「대기 중」이던
  * 것이 design-review #4285 r1 H5다.
  */
 export function runStateWord(
@@ -242,9 +242,9 @@ export function uncollectedReason(
 export interface QueuedWaitCopy {
   /** N분을 넘었는가. 낱말이 바뀌고, 홈 카드가 「취소」를 내는 조건이다. */
   uncollected: boolean;
-  /** 한 낱말. 넘었으면 「아직 받지 않았어요」, 아니면 서버가 말한 「대기 n번째」. */
+  /** 한 낱말. 넘었으면 「아직 받지 않았어요」, 아니면 서버가 말한 「앞에 n건」 · 「대기 중」. */
   word: string;
-  /** 근거 줄: 생존 문구(있으면 맨 앞) · 「n째 기다려요」 · 「에이전트 앞에 m건」. */
+  /** 근거 줄: 생존 문구(있으면 맨 앞) · 「n째 기다려요」. 낱말이 「아직 받지 않았어요」면 「앞에 m건」이 뒤를 잇는다. */
   detail: string | undefined;
   /** 이유 한 문장. N을 넘었고 서버 판정에 근거가 있을 때만. */
   reason: string | undefined;
@@ -275,7 +275,10 @@ export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
 }): QueuedWaitCopy | null {
   if (!isUntakenHumanRun(facts)) return null;
   const uncollected = isUncollected(facts, nowMs, routine);
-  const pieces = [waitingLead(liveness, nowMs, form, formatMessage), runPhaseDetail(facts, nowMs, formatMessage)];
+  const pieces = [
+    waitingLead(liveness, nowMs, form, formatMessage),
+    runPhaseDetail(facts, nowMs, formatMessage, { sayAhead: uncollected }),
+  ];
   const detail = pieces
     .filter((piece): piece is string => piece !== undefined && piece !== "")
     .join(" · ");
