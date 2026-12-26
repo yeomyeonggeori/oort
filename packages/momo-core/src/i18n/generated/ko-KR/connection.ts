@@ -519,5 +519,29 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "서버가 응답하지 않아 올리지 못했어요"
     }
+  ],
+  "connection.wait.offlineDetail": [
+    {
+      "type": 0,
+      "value": "연결되면 자동으로 이어져요."
+    }
+  ],
+  "connection.wait.signIn": [
+    {
+      "type": 0,
+      "value": "로그인 상태를 확인하는 중이에요."
+    }
+  ],
+  "connection.wait.slow": [
+    {
+      "type": 0,
+      "value": "연결이 느려요"
+    }
+  ],
+  "connection.wait.unreachableDetail": [
+    {
+      "type": 0,
+      "value": "저장된 로그인은 그대로 있고, 연결되면 이어서 시도해요."
+    }
   ]
 };

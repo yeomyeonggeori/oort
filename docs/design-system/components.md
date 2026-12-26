@@ -4,13 +4,13 @@
 
 ## 규격 없음의 수
 
-18가지 일 × 웹 · 폰 = 36칸을 센 값이다.
+19가지 일 × 웹 · 폰 = 38칸을 센 값이다.
 
 | 판정 | 칸 수 | 뜻 |
 |---|---|---|
 | **없음** | **1** | 그 일의 규격 절이 문서 어디에도 없다 — 폰 「칩 · 배지」 |
-| 부분 | 12 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
-| 있음 | 18 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
+| 부분 | 10 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
+| 있음 | 22 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
 | 해당 없음 | 5 | 그 표면에는 그 부품이 필요 없다 |
 
 규격 절이 생기거나 사라지면 이 표와 아래 표의 해당 칸을 같은 PR에서 고친다.
@@ -33,7 +33,8 @@
 | 칩 · 배지 | `StatusChip` (`ui/status-chip.tsx`, `features/common/chip.ts` 재수출) — 한 꼴 · 다섯 뜻. 설정 · 외부 연결 · 플러그인 화면도 이 칩이다(#8126). 줄마다 서는 상태 · 방식은 `StateWord`(설정에서는 `StatusWord`): 보통 값은 그릇 없는 글자다. 내 답을 기다리는 자리는 칩이 아니라 `NeedsReply`. 기존 화면용 기하 한 줄 `CHIP_CLASS` 병행 | 공용 부품 없음. 안 읽은 수는 홈의 `HomeCount`(`features/home/latest/homeParts.tsx`)가 홈과 찾기의 줄에 함께 선다 | 있음 — 이 문서 「관리 화면」 절(상태 칩 한 꼴 · 다섯 뜻) · README §2.2 칩 그릇 | 없음 | 웹 Gallery의 `AdminComponentsGallery`(`StatusChip` 5톤) · 「칩 그릇」 · ReactionChips / 폰 견본 자리 없음 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `chipVessel.test.ts` / 폰 `paletteContrast.test.ts`(상태 채움 대비) · `fillTokens.test.ts` |
 | 아바타 | `MemberAvatar` (`features/common`) · `AvatarStatus` (`features/presence`). 타임라인의 `Avatar`는 공용 폴더 밖 | `Avatar` — `design/`이 아니라 `features/conversation/Avatar.tsx`에 있다 | 있음 — README §2.14 ④(상태 점 모양: 사람 오프라인 = 작은 회색 원, 에이전트 꺼짐 = 기본 지름의 속 빈 고리) | 있음 — README §2.14 ④의 웹·데스크탑·폰 공통 지름·틈 표 | 웹 Gallery에는 목록 줄 안 이니셜만 / 폰 견본 자리 없음 | 웹 `avatarStatus.browser.test.ts` · `avatarStatus.contrast.test.ts` · `avatarSurfaces.test.tsx` · `avatarTone.test.tsx` / 폰 `avatarRender.test.tsx` · `faceStatusDot5786.test.tsx` |
 | 빈 · 로딩 · 오류 | `Skeleton` · `InlineBanner` (`bar` · `band` 안내 띠) · `EmptyInvite` (`States.tsx`), `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine`(데이터를 못 받음), `LoadFailed`(화면 묶음을 못 받음), `ConnectionBanner` | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` (`atoms.tsx`) | 부분 — README §4(표면 단위 규칙) · 이 문서 「관리 화면」 절(안내 띠 · 빈 상태) | 부분 — README §4. 부품 치수 절은 없음 | 웹 Gallery의 States 행 · `AdminComponentsGallery`(안내 띠) / 폰 `measure/states.tsx`(실제 Timeline의 빈 · 오류 · 로딩) | 웹 `Skeleton.test.tsx` · `skel.test.ts` · `adminComponents.test.tsx` · `LoadFailureBox.test.tsx` · `ConnectionBanner.test.tsx` / 폰 `readFailureStates.test.tsx` |
-| 로더 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 부분 — README §2.6 오르트 로더 문단. 「언제 로더 · 언제 작은 표시」 규칙은 없음 | 부분 — 동 | 웹 · 폰 모두 견본 자리 없음 | 웹 `OortLoader.test.tsx` · `OortLoader.motion.test.tsx` / 폰 `oortLoader.test.tsx` |
+| 로더 | `ComettoLoader`(큰 자리) · `ComettoMini`(문장 옆) · `ConnectionMark`. 재생기는 `ComettoSprite` (모두 `design/brand/`). 단추 안의 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `ComettoLoader`(156 · 58) · `ComettoPull`(당기기) · `ComettoMini`(문장 옆) (`design/brand/`), 말까지 함께는 `ComettoWait` (`features/waiting/`). 단추 안의 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 있음 — README §2.6 기다리는 코메토 문단 · ADR-0179 증보 2026-12-26(서는 자리의 닫힌 목록) | 있음 — 동 | 웹 견본 자리 없음 / 폰 `measure/comettoWait.tsx` | 웹 `ComettoLoader.test.ts` · `ComettoLoader.browser.test.tsx` · `ComettoMini.test.tsx` · `WaitLayer.test.tsx` / 폰 `comettoLoader.test.tsx` · `launchLayer.test.tsx` · `entryWait.test.tsx` · `pullFoot.test.tsx` |
+| 일하는 코메토 | `ComettoSpot` (`features/agents/`) — 얼굴 자리 하나를 받아 일하는 동안만 연다. 재생기(`ComettoAtWork`)는 처음 일할 때 받는다 | `ComettoSpot` (`features/agents/`) · 대화의 줄 `ComettoWorkingRow` · 업무의 카드 `ComettoWorkCard` | 있음 — README §2.6 일하는 코메토 문단 · ADR-0179 증보 2026-12-26(서는 자리의 닫힌 목록과 규칙 표) | 있음 — 동 | 견본 자리 없음 | 코어 `doing.test.ts` / 웹 `ComettoSpot.test.tsx` · `ComettoAtWork.browser.test.tsx` / 폰 `comettoAtWork.test.tsx` |
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` |
 | 업데이트 단추 | `UpdateButton`(`features/updates`) — 「찾거나 시키기」 칸과 같은 유리 한 줄(`update-entry`), 접으면 44 × 36 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「업데이트 단추」 절 | 해당 없음 | 웹 견본 자리 없음(네 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(네 상태의 글 · 그림 · 퍼센트 · 낭독 이름) · `WorkspaceRail.multi.browser.test.ts`(자리 · 폭 · 내 이름이 밀리지 않음) |
 | 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`) · 창 머리 `DialogHeader`(`ui/dialog.tsx`, README §2.14 ⑥) | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
@@ -398,7 +399,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 31 | `features/common/LoadFailed.tsx` | `LoadFailed` | 빈 · 로딩 · 오류 |
 | 32 | `features/common/NeedsReply.tsx` | `NeedsReply` | 칩 · 배지 |
 
-이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 작은 돌림 표시다.
+이 밖에 `features/common/chip.ts`(`StatusChip` 재수출과 기존 화면용 기하 한 줄 `CHIP_CLASS`)와 `design/brand/ComettoLoader.tsx` · `ComettoMini.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 작은 돌림 표시다.
 
 ## 판마다 들어온 부품과 값
 
@@ -485,10 +486,10 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | `PrimaryButton` · `OutlineButton` · `QuietButton` · `DangerButton` | `design/atoms.tsx` | 단추 |
 | `MonthCalendar` | `design/MonthCalendar.tsx` | 날짜 · 시각 |
 | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` | `design/atoms.tsx` | 빈 · 로딩 · 오류 |
-| `OortLoader` | `design/brand/OortLoader.tsx` | 로더 |
+| `ComettoLoader` · `ComettoPull` · `ComettoMini` | `design/brand/ComettoLoader.tsx` · `ComettoPull.tsx` · `ComettoMini.tsx` | 로더 |
 | `Screen` | `design/atoms.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
 | `GlassSurface` | `design/glass.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
-| `usePullRefresh` · `withPullScroll` (+ `PULL_*` 치수) | `design/refresh.tsx · pullRefresh.ts` | 아래 「하는 일 표에 들지 않는 것」 |
+| `usePullRefresh` · `withPullScroll` · `usePullFoot` (+ `PULL_*` 치수) | `design/refresh.tsx · pullFoot.tsx · pullRefresh.ts` | 아래 「하는 일 표에 들지 않는 것」 |
 | `ThemeControl` · `ThemePickerPage` · `ThemePickerModal` · `ThemePreview` | `design/ThemeControl.tsx · ThemePickerPage.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
 | `AppBackground` | `design/background/AppBackground.tsx` | 아래 「하는 일 표에 들지 않는 것」 |
 | `GroupSection` · `GroupRow` | `design/atoms.tsx` | 옛 부품 — 쓰는 곳 없음(`ThemeControl`은 제 안에 같은 이름을 따로 정의) |

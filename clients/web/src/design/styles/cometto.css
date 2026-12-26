@@ -308,3 +308,378 @@
     display: none;
   }
 }
+
+/* =============================================================================
+ * 기다리는 코메토 (#8097, 확정 시안 logo-motion B 「굴러와요」).
+ *
+ * 큰 것(`ComettoLoader`)의 움직임은 브라우저의 애니메이션이 맡는다. 여기 있는 것은 자리와 **멈춘 첫 장면**이다: 자리는 모두 상자 한 변에 견준
+ * 비율이고, 값은 코어의 `features/waiting/roller` 와 같다(ComettoLoader.test 가 견준다). 움직이는 속성은 transform 과 opacity 뿐이다.
+ * ============================================================================= */
+
+.cometto-sprite {
+  display: block;
+}
+
+.cometto-sprite-hop,
+.cometto-loader-body {
+  position: absolute;
+  inset: 0;
+}
+
+/* 보이는 한 칸. 그림은 칸의 네 배 폭이고 창 뒤에서 밀린다. */
+.cometto-sprite-pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.cometto-sprite-pane:not([data-shown="true"]) {
+  visibility: hidden;
+}
+
+/* 굴리기는 서 있는 그림이라 앉은 그림의 자리에 맞춘다(COMETTO_ROLL_AT). */
+.cometto-sprite-pane[data-move="roll"] {
+  transform: translate(-10%, -3.5%);
+}
+
+.cometto-sprite-sheet,
+.cometto-stand {
+  display: block;
+  max-inline-size: none;
+  inline-size: 400%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cometto-sprite-sheet {
+  --rows: 3;
+  block-size: calc(var(--rows) * 100%);
+  translate: calc(var(--column, 0) * -25%) calc(var(--row, 0) * -100% / var(--rows));
+}
+
+.cometto-sprite-sheet[data-rows="2"] {
+  --rows: 2;
+}
+
+.cometto-sprite-sheet[data-rows="4"] {
+  --rows: 4;
+}
+
+/* 멈춘 한 칸의 자리(움직임 줄이기). 도는 그림에는 없다. */
+.cometto-sprite-sheet[data-column="1"] {
+  --column: 1;
+}
+
+.cometto-sprite-sheet[data-column="2"] {
+  --column: 2;
+}
+
+.cometto-sprite-sheet[data-column="3"] {
+  --column: 3;
+}
+
+.cometto-sprite-sheet[data-row="1"] {
+  --row: 1;
+}
+
+.cometto-sprite-sheet[data-row="2"] {
+  --row: 2;
+}
+
+.cometto-sprite-sheet[data-row="3"] {
+  --row: 3;
+}
+
+.cometto-stand {
+  inline-size: 200%;
+  block-size: 100%;
+}
+
+.cometto-stand[data-asleep="true"] {
+  transform: translateX(-50%);
+}
+
+.cometto-loader {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.cometto-loader:not([data-shown="true"]) {
+  visibility: hidden;
+}
+
+.cometto-loader[data-shown="true"],
+.cometto-wait-stand-in,
+.cometto-wait-words > p {
+  animation: cometto-appear 0.14s linear;
+}
+
+.cometto-wait[data-act]:not([data-act="leave"]) .cometto-loader {
+  pointer-events: auto;
+}
+
+/* 별: 지름 28.2%, 가운데가 (6.1%, 78.5%). */
+.cometto-ball {
+  position: absolute;
+  left: -8%;
+  top: 64.4%;
+  inline-size: 28.2%;
+  block-size: 28.2%;
+  max-inline-size: none;
+}
+
+.cometto-ball:not([data-on="true"]) {
+  visibility: hidden;
+}
+
+/* 바닥의 점선. 토막마다 상자 폭의 띠이고, 토막은 띠의 가운데에 있다. */
+.cometto-floor {
+  position: absolute;
+  inset: auto 0 1px;
+  block-size: 3px;
+}
+
+.cometto-floor:not([data-on="true"]) {
+  visibility: hidden;
+}
+
+.cometto-loader[data-act="off"] .cometto-floor {
+  opacity: 0.6;
+}
+
+.cometto-loader[data-act="leave"] .cometto-floor {
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+
+.cometto-dash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.cometto-dash::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  inline-size: 18px;
+  block-size: 3px;
+  margin-inline-start: -9px;
+  border-radius: 2px;
+  background: var(--ink-muted);
+}
+
+.cometto-dash[data-short="true"]::before {
+  transform: scaleX(0.55);
+}
+
+.cometto-dash[data-order="1"] {
+  opacity: 0.8;
+  transform: translateX(-26.25%);
+}
+
+.cometto-dash[data-order="2"] {
+  opacity: 0.8;
+}
+
+.cometto-dash[data-order="3"] {
+  opacity: 0.8;
+  transform: translateX(26.25%);
+}
+
+/* 일하는 코메토의 자리 (#8097). 그림은 줄에서 넘쳐 서고 줄의 높이는 그대로다: 칸 안의 그림은 위아래 7%를 비우고 선다. */
+.cometto-spot {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.cometto-spot[data-on]:is([data-cometto-spot="talk"], [data-cometto-spot="ask"]) {
+  inline-size: var(--spacing-cometto-line);
+}
+
+.cometto-spot[data-cometto-spot="talk"]:has(> .cometto-spot-face > *) {
+  margin-inline-end: var(--spacing-2);
+}
+
+.cometto-spot[data-on][data-cometto-spot="card"] {
+  inline-size: var(--spacing-cometto-card);
+  block-size: var(--spacing-cometto-card);
+}
+
+.cometto-spot-face {
+  display: grid;
+}
+
+.cometto-spot-face[data-away] {
+  visibility: hidden;
+}
+
+.cometto-at-work {
+  --cometto-side: var(--spacing-cometto-line);
+
+  position: absolute;
+  inset-block-start: calc(50% - var(--cometto-side) / 2);
+  inset-inline-start: calc(50% - var(--cometto-side) / 2);
+  inline-size: var(--cometto-side);
+  block-size: var(--cometto-side);
+  pointer-events: none;
+}
+
+/* 코메토 곁의 줄 단추는 그 몸까지 덮는다: 그림을 눌러도 줄을 누른 것이다. 글의 자리는 그대로다. */
+.cometto-line-open {
+  --cometto-reach: calc(var(--spacing-cometto-line) + var(--spacing-2));
+
+  margin-inline-start: calc(-1 * var(--cometto-reach));
+  padding-inline-start: var(--cometto-reach);
+}
+
+/* 발이 줄의 아래 끝에 선다: 입력창 카드의 테두리를 밟지 않는다. */
+.cometto-at-work[data-cometto-at-work="talk"] {
+  margin-block-start: -3px;
+}
+
+/* 내 말풍선 아래의 줄(24)이 대화의 마지막이면 바로 아래가 목록의 끝이다. 발이 잘리지 않게 조금 더 올라선다. */
+.cometto-under-bubble .cometto-at-work {
+  margin-block-start: -9px;
+}
+
+.cometto-at-work[data-cometto-at-work="list"] {
+  --cometto-side: var(--spacing-cometto-row);
+}
+
+.cometto-at-work[data-cometto-at-work="card"] {
+  --cometto-side: var(--spacing-cometto-card);
+}
+
+/* 말은 그림의 자리를 밀지 않는다: 코메토는 말이 서기 전에도 뒤에도 화면 한가운데다. */
+.cometto-wait-words {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  inline-size: max-content;
+  max-inline-size: 270px;
+  margin-block-start: 20px;
+  transform: translateX(-50%);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* 준비되면 0.14초 뒤부터 옅어져 0.3초에 사라진다(코어의 LEAVE.body). 앱은 그 아래에 이미 서 있다. */
+.cometto-wait[data-act="leave"] {
+  animation: cometto-leave 0.3s linear forwards;
+}
+
+@keyframes cometto-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cometto-leave {
+  0%,
+  46.67% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ── 줄 안의 한 색 얼굴(ComettoMini). 1.25초에 한 번 오간다(코어의 SWAY). ── */
+
+.cometto-mini {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.cometto-mini-lift,
+.cometto-mini-body {
+  position: absolute;
+  inset: 0;
+}
+
+.cometto-mini-body {
+  transform-origin: 47.5% 89.17%;
+}
+
+/* 방울이 앉는 자리는 두건에서 비워 둔다: 흔들리는 방울이 닿지 않는다. */
+.cometto-mini-face {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  fill: currentColor;
+  mask-image: radial-gradient(ellipse 11.46% 11.46% at 88.89% 16.67%, transparent 97%, var(--ink) 100%);
+}
+
+.cometto-mini-ball {
+  position: absolute;
+  left: 80.96%;
+  top: 8.75%;
+  inline-size: 15.83%;
+  block-size: 15.83%;
+  border-radius: 50%;
+  background: var(--signal);
+}
+
+.cometto-mini[data-motion="full"] .cometto-mini-body {
+  animation: cometto-sway 1.25s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.cometto-mini[data-motion="full"] .cometto-mini-lift {
+  animation: cometto-lift 1.25s infinite;
+}
+
+/* 방울은 반 박자(0.18초) 늦는다. */
+.cometto-mini[data-motion="full"] .cometto-mini-ball {
+  animation: cometto-lag 1.25s cubic-bezier(0.37, 0, 0.63, 1) 0.18s infinite backwards;
+}
+
+@keyframes cometto-sway {
+  0%,
+  100% {
+    transform: rotate(-13deg);
+  }
+  50% {
+    transform: rotate(13deg);
+  }
+}
+
+@keyframes cometto-lift {
+  0%,
+  50%,
+  100% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1);
+  }
+  25%,
+  75% {
+    transform: translateY(-5%);
+    animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0);
+  }
+}
+
+@keyframes cometto-lag {
+  0%,
+  100% {
+    transform: translateX(13.16%);
+  }
+  50% {
+    transform: translateX(-13.16%);
+  }
+}
+
+/* 움직임 줄이기: 구르지도 기울지도 않고, 멈춘 그림이 옅어졌다 돌아온다. 옮겨 다니는 것이 없다. */
+.cometto-mini[data-motion="reduced"],
+.cometto-loader[data-motion="reduced"] .cometto-loader-body {
+  animation: cometto-sigh 1.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+@keyframes cometto-sigh {
+  50% {
+    opacity: 0.5;
+  }
+}

@@ -37,6 +37,8 @@ import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {WorkLiveSync} from '../features/workItems/WorkLiveSync';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
+import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
+import {useLaunchSeat} from '../boot/launch';
 import {EdgeSwipeBack, useLayerTrack} from '../nav/EdgeSwipeBack';
 import {ShareSheetTouchShield} from '../lib/ShareSheetTouchShield';
 import {
@@ -611,6 +613,11 @@ export function Shell({
     nav.channelPreview !== null ||
     nav.teamMemoryGrants;
   coveredRef.current = covered;
+  // 앱을 켠 코메토가 뛰어들 자리(#8097): 부르기 칸의 얼굴이 코메토이고, 줄의 칸이 다 정해졌고, 아무것도 덮지 않았을 때만이다. 「시키기」 층이 뛰어나오는 자리와 같다.
+  const summonSlots = barSlots(work, summon !== null);
+  const summonAt = summonCenter(screen.width, screen.height, summonSlots);
+  const cometto = summon !== null && summon !== 'pending' && isDefaultIdentity(summon.agent);
+  useLaunchSeat(cometto && work !== 'pending' && !covered && asking === null ? summonAt : null);
   // 설정 위에 다른 층이 얹히면(알림 입구 등) 설정은 더 이상 VoiceOver 의 모달 경계가 아니다.
   const settingsOnTop =
     nav.settings &&
@@ -824,7 +831,7 @@ export function Shell({
       {/* 메뉴는 크롬 바로 뒤, 층들 앞에 그린다: 탭바 위에 떠야 하고, 층이 열리는
           순간(행을 고른 순간)에는 이미 닫혀 있다. */}
       {create === 'menu' && !covered ? (
-        <PlusMenu items={plusItems} slots={barSlots(work, summon !== null).length} onClose={closeCreate} />
+        <PlusMenu items={plusItems} slots={summonSlots.length} onClose={closeCreate} />
       ) : null}
 
       {/* 「설정」 — 홈 머리의 내 얼굴이 여는 전체 화면(#4457). 층 중 가장 아래라 다른 층보다 먼저
@@ -1272,7 +1279,7 @@ export function Shell({
           key={quickAsk.book.scope}
           quickAsk={quickAsk}
           door={asking.agent}
-          from={summonCenter(screen.width, screen.height, barSlots(work, summon !== null))}
+          from={summonAt}
           onOpenConversation={onOpenConversation}
           onClose={closeAsk}
         />

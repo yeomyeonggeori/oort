@@ -2,6 +2,7 @@ import {
   agentSubscriptionPairs,
   applyAgentEvent,
   candidatesFrom,
+  isTerminalProgressFrame,
   parseSubscriptionKey,
   pruneTracks,
   signalKey,
@@ -14,6 +15,7 @@ import type {AgentProgressEvent} from '@momo/core/lib/realtimeEvents';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {
   knownRunIds,
+  nudgeRunProgress,
   resetRunProgress,
   runProgressSignals,
   startRunProgress,
@@ -190,6 +192,8 @@ export function AgentWorkingRail(): null {
       // ADR-0155 — `applyAgentEvent` 가 끝난 run 을 트랙에서 지우기 전에 적는다.
       // 그 기록이 없으면 「run 은 끝났는데 stream 은 열림」을 영영 알 수 없다.
       observeAgentProgress(event);
+      // 서버가 진행을 적는 일은 서버의 답이 끝을 말한다(ADR-0200 D1). 끝난 것을 본 순간 한 번 당겨 읽는다: 답이 선 뒤에도 30초까지 「하고 있어요」가 남지 않게(#8097).
+      if (isTerminalProgressFrame(event)) nudgeRunProgress(pair.channelId);
       const next = applyAgentEvent(tracksRef.current, event, pair, nowMs);
       // 트랙이 그대로여도 위의 무효화는 이미 일어났고, 그래야 한다. 끝난 런은
       // `applyAgentEvent` 가 트랙에서 **지우고** 같은 맵을 돌려줄 수 있는데,

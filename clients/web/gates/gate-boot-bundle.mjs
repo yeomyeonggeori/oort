@@ -53,6 +53,8 @@ const LAZY_MARKERS = [
   ["팀 보관함(이모티콘)", "team-expressions"],
   ["프로젝트 화면", "projects-route"],
   ["에이전트 연결 창", "hosted-agent-wizard"],
+  // 0.3초를 넘겨 기다릴 때 받는다(#8097). 재생기가 실리면 그림의 주소도 함께 실린다.
+  ["코메토의 그림 재생기", "data-cometto-sprite"],
   ["QR 그리기", "data-qr-modules"],
   ["초대 카드 미리보기", "invite-card-preview"],
 ];

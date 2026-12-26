@@ -9,7 +9,7 @@ import {StyleSheet, View} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {OortLoader} from '../src/design/brand/OortLoader';
+import {ComettoMini} from '../src/design/brand/ComettoMini';
 import {FixedScheme} from '../src/design/theme';
 import {
   ConnectionProvider,
@@ -31,7 +31,7 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
 // =============================================================================
 // #6027 오프라인 전송 흐름 종단간 시험:
-//   - 대화 머리(`ConversationHeader`): 오프라인 동안 회전하는 오르트 로더 + 「연결 중…」 (절대 배치, 흐름 밖)
+//   - 대화 머리(`ConversationHeader`): 오프라인 동안 좌우로 구르는 한 색 코메토 + 「연결 중…」 (절대 배치, 흐름 밖)
 //   - 입력창(`Composer`): 안내 문장 없음, 보내기 단추 열림, 첨부(+) 단추만 오프라인 잠금 유지
 //   - 보내기 줄(`useTimeline` → `sendLine` → `sendQueueRunner`): 비행기 모드 대기 → 복귀 자동 1회 전송,
 //     5분 한도 후 「전송 실패 · 다시 보내기 · 지우기」, 「다시 보내기」 연타에도 1회 전송
@@ -226,10 +226,10 @@ describe('#6027 폰 오프라인 보내기 · 머리 연결 표시 · 안내 문
     // 비행기 모드 진입
     await setOnline(false);
 
-    // 머리: 기존 「오프라인이에요」 대신 회전하는 오르트 로더 + 「연결 중…」
+    // 머리: 기존 「오프라인이에요」 대신 좌우로 구르는 한 색 코메토 + 「연결 중…」
     const banner = screen.getByTestId('connection-banner');
     expect(banner).toHaveTextContent('연결 중…');
-    expect(within(banner).UNSAFE_getByType(OortLoader).props.still).toBe(false);
+    expect(within(banner).UNSAFE_getByType(ComettoMini).props.still).toBe(false);
     // 입력창 위 안내 문장 없음
     expect(screen.queryByTestId('composer-offline')).toBeNull();
 

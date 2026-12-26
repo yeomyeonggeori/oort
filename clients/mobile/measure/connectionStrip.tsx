@@ -67,7 +67,7 @@ const REALTIME = {
   reconnect: async () => {},
 };
 
-/** 대화 화면 띠 하나를 코어 모델로 지은 것(`oortLoader` 표면 같은, 공급자 없는 표면이 쓴다). */
+/** 대화 화면 띠 하나를 코어 모델로 지은 것(`comettoWait` 표면 같은, 공급자 없는 표면이 쓴다). */
 export function bandFor(kind: 'connecting' | 'realtimeDown'): ConnectionPresentation | null {
   const t0 = 1_700_000_000_000;
   let state = initialConnectionState(t0, true);

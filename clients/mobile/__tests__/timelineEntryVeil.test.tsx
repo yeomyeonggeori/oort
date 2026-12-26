@@ -118,7 +118,7 @@ describe('진입 베일 (#5403)', () => {
     // 첫 프레임: 오프셋 0 의 목록(대화의 맨 위)을 사람이 보면 안 된다.
     expect(listOpacity()).toBe(0);
     expect(cover()).toBeTruthy();
-    expect(cover()).toHaveTextContent('대화를 불러오는 중이에요.', {exact: false});
+    expect(cover()!.props.accessibilityLabel).toBe('대화를 불러오는 중이에요.');
 
     await landAtBottom();
     for (let waited = 0; waited < 2000 && pills.current?.settled !== true; waited += 20) {

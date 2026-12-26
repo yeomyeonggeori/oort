@@ -130,6 +130,13 @@ export const CONNECTION_KEYS = {
   bootUnreachable: "connection.boot.unreachable",
   /** 저장된 로그인이 있는 채 다른 서버로 바꿔 앞 서버의 로그인을 끝냈다(#5816). `{host}` = 앞 서버. */
   bootServerSwitchedSignedOut: "connection.boot.serverSwitchedSignedOut",
+  // 기다리는 화면(로더 아래의 한 줄, #8097). 제목은 `offlineTitle` · `recovered` 를 함께 쓴다. 받아 둔 것이 없는 자리라 카드의 `offlineDetail`은 맞지 않는다.
+  waitSlow: "connection.wait.slow",
+  waitOfflineDetail: "connection.wait.offlineDetail",
+  /** 기기는 붙어 있는데 서버가 답하지 않는다(폰을 켤 때). 제목은 `serverUnreachableTitle` 을 함께 쓴다. */
+  waitUnreachableDetail: "connection.wait.unreachableDetail",
+  /** 화면을 읽어 주는 기능에만 닿는다: 눈에는 별을 굴리는 코메토가 보인다. */
+  waitSignIn: "connection.wait.signIn",
   // 전송 계층 (`lib/http.ts` `NetworkError`)
   /** 값 `seconds`(초)를 받는다. */
   httpTimeout: "connection.http.timeout",

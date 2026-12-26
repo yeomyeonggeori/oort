@@ -204,6 +204,7 @@
   "timeline.agentRail.sheetClose": "일하는 에이전트 닫기",
   "timeline.agentRail.openRecord": "{name} 작업 기록 열기",
   "timeline.agentRail.openActivity": "활동 보기",
+  "timeline.agentRail.cometto": "{name}{josa, select, final {이} other {가}} 하고 있어요: {what}",
   "timeline.memberPanel.headingWorking": "일하는 에이전트",
   "timeline.memberPanel.headingAgents": "에이전트",
   "timeline.memberPanel.headingOtherAgents": "그 밖의 에이전트",

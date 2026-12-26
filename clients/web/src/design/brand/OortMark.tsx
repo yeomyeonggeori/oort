@@ -57,7 +57,6 @@ export function OortMark({
   className,
   title,
   optical = "small",
-  ringOnly = false,
   satelliteClassName,
 }: {
   className?: string;
@@ -65,11 +64,6 @@ export function OortMark({
   title?: string;
   /** 그려질 크기. 32px 이하는 small(기본), 그보다 큰 자리는 display. */
   optical?: keyof typeof GEOMETRY;
-  /**
-   * 링만 그린다. 오르트 로더(#3961)가 위성을 따로 움직이므로, 같은 path를 쓰되
-   * 위성은 로더 쪽 원이 맡는다. 마크 자리에서는 쓰지 않는다.
-   */
-  ringOnly?: boolean;
   /** 위성만 다른 색으로 둘 때(로그인 전 화면의 로고, #8155). 앱 아이콘 · 탭 자산과 같은 색 짝이고, 형태는 그대로다. */
   satelliteClassName?: string;
 }) {
@@ -85,7 +79,7 @@ export function OortMark({
       aria-hidden={title ? undefined : "true"}
     >
       <path d={geometry.ring} />
-      {!ringOnly && <path d={geometry.satellite} className={satelliteClassName} />}
+      <path d={geometry.satellite} className={satelliteClassName} />
     </svg>
   );
 }

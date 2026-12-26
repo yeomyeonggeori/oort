@@ -1,7 +1,7 @@
 import {SAFE_MESSAGE} from '@momo/core/i18n/service';
 import React, {createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {OortLoader} from '../design/brand/OortLoader';
+import {useLaunchHold} from '../boot/launch';
 import {font, line, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {createMobileLocaleController, type MobileLocaleController, type MobileLocaleSnapshot} from './controller';
@@ -42,6 +42,8 @@ export function MobileLocaleProvider({children, createController = createInstall
     });
     return () => { disposed = true; active?.dispose(); };
   }, [createController, attempt]);
+  // 켜는 코메토가 이어서 선다(#8097). 실패하면 놓는다: 그 말과 다시 시도가 보여야 한다.
+  useLaunchHold(controller === null && code === null);
   if (controller) return <ReadyLocale controller={controller}>{children}</ReadyLocale>;
   return (
     <View style={styles.boot} testID="locale-boot">
@@ -53,7 +55,7 @@ export function MobileLocaleProvider({children, createController = createInstall
           </Pressable>
           <Text selectable style={styles.code} testID="locale-boot-code">{code}</Text>
         </View>
-      ) : <OortLoader testID="locale-boot-loading" />}
+      ) : null}
     </View>
   );
 }

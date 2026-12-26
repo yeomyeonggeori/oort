@@ -19,6 +19,8 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Sentence} from '../../design/atoms';
+import type {ComettoAct} from '../../design/brand/ComettoSprite';
+import type {ComettoMove} from '../../design/brand/comettoMotion';
 import {FeedChip, FeedChipRow} from '../../design/feedRowParts';
 import {useReduceTransparency} from '../../design/glass';
 import {CONV_ICONS, HOME_ICONS, MENU_ICONS} from '../../design/icons';
@@ -65,8 +67,6 @@ import {askPlace, botAt} from './askGeometry';
 import {askSay} from './askSay';
 import {AskTalk, usePace, type AskTalkHandle} from './AskTalk';
 import {AskWho, REST_WHY} from './AskWho';
-import type {ComettoAct} from './ComettoSprite';
-import type {ComettoMove} from './comettoMotion';
 import {useAskPast} from './useAskPast';
 import {useAskSeen, type AskTurns} from './useAskTurns';
 import type {QuickAsk} from './useQuickAsk';
