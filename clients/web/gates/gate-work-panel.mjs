@@ -190,11 +190,13 @@ const MIN_COMPOSER_WIDTH = 240;
  *   PANE_INSET     본문 판 인셋 8: 오른쪽은 늘, 접히면 왼쪽도(`app-shell`의 `> main` 여백).
  *   COMPOSER_BOX   본문 판 안에서 컴포저 입력 상자가 아닌 폭 60 = 폼 좌우 24×2 + 카드 안쪽 6×2 (유리 카드에는 테두리가 없다, #8126)
  *                  (`composer-dock`·`composer-card`, 넓은 창 계층).
+ *   COMPOSER_LANE  넓은 판에서 컴포저 입력 상자의 가장 넓은 폭 676 = 대화 칸 720(`--talk-lane`) − 좌우 16×2 − 카드 안쪽 6×2 (ADR-0189 증보 8).
  */
 const SIDEBAR_FULL = 324;
 const SIDEBAR_RAIL = 56;
 const PANE_INSET = 8;
 const COMPOSER_BOX = 60;
+const COMPOSER_LANE = 676;
 
 /**
  * 「작업 세션」 pane 의 두 측정값 (#1418).
@@ -1501,11 +1503,12 @@ async function exerciseThreadPaneNarrow(browser, width) {
  *
  * 모든 칸에서 채널 컴포저가 바닥 240 위이고, 스레드가 열린 칸은 답글 컴포저도 바닥 위다. 문서는 가로로 스크롤하지 않는다
  * (MOMO-610). 거기에 「수리가 닿지 않은 곳은 그대로」를 **값으로** 잰다:
- *   - 접힘은 모든 폭에서 레일 56 · 컴포저 = 창 − 56 − 8×2 − 60 (수리가 접힘을 만지지 않았다).
+ *   - 접힘은 모든 폭에서 레일 56 · 컴포저 = 창 − 56 − 8×2 − 60, 넓어도 대화 칸의 676까지 (수리가 접힘을 만지지 않았다).
  *   - 펼침 632 이상(720 이상 포함)은 사이드바 324 · 컴포저 = 창 − 324 − 8 − 60 (양보가 시작하기 전).
  *   - 펼침 632 미만은 사이드바가 펼쳐 선 채로(레일 + 목록 열) 줄어든다. 목록 열이 `--spacing-pane-sm`(192) 아래로
  *     내려가면 양보가 아니라 파괴이므로 그 바닥을 함께 잰다.
- *   - 스레드는 900 아래에서 채널을 덮을 뿐 좁히지 않고, 900 이상에서는 옆에서 320을 가져간다(이 이슈 이전과 같다).
+ *   - 스레드는 900 아래에서 채널을 덮을 뿐 좁히지 않고, 900 이상에서는 옆에서 320을 가져간다(이 이슈 이전과 같다). 판이 대화 칸보다
+ *     넓으면 양옆의 빈자리부터 준다.
  * 칸마다 실패를 모아 한 번에 던진다: 붉으면 어느 폭·상태가 빠졌는지가 한 줄에 나온다.
  */
 const NARROW_SHELL_WIDTHS = [600, 631, 632, 650, 719, 720, 1024];
@@ -1605,16 +1608,19 @@ async function exerciseNarrowShellComposerFloor(browser) {
         );
       }
 
-      // 2. 수리가 닿지 않은 곳은 그대로 — 값으로.
+      // 2. 수리가 닿지 않은 곳은 그대로 — 값으로. `room`은 판이 내주는 폭이고, 컴포저는 그 안에서 대화 칸의 폭까지만 넓어진다.
+      const room =
+        sidebar === "collapsed"
+          ? width - SIDEBAR_RAIL - 2 * PANE_INSET - COMPOSER_BOX
+          : width - SIDEBAR_FULL - PANE_INSET - COMPOSER_BOX;
+      const want = Math.min(room, COMPOSER_LANE);
       if (sidebar === "collapsed") {
-        const want = width - SIDEBAR_RAIL - 2 * PANE_INSET - COMPOSER_BOX;
         if (closed.sidebarWidth !== SIDEBAR_RAIL || closed.composerWidth !== want) {
           fail(
             `folded: want rail ${SIDEBAR_RAIL}px and composer ${want}px, got ${closed.sidebarWidth}px and ${closed.composerWidth}px`
           );
         }
       } else if (width >= 632) {
-        const want = width - SIDEBAR_FULL - PANE_INSET - COMPOSER_BOX;
         if (closed.sidebarWidth !== SIDEBAR_FULL || closed.composerWidth !== want) {
           fail(
             `unchanged above 632px: want sidebar ${SIDEBAR_FULL}px and composer ${want}px, got ${closed.sidebarWidth}px and ${closed.composerWidth}px`
@@ -1631,7 +1637,7 @@ async function exerciseNarrowShellComposerFloor(browser) {
 
       // 3. 스레드는 900 아래에서 채널을 덮을 뿐 좁히지 않고, 위에서는 옆에서 320을 가져간다.
       const wantOpen =
-        width < 900 ? closed.composerWidth : closed.composerWidth - PANE_MEASURE;
+        width < 900 ? closed.composerWidth : Math.min(room - PANE_MEASURE, COMPOSER_LANE);
       if (open.composerWidth !== wantOpen) {
         fail(
           `a thread must ${width < 900 ? "cover without narrowing" : `take ${PANE_MEASURE}px`}: want the channel composer at ${wantOpen}px, got ${open.composerWidth}px`

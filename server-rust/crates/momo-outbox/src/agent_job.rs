@@ -173,7 +173,8 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use sqlx::{PgConnection, PgPool};
+use sqlx::postgres::PgRow;
+use sqlx::{PgConnection, PgExecutor, PgPool, Row};
 use uuid::Uuid;
 
 /// `outbox.last_error` a human stop writes onto the jobs it retires
@@ -335,35 +336,41 @@ pub struct ClaimedAgentJob {
     pub taken_over: bool,
 }
 
-/// Claim up to `batch_size` runnable worker `agent_job` rows — at most one per
-/// agent — flip them to `processing`, and mint a `lease_seconds` lease on each,
-/// in one statement.
-///
-/// "Runnable" is `pending` **or** a `processing` row whose lease has expired
-/// (a crashed claimer's turn, taken over rather than lost). It is asked twice: once
-/// to choose, and once more of the row as it stands when it is locked — another claim
-/// may have taken it and committed in between, and `SKIP LOCKED` only skips a row that
-/// is locked *now*.
-///
-/// Returned in `id` order (oldest first), which is also mention order.
-pub async fn claim_agent_job_batch(
-    pool: &PgPool,
-    batch_size: i64,
-    lease_seconds: i64,
-) -> Result<Vec<ClaimedAgentJob>, sqlx::Error> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(
-        i64,
-        Uuid,
-        i32,
-        String,
-        String,
-        Option<Uuid>,
-        Uuid,
-        DateTime<Utc>,
-        DateTime<Utc>,
-        bool,
-    )> = sqlx::query_as(&format!(
+/// A claimed job, and who asked for it.
+#[derive(Debug, Clone)]
+pub struct AskedJob {
+    pub job: ClaimedAgentJob,
+    /// The member whose turns this one counts among (`ASKED_BY`): a person, or the agent that called another. It
+    /// orders the line and decides nothing else — no permission is read from it, and it is written nowhere.
+    pub asked_by: Option<String>,
+}
+
+/// Who asked for `o` (ADR-0245 CQ1-6): its author, or — for a step of a long piece of work, whose job names nobody on
+/// purpose — whoever wrote the message that started its run. As text in lower case, which is how it is compared:
+/// producers write ids in either case, and one that is no id at all must not stop the claims of everybody else.
+const ASKED_BY: &str = "COALESCE( \
+       NULLIF(lower(o.payload->>'author_member_id'), ''), \
+       (SELECT asked.author_member_id::text \
+          FROM agent_run r \
+          JOIN message asked ON asked.workspace_id = r.workspace_id AND asked.id = r.trigger_message_id \
+         WHERE r.workspace_id = o.workspace_id \
+           AND r.id = CASE WHEN o.payload->>'run_id' \
+                                ~ '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$' \
+                           THEN (o.payload->>'run_id')::uuid END))";
+
+/// The claim. `spared` is [`claim_agent_job_sparing`]'s part of it; without that it is the statement it always was.
+fn claim_sql(spared: bool) -> String {
+    let (asked_by, asker, not_theirs, returned) = if spared {
+        (
+            ", asker.asked_by",
+            format!(" CROSS JOIN LATERAL (SELECT {ASKED_BY} AS asked_by) asker"),
+            " AND (asker.asked_by IS NULL OR asker.asked_by <> ALL($4))",
+            ", c.asked_by",
+        )
+    } else {
+        ("", String::new(), "", "")
+    };
+    format!(
         "WITH eligible AS ( \
              SELECT o.id, \
                     requester.last_started_at AS requester_last_started_at, \
@@ -381,12 +388,12 @@ pub async fn claim_agent_job_batch(
                          AND {RUNS_NOW} \
                     ) \
          ), candidate AS ( \
-             SELECT o.id, o.status = 'processing' AS taken_over \
+             SELECT o.id, o.status = 'processing' AS taken_over{asked_by} \
                FROM outbox o \
-               JOIN eligible e ON e.id = o.id AND e.rank_in_partition = 1 \
+               JOIN eligible e ON e.id = o.id AND e.rank_in_partition = 1{asker} \
               WHERE o.available_at <= now() \
                 AND (o.status = 'pending' \
-                     OR (o.status = 'processing' AND o.lease_expires_at <= now())) \
+                     OR (o.status = 'processing' AND o.lease_expires_at <= now())){not_theirs} \
               ORDER BY e.requester_last_started_at ASC NULLS FIRST, o.id ASC \
               FOR UPDATE OF o SKIP LOCKED \
               LIMIT $1 \
@@ -401,42 +408,75 @@ pub async fn claim_agent_job_batch(
           WHERE o.id = c.id \
          RETURNING o.id, o.workspace_id, o.attempts, o.method, \
                    o.payload::text, o.partition_key, o.lease_owner, \
-                   o.lease_expires_at, o.created_at, c.taken_over",
-    ))
-    .bind(batch_size)
-    .bind(WORKER_JOB_METHODS.map(str::to_string).to_vec())
-    .bind(lease_seconds as f64)
-    .fetch_all(pool)
-    .await?;
+                   o.lease_expires_at, o.created_at, c.taken_over{returned}"
+    )
+}
 
-    Ok(rows
-        .into_iter()
-        .map(
-            |(
-                id,
-                workspace_id,
-                attempts,
-                method,
-                payload,
-                partition_key,
-                lease_id,
-                lease_expires_at,
-                created_at,
-                taken_over,
-            )| ClaimedAgentJob {
-                id,
-                workspace_id,
-                attempts,
-                method,
-                payload,
-                partition_key,
-                lease_id,
-                lease_expires_at,
-                created_at,
-                taken_over,
-            },
-        )
-        .collect())
+fn claimed_job(row: &PgRow) -> Result<ClaimedAgentJob, sqlx::Error> {
+    Ok(ClaimedAgentJob {
+        id: row.try_get(0)?,
+        workspace_id: row.try_get(1)?,
+        attempts: row.try_get(2)?,
+        method: row.try_get(3)?,
+        payload: row.try_get(4)?,
+        partition_key: row.try_get(5)?,
+        lease_id: row.try_get(6)?,
+        lease_expires_at: row.try_get(7)?,
+        created_at: row.try_get(8)?,
+        taken_over: row.try_get(9)?,
+    })
+}
+
+/// Claim up to `batch_size` runnable worker `agent_job` rows — at most one per
+/// agent — flip them to `processing`, and mint a `lease_seconds` lease on each,
+/// in one statement.
+///
+/// "Runnable" is `pending` **or** a `processing` row whose lease has expired
+/// (a crashed claimer's turn, taken over rather than lost). It is asked twice: once
+/// to choose, and once more of the row as it stands when it is locked — another claim
+/// may have taken it and committed in between, and `SKIP LOCKED` only skips a row that
+/// is locked *now*.
+///
+/// Returned in `id` order (oldest first), which is also mention order.
+pub async fn claim_agent_job_batch(
+    pool: &PgPool,
+    batch_size: i64,
+    lease_seconds: i64,
+) -> Result<Vec<ClaimedAgentJob>, sqlx::Error> {
+    sqlx::query(&claim_sql(false))
+        .bind(batch_size)
+        .bind(WORKER_JOB_METHODS.map(str::to_string).to_vec())
+        .bind(lease_seconds as f64)
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(claimed_job)
+        .collect()
+}
+
+/// [`claim_agent_job_batch`] for a worker with several seats: one job, and none of a member in `full` — those who
+/// have as many turns with this worker as one of them may have (ADR-0245 CQ1-6). Their own next job keeps its
+/// place: an agent whose line it heads starts nothing until then, so nobody is overtaken there and the count of
+/// [`turns_ahead_for_runs_in_tx`] stays true.
+pub async fn claim_agent_job_sparing(
+    db: impl PgExecutor<'_>,
+    lease_seconds: i64,
+    full: &[String],
+) -> Result<Option<AskedJob>, sqlx::Error> {
+    let row = sqlx::query(&claim_sql(true))
+        .bind(1i64)
+        .bind(WORKER_JOB_METHODS.map(str::to_string).to_vec())
+        .bind(lease_seconds as f64)
+        .bind(full)
+        .fetch_optional(db)
+        .await?;
+    row.map(|row| {
+        Ok(AskedJob {
+            job: claimed_job(&row)?,
+            asked_by: row.try_get(10)?,
+        })
+    })
+    .transpose()
 }
 
 /// How a claimed job ends.
@@ -678,7 +718,7 @@ pub async fn finish_only_is_left(
 /// has it locked is writing its end, or asking the same. A job that is closed or handed back is not lost; it
 /// is over.
 pub async fn renew_claimed_jobs(
-    pool: &PgPool,
+    db: impl PgExecutor<'_>,
     held: &[(i64, Uuid)],
     lease_seconds: i64,
 ) -> Result<Vec<i64>, sqlx::Error> {
@@ -711,7 +751,7 @@ pub async fn renew_claimed_jobs(
     .bind(jobs)
     .bind(leases)
     .bind(lease_seconds.max(1) as f64)
-    .fetch_all(pool)
+    .fetch_all(db)
     .await
 }
 

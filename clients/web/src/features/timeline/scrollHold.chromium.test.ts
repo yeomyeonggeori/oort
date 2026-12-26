@@ -117,7 +117,7 @@ function installLab() {
       hold = null;
       lab.token = 0;
       const virtual = kind !== "plain";
-      rowAttribute = virtual ? "data-index" : "data-row";
+      rowAttribute = virtual ? "data-item-index" : "data-row";
       const host = document.getElementById("host") as HTMLElement;
       host.replaceChildren();
       box = document.createElement("div");
@@ -224,6 +224,11 @@ function installLab() {
             box.dispatchEvent(new Event("scroll"));
           }
           else if (name === "prepend") lab.token += 1;
+          // 목록이 새 줄을 그리기 전에 알린다(`Timeline.tsx` 의 레이아웃 효과). `amount` 번 줄부터가 붙은 뒤에도 같은 글이다.
+          else if (name === "prepended") {
+            lab.token += 1;
+            hold?.prepended((key) => Number(key.slice(1)) >= amount);
+          }
           else if (name === "append") {
             const row = document.createElement("div");
             row.className = "row";
@@ -373,10 +378,36 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     // 위로 올리고 150ms 가 지난 뒤: 다시 지킨다.
     const upLater = await scene({ kind: "virtual", hold: true, startTop: 500, steps: ["scroll:-30", "wait:220", "growAbove:120"] });
     expect(Math.abs(upLater.moved - 30)).toBeLessThanOrEqual(1);
-    // 앞에 붙었다(`firstItemIndex` 가 바뀜): 그 높이는 목록이 스스로 메운다 — 손대지 않는다.
+    // 알림 없이 번호(`firstItemIndex`)만 바뀌었으면 목록의 몫이다 — 손대지 않는다.
     const prepended = await scene({ kind: "virtual", hold: true, startTop: 500, steps: ["prepend:1+growAbove:120"] });
     expect(prepended.moved).toBe(120);
   });
+
+  it.skipIf(!chromiumAvailable)("가상 목록 규칙: 옛 쪽이 앞에 붙는다고 알리면, 목록이 멎을 때까지 보던 줄은 사람이 옮긴 만큼만 움직인다 (#5641)", async () => {
+    const attach = (steps: string[], options: { startTop?: number | "bottom"; inFrame?: boolean; entering?: boolean } = {}) =>
+      scene({ kind: "virtual", hold: true, startTop: 500, ...options, steps });
+    const still = await attach(["prepended:3+growAbove:120"]);
+    expect(Math.abs(still.moved)).toBeLessThanOrEqual(1);
+    // 목록은 몇 프레임에 걸쳐 스스로 스크롤을 옮긴다(rAF). 크기가 그대로인 프레임도 되돌린다.
+    const listMoves = await attach(["prepended:3", "scroll:100", "growAbove:120+scroll:240"], { inFrame: true });
+    expect(Math.abs(listMoves.moved)).toBeLessThanOrEqual(1);
+    // 사람이 위로 올리는 중이다: 평소에는 목록의 몫이지만(위 시험, 150), 이 동안은 올린 30px 만 남는다.
+    const climbing = await attach(["prepended:3+scroll:-30", "growAbove:120+scroll:-30", "wheel:-30"]);
+    expect(Math.abs(climbing.moved - 90)).toBeLessThanOrEqual(1);
+    // 멎고 나면 여느 때로 돌아온다.
+    const after = await attach(["prepended:3", "wait:400", "scroll:-30+growAbove:120"]);
+    expect(after.moved).toBe(150);
+    // 붙은 뒤에도 같은 글을 고른다: 맨 위(1번 줄)가 구분선이면 그 줄이 자라도 그 아래 글이 기준이다.
+    const divider = await attach(["prepended:2+growAbove:120"], { startTop: 50 });
+    expect(Math.abs(divider.moved)).toBeLessThanOrEqual(1);
+    // 바닥 · 진입 중 · 방금 다른 글로 보낸 목록은 잡지 않는다.
+    expect((await attach(["prepended:3+growAbove:120"], { startTop: "bottom" })).gap).toBeLessThanOrEqual(1);
+    expect((await attach(["prepended:3+growAbove:120"], { entering: true })).moved).toBe(120);
+    expect((await attach(["expectScripted:1+prepended:3+growAbove:120"])).moved).toBe(120);
+    // 붙는 동안 「최신 메시지로 이동」을 누르면 놓는다.
+    const jumped = await attach(["prepended:3", "expectScripted:bottom+scrollToEnd:1"]);
+    expect(jumped.gap).toBeLessThanOrEqual(1);
+  }, 20_000);
 
   it.skipIf(!chromiumAvailable)("가상 목록 규칙: 휠 직후에 스크립트가 옮긴 스크롤(「최신 메시지로 이동」)은 손대지 않는다 — `expectScripted` 가 없으면 사람의 스크롤로 오해해 붙든다(#5649 검수 H1)", async () => {
     // 휠 30px 뒤 곧바로 스크립트가 30px 옮기며 위 밖 줄이 120px 자란다(같은 프레임). 알렸으면 목록의 몫: 손대지 않는다(보던 줄 −30 −30 +120 = +60).

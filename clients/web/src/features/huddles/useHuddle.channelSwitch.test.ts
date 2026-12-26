@@ -395,4 +395,25 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     expect(readHeaderHuddleHint(workspaceId)).toBe("available");
     expect(button(host, "start")).not.toBeNull();
   });
+
+  it("허들이 없다고 들은 서버는 못 읽은 동안에도 없는 것이다: 끊긴 채 다른 채널로 가도 단추가 서지 않는다 (#8126)", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    });
+    fetchActiveHuddle.mockRejectedValueOnce(new ApiError(503, "x"));
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => render(host, channelA));
+    await settle();
+    fetchActiveHuddle.mockRejectedValue(new TypeError("x"));
+    await act(async () => render(host, channelB));
+    await settle();
+    expect(fetchActiveHuddle).toHaveBeenCalledTimes(2);
+    expect(host.querySelector("button")).toBeNull();
+    expect(readHeaderHuddleHint(workspaceId)).toBe("unconfigured");
+  });
 });

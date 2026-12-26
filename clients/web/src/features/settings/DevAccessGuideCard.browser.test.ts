@@ -110,7 +110,9 @@ async function assertNoOverflowOrClippedControls(page: Page, viewportWidth: numb
     for (const el of controls) {
       const style = getComputedStyle(el);
       if (style.display === "none" || style.visibility === "hidden") continue;
-      const rect = el.getBoundingClientRect();
+      // 고르는 칸은 접지 않고 제 줄 안에서 민다(#8126). 창 밖으로 나가면 안 되는 것은 칸이 아니라 그 줄이다.
+      const strip = el.closest<HTMLElement>('[role="tablist"]');
+      const rect = (strip !== null && getComputedStyle(strip).overflowX === "auto" ? strip : el).getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
       if (rect.left < -1 || rect.right > vw + 1) {
         clipped.push({

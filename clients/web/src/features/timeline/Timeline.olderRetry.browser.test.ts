@@ -18,6 +18,8 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
  *
  * 셈은 시험대의 가짜 서버가 받은 `before=` 요청이다(화면이 아니라 망에 나간 것). 엔진이 없으면 경고를 남기고 건너뛴다(다른 브라우저
  * 시험과 같은 규약) — 건너뛴 칸은 통과가 아니다.
+ *
+ * 옛 쪽이 앞에 붙는 동안 보던 글이 제자리인지도(#5641) 같은 시험대의 말풍선 꼴로 잰다(아래 둘째 묶음).
  */
 
 const require_ = createRequire(import.meta.url);
@@ -28,7 +30,7 @@ const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 const HARNESS = join(HERE, "timelineOlder.harness.tsx");
 
 type EngineName = "chromium" | "webkit";
-type ChannelName = "general" | "long" | "short" | "replies";
+type ChannelName = "general" | "long" | "short" | "replies" | "turns" | "mixed";
 type OlderRequest = { at: number; channel: ChannelName; before: number; outcome: "ok" | "failed" | "pending" };
 
 function engineMissing(name: EngineName): string | null {
@@ -146,11 +148,13 @@ async function openHarness(
   engine: EngineName,
   viewport: { width: number; height: number },
   start: ChannelName,
-  batchEntry = false
+  batchEntry = false,
+  bubbles = false,
+  userAgent?: string
 ): Promise<{ page: Page; close: () => Promise<void>; errors: string[] }> {
   const browser = browsers.get(engine);
   if (!browser || !assets) throw new Error(`${engine} not launched`);
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: "ko-KR" });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: "ko-KR", userAgent });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
@@ -182,6 +186,7 @@ ${assets.css}
   });
   window.__timelineOlderStart = ${JSON.stringify(start)};
   window.__timelineOlderBatchEntry = ${JSON.stringify(batchEntry)};
+  window.__timelineOlderBubbles = ${JSON.stringify(bubbles)};
 })();
 </script>
 <script>${assets.js}</script>
@@ -533,4 +538,165 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     },
     60_000
   );
+});
+
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+
+type HoldFrame = { foot: number; hand: number; height: number };
+
+/** 맨 위에 온전히 보이는 글과 그 모양(위 여백 · 이름 줄). `seq` 를 주면 그 글. */
+const bubbleAt = (page: Page, name: ChannelName, seq?: number) =>
+  page.evaluate(
+    ({ selector, name, seq }) => {
+      const scroller = document.querySelector(selector) as HTMLElement;
+      const edge = scroller.getBoundingClientRect().top;
+      const rows = [...scroller.querySelectorAll<HTMLElement>("[data-testid='timeline-message']")];
+      const row = rows.find((el) => (seq === undefined ? el.getBoundingClientRect().top >= edge : el.dataset.seq === String(seq)));
+      return {
+        seq: Number(row?.dataset.seq),
+        said: row?.textContent?.includes(`${name} ${row.dataset.seq}`) ?? false,
+        pad: row ? getComputedStyle(row).paddingTop : null,
+        name: row?.querySelector("[data-testid='bubble-name']") != null,
+      };
+    },
+    { selector: SCROLLER, name, seq }
+  );
+
+/**
+ * `frames` 프레임 동안 그 글이 든 줄의 아래 끝을 **그리기 직전**에 적는다(새 ResizeObserver 는 관찰자 목록의 맨 끝이라 가상 목록과 `scrollHold` 가 바로잡은
+ * 뒤에 돈다). `step` 이 있으면 그 사이 사람이 프레임마다 그만큼 위로 굴린다: 진짜 휠처럼 프레임과 프레임 사이에 온다.
+ */
+const watchFoot = (page: Page, seq: number, frames: number, step = 0): Promise<HoldFrame[]> =>
+  page.evaluate(
+    async ({ selector, seq, frames, step }) => {
+      const scroller = document.querySelector(selector) as HTMLElement;
+      const painted: HoldFrame[] = [];
+      let hand = 0;
+      for (let i = 0; i < frames; i += 1) {
+        await new Promise<void>((done) => {
+          requestAnimationFrame(() => {
+            const last = new ResizeObserver(() => {
+              last.disconnect();
+              const row = scroller.querySelector(`[data-testid='timeline-message'][data-seq="${seq}"]`)?.closest("[data-item-index]");
+              painted.push({ foot: row?.getBoundingClientRect().bottom ?? Number.NaN, hand, height: scroller.scrollHeight });
+              done();
+            });
+            last.observe(scroller);
+          });
+        });
+        await new Promise((done) => setTimeout(done, 0));
+        if (step > 0 && i < frames - 30) {
+          scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -step }));
+          scroller.scrollTop -= step;
+          hand += step;
+        }
+      }
+      return painted;
+    },
+    { selector: SCROLLER, seq, frames, step }
+  );
+
+/** 옛 쪽이 붙은 프레임(목록 높이가 한 번에 자란 곳). 없으면 -1. */
+const attachedAt = (painted: HoldFrame[]) => painted.findIndex((frame, i) => i > 0 && frame.height - painted[i - 1].height > 500);
+/** 그 글이 목록에 있던 프레임. */
+const shown = (painted: HoldFrame[]) => painted.filter((frame) => !Number.isNaN(frame.foot));
+/** 손이 옮긴 만큼을 뺀, 처음 자리에서 가장 멀리 벗어난 거리(px). */
+const strayed = (painted: HoldFrame[]) => Math.max(...shown(painted).map((frame) => Math.abs(frame.foot - painted[0].foot - frame.hand)));
+
+/**
+ * 올리는 동안에 쓰는 같은 거리. 옛 쪽이 붙는 때(앞뒤 여섯 프레임)는 한 프레임도 봐주지 않고, 그 밖에서는 **두 프레임을 이어** 벗어난 것만 센다: 처음 그리는
+ * 줄은 어림한 높이로 섰다가 다음 프레임에 잰 높이로 바로잡힌다. 빠른 기계에서는 한 프레임 안의 일이라 보이지 않고, CPU 를 8배 늦추거나 CI 가 느리면
+ * 한 프레임(28px) 보였다가 돌아온다(#8126 정리 90). 그것은 붙는 일과 무관하고 이 시험이 지키는 것이 아니다.
+ */
+const strayedWhileClimbing = (painted: HoldFrame[], attached: number) => {
+  const off = painted.map((frame) => (Number.isNaN(frame.foot) ? 0 : Math.abs(frame.foot - painted[0].foot - frame.hand)));
+  return Math.max(...off.map((far, i) => (Math.abs(i - attached) <= 6 || i === off.length - 1 ? far : Math.min(far, off[i + 1]))));
+};
+
+describe.skipIf(ENGINES.length === 0)("옛 쪽이 앞에 붙는 동안 보던 글 (#5641)", () => {
+  // 맨 위에 있던 글은 앞에 글이 생기면 모양이 바뀐다. 사람이 바뀌면 위 여백이 서고(0 → 16), 같은 사람이면 이어지는 말풍선이 되어 이름 줄이 사라진다(위 여백 2).
+  // 수리 전에는 그만큼(16 · 18px) 한 프레임 밀렸다가 돌아오고, WebKit 은 화면 아래 줄의 몫까지 섞여 어긋난 채 남기도 했다.
+  // 긴 글이 섞이면(`mixed`) 폰 폭에서 목록이 한 프레임 그 글을 빼고 그린다. 그 사이 붙들던 글을 놓쳐 쪽마다 16px 올라간 채 남았다.
+  const scenes = [
+    { name: "turns", before: { pad: "0px", name: true }, after: { pad: "16px", name: true }, gone: 0, widths: [1280, 390] },
+    { name: "long", before: { pad: "0px", name: true }, after: { pad: "2px", name: false }, gone: 0, widths: [1280, 390] },
+    { name: "mixed", before: { pad: "0px", name: true }, after: { pad: "16px", name: true }, gone: 3, widths: [390] },
+  ] as const;
+  const holdCells = cells.flatMap((cell) =>
+    scenes.filter((scene) => scene.widths.some((width) => width === cell.viewport.width)).map((scene) => ({ ...cell, scene, talk: scene.name }))
+  );
+
+  it.each(holdCells)("맨 위에서 기다리면 어느 프레임에도 제자리다 — $talk · $engine $viewport.width", async (cell) => {
+    const { name, before, after, gone } = cell.scene;
+    const { page, close, errors } = await openHarness(cell.engine, cell.viewport, name, false, true);
+    try {
+      await settleBottom(page, 10);
+      await page.evaluate(() => window.__timelineOlder.setDelays({ older: 500 }));
+      // 두 쪽을 이어 불러온다: 어긋남이 쌓이지 않는다.
+      for (let round = 1; round <= 2; round += 1) {
+        await setTop(page, 0);
+        await wait(page, 200);
+        const top = await bubbleAt(page, name);
+        expect(top, `${label(cell)} ${round}쪽 전`).toEqual({ seq: 301 - 50 * round, said: true, ...before });
+        const painted = await watchFoot(page, top.seq, 90);
+        expect(attachedAt(painted), `${label(cell)} ${round}쪽이 재는 동안 붙었다 ${JSON.stringify(await requests(page))}`).toBeGreaterThan(0);
+        expect(await bubbleAt(page, name, top.seq), `${label(cell)} ${round}쪽 뒤`).toEqual({ seq: top.seq, said: true, ...after });
+        expect(strayed(painted), `${label(cell)} ${round}쪽: 보던 글이 벗어난 거리`).toBeLessThanOrEqual(1);
+        expect(painted.length - shown(painted).length, `${label(cell)} ${round}쪽: 보던 글이 목록에 없던 프레임`).toBeLessThanOrEqual(gone);
+      }
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 40_000);
+
+  /** 사람이 프레임마다 4px 씩 올리는 중에 옛 쪽이 붙는다. 마지막 30프레임은 손을 뗀 뒤다. */
+  const climbWhileAttaching = async (page: Page, name: ChannelName, at: string): Promise<HoldFrame[]> => {
+    await settleBottom(page, 10);
+    await page.evaluate(() => window.__timelineOlder.setDelays({ older: 900 }));
+    // 옛 쪽을 부를 때까지 올라간다. 그때는 맨 위까지의 줄이 모두 그려져 있다.
+    for (let i = 0; i < 60 && (await requests(page)).length === 0; i += 1) {
+      await page.evaluate((selector) => {
+        (document.querySelector(selector) as HTMLElement).scrollTop -= 150;
+      }, SCROLLER);
+      await wait(page, 40);
+    }
+    await setTop(page, 500);
+    await wait(page, 200);
+    const top = await bubbleAt(page, name);
+    const painted = await watchFoot(page, top.seq, 130, 4);
+    const attached = attachedAt(painted);
+    // 붙기 앞의 프레임이 하나는 있어야 견준다. 느린 기계에서는 부른 뒤 몇 프레임 만에 붙는다(CPU 8배에서 다섯째).
+    expect(attached, `${at} 올리는 중에 붙었다`).toBeGreaterThan(0);
+    expect(attached, `${at} 올리는 중에 붙었다`).toBeLessThan(90);
+    return painted;
+  };
+
+  it.each(cells.filter((cell) => cell.viewport.width === 1280))("위로 올리는 중에 붙어도 손이 옮긴 만큼만 움직인다 — $engine $viewport.width", async (cell) => {
+    const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "turns", false, true);
+    try {
+      const painted = await climbWhileAttaching(page, "turns", label(cell));
+      expect(strayedWhileClimbing(painted, attachedAt(painted)), `${label(cell)} 손과 어긋난 거리`).toBeLessThanOrEqual(2);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 30_000);
+
+  // 아이폰의 목록은 메울 높이를 여백에 모아 두었다가 손이 멎은 뒤 한꺼번에 스크롤로 옮긴다. 그것을 사람의 스크롤로 세면 같은 거리를 또 옮겨 보던 글이 사라졌다.
+  // 거기서는 붙들지 않으므로(`settlesLater`) 맨 위 글의 여백 · 이름 줄이 바뀐 만큼은 남는다.
+  it.skipIf(!ENGINES.includes("webkit"))("아이폰: 위로 올리는 중에 붙어도 손을 뗀 뒤 보던 글이 뛰지 않는다 — webkit 390", async () => {
+    const { page, close, errors } = await openHarness("webkit", { width: 390, height: 844 }, "mixed", false, true, IPHONE);
+    try {
+      const painted = await climbWhileAttaching(page, "mixed", "아이폰");
+      const last = painted[painted.length - 1];
+      const rested = painted.filter((frame) => frame.hand === last.hand);
+      expect(rested.length, "손을 뗀 뒤의 프레임").toBeGreaterThan(20);
+      expect(Math.max(...rested.map((frame) => Math.abs(frame.foot - rested[0].foot))), "손을 뗀 뒤 보던 글이 움직인 거리").toBeLessThanOrEqual(2);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 30_000);
 });

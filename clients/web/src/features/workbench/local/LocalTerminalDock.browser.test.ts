@@ -149,7 +149,7 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
       const cut = async (name: string) => {
         const page = await open(engine, `?folder=${name}`);
         const result = await page.evaluate(() => {
-          const label = document.querySelector<HTMLElement>("[role=tab] .dock-folder")!;
+          const label = document.querySelector<HTMLElement>("[role=tab] .dock-tab-name")!;
           const head = document.querySelector("[data-testid=local-terminal-head]")!.getBoundingClientRect();
           const last = document.querySelector("[data-testid=local-terminal-dock-close]")!.getBoundingClientRect();
           return { text: label.textContent, cut: label.scrollWidth > label.clientWidth, spill: last.right > head.right };

@@ -45,6 +45,9 @@
 //! `pg_notify('outbox', kind)` AFTER INSERT) with a poll ticker as the fallback,
 //! so a missed NOTIFY costs latency, never delivery.
 //!
+//! One turn runs at a time, whatever agent it is of. With `WORKER_TURN_SEATS` above
+//! one, that many run side by side (ADR-0245 CQ1, `seats`).
+//!
 //! ## Scope guards this crate keeps
 //!
 //! * **No SQL of its own.** The claim/settle statements are `momo-outbox`'s, the
@@ -107,6 +110,8 @@ mod finish_only;
 /// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
 mod cometto;
 pub mod github_gate;
+/// ADR-0245 CQ6-7 (#8097) — how many turns are with our own Hermes at once.
+mod hermes_door;
 /// #4820 C2b 2부 — the hosted expression door: a photo turn of the co-hosted Hermes is answered without streaming and its one answer becomes a card.
 mod hosted_door;
 /// ADR-0245 CQ2 (#8097) — a transaction that writes a turn's result ends the turn's job.
@@ -125,6 +130,9 @@ mod probe_keys;
 pub mod provider;
 pub mod read_floor;
 pub mod responses;
+/// ADR-0245 CQ1 · CQ4 · CQ5 (#8097) — several turns side by side.
+mod seats;
+pub use seats::tell_panics_by_their_place;
 /// #4820 C2a — the photo address the co-hosted Hermes' picture tool reads: the worker's half (mint + the one line).
 /// #4934 — and the worker's own read of a requester's attachment through the api's private address.
 pub mod self_media;
@@ -193,6 +201,7 @@ use momo_settings::{
     ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink, VaultError,
     MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
+use momo_workspace_actions::team_ai_hermes::HermesDeclarations;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -210,7 +219,7 @@ use provider::{
     ProviderError, ProviderToolCall, ProviderWire,
 };
 use spend::{turn_report, SpendBook, Spent};
-use tool_exec::ToolContext;
+use tool_exec::{CallOf, ToolContext};
 
 /// What the producer transaction decided about one tool call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -699,6 +708,8 @@ pub struct AgentWorker {
     private_tools: Arc<private_tools::PrivateToolRegistry>,
     /// ADR-0245 CQ2-9 — what the turns in flight have spent and no ledger row says yet.
     spend: SpendBook,
+    /// ADR-0245 CQ6-7 — the turns that are with our own Hermes.
+    hermes_door: Arc<hermes_door::HermesDoor>,
 }
 
 /// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
@@ -722,6 +733,8 @@ struct PreparedTurn {
     answer_root_id: Option<Uuid>,
     started_address: momo_agent::AgentRunAddress,
     input_taint: momo_agent::signal::RunInputTaint,
+    /// A turn of our own Hermes has a place with it until it has asked its last question.
+    hermes_place: Option<hermes_door::Place>,
 }
 
 #[derive(Clone, Copy)]
@@ -771,6 +784,7 @@ struct AssembledTurn {
     stats_base: TurnStatsBase,
     request: provider::ChatRequest,
     refreshed_this_turn: bool,
+    hermes_place: Option<hermes_door::Place>,
 }
 
 struct CompletedTurn {
@@ -859,6 +873,12 @@ impl AgentWorker {
         config: WorkerConfig,
     ) -> AgentWorker {
         let config_memory = config.memory.clone();
+        let provider = if config.seats() > 1 {
+            Arc::new(seats::NotedProvider(provider))
+        } else {
+            provider
+        };
+        let hermes_door = Arc::new(hermes_door::HermesDoor::new(config.hermes_calls_max));
         let private_tools = private_tools::PrivateToolRegistry::builtins(&pool, &config_memory);
         let attachment_client = config
             .api_internal_origin
@@ -891,6 +911,7 @@ impl AgentWorker {
             scripted_clock: None,
             private_tools: Arc::new(private_tools),
             spend: SpendBook::default(),
+            hermes_door,
         }
     }
 
@@ -1074,6 +1095,17 @@ impl AgentWorker {
     /// conformance suite can start a sweep "as after a restart" and tell two workers apart.
     pub fn summary_state(&self) -> &summary::SummaryState {
         &self.summary
+    }
+
+    /// Panic with the link's lock in hand, as a turn does that dies there (ADR-0245 CQ-A 8). For the suites only.
+    #[cfg(feature = "test-support")]
+    pub fn die_holding_the_link(&self) -> ! {
+        let _held = self
+            .link_cache
+            .entry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        panic!("a turn died here, on purpose");
     }
 
     /// The consolidation loop's process-local memo (tests start "a fresh process" with it).
@@ -1476,6 +1508,17 @@ impl AgentWorker {
                 .await;
         }
 
+        // ADR-0245 CQ6-7 (#8097) — this turn asks our own Hermes: its agent is pinned to the operator's link. It takes a place
+        // there before anything else is taken for it — its person's turn of the login that Hermes works with is next —
+        // and before the run is marked as started. So one that finds none has nothing to undo.
+        let mut hermes_place = None;
+        if matches!(pin, PinOutcome::Applied(_, _, PinKind::OperatorEnv)) {
+            hermes_place = self.hermes_door.enter(job.lease_id);
+            if hermes_place.is_none() {
+                return self.wait_for_hermes(&job, &payload, run_id).await;
+            }
+        }
+
         // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
         // acquisition right before executing a team subscription turn.
         use momo_agent::team_subscription::{
@@ -1750,6 +1793,18 @@ impl AgentWorker {
                     "shared_runner_model_not_allowed",
                 )
                 .await;
+        }
+
+        // ADR-0245 CQ6-7 (#8097) — and so does the turn of an agent that is pinned to nothing and has no other model to go
+        // to than the operator's link, while the operator says that a Hermes of ours is behind it.
+        if hermes_place.is_none()
+            && transport.endpoint.source == ProviderSource::Environment.as_str()
+            && self.config.hermes != HermesDeclarations::default()
+        {
+            hermes_place = self.hermes_door.enter(job.lease_id);
+            if hermes_place.is_none() {
+                return self.wait_for_hermes(&job, &payload, run_id).await;
+            }
         }
 
         // queued → running (or failed → running when re-claimed for a retry attempt
@@ -2122,8 +2177,45 @@ impl AgentWorker {
             answer_root_id,
             started_address,
             input_taint,
+            hermes_place,
         }));
         Settlement::Skipped
+    }
+
+    /// There is no place with our own Hermes (ADR-0245 CQ6-7). The job stands in line again for a few seconds, and that
+    /// is not an attempt.
+    ///
+    /// The run of a turn that starts from the beginning reads `queued` again, had it begun before: nobody is at work on
+    /// it. The next step of a longer piece of work leaves the run `running`. That work is under way, and into a `queued`
+    /// one a person's next message would be put (`momo_agent::thread_wake`), which no step reads.
+    async fn wait_for_hermes(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+    ) -> Settlement {
+        let begins = payload.team_ai_task_step.is_none();
+        let claim = job.clone();
+        let workspace_id = job.workspace_id;
+        let back = with_job_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if begins {
+                    momo_agent::run::put_run_back_in_line_in_tx(conn, workspace_id, run_id).await?;
+                }
+                let delay = hermes_door::come_back_in(claim.lease_id);
+                give_back_in_tx(conn, &claim, delay, hermes_door::BUSY, false, None).await
+            })
+        })
+        .await;
+        match back {
+            Ok(()) => Settlement::Requeued,
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            // It comes back by itself, once its lease has run out.
+            Err(JobTxError::Db(error)) => {
+                tracing::error!(outbox_id = job.id, error = %error, "requeue failed");
+                Settlement::Requeued
+            }
+        }
     }
 
     async fn assemble_prepared_turn(
@@ -2149,6 +2241,7 @@ impl AgentWorker {
             answer_root_id,
             started_address,
             input_taint,
+            hermes_place,
         } = turn;
         let locked_channel_id = started_address.channel_id;
         let locked_agent_member_id = started_address.agent_member_id;
@@ -2193,7 +2286,8 @@ impl AgentWorker {
             }
             match self.execute_approved_tool(&job, &payload, run_id).await {
                 Ok(note) => resumed_tool_note = Some(note),
-                Err(error) => {
+                Err(JobTxError::NotMine) => return self.job_was_lost(&job, run_id),
+                Err(JobTxError::Db(error)) => {
                     return self
                         .settle_retryable(
                             &job,
@@ -2457,6 +2551,7 @@ impl AgentWorker {
             stats_base,
             request,
             refreshed_this_turn,
+            hermes_place,
         }));
         Settlement::Skipped
     }
@@ -2487,6 +2582,8 @@ impl AgentWorker {
             stats_base,
             mut request,
             mut refreshed_this_turn,
+            // kept until this function is over: the model is not asked again after it
+            hermes_place: _hermes_place,
         } = turn;
         let build_run_stats =
             |memory_tool_call_count: usize| stats_base.build(memory_tool_call_count);
@@ -2672,6 +2769,9 @@ impl AgentWorker {
             }
 
             let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
+            if door_turn.is_some() {
+                seats::may_have_drawn();
+            }
             let prompt_chars: usize = request
                 .messages
                 .iter()
@@ -2958,14 +3058,15 @@ impl AgentWorker {
                         success_props(&payload, run_id),
                         read_floor_snapshot,
                         self.config.channel_access_layer_enabled,
-                    );
-                    pump = Some(tokio::spawn(partial::run_partial_pump(
+                    )
+                    .held_by(&job);
+                    pump = Some(partial::Pump::start(
                         self.pool.clone(),
                         started_address,
                         deltas,
                         partial::PARTIAL_WINDOW,
                         answer,
-                    )));
+                    ));
                     let attempt = self
                         .provider
                         .complete_streaming(&transport.endpoint, &request, &delta_sink)
@@ -3010,7 +3111,7 @@ impl AgentWorker {
                                     Err(_) => {
                                         drop(sink);
                                         if let Some(pump) = pump {
-                                            let _ = pump.await;
+                                            pump.finish().await;
                                         }
                                         return self
                                             .close_timed_out_run(
@@ -3037,7 +3138,7 @@ impl AgentWorker {
                 // is what tells the pump the stream is over and to flush its tail.
                 drop(sink);
                 let pumped = match pump {
-                    Some(pump) => pump.await.unwrap_or_default(),
+                    Some(pump) => pump.finish().await,
                     None => Default::default(),
                 };
                 if pumped.frames > 0 || pumped.slices > 0 {
@@ -3955,11 +4056,12 @@ impl AgentWorker {
                         .config
                         .claude_subscription_agents_enabled,
                 };
-                match tool_exec::write_result_with_cap(
+                match tool_exec::record_refusal(
                     &self.pool,
                     &context,
                     result,
                     self.config.tool_result_max_chars,
+                    job,
                 )
                 .await
                 {
@@ -3974,7 +4076,8 @@ impl AgentWorker {
                         )
                         .await
                     }
-                    Err(error) => {
+                    Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+                    Err(JobTxError::Db(error)) => {
                         self.settle_retryable(
                             job,
                             &format!("tool refusal record failed: {error}"),
@@ -4010,6 +4113,7 @@ impl AgentWorker {
                     &context,
                     &tool_call,
                     self.config.tool_result_max_chars,
+                    Some(CallOf::Turn(job.clone())),
                 )
                 .await
                 {
@@ -4024,7 +4128,8 @@ impl AgentWorker {
                         )
                         .await
                     }
-                    Err(error) => {
+                    Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+                    Err(JobTxError::Db(error)) => {
                         self.settle_retryable(
                             job,
                             &format!("tool execution failed: {error}"),
@@ -4561,13 +4666,14 @@ impl AgentWorker {
         .await
     }
 
-    /// Run the tool a human approved, and return its output for the model.
+    /// Run the tool a human approved, and return its output for the model. At a later attempt of the same job it has
+    /// run already, and what it returned then is the output (ADR-0245 CQ6-1).
     async fn execute_approved_tool(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-    ) -> Result<String, DbError> {
+    ) -> Result<String, JobTxError> {
         let Some(approved) = payload.approved_tool_call.as_ref() else {
             return Ok("Tool result: the approved call was missing from the job.".to_string());
         };
@@ -4609,6 +4715,7 @@ impl AgentWorker {
             &context,
             &call,
             self.config.tool_result_max_chars,
+            Some(CallOf::Approved(job.clone())),
         )
         .await?;
         tracing::info!(
@@ -5089,6 +5196,7 @@ impl AgentWorker {
                                 outcome: close_outcome,
                                 provisional: false,
                                 over_rest: false,
+                                refuse_closed: false,
                             },
                             EditedFrameRefs::OmitForNonAppRole,
                         )
@@ -8432,10 +8540,34 @@ impl AgentWorker {
     /// The two loops share this process (one `momo_worker` credential, one guarded HTTP
     /// client, one provider-link cache) but never wait on each other: a summary sweep can
     /// spend minutes in model calls and must not delay an agent's reply.
-    pub async fn run(&self, shutdown: impl Future<Output = ()>) {
+    ///
+    /// With one seat the turns run in here, one after another. With several, each is a task that shares this worker
+    /// (ADR-0245 CQ1) — which is what the `Arc` is for.
+    pub async fn run(self: &Arc<Self>, shutdown: impl Future<Output = ()>) {
         let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+        let seats = self.config.seats();
+        if seats < self.config.turn_seats {
+            tracing::warn!(
+                asked = self.config.turn_seats,
+                "OORT_LIVE_KEY_FAILOVER_ENABLED is on, and a key it holds takes one turn at a time: \
+                 WORKER_TURN_SEATS is read as 1"
+            );
+        }
+        let needed = config::connections_for(seats);
+        if seats > 1 && self.config.max_connections < needed {
+            tracing::warn!(
+                seats,
+                connections = self.config.max_connections,
+                needed,
+                "WORKER_DB_MAX_CONNECTIONS is too small for WORKER_TURN_SEATS: turns will wait for each other"
+            );
+        }
         let jobs = async {
-            self.run_jobs(shutdown).await;
+            if seats > 1 {
+                self.run_seats(seats, shutdown).await;
+            } else {
+                self.run_jobs(shutdown).await;
+            }
             let _ = stop_tx.send(true);
         };
         self.embed.warm();

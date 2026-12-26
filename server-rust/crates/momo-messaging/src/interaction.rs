@@ -205,6 +205,10 @@ pub enum InteractionRefused {
     /// arbitrate between a marked ending and a `streaming: true` beside it.
     #[error("stream outcome may only accompany the final slice")]
     StreamOutcomeNotFinal,
+    /// ADR-0245 CQ-A 23 (#8097) — a slice for an answer that has ended, from a writer that asked to be told
+    /// ([`StreamEdit::refuse_closed`]). The message route does not ask, so nobody hears this over the wire.
+    #[error("the streamed answer has already ended")]
+    StreamClosed,
     /// ADR-0229 R22 (#6666): the message lives in an archived public or private channel. Judged
     /// after [`lock_and_authorize`] (so a non-member keeps [`InteractionRefused::NotAMember`]),
     /// for edits, streamed slices and both reaction verbs.
@@ -860,6 +864,11 @@ pub struct StreamEdit {
     /// It matters for a line the server wrote ([`crate::server_mark`]): its `run_id` is believed, and these words are
     /// not that run's. An adapter's own streamed line has no such mark and grows over REST as it always did.
     pub over_rest: bool,
+    /// ADR-0245 CQ-A 23 (#8097) — write only into an answer that is still to be ended
+    /// ([`InteractionRefused::StreamClosed`] otherwise). The worker says `true` for the slices of a growing answer: one
+    /// that was on its way while the answer was ended does not open it again. Everybody else says `false` and may, as
+    /// ever — the message route because an adapter may go on in a message it has closed.
+    pub refuse_closed: bool,
 }
 
 /// What [`stream_message_body_in_tx`] did.
@@ -1187,6 +1196,10 @@ pub async fn stream_message_body_in_tx(
     // Read under the lock taken above, so the compare-and-set below cannot
     // interleave with a concurrent slice of the same message.
     let stored_props = message_props_in_tx(&mut *conn, message_id).await?;
+    // Before the revision is looked at: "this number is spent" would tell the writer to come back with the next one.
+    if edit.refuse_closed && !stream_awaits_its_end(&stored_props) {
+        return Ok(Err(InteractionRefused::StreamClosed));
+    }
     let stored_rev = stored_stream_rev(&stored_props);
     // Whether THIS write is the one that ends the stream's answer: decided here, under
     // the same lock, from the state it is about to end.
@@ -2127,6 +2140,7 @@ mod tests {
                 outcome,
                 provisional,
                 over_rest: false,
+                refuse_closed: false,
             };
 
         for (name, state, ends) in [

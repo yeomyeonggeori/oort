@@ -154,6 +154,7 @@ import { DockPanes, type DockPaneChrome } from "./DockPanes";
 import { DockPill } from "./DockPill";
 import { DockSessionMenu, DockTabs, SessionIcon, ShareMark, type DockTab, type DockTabAction } from "./DockTabs";
 import { NEW_SESSION_KEY, drawnMark, reportedWord, stateWord, waitWord } from "./dockWords";
+import { holdNames, shownName, startFolderName, type HeldNames } from "./sessionNames";
 import { terminalSchemeAttribute, useTerminalTheme } from "./terminalTheme";
 import { IconButton, type IconButtonProps } from "@/design/ui/icon-button";
 import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
@@ -324,6 +325,7 @@ export function LocalTerminalDock({
   /** 머리의 목록이 펼쳐져 있다: 캐럿은 그 목록의 것이다. */
   const menuOpenRef = useRef(false);
   menuOpenRef.current = jumpOpen || newOpen;
+  const namesRef = useRef<HeldNames>(new Map());
   const { theme: terminalTheme } = useTerminalTheme();
   const [harnesses, setHarnesses] = useState<LocalHarnessProbe[]>([]);
   const formatMessage = useFormatMessage();
@@ -1015,13 +1017,26 @@ export function LocalTerminalDock({
     );
   }, [attention, sessionMap, layout, active]);
 
-  /** 사람이 보는 세션의 이름: 작업 이름(OSC 제목), 없으면 프로그램 이름. */
-  const sessionName = (view: LocalSessionView | undefined): string =>
-    view?.title || (view?.program.kind === "harness" ? programName(view) : formatMessage("desktop.terminal.shell"));
+  /** 이름을 시작한 폴더에서 얻는 세션: 제목을 보내지 않은 셸. 폴더를 따로 또 적지 않는다. */
+  const namedByFolder = (view: LocalSessionView | undefined): boolean => !view?.title && view?.program.kind !== "harness";
+  namesRef.current = holdNames(
+    ids.filter((id) => agentOf(id) === null).map((id) => {
+      const view = sessionMap.get(id);
+      if (view && !namedByFolder(view)) return [id, paneName(view)] as const;
+      return [id, startFolderName(view?.cwd ?? null) ?? formatMessage("desktop.terminal.shell")] as const;
+    }),
+    namesRef.current
+  );
+  /** 사람이 보는 세션의 이름(`sessionNames`). */
+  const nameOf = (id: PaneId): string => {
+    const held = namesRef.current.get(id);
+    return held ? shownName(held) : formatMessage("desktop.terminal.shell");
+  };
   /** 상태가 그 프로그램의 말이면 누가 알렸는지. 없으면 null. */
   const reportedOf = (view: LocalSessionView | undefined): string | null =>
     view && paneSourceOf(view, programName(view)) !== null ? reportedWord(formatMessage, sessionProgram(view)) : null;
-  const sessionProgram = (view: LocalSessionView): string => sessionName({ ...view, title: null });
+  const sessionProgram = (view: LocalSessionView): string =>
+    view.program.kind === "harness" ? programName(view) : formatMessage("desktop.terminal.shell");
   /** 접근성 이름과 풍선은 같은 조각을 말한다: 탭에는 점뿐이라 눈으로 보는 사람도 상태의 낱말을 풍선에서 읽는다. */
   const describeTab = (tab: Omit<DockTab, "summary" | "tip">): DockTab => {
     const lane = tab.remote ? AGENT_LANE_LABEL : null;
@@ -1049,8 +1064,8 @@ export function LocalTerminalDock({
     const on = shareState?.kind === "on" || shareState?.kind === "stopping";
     return describeTab({
       id,
-      name: sessionName(session),
-      folder: folderName(session?.cwd ?? null),
+      name: nameOf(id),
+      folder: namedByFolder(session) ? null : folderName(session?.cwd ?? null),
       icon: sessionIcon(session),
       mark: drawnMark(session),
       detail:
@@ -1142,7 +1157,6 @@ export function LocalTerminalDock({
       ? { kind: "agent", label: AGENT_LANE_LABEL, icon: <AgentLaneIcon /> }
       : { kind: "local", label: LOCAL_LANE_LABEL, icon: <SquareTerminal aria-hidden /> };
   };
-  const confirmView = confirm ? sessionMap.get(confirm.paneId) : undefined;
 
   const closeConfirm = (
     <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
@@ -1156,7 +1170,7 @@ export function LocalTerminalDock({
             description={
               confirm.saved
                 ? formatMessage("desktop.terminal.askSavedBody")
-                : formatMessage("desktop.terminal.askBody", { name: sessionName(confirmView) })
+                : formatMessage("desktop.terminal.askBody", { name: nameOf(confirm.paneId) })
             }
           />
           <DialogBody />
@@ -1563,8 +1577,8 @@ export function LocalTerminalDock({
 
   // 대화 옆에는 칸의 번호가 보이지 않는다. 어느 세션인지 이름으로 말한다.
   const calledName = (id: PaneId) => {
-    const session = sessionMap.get(id);
-    return `「${[sessionName(session), folderName(session?.cwd ?? null)].filter(Boolean).join(" · ")}」`;
+    const tab = tabs.find((t) => t.id === id);
+    return `「${[tab?.name, tab?.folder].filter(Boolean).join(" · ")}」`;
   };
   const unsaved = storage === "unavailable" || place.storageFailed ? formatMessage("desktop.terminal.storageFailed") : null;
   const lingering = runningPaneNotice(sessionMap, ids, calledName) ?? unsaved;
@@ -1715,7 +1729,7 @@ export function LocalTerminalDock({
               pane={pane}
               platform={platform}
               sessions={sessions}
-              label={formatMessage("desktop.terminal.paneLabel", { name: sessionName(sessionMap.get(pane.id)) })}
+              label={formatMessage("desktop.terminal.paneLabel", { name: nameOf(pane.id) })}
               hint={formatMessage("desktop.terminal.paneHint")}
               startAt={lastPlace}
               keep

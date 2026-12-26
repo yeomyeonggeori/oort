@@ -90,7 +90,9 @@ export function ReportsDesk() {
   return (
     <div ref={list} tabIndex={-1} className="desk focus-visible:focus-ring" data-testid="reports-desk" {...guard}>
       {failed ? (
-        <LoadFailureBox titleKey={CONNECTION_KEYS.loadReportsTitle} cause={loadCauseOf(open.error)} onRetry={() => void open.refetch()} testId="desk-failed" />
+        <div className="desk-none">
+          <LoadFailureBox titleKey={CONNECTION_KEYS.loadReportsTitle} cause={loadCauseOf(open.error)} onRetry={() => void open.refetch()} testId="desk-failed" />
+        </div>
       ) : open.data === undefined ? (
         [0, 1].map((key) => <CaseWaiting key={key} />)
       ) : lines.length === 0 ? (

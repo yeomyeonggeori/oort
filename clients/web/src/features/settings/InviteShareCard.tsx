@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { Check } from "lucide-react";
 import { inviteCardPreview } from "@momo/core/features/settings/inviteCard";
-import type { InviteShare, IssuedInvite } from "@momo/core/features/settings/inviteShare";
+import type { IssuedInvite } from "@momo/core/features/settings/inviteShare";
 import { calendarDayFromMs } from "@momo/core/lib/calendar";
 import { serverLabel } from "@momo/core/features/auth/entryInput";
 import { Button } from "@/design/ui/button";
 import { ButtonRow } from "@/design/ui/button-row";
-import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { InviteCardPreview } from "./InviteCardPreview";
 import { InviteQr } from "./InviteQr";
+import { INVITE_COPY_CARD_LABEL_KEY } from "./inviteLabels";
+import type { InviteHandover } from "./useInviteHandover";
 
 // =============================================================================
 // 눌러서 여는 초대를 건네는 자리 (#4253, ADR-0243 D13, 확정 시안 3번 A 「카드 옆에」).
@@ -24,22 +25,88 @@ export function AdminInviteNote() {
   return <InlineBanner variant="band" tone="warn" message={formatMessage("settings.invite.adminLimit")} testId="invite-admin-note" />;
 }
 
+/** 초대를 건네는 단추들: 카드 안의 줄과 창의 바닥 줄이 같은 것을 세운다. 부르는 자리가 줄을 짓는다. */
+export function InviteHandoverButtons({
+  handover: { share, copied, copy },
+  admin,
+  copyVariant = "default",
+  footer = false,
+}: {
+  handover: InviteHandover;
+  admin: boolean;
+  copyVariant?: "default" | "secondary";
+  /** 창의 바닥 줄에 선다. 폰 폭에서는 표식 없이 글자만 바뀐다: 단추가 넓어지면 줄이 접혀 방금 누른 단추가 달아난다. */
+  footer?: boolean;
+}) {
+  const formatMessage = useFormatMessage();
+  const page = share.kind === "page";
+  return (
+    <>
+      {/* 관리자로 들어오는 초대는 메일로 보내지 말라고 바로 위에서 말한다. 그 단추를 세우지 않는다. */}
+      {admin || !page ? null : (
+        <Button asChild variant="secondary">
+          <a href={share.mailto} data-testid="invite-mail">
+            {formatMessage("settings.invite.sendMail")}
+          </a>
+        </Button>
+      )}
+      <Button type="button" variant={copyVariant} onClick={copy} data-testid={page ? "invite-copy" : "invite-copy-card"}>
+        {copied ? <Check aria-hidden="true" className={footer ? "wide-only" : undefined} /> : null}
+        {page
+          ? formatMessage(copied ? "settings.invite.copyInviteDone" : "settings.invite.copyInvite")
+          : formatMessage(copied ? "settings.invite.copyCardDone" : INVITE_COPY_CARD_LABEL_KEY)}
+      </Button>
+    </>
+  );
+}
+
+/** 복사의 결과: 낭독 한 마디와, 클립보드가 막혔을 때 손으로 옮길 글. */
+export function InviteCopyResult({ handover: { share, copied, failed } }: { handover: InviteHandover }) {
+  const formatMessage = useFormatMessage();
+  const byHand = useRef<HTMLDivElement>(null);
+  // 단추가 창의 바닥에 서면 이 글은 접힌 아래에 생긴다. 누른 사람에게 보이게 올린다.
+  useEffect(() => {
+    if (failed) byHand.current?.scrollIntoView?.({ block: "nearest" });
+  }, [failed]);
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {copied ? formatMessage(share.kind === "page" ? "settings.invite.copyInviteDone" : "settings.invite.copyCardDone") : ""}
+      </span>
+      {/* https가 아닌 주소로 연 앱에서는 브라우저가 클립보드를 막는다. 코드는 다시 볼 수 없으니 글을 그대로 세워 손으로 옮기게 한다. */}
+      {failed ? (
+        <div ref={byHand} className="flex scroll-mb-1 flex-col gap-1">
+          <p role="alert" className="text-meta text-danger">
+            {formatMessage("settings.copy.failed")}
+          </p>
+          <p
+            className="select-all whitespace-pre-wrap break-all rounded-md bg-surface-muted p-3 text-meta text-ink"
+            data-testid="invite-copy-by-hand"
+          >
+            {share.text}
+          </p>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function InviteShareCard({
   issued,
-  share,
+  handover,
   workspaceName,
   makerName,
   copyVariant,
 }: {
   issued: IssuedInvite;
-  share: InviteShare;
+  handover: InviteHandover;
   workspaceName: string;
   makerName: string;
-  copyVariant: "default" | "secondary";
+  /** 없으면 단추는 부르는 쪽의 바닥 줄에 선다. */
+  copyVariant?: "default" | "secondary";
 }) {
   const formatMessage = useFormatMessage();
-  const { copied, copy } = useClipboardCopy(share.text);
-  const [failed, setFailed] = useState(false);
+  const { share } = handover;
   const { invite, voice } = issued;
   const { month, day } = calendarDayFromMs(invite.expiresAtMs, voice?.timeZone);
   const admin = invite.role === "admin";
@@ -65,45 +132,12 @@ export function InviteShareCard({
           })}
         </p>
       )}
-      <ButtonRow className="justify-end">
-        {/* 관리자로 들어오는 초대는 메일로 보내지 말라고 바로 위에서 말한다. 그 단추를 세우지 않는다. */}
-        {admin ? null : (
-          <Button asChild variant="secondary">
-            <a href={share.mailto} data-testid="invite-mail">
-              {formatMessage("settings.invite.sendMail")}
-            </a>
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant={copyVariant}
-          onClick={() => {
-            setFailed(false);
-            void copy().then((ok) => setFailed(!ok));
-          }}
-          data-testid="invite-copy"
-        >
-          {copied ? <Check aria-hidden="true" /> : null}
-          {formatMessage(copied ? "settings.invite.copyInviteDone" : "settings.invite.copyInvite")}
-        </Button>
-      </ButtonRow>
-      <span role="status" className="sr-only">
-        {copied ? formatMessage("settings.invite.copyInviteDone") : ""}
-      </span>
-      {/* https가 아닌 주소로 연 앱에서는 브라우저가 클립보드를 막는다. 코드는 다시 볼 수 없으니 글을 그대로 세워 손으로 옮기게 한다. */}
-      {failed ? (
-        <div className="flex flex-col gap-1">
-          <p role="alert" className="text-meta text-danger">
-            {formatMessage("settings.copy.failed")}
-          </p>
-          <p
-            className="select-all whitespace-pre-wrap break-all rounded-md bg-surface-muted p-3 text-meta text-ink"
-            data-testid="invite-copy-by-hand"
-          >
-            {share.text}
-          </p>
-        </div>
-      ) : null}
+      {copyVariant === undefined ? null : (
+        <ButtonRow className="justify-end">
+          <InviteHandoverButtons handover={handover} admin={admin} copyVariant={copyVariant} />
+        </ButtonRow>
+      )}
+      <InviteCopyResult handover={handover} />
     </>
   );
 }

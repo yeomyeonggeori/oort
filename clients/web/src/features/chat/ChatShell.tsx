@@ -1462,7 +1462,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const reserveHuddle =
     reservingIndexHeader &&
     reservedRoomKind !== "empty" &&
-    !offline &&
     reservedHuddleAvailable;
   const reserveMenu = reservingIndexHeader && reservedRoomKind !== "empty";
 
@@ -1551,8 +1550,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       ) : null;
     const huddleLive =
       huddle !== null &&
-      huddleControlShown(huddle, offline) &&
-      (huddle.joined || huddle.active !== null);
+      huddleControlShown(huddle) &&
+      (huddle.joined || (!offline && huddle.active !== null));
     const huddleInGroup =
       huddle !== null && !huddleLive ? (
         <HuddleHeaderControl huddle={huddle} offline={offline} grouped />
@@ -1564,7 +1563,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
         <HuddleHeaderControl huddle={huddle} offline={offline} />
       ) : null;
     const hasHuddleInGroup =
-      (huddle !== null && !huddleLive && huddleControlShown(huddle, offline)) ||
+      (huddle !== null && !huddleLive && huddleControlShown(huddle)) ||
       reserveHuddle;
     const hasGroupContent =
       search !== null || members !== null || hasHuddleInGroup;

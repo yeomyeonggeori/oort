@@ -167,7 +167,7 @@ describe('짧은 대화는 0에 쉰다 (#8126)', () => {
     // 지운 글로 다시 짧아져도 같은 규칙이다.
     reportContent(WINDOW.height);
     expect(anchor()?.autoscrollToTopThreshold).toBeGreaterThan(0);
-    // 깨뜨리면: `KEEP_VISIBLE_POSITION_SHORT` 를 `KEEP_VISIBLE_POSITION` 으로 바꾸면 첫 단정이, `fits` 를 거두지 않으면 둘째가 빨갛다.
+    // 깨뜨리면: 짧은 대화에 `SHORT_RESTS_AT_TOP` 을 더하지 않으면 첫 단정이, `fits` 를 거두지 않으면 둘째가 빨갛다.
   });
 
   it('새 줄이 밀려 올라오는 동안의 음수 자리는 사람이 떠난 것이 아니다: 「최신으로」가 서지 않고, 이어 온 긴 답도 따라간다', async () => {

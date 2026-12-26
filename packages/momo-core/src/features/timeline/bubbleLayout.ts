@@ -34,7 +34,10 @@ function position(above: boolean, below: boolean): BubblePosition {
 }
 
 function sameShape(a: BubbleRow, b: BubbleRow): boolean {
-  const elapsed = b.createdAtMs - a.createdAtMs;
+  // 보내는 중인 글은 언제나 앞 글보다 뒤다. 그 시각은 어림이라 조금 앞설 수 있다: 연달아 둘을 보내면 첫 글이 확정되는 순간 둘째의 어림 시각이 첫 글의
+  // 서버 시각보다 앞서서, 둘째가 확정될 때까지 묶음에서 떨어졌다 붙었다(14px, #5641).
+  const later = b.createdAtMs - a.createdAtMs;
+  const elapsed = b.kind === "pending" ? Math.abs(later) : later;
   if (signalGroupingKey(a) !== signalGroupingKey(b)) return false;
   return elapsed >= 0 && elapsed < 3 * 60_000 &&
     uuidEq(a.authorMemberId, b.authorMemberId) && dayKey(a.createdAtMs) === dayKey(b.createdAtMs);

@@ -47,6 +47,7 @@
 //! | `t4646_a_turn_raised_at_a_channels_top_level_answers_in_a_new_thread_under_it` | decide the place only for a request made inside a thread (the top-level answer goes back to the main flow), or write it on the spine that skips the rollup (the request's 「답글 N개」 stays 0) |
 //! | `t4646_a_streamed_turn_raised_at_a_channels_top_level_is_opened_in_a_new_thread_under_it` | read the place only at the commit (the streamed answer is created by the opening write, so it stays in the main flow) |
 //! | `t4646_a_turn_raised_in_a_one_to_one_dm_answers_in_the_main_flow` | drop the 1:1 DM exception from `answer_place_root` (the DM answer opens a thread) |
+//! | `t8097_an_answer_in_a_one_to_one_takes_the_eye_off_and_adds_no_check` | drop the 1:1 exception from `on_run_terminal_in_tx` (a check goes on beside the answer), end the run before its answer is written, or read something `momo_worker` may not (the savepoint rolls back and the eye stays) |
 //! | `t4646_a_tool_result_line_stands_in_the_thread_of_its_call_card` | write the result with `root_id: None` (it leaves its call card's thread), or count a tool line as a thread reply (the request gets a rollup) |
 //! | `uxc_a_1_a_completion_report_rides_the_ordinary_turn_message` | leave the report fence in the body, stop merging the card into the turn's props, take `elapsed_ms` from the model instead of `agent_run.started_at`, or give the card its own `message_type`/row instead of the turn's |
 //! | `uxc_a_2_a_streamed_report_lands_on_the_message_the_reader_watched` | drop the props patch a deduped commit needs, move it after the closing slice (the row moves with no frame to say so), or stop cutting the fence out of the streamed slices |
@@ -839,6 +840,41 @@ async fn t4646_a_streamed_turn_raised_at_a_channels_top_level_is_opened_in_a_new
     assert_eq!(run_status(&su, run_id).await, "succeeded");
 }
 
+/// The 1:1 DM of a tenant's person and agent, as the tenant a turn is asked in.
+async fn one_to_one_of(su: &PgPool, tenant: &Tenant) -> Tenant {
+    let dm = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
+        .bind(dm)
+        .bind(tenant.workspace_id)
+        .bind(format!("dm-{}", dm.simple()))
+        .execute(su)
+        .await
+        .expect("seed the dm");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(dm)
+        .bind(tenant.workspace_id)
+        .execute(su)
+        .await
+        .expect("seed the dm's seq");
+    for member in [tenant.human_id, tenant.agent_id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(tenant.workspace_id)
+        .bind(dm)
+        .bind(member)
+        .execute(su)
+        .await
+        .expect("seed the dm's membership");
+    }
+    Tenant {
+        workspace_id: tenant.workspace_id,
+        human_id: tenant.human_id,
+        agent_id: tenant.agent_id,
+        channel_id: dm,
+    }
+}
+
 /// **A 1:1 DM is the one place the answer stays in the main flow** — the contrast that keeps "under the
 /// request" from being "always a thread". Same worker, same provider; only the conversation differs.
 #[tokio::test]
@@ -847,39 +883,7 @@ async fn t4646_a_turn_raised_in_a_one_to_one_dm_answers_in_the_main_flow() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     settle_residual_worker_jobs(&su).await;
-    let channel = seed_tenant(&su).await;
-
-    let dm = Uuid::new_v4();
-    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
-        .bind(dm)
-        .bind(channel.workspace_id)
-        .bind(format!("dm-{}", dm.simple()))
-        .execute(&su)
-        .await
-        .expect("seed the dm");
-    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
-        .bind(dm)
-        .bind(channel.workspace_id)
-        .execute(&su)
-        .await
-        .expect("seed the dm's seq");
-    for member in [channel.human_id, channel.agent_id] {
-        sqlx::query(
-            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
-        )
-        .bind(channel.workspace_id)
-        .bind(dm)
-        .bind(member)
-        .execute(&su)
-        .await
-        .expect("seed the dm's membership");
-    }
-    let tenant = Tenant {
-        workspace_id: channel.workspace_id,
-        human_id: channel.human_id,
-        agent_id: channel.agent_id,
-        channel_id: dm,
-    };
+    let tenant = one_to_one_of(&su, &seed_tenant(&su).await).await;
 
     let (run_id, trigger, _job_id) =
         enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 여기서 정리해줘").await;
@@ -903,6 +907,72 @@ async fn t4646_a_turn_raised_in_a_one_to_one_dm_answers_in_the_main_flow() {
         .expect("count rollups");
     assert_eq!(rollups, 0, "no thread was opened");
     assert_eq!(run_status(&su, run_id).await, "succeeded");
+}
+
+/// **In a 1:1 the worker's answer stands for the check (ADR-0200 증보 9, #8097).** The answer and the
+/// run's end are one transaction of `momo_worker`: the eye comes off in it, and a check goes on only
+/// where the answer is not alone with the person — the channel is the contrast. Streamed or in one
+/// piece, the answer is the run's message before the run ends.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t8097_an_answer_in_a_one_to_one_takes_the_eye_off_and_adds_no_check() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for (one_to_one, streamed) in [(true, false), (true, true), (false, false)] {
+        let at = format!("one_to_one={one_to_one}, streamed={streamed}");
+        settle_residual_worker_jobs(&su).await;
+        let mut tenant = seed_tenant(&su).await;
+        if one_to_one {
+            tenant = one_to_one_of(&su, &tenant).await;
+        }
+        let (run_id, trigger, _job_id) =
+            enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 여기서 정리해줘").await;
+        let provider = if streamed {
+            MockChatProvider::echo().streaming(2, Duration::from_millis(900))
+        } else {
+            MockChatProvider::echo()
+        };
+        let worker = build_worker(Arc::new(provider), base_config()).await;
+        let stats = worker.drain_once().await.expect("drain");
+        assert_eq!(stats.answered, 1, "{at}: the turn produced an answer");
+        assert_eq!(run_status(&su, run_id).await, "succeeded", "{at}");
+        assert_eq!(
+            agent_messages(&su, &tenant, tenant.agent_id).await.len(),
+            1,
+            "{at}: one answer"
+        );
+
+        // What the run did to the message that asked, oldest first — and what is left on it.
+        let did: Vec<String> = sqlx::query_scalar(
+            "SELECT payload->'data'->>'type' FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' IN ('reaction.added', 'reaction.removed') \
+              ORDER BY id",
+        )
+        .bind(tenant.workspace_id)
+        .fetch_all(&su)
+        .await
+        .expect("reaction frames");
+        let left: Vec<String> = sqlx::query_scalar(
+            "SELECT emoji FROM reaction WHERE message_id = $1 AND member_id = $2 ORDER BY emoji",
+        )
+        .bind(trigger)
+        .bind(tenant.agent_id)
+        .fetch_all(&su)
+        .await
+        .expect("reactions left");
+        if one_to_one {
+            assert_eq!(did, ["reaction.added", "reaction.removed"], "{at}");
+            assert!(left.is_empty(), "{at}: {left:?}");
+        } else {
+            assert_eq!(
+                did,
+                ["reaction.added", "reaction.removed", "reaction.added"],
+                "{at}"
+            );
+            assert_eq!(left, ["\u{2705}"], "{at}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3542,13 +3612,14 @@ impl ChatProvider for FailOnceOnResumeProvider {
 }
 
 /// #7366 — approved execution runs with the full 5,000-char arguments from the
-/// approval record (NOT the truncated `tool_call` message), even on job retry;
-/// approval card/record stay untouched; and the model continuation receives the
-/// full uncapped tool result even when the `tool_result` channel message is capped.
+/// approval record (NOT the truncated `tool_call` message); approval card/record
+/// stay untouched; and the model continuation receives the full uncapped tool
+/// result even when the `tool_result` channel message is capped. A retry of the job
+/// does not run the tool a second time (ADR-0245 CQ6-1): its model reads the
+/// channel message.
 #[tokio::test]
 #[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
-async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_and_passes_full_result_to_model(
-) {
+async fn t7366_approved_tool_runs_with_full_5000_char_arguments_and_passes_full_result_to_model() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     settle_residual_worker_jobs(&su).await;
@@ -3716,14 +3787,12 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         "work.session.end must receive the full 5,000-char argument (tail UUID intact)"
     );
 
-    // Resume attempt 2 (retry): still executes with full 5,000-char argument (idempotent
-    // "already ended" rather than missing-UUID validation error) and completes the turn.
+    // Resume attempt 2 (retry): the tool has run, so the turn goes on from what it said and completes.
     let_the_backoff_end(&su, resume_job_id).await;
     let stats2 = worker.drain_once().await.expect("resume attempt 2");
     assert_eq!(stats2.answered, 1, "retried resume must answer");
 
     let expected_first_output = "Ended work session `t7366-session` (codex).";
-    let expected_retry_output = "Work session `t7366-session` was already ended.";
     let expected_stored_result = momo_agent::truncate_tool_result_output(expected_first_output, 20);
 
     // Stored `tool_result` row (1 idempotent row) & its outbox copy are capped at 20 chars.
@@ -3748,7 +3817,7 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
     );
     assert_eq!(res_outbox["props"], *res_props);
 
-    // Model calls on both attempt 1 and retry attempt 2 received the FULL uncapped tool output.
+    // The model call of attempt 1 received the FULL uncapped tool output, the retry's what stands in the channel.
     let observed = provider.inner.calls();
     assert_eq!(
         observed.len(),
@@ -3772,8 +3841,8 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         .content;
     assert_eq!(
         attempt2_last,
-        &format!("Tool result (work.session.end): {expected_retry_output}"),
-        "retried resume must still execute with full 5,000-char args and pass uncapped result to model"
+        &format!("Tool result (work.session.end): {expected_stored_result}"),
+        "a retried resume does not run the tool again"
     );
 }
 

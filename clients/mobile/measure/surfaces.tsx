@@ -220,6 +220,7 @@ import {DockGapSurface} from './dockGap';
 import {TapDismissSurface} from './tapDismiss';
 import {EditLiveSurface} from './editLive';
 import {JumpLatestSurface} from './jumpLatest';
+import {OlderHoldSurface} from './olderHold';
 import {ThreadPanelSurface} from './threadPanel';
 import {ComposerNewlineSurface} from './composerNewline';
 import {SteadySurface, seedSteady} from './steady';
@@ -2381,6 +2382,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name === 'jump-latest' || name.startsWith('jump-latest-') || name.startsWith('jump-latest+')) {
     return <JumpLatestSurface which={name.slice('jump-latest'.length).replace(/^[-+]/, '')} />;
   }
+  // #5641: 지난 글이 앞에 붙을 때 보던 글이 가만히 있는가. 장면과 판정은 `measure/older-hold.mjs` 가 준다(`measure/olderHold.tsx`).
+  if (name === 'older-hold') return <OlderHoldSurface />;
   // #4690: 스레드 패널(답글 0개·2개). 배송되는 `ThreadPanel` 그대로 + 고정 데이터·가상 인물.
   if (name === 'thread' || name.startsWith('thread-')) {
     return <ThreadPanelSurface which={name.slice('thread'.length).replace(/^-/, '')} />;
