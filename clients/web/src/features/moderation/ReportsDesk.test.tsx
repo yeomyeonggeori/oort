@@ -638,6 +638,8 @@ describe("칸이 서는 때 (D11)", () => {
       if (status === 500) {
         // 「확인할 신고가 없어요」가 아니라 못 읽었다고 말한다.
         expect([screen.queryByTestId("desk-empty"), screen.getByTestId("desk-failed").textContent]).toEqual([null, expect.stringContaining("신고를 불러오지 못했어요")]);
+        // 빈 화면과 같은 칸에 선다(#8126). 그 칸의 가운데는 `deskNone.browser.test.ts`가 잰다.
+        expect(screen.getByTestId("desk-failed").parentElement!.className).toBe("desk-none");
       }
       cleanup();
     }

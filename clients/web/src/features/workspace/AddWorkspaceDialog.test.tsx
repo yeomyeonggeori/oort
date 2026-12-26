@@ -1121,10 +1121,11 @@ describe("#6849 로그인한 채 받은 참여 링크: 확인 장부터, 저절�
     expect(logoutMock).not.toHaveBeenCalled();
     expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("link");
 
-    await act(async () => {
-      q("add-workspace-link-continue")?.click();
-    });
+    const pressed = q("add-workspace-link-continue")!;
+    await act(async () => pressed.click());
     await vi.waitFor(() => expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join-account"));
+    // 누른 단추가 그 자리에서 다음 장의 제출 단추로 바뀌면 브라우저가 그 누름으로 빈 폼까지 보낸다(#8126). 장마다 제 단추다.
+    expect([pressed.isConnected, q("add-workspace-account-submit")!.isConnected]).toEqual([false, true]);
     expect(addAccountByInviteMock).not.toHaveBeenCalled();
     // 뒤로는 확인 장으로.
     await act(async () => {

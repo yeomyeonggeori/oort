@@ -138,9 +138,8 @@ export function HideAgain({ run, reveal }: { run: HiddenRun; reveal: Reveal }) {
  * 가린 글을 가리키는 인용의 머리. 이름 없이 「답장」과 무늬만 있다. 누르면 원본으로 가지 않고 이 자리에서 펼친다: 누구의 무슨 말에 단
  * 답인지 모르는 채로 옮겨 가면 읽던 자리만 잃는다.
  */
-export function HiddenQuote({ targetId, divider, onOpen }: {
+export function HiddenQuote({ targetId, onOpen }: {
   targetId: string;
-  divider?: boolean;
   /** 없으면 펼치지 못하는 자리다(쓰고 있는 답장의 인용). */
   onOpen?: () => void;
 }) {
@@ -158,8 +157,7 @@ export function HiddenQuote({ targetId, divider, onOpen }: {
       onClick={onOpen}
       className={cn(
         "hidden-quote flex w-full min-w-0 flex-col text-left text-meta text-ink-muted",
-        onOpen && "px-3 py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring",
-        divider && "border-b border-line"
+        onOpen && "px-3 py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
       )}
     >
       <span aria-hidden="true" className="flex min-w-0 items-center gap-1 font-semibold">
@@ -172,10 +170,10 @@ export function HiddenQuote({ targetId, divider, onOpen }: {
 }
 
 /** 펼친 인용의 옆에 서는 「다시 가리기」. */
-export function HideQuote({ onHide, divider, children }: { onHide: () => void; divider?: boolean; children: ReactNode }) {
+export function HideQuote({ onHide, children }: { onHide: () => void; children: ReactNode }) {
   return (
     // 인용의 머리와 옆의 단추가 한 띠로 밝아진다: 머리만 밝아지면 단추가 다른 칸처럼 갈려 보인다.
-    <div className={cn("flex min-w-0 items-center gap-1 pe-2 hover:bg-surface-hover", divider && "border-b border-line")}>
+    <div className="flex min-w-0 items-center gap-1 pe-2 hover:bg-surface-hover">
       <div className="min-w-0 flex-1">{children}</div>
       <IconButton
         size="sm"

@@ -93,6 +93,7 @@ afterEach(() => {
   host = null;
   document.body.innerHTML = "";
   document.documentElement.removeAttribute(FOCUS_MODALITY_ATTRIBUTE);
+  vi.unstubAllGlobals();
 });
 
 function makeMember(over: Partial<RosterMember> & { id: string }): RosterMember {
@@ -410,6 +411,12 @@ describe("「멤버 추가」 (#8124, 시안 1-5)", () => {
     await settle();
   };
 
+  /** 본문과 바닥 줄에 선 단추 · 링크, 보이는 차례대로. */
+  const buttons = () => {
+    const of = (place: string) => [...document.querySelectorAll(`[data-testid="add-member-dialog"] [${place}] :is(button, a)`)].map((el) => el.getAttribute("data-testid"));
+    return { body: of("data-dialog-body"), foot: of("data-dialog-footer") };
+  };
+
   it("소유자: 사람은 초대 링크, 에이전트는 Claude Code · 그록봇 · 다른 에이전트로 이어진다", async () => {
     await mountDirectory({ locale: ko });
     await press("directory-add-member");
@@ -452,8 +459,11 @@ describe("「멤버 추가」 (#8124, 시안 1-5)", () => {
     });
     await mountDirectory({ locale: en, viewerId: ADMIN });
     await press("directory-add-member");
+    // 단추는 모두 창의 바닥 줄에, 주 단추가 오른쪽 끝이다 (#8126).
+    expect(buttons()).toEqual({ body: [], foot: ["add-member-dialog-close", "add-member-invite"] });
     const before = Date.now();
     await press("add-member-invite");
+    expect(buttons()).toEqual({ body: [], foot: ["add-member-dialog-close", "invite-mail", "invite-copy"] });
     // 멤버로, 열 명까지, 7일 동안.
     const [workspace, input] = api.createInvite.mock.calls[0] as [string, { role: string; maxUses: number; expiresAtMs: number }];
     expect([workspace, input.role, input.maxUses]).toEqual([WS, "member", 10]);
@@ -470,5 +480,23 @@ describe("「멤버 추가」 (#8124, 시안 1-5)", () => {
     await press("directory-add-member");
     expect(byId("add-member-invite")).not.toBeNull();
     expect(byId("invite-issued")).toBeNull();
+  });
+
+  it("초대 페이지가 꺼진 서버: 옛 글의 「초대 카드 복사」가 바닥 줄의 주 단추다. 클립보드가 막히면 글이 본문에 선다", async () => {
+    api.createInvite.mockResolvedValue({
+      invite: { id: "i1", workspaceId: WS, codePreview: "SAMPLE", role: "member", maxUses: 10, usedCount: 0, expiresAtMs: Date.UTC(2027, 0, 1), createdBy: ADMIN, createdAtMs: 0, updatedAtMs: 0 },
+      code: "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01",
+    });
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await mountDirectory({ locale: ko, viewerId: ADMIN });
+    await press("directory-add-member");
+    await press("add-member-invite");
+    expect(byId("invite-issued")?.dataset.share).toBe("app");
+    expect(buttons()).toEqual({ body: [], foot: ["add-member-dialog-close", "invite-copy-card"] });
+    writeText.mockRejectedValue(new Error("x"));
+    await press("invite-copy-card");
+    expect(byId("invite-copy-by-hand")?.closest("[data-dialog-body]")).not.toBeNull();
+    expect(byId("invite-copy-by-hand")?.textContent).toContain("SAMPLE-CODE-SAMPLE-CODE-SAMPLE01");
   });
 });
