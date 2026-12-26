@@ -36,6 +36,10 @@
 //! | an_author_who_deletes_a_call_stops_what_it_called | the author's delete leaves the copies or the run |
 //! | nobody_stops_a_run_with_a_message_that_is_not_theirs | a refused delete ends a run |
 //! | the_number_of_somebody_elses_run_on_a_line_stops_nothing | a line counts as the answer of the run whose number it carries, whoever wrote it, or an agent's answer under that number does not |
+//! | what_was_deleted_earlier_is_finished_once | a copy of a message that was deleted earlier stays, one that was not deleted loses something, a workspace nobody named is touched, or a second pass writes |
+//! | whatever_is_left_of_a_message_is_reason_enough | one kind of copy is found only when there is another one beside it |
+//! | one_that_does_not_work_holds_up_no_other | the pass ends with the first failure or the first page, waits for a lock without a limit, or two servers do it at once |
+//! | a_server_finishes_them_only_where_it_is_told_to | the switch is on by itself, a value that is no list of ids starts it, or nobody starts the pass |
 //! | what_is_due_is_emptied_in_every_workspace_and_its_files_leave | a due case or a file stays, or a file leaves before its time |
 //! | a_file_that_two_cases_hold_leaves_with_the_second | the file leaves with the first case, or never |
 //! | an_archive_that_does_not_answer_keeps_no_copy_and_is_asked_again | the copies wait for the archive, or the file is forgotten |
@@ -66,6 +70,7 @@ use momo_drive::{
     DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession, LocalDriveArchive,
     StubDriveArchive, UnavailableDriveArchive,
 };
+use momo_server::message_delete_backfill::{backfill_once, Backfill, PAGE};
 use momo_server::moderation_purge::{purge_once, Purge};
 use momo_test_support::{database_url, momo_worker_pool, test_lock};
 use momo_unfurl::{FetchError, FetchKind, Fetched, UnfurlConfig, UnfurlHttp, UnfurlWorker};
@@ -897,12 +902,39 @@ async fn left_in(w: &World, word: &str) -> Vec<String> {
     rows
 }
 
-#[tokio::test]
-#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
-async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
-    let _guard = test_lock().await;
-    let w = World::new().await;
-    no_jobs_wait(&w.su).await;
+/// What was said in a room, and copied out of it to wherever the server copies.
+struct Said {
+    /// A call that also names a person, with a link and a file. An agent answered it and a piece of work is named after it.
+    call: Uuid,
+    reply: Uuid,
+    link: Uuid,
+    file: Uuid,
+    /// A second call. The agent wants to do something and asked for it with a card, which nobody has decided.
+    second: Uuid,
+    waiting: Uuid,
+    approval: Uuid,
+    card: Uuid,
+    asked: String,
+    answered: String,
+    linked: String,
+    named: String,
+    wanted: String,
+    carded: String,
+}
+
+impl Said {
+    fn words(&self) -> [&String; 5] {
+        [
+            &self.asked,
+            &self.answered,
+            &self.carded,
+            &self.linked,
+            &self.wanted,
+        ]
+    }
+}
+
+async fn said(w: &World) -> Said {
     let (asked, answered, carded, linked, wanted) = (
         word("asked"),
         word("answered"),
@@ -910,7 +942,6 @@ async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
         word("linked"),
         word("wanted"),
     );
-    // A call that also names a person. An agent answers it, a piece of work is named after it, a card shows its link.
     let body = format!(
         "@{} <@{}> {asked} https://example.com/{linked}",
         w.script.handle, w.admin.id
@@ -963,7 +994,6 @@ async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
         let pin = format!("/messages/{call}/pin");
         w.call(token, Method::PUT, &pin, None).await;
     }
-    // A second call. The agent wants to do something and asks for it with a card.
     exec(&w.su, &format!(
         "UPDATE agent_profile SET enabled_tools = '[\"work.session.end\"]' WHERE agent_member_id = '{}'",
         w.script.id
@@ -989,16 +1019,107 @@ async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
             .fetch_one(&w.su)
             .await
             .expect("a card");
+    // A card can ask for work on somebody's computer as well. What it asks for stands in that ledger too.
+    let ledger = Uuid::new_v4();
+    w.fill_in(CAME_IN, call, Uuid::new_v4(), &asked).await;
+    exec(&w.su, &format!(
+        "INSERT INTO work_host (id, workspace_id, scope, owner_member_id, type, display_name, public_key) \
+           VALUES ('{ledger}', '{ws}', 'workspace', '{0}', 'workd', 'computer', encode(sha256('{ledger}'), 'base64')); \
+         INSERT INTO work_control (id, workspace_id, channel_id, requester_member_id, target_host_id, kind, payload, status, approval_message_id) \
+           VALUES ('{ledger}', '{ws}', '{room}', '{1}', '{ledger}', 'spawn', '{{\"tool\": \"claude\", \"label\": \"{carded}\"}}', 'pending_approval', '{card}');",
+        w.owner.id, w.script.id
+    ))
+    .await;
+    Said {
+        call,
+        reply,
+        link,
+        file,
+        second,
+        waiting,
+        approval,
+        card,
+        asked,
+        answered,
+        linked,
+        named,
+        wanted,
+        carded,
+    }
+}
+
+/// The message `{m}` came in from another service, which had `{w}` to say. `{r}` is the id of every row of it.
+const CAME_IN: &str =
+    "INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ('{r}', '{ws}', 'agent', 'hook', 'hook-{r}'); \
+     INSERT INTO audit_log (id, workspace_id, actor_member_id, action) VALUES ('{r}', '{ws}', '{who}', 'webhook.issued'); \
+     INSERT INTO workspace_plugin_install (id, workspace_id, plugin_id, installed_by, installed_audit_id) \
+       VALUES ('{r}', '{ws}', 'external_webhook', '{who}', '{r}'); \
+     INSERT INTO webhook_installation (id, workspace_id, channel_id, plugin_install_id, author_member_id, mode, label, created_by, created_audit_id) \
+       VALUES ('{r}', '{ws}', '{room}', '{r}', '{r}', 'raw_json', 'hook', '{who}', '{r}'); \
+     INSERT INTO webhook_receipt (id, workspace_id, installation_id, mode, body_sha256, dedupe_window_start, client_msg_id, message_id, message_seq) \
+       SELECT '{r}', '{ws}', '{r}', 'raw_json', 'sha256:' || encode(sha256('{r}'), 'hex'), now(), client_msg_id, id, seq FROM message WHERE id = '{m}'; \
+     INSERT INTO webhook_raw_payload (workspace_id, channel_id, installation_id, receipt_id, message_id, payload_json, payload_bytes, expires_at) \
+       VALUES ('{ws}', '{room}', '{r}', '{r}', '{m}', '{\"text\": \"{w}\"}', 9, now() + interval '30 days')";
+
+impl World {
+    /// Run `sql` with its names filled in: `{m}` is a message, `{r}` an id and `{w}` a word.
+    async fn fill_in(&self, sql: &str, message: Uuid, id: Uuid, word: &str) {
+        let names = [
+            ("{m}", message),
+            ("{r}", id),
+            ("{ws}", self.ws),
+            ("{room}", self.room),
+            ("{agent}", self.script.id),
+            ("{who}", self.member.id),
+        ];
+        let sql = names
+            .iter()
+            .fold(sql.replace("{w}", word), |sql, (name, id)| {
+                sql.replace(name, &id.to_string())
+            });
+        exec(&self.su, &sql).await;
+    }
+
+    /// The agent wrote what it wants to do into the room as well, in a line of its own.
+    async fn beside(&self, run: Uuid) -> Uuid {
+        one(
+            &self.su,
+            &format!("SELECT id FROM message WHERE run_id = '{run}' AND type = 'tool_call'"),
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    no_jobs_wait(&w.su).await;
+    let said = said(&w).await;
+    let Said {
+        call,
+        reply,
+        link,
+        file,
+        second,
+        waiting,
+        approval,
+        card,
+        ref carded,
+        ..
+    } = said;
+    let room = w.room;
 
     // Control: every one of these is said somewhere now.
     let calls = [call, second, reply, card];
-    let words = [&asked, &answered, &carded, &linked, &wanted];
-    let mut said = BTreeSet::new();
-    let and_the_file = [&asked, &answered, &carded, &linked, &wanted, &named];
+    let words = said.words();
+    let and_the_file: Vec<&String> = words.into_iter().chain([&said.named]).collect();
+    let mut heard = BTreeSet::new();
     for who in [&w.member, &w.admin] {
-        said.extend(w.saying(who, &calls, &and_the_file).await);
+        heard.extend(w.saying(who, &calls, &and_the_file).await);
     }
-    let places: BTreeSet<&str> = said.iter().map(|(path, _)| path.as_str()).collect();
+    let places: BTreeSet<&str> = heard.iter().map(|(path, _)| path.as_str()).collect();
     for expected in [
         "/channels/*/messages",
         "/channels/*/pins",
@@ -1020,8 +1141,8 @@ async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
             "{expected} says nothing: {places:?}"
         );
     }
-    for word in and_the_file {
-        assert!(said.iter().any(|(_, said)| said == word), "{word}");
+    for word in &and_the_file {
+        assert!(heard.iter().any(|(_, heard)| heard == *word), "{word}");
     }
     let image = format!("/unfurls/{link}/image");
     for word in words {
@@ -1031,14 +1152,9 @@ async fn nothing_answers_with_the_words_of_a_message_that_was_taken_down() {
     let lines = w.lines_in(w.room).await;
     let last: i64 = one(&w.su, "SELECT coalesce(max(id), 0) FROM outbox").await;
     w.take_down(card).await;
-    // The agent wrote what it wants to do into the room as well, in a line of its own. That one stays until somebody reports
-    // it too: a case is about one message.
-    let beside: Uuid = one(
-        &w.su,
-        &format!("SELECT id FROM message WHERE run_id = '{waiting}' AND type = 'tool_call'"),
-    )
-    .await;
-    let left = left_in(&w, &carded).await;
+    // The line beside it stays until somebody reports it too: a case is about one message.
+    let beside = w.beside(waiting).await;
+    let left = left_in(&w, carded).await;
     assert!(
         left.len() == 1 && left[0].contains(&beside.to_string()),
         "{left:?}"
@@ -2482,6 +2598,291 @@ async fn the_number_of_somebody_elses_run_on_a_line_stops_nothing() {
     let line = w.post(&w.script.bearer, w.room, under(run)).await;
     w.take_down(line).await;
     assert_eq!(w.ended(run).await.0, "cancelled");
+}
+
+// ---- what was deleted earlier ------------------------------------------------------------------------------------------
+
+impl World {
+    /// As a delete left it when it took nothing along.
+    async fn deleted_earlier(&self, message: Uuid) {
+        exec(&self.su, &format!(
+            "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() - interval '9 days' WHERE id = '{message}'"
+        ))
+        .await;
+    }
+
+    /// Which versions of its rows the workspace has. Whatever writes to one changes it.
+    async fn versions(&self) -> String {
+        one(&self.su, &format!(
+            "SELECT string_agg(row, ' ' ORDER BY row) FROM ( \
+               SELECT id || ':' || xmin AS row FROM message WHERE workspace_id = '{0}' \
+               UNION ALL SELECT id || ':' || xmin FROM agent_run WHERE workspace_id = '{0}' \
+               UNION ALL SELECT id || ':' || xmin FROM approval WHERE workspace_id = '{0}' \
+               UNION ALL SELECT id || ':' || xmin FROM work_control WHERE workspace_id = '{0}' \
+               UNION ALL SELECT id || ':' || xmin FROM work_item WHERE workspace_id = '{0}' \
+               UNION ALL SELECT message_id || ':' || xmin FROM message_unfurl_tombstone WHERE workspace_id = '{0}') v",
+            self.ws
+        ))
+        .await
+    }
+}
+
+/// Go through what was deleted earlier in these workspaces.
+async fn finish_earlier(w: &World, workspaces: &[Uuid]) -> Option<Backfill> {
+    backfill_once(&w.app, workspaces, true)
+        .await
+        .expect("a pass")
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_was_deleted_earlier_is_finished_once() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    no_jobs_wait(&w.su).await;
+    let said = said(&w).await;
+    // An app that takes its jobs itself leaves the answer in the run as well.
+    let run = w.run_called_by(said.call).await;
+    exec(&w.su, &format!(
+        "UPDATE agent_run SET output = output || '{{\"body\": \"{0}\"}}', error = '{{\"code\": \"late\", \"message\": \"{0}\"}}' \
+          WHERE id = '{run}' AND (output ->> 'message_id')::uuid = '{1}'",
+        said.answered, said.reply
+    ))
+    .await;
+    let earlier = [
+        said.call,
+        said.second,
+        said.reply,
+        said.card,
+        w.beside(said.waiting).await,
+    ];
+    for message in earlier {
+        w.deleted_earlier(message).await;
+    }
+    let stays = word("stays");
+    let body = format!("@{} {stays}", w.script.handle);
+    let call = w.say(&w.member.jwt, w.room, None, &body).await;
+    let its_run = w.run_called_by(call).await;
+    let its_rows = left_in(&w, &stays).await;
+    assert!(its_rows.len() > 1, "the call and what was copied out of it");
+    let lines = w.lines_in(w.room).await;
+    let last: i64 = one(&w.su, "SELECT coalesce(max(id), 0) FROM outbox").await;
+
+    // Nobody named this workspace.
+    let before = w.versions().await;
+    let elsewhere = World::new().await;
+    let pass = finish_earlier(&w, &[elsewhere.ws]).await;
+    assert_eq!(pass, Some(Backfill::default()));
+    assert_eq!(w.versions().await, before);
+    for word in said.words() {
+        assert_ne!(left_in(&w, word).await, NOWHERE, "{word}");
+    }
+
+    let pass = finish_earlier(&w, &[elsewhere.ws, w.ws]).await;
+    let all = Backfill {
+        deleted: 5,
+        finished: 5,
+        failed: 0,
+    };
+    assert_eq!(pass, Some(all));
+    for word in said.words() {
+        assert_eq!(left_in(&w, word).await, NOWHERE, "{word}");
+    }
+    assert_eq!(w.ended(run).await.2, json!({"code": "late"}));
+    // What still went on because of them is over. The room hears nothing, and each was deleted once.
+    let (status, _, error) = w.ended(said.waiting).await;
+    assert_eq!(
+        (status.as_str(), error),
+        ("cancelled", json!({"code": "message_deleted"}))
+    );
+    let jobs: Vec<String> = sqlx::query_scalar(
+        "SELECT lower(payload ->> 'run_id') FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job' AND status IN ('pending', 'processing')",
+    )
+    .bind(w.ws)
+    .fetch_all(&w.su)
+    .await
+    .expect("jobs");
+    assert_eq!(jobs, [its_run.to_string()], "none was queued");
+    no_jobs_wait(&w.su).await;
+    w.cannot_be_approved(&w.owner, said.approval).await;
+    assert_eq!(w.lines_in(w.room).await, lines);
+    for message in earlier {
+        assert_eq!(w.audits("message.deleted", message).await, []);
+    }
+    let told: i64 = one(&w.su, &format!(
+        "SELECT count(*) FROM outbox WHERE id > {last} AND workspace_id = '{}' AND payload #>> '{{data,type}}' = 'message.deleted'",
+        w.ws
+    ))
+    .await;
+    assert_eq!(told, 0);
+    // The one that was not deleted keeps everything.
+    assert_eq!(w.ended(its_run).await.0, "queued");
+    assert_eq!(left_in(&w, &stays).await, its_rows);
+
+    // Once more: there is nothing left, and nothing is written.
+    let before = w.versions().await;
+    let again = finish_earlier(&w, &[w.ws]).await;
+    assert_eq!(again, Some(Backfill { finished: 0, ..all }));
+    assert_eq!(w.versions().await, before);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn whatever_is_left_of_a_message_is_reason_enough() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    no_jobs_wait(&w.su).await;
+    let words = word("left");
+    // Each of them by itself: `{m}` is a message that was deleted earlier, `{r}` a run that is over.
+    let left = [
+        "UPDATE agent_run SET trigger_message_id = '{m}', input = '{\"prompt\": \"{w}\"}' WHERE id = '{r}'",
+        "UPDATE agent_run SET trigger_message_id = '{m}', input = '{\"source\": {\"excerpt\": \"{w}\"}}' WHERE id = '{r}'",
+        "UPDATE agent_run SET trigger_message_id = '{m}', status = 'running' WHERE id = '{r}'",
+        "UPDATE agent_run SET trigger_message_id = '{m}' WHERE id = '{r}'; \
+         INSERT INTO message (workspace_id, channel_id, author_member_id, type, run_id, body, props, seq, hlc_ts, hlc_count, client_msg_id) \
+           VALUES ('{ws}', '{room}', '{agent}', 'text', '{r}', 'an answer', '{\"source_attribution\": {\"excerpt\": \"{w}\"}}', 200000, 1, 0, '{r}')",
+        "UPDATE message SET run_id = '{r}' WHERE id = '{m}'; \
+         UPDATE agent_run SET output = '{\"message_id\": \"{m}\", \"body\": \"{w}\"}' WHERE id = '{r}'",
+        "UPDATE message SET run_id = '{r}' WHERE id = '{m}'; \
+         UPDATE agent_run SET output = '{\"message_id\": \"{m}\"}', error = '{\"code\": \"late\", \"message\": \"{w}\"}' WHERE id = '{r}'",
+        "INSERT INTO approval (workspace_id, run_id, channel_id, requested_by, action_type, request_message_id, payload) \
+           VALUES ('{ws}', '{r}', '{room}', '{agent}', 'tool_call', '{m}', '{\"tool_call\": \"{w}\"}')",
+        "INSERT INTO message_unfurl (workspace_id, channel_id, message_id, url_key, source_url, status, title) \
+           VALUES ('{ws}', '{room}', '{m}', 'https://example.com/{w}', 'https://example.com/{w}', 'ok', '{w}')",
+        "INSERT INTO work_item (workspace_id, number, created_via, title, title_source, title_message_id, title_message_seq, assignee_member_id, \
+                                requested_by_member_id, on_behalf_of_member_id, created_by_member_id, home_channel_id) \
+           VALUES ('{ws}', 1, 'run', '{w}', 'message', '{m}', 1, '{who}', '{who}', '{who}', '{who}', '{room}')",
+        "UPDATE message SET props = '{\"label\": \"{w}\"}' WHERE id = '{m}'",
+        CAME_IN,
+    ];
+    for sql in left {
+        let message = w.say(&w.member.jwt, w.room, None, "hello").await;
+        w.deleted_earlier(message).await;
+        let run = Uuid::new_v4();
+        exec(&w.su, &format!(
+            "INSERT INTO agent_run (id, workspace_id, agent_member_id, channel_id, status) VALUES ('{run}', '{}', '{}', '{}', 'succeeded')",
+            w.ws, w.script.id, w.room
+        ))
+        .await;
+        w.fill_in(sql, message, run, &words).await;
+        for finished in [1, 0] {
+            let pass = finish_earlier(&w, &[w.ws]).await.expect("its turn");
+            assert_eq!((pass.finished, pass.failed), (finished, 0), "{sql}");
+            assert_eq!(left_in(&w, &words).await, NOWHERE, "{sql}");
+        }
+    }
+    let going: i64 = one(
+        &w.su,
+        &format!(
+        "SELECT (SELECT count(*) FROM agent_run WHERE workspace_id = '{0}' AND status = 'running') \
+              + (SELECT count(*) FROM approval WHERE workspace_id = '{0}' AND status = 'pending')",
+        w.ws
+    ),
+    )
+    .await;
+    assert_eq!(going, 0, "and nothing goes on because of them");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn one_that_does_not_work_holds_up_no_other() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    no_jobs_wait(&w.su).await;
+    // More than are looked at together, and one of them comes first.
+    let words = word("card");
+    exec(&w.su, &format!(
+        "INSERT INTO message (id, workspace_id, channel_id, author_member_id, type, state, props, seq, hlc_ts, hlc_count, client_msg_id, deleted_at) \
+           SELECT gen_random_uuid(), '{}', '{}', '{}', 'text', 'deleted', '{{\"label\": \"{words}\"}}', 100000 + n, n, 0, gen_random_uuid(), now() \
+             FROM generate_series(1, {PAGE}) AS n",
+        w.ws, w.room, w.member.id
+    ))
+    .await;
+    let body = format!("@{} {words}", w.script.handle);
+    let call = w.say(&w.member.jwt, w.room, None, &body).await;
+    let run = w.run_called_by(call).await;
+    w.deleted_earlier(call).await;
+    let all = PAGE as u64 + 1;
+
+    let mut other = w.su.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM agent_run WHERE id = $1 FOR UPDATE")
+        .bind(run)
+        .execute(&mut *other)
+        .await
+        .expect("hold the run");
+    let started = Instant::now();
+    let pass = finish_earlier(&w, &[w.ws]).await;
+    assert!(started.elapsed() < Duration::from_secs(40), "it gives way");
+    other.rollback().await.expect("let go");
+    let most = Backfill {
+        deleted: all,
+        finished: all - 1,
+        failed: 1,
+    };
+    assert_eq!(pass, Some(most));
+    let left = left_in(&w, &words).await;
+    assert!(
+        left.len() == 1 && left[0].starts_with("agent_run "),
+        "{left:?}"
+    );
+
+    // Another server is at it. Then the turn is free, and is given back.
+    let mut other = w.su.begin().await.expect("begin");
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('momo.message_delete.backfill', 0))",
+    )
+    .execute(&mut *other)
+    .await
+    .expect("another server is at it");
+    assert_eq!(finish_earlier(&w, &[w.ws]).await, None);
+    other.rollback().await.expect("it is done");
+    for finished in [1, 0] {
+        let pass = finish_earlier(&w, &[w.ws]).await;
+        let rest = Backfill {
+            deleted: all,
+            finished,
+            failed: 0,
+        };
+        assert_eq!(pass, Some(rest));
+        assert_eq!(left_in(&w, &words).await, NOWHERE);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_server_finishes_them_only_where_it_is_told_to() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let words = word("card");
+    let card = json!({"clientMsgId": Uuid::new_v4(), "type": "tool_call", "body": "Tool call: search",
+                      "props": {"name": "search", "label": words}});
+    let card = w.post(&w.member.jwt, w.room, card).await;
+    w.deleted_earlier(card).await;
+    // Not told, told something that is no list of ids, and told.
+    for (told, finishes) in [
+        (None, false),
+        (Some(format!("{}, all", w.ws)), false),
+        (Some(format!(" {} ,", w.ws)), true),
+    ] {
+        let (mut command, base) = server_with(CONTACT);
+        if let Some(told) = &told {
+            command.env("MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES", told);
+        }
+        let quiet = command.stdout(Stdio::null()).stderr(Stdio::null());
+        let mut running = Running(quiet.spawn().expect("start"));
+        while w.http.get(format!("{base}/health")).send().await.is_err() {
+            let ended = running.0.try_wait().expect("look at the server");
+            assert!(ended.is_none(), "the server stopped: {ended:?}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let started = Instant::now();
+        let within = Duration::from_secs(if finishes { 30 } else { 4 });
+        while left_in(&w, &words).await != NOWHERE && started.elapsed() < within {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let finished = left_in(&w, &words).await == NOWHERE;
+        assert_eq!(finished, finishes, "{told:?}");
+    }
 }
 
 // ---- when the time has come ------------------------------------------------------------------------------------------

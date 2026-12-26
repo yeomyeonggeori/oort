@@ -543,7 +543,21 @@ async fn seed_stop_notice_work(
         .await
         .expect("stop-notice permission request");
     }
-    sqlx::query("UPDATE channel_seq SET last_seq = 3 WHERE channel_id = $1")
+    // #8175: the session of the quiet Mac was called from a message that is deleted since.
+    sqlx::query(
+        "WITH call AS (INSERT INTO message (workspace_id, channel_id, seq, author_member_id, type, state, \
+                                            hlc_ts, deleted_at) \
+                       VALUES ($1, $2, 4, $3, 'text', 'deleted', 4, now()) RETURNING id) \
+         UPDATE message SET reply_to_id = call.id FROM call \
+          WHERE message.workspace_id = $1 AND message.channel_id = $2 AND message.seq = 2",
+    )
+    .bind(workspace)
+    .bind(channel)
+    .bind(member)
+    .execute(su)
+    .await
+    .expect("a deleted call");
+    sqlx::query("UPDATE channel_seq SET last_seq = 4 WHERE channel_id = $1")
         .bind(channel)
         .execute(su)
         .await
@@ -724,6 +738,12 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
     .fetch_all(&db.su)
     .await
     .expect("read stop notices");
+    // #8175: so was the name of the session it lost, which its deleted call gave it.
+    let lost_name: String =
+        sqlx::query_scalar("SELECT label FROM work_session WHERE status = 'orphaned'")
+            .fetch_one(&db.su)
+            .await
+            .expect("read the lost session");
     let request_states: Vec<String> =
         sqlx::query_scalar("SELECT status FROM work_permission_request ORDER BY status")
             .fetch_all(&db.su)
@@ -834,6 +854,11 @@ async fn every_notifier_job_iteration_runs_as_its_production_role() {
         stop_notices,
         vec!["host_lost".to_string(), "permission_expired".to_string()],
         "#5594: both stop notices are written by the production notifier role"
+    );
+    assert_eq!(
+        lost_name,
+        momo_t3::session_name::NAME_PLACEHOLDER,
+        "#8175: the name of a deleted call is taken out by the production notifier role"
     );
     assert_eq!(
         request_states,

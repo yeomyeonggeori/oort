@@ -16,6 +16,9 @@
 //!     is handed to `momo_messaging::list_workspace_roster`, which narrows the
 //!     rows *and* the per-member channel counts/ids together. Post-filtering in
 //!     Rust would leave the counts describing a workspace the guest cannot see.
+//!   * **The channels of a row are the viewer's to see** (#8175): the rooms the viewer is in
+//!     and the public ones listed in browse, ids and number alike, for an owner or admin too.
+//!     The same query decides it, and `member_rooms_read_doors_pg` holds every read to it.
 //!   * **No BYPASSRLS, ever.** Cross-tenant inspection is a platform-admin
 //!     surface; this one reads through the ordinary tenant transaction, which is
 //!     also why the workspace-role check runs inside it.

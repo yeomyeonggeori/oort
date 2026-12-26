@@ -66,6 +66,8 @@ pub mod provider;
 pub mod provision;
 pub mod reattach;
 pub mod reconcile;
+/// #8175 / ADR-0241 D7 — the name of a session goes with the message it was called from.
+pub mod session_name;
 pub mod sweep;
 pub mod terminal_attach;
 /// LIVE-5a / ADR-0165 증보 1 D3-2 — the per-session ephemeral credential for the

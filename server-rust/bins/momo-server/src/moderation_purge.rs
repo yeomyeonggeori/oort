@@ -187,7 +187,9 @@ impl Archive<'_> {
 }
 
 /// `work`, or an error when it has not answered in time.
-async fn within<T>(work: impl Future<Output = Result<T, DbError>>) -> Result<T, DbError> {
+pub(crate) async fn within<T>(
+    work: impl Future<Output = Result<T, DbError>>,
+) -> Result<T, DbError> {
     match tokio::time::timeout(STEP_WITHIN, work).await {
         Ok(done) => done,
         Err(_) => Err(sqlx::Error::PoolTimedOut.into()),

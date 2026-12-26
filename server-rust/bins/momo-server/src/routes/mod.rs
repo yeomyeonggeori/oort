@@ -124,7 +124,7 @@ pub mod member_lifecycle;
 pub mod memory;
 /// ADR-0199 증보 3 (#7508 A1) — privacy-preserving mention re-notification request endpoint.
 pub mod mention_renotify;
-mod message_delete;
+pub(crate) mod message_delete;
 pub mod messages;
 // ADR-0234 D3 (#6857): operator-token Prometheus text at GET /metrics.
 pub mod metrics;
