@@ -56,7 +56,6 @@ use crate::run_activity::{
     MAX_ACTIVITY_N, MAX_PLAN_ITEMS, MAX_PLAN_TEXT_CHARS,
 };
 use crate::tools::{TASK_NOTE_CHARS_MAX, TASK_PLAN_ITEMS_MAX, TASK_PLAN_ITEM_CHARS_MAX};
-use crate::usage::ResolvedUsage;
 
 /// How long one worker's claim on a step lives. It must outlast the step (a 45-second request plus
 /// the commit) and stay below the outbox job lease (`DEFAULT_WORKER_LEASE_SECONDS`, 300 s), so a
@@ -835,47 +834,6 @@ pub async fn run_status_in_tx(
 // ---------------------------------------------------------------------------
 // the ledger
 // ---------------------------------------------------------------------------
-
-/// One `usage_ledger` row for one step. The ledger is immutable and its run-level writer
-/// ([`crate::usage::record_run_usage_in_tx`]) keeps one row per run, which a task of many steps
-/// cannot use: each step is one request and writes its own row. What keeps a step from being
-/// charged twice is not this statement but the transaction around it — a step's commit is a
-/// compare-and-swap on the task row, and a spend whose step lost is still real money, so it is
-/// written (the caller does) and counted once because each worker attempt writes its own.
-pub async fn record_step_usage_in_tx(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    run_id: Uuid,
-    agent_member_id: Uuid,
-    channel_id: Uuid,
-    usage: &ResolvedUsage,
-    web_search_requests: i32,
-) -> Result<(), DbError> {
-    sqlx::query(
-        "INSERT INTO usage_ledger \
-           (workspace_id, run_id, agent_member_id, channel_id, model, \
-            prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, \
-            cost_micro_usd, was_estimated, effort, source, web_search_requests) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
-    )
-    .bind(workspace_id)
-    .bind(run_id)
-    .bind(agent_member_id)
-    .bind(channel_id)
-    .bind(&usage.model)
-    .bind(usage.prompt_tokens)
-    .bind(usage.completion_tokens)
-    .bind(usage.cached_tokens)
-    .bind(usage.reasoning_tokens)
-    .bind(usage.cost_micro_usd)
-    .bind(usage.was_estimated)
-    .bind(usage.effort)
-    .bind(usage.source.as_str())
-    .bind(web_search_requests.max(0))
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
 
 /// What one run has spent, read from the ledger (the system of record): the sums of that run's
 /// `usage_ledger` rows, one row per step. The read side of ADR-0201 증보 v3 B12 ("그 run 한 건의

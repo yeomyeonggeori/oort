@@ -21,7 +21,7 @@
 //! |---|---|
 //! | `b72_1_an_agent_can_hand_the_work_to_another_agent` | drop `route_a2a_mentions_in_tx` from `commit_turn`, or restore B5.2's `a2a_source_run_unavailable` refusal on the worker path |
 //! | `b72_2_a_mutual_mention_loop_stops_at_a_cap_instead_of_running_forever` | remove any cap from `evaluate_a2a_spawn` — the chain then grows once per drain, forever |
-//! | `b72_3_a_chain_that_spends_its_budget_is_stopped_and_says_so` | drop the `chain_usage_in_tx` term, or evaluate it before `record_run_usage_in_tx` (the chain then never sees its own last turn) |
+//! | `b72_3_a_chain_that_spends_its_budget_is_stopped_and_says_so` | drop the `chain_usage_in_tx` term, or evaluate it before `record_spent_in_tx` (the chain then never sees its own last turn) |
 //! | `n8096_the_audit_row_names_who_started_the_chain_and_nothing_else_does` | fill `on_behalf_of_member_id` from the first person, or put that person in the child's input or payload |
 //! | `n8096_a_person_who_is_gone_ends_the_chain_before_a_step_is_spent` | drop the `FirstPerson` gate in `route_a2a_mentions_with_shared_runner_in_tx`, or any join of `first_person_is_present_in_tx` |
 //! | `n8096_an_unknown_root_is_refused_and_a_root_nobody_asked_for_is_not` | treat `FirstPerson::Unknown` as `Nobody` |
@@ -595,7 +595,7 @@ async fn b72_2_a_mutual_mention_loop_stops_at_a_cap_instead_of_running_forever()
 /// makes this a test of the inclusive `>=` rather than of the wiring.
 ///
 /// It is also the **ordering** assertion in disguise: evaluating the budget
-/// before `record_run_usage_in_tx` would leave the chain reading 0 and let the
+/// before `record_spent_in_tx` would leave the chain reading 0 and let the
 /// hop through no matter what the ceiling said.
 #[tokio::test]
 #[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]

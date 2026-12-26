@@ -3,26 +3,36 @@
 //!
 //! **This module owns every `usage_ledger` statement in the workspace.**
 //!
-//! ## One writer, measured
+//! ## Two writers: what an agent reports, and what our worker spent
 //!
-//! `grep -rn 'INSERT INTO usage_ledger' server/Sources` returns exactly one hit:
-//! `AgentGatewayRoutes.swift:1352`, inside the completion callback. That is the
-//! whole accrual story on the Swift server — there is no per-event ledger write,
-//! no worker-side write, and no reconciliation job. So [`record_run_usage_in_tx`]
-//! is this server's single writer too, called from the same place: the gateway
-//! completion, inside the transaction that also writes the final message and the
-//! terminal run status. Either all three commit or none do; a billed run with no
-//! output (or output with no bill) is not representable.
+//! | writer | who calls it | rows |
+//! |---|---|---|
+//! | [`record_run_usage_in_tx`] | the gateway completion of an agent that runs **outside** (Swift `AgentGatewayRoutes.swift:1352`) | one per run, however often the callback is replayed |
+//! | [`record_attempt_usage_in_tx`] | our own worker | one per **attempt** that reached a model |
 //!
-//! ## Immutable by construction, idempotent by predicate
+//! Both run in the transaction that also writes the message and the run's status:
+//! either all of it commits or none does. The worker's writer has one more caller, a
+//! transaction of its own, for an attempt whose result was undone — the tokens were
+//! spent whether or not anybody read the answer (ADR-0245 CQ2-9).
 //!
-//! `usage_ledger` has no `UPDATE` path and no unique index on `run_id` (only the
-//! `usage_ledger_run_idx` lookup index, `001_init.sql:471`). Swift's
-//! `WHERE NOT EXISTS (… workspace_id = ws AND run_id = run)` is therefore the
-//! *only* thing standing between a replayed completion and a double charge —
-//! which is why the insert runs inside the completion's row-locked transaction
-//! (`lock_gateway_run_in_tx` takes `FOR UPDATE` on the run first), so two
-//! concurrent completions serialize instead of both passing the `NOT EXISTS`.
+//! So a run may have several rows. Everything here that counts *runs* counts them
+//! once (`count(DISTINCT run_id)`); everything that sums tokens or money sums the rows.
+//!
+//! ## Immutable by construction
+//!
+//! `usage_ledger` has no `UPDATE` path — the count of web searches rides the row it
+//! belongs to instead of being stamped on afterwards — and no unique index on
+//! `run_id` (only the `usage_ledger_run_idx` lookup index, `001_init.sql:471`).
+//!
+//! For the **callback**, Swift's `WHERE NOT EXISTS (… workspace_id = ws AND run_id =
+//! run)` is the *only* thing standing between a replay and a double charge — which is
+//! why that insert runs inside the completion's row-locked transaction
+//! (`lock_gateway_run_in_tx` takes `FOR UPDATE` on the run first), so two concurrent
+//! completions serialize instead of both passing the `NOT EXISTS`. For the **worker**
+//! the same job is done by the job — a transaction that writes a result ends the job as
+//! its last statement, and a second one finds nothing to end and is undone whole
+//! (`momo_outbox::agent_job`) — and, where a transaction leaves the job open or its reply
+//! is lost, by the row's own id: one spend has one, however often it is written.
 //!
 //! ## The summary reads it and writes nothing
 //!
@@ -129,7 +139,9 @@ impl RunUsageReport {
     }
 }
 
-/// Append the run's ledger row, unless this run already has one.
+/// Append the run's ledger row, unless this run already has one: the writer of an agent
+/// that runs outside and reports its own usage. Our worker writes
+/// [`record_attempt_usage_in_tx`] instead.
 ///
 /// Returns `true` when this call wrote the row — the caller uses that to tell a
 /// first completion from a replay. Must be called on a connection whose
@@ -169,6 +181,60 @@ pub async fn record_run_usage_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(inserted.rows_affected() > 0)
+}
+
+/// What one attempt of our worker spent, and whose it was.
+#[derive(Debug, Clone, Copy)]
+pub struct AttemptUsage<'a> {
+    /// The ledger row's own id. The writer gives it to the spend the moment it is known and keeps it for as long as
+    /// it is not sure that the row is there.
+    pub row: Uuid,
+    pub workspace_id: Uuid,
+    pub run_id: Uuid,
+    pub agent_member_id: Uuid,
+    pub channel_id: Uuid,
+    pub usage: &'a ResolvedUsage,
+    /// How often the company says it searched the web **in this attempt**.
+    pub web_search_requests: i32,
+}
+
+/// Append one row for one attempt our worker made — whatever rows the run already has, and once.
+///
+/// A job can be run more than once (a failure that is worth another try, a worker that died, an owner that
+/// was too slow), and the company bills every time. But the same spend can also be **written** more than once: the
+/// reply to a COMMIT is lost, and nobody can tell from outside whether the row is there. [`AttemptUsage::row`] can:
+/// a second write of one spend finds its own row and changes nothing.
+pub async fn record_attempt_usage_in_tx(
+    conn: &mut PgConnection,
+    spent: AttemptUsage<'_>,
+) -> Result<(), DbError> {
+    let usage = spent.usage;
+    sqlx::query(
+        "INSERT INTO usage_ledger \
+           (id, workspace_id, run_id, agent_member_id, channel_id, model, \
+            prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, \
+            cost_micro_usd, was_estimated, effort, source, web_search_requests) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(spent.row)
+    .bind(spent.workspace_id)
+    .bind(spent.run_id)
+    .bind(spent.agent_member_id)
+    .bind(spent.channel_id)
+    .bind(&usage.model)
+    .bind(usage.prompt_tokens)
+    .bind(usage.completion_tokens)
+    .bind(usage.cached_tokens)
+    .bind(usage.reasoning_tokens)
+    .bind(usage.cost_micro_usd)
+    .bind(usage.was_estimated)
+    .bind(usage.effort)
+    .bind(usage.source.as_str())
+    .bind(spent.web_search_requests.max(0))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

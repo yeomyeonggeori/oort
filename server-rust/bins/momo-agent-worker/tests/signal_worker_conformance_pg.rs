@@ -8,6 +8,7 @@
 //! |---|---|
 //! | layer-1 `tools` / `momo_tools` empty on signal turn | `payload.tool_schema_for_turn()` / `payload.enabled_tools_for_turn()` / `resolve_private_tools_for_run` signal gate |
 //! | layer-2 tool-call refusal (0 `approval`, 0 `tool_call` msg) | `signal_turn_tool_refusal_body` (`lib.rs:2364` / `:3059`) |
+//! | …and that sentence refused by the database is said by the next claim, with one provider call in all (ADR-0245 CQ2-8) | `leave_end` in `finish_tool_turn` |
 //! | zero team memory block & 0 `mem_serving` rows (with human-authored signal thread trigger + positive control) | `if input_taint.allows_team_memory()` (`lib.rs:1723`) |
 //! | `StartGate` DB sync when outbox payload omits `wake_reason`/`signal` | `is_signal_run_in_tx` sync in `StartGate` |
 //! | signal thread narrowing on `recent_messages` even at read tier ③ | `read_floor` + `StartGate` signal thread narrowing |
@@ -32,6 +33,10 @@ use momo_test_support::{
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
+
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{Refusal, Write};
 
 const CANARY_DIGEST: &str = "MEM-CANARY-7755 팀 기억 내부 결정사항";
 const CANARY_OTHER_THREAD: &str = "OUTSIDE-THREAD-7755 다른 스레드 대화";
@@ -648,14 +653,25 @@ async fn signal_worker_strips_tools_blocks_team_memory_narrows_thread_and_refuse
         Arc::clone(&sig_provider_2) as Arc<dyn ChatProvider>,
         worker_config(),
     );
+    // The database refuses the refusal four times: the next claim says it, and the model is not asked again
+    // (ADR-0245 CQ2-8).
+    let refusal = Refusal::of(&su, Write::words_of(fx.agent), 4).await;
+    let refused = sig_worker_2.drain_once().await.expect("drain signal 2");
+    assert_eq!((refused.requeued, refused.answered), (1, 0), "{refused:?}");
+    sqlx::query("UPDATE outbox SET available_at = now() WHERE payload->>'run_id' = $1::text")
+        .bind(sig_run_2)
+        .execute(&su)
+        .await
+        .unwrap();
     assert_eq!(
         sig_worker_2
             .drain_once()
             .await
-            .expect("drain signal 2")
+            .expect("drain signal 2 again")
             .answered,
         1
     );
+    refusal.lift().await;
 
     let sig_calls_2 = sig_provider_2.calls();
     assert_eq!(sig_calls_2.len(), 1);
