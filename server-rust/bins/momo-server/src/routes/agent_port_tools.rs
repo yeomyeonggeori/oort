@@ -4666,13 +4666,6 @@ async fn action_propose(
                 _ => None,
             };
             momo_agent::mark_run_started_in_tx(conn, handle.run_id).await?;
-            // ADR-0200 증보 8 L3 (#6067): a start is a take.
-            momo_messaging::status_reaction::on_run_taken_in_tx(
-                conn,
-                caller.workspace_id,
-                handle.run_id,
-            )
-            .await?;
             // **The park happens before the approval, not after.**
             //
             // Its `status = 'running'` guard is the one thing in this
@@ -4843,6 +4836,14 @@ async fn action_propose(
                 caller.workspace_id,
                 approval_id,
                 card.message.id,
+            )
+            .await?;
+            // ADR-0200 증보 8 L3 (#6067): a start is a take. After the card (ADR-0245 CQ2-7): the eye locks the asker's
+            // message, and an answer to that message takes the channel's counter first.
+            momo_messaging::status_reaction::on_run_taken_in_tx(
+                conn,
+                caller.workspace_id,
+                handle.run_id,
             )
             .await?;
             // The staged image belongs to **this** approval, in the database's own

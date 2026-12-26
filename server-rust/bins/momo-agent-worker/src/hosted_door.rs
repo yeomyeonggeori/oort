@@ -33,10 +33,9 @@ use momo_agent::drawing::{
     close_drawings_in_tx, record_drawing_in_tx, workspaces_with_drawings, DrawingOutcome,
     DrawingPurpose, DrawingRoad,
 };
-use momo_agent::{
-    finish_run_in_tx, lock_gateway_run_in_tx, record_run_usage_in_tx, RunStatus, RunUsageReport,
-};
+use momo_agent::{finish_run_in_tx, lock_gateway_run_in_tx, RunStatus};
 use momo_db::{sqlx, with_tenant_tx, DbError, PgConnection};
+use momo_outbox::{close_claimed_job_in_tx, JobEnd};
 use momo_workspace_actions::hosted_expression::{
     self as door, Block, DoorRequest, DoorRun, FailureCard, Gate, Prepared, Raised, Refusal,
 };
@@ -46,10 +45,13 @@ use momo_workspace_actions::team_ai_hermes_request::clean_request;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::agent_picture::{PictureWriter, PICTURE_UPLOAD_FAILED_SENTENCE};
+use crate::agent_picture::PictureWriter;
+pub(crate) use crate::agent_picture::PICTURE_UPLOAD_FAILED_SENTENCE;
+use crate::finish_only::End;
+use crate::job_tx::{with_result_tx, JobTxError, TurnEnd};
 use crate::live_key_failover::PreSendGuardVerdict;
 use crate::payload::AgentJobPayload;
-use crate::provider::{ChatUsage, ProviderEndpoint};
+use crate::provider::ProviderEndpoint;
 use crate::team_ai::HermesReply;
 use crate::{
     emit_awaiting_approval_agent_status, emit_terminal_agent_status, AgentWorker, ClaimedAgentJob,
@@ -60,18 +62,22 @@ use crate::{
 /// model is called, so it is the whole answer.
 pub(crate) const CAPPED_SENTENCE: &str = "승인을 기다리는 카드가 이미 많아요. 먼저 처리해 주세요.";
 /// …when the person's own unanswered pictures already fill their places (ADR-0218 §22 R11).
-const REQUESTER_CAPPED_SENTENCE: &str = "먼저 온 그림부터 골라 주세요. 그러면 새로 만들게요.";
+pub(crate) const REQUESTER_CAPPED_SENTENCE: &str =
+    "먼저 온 그림부터 골라 주세요. 그러면 새로 만들게요.";
 /// …when the same person already has a card of this kind waiting.
-const TARGET_BUSY_SENTENCE: &str =
+pub(crate) const TARGET_BUSY_SENTENCE: &str =
     "같은 사람에게 승인을 기다리는 카드가 있어요. 그 카드를 먼저 처리해 주세요.";
 /// …when the card could not be raised from what the answer asked for (a face that is not a person of
 /// this conversation, a policy the workspace does not meet).
-const NOT_RAISED_SENTENCE: &str =
+pub(crate) const NOT_RAISED_SENTENCE: &str =
     "이 요청으로는 카드를 만들 수 없었어요. 사진에 나온 사람이 이 대화의 멤버인지 확인해 주세요.";
 
 /// …the same for a request made of words alone: there is no photo to check.
-const NOT_RAISED_WORDS_SENTENCE: &str =
+pub(crate) const NOT_RAISED_WORDS_SENTENCE: &str =
     "이 요청으로는 카드를 만들 수 없었어요. 내용을 바꿔서 다시 부탁해 주세요.";
+
+/// The run's error code, and what the job's row says, when nobody is left to show a card to.
+const NO_REQUESTER: &str = "hosted_door_no_requester";
 
 /// What a person who asked for app icon candidates is told when nothing is drawn (ADR-0240 D2 · D6), on both roads.
 pub(crate) const ICON_CLOSED_SENTENCE: &str = "지금은 앱 아이콘 후보를 그릴 수 없어요.";
@@ -82,7 +88,8 @@ pub(crate) const ICON_WORDS_SENTENCE: &str =
 /// …when the helper handed it on and Hermes answered with words alone. What those words were is not posted.
 pub(crate) const ICON_ONLY_WORDS_SENTENCE: &str = "Hermes가 글로만 답했어요.";
 /// …and when Hermes itself was asked, whatever went wrong: this one is posted as Hermes.
-const ICON_FAILED_SENTENCE: &str = "앱 아이콘 후보를 그리지 못했어요. 다시 부탁해 주세요.";
+pub(crate) const ICON_FAILED_SENTENCE: &str =
+    "앱 아이콘 후보를 그리지 못했어요. 다시 부탁해 주세요.";
 
 /// Judge and count one more call of Hermes for an app icon, for either road: the pictures a sheet becomes and the
 /// workspace's ceiling are the same two numbers for both.
@@ -161,30 +168,23 @@ pub(crate) enum Landed {
 }
 
 /// How a transaction that raises a card ended.
+#[derive(Clone)]
 enum Finished {
     Card(Raised),
-    /// The run was cancelled or its agent is no longer eligible: nothing was written.
-    Suppressed,
+    /// The run was cancelled, its agent is no longer eligible, or may no longer speak in this room: nothing was put
+    /// up, and this is why.
+    Suppressed(&'static str),
     /// No live person asked.
     NoRequester,
 }
 
-fn usage_report(
-    usage: Option<ChatUsage>,
-    model: &str,
-    payload: &AgentJobPayload,
-) -> RunUsageReport {
-    RunUsageReport {
-        model: Some(model.to_string()),
-        effort: payload.effort.clone(),
-        prompt_tokens: usage.map(|usage| usage.prompt_tokens),
-        completion_tokens: usage.map(|usage| usage.completion_tokens),
-        cached_tokens: usage.map(|usage| usage.cached_tokens),
-        reasoning_tokens: usage.map(|usage| usage.reasoning_tokens),
-        // No price table reader exists on this server yet: the token counts are the measured part.
-        cost_micro_usd: None,
-        was_estimated: Some(usage.is_none()),
-    }
+/// How the transaction that proposes a picture ended.
+#[derive(Clone)]
+enum Proposed {
+    /// The card is up, or the proposal was refused.
+    Judged(Result<Raised, Refusal>),
+    /// The agent may no longer speak in this room, for this reason: the run is closed, and the job with it.
+    Silenced(&'static str),
 }
 
 /// The gate of an app icon's turn, in one transaction that commits **before** Hermes is called: whose request this is,
@@ -329,6 +329,20 @@ impl AgentWorker {
             }
         };
         match gate {
+            // ADR-0245 CQ2-8 (F31). A worker that died while Hermes drew left no word of it, and a picture may
+            // have been made and paid for each time. The first such death is made good, the second is not.
+            // `taken_over` and not the count alone: an outage draws nothing and keeps the ordinary budget.
+            Gate::Open if job.taken_over && job.attempts > DOOR_MAX_ATTEMPTS => {
+                tracing::warn!(
+                    run_id = %run_id,
+                    attempts = job.attempts,
+                    "hosted expression door: its workers died with it; closing with a failure card"
+                );
+                DoorOpen::Settled(
+                    self.hosted_door_fail(job, payload, run_id, &run, generation_failed())
+                        .await,
+                )
+            }
             Gate::Open => DoorOpen::Turn(turn),
             Gate::Capped => DoorOpen::Settled(
                 self.hosted_door_sentence(job, payload, run_id, CAPPED_SENTENCE)
@@ -340,7 +354,7 @@ impl AgentWorker {
             ),
             Gate::RunNotUsable | Gate::NoRequester => {
                 tracing::info!(run_id = %run_id, gate = ?gate, "hosted expression door: run not usable, turn skipped");
-                self.settle_done(job.id, Some("hosted_door_run_not_usable"))
+                self.settle_done(job, Some("hosted_door_run_not_usable"))
                     .await;
                 DoorOpen::Settled(Settlement::Skipped)
             }
@@ -425,8 +439,7 @@ impl AgentWorker {
         Ok(closed)
     }
 
-    /// End the turn with one ordinary answer made of a fixed sentence (no model was called, so there
-    /// is no usage to record).
+    /// End the turn with one ordinary answer made of a fixed sentence.
     async fn hosted_door_sentence(
         &self,
         job: &ClaimedAgentJob,
@@ -434,11 +447,11 @@ impl AgentWorker {
         run_id: Uuid,
         sentence: &str,
     ) -> Settlement {
-        self.hosted_door_say(job, payload, run_id, sentence, None, None)
+        self.hosted_door_say(job, payload, run_id, sentence, None)
             .await
     }
 
-    /// [`Self::hosted_door_sentence`] with the usage of a model that was called and, for app icon candidates, the card's
+    /// [`Self::hosted_door_sentence`] with, for app icon candidates, the card's
     /// props: [`Self::commit_turn`] then binds the pictures this run wrote.
     async fn hosted_door_say(
         &self,
@@ -446,9 +459,15 @@ impl AgentWorker {
         payload: &AgentJobPayload,
         run_id: Uuid,
         sentence: &str,
-        usage: Option<ChatUsage>,
         card: Option<Value>,
     ) -> Settlement {
+        // What is left to say when the database refuses this (ADR-0245 CQ2-8): the same sentence, or, for a card of
+        // app icons, that there is none.
+        let end = End::saying(if card.is_some() {
+            ICON_FAILED_SENTENCE
+        } else {
+            sentence
+        });
         let mut props = crate::success_props(payload, run_id);
         if let (Some(props), Some(Value::Object(card))) = (props.as_object_mut(), card) {
             props.extend(card);
@@ -460,30 +479,27 @@ impl AgentWorker {
                 run_id,
                 Some(sentence.to_string()),
                 props,
-                usage,
                 crate::TurnOutcome::Succeeded,
                 None,
                 None,
                 crate::read_floor::ReadFloorSnapshot::Exempt,
+                TurnEnd::Done(Some("hosted_door_refused")),
             )
             .await
         {
             Ok(crate::TurnCommit::Committed { delegated, blocked }) => {
-                self.settle_done(job.id, Some("hosted_door_refused")).await;
+                self.settle_done(job, Some("hosted_door_refused")).await;
                 Settlement::Answered { delegated, blocked }
             }
             Ok(crate::TurnCommit::Suppressed(reason)) => {
-                self.settle_done(job.id, Some(reason)).await;
+                self.settle_done(job, Some(reason)).await;
                 Settlement::Skipped
             }
-            Err(error) => {
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
                 tracing::error!(run_id = %run_id, error = %error, "hosted door sentence commit failed");
-                self.settle_failed(
-                    job.id,
-                    &format!("hosted door sentence commit failed: {error}"),
-                )
-                .await;
-                Settlement::Failed
+                let reason = format!("hosted door sentence commit failed: {error}");
+                self.leave_end(job, run_id, end, &reason).await
             }
         }
     }
@@ -492,7 +508,7 @@ impl AgentWorker {
     /// one sheet, one message. `None` when this is no such request.
     ///
     /// Hermes is called **at most once per claim** and never again for a failure: every way it can go wrong ends in one
-    /// fixed sentence. A claim that died after the call is taken up by another, and [`app_icon::CALLS_PER_REQUEST`]
+    /// fixed sentence, a database that refuses the answer included ([`crate::finish_only`]). A claim that died after the call is taken up by another, and [`app_icon::CALLS_PER_REQUEST`]
     /// stops the third.
     async fn hosted_icon_turn(
         &self,
@@ -519,7 +535,7 @@ impl AgentWorker {
             Ok(IconGate::Ordinary) => return None,
             Ok(IconGate::Draw { words, requester }) => (words, requester),
             Ok(IconGate::NotUsable) => {
-                self.settle_done(job.id, Some("hosted_door_run_not_usable"))
+                self.settle_done(job, Some("hosted_door_run_not_usable"))
                     .await;
                 return Some(Settlement::Skipped);
             }
@@ -550,8 +566,11 @@ impl AgentWorker {
         let reply = self
             .delegation_call(workspace_id, agent, HermesKind::AppIcon, &words)
             .await;
-        let (text, usage) = match reply {
-            HermesReply::Answer { text, usage, .. } => (text, usage),
+        let text = match reply {
+            HermesReply::Answer { text, usage, .. } => {
+                self.note_spend(job, payload, run_id, usage, 0);
+                text
+            }
             HermesReply::Failed { code, .. } => {
                 tracing::info!(run_id = %run_id, code = code.as_str(), "app icon: no answer came");
                 // An answer too large to read may have been the picture.
@@ -563,7 +582,7 @@ impl AgentWorker {
             }
         };
         let tell = |sentence: &'static str, card: Option<Value>| {
-            self.hosted_door_say(job, payload, run_id, sentence, usage, card)
+            self.hosted_door_say(job, payload, run_id, sentence, card)
         };
         let picture = match picture_of(HermesKind::AppIcon, &text) {
             Ok(Some(picture)) => picture,
@@ -637,10 +656,7 @@ impl AgentWorker {
             {
                 Ok(PreSendGuardVerdict::Allowed) => None,
                 Ok(PreSendGuardVerdict::SilentStop(reason)) => {
-                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
-                        .await;
-                    self.settle_done(job.id, Some(reason)).await;
-                    return Some(Settlement::Skipped);
+                    return Some(self.close_failed_run(job, run_id, reason, reason).await);
                 }
                 Err(error) => Some(error),
             },
@@ -654,10 +670,10 @@ impl AgentWorker {
         }
     }
 
-    /// Raise the failure card and end the run in the same transaction. `usage` is the model's — the
-    /// model has been called by the time a card is earned (a shut door never gets here) — and the ledger
-    /// row is written in the same transaction.
-    #[allow(clippy::too_many_arguments)]
+    /// Raise the failure card and end the run and its job in the same transaction. The ledger row of what
+    /// the attempt spent (the model has been called by the time a card is earned: a shut door never gets
+    /// here) is written in it too. A database that refuses the card has it put up by the next claim, which
+    /// does not ask Hermes (ADR-0245 CQ2-8).
     async fn hosted_door_fail(
         &self,
         job: &ClaimedAgentJob,
@@ -665,28 +681,38 @@ impl AgentWorker {
         run_id: Uuid,
         run: &DoorRun,
         card: FailureCard,
-        usage: Option<ChatUsage>,
-        endpoint: &ProviderEndpoint,
     ) -> Settlement {
-        let workspace_id = job.workspace_id;
-        let model = payload.model_or(&self.config.default_model).to_string();
-        let ledger = usage_report(usage, &model, payload);
-        let finished = with_tenant_tx(&self.pool, workspace_id, {
+        let spent = self.spent_so_far(job, payload, run_id);
+        let claim = job.clone();
+        let finished = with_result_tx(&self.pool, job, {
             let run = run.clone();
             let card = card.clone();
             move |conn| {
                 let run = run.clone();
                 let card = card.clone();
-                let ledger = ledger.clone();
-                let model = model.clone();
+                let (claim, spent) = (claim.clone(), spent.clone());
                 Box::pin(async move {
-                    let Some(snapshot) =
-                        lock_gateway_run_in_tx(conn, run.workspace_id, run.run_id).await?
+                    let Some(snapshot) = lock_gateway_run_in_tx(conn, run.workspace_id, run.run_id)
+                        .await?
+                        .filter(|snapshot| snapshot.status != RunStatus::Cancelled)
                     else {
-                        return Ok(Finished::Suppressed);
+                        let why = crate::SUPPRESSED_RUN_CANCELLED;
+                        close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(why)).await?;
+                        return Ok(Finished::Suppressed(why));
                     };
-                    if snapshot.status == RunStatus::Cancelled {
-                        return Ok(Finished::Suppressed);
+                    // Asked at the start of a claim too — but a claim that only has this card to put up
+                    // does not come by there, and the model has had minutes since then.
+                    if let Some(why) = crate::close_silenced_run_in_tx(
+                        conn,
+                        run.workspace_id,
+                        run.run_id,
+                        run.channel_id,
+                        run.agent_member_id,
+                    )
+                    .await?
+                    {
+                        close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(why)).await?;
+                        return Ok(Finished::Suppressed(why));
                     }
                     // `None`: nobody (no live person) is left to show a card to — the requester went
                     // while the model worked. The run still ends, as a failed one, with no card.
@@ -699,13 +725,17 @@ impl AgentWorker {
                         "message_id": raised.as_ref().map(|raised| raised.card_message_id),
                         "code": card.code,
                     });
-                    let error = (!run_succeeded).then(|| {
-                        json!({"code": "hosted_door_no_requester", "reason": "hosted_door_no_requester"})
-                    });
+                    let error = (!run_succeeded)
+                        .then(|| json!({"code": NO_REQUESTER, "reason": NO_REQUESTER}));
                     finish_run_in_tx(conn, run.run_id, run_succeeded, &output, error.as_ref())
                         .await?;
                     // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
-                    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, run.workspace_id, run.run_id).await?;
+                    momo_messaging::status_reaction::on_run_terminal_in_tx(
+                        conn,
+                        run.workspace_id,
+                        run.run_id,
+                    )
+                    .await?;
                     emit_terminal_agent_status(
                         conn,
                         run.workspace_id,
@@ -719,26 +749,15 @@ impl AgentWorker {
                         },
                     )
                     .await?;
-                    let mut resolved = RunUsageReport::resolve(
-                        Some(&ledger),
-                        &model,
-                        snapshot.requested_effort.as_deref(),
-                        snapshot.profile_effort_pref.as_deref(),
-                    );
-                    resolved.source = momo_agent::UsageSource::Measured;
-                    record_run_usage_in_tx(
-                        conn,
-                        run.workspace_id,
-                        run.run_id,
-                        snapshot.agent_member_id,
-                        snapshot.channel_id,
-                        &resolved,
-                    )
-                    .await?;
-                    Ok(match raised {
-                        Some(raised) => Finished::Card(raised),
-                        None => Finished::NoRequester,
-                    })
+                    spent
+                        .record_under_in_tx(conn, &snapshot, &spent.resolved_for(&snapshot))
+                        .await?;
+                    let (note, finished) = match raised {
+                        Some(raised) => (card.code, Finished::Card(raised)),
+                        None => (NO_REQUESTER, Finished::NoRequester),
+                    };
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(note)).await?;
+                    Ok(finished)
                 })
             }
         })
@@ -752,31 +771,50 @@ impl AgentWorker {
                     reason = card.reason,
                     "hosted expression failure card raised"
                 );
-                self.settle_done(job.id, Some(card.code)).await;
+                self.spend.written(job);
+                self.settle_done(job, Some(card.code)).await;
                 Settlement::Answered {
                     delegated: 0,
                     blocked: 0,
                 }
             }
-            Ok(Finished::Suppressed) => {
-                self.settle_done(job.id, Some(crate::SUPPRESSED_RUN_CANCELLED))
-                    .await;
+            Ok(Finished::Suppressed(why)) => {
+                self.settle_done(job, Some(why)).await;
                 Settlement::Skipped
             }
             Ok(Finished::NoRequester) => {
-                self.settle_done(job.id, Some("hosted_door_no_requester"))
-                    .await;
+                self.spend.written(job);
+                self.settle_done(job, Some(NO_REQUESTER)).await;
                 Settlement::Skipped
             }
-            Err(error) => {
-                self.settle_retryable(
-                    job,
-                    &format!("hosted door failure card failed: {error}"),
-                    endpoint,
-                )
-                .await
+            Err(JobTxError::NotMine) => self.job_was_lost(job, run_id),
+            Err(JobTxError::Db(error)) => {
+                let end = End::Card(card.code.to_string());
+                let reason = format!("hosted door failure card failed: {error}");
+                self.leave_end(job, run_id, end, &reason).await
             }
         }
+    }
+
+    /// Put up the failure card an earlier claim left (ADR-0245 CQ2-8). A code this build does not know is a picture that
+    /// is not there.
+    pub(crate) async fn hosted_door_end(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        code: &str,
+    ) -> Settlement {
+        let known = momo_expressions::FAILURE_CODES
+            .into_iter()
+            .find(|known| *known == code);
+        let card = FailureCard::of(&door::Failure {
+            code: known.unwrap_or(GENERATION_FAILED),
+            bytes: None,
+        });
+        let run = self.door_run(job, payload, run_id);
+        self.hosted_door_fail(job, payload, run_id, &run, card)
+            .await
     }
 
     /// Land a door turn's one answer: open it, and make a card of it or an ordinary answer.
@@ -791,7 +829,6 @@ impl AgentWorker {
         payload: &AgentJobPayload,
         run_id: Uuid,
         answer: &str,
-        usage: Option<ChatUsage>,
         photo_given: bool,
         endpoint: &ProviderEndpoint,
     ) -> Landed {
@@ -827,7 +864,6 @@ impl AgentWorker {
                             payload,
                             run_id,
                             &run,
-                            usage,
                             "hosted door assembler not found",
                             endpoint,
                         )
@@ -851,16 +887,8 @@ impl AgentWorker {
             Prepared::Ready(made) => made,
             Prepared::Failed(failure) => {
                 return Landed::Settled(
-                    self.hosted_door_fail(
-                        job,
-                        payload,
-                        run_id,
-                        &run,
-                        FailureCard::of(&failure),
-                        usage,
-                        endpoint,
-                    )
-                    .await,
+                    self.hosted_door_fail(job, payload, run_id, &run, FailureCard::of(&failure))
+                        .await,
                 )
             }
             Prepared::Unavailable => {
@@ -871,7 +899,6 @@ impl AgentWorker {
                         payload,
                         run_id,
                         &run,
-                        usage,
                         "hosted door assembler unavailable",
                         endpoint,
                     )
@@ -879,19 +906,30 @@ impl AgentWorker {
                 );
             }
         };
-        let workspace_id = job.workspace_id;
-        let model = payload.model_or(&self.config.default_model).to_string();
-        let ledger = usage_report(usage, &model, payload);
-        let proposed = with_tenant_tx(&self.pool, workspace_id, {
+        let spent = self.spent_so_far(job, payload, run_id);
+        let claim = job.clone();
+        let proposed = with_result_tx(&self.pool, job, {
             let run = run.clone();
             let request = request.clone();
             move |conn| {
                 let run = run.clone();
                 let request = request.clone();
                 let made = made.clone();
-                let ledger = ledger.clone();
-                let model = model.clone();
+                let (claim, spent) = (claim.clone(), spent.clone());
                 Box::pin(async move {
+                    // Somebody may have archived the channel, or the agent, while Hermes was drawing.
+                    if let Some(why) = crate::close_silenced_run_in_tx(
+                        conn,
+                        run.workspace_id,
+                        run.run_id,
+                        run.channel_id,
+                        run.agent_member_id,
+                    )
+                    .await?
+                    {
+                        close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(why)).await?;
+                        return Ok(Proposed::Silenced(why));
+                    }
                     let outcome =
                         door::propose_in_tx(conn, &run, &request, made, photo_given).await?;
                     // #5084 — a raised card is a run parked on a person (`propose_in_tx` parks it
@@ -911,39 +949,40 @@ impl AgentWorker {
                         .await?;
                     }
                     // The tokens were spent whether or not a card came of it — but a refusal falls
-                    // back to the ordinary answer, whose commit writes the ledger row itself.
+                    // back to the ordinary answer, whose commit writes the ledger row and ends the job.
                     if outcome.is_ok() {
-                        let mut resolved =
-                            RunUsageReport::resolve(Some(&ledger), &model, None, None);
-                        resolved.source = momo_agent::UsageSource::Measured;
-                        record_run_usage_in_tx(
+                        spent.record_in_tx(conn).await?;
+                        close_claimed_job_in_tx(
                             conn,
-                            run.workspace_id,
-                            run.run_id,
-                            run.agent_member_id,
-                            run.channel_id,
-                            &resolved,
+                            &claim,
+                            JobEnd::Done,
+                            Some("awaiting approval"),
                         )
                         .await?;
                     }
-                    Ok(outcome)
+                    Ok(Proposed::Judged(outcome))
                 })
             }
         })
         .await;
         match proposed {
-            Ok(Ok(raised)) => {
+            Ok(Proposed::Silenced(why)) => {
+                self.settle_done(job, Some(why)).await;
+                Landed::Settled(Settlement::Skipped)
+            }
+            Ok(Proposed::Judged(Ok(raised))) => {
                 tracing::info!(
                     run_id = %run_id,
                     approval_id = %raised.approval_id,
                     "hosted expression card raised"
                 );
-                self.note_drawing(workspace_id, run_id, DrawingOutcome::Drew)
+                self.spend.written(job);
+                self.note_drawing(job.workspace_id, run_id, DrawingOutcome::Drew)
                     .await;
-                self.settle_done(job.id, Some("awaiting approval")).await;
+                self.settle_done(job, Some("awaiting approval")).await;
                 Landed::Settled(Settlement::Skipped)
             }
-            Ok(Err(refusal)) => {
+            Ok(Proposed::Judged(Err(refusal))) => {
                 tracing::info!(run_id = %run_id, refusal = ?refusal, "hosted expression proposal refused; answering as an ordinary turn");
                 Landed::Answer(match refusal {
                     Refusal::TooManyPending => CAPPED_SENTENCE.to_string(),
@@ -959,18 +998,15 @@ impl AgentWorker {
                     }
                 })
             }
-            Err(error) => Landed::Settled(
-                self.hosted_door_retry_or_close(
-                    job,
-                    payload,
-                    run_id,
-                    &run,
-                    usage,
-                    &format!("hosted door proposal failed: {error}"),
-                    endpoint,
+            Err(JobTxError::NotMine) => Landed::Settled(self.job_was_lost(job, run_id)),
+            // Hermes has drawn it. Another attempt would have it drawn again (ADR-0245 CQ2-8).
+            Err(JobTxError::Db(error)) => {
+                let reason = format!("hosted door proposal failed: {error}");
+                Landed::Settled(
+                    self.leave_end(job, run_id, End::no_picture(), &reason)
+                        .await,
                 )
-                .await,
-            ),
+            }
         }
     }
 
@@ -1010,20 +1046,12 @@ impl AgentWorker {
                     "hosted expression door: the provider's answer was over the size limit; closing with a failure card"
                 );
                 Some(
-                    self.hosted_door_fail(
-                        job,
-                        payload,
-                        run_id,
-                        &run,
-                        generation_failed(),
-                        None,
-                        endpoint,
-                    )
-                    .await,
+                    self.hosted_door_fail(job, payload, run_id, &run, generation_failed())
+                        .await,
                 )
             }
             ProviderError::TimedOut(_) => Some(
-                self.hosted_door_retry_or_close(job, payload, run_id, &run, None, reason, endpoint)
+                self.hosted_door_retry_or_close(job, payload, run_id, &run, reason, endpoint)
                     .await,
             ),
             _ => None,
@@ -1031,28 +1059,23 @@ impl AgentWorker {
     }
 
     /// A door turn failed in a way a retry may fix but must not be left to fix seven times over: the
-    /// assembler could not run, the proposal's transaction failed, the provider ran out of time. Every
+    /// assembler could not run, the provider ran out of time. Every
     /// attempt asks Hermes for a new picture (a subscription's image allowance), so the turn gets
     /// [`DOOR_MAX_ATTEMPTS`] attempts; the first failure is requeued, the last one ends as the closed
     /// `generation_failed` card (and the run delivered, like every failure card).
     ///
-    /// `usage` is what the model reported on the attempt that failed, if it answered at all. When the
-    /// attempt is requeued it is written first ([`Self::hosted_door_record_usage`]): the retry's own
-    /// commit knows nothing of it.
-    #[allow(clippy::too_many_arguments)]
+    /// What the model reported on an attempt that is requeued gets its ledger row like that of any attempt
+    /// whose result is not kept (`spend`).
     async fn hosted_door_retry_or_close(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
         run: &DoorRun,
-        usage: Option<ChatUsage>,
         reason: &str,
         endpoint: &ProviderEndpoint,
     ) -> Settlement {
         if job.attempts < DOOR_MAX_ATTEMPTS {
-            self.hosted_door_record_usage(job, payload, run_id, usage)
-                .await;
             return self.settle_retryable(job, reason, endpoint).await;
         }
         tracing::warn!(
@@ -1061,86 +1084,26 @@ impl AgentWorker {
             reason,
             "hosted expression door: its attempts are spent; closing with a failure card"
         );
-        self.hosted_door_fail(
-            job,
-            payload,
-            run_id,
-            run,
-            generation_failed(),
-            usage,
-            endpoint,
-        )
-        .await
-    }
-
-    /// Write the ledger row of an attempt that is about to be retried, when the model reported usage.
-    /// `usage_ledger` has one row per run (`record_run_usage_in_tx` is `WHERE NOT EXISTS`): this writes
-    /// it if the run has none yet and is a no-op if one exists, so a retry can never double-charge —
-    /// and the tokens of the attempt that paid for the picture are not lost with the requeue. A failed
-    /// write is logged and never stops the retry.
-    async fn hosted_door_record_usage(
-        &self,
-        job: &ClaimedAgentJob,
-        payload: &AgentJobPayload,
-        run_id: Uuid,
-        usage: Option<ChatUsage>,
-    ) {
-        if usage.is_none() {
-            return;
-        }
-        let workspace_id = job.workspace_id;
-        let model = payload.model_or(&self.config.default_model).to_string();
-        let ledger = usage_report(usage, &model, payload);
-        let written = with_tenant_tx(&self.pool, workspace_id, move |conn| {
-            let ledger = ledger.clone();
-            let model = model.clone();
-            Box::pin(async move {
-                // The run's lock first: the ledger insert is only idempotent under it.
-                let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
-                else {
-                    return Ok(false);
-                };
-                let mut resolved = RunUsageReport::resolve(
-                    Some(&ledger),
-                    &model,
-                    snapshot.requested_effort.as_deref(),
-                    snapshot.profile_effort_pref.as_deref(),
-                );
-                resolved.source = momo_agent::UsageSource::Measured;
-                record_run_usage_in_tx(
-                    conn,
-                    workspace_id,
-                    run_id,
-                    snapshot.agent_member_id,
-                    snapshot.channel_id,
-                    &resolved,
-                )
-                .await
-            })
-        })
-        .await;
-        match written {
-            Ok(wrote) => {
-                tracing::debug!(run_id = %run_id, wrote, "hosted door: usage of a retried attempt recorded")
-            }
-            Err(error) => {
-                tracing::warn!(run_id = %run_id, error = %error, "hosted door: usage of a retried attempt not recorded")
-            }
-        }
+        self.hosted_door_fail(job, payload, run_id, run, generation_failed())
+            .await
     }
 }
 
 /// How many attempts a door turn gets when what failed is something every retry pays for again (see
 /// [`AgentWorker::hosted_door_retry_or_close`]). `job.attempts` counts the attempt that is running:
 /// the first failure (`1`) is requeued, the second (`2`) is the last. The ordinary budget
-/// (`WorkerConfig::max_attempts`) still governs every failure that is not one of these.
+/// (`WorkerConfig::max_attempts`) still governs every failure that is not one of these. A turn whose worker
+/// died with it is held to the same number where the door opens ([`AgentWorker::hosted_door_open`]).
 pub(crate) const DOOR_MAX_ATTEMPTS: i32 = 2;
 
 /// The card of a door turn that ended without a picture for a reason that is the provider's or the
 /// operator's rather than the picture's: `generation_failed`, in its golden line.
 fn generation_failed() -> FailureCard {
     FailureCard::of(&door::Failure {
-        code: "generation_failed",
+        code: GENERATION_FAILED,
         bytes: None,
     })
 }
+
+/// The code of that card.
+pub(crate) const GENERATION_FAILED: &str = "generation_failed";
