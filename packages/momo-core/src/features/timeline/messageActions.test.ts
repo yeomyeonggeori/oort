@@ -75,8 +75,50 @@ describe("applyTombstone", () => {
 
   it("leaves the other rows untouched", () => {
     const next = applyTombstone(state, msg(2).id);
-    expect(next.messages[0].body).toBe("m1");
-    expect(next.messages[2].body).toBe("m3");
+    expect(next.messages[0]).toBe(state.messages[0]);
+    expect(next.messages[2]).toBe(state.messages[2]);
+  });
+
+  describe("그 글을 인용한 줄 (#8175)", () => {
+    const quoting = (seq: number, target: number) =>
+      msg(seq, {
+        replyToId: msg(target).id,
+        replyTo: {
+          id: msg(target).id,
+          seq: target,
+          authorMemberId: OTHER,
+          type: "text",
+          body: "지운 말",
+          state: "edited",
+          editedAtMs: 5,
+          propsKind: "completion_report",
+        },
+      });
+    const buried = (seq: number) => ({
+      id: msg(seq).id,
+      seq,
+      authorMemberId: OTHER,
+      type: "text",
+      state: "deleted",
+      deletedAtMs: 1_700_000_000_000,
+    });
+
+    it("인용 칸의 지운 말도 걷고, 줄의 제 말은 그대로 둔다", () => {
+      const held = reconcileMessages(emptyTimeline(), [msg(1), msg(2), quoting(3, 2), quoting(4, 1)]);
+      const next = applyTombstone(held, msg(2).id.toUpperCase(), 1_700_000_000_000);
+      expect(next.messages[2].replyTo).toEqual(buried(2));
+      expect(next.messages[2].body).toBe("m3");
+      expect(next.messages[2].state).toBe("sent");
+      expect(next.messages[3]).toBe(held.messages[3]);
+      expect(JSON.stringify([next.messages[1], next.messages[2]])).not.toContain("지운 말");
+    });
+
+    it("원본이 이 목록에 없어도 걷고, 두 번째에는 같은 state 다", () => {
+      const held = reconcileMessages(emptyTimeline(), [quoting(3, 1)]);
+      const next = applyTombstone(held, msg(1).id, 1_700_000_000_000);
+      expect(next.messages[0].replyTo).toEqual(buried(1));
+      expect(applyTombstone(next, msg(1).id)).toBe(next);
+    });
   });
 });
 

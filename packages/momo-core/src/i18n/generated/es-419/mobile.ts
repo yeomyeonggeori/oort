@@ -1071,6 +1071,42 @@ export const catalog: MessageCatalog = {
       "value": "Cancelar"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo crear el enlace de invitación. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "Invitar miembros"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "Cerrar la invitación"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "Para unirte, cierra sesión en Configuración y vuelve a abrir este enlace."
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "Abrir la configuración"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "Recibiste una invitación"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,

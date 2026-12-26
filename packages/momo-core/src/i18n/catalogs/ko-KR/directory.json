@@ -44,7 +44,6 @@
   "directory.callCometto.refusedRole": "소유자와 관리자만 부를 수 있어요.",
   "directory.callCometto.failed": "부르지 못했어요. 다시 해 주세요.",
   "directory.manage.heading": "관리",
-  "directory.manage.hint": "{owner}·{admin}에게만 보여요",
   "directory.role.label": "역할",
   "directory.role.placeholder": "역할 고르기",
   "directory.role.changed": "바뀜",

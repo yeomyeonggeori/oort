@@ -50,10 +50,22 @@ export const catalog: MessageCatalog = {
       "value": "送信済みの分は誰のものか分からないため削除できません"
     }
   ],
+  "appRuns.setting.offFailed": [
+    {
+      "type": 0,
+      "value": "オフにできませんでした。もう一度押してください。"
+    }
+  ],
   "appRuns.setting.on": [
     {
       "type": 0,
       "value": "メッセージや名前は送りません"
+    }
+  ],
+  "appRuns.setting.onFailed": [
+    {
+      "type": 0,
+      "value": "オンにできませんでした。もう一度押してください。"
     }
   ],
   "appRuns.setting.title": [

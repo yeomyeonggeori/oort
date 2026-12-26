@@ -8,6 +8,7 @@ import type {ReadState} from '@momo/core/lib/api';
 import {useMemo} from 'react';
 
 import {useSession} from '../../session/useSession';
+import {useOpenReports} from '../moderation/useOpenReports';
 import {useReadStates} from '../workspace/queries';
 import {useMentionCount, useNeedsAction} from './useInbox';
 import {useWorkConfirmations} from './useWorkConfirmations';
@@ -21,7 +22,7 @@ import {useWorkConfirmations} from './useWorkConfirmations';
 //
 // 폰에는 로컬 터미널 칸이 없다(ADR-0190 D1: PTY는 데스크탑 프로세스). 그래서
 // `waitingPaneIds` 는 언제나 비고, 합은 **결정할 수 있는 대기 승인 · 내가 확인할 업무 + 나에게 온 업무 + 안 읽은 멘션**
-// 이다. 승인은 인박스 「결정 대기」 행이 결정 컨트롤을 세우는 규칙과 같은 것만
+// 이다. 관리자에게는 처리함에 열려 있는 신고도 든다(ADR-0241 D11). 승인은 인박스 「결정 대기」 행이 결정 컨트롤을 세우는 규칙과 같은 것만
 // 센다(대기 중이고 승인 id가 있다) — 세었는데 열어 보니 누를 것이 없는 수는 거짓이다.
 //
 // 앱 아이콘 배지는 이 수가 **아니다**. 그쪽은 서버가 푸시에 싣는 안 읽음 합이고(ADR-
@@ -41,6 +42,8 @@ export function needsMeFrom(sources: {
   /** 나에게 온 업무(#8202). 접혀서 안 보이는 줄도 센다. */
   arrivals?: readonly ServerWorkArrival[];
   unreadMentions: number;
+  /** 처리함에 열려 있는 신고. */
+  openReports?: number;
 }): NeedsMe {
   const decidableApprovalIds: string[] = [];
   for (const item of sources.approvalItems) {
@@ -54,6 +57,7 @@ export function needsMeFrom(sources: {
     waitingPaneIds: [],
     unreadMentions: sources.unreadMentions,
     workArrivalKeys: sources.arrivals?.map(workArrivalKey),
+    openReports: sources.openReports,
   });
 }
 
@@ -72,6 +76,8 @@ export function hasUnread(readStates: readonly ReadState[]): boolean {
 interface PhoneNeedsMe extends NeedsMe {
   /** 홈 탭의 안 읽음 점. */
   homeUnread: boolean;
+  /** 처리함에 열려 있는 신고. 인박스의 「신고」 칩과 같은 읽기다. */
+  reports: number;
 }
 
 export function usePhoneNeedsMe(): PhoneNeedsMe {
@@ -84,11 +90,13 @@ export function usePhoneNeedsMe(): PhoneNeedsMe {
   const unreadMentions = useMentionCount();
   const readStates = useReadStates(workspaceId);
   const homeUnread = hasUnread(readStates.data ?? []);
+  const {count: reports} = useOpenReports();
   return useMemo(
     () => ({
-      ...needsMeFrom({approvalItems: needsAction.items, confirmations, arrivals, unreadMentions}),
+      ...needsMeFrom({approvalItems: needsAction.items, confirmations, arrivals, unreadMentions, openReports: reports}),
       homeUnread,
+      reports,
     }),
-    [needsAction.items, confirmations, arrivals, unreadMentions, homeUnread],
+    [needsAction.items, confirmations, arrivals, unreadMentions, homeUnread, reports],
   );
 }

@@ -111,6 +111,13 @@ Named runtime companions operators actually run next to these images:
 - libssh2 (BSD-3-Clause/ISC)
 - Centrifugo v6 (companion service; not baked into the app image)
 
+Terminal font: D2Coding 1.4.0 (SIL Open Font License 1.1, https://github.com/naver/d2-coding-font).
+Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding.
+Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding-Bold.
+The web bundle and the desktop app carry its regular and bold faces with every table unchanged (WOFF2 compression only),
+and the full license text beside them as assets/D2Coding-OFL.txt. The small box-drawing font next to them (TermBox) is our
+own work. See legal/THIRD_PARTY_NOTICES.md ("Terminal font").
+
 Emoji catalog: emojibase-data 18.0.0, Copyright (c) 2017-2019 Miles Johnson (MIT).
 Includes Unicode CLDR annotations; see packages/momo-core/src/features/emoji/LICENSE.emojibase.
 The server carries the catalog's emoji sequences (no names or keywords) in

@@ -81,6 +81,13 @@ export interface ConnectFailure {
    * field. Password and transport failures stay on S2.
    */
   onGateway?: boolean;
+  /**
+   * The invite itself has ended, for whoever holds it: expired, revoked, used up,
+   * its role paused, or not there at all. The screen says so above the reason and
+   * leaves what was typed alone (ADR-0243 D9). Refusals about the person (403, a
+   * taken email) are not this: the same invite may still let somebody else in.
+   */
+  inviteOver?: boolean;
   /** The invite is spent or wrong, and signing in is the way forward. */
   suggestSignIn: boolean;
   /**
@@ -122,9 +129,20 @@ function transportFailure(cause: unknown): ConnectFailure | null {
 export function joinFailureCopy(cause: unknown): ConnectFailure {
   const copied = joinFailureCopyBody(cause);
   if (joinFailureBelongsOnGateway(cause)) {
-    return { ...copied, onGateway: true };
+    return { ...copied, onGateway: true, inviteOver: isInviteOver(cause) };
   }
   return copied;
+}
+
+/** The server's list of ended invites (`InviteEnd`), read off the answers it gives for them. */
+function isInviteOver(cause: unknown): boolean {
+  if (isGuestInvitePaused(cause)) return true;
+  if (!(cause instanceof ApiError)) return false;
+  return (
+    cause.status === 404 ||
+    cause.status === 410 ||
+    (cause.status === 409 && cause.message.toLowerCase().includes("exhausted"))
+  );
 }
 
 function joinFailureCopyBody(cause: unknown): ConnectFailure {

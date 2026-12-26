@@ -572,6 +572,12 @@ export const catalog: MessageCatalog = {
       "value": "Seuls les opérateurs peuvent modifier cela"
     }
   ],
+  "common.masked.invite": [
+    {
+      "type": 0,
+      "value": "[Lien d’invitation]"
+    }
+  ],
   "common.permission.operatorOnly": [
     {
       "type": 0,

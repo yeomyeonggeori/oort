@@ -210,6 +210,9 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   // 한다. 스칼라라 동일성이 곧 값이다. 비교자가 이것을 안 보면 서버 사본이 투명한 채(높이 0) 남는다.
   standby: {standby: true},
   channels: {channels: []},
+  // ADR-0241. 목록이 접을 때마다 묶음은 새 객체라 값으로 본다(아래 단정). 펼친 글의 표는 동일성이 곧 값이다.
+  hidden: {hidden: {mark: 'reported', ids: ['msg-1'], seqs: [1], open: false, last: false}},
+  reveal: {reveal: {isOpen: () => true, isFresh: () => false, wasClosed: () => false, set: () => {}}},
   resolvedOriginRefs: {resolvedOriginRefs: new Map([['msg-1', [{id: 'ref-1', role: 'origin', kind: 'message', state: 'hidden'}]]])},
   signalState: {
     signalState: {
@@ -260,6 +263,14 @@ describe('memo 비교자는 모든 prop 을 본다', () => {
         },
       }),
     ).toBe(true);
+  });
+
+  it('값이 같은 새 가림 묶음은 같고, 겹친 글이 늘거나 펼치면 다르다 (ADR-0241)', () => {
+    const run = (over: object = {}) => ({hidden: {mark: 'reported' as const, ids: ['a', 'b'], seqs: [1, 2], open: false, last: false, ...over}});
+    expect(sameMessageRowProps({...BASE, ...run()}, {...BASE, ...run()})).toBe(true);
+    for (const over of [{ids: ['a', 'b', 'c']}, {open: true}, {last: true}]) {
+      expect(sameMessageRowProps({...BASE, ...run()}, {...BASE, ...run(over)})).toBe(false);
+    }
   });
 
   it('인용이 지워지면 다르다 — 묘비 전환을 memo 가 가리면 안 된다', () => {

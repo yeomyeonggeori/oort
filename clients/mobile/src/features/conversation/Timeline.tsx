@@ -20,10 +20,11 @@ import {
   type SignalStateSnapshot,
 } from '@momo/core/features/timeline/signal';
 import type {Directory, DmGroupFacts} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   FlatList,
   Keyboard,
   ScrollView,
@@ -40,6 +41,8 @@ import {
 } from 'react-native';
 import {SEND_BUBBLE_TONE_MS} from '../../design/motion';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
+import {WAIT_SIZE} from '@momo/core/features/waiting/roller';
+import {EntryWait, OlderWait, useCutOff, useEntryRise} from './EntryWait';
 import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
 import {useTapDismiss} from './tapDismiss';
@@ -80,6 +83,7 @@ import {
 } from './jumpPills';
 import {EmptyState, ErrorState, LoadingState} from '../../design/atoms';
 import {font, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
+import {usePullFoot} from '../../design/pullFoot';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../../design/refresh';
 import {bubbleLayout, type BubbleLayoutRow, type BubbleRow} from '@momo/core/features/timeline/bubbleLayout';
 import {rowPresentation} from '@momo/core/features/timeline/rowModel';
@@ -129,13 +133,18 @@ import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
 import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
 import {hasRequestBundle, requestLoopIndex} from './requestLoop';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
+import {wearsCometto} from '../agents/ComettoSpot';
 import {useFireAt} from '../agents/railClock';
+import {ComettoWorkingRow} from './ComettoWorkingRow';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 
 const noRefresh = async (): Promise<void> => {};
 
 const NO_RUNS: readonly AgentRunProgress[] = [];
+import type {ReactionChip} from '@momo/core/features/timeline/reactions';
+
+type SeenItem = FoldedTimelineItem & HiddenRunFields;
 
 /** 본류면 코어 판정(스레드로만 간 답글은 빠지고, 서버가 이 값을 모르면 오늘처럼 전부), 스레드 화면이면 든 행 전부 (#4888). */
 function drawnRows(rows: Message[], mainFlow: boolean): Message[] {
@@ -147,6 +156,10 @@ import {buildThreadContext, parentOf, rollupFor} from './threadContext';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ListScrollLockContext} from './rowContexts';
 import {leadFirst, ThreadLead, useLeadRoom} from './ThreadLead';
+import {foldHiddenRuns, type HiddenRunFields} from '@momo/core/features/moderation/hiddenRuns';
+import {useHidden, useHiddenVerdict, useReveal} from '../moderation/hiddenContext';
+import {HideAgain} from '../moderation/HiddenRow';
+import {useShownRollup} from '../moderation/useShownRollup';
 import {BubbleFlowCell, BubbleFlowField, useBubbleFlowField} from './bubbleFlow';
 import {spreadContentHeight, spreadCovered, spreadFrame, spreadKeyOf, spreadMeasurable, useSpreadStage, type SpreadStage} from './searchSpread';
 import {phoneMainFlowMessages} from '@momo/core/features/timeline/threadHome';
@@ -201,15 +214,13 @@ import {
 // page happened to cross midnight. Nothing here counts anything — the key does
 // the work, so the derived rows are free.
 //
-// `minIndexForVisible: 0`, and the 0 is load-bearing. It is an index into
-// `data`, so 0 is the OLDEST row — the one a prepend pushes down, and therefore
-// the only one whose key changing proves a prepend happened. React Native adds
-// the offset for `ListHeaderComponent` itself before handing the prop to the
-// native scroll view (`VirtualizedList.js`: `minIndexForVisible +
-// (ListHeaderComponent ? 1 : 0)`), so passing 1 here to "skip the header"
-// double-counts it and pins the SECOND row, leaving the first one uncorrected.
-// `__tests__/timelineRender.test.tsx` asserts the value that reaches the
-// scroll view, because that is where the off-by-one is visible.
+// ### 어느 줄의 키로 아는가 (#5641, 실측)
+//
+// 여기에는 오래 「`minIndexForVisible: 0` 이고 그 0 이 요점이다. 가장 오래된 줄이라 그 키가 바뀌어야 앞에 붙은 것이다」라고 적혀 있었다. 틀렸다.
+// 맨 앞 줄은 늘 날짜 줄(`day-<날짜>`)이라 **같은 날**의 쪽이 붙으면 키가 그대로이고, 목록은 붙은 줄을 모른 채 앞의 줄만 그려 둔다. 시뮬레이터로
+// 잰 값(아이폰 17): 맨 위에서 4,000 ~ 6,100pt 아래로 밀리며 다음 쪽을 또 불렀고, 320pt 에서는 목록이 맨 아래로 날아갔다. 그래서 붙어도 남는 글
+// 줄의 키로 안다(`KEEP_FROM_ROW`). 네이티브가 화면에서 실제로 붙드는 줄은 따로 정한다(`neutralAnchor.tsx` 「옛 쪽이 앞에 붙을 때」).
+// `__tests__/timelineOlderHold.test.tsx` 와 `measure/older-hold.mjs` 가 지킨다.
 //
 // ## Why FlatList and not FlashList v2 / @legendapp/list
 //
@@ -435,17 +446,22 @@ const UNDER_DOCK_INDICATOR = {bottom: UNDER_DOCK} as const;
 const LOADING_KEY = 'chat.timeline.loading' as const;
 
 /**
- * The prepend correction, as one stable object so the prop does not churn.
+ * 「앞에 붙었다」를 알아보는 줄의 번호(`minIndexForVisible`, 위 머리말의 「어느 줄의 키로 아는가」).
  *
- * See the header for why `minIndexForVisible` is 0 and why that 0 is
- * load-bearing. It is hoisted here because a send now has to be able to take it
- * OFF — see `KEEPING_POSITION_FIGHTS_A_LONG_SCROLL` below — and taking it off has
- * a side effect that `TimelineCell` right below exists to cancel (#2586).
+ * 목록 부품은 이 번호의 줄 키를 기억했다가, 줄 수가 바뀌면 그 키를 새 목록에서 찾아 옮겨 간 만큼 그려 둘 범위를 옮긴다. 앞의 셋(날짜 줄 · 안 읽은 곳 ·
+ * 첫 글)은 쪽이 붙을 때 제자리에 남거나(같은 날의 날짜 줄) 자리를 옮기거나(구분선) 없어진다(앞 쪽의 승인 카드가 품는 결과 줄 · 묶이는 지운 글).
+ *
+ * **한 목록에서 번호는 늘 같아야 한다.** 줄 수가 바뀌는 렌더에 번호가 다르면 부품은 그 차이만큼 범위를 잘못 옮기고, 오지 않을 스크롤 보고를 기다리느라 새
+ * 글을 그리지 않는다. 그래서 먼 전송 · 진입이 가는 동안에도 부품에게서는 떼지 않고 네이티브에게서만 뗀다(`AnchoredScrollView` 의 `released`).
  */
-const KEEP_VISIBLE_POSITION = {minIndexForVisible: 0} as const;
+const KEEP_FROM_ROW = 3;
+
+/** 든 내용이 이만큼의 화면이 안 되는 방에 옛 쪽이 붙으면, 줄이 이만큼 안인 동안 모두 그려 둔다(`drawWhole`). 한 쪽은 글 50개다. */
+const SHORT_ROOM_SCREENS = 2;
+const WHOLE_PAGE_ROWS = 80;
 
 /**
- * 같은 보정의 **짧은 대화** 판 (#8126). 내용이 창을 못 채우는 동안(`fits`)만 쓴다.
+ * 같은 보정에 **짧은 대화**가 더하는 것 (#8126). 내용이 창을 못 채우는 동안(`fits`)만 쓴다.
  *
  * 짧은 대화는 아래로 몰려 앉는다(`CONTENT_ALIGNMENT`). 새 줄이 서면 앞 줄들이 그 높이만큼 위로 옮겨 가고, 위 보정은 그것을 「읽던 줄이
  * 밀렸다」로 읽어 `contentOffset` 에 그만큼을 clamp 없이 더한다(−55 · −61). 내용의 길이는 그대로라(창과 같다) `onContentSizeChange` 가
@@ -457,9 +473,9 @@ const KEEP_VISIBLE_POSITION = {minIndexForVisible: 0} as const;
  * 넘지 않는 큰 값이다.
  *
  * prop 을 떼는 길(`undefined`)로는 풀지 않는다: 짧던 대화가 길어지는 바로 그 커밋에서 뗐다 붙이게 되고, 그것이 #2586 · #4689 의 낡은
- * 앵커다. 두 값 모두 prop 이 서 있으므로 오가도 앵커가 이어진다.
+ * 앵커다. 더하든 빼든 prop 은 서 있으므로 오가도 앵커가 이어진다.
  */
-const KEEP_VISIBLE_POSITION_SHORT = {...KEEP_VISIBLE_POSITION, autoscrollToTopThreshold: 100_000} as const;
+const SHORT_RESTS_AT_TOP = {autoscrollToTopThreshold: 100_000} as const;
 
 // =============================================================================
 // ## 셀은 prop 이 빠져도 제 네이티브 뷰를 지킨다 (#2586, 실측)
@@ -569,6 +585,8 @@ function TimelineCell({
  * 객체는 `chipsFor` 를 거쳐 새 배열이 된다. 상수 하나면 그 사슬이 끊긴다.
  */
 const NO_REACTIONS: ReactionMap = {};
+const NO_CHIPS: ReactionChip[] = [];
+const NO_MESSAGES: Message[] = [];
 /** 같은 이유의 상수 (이슈 #1112). */
 const NO_PINS: PinMap = {};
 /** 남는 메아리가 없는 상태 — 매번 새 빈 배열이면 효과가 매 렌더 다시 걸린다. */
@@ -835,7 +853,7 @@ function contentFits(geometry: TimelineGeometry): boolean {
 
 /**
  * 끝을 따라가는 자리인가. 끝에서 `FOLLOW_THRESHOLD_PX` 안이거나, 내용이 창을 못 채운다 — 짧은 대화에는 떠날 곳이 없으므로 새 줄을
- * 밀어 올리는 동안의 거리(`KEEP_VISIBLE_POSITION_SHORT`)는 사람이 떠난 것이 아니다(#8126).
+ * 밀어 올리는 동안의 거리(`SHORT_RESTS_AT_TOP`)는 사람이 떠난 것이 아니다(#8126).
  */
 function followsEnd(geometry: TimelineGeometry, left: number): boolean {
   return left <= FOLLOW_THRESHOLD_PX || contentFits(geometry);
@@ -1018,9 +1036,9 @@ export interface TimelineSearchHighlight {
 }
 
 function TimelineInner({
-  messages,
+  messages: given,
   directory,
-  status,
+  status: givenStatus,
   channelId,
   channelKind,
   channelArchived,
@@ -1077,7 +1095,7 @@ function TimelineInner({
   arrivalSurface = ARRIVAL_SURFACE_CHANNEL,
   anchorSeq,
   anchorRef,
-  jumpTarget,
+  jumpTarget: givenTarget,
   searchHighlight,
   onJumpMissed,
   onJumpLanded,
@@ -1396,6 +1414,12 @@ function TimelineInner({
   /** Same seam: lets the harness put the reader mid-history before measuring. */
   listRef?: React.MutableRefObject<FlatList<TimelineStreamItem> | null>;
 }): React.JSX.Element {
+  // 신고한 글의 목록을 아직 모르는 동안(기기에 둔 것이 없을 때, 길어도 1초 — ADR-0241 D5)에는 글을 받지 않은 것으로 친다. 불러오는 모습 ·
+  // 들어온 자리 잡기 · 누른 알림으로 가기가 모두 첫 쪽을 기다릴 때와 같은 길로 돈다.
+  const notYet = useHidden().book === null;
+  const messages = notYet ? NO_MESSAGES : given;
+  const status = notYet ? 'loading' : givenStatus;
+  const jumpTarget = notYet ? undefined : givenTarget;
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -1449,8 +1473,9 @@ function TimelineInner({
    * Is a correction currently travelling to the end?
    *
    * State rather than a ref because it has to reach the scroll view: while it is
-   * true the prepend correction is off, for the reason in the note above
-   * `KEEP_VISIBLE_POSITION`. Exactly two renders per far send.
+   * true the native half of the prepend correction is off — a long scroll and
+   * the correction fight over the same offset (note above `TimelineCell`).
+   * Exactly two renders per far send.
    */
   const [chasingTail, setChasingTail] = useState(false);
   // 측정 seam (#4613): `maintainVisibleContentPosition` 을 뗐다 붙이는 전이를 남긴다. 마운트의 첫 `false` 가 「진입 시작」 표식이다.
@@ -1476,9 +1501,9 @@ function TimelineInner({
   }, [anchorStore]);
   const renderScrollComponent = useCallback(
     (props: ScrollViewProps) => (
-      <AnchoredScrollView {...props} anchorStore={anchorStore} />
+      <AnchoredScrollView {...props} anchorStore={anchorStore} released={chasingTail} loadingOlder={loadingOlder === true} geometry={geometryRef} />
     ),
-    [anchorStore],
+    [anchorStore, chasingTail, loadingOlder],
   );
   // 측정 seam: 중립 앵커의 전이도 같은 기록에 남긴다(앱에서는 하네스가 배열을 꽂지 않아 아무 일도 하지 않는다).
   useEffect(() => {
@@ -1517,7 +1542,7 @@ function TimelineInner({
     viewportHeight: 0,
   });
   /**
-   * 짧은 대화인가(`contentFits`) — 목록의 보정이 어느 판을 쓸지 정한다(`KEEP_VISIBLE_POSITION_SHORT`, #8126).
+   * 짧은 대화인가(`contentFits`) — 목록의 보정에 무엇을 더할지 정한다(`SHORT_RESTS_AT_TOP`, #8126).
    *
    * **내용의 길이가 실린 보고에서만** 고친다(`onContentSizeChange` · `onScroll`). 창만 바뀐 보고(`onLayout`)에서 고치면 입력창이 자라는
    * 프레임마다 창이 먼저 줄고 내용이 뒤따라 값이 두 번 뒤집히며 목록을 다시 그린다.
@@ -1629,6 +1654,18 @@ function TimelineInner({
   // the server's rollup predates". See `threadContext.ts` for why the second one
   // is the difference between replying and replying visibly.
   const threads = useMemo(() => buildThreadContext(messages), [messages]);
+  const shownRollup = useShownRollup(threads);
+
+  // 내가 신고한 글(ADR-0241 D5). 이어진 것은 하나로 겹치고, 펼친 것은 이 방을 떠나면 다시 가려진다. 지워진 글을 접기 **전**이다: 지워진 글도
+  // 신고했으면 이름 없이 가려져 있어야 한다. 스레드의 원글은 답글과 겹치지 않는다: 누구의 스레드인지 말하는 자리라 늘 따로 선다.
+  const verdictOf = useHiddenVerdict();
+  const reveal = useReveal(threadRootId ?? channelId ?? '');
+  const seen = useMemo(() => {
+    const fold = (part: typeof stream) =>
+      foldHiddenRuns(part, item => (item.kind === 'message' ? item.message : null), verdictOf, reveal.isOpen);
+    const lead = threadRootId === undefined ? -1 : stream.findIndex(item => item.kind === 'message' && uuidEq(item.message.id, threadRootId));
+    return [...fold(stream.slice(0, lead + 1)), ...fold(stream.slice(lead + 1))];
+  }, [stream, verdictOf, reveal, threadRootId]);
 
   // 연달아 지워진 메시지는 한 줄로 접힌다 (감사 M-1). 무엇을 접지 **않는지**와
   // 그 이유는 코어 `features/timeline/deletedFold.ts` 머리말에 있다.
@@ -1640,7 +1677,7 @@ function TimelineInner({
   const groupEndCache = useRef<GroupEndCache>(new WeakMap());
   const folds = useMemo(
     () =>
-      foldDeletedRuns(stream, item => ({
+      foldDeletedRuns(seen, item => ({
         // `showRollup` 이 거짓인 표면(스레드 패널)은 롤업을 아예 안 그리므로,
         // 그 표면에서 롤업은 접기를 막을 이유가 되지 못한다 — 없는 문은 문이
         // 아니다.
@@ -1649,7 +1686,7 @@ function TimelineInner({
           chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)
             .length > 0,
       })),
-    [stream, threads, reactions, myMemberId, showRollup],
+    [seen, threads, reactions, myMemberId, showRollup],
   );
   const folded = useMemo(() => (threadRootId === undefined ? folds : leadFirst(folds, threadRootId)), [folds, threadRootId]);
 
@@ -1722,6 +1759,8 @@ function TimelineInner({
       // 스레드의 원글은 말풍선이 아니라서 답글의 묶음 모양에 끼지 않는다(#8126).
       if (threadRootId !== undefined && uuidEq(message.id, threadRootId)) return {kind: 'system'};
       const {authorMemberId, createdAtMs, id} = message;
+      // 가린 글은 아무도 아닌 사람의 한 줄이다: 앞뒤 글의 이름 · 얼굴 · 모서리가 이어지지 않는다(쓴 사람이 같아도).
+      if (item.hidden?.open === false) return {kind, startsGroup: true, authorMemberId: '', createdAtMs};
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
         kind, startsGroup, authorMemberId, createdAtMs,
@@ -1970,12 +2009,15 @@ function TimelineInner({
    * 행이나 자리표시로 앵커를 기록하고 같은 일이 다시 난다.
    */
   const listRoomRef = useRef<string | null>(null);
+  /** 이 목록의 줄을 모두 그려 두는가(아래 `drawWhole`, #5641). */
+  const drawsWholeRef = useRef(false);
   const contentRoom =
     messages.length > 0
       ? messages[0].channelId.toLowerCase()
       : listRoomRef.current;
   if (contentRoom !== listRoomRef.current) {
     listRoomRef.current = contentRoom;
+    drawsWholeRef.current = false;
     // 새 스크롤뷰는 맨 위에서, 아무것도 재지 않은 채 선다. 앞 스크롤뷰의 기하를
     // 들고 있으면 새 방의 수렴이 첫 라운드를 앞 방의 오프셋으로 판정한다.
     geometryRef.current = {offsetY: 0, contentHeight: 0, viewportHeight: 0};
@@ -3175,6 +3217,13 @@ function TimelineInner({
     }, GLIDE_SETTLE_MS);
   }, [listRef, noteFollowing]);
 
+  const keepFromRef = useRef({list: '', row: KEEP_FROM_ROW});
+  /** 마지막으로 그린 목록의 맨 앞 글. 이번 렌더의 맨 앞이 더 오래됐으면 옛 쪽이 붙는 렌더다(`drawWhole`). */
+  const firstSeqRef = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    firstSeqRef.current = messages[0]?.seq;
+  }, [messages]);
+
   // Follow the tail only when the reader is already there. Anyone scrolled back
   // is READING, and yanking them to the bottom because someone else typed is
   // the same lost-place complaint the reversed list caused, arriving by a
@@ -3430,11 +3479,13 @@ function TimelineInner({
   const requestChips = useMemo(() => {
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
-      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
+      // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
+      const unsaid = requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs;
+      const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3448,7 +3499,8 @@ function TimelineInner({
     }
     return byMessage;
   }, [runsByMessage, requests]);
-  // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요.
+  // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요. 한 번 줄이 선 칸도 남아요: 「앞에 n건」은 시작하는 순간 걷히므로
+  // (ADR-0245 CQ7) 칸까지 걷으면 아래 글이 그때마다 밀려요.
   const reservedRequests = useRef(new Set<string>());
 
   // 보내지 못한 글이 여럿일 때의 알약(#5222 → #6838 P-8): 실패한 글이 둘 이상이면 **마지막 실패 줄 아래에** 한 번만 선다. 알약이 줄에 붙은 것이 아니라
@@ -3460,7 +3512,7 @@ function TimelineInner({
 
   const replyCount = threadRootId === undefined ? 0 : messages.filter(m => !uuidEq(m.id, threadRootId) && m.state !== 'deleted').length + (pending?.length ?? 0);
   const renderItem = useCallback(
-    ({item}: {item: WithGroupEnd<FoldedTimelineItem>}) => {
+    ({item}: {item: WithGroupEnd<SeenItem>}) => {
       renderItemCalls += 1;
       if (item.kind === 'day') return <DayDivider atMs={item.atMs} nowMs={nowMs} />;
       if (item.kind === 'unread') return <UnreadDivider count={item.count} />;
@@ -3468,6 +3520,11 @@ function TimelineInner({
         return <RecoveryDivider seq={item.seq} source={item.source} />;
       }
       if (item.kind === 'working') {
+        const worker = memberFor(directory, item.memberId);
+        // 코메토는 온몸으로 앉아 일한다(#8097). 다른 에이전트는 지금 모습 그대로다.
+        if (timelineChannelId !== null && worker !== null && wearsCometto(worker)) {
+          return <ComettoWorkingRow channelId={timelineChannelId} memberId={item.memberId} name={worker.displayName} />;
+        }
         return <WorkingRow memberId={item.memberId} directory={directory} />;
       }
       if (item.kind === 'pending') {
@@ -3554,23 +3611,45 @@ function TimelineInner({
         }
         return row;
       };
+      const {hidden} = item;
+      // 원글은 말풍선 모양을 읽지 않는다. 아래 원래의 줄도 같다.
+      const isLead = threadRootId !== undefined && uuidEq(item.message.id, threadRootId);
+      const isLanded = landedId !== null && uuidEq(item.message.id, landedId);
+      const lead = (row: React.JSX.Element) => (
+        <ThreadLead message={item.message} hidden={hidden} directory={directory} nowMs={nowMs} replyCount={replyCount} hasChips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId).length > 0} actions={actions}>{row}</ThreadLead>
+      );
+      // 가린 글은 어떤 종류든 아래 갈래에 닿지 않는다: 허들 기록 · 추가 요청 카드 · 시스템 줄도 신고할 수 있다.
+      if (hidden?.open === false) {
+        const veiled = (
+          <MessageRow
+            message={item.message}
+            hidden={hidden}
+            reveal={reveal}
+            startsGroup
+            shape={isLead ? undefined : item.shape}
+            directory={directory}
+            chips={NO_CHIPS}
+            nowMs={nowMs}
+            landed={isLanded}
+            registerRowNode={jumpPills ? registerRowNode : undefined}
+          />
+        );
+        return anchored(item.message.seq, isLead ? lead(veiled) : veiled);
+      }
+      // 말풍선이 아닌 줄은 이름이 없어서, 펼친 뒤에 「다시 가리기」만 옆에 선다.
+      const line = (row: React.JSX.Element) =>
+        anchored(item.message.seq, hidden?.last ? <View style={styles.openedLine}><View style={styles.openedLineBody}>{row}</View><HideAgain run={hidden} reveal={reveal} /></View> : row);
       // 서버가 방에 알리는 중단 줄(#5067)은 누가 한 말이 아니다 — 말풍선이 아니라 가운데의 시스템 줄이고, 요청 칸·생각 줄·행 동작이 하나도 붙지 않는다.
       // (작성자가 멈춘 사람이라 아래 「내 요청」 예약에 걸리면 이 줄 밑에 생각 줄이 설 수 있어서, 예약 앞에서 가른다.)
       // 허들 기록 글(#2768)은 통화 중엔 카드, 끝나면 한 줄이다 — 시스템 줄과 같은 이유로 말풍선도 행 동작도 없다.
       const huddleRecord = huddleRecordOf(item.message);
       if (huddleRecord !== null) {
-        return anchored(
-          item.message.seq,
-          <HuddleRecordRow record={huddleRecord} channelId={item.message.channelId} directory={directory} />,
-        );
+        return line(<HuddleRecordRow record={huddleRecord} channelId={item.message.channelId} directory={directory} />);
       }
       // 「추가 요청」 카드(E-5a4) — 서버가 요청마다 채널에 올리는 글이다. 같은 이유로 말풍선도 행 동작도 없다.
       const seatCard = hostedSeatRequestCard(item.message);
       if (seatCard !== null) {
-        return anchored(
-          item.message.seq,
-          <SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />,
-        );
+        return line(<SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />);
       }
       if (isSystemLineMessage(item.message)) {
         const notice = parseChannelAutomationNotice(item.message);
@@ -3580,21 +3659,22 @@ function TimelineInner({
                 resolveMemberName: memberId => memberFor(directory, memberId)?.displayName,
               })
             : (item.message.body ?? '');
-        return anchored(item.message.seq, <SystemLine text={lineText} />);
+        return line(<SystemLine text={lineText} />);
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).
       const {quote, quoteRedundant} = quoteFor(item.message);
       const requestRuns = runsByMessage.get(requestKey) ?? NO_RUNS;
       const leadingRun = requestRuns.find(run => run.id === requestChips.get(requestKey)?.runIds[0]) ?? requestRuns[0];
-      if (requestThoughts && channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
-        Date.now() - item.message.createdAtMs < 15_000) reservedRequests.current.add(requestKey);
-      const thinking = requestThoughts && (requestRuns.length > 0 || requestRootId === item.message.id || reservedRequests.current.has(requestKey));
+      if (requestRuns.length > 0 || (channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
+        Date.now() - item.message.createdAtMs < 15_000)) reservedRequests.current.add(requestKey);
+      const thinking = requestThoughts && (requestRootId === item.message.id || reservedRequests.current.has(requestKey));
       const rowSignalState = lookupMessageSignalState(item.message, signalStates);
-      const isLead = threadRootId !== undefined && uuidEq(item.message.id, threadRootId);
       const row = (
         <MessageRow
           message={item.message}
+          hidden={hidden}
+          reveal={hidden && reveal}
           signalState={rowSignalState}
           startsGroup={isLead ? false : item.startsGroup}
           shape={isLead ? undefined : item.shape}
@@ -3608,7 +3688,7 @@ function TimelineInner({
           resolvedOriginRefs={originRefs}
           pausedRepeat={item.pausedRepeat}
           deletedRepeat={item.deletedRepeat}
-          landed={landedId !== null && uuidEq(item.message.id, landedId)}
+          landed={isLanded}
           // 찾은 말이 든 결과의 행에만 건넨다(#5384 · #8126) — 선택을 옮길 때 다시 그려지는 것은 앞 행과 새 행 둘뿐이다.
           searchMatch={searchHighlight != null && searchHighlight.query !== '' && searchHighlight.shows(item.message) ? searchHighlight.query : undefined}
           searchCurrent={searchHighlight != null && searchHighlight.currentId !== null && uuidEq(item.message.id, searchHighlight.currentId) ? true : undefined}
@@ -3621,11 +3701,14 @@ function TimelineInner({
           // 롤업으로 되돌아간다 — 끄려는 자리에서 정확히 반대가 된다.
           rollup={
             showRollup
-              ? rollupFor(
+              ? shownRollup(
                   item.message,
-                  threads,
-                  myMemberId,
-                  viewingThreadId != null && uuidEq(item.message.id, viewingThreadId),
+                  rollupFor(
+                    item.message,
+                    threads,
+                    myMemberId,
+                    viewingThreadId != null && uuidEq(item.message.id, viewingThreadId),
+                  ),
                 )
               : null
           }
@@ -3665,14 +3748,12 @@ function TimelineInner({
           standby={isStandbyItem(item) ? true : undefined}
         />
       );
-      return anchored(
-        item.message.seq,
-        isLead ? (
-          <ThreadLead message={item.message} directory={directory} nowMs={nowMs} replyCount={replyCount} hasChips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId).length > 0} actions={actions}>{row}</ThreadLead>
-        ) : row,
-      );
+      return anchored(item.message.seq, isLead ? lead(row) : row);
     },
     [
+      reveal,
+      shownRollup,
+      styles,
       directory,
       formatMessage,
       serverOffsetMs,
@@ -3732,6 +3813,7 @@ function TimelineInner({
       registerRowNode,
       threadRootId,
       replyCount,
+      timelineChannelId,
     ],
   );
 
@@ -4086,13 +4168,41 @@ function TimelineInner({
     if (followingRef.current && !readerHoldsList() && scrollToNativeEnd()) armSettle();
   });
   const lockScroll = useCallback((locked: boolean) => listRef.current?.setNativeProps?.({scrollEnabled: !locked}), [listRef]);
+
+  // #4783: 연결 복구 중에는 언제든 당겨서 다시 맞춘다. 연결됐으면 이전 이력을 다 읽은 뒤에만 켠다.
+  const pullEnabled = onRefresh !== undefined &&
+    (!realtimeConnected || (reachedStart === true && !loadingOlder));
+  // **당김을 끄고 켜는 것은 `enabled` 로만 한다** (#4949 · #8126). `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우면
+  // 스크롤뷰의 자식 모양이 바뀐다. RN 0.86 iOS 의 `ScrollView` 는 컨트롤이 있으면 `{refreshControl}{contentContainer}`, 없으면
+  // `{contentContainer}` 를 그려서(`ScrollView.js` 1838~1858) 내용 컨테이너가 통째로 다시 서고, 바닥을 따라가던 목록은 새 컨테이너의 첫
+  // `onContentSizeChange` 에서 끝으로 활강한다: 앱에 돌아올 때마다 위에서 아래로 훑던 현상이다(owner 10-31, v0.1.41). `pullEnabled` 는
+  // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
+  // (`refresh.tsx` 의 `PullHeaderSlot`).
+  const {refreshControl, scrollProps, notice, refreshing: pulledFrom, begin: beginRefresh, pull, pulling} = usePullRefresh(
+    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled, inset: contentTopInset, place: 'talkPull'},
+  );
+  // 맨 아래에서 끌어올려 새로고침(#8097). `onRefresh` 가 있으면 **늘** 받는다: 위 당김(`pullEnabled`)은 연결돼 있으면 이전 글을 끝까지 읽은 뒤에야 켜지는데,
+  // 맨 아래는 이전 글과 무관하다. 요청 · 햅틱 · 상한 · 실패 안내는 위 당김과 한 벌이다.
+  const framed = jumpPills || bottomOverlay !== undefined;
+  const {lift, attach: attachFoot, onScroll: onFootScroll, onDragBegin: onFootDragBegin, onDragEnd: onFootDragEnd, loader: footLoader} = usePullFoot({
+    enabled: framed && onRefresh !== undefined,
+    refreshing: pulledFrom === 'bottom',
+    onRefresh: useCallback(() => beginRefresh('bottom'), [beginRefresh]),
+  });
+  /** 어느 끝에서든 당기는 중이거나 그 새로고침이 도는 중이다. */
+  const pulled = pulledFrom !== null || footLoader !== null || (pullEnabled && pulling);
+
   const listHeader = useMemo(
     () => (
       <>
         {headerContent}
-        <View style={threadRootId === undefined ? styles.header : null} testID="timeline-header">
+        <View
+          accessible={loadingOlder && threadRootId === undefined ? true : undefined}
+          accessibilityLabel={loadingOlder && threadRootId === undefined ? formatMessage(LOADING_KEY) : undefined}
+          style={threadRootId === undefined ? styles.header : null}
+          testID="timeline-header">
           {loadingOlder ? (
-            <ActivityIndicator color={palette.accentText} />
+            threadRootId === undefined ? <OlderWait resting={pulled} /> : <ActivityIndicator color={palette.accentText} />
           ) : reachedStart && items.length > 0 && threadRootId === undefined ? (
             <Text style={styles.headerLabel}>{formatMessage('chat.timeline.start')}</Text>
           ) : null}
@@ -4102,8 +4212,38 @@ function TimelineInner({
     // 스킴이 바뀌면 `styles` 는 **다른 객체**가 되고, 그때 이 메모도 다시 계산되어야
     // 한다 (U2). `useStyles` 의 캐시가 (팩토리 × 스킴) 당 하나이므로 같은 스킴이
     // 이어지는 동안 이 참조는 변하지 않고, 메모는 스킴이 실제로 바뀔 때만 깨진다.
-    [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage, threadRootId],
+    [headerContent, loadingOlder, pulled, reachedStart, items.length, palette, styles, formatMessage, threadRootId],
   );
+
+  // 목록이 설 때 한 번 정하고 바꾸지 않는다(`KEEP_FROM_ROW`). 그때 넷이 안 되면 마지막 줄이다: 없는 번호를 주면 부품이 붙은 줄을 모르고, 네이티브의 보고가 오기
+  // 전에 옛 자리(맨 위)로 셈해 다음 쪽을 또 부른다.
+  if (keepFromRef.current.list !== listKey && items.length > 0) keepFromRef.current = {list: listKey, row: Math.min(KEEP_FROM_ROW, items.length - 1)};
+  const keepFrom = keepFromRef.current.row;
+  const keepPosition = useMemo(() => ({minIndexForVisible: keepFrom, ...(fits ? SHORT_RESTS_AT_TOP : null)}), [keepFrom, fits]);
+
+  // 새로고침의 실패 안내(#3992). 떠 있는 머리가 목록을 덮는 화면에서는 안내도 머리 밑에 떠서 선다(#8097): 목록 위에 끼우면 머리와 다이나믹 아일랜드 뒤에 가려
+  // 읽히지 않고, 맨 아래에서 부른 때에는 목록이 그만큼 짧아져 마지막 글이 입력칸 뒤로 들어간다. 그 자리는 위에서 당기는 코메토의 자리이기도 해서, 다시 당기면
+  // 코메토가 짙어지기 전에 안내가 옅어진다. 손을 놓으면 돌아온다.
+  const noticeFloats = framed && contentTopInset > 0;
+  const [noticeHigh, setNoticeHigh] = useState(0);
+  const noticeInk = useMemo(() => pull.interpolate({inputRange: [0, 0.15], outputRange: [1, 0], extrapolate: 'clamp'}), [pull]);
+  const noticeAfloat = noticeFloats && notice !== null ? (
+    <Animated.View
+      onLayout={({nativeEvent}) => setNoticeHigh(high => Math.max(high, nativeEvent.layout.height))}
+      pointerEvents="none"
+      style={[styles.noticeAfloat, {top: topPillInset, opacity: noticeInk}]}
+      testID="timeline-notice">
+      {notice}
+    </Animated.View>
+  ) : null;
+  const onDragBegin = useCallback(() => {
+    onListDragBegin();
+    onFootDragBegin();
+  }, [onListDragBegin, onFootDragBegin]);
+  const onDragEnd = useCallback(() => {
+    onListDragEnd();
+    onFootDragEnd();
+  }, [onListDragEnd, onFootDragEnd]);
 
   // 내 말풍선의 색 흐름(#8126). 목록이 새로 설 때마다(방을 옮김 · 빈 상태에서 채워짐) 새 스크롤 뷰의 민 양을 네이티브로 잇고, 커밋마다 말풍선의
   // 자리를 다시 잰다 — 옛 글이 위에 붙는 커밋에서 자리와 민 양이 같은 화면에 바뀌어야 색이 번쩍이지 않는다.
@@ -4121,8 +4261,10 @@ function TimelineInner({
         height: () => Math.max(0, geometryRef.current.viewportHeight - UNDER_DOCK),
       };
     }
-    return attachFlow(list?.getNativeScrollRef?.() ?? null, inner);
-  }, [attachFlow, listKey, listRef, listShown, spreadStage]);
+    const scroller = list?.getNativeScrollRef?.() ?? null;
+    const detach = [attachFlow(scroller, inner), attachFoot(scroller)];
+    return () => detach.forEach(each => each?.());
+  }, [attachFlow, attachFoot, listKey, listRef, listShown, spreadStage]);
   useLayoutEffect(remeasureFlow);
 
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
@@ -4158,26 +4300,15 @@ function TimelineInner({
     [tailNodeRef, styles, tailGap],
   );
 
-  // #4783: 연결 복구 중에는 언제든 당겨서 다시 맞춘다. 연결됐으면 이전 이력을 다 읽은 뒤에만 켠다.
-  const pullEnabled = onRefresh !== undefined &&
-    (!realtimeConnected || (reachedStart === true && !loadingOlder));
-  // **당김을 끄고 켜는 것은 `enabled` 로만 한다** (#4949 · #8126). `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우면
-  // 스크롤뷰의 자식 모양이 바뀐다. RN 0.86 iOS 의 `ScrollView` 는 컨트롤이 있으면 `{refreshControl}{contentContainer}`, 없으면
-  // `{contentContainer}` 를 그려서(`ScrollView.js` 1838~1858) 내용 컨테이너가 통째로 다시 서고, 바닥을 따라가던 목록은 새 컨테이너의 첫
-  // `onContentSizeChange` 에서 끝으로 활강한다: 앱에 돌아올 때마다 위에서 아래로 훑던 현상이다(owner 10-31, v0.1.41). `pullEnabled` 는
-  // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
-  // (`refresh.tsx` 의 `PullHeaderSlot`).
-  const {refreshControl, scrollProps, notice} = usePullRefresh(
-    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled},
-  );
   // 위로 넘침은 **손에서 시작했을 때만** 당김이다 (#8126). 짧은 대화는 새 줄을 밀어 올리며 손 없이도 잠깐 위로 넘친다
-  // (`KEEP_VISIBLE_POSITION_SHORT`) — 그때마다 로더가 비치면 새 글이 올 때마다 새로고침하는 것처럼 보인다.
+  // (`SHORT_RESTS_AT_TOP`) — 그때마다 로더가 비치면 새 글이 올 때마다 새로고침하는 것처럼 보인다.
   const pullStartedRef = useRef(false);
   const pullScroll = useMemo(
     () =>
       withPullScroll((event: NativeSyntheticEvent<NativeScrollEvent>) => {
         noteFlowOffset(event.nativeEvent.contentOffset.y);
         onScroll(event);
+        onFootScroll(event);
       }, pullEnabled ? {
         ...scrollProps,
         onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -4187,8 +4318,18 @@ function TimelineInner({
           scrollProps.onScroll?.(event);
         },
       } : undefined),
-    [noteFlowOffset, onScroll, pullEnabled, scrollProps],
+    [noteFlowOffset, onScroll, onFootScroll, pullEnabled, scrollProps],
   );
+  // A local echo counts as content: the first message in an empty channel must
+  // appear the moment it is sent, not after the round trip finishes.
+  const empty = messages.length === 0 && items.length === 0;
+  // 여는 기다림. 이 화면이 방을 옮기면 새로 기다린다.
+  const cutOff = useCutOff(jumpPills && status === 'error', onRetry);
+  const loading = empty && (status === 'loading' || cutOff);
+  const entryWait = jumpPills ? <EntryWait key={`wait-${channelId ?? ''}`} waiting={loading || entryVeiled} /> : null;
+  const {opacity: entryInk, rise: entryRise} = useEntryRise(entryVeiled);
+  const lifted = useMemo(() => ({transform: [{translateY: Animated.multiply(lift, -1)}]}), [lift]);
+  const risen = useMemo(() => ({opacity: entryInk, transform: [{translateY: Animated.subtract(entryRise, lift)}]}), [entryInk, entryRise, lift]);
   // 빈 목록·로딩·오류에서도 원래 제공하던 고지의 닫기·근거 동작을 유지한다.
   const withNotices = (state: React.ReactElement) => headerContent ? (
     <ScrollView contentContainerStyle={contentStyle}>
@@ -4197,54 +4338,89 @@ function TimelineInner({
     </ScrollView>
   ) : state;
 
-  if (status === 'error') {
-    return withNotices(
+  // 대화 화면의 모든 모습은 한 틀(`pillFrame`) 안에 선다: 기다리는 코메토가 「받는 중 → 앉는 중 → 다 됨」을 건너며 한 번만 서고, 다 된 글 위에서 물러난다(#8097).
+  const inFrame = (body: React.ReactElement) =>
+    jumpPills ? (
+      <View style={styles.pillFrame}>
+        {body}
+        {entryWait}
+      </View>
+    ) : body;
+
+  if (status === 'error' && !loading) {
+    return inFrame(withNotices(
       <ErrorState
         headline={formatMessage('chat.timeline.loadFailed')}
         detail={formatMessage('chat.timeline.loadFailedDetail')}
         onRetry={onRetry}
         testID="timeline-error"
       />
-    );
+    ));
   }
 
-  // A local echo counts as content: the first message in an empty channel must
-  // appear the moment it is sent, not after the round trip finishes.
-  const empty = messages.length === 0 && items.length === 0;
-
-  if (status === 'loading' && empty) {
-    return withNotices(<LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-loading" />);
+  if (loading) {
+    // 대화 화면에서는 코메토가 기다린다. 여기는 화면을 읽어 주는 이름만 둔다. 스레드 패널은 코메토가 서는 자리가 아니다(ADR-0179 증보의 닫힌 목록).
+    return jumpPills
+      ? inFrame(withNotices(<View accessible accessibilityLabel={formatMessage(LOADING_KEY)} style={styles.pillFrame} testID="timeline-loading" />))
+      : withNotices(<LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-loading" />);
   }
 
   if (status === 'ready' && empty) {
     const copy = emptyOverride ?? emptyChannelCopy(formatMessage, channelKind, peer ?? null, dmGroup, peerOnlyMine);
     // 고지(머리 내용)가 있으면 바깥 스크롤이 당김을 받는다 — 안쪽 빈 상태의 스크롤은 내용 높이로 늘어나 당김을 못 받는다.
+    // 빈 대화도 두 끝에서 새로 받는다. 당기지 못하는 자리(`onRefresh` 없음)는 스크롤도 없다.
+    const pulls = {
+      ...withPullScroll(onFootScroll, pullEnabled ? scrollProps : undefined),
+      ref: attachFoot,
+      onScrollBeginDrag: onFootDragBegin,
+      onScrollEndDrag: onFootDragEnd,
+    };
+    const control = onRefresh === undefined ? undefined : refreshControl;
     const emptyState = (
       <EmptyState
         headline={copy.headline}
         detail={copy.detail}
-        refreshControl={pullEnabled && !headerContent ? refreshControl : undefined}
-        scrollProps={pullEnabled && !headerContent ? scrollProps : undefined}
+        refreshControl={headerContent ? undefined : control}
+        scrollProps={control === undefined || headerContent ? undefined : pulls}
         testID="timeline-empty"
       />
     );
-    return (
+    const emptyRoom = headerContent ? (
+      <ScrollView
+        testID="timeline-empty-scroll"
+        contentContainerStyle={contentStyle}
+        refreshControl={control}
+        {...(control === undefined ? undefined : pulls)}
+      >
+        {headerContent}
+        {emptyState}
+      </ScrollView>
+    ) : emptyState;
+    return inFrame(
       <>
-        {notice}
-        {headerContent ? (
-          <ScrollView
-            testID="timeline-empty-scroll"
-            contentContainerStyle={contentStyle}
-            refreshControl={pullEnabled ? refreshControl : undefined}
-            {...(pullEnabled ? scrollProps : undefined)}
-          >
-            {headerContent}
-            {emptyState}
-          </ScrollView>
-        ) : emptyState}
-      </>
+        {noticeFloats ? null : notice}
+        {framed ? (
+          <View style={styles.pillFrame}>
+            {footLoader}
+            <Animated.View style={[styles.pillFrame, lifted]}>{emptyRoom}</Animated.View>
+          </View>
+        ) : emptyRoom}
+        {noticeAfloat}
+      </>,
     );
   }
+
+  // 짧은 방(첫 쪽이 스레드 답글 위주이거나, 첫 쪽보다 새 글이 먼저 온 방)에 옛 쪽이 붙으면 그때부터 줄을 모두 그려 둔다 (#5641). 열 줄씩 그리면 안 그린 줄의 어림값이
+  // 줄어들 때마다 맨 아래가 당겨지는데, 끝 가까이에 앉은 목록은 iOS 가 먼저 끝으로 당기고 자리 보정이 같은 만큼을 또 뺀다(잰 값: 229pt). 붙는 렌더에서만 그려도 모자란다:
+  // 다음 렌더에 걷힌 빈칸 위로 끝까지 미끄러지다가, 붙들던 빈칸이 다른 줄로 바뀌며 3,262pt 되밀려 중간에 섰다. 긴 방에서 불러 놓고 끝으로 돌아와 있을 때 붙어도 53pt
+  // 흔들렸다 제자리로 오지만, 한 번에 그리는 값(화면이 멈춘 시간 17 → 52ms)이 있어 거기까지는 넓히지 않는다.
+  if (
+    messages.length > 0 &&
+    firstSeqRef.current !== undefined &&
+    messages[0].seq < firstSeqRef.current &&
+    geometryRef.current.contentHeight < SHORT_ROOM_SCREENS * geometryRef.current.viewportHeight
+  ) drawsWholeRef.current = true;
+  const drawWhole = drawsWholeRef.current && items.length <= WHOLE_PAGE_ROWS;
 
   const list = (
     <FlatList
@@ -4276,16 +4452,15 @@ function TimelineInner({
       // failure of the thing it was measuring.
       extraData={extraData}
       // The correction. See the header note: key-identity based, so the derived
-      // stream's extra dividers cost nothing.
-      maintainVisibleContentPosition={
-        chasingTail ? undefined : fits ? KEEP_VISIBLE_POSITION_SHORT : KEEP_VISIBLE_POSITION
-      }
+      // stream's extra dividers cost nothing. 먼 전송 · 진입 동안 네이티브에게서 떼는 것은 `renderScrollComponent` 다.
+      maintainVisibleContentPosition={keepPosition}
       // …and the reason taking it off above no longer empties the list: every
       // cell keeps its native view while it is off, so the anchor it comes back
       // to is still the same row (#2586 — `TimelineCell`).
       CellRendererComponent={TimelineCell}
       // 먼 「최신으로」는 위 prop 을 떼지 않는다 — 대신 헤더 바로 뒤의 보초가 네이티브 앵커가 된다(#4689, `neutralAnchor.tsx`).
       renderScrollComponent={renderScrollComponent}
+      initialNumToRender={drawWhole ? items.length : undefined}
       // 먼 「최신으로」가 가는 동안만 한 판·창을 넓힌다(#4689 원인 B, `FAR_LATEST_BATCH`). `undefined` 는 목록의 기본값(10·21)이다.
       maxToRenderPerBatch={widenTail ? FAR_LATEST_BATCH : undefined}
       windowSize={widenTail ? FAR_LATEST_WINDOW : undefined}
@@ -4299,8 +4474,8 @@ function TimelineInner({
       onTouchMove={listTouch.onTouchMove}
       onTouchEnd={listTouch.onTouchEnd}
       onTouchCancel={listTouch.onTouchCancel}
-      onScrollBeginDrag={onListDragBegin}
-      onScrollEndDrag={onListDragEnd}
+      onScrollBeginDrag={onDragBegin}
+      onScrollEndDrag={onDragEnd}
       // 떠 있는 날짜 알약만 관성을 본다(DS2-4 B-1) — 따라가기 판정은 여기 없다.
       onMomentumScrollBegin={jumpPills ? onMomentumScrollBegin : undefined}
       onMomentumScrollEnd={jumpPills ? onMomentumScrollEnd : undefined}
@@ -4369,7 +4544,7 @@ function TimelineInner({
         {/* 실시간으로 온 반응은 손가락이 끈 스크롤 중에 움직이지 않는다(#8030). ref 라 스크롤이 줄을 다시 그리지 않는다. */}
         <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
           <ListScrollLockContext.Provider value={lockScroll}>
-            {notice}
+            {noticeFloats ? null : notice}
             <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
           </ListScrollLockContext.Provider>
         </ListScrollingRefContext.Provider>
@@ -4386,11 +4561,15 @@ function TimelineInner({
     // 곳도, 눌렀을 때 움직이는 것도 이 스크롤러다. 떠 있으므로 목록의 배치는 한
     // 픽셀도 바뀌지 않는다 — `measure/` 의 앵커 이동 두 줄이 그것을 잰다.
     <View style={styles.pillFrame}>
-      {motionScope}
-      {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 필 둘은 이
+      {/* 맨 아래에서 끌어올린 로더. 목록 뒤에 서서, 목록이 들린 틈으로 보인다(#8097). */}
+      {footLoader}
+      {/* 목록을 통째로 드는 뷰. 늘 서 있다: 끌어올릴 때 세우면 목록이 새로 선다. 연 대화의 글이 떠오르는 것도 이 뷰다. */}
+      <Animated.View style={[styles.pillFrame, risen]}>{motionScope}</Animated.View>
+      {noticeAfloat}
+      {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 실패 안내가 떠 있으면 그 밑이다. 필 둘은 이
           틀의 위 가장자리에서 각자 `top` 을 지므로, 틀을 내리면 둘이 함께 내려간다. 틀은 손을 받지 않는다. */}
       {jumpPills ? (
-        <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset}]} testID="timeline-top-pills">
+        <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset + (noticeAfloat === null ? 0 : noticeHigh)}]} testID="timeline-top-pills">
           {/* 떠 있는 날짜 알약(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
               서 있는 동안은 물러난다 — 할 일이 있는 필이 날짜보다 앞선다. */}
           {dayPillLive && floatingDay !== null && !showJumpUnread ? (
@@ -4426,13 +4605,12 @@ function TimelineInner({
           {bottomOverlay}
         </TimelineScrolledUpContext.Provider>
       ) : null}
-      {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 화면을 잇는다(#5403) - 같은 문장이라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
+      {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 중을 잇는다(#5403) - 같은 문장 · 같은 코메토라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
           필 · 아래 겹침 띠보다 뒤에 둬서 진입 로딩 동안 모든 겹침 층을 덮는다. */}
       {entryVeiled ? (
-        <View style={styles.entryCover}>
-          <LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-entry-veil" />
-        </View>
+        <View accessible accessibilityLabel={formatMessage(LOADING_KEY)} style={styles.entryCover} testID="timeline-entry-veil" />
       ) : null}
+      {entryWait}
     </View>
   );
 }
@@ -4456,26 +4634,62 @@ export function useTimelineScrolledUp(): boolean {
  * 호출자가 인라인 화살표를 다시 넣으면 이 memo 는 조용히 아무것도 하지 않게 되므로,
  * 그것을 잠그는 것은 이 파일이 아니라 `__tests__/conversationRenders.test.tsx` 다.
  */
-export const Timeline = React.memo(TimelineInner);
+// `TimelineInner` 는 그리는 것이 아니라 부른다: 컴포넌트를 하나 더 끼우면 같은 prop 을 든 노드가 둘이 되고 위의 얕은 비교도 둘로 갈린다.
+export const Timeline = React.memo((given: TimelineProps) => TimelineInner(useOlderPageAlone(given)));
 Timeline.displayName = 'Timeline';
 
-/** 머리 칸 안쪽 높이: `ActivityIndicator` 기본(small) 크기. */
-const HEADER_SLOT = 20;
+type TimelineProps = React.ComponentProps<typeof TimelineInner>;
+
+/** 밀린 계산을 비우는 커밋의 수. 한 번으로는 모자란다: 빈칸 위에 떠 있는 목록은 커밋 끝에 창을 곧바로 한 번 더 셈한다(`VirtualizedList` 의 `hiPri`). */
+const QUEUE_PASSES = 2;
+
+/**
+ * 옛 쪽이 앞에 붙는 렌더에는 **목록 부품의 밀린 계산이 섞이지 않게** 한다 (#5641).
+ *
+ * `VirtualizedList` 는 스크롤마다 그려 둘 범위를 다시 셈해 state 로 넣어 둔다(`_updateCellsToRender`). 그것이 아직 안 그려진 채로 앞이 길어진 `data` 와 한
+ * 렌더에 만나면, 그 셈이 **새 줄 수로** 옛 자리의 범위를 먼저 만들고 `getDerivedStateFromProps` 는 「줄 수가 그대로다」며 앞에 붙은 만큼 옮기는 일을 통째로
+ * 건너뛴다. 보던 줄이 화면에서 내려가고 다음 쪽을 또 부른다. 쓸어 올리는 중에 붙으면 네 번에 한 번꼴이었다(시뮬레이터, 진짜 손가락).
+ *
+ * 그래서 옛 쪽이 오면 앞의 값 그대로 두 번 더 커밋해 밀린 계산을 비운 뒤에 준다. 레이아웃 효과로 이어지는 커밋이라 셋이 한 JS 작업 안에서 끝난다: 사이에 스크롤
+ * 보고도 화면도 끼지 못한다. 앞의 두 커밋은 값이 같아 목록에 새 prop 이 가지 않는다.
+ */
+function useOlderPageAlone(given: TimelineProps): TimelineProps {
+  const drawn = useRef(given);
+  const passes = useRef(0);
+  const [, again] = useReducer((count: number) => count + 1, 0);
+  const [first] = given.messages;
+  const [firstDrawn] = drawn.current.messages;
+  // 방을 옮긴 것은 기다리지 않는다: 새 방의 이름 아래 앞 방의 글이 서는 커밋이 생긴다.
+  const older = first !== undefined && firstDrawn !== undefined && first.channelId === firstDrawn.channelId && first.seq < firstDrawn.seq;
+  const waits = older && passes.current < QUEUE_PASSES;
+  useLayoutEffect(() => {
+    passes.current = waits ? passes.current + 1 : 0;
+    if (waits) again();
+    else drawn.current = given;
+  });
+  return waits ? drawn.current : given;
+}
+
+/** 머리 칸의 높이: 지난 글을 받는 동안 별을 굴리는 코메토(58)가 선다. */
+const HEADER_SLOT = WAIT_SIZE.band + 6;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   header: {
-    // 돌림표(20pt)가 서도 서지 않아도 같은 높이 — 읽는 동안만 목록이 20pt 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다(#5757).
-    minHeight: HEADER_SLOT + space.sm * 2,
-    paddingVertical: space.sm,
+    // 로더가 서도, 서지 않아도, 첫 글에 닿아도 같은 높이 — 읽는 동안만 목록이 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다(#5757).
+    minHeight: HEADER_SLOT,
     paddingHorizontal: SAFE_GUTTER,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   headerLabel: {fontSize: font.meta, color: color.textFaint},
   footer: {height: space.sm},
+  openedLine: {flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingRight: SAFE_GUTTER},
+  openedLineBody: {flex: 1, minWidth: 0},
   /** 필이 떠 있을 틀. 목록과 같은 자리·같은 크기다. */
   pillFrame: {flex: 1},
   /** 진입 베일이 서 있는 동안 목록을 덮는 불러오는 화면(#5403). 목록과 같은 자리·같은 크기이고, 손을 받는다: 보이지 않는 목록의 행이 눌리지 않게 한다. */
   entryCover: {...StyleSheet.absoluteFill},
   /** 위쪽 필 둘의 틀. 틀의 `top` 이 연결 띠 밑으로 내려가는 양이고(#4292), 필은 이 틀 안에서 자기 `top` 을 진다. */
   topPills: {position: 'absolute', left: 0, right: 0, bottom: 0},
+  noticeAfloat: {position: 'absolute', left: 0, right: 0},
 });

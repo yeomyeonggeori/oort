@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "目前還沒有可顯示的更新消息。"
+      "value": "目前還沒有可顯示的更新消息"
     }
   ],
   "releaseNotes.page.openHint": [

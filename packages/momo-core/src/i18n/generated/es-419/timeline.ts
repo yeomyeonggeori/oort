@@ -1046,7 +1046,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stopConfirm": [
     {
       "type": 0,
-      "value": "Si lo detienes, este trabajo termina aquí. Puedes volver a pedirlo."
+      "value": "¿Detener este trabajo? Termina aquí. Puedes volver a pedirlo."
     }
   ],
   "timeline.requestCard.stopFailed": [

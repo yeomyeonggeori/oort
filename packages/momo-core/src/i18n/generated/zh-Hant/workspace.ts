@@ -132,6 +132,384 @@ export const catalog: MessageCatalog = {
       "value": "建立時設定的英文名稱。也可以填寫工作區 ID。"
     }
   ],
+  "workspace.delegate.actionNew": [
+    {
+      "type": 0,
+      "value": "重新交辦"
+    }
+  ],
+  "workspace.delegate.actionRepick": [
+    {
+      "type": 0,
+      "value": "交給其他對象"
+    }
+  ],
+  "workspace.delegate.actionRetry": [
+    {
+      "type": 0,
+      "value": "重新傳送"
+    }
+  ],
+  "workspace.delegate.agentMissing": [
+    {
+      "type": 0,
+      "value": "找不到這個代理程式。請重新載入清單後再打開。"
+    }
+  ],
+  "workspace.delegate.agents": [
+    {
+      "type": 0,
+      "value": "交給誰？"
+    }
+  ],
+  "workspace.delegate.almostFull": [
+    {
+      "type": 0,
+      "value": "所剩不多"
+    }
+  ],
+  "workspace.delegate.branchField": [
+    {
+      "type": 0,
+      "value": "分支"
+    }
+  ],
+  "workspace.delegate.branchPlaceholder": [
+    {
+      "type": 0,
+      "value": "例如：main"
+    }
+  ],
+  "workspace.delegate.briefField": [
+    {
+      "type": 0,
+      "value": "說明"
+    }
+  ],
+  "workspace.delegate.briefPlaceholder": [
+    {
+      "type": 0,
+      "value": "請寫明需要做什麼、希望怎麼做。"
+    }
+  ],
+  "workspace.delegate.change": [
+    {
+      "type": 0,
+      "value": "變更"
+    }
+  ],
+  "workspace.delegate.changeAria": [
+    {
+      "type": 0,
+      "value": "變更交辦對象"
+    }
+  ],
+  "workspace.delegate.channels": [
+    {
+      "type": 0,
+      "value": "在哪個頻道進行？"
+    }
+  ],
+  "workspace.delegate.close": [
+    {
+      "type": 0,
+      "value": "關閉交辦工作"
+    }
+  ],
+  "workspace.delegate.destination": [
+    {
+      "type": 0,
+      "value": "傳送到"
+    }
+  ],
+  "workspace.delegate.failAgentNotFound": [
+    {
+      "type": 0,
+      "value": "在此頻道中找不到該代理程式。請重新載入清單後再選擇。"
+    }
+  ],
+  "workspace.delegate.failBusy": [
+    {
+      "type": 0,
+      "value": "這個代理程式手上的工作已經很多。請等其中一項完成後再交辦。"
+    }
+  ],
+  "workspace.delegate.failCallInConversation": [
+    {
+      "type": 0,
+      "value": "請在對話中呼叫這個代理程式。交辦的工作由外部連接的代理程式接收。"
+    }
+  ],
+  "workspace.delegate.failClaudePaused": [
+    {
+      "type": 0,
+      "value": "此伺服器已暫停使用 Claude 的代理程式。目前無法交辦給它。"
+    }
+  ],
+  "workspace.delegate.failDeliveryOff": [
+    {
+      "type": 0,
+      "value": "此伺服器已關閉向外部代理程式傳遞工作的功能。管理員開啟後即可交辦。"
+    }
+  ],
+  "workspace.delegate.failGuest": [
+    {
+      "type": 0,
+      "value": "訪客不能向外部代理程式交辦工作。請先以成員身分受邀加入。"
+    }
+  ],
+  "workspace.delegate.failIdempotency": [
+    {
+      "type": 0,
+      "value": "同一請求編號下已受理了不同的內容。請作為新請求重新交辦。"
+    }
+  ],
+  "workspace.delegate.failInvalid": [
+    {
+      "type": 0,
+      "value": "伺服器無法接受輸入的內容。請檢查標題和說明後重新交辦。"
+    }
+  ],
+  "workspace.delegate.failNetwork": [
+    {
+      "type": 0,
+      "value": "無法連線到伺服器，不確定請求是否已送達。用相同內容重新傳送，也只會受理一次。"
+    }
+  ],
+  "workspace.delegate.failNotActive": [
+    {
+      "type": 0,
+      "value": "這個代理程式目前沒有連線到 oort。恢復連線後即可交辦。請在桌面版查看連線。"
+    }
+  ],
+  "workspace.delegate.failNotApproved": [
+    {
+      "type": 0,
+      "value": "此頻道尚未核准給這個代理程式。請在已核准的頻道中交辦。"
+    }
+  ],
+  "workspace.delegate.failNotMember": [
+    {
+      "type": 0,
+      "value": "只有此頻道的成員可以交辦工作。請先加入頻道。"
+    }
+  ],
+  "workspace.delegate.failNotNow": [
+    {
+      "type": 0,
+      "value": "目前無法交辦給這個代理程式。請稍後再試。"
+    }
+  ],
+  "workspace.delegate.failOwnerOnly": [
+    {
+      "type": 0,
+      "value": "這個代理程式只有建立者能使用。需要由建立者來交辦工作。"
+    }
+  ],
+  "workspace.delegate.failPaused": [
+    {
+      "type": 0,
+      "value": "這個代理程式已暫停。請在恢復後再交辦。"
+    }
+  ],
+  "workspace.delegate.failServer": [
+    {
+      "type": 0,
+      "value": "伺服器發生問題，不確定請求是否已送達。用相同內容重新傳送，也只會受理一次。"
+    }
+  ],
+  "workspace.delegate.failSignedOut": [
+    {
+      "type": 0,
+      "value": "登入已失效。請重新登入後再交辦。"
+    }
+  ],
+  "workspace.delegate.failSubscriptionOff": [
+    {
+      "type": 0,
+      "value": "此伺服器已關閉使用個人 AI 帳號的代理程式。管理員開啟後即可交辦。"
+    }
+  ],
+  "workspace.delegate.failTooMany": [
+    {
+      "type": 0,
+      "value": "請求過於頻繁。請稍後再試。"
+    }
+  ],
+  "workspace.delegate.failUnknown": [
+    {
+      "type": 0,
+      "value": "無法交辦工作。請稍後再試。"
+    }
+  ],
+  "workspace.delegate.loading": [
+    {
+      "type": 0,
+      "value": "正在載入可以交辦的對象。"
+    }
+  ],
+  "workspace.delegate.lockedAgent": [
+    {
+      "type": 0,
+      "value": "負責的代理程式"
+    }
+  ],
+  "workspace.delegate.longBranch": [
+    {
+      "type": 0,
+      "value": "分支太長，請縮短一些。"
+    }
+  ],
+  "workspace.delegate.longBrief": [
+    {
+      "type": 0,
+      "value": "說明太長，請縮短一些。"
+    }
+  ],
+  "workspace.delegate.longRepo": [
+    {
+      "type": 0,
+      "value": "儲存庫太長，請縮短一些。"
+    }
+  ],
+  "workspace.delegate.longTitle": [
+    {
+      "type": 0,
+      "value": "標題太長，請縮短一些。"
+    }
+  ],
+  "workspace.delegate.missingBrief": [
+    {
+      "type": 0,
+      "value": "請填寫說明。"
+    }
+  ],
+  "workspace.delegate.missingTitle": [
+    {
+      "type": 0,
+      "value": "請填寫標題。"
+    }
+  ],
+  "workspace.delegate.moreClose": [
+    {
+      "type": 0,
+      "value": "收合儲存庫和分支"
+    }
+  ],
+  "workspace.delegate.moreOpen": [
+    {
+      "type": 0,
+      "value": "顯示儲存庫和分支"
+    }
+  ],
+  "workspace.delegate.next": [
+    {
+      "type": 0,
+      "value": "下一步"
+    }
+  ],
+  "workspace.delegate.noAgent": [
+    {
+      "type": 0,
+      "value": "目前沒有可以交辦工作的代理程式。加入有代理程式的頻道後，會顯示在這裡。"
+    }
+  ],
+  "workspace.delegate.noApprovedChannel": [
+    {
+      "type": 0,
+      "value": "這個代理程式還沒有核准的頻道。請在桌面版核准。"
+    }
+  ],
+  "workspace.delegate.noChannel": [
+    {
+      "type": 0,
+      "value": "這個代理程式不在你的任何頻道中。請先將它加入頻道，再交辦。"
+    }
+  ],
+  "workspace.delegate.received": [
+    {
+      "type": 0,
+      "value": "已交辦工作。"
+    }
+  ],
+  "workspace.delegate.receivedDetail": [
+    {
+      "type": 0,
+      "value": "此伺服器沒有工作看板，因此無法在這裡查看進度。"
+    }
+  ],
+  "workspace.delegate.refusedAgent": [
+    {
+      "type": 0,
+      "value": "剛才沒有接受"
+    }
+  ],
+  "workspace.delegate.refusedChannel": [
+    {
+      "type": 0,
+      "value": "此頻道尚未獲得核准"
+    }
+  ],
+  "workspace.delegate.repoField": [
+    {
+      "type": 0,
+      "value": "儲存庫"
+    }
+  ],
+  "workspace.delegate.repoNote": [
+    {
+      "type": 0,
+      "value": "如果兩項都留空，就不會傳送到伺服器。"
+    }
+  ],
+  "workspace.delegate.repoPlaceholder": [
+    {
+      "type": 0,
+      "value": "例如：https://github.com/oort/app"
+    }
+  ],
+  "workspace.delegate.restNotConnected": [
+    {
+      "type": 0,
+      "value": "與 oort 的連線已中斷"
+    }
+  ],
+  "workspace.delegate.restPaused": [
+    {
+      "type": 0,
+      "value": "目前處於暫停狀態"
+    }
+  ],
+  "workspace.delegate.restSubscription": [
+    {
+      "type": 0,
+      "value": "在此伺服器上已暫停"
+    }
+  ],
+  "workspace.delegate.submit": [
+    {
+      "type": 0,
+      "value": "交辦"
+    }
+  ],
+  "workspace.delegate.title": [
+    {
+      "type": 0,
+      "value": "交辦工作"
+    }
+  ],
+  "workspace.delegate.titleField": [
+    {
+      "type": 0,
+      "value": "標題"
+    }
+  ],
+  "workspace.delegate.titlePlaceholder": [
+    {
+      "type": 0,
+      "value": "例如：修正登入問題"
+    }
+  ],
   "workspace.rail.addressCopied": [
     {
       "type": 0,

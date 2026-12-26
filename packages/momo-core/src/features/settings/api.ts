@@ -582,6 +582,8 @@ export interface WorkspaceIdentity {
   agentInvitesEnabled?: boolean;
   /** 이 서버가 앱이 꺼진 횟수를 받는가(ADR-0238 증보 1). 참으로 명시된 때만 켬이고, 칸이 없는 옛 서버는 받지 않음이다. */
   appRunsEnabled?: boolean;
+  /** 이 서버를 둔 사람의 문의처(ADR-0241 6절). 적어 두지 않은 서버와 옛 서버에는 없다. 쓰는 쪽이 `contactUrl`로 거른다. */
+  operatorContactUrl?: string;
   /**
    * Member-readable projection of `workspace.settings.default_appearance`
    * (ADR-0174 증보 2026-11-30 W2, #6656). Omitted when unset or empty.
@@ -727,12 +729,20 @@ export interface InviteCode {
 export interface CreatedInvite {
   invite: InviteCode;
   code: string;
+  /** This server draws `GET /join`, so its address can be handed out as it is (ADR-0243 D11). Absent on older servers and while the switch is off. */
+  joinPage?: boolean;
+  /** The address the operator says this server is reached at (https). It goes before the one this device uses (ADR-0243 D1). */
+  publicBaseUrl?: string;
 }
 
 export interface InviteInput {
   role: string;
   maxUses: number;
-  expiresAtMs: number;
+  /** Absent = seven days by the server's own clock. */
+  expiresAtMs?: number;
+  /** The words of the card a messenger draws. Names and the day are on it only when both are sent (ADR-0243 D2). */
+  locale?: string;
+  timeZone?: string;
 }
 
 export async function listInvites(workspaceId: string): Promise<InviteCode[]> {

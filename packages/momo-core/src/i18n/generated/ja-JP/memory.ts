@@ -12,6 +12,54 @@ export const catalog: MessageCatalog = {
       "value": " の記憶をもっと見る"
     }
   ],
+  "memory.phonePause.admin": [
+    {
+      "type": 0,
+      "value": "チームとチャンネルの記憶"
+    }
+  ],
+  "memory.phonePause.adminDetail": [
+    {
+      "type": 0,
+      "value": "チーム全体のスイッチとチャンネルごとの除外は、デスクトップで変更できます。"
+    }
+  ],
+  "memory.phonePause.checking": [
+    {
+      "type": 0,
+      "value": "記憶の設定を確認しています。"
+    }
+  ],
+  "memory.phonePause.detailOff": [
+    {
+      "type": 0,
+      "value": "オンにすると、新しい記憶を集めず、エージェントの回答にも使いません。すでにある記憶は消さずにそのまま残します。"
+    }
+  ],
+  "memory.phonePause.detailOn": [
+    {
+      "type": 0,
+      "value": "今は止まっています。オフにすると、また要約して回答に使います。"
+    }
+  ],
+  "memory.phonePause.loadFailed": [
+    {
+      "type": 0,
+      "value": "記憶の設定を読み込めませんでした。"
+    }
+  ],
+  "memory.phonePause.saveFailed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。接続を確認して、もう一度押してください。"
+    }
+  ],
+  "memory.phonePause.workspaceOff": [
+    {
+      "type": 0,
+      "value": "今はチームの設定で記憶がオフになっています。"
+    }
+  ],
   "memory.topics.channelExcludedHeadline": [
     {
       "type": 0,
@@ -77,7 +125,7 @@ export const catalog: MessageCatalog = {
   "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "要約AIを設定するまでトピックは作成されません。"
+      "value": "要約AIを設定するまでトピックは作成されません"
     }
   ],
   "memory.topics.offHeadline": [

@@ -50,10 +50,22 @@ export const catalog: MessageCatalog = {
       "value": "Lo ya enviado no se puede borrar porque no se sabe de quién es"
     }
   ],
+  "appRuns.setting.offFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo desactivar. Intenta de nuevo."
+    }
+  ],
   "appRuns.setting.on": [
     {
       "type": 0,
       "value": "Nunca se envían tus mensajes ni nombres"
+    }
+  ],
+  "appRuns.setting.onFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo activar. Intenta de nuevo."
     }
   ],
   "appRuns.setting.title": [

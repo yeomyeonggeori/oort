@@ -110,13 +110,23 @@ let contentGeneration = 0;
 const channelGenerations = new Map<string, number>();
 const forgottenListeners = new Set<() => void>();
 
-/** 세션 경계: 받은 파일 · 진행 중 요청을 모두 놓고 세대를 올린다. 이 기억 위에 선 다른 기억(세팅 카드)도 함께 비운다. */
+/**
+ * 세션 경계: 받은 파일 · 진행 중 요청을 모두 놓고 세대를 올린다. 이 기억 위에 선 다른 기억(세팅 카드)도 함께 비운다.
+ * 받은 파일은 폴더째 지운다(#4253): 이번 실행이 기억하지 않는, 앞선 실행이 받은 것까지. 영상 포스터도 같은 폴더다(`videoContent.ts`).
+ * 앱을 켤 때도 부른다(`App.tsx`): 앞선 실행이 받은 파일은 다시 쓰이지 않는다.
+ */
 export function forgetAttachmentContent(): void {
   contentGeneration += 1;
   channelGenerations.clear();
   cached.clear();
   inflight.clear();
   inflightProgress.clear();
+  try {
+    const received = new Directory(Paths.cache, CACHE_DIRECTORY_NAME);
+    if (received.exists) received.delete();
+  } catch {
+    // 못 지운 것은 다음 세션 경계가 다시 지운다.
+  }
   for (const listener of forgottenListeners) listener();
 }
 
@@ -183,15 +193,24 @@ export function contentUrl(
   )}/content`;
 }
 
-function destinationFor(attachment: Pick<MessageAttachment, 'id' | 'name'>): File {
+/** 지금 세대. 세션을 넘겨 이어 쓰면 안 되는 기억이 열쇠에 넣는다. */
+export function attachmentContentGeneration(): number {
+  return contentGeneration;
+}
+
+/**
+ * 받는 파일이 설 자리. 이름을 세대로 시작한다(#4253): 앞 세션의 요청이 늦게 끝나거나 늦게 실패해도, 다음 세션이 받은 같은 첨부의 파일에 닿지 않는다.
+ */
+export function receivingFile(name: string): File {
   const directory = new Directory(Paths.cache, CACHE_DIRECTORY_NAME);
   if (!directory.exists) {
     directory.create({ intermediates: true, idempotent: true });
   }
-  return new File(
-    directory,
-    `${attachment.id}-${safeFileName(attachment.name)}`,
-  );
+  return new File(directory, `${contentGeneration}-${name}`);
+}
+
+function destinationFor(attachment: Pick<MessageAttachment, 'id' | 'name'>): File {
+  return receivingFile(`${attachment.id}-${safeFileName(attachment.name)}`);
 }
 
 /** 지금 세션의 bearer 머리. 바이트를 받는 모든 길(내려받기·영상 포스터·영상 소스)이 이 한 곳에서 읽는다. */
@@ -215,6 +234,7 @@ async function streamToFile(
   destination: File,
   onProgress?: (progress: number | null) => void,
 ): Promise<File> {
+  const generation = contentGeneration;
   const downloaded = await File.downloadFileAsync(
     url,
     destination,
@@ -228,6 +248,8 @@ async function streamToFile(
       },
     },
   );
+  // 세션 경계를 지난 늦은 답은 기기에 두지 않는다(#4253). 부른 쪽에는 그대로 돌려준다 — 그 쪽도 자기 세대를 본다.
+  if (generation !== contentGeneration && downloaded.exists) downloaded.delete();
   onProgress?.(1);
   return downloaded;
 }

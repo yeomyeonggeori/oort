@@ -186,7 +186,7 @@ export const catalog: MessageCatalog = {
   "huddles.mic.empty": [
     {
       "type": 0,
-      "value": "연결된 마이크가 없어요."
+      "value": "연결된 마이크가 없어요"
     }
   ],
   "huddles.mic.gain": [
@@ -332,7 +332,7 @@ export const catalog: MessageCatalog = {
   "huddles.panel.outputEmpty": [
     {
       "type": 0,
-      "value": "연결된 스피커가 없어요."
+      "value": "연결된 스피커가 없어요"
     }
   ],
   "huddles.panel.outputPicker": [

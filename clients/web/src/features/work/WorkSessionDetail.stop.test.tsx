@@ -12,7 +12,7 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
-// #5595 (ADR-0188 D3): 웹·데스크탑 세션 상세의 멈추기가 kill 라우트로 간다. 폰과 같은 길·같은 문장이다.
+// #5595 (ADR-0188 D3): 웹·데스크탑 세션 상세의 그만하기가 kill 라우트로 간다. 폰과 같은 길·같은 문장이다.
 // `PATCH ended`(원장 종료)는 맥에 닿지 않으니 내 맥 세션에서는 쓰지 않고, kill 라우트가 규칙상 받지 않는 세션
 // (공용 호스트·맥에서 직접 연 창)에만 남는다. 화면은 진짜 `WorkSessionDetail`이고, 서버 호출 두 개만 대역이다.
 // =============================================================================
@@ -162,7 +162,7 @@ function mount(current: WorkSession, hosts: WorkHost[] | undefined = [workHost()
 
 const byTestId = (el: ParentNode, id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-/** 멈추기 → 확인 → 그 답이 화면에 닿을 때까지. */
+/** 그만하기 → 확인 → 그 답이 화면에 닿을 때까지. */
 async function confirmStop(el: HTMLElement): Promise<void> {
   act(() => byTestId(el, "work-end-session")?.click());
   await act(async () => {
@@ -171,14 +171,14 @@ async function confirmStop(el: HTMLElement): Promise<void> {
   });
 }
 
-describe("웹·데스크탑 멈추기는 kill 라우트다 (#5595)", () => {
-  it("내 맥에서 도는 내 세션: 「멈추기」 → 확인 → killWorkSession(워크스페이스, 세션)을 부르고 PATCH ended는 부르지 않는다", async () => {
+describe("웹·데스크탑 그만하기는 kill 라우트다 (#5595)", () => {
+  it("내 맥에서 도는 내 세션: 「그만하기」 → 확인 → killWorkSession(워크스페이스, 세션)을 부르고 PATCH ended는 부르지 않는다", async () => {
     api.kill.mockResolvedValue({ sessionStatus: "running", hostOnline: true, replayed: false });
     const el = mount(session());
-    expect(byTestId(el, "work-end-session")?.textContent).toBe("멈추기");
+    expect(byTestId(el, "work-end-session")?.textContent).toBe("그만하기");
     act(() => byTestId(el, "work-end-session")?.click());
     expect(byTestId(el, "work-end-warning")?.textContent).toBe(
-      "이 작업을 멈출까요? 맥에서 돌고 있는 작업을 끝내요. 지금까지의 진행 내역은 남아요."
+      "이 작업을 그만할까요? 맥에서 돌고 있는 작업을 끝내요. 지금까지의 진행 내역은 남아요."
     );
     await act(async () => {
       byTestId(el, "work-end-commit")?.click();
@@ -188,7 +188,7 @@ describe("웹·데스크탑 멈추기는 kill 라우트다 (#5595)", () => {
     expect(api.kill).toHaveBeenCalledWith(WS, SID);
     expect(api.end).not.toHaveBeenCalled();
     expect(byTestId(el, "work-stop-requested")?.textContent).toBe(
-      "멈추기를 요청했어요. 맥이 멈추면 여기에 바로 보여요."
+      "그만하기를 요청했어요. 맥이 멈추면 여기에 바로 보여요."
     );
     // 요청이 닿은 뒤에는 다시 누를 단추가 아니다(서버는 몇 번을 눌러도 한 줄이지만 화면이 그걸 권하지 않는다).
     expect((byTestId(el, "work-end-session") as HTMLButtonElement).disabled).toBe(true);
@@ -244,7 +244,7 @@ describe("화면이 내놓는 것 = kill 라우트가 받는 것 (#5595, work_ki
     const button = byTestId(el, "work-end-session") as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(byTestId(el, "work-end-reason")?.textContent).toBe(
-      "멈추기: 작업을 시작한 사람의 맥에서만 멈출 수 있어요."
+      "그만하기: 작업을 시작한 사람의 맥에서만 멈출 수 있어요."
     );
     act(() => button.click());
     expect(api.kill).not.toHaveBeenCalled();
@@ -256,7 +256,7 @@ describe("화면이 내놓는 것 = kill 라우트가 받는 것 (#5595, work_ki
       const el = mount(session({ status }));
       expect((byTestId(el, "work-end-session") as HTMLButtonElement).disabled, status).toBe(true);
       expect(byTestId(el, "work-end-reason")?.textContent, status).toBe(
-        "멈추기: 이미 멈췄거나 연결이 끊긴 작업이에요."
+        "그만하기: 이미 멈췄거나 연결이 끊긴 작업이에요."
       );
       act(() => root?.unmount());
       root = null;
@@ -300,7 +300,7 @@ describe("화면이 내놓는 것 = kill 라우트가 받는 것 (#5595, work_ki
 // 간다. jsdom의 `.click()`은 초점을 옮기지 않으므로 키보드처럼 먼저 초점을 놓고 누른다.
 // =============================================================================
 
-describe("멈추기의 캐럿과 낭독 (#5595 design-review H-1)", () => {
+describe("그만하기의 캐럿과 낭독 (#5595 design-review H-1)", () => {
   function arm(el: HTMLElement): void {
     act(() => byTestId(el, "work-end-session")?.focus());
     expect(document.activeElement).toBe(byTestId(el, "work-end-session"));
@@ -330,7 +330,7 @@ describe("멈추기의 캐럿과 낭독 (#5595 design-review H-1)", () => {
     expect(question.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("취소하면 캐럿이 「멈추기」 단추로 돌아온다", () => {
+  it("취소하면 캐럿이 「그만하기」 단추로 돌아온다", () => {
     const el = mount(session());
     arm(el);
     act(() => byTestId(el, "work-end-cancel")?.click());

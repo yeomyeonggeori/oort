@@ -17,7 +17,7 @@ export const catalog: MessageCatalog = {
   "memberList.empty.headline": [
     {
       "type": 0,
-      "value": "No one else is in this workspace yet."
+      "value": "No one else is in this workspace yet"
     }
   ],
   "memberList.empty.invite": [
@@ -71,7 +71,7 @@ export const catalog: MessageCatalog = {
   "memberList.newDm.emptyHeadline": [
     {
       "type": 0,
-      "value": "There is no one else to talk to yet."
+      "value": "There is no one else to talk to yet"
     }
   ],
   "memberList.newDm.hasDm": [
@@ -155,7 +155,7 @@ export const catalog: MessageCatalog = {
   "memberList.noMatch.headline": [
     {
       "type": 0,
-      "value": "No matching members."
+      "value": "No matching members"
     }
   ],
   "memberList.page.title": [

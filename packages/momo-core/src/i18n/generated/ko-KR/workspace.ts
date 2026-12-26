@@ -426,6 +426,96 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 만들기"
     }
   ],
+  "workspace.delegate.actionNew": [
+    {
+      "type": 0,
+      "value": "새로 맡기기"
+    }
+  ],
+  "workspace.delegate.actionRepick": [
+    {
+      "type": 0,
+      "value": "다른 곳에 맡기기"
+    }
+  ],
+  "workspace.delegate.actionRetry": [
+    {
+      "type": 0,
+      "value": "다시 보내기"
+    }
+  ],
+  "workspace.delegate.agentMissing": [
+    {
+      "type": 0,
+      "value": "이 에이전트를 찾지 못했어요. 목록을 새로 불러온 뒤에 다시 열어 주세요."
+    }
+  ],
+  "workspace.delegate.agents": [
+    {
+      "type": 0,
+      "value": "누구에게 맡길까요"
+    }
+  ],
+  "workspace.delegate.almostFull": [
+    {
+      "type": 0,
+      "value": "조금 남았어요"
+    }
+  ],
+  "workspace.delegate.branchField": [
+    {
+      "type": 0,
+      "value": "브랜치"
+    }
+  ],
+  "workspace.delegate.branchPlaceholder": [
+    {
+      "type": 0,
+      "value": "예: main"
+    }
+  ],
+  "workspace.delegate.briefField": [
+    {
+      "type": 0,
+      "value": "설명"
+    }
+  ],
+  "workspace.delegate.briefPlaceholder": [
+    {
+      "type": 0,
+      "value": "무엇을, 어떻게 해 주면 좋을지 적어 주세요."
+    }
+  ],
+  "workspace.delegate.change": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "workspace.delegate.changeAria": [
+    {
+      "type": 0,
+      "value": "맡길 곳 바꾸기"
+    }
+  ],
+  "workspace.delegate.channels": [
+    {
+      "type": 0,
+      "value": "어느 채널에서 할까요"
+    }
+  ],
+  "workspace.delegate.close": [
+    {
+      "type": 0,
+      "value": "작업 맡기기 닫기"
+    }
+  ],
+  "workspace.delegate.destination": [
+    {
+      "type": 0,
+      "value": "보낼 곳"
+    }
+  ],
   "workspace.delegate.destinationChannel": [
     {
       "type": 1,
@@ -452,6 +542,294 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · 이 DM으로 보내요"
+    }
+  ],
+  "workspace.delegate.failAgentNotFound": [
+    {
+      "type": 0,
+      "value": "이 채널에서 그 에이전트를 찾지 못했어요. 목록을 새로 불러온 뒤에 다시 골라 주세요."
+    }
+  ],
+  "workspace.delegate.failBusy": [
+    {
+      "type": 0,
+      "value": "이 에이전트가 이미 맡은 일이 많아요. 하나가 끝난 뒤에 다시 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failCallInConversation": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 대화에서 불러 주세요. 작업 맡기기는 밖에서 연결한 에이전트가 받아요."
+    }
+  ],
+  "workspace.delegate.failClaudePaused": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 Claude로 쓰는 에이전트를 쉬게 해 두었어요. 지금은 이 에이전트에게 맡길 수 없어요."
+    }
+  ],
+  "workspace.delegate.failDeliveryOff": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 외부 에이전트에게 일을 전달하는 기능이 꺼져 있어요. 운영자가 켜면 맡길 수 있어요."
+    }
+  ],
+  "workspace.delegate.failGuest": [
+    {
+      "type": 0,
+      "value": "게스트는 외부 에이전트에게 작업을 맡길 수 없어요. 멤버로 초대받은 뒤에 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failIdempotency": [
+    {
+      "type": 0,
+      "value": "같은 요청 번호로 다른 내용이 이미 접수돼 있어요. 새 요청으로 다시 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failInvalid": [
+    {
+      "type": 0,
+      "value": "입력을 서버가 받지 못했어요. 제목과 설명을 확인한 뒤에 다시 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failNetwork": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못했어요. 요청이 접수됐는지 알 수 없어서, 같은 내용으로 다시 보내면 한 번만 접수돼요."
+    }
+  ],
+  "workspace.delegate.failNotActive": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 지금 oort와 연결되어 있지 않아요. 연결이 다시 살아나면 맡길 수 있어요. 연결은 데스크탑에서 확인해요."
+    }
+  ],
+  "workspace.delegate.failNotApproved": [
+    {
+      "type": 0,
+      "value": "이 채널은 아직 이 에이전트에게 승인되지 않았어요. 승인된 채널에서 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failNotMember": [
+    {
+      "type": 0,
+      "value": "이 채널의 멤버만 작업을 맡길 수 있어요. 채널에 참여한 뒤에 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failNotNow": [
+    {
+      "type": 0,
+      "value": "지금은 이 에이전트에게 맡길 수 없어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "workspace.delegate.failOwnerOnly": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 만든 사람만 쓸 수 있어요. 작업은 그 사람이 맡겨야 해요."
+    }
+  ],
+  "workspace.delegate.failPaused": [
+    {
+      "type": 0,
+      "value": "이 에이전트가 잠시 멈춰 있어요. 다시 켜진 뒤에 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failServer": [
+    {
+      "type": 0,
+      "value": "서버에 문제가 생겼어요. 요청이 접수됐는지 알 수 없어서, 같은 내용으로 다시 보내면 한 번만 접수돼요."
+    }
+  ],
+  "workspace.delegate.failSignedOut": [
+    {
+      "type": 0,
+      "value": "로그인이 끝났어요. 다시 로그인한 뒤에 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.failSubscriptionOff": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 내 AI 계정으로 쓰는 에이전트를 꺼 두었어요. 운영자가 켜면 맡길 수 있어요."
+    }
+  ],
+  "workspace.delegate.failTooMany": [
+    {
+      "type": 0,
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "workspace.delegate.failUnknown": [
+    {
+      "type": 0,
+      "value": "작업을 맡기지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "workspace.delegate.loading": [
+    {
+      "type": 0,
+      "value": "맡길 수 있는 곳을 불러오는 중이에요."
+    }
+  ],
+  "workspace.delegate.lockedAgent": [
+    {
+      "type": 0,
+      "value": "맡길 에이전트"
+    }
+  ],
+  "workspace.delegate.longBranch": [
+    {
+      "type": 0,
+      "value": "브랜치가 너무 길어요. 조금 줄여 주세요."
+    }
+  ],
+  "workspace.delegate.longBrief": [
+    {
+      "type": 0,
+      "value": "설명이 너무 길어요. 조금 줄여 주세요."
+    }
+  ],
+  "workspace.delegate.longRepo": [
+    {
+      "type": 0,
+      "value": "저장소가 너무 길어요. 조금 줄여 주세요."
+    }
+  ],
+  "workspace.delegate.longTitle": [
+    {
+      "type": 0,
+      "value": "제목이 너무 길어요. 조금 줄여 주세요."
+    }
+  ],
+  "workspace.delegate.missingBrief": [
+    {
+      "type": 0,
+      "value": "설명을 적어 주세요."
+    }
+  ],
+  "workspace.delegate.missingTitle": [
+    {
+      "type": 0,
+      "value": "제목을 적어 주세요."
+    }
+  ],
+  "workspace.delegate.moreClose": [
+    {
+      "type": 0,
+      "value": "저장소·브랜치 접기"
+    }
+  ],
+  "workspace.delegate.moreOpen": [
+    {
+      "type": 0,
+      "value": "저장소·브랜치 더 보기"
+    }
+  ],
+  "workspace.delegate.next": [
+    {
+      "type": 0,
+      "value": "다음"
+    }
+  ],
+  "workspace.delegate.noAgent": [
+    {
+      "type": 0,
+      "value": "지금 작업을 맡길 수 있는 에이전트가 없어요. 에이전트가 들어 있는 채널에 참여하면 여기에 나와요."
+    }
+  ],
+  "workspace.delegate.noApprovedChannel": [
+    {
+      "type": 0,
+      "value": "이 에이전트는 아직 승인된 채널이 없어요. 승인은 데스크탑에서 해요."
+    }
+  ],
+  "workspace.delegate.noChannel": [
+    {
+      "type": 0,
+      "value": "이 에이전트가 들어 있는 채널이 없어요. 에이전트를 채널에 넣은 뒤에 맡겨 주세요."
+    }
+  ],
+  "workspace.delegate.received": [
+    {
+      "type": 0,
+      "value": "작업을 맡겼어요."
+    }
+  ],
+  "workspace.delegate.receivedDetail": [
+    {
+      "type": 0,
+      "value": "이 서버에는 작업 보드가 없어서 진행은 여기서 볼 수 없어요."
+    }
+  ],
+  "workspace.delegate.refusedAgent": [
+    {
+      "type": 0,
+      "value": "방금은 받아 주지 않았어요"
+    }
+  ],
+  "workspace.delegate.refusedChannel": [
+    {
+      "type": 0,
+      "value": "이 채널은 아직 승인되지 않았어요"
+    }
+  ],
+  "workspace.delegate.repoField": [
+    {
+      "type": 0,
+      "value": "저장소"
+    }
+  ],
+  "workspace.delegate.repoNote": [
+    {
+      "type": 0,
+      "value": "둘 다 비워 두면 서버에 보내지 않아요."
+    }
+  ],
+  "workspace.delegate.repoPlaceholder": [
+    {
+      "type": 0,
+      "value": "예: https://github.com/oort/app"
+    }
+  ],
+  "workspace.delegate.restNotConnected": [
+    {
+      "type": 0,
+      "value": "oort와 연결이 끊겨 있어요"
+    }
+  ],
+  "workspace.delegate.restPaused": [
+    {
+      "type": 0,
+      "value": "지금 쉬어요"
+    }
+  ],
+  "workspace.delegate.restSubscription": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 쉬게 해 두었어요"
+    }
+  ],
+  "workspace.delegate.submit": [
+    {
+      "type": 0,
+      "value": "맡기기"
+    }
+  ],
+  "workspace.delegate.title": [
+    {
+      "type": 0,
+      "value": "작업 맡기기"
+    }
+  ],
+  "workspace.delegate.titleField": [
+    {
+      "type": 0,
+      "value": "제목"
+    }
+  ],
+  "workspace.delegate.titlePlaceholder": [
+    {
+      "type": 0,
+      "value": "예: 로그인 버그 고치기"
     }
   ],
   "workspace.directory.goneAgent": [

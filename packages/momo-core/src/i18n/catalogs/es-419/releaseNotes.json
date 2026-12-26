@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "Novedades",
   "releaseNotes.page.description": "Qué cambió en cada versión y cómo probarlo.",
-  "releaseNotes.page.empty": "Aún no hay novedades para mostrar.",
+  "releaseNotes.page.empty": "Aún no hay novedades para mostrar",
   "releaseNotes.page.openHint": "Mira qué cambió en cada versión.",
   "releaseNotes.page.back": "Volver a la configuración",
   "releaseNotes.version.label": "Versión {version}",

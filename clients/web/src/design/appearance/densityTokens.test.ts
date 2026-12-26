@@ -262,6 +262,9 @@ describe("밀도 변수를 읽는 곳은 닫힌 목록이다", () => {
       if (names.length > 0) found[relative(SRC_DIR, file)] = names;
     }
     expect(found).toEqual({
+      // 가린 글은 대화의 한 줄이라 이웃 줄과 같은 패딩으로 선다(ADR-0241 D5). `hiddenParts`는 그 줄을 받는 동안의 자리다.
+      "features/moderation/HiddenRow.tsx": ["ROW_GROUP_START_PAD_CLASS"],
+      "features/moderation/hiddenParts.tsx": ["ROW_GROUP_START_PAD_CLASS"],
       "features/settings/shell/ConversationPreview.tsx": ["ROW_CONTINUATION_PAD_CLASS", "ROW_GROUP_START_PAD_CLASS"],
       "features/timeline/MessageBody.tsx": ["MESSAGE_LIST_ITEM_GAP_CLASS", "MESSAGE_PROSE_GAP_CLASS"],
       "features/timeline/MessageRow.tsx": ["ROW_CONTINUATION_PAD_CLASS", "ROW_GROUP_START_PAD_CLASS"],

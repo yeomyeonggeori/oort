@@ -7,7 +7,7 @@
   "sidebar.destinations.workAsk": "Quelque chose attend votre réponse",
   "sidebar.now.uncollected": "Pas encore pris",
   "sidebar.now.connectionMaybeOff": "La connexion est peut-être désactivée",
-  "sidebar.now.queuedPosition": "En file n° {position, number}",
+  "sidebar.now.queuedAhead": "{count, number} devant",
   "sidebar.now.queued": "En file",
   "sidebar.now.claimed": "Pris",
   "sidebar.now.awaitingApproval": "Approbation requise",

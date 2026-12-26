@@ -50,10 +50,22 @@ export const catalog: MessageCatalog = {
       "value": "Les nombres déjà envoyés ne peuvent pas être supprimés, car on ne sait pas à qui ils sont"
     }
   ],
+  "appRuns.setting.offFailed": [
+    {
+      "type": 0,
+      "value": "La désactivation a échoué. Réessayez."
+    }
+  ],
   "appRuns.setting.on": [
     {
       "type": 0,
       "value": "Vos messages et les noms ne sont jamais envoyés"
+    }
+  ],
+  "appRuns.setting.onFailed": [
+    {
+      "type": 0,
+      "value": "L’activation a échoué. Réessayez."
     }
   ],
   "appRuns.setting.title": [

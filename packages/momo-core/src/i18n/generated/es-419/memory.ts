@@ -12,6 +12,54 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "memory.phonePause.admin": [
+    {
+      "type": 0,
+      "value": "Memoria del equipo y los canales"
+    }
+  ],
+  "memory.phonePause.adminDetail": [
+    {
+      "type": 0,
+      "value": "El interruptor del equipo y las exclusiones por canal se cambian en la app de escritorio."
+    }
+  ],
+  "memory.phonePause.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando la configuración de memoria."
+    }
+  ],
+  "memory.phonePause.detailOff": [
+    {
+      "type": 0,
+      "value": "Mientras está activado, no se guardan memorias nuevas ni se usan en las respuestas de los agentes. Las que ya existen se conservan."
+    }
+  ],
+  "memory.phonePause.detailOn": [
+    {
+      "type": 0,
+      "value": "Está en pausa. Desactívalo para volver a resumir y usarlas en las respuestas."
+    }
+  ],
+  "memory.phonePause.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la configuración de memoria."
+    }
+  ],
+  "memory.phonePause.saveFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cambiar. Revisa tu conexión y vuelve a tocar."
+    }
+  ],
+  "memory.phonePause.workspaceOff": [
+    {
+      "type": 0,
+      "value": "La memoria está desactivada en la configuración del equipo."
+    }
+  ],
   "memory.topics.channelExcludedHeadline": [
     {
       "type": 0,
@@ -91,7 +139,7 @@ export const catalog: MessageCatalog = {
   "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "No se crean temas hasta configurar una IA de resumen."
+      "value": "No se crean temas hasta configurar una IA de resumen"
     }
   ],
   "memory.topics.offHeadline": [

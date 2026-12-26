@@ -2,6 +2,16 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.delegation.chipAppIcon": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 도움 · 앱 아이콘"
+    }
+  ],
   "teamAi.delegation.chipImage": [
     {
       "type": 1,
@@ -498,7 +508,7 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeHermes": [
     {
       "type": 0,
-      "value": "Hermes 도움을 켜면 도우미가 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. Hermes는 맡긴 요청 문장과 결과를 자기 기록(state.db)에 남겨요. 그 보관과 삭제는 oort가 아니라 서버 운영자가 정해요."
+      "value": "Hermes 도움을 켜면 도우미가 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. 앱 아이콘은 내가 쓴 글 그대로 전해져요. Hermes는 맡긴 요청 문장과 결과를 자기 기록(state.db)에 남겨요. 그 보관과 삭제는 oort가 아니라 서버 운영자가 정해요."
     }
   ],
   "teamAi.roles.noticeMemory": [

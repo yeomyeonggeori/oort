@@ -482,14 +482,14 @@ describe('작업 타임라인 시트: 모름과 없음', () => {
     mockFetchEvents.mockResolvedValue(ledger([queued()], ANSWERED));
     const open = mountSheet(running());
     await waitFor(() => expect(screen.getByTestId('run-ledger-agent-empty')).toBeTruthy());
-    expect(screen.getByTestId('run-ledger-agent-empty')).toHaveTextContent('아직 에이전트가 알린 활동이 없어요.');
-    expect(screen.getByTestId('run-ledger-oort-empty')).toHaveTextContent('아직 oort가 잰 도구 호출이 없어요.');
+    expect(screen.getByTestId('run-ledger-agent-empty')).toHaveTextContent('아직 에이전트가 알린 활동이 없어요');
+    expect(screen.getByTestId('run-ledger-oort-empty')).toHaveTextContent('아직 oort가 잰 도구 호출이 없어요');
     open.unmount();
 
     const ended = mountSheet(finished());
     await waitFor(() => expect(screen.getByTestId('run-ledger-agent-empty')).toBeTruthy());
-    expect(screen.getByTestId('run-ledger-agent-empty')).toHaveTextContent('이 일에서 에이전트가 알린 활동은 없었어요.');
-    expect(screen.getByTestId('run-ledger-oort-empty')).toHaveTextContent('이 일에서 oort가 잰 도구 호출은 없었어요.');
+    expect(screen.getByTestId('run-ledger-agent-empty')).toHaveTextContent('이 일에서 에이전트가 알린 활동은 없었어요');
+    expect(screen.getByTestId('run-ledger-oort-empty')).toHaveTextContent('이 일에서 oort가 잰 도구 호출은 없었어요');
     ended.unmount();
 
     const waiting = mountSheet(
@@ -617,7 +617,7 @@ describe('작업 타임라인 시트: 초 시계가 없다', () => {
         lastEventAtMs: undefined,
       }),
     );
-    expect(screen.getByTestId('run-ledger-phase')).toHaveTextContent('대기 1번째');
+    expect(screen.getByTestId('run-ledger-phase')).toHaveTextContent('대기 중');
     await waitFor(() => expect(screen.getByTestId('run-ledger-phase')).toHaveTextContent(UNCOLLECTED_WORD), {
       timeout: 5_000,
     });

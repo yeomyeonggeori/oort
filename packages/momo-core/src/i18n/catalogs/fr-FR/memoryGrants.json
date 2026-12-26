@@ -33,7 +33,7 @@
   "memoryGrants.place.outsideServer": "Hors du serveur oort",
   "memoryGrants.place.sameServer": "Même serveur",
   "memoryGrants.place.sharedRunner": "Serveur partagé",
-  "memoryGrants.screen.empty": "Il n’y a pas encore d’agent à gérer.",
+  "memoryGrants.screen.empty": "Il n’y a pas encore d’agent à gérer",
   "memoryGrants.screen.emptyDetail": "Dès que cet espace aura des agents, vous pourrez autoriser la mémoire d’équipe ici.",
   "memoryGrants.screen.lead": "Choisissez quels agents peuvent lire la mémoire d’équipe. Tous commencent désactivés.",
   "memoryGrants.screen.loadError": "Impossible de charger la liste des accès.",

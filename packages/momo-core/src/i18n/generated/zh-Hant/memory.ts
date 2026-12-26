@@ -16,6 +16,54 @@ export const catalog: MessageCatalog = {
       "value": " 的更多記憶"
     }
   ],
+  "memory.phonePause.admin": [
+    {
+      "type": 0,
+      "value": "團隊和頻道記憶"
+    }
+  ],
+  "memory.phonePause.adminDetail": [
+    {
+      "type": 0,
+      "value": "可以在桌面版變更團隊開關和按頻道排除的設定。"
+    }
+  ],
+  "memory.phonePause.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查記憶設定。"
+    }
+  ],
+  "memory.phonePause.detailOff": [
+    {
+      "type": 0,
+      "value": "開啟後，不會收集新的記憶，也不會用於代理程式的回答。已有的記憶會原樣保留。"
+    }
+  ],
+  "memory.phonePause.detailOn": [
+    {
+      "type": 0,
+      "value": "目前已暫停。關閉後會重新進行摘要並用於回答。"
+    }
+  ],
+  "memory.phonePause.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入記憶設定。"
+    }
+  ],
+  "memory.phonePause.saveFailed": [
+    {
+      "type": 0,
+      "value": "無法變更。請檢查連線後重新點按。"
+    }
+  ],
+  "memory.phonePause.workspaceOff": [
+    {
+      "type": 0,
+      "value": "目前團隊設定中已關閉記憶。"
+    }
+  ],
   "memory.topics.channelExcludedHeadline": [
     {
       "type": 0,
@@ -81,7 +129,7 @@ export const catalog: MessageCatalog = {
   "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "在設定摘要 AI 之前不會建立主題。"
+      "value": "在設定摘要 AI 之前不會建立主題"
     }
   ],
   "memory.topics.offHeadline": [

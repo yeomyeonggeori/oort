@@ -1398,12 +1398,6 @@ export const catalog: MessageCatalog = {
       "value": "Conversation menu"
     }
   ],
-  "chat.hint.composerKeys": [
-    {
-      "type": 0,
-      "value": "Enter to send · Shift+Enter for a new line"
-    }
-  ],
   "chat.hint.editorKeys": [
     {
       "type": 0,
@@ -2687,7 +2681,7 @@ export const catalog: MessageCatalog = {
   "chat.shell.empty": [
     {
       "type": 0,
-      "value": "There aren't any channels yet."
+      "value": "There aren't any channels yet"
     }
   ],
   "chat.shell.emptyCreate": [

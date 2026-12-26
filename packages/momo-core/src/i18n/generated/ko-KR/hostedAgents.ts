@@ -2495,7 +2495,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.approvedChannelCount": [
     {
       "type": 0,
-      "value": "승인 채널 "
+      "value": "허락한 채널 "
     },
     {
       "type": 2,
@@ -2504,7 +2504,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " → "
+      "value": "곳 → "
     },
     {
       "type": 2,
@@ -2513,30 +2513,34 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "곳 (최대 "
     },
     {
       "type": 2,
       "value": "max",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "곳)"
     }
   ],
   "hostedAgents.quickAdd.authModeOauth": [
     {
       "type": 0,
-      "value": "인증: 주소 연결(OAuth)"
+      "value": "연결한 방법: 주소로 연결(OAuth)"
     }
   ],
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "인증: 연결 값 붙여 넣기"
+      "value": "연결한 방법: 연결 값 붙여 넣기"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [
     {
       "type": 0,
-      "value": "일반 연결"
+      "value": "바깥 연결"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -2556,7 +2560,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelIdLabel": [
     {
       "type": 0,
-      "value": "채널 ID "
+      "value": "채널 고유 번호 "
     },
     {
       "type": 1,
@@ -2578,7 +2582,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelPrivate": [
     {
       "type": 0,
-      "value": "비공개 채널 · 둘러보기 미표시 · 멤버 "
+      "value": "비공개 채널 · 채널 둘러보기에 안 보임 · 멤버 "
     },
     {
       "type": 2,
@@ -2587,13 +2591,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명 · 게스트 없음 · 비기밀"
+      "value": "명 · 게스트 없음 · 기밀 채널 아님 · 보관한 채널 아님"
     }
   ],
   "hostedAgents.quickAdd.channelPublicListed": [
     {
       "type": 0,
-      "value": "공개 채널 · 둘러보기 표시 · 멤버 "
+      "value": "공개 채널 · 채널 둘러보기에 보임 · 멤버 "
     },
     {
       "type": 2,
@@ -2602,13 +2606,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명 · 게스트 없음 · 비기밀"
+      "value": "명 · 게스트 없음 · 기밀 채널 아님 · 보관한 채널 아님"
     }
   ],
   "hostedAgents.quickAdd.channelPublicUnlisted": [
     {
       "type": 0,
-      "value": "공개 채널 · 둘러보기 미표시 · 멤버 "
+      "value": "공개 채널 · 채널 둘러보기에 안 보임 · 멤버 "
     },
     {
       "type": 2,
@@ -2617,7 +2621,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "명 · 게스트 없음 · 비기밀"
+      "value": "명 · 게스트 없음 · 기밀 채널 아님 · 보관한 채널 아님"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -2647,13 +2651,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.detailsHide": [
     {
       "type": 0,
-      "value": "승인 상세 접기"
+      "value": "접기"
     }
   ],
   "hostedAgents.quickAdd.detailsShow": [
     {
       "type": 0,
-      "value": "승인 상세 보기"
+      "value": "자세히"
     }
   ],
   "hostedAgents.quickAdd.disconnected": [
@@ -2803,7 +2807,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.memberNeedsApproval": [
     {
       "type": 0,
-      "value": "이미 채널 멤버이지만 연결 승인이 필요해요"
+      "value": "이미 이 채널의 멤버예요. 이 연결은 아직 허락하지 않았어요."
     }
   ],
   "hostedAgents.quickAdd.mentionAddCount": [
@@ -2882,13 +2886,23 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "작업 제안 가능 (사람 승인 필요)"
+      "value": "워크스페이스를 바꾸자고 제안해요(사람이 승인해야 바뀌어요)"
     }
   ],
   "hostedAgents.quickAdd.permProposeNone": [
     {
       "type": 0,
-      "value": "작업 제안 불가"
+      "value": "워크스페이스를 바꾸자는 제안은 하지 못해요"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadGrantId": [
+    {
+      "type": 0,
+      "value": "읽기 허락의 고유 번호 "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
     }
   ],
   "hostedAgents.quickAdd.permReadHistory": [
@@ -2902,7 +2916,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 지난 대화를 읽어요 · 이번 연결 승인 전의 글도 포함돼요 (기존 읽기 승인 "
+      "value": "의 지난 대화를 읽어요 · 지금 추가하기 전의 글도 읽어요 (이미 읽기를 허락한 때: "
     },
     {
       "type": 3,
@@ -2917,14 +2931,6 @@ export const catalog: MessageCatalog = {
       "type": 4,
       "value": "approvedAt",
       "style": "short"
-    },
-    {
-      "type": 0,
-      "value": " · 승인 ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
     },
     {
       "type": 0,
@@ -2970,7 +2976,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 기존 읽기 승인("
+      "value": "에서 이미 읽기를 허락한 때("
     },
     {
       "type": 3,
@@ -2988,69 +2994,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 승인 ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
-      "value": ") 이후 글을 읽어요 · 이번 연결 승인 전의 글도 읽어요"
+      "value": ") 뒤의 글을 읽어요 · 지금 추가하기 전의 글도 읽어요"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
     {
       "type": 0,
-      "value": "부름 수신 가능 · 일감 수신 가능"
+      "value": "부르면 알림을 받아요 · 맡긴 일을 받아요"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxOnly": [
     {
       "type": 0,
-      "value": "부름 수신 가능 · 일감 수신 불가"
+      "value": "부르면 알림을 받아요 · 맡긴 일은 받지 못해요"
     }
   ],
   "hostedAgents.quickAdd.permReceiveJobsOnly": [
     {
       "type": 0,
-      "value": "부름 수신 불가 · 일감 수신 가능"
+      "value": "불러도 알림은 받지 못해요 · 맡긴 일을 받아요"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
     {
       "type": 0,
-      "value": "일반 글 쓰기 불가 · 일감 결과 글 게시 가능"
+      "value": "대화에 글은 쓰지 못해요 · 맡긴 일의 결과를 올려요"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
-      "value": "팀 기억 읽기 권한이 이미 켜져 있어요"
+      "value": "팀 기억을 이미 읽을 수 있어요"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemoryNone": [
     {
       "type": 0,
-      "value": "기존 팀 기억 권한 없음"
+      "value": "팀 기억은 읽지 못해요"
     }
   ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
-      "value": "일반 글 쓰기 가능 · 일감 결과 글 게시 가능"
+      "value": "대화에 글을 써요 · 맡긴 일의 결과를 올려요"
     }
   ],
   "hostedAgents.quickAdd.permWriteMessagesOnly": [
     {
       "type": 0,
-      "value": "일반 글 쓰기 가능 · 결과 글 게시 불가"
+      "value": "대화에 글을 써요 · 맡긴 일의 결과는 올리지 못해요"
     }
   ],
   "hostedAgents.quickAdd.permZeroExtraGrants": [
     {
       "type": 0,
-      "value": "새 권한·팀 기억·읽기 확대·동료 호출 부여 0개 · 자동 실행 일감 0건"
+      "value": "지금 새로 주는 것: 권한 0개 · 팀 기억 0개 · 지난 글 읽기 0개 · 팀원이 부를 권한 0개 · 저절로 시작하는 일 0건"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -3290,7 +3288,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.visibleIds": [
     {
       "type": 0,
-      "value": "에이전트 ID "
+      "value": "에이전트 고유 번호 "
     },
     {
       "type": 1,
@@ -3298,7 +3296,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 연결 ID "
+      "value": " · 연결 고유 번호 "
     },
     {
       "type": 1,
@@ -3797,7 +3795,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.wizard.noChannels": [
     {
       "type": 0,
-      "value": "고를 채널이 없어요."
+      "value": "고를 채널이 없어요"
     }
   ],
   "hostedAgents.wizard.noChannelsDetail": [

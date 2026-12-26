@@ -26,7 +26,7 @@ export function ProgressBar({ done, total, label, className }: {
       aria-hidden={label === undefined || undefined}
       aria-label={label}
       aria-valuetext={label}
-      className={cn("progress-bar", className)}
+      className={cn("work-progress-bar", className)}
     />
   );
 }

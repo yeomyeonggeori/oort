@@ -335,7 +335,7 @@ describe("설정 › 기기 목록", () => {
       1
     );
     expect(host.querySelector('[data-testid="linked-devices-empty"]')?.textContent).toBe(
-      "연결된 기기가 없어요."
+      "연결된 기기가 없어요"
     );
     expect(host.querySelector('[data-testid="device-link-card"]')).not.toBeNull();
   });

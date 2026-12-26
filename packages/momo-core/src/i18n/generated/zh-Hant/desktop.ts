@@ -32,6 +32,474 @@ export const catalog: MessageCatalog = {
       "value": "搜尋工作階段"
     }
   ],
+  "desktop.terminal.agentSession": [
+    {
+      "type": 0,
+      "value": "代理工作階段"
+    }
+  ],
+  "desktop.terminal.askBody": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」的工作會停止，這個畫面也會清除。"
+    }
+  ],
+  "desktop.terminal.askSavedBody": [
+    {
+      "type": 0,
+      "value": "重新開啟應用程式之前的畫面還保存在此裝置上。結束後，那個畫面也會清除。"
+    }
+  ],
+  "desktop.terminal.askSavedTitle": [
+    {
+      "type": 0,
+      "value": "要結束這個工作階段嗎？"
+    }
+  ],
+  "desktop.terminal.askTitle": [
+    {
+      "type": 0,
+      "value": "要結束執行中的工作階段嗎？"
+    }
+  ],
+  "desktop.terminal.beside": [
+    {
+      "type": 0,
+      "value": "並排顯示"
+    }
+  ],
+  "desktop.terminal.besideNamed": [
+    {
+      "type": 0,
+      "value": "並排顯示 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.closeNamed": [
+    {
+      "type": 0,
+      "value": "關閉 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.closeTab": [
+    {
+      "type": 0,
+      "value": "關閉分頁"
+    }
+  ],
+  "desktop.terminal.end": [
+    {
+      "type": 0,
+      "value": "結束"
+    }
+  ],
+  "desktop.terminal.ended": [
+    {
+      "type": 0,
+      "value": "程序已結束。"
+    }
+  ],
+  "desktop.terminal.endNamed": [
+    {
+      "type": 0,
+      "value": "結束 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.endSession": [
+    {
+      "type": 0,
+      "value": "結束工作階段"
+    }
+  ],
+  "desktop.terminal.grow": [
+    {
+      "type": 0,
+      "value": "放大"
+    }
+  ],
+  "desktop.terminal.hide": [
+    {
+      "type": 0,
+      "value": "隱藏"
+    }
+  ],
+  "desktop.terminal.moveBottom": [
+    {
+      "type": 0,
+      "value": "移到下方"
+    }
+  ],
+  "desktop.terminal.moveRight": [
+    {
+      "type": 0,
+      "value": "移到右側"
+    }
+  ],
+  "desktop.terminal.moving": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 等另外 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個"
+    }
+  ],
+  "desktop.terminal.newSession": [
+    {
+      "type": 0,
+      "value": "新增工作階段"
+    }
+  ],
+  "desktop.terminal.newShell": [
+    {
+      "type": 0,
+      "value": "啟動新的 Shell"
+    }
+  ],
+  "desktop.terminal.noWaiting": [
+    {
+      "type": 0,
+      "value": "沒有需要回應的工作階段。"
+    }
+  ],
+  "desktop.terminal.open": [
+    {
+      "type": 0,
+      "value": "開啟終端機"
+    }
+  ],
+  "desktop.terminal.openFailed": [
+    {
+      "type": 0,
+      "value": "無法開啟終端機。"
+    }
+  ],
+  "desktop.terminal.paneHint": [
+    {
+      "type": 0,
+      "value": "輸入會送到此終端機。⌃` 隱藏，⌘] 下一個窗格。"
+    }
+  ],
+  "desktop.terminal.paneLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 終端機"
+    }
+  ],
+  "desktop.terminal.pill": [
+    {
+      "type": 0,
+      "value": "我的終端機"
+    }
+  ],
+  "desktop.terminal.pillRunning": [
+    {
+      "type": 0,
+      "value": "執行中 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.reopen": [
+    {
+      "type": 0,
+      "value": "重新開啟"
+    }
+  ],
+  "desktop.terminal.reported": [
+    {
+      "type": 0,
+      "value": "由 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 回報的狀態"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "desktop.terminal.resizeHeight": [
+    {
+      "type": 0,
+      "value": "調整終端機高度"
+    }
+  ],
+  "desktop.terminal.resizePanes": [
+    {
+      "type": 0,
+      "value": "調整分割大小"
+    }
+  ],
+  "desktop.terminal.resizeWidth": [
+    {
+      "type": 0,
+      "value": "調整終端機寬度"
+    }
+  ],
+  "desktop.terminal.restartNamed": [
+    {
+      "type": 0,
+      "value": "重新啟動 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.sessionLimit": [
+    {
+      "type": 0,
+      "value": "最多可開啟 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 個工作階段。請先結束一個。"
+    }
+  ],
+  "desktop.terminal.sessionList": [
+    {
+      "type": 0,
+      "value": "工作階段清單"
+    }
+  ],
+  "desktop.terminal.sessions": [
+    {
+      "type": 0,
+      "value": "工作階段"
+    }
+  ],
+  "desktop.terminal.settings": [
+    {
+      "type": 0,
+      "value": "終端機設定"
+    }
+  ],
+  "desktop.terminal.shell": [
+    {
+      "type": 0,
+      "value": "Shell"
+    }
+  ],
+  "desktop.terminal.shrink": [
+    {
+      "type": 0,
+      "value": "還原"
+    }
+  ],
+  "desktop.terminal.splitColumn": [
+    {
+      "type": 0,
+      "value": "上下分割"
+    }
+  ],
+  "desktop.terminal.splitLimit": [
+    {
+      "type": 0,
+      "value": "最多可分割為三個。請先移除一個再分割。"
+    }
+  ],
+  "desktop.terminal.splitRow": [
+    {
+      "type": 0,
+      "value": "左右分割"
+    }
+  ],
+  "desktop.terminal.startAt": [
+    {
+      "type": 0,
+      "value": "起始位置"
+    }
+  ],
+  "desktop.terminal.startDefaultLogin": [
+    {
+      "type": 0,
+      "value": "此 Mac 的預設登入"
+    }
+  ],
+  "desktop.terminal.startGone": [
+    {
+      "type": 0,
+      "value": "找不到所選資料夾，將從個人資料夾開始。"
+    }
+  ],
+  "desktop.terminal.startHome": [
+    {
+      "type": 0,
+      "value": "個人資料夾"
+    }
+  ],
+  "desktop.terminal.startPick": [
+    {
+      "type": 0,
+      "value": "選擇資料夾…"
+    }
+  ],
+  "desktop.terminal.startWorktree": [
+    {
+      "type": 0,
+      "value": "在新的 worktree 中隔離"
+    }
+  ],
+  "desktop.terminal.startWorktreeEmpty": [
+    {
+      "type": 0,
+      "value": "尚無提交，無法使用"
+    }
+  ],
+  "desktop.terminal.startWorktreeHome": [
+    {
+      "type": 0,
+      "value": "個人資料夾中無法使用"
+    }
+  ],
+  "desktop.terminal.startWorktreeOff": [
+    {
+      "type": 0,
+      "value": "選擇 git 儲存庫後即可開啟"
+    }
+  ],
+  "desktop.terminal.stateDone": [
+    {
+      "type": 0,
+      "value": "已結束"
+    }
+  ],
+  "desktop.terminal.stateFailed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "desktop.terminal.stateIdle": [
+    {
+      "type": 0,
+      "value": "閒置"
+    }
+  ],
+  "desktop.terminal.stateReview": [
+    {
+      "type": 0,
+      "value": "等待審查"
+    }
+  ],
+  "desktop.terminal.stateRunning": [
+    {
+      "type": 0,
+      "value": "執行中"
+    }
+  ],
+  "desktop.terminal.stateStopped": [
+    {
+      "type": 0,
+      "value": "已停止"
+    }
+  ],
+  "desktop.terminal.stateWaiting": [
+    {
+      "type": 0,
+      "value": "需要回應"
+    }
+  ],
+  "desktop.terminal.storageFailed": [
+    {
+      "type": 0,
+      "value": "無法儲存到此裝置。現在可以使用，但重新開啟應用程式後會回到初始版面。"
+    }
+  ],
+  "desktop.terminal.takeOut": [
+    {
+      "type": 0,
+      "value": "從分割中移除"
+    }
+  ],
+  "desktop.terminal.title": [
+    {
+      "type": 0,
+      "value": "終端機"
+    }
+  ],
+  "desktop.terminal.tooSmall": [
+    {
+      "type": 0,
+      "value": "空間不足，無法繼續分割。請放大終端機或移除一個分割。"
+    }
+  ],
+  "desktop.terminal.viewFailed": [
+    {
+      "type": 0,
+      "value": "無法載入終端機畫面。請重新開啟應用程式。"
+    }
+  ],
+  "desktop.terminal.waitsAnswer": [
+    {
+      "type": 0,
+      "value": "正在等待回答"
+    }
+  ],
+  "desktop.terminal.waitsInput": [
+    {
+      "type": 0,
+      "value": "正在等待輸入"
+    }
+  ],
+  "desktop.terminal.waitsPermission": [
+    {
+      "type": 0,
+      "value": "正在等待執行許可"
+    }
+  ],
   "desktop.terminalDock.close": [
     {
       "type": 0,

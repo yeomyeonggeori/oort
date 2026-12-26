@@ -128,7 +128,7 @@ export function AiHubRoute() {
       >
         <div
           data-testid="ai-hub-content"
-          className="mx-auto flex w-full max-w-admin-max min-w-0 flex-col gap-4"
+          className="@container mx-auto flex w-full max-w-admin-max min-w-0 flex-col gap-4"
         >
           {/* 개요 맨 위 「챙길 것」(시안 10 H2, #6742): 탭의 점과 같은 기억 판정을 넘긴다. 줄이 0이면 아무것도 서지 않는다. */}
           {activeTab === "overview" ? <AiHubAttentionCard memoryVerdict={memoryVerdict} /> : null}

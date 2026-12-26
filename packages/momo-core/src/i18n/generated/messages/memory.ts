@@ -153,6 +153,14 @@ export const messageKeys = [
   "memory.origin.curated",
   "memory.origin.extracted",
   "memory.origin.synthesized",
+  "memory.phonePause.admin",
+  "memory.phonePause.adminDetail",
+  "memory.phonePause.checking",
+  "memory.phonePause.detailOff",
+  "memory.phonePause.detailOn",
+  "memory.phonePause.loadFailed",
+  "memory.phonePause.saveFailed",
+  "memory.phonePause.workspaceOff",
   "memory.proposal.jump",
   "memory.receipt.unavailable",
   "memory.reset.absent",
@@ -451,6 +459,14 @@ export const argumentSpecs = {
   "memory.origin.curated": {},
   "memory.origin.extracted": {},
   "memory.origin.synthesized": {},
+  "memory.phonePause.admin": {},
+  "memory.phonePause.adminDetail": {},
+  "memory.phonePause.checking": {},
+  "memory.phonePause.detailOff": {},
+  "memory.phonePause.detailOn": {},
+  "memory.phonePause.loadFailed": {},
+  "memory.phonePause.saveFailed": {},
+  "memory.phonePause.workspaceOff": {},
   "memory.proposal.jump": {},
   "memory.receipt.unavailable": {},
   "memory.reset.absent": {},
@@ -748,6 +764,14 @@ export interface MessageArgs {
   "memory.origin.curated": Record<string, never>;
   "memory.origin.extracted": Record<string, never>;
   "memory.origin.synthesized": Record<string, never>;
+  "memory.phonePause.admin": Record<string, never>;
+  "memory.phonePause.adminDetail": Record<string, never>;
+  "memory.phonePause.checking": Record<string, never>;
+  "memory.phonePause.detailOff": Record<string, never>;
+  "memory.phonePause.detailOn": Record<string, never>;
+  "memory.phonePause.loadFailed": Record<string, never>;
+  "memory.phonePause.saveFailed": Record<string, never>;
+  "memory.phonePause.workspaceOff": Record<string, never>;
   "memory.proposal.jump": Record<string, never>;
   "memory.receipt.unavailable": Record<string, never>;
   "memory.reset.absent": Record<string, never>;

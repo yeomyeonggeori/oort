@@ -435,7 +435,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에는 없어요."
+      "value": "에는 없어요"
     }
   ],
   "search.noResults.dmNamed": [
@@ -475,7 +475,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님과의 대화에는 없어요."
+      "value": "님과의 대화에는 없어요"
     }
   ],
   "search.noResults.thisChannel": [
@@ -507,7 +507,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 들어간 메시지가 이 채널에는 없어요."
+      "value": " 들어간 메시지가 이 채널에는 없어요"
     }
   ],
   "search.noResults.thisDm": [
@@ -539,7 +539,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 들어간 메시지가 이 대화에는 없어요."
+      "value": " 들어간 메시지가 이 대화에는 없어요"
     }
   ],
   "search.noResults.workspace": [
@@ -571,7 +571,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 들어간 메시지를 찾지 못했어요."
+      "value": " 들어간 메시지를 찾지 못했어요"
     }
   ],
   "search.page.failed": [
@@ -589,7 +589,7 @@ export const catalog: MessageCatalog = {
   "search.page.idleHeadline": [
     {
       "type": 0,
-      "value": "메시지를 검색해 보세요."
+      "value": "메시지를 검색해 보세요"
     }
   ],
   "search.palette.conversation": [
@@ -607,7 +607,7 @@ export const catalog: MessageCatalog = {
   "search.palette.noMessages": [
     {
       "type": 0,
-      "value": "메시지에는 결과가 없어요."
+      "value": "메시지에는 결과가 없어요"
     }
   ],
   "search.palette.viewAll": [
@@ -655,7 +655,7 @@ export const catalog: MessageCatalog = {
   "search.picker.empty": [
     {
       "type": 0,
-      "value": "맞는 대화가 없어요."
+      "value": "맞는 대화가 없어요"
     }
   ],
   "search.picker.filterLabel": [
@@ -1119,7 +1119,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "’ 검색 결과가 없어요."
+      "value": "’ 검색 결과가 없어요"
     }
   ],
   "search.state.noResultsIn": [
@@ -1137,7 +1137,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "’ 검색 결과가 없어요."
+      "value": "’ 검색 결과가 없어요"
     }
   ],
   "search.state.pendingChannels": [

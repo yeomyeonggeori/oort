@@ -113,9 +113,10 @@ describe("컴포저 카피가 한 벌이다 (#1384)", () => {
     expect(CODE_ONLY).not.toContain("fitComposerPlaceholder");
   });
 
-  it("키 힌트의 문장도 이름으로만 든다", () => {
-    expect(CODE_ONLY).toContain("COMPOSER_KEYS_HINT");
-    // 이음쇠도 값이다: DM 조각과 키 조각을 잇는 " · " 를 손으로 적으면 코어가
+  it("입력칸은 보내기 · 줄바꿈 글쇠를 적지 않고, 안내를 잇는 이음쇠는 이름으로만 든다", () => {
+    // owner 2026-12-26: 「Enter로 보내기 · Shift+Enter로 줄바꿈」은 표시하지 않는다. 고치는 입력창은 Esc를 말해야 해서 남는다(아래).
+    expect(CODE_ONLY).not.toMatch(/KEYS_HINT|composerKeys"\)|composer-keys-hint/);
+    // 이음쇠도 값이다: 링크 조각과 DM 조각을 잇는 " · " 를 손으로 적으면 코어가
     // 이음쇠를 바꾸는 날 이 줄만 옛 표기로 남는다.
     expect(CODE_ONLY).toContain("HINT_SEPARATOR");
   });

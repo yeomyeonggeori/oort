@@ -2,6 +2,20 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.delegation.chipAppIcon": [
+    {
+      "type": 0,
+      "value": "Aide de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · icône de l’app"
+    }
+  ],
   "teamAi.nextStep.privateChannel": [
     {
       "type": 1,

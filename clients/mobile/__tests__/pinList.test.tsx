@@ -216,7 +216,7 @@ describe('빈 목록도 말을 한다', () => {
     renderPanel(emptyPins());
     expect(screen.queryAllByTestId('pin-list-item')).toHaveLength(0);
     expect(screen.getByTestId('pin-list-empty')).toBeTruthy();
-    expect(screen.getByText('고정한 메시지가 없어요.')).toBeTruthy();
+    expect(screen.getByText('고정한 메시지가 없어요')).toBeTruthy();
     expect(screen.getByText(/메시지 메뉴에서 고정하면/)).toBeTruthy();
     expect(screen.queryByText(/길게 눌러/)).toBeNull();
     // 같은 사실을 두 번 말하지 않는다 (실측으로 잡은 결함).

@@ -76,6 +76,7 @@ jest.mock('../src/lib/haptics', () => ({
     error: jest.fn(),
   },
 }));
+import {English, koreanLeft} from './testkit/english';
 import {haptics} from '../src/lib/haptics';
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -209,23 +210,24 @@ function installFetch(options: {
   return {posted: () => posted, fetch: mock};
 }
 
-function mount(prefill: DelegatePrefill = {}, props: {boardAvailable?: boolean} = {}) {
+function mount(prefill: DelegatePrefill = {}, props: {boardAvailable?: boolean; english?: boolean} = {}) {
   const client = new QueryClient({
     // 변이의 gc 기본값은 5분짜리 타이머라 Jest 의 종료를 붙잡는다.
     defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {gcTime: 0}},
   });
   const onSubmitted = jest.fn();
   const onClose = jest.fn();
+  const sheet = (
+    <DelegateWorkSheet
+      prefill={prefill}
+      boardAvailable={props.boardAvailable ?? true}
+      onClose={onClose}
+      onSubmitted={onSubmitted}
+    />
+  );
   const view = render(
     <QueryClientProvider client={client}>
-      <SessionProvider member={SELF}>
-        <DelegateWorkSheet
-          prefill={prefill}
-          boardAvailable={props.boardAvailable ?? true}
-          onClose={onClose}
-          onSubmitted={onSubmitted}
-        />
-      </SessionProvider>
+      <SessionProvider member={SELF}>{props.english ? <English>{sheet}</English> : sheet}</SessionProvider>
     </QueryClientProvider>,
   );
   return {view, onSubmitted, onClose};
@@ -846,4 +848,86 @@ describeCloseContract({
   closeLabel: '작업 맡기기 닫기',
   scrimTestID: 'page-sheet-scrim',
   scrimLabel: '작업 맡기기 닫기',
+});
+
+// #8126 23번: 영어로 쓰는 사람에게 시트의 제목 · 안내 · 거절이 한국어로 나왔다. 문장마다 하나씩이 아니라 화면에 남은 한국어를 찾는다.
+describe('영어 화면에는 사람이 쓴 이름 말고 한국어가 없다', () => {
+  const NAMES = ['그록봇', '개발', '운영', '쉬는봇'];
+
+  it('고르는 단계: 쉬는 에이전트와 채널까지', async () => {
+    installFetch({
+      members: [rosterMember(), rosterMember({id: '33333333-3333-4333-8333-333333333334', displayName: '쉬는봇', handle: 'rest', paused: true})],
+    });
+    mount({}, {english: true});
+    fireEvent.press(await screen.findByTestId('delegate-agent-grokbot'));
+    expect(screen.getByTestId('delegate-channels')).toBeTruthy();
+    expect(screen.getByText('Paused right now')).toBeTruthy();
+    expect(koreanLeft(NAMES)).toEqual([]);
+  });
+
+  it.each([
+    ['맡길 에이전트가 없을 때', {members: []}, 'delegate-no-agent'],
+    ['승인된 채널이 없을 때', {hosted: [connectionWire({approvedChannelIds: []})]}, 'delegate-no-channel'],
+  ] as const)('%s', async (_name, options, testID) => {
+    installFetch(options as never);
+    mount({}, {english: true});
+    if (testID === 'delegate-no-channel') fireEvent.press(await screen.findByTestId('delegate-agent-grokbot'));
+    expect(await screen.findByTestId(testID)).toBeTruthy();
+    expect(koreanLeft(NAMES)).toEqual([]);
+  });
+
+  it('쓰는 단계: 빈 칸, 긴 글, 펼친 저장소와 브랜치', async () => {
+    installFetch({members: [rosterMember({channelIds: [CH_DEV], channelCount: 1})]});
+    mount({agentMemberId: AGENT}, {english: true});
+    await fillAndSend('', 'x'.repeat(14_000));
+    expect(await screen.findByTestId('delegate-issue-title')).toHaveTextContent('Enter a title.');
+    fireEvent.press(screen.getByTestId('delegate-more'));
+    fireEvent.changeText(screen.getByTestId('delegate-title'), 'Fix it');
+    fireEvent.changeText(screen.getByTestId('delegate-repo'), 'x'.repeat(2_049));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('delegate-send'));
+    });
+    expect(screen.getByTestId('delegate-issue-repo')).toHaveTextContent('The repository is too long. Shorten it a little.');
+    expect(screen.getByText('Almost full')).toBeTruthy();
+    expect(koreanLeft(NAMES)).toEqual([]);
+  });
+
+  it.each([
+    ['network', {kind: 'network'}],
+    ['500', {kind: 'refuse', status: 500, message: 'boom'}],
+    ['승인되지 않은 채널', {kind: 'refuse', status: 409, code: 'hosted_channel_not_approved', message: 'x'}],
+    ['대화에서 부르는 에이전트', {kind: 'refuse', status: 409, code: 'team_ai_use_mention', message: '도우미는 멘션이나 DM으로 불러 주세요'}],
+    ['쉬는 에이전트', {kind: 'refuse', status: 409, code: 'agent_paused', message: 'x'}],
+    ['멤버가 아님', {kind: 'refuse', status: 403, message: 'not an active human channel member'}],
+  ] as const)('거절(%s): 문장과 그 옆 단추', async (_name, answer) => {
+    installFetch({members: [rosterMember({channelIds: [CH_DEV], channelCount: 1})], runs: [answer as RunAnswer]});
+    mount({agentMemberId: AGENT}, {english: true});
+    await fillAndSend('Fix it', 'Steps are in the issue.');
+    expect(await screen.findByTestId('delegate-error')).toBeTruthy();
+    expect(koreanLeft(NAMES)).toEqual([]);
+  });
+
+  it('작업 보드가 없는 서버에서 맡긴 뒤', async () => {
+    installFetch({members: [rosterMember({channelIds: [CH_DEV], channelCount: 1})]});
+    mount({agentMemberId: AGENT}, {english: true, boardAvailable: false});
+    await fillAndSend('Fix it', 'Steps are in the issue.');
+    expect(await screen.findByTestId('delegate-received')).toBeTruthy();
+    expect(koreanLeft(NAMES)).toEqual([]);
+  });
+});
+
+describe('너무 긴 저장소와 브랜치 (#8126)', () => {
+  it('조사가 맞는 한 문장이다 — 낱말에 「이」를 이어 붙이던 때에는 「저장소이 너무 길어요」였다', async () => {
+    installFetch({members: [rosterMember({channelIds: [CH_DEV], channelCount: 1})]});
+    mount({agentMemberId: AGENT});
+    await screen.findByTestId('delegate-title');
+    fireEvent.press(screen.getByTestId('delegate-more'));
+    fireEvent.changeText(screen.getByTestId('delegate-repo'), 'x'.repeat(2_049));
+    await fillAndSend();
+    expect(screen.getByTestId('delegate-issue-repo')).toHaveTextContent('저장소가 너무 길어요. 조금 줄여 주세요.');
+    fireEvent.changeText(screen.getByTestId('delegate-repo'), '');
+    fireEvent.changeText(screen.getByTestId('delegate-branch'), 'x'.repeat(513));
+    await fillAndSend();
+    expect(screen.getByTestId('delegate-issue-branch')).toHaveTextContent('브랜치가 너무 길어요. 조금 줄여 주세요.');
+  });
 });

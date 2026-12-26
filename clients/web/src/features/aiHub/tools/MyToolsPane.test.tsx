@@ -1049,7 +1049,8 @@ describe("내 도구 카드 모양 (시안 10 H8)", () => {
     expect(q("my-tools-only-me")?.textContent).toBe("여기 있는 것은 나만 써요. 팀 에이전트는 내 구독을 쓰지 않아요.");
     // 띠는 화면 맨 위다.
     expect(pane.firstElementChild?.getAttribute("data-testid")).toBe("my-tools-only-me");
-    expect(q("tool-cards")?.className).toContain("lg:grid-cols-2");
+    // 창이 아니라 이 칸의 폭을 본다: 대화 옆에 터미널이 서면 창은 넓어도 칸은 좁다(#8091).
+    expect(q("tool-cards")?.className).toContain("@2xl:grid-cols-2");
     expect(q("tool-cards")?.querySelectorAll(":scope > li")).toHaveLength(4);
     for (const id of ["claude", "codex", "grok", "antigravity"] as const) {
       expect(card(id)?.hasAttribute("data-ui-card")).toBe(true);

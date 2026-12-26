@@ -49,8 +49,8 @@ import {
 import {
   NOTIFICATION_PAUSE_LOAD_FAILED,
   NOTIFICATION_PAUSE_SAVE_FAILED,
-  PUSH_WORK_COMPLETE_DESCRIPTION,
-  PUSH_WORK_COMPLETE_LABEL,
+  PUSH_WORK_COMPLETE_DETAIL_KEY,
+  PUSH_WORK_COMPLETE_LABEL_KEY,
 } from '@momo/core/features/settings/notificationRules';
 
 import {PrimaryButton} from '../../design/atoms';
@@ -232,6 +232,7 @@ function AlwaysKind({
  * 되돌리고 이 줄이 그렇게 말한다.
  */
 function WorkKind({kinds}: {kinds: PrimerKinds}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const locked = !kinds.ready || kinds.pending;
@@ -239,8 +240,8 @@ function WorkKind({kinds}: {kinds: PrimerKinds}): React.JSX.Element {
     <View style={styles.kind} testID="notify-kind-work">
       <Pressable
         accessibilityRole="switch"
-        accessibilityLabel={PUSH_WORK_COMPLETE_LABEL}
-        accessibilityHint={PUSH_WORK_COMPLETE_DESCRIPTION}
+        accessibilityLabel={formatMessage(PUSH_WORK_COMPLETE_LABEL_KEY)}
+        accessibilityHint={formatMessage(PUSH_WORK_COMPLETE_DETAIL_KEY)}
         accessibilityState={{checked: kinds.workComplete, disabled: locked}}
         onPress={() => kinds.setWorkComplete(!kinds.workComplete)}
         hitSlop={{
@@ -251,7 +252,7 @@ function WorkKind({kinds}: {kinds: PrimerKinds}): React.JSX.Element {
         testID="notify-work-row"
       >
         <Text style={styles.kindName} lineBreakStrategyIOS="hangul-word">
-          {PUSH_WORK_COMPLETE_LABEL}
+          {formatMessage(PUSH_WORK_COMPLETE_LABEL_KEY)}
         </Text>
         {kinds.ready ? (
           <Switch

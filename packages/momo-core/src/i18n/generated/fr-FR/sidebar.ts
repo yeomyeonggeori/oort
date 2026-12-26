@@ -112,15 +112,15 @@ export const catalog: MessageCatalog = {
       "value": "En file"
     }
   ],
-  "sidebar.now.queuedPosition": [
-    {
-      "type": 0,
-      "value": "En file n° "
-    },
+  "sidebar.now.queuedAhead": [
     {
       "type": 2,
-      "value": "position",
+      "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": " devant"
     }
   ],
   "sidebar.now.stale": [

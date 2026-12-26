@@ -2621,7 +2621,7 @@ export const catalog: MessageCatalog = {
   "expressions.sheet.emptyLegacy": [
     {
       "type": 0,
-      "value": "아직 팀 이모티콘이 없어요."
+      "value": "아직 팀 이모티콘이 없어요"
     }
   ],
   "expressions.sheet.error": [

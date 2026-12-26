@@ -2411,7 +2411,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.approvedChannelCount": [
     {
       "type": 0,
-      "value": "Canaux approuvés "
+      "value": "Canaux autorisés : "
     },
     {
       "type": 2,
@@ -2429,24 +2429,28 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": " (maximum "
     },
     {
       "type": 2,
       "value": "max",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "hostedAgents.quickAdd.authModeOauth": [
     {
       "type": 0,
-      "value": "Auth : OAuth"
+      "value": "Connecté par : une adresse (OAuth)"
     }
   ],
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "Auth : collez la valeur de connexion"
+      "value": "Connecté par : une valeur collée"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [
@@ -2472,7 +2476,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelIdLabel": [
     {
       "type": 0,
-      "value": "ID canal "
+      "value": "Numéro du canal "
     },
     {
       "type": 1,
@@ -2494,7 +2498,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelPrivate": [
     {
       "type": 0,
-      "value": "Canal privé · Non listé · "
+      "value": "Canal privé · Pas visible dans Parcourir les canaux · "
     },
     {
       "type": 2,
@@ -2503,13 +2507,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " membres · Sans invités · Non confidentiel"
+      "value": " membres · Sans invités · Pas confidentiel · Pas archivé"
     }
   ],
   "hostedAgents.quickAdd.channelPublicListed": [
     {
       "type": 0,
-      "value": "Canal public · Listé · "
+      "value": "Canal public · Visible dans Parcourir les canaux · "
     },
     {
       "type": 2,
@@ -2518,13 +2522,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " membres · Sans invités · Non confidentiel"
+      "value": " membres · Sans invités · Pas confidentiel · Pas archivé"
     }
   ],
   "hostedAgents.quickAdd.channelPublicUnlisted": [
     {
       "type": 0,
-      "value": "Canal public · Non listé · "
+      "value": "Canal public · Pas visible dans Parcourir les canaux · "
     },
     {
       "type": 2,
@@ -2533,7 +2537,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " membres · Sans invités · Non confidentiel"
+      "value": " membres · Sans invités · Pas confidentiel · Pas archivé"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -2563,13 +2567,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.detailsHide": [
     {
       "type": 0,
-      "value": "Masquer les détails d’approbation"
+      "value": "Masquer les détails"
     }
   ],
   "hostedAgents.quickAdd.detailsShow": [
     {
       "type": 0,
-      "value": "Afficher les détails d’approbation"
+      "value": "Détails"
     }
   ],
   "hostedAgents.quickAdd.disconnected": [
@@ -2723,7 +2727,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.memberNeedsApproval": [
     {
       "type": 0,
-      "value": "Déjà membre du canal, mais l’approbation de la connexion reste requise"
+      "value": "Déjà membre de ce canal. Cette connexion n’est pas encore autorisée."
     }
   ],
   "hostedAgents.quickAdd.mentionAddCount": [
@@ -2802,19 +2806,29 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "Peut proposer des actions (approbation humaine requise)"
+      "value": "Peut proposer des changements dans l’espace de travail (une personne doit les approuver)"
     }
   ],
   "hostedAgents.quickAdd.permProposeNone": [
     {
       "type": 0,
-      "value": "Ne peut pas proposer d’actions"
+      "value": "Ne peut pas proposer de changements dans l’espace de travail"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadGrantId": [
+    {
+      "type": 0,
+      "value": "Numéro de l’autorisation de lecture "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
     }
   ],
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "Portée de lecture : Lit l’historique de #"
+      "value": "Ce qu’il peut lire : les anciens messages de #"
     },
     {
       "type": 1,
@@ -2822,7 +2836,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": ", y compris avant cette approbation (approbation précédente "
+      "value": " · Y compris ceux d’avant l’ajout de maintenant (lecture autorisée : "
     },
     {
       "type": 3,
@@ -2837,14 +2851,6 @@ export const catalog: MessageCatalog = {
       "type": 4,
       "value": "approvedAt",
       "style": "short"
-    },
-    {
-      "type": 0,
-      "value": " · ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
     },
     {
       "type": 0,
@@ -2854,7 +2860,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "Portée de lecture : Lit uniquement les mentions et leurs fils dans #"
+      "value": "Ce qu’il peut lire : seulement les messages qui le mentionnent dans #"
     },
     {
       "type": 1,
@@ -2862,13 +2868,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Ne lit pas l’historique"
+      "value": " et leurs fils · Pas les anciens messages"
     }
   ],
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "Portée de lecture : Voit uniquement les mentions dans #"
+      "value": "Ce qu’il peut lire : seulement les messages qui le mentionnent dans #"
     },
     {
       "type": 1,
@@ -2876,13 +2882,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · Ne lit pas l’historique"
+      "value": " · Pas les anciens messages"
     }
   ],
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "Portée de lecture : Lit les messages de #"
+      "value": "Ce qu’il peut lire : les messages de #"
     },
     {
       "type": 1,
@@ -2890,7 +2896,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " depuis l’approbation précédente ("
+      "value": " depuis que la lecture est autorisée ("
     },
     {
       "type": 3,
@@ -2908,69 +2914,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
-      "value": ") · Inclut les messages antérieurs à cette approbation"
+      "value": ") · Y compris ceux d’avant l’ajout de maintenant"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
     {
       "type": 0,
-      "value": "Reçoit les mentions · Reçoit les tâches"
+      "value": "Reçoit une notification quand on le mentionne · Reçoit le travail qu’on lui confie"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxOnly": [
     {
       "type": 0,
-      "value": "Reçoit les mentions · Ne reçoit pas les tâches"
+      "value": "Reçoit une notification quand on le mentionne · Ne reçoit pas de travail"
     }
   ],
   "hostedAgents.quickAdd.permReceiveJobsOnly": [
     {
       "type": 0,
-      "value": "Ne reçoit pas les mentions · Reçoit les tâches"
+      "value": "Ne reçoit pas de notification quand on le mentionne · Reçoit le travail qu’on lui confie"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
     {
       "type": 0,
-      "value": "Ne publie pas de messages ordinaires · Peut publier les résultats de tâches"
+      "value": "N’écrit pas de messages · Publie les résultats de son travail"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
-      "value": "La lecture de la mémoire d’équipe est déjà active"
+      "value": "Peut déjà lire la mémoire d’équipe"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemoryNone": [
     {
       "type": 0,
-      "value": "Aucun accès existant à la mémoire d’équipe"
+      "value": "Ne peut pas lire la mémoire d’équipe"
     }
   ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
-      "value": "Peut publier des messages ordinaires et des résultats de tâches"
+      "value": "Écrit des messages · Publie les résultats de son travail"
     }
   ],
   "hostedAgents.quickAdd.permWriteMessagesOnly": [
     {
       "type": 0,
-      "value": "Peut publier des messages ordinaires · Ne publie pas de résultats"
+      "value": "Écrit des messages · Ne publie pas les résultats de son travail"
     }
   ],
   "hostedAgents.quickAdd.permZeroExtraGrants": [
     {
       "type": 0,
-      "value": "0 nouvelle autorisation (portées, mémoire d’équipe, niveau de lecture, appels) · 0 tâche auto"
+      "value": "Ce qu’il reçoit de nouveau maintenant : 0 autorisation · 0 mémoire d’équipe · 0 ancien message à lire · 0 autorisation de l’appeler · 0 tâche qui démarre seule"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -3222,7 +3220,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.visibleIds": [
     {
       "type": 0,
-      "value": "ID agent "
+      "value": "Numéro de l’agent "
     },
     {
       "type": 1,
@@ -3230,7 +3228,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · ID connexion "
+      "value": " · Numéro de la connexion "
     },
     {
       "type": 1,
@@ -3775,7 +3773,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.wizard.noChannels": [
     {
       "type": 0,
-      "value": "Aucun canal à choisir."
+      "value": "Aucun canal à choisir"
     }
   ],
   "hostedAgents.wizard.noChannelsDetail": [

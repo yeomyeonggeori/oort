@@ -612,6 +612,12 @@ export const catalog: MessageCatalog = {
       "value": "Only operators can change this"
     }
   ],
+  "common.masked.invite": [
+    {
+      "type": 0,
+      "value": "[Invite link]"
+    }
+  ],
   "common.members.count": [
     {
       "type": 6,

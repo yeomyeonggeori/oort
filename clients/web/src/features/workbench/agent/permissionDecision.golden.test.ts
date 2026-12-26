@@ -11,13 +11,13 @@ import {
   PERMISSION_HOST_WAIT_MS,
   permissionFailure as permissionFailureModel,
   permissionLapsed,
-  permissionSentLine,
+  permissionSentKey,
 } from "@momo/core/features/workbench/agentPane";
 import { agentRoutes } from "./agentPaneSource";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 
-// 기기 서명 거부의 문장은 사전에 있다(#6064). 한국어 생성물로 풀어 예전 한국어를 그대로 단정한다.
+// 문장은 사전에 있다(#6064 · #8126). 한국어 생성물로 풀어 예전 한국어를 그대로 단정한다.
 const { formatMessage } = createLocaleService({
   ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
   catalog: koCatalog,
@@ -175,8 +175,8 @@ describe("honest sentences for each answer", () => {
       expect(f.text).not.toMatch(/permission_|[A-Za-z]{4,}/);
       expect(f.text).toMatch(/요\.$/);
     }
-    expect(permissionSentLine("allow_once")).toMatch(/요\.$/);
-    expect(permissionSentLine("reject_once")).toMatch(/요\.$/);
+    expect(formatMessage(permissionSentKey("allow_once"))).toMatch(/요\.$/);
+    expect(formatMessage(permissionSentKey("reject_once"))).toMatch(/요\.$/);
   });
 });
 

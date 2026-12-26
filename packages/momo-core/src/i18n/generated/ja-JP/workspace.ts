@@ -132,6 +132,384 @@ export const catalog: MessageCatalog = {
       "value": "作成時に決めた英字名です。ワークスペースIDも使えます。"
     }
   ],
+  "workspace.delegate.actionNew": [
+    {
+      "type": 0,
+      "value": "新しく任せる"
+    }
+  ],
+  "workspace.delegate.actionRepick": [
+    {
+      "type": 0,
+      "value": "別の相手に任せる"
+    }
+  ],
+  "workspace.delegate.actionRetry": [
+    {
+      "type": 0,
+      "value": "もう一度送る"
+    }
+  ],
+  "workspace.delegate.agentMissing": [
+    {
+      "type": 0,
+      "value": "このエージェントが見つかりませんでした。一覧を読み込み直してから、もう一度開いてください。"
+    }
+  ],
+  "workspace.delegate.agents": [
+    {
+      "type": 0,
+      "value": "誰に任せますか"
+    }
+  ],
+  "workspace.delegate.almostFull": [
+    {
+      "type": 0,
+      "value": "残りわずかです"
+    }
+  ],
+  "workspace.delegate.branchField": [
+    {
+      "type": 0,
+      "value": "ブランチ"
+    }
+  ],
+  "workspace.delegate.branchPlaceholder": [
+    {
+      "type": 0,
+      "value": "例: main"
+    }
+  ],
+  "workspace.delegate.briefField": [
+    {
+      "type": 0,
+      "value": "説明"
+    }
+  ],
+  "workspace.delegate.briefPlaceholder": [
+    {
+      "type": 0,
+      "value": "何をどのようにしてほしいかを書いてください。"
+    }
+  ],
+  "workspace.delegate.change": [
+    {
+      "type": 0,
+      "value": "変更"
+    }
+  ],
+  "workspace.delegate.changeAria": [
+    {
+      "type": 0,
+      "value": "任せる先を変更"
+    }
+  ],
+  "workspace.delegate.channels": [
+    {
+      "type": 0,
+      "value": "どのチャンネルで行いますか"
+    }
+  ],
+  "workspace.delegate.close": [
+    {
+      "type": 0,
+      "value": "作業を任せるを閉じる"
+    }
+  ],
+  "workspace.delegate.destination": [
+    {
+      "type": 0,
+      "value": "送り先"
+    }
+  ],
+  "workspace.delegate.failAgentNotFound": [
+    {
+      "type": 0,
+      "value": "このチャンネルでそのエージェントが見つかりませんでした。一覧を読み込み直してから選び直してください。"
+    }
+  ],
+  "workspace.delegate.failBusy": [
+    {
+      "type": 0,
+      "value": "このエージェントはすでに多くの作業を抱えています。ひとつ終わってからもう一度任せてください。"
+    }
+  ],
+  "workspace.delegate.failCallInConversation": [
+    {
+      "type": 0,
+      "value": "このエージェントは会話の中で呼んでください。作業を任せられるのは、外部から接続したエージェントです。"
+    }
+  ],
+  "workspace.delegate.failClaudePaused": [
+    {
+      "type": 0,
+      "value": "このサーバーでは Claude で動くエージェントを休止しています。今はこのエージェントに任せられません。"
+    }
+  ],
+  "workspace.delegate.failDeliveryOff": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、外部エージェントに作業を渡す機能がオフになっています。運営者がオンにすると任せられます。"
+    }
+  ],
+  "workspace.delegate.failGuest": [
+    {
+      "type": 0,
+      "value": "ゲストは外部エージェントに作業を任せられません。メンバーとして招待されてから任せてください。"
+    }
+  ],
+  "workspace.delegate.failIdempotency": [
+    {
+      "type": 0,
+      "value": "同じ依頼番号で別の内容がすでに受け付けられています。新しい依頼としてもう一度任せてください。"
+    }
+  ],
+  "workspace.delegate.failInvalid": [
+    {
+      "type": 0,
+      "value": "入力内容をサーバーが受け付けられませんでした。タイトルと説明を確認してから、もう一度任せてください。"
+    }
+  ],
+  "workspace.delegate.failNetwork": [
+    {
+      "type": 0,
+      "value": "サーバーに接続できませんでした。依頼が届いたかわからないため、同じ内容をもう一度送っても受け付けは一度だけです。"
+    }
+  ],
+  "workspace.delegate.failNotActive": [
+    {
+      "type": 0,
+      "value": "このエージェントは今 oort に接続されていません。接続が戻れば任せられます。接続はデスクトップで確認します。"
+    }
+  ],
+  "workspace.delegate.failNotApproved": [
+    {
+      "type": 0,
+      "value": "このチャンネルは、このエージェントにはまだ承認されていません。承認済みのチャンネルで任せてください。"
+    }
+  ],
+  "workspace.delegate.failNotMember": [
+    {
+      "type": 0,
+      "value": "作業を任せられるのはこのチャンネルのメンバーだけです。チャンネルに参加してから任せてください。"
+    }
+  ],
+  "workspace.delegate.failNotNow": [
+    {
+      "type": 0,
+      "value": "今はこのエージェントに任せられません。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "workspace.delegate.failOwnerOnly": [
+    {
+      "type": 0,
+      "value": "このエージェントを使えるのは作成した人だけです。作業はその人が任せる必要があります。"
+    }
+  ],
+  "workspace.delegate.failPaused": [
+    {
+      "type": 0,
+      "value": "このエージェントは一時停止中です。再開してから任せてください。"
+    }
+  ],
+  "workspace.delegate.failServer": [
+    {
+      "type": 0,
+      "value": "サーバーで問題が起きました。依頼が届いたかわからないため、同じ内容をもう一度送っても受け付けは一度だけです。"
+    }
+  ],
+  "workspace.delegate.failSignedOut": [
+    {
+      "type": 0,
+      "value": "ログインの期限が切れました。もう一度ログインしてから任せてください。"
+    }
+  ],
+  "workspace.delegate.failSubscriptionOff": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、自分の AI アカウントで使うエージェントがオフになっています。運営者がオンにすると任せられます。"
+    }
+  ],
+  "workspace.delegate.failTooMany": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "workspace.delegate.failUnknown": [
+    {
+      "type": 0,
+      "value": "作業を任せられませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "workspace.delegate.loading": [
+    {
+      "type": 0,
+      "value": "任せられる先を読み込んでいます。"
+    }
+  ],
+  "workspace.delegate.lockedAgent": [
+    {
+      "type": 0,
+      "value": "任せるエージェント"
+    }
+  ],
+  "workspace.delegate.longBranch": [
+    {
+      "type": 0,
+      "value": "ブランチが長すぎます。少し短くしてください。"
+    }
+  ],
+  "workspace.delegate.longBrief": [
+    {
+      "type": 0,
+      "value": "説明が長すぎます。少し短くしてください。"
+    }
+  ],
+  "workspace.delegate.longRepo": [
+    {
+      "type": 0,
+      "value": "リポジトリが長すぎます。少し短くしてください。"
+    }
+  ],
+  "workspace.delegate.longTitle": [
+    {
+      "type": 0,
+      "value": "タイトルが長すぎます。少し短くしてください。"
+    }
+  ],
+  "workspace.delegate.missingBrief": [
+    {
+      "type": 0,
+      "value": "説明を入力してください。"
+    }
+  ],
+  "workspace.delegate.missingTitle": [
+    {
+      "type": 0,
+      "value": "タイトルを入力してください。"
+    }
+  ],
+  "workspace.delegate.moreClose": [
+    {
+      "type": 0,
+      "value": "リポジトリとブランチを隠す"
+    }
+  ],
+  "workspace.delegate.moreOpen": [
+    {
+      "type": 0,
+      "value": "リポジトリとブランチを表示"
+    }
+  ],
+  "workspace.delegate.next": [
+    {
+      "type": 0,
+      "value": "次へ"
+    }
+  ],
+  "workspace.delegate.noAgent": [
+    {
+      "type": 0,
+      "value": "今、作業を任せられるエージェントがいません。エージェントがいるチャンネルに参加すると、ここに表示されます。"
+    }
+  ],
+  "workspace.delegate.noApprovedChannel": [
+    {
+      "type": 0,
+      "value": "このエージェントにはまだ承認済みのチャンネルがありません。承認はデスクトップで行います。"
+    }
+  ],
+  "workspace.delegate.noChannel": [
+    {
+      "type": 0,
+      "value": "このエージェントが入っているチャンネルがありません。チャンネルに追加してから任せてください。"
+    }
+  ],
+  "workspace.delegate.received": [
+    {
+      "type": 0,
+      "value": "作業を任せました。"
+    }
+  ],
+  "workspace.delegate.receivedDetail": [
+    {
+      "type": 0,
+      "value": "このサーバーには作業ボードがないため、進み具合はここでは見られません。"
+    }
+  ],
+  "workspace.delegate.refusedAgent": [
+    {
+      "type": 0,
+      "value": "さきほどは引き受けられませんでした"
+    }
+  ],
+  "workspace.delegate.refusedChannel": [
+    {
+      "type": 0,
+      "value": "このチャンネルはまだ承認されていません"
+    }
+  ],
+  "workspace.delegate.repoField": [
+    {
+      "type": 0,
+      "value": "リポジトリ"
+    }
+  ],
+  "workspace.delegate.repoNote": [
+    {
+      "type": 0,
+      "value": "両方とも空欄なら、サーバーには送りません。"
+    }
+  ],
+  "workspace.delegate.repoPlaceholder": [
+    {
+      "type": 0,
+      "value": "例: https://github.com/oort/app"
+    }
+  ],
+  "workspace.delegate.restNotConnected": [
+    {
+      "type": 0,
+      "value": "oort との接続が切れています"
+    }
+  ],
+  "workspace.delegate.restPaused": [
+    {
+      "type": 0,
+      "value": "今は休止中です"
+    }
+  ],
+  "workspace.delegate.restSubscription": [
+    {
+      "type": 0,
+      "value": "このサーバーでは休止中です"
+    }
+  ],
+  "workspace.delegate.submit": [
+    {
+      "type": 0,
+      "value": "任せる"
+    }
+  ],
+  "workspace.delegate.title": [
+    {
+      "type": 0,
+      "value": "作業を任せる"
+    }
+  ],
+  "workspace.delegate.titleField": [
+    {
+      "type": 0,
+      "value": "タイトル"
+    }
+  ],
+  "workspace.delegate.titlePlaceholder": [
+    {
+      "type": 0,
+      "value": "例: ログインのバグを直す"
+    }
+  ],
   "workspace.rail.addressCopied": [
     {
       "type": 1,

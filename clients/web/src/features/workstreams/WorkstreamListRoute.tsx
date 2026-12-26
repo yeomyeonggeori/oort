@@ -283,14 +283,14 @@ export function WorkstreamListRoute() {
         ) : workstreams.length === 0 ? (
           status === null ? (
             <EmptyInvite
-              headline="아직 작업 흐름이 없어요."
+              headline="아직 작업 흐름이 없어요"
               detail="채널 스레드에서 작업을 시작하면 그 목표가 여기에 한 줄로 쌓여요. 내가 속한 채널의 목표만 보여요."
               testId="workstream-empty"
               dataAttrs={{ "data-variant": "all" }}
             />
           ) : (
             <EmptyInvite
-              headline={`${WORKSTREAM_STATUS_LABEL[status]} 상태인 작업 흐름이 없어요.`}
+              headline={`${WORKSTREAM_STATUS_LABEL[status]} 상태인 작업 흐름이 없어요`}
               detail="다른 상태에는 있을 수 있어요."
               actions={
                 <Button

@@ -209,7 +209,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.empty": [
     {
       "type": 0,
-      "value": "허용할 에이전트가 아직 없어요."
+      "value": "허용할 에이전트가 아직 없어요"
     }
   ],
   "memoryGrants.screen.emptyDetail": [

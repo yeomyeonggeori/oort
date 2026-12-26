@@ -506,6 +506,42 @@ export const catalog: MessageCatalog = {
       "value": "에이전트가 쓴 글"
     }
   ],
+  "timeline.agentRail.cometto": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 하고 있어요: "
+    },
+    {
+      "type": 1,
+      "value": "what"
+    }
+  ],
   "timeline.agentRail.open": [
     {
       "type": 1,
@@ -2852,7 +2888,7 @@ export const catalog: MessageCatalog = {
   "timeline.decisionStage.empty": [
     {
       "type": 0,
-      "value": "지금 살펴볼 결정이 없어요."
+      "value": "지금 살펴볼 결정이 없어요"
     }
   ],
   "timeline.decisionStage.estimatedCost": [
@@ -4292,7 +4328,7 @@ export const catalog: MessageCatalog = {
   "timeline.pins.listEmptyHeadline": [
     {
       "type": 0,
-      "value": "고정한 메시지가 없어요."
+      "value": "고정한 메시지가 없어요"
     }
   ],
   "timeline.pins.listEmptySentence": [
@@ -5108,13 +5144,13 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stop": [
     {
       "type": 0,
-      "value": "멈추기"
+      "value": "그만하기"
     }
   ],
   "timeline.requestCard.stopAsk": [
     {
       "type": 0,
-      "value": "멈추기, 확인 필요"
+      "value": "그만하기, 확인 필요"
     }
   ],
   "timeline.requestCard.stopBusy": [
@@ -5126,7 +5162,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stopConfirm": [
     {
       "type": 0,
-      "value": "멈추면 이 일은 여기서 끝나요. 같은 일은 다시 맡길 수 있어요."
+      "value": "이 작업을 그만할까요? 하던 일은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요."
     }
   ],
   "timeline.requestCard.stopFailed": [
@@ -6430,7 +6466,7 @@ export const catalog: MessageCatalog = {
   "timeline.thread.empty": [
     {
       "type": 0,
-      "value": "첫 답글을 남겨 이 대화를 이어가세요."
+      "value": "첫 답글을 남겨 이 대화를 이어가세요"
     }
   ],
   "timeline.thread.followDismiss": [
@@ -7137,13 +7173,13 @@ export const catalog: MessageCatalog = {
   "timeline.workRecord.emptyEnded": [
     {
       "type": 0,
-      "value": "이 일에서 oort가 잰 도구 호출은 없었어요."
+      "value": "이 일에서 oort가 잰 도구 호출은 없었어요"
     }
   ],
   "timeline.workRecord.emptyOpen": [
     {
       "type": 0,
-      "value": "아직 oort가 잰 도구 호출이 없어요."
+      "value": "아직 oort가 잰 도구 호출이 없어요"
     }
   ],
   "timeline.workRecord.failureAlreadyClaimed": [
@@ -7331,13 +7367,13 @@ export const catalog: MessageCatalog = {
   "timeline.workReport.emptyEnded": [
     {
       "type": 0,
-      "value": "이 일에서 에이전트가 알린 활동은 없었어요."
+      "value": "이 일에서 에이전트가 알린 활동은 없었어요"
     }
   ],
   "timeline.workReport.emptyOpen": [
     {
       "type": 0,
-      "value": "아직 에이전트가 알린 활동이 없어요."
+      "value": "아직 에이전트가 알린 활동이 없어요"
     }
   ],
   "timeline.workReport.planNotLive": [

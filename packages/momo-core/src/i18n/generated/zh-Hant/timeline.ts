@@ -1053,7 +1053,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stopConfirm": [
     {
       "type": 0,
-      "value": "停止後，這項工作到此結束。之後可以再次交辦。"
+      "value": "要停止這項工作嗎？工作到此結束，之後可以再次交辦。"
     }
   ],
   "timeline.requestCard.stopFailed": [

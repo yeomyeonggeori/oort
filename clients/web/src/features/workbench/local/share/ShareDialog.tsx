@@ -38,6 +38,7 @@ export function ShareDialog({
   onClose,
   onShared,
   onOpenHostSettings,
+  onCloseAutoFocus,
 }: {
   share: PaneShare;
   paneId: string;
@@ -47,6 +48,8 @@ export function ShareDialog({
   /** 공유가 켜졌다. `intent`가 copy면 호스트가 링크를 복사한다. */
   onShared: (intent: ShareIntent, channelName: string | null) => void;
   onOpenHostSettings: () => void;
+  /** 닫힌 뒤 캐럿을 둘 곳. 창을 띄운 메뉴 줄은 이미 없으므로 호스트가 정한다(#8091). */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [prep, setPrep] = useState<SharePrepared | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -129,7 +132,7 @@ export function ShareDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent data-testid="share-dialog" data-intent={intent}>
+      <DialogContent data-testid="share-dialog" data-intent={intent} onCloseAutoFocus={onCloseAutoFocus}>
         {/* 호스트가 막혔으면 공유를 권하는 문장은 거짓이 된다: 등록 안내 한 줄만 남긴다. */}
         <DialogHeader title={title} description={hostBlocked ? undefined : lead} />
         <DialogBody>

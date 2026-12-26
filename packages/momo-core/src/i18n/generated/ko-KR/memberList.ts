@@ -17,7 +17,7 @@ export const catalog: MessageCatalog = {
   "memberList.empty.headline": [
     {
       "type": 0,
-      "value": "이 워크스페이스에 아직 다른 멤버가 없어요."
+      "value": "이 워크스페이스에 아직 다른 멤버가 없어요"
     }
   ],
   "memberList.empty.invite": [
@@ -71,7 +71,7 @@ export const catalog: MessageCatalog = {
   "memberList.newDm.emptyHeadline": [
     {
       "type": 0,
-      "value": "대화할 다른 멤버가 없어요."
+      "value": "대화할 다른 멤버가 없어요"
     }
   ],
   "memberList.newDm.hasDm": [
@@ -155,7 +155,7 @@ export const catalog: MessageCatalog = {
   "memberList.noMatch.headline": [
     {
       "type": 0,
-      "value": "일치하는 멤버가 없어요."
+      "value": "일치하는 멤버가 없어요"
     }
   ],
   "memberList.page.title": [

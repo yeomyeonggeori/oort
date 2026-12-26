@@ -167,7 +167,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.emptyHeadline": [
     {
       "type": 0,
-      "value": "まだ参加していない公開チャンネルはありません。"
+      "value": "まだ参加していない公開チャンネルはありません"
     }
   ],
   "channels.browse.groupJoined": [
@@ -360,7 +360,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "」に一致する公開チャンネルはありません。"
+      "value": "」に一致する公開チャンネルはありません"
     }
   ],
   "channels.browse.noMatchJoinable": [

@@ -2342,7 +2342,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.approvedChannelCount": [
     {
       "type": 0,
-      "value": "已批准频道 "
+      "value": "已允许的频道 "
     },
     {
       "type": 2,
@@ -2360,30 +2360,34 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "（最多 "
     },
     {
       "type": 2,
       "value": "max",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "）"
     }
   ],
   "hostedAgents.quickAdd.authModeOauth": [
     {
       "type": 0,
-      "value": "认证: OAuth"
+      "value": "连接方式: 通过地址连接（OAuth）"
     }
   ],
   "hostedAgents.quickAdd.authModeStaticBearer": [
     {
       "type": 0,
-      "value": "认证: 粘贴连接值"
+      "value": "连接方式: 粘贴连接值"
     }
   ],
   "hostedAgents.quickAdd.brandGeneric": [
     {
       "type": 0,
-      "value": "通用连接"
+      "value": "外部连接"
     }
   ],
   "hostedAgents.quickAdd.channelAddDescription": [
@@ -2403,7 +2407,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelIdLabel": [
     {
       "type": 0,
-      "value": "频道 ID "
+      "value": "频道编号 "
     },
     {
       "type": 1,
@@ -2425,7 +2429,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.channelPrivate": [
     {
       "type": 0,
-      "value": "私密频道 · 列表隐藏 · 成员 "
+      "value": "私密频道 · 在浏览频道中不可见 · 成员 "
     },
     {
       "type": 2,
@@ -2434,13 +2438,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "人 · 无访客 · 非机密"
+      "value": "人 · 无访客 · 不是机密频道 · 未归档"
     }
   ],
   "hostedAgents.quickAdd.channelPublicListed": [
     {
       "type": 0,
-      "value": "公开频道 · 列表可见 · 成员 "
+      "value": "公开频道 · 在浏览频道中可见 · 成员 "
     },
     {
       "type": 2,
@@ -2449,13 +2453,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "人 · 无访客 · 非机密"
+      "value": "人 · 无访客 · 不是机密频道 · 未归档"
     }
   ],
   "hostedAgents.quickAdd.channelPublicUnlisted": [
     {
       "type": 0,
-      "value": "公开频道 · 列表隐藏 · 成员 "
+      "value": "公开频道 · 在浏览频道中不可见 · 成员 "
     },
     {
       "type": 2,
@@ -2464,7 +2468,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "人 · 无访客 · 非机密"
+      "value": "人 · 无访客 · 不是机密频道 · 未归档"
     }
   ],
   "hostedAgents.quickAdd.chipPersonal": [
@@ -2494,13 +2498,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.detailsHide": [
     {
       "type": 0,
-      "value": "收起审批详情"
+      "value": "收起"
     }
   ],
   "hostedAgents.quickAdd.detailsShow": [
     {
       "type": 0,
-      "value": "查看审批详情"
+      "value": "详情"
     }
   ],
   "hostedAgents.quickAdd.disconnected": [
@@ -2654,7 +2658,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.memberNeedsApproval": [
     {
       "type": 0,
-      "value": "已是频道成员，但仍需批准此连接"
+      "value": "已是此频道的成员。尚未允许此连接。"
     }
   ],
   "hostedAgents.quickAdd.mentionAddCount": [
@@ -2733,19 +2737,29 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permProposeAllowed": [
     {
       "type": 0,
-      "value": "可提议工作区操作（需人工批准）"
+      "value": "可以提议更改工作区（有人批准后才会更改）"
     }
   ],
   "hostedAgents.quickAdd.permProposeNone": [
     {
       "type": 0,
-      "value": "不可提议工作区操作"
+      "value": "不能提议更改工作区"
+    }
+  ],
+  "hostedAgents.quickAdd.permReadGrantId": [
+    {
+      "type": 0,
+      "value": "读取许可编号 "
+    },
+    {
+      "type": 1,
+      "value": "grantId"
     }
   ],
   "hostedAgents.quickAdd.permReadHistory": [
     {
       "type": 0,
-      "value": "读取范围: 读取 #"
+      "value": "可读取的范围: #"
     },
     {
       "type": 1,
@@ -2753,7 +2767,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 的历史消息 · 包含此次连接批准前的消息 (原有读取批准 "
+      "value": " 的历史消息 · 也包括现在添加之前的消息 (允许读取的时间: "
     },
     {
       "type": 3,
@@ -2771,21 +2785,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
       "value": ")"
     }
   ],
   "hostedAgents.quickAdd.permReadMentionThread": [
     {
       "type": 0,
-      "value": "读取范围: 仅读取 #"
+      "value": "可读取的范围: 仅限 #"
     },
     {
       "type": 1,
@@ -2793,13 +2799,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 中提及它的消息和话题 · 不读取历史消息"
+      "value": " 中提及它的消息及其话题 · 不读取历史消息"
     }
   ],
   "hostedAgents.quickAdd.permReadNone": [
     {
       "type": 0,
-      "value": "读取范围: 仅查看 #"
+      "value": "可读取的范围: 仅限 #"
     },
     {
       "type": 1,
@@ -2813,7 +2819,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.permReadSinceApproved": [
     {
       "type": 0,
-      "value": "读取范围: 读取 #"
+      "value": "可读取的范围: #"
     },
     {
       "type": 1,
@@ -2821,7 +2827,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 原有读取批准("
+      "value": " 中从允许读取时("
     },
     {
       "type": 3,
@@ -2839,69 +2845,61 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · ID "
-    },
-    {
-      "type": 1,
-      "value": "grantId"
-    },
-    {
-      "type": 0,
-      "value": ")之后的消息 · 包含此次连接批准前的消息"
+      "value": ")起的消息 · 也包括现在添加之前的消息"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": [
     {
       "type": 0,
-      "value": "可接收提及 · 可接收任务"
+      "value": "被提及时会收到通知 · 可以接收交办的工作"
     }
   ],
   "hostedAgents.quickAdd.permReceiveInboxOnly": [
     {
       "type": 0,
-      "value": "可接收提及 · 不可接收任务"
+      "value": "被提及时会收到通知 · 不能接收交办的工作"
     }
   ],
   "hostedAgents.quickAdd.permReceiveJobsOnly": [
     {
       "type": 0,
-      "value": "不可接收提及 · 可接收任务"
+      "value": "被提及时收不到通知 · 可以接收交办的工作"
     }
   ],
   "hostedAgents.quickAdd.permReportRunsOnly": [
     {
       "type": 0,
-      "value": "不可发送普通消息 · 可发布任务结果"
+      "value": "不能在对话中发消息 · 可以发布工作结果"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemory": [
     {
       "type": 0,
-      "value": "已开启团队记忆读取权限"
+      "value": "已经可以读取团队记忆"
     }
   ],
   "hostedAgents.quickAdd.permTeamMemoryNone": [
     {
       "type": 0,
-      "value": "无原有团队记忆权限"
+      "value": "不能读取团队记忆"
     }
   ],
   "hostedAgents.quickAdd.permWriteAndReportRuns": [
     {
       "type": 0,
-      "value": "可发送普通消息 · 可发布任务结果"
+      "value": "可以在对话中发消息 · 可以发布工作结果"
     }
   ],
   "hostedAgents.quickAdd.permWriteMessagesOnly": [
     {
       "type": 0,
-      "value": "可发送普通消息 · 不可发布任务结果"
+      "value": "可以在对话中发消息 · 不能发布工作结果"
     }
   ],
   "hostedAgents.quickAdd.permZeroExtraGrants": [
     {
       "type": 0,
-      "value": "新增权限·团队记忆·读取升级·同事调用各 0 个 · 自动运行任务 0 件"
+      "value": "现在新给的: 权限 0 项 · 团队记忆 0 项 · 历史消息读取 0 项 · 成员调用它的权限 0 项 · 自动开始的工作 0 件"
     }
   ],
   "hostedAgents.quickAdd.personalRequiresRequest": [
@@ -3153,7 +3151,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.visibleIds": [
     {
       "type": 0,
-      "value": "智能体 ID "
+      "value": "智能体编号 "
     },
     {
       "type": 1,
@@ -3161,7 +3159,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " · 连接 ID "
+      "value": " · 连接编号 "
     },
     {
       "type": 1,
@@ -3672,7 +3670,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.wizard.noChannels": [
     {
       "type": 0,
-      "value": "没有可选的频道。"
+      "value": "没有可选的频道"
     }
   ],
   "hostedAgents.wizard.noChannelsDetail": [

@@ -77,7 +77,7 @@ export const catalog: MessageCatalog = {
   "aiHub.accounts.myAgentsEmpty": [
     {
       "type": 0,
-      "value": "You haven't made any agents yet."
+      "value": "You haven't made any agents yet"
     }
   ],
   "aiHub.accounts.myAgentsFailed": [
@@ -179,7 +179,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.empty": [
     {
       "type": 0,
-      "value": "No agents yet."
+      "value": "No agents yet"
     }
   ],
   "aiHub.agents.emptyCanCreate": [
@@ -319,7 +319,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.sectionEmpty": [
     {
       "type": 0,
-      "value": "No agents in this section yet."
+      "value": "No agents in this section yet"
     }
   ],
   "aiHub.agents.sectionExternal": [
@@ -1423,7 +1423,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "No active agents yet."
+      "value": "No active agents yet"
     }
   ],
   "aiHub.hero.openDm": [

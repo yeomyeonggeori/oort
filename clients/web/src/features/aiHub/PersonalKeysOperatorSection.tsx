@@ -61,7 +61,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // =============================================================================
 
 const OFFLINE_NOTE_ID = "ai-personal-keys-offline";
-const COLS = "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_4rem]";
+const COLS = "@lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_4rem]";
 const HINT_ID = "ai-personal-issue-key-hint";
 const ISSUE_FORM_ID = "ai-personal-issue-form";
 
@@ -169,7 +169,7 @@ export function PersonalKeysOperatorSection({
       ) : (
         <>
           <div
-            className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted sm:grid", COLS)}
+            className={cn("hidden gap-3 border-b border-line px-2 py-2 text-meta text-ink-muted @lg:grid", COLS)}
             aria-hidden="true"
           >
             <span>{formatMessage(KEYS.columns.holder)}</span>
@@ -186,7 +186,7 @@ export function PersonalKeysOperatorSection({
                 data-testid="ai-personal-key-row"
                 data-status={key.status}
               >
-                <div className={cn("grid min-w-0 grid-cols-1 gap-2 sm:items-start sm:gap-3", COLS)}>
+                <div className={cn("grid min-w-0 grid-cols-1 gap-2 @lg:items-start @lg:gap-3", COLS)}>
                   <span className="break-keep text-body font-semibold text-ink [overflow-wrap:anywhere]">
                     {nameOf(key.ownerMemberId)}
                   </span>
@@ -214,7 +214,7 @@ export function PersonalKeysOperatorSection({
                       variant="ghost"
                       size="sm"
                       aria-haspopup="dialog"
-                      className="tap-target w-max text-danger sm:justify-self-end"
+                      className="tap-target w-max text-danger @lg:justify-self-end"
                       onClick={(event) => {
                         revokeOpener.current = event.currentTarget;
                         revoke.reset();
@@ -225,7 +225,7 @@ export function PersonalKeysOperatorSection({
                       {formatMessage(KEYS.revoke)}
                     </Button>
                   ) : (
-                    <span aria-hidden="true" className="hidden sm:block" />
+                    <span aria-hidden="true" className="hidden @lg:block" />
                   )}
                 </div>
               </li>

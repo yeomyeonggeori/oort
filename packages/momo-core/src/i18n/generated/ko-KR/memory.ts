@@ -87,7 +87,7 @@ export const catalog: MessageCatalog = {
   "memory.browser.empty": [
     {
       "type": 0,
-      "value": "아직 기억이 없어요."
+      "value": "아직 기억이 없어요"
     }
   ],
   "memory.browser.emptyDetail": [
@@ -176,7 +176,7 @@ export const catalog: MessageCatalog = {
   "memory.browser.noMatch": [
     {
       "type": 0,
-      "value": "조건에 맞는 기억이 없어요."
+      "value": "조건에 맞는 기억이 없어요"
     }
   ],
   "memory.browser.noMatchDetail": [
@@ -414,7 +414,7 @@ export const catalog: MessageCatalog = {
   "memory.detail.evidenceEmpty": [
     {
       "type": 0,
-      "value": "연결된 근거 메시지가 없어요."
+      "value": "연결된 근거 메시지가 없어요"
     }
   ],
   "memory.detail.evidenceNote": [
@@ -784,7 +784,7 @@ export const catalog: MessageCatalog = {
   "memory.history.empty": [
     {
       "type": 0,
-      "value": "남은 기록이 없어요."
+      "value": "남은 기록이 없어요"
     }
   ],
   "memory.history.error": [
@@ -820,7 +820,7 @@ export const catalog: MessageCatalog = {
   "memory.missed.empty": [
     {
       "type": 0,
-      "value": "요약할 만큼 쌓인 대화가 아직 없어요."
+      "value": "요약할 만큼 쌓인 대화가 아직 없어요"
     }
   ],
   "memory.missed.error": [
@@ -1133,6 +1133,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "여러 기억을 합쳐 만들었어요"
+    }
+  ],
+  "memory.phonePause.admin": [
+    {
+      "type": 0,
+      "value": "팀·채널 기억 설정"
+    }
+  ],
+  "memory.phonePause.adminDetail": [
+    {
+      "type": 0,
+      "value": "팀 전체 스위치와 채널별 제외는 데스크탑에서 바꿀 수 있어요."
+    }
+  ],
+  "memory.phonePause.checking": [
+    {
+      "type": 0,
+      "value": "기억 설정을 확인하고 있어요."
+    }
+  ],
+  "memory.phonePause.detailOff": [
+    {
+      "type": 0,
+      "value": "켜 두면 새 기억을 모으지도, 에이전트 답에 싣지도 않아요. 이미 있는 기억은 지우지 않고 그대로 둬요."
+    }
+  ],
+  "memory.phonePause.detailOn": [
+    {
+      "type": 0,
+      "value": "지금 멈춰 있어요. 끄면 다시 요약하고 답에 실어요."
+    }
+  ],
+  "memory.phonePause.loadFailed": [
+    {
+      "type": 0,
+      "value": "기억 설정을 불러오지 못했어요."
+    }
+  ],
+  "memory.phonePause.saveFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 연결을 확인하고 다시 눌러 주세요."
+    }
+  ],
+  "memory.phonePause.workspaceOff": [
+    {
+      "type": 0,
+      "value": "지금은 팀 설정에서 기억이 꺼져 있어요."
     }
   ],
   "memory.proposal.jump": [
@@ -1720,7 +1768,7 @@ export const catalog: MessageCatalog = {
   "memory.timeline.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 결정 기억이 없어요."
+      "value": "아직 결정 기억이 없어요"
     }
   ],
   "memory.timeline.from": [
@@ -2008,7 +2056,7 @@ export const catalog: MessageCatalog = {
   "memory.topics.noSummaryHeadline": [
     {
       "type": 0,
-      "value": "요약 AI를 정하기 전에는 주제를 만들지 않아요."
+      "value": "요약 AI를 정하기 전에는 주제를 만들지 않아요"
     }
   ],
   "memory.topics.offHeadline": [

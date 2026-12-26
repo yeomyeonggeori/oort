@@ -18,6 +18,20 @@ export const catalog: MessageCatalog = {
       "value": "Couldn’t switch. Choose again."
     }
   ],
+  "quickAsk.agent.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t save your choice. This one still goes to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -26,6 +40,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.bar.answer": [
+    {
+      "type": 0,
+      "value": "New answer"
+    }
+  ],
+  "quickAsk.bar.doing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "doing"
     }
   ],
   "quickAsk.box.followUp": [
@@ -54,6 +88,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.cut.awaitingNamedOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " has to approve this chat before it reaches "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.awaitingOwner": [
+    {
+      "type": 0,
+      "value": "The owner has to approve this chat before it reaches "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.closed": [
+    {
+      "type": 0,
+      "value": "This chat doesn’t reach "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.connection": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is disconnected and couldn’t answer."
+    }
+  ],
+  "quickAsk.cut.off": [
+    {
+      "type": 0,
+      "value": "This server can’t reach "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " right now."
     }
   ],
   "quickAsk.door.ask": [
@@ -176,6 +280,12 @@ export const catalog: MessageCatalog = {
       "value": "Workstreams"
     }
   ],
+  "quickAsk.past.label": [
+    {
+      "type": 0,
+      "value": "Asked before"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -214,6 +324,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Set up an agent to ask"
+    }
+  ],
+  "quickAsk.rest.now": [
+    {
+      "type": 0,
+      "value": "You can’t ask "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " right now"
     }
   ],
   "quickAsk.rest.pausedAdmin": [
@@ -284,6 +408,23 @@ export const catalog: MessageCatalog = {
       "value": "Summarize a chat"
     }
   ],
+  "quickAsk.turn.ahead": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " ahead"
+    }
+  ],
+  "quickAsk.turn.ended": [
+    {
+      "type": 0,
+      "value": "Ended without an answer"
+    }
+  ],
   "quickAsk.turn.label": [
     {
       "type": 0,
@@ -294,16 +435,46 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.turn.silent": [
+    {
+      "type": 0,
+      "value": "No answer yet"
+    }
+  ],
   "quickAsk.turn.slow": [
     {
       "type": 0,
       "value": "Still answering. You can close this and find the answer in the chat."
     }
   ],
+  "quickAsk.turn.taken": [
+    {
+      "type": 0,
+      "value": "Got it"
+    }
+  ],
   "quickAsk.turn.waiting": [
     {
       "type": 0,
       "value": "Answering"
+    }
+  ],
+  "quickAsk.who.asleep": [
+    {
+      "type": 0,
+      "value": "No AI connected"
+    }
+  ],
+  "quickAsk.who.paused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "quickAsk.who.unavailable": [
+    {
+      "type": 0,
+      "value": "Not available right now"
     }
   ]
 };

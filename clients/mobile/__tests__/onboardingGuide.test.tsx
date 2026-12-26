@@ -1,5 +1,5 @@
 // 온보딩 2.0 공통 틀의 폰 짝 (#2807 OB2-1): ComettoGuide · OnboardingDots · 바닥.
-import {act, cleanup, render, screen, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo, ScrollView, StyleSheet, Text} from 'react-native';
 import {
@@ -14,7 +14,6 @@ import {DS2_ROLE_MAP, lightPalette, darkPalette} from '../src/design/tokens';
 import {COMETTO_EXPRESSION_ASSETS} from '../src/features/onboarding/comettoExpressions';
 import {
   ComettoGuide,
-  ONBOARDING,
   OnboardingCanvas,
   OnboardingDots,
 } from '../src/features/onboarding/ComettoGuide';
@@ -93,14 +92,6 @@ describe('ComettoGuide (폰)', () => {
     expect([bubble.paddingVertical, bubble.paddingHorizontal]).toEqual([12, 16]);
     const line = StyleSheet.flatten(screen.getByTestId('cometto-guide-line').props.style);
     expect([line.fontSize, line.fontWeight]).toEqual([16, '600']);
-  });
-
-  it('draws the phone hero at 200', async () => {
-    render(wrap(<ComettoGuide expression="happy" line="반가워요." size="hero" />));
-    await settle();
-    const face = StyleSheet.flatten(screen.getByTestId('cometto-face', HIDDEN).props.style);
-    expect(face.width).toBe(ONBOARDING.hero);
-    expect(ONBOARDING.hero).toBe(200);
   });
 
   it('refuses an expression without a sentence', () => {
@@ -221,6 +212,30 @@ describe('화면 뼈대의 행동 자리 (폰)', () => {
     expect(StyleSheet.flatten(fade.props.style).experimental_backgroundImage).toBe(
       `linear-gradient(180deg, ${lightPalette.canvasBottom}00 0%, ${lightPalette.canvasBottom} 62%)`,
     );
+  });
+
+  it('그림이 바닥을 덮으면 켤 때의 한 색 위에 서고, 녹일 바탕이 없어 페이드가 없다. 붙든 행동의 높이를 알려 준다', () => {
+    const heights: number[] = [];
+    render(
+      wrap(
+        <OnboardingPhoneScreen
+          testID="frame"
+          pinBottom
+          onPinnedHeight={height => heights.push(height)}
+          decoration={<Text testID="picture">그림</Text>}
+          bottom={<Text testID="action">계속</Text>}
+        >
+          <Text>질문</Text>
+        </OnboardingPhoneScreen>,
+      ),
+    );
+    expect(screen.getByTestId('picture')).toBeTruthy();
+    expect(screen.queryByTestId('frame-fade')).toBeNull();
+    const canvas = StyleSheet.flatten(screen.getByTestId('onboarding-canvas').props.style);
+    expect(canvas.backgroundColor).toBe(lightPalette.bg);
+    expect(canvas.experimental_backgroundImage).toBeUndefined();
+    fireEvent(screen.getByTestId('frame-pinned'), 'layout', {nativeEvent: {layout: {x: 0, y: 742, width: 402, height: 132}}});
+    expect(heights).toEqual([132]);
   });
 
   it('pins nothing when there is no action to pin', () => {

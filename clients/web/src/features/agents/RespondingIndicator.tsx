@@ -1,6 +1,7 @@
-import { agentBrandFace, avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import { cn } from "@/design/lib/cn";
 import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
+import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
@@ -31,6 +32,7 @@ export function RespondingAvatar({
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
   const officialMark = agentBrandFace(member, identity);
+  const brandFace = defaultIdentityFace(member, identity, 16);
   const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
@@ -42,10 +44,12 @@ export function RespondingAvatar({
         identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
         officialMark !== null
           ? AGENT_BRAND_SURFACE[officialMark]
-          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
+          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
       )}
     >
-      {officialMark !== null ? (
+      {brandFace !== null ? (
+        <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : officialMark !== null ? (
         <AgentBrandFace brand={officialMark} fallback={initial} />
       ) : imageSrc !== null ? (
         <img

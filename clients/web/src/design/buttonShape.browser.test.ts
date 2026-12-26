@@ -79,7 +79,7 @@ describe("단추 모양: 계산된 반경 · 크기 (C10-16)", () => {
           }, [shape, frame] as const);
 
         const none = await measure(null, false);
-        expect(Object.keys(none).filter((k) => !k.startsWith("ref:")), `${engine} 잰 상자 수`).toHaveLength(16 + 3 + OTHERS.length);
+        expect(Object.keys(none).filter((k) => !k.startsWith("ref:")), `${engine} 잰 상자 수`).toHaveLength(16 + 4 + OTHERS.length);
         for (const k of Object.keys(none).filter((k) => !k.startsWith("ref:") && !k.startsWith("other:") && !k.startsWith("iconButton"))) {
           expect(none[k]!.r, `${engine} 기본 ${k}`).toBe(none[`ref:${k}`]!.r);
         }

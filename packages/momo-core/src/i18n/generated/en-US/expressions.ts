@@ -2796,7 +2796,7 @@ export const catalog: MessageCatalog = {
   "expressions.sheet.emptyLegacy": [
     {
       "type": 0,
-      "value": "No team emoticons yet."
+      "value": "No team emoticons yet"
     }
   ],
   "expressions.sheet.error": [

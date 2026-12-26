@@ -368,7 +368,7 @@ export function TerminalDock({
           />
         ) : sessions.length === 0 ? (
           <EmptyInvite
-            headline="이 채널에 관전할 작업 세션이 없어요."
+            headline="이 채널에 관전할 작업 세션이 없어요"
             detail="에이전트가 이 채널에서 작업 세션을 시작하면 터미널 출력이 여기에 보여요."
             className="py-4"
             testId="terminal-dock-empty"

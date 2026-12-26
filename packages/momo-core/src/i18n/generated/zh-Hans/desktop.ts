@@ -32,6 +32,474 @@ export const catalog: MessageCatalog = {
       "value": "搜索会话"
     }
   ],
+  "desktop.terminal.agentSession": [
+    {
+      "type": 0,
+      "value": "智能体会话"
+    }
+  ],
+  "desktop.terminal.askBody": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”的工作会停止，这个画面也会清除。"
+    }
+  ],
+  "desktop.terminal.askSavedBody": [
+    {
+      "type": 0,
+      "value": "重新打开应用之前的画面还保存在此设备上。结束后，那个画面也会清除。"
+    }
+  ],
+  "desktop.terminal.askSavedTitle": [
+    {
+      "type": 0,
+      "value": "要结束这个会话吗？"
+    }
+  ],
+  "desktop.terminal.askTitle": [
+    {
+      "type": 0,
+      "value": "要结束正在运行的会话吗？"
+    }
+  ],
+  "desktop.terminal.beside": [
+    {
+      "type": 0,
+      "value": "并排显示"
+    }
+  ],
+  "desktop.terminal.besideNamed": [
+    {
+      "type": 0,
+      "value": "并排显示 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.closeNamed": [
+    {
+      "type": 0,
+      "value": "关闭 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.closeTab": [
+    {
+      "type": 0,
+      "value": "关闭标签页"
+    }
+  ],
+  "desktop.terminal.end": [
+    {
+      "type": 0,
+      "value": "结束"
+    }
+  ],
+  "desktop.terminal.ended": [
+    {
+      "type": 0,
+      "value": "进程已结束。"
+    }
+  ],
+  "desktop.terminal.endNamed": [
+    {
+      "type": 0,
+      "value": "结束 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.endSession": [
+    {
+      "type": 0,
+      "value": "结束会话"
+    }
+  ],
+  "desktop.terminal.grow": [
+    {
+      "type": 0,
+      "value": "放大"
+    }
+  ],
+  "desktop.terminal.hide": [
+    {
+      "type": 0,
+      "value": "隐藏"
+    }
+  ],
+  "desktop.terminal.moveBottom": [
+    {
+      "type": 0,
+      "value": "移到下方"
+    }
+  ],
+  "desktop.terminal.moveRight": [
+    {
+      "type": 0,
+      "value": "移到右侧"
+    }
+  ],
+  "desktop.terminal.moving": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 等另外 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个"
+    }
+  ],
+  "desktop.terminal.newSession": [
+    {
+      "type": 0,
+      "value": "新建会话"
+    }
+  ],
+  "desktop.terminal.newShell": [
+    {
+      "type": 0,
+      "value": "启动新的 Shell"
+    }
+  ],
+  "desktop.terminal.noWaiting": [
+    {
+      "type": 0,
+      "value": "没有需要回应的会话。"
+    }
+  ],
+  "desktop.terminal.open": [
+    {
+      "type": 0,
+      "value": "打开终端"
+    }
+  ],
+  "desktop.terminal.openFailed": [
+    {
+      "type": 0,
+      "value": "无法打开终端。"
+    }
+  ],
+  "desktop.terminal.paneHint": [
+    {
+      "type": 0,
+      "value": "输入会发送到此终端。⌃` 隐藏，⌘] 下一个窗格。"
+    }
+  ],
+  "desktop.terminal.paneLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 终端"
+    }
+  ],
+  "desktop.terminal.pill": [
+    {
+      "type": 0,
+      "value": "我的终端"
+    }
+  ],
+  "desktop.terminal.pillRunning": [
+    {
+      "type": 0,
+      "value": "运行中 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.reopen": [
+    {
+      "type": 0,
+      "value": "重新打开"
+    }
+  ],
+  "desktop.terminal.reported": [
+    {
+      "type": 0,
+      "value": "由 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 报告的状态"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "desktop.terminal.resizeHeight": [
+    {
+      "type": 0,
+      "value": "调整终端高度"
+    }
+  ],
+  "desktop.terminal.resizePanes": [
+    {
+      "type": 0,
+      "value": "调整拆分大小"
+    }
+  ],
+  "desktop.terminal.resizeWidth": [
+    {
+      "type": 0,
+      "value": "调整终端宽度"
+    }
+  ],
+  "desktop.terminal.restartNamed": [
+    {
+      "type": 0,
+      "value": "重新启动 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.sessionLimit": [
+    {
+      "type": 0,
+      "value": "最多可打开 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个会话。请先结束一个。"
+    }
+  ],
+  "desktop.terminal.sessionList": [
+    {
+      "type": 0,
+      "value": "会话列表"
+    }
+  ],
+  "desktop.terminal.sessions": [
+    {
+      "type": 0,
+      "value": "会话"
+    }
+  ],
+  "desktop.terminal.settings": [
+    {
+      "type": 0,
+      "value": "终端设置"
+    }
+  ],
+  "desktop.terminal.shell": [
+    {
+      "type": 0,
+      "value": "Shell"
+    }
+  ],
+  "desktop.terminal.shrink": [
+    {
+      "type": 0,
+      "value": "还原"
+    }
+  ],
+  "desktop.terminal.splitColumn": [
+    {
+      "type": 0,
+      "value": "上下拆分"
+    }
+  ],
+  "desktop.terminal.splitLimit": [
+    {
+      "type": 0,
+      "value": "最多可拆分为三个。请先移除一个再拆分。"
+    }
+  ],
+  "desktop.terminal.splitRow": [
+    {
+      "type": 0,
+      "value": "左右拆分"
+    }
+  ],
+  "desktop.terminal.startAt": [
+    {
+      "type": 0,
+      "value": "起始位置"
+    }
+  ],
+  "desktop.terminal.startDefaultLogin": [
+    {
+      "type": 0,
+      "value": "此 Mac 的默认登录"
+    }
+  ],
+  "desktop.terminal.startGone": [
+    {
+      "type": 0,
+      "value": "找不到所选文件夹，将从个人文件夹开始。"
+    }
+  ],
+  "desktop.terminal.startHome": [
+    {
+      "type": 0,
+      "value": "个人文件夹"
+    }
+  ],
+  "desktop.terminal.startPick": [
+    {
+      "type": 0,
+      "value": "选择文件夹…"
+    }
+  ],
+  "desktop.terminal.startWorktree": [
+    {
+      "type": 0,
+      "value": "在新的 worktree 中隔离"
+    }
+  ],
+  "desktop.terminal.startWorktreeEmpty": [
+    {
+      "type": 0,
+      "value": "尚无提交，无法使用"
+    }
+  ],
+  "desktop.terminal.startWorktreeHome": [
+    {
+      "type": 0,
+      "value": "个人文件夹中无法使用"
+    }
+  ],
+  "desktop.terminal.startWorktreeOff": [
+    {
+      "type": 0,
+      "value": "选择 git 仓库后即可开启"
+    }
+  ],
+  "desktop.terminal.stateDone": [
+    {
+      "type": 0,
+      "value": "已结束"
+    }
+  ],
+  "desktop.terminal.stateFailed": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "desktop.terminal.stateIdle": [
+    {
+      "type": 0,
+      "value": "空闲"
+    }
+  ],
+  "desktop.terminal.stateReview": [
+    {
+      "type": 0,
+      "value": "等待审核"
+    }
+  ],
+  "desktop.terminal.stateRunning": [
+    {
+      "type": 0,
+      "value": "运行中"
+    }
+  ],
+  "desktop.terminal.stateStopped": [
+    {
+      "type": 0,
+      "value": "已停止"
+    }
+  ],
+  "desktop.terminal.stateWaiting": [
+    {
+      "type": 0,
+      "value": "需要回应"
+    }
+  ],
+  "desktop.terminal.storageFailed": [
+    {
+      "type": 0,
+      "value": "无法保存到此设备。现在可以使用，但重新打开应用后会恢复初始布局。"
+    }
+  ],
+  "desktop.terminal.takeOut": [
+    {
+      "type": 0,
+      "value": "从拆分中移除"
+    }
+  ],
+  "desktop.terminal.title": [
+    {
+      "type": 0,
+      "value": "终端"
+    }
+  ],
+  "desktop.terminal.tooSmall": [
+    {
+      "type": 0,
+      "value": "空间不足，无法继续拆分。请放大终端或移除一个拆分。"
+    }
+  ],
+  "desktop.terminal.viewFailed": [
+    {
+      "type": 0,
+      "value": "无法加载终端画面。请重新打开应用。"
+    }
+  ],
+  "desktop.terminal.waitsAnswer": [
+    {
+      "type": 0,
+      "value": "正在等待回答"
+    }
+  ],
+  "desktop.terminal.waitsInput": [
+    {
+      "type": 0,
+      "value": "正在等待输入"
+    }
+  ],
+  "desktop.terminal.waitsPermission": [
+    {
+      "type": 0,
+      "value": "正在等待运行许可"
+    }
+  ],
   "desktop.terminalDock.close": [
     {
       "type": 0,

@@ -18,6 +18,7 @@
 //! |---|---|---|
 //! | `TURN_PEOPLE` | how many people ask at the same instant | 5 |
 //! | `TURN_SCALE` | how long a second lasts (1 = the real 8 s and 45 s); the job lease shrinks with it | 0.1 |
+//! | `TURN_SEATS` | how many turns each worker runs side by side (`WORKER_TURN_SEATS`) | 1 |
 //! | `TURN_WORKER_BIN` | another build of the worker, to measure two builds on one machine | the one just built |
 //!
 //! What a row does **not** say: when the person sees 「받았어요」 (the send route writes that in the message's
@@ -71,15 +72,23 @@ fn scale() -> f64 {
     number("TURN_SCALE", 0.1)
 }
 
+fn seats() -> usize {
+    number("TURN_SEATS", 1.0) as usize
+}
+
 /// So many real seconds, at this run's speed.
 fn secs(real: f64) -> Duration {
     Duration::from_secs_f64(real * scale())
 }
 
-/// How the worker of a scene differs from the shipped defaults: only the lease shrinks with the time.
+/// How the worker of a scene differs from the shipped defaults: the lease shrinks with the time, and it has as many
+/// seats as this run measures.
 fn quick() -> Vec<(&'static str, String)> {
     let lease = (LEASE_SECS * scale()).ceil() as i64;
-    vec![("WORKER_LEASE_SECONDS", lease.to_string())]
+    vec![
+        ("WORKER_LEASE_SECONDS", lease.to_string()),
+        ("WORKER_TURN_SEATS", seats().to_string()),
+    ]
 }
 
 /// How long a scene may take before it is called stuck.
@@ -264,6 +273,10 @@ fn last(values: &[f64]) -> Option<f64> {
     values.iter().copied().max_by(f64::total_cmp)
 }
 
+fn first(values: &[f64]) -> Option<f64> {
+    values.iter().copied().min_by(f64::total_cmp)
+}
+
 fn shown(value: Option<f64>) -> String {
     value.map_or("—".to_string(), |value| format!("{value:.1}"))
 }
@@ -352,19 +365,21 @@ impl Scene {
         static HEAD: Once = Once::new();
         HEAD.call_once(|| {
             println!(
-                "| 장면 | 사람 | 배속 | 맡을 때까지 가운데 · 끝 | 짧은 답 가운데 | 짧은 답 끝 | 큰 일 끝 \
+                "| 장면 | 자리 | 사람 | 배속 | 맡을 때까지 가운데 · 끝 | 짧은 답 첫 | 짧은 답 가운데 | 짧은 답 끝 | 큰 일 끝 \
                  | 하나씩 시킨 사람 최장 | 두 번 답 | 잃음 | 실패로 끝남 | 모델 부름 · 함께 | 429 \
                  | 교착 | DB 연결 · 쓰는 중 | 메모리 MB | 부하 |"
             );
-            println!("|{}", "---|".repeat(17));
+            println!("|{}", "---|".repeat(19));
         });
         println!(
-            "| {} | {} | {} | {} · {} | {} | {} | {} | {} | {} | {} | {} | {} · {} | {} | {} (로그 {}) | {} · {} | {} | {} |",
+            "| {} | {} | {} | {} | {} · {} | {} | {} | {} | {} | {} | {} | {} | {} | {} · {} | {} | {} (로그 {}) | {} · {} | {} | {} |",
             self.name,
+            seats(),
             askers.len(),
             scale(),
             shown(middle(taken.clone())),
             shown(last(&taken)),
+            shown(first(&short)),
             shown(middle(short.clone())),
             shown(last(&short)),
             shown(last(&long)),
@@ -505,8 +520,9 @@ async fn scene_e1_the_worker_is_killed() {
     assert_eq!(outcome.failed, 0);
 }
 
-/// 마-2 — the worker is asked to stop in the middle of the second answer and, ten seconds later (the
-/// deployment's patience), killed; another starts at once.
+/// 마-2 — the worker is asked to stop in the middle of the second answer and, ten seconds later (what a deployment
+/// waits), killed; another starts at once. A worker with several seats leaves by itself, in up to twelve **real** seconds
+/// however fast the rest of the scene goes, and is waited for as long as the deployment files say.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn scene_e2_the_worker_is_asked_to_stop() {
@@ -523,7 +539,11 @@ async fn scene_e2_the_worker_is_asked_to_stop() {
     tokio::time::sleep(secs(SHORT_SECS * 1.5)).await;
     one.ask_to_stop();
     let next = worker(&scene).await;
-    tokio::time::sleep(secs(10.0)).await;
+    if seats() > 1 {
+        one.leaves(Duration::from_secs(20)).await;
+    } else {
+        tokio::time::sleep(secs(10.0)).await;
+    }
     one.kill();
     let outcome = scene.close(&sent, vec![one, next]).await;
     outcome.nobody_is_answered_twice_or_forgotten();

@@ -50,10 +50,22 @@ export const catalog: MessageCatalog = {
       "value": "已发送的次数无法辨认属于谁，因此无法删除"
     }
   ],
+  "appRuns.setting.offFailed": [
+    {
+      "type": 0,
+      "value": "未能关闭。请再试一次。"
+    }
+  ],
   "appRuns.setting.on": [
     {
       "type": 0,
       "value": "不会发送消息内容或姓名"
+    }
+  ],
+  "appRuns.setting.onFailed": [
+    {
+      "type": 0,
+      "value": "未能开启。请再试一次。"
     }
   ],
   "appRuns.setting.title": [

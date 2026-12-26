@@ -687,24 +687,6 @@ export const catalog: MessageCatalog = {
       "value": "관리"
     }
   ],
-  "directory.manage.hint": [
-    {
-      "type": 1,
-      "value": "owner"
-    },
-    {
-      "type": 0,
-      "value": "·"
-    },
-    {
-      "type": 1,
-      "value": "admin"
-    },
-    {
-      "type": 0,
-      "value": "에게만 보여요"
-    }
-  ],
   "directory.memberRow.agent": [
     {
       "type": 0,

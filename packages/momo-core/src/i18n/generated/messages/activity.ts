@@ -9,7 +9,10 @@ export const messageKeys = [
   "activity.empty.doneHeadline",
   "activity.empty.mineDetail",
   "activity.empty.mineHeadline",
-  "activity.header.title"
+  "activity.header.title",
+  "activity.workJobs.answeredInChannel",
+  "activity.workJobs.answeredInDm",
+  "activity.workJobs.openAnswer"
 ] as const;
 
 export const argumentSpecs = {
@@ -22,7 +25,10 @@ export const argumentSpecs = {
   "activity.empty.doneHeadline": {},
   "activity.empty.mineDetail": {},
   "activity.empty.mineHeadline": {},
-  "activity.header.title": {}
+  "activity.header.title": {},
+  "activity.workJobs.answeredInChannel": {},
+  "activity.workJobs.answeredInDm": {},
+  "activity.workJobs.openAnswer": {}
 } as const;
 
 export interface MessageArgs {
@@ -36,4 +42,7 @@ export interface MessageArgs {
   "activity.empty.mineDetail": Record<string, never>;
   "activity.empty.mineHeadline": Record<string, never>;
   "activity.header.title": Record<string, never>;
+  "activity.workJobs.answeredInChannel": Record<string, never>;
+  "activity.workJobs.answeredInDm": Record<string, never>;
+  "activity.workJobs.openAnswer": Record<string, never>;
 }

@@ -109,5 +109,6 @@
   "common.dialogGallery.unselectedSample": "멤버 보기 · 새 DM 열기 · 읽음 처리",
   "common.dialogGallery.longBodyHint": "긴 몸에서 스크롤할 때 가려진 쪽에만 1px 선이 보이고 머리와 발은 움직이지 않아요.",
   "common.picker.empty": "맞는 것이 없어요",
-  "common.picker.create": "「{name}」 만들기"
+  "common.picker.create": "「{name}」 만들기",
+  "common.masked.invite": "[초대 링크]"
 }

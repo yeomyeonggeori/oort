@@ -9,6 +9,8 @@ import {
   BUTTON_MAX_SCALE,
   buttonInk,
   DangerButton,
+  ErrorState,
+  FailureBanner,
   OutlineButton,
   PrimaryButton,
   QuietButton,
@@ -17,6 +19,7 @@ import {
 } from '../src/design/atoms';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {FixedScheme} from '../src/design/theme';
+import {English} from './testkit/english';
 import {
   BUTTON,
   controlLook,
@@ -247,5 +250,26 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
     expect([start.paddingHorizontal, start.justifyContent, start.minWidth]).toEqual([0, 'flex-start', TOUCH_TARGET]);
     expect([end.paddingHorizontal, end.justifyContent, end.minWidth]).toEqual([0, 'flex-end', TOUCH_TARGET]);
     expect(Number(start.minHeight)).toBeGreaterThanOrEqual(TOUCH_TARGET);
+  });
+});
+
+// #8126: 기본 낱말이 코드에 적힌 한국어라, 낱말을 따로 넘기지 않은 모든 실패 자리의 단추가 영어 화면에서도 「다시 시도」였다.
+describe('실패 자리의 「다시 시도」는 화면의 언어를 따른다', () => {
+  const both = (
+    <>
+      <ErrorState headline="x" onRetry={() => {}} testID="whole" />
+      <FailureBanner message="x" onRetry={() => {}} testID="inline" />
+    </>
+  );
+  it('영어 화면 · 한국어 화면 · 낱말을 넘겼을 때', async () => {
+    render(<English>{both}</English>);
+    expect(await screen.findByTestId('whole-retry')).toHaveTextContent('Try again');
+    expect(screen.getByTestId('inline-retry')).toHaveTextContent('Try again');
+    screen.unmount();
+    render(both);
+    expect(screen.getByTestId('whole-retry')).toHaveTextContent('다시 시도');
+    screen.unmount();
+    render(<ErrorState headline="x" onRetry={() => {}} retryLabel="다시 불러오기" testID="whole" />);
+    expect(screen.getByTestId('whole-retry')).toHaveTextContent('다시 불러오기');
   });
 });

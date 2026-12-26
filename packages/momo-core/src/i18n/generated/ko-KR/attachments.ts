@@ -319,7 +319,7 @@ export const catalog: MessageCatalog = {
   "attachments.lightbox.emptyTitle": [
     {
       "type": 0,
-      "value": "표시할 이미지가 없어요."
+      "value": "표시할 이미지가 없어요"
     }
   ],
   "attachments.lightbox.fallbackTitle": [

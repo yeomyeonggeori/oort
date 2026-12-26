@@ -18,6 +18,20 @@ export const catalog: MessageCatalog = {
       "value": "No se pudo cambiar. Vuelve a elegir."
     }
   ],
+  "quickAsk.agent.saveFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar la elección. Esta vez va a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 0,
@@ -26,6 +40,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.bar.answer": [
+    {
+      "type": 0,
+      "value": "Respuesta nueva"
+    }
+  ],
+  "quickAsk.bar.doing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "doing"
     }
   ],
   "quickAsk.box.followUp": [
@@ -54,6 +88,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "quickAsk.cut.awaitingNamedOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " debe aprobar este chat para que llegue a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.awaitingOwner": [
+    {
+      "type": 0,
+      "value": "El propietario debe aprobar este chat para que llegue a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.closed": [
+    {
+      "type": 0,
+      "value": "Este chat no llega a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "quickAsk.cut.connection": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está sin conexión y no pudo responder."
+    }
+  ],
+  "quickAsk.cut.off": [
+    {
+      "type": 0,
+      "value": "Este servidor no puede comunicarse con "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " por ahora."
     }
   ],
   "quickAsk.door.ask": [
@@ -176,6 +280,12 @@ export const catalog: MessageCatalog = {
       "value": "Flujos de trabajo"
     }
   ],
+  "quickAsk.past.label": [
+    {
+      "type": 0,
+      "value": "Lo que pediste antes"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -214,6 +324,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Configurar un agente al que pedir"
+    }
+  ],
+  "quickAsk.rest.now": [
+    {
+      "type": 0,
+      "value": "Ahora no puedes pedir nada a "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "quickAsk.rest.pausedAdmin": [
@@ -284,6 +404,23 @@ export const catalog: MessageCatalog = {
       "value": "Resumir una conversación"
     }
   ],
+  "quickAsk.turn.ahead": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " por delante"
+    }
+  ],
+  "quickAsk.turn.ended": [
+    {
+      "type": 0,
+      "value": "Terminó sin respuesta"
+    }
+  ],
   "quickAsk.turn.label": [
     {
       "type": 0,
@@ -294,16 +431,46 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "quickAsk.turn.silent": [
+    {
+      "type": 0,
+      "value": "Aún no hay respuesta"
+    }
+  ],
   "quickAsk.turn.slow": [
     {
       "type": 0,
       "value": "Sigue respondiendo. Si cierras, la respuesta queda en el chat."
     }
   ],
+  "quickAsk.turn.taken": [
+    {
+      "type": 0,
+      "value": "Recibido"
+    }
+  ],
   "quickAsk.turn.waiting": [
     {
       "type": 0,
       "value": "Respondiendo"
+    }
+  ],
+  "quickAsk.who.asleep": [
+    {
+      "type": 0,
+      "value": "Sin IA conectada"
+    }
+  ],
+  "quickAsk.who.paused": [
+    {
+      "type": 0,
+      "value": "En pausa"
+    }
+  ],
+  "quickAsk.who.unavailable": [
+    {
+      "type": 0,
+      "value": "No disponible por ahora"
     }
   ]
 };

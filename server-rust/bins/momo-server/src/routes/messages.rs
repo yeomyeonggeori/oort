@@ -1839,7 +1839,9 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         // ADR-0155 — same reasoning: an outcome on a non-final slice is a
         // self-contradictory request, not a race with another writer.
         | InteractionRefused::StreamOutcomeNotFinal => StatusCode::BAD_REQUEST,
-        InteractionRefused::ReactionLimit | InteractionRefused::PinLimit => StatusCode::CONFLICT,
+        InteractionRefused::ReactionLimit
+        | InteractionRefused::PinLimit
+        | InteractionRefused::StreamClosed => StatusCode::CONFLICT,
     };
     ApiError::new(status, refused.to_string())
 }
@@ -2068,6 +2070,7 @@ async fn stream_edit(
         outcome,
         provisional: false,
         over_rest: true,
+        refuse_closed: false,
     };
 
     let message_refs_enabled = state.message_refs_enabled;

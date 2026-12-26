@@ -1042,7 +1042,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stopConfirm": [
     {
       "type": 0,
-      "value": "L’arrêter met fin à ce travail ici. Vous pourrez le redemander."
+      "value": "Arrêter ce travail ? Il s’arrête ici. Vous pourrez le redemander."
     }
   ],
   "timeline.requestCard.stopFailed": [

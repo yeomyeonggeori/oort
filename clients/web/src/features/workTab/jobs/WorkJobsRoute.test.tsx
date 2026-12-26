@@ -298,6 +298,18 @@ describe("「작업」 한 화면: 결과 중심 줄 (ADR-0202 D1)", () => {
     expect(row.contains(pr)).toBe(false);
   });
 
+  it("대화에 글로 답한 일은 「채널에 답했어요」이고, 줄 단추 밖의 「답 보기」가 바로 그 글로 간다 (#8126)", async () => {
+    const answered = { ...mineRun, agentReported: null, prUrl: null, resultMessageId: "00000000-0000-7000-8000-0000000000E1" };
+    serve({ mine: [answered], team: [] });
+    render(mount());
+    const row = await screen.findByTestId("work-job-row");
+    expect(within(row).getAllByTestId("work-job-result")[0]!.textContent).toBe("채널에 답했어요");
+    const answer = screen.getByTestId("work-job-answer");
+    expect(answer.textContent).toBe("답 보기 · #agent-lab");
+    expect(answer.getAttribute("href")).toBe(`/c/${answered.homeChannel.id}?msg=00000000-0000-7000-8000-0000000000e1&thread=find`);
+    expect(row.contains(answer)).toBe(false);
+  });
+
   it("「지금 진행 n」은 보이는 줄 가운데 끝나지 않은 것만 센다", async () => {
     serve({ mine: [mineRun, approvalRun], team: [] });
     render(mount());

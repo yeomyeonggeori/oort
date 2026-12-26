@@ -565,6 +565,31 @@ describe("every slot keeps the ledger's rules, not only slot 1", () => {
     ]);
   });
 
+  // #4253: what the tab still held for the person on this account goes with it. The erased line can arrive before the record's own event.
+  it("another tab signing out this tab's account is told once the line is gone; signing out another slot is not told", async () => {
+    const { session } = await twoAccounts();
+    const heard = vi.fn();
+    session.subscribeSignedElsewhere(heard);
+    const without = (slot: number) =>
+      JSON.stringify({ version: 1, lastSlot: 2, rows: ledgerRows().filter((row) => row.slot !== slot) });
+    const both = localStorage.getItem(LEDGER_KEY)!;
+
+    for (const [key, value] of [[LEDGER_KEY, without(1)], [LEGACY_SESSION_KEY, null]] as const) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+    }
+    expect(session.getCurrentSlot()).toBe(2);
+    expect(heard).not.toHaveBeenCalled();
+
+    localStorage.setItem(LEDGER_KEY, both);
+    const gone = without(2);
+    localStorage.setItem(LEDGER_KEY, gone);
+    window.dispatchEvent(new StorageEvent("storage", { key: LEDGER_KEY, newValue: gone }));
+    expect(session.getCurrentSlot()).toBe(1);
+    expect(heard).toHaveBeenCalled();
+  });
+
   it("another tab signing out of every account brings this tab back to slot 1", async () => {
     const { session } = await twoAccounts();
     expect(session.getCurrentSlot()).toBe(2);

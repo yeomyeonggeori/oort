@@ -287,7 +287,7 @@ describe("결정 타임라인 사전의 한국어 값 (#7193)", () => {
       [t(timeline.TIMELINE_LABEL_KEY), "결정 타임라인"],
       [t(timeline.TIMELINE_LEAD_KEY), "채널의 결정이 시간에 따라 어떻게 바뀌었는지 보여 줘요. 카드를 누르면 근거와 이력이 열려요."],
       [t(timeline.CLEANUP_NOTE_KEY), "겹치거나 오래 쓰지 않은 기억은 밤사이 자동으로 정리해요. 정리한 기록은 남고, 멤버는 되돌릴 수 있어요. 이미 되돌렸거나 그 사이 상태가 바뀐 정리는 되돌릴 수 없어요."],
-      [t(timeline.TIMELINE_EMPTY_HEADLINE_KEY), "아직 결정 기억이 없어요."],
+      [t(timeline.TIMELINE_EMPTY_HEADLINE_KEY), "아직 결정 기억이 없어요"],
       [t(timeline.TIMELINE_EMPTY_DETAIL_KEY), "채널에서 결정이 기억으로 남으면 바뀐 순서대로 여기에 쌓여요."],
       [t(timeline.TIMELINE_LOAD_ERROR_KEY), "결정 타임라인을 불러오지 못했어요."],
       [t(timeline.TIMELINE_LINKS_CAPPED_KEY), "결정이 많아서 일부는 바뀐 결정 링크를 그리지 않았어요."],

@@ -2,7 +2,7 @@ import {relativeLabel} from '@momo/core/features/inbox/model';
 import {myWorkGroupOf, type MyWorkGroup} from '@momo/core/features/projects/work';
 import type {WorkItem} from '@momo/core/features/workItems/model';
 import {WORK_STATE_KEY} from '@momo/core/features/workItems/workState';
-import {idKey} from '@momo/core/features/workspace/directory';
+import {idKey, memberFor} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useMemo, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
@@ -11,10 +11,12 @@ import {FeedListRow, FeedSectionHeader, FeedWell, type FeedLeadSpec} from '../de
 import {PULL_FILL, usePullRefresh} from '../design/refresh';
 import {ListRow} from '../design/sheetParts';
 import {useStyles} from '../design/theme';
-import {FEED_ROW, font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
+import {COMETTO_WORK, FEED_ROW, font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
+import {wearsCometto} from '../features/agents/ComettoSpot';
 import {useOnline} from '../features/inbox/useOnline';
 import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
+import {ComettoWorkCard} from '../features/workItems/ComettoWorkCard';
 import {splitMyWork, useMyWork, useMyWorkOnReturn, useProjectList} from '../features/workItems/useWorkItems';
 import {useWorkWords} from '../features/workItems/useWorkWords';
 import {useChannels, useDirectory} from '../features/workspace/queries';
@@ -73,6 +75,9 @@ export default function WorkItemsScreen({active, onOpenItem}: {
   );
   const {refreshControl, scrollProps, notice} = usePullRefresh(refetch, 'work-items-refresh', {active});
 
+  /** 「하고 있음」에서 코메토가 쥔 맨 앞의 업무. 한 화면에 큰 코메토는 하나다(#8097). */
+  const comettoItem = groups.find(({key}) => key === 'doing')?.items.find(item => item.now?.holderMemberId && wearsCometto(memberFor(directory, item.now.holderMemberId)));
+
   const row = (item: WorkItem, group: MyWorkGroup) => {
     const project = item.projectId ? projectOf.get(idKey(item.projectId)) : undefined;
     const channel = item.homeChannelId === null ? undefined : channelOf.get(idKey(item.homeChannelId));
@@ -80,6 +85,10 @@ export default function WorkItemsScreen({active, onOpenItem}: {
     const says = nowWords(item, item.now?.waitsFor, {archived: project?.archived});
     const since = group === 'needsReply' && item.flow?.stepId ? askedAt.get(idKey(item.flow.stepId)) : undefined;
     const time = since === undefined ? undefined : relativeLabel(formatMessage, since, nowMs);
+    const accessibilityLabel = [item.title, source, says, time].filter(Boolean).join(', ');
+    if (group === 'doing' && item === comettoItem) {
+      return <ComettoWorkCard key={item.id} item={item} workspaceId={workspaceId} source={source} says={says} live={active} accessibilityLabel={accessibilityLabel} onPress={() => onOpenItem(item.number)} />;
+    }
     return (
       <FeedListRow
         key={item.id}
@@ -91,7 +100,7 @@ export default function WorkItemsScreen({active, onOpenItem}: {
         unread={group === 'needsReply'}
         chevron
         onPress={() => onOpenItem(item.number)}
-        accessibilityLabel={[item.title, source, says, time].filter(Boolean).join(', ')}
+        accessibilityLabel={accessibilityLabel}
         testID={`work-item-row-${item.number}`}
       />
     );
@@ -128,7 +137,8 @@ export default function WorkItemsScreen({active, onOpenItem}: {
           return (
             <View key={key} testID={`work-items-group-${key}`}>
               <FeedSectionHeader title={name} count={items.length} headerAccessibilityLabel={`${name} ${items.length}`} testID={`work-items-head-${key}`} />
-              <FeedWell>{items.map(item => row(item, key))}</FeedWell>
+              {key === 'doing' && comettoItem !== undefined ? <FeedWell style={items.length > 1 && styles.cometto}>{row(comettoItem, key)}</FeedWell> : null}
+              {items.every(item => item === comettoItem) ? null : <FeedWell>{items.filter(item => item !== comettoItem).map(item => row(item, key))}</FeedWell>}
             </View>
           );
         })}
@@ -184,6 +194,7 @@ const buildStyles = (color: Palette) =>
     largeTitle: {flex: 1, minWidth: 0, fontSize: font.display, lineHeight: line.display, fontWeight: '700', letterSpacing: FEED_ROW.largeTitleTracking, color: color.text},
     banner: {paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
     body: {flex: 1},
+    cometto: {marginBottom: COMETTO_WORK.cardBelow},
     stored: {paddingTop: space.lg},
     // 지금의 말은 어느 묶음에서나 또렷하다. 흐려지는 것은 읽은 알림의 규칙이다.
     says: {fontSize: font.label, lineHeight: line.label, color: color.text},

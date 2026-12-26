@@ -198,7 +198,7 @@ export const catalog: MessageCatalog = {
   "search.palette.noMessages": [
     {
       "type": 0,
-      "value": "該当するメッセージはありません。"
+      "value": "該当するメッセージはありません"
     }
   ],
   "search.palette.viewAll": [

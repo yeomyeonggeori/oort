@@ -148,7 +148,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
     }
 
     const phaseCases: [ServerRunFacts, string][] = [
-      [facts({ phase: "queued", queuePosition: 2 }), "대기 2번째"],
+      [facts({ phase: "queued", queuePosition: 2 }), "앞에 1건"],
       [facts({ phase: "queued" }), "대기 중"],
       [facts({ phase: "claimed", leaseState: "live" }), "가져감"],
       [facts({ phase: "running" }), "작업 중"],
@@ -181,7 +181,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
     });
     expect(
       agentTurnBadgeCopy([signal({ state: "queued", server: facts({ phase: "queued", queuePosition: 3 }) })], koNames, ko)?.text
-    ).toBe("대기 3번째");
+    ).toBe("앞에 2건");
     expect(
       agentTurnBadgeCopy([signal({ state: "queued", server: facts({ phase: "claimed", leaseState: "live" }) })], koNames, ko)?.text
     ).toBe("가져감");
@@ -246,7 +246,7 @@ describe("한국어 바이트째 일치 (#6524 · #7317): 사전 전달(ko-KR) =
         { key: "k", memberId: "a", name: { name: "김인턴" }, state: "queued", server: facts({ phase: "queued", queuePosition: 2 }) },
         ko
       )
-    ).toBe(": 대기 2번째");
+    ).toBe(": 앞에 1건");
     expect(
       activitySuffix(
         { key: "k", memberId: "a", name: { name: "김인턴" }, state: "queued", server: facts({ phase: "queued", queuedAtMs: NOW - 10 * 60_000 }) },

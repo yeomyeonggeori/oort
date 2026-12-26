@@ -129,7 +129,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.empty": [
     {
       "type": 0,
-      "value": "Aucun envoi pour le moment."
+      "value": "Aucun envoi pour le moment"
     }
   ],
   "outboundNotifications.deliveries.failureClientError": [
@@ -833,7 +833,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.noEligibleChannels": [
     {
       "type": 0,
-      "value": "Aucun canal public ou privé éligible."
+      "value": "Aucun canal public ou privé éligible"
     }
   ],
   "outboundNotifications.scope.privateChannelBadge": [

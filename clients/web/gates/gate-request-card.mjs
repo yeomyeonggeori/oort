@@ -3,7 +3,7 @@
 //
 //   짧은 답    수령 때의 시작 보고만 있고 끝난 일에는 장이 서지 않는다.
 //   한 번만    장이 처음 설 때 바닥을 보고 있으면 장 아래 글과 입력창은 0px이고, 부른 글과 그 위만 장 높이만큼 한 번 올라간다.
-//   0px        선 뒤에는 단계 · 물음 · 결정 · 답글 · 멈추기 확인 · 끝 · 끊김에 부른 글 위쪽까지 모든 줄이 한 픽셀도 움직이지 않는다.
+//   0px        선 뒤에는 단계 · 물음 · 결정 · 답글 · 그만하기 확인 · 끝 · 끊김에 부른 글 위쪽까지 모든 줄이 한 픽셀도 움직이지 않는다.
 //   한 자리    장이 화면에 다 보이는 동안 입력창 위 줄은 비고, 장이 나가면 돌아온다. 같은 물음의 단추가 두 자리에 서지 않는다.
 //   읽기 수    장이 1개든 20개든 같은 사건에 나가는 읽기 요청 수가 같다(끝점마다 센다).
 //
@@ -352,13 +352,13 @@ async function measure(browser, origin, engine, width) {
     });
     await fits(page, `${at} 완료`);
 
-    // 4) 멈추기: 묻고, 접고, 다시 묻고, 멈춘다.
+    // 4) 그만하기: 묻고, 접고, 다시 묻고, 멈춘다.
     server.set([run(3, T)]);
     await stateIs(page, "working");
-    await still(page, `${at} 멈추기`, async () => {
+    await still(page, `${at} 그만하기`, async () => {
       await page.getByTestId("agent-work-panel-stop-arm").click();
       await page.getByTestId("agent-work-panel-stop-confirm").waitFor({ state: "attached" });
-      await fits(page, `${at} 멈추기 확인`);
+      await fits(page, `${at} 그만하기 확인`);
       await page.getByTestId("agent-work-panel-stop-keep").click();
       await page.getByTestId("agent-work-panel-stop-arm").click();
       await page.getByTestId("agent-work-panel-stop-commit").click();
@@ -495,7 +495,7 @@ async function shapes(browser, origin, engine) {
         await look("진행 중");
         check((await page.getByTestId("trigger-chip").count()) === 0, `${at}: 장이 선 일을 칩이 한 번 더 말한다`);
         await page.getByTestId("agent-work-panel-stop-arm").click();
-        await look("멈추기 확인");
+        await look("그만하기 확인");
         await page.getByTestId("agent-work-panel-stop-keep").click();
         server.reply(CALL_AT, "보고 있어요.");
         server.set([asking(1, CALL_AT)]);

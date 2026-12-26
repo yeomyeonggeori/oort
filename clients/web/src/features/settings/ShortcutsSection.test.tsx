@@ -239,7 +239,7 @@ describe("설정 › 단축키 (#3281)", () => {
     click(host.querySelector('[data-testid="shortcut-change-open-inbox"]'));
     press({ key: "j", code: "KeyJ", metaKey: true });
     expect(OPEN_INBOX_SHORTCUT.keycaps).toEqual(["⌘⇧A"]);
-    expect(host.querySelector('[data-testid="shortcut-notice"]')?.textContent).toContain("칸 목록 열기");
+    expect(host.querySelector('[data-testid="shortcut-notice"]')?.textContent).toContain("세션 목록 열기");
   });
 
   it("Esc는 입력을 취소하고 낭독한다. 키는 그대로다", () => {

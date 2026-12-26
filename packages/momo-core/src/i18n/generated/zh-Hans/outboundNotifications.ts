@@ -133,7 +133,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.deliveries.empty": [
     {
       "type": 0,
-      "value": "暂无投递记录。"
+      "value": "暂无投递记录"
     }
   ],
   "outboundNotifications.deliveries.failureClientError": [
@@ -833,7 +833,7 @@ export const catalog: MessageCatalog = {
   "outboundNotifications.scope.noEligibleChannels": [
     {
       "type": 0,
-      "value": "没有可选择的公开或私密频道。"
+      "value": "没有可选择的公开或私密频道"
     }
   ],
   "outboundNotifications.scope.privateChannelBadge": [

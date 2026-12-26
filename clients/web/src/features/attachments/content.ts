@@ -94,7 +94,7 @@ function subscribePreviewState(
   };
 }
 
-function readAsDataUrl(blob: Blob): Promise<string> {
+export function readAsDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -233,11 +233,16 @@ export async function downloadAttachment(
           undefined,
           onProgress
         );
+  saveInBrowser(blob, attachment.name);
+}
+
+/** 받은 바이트를 브라우저의 내려받기로 넘긴다. */
+export function saveInBrowser(blob: Blob, name: string): void {
   const href = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");
     anchor.href = href;
-    anchor.download = attachment.name;
+    anchor.download = name;
     anchor.rel = "noopener";
     document.body.append(anchor);
     anchor.click();

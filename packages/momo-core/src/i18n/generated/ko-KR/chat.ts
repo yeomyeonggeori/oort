@@ -1188,12 +1188,6 @@ export const catalog: MessageCatalog = {
       "value": "대화 메뉴"
     }
   ],
-  "chat.hint.composerKeys": [
-    {
-      "type": 0,
-      "value": "Enter로 보내기 · Shift+Enter로 줄바꿈"
-    }
-  ],
   "chat.hint.editorKeys": [
     {
       "type": 0,
@@ -2166,7 +2160,7 @@ export const catalog: MessageCatalog = {
   "chat.shell.empty": [
     {
       "type": 0,
-      "value": "아직 채널이 없어요."
+      "value": "아직 채널이 없어요"
     }
   ],
   "chat.shell.emptyCreate": [

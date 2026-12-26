@@ -70,7 +70,7 @@ function mount(author: string, bubble?: BubbleView, extra: Partial<Message> = {}
   return host;
 }
 
-const view = (over: Partial<BubbleView>): BubbleView => ({ side: "other", shape: "last", joins: ["tl"], showTime: true, showName: false, avatarSize: 28, flush: false, ...over });
+const view = (over: Partial<BubbleView>): BubbleView => ({ side: "other", shape: "last", joins: ["tl"], showTime: true, showName: false, avatarSize: 36, flush: false, ...over });
 const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
 
 describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
@@ -157,7 +157,7 @@ describe("웹 말풍선 ③ 행 (#6966 · 시안 D-3b)", () => {
     expect(bar?.closest(".bubble-shape")).toBeNull();
   });
 
-  it("받은 묶음이 첨부만 있는 글로 끝나면 바탕 없는 덩어리 옆에 사진 28 · 시각이 선다 (#6949 검수 M-2)", () => {
+  it("받은 묶음이 첨부만 있는 글로 끝나면 바탕 없는 덩어리 옆에 사진 36 · 시각이 선다 (#6949 검수 M-2)", () => {
     const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];
     const el = mount(PEER, view({}), { body: "", attachments });
     expect(q(el, "bubble-shape")).toBeNull();
@@ -200,7 +200,7 @@ describe("웹 반응 알약 행 (#6974 · 시안 R-1 · R-4)", () => {
     expect(q(el, "timeline-message")?.hasAttribute("data-bubble-rx")).toBe(false);
   });
 
-  it("글 + 첨부(A-4): 글 말풍선의 보낸 쪽 아래가 맞닿고, 사진 28 · 시각 · 알약은 맨 아래 첨부 덩어리에 한 번만 선다", () => {
+  it("글 + 첨부(A-4): 글 말풍선의 보낸 쪽 아래가 맞닿고, 사진 36 · 시각 · 알약은 맨 아래 첨부 덩어리에 한 번만 선다", () => {
     rowChips = [{ emoji: "👍", count: 2, mine: false, memberIds: [PEER, ME] }];
     const attachments = [{ id: "f1", name: "견적.pdf", mime: "application/pdf", sizeBytes: 9000 }] as Message["attachments"];
     const el = mount(PEER, view({}), { attachments }, false, true);

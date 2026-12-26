@@ -454,6 +454,7 @@ async fn an_agent_cannot_stream_into_a_humans_message() {
                     outcome: None,
                     provisional: false,
                     over_rest: false,
+                    refuse_closed: false,
                 },
                 momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
             )
@@ -871,6 +872,7 @@ async fn an_outcome_on_a_non_final_slice_is_refused() {
                     outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                     provisional: false,
                     over_rest: false,
+                    refuse_closed: false,
                 },
                 momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
             )
@@ -968,6 +970,7 @@ async fn a_slice_at_a_revision_already_spent_changes_nothing() {
                         outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                         provisional: false,
                         over_rest: false,
+                        refuse_closed: false,
                     },
                     momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
                 )

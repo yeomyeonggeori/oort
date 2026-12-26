@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "まだお知らせできるアップデートはありません。"
+      "value": "まだお知らせできるアップデートはありません"
     }
   ],
   "releaseNotes.page.openHint": [

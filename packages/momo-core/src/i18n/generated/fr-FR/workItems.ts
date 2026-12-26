@@ -248,13 +248,13 @@ export const catalog: MessageCatalog = {
   "workItems.empty.mine": [
     {
       "type": 0,
-      "value": "Vous n'avez aucun travail."
+      "value": "Vous n'avez aucun travail"
     }
   ],
   "workItems.empty.team": [
     {
       "type": 0,
-      "value": "Votre équipe n'a aucun travail."
+      "value": "Votre équipe n'a aucun travail"
     }
   ],
   "workItems.error.load": [
@@ -611,7 +611,7 @@ export const catalog: MessageCatalog = {
   "workItems.flow.decisions": [
     {
       "type": 0,
-      "value": "À décider"
+      "value": "À faire"
     }
   ],
   "workItems.flow.editWords": [
@@ -2751,7 +2751,7 @@ export const catalog: MessageCatalog = {
   "workItems.section.relatedRunsEmpty": [
     {
       "type": 0,
-      "value": "Aucune exécution liée."
+      "value": "Aucune exécution liée"
     }
   ],
   "workItems.state.cancelled": [

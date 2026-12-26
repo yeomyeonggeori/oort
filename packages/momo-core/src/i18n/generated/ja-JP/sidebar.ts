@@ -95,19 +95,19 @@ export const catalog: MessageCatalog = {
       "value": "待機中"
     }
   ],
-  "sidebar.now.queuedPosition": [
+  "sidebar.now.queuedAhead": [
     {
       "type": 0,
-      "value": "待機 "
+      "value": "前に"
     },
     {
       "type": 2,
-      "value": "position",
+      "value": "count",
       "style": null
     },
     {
       "type": 0,
-      "value": "番目"
+      "value": "件"
     }
   ],
   "sidebar.now.stale": [

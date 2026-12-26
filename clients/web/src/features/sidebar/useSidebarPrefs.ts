@@ -26,6 +26,7 @@ import {
   type SidebarPrefs,
 } from "@momo/core/features/sidebar/sidebarSections";
 import type { MessageRef } from "@momo/core/i18n/keys";
+import { publishStarredChannels } from "./starredChannels";
 
 // =============================================================================
 // 사이드바 배치의 저장 (ADR-0177 D2 / BT-4 #1932).
@@ -148,6 +149,10 @@ export function useSidebarPrefs(workspaceId: string): SidebarPrefsController {
       : "loading";
   const server = query.data ?? emptySidebarPrefs();
   const prefs = draft ?? server;
+
+  // 대화 머리의 고정 표시도 화면에 선 목록을 그대로 읽는다(`starredChannels.ts`).
+  useEffect(() => publishStarredChannels(prefs.starredChannelIds), [prefs.starredChannelIds]);
+  useEffect(() => () => publishStarredChannels([]), []);
 
   // 타이머와 「보낼 것」을 ref 로 든다: 렌더마다 새로 잡히면 디바운스가 서지 않고,
   // 언마운트 때 남은 것을 흘려보내려면 최신 payload 가 ref 에 있어야 한다.

@@ -37,9 +37,16 @@ const PALETTES_DIR = join(DESIGN_DIR, "themes", "palettes");
 const hexOf = (channels: readonly number[]) =>
   "#" + channels.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("").toUpperCase();
 
-function parseRgbToHex(value: string): string {
-  const nums = (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-  return hexOf(nums);
+/**
+ * 계산된 색을 hex로 읽는다. 옅게 비치는 채움(레일의 고른 칸, #8126)은 `backdrop` 위에 겹쳐 눈에 보이는 색으로 읽는다.
+ * `color-mix`의 계산값은 `color(srgb r g b / a)`라 0~1 단위다.
+ */
+function parseRgbToHex(value: string, backdrop?: string): string {
+  const unit = value.startsWith("color(") ? 255 : 1;
+  const [r = 0, g = 0, b = 0, alpha = 1] = (value.match(/[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+  if (alpha < 1 && backdrop === undefined) throw new Error(`비치는 색은 뒤 바탕이 있어야 읽는다: ${value}`);
+  const under = backdrop === undefined ? [0, 0, 0] : [1, 3, 5].map((at) => parseInt(backdrop.slice(at, at + 2), 16));
+  return hexOf([r, g, b].map((channel, i) => channel * unit * alpha + under[i]! * (1 - alpha)));
 }
 
 /** `prominent.css` 또는 `thread-layout.css`를 비운 채 `tokens.css`를 컴파일해 PR 전 기준선을 만든다. */
@@ -124,7 +131,7 @@ function prominentHtml(css: string, c: ProminentThemeCase, prominent: boolean): 
         <span data-row-icon="">#</span>
         <span>잡담</span>
       </a>
-      <a id="rail-item" href="#chat" class="rail-item band-surface rail-item-selected focus-visible:focus-ring">대화</a>
+      <a id="rail-item" href="#chat" class="rail-item rail-item-selected focus-visible:focus-ring">대화</a>
     </aside>
     <nav class="settings-nav">
       <button id="nav-row" type="button" class="sidebar-row sidebar-row-selected text-ink focus-visible:focus-ring">모양</button>
@@ -339,17 +346,16 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
       expect(offsetPx, `${label} outlineOffset`).toBeLessThan(0);
 
       const ringHex = parseRgbToHex(sample.outlineColor);
-      const fillHex = parseRgbToHex(sample.bg);
-      expect(
-        contrast(ringHex, fillHex),
-        `${label} ring(${ringHex}) vs fill(${fillHex}) >= 3`
-      ).toBeGreaterThanOrEqual(3);
-
       // 두 겹 인셋 고리(offset -4px, 두께 2px → 바깥 2px 채움 테두리)는 바깥 채움 띠가 뒤 바탕과 닿고,
       // 가장자리 고리(offset -2px)는 고리 자체가 뒤 바탕과 닿는다. 어느 쪽이든 3:1 이상이어야 한다.
       const outerRimPx = -offsetPx - widthPx;
-      const outerEdgeHex = outerRimPx >= 2 ? fillHex : ringHex;
       for (const backdrop of backdrops) {
+        const fillHex = parseRgbToHex(sample.bg, backdrop);
+        expect(
+          contrast(ringHex, fillHex),
+          `${label} ring(${ringHex}) vs fill(${fillHex}) >= 3`
+        ).toBeGreaterThanOrEqual(3);
+        const outerEdgeHex = outerRimPx >= 2 ? fillHex : ringHex;
         expect(
           contrast(outerEdgeHex, backdrop),
           `${label} outer(${outerEdgeHex}, rim=${outerRimPx}px) vs backdrop(${backdrop}) >= 3`
@@ -447,12 +453,12 @@ describe.skipIf(ENGINES.length === 0)("선택한 항목 강조 · 스레드 배�
               ["settings-nav", measured.nav, offActual.nav],
             ] as const) {
               const onBg = parseRgbToHex(onStyle.bg);
-              const offBg = parseRgbToHex(offStyle.bg);
-              expect(
-                contrast(onBg, offBg),
-                `${engine} ${c.name} ${surface} on(${onBg}) vs off(${offBg}) >= 3`
-              ).toBeGreaterThanOrEqual(3);
               for (const backdrop of c.backdrops) {
+                const offBg = parseRgbToHex(offStyle.bg, backdrop);
+                expect(
+                  contrast(onBg, offBg),
+                  `${engine} ${c.name} ${surface} on(${onBg}) vs off(${offBg}) >= 3`
+                ).toBeGreaterThanOrEqual(3);
                 expect(
                   contrast(onBg, backdrop),
                   `${engine} ${c.name} ${surface} on(${onBg}) vs backdrop(${backdrop}) >= 3`

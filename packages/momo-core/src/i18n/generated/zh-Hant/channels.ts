@@ -171,7 +171,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.emptyHeadline": [
     {
       "type": 0,
-      "value": "還沒有你尚未加入的公開頻道。"
+      "value": "還沒有你尚未加入的公開頻道"
     }
   ],
   "channels.browse.groupJoined": [
@@ -360,7 +360,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "」的公開頻道。"
+      "value": "」的公開頻道"
     }
   ],
   "channels.browse.noMatchJoinable": [

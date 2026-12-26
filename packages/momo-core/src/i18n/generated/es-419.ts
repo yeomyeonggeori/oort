@@ -30,6 +30,7 @@ import { catalog as memoryCatalog } from "./es-419/memory";
 import { catalog as memoryGrantsCatalog } from "./es-419/memoryGrants";
 import { catalog as memoryGrantsAdminCatalog } from "./es-419/memoryGrantsAdmin";
 import { catalog as mobileCatalog } from "./es-419/mobile";
+import { catalog as moderationCatalog } from "./es-419/moderation";
 import { catalog as myToolsCatalog } from "./es-419/myTools";
 import { catalog as notificationsCatalog } from "./es-419/notifications";
 import { catalog as onboardingCatalog } from "./es-419/onboarding";
@@ -48,6 +49,7 @@ import { catalog as settingsCatalog } from "./es-419/settings";
 import { catalog as sidebarCatalog } from "./es-419/sidebar";
 import { catalog as teamAiCatalog } from "./es-419/teamAi";
 import { catalog as timelineCatalog } from "./es-419/timeline";
+import { catalog as workCatalog } from "./es-419/work";
 import { catalog as workItemsCatalog } from "./es-419/workItems";
 import { catalog as workspaceCatalog } from "./es-419/workspace";
 
@@ -82,6 +84,7 @@ export const catalog: MessageCatalog = {
   ...memoryGrantsCatalog,
   ...memoryGrantsAdminCatalog,
   ...mobileCatalog,
+  ...moderationCatalog,
   ...myToolsCatalog,
   ...notificationsCatalog,
   ...onboardingCatalog,
@@ -100,6 +103,7 @@ export const catalog: MessageCatalog = {
   ...sidebarCatalog,
   ...teamAiCatalog,
   ...timelineCatalog,
+  ...workCatalog,
   ...workItemsCatalog,
   ...workspaceCatalog,
 };

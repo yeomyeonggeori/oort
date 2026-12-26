@@ -24,6 +24,7 @@ import {font, line, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from
 import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack} from '../../nav/EdgeSwipeBack';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 import {appNote} from './appVoice';
 
 // =============================================================================
@@ -105,6 +106,7 @@ export function PinListPanel({
   onRetry: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
+  const verdictOf = useHiddenVerdict();
   const styles = useStyles(buildStyles);
   const entries = useMemo(() => pinList(pins), [pins]);
   const headerRef = pinListHeaderLabel(entries.length, status);
@@ -176,12 +178,17 @@ export function PinListPanel({
             ) : null
           }
           renderItem={({item}) => {
-            const name = memberNameParts(
-              directory,
-              item.authorMemberId,
-              formatMessage(missingMemberLabelKey(directory)),
-            ).name;
+            // 가린 글은 언제 고정됐는지만 남는다(ADR-0241 D5). 누르면 그 글의 자리로 가고, 거기서 펼친다.
+            const hidden = verdictOf(item.messageId) !== null;
+            const name = hidden
+              ? formatMessage('moderation.hidden.text')
+              : memberNameParts(
+                  directory,
+                  item.authorMemberId,
+                  formatMessage(missingMemberLabelKey(directory)),
+                ).name;
             const excerpt = excerptLine(formatMessage, item.body);
+            const stamp = pinStampLabel(formatMessage, item.pinnedAtMs);
             return (
               <Pressable
                 accessibilityRole="button"
@@ -193,17 +200,16 @@ export function PinListPanel({
                 //
                 // 도장은 **절대 날짜로** 읽힌다: 눈은 「오늘」로 충분하지만 귀에
                 // 「오늘」만 남기는 것은 정보를 빼는 것이다(`pinStampLabel`).
-                accessibilityLabel={formatMessage('chat.pin.openOriginal', {name,
-                  stamp:pinStampLabel(
-                  formatMessage,
-                  item.pinnedAtMs,
-                ),
-                  excerpt:excerpt.ours ? formatMessage(PIN_EMPTY_BODY_KEY) : excerpt.text})}
+                accessibilityLabel={
+                  hidden
+                    ? `${name}, ${stamp}`
+                    : formatMessage('chat.pin.openOriginal', {name, stamp, excerpt: excerpt.ours ? formatMessage(PIN_EMPTY_BODY_KEY) : excerpt.text})
+                }
                 onPress={() => openEntry(item)}
                 style={({pressed}) => [styles.card, pressed && styles.pressed]}
                 testID="pin-list-item">
                 <View style={styles.cardHead}>
-                  <Text style={styles.author} numberOfLines={1}>
+                  <Text style={[styles.author, hidden && styles.ourWords]} numberOfLines={1}>
                     {name}
                   </Text>
                   {/* **고정된 때**이지 쓰인 때가 아니다 (#1146 N1): 이 열이 목록의
@@ -223,11 +229,13 @@ export function PinListPanel({
                     )}
                   </Text>
                 </View>
-                <Text
-                  style={[styles.body, excerpt.ours && styles.ourWords]}
-                  numberOfLines={2}>
-                  {excerpt.text}
-                </Text>
+                {hidden ? null : (
+                  <Text
+                    style={[styles.body, excerpt.ours && styles.ourWords]}
+                    numberOfLines={2}>
+                    {excerpt.text}
+                  </Text>
+                )}
               </Pressable>
             );
           }}

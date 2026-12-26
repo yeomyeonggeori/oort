@@ -209,7 +209,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.empty": [
     {
       "type": 0,
-      "value": "Todavía no hay agentes para administrar."
+      "value": "Todavía no hay agentes para administrar"
     }
   ],
   "memoryGrants.screen.emptyDetail": [

@@ -32,6 +32,474 @@ export const catalog: MessageCatalog = {
       "value": "Buscar sesiones"
     }
   ],
+  "desktop.terminal.agentSession": [
+    {
+      "type": 0,
+      "value": "Sesión de agente"
+    }
+  ],
+  "desktop.terminal.askBody": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "» se detiene y esta pantalla se borra."
+    }
+  ],
+  "desktop.terminal.askSavedBody": [
+    {
+      "type": 0,
+      "value": "La pantalla de antes de reabrir la app sigue guardada en este dispositivo. Al terminarla, también se borra."
+    }
+  ],
+  "desktop.terminal.askSavedTitle": [
+    {
+      "type": 0,
+      "value": "¿Terminar esta sesión?"
+    }
+  ],
+  "desktop.terminal.askTitle": [
+    {
+      "type": 0,
+      "value": "¿Terminar la sesión en ejecución?"
+    }
+  ],
+  "desktop.terminal.beside": [
+    {
+      "type": 0,
+      "value": "Ver al lado"
+    }
+  ],
+  "desktop.terminal.besideNamed": [
+    {
+      "type": 0,
+      "value": "Ver "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " al lado"
+    }
+  ],
+  "desktop.terminal.closeNamed": [
+    {
+      "type": 0,
+      "value": "Cerrar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.closeTab": [
+    {
+      "type": 0,
+      "value": "Cerrar pestaña"
+    }
+  ],
+  "desktop.terminal.end": [
+    {
+      "type": 0,
+      "value": "Terminar"
+    }
+  ],
+  "desktop.terminal.ended": [
+    {
+      "type": 0,
+      "value": "El proceso terminó."
+    }
+  ],
+  "desktop.terminal.endNamed": [
+    {
+      "type": 0,
+      "value": "Terminar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.endSession": [
+    {
+      "type": 0,
+      "value": "Terminar sesión"
+    }
+  ],
+  "desktop.terminal.grow": [
+    {
+      "type": 0,
+      "value": "Ampliar"
+    }
+  ],
+  "desktop.terminal.hide": [
+    {
+      "type": 0,
+      "value": "Ocultar"
+    }
+  ],
+  "desktop.terminal.moveBottom": [
+    {
+      "type": 0,
+      "value": "Mover abajo"
+    }
+  ],
+  "desktop.terminal.moveRight": [
+    {
+      "type": 0,
+      "value": "Mover a la derecha"
+    }
+  ],
+  "desktop.terminal.moving": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " más"
+    }
+  ],
+  "desktop.terminal.newSession": [
+    {
+      "type": 0,
+      "value": "Nueva sesión"
+    }
+  ],
+  "desktop.terminal.newShell": [
+    {
+      "type": 0,
+      "value": "Iniciar un shell nuevo"
+    }
+  ],
+  "desktop.terminal.noWaiting": [
+    {
+      "type": 0,
+      "value": "Ninguna sesión requiere respuesta."
+    }
+  ],
+  "desktop.terminal.open": [
+    {
+      "type": 0,
+      "value": "Abrir la terminal"
+    }
+  ],
+  "desktop.terminal.openFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir la terminal."
+    }
+  ],
+  "desktop.terminal.paneHint": [
+    {
+      "type": 0,
+      "value": "Lo que escribes va a esta terminal. ⌃` la oculta, ⌘] pasa al panel siguiente."
+    }
+  ],
+  "desktop.terminal.paneLabel": [
+    {
+      "type": 0,
+      "value": "Terminal de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.pill": [
+    {
+      "type": 0,
+      "value": "Mi terminal"
+    }
+  ],
+  "desktop.terminal.pillRunning": [
+    {
+      "type": 0,
+      "value": "En ejecución: "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "desktop.terminal.reopen": [
+    {
+      "type": 0,
+      "value": "Abrir de nuevo"
+    }
+  ],
+  "desktop.terminal.reported": [
+    {
+      "type": 0,
+      "value": "Estado informado por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "desktop.terminal.resizeHeight": [
+    {
+      "type": 0,
+      "value": "Ajustar la altura de la terminal"
+    }
+  ],
+  "desktop.terminal.resizePanes": [
+    {
+      "type": 0,
+      "value": "Ajustar los paneles divididos"
+    }
+  ],
+  "desktop.terminal.resizeWidth": [
+    {
+      "type": 0,
+      "value": "Ajustar el ancho de la terminal"
+    }
+  ],
+  "desktop.terminal.restartNamed": [
+    {
+      "type": 0,
+      "value": "Reiniciar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "desktop.terminal.sessionLimit": [
+    {
+      "type": 0,
+      "value": "Puedes abrir hasta "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " sesiones. Termina una e inténtalo de nuevo."
+    }
+  ],
+  "desktop.terminal.sessionList": [
+    {
+      "type": 0,
+      "value": "Lista de sesiones"
+    }
+  ],
+  "desktop.terminal.sessions": [
+    {
+      "type": 0,
+      "value": "Sesiones"
+    }
+  ],
+  "desktop.terminal.settings": [
+    {
+      "type": 0,
+      "value": "Configuración de la terminal"
+    }
+  ],
+  "desktop.terminal.shell": [
+    {
+      "type": 0,
+      "value": "Shell"
+    }
+  ],
+  "desktop.terminal.shrink": [
+    {
+      "type": 0,
+      "value": "Restaurar"
+    }
+  ],
+  "desktop.terminal.splitColumn": [
+    {
+      "type": 0,
+      "value": "Dividir en filas"
+    }
+  ],
+  "desktop.terminal.splitLimit": [
+    {
+      "type": 0,
+      "value": "Puedes dividir hasta en tres. Quita uno y vuelve a dividir."
+    }
+  ],
+  "desktop.terminal.splitRow": [
+    {
+      "type": 0,
+      "value": "Dividir en columnas"
+    }
+  ],
+  "desktop.terminal.startAt": [
+    {
+      "type": 0,
+      "value": "Iniciar en"
+    }
+  ],
+  "desktop.terminal.startDefaultLogin": [
+    {
+      "type": 0,
+      "value": "Inicio de sesión predeterminado de esta Mac"
+    }
+  ],
+  "desktop.terminal.startGone": [
+    {
+      "type": 0,
+      "value": "No se encontró la carpeta elegida; se iniciará en la carpeta de inicio."
+    }
+  ],
+  "desktop.terminal.startHome": [
+    {
+      "type": 0,
+      "value": "Carpeta de inicio"
+    }
+  ],
+  "desktop.terminal.startPick": [
+    {
+      "type": 0,
+      "value": "Elegir carpeta…"
+    }
+  ],
+  "desktop.terminal.startWorktree": [
+    {
+      "type": 0,
+      "value": "Aislar en un worktree nuevo"
+    }
+  ],
+  "desktop.terminal.startWorktreeEmpty": [
+    {
+      "type": 0,
+      "value": "Necesita al menos un commit"
+    }
+  ],
+  "desktop.terminal.startWorktreeHome": [
+    {
+      "type": 0,
+      "value": "No disponible en la carpeta de inicio"
+    }
+  ],
+  "desktop.terminal.startWorktreeOff": [
+    {
+      "type": 0,
+      "value": "Elige un repositorio git para activarlo"
+    }
+  ],
+  "desktop.terminal.stateDone": [
+    {
+      "type": 0,
+      "value": "Terminada"
+    }
+  ],
+  "desktop.terminal.stateFailed": [
+    {
+      "type": 0,
+      "value": "Con error"
+    }
+  ],
+  "desktop.terminal.stateIdle": [
+    {
+      "type": 0,
+      "value": "Inactiva"
+    }
+  ],
+  "desktop.terminal.stateReview": [
+    {
+      "type": 0,
+      "value": "Pendiente de revisión"
+    }
+  ],
+  "desktop.terminal.stateRunning": [
+    {
+      "type": 0,
+      "value": "En ejecución"
+    }
+  ],
+  "desktop.terminal.stateStopped": [
+    {
+      "type": 0,
+      "value": "Detenida"
+    }
+  ],
+  "desktop.terminal.stateWaiting": [
+    {
+      "type": 0,
+      "value": "Requiere respuesta"
+    }
+  ],
+  "desktop.terminal.storageFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar en este dispositivo. Funciona por ahora, pero al reabrir la app vuelve al diseño inicial."
+    }
+  ],
+  "desktop.terminal.takeOut": [
+    {
+      "type": 0,
+      "value": "Quitar de la división"
+    }
+  ],
+  "desktop.terminal.title": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "desktop.terminal.tooSmall": [
+    {
+      "type": 0,
+      "value": "No hay espacio para dividir. Amplía la terminal o quita un panel dividido."
+    }
+  ],
+  "desktop.terminal.viewFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la vista de la terminal. Vuelve a abrir la app."
+    }
+  ],
+  "desktop.terminal.waitsAnswer": [
+    {
+      "type": 0,
+      "value": "Espera una respuesta"
+    }
+  ],
+  "desktop.terminal.waitsInput": [
+    {
+      "type": 0,
+      "value": "Espera una entrada"
+    }
+  ],
+  "desktop.terminal.waitsPermission": [
+    {
+      "type": 0,
+      "value": "Espera permiso para ejecutar"
+    }
+  ],
   "desktop.terminalDock.close": [
     {
       "type": 0,

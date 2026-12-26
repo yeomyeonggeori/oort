@@ -1029,7 +1029,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stopConfirm": [
     {
       "type": 0,
-      "value": "停止すると、この作業はここで終わります。同じ作業はもう一度頼めます。"
+      "value": "この作業を停止しますか？作業はここで終わります。同じ作業はもう一度頼めます。"
     }
   ],
   "timeline.requestCard.stopFailed": [

@@ -97,7 +97,7 @@ export const catalog: MessageCatalog = {
   "aiHub.agents.sectionEmpty": [
     {
       "type": 0,
-      "value": "Aucun agent dans cette catégorie pour le moment."
+      "value": "Aucun agent dans cette catégorie pour le moment"
     }
   ],
   "aiHub.agents.sectionExternal": [
@@ -775,7 +775,7 @@ export const catalog: MessageCatalog = {
   "aiHub.hero.noAgents": [
     {
       "type": 0,
-      "value": "Aucun agent actif pour le moment."
+      "value": "Aucun agent actif pour le moment"
     }
   ],
   "aiHub.hero.openDm": [

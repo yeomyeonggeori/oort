@@ -541,19 +541,31 @@ export const catalog: MessageCatalog = {
   "auth.deviceLink.qrInstruction": [
     {
       "type": 0,
-      "value": "Macアプリで「設定 › デバイス › スマホ連携」を開いてQRを作成し、枠内に合わせてください。"
+      "value": "招待のQRコードか、Macアプリの「設定 › デバイス › スマホ連携」で作成したQRコードを枠内に合わせてください。"
     }
   ],
   "auth.deviceLink.qrLabel": [
     {
       "type": 0,
-      "value": "MacアプリのQRをスキャンします"
+      "value": "QRコードをスキャン"
+    }
+  ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "招待リンクが途中で切れています。届いたアドレスを最後までコピーして貼り付けてください。"
     }
   ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (任意)"
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "この招待は今は使えません。"
     }
   ],
   "auth.personalCall.classificationPending": [

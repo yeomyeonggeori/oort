@@ -18,6 +18,20 @@ export const catalog: MessageCatalog = {
       "value": "変更できませんでした。もう一度選んでください。"
     }
   ],
+  "quickAsk.agent.saveFailed": [
+    {
+      "type": 0,
+      "value": "選択を保存できませんでした。今回は "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に頼みます。"
+    }
+  ],
   "quickAsk.ask.row": [
     {
       "type": 1,
@@ -26,6 +40,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " に頼む"
+    }
+  ],
+  "quickAsk.bar.answer": [
+    {
+      "type": 0,
+      "value": "新しい返信"
+    }
+  ],
+  "quickAsk.bar.doing": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "doing"
     }
   ],
   "quickAsk.box.followUp": [
@@ -54,6 +88,76 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " との会話を開く"
+    }
+  ],
+  "quickAsk.cut.awaitingNamedOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんがこの会話を承認すると "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に届きます。"
+    }
+  ],
+  "quickAsk.cut.awaitingOwner": [
+    {
+      "type": 0,
+      "value": "所有者がこの会話を承認すると "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に届きます。"
+    }
+  ],
+  "quickAsk.cut.closed": [
+    {
+      "type": 0,
+      "value": "この会話は "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に届きません。"
+    }
+  ],
+  "quickAsk.cut.connection": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " の接続が切れているため、返信できませんでした。"
+    }
+  ],
+  "quickAsk.cut.off": [
+    {
+      "type": 0,
+      "value": "このサーバーでは今 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に届けられません。"
     }
   ],
   "quickAsk.door.ask": [
@@ -176,6 +280,12 @@ export const catalog: MessageCatalog = {
       "value": "ワークストリーム"
     }
   ],
+  "quickAsk.past.label": [
+    {
+      "type": 0,
+      "value": "前に頼んだこと"
+    }
+  ],
   "quickAsk.rest.asleepAdmin": [
     {
       "type": 0,
@@ -222,6 +332,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "頼めるエージェントを決める"
+    }
+  ],
+  "quickAsk.rest.now": [
+    {
+      "type": 0,
+      "value": "今は "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に頼めません"
     }
   ],
   "quickAsk.rest.pausedAdmin": [
@@ -292,6 +416,27 @@ export const catalog: MessageCatalog = {
       "value": "会話を要約する"
     }
   ],
+  "quickAsk.turn.ahead": [
+    {
+      "type": 0,
+      "value": "前に"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "quickAsk.turn.ended": [
+    {
+      "type": 0,
+      "value": "返信なしで終わりました"
+    }
+  ],
   "quickAsk.turn.label": [
     {
       "type": 1,
@@ -302,16 +447,46 @@ export const catalog: MessageCatalog = {
       "value": " に頼んだこと"
     }
   ],
+  "quickAsk.turn.silent": [
+    {
+      "type": 0,
+      "value": "まだ返信がありません"
+    }
+  ],
   "quickAsk.turn.slow": [
     {
       "type": 0,
       "value": "まだ返信中です。閉じても返信は会話に残ります。"
     }
   ],
+  "quickAsk.turn.taken": [
+    {
+      "type": 0,
+      "value": "受け取りました"
+    }
+  ],
   "quickAsk.turn.waiting": [
     {
       "type": 0,
       "value": "返信中"
+    }
+  ],
+  "quickAsk.who.asleep": [
+    {
+      "type": 0,
+      "value": "使えるAIがありません"
+    }
+  ],
+  "quickAsk.who.paused": [
+    {
+      "type": 0,
+      "value": "一時停止中"
+    }
+  ],
+  "quickAsk.who.unavailable": [
+    {
+      "type": 0,
+      "value": "今は使えません"
     }
   ]
 };

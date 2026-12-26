@@ -5,8 +5,8 @@ import { ApiError, type HumanSignatureRequest } from "@momo/core/lib/api";
 import { installCoreHost, resetCoreHost } from "@momo/core/runtime/host";
 import {
   permissionFailure as permissionFailureModel,
-  permissionSentLine,
-  rejectWithInstructionLine,
+  permissionSentKey,
+  rejectWithInstructionLine as rejectWithInstructionLineModel,
 } from "@momo/core/features/workbench/agentPane";
 import { failureMessageText } from "@momo/core/features/auth/failureMessage";
 import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
@@ -36,6 +36,10 @@ const { formatMessage } = createLocaleService({
 const NOT_DELIVERED = formatMessage(NOT_DELIVERED_KEY);
 const SCOPE_UNSUPPORTED_LINE = formatMessage(SCOPE_UNSUPPORTED_KEY);
 const permissionFailure = (error: unknown) => permissionFailureModel(error, formatMessage);
+const rejectWithInstructionLine = (delivered: boolean, reason?: string) => {
+  const line = rejectWithInstructionLineModel(delivered, reason);
+  return formatMessage(line.key, line.values as never);
+};
 
 // #3028 R2-E8. The envelopes the apps send, held against the server's goldens
 // (`docs/api/work-instruction.golden.json`, `work-permission-decision.golden.json`,
@@ -384,8 +388,8 @@ describe("signed allow (golden work-permission-decision `session_scope_signed`)"
   });
 
   it("the sent line says which scope went", () => {
-    expect(permissionSentLine("allow_once", "session")).toContain("이 세션 동안");
-    expect(permissionSentLine("allow_once")).toContain("이번 한 번");
+    expect(formatMessage(permissionSentKey("allow_once", "session"))).toContain("이 세션 동안");
+    expect(formatMessage(permissionSentKey("allow_once"))).toContain("이번 한 번");
   });
 });
 

@@ -351,7 +351,7 @@ export const catalog: MessageCatalog = {
   "inbox.detail.noMessages": [
     {
       "type": 0,
-      "value": "There are no messages to show."
+      "value": "There are no messages to show"
     }
   ],
   "inbox.detailEmpty.composed": [
@@ -381,7 +381,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.dmHeadline": [
     {
       "type": 0,
-      "value": "There are no DMs yet."
+      "value": "There are no DMs yet"
     }
   ],
   "inbox.empty.localWaitingDetail": [
@@ -393,7 +393,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.localWaitingHeadline": [
     {
       "type": 0,
-      "value": "There are no agent approval requests."
+      "value": "There are no agent approval requests"
     }
   ],
   "inbox.empty.mentionComposedDetail": [
@@ -447,7 +447,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.replyHeadline": [
     {
       "type": 0,
-      "value": "There are no replies to your posts."
+      "value": "There are no replies to your posts"
     }
   ],
   "inbox.empty.taskHeadline": [
@@ -465,7 +465,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.threadComposedHeadline": [
     {
       "type": 0,
-      "value": "None of your posts has a new reply."
+      "value": "None of your posts has a new reply"
     }
   ],
   "inbox.empty.threadServerDetail": [
@@ -477,7 +477,7 @@ export const catalog: MessageCatalog = {
   "inbox.empty.threadServerHeadline": [
     {
       "type": 0,
-      "value": "There are no threads with new replies."
+      "value": "There are no threads with new replies"
     }
   ],
   "inbox.empty.unreadComposedDetail": [
@@ -675,7 +675,7 @@ export const catalog: MessageCatalog = {
   "inbox.filter.needsAction": [
     {
       "type": 0,
-      "value": "Needs decision"
+      "value": "To do"
     }
   ],
   "inbox.filter.tabsLabel": [
@@ -1439,7 +1439,7 @@ export const catalog: MessageCatalog = {
   "inbox.section.activeTodo": [
     {
       "type": 0,
-      "value": "To do now"
+      "value": "To do"
     }
   ],
   "inbox.section.doneTodo": [

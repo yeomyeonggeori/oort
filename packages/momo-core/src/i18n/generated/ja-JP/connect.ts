@@ -2,6 +2,28 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "connect.phoneJoin.inviteOver": [
+    {
+      "type": 0,
+      "value": "この招待は今は使えません。\n"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "connect.phoneScan.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "この招待QRコードは不完全です。"
+    }
+  ],
+  "connect.phoneScan.unknown": [
+    {
+      "type": 0,
+      "value": "このQRコードは、oortの招待でもデバイス連携でもありません。"
+    }
+  ],
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,

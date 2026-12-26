@@ -157,7 +157,7 @@ function PinPicker({ agent, offline }: { agent: RosterMember; offline: boolean }
                 disabled={option.disabled}
                 aria-describedby={option.hint ? hintId : undefined}
                 onChange={() => setPicked(option.choice)}
-                className="ai-connect-radio mt-1 focus-visible:focus-ring"
+                className="ai-connect-radio focus-visible:focus-ring"
               />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="break-keep text-body text-ink [overflow-wrap:anywhere]">{option.label}</span>

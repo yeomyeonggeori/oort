@@ -299,7 +299,7 @@ export const catalog: MessageCatalog = {
   "inbox.section.activeTodo": [
     {
       "type": 0,
-      "value": "À faire maintenant"
+      "value": "À faire"
     }
   ],
   "inbox.section.doneTodo": [

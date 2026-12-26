@@ -16,6 +16,29 @@ export const MediaCapContext = createContext<{one: number; many: number} | null>
 /** 이 줄이 스레드 화면 맨 위의 원글인가 (#8126). 얼굴과 이름은 줄 밖(`ThreadLead`)에 서고 글이 크게, 칸 전체를 쓴다. */
 export const ThreadLeadContext = createContext(false);
 
+/**
+ * 이 줄이 흐린 바탕 위에 뜬 층에 서는가 (#8126 「시키기」). 남의 말풍선이 대화 바닥의 옅은 면이 아니라 홈의 카드와 같은 떠 보이는 면(`homeLook`)이고
+ * 얕은 그림자를 진다. 층이 준다.
+ */
+export const RaisedBubbleContext = createContext(false);
+
+export type DecisionDirection = 'approve' | 'reject';
+
+/**
+ * 결정이 서버에 나가 있는 동안을 카드 밖에서 아는 길 (#8126 「시키기」). 실시간 소식이 결정의 답보다 먼저 와서 카드가 「끝」이 되면 결정 단추는 사라지는데, 한
+ * 번만 보이는 값은 그 뒤에 오는 답에 실려 있다. 그 사이 층이 닫혀도 값을 잃지 않게 층이 이것을 듣는다. 주지 않으면(대화 · 인박스) 아무것도 바뀌지 않는다.
+ */
+export interface DecisionFlight {
+  /** 나가 있는 결정: 승인 id → 방향. */
+  readonly ids: ReadonlyMap<string, DecisionDirection>;
+  /** 결정이 나갔다(방향) · 끝났다(`null`). 카드가 화면에서 사라진 뒤에도 부른다. */
+  readonly tell: (approvalId: string, direction: DecisionDirection | null) => void;
+}
+export const DecisionFlightContext = createContext<DecisionFlight | null>(null);
+
+/** 카드가 선 뒤 승인 원장을 아직 다시 읽지 못했다 (#8126). 그동안은 누가 정하는지를 말하지 않는다. */
+export const ApprovalsCheckingContext = createContext(false);
+
 /** 원글의 반응 칩 줄 끝에 서는 「반응 더하기」 (#8126). 칩이 없으면 줄이 없으므로 `ThreadLead` 가 글 아래에 직접 세운다. */
 export const LeadReactContext = createContext<ReactNode>(null);
 

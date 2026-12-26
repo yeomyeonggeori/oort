@@ -13,7 +13,7 @@ import { ConnectionProvider } from "./connectionModel";
  * (그 가름은 `showsConnectionBanner`, 코어 `screenState.test.ts`가 카드와 서로의 여집합임을 잰다), 서면
  * 카드와 **같은 판정**(`presentConnection`)을 그린다. 여기서는 띠 자체가 그리는 것을 잰다.
  *
- * 로더는 오르트 로더(#3961)이고 규칙은 한 줄이다: 지금 실제로 다시 붙이는 동안만 돈다.
+ * 로더는 좌우로 구르는 한 색 코메토(#8097)이고 규칙은 한 줄이다: 지금 실제로 다시 붙이는 동안만 돈다.
  *   연결 중 · 실시간만 끊김 · 서버에 닿지 못함   도는 중(자동으로 다시 시도한다)
  *   기기 오프라인                                  멈춘다(진행 중인 것이 없고 단추도 없다)
  *   방금 돌아옴                                    확인 표시(로더가 아니다)
@@ -66,7 +66,7 @@ function render(connStatus: RealtimeStatus) {
 
 const banner = () => document.querySelector<HTMLElement>('[data-testid="connection-banner"]');
 const region = () => banner()?.parentElement ?? null;
-const loader = () => document.querySelector<HTMLElement>("[data-oort-loader]");
+const loader = () => document.querySelector<HTMLElement>("[data-cometto-mini]");
 const action = () => [...document.querySelectorAll("button")].find((b) => b.closest('[data-testid="connection-banner"]'));
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const setOnLine = (online: boolean) =>
@@ -136,7 +136,8 @@ describe("로더가 곧 신호다 (신호 하나)", () => {
     const icon = loader()!.closest('[aria-hidden="true"]');
     expect(icon).not.toBeNull();
     expect(banner()!.contains(icon)).toBe(true);
-    expect(loader()!.dataset.oortLoader).toBe("mark");
+    // 단추 안의 「하는 중」(`spinner-busy`)이 아니라 한 색 코메토다.
+    expect(banner()!.querySelector(".spinner-busy")).toBeNull();
   });
 
   it("기기 오프라인은 같은 마크가 멈춰 선다(단추도 없다)", () => {

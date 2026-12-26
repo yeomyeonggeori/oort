@@ -146,25 +146,32 @@ describe("oort://join deep link", () => {
 });
 
 describe("browser deep-link fallback", () => {
-  it("reads server and code off the page query", () => {
+  // ADR-0243 D1: the page's own host is the server. A `server` that came along on
+  // the address (or inside a wrapped link) would send the code somewhere the
+  // address bar does not say.
+  it("reads the code off the page query and not the server that came along", () => {
     expect(
       parseJoinFromPageUrl(
-        "https://momo.example.com/?server=https%3A%2F%2Fapi.example.com&code=abc"
+        "https://momo.example.com/join?server=https%3A%2F%2Fapi.example.com&code=abc"
       )
-    ).toEqual({ serverUrl: "https://api.example.com", inviteCode: "abc" });
+    ).toEqual({ serverUrl: "", inviteCode: "abc" });
   });
 
-  it("unwraps a whole oort:// link passed as ?join=", () => {
+  it("takes only the code out of a whole oort:// link passed as ?join=", () => {
     expect(
       parseJoinFromPageUrl(
         "https://momo.example.com/?join=oort%3A%2F%2Fjoin%3Fserver%3Dhttps%253A%252F%252Fapi.example.com%26code%3Dabc"
       )
-    ).toEqual({ serverUrl: "https://api.example.com", inviteCode: "abc" });
+    ).toEqual({ serverUrl: "", inviteCode: "abc" });
   });
 
   it("reads the hash query the router leaves behind", () => {
     expect(
       parseJoinFromPageUrl("https://momo.example.com/#/?code=abc")
+    ).toEqual({ serverUrl: "", inviteCode: "abc" });
+    // 「웹에서 참여」 on the invite page (ADR-0243 D9).
+    expect(
+      parseJoinFromPageUrl("https://momo.example.com/#join?code=abc")
     ).toEqual({ serverUrl: "", inviteCode: "abc" });
   });
 

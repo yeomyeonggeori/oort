@@ -1072,7 +1072,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.deliveriesEmpty": [
     {
       "type": 0,
-      "value": "Aun no hay registros de recepcion."
+      "value": "Aun no hay registros de recepcion"
     }
   ],
   "inboundWebhooks.row.deliveriesLoading": [
@@ -1512,7 +1512,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "Aún no hay webhooks entrantes."
+      "value": "Aún no hay webhooks entrantes"
     }
   ],
   "inboundWebhooks.section.introLine1": [

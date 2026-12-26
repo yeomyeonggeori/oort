@@ -140,6 +140,384 @@ export const catalog: MessageCatalog = {
       "value": "Le nom en anglais choisi à la création. L'ID de l'espace de travail fonctionne aussi."
     }
   ],
+  "workspace.delegate.actionNew": [
+    {
+      "type": 0,
+      "value": "Confier à nouveau"
+    }
+  ],
+  "workspace.delegate.actionRepick": [
+    {
+      "type": 0,
+      "value": "Choisir un autre destinataire"
+    }
+  ],
+  "workspace.delegate.actionRetry": [
+    {
+      "type": 0,
+      "value": "Renvoyer"
+    }
+  ],
+  "workspace.delegate.agentMissing": [
+    {
+      "type": 0,
+      "value": "Agent introuvable. Rechargez la liste, puis rouvrez cette page."
+    }
+  ],
+  "workspace.delegate.agents": [
+    {
+      "type": 0,
+      "value": "À qui le confier ?"
+    }
+  ],
+  "workspace.delegate.almostFull": [
+    {
+      "type": 0,
+      "value": "Presque plein"
+    }
+  ],
+  "workspace.delegate.branchField": [
+    {
+      "type": 0,
+      "value": "Branche"
+    }
+  ],
+  "workspace.delegate.branchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Par exemple : main"
+    }
+  ],
+  "workspace.delegate.briefField": [
+    {
+      "type": 0,
+      "value": "Description"
+    }
+  ],
+  "workspace.delegate.briefPlaceholder": [
+    {
+      "type": 0,
+      "value": "Indiquez ce qu’il faut faire et comment."
+    }
+  ],
+  "workspace.delegate.change": [
+    {
+      "type": 0,
+      "value": "Modifier"
+    }
+  ],
+  "workspace.delegate.changeAria": [
+    {
+      "type": 0,
+      "value": "Modifier le destinataire"
+    }
+  ],
+  "workspace.delegate.channels": [
+    {
+      "type": 0,
+      "value": "Dans quel canal ?"
+    }
+  ],
+  "workspace.delegate.close": [
+    {
+      "type": 0,
+      "value": "Fermer Confier un travail"
+    }
+  ],
+  "workspace.delegate.destination": [
+    {
+      "type": 0,
+      "value": "Envoyé à"
+    }
+  ],
+  "workspace.delegate.failAgentNotFound": [
+    {
+      "type": 0,
+      "value": "Cet agent est introuvable dans ce canal. Rechargez la liste, puis choisissez à nouveau."
+    }
+  ],
+  "workspace.delegate.failBusy": [
+    {
+      "type": 0,
+      "value": "Cet agent a déjà beaucoup de travail. Réessayez quand l’un d’eux sera terminé."
+    }
+  ],
+  "workspace.delegate.failCallInConversation": [
+    {
+      "type": 0,
+      "value": "Appelez plutôt cet agent dans une conversation. Les travaux confiés vont aux agents connectés de l’extérieur."
+    }
+  ],
+  "workspace.delegate.failClaudePaused": [
+    {
+      "type": 0,
+      "value": "Les agents qui utilisent Claude sont en pause sur ce serveur. Vous ne pouvez rien confier à cet agent pour l’instant."
+    }
+  ],
+  "workspace.delegate.failDeliveryOff": [
+    {
+      "type": 0,
+      "value": "L’envoi de travaux aux agents externes est désactivé sur ce serveur. Vous pourrez confier un travail quand un opérateur l’activera."
+    }
+  ],
+  "workspace.delegate.failGuest": [
+    {
+      "type": 0,
+      "value": "Les invités ne peuvent pas confier de travail à des agents externes. Faites-vous d’abord inviter comme membre."
+    }
+  ],
+  "workspace.delegate.failIdempotency": [
+    {
+      "type": 0,
+      "value": "Un autre contenu a déjà été reçu sous le même numéro de demande. Refaites une nouvelle demande."
+    }
+  ],
+  "workspace.delegate.failInvalid": [
+    {
+      "type": 0,
+      "value": "Le serveur n’a pas accepté la saisie. Vérifiez le titre et la description, puis réessayez."
+    }
+  ],
+  "workspace.delegate.failNetwork": [
+    {
+      "type": 0,
+      "value": "Serveur injoignable. Nous ne savons pas si la demande est arrivée. Renvoyer le même contenu ne compte qu’une fois."
+    }
+  ],
+  "workspace.delegate.failNotActive": [
+    {
+      "type": 0,
+      "value": "Cet agent n’est pas connecté à oort pour l’instant. Vous pourrez lui confier un travail une fois reconnecté. Vérifiez la connexion sur l’ordinateur."
+    }
+  ],
+  "workspace.delegate.failNotApproved": [
+    {
+      "type": 0,
+      "value": "Ce canal n’est pas encore approuvé pour cet agent. Passez par un canal approuvé."
+    }
+  ],
+  "workspace.delegate.failNotMember": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de ce canal peuvent confier un travail. Rejoignez d’abord le canal."
+    }
+  ],
+  "workspace.delegate.failNotNow": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez rien confier à cet agent pour l’instant. Réessayez dans un instant."
+    }
+  ],
+  "workspace.delegate.failOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Seule la personne qui a créé cet agent peut l’utiliser. C’est à elle de confier le travail."
+    }
+  ],
+  "workspace.delegate.failPaused": [
+    {
+      "type": 0,
+      "value": "Cet agent est en pause. Réessayez une fois qu’il aura repris."
+    }
+  ],
+  "workspace.delegate.failServer": [
+    {
+      "type": 0,
+      "value": "Un problème est survenu sur le serveur. Nous ne savons pas si la demande est arrivée. Renvoyer le même contenu ne compte qu’une fois."
+    }
+  ],
+  "workspace.delegate.failSignedOut": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Reconnectez-vous, puis confiez le travail."
+    }
+  ],
+  "workspace.delegate.failSubscriptionOff": [
+    {
+      "type": 0,
+      "value": "Les agents qui utilisent votre propre compte IA sont désactivés sur ce serveur. Vous pourrez leur confier un travail quand un opérateur les activera."
+    }
+  ],
+  "workspace.delegate.failTooMany": [
+    {
+      "type": 0,
+      "value": "Trop de demandes. Réessayez dans un instant."
+    }
+  ],
+  "workspace.delegate.failUnknown": [
+    {
+      "type": 0,
+      "value": "Impossible de confier le travail. Réessayez dans un instant."
+    }
+  ],
+  "workspace.delegate.loading": [
+    {
+      "type": 0,
+      "value": "Chargement des destinataires possibles."
+    }
+  ],
+  "workspace.delegate.lockedAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "workspace.delegate.longBranch": [
+    {
+      "type": 0,
+      "value": "La branche est trop longue. Raccourcissez-la un peu."
+    }
+  ],
+  "workspace.delegate.longBrief": [
+    {
+      "type": 0,
+      "value": "La description est trop longue. Raccourcissez-la un peu."
+    }
+  ],
+  "workspace.delegate.longRepo": [
+    {
+      "type": 0,
+      "value": "Le dépôt est trop long. Raccourcissez-le un peu."
+    }
+  ],
+  "workspace.delegate.longTitle": [
+    {
+      "type": 0,
+      "value": "Le titre est trop long. Raccourcissez-le un peu."
+    }
+  ],
+  "workspace.delegate.missingBrief": [
+    {
+      "type": 0,
+      "value": "Saisissez une description."
+    }
+  ],
+  "workspace.delegate.missingTitle": [
+    {
+      "type": 0,
+      "value": "Saisissez un titre."
+    }
+  ],
+  "workspace.delegate.moreClose": [
+    {
+      "type": 0,
+      "value": "Masquer le dépôt et la branche"
+    }
+  ],
+  "workspace.delegate.moreOpen": [
+    {
+      "type": 0,
+      "value": "Afficher le dépôt et la branche"
+    }
+  ],
+  "workspace.delegate.next": [
+    {
+      "type": 0,
+      "value": "Suivant"
+    }
+  ],
+  "workspace.delegate.noAgent": [
+    {
+      "type": 0,
+      "value": "Aucun agent disponible pour l’instant. Rejoignez un canal où se trouve un agent et il apparaîtra ici."
+    }
+  ],
+  "workspace.delegate.noApprovedChannel": [
+    {
+      "type": 0,
+      "value": "Cet agent n’a pas encore de canal approuvé. L’approbation se fait sur l’ordinateur."
+    }
+  ],
+  "workspace.delegate.noChannel": [
+    {
+      "type": 0,
+      "value": "Cet agent n’est dans aucun de vos canaux. Ajoutez-le à un canal, puis confiez-lui le travail."
+    }
+  ],
+  "workspace.delegate.received": [
+    {
+      "type": 0,
+      "value": "Travail confié."
+    }
+  ],
+  "workspace.delegate.receivedDetail": [
+    {
+      "type": 0,
+      "value": "Ce serveur n’a pas de tableau de travail, l’avancement n’est donc pas visible ici."
+    }
+  ],
+  "workspace.delegate.refusedAgent": [
+    {
+      "type": 0,
+      "value": "N’a pas accepté à l’instant"
+    }
+  ],
+  "workspace.delegate.refusedChannel": [
+    {
+      "type": 0,
+      "value": "Ce canal n’est pas encore approuvé"
+    }
+  ],
+  "workspace.delegate.repoField": [
+    {
+      "type": 0,
+      "value": "Dépôt"
+    }
+  ],
+  "workspace.delegate.repoNote": [
+    {
+      "type": 0,
+      "value": "Si vous laissez les deux vides, rien n’est envoyé au serveur."
+    }
+  ],
+  "workspace.delegate.repoPlaceholder": [
+    {
+      "type": 0,
+      "value": "Par exemple : https://github.com/oort/app"
+    }
+  ],
+  "workspace.delegate.restNotConnected": [
+    {
+      "type": 0,
+      "value": "Déconnecté d’oort"
+    }
+  ],
+  "workspace.delegate.restPaused": [
+    {
+      "type": 0,
+      "value": "En pause pour l’instant"
+    }
+  ],
+  "workspace.delegate.restSubscription": [
+    {
+      "type": 0,
+      "value": "En pause sur ce serveur"
+    }
+  ],
+  "workspace.delegate.submit": [
+    {
+      "type": 0,
+      "value": "Confier"
+    }
+  ],
+  "workspace.delegate.title": [
+    {
+      "type": 0,
+      "value": "Confier un travail"
+    }
+  ],
+  "workspace.delegate.titleField": [
+    {
+      "type": 0,
+      "value": "Titre"
+    }
+  ],
+  "workspace.delegate.titlePlaceholder": [
+    {
+      "type": 0,
+      "value": "Par exemple : Corriger le bug de connexion"
+    }
+  ],
   "workspace.rail.addressCopied": [
     {
       "type": 0,

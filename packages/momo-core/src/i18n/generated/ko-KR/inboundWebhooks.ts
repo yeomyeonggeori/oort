@@ -1060,7 +1060,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.row.deliveriesEmpty": [
     {
       "type": 0,
-      "value": "아직 받기 기록이 없어요."
+      "value": "아직 받기 기록이 없어요"
     }
   ],
   "inboundWebhooks.row.deliveriesLoading": [
@@ -1492,7 +1492,7 @@ export const catalog: MessageCatalog = {
   "inboundWebhooks.section.emptyHeadline": [
     {
       "type": 0,
-      "value": "아직 들어오는 웹훅이 없어요."
+      "value": "아직 들어오는 웹훅이 없어요"
     }
   ],
   "inboundWebhooks.section.introLine1": [
