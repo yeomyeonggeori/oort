@@ -828,6 +828,13 @@ mod tests {
     }
 
     /// ADR-0226 증보 E4 · I12 (#7232): a marker reads as 「[참조]」, never half a marker at the cut.
+    /// ADR-0243 D12: a person's invite, in every shape the app takes for one, is not in this copy.
+    #[test]
+    fn a_row_of_the_inbox_shows_no_invite() {
+        let shown = momo_test_support::shapes_shown_by(|text| row_preview(Some(text)));
+        assert_eq!(shown, Vec::<String>::new());
+    }
+
     #[test]
     fn previews_show_a_reference_marker_as_a_word_before_the_cut() {
         let preview = make_preview(Some("{{ref:1}} 봐요\n{{ref:6}} {{ref:"));

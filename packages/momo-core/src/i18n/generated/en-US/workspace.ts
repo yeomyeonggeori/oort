@@ -458,6 +458,96 @@ export const catalog: MessageCatalog = {
       "value": "Create workspace"
     }
   ],
+  "workspace.delegate.actionNew": [
+    {
+      "type": 0,
+      "value": "Delegate as new"
+    }
+  ],
+  "workspace.delegate.actionRepick": [
+    {
+      "type": 0,
+      "value": "Pick someone else"
+    }
+  ],
+  "workspace.delegate.actionRetry": [
+    {
+      "type": 0,
+      "value": "Send again"
+    }
+  ],
+  "workspace.delegate.agentMissing": [
+    {
+      "type": 0,
+      "value": "Couldn’t find this agent. Reload the list, then open this again."
+    }
+  ],
+  "workspace.delegate.agents": [
+    {
+      "type": 0,
+      "value": "Who should do it?"
+    }
+  ],
+  "workspace.delegate.almostFull": [
+    {
+      "type": 0,
+      "value": "Almost full"
+    }
+  ],
+  "workspace.delegate.branchField": [
+    {
+      "type": 0,
+      "value": "Branch"
+    }
+  ],
+  "workspace.delegate.branchPlaceholder": [
+    {
+      "type": 0,
+      "value": "For example: main"
+    }
+  ],
+  "workspace.delegate.briefField": [
+    {
+      "type": 0,
+      "value": "Description"
+    }
+  ],
+  "workspace.delegate.briefPlaceholder": [
+    {
+      "type": 0,
+      "value": "Say what you need and how you’d like it done."
+    }
+  ],
+  "workspace.delegate.change": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "workspace.delegate.changeAria": [
+    {
+      "type": 0,
+      "value": "Change who and where"
+    }
+  ],
+  "workspace.delegate.channels": [
+    {
+      "type": 0,
+      "value": "In which channel?"
+    }
+  ],
+  "workspace.delegate.close": [
+    {
+      "type": 0,
+      "value": "Close Delegate work"
+    }
+  ],
+  "workspace.delegate.destination": [
+    {
+      "type": 0,
+      "value": "Sends to"
+    }
+  ],
   "workspace.delegate.destinationChannel": [
     {
       "type": 1,
@@ -480,6 +570,294 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " · Sends to this DM"
+    }
+  ],
+  "workspace.delegate.failAgentNotFound": [
+    {
+      "type": 0,
+      "value": "Couldn’t find that agent in this channel. Reload the list and pick again."
+    }
+  ],
+  "workspace.delegate.failBusy": [
+    {
+      "type": 0,
+      "value": "This agent already has a lot of work. Delegate again after one finishes."
+    }
+  ],
+  "workspace.delegate.failCallInConversation": [
+    {
+      "type": 0,
+      "value": "Call this agent in a conversation instead. Delegated work goes to agents connected from outside."
+    }
+  ],
+  "workspace.delegate.failClaudePaused": [
+    {
+      "type": 0,
+      "value": "Agents that run on Claude are paused on this server. You can’t delegate to this agent right now."
+    }
+  ],
+  "workspace.delegate.failDeliveryOff": [
+    {
+      "type": 0,
+      "value": "Sending work to outside agents is off on this server. You can delegate once an operator turns it on."
+    }
+  ],
+  "workspace.delegate.failGuest": [
+    {
+      "type": 0,
+      "value": "Guests can’t delegate work to outside agents. Ask to be invited as a member first."
+    }
+  ],
+  "workspace.delegate.failIdempotency": [
+    {
+      "type": 0,
+      "value": "Something different was already received under the same request number. Delegate it again as a new request."
+    }
+  ],
+  "workspace.delegate.failInvalid": [
+    {
+      "type": 0,
+      "value": "The server couldn’t accept what you entered. Check the title and description, then delegate again."
+    }
+  ],
+  "workspace.delegate.failNetwork": [
+    {
+      "type": 0,
+      "value": "Couldn’t reach the server. We don’t know if the request arrived. Sending the same thing again counts only once."
+    }
+  ],
+  "workspace.delegate.failNotActive": [
+    {
+      "type": 0,
+      "value": "This agent isn’t connected to oort right now. You can delegate once it reconnects. Check the connection on the desktop."
+    }
+  ],
+  "workspace.delegate.failNotApproved": [
+    {
+      "type": 0,
+      "value": "This channel isn’t approved for this agent yet. Delegate from an approved channel."
+    }
+  ],
+  "workspace.delegate.failNotMember": [
+    {
+      "type": 0,
+      "value": "Only members of this channel can delegate work. Join the channel first."
+    }
+  ],
+  "workspace.delegate.failNotNow": [
+    {
+      "type": 0,
+      "value": "You can’t delegate to this agent right now. Try again in a moment."
+    }
+  ],
+  "workspace.delegate.failOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Only the person who made this agent can use it. They need to delegate the work."
+    }
+  ],
+  "workspace.delegate.failPaused": [
+    {
+      "type": 0,
+      "value": "This agent is paused. Delegate again after it resumes."
+    }
+  ],
+  "workspace.delegate.failServer": [
+    {
+      "type": 0,
+      "value": "Something went wrong on the server. We don’t know if the request arrived. Sending the same thing again counts only once."
+    }
+  ],
+  "workspace.delegate.failSignedOut": [
+    {
+      "type": 0,
+      "value": "You’ve been signed out. Sign in again, then delegate."
+    }
+  ],
+  "workspace.delegate.failSubscriptionOff": [
+    {
+      "type": 0,
+      "value": "Agents that use your own AI account are off on this server. You can delegate once an operator turns them on."
+    }
+  ],
+  "workspace.delegate.failTooMany": [
+    {
+      "type": 0,
+      "value": "Too many requests. Try again in a moment."
+    }
+  ],
+  "workspace.delegate.failUnknown": [
+    {
+      "type": 0,
+      "value": "Couldn’t delegate the work. Try again in a moment."
+    }
+  ],
+  "workspace.delegate.loading": [
+    {
+      "type": 0,
+      "value": "Loading where you can delegate."
+    }
+  ],
+  "workspace.delegate.lockedAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "workspace.delegate.longBranch": [
+    {
+      "type": 0,
+      "value": "The branch is too long. Shorten it a little."
+    }
+  ],
+  "workspace.delegate.longBrief": [
+    {
+      "type": 0,
+      "value": "The description is too long. Shorten it a little."
+    }
+  ],
+  "workspace.delegate.longRepo": [
+    {
+      "type": 0,
+      "value": "The repository is too long. Shorten it a little."
+    }
+  ],
+  "workspace.delegate.longTitle": [
+    {
+      "type": 0,
+      "value": "The title is too long. Shorten it a little."
+    }
+  ],
+  "workspace.delegate.missingBrief": [
+    {
+      "type": 0,
+      "value": "Enter a description."
+    }
+  ],
+  "workspace.delegate.missingTitle": [
+    {
+      "type": 0,
+      "value": "Enter a title."
+    }
+  ],
+  "workspace.delegate.moreClose": [
+    {
+      "type": 0,
+      "value": "Hide repository and branch"
+    }
+  ],
+  "workspace.delegate.moreOpen": [
+    {
+      "type": 0,
+      "value": "Show repository and branch"
+    }
+  ],
+  "workspace.delegate.next": [
+    {
+      "type": 0,
+      "value": "Next"
+    }
+  ],
+  "workspace.delegate.noAgent": [
+    {
+      "type": 0,
+      "value": "There are no agents you can delegate to right now. Join a channel with an agent and it appears here."
+    }
+  ],
+  "workspace.delegate.noApprovedChannel": [
+    {
+      "type": 0,
+      "value": "This agent has no approved channels yet. You approve them on the desktop."
+    }
+  ],
+  "workspace.delegate.noChannel": [
+    {
+      "type": 0,
+      "value": "This agent isn’t in any of your channels. Add it to a channel, then delegate."
+    }
+  ],
+  "workspace.delegate.received": [
+    {
+      "type": 0,
+      "value": "Work delegated."
+    }
+  ],
+  "workspace.delegate.receivedDetail": [
+    {
+      "type": 0,
+      "value": "This server has no work board, so you can’t follow progress here."
+    }
+  ],
+  "workspace.delegate.refusedAgent": [
+    {
+      "type": 0,
+      "value": "Didn’t take it just now"
+    }
+  ],
+  "workspace.delegate.refusedChannel": [
+    {
+      "type": 0,
+      "value": "This channel isn’t approved yet"
+    }
+  ],
+  "workspace.delegate.repoField": [
+    {
+      "type": 0,
+      "value": "Repository"
+    }
+  ],
+  "workspace.delegate.repoNote": [
+    {
+      "type": 0,
+      "value": "If you leave both empty, neither is sent to the server."
+    }
+  ],
+  "workspace.delegate.repoPlaceholder": [
+    {
+      "type": 0,
+      "value": "For example: https://github.com/oort/app"
+    }
+  ],
+  "workspace.delegate.restNotConnected": [
+    {
+      "type": 0,
+      "value": "Disconnected from oort"
+    }
+  ],
+  "workspace.delegate.restPaused": [
+    {
+      "type": 0,
+      "value": "Paused right now"
+    }
+  ],
+  "workspace.delegate.restSubscription": [
+    {
+      "type": 0,
+      "value": "Paused on this server"
+    }
+  ],
+  "workspace.delegate.submit": [
+    {
+      "type": 0,
+      "value": "Delegate"
+    }
+  ],
+  "workspace.delegate.title": [
+    {
+      "type": 0,
+      "value": "Delegate work"
+    }
+  ],
+  "workspace.delegate.titleField": [
+    {
+      "type": 0,
+      "value": "Title"
+    }
+  ],
+  "workspace.delegate.titlePlaceholder": [
+    {
+      "type": 0,
+      "value": "For example: Fix the sign-in bug"
     }
   ],
   "workspace.directory.goneAgent": [

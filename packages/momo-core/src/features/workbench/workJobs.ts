@@ -38,11 +38,15 @@ import {
 
 export type WorkFilter = "mine" | "team";
 
+/** 보기 전환의 낱말. 단추라서 먼저 사전으로 옮겼다(#8126 28번). */
+export const WORK_JOBS_FILTER_KEYS = {
+  mine: "work.jobs.mine",
+  team: "work.jobs.team",
+  group: "work.jobs.scope",
+} as const satisfies Record<WorkFilter | "group", PlainMessageKey>;
+
 export const WORK_JOBS_COPY = {
   title: "작업",
-  filterMine: "내 작업",
-  filterTeam: "팀 전체",
-  filterGroup: "누구의 작업",
   /** 「지금 진행 3」. 숫자는 지금 보이는 줄에서만 센다(숨은 줄 수를 말하지 않는다, ADR-0194 D5). */
   inProgress: "지금 진행",
   /**

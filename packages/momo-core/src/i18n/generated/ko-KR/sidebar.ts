@@ -311,7 +311,7 @@ export const catalog: MessageCatalog = {
   "sidebar.channels.empty": [
     {
       "type": 0,
-      "value": "채널 목록이 비어 있어요."
+      "value": "채널 목록이 비어 있어요"
     }
   ],
   "sidebar.destinations.agents": [
@@ -378,7 +378,7 @@ export const catalog: MessageCatalog = {
   "sidebar.dms.closedListEmpty": [
     {
       "type": 0,
-      "value": "숨긴 대화가 없어요."
+      "value": "숨긴 대화가 없어요"
     }
   ],
   "sidebar.dms.closedListHint": [
@@ -542,7 +542,7 @@ export const catalog: MessageCatalog = {
   "sidebar.list.phoneEmpty": [
     {
       "type": 0,
-      "value": "아직 참여한 채널이 없어요."
+      "value": "아직 참여한 채널이 없어요"
     }
   ],
   "sidebar.list.phoneEmptyDetail": [
@@ -580,7 +580,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "' 검색 결과가 없어요."
+      "value": "' 검색 결과가 없어요"
     }
   ],
   "sidebar.nameFilter.openLabel": [
@@ -610,7 +610,7 @@ export const catalog: MessageCatalog = {
   "sidebar.newDm.empty": [
     {
       "type": 0,
-      "value": "말을 걸 수 있는 사람이 아직 없어요."
+      "value": "말을 걸 수 있는 사람이 아직 없어요"
     }
   ],
   "sidebar.newDm.findRecipient": [
@@ -630,7 +630,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'에 맞는 사람이 없어요."
+      "value": "'에 맞는 사람이 없어요"
     }
   ],
   "sidebar.newDm.openConversationHint": [

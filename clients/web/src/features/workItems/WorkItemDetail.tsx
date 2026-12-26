@@ -58,7 +58,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
   const people = item.participants;
   const firstName = people.length > 0 ? nameOf(people.at(0)!.memberId) : "";
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-pane" data-testid="work-item-detail" aria-labelledby="work-item-title">
+    <section className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-pane" data-testid="work-item-detail" aria-labelledby="work-item-title">
       <header className="flex items-center gap-3 border-b border-line px-4 py-3">
         <nav className="flex min-w-0 items-center gap-1 text-label text-ink-muted" aria-label={formatMessage("workItems.detail.crumbLabel", { number: String(item.number) })}>
           <span>{formatMessage("workItems.nav.title")}</span>
@@ -73,7 +73,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
       {item.pendingHandoff && (
         <InlineBanner variant="band" tone="warn" className="mx-4 mt-3" message={formatMessage("workItems.handoff.assigneeLeft")} testId="work-item-handoff" />
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @xl:flex-row">
         <div className="min-w-0 flex-1 px-6 py-4">
           <h1 id="work-item-title" className="break-keep text-title font-semibold text-ink">{item.title}</h1>
           {extras.description && <p className="mt-2 whitespace-pre-wrap break-keep text-label text-ink">{extras.description}</p>}
@@ -90,7 +90,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
               : extras.runs.map((run) => <RunRow key={run.runId} run={run} agent={memberFor(directory, run.agentMemberId)} agentName={nameOf(run.agentMemberId)} day={day} />)}
           </Section>
         </div>
-        <aside className="w-full shrink-0 border-t border-line px-3 py-3 sm:w-work-item-props sm:border-l sm:border-t-0">
+        <aside className="w-full shrink-0 border-t border-line px-3 py-3 @xl:w-work-item-props @xl:border-l @xl:border-t-0">
           <div className="flex flex-col gap-1 text-label" data-testid="work-item-props">
           <dl className="flex flex-col gap-1">
             <Prop k={formatMessage("workItems.field.status")} testId="prop-status">

@@ -568,7 +568,7 @@ describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
     fireEvent.changeText(screen.getByTestId('new-dm-search'), '없는사람');
     await waitFor(() => expect(screen.getByTestId('new-dm-empty')).toBeTruthy());
     expect(screen.getByTestId('new-dm-empty').props.lineBreakStrategyIOS).toBe('hangul-word');
-    expect(screen.getByTestId('new-dm-empty')).toHaveTextContent("'없는사람'에 맞는 사람이 없어요.");
+    expect(screen.getByTestId('new-dm-empty')).toHaveTextContent("'없는사람'에 맞는 사람이 없어요");
   });
 
   it('+ → 「새 DM」 → 사람을 고르면 DM 을 열고 그 대화로 간다', async () => {

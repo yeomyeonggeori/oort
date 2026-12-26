@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "还没有可显示的更新动态。"
+      "value": "还没有可显示的更新动态"
     }
   ],
   "releaseNotes.page.openHint": [
@@ -1037,7 +1037,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "在手机上长按链接并选择分享，现在会打开分享面板。"
+      "value": "在手机上长按链接预览并选择分享，现在会打开分享面板。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "在手机上长按消息里的链接，现在会打开消息菜单，不会再跳出应用。"
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -1151,7 +1157,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "应用会把崩溃次数和使用次数发给服务器的运营者。会先告诉你，不会发送消息内容或姓名，可以在设置里关闭。"
+      "value": "手机和 Mac 应用会把崩溃次数和使用次数发给服务器的运营者，仅限服务器已开启的情况。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "发送之前会先告诉你。不会发送消息内容或姓名，可以在应用的设置里关闭。"
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

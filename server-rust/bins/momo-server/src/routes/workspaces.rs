@@ -421,6 +421,18 @@ pub async fn leave(
                     None,
                 )
                 .await?;
+                // ADR-0243 D3: and so do the ones they made for people.
+                super::invites::end_invites_beyond_standing_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    None,
+                    None,
+                    super::invites::StandingChange::Left,
+                    member_id,
+                    via_token_id,
+                )
+                .await?;
                 // ADR-0228 D3 (#7757): leaving team subscription login owner stops new & waiting
                 // turns on their login and notifies workspace admins in the same transaction.
                 super::team_subscription_turns::handle_member_unavailable_in_tx(

@@ -233,6 +233,7 @@ full transitive graph is still only license-gated, not bundled.
 | expo-media-library | 57.0.5 | MIT | `clients/mobile` (npm + CocoaPods `ExpoMediaLibrary`; 시스템 프레임워크 Photos·PhotosUI) | ADR-0168 증보 1, #4181 (첨부 메뉴의 최근 사진 그리드: 사진 보관함을 읽어 썸네일·목록·자산별 로컬 파일을 얻는다. 쓰기·앨범·삭제 API는 부르지 않는다). 전이 의존 없음(peer `expo`·`react-native`) |
 | expo-video | 57.0.5 | MIT | `clients/mobile` (npm + CocoaPods `ExpoVideo`; 시스템 프레임워크 AVFoundation·AVKit) | ADR-0168 증보 2, #5208 (영상 첨부를 앱 안에서 재생: 포스터 카드·전체 화면 플레이어, 구간 읽기). 전이 의존 없음(peer `expo`·`react`·`react-native`). 캐시·AirPlay·백그라운드 재생은 쓰지 않는다 |
 | Lucide icon paths `home`·`inbox`·`search`·`plus` | via design mockup A | ISC | `clients/mobile/src/design/icons/*.png` (rasterized) | #2714 (shell icons; same set the web uses as `lucide-react`) |
+| Lucide icon paths `globe`·`folder`·`download`·`copy`·`check` | from `lucide-react`, the set the web bundles | ISC | `server-rust/bins/momo-server/src/routes/join_page/view.rs` (inline SVG) | ADR-0243, #4253 (the invite page the server draws) |
 
 ### Desktop client direct additions
 

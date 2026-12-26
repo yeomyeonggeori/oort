@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無已連線的代理程式。"
+      "value": "尚無已連線的代理程式"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "尚未連接任何訂閱。"
+      "value": "尚未連接任何訂閱"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1480,16 +1480,111 @@ export const catalog: MessageCatalog = {
       "value": "連結預覽樣式"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "要請求的代理："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "請求"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "再次請求"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "已請求"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "無法送出請求。請檢查網路連線後再試一次。"
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "已更換應用程式圖示"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "備選 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "備選圖示"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "透明"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "目前的圖示"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "深色"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "正在畫"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "由 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 繪製"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1504,10 +1599,85 @@ export const catalog: MessageCatalog = {
       "value": "淺色"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "我的圖示 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "製作"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "不能在這裡請求"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "還不確定能不能畫"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "交給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "能畫圖"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "製作應用程式圖示"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "夜空"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "沒有答覆就結束了"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "沒有能畫圖的代理"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "沒有收到圖片"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "有要改的地方就寫下來"
     }
   ],
   "settings.appIcon.ring": [
@@ -1522,10 +1692,120 @@ export const catalog: MessageCatalog = {
       "value": "雙色圓環"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "僅限這台 Mac"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "應用程式圖示"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "復原"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "已恢復為"
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "夜空"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "淺色"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "深色"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "圓環"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "雙色圓環"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "透明"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "先前的圖示"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "使用此圖示"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "重新使用"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "換成此圖示"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "想要什麼樣的圖示？"
     }
   ],
   "settings.bubble.adjustedNotice": [
@@ -2741,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "此工作區尚未建立任何連線。"
+      "value": "此工作區尚未建立任何連線"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "尚未建立任何連線。"
+      "value": "尚未建立任何連線"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3543,7 +3823,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚無傳出 Webhook。"
+      "value": "尚無傳出 Webhook"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3761,7 +4041,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "找不到可載入的已安裝字體。"
+      "value": "找不到可載入的已安裝字體"
     }
   ],
   "settings.font.listError": [
@@ -3870,7 +4150,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "沒有相符的字體。"
+      "value": "沒有相符的字體"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4647,7 +4927,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "還沒有儲存的主題。"
+      "value": "還沒有儲存的主題"
     }
   ],
   "settings.myTheme.full": [
@@ -5210,6 +5490,18 @@ export const catalog: MessageCatalog = {
       "value": "我的通知規則"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "工作完成"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "你發起的工作執行超過一分鐘並完成時通知你。正在查看該工作時不會通知。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5370,6 +5662,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "權杖核發位址"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "關於"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "帳號"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理員設定"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "一律會收到的通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "個人資料照片（已變暗）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "個人資料照片"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "關閉設定"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "連線"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "查看這支手機能否向代理程式傳送指示以及其指紋。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "打開選擇勿擾模式時長的頁面。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "已複製連線紀錄"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "點按以選擇暫停通知的時長。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "打開選擇暫停通知時長的頁面。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "選擇表情符號、簡短文字和清除時間。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "主題，"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "選擇顯示模式、主題和強調色。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "僅套用於此裝置。桌面版和網頁版的主題需另行選擇。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "長按可複製連線紀錄。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "顯示"
     }
   ],
   "settings.quota.description": [
@@ -5621,7 +6037,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "還沒有存放任何內容。"
+      "value": "還沒有存放任何內容"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -5772,13 +6188,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "團隊還沒有共用的金鑰。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "僅擁有者和管理員可見。"
+      "value": "團隊還沒有共用的金鑰"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -6653,7 +7063,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "關閉窗格"
+      "value": "結束工作階段"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "工作階段執行中或等待你回應時，會先詢問。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6671,13 +7087,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "依編號切換窗格"
+      "value": "依編號切換工作階段"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "開啟窗格清單"
+      "value": "開啟工作階段清單"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6701,13 +7117,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "向下分割"
+      "value": "上下分割"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "聊天旁的終端機最多分割為三個：在右側時上下分割，在下方時左右分割。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "向右分割"
+      "value": "左右分割"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -6725,7 +7147,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "切換全螢幕"
+      "value": "放大或還原終端機"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -6785,7 +7207,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "應用程式為淺色時顯示淺色，深色時顯示深色。"
+      "value": "預設選項。應用程式為淺色時顯示淺色，深色時顯示深色。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -6797,13 +7219,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "預設選項。不論應用程式主題為何，一律使用深色背景。大多數 Shell 提示字元與 TUI 皆以深色背景為前提配色。"
+      "value": "不論應用程式主題為何，一律使用深色背景。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "只會儲存在這部裝置上。窗格邊框與標題列會跟隨應用程式主題。"
+      "value": "只會儲存在這部裝置上。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -6827,7 +7249,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "無法儲存到這部裝置。重新開啟應用程式後會恢復為深色。"
+      "value": "無法儲存到這部裝置。重新開啟應用程式後會跟隨應用程式主題。"
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -7355,7 +7777,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "還沒有已註冊的主機。"
+      "value": "還沒有已註冊的主機"
     }
   ],
   "settings.workHost.hostIdTail": [

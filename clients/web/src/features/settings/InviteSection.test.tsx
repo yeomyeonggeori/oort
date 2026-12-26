@@ -126,7 +126,7 @@ const byId = (h: HTMLElement, id: string) => h.querySelector(`[data-testid="${id
 describe("설정 › 멤버와 초대", () => {
   it("발급한 링크가 없으면 빈 상태 문장과 만들기 폼이 함께 선다", async () => {
     const h = await render();
-    expect(byId(h, "invite-empty")?.textContent).toContain("아직 발급한 초대 링크가 없어요.");
+    expect(byId(h, "invite-empty")?.textContent).toContain("아직 발급한 초대 링크가 없어요");
     expect(byId(h, "invite-list")).toBeNull();
     expect(byId(h, "invite-create-form")).not.toBeNull();
     expect([...h.querySelectorAll("h2")].map((n) => n.textContent)).toEqual([

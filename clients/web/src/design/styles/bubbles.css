@@ -52,6 +52,12 @@
 .bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="message-run-status-slot"] {
   align-self: stretch;
 }
+/* 부른 글 아래의 진행 줄(#8126): 칸이 제 폭을 재는 그릇(`@container`)이라 글이 폭을 만들지 못한다. 오른쪽으로 붙이기만 하면 폭이 0이 되어 글이
+ * 사라지고 점과 화살표가 칸 밖으로 나간다. 칸은 끝까지 늘리고 안의 줄을 오른쪽 끝에 붙인다. */
+.bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="request-thought-slot"] {
+  align-self: stretch;
+  justify-content: flex-end;
+}
 .bubble-row[data-bubble-side="mine"] .request-card {
   inline-size: 100%;
   margin-inline-start: auto;

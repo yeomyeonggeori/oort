@@ -1235,3 +1235,25 @@ export function homeLook(palette: Palette): {lift: string; resting: string; line
   const lift = controlLook(palette).fill;
   return {lift, resting: lift + Math.round(RESTING_BUBBLE * 255).toString(16), line: blend(palette.text, lift, LIFT_LINE[palette.mode])};
 }
+
+/**
+ * 폰 첫 화면의 장면 (#8126, owner 확정 시안 「하늘 가득」 2026-12-25). 하늘은 앱의 테마가 아니라 그림이라 `Palette` 밖의 값이다: 스킴(낮 · 밤)만
+ * 따라간다. 색은 웹 `tokens.css` 의 `--entry-*` 와 같은 값이고 `designSystem.test.ts` 가 바이트로 대조한다. 하늘의 그라데이션과 고리는 같은
+ * 토큰을 읽어 그림에 구워 두었다(`docs/brand/entry-sky/render.mjs`).
+ */
+export const ENTRY_SCENE = {
+  light: {
+    /** 큰 oort 글자. */
+    word: '#1b2450',
+    /** 위성 둘레의 빛과 그 짙기. */
+    moonGlow: '#ffc692',
+    moonHaze: 0.34,
+    /** 「대비 높이기」에서 그림 대신 서는 한 색. */
+    plain: '#a5d0f6',
+  },
+  dark: {word: '#fbf2e4', moonGlow: '#ffb070', moonHaze: 0.26, plain: '#0a1024'},
+  /** 밤에 반짝이는 큰 별의 세 색: 하양 · 따뜻함 · 푸름. */
+  starTints: ['#fffefc', '#ffdcb8', '#c3d8ff'],
+  /** 밤하늘의 위와 아래를 닫는 색(시안의 위아래 색, `entrySceneLayout.ts`)과 가장 짙은 곳의 알파. 위는 순백이 뒤로 지나가도 언어가 4.5:1 이다. */
+  shade: {top: '#18214a', bottom: '#3c3568', alpha: 0.66},
+} as const;

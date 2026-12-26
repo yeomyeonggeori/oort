@@ -299,23 +299,23 @@
 
   /* --- 로컬 터미널 칸 팔레트 (#2849) ------------------------------------
    *
-   * 앱 역할이 아니라 xterm이 그리는 터미널의 색이다. 칸 틀이
-   * `data-term-scheme="dark|light"`로 `color-scheme`을 고정하면 아래 쌍이 그
-   * 쪽으로 갈린다. 기본은 어둡게(앱이 라이트여도 칸은 어둡다). 「앱 테마
-   * 따르기」는 스킴을 찍지 않아 루트를 따른다. 칸 테두리와 머리 줄은 계속
-   * 앱 토큰이다.
+   * 앱 역할이 아니라 xterm이 그리는 터미널의 색이다. 기본은 앱을 따른다(#8091):
+   * 스킴을 찍지 않으면 아래 쌍이 루트의 밝기로 갈린다. 사람이 「밝게」나 「어둡게」를 고르면
+   * 틀이 `data-term-scheme`으로 `color-scheme`을 고정한다. 바탕은 본문 판(`--pane`)과 같은
+   * 값이라, 대화 옆 터미널은 머리와 화면이 한 색이다(거기서는 고른 팔레트의 `--pane`을 그대로 읽는다,
+   * `terminal.css`).
    *
    * 출처: VS Code 기본 터미널 ANSI 색(microsoft/vscode
    * `terminalColorRegistry.ts`, MIT)의 색상 계열을 참고해 아래 기준으로 다시
    * 맞췄다. 값은 원본과 같지 않다. 순수 흑백은 쓰지 않는다.
    *   - 기본 전경 / 바탕 ≥ 4.5:1, 전경 / 선택 영역 ≥ 4.5:1
    *   - 글자로 쓰는 ANSI 색 / 바탕 ≥ 4.5:1
-   *   - 흐린 색(bright-black) / 바탕 ≥ 3:1
+   *   - 흐린 색(bright-black) / 바탕 ≥ 4.5:1 (#8091. 앞 판은 3:1이었다)
    *   - 바탕 역할 색(어둡게의 black, 밝게의 white·bright-white)은 글자 기준
    *     밖이고, 바탕과 구분만 된다.
    *   - 커서는 신호색(`--signal`)이고 바탕 대비 ≥ 3:1이다.
    * 측정: tokens.contrast.test.ts 「local terminal palette」. */
-  --term-bg: light-dark(#fffefc, #14161b);
+  --term-bg: light-dark(#fffefc, #171a20);
   --term-fg: light-dark(#1f2127, #e3e4e8);
   --term-selection: light-dark(#cfe0f5, #2f4a6b);
   --term-selection-inactive: light-dark(#e6e8ec, #262a33);
@@ -327,13 +327,13 @@
   --term-ansi-magenta: light-dark(#9c2b9c, #d77bd8);
   --term-ansi-cyan: light-dark(#0b6f86, #3dc2d9);
   --term-ansi-white: light-dark(#e6e4e0, #cfd1d6);
-  --term-ansi-bright-black: light-dark(#7c7f88, #6e737e);
-  --term-ansi-bright-red: light-dark(#cc3a33, #ff8580);
-  --term-ansi-bright-green: light-dark(#1a7f43, #6ee0a8);
-  --term-ansi-bright-yellow: light-dark(#946c00, #f5dc6e);
-  --term-ansi-bright-blue: light-dark(#2f6fca, #85bcf7);
-  --term-ansi-bright-magenta: light-dark(#ad3fad, #e69ce6);
-  --term-ansi-bright-cyan: light-dark(#137d96, #6fd6e6);
+  --term-ansi-bright-black: light-dark(#696c75, #8b909c);
+  --term-ansi-bright-red: light-dark(#c63832, #ff8580);
+  --term-ansi-bright-green: light-dark(#197c42, #6ee0a8);
+  --term-ansi-bright-yellow: light-dark(#8c6600, #f5dc6e);
+  --term-ansi-bright-blue: light-dark(#2d6bc4, #85bcf7);
+  --term-ansi-bright-magenta: light-dark(#ac3eac, #e69ce6);
+  --term-ansi-bright-cyan: light-dark(#12778e, #6fd6e6);
   --term-ansi-bright-white: light-dark(#f3f1ee, #f2f3f5);
 
   /* --- onboarding S0, single look (BZ-6a / #1869) -----------------------
@@ -352,16 +352,21 @@
   --onboarding-line: #8b8996;
 
   /* --- 로그인 전 화면의 장면 (#8155, owner 확정 「나」) ------------------------
-   * 하늘 · 궤도 · 큰 글자의 값이다. 밤과 낮은 앱의 색 모드를 따라가고, 테마를 골라도 하늘은 그대로다(그림의 일부라
-   * 글자를 얹지 않는다). 글과 입력이 놓이는 면(--entry-side)은 셸의 면을 읽어 테마를 따라간다. */
+   * 하늘 · 별먼지 고리 · 큰 글자의 값이다. 밤과 낮은 앱의 색 모드를 따라가고, 테마를 골라도 하늘은 그대로다(그림의 일부라
+   * 글자를 얹지 않는다). 글과 입력이 놓이는 면(--entry-side)은 셸의 면을 읽어 테마를 따라간다. 움직이는 별 · 먼지 · 위성의
+   * 빛은 skyStage.ts가 읽는다(#8126, 여섯 자리 색으로 적는다): 별은 밤에만 있고, 밝은 하늘의 먼지는 흰 가루다. */
   --entry-sky-top: light-dark(#a5d0f6, #0a1024);
   --entry-sky-low: light-dark(#d9e9f6, #18214a);
   --entry-glow-core: light-dark(#ffb98a, #f08a5e);
   --entry-glow-mid: light-dark(#ffd3b0, #a7506a);
   --entry-glow-far: light-dark(#ffe3cc00, #3c3568);
-  --entry-star: light-dark(transparent, #fffaf0);
-  --entry-orbit: light-dark(#fffefc, #ffc79a);
+  --entry-star: #fffefc;
+  --entry-star-warm: #ffdcb8;
+  --entry-dust: light-dark(#fffefc, #ffe3df);
+  --entry-dust-cool: light-dark(#fffefc, #c3d8ff);
+  --entry-dust-warm: light-dark(#fffefc, #ffc48f);
   --entry-moon: #ff9f55;
+  --entry-moon-glow: light-dark(#ffc692, #ffb070);
   --entry-word: light-dark(#1b2450, #fbf2e4);
   --entry-spark: #fff6dc;
   --entry-spark-glow: #ffe7b0;
@@ -610,6 +615,7 @@
   --spacing-thread-face-overlap: 6px;
 
   /* Control heights are a separate dimension from spacing. */
+  --spacing-control-xs: 26px; /* 데스크탑에만 있는 빽빽한 줄(대화 옆 터미널의 머리 38, #8091)의 단추와 탭 */
   --spacing-control-sm: 28px;
   --spacing-control: 32px;
   --spacing-control-lg: 40px;
@@ -663,6 +669,9 @@
    * 값만 같고 뜻이 다르다(아이콘 원형 버튼이 아니라 글자 버튼의 높이). */
   --spacing-cometto-band: 52px;
   --spacing-band-action: 34px;
+
+  /* 한 줄뿐인 빈 목록이 위에서 내려오는 길이 (#8126, owner 확정 그림의 빈 「처리할 일」). */
+  --spacing-empty-line: 92px;
 
   /* 코메토와의 빈 대화에 온몸으로 서는 크기 (#8179, owner 확정 그림의 「빈 화면 130」). */
   --spacing-cometto-empty: 130px;
@@ -6203,6 +6212,16 @@
   }
 }
 
+/* 「아주 작게」(26) 아이콘 단추의 글리프: 15 · 굵기 1.5 (#8091, components.md 「아이콘 단추」 절). 단추 바탕 규칙의
+ * 16(`[&_svg]:size-4`)보다 한 단 구체적이라 순서와 상관없이 이긴다. */
+@utility icon-button-xs {
+  &:is(button, a) svg {
+    inline-size: 15px;
+    block-size: 15px;
+    stroke-width: 1.5;
+  }
+}
+
 /* Named fill-only press (#2000 M6-2). The word paints: `:active` is
  * `--surface-pressed`, not a transition that leaves the fill to a sibling
  * class. Scale stays none. `:active:hover` is one class + two
@@ -6234,6 +6253,12 @@
   @media (width < 900px) {
     flex-direction: column;
   }
+
+  /* 창이 넓어도 자리는 좁을 수 있다: 대화 옆에 터미널을 세우면 본문이 368까지 준다(#8091).
+   * 35.5rem(568)은 창 900에서 사이드바를 편 때의 본문 폭이라, 두 조건이 같은 자리에서 갈린다. */
+  @container (width < 35.5rem) {
+    flex-direction: column;
+  }
 }
 
 @utility agent-hub-roster {
@@ -6247,6 +6272,16 @@
   border-inline-end: 1px solid var(--line);
 
   @media (width < 900px) {
+    flex: initial;
+    inline-size: auto;
+    min-inline-size: 0;
+    max-inline-size: none;
+    block-size: var(--spacing-pane-sm);
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+  }
+
+  @container (width < 35.5rem) {
     flex: initial;
     inline-size: auto;
     min-inline-size: 0;
@@ -7715,7 +7750,8 @@
 }
 
 /* --- AI 연결 공용 컨트롤 (#2814, 라디오 · 명령 줄 · 보조 단추) ---------------
- * 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. */
+ * 시안 `.radio`: 18 원, 1.5 테두리 --line-strong, 켜지면 잉크 테두리 + 9 점. 보이는 라디오는 모두 이것이다(#8126): 맥이 그리는 라디오는 창이 뒤에
+ * 있으면 어두운 화면에서 테두리가 사라지고 점만 남는다. 위 맞춤 줄에서는 글 첫 줄의 가운데에 선다. */
 .ai-connect-radio {
   appearance: none;
   display: grid;
@@ -7723,10 +7759,22 @@
   flex: none;
   inline-size: 18px;
   block-size: 18px;
-  margin: 0;
+  margin: calc((var(--text-body--line-height) - 18px) / 2) 0 0;
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
   background-color: transparent;
+}
+.items-center > .ai-connect-radio {
+  margin: 0;
+}
+/* 고대비에서는 채움이 바탕색으로 바뀌어 점이 사라진다. 그때는 맥 · 윈도우가 그린 것을 쓴다. */
+@media (forced-colors: active) {
+  .ai-connect-radio {
+    appearance: auto;
+    &::after {
+      display: none;
+    }
+  }
 }
 
 .ai-connect-radio:checked {

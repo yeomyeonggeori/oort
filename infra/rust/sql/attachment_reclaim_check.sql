@@ -34,7 +34,8 @@
 --
 -- 후보의 정의 (cand CTE의 술어는 청소기 소스의 것과 글자까지 같다; 단위 시험이 같은지 잰다)
 --   status = 'complete', message_id IS NULL, NOT reserved, GREATEST(created_at, unreserved_at) 이 30일(2592000초)보다
---   오래됨, 그리고 아래 어떤 참조도 없음: huddle 전사 3열(FK), 같은 Drive 객체를 가진 아바타 미디어 행.
+--   오래됨, 그리고 아래 어떤 참조도 없음: huddle 전사 3열(FK), 같은 Drive 객체를 가진 아바타 미디어 행, 금고 원본, 아직
+--   안 비운 신고의 사본(uuid[]라 4절에는 안 나온다. 청소기는 holds_file 함수로 묻고, 여기서는 그 함수가 읽는 표를 바로 읽는다).
 --   이 표의 근거와 「참조 아님」으로 판정한 자리(message.props·approval.payload·agent_run·outbox·agent memory·클라이언트 초안)는
 --   ADR-0151 증보 2의 「지워도 되는 첨부의 정의」에 파일:줄로 있다.
 --
@@ -73,6 +74,8 @@ WITH cand AS (
                       WHERE w.workspace_id = a.workspace_id AND w.drive_file_id = a.drive_file_id)
      AND NOT EXISTS (SELECT 1 FROM file_vault_original v
                       WHERE v.workspace_id = a.workspace_id AND v.attachment_id = a.id)
+     AND NOT EXISTS (SELECT 1 FROM moderation_report r
+                      WHERE r.workspace_id = a.workspace_id AND a.id = ANY (r.attachment_ids))
 ),
 sample AS (
   SELECT id FROM cand ORDER BY created_at, id LIMIT 500
@@ -106,6 +109,9 @@ reasons AS (
            WHEN EXISTS (SELECT 1 FROM file_vault_original fvo
                          WHERE fvo.workspace_id = a.workspace_id AND fvo.attachment_id = a.id)
              THEN 'published as a workspace vault original'
+           WHEN EXISTS (SELECT 1 FROM moderation_report mr
+                         WHERE mr.workspace_id = a.workspace_id AND a.id = ANY (mr.attachment_ids))
+             THEN 'held by a report that is not purged yet'
            ELSE 'CANDIDATE'
          END AS reason,
          a.size_bytes
@@ -175,6 +181,11 @@ SELECT section, key, n, bytes
       FROM cand c
      WHERE EXISTS (SELECT 1 FROM file_vault_original v
                     WHERE v.workspace_id = c.workspace_id AND v.attachment_id = c.id)
+    UNION ALL
+    SELECT 5, 'candidate_with_a_reference', 'moderation_report_row', count(*)::bigint, 0::bigint
+      FROM cand c
+     WHERE EXISTS (SELECT 1 FROM moderation_report r
+                    WHERE r.workspace_id = c.workspace_id AND c.id = ANY (r.attachment_ids))
     UNION ALL
     SELECT 5, 'flag_drift_all_attachments', 'reservation_row_without_reserved_flag', count(*)::bigint, 0::bigint
       FROM attachment a

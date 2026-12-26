@@ -67,16 +67,26 @@ describe("설정 > 터미널 색 (#2849)", () => {
     );
   }
 
-  it("데스크탑은 세 가지를 보이고, 고른 적이 없으면 어둡게가 골라져 있다", () => {
+  it("데스크탑은 세 가지를 보이고, 고른 적이 없으면 앱 테마 따르기가 골라져 있다", () => {
     window.localStorage.removeItem(TERMINAL_THEME_ENTRY);
     resetTerminalThemeForTest();
     const { host, unmount } = render(true);
     const inputs = radios(host);
-    expect(inputs.map((i) => i.value)).toEqual(["dark", "app", "light"]);
-    expect(inputs.find((i) => i.checked)?.value).toBe("dark");
-    expect(host.textContent).toContain("어둡게");
-    expect(host.textContent).toContain("기본이에요");
+    expect(inputs.map((i) => i.value)).toEqual(["app", "light", "dark"]);
+    expect(inputs.find((i) => i.checked)?.value).toBe("app");
+    expect(host.textContent).toContain("기본이에요. 앱이 밝으면 밝게, 어두우면 어둡게 그려요.");
     unmount();
+  });
+
+  it("앞 판에서 어둡게를 고른 사람은 그대로 어둡게다", () => {
+    window.localStorage.setItem(TERMINAL_THEME_ENTRY, '{"v":1,"theme":"dark"}');
+    resetTerminalThemeForTest();
+    const { host, unmount } = render(true);
+    expect(radios(host).find((i) => i.checked)?.value).toBe("dark");
+    expect(host.textContent).not.toContain("기본이에요");
+    unmount();
+    window.localStorage.removeItem(TERMINAL_THEME_ENTRY);
+    resetTerminalThemeForTest();
   });
 
   it("고르면 이 기기에 저장하고 저장소가 바로 바뀐다", () => {
@@ -93,7 +103,7 @@ describe("설정 > 터미널 색 (#2849)", () => {
     resetTerminalThemeForTest();
   });
 
-  it("저장소를 못 읽으면 어둡게로 그리고 그렇다고 말한다", () => {
+  it("저장소를 못 읽으면 앱을 따라 그리고 그렇다고 말한다", () => {
     const original = Object.getOwnPropertyDescriptor(window, "localStorage")!;
     Object.defineProperty(window, "localStorage", {
       configurable: true,
@@ -103,7 +113,7 @@ describe("설정 > 터미널 색 (#2849)", () => {
     });
     try {
       resetTerminalThemeForTest();
-      expect(terminalThemeSnapshot()).toEqual({ theme: "dark", storageFailed: true });
+      expect(terminalThemeSnapshot()).toEqual({ theme: "app", storageFailed: true });
       const { host, unmount } = render(true);
       expect(host.textContent).toContain("이 기기에 저장하지 못했어요");
       unmount();

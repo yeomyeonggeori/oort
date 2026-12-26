@@ -535,7 +535,7 @@ describe("종결(#4284 woken_not_collected): 카드가 사라지고 한 줄이 �
   });
 });
 
-describe("취소·중단 낱말 한 벌 (#4285)", () => {
+describe("취소·그만하기 낱말 한 벌 (#4285)", () => {
   const RESULT = {
     runId: "run-1",
     status: "cancelled" as const,
@@ -543,7 +543,7 @@ describe("취소·중단 낱말 한 벌 (#4285)", () => {
     workSessionsTerminated: false,
   };
 
-  it("아직 아무도 가져가지 않은(queued) run만 「취소」, 가져간 뒤는 기존 「중단」이다", () => {
+  it("아직 아무도 가져가지 않은(queued) run만 「취소」, 가져간 뒤는 「그만하기」다", () => {
     expect(cancelWordingFor({ phase: "queued" })).toBe(UNTAKEN_WORDING);
     for (const phase of ["claimed", "running", "awaiting_approval", "paused"] as const) {
       expect(cancelWordingFor({ phase })).toBe(STOP_WORDING);
@@ -553,13 +553,13 @@ describe("취소·중단 낱말 한 벌 (#4285)", () => {
     expect(cancelWordingFor(null)).toBe(STOP_WORDING);
   });
 
-  it("기존 「중단」 한 벌은 바뀌지 않았다", () => {
-    expect(STOP_WORDING.action).toBe("중단");
-    expect(STOP_WORDING.commit).toBe("중단 확정");
-    expect(STOP_WORDING.busy).toBe("중단 중");
-    expect(STOP_WORDING.armName).toBe("실행 중단, 확인 필요");
-    expect(STOP_WORDING.armHint).toBe("누르면 중단할지 물어요.");
-    expect(STOP_WORDING.dismissName).toBe("중단하지 않기");
+  it("「그만하기」 한 벌: 단추 · 낭독 이름 · 묻는 말이 작업 세션과 요청 카드의 단추와 같은 말이다 (#8126 26번)", () => {
+    expect([STOP_WORDING.action, STOP_WORDING.commit]).toEqual([ko("work.stop.action"), ko("timeline.requestCard.stop")]);
+    expect(STOP_WORDING.action).toBe("그만하기");
+    expect([STOP_WORDING.busy, STOP_WORDING.armName]).toEqual([ko("timeline.requestCard.stopBusy"), ko("timeline.requestCard.stopAsk")]);
+    expect(STOP_WORDING.armHint).toBe("누르면 그만할지 물어요.");
+    expect(STOP_WORDING.dismissName).toBe("그만하지 않기");
+    expect(STOP_WORDING.announce(STOP_WORDING.consequence(1)).startsWith(ko("work.stop.ask"))).toBe(true);
     expect(STOP_WORDING.consequence(1)).toBe(CANCEL_CONFIRM_SENTENCE);
     expect(STOP_WORDING.consequence(3)).toBe(cancelConfirmSentence(3));
     expect(STOP_WORDING.receipt(RESULT, "달무리봇")).toBe(cancelReceipt(RESULT, "달무리봇"));
@@ -587,10 +587,10 @@ describe("취소·중단 낱말 한 벌 (#4285)", () => {
     expect(UNTAKEN_WORDING.receipt(linked, "달무리봇")).toBe(cancelReceipt(linked, "달무리봇"));
   });
 
-  it("cancelSucceeded는 낱말 한 벌을 받아 영수증을 만든다 (기본은 기존 「중단」)", () => {
+  it("cancelSucceeded는 낱말 한 벌을 받아 영수증을 만든다 (기본은 「그만하기」)", () => {
     expect(cancelSucceeded(RESULT, "달무리봇")).toEqual({
       kind: "cancelled",
-      sentence: "달무리봇의 실행을 중단했어요.",
+      sentence: "달무리봇의 실행을 멈췄어요.",
     });
     expect(cancelSucceeded(RESULT, "달무리봇", UNTAKEN_WORDING)).toEqual({
       kind: "cancelled",
@@ -600,7 +600,7 @@ describe("취소·중단 낱말 한 벌 (#4285)", () => {
 });
 
 describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)", () => {
-  // 「취소」 버튼을 누르고 서버가 거절했는데 「중단하지 못했어요」가 서면, 사람은 누른 것과 다른
+  // 「취소」 버튼을 누르고 서버가 거절했는데 「멈추지 못했어요」가 서면, 사람은 누른 것과 다른
   // 일이 실패했다고 읽는다. 짜임(어느 상태 코드가 어느 문장인가)은 둘이 같고 낱말만 한 벌을 따른다.
   const ERRORS: ReadonlyArray<readonly [string, unknown]> = [
     ["401", new ApiError(401, "unauthorized")],
@@ -615,24 +615,24 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
     ["알 수 없는 오류", new Error("?")],
   ];
 
-  it("「취소」 한 벌의 실패는 모두 「취소하지 못했어요」로 시작하고 「중단」이 한 글자도 없다", () => {
+  it("「취소」 한 벌의 실패는 모두 「취소하지 못했어요」로 시작하고 멈춘다는 말이 없다", () => {
     for (const [label, error] of ERRORS) {
       const outcome = UNTAKEN_WORDING.failure(ko, error);
       expect(outcome.kind, label).toBe("error");
       expect(outcome.sentence.startsWith("취소하지 못했어요."), label).toBe(true);
-      expect(outcome.sentence, label).not.toContain("중단");
+      expect(outcome.sentence, label).not.toMatch(/멈추|멈출|그만/);
     }
   });
 
-  it("기존 「중단」 한 벌의 실패는 바뀌지 않았다 — 읽는 함수 그대로이고 「취소」가 없다", () => {
+  it("「그만하기」 한 벌의 실패는 모두 「멈추지 못했어요」로 시작하고 「취소」가 없다", () => {
     for (const [label, error] of ERRORS) {
       const outcome = STOP_WORDING.failure(ko, error);
       expect(outcome, label).toEqual(cancelFailureOutcome(ko, error));
-      expect(outcome.sentence.startsWith("중단하지 못했어요."), label).toBe(true);
+      expect(outcome.sentence.startsWith("멈추지 못했어요."), label).toBe(true);
       expect(outcome.sentence, label).not.toContain("취소");
     }
     expect(STOP_WORDING.failure(ko, new ApiError(500, "boom")).sentence).toBe(
-      "중단하지 못했어요. 서버가 오류로 답했어요."
+      "멈추지 못했어요. 서버가 오류로 답했어요."
     );
   });
 
@@ -654,13 +654,13 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
     );
   });
 
-  it("보내지 못한 실패는 무엇이 그대로인지 대상의 낱말로 말한다 (취소=요청, 중단=실행)", () => {
+  it("보내지 못한 실패는 무엇이 그대로인지 대상의 낱말로 말한다 (취소=요청, 그만하기=실행)", () => {
     const offline = new NetworkError("unreachable", 15_000);
     expect(UNTAKEN_WORDING.failure(ko, offline).sentence).toBe(
       "취소하지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요. 요청은 그대로예요."
     );
     expect(STOP_WORDING.failure(ko, offline).sentence).toBe(
-      "중단하지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요. 실행은 그대로예요."
+      "멈추지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요. 실행은 그대로예요."
     );
   });
 
@@ -683,8 +683,8 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
     }
   });
 
-  it("컨트롤이 선 영역의 이름도 한 벌이다 — 「취소」 버튼이 「실행 중단」 영역 안에 서지 않는다", () => {
-    expect(STOP_WORDING.regionName).toBe("실행 중단");
+  it("컨트롤이 선 영역의 이름도 한 벌이다 — 「취소」 버튼이 「작업 그만하기」 영역 안에 서지 않는다", () => {
+    expect(STOP_WORDING.regionName).toBe(ko("work.stop.section"));
     expect(UNTAKEN_WORDING.regionName).toBe("요청 취소");
   });
 });

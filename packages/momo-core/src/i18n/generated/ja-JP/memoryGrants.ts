@@ -209,7 +209,7 @@ export const catalog: MessageCatalog = {
   "memoryGrants.screen.empty": [
     {
       "type": 0,
-      "value": "許可するエージェントがまだありません。"
+      "value": "許可するエージェントがまだありません"
     }
   ],
   "memoryGrants.screen.emptyDetail": [

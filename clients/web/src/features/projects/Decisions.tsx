@@ -9,6 +9,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { useMovedGuard } from "@/features/common/arrivalGuard";
+import { useFoldAway } from "@/features/common/useFoldAway";
 import { MEMBER_AVATAR_SIZE_CLASS, MemberAvatar } from "@/features/common/MemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { OpenRow } from "./OpenRow";
@@ -23,13 +24,13 @@ import { stageOf, useNowWords } from "./workWords";
 // Reading this as: what waits for my answer across my projects, answered in place, for internal team users on web + Tauri, density 7/10,
 // motion 0/10.
 //
-// 「결정 대기」 (#8202, 확정 화면 3판 「한눈에」). 내가 답해야 이어지는 업무만 선다. 한 번 선 줄은 답한 뒤에도, 남이 바꿔 내 차례가 아니게 된
+// 「처리할 일」 (#8202, 확정 화면 3판 「한눈에」). 내가 답해야 이어지는 업무만 선다. 한 번 선 줄은 답한 뒤에도, 남이 바꿔 내 차례가 아니게 된
 // 뒤에도 이 화면을 떠날 때까지 제자리에 남는다: 줄이 빠지면 다음 줄의 「승인」이 방금 누른 자리로 올라온다. 에이전트의 승인 요청은 확인이 아니라서 여기서 누르지 못하고, 답하는 자리로 보낸다.
 
 const FEW = 6;
 
-/** 「결정 대기」의 한 줄. 업무의 첫 화면과 인박스가 함께 쓴다. 줄을 누르면 업무가 열리고, 답하는 단추는 `children`이다. */
-export function AskRow({ number, title, whole = false, project, to, pending, faces, words, says, note, className, children }: {
+/** 「처리할 일」의 한 줄. 업무의 첫 화면과 인박스가 함께 쓴다. 줄을 누르면 업무가 열리고, 답하는 단추는 `children`이다. */
+export function AskRow({ number, title, whole = false, project, to, pending, faces, words, says, note, folding = false, className, children }: {
   /** 들어간 프로젝트의 줄에는 업무가 없다. */
   number?: number; title: string;
   /** 제목을 줄이지 않는다. 받는 것은 화면에 있던 글이다. */
@@ -44,10 +45,13 @@ export function AskRow({ number, title, whole = false, project, to, pending, fac
   says?: string;
   /** 이름 바로 아래에 이어지는 글. */
   note?: ReactNode;
+  /** 할 말을 다 하고 접히는 줄이다. */
+  folding?: boolean;
   className?: string; children: ReactNode;
 }) {
+  const box = useFoldAway<HTMLLIElement>(folding);
   return (
-    <li className={cn("work-ask", className)} data-work-item={number ?? ""} data-settled={pending ? undefined : ""}>
+    <li ref={box} className={cn("work-ask", folding && "fold-away", className)} data-work-item={number ?? ""} data-settled={pending ? undefined : ""}>
       <OpenRow to={to} aria-label={[title, project, says].filter(Boolean).join(", ")} data-work-open={number ?? ""} />
       {faces?.length === 0 ? null : <span className="member-faces" aria-hidden="true">{faces?.map((member, i) => <MemberAvatar key={i} member={member} size="pair" />) ?? <span className={MEMBER_AVATAR_SIZE_CLASS.pair} />}</span>}
       <span className="work-ask-name">

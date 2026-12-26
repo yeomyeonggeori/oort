@@ -8,5 +8,7 @@
   "appRuns.setting.title": "Enviar cuántas veces falló la app",
   "appRuns.setting.on": "Nunca se envían tus mensajes ni nombres",
   "appRuns.setting.off": "Lo ya enviado no se puede borrar porque no se sabe de quién es",
-  "appRuns.setting.notTaken": "Este servidor no lo recibe"
+  "appRuns.setting.notTaken": "Este servidor no lo recibe",
+  "appRuns.setting.offFailed": "No se pudo desactivar. Intenta de nuevo.",
+  "appRuns.setting.onFailed": "No se pudo activar. Intenta de nuevo."
 }

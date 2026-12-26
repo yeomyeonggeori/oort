@@ -48,6 +48,7 @@ import { catalog as settingsCatalog } from "./zh-Hans/settings";
 import { catalog as sidebarCatalog } from "./zh-Hans/sidebar";
 import { catalog as teamAiCatalog } from "./zh-Hans/teamAi";
 import { catalog as timelineCatalog } from "./zh-Hans/timeline";
+import { catalog as workCatalog } from "./zh-Hans/work";
 import { catalog as workItemsCatalog } from "./zh-Hans/workItems";
 import { catalog as workspaceCatalog } from "./zh-Hans/workspace";
 
@@ -100,6 +101,7 @@ export const catalog: MessageCatalog = {
   ...sidebarCatalog,
   ...teamAiCatalog,
   ...timelineCatalog,
+  ...workCatalog,
   ...workItemsCatalog,
   ...workspaceCatalog,
 };

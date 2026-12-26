@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "更新动态",
   "releaseNotes.page.description": "各版本的变化和试用方法。",
-  "releaseNotes.page.empty": "还没有可显示的更新动态。",
+  "releaseNotes.page.empty": "还没有可显示的更新动态",
   "releaseNotes.page.openHint": "查看各版本的变化。",
   "releaseNotes.page.back": "返回设置",
   "releaseNotes.version.label": "版本 {version}",
@@ -196,12 +196,14 @@
   "releaseNotes.v0152.shortTalkTitle": "消息很少的对话也能马上看到新消息",
   "releaseNotes.v0152.shortTalkChanged": "在手机上，只有几条消息的对话收到新消息时会被挡住，叫过智能体后界面会变空白，这两个问题都已修复。",
   "releaseNotes.v0152.shortTalkTryIt": "在手机上，给刚开始的对话发几条消息试试。",
-  "releaseNotes.v0152.conversationsLine1": "在手机上长按链接并选择分享，现在会打开分享面板。",
+  "releaseNotes.v0152.conversationsLine1": "在手机上长按链接预览并选择分享，现在会打开分享面板。",
+  "releaseNotes.v0152.conversationsLine2": "在手机上长按消息里的链接，现在会打开消息菜单，不会再跳出应用。",
   "releaseNotes.v0152.attachmentsLine1": "在手机上，可以把复制的图片直接粘贴到输入框。",
   "releaseNotes.v0152.agentsLine1": "修复了在手机上交办任务总是被拒绝的问题，现在可以交给从外部连接的智能体。",
   "releaseNotes.v0152.agentsLine2": "在网页端和桌面端，编程工具在工作时留下的进展，现在可以在工作项里看到。",
   "releaseNotes.v0152.settingsLine1": "在网页端和桌面端，应用 cometto 推荐的装扮后，卡片会收成一行，并可以当场还原。",
-  "releaseNotes.v0152.settingsLine2": "应用会把崩溃次数和使用次数发给服务器的运营者。会先告诉你，不会发送消息内容或姓名，可以在设置里关闭。",
+  "releaseNotes.v0152.settingsLine2": "手机和 Mac 应用会把崩溃次数和使用次数发给服务器的运营者，仅限服务器已开启的情况。",
+  "releaseNotes.v0152.settingsLine3": "发送之前会先告诉你。不会发送消息内容或姓名，可以在应用的设置里关闭。",
   "releaseNotes.v0152.lookTopic": "界面外观",
   "releaseNotes.v0152.lookLine1": "Mac 菜单栏图标上的提醒圆点稍微变大，更容易看到。"
 }

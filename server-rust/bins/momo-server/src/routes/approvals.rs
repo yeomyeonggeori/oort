@@ -130,7 +130,8 @@ use momo_messaging::{
 use momo_outbox::{emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
 use momo_settings::{
     create_invite, merge_workspace_settings, read_workspace_settings_for_update,
-    write_workspace_settings, INVITE_CREATED_AUDIT_ACTION, INVITE_CREATED_AUDIT_SCHEMA,
+    write_workspace_settings, InviteCard, InviteOrder, InviteOrderRefused,
+    INVITE_CREATED_AUDIT_ACTION, INVITE_CREATED_AUDIT_SCHEMA,
 };
 use momo_t3::work_control::{spawn_host_ineligible_reason_in_tx, work_control_id};
 use momo_workspace_actions::closed_card;
@@ -159,7 +160,7 @@ use crate::routes::agent_owner_notifications::{
     TeamProfileChangedItem,
 };
 use crate::routes::agents::require_profile_editor_in_tx;
-use crate::routes::invites::require_admin;
+use crate::routes::invites::{require_admin, require_owner};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, emit_terminal_agent_status, epoch_ms, path_uuid,
     require_human, settle_db, workspace_scope, DbRejectable,
@@ -1374,6 +1375,21 @@ fn card_is_hidden_from_outsiders(approval: &LockedApproval) -> bool {
         || momo_agent::initiative::is_unasked_card(approval)
 }
 
+/// Is this approval an `invite.create` card?
+async fn proposes_an_invite(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    approval_id: Uuid,
+) -> Result<bool, momo_db::DbError> {
+    let card =
+        momo_agent::approval::read_approval_payload_in_tx(conn, workspace_id, approval_id).await?;
+    Ok(card.is_some_and(|(action_type, _, payload)| {
+        action_type == ACTION_TYPE_WORKSPACE_ACTION
+            && payload.pointer("/action/id").and_then(Value::as_str)
+                == Some(momo_agent::actions::ACTION_INVITE_CREATE)
+    }))
+}
+
 async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRejectable<Decision> {
     let now = Utc::now();
     let desired_status = if input.approve {
@@ -1420,6 +1436,15 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
             StatusCode::FORBIDDEN,
             now,
         )));
+    }
+
+    // ADR-0243 D3 — approving an invite makes one, and whether this person may is judged under the
+    // workspace's membership lock. A suspension or a removal holds that lock and then ends the
+    // member's runs with their approvals, so it is taken here, before the approval's row, and only
+    // for a card that will want it. The card is read without a lock to know that: which action a
+    // card proposes is written once.
+    if input.approve && proposes_an_invite(conn, input.workspace_id, input.approval_id).await? {
+        momo_settings::lock_membership_state_shared(conn, input.workspace_id).await?;
     }
 
     let Some(approval) = lock_approval_in_tx(conn, input.workspace_id, input.approval_id).await?
@@ -2471,6 +2496,12 @@ async fn role_required_refusal(
             Some(RequiredRole::ExpressionAdder) => {
                 "this workspace action must be approved by a member who may add expressions (the person shown, if a face is)"
             }
+            // The one card whose gate is not its action's (ADR-0243 D3).
+            Some(RequiredRole::Admin)
+                if input.approve && momo_agent::proposes_admin_invite(&approval.payload) =>
+            {
+                "this workspace action must be approved by a workspace owner"
+            }
             Some(RequiredRole::Admin | RequiredRole::WorkspaceOperator) | None => {
                 "this workspace action must be approved by a workspace admin"
             }
@@ -2629,6 +2660,8 @@ async fn execute_workspace_action(
         // operator session is no standing here (ADR-0186 증보 2026-10-11 고침, ADR-0229 D1-1).
         GatePlan::Operator => Some(require_admin(conn, input.workspace_id, input.member_id).await?),
         GatePlan::Admin => Some(require_admin(conn, input.workspace_id, input.member_id).await?),
+        // An invite that brings an admin in: the approver is its maker (ADR-0243 D3).
+        GatePlan::Owner => Some(require_owner(conn, input.workspace_id, input.member_id).await?),
     };
     if subject_free_gate.is_some_and(|gate| gate.is_err()) {
         return role_required_refusal(conn, approval, input, now, required_role).await;
@@ -5430,7 +5463,10 @@ async fn expression_refusal(
             StatusCode::CONFLICT,
             now,
         ))),
-        momo_expressions::Error::Db(error) => Err(error),
+        // A decision files no report.
+        error @ (momo_expressions::Error::TooManyReports | momo_expressions::Error::Db(_)) => {
+            Err(expression_db_error(error))
+        }
     }
 }
 
@@ -5553,7 +5589,9 @@ async fn execute_expression_set_create(
             StatusCode::CONFLICT,
             now,
         ))),
-        Err(momo_expressions::Error::Db(error)) => Err(error),
+        Err(error @ (momo_expressions::Error::TooManyReports | momo_expressions::Error::Db(_))) => {
+            Err(expression_db_error(error))
+        }
     }
 }
 
@@ -5808,18 +5846,36 @@ async fn execute_invite_create(
     }
 
     let now_ms = now.timestamp_millis();
-    let expires_at_ms = expires_in_days.map(|days| now_ms + days * 86_400_000);
-    let created = create_invite(
-        conn,
-        input.workspace_id,
+    let order = InviteOrder {
         role,
         max_uses,
-        expires_at_ms,
-        // **The approver's name on the row**, not the agent's. `invite_code.
-        // created_by` is who is accountable for this link existing.
-        input.member_id,
-    )
-    .await?;
+        expires_at_ms: expires_in_days.map(|days| now_ms + days * 86_400_000),
+        // Nobody said how its card should read: the approver is not the one who hands it out.
+        card: InviteCard::default(),
+    };
+    // **The approver's name on the row**, not the agent's. `invite_code.
+    // created_by` is who is accountable for this link existing, and whose standing it
+    // hangs on (ADR-0243 D3). The gate above and the resolver have asked both questions
+    // of this card already; the function that makes the invite has the last word.
+    let created = match create_invite(conn, input.workspace_id, input.member_id, order).await? {
+        Ok(created) => created,
+        Err(
+            InviteOrderRefused::NotMember
+            | InviteOrderRefused::AdminRequired
+            | InviteOrderRefused::OwnerRequired,
+        ) => {
+            let role = action_required_role(&approval.payload);
+            return match role_required_refusal(conn, approval, input, now, role).await? {
+                Ok(decision) => Ok(Execution::Refused(decision)),
+                Err(_) => Err(protocol_error("a role refusal is a decision")),
+            };
+        }
+        Err(InviteOrderRefused::Spec(_)) => {
+            return Ok(Execution::Refused(
+                args_invalid_refusal_in_tx(conn, approval, input, now).await?,
+            ));
+        }
+    };
 
     // base64url by construction (`momo_generate_invite_code`, 003). Checked
     // rather than escaped: an unsafe code means the generator changed, and
@@ -5986,7 +6042,9 @@ pub(crate) fn is_url_safe_code_byte(byte: u8) -> bool {
 ///
 /// `None` only when both fail, which needs an HTTP/1.1 request with no usable
 /// `Host` at all. The executor answers that with a refusal rather than a link.
-fn invite_link_origin(settings: &T3Settings, headers: &HeaderMap) -> Option<String> {
+/// The page that link opens asks the same question (ADR-0243 D1), and does without
+/// its picture's address.
+pub(crate) fn invite_link_origin(settings: &T3Settings, headers: &HeaderMap) -> Option<String> {
     if let Some(configured) = settings.ready_public_base_url() {
         return Some(configured);
     }

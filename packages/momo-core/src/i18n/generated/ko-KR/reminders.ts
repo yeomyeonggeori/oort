@@ -197,7 +197,7 @@ export const catalog: MessageCatalog = {
   "reminders.empty.headline": [
     {
       "type": 0,
-      "value": "아직 나중에 볼 메시지가 없어요."
+      "value": "아직 나중에 볼 메시지가 없어요"
     }
   ],
   "reminders.error.completeFailed": [

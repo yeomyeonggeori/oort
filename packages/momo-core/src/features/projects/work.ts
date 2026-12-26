@@ -117,10 +117,10 @@ export function stoppedByStageChange(items: readonly WorkItem[] | undefined, sta
   return held.every((i) => steps.has(i.number)) ? held.filter((i) => !steps.get(i.number)!.choices.has(stageId.toLowerCase())).length : null;
 }
 
-/** 첫 화면의 「결정 대기」에 서나: 내가 답해야 이어지거나, 남이 맡겨서 내가 받아야 한다. */
+/** 첫 화면의 「처리할 일」에 서나: 내가 답해야 이어지거나, 남이 맡겨서 내가 받아야 한다. */
 export const waitsForMe = (item: WorkItem, me: string) => workStateOf(item, me) === "needsReply" || awaitsTaking(item, me);
 
-/** 첫 화면의 「결정 대기」. 답할 것이 먼저고 받을 것이 그 뒤다. 받을 것은 「응답 필요」로 세지 않는다(ADR-0236 D10). */
+/** 첫 화면의 「처리할 일」. 답할 것이 먼저고 받을 것이 그 뒤다. 받을 것은 「응답 필요」로 세지 않는다(ADR-0236 D10). */
 export function decisionsOf(items: readonly WorkItem[], me: string): WorkItem[] {
   const asked = sortWork(splitProposals(items).work.filter((i) => waitsForMe(i, me)), me);
   const replies = (i: WorkItem) => workStateOf(i, me) === "needsReply";

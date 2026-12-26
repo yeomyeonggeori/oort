@@ -7,8 +7,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { createLocalSessions, type LocalSessions, type MirrorTerminal } from "./localSessions";
+import { TRANSIENT_STATUS_HOLD_MS } from "@/features/common/useTransientStatus";
 import { resetDockStateForTest } from "./dockState";
 import { createPaneShare, type PaneShareDeps } from "./share/paneShare";
+import { SHARE_COPY } from "./share/shareCopy";
 import { rememberChannelFor, type RepoChannelStorage } from "./share/repoChannelStore";
 import type { PaneShareSource } from "./share/paneShareSource";
 
@@ -125,17 +127,17 @@ let host: HTMLElement | null = null;
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const text = () => document.body.textContent ?? "";
 
-async function mount(r: ReturnType<typeof rig>) {
+async function mount(r: ReturnType<typeof rig>, presentation: "dock" | "tab" = "tab") {
   unmountSlot = mountSidebarBodySlotForTest();
   host = document.createElement("main");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(
-      createElement(LocalTerminalDock, { sessions: r.sessions, platform: "mac", presentation: "tab", share: r.source })
+      createElement(LocalTerminalDock, { sessions: r.sessions, platform: "mac", presentation, share: r.source })
     );
   });
-  await vi.waitFor(() => expect(q("workbench-pane-share-menu")).not.toBeNull());
+  if (presentation === "tab") await vi.waitFor(() => expect(q("workbench-pane-share-menu")).not.toBeNull());
 }
 
 async function openPaneMenu() {
@@ -389,5 +391,73 @@ describe("「채널에 공유」 (#2867)", () => {
     expect(q("session-row-menu-copy")?.textContent).toBe("링크 복사");
     await act(async () => q("session-row-menu-share")!.click());
     await vi.waitFor(() => expect(q("share-dialog")).not.toBeNull());
+  });
+
+  // #8091: 대화 옆에서는 칸 머리가 없다. 공유는 탭의 오른쪽 누르기와 ⌄ 목록에 있고, 표지는 안 보이는 세션의 탭에도 남는다.
+  it("대화 옆에서도 켜고 끄고, 공유 중인 표지는 다른 탭을 볼 때도 보인다", async () => {
+    resetDockStateForTest({ open: true });
+    const r = rig({ remember: CH_LAB });
+    await mount(r, "dock");
+    await vi.waitFor(() => expect(r.sessions.getSnapshot().get("p1")?.phase).toBe("running"));
+    const openMenu = async () => {
+      await act(async () => {
+        q("local-terminal-jump")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+      });
+      await vi.waitFor(() => expect(q("local-terminal-jump-list")).not.toBeNull());
+    };
+    await openMenu();
+    await pick("local-terminal-now-share");
+    await vi.waitFor(() => expect(q("share-dialog-submit")).not.toBeNull());
+    await act(async () => q("share-dialog-submit")!.click());
+    await settle();
+    const tab = (id: string) => document.querySelector<HTMLElement>(`[role="tab"][data-session="${id}"]`)!;
+    expect(tab("p1").querySelector('[data-testid="local-terminal-shared"]')).not.toBeNull();
+    expect(tab("p1").getAttribute("aria-label")).toContain("공유 중 · #agent-lab");
+    await act(async () => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code: "KeyN", key: "N", ctrlKey: true, shiftKey: true })
+      );
+    });
+    await vi.waitFor(() => expect(tab("p2").getAttribute("aria-selected")).toBe("true"));
+    expect(tab("p1").querySelector('[data-testid="local-terminal-shared"]')).not.toBeNull();
+    expect(tab("p2").querySelector('[data-testid="local-terminal-shared"]')).toBeNull();
+    await act(async () => {
+      tab("p1").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+    await vi.waitFor(() => expect(q("local-terminal-tab-unshare")).not.toBeNull());
+    // 끄지 못했다는 말은 아직 팀에 보인다는 뜻이다. 여느 알림처럼 잠깐 뒤 저절로 사라지지 않는다.
+    vi.mocked(r.deps.sendShare).mockRejectedValueOnce(new Error("offline"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await pick("local-terminal-tab-unshare");
+      await settle();
+      expect(q("workbench-notice")?.textContent).toBe(SHARE_COPY.unshareFailed);
+      act(() => void vi.advanceTimersByTime(TRANSIENT_STATUS_HOLD_MS * 3));
+      expect(q("workbench-notice")?.textContent).toBe(SHARE_COPY.unshareFailed);
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => {
+      tab("p1").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    });
+    await vi.waitFor(() => expect(q("local-terminal-tab-unshare")).not.toBeNull());
+    await pick("local-terminal-tab-unshare");
+    await settle();
+    expect(r.sent.at(-1)).toEqual({ sessionId: SESSION, body: { shared: false } });
+    expect(q("local-terminal-shared")).toBeNull();
+    // 공유 창을 그만두면 캐럿은 터미널이다. 창을 띄운 메뉴 줄은 이미 없다.
+    await openMenu();
+    await pick("local-terminal-now-share");
+    await vi.waitFor(() => expect(q("share-dialog")?.contains(document.activeElement)).toBe(true));
+    // 공유 창에서 누른 ⌘W는 뒤의 세션을 끝내지 않고(물음도 띄우지 않고), 창도 닫지 않게 삼킨다.
+    const close = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, code: "KeyW", key: "w", metaKey: true });
+    await act(async () => void document.activeElement!.dispatchEvent(close));
+    expect([close.defaultPrevented, q("local-terminal-close-confirm"), q("share-dialog") !== null]).toEqual([true, null, true]);
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" }));
+    });
+    await vi.waitFor(() => expect(q("share-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement?.closest("[data-pane-id]")).not.toBeNull());
   });
 });

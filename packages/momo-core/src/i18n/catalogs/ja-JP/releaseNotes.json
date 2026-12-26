@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "アップデート情報",
   "releaseNotes.page.description": "バージョンごとの変更点と試し方をまとめました。",
-  "releaseNotes.page.empty": "まだお知らせできるアップデートはありません。",
+  "releaseNotes.page.empty": "まだお知らせできるアップデートはありません",
   "releaseNotes.page.openHint": "バージョンごとの変更点を見ます。",
   "releaseNotes.page.back": "設定に戻る",
   "releaseNotes.version.label": "バージョン {version}",
@@ -196,12 +196,14 @@
   "releaseNotes.v0152.shortTalkTitle": "メッセージが少ない会話でも新しいメッセージがすぐ見えます",
   "releaseNotes.v0152.shortTalkChanged": "スマホで、メッセージが数件だけの会話に届いた新しいメッセージが隠れていた問題と、エージェントを呼んだ後に画面が空になっていた問題を直しました。",
   "releaseNotes.v0152.shortTalkTryIt": "スマホで、始めたばかりの会話にメッセージをいくつか送ってみてください。",
-  "releaseNotes.v0152.conversationsLine1": "スマホでリンクを長押しして共有を選ぶと、共有画面が開くようになりました。",
+  "releaseNotes.v0152.conversationsLine1": "スマホでリンクのプレビューを長押しして共有を選ぶと、共有画面が開くようになりました。",
+  "releaseNotes.v0152.conversationsLine2": "スマホでメッセージ内のリンクを長押しすると、アプリの外に出ずにメッセージのメニューが開きます。",
   "releaseNotes.v0152.attachmentsLine1": "スマホで、コピーした画像を入力欄にそのまま貼り付けられます。",
   "releaseNotes.v0152.agentsLine1": "スマホから作業を任せると必ず断られていた問題を直しました。外部から接続したエージェントに任せられます。",
   "releaseNotes.v0152.agentsLine2": "ウェブとデスクトップの業務で、コーディングツールが作業中に残した進み具合を見られます。",
   "releaseNotes.v0152.settingsLine1": "ウェブとデスクトップで、comettoがすすめた着せ替えを適用すると、カードが1行にたたまれ、その場で元に戻せます。",
-  "releaseNotes.v0152.settingsLine2": "アプリが落ちた回数と使った回数をサーバーの運営者に送ります。先にお知らせし、メッセージや名前は送りません。設定でオフにできます。",
+  "releaseNotes.v0152.settingsLine2": "スマホとMacのアプリが、落ちた回数と使った回数をサーバーの運営者に送ります。サーバーで有効な場合だけです。",
+  "releaseNotes.v0152.settingsLine3": "送る前にお知らせします。メッセージや名前は送らず、アプリの設定でオフにできます。",
   "releaseNotes.v0152.lookTopic": "画面の見た目",
   "releaseNotes.v0152.lookLine1": "Macのメニューバーの通知の丸が少し大きくなり、気づきやすくなりました。"
 }

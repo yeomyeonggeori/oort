@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "There are no updates to show yet."
+      "value": "There are no updates to show yet"
     }
   ],
   "releaseNotes.page.openHint": [
@@ -2687,7 +2687,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "On the phone, pressing and holding a link and choosing “Share” now opens the share sheet."
+      "value": "On the phone, pressing and holding a link preview and choosing “Share” now opens the share sheet."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "On the phone, pressing and holding a link inside a message now opens the message menu instead of leaving the app."
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -2801,7 +2807,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "Crash and use counts go to your server’s operator, never messages or names. You’re told first and can turn it off."
+      "value": "The phone and Mac apps send crash and use counts to your server’s operator, only where the server collects them."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "You’re told before anything is sent. Messages and names never go, and you can turn it off in the app’s settings."
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

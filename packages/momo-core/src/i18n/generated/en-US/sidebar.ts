@@ -311,7 +311,7 @@ export const catalog: MessageCatalog = {
   "sidebar.channels.empty": [
     {
       "type": 0,
-      "value": "The channel list is empty."
+      "value": "The channel list is empty"
     }
   ],
   "sidebar.destinations.agents": [
@@ -395,7 +395,7 @@ export const catalog: MessageCatalog = {
   "sidebar.dms.closedListEmpty": [
     {
       "type": 0,
-      "value": "No hidden conversations."
+      "value": "No hidden conversations"
     }
   ],
   "sidebar.dms.closedListHint": [
@@ -593,7 +593,7 @@ export const catalog: MessageCatalog = {
   "sidebar.list.phoneEmpty": [
     {
       "type": 0,
-      "value": "You haven’t joined any channels yet."
+      "value": "You haven’t joined any channels yet"
     }
   ],
   "sidebar.list.phoneEmptyDetail": [
@@ -631,7 +631,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "”."
+      "value": "”"
     }
   ],
   "sidebar.nameFilter.openLabel": [
@@ -661,7 +661,7 @@ export const catalog: MessageCatalog = {
   "sidebar.newDm.empty": [
     {
       "type": 0,
-      "value": "There’s no one to message yet."
+      "value": "There’s no one to message yet"
     }
   ],
   "sidebar.newDm.findRecipient": [
@@ -681,7 +681,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "”."
+      "value": "”"
     }
   ],
   "sidebar.newDm.openConversationHint": [

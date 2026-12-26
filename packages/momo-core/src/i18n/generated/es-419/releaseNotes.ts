@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "Aún no hay novedades para mostrar."
+      "value": "Aún no hay novedades para mostrar"
     }
   ],
   "releaseNotes.page.openHint": [
@@ -1037,7 +1037,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "En el teléfono, al mantener presionado un enlace y elegir compartir, ahora se abre la hoja para compartir."
+      "value": "En el teléfono, mantener presionada la vista previa de un enlace y elegir compartir ahora abre la hoja para compartir."
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "En el teléfono, mantener presionado un enlace dentro de un mensaje ahora abre el menú del mensaje sin salir de la app."
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -1151,7 +1157,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "La app envía al operador cuántas veces falló y se usó, sin mensajes ni nombres. Avisa antes y se puede desactivar."
+      "value": "Las apps de teléfono y Mac envían al operador cuántas veces fallaron y se usaron, solo si el servidor lo recibe."
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "Te avisamos antes de enviar nada. No se envían mensajes ni nombres, y puedes desactivarlo en los ajustes de la app."
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

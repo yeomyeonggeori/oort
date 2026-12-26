@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   RECENT_MAX,
   START_STORAGE_KEY,
@@ -98,8 +99,14 @@ describe("worktree 격리를 켤 수 있는가", () => {
     ]) {
       const result = worktreeAvailability(choice);
       expect(result.enabled).toBe(false);
-      if (!result.enabled) expect(result.reason.length).toBeGreaterThan(5);
     }
+    const reasons = [{ kind: "home" } as const, { kind: "folder", folder: f("a", "none") } as const, { kind: "folder", folder: f("a", "empty") } as const].map(
+      (choice) => {
+        const result = worktreeAvailability(choice);
+        return result.enabled ? null : koreanFormatMessage(result.reason);
+      }
+    );
+    expect(reasons).toEqual(["홈에서는 쓸 수 없어요", "git 저장소를 고르면 켤 수 있어요", "아직 커밋이 없어서 쓸 수 없어요"]);
   });
 });
 

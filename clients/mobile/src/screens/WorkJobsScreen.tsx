@@ -8,6 +8,7 @@ import {
 } from '@momo/core/features/workbench/teamBoard';
 import {
   WORK_JOBS_COPY,
+  WORK_JOBS_FILTER_KEYS,
   awaitingMeItem,
   inProgressCount,
   inProgressLabel,
@@ -346,18 +347,15 @@ function FilterBar({
   filter: WorkFilter;
   onChange: (filter: WorkFilter) => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View
       accessibilityRole="tablist"
-      accessibilityLabel={WORK_JOBS_COPY.filterGroup}
+      accessibilityLabel={formatMessage(WORK_JOBS_FILTER_KEYS.group)}
       style={styles.filters}>
-      {(
-        [
-          ['mine', WORK_JOBS_COPY.filterMine],
-          ['team', WORK_JOBS_COPY.filterTeam],
-        ] as const
-      ).map(([value, label]) => {
+      {(['mine', 'team'] as const).map(value => {
+        const label = formatMessage(WORK_JOBS_FILTER_KEYS[value]);
         const selected = value === filter;
         return (
           <Pressable

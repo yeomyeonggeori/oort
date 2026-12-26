@@ -22,8 +22,8 @@
 #   - 웹: favicon-16·32는 둥근 타일, apple-touch·icon-*은 전면. maskable은 얼굴이 안전 원(지름 80%)에 들도록
 #     오른쪽 아래를 붙잡고 줄인다(몸과 꼬리가 그 두 변에서 잘리므로 가운데로 줄이면 잘린 자리가 드러난다).
 #   - 폰의 화면이 보여 주는 앱 아이콘(app-icon-notify.png: 알림 안내 38pt · 새 버전 안내 80pt)도 여기서 나온다.
-#   - 맥에서 고르는 아이콘(설정 › 모양): 셸이 독에 입히는 512 타일(icons/choices/)과 화면의 작은 그림 108(54pt의 두 배).
-#     「밤하늘」은 앱 묶음의 icon.icns 그대로라 셸 쪽 그림이 없다.
+#   - 맥에서 고르는 아이콘(설정 › 모양): 셸이 독에 입히는 512 타일(icons/choices/)과 화면의 그림 둘: 고르는 줄의 108(54pt의 두 배)과
+#     만들기 창이 지금 아이콘으로 보여 주는 256(128pt의 두 배). 「밤하늘」은 앱 묶음의 icon.icns 그대로라 셸 쪽 그림이 없다.
 #   - 메뉴 막대 아이콘은 render_tray_icons.sh가 맡는다.
 set -euo pipefail
 
@@ -59,6 +59,8 @@ $DESKTOP/icons/choices/mac-light.png $DESKTOP/icons/choices/mac-dark.png $DESKTO
 $DESKTOP/icons/choices/mac-ring2.png $DESKTOP/icons/choices/mac-clear.png
 $WEB_CHOICES/app-icon-night.png $WEB_CHOICES/app-icon-light.png $WEB_CHOICES/app-icon-dark.png
 $WEB_CHOICES/app-icon-ring.png $WEB_CHOICES/app-icon-ring2.png $WEB_CHOICES/app-icon-clear.png
+$WEB_CHOICES/app-icon-night-256.png $WEB_CHOICES/app-icon-light-256.png $WEB_CHOICES/app-icon-dark-256.png
+$WEB_CHOICES/app-icon-ring-256.png $WEB_CHOICES/app-icon-ring2-256.png $WEB_CHOICES/app-icon-clear-256.png
 "
 
 CHECK=0
@@ -341,14 +343,16 @@ full("icon-192.png", 192)
 full("icon-512.png", 512)
 full("icon-maskable-512.png", 512, scale=MASKABLE, stars=0)
 
-# 3. 맥에서 고르는 아이콘: 셸이 독에 입히는 512 타일 + 설정 화면의 작은 그림
+# 3. 맥에서 고르는 아이콘: 셸이 독에 입히는 512 타일 + 화면의 그림 둘
 BLEED = '<rect width="1024" height="1024" fill="{}"/>'
 CHOICE_BODY = {name: f'<image width="1024" height="1024" href="{art}"/>' for name, art in CHOICE_ART.items()}
 CHOICE_BODY["dark"] = BLEED.format(INK) + scene(0, sky=False)
 for name, body in CHOICE_BODY.items():
     render(f"mac-{name}.png", 512, svg(512, (512 * MAC[0], 512 * MAC[1]), RADIUS, body))
     render(f"app-icon-{name}.png", 108, svg(108, (0, 108), RADIUS, body))
+    render(f"app-icon-{name}-256.png", 256, svg(256, (0, 256), RADIUS, body))
 full("app-icon-night.png", 108, rgb=False, radius=RADIUS)
+full("app-icon-night-256.png", 256, rgb=False, radius=RADIUS)
 
 # 4. macOS icon.icns (결정론적 10슬롯: 16·32 1x는 macOS/tauri 표준 is32+s8mk · il32+l8mk, 나머지는 PNG)
 # iconutil -c iconset 으로 풀 때 모든 슬롯이 원본 PNG 와 픽셀 오차 0 으로 복원된다.

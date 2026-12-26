@@ -2904,7 +2904,7 @@ export const catalog: MessageCatalog = {
   "timeline.decisionStage.empty": [
     {
       "type": 0,
-      "value": "There are no decisions to review."
+      "value": "There are no decisions to review"
     }
   ],
   "timeline.decisionStage.estimatedCost": [
@@ -4413,7 +4413,7 @@ export const catalog: MessageCatalog = {
   "timeline.pins.listEmptyHeadline": [
     {
       "type": 0,
-      "value": "No pinned messages."
+      "value": "No pinned messages"
     }
   ],
   "timeline.pins.listEmptySentence": [
@@ -5501,7 +5501,7 @@ export const catalog: MessageCatalog = {
   "timeline.requestCard.stopConfirm": [
     {
       "type": 0,
-      "value": "Stopping ends this work here. You can ask for it again."
+      "value": "Stop this work? It ends here. You can ask for it again."
     }
   ],
   "timeline.requestCard.stopFailed": [
@@ -7015,7 +7015,7 @@ export const catalog: MessageCatalog = {
   "timeline.thread.empty": [
     {
       "type": 0,
-      "value": "Leave the first reply to continue this conversation."
+      "value": "Leave the first reply to continue this conversation"
     }
   ],
   "timeline.thread.followDismiss": [
@@ -7893,13 +7893,13 @@ export const catalog: MessageCatalog = {
   "timeline.workRecord.emptyEnded": [
     {
       "type": 0,
-      "value": "oort measured no tool call on this run."
+      "value": "oort measured no tool call on this run"
     }
   ],
   "timeline.workRecord.emptyOpen": [
     {
       "type": 0,
-      "value": "oort has not measured any tool call yet."
+      "value": "oort has not measured any tool call yet"
     }
   ],
   "timeline.workRecord.failureAlreadyClaimed": [
@@ -8133,13 +8133,13 @@ export const catalog: MessageCatalog = {
   "timeline.workReport.emptyEnded": [
     {
       "type": 0,
-      "value": "The agent reported no activity on this run."
+      "value": "The agent reported no activity on this run"
     }
   ],
   "timeline.workReport.emptyOpen": [
     {
       "type": 0,
-      "value": "The agent has not reported any activity yet."
+      "value": "The agent has not reported any activity yet"
     }
   ],
   "timeline.workReport.planNotLive": [

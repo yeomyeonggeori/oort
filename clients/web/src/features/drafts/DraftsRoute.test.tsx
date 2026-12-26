@@ -305,7 +305,7 @@ describe("초안 패널 (#1901)", () => {
       expect(readDraft(WS, CH_GENERAL, NOW)).toBe("");
       expect(host.querySelector('[data-testid="drafts-empty"]')).not.toBeNull();
     });
-    expect(host.textContent).toContain("아직 초안이 없어요.");
+    expect(host.textContent).toContain("아직 초안이 없어요");
     expect(host.textContent).toContain("쓰다 만 글은 자동으로 저장돼요.");
   });
 
@@ -343,7 +343,7 @@ describe("초안 패널 (#1901)", () => {
     expect(skel?.contains(empty)).toBe(true);
     expect(skel?.getAttribute("data-ready")).toBe("true");
     expect(skel?.querySelector(".skel-content")).toBeTruthy();
-    expect(host.textContent).toContain("아직 초안이 없어요.");
+    expect(host.textContent).toContain("아직 초안이 없어요");
     expect(host.textContent).toContain("쓰다 만 글은 자동으로 저장돼요.");
     expect(host.querySelector('[data-testid="drafts-list"]')).toBeNull();
   });

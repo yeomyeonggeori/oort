@@ -23,7 +23,7 @@ export const catalog: MessageCatalog = {
   "settings.agentCreds.emptyHeadline": [
     {
       "type": 0,
-      "value": "尚无已连接的智能体。"
+      "value": "尚无已连接的智能体"
     }
   ],
   "settings.agentCreds.introLine1": [
@@ -153,7 +153,7 @@ export const catalog: MessageCatalog = {
   "settings.aiAccounts.emptyLine": [
     {
       "type": 0,
-      "value": "尚未连接任何订阅。"
+      "value": "尚未连接任何订阅"
     }
   ],
   "settings.aiAccounts.listLabel": [
@@ -1480,16 +1480,111 @@ export const catalog: MessageCatalog = {
       "value": "链接预览样式"
     }
   ],
+  "settings.appIcon.agent": [
+    {
+      "type": 0,
+      "value": "要请求的智能体："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.ask": [
+    {
+      "type": 0,
+      "value": "请求"
+    }
+  ],
+  "settings.appIcon.askAgain": [
+    {
+      "type": 0,
+      "value": "再次请求"
+    }
+  ],
+  "settings.appIcon.asked": [
+    {
+      "type": 0,
+      "value": "已请求"
+    }
+  ],
+  "settings.appIcon.askFailed": [
+    {
+      "type": 0,
+      "value": "未能发送请求。请检查网络连接后重试。"
+    }
+  ],
+  "settings.appIcon.changed": [
+    {
+      "type": 0,
+      "value": "已更换应用图标"
+    }
+  ],
+  "settings.appIcon.choice": [
+    {
+      "type": 0,
+      "value": "备选 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.choices": [
+    {
+      "type": 0,
+      "value": "备选图标"
+    }
+  ],
   "settings.appIcon.clear": [
     {
       "type": 0,
       "value": "透明"
     }
   ],
+  "settings.appIcon.current": [
+    {
+      "type": 0,
+      "value": "当前图标"
+    }
+  ],
   "settings.appIcon.dark": [
     {
       "type": 0,
       "value": "深色"
+    }
+  ],
+  "settings.appIcon.drawing": [
+    {
+      "type": 0,
+      "value": "正在画"
+    }
+  ],
+  "settings.appIcon.drawnBy": [
+    {
+      "type": 0,
+      "value": "由 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 绘制"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.appIcon.failed": [
@@ -1504,10 +1599,85 @@ export const catalog: MessageCatalog = {
       "value": "浅色"
     }
   ],
+  "settings.appIcon.made": [
+    {
+      "type": 0,
+      "value": "我的图标 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "settings.appIcon.make": [
+    {
+      "type": 0,
+      "value": "制作"
+    }
+  ],
+  "settings.appIcon.makerNo": [
+    {
+      "type": 0,
+      "value": "不能在这里请求"
+    }
+  ],
+  "settings.appIcon.makerUnknown": [
+    {
+      "type": 0,
+      "value": "还不确定能不能画"
+    }
+  ],
+  "settings.appIcon.makerVia": [
+    {
+      "type": 0,
+      "value": "交给 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.appIcon.makerYes": [
+    {
+      "type": 0,
+      "value": "能画图"
+    }
+  ],
+  "settings.appIcon.makeTitle": [
+    {
+      "type": 0,
+      "value": "制作应用图标"
+    }
+  ],
   "settings.appIcon.night": [
     {
       "type": 0,
       "value": "夜空"
+    }
+  ],
+  "settings.appIcon.noAnswer": [
+    {
+      "type": 0,
+      "value": "没有答复就结束了"
+    }
+  ],
+  "settings.appIcon.noMaker": [
+    {
+      "type": 0,
+      "value": "没有能画图的智能体"
+    }
+  ],
+  "settings.appIcon.noPicture": [
+    {
+      "type": 0,
+      "value": "没有收到图片"
+    }
+  ],
+  "settings.appIcon.note": [
+    {
+      "type": 0,
+      "value": "有要改的地方就写下来"
     }
   ],
   "settings.appIcon.ring": [
@@ -1522,10 +1692,120 @@ export const catalog: MessageCatalog = {
       "value": "双色圆环"
     }
   ],
+  "settings.appIcon.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "settings.appIcon.thisMac": [
+    {
+      "type": 0,
+      "value": "仅限这台 Mac"
+    }
+  ],
   "settings.appIcon.title": [
     {
       "type": 0,
       "value": "应用图标"
+    }
+  ],
+  "settings.appIcon.undo": [
+    {
+      "type": 0,
+      "value": "撤销"
+    }
+  ],
+  "settings.appIcon.undone": [
+    {
+      "type": 0,
+      "value": "已恢复为"
+    },
+    {
+      "type": 5,
+      "value": "icon",
+      "options": {
+        "night": {
+          "value": [
+            {
+              "type": 0,
+              "value": "夜空"
+            }
+          ]
+        },
+        "light": {
+          "value": [
+            {
+              "type": 0,
+              "value": "浅色"
+            }
+          ]
+        },
+        "dark": {
+          "value": [
+            {
+              "type": 0,
+              "value": "深色"
+            }
+          ]
+        },
+        "ring": {
+          "value": [
+            {
+              "type": 0,
+              "value": "圆环"
+            }
+          ]
+        },
+        "ring2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "双色圆环"
+            }
+          ]
+        },
+        "clear": {
+          "value": [
+            {
+              "type": 0,
+              "value": "透明"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "之前的图标"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "settings.appIcon.use": [
+    {
+      "type": 0,
+      "value": "使用此图标"
+    }
+  ],
+  "settings.appIcon.useAgain": [
+    {
+      "type": 0,
+      "value": "重新使用"
+    }
+  ],
+  "settings.appIcon.wear": [
+    {
+      "type": 0,
+      "value": "换成此图标"
+    }
+  ],
+  "settings.appIcon.words": [
+    {
+      "type": 0,
+      "value": "想要什么样的图标？"
     }
   ],
   "settings.bubble.adjustedNotice": [
@@ -2741,13 +3021,13 @@ export const catalog: MessageCatalog = {
   "settings.devAccess.listEmptyAll": [
     {
       "type": 0,
-      "value": "此工作区尚未创建任何连接。"
+      "value": "此工作区尚未创建任何连接"
     }
   ],
   "settings.devAccess.listEmptyMine": [
     {
       "type": 0,
-      "value": "尚未创建任何连接。"
+      "value": "尚未创建任何连接"
     }
   ],
   "settings.devAccess.listLoading": [
@@ -3543,7 +3823,7 @@ export const catalog: MessageCatalog = {
   "settings.eventSub.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有传出 Webhook。"
+      "value": "还没有传出 Webhook"
     }
   ],
   "settings.eventSub.eventsHint": [
@@ -3761,7 +4041,7 @@ export const catalog: MessageCatalog = {
   "settings.font.listEmpty": [
     {
       "type": 0,
-      "value": "未找到可加载的已安装字体。"
+      "value": "未找到可加载的已安装字体"
     }
   ],
   "settings.font.listError": [
@@ -3870,7 +4150,7 @@ export const catalog: MessageCatalog = {
   "settings.font.searchEmpty": [
     {
       "type": 0,
-      "value": "没有匹配的字体。"
+      "value": "没有匹配的字体"
     }
   ],
   "settings.font.searchPlaceholder": [
@@ -4647,7 +4927,7 @@ export const catalog: MessageCatalog = {
   "settings.myTheme.empty": [
     {
       "type": 0,
-      "value": "还没有保存的主题。"
+      "value": "还没有保存的主题"
     }
   ],
   "settings.myTheme.full": [
@@ -5210,6 +5490,18 @@ export const catalog: MessageCatalog = {
       "value": "我的通知规则"
     }
   ],
+  "settings.notifRules.workComplete": [
+    {
+      "type": 0,
+      "value": "工作完成"
+    }
+  ],
+  "settings.notifRules.workCompleteDetail": [
+    {
+      "type": 0,
+      "value": "你发起的工作运行超过一分钟并完成时通知你。正在查看该工作时不会通知。"
+    }
+  ],
   "settings.oauthGrant.absent": [
     {
       "type": 0,
@@ -5370,6 +5662,130 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "令牌签发地址"
+    }
+  ],
+  "settings.phonePage.about": [
+    {
+      "type": 0,
+      "value": "关于"
+    }
+  ],
+  "settings.phonePage.account": [
+    {
+      "type": 0,
+      "value": "账号"
+    }
+  ],
+  "settings.phonePage.admin": [
+    {
+      "type": 0,
+      "value": "管理员设置"
+    }
+  ],
+  "settings.phonePage.always": [
+    {
+      "type": 0,
+      "value": "始终会收到的通知"
+    }
+  ],
+  "settings.phonePage.avatarBlurred": [
+    {
+      "type": 0,
+      "value": "个人资料照片（已变暗）"
+    }
+  ],
+  "settings.phonePage.avatarTitle": [
+    {
+      "type": 0,
+      "value": "个人资料照片"
+    }
+  ],
+  "settings.phonePage.close": [
+    {
+      "type": 0,
+      "value": "关闭设置"
+    }
+  ],
+  "settings.phonePage.connection": [
+    {
+      "type": 0,
+      "value": "连接"
+    }
+  ],
+  "settings.phonePage.deviceKeyHint": [
+    {
+      "type": 0,
+      "value": "查看这部手机能否向智能体发送指示以及其指纹。"
+    }
+  ],
+  "settings.phonePage.dndUntilHint": [
+    {
+      "type": 0,
+      "value": "打开选择勿扰模式时长的页面。"
+    }
+  ],
+  "settings.phonePage.logCopied": [
+    {
+      "type": 0,
+      "value": "已复制连接记录"
+    }
+  ],
+  "settings.phonePage.pauseHint": [
+    {
+      "type": 0,
+      "value": "点按以选择暂停通知的时长。"
+    }
+  ],
+  "settings.phonePage.pauseUntilHint": [
+    {
+      "type": 0,
+      "value": "打开选择暂停通知时长的页面。"
+    }
+  ],
+  "settings.phonePage.statusHint": [
+    {
+      "type": 0,
+      "value": "选择表情、简短文字和清除时间。"
+    }
+  ],
+  "settings.phonePage.statusNone": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "settings.phonePage.themeAria": [
+    {
+      "type": 0,
+      "value": "主题，"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "settings.phonePage.themeHint": [
+    {
+      "type": 0,
+      "value": "选择显示模式、主题和强调色。"
+    }
+  ],
+  "settings.phonePage.themeNote": [
+    {
+      "type": 0,
+      "value": "仅应用于此设备。桌面端和网页端的主题需另行选择。"
+    }
+  ],
+  "settings.phonePage.versionHint": [
+    {
+      "type": 0,
+      "value": "长按可复制连接记录。"
+    }
+  ],
+  "settings.phonePage.view": [
+    {
+      "type": 0,
+      "value": "显示"
     }
   ],
   "settings.quota.description": [
@@ -5621,7 +6037,7 @@ export const catalog: MessageCatalog = {
   "settings.security.myVaultEmpty": [
     {
       "type": 0,
-      "value": "还没有存放任何内容。"
+      "value": "还没有存放任何内容"
     }
   ],
   "settings.security.myVaultNoData": [
@@ -5772,13 +6188,7 @@ export const catalog: MessageCatalog = {
   "settings.security.teamVaultEmpty": [
     {
       "type": 0,
-      "value": "团队还没有共用的密钥。"
-    }
-  ],
-  "settings.security.teamVaultNote": [
-    {
-      "type": 0,
-      "value": "仅所有者和管理员可见。"
+      "value": "团队还没有共用的密钥"
     }
   ],
   "settings.security.teamVaultTitle": [
@@ -6653,7 +7063,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingClose": [
     {
       "type": 0,
-      "value": "关闭窗格"
+      "value": "结束会话"
+    }
+  ],
+  "settings.terminal.bindingCloseNote": [
+    {
+      "type": 0,
+      "value": "会话正在运行或等待你回复时，会先询问。"
     }
   ],
   "settings.terminal.bindingFocusCycle": [
@@ -6671,13 +7087,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingFocusIndex": [
     {
       "type": 0,
-      "value": "按编号切换窗格"
+      "value": "按编号切换会话"
     }
   ],
   "settings.terminal.bindingJumpPalette": [
     {
       "type": 0,
-      "value": "打开窗格列表"
+      "value": "打开会话列表"
     }
   ],
   "settings.terminal.bindingNewSession": [
@@ -6701,13 +7117,19 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingSplitDown": [
     {
       "type": 0,
-      "value": "向下拆分"
+      "value": "上下拆分"
+    }
+  ],
+  "settings.terminal.bindingSplitNote": [
+    {
+      "type": 0,
+      "value": "聊天旁的终端最多拆分为三个：在右侧时上下拆分，在下方时左右拆分。"
     }
   ],
   "settings.terminal.bindingSplitRight": [
     {
       "type": 0,
-      "value": "向右拆分"
+      "value": "左右拆分"
     }
   ],
   "settings.terminal.bindingToggleDock": [
@@ -6725,7 +7147,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.bindingToggleFullscreen": [
     {
       "type": 0,
-      "value": "切换全屏"
+      "value": "放大或还原终端"
     }
   ],
   "settings.terminal.bindingToggleFullscreenNote": [
@@ -6785,7 +7207,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeAppDetail": [
     {
       "type": 0,
-      "value": "应用为浅色时显示浅色，深色时显示深色。"
+      "value": "默认选项。应用为浅色时显示浅色，深色时显示深色。"
     }
   ],
   "settings.terminal.themeDark": [
@@ -6797,13 +7219,13 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeDarkDetail": [
     {
       "type": 0,
-      "value": "默认选项。无论应用主题如何，始终使用深色背景。大多数终端提示符和 TUI 都基于深色背景配色。"
+      "value": "无论应用主题如何，始终使用深色背景。"
     }
   ],
   "settings.terminal.themeDeviceOnly": [
     {
       "type": 0,
-      "value": "仅保存在此设备上。窗格边框和标题栏跟随应用主题。"
+      "value": "仅保存在此设备上。"
     }
   ],
   "settings.terminal.themeLabel": [
@@ -6827,7 +7249,7 @@ export const catalog: MessageCatalog = {
   "settings.terminal.themeStorageFailed": [
     {
       "type": 0,
-      "value": "无法保存到此设备。重新打开应用后将恢复为深色。"
+      "value": "无法保存到此设备。重新打开应用后将跟随应用主题。"
     }
   ],
   "settings.themeCard.accentDefault": [
@@ -7355,7 +7777,7 @@ export const catalog: MessageCatalog = {
   "settings.workHost.emptyHeadline": [
     {
       "type": 0,
-      "value": "还没有已注册的主机。"
+      "value": "还没有已注册的主机"
     }
   ],
   "settings.workHost.hostIdTail": [

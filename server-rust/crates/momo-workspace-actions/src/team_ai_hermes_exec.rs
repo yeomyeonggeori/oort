@@ -396,6 +396,9 @@ mod tests {
         assert!(system.contains("현재 시각: 2026-11-07 (토) 09:00"));
         assert!(system.ends_with("요청 표식: ab12"));
         assert_eq!(user_message("서울 날씨"), "요청:\n서울 날씨");
+        // Every shape the app takes for a person's invite (ADR-0243 D12).
+        let shown = momo_test_support::shapes_shown_by(user_message);
+        assert_eq!(shown, Vec::<String>::new());
         let code = format!("momo_ainv_v1.{}.{}", uuid::Uuid::nil(), "Zq7-".repeat(10));
         assert_eq!(
             user_message(&format!("{code} 이 앱 아이콘 그려 줘")),

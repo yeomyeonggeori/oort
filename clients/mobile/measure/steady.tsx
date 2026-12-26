@@ -54,7 +54,7 @@ import {pinServerBase} from './stubServerBase';
 //                         대화 화면과 같은 구조: 머리·목록을 한 틀에 담고 덮개는 틀 뒤 형제.
 //             panel-flat  `panel` 인데 머리·목록을 틀 없이 `Screen` 직속으로 둔다 — **되살린 결함**(머리 `zIndex` 가 덮개 위로 올라온다)의 사진용.
 //
-//   #4331 「입력해도 대화가 출렁이지 않는가」 — **에이전트 DM** 에 「N시간째 기다려요 · 중단」 활동 줄이 서 있는 도크.
+//   #4331 「입력해도 대화가 출렁이지 않는가」 — **에이전트 DM** 에 「N시간째 기다려요 · 그만하기」 활동 줄이 서 있는 도크.
 //             tick        활동 줄이 선 채 「N분째」 글자가 1초마다 바뀐다(59분 50초에서 시작해 「1시간째」로 넘어간다).
 //             bar         활동 줄이 3번 나타났다 사라진다.
 //             live        70초 동안 재기만 한다 — 사람(Maestro)이 진짜로 치고 보낸다(`maestro/103-input-steady.yaml`): 1→2→3줄, 지우기, 2줄 보내기.
@@ -1327,13 +1327,13 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
   const pillsRef = useRef<PillState | null>(null);
   const barRef = useRef<View | null>(null);
   const palette = usePalette();
-  // 「중단」 자리: 진짜 `StopTurnControl` 은 세션을 알아야 해서, 같은 크기(손가락 바닥 44 · 가로 여백 · meta 글자)의 자리만 세운다.
+  // 「그만하기」 자리: 진짜 `StopTurnControl` 은 세션을 알아야 해서, 같은 크기(손가락 바닥 44 · 가로 여백 · meta 글자)의 자리만 세운다.
   const renderStop = useCallback(
     () => (
       <View style={stopStyle.quiet}>
         {/* 진짜 `StopTurnControl`(미장착)과 같다: 대기 중 run 의 낱말 「취소」 · 라벨 글자 배율 상한(#4613 — 전에는 「중단」·상한 없음이라 큰 글씨에서 폭이 달랐다). */}
         <Text style={[stopStyle.label, {color: palette.accentText}]} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {base === 'enter' ? '취소' : '중단'}
+          {base === 'enter' ? '취소' : '그만하기'}
         </Text>
       </View>
     ),

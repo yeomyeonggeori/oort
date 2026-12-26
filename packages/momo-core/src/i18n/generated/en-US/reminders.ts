@@ -272,7 +272,7 @@ export const catalog: MessageCatalog = {
   "reminders.empty.headline": [
     {
       "type": 0,
-      "value": "No messages saved for later yet."
+      "value": "No messages saved for later yet"
     }
   ],
   "reminders.error.completeFailed": [

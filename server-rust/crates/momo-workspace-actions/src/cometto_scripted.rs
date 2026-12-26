@@ -11,7 +11,7 @@
 //!   [`COMETTO_SCRIPTED_SOURCE`] plus `props.scripted` (line, word key, place values, doors). It is
 //!   put on by [`scripted_props`] **after** any caller props, so a caller cannot write a scripted line
 //!   without it or overwrite it. The `agent_worker.` prefix is in the server's provenance namespace
-//!   (`routes::messages::is_server_provenance_entry`), so a client's own send cannot forge it.
+//!   (`momo_messaging::server_mark::is_server_provenance_entry`), so a client's own send cannot forge it.
 //! * **Place values are inert.** A sentence's names (the default identity's current display name,
 //!   the person's) go through one rule, [`inert_slot_value`] — length cap, no line break, no
 //!   mention, link or markdown-link fragment — and the same value is the body's and the params'.
@@ -931,7 +931,7 @@ mod tests {
 
     #[test]
     fn the_source_is_in_the_server_provenance_namespace() {
-        // `routes::messages::SERVER_SOURCE_PREFIXES` — a client's `source` with this prefix is dropped.
+        // `momo_messaging::server_mark` — a client's `source` with this prefix is dropped.
         assert!(COMETTO_SCRIPTED_SOURCE.starts_with("agent_worker."));
     }
 }

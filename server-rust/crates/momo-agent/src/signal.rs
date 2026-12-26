@@ -741,6 +741,22 @@ mod tests {
         assert_eq!(env.raw_payload, Some(json!({"text": ["[초대 링크]", 7]})));
     }
 
+    /// ADR-0243 D12: a person's invite, in every shape the app takes for one, is not in this copy.
+    #[test]
+    fn a_signal_holds_no_persons_invite_in_its_words_or_its_payload() {
+        for in_payload in [false, true] {
+            let envelope = |text: &str| {
+                let (words, payload) = if in_payload { ("", text) } else { (text, "") };
+                let payload = Some(json!({"items": [{"text": payload}]}));
+                build_signal_envelope("QA", "raw_json", words, payload)
+                    .to_json()
+                    .to_string()
+            };
+            let shown = momo_test_support::shapes_shown_by(envelope);
+            assert_eq!(shown, Vec::<String>::new(), "{in_payload}");
+        }
+    }
+
     #[test]
     fn signal_run_taint_and_behalf_non_inheritance_hold() {
         let clean = RunInputTaint::for_run(false, false);

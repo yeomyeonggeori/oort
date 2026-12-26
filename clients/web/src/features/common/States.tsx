@@ -476,6 +476,7 @@ export function EmptyInvite({
   detail,
   actions,
   heading = false,
+  quiet = false,
   className,
   testId,
   dataAttrs,
@@ -483,6 +484,8 @@ export function EmptyInvite({
   headline: string;
   detail?: string;
   actions?: React.ReactNode;
+  /** 한 줄뿐인 빈 목록: 칸의 가운데에, 위에서 92 내려와 옅은 글로 선다(확정 시안, #8126). */
+  quiet?: boolean;
   /**
    * 자리 조정용. 이 상자는 기본으로 자기 여백(px-4)을 갖는데, 이미 여백을 가진
    * 상자 안에 들어가면 그만큼 안으로 더 들어가 앉는다. `cn()`이 tailwind-merge를
@@ -505,12 +508,13 @@ export function EmptyInvite({
     <div
       className={cn(
         "flex break-keep flex-col items-start gap-3 px-4 py-6",
+        quiet && "items-center pt-empty-line text-center text-balance",
         className
       )}
       data-testid={testId}
       {...dataAttrs}
     >
-      <Headline className="text-body font-medium text-ink">
+      <Headline className={quiet ? "text-label text-ink-muted" : "text-body font-medium text-ink"}>
         {headline}
       </Headline>
       {detail && (

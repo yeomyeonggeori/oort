@@ -25,6 +25,7 @@ import {SessionProvider} from '../src/session/useSession';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {English} from './testkit/english';
 
 // 폰 「작업」 한 화면 (ADR-0202 D1·D2·D6, U1 #3842). 화면 단위 시험이다: 기본 필터는 「내 것」,
 // 서버에 `who`로 묻고, 줄은 결과(에이전트 보고 꼬리표)를
@@ -166,15 +167,16 @@ function installFetch(): jest.Mock {
 
 let queryClient: QueryClient | null = null;
 
-function renderJobs(props: Partial<React.ComponentProps<typeof WorkJobsScreen>> = {}) {
+function renderJobs(props: Partial<React.ComponentProps<typeof WorkJobsScreen>> = {}, english = false) {
   queryClient = new QueryClient({
     defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
   });
+  const jobs = <WorkJobsScreen active onOpenConversation={() => {}} onBack={() => {}} {...props} />;
   return render(
     <QueryClientProvider client={queryClient}>
       <SessionProvider member={SELF}>
         <RealtimeContext.Provider value={{rail: null, status: 'connecting', subscriptionsWanted: false}}>
-          <WorkJobsScreen active onOpenConversation={() => {}} onBack={() => {}} {...props} />
+          {english ? <English>{jobs}</English> : jobs}
         </RealtimeContext.Provider>
       </SessionProvider>
     </QueryClientProvider>,
@@ -205,6 +207,13 @@ const sharedUrls = (mock: jest.Mock) =>
   mock.mock.calls.map(([u]) => String(u)).filter(u => u.includes('/work-sessions/shared'));
 
 describe('필터 (ADR-0202 D2)', () => {
+  it('영어 화면의 거르는 칸은 「My work」와 「Whole team」이다 (#8126 28번)', async () => {
+    installFetch();
+    renderJobs({}, true);
+    expect(await screen.findByTestId('work-jobs-filter-mine')).toHaveTextContent('My work');
+    expect(screen.getByTestId('work-jobs-filter-team')).toHaveTextContent('Whole team');
+  });
+
   it('기본은 「내 것」이고 who=mine으로 묻는다. 「팀 전체」를 고르면 who=team이고 기기에 기억한다', async () => {
     const mock = installFetch();
     renderJobs();

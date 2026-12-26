@@ -37,6 +37,7 @@ import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
 import {TopBandSpacer, useReportHeaderHeight} from './topBandInset';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // The shell's shared pieces.
@@ -507,7 +508,7 @@ export function ErrorState({
   headline,
   detail,
   onRetry,
-  retryLabel = '다시 시도',
+  retryLabel,
   testID,
 }: {
   headline: string;
@@ -516,6 +517,7 @@ export function ErrorState({
   retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.stateBlock} testID={testID}>
@@ -525,7 +527,7 @@ export function ErrorState({
       {detail ? <Text style={styles.stateDetail}>{detail}</Text> : null}
       {onRetry ? (
         <OutlineButton
-          label={retryLabel}
+          label={retryLabel ?? formatMessage('common.action.retry')}
           size="small"
           onPress={onRetry}
           testID={testID ? `${testID}-retry` : undefined}
@@ -647,7 +649,7 @@ export function QuietButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="quiet" {...buttonProps} />;
 }
 
-/** 위험 — 빨강 채움. 지우기 · 멈추기 · 거부처럼 되돌리기 어려운 행동을 확인하는 자리. */
+/** 위험 — 빨강 채움. 지우기 · 그만하기 · 거부처럼 되돌리기 어려운 행동을 확인하는 자리. */
 export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="danger" {...buttonProps} />;
 }
@@ -656,7 +658,7 @@ export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
 export function FailureBanner({
   message,
   onRetry,
-  retryLabel = '다시 시도',
+  retryLabel,
   testID,
 }: {
   message: string;
@@ -664,6 +666,7 @@ export function FailureBanner({
   retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View
@@ -674,7 +677,7 @@ export function FailureBanner({
       {onRetry ? (
         <View style={styles.retryRow}>
           <OutlineButton
-            label={retryLabel}
+            label={retryLabel ?? formatMessage('common.action.retry')}
             size="small"
             onPress={onRetry}
             testID={testID ? `${testID}-retry` : undefined}

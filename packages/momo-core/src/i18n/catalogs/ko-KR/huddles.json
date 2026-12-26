@@ -47,7 +47,7 @@
   "huddles.panel.output": "출력",
   "huddles.panel.outputPicker": "소리 나갈 곳 고르기",
   "huddles.panel.outputUnsupported": "이 기기에서는 소리 나갈 곳을 바꿀 수 없어요. 기기의 설정을 따라요.",
-  "huddles.panel.outputEmpty": "연결된 스피커가 없어요.",
+  "huddles.panel.outputEmpty": "연결된 스피커가 없어요",
   "huddles.panel.outputUnnamed": "스피커 {number, number}",
   "huddles.panel.joined": "{name} 님이 들어왔어요",
   "huddles.panel.left": "{name} 님이 나갔어요",
@@ -57,6 +57,6 @@
   "huddles.mic.gain": "입력 음량",
   "huddles.mic.permissionPrompt": "마이크 사용을 허용하면 장치를 고를 수 있어요.",
   "huddles.mic.permissionDenied": "마이크 권한이 없어 장치를 고를 수 없어요. 브라우저 설정에서 허용하세요.",
-  "huddles.mic.empty": "연결된 마이크가 없어요.",
+  "huddles.mic.empty": "연결된 마이크가 없어요",
   "huddles.mic.unnamed": "마이크 {number, number}"
 }

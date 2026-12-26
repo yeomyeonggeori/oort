@@ -294,13 +294,15 @@ describe("설치된 글꼴 목록 명령 계약 (#6603)", () => {
 });
 
 describe("앱 아이콘 명령 계약 (#8158)", () => {
-  it("app-icon.json은 macOS 로컬 main 웹뷰에만 명령 셋을 연다", () => {
+  it("app-icon.json은 macOS 로컬 main 웹뷰에만 명령 다섯을 연다", () => {
     const cap = readShellJson("capabilities/app-icon.json") as WebviewCapability;
     expect(cap.webviews).toEqual(["main"]);
     expect(cap.windows).toBeUndefined();
     expect(cap.platforms).toEqual(["macOS"]);
     expect(cap.remote).toBeUndefined();
-    expect(permissionIds(cap)).toEqual(["allow-app-icon-read", "allow-app-icon-set", "allow-app-icon-undo"]);
+    expect(permissionIds(cap)).toEqual([
+      "allow-app-icon-read", "allow-app-icon-set", "allow-app-icon-undo", "allow-app-icon-add", "allow-app-icon-made",
+    ]);
   });
 
   it("화면이 고르는 이름과 차례가 셸이 아는 이름과 같다", () => {

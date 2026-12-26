@@ -376,6 +376,7 @@ impl MessageStream {
             // outcome is `close_run_stream`, on a turn that has already ended.
             outcome: None,
             provisional: false,
+            over_rest: false,
         };
 
         let outcome = with_tenant_tx(&self.pool, workspace_id, move |conn| {
@@ -518,6 +519,7 @@ async fn close_open_stream_of_run(
         is_final: true,
         outcome: Some(outcome),
         provisional,
+        over_rest: false,
     };
     with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {

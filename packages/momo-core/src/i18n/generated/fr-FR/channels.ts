@@ -171,7 +171,7 @@ export const catalog: MessageCatalog = {
   "channels.browse.emptyHeadline": [
     {
       "type": 0,
-      "value": "Il n'y a pas encore de canal public que vous n'avez pas rejoint."
+      "value": "Il n'y a pas encore de canal public que vous n'avez pas rejoint"
     }
   ],
   "channels.browse.groupJoined": [
@@ -385,7 +385,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " »."
+      "value": " »"
     }
   ],
   "channels.browse.noMatchJoinable": [

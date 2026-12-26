@@ -53,7 +53,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.page.empty": [
     {
       "type": 0,
-      "value": "まだお知らせできるアップデートはありません。"
+      "value": "まだお知らせできるアップデートはありません"
     }
   ],
   "releaseNotes.page.openHint": [
@@ -1037,7 +1037,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.conversationsLine1": [
     {
       "type": 0,
-      "value": "スマホでリンクを長押しして共有を選ぶと、共有画面が開くようになりました。"
+      "value": "スマホでリンクのプレビューを長押しして共有を選ぶと、共有画面が開くようになりました。"
+    }
+  ],
+  "releaseNotes.v0152.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "スマホでメッセージ内のリンクを長押しすると、アプリの外に出ずにメッセージのメニューが開きます。"
     }
   ],
   "releaseNotes.v0152.findInTalkChanged": [
@@ -1151,7 +1157,13 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0152.settingsLine2": [
     {
       "type": 0,
-      "value": "アプリが落ちた回数と使った回数をサーバーの運営者に送ります。先にお知らせし、メッセージや名前は送りません。設定でオフにできます。"
+      "value": "スマホとMacのアプリが、落ちた回数と使った回数をサーバーの運営者に送ります。サーバーで有効な場合だけです。"
+    }
+  ],
+  "releaseNotes.v0152.settingsLine3": [
+    {
+      "type": 0,
+      "value": "送る前にお知らせします。メッセージや名前は送らず、アプリの設定でオフにできます。"
     }
   ],
   "releaseNotes.v0152.shortTalkChanged": [

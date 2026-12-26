@@ -270,7 +270,7 @@ describe('홈 카드: 아직 받지 않았어요', () => {
     expect(screen.getByTestId(ARM)).toHaveTextContent('취소');
     expect(screen.getByTestId(ARM).props.accessibilityLabel).toBe('요청 취소, 확인 필요');
     expect(screen.getByTestId(ARM).props.accessibilityHint).toBe('누르면 취소할지 물어요.');
-    expect(screen.queryByText('중단')).toBeNull();
+    expect(screen.queryByText('그만하기')).toBeNull();
   });
 
   it('호스티드가 아닌 에이전트(404)는 경고 문구도 이유도 없지만 낱말과 취소는 선다', async () => {
@@ -447,8 +447,8 @@ describe('홈 카드의 취소: 한 겹의 확인, 같은 호출, 같은 규칙'
         '취소하지 못했어요. 서버가 오류로 답했어요.',
       ),
     );
-    // 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다 — 실패 문장도 낱말 한 벌을 따른다.
-    expect(screen.getByTestId('home-working-stop-outcome-error')).not.toHaveTextContent('중단');
+    // 「취소」 버튼 뒤에 「멈추지 못했어요」가 서지 않는다 — 실패 문장도 낱말 한 벌을 따른다.
+    expect(screen.getByTestId('home-working-stop-outcome-error')).not.toHaveTextContent(/멈추|그만/);
     expect(screen.getByTestId(COMMIT)).toBeTruthy();
   });
 
@@ -590,7 +590,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     expect(arm.props.accessibilityLabel).toBe('요청 취소, 확인 필요');
   });
 
-  it('가져간 run은 레일도 컨트롤도 기존 말이다 — 「가져감」·「중단」', async () => {
+  it('가져간 run은 레일도 컨트롤도 가져간 뒤의 말이다 — 「가져감」·「그만하기」', async () => {
     await openGeneral();
     act(() =>
       markAgentWorking(
@@ -606,8 +606,8 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     );
     await openSheet();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
-    expect(arm).toHaveTextContent('중단');
-    expect(arm.props.accessibilityLabel).toBe('실행 중단, 확인 필요');
+    expect(arm).toHaveTextContent('그만하기');
+    expect(arm.props.accessibilityLabel).toBe('그만하기, 확인 필요');
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.claimed));
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/아직 받지 않았어요/);
   });

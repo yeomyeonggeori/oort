@@ -173,14 +173,14 @@ afterEach(() => {
   mountedHost = null;
 });
 
-function mountLedger(connection: ReturnType<typeof wireConnection>): HTMLElement {
+function mountLedger(connection: ReturnType<typeof wireConnection>, listed = [connection]): HTMLElement {
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
   }
   mountedHost?.remove();
   vi.mocked(listHostedConnections).mockResolvedValue({
-    connections: [connection],
+    connections: listed,
   });
   vi.mocked(getHostedConnection).mockResolvedValue({
     connection,
@@ -261,6 +261,13 @@ describe("이미 연결된 에이전트의 모자란 권한 (#8068)", () => {
       expect(missing(host)).toBeNull();
     }
   });
+});
+
+it("외부 연결로 들어오지 않은 에이전트는 첫 줄이 한 문장이라 마침표가 없다 (#8126 8번)", async () => {
+  const host = mountLedger(wireConnection(), []);
+  const absent = () => host.querySelector('[data-testid="hosted-disconnect-absent"]');
+  await waitFor(() => absent() !== null, "연결 없음");
+  expect(absent()!.querySelector("p, h2, h3")!.textContent).toBe("이 에이전트는 외부 연결로 들어오지 않았어요");
 });
 
 describe("완료 헤드라인은 서버 disconnected 만 그린다", () => {

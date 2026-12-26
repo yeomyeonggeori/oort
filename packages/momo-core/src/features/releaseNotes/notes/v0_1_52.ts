@@ -28,7 +28,7 @@ import type { ReleaseNote } from "../model";
 
 export const RELEASE_NOTE_0_1_52: ReleaseNote = {
   version: "0.1.52",
-  releasedOn: "2026-12-26",
+  releasedOn: "2026-12-25",
   phoneBuild: 3116,
   desktopFrom: ["0.1.52"],
   summary: "releaseNotes.v0152.summary",
@@ -97,6 +97,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       title: "releaseNotes.topic.conversations",
       lines: [
         "releaseNotes.v0152.conversationsLine1",
+        "releaseNotes.v0152.conversationsLine2",
       ],
     },
     {
@@ -120,6 +121,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       lines: [
         "releaseNotes.v0152.settingsLine1",
         "releaseNotes.v0152.settingsLine2",
+        "releaseNotes.v0152.settingsLine3",
       ],
     },
     {

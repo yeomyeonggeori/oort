@@ -22,7 +22,7 @@
 | 일 | 웹 부품 | 폰 부품 | 규격(웹) | 규격(폰) | 상태 견본 | 지키는 시험 |
 |---|---|---|---|---|---|---|
 | 단추 | `Button` (`ui/button.tsx`) — 종류 4(+ 옛 이름 `outline`) · 크기 4 · 상태 6 | `PrimaryButton` · `OutlineButton` · `QuietButton` · `DangerButton` (`atoms.tsx`) — 종류 4 · 크기 2. 화면이 따로 만든 단추 6종은 공용이 아니다(아래 「폰 단추」 절) | 있음 — 이 문서 「단추」 절(종류 · 크기 · 상태 · 언제 무엇) | 있음 — 이 문서 「폰 단추」 절 | 웹 `Gallery.tsx`의 종류 × 상태 24칸 · 크기 줄 / 폰 `measure/buttons.tsx`(`BUTTONS` · `LIGHT-BUTTONS`) | 웹 `buttonSpec.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `buttonFamily.test.tsx`(규격 표) · `primaryButton.test.tsx`(주 = 잉크) · `designSystem.test.ts`(스윕) · `designSystemResidue.test.ts`(손 `Pressable` 천장) |
-| 아이콘 단추 | `IconButton` (`ui/icon-button.tsx`) — 크기 3(`sm` 28 · `md` 32 · `default` 34) · 종류 4 · 상태 6 · 접근 이름(`label`) + 공용 `Tooltip` 필수 | 전용 공용 부품 없음(머리 원형 단추는 `SheetChrome.tsx`의 `CloseCircle` · `BackCircle` · `ConfirmCheck`) | 있음 — 이 문서 「아이콘 단추」 절(크기 · 종류 · 상태 · 필수 이름과 툴팁) | 부분 — phone-sheets §3(머리 원형 단추만) | 웹 `Gallery.tsx`의 크기 × 상태 18칸 · 종류 줄 · 열린 툴팁 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `iconButtonSpec.test.tsx` · `iconButton.browser.test.ts` · `iconButtonTitle.test.ts` · `gallery.test.tsx` · `handBuiltResidue.test.ts` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `sheetKit.test.tsx` |
+| 아이콘 단추 | `IconButton` (`ui/icon-button.tsx`) — 크기 4(`xs` 26 · `sm` 28 · `md` 32 · `default` 34) · 종류 4 · 상태 6 · 접근 이름(`label`) + 공용 `Tooltip` 필수 | 전용 공용 부품 없음(머리 원형 단추는 `SheetChrome.tsx`의 `CloseCircle` · `BackCircle` · `ConfirmCheck`) | 있음 — 이 문서 「아이콘 단추」 절(크기 · 종류 · 상태 · 필수 이름과 툴팁) | 부분 — phone-sheets §3(머리 원형 단추만) | 웹 `Gallery.tsx`의 크기 × 상태 24칸 · 종류 줄 · 열린 툴팁 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `iconButtonSpec.test.tsx` · `iconButton.browser.test.ts` · `iconButtonTitle.test.ts` · `gallery.test.tsx` · `handBuiltResidue.test.ts` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` / 폰 `sheetKit.test.tsx` |
 | 입력 | `Input` (`ui/input.tsx`) · `SecretInput`(키 · 토큰, `ui/secret-input.tsx`). 여러 줄 입력 · 체크박스는 부품 없음 | `InputPill` (`sheetParts.tsx`). `Field` · `TextArea` · `FieldLabel`은 `shell/sheetForm.tsx`에 임시 | 부분 — README §2.2(106 · 109행) · §2.4(입력 그릇 반경) | 부분 — phone-sheets §4 · §7(임시 표) | 웹 Gallery의 Input · Select 행(rest · focus · disabled) / 폰 `measure/sheetKit.tsx`의 `status` 장면 | 웹 `controlBorders.test.ts` · `fieldTextFloor.browser.test.ts` / 폰 `sheetForm.test.tsx` · `sheetKit.test.tsx`(입력 알약 외곽선) |
 | 고르개 | `Select` · `ListboxSelect` · `SegmentedControl` · `Switch` · `Slider` · `RadioTile` (`ui/`), `FilterTabs` (`features/common`) | 전용 부품 없음. 라디오 행 `ChoiceRow` · 켜짐 줄은 `ListRow`의 `role="switch"` | 있음 — 이 문서 「고르개」 절(시안 10 H3 · 10b H11) | 부분 — phone-sheets §4(`ChoiceRow` · 행의 역할) | 웹 Gallery(Select · ListboxSelect · `ListboxSelectGallery`(묶음 머리 · 줄 안 · 읽기 전용) · SegmentedControl · Switch · Slider. `FilterTabs`는 없음) / 폰 `measure/sheetKit.tsx` | 웹 `ListboxSelect.test.tsx` · `listbox-select.browser.test.ts` · `segmentedControl.test.tsx` · `switch.test.tsx` · `slider.test.tsx` / 폰 `sheetParts.test.tsx` |
 | 대화 상자 · 시트 | `Dialog` (`ui/dialog.tsx`) · `ConfirmDialog` · `ConfirmStage` (`ui/confirm-dialog.tsx`) | `PageSheet` · `SheetScroll` · `ConfirmStep` (`PageSheet.tsx` · `sheetParts.tsx`) | 부분 — README §2.14 ⑤(확인 창) · §3.4(겹침 층). `Dialog` 크기·여백 규격은 없음 | 있음 — phone-sheets §1 ~ §3 · §6 | 웹 Gallery의 「떠 있는 표면」 · 확인 창 견본 / 폰 `measure/sheetKit.tsx` | 웹 `dialog.test.ts` · `dialogEntryDismiss.test.tsx` · `ConfirmDialog.test.tsx` · `escapeLayer.test.ts` · `overlayLayers.test.ts` / 폰 `sheetKit.test.tsx` · `sheetDrag.test.tsx` · `sheetInventory.test.ts` |
@@ -55,6 +55,7 @@
 | `completion_report` | 서버만 | `CompletionReportBody` | `CompletionReportCardView` |
 | `action_result` | 서버만 | `ActionResultCard` | `ActionResultCardView` |
 | `request_bundle` | 서버만 | `RequestBundleCard` | `RequestBundleCard` |
+| `app_icon` | 서버만 | `AppIconMakeCard` | `AttachmentList` |
 | `ai.connect` | 에이전트 제안 | `AiConnectSuggestion` | `AiConnectSuggestion` |
 | `settings.open` | 에이전트 제안 | `SettingsOpenSuggestion` | `SettingsOpenSuggestion` |
 | `work.request.open` | 에이전트 제안 | `WorkRequestOpenSuggestion` | `WorkRequestSuggestion` |
@@ -162,7 +163,7 @@
 
 ### 크기
 
-모든 크기가 정사각(`shrink-0`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
+모든 크기가 정사각(`shrink-0`)이고 글리프는 `lucide-react` 16px(`size-4`) 하나다. `xs`만 15px · 굵기 1.5다(`icon-button-xs`): 높이 38인 머리에 단추 여섯과 글자 탭이 함께 서는 자리라 아이콘이 글자보다 앞서지 않게 한 단 가늘다. `xs`는 **데스크탑에만 있는 표면**에서만 쓴다(폰 폭 44px 규칙이 닿지 않는 자리). 폰 폭 44px 터치 타깃이 필요한 자리는 부르는 쪽이 `tap-target` 또는 `touch-target`을 얹는다.
 
 모서리 기본은 원(`rounded-full`과 같은 값 — 부품은 위 「단추」 절의 `rounded-button`을 읽어 단추 모양을 고르면 10 · 4가 된다)이다(보내기 원 · 메시지 행동 · 반응 · 카드/대화 상자 닫기 · 미리보기 취소처럼 독립해 서는 자리). 줄 · 머리 · 패널 · 입력 칸 안에 들어가는 자리는 `className`으로 반경 사다리 토큰을 덮어써도 된다(임의 픽셀 값 금지, 덮어쓴 반경은 단추 모양과 무관하다):
 
@@ -172,6 +173,7 @@
 
 | 크기 | 코드 이름 | 한 변 | 토큰 | 쓰는 자리 |
 |---|---|---|---|---|
+| 아주 작게 | `xs` | 26 × 26 | `size-control-xs` | 대화 옆 터미널의 머리(#8091). 데스크탑 전용 |
 | 작게 | `sm` | 28 × 28 | `size-control-sm` | 창 띠 · 패널 도구 · 좁은 닫기 · 구역 `+` |
 | 중간 | `md` | 32 × 32 | `size-control` | 줄 도구 막대 · 첨부 파일 행동 · 목록 `⋯` · 이모지 탭 |
 | 기본 | `default` | 34 × 34 | `size-icon-button` | 보내기 원 · 대화 머리 · 라이트박스 · 대화 상자 닫기(DS-05 `Button size="icon"`) |
@@ -200,7 +202,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 ### 견본과 시험
 
-- 견본: 웹 `#/design` 갤러리의 「IconButton 크기 × 상태」(크기 3 × 상태 6 = 18칸)와 종류 4 · 열린 툴팁 줄.
+- 견본: 웹 `#/design` 갤러리의 「IconButton 크기 × 상태」(크기 4 × 상태 6 = 24칸)와 종류 4 · 열린 툴팁 줄.
 - 시험: `iconButtonSpec.test.tsx`(문서 표 ↔ 코드 이름, `label` 타입 필수 계약, 툴팁 · `busy` · `tooltip={false}`), `iconButton.browser.test.ts`(크기 · 자리 이동 0px · 키보드 초점 고리 실측), `iconButtonTitle.test.ts`, `gallery.test.tsx`, `handBuiltResidue.test.ts`, `designSystem.test.ts`, `controlBorders.test.ts`, `pressLedger.test.ts`, `focusRing.test.ts`.
 
 ## 알림 알약 — 웹 규격 ([#6083](https://github.com/yeomyeonggeori/oort/issues/6083))
@@ -331,6 +333,28 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 - 견본: 웹 `#/design` 갤러리의 `AdminComponentsGallery`(`clients/web/src/design/Gallery.tsx` — `CardHead` · `StatusChip` 5톤 · `InlineBanner variant="band"` 챙길 것/알림 · `PermissionIndicator` 2종).
 - 시험: `clients/web/src/design/adminComponents.test.tsx`(부품 규격 · 컴파일 CSS · 장부 · 7개 언어 사전 키), `clients/web/src/features/aiHub/aiHubOverview.browser.test.ts`(실제 브라우저 계산 값 · 운영자/멤버 403 경계 · 900 폭 · 영어 900 폭 · 갤러리 실측), `clients/web/src/design/chipVessel.test.ts`(기존 칩 그릇), `clients/web/src/design/gallery.test.tsx`, `clients/web/src/design/designSystem.test.ts`, `clients/web/src/design/ui/controlBorders.test.ts`.
 
+## 대화 옆 터미널 — 데스크탑 규격 ([#8091](https://github.com/yeomyeonggeori/oort/issues/8091))
+
+> ADR-0190 증보 2026-12-25. 부품은 `clients/web/src/features/workbench/local/`의 `DockFrame`(판과 머리) · `DockTabs`(탭 · 세션 목록) · `DockPanes`(나눈 칸) · `DockPill`(창 머리의 알약), 값은 `dock.css` · `terminal.css`다. 데스크탑에만 선다.
+
+| 항목 | 값 |
+|---|---|
+| 판 | 본문 판과 같은 판이다: 둥글기 18 · 틈 8 · 바탕 `--pane`. 머리와 터미널에 따로 바탕도 선도 없다 |
+| 머리 | 높이 38. 단추는 `IconButton` `xs`(26, 그림 15 · 굵기 1.5), 그림색은 `--ink-muted` 78%, 올리거나 열려 있으면 `--ink` |
+| 탭 | 높이 26 · 글자 13. 보이는 세션만 `--ink` 600이고 나머지는 `--ink-muted`다. 밑줄과 채움이 없다: 링크로 화면을 옮기는 `UnderlineTabs`와 다른 일이다. 답을 기다리는 세션에 신호색 점 7 |
+| 자리가 모자란 탭 줄 | 지금 탭만 이름을 보이고 나머지는 그림과 점만 남는다. 그림만 남은 탭에는 ×가 없고, 이름은 풍선과 ⌄ 목록에 있다 |
+| 도구의 그림 | 받아 둔 공식 표식이 있으면 그것, 없으면 이름의 첫 글자(15 상자, 잉크 12%). 글자로 된 표식은 고르지 않은 탭에서도 옅게 하지 않는다(대비 4.5) |
+| 탭의 풍선 | 접근성 이름과 같은 조각을 「 · 」로 잇는다: 이름 · 폴더 · 상태의 낱말 · 무엇을 기다리는지(또는 누가 알렸는지) · 에이전트 레인 · 공유 |
+| 알림 한 줄 | 머리 아래 터미널에 겹쳐 선다. 3초 뒤나 글을 칠 때 거둔다. 뜻과 다르게 된 말(고른 계정 대신 셸 · 공유를 끄지 못함)은 글을 치거나 닫을 때까지, 저장 실패는 ×로 닫을 때까지 선다 |
+| 나눈 칸 | 칸 사이 6 · 둥글기 12 · 바탕은 판에 잉크 4%(지금 칸 6%). 칸마다 30 높이의 이름 줄(그림 · 이름 · 폴더). 나누지 않으면 이름 줄이 없다 |
+| 답을 기다림 | 신호색 테두리 1.5. 나눴으면 그 칸에만, 아니면 판 전체에 |
+| 창 머리의 알약 | 높이 26, 사이드바 위 빈 줄의 오른쪽 끝(사이드바를 접으면 접기 단추 옆). 「응답 필요」는 신호색 점과 옅은 신호색 바탕, 「실행 중 N」은 숨 쉬는 점(2.4s, 움직임 줄이기에서는 멈춤). 「응답 필요」에 수를 적지 않는다 |
+| 글 | 12.5(`--text-code`의 12.5/13) · 줄 높이 1.42 · 흐린 글자까지 대비 4.5 이상. 한글은 이 기기의 서체를 119%로 불러 두 칸을 채운다 |
+
+- 뜨는 목록 셋(⌄ · 「+」 · 알약)은 앱의 공용 메뉴(줄 32 · 둥글기 14)다.
+- 견본: 웹 `#/design/local-terminal`(주소 값 `place` · `sessions` · `show` · `tools` · `work` · `wait` · `done` · `folder` · `closed`).
+- 시험: `LocalTerminalDock.side.test.tsx` · `LocalTerminalDock.browser.test.ts` · `DockPill.test.tsx` · `LocalTerminalPane.look.test.tsx` · `LocalTerminalPane.keep.test.tsx` · `AppTitlebar.shell.test.tsx` · `tokens.contrast.test.ts`.
+
 ## 웹 공용 부품 32개
 
 `design/ui` 24파일과 `features/common` · `features/presence`의 8파일이다. 위 표의 어느 일에 드는지를 함께 적었다.
@@ -387,13 +411,14 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 |---|---|---|---|
 | 떠 있는 유리 머리 · 입력칸 | 웹 `tokens.css`의 `channel-head*` · `composer-card` · `talk-*`, `features/chat/ComposerCard.tsx` | 대화가 머리와 입력칸 뒤로 지나간다. 규격은 README §2.9 · §2.18 | 재료는 `glass-clear` 하나다. 입력칸은 글을 쓰는 면이라 더 짙다(76% · 흐림 18). 폰 폭(600 아래)은 띠 그대로다 |
 | `AppearanceSuggestCard` · 「되돌리기」 줄 | 웹 `features/chat/AppearanceSuggestCard.tsx`, `suggest-fold*` | 에이전트가 권한 모양을 그 자리에서 입어 보고 적용한다. 적용하면 한 줄(표시 16 · 「○○을 쓰고 있어요」 · 되돌리기)로 접힌다 | 단추 두 자리는 상태가 바뀌어도 같은 자리다: 조용한 쪽 왼쪽, 주 단추 오른쪽 끝. 접히지 않는 제안은 `SettingsOpenCard` 가족 |
-| `AskRow` · `WorkArrivalRow` | 웹 `features/projects/Decisions.tsx` · `features/inbox/WorkArrivalRow.tsx`, 폰 `features/inbox/WorkConfirmRow.tsx` · `WorkArrivalRow.tsx` | 「결정 대기」의 한 줄: 확인할 차례 · 나에게 온 업무 | 얼굴 28 · 이름 15 굵기 650 · 말 13 · 꼬리표 오른쪽 위 · 단추 오른쪽 아래. 얼굴은 화면마다 다르다. 인박스 = 업무를 나에게 넘긴 쪽(온 업무는 맡기거나 되돌린 사람, 확인은 옮긴 사람이나 보고한 에이전트, 코어 `handedBy`). 업무 첫 화면 = 담당과 에이전트(쪽지를 넘긴 쪽, 없으면 지금 하는 쪽). 인박스의 얼굴은 읽는 동안 자리만 비워 두고 답한 뒤에도 남는다. 끝내 누군지 모를 때만 자리 없이 왼쪽 끝에서 시작한다. 폰의 확인 줄은 얼굴 대신 업무 타일이고 단추 둘이 글 아래 왼쪽에 선다(확정 시안) |
+| `AskRow` · `WorkArrivalRow` | 웹 `features/projects/Decisions.tsx` · `features/inbox/WorkArrivalRow.tsx`, 폰 `features/inbox/WorkConfirmRow.tsx` · `WorkArrivalRow.tsx` | 「처리할 일」의 한 줄: 확인할 차례 · 나에게 온 업무 | 얼굴 28 · 이름 15 굵기 650 · 말 13 · 꼬리표 오른쪽 위 · 단추 오른쪽 아래. 얼굴은 화면마다 다르다. 인박스 = 업무를 나에게 넘긴 쪽(온 업무는 맡기거나 되돌린 사람, 확인은 옮긴 사람이나 보고한 에이전트, 코어 `handedBy`). 업무 첫 화면 = 담당과 에이전트(쪽지를 넘긴 쪽, 없으면 지금 하는 쪽). 인박스의 얼굴은 읽는 동안 자리만 비워 두고 답한 뒤에도 남는다. 끝내 누군지 모를 때만 자리 없이 왼쪽 끝에서 시작한다. 폰의 확인 줄은 얼굴 대신 업무 타일이고 단추 둘이 글 아래 왼쪽에 선다(확정 시안) |
 | 인박스의 들어온 에이전트 줄 | 웹 `features/inbox/MailboxList.tsx`(`ArrivalRow`) | 초대를 받고 들어온 에이전트. 메시지 줄과 같은 줄이고, 누르면 옆 칸이 아니라 그 채널로 간다 | 메시지가 아니라서 읽음 메뉴가 없다 |
 | 화면 위 띠 | 웹 `features/hostedAgents/InviteReuseBand.tsx` = `InlineBanner`(`bar`) | 답하기 전에는 사라지지 않는 한 줄. 어느 화면 위에나 선다 | 단추가 있는 `InlineBanner`는 아이콘 · 글의 첫 줄 · 단추(32)의 가운데가 한 줄이고, 단추는 어느 바탕에서나 보조 단추 그대로다. 로그인 화면의 안내 줄만 그 화면의 단추(`onboarding-action-sm`)를 쓴다. 카드 안의 안내는 `variant="band"` |
 | `ToolReport` | 웹 `features/workItems/ToolReport.tsx` | 「지금」 상자 안, 내 도구가 남긴 한 줄. 시각 · 앞서 남긴 줄 · 지우기는 쓴 본인에게만 | 단계를 넘기며 남긴 글은 「단계 기록」(`WorkDetail`) |
 | `OpenRow` | 웹 `features/projects/OpenRow.tsx` | 줄을 통째로 여는 링크. 두 번 누름의 둘째는 받지 않는다 | 줄 안의 다른 단추는 이 위에 뜬다 |
 | `QuickSwitcherProjects` | 웹 `app/QuickSwitcherProjects.tsx` | ⌘K의 프로젝트 줄 | 메시지 결과는 `QuickSwitcherMessages` |
-| `AppIconCard` | 웹 `features/settings/appearance/AppIconCard.tsx` | 설정 › 모양의 「앱 아이콘」([#8158](https://github.com/yeomyeonggeori/oort/issues/8158), ADR-0240 D5). 여섯 가운데 하나를 누르면 이 맥의 Dock 아이콘이 바로 바뀐다. 저장 단추가 없다 | 맥 앱에서만, 창이 폰 폭이 아닐 때만 선다(`useAppIconCardOpen`). 그 밖에서는 건너뛰기 줄에도 자리가 없다. 고르는 칸은 `RadioTile`(칸 84 · 그림 54)이고, 고른 표시는 웹 저장소가 아니라 맥 셸의 답을 따른다 |
+| `AppIconCard` | 웹 `features/settings/appearance/AppIconCard.tsx` | 설정 › 모양의 「앱 아이콘」([#8158](https://github.com/yeomyeonggeori/oort/issues/8158), ADR-0240 D5). 하나를 누르면 이 맥의 Dock 아이콘이 바로 바뀐다. 저장 단추가 없다. 앱에 든 여섯 다음에 이 맥에서 만든 것(여섯까지), 끝에 「만들기」가 선다 | 맥 앱에서만, 창이 폰 폭이 아닐 때만 선다(`useAppIconCardOpen`). 그 밖에서는 건너뛰기 줄에도 자리가 없다. 고르는 칸은 `RadioTile`(칸 84 · 그림 54)이고, 고른 표시는 웹 저장소가 아니라 맥 셸의 답을 따른다(`appIconStore`: 설정 · 창 · 대화의 카드가 같은 것을 본다). 「만들기」는 서버가 부탁할 에이전트를 답할 때만 선다 |
+| `AppIconMakeWindow` · `AppIconMakeCard` | 웹 `features/appIcon/` | 앱 아이콘 만들기([#8158](https://github.com/yeomyeonggeori/oort/issues/8158), ADR-0240). 창은 쓰기 → 그리는 중 → 고르기, 카드는 대화에 온 후보 넷에서 고르기 → 바꿨어요 → 되돌렸어요 | 창 폭 560. 둘이 같은 그림 바닥(`AppIconStage`: 후보나 큰 아이콘 + 작은 독)을 쓰고 카드 쪽이 한 단 작다. 카드는 부탁한 사람의 맥 앱에서만 서고(코어 `myAppIconPicturesOf`) 그 밖에서는 그림 넷이 붙은 보통 글이다 |
 | 폰 홈의 줄 · 카드 · 하단 줄 | `features/home/latest/`(`LatestRow` · `HeldRow` · `HomeCount` · `LetterRail` · `WaitingCard`), `shell/HomeDock.tsx` | 규격과 자리의 값은 [phone-sheets.md](phone-sheets.md) §5.1 | 찾기의 줄(`ShelfRows`)은 홈의 줄을 빌려 쓴다. 인박스의 줄은 `FeedRow` |
 | `MonthCalendar` | 폰 `design/MonthCalendar.tsx` | 한 달 달력: 달 이름 17 굵기 700과 화살표 둘(44) · 요일 13 · 날 칸 44 안의 원 36. 고른 날은 신호색이 차고 오늘은 1px 테. 고른 두 날 사이는 옅은 신호색 | 웹의 `Calendar`는 고른 날이 먹색이다. 폰은 고른 줄(`ChoiceRow`)이 강조색이라 달력도 그 색이다 |
 | `WorkPickSheet` · `WorkDateSheet` | 폰 `features/workItemDetail/` | 업무 속성 하나를 고르는 시트. 줄은 `ChoiceRow`(여럿이면 `many`) | 대화 안 찾기의 사람 고르기는 한 사람만 고르고 「모든 사람」이 맨 위다 |
@@ -475,7 +500,7 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 주 | `PrimaryButton` | 잉크 `primary` | `onPrimary` | 화면의 주 행동 하나. 신호색(`accent`) · 커스텀 강조색은 칠하지 않는다(ADR-0189 D3) |
 | 보조 | `OutlineButton` | `controlLook` 면 + 1px 테두리(웹 `--control-fill` · `--control-line`과 같은 수, core `CONTROL_LOOK`). 카드 · 바닥 · 시트 어디서나 한 모양 | `text` | 주 행동 곁의 다른 길. 목록 줄의 「참여 · 참여 중」은 보조 · 작게 |
 | 조용한 | `QuietButton` | 없음 | `text` | 막대 끝의 「뒤로」 · 「취소」 · 언어 칩. 막대 끝에서는 `flush` |
-| 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「멈추기」 · 「거부 보내기」) |
+| 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「그만하기」 · 「거부 보내기」) |
 
 | 치수 | 기본 | 작게 | 이름 |
 |---|---|---|---|

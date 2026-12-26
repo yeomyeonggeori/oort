@@ -65,7 +65,7 @@ describe("agent month usage", () => {
     const reloads = buttons.map(button => button.textContent);
     vi.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: [], hiddenPersonalAgents: 1_234});
     fireEvent.click(report.getByRole("button"));
-    await report.findByText("No runs recorded this month.");
+    await report.findByText("No runs recorded this month");
     const counts = screen.getAllByText(/1,234/).map(node => node.textContent);
     expect(counts).toHaveLength(2);
     expect([note, ...reloads, ...counts].join(" ").match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
@@ -81,7 +81,7 @@ describe("agent month usage", () => {
     await screen.findByText("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.");
     vi.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: []});
     fireEvent.click(screen.getByRole("button", {name: "다시 불러오기"}));
-    await screen.findByText("이번 달에 기록된 작업이 없어요.");
+    await screen.findByText("이번 달에 기록된 작업이 없어요");
     act(() => onlineManager.setOnline(false));
     fireEvent.click(screen.getByRole("button", {name: "다시 불러오기"}));
     await screen.findByText("연결되면 이번 달 사용량을 불러올게요.");
@@ -187,7 +187,7 @@ describe("월 보고와 목록 줄의 정리 (#4986)", () => {
 
   it("불러오는 동안 단추는 잠기지 않고 aria-busy와 바뀐 낱말로 말한다: 초점이 body로 떨어지지 않고 두 번 누르면 한 번만 읽는다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValueOnce({...data(), agents: []}); mount();
-    await screen.findByText("이번 달에 기록된 작업이 없어요.");
+    await screen.findByText("이번 달에 기록된 작업이 없어요");
     let finish!: (value: Generated) => void;
     vi.mocked(fetchAgentUsage).mockImplementationOnce(() => new Promise<Generated>(resolve => { finish = resolve; }));
     const button = screen.getByRole("button", {name: "다시 불러오기"});

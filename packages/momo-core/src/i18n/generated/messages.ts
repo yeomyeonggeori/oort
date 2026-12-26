@@ -47,6 +47,7 @@ import { argumentSpecs as settingsArgumentSpecs, messageKeys as settingsMessageK
 import { argumentSpecs as sidebarArgumentSpecs, messageKeys as sidebarMessageKeys, type MessageArgs as SidebarMessageArgs } from "./messages/sidebar";
 import { argumentSpecs as teamAiArgumentSpecs, messageKeys as teamAiMessageKeys, type MessageArgs as TeamAiMessageArgs } from "./messages/teamAi";
 import { argumentSpecs as timelineArgumentSpecs, messageKeys as timelineMessageKeys, type MessageArgs as TimelineMessageArgs } from "./messages/timeline";
+import { argumentSpecs as workArgumentSpecs, messageKeys as workMessageKeys, type MessageArgs as WorkMessageArgs } from "./messages/work";
 import { argumentSpecs as workItemsArgumentSpecs, messageKeys as workItemsMessageKeys, type MessageArgs as WorkItemsMessageArgs } from "./messages/workItems";
 import { argumentSpecs as workspaceArgumentSpecs, messageKeys as workspaceMessageKeys, type MessageArgs as WorkspaceMessageArgs } from "./messages/workspace";
 
@@ -99,6 +100,7 @@ export interface MessageArgs
     SidebarMessageArgs,
     TeamAiMessageArgs,
     TimelineMessageArgs,
+    WorkMessageArgs,
     WorkItemsMessageArgs,
     WorkspaceMessageArgs
 {}
@@ -154,6 +156,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...sidebarMessageKeys,
   ...teamAiMessageKeys,
   ...timelineMessageKeys,
+  ...workMessageKeys,
   ...workItemsMessageKeys,
   ...workspaceMessageKeys,
 ];
@@ -207,6 +210,7 @@ export const argumentSpecs = {
   ...sidebarArgumentSpecs,
   ...teamAiArgumentSpecs,
   ...timelineArgumentSpecs,
+  ...workArgumentSpecs,
   ...workItemsArgumentSpecs,
   ...workspaceArgumentSpecs,
 } as const;

@@ -1,7 +1,7 @@
 {
   "releaseNotes.page.title": "Novedades",
   "releaseNotes.page.description": "Qué cambió en cada versión y cómo probarlo.",
-  "releaseNotes.page.empty": "Aún no hay novedades para mostrar.",
+  "releaseNotes.page.empty": "Aún no hay novedades para mostrar",
   "releaseNotes.page.openHint": "Mira qué cambió en cada versión.",
   "releaseNotes.page.back": "Volver a la configuración",
   "releaseNotes.version.label": "Versión {version}",
@@ -196,12 +196,14 @@
   "releaseNotes.v0152.shortTalkTitle": "Los mensajes nuevos se ven enseguida en conversaciones cortas",
   "releaseNotes.v0152.shortTalkChanged": "En el teléfono, un mensaje nuevo podía quedar oculto en una conversación con pocos mensajes, y la pantalla podía quedar en blanco al llamar a un agente. Ambos problemas están corregidos.",
   "releaseNotes.v0152.shortTalkTryIt": "En el teléfono, envía unos mensajes en una conversación recién creada.",
-  "releaseNotes.v0152.conversationsLine1": "En el teléfono, al mantener presionado un enlace y elegir compartir, ahora se abre la hoja para compartir.",
+  "releaseNotes.v0152.conversationsLine1": "En el teléfono, mantener presionada la vista previa de un enlace y elegir compartir ahora abre la hoja para compartir.",
+  "releaseNotes.v0152.conversationsLine2": "En el teléfono, mantener presionado un enlace dentro de un mensaje ahora abre el menú del mensaje sin salir de la app.",
   "releaseNotes.v0152.attachmentsLine1": "En el teléfono, puedes pegar una imagen copiada directamente en el cuadro de texto.",
   "releaseNotes.v0152.agentsLine1": "Encargar trabajo desde el teléfono siempre se rechazaba. Ahora funciona con agentes conectados desde fuera.",
   "releaseNotes.v0152.agentsLine2": "En la web y el escritorio, el avance que deja una herramienta de programación ahora se ve en el trabajo.",
   "releaseNotes.v0152.settingsLine1": "En la web y el escritorio, al aplicar un aspecto de cometto la tarjeta se pliega y puedes deshacerlo ahí mismo.",
-  "releaseNotes.v0152.settingsLine2": "La app envía al operador cuántas veces falló y se usó, sin mensajes ni nombres. Avisa antes y se puede desactivar.",
+  "releaseNotes.v0152.settingsLine2": "Las apps de teléfono y Mac envían al operador cuántas veces fallaron y se usaron, solo si el servidor lo recibe.",
+  "releaseNotes.v0152.settingsLine3": "Te avisamos antes de enviar nada. No se envían mensajes ni nombres, y puedes desactivarlo en los ajustes de la app.",
   "releaseNotes.v0152.lookTopic": "Aspecto",
   "releaseNotes.v0152.lookLine1": "El punto de aviso del ícono en la barra de menús de la Mac es un poco más grande y se nota mejor."
 }
