@@ -2290,9 +2290,13 @@ async fn the_directive_is_exactly_one_more_message_on_a_photo_turn() {
     let text_bodies = |messages: &[ChatMessage]| -> Vec<String> {
         messages
             .iter()
-            .map(|m| {
-                m.content
-                    .replace("same-with-4820", "same")
+            // The first line says the time to the minute, and the two turns may stand on both sides of one.
+            .map(|m| match m.content.split_once('\n') {
+                Some((first, rest)) if first.starts_with("현재 시각:") => rest.to_string(),
+                _ => m.content.clone(),
+            })
+            .map(|body| {
+                body.replace("same-with-4820", "same")
                     .replace("same-without-4820", "same")
             })
             .collect()
