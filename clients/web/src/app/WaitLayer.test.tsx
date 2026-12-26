@@ -11,7 +11,7 @@ import { RestoringScreen } from "./RestoringScreen";
 import { SHOW_MS, WaitLayer } from "./WaitLayer";
 
 /**
- * 첫 로딩의 층이 무엇을 말하는가 (#8097). 그림이 도는지는 `design/brand/ComettoLoader.browser.test.tsx` 가 브라우저에서 잰다: 여기(jsdom)에는
+ * 첫 로딩의 층이 무엇을 말하는가 (#8097). 그림이 도는지는 `design/brand/ComettoLoader.browser.test.ts` 가 브라우저에서 잰다: 여기(jsdom)에는
  * 그림도 애니메이션도 없어서, 큰 그림이 오지 않은 느린 망과 같다.
  */
 

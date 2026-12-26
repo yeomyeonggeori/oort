@@ -22,7 +22,7 @@ import { RequestThoughtLine } from "./RequestThoughtLine";
 
 /**
  * 일하는 코메토가 서는 자리 (#8097). 코메토가 아닌 에이전트에게는 하나도 서지 않는가, 화면 읽기에 하는 일을 한 번만 말하는가, 그림이 자리의
- * 두 배인가를 잰다. 실제로 도는지는 `ComettoAtWork.browser.test.tsx` 가 브라우저에서 잰다.
+ * 두 배인가를 잰다. 실제로 도는지는 `ComettoAtWork.browser.test.ts` 가 브라우저에서 잰다.
  */
 
 vi.mock("@/features/sidebar/useDmStatusDot", () => ({ useDmStatusDot: () => null }));
