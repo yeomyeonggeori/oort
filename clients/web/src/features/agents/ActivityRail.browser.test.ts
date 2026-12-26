@@ -148,7 +148,7 @@ const HARNESS_CLASSES = ["p-3", "pt-0", "flex", "shrink-0"];
  * 같은 코드가 초록도 빨강도 됐다(#8402). 저장소가 싣는 글꼴을 맥의 시스템 한글과 비슷한 폭(한정 문장이 11px에서 약 265, 가장 좁은 칸 272 안)으로 줄여 어디서나 같은 폭으로 잰다.
  */
 const FACE_URL = "https://face.test/hangul.woff2";
-const FACE_CSS = `@font-face { font-family: "rail-face"; src: url(${FACE_URL}) format("woff2"); size-adjust: 86%; }
+const FACE_CSS = `@font-face { /* design-preflight-allow: 저장소에 담은 파일을 시험 쪽이 내준다 */ font-family: "rail-face"; src: url(${FACE_URL}) format("woff2"); size-adjust: 86%; }
 #chat { font-family: "rail-face"; }`;
 
 async function serveFace(ctx: import("playwright").BrowserContext): Promise<void> {
