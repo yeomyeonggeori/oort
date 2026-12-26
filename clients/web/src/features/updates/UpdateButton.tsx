@@ -407,7 +407,7 @@ export function UpdateButton({
         )}
         {state.kind === "installed" && (
           <div id={actionsId} className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={onLater} data-testid="update-card-later">
+            <Button size="sm" variant="secondary" onClick={onLater} data-testid="update-card-later">
               {formatMessage("settings.updates.later")}
             </Button>
             <Button

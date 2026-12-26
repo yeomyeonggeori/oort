@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight, UserPlus } from "lucide-react";
 import type { MembershipRole, RosterMember } from "@momo/core/lib/api";
@@ -11,7 +11,7 @@ import {
 import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
-import { inviteInput } from "@momo/core/features/settings/inviteShare";
+import { inviteInput, type IssuedInvite } from "@momo/core/features/settings/inviteShare";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
@@ -35,8 +35,10 @@ import { AgentBrandTile } from "@/features/hostedAgents/AgentBrandTile";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import { IssuedInviteCard } from "@/features/settings/IssuedInviteCard";
+import { InviteHandoverButtons } from "@/features/settings/InviteShareCard";
 import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "@/features/settings/inviteLabels";
 import { inviteIssueErrorCopy } from "@/features/settings/inviteIssueError";
+import { useInviteHandover } from "@/features/settings/useInviteHandover";
 import { useInviteMaker, useIssueInvite } from "@/features/settings/useIssueInvite";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -148,19 +150,27 @@ function AddMemberPanel({
           testId="add-member-kind"
         />
       </div>
-      <DialogBody>
-        {kind === "people" ? (
-          <PeoplePane admin={admin} workspaceId={workspaceId} invite={invite} />
-        ) : (
-          <AgentsPane admin={admin} onClose={onClose} onConnect={onConnect} />
-        )}
-      </DialogBody>
-      <DialogFooter
-        cancelLabel={t("common.action.close")}
-        onCancel={onClose}
-        cancelTestId="add-member-dialog-close"
-      />
+      {kind === "people" ? (
+        <PeoplePane admin={admin} workspaceId={workspaceId} invite={invite} onClose={onClose} />
+      ) : (
+        <>
+          <DialogBody>
+            <AgentsPane admin={admin} onClose={onClose} onConnect={onConnect} />
+          </DialogBody>
+          <PaneFooter onClose={onClose} />
+        </>
+      )}
     </DialogContent>
+  );
+}
+
+/** 바닥 줄. 「닫기」가 먼저고, 이 칸의 주 단추가 오른쪽 끝이다. */
+function PaneFooter({ onClose, children }: { onClose: () => void; children?: ReactNode }) {
+  const t = useFormatMessage();
+  return (
+    <DialogFooter cancelLabel={t("common.action.close")} onCancel={onClose} cancelTestId="add-member-dialog-close">
+      {children}
+    </DialogFooter>
   );
 }
 
@@ -168,10 +178,12 @@ function PeoplePane({
   admin,
   workspaceId,
   invite,
+  onClose,
 }: {
   admin: boolean;
   workspaceId: string;
   invite: ReturnType<typeof useIssueInvite>;
+  onClose: () => void;
 }) {
   const t = useFormatMessage();
   const offline = useOffline();
@@ -184,53 +196,95 @@ function PeoplePane({
   const { issued, issuedRef, create } = invite;
   if (!admin) {
     return (
-      <p className="break-keep text-body text-ink-muted" data-testid="add-member-invite-locked">
-        {t("settings.invite.operatorOnly")}
-      </p>
+      <>
+        <DialogBody>
+          <p className="break-keep text-body text-ink-muted" data-testid="add-member-invite-locked">
+            {t("settings.invite.operatorOnly")}
+          </p>
+        </DialogBody>
+        <PaneFooter onClose={onClose} />
+      </>
     );
   }
   if (issued) {
     return (
-      <IssuedInviteCard
-        place="dialog"
-        copyMode="single"
+      <IssuedPane
         issued={issued}
         workspaceName={workspace.data?.name ?? "oort"}
         makerName={maker.name}
         issuedRef={issuedRef}
+        onClose={onClose}
       />
     );
   }
   const failure = create.isError ? inviteIssueErrorCopy(create.error) : null;
   const locked = offline;
   return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="break-keep text-body text-ink-muted">{t("memberList.add.inviteScope")}</p>
-      <Button
-        type="button"
-        aria-disabled={locked || undefined}
-        aria-describedby={locked ? "add-member-invite-offline" : undefined}
-        aria-busy={create.isPending || undefined}
-        className={cn(locked && "opacity-50")}
-        onClick={() => {
-          if (locked || create.isPending) return;
-          create.mutate(inviteInput("member", INVITE_MAX_USES, INVITE_DAYS));
-        }}
-        data-testid="add-member-invite"
-      >
-        {t(create.isPending ? INVITE_CREATE_BUSY_KEY : INVITE_CREATE_LABEL_KEY)}
-      </Button>
-      {locked ? (
-        <p id="add-member-invite-offline" className="break-keep text-meta text-ink-muted">
-          <BlockedReason frame="createInviteLink" />
-        </p>
-      ) : null}
-      {failure ? (
-        <p className="break-keep text-meta text-danger" role="alert" title={failure.detail}>
-          {failure.key ? t(failure.key) : failure.message}
-        </p>
-      ) : null}
-    </div>
+    <>
+      <DialogBody>
+        <p className="break-keep text-body text-ink-muted">{t("memberList.add.inviteScope")}</p>
+        {locked ? (
+          <p id="add-member-invite-offline" className="break-keep text-meta text-ink-muted">
+            <BlockedReason frame="createInviteLink" />
+          </p>
+        ) : null}
+        {failure ? (
+          <p className="break-keep text-meta text-danger" role="alert" title={failure.detail}>
+            {failure.key ? t(failure.key) : failure.message}
+          </p>
+        ) : null}
+      </DialogBody>
+      <PaneFooter onClose={onClose}>
+        <Button
+          type="button"
+          aria-disabled={locked || undefined}
+          aria-describedby={locked ? "add-member-invite-offline" : undefined}
+          aria-busy={create.isPending || undefined}
+          className={cn(locked && "opacity-50")}
+          onClick={() => {
+            if (locked || create.isPending) return;
+            create.mutate(inviteInput("member", INVITE_MAX_USES, INVITE_DAYS));
+          }}
+          data-testid="add-member-invite"
+        >
+          {t(create.isPending ? INVITE_CREATE_BUSY_KEY : INVITE_CREATE_LABEL_KEY)}
+        </Button>
+      </PaneFooter>
+    </>
+  );
+}
+
+/** 만든 초대. 카드와 QR은 본문에, 건네는 단추는 바닥 줄에 선다: 좁은 창에서 본문이 길어도 단추가 가려지지 않는다. */
+function IssuedPane({
+  issued,
+  workspaceName,
+  makerName,
+  issuedRef,
+  onClose,
+}: {
+  issued: IssuedInvite;
+  workspaceName: string;
+  makerName: string;
+  issuedRef: RefObject<HTMLDivElement>;
+  onClose: () => void;
+}) {
+  const handover = useInviteHandover(issued, workspaceName);
+  return (
+    <>
+      <DialogBody>
+        <IssuedInviteCard
+          place="dialog"
+          issued={issued}
+          workspaceName={workspaceName}
+          makerName={makerName}
+          issuedRef={issuedRef}
+          handover={handover}
+        />
+      </DialogBody>
+      <PaneFooter onClose={onClose}>
+        <InviteHandoverButtons handover={handover} admin={issued.invite.role === "admin"} footer />
+      </PaneFooter>
+    </>
   );
 }
 

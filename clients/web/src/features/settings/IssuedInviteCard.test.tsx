@@ -10,7 +10,9 @@ import { encodeQr, qrModulePath } from "@momo/core/lib/qr";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { InviteHandoverButtons } from "./InviteShareCard";
 import { IssuedInviteCard } from "./IssuedInviteCard";
+import { useInviteHandover } from "./useInviteHandover";
 
 // 초대를 건네는 자리 (#4253, ADR-0243 D10 · D11 · D13). 무엇을 건넬지는 코어(`inviteShare`)가 정하고 그 시험이 잰다. 여기서는 화면이
 // 그것을 그대로 쓰는지 본다: 복사한 글, 메일, QR, 카드의 미리보기, 관리자 초대의 한 줄, 그리고 코드가 다른 곳에 남지 않는 것.
@@ -174,6 +176,33 @@ describe("눌러서 여는 초대", () => {
     expect(byId("invite-mail")).toBeNull();
     expect(byId("invite-limit")).toBeNull();
     expectQrOf(`https://team.oort.example/join?code=${CODE}`);
+  });
+
+  it("단추는 카드 안에 서고, 창의 바닥 줄에 세우는 자리에서만 카드 밖으로 나간다 (#8126)", async () => {
+    const inCard = () => [...byId("invite-issued")!.querySelectorAll("button, a")].map((el) => el.getAttribute("data-testid"));
+    show(made());
+    expect(inCard()).toEqual(["invite-mail", "invite-copy"]);
+    act(() => root?.unmount());
+    host.remove();
+    function InFooter({ issued }: { issued: IssuedInvite }) {
+      const handover = useInviteHandover(issued, "x");
+      const card = { issued, workspaceName: "x", makerName: "x", issuedRef: createRef<HTMLDivElement>(), place: "dialog", handover } as const;
+      return createElement("div", null, createElement(IssuedInviteCard, card), createElement("footer", null, createElement(InviteHandoverButtons, { handover, admin: issued.invite.role === "admin" })));
+    }
+    // 관리자로 들어오는 초대는 바닥 줄에서도 메일 단추가 없다.
+    for (const [role, foot] of [["member", ["invite-mail", "invite-copy"]], ["admin", ["invite-copy"]]] as const) {
+      host = document.createElement("div");
+      document.body.append(host);
+      root = createRoot(host);
+      act(() => root?.render(createElement(LocaleProvider, { locale: ko, children: createElement(InFooter, { issued: made({}, role) }) })));
+      expect(inCard()).toEqual([]);
+      expect([...host.querySelectorAll("footer :is(button, a)")].map((el) => el.getAttribute("data-testid"))).toEqual(foot);
+      // 바닥 줄에서 눌러도 결과는 카드가 낭독한다.
+      await copied("invite-copy");
+      expect(byId("invite-issued")!.querySelector('.sr-only[role="status"]')?.textContent).toBe("복사했어요");
+      act(() => root?.unmount());
+      host.remove();
+    }
   });
 
   it("클립보드가 막히면 글을 그대로 세워 손으로 옮기게 한다", async () => {

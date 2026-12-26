@@ -2,14 +2,14 @@ import type { RefObject } from "react";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { formatDay } from "@momo/core/features/settings/model";
-import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
-import { inviteShare, type IssuedInvite } from "@momo/core/features/settings/inviteShare";
+import type { IssuedInvite } from "@momo/core/features/settings/inviteShare";
 import { InlineBanner } from "@/features/common/States";
 import { INVITE_COPY_CARD_LABEL_KEY } from "./inviteLabels";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { InviteQr } from "./InviteQr";
-import { AdminInviteNote, InviteShareCard } from "./InviteShareCard";
+import { AdminInviteNote, InviteCopyResult, InviteShareCard } from "./InviteShareCard";
 import { CopyButton, KeyValueRows } from "./SettingsFields";
+import { useInviteHandover, type InviteHandover } from "./useInviteHandover";
 
 // =============================================================================
 // One-time issued-code card. Shared by settings › 멤버와 초대, the member tab's
@@ -32,6 +32,7 @@ export function IssuedInviteCard({
   copyVariant = "default",
   footnote,
   place = "box",
+  handover: footer,
 }: {
   issued: IssuedInvite;
   workspaceName: string;
@@ -45,9 +46,13 @@ export function IssuedInviteCard({
   footnote?: string;
   /** 어디에 서는가: 스스로 두른 상자 · 이미 카드인 `SettingsSection` 안(#3578) · 대화 상자(옛 글만 바탕을 한 겹 깐다). */
   place?: "box" | "section" | "dialog";
+  /** 건네는 단추를 창의 바닥 줄에 세우는 자리가 준다(`InviteHandoverButtons`). 카드는 단추 없이 복사의 결과만 말한다. */
+  handover?: InviteHandover;
 }) {
   const formatMessage = useFormatMessage();
-  const share = inviteShare({ workspaceName, appBaseUrl: resolveServerBaseUrl(), issued }, formatMessage);
+  const own = useInviteHandover(issued, workspaceName);
+  const handover = footer ?? own;
+  const { share } = handover;
   const admin = issued.invite.role === "admin";
   const box = {
     ref: issuedRef,
@@ -76,10 +81,10 @@ export function IssuedInviteCard({
       <div {...box} role="group" aria-label={formatMessage("settings.invite.issuedLead")}>
         <InviteShareCard
           issued={issued}
-          share={share}
+          handover={handover}
           workspaceName={workspaceName}
           makerName={makerName}
-          copyVariant={copyVariant}
+          copyVariant={footer ? undefined : copyVariant}
         />
         {note}
       </div>
@@ -122,52 +127,56 @@ export function IssuedInviteCard({
 
       {admin ? <AdminInviteNote /> : null}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {copyMode === "single" ? (
-          <CopyButton
-            value={share.text}
-            words={{
-              label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
-              copiedLabel: formatMessage("settings.invite.copyCardDone"),
-              name: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
-              copiedName: formatMessage("settings.invite.copyCardDone"),
-              failed: formatMessage("settings.copy.failed"),
-            }}
-            testId="invite-copy-card"
-            size="default"
-          />
-        ) : (
-          <>
-            <CopyButton
-              value={share.link}
-              words={{
-                label: formatMessage("settings.invite.copyDeepLink"),
-                copiedLabel: formatMessage("settings.invite.copyDeepLinkDone"),
-                name: formatMessage("settings.invite.copyDeepLink"),
-                copiedName: formatMessage("settings.invite.copyDeepLinkDone"),
-                failed: formatMessage("settings.copy.failed"),
-              }}
-              testId="invite-copy-link"
-            />
+      {footer ? (
+        <InviteCopyResult handover={footer} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {copyMode === "single" ? (
             <CopyButton
               value={share.text}
               words={{
-              label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
-              copiedLabel: formatMessage("settings.invite.copyCardDone"),
-              name: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
-              copiedName: formatMessage("settings.invite.copyCardDone"),
-              failed: formatMessage("settings.copy.failed"),
-            }}
+                label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+                copiedLabel: formatMessage("settings.invite.copyCardDone"),
+                name: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+                copiedName: formatMessage("settings.invite.copyCardDone"),
+                failed: formatMessage("settings.copy.failed"),
+              }}
               testId="invite-copy-card"
+              size="default"
             />
-            {admin ? null : (
-              <Button asChild variant="secondary" size="sm">
-                <a href={share.mailto}>{formatMessage("settings.invite.openMailDraft")}</a>
-              </Button>
-            )}
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <CopyButton
+                value={share.link}
+                words={{
+                  label: formatMessage("settings.invite.copyDeepLink"),
+                  copiedLabel: formatMessage("settings.invite.copyDeepLinkDone"),
+                  name: formatMessage("settings.invite.copyDeepLink"),
+                  copiedName: formatMessage("settings.invite.copyDeepLinkDone"),
+                  failed: formatMessage("settings.copy.failed"),
+                }}
+                testId="invite-copy-link"
+              />
+              <CopyButton
+                value={share.text}
+                words={{
+                label: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+                copiedLabel: formatMessage("settings.invite.copyCardDone"),
+                name: formatMessage(INVITE_COPY_CARD_LABEL_KEY),
+                copiedName: formatMessage("settings.invite.copyCardDone"),
+                failed: formatMessage("settings.copy.failed"),
+              }}
+                testId="invite-copy-card"
+              />
+              {admin ? null : (
+                <Button asChild variant="secondary" size="sm">
+                  <a href={share.mailto}>{formatMessage("settings.invite.openMailDraft")}</a>
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <p className="break-keep text-meta text-ink-muted">
         {formatMessage("settings.invite.issuedHelp")}

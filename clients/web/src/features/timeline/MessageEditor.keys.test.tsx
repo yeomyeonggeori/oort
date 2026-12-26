@@ -194,3 +194,11 @@ describe("고치기 입력칸의 키", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 });
+
+it("「저장」 곁의 「취소」는 보조 단추의 테두리를 두른다 (#8126, ADR-0189 증보 9)", () => {
+  const { onCancel } = mountEditor();
+  const cancel = host!.querySelector<HTMLElement>('[data-testid="message-editor-cancel"]')!;
+  expect(cancel.classList.contains("control-edge")).toBe(true);
+  act(() => cancel.click());
+  expect(onCancel).toHaveBeenCalledTimes(1);
+});

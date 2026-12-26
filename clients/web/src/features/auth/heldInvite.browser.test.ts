@@ -191,6 +191,13 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
       await dialog.waitFor();
       expect(await outside(page)).not.toContain(CODE);
       expect(joins).toEqual([]);
+      // 「계속」의 누름이 다음 장의 빈 폼까지 보내지 않는다(#8126): 첫 칸이 비었다는 말 없이 열린다.
+      await page.getByTestId("add-workspace-link-continue").click();
+      await page.getByTestId("add-workspace-email").waitFor();
+      await page.waitForTimeout(300);
+      expect(await page.getByTestId("add-workspace-email-error").count()).toBe(0);
+      await page.getByTestId("add-workspace-account-back").click();
+      await dialog.waitFor();
       await page.getByTestId("add-workspace-link-cancel").click();
       await dialog.waitFor({ state: "detached" });
       expect(await left(page)).not.toContain(CODE);

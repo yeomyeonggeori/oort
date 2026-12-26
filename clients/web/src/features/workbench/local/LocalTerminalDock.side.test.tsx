@@ -218,7 +218,7 @@ describe("처음 열기: 묻지 않고 마지막에 쓴 폴더의 셸이다", ()
   const remember = () =>
     window.localStorage.setItem(START_STORAGE_KEY, JSON.stringify({ choice: { kind: "folder", folder }, recent: [folder] }));
 
-  it("쓰던 폴더가 없으면 홈, 있으면 그 폴더에서 바로 돈다. 폴더 이름은 탭에 선다", async () => {
+  it("쓰던 폴더가 없으면 홈, 있으면 그 폴더에서 바로 돈다. 폴더 이름이 탭의 이름이다", async () => {
     const first = await open();
     expect(first.cwds).toEqual([undefined]);
     expect(tab("p1").textContent).toBe("Shell");
@@ -229,7 +229,7 @@ describe("처음 열기: 묻지 않고 마지막에 쓴 폴더의 셸이다", ()
     remember();
     const again = await open();
     expect(again.cwds).toEqual([folder.path]);
-    expect(tab("p1").textContent).toBe("Shell~/morning-app");
+    expect(tab("p1").textContent).toBe("morning-app");
   });
 
   it("그 폴더가 사라졌으면 홈에서 시작한다. 빈 칸으로 남지 않는다", async () => {
@@ -281,13 +281,45 @@ describe("창 머리의 알약", () => {
   });
 });
 
+describe("이름: 같은 것이 여럿이면 번호로 가른다 (#8126)", () => {
+  const names = () => tabs().map((id) => tab(id!).textContent);
+  const paneLabels = () => [...document.querySelectorAll("[data-pane-id]")].map((pane) => pane.getAttribute("aria-label"));
+
+  it("앞의 셸을 닫아도 남은 셸의 이름은 그대로고, 새 셸이 빈 번호를 받는다", async () => {
+    await open(3);
+    expect(names()).toEqual(["Shell", "Shell 2", "Shell 3"]);
+    // 보이는 칸의 이름도 탭과 같다.
+    expect(paneLabels()).toEqual(["Shell"]);
+    inPane({ code: "KeyW", key: "w", metaKey: true });
+    // 무엇을 끝내는지 묻는 말도 그 이름으로 부른다.
+    expect(q("local-terminal-close-confirm")?.textContent ?? "").toContain("Shell");
+    click(q("local-terminal-close-confirm-ok"));
+    expect(names()).toEqual(["Shell 2", "Shell 3"]);
+    splitRow();
+    await vi.waitFor(() => expect(tabs()).toHaveLength(3));
+    expect([...names()].sort()).toEqual(["Shell", "Shell 2", "Shell 3"]);
+    expect(names().slice(-3).filter((name) => name === "Shell")).toHaveLength(1);
+  });
+
+  it("셸이 보낸 제목이 이름을 갈음하고, 그때는 시작한 폴더가 곁에 선다", async () => {
+    window.localStorage.setItem(
+      START_STORAGE_KEY,
+      JSON.stringify({ choice: { kind: "folder", folder: { path: "/Users/t/morning-app", name: "morning-app", repo: "ready" } }, recent: [] })
+    );
+    const { rename } = await open(1);
+    expect(names()).toEqual(["morning-app"]);
+    rename(0, "x".repeat(6));
+    await vi.waitFor(() => expect(tab("p1").textContent).toBe(`${"x".repeat(6)}~/morning-app`));
+  });
+});
+
 describe("표시", () => {
   it("신호가 없는 셸은 「실행 중」이라 하지 않는다: 탭에도 목록에도 상태가 없다", async () => {
     const { signal } = await open(2);
     expect(tab("p1").getAttribute("aria-label")).toBe("Shell");
     press(q("local-terminal-jump"));
     await vi.waitFor(() => expect(q("local-terminal-jump-list")).not.toBeNull());
-    expect([...document.querySelectorAll('[data-testid="local-terminal-jump-row"]')].map((row) => row.textContent)).toEqual(["Shell", "Shell"]);
+    expect([...document.querySelectorAll('[data-testid="local-terminal-jump-row"]')].map((row) => row.textContent)).toEqual(["Shell", "Shell 2"]);
     key(document.activeElement!, { key: "Escape" });
     await vi.waitFor(() => expect(q("local-terminal-jump-list")).toBeNull());
     signal(1, "working");

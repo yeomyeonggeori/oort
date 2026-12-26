@@ -149,6 +149,8 @@ describe("설치를 마치면 다시 시작할지 묻는다 (#8115)", () => {
     expect(title()).toBe("다시 시작할까요?");
     expect(subline()).toBe("쓰던 글은 그대로 남아 있어요");
     expect(byId("update-card-later")?.textContent).toBe("나중에");
+    // 주 단추 곁에서도 단추로 보인다: 보조 단추의 테두리(#8126).
+    expect(byId("update-card-later")?.classList.contains("control-edge")).toBe(true);
     expect(byId("update-card-now")?.textContent).toBe("지금 다시 시작");
     await advance(6 * HOUR);
     expect(tauri.relaunch).not.toHaveBeenCalled();

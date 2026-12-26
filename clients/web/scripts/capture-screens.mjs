@@ -15172,8 +15172,7 @@ async function assertWideRowsFillOnly(page, label) {
     const none =
       transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)";
     if (!none) {
-      // 허용 목록은 없다. 인박스의 「활동 열기」 줄(`inbox-activity-link`)이 마지막 예외였고 #5094(#5048 D7)가
-      // `press-instant-fill`로 고쳐 지웠다 — 이제 넓은 줄이 눌림에 줄어들면 어느 줄이든 실패다.
+      // 허용 목록은 없다: 넓은 줄이 눌림에 줄어들면 어느 줄이든 실패다(#5094, #5048 D7).
       failures.push(
         `<${c.tag}> ${c.testId || c.text} width=${c.width} column=${c.column} transform=${transform}`
       );
