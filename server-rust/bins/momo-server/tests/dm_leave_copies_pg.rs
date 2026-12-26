@@ -10,7 +10,7 @@
 //! | 링크 카드 그림·아이콘 · 링크 카드 목록 | a card of a message below the floor: picture, icon and the card list answer like an unknown id; a card above the floor and the other participant are served | `link_cards_below_the_floor_answer_like_an_unknown_id` |
 //! | 반응·고정·받은함 · 안 읽음·멘션 숫자 · 사람의 인증 길(MCP) | right after leaving the projection's unread and mention counts are 0, the inbox list and count hold nothing below the floor, the human MCP read returns nothing below it | `counts_and_lists_hold_nothing_below_the_floor` |
 //! | 푸시 | activity on old messages after leaving (reaction, pin, edit, a mention added to an old message) makes no push candidate, no unread inbox frame and no listed inbox item for the leaver; a new message still does (D19) | `activity_on_old_messages_makes_no_push_or_inbox_for_the_leaver` |
-//! | 실시간 서버 보관분 | the subscribe proxy turns recovery off for a subscriber with a floor in that channel, and answers everyone else byte for byte as before | `the_subscribe_proxy_turns_recovery_off_for_a_floor_only` |
+//! | 실시간 서버 보관분 | the subscribe proxy turns recovery off for a subscriber with a floor in that channel, on its message rail and on the progress rails of its agents, and answers everyone else byte for byte as before | `the_subscribe_proxy_turns_recovery_off_for_a_floor_only` |
 //! | 팀 AI 읽기 · 팀 기억 | an agent requester reads none of a human 1:1; a human 1:1 is not memory-eligible | `team_ai_and_team_memory_do_not_reach_a_human_one_to_one` |
 //! | 신고한 때의 사본 (ADR-0241) | a report of a message below the floor answers exactly like an id that never existed, asked first or reported at once, and copies nothing; one above the floor is taken | `a_report_of_a_message_below_the_floor_answers_like_an_unknown_id` |
 //! | (r1 M1 · 잠금 차례) | leaving while the room's own schedule is sent now and by the background loop never ends in a deadlock: 30 rounds, every leave 204, no 5xx | `leaving_while_a_schedule_is_sent_never_deadlocks` |
@@ -970,6 +970,39 @@ async fn the_subscribe_proxy_turns_recovery_off_for_a_floor_only() {
         refused["error"]["code"],
         json!(403),
         "a non-member is still refused"
+    );
+
+    // An agent's progress rail belongs to the room as well (#8175). No room with an agent in it gives anybody a
+    // floor today, so this one is written by hand.
+    let (helper, _) = w.member_row(ws, "agent", "helper").await;
+    let with_agent = w.channel(ws, "public", &[a.id, b.id, helper]).await;
+    let progress = format!(
+        "{}.{}",
+        name("agent", with_agent),
+        helper.to_string().to_uppercase()
+    );
+    assert_eq!(
+        proxy(&w, &a, &progress).await,
+        ALLOW,
+        "control: without a floor"
+    );
+    sqlx::query(
+        "UPDATE membership SET history_from_seq = 2 WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(with_agent)
+    .bind(a.id)
+    .execute(&w.su)
+    .await
+    .expect("give the floor");
+    assert_eq!(
+        proxy(&w, &a, &progress).await,
+        WITHOUT_RECOVERY,
+        "the progress rail of a room they have a floor in"
+    );
+    assert_eq!(
+        proxy(&w, &b, &progress).await,
+        ALLOW,
+        "somebody else in the same room"
     );
 }
 
