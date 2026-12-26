@@ -1930,6 +1930,12 @@ export const catalog: MessageCatalog = {
       "value": "설치 링크가 잘렸어요. 설치가 끝날 때 나온 주소를 끝까지 복사해 붙여 넣으세요."
     }
   ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "초대 링크가 잘렸어요. 받은 주소를 끝까지 복사해 붙여 넣으세요."
+    }
+  ],
   "auth.entry.invalidAddress": [
     {
       "type": 0,
@@ -2120,6 +2126,12 @@ export const catalog: MessageCatalog = {
       "value": "쓸 수 없는 초대 코드예요. 초대한 사람에게 링크를 다시 확인하세요."
     }
   ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "이 초대는 지금 쓸 수 없어요."
+    }
+  ],
   "auth.join.notPermitted": [
     {
       "type": 0,
@@ -2147,13 +2159,13 @@ export const catalog: MessageCatalog = {
   "auth.join.submit": [
     {
       "type": 0,
-      "value": "팀에 들어가기"
+      "value": "팀에 참여"
     }
   ],
   "auth.join.submitting": [
     {
       "type": 0,
-      "value": "들어가는 중…"
+      "value": "참여 중…"
     }
   ],
   "auth.join.unmapped": [

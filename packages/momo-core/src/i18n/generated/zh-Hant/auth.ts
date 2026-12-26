@@ -554,10 +554,22 @@ export const catalog: MessageCatalog = {
       "value": "掃描 Mac App 的 QR 碼"
     }
   ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "邀請連結不完整。請複製收到的完整網址，再貼上。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": "（選填）"
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "這個邀請目前無法使用。"
     }
   ],
   "auth.personalCall.classificationPending": [

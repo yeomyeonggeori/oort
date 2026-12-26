@@ -550,10 +550,22 @@ export const catalog: MessageCatalog = {
       "value": "Scannez le code QR de l’app Mac"
     }
   ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "Le lien d’invitation est incomplet. Copiez et collez l’adresse complète que vous avez reçue."
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (facultatif)"
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "Cette invitation n’est pas utilisable pour le moment."
     }
   ],
   "auth.personalCall.classificationPending": [

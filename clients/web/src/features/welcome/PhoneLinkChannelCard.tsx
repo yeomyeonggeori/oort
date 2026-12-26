@@ -6,7 +6,8 @@ import { ButtonRow } from "@/design/ui/button-row";
 import { ComettoFace } from "@/features/onboarding/guide/ComettoFace";
 import { ObjetSlot } from "@/design/objet/ObjetSlot";
 import { cn } from "@/design/lib/cn";
-import { DeviceLinkCard } from "@/features/settings/DeviceLinkCard";
+import { lazyScreen } from "@/features/common/lazyScreen";
+import { Skeleton } from "@/features/common/States";
 import {
   collapsePhoneLinkCard,
   dismissPhoneLinkCard,
@@ -29,6 +30,11 @@ import { PHONE_LINK_CARD_KEYS, PHONE_LINK_SETTINGS_HREF } from "./phoneLinkCard"
 // 문장 칸은 role="status"다: 대기 → 열림 → 연결됨의 문장 바뀜이 읽힌다. 처음
 // 나타날 때의 낭독은 스크린리더마다 다르다(삽입된 라이브 영역은 흔히 조용하다).
 // =============================================================================
+
+// 연결 카드와 QR 그리기는 이 카드가 설 때 따로 받는다(#4253): 채널을 여는 모든 사람이 기다릴 것이 아니다. 단추를 누를 때는 이미 와 있다.
+const DeviceLinkCard = lazyScreen(() => import("@/features/settings/DeviceLinkCard").then((m) => m.DeviceLinkCard), {
+  waiting: <Skeleton ready={false} rows={3} className="w-full" />,
+});
 
 type Face = "idle" | "sleepy" | "happy";
 
@@ -105,6 +111,11 @@ export function PhoneLinkChannelCard({
       target.focus();
     }
   });
+
+  const standing = stored === "pending";
+  useEffect(() => {
+    if (standing) void DeviceLinkCard.preload();
+  }, [standing]);
 
   // 연결 성공은 저장소에 곧바로 dismissed로 쓴다(다시 서지 않는다). 이번 화면
   // 에서는 기쁨 띠가 [닫기]를 누를 때까지 남는다(③ 무기한, 사용자 해제).

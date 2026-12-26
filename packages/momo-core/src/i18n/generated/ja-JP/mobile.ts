@@ -981,6 +981,42 @@ export const catalog: MessageCatalog = {
       "value": "キャンセル"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "招待リンクを作成できませんでした。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "メンバーを招待"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "招待の案内を閉じる"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "参加するには、設定でログアウトしてから、このリンクをもう一度開いてください。"
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "設定を開く"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "招待が届きました"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,

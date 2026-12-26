@@ -1013,6 +1013,20 @@ export const SEARCH_CHROME = {
   emptyDetailMaxWidth: 280,
 } as const;
 
+/** 「멤버 초대」 페이지 (ADR-0243 D13, 확정 시안 phone-home-3 의 초대 장, 2026-12-24). 색은 QR과 카드가 늘 밝은 종이인 것 말고 모두 `Palette` 역할이다. */
+export const INVITE_PANE = {
+  /** QR이 놓이는 종이의 한 변과 모서리. 아래의 카드 미리보기도 같은 폭이다. */
+  paper: 272,
+  paperRadius: 36,
+  /** QR이 들어가는 칸. 종이에 남는 둘레가 QR의 빈 둘레(네 칸)를 넘긴다. */
+  qr: 220,
+  /** 가운데 로고를 두른 종이색 고리. */
+  logoRing: 5,
+  icon: 18,
+  /** 아래 두 단추 사이. */
+  actionGap: 10,
+} as const;
+
 /**
  * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, owner 확정 시안 phone-home-3 — 2026-12-24).
  *

@@ -77,6 +77,8 @@ export function connectGuide(
     nameSaveFailed?: boolean;
     /** 가입 뒤 표시 이름만 다시 저장하는 중. */
     savingName?: boolean;
+    /** 참여를 누른 사이 초대가 끝났다(ADR-0243 D9). 까닭과 다음 할 일은 배너가 말한다. */
+    inviteOver?: boolean;
   } = {}
 ): ConnectGuide {
   const state = connectGuideState(step, condition);
@@ -87,6 +89,9 @@ export function connectGuide(
   if (step === "join" && options.nameSaveFailed && state === "trouble") {
     // 가입 실패로 읽히면 안 된다: 계정은 이미 있다.
     return { state, expression, line: "auth.connectGuide.nameSaveTrouble" };
+  }
+  if (step === "join" && options.inviteOver && state === "trouble") {
+    return { state, expression, line: "auth.join.inviteOver" };
   }
   if (step === "join" && options.savingName && state === "checking") {
     return { state, expression, line: "auth.connectGuide.savingName" };

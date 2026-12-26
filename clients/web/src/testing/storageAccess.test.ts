@@ -35,6 +35,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:lib/rotationLock.ts": { kind: "session", what: "칸마다의 돌리기 임대 열쇠(첫 칸은 앞 판 이름)" },
   "web:lib/serverBase.ts": { kind: "device", what: "이 기기가 고른 서버 주소" },
   "web:features/auth/claimHandoff.ts": { kind: "device", what: "소유자 비밀번호 받기 동안의 탭 임시 값" },
+  "web:features/auth/heldInvite.ts": { kind: "device", what: "이 탭이 30분 들고 있는 초대 — 참여 · 로그인 · 로그아웃 · 닫기 때 지움(ADR-0243 D9)" },
   "web:features/auth/recentServers.ts": { kind: "device", what: "로그인 화면이 기억하는 서버 주소" },
   "web:features/auth/rememberedLogin.ts": { kind: "device", what: "로그인 화면이 기억하는 서버 · 이메일" },
   "web:app/shortcutBindings.ts": { kind: "device", what: "단축키 손버릇" },

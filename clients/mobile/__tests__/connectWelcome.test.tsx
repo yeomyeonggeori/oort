@@ -317,7 +317,7 @@ describe('P1a 시작 · P1b 카메라 (#6728)', () => {
 
     expect(screen.getByTestId('invite-code-input')).toBeTruthy();
     expect(screen.getByTestId('display-name-input')).toBeTruthy();
-    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 들어가기');
+    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 참여');
     expect(expression()).toBe('happy');
     // 「이미 계정이 있나요? 로그인」 goes to M-b in place.
     fireEvent.press(screen.getByTestId('mode-toggle'));

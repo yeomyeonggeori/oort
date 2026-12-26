@@ -124,6 +124,7 @@ import {
   TeamAiLimitsSettingRow,
   TeamAiLimitsSettingsPage,
 } from './TeamAiLimitsSettings';
+import {INVITE_PAGE, InviteMemberPage, InviteMemberSettingRow} from '../invite/InviteMemberPage';
 
 // =============================================================================
 // 「설정」 페이지 — 홈 머리의 내 얼굴이 여는 전체 화면 (#4457, owner 2026-10-25; 옛 `ProfileSheet` 의 자리).
@@ -202,6 +203,7 @@ export type SettingsSubPage =
   | typeof TEAM_AI_HELPER_PAGE
   // 「사용 한도」 장(#5026). 이름은 `TeamAiLimitsSettings` 가 하이픈 낱말로 짓고 JSX 밖에서 선언한다(직접 문구 장부).
   | typeof AI_LIMITS_PAGE
+  | typeof INVITE_PAGE
   | 'usage'
   | 'theme'
   | 'deviceKey'
@@ -217,7 +219,8 @@ const SUB_PAGE_TOP = space.md;
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    'language' | 'releaseNotes' | 'linkPreview' | 'dndUntil' | 'deviceKey' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | 'dndUntil' | 'deviceKey' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | typeof INVITE_PAGE
   >,
   string
 > = {
@@ -303,6 +306,7 @@ export function SettingsPage({
             onOpenLinkPreview={() => setPage('linkPreview')}
             onOpenTeamAiHelper={() => setPage(TEAM_AI_HELPER_PAGE)}
             onOpenAiLimits={() => setPage(AI_LIMITS_PAGE)}
+            onOpenInvite={() => setPage(INVITE_PAGE)}
             onOpenStatus={() => setStatusOpen(true)}
             onOpenDeviceKey={() => setPage('deviceKey')}
             onOpenDevTools={() => setPage('devTools')}
@@ -338,6 +342,13 @@ export function SettingsPage({
             />
           ) : page === AI_LIMITS_PAGE ? (
             <TeamAiLimitsSettingsPage workspaceId={workspaceId} onBack={backToMain} />
+          ) : page === INVITE_PAGE ? (
+            <InviteMemberPage
+              workspaceId={workspaceId}
+              member={member}
+              directory={directory}
+              onBack={backToMain}
+            />
           ) : (
             <SubPage
               page={page}
@@ -372,7 +383,8 @@ function SubPage({
 }: {
   page: Exclude<
     SettingsSubPage,
-    'language' | 'releaseNotes' | 'linkPreview' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | 'language' | 'releaseNotes' | 'linkPreview' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    | typeof INVITE_PAGE
   >;
   workspaceId: string;
   member: Member;
@@ -498,6 +510,7 @@ export function SettingsContent({
   onOpenLinkPreview,
   onOpenTeamAiHelper,
   onOpenAiLimits,
+  onOpenInvite,
   onOpenStatus,
   onOpenDeviceKey,
   onOpenDevTools,
@@ -523,6 +536,8 @@ export function SettingsContent({
   onOpenTeamAiHelper?: () => void;
   /** 「사용 한도」 장(#5026)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
   onOpenAiLimits?: () => void;
+  /** 「멤버 초대」 장(ADR-0243)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
+  onOpenInvite?: () => void;
   /** 「상태 설정」 바텀시트를 연다. */
   onOpenStatus: () => void;
   onOpenDeviceKey: () => void;
@@ -1045,8 +1060,9 @@ export function SettingsContent({
         ) : null}
       </GroupCard>
 
-      {isAdmin && (onOpenUsage || teamAiRow || onOpenAiLimits) ? (
+      {isAdmin && (onOpenInvite || onOpenUsage || teamAiRow || onOpenAiLimits) ? (
         <GroupCard label="관리자 설정">
+          {onOpenInvite ? <InviteMemberSettingRow onPress={onOpenInvite} /> : null}
           {onOpenUsage ? (
             <ListRow title={AGENT_USAGE_COPY.report} accessory="chevron" onPress={onOpenUsage} testID="settings-agent-usage" />
           ) : null}

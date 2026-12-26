@@ -11,6 +11,7 @@ import {
 import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
+import { inviteInput } from "@momo/core/features/settings/inviteShare";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
@@ -36,7 +37,7 @@ import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLau
 import { IssuedInviteCard } from "@/features/settings/IssuedInviteCard";
 import { INVITE_CREATE_BUSY_KEY, INVITE_CREATE_LABEL_KEY } from "@/features/settings/inviteLabels";
 import { inviteIssueErrorCopy } from "@/features/settings/inviteIssueError";
-import { useIssueInvite } from "@/features/settings/useIssueInvite";
+import { useInviteMaker, useIssueInvite } from "@/features/settings/useIssueInvite";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
@@ -55,7 +56,6 @@ type Kind = "people" | "agents";
 
 const INVITE_DAYS = 7;
 const INVITE_MAX_USES = 10;
-const DAY_MS = 86_400_000;
 
 /** 이 사람에게 「멤버 추가」가 서는가. 게스트와 역할을 아직 모르는 사람에게는 서지 않는다. */
 function canOpenAddMember(role: MembershipRole | undefined): boolean {
@@ -180,6 +180,7 @@ function PeoplePane({
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,
   });
+  const maker = useInviteMaker(workspaceId);
   const { issued, issuedRef, create } = invite;
   if (!admin) {
     return (
@@ -190,15 +191,14 @@ function PeoplePane({
   }
   if (issued) {
     return (
-      <div className="overflow-hidden rounded-lg bg-sheet">
-        <IssuedInviteCard
-          bare
-          copyMode="single"
-          issued={issued}
-          workspaceName={workspace.data?.name ?? "oort"}
-          issuedRef={issuedRef}
-        />
-      </div>
+      <IssuedInviteCard
+        place="dialog"
+        copyMode="single"
+        issued={issued}
+        workspaceName={workspace.data?.name ?? "oort"}
+        makerName={maker.name}
+        issuedRef={issuedRef}
+      />
     );
   }
   const failure = create.isError ? inviteIssueErrorCopy(create.error) : null;
@@ -214,11 +214,7 @@ function PeoplePane({
         className={cn(locked && "opacity-50")}
         onClick={() => {
           if (locked || create.isPending) return;
-          create.mutate({
-            role: "member",
-            maxUses: INVITE_MAX_USES,
-            expiresAtMs: Date.now() + INVITE_DAYS * DAY_MS,
-          });
+          create.mutate(inviteInput("member", INVITE_MAX_USES, INVITE_DAYS));
         }}
         data-testid="add-member-invite"
       >

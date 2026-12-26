@@ -1,5 +1,6 @@
 import { uuidEq, type Message, type WorkSession } from "../../lib/api";
-import { maskInviteWords, maskOortEnvelopes } from "../../lib/oortEnvelope";
+import { INVITE_MARK_KEY, inviteCodesIn, maskInvites } from "../../lib/inviteMask";
+import { maskOortEnvelopes } from "../../lib/oortEnvelope";
 import { payloadToMessage, type MessageNewEvent } from "../../lib/realtimeEvents";
 import { attachmentPreviewLine } from "../attachments/model";
 import { mentionsMember } from "../inbox/model";
@@ -132,6 +133,7 @@ export type NotifyCopyKey =
   | "attachments.preview.photos"
   | "attachments.preview.files"
   | "attachments.preview.photosAndFiles"
+  | typeof INVITE_MARK_KEY
   | ApprovalTitleKey;
 export type NotifyFormat = (
   key: NotifyCopyKey,
@@ -173,12 +175,19 @@ const INLINE_CODE = /`[^`\n]*`/g;
  */
 export function notificationBody(raw: string | undefined, formatMessage: NotifyFormat): string | undefined {
   if (raw === undefined) return undefined;
+  // 초대 코드는 코드 조각을 걷기 전의 글에서 모은다: 링크만 백틱 안에 있고 같은 코드가 밖에 또 적힌 글에서도 남지 않게.
+  const invites = inviteCodesIn(raw);
   let text = raw.replace(FENCED_CODE, "\n").replace(INLINE_CODE, ` ${formatMessage("notifications.banner.code")} `);
   const hadCode = text !== raw;
   const secret = formatMessage("notifications.banner.secret");
   // oort가 내는 자격(에이전트 초대 코드도)은 줄이기 전에 통째로 가린다. 80자로 자르면 앞부분이 배너에 남는다(ADR-0162 「가리는 자리」).
-  // 이 문장은 서버가 가리지 않은 실시간 글에서 만든다. 그래서 서버의 가리개처럼 사람 초대 링크와 백분율로 바꿔 쓴 자격도 여기서 가린다.
-  text = maskInviteWords(maskOortEnvelopes(text.replace(BEARER, secret), secret).text, secret);
+  // 이 문장은 서버가 가리지 않은 실시간 글에서 만든다. 그래서 서버의 가리개와 같은 규칙으로 초대도 여기서 가린다(ADR-0243 D12):
+  // 앱이 초대로 읽는 모양은 모두 「[초대 링크]」, 백분율로 바꿔 쓴 자격은 「비공개 값」이다.
+  text = maskInvites(
+    maskOortEnvelopes(text.replace(BEARER, secret), secret).text,
+    (kind) => (kind === "invite" ? formatMessage(INVITE_MARK_KEY) : secret),
+    invites
+  );
   for (const pattern of SECRET_PATTERNS) {
     text = text.replace(pattern, secret);
   }

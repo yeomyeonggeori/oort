@@ -78,6 +78,7 @@ import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
+import {InviteLinkSheet, useInviteLink} from '../features/invite/InviteLinkSheet';
 import {AppRunsSync} from '../features/appRuns/useAppRuns';
 import SidebarScreen from '../screens/SidebarScreen';
 import {createHomeDock, HomeDockHost, HomeDockProvider, HomeMenuHost} from './HomeDock';
@@ -321,6 +322,8 @@ export function Shell({
     dismissLiveActivityNotice();
     dismissPushNotice();
   }, [dismissLiveActivityNotice, dismissPushNotice]);
+  // 로그인된 폰에 온 초대 링크(ADR-0243 D9). 어느 화면에서든 그 위에 선다.
+  const inviteLink = useInviteLink();
 
   const onOpenConversation = useCallback(
     (
@@ -391,6 +394,8 @@ export function Shell({
   // 설정은 닫히면 언마운트되고 `initialPage` 는 마운트 때 한 번만 읽히므로, 다른 입구는 열기 전에 첫 장으로 되돌린다.
   // `undefined` 가 첫 장이다(`SettingsPage` 의 기본값): 직접 문구 장부가 낱말 하나짜리 문자열을 문구로 세므로 이름을 다시 적지 않는다.
   const [settingsEntry, setSettingsEntry] = useState<SettingsPageName | undefined>(undefined);
+  // 이미 열려 있는 설정의 안쪽 장 위에서도 「설정 열기」가 설정으로 데려가게, 그때만 새 방문으로 센다(`key`).
+  const [settingsVisit, setSettingsVisit] = useState(0);
   // 홈 머리의 내 얼굴 → 「설정」 페이지(층, #4457).
   const onOpenSettings = useCallback(() => {
     setSettingsEntry(undefined);
@@ -405,6 +410,11 @@ export function Shell({
     setSettingsEntry(undefined);
     dispatch({type: 'openSettingsFromConversation'});
   }, []);
+  // 「초대를 받았어요」 시트의 「설정 열기」(ADR-0243 D9). 이 시트만은 설정이 열려 있을 때도 그 위에 선다.
+  const onOpenSettingsFromInvite = useCallback(() => {
+    onOpenSettingsFromConversation();
+    setSettingsVisit(visit => visit + 1);
+  }, [onOpenSettingsFromConversation]);
   // 「업데이트 소식」 시트의 「자세히 보기」(#4937): 소식 장으로 연다. 시트가 뜬 뒤 알림 탭으로 층이 생겼어도 설정이 그 밑에
   // 가려지지 않게 층을 모두 걷는 쪽의 동작(위)을 쓰고, 그 직후 처음 열 장만 소식 장으로 바꾼다(같은 렌더에 묶여 뒤의 값이 이긴다).
   const onOpenReleaseNotes = useCallback(() => {
@@ -799,7 +809,7 @@ export function Shell({
           onBack={onBack}
           enter="rise"
           testID="settings-pane">
-          <SettingsScreen onBack={onBack} initialPage={settingsEntry} />
+          <SettingsScreen key={settingsVisit} onBack={onBack} initialPage={settingsEntry} />
         </EdgeSwipeBack>
       ) : null}
 
@@ -1216,9 +1226,16 @@ export function Shell({
         headerHeight={activeHeaderHeight}
         onBandHeightChange={setBandHeight}
       />
+      {inviteLink.server !== null ? (
+        <InviteLinkSheet
+          server={inviteLink.server}
+          onClose={inviteLink.close}
+          onOpenSettings={onOpenSettingsFromInvite}
+        />
+      ) : null}
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
-        idle={!covered && create === null && !asking && !ai && !askMac && delegate === null}
+        idle={!covered && create === null && !asking && !ai && !askMac && delegate === null && !inviteLink.met}
         onOpenDetails={onOpenReleaseNotes}
       />
     </Canvas>

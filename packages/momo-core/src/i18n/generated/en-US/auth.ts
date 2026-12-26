@@ -2142,6 +2142,12 @@ export const catalog: MessageCatalog = {
       "value": "The setup link is incomplete. Copy and paste the full address shown after installation."
     }
   ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "The invite link is incomplete. Copy and paste the full address you received."
+    }
+  ],
   "auth.entry.invalidAddress": [
     {
       "type": 0,
@@ -2330,6 +2336,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This invite code isn't valid. Ask the person who invited you to check the link again."
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "This invite can’t be used right now."
     }
   ],
   "auth.join.notPermitted": [

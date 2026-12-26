@@ -554,10 +554,22 @@ export const catalog: MessageCatalog = {
       "value": "扫描 Mac 应用的二维码"
     }
   ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "邀请链接不完整。请复制收到的完整地址，再粘贴。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": "（可选）"
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "这个邀请现在无法使用。"
     }
   ],
   "auth.personalCall.classificationPending": [

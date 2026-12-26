@@ -550,10 +550,22 @@ export const catalog: MessageCatalog = {
       "value": "MacアプリのQRをスキャンします"
     }
   ],
+  "auth.entry.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "招待リンクが途中で切れています。届いたアドレスを最後までコピーして貼り付けてください。"
+    }
+  ],
   "auth.field.optionalMarker": [
     {
       "type": 0,
       "value": " (任意)"
+    }
+  ],
+  "auth.join.inviteOver": [
+    {
+      "type": 0,
+      "value": "この招待は今は使えません。"
     }
   ],
   "auth.personalCall.classificationPending": [

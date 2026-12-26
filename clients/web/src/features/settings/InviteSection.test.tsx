@@ -4,21 +4,26 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@momo/core/lib/api";
+import { ApiError, type MembershipRole, type RosterMember } from "@momo/core/lib/api";
 import type { CreatedInvite, InviteCode } from "@momo/core/features/settings/api";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
-import { inviteStatus } from "@momo/core/features/settings/model";
+import { formatDay, inviteStatus } from "@momo/core/features/settings/model";
+import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { InviteSection } from "./InviteSection";
 
 const WS = "00000000-0000-7000-8000-000000000001";
+const ME = "00000000-0000-7000-8000-000000000101";
 const NOW = Date.now();
 
 const listInvites = vi.hoisted(() => vi.fn());
 const createInvite = vi.hoisted(() => vi.fn());
 const fetchWorkspace = vi.hoisted(() => vi.fn());
+/** 앱이 붙어 있는 서버 주소. */
+const server = vi.hoisted(() => ({ app: "" }));
 
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/settings/api")>();
@@ -27,6 +32,7 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
     listInvites: (...args: unknown[]) => listInvites(...args) as Promise<unknown>,
     createInvite: (...args: unknown[]) => createInvite(...args) as Promise<unknown>,
     fetchWorkspace: (...args: unknown[]) => fetchWorkspace(...args) as Promise<unknown>,
+    resolveServerBaseUrl: () => server.app,
   };
 });
 
@@ -60,7 +66,7 @@ function invite(over: Partial<InviteCode> = {}): InviteCode {
     maxUses: 5,
     usedCount: 2,
     expiresAtMs: NOW + 5 * 86_400_000,
-    createdBy: "00000000-0000-7000-8000-000000000101",
+    createdBy: ME,
     createdAtMs: NOW - 1000,
     updatedAtMs: NOW - 1000,
     ...over,
@@ -68,6 +74,7 @@ function invite(over: Partial<InviteCode> = {}): InviteCode {
 }
 
 beforeEach(() => {
+  server.app = "https://team.example.com";
   listInvites.mockReset();
   createInvite.mockReset();
   fetchWorkspace.mockReset();
@@ -91,22 +98,39 @@ afterEach(() => {
   host = null;
 });
 
+const session: SessionContextValue = {
+  session: {
+    accessToken: "access",
+    refreshToken: "refresh",
+    member: { id: ME, workspaceId: WS, kind: "human", displayName: "백지안", handle: "jian" },
+    realtimeWebSocketUrl: "wss://example.test/connection/websocket",
+  },
+  workspaceId: WS,
+  realtime: null,
+  connStatus: "connected",
+  logout: () => undefined,
+  replaceSessionMember: () => undefined,
+};
+
 async function render(
   offline = false,
   settle = true,
   // 한국어 문장을 단정하는 시험이 기본이다. 영어 사전을 재는 시험만 `english` 또는 `null`(공급자 없음)을 넘긴다.
-  locale: AppLocale | null = korean
+  locale: AppLocale | null = korean,
+  viewer: MembershipRole | null = "owner"
 ): Promise<HTMLElement> {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   });
+  const roster = [{ ...session.session.member, status: "active", role: viewer }] as unknown as RosterMember[];
+  client.setQueryData(rosterQueryKey(WS), viewer === null ? [] : roster);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const section = createElement(
     QueryClientProvider,
     { client },
-    createElement(InviteSection, { workspaceId: WS, offline })
+    createElement(SessionProvider, { value: session }, createElement(InviteSection, { workspaceId: WS, offline }))
   );
   act(() =>
     root?.render(
@@ -204,9 +228,135 @@ describe("설정 › 멤버와 초대", () => {
     expect(input.role).toBe("member");
     expect(input.maxUses).toBe(1);
     expect(input.expiresAtMs).toBeGreaterThan(NOW + 6 * 86_400_000);
+    // 카드의 말은 지금 화면의 언어와 시간대다(ADR-0243 D2).
+    expect(input).toMatchObject({ locale: "ko-KR", timeZone: "Asia/Seoul" });
     expect(byId(h, "invite-issued-card")?.querySelector("h2")?.textContent).toBe("방금 만든 초대 링크");
     expect(byId(h, "invite-issued")?.textContent).toContain("oort-AB12CD-secret-sample");
     expect(byId(h, "invite-issued")?.className).not.toContain("border-ok");
+    // 옛 서버의 초대에서는 만들기가 여전히 이 화면의 주 단추다.
+    expect(byId(h, "invite-create")?.className).toContain("bg-primary");
+  });
+
+  it("하나 더 만들면 앞의 코드는 답을 기다리는 동안에도, 거절당한 뒤에도 서 있지 않다", async () => {
+    const first = "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01";
+    let refuse = (_: unknown) => {};
+    createInvite
+      .mockResolvedValueOnce({ invite: invite(), code: first })
+      .mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    const h = await render();
+    const make = () => act(async () => (byId(h, "invite-create") as HTMLButtonElement).click());
+    await make();
+    await vi.waitFor(() => expect(h.innerHTML).toContain(first));
+    await make();
+    expect(createInvite).toHaveBeenCalledTimes(2);
+    expect(byId(h, "invite-issued")).toBeNull();
+    expect(h.innerHTML).not.toContain(first);
+    await act(async () => refuse(new ApiError(500, "boom")));
+    await vi.waitFor(() => expect(h.querySelector('[role="alert"]')).not.toBeNull());
+    expect(h.innerHTML).not.toContain(first);
+  });
+
+  // 기기 시계로 정하는 만료다. 고르는 칸에 적힌 날과 보내는 날이 다르면 카드가 다른 날을 말한다.
+  it("고르는 칸에 적힌 날짜가 보내는 만료의 날짜다", async () => {
+    createInvite.mockResolvedValue({ invite: invite(), code: "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01" });
+    // 30일에서 덜어 내는 몇 분 때문에 날이 갈리는 시각: 자정 바로 뒤.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 2, 0, 5) });
+    try {
+      const h = await render();
+      const month = h.querySelector<HTMLInputElement>('input[name="invite-expiry"][value="30"]')!;
+      act(() => month.click());
+      await act(async () => (byId(h, "invite-create") as HTMLButtonElement).click());
+      const { expiresAtMs } = createInvite.mock.calls[0]?.[1] as { expiresAtMs: number };
+      expect(formatDay(expiresAtMs)).toBe("2026-12-31");
+      expect(month.closest("label")?.textContent).toContain(formatDay(expiresAtMs));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // 좁은 자리에서 다섯 칸을 세우면 역할이 한 글자씩 꺾인다. 실제 폭은 브라우저로 쟀다. 여기서는 창이 아니라 목록의 폭을 보는지만 붙든다.
+  it("목록이 다섯 칸으로 서는지는 창이 아니라 목록의 폭이 정한다", async () => {
+    listInvites.mockResolvedValue([invite()]);
+    const h = await render();
+    const list = byId(h, "invite-list")!;
+    expect(list.parentElement?.className.split(" ")).toContain("@container");
+    for (const node of [list, ...list.querySelectorAll("*")]) {
+      expect(node.className).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl):/);
+    }
+    expect(list.className).toContain("@lg:grid");
+  });
+
+  it("눌러서 여는 초대가 서면 주 단추는 「초대 복사」 하나다", async () => {
+    createInvite.mockResolvedValue({ invite: invite(), code: "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01", joinPage: true, publicBaseUrl: "https://team.example.com" });
+    const h = await render();
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(byId(h, "invite-card-preview")).not.toBeNull());
+    expect(byId(h, "invite-card-preview")?.textContent).toContain("백지안님이 보냈어요.");
+    const primary = [...h.querySelectorAll("button")].filter((button) => /\bbg-primary\b/.test(button.className));
+    expect(primary.map((button) => button.textContent)).toEqual(["초대 복사"]);
+  });
+
+  // 서버가 초대 페이지를 그려도 여섯 줄 글이 서는 두 자리다. 그 글의 단추는 모두 보조라서 만들기까지 내리면 주 단추가 없다.
+  it.each([
+    ["바깥에서 안 열리는 주소", "http://192.168.0.10:8080"],
+    ["길이 붙은 서버 주소", "https://proxy.example.com/momo"],
+  ])("%s라 여섯 줄 글이 서면 만들기가 주 단추로 남는다", async (_, app) => {
+    server.app = app;
+    createInvite.mockResolvedValue({ invite: invite(), code: "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01", joinPage: true });
+    const h = await render();
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(byId(h, "invite-issued")?.getAttribute("data-share")).toBe("app"));
+    const primary = [...h.querySelectorAll("button")].filter((button) => /\bbg-primary\b/.test(button.className));
+    expect(primary.map((button) => button.textContent)).toEqual(["초대 링크 만들기"]);
+  });
+
+  // ADR-0243 D13: 「관리자」는 소유자에게만 보이고, 그 초대에는 여러 명 · 긴 기간을 고르는 칸이 없다.
+  it("관리자를 고르면 사람 수와 기간 칸이 사라지고 한 명 초대만 보낸다", async () => {
+    createInvite.mockResolvedValue({ invite: invite({ role: "admin", maxUses: 1 }), code: "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01" });
+    const h = await render();
+    expect(h.querySelector("#invite-max-uses")).not.toBeNull();
+    act(() => h.querySelector<HTMLInputElement>("#invite-role-admin")!.click());
+    expect(h.querySelector("#invite-max-uses")).toBeNull();
+    expect(h.querySelectorAll('input[name="invite-expiry"]')).toHaveLength(0);
+    expect(byId(h, "invite-create-form")?.textContent).toContain("한 명이 7일 안에 들어올 수 있어요.");
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(byId(h, "invite-issued")).not.toBeNull());
+    expect(createInvite.mock.calls[0]?.[1]).toEqual({ role: "admin", maxUses: 1, locale: "ko-KR", timeZone: "Asia/Seoul" });
+  });
+
+  it.each([["admin" as const], [null]])("소유자가 아니면(%s) 역할을 고르는 칸이 없고 멤버로 보낸다", async (viewer) => {
+    createInvite.mockResolvedValue({ invite: invite(), code: "SAMPLE-CODE-SAMPLE-CODE-SAMPLE01" });
+    const h = await render(false, true, korean, viewer);
+    expect(h.querySelectorAll('input[name="invite-role"]')).toHaveLength(0);
+    expect(byId(h, "invite-create-form")?.textContent).not.toContain("관리자");
+    expect(h.querySelectorAll('input[name="invite-expiry"]')).toHaveLength(3);
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(createInvite).toHaveBeenCalledTimes(1));
+    expect(createInvite.mock.calls[0]?.[1]).toMatchObject({ role: "member", maxUses: 1 });
+  });
+
+  it.each([
+    [403, "invite_owner_required", "관리자 초대는 소유자만 만들 수 있어요."],
+    [400, "admin_invite_one_person", "관리자 초대는 한 명만 들어올 수 있어요."],
+    [400, "admin_invite_expiry_too_far", "관리자 초대는 7일까지만 쓸 수 있어요."],
+    [400, "invite_expiry_too_far", "초대는 30일까지만 쓸 수 있어요."],
+  ])("서버가 %i %s 로 거절하면 그 까닭을 말한다", async (status, code, sentence) => {
+    createInvite.mockRejectedValue(new ApiError(status, "server's own English", code));
+    const h = await render();
+    await act(async () => {
+      (byId(h, "invite-create") as HTMLButtonElement).click();
+    });
+    await vi.waitFor(() => expect(h.querySelector('[role="alert"]')).not.toBeNull());
+    expect(h.querySelector('[role="alert"]')?.textContent).toBe(sentence);
+    expect(byId(h, "invite-issued")).toBeNull();
   });
 
   it("발급 실패는 알림 문장으로 말하고 카드는 서지 않는다", async () => {

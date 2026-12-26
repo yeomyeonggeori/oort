@@ -26,6 +26,22 @@
     />
     <title>oort</title>
     <!--
+      이 서버의 주소를 메신저에 붙이면 뜨는 카드 (ADR-0243 D14, #4253). 초대 주소(`/join?code=`)의 카드는 서버가 따로 그리고, 서버가
+      답하지 못하는 동안에는 초대 주소도 이 카드를 받는다. 정적인 파일이라 온전한 주소를 모른다: 그림 주소가 `/`로 시작하고, 이것을 못
+      읽는 메신저에서는 그림만 빠진다. 말은 내려받기 페이지의 첫 줄과 같다.
+    -->
+    <meta name="description" content="사람과 에이전트가 같이 쓰는 메신저예요." />
+    <meta property="og:title" content="oort" />
+    <meta property="og:description" content="사람과 에이전트가 같이 쓰는 메신저예요." />
+    <meta property="og:image" content="/cards/card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="oort" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="oort" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!--
       탭·홈 화면 아이콘은 앱 아이콘과 같은 코메토 얼굴이다(#8158). 원본이 그림이라
       SVG 판은 두지 않는다. 작은 크기는 얼굴을 당겨 따로 떠낸 것이라, 큰 그림을
       브라우저가 줄이게 하지 않는다. scripts/desktop/render_app_icons.sh가 만든다.

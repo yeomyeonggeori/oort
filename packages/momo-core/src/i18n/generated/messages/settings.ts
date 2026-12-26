@@ -909,10 +909,23 @@ export const messageKeys = [
   "settings.glass.unusable",
   "settings.glass.valueText",
   "settings.glass.wallpaper",
+  "settings.invite.adminLimit",
+  "settings.invite.adminOnePerson",
+  "settings.invite.adminOwnerOnly",
+  "settings.invite.adminSevenDays",
+  "settings.invite.adminTerms",
+  "settings.invite.cardDay",
+  "settings.invite.cardFrom",
+  "settings.invite.cardPeople",
+  "settings.invite.cardShort",
+  "settings.invite.cardShortAny",
+  "settings.invite.cardTitle",
   "settings.invite.copyCard",
   "settings.invite.copyCardDone",
   "settings.invite.copyDeepLink",
   "settings.invite.copyDeepLinkDone",
+  "settings.invite.copyInvite",
+  "settings.invite.copyInviteDone",
   "settings.invite.createLabel",
   "settings.invite.deepLink",
   "settings.invite.description",
@@ -923,24 +936,32 @@ export const messageKeys = [
   "settings.invite.expiryDays",
   "settings.invite.expiryDetail",
   "settings.invite.expiryLegend",
+  "settings.invite.expiryTooFar",
   "settings.invite.guestInvitesPaused",
   "settings.invite.inviteCode",
   "settings.invite.issuedHelp",
   "settings.invite.issuedLead",
   "settings.invite.issuedTitle",
   "settings.invite.issueFailed",
+  "settings.invite.limit",
   "settings.invite.listDescription",
   "settings.invite.listTitle",
   "settings.invite.maxUsesHint",
   "settings.invite.maxUsesInvalid",
   "settings.invite.maxUsesLabel",
+  "settings.invite.nearbyOnly",
   "settings.invite.newTitle",
   "settings.invite.openMailDraft",
   "settings.invite.operatorContact",
   "settings.invite.operatorOnly",
+  "settings.invite.previewLabel",
+  "settings.invite.qrLabel",
+  "settings.invite.qrOpen",
   "settings.invite.roleDetailAdmin",
   "settings.invite.roleDetailMember",
   "settings.invite.roleLegend",
+  "settings.invite.scanHint",
+  "settings.invite.sendMail",
   "settings.invite.serverAddress",
   "settings.invite.until",
   "settings.invite.usedCount",
@@ -2870,10 +2891,34 @@ export const argumentSpecs = {
     "percent": "string"
   },
   "settings.glass.wallpaper": {},
+  "settings.invite.adminLimit": {},
+  "settings.invite.adminOnePerson": {},
+  "settings.invite.adminOwnerOnly": {},
+  "settings.invite.adminSevenDays": {},
+  "settings.invite.adminTerms": {},
+  "settings.invite.cardDay": {
+    "day": "string",
+    "month": "string"
+  },
+  "settings.invite.cardFrom": {
+    "day": "string",
+    "maker": "string",
+    "people": "string"
+  },
+  "settings.invite.cardPeople": {
+    "count": "number"
+  },
+  "settings.invite.cardShort": {},
+  "settings.invite.cardShortAny": {},
+  "settings.invite.cardTitle": {
+    "workspace": "string"
+  },
   "settings.invite.copyCard": {},
   "settings.invite.copyCardDone": {},
   "settings.invite.copyDeepLink": {},
   "settings.invite.copyDeepLinkDone": {},
+  "settings.invite.copyInvite": {},
+  "settings.invite.copyInviteDone": {},
   "settings.invite.createLabel": {},
   "settings.invite.deepLink": {},
   "settings.invite.description": {},
@@ -2891,24 +2936,35 @@ export const argumentSpecs = {
     "date": "string"
   },
   "settings.invite.expiryLegend": {},
+  "settings.invite.expiryTooFar": {},
   "settings.invite.guestInvitesPaused": {},
   "settings.invite.inviteCode": {},
   "settings.invite.issuedHelp": {},
   "settings.invite.issuedLead": {},
   "settings.invite.issuedTitle": {},
   "settings.invite.issueFailed": {},
+  "settings.invite.limit": {
+    "count": "number",
+    "day": "string"
+  },
   "settings.invite.listDescription": {},
   "settings.invite.listTitle": {},
   "settings.invite.maxUsesHint": {},
   "settings.invite.maxUsesInvalid": {},
   "settings.invite.maxUsesLabel": {},
+  "settings.invite.nearbyOnly": {},
   "settings.invite.newTitle": {},
   "settings.invite.openMailDraft": {},
   "settings.invite.operatorContact": {},
   "settings.invite.operatorOnly": {},
+  "settings.invite.previewLabel": {},
+  "settings.invite.qrLabel": {},
+  "settings.invite.qrOpen": {},
   "settings.invite.roleDetailAdmin": {},
   "settings.invite.roleDetailMember": {},
   "settings.invite.roleLegend": {},
+  "settings.invite.scanHint": {},
+  "settings.invite.sendMail": {},
   "settings.invite.serverAddress": {},
   "settings.invite.until": {
     "date": "string"
@@ -4866,10 +4922,23 @@ export interface MessageArgs {
   "settings.glass.unusable": Record<string, never>;
   "settings.glass.valueText": { percent: string };
   "settings.glass.wallpaper": Record<string, never>;
+  "settings.invite.adminLimit": Record<string, never>;
+  "settings.invite.adminOnePerson": Record<string, never>;
+  "settings.invite.adminOwnerOnly": Record<string, never>;
+  "settings.invite.adminSevenDays": Record<string, never>;
+  "settings.invite.adminTerms": Record<string, never>;
+  "settings.invite.cardDay": { day: string; month: string };
+  "settings.invite.cardFrom": { day: string; maker: string; people: string };
+  "settings.invite.cardPeople": { count: number };
+  "settings.invite.cardShort": Record<string, never>;
+  "settings.invite.cardShortAny": Record<string, never>;
+  "settings.invite.cardTitle": { workspace: string };
   "settings.invite.copyCard": Record<string, never>;
   "settings.invite.copyCardDone": Record<string, never>;
   "settings.invite.copyDeepLink": Record<string, never>;
   "settings.invite.copyDeepLinkDone": Record<string, never>;
+  "settings.invite.copyInvite": Record<string, never>;
+  "settings.invite.copyInviteDone": Record<string, never>;
   "settings.invite.createLabel": Record<string, never>;
   "settings.invite.deepLink": Record<string, never>;
   "settings.invite.description": Record<string, never>;
@@ -4880,24 +4949,32 @@ export interface MessageArgs {
   "settings.invite.expiryDays": { days: number };
   "settings.invite.expiryDetail": { date: string };
   "settings.invite.expiryLegend": Record<string, never>;
+  "settings.invite.expiryTooFar": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
   "settings.invite.inviteCode": Record<string, never>;
   "settings.invite.issuedHelp": Record<string, never>;
   "settings.invite.issuedLead": Record<string, never>;
   "settings.invite.issuedTitle": Record<string, never>;
   "settings.invite.issueFailed": Record<string, never>;
+  "settings.invite.limit": { count: number; day: string };
   "settings.invite.listDescription": Record<string, never>;
   "settings.invite.listTitle": Record<string, never>;
   "settings.invite.maxUsesHint": Record<string, never>;
   "settings.invite.maxUsesInvalid": Record<string, never>;
   "settings.invite.maxUsesLabel": Record<string, never>;
+  "settings.invite.nearbyOnly": Record<string, never>;
   "settings.invite.newTitle": Record<string, never>;
   "settings.invite.openMailDraft": Record<string, never>;
   "settings.invite.operatorContact": Record<string, never>;
   "settings.invite.operatorOnly": Record<string, never>;
+  "settings.invite.previewLabel": Record<string, never>;
+  "settings.invite.qrLabel": Record<string, never>;
+  "settings.invite.qrOpen": Record<string, never>;
   "settings.invite.roleDetailAdmin": Record<string, never>;
   "settings.invite.roleDetailMember": Record<string, never>;
   "settings.invite.roleLegend": Record<string, never>;
+  "settings.invite.scanHint": Record<string, never>;
+  "settings.invite.sendMail": Record<string, never>;
   "settings.invite.serverAddress": Record<string, never>;
   "settings.invite.until": { date: string };
   "settings.invite.usedCount": { max: number; used: number };

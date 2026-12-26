@@ -1,6 +1,7 @@
 import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { PinnedMessageWire } from "../../lib/api";
+import { copyWithoutInvites } from "../../lib/inviteMask";
 import {
   absoluteDayLabel,
   dayDividerSegments,
@@ -394,8 +395,8 @@ export function pinExcerpt(
   const text = body?.trim();
   if (!text) return { text: formatMessage(PIN_EMPTY_BODY_KEY), empty: true };
   // 줄바꿈은 한 줄짜리 발췌에서 공백이다 — 안 접으면 목록이 본문의 모양을 흉내
-  // 내려다 아무 모양도 못 갖는다.
-  const flattened = text.replace(/\s+/g, " ");
+  // 내려다 아무 모양도 못 갖는다. 발췌는 사본이라 초대 코드는 싣지 않는다(ADR-0243 D12).
+  const flattened = copyWithoutInvites(text, formatMessage).replace(/\s+/g, " ");
   const points = Array.from(flattened);
   if (points.length <= limit) return { text: flattened, empty: false };
   const kept = points.slice(0, limit);
