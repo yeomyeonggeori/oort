@@ -6,7 +6,12 @@ import {
 import {serverSaysAbsent} from '@momo/core/features/capabilities/serverSurfaces';
 import {WireShapeError} from '@momo/core/lib/wire';
 import {
-  isOpenRunPhase,
+  markOurRuns,
+  resetOurRuns,
+  watchWaitingRuns,
+  type LivenessOf,
+} from '@momo/core/features/agents/ourRuns';
+import {
   serverFactsOf,
   signalFromProgress,
 } from '@momo/core/features/agents/runPhase';
@@ -14,6 +19,8 @@ import type {
   AgentWorkingSignal,
   ServerRunFacts,
 } from '@momo/core/features/agents/workingSignal';
+import type {ForegroundPort} from '@momo/core/features/readState/viewingBeat';
+import type {AgentProgressEvent} from '@momo/core/lib/realtimeEvents';
 import {useSyncExternalStore} from 'react';
 import type {ChannelRail} from '../../realtime/channelRail';
 
@@ -32,6 +39,9 @@ import type {ChannelRail} from '../../realtime/channelRail';
 //      한 묶음의 마지막 행은 프레임 없이 끝날 수 있다. 앱이 백그라운드이면 이 함수를
 //      멈춘다(`start`가 반환한 함수를 부르면 타이머가 사라진다): iOS가 어차피 멈춘 타이머를
 //      예약하는 것은 돌아올 때 한꺼번에 터지는 호출을 사는 일이다.
+//
+// 우리 워커의 줄에서 기다리는 run(ADR-0245 CQ7)에는 1번 프레임이 없다. 그 run을 언제 읽고 언제
+// 거두는지는 core의 `watchWaitingRuns`가 정한다(내가 부탁한 것이 기다리는 동안 5초마다, 앱이 뒤에 있으면 쉰다).
 //
 // 구 서버(진행 읽기 경로가 없는 v0.1.22)는 404/405/501로 답한다. 그 답은 장애가 아니라
 // 「이 서버에는 없다」이므로 한 번만 확인하고 접는다: 이후에는 요청도 타이머도 없고,
@@ -97,6 +107,13 @@ let nudgeChannel: ((channelId: string) => void) | null = null;
 
 export function nudgeRunProgress(channelId: string): void {
   nudgeChannel?.(channelId.toLowerCase());
+}
+
+/** 레일이 에이전트 토픽의 프레임을 넘겨준다. 우리 워커의 run은 줄에 섰다 · 시작했다를 이것으로만 안다. */
+let noteFrame: ((channelId: string, event: AgentProgressEvent) => void) | null = null;
+
+export function noteRunFrame(channelId: string, event: AgentProgressEvent): void {
+  noteFrame?.(channelId.toLowerCase(), event);
 }
 
 /** 한 채널의 진행 목록(끝난 최근 run 포함). 서버가 모르는 채널이면 빈 배열. */
@@ -220,6 +237,10 @@ export interface RunProgressOptions {
   /** 에이전트가 있는 채널들. */
   channelIds: readonly string[];
   rail: ChannelRail | null;
+  /** 에이전트의 생존 판정. 동료가 부탁한 run이 우리 워커의 것인지 이것으로 가린다. */
+  livenessOf?: LivenessOf;
+  /** 앱이 앞에 있는가. 생략하면 늘 앞이다. */
+  foreground?: ForegroundPort;
   /** 시험이 주입한다. */
   fetchProgress?: FetchProgress;
   pollMs?: number;
@@ -236,6 +257,22 @@ export function startRunProgress(options: RunProgressOptions): () => void {
   ];
   let stopped = false;
   const inflight = new Map<string, {dirty: boolean}>();
+  const waiting = watchWaitingRuns({
+    channels,
+    rowsIn: channelId => byChannel.get(channelId) ?? EMPTY_ROWS,
+    put,
+    read: channelId => void refresh(channelId),
+    foreground: options.foreground,
+  });
+
+  function put(channelId: string, rows: readonly AgentRunProgress[]): void {
+    if (!sameRows(byChannel.get(channelId), rows)) {
+      const next = new Map(byChannel);
+      next.set(channelId, rows);
+      emit(next);
+    }
+    waiting.changed();
+  }
 
   async function refresh(channelId: string): Promise<void> {
     if (stopped || unsupported) {
@@ -249,19 +286,17 @@ export function startRunProgress(options: RunProgressOptions): () => void {
     }
     const slot = {dirty: false};
     inflight.set(channelId, slot);
+    const withoutBegun = waiting.depart(channelId);
     try {
       const rows = await fetcher(options.workspaceId, channelId, {
         state: 'all',
         limit: PAGE_LIMIT,
       });
+      const marked = await markOurRuns(rows, options.livenessOf);
       if (stopped) {
         return;
       }
-      if (!sameRows(byChannel.get(channelId), rows)) {
-        const next = new Map(byChannel);
-        next.set(channelId, rows);
-        emit(next);
-      }
+      put(channelId, withoutBegun(marked));
     } catch (error) {
       if (stopped) {
         return;
@@ -274,6 +309,7 @@ export function startRunProgress(options: RunProgressOptions): () => void {
         if (byChannel.size > 0) {
           emit(new Map());
         }
+        waiting.changed();
       }
       // 그 밖의 오류(네트워크·5xx·403)는 직전 답을 그대로 둔다. 다음 신호나 타이머가
       // 다시 읽는다.
@@ -309,11 +345,12 @@ export function startRunProgress(options: RunProgressOptions): () => void {
     }
   };
   nudgeChannel = nudge;
+  noteFrame = waiting.note;
+  waiting.changed();
 
   const timer = setInterval(() => {
     for (const channelId of channels) {
-      const rows = byChannel.get(channelId);
-      if (rows?.some(row => isOpenRunPhase(row.phase)) === true) {
+      if (waiting.due(channelId)) {
         void refresh(channelId);
       }
     }
@@ -322,8 +359,12 @@ export function startRunProgress(options: RunProgressOptions): () => void {
   return () => {
     stopped = true;
     clearInterval(timer);
+    waiting.stop();
     if (nudgeChannel === nudge) {
       nudgeChannel = null;
+    }
+    if (noteFrame === waiting.note) {
+      noteFrame = null;
     }
     for (const stop of unsubscribers) {
       stop();
@@ -335,6 +376,7 @@ export function startRunProgress(options: RunProgressOptions): () => void {
 export function resetRunProgress(): void {
   unsupported = false;
   resetRunLedgerIncludeProbe();
+  resetOurRuns();
   if (byChannel.size > 0) {
     emit(new Map());
   }

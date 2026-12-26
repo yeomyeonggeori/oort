@@ -221,6 +221,8 @@ export interface FeedItem {
   reason: string;
   /** Agent rows: the human accountable for the agent (ADR-0131). */
   managedBy?: string;
+  /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
+  hidden?: true;
   /**
    * 승인 원장의 행 id. 결정할 수 있는 행에만 있다 (goal B5.3b D-5).
    *

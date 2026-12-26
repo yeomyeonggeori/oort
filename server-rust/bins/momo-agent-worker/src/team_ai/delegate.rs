@@ -21,6 +21,7 @@
 //! | `called` before the call; a claim that meets it never calls (A12) | [`mark_called_in_tx`](momo_agent::team_ai_task::mark_called_in_tx) — the `delegation_state = 'pending'` predicate is the guard |
 //! | a live claim on a `called` step is waited out, for as long as the lease lives and no longer | [`AgentWorker::team_ai_delegation_wait`] (the review's Low: not 8 attempts) |
 //! | an expired claim on a `called` step ends `failed`, once, without a call | [`AgentWorker::team_ai_delegation_reclaimed`] |
+//! | our own Hermes is asked for one thing at a time (ADR-0245 CQ6-7) | [`crate::hermes_door`], before `called` |
 //! | the limits are judged again under the lock (A9) | [`AgentWorker::delegation_commit_called`] |
 //! | the body to Hermes: fixed instruction, clock, random mark, the sentence | [`momo_workspace_actions::team_ai_hermes_exec::system_message`] — and a [`ChatRequest`] with **no tools** |
 //! | the answer is data; the merging call has no tools (A6) | [`merge`](AgentWorker::delegation_merge) |
@@ -37,6 +38,7 @@ use momo_outbox::{emit_outbox, OutboxKind};
 use momo_workspace_actions::team_ai_hermes_exec as exec;
 
 use crate::agent_picture::{PictureRefusal, PictureWriter};
+use crate::hermes_door;
 
 /// Room kept between the stretched claim and the end of the job's own lease: a job that is re-claimed after
 /// its lease expired must find the dead worker's claim expired too, or it would wait for nothing.
@@ -751,6 +753,17 @@ impl AgentWorker {
                 .await;
         };
 
+        // ADR-0245 CQ6-7 (#8097) — a place with our own Hermes, before the marker: a step that finds none has called
+        // nobody. It lets go of the step and stands in line again. The run stays `running`, as in
+        // `AgentWorker::wait_for_hermes`: this work is under way.
+        let Some(place) = self.hermes_door.enter(token) else {
+            self.team_ai_task_release(workspace_id, run_id, token).await;
+            let delay = hermes_door::come_back_in(token);
+            return self
+                .hand_back(job, delay, hermes_door::BUSY, false, None)
+                .await;
+        };
+
         // The `called` commit (the at-most-once marker) under the workspace lock.
         let claim_secs = self.delegation_claim_secs(kind, job);
         let called = self
@@ -837,6 +850,7 @@ impl AgentWorker {
         let reply = self
             .delegation_call(workspace_id, target, kind, &request)
             .await;
+        drop(place); // what follows is the helper's own work
         trace.hermes = Some(HermesTrace {
             offered: vec![kind.as_str()],
             ..HermesTrace::default()

@@ -731,6 +731,7 @@ async function installRoutes(context, options = {}) {
       return json(route, { messages: history });
     }
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

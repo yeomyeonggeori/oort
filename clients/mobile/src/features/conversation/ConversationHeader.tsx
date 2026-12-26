@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
-import {OortLoader} from '../../design/brand/OortLoader';
+import {ComettoMini} from '../../design/brand/ComettoMini';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
@@ -184,7 +184,7 @@ export function ConversationHeader({
         ? null
         : presentConnection(viewWithoutRest(railStatus, true, Date.now()), false);
   // #6027: 대화 머리에서는 오프라인 동안 기존 「오프라인이에요」 알약을 중복으로 세우지 않고,
-  // 같은 자리(이름 알약 아래, 흐름 밖 절대 배치)에 회전하는 오르트 로더와 「연결 중…」을 보인다.
+  // 같은 자리(이름 알약 아래, 흐름 밖 절대 배치)에 좌우로 구르는 한 색 코메토와 「연결 중…」을 보인다.
   const isOfflineBand = shown !== null && shown.tone === CONNECTION_TONE.offline;
   const bannerTitle =
     shown === null
@@ -196,7 +196,7 @@ export function ConversationHeader({
       : formatMessage(shown.detail);
   const reconnectable = shown !== null && shown.canReconnect && onReconnect !== undefined;
   const reconnectLabel = formatMessage(CONNECTION_KEYS.reconnectNow);
-  // 띠 안쪽의 곁 표시: 다시 붙는 중이거나 대화 화면 오프라인(#6027)이면 오르트 로더가 돌고,
+  // 띠 안쪽의 곁 표시: 다시 붙는 중이거나 대화 화면 오프라인(#6027)이면 한 색 코메토가 구르고(#8097),
   // 방금 돌아왔으면 확인 표시다. 같은 자리·같은 크기라 마크가 바뀌어도 알약의 높이는 변하지 않는다.
   const bannerBody =
     shown === null ? null : (
@@ -210,11 +210,9 @@ export function ConversationHeader({
             />
           </View>
         ) : (
-          <OortLoader
-            size={BANNER_LOADER_SIZE}
-            still={shown.mark === CONNECTION_MARK.still && !isOfflineBand}
-            testID="connection-loader"
-          />
+          <View style={styles.bannerMark}>
+            <ComettoMini still={shown.mark === CONNECTION_MARK.still && !isOfflineBand} testID="connection-loader" />
+          </View>
         )}
         <Text style={styles.bannerText} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
           {bannerTitle}
@@ -601,11 +599,8 @@ const PILL_SLOP = {top: CIRCLE_SLOP, bottom: CIRCLE_SLOP} as const;
  */
 const BANNER_SLOP = {left: space.md, right: space.md} as const;
 
-/**
- * 연결 띠의 로더 한 변(pt). 12pt 문장 한 줄 옆에 서는 자리라 small 마크가 읽히는 20: 글자 대비 1.67배로
- * 웹 배너의 24px 대 15px(1.6배)와 같은 크기감이다(웹에는 같은 숫자의 짝이 없다).
- */
-const BANNER_LOADER_SIZE = 20;
+/** 연결 띠의 표시가 차지하는 한 변(pt): 12pt 문장 한 줄 옆이다. 코메토(24)는 2pt 씩 물려 서서 알약의 높이를 키우지 않는다. */
+const BANNER_MARK_SIZE = 20;
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
@@ -718,8 +713,8 @@ const buildStyles = (color: Palette) =>
     bannerText: {fontSize: font.meta, color: color.text, fontWeight: '600', flexShrink: 1},
     // 확인 표시 자리: 로더와 같은 한 변이라 마크가 바뀌어도 알약의 높이가 변하지 않는다.
     bannerMark: {
-      width: BANNER_LOADER_SIZE,
-      height: BANNER_LOADER_SIZE,
+      width: BANNER_MARK_SIZE,
+      height: BANNER_MARK_SIZE,
       alignItems: 'center',
       justifyContent: 'center',
     },

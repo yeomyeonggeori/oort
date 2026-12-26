@@ -18,6 +18,12 @@
 //!   `WORKER_MAX_ATTEMPTS` (8), `AGENT_MODEL`, `AGENT_MAX_OUTPUT_TOKENS` (1024),
 //!   `AGENT_CONTEXT_MAX_CHARS` (24000), `PROVIDER_REQUEST_TIMEOUT_MS` (120000 —
 //!   Swift's `HermesTransport.requestTimeout` floor).
+//! * `WORKER_TURN_SEATS` (1) — how many turns this worker runs side by side
+//!   (ADR-0245 CQ1). With it goes the pool: `WORKER_DB_MAX_CONNECTIONS` is 4
+//!   for one seat and two more for every further one, unless it is set.
+//!   Rust-only.
+//! * `HERMES_CALLS_MAX` (1) — how many turns of this worker may be with the
+//!   operator's own Hermes at once (ADR-0245 CQ6-7). Rust-only.
 //! * `AGENT_REPORT_PROTOCOL_ENABLED` (**1**) — the one key here that is
 //!   **default-on**, and therefore an opt-*out*: see
 //!   [`report_protocol_enabled`]. Rust-only (the Swift worker predates #1454),
@@ -54,7 +60,11 @@ pub enum ConfigError {
 pub struct WorkerConfig {
     /// Connection string for the BYPASSRLS worker role. Never logged.
     pub database_url: String,
+    /// `WORKER_DB_MAX_CONNECTIONS`; unset, what the seats need ([`connections_for`]).
     pub max_connections: u32,
+    /// `WORKER_TURN_SEATS` (default **1**, ADR-0245 CQ1, #8097) — how many turns were asked to run side by side. What
+    /// this worker does is [`WorkerConfig::seats`]. Zero or negative values refuse worker boot.
+    pub turn_seats: usize,
     /// Fallback poll cadence; NOTIFY provides the sub-second path.
     pub poll_interval: Duration,
     pub claim_batch_size: i64,
@@ -217,6 +227,10 @@ pub struct WorkerConfig {
     /// the templates give both services the same three. Nothing here opens by itself: the default is "no
     /// declaration".
     pub hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations,
+    /// `HERMES_CALLS_MAX` (default **1**, ADR-0245 CQ6-7, #8097) — how many turns may be with the operator's own Hermes
+    /// at the same time, whoever's workspace they come from. It is one small machine: raise it only once two pictures
+    /// drawn at once have been measured (CQ16-7). Zero or negative values refuse worker boot.
+    pub hermes_calls_max: usize,
     /// How long the one request to Hermes may take, by kind (ADR-0201 증보 v4 P4 「시간」 [추정]): the search
     /// 60 seconds, the picture 120. Counted **apart** from the helper's own 「호출당 20초·전체 45초」. The
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
@@ -1143,7 +1157,31 @@ fn model_vault_seal_from_lookup_os(
     })
 }
 
+/// How many turns run at once when `asked` for so many. Live key failover keeps a key reserved while a turn is on it
+/// and stops a second one there, so with it there is one (ADR-0245 CQ1-5).
+fn seats(asked: usize, live_key_failover: bool) -> usize {
+    if live_key_failover {
+        1
+    } else {
+        asked.max(1)
+    }
+}
+
+/// The database connections so many turns need (ADR-0245 CQ6-6): what one turn and the loops beside it have always had,
+/// and for every further turn one that writes while its answer streams through another.
+pub fn connections_for(seats: usize) -> u32 {
+    u32::try_from(seats.saturating_sub(1))
+        .unwrap_or(u32::MAX)
+        .saturating_mul(2)
+        .saturating_add(4)
+}
+
 impl WorkerConfig {
+    /// How many turns this worker runs side by side. With one it is the worker it always was.
+    pub fn seats(&self) -> usize {
+        seats(self.turn_seats, self.live_key_failover_enabled)
+    }
+
     pub fn from_env() -> Result<WorkerConfig, ConfigError> {
         let database_url = env("WORKER_DATABASE_URL")
             .or_else(|| env("RELAY_DATABASE_URL"))
@@ -1178,10 +1216,18 @@ impl WorkerConfig {
         let model_vault_epoch_ledger_path = momo_settings::parse_epoch_ledger_path(
             env(momo_settings::MODEL_VAULT_EPOCH_LEDGER_PATH_ENV).as_deref(),
         );
+        let turn_seats = env_positive_usize("WORKER_TURN_SEATS", 1)?;
+        let live_key_failover_enabled = momo_settings::live_key_failover_switch_on(
+            env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
+        );
 
         Ok(WorkerConfig {
             database_url,
-            max_connections: env_number("WORKER_DB_MAX_CONNECTIONS", 4u32)?,
+            max_connections: env_number(
+                "WORKER_DB_MAX_CONNECTIONS",
+                connections_for(seats(turn_seats, live_key_failover_enabled)),
+            )?,
+            turn_seats,
             poll_interval: Duration::from_millis(poll_ms.max(1)),
             claim_batch_size: env_number("WORKER_CLAIM_BATCH", 8i64)?.max(1),
             lease_seconds: env_number("WORKER_LEASE_SECONDS", DEFAULT_WORKER_LEASE_SECONDS)?.max(1),
@@ -1246,10 +1292,9 @@ impl WorkerConfig {
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::from_lookup(
                 env_raw,
             ),
+            hermes_calls_max: env_positive_usize("HERMES_CALLS_MAX", 1)?,
             hermes_deadlines: HermesDeadlines::default(),
-            live_key_failover_enabled: momo_settings::live_key_failover_switch_on(
-                env(momo_settings::LIVE_KEY_FAILOVER_ENV).as_deref(),
-            ),
+            live_key_failover_enabled,
             team_limit_mode: momo_settings::TeamLimitMode::Free,
             model_key_issuance_enabled: momo_settings::model_key_issuance_switch_on(
                 env(momo_settings::MODEL_KEY_ISSUANCE_ENV).as_deref(),
@@ -1277,7 +1322,8 @@ impl WorkerConfig {
     pub fn for_target(database_url: impl Into<String>) -> WorkerConfig {
         WorkerConfig {
             database_url: database_url.into(),
-            max_connections: 4,
+            max_connections: connections_for(1),
+            turn_seats: 1,
             poll_interval: Duration::from_millis(300),
             claim_batch_size: 8,
             lease_seconds: DEFAULT_WORKER_LEASE_SECONDS,
@@ -1320,6 +1366,7 @@ impl WorkerConfig {
             team_ai_hermes_daily_cap:
                 momo_workspace_actions::team_ai_limits::HermesCeiling::NoCeiling,
             hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
+            hermes_calls_max: 1,
             hermes_deadlines: HermesDeadlines::default(),
             live_key_failover_enabled: false,
             team_limit_mode: momo_settings::TeamLimitMode::Free,
@@ -1597,6 +1644,8 @@ mod tests {
     const CAPS_PROBE_LINE: &str = "OORT_CAPS_WIRING_PROBE ";
     /// #5685 마무리: the probe's line about the Hermes declarations — `g4=<Result> image=<bool> search=<bool>`.
     const DECL_PROBE_LINE: &str = "OORT_DECL_WIRING_PROBE ";
+    /// ADR-0245 (#8097): the probe's line about the seats — `seats=<n> connections=<n> hermes=<n>`.
+    const SEATS_PROBE_LINE: &str = "OORT_SEATS_WIRING_PROBE ";
 
     /// The child half of [`the_strict_media_value_opens_the_door_switch_only_as_an_exact_one`]: it
     /// prints what the REAL `WorkerConfig::from_env()` made of the environment it was started with.
@@ -1633,6 +1682,12 @@ mod tests {
                     config.hermes.g4(),
                     config.hermes.image_tool,
                     config.hermes.search_tool
+                );
+                println!(
+                    "\n{SEATS_PROBE_LINE}seats={} connections={} hermes={}",
+                    config.seats(),
+                    config.max_connections,
+                    config.hermes_calls_max
                 );
             }
             // no strict-media line: the strict test reads a refusal as "no answer" and fails, as before
@@ -1873,6 +1928,48 @@ mod tests {
                 "an unreadable kind is not declared"
             );
         }
+    }
+
+    /// ADR-0245 CQ1-5 · CQ6-6 (#8097): how many turns run at once, and the connections they have, as the real
+    /// `from_env()` reads them. What the deployment files pass when nobody has set anything is the worker as it was.
+    #[test]
+    fn the_seats_and_their_connections_come_from_the_real_environment() {
+        const SEATS: &str = "WORKER_TURN_SEATS";
+        const CONNECTIONS: &str = "WORKER_DB_MAX_CONNECTIONS";
+        const HERMES: &str = "HERMES_CALLS_MAX";
+        const FAILOVER: &str = "OORT_LIVE_KEY_FAILOVER_ENABLED";
+        let one = "seats=1 connections=4 hermes=1";
+        for (vars, expected) in [
+            (vec![], one),
+            (vec![(SEATS, "1"), (CONNECTIONS, ""), (HERMES, "1")], one),
+            (vec![(SEATS, "4")], "seats=4 connections=10 hermes=1"),
+            (vec![(SEATS, "8")], "seats=8 connections=18 hermes=1"),
+            // what somebody has written down wins, also when it is too little
+            (
+                vec![(SEATS, "4"), (CONNECTIONS, "6"), (HERMES, "2")],
+                "seats=4 connections=6 hermes=2",
+            ),
+            (vec![(SEATS, "4"), (FAILOVER, "true")], one),
+            (
+                vec![(SEATS, "4"), (FAILOVER, "1")],
+                "seats=4 connections=10 hermes=1",
+            ),
+        ] {
+            let raw: Vec<(&str, &std::ffi::OsStr)> = vars
+                .iter()
+                .map(|(name, value)| (*name, std::ffi::OsStr::new(*value)))
+                .collect();
+            assert_eq!(the_probe_line(&raw, SEATS_PROBE_LINE), expected, "{vars:?}");
+        }
+        for (value, refused) in [
+            ("0", "refused MustBePositive(\"WORKER_TURN_SEATS\")"),
+            ("-1", "refused MustBePositive(\"WORKER_TURN_SEATS\")"),
+            ("four", "refused NotANumber(\"WORKER_TURN_SEATS\")"),
+        ] {
+            let raw = [(SEATS, std::ffi::OsStr::new(value))];
+            assert_eq!(the_caps_from_env_in_a_child(&raw), refused, "{value}");
+        }
+        assert_eq!(WorkerConfig::for_target("postgres://x").seats(), 1);
     }
 
     /// #3431: the worker reads the Claude opt-in by the server's rule — only an

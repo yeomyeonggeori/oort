@@ -49,7 +49,10 @@ export function useConversationFind({
     [channelId, isDirect]
   );
   const search = useMessageSearch("", context, "channel", isOpen);
-  const { raw, setRaw, query, hits, hasMore, isLoadingMore, loadMore } = search;
+  const { raw, setRaw, query, hasMore, isLoadingMore, loadMore } = search;
+  // 가린 글은 찾지 않는다(ADR-0241 D5): 찾은 줄에 서는 것만으로 그 말이 들어 있다는 것이 비친다.
+  const hits = useMemo(() => search.hits.filter((hit) => !hit.hidden), [search.hits]);
+  const unseen = search.hits.length - hits.length;
 
   // 대화를 옮기면 찾기는 그 대화의 것이 아니다.
   useEffect(() => {
@@ -63,7 +66,9 @@ export function useConversationFind({
       ? isSearchable(raw)
         ? "searching"
         : "tooShort"
-      : search.phase;
+      : search.phase === "results" && hits.length === 0
+        ? "empty"
+        : search.phase;
   const ready = phase === "results";
 
   // 고른 번호는 질의에 딸린다: 질의가 바뀌면 다시 가장 최근 결과다.
@@ -172,7 +177,7 @@ export function useConversationFind({
     query: raw,
     setQuery: setRaw,
     phase,
-    position: ready ? findPosition(index, hits.length, hasMore, search.totalCount) : null,
+    position: ready ? findPosition(index, hits.length, hasMore, search.totalCount === null ? null : search.totalCount - unseen) : null,
     highlight: useMemo(
       () => (ready ? { query, activeMessageId: activeId } : null),
       [ready, query, activeId]

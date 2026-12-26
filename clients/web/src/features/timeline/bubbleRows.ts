@@ -6,6 +6,7 @@ import type { AuthorKind } from "@momo/core/features/timeline/serverResultAuthor
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { uuidEq, type Message } from "@momo/core/lib/api";
+import type { HiddenRunFields } from "@momo/core/features/moderation/hiddenRuns";
 import type { AttachmentBubble } from "./AttachmentList";
 import { isSystemLineMessage } from "./systemLineRows";
 import { isSignalMessage } from "@momo/core/features/timeline/signal";
@@ -58,7 +59,10 @@ export function attachmentBlock(view: BubbleView, hasText: boolean): { textView:
   };
 }
 
-type ListItem = TimelineItem | { kind: "intro"; key: string };
+type ListItem = (TimelineItem | { kind: "intro"; key: string }) & HiddenRunFields;
+
+/** 겹쳐 둔 가린 글(ADR-0241 D5). 이웃의 이름 · 얼굴 · 시각은 여기서 끊기고, 간격은 말풍선과 같다. */
+const isHazy = (item: ListItem | undefined): boolean => item?.hidden?.open === false;
 
 /** 글의 배치: 말풍선이 기본이고 개인 설정 `appearance.bubble.layout`이 `"row"`(줄 보기)일 때만 줄 꼴이다(외양 v2, 폰 `bubble.ts`와 같은 값). */
 export type MessageLayout = "bubble" | "row";
@@ -90,6 +94,7 @@ function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
   }
   if (item.kind !== "message") return { kind: item.kind };
   const { message } = item;
+  if (isHazy(item)) return { kind: "system" };
   if (isSystemLineMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null) {
     return { kind: "system" };
   }
@@ -128,8 +133,13 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
   const rows = items.map((item) => toLayoutRow(item, facts));
   const layout = bubbleLayout({ rows, viewerMemberId: facts.viewerMemberId, conversation: facts.conversation, screen: "desktop" });
   const views = new Map<string, BubbleView>();
+  const flushAt = (i: number) => !isBubble(rows[i - 1]) && !isHazy(items[i - 1]);
   layout.forEach((cell, i) => {
     const row = rows[i];
+    if (isHazy(items[i])) {
+      views.set(items[i].key, { side: "other", shape: "single", joins: [], showTime: false, showName: false, avatarSize: 28, flush: flushAt(i) });
+      return;
+    }
     if (cell === null || !isBubble(row)) return;
     const radius = Math.max(cell.corners.topLeft, cell.corners.topRight, cell.corners.bottomLeft, cell.corners.bottomRight);
     const small = { tl: cell.corners.topLeft, tr: cell.corners.topRight, bl: cell.corners.bottomLeft, br: cell.corners.bottomRight };
@@ -143,9 +153,10 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       joins: (Object.keys(small) as BubbleCorner[]).filter((corner) => small[corner] < radius),
       content: row.content,
       showTime: cell.showTime || (row.content !== "fullCard" && cardEndsMinute(rows, i)),
-      showName: cell.showName,
+      // 펼친 가린 글은 1:1에서도 이름을 세운다: 「신고한 글」 표시가 설 자리가 이름 옆이다.
+      showName: cell.showName || (items[i].hidden !== undefined && row.startsGroup === true),
       avatarSize: cell.avatarSize,
-      flush: !isBubble(rows[i - 1]),
+      flush: flushAt(i),
       // 장 아래에서는 이어지는 말풍선의 좁은 간격(2)만 답글 줄의 간격으로 연다. 묶음이 바뀌는 간격은 그대로라 장이 서고 답이 달려도 같다.
       afterThread:
         rows[i - 1]?.kind === "message" &&

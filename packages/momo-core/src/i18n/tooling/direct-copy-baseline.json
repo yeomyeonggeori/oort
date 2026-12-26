@@ -2624,6 +2624,14 @@
     }
   },
   "lowered": {
+    "clients/mobile/App.tsx": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/mobile/src/design/atoms.tsx": {
+      "ko": 2,
+      "en": 0
+    },
     "clients/mobile/src/features/agents/AgentUsage.tsx": {
       "ko": 5,
       "en": 1
@@ -2820,6 +2828,10 @@
       "ko": 0,
       "en": 0
     },
+    "clients/mobile/src/features/memory/copy.ts": {
+      "ko": 57,
+      "en": 0
+    },
     "clients/mobile/src/features/onboarding/NotificationPrimer.tsx": {
       "ko": 0,
       "en": 0
@@ -2860,7 +2872,27 @@
       "ko": 0,
       "en": 0
     },
+    "clients/mobile/src/features/work/SignedWorkControls.tsx": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/mobile/src/features/work/StopWorkControl.tsx": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/mobile/src/features/work/WorkConversation.tsx": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/mobile/src/features/work/WorkSessionParts.tsx": {
+      "ko": 0,
+      "en": 0
+    },
     "clients/mobile/src/features/work/delegate/model.ts": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/mobile/src/features/work/model.ts": {
       "ko": 0,
       "en": 0
     },
@@ -2908,6 +2940,10 @@
       "ko": 0,
       "en": 0
     },
+    "clients/mobile/src/screens/WorkSessionDetailScreen.tsx": {
+      "ko": 0,
+      "en": 0
+    },
     "clients/mobile/src/shell/AiSheet.tsx": {
       "ko": 0,
       "en": 0
@@ -2937,6 +2973,10 @@
       "en": 0
     },
     "clients/web/src/app/QuickSwitcher.tsx": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/web/src/app/RestoringScreen.tsx": {
       "ko": 0,
       "en": 0
     },
@@ -3928,10 +3968,6 @@
       "ko": 12,
       "en": 0
     },
-    "clients/web/src/features/workbench/local/LocalTerminalHarness.tsx": {
-      "ko": 8,
-      "en": 1
-    },
     "clients/web/src/features/workbench/local/LocalTerminalPane.tsx": {
       "ko": 6,
       "en": 0
@@ -3964,6 +4000,10 @@
       "ko": 4,
       "en": 0
     },
+    "packages/momo-core/src/features/agents/runCancel.ts": {
+      "ko": 45,
+      "en": 0
+    },
     "packages/momo-core/src/features/agents/runPhase.ts": {
       "ko": 25,
       "en": 0
@@ -3978,6 +4018,10 @@
     },
     "packages/momo-core/src/features/agents/workLog.ts": {
       "ko": 10,
+      "en": 0
+    },
+    "packages/momo-core/src/features/agents/workRunRequest.ts": {
+      "ko": 0,
       "en": 0
     },
     "packages/momo-core/src/features/ai/aiHubModel.ts": {
@@ -4240,6 +4284,10 @@
       "ko": 86,
       "en": 0
     },
+    "packages/momo-core/src/features/settings/notificationRules.ts": {
+      "ko": 7,
+      "en": 0
+    },
     "packages/momo-core/src/features/settings/thisMacHost.ts": {
       "ko": 5,
       "en": 0
@@ -4364,12 +4412,28 @@
       "ko": 13,
       "en": 0
     },
+    "packages/momo-core/src/features/work/stopWork.ts": {
+      "ko": 0,
+      "en": 0
+    },
     "packages/momo-core/src/features/work/workSessionFormat.ts": {
       "ko": 7,
       "en": 0
     },
     "packages/momo-core/src/features/work/workSessionModel.ts": {
       "ko": 59,
+      "en": 0
+    },
+    "packages/momo-core/src/features/workbench/agentPane.ts": {
+      "ko": 27,
+      "en": 0
+    },
+    "packages/momo-core/src/features/workbench/permissionPreviewGate.ts": {
+      "ko": 0,
+      "en": 0
+    },
+    "packages/momo-core/src/features/workbench/workJobs.ts": {
+      "ko": 48,
       "en": 0
     },
     "packages/momo-core/src/features/workspace/directory.ts": {
@@ -4384,65 +4448,9 @@
       "ko": 0,
       "en": 0
     },
-    "clients/mobile/src/design/atoms.tsx": {
-      "ko": 2,
-      "en": 0
-    },
-    "clients/mobile/src/features/memory/copy.ts": {
-      "ko": 57,
-      "en": 0
-    },
-    "clients/mobile/src/features/work/SignedWorkControls.tsx": {
-      "ko": 0,
-      "en": 0
-    },
-    "clients/mobile/src/features/work/StopWorkControl.tsx": {
-      "ko": 0,
-      "en": 0
-    },
-    "clients/mobile/src/features/work/WorkConversation.tsx": {
-      "ko": 0,
-      "en": 0
-    },
-    "clients/mobile/src/features/work/WorkSessionParts.tsx": {
-      "ko": 0,
-      "en": 0
-    },
-    "clients/mobile/src/features/work/model.ts": {
-      "ko": 0,
-      "en": 0
-    },
-    "clients/mobile/src/screens/WorkSessionDetailScreen.tsx": {
-      "ko": 0,
-      "en": 0
-    },
-    "packages/momo-core/src/features/agents/runCancel.ts": {
-      "ko": 45,
-      "en": 0
-    },
-    "packages/momo-core/src/features/agents/workRunRequest.ts": {
-      "ko": 0,
-      "en": 0
-    },
-    "packages/momo-core/src/features/settings/notificationRules.ts": {
-      "ko": 7,
-      "en": 0
-    },
-    "packages/momo-core/src/features/work/stopWork.ts": {
-      "ko": 0,
-      "en": 0
-    },
-    "packages/momo-core/src/features/workbench/agentPane.ts": {
-      "ko": 27,
-      "en": 0
-    },
-    "packages/momo-core/src/features/workbench/permissionPreviewGate.ts": {
-      "ko": 0,
-      "en": 0
-    },
-    "packages/momo-core/src/features/workbench/workJobs.ts": {
-      "ko": 48,
-      "en": 0
+    "clients/web/src/features/workbench/local/LocalTerminalHarness.tsx": {
+      "ko": 8,
+      "en": 1
     }
   },
   "raises": [

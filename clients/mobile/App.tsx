@@ -1,11 +1,11 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import React, {useEffect, useMemo, useState} from 'react';
-import {StatusBar, StyleSheet, Text, View} from 'react-native';
+import {StatusBar, StyleSheet, View} from 'react-native';
 import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-context';
+import {LaunchLayer} from './src/boot/LaunchLayer';
+import {useLaunchCovers, useLaunchHold} from './src/boot/launch';
 import {bootSpawnPort} from './src/boot/spawnPort';
-import {PrimaryButton} from './src/design/atoms';
-import {OortLoader} from './src/design/brand/OortLoader';
-import {font, SAFE_GUTTER, space, type Palette} from './src/design/tokens';
+import type {Palette} from './src/design/tokens';
 import {useRetainReduceMotion} from './src/lib/useReduceMotion';
 import {BrandAppearance, ThemeProvider, usePalette, useStyles, useTheme} from './src/design/theme';
 import {createQueryClient, installReactQueryBridges} from './src/query/queryClient';
@@ -57,9 +57,12 @@ export default function App(): React.JSX.Element {
   // `Gate` 아래 있으면 앱을 열 때마다 다크 한 프레임이 먼저 지나간다.
   return (
     <ThemeProvider>
-      <MobileLocaleProvider>
-        <AppChrome />
-      </MobileLocaleProvider>
+      {/* 켤 때의 코메토. 말을 준비하는 화면부터 홈의 첫 목록까지 하나가 이어서 돈다(#8097). */}
+      <LaunchLayer>
+        <MobileLocaleProvider>
+          <AppChrome />
+        </MobileLocaleProvider>
+      </LaunchLayer>
     </ThemeProvider>
   );
 }
@@ -67,6 +70,7 @@ export default function App(): React.JSX.Element {
 function AppChrome(): React.JSX.Element {
   const palette = usePalette();
   const {scheme} = useTheme();
+  const launching = useLaunchCovers();
   const queryClient = useMemo(() => createQueryClient(), []);
   const [booted, setBooted] = useState(false);
 
@@ -111,9 +115,10 @@ function AppChrome(): React.JSX.Element {
     // 창에서 이미 읽어 둔 여백으로 첫 장부터 그린다. 주지 않으면 여백을 재는 동안 비어 있어, 어두운 앱을 켤 때마다 네이티브의 밝은 바탕이 번쩍인다(#8126).
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       {/* 상태바 글자는 배경의 반대다 (U2). 값을 「light-content」로 박아 두면
-          라이트 스킴에서 종이 위에 흰 글자가 서고, 시계와 배터리가 사라진다. */}
+          라이트 스킴에서 종이 위에 흰 글자가 서고, 시계와 배터리가 사라진다. 켜는 화면은 고른 스킴이
+          무엇이든 밝은 한 색이다(`LaunchLayer`). */}
       <StatusBar
-        barStyle={scheme === 'light' ? 'dark-content' : 'light-content'}
+        barStyle={launching || scheme === 'light' ? 'dark-content' : 'light-content'}
         backgroundColor={palette.bg}
       />
       <QueryClientProvider client={queryClient}>
@@ -139,7 +144,7 @@ function Gate(): React.JSX.Element {
         testID="session-unreachable"
       />
     ) : (
-      <Booting label="로그인 상태를 확인하는 중이에요." testID="session-restoring" />
+      <Booting label={formatMessage(CONNECTION_KEYS.waitSignIn)} testID="session-restoring" />
     );
   }
   if (gate.kind === 'signedOut') {
@@ -154,52 +159,24 @@ function Gate(): React.JSX.Element {
   return <AppShell member={gate.member} />;
 }
 
-/** 첫 로딩 화면. 오르트 로더 시험과 캡처 하네스가 직접 그린다(#3961). */
+/**
+ * 첫 화면을 고르기 전의 앱. 눈에 보이는 것(별을 굴리는 코메토 · 말 · 다시 시도)은 모두 `LaunchLayer` 가 그린다: 여기는 앱의 바탕과, 화면을 읽어 주는
+ * 기능에 닿는 이름뿐이다.
+ */
 export function Booting({
   label,
-  onRetry,
+  onRetry = null,
   testID,
 }: {
   label?: string;
-  onRetry?: () => void;
+  onRetry?: (() => void) | null;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  return (
-    <View style={styles.booting} testID={testID}>
-      {/* 첫 로딩(앱을 열 때, 로그인 상태를 되살릴 때)은 오르트 로더가 돈다(#3961).
-          다시 시도 버튼이 서는 자리(서버에 닿지 못함)는 돌 것이 없다. */}
-      {onRetry ? null : <OortLoader size={BOOT_LOADER_SIZE} testID="boot-loader" />}
-      {label ? <Text style={styles.bootingLabel}>{label}</Text> : null}
-      {onRetry ? (
-        <View style={styles.bootingAction}>
-          <PrimaryButton label="다시 시도" onPress={onRetry} testID="restore-retry" />
-        </View>
-      ) : null}
-    </View>
-  );
+  useLaunchHold(true, {retry: onRetry, speak: useFormatMessage()});
+  return <View accessible={label !== undefined} accessibilityLabel={label} style={styles.booting} testID={testID} />;
 }
 
-/**
- * 첫 로딩 로더의 한 변(pt). 꼬리 점이 서는 display 마크의 첫 크기(40)보다 한 단 크게. 웹의 첫 로딩 큰 자리
- * (128px, 코메토 둘레)는 폰에 짝이 없다: 폰에는 코메토 큰 자리가 없고 마크 로더만 쓴다.
- */
-const BOOT_LOADER_SIZE = 56;
-
 const buildStyles = (color: Palette) => StyleSheet.create({
-  booting: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.md,
-    backgroundColor: color.bg,
-  },
-  bootingLabel: {
-    fontSize: font.label,
-    color: color.textMuted,
-    textAlign: 'center',
-    paddingHorizontal: SAFE_GUTTER,
-    lineHeight: 20,
-  },
-  bootingAction: {alignSelf: 'stretch', paddingHorizontal: SAFE_GUTTER},
+  booting: {flex: 1, backgroundColor: color.bg},
 });

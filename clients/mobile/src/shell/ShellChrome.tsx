@@ -11,6 +11,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import {useLaunchLanding} from '../boot/launch';
 import {AppBackground} from '../design/background/AppBackground';
 import {GlassSurface, useGlassMaterial} from '../design/glass';
 import {haptics} from '../lib/haptics';
@@ -485,6 +486,7 @@ function SummonButton({summon, width, left, buttonRef, covered = false, docked =
   const reduceMotion = useReduceMotion(false);
   const foreground = useAppForeground();
   const {line, dot} = usePeekers(crew, reduceMotion);
+  const landing = useLaunchLanding();
   const name = formatMessage('quickAsk.ask.row', {name: summon.agent.displayName});
   return (
     <Slot
@@ -502,7 +504,10 @@ function SummonButton({summon, width, left, buttonRef, covered = false, docked =
       slotRef={buttonRef}
       testID="shell-ask">
       {line.length === 0 ? (
-        <Avatar directory={summon.directory} memberId={summon.agent.id} size={SHELL.face} squareRadius={radius.badge} />
+        // 앱을 켠 코메토가 뛰어들면 한 번 부푼다(#8097).
+        <Animated.View style={{transform: [{scale: landing}]}}>
+          <Avatar directory={summon.directory} memberId={summon.agent.id} size={SHELL.face} squareRadius={radius.badge} />
+        </Animated.View>
       ) : (
         <AskPeek line={line} directory={summon.directory} moving={!reduceMotion && foreground && !covered} low={docked} />
       )}

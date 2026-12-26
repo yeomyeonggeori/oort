@@ -4,6 +4,7 @@ import { channelLabel, channelLabelParts, memberNameParts } from "@momo/core/fea
 import { resolveVisibleOriginRefs, uuidEq, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -82,12 +83,14 @@ export function OriginRefLine({ resolved, failed = false, channels, directory, s
   directory: Directory; selfMemberId?: string | null; viewerIsGuest?: boolean; bubble?: boolean;
 }) {
   const t = useFormatMessage();
+  const verdict = useHiddenVerdict()(resolved?.messageId);
   const cls = cn("mb-marker flex min-w-0 max-w-full items-center gap-1 text-meta text-ink-muted", bubble && "bubble-origin");
   if (resolved === undefined || resolved === null) {
     const state = resolved === null ? "empty" : failed ? "error" : "pending";
     return <div data-testid="origin-ref-line" data-state={state} className={cls}>{state === "pending" && <span aria-hidden="true" className="inline-block h-2 w-1/4 max-w-full rounded-sm bg-surface-pressed" />}<span aria-hidden="true" className="invisible select-none">{"\u00A0"}</span></div>;
   }
-  const reqId = viewerIsGuest ? undefined : resolved.onBehalfOfMemberId?.trim();
+  // 부탁한 글이 가린 글이면 그 사람의 이름도 가린다(ADR-0241 D5).
+  const reqId = viewerIsGuest || verdict !== null ? undefined : resolved.onBehalfOfMemberId?.trim();
   const mem = reqId && directory.members.length > 0 ? memberFor(directory, reqId) : null;
   const mp = mem && reqId ? memberNameParts(directory, reqId, mem.displayName) : null;
   const requester = !reqId || directory.members.length === 0 ? t("timeline.originRef.requestedAnonymous")

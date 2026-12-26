@@ -453,6 +453,7 @@ async function installRoutes(context, traffic, options = {}) {
         messages: densePage([memberId, dohyunId, minseoId, agentId]),
       });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

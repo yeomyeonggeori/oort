@@ -47,7 +47,8 @@ export function useRunException(
 ): { exception: RunException | null; liveness: AgentLiveness | null | undefined } {
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
-  const queued = run.phase === "queued";
+  // 우리 워커의 줄에서 기다리는 요청에는 깨울 바깥 에이전트도 원장도 없다(ADR-0245 CQ7).
+  const queued = run.phase === "queued" && run.ours === undefined;
   const key = run.id.toLowerCase();
   // 깨우는 신호는 아직 아무도 가져가지 않은 요청에만 읽는다. 작업 패널과 같은 캐시 키다.
   const ledger = useQuery({ ...runLedgerQueryOptions(workspaceId, key), enabled: queued });

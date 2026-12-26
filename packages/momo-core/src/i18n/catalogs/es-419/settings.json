@@ -1157,6 +1157,7 @@
   "settings.thisMac.errorOtherAccount": "Solo la cuenta que registró este Mac puede cambiar esto.",
   "settings.thisMac.errorNotRegistered": "Este Mac aún no está registrado como host de trabajo.",
   "settings.navD.sectionSecurity": "Seguridad",
+  "settings.navD.sectionMyReports": "Mis reportes",
   "settings.security.openFromAiHub": "Abrir bóveda",
   "settings.security.lastChecked": "Última comprobación {time}",
   "settings.security.loadFailed": "No se pudo cargar el estado de seguridad.",

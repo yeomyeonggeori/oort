@@ -1157,6 +1157,7 @@
   "settings.thisMac.errorOtherAccount": "只有註冊此 Mac 的帳號可以變更。",
   "settings.thisMac.errorNotRegistered": "此 Mac 尚未註冊為工作主機。",
   "settings.navD.sectionSecurity": "安全性",
+  "settings.navD.sectionMyReports": "我的檢舉",
   "settings.security.openFromAiHub": "開啟保險庫",
   "settings.security.lastChecked": "上次檢查 {time}",
   "settings.security.loadFailed": "無法載入安全狀態。",

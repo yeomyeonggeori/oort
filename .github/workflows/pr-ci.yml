@@ -1358,8 +1358,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
-    # 행 방지용 상한(실측 약 3분 30초의 ~4배).
-    timeout-minutes: 15
+    # 행 방지용 상한. 시험이 11,370개로 늘어 jest만 5~9분이고(2026-12-26, 열세 번), 느린 기계에서는 두세 배가 걸려
+    # 15분 상한이 멀쩡한 PR을 껐다.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

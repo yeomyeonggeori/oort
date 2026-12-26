@@ -4,6 +4,7 @@ import type {RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
 
+import {ComettoSprite} from '../../design/brand/ComettoSprite';
 import {
   COMETTO_SPRING,
   PEEK_BUSY_MS,
@@ -21,8 +22,8 @@ import {
 import {useStyles} from '../../design/theme';
 import {ASK_LAYER, ASK_PEEK, PEEK_SKY, radius, type Palette} from '../../design/tokens';
 import {useLoop} from '../../lib/useLoop';
+import {useComettoFloor} from '../agents/comettoFloor';
 import {AgentPlate} from './AgentPlate';
-import {ComettoSprite} from './ComettoSprite';
 import type {AskCrew, AskMate} from './useAskCrew';
 
 // =============================================================================
@@ -159,6 +160,8 @@ export function AskPeek({line, directory, moving, low}: {
   const plates = others.slice(cometto === undefined ? -2 : -1);
   const two = plates.length + (cometto === undefined ? 0 : 1) > 1;
   const goes = useBusy(line.map(({key, pose}) => `${key}:${pose}`).join()) && moving;
+  // 고개가 나와 있는 동안 화면의 다른 코메토는 가만히 있는다(#8097).
+  useComettoFloor('ask', moving);
   /** 혼자 선 판은 앞턱에 끼워져 솟는다. 아직 아무도 받지 않았으면 솟지 않고 제자리에 흐리게 있다. */
   const slotted = !two && plates[0] !== undefined && plates[0].pose !== 'late';
   const plate = two ? ASK_PEEK.plateOfTwo : ASK_PEEK.plate;
@@ -184,6 +187,7 @@ export function AskPeek({line, directory, moving, low}: {
               <View style={{width: bot, height: bot}}>
                 <View style={[styles.sprite, {transform: [{scale: bot / ASK_LAYER.bot}]}]}>
                   <ComettoSprite
+                    size={ASK_LAYER.bot}
                     doing={cometto.pose === 'work' ? 'work' : 'idle'}
                     act={cometto.pose === 'greet' ? HELLO : null}
                     paused={!goes}

@@ -81,6 +81,7 @@ import {StopTurnControl} from '../features/agents/StopTurnControl';
 import {AvatarViewer} from '../features/directory/AvatarViewer';
 import type {FaceOrigin} from '../features/directory/faceOrigin';
 import type {ProfilePhoto} from '../features/directory/profileHero';
+import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail} from '../features/agents/ActivityRail';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
@@ -677,7 +678,8 @@ export default function ConversationScreen({
   //
   // 키로 memo 하는 이유는 `Timeline` 의 `working` prop 주석에 있다: 스트리밍
   // 청크마다 새 배열을 만들면 goal RN-P2a(#997)의 수리가 그대로 풀린다.
-  const workingKey = railLive ? turnPlaceholderKey(turns) : '';
+  // 코메토의 줄은 끝난 뒤에도 마지막 모습(신남 한 번)까지 선다(#8097).
+  const workingKey = useComettoFinale(channelId, railLive ? turnPlaceholderKey(turns) : '', turns, directory);
   const working = useMemo(
     () => parseTurnPlaceholderKey(workingKey),
     [workingKey],
@@ -2705,6 +2707,8 @@ export default function ConversationScreen({
     const shown = new Set<string>();
     const runIds = new Set<string>();
     for (const run of requestRuns) {
+      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일이 함께 말한다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다.
+      if (run.ours !== undefined) continue;
       const trigger = run.triggerMessageId?.toLowerCase();
       if (trigger === undefined || !messageIds.has(trigger) || shown.has(trigger)) continue;
       shown.add(trigger);

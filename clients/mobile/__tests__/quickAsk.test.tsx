@@ -1,6 +1,8 @@
+import {WAITING_REREAD_MS} from '@momo/core/features/agents/ourRuns';
 import {LINK_ONCE_LEAD} from '@momo/core/features/approvals/secretOnce';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import type {Member} from '@momo/core/lib/api';
+import {centrifugoAgentChannelName} from '@momo/core/lib/realtimeEvents';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
@@ -1966,5 +1968,100 @@ describe('움직임이 이어진다', () => {
     expect(first(steady, ASK_TAG_SEEN[1])).toBeLessThan(420);
     // 막 연 층에서는 아직 보이지 않는다.
     expect(StyleSheet.flatten(screen.getByTestId('quick-ask-tag', HIDDEN).props.style).opacity).toBe(0);
+  });
+});
+
+// 우리 워커가 돌리는 에이전트다: 생존 판정이 없고(404) `agent.run.event`도 오지 않는다. 서버의 줄은 기다리는 동안에만 있고, 부탁한 사람에게만 수가 있다.
+describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 CQ7, #8097)', () => {
+  const RUN = '0199aa11-2222-7000-8000-0000000000d1';
+  const sockets = jest.requireMock('centrifuge') as {
+    __clients: {getSubscription: (name: string) => {__emit: (event: string, frame: unknown) => void} | null}[];
+    __reset: () => void;
+  };
+  beforeEach(() => {
+    listen();
+    sockets.__reset();
+    world.members = [cometto(), {...helper, channelIds: [GENERAL, DM2]}];
+    world.dms = [DM2];
+  });
+  const wait = (turnsAhead?: number) => {
+    const call = world.rows2[0];
+    world.runs = [{
+      id: RUN, channelId: DM2, agentMemberId: HELPER, triggerMessageId: call?.id, triggerSummary: call?.body, status: 'queued', phase: 'queued',
+      leaseState: 'none', stepCount: 0, hasWorkItem: false, ...(turnsAhead === undefined ? {} : {turnsAhead}), createdAtMs: Date.now(), updatedAtMs: Date.now(),
+    }];
+  };
+  const frame = (run_status: string) =>
+    act(async () => {
+      const socket = sockets.__clients[sockets.__clients.length - 1];
+      socket?.getSubscription(centrifugoAgentChannelName(WS, DM2, HELPER))?.__emit('publication', {
+        data: {type: 'agent.status', v: 1, ts: Date.now(), payload: {run_id: RUN, agent_member_id: HELPER, channel_id: DM2, run_status, phase: run_status === 'queued' ? 'queued' : 'thinking'}},
+      });
+    });
+  const reads = () => (globalThis.fetch as jest.Mock).mock.calls.filter(([url]) => String(url).includes(`${DM2}/agent-runs/progress`)).length;
+  const tag = () => screen.getByTestId('quick-ask-waiting');
+  async function askHermes(turnsAhead: number): Promise<void> {
+    await openAsk();
+    pick('hermes');
+    await ask('회의록을 정리해 줘');
+    await waitFor(() => expect(world.sent).toHaveLength(1));
+    wait(turnsAhead);
+    await frame('queued');
+    await pass(100);
+  }
+
+  it('층: 앞의 수를 말하고 5초마다 한 번만 다시 읽는다. 시작하면 바로 「답하는 중」이고 그만 읽는다', async () => {
+    await askHermes(2);
+    expect(tag()).toHaveTextContent('Hermes앞에 2건');
+    wait(1);
+    const before = reads();
+    await pass(WAITING_REREAD_MS);
+    expect(tag()).toHaveTextContent('Hermes앞에 1건');
+    // 줄에서 기다린 시간은 오래 걸리는 것으로 치지 않고, 90초가 지나도 5분이 지나도 남는다.
+    await pass(6 * 60_000);
+    expect(tag()).toHaveTextContent('Hermes앞에 1건');
+    expect(reads() - before).toBe(1 + (6 * 60_000) / WAITING_REREAD_MS);
+    await frame('running');
+    expect(tag()).toHaveTextContent('Hermes답하는 중');
+    const started = reads();
+    await pass(SLOW_ANSWER_MS - 1_000);
+    expect(tag()).toHaveTextContent('Hermes답하는 중');
+    expect(reads()).toBe(started);
+  });
+
+  it('층: 바로 다음이면(0) 숫자도 「대기 중」도 말하지 않는다', async () => {
+    await askHermes(0);
+    expect(tag()).toHaveTextContent('Hermes답하는 중');
+  });
+
+  it('1:1 대화: 부른 글 아래 줄과 입력창 레일이 같은 수를 말하고, 시작하면 줄이 걷히고 레일이 잇는다', async () => {
+    await askHermes(2);
+    await tapAway();
+    fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${DM2}`));
+    await screen.findByTestId('conversation-pane');
+    await pass(1_000);
+    const said = () => [screen.queryByTestId('request-waiting-line')?.props.accessibilityLabel ?? null, screen.getByTestId('composer-working-text')];
+    expect(said()[0]).toBe('Hermes · 앞에 2건');
+    expect(said()[1]).toHaveTextContent('Hermes · 앞에 2건');
+    // 글 아래 줄이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
+    expect(screen.queryByTestId('request-status-chip')).toBeNull();
+    wait(1);
+    await pass(WAITING_REREAD_MS);
+    expect(said()[0]).toBe('Hermes · 앞에 1건');
+    expect(said()[1]).toHaveTextContent('Hermes · 앞에 1건');
+    // 앱이 뒤에 있으면 읽지 않고, 돌아오면 한 번 읽는다.
+    const before = reads();
+    await app('background');
+    await pass(10_000);
+    expect(reads()).toBe(before);
+    await app('active');
+    await pass(100);
+    expect(reads()).toBe(before + 1);
+
+    await frame('running');
+    expect(said()[0]).toBeNull();
+    expect(said()[1]).toHaveTextContent('Hermes · 작업 중');
+    // 칸은 남는다: 아래 글이 밀리지 않는다.
+    expect(screen.getByTestId('request-thinking-slot')).toBeTruthy();
   });
 });

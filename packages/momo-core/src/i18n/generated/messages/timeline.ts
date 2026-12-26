@@ -80,6 +80,7 @@ export const messageKeys = [
   "timeline.agentInitiative.headTitle",
   "timeline.agentInitiative.rationaleDefault",
   "timeline.agentInitiative.rationaleLabel",
+  "timeline.agentRail.cometto",
   "timeline.agentRail.open",
   "timeline.agentRail.openActivity",
   "timeline.agentRail.openRecord",
@@ -1044,6 +1045,11 @@ export const argumentSpecs = {
   },
   "timeline.agentInitiative.rationaleDefault": {},
   "timeline.agentInitiative.rationaleLabel": {},
+  "timeline.agentRail.cometto": {
+    "josa": "string",
+    "name": "string",
+    "what": "string"
+  },
   "timeline.agentRail.open": {
     "label": "string"
   },
@@ -2544,6 +2550,7 @@ export interface MessageArgs {
   "timeline.agentInitiative.headTitle": { title: string };
   "timeline.agentInitiative.rationaleDefault": Record<string, never>;
   "timeline.agentInitiative.rationaleLabel": Record<string, never>;
+  "timeline.agentRail.cometto": { josa: string; name: string; what: string };
   "timeline.agentRail.open": { label: string };
   "timeline.agentRail.openActivity": Record<string, never>;
   "timeline.agentRail.openRecord": { name: string };

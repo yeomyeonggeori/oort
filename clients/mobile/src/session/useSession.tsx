@@ -43,6 +43,7 @@ import {forgetKnownServers} from '../storage/knownServer';
 import {forgetExpressionShelf, rewriteNonSecretStore} from '../storage/kv';
 import {forgetMeasuredSizes} from '../storage/measureMemory';
 import {forgetAttachmentContent} from '../features/attachments/content';
+import {forgetHidden} from '../features/moderation/hiddenStore';
 import {revokeDevice} from '../push/devices';
 import {dismissDeliveredNotifications} from '../push/dismissDelivered';
 import {clearPushActionSession} from '../push/pushActionSession';
@@ -239,6 +240,8 @@ export function useAuthGate(): AuthGateState {
       forgetExpressionShelf();
       forgetKnownServers();
       forgetMeasuredSizes();
+      // 신고한 글의 목록도 이 사람의 것이다(ADR-0241 D5).
+      forgetHidden();
       // 서버가 두어도 된다고 한 그림도 그 팀의 것이다(#4253).
       forgetServerAnswers();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
@@ -302,6 +305,7 @@ export function SessionProvider({
       // 같은 폰에 들어온 다음 사람은 게스트일 수 있다: 「내 업무」 칸과 홈의 모습도 새로 배운다(#8126).
       forgetKnownServers();
       forgetMeasuredSizes();
+      forgetHidden();
       // 서버가 두어도 된다고 한 그림도 그 팀의 것이다(#4253).
       forgetServerAnswers();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
@@ -405,6 +409,7 @@ export function SessionProvider({
     // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
     forgetAttachmentContent();
     forgetExpressionShelf();
+    forgetHidden();
     forgetKnownServers();
     // 이모티콘 그림의 기기 캐시(모든 보관 칸)도 지운다(ADR-0218 §14 M2.5, #5455 B-2): 세대를 먼저 올려, 로그아웃과 겹쳐 늦게 닿은 저장이 지워진 칸을 되살리지 못하게 한다.
     forgetExpressionDisk();

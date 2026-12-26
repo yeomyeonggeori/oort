@@ -157,12 +157,20 @@ export function isSystemRun(
 
 /**
  * 사람이 부른 run이고 아직 아무도 가져가지 않았는가(`phase=queued`). 가져간(`claimed`)
- * run은 아니다 — 에이전트가 일을 잡았으므로 「받지 않았어요」는 거짓이다.
+ * run은 아니다 — 에이전트가 일을 잡았으므로 「받지 않았어요」는 거짓이다. 우리 워커의 줄에서 기다리는
+ * run도 아니다(ADR-0245 CQ7-9) — 가져갈 바깥 에이전트가 없고, 차례가 오면 시작한다.
  */
 export function isUntakenHumanRun(
   facts: ServerRunFacts | null | undefined
 ): facts is ServerRunFacts {
-  return facts !== null && facts !== undefined && facts.phase === "queued" && !isSystemRun(facts);
+  return (
+    facts !== null &&
+    facts !== undefined &&
+    facts.phase === "queued" &&
+    facts.ours === undefined &&
+    facts.turnsAhead === undefined &&
+    !isSystemRun(facts)
+  );
 }
 
 /**

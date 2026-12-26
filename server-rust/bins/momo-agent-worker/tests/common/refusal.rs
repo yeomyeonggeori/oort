@@ -29,6 +29,11 @@ impl Write {
         Write::message(agent, "approval_request")
     }
 
+    /// A line says what a tool that `agent` called has returned.
+    pub fn results_of(agent: Uuid) -> Write {
+        Write::message(agent, "tool_result")
+    }
+
     fn message(agent: Uuid, kind: &str) -> Write {
         Write {
             table: "message",

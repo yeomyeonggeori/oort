@@ -61,6 +61,7 @@ export const messageKeys = [
   "connection.load.reasonServerBare",
   "connection.load.reasonUnknown",
   "connection.load.reasonUnknownBare",
+  "connection.load.reportsTitle",
   "connection.load.sentence",
   "connection.load.teamBoardStaleTitle",
   "connection.load.teamExpressionsTitle",
@@ -79,7 +80,11 @@ export const messageKeys = [
   "connection.session.expired",
   "connection.upload.failedNoArchive",
   "connection.upload.failedOffline",
-  "connection.upload.failedServer"
+  "connection.upload.failedServer",
+  "connection.wait.offlineDetail",
+  "connection.wait.signIn",
+  "connection.wait.slow",
+  "connection.wait.unreachableDetail"
 ] as const;
 
 export const argumentSpecs = {
@@ -152,6 +157,7 @@ export const argumentSpecs = {
   "connection.load.reasonServerBare": {},
   "connection.load.reasonUnknown": {},
   "connection.load.reasonUnknownBare": {},
+  "connection.load.reportsTitle": {},
   "connection.load.sentence": {
     "reason": "string",
     "title": "string"
@@ -175,7 +181,11 @@ export const argumentSpecs = {
   "connection.session.expired": {},
   "connection.upload.failedNoArchive": {},
   "connection.upload.failedOffline": {},
-  "connection.upload.failedServer": {}
+  "connection.upload.failedServer": {},
+  "connection.wait.offlineDetail": {},
+  "connection.wait.signIn": {},
+  "connection.wait.slow": {},
+  "connection.wait.unreachableDetail": {}
 } as const;
 
 export interface MessageArgs {
@@ -240,6 +250,7 @@ export interface MessageArgs {
   "connection.load.reasonServerBare": Record<string, never>;
   "connection.load.reasonUnknown": Record<string, never>;
   "connection.load.reasonUnknownBare": Record<string, never>;
+  "connection.load.reportsTitle": Record<string, never>;
   "connection.load.sentence": { reason: string; title: string };
   "connection.load.teamBoardStaleTitle": Record<string, never>;
   "connection.load.teamExpressionsTitle": Record<string, never>;
@@ -259,4 +270,8 @@ export interface MessageArgs {
   "connection.upload.failedNoArchive": Record<string, never>;
   "connection.upload.failedOffline": Record<string, never>;
   "connection.upload.failedServer": Record<string, never>;
+  "connection.wait.offlineDetail": Record<string, never>;
+  "connection.wait.signIn": Record<string, never>;
+  "connection.wait.slow": Record<string, never>;
+  "connection.wait.unreachableDetail": Record<string, never>;
 }

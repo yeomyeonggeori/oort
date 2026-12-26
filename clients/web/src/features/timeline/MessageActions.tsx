@@ -3,6 +3,7 @@ import {
   Clock,
   Copy,
   EllipsisVertical,
+  Flag,
   Link,
   Mail,
   MessageSquareReply,
@@ -139,6 +140,8 @@ export interface MessageActionCallbacks {
   onMarkUnread?: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** ADR-0241 — open the report card under this message. */
+  onReport?: () => void;
 }
 
 /**
@@ -153,6 +156,7 @@ export interface MessageActionCallbacks {
  *                (숨김을 뜻하는 눈 아이콘이 아니다). 이 이슈는 바꾸지 않았다: Buzz의 열린 봉투는 「읽음」으로 읽혀 따르지 않았다.
  *   copy / copy-link  Copy / Link  (Buzz와 같다)
  *   edit / delete     Pencil / Trash2
+ *   report       Flag  신고한 글의 얼굴 자리에 서는 표시와 같은 깃발이다.
  * 크기는 16(`size-4`)이 앱 단일 기본이다(README §2.8).
  */
 function actionIcon(item: MessageActionItem, pinned: boolean) {
@@ -184,6 +188,8 @@ function actionIcon(item: MessageActionItem, pinned: boolean) {
       return <Pencil className="size-4" aria-hidden="true" />;
     case "delete":
       return <Trash2 className="size-4" aria-hidden="true" />;
+    case "report":
+      return <Flag className="size-4" aria-hidden="true" />;
   }
 }
 
@@ -229,6 +235,9 @@ function invokeAction(
       return;
     case "delete":
       callbacks.onDelete();
+      return;
+    case "report":
+      callbacks.onReport?.();
   }
 }
 

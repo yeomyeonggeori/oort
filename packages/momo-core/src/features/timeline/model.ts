@@ -633,6 +633,13 @@ export interface MessageActionAvailability {
   markUnread?: boolean;
   edit: boolean;
   delete: boolean;
+  /** ADR-0241. Optional for the same reason: missing is off. 판정은 {@link canReportMessage}와 「이 서버에 신고가 있는가」 둘이다. */
+  report?: boolean;
+}
+
+/** ADR-0241 D1. 남의 살아 있는 글만 신고한다. 글이 아닌 카드 · 앱이 쓴 줄도 된다. */
+export function canReportMessage(message: Message, myMemberId: string | undefined): boolean {
+  return isActionable(message) && !uuidEq(message.authorMemberId, myMemberId);
 }
 
 /**
@@ -649,7 +656,8 @@ export function hasAnyAction(available: MessageActionAvailability): boolean {
     available.remind === true ||
     available.markUnread === true ||
     available.edit ||
-    available.delete
+    available.delete ||
+    available.report === true
   );
 }
 

@@ -52,6 +52,8 @@ export interface HomeWorld {
   runs: Wire[];
   /** 방금 끝난 일까지 주는 진행 목록. 없으면 `runs` 다. */
   progress: Wire[] | null;
+  /** 배송 길잡이가 바깥에서 붙은 에이전트다: 생존 판정이 있다. 우리 워커가 돌리는 에이전트에게는 없다(404). */
+  outside?: boolean;
   /** 내 역할. */
   role: 'member' | 'guest' | 'admin';
   /** 명부의 그 사람 줄에 더할 값(접속 상태 등). */
@@ -135,6 +137,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
   if (path.endsWith('/inbox')) return jsonResponse(200, {items: [], nextCursor: null, unreadCount: 0, workConfirmationsPending: state.confirmations});
   if (path.endsWith('/agent-runs/progress')) return jsonResponse(200, {runs: (state.progress ?? state.runs).filter(({channelId}) => channelId === room?.id)});
   if (path.endsWith('/agent-runs')) return jsonResponse(200, {runs: state.runs});
+  if (state.outside === true && path.endsWith(`/agents/${ROUTE}/liveness`)) return jsonResponse(200, {agentMemberId: ROUTE, state: 'alive_idle', lastSignalAtMs: Date.now()});
   if (path.endsWith('/roster')) {
     const seat = (id: string, displayName: string, over: Wire = {}) => ({
       id, workspaceId: WS_ID, kind: 'human', displayName, handle: id.slice(0, 8), role: 'member', status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...over, ...state.seats?.[id],

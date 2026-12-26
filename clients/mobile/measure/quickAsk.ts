@@ -8,7 +8,8 @@ import type {ChannelRail} from '../src/realtime/channelRail';
 //
 //   `shell-ask`           시킨 말에 답 한 줄과 승인 카드가 바로 온다
 //   `shell-ask-waiting`   답이 오지 않는다(20초 뒤 닫아도 된다고 말한다)
-//   `shell-ask-ahead`     앞에 두 건 → 한 건 → 차례가 와 답한다(18초)
+//   `shell-ask-ahead`     앞에 두 건 → 한 건 → 차례가 와 답한다(18초). 진짜 서버처럼 진행 읽기가 앞의 수를 주고 시작은 에이전트 토픽이 알린다
+//   `shell-ask-ahead-slow`  같은 것을 네 배 느리게(「코메토 대화 열기」로 대화에 가서 본다)
 //   `shell-ask-code`      에이전트 데려오기: 승인하면 한 번만 보이는 연결 코드가 선다
 //   `shell-ask-bundle`    바깥 에이전트의 승인 카드: 값 다섯이 접히지 않는다
 //   `shell-ask-long`      긴 답과 카드 둘(넘치는 위아래가 흐려진다)
@@ -25,15 +26,15 @@ import type {ChannelRail} from '../src/realtime/channelRail';
 // 띄운 뒤 하단 줄의 부르기 칸(`shell-ask`)부터 손이나 Maestro 로 누른다. 글자는 `quick-ask-input` · 보내기는 `quick-ask-send` 다.
 // =============================================================================
 
-/** 구독한 화면에 새 글을 건네는 가짜 실시간. 나머지 구독은 아무것도 보내지 않는다. */
-type Listener = {onMessage?: (event: unknown) => void};
+/** 구독한 화면에 새 글을, 에이전트를 듣는 레일에 턴의 소식을 건네는 가짜 실시간. 나머지 구독은 아무것도 보내지 않는다. */
+type Listener = {onMessage?: (event: unknown) => void; onEvent?: (event: unknown) => void};
 const listeners = new Map<Listener, string>();
 export const ASK_RAIL = new Proxy(
   {},
   {
     get: (_target, name) => (...args: unknown[]) => {
-      if (name !== 'subscribeChannel') return () => undefined;
-      const listener = args[2] as Listener;
+      if (name !== 'subscribeChannel' && name !== 'subscribeAgent') return () => undefined;
+      const listener = args[name === 'subscribeAgent' ? 3 : 2] as Listener;
       listeners.set(listener, String(args[1]));
       return () => listeners.delete(listener);
     },
@@ -82,6 +83,7 @@ export function seedQuickAsk(
 ): void {
   const resting = surface === 'shell-ask-resting' || surface === 'shell-ask-member';
   const crew = surface.startsWith('shell-ask-crew');
+  const ahead = surface.startsWith('shell-ask-ahead');
   const kind = surface.slice('shell-ask-crew-'.length);
   const roster = (client.getQueryData<{id: string; kind: string}[]>(['roster', workspaceId]) ?? []).filter(
     member => member.kind !== 'agent',
@@ -92,7 +94,10 @@ export function seedQuickAsk(
   });
   client.setQueryData(['roster', workspaceId], [
     ...roster.map(member => (member.id === selfId ? {...member, role: surface === 'shell-ask-member' ? 'member' : 'owner'} : member)),
-    agent(COMETTO, {displayName: '코메토', handle: 'cometto', defaultIdentity: true, asleep: resting, paused: surface === 'shell-ask-paused'}),
+    agent(COMETTO, {
+      displayName: '코메토', handle: 'cometto', defaultIdentity: true, asleep: resting, paused: surface === 'shell-ask-paused',
+      ...(ahead ? {channelIds: ['ch-general', DM]} : {}),
+    }),
     ...(surface === 'shell-ask-two' || crew ? [agent(HERMES, {displayName: 'Hermes', handle: 'hermes', ...(crew ? {executionPlace: 'same_server', authLocation: 'hermes'} : {})})] : []),
     ...(crew
       ? [
@@ -106,6 +111,7 @@ export function seedQuickAsk(
     [
       ...(known ?? []).filter(channel => channel.memberIds === undefined || roster.some(member => member.id !== selfId && channel.memberIds?.includes(member.id))),
       ...(crew ? [{id: dmOf(GROK), workspaceId, kind: 'dm', muted: false, memberIds: [selfId, GROK]}] : []),
+      ...(ahead ? [{id: DM, workspaceId, kind: 'dm', muted: false, memberIds: [selfId, COMETTO]}] : []),
     ],
   );
   /** 대화마다 제 글과 제 차례. */
@@ -211,11 +217,17 @@ export function seedQuickAsk(
     setTimeout(() => mark('working', {phase: 'running', leaseState: 'live'}, ['포장 사례 다섯 곳 보는 중']), 3_000);
     if (kind === 'answer') done('포장 사례를 네 가지로 모았어요.', 12_000);
   };
-  const wait = (ahead: number) =>
-    markAgentWorking({
-      memberId: COMETTO, channelId: DM, state: 'queued', source: 'run', runId: 'measure-ask-run', headlines: [], lastActivityAtMs: Date.now(),
-      server: {phase: 'queued', leaseState: 'none', queuePosition: ahead + 1, aheadTotal: ahead, queuedAtMs: Date.now()},
-    });
+  /** 우리 서버의 줄. 앞의 수는 앱이 물을 때만 답하고(5초마다 다시 묻는다), 줄에 섰다 · 시작했다는 소식만 에이전트 토픽으로 간다. */
+  let line: {asked: string; turnsAhead: number; atMs: number} | null = null;
+  const tell = (runStatus: 'queued' | 'running', phase: string) => {
+    for (const [listener, hears] of [...listeners]) {
+      if (hears !== DM) continue;
+      listener.onEvent?.({
+        type: 'agent.status', v: 1, ts: Date.now(),
+        payload: {run_id: 'measure-ask-run', agent_member_id: COMETTO, channel_id: DM, run_status: runStatus, phase},
+      });
+    }
+  };
   globalThis.fetch = (async (input: unknown, init?: {method?: string; body?: unknown}) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
@@ -228,7 +240,10 @@ export function seedQuickAsk(
       const {memberId} = JSON.parse(String(init?.body)) as {memberId: string};
       return answer(200, {created: false, channel: {id: dmOf(memberId), workspaceId, kind: 'dm', muted: false, memberIds: [selfId, memberId]}});
     }
-    if (url.includes('/liveness')) return answer(200, {agentMemberId: GROK, state: 'unresponsive'});
+    // 우리 서버의 에이전트에는 생존 판정이 없다(404).
+    if (url.includes('/liveness')) {
+      return url.includes(COMETTO) ? answer(404, {error: {code: 'not_found', message: 'not found'}}) : answer(200, {agentMemberId: GROK, state: 'unresponsive'});
+    }
     const channelId = /\/channels\/(dm-measure-[^/]+)/.exec(url)?.[1];
     if (channelId !== undefined && url.includes('/messages')) {
       const rows = rowsOf(channelId);
@@ -240,12 +255,19 @@ export function seedQuickAsk(
         setTimeout(() => crewWork(agentId), 300);
         return answer(200, sent);
       }
-      if (surface === 'shell-ask-ahead') {
-        setTimeout(() => wait(2), 300);
-        setTimeout(() => wait(1), 8_000);
-        setTimeout(() => clearAgentWorking(DM, COMETTO), 14_000);
+      const pace = surface === 'shell-ask-ahead-slow' ? 4 : 1;
+      if (ahead) {
+        setTimeout(() => {
+          line = {asked: sent.id, turnsAhead: 2, atMs: Date.now()};
+          tell('queued', 'queued');
+        }, 300);
+        setTimeout(() => void (line = line && {...line, turnsAhead: 1}), 8_000 * pace);
+        setTimeout(() => {
+          line = null;
+          tell('running', 'thinking');
+        }, 14_000 * pace);
       }
-      if (surface !== 'shell-ask-waiting') setTimeout(reply, surface === 'shell-ask-ahead' ? 18_000 : 1_500);
+      if (surface !== 'shell-ask-waiting') setTimeout(reply, ahead ? 18_000 * pace : 1_500);
       return answer(200, sent);
     }
     if (url.includes('/decision')) {
@@ -264,6 +286,12 @@ export function seedQuickAsk(
         id, workspace_id: workspaceId, run_id: 'measure-ask-run', channel_id: DM, requested_by: COMETTO,
         action_type: 'workspace_action', status: 'pending', expires_at_ms: Date.now() + 600_000, created_at_ms: Date.now(), payload: {},
       }))});
+    }
+    if (url.includes(`/${DM}/agent-runs/progress`) && url.includes('include=waiting') && line !== null) {
+      return answer(200, {runs: [{
+        id: 'measure-ask-run', channelId: DM, agentMemberId: COMETTO, triggerMessageId: line.asked, status: 'queued', phase: 'queued', leaseState: 'none',
+        stepCount: 0, turnsAhead: line.turnsAhead, createdAtMs: line.atMs, updatedAtMs: line.atMs,
+      }]});
     }
     if (channelId !== undefined) return url.includes('/agent-dm-delivery') ? answer(404, {error: {code: 'not_found', message: 'not found'}}) : answer(200, url.includes('/agent-runs') ? {runs: []} : {});
     // 그 밖의 읽기는 씨앗이 답이다. 끝나지 않는 약속으로 둔다(`seedShell` 과 같은 까닭).

@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type AgentRunProgress } from "@momo/core/lib/api";
 import type {
+  AgentProgressEvent,
   AgentRunEventFrame,
   RealtimeHandle,
 } from "@momo/core/lib/realtimeEvents";
+import { WAITING_REREAD_MS } from "@momo/core/features/agents/ourRuns";
 import { WireShapeError } from "@momo/core/lib/wire";
 import {
+  noteRunFrame,
   nudgeRunProgress,
   resetRunProgress,
   runFactsFor,
@@ -334,5 +337,145 @@ describe("깨우는 신호와 방금 보낸 메시지 (#3824)", () => {
     nudgeRunProgress(CH_A);
     await settle();
     expect(fetchProgress).not.toHaveBeenCalled();
+  });
+});
+
+// 우리 워커의 줄에서 기다리는 실행(ADR-0245 CQ7, #8097). 이 실행에는 `agent.run.event`가 없고, 시작하면 목록에서 빠진다.
+describe("기다리는 우리 워커의 실행", () => {
+  const waiting = (extra: Partial<AgentRunProgress> = {}) => row({ queuePosition: undefined, turnsAhead: 2, ...extra });
+  const status = (run_status: string): AgentProgressEvent =>
+    ({ type: "agent.status", v: 1, ts: Date.now(), payload: { run_id: RUN_1.toUpperCase(), run_status, phase: run_status === "queued" ? "queued" : "thinking" } }) as AgentProgressEvent;
+  const partial = { type: "agent.partial", v: 1, ts: T0, payload: { run_id: RUN_1, text_delta: "회의" } } as AgentProgressEvent;
+
+  function fakeForeground() {
+    let front = true;
+    let tell: (front: boolean) => void = () => {};
+    const port = { isForeground: () => front, subscribe: (listener: (front: boolean) => void) => ((tell = listener), () => {}) };
+    return { port, set: (next: boolean) => ((front = next), tell(next)) };
+  }
+  const start = (options: Partial<Parameters<typeof startRunProgress>[0]>) =>
+    startRunProgress({ workspaceId: WS, channelIds: [CH_A], realtime: null, ...options });
+
+  it("내가 부탁한 실행이 기다리는 동안에만 5초마다 읽는다: 0이어도, 수가 잠깐 빠져도 읽고, 시작하면 그만 읽는다", async () => {
+    const fetchProgress = vi.fn(async () => [waiting()]);
+    const stop = start({ fetchProgress });
+    await settle();
+    expect(runFactsFor(RUN_1)?.turnsAhead).toBe(2);
+    fetchProgress.mockResolvedValueOnce([waiting({ turnsAhead: 0 })]).mockResolvedValueOnce([waiting({ turnsAhead: undefined })]).mockResolvedValueOnce([waiting({ turnsAhead: 3 })]);
+    await vi.advanceTimersByTimeAsync(WAITING_REREAD_MS * 3);
+    expect(fetchProgress).toHaveBeenCalledTimes(4);
+    expect(runFactsFor(RUN_1)?.turnsAhead).toBe(3); // 늘 수도 있다
+    // 30초 박자는 같은 채널을 겹쳐 읽지 않는다.
+    await vi.advanceTimersByTimeAsync(RUN_PROGRESS_POLL_MS - WAITING_REREAD_MS * 3);
+    expect(fetchProgress).toHaveBeenCalledTimes(1 + RUN_PROGRESS_POLL_MS / WAITING_REREAD_MS);
+
+    noteRunFrame(CH_A.toUpperCase(), status("running"));
+    fetchProgress.mockClear();
+    await vi.advanceTimersByTimeAsync(RUN_PROGRESS_POLL_MS * 2);
+    expect(fetchProgress).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("시작했다는 소식이 오면 줄을 바로 거둔다. 끝남과 글 조각도 같은 소식이다", async () => {
+    for (const news of [status("running"), status("cancelled"), partial]) {
+      const stop = start({ fetchProgress: vi.fn(async () => [waiting()]) });
+      await settle();
+      expect(runProgressSignals()).toHaveLength(1);
+      noteRunFrame(CH_A, news);
+      expect(runProgressSignals()).toEqual([]);
+      stop();
+    }
+  });
+
+  it("소식보다 먼저 떠난 읽기는 시작한 실행을 되살리지 못한다", async () => {
+    let release: (rows: AgentRunProgress[]) => void = () => {};
+    const fetchProgress = vi.fn(() => new Promise<AgentRunProgress[]>((resolve) => (release = resolve)));
+    const stop = start({ fetchProgress });
+    await settle();
+    // 한가한 에이전트: 첫 읽기가 돌아오기 전에 시작했다. 아직 아는 줄이 없다.
+    noteRunFrame(CH_A, status("running"));
+    release([waiting({ turnsAhead: 0 })]);
+    await settle();
+    expect(runProgressSignals()).toEqual([]);
+    stop();
+  });
+
+  it("줄에 섰다는 소식은 모르는 실행일 때만 한 번 읽는다", async () => {
+    const fetchProgress = vi.fn(async (): Promise<AgentRunProgress[]> => []);
+    const stop = start({ fetchProgress });
+    await settle();
+    fetchProgress.mockResolvedValue([waiting()]);
+    noteRunFrame(CH_A, status("queued"));
+    noteRunFrame(CH_B, status("queued")); // 지켜보지 않는 채널
+    await settle();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+    noteRunFrame(CH_A, status("queued"));
+    await settle();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("창이 뒤에 있으면 읽지 않고, 돌아오면 한 번 읽는다", async () => {
+    const { port, set } = fakeForeground();
+    const fetchProgress = vi.fn(async () => [waiting()]);
+    const stop = start({ fetchProgress, foreground: port });
+    await settle();
+    fetchProgress.mockClear();
+    set(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchProgress).not.toHaveBeenCalled();
+    // 보이기와 초점은 따로 온다: 「앞에 있다」를 두 번 들어도 한 번이다.
+    set(true);
+    set(true);
+    await settle();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(WAITING_REREAD_MS);
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("뒤에 있는 동안 줄에 선 실행도 돌아왔을 때 읽는다", async () => {
+    const { port, set } = fakeForeground();
+    const fetchProgress = vi.fn(async (): Promise<AgentRunProgress[]> => []);
+    const stop = start({ fetchProgress, foreground: port });
+    await settle();
+    fetchProgress.mockClear();
+    set(false);
+    noteRunFrame(CH_A, status("queued"));
+    await settle();
+    expect(fetchProgress).not.toHaveBeenCalled();
+    set(true);
+    await settle();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    // 기다리는 것이 없는 채널은 다음에 돌아와도 읽지 않는다.
+    set(false);
+    set(true);
+    await settle();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("동료의 줄은 수 없이 남고 30초 박자로만 읽는다. 바깥 에이전트의 줄은 창이 뒤에 있어도 전처럼 읽는다", async () => {
+    const { port, set } = fakeForeground();
+    const livenessOf = vi.fn(async () => null);
+    const fetchProgress = vi.fn(async () => [waiting({ turnsAhead: undefined })]);
+    const stop = start({ fetchProgress, foreground: port, livenessOf });
+    await settle();
+    expect(runFactsFor(RUN_1)).toMatchObject({ ours: "other" });
+    fetchProgress.mockClear();
+    await vi.advanceTimersByTimeAsync(RUN_PROGRESS_POLL_MS);
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    set(false);
+    await vi.advanceTimersByTimeAsync(RUN_PROGRESS_POLL_MS);
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    set(true);
+    fetchProgress.mockResolvedValue([row()]);
+    await vi.advanceTimersByTimeAsync(RUN_PROGRESS_POLL_MS);
+    fetchProgress.mockClear();
+    set(false);
+    await vi.advanceTimersByTimeAsync(RUN_PROGRESS_POLL_MS);
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+    stop();
   });
 });

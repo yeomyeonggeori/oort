@@ -80,6 +80,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/expressions/disk/idb.browser.entry.ts": { kind: "account", what: "표현 그림의 기기 캐시(브라우저 시험 번들 입구)" },
   "web:features/expressions/disk/idb.ts": { kind: "account", what: "표현 그림의 기기 캐시", erased: "accountData" },
   "web:features/expressions/suggestSetting.ts": { kind: "account", what: "표현 제안 켬/끔 — 칸 · 워크스페이스:멤버 열쇠", erased: "accountData" },
+  "web:features/moderation/hiddenStore.ts": { kind: "account", what: "신고한 글의 번호(ADR-0241 D5) — 칸 열쇠, 값에 워크스페이스:멤버", erased: "accountData" },
   "web:features/hostedAgents/firstMentionStore.ts": { kind: "account", what: "첫 멘션 안내 기록", erased: "accountData" },
   "web:features/onboarding/durableSlot.ts": { kind: "account", what: "온보딩 대기 표지 — 칸 · 워크스페이스:멤버 열쇠", erased: "accountData" },
   "web:features/settings/aiDefaultsStore.ts": { kind: "account", what: "AI 기본값의 개인 행 선택", erased: "subscribes" },
