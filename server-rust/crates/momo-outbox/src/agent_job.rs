@@ -137,16 +137,38 @@
 //!
 //! The lease must outlast a turn (provider timeout plus commit), so it is a
 //! caller parameter with a deliberately generous default,
-//! [`DEFAULT_WORKER_LEASE_SECONDS`]. Overrunning it is safe rather than
-//! corrupting: a taken-over turn re-posts through the same `client_msg_id`
-//! idempotency and the same `usage_ledger` `NOT EXISTS`, so it costs a second
-//! provider call, not a second answer or a second charge.
+//! [`DEFAULT_WORKER_LEASE_SECONDS`], and it is counted from the turn's own start
+//! ([`begin_claimed_job_in_tx`]), not from the claim: the last job of a batch may
+//! wait minutes for the ones before it.
 //!
-//! Settlement reuses [`crate::relay`]'s `mark_done` / `mark_failed` / `requeue`
-//! / `backoff_seconds`: those statements address a row by `id` and are already
-//! kind-agnostic, so a second copy would only be a second thing to drift. None
-//! of them needs to clear the lease — the predicate only ever looks at rows that
-//! are still `processing`.
+//! ## Who may end a claimed job, and when (ADR-0245 CQ2 · CQ3)
+//!
+//! The claim mints a `lease_owner`. **It is the capability to end the job**: every
+//! statement below names it, beside `status = 'processing'`, and a statement that
+//! finds no such row changes nothing.
+//!
+//! | function | called | no such row |
+//! |---|---|---|
+//! | [`begin_claimed_job_in_tx`] | last in the transaction that starts a turn; the lease runs from now | `false`: undo the start |
+//! | [`hold_claimed_job_in_tx`] | last in a transaction that writes something of a turn that goes on | [`ClaimError::NotMine`]: undo it |
+//! | [`name_run_of_claimed_job_in_tx`] | last in the transaction that makes the run of a job that came without one | the same |
+//! | [`close_claimed_job_in_tx`] | last in the transaction that writes the turn's **result** | the same |
+//! | [`requeue_claimed_job_in_tx`] | last in the transaction that gives the attempt up | the same |
+//! | [`settle_claimed_job`] | after such a transaction, for a road that wrote no result | 0, and that is normal |
+//! | [`closed_by_this_claim`] | after such a transaction, by a claim that brought the count of an earlier one along | `false`: the job goes on, and the count with it |
+//! | [`renew_claimed_jobs`] | while turns run, for all of them at once | says which jobs somebody else now holds |
+//!
+//! So a job has at most one result, whoever else thought it was theirs, and the end
+//! of the job and the result are one commit: there is no instant at which an answer
+//! is in the room and its job can still be taken and run again. An owner whose lease
+//! has run out but whose job nobody took is still the owner — the fence asks *whose*
+//! the job is, not how late it is.
+//!
+//! The job is always the **last** row such a transaction locks (run → channel
+//! counter → message → job), which is why these are the last statement and not the
+//! first. `mark_done` / `mark_failed` / `requeue` in [`crate::relay`] address a row
+//! by `id` alone. They belong to the feeds that have one consumer each, and this
+//! module does not use them.
 
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
@@ -206,11 +228,13 @@ pub struct ClaimedAgentJob {
     pub payload: String,
     /// `agent_member_id` (L4 §3.5). `None` only for a malformed enqueue.
     pub partition_key: Option<Uuid>,
-    /// The lease this claim minted. Held so a later API (renew/handback) has the
-    /// capability without re-reading the row.
+    /// The lease this claim minted: the capability to end the job (module docs).
     pub lease_id: Uuid,
     pub lease_expires_at: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
+    /// The job was taken over from an owner whose lease had run out — a worker that died with it, or one
+    /// that took too long — rather than claimed from the line (ADR-0245 CQ3-5).
+    pub taken_over: bool,
 }
 
 /// Claim up to `batch_size` runnable worker `agent_job` rows — at most one per
@@ -218,7 +242,10 @@ pub struct ClaimedAgentJob {
 /// in one statement.
 ///
 /// "Runnable" is `pending` **or** a `processing` row whose lease has expired
-/// (a crashed claimer's turn, taken over rather than lost).
+/// (a crashed claimer's turn, taken over rather than lost). It is asked twice: once
+/// to choose, and once more of the row as it stands when it is locked — another claim
+/// may have taken it and committed in between, and `SKIP LOCKED` only skips a row that
+/// is locked *now*.
 ///
 /// Returned in `id` order (oldest first), which is also mention order.
 pub async fn claim_agent_job_batch(
@@ -237,6 +264,7 @@ pub async fn claim_agent_job_batch(
         Uuid,
         DateTime<Utc>,
         DateTime<Utc>,
+        bool,
     )> = sqlx::query_as(
         "WITH eligible AS ( \
              SELECT o.id, \
@@ -322,9 +350,12 @@ pub async fn claim_agent_job_batch(
                          )) \
                     ) \
          ), candidate AS ( \
-             SELECT o.id \
+             SELECT o.id, o.status = 'processing' AS taken_over \
                FROM outbox o \
                JOIN eligible e ON e.id = o.id AND e.rank_in_partition = 1 \
+              WHERE o.available_at <= now() \
+                AND (o.status = 'pending' \
+                     OR (o.status = 'processing' AND o.lease_expires_at <= now())) \
               ORDER BY e.requester_last_started_at ASC NULLS FIRST, o.id ASC \
               FOR UPDATE OF o SKIP LOCKED \
               LIMIT $1 \
@@ -339,7 +370,7 @@ pub async fn claim_agent_job_batch(
           WHERE o.id = c.id \
          RETURNING o.id, o.workspace_id, o.attempts, o.method, \
                    o.payload::text, o.partition_key, o.lease_owner, \
-                   o.lease_expires_at, o.created_at",
+                   o.lease_expires_at, o.created_at, c.taken_over",
     )
     .bind(batch_size)
     .bind(WORKER_JOB_METHODS.map(str::to_string).to_vec())
@@ -360,6 +391,7 @@ pub async fn claim_agent_job_batch(
                 lease_id,
                 lease_expires_at,
                 created_at,
+                taken_over,
             )| ClaimedAgentJob {
                 id,
                 workspace_id,
@@ -370,16 +402,294 @@ pub async fn claim_agent_job_batch(
                 lease_id,
                 lease_expires_at,
                 created_at,
+                taken_over,
             },
         )
         .collect())
 }
 
+/// How a claimed job ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobEnd {
+    /// The turn is over: it answered, or there was nothing (left) to do.
+    Done,
+    /// The turn is over and it failed; the row is kept for whoever looks into it.
+    Failed,
+}
+
+impl JobEnd {
+    fn as_str(self) -> &'static str {
+        match self {
+            JobEnd::Done => "done",
+            JobEnd::Failed => "failed",
+        }
+    }
+}
+
+/// Why a statement about a claimed job did not do what it says.
+#[derive(Debug, thiserror::Error)]
+pub enum ClaimError {
+    /// The job is not this claim's: it was closed, handed back, or another claim has taken it. Whatever the
+    /// caller's transaction wrote is somebody else's to write (or already written) — undo it.
+    #[error("the job is no longer held by this claim")]
+    NotMine,
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
+
+/// The job is this claim's, or it is [`ClaimError::NotMine`].
+fn held(rows: u64) -> Result<(), ClaimError> {
+    if rows == 0 {
+        Err(ClaimError::NotMine)
+    } else {
+        Ok(())
+    }
+}
+
+/// The last statement of the transaction that **starts** a turn: the lease runs `lease_seconds` from this
+/// moment. `false` when the job is not this claim's any more — the caller undoes the start and runs nothing.
+pub async fn begin_claimed_job_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    lease_seconds: i64,
+) -> Result<bool, sqlx::Error> {
+    // the clock, not `now()`: the transaction may have waited for the locks it took before this
+    let begun = sqlx::query(
+        "UPDATE outbox \
+            SET lease_expires_at = clock_timestamp() + make_interval(secs => $3) \
+          WHERE id = $1 AND lease_owner = $2 AND status = 'processing'",
+    )
+    .bind(job.id)
+    .bind(job.lease_id)
+    .bind(lease_seconds.max(1) as f64)
+    .execute(&mut *conn)
+    .await?;
+    Ok(begun.rows_affected() > 0)
+}
+
+/// The last statement of a transaction that writes something of a turn that **goes on**: a tool that ran, a
+/// slice of a streamed answer. It takes nothing but the row's lock. `ran_now` is the call id of a tool that
+/// ran without a card; it stays on the job, so whoever takes the job over can find what that tool returned
+/// instead of running it again.
+pub async fn hold_claimed_job_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    ran_now: Option<&str>,
+) -> Result<(), ClaimError> {
+    let rows = match ran_now {
+        None => sqlx::query(
+            "SELECT 1 FROM outbox \
+              WHERE id = $1 AND lease_owner = $2 AND status = 'processing' \
+                FOR NO KEY UPDATE",
+        )
+        .bind(job.id)
+        .bind(job.lease_id)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected(),
+        Some(call_id) => sqlx::query(
+            "UPDATE outbox \
+                SET payload = jsonb_set(payload, '{ran_now}', to_jsonb($3::text), true) \
+              WHERE id = $1 AND lease_owner = $2 AND status = 'processing'",
+        )
+        .bind(job.id)
+        .bind(job.lease_id)
+        .bind(call_id)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected(),
+    };
+    held(rows)
+}
+
+/// The last statement of the transaction that makes a run for a job that came without one (a greeting: the server asks
+/// for it, the worker makes its run): from here on the job says which run it is for, like every other. Returns the
+/// payload as it now stands.
+pub async fn name_run_of_claimed_job_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    run_id: Uuid,
+) -> Result<String, ClaimError> {
+    let named: Option<String> = sqlx::query_scalar(
+        "UPDATE outbox SET payload = jsonb_set(payload, '{run_id}', to_jsonb($3::text), true) \
+          WHERE id = $1 AND lease_owner = $2 AND status = 'processing' \
+      RETURNING payload::text",
+    )
+    .bind(job.id)
+    .bind(job.lease_id)
+    .bind(run_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    named.ok_or(ClaimError::NotMine)
+}
+
+const CLOSE_CLAIMED_JOB_SQL: &str =
+    "UPDATE outbox SET status = $3::outbox_status, processed_at = now(), last_error = $4 \
+      WHERE id = $1 AND lease_owner = $2 AND status = 'processing'";
+
+/// The last statement of the transaction that writes the turn's **result**: an answer, the sentence of a
+/// failure, a card, the next job of a longer piece of work. A road that still has something to write in
+/// another transaction does not call this — that transaction does.
+pub async fn close_claimed_job_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    end: JobEnd,
+    reason: Option<&str>,
+) -> Result<(), ClaimError> {
+    let closed = sqlx::query(CLOSE_CLAIMED_JOB_SQL)
+        .bind(job.id)
+        .bind(job.lease_id)
+        .bind(end.as_str())
+        .bind(reason)
+        .execute(&mut *conn)
+        .await?;
+    held(closed.rows_affected())
+}
+
+/// The last statement of a transaction that gives this attempt up: the job stands in line again and may be
+/// taken `delay_seconds` from now. `spend = false` is a wait, not an attempt — the count the claim added is
+/// taken off again. `finish_only` is left on the job for the next owner: there is nothing to run any more,
+/// only that sentence to write.
+pub async fn requeue_claimed_job_in_tx(
+    conn: &mut PgConnection,
+    job: &ClaimedAgentJob,
+    delay_seconds: i64,
+    reason: &str,
+    spend: bool,
+    finish_only: Option<&serde_json::Value>,
+) -> Result<(), ClaimError> {
+    // the three lease columns are emptied together: `outbox_gateway_lease_shape_ck` (migration 008)
+    let back = sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', \
+                attempts = CASE WHEN $5 THEN attempts ELSE GREATEST(attempts - 1, 0) END, \
+                available_at = now() + make_interval(secs => $3), \
+                last_error = $4, \
+                lease_owner = NULL, \
+                lease_acquired_at = NULL, \
+                lease_expires_at = NULL, \
+                payload = CASE WHEN $6::jsonb IS NULL THEN payload \
+                               ELSE jsonb_set(payload, '{finish_only}', $6::jsonb, true) END \
+          WHERE id = $1 AND lease_owner = $2 AND status = 'processing'",
+    )
+    .bind(job.id)
+    .bind(job.lease_id)
+    .bind(delay_seconds.max(0) as f64)
+    .bind(reason)
+    .bind(spend)
+    .bind(finish_only)
+    .execute(&mut *conn)
+    .await?;
+    held(back.rows_affected())
+}
+
+/// Close a claimed job outside any transaction: for a road that had no result to write (a run already
+/// stopped, a payload that cannot be read), and as a net under the others. Returns how many rows it closed;
+/// 0 is what it finds when the result's own transaction has closed the job, or when the job is not this
+/// claim's any more.
+pub async fn settle_claimed_job(
+    pool: &PgPool,
+    job: &ClaimedAgentJob,
+    end: JobEnd,
+    reason: Option<&str>,
+) -> Result<u64, sqlx::Error> {
+    let closed = sqlx::query(CLOSE_CLAIMED_JOB_SQL)
+        .bind(job.id)
+        .bind(job.lease_id)
+        .bind(end.as_str())
+        .bind(reason)
+        .execute(pool)
+        .await?;
+    Ok(closed.rows_affected())
+}
+
+/// Has this claim ended the job? A job that is over keeps the lease that ended it, so the row can say — also when the
+/// reply to the COMMIT that did it was lost.
+pub async fn closed_by_this_claim(
+    pool: &PgPool,
+    job: &ClaimedAgentJob,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+             SELECT 1 FROM outbox \
+              WHERE id = $1 AND lease_owner = $2 AND status IN ('done', 'failed') \
+         )",
+    )
+    .bind(job.id)
+    .bind(job.lease_id)
+    .fetch_one(pool)
+    .await
+}
+
+/// Has this claim given the job back with `finish_only` on it? For the transaction of
+/// [`requeue_claimed_job_in_tx`], whose reply may be lost like any other's. A job that somebody else has taken
+/// since, or ended, still says what was left on it.
+pub async fn finish_only_is_left(
+    pool: &PgPool,
+    job: &ClaimedAgentJob,
+    finish_only: &serde_json::Value,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+             SELECT 1 FROM outbox \
+              WHERE id = $1 AND lease_owner IS DISTINCT FROM $2 AND payload->'finish_only' = $3 \
+         )",
+    )
+    .bind(job.id)
+    .bind(job.lease_id)
+    .bind(finish_only)
+    .fetch_one(pool)
+    .await
+}
+
+/// Lengthen the leases of the jobs being run — `held` is (job, the lease that holds it) — and say which of
+/// them **somebody else holds now**. A row another transaction has locked is left for the next time: whoever
+/// has it locked is writing its end, or asking the same. A job that is closed or handed back is not lost; it
+/// is over.
+pub async fn renew_claimed_jobs(
+    pool: &PgPool,
+    held: &[(i64, Uuid)],
+    lease_seconds: i64,
+) -> Result<Vec<i64>, sqlx::Error> {
+    if held.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (jobs, leases): (Vec<i64>, Vec<Uuid>) = held.iter().copied().unzip();
+    sqlx::query_scalar(
+        "WITH held AS ( \
+             SELECT * FROM unnest($1::bigint[], $2::uuid[]) AS h(id, lease_owner) \
+         ), mine AS ( \
+             SELECT o.id \
+               FROM outbox o \
+               JOIN held h ON h.id = o.id AND h.lease_owner = o.lease_owner \
+              WHERE o.status = 'processing' \
+                FOR NO KEY UPDATE OF o SKIP LOCKED \
+         ), renewed AS ( \
+             UPDATE outbox o \
+                SET lease_expires_at = now() + make_interval(secs => $3) \
+               FROM mine \
+              WHERE o.id = mine.id \
+             RETURNING o.id \
+         ) \
+         SELECT o.id \
+           FROM outbox o \
+           JOIN held h ON h.id = o.id \
+          WHERE o.lease_owner <> h.lease_owner \
+          ORDER BY o.id",
+    )
+    .bind(jobs)
+    .bind(leases)
+    .bind(lease_seconds.max(1) as f64)
+    .fetch_all(pool)
+    .await
+}
+
 /// Hand a claimed worker job back to `pending` while waiting for a team subscription
 /// concurrency slot (#7757). Preserves attempt count so turn waiting never exhausts retries.
+/// A job this claim no longer holds is left as it is.
 pub async fn requeue_for_turn_wait(
     pool: &PgPool,
-    id: i64,
+    job: &ClaimedAgentJob,
     delay_seconds: i64,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -390,10 +700,11 @@ pub async fn requeue_for_turn_wait(
                 lease_acquired_at = NULL, \
                 lease_expires_at = NULL, \
                 available_at = now() + make_interval(secs => $2) \
-          WHERE id = $1 AND status = 'processing'",
+          WHERE id = $1 AND lease_owner = $3 AND status = 'processing'",
     )
-    .bind(id)
+    .bind(job.id)
     .bind(delay_seconds.max(0) as f64)
+    .bind(job.lease_id)
     .execute(pool)
     .await?;
     Ok(())
@@ -440,6 +751,13 @@ pub async fn requeue_for_turn_wait(
 /// on any row whose payload happens to hold a non-uuid `run_id`, which would
 /// turn one malformed job anywhere in the tenant into a failed cancel.
 ///
+/// ## The one that stays (ADR-0245 CQ2-8 · 9)
+///
+/// A job with `finish_only` on it is no instruction to run anything: its turn is over, and it waits for its end to
+/// be written. When it also carries what that turn spent (`finish_only.spent`), no ledger row says so yet, and a job
+/// that is retired here never says it. It is left for the next claim, which finds the run stopped, posts nothing,
+/// writes the count and closes it.
+///
 /// Returns how many rows were retired.
 pub async fn retire_pending_agent_jobs_for_run_in_tx(
     conn: &mut PgConnection,
@@ -452,7 +770,8 @@ pub async fn retire_pending_agent_jobs_for_run_in_tx(
           WHERE workspace_id = $1 \
             AND kind = 'agent_job' \
             AND status = 'pending' \
-            AND lower(payload->>'run_id') = $2",
+            AND lower(payload->>'run_id') = $2 \
+            AND payload #> '{finish_only,spent}' IS NULL",
     )
     .bind(workspace_id)
     .bind(run_id.to_string().to_lowercase())
