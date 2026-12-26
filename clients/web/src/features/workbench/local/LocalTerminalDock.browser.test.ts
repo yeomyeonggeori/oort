@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
-import { buildTerminalPage, openTerminalPage, PROMPT, terminalReady, type TerminalPage } from "@/testkit/terminalPage.browser";
+import { buildTerminalPage, launchTerminalBrowsers, openTerminalPage, PROMPT, terminalReady, type TerminalPage } from "@/testkit/terminalPage.browser";
 
 // =============================================================================
 // 대화 옆 터미널을 진짜 엔진에서 본다 (#8091).
@@ -19,11 +19,10 @@ import { buildTerminalPage, openTerminalPage, PROMPT, terminalReady, type Termin
 
 describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#8091)", () => {
   let built: TerminalPage;
-  const browsers = new Map<string, Browser>();
+  let browsers: Map<string, Browser>;
   beforeAll(async () => {
     built = await buildTerminalPage();
-    const playwright = await import("playwright");
-    for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch());
+    browsers = await launchTerminalBrowsers();
   }, 60_000);
   afterAll(async () => {
     for (const browser of browsers.values()) await browser.close();

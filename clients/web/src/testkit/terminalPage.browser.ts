@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "playwright";
-import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import type { Browser, Page } from "playwright";
+import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 
 // =============================================================================
 // 시험용: 대화 옆 터미널의 하네스(`LocalTerminalHarness`)를 한 쪽으로 묶어 진짜 엔진에 띄운다 (#8091). xterm · 크기 맞추기 · 탭 · 틀 · 글꼴이 모두
@@ -69,6 +69,18 @@ export async function buildTerminalPage(): Promise<TerminalPage> {
 <style>html, body, #root { margin: 0; height: 100%; }</style></head><body><div id="root"></div><script>${part(".js").replaceAll("</script", "<\\/script")}</script></body></html>`;
   const fonts = bundled.outputFiles.filter((file) => file.path.endsWith(".woff2")).map((file) => [basename(file.path), Buffer.from(file.contents)] as const);
   return { html, fonts: new Map(fonts) };
+}
+
+/**
+ * 이 기기에 있는 엔진을 모두 띄운다. 리눅스의 크로미엄은 글자의 폭을 정수로 맞추기도 하고 소수로 재기도 한다(7.5가 어느 때는 8이다). 그러면 칸이
+ * 다시 재질 때마다 달라져, 돌아온 터미널의 보던 자리까지 한 줄 밀린다. 맥과 2배 화면처럼 늘 소수로 재게 한다.
+ */
+export async function launchTerminalBrowsers(): Promise<Map<string, Browser>> {
+  const playwright = await import("playwright");
+  const args = { chromium: ["--font-render-hinting=none"], webkit: [] };
+  const browsers = new Map<string, Browser>();
+  for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch({ args: args[engine] }));
+  return browsers;
 }
 
 /** 하네스를 연다. `onFont`는 글꼴을 내주기 전에 불린다: 기다리게 하면 글꼴이 늦게 온다. */

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { ENGINES } from "@/design/appearance/compileTokensTestKit";
-import { buildTerminalPage, openTerminalPage, terminalReady, type TerminalPage } from "@/testkit/terminalPage.browser";
+import { buildTerminalPage, launchTerminalBrowsers, openTerminalPage, terminalReady, type TerminalPage } from "@/testkit/terminalPage.browser";
 
 // =============================================================================
 // 터미널의 글꼴과 칸을 진짜 엔진에서 **그려진 대로** 잰다 (#8091). jsdom에는 글꼴도 글자의 폭도 없다.
@@ -47,6 +47,9 @@ const SIZES = { smaller: { width: 7, height: 20 }, larger: { width: 8, height: 2
 /** 한글과 라틴이 섞인 글과 그 칸 수(한글은 두 칸). */
 const MIXED: Record<string, number> = { "굵은 한글과 Bold 0123": 21, " 보통 한글과 Regular 0123": 25 };
 
+/** 엔진이 자리를 재는 한 눈금은 64분의 1px이다. 글 한 줄의 폭은 두 눈금까지 봐준다. */
+const TICK = 2 / 64;
+
 interface Picture {
   width: number;
   height: number;
@@ -63,13 +66,10 @@ interface Box {
 
 describe.skipIf(ENGINES.length === 0)("터미널의 글꼴과 칸, 진짜 엔진 (#8091)", () => {
   let built: TerminalPage;
-  const browsers = new Map<string, Browser>();
+  let browsers: Map<string, Browser>;
   beforeAll(async () => {
     built = await buildTerminalPage();
-    const playwright = await import("playwright");
-    // 리눅스의 크로미엄은 2배 화면을 흉내만 내면 글자의 폭을 정수로 맞추기도 한다(7.5가 8이 된다). 맥과 진짜 2배 화면처럼 소수로 재게 한다.
-    const args = { chromium: ["--font-render-hinting=none"], webkit: [] };
-    for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch({ args: args[engine] }));
+    browsers = await launchTerminalBrowsers();
   }, 60_000);
   afterAll(async () => {
     for (const browser of browsers.values()) await browser.close();
@@ -333,11 +333,14 @@ describe.skipIf(ENGINES.length === 0)("터미널의 글꼴과 칸, 진짜 엔진
           return [rows.childElementCount, rows.firstElementChild!.getBoundingClientRect().width];
         });
       const first = await grid();
-      expect(await cell(page)).toEqual({ ...CELL, spread: 0 });
+      // 이 기기의 글꼴은 글자 크기가 소수라(12.46px) 칸을 64분의 1px로 재는 엔진에서 0.01쯤 모자란다.
+      const early = await cell(page);
+      near(early.width, CELL.width, 0.02);
+      expect(early).toEqual({ ...CELL, width: early.width, spread: 0 });
       deliver();
       await until(loaded).toBe(true);
       const mixed = " 보통 한글과 Regular 0123";
-      await until(async () => (await find(page, "굵은 한글과", mixed)).run.width).toBe(CELL.width * MIXED[mixed]!);
+      await until(async () => Math.abs((await find(page, "굵은 한글과", mixed)).run.width - CELL.width * MIXED[mixed]!) < TICK).toBe(true);
       expect(await cell(page)).toEqual({ ...CELL, spread: 0 });
       expect(await grid()).toEqual(first);
       await joined(page);
@@ -398,7 +401,7 @@ describe.skipIf(ENGINES.length === 0)("터미널의 글꼴과 칸, 진짜 엔진
       deliver();
       const text = "굵은 한글과 Bold 0123";
       await until(async () => (await find(page, "굵은 한글과", "Bold")).spread).toBe(0);
-      expect((await find(page, text)).run.width).toBe(CELL.width * MIXED[text]!);
+      near((await find(page, text)).run.width, CELL.width * MIXED[text]!, TICK);
       await page.context().close();
     }, 60_000);
   }
