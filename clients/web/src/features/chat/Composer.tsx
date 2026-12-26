@@ -992,6 +992,7 @@ export function Composer({
         directory={directory}
         reserved={railReserved}
         live={railLive}
+        alone={dmAgent !== null}
       />
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은

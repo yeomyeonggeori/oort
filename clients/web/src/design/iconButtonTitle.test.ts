@@ -34,7 +34,7 @@ interface Allowed {
 const ALLOWED: readonly Allowed[] = [
   {
     file: "features/agents/ActivityRail.tsx",
-    title: "{live ? rail.text : `${rail.text} ${staleSentence}`}",
+    title: "{whole}",
     reason: "보이는 한 줄이 말줄임되는 에이전트 상태 글의 전문 풀이(단추의 이름은 따로 aria-label). 아이콘 단추가 아니다.",
   },
   {

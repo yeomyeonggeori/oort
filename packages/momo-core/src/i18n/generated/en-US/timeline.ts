@@ -582,6 +582,20 @@ export const catalog: MessageCatalog = {
       "value": "'s work record"
     }
   ],
+  "timeline.agentRail.quiet": [
+    {
+      "type": 0,
+      "value": "No word for "
+    },
+    {
+      "type": 1,
+      "value": "minutes"
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
   "timeline.agentRail.sheetClose": [
     {
       "type": 0,
