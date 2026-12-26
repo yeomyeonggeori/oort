@@ -9,13 +9,17 @@
 //! 1. **What would write the words again is ended.** The approval whose card the message is, the runs it called, the run
 //!    that is writing it. Blanking alone would not hold: an approval that stays open queues its job with nothing in it, and
 //!    a run that goes on reports its answer once more.
-//! 2. The copies in runs and approvals are blanked ([`momo_agent::message_copies`]), and the excerpt of the call that stands
-//!    beside every answer to it ([`momo_messaging::forget_quoted_call_in_tx`]).
+//! 2. The copies in runs and approvals are blanked ([`momo_agent::message_copies`]), what the message asked a host for
+//!    ([`momo_t3::work_control::forget_words_of_message_in_tx`]) and the name of the work that came of it
+//!    ([`momo_t3::session_name`]), what a webhook sent
+//!    ([`momo_webhook::forget_raw_payload_in_tx`]), and the excerpt of the call that stands beside every answer
+//!    to it ([`momo_messaging::forget_quoted_call_in_tx`]).
 //! 3. The message is locked. If something new came out of it in the meantime, the lock is let go and the first two steps
 //!    are taken again. From here on nothing can: making a run for a message needs a lock on it.
 //! 4. The link cards go, the message becomes a tombstone, and the work items named after it get their fixed title.
 //!
-//! What stays for a while is written down in ADR-0241 §10: the outbox, the realtime history, the audit trail.
+//! The relay empties the history of the realtime server when it sends the delete out (`momo_relay::takedown`). What stays
+//! for a while is written down in ADR-0241 §10: the outbox and the audit trail.
 
 use momo_db::sqlx;
 use momo_db::{DbError, PgConnection};
@@ -130,6 +134,44 @@ pub(crate) async fn delete_in_tx(
     Ok(TakeDown::Done(Box::new(deleted)))
 }
 
+/// The rest of a delete, for a message that was deleted before a delete took everything along
+/// ([`crate::message_delete_backfill`]). It is what the desk does with a message that its author deleted first. A message
+/// that is not deleted is left alone.
+pub(crate) async fn finish_deleted_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    // Not locked: whatever is deleted stays deleted, and the message comes last in the lock order.
+    let author: Option<Uuid> = sqlx::query_scalar(
+        "SELECT author_member_id FROM message \
+          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(author) = author else {
+        return Ok(());
+    };
+    let by = TakenDownBy::Desk(author);
+    match delete_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        by,
+        None,
+        message_refs_enabled,
+    )
+    .await?
+    {
+        TakeDown::Done(_) => Ok(()),
+        // An error, because it has to be rolled back.
+        TakeDown::Busy | TakeDown::Refused(_) => Err(sqlx::Error::RowNotFound.into()),
+    }
+}
+
 /// Steps 1 to 3, and the link cards. Afterwards the message is locked. `false`: something new kept coming.
 ///
 /// This is the one function that empties the copies of a message. Deleting an account is to use it as well (ADR-0242 D8).
@@ -144,6 +186,11 @@ pub(crate) async fn forget_copies_in_tx(
         let called =
             end_what_writes_it_in_tx(conn, workspace_id, message_id, message_refs_enabled).await?;
         momo_agent::message_copies::blank_copies_in_tx(conn, workspace_id, message_id).await?;
+        momo_t3::work_control::forget_words_of_message_in_tx(conn, workspace_id, message_id)
+            .await?;
+        momo_t3::session_name::forget_names_of_message_in_tx(conn, workspace_id, message_id)
+            .await?;
+        momo_webhook::forget_raw_payload_in_tx(conn, workspace_id, message_id).await?;
         momo_messaging::forget_quoted_call_in_tx(conn, workspace_id, &called).await?;
 
         sqlx::query("SAVEPOINT message_copies_forgotten")

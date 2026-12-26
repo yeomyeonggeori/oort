@@ -24,6 +24,7 @@
 //! | test | revert that makes it red |
 //! |---|---|
 //! | `a_lost_mac_writes_one_line_pushes_only_the_owner_and_its_request_does_not_speak_twice` | drop the line from `converge_in_tx`; drop the owner condition or the arm; let the expiry sweep write a line for a session that is not running |
+//! | `a_lost_mac_keeps_no_name_of_a_deleted_message` (#8175) | leave the name out of `converge_in_tx` |
 //! | `a_lost_mac_in_a_dm_never_reaches_the_dm_peer` | put the owner condition back in the arm's `WHEN` (the peer falls through to `dm`) |
 //! | `a_lost_mac_under_a_finished_session_writes_the_line_but_pushes_nobody` | drop the `was_running` gate (every finished session of a sleeping Mac pushes) |
 //! | `a_policy_that_ends_the_session_is_a_failure_notice_not_a_resume_offer` | push `resume_offer` for a session that cannot be resumed |
@@ -510,6 +511,63 @@ async fn a_lost_mac_writes_one_line_pushes_only_the_owner_and_its_request_does_n
         1,
         "no 「10분이 지나 닫혔어요」 on top of 「맥 연결이 끊겨…」"
     );
+}
+
+/// #8175 (ADR-0241 D7 ④): a session that was called from a message its author deleted since has the fixed name once it is
+/// taken from the Mac. The session is orphaned and the line is written as ever.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn a_lost_mac_keeps_no_name_of_a_deleted_message() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for deleted in [true, false] {
+        let room = seed_room(&su, Shape::PublicChannel, false).await;
+        let call: Uuid = sqlx::query_scalar(
+            "INSERT INTO message \
+               (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, state, deleted_at) \
+             VALUES ($1, $2, 2, 2, 0, $3, 'text', \
+                     (CASE WHEN $4 THEN 'deleted' ELSE 'sent' END)::message_state, \
+                     CASE WHEN $4 THEN now() END) RETURNING id",
+        )
+        .bind(room.workspace_id)
+        .bind(room.channel_id)
+        .bind(room.owner)
+        .bind(deleted)
+        .fetch_one(&su)
+        .await
+        .expect("the message it was called from");
+        sqlx::query("UPDATE channel_seq SET last_seq = 2 WHERE channel_id = $1")
+            .bind(room.channel_id)
+            .execute(&su)
+            .await
+            .expect("channel_seq past the call");
+        sqlx::query(
+            "UPDATE message SET reply_to_id = $2, props = props || '{\"label\": \"빌드 보기\"}' WHERE id = $1",
+        )
+        .bind(room.root_id)
+        .bind(call)
+        .execute(&su)
+        .await
+        .expect("the card quotes the call");
+        mac_goes_quiet(&su, &room).await;
+        let outcome = sweep_room(&room).await.expect("the session is a candidate");
+        assert!(outcome.transitioned && outcome.noticed, "{outcome:?}");
+        let names: (String, String, String) = sqlx::query_as(
+            "SELECT s.status, s.label, card.props->>'label' FROM work_session s \
+               JOIN message card ON card.id = s.root_message_id WHERE s.id = $1",
+        )
+        .bind(room.session_id)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        let name = if deleted {
+            momo_t3::session_name::NAME_PLACEHOLDER
+        } else {
+            "빌드 보기"
+        };
+        assert_eq!(names, ("orphaned".into(), name.into(), name.into()));
+    }
 }
 
 #[tokio::test]

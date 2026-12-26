@@ -47,6 +47,9 @@
 //! #5393 adds [`release`], the rows that end a leaver's open realtime subscriptions. They are on
 //! [`relay`]'s own feed (`kind='broadcast'`) under their own `method`, claimed separately.
 
+//! #8175 adds [`takedown`]: the frame that announces a message was taken down is an ordinary row of
+//! [`relay`]'s feed, but it is leased instead of flipped to `processing`, and other frames look out for it.
+
 pub mod agent_job;
 pub mod emit;
 pub mod gateway;
@@ -55,6 +58,7 @@ pub mod relay;
 pub mod release;
 pub mod stalled;
 pub mod stats;
+pub mod takedown;
 pub mod webhook;
 
 pub use agent_job::{
@@ -115,6 +119,7 @@ pub use stats::{
     BROADCAST_QUEUE_STATS_SQL, PUSH_QUEUE_STATS_SQL, QUEUE_STATS_QUERIES,
     QUEUE_STATS_STATEMENT_TIMEOUT_MS, WEBHOOK_QUEUE_STATS_SQL,
 };
+pub use takedown::{overtaken_by_a_takedown, SentFrame, TAKEDOWN_EVENT, TAKEDOWN_LEASE_SECONDS};
 pub use webhook::{
     claim_webhook_delivery_batch, clamp_webhook_lease_seconds, count_redeliveries_in_tx,
     defer_for_rate_limit_in_tx, enqueue_approval_resolved_in_tx, enqueue_message_created_in_tx,

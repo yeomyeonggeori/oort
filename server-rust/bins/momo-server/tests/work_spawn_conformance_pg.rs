@@ -25,6 +25,14 @@
 //! | `a_deleted_personal_agent_does_not_block_turning_on_again` (#3591 M2) | drop the delete branch of `personal_agent_member_guard` (migration 123) |
 //! | `a_full_pool_is_refused_before_the_nonce_is_spent` | drop `acquire_slot_in_tx` |
 //! | `shell_and_unregistered_tools_are_refused` | drop `remote_host_refuses_tool_in_tx` or `work_tool_is_enabled_in_tx` |
+//! | `a_call_leaves_the_ledger_with_its_message` (#8175) | leave `payload` alone when the message a call was made from is deleted, or when the host settles a call whose message is gone; or change the words of a call the host still has to check |
+//! | `a_call_that_was_deleted_earlier_leaves_the_ledger_too` (#8175) | leave the ledger out of `message_delete_backfill`, or count or change a call the host still has to check |
+//! | `a_call_whose_message_is_gone_starts_nothing` (#8175) | open the session although the message behind its control is deleted, or write the refusal line for such a call |
+//! | `a_work_that_goes_on_ends_without_the_name_its_deleted_message_gave_it` (#8175) | keep the name in `end_work_session_in_tx`, or hand the caller the row with the old one |
+//! | `a_work_that_is_over_loses_its_name_with_its_message_and_is_not_taken_up` (#8175) | leave the name out of the delete, count an orphaned session as going on, or let one be resumed whose message is deleted |
+//! | `a_work_that_was_taken_up_loses_its_name_when_the_last_session_ends` (#8175) | rename the card while its last session goes on, or only the session that ended, or leave out what asked for the resume, at the end or in `settle_control_ack_in_tx` |
+//! | `a_delete_and_a_host_that_meet_do_not_leave_the_name_to_each_other` (#8175) | ask whether the message is deleted in the statement that waits for the row, or lock no sessions when a message is deleted |
+//! | `a_work_whose_message_was_deleted_earlier_loses_its_name_too` (#8175) | leave the names out of `message_delete_backfill`, or count or change a work that goes on |
 //! | `a_tool_off_the_macs_list_and_a_tool_that_would_not_start_each_say_so` (#6743) | drop the `tool_not_allowlisted` or `agent_start_failed` arm of `SpawnRefusalReason::from_host_label`, or match a label by prefix or case; the re-ack check pins that a settled control is not acknowledged again |
 //!
 //! `#[ignore]` — needs a real Postgres plus the runtime roles:
@@ -44,6 +52,7 @@ use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::config::DeviceKeySettings;
+use momo_server::message_delete_backfill::{backfill_once, Backfill};
 use momo_server::{AppState, RealtimeAdvert};
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use momo_wire::human_control::{
@@ -4022,4 +4031,539 @@ async fn a_pending_classification_personal_agent_cannot_spawn_and_writes_zero_ro
         before_controls + 1,
         "positive control wrote 1 work_control row"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #8175 — what a message asked for goes with the message
+// ---------------------------------------------------------------------------
+
+impl Stage {
+    /// A signed call from a message of its own: the message, the control and what was asked.
+    async fn call_from_a_message(&self) -> (Uuid, Uuid, Req) {
+        let mut req = self.req();
+        let origin = self
+            .say(&self.access, self.channel, None, &req.prompt)
+            .await;
+        req.origin = Some(origin);
+        let (status, body, _) = self.spawn(&req).await;
+        assert_eq!(status, 201, "{body}");
+        let control = Uuid::parse_str(body["workControl"]["id"].as_str().unwrap()).unwrap();
+        (origin, control, req)
+    }
+
+    async fn delete_message(&self, message: Uuid) {
+        let path = format!("/v1/workspaces/{}/messages/{message}", self.workspace);
+        let (status, body) = self
+            .call(reqwest::Method::DELETE, &path, &self.access, None)
+            .await;
+        assert_eq!(status, 200, "{body}");
+    }
+
+    /// The host opens the session `control` asks for.
+    async fn host_opens(&self, control: Uuid, req: &Req) -> (u16, Value) {
+        let path = format!("/v1/workspaces/{}/work-sessions", self.workspace);
+        let session = json!({"channelId": self.channel, "hostId": self.host, "tool": req.tool,
+                             "label": req.label, "controlId": control});
+        self.host_request("POST", &path, Some(session)).await
+    }
+
+    /// The name of a work wherever it is kept: its session, its card, its workstream.
+    async fn names(&self, session: Uuid) -> [String; 3] {
+        let (session, card, goal) = sqlx::query_as(
+            "SELECT s.label, card.props ->> 'label', w.goal FROM work_session s \
+               JOIN message card ON card.id = s.root_message_id \
+               JOIN workstream w ON w.id = s.workstream_id WHERE s.id = $1",
+        )
+        .bind(session)
+        .fetch_one(&self.su)
+        .await
+        .expect("a session");
+        [session, card, goal]
+    }
+
+    /// What the room was told after `message` was deleted that still has `words` in it.
+    async fn told_after_the_delete(&self, message: Uuid, words: &str) -> Vec<Option<String>> {
+        let deleted: i64 = sqlx::query_scalar(
+            "SELECT max(id) FROM outbox WHERE workspace_id = $1 \
+                AND payload #>> '{data,type}' = 'message.deleted' AND payload::text ILIKE '%' || $2 || '%'",
+        )
+        .bind(self.workspace)
+        .bind(message.to_string())
+        .fetch_one(&self.su)
+        .await
+        .expect("the delete was told");
+        sqlx::query_scalar(
+            "SELECT payload #>> '{data,type}' FROM outbox \
+              WHERE workspace_id = $1 AND id > $2 AND payload::text LIKE '%' || $3 || '%' ORDER BY id",
+        )
+        .bind(self.workspace)
+        .bind(deleted)
+        .bind(words)
+        .fetch_all(&self.su)
+        .await
+        .expect("what the room was told")
+    }
+
+    /// The host is gone and the session waits for somebody to take it up.
+    async fn orphan(&self, session: Uuid) {
+        sqlx::query("UPDATE work_session SET status = 'orphaned', idle_at = NULL WHERE id = $1")
+            .bind(session)
+            .execute(&self.su)
+            .await
+            .expect("an orphaned session");
+    }
+
+    async fn resume(&self, session: Uuid) -> (u16, String) {
+        let path = format!("{}/resume", self.session_path(session));
+        let onto = json!({"targetHostId": self.host});
+        let (status, body) = self.post(&path, &self.access, onto).await;
+        (status, body.to_string())
+    }
+
+    /// Until some other connection waits for a lock.
+    async fn somebody_waits(&self) {
+        for _ in 0..200 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity \
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(&self.su)
+            .await
+            .expect("activity");
+            if waiting > 0 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        panic!("nobody waits");
+    }
+
+    /// The status of a control, and what it asks for.
+    async fn in_the_ledger(&self, control: Uuid) -> (String, Value) {
+        sqlx::query_as("SELECT status, payload FROM work_control WHERE id = $1")
+            .bind(control)
+            .fetch_one(&self.su)
+            .await
+            .expect("a control")
+    }
+}
+
+/// ADR-0241 D7 ④: the words of a call go with the message it was made from, and the ledger still says what happened. While
+/// the host is at it they stay as they were signed, because the host checks the signature over them. They go when it is
+/// done, and what the room is told about that does not say them.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_call_leaves_the_ledger_with_its_message() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let plain = s.req();
+    let asked = json!({"tool": plain.tool, "label": plain.label, "prompt": plain.prompt});
+    let gone = json!({"tool": plain.tool, "label": "(deleted)", "prompt": "(deleted)"});
+    let is = |status: &str, payload: &Value| (status.to_string(), payload.clone());
+
+    // One is done before its message is deleted. The message of the other one stays.
+    let (first, done, req) = s.call_from_a_message().await;
+    s.host_runs(done, s.channel, &req).await;
+    let (_, stays, _) = s.call_from_a_message().await;
+    let refused = json!({"ok": false, "errorLabel": "host_busy"});
+    let (status, body) = s.ack(stays, refused.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    s.delete_message(first).await;
+    assert_eq!(s.in_the_ledger(done).await, is("acked", &gone));
+    assert_eq!(s.in_the_ledger(stays).await, is("failed", &asked));
+
+    // The host has these two when their messages are deleted. One it has started and not answered yet, the other it refuses.
+    let (second, starts, req) = s.call_from_a_message().await;
+    let (third, refuses, _) = s.call_from_a_message().await;
+    let (status, opened) = s.host_opens(starts, &req).await;
+    assert_eq!(status, 201, "{opened}");
+    s.delete_message(second).await;
+    s.delete_message(third).await;
+    let polled = s.poll().await;
+    for control in [starts, refuses] {
+        assert_eq!(s.in_the_ledger(control).await, is("dispatched", &asked));
+        let sent = polled["workControls"].as_array().expect("controls").iter();
+        let sent = sent.filter(|sent| sent["id"] == json!(control.to_string()));
+        let sent: Vec<&Value> = sent.map(|sent| &sent["payload"]).collect();
+        assert_eq!(sent, [&asked], "what was signed");
+    }
+    let started = json!({"ok": true, "sessionId": opened["workSession"]["id"]});
+    let (status, body) = s.ack(starts, started).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = s.ack(refuses, refused).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(s.in_the_ledger(starts).await, is("acked", &gone));
+    assert_eq!(s.in_the_ledger(refuses).await, is("failed", &gone));
+    for control in [starts, refuses] {
+        let told: Vec<Value> = sqlx::query_scalar(
+            "SELECT payload #> '{data,payload,payload}' FROM outbox \
+              WHERE workspace_id = $1 AND payload #>> '{data,type}' = 'work.control.acked' \
+                AND payload #>> '{data,payload,control_id}' = $2",
+        )
+        .bind(s.workspace)
+        .bind(control.to_string())
+        .fetch_all(&s.su)
+        .await
+        .expect("what the room was told");
+        assert_eq!(told, [json!({"tool": plain.tool, "label": "(deleted)"})]);
+    }
+
+    // The host never took this one, and by now it refuses what was signed: nobody has to check it any more.
+    let (fourth, late, _) = s.call_from_a_message().await;
+    sqlx::query(
+        "UPDATE work_control SET human_issued_at_ms = human_issued_at_ms - 3600000, \
+                human_expires_at_ms = human_expires_at_ms - 3600000 WHERE id = $1",
+    )
+    .bind(late)
+    .execute(&s.su)
+    .await
+    .expect("an hour later");
+    s.delete_message(fourth).await;
+    assert_eq!(s.in_the_ledger(late).await, is("dispatched", &gone));
+
+    // What was signed once and is sent again after its message is gone runs nothing.
+    let mut req = s.req();
+    let origin = s.say(&s.access, s.channel, None, &req.prompt).await;
+    req.origin = Some(origin);
+    let now = now_ms();
+    let signer = s.phone_signer();
+    let signature = s.sign_for(&signer, s.host, &req, Uuid::new_v4(), now, now + 300_000);
+    let statement = Stage::body(&req, signature);
+    let (status, body) = s.post(&s.spawns_path(), &s.access, statement.clone()).await;
+    assert_eq!(status, 201, "{body}");
+    let control = Uuid::parse_str(body["workControl"]["id"].as_str().unwrap()).unwrap();
+    let refused = json!({"ok": false, "errorLabel": "host_busy"});
+    let (status, body) = s.ack(control, refused).await;
+    assert_eq!(status, 200, "{body}");
+    s.delete_message(origin).await;
+    let controls = s.spawn_controls().await;
+    let (status, body) = s.post(&s.spawns_path(), &s.access, statement).await;
+    assert_eq!((status, code(&body)), (409, Some("spawn_nonce_reused")));
+    assert_eq!(s.spawn_controls().await, controls);
+}
+
+/// The same for a message that was deleted earlier: the ledger loses the words the host is done with, and keeps the ones it
+/// still has to check.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_call_that_was_deleted_earlier_leaves_the_ledger_too() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let (first, done, _) = s.call_from_a_message().await;
+    let (second, going, _) = s.call_from_a_message().await;
+    let refused = json!({"ok": false, "errorLabel": "host_busy"});
+    let (status, body) = s.ack(done, refused.clone()).await;
+    assert_eq!(status, 200, "{body}");
+    sqlx::query(
+        "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() WHERE id = ANY($1)",
+    )
+    .bind([first, second].as_slice())
+    .execute(&s.su)
+    .await
+    .expect("deleted earlier");
+    let app = momo_app_pool().await;
+    let plain = s.req();
+    let asked = json!({"tool": plain.tool, "label": plain.label, "prompt": plain.prompt});
+    let gone = json!({"tool": plain.tool, "label": "(deleted)", "prompt": "(deleted)"});
+    let is = |status: &str, payload: &Value| (status.to_string(), payload.clone());
+    for finished in [1, 0] {
+        let pass = backfill_once(&app, &[s.workspace], true).await;
+        let expected = Backfill {
+            deleted: 2,
+            finished,
+            failed: 0,
+        };
+        assert_eq!(pass.expect("a pass"), Some(expected));
+        assert_eq!(s.in_the_ledger(done).await, is("failed", &gone));
+        assert_eq!(s.in_the_ledger(going).await, is("dispatched", &asked));
+    }
+    let (status, body) = s.ack(going, refused).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(s.in_the_ledger(going).await, is("failed", &gone));
+}
+
+const FIXED_NAME: &str = momo_t3::session_name::NAME_PLACEHOLDER;
+
+/// ADR-0241 D7 ④: what was asked for and has not started does not start once its message is deleted. The host is told so when
+/// it wants to open the session, the ledger loses the words when it answers, and the room gets nothing new.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_call_whose_message_is_gone_starts_nothing() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let (origin, control, req) = s.call_from_a_message().await;
+    s.delete_message(origin).await;
+    let messages = s.message_path().await.1;
+
+    let (status, body) = s.host_opens(control, &req).await;
+    assert_eq!(status, 409, "{body}");
+    let refusal = "spawn control is not dispatchable by this host";
+    assert!(body.to_string().contains(refusal), "{body}");
+    let not_started = json!({"ok": false, "errorLabel": "session_create_failed"});
+    let (status, body) = s.ack(control, not_started).await;
+    assert_eq!(status, 200, "{body}");
+
+    let gone = json!({"tool": req.tool, "label": "(deleted)", "prompt": "(deleted)"});
+    assert_eq!(s.in_the_ledger(control).await, ("failed".into(), gone));
+    let sessions = "SELECT count(*) FROM work_session WHERE workspace_id = $1";
+    assert_eq!(s.count(sessions).await, 0);
+    assert_eq!(
+        s.message_path().await.1,
+        messages,
+        "nothing new in the room"
+    );
+    let told = s.told_after_the_delete(origin, req.label).await;
+    assert_eq!(told, Vec::<Option<String>>::new());
+
+    // A call whose message is there starts as before.
+    let (_, control, req) = s.call_from_a_message().await;
+    s.host_runs(control, s.channel, &req).await;
+}
+
+/// The work goes on when its message is deleted. When it ends it has the fixed name, in every place the name is kept and in
+/// what the room is told.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_work_that_goes_on_ends_without_the_name_its_deleted_message_gave_it() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let (origin, control, req) = s.call_from_a_message().await;
+    let session = s.host_runs(control, s.channel, &req).await;
+    let (_, other, _) = s.call_from_a_message().await;
+    let other = s.host_runs(other, s.channel, &req).await;
+    s.delete_message(origin).await;
+    assert_eq!(s.names(session).await, [req.label; 3], "it goes on");
+    s.host_reports(session, s.channel).await;
+
+    let (status, body) = s
+        .host_request(
+            "PATCH",
+            &s.session_path(session),
+            Some(json!({"status": "ended", "exitCode": 0})),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["workSession"]["label"], FIXED_NAME);
+    assert_eq!(s.names(session).await, [FIXED_NAME; 3]);
+    let told = s.told_after_the_delete(origin, req.label).await;
+    assert_eq!(told, Vec::<Option<String>>::new());
+
+    // The work of a message that is still there keeps its name.
+    s.host_ends(other, 0).await;
+    assert_eq!(s.names(other).await, [req.label; 3]);
+}
+
+/// A work that is over loses its name together with its message. One that waits for a resume is over too: nobody takes it up
+/// any more, and the refusal is the one for a session that cannot be taken up.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_work_that_is_over_loses_its_name_with_its_message_and_is_not_taken_up() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let refusal = "only an orphaned work session can resume";
+    for orphaned in [false, true] {
+        let (origin, control, req) = s.call_from_a_message().await;
+        let session = s.host_runs(control, s.channel, &req).await;
+        if orphaned {
+            s.orphan(session).await;
+            // As far as the host it would go to: the session itself can be taken up.
+            let (status, body) = s.resume(session).await;
+            assert!(status == 409 && !body.contains(refusal), "{status} {body}");
+        } else {
+            s.host_ends(session, 0).await;
+        }
+        assert_eq!(s.names(session).await, [req.label; 3]);
+        s.delete_message(origin).await;
+        assert_eq!(s.names(session).await, [FIXED_NAME; 3]);
+        let told = s.told_after_the_delete(origin, req.label).await;
+        assert_eq!(told, Vec::<Option<String>>::new());
+        let (status, body) = s.resume(session).await;
+        assert!(status == 409 && body.contains(refusal), "{status} {body}");
+    }
+}
+
+/// One work over two sessions: the first gave its place to the second, which is still going. The name goes when the second
+/// ends, from both, and from what asked the host for the second: if the host answers that after the message is gone, what
+/// the room is told about the answer does not have the name either.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_work_that_was_taken_up_loses_its_name_when_the_last_session_ends() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let app = momo_app_pool().await;
+    let (ws, person, host) = (s.workspace, s.person, s.host);
+    for answers_first in [true, false] {
+        let (origin, control, req) = s.call_from_a_message().await;
+        let first = s.host_runs(control, s.channel, &req).await;
+        s.orphan(first).await;
+        let (second, asked) = (Uuid::new_v4(), Uuid::new_v4());
+        momo_db::with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                let source = momo_t3::lock_work_session_detail_in_tx(conn, ws, first).await;
+                let (source, _) = source.expect("read").expect("the first session");
+                momo_t3::create_resumed_work_session_in_tx(conn, ws, second, &source, person, host)
+                    .await
+                    .expect("the second session");
+                momo_t3::mark_work_session_resumed_in_tx(conn, ws, first)
+                    .await
+                    .expect("resumed");
+                sqlx::query(
+                    "INSERT INTO work_control (id, workspace_id, channel_id, requester_member_id, \
+                       target_host_id, session_id, kind, payload, status) \
+                     SELECT $1, workspace_id, channel_id, member_id, host_id, id, 'spawn', \
+                            jsonb_build_object('tool', tool, 'label', label), 'dispatched' \
+                       FROM work_session WHERE id = $2",
+                )
+                .bind(asked)
+                .bind(second)
+                .execute(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+        .expect("the work was taken up");
+
+        let answer = async || {
+            let started = json!({"ok": true, "sessionId": second});
+            let (status, body) = s.ack(asked, started).await;
+            assert_eq!(status, 200, "{body}");
+        };
+        let named = json!({"tool": req.tool, "label": req.label});
+        let gone = json!({"tool": req.tool, "label": "(deleted)"});
+        if answers_first {
+            answer().await;
+            s.delete_message(origin).await;
+            assert_eq!(s.in_the_ledger(asked).await, ("acked".into(), named));
+        } else {
+            s.delete_message(origin).await;
+            answer().await;
+            assert_eq!(s.in_the_ledger(asked).await, ("acked".into(), gone.clone()));
+        }
+        for session in [first, second] {
+            assert_eq!(s.names(session).await, [req.label; 3], "it goes on");
+        }
+        s.host_ends(second, 0).await;
+        for session in [first, second] {
+            assert_eq!(s.names(session).await, [FIXED_NAME; 3]);
+        }
+        assert_eq!(s.in_the_ledger(asked).await, ("acked".into(), gone));
+        let told = s.told_after_the_delete(origin, req.label).await;
+        assert_eq!(told, Vec::<Option<String>>::new());
+    }
+}
+
+/// A delete, and a host that opens or ends the session at the same moment: whichever comes second sees what the first did.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_delete_and_a_host_that_meet_do_not_leave_the_name_to_each_other() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let app = momo_app_pool().await;
+    let begin = async || {
+        let mut tx = app.begin().await.expect("a transaction");
+        sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
+            .bind(s.workspace.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("the workspace");
+        tx
+    };
+    // What a delete does about a call, not committed yet.
+    let deleting = async |message: Uuid| {
+        let mut tx = begin().await;
+        momo_t3::work_control::forget_words_of_message_in_tx(&mut tx, s.workspace, message)
+            .await
+            .expect("the words");
+        momo_t3::session_name::forget_names_of_message_in_tx(&mut tx, s.workspace, message)
+            .await
+            .expect("the name");
+        sqlx::query(
+            "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() WHERE id = $1",
+        )
+        .bind(message)
+        .execute(&mut *tx)
+        .await
+        .expect("the message");
+        tx
+    };
+
+    let (origin, control, req) = s.call_from_a_message().await;
+    let tx = deleting(origin).await;
+    let ((status, body), ()) = tokio::join!(s.host_opens(control, &req), async {
+        s.somebody_waits().await;
+        tx.commit().await.expect("deleted");
+    });
+    assert_eq!(status, 409, "{body}");
+
+    let (origin, control, req) = s.call_from_a_message().await;
+    let session = s.host_runs(control, s.channel, &req).await;
+    let tx = deleting(origin).await;
+    tokio::join!(s.host_ends(session, 0), async {
+        s.somebody_waits().await;
+        tx.commit().await.expect("deleted");
+    });
+    assert_eq!(s.names(session).await, [FIXED_NAME; 3]);
+
+    let (origin, control, req) = s.call_from_a_message().await;
+    let session = s.host_runs(control, s.channel, &req).await;
+    let mut tx = begin().await;
+    momo_t3::end_work_session_in_tx(&mut tx, s.workspace, session, None)
+        .await
+        .expect("end")
+        .expect("ended");
+    tokio::join!(s.delete_message(origin), async {
+        s.somebody_waits().await;
+        tx.commit().await.expect("ended");
+    });
+    assert_eq!(s.names(session).await, [FIXED_NAME; 3]);
+}
+
+/// The same for a message that was deleted earlier: the work that is over loses its name, the one that goes on keeps it.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_work_whose_message_was_deleted_earlier_loses_its_name_too() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    s.host_online(s.host, true).await;
+    let (first, control, req) = s.call_from_a_message().await;
+    let over = s.host_runs(control, s.channel, &req).await;
+    s.host_ends(over, 0).await;
+    let (second, control, _) = s.call_from_a_message().await;
+    let going = s.host_runs(control, s.channel, &req).await;
+    sqlx::query(
+        "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() WHERE id = ANY($1)",
+    )
+    .bind([first, second].as_slice())
+    .execute(&s.su)
+    .await
+    .expect("deleted earlier");
+    // The words that were asked for are gone already. What is left is the name.
+    sqlx::query(
+        "UPDATE work_control SET payload = payload || '{\"label\": \"(deleted)\", \"prompt\": \"(deleted)\"}' \
+          WHERE workspace_id = $1",
+    )
+    .bind(s.workspace)
+    .execute(&s.su)
+    .await
+    .expect("an earlier pass");
+    let app = momo_app_pool().await;
+    for finished in [1, 0] {
+        let pass = backfill_once(&app, &[s.workspace], true).await;
+        let expected = Backfill {
+            deleted: 2,
+            finished,
+            failed: 0,
+        };
+        assert_eq!(pass.expect("a pass"), Some(expected));
+        assert_eq!(s.names(over).await, [FIXED_NAME; 3]);
+        assert_eq!(s.names(going).await, [req.label; 3]);
+    }
 }

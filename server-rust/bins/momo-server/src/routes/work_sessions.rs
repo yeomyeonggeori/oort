@@ -60,6 +60,7 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_messaging::{cent_channel, send_message_in_tx, MessageType, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
+use momo_t3::session_name::call_is_deleted_in_tx;
 use momo_t3::work_control::{
     control_event_payload, dispatched_spawn_owner_in_tx, insert_work_control_in_tx,
     record_host_last_used_in_tx, resume_target_rejection_in_tx, spawn_call_in_tx,
@@ -2529,7 +2530,10 @@ async fn resume_in_tx(
             "work tool is not registered or enabled",
         )));
     }
-    if source.status != "orphaned" {
+    // Nor one whose call was deleted (ADR-0241 D7 ④, #8175): it is over, and so is its name.
+    if source.status != "orphaned"
+        || call_is_deleted_in_tx(conn, workspace_id, source_session_id).await?
+    {
         return Ok(Err(ApiError::new(
             StatusCode::CONFLICT,
             "only an orphaned work session can resume",

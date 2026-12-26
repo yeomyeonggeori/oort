@@ -1262,29 +1262,15 @@ pub struct EligibleAgent {
     pub enabled_tools: Vec<String>,
 }
 
-/// Is this member a guest of the workspace or of this channel? Guests may not
-/// spend a hosted agent's vendor quota (#3531 review L5).
+/// [`momo_db::guest::is_guest_in_tx`], for the callers that name the room as well. The room does not
+/// change the answer.
 pub async fn is_guest_in_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    channel_id: Uuid,
+    _channel_id: Uuid,
     member_id: Uuid,
 ) -> Result<bool, DbError> {
-    let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 WHERE EXISTS (SELECT 1 FROM workspace_membership wm \
-                                 WHERE wm.workspace_id = $1 AND wm.member_id = $3 \
-                                   AND wm.role = 'guest') \
-            OR EXISTS (SELECT 1 FROM membership ms \
-                        WHERE ms.workspace_id = $1 AND ms.channel_id = $2 \
-                          AND ms.member_id = $3 AND ms.left_at IS NULL \
-                          AND ms.role = 'guest')",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(member_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(found.is_some())
+    momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await
 }
 
 /// Load the agent's run-eligibility facts, or `None` when it may not take a run

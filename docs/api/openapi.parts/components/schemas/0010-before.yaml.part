@@ -3558,11 +3558,16 @@
           $ref: "#/components/schemas/MembershipRole"
         channelCount:
           type: integer
+          description: The number of `channelIds`.
         channelIds:
           type: array
           items:
             type: string
             format: uuid
+          description: >
+            The member's channels, as far as the caller may see them: those the
+            caller is in, and public channels listed in browse (for a guest,
+            only the former). The same for a workspace owner or admin.
         capabilities:
           type: array
           items:
