@@ -76,6 +76,8 @@ export function serverFactsOf(progress: AgentRunProgress): ServerRunFacts {
       ? { queuePosition: progress.queuePosition }
       : {}),
     ...(progress.aheadTotal !== undefined ? { aheadTotal: progress.aheadTotal } : {}),
+    ...(progress.turnsAhead !== undefined ? { turnsAhead: progress.turnsAhead } : {}),
+    ...(progress.ours !== undefined ? { ours: progress.ours } : {}),
     ...(progress.claimedAtMs !== undefined ? { claimedAtMs: progress.claimedAtMs } : {}),
     ...(progress.latestStage !== undefined ? { latestStage: progress.latestStage } : {}),
     ...(progress.lastEventAtMs !== undefined
@@ -245,10 +247,25 @@ export function isSignalLostByServer(facts: ServerRunFacts): boolean {
  * 「앞에 0건」이 되지 않게 0은 부르는 쪽이 다른 말(「대기 중」 · 「답하는 중」)로 받는다.
  */
 export function queuedAhead(
-  facts: Pick<ServerRunFacts, "aheadTotal" | "queuePosition">
+  facts: Pick<ServerRunFacts, "turnsAhead" | "aheadTotal" | "queuePosition">
 ): number | undefined {
+  if (facts.turnsAhead !== undefined) return facts.turnsAhead;
   if (facts.aheadTotal !== undefined) return facts.aheadTotal;
   return facts.queuePosition === undefined ? undefined : Math.max(0, facts.queuePosition - 1);
+}
+
+/**
+ * 내가 부탁한 일이 우리 워커의 줄에서 기다리는 동안의 낱말, 「앞에 n건」(ADR-0245 CQ7). 서버가 준 수가 0이거나 없으면 null이고, 그 자리는
+ * 지금 하던 말을 그대로 한다. 입력칸 위의 줄 · 부른 글 아래의 줄 · 「시키기」가 이 함수 하나를 읽어 같은 순간에 같은 수를 말한다.
+ *
+ * 바깥 에이전트의 순번은 여기서 말하지 않는다. 그 수가 서던 자리(`runPhaseLabel`)는 전과 같다.
+ */
+export function turnsAheadWord(
+  facts: Pick<ServerRunFacts, "phase" | "turnsAhead"> | null | undefined,
+  formatMessage: MessageService["formatMessage"]
+): string | null {
+  const ahead = facts?.phase === "queued" ? (facts.turnsAhead ?? 0) : 0;
+  return ahead > 0 ? formatMessage("sidebar.now.queuedAhead", { count: ahead }) : null;
 }
 
 /**

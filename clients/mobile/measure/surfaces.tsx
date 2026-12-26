@@ -5070,6 +5070,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-ask':
     case 'shell-ask-waiting':
     case 'shell-ask-ahead':
+    case 'shell-ask-ahead-slow':
     case 'shell-ask-code':
     case 'shell-ask-long':
     case 'shell-ask-bundle':

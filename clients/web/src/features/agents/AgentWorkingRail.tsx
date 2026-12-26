@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
+import { documentForeground } from "@/features/chat/useChannelViewingBeat";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import type { AgentProgressEvent } from "@/lib/realtime";
 import {
@@ -23,12 +25,14 @@ import {
 } from "./agentWorkingSignal";
 import {
   knownRunIds,
+  noteRunFrame,
   resetRunProgress,
   runProgressSignals,
   startRunProgress,
   subscribeRunProgress,
 } from "./agentRunProgressStore";
 import { observeAgentProgress, resetEndedRuns } from "./endedRuns";
+import { agentLivenessQuery } from "./useAgentLiveness";
 import { recordAgentProgress, resetWorkLogs } from "./workLogStore";
 
 // =============================================================================
@@ -52,6 +56,7 @@ const SWEEP_INTERVAL_MS = 15_000;
 
 export function AgentWorkingRail() {
   const { workspaceId, realtime } = useSession();
+  const queryClient = useQueryClient();
   const channelsQuery = useChannels(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
 
@@ -125,9 +130,11 @@ export function AgentWorkingRail() {
       // 그 기록이 없으면 「run 은 끝났는데 stream 이 열림」을 영영 알 수 없다.
       observeAgentProgress(event);
       const next = applyAgentEvent(tracksRef.current, event, pair, nowMs);
-      if (next === tracksRef.current) return;
+      const moved = next !== tracksRef.current;
       tracksRef.current = next;
-      publish(nowMs);
+      // 트랙이 먼저다: 기다리던 줄을 거두는 순간 그 자리를 이 트랙이 이어받는다(ADR-0245 CQ7-7).
+      noteRunFrame(pair.channelId, event);
+      if (moved) publish(nowMs);
     },
     [publish]
   );
@@ -152,8 +159,10 @@ export function AgentWorkingRail() {
       workspaceId,
       channelIds: progressChannelsKey.split(","),
       realtime,
+      livenessOf: (agentId) => queryClient.fetchQuery(agentLivenessQuery(workspaceId, agentId)),
+      foreground: documentForeground,
     });
-  }, [workspaceId, progressChannelsKey, realtime]);
+  }, [workspaceId, progressChannelsKey, realtime, queryClient]);
 
   useEffect(
     () => subscribeRunProgress(() => publish(Date.now())),

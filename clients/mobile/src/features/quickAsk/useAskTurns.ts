@@ -89,7 +89,7 @@ export interface AskTurns {
   readonly unsent: boolean;
   /** 그 에이전트 앞에 남은 일의 수. 서버가 알려 줄 때만 있다. */
   readonly ahead: number;
-  /** 줄에 있다(아직 아무도 가져가지 않았다). 서버가 말해 줄 때만이다. */
+  /** 줄에 있다(아직 아무도 가져가지 않았다). 서버가 말해 줄 때만이고, 우리 서버의 에이전트는 앞에 남은 일이 있을 때만이다. */
   readonly queued: boolean;
   /** 가져갔다. 아직 하는 일을 알리지 않았다. */
   readonly taken: boolean;
@@ -291,25 +291,27 @@ export function useAskTurns({session, book, directory, nowMs, radius, shown, see
   const sawEnd =
     (ofLast.length > 0 && ofLast.every(run => !isOpenRunPhase(run.phase))) || (lastRun.current.after === lastRow?.id && endedRuns.has(lastRun.current.id));
   const ended = useHeldFor(alone && !cut && sawEnd, ENDED_WAIT_MS);
+  // 줄에서 기다린 시간은 오래 걸리는 것으로 치지 않는다. 차례가 온 때부터 다시 센다.
+  const [line, setLine] = useState({waiting: false, changedAtMs: 0});
+  const turnCameAtMs = Math.max(sentAtMs, line.changedAtMs);
   // 한참 아무 소식이 없으면 답하는 중이라고 하지 않는다.
-  const silent = useAfter(alone && !cut && !ended, sentAtMs, UNCOLLECTED_AFTER_MS);
+  const silent = useAfter(alone && !cut && !ended, turnCameAtMs, UNCOLLECTED_AFTER_MS);
   const stopped = ended ? 'ended' : silent ? 'silent' : null;
 
   // ---- 지금 어디에 있나 -------------------------------------------------------------
   const facts = working ? turn.server : undefined;
   const waiting = !failedLoad && !sendFailed && !cut && stopped === null && (lastIsMine || working);
-  const queued = waiting && facts?.phase === 'queued';
+  const inLine = waiting && facts?.phase === 'queued' ? queuedAhead(facts) ?? 0 : 0;
+  // 우리 서버의 에이전트는 차례가 오면 스스로 시작한다. 앞의 수가 0이거나 없으면 줄에 있다고 하지 않고 「답하는 중」이다(ADR-0245 CQ7).
+  const queued = waiting && facts?.phase === 'queued' && (facts.ours === undefined || inLine > 0);
   const taken = waiting && facts?.phase === 'claimed';
   const uncollected = waiting && isUncollected(facts, nowMs);
   const phase: AskPhase = cut ? 'cut' : !waiting ? 'rest' : uncollected ? 'late' : queued || taken ? 'wait' : 'work';
   const answering = waiting;
-  const ahead = queued && facts !== undefined ? queuedAhead(facts) ?? 0 : 0;
   const stage = phase === 'work' && turn?.state === 'working' ? turn.headlines[0]?.replace(/\s+/g, ' ').trim() || null : null;
   const {liveness} = useAgentLiveness(agent.id, uncollected);
-  // 줄에서 기다린 시간은 오래 걸리는 것으로 치지 않는다. 차례가 온 때부터 다시 센다.
-  const [line, setLine] = useState({waiting: false, changedAtMs: 0});
   if (line.waiting !== queued) setLine({waiting: queued, changedAtMs: Date.now()});
-  const slow = useAfter(phase === 'work', Math.max(sentAtMs, line.changedAtMs), SLOW_ANSWER_MS);
+  const slow = useAfter(phase === 'work', turnCameAtMs, SLOW_ANSWER_MS);
 
   const newestSeq = useMemo(() => messages.reduce((top, message) => Math.max(top, message.seq), 0), [messages]);
   useEffect(() => {
@@ -353,7 +355,7 @@ export function useAskTurns({session, book, directory, nowMs, radius, shown, see
     answering,
     answered: drafts.some(each => each.kind === 'answer'),
     unsent: pending.some(row => row.status === 'failed'),
-    ahead,
+    ahead: inLine,
     queued,
     taken,
     stage,
@@ -378,7 +380,9 @@ export function useAskSeen(data: AskTurns | null, book: AskBook): void {
   const key = session === null ? '' : deskKey(session.agent);
   useReportViewedConversation(workspaceId, channelId ?? '', null);
   const foreground = useAppForeground();
-  const inLine = foreground && (data?.ahead ?? 0) > 0;
+  // 우리 워커의 줄에서 기다리는 일은 진행 저장소가 스스로 다시 읽는다(core `watchWaitingRuns`). 두 번 읽지 않는다.
+  const ours = useChannelRuns(channelId).some(run => run.ours !== undefined);
+  const inLine = foreground && !ours && (data?.ahead ?? 0) > 0;
   useEffect(() => {
     if (channelId === null || !inLine) return undefined;
     const timer = setInterval(() => nudgeRunProgress(channelId), AHEAD_REREAD_MS);

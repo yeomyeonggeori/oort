@@ -190,6 +190,8 @@ export function seedHomeLatest(client: QueryClient, surface: string, ws: string,
         createdAtMs: now - 300 * MINUTE, updatedAtMs: now - 300 * MINUTE,
       }]});
     }
+    // 바깥 에이전트라 생존 판정이 있다. 판정이 없으면 앱은 우리 서버의 에이전트로 읽고 「아직 받지 않았어요」를 세우지 않는다(ADR-0245 CQ7-9).
+    if (path.endsWith(`/${RECIPE}/liveness`)) return answer(200, {agentMemberId: RECIPE, state: 'work_waiting'});
     if (path.endsWith('/main-agent')) return answer(200, {agentMemberId: null});
     if (path.endsWith('/read-state')) {
       const id = /channels\/([^/]+)\/read-state/.exec(path)?.[1];

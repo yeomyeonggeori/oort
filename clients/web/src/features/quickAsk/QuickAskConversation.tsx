@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Message, RosterMember } from "@momo/core/lib/api";
 import { startsAuthorGroup, unsettledPending } from "@momo/core/features/timeline/model";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
+import { turnsAheadWord } from "@momo/core/features/agents/runPhase";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { idKey, type Directory } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
@@ -44,7 +45,16 @@ function Ask({ text }: { text: string }) {
   );
 }
 
-function Waiting({ agent }: { agent: RosterMember }) {
+function WaitingRow({ agent, children }: { agent: RosterMember; children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 px-4 py-3 text-label text-ink-muted" data-testid="quick-ask-waiting">
+      <Avatar member={agent} />
+      {children}
+    </p>
+  );
+}
+
+function Answering({ agent }: { agent: RosterMember }) {
   const formatMessage = useFormatMessage();
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -52,21 +62,10 @@ function Waiting({ agent }: { agent: RosterMember }) {
     return () => window.clearTimeout(timer);
   }, []);
   return (
-    <p className="flex items-center gap-2 px-4 py-3 text-label text-ink-muted" data-testid="quick-ask-waiting">
-      <Avatar member={agent} />
+    <WaitingRow agent={agent}>
       <span>{formatMessage(slow ? "quickAsk.turn.slow" : "quickAsk.turn.waiting")}</span>
       <RespondingDots />
-    </p>
-  );
-}
-
-/** 「답하는 중」이 설 자리인가: 마지막 말이 내 것이거나(보내지 못한 글은 아니다), 이 에이전트가 이 대화에서 아직 일하는 중이다. */
-function useAnswering(channelId: string | null, agentId: string, lastIsMine: boolean): boolean {
-  const signals = useAgentWorkingSignals();
-  if (lastIsMine) return true;
-  if (channelId === null) return true;
-  return agentTurnsInChannel(signals, channelId, Date.now()).some(
-    (turn) => turn.state === "working" && idKey(turn.memberId) === idKey(agentId)
+    </WaitingRow>
   );
 }
 
@@ -98,7 +97,18 @@ export function QuickAskConversation({
   const lastRow = rows[rows.length - 1];
   const lastIsMine =
     lastPending !== undefined ? lastPending.status !== "failed" : lastRow !== undefined ? mine(lastRow) : timeline.status !== "error";
-  const answering = useAnswering(channelId, agent.id, lastIsMine) && timeline.status !== "error" && lastPending?.status !== "failed";
+  // 이 에이전트가 이 대화에서 하는 일. 앞의 수는 입력창 레일과 같은 신호에서 읽어 두 자리가 다른 수를 말하지 않는다(ADR-0245 CQ7).
+  const signals = useAgentWorkingSignals();
+  const turn =
+    channelId === null
+      ? undefined
+      : agentTurnsInChannel(signals, channelId, Date.now()).find((each) => idKey(each.memberId) === idKey(agent.id));
+  const ahead = turnsAheadWord(turn?.server, formatMessage);
+  // 기다리는 줄이 설 자리인가: 마지막 말이 내 것이거나(보내지 못한 글은 아니다), 이 에이전트가 아직 일하는 중이거나 내 일이 줄에 있다.
+  const answering =
+    (lastIsMine || channelId === null || turn?.state === "working" || ahead !== null) &&
+    timeline.status !== "error" &&
+    lastPending?.status !== "failed";
 
   const newestSeq = timeline.state.messages.reduce((top, message) => Math.max(top, message.seq), 0);
   useEffect(() => {
@@ -205,7 +215,15 @@ export function QuickAskConversation({
                     <Ask key={row.clientMsgId} text={row.body} />
                   )
                 )}
-                {answering && <Waiting key={ask.asks.length} agent={agent} />}
+                {/* 줄에서 기다린 시간은 답이 늦는 시간이 아니다: 「답하는 중」의 시계는 차례가 온 때부터 잰다. */}
+                {answering &&
+                  (ahead === null ? (
+                    <Answering key={ask.asks.length} agent={agent} />
+                  ) : (
+                    <WaitingRow agent={agent}>
+                      <span data-numeric>{ahead}</span>
+                    </WaitingRow>
+                  ))}
               </TimelineLiveRegionProvider>
             </div>
           </div>

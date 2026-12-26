@@ -7878,6 +7878,18 @@ export interface AgentRunProgress {
   /** 그중 내가 멤버인 채널의 것. 다른 채널의 것은 숫자로만 센다. */
   ahead: { runId: string; channelId: string }[];
   /**
+   * 내 차례가 오기 전에 끝나야 하는 일의 수(ADR-0245 CQ7). 우리 워커의 줄에서 기다리는 실행을 **부탁한 본인에게만** 온다. 0은 바로
+   * 다음이다. 번호표가 아니라 어림이라 늘 수도 있고, 다시 하기를 기다리는 동안에는 없다.
+   */
+  turnsAhead?: number;
+  /** 멤버의 개인 연결이 하는 실행에만 있다: 부른 사람이 그 연결의 주인인가 동료인가. */
+  invokerRelation?: "owner" | "teammate";
+  /**
+   * 우리 워커의 줄에서 기다리는 실행인가, 그렇다면 내가 부탁한 것인가. **서버가 보낸 값이 아니다**: 진행을 읽는 쪽이
+   * `markOurRuns`로 단다(`features/agents/ourRuns`).
+   */
+  ours?: "mine" | "other";
+  /**
    * 가장 최근 계획의 끝난 걸음 수와 전체 걸음 수. 늘 둘이 함께 있거나 함께 없다(계획이 없거나 비운
    * 실행 · 옛 서버). 걸음의 글은 여기 없고 원장(`include=activity`)에서만 읽는다.
    */
@@ -8064,6 +8076,9 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
   const endReason = optionalString(source, "endReason");
   const queuePosition = optionalPositiveInt(source, "queuePosition");
   const aheadTotal = optionalPositiveInt(source, "aheadTotal");
+  // 던지지 않는다: 더해진 칸 하나가 채널 전체의 진행을 비우면 안 된다(`agentRunBundleFromWire`와 같은 까닭).
+  const turnsAhead = nonNegativeInteger(num(source, "turnsAhead"));
+  const invokerRelation = str(source, "invokerRelation");
   const startedAtMs = optionalFiniteNumber(source, "startedAtMs");
   const finishedAtMs = optionalFiniteNumber(source, "finishedAtMs");
   // 「부른 사람이 없다」: 메시지도, 사람이 쓴 작업 제목·멘션 발췌도 없다(`AgentRunProgress.system`).
@@ -8100,6 +8115,8 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(endReason === undefined ? {} : { endReason }),
     ...(queuePosition === undefined ? {} : { queuePosition }),
     ...(aheadTotal === undefined ? {} : { aheadTotal }),
+    ...(turnsAhead === undefined ? {} : { turnsAhead }),
+    ...(invokerRelation === "owner" || invokerRelation === "teammate" ? { invokerRelation } : {}),
     ...planCountsFromWire(source),
     ...(result === undefined ? {} : { result }),
     ...runWorkItemFromWire(source),
@@ -8445,6 +8462,9 @@ export function agentRunLedgerFromWire(value: unknown): AgentRunLedger {
 /**
  * 이 채널의 hosted 에이전트 run들의 서버 판정(ADR-0200 D1·D3). 구 서버에는 이
  * 경로가 없고 404/405/501로 답한다 — 호출자는 `serverSaysAbsent`로 접는다.
+ *
+ * `include=waiting`(ADR-0245 CQ7)은 우리 워커의 줄에서 아직 시작하지 않은 실행을 더한다. 시작하면 이 목록에서 빠진다. 이 인자를 모르는
+ * 옛 서버는 무시하고 예전 답을 준다.
  */
 export async function fetchAgentRunProgress(
   workspaceId: string,
@@ -8454,6 +8474,7 @@ export async function fetchAgentRunProgress(
   const query = new URLSearchParams({
     state: options.state ?? "all",
     limit: String(options.limit ?? 50),
+    include: "waiting",
   });
   return agentRunProgressPageFromWire(
     await request<unknown>(
@@ -8508,6 +8529,7 @@ export async function fetchActiveAgentRuns(
   const query = new URLSearchParams({
     state: "active",
     limit: String(options.limit ?? ACTIVE_RUN_PAGE_LIMIT),
+    include: "waiting",
   });
   if (options.scope !== undefined) query.set("scope", options.scope);
   if (options.cursor !== undefined) query.set("cursor", options.cursor);

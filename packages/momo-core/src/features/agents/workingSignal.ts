@@ -34,7 +34,8 @@
 //     lost frame cannot strand a badge with a clock running away to hours.
 // =============================================================================
 
-import type { AgentLeaseState, AgentRunPhase } from "../../lib/api";
+import type { AgentLeaseState, AgentRunPhase, AgentRunProgress } from "../../lib/api";
+import { queuedAhead } from "./runPhase";
 
 /** Which realtime source proved the agent is working, in priority order. */
 export type AgentWorkingSource = "run" | "status" | "typing";
@@ -78,6 +79,10 @@ export interface ServerRunFacts {
   queuePosition?: number;
   /** Untaken runs ahead of this one in the agent's queue, across channels. */
   aheadTotal?: number;
+  /** Jobs that must end before mine starts (ADR-0245 CQ7). Only the person who asked is told. */
+  turnsAhead?: number;
+  /** This run waits in our own worker's line (`AgentRunProgress.ours`), so no outside agent has to collect it. */
+  ours?: AgentRunProgress["ours"];
   /** When the run entered the queue (server clock). */
   queuedAtMs: number;
   claimedAtMs?: number;
@@ -285,14 +290,13 @@ export function mergeAgentWorkingSignals(
     .filter((v): v is number => typeof v === "number");
   const earliest = starts.length > 0 ? Math.min(...starts) : undefined;
   // Among queued runs the anchor is the one that goes first, so the shown
-  // position is the front of the line rather than whichever arrived last.
+  // position is the front of the line rather than whichever arrived last. A run
+  // with no number (a teammate's, ADR-0245 CQ7-4) never hides mine.
+  const ahead = (c: AgentWorkingSignal) =>
+    (c.server === undefined ? undefined : queuedAhead(c.server)) ?? Infinity;
   const anchor =
     strongest === "queued"
-      ? shown.reduce((a, b) =>
-          (b.server?.queuePosition ?? Infinity) < (a.server?.queuePosition ?? Infinity)
-            ? b
-            : a
-        )
+      ? shown.reduce((a, b) => (ahead(b) < ahead(a) ? b : a))
       : (shown.find((c) => c.startedAtMs === earliest) ?? shown[0]);
 
   const headlines: string[] = [];
