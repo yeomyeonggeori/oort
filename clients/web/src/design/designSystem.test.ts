@@ -428,6 +428,7 @@ const CONTAINER_PRIMITIVES = [
   "list-row.tsx",
   "permission-indicator.tsx",
   "popover.tsx",
+  "qr-code.tsx",
   "state-word.tsx",
   "status-chip.tsx",
   "tooltip.tsx",

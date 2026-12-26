@@ -6606,6 +6606,226 @@ export const catalog: MessageCatalog = {
       "value": "Glass background cannot be used while wallpaper is enabled. Turn off wallpaper to enable it again."
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "One person only · Joins as an admin · Don’t send it by email"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "An admin invite is for one person only."
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "Only workspace owners can create admin invites."
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "An admin invite can last up to 7 days."
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "One person can join within 7 days."
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "January"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "February"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "March"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "April"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "May"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "June"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "July"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "August"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "September"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "October"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "November"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "December"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": ". For "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": ", until "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "You’re invited."
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "You’re invited to "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
   "settings.invite.copyCard": [
     {
       "type": 0,
@@ -6628,6 +6848,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Deep link copied"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "Copy invite"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "Copied"
     }
   ],
   "settings.invite.createLabel": [
@@ -6758,6 +6990,12 @@ export const catalog: MessageCatalog = {
       "value": "Valid for"
     }
   ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "An invite can last up to 30 days."
+    }
+  ],
   "settings.invite.guestInvitesPaused": [
     {
       "type": 0,
@@ -6794,6 +7032,48 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't create the invite link. Try again in Settings › Members & invites."
     }
   ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 person only"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Up to "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · Until "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
   "settings.invite.listDescription": [
     {
       "type": 0,
@@ -6824,6 +7104,12 @@ export const catalog: MessageCatalog = {
       "value": "Uses"
     }
   ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "This address only opens on the same computer or network."
+    }
+  ],
   "settings.invite.newTitle": [
     {
       "type": 0,
@@ -6848,6 +7134,24 @@ export const catalog: MessageCatalog = {
       "value": "Only workspace owners or admins can create invite links."
     }
   ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "Card the recipient sees"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "Invite QR code"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "Anyone with this QR code can join"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -6864,6 +7168,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Role"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "Scan with a phone camera"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "Send by email"
     }
   ],
   "settings.invite.serverAddress": [

@@ -11,6 +11,7 @@
 
 import type { MessageService } from "../../i18n/types";
 import { ApiError, type Message } from "../../lib/api";
+import { inviteCodesIn } from "../../lib/inviteMask";
 import type { MessageNewEvent } from "../../lib/realtimeEvents";
 import { arrayField, bool, num, record, str } from "../../lib/wire";
 import { isPhotoAttachment } from "../attachments/model";
@@ -109,8 +110,10 @@ export function conversationLineFromFrame(
   if (kind === "work_session") return null;
   const props = record(payload.props) ?? {};
   const body = payload.type === "text" ? (payload.body ?? "").split(/\s+/).filter(Boolean).join(" ") : "";
-  // 카드거나 구독 알림이면 서버의 규칙(이름 가림 · 링크 가림)이 걸린다.
-  const plain = kind === undefined && props.subscription_notice === undefined && props.source === undefined && !NEEDS_SERVER.test(body);
+  // 카드거나 구독 알림이면 서버의 규칙(이름 가림 · 링크 가림)이 걸린다. 초대는 가리개에게도 묻는다: 표시 낱말 안에 보이지 않는 글자가 끼면
+  // `NEEDS_SERVER` 는 모른다(ADR-0243 D12).
+  const plain = kind === undefined && props.subscription_notice === undefined && props.source === undefined &&
+    !NEEDS_SERVER.test(body) && inviteCodesIn(payload.body ?? "").length === 0;
   const chars = [...body];
   const text = chars.length > TEXT_CHARS ? `${chars.slice(0, TEXT_CHARS).join("")}…` : body;
   return {

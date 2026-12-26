@@ -50,8 +50,19 @@ const koLocale = await koreanLocale();
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+// 연결 카드는 채널 묶음 밖에서 따로 받는다(#4253, `gate-boot-bundle`의 「QR 그리기」가 묶음을 잰다). 여기 시험은 받은 뒤의 동작을 재므로 한 번
+// 세워 받아 둔다: 받은 조각은 다음부터 누른 그 자리에서 선다.
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  issueDeviceLink.mockReturnValue(new Promise(() => undefined));
+  markPhoneLinkCardPending(WS);
+  mount();
+  click("phone-link-card-create");
+  await vi.waitFor(async () => {
+    await flush();
+    expect(q("device-link-card")).not.toBeNull();
+  });
+  unmount();
 });
 
 beforeEach(() => {

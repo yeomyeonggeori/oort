@@ -403,6 +403,13 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 승격마다 한 번([#8126](https://github.com/yeomyeonggeori/oort/issues/8126)) 그 판에 새로 생긴 것을 여기 적고, 같은 일을 하던 것은 합친다.
 
+### v0.1.53
+
+| 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
+|---|---|---|---|
+| `QrCode` | 웹 `design/ui/qr-code.tsx` | QR 하나. 기기 연결 카드 둘과 초대 카드가 같은 그리기를 쓴다. 화면이 설 때 따로 받는다(첫 묶음에 싣지 않는다) | 폰은 `features/invite/InviteQrCode.tsx`: 어두운 테마에서도 종이는 밝고, 앱을 떠나는 동안에는 그리지 않는다 |
+| 초대 카드의 미리보기 · `--spacing-invite-card` | 웹 `features/settings/InviteCardPreview.tsx`, 폰 `features/invite/InviteCardPreview.tsx` | 받는 사람이 메신저에서 볼 카드를 보내기 전에 그대로 보여 준다. 그림과 말은 서버가 보내는 것과 같다(코어 `inviteCardPreview`) | 대화 안 링크 카드(`LinkCard`)는 받은 글에 서는 것이고 누르면 열린다. 이것은 누르지 않는다 |
+
 ### v0.1.52
 
 값과 규칙이 다른 문서에 있는 것은 그곳을 가리키기만 한다.

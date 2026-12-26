@@ -572,6 +572,12 @@ export const catalog: MessageCatalog = {
       "value": "仅运维人员可更改"
     }
   ],
+  "common.masked.invite": [
+    {
+      "type": 0,
+      "value": "[邀请链接]"
+    }
+  ],
   "common.permission.operatorOnly": [
     {
       "type": 0,

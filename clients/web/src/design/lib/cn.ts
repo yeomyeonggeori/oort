@@ -91,6 +91,7 @@ export const NAMED_MEASURES = [
   "select-list-min",
   "select-list-max",
   "sent-place-card",
+  "invite-card",
   "menu-schedule",
   "menu-two-line",
   "tooltip-reason",

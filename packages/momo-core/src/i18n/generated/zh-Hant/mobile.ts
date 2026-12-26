@@ -989,6 +989,42 @@ export const catalog: MessageCatalog = {
       "value": "取消"
     }
   ],
+  "mobile.invite.failed": [
+    {
+      "type": 0,
+      "value": "無法建立邀請連結。請稍後再試。"
+    }
+  ],
+  "mobile.invite.title": [
+    {
+      "type": 0,
+      "value": "邀請成員"
+    }
+  ],
+  "mobile.inviteLink.close": [
+    {
+      "type": 0,
+      "value": "關閉邀請提示"
+    }
+  ],
+  "mobile.inviteLink.next": [
+    {
+      "type": 0,
+      "value": "若要加入，請先在設定中登出，再重新打開這個連結。"
+    }
+  ],
+  "mobile.inviteLink.openSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "mobile.inviteLink.title": [
+    {
+      "type": 0,
+      "value": "你收到了一個邀請"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
