@@ -233,7 +233,8 @@ describe.skipIf(ENGINES.length === 0)("일하는 코메토", () => {
           await end(page, status);
           await turns(page, {});
           if (move) await playing(page, "talk", move);
-          else expect(await page.locator("#talk .cometto-at-work").count()).toBe(0);
+          // 마지막 모습이 있으면 한 바퀴(1.8초)를 돈다. 그 절반 안에 걷히면 곧바로다.
+          else await page.waitForSelector("#talk .cometto-at-work", { state: "detached", timeout: COMETTO_LAP_MS.surprised / 2 });
         } finally {
           await close();
         }
