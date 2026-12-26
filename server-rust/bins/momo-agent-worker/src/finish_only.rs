@@ -416,8 +416,11 @@ mod tests {
         let mut said = 0;
         for (at, _) in door.match_indices("_SENTENCE: &str =") {
             let text = door[at..].split('"').nth(1).expect("a string");
-            // words that cannot be handed on are the helper's to refuse; the direct road never says so
-            if text.starts_with("이 글은 그대로 맡길 수 없어요") {
+            // two are the helper's own words, and the direct road never says them: what it would not hand on, and a
+            // picture that came back as words
+            if text.starts_with("이 글은 그대로 맡길 수 없어요")
+                || text == hosted_door::ICON_ONLY_WORDS_SENTENCE
+            {
                 continue;
             }
             said += 1;

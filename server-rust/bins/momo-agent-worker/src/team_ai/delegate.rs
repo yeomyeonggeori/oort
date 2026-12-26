@@ -845,6 +845,8 @@ impl AgentWorker {
         // from the raw answer to the writer: not in the model's input, not in a log line (`PictureBytes` prints
         // a length), not in the audit row, not in the task row.
         let mut picture: Option<exec::PictureBytes> = None;
+        // An app icon was asked for and only words came back.
+        let mut only_words = false;
         let (code, to, usage_row, merge_input) = match reply {
             HermesReply::Failed { code, ms, label } => {
                 if kind == HermesKind::AppIcon {
@@ -924,6 +926,7 @@ impl AgentWorker {
                 if let Err(code) = drew {
                     // Nothing says a picture was made. (One that came and could not be used says nothing against it.)
                     if kind == HermesKind::AppIcon && code == DelegateCode::Failed {
+                        only_words = !answer.is_empty();
                         self.note_icon_drawing(
                             workspace_id,
                             run_id,
@@ -991,12 +994,17 @@ impl AgentWorker {
                 hermes.settle = Some(settle_for(code.as_str(), to, None));
             }
             trace.latency_ms = millis(started);
+            let sentence = if only_words {
+                crate::hosted_door::ICON_ONLY_WORDS_SENTENCE
+            } else {
+                exec::fixed_sentence(code)
+            };
             return self
                 .team_ai_finish(
                     job,
                     payload,
                     run_id,
-                    Some(exec::fixed_sentence(code).to_string()),
+                    Some(sentence.to_string()),
                     json!({}),
                     None,
                     Ending::Closed(closed_code(code)),

@@ -3885,17 +3885,17 @@ async fn x31_with_no_operator_ceiling_the_workspace_cap_binds_and_the_default_is
 
 // --- #8158 (ADR-0240): app icon candidates handed on to Hermes --------------------------------
 
-const ICON_CARD: &str = "앱 아이콘 후보를 그려 왔어요. 마음에 드는 것을 골라 주세요.";
+const ICON_CARD: &str = "앱 아이콘 후보를 그려 왔어요. 맥 앱에서 골라 바꿀 수 있어요.";
 const ICON_CLOSED: &str = "지금은 앱 아이콘 후보를 그릴 수 없어요.";
 const ICON_ASK: &str = "눈 오는 밤의 여우로 앱 아이콘을 만들어 줘";
 
 /// A world whose conversation is the 1:1 of the owner and the helper.
 async fn icon_world() -> World {
-    icon_world_with(AfterStore::Nothing).await
+    icon_world_with(drawn(), AfterStore::Nothing).await
 }
 
-async fn icon_world_with(after: AfterStore) -> World {
-    let w = world_with_api(drawn(), ApiBehavior::Store { after }).await;
+async fn icon_world_with(answer: Behavior, after: AfterStore) -> World {
+    let w = world_with_api(answer, ApiBehavior::Store { after }).await;
     sqlx::query("DELETE FROM membership WHERE channel_id = $1 AND member_id NOT IN ($2, $3)")
         .bind(w.t.channel_id)
         .bind(w.t.owner_id)
@@ -4229,7 +4229,7 @@ async fn x34_a_person_who_used_up_their_icon_calls_is_told_so_before_hermes() {
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn x35_an_icon_whose_pictures_cannot_be_bound_is_the_failure_sentence_alone() {
-    let w = icon_world_with(AfterStore::LinkedElsewhere).await;
+    let w = icon_world_with(drawn(), AfterStore::LinkedElsewhere).await;
     let (worker, _) = w.worker(vec![], &Setup::icon());
     ask_marked(&w, ICON_ASK).await;
     w.drain(&worker).await;
@@ -4244,4 +4244,51 @@ async fn x35_an_icon_whose_pictures_cannot_be_bound_is_the_failure_sentence_alon
     );
     let rows = attachments(&w.su, &w.t).await;
     assert!(rows.iter().all(|row| row.message_id != Some(message)));
+}
+
+/// Hermes answered an icon request without a picture (#8158). Words alone are said to be words alone, as the window shows
+/// it; an answer with nothing in it, and a picture that cannot be used, keep the sentences every kind has.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn x36_an_icon_answered_with_words_alone_says_so() {
+    let two = format!("![a]({0}) ![b]({0})", address("png", &picture_bytes()));
+    for (label, answer, sentence, code, signal) in [
+        (
+            "words",
+            "그림 도구를 쓸 수 없어요.".to_string(),
+            "Hermes가 글로만 답했어요.",
+            "failed",
+            Some("no_picture"),
+        ),
+        (
+            "nothing",
+            " ".to_string(),
+            "Hermes가 일을 끝내지 못했어요.",
+            "failed",
+            Some("no_picture"),
+        ),
+        (
+            "two pictures",
+            two,
+            "그림은 만들어졌지만 올리지 못했어요.",
+            "picture_failed",
+            None,
+        ),
+    ] {
+        let w = icon_world_with(answering(answer), AfterStore::Nothing).await;
+        let (worker, routed) = w.worker(vec![], &Setup::icon());
+        let run = ask_marked(&w, ICON_ASK).await;
+        w.drain(&worker).await;
+        assert_eq!(w.fake.connections(), 1, "{label}: asked once");
+        assert!(routed.model.requests().is_empty(), "{label}: no write-up");
+        assert_eq!(agent_texts(&w.su, &w.t).await, [sentence], "{label}");
+        let (_, props) = last_agent_message(&w.su, &w.t).await.unwrap();
+        assert!(props.get("kind").is_none(), "{label}: {props}");
+        assert_eq!(
+            w.run_error_code(run).await.as_deref(),
+            Some(format!("hermes_{code}").as_str()),
+            "{label}: the closed word is the one every kind has"
+        );
+        assert_eq!(icon_signal(&w).await.as_deref(), signal, "{label}");
+    }
 }

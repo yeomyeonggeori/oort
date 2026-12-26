@@ -41,6 +41,7 @@ use momo_workspace_actions::hosted_expression::{
 };
 use momo_workspace_actions::team_ai_hermes::{DelegateCode, HermesKind};
 use momo_workspace_actions::team_ai_hermes_exec::picture_of;
+use momo_workspace_actions::team_ai_hermes_request::clean_request;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -84,6 +85,9 @@ pub(crate) const ICON_LIMIT_SENTENCE: &str =
     "지금은 앱 아이콘을 더 그릴 수 없어요. 조금 뒤에 다시 부탁해 주세요.";
 pub(crate) const ICON_WORDS_SENTENCE: &str =
     "이 글은 그대로 맡길 수 없어요. 메일 주소나 이름을 빼고 짧게 다시 부탁해 주세요.";
+/// …when the helper handed it on and Hermes answered with words alone. What those words were is not posted.
+pub(crate) const ICON_ONLY_WORDS_SENTENCE: &str = "Hermes가 글로만 답했어요.";
+/// …and when Hermes itself was asked, whatever went wrong: this one is posted as Hermes.
 pub(crate) const ICON_FAILED_SENTENCE: &str =
     "앱 아이콘 후보를 그리지 못했어요. 다시 부탁해 주세요.";
 
@@ -115,8 +119,10 @@ enum IconGate {
     Shut,
     /// …or for this person: a guest.
     Guest,
+    /// What they wrote is not handed on: a `MEDIA:` mark, or not 2 to 1,200 characters. Nothing is counted.
+    Words,
     Refused(IconRefused),
-    /// Counted, committed, and to be drawn: the person's own words and who they are.
+    /// Counted, committed, and to be drawn: the person's own words, cleaned, and who they are.
     Draw {
         words: String,
         requester: Uuid,
@@ -182,7 +188,8 @@ enum Proposed {
 }
 
 /// The gate of an app icon's turn, in one transaction that commits **before** Hermes is called: whose request this is,
-/// whether the door is open for them, and one call counted ([`take_icon_call_in_tx`]).
+/// whether the door is open for them, whether their words are of the shape the helper's own hand-over must have
+/// ([`clean_request`]: what it returns is what is sent), and one call counted ([`take_icon_call_in_tx`]).
 async fn icon_gate_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -224,13 +231,13 @@ async fn icon_gate_in_tx(
     if !open {
         return Ok(IconGate::Shut);
     }
+    let Ok(words) = clean_request(&words.unwrap_or_default()) else {
+        return Ok(IconGate::Words);
+    };
     if let Err(refused) = take_icon_call_in_tx(conn, workspace_id, run_id, requester).await? {
         return Ok(IconGate::Refused(refused));
     }
-    Ok(IconGate::Draw {
-        words: words.unwrap_or_default(),
-        requester,
-    })
+    Ok(IconGate::Draw { words, requester })
 }
 
 impl AgentWorker {
@@ -538,6 +545,7 @@ impl AgentWorker {
                 return Some(say(ICON_CLOSED_SENTENCE).await);
             }
             Ok(IconGate::Guest) => return Some(say(ICON_CLOSED_SENTENCE).await),
+            Ok(IconGate::Words) => return Some(say(ICON_WORDS_SENTENCE).await),
             Ok(IconGate::Refused(IconRefused::Spent)) => {
                 return Some(say(ICON_FAILED_SENTENCE).await)
             }

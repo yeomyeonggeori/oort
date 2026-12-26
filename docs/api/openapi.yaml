@@ -228,9 +228,10 @@ tags:
     description: ADR-0129 workspace memory lifecycle, source links, and admin policy.
   - name: moderation
     description: >
-      ADR-0241 reports. A person's full app session only: an agent bearer, a developer token and
-      the narrow tokens are 403. Every answer is `no-store`, and none says whether somebody else
-      reported the same thing.
+      ADR-0241 reports, and the desk where owners and administrators end them. A person's full app
+      session only: an agent bearer, a developer token and the narrow tokens are 403. Every answer is
+      `no-store`, and none tells anybody but whoever may see a case whether somebody else reported
+      the same thing.
   - name: workspace-settings
     description: >
       Operator-only workspace.settings bag (#1800/#1770). Owner/admin. The bag
@@ -12179,6 +12180,176 @@ paths:
         "503":
           description: The server is busy; retry after `Retry-After`.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases:
+    get:
+      tags: [moderation]
+      operationId: listModerationCases
+      summary: The reports desk. What waits, or what was handled, without a word of it.
+      description: >
+        ADR-0241 D3 · D7. The cases the caller may see, 50 a page. `open` starts with the oldest, `ended` with the one that
+        was ended last. Neither what was reported nor anybody's name is here: a card asks for its own case. A case leaves
+        both lists when its copy is emptied, 30 days after it ended and never later than 180 days after it was opened. An
+        owner or administrator who is kept out of a case finds neither it nor its count.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: list, in: query, required: false, schema: {type: string, enum: [open, ended], default: open}}
+        - {name: cursor, in: query, required: false, description: Opaque. `nextCursor` of the page before., schema: {type: string}}
+      responses:
+        "200":
+          description: One page.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModerationCaseListResponse"}
+        "400":
+          description: Another list, or a cursor that is none.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an owner's or administrator's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases/{caseId}:
+    get:
+      tags: [moderation]
+      operationId: getModerationCase
+      summary: One case with the copies that were taken when it was reported.
+      description: >
+        ADR-0241 D3 · D7. To ask for a case is to open it: the audit trail gets one line for each person and case, with the
+        number of the case and nothing it says. So a client asks for the cards that are on the screen. The copies are what
+        was there at the moment of each report. What became of it since is `changed` and `gone`, and never the new words.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The case.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModerationCaseResponse"}
+        "400":
+          description: A malformed case id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a person's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing case, one that was emptied and one the caller may not see answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases/{caseId}/files/{fileId}:
+    get:
+      tags: [moderation]
+      operationId: getModerationCaseFile
+      summary: One file that a case holds.
+      description: >
+        ADR-0241 D3. `files[].id` or `pictureId` of one of the reports of this very case: a file of the reported message, also
+        after the message was deleted; the photo the reported person had then; the picture of a reported expression or agent.
+        It opens the case like `getModerationCase`. Files of the message and photos answer `Range` like
+        `getAttachmentContent`; a picture out of the copy comes whole. Every answer is a download and is never rendered
+        inline.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: fileId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Range, in: header, required: false, description: As in `getAttachmentContent`., schema: {type: string}}
+      responses:
+        "200":
+          description: The bytes.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store, "private, no-store, no-transform"]}}
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        "206":
+          description: The bytes that `Range` asked for.
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        "400":
+          description: A malformed id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a person's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: The case is not there for the caller, or it holds no such file.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "416":
+          description: The range starts past the end of the file.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "502":
+          description: The archive did not answer.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/moderation/cases/{caseId}/actions:
+    post:
+      tags: [moderation]
+      operationId: handleModerationCase
+      summary: One button on the reports desk. It does what it says and ends the case.
+      description: >
+        ADR-0241 D7. What was pressed and the end of the case are one transaction: when any of it is refused, nothing
+        happened. For the owners and administrators who may see the case. Everybody else gets the 404 of a case that
+        does not exist. `delete_message` takes down the one message the case is about, whoever wrote it, together with
+        what runs, approvals and link cards copied out of it; the runs it called that have not ended are cancelled with
+        `error.code` `message_deleted`. `remove_member` is `removeWorkspaceMember`: the same ranks and the same
+        refusals, never a ban, and no reason. A note ends nothing. A case that was kept can still be changed until its
+        copy is emptied, 30 days after it ended.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModerationActionRequest"}
+      responses:
+        "200":
+          description: >
+            What was done, which is not always what was pressed: whoever left by themselves is not removed again.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModerationActionResponse"}
+        "400":
+          description: A malformed case id, or a body that is none of the shapes above.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: >
+            Not an active member's full app session. `case_reported_by_you`: the caller reported this, so somebody else
+            has to take it down. Or the removal is refused for the caller's rank, as `removeWorkspaceMember` refuses it.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: A missing case and one the caller may not see answer the same.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: >
+            `case_closed`: the case is not as the caller saw it. Somebody ended it first, or its copy was emptied. Or the
+            removal is refused as `removeWorkspaceMember` refuses it, such as the last owner.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: >
+            `case_wrong_target`: that cannot be done about what the case is about. `case_other_reasons`: an expression
+            that was reported for its rights or a face does not come back.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`. Nothing happened.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/agents/makers:
     get:
@@ -17979,7 +18150,8 @@ paths:
         contributes no row and no count. A jobs run row also carries trigger
         (work, mention or thread_reply), phase (the ADR-0200 word: queued,
         claimed, running, awaiting_approval, paused, succeeded, failed,
-        timed_out, cancelled), durationMs once finished, resultMessageId (the
+        timed_out, cancelled), durationMs once finished, triggerMessageId (the message that
+        called the agent; the id only), resultMessageId (the
         agent's newest text message of the run; the id only) and agentReported
         (the closed code-task result the agent reported, ADR-0162 증보 5 C1 and
         C2, never verified by the server), and hasWorkItem with workItemNumber
@@ -20740,6 +20912,9 @@ paths:
         body is not copied into audit detail. Repeating an already-completed
         delete returns the same tombstone without another outbox event. A work item
         titled by this message keeps a fixed word instead (`titleSource: removed`).
+        The runs this message called that have not ended are cancelled with
+        `error.code` `message_deleted`, and what runs, approvals and link cards
+        copied out of it is blanked (ADR-0241 D7).
       security:
         - bearerAuth: []
       parameters:
@@ -20773,7 +20948,8 @@ paths:
         "409":
           description: >
             `work_item_lock_conflict`: a work item titled by this message was being written at the
-            same moment. Nothing changed; retry after `Retry-After`.
+            same moment, or an agent was being called with it. Nothing changed; retry after
+            `Retry-After`.
           headers:
             Retry-After:
               schema: {type: integer, minimum: 1}
@@ -29980,6 +30156,23 @@ components:
           description: >
             One-time raw invite code. Shown once at creation/regenerate.
             Never store this in examples, samples, or logs.
+        joinPage:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0243 D11. Present, and `true`, only while the operator's
+            `MOMO_JOIN_PAGE_ENABLED` is `true`: `GET /join?code=<code>` on this
+            server is then the invite page, and a client sends that address and
+            shows it as a QR code. Absent, a client sends what it sent before.
+        publicBaseUrl:
+          type: string
+          format: uri
+          description: >
+            ADR-0243 D1. The public address the operator set
+            (`MOMO_PUBLIC_BASE_URL`, https, without a trailing slash): it goes in
+            front of `/join?code=`. Absent when none is set; a client then uses
+            the address it reaches this server at.
+          example: https://team.example.com
 
     InviteListResponse:
       type: object
@@ -35546,6 +35739,184 @@ components:
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    ModerationOutcome:
+      type: string
+      nullable: true
+      enum: [kept, message_deleted, member_removed, message_deleted_member_removed, expression_restored, expression_deleted, null]
+      description: 'What was done to the case so far. Null while it is open. `kept` is the one end that can still be changed.'
+    ModerationCaseListResponse:
+      type: object
+      additionalProperties: false
+      required: [openCount, cases]
+      properties:
+        openCount: {type: integer, format: int64, description: 'Every open case the caller sees, on this page or not.'}
+        cases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, openedAtMs, outcome]
+            properties:
+              id: {type: string, format: uuid}
+              kind: {type: string, enum: [message, member, expression]}
+              openedAtMs: {type: integer, format: int64, description: When it was reported first.}
+              outcome: {$ref: "#/components/schemas/ModerationOutcome"}
+        nextCursor: {type: string, description: Present only when more follow.}
+    ModerationPerson:
+      type: object
+      additionalProperties: false
+      required: [memberId, name]
+      properties:
+        memberId: {type: string, format: uuid}
+        name: {type: string}
+    ModerationCaseResponse:
+      type: object
+      additionalProperties: false
+      required: [id, target, openedAtMs, outcome, nameHidden, gone, whose, reports, history]
+      properties:
+        id: {type: string, format: uuid}
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          properties:
+            kind: {type: string, enum: [message, member, expression]}
+            id: {type: string, format: uuid}
+        openedAtMs: {type: integer, format: int64}
+        outcome: {$ref: "#/components/schemas/ModerationOutcome"}
+        nameHidden:
+          type: boolean
+          description: >
+            The server does not know who asked for what was reported, so nobody is told who reported it. The same for
+            whoever asks, the reporter too.
+        gone:
+          type: boolean
+          description: The message or the expression was deleted, or the member is not in the workspace any more.
+        whose:
+          type: object
+          additionalProperties: false
+          required: [memberId, name, kind]
+          description: The author, the member, or whoever uploaded the expression.
+          properties:
+            memberId: {type: string, format: uuid}
+            name: {type: string, description: 'As it was at the first report. Of an uploader, as it is now.'}
+            kind: {type: string, enum: [human, agent]}
+        place:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          description: Of a message only, where it was written.
+          properties:
+            kind: {type: string, enum: [public, private, direct, group]}
+            channelId:
+              type: string
+              format: uuid
+              description: Only of a public channel, or when the caller sits in it. The same for `name`.
+            name: {type: string}
+        reports:
+          type: array
+          description: The first one first. A case that hides names has one.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, reason, reportedAtMs, copy, changed]
+            properties:
+              id: {type: string, format: uuid}
+              reason: {type: string, enum: [harassment, sexual, spam, violence, privacy, copyright, face, other]}
+              note: {type: string}
+              reportedAtMs: {type: integer, format: int64}
+              by:
+                allOf: [{$ref: "#/components/schemas/ModerationPerson"}]
+                description: Left out with `nameHidden`, and when it is not known any more who it was.
+              copy:
+                type: object
+                additionalProperties: false
+                required: [name, cardWords, edited, files]
+                properties:
+                  name: {type: string, description: 'Of the author, the member or the expression.'}
+                  messageType: {type: string, description: Of a message only.}
+                  body: {type: string, description: Of a message only.}
+                  cardWords:
+                    type: array
+                    items: {type: string}
+                    description: What the card of the message said, line by line. Whoever sent it wrote these.
+                  edited: {type: boolean, description: It had been edited before it was reported.}
+                  files:
+                    type: array
+                    description: None of a confidential channel, not even a count.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, name, mime, sizeBytes]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        mime: {type: string}
+                        sizeBytes: {type: integer, format: int64}
+                  pictureId:
+                    type: string
+                    format: uuid
+                    description: The picture of a member or an expression. Ask for it as a file of the case.
+              changed: {type: boolean, description: The message says something else by now.}
+        takeDown:
+          type: string
+          enum: [you, another, nobody]
+          description: >
+            Who can delete the message or bring the expression back. `another`: the caller reported it, and somebody else sees
+            the case too. `nobody`: the caller reported it and is alone with it; point at the server's operator. Left out for a
+            member.
+        removal:
+          type: string
+          enum: [allowed, owner, rank, left]
+          description: Can the caller remove the person. Left out when what was reported leads to no person.
+        history:
+          type: array
+          description: What was done, the first thing first. The last line that is no `note` says who ended the case and when.
+          items:
+            type: object
+            additionalProperties: false
+            required: [action, atMs, messageDeleted]
+            properties:
+              action: {type: string, enum: [keep, delete_message, remove_member, restore_expression, delete_expression, note]}
+              by: {$ref: "#/components/schemas/ModerationPerson"}
+              atMs: {type: integer, format: int64}
+              messageDeleted: {type: boolean, description: A removal that took the message down as well.}
+              note: {type: string}
+    ModerationCaseSeen:
+      type: string
+      enum: [open, kept]
+      description: >
+        How the case stood on the caller's screen. `kept` is a case that ended with `keep`, the one end that can still
+        be changed. When the case is not like that any more, the answer is 409 `case_closed`.
+    ModerationActionRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, seen]
+          properties:
+            action: {type: string, enum: [keep, delete_message, restore_expression, delete_expression]}
+            seen: {$ref: "#/components/schemas/ModerationCaseSeen"}
+        - type: object
+          additionalProperties: false
+          required: [action, seen, deleteMessage]
+          properties:
+            action: {type: string, enum: [remove_member]}
+            seen: {$ref: "#/components/schemas/ModerationCaseSeen"}
+            deleteMessage:
+              type: boolean
+              description: Take the message down as well. Ignored when the case is about a member and not a message.
+        - type: object
+          additionalProperties: false
+          required: [action, note]
+          properties:
+            action: {type: string, enum: [note]}
+            note: {type: string, minLength: 1, maxLength: 500, description: For whoever may see the case. Not blank.}
+    ModerationActionResponse:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: {$ref: "#/components/schemas/ModerationOutcome"}
     PictureMakersResponse:
       type: object
       required: [agents]
@@ -38104,6 +38475,10 @@ components:
           type: string
           format: uuid
           description: "include=jobs run row only: the agent's newest live text message of this run. The id only."
+        triggerMessageId:
+          type: string
+          format: uuid
+          description: "include=jobs run row only: the message that called the agent, absent when none did. The label is made of its words, so a client that hides the message hides the label."
         agentReported:
           $ref: "#/components/schemas/AgentReportedResult"
         hasWorkItem:
@@ -40611,8 +40986,9 @@ components:
               uniqueItems: true
               description: >
                 The bundles whose line the screen showed (the ones that carry a notice: `files`, `memory`,
-                and `hermes` — ADR-0201 증보 v4 P10, whose two-sentence notice says the request sentence goes to
-                the AI company Hermes uses and stays in Hermes's own record).
+                and `hermes` — ADR-0201 증보 v4 P10, whose notice says the request sentence goes to the AI company
+                Hermes uses and stays in Hermes's own record, and that an app icon's request goes as the person
+                wrote it, ADR-0240 D2).
               items: {type: string, enum: [files, memory, hermes]}
             noticeVersion:
               type: string
@@ -40620,8 +40996,9 @@ components:
                 The wording version the screen showed. One of the versions the server lists
                 (`momo_agent::team_ai_roles::NOTICE_VERSIONS`, newest last); a new wording appends
                 a version and never removes one while a client can still show it. `2026-11-06.v2` added
-                the `hermes` notice (#5369); the `files` and `memory` lines are the same in both.
-              enum: ["2026-11-01.v1", "2026-11-06.v2"]
+                the `hermes` notice (#5369) and `2026-12-28.v3` its sentence about app icons (#8158); the
+                `files` and `memory` lines are the same in all three.
+              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
             via:
               type: string
               description: The screen. `card` is not here — a card's consent is the approval's own record.
@@ -40841,6 +41218,11 @@ components:
             ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
             server takes POST /v1/app-runs. An app shows its notice and sends only when this is
             true. Absent on older servers, and absent means the same as false.
+        operatorContactUrl:
+          type: string
+          description: >
+            ADR-0241 D2 (#8175). Where people reach whoever runs this server (MOMO_OPERATOR_CONTACT_URL): an https or a
+            mailto link. Absent when the server has none, and on older servers.
 
     WorkspaceResponse:
       type: object

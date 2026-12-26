@@ -205,8 +205,9 @@ pub async fn run_partial_pump(
 }
 
 /// One durable slice: hand the window's text to the accumulator and publish the
-/// answer so far. Returns `true` when the read floor narrowed mid-turn so the
-/// pump must stop publishing both durable slices and ephemeral hints.
+/// answer so far. Returns `true` when the read floor narrowed mid-turn, or the run
+/// ended (#8175), so the pump must stop publishing both durable slices and ephemeral
+/// hints.
 ///
 /// A failure keeps the text — [`MessageStream::push`] appends before it writes,
 /// and `body` is absolute — so the next window re-states it. That is why this
@@ -227,6 +228,10 @@ async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut Pum
         }
         Err(crate::stream::StreamError::ReadFloorNarrowed) => {
             tracing::info!("streamed slice withheld: channel read tier narrowed or revoked");
+            true
+        }
+        Err(crate::stream::StreamError::RunOver) => {
+            tracing::info!("streamed slice withheld: the run ended meanwhile");
             true
         }
         Err(error) => {

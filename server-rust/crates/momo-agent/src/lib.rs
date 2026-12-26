@@ -179,6 +179,8 @@ pub mod memory_suggest;
 pub mod memory_switches;
 pub mod memory_tools;
 pub mod mention;
+/// ADR-0241 D7 ④ (#8175) — the copies of a deleted message.
+pub mod message_copies;
 pub mod origin;
 pub mod owner_key;
 pub mod personal;
@@ -234,12 +236,13 @@ pub use agent_port_memory_gate::{
 };
 pub use approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
-    cancel_pending_approvals_for_run_in_tx, count_pending_workspace_actions_in_tx,
-    create_pending_approval_in_tx, decided_props_patch, decision_broadcast_payload,
-    decision_event_payload, decision_receipt, default_expires_at, existing_decision_in_tx,
-    grant_secret_claim_in_tx, is_active_channel_member_in_tx, is_active_human_member_in_tx,
-    list_approvals_in_tx, lock_agent_and_count_pending_workspace_actions_in_tx,
-    lock_approval_in_tx, lock_target_and_find_pending_action_in_tx, login_handoff_session_id,
+    cancel_pending_approval_in_tx, cancel_pending_approvals_for_run_in_tx,
+    count_pending_workspace_actions_in_tx, create_pending_approval_in_tx, decided_props_patch,
+    decision_broadcast_payload, decision_event_payload, decision_receipt, default_expires_at,
+    existing_decision_in_tx, grant_secret_claim_in_tx, is_active_channel_member_in_tx,
+    is_active_human_member_in_tx, list_approvals_in_tx,
+    lock_agent_and_count_pending_workspace_actions_in_tx, lock_approval_in_tx,
+    lock_target_and_find_pending_action_in_tx, login_handoff_session_id,
     login_handoff_session_id_dropped_detail, mark_approval_decided_in_tx,
     mark_approval_expired_in_tx, normalized_reason, overdue_approvals_in_tx, record_decision_in_tx,
     resume_job_payload, stamp_secret_claimed_in_tx, tool_grants_from_payload, validated_limit,
@@ -531,12 +534,12 @@ pub use run::{
     load_agent_run_with_visibility_in_tx, load_eligible_agent_in_tx, lock_gateway_run_in_tx,
     lock_run_for_cancel_in_tx, mark_run_started_in_tx, park_run_for_approval_in_tx,
     park_runs_for_control_window_in_tx, requeue_run_from_approval_in_tx,
-    resume_runs_from_control_window_in_tx, run_answer_root_in_tx, run_trigger_message_in_tx,
-    succeed_parked_run_in_tx, terminal_run_ids_in_tx, trigger_summary, validated_run_limit,
-    AgentRunRow, AgentRunSummaryPage, AgentRunSummaryRow, AnswerPlaceFacts, CancellableRun,
-    CompletionStatusError, CreatedRun, EligibleAgent, GatewayRunSnapshot, NewAgentRun, ParkedRun,
-    RunBindingRejected, RunOrigin, RunStatus, RunTrigger, WelcomeKind, PROP_ANSWERS_MESSAGE_ID,
-    TRIGGER_SUMMARY_LIMIT,
+    resume_runs_from_control_window_in_tx, run_answer_root_in_tx, run_is_over_in_tx,
+    run_trigger_message_in_tx, succeed_parked_run_in_tx, terminal_run_ids_in_tx, trigger_summary,
+    validated_run_limit, AgentRunRow, AgentRunSummaryPage, AgentRunSummaryRow, AnswerPlaceFacts,
+    CancellableRun, CompletionStatusError, CreatedRun, EligibleAgent, GatewayRunSnapshot,
+    NewAgentRun, ParkedRun, RunBindingRejected, RunOrigin, RunStatus, RunTrigger, WelcomeKind,
+    PROP_ANSWERS_MESSAGE_ID, TRIGGER_SUMMARY_LIMIT,
 };
 pub use run_activity::{
     id_alphabet_ok, record_run_activity_in_tx, ActivityReport, RawActivity, RawPlanItem,

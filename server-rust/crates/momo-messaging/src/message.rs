@@ -1819,6 +1819,27 @@ pub async fn find_message_in_tx(
         .map_err(DbError::from)
 }
 
+/// [`find_message_in_tx`], and the message stays as it is until this transaction ends. For whoever makes a run out of a
+/// message that was said earlier: a delete in between would leave its words behind in the new run (ADR-0241 D7 ④). One that
+/// is under way is waited for, and one that comes later finds the run.
+pub async fn hold_message_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    message_id: Uuid,
+) -> Result<Option<StoredMessage>, DbError> {
+    let sql =
+        format!("SELECT {STORED_COLS} FROM message WHERE channel_id=$1 AND id=$2 FOR KEY SHARE");
+    let row = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    row.as_ref()
+        .map(decode_stored)
+        .transpose()
+        .map_err(DbError::from)
+}
+
 /// Shallow-merge a patch into a stored message's `props` (Swift
 /// `ApprovalDecisionRoutes.patchApprovalRequestMessage` :668-693).
 ///
@@ -1830,6 +1851,9 @@ pub async fn find_message_in_tx(
 /// `||` is a **shallow** merge on purpose: the patch replaces the keys it names
 /// and leaves every other key the producer wrote (`tool_name`, `arguments`,
 /// `call_id`, …) untouched. A whole-object replace would blank the card.
+///
+/// A deleted message is left alone, here and in every other writer of `props`: what a card says must
+/// not come back onto one that was taken down (ADR-0241 D7, #8175).
 ///
 /// Emits no broadcast: the caller publishes its updated full row explicitly.
 /// Approval settlement uses `settle_approval_card_in_tx` (ADR-0186 v6 R-b),
@@ -1844,7 +1868,7 @@ pub async fn patch_message_props_in_tx(
     let updated = sqlx::query(
         "UPDATE message \
             SET props = COALESCE(props, '{}'::jsonb) || $3 \
-          WHERE id = $2 AND workspace_id = $1",
+          WHERE id = $2 AND workspace_id = $1 AND deleted_at IS NULL",
     )
     .bind(workspace_id)
     .bind(message_id)
@@ -1880,7 +1904,9 @@ pub async fn patch_and_prune_message_props_in_tx(
 ) -> Result<bool, DbError> {
     let prune: Vec<String> = prune.iter().map(|key| (*key).to_string()).collect();
     let updated = sqlx::query(
-        "UPDATE message             SET props = (COALESCE(props, '{}'::jsonb) || $3) - $4::text[]           WHERE id = $2 AND workspace_id = $1",
+        "UPDATE message \
+            SET props = (COALESCE(props, '{}'::jsonb) || $3) - $4::text[] \
+          WHERE id = $2 AND workspace_id = $1 AND deleted_at IS NULL",
     )
     .bind(workspace_id)
     .bind(message_id)
@@ -1889,6 +1915,29 @@ pub async fn patch_and_prune_message_props_in_tx(
     .execute(&mut *conn)
     .await?;
     Ok(updated.rows_affected() > 0)
+}
+
+/// Take the words of a call out of what the runs it called posted. The worker writes an excerpt of the call into the
+/// `props` of every answer (`source_attribution`, `momo_agent::mention::message_source`), so a call that was taken down
+/// would still be quoted there (ADR-0241 D7 ④, #8175).
+///
+/// Only the server's own copy goes: what an agent repeats in its answer is the answer's. No app draws the excerpt, so
+/// nothing is published, and the answer does not count as edited.
+pub async fn forget_quoted_call_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    called_run_ids: &[Uuid],
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE message SET props = props #- '{source_attribution,excerpt}' \
+          WHERE workspace_id = $1 AND run_id = ANY($2) \
+            AND props #> '{source_attribution,excerpt}' IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(called_run_ids)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Patch the in-channel system card (`props.source = "server.hosted_seat_request.v1"`)

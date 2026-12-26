@@ -40,8 +40,9 @@
 //!
 //! A mention run's requester is the human who wrote the mention (`input`'s
 //! `author_member_id`, which `mention_run_input` writes) — the message itself is
-//! not read. `who_mine` narrows the page to rows the viewer asked for (runs) or
-//! owns (sessions), inside the same visibility.
+//! not read, and only its id is passed on (ADR-0241 D5, #8175). `who_mine` narrows
+//! the page to rows the viewer asked for (runs) or owns (sessions), inside the
+//! same visibility.
 //!
 //! ## The owner's own session waiting on an answer (ADR-0202 D4, #5639)
 //!
@@ -157,6 +158,9 @@ pub struct BoardRun {
     pub agent_report: Option<serde_json::Value>,
     /// `include_jobs` only: the agent's newest live message of this run.
     pub result_message_id: Option<Uuid>,
+    /// `include_jobs` only: the message that called the agent, by its id alone (ADR-0241 D5). An app that hides that message
+    /// hides the label made of it too. Nothing for a run that no message called.
+    pub called_by_message_id: Option<Uuid>,
     /// The work item the run belongs to (ADR-0222 증보 2026-12-22 K6). The board says only
     /// that there is one; the route names it to a viewer who can see the item.
     pub work_item_id: Option<Uuid>,
@@ -227,7 +231,7 @@ WITH sess AS ( \
          'session'::text AS source, NULL::text AS run_status, NULL::uuid AS requester_id, \
          NULL::text AS requester_name, NULL::int AS step_count, NULL::int AS run_commits, \
          NULL::text AS job_trigger, NULL::jsonb AS agent_report, NULL::uuid AS result_message_id, \
-         NULL::uuid AS work_item_id, \
+         NULL::uuid AS work_item_id, NULL::uuid AS called_by_message_id, \
          CASE WHEN $9::boolean AND ws.origin = 'host' AND ws.member_id = $2 \
                    AND EXISTS (SELECT 1 FROM work_host h \
                                 WHERE h.workspace_id = ws.workspace_id \
@@ -300,7 +304,8 @@ runs AS ( \
               ELSE 'mention' END AS job_trigger, \
          CASE WHEN $9::boolean AND jsonb_typeof(r.output->'artifacts') = 'object' \
               THEN r.output->'artifacts' END AS agent_report, \
-         rm.id AS result_message_id, r.work_item_id, false AS awaiting_owner \
+         rm.id AS result_message_id, r.work_item_id, \
+         CASE WHEN $9::boolean THEN r.trigger_message_id END AS called_by_message_id, false AS awaiting_owner \
     FROM agent_run r \
     JOIN channel c \
       ON c.workspace_id = r.workspace_id AND c.id = r.channel_id AND c.archived_at IS NULL \
@@ -477,6 +482,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<BoardItem, T3Error> {
             trigger: row.try_get("job_trigger")?,
             agent_report: row.try_get("agent_report")?,
             result_message_id: row.try_get("result_message_id")?,
+            called_by_message_id: row.try_get("called_by_message_id")?,
             work_item_id: row.try_get("work_item_id")?,
         })
     } else {
@@ -776,7 +782,14 @@ mod tests {
     fn the_query_selects_no_terminal_control_or_commit_column() {
         // The decider check compares the host id (see the test above); the rest
         // of the statement must not name any of these, host_id included.
-        let lowered = SELECT.to_lowercase().replacen(DECIDER_HOST_CHECK, "", 1);
+        // Of the message that called a run its id is selected, once and for `include_jobs` (ADR-0241 D5). Nothing it says is.
+        const CALLED_BY: &str =
+            "case when $9::boolean then r.trigger_message_id end as called_by_message_id";
+        let lowered = SELECT.to_lowercase();
+        assert_eq!(lowered.matches(CALLED_BY).count(), 1);
+        let lowered = lowered
+            .replacen(DECIDER_HOST_CHECK, "", 1)
+            .replacen(CALLED_BY, "", 1);
         for forbidden in [
             "pty_id",
             "attach_endpoint",
