@@ -64,13 +64,10 @@ const proveRed = process.env.SEND_FOLLOW_PROVE_RED ? listEnv("SEND_FOLLOW_PROVE_
 // ⑤ 가짜 서버의 시계: 확정본의 `createdAtMs`는 지금 + shiftMs + skewMs, 응답은 postDelayMs 뒤. shiftMs 는 페이지의 `Date` 와 같이 옮긴다.
 const backendClock = { skewMs: 0, postDelayMs: 150, shiftMs: 0, holdUntil: null, stamps: [] };
 const gateNow = () => Date.now() + backendClock.shiftMs;
-/**
- * 연달아 두 번의 되돌아옴은 알려진 실패다(#5641 실측 2026-11-10: 첫 글이 붙는 프레임에 위 줄이 64.4px 올라갔다가 다음 프레임에 7.4px
- * 내려앉음 — #5617 이 알려 둔 「바닥에서 보내기 거리 8px」과 같은 것). 고쳐지면 이 값을 false 로 바꿔 단정으로 올린다.
- */
-const KNOWN_RAPID_SETTLE = true;
-/** 보낸 뒤 바닥에서 7~8px 위에 앉는 것(#5617 알려 둔 것)도 같은 뿌리다. 고쳐지면 false 로 바꿔 「끝 바닥 거리 ≤ 1px」를 단정한다. */
-const KNOWN_SEND_SHORTFALL = true;
+/** 연달아 두 번의 되돌아옴(첫 글이 붙은 다음 프레임 7.4px, #5617)은 고쳐져 단정한다(2026-12-26 두 엔진 세 번씩 0회). true 면 테두리 안을 기록만 한다. */
+const KNOWN_RAPID_SETTLE = false;
+/** 보낸 뒤 바닥에서 7~8px 위에 앉던 것(#5617)도 고쳐져 「바닥 거리 ≤ 1px」를 단정한다. */
+const KNOWN_SEND_SHORTFALL = false;
 // 두 알려진 실패의 테두리(되돌아옴 ≤ 2회 · 가장 큰 되돌아감 ≤ 9px · 바닥 거리 ≤ 9px)는 `SEND_KNOWN`(still-measure.mjs)에 있다.
 /** 이번 실행에서 알려진 실패가 실제로 났는가(고쳐졌으면 「목록에서 빼라」를 알린다). */
 const knownSeen = { rapidSettle: 0, rapidRuns: 0, shortfall: 0, shortfallRuns: 0 };

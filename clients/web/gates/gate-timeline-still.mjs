@@ -14,7 +14,10 @@
 //   링크 카드    서버가 카드를 다 읽고 알림(`message.unfurl`) — 맨 아래: 마지막 줄 ≤ 1px · 바닥 거리 ≤ 1px · 되돌아옴 0 · 필 0 /
 //                위 읽기: 화면 위 밖의 줄에 카드가 붙을 때 보던 줄(창 좌표) ≤ 2px · 되돌아옴 0.
 //   반응         반응 하나가 붙고 떨어짐(`reaction.added` · `reaction.removed`) — 링크 카드와 같은 문턱.
-//   더 불러오기  맨 위에 닿아 옛 쪽이 앞에 붙음(가상 목록의 `firstItemIndex` 보정) — 보던 줄 ≤ 2px · 되돌아옴 0.
+//   더 불러오기  맨 위에 닿아 옛 쪽이 앞에 붙음(가상 목록의 `firstItemIndex` 보정) — 보던 줄의 **아래 끝** ≤ 2px · 되돌아옴 0. 맨 위에 있던 줄은
+//                앞에 글이 생기면 줄 안의 위 여백이 서므로(0 → 16), 줄의 위가 아니라 글이 놓인 아래 끝을 본다.
+//   휠로 올리는 중  휠을 계속 굴려 올리는 동안 옛 쪽이 붙음 — 굴린 만큼보다 앞서 가거나 끝에서 덜 간 차이 ≤ 2px(`handNumbers`) · 되돌아옴 0.
+//   같은 사람의 말  맨 위 줄이 옛 쪽 마지막 글에 이어지는 말풍선이 됨(위 여백 2 · 이름 줄 없어짐) — 보던 줄의 아래 끝 ≤ 2px · 되돌아옴 0.
 // 기존 게이트 셋의 장면은 다시 짜지 않고 불러 합친다(자식 프로세스로 돌리고 `*_OUT` 의 프레임 기록에서 숫자 넷을 낸다). 칸의 판정은
 // 그 게이트의 판정 그대로이고 숫자 넷은 곁에 적는다:
 //   typing-jitter(입력 · 상대 작성 중) · expression-jitter(가만히 — 다시 읽기 · 포커스 · 세대 교체 · 다시 연결 · 오프라인 · 등록/숨김 ·
@@ -33,7 +36,7 @@
 //   TIMELINE_STILL_PORT=<포트>        새 장면의 미리보기 포트(기본 5240). 기존 게이트는 +1 · +2 · +3 을 쓴다
 //   TIMELINE_STILL_ENGINES=webkit,chromium,firefox   (기본 셋 다. firefox 는 판이 없으면 「못 잼」 한 줄)
 //   TIMELINE_STILL_WIDTHS=1280,900,390               (기본 셋 다)
-//   TIMELINE_STILL_SCENES=entry,entry-card,entry-small,card,reaction,older   새 장면 고르기
+//   TIMELINE_STILL_SCENES=entry,entry-card,entry-small,card,reaction,older,older-wheel,older-join   새 장면 고르기
 //   TIMELINE_STILL_SETS=new,typing,expression,send   새 장면 · 불러올 기존 게이트 고르기
 //   TIMELINE_STILL_LOAD_MAX=<수>       부하 문턱(기본 12)
 //   TIMELINE_STILL_LOAD_WAIT=<초>      장면마다 부하가 문턱 아래로 내려오기를 기다리는 최대 시간(기본 0 = 기다리지 않음)
@@ -54,6 +57,7 @@ import {
   entrySettle,
   finalVerdict,
   frameGaps,
+  handNumbers,
   installEntryRecorder,
   judgeCell,
   knownFailureFor,
@@ -73,6 +77,7 @@ import {
 import {
   ANCHOR_TEXT,
   BODIES,
+  generalId,
   history,
   installBackend,
   openDm,
@@ -85,7 +90,7 @@ import {
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINES = ["webkit", "chromium", "firefox"];
 const WIDTHS = ["1280", "900", "390"];
-const SCENES = ["entry", "entry-card", "entry-small", "card", "reaction", "older"];
+const SCENES = ["entry", "entry-card", "entry-small", "card", "reaction", "older", "older-wheel", "older-join"];
 const SETS = ["new", "typing", "expression", "send"];
 // 환경 값은 미리보기를 띄우기 전에 읽는다: 틀린 값은 장면을 건너뛰지 않고 여기서 실패한다.
 const port = positiveIntEnv("TIMELINE_STILL_PORT", 5240);
@@ -138,6 +143,8 @@ const urlOf = (row) => /https?:\/\/\S+/.exec(row.body)?.[0] ?? null;
 const SMALL_SIZES = [12, 24];
 const SMALL_WIDTHS = [1280, 390];
 const SMALL_MIN_OVERFLOW = 100;
+/** 채널의 대화. 한 줄을 덜어 첫 쪽(50줄)의 맨 위가 상대의 이어지는 둘째 글이 되게 한다(`joinScene`). */
+const joinRows = rows.slice(0, -1).map((row) => ({ ...row, channelId: generalId }));
 const smallRows = (count) => history({ overrides: { 15: "그 부분은 내일 다시 볼게요.", 17: "네, 정리해서 올릴게요." } }).slice(0, count);
 
 // ---------------------------------------------------------------------------------------------- 부하
@@ -378,6 +385,160 @@ async function rowAboveViewport(page, candidates) {
   );
 }
 
+/** 맨 위에서 온전히 보이는 첫 글. */
+const topMessageId = (page) =>
+  page.evaluate((selector) => {
+    const scroller = document.querySelector(selector);
+    const edge = scroller.getBoundingClientRect().top;
+    for (const node of scroller.querySelectorAll("[data-message-id]")) {
+      if (node.getBoundingClientRect().top >= edge) return node.getAttribute("data-message-id");
+    }
+    return null;
+  }, scrollerSelector);
+
+const listHeight = (page) => page.evaluate((selector) => document.querySelector(selector).scrollHeight, scrollerSelector);
+
+/** 그 글의 위 여백과 이름 줄(말풍선 꼴). */
+const bubbleShape = (page, messageId) =>
+  page.evaluate(
+    ({ selector, id }) => {
+      const row = document.querySelector(selector)?.querySelector(`[data-message-id="${id}"]`);
+      return row ? `위 여백 ${getComputedStyle(row).paddingTop} · 이름 줄 ${row.querySelector(".bubble-name") ? "있음" : "없음"}` : "줄 없음";
+    },
+    { selector: scrollerSelector, id: messageId }
+  );
+
+/** 창 안에서 옛 쪽(50줄)이 앞에 붙어 목록 높이가 자란 만큼. */
+function olderGrowth(record) {
+  const heights = record.frames.map((frame) => frame.sh).filter((value) => typeof value === "number");
+  return heights.length ? heights[heights.length - 1] - heights[0] : 0;
+}
+
+/**
+ * 맨 위에 닿아 옛 쪽을 부르고, 그것이 앞에 붙는 동안 맨 위에 있던 글을 잰다. 재는 것은 그 줄의 **아래 끝**이다: 앞에 글이 생기면 위 여백이 서고(0 → 16 ·
+ * 이어지면 2) 이름 줄이 사라져 줄의 위쪽은 바뀌는 것이 맞고, 사람이 보는 글은 아래 끝에 붙어 있다. `shape` 를 주면 그 글이 붙기 앞뒤로 그 모양이어야
+ * 장면이 선 것이다.
+ */
+async function attachOlder(page, backend, { shape = null } = {}) {
+  const readsBefore = backend.state.olderReads;
+  // 이 장면만 옛 쪽 응답을 2.5초로 늦춘다: 맨 위에 닿은 뒤 재기 창을 연 다음에 앞에 붙는다.
+  backend.state.olderDelayMs = 2_500;
+  // 사람이 맨 위까지 올린다(가상 목록이 위쪽 줄을 재며 스스로 바로잡는 동안을 지나 보낸다).
+  const scrollTo = (top) =>
+    page.evaluate(({ selector, top }) => {
+      document.querySelector(selector).scrollTop = top;
+    }, { selector: scrollerSelector, top });
+  await scrollTo(0);
+  // 맨 위에 닿아도 옛 쪽을 부르지 않으면(#5662) 2,000px 내렸다 다시 올린다(최대 두 번). 몇 번 그랬는지 비고에 적는다(장면의 숫자와 따로 보는 사실).
+  let nudges = 0;
+  for (; nudges < 2; nudges += 1) {
+    await wait(1_000);
+    if (backend.state.olderReads !== readsBefore) break;
+    await scrollTo(2_000);
+    await wait(400);
+    await scrollTo(0);
+  }
+  await wait(300);
+  const watchId = await topMessageId(page);
+  if (watchId === null) return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["맨 위에 보던 줄이 없다"] } };
+  const heightAtOpen = await listHeight(page);
+  const before = await bubbleShape(page, watchId);
+  const record = await recordWindow(page, { name: "w", messageId: watchId, edge: "bottom" }, async () => {
+    // 옛 쪽이 실제로 앞에 붙을 때까지(목록 높이가 자람) 기다린다.
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline && (await listHeight(page)) - heightAtOpen < 500) await wait(100);
+  });
+  const after = await bubbleShape(page, watchId);
+  const numbers = numbersFromRecord(record, { watch: "w" });
+  const grew = olderGrowth(record);
+  if (backend.state.olderReads === readsBefore || grew < 500) {
+    return { numbers, verdict: { verdict: "장면 못 만듦", reasons: [`옛 쪽이 붙지 않았다(읽기 ${backend.state.olderReads - readsBefore}, 목록 높이 +${grew}px)`] } };
+  }
+  if (shape !== null && (before !== shape.before || after !== shape.after)) {
+    return { numbers, verdict: { verdict: "장면 못 만듦", reasons: [`맨 위 글의 모양이 다르다(${before} → ${after}, 기대 ${shape.before} → ${shape.after})`] } };
+  }
+  return {
+    numbers,
+    verdict: judgeCell(numbers, { kind: "reading" }),
+    note: `옛 쪽 붙음: 목록 높이 +${grew}px · ${before} → ${after} · scrollTop ${record.frames[0]?.top}→${record.frames.at(-1)?.top}${nudges > 0 ? ` · 맨 위에 닿아도 안 불러 ${nudges}번 내렸다 올림` : ""}`,
+  };
+}
+
+/** 휠 한 칸(px) · 칸 수 · 옛 쪽을 풀어 주는 칸. 16ms 에 4px 이면 천천히 올리는 손이다 — 한 프레임의 튐(16px)이 손의 움직임에 묻히지 않는다. */
+const WHEEL = { step: 4, count: 120, releaseAt: 25 };
+
+/** 사람이 휠로 위로 올리는 도중에 옛 쪽이 붙는다(가장 흔한 꼴). 보던 글은 손이 굴린 만큼만 내려가야 한다(`handNumbers`). */
+async function wheelIntoOlder(page, backend) {
+  const readsBefore = backend.state.olderReads;
+  let release = () => {};
+  backend.state.olderDelayMs = 0;
+  backend.state.olderHold = new Promise((done) => {
+    release = done;
+  });
+  try {
+    // 옛 쪽을 부를 때까지 올라간다. 그때는 맨 위까지의 줄이 모두 그려져 있어, 처음 그리며 높이를 재는 줄이 재는 동안에 섞이지 않는다.
+    for (let i = 0; i < 80 && backend.state.olderReads === readsBefore; i += 1) {
+      await page.evaluate((selector) => {
+        document.querySelector(selector).scrollTop -= 150;
+      }, scrollerSelector);
+      await wait(60);
+    }
+    if (backend.state.olderReads === readsBefore) return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["옛 쪽을 부르지 않았다"] } };
+    await wait(400);
+    // 풀어 준 쪽이 붙기 전에 맨 위에 닿지 않게 자리를 둔다.
+    const box = await page.evaluate((selector) => {
+      const scroller = document.querySelector(selector);
+      scroller.scrollTop = Math.max(scroller.scrollTop, 400);
+      const { left, top, width, height } = scroller.getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
+    }, scrollerSelector);
+    await wait(400);
+    const watchId = await topMessageId(page);
+    if (watchId === null) return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["맨 위에 보던 줄이 없다"] } };
+    await page.mouse.move(box.x, box.y);
+    const record = await recordWindow(page, { name: "w", messageId: watchId, edge: "bottom" }, async () => {
+      const startedAt = Date.now();
+      for (let i = 1; i <= WHEEL.count; i += 1) {
+        await page.mouse.wheel(0, -WHEEL.step);
+        if (i === WHEEL.releaseAt) release();
+        const rest = startedAt + i * 16 - Date.now();
+        if (rest > 0) await wait(rest);
+      }
+      // 손이 멎은 뒤 한 칸 더: WebKit 은 스크립트가 스크롤을 옮긴 바로 뒤의 휠을 다음 휠이 와야 알린다. 오래 쉬지 않는다 — 붙들기가 끝난 뒤의 휠은
+      // 처음 그리는 줄의 어림 높이 때문에 한 프레임 튄다(옛 쪽과 무관한 다른 흔들림이라 이 장면이 재지 않는다).
+      await wait(100);
+      await page.mouse.wheel(0, -WHEEL.step);
+    });
+    const numbers = handNumbers(record, { watch: "w", sentPx: (WHEEL.count + 1) * WHEEL.step, stepPx: WHEEL.step });
+    const grew = olderGrowth(record);
+    const attached = record.frames.findIndex((frame, i) => i > 0 && frame.sh - record.frames[i - 1].sh > 500);
+    const heard = record.frames.at(-1)?.wheelUp ?? 0;
+    const during = attached > 0 && record.frames[attached].wheelUp > 0 && record.frames[attached].wheelUp < heard * 0.7;
+    if (!during) return { numbers, verdict: { verdict: "장면 못 만듦", reasons: [`휠로 올리는 도중에 옛 쪽이 붙지 않았다(목록 높이 +${grew}px, 휠 ${heard})`] } };
+    return {
+      numbers,
+      verdict: judgeCell(numbers, { kind: "reading" }),
+      note: `휠 ${numbers.expectedPx}px 가운데 ${Math.round((record.frames[attached].wheelUp / heard) * numbers.expectedPx)}px 에서 옛 쪽 붙음(목록 높이 +${grew}px) · 보던 글 ${numbers.motion?.net}px`,
+    };
+  } finally {
+    release();
+    backend.state.olderHold = null;
+  }
+}
+
+/** 옛 쪽의 마지막 글이 맨 위 글과 같은 사람 · 같은 분이다: 붙으면 맨 위 글이 이어지는 말풍선이 되어 이름 줄이 사라지고 위 여백이 2가 된다(이름은 채널에만 선다). */
+async function joinScene(browser, vp) {
+  const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, locale: "ko-KR" });
+  try {
+    const backend = await installBackend(context, { port, channelRows: joinRows, paged: true, olderDelayMs: 900 });
+    const page = await context.newPage();
+    await openDm(page, backend, origin, { channelId: generalId });
+    return await attachOlder(page, backend, { shape: { before: "위 여백 0px · 이름 줄 있음", after: "위 여백 2px · 이름 줄 없음" } });
+  } finally {
+    await context.close();
+  }
+}
+
 /** 링크 카드 · 반응(맨 아래 · 위 읽기) · 더 불러오기를 한 대화에서 차례로 잰다. */
 async function contentScenes(browser, engine, vp, recordOnly) {
   const { context, backend, page } = await newContext(browser, vp);
@@ -476,64 +637,10 @@ async function contentScenes(browser, engine, vp, recordOnly) {
     }
 
     if (sceneNames.includes("older")) {
-      await measureCell(meta("older", "위로 더 불러오기", { kind: "reading" }), async () => {
-        const readsBefore = backend.state.olderReads;
-        // 이 장면만 옛 쪽 응답을 2.5초로 늦춘다: 맨 위에 닿은 뒤 재기 창을 연 다음에 앞에 붙는다.
-        backend.state.olderDelayMs = 2_500;
-        // 사람이 맨 위까지 올린다(가상 목록이 위쪽 줄을 재며 스스로 바로잡는 동안을 지나 보낸다). 옛 쪽 응답은 0.9초 늦게 온다.
-        await page.evaluate((selector) => {
-          document.querySelector(selector).scrollTop = 0;
-        }, scrollerSelector);
-        // 맨 위에 닿아도 가상 목록이 옛 쪽을 부르지 않을 때가 있다(실측: WebKit 1280 에서 읽기 0 — 맨 위 줄이 붙은 채라 「맨 위에 닿음」이
-        // 바뀌지 않는다). 그때는 2,000px 내렸다 다시 올린다(최대 두 번). 몇 번 그랬는지 비고에 적는다(장면의 숫자와 따로 보는 사실).
-        let nudges = 0;
-        for (; nudges < 2; nudges += 1) {
-          await wait(1_000);
-          if (backend.state.olderReads !== readsBefore) break;
-          await page.evaluate((selector) => {
-            document.querySelector(selector).scrollTop = 2_000;
-          }, scrollerSelector);
-          await wait(400);
-          await page.evaluate((selector) => {
-            document.querySelector(selector).scrollTop = 0;
-          }, scrollerSelector);
-        }
-        await wait(300);
-        const watchId = await page.evaluate((selector) => {
-          const scroller = document.querySelector(selector);
-          const edge = scroller.getBoundingClientRect().top;
-          for (const node of scroller.querySelectorAll("[data-message-id]")) {
-            if (node.getBoundingClientRect().top >= edge) return node.getAttribute("data-message-id");
-          }
-          return null;
-        }, scrollerSelector);
-        if (watchId === null) return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["맨 위에 보던 줄이 없다"] } };
-        const heightNow = () => page.evaluate((selector) => document.querySelector(selector).scrollHeight, scrollerSelector);
-        const heightAtOpen = await heightNow();
-        const record = await recordWindow(page, { name: "w", messageId: watchId, edge: "top" }, async () => {
-          // 옛 쪽이 실제로 앞에 붙을 때까지(목록 높이가 자람) 기다린다.
-          const deadline = Date.now() + 10_000;
-          while (Date.now() < deadline && (await heightNow()) - heightAtOpen < 500) await wait(100);
-        }, 1_500);
-        const numbers = numbersFromRecord(record, { watch: "w" });
-        // 옛 쪽이 앞에 붙었는가: 목록 높이가 크게 자랐다(50줄).
-        const heights = record.frames.map((frame) => frame.sh).filter((value) => typeof value === "number");
-        const grew = heights.length ? heights[heights.length - 1] - heights[0] : 0;
-        if (backend.state.olderReads === readsBefore || grew < 500) {
-          const state = await page.evaluate((selector) => {
-            const scroller = document.querySelector(selector);
-            const first = scroller.querySelector("[data-index]");
-            return { top: scroller.scrollTop, rows: scroller.querySelectorAll("[data-index]").length, firstIndex: first?.getAttribute("data-index"), firstText: first?.textContent?.slice(0, 30) };
-          }, scrollerSelector);
-          if (process.env.TIMELINE_STILL_DEBUG === "1") console.log(`[debug older] ${JSON.stringify(state)} reads=${backend.state.olderReads}`);
-          return { numbers, verdict: { verdict: "장면 못 만듦", reasons: [`옛 쪽이 붙지 않았다(읽기 ${backend.state.olderReads - readsBefore}, 목록 높이 +${grew}px)`] } };
-        }
-        return {
-          numbers,
-          verdict: judgeCell(numbers, { kind: "reading" }),
-          note: `옛 쪽 붙음: 목록 높이 +${grew}px · scrollTop ${record.frames[0]?.top}→${record.frames.at(-1)?.top}${nudges > 0 ? ` · 맨 위에 닿아도 안 불러 ${nudges}번 내렸다 올림` : ""}`,
-        };
-      });
+      await measureCell(meta("older", "위로 더 불러오기", { kind: "reading" }), () => attachOlder(page, backend));
+    }
+    if (sceneNames.includes("older-wheel")) {
+      await measureCell(meta("older-wheel", "휠로 올리는 중에 옛 쪽이 붙음", { kind: "reading" }), () => wheelIntoOlder(page, backend));
     }
   } finally {
     await context.close();
@@ -591,7 +698,7 @@ async function runNewScenes() {
                 );
               }
             }
-            if (sceneNames.some((scene) => ["card", "reaction", "older"].includes(scene))) {
+            if (sceneNames.some((scene) => ["card", "reaction", "older", "older-wheel"].includes(scene))) {
               const gate = await loadGate();
               if (!gate.ok) {
                 pushCell({ ...tag, sceneKey: "content", scene: "링크 카드 · 반응 · 더 불러오기", verdict: "재지 않음", numbers: null, loadBefore: gate.load, note: `부하 ${gate.load} > ${loadMax}` });
@@ -602,6 +709,9 @@ async function runNewScenes() {
                 });
                 for (const cell of cells.slice(before)) cell.run = run;
               }
+            }
+            if (sceneNames.includes("older-join")) {
+              await measureCell({ ...tag, sceneKey: "older-join", scene: "옛 쪽의 마지막 글에 이어지는 말풍선", kind: "reading" }, () => joinScene(browser, vp));
             }
           }
         }
