@@ -23,8 +23,8 @@ import { AgentWorkingRail } from "./AgentWorkingRail";
 import { useChannelRuns } from "./agentRunProgressStore";
 import { ZOMBIE_CLEAR_MS } from "./agentWorkingSignal";
 
-// 우리 워커의 에이전트에게 시키고 기다리는 동안(ADR-0245 CQ7, #8097) 부른 글 아래의 줄 · 입력창 위의 줄 · 「시키기」가 같은 순간에 같은
-// 말을 하는가. 서버의 답(fetch)과 실시간만 가짜이고 읽기 · 스토어 · 레일 · 세 자리는 제품의 것이다.
+// 우리 워커의 에이전트에게 시키고 기다리는 동안(ADR-0245 CQ7, #8097) 입력창 위의 줄 · 「시키기」가 같은 순간에 같은 말을 하는가. 1:1의 부른 글
+// 아래에는 아무것도 서지 않는다(#8126). 서버의 답(fetch)과 실시간만 가짜이고 읽기 · 스토어 · 레일 · 세 자리는 제품의 것이다.
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -75,7 +75,7 @@ const realtime = new Proxy({}, {
 
 function UnderTheMessage({ directory }: { directory: Directory }) {
   const runStatus = runsByTriggerMessage(useChannelRuns(DM)).get(CALL) ?? [];
-  return <MessageRow message={call} startsGroup directory={directory} viewerMemberId={ME} channelKind="dm" showRollup={false} runStatus={runStatus} showThought />;
+  return <MessageRow message={call} startsGroup directory={directory} viewerMemberId={ME} channelKind="dm" showRollup={false} runStatus={runStatus} showThought railSpeaks />;
 }
 
 async function pass(ms: number) {
@@ -113,7 +113,7 @@ async function mount(roster = ROSTER) {
   await pass(0);
 }
 
-/** 세 자리가 지금 하는 말. 얼굴은 빼고, 점이 도는 자리에는 「…」를 붙인다. */
+/** 부른 글 아래 · 입력창 위 · 「시키기」가 지금 하는 말. 얼굴은 빼고, 점이 도는 자리에는 「…」를 붙인다. */
 function said() {
   const at = (id: string) => {
     const place = screen.queryByTestId(id)?.cloneNode(true) as HTMLElement | undefined;
@@ -122,9 +122,9 @@ function said() {
     for (const hidden of place.querySelectorAll("[aria-hidden]")) hidden.remove();
     return `${place.textContent}${dots}` || null;
   };
-  return { line: at("request-waiting-line"), rail: at("composer-working"), ask: at("quick-ask-waiting") };
+  return { line: document.querySelector("[data-testid='message-row'], [data-message-id]")?.querySelector("[data-testid^='request-'], [data-testid='trigger-chip']")?.textContent ?? null, rail: at("composer-working"), ask: at("quick-ask-waiting") };
 }
-const every = (word: string) => ({ line: `코메토 · ${word}`, rail: `코메토 · ${word}`, ask: word });
+const every = (word: string) => ({ line: null, rail: `코메토 · ${word}`, ask: word });
 
 beforeAll(async () => {
   ko = await koreanLocale();
@@ -145,11 +145,11 @@ afterEach(() => {
 });
 
 describe("내가 부탁한 일이 기다리는 동안", () => {
-  it("세 자리가 같은 수를 말하고, 5초마다 함께 바뀌고, 시작하면 읽기를 기다리지 않고 지운다", async () => {
+  it("두 자리가 같은 수를 말하고 글 아래는 비어 있으며, 5초마다 함께 바뀌고, 시작하면 읽기를 기다리지 않고 지운다", async () => {
     runs = [waiting(2)];
     await mount();
     expect(said()).toEqual(every("앞에 2건"));
-    // 글 아래 줄이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
+    // 입력창 위 줄이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
     expect(screen.queryByTestId("trigger-chip")).toBeNull();
     runs = [waiting(1)];
     await pass(WAITING_REREAD_MS);

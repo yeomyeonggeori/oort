@@ -77,7 +77,7 @@ describe("코메토의 자리", () => {
     expect(spots()).toBe(0);
   });
 
-  it("코메토가 일하면 셋 모두에 선다", () => {
+  it("코메토가 일하면 입력창 위와 목록에 선다. 부른 글 아래의 줄에는 작은 얼굴뿐이다 (#8126)", () => {
     show(
       <>
         {rail("cometto", signal("cometto"))}
@@ -85,7 +85,8 @@ describe("코메토의 자리", () => {
         <RequestThoughtLine run={progress("cometto", "사진 고르는 중")} directory={directory} />
       </>
     );
-    expect([...document.querySelectorAll<HTMLElement>("[data-cometto-spot][data-on]")].map((each) => each.dataset.comettoSpot)).toEqual(["talk", "list", "talk"]);
+    expect([...document.querySelectorAll<HTMLElement>("[data-cometto-spot][data-on]")].map((each) => each.dataset.comettoSpot)).toEqual(["talk", "list"]);
+    expect(screen.getByTestId("request-thought-line").querySelector("[data-testid=responding-avatar]")).toBeTruthy();
     expect(screen.getByTestId("composer-working-open").getAttribute("aria-label")).toBe("코메토가 하고 있어요: 사진 고르는 중 일하는 에이전트 보기");
     // 줄 안의 16px 얼굴은 비킨다: 같은 얼굴이 둘 서지 않는다.
     expect(screen.getByTestId("composer-working-open").querySelector("[data-testid=responding-avatar]")).toBeNull();
@@ -146,7 +147,6 @@ describe("그림", () => {
       .sort();
     expect(users).toEqual([
       "features/agents/ActivityRail.tsx",
-      "features/agents/RequestThoughtLine.tsx",
       "features/projects/WorkDetail.tsx",
       "features/quickAsk/QuickAskConversation.tsx",
       "features/sidebar/DmAvatar.tsx",

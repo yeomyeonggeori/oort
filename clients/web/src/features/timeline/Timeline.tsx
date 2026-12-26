@@ -92,7 +92,7 @@ import { useEndedRuns } from "@/features/agents/endedRuns";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
-import { runStatusForMessage } from "./runStatus";
+import { answeredRuns, NO_ANSWERS, runStatusForMessage } from "./runStatus";
 import { useStandingRequestCards } from "@/features/agents/requestCardStore";
 
 import {
@@ -729,8 +729,10 @@ export function Timeline({
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
     runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
-  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 생각 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
-  const cardsHere = channelKind !== undefined && !(channelKind === "dm" && peer?.kind === "agent");
+  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 입력창 위 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
+  const agentDm = channelKind === "dm" && peer?.kind === "agent";
+  const cardsHere = channelKind !== undefined && !agentDm;
+  const answered = useMemo(() => (agentDm ? answeredRuns(messages, directory) : NO_ANSWERS), [agentDm, messages, directory]);
   const standingCards = useStandingRequestCards(channelRuns, cardsHere);
 
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
@@ -1500,6 +1502,7 @@ export function Timeline({
           if (isSystemLineMessage(item.message)) {
             return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
           }
+          const runs = runStatusFor(item.message);
           return (
             <MessageRow
               message={item.message}
@@ -1539,9 +1542,11 @@ export function Timeline({
               onOpenWorkSession={onOpenWorkSession}
               onResend={onResend}
               runEnded={isStreamRunEnded(item.message, endedRuns)}
-              runStatus={runStatusFor(item.message)}
+              runStatus={runs}
               standingCards={cardsHere ? standingCards : undefined}
-              showThought={channelKind === "dm" && peer?.kind === "agent"}
+              showThought={agentDm}
+              railSpeaks={agentDm}
+              answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
               channelKind={channelKind}
               channelArchived={channelArchived}
               onOpenRemind={handleOpenRemind}
