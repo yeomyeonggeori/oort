@@ -1192,7 +1192,7 @@ impl AgentWorker {
     }
 
     /// Give a step's claim back (best effort: an expired claim is taken over anyway).
-    pub(super) async fn team_ai_task_release(&self, workspace_id: Uuid, run_id: Uuid, token: Uuid) {
+    pub(crate) async fn team_ai_task_release(&self, workspace_id: Uuid, run_id: Uuid, token: Uuid) {
         let released = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(
                 async move { store::release_claim_in_tx(conn, workspace_id, run_id, token).await },

@@ -55,6 +55,7 @@
 //! | `no_card_is_put_up_where_the_agent_may_no_longer_speak` | ADR-0229 R22 (#6666) · R18 (#7658), ADR-0245 CQ2-8: drop `close_silenced_run_in_tx` from `hosted_door_fail`, or from the proposal |
 //! | `the_card_of_the_next_claim_names_the_model_that_drew` | ADR-0245 CQ2-8 · 9: leave the model out of `finish_only` |
 //! | `a_picture_whose_workers_die_is_asked_for_twice_at_most` | ADR-0245 CQ2-8 (F31), CQ10 25: drop the check of `DOOR_MAX_ATTEMPTS` where the door opens / count an outage as a drawing |
+//! | `a_picture_cut_off_by_two_deployments_is_asked_for_twice_at_most` | ADR-0245 CQ5-5: put the job of every turn that was cut off back in line, whatever it had asked for |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
@@ -495,6 +496,8 @@ struct Opts {
     assembler: Option<PathBuf>,
     /// App icon candidates are made here (ADR-0240 D3).
     icons: bool,
+    /// How many turns run side by side; what is not set is one.
+    seats: usize,
 }
 
 /// The child programs the door runs must sit beside this test's target directory, found the way
@@ -530,6 +533,7 @@ async fn worker(provider: &Arc<Scripted>, opts: &Opts) -> AgentWorker {
     require_children_4947(opts.assembler.is_none());
     let mut config = WorkerConfig::for_target(database_url());
     config.claim_batch_size = 10;
+    config.turn_seats = opts.seats.max(1);
     config.provider_link_master_key = Some("conformance-4820-b2-master".to_string());
     config.provider = env_link();
     config = config
@@ -1682,6 +1686,7 @@ async fn an_assembler_that_cannot_run_is_a_retry_and_never_a_card() {
             api_origin: None,
             assembler: Some(script("broken", "exit 3")),
             icons: false,
+            seats: 1,
         },
     )
     .await;
@@ -2576,6 +2581,7 @@ async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_c
             api_origin: None,
             assembler: Some(script("broken-twice", "exit 3")),
             icons: false,
+            seats: 1,
         },
     )
     .await;
@@ -4835,4 +4841,71 @@ async fn a_picture_whose_workers_die_is_asked_for_twice_at_most() {
             assert_eq!(messages[0].props["code"], "generation_failed");
         }
     }
+}
+
+/// CQ5-5. A worker with several seats is stopped while Hermes draws. Its turn is cut off, and the picture may be there all the
+/// same: the next worker asks for it once more, and when that one is stopped too the person is told. Handed back, the job
+/// does not look like one whose worker has died, so it is the seat that has to know what its turn had asked for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_picture_cut_off_by_two_deployments_is_asked_for_twice_at_most() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    reset_instance(&su).await;
+    let t = seed(&su).await;
+    pin_env(&su, &t).await;
+    let provider = Scripted::new();
+    provider.say(answer(
+        "만들었어요",
+        Some(&picture(48, 48)),
+        Some(&still_request()),
+    ));
+    let opts = Opts {
+        origin: Some(ORIGIN),
+        strict: true,
+        seats: 2,
+        ..Opts::default()
+    };
+    let (run, _, _) = enqueue_mention(
+        &su,
+        &worker_pool,
+        &t,
+        "@hermes 이 사진으로 (cut-8097)",
+        Some(PHOTO),
+    )
+    .await;
+    for cut in 1..=2 {
+        let hold = Arc::new(Hold::default());
+        provider.hold_next_call(&hold);
+        let w = Arc::new(worker(&provider, &opts).await);
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let running = tokio::spawn(async move {
+            w.run(async { drop(stopped.await) }).await;
+        });
+        hold.entered.notified().await;
+        stop.send(()).expect("the worker runs");
+        running.await.expect("and leaves");
+        assert_eq!(provider.calls(), (cut, 0));
+        let job = job_of(&su, run).await;
+        assert_eq!(job.1, "pending", "after {cut}: {job:?}");
+        assert!(agent_messages(&app, &t).await.is_empty(), "after {cut}");
+    }
+    let_the_backoff_end(&su, job_of(&su, run).await.0).await;
+    drain(&worker(&provider, &opts).await).await;
+    assert_eq!(provider.calls(), (2, 0), "nobody asks a third time");
+    let messages = agent_messages(&app, &t).await;
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(is_card(&messages[0]));
+    assert_eq!(messages[0].props["status"], "cancelled");
+    assert_eq!(messages[0].props["code"], "generation_failed");
+    let paid = ledger_of(&su, run).await;
+    assert!(
+        paid.len() == 2
+            && paid
+                .iter()
+                .all(|(prompt, _, estimated)| *prompt > 0 && *estimated),
+        "both calls are paid for, as much as can be known of them: {paid:?}"
+    );
 }

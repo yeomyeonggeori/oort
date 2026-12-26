@@ -3542,13 +3542,14 @@ impl ChatProvider for FailOnceOnResumeProvider {
 }
 
 /// #7366 — approved execution runs with the full 5,000-char arguments from the
-/// approval record (NOT the truncated `tool_call` message), even on job retry;
-/// approval card/record stay untouched; and the model continuation receives the
-/// full uncapped tool result even when the `tool_result` channel message is capped.
+/// approval record (NOT the truncated `tool_call` message); approval card/record
+/// stay untouched; and the model continuation receives the full uncapped tool
+/// result even when the `tool_result` channel message is capped. A retry of the job
+/// does not run the tool a second time (ADR-0245 CQ6-1): its model reads the
+/// channel message.
 #[tokio::test]
 #[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
-async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_and_passes_full_result_to_model(
-) {
+async fn t7366_approved_tool_runs_with_full_5000_char_arguments_and_passes_full_result_to_model() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     settle_residual_worker_jobs(&su).await;
@@ -3716,14 +3717,12 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         "work.session.end must receive the full 5,000-char argument (tail UUID intact)"
     );
 
-    // Resume attempt 2 (retry): still executes with full 5,000-char argument (idempotent
-    // "already ended" rather than missing-UUID validation error) and completes the turn.
+    // Resume attempt 2 (retry): the tool has run, so the turn goes on from what it said and completes.
     let_the_backoff_end(&su, resume_job_id).await;
     let stats2 = worker.drain_once().await.expect("resume attempt 2");
     assert_eq!(stats2.answered, 1, "retried resume must answer");
 
     let expected_first_output = "Ended work session `t7366-session` (codex).";
-    let expected_retry_output = "Work session `t7366-session` was already ended.";
     let expected_stored_result = momo_agent::truncate_tool_result_output(expected_first_output, 20);
 
     // Stored `tool_result` row (1 idempotent row) & its outbox copy are capped at 20 chars.
@@ -3748,7 +3747,7 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
     );
     assert_eq!(res_outbox["props"], *res_props);
 
-    // Model calls on both attempt 1 and retry attempt 2 received the FULL uncapped tool output.
+    // The model call of attempt 1 received the FULL uncapped tool output, the retry's what stands in the channel.
     let observed = provider.inner.calls();
     assert_eq!(
         observed.len(),
@@ -3772,8 +3771,8 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         .content;
     assert_eq!(
         attempt2_last,
-        &format!("Tool result (work.session.end): {expected_retry_output}"),
-        "retried resume must still execute with full 5,000-char args and pass uncapped result to model"
+        &format!("Tool result (work.session.end): {expected_stored_result}"),
+        "a retried resume does not run the tool again"
     );
 }
 

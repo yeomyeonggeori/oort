@@ -68,6 +68,19 @@ impl Spent {
         .resolved_for(snapshot)
     }
 
+    /// The same attempt, and one more call in it that was cut off before its answer came (ADR-0245 CQ2-9). The company
+    /// bills it all the same, so as much is counted as it can have cost — by the measure of a call of the helper whose
+    /// answer names no usage (`team_ai::Spend::of`) — and the row says that it was not measured.
+    pub(crate) fn with_a_call_cut_off(mut self, prompt_chars: usize, max_output: i32) -> Spent {
+        let more =
+            |so_far: Option<i32>, tokens: i32| Some(so_far.unwrap_or(0).saturating_add(tokens));
+        let prompt = i32::try_from(prompt_chars / 3 + 1).unwrap_or(i32::MAX);
+        self.report.prompt_tokens = more(self.report.prompt_tokens, prompt);
+        self.report.completion_tokens = more(self.report.completion_tokens, max_output);
+        self.report.was_estimated = Some(true);
+        self
+    }
+
     /// Write the row, in the transaction of a writer that does not hold the run.
     pub(crate) async fn record_in_tx(&self, conn: &mut PgConnection) -> Result<(), DbError> {
         self.write(
@@ -247,6 +260,15 @@ mod tests {
         book.written(&claim);
         book.note(&claim, spent(7));
         assert_ne!(book.of(&claim).expect("noted").row, row);
+    }
+
+    /// A call nobody heard the end of is counted on top of those that were answered, and makes the sum an estimate.
+    #[test]
+    fn a_call_that_was_cut_off_is_counted_as_an_estimate() {
+        let row = spent(25).with_a_call_cut_off(300, 1024).resolved();
+        assert_eq!((row.prompt_tokens, row.completion_tokens), (126, 1024));
+        assert!(row.was_estimated);
+        assert_eq!(row.source, UsageSource::Measured);
     }
 
     /// A row that is written without the run's own facts names the model it was asked of, and says that the

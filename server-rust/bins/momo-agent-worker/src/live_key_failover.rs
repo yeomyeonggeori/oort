@@ -2808,14 +2808,15 @@ impl AgentWorker {
                     success_props(payload, run_id),
                     read_floor_snapshot,
                     self.config.channel_access_layer_enabled,
-                );
-                pump = Some(tokio::spawn(partial::run_partial_pump(
+                )
+                .held_by(job);
+                pump = Some(partial::Pump::start(
                     self.pool.clone(),
                     started_address,
                     deltas,
                     partial::PARTIAL_WINDOW,
                     answer,
-                )));
+                ));
                 let tracking_sink = TrackingDeltaSink {
                     inner: &delta_sink,
                     saw_delta: saw_delta.clone(),
@@ -2830,7 +2831,7 @@ impl AgentWorker {
 
             drop(sink);
             let pumped = match pump {
-                Some(pump) => pump.await.unwrap_or_default(),
+                Some(pump) => pump.finish().await,
                 None => Default::default(),
             };
             let had_partial_output = saw_delta.load(Ordering::SeqCst)

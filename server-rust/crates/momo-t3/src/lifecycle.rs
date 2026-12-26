@@ -28,7 +28,7 @@ use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
-use momo_db::{PgConnection, PgPool};
+use momo_db::{DbError, PgConnection, PgPool};
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -296,9 +296,34 @@ where
     T: Send,
     F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, T3Error>> + Send,
 {
+    with_t3_lifecycle_tx_prelude(
+        pool,
+        workspace_id,
+        ladder,
+        |_| Box::pin(async { Ok(()) }),
+        body,
+    )
+    .await
+}
+
+/// [`with_t3_lifecycle_tx`] for a body that says more than this crate's errors can, with a step of the caller's own
+/// between the locks and the body.
+pub async fn with_t3_lifecycle_tx_prelude<T, E, P, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    ladder: T3LockLadder,
+    after_locks: P,
+    body: F,
+) -> Result<T, E>
+where
+    T: Send,
+    E: From<T3Error> + From<DbError> + Send,
+    P: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<(), E>> + Send + 'static,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, E>> + Send,
+{
     let ordered = ladder.ordered_cloud_host_ids();
     if ordered.is_empty() {
-        return Err(T3Error::EmptyLockLadder);
+        return Err(E::from(T3Error::EmptyLockLadder));
     }
     let advisory_ids = ordered.clone();
     let lock_work_pool = ladder.lock_work_pool;
@@ -307,10 +332,10 @@ where
     momo_db::with_tenant_tx_prelude(
         pool,
         workspace_id,
-        move |conn: &mut PgConnection| -> BoxFuture<'_, Result<(), T3Error>> {
-            Box::pin(async move { acquire_host_advisories(conn, &advisory_ids).await })
+        move |conn: &mut PgConnection| -> BoxFuture<'_, Result<(), E>> {
+            Box::pin(async move { Ok(acquire_host_advisories(conn, &advisory_ids).await?) })
         },
-        move |conn: &mut PgConnection| -> BoxFuture<'_, Result<(), T3Error>> {
+        move |conn: &mut PgConnection| -> BoxFuture<'_, Result<(), E>> {
             Box::pin(async move {
                 acquire_row_ladder(
                     conn,
@@ -319,7 +344,8 @@ where
                     lock_work_pool,
                     lock_workspace_credit,
                 )
-                .await
+                .await?;
+                after_locks(conn).await
             })
         },
         body,

@@ -97,6 +97,8 @@ HAND_LITERALS = {
     "OORT_API_INTERNAL_ORIGIN",
     # #6665: the worker's private model-vault seal door address and listen host/port are typed by hand.
     "MODEL_VAULT_SEAL_ORIGIN", "MODEL_VAULT_SEAL_HOST", "MODEL_VAULT_SEAL_PORT",
+    # ADR-0245 (#8097): how many turns the worker runs at once, and what goes with it.
+    "WORKER_TURN_SEATS", "WORKER_DB_MAX_CONNECTIONS", "HERMES_CALLS_MAX", "RAILWAY_DEPLOYMENT_DRAINING_SECONDS",
 }
 # Shared variables the operator creates by hand (the generator does not print them).
 # HERMES_API_KEY: `openssl rand -hex 32`, one value for hermes' API_SERVER_KEY and the
@@ -276,7 +278,11 @@ COMPOSE_TWINS: dict[str, tuple[list[tuple[str, str]], set[str]]] = {
     ),
     "relay": ([("docker-compose.rust.yml", "relay")], set()),
     "webhook-sender": ([("docker-compose.rust.yml", "webhook-sender")], set()),
-    "agent-worker": ([("docker-compose.rust.yml", "agent-worker")], {"PROVIDER_LINK_MASTER_KEY"}),
+    # compose says how long a stopped worker may take as `stop_grace_period` (ADR-0245 CQ5).
+    "agent-worker": (
+        [("docker-compose.rust.yml", "agent-worker")],
+        {"PROVIDER_LINK_MASTER_KEY", "RAILWAY_DEPLOYMENT_DRAINING_SECONDS"},
+    ),
     # compose mounts config.yaml and lockgate.py read-only; Railway has no bind mount, so
     # both arrive as base64 variables the start command decodes.
     "hermes": ([("docker-compose.rust.yml", "hermes")], set(hermes_b64_names())),
@@ -1196,6 +1202,44 @@ def hosted_media_strict_errors(services: dict) -> list[str]:
     return errors
 
 
+# ADR-0245 (#8097): what both templates ship for the worker's seats. name -> (value, why no other).
+WORKER_SEATS = {
+    "WORKER_TURN_SEATS": ("1", "one turn at a time until an operator has measured more"),
+    "WORKER_DB_MAX_CONNECTIONS": ("", "the pool is worked out from the seats; a number would keep it from growing with them"),
+    "HERMES_CALLS_MAX": ("1", "the same-server Hermes is one small machine"),
+}
+DRAINING_VAR = "RAILWAY_DEPLOYMENT_DRAINING_SECONDS"
+DRAINING_SECONDS = 15  # a stopped worker needs up to 12 to put its jobs back in line (CQ5)
+
+
+def worker_seats_errors(services: dict, compose: str) -> list[str]:
+    """ADR-0245 CQ1 · CQ5 · CQ6 (#8097): the three values reach agent-worker, and only it, on Railway and in compose alike;
+    and both give a stopped worker the time it needs. Without that nothing is lost, but the jobs it held wait five minutes."""
+    errors: list[str] = []
+    worker_vars = services["agent-worker"].get("variables") or {}
+    compose_vars = compose_env_values(compose).get("agent-worker", {})
+    for var, (want, why) in WORKER_SEATS.items():
+        if worker_vars.get(var) != want:
+            errors.append("agent-worker %s %r must be %r (%s)" % (var, worker_vars.get(var), want, why))
+        passed = "${%s:-%s}" % (var, want)
+        if compose_vars.get(var) != passed:
+            errors.append("compose agent-worker %s %r must be %s (%s)" % (var, compose_vars.get(var), passed, why))
+    if worker_vars.get(DRAINING_VAR) != str(DRAINING_SECONDS):
+        errors.append(
+            "agent-worker %s %r must be '%d' (Railway kills a stopped service at once by default)"
+            % (DRAINING_VAR, worker_vars.get(DRAINING_VAR), DRAINING_SECONDS)
+        )
+    block = re.search(r"(?ms)^  agent-worker:\s*$(.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)", compose)
+    grace = re.search(r"(?m)^    stop_grace_period: (\d+)s$", block.group(1)) if block else None
+    if grace is None or int(grace.group(1)) < DRAINING_SECONDS:
+        errors.append("compose agent-worker stop_grace_period must be at least %ds (docker kills after 10)" % DRAINING_SECONDS)
+    for name, svc in services.items():
+        carried = sorted(set(svc.get("variables") or {}) & (set(WORKER_SEATS) | {DRAINING_VAR}))
+        if name != "agent-worker" and carried:
+            errors.append("%s must not carry %s (agent-worker only, ADR-0245)" % (name, ",".join(carried)))
+    return errors
+
+
 GITHUB_KEY_SERVICES = ("api", "agent-worker")
 
 
@@ -1641,6 +1685,7 @@ def collect_errors(
     errors.extend(self_media_errors(services))
     errors.extend(api_internal_errors(services))
     errors.extend(hosted_media_strict_errors(services))
+    errors.extend(worker_seats_errors(services, compose))
     errors.extend(instance_id_errors(services, compose))
     errors.extend(model_vault_seal_errors(services, compose, compose_path.parents[2]))
 
@@ -2070,6 +2115,14 @@ def mutate_catalog(kind: str, data: dict) -> None:
         services["agent-worker"]["variables"]["OORT_COHOSTED_AGENT_IMAGE_TOOL"] = "1"
     elif kind == "api-hermes-search-kind-shipped":
         api["variables"]["OORT_COHOSTED_AGENT_SEARCH_TOOL"] = "1"
+    elif kind == "worker-seats-dropped":
+        del services["agent-worker"]["variables"]["WORKER_TURN_SEATS"]
+    elif kind == "worker-pool-pinned":  # what the pool is with one seat: right today, wrong once somebody raises the seats
+        services["agent-worker"]["variables"]["WORKER_DB_MAX_CONNECTIONS"] = "4"
+    elif kind == "worker-draining-dropped":
+        del services["agent-worker"]["variables"][DRAINING_VAR]
+    elif kind == "api-seats":
+        api["variables"]["WORKER_TURN_SEATS"] = "1"
     elif kind == "api-connector-apps-only":  # connection mode on api alone: the worker would read team default
         api["variables"]["OORT_COHOSTED_AGENT_CONNECTOR_APPS"] = "com.momo.plugins.gmail"
     elif kind == "worker-connector-apps-only":  # and the other direction: only the worker has it
@@ -2254,6 +2307,10 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("worker-hermes-search-kind-shipped", "agent-worker OORT_COHOSTED_AGENT_SEARCH_TOOL is '1': the template declares no Hermes kind"),
     ("worker-hermes-image-kind-shipped", "agent-worker OORT_COHOSTED_AGENT_IMAGE_TOOL is '1': the template declares no Hermes kind"),
     ("api-hermes-search-kind-shipped", "api OORT_COHOSTED_AGENT_SEARCH_TOOL is '1': the template declares no Hermes kind"),
+    ("worker-seats-dropped", "agent-worker WORKER_TURN_SEATS None must be '1'"),
+    ("worker-pool-pinned", "agent-worker WORKER_DB_MAX_CONNECTIONS '4' must be ''"),
+    ("worker-draining-dropped", "agent-worker RAILWAY_DEPLOYMENT_DRAINING_SECONDS None must be '15'"),
+    ("api-seats", "api must not carry WORKER_TURN_SEATS"),
     ("api-connector-apps-only", "api and agent-worker must carry the same OORT_COHOSTED_AGENT_CONNECTOR_APPS"),
     ("worker-connector-apps-only", "api and agent-worker must carry the same OORT_COHOSTED_AGENT_CONNECTOR_APPS"),
     ("api-connectors-locked-only", "api and agent-worker must carry the same OORT_COHOSTED_AGENT_CONNECTORS_LOCKED"),
@@ -2335,6 +2392,9 @@ COMPOSE_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("compose-api-model-file", "compose worker-only model file missing or exposed"),
     ("compose-worker-public-ports",
      "compose agent-worker must publish 0 ports"),
+    ("compose-worker-hermes-calls-dropped", "compose agent-worker HERMES_CALLS_MAX None must be ${HERMES_CALLS_MAX:-1}"),
+    ("compose-worker-pool-pinned", "compose agent-worker WORKER_DB_MAX_CONNECTIONS '${WORKER_DB_MAX_CONNECTIONS:-4}' must be"),
+    ("compose-worker-grace-dropped", "compose agent-worker stop_grace_period must be at least 15s"),
     ("compose-centrifugo-compression",
      "centrifugo compression/delta guard (#7336): docker-compose.rust.yml centrifugo.CENTRIFUGO_WEBSOCKET_COMPRESSION"),
     ("compose-centrifugo-allowed-delta-types",
@@ -2405,6 +2465,14 @@ def mutate_compose(kind: str, text: str) -> str:
             "    ports:\n      - \"8091:8091\"\n    networks:\n      - private\n",
             kind,
         )
+    if kind == "compose-worker-hermes-calls-dropped":
+        return edit_compose_service(text, "agent-worker", "      HERMES_CALLS_MAX: ${HERMES_CALLS_MAX:-1}\n", "", kind)
+    if kind == "compose-worker-pool-pinned":
+        return edit_compose_service(
+            text, "agent-worker", "${WORKER_DB_MAX_CONNECTIONS:-}", "${WORKER_DB_MAX_CONNECTIONS:-4}", kind
+        )
+    if kind == "compose-worker-grace-dropped":
+        return edit_compose_service(text, "agent-worker", "    stop_grace_period: 20s\n", "", kind)
     if kind == "compose-centrifugo-compression":
         return edit_compose_service(
             text,
@@ -2484,6 +2552,7 @@ def prove_mutations(
             ("agent-worker", "WORKER_DATABASE_URL", "readme-row-missing"),
             ("agent-worker", HOSTED_STRICT_VAR, "readme-row-missing-hosted-strict"),
             ("agent-worker", API_INTERNAL_VAR, "readme-row-missing-api-internal"),
+            ("agent-worker", "WORKER_TURN_SEATS", "readme-row-missing-seats"),
             ("api", SEAL_ORIGIN_VAR, "readme-row-missing-seal-origin"),
             ("hermes", MEDIA_STRICT_VAR, "readme-row-missing-media-strict"),
         ):
