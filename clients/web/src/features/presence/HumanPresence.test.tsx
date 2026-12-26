@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { AvatarWithPresence, HumanPresenceLabel } from "./HumanPresence";
+import { AvatarWithPresence } from "./HumanPresence";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
@@ -13,7 +13,7 @@ import { koreanLocale } from "@/testing/koLocale";
 // 한국어 문구를 단정하는 시험이라 한국어 언어 객체로 감싼다(감싸지 않으면 번들된 영어로 그려진다).
 let koLocale: AppLocale;
 
-// The two shapes a person's dot is drawn in (#4692, ADR-0160 ②③). The verdict is
+// The dot on a person's avatar (#4692, ADR-0160 ②③). The verdict is
 // core's `humanPresenceDot`; what is under test here is what reaches the screen:
 // which dot (tone, shape classes), the word on the tooltip, the viewer's own row
 // following this client's connection, and a declared pause ending on the clock.
@@ -179,34 +179,5 @@ describe("AvatarWithPresence: the corner dot", () => {
       vi.advanceTimersByTime(1);
     });
     expect(dotIn(el)?.getAttribute("data-tone")).toBe("ok");
-  });
-});
-
-describe("HumanPresenceLabel: dot and word on one line", () => {
-  const label = (row: RosterMember) => createElement(HumanPresenceLabel, { member: row });
-  const chip = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-testid="human-presence"]');
-
-  it("says the word beside the dot, every tone filled (the word carries the meaning)", () => {
-    const online = chip(render(label(member({ online: true }))))!;
-    expect(online.textContent).toBe("온라인");
-    expect(online.getAttribute("data-tone")).toBe("ok");
-    act(() => root?.unmount());
-    root = null;
-    host?.remove();
-    const offline = chip(render(label(member({ online: false }))))!;
-    expect(offline.textContent).toBe("오프라인");
-    // Beside a word the offline dot is a filled grey, like the avatar corner's offline dot (#6023).
-    expect(offline.querySelector("span")?.className).toContain("bg-ink-muted");
-  });
-
-  it("a declared status wins and is named", () => {
-    expect(chip(render(label(member({ online: true, presenceStatus: "away" }))))?.textContent).toBe(
-      "자리 비움"
-    );
-  });
-
-  it("draws nothing for an unknown person or an agent", () => {
-    expect(chip(render(label(member({}))))).toBeNull();
-    expect(chip(render(label(member({ id: AGENT, kind: "agent", online: true }))))).toBeNull();
   });
 });

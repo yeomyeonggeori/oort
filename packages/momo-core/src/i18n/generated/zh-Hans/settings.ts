@@ -1435,7 +1435,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "选择此设备上已安装的字体后，应用将以该字体显示。应用不会下载字体，若此设备上没有该字体，则会回退为系统字体。"
+      "value": "选择此设备上已安装的字体后，应用将以该字体显示。若此设备上没有该字体，则会回退为系统字体。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4204,7 +4204,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "用于代码块、命令和数字列。默认为系统等宽字体。"
+      "value": "用于代码块、命令、数字列和终端。默认为系统等宽字体，终端默认为 D2Coding。"
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4355,6 +4355,196 @@ export const catalog: MessageCatalog = {
       "value": "当前已开启壁纸，无法使用玻璃背景。关闭壁纸后即可重新开启。"
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "仅限 1 人 · 以管理员身份加入 · 请不要用邮件发送"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "管理员邀请只能供 1 人加入。"
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "只有工作区所有者可以创建管理员邀请。"
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "管理员邀请最长有效 7 天。"
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "7 天内可供 1 人加入。"
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "来自 "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "。限 "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": "，有效期至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 人"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "你收到了一个邀请。"
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "邀请你加入 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "复制邀请"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "已复制"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "邀请最长有效 30 天。"
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "仅限 1 人"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最多 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " 人"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · 有效期至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "这个地址只能在同一台电脑或同一网络中打开。"
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "对方会看到的卡片"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "邀请二维码"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "知道这个二维码的人都可以加入"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4365,6 +4555,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可阅读并在频道中发言。"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "请用手机相机扫描"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "用邮件发送"
     }
   ],
   "settings.macHost.adaptersLabel": [

@@ -612,6 +612,12 @@ export const catalog: MessageCatalog = {
       "value": "운영자만 바꿀 수 있어요"
     }
   ],
+  "common.masked.invite": [
+    {
+      "type": 0,
+      "value": "[초대 링크]"
+    }
+  ],
   "common.members.count": [
     {
       "type": 2,

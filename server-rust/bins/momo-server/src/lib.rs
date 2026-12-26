@@ -49,6 +49,8 @@ pub mod inbox_wait;
 mod livekit;
 // ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
 pub mod log_format;
+pub mod moderation_notice;
+pub mod moderation_purge;
 /// ADR-0113 D6 manifest admission (port of the retired Swift validator, #3859).
 pub mod plugin_manifest;
 /// ADR-0113 P3 (#3914): the registry's four writes as domain functions. The REST
@@ -62,6 +64,7 @@ pub mod routes;
 pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
+mod unstored;
 pub mod work_host_auth;
 /// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
 pub mod work_item_follow;
@@ -3662,7 +3665,7 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
-    // ADR-0241 (#8175) — reporting a message or a member. Own sub-router so `no_store_middleware` wraps
+    // ADR-0241 (#8175) — reporting a message or a member, and the desk. Own sub-router so `no_store_middleware` wraps
     // `require_principal` and the handlers. No `member_write` gate: its refusal writes the member into the audit log
     // and the server log, and who reports is written in one place only. The day's limit is counted from the rows.
     let moderation = Router::new()
@@ -3678,12 +3681,37 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/moderation/reports/mine",
             get(routes::moderation::mine),
         )
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases/{case}/actions",
+            post(routes::moderation::act),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases",
+            get(routes::moderation_cases::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases/{case}",
+            get(routes::moderation_cases::get),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::require_principal,
         ))
         .route_layer(axum::middleware::from_fn(
             routes::hosted_team_quick_add::no_store_middleware,
+        ));
+    // A file says `no-store` itself, with `no-transform` beside it: its ranges count bytes.
+    let moderation_files = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/moderation/cases/{case}/files/{file}",
+            get(routes::moderation_cases::file),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::moderation_cases::never_stored,
         ));
 
     // ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status
@@ -4021,6 +4049,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(agent_invite_doors)
         .merge(hosted_seat_request_withdraw)
         .merge(moderation)
+        .merge(moderation_files)
         .merge(live_activity)
         .merge(human_mcp);
 
@@ -4053,6 +4082,8 @@ pub fn build_app(state: AppState) -> Router {
         app
     };
     let app = app.with_state(state);
+    // An API answer that says nothing about being kept is not kept (`unstored`).
+    let app = app.layer(axum::middleware::from_fn(unstored::unless_the_route_chose));
     // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
     // matched route template's group (`layer`, so the matched template is in the request
     // extensions; never the request path). With metrics off the layer is not attached at all, so

@@ -44,6 +44,16 @@ export const catalog: MessageCatalog = {
       "value": "초대 링크로 참여"
     }
   ],
+  "connect.phoneJoin.inviteOver": [
+    {
+      "type": 0,
+      "value": "이 초대는 지금 쓸 수 없어요.\n"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "connect.phoneJoin.joining": [
     {
       "type": 0,
@@ -112,6 +122,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "폰에서도 쓰려면 QR을 찍어요."
+    }
+  ],
+  "connect.phoneScan.incompleteInvite": [
+    {
+      "type": 0,
+      "value": "초대 QR이 온전하지 않아요."
+    }
+  ],
+  "connect.phoneScan.unknown": [
+    {
+      "type": 0,
+      "value": "이 QR은 oort 초대나 기기 연결 QR이 아니에요."
     }
   ],
   "connect.phoneSignIn.backHint": [

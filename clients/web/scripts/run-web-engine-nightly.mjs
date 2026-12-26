@@ -105,7 +105,7 @@ function buildGateCatalog(engines) {
     { name: "gate:channel-header", phase: "prod-dist", script: "gates/gate-channel-header.mjs" },
     { name: "gate:composer", phase: "prod-dist", script: "gates/gate-composer.mjs" },
     { name: "gate:connection", phase: "prod-dist", script: "gates/gate-connection.mjs" },
-    { name: "gate:csp", phase: "prod-dist", script: "gates/gate-csp.mjs" },
+    { name: "gate:csp", phase: "prod-dist", script: "gates/gate-csp.mjs", env: engineEnv("CSP_GATE_ENGINES", engines) },
     { name: "gate:csp-deploy", phase: "prod-dist", script: "gates/gate-csp-deploy.mjs" },
     { name: "gate:display-control", phase: "prod-dist", script: "gates/gate-display-control.mjs" },
     {

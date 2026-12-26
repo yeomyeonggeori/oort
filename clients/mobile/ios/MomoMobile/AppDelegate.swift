@@ -5,7 +5,8 @@
 // "ambiguous implicit" rather than internal — it fails the build outright.
 internal import Expo
 // `internal` for the same reason: ExpoModulesProvider.swift imports every module that
-// declares a Module — the two below included — as `internal import`.
+// declares a Module — the three below included — as `internal import`.
+internal import MomoAnswerStoreNative
 internal import MomoAppRunsNative
 internal import MomoPushActionNative
 import React
@@ -63,7 +64,14 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    // FIRST, before React Native exists. A phone that is locked and has not run oort
+    // FIRST, before anything can ask a server: every session made from the default configuration keeps
+    // answers in `URLCache.shared`, and this puts the app's own store there (#4253,
+    // modules/momo-answer-store-native).
+    MomoAnswerStore.install()
+    // Nothing that was passing through the temporary folder outlives a launch.
+    MomoPassingFiles.remove(in: FileManager.default.temporaryDirectory)
+
+    // Before React Native exists. A phone that is locked and has not run oort
     // for hours is launched in the background for a lock-screen 승인/거절 and the
     // response arrives right after this method returns; expo's own JS-facing
     // delegate only appears once the bridge is up, and by then expo has parked the

@@ -44,8 +44,8 @@ const SITES: Readonly<Record<string, Site>> = {
     why: "쉬는 칸 확인(ADR-0227 D10, #6829): 지금 칸이 아닌 칸의 포트에서 토큰을 읽고, 같은 틱에 그 칸의 묶음(bindingOfAccount)으로 장부의 origin과 맞춘 뒤 GET 둘에만 싣는다",
   },
   "web:lib/session.ts": {
-    counts: { apiBase: 4, getPersistedSession: 6, getAccessToken: 1, getRefreshToken: 5 },
-    why: "세션 저장소 호스트: 칸마다의 저장소를 지금 칸으로 내보이고, 토큰이 속한 서버를 저장 · 복원 · 계정 더하기 때 읽는다. 복원한 신원과 칸 세대를 맞추고 삭제 대상 핸들을 비교한다. 호스트 정리는 세션 유무만 확인한다",
+    counts: { apiBase: 4, getPersistedSession: 7, getAccessToken: 1, getRefreshToken: 5 },
+    why: "세션 저장소 호스트: 칸마다의 저장소를 지금 칸으로 내보이고, 토큰이 속한 서버를 저장 · 복원 · 계정 더하기 때 읽는다. 복원한 신원과 칸 세대를 맞추고 삭제 대상 핸들을 비교한다. 호스트 정리와, 다른 탭의 로그아웃을 알리는 자리(#4253)는 세션 유무만 확인한다",
   },
   "web:lib/serverBase.ts": { counts: { getRefreshToken: 1, apiBase: 1 }, why: "서버 주소 호스트: 서버를 바꾸기 전에 지금 세션을 끝낸다" },
   "web:lib/realtime.ts": { counts: { apiBase: 1 }, why: "실시간 주소의 루프백 다듬기. 토큰은 코어의 요청 문을 지난다" },

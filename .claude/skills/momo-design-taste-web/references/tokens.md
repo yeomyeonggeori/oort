@@ -399,16 +399,18 @@ fix separately (MOMO-518 R2 H1) and CSS gets for free.
 
 `h-terminal-body` 320px (MOMO-619, the read-only 관전 terminal) is the second
 body cap. A terminal is measured in rows and xterm sizes its own viewport from
-the box it is handed, so this is a FIXED height while the stream is alive:
-measured 2026-07-26 the cell is 14px, so 320px draws 22 rows, the smallest
-window in which a command and the output it produced are visible together.
+the box it is handed, so this is a FIXED height while the stream is alive. A
+row is 21px in every terminal of this client, whatever the font (a cell is
+7.5 x 21 at the default text size, `terminalFont.ts`, ADR-0190 amendment
+2026-12-26), so 320px draws 15 rows, room for a command and the output it
+produced together.
 
 The channel-bottom dock (#1758) does **not** borrow `h-pane` / `h-pane-lg`
 (those are widths). Named vertical measures: `--spacing-terminal-dock` 504
-(22 rows + measured chrome; 22 rows only when vh ≳ 784), `--spacing-terminal-dock-lg`
+(15 rows + measured chrome; 15 rows only when vh ≳ 784), `--spacing-terminal-dock-lg`
 800 (ask for the rest of the column), `--spacing-terminal-dock-reserve` 280
 (header + composer + strip, the **collapsed** vh cap), `--spacing-terminal-floor`
-56 (4 × 14px cells; the dock folds when the **measured** box is below this,
+56 (two 21px rows and a bit; the dock folds when the **measured** box is below this,
 not against a copied chrome constant — chrome height changes with width),
 `--spacing-timeline-strip` 80
 (reserved band so the conversation does not vanish; the last item's bottom
@@ -429,15 +431,15 @@ inherits that rule.
 - A DEAD stream hugs its output instead of holding the cap. A host that closed
   after one line left a 300px empty band (R1 M7, the same regression the mac
   diff card fixed in MOMO-518 R2 H1): the failed body resizes the terminal to
-  the rows it actually used and drops the fixed height. Measured: 320px/22 rows
-  live becomes 42px/3 rows for a two line transcript, and back on reconnect.
-- Inside the 320px work pane the terminal is **35 columns** (the review's 37
-  counted the two clipped ones). Host output is written for 80, so the surface
+  the rows it actually used and drops the fixed height. Measured: 320px/15 rows
+  live becomes 63px/3 rows for a two line transcript, and back on reconnect.
+- Inside the 320px work pane the terminal is **34 columns** (measured
+  2026-12-26). Host output is written for 80, so the surface
   says so and offers 넓게 보기: `work-pane[data-wide]` is the same full-surface
   geometry the media query already applied below 900px, available at any width,
-  and at 1280 it makes the pane 1040px and the terminal 120 columns. Both widen
+  and at 1280 it makes the pane 948px and the terminal 116 columns. Both widen
   controls carry `pane-wide-toggle`, which hides them below 900px where the pane
-  is already the whole surface (79 columns at 880): a control whose only effect
+  is already the whole surface (64 columns at 880): a control whose only effect
   has already happened is not a control.
 
 `min-w-action` 144px (MOMO-642) is the last width name: the minimum a dialog's
@@ -499,7 +501,10 @@ role means adding it to that list too, and `cn.test.ts` is the check.
 
 Fonts are system stacks only (`--font-sans` includes `Apple SD Gothic Neo` and
 `Noto Sans KR` so Korean does not fall back to a metric-mismatched face). No
-webfont, no CDN: CSP forbids it and the desktop shell must render offline.
+font from outside, no CDN: CSP forbids it and the desktop shell must render
+offline. A terminal is the exception: `.term-type` (`local/terminal.css`) names
+three font files that ship with the app and load from this origin when a
+terminal first opens. Nothing else uses them.
 
 **Korean prose wraps at word boundaries, not syllables** (MOMO-676 M-5).
 CSS `word-break: normal` treats every Hangul syllable as a break opportunity, so

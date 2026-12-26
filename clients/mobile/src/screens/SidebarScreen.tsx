@@ -14,7 +14,6 @@ import {
 } from '@momo/core/features/channels/dmLeave';
 import {isUntakenHumanRun} from '@momo/core/features/agents/runWaiting';
 import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
-import {coreSession} from '@momo/core/runtime/host';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -104,7 +103,8 @@ import {useReadAhead} from '../features/home/latest/useReadAhead';
 import {useWaitingWork} from '../features/home/latest/WaitingCard';
 import {useHomeTop} from '../features/home/useHomeTop';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
-import {workspaceHeading, type WorkspaceLogo} from '../features/home/workspaceLogo';
+import {workspaceHeading} from '../features/home/workspaceLogo';
+import {WORKSPACE_LOGO, WorkspaceLogoSlot} from '../features/home/WorkspaceLogoSlot';
 import {
   buildSidebarSections,
   type SidebarRow,
@@ -124,7 +124,7 @@ import {
   useWorkspaceIdentity,
   workspaceKeys,
 } from '../features/workspace/queries';
-import {Avatar, COMETTO_FACE} from '../features/conversation/Avatar';
+import {Avatar} from '../features/conversation/Avatar';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {HoldDimLayer, holdDim} from '../features/conversation/holdDim';
 import type {MenuOrigin} from '../features/conversation/MoreMenu';
@@ -155,7 +155,6 @@ import {useRealtime} from '../realtime/RealtimeProvider';
 import {useSession} from '../session/useSession';
 import {myToolsGateOpen} from '../features/ai/aiSheetModel';
 import {MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
-import {apiBase} from '../storage/serverBase';
 
 // =============================================================================
 // 홈 — 시안 A `#a-home` (DS2-3 #2715, ADR-0189 D1).
@@ -1517,46 +1516,6 @@ export default function SidebarScreen({
 const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
 export const AGENT_LIST_ACTION_KEY = 'sidebar.section.phoneAgentList';
 
-// ---- 머리 ---------------------------------------------------------------------
-
-/**
- * 로고 자리 (44 둥근 사각, #8126 확정 시안 b2). 기본은 코메토이고 워크스페이스 이미지가 있으면 그것이다. 무엇을 그릴지는 `workspaceHeading` 이
- * 정했다. 옆의 큰 제목이 이름을 말하므로 이 그림은 보조기술에서 숨는다.
- */
-function WorkspaceLogoSlot({logo}: {logo: WorkspaceLogo}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
-  const [failed, setFailed] = useState(false);
-  const base = apiBase();
-  let content: React.ReactNode = null;
-  if (logo.kind === 'avatar' && !failed && base !== '') {
-    const token = coreSession().getAccessToken();
-    content = (
-      <Image
-        source={{
-          uri: `${base}${logo.path}`,
-          headers: token === null ? undefined : {Authorization: `Bearer ${token}`},
-        }}
-        onError={() => setFailed(true)}
-        style={styles.logoImage}
-        testID="home-logo-avatar-image"
-      />
-    );
-  } else if (logo.kind !== 'pending') {
-    content = (
-      <Image source={COMETTO_FACE} style={styles.logoImage} testID="home-logo-brand-image" />
-    );
-  }
-  return (
-    <View
-      style={styles.logo}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      testID={`home-logo-${logo.kind}`}>
-      {content}
-    </View>
-  );
-}
-
 // ---- 섹션 머리 (시안 `.a-sec-h`) ------------------------------------------------
 
 function SectionHead({
@@ -2164,7 +2123,7 @@ export const HOME = {
   topPadTop: 14,
   topPadX: 20,
   topGap: 12,
-  logo: 44,
+  logo: WORKSPACE_LOGO,
   largeTitleLine: 33,
   largeTitleTracking: -1.05,
   selfFace: 42,
@@ -2254,17 +2213,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   launching: {flex: 1},
   // ---- 머리 ------------------------------------------------------------------
   top: HOME_TOP,
-  logo: {
-    width: HOME.logo,
-    height: HOME.logo,
-    // 워크스페이스는 사람(원)도 에이전트(작은 사각)도 아니다 — 확정 시안 b2 의 둥근 사각.
-    borderRadius: radius.row,
-    backgroundColor: color.surface,
-    boxShadow: color.elevationRest,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoImage: {width: HOME.logo, height: HOME.logo, borderRadius: radius.row},
   largeTitle: {
     flex: 1,
     fontSize: font.display,

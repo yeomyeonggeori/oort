@@ -15,6 +15,9 @@ export type BubbleRow = GroupingRow & {
 export type BubbleLayoutRow = BubbleRow | { kind: "day" | "unread" | "recovery" | "system" | "working" };
 export type BubblePosition = "single" | "first" | "middle" | "last";
 
+/** 말풍선 옆 사진의 한 변. 웹 · 데스크탑 36, 폰 28 (ADR-0189 증보 8 D-2 · 증보 10). 웹 CSS의 짝은 `--spacing-bubble-avatar`다. */
+export const BUBBLE_AVATAR_SIZE = { desktop: 36, phone: 28 } as const;
+
 export function bubbleCorners(mine: boolean, top: boolean, bottom: boolean, radius: number = DEFAULT_BUBBLE_RADIUS) {
   const small = Math.min(4, radius);
   return {
@@ -92,7 +95,7 @@ export function bubbleLayout({
       showTime: current.content !== "fullCard" &&
         (!next || (next.startsGroup ?? startsAuthorGroup(current, next))),
       showName: identity && i === firstBubble && conversation !== "dm",
-      avatarSize: identity && i === lastBubble ? 28 : 0,
+      avatarSize: identity && i === lastBubble ? BUBBLE_AVATAR_SIZE[screen] : 0,
     };
   });
 }

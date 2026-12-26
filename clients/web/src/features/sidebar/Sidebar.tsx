@@ -172,7 +172,7 @@ import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
-import { DmFace, DmStatusText } from "./DmAvatar";
+import { DmRowFace, DmStatusText } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // =============================================================================
@@ -893,7 +893,7 @@ export function Sidebar({
         }
         icon={
           channel.kind === "dm" ? (
-            <DmFace
+            <DmRowFace
               member={dmPeerMember}
               nowMs={nowMs}
               viewerMayAct={viewerMayAct}
@@ -1056,13 +1056,13 @@ export function Sidebar({
           active={railActive}
           collapsed={railCollapsed}
           onFindOrAsk={onOpenQuickSwitcher}
-          askFace={ask.kind === "ready" ? <Avatar member={ask.agent} className="size-6" faceSize={24} /> : undefined}
+          askFace={ask.kind === "ready" ? <Avatar member={ask.agent} className="size-control-sm" faceSize={28} /> : undefined}
           marks={railMarks}
           tileMenu={tileMenu}
           idleStateOf={idleStateOf}
           footer={
-            <div className="safe-area-bottom flex flex-col items-center gap-2">
-              {/* 「업데이트」 알약의 작은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
+            <div className="safe-area-bottom flex shrink-0 flex-col items-center gap-2">
+              {/* 「업데이트」의 접은 모양(접힌 사이드바에서도 새 버전 알림이 보이도록 둠): 접힘(⌘B)에서만, 아바타 위.
                   레일은 위(목적지)와 아래(아바타)에 붙어 있고 그 사이 빈 칸이 이 자리를 받으므로 뜨고 질 때 아무것도 움직이지 않는다. */}
               {railCollapsed && <UpdateButton placement="rail" />}
               {/* 접힘(⌘B)에서만 프로필이 레일에 아바타로 선다. 펼친 동안은 목록 끝의 한 줄이다(#3574). */}
@@ -1744,14 +1744,14 @@ export function Sidebar({
             {/* 통화 중이면 프로필 줄 바로 위에 떠 있는 허들 줄(#2764, 시안 3 S11). 통화는 셸이 쥐고 있어 접힘(⌘B)에서
                 줄이 서지 않아도 이어진다. */}
             {!railCollapsed && <HuddleBar />}
+            {/* 「업데이트」 한 줄(#8126 물음 ③ C): 새 버전이 있는 동안만 프로필 바로 위에 선다. 프로필 줄 안에 있던 때는 내 이름을
+                밀어냈다(97 가운데 40만 보임). 위에 쌓이므로 뜨고 져도 프로필 줄의 자리는 같다. 접힘에서는 레일 아바타 위의 접은 모양이 대신 선다. */}
+            {!railCollapsed && <UpdateButton />}
             <div
               className="flex items-center gap-1 pt-2"
               data-testid="sidebar-profile-foot"
             >
               {!railCollapsed && profileCard(false)}
-              {/* 「업데이트」 알약(owner 결재 2026-10-16, Cursor 방식): 새 버전이 있는 동안만,
-                  펼친 프로필 줄 오른쪽 도움말 아이콘 앞에. 접힘에서는 레일 아바타 위의 작은 모양이 대신 선다. */}
-              {!railCollapsed && <UpdateButton />}
               <ShortcutHelpDialog />
             </div>
           </div>

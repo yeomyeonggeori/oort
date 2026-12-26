@@ -4,8 +4,9 @@
 //! It is a **record and a narrowing check**, never a grant. Permission, limits, cost and the
 //! 「○○ 님 요청」 line read `agent_run.on_behalf_of_member_id`, which stays empty for a thread-reply
 //! wake and for 「맡기기」 on purpose; nothing here fills it or stands in for it. Three places read the
-//! answer: the delegation's audit row, the check that the person is still in the channel, and the
-//! start of the history window (`momo_messaging`), and each of them can only refuse or show less.
+//! answer: the delegation's audit row, the check that the person is still in the channel (asked when the
+//! work is handed over, and once more when it begins — ADR-0245 CQ6-2), and the start of the history window
+//! (`momo_messaging`), and each of them can only refuse or show less.
 //!
 //! The answer has **three** outcomes, not an `Option`: a person, nobody (with why), and *unknown*. A run
 //! nobody asked for may still delegate as before; a chain the server cannot follow may not.
@@ -332,6 +333,57 @@ pub async fn first_person_is_present_in_tx(
     .fetch_one(&mut *conn)
     .await
     .map_err(DbError::from)
+}
+
+/// A run another run handed over, before it has begun, and the line that handed it over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandedOverRun {
+    pub parent_run_id: Uuid,
+    pub channel_id: Uuid,
+    pub agent_member_id: Uuid,
+    pub agent_handle: String,
+    pub agent_display_name: String,
+    pub message_id: Option<Uuid>,
+    pub message_seq: Option<i64>,
+    pub message_author_member_id: Option<Uuid>,
+}
+
+/// `run_id`, if another run handed it over and it has not begun (ADR-0245 CQ6-2, #8097).
+///
+/// `None` for a run with no parent, for one that is over, and for one that **has begun**: a person who
+/// leaves while the work is on changes nothing, and `started_at` is what says it is on. The status does not —
+/// an approval puts a run that began back to `queued`, and an attempt that failed leaves it `failed` until
+/// the next one.
+pub async fn handed_over_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<Option<HandedOverRun>, DbError> {
+    let row = sqlx::query(
+        "SELECT r.parent_run_id, r.channel_id, r.agent_member_id, a.handle, a.display_name, \
+                r.trigger_message_id, m.seq, m.author_member_id \
+           FROM agent_run r \
+           JOIN member a ON a.workspace_id = r.workspace_id AND a.id = r.agent_member_id \
+           LEFT JOIN message m ON m.workspace_id = r.workspace_id AND m.id = r.trigger_message_id \
+          WHERE r.workspace_id = $1 AND r.id = $2 \
+            AND r.parent_run_id IS NOT NULL AND r.started_at IS NULL \
+            AND r.status IN ('queued', 'running', 'failed')",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    Ok(Some(HandedOverRun {
+        parent_run_id: row.try_get("parent_run_id")?,
+        channel_id: row.try_get("channel_id")?,
+        agent_member_id: row.try_get("agent_member_id")?,
+        agent_handle: row.try_get("handle")?,
+        agent_display_name: row.try_get("display_name")?,
+        message_id: row.try_get("trigger_message_id")?,
+        message_seq: row.try_get("seq")?,
+        message_author_member_id: row.try_get("author_member_id")?,
+    }))
 }
 
 #[cfg(test)]

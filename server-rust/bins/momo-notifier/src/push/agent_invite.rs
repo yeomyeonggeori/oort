@@ -14,13 +14,14 @@
 //!
 //! No judgment is read (pause, work hours, channel mute, kind switches): ADR-0206 I6's exception
 //! for these two reasons. The recipient's standing and devices **are** read again on every attempt.
+//!
+//! [`PushDrain::send_notices`], the sending itself, also serves the notice about reports ([`super::moderation_report`]).
 
 use momo_db::with_tenant_tx;
 use momo_outbox::{ClaimedPushSystem, PushSystemPayload};
 use momo_push::{
-    agent_invite_dispatch_target, claim_system_dispatch, system_targets, unread_badge,
-    DispatchClaim, DispatchOutcome, PushDispatch, PushReason, SystemTarget,
-    AGENT_INVITE_PUSH_MAX_AGE_SECS,
+    claim_system_dispatch, notice_dispatch_target, system_targets, unread_badge, DispatchClaim,
+    DispatchOutcome, PushDispatch, PushReason, SystemTarget, AGENT_INVITE_PUSH_MAX_AGE_SECS,
 };
 use uuid::Uuid;
 
@@ -48,21 +49,36 @@ impl PushDrain {
         })
         .await
         .map_err(|error| format!("system targets failed: {error}"))?;
-        // One unreachable attempt must not keep the person's other devices waiting: every target is
-        // tried, and the row is retried if any of them still has to go.
+        self.send_notices(workspace_id, payload, reason, &targets, stats)
+            .await
+            .map(|()| None)
+    }
+
+    /// One notice to each of the person's devices. `Err`: some still have to go, try the row again.
+    ///
+    /// One unreachable attempt must not keep the person's other devices waiting: every target is tried, and the row is
+    /// retried if any of them still has to go.
+    pub(super) async fn send_notices(
+        &self,
+        workspace_id: Uuid,
+        payload: &PushSystemPayload,
+        reason: PushReason,
+        targets: &[SystemTarget],
+        stats: &mut DrainStats,
+    ) -> Result<(), String> {
         let mut unsent = None;
-        for target in &targets {
+        for target in targets {
             if let Err(reason) = self
-                .send_agent_invite_notice(workspace_id, payload, reason, target, stats)
+                .send_notice(workspace_id, payload, reason, target, stats)
                 .await
             {
                 unsent = Some(reason);
             }
         }
-        unsent.map_or(Ok(None), Err)
+        unsent.map_or(Ok(()), Err)
     }
 
-    async fn send_agent_invite_notice(
+    async fn send_notice(
         &self,
         workspace_id: Uuid,
         payload: &PushSystemPayload,
@@ -95,7 +111,7 @@ impl PushDrain {
             }
             DispatchClaim::Claimed { log_id } => log_id,
         };
-        let dispatch = PushDispatch::new(&agent_invite_dispatch_target(
+        let dispatch = PushDispatch::new(&notice_dispatch_target(
             &self.config.server_id,
             workspace_id,
             target,
@@ -121,15 +137,16 @@ impl PushDrain {
             }
             DispatchOutcome::PermanentFailure {
                 relay_http_status,
-                reason,
+                reason: why,
             } => {
                 tracing::error!(
                     collapse_id = %payload.collapse_id,
+                    notice = reason.as_str(),
                     relay_http_status,
-                    reason = %reason,
-                    "agent invite notice refused by the relay; settled, not retried"
+                    reason = %why,
+                    "a notice was refused by the relay; settled, not retried"
                 );
-                self.settle_refusal(workspace_id, log_id, &token, relay_http_status, &reason)
+                self.settle_refusal(workspace_id, log_id, &token, relay_http_status, &why)
                     .await;
                 stats.dispatched += 1;
                 Ok(())

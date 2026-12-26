@@ -1,4 +1,4 @@
-import { normalizeServerUrl } from "../../lib/serverUrl";
+import { disguisesHost, normalizeServerUrl } from "../../lib/serverUrl";
 // -----------------------------------------------------------------------------
 // 실기기 제약 (스파이크 #837 게이트 2) — **RN 호스트는 `react-native-url-polyfill`
 // 을 먼저 설치해야 한다.**
@@ -30,11 +30,17 @@ import { normalizeServerUrl } from "../../lib/serverUrl";
 //
 // Two ways in, one parser:
 //   desktop  the shell hands over the URL (`momo:deep-link`, lib/tauri.ts);
-//   browser  there is no custom scheme, so the same parameters ride the page
-//            URL instead: `?server=...&code=...`, `?code=...` alone, or
+//   browser  there is no custom scheme, so the code rides the page URL instead:
+//            `/join?code=...` (`inviteAddress.ts`, the one address that is
+//            handed out now), `/?code=...`, or
 //            `?join=<percent-encoded oort:// link>` when a whole link was
-//            pasted. The HashRouter's own query (`#/path?code=...`) is read too,
-//            since that is where a link lands once the router owns the URL.
+//            pasted. The HashRouter's own query (`#/path?code=...`,
+//            `#join?code=...`) is read too, since that is where a link lands once
+//            the router owns the URL.
+//
+// The two do not say the server the same way (ADR-0243 D1). An `oort://` link
+// names it in `server`; an http(s) address IS on it, so a `server` that came
+// along on one is not read, wherever the address turns up.
 //
 // The invite code is a bearer secret. It is parsed here and handed to the form;
 // it is never logged, and the connect screen strips it from the address bar
@@ -42,7 +48,10 @@ import { normalizeServerUrl } from "../../lib/serverUrl";
 // =============================================================================
 
 export interface JoinPrefill {
-  /** Validated API base, or "" when the link only carried a code. */
+  /**
+   * Validated API base, or "" when the link only carried a code. Read off a page
+   * URL it is always "": the page's own host is the server.
+   */
   serverUrl: string;
   /** Invite code, or "" when the link only carried a server. */
   inviteCode: string;
@@ -67,6 +76,7 @@ export const JOIN_SCHEME = "oort";
 const ACCEPTED_SCHEMES = [JOIN_SCHEME, "momo"] as const;
 const JOIN_ACTION = "join";
 const LINK_ACTION = "link";
+const DESKTOP_LOGIN_ACTION = "desktop-login";
 
 function schemeAction(url: URL): string {
   return url.hostname !== ""
@@ -93,9 +103,9 @@ function firstParam(params: URLSearchParams, name: string): string {
   return "";
 }
 
-/** A link's `server` is only accepted once it validates as a base URL. */
+/** A link's `server` is only accepted once it validates as a base URL and names the host it goes to. */
 function validatedServer(raw: string): string {
-  if (raw === "") return "";
+  if (raw === "" || disguisesHost(raw)) return "";
   const checked = normalizeServerUrl(raw);
   return checked.ok ? checked.base : "";
 }
@@ -108,9 +118,20 @@ function prefillFrom(params: URLSearchParams): JoinPrefill | null {
 }
 
 /**
+ * True when a link's `server` reads as one host and goes to another
+ * (`server=https://team.example@other.example`). Such a link is refused whole,
+ * the way `https://team.example@other.example/join` is (ADR-0243 D1): taking
+ * only its code would send that code to whichever server this device is on.
+ */
+export function disguisesServer(raw: string): boolean {
+  const url = parseAcceptedScheme(raw);
+  return url !== null && disguisesHost(firstParam(url.searchParams, "server"));
+}
+
+/**
  * Parse a join link under any accepted scheme. Returns null when the URL is not
- * a join link or
- * carries nothing usable, so a stray link is ignored rather than half-applied.
+ * a join link, disguises its server (`disguisesServer`), or carries nothing
+ * usable, so a stray link is ignored rather than half-applied.
  *
  * The action is the authority (`oort://join`) or, when the link omits it
  * (`oort:join`), the first path segment. Same rule as the mac parser.
@@ -119,14 +140,41 @@ export function parseJoinDeepLink(raw: string): JoinPrefill | null {
   const url = parseAcceptedScheme(raw);
   if (!url) return null;
   if (schemeAction(url) !== JOIN_ACTION) return null;
+  if (disguisesHost(firstParam(url.searchParams, "server"))) return null;
   return prefillFrom(url.searchParams);
 }
 
+/** The code alone out of a whole `oort://join` link, whatever that link says about its server. */
+function codeInJoinLink(raw: string): string {
+  const url = parseAcceptedScheme(raw);
+  return url && schemeAction(url) === JOIN_ACTION ? firstParam(url.searchParams, "code") : "";
+}
+
+/** True when the URL is a join *action* (`oort://join` / `momo:join`), even one that carries nothing usable. */
+export function isJoinAction(raw: string): boolean {
+  const url = parseAcceptedScheme(raw);
+  return url !== null && schemeAction(url) === JOIN_ACTION;
+}
+
 /**
- * Browser fallback: the same two parameters off the page URL. Reads the real
- * query first, then the hash query the HashRouter leaves behind, and unwraps a
- * whole `oort://join` link passed as `?join=`.
+ * The code on an http(s) address, as it is written there, or "". Reads the real
+ * query first, then the hash query the HashRouter leaves behind. Out of a whole
+ * `oort://join` link passed as `?join=` only the code is taken: which server it
+ * is for is said by the address it came on (ADR-0243 D1).
  */
+export function joinCodeOnPage(url: URL): string {
+  const hashQueryIndex = url.hash.indexOf("?");
+  const hashParams = new URLSearchParams(
+    hashQueryIndex >= 0 ? url.hash.slice(hashQueryIndex + 1) : ""
+  );
+  for (const params of [url.searchParams, hashParams]) {
+    const code = codeInJoinLink(firstParam(params, "join")) || firstParam(params, "code");
+    if (code !== "") return code;
+  }
+  return "";
+}
+
+/** Browser fallback: the invite the page's own address carries. */
 export function parseJoinFromPageUrl(href: string): JoinPrefill | null {
   let url: URL;
   try {
@@ -134,22 +182,8 @@ export function parseJoinFromPageUrl(href: string): JoinPrefill | null {
   } catch {
     return null;
   }
-
-  const hashQueryIndex = url.hash.indexOf("?");
-  const hashParams = new URLSearchParams(
-    hashQueryIndex >= 0 ? url.hash.slice(hashQueryIndex + 1) : ""
-  );
-
-  for (const params of [url.searchParams, hashParams]) {
-    const wrapped = firstParam(params, "join");
-    if (wrapped !== "") {
-      const parsed = parseJoinDeepLink(wrapped);
-      if (parsed) return parsed;
-    }
-    const direct = prefillFrom(params);
-    if (direct) return direct;
-  }
-  return null;
+  const inviteCode = joinCodeOnPage(url);
+  return inviteCode === "" ? null : { serverUrl: "", inviteCode };
 }
 
 /** The parameters the connect screen strips once a prefill has been read. */
@@ -203,6 +237,12 @@ export interface DeviceLinkPrefill {
 export function isDeviceLinkAction(raw: string): boolean {
   const url = parseAcceptedScheme(raw);
   return url !== null && schemeAction(url) === LINK_ACTION;
+}
+
+/** True when the URL asks a phone to sign a desktop in (`oort://desktop-login`, ADR-0237). Nothing here starts that. */
+export function isDesktopLoginAction(raw: string): boolean {
+  const url = parseAcceptedScheme(raw);
+  return url !== null && schemeAction(url) === DESKTOP_LOGIN_ACTION;
 }
 
 function deviceLinkPrefillFrom(params: URLSearchParams): DeviceLinkPrefill | null {

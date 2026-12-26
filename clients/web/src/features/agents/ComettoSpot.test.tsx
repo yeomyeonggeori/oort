@@ -11,7 +11,7 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { COMETTO_WORK_ART } from "@/design/brand/comettoMotionArt";
-import { DmFace } from "@/features/sidebar/DmAvatar";
+import { DmRowFace } from "@/features/sidebar/DmAvatar";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -69,8 +69,8 @@ describe("코메토의 자리", () => {
     show(
       <>
         {rail("other", signal("other"))}
-        <DmFace member={other} nowMs={2_000} viewerMayAct={false} turns={[signal("other")]} />
-        <DmFace member={withPhoto} nowMs={2_000} viewerMayAct={false} turns={[signal("photo")]} />
+        <DmRowFace member={other} nowMs={2_000} viewerMayAct={false} turns={[signal("other")]} />
+        <DmRowFace member={withPhoto} nowMs={2_000} viewerMayAct={false} turns={[signal("photo")]} />
         <RequestThoughtLine run={progress("other", "사진 고르는 중")} directory={directory} />
       </>
     );
@@ -81,7 +81,7 @@ describe("코메토의 자리", () => {
     show(
       <>
         {rail("cometto", signal("cometto"))}
-        <DmFace member={cometto} nowMs={2_000} viewerMayAct={false} turns={[signal("cometto")]} />
+        <DmRowFace member={cometto} nowMs={2_000} viewerMayAct={false} turns={[signal("cometto")]} />
         <RequestThoughtLine run={progress("cometto", "사진 고르는 중")} directory={directory} />
       </>
     );
@@ -92,7 +92,7 @@ describe("코메토의 자리", () => {
   });
 
   it("다른 사람의 턴이면 목록의 코메토는 원래 얼굴이다", () => {
-    show(<DmFace member={cometto} nowMs={2_000} viewerMayAct={false} turns={[signal("other")]} />);
+    show(<DmRowFace member={cometto} nowMs={2_000} viewerMayAct={false} turns={[signal("other")]} />);
     expect(document.querySelector("[data-cometto-spot][data-on]")).toBeNull();
     expect(screen.getByTestId("dm-avatar")).toBeTruthy();
   });

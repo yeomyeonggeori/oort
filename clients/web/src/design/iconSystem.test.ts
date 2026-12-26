@@ -69,7 +69,7 @@ describe("ADR-0172 lucide 아이콘 경계", () => {
       "src/design/brand/OortMark.tsx",
       "src/design/brand/OortWord.tsx",
       "src/design/objet/ObjetDrawing.tsx",
-      "src/features/settings/DeviceLinkCard.tsx",
+      "src/design/ui/qr-code.tsx",
     ]);
   });
 

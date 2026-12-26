@@ -31,7 +31,7 @@
 //!
 //! [`route_a2a_mentions_in_tx`] is called from `AgentWorker::commit_turn`,
 //! inside the same transaction, and **after**
-//! `finish_run_in_tx` + `record_run_usage_in_tx`. All three positions are
+//! `finish_run_in_tx` + `record_attempt_usage_in_tx`. All three positions are
 //! load-bearing:
 //!
 //! * *inside the transaction* — the reply and the run it triggers commit
@@ -46,15 +46,16 @@
 //!   or the step it consumes), and a provider-failure notice must not delegate
 //!   the failure to somebody else.
 
+use momo_agent::run::resume_run_between_attempts_in_tx;
 use momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER;
 use momo_agent::{
-    chain_origin_in_tx, consume_run_step_in_tx, create_agent_run_in_tx, evaluate_a2a_spawn,
-    first_person_is_present_in_tx, inherited_depth, load_a2a_gate_snapshot_in_tx,
-    load_mention_candidates_in_tx, mention_diagnostic_detail, mention_job_broadcast_payload,
-    mention_job_payload, mention_run_input, paused_mention_body, paused_mention_props,
-    resolve_mention_routing_with_shared_runner, A2aBlock, A2aLimits, ChainOrigin, FirstPerson,
-    MentionCandidate, MentionTrigger, NewAgentRun, RunTrigger, SKIP_CONNECTOR_OWNER_NON_OWNER,
-    SKIP_OWNER_ONLY_NON_OWNER,
+    cancel_run_in_tx, chain_origin_in_tx, consume_run_step_in_tx, create_agent_run_in_tx,
+    evaluate_a2a_spawn, first_person_is_present_in_tx, handed_over_run_in_tx, inherited_depth,
+    load_a2a_gate_snapshot_in_tx, load_mention_candidates_in_tx, mention_diagnostic_detail,
+    mention_job_broadcast_payload, mention_job_payload, mention_run_input, paused_mention_body,
+    paused_mention_props, resolve_mention_routing_with_shared_runner, A2aBlock, A2aLimits,
+    ChainOrigin, FirstPerson, HandedOverRun, MentionCandidate, MentionTrigger, NewAgentRun,
+    RunStatus, RunTrigger, SKIP_CONNECTOR_OWNER_NON_OWNER, SKIP_OWNER_ONLY_NON_OWNER,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgConnection};
@@ -285,12 +286,17 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
         // momo-messaging and is handed to the policy — see `momo_agent::a2a`.
         let streak =
             agent_auto_reply_streak_in_tx(&mut *conn, send.channel_id, agent.member_id).await?;
+        // ADR-0245 CQ6-2: the job below is written to this worker's own queue, whose claim keeps one turn of
+        // an agent at a time and the rest in line. A hosted agent was refused above; it is named again here so
+        // that opening that door one day does not open this one.
+        let waits_in_our_line = !send.gateway_enabled && !agent.hosted_delivery_disabled;
         let snapshot = load_a2a_gate_snapshot_in_tx(
             &mut *conn,
             send.workspace_id,
             send.source_run_id,
             agent.member_id,
             streak,
+            waits_in_our_line,
             &send.limits,
         )
         .await?;
@@ -328,24 +334,15 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
             continue;
         };
 
-        // ADR-0222 증보 N1 · N3 (#8096): who started this chain, and is that person still in this
-        // channel. After every cap and before the step is spent, so a refusal here costs the source
-        // run nothing. It only refuses: passing it opens no other door.
-        let origin = chain_origin_in_tx(&mut *conn, send.workspace_id, send.source_run_id).await?;
-        let refusal = match origin.first_person {
-            FirstPerson::Nobody { .. } => None,
-            FirstPerson::Unknown { .. } => Some(A2aBlock::FirstPersonUnresolved { origin }),
-            FirstPerson::Person { member_id, .. } => {
-                let present = first_person_is_present_in_tx(
-                    &mut *conn,
-                    send.workspace_id,
-                    send.channel_id,
-                    member_id,
-                )
-                .await?;
-                (!present).then_some(A2aBlock::FirstPersonAbsent { origin })
-            }
-        };
+        // ADR-0222 증보 N1 · N3 (#8096). After every cap and before the step is spent, so a refusal here
+        // costs the source run nothing.
+        let (origin, refusal) = first_person_refusal_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.channel_id,
+            send.source_run_id,
+        )
+        .await?;
         if let Some(block) = refusal {
             blocked(&mut *conn, &send, &trigger, agent, &block).await?;
             routing.blocked.push((agent.member_id, block));
@@ -616,6 +613,114 @@ pub async fn route_a2a_mentions_with_shared_runner_in_tx(
     }
 
     Ok(routing)
+}
+
+/// ADR-0222 증보 N1 · N3 (#8096): who started the chain `run_id` belongs to, and why work of that chain may
+/// not be done in `channel_id` now — the person is no longer there, or nobody can tell who it was. It only
+/// refuses: passing it opens no other door.
+async fn first_person_refusal_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    run_id: Uuid,
+) -> Result<(ChainOrigin, Option<A2aBlock>), DbError> {
+    let origin = chain_origin_in_tx(&mut *conn, workspace_id, run_id).await?;
+    let refusal = match origin.first_person {
+        FirstPerson::Nobody { .. } => None,
+        FirstPerson::Unknown { .. } => Some(A2aBlock::FirstPersonUnresolved { origin }),
+        FirstPerson::Person { member_id, .. } => {
+            let present =
+                first_person_is_present_in_tx(&mut *conn, workspace_id, channel_id, member_id)
+                    .await?;
+            (!present).then_some(A2aBlock::FirstPersonAbsent { origin })
+        }
+    };
+    Ok((origin, refusal))
+}
+
+/// The question the hand-over asked, asked once more when the work is about to begin (ADR-0245 CQ6-2,
+/// #8097): work for an agent of ours waits in its line, and the person who began the chain may have left the
+/// room meanwhile. `true` = the run has ended here, in the caller's start transaction: `cancelled` with the
+/// refusal's code, no model asked, no line in the room.
+///
+/// Who it was is written in the audit row and nowhere else, as at the hand-over: `agent_run.error` reaches
+/// the room's own reads.
+pub(crate) async fn refuse_start_without_first_person_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let Some(run) = handed_over_run_in_tx(&mut *conn, workspace_id, run_id).await? else {
+        return Ok(false);
+    };
+    let (_, refusal) =
+        first_person_refusal_in_tx(&mut *conn, workspace_id, run.channel_id, run_id).await?;
+    let Some(block) = refusal else {
+        return Ok(false);
+    };
+    // An attempt that failed before the run began left it `failed`: a wait, not an end, and the cancel
+    // below does not take it from there.
+    resume_run_between_attempts_in_tx(&mut *conn, run_id).await?;
+    let error = serde_json::json!({
+        "code": block.reason_code(),
+        "reason": "ended before it began",
+    });
+    cancel_run_in_tx(&mut *conn, workspace_id, run_id, &error).await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(&mut *conn, workspace_id, run_id)
+        .await?;
+    crate::emit_terminal_agent_status(
+        &mut *conn,
+        workspace_id,
+        run.channel_id,
+        run.agent_member_id,
+        run_id,
+        RunStatus::Cancelled,
+    )
+    .await?;
+    let mut entry = AuditEntry::new(workspace_id, MENTION_SKIPPED_ACTION)
+        .about(run.agent_member_id)
+        .run(run_id)
+        .with_schema(
+            MENTION_DIAGNOSTIC_SCHEMA,
+            start_refusal_detail(workspace_id, run_id, &run, &block),
+        );
+    if let Some(author) = run.message_author_member_id {
+        entry = entry.by(author);
+    }
+    if let Some(message) = run.message_id {
+        entry = entry.target("message", message);
+    }
+    write_audit(&mut *conn, &entry).await?;
+    tracing::info!(
+        run_id = %run_id,
+        reason = block.reason_code(),
+        "handed-over run ended before it began"
+    );
+    Ok(true)
+}
+
+/// The keys of `mention_diagnostic_detail`, from the run's own row: at the start there is no candidate list.
+fn start_refusal_detail(
+    workspace_id: Uuid,
+    run_id: Uuid,
+    run: &HandedOverRun,
+    block: &A2aBlock,
+) -> Value {
+    let id = |id: Uuid| id.to_string().to_uppercase();
+    serde_json::json!({
+        "reason": block.reason_code(),
+        "workspace_id": id(workspace_id),
+        "channel_id": id(run.channel_id),
+        "message_id": run.message_id.map(id),
+        "message_seq": run.message_seq,
+        "author_member_id": run.message_author_member_id.map(id),
+        "agent_member_id": id(run.agent_member_id),
+        "agent_handle": run.agent_handle,
+        "agent_display_name": run.agent_display_name,
+        "run_id": id(run_id),
+        "parent_run_id": id(run.parent_run_id),
+        "a2a": block.detail(),
+    })
 }
 
 /// `detail.a2a` — the causality of one delegation, in the shape the run row also

@@ -14,6 +14,65 @@ import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 
 /** DM 행 얼굴의 한 변(px) — `size-6`, `AvatarStatus face`와 같은 값. 기본 신원은 이 자리에서 작은 마크다(#6826). */
 export const DM_AVATAR_PX = 24;
+/** 대화 머리의 상대 얼굴(#8126 ④). 목록과 같은 그림이고 크기만 다르다. */
+export const HEAD_AVATAR_PX = 28;
+
+/** DM의 얼굴 하나(점 없이). 목록의 줄(24)과 대화 머리(28, 여럿이면 24 둘)가 같은 그림을 쓴다. */
+export function DmFace({
+  member,
+  px,
+}: {
+  member: RosterMember | null;
+  px: typeof DM_AVATAR_PX | typeof HEAD_AVATAR_PX;
+}) {
+  const identity = avatarIdentity(
+    member,
+    typeof location === "undefined" ? null : location.origin
+  );
+  const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
+  const imageSrc = identity.imageUrl ?? uploaded;
+  const brandFace = defaultIdentityFace(member, identity, px);
+  const officialMark = agentBrandFace(member, identity);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
+  return (
+    <span
+      data-testid="dm-avatar-face"
+      data-avatar-kind={identity.kind}
+      data-face-size={px}
+      data-brand-face={brandFace ?? officialMark ?? undefined}
+      className={cn(
+        "flex items-center justify-center overflow-hidden text-meta font-semibold",
+        px === HEAD_AVATAR_PX ? "size-head-face" : "size-6",
+        identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
+        officialMark !== null
+          ? AGENT_BRAND_SURFACE[officialMark]
+          : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
+      )}
+    >
+      {brandFace !== null ? (
+        <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : officialMark !== null ? (
+        <AgentBrandFace brand={officialMark} fallback={initial} />
+      ) : imageSrc !== null ? (
+        <img
+          src={imageSrc}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="size-full object-cover"
+          data-testid="dm-avatar-image"
+        />
+      ) : identity.fallback.kind === "initial" ? (
+        identity.fallback.text
+      ) : (
+        <User
+          className="size-4"
+          aria-hidden="true"
+          data-testid="dm-avatar-default"
+        />
+      )}
+    </span>
+  );
+}
 
 // 사이드바 DM 행의 상대 아바타 (#3662). 행의 아이콘 자리(18px)보다 조금 큰 24px 판이다 — 타임라인의
 // `Avatar`(32px)와 같은 정체 문법(사람 원 · 에이전트 둥근 사각 + agent 토큰, 사진이 없거나
@@ -40,67 +99,26 @@ export function DmAvatar({
   /** 보는 사람이 생존 경고에 할 수 있는 일이 있는가(owner/admin). 경고색은 그 사람에게만 경고다. */
   viewerMayAct: boolean;
 }) {
-  const identity = avatarIdentity(
-    member,
-    typeof location === "undefined" ? null : location.origin
-  );
-  const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
-  const imageSrc = identity.imageUrl ?? uploaded;
   const dot = useDmStatusDot(member, viewerMayAct, nowMs);
-  const brandFace = defaultIdentityFace(member, identity, DM_AVATAR_PX);
-  const officialMark = agentBrandFace(member, identity);
-  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
+  const kind = member === null ? "unknown" : member.kind;
   return (
     <AvatarStatus
       face={DM_AVATAR_PX}
       tone={dot?.tone ?? null}
-      kind={identity.kind === "agent" ? "agent" : "human"}
+      kind={kind === "agent" ? "agent" : "human"}
       dotTestId="dm-peer-dot"
       data-testid="dm-avatar"
-      data-avatar-kind={identity.kind}
+      data-avatar-kind={kind}
       data-status-tone={dot?.tone}
       title={dot ? statusDotTooltip(dot) : undefined}
     >
-      <span
-        data-testid="dm-avatar-face"
-        data-face-size={DM_AVATAR_PX}
-        data-brand-face={brandFace ?? officialMark ?? undefined}
-        className={cn(
-          "flex size-6 items-center justify-center overflow-hidden text-meta font-semibold",
-          identity.kind === "agent" ? "rounded-agent-face" : "rounded-full",
-          officialMark !== null
-            ? AGENT_BRAND_SURFACE[officialMark]
-            : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null, brandFace !== null)
-        )}
-      >
-        {brandFace !== null ? (
-          <DefaultIdentityFace face={brandFace} fallback={initial} />
-        ) : officialMark !== null ? (
-          <AgentBrandFace brand={officialMark} fallback={initial} />
-        ) : imageSrc !== null ? (
-          <img
-            src={imageSrc}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="size-full object-cover"
-            data-testid="dm-avatar-image"
-          />
-        ) : identity.fallback.kind === "initial" ? (
-          identity.fallback.text
-        ) : (
-          <User
-            className="size-4"
-            aria-hidden="true"
-            data-testid="dm-avatar-default"
-          />
-        )}
-      </span>
+      <DmFace member={member} px={DM_AVATAR_PX} />
     </AvatarStatus>
   );
 }
 
 /** DM 행의 얼굴. 코메토는 일하는 동안 몸으로 선다(#8097): 24 자리에 34로 넘쳐 서고 행의 높이는 그대로다. 끝나면 이 얼굴로 돌아온다. */
-export function DmFace({ turns, ...face }: Parameters<typeof DmAvatar>[0] & { turns: readonly AgentWorkingSignal[] }) {
+export function DmRowFace({ turns, ...face }: Parameters<typeof DmAvatar>[0] & { turns: readonly AgentWorkingSignal[] }) {
   const { member } = face;
   if (!wearsCometto(member)) return <DmAvatar {...face} />;
   return <ComettoSpot place="list" turn={turns.find((turn) => uuidEq(turn.memberId, member!.id)) ?? null} face={<DmAvatar {...face} />} />;

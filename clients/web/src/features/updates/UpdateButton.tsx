@@ -18,7 +18,6 @@ import {
   pillGlyph,
   pillTooltip,
   pillWord,
-  pillWords,
   pillWorthShowing,
   RAIL_CARD_GAP,
   railCardBottomPadding,
@@ -40,24 +39,21 @@ import { Tooltip } from "@/design/ui/tooltip";
 import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
-// 프로필 줄의 「업데이트」 알약 + 진행 카드 (owner 결재 2026-10-16, Cursor 방식).
+// 「업데이트」 단추 + 진행 카드 (owner 결재 2026-10-16, Cursor 방식 · 자리와 모양은 #8126 물음 ③ C, owner 2026-12-26).
 //
-// 새 버전이 있는 동안만 서는 작은 알약 하나다. 점·배너·X는 없다: 업데이트가
-// 있으면 단추가 있고, 없으면 없다. 펼친 사이드바에서는 프로필 줄 오른쪽(`placement="row"`),
-// 접힘(⌘B)에서는 레일 아래 프로필 아바타 위(`placement="rail"`, 접힌 사이드바에서도
-// 업데이트 알약 유지)에 같은 알약이 작은 모양(레일 글자 크기, 같은 이름·툴팁·카드)으로
-// 선다. 둘은 동시에 마운트되지 않는다. 브라우저 탭에서는 업데이트 상태가 생기지
-// 않아(`startUpdateWatch` 는 데스크탑 전용) 아무것도 그리지 않는다.
+// 새 버전이 있는 동안만 프로필 **바로 위**에 서는 단추 하나다. 점·배너·X는 없다: 업데이트가
+// 있으면 단추가 있고, 없으면 없다. 펼친 사이드바에서는 「찾거나 시키기」 칸과 같은 폭의 한 줄(`placement="row"`),
+// 접힘(⌘B)에서는 레일의 내 얼굴 위 44 × 36에 그림 하나(`placement="rail"`)다. 어느 쪽도 내 이름과 얼굴의 자리를 쓰지 않는다.
+// 받는 동안에는 단추의 면이 왼쪽부터 받은 만큼 차오르고 퍼센트가 선다. 둘은 동시에 마운트되지 않는다. 브라우저 탭에서는
+// 업데이트 상태가 생기지 않아(`startUpdateWatch` 는 데스크탑 전용) 아무것도 그리지 않는다.
 //
-// 누르면: 새 버전이면 받기를 시작하고, 어떤 상태든 줄 위에 카드가 열린다. 받는
+// 누르면: 새 버전이면 받기를 시작하고, 어떤 상태든 단추 위쪽에 카드가 열린다. 받는
 // 동안은 게이지, 끝나면 「다시 시작할까요?」와 「나중에 · 지금 다시 시작」(#8115, owner 2026-12-22: 앱이 스스로
 // 다시 시작하지 않는다), 실패하면 이유와 「다시 확인」. 이 맥에서 로컬 작업이 돌면 지금 누를 때 무엇이 끊기는지
-// 한 줄을 보인다(#5661, 판정은 코어 `localWork.ts`). 「나중에」 뒤에는 알약만 남고, 누르면 같은 물음이 열린다.
+// 한 줄을 보인다(#5661, 판정은 코어 `localWork.ts`). 「나중에」 뒤에는 단추만 남고, 누르면 같은 물음이 열린다.
 //
-// 툴팁은 이 앱의 관례(`title`)가 아니라 직접 그린다. 네이티브 `title` 은 0.7초
-// 뒤에야 뜨고, 문구가 상태마다 바뀌는 이 단추의 설명을 캡처·시험으로 확인할 수
-// 없다. 호버와 키보드 포커스에서 같은 문장이 서고, `aria-describedby` 로 읽힌다.
-// 게이지는 `<progress>` 의 value/max 속성이라 인라인 스타일이 필요 없다.
+// 설명은 공용 툴팁이 눈에, 단추의 이름(「업데이트. <설명>」)이 낭독에 말한다. 카드가 열리면 툴팁은 물러난다.
+// 차오르는 면과 카드의 게이지는 `<progress>` 의 value/max 속성이라 인라인 스타일이 필요 없다.
 // =============================================================================
 
 function cardTitle(
@@ -115,7 +111,7 @@ function CardIcon({ state }: { state: UpdateState }) {
   return <ArrowDownToLine className={`${cls} text-signal-text`} aria-hidden="true" />;
 }
 
-/** 알약의 아이콘(#6083). 받는 중의 도는 표시는 단추 규격 「진행 중」(DS-05)의 그림과 같은 `Loader2` + `spinner-busy`다. */
+/** 단추의 그림. 크기를 모르는 받는 중에는 차오를 면도 퍼센트도 없어 도는 표시가 상태를 말한다. */
 function PillIcon({ state }: { state: UpdateState }) {
   const glyph = pillGlyph(state);
   if (glyph === "progress") return <Loader2 aria-hidden="true" className="spinner-busy" data-pill-glyph={glyph} />;
@@ -221,7 +217,6 @@ export function UpdateButton({
   // 누른 곳(입력창)으로 갔고, 알약에 남은 초점은 다음 Enter·Space 두 번을 묻지 않는 「지금 다시 시작」으로 바꾼다. Esc로 닫을 때만 연 곳으로.
   const closedFromOutside = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const tooltipId = useId();
   const cutId = useId();
   const textId = useId();
   const actionsId = useId();
@@ -234,14 +229,6 @@ export function UpdateButton({
     for (const dock of document.querySelectorAll("[data-composer-shell]")) observer.observe(dock);
     return () => observer.disconnect();
   }, [rail, open]);
-  // 카드는 알약이 아니라 프로필 **줄 전체**에 붙는다: 알약 오른쪽 끝에 맞추면 줄보다 넓은
-  // 카드가 왼쪽으로 삐져 워크스페이스 레일 위에 걸친다(design-review M2). 레일의 알약은
-  // 줄이 없으므로 알약 자신에 붙고, 카드는 오른쪽(대화 쪽)으로 연다.
-  const rowRef = useRef<Element | null>(null);
-  rowRef.current = rail
-    ? buttonRef.current
-    : (buttonRef.current?.closest('[data-testid="sidebar-profile-foot"]') ?? buttonRef.current);
-
   // 설치가 끝나면 카드를 열어 다시 시작할지 묻는다. 어디서 시작했든(설정 화면 포함) 펼침·접힘 가운데 마운트된 쪽이 연다.
   // 사람이 닫은 뒤에는 새로 마운트된 알약(목록 열 접기·펴기, 설정 화면)이 다시 열지 않는다(수리 2회차).
   useEffect(() => {
@@ -264,6 +251,7 @@ export function UpdateButton({
     : formatMessage("settings.updates.label");
   const percent =
     state.kind === "installing" ? progressPercent(state.downloaded, state.total) : null;
+  const amount = percent === null ? null : formatMessage("settings.updates.pillPercent", { percent });
   // 단추 줄은 설치를 마친 카드에만 이름을 단다(낭독 설명에 이어 붙임). 다른 상태의 단추는 그대로.
   const cardHasActions = state.kind === "installed";
   const changes = cardChanges(notes, state, messageLocale, formatMessage);
@@ -291,81 +279,42 @@ export function UpdateButton({
       }}
       modal={false}
     >
-      <PopoverAnchor virtualRef={rowRef} />
-      <div className="group relative shrink-0" data-testid="update-pill-wrap">
-          <Tooltip label={rail ? (tooltip ?? undefined) : undefined} side="right">
-            <Button
-              ref={buttonRef}
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={onPill}
-              aria-label={label}
-              aria-describedby={tooltip && !open && !rail ? tooltipId : undefined}
-              aria-expanded={open}
-              aria-haspopup="dialog"
-              data-testid="update-pill"
-              data-placement={placement}
-              data-update-state={state.kind}
-              // 알약은 연한 신호색 채움(#6083, 시안 장면 3 추천안): 주 단추(잉크 채움)보다 가볍다. 상태가 바뀌어도 폭이 같게
-              // 가장 긴 낱말의 폭을 바닥으로 둔다(옆의 프로필 줄 · 도움말 단추가 움직이지 않는다).
-              // 레일(56px)에서는 같은 채움 · 같은 아이콘 · 같은 낱말을 레일 목적지 칸처럼 **아이콘 위 · 낱말 아래**로 쌓는다(수리 1회차):
-              // 옆으로 나란히는 56 폭에 들어가지 않고, 낱말만 두면 크기를 모르는 받는 중이 누르기 전과 같은 「업데이트」로 읽힌다 —
-              // 상태는 아이콘(내려받기 · 돌림 · 다시 시작)이 말한다. 글자는 레일 크기(11px, 목적지 이름과 같다). 낱말 칸은 펼친 쪽처럼
-              // 모든 낱말을 보이지 않게 겹쳐 폭과 높이를 고정한다(상태가 바뀌어도 아바타 · 카드 자리가 같다).
-              className={
-                rail
-                  ? "h-auto flex-col gap-px rounded-lg bg-signal-soft p-1 text-timestamp text-signal-text hover:bg-signal-soft hover:opacity-90"
-                  : "tap-target bg-signal-soft text-signal-text hover:bg-signal-soft hover:opacity-90"
-              }
-            >
-              {rail ? (
-                <>
-                  <PillIcon state={state} />
-                  <span className="grid justify-items-center" data-numeric>
-                    {pillWords(formatMessage).map((word, index) => (
-                      <span key={index} aria-hidden="true" className="invisible col-start-1 row-start-1">
-                        {word}
-                      </span>
-                    ))}
-                    <span className="col-start-1 row-start-1" data-testid="update-pill-word">
-                      {pillWord(state, formatMessage)}
-                    </span>
-                  </span>
-                </>
-              ) : (
-                // 한 칸에 「아이콘 + 낱말」을 모든 낱말로 겹쳐 두고 지금 것만 보인다(`pillWords`): 알약 폭 = 가장 긴 것의 폭이고,
-                // 지금 것은 그 가운데에 아이콘과 붙어 선다.
-                <span className="grid justify-items-center" data-numeric>
-                  {pillWords(formatMessage).map((word, index) => (
-                    <span key={index} aria-hidden="true" className="invisible col-start-1 row-start-1 inline-flex items-center gap-2">
-                      <ArrowDownToLine aria-hidden="true" />
-                      {word}
-                    </span>
-                  ))}
-                  <span className="col-start-1 row-start-1 inline-flex items-center gap-2">
-                    <PillIcon state={state} />
-                    <span data-testid="update-pill-word">{pillWord(state, formatMessage)}</span>
-                  </span>
-                </span>
-              )}
-            </Button>
-          </Tooltip>
-          {tooltip && !open && !rail && (
-            <span
-              id={tooltipId}
-              role="tooltip"
-              data-testid="update-pill-tooltip"
-              className="pointer-events-none invisible absolute bottom-full right-0 mb-2 w-max max-w-pane-sm rounded-md bg-primary px-3 py-2 break-keep text-meta text-on-primary shadow-lg layer-overlay-surface group-hover:visible group-focus-within:visible"
-            >
-              {tooltip}
+      <PopoverAnchor virtualRef={buttonRef} />
+      <Tooltip
+        label={open ? undefined : (tooltip ?? undefined)}
+        side={rail ? "right" : "top"}
+        maxWidth="reason"
+        className={rail ? undefined : "mt-2 flex"}
+      >
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={onPill}
+          aria-label={label}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          data-testid="update-pill"
+          data-placement={placement}
+          data-update-state={state.kind}
+          className="update-entry band-surface hover:bg-surface press-instant-fill focus-visible:focus-ring"
+        >
+          {percent !== null && state.kind === "installing" && state.total !== null && (
+            <progress className="update-fill" value={state.downloaded} max={state.total} aria-hidden="true" />
+          )}
+          {/* 접은 칸에는 하나만 선다: 그림, 받는 중이면 퍼센트. */}
+          {(!rail || amount === null) && <PillIcon state={state} />}
+          {!rail && <span data-testid="update-pill-word">{pillWord(state, formatMessage)}</span>}
+          {amount !== null && (
+            <span className="update-amount" data-numeric data-testid="update-pill-amount">
+              {amount}
             </span>
           )}
-      </div>
+        </button>
+      </Tooltip>
       <PopoverContent
         side={rail ? "right" : "top"}
         align={rail ? "end" : "start"}
-        sideOffset={8}
+        sideOffset={rail ? 10 : 16}
         opener={buttonRef.current}
         // 다시 시작을 실행하는 단추는 어떤 길로 열려도 첫 초점을 받지 않는다(수리 3회차 H1): 알약으로 연 카드는 카드 틀에 초점을 두고
         // (단추는 Tab으로 가야 닿는다), 저절로 연 카드는 초점을 옮기지 않는다. 닫힐 때도 초점이 카드 밖 어딘가(입력창)에 있으면 알약으로

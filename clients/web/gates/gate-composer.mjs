@@ -85,7 +85,7 @@ function bubbleAvatarSizePx() {
     resolve(webRoot, "../../packages/momo-core/src/features/timeline/bubbleLayout.ts"),
     "utf8"
   );
-  const match = source.match(/avatarSize: identity && i === lastBubble \? (\d+) : 0/);
+  const match = source.match(/BUBBLE_AVATAR_SIZE = \{ desktop: (\d+), phone: \d+ \}/);
   if (match === null) throw new Error("코어 bubbleLayout의 사진 지름을 읽지 못했다");
   return Number(match[1]);
 }

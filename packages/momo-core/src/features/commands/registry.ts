@@ -399,7 +399,8 @@ const openAppearanceSettings = navigateTo("/settings?section=appearance", "모�
  * 명령 표 (동적인 에이전트 라우팅 제외).
  *
  * 순서는 팔레트의 **바닥 순서**다. 랭킹(최근·빈도)이 그 위에 얹히고, 아무것도
- * 쓴 적 없는 사람은 이 순서를 본다. 맨 앞 넷(인박스 · 업무 · 멤버 · AI)은 사이드바와 접힌 레일의 차례다(#8081).
+ * 쓴 적 없는 사람은 이 순서를 본다. 맨 앞 넷(인박스 · 업무 · AI · 멤버)은 사이드바와 접힌 레일의 차례다(#8126, ADR-0222
+ * 증보 K8). AI 안의 구획들은 그 넷 뒤에 선다.
  */
 const STATIC_COMMANDS: readonly StaticCommand[] = [
   {
@@ -430,6 +431,18 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     run: navigateTo(WORK_PATH, WORK_NAV.work),
   },
   {
+    id: "nav.ai",
+    title: "AI",
+    group: "navigate",
+    kind: "navigate",
+    // 「AI 연결」(옛 설정 화면 이름, #4141)은 이 줄의 별칭이다: 같은 서버 Hermes 카드도 허브에 있다.
+    keywords: ["ai 허브", "허브", "ai 연결", "hermes", "헤르메스", "구독", "api 키", "claude", "codex", "에이전트 비용"],
+    icon: "ai-hub",
+    testId: "switcher-ai",
+    available: always,
+    run: navigateTo(AI_HUB_PATH, "AI"),
+  },
+  {
     // 멤버, the same word the sidebar row and the route's own h1 use. 옛 이름은
     // 별칭으로만 남아 「디렉터리」·「명부」를 쳐도 찾힌다 (R-1 어휘 계승).
     id: "nav.directory",
@@ -442,18 +455,6 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
     testId: "switcher-directory",
     available: always,
     run: navigateTo("/directory", "멤버"),
-  },
-  {
-    id: "nav.ai",
-    title: "AI",
-    group: "navigate",
-    kind: "navigate",
-    // 「AI 연결」(옛 설정 화면 이름, #4141)은 이 줄의 별칭이다: 같은 서버 Hermes 카드도 허브에 있다.
-    keywords: ["ai 허브", "허브", "ai 연결", "hermes", "헤르메스", "구독", "api 키", "claude", "codex", "에이전트 비용"],
-    icon: "ai-hub",
-    testId: "switcher-ai",
-    available: always,
-    run: navigateTo(AI_HUB_PATH, "AI"),
   },
   ...AI_HUB_SECTIONS.map((section): StaticCommand => {
     // 눌러서 닿는 화면의 이름을 쓴다(「내 도구」 · 「모델과 키」, #8058). 옛 이름은 검색 낱말로 남는다.

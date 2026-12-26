@@ -1435,7 +1435,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "選擇此裝置已安裝的字型後，應用程式會以該字型顯示。應用程式不會下載字型，若此裝置沒有該字型，則會改用系統字型。"
+      "value": "選擇此裝置已安裝的字型後，應用程式會以該字型顯示。若此裝置沒有該字型，則會改用系統字型。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4204,7 +4204,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "用於程式碼區塊、指令與數字欄。預設為系統等寬字型。"
+      "value": "用於程式碼區塊、指令、數字欄與終端機。預設為系統等寬字型，終端機預設為 D2Coding。"
     }
   ],
   "settings.fontRows.codeLabel": [
@@ -4355,6 +4355,196 @@ export const catalog: MessageCatalog = {
       "value": "已開啟背景圖片，無法使用玻璃背景。關閉背景圖片後即可重新開啟。"
     }
   ],
+  "settings.invite.adminLimit": [
+    {
+      "type": 0,
+      "value": "僅限 1 人 · 以管理員身分加入 · 請不要用電子郵件傳送"
+    }
+  ],
+  "settings.invite.adminOnePerson": [
+    {
+      "type": 0,
+      "value": "管理員邀請只能供 1 人加入。"
+    }
+  ],
+  "settings.invite.adminOwnerOnly": [
+    {
+      "type": 0,
+      "value": "只有工作區擁有者可以建立管理員邀請。"
+    }
+  ],
+  "settings.invite.adminSevenDays": [
+    {
+      "type": 0,
+      "value": "管理員邀請最長有效 7 天。"
+    }
+  ],
+  "settings.invite.adminTerms": [
+    {
+      "type": 0,
+      "value": "7 天內可供 1 人加入。"
+    }
+  ],
+  "settings.invite.cardDay": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "月"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "settings.invite.cardFrom": [
+    {
+      "type": 0,
+      "value": "來自 "
+    },
+    {
+      "type": 1,
+      "value": "maker"
+    },
+    {
+      "type": 0,
+      "value": "。限 "
+    },
+    {
+      "type": 1,
+      "value": "people"
+    },
+    {
+      "type": 0,
+      "value": "，有效至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.cardPeople": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 人"
+    }
+  ],
+  "settings.invite.cardShort": [
+    {
+      "type": 0,
+      "value": "你收到了一個邀請。"
+    }
+  ],
+  "settings.invite.cardShortAny": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요. You’re invited."
+    }
+  ],
+  "settings.invite.cardTitle": [
+    {
+      "type": 0,
+      "value": "邀請你加入 "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "settings.invite.copyInvite": [
+    {
+      "type": 0,
+      "value": "複製邀請"
+    }
+  ],
+  "settings.invite.copyInviteDone": [
+    {
+      "type": 0,
+      "value": "已複製"
+    }
+  ],
+  "settings.invite.expiryTooFar": [
+    {
+      "type": 0,
+      "value": "邀請最長有效 30 天。"
+    }
+  ],
+  "settings.invite.limit": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "僅限 1 人"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最多 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " 人"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · 有效至"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "settings.invite.nearbyOnly": [
+    {
+      "type": 0,
+      "value": "這個網址只能在同一台電腦或同一個網路中開啟。"
+    }
+  ],
+  "settings.invite.previewLabel": [
+    {
+      "type": 0,
+      "value": "對方會看到的卡片"
+    }
+  ],
+  "settings.invite.qrLabel": [
+    {
+      "type": 0,
+      "value": "邀請 QR 碼"
+    }
+  ],
+  "settings.invite.qrOpen": [
+    {
+      "type": 0,
+      "value": "知道這個 QR 碼的人都可以加入"
+    }
+  ],
   "settings.invite.roleDetailAdmin": [
     {
       "type": 0,
@@ -4365,6 +4555,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可閱讀並在頻道中發言。"
+    }
+  ],
+  "settings.invite.scanHint": [
+    {
+      "type": 0,
+      "value": "請用手機相機掃描"
+    }
+  ],
+  "settings.invite.sendMail": [
+    {
+      "type": 0,
+      "value": "用電子郵件傳送"
     }
   ],
   "settings.macHost.adaptersLabel": [

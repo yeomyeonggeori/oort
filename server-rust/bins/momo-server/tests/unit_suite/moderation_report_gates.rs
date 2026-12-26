@@ -1,11 +1,12 @@
-//! #8175 (ADR-0241 D1 · D2 · D9) — what the report routes decide before they reach the database, and the one list the
-//! finder depends on. Runs in `cargo test --workspace`.
+//! #8175 (ADR-0241 D1 · D2 · D7 · D9) — what the report routes and the desk decide before they reach the database, and the
+//! one list the finder depends on. Runs in `cargo test --workspace`.
 //!
 //! | test | what turns it red |
 //! |---|---|
 //! | `no_narrow_credential_has_a_row_for_the_report_routes` | a line for them in the agent, developer or push tables |
-//! | `only_a_persons_app_session_reports` | `person(..)` taken out of one of the three handlers |
+//! | `only_a_persons_app_session_reports` | `person(..)` taken out of one of the seven handlers |
 //! | `a_bad_body_is_refused_before_anything_is_read` | an unknown word, field or shape let through, or the 422 of a note with another reason |
+//! | `a_bad_question_about_the_desk_is_refused_before_anything_is_read` | half a cursor, another list or an id that is none reaches the database |
 //! | `every_folded_call_the_server_records_is_looked_for` | a new `agent.*.coalesced` audit word that the finder does not read |
 
 use std::collections::BTreeSet;
@@ -13,13 +14,14 @@ use std::path::{Path as FsPath, PathBuf};
 use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, Path, State};
-use axum::http::{Request, StatusCode};
+use axum::extract::{FromRequest, Path, Query, State};
+use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
 use momo_server::auth::FullPersonSession;
+use momo_server::dto::ModerationCaseListQuery;
 use momo_server::error::ApiError;
-use momo_server::routes::moderation;
+use momo_server::routes::{moderation, moderation_cases};
 use momo_server::AppState;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -88,6 +90,58 @@ async fn asked(kind: PrincipalKind, full: bool, check: &Value, report: &Value) -
     ]
 }
 
+/// The refusal of a button on the desk with no middleware in front.
+async fn pressed(kind: PrincipalKind, full: bool, body: &Value) -> ApiError {
+    moderation::act(
+        State(dead_state()),
+        Extension(principal(kind)),
+        full.then_some(Extension(FullPersonSession)),
+        Path((WORKSPACE.to_string(), TARGET.to_string())),
+        read(body).await,
+    )
+    .await
+    .map(|_| ())
+    .expect_err("no database")
+}
+
+/// The refusals of the three reads of the desk with no middleware in front, in the order list · case · file.
+async fn looked(
+    kind: PrincipalKind,
+    full: bool,
+    (list, cursor): (Option<&str>, Option<&str>),
+    (case, file): (&str, &str),
+) -> [ApiError; 3] {
+    let state = || State(dead_state());
+    let who = || Extension(principal(kind));
+    let full = || full.then_some(Extension(FullPersonSession));
+    let ws = || WORKSPACE.to_string();
+    let query = ModerationCaseListQuery {
+        list: list.map(str::to_string),
+        cursor: cursor.map(str::to_string),
+    };
+    let of_the_case = Path((ws(), case.to_string()));
+    let of_the_file = Path((ws(), case.to_string(), file.to_string()));
+    let (get, headers) = (Method::GET, HeaderMap::new());
+    [
+        moderation_cases::list(state(), who(), full(), Path(ws()), Query(query))
+            .await
+            .map(|_| ())
+            .expect_err("no database"),
+        moderation_cases::get(state(), who(), full(), of_the_case)
+            .await
+            .map(|_| ())
+            .expect_err("no database"),
+        moderation_cases::file(state(), who(), full(), of_the_file, get, headers)
+            .await
+            .map(|_| ())
+            .expect_err("no database"),
+    ]
+}
+
+fn good_press() -> Value {
+    json!({"action": "keep", "seen": "open"})
+}
+
 fn good_check() -> Value {
     json!({"target": {"kind": "message", "id": TARGET.to_string()}})
 }
@@ -98,8 +152,17 @@ fn good_report() -> Value {
 
 #[test]
 fn no_narrow_credential_has_a_row_for_the_report_routes() {
-    let base = format!("/v1/workspaces/{WORKSPACE}/moderation/reports");
-    for path in [base.clone(), format!("{base}/check"), format!("{base}/mine")] {
+    let base = format!("/v1/workspaces/{WORKSPACE}/moderation");
+    for path in [
+        "reports".to_string(),
+        "reports/check".to_string(),
+        "reports/mine".to_string(),
+        format!("cases/{TARGET}/actions"),
+        "cases".to_string(),
+        format!("cases/{TARGET}"),
+        format!("cases/{TARGET}/files/{TARGET}"),
+    ] {
+        let path = format!("{base}/{path}");
         for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
             assert_eq!(
                 momo_auth::required_agent_scope(method, &path),
@@ -131,6 +194,7 @@ fn no_narrow_credential_has_a_row_for_the_report_routes() {
 
 #[tokio::test]
 async fn only_a_persons_app_session_reports() {
+    let case = TARGET.to_string();
     for (kind, full) in [
         (PrincipalKind::Agent, false),
         (PrincipalKind::WorkHost, false),
@@ -140,11 +204,48 @@ async fn only_a_persons_app_session_reports() {
         for refusal in asked(kind, full, &good_check(), &good_report()).await {
             assert_eq!(refusal.status, StatusCode::FORBIDDEN, "{kind:?} {full}");
         }
+        let refusal = pressed(kind, full, &good_press()).await;
+        assert_eq!(refusal.status, StatusCode::FORBIDDEN, "{kind:?} {full}");
+        for refusal in looked(kind, full, (None, None), (&case, &case)).await {
+            assert_eq!(refusal.status, StatusCode::FORBIDDEN, "{kind:?} {full}");
+        }
     }
     // Control: a person's app session gets as far as the database that is not there.
     for refusal in asked(PrincipalKind::Human, true, &good_check(), &good_report()).await {
         assert_eq!(refusal.status, StatusCode::INTERNAL_SERVER_ERROR);
     }
+    let refusal = pressed(PrincipalKind::Human, true, &good_press()).await;
+    assert_eq!(refusal.status, StatusCode::INTERNAL_SERVER_ERROR);
+    for refusal in looked(PrincipalKind::Human, true, (None, None), (&case, &case)).await {
+        assert_eq!(refusal.status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+}
+
+#[tokio::test]
+async fn a_bad_question_about_the_desk_is_refused_before_anything_is_read() {
+    let good = TARGET.to_string();
+    let half = format!("7_{}", &good[..8]);
+    let human = PrincipalKind::Human;
+    for page in [
+        (Some("all"), None),
+        (Some(""), None),
+        (None, Some("")),
+        (Some("open"), Some("7")),
+        (None, Some(half.as_str())),
+    ] {
+        let [list, ..] = looked(human, true, page, (&good, &good)).await;
+        assert_eq!(list.status, StatusCode::BAD_REQUEST, "{page:?}");
+    }
+    let [_, case, file] = looked(human, true, (None, None), ("7", &good)).await;
+    let [_, _, no_file] = looked(human, true, (None, None), (&good, "7")).await;
+    for refusal in [case, file, no_file] {
+        assert_eq!(refusal.status, StatusCode::BAD_REQUEST);
+    }
+    // Control: the second page of what was ended gets as far as the database.
+    let cursor = format!("7_{good}");
+    let page = (Some("ended"), Some(cursor.as_str()));
+    let [list, ..] = looked(human, true, page, (&good, &good)).await;
+    assert_eq!(list.status, StatusCode::INTERNAL_SERVER_ERROR);
 }
 
 #[tokio::test]
@@ -183,6 +284,18 @@ async fn a_bad_body_is_refused_before_anything_is_read() {
     ] {
         let [_, report, _] = asked(PrincipalKind::Human, true, &good_check(), &bad).await;
         assert_eq!((report.status, report.code), (status, code), "{bad}");
+    }
+    for bad in [
+        json!({"action": "keep"}),
+        json!({"action": "reopen", "seen": "open"}),
+        json!({"action": "keep", "seen": "handled"}),
+        json!({"action": "remove_member", "seen": "open"}),
+        json!({"action": "delete_message", "seen": "open", "deleteMessage": true}),
+        json!({"action": "note", "note": " "}),
+        json!({"action": "note", "note": "가".repeat(501)}),
+    ] {
+        let refusal = pressed(PrincipalKind::Human, true, &bad).await;
+        assert_eq!(refusal.status, StatusCode::BAD_REQUEST, "{bad}");
     }
 }
 

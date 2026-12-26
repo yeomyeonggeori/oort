@@ -96,8 +96,22 @@ describe("웹 말풍선 배선 — 말풍선 기본 · 줄 보기 · DM과 채�
     expect(el.querySelectorAll("[data-testid=\"bubble-line\"]")).toHaveLength(3);
     expect(el.querySelector("[data-testid=\"timeline-message\"] [data-testid=\"row-avatar\"]")).toBeNull();
     expect(el.querySelector("[data-testid=\"bubble-name\"]")).toBeNull();
-    // 날짜 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다(#6937 검수 M5).
-    expect(Array.from(el.querySelectorAll(".bubble-lane > [data-testid]"), (row) => row.getAttribute("data-testid"))).toEqual(["day-divider", "system-line"]);
+    // 대화의 첫 소개 · 날짜 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다(#6937 검수 M5 · #8126).
+    expect(Array.from(el.querySelectorAll(".bubble-lane > [data-testid]"), (row) => row.getAttribute("data-testid"))).toEqual(["message-channel-intro", "day-divider", "system-line"]);
+  });
+
+  it("글이 오기 전의 뼈대도 글이 설 칸에 선다. 줄 보기의 뼈대는 판 전체다 (#8126)", () => {
+    const bars = (layout: MessageLayout | undefined) => {
+      const el = show(layout, "public", null, undefined, { messages: [], status: "loading", reachedStart: false });
+      const found = el.querySelector("[data-skel=\"bars\"]");
+      expect(found).not.toBeNull();
+      const inLane = found?.classList.contains("bubble-lane");
+      act(() => root?.unmount());
+      el.remove();
+      return inLane;
+    };
+    expect(bars(undefined)).toBe(true);
+    expect(bars("row")).toBe(false);
   });
 
   it("켜면 채널도 말풍선이고, 받은 묶음의 첫 말풍선 위에 이름을 둔다 (시안 D-3b)", () => {

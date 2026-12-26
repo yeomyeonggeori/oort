@@ -67,23 +67,26 @@
 //! Everything in the transaction below is ordered rejection-before-write, the
 //! `Rejectable` discipline `routes::shared` documents.
 
+use std::collections::HashMap;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::Utc;
 use momo_agent::approval::is_active_channel_member_in_tx;
 use momo_agent::{
-    active_run_cursor_in_tx, agent_run_cursor_is_visible_in_tx, assemble_run_progress,
-    cancel_pending_approvals_for_run_in_tx, cancel_run_in_tx, create_agent_run_from_in_tx,
-    is_active_agent_in_tx, is_active_human_channel_member_in_tx, linked_work_session_ids_in_tx,
+    active_run_cursor_in_tx, active_runs_asked_by_in_tx, agent_run_cursor_is_visible_in_tx,
+    assemble_run_progress, cancel_pending_approvals_for_run_in_tx, cancel_run_in_tx,
+    create_agent_run_from_in_tx, guest_of_in_tx, is_active_agent_in_tx,
+    is_active_human_channel_member_in_tx, linked_work_session_ids_in_tx,
     list_active_run_progress_base_in_tx, list_agent_run_summaries_in_tx,
     list_channel_run_progress_base_in_tx, list_channel_work_runs_in_tx, list_run_ledger_in_tx,
     load_agent_run_in_tx, load_agent_run_with_visibility_in_tx, load_eligible_agent_in_tx,
-    lock_run_for_cancel_in_tx, redact_unseen_approvals_in_tx, validated_active_run_limit,
-    validated_run_limit, visible_active_run_counts_in_tx, visible_channels_in_tx,
-    workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow, JobFacts, NewAgentRun,
-    QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase, RunProgressRow, RunResultFacts,
-    RunStatus, RunTrigger,
+    lock_run_for_cancel_in_tx, queued_channel_runs_in_tx, redact_unseen_approvals_in_tx,
+    validated_active_run_limit, validated_run_limit, visible_active_run_counts_in_tx,
+    visible_channels_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow,
+    GuestOf, JobFacts, NewAgentRun, QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase,
+    RunProgressRow, RunResultFacts, RunStatus, RunTrigger,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -105,6 +108,7 @@ use crate::dto::{
     AgentRunVisibleCountsDto, AheadRunDto, CreateAgentRunRequest,
 };
 use crate::error::ApiError;
+use crate::routes::agent_initiative::is_deadlock_victim;
 use crate::routes::run_bundle::run_bundles_in_tx;
 use crate::routes::run_work_item::visible_item_numbers_in_tx;
 use crate::routes::shared::{
@@ -972,7 +976,12 @@ fn can_read_run(
 ///
 /// Human members only, and only of this channel: a non-member gets the same 403 the
 /// legacy list gives. The queue never names a run the viewer cannot see — runs ahead
-/// in channels the viewer is not in are a count (`aheadTotal`) and nothing else.
+/// in channels the viewer is not in are a count (`aheadTotal`) and nothing else. A guest
+/// gets no number about a queue (ADR-0219 P-7).
+///
+/// `include=waiting` (ADR-0245 CQ7) adds the runs that wait for our own worker, whichever
+/// agent they are of. Everybody in the room sees that they wait; how many jobs are ahead
+/// (`turnsAhead`) goes to the person who asked and to nobody else.
 pub async fn progress(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -987,6 +996,7 @@ pub async fn progress(
         Some("active") => true,
         Some(_) => return Err(ApiError::bad_request("state must be active or all")),
     };
+    let with_waiting = parse_progress_include(query.include.as_deref())?;
     let limit = validated_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
@@ -999,23 +1009,36 @@ pub async fn progress(
                 if !is_active_channel_member_in_tx(conn, channel_id, member_id).await? {
                     return Ok(Err(ApiError::forbidden("not an active channel member")));
                 }
+                let waiting: Vec<Uuid> = if with_waiting {
+                    let queued =
+                        queued_channel_runs_in_tx(conn, workspace_id, channel_id, limit).await?;
+                    momo_outbox::runs_with_worker_job_in_tx(conn, workspace_id, &queued)
+                        .await?
+                        .into_iter()
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let base = list_channel_run_progress_base_in_tx(
                     conn,
                     workspace_id,
                     channel_id,
                     active_only,
+                    &waiting,
                     limit,
                 )
                 .await?;
-                Ok(Ok(assemble_progress_in_tx(
+                let (rows, _) = assemble_progress_in_tx(
                     conn,
                     workspace_id,
                     projects,
                     member_id,
+                    with_waiting,
                     base,
                     now,
                 )
-                .await?))
+                .await?;
+                Ok(Ok(rows))
             })
         })
         .await,
@@ -1036,22 +1059,25 @@ pub async fn progress(
 /// read so a row's `phase`, `leaseState` and `queuePosition` mean one thing.
 ///
 /// Each row comes with its `bundle` (ADR-0186 v6 R-f): one approval of the run, read
-/// for `member_id` as of `now` (`routes::run_bundle`).
+/// for `member_id` as of `now` (`routes::run_bundle`). Beside the rows: where the viewer is a
+/// guest, which is what took the numbers off some of them.
 async fn assemble_progress_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     projects: bool,
     member_id: Uuid,
+    with_waiting: bool,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
-) -> Result<
-    Vec<(
-        RunProgressRow,
-        Option<AgentRunBundleDto>,
-        Option<momo_agent::teammate_call::RunInvoker>,
-    )>,
-    momo_db::DbError,
-> {
+) -> Result<(Vec<ProgressItem>, GuestOf), momo_db::DbError> {
+    let rooms: Vec<Uuid> = base.iter().map(|run| run.summary.channel_id).collect();
+    let guest = guest_of_in_tx(conn, workspace_id, member_id, &rooms).await?;
+    let turns_ahead = if with_waiting {
+        turns_ahead_in_tx(conn, workspace_id, member_id, &base, &guest).await?
+    } else {
+        HashMap::new()
+    };
+
     let wanting_job: Vec<(Uuid, Uuid)> = base
         .iter()
         .filter(|run| matches!(run.summary.status, RunStatus::Queued | RunStatus::Running))
@@ -1096,7 +1122,7 @@ async fn assemble_progress_in_tx(
         .collect();
     let visible = visible_channels_in_tx(conn, workspace_id, member_id, &named_channels).await?;
 
-    let rows = assemble_run_progress(base, &jobs, &queue, &visible);
+    let rows = assemble_run_progress(base, &jobs, &queue, &turns_ahead, &visible, &guest);
     let run_ids: Vec<Uuid> = rows.iter().map(|row| row.summary.id).collect();
     let mut bundles = run_bundles_in_tx(conn, workspace_id, member_id, &run_ids, now).await?;
     // ADR-0201 v3 B12 (#4968): the run's own ledger sums, for a team-AI task run only — one
@@ -1118,7 +1144,7 @@ async fn assemble_progress_in_tx(
         rows.iter().filter_map(|row| row.work_item_id),
     )
     .await?;
-    Ok(rows
+    let rows = rows
         .into_iter()
         .map(|mut row| {
             row.spent = spent.remove(&row.summary.id);
@@ -1129,7 +1155,51 @@ async fn assemble_progress_in_tx(
             let invoker = invokers.remove(&row.summary.id);
             (row, bundle, invoker)
         })
-        .collect())
+        .collect();
+    Ok((rows, guest))
+}
+
+/// A progress row with what the route reads beside it.
+type ProgressItem = (
+    RunProgressRow,
+    Option<AgentRunBundleDto>,
+    Option<momo_agent::teammate_call::RunInvoker>,
+);
+
+/// How many jobs are ahead of each run **this viewer** asked for and still waits for. The count is
+/// not even made for anybody else's run, or for a guest.
+async fn turns_ahead_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    base: &[RunProgressBase],
+    guest: &GuestOf,
+) -> Result<HashMap<Uuid, i64>, momo_db::DbError> {
+    let mut waiting: Vec<(Uuid, Uuid)> = base
+        .iter()
+        .filter(|run| {
+            run.summary.status == RunStatus::Queued && !guest.channel(run.summary.channel_id)
+        })
+        .map(|run| (run.summary.id, run.agent_member_id))
+        .collect();
+    let ids: Vec<Uuid> = waiting.iter().map(|(run, _)| *run).collect();
+    let mine = active_runs_asked_by_in_tx(conn, workspace_id, member_id, &ids).await?;
+    waiting.retain(|(run, _)| mine.contains(run));
+    Ok(momo_outbox::turns_ahead_for_runs_in_tx(conn, workspace_id, &waiting).await?)
+}
+
+/// `?include=` of the two progress reads: `waiting` or nothing. Any other value is a 400, so a typo is
+/// never silently read as "nothing extra".
+fn parse_progress_include(raw: Option<&str>) -> Result<bool, ApiError> {
+    let mut with_waiting = false;
+    for part in raw.unwrap_or("").split(',').map(str::trim) {
+        match part {
+            "" => {}
+            "waiting" => with_waiting = true,
+            _ => return Err(ApiError::bad_request("include must be waiting")),
+        }
+    }
+    Ok(with_waiting)
 }
 
 /// The pending delivery job behind each `(run, agent)`, keyed by run id.
@@ -1197,6 +1267,7 @@ fn progress_dto(
                 channel_id: ahead.channel_id.to_string(),
             })
             .collect(),
+        turns_ahead: row.turns_ahead,
         plan_done: row.plan.map(|plan| plan.done),
         plan_total: row.plan.map(|plan| plan.total),
         result: row.result.as_ref().map(result_dto),
@@ -1242,12 +1313,16 @@ fn result_dto(result: &RunResultFacts) -> AgentRunResultDto {
 /// non-terminal runs in the whole workspace as one number — the same class of
 /// leak as `aheadTotal` and nothing more. An agent with no visible run is not
 /// listed. There is still no workspace-wide queue: no run of a channel the
-/// caller cannot see is named anywhere.
+/// caller cannot see is named anywhere. A guest gets neither `activeTotal` nor any number
+/// about a queue (ADR-0219 P-7).
+///
+/// The rows are the same with `include=waiting` (runs that wait are here already); a run the caller
+/// asked for says how many are ahead of it (`turnsAhead`, ADR-0245 CQ7).
 ///
 /// | condition | status |
 /// |---|---|
 /// | not a human principal | 403 |
-/// | `state` other than `active`, `scope` other than `mine`/`team` | 400 |
+/// | `state` other than `active`, `scope` other than `mine`/`team`, `include` other than `waiting` | 400 |
 /// | a cursor that is not a run in a channel the caller can see | 400 |
 pub async fn active(
     State(state): State<AppState>,
@@ -1266,6 +1341,7 @@ pub async fn active(
         Some("mine") => ActiveRunScope::Mine,
         Some(_) => return Err(ApiError::bad_request("scope must be mine or team")),
     };
+    let with_waiting = parse_progress_include(query.include.as_deref())?;
     let cursor = match query
         .cursor
         .as_deref()
@@ -1307,14 +1383,26 @@ pub async fn active(
                     limit,
                 )
                 .await?;
-                let rows =
-                    assemble_progress_in_tx(conn, workspace_id, projects, member_id, base, now)
-                        .await?;
+                let (rows, guest) = assemble_progress_in_tx(
+                    conn,
+                    workspace_id,
+                    projects,
+                    member_id,
+                    with_waiting,
+                    base,
+                    now,
+                )
+                .await?;
 
                 let counts =
                     visible_active_run_counts_in_tx(conn, workspace_id, member_id, scope).await?;
-                let agents: Vec<Uuid> = counts.iter().map(|count| count.agent_member_id).collect();
-                let totals = workspace_active_run_totals_in_tx(conn, workspace_id, &agents).await?;
+                let totals = if guest.workspace {
+                    None
+                } else {
+                    let agents: Vec<Uuid> =
+                        counts.iter().map(|count| count.agent_member_id).collect();
+                    Some(workspace_active_run_totals_in_tx(conn, workspace_id, &agents).await?)
+                };
                 // `claimed` is not a status: it is a `queued` run whose delivery
                 // job is leased — the same derivation `assemble_run_progress`
                 // makes per row, applied to every visible queued run (not just
@@ -1358,11 +1446,13 @@ pub async fn active(
                 // At least the visible runs: they are part of the workspace total,
                 // and a run that settled between the two statements must not make
                 // the total read smaller than what is on screen.
-                active_total: totals
-                    .get(&count.agent_member_id)
-                    .copied()
-                    .unwrap_or(0)
-                    .max(count.queued + count.running + count.awaiting_approval + count.paused),
+                active_total: totals.as_ref().map(|totals| {
+                    totals
+                        .get(&count.agent_member_id)
+                        .copied()
+                        .unwrap_or(0)
+                        .max(count.queued + count.running + count.awaiting_approval + count.paused)
+                }),
             }
         })
         .collect();
@@ -1558,6 +1648,13 @@ fn run_already(status: RunStatus) -> ApiError {
 /// what keeps a cancelled run out of any "what broke" reading of the column.
 const CANCEL_ERROR_CODE: &str = "human_cancelled";
 
+/// How often a stop is run when the database picks it as the victim of a deadlock: the first time, and once more.
+///
+/// A stop takes the run and then the cards that wait on it; a decision on such a card takes the card and then the run.
+/// Pressed in the same moment one of the two is undone. A decision is run once more then (`approvals::decide`), and so
+/// is a stop: it is one transaction with no effect outside the database, and finds the run as the other left it.
+const CANCEL_ATTEMPTS: u32 = 2;
+
 /// `POST /v1/workspaces/{ws}/agent-runs/{run}/cancel` (Swift `cancel`, :437-607).
 ///
 /// ## Who may stop a run
@@ -1603,9 +1700,9 @@ pub async fn cancel(
     let via_token_id = audit_via_token_id(&principal);
     let message_refs_enabled = state.message_refs_enabled;
 
-    let linked_session_ids = settle_db(
-        "agent_runs.cancel",
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+    let mut attempt = 1;
+    let stopped = loop {
+        let stopped = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 cancel_in_tx(
                     conn,
@@ -1620,8 +1717,19 @@ pub async fn cancel(
                 .await
             })
         })
-        .await,
-    )?;
+        .await;
+        match &stopped {
+            Err(error) if attempt < CANCEL_ATTEMPTS && is_deadlock_victim(error) => {
+                attempt += 1;
+                tracing::warn!(
+                    run_id = %run_id,
+                    "a stop was the victim of a deadlock; running it once more"
+                );
+            }
+            _ => break stopped,
+        }
+    };
+    let linked_session_ids = settle_db("agent_runs.cancel", stopped)?;
 
     Ok(Json(AgentRunCancelResponse {
         run_id: run_id.to_string(),
@@ -1683,6 +1791,10 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // ---- writes ------------------------------------------------------------
     let linked_json: Vec<String> = linked.iter().map(Uuid::to_string).collect();
 
+    // ADR-0245 CQ2-7: the run, the channel's counter, messages, jobs. The line below needs the counter, and the
+    // cleanup before it takes the run's job and the asker's message — both of which a message that is being
+    // written in this room at this moment may want while it holds the counter.
+    momo_messaging::lock_channel_counter_in_tx(conn, run.channel_id).await?;
     let cancelled = cancel_run_and_cleanup_in_tx(
         conn,
         workspace_id,
@@ -2258,6 +2370,23 @@ mod tests {
             "*",
         ] {
             assert!(parse_run_event_include(Some(raw)).is_err(), "{raw}");
+        }
+    }
+
+    /// ADR-0245 CQ7: asked for by name or not at all.
+    #[test]
+    fn the_progress_include_is_waiting_or_nothing() {
+        for (raw, want) in [
+            (None, false),
+            (Some(""), false),
+            (Some(" , "), false),
+            (Some("waiting"), true),
+            (Some(" waiting ,waiting"), true),
+        ] {
+            assert_eq!(parse_progress_include(raw).unwrap(), want, "{raw:?}");
+        }
+        for raw in ["Waiting", "wait", "waiting,doorbell", "true"] {
+            assert!(parse_progress_include(Some(raw)).is_err(), "{raw}");
         }
     }
 

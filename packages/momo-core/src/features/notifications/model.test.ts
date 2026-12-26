@@ -4,6 +4,7 @@ import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageService } from "../../i18n/service";
 import { createMessageCopy } from "../../testkit";
+import { readInviteShapes } from "../../testkit/inviteShapes";
 import {
   admitThreadBanner,
   ANNOUNCED_CAP,
@@ -26,6 +27,7 @@ import {
 } from "./model";
 import type { Message } from "../../lib/api";
 
+const shapes = await readInviteShapes();
 const NOW = 1_700_000_000_000;
 const SELF = "00000000-0000-7000-8000-000000000101";
 const OTHER = "00000000-0000-7000-8000-0000000005d1";
@@ -220,19 +222,51 @@ describe("notificationBody", () => {
     expect(bodyOf("momo_agent_v1 은 자격의 이름이에요")).toBe("momo_agent_v1 은 자격의 이름이에요");
   });
 
-  it("사람 초대 링크와 백분율로 바꿔 쓴 초대 코드도 한 글자도 남기지 않는다", () => {
+  it("백분율로 바꿔 쓴 에이전트 초대 코드도 한 글자도 남기지 않는다", () => {
     const code = `momo_ainv_v1.00000000-0000-7000-8000-000000000001.${"Z".repeat(43)}`;
     const strict = `https://oort.example/v1/agent-invites/1#${code}`.replace(/#/g, "%23").replace(/_/g, "%5F").replace(/\./g, "%2E");
-    const join = `code=${"Zq7".repeat(9)}`;
-    for (const word of [
-      strict,
-      strict.replace(/%/g, "%25"),
-      `oort://join?server=https%3A%2F%2Fx&${join}`,
-      `https://oort.example/join?${join}`,
-      `https://oort.example/JOIN/?from=a&${join.toUpperCase()}`,
-      encodeURIComponent(`https://oort.example/join?${join}`),
-    ]) {
+    for (const word of [strict, strict.replace(/%/g, "%25")]) {
       expect(bodyOf(`들어와요 ${word} 고마워요`), word).toBe("들어와요 비공개 값 고마워요");
+    }
+  });
+
+  // ADR-0243 D12: 가리는 모양은 앱이 초대로 읽는 모양과 같다. 서버의 시험과 같은 사례 파일이다.
+  it("사람 초대가 든 글의 알림에는 어떤 모양이든 코드가 한 조각도 없다", () => {
+    for (const { name, code, text } of shapes.masked) {
+      for (const said of [text, `들어와요 ${text}`, `${code} 이 코드예요 ${text}`]) {
+        const body = bodyOf(said) ?? "";
+        expect(body, name).not.toBe("");
+        for (let at = 0; at + 6 <= code.length; at += 1) expect(body, name).not.toContain(code.slice(at, at + 6));
+      }
+    }
+    // 초대가 있었다는 것은 폰의 알림(서버의 사본)과 같은 말로 남는다.
+    const link = `https://oort.example/join?code=${shapes.codes[1]}`;
+    expect(bodyOf(link)).toBe("[초대 링크]");
+    expect(bodyOf(`여기로 들어오세요 ${link} 기다릴게요`)).toBe("여기로 들어오세요 [초대 링크] 기다릴게요");
+    expect(bodyOf(`아침상자에 초대해요\n${link}`)).toBe("아침상자에 초대해요");
+    // 초대가 아닌 것은 그대로다(배너가 줄이는 길이까지).
+    for (const { name, text } of shapes.kept) expect(bodyOf(text)?.replace(/…$/, ""), name).toBe(text.slice(0, text.length > BODY_MAX ? BODY_MAX - 1 : BODY_MAX));
+  });
+
+  it("링크만 코드 조각 안에 있어도, 밖에 다시 적힌 초대 코드가 남지 않는다", () => {
+    const code = shapes.codes[1] ?? "";
+    expect(bodyOf(`초대 코드: ${code} (링크는 \`oort://join?code=${code}\`)`)).toBe("초대 코드: [초대 링크] (링크는 코드 )");
+    expect(bodyOf(`코드 ${code}\n\`\`\`\nhttps://oort.example/join?code=${code}\n\`\`\``)).toBe("코드 [초대 링크]");
+  });
+
+  it("초대가 통째로 코드 조각 안에 있으면 배너까지 가는 동안 원문으로 물러서지 않는다", () => {
+    const link = `https://oort.example/join?code=${shapes.codes[1]}`;
+    const bannerOf = (body: string) => {
+      const decision = notifyDecision(event({ body }), context());
+      return decision.show ? decision.notification.body : decision.skip;
+    };
+    for (const said of [`\`${link}\``, `\`\`\`\n${link}\n\`\`\``, `\`\`\`\n${link}`]) expect(bannerOf(said), said).toBe("코드");
+    for (const { name, code, text } of shapes.masked) {
+      for (const said of [`\`${text}\``, `\`\`\`\n아침상자에 초대해요\n${text}\n초대 코드: ${code}\n\`\`\``]) {
+        const body = bannerOf(said) ?? "";
+        expect(body, name).not.toBe("");
+        for (let at = 0; at + 6 <= code.length; at += 1) expect(body, name).not.toContain(code.slice(at, at + 6));
+      }
     }
   });
 

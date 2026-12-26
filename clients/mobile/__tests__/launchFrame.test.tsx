@@ -8,6 +8,7 @@ import {COMETTO_ROLL_AT} from '@momo/core/features/cometto/motion';
 import {FLOOR, FLOOR_TRACKS, WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
+import {Directory, File, Paths} from 'expo-file-system';
 import React from 'react';
 import {Dimensions, StyleSheet} from 'react-native';
 
@@ -81,4 +82,17 @@ it('앱의 첫 그림은 네이티브 화면의 그림과 같은 자리 · 같�
   expect(first.every(({ink}) => ink === FLOOR.ink)).toBe(true);
   expect(read('DASHES')).toEqual(first.map(({x, wide}) => [expect.closeTo(x, 6), wide]));
   expect(`#${(read('INK_MUTED') as number[]).map(each => each.toString(16).padStart(2, '0')).join('')}`).toBe(lightPalette.textMuted.toLowerCase());
+});
+
+it('앞선 실행이 받은 첨부와 고른 파일의 사본은, 누구의 세션인지 정해지기 전에 지운다 (#4253)', async () => {
+  const left = ['oort-attachments', 'oort-file-preview'].map(name => {
+    const folder = new Directory(Paths.cache, name);
+    folder.create();
+    const file = new File(folder, 'from-an-earlier-run');
+    file.write('x');
+    return file;
+  });
+  render(<App />);
+  await act(async () => {});
+  expect(left.map(file => file.exists)).toEqual([false, false]);
 });

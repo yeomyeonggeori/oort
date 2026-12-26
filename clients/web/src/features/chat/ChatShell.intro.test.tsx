@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { EMPTY_ADD_MEMBER_ACTION_KEY } from "@momo/core/features/timeline/model";
@@ -276,6 +277,8 @@ function sessionValue(): SessionContextValue {
   };
 }
 
+const client = new QueryClient();
+
 function mountShell(): HTMLElement {
   if (host === null) {
     host = document.createElement("div");
@@ -287,7 +290,8 @@ function mountShell(): HTMLElement {
       withKo(createElement(
         SessionProvider,
         { value: sessionValue() },
-        createElement(
+        // 머리의 얼굴은 목록의 줄과 같은 훅(사진 · 에이전트 생존 판정)을 읽어 QueryClient가 필요하다(#8126).
+        createElement(QueryClientProvider, { client }, createElement(
           MemoryRouter,
           { initialEntries: [`/c/${CHANNEL}`] },
           createElement(
@@ -298,7 +302,7 @@ function mountShell(): HTMLElement {
               element: createElement(ChatShell),
             })
           )
-        )
+        ))
       ))
     );
   });

@@ -124,6 +124,7 @@ pub mod member_lifecycle;
 pub mod memory;
 /// ADR-0199 증보 3 (#7508 A1) — privacy-preserving mention re-notification request endpoint.
 pub mod mention_renotify;
+mod message_delete;
 pub mod messages;
 // ADR-0234 D3 (#6857): operator-token Prometheus text at GET /metrics.
 pub mod metrics;
@@ -132,6 +133,7 @@ pub mod metrics;
 pub mod model_key_limits;
 /// ADR-0241 (#8175) — report a message or a member, ask first whether the report hides one's name, read one's own.
 pub mod moderation;
+pub mod moderation_cases;
 /// ADR-0206 D11 (#4341) — 「왜 알림이 안 와요」 diagnostics and the test push (self-scoped, human only).
 pub mod notification_diagnostics;
 /// ADR-0206 D5·D13 (#4494 N3) — per-kind switches, presentation, work hours and delay (self-scoped, human only).

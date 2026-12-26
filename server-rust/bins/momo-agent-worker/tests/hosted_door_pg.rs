@@ -50,13 +50,21 @@
 //! | `an_icon_request_that_fails_is_one_sentence_and_no_card` | #8158: retry a failure / take two pictures / card fewer than four |
 //! | `a_persons_icon_calls_are_counted_over_both_roads_and_never_given_back` | #8158 (D6): count messages / count without the lock / count one road / skip the pictures left |
 //! | `what_changed_while_an_icon_turn_was_judged_is_seen_before_hermes_is_called` | #8158 (ADR-0229 R18 · #7790): drop `icon_call_forbidden`, or either half of it |
+//! | `what_hermes_drew_is_not_drawn_again_when_the_database_refuses_the_card` | ADR-0245 CQ2-8 (#8097), CQ-A 22, CQ10 24: hand the turn back without `finish_only` / do not look at it before the door |
+//! | `an_app_icon_the_database_refuses_is_one_sentence_and_no_second_call` | the same for `hosted_door_say` |
+//! | `no_card_is_put_up_where_the_agent_may_no_longer_speak` | ADR-0229 R22 (#6666) · R18 (#7658), ADR-0245 CQ2-8: drop `close_silenced_run_in_tx` from `hosted_door_fail`, or from the proposal |
+//! | `the_card_of_the_next_claim_names_the_model_that_drew` | ADR-0245 CQ2-8 · 9: leave the model out of `finish_only` |
+//! | `a_picture_whose_workers_die_is_asked_for_twice_at_most` | ADR-0245 CQ2-8 (F31), CQ10 25: drop the check of `DOOR_MAX_ATTEMPTS` where the door opens / count an outage as a drawing |
 //! | `the_make_marker_opens_nothing_outside_a_persons_live_one_to_one_request` | #8136: drop one condition of `trigger_make_request_in_tx` (the boolean, the live trigger, the human author, the 1:1 DM, the root run) or ask it while the operator's switch is off |
 
 #[path = "../../momo-server/tests/common/expression_children.rs"]
 mod expression_children;
 #[path = "common/fake_api.rs"]
 mod fake_api;
+#[path = "common/refusal.rs"]
+mod refusal;
 use fake_api::{AfterStore, ApiBehavior, FakeApi};
+use refusal::{Refusal, Write};
 
 use std::collections::VecDeque;
 use std::os::unix::fs::PermissionsExt;
@@ -2450,13 +2458,14 @@ async fn a_run_that_is_not_live_is_refused_before_the_model_is_called() {
         );
         let (_, job_status, reason) = job_of(&su, run).await;
         assert_eq!(job_status, "done", "{status}");
-        // A run already cancelled is closed one step earlier, by the worker's own liveness check
-        // (#7388, `check_run_liveness`, before the door is even considered): the reason is the
-        // worker's. A run that is over or parked in another way reaches the door's refusal.
+        // Closed before the door is even considered, so the reason is the worker's own: a run already
+        // cancelled by its liveness check (#7388, `check_run_liveness`), one that is over or parked by the
+        // transaction that would have started the turn (ADR-0245 CQ3-2). The door's own refusal stands
+        // behind both, for a run that ends in between.
         let expected_reason = if status == "cancelled" {
             "run cancelled"
         } else {
-            "hosted_door_run_not_usable"
+            "run already ended"
         };
         assert_eq!(
             reason.as_deref(),
@@ -2546,7 +2555,8 @@ async fn a_resume_turn_never_opens_the_door() {
 /// An assembler that cannot run is retried **once**, not seven times: every attempt asks Hermes for a
 /// new picture. The first attempt is requeued (its tokens already on the ledger, no card); the second is
 /// the last and ends as one closed `generation_failed` card with the run delivered; a third attempt
-/// never happens — and the run has one card, one approval and one ledger row throughout.
+/// never happens — and the run has one card and one approval throughout, and one ledger row for each
+/// attempt (ADR-0245 CQ2-9: both pictures were paid for).
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_card() {
@@ -2601,7 +2611,7 @@ async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_c
         "the between-attempts mark"
     );
 
-    // Attempt 2: the last. One closed card, the run delivered, still one ledger row.
+    // Attempt 2: the last. One closed card, the run delivered, a ledger row of its own.
     let_the_backoff_end(&su, job_id).await;
     let stats = w.drain_once().await.expect("drain");
     assert_eq!((stats.claimed, stats.answered), (1, 1), "{stats:?}");
@@ -2626,8 +2636,8 @@ async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_c
     assert_eq!(run_status(&su, run).await, "succeeded");
     assert_eq!(
         ledger_of(&su, run).await,
-        vec![(120, 40, false)],
-        "still the one row: a retry never double-charges"
+        vec![(120, 40, false), (120, 40, false)],
+        "two attempts, once each"
     );
     let (_, job_status, reason) = job_of(&su, run).await;
     assert_eq!(job_status, "done");
@@ -4471,5 +4481,358 @@ async fn what_changed_while_an_icon_turn_was_judged_is_seen_before_hermes_is_cal
             status,
             "{label}: the run is closed"
         );
+    }
+}
+
+// --- ADR-0245 CQ2-8 (#8097): a result the database refuses, and Hermes is not asked again ------------------
+
+/// One try and three more.
+const EVERY_TRY: i64 = 4;
+
+/// What a turn left on its job, if anything.
+async fn left_on(su: &PgPool, run: Uuid) -> Option<Value> {
+    sqlx::query_scalar(
+        "SELECT payload->'finish_only' FROM outbox \
+          WHERE kind = 'agent_job' AND (payload->>'run_id')::uuid = $1",
+    )
+    .bind(run)
+    .fetch_one(su)
+    .await
+    .expect("the run's job")
+}
+
+/// CQ-A 22, CQ10 24. Hermes has answered; what the room was to be shown of it is refused four times. The turn
+/// used to begin again and ask Hermes for another picture. Now the next claim puts the failure card up, and
+/// what Hermes was paid for is on the ledger once.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn what_hermes_drew_is_not_drawn_again_when_the_database_refuses_the_card() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let drawn = picture(48, 48);
+    for (case, said, refused) in [
+        (
+            "the card of a picture that came",
+            answer("만들었어요", Some(&drawn), Some(&still_request())),
+            "card",
+        ),
+        (
+            "the card of one that did not",
+            answer("만들었어요", None, Some(&still_request())),
+            "card",
+        ),
+        (
+            "words about the photo",
+            "사진이 참 좋네요.".to_string(),
+            "words",
+        ),
+    ] {
+        reset_instance(&su).await;
+        let t = seed(&su).await;
+        pin_env(&su, &t).await;
+        let provider = Scripted::new();
+        let w = worker(
+            &provider,
+            &Opts {
+                origin: Some(ORIGIN),
+                strict: true,
+                ..Opts::default()
+            },
+        )
+        .await;
+        provider.say(said);
+        let write = match refused {
+            "card" => Write::cards_of(t.agent_id),
+            _ => Write::words_of(t.agent_id),
+        };
+        let refusal = Refusal::of(&su, write, EVERY_TRY).await;
+        let (run, _, _) = enqueue_mention(
+            &su,
+            &worker_pool,
+            &t,
+            "@hermes 이 사진으로 (8097)",
+            Some(PHOTO),
+        )
+        .await;
+        let (job_id, _, _) = job_of(&su, run).await;
+        let stats = w.drain_once().await.expect("drain");
+        assert_eq!((stats.claimed, stats.requeued), (1, 1), "{case}: {stats:?}");
+        assert!(agent_messages(&app, &t).await.is_empty(), "{case}");
+        let left = left_on(&su, run).await;
+        let paid = ledger_of(&su, run).await;
+
+        let_the_backoff_end(&su, job_id).await;
+        let stats = w.drain_once().await.expect("drain");
+        assert_eq!((stats.claimed, stats.answered), (1, 1), "{case}: {stats:?}");
+        assert_eq!(provider.calls(), (1, 0), "{case}: Hermes was asked once");
+        let messages = agent_messages(&app, &t).await;
+        assert_eq!(messages.len(), 1, "{case}: {messages:?}");
+        assert!(is_card(&messages[0]), "{case}");
+        assert_eq!(messages[0].props["code"], "generation_failed", "{case}");
+        assert_eq!(messages[0].props["status"], "cancelled", "{case}");
+        assert_eq!(run_status(&su, run).await, "succeeded", "{case}");
+        assert_eq!(
+            ledger_of(&su, run).await,
+            [(120, 40, false)],
+            "{case}: once"
+        );
+        assert_eq!(job_of(&su, run).await.1, "done", "{case}");
+        assert_eq!(
+            left,
+            Some(json!({"end": {"card": "generation_failed"},
+                        "spent": {"prompt": 120, "completion": 40, "cached": 0, "reasoning": 0,
+                                  "estimated": false, "searches": 0, "model": "hermes-agent"}})),
+            "{case}"
+        );
+        assert!(
+            paid.is_empty(),
+            "{case}: paid for with the card, not before"
+        );
+        refusal.lift().await;
+    }
+}
+
+/// The same for the app icon a person asked Hermes for. The turn used to end with the job closed and nobody
+/// told.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn an_app_icon_the_database_refuses_is_one_sentence_and_no_second_call() {
+    let w = icons(stored()).await;
+    w.provider.say(markdown_of(&picture(300, 300)));
+    let refusal = Refusal::of(&w.su, Write::words_of(w.t.agent_id), EVERY_TRY).await;
+    let run = w.ask("눈 오는 밤의 여우", &w.opts).await;
+    assert!(agent_messages(&w.app, &w.t).await.is_empty());
+    let left = left_on(&w.su, run).await;
+    let_the_backoff_end(&w.su, job_of(&w.su, run).await.0).await;
+    drain(&worker(&w.provider, &w.opts).await).await;
+    assert_eq!(w.provider.calls(), (1, 0), "Hermes was asked once");
+    assert_eq!(w.api.seen().len(), 1, "and one sheet went up");
+    let messages = agent_messages(&w.app, &w.t).await;
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(messages[0].body.as_deref(), Some(ICON_FAILED));
+    assert_eq!(run_status(&w.su, run).await, "succeeded");
+    assert_eq!(ledger_of(&w.su, run).await, [(120, 40, false)]);
+    assert_eq!(
+        left.map(|left| left["end"].clone()),
+        Some(json!({"sentence": "app_icon_failed"}))
+    );
+    refusal.lift().await;
+}
+
+/// While Hermes draws, somebody archives the channel, or the agent. Neither the picture nor the card that says there is
+/// none may be put up there any more, and no other claim could: the turn is over at the first. It used to be
+/// written four times over, claim after claim, twelve times, while every other request of the server waited.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn no_card_is_put_up_where_the_agent_may_no_longer_speak() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let drawn = picture(48, 48);
+    let changes = [
+        (
+            "the channel is archived",
+            "UPDATE channel SET archived_at = now() WHERE id = (SELECT channel_id FROM agent_run WHERE id = $1)",
+            "channel_archived",
+        ),
+        (
+            "the agent is archived",
+            "WITH team AS (UPDATE agent SET classification_status = 'classified', classification = 'team', \
+                     classification_source = 'team_registration', classified_at = now() \
+                   WHERE member_id = (SELECT agent_member_id FROM agent_run WHERE id = $1) \
+               RETURNING workspace_id, member_id, owner_human_id) \
+             INSERT INTO team_agent_lifecycle (workspace_id, agent_member_id, state, archived_at, archived_by) \
+             SELECT workspace_id, member_id, 'archived', now(), owner_human_id FROM team",
+            "team_agent_archived",
+        ),
+    ];
+    for (change, sql, code) in changes {
+        for (case, png) in [("a picture came", Some(&drawn[..])), ("none came", None)] {
+            reset_instance(&su).await;
+            let t = seed(&su).await;
+            pin_env(&su, &t).await;
+            let provider = Scripted::new();
+            let w = worker(
+                &provider,
+                &Opts {
+                    origin: Some(ORIGIN),
+                    strict: true,
+                    ..Opts::default()
+                },
+            )
+            .await;
+            provider.say(answer("만들었어요", png, Some(&still_request())));
+            let (run, _, _) = enqueue_mention(
+                &su,
+                &worker_pool,
+                &t,
+                "@hermes 이 사진으로 (gone-8097)",
+                Some(PHOTO),
+            )
+            .await;
+            let hold = Arc::new(Hold::default());
+            provider.hold_next_call(&hold);
+            let meanwhile = async {
+                hold.entered.notified().await;
+                sqlx::query(sql)
+                    .bind(run)
+                    .execute(&su)
+                    .await
+                    .expect("somebody archives it");
+                hold.release.notify_one();
+            };
+            let (stats, ()) = tokio::join!(w.drain_once(), meanwhile);
+            let stats = stats.expect("drain");
+            assert_eq!(
+                (stats.claimed, stats.skipped),
+                (1, 1),
+                "{change}, {case}: {stats:?}"
+            );
+            let (_, status, note) = job_of(&su, run).await;
+            assert_eq!(status, "done", "{change}, {case}: over at once, {note:?}");
+            let (status, why): (String, Option<String>) =
+                sqlx::query_as("SELECT status::text, error->>'code' FROM agent_run WHERE id = $1")
+                    .bind(run)
+                    .fetch_one(&su)
+                    .await
+                    .expect("the run");
+            assert_eq!(
+                (status.as_str(), why.as_deref()),
+                ("cancelled", Some(code)),
+                "{change}, {case}"
+            );
+            assert!(
+                agent_messages(&app, &t).await.is_empty(),
+                "{change}, {case}: nothing is put up"
+            );
+            assert_eq!(waiting_cards(&su, &t).await, 0, "{change}, {case}");
+            assert_eq!(provider.calls(), (1, 0), "{change}, {case}");
+            assert_eq!(
+                ledger_of(&su, run).await,
+                [(120, 40, false)],
+                "{change}, {case}: and paid for once"
+            );
+        }
+    }
+}
+
+/// CQ2-8 · 9. An agent that is pinned to a model of its own is billed under that name, whichever claim puts the failure
+/// card up. The next one knows only what the job says.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_card_of_the_next_claim_names_the_model_that_drew() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    for refused in [0, EVERY_TRY] {
+        reset_instance(&su).await;
+        let t = seed(&su).await;
+        pin_env(&su, &t).await;
+        sqlx::query(
+            "UPDATE agent_provider_pin SET model_provider = 'openai-codex', model_id = 'gpt-9-picture' \
+              WHERE agent_member_id = $1",
+        )
+        .bind(t.agent_id)
+        .execute(&su)
+        .await
+        .expect("a model of its own");
+        let provider = Scripted::new();
+        let w = worker(
+            &provider,
+            &Opts {
+                origin: Some(ORIGIN),
+                strict: true,
+                ..Opts::default()
+            },
+        )
+        .await;
+        provider.say(answer("만들었어요", None, Some(&still_request())));
+        let refusal = Refusal::of(&su, Write::cards_of(t.agent_id), refused).await;
+        let (run, _, _) = enqueue_mention(
+            &su,
+            &worker_pool,
+            &t,
+            "@hermes 이 사진으로 (model-8097)",
+            Some(PHOTO),
+        )
+        .await;
+        w.drain_once().await.expect("drain");
+        if refused > 0 {
+            assert!(left_on(&su, run).await.is_some(), "control: it was refused");
+            let_the_backoff_end(&su, job_of(&su, run).await.0).await;
+            w.drain_once().await.expect("drain");
+        }
+        let named: Vec<(String, i32)> =
+            sqlx::query_as("SELECT model, prompt_tokens FROM usage_ledger WHERE run_id = $1")
+                .bind(run)
+                .fetch_all(&su)
+                .await
+                .expect("the ledger");
+        assert_eq!(
+            named,
+            [("gpt-9-picture".to_string(), 120)],
+            "refused {refused} times"
+        );
+        refusal.lift().await;
+    }
+}
+
+/// F31, CQ10 25. A worker that dies while Hermes draws leaves no trace of the picture it asked for, and every
+/// new claim used to ask for another one, up to the ordinary eight. One death is made good; after the second
+/// the person is told. (An outage draws nothing and keeps its budget:
+/// `a_provider_deadline_gets_two_attempts_but_an_outage_keeps_its_budget`.)
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_picture_whose_workers_die_is_asked_for_twice_at_most() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = pool_as("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let drawn = picture(48, 48);
+    for (deaths, calls, status) in [(1, 1, "pending"), (2, 0, "cancelled")] {
+        reset_instance(&su).await;
+        let t = seed(&su).await;
+        pin_env(&su, &t).await;
+        let provider = Scripted::new();
+        provider.say(answer("만들었어요", Some(&drawn), Some(&still_request())));
+        let w = worker(
+            &provider,
+            &Opts {
+                origin: Some(ORIGIN),
+                strict: true,
+                ..Opts::default()
+            },
+        )
+        .await;
+        let (run, _, _) = enqueue_mention(
+            &su,
+            &worker_pool,
+            &t,
+            "@hermes 이 사진으로 (dead-8097)",
+            Some(PHOTO),
+        )
+        .await;
+        sqlx::query(
+            "UPDATE outbox SET status = 'processing', attempts = $2, lease_owner = uuidv7(), \
+                    lease_acquired_at = now() - interval '10 minutes', \
+                    lease_expires_at = now() - interval '5 minutes' WHERE id = $1",
+        )
+        .bind(job_of(&su, run).await.0)
+        .bind(deaths)
+        .execute(&su)
+        .await
+        .expect("so many workers have died with it");
+        drain(&w).await;
+        assert_eq!(provider.calls(), (calls, 0), "after {deaths} deaths");
+        let messages = agent_messages(&app, &t).await;
+        assert_eq!(messages.len(), 1, "after {deaths} deaths: {messages:?}");
+        assert!(is_card(&messages[0]));
+        assert_eq!(messages[0].props["status"], status, "after {deaths} deaths");
+        if calls == 0 {
+            assert_eq!(messages[0].props["code"], "generation_failed");
+        }
     }
 }

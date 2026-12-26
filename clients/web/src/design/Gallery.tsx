@@ -126,6 +126,7 @@ import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
 import { Tooltip } from "@/design/ui/tooltip";
 import { BUTTON_SHAPES, type ButtonShape } from "@/design/buttonShape";
+import { QrCode } from "@/design/ui/qr-code";
 import { RadioTile } from "@/design/ui/radio-tile";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
@@ -257,6 +258,7 @@ const MOTION_VOCABULARY = [
   "scrim-press",
   "plugin-marketplace-row",
   "channel-head",
+  "head-name-button",
   "row-wash",
   "underline-tab-hint",
   "motion-instant",
@@ -2084,6 +2086,20 @@ function GalleryBody() {
                   </Button>
                 </div>
               </figure>
+            ) : name === "head-name-button" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <div className="channel-head">
+                  <div className="channel-head-main flex items-center">
+                    <button
+                      type="button"
+                      className="head-name-button min-w-0 truncate rounded-sm text-ink press focus-visible:focus-ring"
+                    >
+                      {name}
+                    </button>
+                  </div>
+                </div>
+              </figure>
             ) : (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">
                 <figcaption className="text-meta text-ink-muted">{name}</figcaption>
@@ -2464,6 +2480,11 @@ function NewPartsGallery() {
             retryLabel={t("app.load.retry")}
             onRetry={() => undefined}
           />
+        </Card>
+        <Card className="p-card">
+          <Export name="QrCode">
+            <QrCode payload="oort" label={t("settings.invite.qrLabel")} testId="gallery-qr-code" />
+          </Export>
         </Card>
       </div>
     </section>
