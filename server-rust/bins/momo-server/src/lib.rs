@@ -64,6 +64,7 @@ pub mod routes;
 pub mod scheduler;
 mod session_end;
 pub mod status_reaction_sweep;
+mod unstored;
 pub mod work_host_auth;
 /// ADR-0222 증보 2026-12-22 K1 · K3 · K7 (#8071): the tick that makes work items out of runs.
 pub mod work_item_follow;
@@ -4080,7 +4081,10 @@ pub fn build_app(state: AppState) -> Router {
     } else {
         app
     };
-    let app = app.with_state(state);
+    let app = app
+        .with_state(state)
+        // An API answer that says nothing about being kept is not kept (`unstored`).
+        .layer(axum::middleware::from_fn(unstored::unless_the_route_chose));
     // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
     // matched route template's group (`layer`, so the matched template is in the request
     // extensions; never the request path). With metrics off the layer is not attached at all, so
