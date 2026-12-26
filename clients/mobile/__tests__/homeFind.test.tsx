@@ -162,7 +162,7 @@ describe('칩이 고른 대화', () => {
 
   it('오래 아무도 가져가지 않은 요청이 있는 줄은 홈처럼 그 글로 간다', async () => {
     const at = Date.now() - 5 * 3_600_000;
-    const state = world({runs: [run('ch-ship', {triggerMessageId: 'm-ch-ship', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, createdAtMs: at, updatedAtMs: at})]});
+    const state = world({outside: true, runs: [run('ch-ship', {triggerMessageId: 'm-ch-ship', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, createdAtMs: at, updatedAtMs: at})]});
     state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, said: said(ME, '지연된 곳을 정리해 줘', 300)} : room));
     await openFind(state);
     chip('channels');

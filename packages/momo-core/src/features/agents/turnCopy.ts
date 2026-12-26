@@ -1,5 +1,5 @@
 import type { MessageService } from "../../i18n/types";
-import { requestWord, runPhaseDetail, runPhaseLabel } from "./runPhase";
+import { requestWord, runPhaseDetail, runPhaseLabel, turnsAheadWord } from "./runPhase";
 import type { AgentLiveness } from "../../lib/api";
 import { particleFor, takesFinalForm } from "../../lib/koreanParticle";
 import { isUncollected, queuedWaitCopy, uncollectedWord } from "./runWaiting";
@@ -446,7 +446,7 @@ export function turnWord(
   return requestWord("approval", formatMessage);
 }
 
-/** 허브 칩의 접근성 이름: 「<이름> 에이전트가 …요.」 */
+/** 허브 칩의 접근성 이름: 「<이름> 에이전트가 …요.」 내 일 앞에 남은 수가 보이는 자리에서는 그 말 그대로다(「<이름>: 앞에 2건」). */
 export function turnHubSentence(
   agentName: string,
   state: AgentTurnState,
@@ -458,9 +458,12 @@ export function turnHubSentence(
       return formatMessage("sidebar.turn.hubWorking", { name: agentName });
     case "awaiting_approval":
       return formatMessage("sidebar.turn.hubApproval", { name: agentName });
-    case "queued":
+    case "queued": {
+      const ahead = turnsAheadWord(server, formatMessage);
+      if (ahead !== null) return `${agentName}: ${ahead}`;
       return server?.phase === "claimed"
         ? formatMessage("sidebar.turn.hubClaimed", { name: agentName })
         : formatMessage("sidebar.turn.hubQueued", { name: agentName });
+    }
   }
 }

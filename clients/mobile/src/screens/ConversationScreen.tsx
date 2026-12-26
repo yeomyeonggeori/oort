@@ -2707,6 +2707,8 @@ export default function ConversationScreen({
     const shown = new Set<string>();
     const runIds = new Set<string>();
     for (const run of requestRuns) {
+      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일이 함께 말한다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다.
+      if (run.ours !== undefined) continue;
       const trigger = run.triggerMessageId?.toLowerCase();
       if (trigger === undefined || !messageIds.has(trigger) || shown.has(trigger)) continue;
       shown.add(trigger);

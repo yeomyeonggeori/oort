@@ -13,6 +13,7 @@ import {
   type ChannelAgentNow,
 } from "@momo/core/features/agents/channelAgentNow";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
+import { markOurRuns } from "@momo/core/features/agents/ourRuns";
 import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { useSession } from "@/app/session";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
@@ -129,7 +130,7 @@ export function useChannelMemberNow(
     queryFn: async (): Promise<ActiveRuns> => {
       try {
         const { runs } = await fetchAllActiveAgentRuns(workspaceId);
-        return { runs };
+        return { runs: await markOurRuns(runs) };
       } catch (error) {
         if (serverSaysAbsent(error) || error instanceof WireShapeError) return null;
         throw error;

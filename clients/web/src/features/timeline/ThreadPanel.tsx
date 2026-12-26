@@ -475,8 +475,11 @@ function ThreadPanelFrame({
   // 생각 줄(#4761)의 24px 자리는 **이 스레드에 run이 하나라도 있을 때만** 선다. run이 없는 평범한 스레드에서도 자리가 늘
   // 서면 내 루트 아래에 불필요한 빈 공간이 생긴다(#4878). 요청 스레드·에이전트가 답한
   // 스레드는 run이 있으므로 예전과 같다. 스레드에서 처음 에이전트를 부르는 답글은 run이 생기는 순간 줄이 서고 그때
-  // 자리가 한 번 생긴다(예약은 두 번째 요청부터).
-  const threadHasRuns = [root, ...replies].some((message) => (runStatusFor(message)?.length ?? 0) > 0);
+  // 자리가 한 번 생긴다(예약은 두 번째 요청부터). 한 번 선 자리는 이 스레드를 보는 동안 남는다: 「앞에 n건」은 시작하는 순간
+  // 걷히므로(ADR-0245 CQ7) 자리까지 걷으면 아래 답글이 그때마다 밀린다.
+  const slotRootId = useRef<string | null>(null);
+  if ([root, ...replies].some((message) => (runStatusFor(message)?.length ?? 0) > 0)) slotRootId.current = root.id;
+  const threadHasRuns = slotRootId.current === root.id;
   const [landingMissed, setLandingMissed] = useState(false);
   const landedTarget = useRef<number | null>(null);
   useEffect(() => {

@@ -3465,11 +3465,13 @@ function TimelineInner({
   const requestChips = useMemo(() => {
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
-      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
+      // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
+      const unsaid = requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs;
+      const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3483,7 +3485,8 @@ function TimelineInner({
     }
     return byMessage;
   }, [runsByMessage, requests]);
-  // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요.
+  // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요. 한 번 줄이 선 칸도 남아요: 「앞에 n건」은 시작하는 순간 걷히므로
+  // (ADR-0245 CQ7) 칸까지 걷으면 아래 글이 그때마다 밀려요.
   const reservedRequests = useRef(new Set<string>());
 
   // 보내지 못한 글이 여럿일 때의 알약(#5222 → #6838 P-8): 실패한 글이 둘 이상이면 **마지막 실패 줄 아래에** 한 번만 선다. 알약이 줄에 붙은 것이 아니라
@@ -3649,9 +3652,9 @@ function TimelineInner({
       const {quote, quoteRedundant} = quoteFor(item.message);
       const requestRuns = runsByMessage.get(requestKey) ?? NO_RUNS;
       const leadingRun = requestRuns.find(run => run.id === requestChips.get(requestKey)?.runIds[0]) ?? requestRuns[0];
-      if (requestThoughts && channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
-        Date.now() - item.message.createdAtMs < 15_000) reservedRequests.current.add(requestKey);
-      const thinking = requestThoughts && (requestRuns.length > 0 || requestRootId === item.message.id || reservedRequests.current.has(requestKey));
+      if (requestRuns.length > 0 || (channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
+        Date.now() - item.message.createdAtMs < 15_000)) reservedRequests.current.add(requestKey);
+      const thinking = requestThoughts && (requestRootId === item.message.id || reservedRequests.current.has(requestKey));
       const rowSignalState = lookupMessageSignalState(item.message, signalStates);
       const row = (
         <MessageRow

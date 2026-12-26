@@ -33,6 +33,8 @@ const world = vi.hoisted(() => ({
   members: [] as unknown[],
   history: [] as unknown[],
   opened: 0,
+  /** 1:1이 이번에 생겼다. */
+  created: false,
   sent: [] as string[],
   decided: [] as boolean[],
   openDm: null as null | (() => Promise<void>),
@@ -53,7 +55,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
     openDirectMessage: async () => {
       world.opened += 1;
       await world.openDm?.();
-      return { created: false, channel: { id: DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, COMETTO] } };
+      return { created: world.created, channel: { id: DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, COMETTO] } };
     },
     fetchMessages: async (_ws: string, _channel: string, query: { limit?: number; after?: number } = {}) => ({
       messages: query.after !== undefined ? [] : (world.history as Message[]).slice(-(query.limit ?? 50)),
@@ -199,7 +201,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); resetAskAgentsForTest(); listeners.clear();
-  Object.assign(world, { history: [], opened: 0, sent: [], decided: [], openDm: null, seat: null });
+  Object.assign(world, { history: [], opened: 0, created: false, sent: [], decided: [], openDm: null, seat: null });
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline in tests")));
 });
@@ -224,6 +226,22 @@ describe("이름은 가고 문장은 시킨다", () => {
     expect(world.opened).toBe(1);
     expect(path).toBe(`/c/${DESIGN}`);
     expect(input(view).value).toBe("");
+  });
+
+  it("처음 여는 1:1이면 명부를 바로 다시 읽는다: 앞에 남은 수도 일하는 것도 명부가 아는 방만 듣는다", async () => {
+    const reread = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    const roster = () => reread.mock.calls.filter(([filter]) => filter?.queryKey?.[0] === "roster").length;
+    for (const created of [false, true]) {
+      world.created = created;
+      world.sent = [];
+      const view = open([me("owner"), cometto()]);
+      type(view, "배포");
+      enter(view, { metaKey: true });
+      await waitFor(() => expect(world.sent).toEqual(["배포"]));
+      expect(roster()).toBe(created ? 1 : 0);
+      cleanup();
+    }
+    reread.mockRestore();
   });
 
   it("⌘↵는 짧은 말도 시킨다", async () => {

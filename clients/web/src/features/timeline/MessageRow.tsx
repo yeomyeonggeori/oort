@@ -701,9 +701,11 @@ function OpenMessageRow({
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
   const hasRunChip = runStatus !== undefined && runStatus.length > 0;
   const hasRequestBundle = runStatus?.some((run) => runBundleSnapshot(run) !== undefined) ?? false;
-  // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
-  const chipRuns = standingCards === undefined || runStatus === undefined ? runStatus : runStatus.filter((run) => !standingCards.has(run.id.toLowerCase()));
-  const hasCard = chipRuns !== undefined && runStatus !== undefined && chipRuns.length < runStatus.length;
+  // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 글 아래 줄이 「앞에 n건」을 말하는 run(ADR-0245 CQ7)도 같다. 머리 줄의 모양은
+  // run이 있느냐가 정하므로 칩이 져도 그대로다.
+  const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
+  const chipRuns = runStatus?.filter((run) => !carded(run) && !(showThought && run.ours !== undefined));
+  const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
     message,
     isAgent,
