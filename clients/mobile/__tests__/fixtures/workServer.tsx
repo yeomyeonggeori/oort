@@ -39,6 +39,8 @@ export interface WorkWorld {
   /** 나에게 온 업무. 실제 서버처럼 비면 칸이 아예 없다. */
   arrivals: Wire[];
   guest: boolean;
+  /** 모아가 코메토(기본 신원)다. */
+  cometto?: boolean;
   /** 이 서버가 아는 보기. 옛 서버는 `mine`만 안다. */
   views: string[];
   /** 길의 끝(`/steps` …) → 그 읽기의 실패. */
@@ -186,7 +188,7 @@ function read(state: WorkWorld, url: URL): Response {
     const seat = (id: string, displayName: string, kind: string, role?: string) =>
       ({id, workspaceId: WS_ID, kind, displayName, handle: id.slice(0, 8), role, status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0});
     return jsonResponse(200, {members: [
-      seat(ME, '한지후', 'human', state.guest ? 'guest' : 'member'), seat(LEAD, '윤서아', 'human', 'member'), seat(MOA, '모아', 'agent'), seat(RUMI, '루미', 'agent'),
+      seat(ME, '한지후', 'human', state.guest ? 'guest' : 'member'), seat(LEAD, '윤서아', 'human', 'member'), {...seat(MOA, '모아', 'agent'), ...(state.cometto ? {displayName: '코메토', defaultIdentity: true} : {})}, seat(RUMI, '루미', 'agent'),
     ]});
   }
   if (pathname.includes('/channels')) return jsonResponse(200, {channels: [{id: 'ch-1', workspaceId: WS_ID, kind: 'public', name: '일반', muted: false}]});

@@ -6,6 +6,7 @@ import {
   agentSubscriptionPairs,
   applyAgentEvent,
   candidatesFrom,
+  isTerminalProgressFrame,
   parseSubscriptionKey,
   pruneTracks,
   signalKey,
@@ -23,6 +24,7 @@ import {
 } from "./agentWorkingSignal";
 import {
   knownRunIds,
+  nudgeRunProgress,
   resetRunProgress,
   runProgressSignals,
   startRunProgress,
@@ -124,6 +126,8 @@ export function AgentWorkingRail() {
       // 트랙에서 **지우므로**, 종결을 본 사실은 지워지기 전에 따로 적어야 한다.
       // 그 기록이 없으면 「run 은 끝났는데 stream 이 열림」을 영영 알 수 없다.
       observeAgentProgress(event);
+      // 서버가 진행을 적는 일은 서버의 답이 끝을 말한다(ADR-0200 D1). 끝난 것을 본 순간 한 번 당겨 읽는다: 답이 선 뒤에도 30초까지 「하고 있어요」가 남지 않게(#8097).
+      if (isTerminalProgressFrame(event)) nudgeRunProgress(pair.channelId);
       const next = applyAgentEvent(tracksRef.current, event, pair, nowMs);
       if (next === tracksRef.current) return;
       tracksRef.current = next;

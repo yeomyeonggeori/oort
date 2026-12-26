@@ -10,6 +10,7 @@ import ReactDOM from "react-dom/client";
 import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
 import { AppShell } from "@/app/screens";
+import { WaitLayer } from "@/app/WaitLayer";
 import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { ThemeTryOnBar } from "@/features/settings/appearance/ThemeTryOnBar";
@@ -98,6 +99,8 @@ function render(locale: AppLocale) {
             </div>
           </div>
         </AccountQueryProvider>
+        {/* 첫 로딩의 코메토(#8097). 앱이 선 뒤에도 0.3초 물러나므로 앱 바깥에 선다. */}
+        <WaitLayer />
       </LocaleGate>
     </LocaleProvider>
   );

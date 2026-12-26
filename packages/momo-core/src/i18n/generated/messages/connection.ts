@@ -79,7 +79,11 @@ export const messageKeys = [
   "connection.session.expired",
   "connection.upload.failedNoArchive",
   "connection.upload.failedOffline",
-  "connection.upload.failedServer"
+  "connection.upload.failedServer",
+  "connection.wait.offlineDetail",
+  "connection.wait.signIn",
+  "connection.wait.slow",
+  "connection.wait.unreachableDetail"
 ] as const;
 
 export const argumentSpecs = {
@@ -175,7 +179,11 @@ export const argumentSpecs = {
   "connection.session.expired": {},
   "connection.upload.failedNoArchive": {},
   "connection.upload.failedOffline": {},
-  "connection.upload.failedServer": {}
+  "connection.upload.failedServer": {},
+  "connection.wait.offlineDetail": {},
+  "connection.wait.signIn": {},
+  "connection.wait.slow": {},
+  "connection.wait.unreachableDetail": {}
 } as const;
 
 export interface MessageArgs {
@@ -259,4 +267,8 @@ export interface MessageArgs {
   "connection.upload.failedNoArchive": Record<string, never>;
   "connection.upload.failedOffline": Record<string, never>;
   "connection.upload.failedServer": Record<string, never>;
+  "connection.wait.offlineDetail": Record<string, never>;
+  "connection.wait.signIn": Record<string, never>;
+  "connection.wait.slow": Record<string, never>;
+  "connection.wait.unreachableDetail": Record<string, never>;
 }

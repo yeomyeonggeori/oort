@@ -1,10 +1,12 @@
 import { User } from "lucide-react";
 import { agentBrandFace, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import { statusDotTooltip } from "@momo/core/features/presence/statusDot";
-import type { RosterMember } from "@momo/core/lib/api";
+import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
+import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { AvatarStatus } from "@/features/presence/AvatarStatus";
+import { ComettoSpot, wearsCometto } from "@/features/agents/ComettoSpot";
 import { useDmStatusDot } from "./useDmStatusDot";
 import { useMemberAvatar } from "./useMemberAvatar";
 import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBrandFace";
@@ -95,6 +97,13 @@ export function DmAvatar({
       </span>
     </AvatarStatus>
   );
+}
+
+/** DM 행의 얼굴. 코메토는 일하는 동안 몸으로 선다(#8097): 24 자리에 34로 넘쳐 서고 행의 높이는 그대로다. 끝나면 이 얼굴로 돌아온다. */
+export function DmFace({ turns, ...face }: Parameters<typeof DmAvatar>[0] & { turns: readonly AgentWorkingSignal[] }) {
+  const { member } = face;
+  if (!wearsCometto(member)) return <DmAvatar {...face} />;
+  return <ComettoSpot place="list" turn={turns.find((turn) => uuidEq(turn.memberId, member!.id)) ?? null} face={<DmAvatar {...face} />} />;
 }
 
 /**

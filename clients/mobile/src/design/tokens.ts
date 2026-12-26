@@ -1014,6 +1014,26 @@ export const SEARCH_CHROME = {
 } as const;
 
 /**
+ * 일하는 코메토가 서는 자리 (#8097, 확정 시안 「일하는 코메토」). 셋 다 그림 칸의 한 변이다: 대화의 하는 일 줄 48 · 홈의 얼굴(44) 자리에 넘쳐 서는 62 ·
+ * 내 업무의 하고 있음 카드 96. 나머지는 그 줄과 카드의 여백 그대로다.
+ */
+export const COMETTO_WORK = {
+  talk: 48,
+  home: 62,
+  work: 96,
+  /** 대화의 줄: 그림과 글 사이 · 위아래 · 왼쪽(말풍선이 서는 선 16에서 그림 칸의 빈 가장자리 4를 뺀 값). */
+  gap: 6,
+  top: space.md,
+  bottom: 2,
+  left: space.md,
+  /** 카드: 그림과 글 사이 · 아래 다른 업무와의 틈. */
+  cardGap: 14,
+  cardBelow: 10,
+  /** 단계 막대: 굵기 · 칸 사이. */
+  bar: 4,
+} as const;
+
+/**
  * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, owner 확정 시안 phone-home-3 — 2026-12-24).
  *
  * 색은 전부 `Palette` 역할이다. `title`(26)과 `small`(14)은 `font` 표에 없는 시안의 글자 크기라, 쓰는 세 파일이 `designSystem.test.ts` 의

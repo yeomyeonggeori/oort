@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { comettoSpoken } from "@momo/core/features/cometto/spoken";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { isOpenRunPhase, REQUEST_WORD, serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
@@ -10,6 +11,7 @@ import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
+import { ComettoSpot, wearsCometto, type ComettoTurn } from "./ComettoSpot";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
 import { useRunLedger } from "./useRunLedger";
 import { useVisibleThoughtRun } from "./visibleThoughtRuns";
@@ -99,9 +101,23 @@ export function RequestThoughtLine({ run, directory }: { run: AgentRunProgress; 
   const label = open ? `${stageLabel}${waitHint === null ? "" : ` · ${waitHint}`}` : summary;
   // 보이는 글은 몸과 꼬리표로 나눠 그린다: 좁은 칸에서 몸이 줄임표를 받아도 「에이전트 보고」(숫자가 누구의 말인지)는 남는다.
   const chip = duration === undefined ? null : runReportChipParts(duration, ledger.report ?? NO_REPORT, formatMessage);
+  const face = <RespondingAvatar directory={directory} memberId={run.agentMemberId} />;
+  // 코메토가 맡은 일은 온몸으로 선다(#8097). 단추 밖의 형제라 줄이 요약 칩으로 바뀌어도 같은 코메토가 마지막 모습을 마친다. 칸(24)보다 큰 만큼은
+  // 위아래로 넘쳐 서고 칸의 높이는 그대로다.
+  const cometto = wearsCometto(memberFor(directory, run.agentMemberId));
+  const turn: ComettoTurn | null = open && !terminalHere && live
+    ? { state: state === "approval" ? "awaiting_approval" : working ? "working" : "queued", server: serverFactsOf(effectiveRun), startedAtMs: run.startedAtMs, runId: run.id }
+    : null;
+  // 화면 읽기에는 하는 일을 한 번만 말한다. 단계가 바뀔 때마다 끼어들지 않는다(지금 단계는 단추의 이름이 늘 말한다).
+  const said = useRef<string | null>(null);
+  if (!cometto || !working) said.current = null;
+  else if (stage) said.current ??= comettoSpoken(formatMessage, name, stage);
+  const spoken = said.current ?? `${name} ${REQUEST_WORD[state]}`;
+  const spot = cometto && <span key="cometto" className="contents cometto-under-bubble"><ComettoSpot place="talk" turn={turn} ended={open ? undefined : effectiveRun.phase} face={face} /></span>;
   if (!open) {
     return (
       <div className="flex h-6 min-w-0 shrink-0 items-center" data-testid="request-thought-slot" data-run-id={run.id}>
+        {spot}
         <span role="status" aria-live="polite" className="sr-only">{name} {REQUEST_WORD[state]}</span>
         <button
           type="button"
@@ -112,7 +128,7 @@ export function RequestThoughtLine({ run, directory }: { run: AgentRunProgress; 
           className="flex h-full min-w-0 max-w-full items-center gap-2 rounded-sm text-left text-meta text-ink-muted press-instant-fill hover:bg-surface-hover focus-visible:focus-ring"
           data-testid="request-thought-line"
         >
-          <RespondingAvatar directory={directory} memberId={run.agentMemberId} />
+          {!cometto && face}
           {state === "done" && <Check className="size-4 shrink-0 text-ok" aria-hidden="true" />}
           {chip === null ? (
             <span className="min-w-0 truncate" data-numeric>{name} · {label}</span>
@@ -130,11 +146,12 @@ export function RequestThoughtLine({ run, directory }: { run: AgentRunProgress; 
   return (
     // `@container`: 마감 안내 꼬리가 이 줄 칸의 폭(대화 열 폭에서 옴)을 보고 긴 글·짧은 글을 고른다. 칸은 행 몸의 블록 자식이라 폭이 바뀌지 않는다.
     <div className="flex h-6 min-w-0 shrink-0 items-center @container" data-testid="request-thought-slot" data-run-id={run.id}>
-      <span role="status" aria-live="polite" className="sr-only">{name} {REQUEST_WORD[state]}</span>
+      {spot}
+      <span role="status" aria-live="polite" className="sr-only">{spoken}</span>
       <Popover open={expanded} onOpenChange={setExpanded}>
         <PopoverTrigger asChild>
           <button type="button" aria-label={`${name} ${label}, 과정 ${expanded ? "접기" : "보기"}`} className="flex h-full min-w-0 max-w-full items-center gap-2 rounded-sm text-left text-meta text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring" data-testid="request-thought-line">
-            <RespondingAvatar directory={directory} memberId={run.agentMemberId} />
+            {!cometto && face}
             {!open && state === "done" && <Check className="size-4 shrink-0 text-ok" aria-hidden="true" />}
             {waitHint === null ? (
               <span className="min-w-0 truncate" data-numeric={!open || quiet ? "" : undefined}>{name} · {quiet ? `${Math.floor((Date.now() - lastReport!) / 60_000)}분째 소식 없음` : label}</span>

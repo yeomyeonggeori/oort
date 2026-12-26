@@ -44,7 +44,6 @@ const EXCLUDED_BROWSER_TESTS = new Set([
  * PR CI(`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`)에서 건너뛰는 시험 파일.
  */
 const MIXED_PLAYWRIGHT_TESTS = [
-  "src/design/brand/OortLoader.motion.test.tsx",
   "src/design/motion.test.ts",
   "src/design/skel.test.ts",
   "src/design/ui/overlayMotion.test.ts",

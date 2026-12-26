@@ -172,7 +172,7 @@ import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
-import { DmAvatar, DmStatusText } from "./DmAvatar";
+import { DmFace, DmStatusText } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // =============================================================================
@@ -243,6 +243,7 @@ function AgentTurnBadge({
 
 /** 「보관됨」 구역을 펼쳤다는 표시(접힘 원장의 열쇠). */
 const ARCHIVED_OPEN_KEY = "archived-open";
+const NO_TURNS: readonly AgentWorkingSignal[] = [];
 
 export function Sidebar({
   onOpenQuickSwitcher,
@@ -892,10 +893,11 @@ export function Sidebar({
         }
         icon={
           channel.kind === "dm" ? (
-            <DmAvatar
+            <DmFace
               member={dmPeerMember}
               nowMs={nowMs}
               viewerMayAct={viewerMayAct}
+              turns={railLive ? rowTurns : NO_TURNS}
             />
           ) : channel.kind === "private" ? (
             <Lock className="size-4" />

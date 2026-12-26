@@ -7,6 +7,7 @@ import { idKey, type Directory } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { LoadFailureLine } from "@/features/common/LoadFailureBox";
+import { ComettoSpot, wearsCometto, type ComettoTurn } from "@/features/agents/ComettoSpot";
 import { RespondingDots } from "@/features/agents/RespondingIndicator";
 import { agentTurnsInChannel, useAgentWorkingSignals } from "@/features/agents/agentWorkingSignal";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
@@ -44,30 +45,32 @@ function Ask({ text }: { text: string }) {
   );
 }
 
-function Waiting({ agent }: { agent: RosterMember }) {
+/** 아직 턴이 보이지 않는다: 방금 시켰다. */
+const ASKED: ComettoTurn = { state: "working" };
+
+function Waiting({ agent, turn }: { agent: RosterMember; turn: ComettoTurn }) {
   const formatMessage = useFormatMessage();
   const [slow, setSlow] = useState(false);
+  const face = <Avatar member={agent} />;
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), SLOW_ANSWER_MS);
     return () => window.clearTimeout(timer);
   }, []);
   return (
     <p className="flex items-center gap-2 px-4 py-3 text-label text-ink-muted" data-testid="quick-ask-waiting">
-      <Avatar member={agent} />
+      {/* 코메토는 온몸으로 답한다(#8097): 말이 「닫아도 돼요」로 바뀌는 20초에 별을 굴리기 시작한다. */}
+      {wearsCometto(agent) ? <ComettoSpot place="ask" turn={turn} face={face} /> : face}
       <span>{formatMessage(slow ? "quickAsk.turn.slow" : "quickAsk.turn.waiting")}</span>
       <RespondingDots />
     </p>
   );
 }
 
-/** 「답하는 중」이 설 자리인가: 마지막 말이 내 것이거나(보내지 못한 글은 아니다), 이 에이전트가 이 대화에서 아직 일하는 중이다. */
-function useAnswering(channelId: string | null, agentId: string, lastIsMine: boolean): boolean {
+/** 「답하는 중」이 설 자리인가: 마지막 말이 내 것이거나(보내지 못한 글은 아니다), 이 에이전트가 이 대화에서 아직 일하는 중이다. 서면 그 턴이다. */
+function useAnswering(channelId: string | null, agentId: string, lastIsMine: boolean): ComettoTurn | null {
   const signals = useAgentWorkingSignals();
-  if (lastIsMine) return true;
-  if (channelId === null) return true;
-  return agentTurnsInChannel(signals, channelId, Date.now()).some(
-    (turn) => turn.state === "working" && idKey(turn.memberId) === idKey(agentId)
-  );
+  const turn = channelId === null ? undefined : agentTurnsInChannel(signals, channelId, Date.now()).find((each) => idKey(each.memberId) === idKey(agentId));
+  return lastIsMine || channelId === null || turn?.state === "working" ? turn ?? ASKED : null;
 }
 
 export function QuickAskConversation({
@@ -98,7 +101,8 @@ export function QuickAskConversation({
   const lastRow = rows[rows.length - 1];
   const lastIsMine =
     lastPending !== undefined ? lastPending.status !== "failed" : lastRow !== undefined ? mine(lastRow) : timeline.status !== "error";
-  const answering = useAnswering(channelId, agent.id, lastIsMine) && timeline.status !== "error" && lastPending?.status !== "failed";
+  const turn = useAnswering(channelId, agent.id, lastIsMine);
+  const answering = turn !== null && timeline.status !== "error" && lastPending?.status !== "failed";
 
   const newestSeq = timeline.state.messages.reduce((top, message) => Math.max(top, message.seq), 0);
   useEffect(() => {
@@ -205,7 +209,7 @@ export function QuickAskConversation({
                     <Ask key={row.clientMsgId} text={row.body} />
                   )
                 )}
-                {answering && <Waiting key={ask.asks.length} agent={agent} />}
+                {answering && <Waiting key={ask.asks.length} agent={agent} turn={turn} />}
               </TimelineLiveRegionProvider>
             </div>
           </div>

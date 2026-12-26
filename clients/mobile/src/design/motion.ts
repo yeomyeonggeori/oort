@@ -71,6 +71,19 @@ export const PRESS_VISUAL_DELAY_MS = 120;
  */
 export const LANDED_TINT_FADE_MS = 240;
 
+/** 켜는 화면의 밝은 바탕이 걷히며 앱의 틀이 드러나는 시간 (#8097, 확정 시안 logo-motion). 사다리의 `standard` 다. */
+export const LAUNCH_COVER_MS = 240;
+
+/**
+ * 맨 아래에서 부른 새로고침이 끝날 때 (#8097, 확정 시안 logo-motion B 「맨 아래에서」): 로더가 먼저 옅어지고 틈이 뒤따라 닫힌다. 곡선은 `EASE_OUT`.
+ * 위에서 부른 것은 표준 컨트롤이 제 박자로 닫는다.
+ */
+export const PULL_FOOT = {fadeDelay: 60, fade: 140, closeDelay: 180, close: 320} as const;
+export const PULL_FOOT_CLOSE_MS = PULL_FOOT.closeDelay + PULL_FOOT.close;
+
+/** 연 대화의 글이 나타나는 시간과 떠오르는 거리(pt) (#8097, 확정 시안 logo-motion 「대화 열 때」). 곡선은 `EASE_OUT`. */
+export const ENTRY_RISE = {ms: 180, from: 12} as const;
+
 // =============================================================================
 // 첨부 메뉴 (#4180) — + 원에서 카드가 펼쳐지고, 접혀 들어간다.
 //

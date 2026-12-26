@@ -506,6 +506,42 @@ export const catalog: MessageCatalog = {
       "value": "에이전트가 쓴 글"
     }
   ],
+  "timeline.agentRail.cometto": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 하고 있어요: "
+    },
+    {
+      "type": 1,
+      "value": "what"
+    }
+  ],
   "timeline.agentRail.open": [
     {
       "type": 1,

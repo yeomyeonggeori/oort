@@ -4,11 +4,12 @@ import type {RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Pressable, StyleSheet, View} from 'react-native';
 
+import {ComettoSprite, type ComettoAct} from '../../design/brand/ComettoSprite';
 import {ASK_REDUCED_MS, COMETTO_SPRING, EASE_OUT, SEAT_ENTER, SEAT_LEAVE} from '../../design/motion';
 import {ASK_LAYER} from '../../design/tokens';
+import {useComettoFloor} from '../agents/comettoFloor';
 import {AgentPlate, type PlateBeat, type PlateMood} from './AgentPlate';
 import {deskKey} from './askBook';
-import {ComettoSprite, type ComettoAct} from './ComettoSprite';
 
 // =============================================================================
 // 앉은 에이전트 (#8126, 확정 시안 ask-other 2 A). 코메토는 몸으로, 다른 에이전트는 제 얼굴로 앉는다.
@@ -47,6 +48,8 @@ export function AskBody({agent, order, directory, doing, mood, act, onActEnd, be
   onPoke: (() => void) | undefined;
 }): React.JSX.Element {
   const key = deskKey(agent);
+  // 이 층이 서 있는 동안 아래 화면의 코메토는 가만히 있는다(#8097).
+  useComettoFloor('ask', true);
   const [sitters, setSitters] = useState<readonly Sitter[]>([{key, id: 0, agent, dir: 1, leaving: false}]);
   const now = sitters.find(each => !each.leaving);
   // 그리기 전에 바꾼다: 고른 얼굴이 한 박자 늦게 서지 않는다.
@@ -65,7 +68,7 @@ export function AskBody({agent, order, directory, doing, mood, act, onActEnd, be
           reduceMotion={reduceMotion}
           onGone={() => setSitters(all => all.filter(other => other.id !== each.id))}>
           {isDefaultIdentity(each.agent) ? (
-            <ComettoSprite doing={each.leaving ? 'idle' : doing} act={each.leaving ? null : act} onActEnd={onActEnd} />
+            <ComettoSprite size={ASK_LAYER.bot} doing={each.leaving ? 'idle' : doing} act={each.leaving ? null : act} onActEnd={onActEnd} />
           ) : (
             <View style={layout.plate}>
               <AgentPlate

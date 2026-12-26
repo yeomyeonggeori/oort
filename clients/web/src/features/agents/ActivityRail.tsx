@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode, type Re
 import { uuidEq } from "@momo/core/lib/api";
 import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
+import { comettoSpoken } from "@momo/core/features/cometto/spoken";
 import { approvalWaitingLine } from "@momo/core/features/timeline/requestBundle";
 import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
 import {
@@ -26,6 +27,7 @@ import {
   useTickingNow,
 } from "./agentWorkingSignal";
 import { nudgeRunProgress } from "./agentRunProgressStore";
+import { ComettoSpot, wearsCometto, type ComettoTurn } from "./ComettoSpot";
 import { RailAskLine } from "./RailAskLine";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
 import { useVisibleRequestCards } from "./requestCardStore";
@@ -73,6 +75,11 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 // 팝오버(일하는 에이전트 목록 + 「활동 보기」)가 열린다. 에이전트 행은 그 run의 작업 패널(진행
 // 과정)을, 「활동 보기」는 활동 서랍(`AdeDrawer`)을 연다. 활동 독(#4578)이 생기면 도착지가 그쪽으로
 // 바뀐다.
+//
+// ## 코메토는 몸으로 선다 (#8097)
+//
+// 이 대화에서 일하는 것이 코메토면 16px 얼굴 대신 48의 온몸이 줄 앞에 서서 일한다(`ComettoSpot`). 칸보다 큰 만큼은 위로 넘쳐 서므로 칸의
+// 높이도 대화도 그대로다. 일이 끝나 줄이 지면 그 자리에서 한 번 신난 뒤 사라진다. 다른 에이전트의 얼굴은 그대로다.
 //
 // ## 점
 //
@@ -178,18 +185,23 @@ function RailLine({
   live,
   directory,
   channelId,
+  cometto,
 }: {
   rail: ActivityRail;
   live: boolean;
   directory: Directory;
   channelId: string;
+  /** 줄 앞에 온몸으로 서 있는 멤버. 줄 안의 얼굴에서 빠진다. */
+  cometto: string | null;
 }) {
   const formatMessage = useFormatMessage();
   const staleSentence = turnStaleSentence(formatMessage);
   const tail = rail.text.slice(rail.leadLabel.length);
   // 연결이 끊긴 레일은 얼굴·점을 걷고 이름을 에이전트색에서 내린다: 지금 아무도 일하는 중이 아니라는
   // 것이 확인된 것이 아니고, 기억하던 주장을 확인된 것처럼 그리지 않는다(SKILL §5 offline).
-  const accessibleName = live ? rail.label : `${rail.label} ${staleSentence}`;
+  const { lead } = rail;
+  const spoken = rail.extra === 0 && lead.active && lead.memberId === cometto && lead.stage ? comettoSpoken(formatMessage, rail.leadLabel, lead.stage) : rail.label;
+  const accessibleName = live ? spoken : `${rail.label} ${staleSentence}`;
   return (
     <RailAgentsPopover rail={rail} directory={directory} channelId={channelId}>
         <button
@@ -198,11 +210,12 @@ function RailLine({
           aria-label={`${accessibleName} 일하는 에이전트 보기`}
           title={live ? rail.text : `${rail.text} ${staleSentence}`}
           data-testid="composer-working-open"
-          className={cn(RAIL_LINE_CLASS, "text-ink-muted")}
+          // 코메토가 앞에 서면 누르는 면이 그 몸까지 덮는다.
+          className={cn(RAIL_LINE_CLASS, "text-ink-muted", cometto !== null && "cometto-line-open")}
         >
           {live && (
-            <span className="flex shrink-0 items-center gap-1" data-testid="composer-working-avatars">
-              {rail.agents.slice(0, 2).map((agent) => (
+            <span className="flex shrink-0 items-center gap-1 empty:hidden" data-testid="composer-working-avatars">
+              {rail.agents.slice(0, 2).filter((agent) => agent.memberId !== cometto).map((agent) => (
                 <RespondingAvatar key={agent.key} directory={directory} memberId={agent.memberId} />
               ))}
             </span>
@@ -312,6 +325,7 @@ export function ActivityRailView({
   directory,
   channelId,
   shellRef,
+  cometto = null,
   children,
 }: {
   rail: ActivityRail | null;
@@ -319,9 +333,12 @@ export function ActivityRailView({
   directory: Directory;
   channelId: string;
   shellRef?: Ref<HTMLDivElement>;
+  /** 줄 앞에 서는 코메토. `turn` 이 없으면 마지막 모습을 마치고 사라진다. */
+  cometto?: { memberId: string; turn: ComettoTurn | null } | null;
   /** 레일 줄 대신 서는 것(묻는 줄 · 방금 한 결정). 칸은 그대로다. */
   children?: ReactNode;
 }) {
+  const standing = cometto !== null && cometto.turn !== null;
   return (
     <div
       ref={shellRef}
@@ -334,9 +351,20 @@ export function ActivityRailView({
       data-dock-bare={children == null && rail === null ? "" : undefined}
       data-live={live ? "" : undefined}
     >
+      {cometto !== null && (
+        // 좁은 칸의 묻는 줄에서는 물음이 먼저다: 원래 얼굴이 선다(`AskAgent`).
+        <span className={cn("contents", children != null && "@max-md:hidden")}>
+          <ComettoSpot
+            key={channelId}
+            turn={cometto.turn}
+            place="talk"
+            face={standing ? <RespondingAvatar directory={directory} memberId={cometto.memberId} /> : null}
+          />
+        </span>
+      )}
       {children ??
         (rail !== null && (
-          <RailLine rail={rail} live={live} directory={directory} channelId={channelId} />
+          <RailLine rail={rail} live={live} directory={directory} channelId={channelId} cometto={standing ? cometto.memberId : null} />
         ))}
     </div>
   );
@@ -345,6 +373,8 @@ export function ActivityRailView({
 /** 결정한 뒤 결과 한 줄이 칸에 머무는 시간. */
 const RECEIPT_MS = 4000;
 
+const ASKING: ComettoTurn = { state: "awaiting_approval" };
+
 /** 묻는 줄 머리의 에이전트. 일하는 에이전트가 있으면 누르면 목록이 열린다. */
 function AskAgent({
   memberId,
@@ -352,16 +382,21 @@ function AskAgent({
   rail,
   directory,
   channelId,
+  standing,
 }: {
   memberId: string;
   name: string;
   rail: ActivityRail | null;
   directory: Directory;
   channelId: string;
+  /** 줄 앞에 이 에이전트가 온몸으로 서 있다. */
+  standing: boolean;
 }) {
   const face = (
     <>
-      <MemberAvatar member={memberFor(directory, memberId) ?? null} size="sm" />
+      <span className={cn("contents", standing && "@md:hidden")}>
+        <MemberAvatar member={memberFor(directory, memberId) ?? null} size="sm" />
+      </span>
       <span className="min-w-0 truncate text-body font-semibold text-ink @max-md:sr-only" title={name} data-testid="composer-ask-name">
         {name}
       </span>
@@ -481,9 +516,22 @@ export function ComposerActivityRail({
       : null;
   if (!reserved && rail === null && lead === null && note === null) return null;
   const askName = lead === null ? "" : nameOf(lead.ask.agentMemberId);
+  // 이 대화의 코메토. 내 답을 기다리는 물음이 그의 것이면 그 물음이 지금 하는 일이다.
+  const resident = directory.members.find(wearsCometto);
+  const asksMe = resident !== undefined && lead !== null && uuidEq(lead.ask.agentMemberId, resident.id);
+  const doing = asksMe ? ASKING : rail?.agents.some((agent) => uuidEq(agent.memberId, resident?.id ?? "")) && lead === null && live
+    ? turns.find((turn) => uuidEq(turn.memberId, resident?.id ?? "")) ?? null
+    : null;
   return (
     <>
-      <ActivityRailView rail={rail} live={live} directory={directory} channelId={channelId} shellRef={shellRef}>
+      <ActivityRailView
+        rail={rail}
+        live={live}
+        directory={directory}
+        channelId={channelId}
+        shellRef={shellRef}
+        cometto={resident === undefined ? null : { memberId: resident.id, turn: doing }}
+      >
         {note !== null ? (
           <span className="min-w-0 truncate text-meta text-ink-muted" title={note} data-testid="composer-ask-receipt">
             {note}
@@ -499,6 +547,7 @@ export function ComposerActivityRail({
                 rail={rail}
                 directory={directory}
                 channelId={channelId}
+                standing={asksMe}
               />
             }
             onSettled={onSettled}

@@ -24,6 +24,7 @@ import React, {useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   FlatList,
   Keyboard,
   ScrollView,
@@ -40,6 +41,8 @@ import {
 } from 'react-native';
 import {SEND_BUBBLE_TONE_MS} from '../../design/motion';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
+import {WAIT_SIZE} from '@momo/core/features/waiting/roller';
+import {EntryWait, OlderWait, useCutOff, useEntryRise} from './EntryWait';
 import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
 import {useTapDismiss} from './tapDismiss';
@@ -80,6 +83,7 @@ import {
 } from './jumpPills';
 import {EmptyState, ErrorState, LoadingState} from '../../design/atoms';
 import {font, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
+import {usePullFoot} from '../../design/pullFoot';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../../design/refresh';
 import {bubbleLayout, type BubbleLayoutRow, type BubbleRow} from '@momo/core/features/timeline/bubbleLayout';
 import {rowPresentation} from '@momo/core/features/timeline/rowModel';
@@ -129,7 +133,9 @@ import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
 import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
 import {hasRequestBundle, requestLoopIndex} from './requestLoop';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
+import {wearsCometto} from '../agents/ComettoSpot';
 import {useFireAt} from '../agents/railClock';
+import {ComettoWorkingRow} from './ComettoWorkingRow';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 
@@ -3468,6 +3474,11 @@ function TimelineInner({
         return <RecoveryDivider seq={item.seq} source={item.source} />;
       }
       if (item.kind === 'working') {
+        const worker = memberFor(directory, item.memberId);
+        // 코메토는 온몸으로 앉아 일한다(#8097). 다른 에이전트는 지금 모습 그대로다.
+        if (timelineChannelId !== null && worker !== null && wearsCometto(worker)) {
+          return <ComettoWorkingRow channelId={timelineChannelId} memberId={item.memberId} name={worker.displayName} />;
+        }
         return <WorkingRow memberId={item.memberId} directory={directory} />;
       }
       if (item.kind === 'pending') {
@@ -3732,6 +3743,7 @@ function TimelineInner({
       registerRowNode,
       threadRootId,
       replyCount,
+      timelineChannelId,
     ],
   );
 
@@ -4086,13 +4098,41 @@ function TimelineInner({
     if (followingRef.current && !readerHoldsList() && scrollToNativeEnd()) armSettle();
   });
   const lockScroll = useCallback((locked: boolean) => listRef.current?.setNativeProps?.({scrollEnabled: !locked}), [listRef]);
+
+  // #4783: 연결 복구 중에는 언제든 당겨서 다시 맞춘다. 연결됐으면 이전 이력을 다 읽은 뒤에만 켠다.
+  const pullEnabled = onRefresh !== undefined &&
+    (!realtimeConnected || (reachedStart === true && !loadingOlder));
+  // **당김을 끄고 켜는 것은 `enabled` 로만 한다** (#4949 · #8126). `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우면
+  // 스크롤뷰의 자식 모양이 바뀐다. RN 0.86 iOS 의 `ScrollView` 는 컨트롤이 있으면 `{refreshControl}{contentContainer}`, 없으면
+  // `{contentContainer}` 를 그려서(`ScrollView.js` 1838~1858) 내용 컨테이너가 통째로 다시 서고, 바닥을 따라가던 목록은 새 컨테이너의 첫
+  // `onContentSizeChange` 에서 끝으로 활강한다: 앱에 돌아올 때마다 위에서 아래로 훑던 현상이다(owner 10-31, v0.1.41). `pullEnabled` 는
+  // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
+  // (`refresh.tsx` 의 `PullHeaderSlot`).
+  const {refreshControl, scrollProps, notice, refreshing: pulledFrom, begin: beginRefresh, pull, pulling} = usePullRefresh(
+    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled, inset: contentTopInset, place: 'talkPull'},
+  );
+  // 맨 아래에서 끌어올려 새로고침(#8097). `onRefresh` 가 있으면 **늘** 받는다: 위 당김(`pullEnabled`)은 연결돼 있으면 이전 글을 끝까지 읽은 뒤에야 켜지는데,
+  // 맨 아래는 이전 글과 무관하다. 요청 · 햅틱 · 상한 · 실패 안내는 위 당김과 한 벌이다.
+  const framed = jumpPills || bottomOverlay !== undefined;
+  const {lift, attach: attachFoot, onScroll: onFootScroll, onDragBegin: onFootDragBegin, onDragEnd: onFootDragEnd, loader: footLoader} = usePullFoot({
+    enabled: framed && onRefresh !== undefined,
+    refreshing: pulledFrom === 'bottom',
+    onRefresh: useCallback(() => beginRefresh('bottom'), [beginRefresh]),
+  });
+  /** 어느 끝에서든 당기는 중이거나 그 새로고침이 도는 중이다. */
+  const pulled = pulledFrom !== null || footLoader !== null || (pullEnabled && pulling);
+
   const listHeader = useMemo(
     () => (
       <>
         {headerContent}
-        <View style={threadRootId === undefined ? styles.header : null} testID="timeline-header">
+        <View
+          accessible={loadingOlder && threadRootId === undefined ? true : undefined}
+          accessibilityLabel={loadingOlder && threadRootId === undefined ? formatMessage(LOADING_KEY) : undefined}
+          style={threadRootId === undefined ? styles.header : null}
+          testID="timeline-header">
           {loadingOlder ? (
-            <ActivityIndicator color={palette.accentText} />
+            threadRootId === undefined ? <OlderWait resting={pulled} /> : <ActivityIndicator color={palette.accentText} />
           ) : reachedStart && items.length > 0 && threadRootId === undefined ? (
             <Text style={styles.headerLabel}>{formatMessage('chat.timeline.start')}</Text>
           ) : null}
@@ -4102,8 +4142,32 @@ function TimelineInner({
     // 스킴이 바뀌면 `styles` 는 **다른 객체**가 되고, 그때 이 메모도 다시 계산되어야
     // 한다 (U2). `useStyles` 의 캐시가 (팩토리 × 스킴) 당 하나이므로 같은 스킴이
     // 이어지는 동안 이 참조는 변하지 않고, 메모는 스킴이 실제로 바뀔 때만 깨진다.
-    [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage, threadRootId],
+    [headerContent, loadingOlder, pulled, reachedStart, items.length, palette, styles, formatMessage, threadRootId],
   );
+
+  // 새로고침의 실패 안내(#3992). 떠 있는 머리가 목록을 덮는 화면에서는 안내도 머리 밑에 떠서 선다(#8097): 목록 위에 끼우면 머리와 다이나믹 아일랜드 뒤에 가려
+  // 읽히지 않고, 맨 아래에서 부른 때에는 목록이 그만큼 짧아져 마지막 글이 입력칸 뒤로 들어간다. 그 자리는 위에서 당기는 코메토의 자리이기도 해서, 다시 당기면
+  // 코메토가 짙어지기 전에 안내가 옅어진다. 손을 놓으면 돌아온다.
+  const noticeFloats = framed && contentTopInset > 0;
+  const [noticeHigh, setNoticeHigh] = useState(0);
+  const noticeInk = useMemo(() => pull.interpolate({inputRange: [0, 0.15], outputRange: [1, 0], extrapolate: 'clamp'}), [pull]);
+  const noticeAfloat = noticeFloats && notice !== null ? (
+    <Animated.View
+      onLayout={({nativeEvent}) => setNoticeHigh(high => Math.max(high, nativeEvent.layout.height))}
+      pointerEvents="none"
+      style={[styles.noticeAfloat, {top: topPillInset, opacity: noticeInk}]}
+      testID="timeline-notice">
+      {notice}
+    </Animated.View>
+  ) : null;
+  const onDragBegin = useCallback(() => {
+    onListDragBegin();
+    onFootDragBegin();
+  }, [onListDragBegin, onFootDragBegin]);
+  const onDragEnd = useCallback(() => {
+    onListDragEnd();
+    onFootDragEnd();
+  }, [onListDragEnd, onFootDragEnd]);
 
   // 내 말풍선의 색 흐름(#8126). 목록이 새로 설 때마다(방을 옮김 · 빈 상태에서 채워짐) 새 스크롤 뷰의 민 양을 네이티브로 잇고, 커밋마다 말풍선의
   // 자리를 다시 잰다 — 옛 글이 위에 붙는 커밋에서 자리와 민 양이 같은 화면에 바뀌어야 색이 번쩍이지 않는다.
@@ -4121,8 +4185,10 @@ function TimelineInner({
         height: () => Math.max(0, geometryRef.current.viewportHeight - UNDER_DOCK),
       };
     }
-    return attachFlow(list?.getNativeScrollRef?.() ?? null, inner);
-  }, [attachFlow, listKey, listRef, listShown, spreadStage]);
+    const scroller = list?.getNativeScrollRef?.() ?? null;
+    const detach = [attachFlow(scroller, inner), attachFoot(scroller)];
+    return () => detach.forEach(each => each?.());
+  }, [attachFlow, attachFoot, listKey, listRef, listShown, spreadStage]);
   useLayoutEffect(remeasureFlow);
 
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
@@ -4158,18 +4224,6 @@ function TimelineInner({
     [tailNodeRef, styles, tailGap],
   );
 
-  // #4783: 연결 복구 중에는 언제든 당겨서 다시 맞춘다. 연결됐으면 이전 이력을 다 읽은 뒤에만 켠다.
-  const pullEnabled = onRefresh !== undefined &&
-    (!realtimeConnected || (reachedStart === true && !loadingOlder));
-  // **당김을 끄고 켜는 것은 `enabled` 로만 한다** (#4949 · #8126). `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우면
-  // 스크롤뷰의 자식 모양이 바뀐다. RN 0.86 iOS 의 `ScrollView` 는 컨트롤이 있으면 `{refreshControl}{contentContainer}`, 없으면
-  // `{contentContainer}` 를 그려서(`ScrollView.js` 1838~1858) 내용 컨테이너가 통째로 다시 서고, 바닥을 따라가던 목록은 새 컨테이너의 첫
-  // `onContentSizeChange` 에서 끝으로 활강한다: 앱에 돌아올 때마다 위에서 아래로 훑던 현상이다(owner 10-31, v0.1.41). `pullEnabled` 는
-  // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
-  // (`refresh.tsx` 의 `PullHeaderSlot`).
-  const {refreshControl, scrollProps, notice} = usePullRefresh(
-    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled},
-  );
   // 위로 넘침은 **손에서 시작했을 때만** 당김이다 (#8126). 짧은 대화는 새 줄을 밀어 올리며 손 없이도 잠깐 위로 넘친다
   // (`KEEP_VISIBLE_POSITION_SHORT`) — 그때마다 로더가 비치면 새 글이 올 때마다 새로고침하는 것처럼 보인다.
   const pullStartedRef = useRef(false);
@@ -4178,6 +4232,7 @@ function TimelineInner({
       withPullScroll((event: NativeSyntheticEvent<NativeScrollEvent>) => {
         noteFlowOffset(event.nativeEvent.contentOffset.y);
         onScroll(event);
+        onFootScroll(event);
       }, pullEnabled ? {
         ...scrollProps,
         onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -4187,8 +4242,18 @@ function TimelineInner({
           scrollProps.onScroll?.(event);
         },
       } : undefined),
-    [noteFlowOffset, onScroll, pullEnabled, scrollProps],
+    [noteFlowOffset, onScroll, onFootScroll, pullEnabled, scrollProps],
   );
+  // A local echo counts as content: the first message in an empty channel must
+  // appear the moment it is sent, not after the round trip finishes.
+  const empty = messages.length === 0 && items.length === 0;
+  // 여는 기다림. 이 화면이 방을 옮기면 새로 기다린다.
+  const cutOff = useCutOff(jumpPills && status === 'error', onRetry);
+  const loading = empty && (status === 'loading' || cutOff);
+  const entryWait = jumpPills ? <EntryWait key={`wait-${channelId ?? ''}`} waiting={loading || entryVeiled} /> : null;
+  const {opacity: entryInk, rise: entryRise} = useEntryRise(entryVeiled);
+  const lifted = useMemo(() => ({transform: [{translateY: Animated.multiply(lift, -1)}]}), [lift]);
+  const risen = useMemo(() => ({opacity: entryInk, transform: [{translateY: Animated.subtract(entryRise, lift)}]}), [entryInk, entryRise, lift]);
   // 빈 목록·로딩·오류에서도 원래 제공하던 고지의 닫기·근거 동작을 유지한다.
   const withNotices = (state: React.ReactElement) => headerContent ? (
     <ScrollView contentContainerStyle={contentStyle}>
@@ -4197,52 +4262,75 @@ function TimelineInner({
     </ScrollView>
   ) : state;
 
-  if (status === 'error') {
-    return withNotices(
+  // 대화 화면의 모든 모습은 한 틀(`pillFrame`) 안에 선다: 기다리는 코메토가 「받는 중 → 앉는 중 → 다 됨」을 건너며 한 번만 서고, 다 된 글 위에서 물러난다(#8097).
+  const inFrame = (body: React.ReactElement) =>
+    jumpPills ? (
+      <View style={styles.pillFrame}>
+        {body}
+        {entryWait}
+      </View>
+    ) : body;
+
+  if (status === 'error' && !loading) {
+    return inFrame(withNotices(
       <ErrorState
         headline={formatMessage('chat.timeline.loadFailed')}
         detail={formatMessage('chat.timeline.loadFailedDetail')}
         onRetry={onRetry}
         testID="timeline-error"
       />
-    );
+    ));
   }
 
-  // A local echo counts as content: the first message in an empty channel must
-  // appear the moment it is sent, not after the round trip finishes.
-  const empty = messages.length === 0 && items.length === 0;
-
-  if (status === 'loading' && empty) {
-    return withNotices(<LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-loading" />);
+  if (loading) {
+    // 대화 화면에서는 코메토가 기다린다. 여기는 화면을 읽어 주는 이름만 둔다. 스레드 패널은 코메토가 서는 자리가 아니다(ADR-0179 증보의 닫힌 목록).
+    return jumpPills
+      ? inFrame(withNotices(<View accessible accessibilityLabel={formatMessage(LOADING_KEY)} style={styles.pillFrame} testID="timeline-loading" />))
+      : withNotices(<LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-loading" />);
   }
 
   if (status === 'ready' && empty) {
     const copy = emptyOverride ?? emptyChannelCopy(formatMessage, channelKind, peer ?? null, dmGroup, peerOnlyMine);
     // 고지(머리 내용)가 있으면 바깥 스크롤이 당김을 받는다 — 안쪽 빈 상태의 스크롤은 내용 높이로 늘어나 당김을 못 받는다.
+    // 빈 대화도 두 끝에서 새로 받는다. 당기지 못하는 자리(`onRefresh` 없음)는 스크롤도 없다.
+    const pulls = {
+      ...withPullScroll(onFootScroll, pullEnabled ? scrollProps : undefined),
+      ref: attachFoot,
+      onScrollBeginDrag: onFootDragBegin,
+      onScrollEndDrag: onFootDragEnd,
+    };
+    const control = onRefresh === undefined ? undefined : refreshControl;
     const emptyState = (
       <EmptyState
         headline={copy.headline}
         detail={copy.detail}
-        refreshControl={pullEnabled && !headerContent ? refreshControl : undefined}
-        scrollProps={pullEnabled && !headerContent ? scrollProps : undefined}
+        refreshControl={headerContent ? undefined : control}
+        scrollProps={control === undefined || headerContent ? undefined : pulls}
         testID="timeline-empty"
       />
     );
-    return (
+    const emptyRoom = headerContent ? (
+      <ScrollView
+        testID="timeline-empty-scroll"
+        contentContainerStyle={contentStyle}
+        refreshControl={control}
+        {...(control === undefined ? undefined : pulls)}
+      >
+        {headerContent}
+        {emptyState}
+      </ScrollView>
+    ) : emptyState;
+    return inFrame(
       <>
-        {notice}
-        {headerContent ? (
-          <ScrollView
-            testID="timeline-empty-scroll"
-            contentContainerStyle={contentStyle}
-            refreshControl={pullEnabled ? refreshControl : undefined}
-            {...(pullEnabled ? scrollProps : undefined)}
-          >
-            {headerContent}
-            {emptyState}
-          </ScrollView>
-        ) : emptyState}
-      </>
+        {noticeFloats ? null : notice}
+        {framed ? (
+          <View style={styles.pillFrame}>
+            {footLoader}
+            <Animated.View style={[styles.pillFrame, lifted]}>{emptyRoom}</Animated.View>
+          </View>
+        ) : emptyRoom}
+        {noticeAfloat}
+      </>,
     );
   }
 
@@ -4299,8 +4387,8 @@ function TimelineInner({
       onTouchMove={listTouch.onTouchMove}
       onTouchEnd={listTouch.onTouchEnd}
       onTouchCancel={listTouch.onTouchCancel}
-      onScrollBeginDrag={onListDragBegin}
-      onScrollEndDrag={onListDragEnd}
+      onScrollBeginDrag={onDragBegin}
+      onScrollEndDrag={onDragEnd}
       // 떠 있는 날짜 알약만 관성을 본다(DS2-4 B-1) — 따라가기 판정은 여기 없다.
       onMomentumScrollBegin={jumpPills ? onMomentumScrollBegin : undefined}
       onMomentumScrollEnd={jumpPills ? onMomentumScrollEnd : undefined}
@@ -4369,7 +4457,7 @@ function TimelineInner({
         {/* 실시간으로 온 반응은 손가락이 끈 스크롤 중에 움직이지 않는다(#8030). ref 라 스크롤이 줄을 다시 그리지 않는다. */}
         <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
           <ListScrollLockContext.Provider value={lockScroll}>
-            {notice}
+            {noticeFloats ? null : notice}
             <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
           </ListScrollLockContext.Provider>
         </ListScrollingRefContext.Provider>
@@ -4386,11 +4474,15 @@ function TimelineInner({
     // 곳도, 눌렀을 때 움직이는 것도 이 스크롤러다. 떠 있으므로 목록의 배치는 한
     // 픽셀도 바뀌지 않는다 — `measure/` 의 앵커 이동 두 줄이 그것을 잰다.
     <View style={styles.pillFrame}>
-      {motionScope}
-      {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 필 둘은 이
+      {/* 맨 아래에서 끌어올린 로더. 목록 뒤에 서서, 목록이 들린 틈으로 보인다(#8097). */}
+      {footLoader}
+      {/* 목록을 통째로 드는 뷰. 늘 서 있다: 끌어올릴 때 세우면 목록이 새로 선다. 연 대화의 글이 떠오르는 것도 이 뷰다. */}
+      <Animated.View style={[styles.pillFrame, risen]}>{motionScope}</Animated.View>
+      {noticeAfloat}
+      {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 실패 안내가 떠 있으면 그 밑이다. 필 둘은 이
           틀의 위 가장자리에서 각자 `top` 을 지므로, 틀을 내리면 둘이 함께 내려간다. 틀은 손을 받지 않는다. */}
       {jumpPills ? (
-        <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset}]} testID="timeline-top-pills">
+        <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset + (noticeAfloat === null ? 0 : noticeHigh)}]} testID="timeline-top-pills">
           {/* 떠 있는 날짜 알약(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
               서 있는 동안은 물러난다 — 할 일이 있는 필이 날짜보다 앞선다. */}
           {dayPillLive && floatingDay !== null && !showJumpUnread ? (
@@ -4426,13 +4518,12 @@ function TimelineInner({
           {bottomOverlay}
         </TimelineScrolledUpContext.Provider>
       ) : null}
-      {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 화면을 잇는다(#5403) - 같은 문장이라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
+      {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 중을 잇는다(#5403) - 같은 문장 · 같은 코메토라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
           필 · 아래 겹침 띠보다 뒤에 둬서 진입 로딩 동안 모든 겹침 층을 덮는다. */}
       {entryVeiled ? (
-        <View style={styles.entryCover}>
-          <LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-entry-veil" />
-        </View>
+        <View accessible accessibilityLabel={formatMessage(LOADING_KEY)} style={styles.entryCover} testID="timeline-entry-veil" />
       ) : null}
+      {entryWait}
     </View>
   );
 }
@@ -4459,16 +4550,16 @@ export function useTimelineScrolledUp(): boolean {
 export const Timeline = React.memo(TimelineInner);
 Timeline.displayName = 'Timeline';
 
-/** 머리 칸 안쪽 높이: `ActivityIndicator` 기본(small) 크기. */
-const HEADER_SLOT = 20;
+/** 머리 칸의 높이: 지난 글을 받는 동안 별을 굴리는 코메토(58)가 선다. */
+const HEADER_SLOT = WAIT_SIZE.band + 6;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   header: {
-    // 돌림표(20pt)가 서도 서지 않아도 같은 높이 — 읽는 동안만 목록이 20pt 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다(#5757).
-    minHeight: HEADER_SLOT + space.sm * 2,
-    paddingVertical: space.sm,
+    // 로더가 서도, 서지 않아도, 첫 글에 닿아도 같은 높이 — 읽는 동안만 목록이 늘었다 줄면 맨 아래 따라가기가 계속 끊긴다(#5757).
+    minHeight: HEADER_SLOT,
     paddingHorizontal: SAFE_GUTTER,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   headerLabel: {fontSize: font.meta, color: color.textFaint},
   footer: {height: space.sm},
@@ -4478,4 +4569,5 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   entryCover: {...StyleSheet.absoluteFill},
   /** 위쪽 필 둘의 틀. 틀의 `top` 이 연결 띠 밑으로 내려가는 양이고(#4292), 필은 이 틀 안에서 자기 `top` 을 진다. */
   topPills: {position: 'absolute', left: 0, right: 0, bottom: 0},
+  noticeAfloat: {position: 'absolute', left: 0, right: 0},
 });

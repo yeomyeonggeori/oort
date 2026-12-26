@@ -44,6 +44,7 @@ import {
   Sentence,
   STACK_PILL_SCALE,
 } from '../design/atoms';
+import {useLaunchHold, useLaunching} from '../boot/launch';
 import {GlassSurface} from '../design/glass';
 import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
@@ -961,6 +962,9 @@ export default function SidebarScreen({
   const searching = query.trim() !== '';
   // 새 목록인지 예전 목록인지 모르는 동안은 어느 쪽도 그리지 않는다 — 하나를 그렸다가 갈아 끼우지 않게.
   const loading = channelsQuery.isLoading || directoryQuery.isLoading || latest.state === 'waiting' || (newHome && !pins.settled);
+  // 앱을 켤 때는 켜는 코메토가 이 화면 위에서 첫 목록을 이어 기다린다(#8097). 켠 뒤에 다시 읽는 것은 아래의 표시가 말한다.
+  const launching = useLaunching();
+  useLaunchHold(loading && visible, {framed: true, speak: formatMessage, joins: true});
   // The ROSTER counts as a list failure, not a detail that degrades quietly.
   // Without it every DM falls back to the handle-less "다이렉트 메시지", the
   // agents disappear from the DM section, and the two 김인턴 collapse into one
@@ -1279,7 +1283,9 @@ export default function SidebarScreen({
       {/* 영수증을 닫은 직후 그 자리로 올라온 단추를 손가락이 두 번째로 누르지 않게 잠깐 덮는다(`noticeDismissGuard.tsx`). */}
       {dismissGuard.guard}
 
-      {loading ? (
+      {loading && launching ? (
+        <View accessible accessibilityLabel={formatMessage('sidebar.list.phoneLoading')} style={styles.launching} testID="channels-loading" />
+      ) : loading ? (
         <LoadingState label={formatMessage('sidebar.list.phoneLoading')} testID="channels-loading" />
       ) : showListFailure ? (
         <LoadFailureBox
@@ -2244,6 +2250,8 @@ function alpha(hex: string, fraction: number): string {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+  /** 켜는 코메토가 기다리는 동안의 목록 자리. 그리는 것이 없고 화면을 읽어 주는 이름만 있다(#8097). */
+  launching: {flex: 1},
   // ---- 머리 ------------------------------------------------------------------
   top: HOME_TOP,
   logo: {

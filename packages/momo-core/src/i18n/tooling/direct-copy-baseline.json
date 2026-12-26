@@ -658,6 +658,7 @@
     "packages/momo-core/src/lib/wire.ts": {"ko": 1, "en": 0}
   },
   "lowered": {
+    "clients/mobile/App.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/design/atoms.tsx": {"ko": 2, "en": 0},
     "clients/mobile/src/features/agents/AgentUsage.tsx": {"ko": 5, "en": 1},
     "clients/mobile/src/features/aiConnect/AiConnectCard.tsx": {"ko": 0, "en": 0},
@@ -745,6 +746,7 @@
     "clients/mobile/src/shell/NewMessageSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/shell/ShellChrome.tsx": {"ko": 0, "en": 0},
     "clients/web/src/app/QuickSwitcher.tsx": {"ko": 0, "en": 0},
+    "clients/web/src/app/RestoringScreen.tsx": {"ko": 0, "en": 0},
     "clients/web/src/app/RuntimeBadge.tsx": {"ko": 0, "en": 3},
     "clients/web/src/app/ShortcutHelpDialog.tsx": {"ko": 0, "en": 0},
     "clients/web/src/app/SidebarDrawerToggle.tsx": {"ko": 0, "en": 0},

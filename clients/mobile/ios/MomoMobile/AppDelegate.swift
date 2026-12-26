@@ -158,10 +158,41 @@ class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
   // in JS) to get the same effect: that would freeze React Native's `Appearance`
   // at light and make the 「시스템」 choice a lie. projectShape.test.ts holds these.
   //
+  // The launch screen now carries one picture, Cometto standing by the star it is
+  // about to roll (#8097, owner 2026-12-25), and JS takes that picture over in the
+  // same place. React Native mounts its first views before their images are
+  // decoded, so between the launch screen and JS's first picture there are frames
+  // with no Cometto at all. The same storyboard view therefore lies BEHIND the
+  // React content: same file, same constraints, so it stands where the launch
+  // screen's did to the pixel. JS keeps its tree transparent until its own picture
+  // is up (src/boot/launch, at most half a second), then paints over this one.
+  // It is taken away once React content has been up for a while: nothing may ever
+  // see it through a gap in the app.
+  //
   // `super` first: Expo hands this call on to its subscribers.
   override func customize(_ rootView: UIView) {
     super.customize(rootView)
     rootView.backgroundColor = UIColor(named: "LaunchBackground") ?? rootView.backgroundColor
+    layLaunchScene(behind: rootView)
+  }
+
+  private func layLaunchScene(behind rootView: UIView) {
+    guard let scene = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else {
+      return
+    }
+    scene.frame = rootView.bounds
+    scene.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    scene.isUserInteractionEnabled = false
+    scene.accessibilityElementsHidden = true
+    rootView.insertSubview(scene, at: 0)
+    var token: NSObjectProtocol?
+    token = NotificationCenter.default.addObserver(
+      forName: Notification.Name("RCTContentDidAppearNotification"), object: nil, queue: .main
+    ) { [weak scene] _ in
+      token.map(NotificationCenter.default.removeObserver)
+      token = nil
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { scene?.removeFromSuperview() }
+    }
   }
 
   override func sourceURL(for bridge: RCTBridge) -> URL? {
