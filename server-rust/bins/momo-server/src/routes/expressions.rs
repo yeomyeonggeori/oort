@@ -261,7 +261,8 @@ async fn replace_candidate(
             if let Some(message_id) = replaced.request_message_id {
                 momo_db::sqlx::query(
                     "UPDATE message SET props = jsonb_set(COALESCE(props, '{}'::jsonb), '{action,expression}', $3, true) \
-                      WHERE workspace_id = $1 AND id = $2 AND props #> '{action}' IS NOT NULL",
+                      WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+                        AND props #> '{action}' IS NOT NULL",
                 )
                 .bind(actor.workspace)
                 .bind(message_id)
@@ -352,7 +353,7 @@ pub async fn report(
                 let found =
                     entangled_with_expression_in_tx(conn, actor.workspace, expression).await?;
                 let people: Vec<Uuid> = found.people.into_iter().collect();
-                expressions::report_in_tx(
+                let reported = expressions::report_in_tx(
                     conn,
                     actor,
                     expression,
@@ -361,7 +362,15 @@ pub async fn report(
                     found.unknown,
                     agent_keys,
                 )
-                .await
+                .await?;
+                crate::moderation_notice::report_filed_in_tx(
+                    conn,
+                    actor.workspace,
+                    actor.member,
+                    &reported.viewers,
+                )
+                .await?;
+                Ok(reported.answer)
             })
         })
         .await

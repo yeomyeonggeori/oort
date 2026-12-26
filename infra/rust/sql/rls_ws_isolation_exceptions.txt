@@ -42,7 +42,7 @@ public.member_main_agent member_main_agent_owner d5f5ca71658a22e5338179b1fbb2f1f
 public.message dm_agent_read_boundary,dm_leave_history_floor,message_mem_no_write,ws_isolation bd43b1d229df1fcfa44f6c726bc5142b # ws_isolation plus restrictive DM agent boundary, DM leave floor, and mem_definer write guard
 public.message_reminder reminder_owner 0070813513b3b2c7e37f32886df4704f # workspace plus owner-member reminder policy (migration 082)
 public.moderation_action moderation_action_functions,moderation_action_viewer 2fe8c2584864fbb390913b72572393d4 # read by the viewers of its case only, written by the function role (ADR-0241, #8175)
-public.moderation_case moderation_case_due,moderation_case_functions,moderation_case_viewer a7de0d1390845096192bed1fee46a872 # active owners and administrators who are not involved, plus the two function roles (ADR-0241 D2, #8175)
+public.moderation_case moderation_case_due,moderation_case_functions,moderation_case_viewer 0de4144959eee3c04a2c1f66b03fb42a # active owners and administrators who are not involved, plus the two function roles (ADR-0241 D2, #8175)
 public.moderation_report moderation_report_functions,moderation_report_viewer 0b2e628f8f78627833a159bf8a32272d # read by the viewers of its case only, written by the function role (ADR-0241, #8175)
 public.moderation_reporter moderation_reporter_functions,moderation_reporter_reader 043f6f2ea3fd46672f422d01d8d2ba12 # own rows, or the viewers of a case that may show names (ADR-0241 D4, #8175)
 public.scheduled_message scheduled_message_author,scheduled_message_sched_definer 8d1254c5ac00afacd5dfae94a9c28a7c # author-scoped workspace policy plus momo_sched_definer read policy (ADR-0208)
