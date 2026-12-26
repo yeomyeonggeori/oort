@@ -25,7 +25,7 @@ vi.mock("./localTerminalRuntime", async (importOriginal) => {
     FitAddon: class {
       activate() {}
       dispose() {}
-      fit() {}
+      proposeDimensions() {}
     },
   };
 });

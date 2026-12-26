@@ -1419,7 +1419,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。アプリはフォントをダウンロードせず、このデバイスにない場合はシステムフォントで表示されます。"
+      "value": "このデバイスにインストールされているフォントを選ぶと、アプリがそのフォントで表示されます。このデバイスにない場合はシステムフォントで表示されます。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4176,7 +4176,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "コードブロック、コマンド、数値列に使います。初期設定はシステムの等幅フォントです。"
+      "value": "コードブロック、コマンド、数値列、ターミナルに使います。初期設定はシステムの等幅フォントで、ターミナルはD2Codingです。"
     }
   ],
   "settings.fontRows.codeLabel": [

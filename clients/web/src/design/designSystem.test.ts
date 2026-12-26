@@ -254,7 +254,6 @@ const FONT_SIZE_ALLOW: Array<{ decl: RegExp; why: string }> = [
   { decl: /^font-size:\s*calc\(var\(--spacing-avatar-hero\)/, why: "히어로 아바타 이니셜은 아바타 크기의 비율" },
   { decl: /^font-size:\s*calc\(var\(--text-title\) \* 20 \/ 17\);/, why: "줄 도구 막대의 빠른 반응 이모지 20px(#4324): 역할을 늘리지 않고 --text-title의 20/17배" },
   { decl: /^font-size:\s*calc\(var\(--text-body\) \* 2\);/, why: "큰 이모지(R-9, #6768): 이모지만 보낸 글 줄, 역할을 늘리지 않고 --text-body의 두 배(기본 30px)" },
-  { decl: /^font-size:\s*calc\(var\(--text-code\) \* 12\.5 \/ 13\);/, why: "로컬 터미널의 글 12.5px(#8091 확정 시안): 역할을 늘리지 않고 --text-code의 12.5/13배" },
   { decl: /^font-size:\s*clamp\(/, why: "로그인 전 화면의 유동 제목(#8155)과 S0 워드마크(--font-onboarding-wordmark)" },
   { decl: /^font-size:\s*var\(--field-text-floor\);/, why: "입력 칸 16px 바닥(플랫폼 문턱, 롤 아님)" },
   { decl: /^font-size:\s*var\(--session-text-/, why: "세션 목록 지역 별칭, 값은 --text-*에 묶인다(아래 별도 시험)" },

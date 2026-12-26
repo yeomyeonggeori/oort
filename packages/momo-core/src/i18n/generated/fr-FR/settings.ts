@@ -1443,7 +1443,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "Choisissez une police installée sur cet appareil pour l'utiliser dans l'application. L'application ne télécharge pas de polices et utilise la police système si la police choisie est absente de cet appareil."
+      "value": "Choisissez une police installée sur cet appareil pour l'utiliser dans l'application. L'application utilise la police système si la police choisie est absente de cet appareil."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4208,7 +4208,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "Utilisée pour les blocs de code, les commandes et les colonnes numériques. Par défaut, la police à chasse fixe du système est utilisée."
+      "value": "Utilisée pour les blocs de code, les commandes, les colonnes numériques et les terminaux. Par défaut, la police à chasse fixe du système est utilisée, et D2Coding dans les terminaux."
     }
   ],
   "settings.fontRows.codeLabel": [

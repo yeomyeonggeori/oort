@@ -2316,7 +2316,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
+      "value": "이 기기에 설치된 글꼴을 고르면 앱이 그 글꼴로 보여요. 이 기기에 없는 글꼴이면 시스템 서체로 보여요."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -6233,7 +6233,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "코드 블록, 명령어, 숫자 열에 써요. 기본은 시스템 고정폭 서체예요."
+      "value": "코드 블록, 명령어, 숫자 열과 터미널에 써요. 기본은 시스템 고정폭 서체이고, 터미널은 D2Coding이에요."
     }
   ],
   "settings.fontRows.codeLabel": [

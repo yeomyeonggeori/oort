@@ -1443,7 +1443,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "Elige una fuente instalada en este dispositivo para usarla en la app. La app no descarga fuentes y usa la fuente del sistema si la elegida no está disponible en este dispositivo."
+      "value": "Elige una fuente instalada en este dispositivo para usarla en la app. La app usa la fuente del sistema si la elegida no está disponible en este dispositivo."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4212,7 +4212,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "Se usa para bloques de código, comandos y columnas numéricas. Por defecto usa la fuente monoespaciada del sistema."
+      "value": "Se usa para bloques de código, comandos, columnas numéricas y terminales. Por defecto usa la fuente monoespaciada del sistema, y D2Coding en las terminales."
     }
   ],
   "settings.fontRows.codeLabel": [

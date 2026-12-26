@@ -1435,7 +1435,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "選擇此裝置已安裝的字型後，應用程式會以該字型顯示。應用程式不會下載字型，若此裝置沒有該字型，則會改用系統字型。"
+      "value": "選擇此裝置已安裝的字型後，應用程式會以該字型顯示。若此裝置沒有該字型，則會改用系統字型。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4204,7 +4204,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "用於程式碼區塊、指令與數字欄。預設為系統等寬字型。"
+      "value": "用於程式碼區塊、指令、數字欄與終端機。預設為系統等寬字型，終端機預設為 D2Coding。"
     }
   ],
   "settings.fontRows.codeLabel": [

@@ -278,6 +278,16 @@ Official marks shown as an agent's face when the server confirms which product t
 
 MIT License (Hermes Agent), Copyright (c) 2025 Nous Research. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+### Terminal font (#8091, ADR-0190 증보 2026-12-26)
+
+The terminals of the web client and the desktop app are drawn in font files bundled under `clients/web/src/features/workbench/local/fonts/`. No other surface uses them.
+
+| Component | Version | License | Bundled file(s) | Source · changes |
+|---|---|---|---|---|
+| D2Coding | 1.4.0 | OFL-1.1, Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding; Copyright (c) 2015, NAVER Corporation (https://www.navercorp.com), with Reserved Font Name D2Coding-Bold | `D2Coding-Regular.woff2` (sha256 `e856e578eae86551ae9a61b66f4f27b6c102086525598e21b6091ca42eba5419`), `D2Coding-Bold.woff2` (sha256 `04ea99aba419eb50a87c93417cacb732393b621c860165c1c68424f944542cc9`) | https://github.com/naver/d2-coding-font release `VER1.4.0`, `D2Coding-Ver1.4.0-20261003.zip` (sha256 `17e2da5e2879006eb725b87943f7988736ef8b6c9f8b84bc8e3bdbcb8dd46744`). Every table is byte-identical to the release; the files are only compressed to WOFF2 (`clients/web/scripts/terminal-font/woff2.mjs`), so the reserved name stays. Removing or changing a glyph would require renaming the font (OFL section 3) |
+
+The license text ships beside the fonts: `OFL.txt` in the source tree, `assets/D2Coding-OFL.txt` in the web build and in the desktop app. `npm run gate:boot-bundle` fails when a build leaves it out. `TermBox.woff2` in the same folder is this project's own work (box drawing, block elements and four prompt separators, drawn by `clients/web/scripts/terminal-font/term_box.py`; the fontTools library that writes the file is a build-time tool and is not shipped). Icon fonts for shell prompts are not bundled: the terminal uses one only when it is installed on the device.
+
 ## Historical (frozen snapshots)
 
 The sections below are **not regenerated**. They record what earlier trees

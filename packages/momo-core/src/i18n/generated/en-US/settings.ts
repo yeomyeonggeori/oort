@@ -2426,7 +2426,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "Choose a font installed on this device to display the app in that font. The app does not download fonts, and falls back to the system font if a chosen font is unavailable on this device."
+      "value": "Choose a font installed on this device to display the app in that font. The app falls back to the system font if the font isn't available on this device."
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -6459,7 +6459,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "Used for code blocks, commands, and numeric columns. Defaults to the system monospace font."
+      "value": "Used for code blocks, commands, numeric columns, and terminals. Defaults to the system monospace font, or D2Coding in terminals."
     }
   ],
   "settings.fontRows.codeLabel": [

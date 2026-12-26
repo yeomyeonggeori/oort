@@ -1435,7 +1435,7 @@ export const catalog: MessageCatalog = {
   "settings.appearanceD.fontSectionDescription": [
     {
       "type": 0,
-      "value": "选择此设备上已安装的字体后，应用将以该字体显示。应用不会下载字体，若此设备上没有该字体，则会回退为系统字体。"
+      "value": "选择此设备上已安装的字体后，应用将以该字体显示。若此设备上没有该字体，则会回退为系统字体。"
     }
   ],
   "settings.appearanceD.fontSizeDefault": [
@@ -4204,7 +4204,7 @@ export const catalog: MessageCatalog = {
   "settings.fontRows.codeDescription": [
     {
       "type": 0,
-      "value": "用于代码块、命令和数字列。默认为系统等宽字体。"
+      "value": "用于代码块、命令、数字列和终端。默认为系统等宽字体，终端默认为 D2Coding。"
     }
   ],
   "settings.fontRows.codeLabel": [
