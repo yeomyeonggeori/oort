@@ -22,8 +22,6 @@
 //! `AgentGatewayRoutes.lockGatewayRun` (:1186-1233) and the completion
 //! transitions (:970-996).
 
-use std::collections::HashSet;
-
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
 use serde_json::Value;
@@ -1264,58 +1262,15 @@ pub struct EligibleAgent {
     pub enabled_tools: Vec<String>,
 }
 
-/// Where a member is a guest: of the workspace, which is every room of it, or of single rooms.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct GuestOf {
-    pub workspace: bool,
-    pub channels: HashSet<Uuid>,
-}
-
-impl GuestOf {
-    pub fn channel(&self, channel_id: Uuid) -> bool {
-        self.workspace || self.channels.contains(&channel_id)
-    }
-}
-
-/// [`GuestOf`] for one member, as far as `channels` go.
-pub async fn guest_of_in_tx(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    member_id: Uuid,
-    channels: &[Uuid],
-) -> Result<GuestOf, DbError> {
-    let row = sqlx::query(
-        "SELECT EXISTS (SELECT 1 FROM workspace_membership wm \
-                         WHERE wm.workspace_id = $1 AND wm.member_id = $2 \
-                           AND wm.role = 'guest') AS workspace, \
-                ARRAY (SELECT ms.channel_id FROM membership ms \
-                        WHERE ms.workspace_id = $1 AND ms.member_id = $2 \
-                          AND ms.channel_id = ANY($3) AND ms.left_at IS NULL \
-                          AND ms.role = 'guest') AS channels",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .bind(channels)
-    .fetch_one(&mut *conn)
-    .await?;
-    let channels: Vec<Uuid> = row.try_get("channels")?;
-    Ok(GuestOf {
-        workspace: row.try_get("workspace")?,
-        channels: channels.into_iter().collect(),
-    })
-}
-
-/// Is this member a guest of the workspace or of this channel? Guests may not
-/// spend a hosted agent's vendor quota (#3531 review L5).
+/// [`momo_db::guest::is_guest_in_tx`], for the callers that name the room as well. The room does not
+/// change the answer.
 pub async fn is_guest_in_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    channel_id: Uuid,
+    _channel_id: Uuid,
     member_id: Uuid,
 ) -> Result<bool, DbError> {
-    Ok(guest_of_in_tx(conn, workspace_id, member_id, &[channel_id])
-        .await?
-        .channel(channel_id))
+    momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await
 }
 
 /// Load the agent's run-eligibility facts, or `None` when it may not take a run

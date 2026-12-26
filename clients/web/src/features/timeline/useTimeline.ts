@@ -18,6 +18,7 @@ import {
   uuidEq,
   type Message,
   type MessageAttachment,
+  type MessageQuery,
   type SendMessageOptions,
   type ThreadReadState,
 } from "@momo/core/lib/api";
@@ -53,6 +54,7 @@ import { observeServerClock, serverClockOffsetNowMs } from "@momo/core/features/
 import { reprojectHeldRows } from "@momo/core/features/timeline/model";
 import {
   createReconnectResync,
+  readHeldRows,
   readOpenConversation,
   resyncHistoryQuery,
   resyncPinMap,
@@ -1016,25 +1018,35 @@ export function useTimeline(
       isBelowHistoryFloor(seq, historyFloorOfRef.current?.(channelId) ?? null);
     // 재연결 뒤 다시 읽기(#5885, ADR-0177 증보 D17 「보관하지 않아요」 · D22 한계 5). 개인 채널로 돌려진 프레임은 복구로 다시 오지 않으므로,
     // 다시 붙으면(복구 여부와 무관하게) 화면에 든 구간의 이력 · 반응 · 고정을 한 번 읽어 **든 줄만** 맞춘다. 같으면 같은 객체라 그리기 0,
-    // 실패는 조용히(코어 `readOpenConversation`). 언제 · 몇 번은 코어 `createReconnectResync` 가 정한다.
-    const resync = createReconnectResync(async () => {
-      const read = await readOpenConversation({
-        query: resyncHistoryQuery(newestSeqRef.current, visibleRangeRef.current),
-        fetchMessages: (query) => fetchMessages(workspaceId, channelId, query),
-        fetchReactions: () => fetchReactionSnapshot(workspaceId, channelId),
-        fetchPins: () => fetchChannelPins(workspaceId, channelId),
-      });
-      if (cancelled) return;
-      const skip = resync.touched();
-      if (read.messages !== null) {
-        const rows = read.messages.filter((m) => !belowFloor(m.seq));
+    // 실패는 조용히(코어 `readOpenConversation`). 언제 · 몇 번은 코어 `createReconnectResync` 가 정한다. 복구되지 않았으면(`whole`) 든 줄을
+    // 모두 읽는다(#8175, 코어 `readHeldRows`).
+    const fetchPage = (query: MessageQuery) => fetchMessages(workspaceId, channelId, query);
+    const resync = createReconnectResync(async (whole) => {
+      const applyRows = (messages: Message[]): boolean => {
+        if (cancelled) return false;
+        const skip = resync.touched();
+        const rows = messages.filter((m) => !belowFloor(m.seq));
         setState((s) => reprojectHeldRows(s, rows, skip));
         for (const m of rows) {
           if (m.state !== "deleted" || skip.has(m.id.toLowerCase())) continue;
           const cleared = clearMessageUnfurls(unfurlsRef.current, m.id);
           if (cleared !== unfurlsRef.current) applyUnfurls(cleared);
         }
-      }
+        return true;
+      };
+      const held = whole ? stateRef.current.messages.map((m) => m.seq) : [];
+      const [readAll, read] = await Promise.all([
+        readHeldRows(held, fetchPage, applyRows),
+        readOpenConversation({
+          query: whole ? null : resyncHistoryQuery(newestSeqRef.current, visibleRangeRef.current),
+          fetchMessages: fetchPage,
+          fetchReactions: () => fetchReactionSnapshot(workspaceId, channelId),
+          fetchPins: () => fetchChannelPins(workspaceId, channelId),
+        }),
+      ]);
+      if (cancelled) return false;
+      if (read.messages !== null) applyRows(read.messages);
+      const skip = resync.touched();
       if (read.reactions !== null) {
         const next = resyncReactionMap(reactionsRef.current, read.reactions, skip);
         if (next !== reactionsRef.current) {
@@ -1046,6 +1058,7 @@ export function useTimeline(
         const next = resyncPinMap(pinsRef.current, read.pins, skip);
         if (next !== pinsRef.current) applyPins(next);
       }
+      return readAll;
     });
     resyncRef.current = resync;
     // 이 구독에서 첫 `subscribed` 를 지났는가(또는 이미 살아 있는 구독에 붙었는가). 그 뒤의 `subscribed` 는 모두 재연결이다. 첫 구독은 위
@@ -1058,7 +1071,7 @@ export function useTimeline(
         const recovered = ctx.recovered === true;
         const isFirst = firstSubscribeRef.current;
         firstSubscribeRef.current = false;
-        if (resyncArmed) resync.reconnected();
+        if (resyncArmed) resync.reconnected(recovered);
         resyncArmed = true;
         setResume((r) => ({
           ...r,

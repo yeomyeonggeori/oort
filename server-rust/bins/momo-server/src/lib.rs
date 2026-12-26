@@ -49,6 +49,7 @@ pub mod inbox_wait;
 mod livekit;
 // ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
 pub mod log_format;
+pub mod message_delete_backfill;
 pub mod moderation_notice;
 pub mod moderation_purge;
 /// ADR-0113 D6 manifest admission (port of the retired Swift validator, #3859).

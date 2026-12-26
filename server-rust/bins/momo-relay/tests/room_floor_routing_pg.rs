@@ -135,6 +135,11 @@ async fn start_mock() -> (Mock, String) {
     let app = Router::new()
         .route("/api/publish", post(publish))
         .route("/api/broadcast", post(broadcast))
+        // A takedown empties the room first (`takedown_history_pg`); not this suite's subject.
+        .route(
+            "/api/history_remove",
+            post(|| async { Json(json!({"result": {}})) }),
+        )
         .with_state(mock.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -1103,25 +1108,30 @@ async fn an_unreadable_target_sends_nothing_and_loses_nothing() {
 
     let (blind, _fault_role) = relay_that_cannot_read(&su, "message", &api).await;
     let stats = drain(&blind).await;
-    // The leave's own frame, the reply's `message.new` and the root's `thread.updated`.
+    // The leave's own frame goes out. The reply's `message.new` waits, because nobody can tell whether the
+    // reply is still there (#8175), and so does the root's `thread.updated`.
     assert_eq!(stats.claimed, 3, "{stats:?}");
-    assert_eq!((stats.published, stats.requeued), (2, 1), "{stats:?}");
-    assert!(
-        everywhere(&mock, "thread.updated").is_empty(),
-        "the unjudged frame is sent nowhere"
-    );
-    assert_eq!(types(&mock.on(&dm.room())), counted(&[("message.new", 1)]));
+    assert_eq!((stats.published, stats.requeued), (1, 2), "{stats:?}");
+    for kind in ["message.new", "thread.updated"] {
+        assert!(
+            everywhere(&mock, kind).is_empty(),
+            "the unjudged frame is sent nowhere: {kind}"
+        );
+    }
     let rows = rows_of(&su, dm.ws).await;
-    let waiting: Vec<_> = rows.iter().filter(|r| r.0 == "pending").collect();
-    assert_eq!(waiting.len(), 1, "{rows:?}");
-    assert!(waiting[0]
-        .2
-        .as_deref()
-        .is_some_and(|e| e.starts_with("room audience")));
+    let waiting: Vec<_> = rows
+        .iter()
+        .filter(|r| r.0 == "pending")
+        .map(|r| r.2.as_deref().unwrap_or_default())
+        .collect();
+    assert_eq!(waiting.len(), 2, "{rows:?}");
+    assert!(waiting[0].starts_with("takedown check"), "{rows:?}");
+    assert!(waiting[1].starts_with("room audience"), "{rows:?}");
 
     due_now(&su, dm.ws).await;
     let stats = drain(&relay).await;
-    assert_eq!((stats.published, stats.failed), (1, 0), "{stats:?}");
+    assert_eq!((stats.published, stats.failed), (2, 0), "{stats:?}");
+    assert_eq!(types(&mock.on(&dm.room())), counted(&[("message.new", 1)]));
     let sent = everywhere(&mock, "thread.updated");
     assert_eq!(sent.len(), 1, "once, after the read answers: {sent:?}");
     assert_eq!(sent[0].channel, personal_channel(dm.stayer));

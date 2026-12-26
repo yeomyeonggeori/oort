@@ -19,6 +19,9 @@ import { normalizeReactionSnapshot, type ReactionMap } from "./reactions";
 // 웹(`clients/web/src/features/timeline/useTimeline.ts`)과 폰(`clients/mobile/src/features/conversation/useTimeline.ts`)이 이 파일의
 // 판정을 같이 쓴다: 언제 읽나(`createReconnectResync`) · 무엇을 읽나(`resyncHistoryQuery`, `readOpenConversation`) · 어떻게 맞추나
 // (`reprojectHeldRows` — model.ts, `resyncReactionMap`, `resyncPinMap`).
+//
+// 복구되지 않은 재연결은 화면에 든 구간이 아니라 **든 줄을 모두** 읽는다(`readHeldRows`, #8175, ADR-0241 10절). 글이 지워지면 실시간 서버는
+// 그 방의 이력을 비우므로 그 사이의 지움과 고침은 프레임이 아니라 이 읽기로 맞고, 화면 밖의 든 줄도 위로 올리면 보이는 줄이다.
 // =============================================================================
 
 /**
@@ -38,8 +41,11 @@ export interface VisibleSeqRange {
 }
 
 export interface ReconnectResync {
-  /** 이 대화의 구독이 다시 붙었다(첫 구독이 아닐 때만 부른다 — 첫 구독은 대화를 여는 길이 이미 읽는다). */
-  reconnected(): void;
+  /**
+   * 이 대화의 구독이 다시 붙었다(첫 구독이 아닐 때만 부른다 — 첫 구독은 대화를 여는 길이 이미 읽는다). `recovered` 는 실시간 서버가 끊긴
+   * 사이의 프레임을 모두 다시 보냈는가. 아니면 그 사이의 수정과 지움이 든 줄 어디에 있는지 모르므로 다음 읽기가 든 줄을 모두 읽는다.
+   */
+  reconnected(recovered: boolean): void;
   /** 실시간 프레임 · 내 낙관 적용이 이 글을 바꿨다. 읽는 동안 바뀐 글은 읽은 답(더 옛것)으로 덮지 않는다. */
   touch(messageId: string): void;
   /** 지금 읽는 동안 바뀐 글의 id(소문자). */
@@ -51,15 +57,19 @@ export interface ReconnectResync {
  * 다시 읽기의 차례. 한 번에 하나만 읽고(진행 중이면 겹치지 않는다), 붙음이 짧게 겹치면 한 번으로 합친다. 읽는 **중에** 다시 붙으면 끝난 뒤
  * 한 번 더 읽는다 — 그 두 번째 끊김 사이의 변경은 앞 읽기의 답보다 뒤일 수 있고, 망이 흔들려 앞 읽기가 실패했으면 그것이 유일한 기회다.
  * `run` 의 실패는 여기서 조용히 끝난다(다음 재연결이나 대화를 다시 열 때 맞춰진다 — 연결 띠의 문장은 그대로다).
+ *
+ * `run(whole)` 의 `whole` 은 든 줄을 모두 읽으라는 말이고, 답은 읽으라는 글을 다 읽었는가다. 다 읽지 못한 `whole` 은 빚으로 남아, 다음에
+ * 복구된 채로 붙어도 모두 읽는다.
  */
 export function createReconnectResync(
-  run: () => Promise<unknown>,
+  run: (whole: boolean) => Promise<boolean>,
   settleMs: number = RESYNC_SETTLE_MS
 ): ReconnectResync {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inFlight = false;
   let again = false;
   let disposed = false;
+  let owesWhole = false;
   let touched = new Set<string>();
 
   const start = () => {
@@ -68,17 +78,19 @@ export function createReconnectResync(
     inFlight = true;
     again = false;
     touched = new Set();
-    let flight: Promise<unknown>;
+    const whole = owesWhole;
+    owesWhole = false;
+    let flight: Promise<boolean>;
     try {
-      flight = run();
+      flight = run(whole);
     } catch (error) {
       flight = Promise.reject(error);
     }
     flight
-      .catch(() => {
-        /* 조용히 넘어간다 — 위 설명 */
-      })
-      .finally(() => {
+      // 실패는 조용히 넘어간다 — 위 설명
+      .catch(() => false)
+      .then((done) => {
+        if (whole && !done) owesWhole = true;
         inFlight = false;
         if (again && !disposed) schedule();
       });
@@ -89,8 +101,9 @@ export function createReconnectResync(
   };
 
   return {
-    reconnected() {
+    reconnected(recovered) {
       if (disposed) return;
+      if (!recovered) owesWhole = true;
       if (inFlight) {
         again = true;
         return;
@@ -127,6 +140,35 @@ export function resyncHistoryQuery(
   }
   const span = visible.lastSeq - visible.firstSeq + 1;
   return { before: visible.lastSeq + 1, limit: Math.min(Math.max(span, 1), RESYNC_WINDOW_MAX) };
+}
+
+/**
+ * 든 줄을 모두 다시 읽는다(실시간 서버가 끊긴 사이를 이어 주지 못했을 때). 새것부터 `RESYNC_WINDOW_MAX` 개씩 읽고, 읽은 쪽이 덮은 줄 다음의
+ * 든 줄로 건너뛴다 — 스레드를 열어 든 답글처럼 멀리 떨어진 줄이 있어도 그 사이를 읽지 않는다. 쪽마다 `onPage` 로 넘기고, `false` 를 받으면
+ * (대화를 떠났다) 멈춘다. 답은 끝까지 읽었는가다.
+ */
+export async function readHeldRows(
+  heldSeqs: readonly number[],
+  fetchMessages: (query: MessageQuery) => Promise<{ messages: Message[] }>,
+  onPage: (messages: Message[]) => boolean
+): Promise<boolean> {
+  let left = [...heldSeqs].sort((a, b) => b - a);
+  while (left.length > 0) {
+    const newest = left[0];
+    const limit = Math.min(newest - left[left.length - 1] + 1, RESYNC_WINDOW_MAX);
+    let page: Message[];
+    try {
+      page = (await fetchMessages({ before: newest + 1, limit })).messages;
+    } catch {
+      return false;
+    }
+    if (!onPage(page)) return false;
+    // 덜 찬 쪽이면 그 아래에는 글이 없다.
+    if (page.length < limit) return true;
+    const oldest = page.reduce((seq, message) => Math.min(seq, message.seq), newest);
+    left = left.filter((seq) => seq < oldest);
+  }
+  return true;
 }
 
 export interface OpenConversationRead {
