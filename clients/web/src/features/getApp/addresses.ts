@@ -4,7 +4,7 @@ import { AI_HUB_DESKTOP_APP } from "@momo/core/features/ai/aiHubModel";
 // 초대 페이지가 말하는 주소와 같은지는 코어의 `desktopAppHome.test.ts`가 본다.
 
 /** 칩을 사람이 고르는 내려받기 페이지. */
-export const MAC_APP_PAGE = AI_HUB_DESKTOP_APP.downloadUrl;
+export const MAC_APP_PAGE: string = AI_HUB_DESKTOP_APP.downloadUrl;
 
 const LATEST = "https://github.com/yeomyeonggeori/momo-alpha/releases/latest/download/";
 /** 늘 가장 새 맥 판. 열쇠는 크로미엄이 말하는 칩 이름이다. */
