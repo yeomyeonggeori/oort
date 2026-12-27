@@ -31,7 +31,7 @@
 //! | `ade1_4_a_pre_authorised_tool_dispatches_without_a_card` | drop `work_auto_approve` from the create path, or stop joining `work_tool_profile` so a disabled tool stays auto-approved |
 //! | `ade1_5_the_spawn_tool_closes_the_loop_from_model_to_session` | remove `work.session.spawn` from `CATALOG`, run it without approval, or have the executor ignore `approved_host_id` |
 //! | `ade1_7_no_work_is_asked_for_where_nothing_new_is_said` (ADR-0241 D6, #8175) | take `dm_unavailable_before_a_line_in_tx` out of the create path, or ask it after a pre-authorised spawn was dispatched |
-//! | `ade1_8_a_tool_says_nothing_where_nothing_new_is_said` (ADR-0241 D6, #8175) | put a sender that refuses back into `tool_exec` (its error undoes the turn), or start the session before the door is asked |
+//! | `ade1_8_no_tool_runs_where_nothing_new_is_said` (ADR-0241 D6, #8175) | run a tool before the conversation is asked (`look_before` in `tool_exec`), or answer with another sentence than the one |
 //! | `ade1_6_a_tool_result_stands_beside_its_call_and_survives_a_replay` (#1133, **red proof 1+2**) | revert `write_result` to `call_message_id` (the result folds into the card), or give it a non-deterministic key (a replay posts a second result) |
 
 mod common;
@@ -1368,11 +1368,11 @@ async fn ade1_7_no_work_is_asked_for_where_nothing_new_is_said() {
     assert_eq!(body["workControl"]["status"], json!("dispatched"));
 }
 
-/// ADR-0241 D6 (#8175): the conversation was open when the turn began and is not when its tool runs. What ran, ran; nothing is
-/// said of it there, no card is put up and no session is started.
+/// ADR-0241 D6 (#8175): the conversation was open when the turn began and is not when its tool would run. None does: no card
+/// is put up, no session is started or ended, and no line says anything.
 #[tokio::test]
 #[ignore = "requires an isolated pgvector/pg18 DATABASE_URL"]
-async fn ade1_8_a_tool_says_nothing_where_nothing_new_is_said() {
+async fn ade1_8_no_tool_runs_where_nothing_new_is_said() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app_pool = role_pool("momo_app", &momo_app_password()).await;
@@ -1457,14 +1457,12 @@ async fn ade1_8_a_tool_says_nothing_where_nothing_new_is_said() {
             if shut {
                 assert_eq!((said, sessions), (0, 0), "{name}: {result:?}");
                 assert!(result.is_error, "{name}: {result:?}");
-                if *lines > 1 {
-                    // It had something to put up. The model hears the one sentence, and not what the database says.
-                    assert_eq!(
-                        result.output,
-                        momo_messaging::DM_UNAVAILABLE_MESSAGE,
-                        "{name}"
-                    );
-                }
+                // The one sentence, and not what the tool or the database would have said.
+                assert_eq!(
+                    result.output,
+                    momo_messaging::DM_UNAVAILABLE_MESSAGE,
+                    "{name}"
+                );
             } else {
                 assert_eq!((said, sessions), (*lines, starts), "{name}: {result:?}");
             }

@@ -2296,7 +2296,9 @@ impl AgentWorker {
                 }
             }
             match self.execute_approved_tool(&job, &payload, run_id).await {
-                Ok(note) => resumed_tool_note = Some(note),
+                Ok(Some(note)) => resumed_tool_note = Some(note),
+                // Asked when the job was taken too; somebody may have become unavailable since (#8175).
+                Ok(None) => return Box::pin(self.settle_dm_unavailable(&job, &payload)).await,
                 Err(JobTxError::NotMine) => return self.job_was_lost(&job, run_id),
                 Err(JobTxError::Db(error)) => {
                     return self
@@ -4138,7 +4140,8 @@ impl AgentWorker {
                 )
                 .await
                 {
-                    Ok(result) => {
+                    Ok(None) => self.settle_dm_unavailable(job, payload).await,
+                    Ok(Some(result)) => {
                         self.finish_tool_turn(
                             job,
                             payload,
@@ -4709,15 +4712,17 @@ impl AgentWorker {
     }
 
     /// Run the tool a human approved, and return its output for the model. At a later attempt of the same job it has
-    /// run already, and what it returned then is the output (ADR-0245 CQ6-1).
+    /// run already, and what it returned then is the output (ADR-0245 CQ6-1). `None`: nothing new can be said in the
+    /// conversation (ADR-0241 D6, #8175), and the tool does not run.
     async fn execute_approved_tool(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-    ) -> Result<String, JobTxError> {
+    ) -> Result<Option<String>, JobTxError> {
         let Some(approved) = payload.approved_tool_call.as_ref() else {
-            return Ok("Tool result: the approved call was missing from the job.".to_string());
+            let missing = "Tool result: the approved call was missing from the job.";
+            return Ok(Some(missing.to_string()));
         };
         let context = ToolContext {
             workspace_id: job.workspace_id,
@@ -4750,7 +4755,7 @@ impl AgentWorker {
                     .unwrap_or("unknown"),
                 "refusing approval resume for private tool"
             );
-            return Ok(PRIVATE_TOOL_TURN_FALLBACK_REPLY.to_string());
+            return Ok(Some(PRIVATE_TOOL_TURN_FALLBACK_REPLY.to_string()));
         }
         let result = tool_exec::execute_with_output_cap(
             &self.pool,
@@ -4760,6 +4765,9 @@ impl AgentWorker {
             Some(CallOf::Approved(job.clone())),
         )
         .await?;
+        let Some(result) = result else {
+            return Ok(None);
+        };
         tracing::info!(
             outbox_id = job.id,
             run_id = %run_id,
@@ -4767,7 +4775,10 @@ impl AgentWorker {
             is_error = result.is_error,
             "approved tool executed"
         );
-        Ok(format!("Tool result ({}): {}", call.name, result.output))
+        Ok(Some(format!(
+            "Tool result ({}): {}",
+            call.name, result.output
+        )))
     }
 
     /// Close a turn whose answer was a tool result rather than model text.
