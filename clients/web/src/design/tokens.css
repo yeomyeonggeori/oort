@@ -6114,7 +6114,8 @@
  * 컨테이너(`@container text-meta`)의 1em = var(--text-meta) = calc(var(--type-rem) * 0.75) 이므로 문턱이 글자 크기 설정
  * (작게 11.2px · 보통 12px · 크게 12.8px)과 브라우저 글자 확대(150% = 18px 등)를 함께 따른다.
  * - agent-now-handle (3em = 33.6 · 36 · 38.4px): ① 「@ + 앞 글자 + …」 바닥 유지.
- * - agent-now-more (width < 24.5em = 274.4 · 294 · 313.6px): ③ +N을 먼저 접어 단계 글 바닥 폭을 지킨다.
+ * - agent-now-more (width < 25.75em = 288.4 · 309 · 329.6px): ③ +N을 먼저 접어 단계 글 바닥 폭을 지킨다. 영문이 넓은
+ *   글꼴(리눅스 서체)까지 본 문턱이다(#8126: 24.5em에서는 폭 280 · 11.2px 영어의 단계 글이 29.7px로 바닥 33.6px 밑이었다).
  * - agent-now-handle-collapse (width < 23.25em = 260.4 · 279 · 297.6px): ④ 단계 글이 접히기 전에 핸들과 그 뒤 가운뎃점을
  *   통째로 접는다(첫 층에 이름이 있어 누구인지 알 수 있고, 360 보통·크게 · 390 크게 · 1280 150%에서도 단계 글과 표지가 선다).
  * - agent-now-stage-collapse (width < 19.25em = 215.6 · 231 · 246.4px): ⑤ 핸들을 접고도 단계 글이 바닥(3em) 아래로
@@ -6127,7 +6128,7 @@
   min-width: 3em;
 }
 @utility agent-now-more {
-  @container (width < 24.5em) {
+  @container (width < 25.75em) {
     display: none;
   }
 }
@@ -6136,15 +6137,14 @@
     display: none;
   }
 }
+/* 세부 글이 접힌 폭에서는 줄일 것이 핸들뿐이라 바닥을 두지 않는다. 3em을 두면 글이 넓을 때 경과 시간이 줄 밖으로 밀린다(#8126). */
 @utility agent-now-handle-keep-stage {
-  min-width: 3em;
   @container (width >= 28.25em) {
     min-width: 8em;
     max-width: 20%;
   }
 }
 @utility agent-now-handle-keep-request {
-  min-width: 3em;
   @container (width >= 26em) {
     min-width: 8em;
     max-width: 20%;

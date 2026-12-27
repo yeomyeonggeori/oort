@@ -20,6 +20,7 @@ import type { RealtimeHandle } from "@/lib/realtime";
  * - `replies` — 200줄 중 101~196 이 스레드 답글(본류에 안 섬). 첫 쪽은 본류 4줄, 첫 옛 쪽은 본류 0줄, 그다음 쪽부터 본류 줄.
  * - `turns` — `long` 과 같고 두 사람이 번갈아 말한다.
  * - `mixed` — `turns` 와 같고 절반이 긴 글이다(폰 폭에서 여러 줄). 새로 그린 옛 줄이 목록의 어림보다 많이 커서, 옛 쪽이 붙으면 보던 줄이 한 프레임 목록에서 빠진다.
+ * - `few` — 열여섯 줄뿐이다. 한 화면을 조금 넘어, 바닥에 앉은 뒤에도 첫 줄이 목록에 붙어 있다(#8126).
  * 시험은 `window.__timelineOlder` 로 대화를 바꾸고, 다음 옛 쪽 읽기를 망 오류로 끊고, 옛 쪽 읽기 기록을 읽는다.
  */
 
@@ -33,10 +34,11 @@ const CHANNELS = {
   replies: "00000000-0000-7000-8000-00000000c004",
   turns: "00000000-0000-7000-8000-00000000c005",
   mixed: "00000000-0000-7000-8000-00000000c006",
+  few: "00000000-0000-7000-8000-00000000c007",
 } as const;
 type ChannelName = keyof typeof CHANNELS;
-const TOTAL: Record<ChannelName, number> = { general: 0, long: 300, short: 120, replies: 200, turns: 300, mixed: 300 };
-const HEAD: Record<ChannelName, number> = { general: 0, long: 50, short: 4, replies: 50, turns: 50, mixed: 50 };
+const TOTAL: Record<ChannelName, number> = { general: 0, long: 300, short: 120, replies: 200, turns: 300, mixed: 300, few: 16 };
+const HEAD: Record<ChannelName, number> = { general: 0, long: 50, short: 4, replies: 50, turns: 50, mixed: 50, few: 50 };
 /** `replies` 대화에서 스레드 답글인 줄(본류 밖). */
 const isHiddenReply = (name: ChannelName, seq: number) => name === "replies" && seq >= 101 && seq <= 196;
 /** 한 문장만큼의 한글 자리(낱말 길이만 있다). 뜻이 있는 글을 적으면 화면의 직접 문구로 세어진다. */
@@ -84,7 +86,7 @@ function message(name: ChannelName, seq: number): Message {
     seq,
     hlcTs: seq,
     hlcCount: 0,
-    authorMemberId: (name === "turns" || name === "mixed") && seq % 2 === 0 ? ME : OTHER,
+    authorMemberId: (name === "turns" || name === "mixed" || name === "few") && seq % 2 === 0 ? ME : OTHER,
     type: "text",
     body: [name, seq].join(" ") + (name === "mixed" ? SENTENCE.repeat(LONG_TAIL[seq % LONG_TAIL.length]) : ""),
     state: "sent",

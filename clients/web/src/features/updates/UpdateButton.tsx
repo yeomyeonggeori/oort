@@ -119,6 +119,9 @@ function PillIcon({ state }: { state: UpdateState }) {
   return <ArrowDownToLine aria-hidden="true" data-pill-glyph={glyph} />;
 }
 
+/** 카드의 단추. 글이 카드보다 넓으면(큰 글자 · 긴 낱말) 카드 밖으로 나가지 않고 글이 접힌다(#8126). */
+const CARD_BUTTON = "h-auto min-h-control max-w-full whitespace-normal py-1";
+
 /**
  * 카드의 바뀐 점(#6083): 새로 생긴 것은 반짝임, 고친 것은 체크 한 칸과 한 줄 제목, 그 아래 「전체 보기」. 세 줄을 넘지 않고
  * 줄이 없으면 이 묶음 자체를 그리지 않는다(부르는 쪽).
@@ -400,18 +403,20 @@ export function UpdateButton({
 
         {state.kind === "available" && (
           <div className="flex justify-end">
-            <Button size="sm" onClick={() => void installUpdate()} data-testid="update-card-install">
+            <Button size="sm" className={CARD_BUTTON} onClick={() => void installUpdate()} data-testid="update-card-install">
               {formatMessage("settings.updates.downloadNow")}
             </Button>
           </div>
         )}
         {state.kind === "installed" && (
-          <div id={actionsId} className="flex justify-end gap-2">
-            <Button size="sm" variant="secondary" onClick={onLater} data-testid="update-card-later">
+          // 이 폭에는 두 단추가 겨우 한 줄이다. 왼쪽 여백을 12까지 나눠 쓰고, 그래도 모자라면 두 줄로 접는다(#8126).
+          <div id={actionsId} className="-ms-3 flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="secondary" className={CARD_BUTTON} onClick={onLater} data-testid="update-card-later">
               {formatMessage("settings.updates.later")}
             </Button>
             <Button
               size="sm"
+              className={CARD_BUTTON}
               onClick={() => void relaunchIntoUpdate()}
               // 무엇이 끊기는지(위 부제)를 단추와 함께 읽힌다.
               aria-describedby={cutLine ? cutId : undefined}
@@ -426,6 +431,7 @@ export function UpdateButton({
           <div className="flex justify-end">
             <Button
               size="sm"
+              className={CARD_BUTTON}
               onClick={() => void checkForUpdate()}
               data-testid="update-card-recheck"
             >

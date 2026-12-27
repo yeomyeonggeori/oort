@@ -14,8 +14,8 @@ import { openBox } from "./talkInsets";
  *
  * 판정은 크기 · 스크롤이 바뀔 때마다(ResizeObserver 는 그리기 전에 돈다) 다시 한다. 바닥이 목적지가 아닌 움직임(메시지로 이동 같은
  * 스크립트의 스크롤)이 먼저 오면 그때 바로 보인다. 휠 · 터치도 듣지만 가려진(`visibility: hidden`) 상자는 눌림 판정에서 빠져 그 동안
- * 오지 않는다 — 그 몫은 안전판이다. 어느 것도 오지 않아도 `REVEAL_FAILSAFE_MS` 뒤에는 보인다 —
- * 가려진 채 남는 일은 없다. 속성 값은 보인 까닭이다(`bottom` · `target` · `empty` · `jump` · `hand` · `timeout`) — 왜 그 프레임에 보였는지 DOM 에서 읽힌다.
+ * 오지 않는다 — 그 몫은 안전판이다. 어느 것도 오지 않아도 `REVEAL_FAILSAFE_MS` 뒤에는, 느린 기계에서도
+ * 늦어도 `REVEAL_LIMIT_MS` 에는 보인다 — 가려진 채 남는 일은 없다. 속성 값은 보인 까닭이다(`bottom` · `target` · `empty` · `jump` · `hand` · `timeout`) — 왜 그 프레임에 보였는지 DOM 에서 읽힌다.
  *
  * **목록이 도중에 멈추면 다시 보낸다** (#8183). 따라가기를 기다리기만 했더니 WebKit 이 바쁠 때 목록이 끝까지 못 갔다(실측: 긴 대화 진입 40번
  * 중 8번이 바닥 168~1,577px 위). 가상 목록은 바닥으로 한 번 옮긴 뒤, 줄의 실제 높이가 어림과 달라 바닥이 멀어지는 것을 **100ms 만** 지켜본다
@@ -32,6 +32,13 @@ export const PLACED_ATTRIBUTE = "data-placed";
 
 /** 자리를 끝내 못 잡아도 이만큼 뒤에는 그린다. 수리 전 자리 잡기는 첫 쪽이 붙고 20~110ms 였다. */
 export const REVEAL_FAILSAFE_MS = 600;
+
+/**
+ * 느린 기계에서는 그 600ms 가 프레임 두세 장이다(#8126 — 클라우드의 WebKit 에서 두 장에 844ms). 목록이 자리를 잡을 만큼의 프레임을 먼저 준다: 그 전에 보이면
+ * 옛 글이 보였다가 바닥으로 튄다. 그래도 `REVEAL_LIMIT_MS` 를 넘겨 가리지는 않는다.
+ */
+const FAILSAFE_FRAMES = 6;
+export const REVEAL_LIMIT_MS = 2_000;
 
 /**
  * 바닥에 「닿았다」로 치는 거리(px). 진입 뒤 바닥이 몇 px 모자란 채 서는 일(#5679 — `itemSize` 없이 4px)이 다시 생겨도 안전판까지
@@ -111,13 +118,19 @@ export function revealWhenPlaced(
   const check = () => {
     if (done) return;
     const why = placed();
-    if (why === to.kind) show(why);
-    else if (why !== null) reveal(why);
+    // 바닥에서 몇 px 모자라면 목록이 다음 프레임에 메운다(실측: WebKit 2px). 프레임이 온전히 지났는데도 그대로면 그 자리에서 보인다. `seated` 1은 아직 이 프레임이다:
+    // 크기 알림은 같은 프레임에서 뒤이어 온다.
+    if (why === to.kind) {
+      if (why !== "bottom" || gap() <= 1 || seated > 1) show(why);
+    } else if (why !== null) reveal(why);
   };
   const onHand = () => reveal("hand");
   // 관찰자가 붙자마자 콜백을 부르는 환경(시험의 가짜 ResizeObserver)에서도 아래 정리가 아직 없는 타이머를 건드리지 않게 먼저 둔다.
   let failsafe = 0;
   let frame = 0;
+  let frames = 0;
+  /** 안전판의 시간은 지났고, 프레임이 아직 모자라다. */
+  let expired = false;
   /** 갈 곳에 앉은 채 지나간 프레임 수. */
   let seated = 0;
   /** 갈 곳이 아닌 채 그대로인 프레임 수와, 그때 견준 자리. */
@@ -128,8 +141,10 @@ export function revealWhenPlaced(
   // 목록이 멈추면 크기도 구조도 바뀌지 않아 위 관찰자들이 오지 않는다. 프레임마다 본다. 앉자마자 놓지는 않는다: 가상 목록이 위에 새로 그린
   // 줄의 높이 차를 다음 프레임에 메우며 방금 앉은 자리를 되밀 수 있다(실측 12px).
   const watchFrame = () => {
+    frames += 1;
     check();
     if (done) return;
+    if (expired && frames >= FAILSAFE_FRAMES) show("timeout");
     if (placed() === to.kind) {
       stalled = 0;
       seated += 1;
@@ -173,10 +188,14 @@ export function revealWhenPlaced(
   scroller.addEventListener("keydown", onHand);
   scroller.addEventListener("pointerdown", onHand, { passive: true });
   // 보이기만 하고 그만두지 않는다: 갈 곳에 앉거나 손 · 이동이 올 때까지 이어 간다.
-  failsafe = window.setTimeout(() => {
+  const expire = () => {
     check();
-    if (!done) show("timeout");
-  }, failsafeMs);
+    if (done) return;
+    if (expired || frames >= FAILSAFE_FRAMES) return show("timeout");
+    expired = true;
+    failsafe = window.setTimeout(expire, REVEAL_LIMIT_MS - failsafeMs);
+  };
+  failsafe = window.setTimeout(expire, failsafeMs);
 
   function stop() {
     done = true;
