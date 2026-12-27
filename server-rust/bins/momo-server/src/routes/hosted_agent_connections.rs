@@ -1589,10 +1589,11 @@ pub async fn get_connection_teammate_calls(
     })))
 }
 
-/// The `readTier` the two teammate-call reads say for one seat (#7085): the floor the Agent Port
-/// reads enforce there ([`crate::routes::agent_port_tools::agent_port_floor_in_tx`] — the same
-/// judgment, the same access-layer switch), in tier words.
-async fn said_read_tier_in_tx(
+/// The `readTier` the two teammate-call reads and an approving seat (ADR-0162 증보 20) say for one
+/// seat (#7085): the floor the Agent Port reads enforce there
+/// ([`crate::routes::agent_port_tools::agent_port_floor_in_tx`] — the same judgment, the same
+/// access-layer switch), in tier words.
+pub(crate) async fn said_read_tier_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
