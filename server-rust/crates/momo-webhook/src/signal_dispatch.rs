@@ -642,7 +642,8 @@ pub struct SignalAddress {
     pub channel_id: Uuid,
 }
 
-const AGENT_IN_CHANNEL: &str = "\
+const AGENT_IN_CHANNEL: &str = concat!(
+    "\
 SELECT a.max_run_steps, \
        COALESCE( \
          a.member_id IS NOT NULL \
@@ -660,14 +661,9 @@ SELECT a.max_run_steps, \
                      JOIN token t ON t.workspace_id = hc.workspace_id \
                                  AND t.id = hc.active_token_id \
                     WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                      AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                      AND t.kind = 'agent_bearer' \
-                      AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
-                      AND t.revoked_at IS NULL \
-                      AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                      AND t.hosted_connection_id = hc.id \
-                      AND t.actor_member_id = hc.agent_member_id \
-                      AND t.audience = '/v1/mcp/agent-port' \
+                      AND ",
+    momo_wire::hosted_attached_sql!(),
+    " \
                       AND c.id = ANY(hc.approved_channel_ids))), \
          false) AS in_channel \
   FROM channel c \
@@ -680,7 +676,8 @@ SELECT a.max_run_steps, \
          SELECT 1 FROM channel_file_policy cfp \
           WHERE cfp.workspace_id = c.workspace_id \
             AND cfp.channel_id = c.id \
-            AND cfp.is_confidential)";
+            AND cfp.is_confidential)"
+);
 
 async fn lock(conn: &mut PgConnection, key: String) -> Result<(), DbError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")

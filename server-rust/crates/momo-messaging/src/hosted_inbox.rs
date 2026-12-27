@@ -217,7 +217,7 @@ pub async fn append_message_reference_in_tx(
         return Ok(Vec::new());
     }
 
-    let recipients: Vec<(Uuid, Uuid)> = sqlx::query_as(
+    let recipients: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
         "SELECT hc.id, hc.agent_member_id \
            FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
@@ -234,13 +234,9 @@ pub async fn append_message_reference_in_tx(
           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$3 AND hc.id=$4 \
             AND (a.invocation_scope <> 'owner_only' OR a.owner_human_id=$5) \
             AND (a.connector_owner_human_id IS NULL OR a.connector_owner_human_id=$5) \
-            AND hc.status='active' AND hc.proved_at IS NOT NULL \
-            AND t.kind='agent_bearer' \
-            AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-            AND t.revoked_at IS NULL \
-            AND (t.expires_at IS NULL OR t.expires_at > now()) \
-            AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id \
-            AND t.audience='/v1/mcp/agent-port' \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
             AND 'agent:inbox:read'=ANY(t.scopes) \
             AND 'agent:inbox:read'=ANY(hc.approved_scopes) \
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
@@ -251,7 +247,7 @@ pub async fn append_message_reference_in_tx(
                                AND tal.agent_member_id=hc.agent_member_id \
                                AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
-    )
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .bind(agent_member_id)
@@ -361,7 +357,7 @@ pub async fn hosted_inbox_recipients_in_tx(
     subscription_agents_enabled: bool,
     claude_subscription_agents_enabled: bool,
 ) -> Result<Vec<(Uuid, Uuid)>, DbError> {
-    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
         "SELECT hc.agent_member_id, hc.id \
            FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
@@ -381,13 +377,9 @@ pub async fn hosted_inbox_recipients_in_tx(
                      AND ($5 OR a.uses_owner_key \
                           OR COALESCE(a.subscription_harness,'claude_code') <> 'claude_code'))) \
             AND (a.connector_owner_human_id IS NULL OR a.connector_owner_human_id=$3) \
-            AND hc.status='active' AND hc.proved_at IS NOT NULL \
-            AND t.kind='agent_bearer' \
-            AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-            AND t.revoked_at IS NULL \
-            AND (t.expires_at IS NULL OR t.expires_at > now()) \
-            AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id \
-            AND t.audience='/v1/mcp/agent-port' \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
             AND 'agent:inbox:read'=ANY(t.scopes) \
             AND 'agent:inbox:read'=ANY(hc.approved_scopes) \
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
@@ -398,7 +390,7 @@ pub async fn hosted_inbox_recipients_in_tx(
                                AND tal.agent_member_id=hc.agent_member_id \
                                AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
-    )
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .bind(author_member_id)
@@ -551,7 +543,7 @@ async fn append_reference_in_tx(
     channel_id: Uuid,
     source: ReferenceSource,
 ) -> Result<Option<i64>, DbError> {
-    let authorized: Option<Uuid> = sqlx::query_scalar(
+    let authorized: Option<Uuid> = sqlx::query_scalar(concat!(
         "SELECT hc.id \
            FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
@@ -564,13 +556,9 @@ async fn append_reference_in_tx(
              ON cm.workspace_id=hc.workspace_id AND cm.member_id=hc.agent_member_id \
             AND cm.channel_id=$2 AND cm.left_at IS NULL \
           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$3 AND hc.id=$4 \
-            AND hc.status='active' AND hc.proved_at IS NOT NULL \
-            AND t.kind='agent_bearer' \
-            AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-            AND t.revoked_at IS NULL \
-            AND (t.expires_at IS NULL OR t.expires_at > now()) \
-            AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id \
-            AND t.audience='/v1/mcp/agent-port' \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
             AND 'agent:inbox:read'=ANY(t.scopes) \
             AND 'agent:inbox:read'=ANY(hc.approved_scopes) \
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
@@ -581,7 +569,7 @@ async fn append_reference_in_tx(
                                AND tal.agent_member_id=hc.agent_member_id \
                                AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
-    )
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .bind(agent_member_id)

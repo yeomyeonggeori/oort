@@ -15,9 +15,11 @@
 //! * [`the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off`] runs
 //!   the same four static-bearer requests against two servers that differ only
 //!   in the OAuth flag and compares the responses byte for byte — the 401
-//!   challenges differ by exactly the `resource_metadata` pointer ADR-0162
-//!   증보 11 OA2 adds on the enabled server — and pins both servers' challenges
-//!   to frozen literals so a change on both sides cannot pass silently;
+//!   challenges differ by exactly what ADR-0162 has the enabled server tell an
+//!   OAuth-only host: the `resource_metadata` pointer (증보 11 OA2) and every
+//!   scope a connection can hold (증보 21 DP1) — and pins both servers'
+//!   challenges to frozen literals so a change on both sides cannot pass
+//!   silently;
 //! * [`the_three_credential_families_do_not_substitute_for_each_other`] takes
 //!   each credential's secret and re-labels it as every other envelope;
 //! * [`the_database_refuses_a_credential_class_its_connection_did_not_choose`]
@@ -53,6 +55,9 @@ const PRM_PATH: &str = "/.well-known/oauth-protected-resource/v1/mcp/agent-port"
 /// ADR-0162 증보 11 OA2: the path-less address, the same one document as [`PRM_PATH`].
 const PRM_PATHLESS: &str = "/.well-known/oauth-protected-resource";
 const ASM_PATH: &str = "/.well-known/oauth-authorization-server";
+/// ADR-0162 증보 21 DP1: what an enabled server's 401 has a client ask for, spelled out.
+const EVERY_SCOPE: &str = "agent:port:connect agent:inbox:read messages:read messages:write \
+    agent:jobs:read agent:runs:callback workspace:propose workspace:initiate";
 
 /// PKCE pair, fixed so the test is a byte-level canary rather than a
 /// probabilistic one. Recomputed in [`challenge_for`] so a typo fails loudly.
@@ -87,6 +92,18 @@ fn oauth_config() -> AgentPortOauthConfig {
 }
 
 async fn start_server(pool: PgPool, oauth_enabled: bool) -> String {
+    start_server_with(
+        pool,
+        if oauth_enabled {
+            oauth_config()
+        } else {
+            AgentPortOauthConfig::default()
+        },
+    )
+    .await
+}
+
+async fn start_server_with(pool: PgPool, oauth: AgentPortOauthConfig) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -102,11 +119,7 @@ async fn start_server(pool: PgPool, oauth_enabled: bool) -> String {
         hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
         subscription_agents_enabled: true,
         claude_subscription_agents_enabled: false,
-        oauth: if oauth_enabled {
-            oauth_config()
-        } else {
-            AgentPortOauthConfig::default()
-        },
+        oauth,
     });
     serve_state_with_connect_info(state).await
 }
@@ -746,12 +759,16 @@ async fn the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off() {
         ),
     ];
 
-    // ADR-0162 증보 11 OA2 narrows "byte identical" to two sentences: ① the disabled server's
-    // answers are what they always were (pinned to frozen literals below), and ② on the enabled
-    // server the ONLY difference is the 401's `WWW-Authenticate`, which gains exactly
+    // ADR-0162 증보 11 OA2 and 증보 21 DP1 narrow "byte identical" to two sentences: ① the disabled
+    // server's answers are what they always were (pinned to frozen literals below), and ② on the
+    // enabled server the ONLY difference is the 401's `WWW-Authenticate`: its `scope` names every
+    // scope a connection can hold, and it gains
     // `, resource_metadata="<the configured metadata address>"`. Status, Cache-Control and body
     // stay byte-compared for all four; the 403 and the live call compare their challenge too.
-    let pointer = format!(", resource_metadata=\"{ISSUER}{PRM_PATH}\"");
+    let hinted = |challenge: &str| {
+        let scopes = challenge.replace("agent:port:connect", EVERY_SCOPE);
+        format!("{scopes}, resource_metadata=\"{ISSUER}{PRM_PATH}\"")
+    };
     for (label, bearer, method, extra) in &scenarios {
         let off = port_call(&client, &disabled, *bearer, method, extra.clone()).await;
         let on = port_call(&client, &enabled, *bearer, method, extra.clone()).await;
@@ -759,8 +776,8 @@ async fn the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off() {
         if off.0 == 401 {
             assert_eq!(
                 on.1,
-                format!("{}{pointer}", off.1),
-                "{label}: the enabled 401 adds the metadata pointer and nothing else"
+                hinted(&off.1),
+                "{label}: the enabled 401 adds what a host asks with and nothing else"
             );
         } else {
             assert_eq!(off.1, on.1, "{label}: WWW-Authenticate differs");
@@ -798,7 +815,7 @@ async fn the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off() {
     assert_eq!(status, 401);
     assert_eq!(
         challenge,
-        "Bearer scope=\"agent:port:connect\", resource_metadata=\"https://oort.conformance.test/.well-known/oauth-protected-resource/v1/mcp/agent-port\""
+        "Bearer scope=\"agent:port:connect agent:inbox:read messages:read messages:write agent:jobs:read agent:runs:callback workspace:propose workspace:initiate\", resource_metadata=\"https://oort.conformance.test/.well-known/oauth-protected-resource/v1/mcp/agent-port\""
     );
     assert_eq!(cache, "private, no-store");
     let (status, challenge, _, _) = port_call(
@@ -812,7 +829,7 @@ async fn the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off() {
     assert_eq!(status, 401);
     assert_eq!(
         challenge,
-        "Bearer error=\"invalid_token\", scope=\"agent:port:connect\", resource_metadata=\"https://oort.conformance.test/.well-known/oauth-protected-resource/v1/mcp/agent-port\""
+        "Bearer error=\"invalid_token\", scope=\"agent:port:connect agent:inbox:read messages:read messages:write agent:jobs:read agent:runs:callback workspace:propose workspace:initiate\", resource_metadata=\"https://oort.conformance.test/.well-known/oauth-protected-resource/v1/mcp/agent-port\""
     );
     let (status, challenge, _, _) = port_call(
         &client,
@@ -1112,11 +1129,16 @@ async fn challenge_with_headers(
     (status, challenge)
 }
 
+/// The value of one parameter of a challenge: `name="…"`.
+fn challenge_param(challenge: &str, name: &str) -> Option<String> {
+    let opening = format!("{name}=\"");
+    let rest = &challenge[challenge.find(&opening)? + opening.len()..];
+    Some(rest[..rest.find('"')?].to_string())
+}
+
 /// The `resource_metadata="…"` of a challenge.
 fn pointed_metadata(challenge: &str) -> Option<String> {
-    let start = challenge.find("resource_metadata=\"")? + "resource_metadata=\"".len();
-    let rest = &challenge[start..];
-    Some(rest[..rest.find('"')?].to_string())
+    challenge_param(challenge, "resource_metadata")
 }
 
 /// OA-T6 · P3 · invariant 4: on an enabled server both 401s (no credential, a wrong one) point at
@@ -1231,20 +1253,20 @@ async fn the_pathless_metadata_is_the_pathful_document() {
     }
 }
 
-/// Approve the fixture's OAuth connection for `scopes` (asked for in the authorization request
-/// too) and exchange the code; the access credential.
-async fn oauth_access_for(
+/// Ask for the scopes `asked`, approve the fixture's OAuth connection for `scopes` and exchange the
+/// code; the issuance body.
+async fn oauth_grant_for(
     client: &reqwest::Client,
     base: &str,
     fixture: &Fixture,
     resource_value: &str,
+    asked: &str,
     scopes: &[&str],
-) -> String {
-    let asked = scopes.join(" ");
+) -> Value {
     let (status, location) = authorize(
         client,
         base,
-        &[("scope", asked.as_str()), ("resource", resource_value)],
+        &[("scope", asked), ("resource", resource_value)],
     )
     .await;
     assert_eq!(status, 302, "authorize redirects to the consent surface");
@@ -1279,10 +1301,7 @@ async fn oauth_access_for(
     )
     .await;
     assert_eq!(status, 200, "token exchange succeeds: {body}");
-    body["access_token"]
-        .as_str()
-        .expect("access token")
-        .to_string()
+    body
 }
 
 /// `tools/list` as `(name, annotations)` pairs, and the raw body.
@@ -1311,10 +1330,13 @@ async fn listed_tools(
 
 /// The whole road an OAuth-only host walks (ADR-0162 증보 11, MCP authorization order), on one
 /// enabled server and with nothing but what each answer says: call without a credential → read the
-/// 401's pointer → that metadata (and the path-less twin) → the authorization server metadata it
-/// names → authorize → the person's consent → code exchange → `tools/list`. Then OA-T8 on the
-/// list: every tool carries `annotations` with `readOnlyHint` alone, true for exactly the reading
-/// tools, while the static connection's list on the same server carries no `annotations` key.
+/// 401's pointer and the scopes it names → that metadata (and the path-less twin) → the authorization
+/// server metadata it names → authorize for those scopes → the person's consent → code exchange →
+/// `tools/list`. 증보 21 DP1: the 401 has the host ask for every scope, and the person approves fewer;
+/// the grant and its renewals hold what the person approved. Then OA-T8 on the list: every tool
+/// carries `annotations` with `readOnlyHint` alone, true for exactly the reading tools, while the
+/// static connection's list on the same server carries no `annotations` key. RED: a 401 that names the
+/// connect scope alone (the host asks for that one, and the approval below is refused).
 ///
 /// The connection is the fixture's seeded waiting OAuth connection: making one over HTTP is
 /// #3524's road, outside this issue.
@@ -1331,6 +1353,8 @@ async fn an_oauth_only_host_walks_from_an_anonymous_call_to_a_hinted_tool_list()
     let (status, challenge, _, _) =
         port_call(&client, &base, None, "server/discover", json!({})).await;
     assert_eq!(status, 401);
+    let asked = challenge_param(&challenge, "scope").expect("the 401 names the scopes");
+    assert_eq!(asked, EVERY_SCOPE);
     let pointed = pointed_metadata(&challenge).expect("the 401 points at the metadata");
     let path = pointed
         .strip_prefix(ISSUER)
@@ -1377,21 +1401,26 @@ async fn an_oauth_only_host_walks_from_an_anonymous_call_to_a_hinted_tool_list()
     assert_eq!(asm["code_challenge_methods_supported"], json!(["S256"]));
     assert!(asm.get("registration_endpoint").is_none());
 
-    // 5 · 6 · 7: authorize → consent → exchange → the tool list, with the reading scopes and one
-    // writing scope so both answers of the hint are on the wire.
-    let access = oauth_access_for(
-        &client,
-        &base,
-        &fixture,
-        &resource_value,
-        &[
-            "agent:port:connect",
-            "agent:inbox:read",
-            "messages:read",
-            "messages:write",
-        ],
-    )
-    .await;
+    // 5 · 6 · 7: authorize → consent → exchange → the tool list. The host asks for all the 401 named;
+    // the person leaves the reading scopes and one writing scope, so both answers of the hint are on
+    // the wire.
+    let approved = [
+        "agent:port:connect",
+        "agent:inbox:read",
+        "messages:read",
+        "messages:write",
+    ];
+    let first = oauth_grant_for(&client, &base, &fixture, &resource_value, &asked, &approved).await;
+    let (status, renewed) = post_refresh(&client, &base, &token_of(&first, "refresh_token")).await;
+    assert_eq!(status, 200, "{renewed}");
+    for grant in [&first, &renewed] {
+        assert_eq!(
+            grant["scope"],
+            json!(approved.join(" ")),
+            "the grant says what the person left of what was asked"
+        );
+    }
+    let access = token_of(&renewed, "access_token");
     let (tools, _) = listed_tools(&client, &base, &access).await;
     let names: Vec<&str> = tools.iter().map(|(name, _)| name.as_str()).collect();
     for must in [
@@ -1425,6 +1454,237 @@ async fn an_oauth_only_host_walks_from_an_anonymous_call_to_a_hinted_tool_list()
         "the static connection lists tools"
     );
     assert!(!raw.contains("annotations"), "{raw}");
+}
+
+/// 증보 21 DP4: a client that is publicly known by an `https` URL signs in under that URL once the
+/// operator wrote it down, and the document it names is never read: here the URL is a live listener
+/// that nobody but this test ever dials. The metadata says such ids are taken, which is what a host
+/// that has one looks for, and still offers no registration. A URL nobody wrote down, another
+/// spelling of the written one and a made-up name get one and the same refusal, and what was given to
+/// one client is worth nothing in the name of another. RED: comparing ids any other way than byte for
+/// byte, taking an unlisted URL, or fetching a listed one.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_client_registered_under_its_url_signs_in_and_nothing_reads_that_url() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind the document's host");
+    let host = listener.local_addr().expect("address");
+    let dials = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = dials.clone();
+    tokio::spawn(async move {
+        while listener.accept().await.is_ok() {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
+    let id = format!("https://{host}/oauth/client.json");
+    let registered = |client_id: &str| RegisteredOauthClient {
+        client_id: client_id.to_string(),
+        redirect_uris: vec![REDIRECT_URI.to_string()],
+    };
+    let base = start_server_with(
+        momo_app_pool().await,
+        AgentPortOauthConfig::for_tests(
+            ISSUER,
+            CONSENT_URL,
+            vec![registered(CLIENT_ID), registered(&id)],
+        ),
+    )
+    .await;
+
+    let asm: Value = client
+        .get(format!("{base}{ASM_PATH}"))
+        .send()
+        .await
+        .expect("metadata responds")
+        .json()
+        .await
+        .expect("JSON");
+    assert_eq!(asm["client_id_metadata_document_supported"], json!(true));
+    assert!(asm.get("registration_endpoint").is_none());
+    let prm = client
+        .get(format!("{base}{PRM_PATH}"))
+        .send()
+        .await
+        .expect("metadata responds")
+        .text()
+        .await
+        .expect("body");
+    assert!(!prm.contains("client_id_metadata_document"), "{prm}");
+
+    let exchange = |as_client: String, fields: Vec<(&'static str, String)>| {
+        let client = client.clone();
+        let base = base.clone();
+        async move {
+            let resource = resource();
+            let mut form = vec![
+                ("client_id", as_client.as_str()),
+                ("resource", resource.as_str()),
+            ];
+            form.extend(fields.iter().map(|(name, value)| (*name, value.as_str())));
+            let (status, body, _) = post_token(&client, &base, &form).await;
+            (status, body)
+        }
+    };
+    let (status, location) = authorize(&client, &base, &[("client_id", &id)]).await;
+    assert_eq!(status, 302);
+    assert!(location.starts_with(CONSENT_URL), "{location}");
+    let (status, decision) = decide(
+        &client,
+        &base,
+        &fixture,
+        &fixture.owner_jwt,
+        "approve",
+        json!({
+            "request": request_envelope(&location),
+            "connectionId": fixture.oauth_connection,
+            "approvedScopes": ["agent:port:connect", "messages:read"],
+            "approvedChannelIds": [fixture.channel],
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{decision}");
+    let code =
+        query_param(decision["redirectTo"].as_str().expect("redirectTo"), "code").expect("a code");
+    let code_form = || {
+        vec![
+            ("grant_type", "authorization_code".to_string()),
+            ("code", code.clone()),
+            ("code_verifier", VERIFIER.to_string()),
+            ("redirect_uri", REDIRECT_URI.to_string()),
+        ]
+    };
+    let (status, body) = exchange(CLIENT_ID.to_string(), code_form()).await;
+    assert_eq!(
+        (status, &body["error"]),
+        (400, &json!("invalid_grant")),
+        "another registered client cannot spend its code"
+    );
+    let (status, first) = exchange(id.clone(), code_form()).await;
+    assert_eq!(status, 200, "{first}");
+    let (status, second) = exchange(
+        id.clone(),
+        vec![
+            ("grant_type", "refresh_token".to_string()),
+            ("refresh_token", token_of(&first, "refresh_token")),
+        ],
+    )
+    .await;
+    assert_eq!(status, 200, "{second}");
+    let access = token_of(&second, "access_token");
+    let (status, _, _, _) = port_call(&client, &base, Some(&access), "tools/list", json!({})).await;
+    assert_eq!(status, 200);
+
+    let mut refusals = Vec::new();
+    for unlisted in [
+        "a-name-nobody-registered".to_string(),
+        format!("https://{host}/oauth/other.json"),
+        format!("https://{host}/oauth/client.json/"),
+        format!("https://{host}/oauth/client.json?v=1"),
+        format!("HTTPS://{host}/oauth/client.json"),
+    ] {
+        let answer = client
+            .get(authorize_url(&base, &[("client_id", &unlisted)]))
+            .send()
+            .await
+            .expect("authorize responds");
+        assert!(answer.headers().get("location").is_none(), "{unlisted}");
+        refusals.push((
+            answer.status().as_u16(),
+            answer.text().await.expect("body"),
+            exchange(unlisted, code_form()).await,
+        ));
+    }
+    assert_eq!(refusals[0].0, 400);
+    assert_eq!(refusals[0].2 .0, 401);
+    assert!(refusals.iter().all(|refusal| *refusal == refusals[0]));
+
+    assert_eq!(dials.load(std::sync::atomic::Ordering::SeqCst), 0);
+    drop(tokio::net::TcpStream::connect(host).await.expect("dial"));
+    for _ in 0..100 {
+        if dials.load(std::sync::atomic::Ordering::SeqCst) == 1 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("control: a dial is counted");
+}
+
+/// One `tools/list` written by hand, for the header a client library always fills in: the status
+/// and the body.
+async fn list_accepting(base: &str, bearer: &str, accept: Option<&str>) -> (u16, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let address = base.strip_prefix("http://").expect("a plain address");
+    let body = modern_body("tools/list", json!({})).to_string();
+    let accept = accept.map_or(String::new(), |accept| format!("accept: {accept}\r\n"));
+    let request = format!(
+        "POST {PORT_PATH} HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\n\
+         authorization: Bearer {bearer}\r\ncontent-type: application/json\r\n{accept}\
+         mcp-protocol-version: {MODERN_VERSION}\r\nmcp-method: tools/list\r\n\
+         content-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut stream = tokio::net::TcpStream::connect(address)
+        .await
+        .expect("connect");
+    stream.write_all(request.as_bytes()).await.expect("write");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.expect("read");
+    let (head, body) = answer.split_once("\r\n\r\n").expect("head and body");
+    let status = head
+        .split(' ')
+        .nth(1)
+        .expect("status")
+        .parse()
+        .expect("status");
+    (status, body.to_string())
+}
+
+/// 증보 21 DP5: whatever a client says it reads, it gets the one answer this server has as long as
+/// that covers JSON. A client that says nothing, that reads anything, or that reads JSON alone (the
+/// first two are what general HTTP libraries send by themselves) gets the bytes the pair MCP asks for
+/// gets. One that leaves JSON out is told `406`. The sign-in switch has no part in it. RED: asking for
+/// `text/event-stream` again.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_client_that_reads_json_is_answered_whatever_else_it_names() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let bearer = fixture.static_bearer.as_str();
+    for sign_in in [true, false] {
+        let base = start_server(momo_app_pool().await, sign_in).await;
+        let (status, expected) =
+            list_accepting(&base, bearer, Some("application/json, text/event-stream")).await;
+        assert_eq!(status, 200, "{expected}");
+        for accept in [
+            None,
+            Some("*/*"),
+            Some("application/json"),
+            Some("application/*;q=0.5"),
+            Some("text/html, */*;q=0.1"),
+        ] {
+            assert_eq!(
+                list_accepting(&base, bearer, accept).await,
+                (200, expected.clone()),
+                "{accept:?}"
+            );
+        }
+        for accept in [
+            "text/event-stream",
+            "application/json;q=0, */*",
+            "text/html",
+        ] {
+            let (status, body) = list_accepting(&base, bearer, Some(accept)).await;
+            assert_eq!(status, 406, "{accept}: {body}");
+            let body: Value = serde_json::from_str(&body).expect("a JSON-RPC refusal");
+            assert_eq!(body["error"]["code"], json!(-32600), "{accept}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2069,6 +2329,70 @@ async fn the_exchange_attack_matrix_fails_closed() {
     assert_eq!(replays, 1);
 }
 
+/// ADR-0162 증보 21 DP9: a desktop host receives the code only when the person presses the button
+/// in the browser that opens its app, so nine minutes after the approval is still in time and
+/// eleven is not. Shortening the lifetime back to a minute turns the first half red.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_code_waits_ten_minutes_for_the_person_who_opens_the_app() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+    for (minutes, expected) in [(9, 200_u16), (11, 400)] {
+        let fixture = seed(&super_pool).await;
+        let (_, location) = authorize(&client, &base, &[]).await;
+        let envelope = request_envelope(&location);
+        let (_, decision) = decide(
+            &client,
+            &base,
+            &fixture,
+            &fixture.owner_jwt,
+            "approve",
+            json!({
+                "request": envelope,
+                "connectionId": fixture.oauth_connection,
+                "approvedScopes": ["agent:port:connect"],
+                "approvedChannelIds": [],
+            }),
+        )
+        .await;
+        let code = query_param(decision["redirectTo"].as_str().expect("redirectTo"), "code")
+            .expect("a code");
+        // The person comes back this many minutes after approving.
+        sqlx::query(
+            "UPDATE hosted_oauth_authorization_request \
+                SET code_expires_at = code_expires_at - make_interval(mins => $2) \
+              WHERE workspace_id = $1",
+        )
+        .bind(fixture.workspace)
+        .bind(minutes)
+        .execute(&super_pool)
+        .await
+        .expect("let the minutes pass");
+        let (status, body, _) = post_token(
+            &client,
+            &base,
+            &[
+                ("grant_type", "authorization_code"),
+                ("client_id", CLIENT_ID),
+                ("code", &code),
+                ("code_verifier", VERIFIER),
+                ("redirect_uri", REDIRECT_URI),
+                ("resource", &resource()),
+            ],
+        )
+        .await;
+        assert_eq!(
+            status, expected,
+            "{minutes} minutes after the approval: {body}"
+        );
+        if expected == 400 {
+            assert_eq!(body["error"], json!("invalid_grant"), "{minutes} minutes");
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn an_expired_authorization_code_is_refused() {
@@ -2366,6 +2690,309 @@ async fn revocation_retires_both_halves_and_is_never_an_existence_oracle() {
     )
     .await;
     assert_eq!(status, 400, "{body}");
+}
+
+// ---------------------------------------------------------------------------
+// 7b. ADR-0162 증보 21 DP2 · DP3: an access token past its end is not an ended connection
+// ---------------------------------------------------------------------------
+
+/// The credentials of `classes` on the OAuth connection are a minute past their end, as if the
+/// clock had been turned: 31 minutes for the access token, 30 days for the refresh token.
+async fn pass_the_end(pool: &PgPool, fixture: &Fixture, classes: &[&str]) {
+    let classes: Vec<String> = classes.iter().map(|class| class.to_string()).collect();
+    let moved = sqlx::query(
+        "UPDATE token SET expires_at = now() - interval '1 minute' \
+          WHERE workspace_id=$1 AND hosted_connection_id = ANY($2) \
+            AND credential_class = ANY($3) AND revoked_at IS NULL",
+    )
+    .bind(fixture.workspace)
+    .bind(vec![fixture.oauth_connection, fixture.static_connection])
+    .bind(&classes)
+    .execute(pool)
+    .await
+    .expect("turn the clock")
+    .rows_affected();
+    assert_eq!(moved, classes.len() as u64, "{classes:?}");
+}
+
+async fn post_refresh(client: &reqwest::Client, base: &str, refresh: &str) -> (u16, Value) {
+    let (status, body, _) = post_token(
+        client,
+        base,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", CLIENT_ID),
+            ("refresh_token", refresh),
+            ("resource", &resource()),
+        ],
+    )
+    .await;
+    (status, body)
+}
+
+fn token_of(issuance: &Value, half: &str) -> String {
+    issuance[half].as_str().expect("a credential").to_string()
+}
+
+/// (status, audit rows of the reconciliation) of a connection, and whether its agent is paused.
+async fn standing(pool: &PgPool, fixture: &Fixture, connection: Uuid) -> (String, i64, bool) {
+    let (status, _, _, _) = connection_row(pool, fixture.workspace, connection).await;
+    let agent = if connection == fixture.oauth_connection {
+        fixture.oauth_agent
+    } else {
+        fixture.static_agent
+    };
+    (
+        status,
+        audit_count(
+            pool,
+            fixture.workspace,
+            "hosted_agent.connection.disconnect_started",
+            connection,
+        )
+        .await,
+        agent_paused(pool, fixture.workspace, agent).await,
+    )
+}
+
+/// DP3: a call with an access token past its 30 minutes is refused, and nothing else happens: the
+/// connection, the agent and the refresh token are as they were, and the renewal carries on. After
+/// that renewal the refresh token that was spent is worth nothing but the end of everything, as
+/// before. RED: reconciling on the access token's own end (the connection is `cleanup_pending` and
+/// the renewal answers `invalid_grant`), or a reuse that spares the new pair.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn an_access_token_past_its_end_is_refused_and_the_connection_waits_for_the_renewal() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let fixture = seed(&super_pool).await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+    let first = complete_flow(&client, &base, &fixture, &["agent:port:connect"]).await;
+
+    pass_the_end(&super_pool, &fixture, &["hosted_oauth_access"]).await;
+    let untouched = ("active".to_string(), 0, false);
+    for _ in 0..2 {
+        let (status, challenge, _, _) = port_call(
+            &client,
+            &base,
+            Some(&token_of(&first, "access_token")),
+            "tools/list",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, 401);
+        assert!(
+            challenge.starts_with("Bearer error=\"invalid_token\""),
+            "{challenge}"
+        );
+        assert_eq!(
+            standing(&super_pool, &fixture, fixture.oauth_connection).await,
+            untouched
+        );
+    }
+
+    let (status, second) = post_refresh(&client, &base, &token_of(&first, "refresh_token")).await;
+    assert_eq!(status, 200, "{second}");
+    let access = token_of(&second, "access_token");
+    let (status, _, _, _) = port_call(&client, &base, Some(&access), "tools/list", json!({})).await;
+    assert_eq!(status, 200, "the renewed connection carries on");
+
+    // The spent refresh token a second time: all of it ends, also while the access token of the
+    // new pair is itself past its end.
+    pass_the_end(&super_pool, &fixture, &["hosted_oauth_access"]).await;
+    let (status, body) = post_refresh(&client, &base, &token_of(&first, "refresh_token")).await;
+    assert_eq!((status, &body["error"]), (400, &json!("invalid_grant")));
+    let (status, body) = post_refresh(&client, &base, &token_of(&second, "refresh_token")).await;
+    assert_eq!((status, &body["error"]), (400, &json!("invalid_grant")));
+    let (status, _, _, _) = port_call(&client, &base, Some(&access), "tools/list", json!({})).await;
+    assert_eq!(status, 401);
+    assert_eq!(
+        standing(&super_pool, &fixture, fixture.oauth_connection).await,
+        ("cleanup_pending".to_string(), 1, true),
+        "a stolen refresh token still ends the connection"
+    );
+}
+
+/// DP3, the other side: with nothing left to renew the first refused call ends the connection, as
+/// it always did. A sign-in connection whose refresh token is past its end too, and a connection
+/// with one long-lived key past its end. RED: a reconciliation that asks for a revoked credential
+/// only.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_connection_with_nothing_left_to_renew_is_ended_by_the_first_refused_call() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let client = client();
+    let base = start_server(momo_app_pool().await, true).await;
+
+    let fixture = seed(&super_pool).await;
+    let issuance = complete_flow(&client, &base, &fixture, &["agent:port:connect"]).await;
+    pass_the_end(
+        &super_pool,
+        &fixture,
+        &["hosted_oauth_access", "hosted_oauth_refresh"],
+    )
+    .await;
+    pass_the_end(&super_pool, &fixture, &["hosted_active"]).await;
+    for (bearer, connection) in [
+        (
+            token_of(&issuance, "access_token"),
+            fixture.oauth_connection,
+        ),
+        (fixture.static_bearer.clone(), fixture.static_connection),
+    ] {
+        let (status, _, _, _) =
+            port_call(&client, &base, Some(&bearer), "tools/list", json!({})).await;
+        assert_eq!(status, 401);
+        assert_eq!(
+            standing(&super_pool, &fixture, connection).await,
+            ("cleanup_pending".to_string(), 1, true)
+        );
+    }
+}
+
+/// What every question asked without a bearer says about `agent` right now, by name.
+async fn attached_answers(
+    app: &PgPool,
+    fixture: &Fixture,
+    agent: Uuid,
+    connection: Uuid,
+) -> Vec<(&'static str, bool)> {
+    let (ws, channel, owner) = (fixture.workspace, fixture.channel, fixture.owner);
+    momo_db::with_tenant_tx(app, ws, move |conn| {
+        Box::pin(async move {
+            let called = momo_agent::load_mention_candidates_in_tx(conn, ws, channel)
+                .await?
+                .into_iter()
+                .find(|candidate| candidate.member_id == agent)
+                .expect("the agent is a candidate");
+            let asked = momo_agent::load_eligible_agent_in_tx(conn, ws, channel, agent)
+                .await?
+                .expect("the agent sits in the channel");
+            let told =
+                momo_messaging::hosted_inbox_recipients_in_tx(conn, ws, channel, owner, true, true)
+                    .await?;
+            let acted_for = momo_auth::active_hosted_connection_in_tx(conn, ws, agent)
+                .await
+                .map_err(momo_db::DbError::from)?;
+            let assignable =
+                momo_webhook::agent_eligible_for_webhook_channel(conn, ws, channel, agent).await?;
+            Ok(vec![
+                (
+                    "a call",
+                    called.hosted_active_connection_id == Some(connection),
+                ),
+                ("a call, the channel", called.hosted_channel_approved),
+                (
+                    "a work request",
+                    asked.hosted_active_connection_id == Some(connection),
+                ),
+                ("a work request, the channel", asked.hosted_channel_approved),
+                ("the inbox", told.contains(&(agent, connection))),
+                ("a decision on its proposal", acted_for == Some(connection)),
+                ("an inbound address", assignable),
+            ])
+        })
+    })
+    .await
+    .expect("ask")
+}
+
+/// DP2: the four roads that reach an agent (a call, its inbox, a work request, a 1:1, which reads
+/// the call's facts) and whoever else asks without a bearer give one answer, whatever state the
+/// credentials are in. RED: a copy of the old condition (`t.expires_at > now()` alone) back in any
+/// one of them flips that name in the first row after the control.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn every_question_without_a_bearer_reads_one_condition() {
+    ensure_schema_and_roles();
+    let super_pool = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let client = client();
+    let base = start_server(app.clone(), true).await;
+    let scopes = ["agent:port:connect", "agent:inbox:read", "messages:read"];
+    let asked = scopes.join(" ");
+
+    const ACCESS: &str = "hosted_oauth_access";
+    const REFRESH: &str = "hosted_oauth_refresh";
+    // (state, past their end, revoked, attached). Each half alone, so that no fact of one covers for a
+    // missing question about the other.
+    let oauth: &[(&str, &[&str], &[&str], bool)] = &[
+        ("both live", &[], &[], true),
+        ("access past its end", &[ACCESS], &[], true),
+        ("refresh past its end", &[REFRESH], &[], true),
+        ("both past their end", &[ACCESS, REFRESH], &[], false),
+        ("both revoked", &[], &[ACCESS, REFRESH], false),
+        ("access revoked", &[], &[ACCESS], false),
+        (
+            "access past its end, refresh revoked",
+            &[ACCESS],
+            &[REFRESH],
+            false,
+        ),
+    ];
+    for (label, ended, revoked, attached) in oauth {
+        let fixture = seed(&super_pool).await;
+        oauth_grant_for(&client, &base, &fixture, &resource(), &asked, &scopes).await;
+        pass_the_end(&super_pool, &fixture, ended).await;
+        sqlx::query(
+            "UPDATE token SET revoked_at=now() \
+              WHERE workspace_id=$1 AND hosted_connection_id=$2 AND credential_class=ANY($3)",
+        )
+        .bind(fixture.workspace)
+        .bind(fixture.oauth_connection)
+        .bind(revoked.iter().map(ToString::to_string).collect::<Vec<_>>())
+        .execute(&super_pool)
+        .await
+        .expect("revoke");
+        for (question, answer) in attached_answers(
+            &app,
+            &fixture,
+            fixture.oauth_agent,
+            fixture.oauth_connection,
+        )
+        .await
+        {
+            assert_eq!(answer, *attached, "{label}: {question}");
+        }
+    }
+
+    // One long-lived key: its own end is the end. A refresh token of another connection in the
+    // same workspace renews nothing here.
+    let fixture = seed(&super_pool).await;
+    oauth_grant_for(&client, &base, &fixture, &resource(), &asked, &scopes).await;
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET approved_scopes=$3 WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.static_connection)
+    .bind(scopes.map(String::from).to_vec())
+    .execute(&super_pool)
+    .await
+    .expect("scopes");
+    sqlx::query("UPDATE token SET scopes=$3 WHERE workspace_id=$1 AND hosted_connection_id=$2")
+        .bind(fixture.workspace)
+        .bind(fixture.static_connection)
+        .bind(scopes.map(String::from).to_vec())
+        .execute(&super_pool)
+        .await
+        .expect("token scopes");
+    for attached in [true, false] {
+        for (question, answer) in attached_answers(
+            &app,
+            &fixture,
+            fixture.static_agent,
+            fixture.static_connection,
+        )
+        .await
+        {
+            assert_eq!(answer, attached, "one long-lived key: {question}");
+        }
+        if attached {
+            pass_the_end(&super_pool, &fixture, &["hosted_active"]).await;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
