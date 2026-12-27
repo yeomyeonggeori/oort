@@ -25,6 +25,7 @@ GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. T
 - Edge: discovery addresses the server does not serve answer 404 instead of the app page (#8092; ADR-0162).
 
 ### Upgrade notes
+- To have such an agent woken, an admin also turns on the switch of the workspace before the agent connects (`PUT /v1/workspaces/{workspace}/agent-port-events`). It is off at first and has no screen yet. Without it the agent connects but is not woken.
 - To go back to 0.1.53, turn the two variables above off first and then change the image. 0.1.53 does not start with an `https` address in `MOMO_AGENT_PORT_OAUTH_CLIENTS`.
 
 ## [0.1.53] - 2026-12-28
