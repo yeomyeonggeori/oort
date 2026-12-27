@@ -888,7 +888,7 @@ describe("upsertChannel", () => {
 describe("openDmErrorMessage", () => {
   it("says who is missing and what to do about it", () => {
     expect(openDmErrorMessage(ko, new ApiError(404, "not found"), "구민수")).toBe(
-      "구민수님은 이 워크스페이스의 활성 멤버가 아니에요. 목록을 새로 고친 뒤 다시 시도하세요."
+      "구민수 님은 이 워크스페이스의 활성 멤버가 아니에요. 목록을 새로 고친 뒤 다시 시도하세요."
     );
   });
 
@@ -909,14 +909,14 @@ describe("openDmErrorMessage", () => {
       new NetworkError("timeout", 15_000),
       "Hermes"
     );
-    expect(message).toContain("Hermes님과의 대화를 열지 못했어요");
+    expect(message).toContain("Hermes 님과의 대화를 열지 못했어요");
     // The transport's own measured copy, deadline included, not a second one.
     expect(message).toContain("15초 안에 응답하지 않았어요");
   });
 
   it("still says what failed and what to do for an unknown error", () => {
     expect(openDmErrorMessage(ko, new Error("boom"), "Hermes")).toBe(
-      "Hermes님과의 다이렉트 메시지를 열지 못했어요. 다시 시도하세요."
+      "Hermes 님과의 다이렉트 메시지를 열지 못했어요. 다시 시도하세요."
     );
   });
 

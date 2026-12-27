@@ -346,7 +346,7 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
 
     it('「○○님이 관리」 줄과 「에이전트 정보 ›」 행이 선다 — 행을 누르면 상세 화면을 한 번 연다', () => {
       const props = agentPage();
-      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현님이 관리');
+      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현 님이 관리');
       expect(rowKeys()).toEqual(['mute-toggle', 'owner', 'agent-open']);
       fireEvent.press(screen.getByTestId('conversation-info-agent-open'));
       expect(props.onOpenAgent).toHaveBeenCalledTimes(1);

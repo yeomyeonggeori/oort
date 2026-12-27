@@ -43,6 +43,7 @@ import {SEND_BUBBLE_TONE_MS} from '../../design/motion';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import {EntryWait, OlderWait, useCutOff, useEntryRise} from './EntryWait';
+import {keyboardPaneLift} from './ConversationLayout';
 import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
 import {useTapDismiss} from './tapDismiss';
@@ -138,7 +139,7 @@ import {useFireAt} from '../agents/railClock';
 import {ComettoWorkingRow} from './ComettoWorkingRow';
 import {TalkWorkingRow} from './TalkWorkingRow';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
-import {useRequestQuiet, type WorkBelow} from '../agents/workBelow';
+import {useRequestQuiet, WaitingSightContext, type WaitingSight, type WorkBelow} from '../agents/workBelow';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 
 const noRefresh = async (): Promise<void> => {};
@@ -163,7 +164,7 @@ import {useHidden, useHiddenVerdict, useReveal} from '../moderation/hiddenContex
 import {HideAgain} from '../moderation/HiddenRow';
 import {useShownRollup} from '../moderation/useShownRollup';
 import {BubbleFlowCell, BubbleFlowField, useBubbleFlowField} from './bubbleFlow';
-import {spreadContentHeight, spreadCovered, spreadFrame, spreadKeyOf, spreadMeasurable, useSpreadStage, type SpreadStage} from './searchSpread';
+import {frameWithin, spreadContentHeight, spreadCovered, spreadFrame, spreadKeyOf, spreadMeasurable, useSpreadStage, type SpreadStage} from './searchSpread';
 import {phoneMainFlowMessages} from '@momo/core/features/timeline/threadHome';
 // 접기는 이제 **코어 정본**이다 (U4-6, #1102). 이 파일이 부르던 폰 로컬 판은
 // 자기 머리말에 「정본 자리는 코어다」라고 적어 두고 폰에 있는 이유가 설계가
@@ -1117,6 +1118,7 @@ function TimelineInner({
   contentTopInset = 0,
   above,
   bottomInset = 0,
+  waitingSight,
   topPillInset = 0,
   metricsRef,
   scrollLogRef,
@@ -1410,8 +1412,10 @@ function TimelineInner({
    * 언제 서도 읽던 글이 움직이지 않고, 맨 위에서 더 당기면 `high` 만큼 내려와 보인다.
    */
   above?: {high: number; scrollY: Animated.Value};
-  /** 화면 아래 안전 영역. 스레드 화면만 준다(`useLeadRoom`). */
+  /** 화면 아래 안전 영역. 스레드 화면(`useLeadRoom`)과 `waitingSight`를 주는 화면이 준다. */
   bottomInset?: number;
+  /** 글 아래 「앞에 N건」 줄이 보이는지 화면이 듣는 자리(#8126, `workBelow.ts`). */
+  waitingSight?: WaitingSight;
   /**
    * Same seam, for the geometry: the list's own last scroll report, written
    * without a re-render. What a harness wants to know after a send is how far
@@ -1579,13 +1583,14 @@ function TimelineInner({
         lastGrowthAtRef.current = Date.now();
       }
       if (metricsRef) metricsRef.current = geometryRef.current;
+      waitingSight?.look();
       if (next.contentHeight === undefined) return;
       const nowFits = contentFits(geometryRef.current);
       if (nowFits === fitsRef.current) return;
       fitsRef.current = nowFits;
       setFits(nowFits);
     },
-    [metricsRef],
+    [metricsRef, waitingSight],
   );
 
   // 행으로 그릴 메시지는 코어 한 함수가 정한다(#4995): 끝난 도구 호출을 같은 `call_id` 의 결과로 닫고
@@ -4312,6 +4317,25 @@ function TimelineInner({
   }, [attachFlow, attachFoot, listKey, listRef, listShown, spreadStage]);
   useLayoutEffect(remeasureFlow);
 
+  // 기다리는 줄의 가운데가 머리와 도크 사이에 있는가 (#8126). 선 줄이 없으면 재지 않는다. 못 재면 안 보이는 것으로 친다: 아무도 말하지 않는 것보다 둘이 말하는 편이 낫다.
+  const {content: listContent} = flow.field;
+  useLayoutEffect(() => {
+    if (waitingSight === undefined) return undefined;
+    const forget = waitingSight.judge(line => {
+      const at = frameWithin(line, listContent());
+      if (at === null) return false;
+      const {offsetY, viewportHeight} = geometryRef.current;
+      const middle = at.top + at.height / 2 - offsetY;
+      const raised = Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, bottomInset) : 0;
+      return middle > contentTopInset + raised && middle < viewportHeight - UNDER_DOCK;
+    });
+    const moved = [Keyboard.addListener('keyboardDidShow', waitingSight.look), Keyboard.addListener('keyboardDidHide', waitingSight.look)];
+    return () => {
+      forget();
+      moved.forEach(each => each.remove());
+    };
+  }, [waitingSight, listContent, contentTopInset, bottomInset]);
+
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
   // 쪽이 자기가 붙인 노드를 이름으로 지목해야 남의 것을 지우지 않는다.
   const tailNodeRef = useCallback(
@@ -4593,7 +4617,9 @@ function TimelineInner({
         <ListScrollingRefContext.Provider value={dragOwnsScrollRef}>
           <ListScrollLockContext.Provider value={lockScroll}>
             {noticeFloats ? null : notice}
-            <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
+            <WaitingSightContext.Provider value={waitingSight ?? null}>
+              <BubbleFlowField field={flow.field}>{list}</BubbleFlowField>
+            </WaitingSightContext.Provider>
           </ListScrollLockContext.Provider>
         </ListScrollingRefContext.Provider>
       </RowViewabilityContext.Provider>

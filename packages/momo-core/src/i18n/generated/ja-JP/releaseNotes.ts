@@ -1242,7 +1242,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0153.adminInviteTryIt": [
     {
       "type": 0,
-      "value": "オーナーなら、設定の「メンバーと招待」で役割に「管理者」を選んでみてください。"
+      "value": "オーナーなら、設定の「メンバーと招待」で役割に「管理者」を選んでみてください。スマホでは設定の「メンバーを招待」です。"
     }
   ],
   "releaseNotes.v0153.agentsLine1": [

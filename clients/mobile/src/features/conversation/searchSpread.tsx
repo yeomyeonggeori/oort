@@ -83,7 +83,7 @@ const offsetOf = (stage: SpreadStage): number => stage.list.current?.offset() ??
 const heightOf = (stage: SpreadStage): number => stage.list.current?.height() ?? 0;
 
 /** 새 아키텍처에서는 그 자리에서 답한다. 답이 없으면 잴 수 없는 곳이다. */
-function frameWithin(node: View | null | undefined, onto: View | null): SpreadFrame | null {
+export function frameWithin(node: View | null | undefined, onto: View | null): SpreadFrame | null {
   if (node === null || node === undefined || onto === null || typeof node.measureLayout !== 'function') return null;
   let frame: SpreadFrame | null = null;
   node.measureLayout(onto, (_x, top, _width, height) => {

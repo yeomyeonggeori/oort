@@ -18,6 +18,13 @@ import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
 
+// 시험 화면에는 자리가 없다: 기다리는 줄의 자리만 지어 준다.
+let mockLineTop: number | null = null;
+jest.mock('../src/features/conversation/searchSpread', () => ({
+  ...jest.requireActual('../src/features/conversation/searchSpread'),
+  frameWithin: () => (mockLineTop === null ? null : {top: mockLineTop, height: 44}),
+}));
+
 // 에이전트와 1:1에서 일하는 동안 같은 말은 맨 아래 한 번만 선다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면). 가짜는 서버의 답과 소켓이 실어 온 것뿐이고,
 // 화면 · 신호 · 레일 · 목록은 제품의 것이다. 그래서 어느 자리가 다시 말하기 시작해도 여기서 센 수가 늘어난다.
 
@@ -133,9 +140,15 @@ const slots = () =>
     return minHeight !== undefined ? 'open' : height !== undefined ? 'folding' : 'folded';
   });
 const row = (agent: string) => screen.queryByTestId(`working-row-${agent}`);
+/** 목록을 이만큼 민 자리로 옮긴다. 창은 760, 내용은 2,000이다. */
+const scrollTo = async (y: number) => {
+  const event = {nativeEvent: {contentOffset: {x: 0, y}, contentSize: {width: 402, height: 2_000}, layoutMeasurement: {width: 402, height: 760}, contentInset: {top: 0, left: 0, bottom: 0, right: 0}, zoomScale: 1}};
+  await act(async () => void fireEvent.scroll(screen.getByTestId('timeline-list'), event));
+};
 
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 beforeEach(() => {
+  mockLineTop = null;
   installAppClock();
   sockets.__reset();
   resetAgentWorking();
@@ -283,6 +296,29 @@ describe('그대로 말하는 것', () => {
     expect(busyWords()).toEqual(['작업 중…']);
   });
 
+  it('「앞에 N건」은 한 번만 선다: 글 아래 줄이 보이면 입력창 위가 비켜서고, 화면 밖이면 이어 말한다. 칸은 그대로다', async () => {
+    world.rows.push(said(TALK, 2, ME, '표지도 골라 주세요'));
+    world.runs = [waiting(TALK, COMETTO, {ours: 'mine'})];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'queued', NEXT_RUN);
+    await pass(400);
+    expect(screen.getByTestId('request-waiting-line').props.accessibilityLabel).toBe('코메토 · 앞에 1건');
+    const rail = () => [screen.queryByTestId('composer-working') !== null, screen.queryByTestId('rail-fade') !== null, StyleSheet.flatten(screen.getByTestId('composer-rail').props.style).height];
+    const high = rail()[2];
+    // 잴 수 없으면 둘 다 말한다: 아무도 말하지 않는 것보다 낫다.
+    expect(rail()).toEqual([true, true, high]);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('코메토 · 앞에 1건');
+    mockLineTop = 1_000;
+    await scrollTo(700);
+    expect(rail()).toEqual([false, false, high]);
+    // 위로 지나가 머리 뒤에 들면, 아래로 지나가 도크 뒤에 들면 입력창 위가 말한다.
+    await scrollTo(990);
+    expect(rail()).toEqual([true, true, high]);
+    await scrollTo(700);
+    await scrollTo(340);
+    expect(rail()).toEqual([true, true, high]);
+  });
+
   it('승인을 기다리는 동안에는 줄이 없고 글 아래가 말한다', async () => {
     world.runs = [work(TALK, COMETTO)];
     world.approvals = [{
@@ -314,6 +350,12 @@ describe('채널', () => {
     expect(row(HERMES)!.props.accessibilityRole).toBeUndefined();
     expect(screen.queryByTestId('talk-doing')).toBeNull();
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/Hermes · 작업 중/);
+    // 줄이 서 있는 동안에만 지나가는 글을 지우는 띠가 선다.
+    expect(screen.getByTestId('rail-fade')).toBeTruthy();
+    world.runs = [];
+    await frame(GENERAL, HERMES, 'succeeded');
+    await pass(400);
+    expect([screen.queryByTestId('composer-working'), screen.queryByTestId('rail-fade')]).toEqual([null, null]);
   });
 });
 

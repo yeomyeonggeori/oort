@@ -1242,7 +1242,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0153.adminInviteTryIt": [
     {
       "type": 0,
-      "value": "Si vous êtes propriétaire, ouvrez « Membres et invitations » dans les réglages et choisissez le rôle « Administrateur »."
+      "value": "Si vous êtes propriétaire, ouvrez « Membres et invitations » dans les réglages et choisissez le rôle « Administrateur ». Sur téléphone, c’est aussi dans les réglages."
     }
   ],
   "releaseNotes.v0153.agentsLine1": [
@@ -1350,7 +1350,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0153.inviteQrTryIt": [
     {
       "type": 0,
-      "value": "Si vous êtes propriétaire ou administrateur, ouvrez « Membres et invitations » dans les réglages et créez un lien d’invitation."
+      "value": "Si vous êtes propriétaire ou administrateur, ouvrez « Membres et invitations » dans les réglages et créez un lien d’invitation. Sur téléphone, c’est aussi dans les réglages."
     }
   ],
   "releaseNotes.v0153.lookLine1": [

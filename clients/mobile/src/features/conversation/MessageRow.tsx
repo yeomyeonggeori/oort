@@ -449,9 +449,11 @@ function startsShape(startsGroup: boolean, shape?: PhoneShape) {
   return shape ? shape.shapePosition === 'first' || shape.shapePosition === 'single' : startsGroup;
 }
 
-function joinedPadding(shape?: PhoneShape) {
+/** `opens`: 모양은 윗글에 이어지지만 이름이 새로 서는 줄이다(펼친 묶음의 첫 줄, #8126). 위쪽은 붙이지 않는다. */
+function joinedPadding(shape?: PhoneShape, opens = false) {
   if (!shape || shape.shapePosition === 'single') return undefined;
   const half = CONV.bubbleGap / 2;
+  if (opens) return shape.shapePosition === 'last' ? undefined : {paddingBottom: half};
   if (shape.shapePosition === 'first') return {paddingBottom: half};
   if (shape.shapePosition === 'last') return {paddingTop: half};
   return {paddingVertical: half};
@@ -3998,7 +4000,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const attachmentShape = !hasBody && !unfurlShows ? bubbleShape : undefined;
   const onPillAnchor = hasAttachments ? undefined : measurePills;
   // 신고한 글을 펼치면 1:1에서도 이름이 선다: 그 옆이 작은 표시의 자리다(ADR-0241 D5).
-  const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || (hidden !== undefined && startsGroup));
+  const opensHidden = hidden !== undefined && startsGroup;
+  const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || opensHidden);
   const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
@@ -4133,7 +4136,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       style={[
         styles.row,
         // 대기 중인 서버 사본은 위 여백도 지지 않는다 — 레이아웃에 0 을 낸다(메아리가 아직 그 자리를 지킨다).
-        !standby && !isHeld && startsShape(startsGroup, shape) && styles.rowStartsGroup,
+        // 펼친 묶음의 첫 줄은 이름이 서므로 새 사람과 같은 간격이다. 가린 줄(`HiddenMessageRow`)과도 같아서 펼치고 가려도 윗글이 그대로다.
+        !standby && !isHeld && (opensHidden || startsShape(startsGroup, shape)) && styles.rowStartsGroup,
         standby && styles.rowStandby,
         sheetOpen && lifted && HELD_HIDDEN,
         // 착지 틴트는 **그릇**이 입는다. 그릇 상자가 곧 강조 면이다 — 화면 끝에서
@@ -4161,7 +4165,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         disabled={actions === undefined}
         style={({pressed}) => [
           styles.rowInner,
-          joinedPadding(shape),
+          joinedPadding(shape, opensHidden),
           // 칸의 예약은 **여기 한 곳**이다 (design-review M-1) — 아래
           // `rowAvatarReserve` 주석이 왜 자식이 아니라 그릇인지 든다. DS2-4 에서
           // 오른쪽 시각 칸이 사라지고 아바타 칸 하나가 남았다(연속 행 시각은 #3386 에서 접었다).
@@ -5305,7 +5309,7 @@ export function HiddenMessageRow({message, shape, landed, standby, registerRowNo
       importantForAccessibility={standby ? 'no-hide-descendants' : undefined}
       testID={standby ? 'message-row-standby' : 'hidden-row'}>
       <LandedTintFade landed={landed === true} />
-      <View style={[styles.rowInner, {paddingLeft}]}>
+      <View style={[styles.rowInner, {paddingLeft}]} testID="hidden-row-inner">
         <View>
           {face ? (
             <View style={[styles.hiddenFace, {left: -column, bottom: stackDrop(hidden?.ids.length ?? 1)}]}>

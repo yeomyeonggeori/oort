@@ -502,7 +502,7 @@
   "releaseNotes.v0153.deleteStopsTryIt": "잘못 시켰다면 부른 글의 메뉴에서 「지우기」를 눌러 보세요. 폰에서는 글을 꾹 누르고 「더 보기」를 누르면 나와요.",
   "releaseNotes.v0153.adminInviteTitle": "관리자 초대는 소유자만 만들고 한 명만 들어와요",
   "releaseNotes.v0153.adminInviteChanged": "관리자로 들어오는 초대는 소유자만 만들 수 있고, 초대 하나로 한 명만 들어와요. 만든 지 7일이 지나면 쓸 수 없어요.",
-  "releaseNotes.v0153.adminInviteTryIt": "소유자라면 설정의 「멤버와 초대」에서 역할을 「관리자」로 골라 보세요.",
+  "releaseNotes.v0153.adminInviteTryIt": "소유자라면 설정의 「멤버와 초대」에서 역할을 「관리자」로 골라 보세요. 폰에서는 설정의 「멤버 초대」예요.",
   "releaseNotes.v0153.windowPlaceTitle": "맥 앱이 창 크기와 자리를 기억해요",
   "releaseNotes.v0153.windowPlaceChanged": "맥 앱을 다시 켜면 마지막에 두었던 크기와 자리로 열려요. 처음 여는 창도 전보다 조금 넓어졌어요.",
   "releaseNotes.v0153.windowPlaceTryIt": "창을 옮기고 크기를 바꾼 뒤 앱을 끄고 다시 켜 보세요.",

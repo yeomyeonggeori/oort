@@ -1238,7 +1238,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님이 관리"
+      "value": " 님이 관리"
     }
   ],
   "chat.info.ownerUnknown": [
@@ -1948,7 +1948,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님이 관리"
+      "value": " 님이 관리"
     }
   ],
   "chat.row.pausedRepeat": [

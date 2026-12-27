@@ -227,7 +227,7 @@
   "releaseNotes.v0153.deleteStopsTryIt": "如果交辦錯了，可以在那則訊息的選單裡刪除它。在手機上長按訊息，再點「更多」就能看到。",
   "releaseNotes.v0153.adminInviteTitle": "管理員邀請只能由擁有者建立，每次只限一人",
   "releaseNotes.v0153.adminInviteChanged": "只有擁有者能建立以管理員身分加入的邀請，每個邀請只能加入一人，建立 7 天後失效。",
-  "releaseNotes.v0153.adminInviteTryIt": "如果你是擁有者，請在設定的「成員與邀請」裡把角色選為「管理員」看看。",
+  "releaseNotes.v0153.adminInviteTryIt": "如果你是擁有者，請在設定的「成員與邀請」裡把角色選為「管理員」看看。手機上也在設定裡。",
   "releaseNotes.v0153.windowPlaceTitle": "Mac 應用程式會記住視窗的大小和位置",
   "releaseNotes.v0153.windowPlaceChanged": "再次打開 Mac 應用程式時，視窗會回到你上次的大小和位置。第一次打開的視窗也比以前稍大。",
   "releaseNotes.v0153.windowPlaceTryIt": "移動視窗並改變大小，結束應用程式後再打開看看。",
