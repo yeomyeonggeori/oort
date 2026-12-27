@@ -4144,6 +4144,21 @@ pub struct MyModerationReportsResponse {
     pub reports: Vec<MyModerationReport>,
 }
 
+/// One person on the caller's own list of people they blocked (ADR-0241 D6, #8175). No name: the caller's app has the names of
+/// the people who are here, and somebody who left has none any more.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberBlockDto {
+    pub member_id: String,
+    pub blocked_at_ms: i64,
+}
+
+/// `GET …/members/me/blocks`.
+#[derive(Debug, Serialize)]
+pub struct MemberBlocksResponse {
+    pub blocks: Vec<MemberBlockDto>,
+}
+
 /// `GET …/moderation/cases?list=&cursor=`.
 #[derive(Debug, Deserialize)]
 pub struct ModerationCaseListQuery {

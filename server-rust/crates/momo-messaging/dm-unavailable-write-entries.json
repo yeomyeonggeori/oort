@@ -1,0 +1,405 @@
+{
+  "schemaVersion": 1,
+  "source": {"adr": "docs/adr/0241-report-block-and-moderation.md", "decision": "D6", "issue": 8175},
+  "about": "Every place in server-rust that writes something into a room, and what it does in a DM that takes nothing new (momo_messaging::dm_unavailable_in_tx). A write that is not listed here fails momo-messaging dm_door::tests. A 1:1 whose other side left is such a room for a person only: what agents and the server write there is taken.",
+  "refusal": {"status": 409, "code": "dm_unavailable"},
+  "words": {
+    "refused": "Nothing is written, and whoever asked is told dm_unavailable.",
+    "over": "Nothing is written, and the run that would have said it is cancelled with dm_unavailable.",
+    "skipped": "The line is left out and the rest is done.",
+    "kept": "It is done. Nobody says anything new with it.",
+    "not_here": "A way of channels. It never reaches a DM."
+  },
+  "entries": [
+    {"id": "message.send", "who": "person", "does": "POST /channels/{ch}/messages", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "message.thread_reply", "who": "person", "does": "the same with rootId", "inAShutRoom": "refused", "through": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "message.push_reply", "who": "person", "does": "POST /messages/{id}/push-reply, from the lock screen", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "message.dev_connection", "who": "person", "does": "the same with a developer token", "inAShutRoom": "refused", "through": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "message.human_mcp", "who": "person", "does": "oort_me_post", "inAShutRoom": "refused", "through": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "message.fold", "who": "person", "does": "a message that joins a turn which waits", "inAShutRoom": "refused", "with": "message.send", "test": "momo-server/team_ai_folded_messages_pg#a_message_that_was_refused_joins_no_turn"},
+    {"id": "message.edit", "who": "person", "does": "PATCH /messages/{id}", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "message.delete", "who": "person", "does": "DELETE /messages/{id}, and what was copied out of it", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#what_says_nothing_new_goes_on"},
+    {"id": "reaction.add", "who": "person", "does": "PUT /messages/{id}/reactions/{emoji}", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "reaction.remove", "who": "person", "does": "DELETE /messages/{id}/reactions/{emoji}", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "pin.add", "who": "person", "does": "PUT /messages/{id}/pin", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "approval.pin", "who": "person", "does": "approving a card that asks to pin a line", "inAShutRoom": "refused", "through": "pin.add", "test": "momo-server/dm_unavailable_pg#what_a_person_asks_of_an_agent_is_something_new"},
+    {"id": "approval.sentence", "who": "person", "does": "the sentence written with a decision on a card", "inAShutRoom": "refused", "through": "card.result", "test": "momo-server/dm_unavailable_pg#what_a_person_asks_of_an_agent_is_something_new"},
+    {"id": "schedule.create", "who": "person", "does": "POST /channels/{ch}/scheduled-messages", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "schedule.rearm", "who": "person", "does": "PATCH /scheduled-messages/{id}, giving a failed one another time", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "schedule.send_now", "who": "person", "does": "POST /scheduled-messages/{id}/send-now; it ends as not_allowed", "inAShutRoom": "refused", "through": "schedule.fire", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "schedule.fire", "who": "person", "does": "the time has come; it ends as not_allowed", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "schedule.state", "who": "person", "does": "calling off, other words for a line that waits, and what the scheduler notes about it; nobody else sees any of it", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#what_says_nothing_new_goes_on"},
+    {"id": "huddle.start", "who": "person", "does": "POST /channels/{ch}/huddles", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "huddle.join", "who": "person", "does": "POST /huddles/{id}/join; whoever is in it comes back into it", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_running_huddle_is_not_cut"},
+    {"id": "dm.open", "who": "person", "does": "POST /dms and oort_me_dm_open; one that is there opens", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_new_conversation_is_not_made_and_an_old_one_opens"},
+    {"id": "group.create", "who": "person", "does": "POST /dms/groups", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_new_group_is_refused_last_and_counted"},
+    {"id": "group.rename", "who": "person", "does": "PATCH /dms/{ch}", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_group_of_two_keeps_its_name"},
+    {"id": "room.archive", "who": "person", "does": "the last one leaves", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#a_group_of_two_keeps_its_name"},
+    {"id": "agent.seat_request", "who": "person", "does": "calling an agent that does not sit here: the call is a message, and in a new group the room comes first", "inAShutRoom": "refused", "with": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "agent.seat_approve", "who": "person", "does": "the last yes that lets an agent in; the card stays, and no can be said to it", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_lines_pg#an_agent_is_let_in_by_nobody"},
+    {"id": "agent.seat_end", "who": "person", "does": "DELETE /channels/{ch}/dm-agents/{agent}", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_lines_pg#an_agent_is_shown_out_and_a_person_leaves"},
+    {"id": "agent.seat_called_off", "who": "person", "does": "a request for a seat that was turned down or ran out", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#a_seat_that_was_asked_for_can_be_turned_down"},
+    {"id": "work.request", "who": "person", "does": "POST /channels/{ch}/agent-runs", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#what_a_person_asks_of_an_agent_is_something_new"},
+    {"id": "work.spawn", "who": "person", "does": "POST /work-spawns, before the computer is told", "inAShutRoom": "refused", "through": "work.session", "test": "momo-server/work_spawn_conformance_pg#a_room_that_takes_nothing_new_starts_no_work"},
+    {"id": "work.session", "who": "person", "does": "POST /work-sessions; with a control it is the work an agent or an earlier call asked for", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "work.shared_pane", "who": "person", "does": "the same with origin local_pty", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "work.shared_pane_update", "who": "person", "does": "PATCH /work-sessions/{id}/share, the branch and the steps a computer goes on telling about a shared pane; taking it back is done", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_lines_pg#a_shared_pane_has_no_new_words_for_the_other_side"},
+    {"id": "work.instruction", "who": "person", "does": "POST /work-sessions/{id}/instructions", "inAShutRoom": "refused", "test": "momo-server/work_instruction_conformance_pg#a_room_that_takes_nothing_new_takes_no_instruction"},
+    {"id": "expression.replace", "who": "person", "does": "PUT /expression-drafts/{id}/file, for a picture on a card that waits", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#what_a_person_asks_of_an_agent_is_something_new"},
+    {"id": "agent.post", "who": "agent", "does": "POST /channels/{ch}/messages with its own credential", "inAShutRoom": "refused", "through": "message.send", "test": "momo-server/dm_unavailable_pg#an_agents_ways_in_are_shut_too"},
+    {"id": "agent.port_post", "who": "agent", "does": "oort_message_post, with what it points at", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#an_agents_ways_in_are_shut_too"},
+    {"id": "agent.slice", "who": "agent", "does": "PATCH /messages/{id} with stream: more of an answer that grows", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#an_agents_ways_in_are_shut_too"},
+    {"id": "agent.slice_end", "who": "agent", "does": "the one that closes it with the words it has", "inAShutRoom": "kept", "through": "agent.slice", "test": "momo-server/dm_unavailable_pg#an_answer_that_was_growing_stops_and_can_be_closed"},
+    {"id": "agent.reaction", "who": "agent", "does": "oort_reaction_set", "inAShutRoom": "refused", "through": "reaction.add", "test": "momo-server/dm_unavailable_pg#an_agents_ways_in_are_shut_too"},
+    {"id": "agent.status_reaction", "who": "agent", "does": "the eye on a request it took", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_pg#an_agents_ways_in_are_shut_too"},
+    {"id": "agent.status_reaction_off", "who": "agent", "does": "taking the eye off again", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#an_agents_ways_in_are_shut_too"},
+    {"id": "agent.answer", "who": "agent", "does": "its answer, whole or as it begins to grow, from the worker or an app that runs agents", "inAShutRoom": "over", "test": "momo-server/dm_unavailable_lines_pg#an_answer_stops_with_the_words_it_has"},
+    {"id": "agent.refusal", "who": "agent", "does": "why it does not answer, where its answer would have been", "inAShutRoom": "over", "with": "agent.answer", "test": "momo-server/dm_unavailable_lines_pg#a_turn_that_waited_asks_no_model"},
+    {"id": "agent.helper_answer", "who": "agent", "does": "the answer of the helper, also at the end of a longer task", "inAShutRoom": "over", "test": "momo-agent-worker/team_ai_task_conformance_pg#t40_where_nothing_new_is_taken_a_turn_is_over"},
+    {"id": "agent.took_work", "who": "agent", "does": "that somebody's agent outside took the work, on the line that shows what it is at; work of a shut room is handed to nobody", "inAShutRoom": "over", "test": "momo-server/dm_unavailable_lines_pg#work_that_waited_is_handed_to_nobody_outside"},
+    {"id": "agent.progress", "who": "agent", "does": "what it is at, the steps it shows and its plan: oort_run_event and the same over the gateway", "inAShutRoom": "over", "test": "momo-server/dm_unavailable_lines_pg#an_agent_outside_is_told_that_it_is_over"},
+    {"id": "agent.helper_progress", "who": "agent", "does": "the same of the helper, at the first and at every later step of a longer task", "inAShutRoom": "over", "test": "momo-agent-worker/team_ai_task_conformance_pg#t40_where_nothing_new_is_taken_a_turn_is_over"},
+    {"id": "agent.helper_delegation", "who": "agent", "does": "that the helper asks another agent, and that the answer came", "inAShutRoom": "over", "test": "momo-agent-worker/team_ai_hermes_exec_conformance_pg#x37_no_delegation_begins_where_nothing_new_is_taken"},
+    {"id": "agent.card", "who": "agent", "does": "a card that asks somebody for a yes to a tool", "inAShutRoom": "over", "test": "momo-server/dm_unavailable_lines_pg#a_call_for_a_tool_puts_up_no_card"},
+    {"id": "agent.port_card", "who": "agent", "does": "oort_action_propose and oort_card_suggest", "inAShutRoom": "over", "test": "momo-server/dm_unavailable_lines_pg#an_agent_outside_is_told_that_it_is_over"},
+    {"id": "agent.helper_card", "who": "agent", "does": "an action the helper proposes", "inAShutRoom": "over", "test": "momo-agent-worker/team_ai_task_conformance_pg#t40_where_nothing_new_is_taken_a_turn_is_over"},
+    {"id": "agent.picture_card", "who": "agent", "does": "a picture that was drawn elsewhere, or why there is none", "inAShutRoom": "over", "test": "momo-agent-worker/hosted_door_pg#no_card_is_put_up_where_the_agent_may_no_longer_speak"},
+    {"id": "agent.suggested_card", "who": "agent", "does": "card_suggest, a tool of a turn: the model is told, and the turn is over where its answer would be", "inAShutRoom": "refused", "test": "momo-server/work_control_spawn_conformance_pg#ade1_8_a_tool_says_nothing_where_nothing_new_is_said"},
+    {"id": "agent.spawn_card", "who": "agent", "does": "POST /work-controls for new work, also where its owner allowed it in advance", "inAShutRoom": "refused", "test": "momo-server/work_control_spawn_conformance_pg#ade1_7_no_work_is_asked_for_where_nothing_new_is_said"},
+    {"id": "agent.initiative_card", "who": "agent", "does": "a card an agent puts up for its own owner, in the 1:1 of the two; nothing is ever between them", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_room_whose_other_side_left_takes_lines_of_the_server_only"},
+    {"id": "agent.tool_line", "who": "agent", "does": "what it calls", "inAShutRoom": "over", "test": "momo-server/dm_unavailable_lines_pg#a_call_for_a_tool_puts_up_no_card"},
+    {"id": "agent.tool_result", "who": "agent", "does": "what came of it: the tool has run", "inAShutRoom": "skipped", "test": "momo-server/work_control_spawn_conformance_pg#ade1_8_a_tool_says_nothing_where_nothing_new_is_said"},
+    {"id": "agent.session_start", "who": "agent", "does": "work a tool of a turn starts, once somebody said yes", "inAShutRoom": "refused", "test": "momo-server/work_control_spawn_conformance_pg#ade1_8_a_tool_says_nothing_where_nothing_new_is_said"},
+    {"id": "agent.session_line", "who": "agent", "does": "what its work session tells and asks; a yes to a question from before still closes that question", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_lines_pg#work_on_a_computer_goes_on_and_says_nothing"},
+    {"id": "agent.run", "who": "agent", "does": "the turn a message starts", "inAShutRoom": "refused", "with": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "server.member_left", "who": "server", "does": "「나갔어요」 when the third one leaves a group", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_pg#after_a_block_is_answered_a_room_two_are_left_in_takes_no_line"},
+    {"id": "server.seat_notice", "who": "server", "does": "an agent was asked to leave; that one came in is written with the yes", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_lines_pg#an_agent_is_shown_out_and_a_person_leaves"},
+    {"id": "server.call_notice", "who": "server", "does": "why nobody answers a call: whoever was called is paused, elsewhere or not let in", "inAShutRoom": "refused", "with": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "server.run_stopped", "who": "server", "does": "somebody stopped a run", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_lines_pg#a_run_can_be_stopped_there"},
+    {"id": "server.run_timed_out", "who": "server", "does": "nobody answered for a run in time", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_lines_pg#a_run_nobody_answered_for_runs_out"},
+    {"id": "server.forward_end", "who": "server", "does": "an owner did not pass a call on; the line has a savepoint of its own", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_pg#a_room_whose_other_side_left_takes_lines_of_the_server_only"},
+    {"id": "server.work_fallback", "who": "server", "does": "nobody is there to take over a work", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_lines_pg#work_is_handed_on_without_a_word"},
+    {"id": "server.work_notice", "who": "server", "does": "a work session rests, is over or waits", "inAShutRoom": "skipped", "test": "momo-server/dm_unavailable_lines_pg#work_on_a_computer_goes_on_and_says_nothing"},
+    {"id": "server.work_call", "who": "server", "does": "the words that call an agent somebody took into a work; it takes part all the same", "inAShutRoom": "skipped", "test": "momo-server/work_item_participant_pg#an_agent_that_takes_part_is_not_called_where_nothing_new_is_said"},
+    {"id": "server.work_question", "who": "server", "does": "a question to whoever took over a work; one that was held goes on being held", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_lines_pg#a_question_is_held_while_its_home_is_shut"},
+    {"id": "server.invite_link", "who": "server", "does": "the link after an invite was approved; it is in the answer to whoever said yes, once", "inAShutRoom": "skipped", "test": "momo-server/team_ai_invite_conformance_pg#i18_where_nothing_new_is_taken_the_approver_alone_gets_the_link"},
+    {"id": "huddle.end", "who": "server", "does": "the record of a huddle that is over", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#a_running_huddle_is_not_cut"},
+    {"id": "card.result", "who": "server", "does": "what became of a card, in the words of the server", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#what_a_person_asks_of_an_agent_is_something_new"},
+    {"id": "server.link_card", "who": "server", "does": "the card of a link in a message that was sent", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#the_card_of_a_link_that_was_sent_still_comes"},
+    {"id": "server.blanking", "who": "server", "does": "what is taken out after its time, or with a message that is deleted", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#what_says_nothing_new_goes_on"},
+    {"id": "channel.create", "who": "any", "does": "a channel, a workspace", "inAShutRoom": "not_here", "guard": {"file": "crates/momo-messaging/src/channel.rs", "fn": "normalize_channel_kind", "says": "_ => Err(ChannelSpecInvalid::Kind)"}},
+    {"id": "channel.settings", "who": "any", "does": "its name, its picture, whether it is listed, archived or everybody's", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.member", "who": "any", "does": "adding somebody, walking in, the first channels of somebody new", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.webhook", "who": "any", "does": "a webhook, its test and what comes in through it", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.github", "who": "any", "does": "what GitHub tells", "inAShutRoom": "not_here", "guard": {"file": "bins/momo-server/src/routes/github_ingress.rs", "fn": "subscribe", "says": "if kind == \"dm\" {"}},
+    {"id": "channel.notice", "who": "any", "does": "a webhook or a subscription was changed", "inAShutRoom": "not_here", "test": "momo-server/event_subscription_ops_pg#private_channel_membership_existence_hiding_and_notices"},
+    {"id": "channel.agent_invite", "who": "any", "does": "an agent that was invited came in", "inAShutRoom": "not_here", "test": "momo-server/agent_invites_pg#only_an_admin_of_the_channel_makes_an_invite_and_only_for_an_eligible_channel"},
+    {"id": "channel.agent_seat", "who": "any", "does": "the channels an outside agent is let into", "inAShutRoom": "not_here", "guard": {"file": "crates/momo-auth/src/hosted_oauth.rs", "fn": "approve_hosted_oauth_request_in_tx", "says": "c.kind <> 'dm'"}},
+    {"id": "channel.seat_request", "who": "any", "does": "asking for a seat for one's own agent", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.access_request", "who": "any", "does": "asking to read more of a channel", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.welcome", "who": "any", "does": "the greeting in the first channel", "inAShutRoom": "not_here", "guard": {"file": "crates/momo-agent/src/welcome.rs", "fn": "?", "says": "AND kind = 'public'"}},
+    {"id": "spine", "who": "any", "does": "the functions the others call: they refuse for all of them", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_room_whose_other_side_left_takes_lines_of_the_server_only"}
+  ],
+  "scan": {
+    "calls": ["insert_message_in_tx", "send_message", "send_message_in_tx", "send_line_or_skip_in_tx", "send_run_line_in_tx", "send_run_line_or_skip_in_tx", "send_thread_notice_in_tx", "send_thread_notice_or_skip_in_tx", "send_thread_notice_with_broadcast_body_in_tx", "send_thread_notice_with_run_pictures_in_tx", "send_message_with_mentions_in_tx", "send_message_with_mentions_via_in_tx", "send_message_with_mentions_and_refs_in_tx", "send_signed_message_in_tx", "deliver_message_in_tx", "deliver_message_via_in_tx", "fold_message_into_pending_agent_job_in_tx", "create_agent_run_in_tx", "create_agent_run_from_in_tx", "create_held_agent_run_in_tx", "create_held_agent_run_from_in_tx", "append_run_event_in_tx", "record_run_activity_in_tx", "record_progress_in_tx", "record_delegate_activity_in_tx", "record_step_progress", "write_delegate_progress", "record_stage_in_tx", "upsert_share_in_tx"],
+    "statements": ["INSERT INTO message ", "INSERT INTO message(", "UPDATE message ", "UPDATE public.message ", "INSERT INTO reaction ", "DELETE FROM reaction ", "INSERT INTO message_pin", "INSERT INTO huddle ", "INSERT INTO huddle_participant", "INSERT INTO scheduled_message ", "UPDATE scheduled_message ", "INSERT INTO dm_agent_admission", "UPDATE dm_agent_admission", "INSERT INTO membership ", "INSERT INTO channel ", "UPDATE channel ", "INSERT INTO message_ref ", "INSERT INTO message_unfurl ", "INSERT INTO work_session_share "],
+    "sites": {
+      "bins/momo-agent-worker/src/a2a.rs": {
+        "route_a2a_mentions_with_shared_runner_in_tx": ["agent.run"],
+        "blocked": ["server.call_notice"],
+        "paused": ["server.call_notice"]
+      },
+      "bins/momo-agent-worker/src/agent_picture.rs": {
+        "send_answer_with_run_pictures_in_tx": ["agent.answer", "agent.answer"]
+      },
+      "bins/momo-agent-worker/src/lib.rs": {
+        "record_tool_call": ["agent.tool_line", "agent.card"],
+        "commit_turn": ["agent.answer"],
+        "ensure_welcome_run": ["channel.welcome"],
+        "commit_provider_required": ["channel.welcome", "channel.welcome"],
+        "settle_refused_turn_as": ["agent.refusal"]
+      },
+      "bins/momo-agent-worker/src/stream.rs": {
+        "open": ["agent.answer"]
+      },
+      "bins/momo-agent-worker/src/team_ai.rs": {
+        "team_ai_finish": ["agent.helper_answer", "agent.helper_progress", "agent.helper_delegation"]
+      },
+      "bins/momo-agent-worker/src/team_ai/delegate.rs": {
+        "write_delegate_progress": ["agent.helper_delegation", "agent.helper_delegation"],
+        "team_ai_delegation_begin": ["agent.helper_delegation", "agent.helper_delegation"]
+      },
+      "bins/momo-agent-worker/src/team_ai/task.rs": {
+        "record_step_progress": ["agent.helper_progress"],
+        "team_ai_task_begin": ["agent.helper_progress", "agent.helper_progress"],
+        "team_ai_task_commit": ["agent.helper_progress", "agent.helper_progress"]
+      },
+      "bins/momo-agent-worker/src/tool_exec.rs": {
+        "card_suggest": ["agent.suggested_card"],
+        "spawn_session_in_tx": ["agent.session_start"],
+        "write_result_with_cap": ["agent.tool_result"]
+      },
+      "bins/momo-notifier/src/run_stall_sweep.rs": {
+        "settle_stalled_run_in_tx": ["server.run_timed_out"]
+      },
+      "bins/momo-server/src/routes/agent_gateway.rs": {
+        "record_gateway_event_in_tx": ["agent.progress", "agent.progress", "agent.progress"],
+        "complete_gateway_run_in_tx": ["agent.answer"]
+      },
+      "bins/momo-server/src/routes/agent_initiative.rs": {
+        "initiate_in_tx": ["agent.initiative_card", "agent.initiative_card"]
+      },
+      "bins/momo-server/src/routes/agent_invites.rs": {
+        "seat_and_tell_in_tx": ["channel.agent_invite"]
+      },
+      "bins/momo-server/src/routes/agent_mentions.rs": {
+        "enqueue_turn_in_tx": ["agent.run"],
+        "join_team_ai_turn_in_tx": ["message.fold"],
+        "in_place_grant_card": ["server.call_notice", "server.call_notice"],
+        "forward_card": ["server.call_notice"],
+        "forward_end_notice_in_tx": ["server.forward_end"],
+        "subscription_notice": ["server.call_notice"],
+        "hosted_skip_notice": ["server.call_notice"],
+        "paused": ["server.call_notice"]
+      },
+      "bins/momo-server/src/routes/agent_port_tools.rs": {
+        "message_post": ["agent.port_post"],
+        "jobs_claim": ["agent.took_work"],
+        "job_start": ["agent.took_work"],
+        "action_propose": ["agent.port_card"],
+        "card_suggest": ["agent.port_card"]
+      },
+      "bins/momo-server/src/routes/agent_runs.rs": {
+        "create": ["work.request"],
+        "send_cancel_line_in_tx": ["server.run_stopped"]
+      },
+      "bins/momo-server/src/routes/approvals.rs": {
+        "settle_link_then_decide_in_tx": ["card.result"],
+        "post_invite_link_message_in_tx": ["server.invite_link"]
+      },
+      "bins/momo-server/src/routes/channel_access_requests.rs": {
+        "create_access_request": ["channel.access_request"]
+      },
+      "bins/momo-server/src/routes/deliver.rs": {
+        "deliver_message_in_tx": ["message.send"],
+        "deliver_message_via_in_tx": ["message.send"]
+      },
+      "bins/momo-server/src/routes/dm_agents.rs": {
+        "propose_pre_admission_in_tx": ["agent.seat_request"],
+        "insert_admission_in_tx": ["agent.seat_request", "agent.seat_request", "agent.seat_request"],
+        "cancel_unadmitted_in_tx": ["agent.seat_called_off"],
+        "vote_in_tx": ["agent.seat_approve", "agent.seat_approve", "agent.seat_approve"],
+        "system_line": ["server.seat_notice"],
+        "remove_seated_agent_under_room_lock_in_tx": ["agent.seat_end"]
+      },
+      "bins/momo-server/src/routes/event_subscriptions.rs": {
+        "write_private_channel_notice": ["channel.notice"]
+      },
+      "bins/momo-server/src/routes/expressions.rs": {
+        "replace_candidate": ["expression.replace"]
+      },
+      "bins/momo-server/src/routes/github_ingress.rs": {
+        "receive": ["channel.github"]
+      },
+      "bins/momo-server/src/routes/hosted_agent_connections.rs": {
+        "request_seat": ["channel.seat_request"]
+      },
+      "bins/momo-server/src/routes/member_lifecycle.rs": {
+        "leave_group_dm_in_tx": ["room.archive"]
+      },
+      "bins/momo-server/src/routes/messages.rs": {
+        "send": ["message.send"]
+      },
+      "bins/momo-server/src/routes/push_reply.rs": {
+        "reply": ["message.push_reply"]
+      },
+      "bins/momo-server/src/routes/webhook_ingress.rs": {
+        "commit_ingress": ["channel.webhook"]
+      },
+      "bins/momo-server/src/routes/webhooks.rs": {
+        "update": ["channel.notice"],
+        "send_test": ["channel.webhook"]
+      },
+      "bins/momo-server/src/routes/welcome.rs": {
+        "enqueue_hosted_welcome_in_tx": ["channel.welcome"]
+      },
+      "bins/momo-server/src/routes/work_controls.rs": {
+        "create_spawn_approval_in_tx": ["agent.spawn_card"]
+      },
+      "bins/momo-server/src/routes/work_instructions.rs": {
+        "send_in_tx": ["work.instruction"]
+      },
+      "bins/momo-server/src/routes/work_item_handoffs.rs": {
+        "post_no_admin_channel_notice_guarded_in_tx": ["server.work_fallback"],
+        "send_question_card_in_tx": ["server.work_question"]
+      },
+      "bins/momo-server/src/routes/work_item_participants.rs": {
+        "call_agent_in_tx": ["server.work_call"]
+      },
+      "bins/momo-server/src/routes/work_session_share.rs": {
+        "share_in_tx": ["work.shared_pane_update"]
+      },
+      "bins/momo-server/src/routes/work_sessions.rs": {
+        "create_local_in_tx": ["work.shared_pane"],
+        "create_in_tx": ["work.session"],
+        "publish_session_event_in_tx": ["agent.session_line"],
+        "transition_lifecycle_in_tx": ["server.work_notice"]
+      },
+      "bins/momo-server/src/scheduler.rs": {
+        "deliver_schedule_in_tx": ["schedule.fire"]
+      },
+      "crates/momo-agent/src/origin.rs": {
+        "record_post_origin_in_tx": ["agent.port_post"]
+      },
+      "crates/momo-agent/src/run.rs": {
+        "create_agent_run_in_tx": ["agent.run"],
+        "create_held_agent_run_in_tx": ["agent.run"]
+      },
+      "crates/momo-agent/src/team_ai_task.rs": {
+        "record_progress_in_tx": ["agent.helper_progress"],
+        "record_delegate_activity_in_tx": ["agent.helper_delegation"]
+      },
+      "crates/momo-agent/src/welcome.rs": {
+        "ensure_agent_in_general_in_tx": ["channel.welcome"]
+      },
+      "crates/momo-auth/src/hosted_connection.rs": {
+        "confirm_hosted_connection_in_tx": ["channel.agent_seat"],
+        "grant_hosted_channels_in_tx": ["channel.agent_seat"]
+      },
+      "crates/momo-auth/src/hosted_oauth.rs": {
+        "approve_hosted_oauth_request_in_tx": ["channel.agent_seat"]
+      },
+      "crates/momo-messaging/src/approval_card.rs": {
+        "settle_approval_card_in_tx": ["card.result"]
+      },
+      "crates/momo-messaging/src/channel.rs": {
+        "create_channel_detailed_inner_in_tx": ["channel.create", "channel.create"],
+        "rename_channel_in_tx": ["channel.settings"],
+        "set_channel_browse_listed_in_tx": ["channel.settings"],
+        "set_channel_default_in_tx": ["channel.settings"],
+        "archive_channel_in_tx": ["channel.settings"],
+        "unarchive_channel_in_tx": ["channel.settings"],
+        "add_channel_member_in_tx": ["channel.member"]
+      },
+      "crates/momo-messaging/src/channel_browse.rs": {
+        "self_join_channel_in_tx": ["channel.member"]
+      },
+      "crates/momo-messaging/src/channel_icon.rs": {
+        "set_channel_icon_in_tx": ["channel.settings"]
+      },
+      "crates/momo-messaging/src/dm.rs": {
+        "open_direct_message_in_tx": ["dm.open", "dm.open", "dm.open"],
+        "commit_group_dm_in_tx": ["group.create", "group.create", "group.create"],
+        "rename_group_dm_in_tx": ["group.rename", "group.rename"],
+        "post_group_dm_member_left_in_tx": ["server.member_left"]
+      },
+      "crates/momo-messaging/src/huddle.rs": {
+        "start_huddle": ["huddle.start"],
+        "join_huddle": ["huddle.join"],
+        "open_record_message_in_tx": ["huddle.start"],
+        "write_ended_record_in_tx": ["huddle.end"]
+      },
+      "crates/momo-messaging/src/interaction.rs": {
+        "edit_message_in_tx": ["message.edit"],
+        "stream_message_body_in_tx": ["agent.slice"],
+        "forget_props_in_tx": ["message.delete"],
+        "make_tombstone_in_tx": ["message.delete", "message.delete"],
+        "set_reaction_in_tx": ["reaction.add", "reaction.remove"],
+        "set_pin_in_tx": ["pin.add"]
+      },
+      "crates/momo-messaging/src/message.rs": {
+        "insert_message_in_tx": ["spine"],
+        "send_message_in_tx": ["spine"],
+        "send_line_or_skip_in_tx": ["spine"],
+        "send_thread_notice_in_tx": ["spine"],
+        "thread_notice_in_tx": ["spine"],
+        "send_thread_notice_with_run_pictures_in_tx": ["spine"],
+        "send_run_line_in_tx": ["spine"],
+        "send_run_line_or_skip_in_tx": ["spine", "spine"],
+        "send_message_with_mentions_in_tx": ["spine"],
+        "send_message_with_mentions_via_in_tx": ["spine"],
+        "send_message_with_mentions_and_refs_in_tx": ["spine"],
+        "send_signed_message_in_tx": ["spine"],
+        "send_message": ["spine"],
+        "patch_message_props_in_tx": ["card.result"],
+        "patch_and_prune_message_props_in_tx": ["card.result"],
+        "forget_quoted_call_in_tx": ["server.blanking"],
+        "settle_hosted_seat_request_card_in_tx": ["channel.seat_request"]
+      },
+      "crates/momo-messaging/src/message_ref.rs": {
+        "insert_picked_refs_in_tx": ["agent.port_post"]
+      },
+      "crates/momo-messaging/src/read_state.rs": {
+        "record_mentions_in_tx": ["message.send"]
+      },
+      "crates/momo-messaging/src/scheduled.rs": {
+        "insert_schedule_in_tx": ["schedule.create"],
+        "edit_pending_in_tx": ["schedule.state"],
+        "edit_failed_body_in_tx": ["schedule.state"],
+        "rearm_failed_in_tx": ["schedule.rearm"],
+        "cancel_schedule_in_tx": ["schedule.state"],
+        "mark_sent_in_tx": ["schedule.state"],
+        "mark_failed_in_tx": ["schedule.state"],
+        "begin_attempt_in_tx": ["schedule.state"],
+        "hold_member_schedules_in_tx": ["schedule.state"],
+        "hold_lineage_schedules_in_tx": ["schedule.state"],
+        "cancel_member_schedules_in_tx": ["schedule.state"],
+        "cancel_channel_schedules_in_tx": ["schedule.state"]
+      },
+      "crates/momo-messaging/src/status_reaction.rs": {
+        "remove_eye_unless_taken": ["agent.status_reaction_off"],
+        "insert_if_allowed": ["agent.status_reaction"],
+        "on_run_taken_in_tx": ["agent.status_reaction_off"]
+      },
+      "crates/momo-messaging/src/tool_message_retention.rs": {
+        "prune_expired_tool_messages_in_tx": ["server.blanking"]
+      },
+      "crates/momo-settings/src/github_ingress.rs": {
+        "ensure_author_in_channel": ["channel.github"]
+      },
+      "crates/momo-settings/src/join.rs": {
+        "join_default_channels": ["channel.member"]
+      },
+      "crates/momo-settings/src/membership_lifecycle.rs": {
+        "leave_channel_in_tx": ["channel.settings"]
+      },
+      "crates/momo-settings/src/workspace.rs": {
+        "create_workspace_in_tx": ["channel.create", "channel.create"]
+      },
+      "crates/momo-t3/src/display_control.rs": {
+        "stamp_control_window_on_cards_in_tx": ["card.result"]
+      },
+      "crates/momo-t3/src/lifecycle.rs": {
+        "update_session_card_props_in_tx": ["card.result"]
+      },
+      "crates/momo-t3/src/session_name.rs": {
+        "rename_in_tx": ["server.blanking"]
+      },
+      "crates/momo-t3/src/work_notice.rs": {
+        "post_work_notice_in_tx": ["server.work_notice"]
+      },
+      "crates/momo-t3/src/work_share.rs": {
+        "upsert_share_in_tx": ["work.shared_pane_update"]
+      },
+      "crates/momo-unfurl/src/store.rs": {
+        "upsert_unfurl_and_cache": ["server.link_card"]
+      },
+      "crates/momo-webhook/src/installations.rs": {
+        "create_installation": ["channel.webhook"]
+      },
+      "crates/momo-workspace-actions/src/cometto_scripted.rs": {
+        "post_scripted_in_tx": ["agent.refusal"]
+      },
+      "crates/momo-workspace-actions/src/hosted_expression.rs": {
+        "propose_in_tx": ["agent.picture_card"],
+        "failure_card_in_tx": ["agent.picture_card"]
+      },
+      "crates/momo-workspace-actions/src/team_ai.rs": {
+        "propose_with_avatar_in_tx": ["agent.helper_card"]
+      },
+      "crates/momo-workspace-actions/src/team_ai_set.rs": {
+        "propose_set_in_tx": ["agent.helper_card"]
+      }
+    }
+  }
+}

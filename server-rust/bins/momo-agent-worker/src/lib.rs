@@ -176,8 +176,9 @@ use momo_db::sqlx::Row as _;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
     agent_context_window_for_chain_in_tx, patch_message_props_in_tx, send_message_in_tx,
-    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, EditedFrameRefs,
-    MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
+    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, DmWriter,
+    EditedFrameRefs, MessageType, NewMessage, RoomShut, StreamCloseOutcome, StreamEdit,
+    STREAM_PROPS_KEY,
 };
 use momo_outbox::{
     backoff_seconds, begin_claimed_job_in_tx, claim_agent_job_batch, close_claimed_job_in_tx,
@@ -236,6 +237,9 @@ enum ToolDisposition {
     Refused {
         result: momo_agent::tools::ToolResult,
     },
+    /// The conversation takes nothing new (ADR-0241 D6, #8175). No call is put up, no card is raised, and the run and
+    /// the job are over with this transaction.
+    Silenced,
 }
 
 /// ADR-0181 welcome job pre-flight: create the opener run, or post the static
@@ -1232,13 +1236,20 @@ impl AgentWorker {
         // ADR-0229 R22 (#6666) — a job queued in a channel that has since been
         // archived is closed here, before anything speaks or calls a model: the
         // run `cancelled`, the job `done`. A failed read is retried, never run.
-        match self.channel_archived(&job, &payload).await {
-            Ok(false) => {}
-            Ok(true) => return self.settle_channel_archived(&job, &payload).await,
+        //
+        // ADR-0241 D6 (#8175) — so is one queued in a conversation that takes nothing new any more.
+        match self.room_shut(&job, &payload).await {
+            Ok(None) => {}
+            Ok(Some(RoomShut::Archived)) => {
+                return self.settle_channel_archived(&job, &payload).await
+            }
+            Ok(Some(RoomShut::DmUnavailable)) => {
+                return self.settle_dm_unavailable(&job, &payload).await
+            }
             Err(error) => {
                 let endpoint = self.resolve_transport().await.endpoint;
                 return self
-                    .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
+                    .settle_retryable(&job, &format!("room check: {error}"), &endpoint)
                     .await;
             }
         }
@@ -3933,6 +3944,16 @@ impl AgentWorker {
                 self.settle_done(job, Some("awaiting approval")).await;
                 Settlement::Skipped
             }
+            Ok(ToolDisposition::Silenced) => {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "tool call not put up: nothing new can be said in the conversation"
+                );
+                self.settle_done(job, Some(SUPPRESSED_DM_UNAVAILABLE)).await;
+                Settlement::Skipped
+            }
             Ok(ToolDisposition::StepExhausted) => {
                 // G3 said no. The run ends rather than looping, and the channel
                 // is told by the `tool_result` the same transaction wrote.
@@ -4098,6 +4119,24 @@ impl AgentWorker {
                 // is a write to the run, and the call card before it takes the counter; a new owner of this job
                 // holds the run when it comes to the counter.
                 lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+                // ADR-0241 D6 (#8175): a call that cannot be put up is not made, and nobody is asked about it. What the
+                // turn spent to get here is on the ledger all the same.
+                if close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    if let Some(spent) = &spent {
+                        spent.record_in_tx(conn).await?;
+                    }
+                    let why = Some(SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(ToolDisposition::Silenced);
+                }
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the run's cards and tool lines stand
                 // where its answer will — under the request's thread, or under the request itself at
                 // a channel's top level, the main flow in a 1:1 DM. Decided once, here, and read
@@ -4324,7 +4363,10 @@ impl AgentWorker {
             })
         })
         .await?;
-        if matches!(recorded, ToolDisposition::Parked { .. }) {
+        if matches!(
+            recorded,
+            ToolDisposition::Parked { .. } | ToolDisposition::Silenced
+        ) {
             self.spend.written(job);
         }
         Ok(recorded)
@@ -6235,6 +6277,20 @@ impl AgentWorker {
                     close_claimed_job_in_tx(conn, &claim, JobEnd::Done, None).await?;
                     return Ok(());
                 }
+                // Asked when the job was taken too; somebody may have become unavailable since (#8175).
+                if close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    created.id,
+                )
+                .await?
+                {
+                    let why = Some(SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(());
+                }
                 // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
                 // its own text, the mark on, no reaction; every other agent keeps the line below.
                 if momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
@@ -6392,17 +6448,59 @@ impl AgentWorker {
     }
 
     /// ADR-0229 R22 (#6666): is the job's channel an archived public or private
-    /// channel? Read live, in the job's own workspace, at claim time.
-    async fn channel_archived(
+    /// channel? ADR-0241 D6 (#8175): or a conversation that takes nothing new? Read live, in
+    /// the job's own workspace, at claim time.
+    async fn room_shut(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
-    ) -> Result<bool, momo_db::DbError> {
+    ) -> Result<Option<RoomShut>, momo_db::DbError> {
         let (workspace_id, channel_id) = (job.workspace_id, payload.channel_id);
         with_tenant_tx(&self.pool, workspace_id, move |conn| {
-            Box::pin(async move { momo_messaging::channel_archived_in_tx(conn, channel_id).await })
+            Box::pin(async move {
+                let by = DmWriter::AgentOrServer;
+                momo_messaging::room_shut_in_tx(conn, workspace_id, channel_id, by).await
+            })
         })
         .await
+    }
+
+    /// ADR-0241 D6 (#8175): close a job whose conversation takes nothing new any more: the run
+    /// `cancelled` (code `dm_unavailable`), an answer an earlier attempt had begun stopped where
+    /// it is, the job `done`. No model call, nothing posted, nothing retried.
+    async fn settle_dm_unavailable(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let (channel_id, agent_member_id) = (payload.channel_id, payload.agent_member_id);
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+                    close_run_for_shut_dm_in_tx(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        agent_member_id,
+                        run_id,
+                    )
+                    .await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("dm-unavailable close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job, Some(SUPPRESSED_DM_UNAVAILABLE)).await;
+        Settlement::Skipped
     }
 
     /// ADR-0229 R22 (#6666): close a job whose channel was archived after it was
@@ -6804,6 +6902,20 @@ impl AgentWorker {
                     close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&note)).await?;
                     return Ok(false);
                 };
+                // Asked when the job was taken too; somebody may have become unavailable since (#8175).
+                if close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(false);
+                }
                 if let Some(line) = sleeping {
                     if momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
                         conn,
@@ -8828,8 +8940,9 @@ async fn hold_turn_back_in_tx(
 
 /// May the agent still speak in this room, now that something of its is about to be put up? While the model was
 /// answering the channel may have been archived (ADR-0229 R22, #6666) or made private without the agent (#7794 AC4),
-/// and the agent itself may have been archived (ADR-0229 D1-8 · R18, #7658). If so the run is closed `cancelled`, and
-/// this is why: nothing is posted, and the caller still has the job to end.
+/// the agent itself may have been archived (ADR-0229 D1-8 · R18, #7658), and a conversation may take nothing new any more
+/// (ADR-0241 D6, #8175). If so the run is closed `cancelled`, and this is why: nothing is posted, and the caller still has
+/// the job to end. The caller has locked the run.
 ///
 /// A result that is put up without this question is refused by the message spine when the channel is archived — and a
 /// job that carries only its end (`finish_only`) comes back to be refused again.
@@ -8840,9 +8953,18 @@ async fn close_silenced_run_in_tx(
     channel_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<&'static str>, DbError> {
-    if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
-        close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
-        return Ok(Some(SUPPRESSED_CHANNEL_ARCHIVED));
+    let by = DmWriter::AgentOrServer;
+    match momo_messaging::room_shut_before_a_line_in_tx(conn, workspace_id, channel_id, by).await? {
+        Some(RoomShut::Archived) => {
+            close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+            return Ok(Some(SUPPRESSED_CHANNEL_ARCHIVED));
+        }
+        Some(RoomShut::DmUnavailable) => {
+            close_run_for_shut_dm_in_tx(conn, workspace_id, channel_id, agent_member_id, run_id)
+                .await?;
+            return Ok(Some(SUPPRESSED_DM_UNAVAILABLE));
+        }
+        None => {}
     }
     if private_channel_membership_missing_in_tx(conn, workspace_id, channel_id, agent_member_id)
         .await?
@@ -8855,6 +8977,88 @@ async fn close_silenced_run_in_tx(
         return Ok(Some(SUPPRESSED_TEAM_AGENT_ARCHIVED));
     }
     Ok(None)
+}
+
+/// ADR-0241 D6 (#8175) — why a turn is held back, its run is over and its job is done, when the conversation takes nothing
+/// new. One word, whatever the cause is.
+const SUPPRESSED_DM_UNAVAILABLE: &str = momo_messaging::DM_UNAVAILABLE_CODE;
+
+/// Something of an agent's is about to be put up in this conversation. If nothing new can be said there, its run is over
+/// ([`close_run_for_shut_dm_in_tx`]), and the caller ends the job. The caller has locked the run.
+async fn close_run_if_dm_is_shut_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let by = DmWriter::AgentOrServer;
+    if !momo_messaging::dm_unavailable_before_a_line_in_tx(conn, workspace_id, channel_id, by)
+        .await?
+    {
+        return Ok(false);
+    }
+    close_run_for_shut_dm_in_tx(conn, workspace_id, channel_id, agent_member_id, run_id).await?;
+    Ok(true)
+}
+
+/// Close a run whose conversation takes nothing new: `cancelled` with that one word. What it was writing stops with the words
+/// it has, its status eye is off, a longer piece of work ends with it, and the rail is told. No line is written.
+async fn close_run_for_shut_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_messaging::stop_stream_of_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        EditedFrameRefs::OmitForNonAppRole,
+    )
+    .await?;
+    // Between two attempts a run reads `failed`. Its job is ours, so that is not its end; this is.
+    momo_agent::run::resume_run_between_attempts_in_tx(conn, run_id).await?;
+    let error = momo_messaging::dm_unavailable_run_error();
+    let ended = momo_agent::cancel_run_in_tx(conn, workspace_id, run_id, &error).await?;
+    let task_end = momo_agent::team_ai_task::END_CANCELLED;
+    momo_agent::team_ai_task::end_in_tx(conn, workspace_id, run_id, task_end).await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    if ended {
+        emit_terminal_agent_status(
+            conn,
+            workspace_id,
+            channel_id,
+            agent_member_id,
+            run_id,
+            RunStatus::Cancelled,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// [`close_run_if_dm_is_shut_in_tx`] in a transaction of its own, for what is put up while the model still speaks. The turn
+/// finds its run over when it comes to its end, and closes its job then. An error is only logged: the same end asks again.
+async fn close_run_if_dm_is_shut(pool: &PgPool, address: momo_agent::AgentRunAddress) {
+    let momo_agent::AgentRunAddress {
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+    } = address;
+    let closed = with_tenant_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+            close_run_if_dm_is_shut_in_tx(conn, workspace_id, channel_id, agent_member_id, run_id)
+                .await
+        })
+    })
+    .await;
+    if let Err(error) = closed {
+        tracing::warn!(run_id = %run_id, error = %error, "a run whose conversation is shut is not closed yet");
+    }
 }
 
 /// Result of checking `agent_run` status + `deadline_at` before issuing a model
@@ -9026,7 +9230,9 @@ impl TurnCommit {
     fn closing_outcome(&self) -> Option<StreamCloseOutcome> {
         match self {
             TurnCommit::Committed { .. } => None,
-            TurnCommit::Suppressed(reason) if *reason == SUPPRESSED_RUN_CANCELLED => {
+            TurnCommit::Suppressed(reason)
+                if [SUPPRESSED_RUN_CANCELLED, SUPPRESSED_DM_UNAVAILABLE].contains(reason) =>
+            {
                 Some(StreamCloseOutcome::Cancelled)
             }
             TurnCommit::Suppressed(_) => Some(StreamCloseOutcome::Failed),

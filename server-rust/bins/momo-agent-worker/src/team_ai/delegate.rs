@@ -381,6 +381,20 @@ impl AgentWorker {
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(Began::Gone);
                 }
+                // ADR-0241 D6 (#8175): nobody would read what comes back, so nothing is asked of Hermes.
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(Began::Gone);
+                }
                 // B13-I5, third fence — and the bundle that matters to a delegation is `hermes`, not
                 // `long_research` (F17, P4-4): read as it is NOW.
                 if !team_ai::read_roles_in_tx(conn, workspace_id)
@@ -466,8 +480,8 @@ impl AgentWorker {
                         .with_schema("momo.team_ai_turn.v1", audit_detail),
                 )
                 .await?;
-                // ADR-0245 CQ2-1. Only here: the job that will call Hermes is this one's result. Every other
-                // way out has a sentence that follows, or nothing to say.
+                // ADR-0245 CQ2-1. Here, and where the conversation is shut: the job that will call Hermes is this
+                // one's result. Every other way out has a sentence that follows, or nothing to say.
                 close_claimed_job_in_tx(
                     conn,
                     &claim,

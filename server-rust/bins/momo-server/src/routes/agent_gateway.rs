@@ -222,6 +222,18 @@ pub async fn pending_jobs(
                         }
                         continue;
                     }
+                    // ADR-0241 D6 (#8175): nobody is handed work for a conversation that takes nothing new.
+                    if let Some(run_id) = run {
+                        let lease = GatewayLeaseBinding {
+                            job_id: job.id,
+                            lease_id: job.lease_id,
+                        };
+                        if closed_in_shut_dm_in_tx(conn, workspace_id, agent_id, run_id, lease, refs)
+                            .await?
+                        {
+                            continue;
+                        }
+                    }
                     // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency
                     // slot acquisition right before handing out a gateway turn.
                     if let Some(run_id) = run {
@@ -561,6 +573,7 @@ pub async fn event(
         actor_member_id,
         via_token_id,
         hosted_lease: false,
+        message_refs_enabled: state.message_refs_enabled,
     };
 
     settle_db(
@@ -631,6 +644,71 @@ pub(crate) struct GatewayEventInput {
     /// an expired-but-unclaimed lease still authorizes its own handle. `false`
     /// on the REST callback: the managed gateway's rule is unchanged.
     pub hosted_lease: bool,
+    /// `MOMO_MESSAGE_REFS_ENABLED` (ADR-0226 D10), for a message that is closed with its run.
+    pub message_refs_enabled: bool,
+}
+
+/// ADR-0241 D6 (#8175): an agent speaks up about a run whose conversation takes nothing new. Then the run is over — with what
+/// it was writing, and with its job — and nothing of what the agent says is kept. `Some` is the answer to the agent.
+///
+/// The caller holds the run's lock, and has found that it is this agent's, that its lease is good and that it is not over.
+pub(crate) async fn ended_in_shut_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    run: &GatewayRunSnapshot,
+    lease: GatewayLeaseBinding,
+    message_refs_enabled: bool,
+) -> Result<Option<ApiError>, momo_db::DbError> {
+    let by = momo_messaging::DmWriter::AgentOrServer;
+    if !momo_messaging::dm_unavailable_before_a_line_in_tx(conn, workspace_id, run.channel_id, by)
+        .await?
+    {
+        return Ok(None);
+    }
+    let why = Some(momo_messaging::DM_UNAVAILABLE_CODE);
+    settle_gateway_job_in_tx(conn, workspace_id, run_id, lease, why).await?;
+    super::agent_runs::cancel_run_for_shut_dm_in_tx(
+        conn,
+        workspace_id,
+        run.channel_id,
+        run.agent_member_id,
+        run_id,
+        message_refs_enabled,
+    )
+    .await?;
+    Ok(Some(crate::routes::messages::dm_unavailable_refusal()))
+}
+
+/// [`ended_in_shut_dm_in_tx`] for a job `agent_id` has just claimed: `true` when it is closed and is handed to nobody. The
+/// question comes before the run's lock, so that work for any other conversation waits for nothing here.
+pub(crate) async fn closed_in_shut_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_id: Uuid,
+    run_id: Uuid,
+    lease: GatewayLeaseBinding,
+    message_refs_enabled: bool,
+) -> Result<bool, momo_db::DbError> {
+    if !momo_messaging::dm_unavailable_to_run_in_tx(conn, workspace_id, run_id).await? {
+        return Ok(false);
+    }
+    let why = Some(momo_messaging::DM_UNAVAILABLE_CODE);
+    settle_gateway_job_in_tx(conn, workspace_id, run_id, lease, why).await?;
+    if let Some(run) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await? {
+        if run.agent_member_id == agent_id && !run.status.is_terminal() {
+            super::agent_runs::cancel_run_for_shut_dm_in_tx(
+                conn,
+                workspace_id,
+                run.channel_id,
+                agent_id,
+                run_id,
+                message_refs_enabled,
+            )
+            .await?;
+        }
+    }
+    Ok(true)
 }
 
 /// **The** gateway progress transaction. Both doors reach the run ledger
@@ -658,6 +736,7 @@ pub(crate) async fn record_gateway_event_in_tx(
         actor_member_id,
         via_token_id,
         hosted_lease,
+        message_refs_enabled,
     } = input;
     let Some(run) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await? else {
         return Ok(Err(ApiError::not_found("agent run not found")));
@@ -745,6 +824,14 @@ pub(crate) async fn record_gateway_event_in_tx(
             StatusCode::CONFLICT,
             "gateway cancellation acknowledgement has no rejected run",
         )));
+    }
+    if !run.status.is_terminal() {
+        let refs = message_refs_enabled;
+        if let Some(over) =
+            ended_in_shut_dm_in_tx(conn, workspace_id, run_id, &run, lease, refs).await?
+        {
+            return Ok(Err(over));
+        }
     }
 
     if matches!(status, "running" | "thinking" | "streaming") {
@@ -987,6 +1074,7 @@ pub async fn complete(
             .config
             .claude_subscription_agents_enabled,
         hosted_lease: false,
+        message_refs_enabled: state.message_refs_enabled,
     };
 
     let outcome = settle_db(
@@ -1046,6 +1134,8 @@ pub(crate) struct GatewayCompleteInput {
     pub claude_subscription_agents_enabled: bool,
     /// ADR-0162 증보 3 부록 (#3530) — see [`GatewayEventInput::hosted_lease`].
     pub hosted_lease: bool,
+    /// See [`GatewayEventInput::message_refs_enabled`].
+    pub message_refs_enabled: bool,
 }
 
 /// **The** gateway completion transaction — four writes, one transaction, two
@@ -1078,6 +1168,7 @@ pub(crate) async fn complete_gateway_run_in_tx(
         subscription_agents_enabled,
         claude_subscription_agents_enabled,
         hosted_lease,
+        message_refs_enabled,
     } = input;
     let body_text = timeline_body(body.as_deref(), succeeded, safe_error.as_deref());
     let Some(run) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await? else {
@@ -1197,6 +1288,35 @@ pub(crate) async fn complete_gateway_run_in_tx(
                 ),
             )),
         });
+    }
+
+    // ADR-0241 D6 (#8175): no answer, and none of its words kept — but what it cost is on the bill.
+    if let Some(over) = ended_in_shut_dm_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &run,
+        lease,
+        message_refs_enabled,
+    )
+    .await?
+    {
+        let resolved = RunUsageReport::resolve(
+            usage.as_ref(),
+            &run.model,
+            run.requested_effort.as_deref(),
+            run.profile_effort_pref.as_deref(),
+        );
+        record_run_usage_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            run.agent_member_id,
+            run.channel_id,
+            &resolved,
+        )
+        .await?;
+        return Ok(Err(over));
     }
 
     // #4054 — a reported app id is shape-checked at the door; here it must also be an

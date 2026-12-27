@@ -63,6 +63,7 @@ use serde_json::json;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::dm_door::{dm_unavailable_in_tx, DmWriter};
 use crate::identity::is_channel_member;
 use crate::interaction::{
     build_reaction_payload, lock_message_for_status_in_tx, ReactionAction, ReactionDelta,
@@ -346,7 +347,18 @@ async fn insert_if_allowed(
     }
     // ADR-0229 R22 (#6666): no new status reaction in an archived channel. Taking the eye (or the
     // check) off at a run's end stays open — that removes a marker, it adds nothing.
-    if crate::archive_guard::channel_archived_key_share_in_tx(&mut *conn, locked.channel_id).await?
+    // ADR-0241 D6 (#8175): nor in a DM that takes nothing new.
+    let door =
+        crate::archive_guard::channel_door_key_share_in_tx(&mut *conn, locked.channel_id).await?;
+    if door.archived
+        || door.dm
+            && dm_unavailable_in_tx(
+                &mut *conn,
+                workspace_id,
+                locked.channel_id,
+                DmWriter::AgentOrServer,
+            )
+            .await?
     {
         return Ok(None);
     }

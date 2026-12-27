@@ -7360,6 +7360,11 @@
           type: string
           nullable: true
           enum: [not_hosted, open, awaiting_owner, owner_only, not_approvable, connection_unavailable, delivery_disabled, subscription_disabled, claude_subscription_agent_paused, null]
+        canSend:
+          type: boolean
+          description: >
+            Present only for a person who sits in this DM and asks from the app
+            (a full session). An older server never sends it.
 
     CreateHostedAgentConnectionRequest:
       type: object
@@ -8989,6 +8994,22 @@
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    MemberBlock:
+      type: object
+      additionalProperties: false
+      required: [memberId, blockedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        blockedAtMs: {type: integer, format: int64}
+    MemberBlocksResponse:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          maxItems: 500
+          items: {$ref: "#/components/schemas/MemberBlock"}
     ModerationOutcome:
       type: string
       nullable: true

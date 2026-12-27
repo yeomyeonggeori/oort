@@ -60,7 +60,7 @@
 
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
-    open_stream_message_for_run_in_tx, opening_stream_props, send_thread_notice_in_tx,
+    open_stream_message_for_run_in_tx, opening_stream_props, send_thread_notice_or_skip_in_tx,
     stream_message_body_in_tx, EditedFrameRefs, InteractionRefused, MessageType, NewMessage,
     StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
 };
@@ -85,6 +85,10 @@ pub enum StreamError {
     /// was taken down must not come back that way (ADR-0241 D7 ④, #8175).
     #[error("the run ended before this slice was published")]
     RunOver,
+    /// The conversation takes nothing new any more (ADR-0241 D6, #8175). What is already there stays; no message is opened,
+    /// and none grows.
+    #[error("nothing new can be said in this conversation right now")]
+    DmUnavailable,
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -315,7 +319,7 @@ impl MessageStream {
                 // set this is the write that creates the answer *inside* the thread,
                 // so it is also the one that must move the root's 「답글 N개」. With
                 // `root_id` `None` it is the write it always was.
-                send_thread_notice_in_tx(
+                send_thread_notice_or_skip_in_tx(
                     conn,
                     workspace_id,
                     NewMessage {
@@ -344,7 +348,7 @@ impl MessageStream {
                     },
                 )
                 .await
-                .map(Ok)
+                .map(|sent| sent.ok_or(StreamError::DmUnavailable))
             })
         })
         .await??;
@@ -414,7 +418,12 @@ impl MessageStream {
                     EditedFrameRefs::OmitForNonAppRole,
                 )
                 .await
-                .map(|written| written.map_err(StreamError::Refused))
+                .map(|written| {
+                    written.map_err(|refused| match refused {
+                        InteractionRefused::DmUnavailable => StreamError::DmUnavailable,
+                        refused => StreamError::Refused(refused),
+                    })
+                })
             })
         })
         .await??;

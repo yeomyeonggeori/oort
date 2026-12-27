@@ -66,10 +66,10 @@ use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_for_thread,
     list_channel_page_within_floor, list_hosted_inbox_within_floors_in_tx,
     list_message_origins_in_tx, list_message_ref_stubs_in_tx, message_ids_in_thread_in_tx,
-    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
-    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
-    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
-    HOSTED_INBOX_LIMIT_DEFAULT,
+    message_ids_within_floor_in_tx, send_thread_notice_in_tx, send_thread_notice_or_skip_in_tx,
+    validate_quote_target_in_tx, validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor,
+    MessageOrigin, MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage,
+    SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -2611,6 +2611,7 @@ async fn message_post(
                         // ADR-0148 증보 (#4887): an agent's `oort_message_post` chooses its own place
                         // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
                         also_in_channel: false,
+                        by_person: false,
                     },
                     None,
                     move |conn, message, deduped| {
@@ -2684,7 +2685,27 @@ async fn message_post(
                     {
                         return Err(PostFailure::Refused(ToolFailure::AttachmentNotLinkable))
                     }
-                    Err(_) => return Ok(Err(ToolFailure::Conflict)),
+                    Err(rejected) => {
+                        // ADR-0241 D6 (#8175): nothing was written, and the run this was said for is over when the
+                        // conversation that takes nothing new is its own.
+                        let spoken_for = handle_run
+                            .as_ref()
+                            .filter(|run| run.channel_id == channel_id);
+                        if let (momo_messaging::SendRejected::DmUnavailable, Some(run)) =
+                            (rejected, spoken_for)
+                        {
+                            crate::routes::agent_runs::cancel_run_for_shut_dm_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                channel_id,
+                                caller.agent_member_id,
+                                run.run_id,
+                                message_refs_enabled,
+                            )
+                            .await?;
+                        }
+                        return Ok(Err(ToolFailure::Conflict));
+                    }
                 };
 
                 // The mention pass, exactly as the REST send runs it and with the
@@ -3012,6 +3033,68 @@ fn delegated_work_prompt(work: &Value) -> Option<String> {
     Some(prompt)
 }
 
+/// Up to `limit` jobs, leased to this agent. One whose conversation takes nothing new (ADR-0241 D6, #8175) is closed with its
+/// run and handed to nobody, and the next in line takes its place.
+async fn claim_open_jobs_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    connection_id: Uuid,
+    limit: i64,
+    lease_seconds: i64,
+    message_refs_enabled: bool,
+) -> Result<Vec<momo_outbox::ClaimedGatewayJob>, DbError> {
+    let mut open = Vec::new();
+    loop {
+        let wanted = limit - open.len() as i64;
+        let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
+            conn,
+            caller.workspace_id,
+            caller.agent_member_id,
+            connection_id,
+            wanted,
+            lease_seconds,
+        )
+        .await
+        .map_err(DbError::from)?;
+        // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
+        // longer taken comes off, in this tx.
+        momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+            conn,
+            caller.workspace_id,
+            caller.agent_member_id,
+        )
+        .await?;
+        let mut closed_one = false;
+        for job in claimed {
+            let closed = match Uuid::parse_str(job.run_id_field()) {
+                Ok(run_id) => {
+                    crate::routes::agent_gateway::closed_in_shut_dm_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        run_id,
+                        GatewayLeaseBinding {
+                            job_id: job.id,
+                            lease_id: job.lease_id,
+                        },
+                        message_refs_enabled,
+                    )
+                    .await?
+                }
+                Err(_) => false,
+            };
+            if closed {
+                closed_one = true;
+            } else {
+                open.push(job);
+            }
+        }
+        if !closed_one || open.len() as i64 >= limit {
+            return Ok(open);
+        }
+    }
+}
+
 async fn jobs_claim(
     state: &AppState,
     caller: HostedCaller,
@@ -3044,22 +3127,13 @@ async fn jobs_claim(
                 caller.agent_member_id,
             )
             .await?;
-            let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
+            let claimed = claim_open_jobs_in_tx(
                 conn,
-                caller.workspace_id,
-                caller.agent_member_id,
+                caller,
                 identity.connection_id,
                 limit,
                 lease_seconds,
-            )
-            .await
-            .map_err(DbError::from)?;
-            // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-            // longer taken comes off, in this tx.
-            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
+                message_refs_enabled,
             )
             .await?;
             // PX5 ① (#6760): read once per call; `None` for every agent but a member's own
@@ -3327,7 +3401,17 @@ async fn job_start(
                     // the person deciding it — `closed: run_awaiting_approval`; a run this
                     // agent can no longer see is the existing 409. The two closed values
                     // are the existing ones (ADR-0162 증보 6 S3).
-                    if momo_messaging::channel_archived_in_tx(conn, handle.channel_id).await? {
+                    //
+                    // ADR-0241 D6 (#8175): so is one of a conversation that takes nothing new
+                    // (code `dm_unavailable`).
+                    let shut = momo_messaging::room_shut_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        handle.channel_id,
+                        momo_messaging::DmWriter::AgentOrServer,
+                    )
+                    .await?;
+                    if let Some(shut) = shut {
                         let Some(run) = momo_agent::lock_gateway_run_in_tx(
                             conn,
                             caller.workspace_id,
@@ -3340,7 +3424,19 @@ async fn job_start(
                         let closed = if run.status == momo_agent::RunStatus::AwaitingApproval {
                             CLOSED_RUN_AWAITING_APPROVAL
                         } else {
-                            if !run.status.is_terminal() {
+                            if run.status.is_terminal() {
+                                // Over already.
+                            } else if shut == momo_messaging::RoomShut::DmUnavailable {
+                                crate::routes::agent_runs::cancel_run_for_shut_dm_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    run.channel_id,
+                                    run.agent_member_id,
+                                    handle.run_id,
+                                    message_refs_enabled,
+                                )
+                                .await?;
+                            } else {
                                 momo_agent::cancel_run_in_tx(
                                     conn,
                                     caller.workspace_id,
@@ -3432,22 +3528,13 @@ async fn job_start(
                         caller.agent_member_id,
                     )
                     .await?;
-                    let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
+                    let claimed = claim_open_jobs_in_tx(
                         conn,
-                        caller.workspace_id,
-                        caller.agent_member_id,
+                        caller,
                         identity.connection_id,
                         1,
                         lease_seconds,
-                    )
-                    .await
-                    .map_err(DbError::from)?;
-                    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-                    // longer taken comes off, in this tx.
-                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                        conn,
-                        caller.workspace_id,
-                        caller.agent_member_id,
+                        message_refs_enabled,
                     )
                     .await?;
                     match claimed.into_iter().next() {
@@ -3540,6 +3627,7 @@ async fn job_start(
                     actor_member_id: Some(caller.agent_member_id),
                     via_token_id: Some(caller.token_id),
                     hosted_lease: !is_signal_job,
+                    message_refs_enabled,
                 },
             )
             .await?
@@ -3830,6 +3918,7 @@ async fn run_event(
     let raw_activities = raw_activities_of(args)?;
     let raw_plan = raw_plan_of(args)?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -3920,6 +4009,7 @@ async fn run_event(
                     actor_member_id: Some(caller.agent_member_id),
                     via_token_id: Some(caller.token_id),
                     hosted_lease: true,
+                    message_refs_enabled,
                 },
             )
             .await?;
@@ -4045,6 +4135,7 @@ async fn run_complete(
     let app_notice = validated_app_notice(args.get("appNotice"), None)
         .map_err(|_| ToolFailure::InvalidArguments)?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
@@ -4135,6 +4226,7 @@ async fn run_complete(
                     subscription_agents_enabled,
                     claude_subscription_agents_enabled,
                     hosted_lease: !is_signal_run,
+                    message_refs_enabled,
                 },
             )
             .await?;
@@ -4345,6 +4437,7 @@ async fn action_propose(
     let prepared_expression = prepare_expression(state, caller, &pure.args, &raw_handle).await?;
 
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
     let now = chrono::Utc::now();
     let expires_at = momo_agent::default_expires_at(now, momo_agent::DEFAULT_TTL_SECONDS);
 
@@ -4411,6 +4504,24 @@ async fn action_propose(
             // was given without holding anything for the seconds the preparation took.
             if let Err(failure) = refuse_unusable_run_in_tx(conn, caller, &handle, &run).await? {
                 return Ok(Err(failure));
+            }
+            // ADR-0241 D6 (#8175): no card where nothing new is taken, and the run that asked is over.
+            // Before anything is staged for the card.
+            if crate::routes::agent_gateway::ended_in_shut_dm_in_tx(
+                conn,
+                caller.workspace_id,
+                handle.run_id,
+                &run,
+                GatewayLeaseBinding {
+                    job_id: handle.job_id,
+                    lease_id: handle.lease_id,
+                },
+                message_refs_enabled,
+            )
+            .await?
+            .is_some()
+            {
+                return Ok(Err(ToolFailure::Conflict));
             }
             // **The two "already full" answers come first — for the two actions whose
             // text is judged against the roster** (증보 v3, security review of #3797):
@@ -6409,7 +6520,7 @@ fn suggestion_refusal_to_tool_failure(refusal: momo_agent::SuggestionRefusal) ->
 ///    to speak for a run somebody else now holds;
 /// 3. the requester is read from `agent_run.trigger_message_id` and must be a
 ///    human, or the call is `no_human_requester` with nothing written;
-/// 4. the card goes out through `send_thread_notice_in_tx` — `channel_seq`
+/// 4. the card goes out through `send_thread_notice_or_skip_in_tx` — `channel_seq`
 ///    bump, message, outbox row, and the thread rollup + `thread.updated` when
 ///    it is a reply — in the **handle's** channel.
 ///
@@ -6429,6 +6540,7 @@ async fn card_suggest(
     let suggestion = momo_agent::validate_suggestion(arguments_value, &CARD_SUGGEST_DOOR_KEYS)
         .map_err(suggestion_refusal_to_tool_failure)?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -6516,11 +6628,11 @@ async fn card_suggest(
                 Err(refusal) => return Ok(Err(suggestion_refusal_to_tool_failure(refusal))),
             };
 
-            // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
+            // The thread notice, not `send_message_in_tx` (#2959 M1):
             // the same single send transaction, plus the thread rollup and
             // `thread.updated` when the card is a reply, so it shows up in the
             // thread's count and live view. No mention pass, no inbox fan-out.
-            let sent = send_thread_notice_in_tx(
+            let sent = send_thread_notice_or_skip_in_tx(
                 conn,
                 caller.workspace_id,
                 NewMessage {
@@ -6540,6 +6652,20 @@ async fn card_suggest(
                 },
             )
             .await?;
+            let Some(sent) = sent else {
+                // ADR-0241 D6 (#8175): no card where nothing new is taken, and the run is over. (A card that is up
+                // already is answered as it is, above.)
+                crate::routes::agent_runs::cancel_run_for_shut_dm_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    channel_id,
+                    caller.agent_member_id,
+                    handle.run_id,
+                    message_refs_enabled,
+                )
+                .await?;
+                return Ok(Err(ToolFailure::Conflict));
+            };
             Ok(Ok((sent.message.id, sent.message.seq, sent.deduped)))
         })
     })
@@ -7255,7 +7381,7 @@ mod tests {
         );
         for (door, code) in [("hosted", &hosted), ("worker", &worker)] {
             assert!(
-                code.contains("send_thread_notice_in_tx"),
+                code.contains("send_thread_notice_or_skip_in_tx"),
                 "{door}: the one write, with the thread rollup"
             );
             assert!(

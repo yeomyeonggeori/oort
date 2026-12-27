@@ -39,8 +39,9 @@ use momo_agent::tools::{
 };
 use momo_db::{DbError, PgConnection, PgPool};
 use momo_messaging::{
-    cent_channel, find_client_message_in_tx, send_message_in_tx, send_run_line_in_tx,
-    send_thread_notice_in_tx, MessageType, NewMessage,
+    cent_channel, dm_unavailable_before_a_line_in_tx, find_client_message_in_tx,
+    send_message_in_tx, send_run_line_or_skip_in_tx, send_thread_notice_or_skip_in_tx, DmWriter,
+    MessageType, NewMessage, DM_UNAVAILABLE_MESSAGE,
 };
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::work_control::{
@@ -176,7 +177,7 @@ pub async fn execute_with_output_cap(
 ///
 /// It runs with no approval card (`ApprovalReason::SuggestionOnly`) because it
 /// writes one message and runs nothing: no PTY, no provider link, no settings
-/// route. The card's single write is `send_thread_notice_in_tx` in its own tenant
+/// route. The card's single write is `send_thread_notice_or_skip_in_tx` in its own tenant
 /// transaction (seq + message + outbox); the `tool_result` that follows is
 /// `write_result`'s as for every other tool.
 ///
@@ -244,7 +245,7 @@ async fn card_suggest(
                 None
             };
             // With the thread rollup + `thread.updated` when it is a reply.
-            send_thread_notice_in_tx(
+            let card = send_thread_notice_or_skip_in_tx(
                 conn,
                 workspace_id,
                 NewMessage {
@@ -262,16 +263,18 @@ async fn card_suggest(
                 },
             )
             .await?;
-            Ok(Ok(requester.display_name))
+            Ok(Ok(card.map(|_| requester.display_name)))
         })
     })
     .await?;
 
     Ok(match posted {
-        Ok(display_name) => ToolResult::ok(
+        Ok(Some(display_name)) => ToolResult::ok(
             &call.call_id,
             suggestion_tool_output(&display_name, label, command_id),
         ),
+        // ADR-0241 D6 (#8175): no card. The turn ends with its answer, which is not put up either.
+        Ok(None) => ToolResult::error(&call.call_id, DM_UNAVAILABLE_MESSAGE),
         Err(refusal) => ToolResult::error(&call.call_id, suggestion_refusal_output(refusal)),
     })
 }
@@ -1058,6 +1061,12 @@ async fn spawn_session_in_tx(
         });
     }
 
+    // ADR-0241 D6 (#8175): no work is started from a conversation that takes nothing new.
+    let by = DmWriter::AgentOrServer;
+    if dm_unavailable_before_a_line_in_tx(conn, input.workspace_id, input.channel_id, by).await? {
+        return Ok(ToolResult::error(call_id, DM_UNAVAILABLE_MESSAGE));
+    }
+
     // ---- writes ------------------------------------------------------------
     let session_id = allocate_uuid_v7(conn).await?;
     let props = card_props(
@@ -1264,7 +1273,9 @@ pub(crate) async fn write_result_with_cap(
                 }
             };
             // In the thread, uncounted (`counts_as_thread_reply`): like the call card, it is a trace.
-            send_run_line_in_tx(
+            // Where nothing new is taken it is left out (ADR-0241 D6, #8175). The tool has run; the turn's
+            // end finds the door shut and closes the run.
+            send_run_line_or_skip_in_tx(
                 conn,
                 context.workspace_id,
                 NewMessage {

@@ -663,7 +663,33 @@ fn send_rejection(rejected: SendRejected) -> ApiError {
         ),
         // ADR-0229 R22 (#6666): one closed reason for every write into an archived channel.
         SendRejected::ChannelArchived => channel_archived_refusal(),
+        SendRejected::DmUnavailable => dm_unavailable_refusal(),
     }
+}
+
+/// ADR-0241 D6 (#8175): the one refusal of everything new in a DM that takes nothing new — a message, an edit, a reaction, a
+/// pin, a name, a huddle, a schedule, a conversation that is not there yet. It is the same for both sides and for every
+/// reason, and nothing beside it says which it was: no other code, no detail, no log line, no audit row.
+pub(crate) fn dm_unavailable_refusal() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        momo_messaging::DM_UNAVAILABLE_CODE,
+        momo_messaging::DM_UNAVAILABLE_MESSAGE,
+    )
+}
+
+/// The same, for what a person starts in `channel_id` that is not a message yet: a schedule, a request to an agent, work on
+/// their own computer. Asked in the transaction that would write it. A channel always takes it.
+pub(crate) async fn takes_something_new_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    let by = momo_messaging::DmWriter::Person;
+    if momo_messaging::dm_unavailable_in_tx(conn, workspace_id, channel_id, by).await? {
+        return Ok(Err(dm_unavailable_refusal()));
+    }
+    Ok(Ok(()))
 }
 
 /// ADR-0229 R22 (#6666): the one refusal every write into an archived public or private channel
@@ -1819,6 +1845,7 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
     let status = match refused {
         // ADR-0229 R22 (#6666): the same coded refusal the send answers.
         InteractionRefused::ChannelArchived => return channel_archived_refusal(),
+        InteractionRefused::DmUnavailable => return dm_unavailable_refusal(),
         InteractionRefused::NotFound => StatusCode::NOT_FOUND,
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
@@ -2073,7 +2100,7 @@ async fn stream_edit(
     let message_refs_enabled = state.message_refs_enabled;
     let keep_ref_markers = agent_keeps_ref_markers(state, principal);
     let actor_is_human = principal.kind == PrincipalKind::Human;
-    let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let (outcome, ref_stubs) = match tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
                 conn,
@@ -2125,15 +2152,98 @@ async fn stream_edit(
         })
     })
     .await
-    .map_err(|failure| match failure {
-        SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => work_item_lock_conflict("messages.stream_edit", &error)
-            .unwrap_or_else(|| db_error("messages.stream_edit", error)),
-    })?;
+    {
+        Ok(written) => written,
+        Err(SendFailure::Rejected(rejection)) => {
+            if rejection.code == Some(momo_messaging::DM_UNAVAILABLE_CODE) {
+                stop_refused_answer(state, workspace_id, message_id, actor_member_id).await;
+            }
+            return Err(rejection);
+        }
+        Err(SendFailure::Db(error)) => {
+            return Err(work_item_lock_conflict("messages.stream_edit", &error)
+                .unwrap_or_else(|| db_error("messages.stream_edit", error)))
+        }
+    };
 
     let mut dto = stream_message_dto(outcome.message());
     dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
     Ok(Json(dto))
+}
+
+/// ADR-0241 D6 (#8175): a slice of an answer was refused because its conversation takes nothing new. Whoever was writing it
+/// may never come back to close it, so it is closed here: it stands with the words it has, and the run it was for is over.
+///
+/// A transaction of its own. The refused one held the message, and the run is locked first (ADR-0245 CQ2-7). An error is only
+/// logged: the slice has its answer, and the next one asks again.
+async fn stop_refused_answer(
+    state: &AppState,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    author_member_id: Uuid,
+) {
+    let message_refs_enabled = state.message_refs_enabled;
+    let stopped = momo_db::with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let line: Option<(Uuid, Option<Uuid>)> = momo_db::sqlx::query_as(
+                "SELECT channel_id, run_id FROM message WHERE id = $1 AND author_member_id = $2",
+            )
+            .bind(message_id)
+            .bind(author_member_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            let Some((channel_id, run_id)) = line else {
+                return Ok(());
+            };
+            let run = match run_id {
+                Some(run_id) => {
+                    momo_agent::lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                }
+                None => None,
+            };
+            let by = momo_messaging::DmWriter::AgentOrServer;
+            if !momo_messaging::dm_unavailable_before_a_line_in_tx(
+                conn,
+                workspace_id,
+                channel_id,
+                by,
+            )
+            .await?
+            {
+                return Ok(());
+            }
+            // A run that waits for a person is left to that person.
+            let under_way = run.filter(|run| {
+                run.agent_member_id == author_member_id
+                    && run.channel_id == channel_id
+                    && !run.status.is_terminal()
+                    && !run.status.is_approval_held()
+            });
+            if let (Some(run), Some(run_id)) = (under_way, run_id) {
+                super::agent_runs::cancel_run_for_shut_dm_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    run.agent_member_id,
+                    run_id,
+                    message_refs_enabled,
+                )
+                .await?;
+            }
+            momo_messaging::stop_stream_in_tx(
+                conn,
+                workspace_id,
+                message_id,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await;
+    if let Err(error) = stopped {
+        tracing::warn!(message_id = %message_id, error = %error, "a refused answer is still open");
+    }
 }
 
 /// ADR-0226 증보 E2 (#7206): an agent's edit (plain or streamed) keeps exactly the markers of its

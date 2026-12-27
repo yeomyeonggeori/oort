@@ -30,6 +30,8 @@
 //! | `ade1_3_a_host_the_card_never_offered_is_refused` (**red proof 2**) | drop the `selectable_host_ids` check in the decision, or the in-transaction `spawn_host_ineligible_reason_in_tx` re-check |
 //! | `ade1_4_a_pre_authorised_tool_dispatches_without_a_card` | drop `work_auto_approve` from the create path, or stop joining `work_tool_profile` so a disabled tool stays auto-approved |
 //! | `ade1_5_the_spawn_tool_closes_the_loop_from_model_to_session` | remove `work.session.spawn` from `CATALOG`, run it without approval, or have the executor ignore `approved_host_id` |
+//! | `ade1_7_no_work_is_asked_for_where_nothing_new_is_said` (ADR-0241 D6, #8175) | take `dm_unavailable_before_a_line_in_tx` out of the create path, or ask it after a pre-authorised spawn was dispatched |
+//! | `ade1_8_a_tool_says_nothing_where_nothing_new_is_said` (ADR-0241 D6, #8175) | put a sender that refuses back into `tool_exec` (its error undoes the turn), or start the session before the door is asked |
 //! | `ade1_6_a_tool_result_stands_beside_its_call_and_survives_a_replay` (#1133, **red proof 1+2**) | revert `write_result` to `call_message_id` (the result folds into the card), or give it a non-deterministic key (a replay posts a second result) |
 
 mod common;
@@ -1233,6 +1235,241 @@ async fn ade1_4_a_pre_authorised_tool_dispatches_without_a_card() {
     );
     let sent = broadcasts(&su, tenant.workspace, "work.control.dispatched").await;
     assert_eq!(sent.len(), 4, "spawn and three requester controls");
+}
+
+struct Conversation {
+    other: Uuid,
+    agent: Uuid,
+    /// The line the agent was asked in with.
+    asked: Uuid,
+}
+
+/// The owner, somebody else and an agent they let in, in a group conversation: `tenant.channel` from here on.
+async fn move_to_a_conversation(su: &PgPool, app: &PgPool, tenant: &mut Tenant) -> Conversation {
+    let (other, _) = seed_human(su, tenant.workspace, "member", "멤버 B").await;
+    tenant.channel = Uuid::new_v4();
+    let (workspace, room, human) = (tenant.workspace, tenant.channel, tenant.human);
+    sqlx::raw_sql(&format!(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ('{room}', '{workspace}', 'dm', 'group:{room}'); \
+         INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ('{room}', '{workspace}', 0); \
+         INSERT INTO membership (workspace_id, channel_id, member_id) \
+           VALUES ('{workspace}', '{room}', '{human}'), ('{workspace}', '{room}', '{other}')"
+    ))
+    .execute(su)
+    .await
+    .expect("seed the conversation");
+    let agent = seed_channel_agent(su, tenant, "hermes").await;
+    let line = NewMessage::text(room, human, "come in");
+    let asked = momo_messaging::send_message(app, workspace, line).await;
+    let asked = asked.expect("somebody asks for the agent").message.id;
+    sqlx::raw_sql(&format!(
+        "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, \
+                                         required_human_ids, expires_at, admitted_at, admitted_after_seq) \
+         VALUES ('{workspace}', '{room}', '{agent}', '{human}', '{asked}', ARRAY['{other}']::uuid[], now() + interval '1 day', now(), 0)"
+    ))
+    .execute(su)
+    .await
+    .expect("and it is let in");
+    Conversation {
+        other,
+        agent,
+        asked,
+    }
+}
+
+async fn block(su: &PgPool, workspace: Uuid, by: Uuid, whom: Uuid) {
+    sqlx::raw_sql(&format!(
+        "SELECT set_config('app.workspace_id', '{workspace}', true); \
+         INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{workspace}', '{by}', '{whom}')"
+    ))
+    .execute(su)
+    .await
+    .expect("one blocks the other");
+}
+
+/// ADR-0241 D6 (#8175): a spawn puts a card up, and the session it starts another. In a conversation that takes nothing new
+/// neither is asked for, also for a tool that was allowed in advance.
+#[tokio::test]
+#[ignore = "requires an isolated pgvector/pg18 DATABASE_URL"]
+async fn ade1_7_no_work_is_asked_for_where_nothing_new_is_said() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let mut tenant = seed_tenant(&su, &app_pool).await;
+    let talk = move_to_a_conversation(&su, &app_pool, &mut tenant).await;
+    let (workspace, human) = (tenant.workspace, tenant.human);
+    let (other, agent) = (talk.other, talk.agent);
+    let run = seed_run(&su, &tenant, agent, "running").await;
+    let vps = seed_host(
+        &su,
+        workspace,
+        human,
+        "workspace",
+        "workd",
+        "팀 VPS",
+        Some(5),
+    )
+    .await;
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, workspace, &tenant.email).await;
+    let bearer = agent_bearer(&su, &tenant, agent).await;
+    let written = || async {
+        sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT (SELECT count(*) FROM work_control WHERE workspace_id = $1), \
+                    (SELECT count(*) FROM approval WHERE workspace_id = $1), \
+                    (SELECT count(*) FROM message WHERE workspace_id = $1)",
+        )
+        .bind(workspace)
+        .fetch_one(&su)
+        .await
+        .expect("count")
+    };
+    let ask = |label: &'static str| {
+        let (http, base, bearer, tenant) = (&http, &base, &bearer, &tenant);
+        async move {
+            let answer = request_spawn(http, base, bearer, tenant, run, vps, label).await;
+            let status = answer.status().as_u16();
+            let body: Value = answer.json().await.expect("a body");
+            (status, body)
+        }
+    };
+
+    let (status, body) = ask("before").await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["workControl"]["status"], json!("pending_approval"));
+    block(&su, workspace, other, human).await;
+    let before = written().await;
+    let auto = format!("{base}/v1/workspaces/{workspace}/work-auto-approvals/{TOOL}");
+    for allowed_in_advance in [false, true] {
+        if allowed_in_advance {
+            let enabled = http.put(&auto).bearer_auth(&token).send().await;
+            assert_eq!(enabled.expect("allow it in advance").status(), 200);
+        }
+        let (status, body) = ask("meanwhile").await;
+        assert_eq!(
+            (status, &body["error"]["code"]),
+            (409, &json!("dm_unavailable")),
+            "{body}"
+        );
+        assert_eq!(written().await, before, "in advance: {allowed_in_advance}");
+    }
+    assert!(broadcasts(&su, workspace, "work.control.dispatched")
+        .await
+        .is_empty());
+
+    sqlx::query("DELETE FROM member_block WHERE workspace_id = $1")
+        .bind(workspace)
+        .execute(&su)
+        .await
+        .expect("they take it back");
+    let (status, body) = ask("after").await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["workControl"]["status"], json!("dispatched"));
+}
+
+/// ADR-0241 D6 (#8175): the conversation was open when the turn began and is not when its tool runs. What ran, ran; nothing is
+/// said of it there, no card is put up and no session is started.
+#[tokio::test]
+#[ignore = "requires an isolated pgvector/pg18 DATABASE_URL"]
+async fn ade1_8_a_tool_says_nothing_where_nothing_new_is_said() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let worker_pool = role_pool("momo_worker", &momo_worker_password()).await;
+    let mut tenant = seed_tenant(&su, &app_pool).await;
+    let talk = move_to_a_conversation(&su, &app_pool, &mut tenant).await;
+    let (workspace, human) = (tenant.workspace, tenant.human);
+    let run = seed_run(&su, &tenant, talk.agent, "running").await;
+    sqlx::query("UPDATE agent_run SET trigger_message_id = $2 WHERE id = $1")
+        .bind(run)
+        .bind(talk.asked)
+        .execute(&su)
+        .await
+        .expect("the run answers somebody");
+    let vps = seed_host(
+        &su,
+        workspace,
+        human,
+        "workspace",
+        "workd",
+        "팀 VPS",
+        Some(5),
+    )
+    .await;
+    let context = ToolContext {
+        workspace_id: workspace,
+        run_id: run,
+        channel_id: tenant.channel,
+        agent_member_id: talk.agent,
+        approved_by: human,
+        approved_host_id: Some(vps),
+        claude_subscription_agents_enabled: true,
+    };
+    let tools = [
+        (
+            momo_agent::tools::WORK_SESSION_END,
+            json!({"session_id": Uuid::new_v4().to_string()}),
+            // Its result.
+            1,
+        ),
+        (
+            momo_agent::tools::CARD_SUGGEST,
+            json!({"commandId": "ai.connect", "args": {"harness": "claude"}, "body": "이어 볼까요?"}),
+            // The card and its result.
+            2,
+        ),
+        (
+            momo_agent::tools::WORK_SESSION_SPAWN,
+            json!({"tool": TOOL, "label": "리팩터링", "host_id": vps.to_string()}),
+            // The session's card and its result.
+            2,
+        ),
+    ];
+    for shut in [false, true] {
+        if shut {
+            block(&su, workspace, talk.other, human).await;
+        }
+        for (name, arguments, lines) in &tools {
+            let call = momo_agent::tools::ToolCall {
+                call_id: format!("call_{}", Uuid::new_v4().simple()),
+                name: name.to_string(),
+                arguments: arguments.clone(),
+            };
+            let written = || async {
+                sqlx::query_as::<_, (i64, i64)>(
+                    "SELECT (SELECT count(*) FROM message WHERE workspace_id = $1), \
+                            (SELECT count(*) FROM work_session WHERE workspace_id = $1)",
+                )
+                .bind(workspace)
+                .fetch_one(&su)
+                .await
+                .expect("count")
+            };
+            let (said, sessions) = written().await;
+            let result = tool_exec::execute(&worker_pool, &context, &call).await;
+            let result = result.expect("the tool is answered");
+            let (said, sessions) = {
+                let now = written().await;
+                (now.0 - said, now.1 - sessions)
+            };
+            let starts = i64::from(*name == momo_agent::tools::WORK_SESSION_SPAWN);
+            if shut {
+                assert_eq!((said, sessions), (0, 0), "{name}: {result:?}");
+                assert!(result.is_error, "{name}: {result:?}");
+                if *lines > 1 {
+                    // It had something to put up. The model hears the one sentence, and not what the database says.
+                    assert_eq!(
+                        result.output,
+                        momo_messaging::DM_UNAVAILABLE_MESSAGE,
+                        "{name}"
+                    );
+                }
+            } else {
+                assert_eq!((said, sessions), (*lines, starts), "{name}: {result:?}");
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
