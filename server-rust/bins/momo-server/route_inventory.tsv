@@ -28,6 +28,7 @@ DELETE	/v1/workspaces/{ws}/invites/{invite}	routes::invites::revoke	auth::requir
 DELETE	/v1/workspaces/{ws}/members/me	routes::workspaces::leave	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me/avatar	routes::member_avatar::remove	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/members/me/blocks/{member}	routes::member_blocks::delete	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 DELETE	/v1/workspaces/{ws}/members/{member}	routes::member_lifecycle::remove	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/memory/items/{id}	routes::memory::forget_item	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/messages/{id}	routes::messages::delete_message	auth::require_principal	-
@@ -175,6 +176,7 @@ GET	/v1/workspaces/{ws}/invites/{invite}	routes::invites::get_one	auth::require_
 GET	/v1/workspaces/{ws}/members	routes::roster::roster	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/app-runtimes	routes::app_runtimes::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::get	auth::require_principal	-
+GET	/v1/workspaces/{ws}/members/me/blocks	routes::member_blocks::list	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/personal-external-registration	routes::hosted_agent_connections::personal_registration	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::get	auth::require_principal	-
@@ -535,6 +537,7 @@ PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/dm-approvals/{chan
 PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell	routes::hosted_agent_doorbell::register	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/inbox/{item}/read	routes::inbox::read_item	auth::require_principal	dev_credential::dev_path_only_gate
 PUT	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/members/me/blocks/{member}	routes::member_blocks::put	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 PUT	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/pin	routes::messages::pin_message	auth::require_principal	-

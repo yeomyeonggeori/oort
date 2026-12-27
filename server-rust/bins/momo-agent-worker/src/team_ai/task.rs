@@ -204,6 +204,21 @@ impl AgentWorker {
                 if snapshot.status == RunStatus::Cancelled {
                     return Ok(Began::Gone);
                 }
+                // ADR-0241 D6 (#8175): the line and the plan below are the model's words. No task begins where nothing
+                // new is taken; the run is over. Asked before the lock of the workspace's tasks, which others wait for.
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(Began::Gone);
+                }
                 // #8022: the plan line below is shown in the room, and the plan may hold names this
                 // task read from the workspace's member list.
                 if !roster_read_still_allowed_in_tx(
@@ -284,8 +299,8 @@ impl AgentWorker {
                         .with_schema("momo.team_ai_turn.v1", audit_detail),
                 )
                 .await?;
-                // ADR-0245 CQ2-1. Only here: the job of the next step is this one's result. Every other way
-                // out has a sentence that follows, or nothing to say.
+                // ADR-0245 CQ2-1. Here, and where the conversation is shut: the job of the next step is this one's
+                // result. Every other way out has a sentence that follows, or nothing to say.
                 close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("team ai task started"))
                     .await?;
                 Ok(Began::Started)
@@ -920,6 +935,20 @@ impl AgentWorker {
                     store::end_in_tx(conn, workspace_id, run_id, store::END_CANCELLED).await?;
                     return Ok(Committed::Cancelled);
                 }
+                // ADR-0241 D6 (#8175): so are this step's. The run and its task end here, as a stop ends them.
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(Committed::Cancelled);
+                }
                 // #8022: the plan line below is shown in the room, and the plan may hold names this
                 // task read from the workspace's member list.
                 if !roster_read_still_allowed_in_tx(
@@ -997,7 +1026,7 @@ impl AgentWorker {
                         .with_schema("momo.team_ai_turn.v1", audit_detail),
                 )
                 .await?;
-                // ADR-0245 CQ2-1. Only here, like the start of the task: the next step's job is the result.
+                // ADR-0245 CQ2-1. Like the start of the task: the next step's job is the result.
                 close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("team ai task step done"))
                     .await?;
                 Ok(Committed::Continued)

@@ -123,6 +123,8 @@ migration이 든 릴리스면 PR 본문의 「되돌릴 때」 줄을 CHANGELOG 
 - **다시 올릴 때**: 배포 순서와 같이 migration(이미 적용돼 있음) → `agent-worker` → `api`로 올리고, 새 `agent-worker`를 올리기 **직전에** 같은 비우기를 한 번 더 한다. 채우기는 빈 칸만 채우므로, 비우지 않으면 되돌린 사이에 바꾼 키에 옛 끝자리가 남는다. 비운 칸은 새 `agent-worker`가 시작할 때(그리고 담당 문이 예비 키를 저장할 때) 다시 채운다. 그 사이 팀 키 화면은 잠깐 「확인 필요」로 보인다.
 - 종류 CHECK를 넓힌 migration(옛 OAuth 링크)은 넓히기만 했으므로 되돌릴 때 그대로 둔다.
 
+앞 판이 모르는 표를 새로 만들고 그 권한을 좁힌 판은, 되돌릴 때 권한을 한 번 더 닫는다. 역할 파일은 있는 표 전부에 권한을 준 다음 아는 표만 좁히고 배포할 때마다 돌기 때문이다. **앞 판의 역할 파일이 새 스키마 위에서 돈 뒤에** 표마다 정해 둔 SQL을 슈퍼유저 연결로 돌린다. 사람 차단 표(`member_block`, migration 340, #8175)는 `infra/rust/sql/close_member_block_grants.sql`이다. 앞 판의 나무에는 이 파일이 없으니 새 판의 태그에서 꺼낸다(`git show <새 판 태그>:infra/rust/sql/close_member_block_grants.sql`). SQL이 끝에 역할마다의 권한을 스스로 맞춰 보고 다르면 오류로 멈춘다. 앞 판을 다시 배포했으면 다시 돌리고, 새 판으로 올리면 그 판의 역할 파일이 닫으니 돌리지 않는다.
+
 새 크레이트·빈이 들어간 릴리스면 `scripts/check_dockerfile_crates.sh` 도 통과시킨다 — `server-rust/Dockerfile` 의존성 캐시 COPY 목록이 워크스페이스 멤버와 어긋나면 이미지 빌드만 깨진다(v0.1.27 publish 실패, #3876). PR CI `alignment` 잡이 `scripts/check_ghcr_notice_bundle.sh` 경유로 같은 검사를 매 PR 돈다.
 
 서버 이미지의 `ort-payload` 단계는 ONNX Runtime 라이브러리를 두 길 중 **빌드 인자 `ORT_SOURCE`가 고른 한 길**로만 가져온다(#5995, #6012). 두 길 모두 같은 파일 해시 확인(라이브러리 · 라이선스 파일 둘)을 지난다.
@@ -324,7 +326,8 @@ scripts/self_host_env.sh --published-image "$IMAGE_REF"
 2. **옛 relay가 꺼진 것을 확인한다.** 새 relay가 떴다는 것만으로는 모자란다.
 3. **api**와 나머지를 바꾼다.
 
-되돌릴 때는 거꾸로 api를 먼저, relay를 나중에 바꾼다.
+되돌릴 때는 거꾸로 api를 먼저, relay를 나중에 바꾼다. 앞 판이 모르는 표가 있으면 그다음에 권한을 닫는 SQL을
+돌린다(1.5절. `member_block`은 `infra/rust/sql/close_member_block_grants.sql`).
 
 - compose: `scripts/self_host_env.sh --compose up -d --pull missing --wait relay`를 먼저 돌린다.
   relay는 migrate가 끝나야 뜬다.
@@ -334,8 +337,28 @@ scripts/self_host_env.sh --published-image "$IMAGE_REF"
   새 relay가 새 migration을 요구하는 판이면 옛 relay를 먼저 끄고 → api → 새 relay 차례로 한다.
   그동안 실시간은 멈추지만 글은 저장되고 대기 행으로 남았다가 나간다.
 
+**끝난 줄을 치우는 색인**(`341_outbox_finished_words_idx.sql`, #8176)은 만드는 동안 글 보내기를 세운다. 새 relay는
+이 색인이 생길 때까지 끝난 줄을 치우지 않고 기다린다. 걸리는 시간은 행 수보다 표의 크기를 따른다: 에이전트의 일 한 줄은
+대화를 담고 있어서 방송 한 줄보다 수십 배 오래 걸린다. 올리기 전에 소유자 연결(`MIGRATE_DATABASE_URL`)로 크기를 묻는다.
+
+```sh
+psql "$MIGRATE_DATABASE_URL" -Atc "SELECT pg_size_pretty(pg_table_size('outbox'))"
+```
+
+**500MB를 넘으면** 먼저 만든다. 그러면 보내기가 서지 않고 migration은 건너뛴다. 500MB는 어림이다: 메모리 디스크에서
+200~800MB짜리 표가 0.2~0.8초 걸렸고, 느린 디스크에서는 더 걸릴 수 있다.
+
+```sh
+sed -n '/^CREATE INDEX/,/;$/p' server/Migrations/341_outbox_finished_words_idx.sql \
+  | sed 's/^CREATE INDEX IF NOT EXISTS/CREATE INDEX CONCURRENTLY IF NOT EXISTS/' \
+  | psql "$MIGRATE_DATABASE_URL" -v ON_ERROR_STOP=1
+```
+
+도중에 끊기면 쓸 수 없는 색인이 그 이름으로 남고 migration이 멈춘다. `DROP INDEX CONCURRENTLY outbox_finished_words_idx`로
+지우고 다시 만든다.
+
 **틈이 있었다면**(새 api와 옛 relay가 함께 돌았다면) 새 relay만 도는 상태에서 버려진 해제 행을
-되살린다. `RELAY_DATABASE_URL`(`momo_relay`)로 돌린다. `momo_app`은 RLS 때문에 오류 없이 0행만 고친다.
+되살린다. **하루 안에** 한다: 끝난 방송 행은 버려진 것도 24시간 뒤에 지워진다(#8176). `RELAY_DATABASE_URL`(`momo_relay`)로 돌린다. `momo_app`은 RLS 때문에 오류 없이 0행만 고친다.
 
 ```sql
 UPDATE outbox SET status='pending', attempts=0, available_at=now()

@@ -604,7 +604,7 @@ the same `_meta` plus the `mcp-name` request header
 
 Some MCP hosts connect only through OAuth (they have no field for a static
 bearer). For them the Agent Port carries its own OAuth 2.1 authorization
-server (ADR-0162 amendments 1 and 11). It is **off** until you set all four
+server (ADR-0162 amendments 1, 11 and 21). It is **off** until you set all four
 api variables below; the compose file passes them to **api** and nothing
 else changes while they are blank.
 
@@ -623,11 +623,22 @@ MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
   `/oauth/consent`.
 - **Clients** — the hosts you allow, written by you: `id=redirect`, several
   redirects of one client joined by `|`, several clients joined by `;`. An id
-  is at most 200 characters of letters, digits and `- . _ ~ :` (`oort-cli` is
-  reserved). A redirect is an exact https URL (or `http://127.0.0.1:<port>`
-  / `http://[::1]:<port>` for a local app) with no fragment, and is compared
-  character for character. No client registers itself and no client secret
-  exists.
+  is at most 200 characters: a name of letters, digits and `- . _ ~ :` that you
+  make up (`oort-cli` is reserved), or the https address the host publishes as
+  its own client id. Such an address has a path and no query or fragment. A
+  redirect is an exact https URL (or `http://127.0.0.1:<port>`
+  / `http://[::1]:<port>` for a local app) with no fragment. Ids and redirects
+  are compared character for character. No client registers itself and no client
+  secret exists.
+- **A host with a published id** (dots are one) signs in under it without anyone
+  typing a client id: write the id and the redirect the host publishes, and the
+  server's metadata says that it takes such ids. Nothing is fetched from that
+  address, so the redirect beside it is yours to write. For dots, as OpenAI
+  published them in December 2026 (check them before you write them down):
+
+  ```text
+  MOMO_AGENT_PORT_OAUTH_CLIENTS=https://chatgpt.com/oauth/client.json=https://chatgpt.com/connector_platform_oauth_redirect
+  ```
 - **A wrong value stops the server**: with `ENABLED=true`, an issuer that is
   not one https origin, a consent URL that is not an absolute https URL, or a
   client list that does not parse (or is empty) makes the api refuse to start.
@@ -637,8 +648,14 @@ MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
   `/.well-known/oauth-protected-resource/v1/mcp/agent-port` and
   `/.well-known/oauth-authorization-server`. While OAuth is off they answer
   404. With it on, an unauthenticated Agent Port call's 401 points at the
-  first document, and an OAuth connection's `tools/list` marks each tool
-  read-only or not.
+  first document and names every permission a connection can hold; the person
+  who approves takes away what this agent does not need. An OAuth connection's
+  `tools/list` marks each tool read-only or not. The other discovery addresses
+  such a client tries (`openid-configuration`, the forms with a path added,
+  `/register`) are a plain 404 at the edge.
+- **A resting host stays connected.** Its access token lasts 30 minutes and is
+  renewed when it next calls, for as long as its refresh token lives (30 days,
+  counted anew at every renewal). People can call it all that time.
 - Waking such a host when work arrives (event subscriptions) is turned on
   separately: [`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.7.
 

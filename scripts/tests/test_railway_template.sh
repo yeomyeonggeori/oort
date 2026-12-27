@@ -807,17 +807,23 @@ done
 seen="$(edge_seen "$EDGE_PORT" /v1/xff-probe no-real-ip)"
 printf '[test-railway-template] edge committed without X-Real-IP → api sees XFP/XFF/URI=%s (empty XFF → client_ip uses its socket peer)\n' "$seen"
 [ "$seen" = "https  /v1/xff-probe" ] || fail "committed edge without X-Real-IP: api saw '${seen}' (want an empty XFF, never the forged one)"
-# Only those exact three: a neighbouring well-known address still gets the SPA document (no prefix route).
+# Only those exact three (no prefix route). 증보 21 DP7 (#8092): what such a client tries beside them is
+# served by nothing and answered 404, and every other address is still the app's.
 for path in /.well-known/oauth-protected-resource/v1/mcp/me /.well-known/openid-configuration \
-  /.well-known/oauth-authorization-server/extra; do
+  /.well-known/oauth-authorization-server/extra /register; do
+  seen="$(curl -sS -m 5 -H "Host: ${FIXTURE_HOST}" -w ' %{http_code}' "http://127.0.0.1:${EDGE_PORT}${path}" 2>/dev/null || true)"
+  printf '[test-railway-template] edge committed %s →%s\n' "$path" "$seen"
+  [ "$seen" = " 404" ] || fail "committed Caddyfile.railway on ${path}: '${seen}' (want a bare 404: nothing is served there)"
+done
+for path in /oauth/consent /.well-known/security.txt; do
   seen="$(edge_seen "$EDGE_PORT" "$path")"
   printf '[test-railway-template] edge committed %s → %s\n' "$path" "$seen"
   case "$seen" in
     *"<title>spa</title>"*) ;;
-    *) fail "committed Caddyfile.railway on ${path}: '${seen}' (want the SPA document — only the three exact OAuth discovery paths reach the api)" ;;
+    *) fail "committed Caddyfile.railway on ${path}: '${seen}' (want the SPA document)" ;;
   esac
 done
-pass "live: committed edge gives the api X-Forwarded-Proto=https, X-Forwarded-For=X-Real-IP and the unchanged path on /v1, /hooks, /__momo_stub, /healthz and the three OAuth discovery paths (forged XFF dropped); neighbouring well-known paths stay on the SPA; without either header line RED"
+pass "live: committed edge gives the api X-Forwarded-Proto=https, X-Forwarded-For=X-Real-IP and the unchanged path on /v1, /hooks, /__momo_stub, /healthz and the three OAuth discovery paths (forged XFF dropped); the unserved discovery addresses are a bare 404 and the rest stays on the SPA; without either header line RED"
 
 # ---------------------------------------------------------------------------
 # ⑤b local-archive upload route (#2205 stage 2, measured on Railway). The

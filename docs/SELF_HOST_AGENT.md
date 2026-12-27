@@ -2378,9 +2378,10 @@ to check and turn on.
    Only the lowercase `true` turns the switch on. The list holds names only
    (separated by commas or spaces, compared exactly; an IP, a port or a
    wildcard is dropped). **While it is empty, no subscription is accepted.**
-   Which name to write is the host's to say: oort keeps a refused name
-   nowhere (the audit line holds only the reason, `not_allowlisted`), so look
-   it up on the host's side.
+   Which name to write is the host's to say. When a host asks with a name that
+   is not on the list, the api's log (`oort_compose logs api`) names it; the
+   answer to the host does not, and the audit line holds only the reason,
+   `not_allowlisted`.
 3. **The workspace switch.** Turned on from a human admin session
    (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3). There is no screen
    for it yet.
@@ -2405,7 +2406,14 @@ answers `subscribed: true` and the `receiverHost`.
 
 Turning the workspace switch off ends the workspace's subscriptions at once
 and deletes their addresses and secrets. After turning it on again, the host
-has to subscribe anew.
+has to subscribe anew. The same connection gets the same subscription id for
+the same address, so a host that files its secret under the id can go on using
+it.
+
+When a subscription's lifetime runs out, the workspace switch goes off, the
+connection is disconnected or its sign-in is revoked, one audit line,
+`agent_port.events.ended`, says so with the receiving host and the reason:
+`expired`, `switch_off`, `disconnected` or `grant_revoked`.
 
 #### 3.3.18 Take the data with you
 
