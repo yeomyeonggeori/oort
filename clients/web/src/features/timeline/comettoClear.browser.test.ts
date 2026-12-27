@@ -60,13 +60,8 @@ afterAll(async () => {
   await rm(CACHE, { recursive: true, force: true });
 });
 
-async function open(engine: EngineName, width: number, variant = "asis"): Promise<Page> {
+async function open(engine: EngineName, width: number): Promise<Page> {
   const page = await engines.get(engine)!.newPage({ viewport: { width, height: 760 }, reducedMotion: "no-preference" });
-  page.on("pageerror", (error) => console.log("[n3 pageerror]", error.message));
-  page.on("console", (line) => { if (line.type() === "error") console.log("[n3 console]", line.text().slice(0, 400)); });
-  await page.addInitScript((name) => {
-    if (name === "noreobserve") (window as unknown as { __n3NoReobserve: boolean }).__n3NoReobserve = true;
-  }, variant);
   page.setDefaultTimeout(15_000);
   await page.goto(url);
   await page.waitForFunction(() => "comettoClear" in window && document.querySelector("[data-placed]") !== null, undefined, { timeout: 60_000 });
@@ -90,11 +85,8 @@ const saying = (page: Page) => page.evaluate(() => (window as never as Global).c
 const aloud = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.aloud());
 
 describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#8126)", () => {
-  it.each(ENGINES.flatMap((engine) => ["asis", "noreobserve", "place"].map((variant) => [engine, variant] as const)))("%s %s: 서 있는 코메토가 글자 · 시각 · 말풍선 · 얼굴 · 입력창 테두리를 밟지 않는다", async (engine, variant) => {
-    const page = await open(engine, 1440, variant);
-    const startedAt = Date.now();
-    let worst = { ms: 0, where: "" };
-    let failed = 0;
+  it.each(ENGINES)("%s: 서 있는 코메토가 글자 · 시각 · 말풍선 · 얼굴 · 입력창 테두리를 밟지 않는다", async (engine) => {
+    const page = await open(engine, 1440);
     const [latestStage, above] = await page.evaluate(() => [(window as never as Global).comettoClear.filler(6), (window as never as Global).comettoClear.above]);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 760 });
@@ -105,24 +97,15 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
             for (const answered of [false, true]) {
               const where = [width, room, layout, last, answered].join(" ");
               await scene(page, { room, layout, last, answered });
-              const from = Date.now();
-              try {
-                await page.waitForSelector('[data-cometto-spot="talk"][data-on] .cometto-sprite', { timeout: 6_000 });
-              } catch {
-                failed += 1;
-                console.log(`[n3 cometto ${engine} ${variant}] 안 섬 ${where} · 시작 뒤 ${Date.now() - startedAt}ms`, JSON.stringify(await page.evaluate(() => (window as never as Global).comettoClear.n3())));
-                if (failed >= 4) throw new Error(`안 섬 ${failed}`);
-                continue;
-              }
-              if (Date.now() - from > worst.ms) worst = { ms: Date.now() - from, where };
+              await standing(page).catch((cause: unknown) => {
+                throw new Error(`${where}: 코메토가 서지 않았다`, { cause });
+              });
               expect([where, await page.evaluate(() => (window as never as Global).comettoClear.trodden())]).toEqual([where, {}]);
             }
       }
     }
-    console.log(`[n3 cometto ${engine} ${variant}] 안 섬 ${failed} · 가장 오래 ${worst.ms}ms(${worst.where}) · 모두 ${Date.now() - startedAt}ms`);
     await page.close();
-    expect(failed).toBe(0);
-  }, 240_000);
+  }, 180_000);
 
   it.each(ENGINES)("%s: 위로 올려 읽는 동안에도 몸은 제 받침 안에 서고, 이동 알약은 독의 판에 잘리지 않는다", async (engine) => {
     const page = await open(engine, 1280);

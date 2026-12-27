@@ -55,9 +55,6 @@ export function setRequestCardVisible(runId: string, shown: boolean): void {
   else visible.delete(runId);
 }
 
-/** [진단] */
-export const visibleCardsSnapshot = visible.snapshot;
-
 export function useVisibleRequestCards(): ReadonlySet<string> {
   return useSyncExternalStore(visible.subscribe, visible.snapshot, visible.snapshot);
 }

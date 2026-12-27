@@ -495,12 +495,6 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const off = spot - target.top;
     // scrollTop 은 정수라 반 픽셀은 더 바로잡지 못한다.
     if (Math.abs(off) <= 0.5) return false;
-    const n3 = (window as unknown as { __n3Flaw?: string }).__n3Flaw;
-    if (n3 === "off") return false;
-    if (n3 === "eat") {
-      place(scroller.scrollTop + off - (handScrolling() ? 30 : 0));
-      return true;
-    }
     place(scroller.scrollTop + off);
     return true;
   };
@@ -666,7 +660,6 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
 
   // 스크롤 상자(창 높이) + 그 안의 내용 상자들(목록 내용의 높이 = scrollHeight).
   observer.observe(scroller);
-  (scroller as unknown as { __n3Hold?: () => unknown }).__n3Hold = () => ({ wasAtBottom, lastTop, lastContent, lastViewport, folding, prepending, anchor: anchor?.key ?? null });
   const watched = new Set<Element>();
   const watchContent = () => {
     for (const box of options.contentBoxes(scroller)) {

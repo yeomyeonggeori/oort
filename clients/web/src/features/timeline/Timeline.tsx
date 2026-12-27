@@ -1231,12 +1231,7 @@ export function Timeline({
         const entering = scroller === null || !scroller.hasAttribute(PLACED_ATTRIBUTE) || enteringRef.current !== null;
         // 내려갈 곳이 없으면 누를 까닭이 없다: 이미 바닥이거나(목록은 바닥에 닿은 것을 50ms 넘게 늦게 알린다, 4.18.11) 한 화면에 다 들어온다. 높이 0은 아직 그려지지 않은 상자다.
         const nowhere = scroller !== null && scroller.clientHeight > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= AT_BOTTOM_SLACK_PX;
-        const n3 = window as unknown as { __n3NoSeated?: boolean; __n3Pill?: unknown[] };
-        n3.__n3Pill?.push({
-          t: Math.round(performance.now()), epoch, entering, mark: enteringRef.current !== null, nowhere, top: scroller?.scrollTop, sh: scroller?.scrollHeight, ch: scroller?.clientHeight,
-          placed: scroller?.getAttribute("data-placed"), hold: (scroller as unknown as { __n3Hold?: () => unknown } | null)?.__n3Hold?.(),
-        });
-        if (entering || (nowhere && n3.__n3NoSeated !== true)) wait();
+        if (entering || nowhere) wait();
         else setJumpLatestEpoch(epoch);
       }, JUMP_LATEST_SHOW_DELAY_MS);
     };
@@ -1421,7 +1416,6 @@ export function Timeline({
         // 아님」이 되어, 아무도 스크롤하지 않았는데 항법 컨트롤이 떴다 사라진다.
         atBottomThreshold={AT_BOTTOM_SLACK_PX}
         atBottomStateChange={(bottom) => {
-          (window as unknown as { __n3Pill?: unknown[] }).__n3Pill?.push({ t: Math.round(performance.now()), said: bottom, top: scrollerElRef.current?.scrollTop, sh: scrollerElRef.current?.scrollHeight, ch: scrollerElRef.current?.clientHeight });
           setAtBottom(bottom);
           if (bottom && entryTargetRef.current === null) followAgain();
           if (bottom) {

@@ -53,7 +53,6 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
-import { watchStall } from "./diag-stall.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -389,10 +388,7 @@ async function installPage(page) {
     const counted = (el, run) => {
       const before = topOf.get.call(el);
       const out = run();
-      if (el === H.node) {
-        H.scripted += topOf.get.call(el) - before;
-        H.log.push([now(), "script", before, topOf.get.call(el)]);
-      }
+      if (el === H.node) H.scripted += topOf.get.call(el) - before;
       return out;
     };
     Object.defineProperty(Element.prototype, "scrollTop", {
@@ -407,23 +403,6 @@ async function installPage(page) {
         return counted(this, () => native.apply(this, args));
       };
     }
-    // [진단] 휠 · 스크롤 이벤트.
-    H.log = [];
-    const now = () => round(performance.now() - (H.t0 ?? 0));
-    H.listen = () => {
-      if (H.node.__n3) return;
-      H.node.__n3 = true;
-      H.node.addEventListener("wheel", (event) => H.log.push([now(), "wheel", event.deltaY, H.node.scrollTop, event.deltaMode]), { passive: true, capture: true });
-      H.node.addEventListener("scroll", () => H.log.push([now(), "scroll", H.node.scrollTop, H.node.scrollHeight]), { passive: true, capture: true });
-      let last = performance.now();
-      const beat = () => {
-        const at = performance.now();
-        if (at - last > 60) H.log.push([now(), "stall", Math.round(at - last)]);
-        last = at;
-        setTimeout(beat, 5);
-      };
-      beat();
-    };
     // L8: 타임라인 안 요소의 focus() 호출 — 언제 · 어느 단추 · 스크롤을 막았는지(#5747). 지나가기만 한다(동작은 그대로).
     H.focusLog = [];
     const nativeFocus = HTMLElement.prototype.focus;
@@ -617,7 +596,6 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
   }
   const box = await page.locator(list.selector).boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.evaluate(() => { window.__hold.listen(); window.__hold.log = []; });
   await record(page);
   await wait(100);
   if (inject === "grow") await page.evaluate(([n, px]) => window.__hold.onWheel(n, () => window.__hold.grow(px)), [WHEEL.growAtStep, GROW_PX]);
@@ -630,13 +608,6 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
   const { frames, marks, scripted } = await stop(page);
   const m = motionOf(frames.map((frame) => frame.watch));
   const scrolled = frames.length > 0 ? round2(frames[frames.length - 1].top - frames[0].top) : 0;
-  if (process.env.N3 === "1") {
-    const events = await page.evaluate(() => window.__hold.log);
-    const moved = frames.filter((frame, i) => i === 0 || i === frames.length - 1 || frame.top !== frames[i - 1].top || frame.height !== frames[i - 1].height || frame.watch !== frames[i - 1].watch);
-    console.log(`[n3 wheel ${process.env.N3_VARIANT ?? "asis"}] ${list.name} dy ${dy} ${inject ?? "기준"}${preGrown ? " 키워 둠" : ""} · 이동 ${m?.net}px · marks ${JSON.stringify(marks)}`);
-    console.log(`   frames[t,top,watch,height] ${JSON.stringify(moved.map((frame) => [frame.t, frame.top, frame.watch, frame.height]))}`);
-    console.log(`   events ${JSON.stringify(events)}`);
-  }
   return {
     m,
     marks,
@@ -755,7 +726,6 @@ async function bottomScene(page, rows, scene, act, built) {
     window.__hold.node.scrollTop = window.__hold.node.scrollHeight;
   });
   await wait(500);
-  await page.evaluate(() => { window.__hold.listen(); window.__hold.log = []; });
   await record(page);
   await wait(150);
   const before = await page.evaluate(() => ({ height: window.__hold.node.scrollHeight, gap: window.__hold.node.scrollHeight - window.__hold.node.scrollTop - window.__hold.node.clientHeight }));
@@ -763,10 +733,6 @@ async function bottomScene(page, rows, scene, act, built) {
   await act();
   await wait(900);
   const { frames, dropped, after } = await stop(page);
-  if (process.env.N3 === "1") {
-    console.log(`[n3 bottom] ${scene} · frames[t,gap,height] ${JSON.stringify(frames.map((frame) => [Math.round(frame.t), frame.gap, frame.height]))}`);
-    console.log(`   events ${JSON.stringify((await page.evaluate(() => window.__hold.log.splice(0))).filter((entry) => entry[1] !== "wheel"))}`);
-  }
   const gaps = frames.map((frame) => frame.gap);
   const worst = gaps.length > 0 ? round2(Math.max(...gaps)) : null;
   const grew = (frames[frames.length - 1]?.height ?? before.height) - before.height;
@@ -1354,10 +1320,6 @@ async function runEngine(keeper, engine) {
     const backend = await installBackend(context);
     const page = await context.newPage();
     await installPage(page);
-    await watchStall(page, "thread-hold");
-    await page.addInitScript((variant) => {
-      if (variant.startsWith("flaw-")) window.__n3Flaw = variant.slice(5);
-    }, process.env.N3_VARIANT ?? "asis");
     await openChannel(page, backend);
     return { context, backend, page };
   };
@@ -1367,22 +1329,6 @@ async function runEngine(keeper, engine) {
       await timelineScenes(page, own);
       await context.close();
     });
-  }
-  if (process.env.N3 === "1") {
-    // [진단] 스레드에서 휠로 내리는 중 ±120 만 여러 번.
-    for (let i = 0; i < Number(process.env.N3_REPEAT ?? 4); i += 1) {
-      await part(`진단 ${i}`, async (browser, own) => {
-        const { context, backend, page } = await open(browser);
-        const list = { name: "스레드", selector: THREAD, rowSelector: "[data-message-id]", park: 0.5 };
-        await openThread(page);
-        await readingScene(page, list, own);
-        await scrollingScene(page, list, own, { dy: WHEEL.dy, change: "grow" });
-        await scrollingScene(page, list, own, { dy: WHEEL.dy, change: "shrink" });
-        if (i === 0) await threadScenes(page, backend, own, "", await measureLongRoot(browser));
-        await context.close();
-      });
-    }
-    return rows.map((entry) => ({ engine, ...entry }));
   }
   if (sets.includes("thread")) {
     await part("스레드", async (browser, own) => {

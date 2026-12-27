@@ -161,32 +161,6 @@ function buildGateCatalog(engines) {
       script: "gates/gate-thread-hold.mjs",
       env: engineEnv("THREAD_HOLD_ENGINES", engines),
     },
-    // [진단]
-    { name: "diag:wheel", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3: "1", N3_REPEAT: "4", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
-    { name: "diag:wheel-place", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3: "1", N3_REPEAT: "4", N3_VARIANT: "place", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
-    ...["asis", "noreobserve", "noseated", "place"].map((variant) => ({
-      name: `diag:pill-${variant}`, phase: "prod-dist", script: "gates/gate-timeline-still.mjs", timeoutMs: 20 * 60 * 1000,
-      env: { N3: "1", N3_VARIANT: variant, TIMELINE_STILL_SETS: "new", TIMELINE_STILL_ENGINES: "webkit", TIMELINE_STILL_WIDTHS: "900,1280", TIMELINE_STILL_SCENES: "entry,entry-card", TIMELINE_STILL_REPEAT: "10" },
-    })),
-    { name: "diag:wheel-off", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3_VARIANT: "flaw-off", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
-    { name: "diag:wheel-eat", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3_VARIANT: "flaw-eat", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
-    { name: "diag:jitter-noseated", phase: "prod-dist", script: "gates/gate-expression-jitter.mjs", timeoutMs: 20 * 60 * 1000, env: { N3_VARIANT: "noseated", EXPRESSION_JITTER_ENGINES: "webkit" } },
-    ...[["cpu", { WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" }], ["sw", { LIBGL_ALWAYS_SOFTWARE: "1" }], ["dmabuf", { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }], ["base", {}]].map(([name, extra]) => ({
-      name: `diag:fold-${name}`, phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser", ...extra },
-    })),
-    ...[
-      ["", {}],
-      ["-blur0", { N3_CSS: '.skel[data-ready="true"] .skel-content{filter:blur(0px)!important}' }],
-      ["-nofilter", { N3_CSS: ".skel-content{filter:none!important}" }],
-      ["-nospin", { N3_CSS: ".spinner-busy{animation:none!important}" }],
-      ["-nomask", { N3_CSS: ".onboarding-transition-content{animation:none!important}" }],
-    ].map(([name, extra]) => ({
-      name: `diag:open${name}`, phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000,
-      env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "B", N3_WIDTHS: "390", N3_REDUCED: "0", N3_OPEN_ONLY: "1", N3_REPEAT: "60", ...extra },
-    })),
-    { name: "diag:fold-F", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "F,B", N3_REPEAT: "10" } },
-    { name: "diag:fold-webkit", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser" } },
-    { name: "diag:crash", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 20 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "C,T", N3_WIDTHS: "390", N3_REPEAT: "8", DEBUG: "pw:browser" } },
     { name: "gate:borders", phase: "prod-dist", script: "gates/gate-time-borders.mjs" },
     {
       name: "gate:timeline-still",

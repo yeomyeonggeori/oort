@@ -72,12 +72,7 @@ describe.skipIf(ENGINES.length === 0)("터미널의 글꼴과 칸, 진짜 엔진
     browsers = await launchTerminalBrowsers();
   }, 60_000);
   afterAll(async () => {
-    for (const [name, browser] of browsers) {
-      const from = Date.now();
-      const pages = browser.contexts().reduce((sum, context) => sum + context.pages().length, 0);
-      await browser.close();
-      console.log(`[n3 terminalFont] ${name} 닫기 ${Date.now() - from}ms · 열려 있던 쪽 ${pages}`);
-    }
+    for (const browser of browsers.values()) await browser.close();
   });
 
   const until = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 10_000 });

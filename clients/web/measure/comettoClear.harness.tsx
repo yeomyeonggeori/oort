@@ -9,9 +9,7 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { COMETTO_WORK_ART } from "@/design/brand/comettoMotionArt";
 import { AgentWorkingRail } from "@/features/agents/AgentWorkingRail";
-import { nudgeRunProgress, runProgressSnapshot } from "@/features/agents/agentRunProgressStore";
-import { agentWorkingSnapshot } from "@/features/agents/agentWorkingSignal";
-import { visibleCardsSnapshot } from "@/features/agents/requestCardStore";
+import { nudgeRunProgress } from "@/features/agents/agentRunProgressStore";
 import { RequestCardAsksProvider } from "@/features/agents/RequestCards";
 import { Composer } from "@/features/chat/Composer";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
@@ -246,21 +244,6 @@ const harness = {
     const box = { left: at.left + px(back.left), top: at.top + px(back.top), right: at.right - px(back.right), bottom: at.bottom - px(back.bottom) };
     const out = Math.max(...(await bodies()).map((body) => Math.max(box.left - body.left, box.top - body.top, body.right - box.right, body.bottom - box.bottom)));
     return { pill: document.querySelector(".talk-pill-bottom")?.getBoundingClientRect().bottom ?? null, pane, out };
-  },
-  /** [진단] */
-  n3: () => {
-    const box = (each: Element | null) => (each === null ? null : (({ left, top, width, height }) => [left, top, width, height].map(Math.round))(each.getBoundingClientRect()));
-    const list = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
-    return {
-      now: Math.round(performance.now()),
-      rail: document.querySelector('[data-testid="composer-working"]')?.outerHTML.slice(0, 900) ?? null,
-      cards: [...document.querySelectorAll<HTMLElement>('[data-testid="request-card"]')].map((card) => ({ state: card.dataset.state, row: card.closest<HTMLElement>("[data-seq]")?.dataset.seq, box: box(card) })),
-      visibleCards: [...visibleCardsSnapshot()],
-      list: list && { placed: list.getAttribute("data-placed"), top: list.scrollTop, sh: list.scrollHeight, ch: list.clientHeight, box: box(list), rows: list.querySelectorAll("[data-index]").length, first: list.querySelector("[data-index]")?.getAttribute("data-index"), hold: (list as unknown as { __n3Hold?: () => unknown }).__n3Hold?.() },
-      signals: [...agentWorkingSnapshot()].map(([key, signal]) => [key.slice(-60), signal.state, signal.runId?.slice(-4)]),
-      runs: [...runProgressSnapshot()].map(([key, rows]) => [key.slice(-4), rows.map((run) => [run.phase, run.triggerMessageId?.slice(-4), run.leaseState])]),
-      sprite: [...document.querySelectorAll<HTMLElement>(".cometto-sprite")].map((each) => box(each)),
-    };
   },
   /** 글마다의 위쪽 자리. */
   tops: (): Record<string, number> => Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-message-id]")].map((each) => [each.dataset.messageId, each.getBoundingClientRect().top])),

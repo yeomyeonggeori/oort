@@ -118,7 +118,6 @@ window.WebSocket = FakeSocket;
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-const wire = new WeakMap<Page, string[]>();
 async function openSeededApp(
   rig: Rig,
   options: {
@@ -303,21 +302,6 @@ async function openSeededApp(
 
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
-  // @ts-expect-error 진단 도구(자바스크립트)다.
-  const { watchStall } = (await import("../../../gates/diag-stall.mjs")) as { watchStall: (page: Page, label: string) => Promise<void> };
-  await watchStall(page, `rail ${rig.engine} ${options.viewport.width} 칸${options.count}`);
-  const bornAt = Date.now();
-  const close = context.close.bind(context);
-  context.close = async (...args) => {
-    if (Date.now() - bornAt > 25_000) {
-      const seen = await page
-        .evaluate(() => ({ now: Math.round(performance.now()), hash: location.hash, path: location.pathname, seen: document.visibilityState, focus: document.hasFocus(), ids: [...document.querySelectorAll("[data-testid]")].slice(0, 60).map((el) => el.getAttribute("data-testid")), text: document.body.innerText.slice(0, 600), stall: (window as unknown as { __stall?: unknown }).__stall }))
-        .catch((error: Error) => error.message);
-      console.log(`[n3 rail 오래 산 쪽 ${rig.engine} ${options.viewport.width} 칸${options.count} ${Date.now() - bornAt}ms]`, JSON.stringify(seen));
-      console.log("[n3 rail 요청]", JSON.stringify(wire.get(page)?.slice(-70)));
-    }
-    return close(...args);
-  };
   await page.addInitScript({ content: FAKE_SOCKET });
   // 쉬는 칸은 창이 앞에 있을 때만 확인한다. 러너의 머리 없는 창은 초점을 잃을 수 있어 앞에 둔다(#8183): 앞뒤 자체는
   // `idleAccountCheck.test.ts` · `useIdleWorkspaceStates.test.tsx` 가 본다.
@@ -404,17 +388,6 @@ async function openSeededApp(
 
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
-  const openedAt = Date.now();
-  const lines: string[] = [];
-  wire.set(page, lines);
-  const note = (what: string) => (request: import("playwright").Request) => {
-    const path = new URL(request.url()).pathname;
-    if (path.startsWith("/v1/") || what === "실패") lines.push(`${Date.now() - openedAt} ${what} ${request.method()} ${path}`);
-  };
-  page.on("request", note("보냄"));
-  page.on("requestfinished", note("받음"));
-  page.on("requestfailed", note("실패"));
-  page.on("pageerror", (err) => lines.push(`${Date.now() - openedAt} 오류 ${err.message}`));
 
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   try {
@@ -727,26 +700,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       });
       try {
         await page.locator('[data-testid="channel-header"]').waitFor({ state: "visible", timeout: 30_000 });
-        const from = Date.now();
-        try {
-          await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 12_000 });
-          console.log(`[n3 rail ${rig.engine} ${width} ${count}] 보임 ${Date.now() - from}ms`);
-        } catch (error) {
-          const seen = await page.evaluate(() => {
-            const list = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
-            return {
-              hash: location.hash,
-              ids: [...document.querySelectorAll("[data-testid]")].slice(0, 80).map((el) => el.getAttribute("data-testid")),
-              list: list && { placed: list.getAttribute("data-placed"), html: list.outerHTML.slice(0, 1200), sh: list.scrollHeight, ch: list.clientHeight, top: list.scrollTop, seen: getComputedStyle(list).visibility },
-              chat: document.querySelector('[data-testid="chat-timeline"]')?.outerHTML.slice(0, 1500) ?? null,
-            };
-          });
-          console.log(`[n3 rail ${rig.engine} ${width} ${count}] 안 보임`, JSON.stringify(seen));
-          console.log(`[n3 rail] 요청`, JSON.stringify(wire.get(page)?.slice(-60)));
-          await page.waitForTimeout(8_000);
-          console.log(`[n3 rail] 8초 뒤`, await page.locator('[data-testid="timeline-message"]').first().isVisible());
-          throw error;
-        }
+        await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 30_000 });
         await expect
           .poll(
             () =>
@@ -774,7 +728,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       }
     };
 
-    for (const rig of rigs) for (let round = 0; round < 3; round += 1) {
+    for (const rig of rigs) {
       for (const width of [390, 320]) {
         const a = await measureForCount(rig, width, 1);
         const b = await measureForCount(rig, width, 9);
@@ -784,7 +738,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
         expect(b.msgWidth, `${rig.engine} ${width}px message`).toBe(a.msgWidth);
       }
     }
-  }, 600_000);
+  }, 240_000);
 
   it("화살표 · Enter로 2번 타일 전환 시 복원 전 첫 프레임부터 앞 워크스페이스의 대화 · 초안 · 이름이 0건이고 완료 뒤 2번이 열린다", async () => {
     if (rigs.length === 0) return;

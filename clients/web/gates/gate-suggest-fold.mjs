@@ -22,7 +22,6 @@ import { chromium, webkit } from "playwright";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
-import { watchStall } from "./diag-stall.mjs";
 import { generalId, installBackend, json, meId, peerId, scrollerSelector, wait, workspaceId } from "./timeline-fake-backend.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,12 +92,6 @@ async function openChannel(browser, origin, { scene: { rows, look }, width, redu
     return route.fallback();
   });
   const page = await context.newPage();
-  await watchStall(page, `fold ${width}${reduced ? " 줄임" : ""}`);
-  if (process.env.N3_CSS) await page.addInitScript((css) => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  }, process.env.N3_CSS);
   await page.goto(origin, { waitUntil: "networkidle" });
   await advanceToAccount(page);
   await page.getByTestId("login-email").fill("haneul@example.test");
@@ -158,11 +151,17 @@ async function record(page, act, ms = 700) {
       const probe = document.documentElement.appendChild(document.createElement("i"));
       const frames = [];
       let slideMs = 0;
-      const onRun = ({ propertyName, target }) => {
-        if (propertyName !== "grid-template-rows" || target.closest("[data-seq]")?.dataset.seq !== String(pressed)) return;
-        for (const each of target.getAnimations()) if (each.transitionProperty === propertyName) slideMs = each.effect.getComputedTiming().duration;
+      const pressedFold = ({ propertyName, target }) => propertyName === "grid-template-rows" && target.closest("[data-seq]")?.dataset.seq === String(pressed);
+      const onRun = (event) => {
+        // 길이는 선언에서 읽는다: 프레임이 240ms 넘게 비면 이 사건이 올 때 전환은 이미 끝나 `getAnimations()` 에 없다(#8126).
+        if (pressedFold(event)) slideMs = Number.parseFloat(getComputedStyle(event.target).transitionDuration) * 1000;
+      };
+      /** 끊긴 전환은 이어진 접힘이 아니다. */
+      const onCancel = (event) => {
+        if (pressedFold(event)) slideMs = 0;
       };
       box.addEventListener("transitionrun", onRun);
+      box.addEventListener("transitioncancel", onCancel);
       let acted = null;
       window.__suggestFoldActed = () => (acted ??= { at: performance.now(), frames: frames.length });
       const read = () => {
@@ -178,7 +177,7 @@ async function record(page, act, ms = 700) {
         const card = row.querySelector('[data-testid="appearance-suggest"]').getBoundingClientRect();
         // 카드의 위 끝은 그 글(`pressed`)과 다음 글 사이의 값으로 적는다.
         tops[pressed + 0.5] = shown[pressed + 0.5] = card.top;
-        frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight, top: box.scrollTop, sh: box.scrollHeight });
+        frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight });
       };
       window.__suggestFold = new Promise((done) => {
         let latest = null;
@@ -200,6 +199,7 @@ async function record(page, act, ms = 700) {
           else {
             probe.remove();
             box.removeEventListener("transitionrun", onRun);
+            box.removeEventListener("transitioncancel", onCancel);
             done({ frames, slideMs });
           }
         };
@@ -243,23 +243,12 @@ async function runScene(browser, origin, label, scene, { width, reduced }) {
   const results = [];
   const report = (part, { text, problems }) => results.push({ label: `${label} ${part}`, text, problems });
   const { context, page, writes, backend } = await openChannel(browser, origin, { scene, width, reduced });
-  if (process.env.N3_OPEN_ONLY === "1") {
-    await wait(300);
-    await context.close();
-    return [{ label, text: "열었다", problems: [] }];
-  }
   if (scene.place) await placeCard(page, scene.place);
   const sent = writes.length;
-  const spill = (part, frames) => {
-    const far = frames.map((frame, i) => [i, Math.round(frame.gap * 10) / 10, Math.round(frame.height)]).filter(([, gap]) => Math.abs(gap) > 2);
-    if (scene.keep === "bottom" && far.length > 0) console.log(`[n3 spill] ${label} ${part} · 전체 ${frames.length}장 · [몇 번째, 바닥 거리, 카드 높이] ${JSON.stringify(far.slice(0, 12))} · 앞뒤 ${JSON.stringify(frames.slice(Math.max(0, far[0][0] - 2), far.at(-1)[0] + 3).map((frame) => [Math.round(frame.gap * 10) / 10, Math.round(frame.height), frame.top, frame.sh]))}`);
-  };
   const applied = await record(page, "apply", scene.ms);
-  spill("apply", applied);
   report("apply", judge(scene, applied, reduced));
   await wait(300);
   const undone = await record(page, "undo", scene.ms);
-  spill("undo", undone);
   report("undo", judge(scene, undone, reduced));
   const back = farthest(scene.keep, applied[0], undone.slice(-1));
   report("처음 자리", { text: `${back.toFixed(2)}px`, problems: back > LIMIT_PX ? [`되돌린 뒤 ${back.toFixed(1)}px 어긋났다`] : [] });
@@ -297,9 +286,7 @@ try {
   for (const engine of engineNames) {
     const keeper = keepBrowser(() => ENGINES[engine].launch(), `suggest-fold ${engine}`);
     try {
-      const wanted = (process.env.N3_SCENES || Object.keys(SCENES).join(",")).split(",");
-      for (let round = 0; round < Number(process.env.N3_REPEAT ?? 1); round += 1)
-      for (const width of (process.env.N3_WIDTHS || "1440,390").split(",").map(Number)) for (const reduced of process.env.N3_REDUCED === "0" ? [false] : [false, true]) for (const [name, scene] of Object.entries(SCENES).filter(([name]) => wanted.includes(name))) {
+      for (const width of [1440, 390]) for (const reduced of [false, true]) for (const [name, scene] of Object.entries(SCENES)) {
         const label = `${engine} ${width}${reduced ? " 줄임" : ""} ${name}`;
         const results = (await keeper.run(label, (browser) => runScene(browser, server.origin, label, scene, { width, reduced }))) ?? [];
         for (const { label: part, text, problems } of results) {
