@@ -567,6 +567,8 @@ describe("컴포넌트는 스타일을 짓지 않는다 — 런타임 몫", () =
     "features/auth/scene/perchStage.ts",
     // #8183: 제품이 아니라 시험이다. 이 기기의 막대 폭을 재려고 안 보이는 상자 하나를 잠깐 세웠다가 걷는다.
     "features/sidebar/sidebarOneScroller.browser.test.ts",
+    // #8091: 제품이 아니라 시험이다. 끌어다 놓은 글이 터미널로 가지 않는지 보려고 끌 글 하나를 화면 맨 앞 모서리에 세운다.
+    "features/workbench/local/terminalPaste.browser.test.ts",
   ];
 
   it("런타임 스타일 작성자가 잔량 목록보다 늘지 않는다", () => {
