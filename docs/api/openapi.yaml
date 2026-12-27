@@ -13647,13 +13647,16 @@ paths:
       description: >
         ADR-0196 D9 consent ② 「팀 고지」. Any active human member of the workspace
         (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id of
-        the operator's 「기본 AI」 `summary` row — the only place memory content is sent —
+        the AI that writes the summaries — the only place memory content is sent —
         whether memory is on or paused, that embeddings are computed locally and never
-        sent, and machine codes for what is and is not read. The provider is the host of
-        the stored, already redacted endpoint label: never a key, a link, a path, a query
-        or any operator-only field. `sending` is `enabled && !paused && summary.configured`;
-        without a `summary` row the worker calls no model. Whether the link the row points
-        to has changed since is an operator concern and is not part of this read.
+        sent, and machine codes for what is and is not read. That AI is the workspace's own
+        team key when it registered one, else the operator's 「기본 AI」 `summary` row, else the
+        `team_agent` row, else the server's own team link (#8097). The provider is a host:
+        never a key, a link, a path, a query or any operator-only field. `sending` is
+        `enabled && !paused && summary.configured`; without a team key the worker calls no
+        model. Whether the link a row points to has changed since is an operator concern and
+        is not part of this read, and neither is whether the workspace's own key may be used
+        for the worker's model: the notice names the first live key.
       security:
         - bearerAuth: []
       parameters:
@@ -25356,18 +25359,24 @@ paths:
     get:
       tags: [agents]
       operationId: getProviderDefaultAi
-      summary: Read the 「기본 AI」 team rows (team agent answer, channel summary).
+      summary: Read which AI the team rows run on (team agent answer, channel summary).
       description: >
-        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28).
+        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28), #8097
+        (ADR-0196 증보 2026-12-28).
         Instance-global operator surface with the same boundary as
         `/v1/provider/link` (MOMO-583): a human carrying platform:read, or an
         owner/admin whose verified email is on the instance operator allowlist.
         Everyone else gets 403 and no values — the same verdict the settings
         table uses. A row holds a team link reference (cascade position plus
         the endpoint label it had when chosen) and a model id; never a bearer,
-        path or token. `null` = never chosen, the server decides. The agent
-        worker does not read these rows yet (precedence when it does: the
-        agent's own model, then `teamAgent.modelId`, then `AGENT_MODEL`).
+        path or token. A row nobody picked is answered too, with what the
+        server runs that role on: `summary` follows the `teamAgent` row, and
+        either of them the head team link while no row is stored. Such a row
+        carries `isDefault: true`. `null` = no team key that can be used, so
+        nothing runs. The agent worker reads the rows on every turn: the agent's
+        own model first, then `teamAgent.modelId`, then `AGENT_MODEL`. A row with
+        `linkResolved: false` stops the role; no other link stands in for it. A
+        workspace with team keys of its own runs on those instead.
       security: [{bearerAuth: []}]
       responses:
         "200":
@@ -25384,7 +25393,8 @@ paths:
       summary: Change 「기본 AI」 team rows (patch per row).
       description: >
         Same operator boundary as the read. Each row is a patch: omitted keeps
-        it, `null` clears it, an object replaces it. `source` must be
+        it, `null` clears it (the role follows its default again), an object
+        replaces it. `source` must be
         `team_link` — a team row never runs on a personal subscription
         (brief §4.5 invariant 2; the table CHECK refuses it again).
         `linkPosition` must name a configured hop (0 = the provider link or its
@@ -35257,10 +35267,12 @@ components:
         schema: {type: string, enum: [momo.provider.default_ai.v0]}
         teamAgent:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         summary:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         guardrail: {$ref: "#/components/schemas/ProviderDefaultAiGuardrail"}
@@ -35273,7 +35285,7 @@ components:
         linkPosition: {type: integer, minimum: 0}
         endpointLabel:
           type: string
-          description: Redacted endpoint label the position had when it was chosen.
+          description: Redacted endpoint label the position had when it was chosen; the one it has now on the head link nobody had to pick.
         linkResolved:
           type: boolean
           description: False when the position is gone or now has a different endpoint.
@@ -35282,8 +35294,11 @@ components:
           nullable: true
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$"
           description: "`null` = the link's own default model."
-        updatedBy: {type: string, nullable: true, format: uuid}
-        updatedAtMs: {type: integer, format: int64}
+        isDefault:
+          type: boolean
+          description: "Nobody picked this row: it is what the role runs on until somebody does (#8097). Absent on a picked row."
+        updatedBy: {type: string, nullable: true, format: uuid, description: "Who picked the row. `null` with `isDefault`."}
+        updatedAtMs: {type: integer, nullable: true, format: int64, description: "When it was picked. `null` with `isDefault`."}
     ProviderDefaultAiGuardrail:
       type: object
       additionalProperties: false
@@ -36984,14 +36999,14 @@ components:
           type: object
           required: [configured]
           properties:
-            configured: {type: boolean, description: "A 기본 AI summary row exists. Without one the worker calls no model."}
+            configured: {type: boolean, description: "The summaries have an AI to go to, picked or not (#8097). False = no team key: the worker calls no model."}
             provider:
               type: object
               required: [name]
               properties:
                 name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter), else the host; a guest looking at a custom gateway gets 사용자 지정."}
                 host: {type: string, description: "Host of the redacted endpoint label — no scheme, port, path, query or userinfo. Absent for a guest looking at a custom (non-preset) gateway."}
-            modelId: {type: string, description: "Absent = the link's default model."}
+            modelId: {type: string, description: "Absent = nobody picked a model: the server's default."}
         embeddings:
           type: object
           required: [model, location, sentToProvider]

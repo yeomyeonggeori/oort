@@ -1084,6 +1084,13 @@ async fn a_model_answer_carries_no_mark() {
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn a_welcome_whose_ai_row_does_not_resolve_is_a1_a2_not_a4() {
+    // Without a summary row the welcome speaks on the team agent's (#8097): broken is broken there too.
+    for role in [DefaultAiRole::Summary, DefaultAiRole::TeamAgent] {
+        a_welcome_on_a_row_that_does_not_resolve(role).await;
+    }
+}
+
+async fn a_welcome_on_a_row_that_does_not_resolve(role: DefaultAiRole) {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
@@ -1111,14 +1118,14 @@ async fn a_welcome_whose_ai_row_does_not_resolve_is_a1_a2_not_a4() {
         .expect("hop");
         upsert_default_ai(
             &mut conn,
-            DefaultAiRole::Summary,
+            role,
             1,
             &redacted_endpoint_label(HOP_URL),
             Some("hop-model"),
             t.owner_id,
         )
         .await
-        .expect("summary row on the hop");
+        .expect("the row on the hop");
         // The operator re-saved the chain with another host at the same position.
         replace_chain(
             &mut conn,

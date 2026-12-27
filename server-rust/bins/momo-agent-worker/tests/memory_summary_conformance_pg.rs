@@ -23,7 +23,7 @@
 //! | `an_edit_or_delete_stales_the_digest_and_it_is_regenerated_without_the_old_text` | drop the message trigger, or regenerate from the old evidence set |
 //! | `commit_order_between_an_edit_and_an_apply_cannot_leave_a_live_stale_digest` | drop the advisory lock in the trigger or in `mem_apply_digest` |
 //! | `switched_off_channels_and_human_dms_are_not_summarised` | ignore `mem_channel_eligible`, summarise a human↔human DM |
-//! | `no_summary_row_fails_honestly_and_moves_nothing` | fall back to another model, or advance the cursor while unconfigured |
+//! | `without_a_usable_ai_nothing_moves_and_without_a_picked_one_the_team_key_writes` | walk past a row that does not resolve, advance the cursor while unconfigured, or (#8097) rest because nobody picked an AI |
 //! | `the_daily_token_cap_stops_calls_before_the_model` | reserve after the call, or ignore `daily_token_cap` |
 //! | `two_workers_make_one_digest` | ignore a held lease |
 
@@ -168,7 +168,7 @@ async fn seed(su: &PgPool) -> Fx {
     }
 }
 
-/// A team link + a 기본 AI `summary` row on it (the only configuration that lets the loop run).
+/// A team link + a 기본 AI `summary` row on it.
 async fn configure_summary_row(su: &PgPool, owner: Uuid) {
     let mut conn = su.acquire().await.unwrap();
     let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
@@ -1394,7 +1394,7 @@ async fn switched_off_channels_and_human_dms_are_not_summarised() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
-async fn no_summary_row_fails_honestly_and_moves_nothing() {
+async fn without_a_usable_ai_nothing_moves_and_without_a_picked_one_the_team_key_writes() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     reset_instance(&su).await;
@@ -1415,19 +1415,34 @@ async fn no_summary_row_fails_honestly_and_moves_nothing() {
         1
     );
 
-    // 2. A team link but no `summary` row: still no model — not the agent's, not the env's.
+    // 2. A team link, and a team agent row whose link moved: the summary follows that row (#8097), so it
+    // stops there — the team key next to it is not what somebody picked.
     {
         let mut conn = su.acquire().await.unwrap();
         let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
         upsert_link(&mut conn, HEAD_URL, &head, "external-hermes", fx.human)
             .await
             .unwrap();
+        upsert_default_ai(
+            &mut conn,
+            DefaultAiRole::TeamAgent,
+            0,
+            "https://someone-else.example",
+            Some("team-model"),
+            fx.human,
+        )
+        .await
+        .unwrap();
     }
     // The worker caches the resolved provider link for 2 s (ADR-0004 증보 1).
     tokio::time::sleep(Duration::from_millis(2_200)).await;
     worker_forget(&worker);
     let stats = worker.summary_sweep().await;
-    assert_eq!(stats.not_configured, Some("no_summary_row"), "{stats:?}");
+    assert_eq!(
+        stats.not_configured,
+        Some("team_agent_row_unresolved"),
+        "{stats:?}"
+    );
     assert_eq!(provider.count(), 0);
     // The reason is on the audit row, with no secret.
     let detail: serde_json::Value = sqlx::query_scalar(
@@ -1447,7 +1462,7 @@ async fn no_summary_row_fails_honestly_and_moves_nothing() {
     );
     assert!(!detail.to_string().contains(HEAD_BEARER));
 
-    // 3. A row whose link moved: honest as well.
+    // 3. A summary row whose link moved: honest as well.
     {
         let mut conn = su.acquire().await.unwrap();
         upsert_default_ai(
@@ -1475,8 +1490,12 @@ async fn no_summary_row_fails_honestly_and_moves_nothing() {
     assert!(cursor_of(&su, fx.channel).await.is_none());
     assert_eq!(tokens_used_today(&su, fx.ws).await, 0);
 
-    // 4. The operator fixes the row: the backlog is summarised, not skipped.
-    configure_summary_row(&su, fx.human).await;
+    // 4. The operator clears both rows — nobody picked anything (#8097): the backlog is summarised, not
+    // skipped, on the team key and the worker's own model.
+    sqlx::query("DELETE FROM provider_default_ai")
+        .execute(&su)
+        .await
+        .unwrap();
     worker_forget(&worker);
     let stats = worker.summary_sweep().await;
     assert_eq!(
@@ -1485,10 +1504,19 @@ async fn no_summary_row_fails_honestly_and_moves_nothing() {
         "{stats:?}"
     );
     assert_eq!(provider.count(), 1);
-    assert_eq!(provider.model(0), SUMMARY_MODEL);
+    assert_eq!(provider.model(0), memory_config().default_model);
+
+    // 5. An operator picks one: the next window is written on it.
+    configure_summary_row(&su, fx.human).await;
+    for body in ["다섯", "여섯", "일곱"] {
+        post(&wp, &fx, fx.human, body).await;
+    }
+    worker_forget(&worker);
+    assert_eq!(worker.summary_sweep().await.windows, 1);
+    assert_eq!(provider.model(1), SUMMARY_MODEL);
 
     // A dead model is a retryable fault, not "unconfigured": nothing lost, no crash.
-    for body in ["다섯", "여섯", "일곱"] {
+    for body in ["여덟", "아홉", "열"] {
         post(&wp, &fx, fx.human, body).await;
     }
     provider.fail.store(true, Ordering::SeqCst);

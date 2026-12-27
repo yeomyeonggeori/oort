@@ -264,7 +264,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "初回のあいさつには先頭のチームAPIキーを使います。チャンネル要約はここでAIを選ぶまで作成されません。"
+      "value": "初回のあいさつとチャンネル要約には、チームエージェントと同じAIを使います。"
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [

@@ -193,14 +193,14 @@ use momo_outbox::{
     name_run_of_claimed_job_in_tx, settle_claimed_job, ClaimedAgentJob, JobEnd, NOTIFY_CHANNEL,
 };
 use momo_settings::{
-    check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link,
-    decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain, read_default_ai,
-    read_link, redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
-    seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
-    ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
-    OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
-    ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink, VaultError,
-    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
+    answering_row, check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault,
+    decrypt_link, decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain,
+    read_default_ai, read_link, redacted_endpoint_label, reseal_link_credential,
+    reseal_link_envelope, resolve_link, seal_bearer, seal_v2, CryptoError, DefaultAiRole,
+    LinkCredential, ModelCredentialPurpose, ModelCredentialScope, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, OpenAiOAuthCredential, PinKind, PinModelRoute,
+    PinReadError, ProviderSource, ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink,
+    VaultError, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
 use momo_workspace_actions::team_ai_hermes::HermesDeclarations;
 use serde_json::{json, Value};
@@ -6175,7 +6175,9 @@ impl AgentWorker {
                     .await;
             }
         };
-        if !self.provider_is_configured(&transport) {
+        if !self.provider_is_configured(&transport)
+            && !self.greets_on_the_workspaces_own_key(job, payload).await
+        {
             if checked.read_failed && default_identity {
                 // A read that failed is not "no AI": A1 · A2 are once per person, so they are not
                 // spent on a guess.
@@ -6244,6 +6246,38 @@ impl AgentWorker {
                 }
             }
         }
+    }
+
+    /// #8097 — a workspace that brought its own team keys greets on those, as its opener run is
+    /// answered (#7794): a server without a key does not silence it. The team AI is left out. Its lane
+    /// closes a run no person's message started, so the line for "no AI" is all the greeting it has.
+    async fn greets_on_the_workspaces_own_key(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> bool {
+        let (workspace_id, agent) = (job.workspace_id, payload.agent_member_id);
+        let team_ai = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(momo_messaging::team_ai_alias::is_team_ai_member_in_tx(
+                conn,
+                workspace_id,
+                agent,
+            ))
+        })
+        .await;
+        if !matches!(team_ai, Ok(false)) {
+            return false;
+        }
+        let model = payload.model_or(&self.config.default_model);
+        matches!(
+            self.resolve_workspace_team_transport_for_purpose(
+                workspace_id,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                Some(model),
+            )
+            .await,
+            WorkspaceTeamTransport::Selected(_)
+        )
     }
 
     /// A welcome that cannot decide now goes back through the ordinary retry.
@@ -7253,18 +7287,19 @@ impl AgentWorker {
         self.resolve_default_ai_role(role, Some(run_id), head).await
     }
 
-    /// The 「기본 AI」 row of `role` against the head transport — the part of
+    /// The 「기본 AI」 row that answers for `role` ([`answering_row`]: for the summary, the
+    /// `team_agent` row while nobody picked one, #8097) against the head transport — the part of
     /// [`resolve_default_ai`](AgentWorker::resolve_default_ai) that has nothing to do with
     /// an agent job, so the memory summary worker (#3162, role `summary`) shares the
     /// label comparison, the chain-hop decrypt and the honest-failure shape instead of
-    /// re-deriving them. `NotApplicable` = no stored row for the role.
+    /// re-deriving them. `NotApplicable` = no stored row answers for the role.
     async fn resolve_default_ai_role(
         &self,
         role: DefaultAiRole,
         run_id: Option<Uuid>,
         head: &ResolvedTransport,
     ) -> DefaultAiOutcome {
-        let (rows, chain) = {
+        let (row, chain) = {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(error) => return DefaultAiOutcome::ReadFailed(error.to_string()),
@@ -7273,10 +7308,10 @@ impl AgentWorker {
                 Ok(rows) => rows,
                 Err(error) => return DefaultAiOutcome::ReadFailed(error.to_string()),
             };
-            let needs_chain = rows
-                .iter()
-                .any(|row| row.role == role && row.link_position >= 1);
-            let chain = if needs_chain {
+            let Some(row) = answering_row(&rows, role).cloned() else {
+                return DefaultAiOutcome::NotApplicable;
+            };
+            let chain = if row.link_position >= 1 {
                 match read_chain(&mut conn).await {
                     Ok(chain) => chain,
                     Err(error) => return DefaultAiOutcome::ReadFailed(error.to_string()),
@@ -7284,14 +7319,11 @@ impl AgentWorker {
             } else {
                 Vec::new()
             };
-            (rows, chain)
-        };
-        let Some(row) = rows.into_iter().find(|row| row.role == role) else {
-            return DefaultAiOutcome::NotApplicable;
+            (row, chain)
         };
         let unresolved = |current: Option<String>| {
             DefaultAiOutcome::Unresolved(DefaultAiUnresolved {
-                role,
+                role: row.role,
                 position: row.link_position,
                 stored_label: row.link_endpoint_label.clone(),
                 current_label: current,
@@ -9487,7 +9519,7 @@ enum PinReadFailure {
 
 /// What the 「기본 AI」 row means for one turn (#3041).
 enum DefaultAiOutcome {
-    /// The agent has its own model, or no row is stored: the turn is unchanged.
+    /// The agent has its own model, or no stored row answers for the role: the turn is unchanged.
     NotApplicable,
     /// Run on the row's model id (`None`: the link's own default) and, for a
     /// chain hop, on that hop's transport.
@@ -9503,6 +9535,7 @@ enum DefaultAiOutcome {
 
 /// Non-secret facts of an unresolved row — position and redacted labels only.
 struct DefaultAiUnresolved {
+    /// The role of the row to fix: a summary that follows the team agent stops on *its* row.
     role: DefaultAiRole,
     position: i32,
     stored_label: String,

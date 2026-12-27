@@ -49,16 +49,27 @@ async fn start_server(pool: PgPool, operator_email: &str) -> String {
 /// [`start_server`] with several listed instance operators (#3040: two
 /// operators of one instance, each in their own workspace).
 async fn start_server_for(pool: PgPool, operator_emails: &[&str]) -> String {
+    let env_provider = momo_settings::ProviderConfig {
+        allow_local_loopback: true,
+        ..Default::default()
+    };
+    start_server_on(pool, operator_emails, env_provider).await
+}
+
+/// [`start_server_for`] with what the server's environment holds (#8097: a real
+/// key there is a team key too).
+async fn start_server_on(
+    pool: PgPool,
+    operator_emails: &[&str],
+    env_provider: momo_settings::ProviderConfig,
+) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        env_provider: momo_settings::ProviderConfig {
-            allow_local_loopback: true,
-            ..Default::default()
-        },
+        env_provider,
         platform_admin_emails: operator_emails
             .iter()
             .map(|email| email.to_ascii_lowercase())
@@ -492,7 +503,7 @@ async fn the_default_ai_rows_are_operator_only_and_never_a_personal_credential()
     let body = json!({"teamAgent": {"source": "team_link", "linkPosition": 0}});
     assert_eq!(put(&other, body).await.0, 403);
 
-    // -- 2. operator, nothing chosen: both rows null, guardrail off ------------
+    // -- 2. operator, no team key: nothing answers for either role, guardrail off
     let (status, empty) = get(&op).await;
     assert_eq!(status, 200, "{empty}");
     assert_eq!(empty["schema"], "momo.provider.default_ai.v0");
@@ -520,6 +531,16 @@ async fn the_default_ai_rows_are_operator_only_and_never_a_personal_credential()
         async move { assert_eq!(request.send().await.unwrap().status(), 200) }
     };
     chain("http://127.0.0.1:10/first/v1").await;
+
+    // Nothing is picked, and the team key answers for both (#8097).
+    let head = json!({
+        "source": "team_link", "linkPosition": 0,
+        "endpointLabel": "http://127.0.0.1:9/openai/v1", "linkResolved": true, "modelId": null,
+        "isDefault": true, "updatedBy": null, "updatedAtMs": null,
+    });
+    let (_, unpicked) = get(&op).await;
+    assert_eq!(unpicked["teamAgent"], head);
+    assert_eq!(unpicked["summary"], head);
 
     // -- 3. a personal credential is refused, by the route and by the table ---
     for source in ["profile", "subscription", "personal"] {
@@ -573,11 +594,7 @@ async fn the_default_ai_rows_are_operator_only_and_never_a_personal_credential()
     ] {
         assert_eq!(put(&op, body.clone()).await.0, 400, "{body}");
     }
-    assert_eq!(
-        get(&op).await.1["teamAgent"],
-        Value::Null,
-        "a refused body wrote nothing"
-    );
+    assert_eq!(get(&op).await.1, unpicked, "a refused body wrote nothing");
 
     // -- 4. set both rows, then patch one: the other is kept -------------------
     let (status, saved) = put(
@@ -600,10 +617,14 @@ async fn the_default_ai_rows_are_operator_only_and_never_a_personal_credential()
     assert_eq!(saved["teamAgent"]["modelId"], "gpt-5.4-codex");
     assert_eq!(saved["summary"]["linkPosition"], json!(1));
     assert_eq!(saved["summary"]["modelId"], Value::Null);
+    for role in ["teamAgent", "summary"] {
+        assert!(saved[role].get("isDefault").is_none(), "picked: {saved}");
+        assert!(saved[role]["updatedAtMs"].is_i64(), "picked: {saved}");
+    }
     assert!(!saved.to_string().contains(GOOD), "{saved}");
 
     let (_, patched) = put(&op, json!({"teamAgent": null})).await;
-    assert_eq!(patched["teamAgent"], Value::Null);
+    assert_eq!(patched["teamAgent"], head, "cleared: the team key again");
     assert_eq!(
         patched["summary"]["linkPosition"],
         json!(1),
@@ -668,6 +689,269 @@ async fn the_default_ai_rows_are_operator_only_and_never_a_personal_credential()
     .execute(&mut *tx)
     .await;
     assert!(wrote.is_err(), "a tenant transaction wrote an operator row");
+}
+
+// ---------------------------------------------------------------------------
+// #8097 — nobody has to pick an AI for the summaries
+// ---------------------------------------------------------------------------
+
+/// The worker, the operator's read and the team's notice answer one question — which AI writes this team's
+/// summaries — and case by case they give one answer.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn the_worker_the_operators_read_and_the_teams_notice_name_the_same_summary_ai() {
+    use momo_agent_worker::provider::MockChatProvider;
+    use momo_agent_worker::summary::SummaryModel;
+    use momo_agent_worker::{AgentWorker, WorkerConfig};
+    use momo_settings::{redacted_endpoint_label, url_host, DefaultAiRole, ProviderConfig};
+
+    const HEAD: &str = "https://api.openai.com/v1";
+    const HOP: &str = "https://hop-gw.example:8443/v1";
+    const MOVED: &str = "https://old-gw.example/v1";
+    const ENV: &str = "https://env-gw.example/v1";
+    /// (position, the address it was picked on, model)
+    type Row = (i32, &'static str, Option<&'static str>);
+    struct Case {
+        name: &'static str,
+        /// The server's environment holds a real key.
+        env_key: bool,
+        /// A team link is stored with this key.
+        link_key: Option<&'static str>,
+        team: Option<Row>,
+        summary: Option<Row>,
+        /// The address and the picked model (`None`: the server's own), or why nothing is sent.
+        goes: Result<(&'static str, Option<&'static str>), &'static str>,
+    }
+    let nothing = || Case {
+        name: "no team key",
+        env_key: false,
+        link_key: None,
+        team: None,
+        summary: None,
+        goes: Err("no_team_key"),
+    };
+    let picked_nothing = || Case {
+        name: "a team key, nothing picked",
+        link_key: Some(GOOD),
+        goes: Ok((HEAD, None)),
+        ..nothing()
+    };
+    let cases = [
+        nothing(),
+        Case {
+            name: "only the server's own environment has a key",
+            env_key: true,
+            goes: Ok((ENV, None)),
+            ..nothing()
+        },
+        Case {
+            name: "the stored key is a placeholder: closed, and the environment does not stand in",
+            env_key: true,
+            link_key: Some("dev-insecure-hermes-bearer"),
+            ..nothing()
+        },
+        picked_nothing(),
+        Case {
+            name: "only the team agent's row",
+            team: Some((1, HOP, Some("team-model"))),
+            goes: Ok((HOP, Some("team-model"))),
+            ..picked_nothing()
+        },
+        Case {
+            name: "the team agent's row names no model",
+            team: Some((0, HEAD, None)),
+            ..picked_nothing()
+        },
+        Case {
+            name: "only the summary's row",
+            summary: Some((1, HOP, Some("summary-model"))),
+            goes: Ok((HOP, Some("summary-model"))),
+            ..picked_nothing()
+        },
+        Case {
+            name: "both rows",
+            team: Some((0, HEAD, Some("team-model"))),
+            summary: Some((1, HOP, Some("summary-model"))),
+            goes: Ok((HOP, Some("summary-model"))),
+            ..picked_nothing()
+        },
+        Case {
+            name: "the summary's row moved",
+            team: Some((0, HEAD, Some("team-model"))),
+            summary: Some((1, MOVED, Some("summary-model"))),
+            goes: Err("summary_row_unresolved"),
+            ..picked_nothing()
+        },
+        Case {
+            name: "the team agent's row moved",
+            team: Some((1, MOVED, Some("team-model"))),
+            goes: Err("team_agent_row_unresolved"),
+            ..picked_nothing()
+        },
+    ];
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let operator = seed(&su, "summary-ai").await;
+    let ws = operator.workspace;
+    let who: Uuid = sqlx::query_scalar("SELECT member_id FROM human WHERE email = $1")
+        .bind(&operator.email)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    let env = |key: bool| ProviderConfig {
+        mode: momo_settings::ProviderMode::ExternalHermes,
+        base_url: ENV.to_string(),
+        bearer: if key { "sk-env-8097-0123456789" } else { "" }.to_string(),
+        allow_local_loopback: false,
+    };
+    let emails = [operator.email.as_str()];
+    let keyless = start_server_on(app_pool.clone(), &emails, env(false)).await;
+    let keyed = start_server_on(app_pool.clone(), &emails, env(true)).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &keyless, &operator).await;
+    let read = |url: String| {
+        let request = http.get(url).bearer_auth(&token);
+        async move {
+            let response = request.send().await.unwrap();
+            assert_eq!(response.status(), 200);
+            response.json::<Value>().await.unwrap()["summary"].clone()
+        }
+    };
+
+    for case in &cases {
+        let name = case.name;
+        reset_provider_tables(&su).await;
+        let mut conn = su.acquire().await.unwrap();
+        let seal = |key: &str| momo_settings::seal_bearer(key, TEST_PROVIDER_MASTER_KEY).unwrap();
+        if let Some(key) = case.link_key {
+            momo_settings::upsert_link(&mut conn, HEAD, &seal(key), "external-hermes", who)
+                .await
+                .unwrap();
+            // What the sealing worker writes down next to the key it seals (#7235).
+            sqlx::query("UPDATE provider_link SET bearer_kind = 'bearer', bearer_unsafe = $1")
+                .bind(momo_settings::is_unsafe_secret(key))
+                .execute(&su)
+                .await
+                .unwrap();
+            let hop = (
+                1,
+                HOP.to_string(),
+                seal(GOOD),
+                "external-hermes".to_string(),
+                true,
+            );
+            momo_settings::replace_chain(&mut conn, &[hop], who)
+                .await
+                .unwrap();
+        }
+        for (role, row) in [
+            (DefaultAiRole::TeamAgent, case.team),
+            (DefaultAiRole::Summary, case.summary),
+        ] {
+            if let Some((position, url, model)) = row {
+                let label = redacted_endpoint_label(url);
+                momo_settings::upsert_default_ai(&mut conn, role, position, &label, model, who)
+                    .await
+                    .unwrap();
+            }
+        }
+        drop(conn);
+
+        let mut config = WorkerConfig::for_target("postgres://unused");
+        config.provider = env(case.env_key);
+        config.provider_link_master_key = Some(TEST_PROVIDER_MASTER_KEY.to_string());
+        let servers_model = config.default_model.clone();
+        let worker = AgentWorker::new(
+            momo_test_support::momo_worker_pool().await,
+            Arc::new(MockChatProvider::echo()),
+            config,
+        );
+        let sent = match worker.resolve_summary_model_for_workspace(ws).await {
+            SummaryModel::Ready { transport, model } => Ok((transport.endpoint.base_url, model)),
+            SummaryModel::NotConfigured { reason, .. } => Err(reason),
+            SummaryModel::Transient(error) => panic!("{name}: {error}"),
+        };
+        let expected = case.goes.map(|(url, model)| {
+            let model = model.unwrap_or(&servers_model);
+            (url.to_string(), model.to_string())
+        });
+        assert_eq!(sent, expected, "{name}: the worker");
+
+        let base = if case.env_key { &keyed } else { &keyless };
+        let answer = read(format!("{base}/v1/provider/default-ai")).await;
+        let notice = read(format!("{base}/v1/workspaces/{ws}/memory/notice")).await;
+        let Some((url, model)) = case.goes.ok().or(case
+            .summary
+            .or(case.team)
+            .map(|(_, url, model)| (url, model)))
+        else {
+            assert_eq!(answer, Value::Null, "{name}: the operator's read");
+            assert_eq!(
+                notice,
+                json!({"configured": false}),
+                "{name}: the team's notice"
+            );
+            continue;
+        };
+        // A row that moved is still named, by the address somebody picked: resolved or not is what differs.
+        assert_eq!(
+            answer["endpointLabel"],
+            json!(redacted_endpoint_label(url)),
+            "{name}: {answer}"
+        );
+        assert_eq!(answer["modelId"], json!(model), "{name}: {answer}");
+        assert_eq!(
+            answer["linkResolved"],
+            json!(case.goes.is_ok()),
+            "{name}: {answer}"
+        );
+        assert_eq!(
+            answer.get("isDefault"),
+            case.summary.is_none().then_some(&json!(true)),
+            "{name}: {answer}"
+        );
+        assert_eq!(notice["configured"], json!(true), "{name}: {notice}");
+        assert_eq!(
+            notice["provider"]["host"],
+            json!(url_host(url)),
+            "{name}: {notice}"
+        );
+        assert_eq!(
+            notice.get("modelId").and_then(Value::as_str),
+            model,
+            "{name}: {notice}"
+        );
+    }
+
+    // A workspace that brought its own key: the notice names that one, though the installation still has a row
+    // that answers for everybody else, and nothing once that key may not be used for automated work.
+    sqlx::query(
+        "INSERT INTO workspace_provider_link (workspace_id, slot_kind, position, provider, \
+           provider_format, base_url, billing_org, envelope_body_generation, \
+           envelope_wrap_generation, envelope_master_key_ref, sealed_envelope, bearer_kind) \
+         VALUES ($1, 'primary', 0, 'openrouter', 'openai', 'https://openrouter.ai/api/v1', \
+           'org-8097', 1, 1, 'test', '\\x02'::bytea, 'bearer')",
+    )
+    .bind(ws)
+    .execute(&su)
+    .await
+    .unwrap();
+    let notice_url = format!("{keyless}/v1/workspaces/{ws}/memory/notice");
+    assert_eq!(
+        read(notice_url.clone()).await,
+        json!({
+            "configured": true,
+            "provider": {"name": "OpenRouter", "host": "openrouter.ai"},
+        })
+    );
+    sqlx::query("UPDATE workspace_provider_link SET use_automated_work = false")
+        .execute(&su)
+        .await
+        .unwrap();
+    assert_eq!(read(notice_url).await, json!({"configured": false}));
+    reset_provider_tables(&su).await;
 }
 
 // ---------------------------------------------------------------------------

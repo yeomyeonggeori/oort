@@ -23,12 +23,14 @@ ADR-0196(팀 기억 v2) M1의 요약 루프. `momo-agent-worker` 프로세스 �
 | 모델 호출 | tx 밖 | egress 가드가 붙은 기존 HTTP 클라이언트 |
 
 ## 모델
-기본 AI의 `summary` 행(ADR-0147)만. `model_source='instance_default'`. 행이 모델을 안 정하면 `AGENT_MODEL`.
-「팀 키」는 ADR-0147 cascade의 머리(위치 0)다 — 저장된 provider 링크, 링크가 없으면 서버 env 게이트웨이(`HERMES_*`). 이 머리도 없으면 `no_team_key`. 에이전트 모델·개인 구독으로 대체하지는 않는다.
-없거나 안 풀리면 모델을 부르지 않고 워터마크도 옮기지 않는다 — 고치면 밀린 양이 요약된다.
+코메토(팀 에이전트)가 쓰는 AI를 따라간다. 고르고 싶은 운영자만 기본 AI의 `summary` 행을 고른다(ADR-0196 증보 2026-12-28, #8097). 차례: 그 공간이 등록한 자기 팀 키 → `summary` 행 → `team_agent` 행 → 서버의 팀 키. `model_source='instance_default'`. 자기 키를 쓰거나, 행이 모델을 안 정했거나, 행이 없으면 모델은 `AGENT_MODEL`.
+「팀 키」는 ADR-0147 cascade의 머리(위치 0)다 — 저장된 provider 링크, 링크가 없으면 서버 env 게이트웨이(`HERMES_*`). 이 머리도 없으면 `no_team_key`. 에이전트 한 명이 따로 고른 모델이나 개인 구독으로 대체하지는 않는다.
+키가 없거나 고른 행의 연결이 바뀌었으면 모델을 부르지 않고 워터마크도 옮기지 않는다. 다음 차례로 넘어가지도 않는다 — 고치면 밀린 양이 요약된다.
+팀 키만 넣고 아무것도 고르지 않은 서버는 #8097을 올린 뒤부터 요약이 시작된다. 처음에는 지난 `MEMORY_BACKFILL_DAYS`(14)일을 일일 상한 안에서 따라간다.
 
 ## 상태를 보는 곳 (운영자)
-- `audit_log.action = 'mem.summary.unconfigured'` — `detail.reason`: `no_team_key` · `no_summary_row` · `summary_row_unresolved`(+ 레이블, 키 없음) · `egress_denied`. 워크스페이스당 6시간에 한 행.
+- `audit_log.action = 'mem.summary.unconfigured'` — `detail.reason`: `no_team_key` · `summary_row_unresolved` · `team_agent_row_unresolved`(요약이 따라가던 `team_agent` 행의 연결이 바뀜; 둘 다 + 레이블, 키 없음) · `egress_denied`. 워크스페이스당 6시간에 한 행.
+- 워커 로그 `memory: model call failed` — 제공자가 모델 이름이나 키를 거절했다(audit에는 남지 않는다). 채널마다 2분에서 30분까지 벌려 다시 시도하고 워터마크는 그대로다. 어느 행도 모델을 안 정했고 `AGENT_MODEL`도 비어 있으면 `hermes-agent`를 보내므로, 회사 API에 바로 붙은 서버라면 팀 에이전트 행에 모델을 고르거나 `AGENT_MODEL`을 실제 이름으로 정한다.
 - `audit_log.action = 'mem.summary.token_cap_reached'` — `detail.cap/used/day`. 다음 UTC 날 재개.
 - `mem_usage(workspace_id, day, tokens)` — 오늘 사용량(워크스페이스 관리자만 RLS로 읽고, 쓰기는 워커 정의자 함수뿐). 모델이 적게 보고해도 호출마다 예상치의 절반 이상을 청구한다. 상한은 `mem_settings.daily_token_cap` → 없으면 `MEMORY_DAILY_TOKEN_CAP`.
 - `mem_digest.stale = true` 행 — 재생성 대기. 오래 남으면 모델·상한·스위치를 본다.
@@ -105,6 +107,8 @@ SELECT
 - 인스턴스 전체: `MEMORY_SUMMARY_ENABLED=0` 후 agent-worker 재시작(데이터는 그대로).
 - 삭제·수정 즉시 재생성 사건 길만 끄기: `MEMORY_REGEN_EVENT_ENABLED=0` 후 agent-worker 재시작(기존 주기 훑기 동작으로 복귀).
 - 워크스페이스/채널: `mem_settings`의 `enabled`/`paused`/`excluded`(설정 API는 #3164).
+- 자기 팀 키를 쓰는 워크스페이스: 그 키의 자동 작업 허용(`use_automated_work`)을 끈다.
+- 요약만 끄는 스위치는 없다. `summary` 행을 지우면 멈추는 것이 아니라 `team_agent` 행이나 서버의 팀 키를 따라간다.
 - 워커가 둘 이상이어도 된다 — `mem_cursor` 리스가 한 채널당 한 워커만 허용한다(다른 쪽은 55P03을 보고 건너뛴다).
 
 ## 기억 도구 · 서버 밖 전달 운영 스위치 (#7377 · #7394, ADR-0196 증보 · ADR-0229 D3)

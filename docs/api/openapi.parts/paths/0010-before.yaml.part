@@ -13402,13 +13402,16 @@ paths:
       description: >
         ADR-0196 D9 consent ② 「팀 고지」. Any active human member of the workspace
         (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id of
-        the operator's 「기본 AI」 `summary` row — the only place memory content is sent —
+        the AI that writes the summaries — the only place memory content is sent —
         whether memory is on or paused, that embeddings are computed locally and never
-        sent, and machine codes for what is and is not read. The provider is the host of
-        the stored, already redacted endpoint label: never a key, a link, a path, a query
-        or any operator-only field. `sending` is `enabled && !paused && summary.configured`;
-        without a `summary` row the worker calls no model. Whether the link the row points
-        to has changed since is an operator concern and is not part of this read.
+        sent, and machine codes for what is and is not read. That AI is the workspace's own
+        team key when it registered one, else the operator's 「기본 AI」 `summary` row, else the
+        `team_agent` row, else the server's own team link (#8097). The provider is a host:
+        never a key, a link, a path, a query or any operator-only field. `sending` is
+        `enabled && !paused && summary.configured`; without a team key the worker calls no
+        model. Whether the link a row points to has changed since is an operator concern and
+        is not part of this read, and neither is whether the workspace's own key may be used
+        for the worker's model: the notice names the first live key.
       security:
         - bearerAuth: []
       parameters:

@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::egress::EgressPolicy;
 use crate::model_key_policy::{
-    BillingOrg, KeyCandidate, KeyCandidateSource, KeyUsageFlags, ModelAllowance,
+    BillingOrg, KeyCandidate, KeyCandidateSource, KeyUsageFlags, KeyUsagePurpose, ModelAllowance,
     MAX_TEAM_FALLBACK_KEYS,
 };
 use crate::model_vault::{
@@ -683,6 +683,24 @@ pub async fn list_workspace_team_keys_in_tx(
     rows.iter().map(decode_meta_row).collect()
 }
 
+/// Which key the automated work (summaries, the first greeting) of a workspace that brought its own
+/// goes out on, as far as its rows can tell: the first live one that allows it, in the order the
+/// worker tries them. Whether that key also allows the worker's model is the worker's to know.
+pub fn automated_work_key(keys: &[WorkspaceTeamKeyMeta]) -> Option<&WorkspaceTeamKeyMeta> {
+    keys.iter()
+        .filter(|key| {
+            key.enabled
+                && !key.is_revoked()
+                && key.usage_flags.allows(KeyUsagePurpose::AutomatedWork)
+        })
+        .min_by_key(|key| {
+            (
+                key.slot_kind != WorkspaceTeamSlotKind::Primary,
+                key.position,
+            )
+        })
+}
+
 /// Worker-only: check whether `workspace_id` has registered any workspace team key row.
 pub async fn workspace_has_team_keys_in_worker_tx(
     conn: &mut PgConnection,
@@ -1200,6 +1218,55 @@ mod tests {
         ModelCallKind, ModelKeyStopReason, SelectedEntitlement, TeamCostAttribution, TeamLimitMode,
     };
     use crate::model_vault::{seal_v2, ModelVaultBinding, ModelVaultConfig};
+
+    /// #8097: the key the notice names is the one the worker tries first.
+    #[test]
+    fn automated_work_goes_out_on_the_first_live_key_that_allows_it() {
+        let now = Utc::now();
+        let key = |slot_kind, position| WorkspaceTeamKeyMeta {
+            id: Uuid::new_v4(),
+            workspace_id: Uuid::nil(),
+            slot_kind,
+            position,
+            provider: "openai".to_string(),
+            provider_format: "openai".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            is_direct_url: false,
+            billing_org: "org-alpha".to_string(),
+            allowed_models: vec![],
+            pricing_version: None,
+            key_source: WORKSPACE_TEAM_KEY_ORIGIN.to_string(),
+            usage_flags: KeyUsageFlags::default(),
+            enabled: true,
+            envelope_format: 2,
+            body_generation: 1,
+            wrap_generation: 1,
+            master_key_ref: "test".to_string(),
+            bearer_kind: "bearer".to_string(),
+            bearer_last4: None,
+            bearer_unsafe: false,
+            revision: 1,
+            created_by: None,
+            updated_by: None,
+            revoked_by: None,
+            created_at: now,
+            updated_at: now,
+            revoked_at: None,
+        };
+        let mut keys = [
+            key(WorkspaceTeamSlotKind::Fallback, 2),
+            key(WorkspaceTeamSlotKind::Fallback, 1),
+            key(WorkspaceTeamSlotKind::Primary, 0),
+        ];
+        let position = |keys: &[WorkspaceTeamKeyMeta]| automated_work_key(keys).map(|k| k.position);
+        assert_eq!(position(&keys), Some(0));
+        keys[2].usage_flags.automated_work = false;
+        assert_eq!(position(&keys), Some(1));
+        keys[1].revoked_at = Some(now);
+        assert_eq!(position(&keys), Some(2));
+        keys[0].enabled = false;
+        assert_eq!(position(&keys), None);
+    }
 
     #[test]
     fn destination_validator_accepts_official_and_public_https_direct_and_rejects_internal_or_exempt_hosts(

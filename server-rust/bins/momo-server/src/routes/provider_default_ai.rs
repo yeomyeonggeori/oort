@@ -25,13 +25,19 @@
 //! 4. **Rows are patches.** `PUT` changes only the rows its body names, so two
 //!    operators editing different rows do not overwrite each other (the race
 //!    #3012 removes from notification rules is not reintroduced here).
+//! 5. **What is not picked is still answered** (#8097). A role without a row
+//!    carries what the worker runs it on instead, marked `isDefault`: `summary`
+//!    the `team_agent` row, and either of them the head link while no row is
+//!    stored. `null` is left for "nothing": no team key that can be used.
 //!
 //! The agent-worker reads these rows on every turn (#3041). The precedence it
 //! applies is the agent's own model > `team_agent.modelId` > `AGENT_MODEL`
 //! (brief §4.2: the team row is a default, never an override of an agent's own
-//! model); `summary` is the welcome opener's row. A row whose position no longer
-//! shows the label it was chosen on refuses the turn instead of answering on
-//! another provider — the same `linkResolved: false` this surface reports.
+//! model); `summary` is the row of the channel summaries and the welcome opener,
+//! and the `team_agent` row stands in for it until it is picked
+//! (`momo_settings::answering_row`). A row whose position no longer shows the
+//! label it was chosen on refuses the turn instead of answering on another
+//! provider — the same `linkResolved: false` this surface reports.
 
 use axum::extract::State;
 use axum::{Extension, Json};
@@ -39,10 +45,10 @@ use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
 use momo_settings::{
-    delete_default_ai, read_chain_metadata, read_default_ai, read_link_metadata,
-    redacted_endpoint_label, sanitized_model_id, upsert_default_ai, DefaultAiRole,
-    StoredChainEntry, StoredDefaultAi, StoredProviderLink, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES,
-    TEAM_LINK_SOURCE,
+    answering_row, delete_default_ai, read_chain_metadata, read_default_ai, read_link_mask,
+    read_link_metadata, redacted_endpoint_label, sanitized_model_id, team_key_opens_from_mask,
+    upsert_default_ai, DefaultAiRole, ProviderConfig, StoredChainEntry, StoredDefaultAi,
+    StoredKeyMask, StoredProviderLink, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, TEAM_LINK_SOURCE,
 };
 
 use crate::dto::{
@@ -137,44 +143,76 @@ fn current_label(
         .map(|entry| redacted_endpoint_label(&entry.base_url))
 }
 
-fn row_dto(
-    state: &AppState,
-    row: &StoredDefaultAi,
-    link: Option<&StoredProviderLink>,
-    chain: &[StoredChainEntry],
-) -> ProviderDefaultAiRowDto {
-    let now = current_label(
-        &state.settings.env_provider.base_url,
-        row.link_position,
-        link,
-        chain,
-    );
-    ProviderDefaultAiRowDto {
+/// What the answer is made from, read in one transaction.
+struct Snapshot {
+    rows: Vec<StoredDefaultAi>,
+    link: Option<StoredProviderLink>,
+    mask: Option<StoredKeyMask>,
+    chain: Vec<StoredChainEntry>,
+}
+
+/// What `role` runs on: the row that answers for it — its own or, for the
+/// summary, the team agent's — or the head link while no row is stored. The same
+/// order as the worker's (`AgentWorker::resolve_default_ai_role`).
+fn answers_for(
+    env: &ProviderConfig,
+    snapshot: &Snapshot,
+    role: DefaultAiRole,
+) -> Option<ProviderDefaultAiRowDto> {
+    let link = snapshot.link.as_ref();
+    let Some(row) = answering_row(&snapshot.rows, role) else {
+        return head_link(env, link, snapshot.mask.as_ref());
+    };
+    let now = current_label(&env.base_url, row.link_position, link, &snapshot.chain);
+    // The row it follows was picked by somebody, but not for this role.
+    let picked = row.role == role;
+    Some(ProviderDefaultAiRowDto {
         source: TEAM_LINK_SOURCE,
         link_position: row.link_position,
         endpoint_label: row.link_endpoint_label.clone(),
         link_resolved: now.as_deref() == Some(row.link_endpoint_label.as_str()),
         model_id: row.model_id.clone(),
-        updated_by: row.updated_by_member_id.map(|id| id.to_string()),
-        updated_at_ms: row.updated_at_ms,
-    }
+        is_default: !picked,
+        updated_by: row
+            .updated_by_member_id
+            .filter(|_| picked)
+            .map(|id| id.to_string()),
+        updated_at_ms: picked.then_some(row.updated_at_ms),
+    })
 }
 
-fn response(
-    state: &AppState,
-    rows: &[StoredDefaultAi],
+/// The team key nobody had to pick: position 0 as it is now, on the server's own
+/// model. `None` when that key cannot be used. One sealed before its state was
+/// recorded is not known to be unusable, so it is still named.
+fn head_link(
+    env: &ProviderConfig,
     link: Option<&StoredProviderLink>,
-    chain: &[StoredChainEntry],
-) -> ProviderDefaultAiResponse {
-    let find = |role: DefaultAiRole| {
-        rows.iter()
-            .find(|row| row.role == role)
-            .map(|row| row_dto(state, row, link, chain))
-    };
+    mask: Option<&StoredKeyMask>,
+) -> Option<ProviderDefaultAiRowDto> {
+    if team_key_opens_from_mask(link, mask, env) == Some(false) {
+        return None;
+    }
+    let base_url = link
+        .map(|row| row.base_url.as_str())
+        .filter(|base_url| !base_url.trim().is_empty())
+        .unwrap_or(&env.base_url);
+    Some(ProviderDefaultAiRowDto {
+        source: TEAM_LINK_SOURCE,
+        link_position: 0,
+        endpoint_label: redacted_endpoint_label(base_url),
+        link_resolved: true,
+        model_id: None,
+        is_default: true,
+        updated_by: None,
+        updated_at_ms: None,
+    })
+}
+
+fn response(env: &ProviderConfig, snapshot: &Snapshot) -> ProviderDefaultAiResponse {
     ProviderDefaultAiResponse {
         schema: SCHEMA,
-        team_agent: find(DefaultAiRole::TeamAgent),
-        summary: find(DefaultAiRole::Summary),
+        team_agent: answers_for(env, snapshot, DefaultAiRole::TeamAgent),
+        summary: answers_for(env, snapshot, DefaultAiRole::Summary),
         guardrail: ProviderDefaultAiGuardrailDto {
             mode: GUARDRAIL_OFF,
             available: false,
@@ -182,29 +220,24 @@ fn response(
     }
 }
 
-type Snapshot = (
-    Vec<StoredDefaultAi>,
-    Option<StoredProviderLink>,
-    Vec<StoredChainEntry>,
-);
-
 pub async fn get(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderDefaultAiResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    let (rows, link, chain): Snapshot =
-        with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
-            Box::pin(async move {
-                let rows = read_default_ai(conn).await?;
-                let link = read_link_metadata(conn).await?;
-                let chain = read_chain_metadata(conn).await?;
-                Ok((rows, link, chain))
+    let snapshot = with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
+        Box::pin(async move {
+            Ok(Snapshot {
+                rows: read_default_ai(conn).await?,
+                link: read_link_metadata(conn).await?,
+                mask: read_link_mask(conn).await?,
+                chain: read_chain_metadata(conn).await?,
             })
         })
-        .await
-        .map_err(|error| ApiError::internal("provider_default_ai.get", error))?;
-    Ok(Json(response(&state, &rows, link.as_ref(), &chain)))
+    })
+    .await
+    .map_err(|error| ApiError::internal("provider_default_ai.get", error))?;
+    Ok(Json(response(&state.settings.env_provider, &snapshot)))
 }
 
 pub async fn put(
@@ -236,6 +269,7 @@ pub async fn put(
         with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let link = read_link_metadata(conn).await?;
+                let mask = read_link_mask(conn).await?;
                 let chain = read_chain_metadata(conn).await?;
                 // Resolve every referenced position before the first write.
                 let mut writes = Vec::new();
@@ -296,14 +330,19 @@ pub async fn put(
                     .await?;
                 }
                 let rows = read_default_ai(conn).await?;
-                Ok(Ok((rows, link, chain)))
+                Ok(Ok(Snapshot {
+                    rows,
+                    link,
+                    mask,
+                    chain,
+                }))
             })
         })
         .await
         .map_err(|error| ApiError::internal("provider_default_ai.put", error))?;
 
     match outcome {
-        Ok((rows, link, chain)) => Ok(Json(response(&state, &rows, link.as_ref(), &chain))),
+        Ok(snapshot) => Ok(Json(response(&state.settings.env_provider, &snapshot))),
         Err((role, position)) => Err(ApiError::bad_request(format!(
             "{role}: linkPosition {position} is not a configured team link"
         ))),
@@ -321,6 +360,43 @@ mod tests {
             source: source.to_string(),
             link_position: position,
             model_id: model.map(str::to_string),
+        }
+    }
+
+    /// The server half of the shared golden (#8097); the app half is
+    /// `clients/web/src/features/settings/defaultAi.golden.test.ts`, which reads both answers as
+    /// 「정해져 있음」. An app that is already installed (0.1.53) reads them with the same function.
+    #[test]
+    fn a_role_nobody_picked_for_answers_in_the_shape_the_apps_already_read() {
+        let golden: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../docs/api/provider-default-ai.golden.json"
+        ))
+        .expect("the golden is JSON");
+        let env = ProviderConfig {
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer: "sk-fixture-0123456789".to_string(),
+            ..ProviderConfig::default()
+        };
+        let team_row = StoredDefaultAi {
+            role: DefaultAiRole::TeamAgent,
+            link_position: 0,
+            link_endpoint_label: "https://api.openai.com/v1".to_string(),
+            model_id: Some("gpt-5.4-codex".to_string()),
+            updated_by_member_id: "0195f0a8-0000-7000-8000-000000008097".parse().ok(),
+            updated_at_ms: 1_766_800_000_000,
+        };
+        for (case, rows) in [
+            ("nothingPicked", vec![]),
+            ("onlyTheTeamAgentPicked", vec![team_row]),
+        ] {
+            let snapshot = Snapshot {
+                rows,
+                link: None,
+                mask: None,
+                chain: vec![],
+            };
+            let answer = serde_json::to_value(response(&env, &snapshot)).expect("serializes");
+            assert_eq!(answer, golden[case], "{case}");
         }
     }
 

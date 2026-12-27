@@ -67,6 +67,7 @@ use momo_messaging::{
     TopicListFilter, MEM_ITEM_KINDS,
 };
 use momo_settings::crypto::{open_domain, seal_domain};
+use momo_settings::{automated_work_key, list_workspace_team_keys_in_tx};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -1183,8 +1184,9 @@ pub async fn patch_member_settings(
 // reset + team notice (#3212, ADR-0196 D9 「초기화」 · 동의 ② 「팀 고지」, migration 110)
 // ---------------------------------------------------------------------------
 
-/// The `provider_default_ai` `summary` row is the only place memory content goes. A notice line
-/// names it by preset when the host is one of the known API roots, otherwise by host.
+/// The AI that writes the summaries ([`summary_destination_in_tx`]) is the only place memory content
+/// goes. A notice line names it by preset when the host is one of the known API roots, otherwise by
+/// host.
 const NOTICE_PRESETS: &[(&str, &str)] = &[
     ("api.openai.com", "OpenAI"),
     ("api.anthropic.com", "Anthropic"),
@@ -1247,7 +1249,8 @@ pub struct NoticeProviderDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoticeSummaryDto {
-    /// A 「기본 AI」 `summary` row exists. Without one the worker calls no model (#3146).
+    /// The summaries have an AI to go to, picked or not (#8097). `false` = no team key: the worker
+    /// calls no model.
     pub configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<NoticeProviderDto>,
@@ -1279,9 +1282,31 @@ pub struct MemoryNoticeResponse {
     pub never_sends: Vec<&'static str>,
 }
 
-/// (endpoint label, model id) of the `summary` row.
+/// (endpoint label, model id) of the AI that writes the summaries.
 type SummaryRow = (String, Option<String>);
 type NoticeRows = (Vec<MemSettingsRow>, Option<SummaryRow>);
+
+/// Where this workspace's summaries go, in the order the worker keeps
+/// (`resolve_summary_model_for_workspace`, #7794 · #8097). `None` = no model is called.
+///
+/// A workspace that brought its own team keys is summarised on those and on nothing of the server's.
+/// Everybody else gets the installation's answer (`mem_summary_provider`) and, when no team link is
+/// stored there, `env_link`. A model nobody picked is the worker's own and stays unnamed.
+///
+/// Two things about workspace keys only the worker knows: whether it may use them at all, and whether
+/// a key's own list allows its model. The notice does not go quiet for them; it names the first key.
+async fn summary_destination_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    env_link: Option<String>,
+) -> Result<Option<SummaryRow>, DbError> {
+    let own_keys = list_workspace_team_keys_in_tx(conn, workspace_id).await?;
+    if !own_keys.is_empty() {
+        return Ok(automated_work_key(&own_keys).map(|key| (key.endpoint_label(), None)));
+    }
+    let stored = summary_provider_in_tx(conn).await?;
+    Ok(stored.or_else(|| env_link.map(|label| (label, None))))
+}
 
 /// What a guest sees instead of a custom provider's host.
 const NOTICE_CUSTOM_PROVIDER: &str = "사용자 지정";
@@ -1342,8 +1367,8 @@ fn notice_response(
 
 /// `GET /v1/workspaces/{ws}/memory/notice` — 「무엇이 어느 제공자로 가는지」. Any active human member
 /// (guests included: it is about their own messages). Exposes the provider host, its preset name and
-/// the model id, never a key, a link, a token or an operator-only field: the summary row is read
-/// through `mem_summary_provider` (three columns, one row), not through the operator transaction.
+/// the model id, never a key, a link, a token or an operator-only field: the installation's rows are
+/// read through `mem_summary_provider` (two columns, one row), not through the operator transaction.
 pub async fn get_notice(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1352,6 +1377,8 @@ pub async fn get_notice(
     require_human(&principal, HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
+    let env = &state.settings.env_provider;
+    let env_link = env.key_configured().then(|| env.endpoint_label());
 
     let outcome: DbRejectable<(NoticeRows, bool)> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
@@ -1360,7 +1387,7 @@ pub async fn get_notice(
                     return Ok(Err(ApiError::forbidden("active human membership required")));
                 };
                 let settings = list_settings_in_tx(conn).await?;
-                let summary = summary_provider_in_tx(conn).await?;
+                let summary = summary_destination_in_tx(conn, workspace_id, env_link).await?;
                 Ok(Ok((
                     (settings, summary),
                     !matches!(role, WorkspaceRole::Guest),
