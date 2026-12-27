@@ -112,9 +112,9 @@ describe("국면 → 한 줄", () => {
     ]);
   });
 
-  it("작업 중: 「이름 · 작업 중 · 최근 단계」, 단계가 없으면 「이름 · 작업 중」", () => {
+  it("작업 중: 단계를 알면 「이름 · 최근 단계」만, 모르면 「이름 · 작업 중」 (#8126)", () => {
     const withStage = activityRail([turn(RUNNING)], nameFor, T + MIN);
-    expect(withStage?.text).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(withStage?.text).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(withStage?.lead).toMatchObject({ phase: "working", active: true, needsHuman: false });
 
     const noStage = activityRail([turn({ ...RUNNING, latestStage: undefined })], nameFor, T + MIN);
@@ -172,14 +172,14 @@ describe("국면 → 한 줄", () => {
   it("같은 이름이 둘이면 핸들이 붙는다(이름만으로는 누구인지 모른다)", () => {
     const dup: AgentNameLookup = () => ({ name: "달무리봇", handle: "@dalmuri-bot" });
     expect(activityRail([turn(RUNNING)], dup, T + MIN)?.text).toBe(
-      "달무리봇(@dalmuri-bot) · 작업 중 · 설계 문서 읽는 중"
+      "달무리봇(@dalmuri-bot) · 설계 문서 읽는 중"
     );
   });
 
   it("이름을 모르는 에이전트는 이름을 지어내지 않는다", () => {
     const unknown: AgentNameLookup = () => ({ name: "  " });
     expect(activityRail([turn(RUNNING)], unknown, T + MIN)?.text).toBe(
-      "에이전트 · 작업 중 · 설계 문서 읽는 중"
+      "에이전트 · 설계 문서 읽는 중"
     );
   });
 });
@@ -271,7 +271,7 @@ describe("끝나면 사라진다", () => {
       latestStage: "표 정리하는 중",
     });
     expect(activityRail([a, b], nameFor, T + MIN)?.text).toBe("달무리봇 +1");
-    expect(activityRail([b], nameFor, T + MIN)?.text).toBe("모래시계봇 · 작업 중 · 표 정리하는 중");
+    expect(activityRail([b], nameFor, T + MIN)?.text).toBe("모래시계봇 · 표 정리하는 중");
     expect(activityRail([], nameFor, T + MIN)).toBeNull();
   });
 });
@@ -288,7 +288,7 @@ describe("「아직 받지 않았어요」 유예를 넘은 run은 레일에서 
     const stuck = turn({ id: "0199aa11-2222-7000-8000-0000000000a5", agentMemberId: B });
     const working = turn(RUNNING);
     const rail = activityRail([stuck, working], nameFor, T + 10 * MIN);
-    expect(rail?.text).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(rail?.text).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(rail?.extra).toBe(0);
   });
 

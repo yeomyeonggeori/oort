@@ -405,6 +405,12 @@ export const catalog: MessageCatalog = {
       "value": "需要回应"
     }
   ],
+  "timeline.ask.view": [
+    {
+      "type": 0,
+      "value": "查看"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,

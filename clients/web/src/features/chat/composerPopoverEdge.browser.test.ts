@@ -313,8 +313,11 @@ describe("입력칸과 대화는 양 끝이 같다 (#8126 ⑤)", () => {
   const tray = '<div class="attachment-tray"><div id="tray-in">미리 보기</div></div>';
   const foot = '<div id="foot" class="talk-lane-pad flex border-t border-line px-4 py-3"><span id="foot-in" class="min-w-0 flex-1">보관한 채널</span></div>';
   const talk = `<div class="timeline-inset">${bubble("o", "other")}${bubble("m", "mine")}</div>`;
+  // 「안 읽은 동안」 카드는 부품이 단 클래스를 그대로 읽어 세운다: 부품이 다른 여백으로 돌아가면 여기서 어긋난다.
+  const missedClass = /data-testid="missed-summary-card"\s*className="([^"]+)"/.exec(readFileSync(join(HERE, "../memory/MissedSummaryCard.tsx"), "utf8"))?.[1] ?? "";
+  const missed = `<section id="missed" class="${missedClass}">안 읽은 동안</section>`;
   const region = (composer: string, lane: boolean) =>
-    `<div id="pane" class="chat-region flex flex-1 flex-col"${lane ? ' data-talk-lane=""' : ""}>${talk}<div id="band" class="cometto-band">띠</div>${foot}${composer}</div>`;
+    `<div id="pane" class="chat-region flex flex-1 flex-col"${lane ? ' data-talk-lane=""' : ""}>${missed}${talk}<div id="band" class="cometto-band">띠</div>${foot}${composer}</div>`;
 
   it.skipIf(ENGINES.length === 0)(
     "1720 · 1440 · 1000 · 760 · 스레드나 터미널이 옆에 섰을 때 차이 0. 줄 보기와 폰 폭은 판 전체 그대로",
@@ -361,7 +364,7 @@ html, body { margin: 0; } body { width: ${pane}px; display: flex; }
               const card = shell.querySelector('[data-testid="composer-frame"]')!;
               return {
                 pane: pane.width, width: card.getBoundingClientRect().width, card: box(card), talk: [id("o-face")[0], id("m-shape")[1]],
-                list: box(shell.querySelector('[data-composer-popover="list"]')!)[0], rail: inner(rail), tray: id("tray-in"), suggest: id("suggest"), band: id("band"), foot: inner(document.getElementById("foot")!),
+                list: box(shell.querySelector('[data-composer-popover="list"]')!)[0], rail: inner(rail), tray: id("tray-in"), suggest: id("suggest"), band: id("band"), missed: id("missed"), foot: inner(document.getElementById("foot")!),
               };
             }, tray);
           };
@@ -374,19 +377,20 @@ html, body { margin: 0; } body { width: ${pane}px; display: flex; }
             const wide = c.pane >= 736;
             expect([at, m.list, m.rail, m.tray, m.suggest, m.band]).toEqual([at, m.card[0], m.card, m.card, m.card, m.card]);
             expect([at, m.foot]).toEqual([at, wide ? m.card : [16, 16]]);
+            expect([at, "안 읽은 동안", m.missed]).toEqual([at, "안 읽은 동안", m.card]);
           }
           // 막대가 자리를 차지하는 브라우저: 목록이 막대(11)만큼 좁아져도 입력칸이 따라가 차이가 0이다(폭은 `classicScrollbars.ts`가 잰다).
           for (const pane of [1388, 668]) {
             const m = await measure(pane + 332, pane, true, 11);
-            expect([engine, pane, m.card, m.list]).toEqual([engine, pane, m.talk, m.card[0]]);
+            expect([engine, pane, m.card, m.list, m.missed]).toEqual([engine, pane, m.talk, m.card[0], m.card]);
             expect(m.card[1]).toBeCloseTo(m.card[0]! + 11, 2);
           }
           // 줄 보기: 글이 판 끝까지 가므로 입력칸도 판 전체다(좌우 24).
           const row = await measure(1720, 1388, false);
-          expect([row.card, row.rail, row.tray, row.suggest, row.band, row.foot]).toEqual([[24, 24], [24, 24], [24, 24], [24, 24], [24, 24], [16, 16]]);
+          expect([row.card, row.rail, row.tray, row.suggest, row.band, row.missed, row.foot]).toEqual([[24, 24], [24, 24], [24, 24], [24, 24], [24, 24], [24, 24], [16, 16]]);
           // 폰 폭은 예전 그릇이다: 폼 여백 12.
           const phone = await measure(500, 500, true);
-          expect([phone.card, phone.suggest, phone.foot]).toEqual([[12, 12], [12, 12], [16, 16]]);
+          expect([phone.card, phone.suggest, phone.missed, phone.foot]).toEqual([[12, 12], [12, 12], [16, 16], [16, 16]]);
         } finally {
           await browser.close();
         }

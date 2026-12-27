@@ -2,7 +2,7 @@
 title: 코딩 도구에서 쓰기
 description: Claude Code, Codex 같은 코딩 도구에서 내 계정으로 oort를 읽고 쓰는 연결 방법, 붙여 넣을 프롬프트, 끊기와 주의할 점을 정리했어요.
 status: partial
-checked: 2026-12-10
+checked: 2026-12-27
 sources:
 - docs/adr/0216-oort-cli-terminal-access.md
 - docs/adr/0190-local-terminal-lane.md
@@ -107,25 +107,60 @@ Grok Build와 Antigravity는 지금 방식(명령줄 도구 없이 HTTP로 붙�
 
 ### oort 명령줄 도구로 붙이기 {planned}
 
-`oort` 명령줄 도구(`oort-cli`)는 저장소에 소스가 있지만 아직 맥 앱 동봉이나 내려받기로 배포되지 않았어요. 배포된 뒤에는 `oort login --server <서버 주소>`(브라우저 승인) 또는 `oort login --server <서버 주소> --with-token`(표준입력)으로 로그인한 다음, 아래 stdio 한 줄로 비밀 없이 붙일 수 있어요.
+`oort` 명령줄 도구(`oort-cli`)는 저장소에 소스가 있지만 아직 맥 앱 동봉이나 내려받기로 배포되지 않았어요. 배포된 뒤에는 두 가지로 써요.
 
-아래 세 줄은 각 도구의 `--help`로 확인한 명령 꼴이며, 임시 설정 폴더에서의 격리 실측과 실제 왕복 확인은 아직 끝내지 않았어요. 모두 실행 전에 `mcp list`로 `oort` 이름이 이미 있는지 먼저 확인해요.
+| 무엇을 하나 | 로그인 | 도구에 넣는 명령 |
+|---|---|---|
+| 내 계정으로 어느 폴더에서나 읽고 보내기 | `oort login --server <서버 주소>` | `oort mcp --tool <도구> --anywhere` |
+| 저장소 하나를 프로젝트에 붙이기 | 그 폴더에서 `oort login --here --server <서버 주소>` | `oort mcp --tool <도구>` |
+
+`oort mcp`만 적으면 붙인 폴더에서만 통해요. 붙이지 않은 폴더에서는 도구가 하나도 나오지 않고 서버로 가는 것도 없어요. 저장소 하나를 붙인 일이 다른 폴더에 내 계정을 열지 않게 하려는 거예요. 어느 폴더에서나 쓰려면 `--anywhere`를 스스로 적어요. 붙인 폴더에서는 `--anywhere`가 있어도 붙인 연결을 써요.
+
+아래 세 줄은 어느 폴더에서나 쓰는 꼴이에요. 각 도구의 `--help`로 확인한 명령 꼴이며, 실제 서버와의 왕복 확인은 아직 끝내지 않았어요. 모두 실행 전에 `mcp list`로 `oort` 이름이 이미 있는지 먼저 확인해요.
 
 ```sh
-claude mcp add --scope user oort -- oort mcp
+claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere
 ```
 
 ```sh
-codex mcp add oort -- oort mcp
+codex mcp add oort -- oort mcp --tool codex --anywhere
 ```
 
 ```sh
-agy mcp add oort oort mcp
+agy mcp add oort oort mcp --tool antigravity --anywhere
 ```
 
 - Antigravity(`agy`)는 옵션이 있으면 이름 앞에만 쓰고, 같은 이름의 항목이 이미 있으면 덮어쓴다고 도움말에 적혀 있어요. 먼저 `agy mcp list`로 겹치지 않는지 확인해요.
 - Grok Build는 도움말과 격리 실측을 확인하지 못해 아직 안내하지 않아요.
 - oort 스킬(쓰는 법) 플러그인 묶음 설치 명령은 묶음이 저장소에 확정된 뒤 이 자리에 채워요. 지금은 아직 안내하지 않아요.
+- 전에 스스로 지은 `oort`가 있으면 지우거나 새로 지어 주세요. 옛 `oort`는 붙인 폴더를 몰라서 늘 하나의 로그인으로 움직여요. `which -a oort`로 몇 개가 있는지 볼 수 있어요.
+
+### 저장소를 프로젝트에 붙이기 {planned}
+
+저장소 폴더 하나를 프로젝트 하나에 붙여요. 그 폴더와 딸린 워크트리에서 연 도구만 그 프로젝트의 업무를 보고 넘겨요. 메시지는 쓰지 못해요. 저장소 여럿을 한꺼번에 열어도 저마다 자기 프로젝트만 봐요.
+
+맥 앱에서: 업무 › 프로젝트 › 사람과 에이전트의 「내 컴퓨터」에서 「저장소 붙이기」를 눌러요. 폴더와 도구를 고르고 비밀번호를 넣으면 앱이 나머지를 해요. Codex는 앱이 보여 주는 세 줄을 `~/.codex/config.toml`에 한 번만 넣어요.
+
+터미널에서: 설정에서 그 프로젝트로 좁힌 연결을 만들고, 저장소의 맨 위 폴더에서 붙여요. 값은 표준입력으로만 받아요.
+
+```sh
+pbpaste | oort login --here --server <서버 주소> --with-token
+```
+
+도구에는 컴퓨터마다 한 번만 넣어요.
+
+```sh
+claude mcp add --scope user oort -- oort mcp --tool claude_code
+```
+
+```sh
+codex mcp add oort -- oort mcp --tool codex
+```
+
+- 붙인 폴더는 `oort attached`로 봐요. 떼려면 앱에서 「떼기」를 누르거나 그 폴더에서 `oort logout --here`를 쳐요.
+- 붙이거나 뗀 뒤에는 열어 둔 도구를 새로 열어요.
+- 저장소의 `.mcp.json`이나 그 폴더의 설정에 `oort`라는 항목이 따로 있으면 Claude Code는 그것을 먼저 써요. 그 저장소에서 `claude mcp list`로 보고, 필요 없으면 스스로 지워 주세요. 앱은 그 항목을 읽지도 고치지도 않아요.
+- 맥 앱을 지우기 전에 붙인 폴더를 먼저 떼 주세요. 앱을 지우면 도구의 항목이 부를 `oort`도 함께 없어져요. 남은 연결은 설정의 연결 목록에서 지울 수 있어요.
 
 ## 붙여 넣을 프롬프트 {partial}
 
@@ -151,9 +186,9 @@ oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 아래 차례�
 2. oort whoami를 돌려. 로그인이 필요하다고 나오면 oort login --server <서버 주소>를 돌리고, 내가 브라우저에서 승인할 때까지 기다려.
 3. 이 도구의 공식 MCP 목록 명령(claude mcp list, codex mcp list, agy mcp list)으로 oort 항목이 이미 있는지 먼저 확인해. 이미 있으면 덮어쓰지 말고 멈춰서 나에게 물어봐.
 4. oort 항목이 없으면 이 도구에 맞는 공식 명령 한 줄로 더해. 아래에 없는 도구는 아직 안내하지 않으니 멈추고 알려 줘.
-   - Claude Code: claude mcp add --scope user oort -- oort mcp
-   - Codex CLI: codex mcp add oort -- oort mcp
-   - Antigravity: agy mcp add oort oort mcp
+   - Claude Code: claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere
+   - Codex CLI: codex mcp add oort -- oort mcp --tool codex --anywhere
+   - Antigravity: agy mcp add oort oort mcp --tool antigravity --anywhere
 5. 새 세션에서 oort_me_whoami 도구를 불러 연결을 확인하고, 내가 누구로 어떤 범위로 붙었는지 한 줄로 알려 줘.
 ```
 
@@ -186,7 +221,7 @@ oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 토큰은 이�
 - 설정 › 앱·연결 › 명령줄·AI 도구의 「연결 목록」에서 해당 연결의 「지우기」를 눌러요.
 - 비밀번호를 바꾸면 내 계정의 모든 개발자 연결이 함께 끊겨요.
 - 앱에서 로그아웃해도 개발자 연결은 끊기지 않아요. 쓰지 않는 연결은 목록에서 따로 지워 주세요.
-- `oort` 명령줄 도구가 배포된 뒤에는 `oort logout`으로 서버에서 그 연결만 끊고 로컬 자격을 지울 수 있어요.
+- `oort` 명령줄 도구가 배포된 뒤에는 `oort logout`으로 서버에서 그 연결만 끊고 로컬 자격을 지울 수 있어요. 붙인 폴더의 연결은 그대로이고, 그 폴더에서 `oort logout --here`로 따로 떼요.
 
 코딩 도구에 등록한 항목도 지우려면 도구별 공식 제거 명령을 써요. 아래 세 줄은 `--help`로 확인한 명령 꼴이며 격리 실측 전이에요.
 

@@ -643,6 +643,12 @@ export function MessageActionContextMenu({
       <ContextMenuContent
         data-testid="message-context-menu"
         aria-label={formatMessage("timeline.actions.group")}
+        // 고른 항목이 초점을 옮겨 놓았으면(고치는 칸 · 입력창) 닫히는 메뉴는 그것을 가져가지 않는다(#8126). Radix 는 포인터가 항목을 떠나면 판에 초점을
+        // 주는데, 판은 닫히는 움직임 동안 남아 있다가 초점을 쥔 채 사라졌다: WebKit 에서 「고치기」 뒤에 글이 안 쳐졌다.
+        onFocus={(event) => {
+          const from = event.relatedTarget;
+          if (!open && from instanceof HTMLElement && !event.currentTarget.contains(from)) from.focus();
+        }}
       >
         <MessageActionMenuItems
           surface="context"

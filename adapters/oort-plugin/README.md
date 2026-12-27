@@ -69,6 +69,24 @@ Launch your coding tool from the same terminal session where `OORT_SERVER_URL` a
 
 In a fresh coding-tool session, call `oort_me_whoami` and confirm it reports your member identity, workspace, scopes, channel restriction state, and token expiry.
 
+### With the `oort` command (`oort` 명령이 있으면)
+
+`oort mcp` opens only the connection of the folder it was started in. Name the tool each entry belongs to, and choose how wide it may reach:
+
+- **One repository, one project** (attached with `oort login --here`, or from the macOS app under Work › project › People and agents):
+  ```bash
+  claude mcp add --scope user oort -- oort mcp --tool claude_code
+  codex mcp add oort -- oort mcp --tool codex
+  ```
+  In a folder that is not attached this entry lists no tools and sends nothing.
+- **Your one login from any folder** (`oort login`): add `--anywhere` yourself.
+  ```bash
+  claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere
+  codex mcp add oort -- oort mcp --tool codex --anywhere
+  ```
+
+A repository's own `.mcp.json` entry named `oort` is used before the user-wide one in Claude Code. Check with `claude mcp list` in that repository and remove the one you do not want. An `oort` built before folders could be attached always uses the one login: rebuild or remove it.
+
 ## Leave progress on work items (업무에 진행 남기기)
 
 Once per repository. Sessions there then report by themselves: on a project's work item they take it, attach the pull request and hand it on; on a channel's they leave a start, a finished step, a pull request and the end. Before a session stops to wait for your answer, it leaves one line saying what it is waiting for.

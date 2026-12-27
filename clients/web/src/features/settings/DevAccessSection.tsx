@@ -9,7 +9,6 @@ import {
 import type { DevMessage } from "@momo/core/features/auth/devAccessModel";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { InlineBanner, Skeleton } from "@/features/common/States";
-import { ClaudeCodeInstallCard } from "./ClaudeCodeInstallCard";
 import { DevAccessCreateForm } from "./DevAccessCreateForm";
 import { DevAccessGuideCard } from "./DevAccessGuideCard";
 import { DevAccessList } from "./DevAccessList";
@@ -87,14 +86,6 @@ export function DevAccessSection({
 
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="dev-access-page">
-      <ClaudeCodeInstallCard
-        workspaceId={workspaceId}
-        memberId={memberId}
-        canCreate={canStart}
-        offline={offline}
-        onAnnounce={setAnnounce}
-      />
-
       <SettingsSection
         title={formatMessage("settings.devAccess.notesTitle")}
         description={formatMessage("settings.devAccess.intro")}

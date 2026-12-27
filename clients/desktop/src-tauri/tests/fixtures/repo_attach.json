@@ -1,0 +1,164 @@
+{
+  "tools": [
+    "claude_code",
+    "codex"
+  ],
+  "blocks": [
+    "no_tool",
+    "move_app",
+    "reopen_app",
+    "no_claude",
+    "server",
+    "folder_is_home",
+    "folder_outside_home",
+    "folder_name",
+    "folder_undated",
+    "folder_unusable",
+    "list_unreadable",
+    "other_project",
+    "other_account",
+    "old_entry",
+    "notes_unwritable"
+  ],
+  "reaches": [
+    "repository",
+    "below",
+    "plain",
+    "worktree"
+  ],
+  "outcomes": [
+    "attached",
+    "tool_failed",
+    "not_attached",
+    "detached",
+    "not_detached",
+    "needs_value",
+    "blocked",
+    "busy",
+    "unknown"
+  ],
+  "steps": [
+    "attach",
+    "add",
+    "detach",
+    "remove"
+  ],
+  "states": [
+    "running",
+    "done",
+    "failed"
+  ],
+  "entries": [
+    "none",
+    "here",
+    "elsewhere"
+  ],
+  "rowTools": [
+    "claude_code",
+    "codex",
+    "cli",
+    "other",
+    "grok_build",
+    "antigravity"
+  ],
+  "standings": [
+    "on",
+    "ended",
+    "changed",
+    "missing"
+  ],
+  "requests": {
+    "prepare": {
+      "tool": "codex",
+      "folder": "/Users/x/oort",
+      "projectId": "33333333-3333-4333-8333-333333333333"
+    },
+    "hold": {
+      "prepared": "p",
+      "connectionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "workspaceId": "6f1c2b0e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "memberId": "22222222-2222-4222-8222-222222222222",
+      "value": "momo_dev_v1.EXAMPLE"
+    },
+    "run": {
+      "prepared": "p"
+    },
+    "connection": {
+      "connectionId": "aaaaaaaa-0000-4000-8000-000000000001"
+    }
+  },
+  "ready": {
+    "outcome": "ready",
+    "prepared": "p",
+    "reach": "below",
+    "rows": [
+      {
+        "folder": "/Users/x/oort",
+        "tool": "claude_code",
+        "server": "https://oort.example",
+        "workspaceId": "6f1c2b0e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+        "memberId": "22222222-2222-4222-8222-222222222222",
+        "projectId": "33333333-3333-4333-8333-333333333333",
+        "connectionId": "aaaaaaaa-0000-4000-8000-000000000001",
+        "attachedAtMs": 1798000000000,
+        "state": "on"
+      }
+    ]
+  },
+  "blocked": {
+    "outcome": "blocked",
+    "reason": "no_tool"
+  },
+  "step": {
+    "step": "attach",
+    "state": "running",
+    "line": "oort login --server https://oort.example --with-token --here"
+  },
+  "answer": {
+    "outcome": "tool_failed",
+    "reason": "no_claude",
+    "exit": 1,
+    "byHand": "claude mcp remove --scope user oort",
+    "list": {
+      "oort": "/Applications/oort.app/Contents/Helpers/oort-cli.app/Contents/MacOS/oort",
+      "blocked": "move_app",
+      "readable": true,
+      "rows": [
+        {
+          "folder": "/Users/x/oort",
+          "tool": "claude_code",
+          "server": "https://oort.example",
+          "workspaceId": "6f1c2b0e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+          "memberId": "22222222-2222-4222-8222-222222222222",
+          "projectId": "33333333-3333-4333-8333-333333333333",
+          "connectionId": "aaaaaaaa-0000-4000-8000-000000000001",
+          "attachedAtMs": 1798000000000,
+          "state": "on"
+        }
+      ],
+      "changing": [
+        "aaaaaaaa-0000-4000-8000-000000000002"
+      ],
+      "claude": "here",
+      "codex": "elsewhere",
+      "waiting": [
+        {
+          "prepared": "p",
+          "tool": "codex",
+          "folder": "/Users/x/oort",
+          "projectId": "33333333-3333-4333-8333-333333333333",
+          "workspaceId": "6f1c2b0e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+          "memberId": "22222222-2222-4222-8222-222222222222",
+          "connectionId": "aaaaaaaa-0000-4000-8000-000000000002"
+        }
+      ],
+      "leftovers": [
+        {
+          "workspaceId": "6f1c2b0e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+          "memberId": "22222222-2222-4222-8222-222222222222",
+          "connectionId": "aaaaaaaa-0000-4000-8000-000000000003"
+        }
+      ]
+    }
+  }
+}

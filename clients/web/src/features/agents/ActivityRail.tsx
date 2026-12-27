@@ -5,7 +5,7 @@ import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelA
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import { comettoSpoken } from "@momo/core/features/cometto/spoken";
 import { approvalWaitingLine, requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
-import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
+import { activityRail, railSaid, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
 import { isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
 import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
 import {
@@ -46,7 +46,7 @@ import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRun
 // =============================================================================
 // 입력창 레일: 「에이전트가 지금 일하는 중」의 **유일한** 실시간 자리 (#4619, #4577 권장 A).
 //
-//   [얼굴] grok · 작업 중 · 설계 문서 읽는 중 ···        (한 에이전트)
+//   [얼굴] grok · 설계 문서 읽는 중 ···                  (한 에이전트. 단계를 모르면 「작업 중」)
 //   [얼굴][얼굴] grok +1                                  (여럿은 합친다)
 //
 // 입력창 카드 **바로 위**에 서고, 칸의 높이는 **클래스로 고정**돼 있다(`RAIL_SHELL_CLASS`).
@@ -68,6 +68,8 @@ import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRun
 // 에이전트가 내 승인을 기다리면 같은 칸에 물음과 승인 · 거부가 선다(`RailAskLine`). 이 줄이 말하던 「승인 필요」는 누를 수 없는
 // 말이라 없어졌다: 남이 결정할 것은 「○○ 님의 승인을 기다려요」로만 말한다.
 //
+// 에이전트와의 1:1에서는 승인 카드가 같은 대화에 있어 단추는 카드에만 선다(#8126): 카드가 다 보이면 이 칸은 비고, 화면 밖이면 물음과 「보기」가 선다.
+//
 // ## 부른 글 아래 장이 보이는 동안은 비운다 (#8075)
 //
 // 한 장(`RequestCards`)이 화면에 다 보이면 그 run은 이 칸에서 빠진다: 같은 일을 두 자리가 말하지 않는다. 장이 화면 밖으로 나가면
@@ -86,7 +88,7 @@ import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRun
 //
 // ## 에이전트와의 1:1에서는 이 줄 하나가 말한다 (#8126, `alone`)
 //
-// 1:1에서는 부른 글 아래에 줄이 서지 않는다(`railSpeaksFor`). 그래서 그 줄이 하던 말이 여기 있다: Hermes를 기다릴 때의 마감 안내, 소식이 끊긴 지
+// 1:1에서는 일이 끝날 때까지 부른 글 아래에 줄이 서지 않는다(`railSpeaksFor`). 그래서 그 줄이 하던 말이 여기 있다: Hermes를 기다릴 때의 마감 안내, 소식이 끊긴 지
 // 몇 분인지, 그리고 낭독(시작할 때 한 번 · 끝날 때 한 번). 과정과 작업 기록 · 그만하기는 목록의 에이전트 행이 여는 작업 패널에 있다.
 //
 // ## 코메토는 몸으로 선다 (#8097)
@@ -137,13 +139,12 @@ function RailAgentRow({
   openerRef: RefObject<HTMLButtonElement | null>;
   onOpened: () => void;
 }) {
-  const tail = [agent.word, agent.stage].filter((part) => part !== undefined).join(" · ");
   const body = (
     <>
       <RespondingAvatar directory={directory} memberId={agent.memberId} />
       <span className="min-w-0 flex-1 truncate">
         <span className="text-agent">{agentLabel(agent.name)}</span>
-        <span> · {tail}</span>
+        <span> · {railSaid(agent)}</span>
       </span>
       {agent.detail !== undefined && (
         <span className="shrink-0 text-timestamp text-ink-muted" data-numeric>
@@ -297,8 +298,8 @@ function RailLine({
           {!live && (
             // 한정 문장은 작은 단(11)으로 선다: 12에서는 277px이라 지원하는 가장 좁은 폭(320, 칸 안쪽 272)에 전문이 못 든다. 11에서는
             // 254px라 에이전트 글이 0으로 양보한 자리(간격 8 포함 262)에 전문이 들어간다. 문장은 한 상수(`TURN_STALE_SENTENCE`)
-            // 그대로다: 보이는 글과 읽히는 글이 달라지지 않는다.
-            <span className="min-w-0 truncate text-timestamp text-warn" data-testid="composer-working-stale">
+            // 그대로다: 보이는 글과 읽히는 글이 달라지지 않는다. 더 긴 언어(영어 347px)는 폰 폭에서 두 줄로 선다(#8126): 두 줄(32)도 칸(36 · 44) 안이다.
+            <span className="line-clamp-2 min-w-0 break-keep text-timestamp text-warn" data-testid="composer-working-stale">
               {staleSentence}
             </span>
           )}
@@ -556,10 +557,18 @@ export function ComposerActivityRail({
     approvalWaits,
     nowMs
   );
+  const inView = (id: string | undefined) => id !== undefined && visibleCards.has(id.toLowerCase());
+  /** 승인을 기다리는 이 일을 1:1의 승인 카드가 화면에서 다 보이게 묻고 있다(#8126). */
+  const askedInView = (turn: AgentWorkingSignal) => {
+    if (turn.state !== "awaiting_approval") return false;
+    const run = runOf(turn.runId);
+    const approvalId = run === undefined ? undefined : run.approvalId ?? runBundleSnapshot(run)?.approvalId;
+    return inView(approvalId) || asks.some((ask) => uuidEq(ask.runId, turn.runId) && inView(ask.approvalId));
+  };
   const rail = activityRail(
     turns.filter((turn) => {
       const runId = turn.runId?.toLowerCase();
-      return runId === undefined || !(visibleThoughtRuns.has(runId) || visibleCards.has(runId));
+      return runId === undefined || !(visibleThoughtRuns.has(runId) || inView(runId) || askedInView(turn));
     }),
     (memberId) => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
     nowMs,
@@ -591,8 +600,8 @@ export function ComposerActivityRail({
   const [held, setHeld] = useState<{ ask: ChannelAsk; more: number } | null>(null);
   const [receipt, setReceipt] = useState<{ channelId: string; text: string; elsewhere: boolean } | null>(null);
   const invalidateApprovals = useInvalidateApprovals();
-  // 부른 글 아래 장이 화면에 다 보이면 그 물음은 거기서 답한다(#8075): 같은 물음의 단추가 두 자리에 서지 않는다.
-  const elsewhere = asks.filter((ask) => ask.runId === undefined || !visibleCards.has(ask.runId.toLowerCase()));
+  // 부른 글 아래 장(#8075)이나 1:1의 승인 카드(#8126)가 화면에 다 보이면 그 물음은 거기서 답한다: 같은 물음이 두 자리에 서지 않는다.
+  const elsewhere = asks.filter((ask) => !inView(ask.runId) && !inView(ask.approvalId));
   const lead = held !== null && uuidEq(held.ask.channelId, channelId) ? held : leadAsk(elsewhere, shownId.current);
   // 새 물음은 어느 자리에 섰든 한 번 읽어 준다.
   const spoken = lead ?? leadAsk(asks, null);
@@ -651,6 +660,7 @@ export function ComposerActivityRail({
           <RailAskLine
             ask={lead.ask}
             more={lead.more}
+            viewOnly={alone}
             agent={
               <AskAgent
                 memberId={lead.ask.agentMemberId}

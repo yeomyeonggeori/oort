@@ -15,6 +15,66 @@ export const catalog: MessageCatalog = {
       "value": "Close work panel"
     }
   ],
+  "desktop.cli.already": [
+    {
+      "type": 0,
+      "value": "The command line tool is already installed"
+    }
+  ],
+  "desktop.cli.done": [
+    {
+      "type": 0,
+      "value": "Command line tool installed"
+    }
+  ],
+  "desktop.cli.failed": [
+    {
+      "type": 0,
+      "value": "Couldn’t install the command line tool"
+    }
+  ],
+  "desktop.cli.install": [
+    {
+      "type": 0,
+      "value": "Install command line tool"
+    }
+  ],
+  "desktop.cli.moveApp": [
+    {
+      "type": 0,
+      "value": "Move the app to the Applications folder, then try again."
+    }
+  ],
+  "desktop.cli.noLink": [
+    {
+      "type": 0,
+      "value": "Can’t write to the ~/.local/bin folder."
+    }
+  ],
+  "desktop.cli.ok": [
+    {
+      "type": 0,
+      "value": "OK"
+    }
+  ],
+  "desktop.cli.pathHint": [
+    {
+      "type": 0,
+      "value": "If your terminal can’t find oort, add this line to your shell settings: export PATH=\"$HOME/.local/bin:$PATH\""
+    }
+  ],
+  "desktop.cli.reopenApp": [
+    {
+      "type": 0,
+      "value": "The app has moved. Reopen it, then try again."
+    }
+  ],
+  "desktop.cli.taken": [
+    {
+      "type": 0,
+      "value": "Something else is already at ~/.local/bin/oort. Delete or rename it, then try again."
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,

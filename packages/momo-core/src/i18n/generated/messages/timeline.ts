@@ -220,6 +220,7 @@ export const messageKeys = [
   "timeline.ask.lineLabel",
   "timeline.ask.more",
   "timeline.ask.needsReply",
+  "timeline.ask.view",
   "timeline.avatar.after",
   "timeline.avatar.before",
   "timeline.avatar.beforeAlt",
@@ -1275,6 +1276,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "timeline.ask.needsReply": {},
+  "timeline.ask.view": {},
   "timeline.avatar.after": {},
   "timeline.avatar.before": {},
   "timeline.avatar.beforeAlt": {},
@@ -2694,6 +2696,7 @@ export interface MessageArgs {
   "timeline.ask.lineLabel": { name: string; question: string };
   "timeline.ask.more": { count: number };
   "timeline.ask.needsReply": Record<string, never>;
+  "timeline.ask.view": Record<string, never>;
   "timeline.avatar.after": Record<string, never>;
   "timeline.avatar.before": Record<string, never>;
   "timeline.avatar.beforeAlt": Record<string, never>;
