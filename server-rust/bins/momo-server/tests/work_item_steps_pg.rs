@@ -578,6 +578,19 @@ impl Stage {
         assert_eq!(held.rows_affected(), 1, "{item} has an open step");
     }
 
+    /// The connection that holds the open step of `item`.
+    async fn holding(&self, item: &str) -> Uuid {
+        sqlx::query_scalar(
+            "SELECT holder_connection_id FROM work_item_step \
+              WHERE workspace_id = $1 AND work_item_id = $2 AND ended_at IS NULL",
+        )
+        .bind(self.ws)
+        .bind(self.item_id(item).await)
+        .fetch_one(&self.su)
+        .await
+        .expect("a held step")
+    }
+
     /// ... and hands it on.
     async fn hand_on(&self, item: &str, owner: Uuid) {
         self.hold(item, owner).await;
@@ -1061,10 +1074,16 @@ async fn who_closed_it_and_when_a_tool_worked() {
         assert_eq!(last["holderMemberId"], json!(s.member.id));
         assert!(last.get("endedByMemberId").is_none(), "{last}");
         assert_eq!(last["note"]["left"], "시험은 아직이에요");
-        for key in ["openedAtMs", "endedAtMs", "sessionName"] {
+        for key in [
+            "openedAtMs",
+            "endedAtMs",
+            "sessionName",
+            "holderConnectionId",
+        ] {
             assert_eq!(last.get(key).is_some(), own, "{key}: {last}");
         }
         assert_eq!(steps[1].get("endedAtMs").is_some(), own, "a person's turn");
+        assert!(steps[1].get("holderConnectionId").is_none(), "{steps:?}");
     }
 }
 
@@ -1846,7 +1865,8 @@ async fn my_work_is_mine_and_what_i_confirm() {
     assert_eq!(now(&both), now(&theirs));
     assert_eq!(
         now(&held),
-        json!({"stageName": "정하기", "holderMemberId": s.lead.id, "waitsFor": [], "yourTurn": false})
+        json!({"stageName": "정하기", "holderMemberId": s.lead.id, "holderConnectionId": s.holding(&held).await,
+               "waitsFor": [], "yourTurn": false})
     );
     let waits_for =
         json!([{"number": number_of(&untouched), "title": "카드 등록 화면", "state": "open"}]);
@@ -2022,6 +2042,17 @@ async fn my_work_tells_nothing_of_what_i_cannot_see() {
     let agent = agent_bearer(&s).await;
     let (status, _) = s.raw(&agent, Method::GET, &path, Value::Null).await;
     assert_eq!(status, 403);
+    // Which connection holds a step is the app's to tell its owner, and neither of those is that (ADR-0216 증보 D37).
+    let (held, _) = s.item(&s.member, &project, "쥔 일").await;
+    s.hold(&held, s.member.id).await;
+    let steps = format!("{held}/steps");
+    for (who, told) in [(&s.member.jwt, true), (&connection, false), (&agent, false)] {
+        let mut text = String::new();
+        for path in [&path, "/work-items", &held, &steps] {
+            text.push_str(&s.raw(who, Method::GET, path, Value::Null).await.1);
+        }
+        assert_eq!(text.contains("holderConnectionId"), told, "{text}");
+    }
 
     // Nothing is answered in an archived project: what was only there to confirm goes, one's own stays.
     let project = s.staffed().await;

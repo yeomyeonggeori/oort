@@ -608,7 +608,7 @@ describe("command snippets", () => {
     const antigravity = devCommandOptions("antigravity", CONTEXT);
     expect(antigravity.map((option) => option.id)).toEqual(["stdio"]);
     expect(antigravity.map((option) => option.rank)).toEqual([1]);
-    expect(everyStep(antigravity).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravity).join("\n")).toContain("agy mcp add oort oort mcp --tool antigravity --anywhere");
     expect(everyStep(antigravity).join("\n")).not.toContain("curl");
     expect(devCommandOptions("grok_build", CONTEXT)).toEqual([]);
   });
@@ -641,12 +641,30 @@ describe("command snippets", () => {
     expect(commandTabsFor("grok_build", CONTEXT)).toEqual([]);
     const antigravityPost = commandTabsFor("antigravity", CONTEXT, { cliVerified: true });
     expect(antigravityPost.map((option) => option.id)).toEqual(["stdio"]);
-    expect(everyStep(antigravityPost).join("\n")).toContain("agy mcp add oort oort mcp");
+    expect(everyStep(antigravityPost).join("\n")).toContain("agy mcp add oort oort mcp --tool antigravity --anywhere");
     expect(everyStep(antigravityPost).join("\n")).not.toContain("curl");
     expect(commandTabsFor("grok_build", CONTEXT, { cliVerified: true })).toEqual([]);
     // Direct curl commands stay strictly on direct-command tools, never on coding-tool tabs.
     for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
       expect(everyStep(devCommandOptions(tool, CONTEXT, { cliVerified: true })).join("\n")).not.toContain("curl");
+    }
+  });
+
+  // ADR-0216 D35, D37 (#8080): the one login needs `--anywhere`, and a project's connection is never made the one login.
+  it("tells the one login and a project's connection apart", () => {
+    const shown = (tool: DevTool, project: boolean) => everyStep(commandTabsFor(tool, CONTEXT, { cliVerified: true, project })).join("\n");
+    expect(shown("claude_code", false)).toContain("claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere");
+    expect(shown("codex", false)).toContain('args = ["mcp", "--tool", "codex", "--anywhere"]');
+    for (const tool of ["cli", "other"] as const) {
+      expect(shown(tool, false)).toContain("oort token");
+      expect(shown(tool, false)).not.toContain("--here");
+      const project = shown(tool, true);
+      expect(project).toContain("oort login --here --server https://oort.example.com --with-token");
+      expect(project).toContain("oort work list");
+      expect(project).not.toMatch(/oort token|--anywhere/);
+      expect(secretShapeViolations(project)).toEqual([]);
+      // Before the tool is out, nothing of it is shown.
+      expect(everyStep(commandTabsFor(tool, CONTEXT, { project: true })).join("\n")).not.toContain("oort login");
     }
   });
 

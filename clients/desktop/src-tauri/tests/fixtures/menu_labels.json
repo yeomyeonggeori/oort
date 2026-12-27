@@ -1,0 +1,32 @@
+{
+  "file": "File",
+  "edit": "Edit",
+  "view": "View",
+  "window": "Window",
+  "help": "Help",
+  "undo": "Undo",
+  "redo": "Redo",
+  "cut": "Cut",
+  "copy": "Copy",
+  "paste": "Paste",
+  "selectAll": "Select all",
+  "minimize": "Minimize",
+  "maximize": "Zoom",
+  "close": "Close window",
+  "fullscreen": "Enter full screen",
+  "hide": "Hide oort",
+  "hideOthers": "Hide others",
+  "quit": "Quit oort",
+  "cli": {
+    "install": "Install command line tool",
+    "done": "Command line tool installed",
+    "already": "The command line tool is already installed",
+    "failed": "Couldn’t install the command line tool",
+    "pathHint": "If your terminal can’t find oort, add this line to your shell settings: export PATH=\"$HOME/.local/bin:$PATH\"",
+    "taken": "Something else is already at ~/.local/bin/oort. Delete or rename it, then try again.",
+    "moveApp": "Move the app to the Applications folder, then try again.",
+    "reopenApp": "The app has moved. Reopen it, then try again.",
+    "noLink": "Can’t write to the ~/.local/bin folder.",
+    "ok": "OK"
+  }
+}

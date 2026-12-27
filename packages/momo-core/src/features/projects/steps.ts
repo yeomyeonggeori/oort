@@ -35,6 +35,8 @@ export interface WorkStep {
   outcome: StepOutcome;
   /** 쥔 에이전트, 또는 쥔 도구의 주인. 도구의 주인은 그 일을 한 사람이 아니다. */
   holderMemberId: string | null;
+  /** 어느 연결이 쥐었나. 그 연결의 주인에게만 온다(ADR-0216 D37). 옛 서버는 말하지 않는다. */
+  holderConnectionId: string | null;
   /** 앱에서 끝낸 사람. 에이전트의 보고로 끝났으면 null. */
   endedByMemberId: string | null;
   agentReport: boolean;
@@ -69,6 +71,7 @@ function stepFromWire(value: unknown): WorkStep | null {
     person: str(value, "actor") === "person",
     reviewerMemberId: str(value, "reviewerMemberId") ?? null,
     holderMemberId: str(value, "holderMemberId") ?? null,
+    holderConnectionId: str(value, "holderConnectionId") || null,
     endedByMemberId: str(value, "endedByMemberId") ?? null,
     // 표지가 빠졌으면 약한 쪽(「에이전트 보고」)으로 그린다.
     agentReport: bool(value, "agentReport") !== false,

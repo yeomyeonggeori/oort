@@ -1,13 +1,15 @@
 //! `oort mcp` as an AI tool would start it: a child process speaking newline-delimited JSON-RPC on
 //! standard input and output, with a recording mock where the human MCP door would be. The same
-//! bridge against the real door is in `server_e2e_pg.rs`.
+//! bridge against the real door is in `server_e2e_pg.rs`. Which connection it speaks with is
+//! `attach.rs`'s; here it is told `--anywhere`, so it is `OORT_TOKEN`, after one question about what that is.
 //!
 //! | test | proves | goes red if |
 //! |---|---|---|
-//! | `the_bridge_speaks_the_doors_era_and_passes_its_answers_through` | initialize is proposed as 2025-11-25, a real client's `clientInfo` extras (Claude Code sends `description` and `websiteUrl`) are cut to what the door reads, every request carries the version header and the bearer, no Origin / Mcp-Method in that era, the 2026 era keeps its own headers, the door's answers (an error included) come back verbatim, standard output is JSON-RPC lines only | the version rewrite, a header or the pass-through is dropped |
+//! | `the_bridge_speaks_the_doors_era_and_passes_its_answers_through` | initialize is proposed as 2025-11-25, a real client's `clientInfo` extras (Claude Code sends `description` and `websiteUrl`) are cut to what the door reads, every request carries the version header and the bearer, no Origin / Mcp-Method in that era, the 2026 era keeps its own headers, the door's answers (an error included) come back as they are, standard output is JSON-RPC lines only | the version rewrite, a header or the pass-through is dropped |
 //! | `a_ended_login_is_an_error_to_the_client_and_the_bridge_keeps_serving` | 401 → JSON-RPC -32001 with the request's id, the next request is still served | the bridge exits or answers nothing |
 //! | `an_overlong_line_is_refused_and_the_next_request_is_served` | 70 KiB line → -32600 id null, the next line intact | the line bound or the resync is dropped |
 //! | `without_a_login_the_bridge_exits_before_speaking` | exit 3, nothing on standard output | it starts serving without a credential |
+//! | `the_newer_eras_answers_are_in_the_specifications_shape` | `server/discover`, `tools/list` and `tools/call` in the door's own shape reach the client as the 2026-07-28 specification writes them, together; the older era's and an answer that is already right are untouched | one of the three is left, or the older era is changed |
 
 mod common;
 
@@ -23,6 +25,9 @@ const MODERN: &str = "2026-07-28";
 fn door() -> impl Fn(&Request) -> Response + Send + Sync + 'static {
     let token = card();
     move |request: &Request| {
+        if request.path == self_path() && request.method == "GET" {
+            return Response::json(200, &self_info("card"));
+        }
         if request.path != "/v1/mcp/me" || request.method != "POST" {
             return Response::json(404, &json!({"error": {"message": "not found"}}));
         }
@@ -83,7 +88,7 @@ fn converse(home: &Home, origin: &str, lines: &[String]) -> std::process::Output
     let mut child = home
         .command()
         .env("OORT_TOKEN", card())
-        .args(["mcp", "--server", origin])
+        .args(["mcp", "--anywhere", "--server", origin])
         .stdin(Stdio::piped())
         .spawn()
         .expect("spawn oort mcp");
@@ -160,8 +165,14 @@ fn the_bridge_speaks_the_doors_era_and_passes_its_answers_through() {
     );
 
     let seen = mock.requests();
-    assert_eq!(seen.len(), 6);
-    for request in &seen {
+    assert_eq!(seen.len(), 7);
+    assert_eq!(
+        (seen[0].method.as_str(), &seen[0].path),
+        ("GET", &self_path())
+    );
+    let seen = &seen[1..];
+    for request in seen {
+        assert_eq!(request.path, "/v1/mcp/me");
         assert_eq!(
             request.header("authorization"),
             Some(format!("Bearer {}", card()).as_str())
@@ -209,12 +220,12 @@ fn the_bridge_speaks_the_doors_era_and_passes_its_answers_through() {
 
 #[test]
 fn a_ended_login_is_an_error_to_the_client_and_the_bridge_keeps_serving() {
-    let mock = Mock::start(|_| {
+    let mock = Mock::start(after_self(|_| {
         Response::json(
             401,
             &json!({"error": {"message": "invalid token SECRETWIRE"}}),
         )
-    });
+    }));
     let home = Home::new();
     let lines = vec![rpc(1, "tools/list", json!({})), rpc(2, "ping", json!({}))];
     let out = converse(&home, &mock.origin(), &lines);
@@ -235,8 +246,8 @@ fn a_ended_login_is_an_error_to_the_client_and_the_bridge_keeps_serving() {
             .is_some_and(|message| message.contains("oort login")));
     }
     assert_eq!(
-        mock.count(),
-        2,
+        (mock.count(), mock.count_of("POST", "/v1/mcp/me")),
+        (3, 2),
         "both requests reached the door: the bridge did not give up after the first"
     );
     assert_no_leak("stdout", &stdout(&out), &leak_needles(&card()));
@@ -261,7 +272,11 @@ fn an_overlong_line_is_refused_and_the_next_request_is_served() {
     assert_eq!(answers[0]["id"], Value::Null);
     assert_eq!(answers[1]["id"], 2);
     assert_eq!(answers[1]["result"], json!({}));
-    assert_eq!(mock.count(), 1, "the oversized request was never sent");
+    assert_eq!(
+        (mock.count(), mock.count_of("POST", "/v1/mcp/me")),
+        (2, 1),
+        "the oversized request was never sent"
+    );
 }
 
 #[test]
@@ -269,7 +284,7 @@ fn without_a_login_the_bridge_exits_before_speaking() {
     let home = Home::new();
     let mut child = home
         .command()
-        .arg("mcp")
+        .args(["mcp", "--anywhere"])
         .stdin(Stdio::piped())
         .spawn()
         .expect("spawn");
@@ -281,4 +296,52 @@ fn without_a_login_the_bridge_exits_before_speaking() {
         "nothing but JSON-RPC may ever be written to standard output"
     );
     assert!(stderr(&out).contains("oort login"), "{}", stderr(&out));
+}
+
+#[test]
+fn the_newer_eras_answers_are_in_the_specifications_shape() {
+    use common::desk::{initialize, modern, Desk};
+    // The door of `Desk` writes both eras the way `momo_mcp` does today.
+    let desk = Desk::new();
+    desk.one_login();
+    let name = json!({"name": "oort_me_whoami", "arguments": {}});
+    let lines = [
+        modern(1, "server/discover", json!({})),
+        modern(2, "tools/list", json!({})),
+        modern(3, "tools/call", name.clone()),
+        initialize(4, json!({"name": "tool", "version": "1"})),
+        rpc(5, "tools/list", json!({})),
+        rpc(6, "tools/call", name),
+        modern(7, "resources/list", json!({})),
+    ];
+    let folder = desk.folder("plain");
+    let out = desk.feed(
+        desk.oort(&folder).args(["mcp", "--anywhere"]),
+        &(lines.join("\n") + "\n"),
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let answers: Vec<Value> = stdout(&out)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("JSON"))
+        .collect();
+    let info = json!({"name": "oort-me", "title": "oort (as you)", "version": "test"});
+    let tools = json!([{"name": "oort_me_whoami", "description": "who am I",
+                        "inputSchema": {"type": "object", "properties": {}}}]);
+    let said = json!([{"type": "text", "text": "{}"}]);
+    let capabilities = json!({"tools": {"listChanged": false}});
+    for (answer, wanted) in answers.iter().zip([
+        json!({"resultType": "complete", "supportedVersions": [MODERN], "capabilities": capabilities,
+               "_meta": {"io.modelcontextprotocol/serverInfo": info}, "ttlMs": 0, "cacheScope": "private"}),
+        json!({"resultType": "complete", "tools": tools, "ttlMs": 0, "cacheScope": "private"}),
+        json!({"resultType": "complete", "content": said, "isError": false}),
+        json!({"protocolVersion": LEGACY, "capabilities": capabilities, "serverInfo": info}),
+        json!({"tools": tools}),
+        json!({"content": said, "isError": false}),
+    ]) {
+        assert_eq!(answer["result"], wanted, "{}", answer["id"]);
+    }
+    assert_eq!(
+        answers[6]["error"],
+        json!({"code": -32601, "message": "method not found"})
+    );
 }

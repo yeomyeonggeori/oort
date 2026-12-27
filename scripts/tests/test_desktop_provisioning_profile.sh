@@ -284,6 +284,10 @@ PY
 then pass "publish_next_build.sh: both checks before build, helper then app (no --deep), both verified before notarization"
 else bad "$(cat "$W/out")"; fi
 
+# The other helper in the app, the oort tool (#8080): no profile of its own, same bundle and same publish script.
+if bash "$ROOT/scripts/tests/test_oort_cli_helper.sh"; then pass "the oort helper"
+else bad "test_oort_cli_helper.sh"; fi
+
 if [ "$fails" -gt 0 ]; then
   echo "[provisioning-profile] $fails failure(s)" >&2
   exit 1

@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "repo-attach",
+  "description": "Attaching a repository to a project (#8080, ADR-0190 D3-l to D3-q): four fixed commands on a press of a button, one read, the notes of what is still to be ended. No command, argument, variable or address comes from the page. Main webview, local origin, macOS only; no remote entry.",
+  "webviews": [
+    "main"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "permissions": [
+    "allow-repo-attach-list",
+    "allow-repo-attach-prepare",
+    "allow-repo-attach-hold",
+    "allow-repo-attach-run",
+    "allow-repo-attach-detach",
+    "allow-repo-attach-stop",
+    "allow-repo-attach-forget",
+    "allow-repo-attach-codex-placed",
+    "allow-repo-attach-leftovers",
+    "allow-repo-attach-ended"
+  ]
+}
