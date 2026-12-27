@@ -8,6 +8,7 @@ import {
 } from "@momo/core/features/agents/runException";
 import { serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { cancelWordingFor } from "@momo/core/features/agents/runCancel";
+import { runReportDurationText } from "@momo/core/features/agents/workReport";
 import { agentLabel, unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
@@ -83,6 +84,7 @@ export function MessageRunStatus({
   requesterId,
   runs,
   directory,
+  alone = false,
 }: {
   messageId: string;
   channelId: string;
@@ -92,6 +94,8 @@ export function MessageRunStatus({
   /** 이 메시지가 일으킨 run들(먼저 생긴 것이 위). 없으면 빈 배열. */
   runs: readonly AgentRunProgress[];
   directory: Directory;
+  /** 에이전트와의 1:1이다(#8126): 끝난 한 줄이 따로 서지 않으므로, 그 줄이 하던 말(걸린 시간)과 그 줄의 높이를 이 줄이 갖는다. */
+  alone?: boolean;
 }) {
   useNudgeFreshSend(messageId, channelId, createdAtMs, runs.length === 0);
 
@@ -106,6 +110,7 @@ export function MessageRunStatus({
           run={run}
           nowMs={nowMs}
           directory={directory}
+          alone={alone}
           {...(requesterId !== undefined ? { requesterId } : {})}
         />
       ))}
@@ -121,11 +126,13 @@ function RunExceptionRow({
   nowMs,
   directory,
   requesterId,
+  alone,
 }: {
   run: AgentRunProgress;
   nowMs: number;
   directory: Directory;
   requesterId?: string;
+  alone: boolean;
 }) {
   const mayAct = useMayActOnRequest(requesterId, directory);
   // 취소를 확정한 줄: run이 취소로 넘어가 예외가 없어져도 영수증은 남긴다.
@@ -143,6 +150,7 @@ function RunExceptionRow({
       directory={directory}
       mayAct={mayAct}
       receipt={exception === null}
+      alone={alone}
       onSettled={() => setSettled(true)}
     />
   );
@@ -155,6 +163,7 @@ function ExceptionLine({
   directory,
   mayAct,
   receipt,
+  alone,
   onSettled,
 }: {
   run: AgentRunProgress;
@@ -165,13 +174,15 @@ function ExceptionLine({
   mayAct: boolean;
   /** 예외는 이미 걷혔고(run이 취소로 넘어갔다) 취소 영수증만 남아 있다. */
   receipt: boolean;
+  alone: boolean;
   onSettled: () => void;
 }) {
   const formatMessage = useFormatMessage();
   const { connStatus } = useSession();
   const openAgentProfile = useContext(OpenAgentProfileContext);
   const name = agentLabel(memberNameParts(directory, run.agentMemberId, unknownAgentName(formatMessage)));
-  const text = runExceptionText(name, exception);
+  const tookMs = alone && !exception.open && run.finishedAtMs !== undefined ? Math.max(0, run.finishedAtMs - (run.startedAtMs ?? run.createdAtMs)) : null;
+  const text = `${runExceptionText(name, exception)}${tookMs === null ? "" : ` · ${runReportDurationText(tookMs, formatMessage)}`}`;
   // 사람 몫의 색은 하나다(`--warn`): 아직 받지 않았어요·깨우는 신호가 닿지 않음·시간 초과는 신호 없음이지
   // 오류가 아니다(ADR-0132: 부재를 오류로 올리지 않는다). 서버가 실패로 끝낸 것만 `--danger`다.
   const iconTone = exception.kind === "failed" ? "text-danger" : "text-warn";
@@ -182,7 +193,7 @@ function ExceptionLine({
 
   return (
     <div
-      className="mt-1 flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 self-start text-meta text-ink-muted"
+      className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 self-start text-meta text-ink-muted", alone ? "min-h-6" : "mt-1")}
       data-testid="run-exception"
       data-kind={exception.kind}
       data-run-id={run.id}

@@ -200,6 +200,7 @@
   "timeline.ask.needsReply": "Réponse requise",
   "timeline.ask.lineLabel": "{name}, réponse requise : {question}",
   "timeline.ask.more": "{count, plural, one {# autre} other {# autres}}",
+  "timeline.ask.view": "Voir",
   "timeline.approval.approve": "Approuver",
   "timeline.approval.reject": "Refuser",
   "timeline.approval.sending": "Envoi",

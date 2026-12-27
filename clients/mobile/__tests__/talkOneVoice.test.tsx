@@ -349,7 +349,7 @@ describe('채널', () => {
     expect(screen.getByTestId('request-status-chip')).toHaveTextContent('작업 중');
     expect(row(HERMES)!.props.accessibilityRole).toBeUndefined();
     expect(screen.queryByTestId('talk-doing')).toBeNull();
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/Hermes · 작업 중/);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/Hermes · 사진 고르는 중/);
     // 줄이 서 있는 동안에만 지나가는 글을 지우는 띠가 선다.
     expect(screen.getByTestId('rail-fade')).toBeTruthy();
     world.runs = [];

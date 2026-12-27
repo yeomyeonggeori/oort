@@ -10,8 +10,8 @@ import { useRerenderAt } from "./useRerenderAt";
 //
 //   선 장    한 번 선 장은 이 앱이 떠 있는 동안 내려가지 않는다: 「아직 받지 않았어요」로 섰다가 가져가면 신호가 하나도 없는
 //            run이 되는데, 그때 장을 걷으면 대화가 장 높이만큼 움직인다.
-//   보이는 장  화면에 **다 보이는** 장의 run은 입력창 위 줄이 비켜 준다. 모르면(판정 전 · 판정할 수 없는 환경) 보이지 않는 것이다:
-//            답할 자리가 둘 다 사라지지 않는다.
+//   보이는 장  화면에 **다 보이는** 장의 run과, 에이전트와의 1:1에서 다 보이는 승인 카드의 승인(#8126)은 입력창 위 줄이 비켜 준다. 모르면(판정 전 ·
+//            판정할 수 없는 환경) 보이지 않는 것이다: 답할 자리가 둘 다 사라지지 않는다.
 // =============================================================================
 
 /** 이 대화의 물음들(`RequestCardAsksProvider`). 없는 자리에서는 장이 진행의 `bundle`만 읽는다. */
@@ -50,11 +50,12 @@ const visible = runIdSet();
 /** 이 run의 장을 세우고 그대로 둔다. */
 export const standRequestCard = stood.add;
 
-export function setRequestCardVisible(runId: string, shown: boolean): void {
-  if (shown) visible.add(runId);
-  else visible.delete(runId);
+export function setRequestCardVisible(id: string, shown: boolean): void {
+  if (shown) visible.add(id);
+  else visible.delete(id);
 }
 
+/** 다 보이는 장의 run id와 승인 카드의 승인 id(소문자). */
 export function useVisibleRequestCards(): ReadonlySet<string> {
   return useSyncExternalStore(visible.subscribe, visible.snapshot, visible.snapshot);
 }
