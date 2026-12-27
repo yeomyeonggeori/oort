@@ -12,6 +12,9 @@ import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAutoGrow } from "./useAutoGrow";
 
+/** 칸이 자란 뒤 자리를 다시 보는 프레임 수. 목록의 보정은 다음 프레임에 온다(`scrollHold`의 `settleFrames`와 같다). */
+const SETTLE_FRAMES = 3;
+
 // =============================================================================
 // Editing a sent message in place (B11).
 //
@@ -45,6 +48,7 @@ export function MessageEditor({
   const formatMessage = useFormatMessage();
   const [draft, setDraft] = useState(initialBody);
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   // 조합이 막 끝났고 짧은 창(`JUST_COMPOSED_WINDOW_MS`) 안이며 아직 키가 떼어지지 않았다 — 다음 keydown 이 그 조합을 끝낸 바로 그 키일 수 있다(WebKit 순서, #6474).
   const compositionEndedAtRef = useRef<number | null>(null);
 
@@ -63,6 +67,31 @@ export function MessageEditor({
     node.setSelectionRange(node.value.length, node.value.length);
   }, []);
 
+  // 칸은 늘 통째로 보인다(#8126): 바닥에 붙어 있던 목록은 줄이 자란 만큼 위로 올라가, 낮은 창에서는 맨 위 글의 칸이 머리 뒤로 들어갔다. 관찰자가 목록의
+  // 것(`scrollHold`)보다 늦게 붙어 그 뒤 · 그리기 전에 돌고, 머리와 입력칸은 스크롤 상자의 `scroll-padding`이 비킨다.
+  // 긴 대화의 가상 목록은 그렇게 위로 옮긴 것을 사람이 올린 것으로 읽어, 다음 프레임에 줄이 자란 만큼 도로 내린다: 몇 프레임 더 본다.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box === null || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    let left = 0;
+    const show = () => {
+      box.scrollIntoView?.({ block: "nearest" });
+      if (left > 0) frame = requestAnimationFrame(show);
+      left -= 1;
+    };
+    const grown = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      left = SETTLE_FRAMES;
+      show();
+    });
+    grown.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      grown.disconnect();
+    };
+  }, []);
+
   // Unchanged text is not a save: sending it would stamp `edited_at` and put
   // "수정됨" on a message nobody edited.
   const changed = draft !== initialBody;
@@ -78,7 +107,7 @@ export function MessageEditor({
   };
 
   return (
-    <div className="mt-1 flex flex-col gap-2" data-testid="message-editor">
+    <div ref={boxRef} className="mt-1 flex flex-col gap-2" data-testid="message-editor">
       <textarea
         ref={ref}
         value={draft}

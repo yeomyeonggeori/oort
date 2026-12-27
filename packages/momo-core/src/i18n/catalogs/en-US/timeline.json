@@ -935,6 +935,7 @@
   "timeline.ask.needsReply": "Response needed",
   "timeline.ask.lineLabel": "{name}, response needed: {question}",
   "timeline.ask.more": "{count, plural, one {# more} other {# more}}",
+  "timeline.ask.view": "View",
   "timeline.requestCard.assignee": "Assignee {name}",
   "timeline.requestCard.lastStage": "Last step: {stage}",
   "timeline.requestCard.plan": "{done, number} of {total, number} planned steps done",

@@ -935,6 +935,7 @@
   "timeline.ask.needsReply": "응답 필요",
   "timeline.ask.lineLabel": "{name}, 응답 필요: {question}",
   "timeline.ask.more": "외 {count, number}건",
+  "timeline.ask.view": "보기",
   "timeline.requestCard.assignee": "담당 {name}",
   "timeline.requestCard.lastStage": "마지막 단계: {stage}",
   "timeline.requestCard.plan": "계획 {total, number}단계 가운데 {done, number}단계 끝남",

@@ -1833,6 +1833,12 @@ export const catalog: MessageCatalog = {
       "value": "응답 필요"
     }
   ],
+  "timeline.ask.view": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
   "timeline.avatar.after": [
     {
       "type": 0,
