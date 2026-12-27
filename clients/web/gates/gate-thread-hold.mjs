@@ -532,7 +532,21 @@ function motionOf(series) {
 }
 
 const record = (page) => page.evaluate(() => window.__hold.start());
-const stop = (page) => page.evaluate(() => window.__hold.stop());
+/** 바뀐 뒤로 그려진 것을 이만큼은 보아야 잰 것이다. */
+const LEAST_FRAMES = 10;
+/**
+ * 그만 적는다. 느린 기계(리눅스의 WebKit)는 1초에 한두 장만 그리기도 한다(#8126): 마지막으로 바꾼 때(`mark`)부터 열 장이 찰 때까지, 늦어도 5초까지 더 본다.
+ * `after` 는 그 뒤로 적은 프레임 수다.
+ */
+async function stop(page) {
+  await page
+    .waitForFunction((least) => window.__hold.frames.length - (window.__hold.marks.at(-1)?.frame ?? 0) >= least, LEAST_FRAMES, { timeout: 5_000, polling: 50 })
+    .catch(() => {});
+  const { frames, marks, dropped } = await page.evaluate(() => window.__hold.stop());
+  return { frames, marks, dropped, after: frames.length - (marks.at(-1)?.frame ?? 0) };
+}
+/** 줄 높이가 아닌 것(창 높이 · 새 답글)을 바꾸기 직전에 부른다. */
+const mark = (page, name) => page.evaluate((name) => window.__hold.mark(name), name);
 
 async function park(page, selector, fraction) {
   await page.locator(selector).evaluate((node, f) => {
@@ -558,10 +572,10 @@ async function readingScene(page, list, rows) {
     const before = await page.evaluate(() => window.__hold.node.scrollHeight);
     await page.evaluate(step.act, GROW_PX);
     await wait(700);
-    const { frames, dropped } = await stop(page);
+    const { frames, dropped, after } = await stop(page);
     const grew = (frames[frames.length - 1]?.height ?? before) - before;
     const m = motionOf(frames.map((frame) => frame.watch));
-    const built = Math.abs(grew - step.want) <= 1 && m !== null && m.samples >= 10;
+    const built = Math.abs(grew - step.want) <= 1 && m !== null && after >= LEAST_FRAMES;
     const ok = built && m.range <= LIMIT.readingPx && m.reversals === 0;
     out.push({
       scene: `${list.name} 위 읽기 ${step.name}`,
@@ -691,12 +705,12 @@ async function justStoppedScene(page, list, rows, { dy, change, recordOnly = fal
     [change, GROW_PX, topBefore, 2 * Math.abs(dy)]
   );
   await wait(700);
-  const { frames, marks, dropped } = await stop(page);
+  const { frames, marks, dropped, after } = await stop(page);
   const from = Math.max(0, (marks[marks.length - 1]?.frame ?? 0) - 1);
   const m = motionOf(frames.slice(from).map((frame) => frame.watch));
   const grew = (frames[frames.length - 1]?.height ?? info.height) - info.height;
   const want = change === "grow" ? GROW_PX : -GROW_PX;
-  const built = Math.abs(grew - want) <= 1 && m !== null && m.samples >= 10 && info.quietMs < 150 && info.arrived;
+  const built = Math.abs(grew - want) <= 1 && m !== null && after >= LEAST_FRAMES && info.quietMs < 150 && info.arrived;
   const ok = built && m.range <= LIMIT.readingPx && m.reversals === 0;
   rows.push({
     scene,
@@ -717,15 +731,11 @@ async function bottomScene(page, rows, scene, act, built) {
   await page.evaluate(() => { window.__hold.listen(); window.__hold.log = []; });
   await record(page);
   await wait(150);
-  const before = await page.evaluate(() => {
-    const { node, frames } = window.__hold;
-    return { height: node.scrollHeight, gap: node.scrollHeight - node.scrollTop - node.clientHeight, frames: frames.length };
-  });
+  const before = await page.evaluate(() => ({ height: window.__hold.node.scrollHeight, gap: window.__hold.node.scrollHeight - window.__hold.node.scrollTop - window.__hold.node.clientHeight }));
+  await mark(page, "act");
   await act();
   await wait(900);
-  // 느린 기계는 그 사이에 몇 장 못 그린다(리눅스의 WebKit 6장, #8126). 바뀐 뒤로 열 장이 찰 때까지 더 본다.
-  await page.waitForFunction((least) => window.__hold.frames.length >= least, before.frames + 10, { timeout: 5_000 }).catch(() => {});
-  const { frames, dropped } = await stop(page);
+  const { frames, dropped, after } = await stop(page);
   if (process.env.N3 === "1") {
     console.log(`[n3 bottom] ${scene} · frames[t,gap,height] ${JSON.stringify(frames.map((frame) => [Math.round(frame.t), frame.gap, frame.height]))}`);
     console.log(`   events ${JSON.stringify((await page.evaluate(() => window.__hold.log.splice(0))).filter((entry) => entry[1] !== "wheel"))}`);
@@ -733,7 +743,7 @@ async function bottomScene(page, rows, scene, act, built) {
   const gaps = frames.map((frame) => frame.gap);
   const worst = gaps.length > 0 ? round2(Math.max(...gaps)) : null;
   const grew = (frames[frames.length - 1]?.height ?? before.height) - before.height;
-  const sceneBuilt = before.gap <= 1 && frames.length >= before.frames + 10 && (await built(grew));
+  const sceneBuilt = before.gap <= 1 && after >= LEAST_FRAMES && (await built(grew));
   rows.push({
     scene,
     verdict: sceneBuilt && worst !== null && worst <= LIMIT.bottomPx ? "PASS" : "FAIL",
@@ -764,13 +774,14 @@ async function threadScenes(page, backend, rows, tag, measured) {
     await wait(150);
     await page.setViewportSize({ width: viewport.width, height: 640 });
     await wait(500);
+    await mark(page, "resize");
     await page.setViewportSize(viewport);
     await wait(500);
-    const { frames } = await stop(page);
+    const { frames, after } = await stop(page);
     const m = motionOf(frames.map((frame) => frame.watch));
     rows.push({
       scene: `스레드${tag} 창 높이 800→640→800 — 위 읽기`,
-      verdict: m !== null && m.samples >= 10 && m.range <= LIMIT.readingPx && m.reversals === 0 ? "PASS" : "FAIL",
+      verdict: m !== null && after >= LEAST_FRAMES && m.range <= LIMIT.readingPx && m.reversals === 0 ? "PASS" : "FAIL",
       movedPx: m?.range ?? null,
       reversals: m?.reversals ?? null,
       note: `프레임 ${m?.samples ?? 0}`,
@@ -840,7 +851,7 @@ async function threadScenes(page, backend, rows, tag, measured) {
   const worstTop = tops.length > 0 ? Math.max(...tops) : null;
   rows.push({
     scene: shortScene,
-    verdict: overflow >= 400 && tops.length >= 10 && worstTop !== null && worstTop <= 1 ? "PASS" : "FAIL",
+    verdict: overflow >= 400 && grown.after >= LEAST_FRAMES && worstTop !== null && worstTop <= 1 ? "PASS" : "FAIL",
     note: `${overflow >= 400 ? "" : "장면을 못 만들었다 · "}넘친 높이 ${overflow}px · 가장 큰 scrollTop ${worstTop} · 프레임 ${tops.length}`,
   });
   await threadSwitchScene(page, backend, rows, tag, measured);
@@ -927,8 +938,9 @@ async function ownReplyScene(browser, rows) {
       .then(() => true)
       .catch(() => false);
     // 손이 바닥으로 옮기고(부드러운 스크롤이어도) 자리를 잡을 만큼 기다린다. 그동안 응답은 붙잡혀 있다.
+    await mark(page, "echo");
     await wait(900);
-    const { frames, dropped } = await stop(page);
+    const { frames, dropped, after } = await stop(page);
     const answeredWhileMeasuring = backend.answered;
     const held = backend.held.length;
     const gapNow = await page.locator(THREAD).evaluate((node) => Math.round((node.scrollHeight - node.scrollTop - node.clientHeight) * 100) / 100);
@@ -936,7 +948,7 @@ async function ownReplyScene(browser, rows) {
     await wait(300);
     const tail = frames.slice(-5).map((frame) => frame.gap);
     const worstTail = tail.length > 0 ? round2(Math.max(...tail)) : null;
-    const built = gapBefore >= 200 && echoed && answeredWhileMeasuring === 0 && held >= 1 && frames.length >= 10;
+    const built = gapBefore >= 200 && echoed && answeredWhileMeasuring === 0 && held >= 1 && after >= LEAST_FRAMES;
     rows.push({
       scene,
       verdict: built && worstTail !== null && worstTail <= LIMIT.bottomPx && gapNow <= LIMIT.bottomPx ? "PASS" : "FAIL",

@@ -142,6 +142,7 @@ async function placeCard(page, place) {
 /**
  * `act` 를 하고 `ms` 동안 그려지는 모든 프레임을 적는다. `act` 가 단추 이름이면 누를 카드의 그 단추를 누른다.
  * 돌려준 배열의 `slideMs` 는 그동안 그 카드에서 시작한 접힘 전환의 길이다(없으면 0).
+ * 느린 기계(리눅스의 WebKit)는 그 시간에 한 장만 그리기도 해서(#8126) 한 때부터 시간을 세고, 그 뒤로 열 장이 찰 때까지, 늦어도 10초까지 본다.
  */
 async function record(page, act, ms = 700) {
   await page.evaluate(
@@ -155,6 +156,8 @@ async function record(page, act, ms = 700) {
         for (const each of target.getAnimations()) if (each.transitionProperty === propertyName) slideMs = each.effect.getComputedTiming().duration;
       };
       box.addEventListener("transitionrun", onRun);
+      let acted = null;
+      window.__suggestFoldActed = () => (acted ??= { at: performance.now(), frames: frames.length });
       const read = () => {
         const edge = box.getBoundingClientRect().top;
         const tops = {};
@@ -171,16 +174,21 @@ async function record(page, act, ms = 700) {
         frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight });
       };
       window.__suggestFold = new Promise((done) => {
-        const until = performance.now() + ms;
+        const latest = performance.now() + 10_000;
         const tick = () => {
           const observer = new ResizeObserver(() => {
             observer.disconnect();
             read();
             if (frames.length === 2 && button !== null)
-              setTimeout(() => box.querySelector(`[data-seq="${pressed}"] [data-testid="appearance-suggest-${button}"]`).click(), 0);
+              setTimeout(() => {
+                window.__suggestFoldActed();
+                box.querySelector(`[data-seq="${pressed}"] [data-testid="appearance-suggest-${button}"]`).click();
+              }, 0);
           });
           observer.observe(probe);
-          if (performance.now() < until) requestAnimationFrame(tick);
+          const now = performance.now();
+          const seen = acted !== null && now - acted.at >= ms && frames.length >= acted.frames + 10;
+          if (!seen && now < latest) requestAnimationFrame(tick);
           else {
             probe.remove();
             box.removeEventListener("transitionrun", onRun);
@@ -195,6 +203,7 @@ async function record(page, act, ms = 700) {
   if (typeof act === "function") {
     await wait(60);
     if (act() === 0) throw new Error("실시간 소식을 받을 창이 없다");
+    await page.evaluate(() => window.__suggestFoldActed());
   }
   const { frames, slideMs } = await page.evaluate(() => window.__suggestFold);
   return Object.assign(frames, { slideMs });

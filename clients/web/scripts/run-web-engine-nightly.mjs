@@ -168,6 +168,8 @@ function buildGateCatalog(engines) {
       name: `diag:pill-${variant}`, phase: "prod-dist", script: "gates/gate-timeline-still.mjs", timeoutMs: 20 * 60 * 1000,
       env: { N3: "1", N3_VARIANT: variant, TIMELINE_STILL_SETS: "new", TIMELINE_STILL_ENGINES: "webkit", TIMELINE_STILL_WIDTHS: "900,1280", TIMELINE_STILL_SCENES: "entry,entry-card", TIMELINE_STILL_REPEAT: "10" },
     })),
+    { name: "diag:wheel-trait", phase: "prod-dist", script: "gates/diag-wheel-trait.mjs" },
+    { name: "diag:fold-webkit", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser" } },
     { name: "diag:crash", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 20 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "C,T", N3_WIDTHS: "390", N3_REPEAT: "8", DEBUG: "pw:browser" } },
     { name: "gate:borders", phase: "prod-dist", script: "gates/gate-time-borders.mjs" },
     {

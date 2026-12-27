@@ -702,7 +702,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
     }
   }, 600_000);
 
-  it.only("좁은 폭(390 · 320)에서 타일이 1개일 때와 9개일 때 대화 머리와 카드 글 칸 폭 차이가 0px이다", async () => {
+  it("좁은 폭(390 · 320)에서 타일이 1개일 때와 9개일 때 대화 머리와 카드 글 칸 폭 차이가 0px이다", async () => {
     if (rigs.length === 0) return;
     const measureForCount = async (rig: Rig, width: number, count: number) => {
       const { context, page } = await openSeededApp(rig, {

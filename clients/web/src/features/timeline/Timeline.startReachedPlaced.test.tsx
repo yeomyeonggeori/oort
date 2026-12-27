@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, forwardRef, useEffect, useImperativeHandle, type ReactElement, type Ref } from "react";
+import { act, createElement, forwardRef, useEffect, useImperativeHandle, type ReactElement, type ReactNode, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@momo/core/lib/api";
@@ -95,31 +95,42 @@ const scroller = () => {
 };
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
+/** 대화의 줄(`seqs`). 다른 번호의 줄은 다른 대화다. */
+function conversation(seqs: number[]) {
+  return createElement(Timeline, {
+    messages: seqs.map(message),
+    directory: makeDirectory([]),
+    status: "ready",
+    lastReadSeq: seqs.at(-1) ?? null,
+    unreadCount: 0,
+    pending: [],
+    onStartReached,
+    jumpHandleRef: jump,
+    actions: {
+      myMemberId: "00000000-0000-7000-8000-0000000001ff",
+      onToggleReaction: () => undefined,
+      onTogglePin: () => undefined,
+      onEditMessage: async () => undefined,
+      onDeleteMessage: async () => undefined,
+    },
+  });
+}
+
+/** 새 목록은 붙자마자, React 가 다시 그리기 전에 「바닥이 아니다」를 알린다. 부모의 효과는 `Timeline` 의 효과 뒤에 같은 묶음으로 돈다. */
+function SaysNotAtBottom({ when, children }: { when: number; children: ReactNode }) {
+  useEffect(() => {
+    if (when > 0) virtuoso.atBottomStateChange?.(false);
+  }, [when]);
+  return children;
+}
+
 /** 대화 하나를 세운다. */
 function mount() {
   root = createRoot(host as HTMLElement);
-  act(() => {
-    root?.render(
-      createElement(Timeline, {
-        messages: [1, 2, 3, 4].map(message),
-        directory: makeDirectory([]),
-        status: "ready",
-        lastReadSeq: 4,
-        unreadCount: 0,
-        pending: [],
-        onStartReached,
-        jumpHandleRef: jump,
-        actions: {
-          myMemberId: "00000000-0000-7000-8000-0000000001ff",
-          onToggleReaction: () => undefined,
-          onTogglePin: () => undefined,
-          onEditMessage: async () => undefined,
-          onDeleteMessage: async () => undefined,
-        },
-      })
-    );
-  });
+  act(() => root?.render(createElement(SaysNotAtBottom, { when: 0, children: conversation([1, 2, 3, 4]) })));
 }
+/** 다른 대화로 바꾼다. */
+const switchConversation = () => act(() => root?.render(createElement(SaysNotAtBottom, { when: 1, children: conversation([101, 102, 103, 104]) })));
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -231,6 +242,32 @@ describe("진입 자리 잡기 전의 맨 위 닿음은 옛 쪽을 읽지 않는
     advance(REVEAL_FAILSAFE_MS + 1_500);
     expect(pill()).toBeNull();
     scroller().scrollTop = 500;
+    advance(300);
+    expect(pill()).not.toBeNull();
+  });
+
+  it("앞 대화에 선 「최신 메시지로 이동」은 새 대화로 넘어오지 않는다 (#8126)", () => {
+    const pill = () => document.querySelector("[data-testid='jump-latest']");
+    act(() => virtuoso.atBottomStateChange?.(false));
+    advance(REVEAL_FAILSAFE_MS + 1_500);
+    expect(pill()).not.toBeNull();
+    switchConversation();
+    expect(pill()).toBeNull();
+    advance(REVEAL_FAILSAFE_MS);
+    expect(pill()).toBeNull();
+    // 들어온 뒤에도 바닥이 아니면 이 대화의 알약이 선다.
+    advance(1_500);
+    expect(pill()).not.toBeNull();
+  });
+
+  it("한 화면에 다 들어오는 대화에는 「최신 메시지로 이동」을 세우지 않는다. 넘치게 자라면 선다 (#8126)", () => {
+    const pill = () => document.querySelector("[data-testid='jump-latest']");
+    act(() => virtuoso.atBottomStateChange?.(false));
+    let height = 800;
+    Object.defineProperties(scroller(), { scrollHeight: { get: () => height }, clientHeight: { value: 800 } });
+    advance(REVEAL_FAILSAFE_MS + 1_500);
+    expect(pill()).toBeNull();
+    height = 1_600;
     advance(300);
     expect(pill()).not.toBeNull();
   });
