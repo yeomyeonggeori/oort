@@ -1815,9 +1815,11 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
             .any(|c| c.connection_id == oauth_conn_id),
         "archived team agent event subscription must not be claimed by momo_relay"
     );
-    let still_live = subscription_still_live(&mut relay_conn, ws, oauth_conn_id, &sub_id)
-        .await
-        .expect("subscription_still_live");
+    // The sealed value the row was seeded with: a different one would answer false by itself.
+    let still_live =
+        subscription_still_live(&mut relay_conn, ws, oauth_conn_id, &sub_id, &[0u8; 32])
+            .await
+            .expect("subscription_still_live");
     assert!(
         !still_live,
         "subscription_still_live must return false for archived team agent"

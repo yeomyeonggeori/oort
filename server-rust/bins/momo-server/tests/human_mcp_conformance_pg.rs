@@ -18,7 +18,7 @@
 //!
 //! | test | proves | goes red if |
 //! |---|---|---|
-//! | `tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_and_annotates_them` | R14 (a)(b): the 「읽기만」 token lists four tools and `oort_me_post` answers like an unknown name; every entry carries the four hints and only the send is not read-only; both eras; `serverInfo` is `oort-me`; no structure/decide/propose tool exists | the view stops filtering by scope, an annotation flips, a structure tool appears |
+//! | `tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_and_annotates_them` | R14 (a)(b): the 「읽기만」 token lists four tools and `oort_me_post` answers like an unknown name; every entry carries the four hints and only the send is not read-only; both eras; `serverInfo` is `oort-me`; no structure/decide/propose tool exists; the first answers announce tools alone and the three event methods answer like an unknown method (ADR-0162 증보 12 EV2 ①) | the view stops filtering by scope, an annotation flips, a structure tool appears, the event door opens here |
 //! | `each_tool_answers_with_the_body_of_the_rest_row_it_wraps` | R14 (d): whoami, channels, read (history + thread, with paging arguments), inbox (with filter and cursor) and post equal the REST row's body for the same token; the inbox carries no approval card though one is pending | a tool computes its own answer, drops the marker (the card appears), or maps an argument differently |
 //! | `a_restricted_token_reaches_the_same_channels_through_every_tool_as_through_the_rest_rows` | R14 (d) · R11: outside the token's list (unlisted, not a member, no such channel) read, thread and post are the REST row's one refusal and a send stores nothing; the list and the inbox count only the listed channel; a channel the person left is refused | a tool skips the channel restriction or the membership check |
 //! | `a_post_is_sent_as_the_person_marked_dev_stored_once_and_carries_nothing_else` | R12 via MCP: `sent_via = 'dev'`, `sentVia` in the echo, a retry lands once, a thread reply works, the session's copy is unmarked, and every key outside the five (`props`, `runId`, … `sentVia`) is refused with nothing stored | the mark is read from the call, a field leaks into the send, a retry doubles |
@@ -215,7 +215,7 @@ struct Person {
     jwt: String,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum Era {
     Legacy,
     Modern,
@@ -800,10 +800,8 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
     let discover =
         s.w.rpc(Some(&full), Era::Modern, "server/discover", json!({}))
             .await;
-    assert_eq!(
-        discover.expect(200).json()["result"]["serverInfo"]["name"],
-        "oort-me"
-    );
+    let discover = discover.expect(200).json();
+    assert_eq!(discover["result"]["serverInfo"]["name"], "oort-me");
     let initialize =
         s.w.rpc(
             Some(&full),
@@ -816,10 +814,26 @@ async fn tools_list_shows_exactly_the_tools_of_the_tokens_scopes_in_both_eras_an
             }),
         )
         .await;
-    assert_eq!(
-        initialize.expect(200).json()["result"]["serverInfo"]["name"],
-        "oort-me"
-    );
+    let initialize = initialize.expect(200).json();
+    assert_eq!(initialize["result"]["serverInfo"]["name"], "oort-me");
+
+    // ADR-0162 증보 12 EV2 ①: the event door is the Agent Port's. This server announces tools alone,
+    // and to the token that carries every scope an event method is a method that does not exist.
+    for first in [&discover, &initialize] {
+        assert_eq!(
+            first["result"]["capabilities"],
+            json!({"tools": {"listChanged": false}})
+        );
+        assert_eq!(first["result"].get("supportedVersions"), None, "{first}");
+    }
+    for era in [Era::Legacy, Era::Modern] {
+        let unknown = s.w.rpc(Some(&full), era, "zzz/unknown", json!({})).await;
+        assert_eq!(unknown.json()["error"]["code"], -32601, "{unknown:?}");
+        for method in ["events/list", "events/subscribe", "events/unsubscribe"] {
+            let answer = s.w.rpc(Some(&full), era, method, json!({})).await;
+            assert_eq!(answer, unknown, "{era:?} {method}");
+        }
+    }
 
     // A tool outside the token's scopes is an unknown tool — byte for byte — and runs nothing.
     let before = s.w.ledger(s.a).await;
