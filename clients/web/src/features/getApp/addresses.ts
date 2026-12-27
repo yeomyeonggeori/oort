@@ -1,7 +1,10 @@
-// 앱을 받는 주소 (#8092). 받는 주소는 모두 이 파일에 있다. 이미 있는 앱을 여는 주소는 코어의 `AI_HUB_DESKTOP_APP.openUrl`이다.
+import { AI_HUB_DESKTOP_APP } from "@momo/core/features/ai/aiHubModel";
+
+// 앱을 받는 주소 (#8092). 칩마다의 파일은 여기에 있다. 내려받기 페이지와 이미 있는 앱을 여는 주소는 코어의 `AI_HUB_DESKTOP_APP` 하나이고,
+// 초대 페이지가 말하는 주소와 같은지는 코어의 `desktopAppHome.test.ts`가 본다.
 
 /** 칩을 사람이 고르는 내려받기 페이지. */
-export const MAC_APP_PAGE = "https://app.oor7.com/";
+export const MAC_APP_PAGE = AI_HUB_DESKTOP_APP.downloadUrl;
 
 const LATEST = "https://github.com/yeomyeonggeori/momo-alpha/releases/latest/download/";
 /** 늘 가장 새 맥 판. 열쇠는 크로미엄이 말하는 칩 이름이다. */

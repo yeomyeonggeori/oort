@@ -31,6 +31,12 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { setServerBase } from "@/lib/serverBase";
 import { koreanLocale } from "@/testing/koLocale";
+const attached = vi.hoisted(() => ({ rows: null as { connectionId: string }[] | null }));
+vi.mock("@/features/projects/repoAttach/attachedList", async (orig) => ({
+  ...(await orig<object>()),
+  // 셸의 목록. 맥 앱이 아니면 늘 비어 있다(`repoAttach.test.tsx`).
+  useAttachedList: () => (attached.rows === null ? undefined : { rows: attached.rows }),
+}));
 import { DevAccessSection } from "./DevAccessSection";
 import { devAccessPolicyQueryKey } from "./devAccessQuery";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
@@ -1774,5 +1780,46 @@ describe("명령줄·AI 도구: 프로젝트 하나로 좁히기 (ADR-0236 D9)",
     await waitFor(() => expect(byId("dev-credential-row-c1").textContent).toContain("결제 새로 짓기"));
     expect(row.textContent).toContain("한 프로젝트만");
     expect(row.textContent).not.toContain("결제 새로 짓기");
+  });
+
+  it("붙인 연결은 이름이 모두 같아서 번호의 끝 네 자리와 「이 맥」으로 가른다 (#8080)", async () => {
+    withProjects();
+    const id = (tail: string) => `00000000-0000-7000-8000-00000000${tail}`;
+    const mine = (tail: string) => wireCredential({ id: id(tail), name: "Claude Code · 맥", scopes: WORK, projectRestricted: true, projectId: PAY });
+    const theirs = wireCredential({ id: id("33cc"), memberId: OTHER, scopes: WORK, projectRestricted: true });
+    routes[`GET ${CREDENTIALS}`] = ({ search }) => json({ credentials: search.includes("all") ? [mine("11aa"), mine("22bb"), theirs] : [mine("11aa"), mine("22bb")] });
+    attached.rows = [{ connectionId: id("11aa").toUpperCase() }, { connectionId: id("33cc") }];
+    try {
+      await mountReady();
+      fireEvent.click(await screen.findByTestId("dev-credentials-scope-all"));
+      await screen.findByTestId(`dev-credential-row-${id("33cc")}`);
+      const facts = (tail: string) => {
+        const row = within(byId(`dev-credential-row-${id(tail)}`));
+        return [row.queryByTestId("dev-credential-device")?.textContent ?? null, row.queryByTestId("dev-credential-number")?.textContent ?? null];
+      };
+      // 남의 줄에는 이 맥의 사실도 번호도 붙지 않는다.
+      expect([facts("11aa"), facts("22bb"), facts("33cc")]).toEqual([["이 맥", "…11aa"], [null, "…22bb"], [null, null]]);
+    } finally {
+      attached.rows = null;
+    }
+  });
+
+  it("배포 후(cliVerified) 프로젝트로 좁힌 연결은 저장소 폴더에 붙이라고 안내한다 (#8080)", async () => {
+    const all = [...WORK, "dev:work:report"];
+    withProjects([...DEV_READ_WRITE_SCOPES, ...all.slice(1)]);
+    routes[`POST ${CREDENTIALS}`] = () => json(created({ scopes: all, projectId: PAY }), 201);
+    await mountReady({ fromProject: PAY, cliVerified: true });
+    await waitFor(() => expect(byId("dev-access-project").textContent).toContain("결제 새로 짓기"));
+    await submitWith();
+    await screen.findByTestId("dev-access-reveal");
+    for (const tool of ["claude_code", "codex", "antigravity", "cli"] as const) {
+      fireEvent.click(byId(`dev-command-tab-${tool}`));
+      const stdio = byId("dev-command-option-stdio").textContent!;
+      expect(stdio, tool).toContain("oort login --here --server ");
+      expect(stdio, tool).toContain("저장소의 맨 위 폴더에서");
+      if (tool !== "cli") expect(stdio, tool).toContain(`oort mcp --tool ${tool}`);
+      // 하나의 로그인으로 쓰는 길은 이 연결을 거절한다.
+      expect(byId("dev-command-panel").textContent, tool).not.toMatch(/--anywhere|oort token/);
+    }
   });
 });

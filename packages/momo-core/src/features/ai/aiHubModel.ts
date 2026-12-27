@@ -1296,9 +1296,9 @@ export const AI_HUB_ACCOUNTS_KEYS = {
   },
 } as const satisfies PlainKeyTree;
 
-/** 데스크탑 앱을 받는 곳과 이미 설치한 앱을 여는 주소(`oort` 스킴은 tauri.conf.json deep-link). */
+/** 데스크탑 앱을 받는 곳(초대 페이지의 「맥 앱」과 같은 내려받기 페이지)과 이미 설치한 앱을 여는 주소(`oort` 스킴은 tauri.conf.json deep-link). */
 export const AI_HUB_DESKTOP_APP = {
-  downloadUrl: "https://github.com/yeomyeonggeori/oort/releases/latest",
+  downloadUrl: "https://app.oor7.com/",
   openUrl: "oort://open",
 } as const;
 

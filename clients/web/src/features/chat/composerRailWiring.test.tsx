@@ -224,11 +224,11 @@ describe("컴포저의 레일 칸", () => {
     expect(formOf()?.hasAttribute("data-rail")).toBe(true);
   });
 
-  it("열린 턴이 줄로 오른다: 가져가 쓰는 동안 이름·낱말·최근 단계, 끝나면 줄만 사라지고 칸은 남는다", async () => {
+  it("열린 턴이 줄로 오른다: 가져가 쓰는 동안 이름·최근 단계, 끝나면 줄만 사라지고 칸은 남는다", async () => {
     await mount();
     act(() => markAgentWorking(openTurn()));
     await settle();
-    expect(byId("composer-working-text")?.textContent).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(byId("composer-working-text")?.textContent).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(byId("composer-working")?.getAttribute("data-state")).toBe("active");
     // 줄의 글에는 초 단위 숫자가 없다.
     expect(byId("composer-working")?.textContent).not.toMatch(/\d+\s*초/);

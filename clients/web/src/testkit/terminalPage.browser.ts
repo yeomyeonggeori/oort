@@ -14,12 +14,14 @@ const LOCAL = join(WEB_ROOT, "src/features/workbench/local");
 const ORIGIN = "http://side-terminal.test/";
 export const PROMPT = "~/momo $";
 
-/** `chooseMono`는 설정에서 고정폭 글꼴을 고른 것과 같은 길이다. */
+/** `chooseMono`는 설정에서 고정폭 글꼴을 고른 것과, `standGuest`는 화면이 터미널 자리에 칸을 세운 것과 같은 길이다. */
 const ENTRY = `
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { applyUserFonts } from "@/design/userFont";
+import { setDockGuest } from "./dockGuest";
 import { LocalTerminalHarness } from "./LocalTerminalHarness";
+window.standGuest = (title, folder) => setDockGuest({ title, folder, busy: false, body: null, onClose: () => undefined });
 window.chooseMono = (name) => applyUserFonts({ fontMono: name });
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={["/" + window.location.search]}><LocalTerminalHarness /></MemoryRouter>
@@ -39,11 +41,12 @@ function classTokens(source: string): string[] {
     .filter((token) => /^[a-z0-9@[\]&*_:/.()=%>-]+$/i.test(token));
 }
 
-export async function buildTerminalPage(): Promise<TerminalPage> {
+/** `entry`를 주면 하네스 대신 그 글이 첫 파일이다(터미널 폴더에 있는 것처럼 읽는다). */
+export async function buildTerminalPage(entry = ENTRY): Promise<TerminalPage> {
   const esbuild = await import("esbuild");
   const bundled = await esbuild.build({
     absWorkingDir: WEB_ROOT,
-    stdin: { contents: ENTRY, resolveDir: LOCAL, loader: "tsx", sourcefile: "side-terminal.harness.tsx" },
+    stdin: { contents: entry, resolveDir: LOCAL, loader: "tsx", sourcefile: "side-terminal.harness.tsx" },
     bundle: true,
     write: false,
     outdir: "side-terminal",

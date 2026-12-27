@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
@@ -24,6 +24,8 @@ import { useFits } from "./useFits";
 //
 // 단추는 물음이 **한 줄에 다 보일 때만** 선다(근거를 못 읽은 채 누르게 하지 않는다). 안 들어가거나 카드를 봐야 하는 물음은 「열어서
 // 결정」이다. 끊겼으면 단추 대신 까닭이 선다.
+//
+// 에이전트와의 1:1에서는(`viewOnly`, #8126) 승인 카드가 같은 대화에 있다: 카드가 화면 밖일 때만 이 줄이 서고, 「보기」가 카드로 데려간다. 결정은 카드에서 한다.
 // =============================================================================
 
 function AskActions({
@@ -63,6 +65,7 @@ function AskActions({
 export function RailAskLine({
   ask,
   more,
+  viewOnly = false,
   agent,
   onSettled,
   onBusyChange,
@@ -70,19 +73,24 @@ export function RailAskLine({
   ask: ChannelAsk;
   /** 이 물음 말고 내가 답할 물음의 수. */
   more: number;
+  /** 카드로 데려가기만 한다(1:1). 카드 글을 모르는 물음은 그대로 이 줄에서 답한다. */
+  viewOnly?: boolean;
   /** 줄 머리의 에이전트(얼굴과 이름). 일하는 에이전트가 있으면 누르면 목록이 열린다. */
   agent: ReactNode;
   onSettled: (outcome: DecisionOutcome) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const questionId = useId();
+  const viewId = useId();
   const offline = useOffline();
   const blockedLine = useApprovalBlockedLine();
   const question = ask.question ?? formatMessage("timeline.requestBundle.approvalRequest");
   const { ref, fits } = useFits(question);
   // 보내는 동안에는 폭이 바뀌어도 눌린 단추를 거두지 않는다.
   const [busy, setBusy] = useState(false);
-  const reserve = ask.inline && !offline;
+  const toCard = viewOnly && ask.messageId !== undefined;
+  const reserve = ask.inline && !offline && !toCard;
   const decideHere = reserve && (fits || busy);
 
   return (
@@ -110,6 +118,7 @@ export function RailAskLine({
               ref={ref}
               className="min-w-0 flex-1 truncate text-body text-ink group-has-[[data-tone]]:invisible"
               title={question}
+              id={questionId}
               data-testid="composer-ask-question"
             >
               {question}
@@ -143,8 +152,14 @@ export function RailAskLine({
             ) : (
               <span className={cn("flex shrink-0", reserve && "absolute right-0")}>
                 <Button asChild size="sm" variant="secondary" className="rail-ask-target">
-                  <Link to={inboxTargetPath(ask)} data-testid="composer-ask-open">
-                    {formatMessage("timeline.requestBundle.openDecision")}
+                  <Link
+                    to={inboxTargetPath(ask)}
+                    id={viewId}
+                    // 「보기」만으로는 무엇을 보는지 모른다: 물음까지 이름으로 읽힌다.
+                    aria-labelledby={toCard ? `${questionId} ${viewId}` : undefined}
+                    data-testid="composer-ask-open"
+                  >
+                    {formatMessage(toCard ? "timeline.ask.view" : "timeline.requestBundle.openDecision")}
                   </Link>
                 </Button>
               </span>

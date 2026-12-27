@@ -174,6 +174,20 @@ export function shouldLatchUnreadJump(
   return observed === "in";
 }
 
+/** 구분선을 잰 한 번: 어디에 있는가와, 그때 사람이 보는 칸의 위 끝(창 좌표). */
+export interface DividerSight {
+  relation: DividerViewportRelation;
+  openTop: number;
+}
+
+/**
+ * 보이던 구분선을 위에서 내려온 것(요약 카드 · 찾기 줄)이 가렸는가 (#8126). 사람이 굴려 지나간 것이 아니므로 위 알약의 래치를 푼다. 보는 칸의 위 끝이
+ * 그대로면(굴림 · 새 글 · 입력칸이 자람) 거짓이다.
+ */
+export function dividerCoveredFromAbove(before: DividerSight | null, now: DividerSight): boolean {
+  return before?.relation === "in" && now.relation === "above" && now.openTop > before.openTop + 0.5;
+}
+
 /** 구분선이 창 **위쪽 밖**에 있고 동결 N이 있으며, 이 epoch에서 아직 래치되지 않았을 때만 상단 필이 선다. */
 export function shouldShowJumpUnread(
   relation: DividerViewportRelation,

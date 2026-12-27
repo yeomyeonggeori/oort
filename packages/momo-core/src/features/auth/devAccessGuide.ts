@@ -14,11 +14,16 @@
 //   - Before `oort` CLI distribution (`OORT_CLI_VERIFIED === false`), `oort mcp` guidance is 0.
 //     After distribution (`cliVerified: true`), `oort mcp` comes first where verified, while the
 //     environment-variable method stays collapsible with backup/exposure warnings.
+//   - `oort mcp` alone opens only the connection of the folder it was started in (ADR-0216 D35). A guide for the one login
+//     says `--anywhere`, a guide for a connection narrowed to a project says `oort login --here`, and every add command
+//     names its own tool with `--tool` (#8080).
 
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { DevTool } from "./devAccess";
 import {
+  DEV_PROJECT_LOGIN_KEY,
+  devProjectLoginCommand,
   normalizeDevServerOrigin,
   OORT_CLI_VERIFIED,
   type DevMessage,
@@ -56,11 +61,18 @@ const MCP_PATH = "/v1/mcp/me";
 export const CONFIRMED_ENV_CAVEAT_KEY =
   "auth.devAccessCommand.environmentCaveat" satisfies PlainMessageKey;
 
-/** Confirmed `oort mcp` (stdio) add commands per tool (`coding-tools.md`). */
+/** Add commands for a connection attached to a folder (`coding-tools.md`). The first is the one the macOS app runs. */
+export const PROJECT_CLI_ADD_COMMANDS = {
+  claude_code: "claude mcp add --scope user oort -- oort mcp --tool claude_code",
+  codex: "codex mcp add oort -- oort mcp --tool codex",
+  antigravity: "agy mcp add oort oort mcp --tool antigravity",
+} as const;
+
+/** The same for the one login, which `oort mcp` uses only when it is told to (`coding-tools.md`). */
 export const CONFIRMED_CLI_ADD_COMMANDS = {
-  claude_code: "claude mcp add --scope user oort -- oort mcp",
-  codex: "codex mcp add oort -- oort mcp",
-  antigravity: "agy mcp add oort oort mcp",
+  claude_code: `${PROJECT_CLI_ADD_COMMANDS.claude_code} --anywhere`,
+  codex: `${PROJECT_CLI_ADD_COMMANDS.codex} --anywhere`,
+  antigravity: `${PROJECT_CLI_ADD_COMMANDS.antigravity} --anywhere`,
 } as const;
 
 /** Confirmed `mcp list` commands per tool (`coding-tools.md`). */
@@ -84,6 +96,7 @@ export interface DevGuideCodeBlock {
 export interface DevGuideCliMethod {
   id: "oort_mcp";
   listCommand: string;
+  loginLabelKey: PlainMessageKey;
   loginCommand: string;
   addCommand: string;
   prompt: DevMessage;
@@ -130,6 +143,8 @@ export type DevToolGuide =
 export interface DevGuideOptions {
   /** Overrides `OORT_CLI_VERIFIED` for post-release verification and tests. */
   cliVerified?: boolean;
+  /** The connection is narrowed to one project: it is attached to a folder and never becomes the one login. */
+  project?: boolean;
 }
 
 /** Confirmed HTTP env-var add command for Claude Code (`coding-tools.md`). */
@@ -150,6 +165,17 @@ function buildPromptWithCli(serverUrl: string): DevMessage {
       claudeAddCommand: CONFIRMED_CLI_ADD_COMMANDS.claude_code,
       codexAddCommand: CONFIRMED_CLI_ADD_COMMANDS.codex,
       antigravityAddCommand: CONFIRMED_CLI_ADD_COMMANDS.antigravity,
+    },
+  };
+}
+
+function buildPromptForProject(): DevMessage {
+  return {
+    key: "auth.devAccessProject.promptWithCli",
+    values: {
+      claudeAddCommand: PROJECT_CLI_ADD_COMMANDS.claude_code,
+      codexAddCommand: PROJECT_CLI_ADD_COMMANDS.codex,
+      antigravityAddCommand: PROJECT_CLI_ADD_COMMANDS.antigravity,
     },
   };
 }
@@ -179,35 +205,22 @@ export function formatDevGuidePrompt(
   return formatMessage(ref.key, ref.values as never);
 }
 
-function buildCliGuide(tool: DevGuideTool, origin: string): DevGuideCliMethod | null {
+const CLI_WARNINGS: Partial<Record<DevGuideTool, PlainMessageKey>> = {
+  codex: "auth.devAccessGuide.codexBackupWarning",
+  antigravity: "auth.devAccessGuide.antigravityOverwriteWarning",
+};
+
+function buildCliGuide(tool: DevGuideTool, origin: string, project: boolean): DevGuideCliMethod | null {
   if (tool === "grok_build") return null;
-  const loginCommand = `oort login --server ${origin}`;
-  if (tool === "claude_code") {
-    return {
-      id: "oort_mcp",
-      listCommand: CONFIRMED_MCP_LIST_COMMANDS.claude_code,
-      loginCommand,
-      addCommand: CONFIRMED_CLI_ADD_COMMANDS.claude_code,
-      prompt: buildPromptWithCli(origin),
-    };
-  }
-  if (tool === "codex") {
-    return {
-      id: "oort_mcp",
-      listCommand: CONFIRMED_MCP_LIST_COMMANDS.codex,
-      loginCommand,
-      addCommand: CONFIRMED_CLI_ADD_COMMANDS.codex,
-      prompt: buildPromptWithCli(origin),
-      warningKey: "auth.devAccessGuide.codexBackupWarning",
-    };
-  }
+  const warningKey = CLI_WARNINGS[tool];
   return {
     id: "oort_mcp",
-    listCommand: CONFIRMED_MCP_LIST_COMMANDS.antigravity,
-    loginCommand,
-    addCommand: CONFIRMED_CLI_ADD_COMMANDS.antigravity,
-    prompt: buildPromptWithCli(origin),
-    warningKey: "auth.devAccessGuide.antigravityOverwriteWarning",
+    listCommand: CONFIRMED_MCP_LIST_COMMANDS[tool],
+    loginLabelKey: project ? DEV_PROJECT_LOGIN_KEY : "auth.devAccessGuide.cliLoginLabel",
+    loginCommand: project ? devProjectLoginCommand(origin) : `oort login --server ${origin}`,
+    addCommand: (project ? PROJECT_CLI_ADD_COMMANDS : CONFIRMED_CLI_ADD_COMMANDS)[tool],
+    prompt: project ? buildPromptForProject() : buildPromptWithCli(origin),
+    ...(warningKey === undefined ? {} : { warningKey }),
   };
 }
 
@@ -273,7 +286,7 @@ export function devGuideForTool(
     };
   }
 
-  const cliGuide = cliVerified ? buildCliGuide(tool, origin) : null;
+  const cliGuide = cliVerified ? buildCliGuide(tool, origin, options?.project === true) : null;
   const envGuide = buildEnvGuide(tool, origin);
 
   if (cliGuide === null && envGuide === null) {

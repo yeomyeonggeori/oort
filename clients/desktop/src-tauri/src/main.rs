@@ -23,12 +23,10 @@ fn main() {
         {
             std::process::exit(code);
         }
-        // D3-j (#7459): personal MCP header helper (`<app> me <connection_id>`),
-        // separate store folder (`dev-mcp-me/`) with zero cross-read from `agent-port/`.
-        if let Some(code) =
-            momo_desktop_lib::dev_mcp_install::run_me_header_helper(&args, home.as_deref())
-        {
-            std::process::exit(code);
+        // A tool may still have the entry of a test build (`<app> me <id>`, D3-j): an empty answer, no window.
+        if let Some(line) = momo_desktop_lib::agent_port::retired_me_helper(&args) {
+            println!("{line}");
+            std::process::exit(0);
         }
     }
     momo_desktop_lib::run()

@@ -193,11 +193,11 @@ describe("레일 칸과 한 줄", () => {
     expect(shell?.textContent).toBe("");
   });
 
-  it("작업 중: 얼굴·이름·낱말·최근 단계가 한 줄에 서고, 점은 움직인다", () => {
+  it("작업 중: 얼굴·이름·최근 단계가 한 줄에 서고, 점은 움직인다", () => {
     reduceMotion(false);
     const el = mountView([turn(RUNNING)]);
     expect(q(el, "composer-working")?.getAttribute("data-state")).toBe("active");
-    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(q(el, "composer-working-text")?.firstElementChild?.className).toContain("text-agent");
     // 살아 있는 줄에는 접히는 조각이 없다: 글이 칸에 맞춰 줄어드는 기존 그대로다(접는 것은 낡은 글인 끊긴 줄만).
     expect(q(el, "composer-working-tail")).toBeNull();
@@ -210,7 +210,7 @@ describe("레일 칸과 한 줄", () => {
     expect(open?.getAttribute("aria-label")).toBe(
       "달무리봇 에이전트가 작업 중이에요. 일하는 에이전트 보기"
     );
-    expect(open?.getAttribute("title")).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(open?.getAttribute("title")).toBe("달무리봇 · 설계 문서 읽는 중");
   });
 
   it("동작 줄이기에서는 점이 멈춘 채 서고 애니메이션 클래스가 없다", () => {
@@ -271,9 +271,9 @@ describe("레일 칸과 한 줄", () => {
     // 이름 뒤를 통째로 접는다(`@max-lg:hidden`). 이름이 첫 자식, 이 조각이 바로 다음 자식이고 글은 한 글자도 줄지 않는다.
     const tail = q(el, "composer-working-tail");
     expect(tail?.className).toContain("@max-lg:hidden");
-    expect(tail?.textContent).toBe(" · 작업 중 · 설계 문서 읽는 중");
+    expect(tail?.textContent).toBe(" · 설계 문서 읽는 중");
     expect(q(el, "composer-working-text")?.firstElementChild?.nextElementSibling).toBe(tail);
-    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(q(el, "composer-working-open")?.getAttribute("aria-label")).toContain(TURN_STALE_SENTENCE);
     // 줄은 여전히 하나다(두 번째 줄을 세우지 않는다).
     expect(all(el, "composer-working-open")).toHaveLength(1);
@@ -296,7 +296,7 @@ describe("팝오버: 일하는 에이전트와 행동", () => {
     expect(popover).not.toBeNull();
     const rows = all(popover!, "composer-working-agent");
     expect(rows.map((row) => row.getAttribute("data-member-id"))).toEqual([A, B]);
-    expect(rows[0]?.textContent).toContain("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(rows[0]?.textContent).toContain("달무리봇 · 설계 문서 읽는 중");
     // 경과는 팝오버에서만, 1분 단위로.
     expect(rows[0]?.textContent).toContain("12분째");
     expect(rows[1]?.textContent).toContain("10분째");
@@ -412,7 +412,7 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
   it("턴이 열리면 줄이 서고, 끝나면 줄만 사라지고 칸은 남는다", () => {
     const el = mountRail({ reserved: true });
     act(() => markAgentWorking(turn({ ...RUNNING, startedAtMs: Date.now() - 12 * MIN })));
-    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 작업 중 · 설계 문서 읽는 중");
+    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(q(el, "composer-working")?.getAttribute("data-state")).toBe("active");
     act(() => clearAgentWorking(CH, A));
     expect(q(el, "composer-working-text")).toBeNull();
@@ -422,7 +422,7 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
   it("에이전트가 없는 채널에서도 턴이 열리면 줄은 선다(드문 경우)", () => {
     const el = mountRail({ reserved: false });
     act(() => markAgentWorking(turn({ ...RUNNING, startedAtMs: Date.now() - MIN })));
-    expect(q(el, "composer-working-text")?.textContent).toContain("달무리봇 · 작업 중");
+    expect(q(el, "composer-working-text")?.textContent).toContain("달무리봇 · 설계 문서 읽는 중");
   });
 
   it("「아직 받지 않았어요」 유예(5분)를 넘은 대기 run은 레일에서 빠진다(예외 줄이 말한다)", () => {

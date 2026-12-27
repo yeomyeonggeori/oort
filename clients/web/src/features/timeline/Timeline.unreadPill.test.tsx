@@ -237,8 +237,8 @@ function reportRange(dataStart: number, dataEnd: number) {
   });
 }
 
-function reportObserved(relation: "above" | "in" | "below") {
-  const root = { top: 100, bottom: 500, height: 400 } as DOMRectReadOnly;
+function reportObserved(relation: "above" | "in" | "below", openTop = 100) {
+  const root = { top: openTop, bottom: 500, height: 500 - openTop } as DOMRectReadOnly;
   const box =
     relation === "above"
       ? { top: 10, bottom: 40 }
@@ -514,6 +514,35 @@ describe("Timeline unread jump pill", () => {
     reportRange(divider + 2, divider + 6);
     reportObserved("above");
     expect(root.querySelector("[data-testid='jump-unread']")).toBeNull();
+  });
+
+  it("들어가는 중에 잰 「in」은 본 것이 아니다: 자리를 잡은 뒤 구분선이 위에 있으면 필이 선다 (#8126)", () => {
+    // 들어가는 중이려면 크기를 볼 수 있어야 한다(`entryReveal`). 목록은 가려진 채 맨 위를 지나 바닥으로 간다.
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const root = mountTimeline();
+    const divider = unreadDividerIndexOf(buildTimelineItems([1, 2, 3, 4, 5, 6, 7, 8].map((seq) => message(seq)), { lastReadSeq: 3, unreadCount: 5 }));
+    if (divider === null) throw new Error("expected unread divider");
+    reportRange(divider, divider + 5);
+    reportObserved("in");
+    // 자리를 잡았다(사람의 손이 오면 데려가기는 끝난다).
+    act(() => void root.querySelector("[data-testid='timeline-virtuoso']")?.dispatchEvent(new Event("wheel")));
+    reportObserved("above");
+    expect(root.querySelector("[data-testid='jump-unread']")).not.toBeNull();
+    // 그 뒤에 본 것은 본 것이다.
+    reportObserved("in");
+    reportObserved("above");
+    expect(root.querySelector("[data-testid='jump-unread']")).toBeNull();
+  });
+
+  it("보이던 구분선을 위에 선 요약 카드가 덮으면 필이 다시 선다 (#8126)", () => {
+    const root = mountTimeline();
+    const divider = unreadDividerIndexOf(buildTimelineItems([1, 2, 3, 4, 5, 6, 7, 8].map((seq) => message(seq)), { lastReadSeq: 3, unreadCount: 5 }));
+    if (divider === null) throw new Error("expected unread divider");
+    reportRange(divider, divider + 5);
+    reportObserved("in");
+    expect(root.querySelector("[data-testid='jump-unread']")).toBeNull();
+    reportObserved("above", 256);
+    expect(root.querySelector("[data-testid='jump-unread']")).not.toBeNull();
   });
 
   it("Enter 실행 후 포커스가 첫 안읽음 행 정거장에 착지한다", () => {

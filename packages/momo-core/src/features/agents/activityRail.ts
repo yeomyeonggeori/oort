@@ -19,7 +19,8 @@ import type { AgentTurnState, AgentWorkingSignal } from "./workingSignal";
 // =============================================================================
 // 입력창 레일: 「에이전트가 지금 일하는 중」의 **유일한** 실시간 자리 (#4619, #4577 권장 A).
 //
-//   grok · 작업 중 · 설계 문서 읽는 중      (한 에이전트)
+//   grok · 설계 문서 읽는 중                (한 에이전트. 단계를 알면 단계만 말한다, #8126)
+//   grok · 작업 중                          (단계를 모를 때)
 //   grok +1                                  (둘 이상은 합친다)
 //   grok · 승인 대기 +1                      (합친 줄을 이끄는 쪽이 사람을 기다리면 그 낱말을 남긴다)
 //   코메토 · 앞에 2건                        (내가 부탁한 일이 우리 워커의 줄에서 기다린다, ADR-0245 CQ7)
@@ -170,6 +171,9 @@ export function railPhaseOf(
     : "received";
 }
 
+/** 이 에이전트가 지금 하는 일의 한마디. 단계를 알면 「작업 중」을 앞에 되풀이하지 않는다. */
+export const railSaid = (agent: Pick<RailAgent, "word" | "stage">): string => agent.stage ?? agent.word;
+
 /** 팝오버의 1분 단위 근거. 초 단위를 쓰는 낱말(`ongoingSpan`·`runWorkingText`)을 거치지 않는다. */
 function detailOf(
   phase: RailPhase,
@@ -292,9 +296,7 @@ export function activityRail(
       ? lead.needsHuman
         ? `${leadName} · ${lead.word} +${extra}`
         : `${leadName} +${extra}`
-      : lead.stage !== undefined
-        ? `${leadName} · ${lead.word} · ${lead.stage}`
-        : `${leadName} · ${lead.word}`;
+      : `${leadName} · ${railSaid(lead)}`;
   return {
     text,
     leadLabel: leadName,

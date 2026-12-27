@@ -393,6 +393,12 @@ export const catalog: MessageCatalog = {
       "value": "応答が必要"
     }
   ],
+  "timeline.ask.view": [
+    {
+      "type": 0,
+      "value": "見る"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,

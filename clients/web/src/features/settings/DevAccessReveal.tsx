@@ -117,11 +117,12 @@ export function DevAccessReveal({
   const secretCardRef = useRef<HTMLDivElement | null>(null);
   const serverOrigin = absoluteApiBase();
   const guideTool = isDevGuideTool(tool) ? tool : null;
+  const narrowed = created.projectId !== undefined;
   const toolGuide =
-    guideTool !== null ? devGuideForTool(guideTool, serverOrigin, { cliVerified }) : null;
+    guideTool !== null ? devGuideForTool(guideTool, serverOrigin, { cliVerified, project: narrowed }) : null;
   const directOptions =
     guideTool === null
-      ? commandTabsFor(tool, { serverOrigin, workspaceId }, { cliVerified })
+      ? commandTabsFor(tool, { serverOrigin, workspaceId }, { cliVerified, project: narrowed })
       : [];
   const docUrl = codingToolsDocUrl(localeService.context.messageLocale);
 
@@ -149,7 +150,6 @@ export function DevAccessReveal({
 
   const restricted = created.channelIds !== undefined;
   const expiry = devExpiry(created.expiresAtMs, Date.now());
-  const narrowed = created.projectId !== undefined;
   const scopeLabel = formatMessage(narrowed ? devProjectScopeLabelKey(created.scopes) : devScopeLabelKey(created.scopes, restricted));
   const scope =
     !narrowed && devScopeKind(created.scopes) === "custom"
@@ -409,7 +409,7 @@ function RevealToolGuide({
           )}
 
           <RevealCodeBlock
-            label={formatMessage("auth.devAccessGuide.cliLoginLabel")}
+            label={formatMessage(guide.cliGuide.loginLabelKey)}
             text={guide.cliGuide.loginCommand}
           />
           <RevealCodeBlock
