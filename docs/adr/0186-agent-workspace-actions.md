@@ -18,6 +18,7 @@
 - 증보 포인터(**Accepted(2026-12-15)**, #7504): [ADR-0162 증보 17](0162-external-agent-reception-agent-port.md#team-channel-quick-add)이 관리자의 팀 바깥 연결 채널 빠른 추가(일감 0 · 명시적 미리 보기 승인)를 정한다. V5의 `approved_channel_ids` 단일 쓰기 경로(`confirm · consent · grant` 셋, `momo-auth` 도메인 쓰기 함수 재사용)와 V8-2의 「일반 멤버 추가(`POST .../members`)는 승인 집합을 건드리지 않는다」 원칙은 그대로 유지한다. 본문은 바꾸지 않았다.
 - 증보 포인터(**Accepted(2026-12-22)**, #8064): [ADR-0162 증보 18](0162-external-agent-reception-agent-port.md#agent-invite)의 미리 승인한 초대는 첫 접속 때 V5의 grant 함수를 불러 채널 하나를 앉힌다. 승인 집합을 쓰는 길은 confirm · consent · grant 셋 그대로다. 본문은 바꾸지 않았다.
 - 증보 포인터(**Accepted(2026-12-25)**, #4253): [ADR-0243](0243-invite-page-card-and-qr.md) D3이 `invite.create`의 한도와 승인할 수 있는 사람을 좁힌다. 관리자로 들어오는 초대는 소유자가 승인해야 하고(아니면 403) 한 명 · 7일까지다. 넘는 카드는 409로 답하고 다시 부탁하게 한다. 부록 C의 링크 모양은 그대로다. 본문은 바꾸지 않았다.
+- 증보 포인터(**Accepted(2026-12-27)**, #8092): [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat)이 V5와 V8 2번, v5 U-b를 만난다. 그 채널에서 승인 카드를 누를 수 있는 사람이 바깥 에이전트를 채널에 앉히면 그것이 승인이고(V5의 grant 함수를 부른다), 채널에서 빼면 승인도 끝난다. 「멤버십이 곧 승인 채널은 아니다」와 `channel.member.add`는 그대로다. 전 권한 초대에서는 초대를 만드는 관리자의 고르기가 `workspace:initiate`의 승인이다. 세 자리에 포인터만 달았다.
 - 발제: 성재 2026-09-22 「에이전트한테 웹훅 발급해줘 같은 내부 기능을 요청해도 수행하고, OpenUI 같은 철학 기반으로 gen UI로 뭔가 보여주면 좋겠다(테마 바꿔줘·누구 초대해줘·훅 발급하고 연동해줘). 유즈케이스 기반으로 AI 활용도를 극대화」
 - Consumes: ADR-0101(에이전트=1급 멤버) · ADR-0114(승인 게이트) · ADR-0162(Agent Port·hosted durable inbox) · ADR-0171(도어벨) · ADR-0174(외양=이 기기 localStorage) · ADR-0182(일시 확인 3형, 토스트 금지) · ADR-0004 증보 4(webhook 마스터키 분리 — `webhook.create` 실행기의 선행) · ADR-0159(디자인 시스템 네 상태)
 - 시장 근거(2026-09-22 조사, `docs/planning/2026-09-22-plan-revision.md` §2): Meta Muse의 「백그라운드로 일하다 승인이 필요할 때 돌아온다 + 전체 감사 기록」, Slack Code의 Plan/Task **Block Kit 허용목록 카드**, OpenUI 「State of Generative UI」의 **선언형 카탈로그 기본·오픈엔드 HTML은 샌드박스 슬롯 한정** 권고
@@ -404,6 +405,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 - 승인자는 admin(ADR-0162의 「채널 승인 권한 주체는 관리자」를 그대로 지킨다). 카드는 채널 이름·공개 범위·**인원 수**·현재 승인 채널 수를 행으로 보인다.
 - 실행: `momo-auth`의 새 도메인 함수 `grant_hosted_channels_in_tx(conn, ws, connection, channels, actor)`. connection 행을 `FOR UPDATE`로 잠그고(`status='active' AND proved_at IS NOT NULL`), confirm과 같은 모양으로 배열 합집합 + `membership`(`ON CONFLICT … left_at=NULL`)을 쓴다. `confirmed_by`·`confirmed_at`·`active_token_id`·`approved_scopes`·`approved_dm_channel_ids`는 **쓰지 않는다**(DM 규칙 불변). 합계 50개 상한.
 - 이 함수가 생기는 순간 「confirm에서만 쓰이는」 배열에 쓰기 경로가 하나 늘어난다. 정본 정의가 SQL 함수이므로 읽는 쪽 변경은 없고, 시험이 「쓰기 경로 = confirm·consent·grant 셋」을 고정한다.
+- 증보 포인터(2026-12-27, #8092): [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat). **넓히는** 길은 그대로 셋이고, 카드를 누를 수 있는 사람의 채널 앉히기(SY2)가 이 함수를 부른다. **좁히는** 길 하나가 생긴다. 에이전트를 채널에서 빼면 그 채널이 배열에서 빠진다(SY4).
 
 ### V6. 감사와 결과
 감사는 행동마다 **`action.approved` 1행(기존)과 도메인 행 1행 이상**이다. 이름은 이 증보가 정한다:
@@ -436,6 +438,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 ### V8. 기각한 대안과 업계 비교
 1. **에이전트에게 `channels:manage` 같은 스코프를 주고 직접 실행**: Slack(`channels:manage`)·Discord(`MANAGE_CHANNELS`) 봇 모델이다. 설치 때 한 번 동의하면 이후 호출마다 사람의 확인이 없다. oort는 에이전트 토큰 유출 = 워크스페이스 장악을 막으려고 D2에서 기각했고, 여기서도 같다. Slack Workflow Builder류의 「사람이 승인 단계를 누르는 흐름」에 가깝다. **행동마다 사람 승인 + 승인자 권한 실행**이 oort의 위치다.
 2. **membership = 승인 채널**: `channel.member.add`가 에이전트를 넣으면 자동으로 읽고 쓰게 하는 단순한 모양. ADR-0162가 사람의 경계로 만든 `approved_channel_ids`를 이름 모를 admin 한 명의 멤버 추가가 조용히 넓히게 된다. 기각.
+   - 증보 포인터(2026-12-27, #8092): 이 기각은 그대로이고 `channel.member.add`는 여전히 승인을 만들지 않는다. [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat) SY2가 여는 것은 하나다. 그 채널에서 승인 카드를 누를 수 있는 바로 그 사람이 에이전트를 채널에 앉히면 그것을 승인으로 받고, 답과 감사가 그렇게 말한다.
 3. **세 장 카드로 쪼개기(만들기 → 나 넣기 → 승인 채널 올리기)**: 한 run은 한 번만 제안하므로 세 run이 필요하고 중간 상태가 사람에게 보인다. V3의 합성이 대신한다.
 4. **에이전트가 uuid를 인자로**: 에이전트가 id를 알려면 roster·채널 목록 읽기가 필요한데 hosted 토큰에는 그런 스코프가 없다. 이름·핸들을 서버가 해석한다(V1-a).
 5. **에이전트 rename에 기존 `normalized_join_display_name` 사용**: 링크 주입(1819)·멘션 가로채기를 막지 못한다. V4.
@@ -877,6 +880,8 @@ Accepted 본문의 수치·모양 중 구현에서 측정으로 바뀐 것만 �
 | P3 워크스페이스 스위치만 | 에이전트별 구분 없음 | 가장 단순하다 | 한 에이전트를 열면 모두 열린다. 기각 |
 
 **권장: P1.** 이유는 이 문이 Agent Port에서 처음 생기는 「시키지 않아도 사람을 부르는」 능력이라는 점이다. Agent Port의 능력은 지금까지 전부 사람이 승인한 scope로 자격증명에 적혀 왔다(`workspace:propose`·`messages:write` 등). 이번만 열에 적으면 「이 연결이 할 수 있는 일」이 두 곳으로 갈린다. P1의 비용(CHECK migration, 재연결)은 087이 한 번 치른 모양 그대로이고, planner 연결(#4616)을 이 기능이 나온 뒤에 하면 재연결 마찰도 없다. 먼저 했다면 한 번 다시 연결한다. 순간 끄기는 U-b-3의 끄개와 에이전트 정지가 맡는다.
+
+- 증보 포인터(2026-12-27, #8092): 관리자가 한 번 승인하는 자리는 confirm · OAuth consent에 하나가 더 있다. 전 권한 초대([ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat) SY1)에서는 초대를 만드는 관리자가 그 초대에서 전 권한을 고르는 것이 이 scope의 승인이다. 기본 요청에 넣지 않는 것은 그대로다.
 
 **U-b-2. 먼저 제안이 닫힌 목록 (정의는 한 곳)**
 

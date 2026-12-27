@@ -2543,6 +2543,9 @@ pub const AUDIT_CHANNEL_CREATED: &str = "channel.created";
 pub const AUDIT_CHANNEL_CREATED_SCHEMA: &str = "momo.channel.created.v1";
 pub const AUDIT_CHANNELS_GRANTED: &str = "hosted_connection.channels_granted";
 pub const AUDIT_CHANNELS_GRANTED_SCHEMA: &str = "momo.hosted_connection.channels_granted.v1";
+/// The approval of a channel ended with the agent's seat there (ADR-0162 증보 20 SY4).
+pub const AUDIT_CHANNELS_REVOKED: &str = "hosted_connection.channels_revoked";
+pub const AUDIT_CHANNELS_REVOKED_SCHEMA: &str = "momo.hosted_connection.channels_revoked.v1";
 
 /// How a member is named on a card: `Display (@handle)`, plus 에이전트 for an
 /// agent. A display name is not unique in a workspace; the handle is.

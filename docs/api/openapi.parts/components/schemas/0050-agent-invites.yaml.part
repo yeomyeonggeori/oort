@@ -44,8 +44,11 @@
           uniqueItems: true
           items: {$ref: "#/components/schemas/HostedAgentScope"}
           description: >
-            Omit for the only set open today: agent:port:connect, agent:inbox:read, agent:jobs:read,
-            agent:runs:callback, messages:write. Any other set is `400 agent_invite_scope_not_open`.
+            One of two exact sets, in any order. Omit for the first: agent:port:connect,
+            agent:inbox:read, agent:jobs:read, agent:runs:callback, messages:write. The second is every
+            HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
+            reads the conversation of the channels it is seated in, and proposes actions for a person to
+            approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
 
     AgentInviteResponse:
       type: object
