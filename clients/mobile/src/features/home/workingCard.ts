@@ -87,7 +87,7 @@ export interface WorkingCardModel {
   headline: string | null;
   /** 오른쪽 낱말: 「작업 중」·「승인 대기」, 서버가 알린 대기 순번·「가져감」. 코어 문자열. */
   liveText: string;
-  /** 서버가 아는 run의 근거 한 줄(「11분째 기다려요 · 에이전트 앞에 2건」). 없으면 null. */
+  /** 서버가 아는 run의 근거 한 줄(「11분째 기다려요 · 앞에 2건」). 없으면 null. */
   detail: string | null;
   state: AgentWorkingSignal['state'];
   step: WorkingStep;
@@ -226,7 +226,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
     memberNameParts(directory, memberId, fallbackAgentName);
   const copy = agentTurnBadgeCopy([turn], nameFor, formatMessage);
   // 사람이 부른 요청을 아직 아무도 가져가지 않았다: 서버 생존 경고가 근거 줄 맨 앞에 서고, N분을
-  // 넘으면 「대기 n번째」 대신 「아직 받지 않았어요」다. 가져간 run·다른 상태는 null이다.
+  // 넘으면 「앞에 n건」 대신 「아직 받지 않았어요」다. 가져간 run·다른 상태는 null이다.
   const wait =
     turn.state === 'queued'
       ? queuedWaitCopy(formatMessage, {facts: turn.server, nowMs, liveness})

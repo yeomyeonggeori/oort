@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useSession } from "@/app/session";
 import { Switch } from "@/design/ui/switch";
 import { SettingsRow } from "@/features/settings/shell/SettingsRow";
@@ -19,6 +19,8 @@ function Section() {
   const formatMessage = useFormatMessage();
   const id = useId();
   const { on } = useAppRunsSwitch();
+  /** 셸이 적지 못한 쪽. 스위치는 그대로이고, 까닭을 줄 안에서 말한다(#8126). */
+  const [failed, setFailed] = useState<"on" | "off" | null>(null);
   const { takes } = useAppRunsStep(useSession().workspaceId);
   const detail =
     takes === false ? "appRuns.setting.notTaken" : on ? "appRuns.setting.on" : "appRuns.setting.off";
@@ -26,7 +28,16 @@ function Section() {
     <SettingsSection testId="app-runs-setting">
       <SettingsRow
         label={formatMessage("appRuns.setting.title")}
-        description={formatMessage(detail)}
+        description={
+          <>
+            {formatMessage(detail)}
+            {failed !== null && (
+              <span role="alert" className="block text-danger" data-testid="app-runs-switch-failed">
+                {formatMessage(failed === "on" ? "appRuns.setting.onFailed" : "appRuns.setting.offFailed")}
+              </span>
+            )}
+          </>
+        }
         labelId={`${id}-label`}
         descriptionId={`${id}-detail`}
         keep
@@ -34,8 +45,10 @@ function Section() {
         {takes !== false && (
           <Switch
             checked={on}
-            // 셸이 적지 못하면 스위치는 그대로다.
-            onCheckedChange={(next) => void setAppRunsOn(next).catch(() => undefined)}
+            onCheckedChange={(next) => {
+              setFailed(null);
+              setAppRunsOn(next).catch(() => setFailed(next ? "on" : "off"));
+            }}
             labelledBy={`${id}-label`}
             describedBy={`${id}-detail`}
             testId="app-runs-switch"

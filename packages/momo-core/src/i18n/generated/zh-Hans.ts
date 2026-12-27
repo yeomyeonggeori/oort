@@ -30,6 +30,7 @@ import { catalog as memoryCatalog } from "./zh-Hans/memory";
 import { catalog as memoryGrantsCatalog } from "./zh-Hans/memoryGrants";
 import { catalog as memoryGrantsAdminCatalog } from "./zh-Hans/memoryGrantsAdmin";
 import { catalog as mobileCatalog } from "./zh-Hans/mobile";
+import { catalog as moderationCatalog } from "./zh-Hans/moderation";
 import { catalog as myToolsCatalog } from "./zh-Hans/myTools";
 import { catalog as notificationsCatalog } from "./zh-Hans/notifications";
 import { catalog as onboardingCatalog } from "./zh-Hans/onboarding";
@@ -48,6 +49,7 @@ import { catalog as settingsCatalog } from "./zh-Hans/settings";
 import { catalog as sidebarCatalog } from "./zh-Hans/sidebar";
 import { catalog as teamAiCatalog } from "./zh-Hans/teamAi";
 import { catalog as timelineCatalog } from "./zh-Hans/timeline";
+import { catalog as workCatalog } from "./zh-Hans/work";
 import { catalog as workItemsCatalog } from "./zh-Hans/workItems";
 import { catalog as workspaceCatalog } from "./zh-Hans/workspace";
 
@@ -82,6 +84,7 @@ export const catalog: MessageCatalog = {
   ...memoryGrantsCatalog,
   ...memoryGrantsAdminCatalog,
   ...mobileCatalog,
+  ...moderationCatalog,
   ...myToolsCatalog,
   ...notificationsCatalog,
   ...onboardingCatalog,
@@ -100,6 +103,7 @@ export const catalog: MessageCatalog = {
   ...sidebarCatalog,
   ...teamAiCatalog,
   ...timelineCatalog,
+  ...workCatalog,
   ...workItemsCatalog,
   ...workspaceCatalog,
 };

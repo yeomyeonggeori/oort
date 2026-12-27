@@ -7,6 +7,7 @@
 //   · 빌드 모드(`dist/`, `huddle-gate`, `my-sessions-gate`, `agent-hub-gate`)마다
 //     한 번만 빌드해 불필요한 반복 빌드를 줄인다.
 //   · 한 게이트가 실패해도 끝까지 돈 뒤 실패한 이름 전부를 요약에 남기고 1로 끝낸다.
+//   · 게이트가 종료 코드 3으로 끝나면 「재지 않음」이다(부하가 높거나 장면을 못 만듦). 통과로도 실패로도 세지 않고 이름을 요약에 남긴다.
 //   · `gates/quarantine.json`의 격리 항목(이름 + 까닭 한 줄)은 건너뛰고 수와 까닭을
 //     요약에 적는다. 모르는 이름이 목록에 남아 있으면 실패로 막는다.
 //   · Playwright 브라우저가 없거나 `CODEX_SANDBOX`로 차단된 환경에서는 조용히 건너뛰고
@@ -24,6 +25,8 @@ import { parseShard, shardOf } from "./shard.mjs";
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QUARANTINE_PATH = resolve(WEB_ROOT, "gates/quarantine.json");
 const DEFAULT_TIMEOUT_MS = Number(process.env.WEB_NIGHTLY_TIMEOUT_MS || 10 * 60 * 1000);
+/** 게이트가 재지 못했다고 스스로 말하는 종료 코드(`gates/still-measure.mjs` 의 `finalVerdict`). 어느 게이트든 같다. */
+const NOT_MEASURED_EXIT = 3;
 const NODE_BIN = process.execPath;
 const NPM_BIN = process.platform === "win32" ? "npm.cmd" : "npm";
 const NPX_BIN = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -44,7 +47,6 @@ const EXCLUDED_BROWSER_TESTS = new Set([
  * PR CI(`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`)에서 건너뛰는 시험 파일.
  */
 const MIXED_PLAYWRIGHT_TESTS = [
-  "src/design/brand/OortLoader.motion.test.tsx",
   "src/design/motion.test.ts",
   "src/design/skel.test.ts",
   "src/design/ui/overlayMotion.test.ts",
@@ -106,7 +108,7 @@ function buildGateCatalog(engines) {
     { name: "gate:channel-header", phase: "prod-dist", script: "gates/gate-channel-header.mjs" },
     { name: "gate:composer", phase: "prod-dist", script: "gates/gate-composer.mjs" },
     { name: "gate:connection", phase: "prod-dist", script: "gates/gate-connection.mjs" },
-    { name: "gate:csp", phase: "prod-dist", script: "gates/gate-csp.mjs" },
+    { name: "gate:csp", phase: "prod-dist", script: "gates/gate-csp.mjs", env: engineEnv("CSP_GATE_ENGINES", engines) },
     { name: "gate:csp-deploy", phase: "prod-dist", script: "gates/gate-csp-deploy.mjs" },
     { name: "gate:display-control", phase: "prod-dist", script: "gates/gate-display-control.mjs" },
     {
@@ -156,7 +158,7 @@ function buildGateCatalog(engines) {
       name: "gate:timeline-still",
       phase: "prod-dist",
       script: "gates/gate-timeline-still.mjs",
-      // typing / expression / send 는 위에서 개별 게이트로 이미 돌리므로 새 장면(6종)만 중복 없이 잰다.
+      // typing / expression / send 는 위에서 개별 게이트로 이미 돌리므로 새 장면만 중복 없이 잰다.
       env: { TIMELINE_STILL_SETS: "new", TIMELINE_STILL_ENGINES: stillEngines },
     },
     { name: "gate:typing", phase: "prod-dist", script: "gates/gate-typing.mjs" },
@@ -415,12 +417,18 @@ function writeSummary(results, totalMs, engines) {
     "",
     "================================================================",
     `웹 실제 엔진 야간 러너 요약 (엔진: ${engineLabel} · 총 ${fmtSeconds(totalMs)})`,
-    `통과: ${results.passed.length} · 실패: ${results.failed.length} · 격리: ${results.quarantined.length}`,
+    `통과: ${results.passed.length} · 실패: ${results.failed.length} · 재지 않음: ${results.unmeasured.length} · 격리: ${results.quarantined.length}`,
   ];
   if (results.failed.length > 0) {
     lines.push("실패한 항목:");
     for (const item of results.failed) {
       lines.push(`  - ${item.name} (${item.detail}, ${fmtSeconds(item.durationMs)})`);
+    }
+  }
+  if (results.unmeasured.length > 0) {
+    lines.push(`재지 않은 항목 (${results.unmeasured.length}건, 통과가 아니에요):`);
+    for (const item of results.unmeasured) {
+      lines.push(`  - ${item.name} (${fmtSeconds(item.durationMs)})`);
     }
   }
   if (results.quarantined.length > 0) {
@@ -438,13 +446,20 @@ function writeSummary(results, totalMs, engines) {
       "### 웹 실제 엔진 게이트 · 브라우저 시험 (야간)",
       "",
       `- 엔진: \`${engineLabel}\` · 총 소요: ${fmtSeconds(totalMs)}`,
-      `- **통과**: ${results.passed.length} · **실패**: ${results.failed.length} · **격리**: ${results.quarantined.length}`,
+      `- **통과**: ${results.passed.length} · **실패**: ${results.failed.length} · **재지 않음**: ${results.unmeasured.length} · **격리**: ${results.quarantined.length}`,
       "",
     ];
     if (results.failed.length > 0) {
       md.push("#### 실패한 항목", "");
       for (const item of results.failed) {
         md.push(`- \`${item.name}\` — ${item.detail} (${fmtSeconds(item.durationMs)})`);
+      }
+      md.push("");
+    }
+    if (results.unmeasured.length > 0) {
+      md.push(`#### 재지 않은 항목 (${results.unmeasured.length}건, 통과가 아니에요)`, "");
+      for (const item of results.unmeasured) {
+        md.push(`- \`${item.name}\` (${fmtSeconds(item.durationMs)})`);
       }
       md.push("");
     }
@@ -529,28 +544,34 @@ async function main() {
     checkInstalledBrowsers(engines);
   }
 
-  const results = { passed: [], failed: [], quarantined: [] };
+  const results = { passed: [], failed: [], unmeasured: [], quarantined: [] };
 
-  // Phase 0: 빌드 불필요 게이트
-  const runGateList = async (list) => {
-    for (const gate of list) {
-      if (quarantine.has(gate.name)) {
-        console.log(`\n=== [QUARANTINED] ${gate.name}: ${quarantine.get(gate.name)} ===`);
-        results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
-        continue;
-      }
-      console.log(`\n=== [RUN] ${gate.name} (${gate.script}) ===`);
-      const res = await runCommand(NODE_BIN, [gate.script], { env: gate.env ?? {} });
-      if (res.code === 0) {
-        console.log(`--- [PASS] ${gate.name} (${fmtSeconds(res.durationMs)}) ---`);
-        results.passed.push({ name: gate.name, durationMs: res.durationMs });
-      } else {
-        console.error(`--- [FAIL] ${gate.name} (${res.detail}, ${fmtSeconds(res.durationMs)}) ---`);
-        results.failed.push({ name: gate.name, durationMs: res.durationMs, detail: res.detail });
-      }
+  /** 게이트 하나를 돌려 결과에 적고 종료 코드를 돌려준다(격리면 null). */
+  const runGate = async (gate) => {
+    if (quarantine.has(gate.name)) {
+      console.log(`\n=== [QUARANTINED] ${gate.name}: ${quarantine.get(gate.name)} ===`);
+      results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
+      return null;
     }
+    console.log(`\n=== [RUN] ${gate.name} (${gate.script}) ===`);
+    const { code, durationMs, detail } = await runCommand(NODE_BIN, [gate.script], { env: gate.env ?? {} });
+    if (code === 0) {
+      console.log(`--- [PASS] ${gate.name} (${fmtSeconds(durationMs)}) ---`);
+      results.passed.push({ name: gate.name, durationMs });
+    } else if (code === NOT_MEASURED_EXIT) {
+      console.warn(`--- [NOT-MEASURED] ${gate.name} (${detail}, ${fmtSeconds(durationMs)}) ---`);
+      results.unmeasured.push({ name: gate.name, durationMs });
+    } else {
+      console.error(`--- [FAIL] ${gate.name} (${detail}, ${fmtSeconds(durationMs)}) ---`);
+      results.failed.push({ name: gate.name, durationMs, detail });
+    }
+    return code;
+  };
+  const runGateList = async (list) => {
+    for (const gate of list) await runGate(gate);
   };
 
+  // Phase 0: 빌드 불필요 게이트
   await runGateList(selectedGates.filter((g) => g.phase === "no-build"));
 
   // Phase 1: Vitest 브라우저 시험
@@ -566,21 +587,7 @@ async function main() {
   let prodDistReady = false;
   const selfBuildGates = selectedGates.filter((g) => g.phase === "self-build");
   for (const gate of selfBuildGates) {
-    if (quarantine.has(gate.name)) {
-      console.log(`\n=== [QUARANTINED] ${gate.name}: ${quarantine.get(gate.name)} ===`);
-      results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
-      continue;
-    }
-    console.log(`\n=== [RUN] ${gate.name} (${gate.script}) ===`);
-    const res = await runCommand(NODE_BIN, [gate.script], { env: gate.env ?? {} });
-    if (res.code === 0) {
-      console.log(`--- [PASS] ${gate.name} (${fmtSeconds(res.durationMs)}) ---`);
-      results.passed.push({ name: gate.name, durationMs: res.durationMs });
-      if (existsSync(resolve(WEB_ROOT, "dist/index.html"))) prodDistReady = true;
-    } else {
-      console.error(`--- [FAIL] ${gate.name} (${res.detail}, ${fmtSeconds(res.durationMs)}) ---`);
-      results.failed.push({ name: gate.name, durationMs: res.durationMs, detail: res.detail });
-    }
+    if ((await runGate(gate)) === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"))) prodDistReady = true;
   }
 
   // Phase 3: 표준 프로덕션 `dist/` 공유 게이트

@@ -154,7 +154,7 @@ describe("기억 목록 채널별 주제와 빈 상태 (#7903)", () => {
     await waitUntil(() => byTestId(op.host, "memory-topics-pick-ai") !== null, "operator pick ai");
     const box = byTestId(op.host, "memory-topics-no-summary")!;
     expect(box.querySelectorAll("p")).toHaveLength(1);
-    expect(box.textContent).toContain("요약 AI를 정하기 전에는 주제를 만들지 않아요.");
+    expect(box.textContent).toContain("요약 AI를 정하기 전에는 주제를 만들지 않아요");
     expect(box.textContent).not.toContain("아래에서 볼 수 있어요");
     const pick = byTestId<HTMLAnchorElement>(op.host, "memory-topics-pick-ai")!;
     expect(pick.textContent).toBe("AI 고르기");

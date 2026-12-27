@@ -810,7 +810,7 @@ describe.skipIf(missing !== null)("FontPicker browser measurement (#6603)", () =
         await search.fill("zzzz-no-such-font");
         const emptyLine = page.locator('[data-testid="font-sans-search-empty"]');
         await emptyLine.waitFor({ state: "visible" });
-        expect(await emptyLine.textContent(), cfg.label).toBe("맞는 글꼴이 없어요.");
+        expect(await emptyLine.textContent(), cfg.label).toBe("맞는 글꼴이 없어요");
         // #6871: 빈 결과 알림은 listbox 밖에 서지만 자리는 옛 자리(목록 맨 위)와 같다 — 빈 listbox는 높이 0.
         const emptyPlace = await page.evaluate(() => {
           const box = document.querySelector<HTMLElement>('[data-testid="font-sans-listbox"]')!;

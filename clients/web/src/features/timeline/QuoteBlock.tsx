@@ -1,6 +1,6 @@
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { CornerUpLeft, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   QUOTE_CANCEL_KEY,
   QUOTE_DELETED_KEY,
@@ -13,6 +13,8 @@ import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { IconButton } from "@/design/ui/icon-button";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
+import { HiddenQuote, HideQuote } from "@/features/moderation/hiddenParts";
 
 // =============================================================================
 // 인용 = 답장 카드의 **윗칸 머리** (ADR-0148 · goal B3 W1 → #5381 Q4, owner 2026-11-05).
@@ -196,21 +198,26 @@ const HEAD =
  * `watchForMessageId`): 가상 목록에서 행을 기다렸다가 가운데로 스크롤하고 잠깐
  * 틴트를 남기는 그 동작이고, 못 찾으면 채널 표면이 이미 가진 그 문장이 이유를
  * 말한다. 인용 대상은 같은 채널 안에 있어야 하므로(규칙 2) 라우트 이동은 없다.
- *
- * `divider`는 이 머리 **아래에 본문이 선다**는 뜻이다: 그때만 가는 구분선을 긋는다(본문 없는
- * 카드 — 첨부만 보낸 답장 — 는 머리가 카드 전부라 선이 갈 곳이 없다).
  */
-export function QuoteBlock({
+export function QuoteBlock(props: Parameters<typeof OpenQuoteBlock>[0]) {
+  const hidden = useHiddenVerdict()(props.block.targetId) !== null;
+  const [open, setOpen] = useState(false);
+  if (hidden && !open) return <HiddenQuote targetId={props.block.targetId} onOpen={() => setOpen(true)} />;
+  return <OpenQuoteBlock {...props} onHide={hidden ? () => setOpen(false) : undefined} />;
+}
+
+function OpenQuoteBlock({
   block,
   directory,
   onJump,
-  divider = false,
+  onHide,
 }: {
+  /** 신고한 글을 펼친 인용이면 다시 가리는 길. */
+  onHide?: () => void;
   block: QuoteBlockModel;
   directory: Directory;
   /** 없으면 읽는 글이 된다 (읽기 전용 마운트: 갈 곳 없는 버튼을 만들지 않는다). */
   onJump?: (targetId: string, targetSeq: number | null) => void;
-  divider?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const shared = {
@@ -218,15 +225,11 @@ export function QuoteBlock({
     "data-kind": block.kind,
     "data-target-id": block.targetId.toLowerCase(),
   };
-  const lineClass = divider ? "border-b border-line" : undefined;
-  if (!onJump) {
-    return (
-      <div {...shared} className={cn(HEAD, lineClass)}>
-        <QuoteHeadContent block={block} directory={directory} />
-      </div>
-    );
-  }
-  return (
+  const head = !onJump ? (
+    <div {...shared} className={HEAD}>
+      <QuoteHeadContent block={block} directory={directory} />
+    </div>
+  ) : (
     <button
       type="button"
       {...shared}
@@ -238,7 +241,6 @@ export function QuoteBlock({
       onClick={() => onJump(block.targetId, block.targetSeq)}
       className={cn(
         HEAD,
-        lineClass,
         // hover도 중성이다 (B-1). `hover:bg-surface-hover`는 이 앱의 하우스 hover
         // 패턴이고, 글자는 잉크 쪽으로 한 단 올라간다.
         "hover:bg-surface-hover hover:text-ink active:bg-surface-pressed focus-visible:focus-ring"
@@ -248,6 +250,7 @@ export function QuoteBlock({
       <span className="sr-only">{formatMessage(QUOTE_JUMP_KEY)}</span>
     </button>
   );
+  return onHide ? <HideQuote onHide={onHide}>{head}</HideQuote> : head;
 }
 
 /**
@@ -262,6 +265,9 @@ export function QuoteBlock({
  *
  * `children`(본문)이 없으면 머리만 선 카드다(첨부만 보낸 답장·편집 중인 행의 머리). 있으면 머리
  * 아래 구분선과 본문 칸이 선다. 본문 칸의 안쪽 여백이 본문이 카드 가장자리에 붙지 않게 한다.
+ *
+ * **말풍선 배치에서는 인용만 카드다** (#8126). 그릇이 이미 말풍선이라 답까지 카드로 싸면 내 말도 인용처럼 읽힌다.
+ * 카드의 면은 `data-quote-head`로 옮겨 가고 답은 말풍선 면에 선다(`bubbles.css`).
  */
 export function QuoteCard({
   block,
@@ -278,13 +284,10 @@ export function QuoteCard({
   return (
     <div className="mt-1 flex" data-testid="quote-card" data-has-body={hasBody ? "true" : "false"}>
       <div className="min-w-0 max-w-pane-lg overflow-hidden rounded-lg quote-card">
-        <QuoteBlock
-          block={block}
-          directory={directory}
-          divider={hasBody}
-          {...(onJump ? { onJump } : {})}
-        />
-        {hasBody && <div className="px-3 py-2">{children}</div>}
+        <div data-quote-head="">
+          <QuoteBlock block={block} directory={directory} {...(onJump ? { onJump } : {})} />
+        </div>
+        {hasBody && <div data-quote-body="" className="border-t border-line px-3 py-2">{children}</div>}
       </div>
     </div>
   );
@@ -339,6 +342,7 @@ export function QuoteChip({
   attached?: boolean;
 }) {
   const formatMessage = useFormatMessage();
+  const hidden = useHiddenVerdict()(block.targetId) !== null;
   return (
     <div
       className={cn(
@@ -349,7 +353,8 @@ export function QuoteChip({
       data-target-id={block.targetId.toLowerCase()}
     >
       <div className="flex min-w-0 flex-1 flex-col text-left text-meta text-ink-muted">
-        <QuoteHeadContent block={block} directory={directory} />
+        {/* 답장을 쓰다가 그 글을 신고했으면 걸어 둔 인용도 가린다. 답장은 그대로 보낼 수 있다. */}
+        {hidden ? <HiddenQuote targetId={block.targetId} /> : <QuoteHeadContent block={block} directory={directory} />}
       </div>
       <IconButton
         size="sm"

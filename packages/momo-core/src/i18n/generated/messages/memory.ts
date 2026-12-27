@@ -108,19 +108,10 @@ export const messageKeys = [
   "memory.history.loading",
   "memory.missed.behind",
   "memory.missed.dismiss",
-  "memory.missed.empty",
-  "memory.missed.error",
   "memory.missed.hideOlder",
-  "memory.missed.loading",
-  "memory.missed.notYet",
   "memory.missed.showOlder",
   "memory.missed.source",
   "memory.missed.title",
-  "memory.missedOff.channelExcluded",
-  "memory.missedOff.channelPaused",
-  "memory.missedOff.mePaused",
-  "memory.missedOff.workspaceOff",
-  "memory.missedOff.workspacePaused",
   "memory.notice.absent",
   "memory.notice.agentDmMessageText",
   "memory.notice.attachments",
@@ -153,6 +144,14 @@ export const messageKeys = [
   "memory.origin.curated",
   "memory.origin.extracted",
   "memory.origin.synthesized",
+  "memory.phonePause.admin",
+  "memory.phonePause.adminDetail",
+  "memory.phonePause.checking",
+  "memory.phonePause.detailOff",
+  "memory.phonePause.detailOn",
+  "memory.phonePause.loadFailed",
+  "memory.phonePause.saveFailed",
+  "memory.phonePause.workspaceOff",
   "memory.proposal.jump",
   "memory.receipt.unavailable",
   "memory.reset.absent",
@@ -400,11 +399,7 @@ export const argumentSpecs = {
   "memory.history.loading": {},
   "memory.missed.behind": {},
   "memory.missed.dismiss": {},
-  "memory.missed.empty": {},
-  "memory.missed.error": {},
   "memory.missed.hideOlder": {},
-  "memory.missed.loading": {},
-  "memory.missed.notYet": {},
   "memory.missed.showOlder": {
     "count": "number"
   },
@@ -412,11 +407,6 @@ export const argumentSpecs = {
     "count": "number"
   },
   "memory.missed.title": {},
-  "memory.missedOff.channelExcluded": {},
-  "memory.missedOff.channelPaused": {},
-  "memory.missedOff.mePaused": {},
-  "memory.missedOff.workspaceOff": {},
-  "memory.missedOff.workspacePaused": {},
   "memory.notice.absent": {},
   "memory.notice.agentDmMessageText": {},
   "memory.notice.attachments": {},
@@ -451,6 +441,14 @@ export const argumentSpecs = {
   "memory.origin.curated": {},
   "memory.origin.extracted": {},
   "memory.origin.synthesized": {},
+  "memory.phonePause.admin": {},
+  "memory.phonePause.adminDetail": {},
+  "memory.phonePause.checking": {},
+  "memory.phonePause.detailOff": {},
+  "memory.phonePause.detailOn": {},
+  "memory.phonePause.loadFailed": {},
+  "memory.phonePause.saveFailed": {},
+  "memory.phonePause.workspaceOff": {},
   "memory.proposal.jump": {},
   "memory.receipt.unavailable": {},
   "memory.reset.absent": {},
@@ -703,19 +701,10 @@ export interface MessageArgs {
   "memory.history.loading": Record<string, never>;
   "memory.missed.behind": Record<string, never>;
   "memory.missed.dismiss": Record<string, never>;
-  "memory.missed.empty": Record<string, never>;
-  "memory.missed.error": Record<string, never>;
   "memory.missed.hideOlder": Record<string, never>;
-  "memory.missed.loading": Record<string, never>;
-  "memory.missed.notYet": Record<string, never>;
   "memory.missed.showOlder": { count: number };
   "memory.missed.source": { count: number };
   "memory.missed.title": Record<string, never>;
-  "memory.missedOff.channelExcluded": Record<string, never>;
-  "memory.missedOff.channelPaused": Record<string, never>;
-  "memory.missedOff.mePaused": Record<string, never>;
-  "memory.missedOff.workspaceOff": Record<string, never>;
-  "memory.missedOff.workspacePaused": Record<string, never>;
   "memory.notice.absent": Record<string, never>;
   "memory.notice.agentDmMessageText": Record<string, never>;
   "memory.notice.attachments": Record<string, never>;
@@ -748,6 +737,14 @@ export interface MessageArgs {
   "memory.origin.curated": Record<string, never>;
   "memory.origin.extracted": Record<string, never>;
   "memory.origin.synthesized": Record<string, never>;
+  "memory.phonePause.admin": Record<string, never>;
+  "memory.phonePause.adminDetail": Record<string, never>;
+  "memory.phonePause.checking": Record<string, never>;
+  "memory.phonePause.detailOff": Record<string, never>;
+  "memory.phonePause.detailOn": Record<string, never>;
+  "memory.phonePause.loadFailed": Record<string, never>;
+  "memory.phonePause.saveFailed": Record<string, never>;
+  "memory.phonePause.workspaceOff": Record<string, never>;
   "memory.proposal.jump": Record<string, never>;
   "memory.receipt.unavailable": Record<string, never>;
   "memory.reset.absent": Record<string, never>;

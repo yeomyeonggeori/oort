@@ -72,7 +72,9 @@ fn modern_discovery_has_the_exact_stable_shape() {
                     "title": "oort Agent Port",
                     "version": "0.0.0"
                 },
-                "resultType": "server/discover",
+                "resultType": "complete",
+                "ttlMs": 300_000,
+                "cacheScope": "private",
                 "cache": {"ttlSeconds": 300, "scope": "private"}
             }
         })
@@ -104,7 +106,9 @@ fn modern_tools_list_is_empty_private_and_not_cacheable() {
         json_body(&first)["result"],
         json!({
             "tools": [],
-            "resultType": "tools/list",
+            "resultType": "complete",
+            "ttlMs": 0,
+            "cacheScope": "private",
             "cache": {"ttlSeconds": 0, "scope": "private"}
         })
     );
@@ -1070,7 +1074,7 @@ fn the_success_envelope_differs_only_by_era_metadata() {
             .unwrap(),
         "{\"jobs\":[]}"
     );
-    assert_eq!(modern_result["result"]["resultType"], json!("tools/call"));
+    assert_eq!(modern_result["result"]["resultType"], json!("complete"));
     assert_eq!(
         modern_result["result"]["cache"],
         json!({"ttlSeconds": 0, "scope": "private"})

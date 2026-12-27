@@ -42,7 +42,6 @@ vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }
 vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
 vi.mock("@/features/sidebar/dmRevival", () => ({ useDmRevival: () => () => undefined }));
 vi.mock("@/features/sidebar/goneUnreadVerdicts", () => ({ useGoneUnreadVerdicts: () => new Map<string, string>() }));
-vi.mock("@/features/agents/AgentLivenessLabel", () => ({ AgentLivenessLabel: () => null }));
 vi.mock("@/features/chat/usePersonalCall", () => ({
   usePersonalCall: () => ({ planFor: () => null, notice: null, retry: () => undefined, dismiss: () => undefined, clear: () => undefined }),
 }));

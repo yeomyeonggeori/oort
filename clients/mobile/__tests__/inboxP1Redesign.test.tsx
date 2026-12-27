@@ -241,6 +241,8 @@ interface World {
   readStates?: unknown[];
   mentionMessages?: unknown[];
   agentRuns?: unknown[];
+  /** 처리함에 열려 있는 신고(ADR-0241). 없으면 처리함이 없는 옛 서버(404)다. */
+  openReports?: number;
   failInbox?: boolean;
   holdInbox?: Promise<void>;
   removeApprovalAfterDecision?: boolean;
@@ -279,6 +281,11 @@ function installFetch(world: World = {}) {
         decidedBy: ME,
         decidedAtMs: NOW,
       });
+    }
+
+    if (target.includes('/moderation/')) {
+      if (world.openReports === undefined || !target.includes('/cases')) return json(404, {});
+      return json(200, {openCount: world.openReports, cases: []});
     }
 
     if (/\/inbox(\/|$)/.test(parsed.pathname)) {
@@ -541,23 +548,37 @@ describe('AC1: 제목 30/36pt와 칩 8개 순서', () => {
     expect(screen.queryByText(/결정 대기/)).toBeNull();
   });
 
-  it('순수 함수 inboxTabsFor가 확정 8개 순서를 지킨다', () => {
+  it('관리자의 「신고」는 「처리할 일」 다음에 열려 있는 수와 함께 선다 (ADR-0241 D11)', async () => {
+    installFetch({inboxItems: [wireInboxItem('m1')], openReports: 3});
+    mountInbox();
+    const chip = await screen.findByTestId('inbox-tab-reports', {}, SETTLE);
+    const order = screen.getAllByTestId(/^inbox-tab-(?!count-)/).map(c => c.props.testID);
+    expect(order.indexOf('inbox-tab-reports')).toBe(order.indexOf('inbox-tab-needs-action') + 1);
+    expect(chip.props.accessibilityLabel).toMatch(/신고.*3/);
+  });
+
+  it('처리함을 볼 수 없는 사람에게는 「신고」가 없다', async () => {
+    installFetch({role: 'member', inboxItems: [wireInboxItem('m1')], openReports: 3});
+    mountInbox();
+    await waitFor(() => expect(screen.getByTestId('inbox-tab-reply')).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('inbox-tab-reports')).toBeNull();
+  });
+
+  it('순수 함수 inboxTabsFor가 확정 순서를 지킨다', () => {
     expect(INBOX_CHIP_ORDER).toEqual([
       'all',
       'unread',
       'needs-action',
+      'reports',
       'mentions',
       'dm',
       'thread',
       'reply',
       'agents',
     ]);
-    expect(
-      inboxTabsFor({
-        source: 'server',
-        availableFilters: ['needs-action', 'mentions', 'agents'],
-      }),
-    ).toEqual(INBOX_CHIP_ORDER);
+    const input = {source: 'server', availableFilters: ['needs-action', 'mentions', 'agents']} as const;
+    expect(inboxTabsFor({...input, reports: true})).toEqual(INBOX_CHIP_ORDER);
+    expect(inboxTabsFor(input)).toEqual(INBOX_CHIP_ORDER.filter(tab => tab !== 'reports'));
   });
 });
 
@@ -678,9 +699,9 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
 });
 
 // =============================================================================
-// AC 3 & AC 4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 · 권한 · 칩 수 & 하단 탭 수
+// AC 3 & AC 4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 · 권한 · 칩 수 & 하단 탭 수
 // =============================================================================
-describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 · 칩 수와 하단 탭 수', () => {
+describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 · 칩 수와 하단 탭 수', () => {
   it('승인 1 · 팀 기억 1 · 신호 1 · 멘션 1이면 묶음 3, 칩 1과 1, 하단 탭 2이며 모두 보기가 처리할 일 칩으로 간다', async () => {
     const signals = [makeSignals()[0]];
     installFetch({
@@ -742,7 +763,7 @@ describe('AC3 & AC4: 모두 보기 · 지금 할 일/끝난 일 · 중복 0개 �
       expect(screen.queryByTestId(`inbox-tab-count-${hiddenTab}`)).toBeNull();
     }
 
-    // 「모두 보기」를 1회 누르면 처리할 일 칩으로 이동하고 지금 할 일 3개 + 끝난 일 1개로 나뉜다.
+    // 「모두 보기」를 1회 누르면 처리할 일 칩으로 이동하고 처리할 일 3개 + 끝난 일 1개로 나뉜다.
     fireEvent.press(screen.getByTestId('inbox-todo-see-all'));
     await waitFor(
       () =>
@@ -1903,7 +1924,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     expect(missingMemberView.accessibilityLabel).toContain('팀 기억 허용, 팀 기억, ');
     expect(missingMemberView.accessibilityLabel).not.toContain('팀 기억, 에이전트');
 
-    // (b) P1-A2(알림 2개) 및 P1-A4(처리할 일 — 지금 할 일 / 끝난 일) 한국어 확인
+    // (b) P1-A2(알림 2개) 및 P1-A4(처리할 일 — 처리할 일 / 끝난 일) 한국어 확인
     installFetch({
       role: 'owner',
       inboxItems: [],
@@ -2001,7 +2022,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     ).not.toContain('Team memory, Agent');
   });
 
-  it('Medium ①: 402pt 기본 글자에서 「지금 할 일」과 숫자가 한 텍스트로 묶여 숫자만 줄바꿈되지 않으며 큰 글자 줄바꿈은 유지된다', async () => {
+  it('Medium ①: 402pt 기본 글자에서 「처리할 일」과 숫자가 한 텍스트로 묶여 숫자만 줄바꿈되지 않으며 큰 글자 줄바꿈은 유지된다', async () => {
     const baseWindow = Dimensions.get('window');
     const w402 = {...baseWindow, width: 402, height: 874, fontScale: 1.0};
     Dimensions.set({window: w402, screen: w402});
@@ -2036,7 +2057,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
       // 제목과 숫자가 비분리 공백(\u00A0)으로 이어진 단일 Text 안에 함께 서고 numberOfLines 제한이 없다.
       const titleNode = screen.getByTestId('inbox-section-active-todo-header-title');
       expect(titleNode.props.numberOfLines).toBeUndefined();
-      expect(titleNode).toHaveTextContent('지금 할 일\u00A03');
+      expect(titleNode).toHaveTextContent('처리할 일\u00A03');
       const countNode = within(titleNode).getByTestId('inbox-section-active-todo-count');
       expect(countNode).toHaveTextContent('3');
     } finally {

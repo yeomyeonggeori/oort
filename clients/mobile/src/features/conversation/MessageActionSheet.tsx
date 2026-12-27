@@ -20,6 +20,8 @@ import {font, line, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {useLocaleService} from '../../i18n/useLocaleService';
 import {emojiFrequency} from '../emoji/preferences';
+import {MessageReport} from '../moderation/MessageReport';
+import {MOD} from '../moderation/moderationDesign';
 import {useMakeLanding} from './makeLanding';
 import {PressMenu, PressMenuCaption, PressMenuItem, type PressMenuControl, type PressMenuProps, type PressStripItem} from './PressMenu';
 import {PRESS_MENU} from './pressMenuLayout';
@@ -51,6 +53,8 @@ export function timeLabel(atMs: number): string {
 //   `CONFIRM_ARM_MS` 동안 눌림을 받지 않는다. 지우는 왕복 동안 메뉴는 닫히지 않고 「지우는 중…」을 말한다(성공 뒤에야 부모가 닫는다).
 // - **고르면 닫힌 뒤에 행동한다.** 방금 고른 반응이 그 자리의 칩으로 늘어나는 것이 바로 보인다. 「고치기」와 「＋」는 다른 Modal 을 띄우므로
 //   iOS 가 이 Modal 을 다 내렸다고 알린 뒤에 부른다(#5417 — 겹치면 iOS 가 뒤의 제시를 거절해 영영 안 뜬다).
+// - **신고도 같은 자리에서 끝난다**(ADR-0241 D11): 「신고하기」를 누르면 메뉴가 글 바로 아래의 한 장으로 바뀌고, 보낸 뒤에도 거기서 결과를 말한다.
+//   보내는 동안에는 바깥을 눌러도 닫히지 않는다.
 // - 「＋」는 큰 단의 반응 고르개 시트다(#5504: 이모티콘 · 이모지 · GIF). 닫으면 대화로 돌아온다.
 // =============================================================================
 
@@ -119,6 +123,8 @@ interface MessageActionSheetProps {
   /** 「고치기」. 메뉴가 닫히고 iOS 가 그 Modal 을 **다 내린 뒤에** `onClose` 다음으로 불린다(#5417) - 편집 시트처럼 다른 Modal 을 곧바로 세워도 된다. */
   onEdit: () => void;
   onDelete: () => void;
+  /** 있고 `availability.report`면 「신고하기」가 선다. 신고의 답을 받은 순간 한 번 불린다. 메뉴는 아직 열려 있다. */
+  onReported?: () => void;
   /** 신호 글 전용 길게 누르기 조작 + 웹/맥 원문 안내 1줄 (ADR-0235 D3 · D5, #7468). */
   signalSheetActions?: SignalSheetActions;
 }
@@ -161,7 +167,7 @@ function Picker({onToggleReaction}: Pick<MessageActionSheetProps, 'onToggleReact
   );
 }
 
-type MenuView = 'near' | 'far' | 'confirm';
+type MenuView = 'near' | 'far' | 'confirm' | 'report';
 interface Row {
   key: string;
   icon: ConvIconName;
@@ -179,14 +185,16 @@ const WIDEST = 1.3;
 /** 확인 단계의 어림 높이(기본 글자). 그린 뒤에는 잰 값을 쓴다. */
 const CONFIRM_ESTIMATE = 126;
 const NOTICE_ESTIMATE = 60;
+const REPORT_ESTIMATE = 214;
 const NO_STRIP: readonly PressStripItem[] = [];
 
 function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const locale = useLocaleService();
   const {formatMessage} = locale;
-  const {fontScale} = useWindowDimensions();
+  const {fontScale, width} = useWindowDimensions();
   const {message, chips, availability, signalSheetActions: signal, renotify, onPicker} = sheet;
+  const [sending, setSending] = useState(false);
   const [view, setView] = useState<MenuView>(sheet.startInDeleteConfirm ? 'confirm' : 'near');
 
   const row = (key: string, icon: ConvIconName, title: string, press: Row['press'], more: Partial<Row> = {}): Row => ({key, icon, title, press, ...more});
@@ -214,6 +222,7 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
   if (earlier !== null && signal?.onJumpToEarlierSignal) {
     far.push(row('sheet-signal-jump-earlier', 'chevronUp', formatMessage('timeline.signal.actionOpenEarlierSignal'), then(() => signal.onJumpToEarlierSignal?.(earlier))));
   }
+  if (availability.report && sheet.onReported) far.push(row('sheet-report', 'flag', formatMessage('moderation.report.action'), () => setView('report')));
   if (availability.delete) far.push(row('sheet-delete', 'trash', formatMessage('chat.actionSheet.delete'), () => setView('confirm'), {danger: true}));
 
   // 더 볼 것이 하나뿐이고 지우기가 아니면 한 번 더 누르게 하지 않는다.
@@ -225,8 +234,8 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
 
   const scale = Math.max(1, fontScale);
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
-  const estimate = view === 'confirm'
-    ? CONFIRM_ESTIMATE * scale
+  const estimate = view === 'confirm' || view === 'report'
+    ? (view === 'confirm' ? CONFIRM_ESTIMATE : REPORT_ESTIMATE) * scale
     : rows.length * rowHeight + PRESS_MENU.end + (view === 'near' ? PRESS_MENU.caption : signal ? NOTICE_ESTIMATE * scale : 0);
 
   const now = sheet.nowMs ?? Date.now();
@@ -239,7 +248,7 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
     (attachmentPreviewLine((key, values) => formatMessage(key, values as never), message.attachments) ?? '') ||
     formatMessage('chat.actionSheet.empty');
 
-  const strip = view === 'confirm' || !availability.react ? NO_STRIP : [
+  const strip = view === 'confirm' || view === 'report' || !availability.react ? NO_STRIP : [
     ...QUICK_REACTIONS.map((emoji): PressStripItem => {
       const mine = chips.some(chip => chip.emoji === emoji && chip.mine);
       return {
@@ -264,11 +273,13 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
       dragRef={sheet.dragRef}
       onLifted={sheet.onLifted}
       view={view}
-      width={PRESS_MENU.width * Math.min(scale, WIDEST)}
+      form={view === 'report'}
+      locked={sending}
+      width={view === 'report' ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
       estimate={estimate}
       strip={strip}
       onClose={sheet.onClose}
-      accessibilityLabel={formatMessage('chat.actionSheet.title')}
+      accessibilityLabel={formatMessage(view === 'report' ? 'moderation.report.action' : 'chat.actionSheet.title')}
       dismissLabel={formatMessage('chat.actionSheet.dismiss')}
       testID="message-action-sheet">
       {view === 'confirm' ? (
@@ -288,6 +299,8 @@ function Menu(sheet: MessageActionSheetProps & {onPicker: () => void}): React.JS
           cancelTestID="delete-cancel"
           confirmTestID="delete-confirm-button"
         />
+      ) : view === 'report' && sheet.onReported ? (
+        <MessageReport message={message} onSending={setSending} onReported={sheet.onReported} />
       ) : (
         <>
           {view === 'near' ? (

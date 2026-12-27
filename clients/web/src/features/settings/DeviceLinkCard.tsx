@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@momo/core/lib/api";
 import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import type { MessageService } from "@momo/core/i18n/types";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { encodeQr, qrModulePath } from "@momo/core/lib/qr";
 import {
   confirmDeviceLinkSas,
   DEVICE_LINK_POLL_INTERVAL_MS,
@@ -13,6 +12,7 @@ import {
   type DeviceLinkIssue,
 } from "@momo/core/features/auth/deviceLink";
 import { Button } from "@/design/ui/button";
+import { QrCode } from "@/design/ui/qr-code";
 import { InlineBanner } from "@/features/common/States";
 import { CopyButton } from "./SettingsFields";
 import { currentAccountKey } from "@/app/queryClient";
@@ -86,27 +86,6 @@ function persistLiveWithoutVoucher(
       ...(extra?.confirmed || live.confirmed ? { confirmed: true } : {}),
     },
     slot
-  );
-}
-
-// icon-system-exception(ADR-0172): this SVG is a data matrix of the deep link,
-// not a function glyph. Lucide `QrCode` is a 16px icon and cannot encode a payload.
-function DeviceLinkQr({ payload }: { payload: string }) {
-  const formatMessage = useFormatMessage();
-  const encoded = useMemo(() => encodeQr(payload), [payload]);
-  const path = useMemo(() => qrModulePath(encoded.modules), [encoded]);
-  return (
-    <svg
-      role="img"
-      aria-label={formatMessage("settings.deviceLink.qrAria")}
-      viewBox={`0 0 ${path.viewBox} ${path.viewBox}`}
-      className="qr-well shrink-0"
-      data-qr-modules={String(path.viewBox)}
-      data-testid="device-link-qr"
-      shapeRendering="crispEdges"
-    >
-      <path d={path.d} fill="currentColor" />
-    </svg>
   );
 }
 
@@ -435,7 +414,7 @@ export function DeviceLinkCard({
 
       {showQr && issued && (
         <div className="flex min-w-0 flex-col items-start gap-3">
-          <DeviceLinkQr payload={issued.deepLink} />
+          <QrCode payload={issued.deepLink} label={formatMessage("settings.deviceLink.qrAria")} testId="device-link-qr" />
           <p
             className="font-mono text-body text-ink"
             data-numeric

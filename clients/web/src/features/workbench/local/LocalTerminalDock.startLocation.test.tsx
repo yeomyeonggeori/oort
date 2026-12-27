@@ -6,6 +6,8 @@ import { mountSidebarBodySlotForTest } from "@/features/sidebar/sidebarBodySlot"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import type { PtySpawnRequest } from "@/lib/tauri";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { writeAiDefaults } from "@/features/settings/aiDefaultsStore";
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { createLocalSessions, type LocalSessions, type MirrorTerminal } from "./localSessions";
@@ -20,7 +22,7 @@ import {
 
 // #2775: 새 세션 메뉴의 시작 위치(최근 프로젝트 · 폴더 고르기 · 홈에서 시작)와
 // worktree 격리(기본 끔, git 저장소에서만). 셸에 무엇을 요청했는지(`pty.spawn`의
-// cwd)와 worktree 생성 호출을 잰다.
+// cwd)와 worktree 생성 호출을 잰다. 글은 한국어 사전으로 읽는다(#8091에서 사전으로 옮겼다).
 
 vi.mock("./LocalTerminalPane", () => ({
   HARNESS_LABEL: { claude: "Claude Code", codex: "Codex CLI", grok: "Grok Build" },
@@ -120,9 +122,13 @@ async function mount(sessions: LocalSessions, startSource: StartSource) {
   host = document.createElement("main");
   document.body.append(host);
   root = createRoot(host);
+  const locale = await koreanLocale();
   await act(async () => {
     root?.render(
-      createElement(LocalTerminalDock, { sessions, platform: "mac", presentation: "tab", startSource })
+      createElement(LocaleProvider, {
+        locale,
+        children: createElement(LocalTerminalDock, { sessions, platform: "mac", presentation: "tab", startSource }),
+      })
     );
   });
 }
@@ -195,18 +201,16 @@ afterEach(() => {
 });
 
 describe("새 세션의 시작 위치 (#2775)", () => {
-  it("메뉴에 홈에서 시작 · 최근 프로젝트 · 폴더 고르기를 보인다", async () => {
+  it("메뉴에 홈에서 시작 · 최근 폴더 · 폴더 고르기를 보인다. 같은 이름의 폴더는 부모 이름으로 가른다", async () => {
     const { sessions } = fakeSessions();
-    const storage = memoryStorage({ choice: { kind: "home" }, recent: [REPO, HOME_PLAIN] });
+    const twin: StartFolder = { path: "/Users/t/old/oort", name: "oort", repo: "none" };
+    const storage = memoryStorage({ choice: { kind: "home" }, recent: [REPO, HOME_PLAIN, twin] });
     await mount(sessions, { pick: async () => null, inspect: never, storage });
     await openMenu();
     expect(q("local-terminal-start-home")?.textContent).toContain("홈에서 시작");
     expect(q("local-terminal-start-pick")?.textContent).toContain("폴더 고르기…");
-    expect(document.body.textContent).toContain("최근 프로젝트");
-    expect(all("local-terminal-start-recent").map((e) => e.textContent)).toEqual([
-      expect.stringContaining("oort"),
-      expect.stringContaining("notes"),
-    ]);
+    expect(q("local-terminal-start-label")?.textContent).toBe("시작 위치");
+    expect(all("local-terminal-start-recent").map((e) => e.textContent)).toEqual(["oortprojects", "notes", "oortold"]);
     // 처음 쓰는 기기는 홈이 기본이다.
     expect(q("local-terminal-start-home")?.getAttribute("aria-checked")).toBe("true");
   });
@@ -241,7 +245,7 @@ describe("새 세션의 시작 위치 (#2775)", () => {
     await act(async () => all("local-terminal-start-recent")[1]!.click());
     // 메뉴는 열린 채로 고른 위치가 바뀐다(다음에 하네스를 고른다).
     expect(q("local-terminal-new-claude")).not.toBeNull();
-    expect(q("local-terminal-start-label")?.textContent).toContain("oort");
+    expect(all("local-terminal-start-recent").map((e) => e.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     expect(storage.value().choice).toEqual({ kind: "folder", folder: REPO });
     const request = await launch(spawns, "local-terminal-new-claude");
     expect(request.cwd).toBe(REPO.path);

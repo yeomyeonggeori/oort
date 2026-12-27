@@ -227,7 +227,7 @@ describe("③ 기기 오프라인은 즉시, 그리고 막는다", () => {
     expect(card()!.dataset.cause).toBe("deviceOffline");
     expect(action()).toBeNull();
     expect(card()!.querySelector('[data-connection-mark="still"]')).not.toBeNull();
-    expect(card()!.querySelector('[data-oort-loader]')!.getAttribute("data-motion")).toBe("still");
+    expect(card()!.querySelector('[data-cometto-mini]')!.getAttribute("data-motion")).toBe("still");
   });
 
   it("돌아오면 게이트가 열리고, 소켓이 붙으면 복구 표시가 2초 선다", () => {

@@ -24,7 +24,7 @@
   "inbox.section.seeAll": "Tout voir",
   "inbox.section.today": "Aujourd'hui",
   "inbox.section.earlier": "Hier et avant",
-  "inbox.section.activeTodo": "À faire maintenant",
+  "inbox.section.activeTodo": "À faire",
   "inbox.section.doneTodo": "Terminé",
   "inbox.section.headerWithCount": "{title}, {count, number}",
   "inbox.section.quietMessages": "Les messages directs, mentions et réponses s'afficheront ici.",

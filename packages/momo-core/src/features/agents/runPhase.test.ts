@@ -14,6 +14,7 @@ import {
 import {
   endReasonText,
   isOpenRunPhase,
+  queuedAhead,
   runPhaseDetail,
   runPhaseLabel as rawRunPhaseLabel,
   serverFactsOf,
@@ -95,7 +96,7 @@ describe("서버 phase가 클라이언트 시계를 이긴다 (ADR-0200 D1)", ()
     expect(resolved[0].state).toBe("queued");
 
     const badge = agentTurnBadgeCopy(resolved, names);
-    expect(badge?.text).toBe("대기 2번째");
+    expect(badge?.text).toBe("앞에 1건");
     expect(badge?.text).not.toContain("작업 중");
     expect(badge?.text).not.toContain("신호 소실");
   });
@@ -113,7 +114,7 @@ describe("서버 phase가 클라이언트 시계를 이긴다 (ADR-0200 D1)", ()
     const facts = serverFactsOf(progress({ queuePosition: 1 }));
     expect(workLogLiveness(log, NOW)).toBe("quiet");
     expect(workLogLiveness(log, NOW, IDLE_CUTOFF_MS, facts)).toBe("live");
-    expect(workLogStateLabel(log, "live", facts)).toBe("대기 1번째");
+    expect(workLogStateLabel(log, "live", facts)).toBe("대기 중");
   });
 
   it("서버 판정이 있는 run은 프레임이 말하는 상태와 달라도 서버가 이긴다", () => {
@@ -141,11 +142,13 @@ describe("서버 phase가 클라이언트 시계를 이긴다 (ADR-0200 D1)", ()
   });
 });
 
-describe("상태 어휘: 대기 n번째 / 가져감 / 진행 / 승인 필요 / 끝(사유)", () => {
+describe("상태 어휘: 앞에 n건 / 가져감 / 진행 / 승인 필요 / 끝(사유)", () => {
   it("phase마다 한 낱말", () => {
     const label = (extra: Partial<AgentRunProgress>) =>
       runPhaseLabel(serverFactsOf(progress(extra)));
-    expect(label({ phase: "queued", queuePosition: 2 })).toBe("대기 2번째");
+    expect(label({ phase: "queued", queuePosition: 2 })).toBe("앞에 1건");
+    // 다음 차례는 「앞에 0건」이 아니고, 서버가 세지 않았으면 수를 지어내지 않는다.
+    expect(label({ phase: "queued", queuePosition: 1, aheadTotal: 0 })).toBe("대기 중");
     expect(label({ phase: "queued" })).toBe("대기 중");
     expect(label({ phase: "claimed", leaseState: "live" })).toBe("가져감");
     expect(label({ phase: "running", leaseState: "live" })).toBe("작업 중");
@@ -155,6 +158,13 @@ describe("상태 어휘: 대기 n번째 / 가져감 / 진행 / 승인 필요 / �
     expect(label({ phase: "failed" })).toBe("실패");
     expect(label({ phase: "cancelled" })).toBe("취소됨");
     expect(label({ phase: "timed_out", endReason: "approval_expired" })).toBe("만료");
+  });
+
+  it("앞에 남은 수는 서버가 센 값이고, 순번만 주는 서버에서는 순번에서 하나를 뺀다. 둘 다 없으면 모른다", () => {
+    expect(queuedAhead({ aheadTotal: 2, queuePosition: 3 })).toBe(2);
+    expect(queuedAhead({ queuePosition: 3 })).toBe(2);
+    expect(queuedAhead({ queuePosition: 1 })).toBe(0);
+    expect(queuedAhead({})).toBeUndefined();
   });
 
   it("「신호 소실」은 서버가 lease_abandoned로 끝냈다고 알릴 때만 나온다", () => {
@@ -179,9 +189,10 @@ describe("상태 어휘: 대기 n번째 / 가져감 / 진행 / 승인 필요 / �
 
   it("근거 줄은 서버가 준 사실만 말한다", () => {
     const queued = serverFactsOf(progress({ queuePosition: 3, aheadTotal: 2 }));
-    expect(runPhaseDetail(queued, NOW, ko)).toBe("11분째 기다려요 · 에이전트 앞에 2건");
-    // 패널이 앞의 일을 따로 자세히 보일 때는 같은 건수를 두 번 말하지 않는다.
-    expect(runPhaseDetail(queued, NOW, ko, { omitAhead: true })).toBe("11분째 기다려요");
+    // 라벨이 「앞에 2건」이라고 말한다. 근거 줄은 되풀이하지 않는다.
+    expect(runPhaseDetail(queued, NOW, ko)).toBe("11분째 기다려요");
+    // 낱말이 다른 말(「아직 받지 않았어요」)인 자리에서만 이어 말한다.
+    expect(runPhaseDetail(queued, NOW, ko, { sayAhead: true })).toBe("11분째 기다려요 · 앞에 2건");
     const fresh = serverFactsOf(progress({ createdAtMs: NOW - 10_000, queuePosition: 1 }));
     // 1분 전에도 말한다(#3824): 「0분」을 지어내지 않고 초로 센다.
     expect(runPhaseDetail(fresh, NOW, ko)).toBe("10초째 기다려요");
@@ -223,7 +234,7 @@ describe("표면 낱말", () => {
     };
     const word = (extra: Partial<AgentRunProgress>) =>
       agentTurnBadgeCopy([sig(extra)], names)?.text;
-    expect(word({ phase: "queued", queuePosition: 2 })).toBe("대기 2번째");
+    expect(word({ phase: "queued", queuePosition: 2 })).toBe("앞에 1건");
     expect(word({ phase: "claimed", leaseState: "live" })).toBe("가져감");
     expect(word({ phase: "running", status: "running", leaseState: "live" })).toBe("작업 중");
     expect(word({ phase: "awaiting_approval", status: "awaiting_approval" })).toBe("승인 필요");

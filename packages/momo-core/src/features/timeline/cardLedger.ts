@@ -5,7 +5,8 @@ import type { CommandSuggestCard } from "./commandSuggest";
 export type TimelineCardKind =
   | AgentCardModel["kind"]
   | CommandSuggestCard["commandId"]
-  | "request_bundle"; // RequestBundleModel is a projection of an approval and has no discriminator.
+  | "request_bundle" // RequestBundleModel is a projection of an approval and has no discriminator.
+  | "app_icon"; // Four pictures on a plain message (features/appIcon/model), not an agent card model.
 
 type CardButton = {
   registry: "serverAction" | "suggestionCommand";
@@ -189,6 +190,22 @@ export const TIMELINE_CARD_LEDGER = {
       web: "RequestBundleCard",
       phone: "RequestBundleCard",
     },
+    app_icon: {
+      writer: "server",
+      messageTypes: ["text"],
+      props: [
+        "kind", // app_icon
+        "appIcon.v", // 1
+        "appIcon.forMemberId", // member id of the person who asked
+      ],
+      agentFields: [],
+      buttons: [],
+      otherControls: ["pick a picture", "wear it on this Mac", "ask again", "undo"],
+      // Fallback: Outside the Mac app, for anyone but the person who asked, or without exactly four pictures: the message and its pictures.
+      web: "AppIconMakeCard",
+      phone: "AttachmentList",
+      serverOnlyPropsKinds: ["app_icon"],
+    },
     "ai.connect": {
       writer: "agent_suggestion",
       props: [
@@ -248,7 +265,5 @@ export const TIMELINE_CARD_LEDGER = {
     "huddle",
     "event_subscription_channel_notice",
     "webhook_settings_changed",
-    // 앱 아이콘 후보(ADR-0240). 스위치가 꺼져 있고 앱의 카드는 아직 없다: 카드를 그리는 PR이 위 목록으로 옮긴다.
-    "app_icon",
   ],
 } as const;

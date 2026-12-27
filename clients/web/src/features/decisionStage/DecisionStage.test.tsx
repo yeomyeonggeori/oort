@@ -304,7 +304,7 @@ describe("decision stage", () => {
     const controller = open({ cards: [], loading: true, onRetry: retry });
     expect(screen.getAllByTestId("skeleton-row")).toHaveLength(4);
     act(() => controller.update({ loading: false }));
-    expect(screen.getByText("지금 살펴볼 결정이 없어요.")).toBeTruthy();
+    expect(screen.getByText("지금 살펴볼 결정이 없어요")).toBeTruthy();
     act(() => controller.update({ error: "목록을 읽지 못했어요. 다시 불러 주세요." }));
     fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" }));
     expect(retry).toHaveBeenCalledOnce();

@@ -6,8 +6,16 @@
   "memory.topics.failed": "トピックを読み込めませんでした。",
   "memory.topics.heading": "チャンネル別のトピック",
   "memory.topics.itemCount": "確認済みの記憶 {count, number, ::group-off}件以上",
-  "memory.topics.noSummaryHeadline": "要約AIを設定するまでトピックは作成されません。",
+  "memory.topics.noSummaryHeadline": "要約AIを設定するまでトピックは作成されません",
   "memory.topics.offHeadline": "チーム記憶はオフになっています。",
   "memory.topics.pausedHeadline": "チーム記憶は一時停止しています。",
-  "memory.byChannel.moreAria": "{name} の記憶をもっと見る"
+  "memory.byChannel.moreAria": "{name} の記憶をもっと見る",
+  "memory.phonePause.detailOff": "オンにすると、新しい記憶を集めず、エージェントの回答にも使いません。すでにある記憶は消さずにそのまま残します。",
+  "memory.phonePause.detailOn": "今は止まっています。オフにすると、また要約して回答に使います。",
+  "memory.phonePause.workspaceOff": "今はチームの設定で記憶がオフになっています。",
+  "memory.phonePause.loadFailed": "記憶の設定を読み込めませんでした。",
+  "memory.phonePause.saveFailed": "変更できませんでした。接続を確認して、もう一度押してください。",
+  "memory.phonePause.admin": "チームとチャンネルの記憶",
+  "memory.phonePause.adminDetail": "チーム全体のスイッチとチャンネルごとの除外は、デスクトップで変更できます。",
+  "memory.phonePause.checking": "記憶の設定を確認しています。"
 }

@@ -566,16 +566,28 @@ describe('R2 M-5 camera mock consumers', () => {
     expect(screen.queryByTestId('qr-scanner-sheet')).toBeNull();
   });
 
-  it('speaks the malformed sentence for a non-link QR and 「QR 다시 찍기」 reopens the sheet', async () => {
+  it('says a non-link QR is neither an invite nor a device link, and 「QR 다시 찍기」 reopens the sheet', async () => {
     render(<ConnectScreen />);
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-camera-view')).toBeTruthy());
     act(() => {
       cameraMock.__scan('https://example.com/not-a-link');
     });
-    await waitFor(() => expect(screen.getByText(DEVICE_LINK_MALFORMED_COPY)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText('이 QR은 oort 초대나 기기 연결 QR이 아니에요.')).toBeTruthy(),
+    );
     fireEvent.press(screen.getByText('QR 다시 찍기'));
     await waitFor(() => expect(screen.getByTestId('qr-scanner-sheet')).toBeTruthy());
+  });
+
+  it('keeps the malformed sentence for a broken device-link QR', async () => {
+    render(<ConnectScreen />);
+    fireEvent.press(screen.getByTestId('qr-connect-button'));
+    await waitFor(() => expect(screen.getByTestId('qr-camera-view')).toBeTruthy());
+    act(() => {
+      cameraMock.__scan(`oort://link?server=${ENCODED_SERVER}&token=short`);
+    });
+    await waitFor(() => expect(screen.getByText(DEVICE_LINK_MALFORMED_COPY)).toBeTruthy());
   });
 });
 

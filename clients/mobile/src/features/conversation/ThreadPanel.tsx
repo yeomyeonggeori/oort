@@ -8,10 +8,10 @@ import {readSignalSeq} from '@momo/core/features/timeline/threadSummary';
 import {THREAD_COMPOSER_PLACEHOLDER_KEY} from '@momo/core/features/chat/composerCopy';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef} from 'react';
-import {AccessibilityInfo, StyleSheet, type TextInput, View, type LayoutChangeEvent} from 'react-native';
+import {AccessibilityInfo, Animated, StyleSheet, type TextInput, View, type LayoutChangeEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ErrorState, NoticeBlock, Screen} from '../../design/atoms';
-import type {Palette} from '../../design/tokens';
+import {TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {usePalette, useStyles} from '../../design/theme';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {Composer, type ComposerSendOptions} from './Composer';
@@ -501,6 +501,17 @@ export function ThreadPanel({
     setHeaderHeight(event.nativeEvent.layout.height - insets.top);
   }, [insets.top]);
 
+  // 「안 읽은 동안」은 스레드를 연 뒤에 온다. 원글 위 바깥에 서고 그 높이만큼 목록이 위로 더 당겨지므로(`Timeline.above`), 언제 와도 읽던 글은 움직이지
+  // 않는다. 쉬는 자리에서는 떠 있는 머리와 시계 뒤로 비치지 않게 숨고, 당긴 만큼 짙어진다(#8126).
+  const [cardHigh, setCardHigh] = useState(0);
+  const onCardLayout = useCallback((event: LayoutChangeEvent) => setCardHigh(event.nativeEvent.layout.height), []);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const above = useMemo(() => ({high: cardHigh, scrollY}), [cardHigh, scrollY]);
+  const cardStyle = useMemo(() => [
+    styles.aboveRoot,
+    {opacity: scrollY.interpolate({inputRange: [-TOUCH_TARGET, 0], outputRange: [1, 0], extrapolate: 'clamp'})},
+  ], [scrollY, styles.aboveRoot]);
+
   const showFollow = followable && workspaceId !== undefined && channelId !== undefined && ready && !followView.unavailable;
 
   const topNotice = useMemo(() => (
@@ -521,18 +532,20 @@ export function ThreadPanel({
       workspaceId !== undefined &&
       channelId !== undefined &&
       status === 'ready' ? (
-        <MissedDigestCard
-          workspaceId={workspaceId}
-          channelId={channelId}
-          threadRootId={root.id}
-          sinceSeq={memory.sinceSeq}
-          unreadCount={unreadReplies}
-          headSeq={memory.headSeq}
-          onOpenEvidence={openEvidence}
-        />
+        <Animated.View onLayout={onCardLayout} style={cardStyle} testID="thread-missed-digest">
+          <MissedDigestCard
+            workspaceId={workspaceId}
+            channelId={channelId}
+            threadRootId={root.id}
+            sinceSeq={memory.sinceSeq}
+            unreadCount={unreadReplies}
+            headSeq={memory.headSeq}
+            onOpenEvidence={openEvidence}
+          />
+        </Animated.View>
       ) : null}
     </>
-  ), [rootNotice, notice, memory, workspaceId, channelId, status, root.id, unreadReplies, openEvidence, showFollow, followView.failed, followCopy.failed, follow]);
+  ), [rootNotice, notice, memory, workspaceId, channelId, status, root.id, unreadReplies, openEvidence, showFollow, followView.failed, followCopy.failed, follow, onCardLayout, cardStyle]);
 
   if (status === 'error' || status === 403 || status === 404) {
     return (
@@ -624,6 +637,7 @@ export function ThreadPanel({
                 dmGroup={dmGroup}
                 headerContent={topNotice}
                 contentTopInset={headerInset}
+                above={above}
                 bottomInset={insets.bottom}
                 messages={messages}
                 directory={directory}
@@ -739,6 +753,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
       : {experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${conversationFloor(color)} 25%)`}),
   },
   headerOverlay: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1},
+  aboveRoot: {position: 'absolute', top: 0, left: 0, right: 0},
   overlay: {
     position: 'absolute',
     top: 0,

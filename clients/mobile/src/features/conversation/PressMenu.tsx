@@ -29,6 +29,7 @@ import {
 import {usePalette, useStyles} from '../../design/theme';
 import {DISABLED_OPACITY, ds2Radius, font, homeLook, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {haptics} from '../../lib/haptics';
+import {useKeyboardHeight} from '../../lib/useKeyboardHeight';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {keyboardPaneLift} from './ConversationLayout';
 import {FrozenBubbleFlow} from './bubbleFlow';
@@ -93,6 +94,8 @@ export interface PressMenuProps {
   exact?: boolean;
   /** 메뉴의 바탕을 한 단 올린다(새 홈). 밤에 누른 줄보다 밝아 메뉴가 줄과 갈린다. 낮에는 같은 색이다. */
   raised?: boolean;
+  /** 지금 장은 고르고 적는 한 장이다(신고, ADR-0241 D11). 늘 글 바로 아래에 서고, 자판이 오르면 글과 함께 그 위로 올라간다. */
+  form?: boolean;
   /** 요청이 이미 나가 되돌릴 수 없는 동안 — 바탕 · escape 로 닫히지 않는다. */
   locked?: boolean;
   /** 주인이 닫으려 한다. 닫는 움직임이 끝나면 `onClose` 를 부른다. */
@@ -111,7 +114,7 @@ export function PressMenu({testID, ...stage}: PressMenuProps): React.JSX.Element
 }
 
 function Stage({
-  anchor, end, start, held, strip, view, width: menuWidth = PRESS_MENU.width, estimate, children, accessibilityLabel, dismissLabel, dragRef, onLifted, exact = false, raised = false, locked = false, closing = false, backdropTestID = 'sheet-backdrop', onClose, lower,
+  anchor, end, start, held, strip, view, width: menuWidth = PRESS_MENU.width, estimate, children, accessibilityLabel, dismissLabel, dragRef, onLifted, exact = false, raised = false, form = false, locked = false, closing = false, backdropTestID = 'sheet-backdrop', onClose, lower,
 }: Omit<PressMenuProps, 'testID'> & {lower: (run: () => void) => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
@@ -128,9 +131,11 @@ function Stage({
   const [natural, setNatural] = useState<Readonly<Record<string, number>>>({});
   const side = useRef<'below' | 'above' | undefined>(undefined);
   const menuHeight = natural[view] ?? estimate;
+  // 메뉴가 서며 내리는 자판(쓰던 글)은 세지 않는다. 한 장의 칸이 올린 것만이다.
+  const keyboard = useKeyboardHeight();
   const place = placePressMenu({
-    anchor: {y: row.y - lift, height: row.height}, screenHeight: height, top: insets.top, bottom: insets.bottom,
-    menuHeight, hasStrip: cells > 0, keep: side.current,
+    anchor: {y: row.y - lift, height: row.height}, screenHeight: height, top: insets.top, bottom: form && keyboard > 0 ? keyboard + PRESS_MENU.gap : insets.bottom,
+    menuHeight, hasStrip: cells > 0, keep: form ? 'below' : side.current,
   });
   side.current ??= place.side;
   const boxHeight = Math.min(menuHeight, place.menuMax);
@@ -327,6 +332,7 @@ function Stage({
               <View style={styles.clip}>
                 <ScrollView
                   ref={scrollRef}
+                  keyboardShouldPersistTaps="handled"
                   bounces={false}
                   scrollEnabled={menuHeight > boxHeight}
                   showsVerticalScrollIndicator={menuHeight > boxHeight}

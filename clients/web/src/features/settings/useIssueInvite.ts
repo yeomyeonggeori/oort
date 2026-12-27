@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  createInvite,
-  type CreatedInvite,
-  type InviteInput,
-} from "@momo/core/features/settings/api";
+import type { InviteInput } from "@momo/core/features/settings/api";
+import { issueInvite, type IssuedInvite } from "@momo/core/features/settings/inviteShare";
+import { useSession } from "@/app/session";
 import { markStartCard } from "@/features/welcome/startCardsStore";
+import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // =============================================================================
 // Shared invite issue mutation (#2333).
 //
-// Settings `InviteSection` and onboarding S2 both POST the same
-// `/v1/workspaces/{ws}/invites` route. The raw code arrives once; this hook
-// holds it in component state so callers can render it and never log it.
+// Settings `InviteSection`, the member tab's 멤버 추가 and onboarding S2 all POST
+// the same `/v1/workspaces/{ws}/invites` route. The raw code arrives once; this
+// hook holds it in component state so callers can render it and never log it.
+// Nothing else keeps it: the mutation leaves the query cache with its caller
+// (`gcTime: 0`), so a closed window leaves no code behind (ADR-0243 D10).
 // =============================================================================
 
 export function useIssueInvite(workspaceId: string) {
   const client = useQueryClient();
-  const [issued, setIssued] = useState<CreatedInvite | null>(null);
+  const { context } = useLocaleService();
+  const [issued, setIssued] = useState<IssuedInvite | null>(null);
   const issuedRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -28,7 +31,10 @@ export function useIssueInvite(workspaceId: string) {
   }, [issued]);
 
   const create = useMutation({
-    mutationFn: (input: InviteInput) => createInvite(workspaceId, input),
+    // 카드의 말은 지금 화면의 언어와 시간대다: 이 창이 그 카드를 미리 보여 준다(ADR-0243 D2).
+    mutationFn: (input: InviteInput) =>
+      issueInvite(workspaceId, input, { locale: context.messageLocale, timeZone: context.timeZone }),
+    gcTime: 0,
     onSuccess: (result) => {
       setIssued(result);
       // 첫 대화의 「팀원 초대」 시작 카드는 링크를 만들면 끝남으로 접힌다(#6840, ADR-0193 D26). 카드가
@@ -43,4 +49,12 @@ export function useIssueInvite(workspaceId: string) {
   const clearIssued = () => setIssued(null);
 
   return { issued, issuedRef, create, clearIssued };
+}
+
+/** 초대를 만드는 사람: 「관리자」를 고를 수 있는지와 카드에 실릴 이름. 이름은 로그인 때 받은 것보다 명부의 것이 새것이다. */
+export function useInviteMaker(workspaceId: string) {
+  const { session } = useSession();
+  const { directory } = useDirectory(workspaceId);
+  const self = memberFor(directory, session.member.id);
+  return { role: self?.role, name: self?.displayName ?? session.member.displayName };
 }

@@ -220,7 +220,7 @@
   "timeline.requestCard.stopAsk": "停止，需要確認",
   "timeline.requestCard.stopBusy": "正在停止",
   "timeline.requestCard.stopKeep": "保持不變",
-  "timeline.requestCard.stopConfirm": "停止後，這項工作到此結束。之後可以再次交辦。",
+  "timeline.requestCard.stopConfirm": "要停止這項工作嗎？工作到此結束，之後可以再次交辦。",
   "timeline.requestCard.stopReceipt": "已停止 {name} 的工作。",
   "timeline.requestCard.stopReceiptLinked": "已停止 {name} 的工作。{count, number} 個關聯的工作階段會繼續執行。",
   "timeline.requestCard.stopOver": "這項工作已經結束。",

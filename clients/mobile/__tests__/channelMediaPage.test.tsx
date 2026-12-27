@@ -451,7 +451,7 @@ describe('「사진 · 동영상」 페이지 — 머리 · 격자 · 차례 · 
       expect(screen.getByTestId('channel-media-count')).toHaveTextContent('5,000개 이상'),
     );
     expect(screen.getByTestId('channel-media-title')).toHaveTextContent('사진 · 동영상');
-    // 뒤로 원 누르는 자리는 44 이상(페이지의 원 36 + 양쪽 hitSlop).
+    // 뒤로 원은 대화 머리의 원과 같은 크기이고(대화에서 연 페이지, #8126), 누르는 자리는 44 이상이다.
     const back = screen.getByTestId('channel-media-back');
     expect(StyleSheet.flatten(back.props.style)).toMatchObject({width: HEADER_PARTS.circle, height: HEADER_PARTS.circle});
     expect(HEADER_PARTS.circle + 2 * slopTo(HEADER_PARTS.circle)).toBeGreaterThanOrEqual(TOUCH_TARGET);

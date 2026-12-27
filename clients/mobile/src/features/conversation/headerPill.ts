@@ -1,6 +1,6 @@
 import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../../design/atoms';
 import {estimateTextWidth, textEm} from '../../design/textEstimate';
-import {font} from '../../design/tokens';
+import {font, space} from '../../design/tokens';
 import {CONV} from './convDesign';
 
 // =============================================================================
@@ -10,18 +10,76 @@ import {CONV} from './convDesign';
 // 서고, 줄이 모자라면 **이름이 이긴다**: 이름은 말줄임으로라도 읽혀야 하는 것이고 보조 글은 없어도 정보 페이지가 다 말한다. 그래서 보조 글은
 // 줄어들지 않고 **통째로 숨는다**(잘린 보조 글은 거짓말이다 — 「응…」).
 //
+// 그래도 이름 다섯 글자의 자리가 없으면(폭 320 · 큰 글자) 차례로 비킨다(`pillFit`, #8126): 칸 사이와 알약 안쪽 여백이 좁아지고 → 얼굴 · `#` 이 비키고 →
+// 이름 글자가 덜 커진다(기본 크기 아래로는 줄이지 않는다). 단추는 어느 때도 비키지 않는다.
+//
 // Jest 에는 레이아웃 엔진이 없어 「이름이 몇 글자 남는가」를 잴 수 없다. 규칙을 **순수 함수**로 빼서(글자 폭은 `design/textEstimate.ts` 의 넉넉한
 // 어림) 값으로 시험한다. 실제 폭이 어림보다 좁으면 이름이 `flexShrink` 로 줄어 말줄임이 되고(보조 글은 `flexShrink: 0`), 그것이 마지막 안전망이다.
 // =============================================================================
 
-/** 이름이 먼저 보장받는 폭 — 한글 몇 글자(제목 글꼴 기준). 이름이 이보다 짧으면 이름 전체가 바닥이다. */
-const PILL_NAME_FLOOR_CHARS = 5;
+/**
+ * 이름이 먼저 보장받는 폭(em) — 한글 다섯 글자. 긴 이름은 띄어쓰기 하나와 말줄임까지 들어야 다섯 글자가 읽히므로 5 가 아니다(17pt 에서 89.3pt 를
+ * 시뮬레이터에서 쟀다, #8126). 이름이 이보다 짧으면 이름 전체가 바닥이다.
+ */
+const PILL_NAME_FLOOR_EM = 5.4;
+
+/** 이름 알약이 서는 모양. 자리가 모자랄수록 아래 칸으로 내려간다. */
+export interface PillFit {
+  /** 알약과 양쪽 칸 사이. */
+  gap: number;
+  /** 알약 안쪽 좌우 여백. */
+  padX: number;
+  /** 이름 앞에 서는 것(얼굴 · `#`)의 폭. 0 이면 비켰다. */
+  leading: number;
+  /** 이름 글자가 자랄 수 있는 배율의 끝. */
+  nameScale: number;
+}
+
+function pillFits(leading: number): readonly Omit<PillFit, 'nameScale'>[] {
+  return [
+    {gap: CONV.headGap, padX: CONV.headPillPadX, leading},
+    {gap: space.xs, padX: space.sm, leading},
+    {gap: space.xs, padX: space.sm, leading: 0},
+  ];
+}
+
+/** 알약에서 이름과 보조 글이 아닌 가로 — 안쪽 여백과 앞에 서는 것. */
+function pillChrome({padX, leading}: Pick<PillFit, 'padX' | 'leading'>): number {
+  return 2 * padX + (leading > 0 ? leading + CONV.headPillGap : 0);
+}
+
+/**
+ * 이름 다섯 글자(짧으면 이름 전체)가 읽히는 첫 모양. 뒤로 칸이 뒤로 단추만큼만 남은 가장 넓은 자리로 잰다. 끝까지 모자라면 이름 글자가 그 자리에
+ * 다섯 글자가 드는 데까지만 커진다.
+ */
+export function pillFit({
+  name,
+  leading,
+  windowWidth,
+  fontScale,
+  endWidth,
+}: {
+  name: string;
+  leading: number;
+  windowWidth: number;
+  fontScale: number;
+  endWidth: number;
+}): PillFit {
+  const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
+  const floor = Math.min(textEm(name), PILL_NAME_FLOOR_EM) * CONV.titleSize;
+  const room = (fit: Omit<PillFit, 'nameScale'>) => pillContainerWidth(windowWidth, CONV.circle, endWidth, fit.gap) - pillChrome(fit);
+  const fits = pillFits(leading);
+  const enough = fits.find(each => room(each) >= floor * scale);
+  if (enough !== undefined) return {...enough, nameScale: BAR_CONTROL_MAX_SCALE};
+  const last = fits[fits.length - 1];
+  return {...last, nameScale: Math.max(room(last) / floor, 1)};
+}
 
 /** DM 상태 낱말로 눈에 보일 수 있는 최대 폭(em). 넘으면(「깨웠지만 아직 안 가져감」) 눈에서는 빠지고 낭독·정보 페이지가 전문을 말한다. */
 const PILL_STATUS_WORD_MAX_EM = 8;
 
 /**
- * 머리 오른쪽의 단추 묶음 가로 (#6423, 시안 19 U9). 칸이 하나면 원(`circle` 36), 둘 이상이면 칸 44 를 이은 알약이다(칸 사이 간격 없음 —
+ * 머리 오른쪽의 단추 묶음 가로 (#6423, 시안 19 U9). 칸이 하나면 원(`circle`), 둘 이상이면 칸 44 를 이은 알약이다(칸 사이 간격 없음 —
  * 정할 것 22 「가름선 없음」: 아이콘 사이 빈자리가 칸을 나눈다). 칸이 없으면 0.
  */
 export function actionGroupWidth(cells: number): number {
@@ -37,7 +95,7 @@ function chipTextScale(fontScale: number): number {
 
 /**
  * 허들 칩의 가로(pt) — **정해서 칩에 박는다**(내용으로 늘어나게 두지 않는다). 이 값이 오른쪽 칸의 폭 → 이름 알약의 자리 규칙(`headerLayout`)과
- * 나오는 움직임의 시작 기하(묶음 안 칸 44 에서 이 폭까지 늘어난다)를 한꺼번에 먹이므로 한 곳에서만 센다. 안쪽: 좌우 여백 + 헤드폰 19 + 수(두 자리까지
+ * 나오는 움직임의 시작 기하(묶음 안 칸 44 에서 이 폭까지 늘어난다)를 한꺼번에 먹이므로 한 곳에서만 센다. 안쪽: 좌우 여백 + 헤드폰 + 수(두 자리까지
  * 자란다) + 마이크 꺼짐 표지(켜져 있을 때만).
  */
 export function huddleChipWidth({
@@ -67,8 +125,8 @@ export function headerEndWidth({cells, chipWidth = null}: {cells: number; chipWi
 }
 
 /** 알약이 쓸 수 있는 가로(pt) — 창 폭에서 머리의 좌우 여백·양쪽 칸·칸 사이 간격을 뺀 것. 양쪽 칸이 같지 않을 수 있다(`headerLayout`). */
-export function pillContainerWidth(windowWidth: number, startWidth: number, endWidth: number = startWidth): number {
-  return windowWidth - 2 * CONV.headPadX - startWidth - endWidth - 2 * CONV.headGap;
+export function pillContainerWidth(windowWidth: number, startWidth: number, endWidth: number = startWidth, gap: number = CONV.headGap): number {
+  return windowWidth - 2 * CONV.headPadX - startWidth - endWidth - 2 * gap;
 }
 
 /**
@@ -85,7 +143,7 @@ export function pillStatusWord(label: string | undefined): string | null {
 /**
  * 보조 글을 알약에 세우는가. 둘 중 하나라도 어긋나면 숨긴다:
  *   1. 큰 글씨(`STACK_PILL_SCALE` 부터) — 이름이 먼저 자란다.
- *   2. 보조 글을 세우고 남는 폭이 **이름의 바닥**(`PILL_NAME_FLOOR_CHARS` 글자, 이름이 더 짧으면 이름 전체)에 못 미친다.
+ *   2. 보조 글을 세우고 남는 폭이 **이름의 바닥**(다섯 글자 `PILL_NAME_FLOOR_EM`, 이름이 더 짧으면 이름 전체)에 못 미친다.
  */
 export function pillShowsSecondary({
   name,
@@ -98,7 +156,7 @@ export function pillShowsSecondary({
 }: {
   name: string;
   secondary: string;
-  /** 이름 앞에 서는 것의 폭(DM 얼굴 28·채널 `#` 16). */
+  /** 이름 앞에 서는 것의 폭(DM 얼굴 · 채널 `#`). */
   leading: number;
   windowWidth: number;
   fontScale: number;
@@ -111,10 +169,10 @@ export function pillShowsSecondary({
   // 여기까지 오면 배율은 1.5 미만이다 — 머리 글자의 상한(`BAR_CONTROL_MAX_SCALE` 1.6)에 닿기 전이라 그대로 곱한다.
   const scale = fontScale;
   const container = pillContainerWidth(windowWidth, startWidth, endWidth);
-  const chrome = 2 * CONV.headPillPadX + leading + CONV.headPillGap;
+  const chrome = pillChrome({padX: CONV.headPillPadX, leading});
   const secondaryWidth = estimateTextWidth(secondary, font.meta, scale);
   const nameWidth = estimateTextWidth(name, CONV.titleSize, scale);
-  const nameFloor = Math.min(nameWidth, PILL_NAME_FLOOR_CHARS * CONV.titleSize * scale);
+  const nameFloor = Math.min(nameWidth, PILL_NAME_FLOOR_EM * CONV.titleSize * scale);
   return container - chrome - CONV.headPillGap - secondaryWidth >= nameFloor;
 }
 
@@ -124,17 +182,20 @@ export function pillNaturalWidth({
   secondary,
   leading,
   fontScale,
+  padX = CONV.headPillPadX,
+  nameScale = BAR_CONTROL_MAX_SCALE,
 }: {
   name: string;
   secondary: string | null;
   leading: number;
   fontScale: number;
+  padX?: number;
+  nameScale?: number;
 }): number {
   const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
-  const chrome = 2 * CONV.headPillPadX + leading + CONV.headPillGap;
   return (
-    chrome +
-    estimateTextWidth(name, CONV.titleSize, scale) +
+    pillChrome({padX, leading}) +
+    estimateTextWidth(name, CONV.titleSize, Math.min(scale, nameScale)) +
     (secondary !== null ? CONV.headPillGap + estimateTextWidth(secondary, font.meta, scale) : 0)
   );
 }
@@ -144,7 +205,8 @@ export function pillNaturalWidth({
  * 가운데에 서게 했지만(그래서 오른쪽에 단추가 늘면 이름이 두 배로 줄었다), 묶음 + 칩이 서면 폭 390 에서 이름이 1글자까지 줄었다.
  *
  *   · 이름(과 설 수 있는 보조 글)이 **양쪽 같은 폭**(= 오른쪽 칸)으로도 들어가면 → 뒤로 칸도 그 폭 → 알약은 화면 가운데.
- *   · 안 들어가면 → 뒤로 칸은 **뒤로 단추만큼만**(`circle` 36) → 비운 폭이 알약에 돌아가 알약은 남는 칸의 가운데로, 곧 왼쪽으로 비킨다.
+ *   · 안 들어가면 → 뒤로 칸은 **뒤로 단추만큼만**(`circle`) → 비운 폭이 알약에 돌아가 알약은 남는 칸의 가운데로, 곧 왼쪽으로 비킨다.
+ *   · 그 칸에도 이름 다섯 글자가 안 들어가면 → 알약의 모양이 바뀐다(`pillFit`). 보조 글은 첫 모양에서만 선다.
  *
  * 순수 함수다 — Jest 에는 레이아웃 엔진이 없어 값으로 시험한다. 실제 폭이 어림보다 좁으면 이름이 `flexShrink` 로 줄어 말줄임이 되고(보조 글은 줄지
  * 않는다) 그것이 마지막 안전망이다.
@@ -164,22 +226,32 @@ export function headerLayout({
   windowWidth: number;
   fontScale: number;
   endWidth: number;
-}): {startWidth: number; showSecondary: boolean} {
+}): HeaderLayout {
+  const fit = pillFit({name, leading, windowWidth, fontScale, endWidth});
+  const roomy = fit.gap === CONV.headGap;
   const show = (startWidth: number) =>
+    roomy &&
     secondary !== null &&
     pillShowsSecondary({name, secondary, leading, windowWidth, fontScale, startWidth, endWidth});
   const symmetric = Math.max(endWidth, CONV.circle);
   const showSym = show(symmetric);
   const natural = pillNaturalWidth({
+    ...fit,
     name,
     secondary: showSym ? secondary : null,
-    leading,
     fontScale,
   });
-  if (natural <= pillContainerWidth(windowWidth, symmetric, endWidth)) {
-    return {startWidth: symmetric, showSecondary: showSym};
+  if (natural <= pillContainerWidth(windowWidth, symmetric, endWidth, fit.gap)) {
+    return {startWidth: symmetric, showSecondary: showSym, fit};
   }
-  return {startWidth: CONV.circle, showSecondary: show(CONV.circle)};
+  return {startWidth: CONV.circle, showSecondary: show(CONV.circle), fit};
+}
+
+export interface HeaderLayout {
+  /** 뒤로 칸의 폭. */
+  startWidth: number;
+  showSecondary: boolean;
+  fit: PillFit;
 }
 
 /**
@@ -188,7 +260,7 @@ export function headerLayout({
  *
  *   · 칩이 붙은 뒤 묶음에 헤드폰 칸이 돌아오고(`hasRestHuddleCell`) 알약이 두 상태 모두 말줄임 없이 들어가며 보조 글 유무가 같을 때만 값을 돌려준다.
  *   · 알약이 두 상태의 양 끝에서 모두 제 칸 안에 들어가고, 칩의 왼쪽 끝과 알약의 오른쪽 끝이 모두 `progress` 의 선형 함수이므로 0..1 모든 지점에서 겹침이 0 이다.
- *   · 말줄임 중이거나 보조 글이 바뀌거나 헤드폰 칸이 돌아오지 않을 때(허들 꺼짐)는 0 을 돌려줘 제자리를 지키고 칩이 끝난 뒤 한꺼번에 바꾼다.
+ *   · 말줄임 중이거나 보조 글이나 알약의 모양(`pillFit`)이 바뀌거나 헤드폰 칸이 돌아오지 않을 때(허들 꺼짐)는 0 을 돌려줘 제자리를 지키고 칩이 끝난 뒤 한꺼번에 바꾼다.
  */
 export function huddleTransitionPillShift({
   name,
@@ -216,15 +288,17 @@ export function huddleTransitionPillShift({
   const restEndWidth = headerEndWidth({cells: groupCells + 1});
   const joinedLayout = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth: joinedEndWidth});
   const restLayout = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth: restEndWidth});
+  const {fit} = restLayout;
   if (joinedLayout.showSecondary !== restLayout.showSecondary) return 0;
+  if (joinedLayout.fit.gap !== fit.gap || joinedLayout.fit.leading !== fit.leading || joinedLayout.fit.nameScale !== fit.nameScale) return 0;
   const natural = pillNaturalWidth({
+    ...fit,
     name,
     secondary: joinedLayout.showSecondary ? secondary : null,
-    leading,
     fontScale,
   });
-  const joinedContainer = pillContainerWidth(windowWidth, joinedLayout.startWidth, joinedEndWidth);
-  const restContainer = pillContainerWidth(windowWidth, restLayout.startWidth, restEndWidth);
+  const joinedContainer = pillContainerWidth(windowWidth, joinedLayout.startWidth, joinedEndWidth, fit.gap);
+  const restContainer = pillContainerWidth(windowWidth, restLayout.startWidth, restEndWidth, fit.gap);
   if (natural > joinedContainer || natural > restContainer) return 0;
   const joinedCenter = (windowWidth + joinedLayout.startWidth - joinedEndWidth) / 2;
   const restCenter = (windowWidth + restLayout.startWidth - restEndWidth) / 2;
@@ -279,14 +353,14 @@ export function headerRowGeometry({
   pillShift?: number;
 }): HeaderRowGeometry {
   const endWidth = headerEndWidth({cells: groupCells, chipWidth});
-  const {startWidth, showSecondary} = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth});
+  const {startWidth, showSecondary, fit} = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth});
   const back: HeaderBoxX = {x: CONV.headPadX, width: startWidth, right: CONV.headPadX + startWidth};
-  const containerX = CONV.headPadX + startWidth + CONV.headGap;
-  const containerW = pillContainerWidth(windowWidth, startWidth, endWidth);
+  const containerX = CONV.headPadX + startWidth + fit.gap;
+  const containerW = pillContainerWidth(windowWidth, startWidth, endWidth, fit.gap);
   const clamped = Math.min(Math.max(progress, 0), 1);
   const shift = chipWidth === null ? 0 : pillShift * (1 - clamped);
   const pillContainer: HeaderBoxX = {x: containerX + shift, width: containerW, right: containerX + shift + containerW};
-  const natural = pillNaturalWidth({name, secondary: showSecondary ? secondary : null, leading, fontScale});
+  const natural = pillNaturalWidth({...fit, name, secondary: showSecondary ? secondary : null, fontScale});
   const pillW = Math.min(natural, containerW);
   const pillX = pillContainer.x + (containerW - pillW) / 2;
   const pill: HeaderBoxX = {x: pillX, width: pillW, right: pillX + pillW};

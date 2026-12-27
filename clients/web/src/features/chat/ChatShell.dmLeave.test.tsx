@@ -48,9 +48,6 @@ vi.mock("@/features/sidebar/goneUnreadVerdicts", () => ({
   useGoneUnreadVerdicts: () => goneVerdicts.byId,
 }));
 
-// 에이전트 DM 머리의 상태 줄은 QueryClient 가 필요하다. 이 시험이 보는 것이 아니다.
-vi.mock("@/features/agents/AgentLivenessLabel", () => ({ AgentLivenessLabel: () => null }));
-
 vi.mock("@/features/chat/usePersonalCall", () => ({
   usePersonalCall: () => ({
     planFor: () => null,

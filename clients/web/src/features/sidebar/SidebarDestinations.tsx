@@ -17,7 +17,7 @@ import type { SidebarDestinationActive } from "./sidebarDestinationsModel";
 // =============================================================================
 // 목록 열의 머리(#3334, #8081): 「검색과 이동」 바로 아래의 목적지 한 묶음.
 //
-//   인박스 · 업무 · 멤버 · AI     늘 이 차례다(owner 2026-12-22, ADR-0222 증보 K8). 접힌 레일과 ⌘K의 바닥 차례도 같다.
+//   인박스 · 업무 · AI · 멤버     늘 이 차례다(owner 2026-12-26, ADR-0222 증보 K8 · #8126). 접힌 레일과 ⌘K의 바닥 차례도 같다.
 //   초안 · 예약됨                있을 때만 그 뒤에 선다.
 //
 // 「에이전트」 줄은 없다: 명부는 AI 안에 있고 옛 주소(`/agents`)는 계속 열린다. 「대화」 줄도 없다(#3662: 채널·DM 목록이
@@ -108,8 +108,8 @@ export function SidebarDestinations({
               </Link>
             </li>
           ))}
-          <SidebarRow to="/directory" icon={<Users className="size-4" />} label={formatMessage("sidebar.destinations.members")} testId="nav-directory" isActive={active.directory} />
           <SidebarRow to={AI_HUB_NAV.to} icon={<Sparkles className="size-4" />} label={AI_HUB_NAV.label} testId="nav-ai" isActive={active.ai} />
+          <SidebarRow to="/directory" icon={<Users className="size-4" />} label={formatMessage("sidebar.destinations.members")} testId="nav-directory" isActive={active.directory} />
           <DraftsNavItem />
           {scheduledNav.visible && (
             <SidebarRow

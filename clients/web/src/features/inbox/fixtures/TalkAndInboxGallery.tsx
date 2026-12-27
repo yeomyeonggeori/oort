@@ -32,7 +32,7 @@ const nothing = () => undefined;
 const MOVES = { offline: false, busy: () => null, failure: () => null, settled: () => null } as unknown as WorkMoves;
 const from = { projectId: uuid(0xf01), projectName: "겨울 꾸러미", byMemberId: JIAN.id };
 const stand = (key: string, row: ServerWorkArrival, extra: Partial<ArrivalOnScreen> = {}): ArrivalOnScreen =>
-  ({ key, row, firstText: row.kind === "joined" ? null : row.textVersion, taken: false, ...extra });
+  ({ key, row, firstText: row.kind === "joined" ? null : row.textVersion, taken: false, folding: false, ...extra });
 const CAME: ArrivalOnScreen[] = [
   stand("a", { ...from, kind: "returned", number: 2, title: "안내문 쓰기", reason: "둘째 줄이 길어요. 배송 날짜를 앞으로 옮겨 주세요.", hasDescription: true, textVersion: null }),
   stand("b", { ...from, kind: "assigned", number: 3, title: "책갈피 종이 고르기", hasDescription: false, textVersion: "v1" }),

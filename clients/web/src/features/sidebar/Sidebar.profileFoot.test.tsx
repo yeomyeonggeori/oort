@@ -334,7 +334,7 @@ describe("사이드바 하단 프로필 (#3574)", () => {
       foot.querySelector('[data-testid="profile-card"]')?.getAttribute("data-compact")
     ).toBe("false");
   });
-  it("업데이트 알약: 펼침의 프로필 줄에 서고, 접힘(⌘B)에서는 레일 아바타 위에 작은 모양으로 선다 (#3904, #5661)", async () => {
+  it("업데이트: 펼침에서는 프로필 줄 바로 위의 한 줄, 접힘(⌘B)에서는 레일 아바타 위에 선다. 프로필 줄 안에는 들어가지 않는다 (#3904, #5661, #8126)", async () => {
     const update = {
       version: "0.1.28",
       currentVersion: "0.1.27",
@@ -349,19 +349,21 @@ describe("사이드바 하단 프로필 (#3574)", () => {
       expect(node).not.toBeNull();
       return node as HTMLElement;
     });
-    expect(foot.querySelector('[data-testid="update-pill"]')).not.toBeNull();
-    // 알약은 프로필 카드와 도움말 사이, 같은 줄이다.
-    const order = Array.from(foot.querySelectorAll("[data-testid]")).map((n) =>
-      n.getAttribute("data-testid")
-    );
-    expect(order.indexOf("update-pill")).toBeGreaterThan(order.indexOf("profile-card"));
-    expect(order.indexOf("update-pill")).toBeLessThan(order.indexOf("shortcut-help-trigger"));
+    // 프로필 줄 안에 서면 내 이름을 밀어낸다(97 가운데 40만 보이던 까닭). 바로 위의 형제이고, 프로필 줄은 여전히 묶음의 맨 아래다.
+    const rowPill = expanded.querySelector('[data-testid="update-pill"]');
+    expect(rowPill?.getAttribute("data-placement")).toBe("row");
+    expect(foot.contains(rowPill)).toBe(false);
+    expect(foot.previousElementSibling?.contains(rowPill)).toBe(true);
+    expect(foot.parentElement?.lastElementChild).toBe(foot);
+    expect(
+      Array.from(foot.querySelectorAll("[data-testid]")).map((n) => n.getAttribute("data-testid"))
+    ).toEqual(["profile-card", "shortcut-help-trigger"]);
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
     mountedHost?.remove();
     mountedHost = null;
 
-    // owner 2026-11-11: 접어도 알약이 보인다. 레일 footer에, 프로필 아바타 **위**에 하나, 같은 이름으로.
+    // 접어도 보인다. 레일 footer에, 프로필 아바타 **위**에 하나, 같은 이름으로.
     const collapsed = await mount({ collapsed: true });
     const rail = collapsed.querySelector('[data-testid="workspace-rail"]') as HTMLElement;
     const pills = collapsed.querySelectorAll('[data-testid="update-pill"]');
@@ -369,7 +371,6 @@ describe("사이드바 하단 프로필 (#3574)", () => {
     const railPill = rail.querySelector('[data-testid="update-pill"]') as HTMLElement | null;
     expect(railPill?.getAttribute("data-placement")).toBe("rail");
     expect(railPill?.getAttribute("aria-label")).toBe("업데이트. 0.1.28로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요.");
-    // 레일은 가로로 넘친 것을 잘라 직접 그린 툴팁이 서지 못한다: 설명은 레일 타일과 같은 `title`이다.
     expect(tooltipTextOf(railPill!)).toBe("0.1.28로 업데이트할 수 있어요. 누르면 받고, 다시 시작할지 물어봐요.");
     const railOrder = Array.from(rail.querySelectorAll("[data-testid]")).map((n) => n.getAttribute("data-testid"));
     expect(railOrder.indexOf("update-pill")).toBeLessThan(railOrder.indexOf("profile-card"));

@@ -212,6 +212,12 @@ export const messageKeys = [
   "mobile.huddleSwitch.move",
   "mobile.huddleSwitch.stay",
   "mobile.huddleSwitch.title",
+  "mobile.invite.failed",
+  "mobile.invite.title",
+  "mobile.inviteLink.close",
+  "mobile.inviteLink.next",
+  "mobile.inviteLink.openSettings",
+  "mobile.inviteLink.title",
   "mobile.ios.cameraUsage",
   "mobile.ios.faceIdUsage",
   "mobile.ios.localNetworkUsage",
@@ -610,6 +616,12 @@ export const argumentSpecs = {
   "mobile.huddleSwitch.title": {
     "channel": "string"
   },
+  "mobile.invite.failed": {},
+  "mobile.invite.title": {},
+  "mobile.inviteLink.close": {},
+  "mobile.inviteLink.next": {},
+  "mobile.inviteLink.openSettings": {},
+  "mobile.inviteLink.title": {},
   "mobile.ios.cameraUsage": {},
   "mobile.ios.faceIdUsage": {},
   "mobile.ios.localNetworkUsage": {},
@@ -899,6 +911,12 @@ export interface MessageArgs {
   "mobile.huddleSwitch.move": Record<string, never>;
   "mobile.huddleSwitch.stay": Record<string, never>;
   "mobile.huddleSwitch.title": { channel: string };
+  "mobile.invite.failed": Record<string, never>;
+  "mobile.invite.title": Record<string, never>;
+  "mobile.inviteLink.close": Record<string, never>;
+  "mobile.inviteLink.next": Record<string, never>;
+  "mobile.inviteLink.openSettings": Record<string, never>;
+  "mobile.inviteLink.title": Record<string, never>;
   "mobile.ios.cameraUsage": Record<string, never>;
   "mobile.ios.faceIdUsage": Record<string, never>;
   "mobile.ios.localNetworkUsage": Record<string, never>;

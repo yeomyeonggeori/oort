@@ -231,6 +231,11 @@ function TeamAgentCard({
                 {formatMessage("hostedAgents.quickAdd.permZeroExtraGrants")}
               </p>
             )}
+            {perm.explainable && safeToApprove && authModeRef && perm.readGrantId !== null && (
+              <p className="break-all text-meta text-ink-muted" data-testid="quick-add-read-grant-id">
+                {formatMessage("hostedAgents.quickAdd.permReadGrantId", { grantId: perm.readGrantId })}
+              </p>
+            )}
             <p
               className="flex items-start gap-1 text-meta text-ink-muted"
               data-testid="quick-add-team-memory"

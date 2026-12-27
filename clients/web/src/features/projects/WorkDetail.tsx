@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { WorkStateMark } from "@/design/ui/work-state-mark";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { EmptyMemberFace } from "@/features/common/MemberFaces";
+import { ComettoSpot, wearsCometto, type ComettoTurn } from "@/features/agents/ComettoSpot";
 import { Skeleton } from "@/features/common/States";
 import { ToolReport } from "@/features/workItems/ToolReport";
 import { useToolReport } from "@/features/workItems/useToolReport";
@@ -45,6 +46,8 @@ import { isPersonStage, mayAssign, moveLock, stageOf, useHandlerName, useHolderN
 // 확정 화면에 있지만 서버가 주지 않는 것(물음 · 전후 그림 · 시험 수 · 걸린 시간 · 터미널 · 멈추기)은 두지 않는다.
 
 const DAY = { month: "short", day: "numeric" } as const;
+/** 업무는 맡긴 일이다. */
+const HANDED: ComettoTurn = { state: "working", server: { phase: "running", leaseState: "none", queuedAtMs: 0 } };
 const END = "end";
 const BY_FLOW = "flow";
 const ANY = "any";
@@ -430,6 +433,8 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
     onClose();
   };
   const crumb = [view.project.name, milestone?.name].filter(Boolean).join(", ");
+  // 코메토가 쥔 업무면 그가 이 칸에서 일한다(#8097). 쥔 쪽은 단계 줄을 읽은 뒤에만 안다.
+  const byCometto = state === "doing" && wearsCometto(memberFor(ctx.directory, holderNow(item, steps) ?? ""));
   let now: ReactNode = nowWords(item, { plain: true, needs: steps?.needs });
   if (item.status === "done") now = formatMessage(WORK_STATE_KEY.done);
   // 확인이나 받기가 「지금」 자리를 대신해도, 내 도구가 남긴 줄은 내가 지울 수 있어야 한다(ADR-0236 D8). 남에게는 서지 않는다.
@@ -469,10 +474,12 @@ export function WorkDetail({ item, view, ctx, returning, onClose }: { item: Work
           </>
         ) : (
           <>
-            {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. */}
-            {takes && state === "ready" ? mineOnly : <section>
+            {/* 아직 받지 않은 업무에 「맡길 수 있어요」는 맞지 않는다. 위의 받기가 지금을 말한다. 되돌아온 업무는 위의 까닭이 지금이다(#8126). */}
+            {(takes || sentBack !== null) && state === "ready" ? mineOnly : <section>
               <h3 className="work-section-name">{formatMessage("workItems.project.now")}</h3>
-              <div className="work-detail-now"><WorkStateMark state={state} /><span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span>
+              <div className="work-detail-now" data-cometto={byCometto ? "" : undefined}>
+                {byCometto ? <ComettoSpot place="card" turn={HANDED} face={null} /> : <WorkStateMark state={state} />}
+                <span>{now ?? formatMessage(WORK_STATE_KEY[state])}</span>
                 <Release key={item.number} item={owned} ctx={ctx} panel={box} may={releasable} />
                 <ToolReport key={`report-${item.number}`} report={report} panel={box} />
               </div>
