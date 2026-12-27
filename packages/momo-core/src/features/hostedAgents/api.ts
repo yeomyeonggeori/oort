@@ -4,6 +4,7 @@ import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
 import {
+  HOSTED_AGENT_SCOPES,
   parseHostedConnection,
   type HostedAgentConnection,
   type HostedInvocationScope,
@@ -633,13 +634,16 @@ function inviteCollection(workspaceId: string): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/agent-invites`;
 }
 
+/** 기본 초대는 `approvedScopes`를 싣지 않는다. 옛 서버는 여덟을 받지 않는다(`isFullAccessInviteRefused`). */
 export async function createAgentInvite(
   workspaceId: string,
   channelId: string,
-  { displayName, handle }: AgentInviteDraft
+  { displayName, handle }: AgentInviteDraft,
+  fullAccess = false
 ): Promise<AgentInviteWithCodeResult> {
   const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/agent-invites`;
-  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ displayName, handle }) });
+  const body = JSON.stringify({ displayName, handle, ...(fullAccess && { approvedScopes: HOSTED_AGENT_SCOPES }) });
+  const res = await seatExchange(path, { method: "POST", body });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }
 

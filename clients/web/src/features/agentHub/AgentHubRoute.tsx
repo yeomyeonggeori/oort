@@ -123,6 +123,8 @@ import { GrokBotInvite } from "@/features/hostedAgents/GrokBotInvite";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { hasFullHostedAccess } from "@momo/core/features/hostedAgents/model";
+import { hostedConnectionForAgent } from "@momo/core/features/hostedAgents/seatRequest";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import {
@@ -875,6 +877,7 @@ function AgentProfileSection({
   const pausePending = pauseMutation.isPending;
   const currentWork = signals[0];
   const owner = memberFor(directory, agent.ownerHumanId);
+  const connection = hostedConnectionForAgent(hosted.data ?? [], agent.id);
 
   return (
     <div className="flex flex-col gap-6 p-4">
@@ -1200,7 +1203,10 @@ function AgentProfileSection({
         </>
       )}
 
-      <PermissionsSection agent={agent} />
+      <PermissionsSection
+        agent={agent}
+        fullAccess={connection?.status === "active" && hasFullHostedAccess(connection.approvedScopes)}
+      />
 
       {canReadPrivate && (
       <section className="flex flex-col gap-2 border-t border-line pt-4">
@@ -1276,9 +1282,13 @@ function CurrentWorkValue({
 
 function PermissionsSection({
   agent,
+  fullAccess,
 }: {
   agent: RosterMember;
+  /** 여덟 권한을 모두 받은 바깥 연결이다(ADR-0162 증보 20). */
+  fullAccess: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-4">
       <div>
@@ -1290,9 +1300,10 @@ function PermissionsSection({
       <dl className="flex flex-col gap-3 text-body">
         <div className="flex flex-col gap-1">
           <dt className="text-ink-muted">공개 capability</dt>
-          <dd className="flex flex-wrap gap-1">
+          <dd className="flex flex-wrap gap-1" data-testid="agent-hub-capabilities">
+            {fullAccess && <span className="text-ink">{formatMessage("hostedAgents.invite.accessFull")}</span>}
             {agent.capabilities.length === 0 ? (
-              <span className="text-ink">공개된 capability 없음</span>
+              !fullAccess && <span className="text-ink">공개된 capability 없음</span>
             ) : (
               agent.capabilities.map((capability) => (
                 <StatusChip key={capability}>{capability}</StatusChip>

@@ -11,6 +11,7 @@ const packageJson = JSON.parse(readFileSync(resolve(WEB_ROOT, "package.json"), "
 
 const LAZY = [
   "common.galleryTabs.narrow580", "Some screens are still in Korean.", "settings-drag-region", "ai-hub-title-row",
+  "add-channel-member-dialog", "agent-invite-dialog",
   "memory-browser-list-pane", "onboarding-flow", "local-terminal-start-label", "work-panel-wide", "team-expressions",
   "projects-route", "hosted-agent-wizard", "data-qr-modules", "invite-card-preview", "data-cometto-sprite", "get-app-window",
 ];

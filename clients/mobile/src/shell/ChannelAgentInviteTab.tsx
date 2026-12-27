@@ -12,7 +12,7 @@ import {
   type QuickAddChannelInfo,
 } from '@momo/core/features/hostedAgents/quickAdd';
 import type {Directory} from '@momo/core/features/workspace/directory';
-import type {MembershipRole} from '@momo/core/lib/api';
+import type {MembershipRole, RosterMember} from '@momo/core/lib/api';
 import React, {useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 
@@ -28,6 +28,7 @@ import {
   space,
   type Palette,
 } from '../design/tokens';
+import {Avatar} from '../features/conversation/Avatar';
 import {AgentBrandTile} from '../features/hostedAgents/AgentBrandTile';
 import {DesktopGuide} from '../features/hostedAgents/PhoneEntry';
 import {
@@ -35,6 +36,7 @@ import {
   type MobilePersonalCardState,
   type MobileTeamCardState,
 } from '../features/hostedAgents/useChannelAgentQuickAdd';
+import type {ChannelSeats} from '../features/hostedAgents/useChannelSeats';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
@@ -42,6 +44,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 //
 // - 팀 에이전트 → 내 에이전트 순. 남의 개인 에이전트는 보이지 않는다.
 // - 팀원에게는 팀 카드 대신 한 줄 안내만 둔다(I2-Q3 가).
+// - 바로 넣기 후보가 아닌 팀의 바깥 에이전트(전 권한 연결)는 카드 다음에 한 줄로 선다(#8092).
 // - 「다른 에이전트 연결하기」 / 빈 목록 「연결은 데스크탑에서 해요」는 기존 DesktopGuide 시트를 연다(I5-Q4 가).
 // =============================================================================
 
@@ -544,6 +547,82 @@ function PersonalAgentCard({
   );
 }
 
+/** 바깥 에이전트 한 줄(시안 「다른 채널에」, #8092). 누르는 것이 이 채널의 허락이라, 무엇을 읽게 되는지가 이름 아래에 선다. */
+function OutsideSeatCard({
+  member,
+  directory,
+  seats,
+  offline,
+  isFirst,
+  onGoToChannel,
+}: {
+  member: RosterMember;
+  directory: Directory;
+  seats: ChannelSeats;
+  offline: boolean;
+  isFirst: boolean;
+  onGoToChannel: () => void;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const t = useFormatMessage();
+  const named = {name: member.displayName, handle: member.handle};
+  const seated = seats.seated(member.id);
+  const pending = seats.pendingIds.has(member.id);
+  const seatLine = seats.line(member);
+  return (
+    <View
+      style={[styles.cardRow, !isFirst && styles.cardDivider]}
+      testID={`outside-seat-card-${member.handle}`}>
+      <Avatar directory={directory} memberId={member.id} size={44} squareRadius={radius.row} />
+      <View style={styles.cardBody}>
+        <View style={styles.titleRow}>
+          <Text style={[styles.cardName, styles.agentName]}>{member.displayName}</Text>
+          <View style={styles.teamChip}>
+            <Text style={styles.teamChipText}>{t('hostedAgents.quickAdd.chipTeam')}</Text>
+          </View>
+        </View>
+        {seatLine !== null && seatLine !== 'loading' ? (
+          <Sentence
+            style={
+              seatLine.key === 'hostedAgents.quickAdd.unknownScopeTitle' ? styles.warnLine : styles.metaLine
+            }
+            testID={`outside-seat-line-${member.handle}`}>
+            {t(seatLine.key, seatLine.values as never)}
+          </Sentence>
+        ) : null}
+        {seats.failure?.memberId === member.id ? (
+          <Sentence
+            style={styles.warnLine}
+            accessibilityRole="alert"
+            testID={`outside-seat-error-${member.handle}`}>
+            {seats.failure.message}
+          </Sentence>
+        ) : null}
+        <View style={styles.actionsRow}>
+          <OutlineButton
+            onCard
+            size="small"
+            label={t(
+              seated
+                ? 'hostedAgents.quickAdd.goToChannel'
+                : pending
+                  ? 'hostedAgents.quickAdd.adding'
+                  : 'hostedAgents.quickAdd.addAction',
+            )}
+            accessibilityLabel={t(
+              seated ? 'hostedAgents.quickAdd.goToChannelAria' : 'hostedAgents.quickAdd.addActionAria',
+              named,
+            )}
+            disabled={!seated && (offline || pending)}
+            onPress={seated ? onGoToChannel : () => void seats.add(member.id)}
+            testID={`outside-seat-${seated ? 'go' : 'add'}-${member.handle}`}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export function ChannelAgentInviteTab({
   workspaceId,
   channelId,
@@ -553,6 +632,7 @@ export function ChannelAgentInviteTab({
   directory,
   offline,
   query,
+  seats,
   onClose,
 }: {
   workspaceId: string;
@@ -563,6 +643,8 @@ export function ChannelAgentInviteTab({
   directory: Directory;
   offline: boolean;
   query: string;
+  /** 채널에 앉히는 일. 「사람」 칸과 나눠 쓴다. */
+  seats: ChannelSeats;
   onClose: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -582,10 +664,16 @@ export function ChannelAgentInviteTab({
   const restrictedState = resolveQuickAddRestrictedState(ctrl.teamData, channelName);
   const restrictedBanner = restrictedState?.banner ?? null;
 
-  const hasTeamCards = ctrl.isAdmin && ctrl.filteredTeamCandidates.length > 0;
+  // 안내가 「여기서는 바로 넣을 수 없어요」라고 말하는 동안에는 그 아래에 넣는 단추를 세우지 않는다.
+  const outsideRows =
+    ctrl.isAdmin && !ctrl.teamFailed && !ctrl.teamUnsupported && restrictedState === null
+      ? seats.outside([...(ctrl.teamData?.candidates ?? []), ...ctrl.filteredTeamCandidates], query)
+      : [];
+  const teamCount = ctrl.isAdmin ? ctrl.filteredTeamCandidates.length + outsideRows.length : 0;
   const hasPersonalCards = ctrl.personalRows.length > 0;
+  const loading = ctrl.loading || (ctrl.isAdmin && seats.loading);
   const isEmpty =
-    !ctrl.loading && !hasTeamCards && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
+    !loading && teamCount === 0 && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
 
   return (
     <View style={styles.container} testID="channel-agent-invite-tab">
@@ -635,7 +723,7 @@ export function ChannelAgentInviteTab({
         </View>
       ) : null}
 
-      {ctrl.loading ? (
+      {loading ? (
         <Sentence style={styles.loadingText} testID="quick-add-loading">
           {t('mobile.addMember.loading')}
         </Sentence>
@@ -662,11 +750,11 @@ export function ChannelAgentInviteTab({
         </View>
       ) : (
         <>
-          {hasTeamCards ? (
+          {teamCount > 0 ? (
             <View style={styles.section} testID="quick-add-team-section">
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle} accessibilityRole="header">
-                  {t('hostedAgents.quickAdd.teamGroup')} {ctrl.filteredTeamCandidates.length}
+                  {t('hostedAgents.quickAdd.teamGroup')} {teamCount}
                 </Text>
                 <Text style={styles.sectionNote}>{t('hostedAgents.quickAdd.teamGroupNote')}</Text>
               </View>
@@ -685,6 +773,17 @@ export function ChannelAgentInviteTab({
                     isFirst={index === 0}
                     onAdd={() => void ctrl.approveTeam(candidate)}
                     onRecheck={() => void ctrl.recheckTeam(candidate)}
+                    onGoToChannel={onClose}
+                  />
+                ))}
+                {outsideRows.map((member, index) => (
+                  <OutsideSeatCard
+                    key={member.id}
+                    member={member}
+                    directory={directory}
+                    seats={seats}
+                    offline={offline}
+                    isFirst={ctrl.filteredTeamCandidates.length + index === 0}
                     onGoToChannel={onClose}
                   />
                 ))}
@@ -816,6 +915,7 @@ const buildStyles = (color: Palette) =>
       color: color.text,
       flexShrink: 1,
     },
+    agentName: {color: color.agent},
     teamChip: {
       paddingHorizontal: space.sm,
       paddingVertical: space.xs,
