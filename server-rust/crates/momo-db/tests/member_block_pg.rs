@@ -16,13 +16,16 @@
 //! | a_line_names_two_people_of_one_workspace | the trigger or a key of the table is dropped |
 //! | a_line_goes_with_the_one_who_wrote_it | the two foreign keys change sides |
 //! | each_role_holds_exactly_what_is_written_down | a revoke or a grant of member-block-lockdown changes |
+//! | the_file_that_closes_it_again_says_what_the_role_files_say | the block changes in the role files and not in close_member_block_grants.sql, or that file does more than the block |
+//! | a_role_file_that_does_not_know_the_table_opens_it_and_that_file_closes_it | the file leaves a role with more, or less, than the role files give it |
 
 use momo_db::member_block::{block_in_tx, my_blocks_in_tx, unblock_in_tx, BlockOutcome};
 use momo_db::tenant::REQUEST_HUMAN_MEMBER;
 use momo_db::{sqlx, with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_test_support::{
-    ensure_schema_and_roles, momo_app_pool_with_max, momo_notifier_pool_with_max,
-    momo_worker_pool_with_max, superuser_pool_with_max, test_lock,
+    apply_sql_file_at, bootstrap_roles_path, database_url, ensure_schema_and_roles,
+    momo_app_pool_with_max, momo_notifier_pool_with_max, momo_worker_pool_with_max,
+    superuser_pool_with_max, test_lock,
 };
 use uuid::Uuid;
 
@@ -524,20 +527,17 @@ async fn a_line_goes_with_the_one_who_wrote_it() {
     );
 }
 
-#[tokio::test]
-#[ignore = "needs an isolated PostgreSQL 18"]
-async fn each_role_holds_exactly_what_is_written_down() {
-    let _guard = test_lock().await;
-    let w = World::new().await;
+/// Every role that may do something with the table or its functions, and what.
+async fn held(su: &PgPool) -> Vec<(String, String)> {
     let roles: Vec<String> = sqlx::query_scalar(
         "SELECT rolname::text FROM pg_roles WHERE rolname LIKE 'momo\\_%' AND rolname <> 'momo_block_definer' ORDER BY 1",
     )
-    .fetch_all(&w.su)
+    .fetch_all(su)
     .await
     .expect("roles");
     assert!(roles.len() > 4, "every role is asked about: {roles:?}");
     let mut found = Vec::new();
-    for role in &roles {
+    for role in roles {
         let may: Vec<String> = sqlx::query_scalar(
             "SELECT what FROM (VALUES \
                ('SELECT', has_table_privilege($1, 'member_block', 'SELECT') OR has_any_column_privilege($1, 'member_block', 'SELECT')), \
@@ -551,25 +551,36 @@ async fn each_role_holds_exactly_what_is_written_down() {
                ('member_block_guard', has_function_privilege($1, 'momo_block_private.member_block_guard()', 'EXECUTE')) \
              ) AS held(what, yes) WHERE yes",
         )
-        .bind(role)
-        .fetch_all(&w.su)
+        .bind(&role)
+        .fetch_all(su)
         .await
         .expect("privileges");
         if !may.is_empty() {
-            found.push((role.as_str(), may.join(" ")));
+            found.push((role, may.join(" ")));
         }
     }
-    assert_eq!(
-        found,
-        [
-            (
-                "momo_app",
-                "SELECT INSERT DELETE dm_blocked blocked_with_any".to_string()
-            ),
-            ("momo_notifier", "dm_blocked".to_string()),
-            ("momo_worker", "dm_blocked".to_string()),
-        ]
-    );
+    found
+}
+
+fn written_down() -> Vec<(String, String)> {
+    [
+        (
+            "momo_app",
+            "SELECT INSERT DELETE dm_blocked blocked_with_any",
+        ),
+        ("momo_notifier", "dm_blocked"),
+        ("momo_worker", "dm_blocked"),
+    ]
+    .map(|(role, may)| (role.to_string(), may.to_string()))
+    .to_vec()
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn each_role_holds_exactly_what_is_written_down() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    assert_eq!(held(&w.su).await, written_down());
     let shape: Vec<(String, bool, bool, bool, bool)> = sqlx::query_as(
         "SELECT p.proname::text, p.prosecdef, o.rolcanlogin OR o.rolbypassrls OR o.rolsuper, \
                 p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'], has_function_privilege('public', p.oid, 'EXECUTE') \
@@ -589,4 +600,68 @@ async fn each_role_holds_exactly_what_is_written_down() {
         .await
         .expect("the table");
     assert_eq!(forced, (true, true));
+}
+
+/// What an operator runs after a release that does not know this table has put its own role file over it
+/// (docs/RELEASING.md, section 1.5).
+const CLOSING: &str = "close_member_block_grants.sql";
+
+fn role_sql(name: &str) -> String {
+    let path = bootstrap_roles_path().with_file_name(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// `text` cut at the marked block: what is before it, the block, what is after it.
+fn around_the_block(text: &str) -> (&str, &str, &str) {
+    const END: &str = "-- END member-block-lockdown";
+    let start = text.find("-- BEGIN member-block-lockdown").expect("begins");
+    let end = start + text[start..].find(END).expect("ends") + END.len();
+    (&text[..start], &text[start..end], &text[end..])
+}
+
+/// The role files are held to the latest migration that has the block (`prod_role_conformance_pg`), and this file to them.
+#[test]
+fn the_file_that_closes_it_again_says_what_the_role_files_say() {
+    let (closing, roles) = (role_sql(CLOSING), role_sql("bootstrap_runtime_roles.sql"));
+    let (before, block, after) = around_the_block(&closing);
+    assert_eq!(block, around_the_block(&roles).1);
+    let run = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.is_empty() && !line.starts_with("--"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_eq!(
+        (run(before), run(after)),
+        (vec!["BEGIN;".to_string()], vec!["COMMIT;".to_string()])
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_role_file_that_does_not_know_the_table_opens_it_and_that_file_closes_it() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    assert_eq!(held(&w.su).await, written_down());
+
+    // The role file of a release from before the table: today's, without the block.
+    let today = role_sql("bootstrap_roles.sql");
+    let (before, _, after) = around_the_block(&today);
+    let older = std::env::temp_dir().join(format!("roles-{}.sql", Uuid::new_v4().simple()));
+    std::fs::write(&older, format!("{before}{after}")).expect("write");
+    apply_sql_file_at(&database_url(), &older);
+    std::fs::remove_file(&older).expect("remove");
+    let opened = held(&w.su).await;
+    assert!(
+        opened
+            .iter()
+            .any(|(role, may)| role != "momo_app" && may.contains("SELECT")),
+        "nothing was opened, so nothing below is about closing: {opened:?}"
+    );
+
+    apply_sql_file_at(
+        &database_url(),
+        &bootstrap_roles_path().with_file_name(CLOSING),
+    );
+    assert_eq!(held(&w.su).await, written_down());
 }
