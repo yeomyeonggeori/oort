@@ -171,6 +171,9 @@ function buildGateCatalog(engines) {
     { name: "diag:wheel-off", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3_VARIANT: "flaw-off", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
     { name: "diag:wheel-eat", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3_VARIANT: "flaw-eat", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
     { name: "diag:jitter-noseated", phase: "prod-dist", script: "gates/gate-expression-jitter.mjs", timeoutMs: 20 * 60 * 1000, env: { N3_VARIANT: "noseated", EXPRESSION_JITTER_ENGINES: "webkit" } },
+    ...[["cpu", { WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" }], ["sw", { LIBGL_ALWAYS_SOFTWARE: "1" }], ["dmabuf", { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }], ["base", {}]].map(([name, extra]) => ({
+      name: `diag:fold-${name}`, phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser", ...extra },
+    })),
     { name: "diag:fold-webkit", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser" } },
     { name: "diag:crash", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 20 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "C,T", N3_WIDTHS: "390", N3_REPEAT: "8", DEBUG: "pw:browser" } },
     { name: "gate:borders", phase: "prod-dist", script: "gates/gate-time-borders.mjs" },
