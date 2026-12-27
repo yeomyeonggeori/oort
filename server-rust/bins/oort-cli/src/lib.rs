@@ -1,6 +1,6 @@
 //! `oort` — the terminal CLI of ADR-0216 D10 (#4662).
 //!
-//! `login` (browser approval, or a card token on standard input) · `logout` · `whoami` ·
+//! `login` (browser approval, or a card token on standard input) · `logout` · `attached` · `whoami` ·
 //! `channels` · `read` · `post` · `inbox` · `search` · `react` · `dm open` · `members` ·
 //! `mark-read` · `work list` · `work get` · `work create` · `work start` · `work report` · `work link` ·
 //! `work take` · `work hand-off` · `work guide` · `token` · `mcp`. Every command takes `--json`.
@@ -12,11 +12,21 @@
 #[cfg(not(unix))]
 compile_error!("oort-cli supports macOS and Linux (ADR-0216 D11); Windows is outside v1");
 
+#[cfg(all(feature = "test-places", not(debug_assertions)))]
+compile_error!(
+    "`test-places` moves the list of attached folders for the tests: no release build has it"
+);
+
+pub mod account;
 pub mod api;
+pub mod attach;
+pub mod attachments;
 pub mod channel_name;
+pub mod choice;
 pub mod cli;
 pub mod commands;
 pub mod error;
+pub mod folder;
 pub mod login;
 pub mod mcp;
 pub mod output;
@@ -43,10 +53,15 @@ pub struct Env {
     pub workspace: Option<String>,
     pub xdg_config_home: Option<PathBuf>,
     pub home: Option<PathBuf>,
+    /// The home in the operating system's account record. **Not** `HOME`: nothing in the environment moves the list of
+    /// attached folders (`crate::account`).
+    pub account_home: Option<PathBuf>,
 }
 
 impl Env {
+    /// First thing in `main`: see [`account::home_of_account`].
     pub fn from_process() -> Env {
+        let account_home = account::home();
         let text = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         Env {
             token: text("OORT_TOKEN").map(Secret::new),
@@ -54,6 +69,7 @@ impl Env {
             workspace: text("OORT_WORKSPACE"),
             xdg_config_home: text("XDG_CONFIG_HOME").map(PathBuf::from),
             home: text("HOME").map(PathBuf::from),
+            account_home,
         }
     }
 }
@@ -102,7 +118,11 @@ where
     };
     let result = match command {
         Command::Login(args) => login::login(&ctx, &args),
-        Command::Logout => commands::logout(&ctx),
+        Command::Logout(args) if args.here || args.connection.is_some() => {
+            attach::detach(&ctx, &args)
+        }
+        Command::Logout(_) => commands::logout(&ctx),
+        Command::Attached(args) => attach::attached(&ctx, &args),
         Command::Whoami => commands::whoami(&ctx),
         Command::Channels => commands::channels(&ctx),
         Command::Read(args) => commands::read(&ctx, &args),
@@ -115,7 +135,7 @@ where
         Command::MarkRead(args) => commands::mark_read(&ctx, &args),
         Command::Work(args) => commands::work(&ctx, &args),
         Command::Token(args) => commands::token(&ctx, &args),
-        Command::Mcp => mcp::serve(&ctx),
+        Command::Mcp(args) => mcp::serve(&ctx, &args),
     };
     match result {
         Ok(()) => 0,
