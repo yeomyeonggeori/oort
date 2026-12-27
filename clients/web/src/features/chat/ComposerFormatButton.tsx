@@ -1,5 +1,4 @@
 import { CaseSensitive } from "lucide-react";
-import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -15,14 +14,12 @@ export function ComposerFormatButton({
   hasText,
   onPress,
   testId,
-  className,
 }: {
   available: boolean;
   open: boolean;
   hasText: boolean;
   onPress: () => void;
   testId: string;
-  className?: string;
 }) {
   const formatMessage = useFormatMessage();
   if (!available) return null;
@@ -32,7 +29,7 @@ export function ComposerFormatButton({
         type="button"
         variant="ghost"
         size="icon"
-        className={cn("tap-target shrink-0 aria-disabled:opacity-50", className)}
+        className="tap-target shrink-0 aria-disabled:opacity-50"
         aria-label={formatMessage("chat.format.buttonLabel")}
         aria-pressed={open}
         aria-disabled={hasText ? undefined : true}

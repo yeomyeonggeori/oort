@@ -6,6 +6,13 @@
 //! answers exactly one request to `/callback` with the right `Host`, then closes; its page never
 //! repeats the code. `state` and `iss` are compared byte for byte and a mismatch ends the login
 //! **before** anything is sent to the token endpoint.
+//!
+//! `--here` goes the same two ways and ends elsewhere: the folder is looked at first, and what comes
+//! back is attached to it instead of becoming the one login (`crate::attach`). The other way round, a
+//! connection limited to one project never becomes the one login (ADR-0216 증보 D37).
+//!
+//! A login of the browser's that is not kept after all is ended on the server, and so is the one a new
+//! login took the place of. A card is not: the person made it, and it may be in use elsewhere.
 
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -19,14 +26,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::api::{
-    network_error, parse_json, parse_server, read_reply, Api, Route, SelfInfo, TokenResponse,
+    network_error, parse_json, parse_server, read_reply, refusal, Api, SelfInfo, TokenResponse,
 };
+use crate::attach::{attach, look, tidy, who, Done};
 use crate::cli::LoginArgs;
 use crate::error::{CliError, Kind};
-use crate::output::{note, print_json, sanitize};
+use crate::output::{note, one_line, print_json, sanitize};
 use crate::secret::{parse_envelope, EnvelopeKind, Secret};
 use crate::session::{credential_from_response, Ctx, CLIENT_ID};
-use crate::store::{persist, Credential, Current, StorageKind, StoragePref};
+use crate::store::{choose_storage, persist, Credential, Current, Form, StorageKind, StoragePref};
 
 /// The fixed loopback ports the server's built-in `oort-cli` client registers (ADR-0216 D6).
 /// Retyped here so this binary links no server crate; `tests/wire_constants.rs` ties these to
@@ -66,17 +74,65 @@ struct LoginDoc<'a> {
     scopes: &'a [String],
     storage: &'static str,
     method: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attached: Option<AttachedDoc<'a>>,
+}
+
+/// What `--here` attached.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AttachedDoc<'a> {
+    folder: &'a str,
+    tool: &'static str,
+    project_id: &'a str,
+    connection_id: &'a str,
 }
 
 struct Outcome {
     server: String,
     workspace_id: String,
     scopes: Vec<String>,
-    storage: StorageKind,
+    kept: Kept,
     method: &'static str,
 }
 
+/// Where a login ended up.
+enum Kept {
+    /// The one login of this computer.
+    Login(StorageKind),
+    /// `--here`: a connection of this folder.
+    Attached(Box<Done>),
+}
+
+impl Kept {
+    fn storage(&self) -> StorageKind {
+        match self {
+            Kept::Login(storage) => *storage,
+            Kept::Attached(done) => done.row.storage,
+        }
+    }
+
+    fn attached(&self) -> Option<&Done> {
+        match self {
+            Kept::Login(_) => None,
+            Kept::Attached(done) => Some(done),
+        }
+    }
+}
+
 pub fn login(ctx: &Ctx, args: &LoginArgs) -> Result<(), CliError> {
+    // The folder first: one that cannot be attached reads no token and opens no browser.
+    if args.here {
+        look(ctx)?;
+        if args.with_token && std::io::stdin().is_terminal() {
+            return Err(CliError::usage(
+                "token_terminal",
+                "`--here --with-token`은 파이프로만 받아요. 예: `pbpaste | oort login --here --with-token --server https://…`",
+            ));
+        }
+        // Before the server is asked about the new one: what was still to be ended may be that very card.
+        tidy(ctx, None);
+    }
     let outcome = if args.with_token {
         with_token(ctx, args)?
     } else {
@@ -88,20 +144,41 @@ pub fn login(ctx: &Ctx, args: &LoginArgs) -> Result<(), CliError> {
             server: &outcome.server,
             workspace_id: &outcome.workspace_id,
             scopes: &outcome.scopes,
-            storage: outcome.storage.as_str(),
+            storage: outcome.kept.storage().as_str(),
             method: outcome.method,
+            attached: outcome.kept.attached().map(|done| AttachedDoc {
+                folder: &done.row.folder,
+                tool: done.row.tool.as_str(),
+                project_id: &done.row.project_id,
+                connection_id: &done.row.connection_id,
+            }),
         })
         .map_err(|_| CliError::failure("stdout", "결과를 쓰지 못했어요."))?;
     } else {
-        let place = match outcome.storage {
+        let place = match outcome.kept.storage() {
             StorageKind::Keychain => "키체인",
             StorageKind::File => "파일(권한 0600)",
         };
-        crate::outln!("로그인했어요.");
+        if let Some(done) = outcome.kept.attached() {
+            crate::outln!("이 폴더에 붙였어요: {}", one_line(&done.row.folder, 1024));
+            crate::outln!("도구: {}", done.row.tool.as_str());
+            crate::outln!("프로젝트: {}", done.row.project_id);
+            crate::outln!("연결: {}", done.row.connection_id);
+        } else {
+            crate::outln!("로그인했어요.");
+        }
         crate::outln!("서버: {}", outcome.server);
         crate::outln!("워크스페이스: {}", outcome.workspace_id);
         crate::outln!("범위: {}", outcome.scopes.join(", "));
         crate::outln!("저장 위치: {place}");
+        for remark in outcome
+            .kept
+            .attached()
+            .iter()
+            .flat_map(|done| done.remarks())
+        {
+            note(remark);
+        }
     }
     Ok(())
 }
@@ -117,39 +194,121 @@ fn server_required() -> CliError {
 // saving
 // ---------------------------------------------------------------------------
 
+/// Keep the credential where it was asked for: with `--here` in this folder, else as the one login. `info` is what the
+/// server says the connection is.
+fn keep(
+    ctx: &Ctx,
+    args: &LoginArgs,
+    credential: &Credential,
+    info: &SelfInfo,
+) -> Result<Kept, CliError> {
+    let preference = args.storage.into();
+    if args.here {
+        return attach(ctx, preference, credential, info)
+            .map(|done| Kept::Attached(Box::new(done)));
+    }
+    if info.project_id.is_some() {
+        return Err(CliError::usage(
+            "login_needs_here",
+            "프로젝트 하나로 좁힌 연결이라 저장하지 않았어요. 그 저장소 폴더에서 `oort login --here`로 붙여 주세요(토큰이면 `--with-token`도 함께).",
+        ));
+    }
+    save(ctx, preference, credential).map(Kept::Login)
+}
+
 /// Save the login and make it the current profile — under the store lock, so a refresh in another
-/// process cannot interleave.
+/// process cannot interleave — and then end the login it took the place of (ADR-0216 증보 D36, #4752 M3).
 fn save(
     ctx: &Ctx,
     preference: StoragePref,
     credential: &Credential,
 ) -> Result<StorageKind, CliError> {
     let store = ctx.store()?;
-    let _lock = store.lock()?;
-    let previous = store.current().ok().flatten();
-    let keychain = crate::store::keychain_backend();
-    let storage = persist(
-        preference,
-        cfg!(target_os = "macos"),
-        &*keychain,
-        &store.file_backend(),
-        credential,
-        &mut |message| note(message),
-    )?;
-    // A login that moved from one place to the other must not leave the old copy behind.
-    if let Some(previous) = previous {
-        if previous.key() == credential.key() && previous.storage != storage {
-            if let Ok(backend) = store.backend(previous.storage) {
-                let _ = backend.delete(&previous.key());
-            }
+    let key = credential.key();
+    let (storage, replaced) = {
+        let _lock = store.lock()?;
+        let previous = store.current().ok().flatten();
+        // What is kept under this very key: in the place this is going to, and where the current login says it is.
+        let mut places = vec![choose_storage(
+            preference,
+            cfg!(target_os = "macos"),
+            &mut |_| {},
+        )?];
+        places.extend(
+            previous
+                .filter(|previous| previous.key() == key && previous.storage != places[0])
+                .map(|previous| previous.storage),
+        );
+        let kept = |place: &StorageKind| store.backend(*place).ok()?.load(&key).ok()?;
+        let replaced: Vec<Option<Credential>> = places.iter().map(kept).collect();
+
+        let keychain = crate::store::keychain_backend();
+        let storage = persist(
+            preference,
+            cfg!(target_os = "macos"),
+            &*keychain,
+            &store.file_backend(),
+            credential,
+            &mut |message| note(message),
+        )?;
+        let current = store.set_current(&Current {
+            server: credential.server.clone(),
+            workspace_id: credential.workspace_id.clone(),
+            storage,
+        });
+        if let Err(error) = current {
+            // The old one speaks on, as if nothing had been tried.
+            let _ = store
+                .backend(storage)
+                .and_then(|backend| match &replaced[0] {
+                    Some(old) => backend.save(&key, old),
+                    None => backend.delete(&key).map(|_| ()),
+                });
+            return Err(error);
+        }
+        // A login that moved from one place to the other must not leave the old copy behind.
+        for place in &places[1..] {
+            let _ = store
+                .backend(*place)
+                .and_then(|backend| backend.delete(&key));
+        }
+        (storage, replaced)
+    };
+    for old in replaced.iter().flatten() {
+        if old.form == Form::Session && end_lineage(old).is_err() {
+            note("앞서 하던 로그인을 서버에서 끊지 못했어요. 설정 › 연결 › 명령줄·AI 도구에서 지워 주세요.");
         }
     }
-    store.set_current(&Current {
-        server: credential.server.clone(),
-        workspace_id: credential.workspace_id.clone(),
-        storage,
-    })?;
     Ok(storage)
+}
+
+/// End a login that is not kept here any more, by the half that lives longest.
+fn end_lineage(old: &Credential) -> Result<(), CliError> {
+    let api = Api::new(&old.server)?;
+    let metadata = discover(&api)?;
+    revoke(&api, &metadata, old.refresh.as_ref().unwrap_or(&old.access))
+}
+
+/// End the whole login one of its halves belongs to (RFC 7009).
+fn revoke(api: &Api, metadata: &Metadata, half: &Secret) -> Result<(), CliError> {
+    let endpoint = metadata.revocation_endpoint.as_deref().ok_or_else(|| {
+        CliError::failure(
+            "revocation_unavailable",
+            "서버가 끊는 주소를 알려 주지 않았어요.",
+        )
+    })?;
+    let response = api
+        .client()
+        .post(endpoint)
+        .form(&[("token", half.expose()), ("client_id", CLIENT_ID)])
+        .send()
+        .map_err(|error| network_error(&error))?;
+    let reply = read_reply(response)?;
+    if (200..300).contains(&reply.status) {
+        Ok(())
+    } else {
+        Err(refusal(&reply))
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -189,16 +348,18 @@ fn with_token(ctx: &Ctx, args: &LoginArgs) -> Result<Outcome, CliError> {
             )
         })?;
     let workspace_id = envelope.workspace_id.to_string();
-    let token = Secret::new(line);
-    let api = Api::new(&origin)?;
+    let credential = Credential::card(&origin, &workspace_id, Secret::new(line));
     // Prove the token before keeping it: a typo or a revoked card is told now, not at first use.
-    let response = api
-        .client()
-        .get(api.url(&Route::SelfInfo.fill(&workspace_id, None, None)))
-        .bearer_auth(token.expose())
-        .send()
-        .map_err(|error| network_error(&error))?;
-    let info: SelfInfo = parse_json(&read_reply(response)?)?;
+    let info = who(&Api::new(&origin)?, &credential).map_err(|error| match error.status {
+        // Another `oort login` would attach nothing.
+        Some(401) if args.here => CliError::new(
+            Kind::LoginRequired,
+            &error.code,
+            "이 토큰은 끝났거나 이 서버의 것이 아니에요. 앱에서 연결을 새로 만들어 붙여 주세요.",
+        )
+        .with_status(401),
+        _ => error,
+    })?;
     if info.workspace_id != workspace_id {
         return Err(CliError::new(
             Kind::Server,
@@ -212,16 +373,12 @@ fn with_token(ctx: &Ctx, args: &LoginArgs) -> Result<Outcome, CliError> {
             "이건 로그인 세션 토큰이에요. 설정에서 만든 카드 토큰을 넣어 주세요.",
         ));
     }
-    let storage = save(
-        ctx,
-        args.storage.into(),
-        &Credential::card(&origin, &workspace_id, token),
-    )?;
+    let kept = keep(ctx, args, &credential, &info)?;
     Ok(Outcome {
         server: origin,
         workspace_id,
         scopes: info.scopes,
-        storage,
+        kept,
         method: "token",
     })
 }
@@ -691,26 +848,25 @@ fn exchange_and_save(
         .map(str::to_string)
         .collect();
     let credential = credential_from_response(origin, &metadata.token_endpoint, token, None)?;
-    match save(ctx, args.storage.into(), &credential) {
-        Ok(storage) => Ok(Outcome {
+    // What the person chose in the browser — the project, the tool — is the server's to say.
+    let info = who(api, &credential);
+    let number = info.as_ref().ok().map(|info| info.id.clone());
+    match info.and_then(|info| keep(ctx, args, &credential, &info)) {
+        Ok(kept) => Ok(Outcome {
             server: origin.to_string(),
             workspace_id: credential.workspace_id.clone(),
             scopes,
-            storage,
+            kept,
             method: "browser",
         }),
         Err(error) => {
-            // The server already opened a session we could not keep: end it rather than leave a
+            // The server already opened a session we did not keep: end it rather than leave a
             // 90-day session that no terminal holds.
-            if let Some(endpoint) = metadata.revocation_endpoint.as_deref() {
-                let _ = api
-                    .client()
-                    .post(endpoint)
-                    .form(&[
-                        ("token", credential.access.expose()),
-                        ("client_id", CLIENT_ID),
-                    ])
-                    .send();
+            if revoke(api, metadata, &credential.access).is_err() {
+                note(&format!(
+                    "방금 승인한 연결을 서버에서 끊지 못했어요. 설정의 연결 목록에서 끊어 주세요: {}",
+                    sanitize(number.as_deref().unwrap_or("oort CLI"))
+                ));
             }
             Err(error)
         }

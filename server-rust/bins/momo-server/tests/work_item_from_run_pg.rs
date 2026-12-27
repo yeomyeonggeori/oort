@@ -852,7 +852,7 @@ async fn only_a_persons_call_from_the_app_makes_an_item() {
     let reply_wake = w
         .raw_run(w.room, Some(plain), None, Some("app"), None)
         .await;
-    let dm = seed_channel(&w.su, w.ws, "dm", w.caller.id, &[w.caller.id]).await;
+    let dm = seed_channel(&w.su, w.ws, "dm", w.caller.id, &[w.caller.id, w.other.id]).await;
     let shelved = seed_channel(&w.su, w.ws, "public", w.caller.id, &[w.caller.id]).await;
     let mut elsewhere = Vec::new();
     for channel in [dm, shelved] {

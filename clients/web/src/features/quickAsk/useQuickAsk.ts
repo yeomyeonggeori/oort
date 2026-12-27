@@ -7,7 +7,7 @@ import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { getCurrentSlot } from "@/lib/session";
 import { acquireSendLine } from "@/features/timeline/sendLine";
-import { useReadStates } from "@/features/workspace/useWorkspace";
+import { rosterQueryKey, useReadStates } from "@/features/workspace/useWorkspace";
 
 // =============================================================================
 // 바로 시키기의 보내기 (#8125).
@@ -97,11 +97,13 @@ export function useQuickAsk(): QuickAsk {
       const first: AskSession = { agent, channelId: null, floorSeq: 0, hadUnread: false, asks: [body], sendIds: [sendId] };
       put(first);
       try {
-        const { channel } = await openDirectMessage(workspaceId, agent.id);
+        const { channel, created } = await openDirectMessage(workspaceId, agent.id);
         client.setQueryData<Channel[]>(["channels", workspaceId], (known) =>
           known ? upsertChannel(known, channel) : known
         );
         void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
+        // 에이전트의 소식(일하는 중 · 앞에 남은 수)은 명부가 아는 방만 듣는다. 방금 생긴 1:1을 다음 명부 읽기(30초)까지 모르지 않게 한다.
+        if (created) void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
         const read = unreadFor(readsRef.current, channel.id);
         const newest = await fetchMessages(workspaceId, channel.id, { limit: 1 }).then(
           (page) => page.messages.reduce((top, message) => Math.max(top, message.seq), 0),

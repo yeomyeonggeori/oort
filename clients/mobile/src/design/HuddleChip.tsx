@@ -24,7 +24,7 @@ import {PageSheet} from './PageSheet';
 import {SheetHeader} from './SheetChrome';
 import {GroupCard, ListRow, SheetScroll} from './sheetParts';
 import {usePalette, useStyles} from './theme';
-import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from './tokens';
+import {ds2Radius, font, space, type Palette} from './tokens';
 import {useReduceMotion} from '../lib/useReduceMotion';
 import {formatHuddleCount, HEADER_PARTS} from './headerParts';
 
@@ -364,7 +364,7 @@ function HuddleChip({
         importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
         style={[styles.slot, {width}, motion]}
         testID="huddle-chip-slot">
-        {/* 유리 면은 칸 줄 안쪽의 바탕 층(높이 42)이다 — 칩의 누르는 자리가 44 를 지킨다. 불투명도는 이 층에 걸지 않는다. */}
+        {/* 유리 면은 칸 줄 안쪽의 바탕 층이다 — 칩의 누르는 자리가 44 를 지킨다. 불투명도는 이 층에 걸지 않는다. */}
         <View
           pointerEvents="none"
           style={[styles.face, isSpeaking && styles.faceSpeaking]}
@@ -447,19 +447,17 @@ function HuddleChip({
   );
 }
 
-const CIRCLE_SLOP = (TOUCH_TARGET - HEADER_PARTS.circle) / 2;
-
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     // 칸 줄 — 세로 44(누르는 자리), 가로는 칩의 폭(호출자가 박는다).
     // 오른쪽 바깥 여백 = 묶음과의 간격 `chipGap`(8 = `space.sm`, 시험이 같은 값인지 잰다).
-    slot: {height: TOUCH_TARGET, justifyContent: 'center', marginRight: space.sm},
+    slot: {height: HEADER_PARTS.cellHeight, justifyContent: 'center', marginRight: space.sm},
     face: {
       position: 'absolute',
       left: 0,
       right: 0,
-      top: CIRCLE_SLOP,
-      bottom: CIRCLE_SLOP,
+      top: HEADER_PARTS.faceInset,
+      bottom: HEADER_PARTS.faceInset,
       borderRadius: ds2Radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: color.border,
@@ -471,7 +469,7 @@ const buildStyles = (color: Palette) =>
     toneLive: {backgroundColor: color.okSurface},
     toneConnecting: {backgroundColor: color.surfaceMuted},
     toneReconnecting: {backgroundColor: color.warnSurface},
-    press: {width: '100%', height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
+    press: {width: '100%', height: HEADER_PARTS.cellHeight, alignItems: 'center', justifyContent: 'center'},
     body: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs},
     headphones: {width: HEADER_PARTS.glyph, height: HEADER_PARTS.glyph},
     count: {fontSize: font.meta, fontWeight: '700', color: color.text},

@@ -27,13 +27,13 @@ export const CONV = {
   headHeight: 62,
   /** `.a-hd{gap:10px}`. */
   headGap: 10,
-  /** 이름 글자(확정 시안 「가」 `.who b{font-size:16px}`, #8126). */
-  titleSize: 16,
+  /** 이름 글자 — 원의 크기를 따라간다(`design/headerParts.ts`, #8126). */
+  titleSize: HEADER_PARTS.title,
   titleTracking: -0.26,
   /** `.a-hd .ttl b svg.ic.s16` — 제목 앞 `#`. */
   titleGlyph: 16,
-  /** `.a-stack .av{width:28px}` — DM 머리의 상대 얼굴. 시안 「가」의 34 는 알약(36)에 꽉 차서, 위아래 4 가 남는 이 값을 지킨다. */
-  titleFace: 28,
+  /** DM 머리의 상대 얼굴 — 원의 크기를 따라간다(`design/headerParts.ts`, #8126). */
+  titleFace: HEADER_PARTS.face,
   /**
    * 머리 가운데 알약(이름 + 보조 글, #4319)의 안쪽 좌우 여백과 칸 사이 간격. 높이는 원(`circle`)과 같은 최소 높이라 머리 줄(`headHeight` 62)이
    * 움직이지 않는다 — 알약은 줄 안에서 원과 같은 키로 선다.

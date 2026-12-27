@@ -12,7 +12,7 @@ import type {QuickAddCandidate, QuickAddListResult} from '@momo/core/features/ho
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {fetchRoster, type Channel, type RosterMember} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import * as ReactNative from 'react-native';
 
@@ -356,8 +356,8 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     await waitFor(() => expect(screen.getByTestId('quick-add-perm-worker-b')).toBeTruthy());
     expect(screen.getByTestId('quick-add-perm-worker-b').props.children).toContain('지난 대화');
     const capText = String(screen.getByTestId('quick-add-perm-cap-worker-b').props.children);
-    expect(capText).toContain('일감 결과 글 게시 가능');
-    expect(capText).toContain('작업 제안 가능');
+    expect(capText).toContain('맡긴 일의 결과를 올려요');
+    expect(capText).toContain('워크스페이스를 바꾸자고 제안해요');
     expect(screen.queryByText(/읽기 전용/)).toBeNull();
     expect(screen.getByTestId('quick-add-team-btn-worker-b')).toBeTruthy();
 
@@ -604,10 +604,16 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     const laterText = String(screen.getByTestId('quick-add-perm-since-later').props.children);
     expect(earlyText).not.toBe(laterText);
     expect(earlyText).toContain('읽을 수 있는 범위');
-    expect(earlyText).toContain('이번 연결 승인 전의 글도 읽어요');
-    expect(earlyText).toContain(GRANT_1);
-    expect(laterText).toContain('이번 연결 승인 전의 글도 읽어요');
-    expect(laterText).toContain(GRANT_2);
+    expect(earlyText).toContain('지금 추가하기 전의 글도 읽어요');
+    expect(laterText).toContain('지금 추가하기 전의 글도 읽어요');
+    // 읽기 허락의 긴 ID는 문장이 아니라 「자세히」 안에 선다(#8126 16번).
+    for (const [handle, grant] of [['since-early', GRANT_1], ['since-later', GRANT_2]] as const) {
+      expect(String(screen.getByTestId(`quick-add-perm-${handle}`).props.children)).not.toContain(grant);
+      fireEvent.press(screen.getByTestId(`quick-add-details-toggle-${handle}`));
+      await waitFor(() =>
+        expect(String(screen.getByTestId(`quick-add-read-grant-id-${handle}`).props.children)).toContain(grant),
+      );
+    }
     expect(screen.getByTestId('quick-add-team-btn-since-early')).toBeTruthy();
     expect(screen.getByTestId('quick-add-team-btn-since-later')).toBeTruthy();
 
@@ -621,6 +627,36 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       fireEvent.press(lockedBtn);
     }
     expect(approveQuickAdd).toHaveBeenCalledTimes(0);
+  });
+
+  it('보안 회귀(QA2 ⑥): 「자세히」가 이미 켜진 팀 기억 읽기를 연결마다 사실대로 말한다', async () => {
+    listAddable.mockResolvedValueOnce(
+      makeListOk([
+        makeCandidate({
+          connectionId: '00000000-0000-7000-8000-000000000331',
+          agentMemberId: '00000000-0000-7000-8000-000000000431',
+          handle: 'memory-on',
+          existingTeamMemoryGrant: true,
+        }),
+        makeCandidate({
+          connectionId: '00000000-0000-7000-8000-000000000332',
+          agentMemberId: '00000000-0000-7000-8000-000000000432',
+          handle: 'memory-off',
+          existingTeamMemoryGrant: false,
+        }),
+      ]),
+    );
+    renderTab({role: 'owner'});
+
+    await waitFor(() => expect(screen.getByTestId('quick-add-details-toggle-memory-on')).toBeTruthy());
+    for (const [handle, line] of [
+      ['memory-on', '팀 기억을 이미 읽을 수 있어요'],
+      ['memory-off', '팀 기억은 읽지 못해요'],
+    ] as const) {
+      fireEvent.press(screen.getByTestId(`quick-add-details-toggle-${handle}`));
+      const details = within(screen.getByTestId(`quick-add-details-${handle}`));
+      expect(details.getByTestId(`quick-add-team-memory-${handle}`)).toHaveTextContent(line);
+    }
   });
 
   it('보안 회귀(r2 Medium #1): 승인 전 카드에 인증 방식 · 승인 채널 수 · 방 공개 상태 · 부름/일감 수신 · 새 권한 0건 · 표시용 ID를 노출한다', async () => {
@@ -658,7 +694,7 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       screen.getByTestId('quick-add-account-meta-team-agent-1').props.children,
     );
     expect(accountMeta).toContain('OAuth');
-    expect(accountMeta).toContain('2 → 3 / 50');
+    expect(accountMeta).toContain('2곳 → 3곳 (최대 50곳)');
 
     const visibleIds = String(
       screen.getByTestId('quick-add-visible-ids-team-agent-1').props.children,
@@ -669,11 +705,11 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     const channelMeta = String(
       screen.getByTestId('quick-add-channel-meta-team-agent-1').props.children,
     );
-    expect(channelMeta).toContain('공개 채널 · 둘러보기 표시');
+    expect(channelMeta).toMatch(/공개 채널 · 채널 둘러보기에 보임 · 멤버 \d+명 · 게스트 없음 · 기밀 채널 아님 · 보관한 채널 아님/);
     expect(channelMeta).toContain(CH);
 
     const capMeta = String(screen.getByTestId('quick-add-perm-cap-team-agent-1').props.children);
-    expect(capMeta).toContain('부름 수신 가능 · 일감 수신 가능');
+    expect(capMeta).toContain('부르면 알림을 받아요 · 맡긴 일을 받아요');
 
     const zeroGrants = String(
       screen.getByTestId('quick-add-zero-grants-team-agent-1').props.children,
@@ -911,7 +947,7 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     expect(screen.queryByTestId('quick-add-logo-generic-card-img', hidden)).toBeNull();
     expect(
       String(screen.getByTestId('quick-add-account-line-generic-card').props.children),
-    ).toContain('일반 연결');
+    ).toContain('바깥 연결');
   });
 
   it('폰 판정 회귀(High #3): 개인 요청 대기 카드에 요청 거두기 단추와 낭독 이름을 두고 거두기 호출을 코어 함수로 모은다', async () => {

@@ -8,7 +8,9 @@ export const messageKeys = [
   "appRuns.notice.who",
   "appRuns.setting.notTaken",
   "appRuns.setting.off",
+  "appRuns.setting.offFailed",
   "appRuns.setting.on",
+  "appRuns.setting.onFailed",
   "appRuns.setting.title"
 ] as const;
 
@@ -21,7 +23,9 @@ export const argumentSpecs = {
   "appRuns.notice.who": {},
   "appRuns.setting.notTaken": {},
   "appRuns.setting.off": {},
+  "appRuns.setting.offFailed": {},
   "appRuns.setting.on": {},
+  "appRuns.setting.onFailed": {},
   "appRuns.setting.title": {}
 } as const;
 
@@ -34,6 +38,8 @@ export interface MessageArgs {
   "appRuns.notice.who": Record<string, never>;
   "appRuns.setting.notTaken": Record<string, never>;
   "appRuns.setting.off": Record<string, never>;
+  "appRuns.setting.offFailed": Record<string, never>;
   "appRuns.setting.on": Record<string, never>;
+  "appRuns.setting.onFailed": Record<string, never>;
   "appRuns.setting.title": Record<string, never>;
 }

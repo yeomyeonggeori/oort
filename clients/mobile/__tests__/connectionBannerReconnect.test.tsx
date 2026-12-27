@@ -4,7 +4,7 @@ import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-libr
 import type {LocalePreferencePort} from '@momo/core/i18n';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {FixedScheme} from '../src/design/theme';
-import {OortLoader} from '../src/design/brand/OortLoader';
+import {ComettoMini} from '../src/design/brand/ComettoMini';
 import {TOUCH_TARGET} from '../src/design/tokens';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {createMobileLocaleController} from '../src/i18n/controller';
@@ -111,7 +111,7 @@ describe('끊김 띠', () => {
     render(header(offlineScene(), onReconnect));
     const banner = screen.getByTestId('connection-banner');
     expect(banner).toHaveTextContent('연결 중…');
-    expect(within(banner).UNSAFE_getByType(OortLoader).props.still).toBe(false);
+    expect(within(banner).UNSAFE_getByType(ComettoMini).props.still).toBe(false);
     expect(banner.props.accessibilityRole).toBe('text');
     expect(within(banner).queryByTestId('connection-banner-action')).toBeNull();
     expect(screen.getByTestId('connection-banner-layer').props.pointerEvents).toBe('none');

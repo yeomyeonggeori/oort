@@ -2,6 +2,7 @@ import {
   agentSubscriptionPairs,
   applyAgentEvent,
   candidatesFrom,
+  isTerminalProgressFrame,
   parseSubscriptionKey,
   pruneTracks,
   signalKey,
@@ -11,16 +12,21 @@ import {
 } from '@momo/core/features/agents/agentRail';
 import {resolveAgentWorkingSignals} from '@momo/core/features/agents/workingSignal';
 import type {AgentProgressEvent} from '@momo/core/lib/realtimeEvents';
+import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {
   knownRunIds,
+  noteRunFrame,
+  nudgeRunProgress,
   resetRunProgress,
   runProgressSignals,
   startRunProgress,
   subscribeRunProgress,
 } from './agentRunProgressStore';
 import {observeAgentProgress, resetEndedRuns} from './endedRuns';
+import {agentLivenessQuery} from './useAgentLiveness';
 import {useInvalidateInboxLedgers} from '../inbox/useInbox';
+import {appStateForeground} from '../readState/useViewingBeat';
 import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 import {useChannels, useDirectory} from '../workspace/queries';
@@ -86,6 +92,7 @@ const SWEEP_INTERVAL_MS = 15_000;
 export function AgentWorkingRail(): null {
   const {workspaceId} = useSession();
   const {rail, subscriptionsWanted} = useRealtime();
+  const queryClient = useQueryClient();
   const channelsQuery = useChannels(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
 
@@ -190,13 +197,17 @@ export function AgentWorkingRail(): null {
       // ADR-0155 — `applyAgentEvent` 가 끝난 run 을 트랙에서 지우기 전에 적는다.
       // 그 기록이 없으면 「run 은 끝났는데 stream 은 열림」을 영영 알 수 없다.
       observeAgentProgress(event);
+      // 서버가 진행을 적는 일은 서버의 답이 끝을 말한다(ADR-0200 D1). 끝난 것을 본 순간 한 번 당겨 읽는다: 답이 선 뒤에도 30초까지 「하고 있어요」가 남지 않게(#8097).
+      if (isTerminalProgressFrame(event)) nudgeRunProgress(pair.channelId);
       const next = applyAgentEvent(tracksRef.current, event, pair, nowMs);
       // 트랙이 그대로여도 위의 무효화는 이미 일어났고, 그래야 한다. 끝난 런은
       // `applyAgentEvent` 가 트랙에서 **지우고** 같은 맵을 돌려줄 수 있는데,
       // 인박스에게 그 프레임은 「행 하나가 사라졌다」는 소식이다.
-      if (next === tracksRef.current) return;
+      const moved = next !== tracksRef.current;
       tracksRef.current = next;
-      publish(nowMs);
+      // 트랙이 먼저다: 기다리던 줄을 거두는 순간 그 자리를 이 트랙이 이어받는다(ADR-0245 CQ7-7).
+      noteRunFrame(pair.channelId, event);
+      if (moved) publish(nowMs);
     },
     [invalidateInboxLedgers, publish],
   );
@@ -224,8 +235,10 @@ export function AgentWorkingRail(): null {
       workspaceId,
       channelIds: progressChannelsKey.split(','),
       rail,
+      livenessOf: agentId => queryClient.fetchQuery(agentLivenessQuery(workspaceId, agentId)),
+      foreground: appStateForeground,
     });
-  }, [rail, subscriptionsWanted, workspaceId, progressChannelsKey]);
+  }, [rail, subscriptionsWanted, workspaceId, progressChannelsKey, queryClient]);
 
   useEffect(
     () => subscribeRunProgress(() => publish(Date.now())),

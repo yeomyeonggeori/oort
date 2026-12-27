@@ -26,6 +26,10 @@
 //! `memory_suggest`, which writes as another database role: its proposal stands before the line does. Made again it
 //! is the same one to the database, and in other words a second one — which nobody has unless a person accepts it.
 //!
+//! So a line is never left out by itself: whoever takes the job next would not find it, and would run the tool a second
+//! time. In a conversation that takes nothing new (ADR-0241 D6, #8175) no tool is run at all ([`Before::Shut`]), and if one
+//! is shut while a tool is at work its line is refused, and what the tool did is undone with it.
+//!
 //! ## Why the lock ladder is re-derived here
 //!
 //! `momo_t3::with_t3_lifecycle_tx` must be entered with the cloud host id
@@ -47,8 +51,9 @@ use momo_agent::tools::{
 };
 use momo_db::{sqlx, DbError, PgConnection, PgPool};
 use momo_messaging::{
-    cent_channel, find_client_message_in_tx, lock_channel_counter_in_tx, send_message_in_tx,
-    send_run_line_in_tx, send_thread_notice_in_tx, MessageType, NewMessage,
+    cent_channel, dm_unavailable_in_tx, find_client_message_in_tx, lock_channel_counter_in_tx,
+    send_message_in_tx, send_run_line_in_tx, send_thread_notice_in_tx, DmWriter, MessageType,
+    NewMessage, DM_UNAVAILABLE_MESSAGE,
 };
 use momo_outbox::{emit_outbox, hold_claimed_job_in_tx, ClaimedAgentJob, OutboxKind};
 use momo_t3::work_control::{
@@ -115,43 +120,51 @@ impl CallOf {
 /// Never returns `Err` for a *tool* failure — a refused or impossible tool call
 /// is a [`ToolResult`] with `is_error: true`, because that is what the model
 /// must be shown next. `Err` is reserved for a database failure, which is the
-/// worker's problem and gets the worker's retry.
+/// worker's problem and gets the worker's retry. Nor for a conversation that takes
+/// nothing new, which is told in its own sentence and in no line.
 pub async fn execute(
     pool: &PgPool,
     context: &ToolContext,
     call: &ToolCall,
 ) -> Result<ToolResult, DbError> {
     let cap = momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS;
-    let result = execute_with_output_cap(pool, context, call, cap, None).await;
-    result.map_err(|error| match error {
-        JobTxError::Db(error) => error,
+    match execute_with_output_cap(pool, context, call, cap, None).await {
+        Ok(result) => {
+            Ok(result.unwrap_or_else(|| ToolResult::error(&call.call_id, DM_UNAVAILABLE_MESSAGE)))
+        }
+        Err(JobTxError::Db(error)) => Err(error),
         // there is no job it could have lost
-        JobTxError::NotMine => DbError::from(sqlx::Error::RowNotFound),
-    })
+        Err(JobTxError::NotMine) => Err(DbError::from(sqlx::Error::RowNotFound)),
+    }
 }
 
 /// Like [`execute`], for a job, and with an explicit character cap on the `tool_result`
 /// channel message (`props.output` and `body`, #7366). The returned
 /// [`ToolResult`] of a call that has just run preserves the original uncapped `output` so model
 /// continuations and direct tool answers are never truncated.
+///
+/// `None`: nothing new can be said in the conversation (ADR-0241 D6, #8175). The tool has not run, no line says so, and the
+/// caller ends the turn.
 pub(crate) async fn execute_with_output_cap(
     pool: &PgPool,
     context: &ToolContext,
     call: &ToolCall,
     max_output_chars: usize,
     of: Option<CallOf>,
-) -> Result<ToolResult, JobTxError> {
+) -> Result<Option<ToolResult>, JobTxError> {
     let tx = ToolTx {
         context: context.clone(),
         call_id: call.call_id.clone(),
         max_output_chars,
         of,
     };
-    if let Some(returned) = tx.returned_before(pool).await? {
-        return Ok(returned);
+    match tx.look_before(pool).await? {
+        Before::Shut => return Ok(None),
+        Before::Returned(returned) => return Ok(Some(returned)),
+        Before::Nothing => {}
     }
     let ready = prepare(pool, context, call).await?;
-    tx.run(pool, ready).await
+    tx.run(pool, ready).await.map(Some)
 }
 
 /// Record a call that is refused **before** any approval (ADR-0188 R0.1 A′, `ToolDisposition::Refused`): the
@@ -185,6 +198,17 @@ struct ToolTx {
 /// What the model hears of an approved call whose line somebody has deleted.
 const RESULT_DELETED: &str = "This call has already run once, and its result was deleted from the \
      conversation. It is not run again.";
+
+/// What is known of a call ahead of everything that is read, refused or locked for it.
+enum Before {
+    /// Nothing new can be said in the conversation: the tool does not run.
+    Shut,
+    /// An approved call has run at an earlier attempt of its job, and returned this. What was true of it then need not be
+    /// true any more.
+    Returned(ToolResult),
+    /// It is still to be run.
+    Nothing,
+}
 
 /// The line of a call in the room.
 enum ResultLine {
@@ -237,20 +261,22 @@ impl ToolTx {
         Ok(())
     }
 
-    /// What an approved call returned before, ahead of everything that is read, refused or locked for the call: what was
-    /// true of it when it ran need not be true any more.
-    async fn returned_before(&self, pool: &PgPool) -> Result<Option<ToolResult>, JobTxError> {
-        if !matches!(self.of, Some(CallOf::Approved(_))) {
-            return Ok(None);
-        }
+    /// The look before the call. It is a transaction of its own: `memory_suggest` does its part before the one of the call
+    /// opens, and in that one whoever ends a session or opens one has the session, or a place for it, before the room's
+    /// counter.
+    async fn look_before(&self, pool: &PgPool) -> Result<Before, JobTxError> {
         let tx = self.clone();
         with_job_tx(pool, self.context.workspace_id, move |conn| {
             Box::pin(async move {
+                let (workspace, room) = (tx.context.workspace_id, tx.context.channel_id);
+                if dm_unavailable_in_tx(conn, workspace, room, DmWriter::AgentOrServer).await? {
+                    return Ok(Before::Shut);
+                }
                 let ResultLine::Stands(returned) = tx.result_line_in_tx(conn).await? else {
-                    return Ok(None);
+                    return Ok(Before::Nothing);
                 };
                 tx.hold_job_in_tx(conn).await?;
-                Ok(Some(returned))
+                Ok(Before::Returned(returned))
             })
         })
         .await

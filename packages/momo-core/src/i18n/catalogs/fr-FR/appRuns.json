@@ -8,5 +8,7 @@
   "appRuns.setting.title": "Envoyer le nombre de plantages",
   "appRuns.setting.on": "Vos messages et les noms ne sont jamais envoyés",
   "appRuns.setting.off": "Les nombres déjà envoyés ne peuvent pas être supprimés, car on ne sait pas à qui ils sont",
-  "appRuns.setting.notTaken": "Ce serveur ne les accepte pas"
+  "appRuns.setting.notTaken": "Ce serveur ne les accepte pas",
+  "appRuns.setting.offFailed": "La désactivation a échoué. Réessayez.",
+  "appRuns.setting.onFailed": "L’activation a échoué. Réessayez."
 }

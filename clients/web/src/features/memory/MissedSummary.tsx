@@ -1,34 +1,55 @@
-import { useState } from "react";
-import {
-  deriveMissedCard,
-  memoryOffReason,
-  type MissedCardState,
-} from "@momo/core/features/memory/presentation";
+import { useEffect, useState } from "react";
+import { listScrollingAround, SCROLLING_QUIET_MS } from "@/features/timeline/scrollHold";
+import { memoryIsOff } from "@momo/core/features/memory/model";
+import { deriveMissedCard } from "@momo/core/features/memory/presentation";
 import { MissedSummaryCard } from "./MissedSummaryCard";
-import {
-  queryView,
-  useMemorySettings,
-  useMissedDigests,
-} from "./useMemory";
+import { useMemorySettings, useMissedDigests } from "./useMemory";
 
 // =============================================================================
 // 놓친 대화 요약 (V1, #3165): the connected half. Mounted by the channel shell
-// when the reader comes back to unread messages.
+// when the reader comes back to unread messages; it draws nothing until there is
+// a summary to show (`deriveMissedCard`, ADR-0196 증보 2026-12-26).
 //
 // The anchor is the read cursor AS IT STOOD when the channel was opened
 // (`lastReadSeq`), and `headSeq` is the newest sequence at that moment. Both are
 // visit-frozen by the shell, so the card does not change under the reader when
 // the live cursor advances.
 //
-// Dismissal is per visit: it lives in this component's state, keyed by what the
-// card showed (state and newest digest), so a newer digest or a different state
-// shows again. Leaving the channel and coming back with new unread starts clean.
+// Dismissal is per visit: it lives in this component's state as "up to here", so
+// only a digest that reaches PAST what was on screen (or past the head the reader
+// came back to) shows the card again. Leaving the channel and coming back with new
+// unread starts clean.
 // =============================================================================
 
-function newestToSeq(state: MissedCardState): number {
-  return state.kind === "ready"
-    ? state.digests.reduce((max, digest) => Math.max(max, digest.toSeq), 0)
-    : 0;
+/**
+ * True once the channel's list has kept its place and height for `SCROLLING_QUIET_MS`.
+ * While the reader scrolls up, and while a list just opened is still measuring its
+ * rows, `scrollHold` cannot hold the line being read: a card standing up right then
+ * pushed it down by the card's own height (208px measured, #8126). It waits instead.
+ */
+function useListAtRest(arrived: boolean): boolean {
+  const [atRest, setAtRest] = useState(false);
+  useEffect(() => {
+    if (!arrived) {
+      setAtRest(false);
+      return;
+    }
+    let timer = 0;
+    let seen: string | null = null;
+    const look = () => {
+      const list = document.querySelector('[data-testid="chat-timeline"] .timeline-scroller');
+      const place = `${list?.scrollTop}/${list?.scrollHeight}`;
+      if (place === seen && !listScrollingAround(list)) {
+        setAtRest(true);
+        return;
+      }
+      seen = place;
+      timer = window.setTimeout(look, SCROLLING_QUIET_MS);
+    };
+    look();
+    return () => window.clearTimeout(timer);
+  }, [arrived]);
+  return arrived && atRest;
 }
 
 export function MissedSummary({
@@ -49,48 +70,26 @@ export function MissedSummary({
   /** Called after the reader closes the card, so the shell can put focus somewhere real. */
   onDismissed?: () => void;
 }) {
-  const settings = useMemorySettings(workspaceId);
-  const off =
-    settings.status === "success"
-      ? memoryOffReason(settings.data, channelId)
-      : null;
-  // No digest request while memory is off: the answer would only be empty, and
-  // the card must say WHY instead of reading as "nothing to summarize".
-  const digests = useMissedDigests(
+  const settings = useMemorySettings(workspaceId).data;
+  // No digest request while memory is off: the answer would only be empty.
+  const page = useMissedDigests(
     workspaceId,
     channelId,
     lastReadSeq ?? 0,
-    settings.status === "success" && off === null
-  );
+    settings !== undefined && !memoryIsOff(settings, channelId)
+  ).data;
+  const card = deriveMissedCard({ settings, page, channelId, headSeq });
+  const [dismissedThrough, setDismissedThrough] = useState(0);
 
-  const state: MissedCardState = deriveMissedCard({
-    settings: queryView(settings),
-    digests:
-      settings.status === "success" && off === null ? queryView(digests) : null,
-    channelId,
-    headSeq,
-  });
-  // Dismissal is remembered as "up to here": closing the card in any state hides
-  // it for the visit, and only a digest that reaches PAST what was on screen (or
-  // past the head the reader came back to) shows it again. Keying on the state
-  // kind would bring the card back the moment loading turned into ready.
-  const [dismissedThrough, setDismissedThrough] = useState<number | null>(null);
-
-  if (state.kind === "hidden") return null;
-  if (dismissedThrough !== null) {
-    const fresh = state.kind === "ready" && newestToSeq(state) > dismissedThrough;
-    if (!fresh) return null;
-  }
+  const newest = card?.digests.reduce((max, digest) => Math.max(max, digest.toSeq), 0) ?? 0;
+  const atRest = useListAtRest(card !== null && newest > dismissedThrough);
+  if (card === null || !atRest) return null;
   return (
     <MissedSummaryCard
-      state={state}
+      card={card}
       channelId={channelId}
-      onRetry={() => {
-        void settings.refetch();
-        if (digests.isError) void digests.refetch();
-      }}
       onDismiss={() => {
-        setDismissedThrough(Math.max(headSeq, newestToSeq(state)));
+        setDismissedThrough(Math.max(headSeq, newest));
         onDismissed?.();
       }}
       onJump={onJump}

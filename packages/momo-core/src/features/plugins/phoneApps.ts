@@ -46,7 +46,7 @@ export const PHONE_APPS_COPY = {
   // (이번 한 번 · 이 세션 동안)는 카드가 말한다: 여기서 하나만 있다고 단정하지 않는다.
   writeNote: "쓰기 도구는 승인 카드로 물어보고, 「항상 허용」은 없어요.",
   loading: "앱을 불러오는 중이에요.",
-  emptyHeadline: "보여 줄 앱이 아직 없어요.",
+  emptyHeadline: "보여 줄 앱이 아직 없어요",
   emptyDetail: "서버에 등록된 공식 앱이 생기면 여기에 나타나요.",
   errorHeadline: "앱 목록을 불러오지 못했어요.",
   errorDetail: "잠시 뒤에 다시 시도해 주세요.",

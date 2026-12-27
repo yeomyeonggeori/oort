@@ -128,8 +128,18 @@ try {
   const submitLabel = await page.textContent('[data-testid="login-submit"]');
   record(
     "deeplink-is-the-join-screen",
-    (submitLabel ?? "").includes("팀에 들어가기"),
+    (submitLabel ?? "").includes("팀에 참여"),
     `submit=${submitLabel}`
+  );
+  // ADR-0243 D9: the tab keeps the invite over a reload, and leaving the join
+  // step drops it, so the fresh visit below opens D0 again.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector('[data-testid="onboarding-join"]', { timeout: 20000 });
+  record("reload-keeps-the-invite", !page.url().includes("not-a-real-invite-code"), page.url());
+  await page.click('[data-testid="join-sign-in-link"]');
+  record(
+    "leaving-the-join-step-drops-the-invite",
+    !(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).includes("not-a-real-invite-code")
   );
 
   // ---- 2) the discovery rows never appear in a browser ---------------------
@@ -202,11 +212,11 @@ try {
     (deadBaseError ?? "").includes("서버에 닿지 못했어요"),
     `error=${deadBaseError}`
   );
-  // MOMO-609 / G-1: a base that cannot answer must END. #2809: the password
-  // does not survive a failed sign-in, and the guide turns 당황.
+  // MOMO-609 / G-1: a base that cannot answer must END. #3267: nobody judged
+  // the password, so it stays for the next press; the guide turns 당황.
   record(
-    "unreachable-base-ends-and-clears-password",
-    (await page.inputValue('[data-testid="login-password"]')) === "" &&
+    "unreachable-base-ends-and-keeps-password",
+    (await page.inputValue('[data-testid="login-password"]')) === password &&
       (await page.getAttribute('[data-testid="cometto-guide"]', "data-expression")) ===
         "flustered"
   );

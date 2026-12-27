@@ -433,7 +433,7 @@ export function ChoiceRadios({
                 // same id.
                 if (choice.id === value) onChange(choice.id);
               }}
-              className="mt-1 accent-ink focus-visible:focus-ring"
+              className="ai-connect-radio focus-visible:focus-ring"
             />
             <span className="flex min-w-0 flex-col gap-px">
               <span className="text-body text-ink">{choice.label}</span>
@@ -533,7 +533,6 @@ export function SelectField({
           label: choice.label,
           disabled: choice.disabled,
         }))}
-        className="h-control-sm rounded-sm bg-surface-raised text-body"
       />
       {hint && (
         <p

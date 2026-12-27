@@ -176,11 +176,11 @@ describe("대기열 앞의 일 (ADR-0200 D3)", () => {
 
 describe("빈 기록 안내는 수령 전과 후가 다르다", () => {
   it("가져가지 않은 run, 가져간 run, 끝난 run, 아직 못 읽음", () => {
-    expect(runEmptyState({ phase: "queued" }).headline).toBe("아직 아무도 일을 가져가지 않았어요.");
-    expect(runEmptyState({ phase: "claimed" }).headline).toBe("가져갔지만 아직 보고가 없어요.");
-    expect(runEmptyState({ phase: "running" }).headline).toBe("가져갔지만 아직 보고가 없어요.");
-    expect(runEmptyState({ phase: "succeeded" }).headline).toBe("남은 기록이 없어요.");
-    expect(runEmptyState(null).headline).toBe("아직 받은 기록이 없어요.");
+    expect(runEmptyState({ phase: "queued" }).headline).toBe("아직 아무도 일을 가져가지 않았어요");
+    expect(runEmptyState({ phase: "claimed" }).headline).toBe("가져갔지만 아직 보고가 없어요");
+    expect(runEmptyState({ phase: "running" }).headline).toBe("가져갔지만 아직 보고가 없어요");
+    expect(runEmptyState({ phase: "succeeded" }).headline).toBe("남은 기록이 없어요");
+    expect(runEmptyState(null).headline).toBe("아직 받은 기록이 없어요");
   });
 });
 

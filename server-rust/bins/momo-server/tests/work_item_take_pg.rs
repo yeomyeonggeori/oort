@@ -16,6 +16,7 @@
 //! | `by_hand_is_a_fact_until_a_tool_had_the_stage` | moved there by the assignee's own hand: by hand; taken and let go of, by 「놓기」 or by another taker in the flow: not any more, though the open step looks the same; moved by a lead, out of a tool's hands or handed on: never. The assignee is there or gone. The item, both lists and a hand say the same (#8202) | `by_hand` · `assignee_available` in `load_flow_views_in_tx` |
 //! | `let_go_before_any_stage_it_is_planned_again` | release, another assignee and another taker put an item nobody got past the first stage back to 예정; past one it stays 진행 중 | the status in `release_in_tx` |
 //! | `nobody_else_learns_the_token_or_the_time` | responses, audit and frames; which tool held it is its owner's to read | `step_dto` · `record_in_tx` |
+//! | `which_connection_holds_a_step_is_its_owners_alone_to_read` (ADR-0216 증보 D37, R50) | two connections of one tool on two items: the app tells their owner which is on which, by the number each connection answers for itself, in 「내 업무」 and in the steps; the assignee, a lead, a workspace owner and a connection read no number, and there is none where nobody holds it | the comparison with `viewer` in `load_now_in_tx` · `step_dto` |
 //! | `the_words_of_work_reach_a_tool_without_an_invite_code` | title, description and each field of a note, at the take and at both hand-overs; the version is the written words' (ADR-0243 D12) | `work_in_tx` · `item_answer` |
 //! | `the_notes_come_apart_from_the_work` | author and source on each, a redacted one without words; neither tool in the call list | `work_in_tx` · the `name` CHECK of migration 266 |
 //! | `a_proposal_names_what_it_waits_for` | needs at creation, their numbers in the list | `checked_start` · `load_flow_views_in_tx` |
@@ -1957,6 +1958,97 @@ async fn nobody_else_learns_the_token_or_the_time() {
         assert!(!of(&s.lead).contains(private), "{private}");
         assert!(of(&s.member).contains(private), "{private}: one's own");
     }
+}
+
+/// ADR-0216 증보 D37 (R50): one person's connections of one tool are told apart in the app by their numbers, and by nobody
+/// else.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn which_connection_holds_a_step_is_its_owners_alone_to_read() {
+    const KEY: &str = "holderConnectionId";
+    const MINE: &str = "/work-items?view=mine_or_confirm";
+    let s = Stage::new().await;
+    let project = s.staffed().await;
+    s.add(&s.lead, &project, s.owner.id).await;
+    s.set_project(&project, json!({"maxActiveSteps": 10})).await;
+    let cards = [
+        s.claude(&s.member, &project).await,
+        s.claude(&s.member, &project).await,
+    ];
+    let mut numbers = Vec::new();
+    for card in &cards {
+        let me = "/dev-access/self";
+        let (status, text) = s.raw(card, Method::GET, me, Value::Null).await;
+        assert_eq!(status, 200, "{text}");
+        let told: Value = serde_json::from_str(&text).expect("JSON");
+        numbers.push(told["id"].clone());
+    }
+    assert!(numbers[0].is_string() && numbers[0] != numbers[1]);
+    let mut items = Vec::new();
+    for title in ["첫 연결의 일", "둘째 연결의 일", "아무도 안 쥔 일"] {
+        items.push(s.item(&s.member, &project, title).await);
+    }
+    let token = s.taken(&cards[0], &items[0]).await;
+    s.taken(&cards[1], &items[1]).await;
+    let steps = async |who: &Person, item: &str| {
+        let path = format!("{item}/steps");
+        s.ok(who, Method::GET, &path, Value::Null).await["steps"].take()
+    };
+    let row_of = async |who: &Person, item: &str| {
+        let page = s.ok(who, Method::GET, MINE, Value::Null).await;
+        let rows = page["workItems"].as_array().expect("rows").clone();
+        rows.into_iter()
+            .find(|row| row["number"] == number(item))
+            .expect("a row")
+    };
+
+    // Their owner, in the app: each item says which connection it is with, and one nobody holds says nothing.
+    let wanted = [Some(&numbers[0]), Some(&numbers[1]), None];
+    for (item, wanted) in items.iter().zip(wanted) {
+        assert_eq!(steps(&s.member, item).await[0].get(KEY), wanted, "{item}");
+        assert_eq!(row_of(&s.member, item).await["now"].get(KEY), wanted);
+    }
+    // Nobody else in the app, whatever they are here: whose tool it is, and not which.
+    for who in [&s.lead, &s.owner] {
+        let told = steps(who, &items[0]).await;
+        assert_eq!(told[0]["holderMemberId"], json!(s.member.id));
+        assert!(!told.to_string().contains(KEY), "{told}");
+    }
+    // Not even whoever it is assigned to. The app never leaves a step so, and the reader is judged by itself.
+    let given =
+        "UPDATE work_item SET assignee_member_id = $3 WHERE workspace_id = $1 AND number = $2";
+    for to in [s.lead.id, s.member.id] {
+        let update = sqlx::query(given).bind(s.ws).bind(number(&items[1]));
+        update.bind(to).execute(&s.su).await.expect("assign it");
+        if to == s.lead.id {
+            let row = row_of(&s.lead, &items[1]).await;
+            assert_eq!(row["now"]["holderMemberId"], json!(s.member.id), "{row}");
+            assert!(!row.to_string().contains(KEY), "{row}");
+        }
+    }
+    // Nor any connection, its own included.
+    for card in &cards {
+        for path in ["/work-items", &items[0], &format!("{}/steps", items[0])] {
+            let (_, text) = s.raw(card, Method::GET, path, Value::Null).await;
+            assert!(!text.contains(KEY), "{path}: {text}");
+        }
+    }
+    // What a connection held keeps its number for its owner once it is over; let go of, there is none.
+    let (_, answer) = s.hand_on(&cards[0], &items[0], &token).await;
+    assert!(!answer.to_string().contains(KEY), "{answer}");
+    let step = answer["work"]["token"].is_string().then_some(&numbers[0]);
+    let told = steps(&s.member, &items[0]).await;
+    assert_eq!(
+        (told[1].get(KEY), told[0].get(KEY)),
+        (Some(&numbers[0]), step)
+    );
+    let told = steps(&s.lead, &items[0]).await;
+    assert!(!told.to_string().contains(KEY), "{told}");
+    let open = steps(&s.member, &items[1]).await[0]["id"].take();
+    let path = format!("{}/steps/{}/release", items[1], open.as_str().expect("id"));
+    s.ok(&s.member, Method::POST, &path, Value::Null).await;
+    assert_eq!(steps(&s.member, &items[1]).await[0].get(KEY), None);
+    assert_eq!(row_of(&s.member, &items[1]).await["now"].get(KEY), None);
 }
 
 /// ADR-0243 D12 (I-6): what people and tools wrote about an item is read by the next tool without the invite in it. A

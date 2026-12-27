@@ -10,7 +10,7 @@ import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/
 //   밀리지 않는다   안쪽 어디에 초점이 가도 목록을 담은 상자는 스크롤되지 않는다(`overflow: hidden`이면 입력칸 뒤로 들어간 몫만큼 밀렸다).
 //   눌린다          빈 작업 띠 자리에 선 이동 알약을 독이 가로막지 않는다. 카드 자신은 누름을 받는다.
 //   폰 폭           600 미만에서는 아무것도 겹치지 않는다.
-//   읽힌다          짙은 단추가 입력칸 뒤로 지나가도 「Enter로 보내기」 줄의 대비가 4.5 아래로 내려가지 않는다.
+//   읽힌다          짙은 단추가 입력칸 뒤로 지나가도 안내 줄(`data-composer-meta-slot`)의 대비가 4.5 아래로 내려가지 않는다.
 // =============================================================================
 
 const HEAD = 64;
@@ -102,7 +102,15 @@ describe.skipIf(ENGINES.length === 0)("대화는 떠 있는 머리와 입력칸 
     });
     const end = await measure(page);
     expect(end.gap).toBe(0);
-    expect(end.last).toBe(end.dockTop);
+    // 에이전트가 있는 대화는 입력창 위에 서는 코메토의 머리만큼(14) 더 비켜 선다. 없는 대화는 입력칸에 바로 닿는다(#8126).
+    expect(end.dockTop - end.last).toBe(14);
+    await page.evaluate(() => {
+      document.querySelector("form")!.removeAttribute("data-rail");
+      const list = document.getElementById("list")!;
+      list.scrollTop = list.scrollHeight;
+    });
+    const plain = await measure(page);
+    expect([plain.gap, plain.dockTop - plain.last]).toEqual([0, 0]);
     await page.close();
   });
 
@@ -151,7 +159,8 @@ describe.skipIf(ENGINES.length === 0)("대화는 떠 있는 머리와 입력칸 
   it.each(ENGINES)("%s: 폰 폭(600 미만)에서는 목록이 머리와 입력칸 사이에만 선다", async (engine) => {
     const page = await open(engine, 390);
     const at = await measure(page);
-    expect(at.list).toEqual({ top: HEAD, bottom: 600 - DOCK });
+    // 에이전트가 있는 대화는 코메토의 머리만큼(6) 목록이 짧다(#8126).
+    expect(at.list).toEqual({ top: HEAD, bottom: 600 - DOCK - 6 });
     expect(at.first).toBe(HEAD);
     expect(at.padding).toEqual(["0px", "0px"]);
     await page.close();

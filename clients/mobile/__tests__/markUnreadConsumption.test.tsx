@@ -251,6 +251,8 @@ function installFetch(): jest.Mock {
     if (url.includes('/inbox') || url.includes('/approvals') || url.includes('/runs')) {
       return jsonResponse(200, {mentions: [], approvals: [], items: [], runs: []});
     }
+    // 신고(ADR-0241)를 모르는 서버. 답이 없으면 앱을 켠 첫 1초 동안 글이 서지 않는다.
+    if (url.includes('/moderation/')) return jsonResponse(404, {});
     throw new Error(`unrouted request: ${method} ${url}`);
   });
   globalThis.fetch = mock as unknown as typeof fetch;

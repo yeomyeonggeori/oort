@@ -38,7 +38,8 @@ import { statusBadgeShape } from "@momo/core/features/presence/statusBadge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { ChannelMemberPanel } from "@/features/channels/ChannelContextControls";
 import { PresenceStatusItems } from "@/features/sidebar/PresenceControl";
-import { MemberProfileProvider } from "@/features/directory/MemberProfileDialog";
+import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
+import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { useOpenMemberProfile } from "@/features/directory/memberProfileContext";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -83,6 +84,7 @@ let host: HTMLElement | null = null;
 let ko: AppLocale;
 
 beforeAll(async () => {
+  await MemberProfileDialog.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
 });

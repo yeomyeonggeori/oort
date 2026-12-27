@@ -12,7 +12,7 @@ import {
 import {agentLabel, turnStaleSentence, unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
-import React, {useContext, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   Pressable,
@@ -59,6 +59,11 @@ import {RunLedgerSheet} from './RunLedgerSheet';
 //
 // 실시간 연결이 끊기면 얼굴·점이 걷히고 줄은 한정 문장(`TURN_STALE_SENTENCE`) 하나가 된다. 한 줄에 두 말이 못 들어가면 한정 문장이
 // 남고 에이전트 글이 접힌다(웹은 폭에 따라 세 단계로 접는다 — 폰은 한정 문장만 세운다). 접힌 에이전트 글은 접근성 이름과 시트에 그대로 있다.
+//
+// ## 에이전트와 1:1에서는 비켜선다 (#8126)
+//
+// 1:1에서 일하는 동안의 말은 대화의 맨 아래 줄 하나다(`workBelow.ts`). 그 줄이 서 있는 동안 이 줄의 글은 비고(`hushed`) 칸만 남는다. 국면이 바뀐 것은
+// 여전히 여기서 **한 번** 알린다: 맨 아래 줄은 목록을 굴리면 다시 서므로 알리는 자리가 못 된다. 맨 아래 줄을 누르면 여는 시트도 여기가 든다(`openRef`).
 //
 // ## 누르면
 //
@@ -345,6 +350,9 @@ function RailSheetBody({
   );
 }
 
+/** 이 에이전트가 하던 일을 연다: 서버가 진행을 적는 일이면 작업 기록, 아니면 「일하는 에이전트」. */
+export type OpenWork = (memberId: string) => void;
+
 /**
  * 화면이 꽂는 레일: 칸 + 누르면 열리는 시트(+ 시트에서 여는 작업 기록). 모델(`rail`)은 화면이 만든다 — 열린 턴·승인 원장·사라지는
  * 마감의 시계가 화면에 있기 때문이다(`useFireAt`).
@@ -355,6 +363,8 @@ export function ConversationActivityRail({
   runs,
   requesterIdByRunId,
   live,
+  hushed = false,
+  openRef,
   reserved,
   directory,
   renderStop,
@@ -367,6 +377,10 @@ export function ConversationActivityRail({
   /** run id(소문자) -> 요청자 멤버 id. 트리거 메시지로 확인된 요청자다. */
   requesterIdByRunId?: ReadonlyMap<string, string>;
   live: boolean;
+  /** 1:1에서 대화의 맨 아래 줄이 이 일을 말하고 있다(#8126). 칸은 남고 글만 빈다. */
+  hushed?: boolean;
+  /** 맨 아래 줄이 여는 문. */
+  openRef?: React.RefObject<OpenWork | null>;
   reserved: boolean;
   directory: Directory;
   renderStop?: StopRender;
@@ -386,22 +400,29 @@ export function ConversationActivityRail({
   const phaseKey = railPhaseKey(rail);
   const seen = useRef(phaseKey);
   useEffect(() => {
-    if (seen.current === phaseKey) return;
+    // 끊긴 동안 비는 것은 국면이 바뀐 것이 아니다: 다시 붙었을 때 같은 말을 또 읽지 않는다.
+    if (seen.current === phaseKey || (!live && rail === null)) return;
     seen.current = phaseKey;
     if (rail !== null) {
       AccessibilityInfo.announceForAccessibility(live ? rail.label : `${rail.label} ${turnStaleSentence(formatMessage)}`);
     }
     // 국면의 서명만 의존한다: 같은 국면의 단계 글·합친 줄의 이름은 알리지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phaseKey]);
+  }, [phaseKey, live]);
   const opener = useMemo(
     () => (run: AgentRunProgress) => setRecord(run),
     [],
   );
+  useImperativeHandle(openRef, () => (memberId: string) => {
+    const turn = turns.find(each => uuidEq(each.memberId, memberId));
+    const run = turn?.runId === undefined ? undefined : runs.find(each => uuidEq(each.id, turn.runId!));
+    if (run !== undefined) setRecord(run);
+    else if (turn !== undefined) setOpen(true);
+  }, [turns, runs]);
   return (
     <>
       <ActivityRailSlot
-        rail={rail}
+        rail={hushed ? null : rail}
         live={live}
         reserved={reserved}
         directory={directory}

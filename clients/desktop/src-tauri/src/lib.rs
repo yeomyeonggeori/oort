@@ -35,9 +35,11 @@
 #[cfg(desktop)]
 pub mod agent_port;
 // The app icon chosen on this Mac, and the Dock's picture after an update (#8158, ADR-0240 D5). Reachable only
-// through the three `app_icon_*` commands, which only `capabilities/app-icon.json` grants.
+// through the five `app_icon_*` commands, which only `capabilities/app-icon.json` grants.
 #[cfg(desktop)]
 mod app_icon;
+#[cfg(desktop)]
+mod app_icon_made;
 // How often this Mac app is used and how often it goes down (#8174, ADR-0238 D2): counts of a day, in one file.
 // Reachable only through the eight `app_runs_*` commands, which only `capabilities/app-runs.json` grants.
 #[cfg(desktop)]
@@ -274,6 +276,8 @@ pub fn run() {
             app_icon::app_icon_read,
             app_icon::app_icon_set,
             app_icon::app_icon_undo,
+            app_icon::app_icon_add,
+            app_icon::app_icon_made,
             app_runs::app_runs_switch,
             app_runs::app_runs_set_on,
             app_runs::app_runs_open_server,
@@ -378,6 +382,9 @@ pub fn run() {
         .manage(deeplink::DeepLinkState::default())
         .manage(discovery::DiscoveryState::default())
         .setup(|app| {
+            // First: the window was made a moment ago at its first-start size and is not on the screen yet.
+            #[cfg(target_os = "macos")]
+            main_window::remember_frame(app.handle());
             // A registered host starts with the app (ADR-0188 D2, #2778).
             #[cfg(desktop)]
             work_host::start_if_registered(app.handle());

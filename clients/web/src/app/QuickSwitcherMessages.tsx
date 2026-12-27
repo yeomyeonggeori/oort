@@ -83,7 +83,7 @@ export function MessageHitsGroup({
           <>
             {search.hits.slice(0, PREVIEW_COUNT).map((hit) => {
               const place = places.find((channel) => uuidEq(channel.id, hit.channelId));
-              const author = memberFor(directory, hit.authorMemberId);
+              const author = hit.hidden ? null : memberFor(directory, hit.authorMemberId);
               const { before, match, after } = snippetSegments(hit.snippet, hit.matchOffset, search.query);
               return (
                 <Command.Item
@@ -105,13 +105,14 @@ export function MessageHitsGroup({
                         : formatMessage("search.palette.conversation")}
                     </span>
                     <span className={cn("min-w-0 truncate", author?.kind === "agent" && "text-agent")}>
-                      {author?.displayName ?? formatMessage(missingMemberLabelKey(directory))}
+                      {!hit.hidden && (author?.displayName ?? formatMessage(missingMemberLabelKey(directory)))}
                     </span>
                     <span className="ms-auto shrink-0 text-timestamp" data-numeric>
                       {relativeLabel(formatMessage, hit.createdAtMs, nowMs)}
                     </span>
                   </span>
-                  <span className="line-clamp-2 break-words">
+                  <span className={cn("line-clamp-2 break-words", hit.hidden && "text-ink-muted")}>
+                    {hit.hidden && formatMessage("moderation.hidden.text")}
                     {leadsWithEllipsis(hit.matchOffset) && "…"}
                     {before}
                     {match !== "" && (

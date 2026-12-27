@@ -22,7 +22,8 @@ import { mergeAgentWorkingSignals, type AgentWorkingSignal } from "./workingSign
 // 일은 제목·채널·수 모두 패널에 나오지 않는다).
 //
 // 낱말은 입력창 레일의 것을 그대로 쓴다(`railPhaseOf` + `RAIL_WORD`): 같은 run을 레일과 패널이 다른 낱말로
-// 말하지 않는다. 레일처럼 「아직 받지 않았어요」 유예를 넘은 run은 빠진다(그 run은 대화 아래 예외 줄이 말한다,
+// 말하지 않는다. 앞에 남은 수(「앞에 n건」, ADR-0245 CQ7)만은 옮기지 않고 「받음」이라 한다: 이 읽기는 레일보다 느린 박자라
+// 두 자리가 다른 수를 말하게 된다. 레일처럼 「아직 받지 않았어요」 유예를 넘은 run은 빠진다(그 run은 대화 아래 예외 줄이 말한다,
 // `runWaiting.isUncollected`).
 //
 // 한 에이전트에 안 끝난 run이 둘 이상이면 **보이는 국면은 레일의 합치기 규칙**(`mergeAgentWorkingSignals`:

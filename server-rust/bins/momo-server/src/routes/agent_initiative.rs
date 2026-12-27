@@ -895,8 +895,9 @@ async fn initiate_in_tx(
             _ => match open_direct_message_in_tx(conn, workspace_id, agent, owner).await? {
                 OpenedDirectMessage::Opened { channel, created } => (channel.id, created),
                 // The owner is not somebody a direct message can be opened with: the owner's
-                // side of the door, and nothing has been written yet.
-                OpenedDirectMessage::TargetNotFound => {
+                // side of the door, and nothing has been written yet. (Nothing is ever between an owner
+                // and their own agent, so `Unavailable` is here for the match to be whole.)
+                OpenedDirectMessage::TargetNotFound | OpenedDirectMessage::Unavailable => {
                     return refuse(RefusalReason::NoOwner, ToolFailure::Unavailable)
                         .record(conn)
                         .await;

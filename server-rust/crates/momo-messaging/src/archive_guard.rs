@@ -24,11 +24,36 @@ pub const CHANNEL_ARCHIVED_CODE: &str = "channel_archived";
 /// The sentence that rides [`CHANNEL_ARCHIVED_CODE`].
 pub const CHANNEL_ARCHIVED_MESSAGE: &str = "this channel is archived and takes no new writes";
 
-/// The one judgment both reads share: an archived **public or private** channel. Selected by id
-/// alone and projected (never filtered on), so a locked read returns the row as it stands after
-/// any wait.
-const ARCHIVED_FLAG_SQL: &str =
-    "SELECT kind IN ('public', 'private') AND archived_at IS NOT NULL FROM channel WHERE id = $1";
+/// The channel's row as a write asks for it: is it an archived **public or private** channel, and is it a DM, whose own
+/// door is [`crate::dm_door`]. One read answers both, so a message to a channel asks nothing more for the second.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ChannelDoor {
+    pub(crate) archived: bool,
+    pub(crate) dm: bool,
+}
+
+/// The one judgment both reads share. Selected by id alone and projected (never filtered on), so a locked read returns the
+/// row as it stands after any wait.
+const CHANNEL_DOOR_SQL: &str =
+    "SELECT kind IN ('public', 'private') AND archived_at IS NOT NULL, kind = 'dm' \
+       FROM channel WHERE id = $1";
+
+async fn channel_door(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    sql: &str,
+) -> Result<ChannelDoor, DbError> {
+    let door: Option<(bool, bool)> = sqlx::query_as(sql)
+        .bind(channel_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(
+        door.map_or_else(ChannelDoor::default, |(archived, dm)| ChannelDoor {
+            archived,
+            dm,
+        }),
+    )
+}
 
 /// Is `channel_id` an archived public or private channel? Unlocked read.
 ///
@@ -40,11 +65,15 @@ pub async fn channel_archived_in_tx(
     conn: &mut PgConnection,
     channel_id: Uuid,
 ) -> Result<bool, DbError> {
-    let archived: Option<bool> = sqlx::query_scalar(ARCHIVED_FLAG_SQL)
-        .bind(channel_id)
-        .fetch_optional(&mut *conn)
-        .await?;
-    Ok(archived.unwrap_or(false))
+    Ok(channel_door_in_tx(conn, channel_id).await?.archived)
+}
+
+/// [`channel_archived_in_tx`] and whether the channel is a DM. An unknown id is neither.
+pub(crate) async fn channel_door_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+) -> Result<ChannelDoor, DbError> {
+    channel_door(conn, channel_id, CHANNEL_DOOR_SQL).await
 }
 
 /// [`channel_archived_in_tx`] under `FOR KEY SHARE` on the channel row.
@@ -60,11 +89,22 @@ pub async fn channel_archived_key_share_in_tx(
     conn: &mut PgConnection,
     channel_id: Uuid,
 ) -> Result<bool, DbError> {
-    let archived: Option<bool> = sqlx::query_scalar(&format!("{ARCHIVED_FLAG_SQL} FOR KEY SHARE"))
-        .bind(channel_id)
-        .fetch_optional(&mut *conn)
-        .await?;
-    Ok(archived.unwrap_or(false))
+    Ok(channel_door_key_share_in_tx(conn, channel_id)
+        .await?
+        .archived)
+}
+
+/// [`channel_archived_key_share_in_tx`] and whether the channel is a DM.
+pub(crate) async fn channel_door_key_share_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+) -> Result<ChannelDoor, DbError> {
+    channel_door(
+        conn,
+        channel_id,
+        &format!("{CHANNEL_DOOR_SQL} FOR KEY SHARE"),
+    )
+    .await
 }
 
 /// Workspace-scoped archive check under `FOR SHARE` on the channel row.

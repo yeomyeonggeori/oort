@@ -19,6 +19,19 @@ import type { Message } from "../../lib/api";
 /** 이 문을 실을 수 있는 서버 안내의 출처. */
 export const HOSTED_SKIP_NOTICE_SOURCE = "server.hosted_agent.notice.v1";
 
+/** 연결이 끊겨서 전하지 못했다는 까닭(`hosted_notice.rs`). 뒤의 것은 다시 이을 수 없고 새로 초대해야 하는 에이전트다. */
+const SKIPPED_OFFLINE: ReadonlySet<string> = new Set(["hosted_connection_unavailable", "hosted_invite_ended"]);
+
+/**
+ * 서버가 「이 에이전트에게 전하지 못했다」고 남긴 줄인가(#8126). 아니면 `null`. `offline` 은 까닭이 연결일 때만 참이다: 승인을 기다리거나
+ * 팀 키가 없는 것을 연결 탓이라고 하지 않는다.
+ */
+export function hostedSkip(message: Pick<Message, "type" | "props"> | undefined): { offline: boolean } | null {
+  if (message?.type !== "system" || message.props?.["source"] !== HOSTED_SKIP_NOTICE_SOURCE) return null;
+  const reason = message.props["reason"];
+  return { offline: typeof reason === "string" && SKIPPED_OFFLINE.has(reason) };
+}
+
 export interface NoticeAction {
   label: string;
   href: string;

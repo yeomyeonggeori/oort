@@ -23,8 +23,8 @@ use crate::output::now_ms;
 use crate::secret::Secret;
 
 pub const KEYCHAIN_SERVICE: &str = "oort-cli";
-const MAX_FILE_BYTES: u64 = 64 * 1024;
-const LOCK_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const MAX_FILE_BYTES: u64 = 64 * 1024;
+pub(crate) const LOCK_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -64,13 +64,18 @@ impl ProfileKey {
     }
 
     fn file_stem(&self) -> String {
-        let digest = Sha256::digest(self.account().as_bytes());
-        digest
-            .iter()
-            .take(16)
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        account_stem(&self.account())
     }
+}
+
+/// The name of an account's file: a digest, so no address or id has to be a file name.
+fn account_stem(account: &str) -> String {
+    let digest = Sha256::digest(account.as_bytes());
+    digest
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,11 +167,40 @@ pub trait Backend {
     fn delete(&self, key: &ProfileKey) -> Result<bool, CliError>;
 }
 
-/// Where a login is saved. The one place the keychain-or-file decision is made.
+/// Secrets by account name, as bytes. A vault knows nothing of what it holds; the attached connections
+/// (`crate::attachments`) keep theirs in one, next to the one login and never in its place.
+pub trait Vault {
+    fn read(&self, account: &str) -> Result<Option<Vec<u8>>, CliError>;
+    fn write(&self, account: &str, bytes: &[u8]) -> Result<(), CliError>;
+    /// `true` when something was there to remove.
+    fn remove(&self, account: &str) -> Result<bool, CliError>;
+}
+
+/// Keychain or file: the one place that is decided.
 ///
-/// **No quiet downgrade**: with a keychain on the platform, a failing keychain write is the
-/// caller's error and the file backend is not touched; the file is used only when the person
-/// said `--storage file`, or when the platform has no keychain at all (and then it says so).
+/// **No quiet downgrade**: with a keychain on the platform, what follows is a keychain write and its
+/// failure is the caller's error; the file is chosen only when the person said `--storage file`, or when
+/// the platform has no keychain at all (and then it says so).
+pub fn choose_storage(
+    preference: StoragePref,
+    platform_has_keychain: bool,
+    notice: &mut dyn FnMut(&str),
+) -> Result<StorageKind, CliError> {
+    match (preference, platform_has_keychain) {
+        (StoragePref::File, _) => Ok(StorageKind::File),
+        (StoragePref::Keychain, false) => Err(CliError::failure(
+            "keychain_unavailable",
+            "이 환경에는 키체인이 없어요. `--storage file`로 파일에 저장할 수 있어요.",
+        )),
+        (StoragePref::Keychain | StoragePref::Auto, true) => Ok(StorageKind::Keychain),
+        (StoragePref::Auto, false) => {
+            notice("키체인이 없는 환경이라 자격을 파일에 저장해요(권한 0600).");
+            Ok(StorageKind::File)
+        }
+    }
+}
+
+/// Where a login is saved: [`choose_storage`], then that one place and no other.
 pub fn persist(
     preference: StoragePref,
     platform_has_keychain: bool,
@@ -175,26 +209,13 @@ pub fn persist(
     credential: &Credential,
     notice: &mut dyn FnMut(&str),
 ) -> Result<StorageKind, CliError> {
-    let key = credential.key();
-    match (preference, platform_has_keychain) {
-        (StoragePref::File, _) => {
-            file.save(&key, credential)?;
-            Ok(StorageKind::File)
-        }
-        (StoragePref::Keychain, false) => Err(CliError::failure(
-            "keychain_unavailable",
-            "이 환경에는 키체인이 없어요. `--storage file`로 파일에 저장할 수 있어요.",
-        )),
-        (StoragePref::Keychain | StoragePref::Auto, true) => {
-            keychain.save(&key, credential)?;
-            Ok(StorageKind::Keychain)
-        }
-        (StoragePref::Auto, false) => {
-            notice("키체인이 없는 환경이라 자격을 파일에 저장해요(권한 0600).");
-            file.save(&key, credential)?;
-            Ok(StorageKind::File)
-        }
-    }
+    let storage = choose_storage(preference, platform_has_keychain, notice)?;
+    let backend = match storage {
+        StorageKind::Keychain => keychain,
+        StorageKind::File => file,
+    };
+    backend.save(&credential.key(), credential)?;
+    Ok(storage)
 }
 
 // ---------------------------------------------------------------------------
@@ -233,42 +254,48 @@ fn ownership_error(path: &Path) -> CliError {
     )
 }
 
+/// Is there a directory at `path` that only this user can enter? `Ok(false)` means nothing is there; any
+/// other trouble is an error, so a place that could not be looked at is never taken for an empty one.
+/// Makes nothing.
+pub fn private_dir_exists(path: &Path) -> Result<bool, CliError> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(io_error("디렉터리를 읽지 못했어요", path, &error)),
+    };
+    if !metadata.is_dir() {
+        return Err(CliError::failure(
+            "storage_io",
+            format!("{}가 디렉터리가 아니에요.", path.display()),
+        ));
+    }
+    if metadata.mode() & 0o077 != 0 {
+        return Err(permission_error(path, metadata.mode()));
+    }
+    if metadata.uid() != effective_uid() {
+        return Err(ownership_error(path));
+    }
+    Ok(true)
+}
+
 /// A directory that only this user can enter, made that way when it is made.
 pub fn ensure_private_dir(path: &Path) -> Result<(), CliError> {
     for _ in 0..2 {
-        match fs::symlink_metadata(path) {
-            Ok(metadata) => {
-                if !metadata.is_dir() {
-                    return Err(CliError::failure(
-                        "storage_io",
-                        format!("{}가 디렉터리가 아니에요.", path.display()),
-                    ));
-                }
-                if metadata.mode() & 0o077 != 0 {
-                    return Err(permission_error(path, metadata.mode()));
-                }
-                if metadata.uid() != effective_uid() {
-                    return Err(ownership_error(path));
-                }
-                return Ok(());
+        if private_dir_exists(path)? {
+            return Ok(());
+        }
+        // Only the directory that holds credentials is private; the places above it
+        // (`~/.config`) are the user's own and are created the ordinary way if absent.
+        if let Some(parent) = path.parent() {
+            if !parent.exists() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| io_error("상위 디렉터리를 만들지 못했어요", parent, &error))?;
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                // Only the directory that holds credentials is private; the places above it
-                // (`~/.config`) are the user's own and are created the ordinary way if absent.
-                if let Some(parent) = path.parent() {
-                    if !parent.exists() {
-                        fs::create_dir_all(parent).map_err(|error| {
-                            io_error("상위 디렉터리를 만들지 못했어요", parent, &error)
-                        })?;
-                    }
-                }
-                match DirBuilder::new().mode(0o700).create(path) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                    Err(error) => return Err(io_error("디렉터리를 만들지 못했어요", path, &error)),
-                }
-            }
-            Err(error) => return Err(io_error("디렉터리를 읽지 못했어요", path, &error)),
+        }
+        match DirBuilder::new().mode(0o700).create(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(io_error("디렉터리를 만들지 못했어요", path, &error)),
         }
     }
     Err(CliError::failure(
@@ -326,9 +353,17 @@ pub fn read_private_file(path: &Path) -> Result<Option<Vec<u8>>, CliError> {
     Ok(Some(bytes))
 }
 
+/// How the name of a file begins that has not been renamed to its own yet.
+const TEMPORARY: &str = ".tmp-";
+
 /// Write a file that is 0600 from its first byte: a temp file made `create_new` with that mode,
 /// then renamed over the target. Nothing ever `chmod`s.
 pub fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
+    write_and_rename(path, bytes, || {})
+}
+
+/// `written` is called when the temp file is whole and nothing has its name yet.
+fn write_and_rename(path: &Path, bytes: &[u8], written: impl FnOnce()) -> Result<(), CliError> {
     let parent = path
         .parent()
         .ok_or_else(|| CliError::failure("storage_io", "저장 위치가 잘못됐어요."))?;
@@ -336,7 +371,7 @@ pub fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
     getrandom::getrandom(&mut random)
         .map_err(|_| CliError::failure("storage_io", "난수를 얻지 못했어요."))?;
     let suffix: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-    let temporary = parent.join(format!(".tmp-{suffix}"));
+    let temporary = parent.join(format!("{TEMPORARY}{suffix}"));
     let result = (|| -> std::io::Result<()> {
         let mut file = OpenOptions::new()
             .write(true)
@@ -346,6 +381,7 @@ pub fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
             .open(&temporary)?;
         file.write_all(bytes)?;
         file.sync_all()?;
+        written();
         fs::rename(&temporary, path)
     })();
     if let Err(error) = result {
@@ -434,6 +470,62 @@ impl Backend for FileBackend {
     }
 }
 
+/// One private file per account, in a directory of its own.
+pub struct FileVault {
+    directory: PathBuf,
+}
+
+impl FileVault {
+    /// The directory above `directory` is the caller's to judge.
+    pub fn new(directory: PathBuf) -> FileVault {
+        FileVault { directory }
+    }
+
+    fn path(&self, account: &str) -> PathBuf {
+        self.directory
+            .join(format!("{}.json", account_stem(account)))
+    }
+
+    /// The files a write that was killed left here, a live credential in each. One that is still being written looks the
+    /// same: who is to tell them apart is the caller, who holds the lock every write here runs under.
+    pub fn half_written(&self) -> Vec<PathBuf> {
+        if !private_dir_exists(&self.directory).unwrap_or(false) {
+            return Vec::new();
+        }
+        let entries = fs::read_dir(&self.directory).into_iter().flatten();
+        entries
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(TEMPORARY))
+            .map(|entry| entry.path())
+            .collect()
+    }
+}
+
+impl Vault for FileVault {
+    fn read(&self, account: &str) -> Result<Option<Vec<u8>>, CliError> {
+        if !private_dir_exists(&self.directory)? {
+            return Ok(None);
+        }
+        read_private_file(&self.path(account))
+    }
+
+    fn write(&self, account: &str, bytes: &[u8]) -> Result<(), CliError> {
+        ensure_private_dir(&self.directory)?;
+        write_and_rename(&self.path(account), bytes, || {
+            crate::account::stopping_place("written");
+        })
+    }
+
+    fn remove(&self, account: &str) -> Result<bool, CliError> {
+        let path = self.path(account);
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(io_error("파일을 지우지 못했어요", &path, &error)),
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // the macOS keychain backend
 // ---------------------------------------------------------------------------
@@ -448,7 +540,7 @@ mod keychain_impl {
         PasswordOptions,
     };
 
-    use super::{Backend, CliError, Credential, KeychainBackend, ProfileKey, StorageKind};
+    use super::{Backend, CliError, Credential, KeychainBackend, ProfileKey, StorageKind, Vault};
 
     const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
     const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
@@ -456,11 +548,26 @@ mod keychain_impl {
 
     /// The same attributes for read, write and delete. `synchronizable = false`: a login is
     /// this device's and is never copied to iCloud Keychain.
-    fn options(key: &ProfileKey) -> PasswordOptions {
-        let mut options =
-            PasswordOptions::new_generic_password(super::KEYCHAIN_SERVICE, &key.account());
+    fn options(account: &str) -> PasswordOptions {
+        let mut options = PasswordOptions::new_generic_password(super::KEYCHAIN_SERVICE, account);
         options.set_access_synchronized(Some(false));
         options
+    }
+
+    /// The build with the test switch opens no keychain but the one a test made under the `HOME` it gave.
+    fn allowed() -> Result<(), CliError> {
+        #[cfg(feature = "test-places")]
+        if !std::env::var_os("HOME").is_some_and(|home| {
+            std::path::Path::new(&home)
+                .join(crate::account::TEST_KEYCHAIN)
+                .is_file()
+        }) {
+            return Err(CliError::failure(
+                "keychain_unavailable",
+                "시험용으로 지은 oort는 시험이 만든 키체인만 써요.",
+            ));
+        }
+        Ok(())
     }
 
     fn failure(action: &str, error: &security_framework::base::Error) -> CliError {
@@ -486,27 +593,47 @@ mod keychain_impl {
         }
 
         fn load(&self, key: &ProfileKey) -> Result<Option<Credential>, CliError> {
-            match generic_password(options(key)) {
-                Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| {
-                    CliError::failure(
-                        "credential_corrupt",
-                        "키체인의 자격을 읽을 수 없어요. `oort login`으로 다시 로그인해 주세요.",
-                    )
-                }),
-                Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
-                Err(error) => Err(failure("접근", &error)),
-            }
+            let Some(bytes) = self.read(&key.account())? else {
+                return Ok(None);
+            };
+            serde_json::from_slice(&bytes).map(Some).map_err(|_| {
+                CliError::failure(
+                    "credential_corrupt",
+                    "키체인의 자격을 읽을 수 없어요. `oort login`으로 다시 로그인해 주세요.",
+                )
+            })
         }
 
         fn save(&self, key: &ProfileKey, credential: &Credential) -> Result<(), CliError> {
             let bytes = serde_json::to_vec(credential)
                 .map_err(|_| CliError::failure("storage_io", "자격을 직렬화하지 못했어요."))?;
-            set_generic_password_options(&bytes, options(key))
-                .map_err(|error| failure("쓰기", &error))
+            self.write(&key.account(), &bytes)
         }
 
         fn delete(&self, key: &ProfileKey) -> Result<bool, CliError> {
-            match delete_generic_password_options(options(key)) {
+            self.remove(&key.account())
+        }
+    }
+
+    impl Vault for KeychainBackend {
+        fn read(&self, account: &str) -> Result<Option<Vec<u8>>, CliError> {
+            allowed()?;
+            match generic_password(options(account)) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
+                Err(error) => Err(failure("접근", &error)),
+            }
+        }
+
+        fn write(&self, account: &str, bytes: &[u8]) -> Result<(), CliError> {
+            allowed()?;
+            set_generic_password_options(bytes, options(account))
+                .map_err(|error| failure("쓰기", &error))
+        }
+
+        fn remove(&self, account: &str) -> Result<bool, CliError> {
+            allowed()?;
+            match delete_generic_password_options(options(account)) {
                 Ok(()) => Ok(true),
                 Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(false),
                 Err(error) => Err(failure("지우기", &error)),
@@ -528,8 +655,33 @@ pub fn keychain_backend() -> Box<dyn Backend> {
     }
 }
 
+/// The same platform keychain, by account name ([`Vault`]).
+pub fn keychain_vault() -> Box<dyn Vault> {
+    #[cfg(target_os = "macos")]
+    {
+        Box::new(KeychainBackend)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Box::new(NoKeychain)
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 pub struct NoKeychain;
+
+#[cfg(not(target_os = "macos"))]
+impl Vault for NoKeychain {
+    fn read(&self, _: &str) -> Result<Option<Vec<u8>>, CliError> {
+        Err(no_keychain())
+    }
+    fn write(&self, _: &str, _: &[u8]) -> Result<(), CliError> {
+        Err(no_keychain())
+    }
+    fn remove(&self, _: &str) -> Result<bool, CliError> {
+        Err(no_keychain())
+    }
+}
 
 #[cfg(not(target_os = "macos"))]
 impl Backend for NoKeychain {
@@ -692,8 +844,6 @@ impl FileLock {
 mod tests {
     use std::cell::{Cell, RefCell};
     use std::os::unix::fs::PermissionsExt;
-
-    use uuid::Uuid;
 
     use super::*;
 
@@ -860,64 +1010,6 @@ mod tests {
         fs::remove_file(&file).expect("rm");
         std::os::unix::fs::symlink(&target, &file).expect("symlink");
         assert!(backend.load(&key()).is_err(), "a link is never followed");
-    }
-
-    /// The macOS login keychain round trip, with a profile of its own that no real login can
-    /// collide with (`.invalid` is reserved and never resolves). `#[ignore]`: it writes to the
-    /// developer's login keychain, so it is run by hand —
-    /// `cargo test -p oort-cli --lib the_login_keychain -- --ignored` — and cleans up after itself,
-    /// failure or not.
-    #[cfg(target_os = "macos")]
-    #[test]
-    #[ignore = "writes one item to the login keychain; run by hand"]
-    fn the_login_keychain_round_trips_a_credential_and_forgets_it_on_delete() {
-        struct Cleanup(ProfileKey);
-        impl Drop for Cleanup {
-            fn drop(&mut self) {
-                let _ = KeychainBackend.delete(&self.0);
-            }
-        }
-        let key = ProfileKey {
-            server: "https://keychain-test.invalid".to_string(),
-            workspace_id: Uuid::new_v4().to_string(),
-        };
-        let _cleanup = Cleanup(key.clone());
-        let backend = KeychainBackend;
-        assert!(backend
-            .load(&key)
-            .expect("a missing item is None, not an error")
-            .is_none());
-
-        let mut credential = Credential::card(&key.server, &key.workspace_id, Secret::new(MARKER));
-        backend
-            .save(&key, &credential)
-            .expect("write to the login keychain");
-        let loaded = backend.load(&key).expect("read").expect("present");
-        assert_eq!(loaded.access.expose(), MARKER);
-        assert_eq!(loaded.server, key.server);
-
-        // saving again replaces the item rather than failing with a duplicate
-        credential.access = Secret::new(format!("{MARKER}-second"));
-        backend.save(&key, &credential).expect("overwrite");
-        assert_eq!(
-            backend
-                .load(&key)
-                .expect("read")
-                .expect("present")
-                .access
-                .expose(),
-            format!("{MARKER}-second")
-        );
-
-        assert!(
-            backend.delete(&key).expect("delete"),
-            "something was there to delete"
-        );
-        assert!(backend.load(&key).expect("read after delete").is_none());
-        assert!(
-            !backend.delete(&key).expect("delete again"),
-            "a second delete finds nothing"
-        );
     }
 
     #[test]

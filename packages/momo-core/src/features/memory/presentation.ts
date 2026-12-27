@@ -1,9 +1,9 @@
 import { ApiError } from "../../lib/api";
 import { isWorkspaceOperator } from "../settings/model";
-import { serverSaysAbsent } from "../capabilities/serverSurfaces";
 import type { MembershipRole } from "../../lib/api";
 import {
   memoryIsCaughtUp,
+  memoryIsOff,
   type MemoryDigest,
   type MemoryDigestPage,
   type MemoryReceipt,
@@ -26,9 +26,8 @@ import {
 //      what the server returned. A digest the caller may not read is simply
 //      absent (row-level security), so this file never claims a digest is
 //      "being regenerated": the API cannot tell.
-//   2. "Nothing to summarize" and "not summarized yet" are different sentences.
-//      The only honest way to tell them apart is `summarizedThroughSeq` against
-//      the channel head.
+//   2. The card never explains an absence. A missing summary has several causes
+//      (off, paused, not ready, failed) and the card stands for none of them.
 // =============================================================================
 
 /**
@@ -61,8 +60,7 @@ export function wantsMissedSummary(input: {
 /**
  * Whether the server summarizes this room by default. A channel does; a DM only
  * when the other side is an agent. A DM whose peer is unknown counts as a
- * person-to-person DM: showing a card there would claim "nothing to summarize"
- * for a room the server never summarizes.
+ * person-to-person DM: the server never summarizes those, so there is nothing to ask for.
  */
 export function memoryEligibleRoom(input: {
   kind: string | undefined;
@@ -83,115 +81,35 @@ export type MemoryQueryView<T> =
   | { status: "error"; error: unknown }
   | { status: "success"; data: T };
 
-export type MemoryOffReason =
-  | "workspaceOff"
-  | "workspacePaused"
-  | "channelExcluded"
-  | "channelPaused"
-  | "mePaused";
-
-export type MissedCardState =
-  | { kind: "hidden" }
-  | { kind: "loading" }
-  | { kind: "off"; reason: MemoryOffReason; message: string }
-  | { kind: "error"; message: string }
-  | { kind: "notYet"; message: string }
-  | { kind: "empty"; message: string }
-  | {
-      kind: "ready";
-      /** Oldest first, the order a person reads a catch-up in. */
-      digests: MemoryDigest[];
-      /** True when the worker has not reached the head the reader came back to. */
-      behindHead: boolean;
-      /** Set only when the server told us how far it got. */
-      unsummarizedCount: number | null;
-    };
-
-// The sentences below are shared word for word with the phone client
-// (clients/mobile/src/features/memory/copy.ts, #3166) so one state reads the same
-// on every surface. Change them in both places, and only where a surface truly
-// needs different words.
-export const MEMORY_OFF_COPY: Record<MemoryOffReason, string> = {
-  workspaceOff: "이 워크스페이스는 기억 기능을 꺼 두었어요.",
-  workspacePaused: "팀 기억이 잠시 멈춰 있어서 요약을 만들지 않아요.",
-  channelExcluded: "이 채널은 요약에서 빠져 있어요.",
-  channelPaused: "이 채널의 요약이 잠시 멈춰 있어요.",
-  mePaused: "내 기억 일시정지가 켜져 있어서 요약을 보여 주지 않아요.",
-};
-
-export const MISSED_NOT_YET_COPY =
-  "아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요.";
-export const MISSED_EMPTY_COPY = "요약할 만큼 쌓인 대화가 아직 없어요.";
-export const MISSED_ERROR_COPY = "요약을 불러오지 못했어요.";
-
-/**
- * Why memory is not running for this channel and this reader, or null when it
- * is. Order is broadest switch first: a workspace that is off explains the
- * card whatever the channel says. A channel with no explicit row is at its
- * defaults, which is "on", not "excluded".
- */
-export function memoryOffReason(
-  settings: MemorySettings,
-  channelId: string
-): MemoryOffReason | null {
-  if (!settings.workspace.enabled) return "workspaceOff";
-  if (settings.workspace.paused) return "workspacePaused";
-  const channel = settings.channels.find(
-    (row) => row.channelId.toLowerCase() === channelId.toLowerCase()
-  );
-  if (channel?.excluded === true) return "channelExcluded";
-  if (channel?.paused === true) return "channelPaused";
-  if (settings.me.paused) return "mePaused";
-  return null;
+/** What the missed-conversation card shows. */
+export interface MissedCard {
+  /** Oldest first, the order a person reads a catch-up in. */
+  digests: MemoryDigest[];
+  /** True when the worker has not reached the head the reader came back to. */
+  behindHead: boolean;
 }
 
 /**
- * Derive the missed-conversation card from the two queries behind it.
+ * The missed-conversation card, or null: it stands only when there is a summary to show. Loading, a failed
+ * read, memory being off or paused, "not summarized yet" and "nothing to summarize" all draw nothing
+ * (ADR-0196 증보 2026-12-26).
  *
  * `headSeq` is the newest channel sequence the reader had when the channel was
  * opened (the visit-frozen value, not a live one), which is what "behind"
  * means for a catch-up.
  */
 export function deriveMissedCard(input: {
-  settings: MemoryQueryView<MemorySettings>;
-  digests: MemoryQueryView<MemoryDigestPage> | null;
+  settings: MemorySettings | undefined;
+  page: MemoryDigestPage | undefined;
   channelId: string;
   headSeq: number;
-}): MissedCardState {
-  const { settings, digests, channelId, headSeq } = input;
-  if (settings.status === "error") {
-    return serverSaysAbsent(settings.error)
-      ? { kind: "hidden" }
-      : { kind: "error", message: MISSED_ERROR_COPY };
-  }
-  if (settings.status === "pending") return { kind: "loading" };
-  const off = memoryOffReason(settings.data, channelId);
-  if (off !== null) {
-    return { kind: "off", reason: off, message: MEMORY_OFF_COPY[off] };
-  }
-  if (digests === null || digests.status === "pending") return { kind: "loading" };
-  if (digests.status === "error") {
-    return serverSaysAbsent(digests.error)
-      ? { kind: "hidden" }
-      : { kind: "error", message: MISSED_ERROR_COPY };
-  }
-
-  const page = digests.data;
-  const caughtUp = memoryIsCaughtUp(page, headSeq);
-  if (page.digests.length === 0) {
-    return caughtUp
-      ? { kind: "empty", message: MISSED_EMPTY_COPY }
-      : { kind: "notYet", message: MISSED_NOT_YET_COPY };
-  }
-  const ordered = [...page.digests].sort((a, b) => a.fromSeq - b.fromSeq);
-  const reached = page.summarizedThroughSeq;
-  return {
-    kind: "ready",
-    digests: ordered,
-    behindHead: !caughtUp,
-    unsummarizedCount:
-      reached !== undefined && reached < headSeq ? headSeq - reached : null,
-  };
+}): MissedCard | null {
+  const { settings, page, channelId, headSeq } = input;
+  if (settings === undefined || page === undefined || memoryIsOff(settings, channelId)) return null;
+  const digests = page.digests
+    .filter((digest) => digest.body.trim() !== "")
+    .sort((a, b) => a.fromSeq - b.fromSeq);
+  return digests.length === 0 ? null : { digests, behindHead: !memoryIsCaughtUp(page, headSeq) };
 }
 
 /** The one line under a digest that tells how much it rests on. */

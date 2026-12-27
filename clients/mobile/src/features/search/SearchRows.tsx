@@ -5,7 +5,7 @@ import {
 } from '@momo/core/features/search/searchModel';
 import type {BrowseChannel} from '@momo/core/features/channels/browse';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import type {Channel, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
+import type {Channel, RosterMember} from '@momo/core/lib/api';
 import React from 'react';
 import {
   Image,
@@ -44,6 +44,7 @@ import {
 import {useStyles} from '../../design/theme';
 import {Avatar} from '../conversation/Avatar';
 import {highlightParts, SEARCH_KINDS, type MatchRanges, type SearchKind} from './localSearch';
+import type {SearchHit} from './useSearchWiring';
 
 // =============================================================================
 // 검색 탭의 부품 — 칩·묶음 머리·채널/사람/메시지 줄·최근/제안·빈 결과 (#5365 · #7511 · #7513).
@@ -428,7 +429,7 @@ export function ResultRow({
   directory,
   onPress,
 }: {
-  hit: MessageSearchHit;
+  hit: SearchHit;
   query: string;
   channelTitle: string;
   authorName: string;
@@ -446,6 +447,21 @@ export function ResultRow({
   const trailEllipsis = trailsWithEllipsis(hit.snippet, query) ? '…' : '';
   const when = new Date(hit.createdAtMs);
   const stamp = `${when.getFullYear()}. ${when.getMonth() + 1}. ${when.getDate()}.`;
+  if (hit.hidden) {
+    // 어디의 언제 글인지만 말한다(ADR-0241 D5). 누르면 그 자리로 가고, 거기서 펼친다.
+    const title = formatMessage('moderation.hidden.text');
+    return (
+      <FeedListRow
+        lead={{kind: 'tile', icon: 'hidden', tone: 'neutral'}}
+        title={title}
+        source={channelTitle}
+        time={stamp}
+        accessibilityLabel={[title, channelTitle, stamp].join(', ')}
+        onPress={onPress}
+        testID="search-result"
+      />
+    );
+  }
   const lead: FeedLeadSpec =
     directory !== undefined
       ? {kind: 'member', directory, memberId: hit.authorMemberId}

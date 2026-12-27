@@ -25,6 +25,7 @@ import {SessionProvider} from '../src/session/useSession';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {English} from './testkit/english';
 
 // 폰 「작업」 한 화면 (ADR-0202 D1·D2·D6, U1 #3842). 화면 단위 시험이다: 기본 필터는 「내 것」,
 // 서버에 `who`로 묻고, 줄은 결과(에이전트 보고 꼬리표)를
@@ -124,6 +125,9 @@ const OTHER_SESSION = {
   lastActivityAt: Math.floor((NOW - 30_000) / 1000),
 };
 
+/** 이 줄들만 서는 시험. 비어 있으면 기본 줄이다. */
+let extraRuns: object[] = [];
+
 function jsonResponse(status: number, body: unknown): Response {
   return {
     status,
@@ -140,7 +144,7 @@ function installFetch(): jest.Mock {
       const include = query.get('include');
       const who = query.get('who');
       if (include === 'runs,jobs' && (who === 'mine' || who === 'team')) {
-        const sessions = who === 'mine' ? [APPROVAL_RUN, MINE_RUN] : [APPROVAL_RUN, MINE_RUN, OTHER_SESSION];
+        const sessions = extraRuns.length > 0 ? extraRuns : who === 'mine' ? [APPROVAL_RUN, MINE_RUN] : [APPROVAL_RUN, MINE_RUN, OTHER_SESSION];
         return jsonResponse(200, {sessions, nextCursor: null, who});
       }
       return jsonResponse(400, {error: {message: 'bad query'}});
@@ -163,15 +167,16 @@ function installFetch(): jest.Mock {
 
 let queryClient: QueryClient | null = null;
 
-function renderJobs(props: Partial<React.ComponentProps<typeof WorkJobsScreen>> = {}) {
+function renderJobs(props: Partial<React.ComponentProps<typeof WorkJobsScreen>> = {}, english = false) {
   queryClient = new QueryClient({
     defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
   });
+  const jobs = <WorkJobsScreen active onOpenConversation={() => {}} onBack={() => {}} {...props} />;
   return render(
     <QueryClientProvider client={queryClient}>
       <SessionProvider member={SELF}>
         <RealtimeContext.Provider value={{rail: null, status: 'connecting', subscriptionsWanted: false}}>
-          <WorkJobsScreen active onOpenConversation={() => {}} onBack={() => {}} {...props} />
+          {english ? <English>{jobs}</English> : jobs}
         </RealtimeContext.Provider>
       </SessionProvider>
     </QueryClientProvider>,
@@ -181,6 +186,7 @@ function renderJobs(props: Partial<React.ComponentProps<typeof WorkJobsScreen>> 
 const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}).__store;
 
 beforeEach(() => {
+  extraRuns = [];
   mmkvStore.clear();
   __resetSessionStore();
   __resetServerBaseCache();
@@ -201,6 +207,13 @@ const sharedUrls = (mock: jest.Mock) =>
   mock.mock.calls.map(([u]) => String(u)).filter(u => u.includes('/work-sessions/shared'));
 
 describe('필터 (ADR-0202 D2)', () => {
+  it('영어 화면의 거르는 칸은 「My work」와 「Whole team」이다 (#8126 28번)', async () => {
+    installFetch();
+    renderJobs({}, true);
+    expect(await screen.findByTestId('work-jobs-filter-mine')).toHaveTextContent('My work');
+    expect(screen.getByTestId('work-jobs-filter-team')).toHaveTextContent('Whole team');
+  });
+
   it('기본은 「내 것」이고 who=mine으로 묻는다. 「팀 전체」를 고르면 who=team이고 기기에 기억한다', async () => {
     const mock = installFetch();
     renderJobs();
@@ -234,6 +247,29 @@ describe('결과 중심 줄 (ADR-0202 D1)', () => {
     );
     expect(screen.getByTestId('work-job-row-RUN-1')).toHaveTextContent(/24분 동안 작업 · #agent-lab/);
     expect(screen.getByText('지금 진행 1')).toBeTruthy();
+  });
+
+  it('대화에 글로 답한 일은 「채널에 답했어요」이고, 누르면 바로 그 글로 간다 — 줄의 나머지는 지금처럼 상세를 연다 (#8126)', async () => {
+    extraRuns = [
+      wireRun({prUrl: null, agentReported: undefined, resultMessageId: 'M-ANSWER'}),
+      wireRun({runId: 'RUN-SILENT', prUrl: null, agentReported: undefined}),
+    ];
+    const opened: unknown[][] = [];
+    installFetch();
+    renderJobs({onOpenConversation: (...args) => void opened.push(args)});
+    await waitFor(() => expect(screen.getByTestId('work-job-result-RUN-1')).toHaveTextContent('채널에 답했어요'));
+    // 남긴 글이 없는 일은 전과 같고 누를 것도 없다.
+    expect(screen.getByTestId('work-job-result-RUN-SILENT')).toHaveTextContent('알린 결과 없음');
+    expect(screen.queryByTestId('work-job-answer-RUN-SILENT')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('work-job-answer-RUN-1'));
+    expect(opened).toEqual([[CH_A, '#agent-lab', {messageId: 'M-ANSWER', origin: 'answer'}]]);
+    expect(screen.queryByTestId('team-detail-sheet')).toBeNull();
+    // 화면을 읽어 주는 기능에는 줄의 동작이다.
+    const row = screen.getByTestId('work-job-row-RUN-1');
+    expect(row.props.accessibilityActions).toEqual([{name: 'openAnswer', label: '답 보기'}]);
+    fireEvent(row, 'accessibilityAction', {nativeEvent: {actionName: 'openAnswer'}});
+    expect(opened).toHaveLength(2);
   });
 
   it('승인 필요 줄은 맨 위에 서고 「승인 필요」이며, 결정 단추 없이 카드 자리로 가는 길만 있다', async () => {

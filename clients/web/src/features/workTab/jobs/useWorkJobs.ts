@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   fetchWorkJobs,
+  uuidEq,
   type SharedWorkSession,
 } from "@momo/core/lib/api";
 import {
@@ -9,6 +10,9 @@ import {
   initialWorkFilter,
   type WorkFilter,
 } from "@momo/core/features/workbench/workJobs";
+import { useSession } from "@/app/session";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
+import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { railCoversItems, teamBoardKey } from "@/features/workTab/teamBoard/useTeamBoard";
 
 // =============================================================================
@@ -56,9 +60,22 @@ export function useWorkJobsList(workspaceId: string, filter: WorkFilter, live = 
     staleTime: 0,
     enabled: workspaceId !== "",
   });
+  // 부른 글이 가린 글이면 그 글의 말(제목)과 쓴 사람을 비운다(ADR-0241 D5). 내가 맡긴 일이면 맡긴 사람은 나라서 그대로 둔다.
+  const hiddenText = useHiddenText();
+  const verdictOf = useHiddenVerdict();
+  const me = useSession().session.member.id;
   const items = useMemo<SharedWorkSession[]>(
-    () => query.data?.pages.flatMap((page) => page.sessions ?? []) ?? [],
-    [query.data]
+    () =>
+      (query.data?.pages.flatMap((page) => page.sessions ?? []) ?? []).map((item) =>
+        verdictOf(item.triggerMessageId) === null
+          ? item
+          : {
+              ...item,
+              label: hiddenText(item.triggerMessageId, item.label),
+              requestedBy: uuidEq(item.requestedBy?.memberId, me) ? item.requestedBy : null,
+            }
+      ),
+    [query.data, hiddenText, verdictOf, me]
   );
   return { ...query, items };
 }

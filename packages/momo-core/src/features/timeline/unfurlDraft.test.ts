@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readInviteShapes } from "../../testkit/inviteShapes";
 import { UNFURL_MAX_CARDS } from "./unfurl";
 import {
   UNFURL_PREVIEW_FAILED_MEMORY_MS,
@@ -127,6 +128,36 @@ describe("draft preview links follow the server's extraction", () => {
     expect(draftPreviewLinks(`https://a.example/x${bom}tail`)).toHaveLength(1);
     expect(draftPreviewLinks("no link here, just words")).toEqual([]);
     expect(draftPreviewLinks("")).toEqual([]);
+  });
+});
+
+// ADR-0243 D12 · 받아들임 17: 초대 주소는 어느 서버 것이든 카드가 없고, 쓰는 중에도 어디에 묻지 않는다.
+const shapes = await readInviteShapes();
+
+describe("an invite is never asked about", () => {
+  const code = shapes.codes[1] ?? "";
+
+  it("asks nothing for any shape of an invite, whatever is around it", () => {
+    for (const { name, text } of shapes.masked) {
+      expect(draftPreviewLinks(text).filter((link) => link.includes("oort.example")), name).toEqual(
+        // The six-line text of installed apps names the server too; that address is no invite.
+        name === "the six-line text of installed apps" ? ["https://oort.example/"] : []
+      );
+    }
+    // The code after the `#` goes with the fragment: what is left would still be a request to that server.
+    expect(draftPreviewLinks(`https://oort.example/#join?code=${code}`)).toEqual([]);
+    // An agent's invite and any other credential of ours: nothing that would go out may hold one.
+    const agent = ["momo_ainv_v1", "00000000-0000-7000-8000-000000000001", "Z".repeat(43)].join(".");
+    expect(draftPreviewLinks(`https://oort.example/v1/agent-invites/1%23${agent}`)).toEqual([]);
+    expect(draftPreviewLinks(`https://oort.example/v1/agent-invites/1#${agent}`)).toEqual(["https://oort.example/v1/agent-invites/1"]);
+  });
+
+  it("does not let an invite take one of the three places, and still asks for the rest", () => {
+    const body = `https://oort.example/join?code=${code} https://a.example/1 https://b.example/2 https://c.example/3 https://d.example/4`;
+    expect(draftPreviewLinks(body)).toEqual(["https://a.example/1", "https://b.example/2", "https://c.example/3"]);
+    for (const { name, text } of shapes.kept.filter((shape) => shape.text.startsWith("https://"))) {
+      expect(draftPreviewLinks(text), name).toHaveLength(1);
+    }
   });
 });
 

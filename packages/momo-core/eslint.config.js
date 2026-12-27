@@ -101,5 +101,10 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // 생성된 사전만이다. 문장마다 타입이 생기지 않게 생성기가 `@ts-nocheck`를 적는다(#8031). 손으로 쓴 파일에서는 그대로 막는다.
+    files: ["src/i18n/generated/**/*.ts"],
+    rules: { "@typescript-eslint/ban-ts-comment": "off" },
   }
 );

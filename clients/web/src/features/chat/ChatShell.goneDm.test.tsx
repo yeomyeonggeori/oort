@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -279,7 +280,8 @@ async function mount(path = `/c/${DM_ID}`): Promise<HTMLElement> {
     )
   );
   await act(async () => {
-    mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: tree }));
+    // 머리의 얼굴은 목록의 줄과 같은 훅(사진 · 에이전트 생존 판정)을 읽어 QueryClient가 필요하다(#8126).
+    mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: createElement(QueryClientProvider, { client: new QueryClient() }, tree) }));
     await Promise.resolve();
   });
   return host;
@@ -484,5 +486,21 @@ describe("ChatShell · DM 머리의 상대 상태 (#4692)", () => {
     const host = await mount();
     expect(host.querySelector('[data-testid="channel-header"]')?.textContent).toContain("이도현");
     expect(chip(host)).toBeNull();
+  });
+
+  // 나 혼자인 대화에는 상대가 없지만 얼굴의 주인(나)은 있다. 글과 낭독이 상대만 찾으면 점만 혼자 서서 뜻을 알 길이 없다(#8126).
+  it("나 혼자인 대화의 머리에는 내 얼굴 · 점 · 글 · 낭독이 함께 선다", async () => {
+    rosterMembers = [{ ...self, presenceStatus: "dnd" }];
+    channelsState.groups = {
+      channels: [],
+      dms: [{ id: DM_ID, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME] } as Channel],
+    };
+    const host = await mount();
+    const head = (id: string) =>
+      host.querySelector<HTMLElement>(`[data-testid="channel-header"] [data-testid="${id}"]`);
+    expect(head("dm-avatar-face")?.textContent).toBe("한");
+    expect(head("head-peer-dot")?.dataset.tone).toBe("danger");
+    expect(head("channel-head-note")?.textContent).toBe("방해 금지");
+    expect(chip(host)?.textContent).toBe("방해 금지");
   });
 });

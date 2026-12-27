@@ -3,7 +3,7 @@ import { runBundleSnapshot, requestBundleState, REQUEST_BUNDLE_CHIP_KIND, type R
 import type { AgentRunProgress } from "../../lib/api";
 import { RAIL_WORD, railWord } from "./activityRail";
 import { UNCLAIMED_END_REASONS } from "./runException";
-import { approvalEndState, isOpenRunPhase, REQUEST_WORD, requestWord, runPhaseLabel, serverFactsOf } from "./runPhase";
+import { approvalEndState, isOpenRunPhase, REQUEST_WORD, requestWord, runPhaseLabel, serverFactsOf, turnsAheadWord } from "./runPhase";
 import { isUncollected, UNCOLLECTED_WORD, uncollectedWord, type RoutineHint } from "./runWaiting";
 import { agentLabel, turnHubSentence, type AgentNameLookup } from "./turnCopy";
 
@@ -228,7 +228,7 @@ function wordOf(kind: TriggerChipKind, run: AgentRunProgress, context: TriggerCh
   const { formatMessage } = context;
   switch (kind) {
     case "received":
-      return railWord("received", formatMessage);
+      return turnsAheadWord(serverFactsOf(run), formatMessage) ?? railWord("received", formatMessage);
     case "claimed":
       return railWord("claimed", formatMessage);
     case "working":

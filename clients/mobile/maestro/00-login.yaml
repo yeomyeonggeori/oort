@@ -59,6 +59,8 @@ name: 00-login
 
 # P1a 시작 (#2819 · #6728): QR is the lead; the single-field address/invite
 # entry sits behind 「주소 · 초대 링크로 들어가기」. Asserting the heading pins P1a.
+# The heading is not drawn since #8126 (the scene stands there); this reads the
+# screen's spoken name.
 - assertVisible: "oort 시작하기"
 # Debug LogBox strip first (subflows/dismiss-dev-logbox.yaml): the link sits
 # on the same bottom band, and a tap made while the strip is up is swallowed — the

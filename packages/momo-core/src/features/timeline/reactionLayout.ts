@@ -1,8 +1,8 @@
 // ADR-0189 증보 8, R-1. 면 폭은 25·33·41이고 양쪽 틈 2씩을 더해도 이웃과 2가 남는다.
 const rim = 2;
 const gap = 2;
-const height = 24;
-const rowStep = height + 4;
+/** 얼굴 면의 높이. 바깥 틈까지 24다. */
+const faceHeight = 20;
 
 export function reactionPillMetrics(count: number) {
   const faceWidth = count < 2 ? 25 : count < 10 ? 33 : 41;
@@ -23,7 +23,7 @@ function append(row: Row, pill: Pill) {
  * 빈 목록의 nextGap은 0이며 평소 글 간격은 호출 쪽에서 정한다.
  */
 export function reactionLayout({
-  bubbleWidth, faceWidths, mine, screen, expanded, emojiOnly = false, controlFaceWidth = 31,
+  bubbleWidth, faceWidths, mine, screen, expanded, emojiOnly = false, scale = 1, controlFaceWidth = 31 * scale,
 }: {
   bubbleWidth: number;
   faceWidths: readonly number[];
@@ -33,7 +33,11 @@ export function reactionLayout({
   emojiOnly?: boolean;
   /** R-7 더 보기 면 폭은 기본 31이다. 접기 등 실제 면 폭을 재서 넘길 수 있다. */
   controlFaceWidth?: number;
+  /** 큰 글자(폰의 접근성 글자)에서 면이 자란 배수. `faceWidths`와 넘겨주는 `controlFaceWidth`는 이미 곱한 값이다. */
+  scale?: number;
 }) {
+  const height = faceHeight * scale + 2 * rim;
+  const rowStep = height + 4;
   const inset = emojiOnly ? 0 : mine ? 8 : 5;
   const controlWidth = controlFaceWidth + 2 * rim;
   // R-7. 좁아도 첫 셋과 더 보기 자리를 확보한 뒤 R-6으로 정렬한다.

@@ -18,6 +18,7 @@
 		AB0000010000000000000012 /* PushCommunication.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000007 /* PushCommunication.swift */; };
 		AB0000010000000000000013 /* MomoMobileNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000006 /* MomoMobileNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB0000010000000000000014 /* MomoPushPresentationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000008 /* MomoPushPresentationStore.swift */; };
+		AB0000010000000000000015 /* MomoFormerAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000010000000000000009 /* MomoFormerAnswers.swift */; };
 		AC4833000000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = AC4833000000000000000002 /* InfoPlist.strings */; };
 		AC7523000000000000000010 /* MomoLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7523000000000000000001 /* MomoLiveActivityWidget.swift */; };
 		AC7523000000000000000011 /* MomoLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7523000000000000000002 /* MomoLiveActivityAttributes.swift */; };
@@ -80,6 +81,7 @@
 		AB0000010000000000000006 /* MomoMobileNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MomoMobileNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB0000010000000000000007 /* PushCommunication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PushCommunication.swift; path = MomoPushKit/PushCommunication.swift; sourceTree = "<group>"; };
 		AB0000010000000000000008 /* MomoPushPresentationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomoPushPresentationStore.swift; path = "../modules/momo-push-native/ios/MomoPushPresentationStore.swift"; sourceTree = "<group>"; };
+		AB0000010000000000000009 /* MomoFormerAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomoFormerAnswers.swift; path = "../modules/momo-answer-store-native/ios/MomoFormerAnswers.swift"; sourceTree = "<group>"; };
 		AC4833000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = MomoMobile/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AC4833000000000000000004 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = MomoMobile/ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		AC7523000000000000000001 /* MomoLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomoLiveActivityWidget.swift; path = LiveActivity/MomoLiveActivityWidget.swift; sourceTree = "<group>"; };
@@ -208,6 +210,7 @@
 				AB0000010000000000000002 /* PushNotification.swift */,
 				AB0000010000000000000007 /* PushCommunication.swift */,
 				AB0000010000000000000008 /* MomoPushPresentationStore.swift */,
+				AB0000010000000000000009 /* MomoFormerAnswers.swift */,
 			);
 			name = MomoPushKit;
 			sourceTree = "<group>";
@@ -498,6 +501,7 @@
 				AB0000010000000000000011 /* PushNotification.swift in Sources */,
 				AB0000010000000000000012 /* PushCommunication.swift in Sources */,
 				AB0000010000000000000014 /* MomoPushPresentationStore.swift in Sources */,
+				AB0000010000000000000015 /* MomoFormerAnswers.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

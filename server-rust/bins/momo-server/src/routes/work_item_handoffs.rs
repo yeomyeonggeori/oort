@@ -54,7 +54,10 @@ use momo_auth::{active_workspace_role, Principal, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Connection as _, Row};
 use momo_db::{DbError, PgConnection};
-use momo_messaging::{read_state_channel, send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{
+    read_state_channel, send_line_or_skip_in_tx, send_message_in_tx, DmWriter, MessageType,
+    NewMessage,
+};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
 use serde_json::{json, Value};
@@ -487,6 +490,9 @@ pub enum WorkItemQuestionRejected {
     InvalidIdempotencyKey,
     AssigneeIneligible,
     AssigneeChangedConcurrently,
+    /// The home takes nothing new (ADR-0241 D6, #8175). A question can only be held for a handoff that is pending, so this
+    /// one is not taken; the caller asks again later.
+    HomeTakesNothingNew,
 }
 
 /// Record departure handoffs, home-channel manager notifications, and no-admin channel notices
@@ -1283,7 +1289,8 @@ pub async fn ensure_handoff_system_author_in_tx(
 /// guarded by a SAVEPOINT so departure always completes even if the channel lacks a `channel_seq`
 /// row.
 ///
-/// Returns `Ok(Some((message_id, newly_posted)))` on success, `Ok(None)` if guarded rollback ran.
+/// Returns `Ok(Some((message_id, newly_posted)))` on success, `Ok(None)` if guarded rollback ran, or if the home takes
+/// nothing new (ADR-0241 D6, #8175).
 async fn post_no_admin_channel_notice_guarded_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1295,7 +1302,7 @@ async fn post_no_admin_channel_notice_guarded_in_tx(
     let mut sp = conn.begin().await?;
     let sent = match ensure_handoff_system_author_in_tx(&mut sp, workspace_id).await {
         Ok(system_author_id) => {
-            send_message_in_tx(
+            send_line_or_skip_in_tx(
                 &mut sp,
                 workspace_id,
                 NewMessage {
@@ -1314,15 +1321,20 @@ async fn post_no_admin_channel_notice_guarded_in_tx(
                     hlc_ts: None,
                     hlc_count: None,
                 },
+                DmWriter::AgentOrServer,
             )
             .await
         }
         Err(error) => Err(error),
     };
     match sent {
-        Ok(sent) => {
+        Ok(Some(sent)) => {
             sp.commit().await?;
             Ok(Some((sent.message.id, !sent.deduped)))
+        }
+        Ok(None) => {
+            sp.rollback().await?;
+            Ok(None)
         }
         Err(error) => {
             // Load-bearing non-swallowing guard (#6564 Acceptance #3): never swallow retryable
@@ -1560,7 +1572,8 @@ pub async fn load_pending_handoffs_for_items_in_tx(
 }
 
 /// Close any pending handoff when the work item itself is closed (`done` or `cancelled`),
-/// cancelling any held questions so none are ever sent after close.
+/// cancelling any held questions so none are ever sent after close. A question may be held without a
+/// pending handoff: its home took nothing new when the item was handed on (ADR-0241 D6, #8175).
 pub async fn close_pending_handoff_on_work_item_close_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1582,22 +1595,23 @@ pub async fn close_pending_handoff_on_work_item_close_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
 
-    if let Some(handoff_id) = closed_handoff_id {
-        sqlx::query(
-            "UPDATE work_item_held_question \
-                SET status = 'cancelled', updated_at = now() \
-              WHERE workspace_id = $1 AND handoff_id = $2 AND status = 'held'",
-        )
-        .bind(workspace_id)
-        .bind(handoff_id)
-        .execute(&mut *conn)
-        .await?;
-    }
+    sqlx::query(
+        "UPDATE work_item_held_question \
+            SET status = 'cancelled', updated_at = now() \
+          WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'held'",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .execute(&mut *conn)
+    .await?;
     Ok(closed_handoff_id)
 }
 
 /// Close a pending handoff upon manual reassignment and dispatch every held E6 question card
 /// once to `new_assignee`, with response deadlines counted from send time (ADR-0222 F1.5).
+///
+/// Where the home takes nothing new (ADR-0241 D6, #8175) the item is handed on all the same and its questions go on being
+/// held, without a card. They go out with the next handoff that finds the home open, or are cancelled with the item.
 ///
 /// Caller holds `work_item FOR UPDATE` and `work_item_handoff FOR UPDATE` inside the same
 /// tenant transaction as the `work_item.assignee_member_id` update.
@@ -1648,14 +1662,17 @@ pub async fn resolve_handoff_and_release_questions_in_tx(
             "SELECT id, run_id, channel_id, requested_by, question_text, payload, \
                     response_ttl_seconds \
                FROM work_item_held_question \
-              WHERE workspace_id = $1 AND handoff_id = $2 AND status = 'held' \
+              WHERE workspace_id = $1 AND work_item_id = $2 AND status = 'held' \
               ORDER BY created_at ASC, id ASC \
               FOR UPDATE",
         )
         .bind(workspace_id)
-        .bind(handoff_id)
+        .bind(work_item_id)
         .fetch_all(&mut *conn)
         .await?;
+        let shut = !held_rows.is_empty()
+            && takes_no_question_in_tx(conn, workspace_id, home_channel_id).await?;
+        let held_rows = if shut { Vec::new() } else { held_rows };
 
         for row in held_rows {
             let held_id: Uuid = row.try_get("id")?;
@@ -1913,6 +1930,10 @@ pub async fn submit_work_item_question_in_tx(
         return Ok(Err(WorkItemQuestionRejected::AssigneeIneligible));
     }
 
+    if takes_no_question_in_tx(conn, workspace_id, home_channel_id).await? {
+        return Ok(Err(WorkItemQuestionRejected::HomeTakesNothingNew));
+    }
+
     let sent = send_question_card_in_tx(
         conn,
         workspace_id,
@@ -1931,6 +1952,17 @@ pub async fn submit_work_item_question_in_tx(
     .await?;
 
     Ok(Ok(WorkItemQuestionSubmission::Sent(sent)))
+}
+
+/// A question is a card, and a card is something new (ADR-0241 D6, #8175). Asked before its approval is written.
+async fn takes_no_question_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    home_channel_id: Uuid,
+) -> Result<bool, DbError> {
+    let by = DmWriter::AgentOrServer;
+    momo_messaging::dm_unavailable_before_a_line_in_tx(conn, workspace_id, home_channel_id, by)
+        .await
 }
 
 #[allow(clippy::too_many_arguments)]

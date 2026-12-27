@@ -4631,7 +4631,7 @@ async fn an_app_icon_the_database_refuses_is_one_sentence_and_no_second_call() {
     refusal.lift().await;
 }
 
-/// While Hermes draws, somebody archives the channel, or the agent. Neither the picture nor the card that says there is
+/// While Hermes draws, somebody archives the channel, or the agent, or a conversation takes nothing new any more. Neither the picture nor the card that says there is
 /// none may be put up there any more, and no other claim could: the turn is over at the first. It used to be
 /// written four times over, claim after claim, twelve times, while every other request of the server waited.
 #[tokio::test]
@@ -4658,11 +4658,30 @@ async fn no_card_is_put_up_where_the_agent_may_no_longer_speak() {
              SELECT workspace_id, member_id, 'archived', now(), owner_human_id FROM team",
             "team_agent_archived",
         ),
+        // ADR-0241 D6 (#8175): somebody they sit with in a conversation is suspended, and it takes nothing new.
+        (
+            "the conversation is shut",
+            "UPDATE member SET status = 'suspended' WHERE display_name = '멤버 B' \
+                AND workspace_id = (SELECT workspace_id FROM agent_run WHERE id = $1)",
+            "dm_unavailable",
+        ),
     ];
     for (change, sql, code) in changes {
         for (case, png) in [("a picture came", Some(&drawn[..])), ("none came", None)] {
             reset_instance(&su).await;
             let t = seed(&su).await;
+            if code == "dm_unavailable" {
+                make_it_a_dm(&su, &t).await;
+                let (workspace, room, other) = (t.workspace_id, t.channel_id, Uuid::new_v4());
+                sqlx::raw_sql(&format!(
+                    "INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ('{other}', '{workspace}', 'human', '멤버 B', '{other}'); \
+                     INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ('{workspace}', '{other}', 'member'); \
+                     INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ('{workspace}', '{room}', '{other}')"
+                ))
+                .execute(&su)
+                .await
+                .expect("somebody else sits there");
+            }
             pin_env(&su, &t).await;
             let provider = Scripted::new();
             let w = worker(

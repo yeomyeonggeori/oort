@@ -17,6 +17,8 @@ import {
   type OpenDecisionStage,
 } from './openDecisionStage';
 import {requestLoopIndex} from '../conversation/requestLoop';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
+import {useMaskCard} from '../moderation/maskCard';
 const NO_RUNS: readonly AgentRunProgress[] = [];
 
 export function DecisionStageScope({
@@ -69,11 +71,15 @@ export function DecisionStageScope({
     });
     return () => cancelAnimationFrame(frame);
   }, [request]);
+  // 신고한 카드 글은 무대에 올리지 않고(대화에서 펼친 다음 정한다), 신고한 글을 가리키는 카드는 그 말을 비운다(ADR-0241 D5).
+  const verdictOf = useHiddenVerdict();
+  const maskCard = useMaskCard();
   const entries = useMemo(() => {
     const index = requestLoopIndex(messages, runs);
     return messages.flatMap(message => {
-      if (message.state === 'deleted') return [];
-      const card = agentCardModel(message);
+      if (message.state === 'deleted' || verdictOf(message.id) !== null) return [];
+      const read = agentCardModel(message);
+      const card = read && maskCard(read);
       return card?.kind === 'approval' && card.approvalId
         ? [
             {
@@ -86,7 +92,7 @@ export function DecisionStageScope({
           ]
         : [];
     });
-  }, [messages, runs, gates, receipts]);
+  }, [messages, runs, gates, receipts, verdictOf, maskCard]);
   const openDecisionStage = useCallback<OpenDecisionStage>((id, source) => {
     Keyboard.dismiss();
     setRequest(previous => ({

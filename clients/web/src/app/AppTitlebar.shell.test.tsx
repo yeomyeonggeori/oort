@@ -17,6 +17,7 @@ vi.mock("@/lib/env", async (importOriginal) => ({
 }));
 
 import { AppTitlebar } from "./AppTitlebar";
+import { DockPill } from "@/features/workbench/local/DockPill";
 import { DownloadButton } from "@/features/downloads/DownloadButton";
 import { createDownloadsStore } from "@/features/downloads/downloadsStore";
 import { ATTACHMENT, bytes, fake } from "@/features/downloads/downloadsTestKit";
@@ -180,6 +181,38 @@ describe("셸의 상단 줄: 창 맨 위 잡기 띠 (#4591)", () => {
     const { toggle } = mountTitlebar({ onCollapsedChange });
     act(() => toggle.click());
     expect(onCollapsedChange).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("사이드바 위 빈 줄의 터미널 알약 (#8091)", () => {
+  it("알약의 어디를 눌러도 창이 끌리지 않고, 알약이 서는 자리와 줄의 나머지는 그대로 끌린다", () => {
+    const { titlebar } = mountTitlebar();
+    const seat = titlebar.querySelector<HTMLElement>(".app-titlebar-pill");
+    expect(seat).not.toBeNull();
+    const pillRoot = createRoot(document.createElement("div"));
+    const tab = { name: "s", summary: "s", tip: "s", folder: null, icon: null, detail: null, remote: false, shared: null, shareFailed: false };
+    act(() =>
+      pillRoot.render(
+        createElement(DockPill, {
+          tabs: [
+            { ...tab, id: "p1", mark: "waiting" as const },
+            { ...tab, id: "p2", mark: "running" as const },
+          ],
+          shown: [],
+          onPick: () => undefined,
+          onNew: () => undefined,
+          onSettle: () => undefined,
+        })
+      )
+    );
+    const pill = seat!.querySelector('[data-testid="terminal-pill"]');
+    expect(pill).not.toBeNull();
+    for (const part of [pill!, ...pill!.querySelectorAll("*")]) expect(pressStartsWindowDrag(part)).toBe(false);
+    expect(pressStartsWindowDrag(seat!)).toBe(true);
+    expect(pressStartsWindowDrag(titlebar)).toBe(true);
+    act(() => pillRoot.unmount());
+    // 말할 것이 없으면 줄에 아무것도 남지 않는다.
+    expect(seat!.childElementCount).toBe(0);
   });
 });
 

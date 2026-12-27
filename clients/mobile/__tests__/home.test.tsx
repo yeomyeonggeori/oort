@@ -1688,7 +1688,7 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     await screen.findByTestId('dm-closed-item-ch-dm-human');
     routes.readStates = serverRows(null);
     await reprojectReadStates(fetchMock);
-    expect(screen.getByTestId('dm-closed-empty')).toHaveTextContent(/숨긴 대화가 없어요\./);
+    expect(screen.getByTestId('dm-closed-empty')).toHaveTextContent('숨긴 대화가 없어요');
   });
 
   it('닫은 DM 뿐이고 채널이 없어도 DM 섹션 머리가 서서 시트로 돌아갈 길이 있다', async () => {

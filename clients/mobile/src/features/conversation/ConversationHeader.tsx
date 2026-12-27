@@ -1,3 +1,4 @@
+import {blend} from '@momo/core/design/scrim';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {viewWithoutRest} from '@momo/core/features/connection/screenState';
 import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
@@ -22,16 +23,17 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
-import {OortLoader} from '../../design/brand/OortLoader';
+import {ComettoMini} from '../../design/brand/ComettoMini';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
+import {conversationFloor} from './bubble';
 import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
 import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
@@ -108,7 +110,7 @@ export function ConversationHeader({
   /** 채널 알약의 보조 글 — 짧은 멤버 수(「6명」). 긴 부제(「6명 · 김인턴 참여 중」)는 정보 페이지의 것이다. 모르면 없다. */
   memberCount?: string;
   kind: 'public' | 'private' | 'dm' | undefined;
-  /** DM 상대. 있으면 제목 앞에 그 얼굴(28)이 선다. */
+  /** DM 상대. 있으면 제목 앞에 그 얼굴이 선다. */
   peerId?: string | null;
   /** DM 상대의 상태 점 톤(#4016). 없으면 점이 없다. 판정은 호출자가 core 로 한다. */
   peerStatusTone?: StatusDotTone | null;
@@ -184,7 +186,7 @@ export function ConversationHeader({
         ? null
         : presentConnection(viewWithoutRest(railStatus, true, Date.now()), false);
   // #6027: 대화 머리에서는 오프라인 동안 기존 「오프라인이에요」 알약을 중복으로 세우지 않고,
-  // 같은 자리(이름 알약 아래, 흐름 밖 절대 배치)에 회전하는 오르트 로더와 「연결 중…」을 보인다.
+  // 같은 자리(이름 알약 아래, 흐름 밖 절대 배치)에 좌우로 구르는 한 색 코메토와 「연결 중…」을 보인다.
   const isOfflineBand = shown !== null && shown.tone === CONNECTION_TONE.offline;
   const bannerTitle =
     shown === null
@@ -196,7 +198,7 @@ export function ConversationHeader({
       : formatMessage(shown.detail);
   const reconnectable = shown !== null && shown.canReconnect && onReconnect !== undefined;
   const reconnectLabel = formatMessage(CONNECTION_KEYS.reconnectNow);
-  // 띠 안쪽의 곁 표시: 다시 붙는 중이거나 대화 화면 오프라인(#6027)이면 오르트 로더가 돌고,
+  // 띠 안쪽의 곁 표시: 다시 붙는 중이거나 대화 화면 오프라인(#6027)이면 한 색 코메토가 구르고(#8097),
   // 방금 돌아왔으면 확인 표시다. 같은 자리·같은 크기라 마크가 바뀌어도 알약의 높이는 변하지 않는다.
   const bannerBody =
     shown === null ? null : (
@@ -210,11 +212,9 @@ export function ConversationHeader({
             />
           </View>
         ) : (
-          <OortLoader
-            size={BANNER_LOADER_SIZE}
-            still={shown.mark === CONNECTION_MARK.still && !isOfflineBand}
-            testID="connection-loader"
-          />
+          <View style={styles.bannerMark}>
+            <ComettoMini still={shown.mark === CONNECTION_MARK.still && !isOfflineBand} testID="connection-loader" />
+          </View>
         )}
         <Text style={styles.bannerText} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
           {bannerTitle}
@@ -223,7 +223,7 @@ export function ConversationHeader({
     );
   // 낭독: 단추의 이름은 행동이고, 지금 상태(제목과 그 뒤 설명)는 값으로 따라 읽힌다.
   const bannerSpoken = bannerDetail === null ? bannerTitle : `${bannerTitle}. ${bannerDetail}`;
-  const {width: windowWidth, fontScale} = useWindowDimensions();
+  const {width: windowWidth, height: windowHeight, fontScale} = useWindowDimensions();
   const [headerHeight, setHeaderHeight] = useState<number | null>(null);
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height);
@@ -337,7 +337,8 @@ export function ConversationHeader({
   const secondaryText = place !== undefined ? place : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
   const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
-  const {startWidth, showSecondary} = headerLayout({
+  // 다섯 글자의 자리도 없으면 알약의 모양이 바뀐다(`fit`: 좁은 간격 → 얼굴 비킴 → 글자 배율의 끝, #8126).
+  const {startWidth, showSecondary, fit} = headerLayout({
     name: title,
     secondary: secondaryText,
     leading,
@@ -367,7 +368,7 @@ export function ConversationHeader({
     .join(', ');
   const body = (
     <>
-      {isDm ? (
+      {fit.leading === 0 ? null : isDm ? (
         <View style={styles.face} testID="conversation-title-face">
           <Avatar directory={directory} memberId={peerId as string} size={CONV.titleFace} ground="muted" />
           {peerStatusTone !== null ? (
@@ -395,7 +396,7 @@ export function ConversationHeader({
         style={[styles.title, place !== undefined && styles.titleWhole]}
         numberOfLines={1}
         ellipsizeMode="tail"
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        maxFontSizeMultiplier={Math.min(BAR_CONTROL_MAX_SCALE, fit.nameScale)}
         testID={titleTestID}>
         {title}
       </Text>
@@ -411,19 +412,20 @@ export function ConversationHeader({
     </>
   );
 
+  const pillPad = {paddingHorizontal: fit.padX};
   const centerPill = onOpenInfo ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={pillLabel}
       onPress={onOpenInfo}
       hitSlop={PILL_SLOP}
-      style={({pressed}) => [styles.pill, pressed && styles.pillPressed]}
+      style={({pressed}) => [styles.pill, pillPad, pressed && styles.pillPressed]}
       testID="conversation-info-button">
       <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
       {body}
     </Pressable>
   ) : (
-    <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine]} testID="conversation-title-line">
+    <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine, pillPad]} testID="conversation-title-line">
       {body}
     </GlassSurface>
   );
@@ -431,9 +433,9 @@ export function ConversationHeader({
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
-      <View pointerEvents="none" style={[styles.statusFade, {height: insets.top + CONV.headHeight}]} testID="conversation-status-fade" />
+      <View pointerEvents="none" style={[styles.statusFade, statusBand(palette, insets.top, windowHeight)]} testID="conversation-status-fade" />
       {searchRow ?? (
-      <View pointerEvents="box-none" style={styles.row} testID="conversation-header-row">
+      <View pointerEvents="box-none" style={[styles.row, {gap: fit.gap}]} testID="conversation-header-row">
         <View pointerEvents="box-none" style={[styles.slot, {width: startWidth}]} testID="conversation-header-start">
           <Pressable
             accessibilityRole="button"
@@ -588,9 +590,9 @@ function AnimatedHeaderCenter({
   );
 }
 
-/** 원(36)과 누르는 자리(44)의 차이 — 한 변에 4. 칸(`slot`)이 줄 높이를 다 쓰고 옆으로는 머리 여백과 칸 사이가 있어 잘리지 않는다. */
-const CIRCLE_SLOP = (TOUCH_TARGET - CONV.circle) / 2;
-/** 알약(최소 높이 36)을 엄지에 44 로 만드는 여유 — 위아래 한 변에 4. 가로는 이미 넉넉하다. */
+/** 원이 누르는 자리(44)보다 작을 때 한 변에 모자란 몫. 칸(`slot`)이 줄 높이를 다 쓰고 옆으로는 머리 여백과 칸 사이가 있어 잘리지 않는다. */
+const CIRCLE_SLOP = slopTo(CONV.circle);
+/** 알약도 같다 — 위아래만. 가로는 이미 넉넉하다. */
 const PILL_SLOP = {top: CIRCLE_SLOP, bottom: CIRCLE_SLOP} as const;
 
 /**
@@ -601,18 +603,34 @@ const PILL_SLOP = {top: CIRCLE_SLOP, bottom: CIRCLE_SLOP} as const;
  */
 const BANNER_SLOP = {left: space.md, right: space.md} as const;
 
+/** 연결 띠의 표시가 차지하는 한 변(pt): 12pt 문장 한 줄 옆이다. 코메토(24)는 2pt 씩 물려 서서 알약의 높이를 키우지 않는다. */
+const BANNER_MARK_SIZE = 20;
+
+/** 대화 바탕이 위 색에서 바닥색까지 건너오는 폭(창 높이의 몫). `ConversationScreen` · `ThreadPanel` 의 `screen` 과 같은 값이다. */
+const GROUND_SPAN = 0.25;
+
 /**
- * 연결 띠의 로더 한 변(pt). 12pt 문장 한 줄 옆에 서는 자리라 small 마크가 읽히는 20: 글자 대비 1.67배로
- * 웹 배너의 24px 대 15px(1.6배)와 같은 크기감이다(웹에는 같은 숫자의 짝이 없다).
+ * 시계와 단추 뒤의 띠 (#8126). 단추의 아래 끝까지는 지나가는 글을 다 덮고, 떠 있는 날짜 알약이 시작하는 자리에서 0이 된다 — 띠는 알약보다 위에 그려지므로 더
+ * 내려가면 알약을 가린다. 색은 높이마다 그 자리의 바탕색이다: 한 색으로 칠하면 바탕과 어긋나 끝에 선이 선다.
  */
-const BANNER_LOADER_SIZE = 20;
+export function statusBand(color: Palette, top: number, windowHeight: number): Pick<ViewStyle, 'height' | 'experimental_backgroundImage'> {
+  const rowEnd = top + CONV.headHeight;
+  // 사진 바탕은 한 색이 아니라서 덮으면 사진 위에 판이 선다. 옅은 그늘만 둔다.
+  if (color.backdrop === 'image') return {height: rowEnd, experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop}, transparent)`};
+  const solid = top + (CONV.headHeight + CONV.circle) / 2;
+  const end = rowEnd + CONV.dayFloatTop;
+  // 유리 알약은 제 아래 끝 바로 밑의 빛까지 머금는다. 앞쪽을 진하게 두어야 밝은 사진이 그 밑에 와도 알약의 작은 글이 4.5를 지킨다.
+  const mid = solid + (end - solid) * 0.7;
+  const ground = (y: number) => blend(conversationFloor(color), color.canvasTop, Math.min(1, y / (windowHeight * GROUND_SPAN)));
+  return {
+    height: end,
+    experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0px, ${ground(solid)} ${solid}px, ${ground(mid)}f2 ${mid}px, ${ground(end)}00 ${end}px)`,
+  };
+}
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    statusFade: {
-      ...StyleSheet.absoluteFill,
-      experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop}, transparent)`,
-    },
+    statusFade: {position: 'absolute', top: 0, left: 0, right: 0},
     row: headRow,
     circle: {
       width: CONV.circle,
@@ -647,7 +665,6 @@ const buildStyles = (color: Palette) =>
       gap: CONV.headPillGap,
       maxWidth: '100%',
       minHeight: CONV.circle,
-      paddingHorizontal: CONV.headPillPadX,
       borderRadius: ds2Radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: color.border,
@@ -718,8 +735,8 @@ const buildStyles = (color: Palette) =>
     bannerText: {fontSize: font.meta, color: color.text, fontWeight: '600', flexShrink: 1},
     // 확인 표시 자리: 로더와 같은 한 변이라 마크가 바뀌어도 알약의 높이가 변하지 않는다.
     bannerMark: {
-      width: BANNER_LOADER_SIZE,
-      height: BANNER_LOADER_SIZE,
+      width: BANNER_MARK_SIZE,
+      height: BANNER_MARK_SIZE,
       alignItems: 'center',
       justifyContent: 'center',
     },

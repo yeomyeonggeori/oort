@@ -174,7 +174,7 @@ describe('폰 한 칸 입력 화면 (#6728 Acceptance 5 · 6)', () => {
     expect(screen.queryByTestId('server-url-input')).toBeNull();
     expect(screen.queryByTestId('invite-code-input')).toBeNull();
     expect(screen.getByTestId('display-name-input')).toBeTruthy();
-    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 들어가기');
+    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 참여');
   });
 
   it('https 웹 초대 링크(?code=)도 참여 폼으로 가고 칩으로 채워진다', () => {
@@ -186,7 +186,7 @@ describe('폰 한 칸 입력 화면 (#6728 Acceptance 5 · 6)', () => {
     fireEvent.press(screen.getByTestId('entry-continue'));
 
     expect(screen.getByTestId('invite-link-chip')).toHaveTextContent('team.example.com');
-    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 들어가기');
+    expect(screen.getByTestId('submit-button')).toHaveTextContent('팀에 참여');
   });
 
   it('초대 코드만 넣으면 참여 폼으로 가고 코드가 채워지며 서버 입력칸이 열린다', () => {
@@ -303,9 +303,9 @@ describe('영어 화면 한글 0 — P1a · P1b · 한 칸 화면 (#6728 Accepta
     fireEvent.press(screen.getByTestId('qr-connect-button'));
     await waitFor(() => expect(screen.getByTestId('qr-scanner-sheet')).toBeTruthy());
     expect(screen.getByTestId('header-back').props.accessibilityLabel).toBe('Close scanner');
-    expect(screen.getByTestId('header-title')).toHaveTextContent('Scan the Mac app QR code');
+    expect(screen.getByTestId('header-title')).toHaveTextContent('Scan QR code');
     expect(screen.getByTestId('qr-scanner-instruction')).toHaveTextContent(
-      'In the Mac app, open Settings › Devices › Link phone to create a QR code, then fit it inside the frame.',
+      'Fit an invite QR code, or one from Settings › Devices › Link phone in the Mac app, inside the frame.',
       {exact: true},
     );
     for (const text of collectVisibleStrings(view.toJSON() as {children?: unknown[]})) {

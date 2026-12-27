@@ -33,7 +33,7 @@
   "memoryGrants.place.outsideServer": "oort サーバー外",
   "memoryGrants.place.sameServer": "同じサーバー",
   "memoryGrants.place.sharedRunner": "共有サーバー",
-  "memoryGrants.screen.empty": "許可するエージェントがまだありません。",
+  "memoryGrants.screen.empty": "許可するエージェントがまだありません",
   "memoryGrants.screen.emptyDetail": "ワークスペースにエージェントが追加されると、ここでチーム記憶を許可できます。",
   "memoryGrants.screen.lead": "チーム記憶を読めるエージェントを選びます。最初はすべてオフです。",
   "memoryGrants.screen.loadError": "許可一覧を読み込めませんでした。",

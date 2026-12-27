@@ -320,7 +320,7 @@ export function channelLeaveFailure(error: unknown): {
 // 코어에 있고(웹 메뉴와 폰 시트가 갈라졌던 자리), 링크 복사의 낱말은 그 파일
 // 것을 그대로 든다 — 같은 뜻에 두 번째 이름을 만들지 않는다.
 
-/** 이 채널의 안 읽음을 서버에 광고한다. 채널을 열지 않고. */
+/** 이 채널의 안 읽음을 서버에 광고한다. 채널을 열지 않고. 낱말은 폰의 대화 메뉴(`mobile.home.toRead` · `toUnread`)와 같다(#8126). */
 export const CHANNEL_MARK_READ_KEY = "channels.menu.markRead" satisfies PlainMessageKey;
 
 /** 읽음 광고가 실패했을 때, 그 항목 자리에서 하는 말(토스트가 아니다). */
@@ -360,7 +360,7 @@ export function channelCopyIdKey(copied: boolean): PlainMessageKey {
 
 /**
  * 읽음 처리의 반대 방향. 다 읽은 채널의 **가장 최근 메시지**를 첫 안 읽음으로 남긴다
- * (ADR-0178 D5). 안 읽음이 이미 있는 채널에는 「읽음 처리하기」가 서므로 둘은 한 자리의
+ * (ADR-0178 D5). 안 읽음이 이미 있는 채널에는 「읽음」이 서므로 둘은 한 자리의
  * 두 방향이고, 한 메뉴에 함께 서지 않는다.
  */
 export const CHANNEL_MARK_UNREAD_KEY = "channels.menu.markUnread" satisfies PlainMessageKey;

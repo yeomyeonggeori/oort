@@ -1,4 +1,4 @@
-import { JOIN_URL_PARAMS, type JoinPrefill } from "@momo/core/features/auth/deepLink";
+import type { JoinPrefill } from "@momo/core/features/auth/deepLink";
 import type { EntryDecision } from "@/features/auth/entryInput";
 
 // =============================================================================
@@ -6,21 +6,13 @@ import type { EntryDecision } from "@/features/auth/entryInput";
 // #6849부터 지금 서버의 초대는 로그아웃 없이 창 안에서 참여한다(`AddWorkspaceDialog`). 아래 넘김 설명은 그 앞의 기록이다.
 //
 // 앱은 로그인을 하나만 든다(세션 묶음과 전환은 ADR-0161 4b-3, 아직 없음). 그래서 로그인한 채로는
-// 다른 워크스페이스에 들어갈 수 없고, 참여는 「로그아웃 → 로그인 화면」이다. 이 파일은 그 넘김의
-// 두 조각을 DOM 없이 진다:
-//
-//   1. 무엇을 넘길 수 있나 — 로그인 화면의 첫 칸과 **같은 판정**(`classifyEntry`)을 쓴다. 다르게
-//      판정하면 이 창이 받은 링크를 로그인 화면이 거절하는 막다른 길이 생긴다. 넘기는 것은 팀 주소와
-//      초대 링크뿐이다. claim 링크(첫 소유자·재설정)는 로그인 화면이 자기 길(`openClaimLink`)로
-//      다루는 것이라 여기서 받지 않는다고 말한다.
-//   2. 어떻게 넘기나 — 로그인 화면은 마운트될 때 페이지 주소에서 `server`·`code`를 읽는다
-//      (`useJoinPrefill` → `parseJoinFromPageUrl`, 다 읽으면 주소창에서 지운다). 그래서 로그아웃
-//      **전에** 지금 주소에 그 두 값을 얹는다. 로그아웃은 같은 틱에 세션을 비우고 로그인 화면을
-//      새로 마운트한다(`app/session.tsx` signOut). 이 창이 넘기는 것은 **지금 서버**의 초대뿐이다.
-//      다른 서버는 웹이면 새 탭으로 열고(`opensInBrowser`), 데스크탑이면 로그아웃한 뒤 로그인 화면에서
-//      사람이 그 링크를 넣는다(`pastesAfterLogout`): 넘어갈 서버를 고르는 것은 사람이다.
-//
-// 해시는 `#/`로 돌린다: 다른 워크스페이스에 로그인한 뒤 앞 워크스페이스의 채널 주소로 떨어지지 않게.
+// 다른 워크스페이스에 들어갈 수 없고, 참여는 「로그아웃 → 로그인 화면」이다. 이 파일은 그때
+// 무엇을 넘길 수 있는지를 DOM 없이 가른다: 로그인 화면의 첫 칸과 **같은 판정**(`classifyEntry`)을 쓴다. 다르게
+// 판정하면 이 창이 받은 링크를 로그인 화면이 거절하는 막다른 길이 생긴다. 넘기는 것은 팀 주소와
+// 초대 링크뿐이다. claim 링크(첫 소유자·재설정)는 로그인 화면이 자기 길(`openClaimLink`)로
+// 다루는 것이라 여기서 받지 않는다고 말한다. 이 창이 넘기는 것은 **지금 서버**의 초대뿐이다.
+// 다른 서버는 웹이면 새 탭으로 열고(`opensInBrowser`), 데스크탑이면 로그아웃한 뒤 로그인 화면에서
+// 사람이 그 링크를 넣는다(`pastesAfterLogout`): 넘어갈 서버를 고르는 것은 사람이다.
 // =============================================================================
 
 export type JoinTarget =
@@ -72,19 +64,6 @@ export function joinTargetFromSignedInLink(
     return { kind: "server", serverUrl: prefill.serverUrl };
   }
   return null;
-}
-
-/**
- * 로그아웃 직전에 쓸 주소: 지금 주소에서 옛 참여 값을 걷고 넘길 값만 얹고, 해시는 첫 화면.
- * 초대 코드는 bearer 비밀이지만 로그인 화면이 읽는 순간 주소창에서 지운다(`urlWithoutJoinParams`).
- */
-export function joinHandoffHref(href: string, target: JoinTarget): string {
-  const url = new URL(href);
-  for (const name of JOIN_URL_PARAMS) url.searchParams.delete(name);
-  if (target.serverUrl !== "") url.searchParams.set("server", target.serverUrl);
-  if (target.kind === "invite") url.searchParams.set("code", target.inviteCode);
-  url.hash = "#/";
-  return url.toString();
 }
 
 /** 서버 주소끼리 같은가: 끝 슬래시와 대소문자는 같은 주소다(`normalizeServerUrl`이 낸 base 모양). */

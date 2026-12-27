@@ -23,6 +23,14 @@
 //! | `two_owners_of_one_call_open_one_session` | CQ6-1, CQ-A 11, CQ10 7 | drop `hold_claimed_job_in_tx` from the tool's transaction |
 //! | `a_session_ends_and_a_card_stands_with_the_line_that_says_so` | CQ6-1 | as `a_refused_result_…`, for the other tools |
 //! | `a_paid_session_is_settled_with_the_line_that_says_it_ended` | CQ6-1 | the same, under the locks of a machine that costs money |
+//!
+//! ADR-0241 D6 (#8175) — and in a conversation that takes nothing new it does none:
+//!
+//! | test | revert that makes it red |
+//! |---|---|
+//! | `an_approved_tool_does_not_run_where_nothing_new_is_said` | do not ask before the tool (`look_before`), or let the turn go on after it |
+//! | `a_conversation_shut_while_a_tool_is_at_work_undoes_it` | leave the line out and keep what the tool did (`send_run_line_or_skip_in_tx` in `write_result_in_tx`) |
+//! | `a_job_that_comes_back_runs_no_tool_where_nothing_new_is_said` | do not look for what an approved call returned before (`result_line_in_tx`) |
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -39,6 +47,7 @@ use momo_t3::{
     start_usage_in_tx, with_t3_lifecycle_tx, NewWorkSession, T3Error, T3LockLadder,
 };
 use serde_json::{json, Value};
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 #[path = "common/refusal.rs"]
@@ -52,11 +61,14 @@ mod turn_table;
 use refusal::{Refusal, Write};
 use slow_model::{Answer, Asked};
 use turn_rooms::{until_waiting, Worker};
-use turn_table::{until, Request, Table};
+use turn_table::{until, Request, Table, THE_COUNTER};
 
 const NOW: Duration = Duration::ZERO;
 /// A session's place in the workspace is taken under this lock: whoever opens one stands here first.
 const THE_PLACES: &str = "SELECT 1 FROM work_pool WHERE workspace_id = $1 FOR UPDATE";
+const THE_RUN: &str = "SELECT 1 FROM agent_run WHERE id = $1 FOR UPDATE";
+const ENDED: &str =
+    "SELECT count(*) FROM work_session WHERE workspace_id = $1 AND status = 'ended'";
 
 fn opens_a_session() -> Answer {
     Answer::call(
@@ -603,4 +615,208 @@ async fn a_paid_session_is_settled_with_the_line_that_says_it_ended() {
     );
     assert_eq!(results.len(), 1, "{results:?}");
     refusal.lift().await;
+}
+
+// --- where nothing new is said (ADR-0241 D6, #8175) ---------------------------------------------
+
+impl Desk {
+    /// The same room as a conversation of the owner, the person who asks and their agents.
+    async fn in_a_conversation(&self) {
+        sqlx::query(
+            "UPDATE channel SET kind = 'dm', name = NULL, dm_key = 'group:' || id WHERE id = $1",
+        )
+        .bind(self.table.room.channel)
+        .execute(&self.table.su)
+        .await
+        .expect("a conversation");
+    }
+
+    /// The owner blocks the person who asks: nothing new can be said between the two.
+    async fn shut(&self) {
+        let (workspace, by) = (self.table.room.workspace, self.table.room.owner);
+        let whom = self.table.room.people[0];
+        sqlx::raw_sql(&format!(
+            "SELECT set_config('app.workspace_id', '{workspace}', true); \
+             INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{workspace}', '{by}', '{whom}')"
+        ))
+        .execute(&self.table.su)
+        .await
+        .expect("one blocks the other");
+    }
+
+    async fn open_again(&self) {
+        sqlx::query("DELETE FROM member_block WHERE workspace_id = $1")
+            .bind(self.table.room.workspace)
+            .execute(&self.table.su)
+            .await
+            .expect("they take it back");
+    }
+
+    /// A session of the owner's that runs on their machine, told in this room.
+    async fn session(&self) -> Uuid {
+        let (workspace, owner) = (self.table.room.workspace, self.table.room.owner);
+        let (channel, host) = (self.table.room.channel, self.host);
+        with_tenant_tx(&self.table.app, workspace, move |conn| {
+            Box::pin(async move {
+                let card = NewMessage::text(channel, owner, "작업을 시작했어요");
+                let card = send_message_in_tx(conn, workspace, card).await?;
+                let new = NewWorkSession {
+                    channel_id: channel,
+                    member_id: owner,
+                    host_id: host,
+                    root_message_id: card.message.id,
+                    tool: "codex".to_string(),
+                    label: "리팩터링".to_string(),
+                };
+                let session = create_work_session_in_tx(conn, workspace, new).await;
+                Ok(session.expect("a session").id)
+            })
+        })
+        .await
+        .expect("a session that runs")
+    }
+
+    /// The agent has asked for its tool and a person said yes; nobody has taken the job yet, and whoever does will stand
+    /// waiting for `lock`. The request and its job.
+    async fn approved_and_held(
+        &self,
+        lock: &str,
+        of: impl Fn(&Request) -> Uuid,
+    ) -> (Request, i64, Transaction<'static, Postgres>) {
+        let asks = Worker::start(&self.table.model, &[]).await;
+        let request = self.table.ask("short").await;
+        until("the card is up", || async {
+            self.table.run_status(request.run).await == "awaiting_approval"
+        })
+        .await;
+        drop(asks);
+        let job = self.approve(&request).await;
+        let held = self.table.hold(lock, of(&request)).await;
+        (request, job, held)
+    }
+
+    /// How the run stands, why it was called off, how often the job was taken, and what it says.
+    async fn end_of(&self, request: &Request, job: i64) -> String {
+        sqlx::query_scalar(
+            "SELECT concat_ws(' ', r.status, r.error ->> 'code', o.attempts, o.last_error) \
+               FROM agent_run r, outbox o WHERE r.id = $1 AND o.id = $2",
+        )
+        .bind(request.run)
+        .bind(job)
+        .fetch_one(&self.table.su)
+        .await
+        .expect("the run and its job")
+    }
+}
+
+/// Somebody shuts the conversation after the job is taken and before its tool runs. The tool does not run, the model is not
+/// asked what to say of it, and the turn is over with this very claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn an_approved_tool_does_not_run_where_nothing_new_is_said() {
+    let desk = Desk::set(|asked| match asked.nth {
+        0 => opens_a_session(),
+        _ => Answer::text(NOW, "세션을 열어 두었어요."),
+    })
+    .await;
+    desk.in_a_conversation().await;
+    let (request, job, run) = desk.approved_and_held(THE_RUN, |asked| asked.run).await;
+    let _worker = Worker::start(&desk.table.model, &[]).await;
+    until_waiting(&desk.table.su, 1).await;
+    desk.shut().await;
+    run.rollback().await.expect("let the run go");
+    desk.table.over(&request).await;
+
+    assert_eq!(desk.opened().await, (0, 0), "sessions, orders to start one");
+    assert_eq!(desk.results(&request).await, Vec::<String>::new());
+    assert_eq!(desk.table.asked(&request), 1, "only for the call itself");
+    assert_eq!(
+        desk.end_of(&request, job).await,
+        "cancelled dm_unavailable 1 dm_unavailable"
+    );
+}
+
+/// Somebody shuts it while the tool is at work. The line that says what it did is refused, and the tool is undone with it.
+/// Whoever takes the job next runs it where something new may be said again, once, and nowhere else.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_conversation_shut_while_a_tool_is_at_work_undoes_it() {
+    for opened_again in [false, true] {
+        let session: Arc<OnceLock<Uuid>> = Arc::default();
+        let which = Arc::clone(&session);
+        let desk = Desk::set(move |asked| match asked.nth {
+            0 => Answer::call(NOW, "work_session_end", json!({"session_id": which.get()})),
+            _ => Answer::text(NOW, "끝내 두었어요."),
+        })
+        .await;
+        desk.in_a_conversation().await;
+        session.set(desk.session().await).expect("one session");
+        let room = desk.table.room.channel;
+        let (request, job, counter) = desk.approved_and_held(THE_COUNTER, |_| room).await;
+        let _worker = Worker::start(&desk.table.model, &[]).await;
+        until_waiting(&desk.table.su, 1).await;
+        desk.shut().await;
+        counter.rollback().await.expect("let the counter go");
+        until("this claim is over", || async {
+            desk.table.job(job).await.status != "processing"
+        })
+        .await;
+        assert_eq!(desk.number(ENDED).await, 0, "the session runs on");
+        assert_eq!(desk.results(&request).await, Vec::<String>::new());
+        if opened_again {
+            desk.open_again().await;
+        }
+        desk.table.over(&request).await;
+
+        let came = (
+            desk.number(ENDED).await,
+            desk.results(&request).await.len(),
+            desk.table.asked(&request),
+            desk.end_of(&request, job).await,
+        );
+        let wanted = if opened_again {
+            (1, 1, 2, "succeeded 2")
+        } else {
+            (0, 0, 1, "cancelled dm_unavailable 2 dm_unavailable")
+        };
+        assert_eq!((came.0, came.1, came.2, came.3.as_str()), wanted);
+    }
+}
+
+/// The tool ran while something new could be said, and then the model failed. The job that comes back finds the line in an open
+/// conversation; in one that is shut it is over. In neither is the tool run a second time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_job_that_comes_back_runs_no_tool_where_nothing_new_is_said() {
+    for shut in [false, true] {
+        let desk = Desk::set(|asked| match asked.nth {
+            0 => opens_a_session(),
+            1 => Answer::status(NOW, 503).behind("the failure"),
+            _ => Answer::text(NOW, "세션을 열어 두었어요."),
+        })
+        .await;
+        desk.in_a_conversation().await;
+        desk.table.model.shut("the failure");
+        let _worker = Worker::start(&desk.table.model, &[]).await;
+        let request = desk.table.ask("short").await;
+        let job = desk.approve(&request).await;
+        desk.table.model.wait_for(&request.sent.mark, 2).await;
+        let results = desk.results(&request).await;
+        assert_eq!((desk.opened().await, results.len()), ((1, 1), 1));
+        if shut {
+            desk.shut().await;
+        }
+        desk.table.model.open("the failure");
+        desk.table.over(&request).await;
+
+        let came = (desk.table.asked(&request), desk.end_of(&request, job).await);
+        let wanted = if shut {
+            (2, "cancelled dm_unavailable 2 dm_unavailable")
+        } else {
+            (3, "succeeded 2")
+        };
+        assert_eq!((came.0, came.1.as_str()), wanted);
+        assert_eq!(desk.opened().await, (1, 1), "sessions, orders to start one");
+        assert_eq!(desk.results(&request).await, results, "shut: {shut}");
+    }
 }

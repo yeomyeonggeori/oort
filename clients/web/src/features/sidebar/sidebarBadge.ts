@@ -76,13 +76,14 @@ const NONE: DestinationMark = { pill: null, dot: null };
  *   chat  = 수 없는 호박 점(안 읽은 채널이 있다). 펼침에서는 아래 채널 줄이 수를 말하므로 줄에는
  *           안 그리고, 접힌 레일만 그린다(`WorkspaceRail`).
  *   inbox = 잉크 알약, 나에게 필요한 일 전부.
- *   work  = 수 없는 호박 점(내가 답할 것이 있다). 수는 인박스에만 있다(owner 2026-12-22, ADR-0222 증보 K8).
+ *   work  = 수 없는 호박 점: 업무 안에 내가 답할 것(확인할 차례 · 받지 않은 업무 · 승인)이 있다. 수는 인박스에만 있다(owner 2026-12-22, ADR-0222
+ *           증보 K8 · ADR-0236 증보 가4).
  *   scheduled = 잉크 알약, 보내지 못한 예약의 수(ADR-0208). 점은 없다.
  */
 export function destinationMarks(input: {
   needsMe: Pick<NeedsMe, "total">;
   unreadChannels: number;
-  /** 내가 답할 것이 있다: 에이전트의 물음이나 이 기기의 응답 필요 칸(셸이 정한다). */
+  /** 업무 안에 내가 답할 것이 있다: 확인할 차례 · 받지 않은 업무 · 에이전트의 물음 · 이 기기의 응답 필요 칸(셸이 정한다). */
   workAsk: boolean;
   /** 보내지 못한 예약의 수(ADR-0208). 생략하면 0이다: 이 입력을 모르는 호출처는 예전 그대로다. */
   scheduledFailed?: number;

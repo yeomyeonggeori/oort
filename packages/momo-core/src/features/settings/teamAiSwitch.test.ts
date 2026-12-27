@@ -177,7 +177,7 @@ describe("스위치 설명은 사용량 한도가 기본으로 없다는 사실�
 
 // #5109: 고지 기록 필드(#5040)를 모르는 옛 서버는 그 키를 400 「unknown settings key: …」로 거절한다.
 // 그 거절에만 기록 없이 한 번 더 보내, 서버가 앱보다 늦게 올라간 인스턴스에서도 켜기가 막히지 않게 한다.
-describe("옛 서버가 고지 기록 키를 모를 때 (#5109)", () => {
+describe("옛 서버가 고지 기록의 키나 판을 모를 때 (#5109 · #8158)", () => {
   const notice = teamAiRolesNotice("onboarding", ["files", "memory"])!;
   const oldServer = [
     400,
@@ -218,15 +218,37 @@ describe("옛 서버가 고지 기록 키를 모를 때 (#5109)", () => {
     expect(sentBody(fetchMock, 1)).toEqual({ team_ai_roles: { files: true } });
   });
 
-  it("새 서버가 기록을 거절한 400(모르는 판)은 다시 보내지 않고 오류다", async () => {
+  // #8158: 고지 판을 올린 앱이 아직 그 판을 모르는 서버를 만난다. 글자는 서버 `NoticeClaimInvalid::Version`이 말하는 그대로다.
+  it("앱의 고지 판을 모르는 서버에서도 기록 없이 한 번만 다시 보내 켠다", async () => {
     installHost();
-    const fetchMock = answers(
-      [400, { error: { code: "bad_request", message: "unknown team_ai_roles_notice noticeVersion" } }],
-      [200, { team_ai_fast_path: true }]
-    );
+    const oldVersions = [
+      400,
+      {
+        error: {
+          code: "bad_request",
+          message: "team_ai_roles_notice.noticeVersion must be a notice wording version the server lists",
+        },
+      },
+    ] as const;
+    const fetchMock = answers(oldVersions, [200, { team_ai_roles: { hermes: true } }]);
     vi.stubGlobal("fetch", fetchMock);
-    await expect(setTeamAiSwitch(WS, true, notice)).rejects.toBeInstanceOf(ApiError);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await patchTeamAiRoles(WS, { hermes: true }, notice);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentBody(fetchMock, 0).team_ai_roles_notice).toEqual(notice);
+    expect(sentBody(fetchMock, 1)).toEqual({ team_ai_roles: { hermes: true } });
+  });
+
+  it("서버가 기록을 다른 까닭으로 거절한 400(묶음 · 화면)은 다시 보내지 않고 오류다", async () => {
+    for (const message of [
+      "team_ai_roles_notice.via must be onboarding or settings",
+      "team_ai_roles_notice.bundles names a bundle that carries no notice: code",
+    ]) {
+      installHost();
+      const fetchMock = answers([400, { error: { code: "bad_request", message } }], [200, { team_ai_fast_path: true }]);
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(setTeamAiSwitch(WS, true, notice)).rejects.toBeInstanceOf(ApiError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("다른 키를 모르는 옛 서버의 거절은 물러설 이유가 아니다", async () => {
