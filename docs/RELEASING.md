@@ -334,8 +334,28 @@ scripts/self_host_env.sh --published-image "$IMAGE_REF"
   새 relay가 새 migration을 요구하는 판이면 옛 relay를 먼저 끄고 → api → 새 relay 차례로 한다.
   그동안 실시간은 멈추지만 글은 저장되고 대기 행으로 남았다가 나간다.
 
+**끝난 줄을 치우는 색인**(`341_outbox_finished_words_idx.sql`, #8176)은 만드는 동안 글 보내기를 세운다. 새 relay는
+이 색인이 생길 때까지 끝난 줄을 치우지 않고 기다린다. 걸리는 시간은 행 수보다 표의 크기를 따른다: 에이전트의 일 한 줄은
+대화를 담고 있어서 방송 한 줄보다 수십 배 오래 걸린다. 올리기 전에 소유자 연결(`MIGRATE_DATABASE_URL`)로 크기를 묻는다.
+
+```sh
+psql "$MIGRATE_DATABASE_URL" -Atc "SELECT pg_size_pretty(pg_table_size('outbox'))"
+```
+
+**500MB를 넘으면** 먼저 만든다. 그러면 보내기가 서지 않고 migration은 건너뛴다. 500MB는 어림이다: 메모리 디스크에서
+200~800MB짜리 표가 0.2~0.8초 걸렸고, 느린 디스크에서는 더 걸릴 수 있다.
+
+```sh
+sed -n '/^CREATE INDEX/,/;$/p' server/Migrations/341_outbox_finished_words_idx.sql \
+  | sed 's/^CREATE INDEX IF NOT EXISTS/CREATE INDEX CONCURRENTLY IF NOT EXISTS/' \
+  | psql "$MIGRATE_DATABASE_URL" -v ON_ERROR_STOP=1
+```
+
+도중에 끊기면 쓸 수 없는 색인이 그 이름으로 남고 migration이 멈춘다. `DROP INDEX CONCURRENTLY outbox_finished_words_idx`로
+지우고 다시 만든다.
+
 **틈이 있었다면**(새 api와 옛 relay가 함께 돌았다면) 새 relay만 도는 상태에서 버려진 해제 행을
-되살린다. `RELAY_DATABASE_URL`(`momo_relay`)로 돌린다. `momo_app`은 RLS 때문에 오류 없이 0행만 고친다.
+되살린다. **하루 안에** 한다: 끝난 방송 행은 버려진 것도 24시간 뒤에 지워진다(#8176). `RELAY_DATABASE_URL`(`momo_relay`)로 돌린다. `momo_app`은 RLS 때문에 오류 없이 0행만 고친다.
 
 ```sql
 UPDATE outbox SET status='pending', attempts=0, available_at=now()

@@ -34,12 +34,16 @@
 //!   room. Nothing else about the row changes.
 //! * **a message that was taken down leaves the broker's history too** (ADR-0241 D7, #8175, [`takedown`]):
 //!   its rails are emptied before the frame that announces it goes out, and that row waits until they are.
+//! * **copies do not stay** (ADR-0242 D8, #8176): beside the drain loop, never in it, the relay clears away what is done
+//!   ([`upkeep`]) and empties a workspace's whole history when it is asked to ([`workspace_history`]).
 
 pub mod audience;
 pub mod centrifugo;
 pub mod config;
 pub mod release;
 pub mod takedown;
+pub mod upkeep;
+pub mod workspace_history;
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -621,6 +625,11 @@ impl Relay {
             self.pool.clone(),
             Arc::clone(&self.progress),
         ));
+        let upkeep = tokio::spawn(upkeep::run(self.pool.clone()));
+        let histories = tokio::spawn(workspace_history::run(
+            self.pool.clone(),
+            self.publisher.clone(),
+        ));
 
         let mut ticker = tokio::time::interval(self.config.poll_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -636,6 +645,8 @@ impl Relay {
             self.drain_to_empty().await;
         }
 
+        histories.abort();
+        upkeep.abort();
         heartbeat.abort();
         listener.abort();
         tracing::info!("outbox relay stopped");
