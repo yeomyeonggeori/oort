@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import { uuidEq, type RosterMember } from "../../lib/api";
 import type { HostedAgentConnection } from "./model";
 import type { HostedPresetId } from "./presets";
@@ -16,17 +17,23 @@ import { regenerateGate } from "./wizard";
 // "그록봇을 초대할까요"를 지어내면 다음 에이전트를 넣을 때 Rust와 카피가
 // 갈라진다. 관찰 허용 목록의 문자열은 셸에 **같은 리터럴**로 복제된다
 // (`clients/desktop/src-tauri/src/detect.rs`) — 웹뷰가 임의 경로를 넘겨
-// 파일시스템 오라클이 되는 길을 막기 위해서다. 두 표가 어긋나면 아래 테스트와
-// Rust 쪽 테스트가 각자 자기 리터럴을 고정하므로, 한쪽만 고친 PR 은 그 쪽에서
-// 붉어진다.
+// 파일시스템 오라클이 되는 길을 막기 위해서다. 양쪽 시험이 같은 파일
+// (`tests/fixtures/hosted_agents.json`)을 읽으므로 한쪽만 고치면 붉어진다.
 //
 // ## 수동적 시그니처만
 //
-// 그록봇 앱을 프로그램으로 제어하는 경로와 루프백 포트 스캔은 이 레지스트리에
-// 자리가 없다 (패킷 §0-2). v1 시그니처는 Grok Bot 하나다.
+// 앱을 프로그램으로 제어하는 경로와 루프백 포트 스캔은 이 레지스트리에
+// 자리가 없다 (패킷 §0-2). 보는 앱은 아래 표의 셋뿐이다.
+//
+// ## 결과는 이 맥 밖으로 나가지 않는다 (#8092)
+//
+// 무엇이 깔려 있는지는 화면이 권할 것을 고르는 데만 쓴다. 서버 요청 · 기록 · 오류
+// 보고에 싣지 않는다(웹의 `hostedAgentProbe.contract.test.tsx`가 지킨다).
 // =============================================================================
 
-/** v1 감지기 id. 셸 프로브의 `id` 와 같다. */
+export type HostedAgentId = "muse" | "dots" | "grok";
+
+/** 그록봇의 감지기 id. 셸 프로브의 `id` 와 같다. */
 export const GROK_HOSTED_AGENT_ID = "grok";
 
 export interface HostedAgentIdentity {
@@ -34,36 +41,70 @@ export interface HostedAgentIdentity {
   handle: string;
 }
 
-export interface HostedAgentSignature {
-  id: string;
-  identity: HostedAgentIdentity;
-  /**
-   * 설치 경로. 셸만 읽는다. 웹 번들은 이 문자열로 파일을 열지 않는다.
-   */
-  bundlePaths: readonly string[];
-  bundleIds: readonly string[];
-  processNames: readonly string[];
-  invitePrompt: string;
-  inviteActionLabel: string;
+export interface HostedInviteCopy {
+  prompt: string;
+  actionLabel: string;
   recoverPrompt: string;
   recoverActionLabel: string;
 }
 
+export interface HostedAgentSignature {
+  id: HostedAgentId;
+  /** 명부에서 알아볼 때 쓴다. 화면에 쓰는 이름은 `nameKey`다. */
+  identity: HostedAgentIdentity;
+  nameKey: PlainMessageKey;
+  /** 부르면 글이 가는 회사. 이름이라 모든 언어가 같은 글자다. 근거가 없는 줄은 비운다. */
+  company?: string;
+  /** 앱의 이름이 비서의 이름과 다를 때만(닷츠는 ChatGPT 앱 안에 있다). */
+  appNameKey?: PlainMessageKey;
+  /**
+   * 설치 경로. 셸만 읽는다. 웹 번들은 이 문자열로 파일을 열지 않는다.
+   * 비어 있으면 번들 id로만 정한다: 옛 ChatGPT 앱도 이름이 `ChatGPT.app`이다.
+   */
+  bundlePaths: readonly string[];
+  bundleIds: readonly string[];
+  processNames: readonly string[];
+  /** 지금 화면이 한 줄로 초대를 권하는 것(그록봇)에만 있다. */
+  invite?: HostedInviteCopy;
+}
+
 /**
- * 확장 가능한 레지스트리. v1 은 Grok Bot 한 줄. 다음 에이전트는 여기 한 줄과
+ * 이 맥에서 찾는 비서. 차례가 권하는 차례다. 다음 비서는 여기 한 줄과
  * 셸 허용 목록 한 줄을 같이 더한다.
  */
 export const HOSTED_AGENT_SIGNATURES: readonly HostedAgentSignature[] = [
   {
+    id: "muse",
+    identity: { displayName: "Muse", handle: "muse" },
+    nameKey: "hostedAgents.quickAdd.guideMuseName",
+    company: "Meta",
+    bundlePaths: [],
+    bundleIds: ["com.meta.endo"],
+    processNames: ["Muse"],
+  },
+  {
+    id: "dots",
+    identity: { displayName: "Dots", handle: "dots" },
+    nameKey: "hostedAgents.quickAdd.guideDotsName",
+    company: "OpenAI",
+    appNameKey: "hostedAgents.assistant.chatgptApp",
+    bundlePaths: [],
+    bundleIds: ["com.openai.codex"],
+    processNames: ["ChatGPT"],
+  },
+  {
     id: GROK_HOSTED_AGENT_ID,
     identity: { displayName: "그록봇", handle: "grokbot" },
+    nameKey: "hostedAgents.quickAdd.guideGrokName",
     bundlePaths: ["/Applications/Grok Bot.app"],
     bundleIds: ["com.anysphere.sand"],
     processNames: ["Grok Bot"],
-    invitePrompt: "그록봇을 팀에 초대할까요?",
-    inviteActionLabel: "팀에 초대하기",
-    recoverPrompt: "그록봇 연결 값을 다시 발급할까요?",
-    recoverActionLabel: "연결 값 다시 발급",
+    invite: {
+      prompt: "그록봇을 팀에 초대할까요?",
+      actionLabel: "팀에 초대하기",
+      recoverPrompt: "그록봇 연결 값을 다시 발급할까요?",
+      recoverActionLabel: "연결 값 다시 발급",
+    },
   },
 ];
 
@@ -83,6 +124,14 @@ export interface HostedAgentProbe {
 /** 설치 또는 실행 중이면 감지. 둘 다 거짓이면 이 줄은 침묵이다. */
 export function hostedAgentDetected(probe: HostedAgentProbe): boolean {
   return probe.bundlePresent || probe.processRunning;
+}
+
+/** 이 맥에서 그 비서를 찾았는가. 「무엇이든 하나」로 묻지 않는다: 뮤즈만 있는 맥에 그록봇을 권하게 된다. */
+export function hostedAgentFound(
+  probes: readonly HostedAgentProbe[],
+  id: HostedAgentId
+): boolean {
+  return probes.some((probe) => probe.id === id && hostedAgentDetected(probe));
 }
 
 // -----------------------------------------------------------------------------
@@ -317,9 +366,8 @@ export function planHostedInvite(input: {
   const signature = hostedAgentSignature(
     input.signatureId ?? GROK_HOSTED_AGENT_ID
   );
-  if (!signature) return null;
-  const probe = input.probes.find((row) => row.id === signature.id);
-  if (!probe || !hostedAgentDetected(probe)) return null;
+  if (!signature?.invite) return null;
+  if (!hostedAgentFound(input.probes, signature.id)) return null;
 
   const member = matchHostedAgentMember(input.members, signature.identity);
   const connection = member
@@ -332,8 +380,8 @@ export function planHostedInvite(input: {
       signatureId: signature.id,
       displayName: signature.identity.displayName,
       handle: signature.identity.handle,
-      prompt: signature.recoverPrompt,
-      actionLabel: signature.recoverActionLabel,
+      prompt: signature.invite.recoverPrompt,
+      actionLabel: signature.invite.recoverActionLabel,
       connectionId: connection.id,
       autoAdvance: "regenerate",
     };
@@ -346,8 +394,8 @@ export function planHostedInvite(input: {
     signatureId: signature.id,
     displayName: signature.identity.displayName,
     handle: signature.identity.handle,
-    prompt: signature.invitePrompt,
-    actionLabel: signature.inviteActionLabel,
+    prompt: signature.invite.prompt,
+    actionLabel: signature.invite.actionLabel,
     ...(taken ? {} : { autoAdvance: "create" as const }),
   };
 }

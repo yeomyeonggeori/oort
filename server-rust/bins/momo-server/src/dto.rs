@@ -4144,6 +4144,21 @@ pub struct MyModerationReportsResponse {
     pub reports: Vec<MyModerationReport>,
 }
 
+/// One person on the caller's own list of people they blocked (ADR-0241 D6, #8175). No name: the caller's app has the names of
+/// the people who are here, and somebody who left has none any more.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberBlockDto {
+    pub member_id: String,
+    pub blocked_at_ms: i64,
+}
+
+/// `GET …/members/me/blocks`.
+#[derive(Debug, Serialize)]
+pub struct MemberBlocksResponse {
+    pub blocks: Vec<MemberBlockDto>,
+}
+
 /// `GET …/moderation/cases?list=&cursor=`.
 #[derive(Debug, Deserialize)]
 pub struct ModerationCaseListQuery {
@@ -10860,6 +10875,10 @@ pub struct WorkItemNowDto {
     /// person's stage (`flow.reviewerMemberId`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub holder_member_id: Option<String>,
+    /// Which of the reader's own connections holds it, as `GET …/dev-access/self` numbers it (a login: its lineage), so
+    /// that two of one tool are told apart. Absent when the holder is anyone else (ADR-0216 증보 D37).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder_connection_id: Option<String>,
     /// The items it waits for that are not done, by number: those the reader can see.
     pub waits_for: Vec<crate::routes::work_item_steps::WorkItemNeedDto>,
     /// It also waits for one the reader cannot see. Not which, and not how many.

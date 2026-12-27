@@ -3471,6 +3471,21 @@
   }
 }
 
+/* 「안 읽은 동안」 카드 (#8126): 양 끝이 대화의 글 · 입력 카드와 한 선에 선다. 막대가 자리를 차지하면 대화 칸처럼 그만큼 왼쪽으로 비킨다. */
+@utility missed-summary-lane {
+  margin-inline: var(--spacing-4);
+
+  @media (width >= 600px) {
+    --missed-bar: var(--scrollbar-size, 0px);
+    margin-inline: var(--spacing-6) calc(var(--spacing-6) + var(--missed-bar));
+
+    [data-talk-lane] > & {
+      margin-inline: max(var(--spacing-6), calc(var(--talk-lane-gutter) - var(--missed-bar) / 2))
+        max(calc(var(--spacing-6) + var(--missed-bar)), calc(var(--talk-lane-gutter) + var(--missed-bar) / 2));
+    }
+  }
+}
+
 /* 띠 안에서 열린 기기 연결 카드는 600 이상에서 문장과 같은 선(코메토 52 +
  * 틈 12)에 선다. 폰 폭에서는 QR 칸을 줄이지 않으려고 들여쓰지 않는다. */
 @utility cometto-band-body {

@@ -4674,6 +4674,7 @@
       properties:
         stageName: {type: string, description: 'What the stage `flow.stageId` is called now; absent on a proposal.'}
         holderMemberId: {type: string, format: uuid, description: 'Who holds the open step: an agent, or the person whose tool does. Absent when nobody does and on a person''s stage (`flow.reviewerMemberId`).'}
+        holderConnectionId: {type: string, format: uuid, description: 'Which of the caller''s own connections holds it: the `id` of `getDevAccessSelf` (a login: its lineage). Absent when anyone else holds it (ADR-0216 D37).'}
         waitsFor:
           type: array
           maxItems: 20
@@ -4954,6 +4955,7 @@
         redactedByMemberId: {type: string, format: uuid, description: 'Present when the words were taken out.'}
         sessionName: {type: string, description: 'Only to the owner of the connection that held it.'}
         holderTool: {type: string, enum: [claude_code, codex, cli, other, grok_build, antigravity], description: 'What that connection is for, as its owner said; not a verified fact. Only to that owner. Everyone else is told whose tool it was, not which.'}
+        holderConnectionId: {type: string, format: uuid, description: 'Which connection holds or held it: the `id` of `getDevAccessSelf` (a login: its lineage). Only to that owner (ADR-0216 D37).'}
         openedAtMs: {type: integer, format: int64, description: 'Only to the owner of the connection that held it or the person who confirms it.'}
         endedAtMs: {type: integer, format: int64, description: 'As `openedAtMs`.'}
     WorkItemStepResponse:
@@ -7360,6 +7362,11 @@
           type: string
           nullable: true
           enum: [not_hosted, open, awaiting_owner, owner_only, not_approvable, connection_unavailable, delivery_disabled, subscription_disabled, claude_subscription_agent_paused, null]
+        canSend:
+          type: boolean
+          description: >
+            Present only for a person who sits in this DM and asks from the app
+            (a full session). An older server never sends it.
 
     CreateHostedAgentConnectionRequest:
       type: object
@@ -8989,6 +8996,22 @@
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    MemberBlock:
+      type: object
+      additionalProperties: false
+      required: [memberId, blockedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        blockedAtMs: {type: integer, format: int64}
+    MemberBlocksResponse:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          maxItems: 500
+          items: {$ref: "#/components/schemas/MemberBlock"}
     ModerationOutcome:
       type: string
       nullable: true

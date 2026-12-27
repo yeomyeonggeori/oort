@@ -1,8 +1,16 @@
 //! `oort mcp`: a stdio MCP server that carries each JSON-RPC message to the human MCP door
-//! (`POST {server}/v1/mcp/me`, ADR-0216 D5) with the stored developer credential — so the AI
+//! (`POST {server}/v1/mcp/me`, ADR-0216 D5) with a stored developer credential — so the AI
 //! tool's configuration names a command and holds **no secret** (ADR-0216 D10: the first of the
 //! three ways to attach a tool).
 //!
+//! * **Which credential is the folder's to say** ([`Speaker`], ADR-0216 증보 D35): the connection
+//!   attached to the folder this was started in. A folder nothing is attached to gets a server with no
+//!   tools and nothing is sent; one whose connection cannot be used gets an error that says why. The
+//!   one login is used only when the command says `--anywhere`, and then only in an unattached folder.
+//! * **It never changes its mind** (D36): the folder is asked again for every message, and once it
+//!   answers something else than at the start, nothing is sent any more. The process stays and answers
+//!   every request with "open the tool again" — one that ended would be started again by its tool, and
+//!   the same conversation would go on in another project.
 //! * **stdout is JSON-RPC and nothing else**, one object per line, flushed per line. Anything a
 //!   person should read goes to standard error and never includes a token or message content.
 //! * **The era is the client's.** A request carrying the 2026-07-28 `_meta` protocol version is
@@ -11,26 +19,39 @@
 //!   client's `initialize` proposal is rewritten to that version (and the rewrite is said on
 //!   standard error) and every later request carries the matching header. The server's own
 //!   answer, including the version it settled on, goes back untouched.
-//! * **The server's JSON-RPC answers are passed through verbatim**, whatever the HTTP status: the
-//!   door's `-32601` for a method it does not have is the client's to read. Only a failure that
-//!   has no JSON-RPC body (no login, a network fault, a 5xx page) is turned into one — and then
-//!   from a closed vocabulary, never from the wire.
+//! * **The server's JSON-RPC answers are passed through**, whatever the HTTP status: the door's
+//!   `-32601` for a method it does not have is the client's to read. Two things are changed in a
+//!   result and nothing in an error: the handshake of an attached folder says which folder it was
+//!   opened in, and an answer of the 2026-07-28 era in the door's own shape is put in the
+//!   specification's ([`to_specification`]). A failure that has no JSON-RPC body (no login, a network
+//!   fault, a 5xx page) is turned into one — from a closed vocabulary, never from the wire.
 //! * Requests are handled one at a time, in order. A refresh happens under the store lock like
 //!   every other command's.
 
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::api::{refusal, Reply, Route};
+use crate::attachments::{Row, LIST_NEWER, LIST_UNREADABLE};
+use crate::choice::{choose_at, Choice, Chosen};
+use crate::cli::McpArgs;
 use crate::error::{CliError, Kind};
+use crate::folder::{started_in, FOLDER_UNREADABLE};
 use crate::output::{note, sanitize};
 use crate::session::{Active, Ctx};
 
 pub const LEGACY_VERSION: &str = "2025-11-25";
+pub const MODERN_VERSION: &str = "2026-07-28";
 const META_VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_INFO_KEY: &str = "io.modelcontextprotocol/clientInfo";
+const META_CLIENT_CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
+const META_SERVER_INFO_KEY: &str = "io.modelcontextprotocol/serverInfo";
+/// The two eras' handshakes.
+const INITIALIZE: &str = "initialize";
+const DISCOVER: &str = "server/discover";
 /// The door's own bounds on `clientInfo` (`momo_mcp`: `name` and `title` ≤ 128, `version` ≤ 64).
 const MAX_CLIENT_NAME_CHARS: usize = 128;
 const MAX_CLIENT_VERSION_CHARS: usize = 64;
@@ -62,6 +83,7 @@ fn is_expression_create_proposal(line: &str) -> bool {
 
 const RPC_PARSE_ERROR: i64 = -32700;
 const RPC_INVALID_REQUEST: i64 = -32600;
+const RPC_METHOD_NOT_FOUND: i64 = -32601;
 const RPC_INTERNAL: i64 = -32603;
 const RPC_LOGIN_REQUIRED: i64 = -32001;
 const RPC_NOT_ALLOWED: i64 = -32003;
@@ -81,6 +103,11 @@ pub enum Plan {
 
 #[derive(Debug, PartialEq)]
 pub struct Forward {
+    pub method: String,
+    /// The version its `_meta` names; `None` for a request of the 2025-11-25 era.
+    pub modern: Option<String>,
+    /// The version an `initialize` proposed.
+    pub proposed: Option<String>,
     pub body: Vec<u8>,
     pub headers: Vec<(&'static str, String)>,
     /// `None` for a notification: the door's answer is not forwarded to anyone.
@@ -130,6 +157,31 @@ fn trim_implementation_info(info: &mut Value) -> bool {
     changed
 }
 
+/// Of a request's `_meta`, only the three entries the door reads go on (ADR-0216 증보 D37). A tool writes more there for
+/// servers of its own: Codex 0.177 puts the paths of the folders it works in on every tool call, and this computer's
+/// folders are not the server's to know.
+fn keep_the_doors_meta(request: &mut Map<String, Value>) {
+    const READ: [&str; 3] = [
+        META_VERSION_KEY,
+        META_CLIENT_INFO_KEY,
+        META_CLIENT_CAPABILITIES_KEY,
+    ];
+    let Some(Value::Object(params)) = request.get_mut("params") else {
+        return;
+    };
+    let empty = match params.get_mut("_meta") {
+        Some(Value::Object(meta)) => {
+            meta.retain(|key, _| READ.contains(&key.as_str()));
+            meta.is_empty()
+        }
+        Some(_) => true,
+        None => false,
+    };
+    if empty {
+        params.remove("_meta");
+    }
+}
+
 /// Decide what a line from the client becomes.
 pub fn plan(line: &str) -> Plan {
     let value: Value = match serde_json::from_str(line) {
@@ -139,14 +191,14 @@ pub fn plan(line: &str) -> Plan {
         }
     };
     let Value::Object(mut object) = value else {
-        // A batch (or a bare scalar): this protocol has none. The door says so itself.
-        return Plan::Forward(Forward {
-            body: line.as_bytes().to_vec(),
-            headers: vec![("MCP-Protocol-Version", LEGACY_VERSION.to_string())],
-            id: Some(Value::Null),
-            rewritten_from: None,
-            trimmed_client_info: false,
-        });
+        // A batch (or a bare scalar): this protocol has none, and what cannot be looked at as one request is not
+        // carried unlooked at.
+        return Plan::Local(rpc_error(
+            Value::Null,
+            RPC_INVALID_REQUEST,
+            "one request a line",
+            None,
+        ));
     };
     let Some(method) = object
         .get("method")
@@ -157,6 +209,7 @@ pub fn plan(line: &str) -> Plan {
         return Plan::Ignore;
     };
     let id = object.get("id").cloned();
+    keep_the_doors_meta(&mut object);
 
     let modern_version = object
         .get("params")
@@ -165,12 +218,13 @@ pub fn plan(line: &str) -> Plan {
         .and_then(Value::as_str)
         .map(str::to_string);
 
+    let mut proposed_version = None;
     let mut rewritten_from = None;
     let mut trimmed_client_info = false;
     let mut headers: Vec<(&'static str, String)> = Vec::new();
-    match modern_version {
+    match &modern_version {
         Some(version) => {
-            headers.push(("MCP-Protocol-Version", version));
+            headers.push(("MCP-Protocol-Version", version.clone()));
             headers.push(("Mcp-Method", method.clone()));
             if method == "tools/call" {
                 if let Some(name) = object
@@ -184,9 +238,10 @@ pub fn plan(line: &str) -> Plan {
         }
         None => {
             headers.push(("MCP-Protocol-Version", LEGACY_VERSION.to_string()));
-            if method == "initialize" {
+            if method == INITIALIZE {
                 if let Some(Value::Object(params)) = object.get_mut("params") {
                     if let Some(Value::String(proposed)) = params.get("protocolVersion") {
+                        proposed_version = Some(proposed.clone());
                         if proposed != LEGACY_VERSION {
                             rewritten_from = Some(proposed.clone());
                             params.insert(
@@ -199,7 +254,7 @@ pub fn plan(line: &str) -> Plan {
             }
         }
     }
-    if method == "initialize" {
+    if method == INITIALIZE {
         if let Some(info) = object
             .get_mut("params")
             .and_then(|params| params.get_mut("clientInfo"))
@@ -223,6 +278,9 @@ pub fn plan(line: &str) -> Plan {
         ));
     };
     Plan::Forward(Forward {
+        method,
+        modern: modern_version,
+        proposed: proposed_version,
         body,
         headers,
         id,
@@ -247,6 +305,302 @@ fn error_to_rpc(id: Value, error: &CliError) -> Value {
         .retry_after_seconds
         .map(|seconds| json!({ "retryAfterSeconds": seconds }));
     rpc_error(id, code, &error.message, data)
+}
+
+/// Put a 2026-07-28 result that the door wrote in its own shape into the specification's.
+///
+/// The door repeats the method in `resultType` and keeps the lifetime in a `cache` object; its
+/// `server/discover` has `protocolVersion` and `serverInfo` where that era's has `supportedVersions`
+/// and a `_meta` entry. A client that reads the specification closely cannot get past that: Codex
+/// 0.177 stops at the handshake, and Claude Code 2.1 refuses the tool list once the handshake is right.
+/// All three answers are put right together, or none: a door that already writes the specification's
+/// shape is not touched.
+fn to_specification(forward: &Forward, result: &mut Map<String, Value>) {
+    let is_the_doors_own = forward.modern.is_some()
+        && result.get("resultType").and_then(Value::as_str) == Some(&forward.method);
+    if !is_the_doors_own {
+        return;
+    }
+    result.insert("resultType".into(), json!("complete"));
+    let cache = result.remove("cache").unwrap_or_default();
+    if forward.method == "tools/call" {
+        return;
+    }
+    let seconds = cache["ttlSeconds"].as_u64().unwrap_or(0);
+    result.insert("ttlMs".into(), json!(seconds.saturating_mul(1000)));
+    let scope = cache["scope"].as_str().unwrap_or("private");
+    result.insert("cacheScope".into(), json!(scope));
+    if forward.method == DISCOVER {
+        // One command line serves every folder, and what it answers is this folder's: never kept.
+        result.insert("ttlMs".into(), json!(0));
+        if let Some(version) = result.remove("protocolVersion") {
+            result.insert("supportedVersions".into(), json!([version]));
+        }
+        if let Some(info) = result.remove("serverInfo") {
+            result.insert("_meta".into(), json!({ META_SERVER_INFO_KEY: info }));
+        }
+    }
+}
+
+/// The door's answer as the client gets it: in the specification's shape, and with `opened_in` said
+/// first in the handshake.
+fn finish(forward: &Forward, mut response: Value, opened_in: Option<&str>) -> Value {
+    if let Some(Value::Object(result)) = response.get_mut("result") {
+        to_specification(forward, result);
+        if let (Some(line), INITIALIZE | DISCOVER) = (opened_in, forward.method.as_str()) {
+            let words = match result.get("instructions").and_then(Value::as_str) {
+                Some(theirs) => format!("{line}\n\n{theirs}"),
+                None => line.to_string(),
+            };
+            result.insert("instructions".into(), Value::String(words));
+        }
+    }
+    response
+}
+
+/// Said in the handshake of an attached folder (D35): the tool, not this process, knows which repository it is
+/// working in, so it is told which one this connection is for.
+fn opened_in(folder: &str) -> String {
+    format!(
+        "이 연결은 「{folder}」에서 열렸어요. 지금 일하는 저장소가 여기가 아니면 업무를 가져가지 마세요."
+    )
+}
+
+/// The answers of a server that has nothing to offer here: no tools, no words of its own.
+fn quiet(forward: &Forward) -> Option<Value> {
+    let id = forward.id.clone()?;
+    let info = json!({ "name": "oort", "version": env!("CARGO_PKG_VERSION") });
+    let modern = forward.modern.as_deref();
+    let result = match forward.method.as_str() {
+        // Nothing here differs between versions, so the client's own is the right one.
+        INITIALIZE => json!({
+            "protocolVersion": forward.proposed.as_deref().unwrap_or(LEGACY_VERSION),
+            "capabilities": {},
+            "serverInfo": info,
+        }),
+        DISCOVER => json!({
+            "resultType": "complete",
+            "supportedVersions": [modern.unwrap_or(MODERN_VERSION)],
+            "capabilities": {},
+            "_meta": { META_SERVER_INFO_KEY: info },
+            "ttlMs": 0,
+            "cacheScope": "private",
+        }),
+        "ping" if modern.is_none() => json!({}),
+        // Asked by a client that does not look at the capabilities first (Codex).
+        "tools/list" if modern.is_none() => json!({ "tools": [] }),
+        "tools/list" => json!({
+            "resultType": "complete",
+            "tools": [],
+            "ttlMs": 0,
+            "cacheScope": "private",
+        }),
+        _ => {
+            return Some(rpc_error(
+                id,
+                RPC_METHOD_NOT_FOUND,
+                "method not found",
+                None,
+            ))
+        }
+    };
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+/// What the folder answers, as far as it decides who speaks.
+#[derive(Debug, PartialEq)]
+enum Found {
+    /// Nothing is attached here, or nothing of this tool's.
+    Quiet,
+    /// Something is attached here and cannot be used.
+    Closed(CliError),
+    Attached(Box<Row>),
+    /// `--anywhere` in an unattached folder.
+    Login,
+}
+
+impl Found {
+    fn of(choice: Choice, args: &McpArgs) -> Found {
+        match choice {
+            Choice::Attached(row) => Found::Attached(row),
+            Choice::Closed(error) => Found::Closed(error),
+            Choice::OtherTool(error) if args.anywhere => Found::Closed(error),
+            Choice::Unattached if args.anywhere => Found::Login,
+            Choice::OtherTool(_) | Choice::Unattached => Found::Quiet,
+        }
+    }
+
+    /// Is this what was found at the start? The same connection attached once more is; why a folder is closed may change.
+    fn is_still(&self, start: &Found) -> bool {
+        match (self, start) {
+            (Found::Attached(now), Found::Attached(then)) => {
+                Row {
+                    attached_at_ms: then.attached_at_ms,
+                    ..(**now).clone()
+                } == **then
+            }
+            (Found::Closed(_), Found::Closed(_)) => true,
+            _ => self == start,
+        }
+    }
+}
+
+/// Who answers in this folder.
+enum Speaker {
+    /// Nobody: a server without tools.
+    Quiet,
+    /// Every request is told why not, the handshake first.
+    Closed(CliError),
+    /// The folder's own connection, and the line its handshake says.
+    Attached(Box<Active>, String),
+    /// The one login. Not used before the server has said that it is not limited to one project.
+    Login { active: Box<Active>, checked: bool },
+}
+
+impl Speaker {
+    fn of(ctx: &Ctx, found: &Found, name: &str) -> Result<Speaker, CliError> {
+        Ok(match found {
+            Found::Quiet => Speaker::Quiet,
+            Found::Closed(error) => Speaker::Closed(error.clone()),
+            Found::Attached(row) => match Active::attached(ctx, row) {
+                Ok(active) => Speaker::Attached(Box::new(active), opened_in(name)),
+                Err(error) => Speaker::Closed(error),
+            },
+            Found::Login => Speaker::Login {
+                // No login is an exit before the first byte, not a server that answers every call with an
+                // error: the client shows our standard error next to "failed to start".
+                active: Box::new(Active::resolve(ctx)?),
+                checked: false,
+            },
+        })
+    }
+
+    /// What the client gets for one request, `None` for a notification.
+    fn answer(&mut self, ctx: &Ctx, forward: &Forward) -> Option<Value> {
+        if let Speaker::Login {
+            active,
+            checked: checked @ false,
+        } = self
+        {
+            match active.refuse_a_projects(ctx) {
+                Ok(()) => *checked = true,
+                Err(error) if error.code == crate::session::LIMITED_TO_A_PROJECT => {
+                    note(&format!("oort mcp: {}", error.message));
+                    *self = Speaker::Closed(error);
+                }
+                // Not known yet: nothing is sent, and the next request asks again.
+                Err(error) => return refuse(forward, &error),
+            }
+        }
+        match self {
+            Speaker::Quiet => quiet(forward),
+            Speaker::Closed(error) => refuse(forward, error),
+            Speaker::Attached(active, line) => carry(active, ctx, forward, Some(line)),
+            Speaker::Login { active, .. } => carry(active, ctx, forward, None),
+        }
+    }
+}
+
+fn refuse(forward: &Forward, error: &CliError) -> Option<Value> {
+    Some(error_to_rpc(forward.id.clone()?, error))
+}
+
+/// One `oort mcp`, from the first line to the end of its input (D36).
+struct Opened<'a> {
+    ctx: &'a Ctx,
+    args: &'a McpArgs,
+    /// The real path of the folder it was started in. Opened again for every message and never asked for again: a branch
+    /// that took the folder away and brought it back brings the connection back too.
+    folder: Result<PathBuf, CliError>,
+    start: Found,
+    /// The folder has answered something else since: this, and nothing else, until the input ends.
+    over: Option<CliError>,
+    speaker: Speaker,
+}
+
+impl Opened<'_> {
+    fn here<'a>(ctx: &'a Ctx, args: &'a McpArgs) -> Result<Opened<'a>, CliError> {
+        let folder = started_in();
+        let Chosen { here, choice } = choose_at(ctx, || folder.clone(), args.tool);
+        let name = here.map(|here| here.name()).unwrap_or_default();
+        let start = Found::of(choice, args);
+        Ok(Opened {
+            ctx,
+            args,
+            folder,
+            speaker: Speaker::of(ctx, &start, &name)?,
+            start,
+            over: None,
+        })
+    }
+
+    fn answer(&mut self, forward: &Forward) -> Option<Value> {
+        if let Some(error) = &self.over {
+            return refuse(forward, error);
+        }
+        let choice = choose_at(self.ctx, || self.folder.clone(), self.args.tool).choice;
+        let now = Found::of(choice, self.args);
+        if !now.is_still(&self.start) {
+            match now {
+                // The folder or the list could not be looked at just now. Nothing is sent, and the next one looks again.
+                Found::Closed(error) if could_not_look(&error) => return refuse(forward, &error),
+                _ => {}
+            }
+            let error = CliError::new(
+                Kind::LoginRequired,
+                "attachment_reopen",
+                "이 폴더의 연결이 이 도구를 열 때와 달라졌어요. 도구를 새로 열어 주세요. 그때까지 아무것도 보내지 않아요.",
+            );
+            note(&format!("oort mcp: {}", error.message));
+            // What was held goes with it.
+            self.speaker = Speaker::Quiet;
+            return refuse(forward, self.over.insert(error));
+        }
+        if let Found::Closed(error) = now {
+            self.speaker = Speaker::Closed(error);
+        }
+        self.speaker.answer(self.ctx, forward)
+    }
+}
+
+/// An error about looking, and not about what was seen.
+fn could_not_look(error: &CliError) -> bool {
+    [FOLDER_UNREADABLE, LIST_UNREADABLE, LIST_NEWER].contains(&error.code.as_str())
+}
+
+/// Send one message to the door and give back what the client gets.
+fn carry(
+    active: &mut Active,
+    ctx: &Ctx,
+    forward: &Forward,
+    opened_in: Option<&str>,
+) -> Option<Value> {
+    let url = active.api().url(&Route::Mcp.fill("", None, None));
+    let sent = active.send(ctx, &|api, token| {
+        let mut request = api
+            .client()
+            .post(&url)
+            .bearer_auth(token.expose())
+            .header(CONTENT_TYPE, "application/json")
+            .header(ACCEPT, "application/json, text/event-stream");
+        for (name, value) in &forward.headers {
+            request = request.header(*name, value);
+        }
+        request.body(forward.body.clone())
+    });
+    match (sent, &forward.id) {
+        (Ok(reply), _) => {
+            answer(forward, &reply).map(|response| finish(forward, response, opened_in))
+        }
+        (Err(error), Some(id)) => Some(error_to_rpc(id.clone(), &error)),
+        (Err(error), None) => {
+            note(&format!(
+                "oort mcp: 알림을 보내지 못했어요({}).",
+                error.code
+            ));
+            None
+        }
+    }
 }
 
 /// What goes back to the client for the door's answer, if anything.
@@ -329,11 +683,11 @@ fn write_json(value: &Value) -> std::io::Result<()> {
     handle.flush()
 }
 
-pub fn serve(ctx: &Ctx) -> Result<(), CliError> {
-    // No login is an exit before the first byte, not a server that answers every call with an
-    // error: the client shows our standard error next to "failed to start".
-    let mut active = Active::resolve(ctx)?;
-    let url = active.api().url(&Route::Mcp.fill("", None, None));
+pub fn serve(ctx: &Ctx, args: &McpArgs) -> Result<(), CliError> {
+    let mut opened = Opened::here(ctx, args)?;
+    if let Speaker::Closed(error) = &opened.speaker {
+        note(&format!("oort mcp: {}", error.message));
+    }
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut said_client_info = false;
@@ -376,41 +730,19 @@ pub fn serve(ctx: &Ctx) -> Result<(), CliError> {
             Plan::Ignore => None,
             Plan::Local(response) => Some(response),
             Plan::Forward(forward) => {
-                if forward.trimmed_client_info && !said_client_info {
+                let speaker = &opened.speaker;
+                let sends = matches!(speaker, Speaker::Attached(..) | Speaker::Login { .. });
+                if sends && forward.trimmed_client_info && !said_client_info {
                     said_client_info = true;
                     note("oort mcp: clientInfo는 name·title·version만 보내요(서버가 그 밖의 필드를 받지 않아요).");
                 }
-                if let Some(proposed) = &forward.rewritten_from {
+                if let (true, Some(proposed)) = (sends, &forward.rewritten_from) {
                     note(&format!(
                         "oort mcp: initialize의 protocolVersion {}을 {LEGACY_VERSION}으로 맞춰 보내요.",
                         sanitize(proposed)
                     ));
                 }
-                let sent = active.send(ctx, &|api, token| {
-                    let mut request = api
-                        .client()
-                        .post(&url)
-                        .bearer_auth(token.expose())
-                        .header(CONTENT_TYPE, "application/json")
-                        .header(ACCEPT, "application/json, text/event-stream");
-                    for (name, value) in &forward.headers {
-                        request = request.header(*name, value);
-                    }
-                    request.body(forward.body.clone())
-                });
-                match sent {
-                    Ok(reply) => answer(&forward, &reply),
-                    Err(error) => match forward.id.clone() {
-                        Some(id) => Some(error_to_rpc(id, &error)),
-                        None => {
-                            note(&format!(
-                                "oort mcp: 알림을 보내지 못했어요({}).",
-                                error.code
-                            ));
-                            None
-                        }
-                    },
-                }
+                opened.answer(&forward)
             }
         };
         if let Some(response) = response {

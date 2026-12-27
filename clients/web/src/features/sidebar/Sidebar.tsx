@@ -374,6 +374,7 @@ export function Sidebar({
   const profileCard = (compact: boolean) => (
     <ProfileCard
       compact={compact}
+      leaveDrawer={asDrawer ? closeDrawer : undefined}
       workspaceId={workspaceId}
       selfMemberId={session.member.id}
       selfMember={selfMember}

@@ -39,7 +39,7 @@ impl Kind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliError {
     pub kind: Kind,
     /// Stable machine code (`oort.cli.error.v1` `code`): the server's own `error.code` when it

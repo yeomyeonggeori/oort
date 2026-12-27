@@ -21,6 +21,9 @@
 //! * **Strict payload.** Unknown fields, over-long text, an out-of-list value,
 //!   a PR URL outside the grammar are 400s before any row is touched. There is
 //!   no field for a commit title or terminal output to arrive in.
+//! * **Nothing new where nothing new is taken** (ADR-0241 D6, #8175). In a direct message that
+//!   takes nothing new, turning sharing on and updating it are 409 `dm_unavailable`, as a new
+//!   session there is. Turning it off is not asked about.
 //! * **Bounded body.** The signed-request ceiling is 1 MiB; this route refuses
 //!   anything over [`MAX_SHARE_BODY_BYTES`] before parsing it.
 //! * **Realtime goes through the outbox.** Enabling, disabling and a derived-state
@@ -34,7 +37,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_messaging::cent_channel;
+use momo_messaging::{cent_channel, DmWriter};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::work_share::{
     allowed_pr_hosts, delete_share_in_tx, share_changed_payload, upsert_share_in_tx,
@@ -262,6 +265,19 @@ async fn share_in_tx(
                     CODE_SHARE_SESSION_ENDED,
                     "an ended session cannot start or update sharing",
                 )));
+            }
+            // ADR-0241 D6 (#8175): a branch and stage markers are words the other side reads on its board. Taking them back
+            // (above) stays open.
+            if momo_messaging::dm_unavailable_in_tx(
+                conn,
+                workspace_id,
+                existing.channel_id,
+                DmWriter::Person,
+            )
+            .await
+            .map_err(T3Error::from)?
+            {
+                return Ok(Err(crate::routes::messages::dm_unavailable_refusal()));
             }
             match upsert_share_in_tx(conn, workspace_id, session_id, &fields).await? {
                 ShareTransition::Enabled => Some("enabled"),

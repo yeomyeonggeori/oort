@@ -1,0 +1,22 @@
+{
+  "getApp.menu.open": "Get the app",
+  "getApp.window.computer": "The oort app",
+  "getApp.window.phone": "The iPhone app",
+  "getApp.window.have": "I already have it",
+  "getApp.computer.download": "Get the Mac app",
+  "getApp.computer.stepMove": "Open the download and drag it over",
+  "getApp.computer.icon": "oort",
+  "getApp.computer.applications": "Applications",
+  "getApp.computer.stepOpen": "Once it’s moved, open it here",
+  "getApp.computer.open": "Open in oort",
+  "getApp.qr.phone": "Phone",
+  "getApp.qr.hint": "Scan to see how to get it",
+  "getApp.qr.label": "Picture to scan with your phone",
+  "getApp.phone.invite": "For now, you get it with a TestFlight invitation from your team.",
+  "getApp.phone.inviteHow": "Open the invitation in your email to get it in Apple’s beta testing app.",
+  "getApp.phone.onMac": "On a Mac",
+  "getApp.phone.openOnMac": "Open this address on your Mac.",
+  "getApp.phone.copy": "Copy address",
+  "getApp.phone.copied": "Copied",
+  "getApp.phone.copyFailed": "Couldn’t copy"
+}

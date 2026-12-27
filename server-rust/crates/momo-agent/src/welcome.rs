@@ -400,7 +400,7 @@ async fn load_welcome_agent_in_tx(
     // ADR-0162 증보 18 IV5 (#8079): an agent that came in by an invite never speaks the welcome on its
     // own — whoever used the invite first is in, and nobody has looked at them yet. An admin who
     // picked it in the workspace settings has.
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT m.id, a.model, a.model_source, a.system_prompt, a.max_run_steps, a.tool_schema, a.config, \
                 a.invocation_scope, a.classification, a.classification_status, \
                 ap.instructions, ap.enabled_tools, ap.version AS profile_version, \
@@ -431,27 +431,13 @@ async fn load_welcome_agent_in_tx(
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
+                    AND ", momo_wire::hosted_attached_sql!(), " \
                   ORDER BY hc.id LIMIT 1) AS hosted_active_connection_id, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
+                    AND ", momo_wire::hosted_attached_sql!(), " \
                     AND $2 = ANY(hc.approved_channel_ids)) AS hosted_channel_approved \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
@@ -479,7 +465,7 @@ async fn load_welcome_agent_in_tx(
                           OR COALESCE(a.subscription_harness, 'claude_code') <> 'claude_code'))) \
             AND (a.connector_owner_human_id IS NULL OR a.connector_owner_human_id = $4) \
           ORDER BY m.created_at ASC, m.id ASC",
-    )
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .bind(specified)

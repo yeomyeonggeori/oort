@@ -14,6 +14,8 @@ import {
   isOwnDevCredential,
   type DevCredentialRow,
 } from "@momo/core/features/auth/devAccessModel";
+import { uuidEq } from "@momo/core/lib/api";
+import { useAttachedList } from "@/features/projects/repoAttach/attachedList";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -96,6 +98,8 @@ export function DevAccessList({
   const emptyRef = useRef<HTMLParagraphElement | null>(null);
 
   const credentials: DevCredential[] = list.data ?? [];
+  // 이 맥의 저장소에 붙은 연결. 이름이 모두 같아서(폴더 이름은 서버로 가지 않는다) 번호의 끝으로 가른다(#8080).
+  const attached = useAttachedList({ workspaceId, memberId })?.rows ?? [];
   const projects = useConnectionProjects(workspaceId, credentials.some((row) => row.projectId !== undefined));
   const now = Date.now();
   const rows = credentials.map((credential) => {
@@ -269,6 +273,7 @@ export function DevAccessList({
                 row={row}
                 own={own}
                 projectName={own ? projects.nameOf(row.projectId) : undefined}
+                onThisMac={own && attached.some((one) => uuidEq(one.connectionId, row.id))}
                 offline={offline}
                 busy={busy}
                 revoking={revokingId === row.id}
@@ -342,6 +347,7 @@ function CredentialRow({
   row,
   own,
   projectName,
+  onThisMac,
   offline,
   busy,
   revoking,
@@ -352,6 +358,7 @@ function CredentialRow({
   own: boolean;
   /** 내 줄에만. 남의 줄은 범위의 이름이 「한 프로젝트만」이라고만 말한다(ADR-0236 D9). */
   projectName: string | undefined;
+  onThisMac: boolean;
   offline: boolean;
   busy: boolean;
   revoking: boolean;
@@ -396,8 +403,11 @@ function CredentialRow({
             {row.memberName !== undefined && (
               <Fact label={formatMessage("settings.devAccess.factCreator")} value={row.memberName} testId="dev-credential-member" />
             )}
-            {row.deviceName !== undefined && (
-              <Fact label={formatMessage("settings.devAccess.factDevice")} value={row.deviceName} testId="dev-credential-device" />
+            {(row.deviceName !== undefined || onThisMac) && (
+              <Fact label={formatMessage("settings.devAccess.factDevice")} value={onThisMac ? formatMessage("settings.devAccess.thisMac") : row.deviceName ?? ""} testId="dev-credential-device" />
+            )}
+            {own && row.projectId !== undefined && (
+              <Fact label={formatMessage("settings.devAccess.factNumber")} value={`…${row.id.slice(-4)}`} testId="dev-credential-number" />
             )}
             <Fact
               label={formatMessage("settings.devAccess.factLastUsed")}

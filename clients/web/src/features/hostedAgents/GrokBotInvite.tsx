@@ -9,7 +9,8 @@ import {
   isHostedOperatorDenied,
 } from "@momo/core/features/hostedAgents/model";
 import {
-  hostedAgentDetected,
+  GROK_HOSTED_AGENT_ID,
+  hostedAgentFound,
   planHostedInvite,
   type HostedInvitePlan,
 } from "@momo/core/features/hostedAgents/detect";
@@ -50,17 +51,11 @@ export function GrokBotInvite({
   const { workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const { desktop, ready, probes } = useHostedAgentProbe();
-  const list = useQuery({
-    ...hostedListQuery(workspaceId),
-    enabled:
-      mayCreate &&
-      desktop &&
-      ready &&
-      probes.some(hostedAgentDetected),
-  });
+  // 다른 비서만 있는 맥에서는 연결 목록도 묻지 않는다: 이 줄은 그록봇만 권한다(#8092).
+  const found = mayCreate && desktop && ready && hostedAgentFound(probes, GROK_HOSTED_AGENT_ID);
+  const list = useQuery({ ...hostedListQuery(workspaceId), enabled: found });
 
-  if (!mayCreate || !desktop || !ready) return null;
-  if (!probes.some(hostedAgentDetected)) return null;
+  if (!found) return null;
 
   if (list.isPending) {
     if (offline) return null;

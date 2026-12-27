@@ -69,9 +69,10 @@ impl Moment {
 }
 
 /// Not `Instant`: on a Mac it stands still during sleep. A lid closed over the weekend would then be no time away at all,
-/// and the wall clock would look as if someone had moved it by two days.
+/// and the wall clock would look as if someone had moved it by two days. The device key's window reads it as well
+/// (`device_key::enclave`).
 #[cfg(target_os = "macos")]
-fn ran() -> Duration {
+pub(crate) fn ran() -> Duration {
     let mut at = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,

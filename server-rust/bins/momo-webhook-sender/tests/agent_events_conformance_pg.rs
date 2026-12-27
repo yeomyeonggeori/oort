@@ -41,6 +41,9 @@ const MASTER_KEY: &str = "agent-events-conformance-master-key";
 /// `whsec_` + base64 of 32 bytes of 7.
 const SECRET: &str = "whsec_BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 const KEY: [u8; 32] = [7u8; 32];
+/// The secret a host changes to: `whsec_` + base64 of 32 bytes of 8.
+const NEXT_SECRET: &str = "whsec_CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=";
+const NEXT_KEY: [u8; 32] = [8u8; 32];
 const RECEIVER_HOST: &str = "receiver.example.com";
 const CALLBACK: &str = "https://receiver.example.com/oort/events";
 const PUBLIC_IP: IpAddr = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
@@ -119,10 +122,13 @@ impl Received {
     }
     /// A receiver's own check: HMAC-SHA256 over `id.timestamp.body` with the decoded secret.
     fn signature_verifies(&self) -> bool {
+        self.signed_by(&KEY)
+    }
+    fn signed_by(&self, key: &[u8]) -> bool {
         let id = self.header("webhook-id");
         let timestamp: i64 = self.header("webhook-timestamp").parse().expect("timestamp");
         self.header("webhook-signature")
-            == events::standard_webhook_signature(&KEY, id, timestamp, &self.body)
+            == events::standard_webhook_signature(key, id, timestamp, &self.body)
     }
 }
 
@@ -511,36 +517,68 @@ async fn count_attempt(app: &PgPool, f: &Fixture) -> bool {
 }
 
 async fn begin(app: &PgPool, f: &Fixture, url: &str) -> BeginSubscribe {
+    begin_with(app, f, url, SECRET).await
+}
+
+async fn begin_with(app: &PgPool, f: &Fixture, url: &str, secret: &'static str) -> BeginSubscribe {
+    begin_lasting(app, f, url, secret, events::SUBSCRIPTION_TTL_SECONDS).await
+}
+
+async fn begin_lasting(
+    app: &PgPool,
+    f: &Fixture,
+    url: &str,
+    secret: &'static str,
+    ttl_seconds: i64,
+) -> BeginSubscribe {
     let (ws, conn) = (f.workspace, f.connection);
     let url = url.to_string();
     with_tenant_tx(app, ws, move |c| {
         Box::pin(async move {
-            events::begin_subscribe_in_tx(
-                c,
-                ws,
-                conn,
-                &url,
-                SECRET,
-                MASTER_KEY,
-                events::SUBSCRIPTION_TTL_SECONDS,
-            )
-            .await
+            events::begin_subscribe_in_tx(c, ws, conn, &url, secret, MASTER_KEY, ttl_seconds).await
         })
     })
     .await
     .expect("begin subscribe")
 }
 
+/// The api's last step, once the sender's verdict is in.
+async fn finish(
+    app: &PgPool,
+    f: &Fixture,
+    verification_id: Uuid,
+    verified: bool,
+) -> Option<Subscribed> {
+    let (ws, conn) = (f.workspace, f.connection);
+    with_tenant_tx(app, ws, move |c| {
+        Box::pin(async move {
+            events::finish_subscribe_in_tx(c, ws, conn, verification_id, verified).await
+        })
+    })
+    .await
+    .expect("finish subscribe")
+}
+
+async fn subscribe(app: &PgPool, f: &Fixture, w: &Worker, url: &str) -> Result<Subscribed, String> {
+    subscribe_with(app, f, w, url, SECRET).await
+}
+
 /// The api's subscribe call end to end, with the sender's drain standing in for the wait: door →
 /// attempt → begin → the sender verifies → finish. `Err` carries the closed reason.
-async fn subscribe(app: &PgPool, f: &Fixture, w: &Worker, url: &str) -> Result<Subscribed, String> {
+async fn subscribe_with(
+    app: &PgPool,
+    f: &Fixture,
+    w: &Worker,
+    url: &str,
+    secret: &'static str,
+) -> Result<Subscribed, String> {
     if door(app, f, f.access_token).await != Some(f.connection) {
         return Err("door_closed".into());
     }
     if count_attempt(app, f).await {
         return Err("subscribe_cap".into());
     }
-    let verification_id = match begin(app, f, url).await {
+    let verification_id = match begin_with(app, f, url, secret).await {
         BeginSubscribe::Verifying { verification_id } => verification_id,
         BeginSubscribe::Refreshed {
             subscription_id,
@@ -554,20 +592,14 @@ async fn subscribe(app: &PgPool, f: &Fixture, w: &Worker, url: &str) -> Result<S
         other => return Err(format!("{other:?}")),
     };
     w.drain_once().await.expect("drain (verification)");
-    let (ws, conn) = (f.workspace, f.connection);
+    let ws = f.workspace;
     let verdict = with_tenant_tx(app, ws, move |c| {
         Box::pin(async move { events::verification_state_in_tx(c, ws, verification_id).await })
     })
     .await
     .expect("verification state");
     let verified = verdict == VerificationState::Verified;
-    let done = with_tenant_tx(app, ws, move |c| {
-        Box::pin(async move {
-            events::finish_subscribe_in_tx(c, ws, conn, verification_id, verified).await
-        })
-    })
-    .await
-    .expect("finish subscribe");
+    let done = finish(app, f, verification_id, verified).await;
     match (done, verdict) {
         (Some(done), _) => Ok(done),
         (None, VerificationState::Failed(reason)) => Err(reason),
@@ -1151,6 +1183,60 @@ async fn ev_t5_each_teardown_ends_the_subscription_in_its_own_transaction() {
     }
 }
 
+/// EV6 with a subscribe call under way: the road that ends the connection holds it (a refresh token
+/// used twice locks it before it revokes anything) when the call comes back with its verdict. The
+/// call waits, finds its verification gone and makes nothing, and the road never has to give way.
+/// RED: `finish_subscribe_in_tx` taking the verification before the connection: the two wait for each
+/// other and the database throws one of them out.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t5_a_subscribe_call_that_comes_back_while_its_connection_ends_makes_nothing() {
+    let (su, app, _) = pools().await;
+    let f = seed(&su, &app).await;
+    let BeginSubscribe::Verifying { verification_id } =
+        begin_with(&app, &f, CALLBACK, SECRET).await
+    else {
+        panic!("verified before it stands");
+    };
+    let mut road = su.begin().await.expect("the road");
+    let holder: i32 = sqlx::query_scalar(
+        "SELECT pg_backend_pid() FROM hosted_agent_connection WHERE id = $1 FOR UPDATE",
+    )
+    .bind(f.connection)
+    .fetch_one(&mut *road)
+    .await
+    .expect("the road holds the connection");
+    let call = tokio::spawn(async move { finish(&app, &f, verification_id, true).await });
+    let mut waits = false;
+    for _ in 0..500 {
+        waits = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(holder)
+        .fetch_one(&su)
+        .await
+        .expect("who waits");
+        if waits {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(waits, "the call waits for the road");
+    let ended = events::end_event_subscription_in_tx(
+        &mut road,
+        f.workspace,
+        f.connection,
+        events::EndReason::Disconnected,
+        None,
+    )
+    .await
+    .expect("the road goes on");
+    assert!(!ended, "there was no subscription yet");
+    road.commit().await.expect("the road ends");
+    assert_eq!(call.await.expect("the call returns"), None);
+    assert_eq!(count(&su, "agent_port_event_subscription", &f).await, 0);
+}
+
 /// The send-time re-check, measured apart from the triggers: the subscription row is put back by
 /// hand after each teardown, and the drain still sends nothing (`LIVE_CONNECTION_SQL`). The
 /// two approval rows are left out on purpose: the re-check is connection-level (the connection
@@ -1399,11 +1485,11 @@ async fn expires_micros(su: &PgPool, f: &Fixture) -> i64 {
 }
 
 /// A stopped subscription resumes only through a fresh verification round trip: the same
-/// address and secret go to the receiver again, a new id is issued, the stop and the failure
-/// count are cleared, and the next job signals. Control: while the subscription is live the
-/// same call is a refresh in place (same id, no verification). RED: letting a suspended row
-/// take the refresh path in `begin_subscribe_in_tx` answers the old id with no verification
-/// and leaves the row stopped.
+/// address and secret go to the receiver again under the id it already knows (EV-T13), the stop
+/// and the failure count are cleared, and the next job signals. Control: while the subscription is
+/// live the same call is a refresh in place (same id, no verification). RED: letting a suspended
+/// row take the refresh path in `begin_subscribe_in_tx` answers with no verification and leaves
+/// the row stopped.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t7_a_suspended_subscription_resumes_only_through_a_fresh_verification() {
@@ -1433,9 +1519,14 @@ async fn ev_t7_a_suspended_subscription_resumes_only_through_a_fresh_verificatio
         2,
         "a stopped subscription is verified again before it resumes"
     );
-    assert_ne!(
+    assert_eq!(
         resumed.subscription_id, first.subscription_id,
-        "the fresh verification issues a new subscription id"
+        "the address keeps its id through the fresh verification"
+    );
+    assert_eq!(
+        receiver.verifications()[1].header(events::SUBSCRIPTION_ID_HEADER),
+        first.subscription_id,
+        "and the receiver is asked under that id"
     );
     let (_, failures, suspended) = subscription_row(&su, &f).await;
     assert_eq!(
@@ -1538,6 +1629,435 @@ async fn ev_t7_a_suspended_subscription_does_not_outlive_its_lifetime_by_refresh
         0,
         "the stopped subscription ends at its end"
     );
+}
+
+/// EV-T13 · EV4: the id belongs to the address. A changed secret is verified again (EV3) under the
+/// id the receiver already knows, and from then on only the new secret signs; another address is
+/// another subscription with another id. RED: a random id for every verification in
+/// `begin_subscribe_in_tx`, or keeping the id when the address changed.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t13_a_changed_secret_keeps_the_id_and_a_changed_address_does_not() {
+    const ELSEWHERE: &str = "https://receiver.example.com/oort/other";
+    let (su, app, relay) = pools().await;
+    let f = seed(&su, &app).await;
+    let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+    let w = worker(&relay, &receiver, &resolver, true);
+    let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+
+    let rotated = subscribe_with(&app, &f, &w, CALLBACK, NEXT_SECRET)
+        .await
+        .expect("verified with the next secret");
+    assert_eq!(rotated.subscription_id, first.subscription_id);
+    let verifications = receiver.verifications();
+    assert_eq!(verifications.len(), 2, "a changed secret is verified");
+    assert_eq!(
+        verifications[1].header(events::SUBSCRIPTION_ID_HEADER),
+        first.subscription_id
+    );
+    append_job(&su, &f).await;
+    assert_eq!(w.drain_once().await.expect("drain").sent, 1);
+    for signed in [&verifications[1], &receiver.deliveries()[0]] {
+        assert!(!signed.signature_verifies(), "the old secret signs nothing");
+        assert!(signed.signed_by(&NEXT_KEY));
+    }
+
+    let moved = subscribe_with(&app, &f, &w, ELSEWHERE, NEXT_SECRET)
+        .await
+        .expect("verified at the other address");
+    assert_ne!(moved.subscription_id, first.subscription_id);
+    assert_eq!(count(&su, "agent_port_event_subscription", &f).await, 1);
+}
+
+/// Every line of `f`'s connection that says a subscription ended: (reason, whose act, the detail's
+/// keys and host).
+async fn end_lines(su: &PgPool, f: &Fixture) -> Vec<(String, Option<Uuid>, Value)> {
+    sqlx::query_as(
+        "SELECT detail->>'reason', actor_member_id, detail - 'reason' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent_port.events.ended' \
+            AND target_type = 'hosted_agent_connection' AND target_id = $2 \
+          ORDER BY created_at",
+    )
+    .bind(f.workspace)
+    .bind(f.connection)
+    .fetch_all(su)
+    .await
+    .expect("end lines")
+}
+
+/// EV-T13 · EV4 (ADR-0162 증보 21 DP6): the row of an ended subscription is gone, and its id is not.
+/// The same connection subscribing again with the same address is checked under the id the receiver
+/// filed its secret under, whichever way the subscription ended: unsubscribed, run out, answered
+/// `410`, switched off. Another address, and another connection with the same address, have other
+/// ids. EV10: each end the host did not ask for left one line that names the host and says why. RED:
+/// a random id in `begin_subscribe_in_tx`; an id derived without the address or without the
+/// connection; `delete_expired_subscriptions` or `set_workspace_switch_in_tx` without its line.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone() {
+    const ELSEWHERE: &str = "https://receiver.example.com/oort/other";
+    let mut seen: Vec<String> = Vec::new();
+    for end in ["unsubscribed", "expired", "gone", "switch_off"] {
+        let (su, app, relay) = pools().await;
+        let f = seed(&su, &app).await;
+        let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+        let w = worker(&relay, &receiver, &resolver, true);
+        let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+        let (ws, conn) = (f.workspace, f.connection);
+        match end {
+            "unsubscribed" => {
+                with_tenant_tx(&app, ws, move |c| {
+                    Box::pin(async move { events::unsubscribe_in_tx(c, ws, conn, CALLBACK).await })
+                })
+                .await
+                .expect("unsubscribe");
+            }
+            "expired" => {
+                sqlx::query(
+                    "UPDATE agent_port_event_subscription SET expires_at = now() - interval '1 second' \
+                      WHERE connection_id = $1",
+                )
+                .bind(conn)
+                .execute(&su)
+                .await
+                .expect("the end passes");
+                w.drain_once().await.expect("the sweep");
+            }
+            "gone" => {
+                receiver.then(Answer::Status(410));
+                append_job(&su, &f).await;
+                w.drain_once().await.expect("the 410");
+            }
+            _ => {
+                assert_eq!(set_switch(&app, &f, false).await, 1);
+                set_switch(&app, &f, true).await;
+            }
+        }
+        assert_eq!(count(&su, "agent_port_event_subscription", &f).await, 0);
+        let detail =
+            serde_json::json!({"schema": "momo.agent_port.events.ended.v1", "host": RECEIVER_HOST});
+        assert_eq!(
+            end_lines(&su, &f).await,
+            match end {
+                "expired" => vec![("expired".to_string(), None, detail)],
+                "switch_off" => vec![("switch_off".to_string(), Some(f.human), detail)],
+                _ => Vec::new(), // these two have lines of their own
+            },
+            "{end}"
+        );
+
+        let again = subscribe(&app, &f, &w, CALLBACK).await.expect("again");
+        assert_eq!(again.subscription_id, first.subscription_id, "{end}");
+        let verifications = receiver.verifications();
+        assert_eq!(verifications.len(), 2, "{end}: checked again");
+        assert_eq!(
+            verifications[1].header(events::SUBSCRIPTION_ID_HEADER),
+            first.subscription_id,
+            "{end}: under the id it knows"
+        );
+        let moved = subscribe(&app, &f, &w, ELSEWHERE).await.expect("moved");
+        let back = subscribe(&app, &f, &w, CALLBACK).await.expect("back");
+        assert_eq!(back.subscription_id, first.subscription_id, "{end}");
+        seen.extend([first.subscription_id, moved.subscription_id]);
+    }
+    let all = seen.len();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), all, "one id per connection and address");
+}
+
+/// EV-T13 · EV4: work that comes while a changed secret is being checked waits for the check, and
+/// its signal is signed with the secret that came out of it. The id stays the same, so a receiver
+/// that already holds the next secret under it would answer the old signature 401, and the read mark
+/// would be spent. A check that fails, or that nobody finishes, holds nothing back for longer. RED:
+/// dropping the pending verification from `claim_event_batch`, or its deadline.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t13_a_signal_due_while_a_changed_secret_is_checked_waits_for_the_check() {
+    let (su, app, relay) = pools().await;
+    let f = seed(&su, &app).await;
+    let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+    let w = worker(&relay, &receiver, &resolver, true);
+    let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+
+    append_job(&su, &f).await;
+    let rotated = subscribe_with(&app, &f, &w, CALLBACK, NEXT_SECRET)
+        .await
+        .expect("verified with the next secret");
+    assert_eq!(rotated.subscription_id, first.subscription_id);
+    assert_eq!(
+        receiver.deliveries().len(),
+        0,
+        "the drain that checked the next secret signed nothing with the old one"
+    );
+    assert_eq!(w.drain_once().await.expect("after the check").sent, 1);
+    let deliveries = receiver.deliveries();
+    assert!(deliveries[0].signed_by(&NEXT_KEY), "the wake was kept");
+    assert_eq!(
+        deliveries[0].header(events::SUBSCRIPTION_ID_HEADER),
+        first.subscription_id
+    );
+
+    // The check fails: the secret the receiver still holds signs the signal.
+    rewind_window(&su, &f).await;
+    append_job(&su, &f).await;
+    receiver.then(Answer::WrongEcho);
+    assert_eq!(
+        subscribe_with(&app, &f, &w, CALLBACK, SECRET).await,
+        Err("challenge_failed".to_string())
+    );
+    assert_eq!(receiver.deliveries().len(), 1, "held during the check");
+    assert_eq!(w.drain_once().await.expect("after the failure").sent, 1);
+    assert!(receiver.deliveries()[1].signed_by(&NEXT_KEY));
+
+    // Nobody finishes the check (the api that asked went away): it holds until its deadline only.
+    rewind_window(&su, &f).await;
+    append_job(&su, &f).await;
+    assert!(matches!(
+        begin_with(&app, &f, CALLBACK, SECRET).await,
+        BeginSubscribe::Verifying { .. }
+    ));
+    assert_eq!(w.drain_once().await.expect("under way").sent, 0);
+    sqlx::query(
+        "UPDATE agent_port_event_verification SET deadline_at = now() - interval '1 second' \
+          WHERE connection_id = $1",
+    )
+    .bind(f.connection)
+    .execute(&su)
+    .await
+    .expect("the deadline passes");
+    assert_eq!(w.drain_once().await.expect("past the deadline").sent, 1);
+    assert!(receiver.deliveries()[2].signed_by(&NEXT_KEY));
+}
+
+/// A receiver whose host subscribes again while the first delivery is on its way, with `secret` and,
+/// when `left` is set, after it unsubscribed: what a second sender process makes possible.
+struct SubscribesMeanwhile {
+    receiver: MockReceiver,
+    app: PgPool,
+    f: Fixture,
+    left: bool,
+    secret: &'static str,
+}
+
+impl EventTransport for SubscribesMeanwhile {
+    async fn post(
+        &self,
+        url: &OutboundUrl,
+        pinned: SocketAddr,
+        headers: &[(&'static str, String)],
+        body: &[u8],
+    ) -> TransportAnswer {
+        if self.receiver.deliveries().is_empty() {
+            if self.left {
+                let (ws, conn) = (self.f.workspace, self.f.connection);
+                with_tenant_tx(&self.app, ws, move |c| {
+                    Box::pin(async move { events::unsubscribe_in_tx(c, ws, conn, CALLBACK).await })
+                })
+                .await
+                .expect("unsubscribe");
+            }
+            let BeginSubscribe::Verifying { verification_id } =
+                begin_with(&self.app, &self.f, CALLBACK, self.secret).await
+            else {
+                panic!("verified before it stands");
+            };
+            finish(&self.app, &self.f, verification_id, true)
+                .await
+                .expect("the subscription stands");
+        }
+        self.receiver.post(url, pinned, headers, body).await
+    }
+}
+
+/// EV-T13 · EV7: a delivery belongs to the secret that signed it. Once the subscription has the next
+/// one, the old one signs no retry, and what the receiver answered to it (a 410, a 401, even a
+/// 200) is not written on the changed subscription, although the id is the same. RED: matching
+/// `subscription_still_live` or one arm of `record_event_delivery` by the id alone.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t13_a_delivery_under_way_does_not_touch_the_subscription_whose_secret_changed() {
+    a_delivery_under_way_belongs_to_what_it_left_for(false, NEXT_SECRET, &NEXT_KEY).await;
+}
+
+/// The same of a subscription that ended meanwhile and was made again with the very secret it had:
+/// id, address and secret are the same, and still a late `410` to the ended one does not take the new
+/// one away. What tells them apart is the sealed value, which every verification makes anew. RED:
+/// matching by the id alone, or by the id and the opened secret.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t13_a_delivery_under_way_does_not_touch_the_subscription_made_again_after_the_end() {
+    a_delivery_under_way_belongs_to_what_it_left_for(true, SECRET, &KEY).await;
+}
+
+async fn a_delivery_under_way_belongs_to_what_it_left_for(
+    left: bool,
+    secret: &'static str,
+    key: &[u8],
+) {
+    for answer in [
+        Answer::Status(503),
+        Answer::Status(410),
+        Answer::Status(401),
+        Answer::Echo,
+    ] {
+        let (su, app, relay) = pools().await;
+        let f = seed(&su, &app).await;
+        let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+        let w = worker(&relay, &receiver, &resolver, true);
+        subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+        append_job(&su, &f).await;
+        receiver.then(answer);
+        let other = EventSignalWorker::with_resolver(
+            relay.clone(),
+            SubscribesMeanwhile {
+                receiver: receiver.clone(),
+                app: app.clone(),
+                f,
+                left,
+                secret,
+            },
+            resolver.clone(),
+            config(true),
+        );
+        other.drain_once().await.expect("drain");
+        let deliveries = receiver.deliveries();
+        assert_eq!(
+            deliveries.len(),
+            1,
+            "{answer:?}: no retry of what it left for"
+        );
+        assert!(deliveries[0].signature_verifies(), "control: signed before");
+        assert_eq!(
+            count(&su, "agent_port_event_subscription", &f).await,
+            1,
+            "{answer:?}: the subscription made meanwhile stands"
+        );
+        assert_eq!(
+            subscription_row(&su, &f).await,
+            (None, 0, false),
+            "{answer:?}: and carries nothing of the old answer"
+        );
+
+        rewind_window(&su, &f).await;
+        append_job(&su, &f).await;
+        assert_eq!(w.drain_once().await.expect("the next wake").sent, 1);
+        assert!(receiver.deliveries()[1].signed_by(key));
+    }
+}
+
+/// EV-T15 · P6: a host may bring a new secret with every refresh, and each one is a verification.
+/// Granted the floor and refreshing halfway through, it is never capped, so the subscription never
+/// runs out. RED: a floor of 15 minutes (the sixth verification of the hour is refused, and so on
+/// until the subscription ends).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t15_a_new_secret_at_every_early_refresh_never_reaches_the_verification_cap() {
+    let (su, app, relay) = pools().await;
+    let f = seed(&su, &app).await;
+    let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+    let w = worker(&relay, &receiver, &resolver, true);
+    let granted = events::granted_ttl_seconds(Some(1));
+    let halfway = granted / 2;
+    let rounds = 3 * 60 * 60 / halfway;
+    for round in 0..rounds {
+        let secret = if round % 2 == 0 { SECRET } else { NEXT_SECRET };
+        assert!(!count_attempt(&app, &f).await, "round {round}: capped");
+        let verification_id = match begin_lasting(&app, &f, CALLBACK, secret, granted).await {
+            BeginSubscribe::Verifying { verification_id } => verification_id,
+            other => panic!("round {round} of {rounds}, every {halfway}s: {other:?}"),
+        };
+        w.drain_once().await.expect("drain (verification)");
+        finish(&app, &f, verification_id, true)
+            .await
+            .expect("the subscription stands");
+        for pass in [
+            "UPDATE agent_port_event_attempt \
+                SET attempted_at = attempted_at - $2::bigint * interval '1 second' \
+              WHERE connection_id = $1",
+            "UPDATE agent_port_event_subscription \
+                SET expires_at = expires_at - $2::bigint * interval '1 second' \
+              WHERE connection_id = $1",
+        ] {
+            sqlx::query(pass)
+                .bind(f.connection)
+                .bind(halfway)
+                .execute(&su)
+                .await
+                .expect("time passes");
+        }
+    }
+    assert_eq!(receiver.verifications().len() as i64, rounds);
+}
+
+/// EV4 · EV3: a subscription past its end is over, also while its row still waits for the sender's
+/// sweep. The same call again is a new verification (under the id the receiver knows), not a
+/// refresh. EV10: either way the end has its one line, whether the sweep or the call gets to the row
+/// first. Control: a moment before the end it is a refresh and nothing ended. RED: letting a row past
+/// its end take the refresh path in `begin_subscribe_in_tx`, or `finish_subscribe_in_tx` taking its
+/// place without a line.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t13_a_subscription_past_its_end_is_checked_again_before_it_resumes() {
+    let (su, app, relay) = pools().await;
+    let f = seed(&su, &app).await;
+    let (receiver, resolver) = (MockReceiver::new(), ScriptedResolver::public());
+    let w = worker(&relay, &receiver, &resolver, true);
+    let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
+    let ends = |end: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query(&format!(
+                "UPDATE agent_port_event_subscription SET expires_at = now() + interval '{end}' \
+                  WHERE connection_id = $1"
+            ))
+            .bind(f.connection)
+            .execute(&su)
+            .await
+            .expect("move the end");
+        }
+    };
+    ends("5 minutes").await;
+    subscribe(&app, &f, &w, CALLBACK).await.expect("refreshed");
+    assert_eq!(receiver.verifications().len(), 1, "control: a refresh");
+    assert_eq!(end_lines(&su, &f).await, Vec::new(), "control: no end");
+
+    ends("-1 second").await;
+    let resumed = subscribe(&app, &f, &w, CALLBACK).await.expect("resumed");
+    let verifications = receiver.verifications();
+    assert_eq!(verifications.len(), 2, "checked again");
+    for id in [
+        verifications[1].header(events::SUBSCRIPTION_ID_HEADER),
+        &resumed.subscription_id,
+    ] {
+        assert_eq!(id, first.subscription_id, "under the id it knows");
+    }
+    append_job(&su, &f).await;
+    assert_eq!(w.drain_once().await.expect("drain").sent, 1);
+    let line = |su: PgPool| async move {
+        let lines = end_lines(&su, &f).await;
+        assert!(lines.iter().all(|(reason, by, detail)| {
+            reason == "expired" && by.is_none() && detail["host"] == RECEIVER_HOST
+        }));
+        lines.len()
+    };
+    assert_eq!(line(su.clone()).await, 1, "the sweep's");
+
+    // The end comes while the next secret is being checked. The call takes the place of the row before
+    // the sweep gets there, and what the sweep then finds has not ended.
+    let BeginSubscribe::Verifying { verification_id } =
+        begin_with(&app, &f, CALLBACK, NEXT_SECRET).await
+    else {
+        panic!("a changed secret is verified");
+    };
+    w.drain_once().await.expect("the check");
+    ends("-1 second").await;
+    finish(&app, &f, verification_id, true)
+        .await
+        .expect("resumed");
+    assert_eq!(line(su.clone()).await, 2, "the call's");
+    w.drain_once().await.expect("the sweep");
+    assert_eq!(line(su.clone()).await, 2, "and no second one");
 }
 
 // ---------------------------------------------------------------------------

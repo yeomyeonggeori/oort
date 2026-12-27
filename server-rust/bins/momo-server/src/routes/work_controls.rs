@@ -496,6 +496,21 @@ async fn create_in_tx(conn: &mut PgConnection, input: CreateInput) -> Rejectable
         }
     }
 
+    // ADR-0241 D6 (#8175) — a spawn puts a card up in the conversation, and the session it starts another
+    // one. Where nothing new is taken neither is asked for, whatever the owner has allowed in advance. What
+    // runs already is steered and stopped as before: that says nothing there.
+    if input.kind == KIND_SPAWN
+        && momo_messaging::dm_unavailable_before_a_line_in_tx(
+            conn,
+            input.workspace_id,
+            input.channel_id,
+            momo_messaging::DmWriter::AgentOrServer,
+        )
+        .await?
+    {
+        return Ok(Err(crate::routes::messages::dm_unavailable_refusal()));
+    }
+
     // ADR-0114 D5. Only a spawn can be pre-authorised; input/read/kill are
     // already inside a lineage a human approved once. The target host is part
     // of the question since ADR-0188 R0: a remote (member-scoped) host is never

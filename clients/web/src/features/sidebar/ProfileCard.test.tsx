@@ -18,6 +18,7 @@ import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ProfileCard } from "./ProfileCard";
+import { closeGetApp, getAppOpener, useGetAppOpen } from "@/features/getApp/getAppStore";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createDeferred, createMessageCopy } from "@momo/core/testkit";
 
@@ -36,6 +37,14 @@ const leaveWorkspace = vi.hoisted(() => vi.fn());
 const openAddWorkspace = vi.hoisted(() => vi.fn());
 const putNotificationRules = vi.hoisted(() => vi.fn());
 const patchNotificationRules = vi.hoisted(() => vi.fn());
+const shell = vi.hoisted(() => ({ tauri: false }));
+
+vi.mock("@/lib/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/env")>()),
+  get IS_TAURI() {
+    return shell.tauri;
+  },
+}));
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
@@ -70,10 +79,13 @@ let mountedHost: HTMLElement | null = null;
 let korean: AppLocale;
 /** 메뉴의 「워크스페이스 설정」이 옮겨 간 자리(MemoryRouter 안에서 읽는다). */
 let lastLocation = "";
+/** 「앱 받기」 창이 열려 있는가. 창은 앱 바깥(`GetAppHost`)에 서므로 여기서는 열림만 본다. */
+let getAppOpen = false;
 
 function LocationProbe() {
   const location = useLocation();
   lastLocation = `${location.pathname}${location.search}`;
+  getAppOpen = useGetAppOpen();
   return null;
 }
 
@@ -133,6 +145,8 @@ afterEach(() => {
   }
   mountedHost?.remove();
   mountedHost = null;
+  closeGetApp();
+  shell.tauri = false;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -197,7 +211,7 @@ function RosterBoundCard(props: Omit<CardProps, "selfMember">) {
 function mountCard(
   logout: () => void = () => undefined,
   selfMember: RosterMember = rosterMember(),
-  extra: { workspaceName?: string; compact?: boolean; selfName?: string; fromRoster?: boolean; connected?: boolean } = {}
+  extra: { workspaceName?: string; compact?: boolean; selfName?: string; fromRoster?: boolean; connected?: boolean; leaveDrawer?: () => void } = {}
 ): HTMLElement {
   const client = new QueryClient({
     defaultOptions: {
@@ -244,6 +258,7 @@ function mountCard(
                   connected: extra.connected ?? true,
                   workspaceName: extra.workspaceName,
                   compact: extra.compact,
+                  leaveDrawer: extra.leaveDrawer,
                 })
           )
         )
@@ -310,7 +325,7 @@ async function pressKey(key: string) {
 }
 
 describe("ProfileCard 로그아웃 (#1858)", () => {
-  it("메뉴는 머리 카드 → 상태 묶음 → 설정 묶음 → 위험 묶음(나가기 · 로그아웃)이고, 로그아웃 아래 줄은 없다 (#6082)", async () => {
+  it("메뉴는 머리 카드 → 상태 묶음 → 설정 묶음 → 앱 받기 → 위험 묶음(나가기 · 로그아웃)이고, 로그아웃 아래 줄은 없다 (#6082)", async () => {
     mountCard();
     const menu = await openMenu();
     const logoutItem = menu.querySelector('[data-testid="profile-logout"]');
@@ -324,6 +339,8 @@ describe("ProfileCard 로그아웃 (#1858)", () => {
       "nav-settings",
       "profile-workspace-settings",
       "profile-add-workspace",
+      "|",
+      "profile-get-app",
       "|",
       "profile-leave-workspace",
       "profile-logout",
@@ -418,6 +435,7 @@ describe("ProfileCard 로그아웃 (#1858)", () => {
       "nav-settings",
       "profile-workspace-settings",
       "profile-add-workspace",
+      "profile-get-app",
       "profile-leave-workspace",
       "profile-logout",
     ]);
@@ -1322,6 +1340,7 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
       "nav-settings",
       "profile-workspace-settings",
       "profile-add-workspace",
+      "profile-get-app",
       "profile-leave-workspace",
       "profile-logout",
     ]) {
@@ -1491,6 +1510,37 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
     mountCard();
     await chooseRow("profile-add-workspace");
     expect(openAddWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it("「앱 받기」는 창을 열고, 닫힐 때 돌아올 자리로 프로필 줄을 건넨다 (#8092)", async () => {
+    mountCard();
+    await openMenu();
+    expect(q("profile-get-app")!.textContent).toBe("앱 받기");
+    // 확정 시안의 굵기(600). 이웃 줄은 보통이다.
+    expect(q("profile-get-app")!.className).toContain("font-semibold");
+    expect(q("profile-add-workspace")!.className).not.toContain("font-semibold");
+    await act(async () => q("profile-get-app")!.click());
+    await vi.waitFor(() => expect(getAppOpen).toBe(true));
+    expect(getAppOpener()).toBe(q("profile-card"));
+  });
+
+  it("폰의 서랍에서는 서랍을 닫고 열며, 돌아올 자리는 서랍을 여는 단추다 (#8092)", async () => {
+    const leaveDrawer = vi.fn();
+    const host = mountCard(() => undefined, rosterMember(), { leaveDrawer });
+    const toggle = host.appendChild(document.createElement("button"));
+    toggle.dataset.testid = "open-sidebar-drawer";
+    await chooseRow("profile-get-app");
+    expect(leaveDrawer).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(getAppOpen).toBe(true));
+    expect(getAppOpener()).toBe(toggle);
+  });
+
+  it("맥 앱 안에는 「앱 받기」 줄도 그 구분선도 없다 (#8092)", async () => {
+    shell.tauri = true;
+    mountCard();
+    await openMenu();
+    expect(q("profile-get-app")).toBeNull();
+    expect(menuLayout().slice(-5)).toEqual(["profile-workspace-settings", "profile-add-workspace", "|", "profile-leave-workspace", "profile-logout"]);
   });
 
   it("「워크스페이스 나가기」는 바로 나가지 않고 확인 창을 연다. 확인하면 나가고 로그아웃한다", async () => {

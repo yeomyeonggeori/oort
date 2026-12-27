@@ -16,6 +16,7 @@ import { hostedPreset, type HostedPresetId } from "./presets";
 //   3. 고르는 것은 위저드의 시작 값(프리셋·이름·핸들)뿐이다. 위저드 단계·권한은 그대로다.
 // =============================================================================
 
+/** 그록봇 앱을 찾았는가. 다른 비서를 찾은 것은 `not-found`다. */
 export type ExternalDetection = "detected" | "not-found" | "unavailable";
 
 export type ExternalPresetCardId = HostedPresetId | "dots";

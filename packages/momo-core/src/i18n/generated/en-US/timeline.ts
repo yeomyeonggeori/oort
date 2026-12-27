@@ -1868,6 +1868,12 @@ export const catalog: MessageCatalog = {
       "value": "Response needed"
     }
   ],
+  "timeline.ask.view": [
+    {
+      "type": 0,
+      "value": "View"
+    }
+  ],
   "timeline.avatar.after": [
     {
       "type": 0,

@@ -453,6 +453,11 @@ pub fn run_header_helper(args: &[String], home: Option<&Path>) -> Option<i32> {
     Some(0)
 }
 
+/// What `<app> me …` answers since D3-j is gone (#8080, ADR-0190 D3-p): no header, nothing read, no window.
+pub fn retired_me_helper(args: &[String]) -> Option<&'static str> {
+    (args.first()? == "me").then_some("{}")
+}
+
 // ---------------------------------------------------------------------------
 // Running the CLI
 // ---------------------------------------------------------------------------

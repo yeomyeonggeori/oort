@@ -18,6 +18,7 @@ import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
 import { ThreadSummaryLine } from "./ThreadSummary";
+import { runException } from "@momo/core/features/agents/runException";
 import { railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
@@ -191,6 +192,7 @@ import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSugges
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { RequestCards } from "@/features/agents/RequestCards";
+import { useReportVisible } from "@/features/agents/useReportVisible";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import type { HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
@@ -608,7 +610,7 @@ function OpenMessageRow({
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /**
-   * 에이전트와의 1:1이다(#8126): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 이 글 아래에는 승인을 기다리는 줄과 끝난 한 줄만 선다. 미리 비워 두는
+   * 에이전트와의 1:1이다(#8126): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 승인은 승인 카드가 묻고, 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는
    * 자리도 없어서 글 사이가 사람과의 1:1과 같다.
    */
   railSpeaks?: boolean;
@@ -715,6 +717,8 @@ function OpenMessageRow({
   // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
   const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
+  const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;
   const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
   const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
@@ -1048,6 +1052,8 @@ function OpenMessageRow({
   // and its 저장/취소 belong to a focused editing context and are reached by Tab
   // like any form.
   const rowRef = useRef<HTMLElement | null>(null);
+  // 1:1에서는 승인 카드가 다 보이는 동안 입력창 위 줄이 같은 물음을 하지 않는다(#8126).
+  useReportVisible(rowRef, railSpeaks && (card?.kind === "approval" || card?.kind === "login_handoff") ? card.approvalId : null);
   const openRunStage = (opener: HTMLElement | null, runIds?: readonly string[]) => {
     openRunDecisionStage({ formatMessage, runs: (runStatus ?? []).filter((run) => !runIds || runIds.includes(run.id)),
       member: session.member, directory, workspaceId, channelId: message.channelId,
@@ -1783,6 +1789,7 @@ function OpenMessageRow({
                 requesterId={message.authorMemberId}
                 runs={runStatus}
                 directory={directory}
+                alone={railSpeaks}
               />
             )}
           </div>
@@ -1790,7 +1797,7 @@ function OpenMessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
-            ? <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
+            ? !excepted(run) && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
             : answered && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div

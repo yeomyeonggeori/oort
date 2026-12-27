@@ -200,6 +200,7 @@
   "timeline.ask.needsReply": "需要回应",
   "timeline.ask.lineLabel": "{name}，需要回应：{question}",
   "timeline.ask.more": "另有 {count, number} 项",
+  "timeline.ask.view": "查看",
   "timeline.approval.approve": "批准",
   "timeline.approval.reject": "拒绝",
   "timeline.approval.sending": "正在发送",

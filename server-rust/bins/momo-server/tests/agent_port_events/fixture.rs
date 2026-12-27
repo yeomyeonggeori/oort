@@ -1,6 +1,8 @@
-//! Shared fixture of the two #6767 HTTP suites (`agent_port_events_conformance_pg` with the
-//! install switch on, `agent_port_events_install_off_pg` with it off): an active hosted connection
-//! — the OAuth arm or the static arm — seeded row by row, the real router, and a JSON-RPC caller.
+#![allow(dead_code)]
+//! Shared fixture of the #6767 · #8092 HTTP suites (`agent_port_events_conformance_pg` with the
+//! install switch on, `agent_port_events_install_off_pg` with it off, and momo-webhook-sender's
+//! `agent_events_hosts_e2e_pg`): an active hosted connection — the OAuth arm or the static arm —
+//! seeded row by row, the real router, and a JSON-RPC caller that speaks either era.
 
 use std::net::SocketAddr;
 
@@ -14,14 +16,16 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 pub const MODERN_VERSION: &str = "2026-07-28";
+pub const LEGACY_VERSION: &str = "2025-11-25";
 pub const PATH: &str = "/v1/mcp/agent-port";
 pub const RECEIVER_HOST: &str = "receiver.example.com";
 pub const CALLBACK: &str = "https://receiver.example.com/oort/events";
 pub const SECRET: &str = "whsec_BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 pub const EVENT_NAME: &str = "oort.work_waiting";
-const ISSUER: &str = "https://oort.events-conformance.test";
+pub const ISSUER: &str = "https://oort.events-conformance.test";
 const CONSENT_URL: &str = "https://app.oort.events-conformance.test/oauth/consent";
-const CLIENT_ID: &str = "events-conformance-client";
+pub const CLIENT_ID: &str = "events-conformance-client";
+pub const REDIRECT_URI: &str = "https://client.events-conformance.test/callback";
 const JWT_SECRET: &str = "agent-port-events-conformance-jwt";
 pub const OUTBOUND_MASTER_KEY: &str = "agent-port-events-conformance-outbound-key";
 const INGRESS_MASTER_KEY: &str = "agent-port-events-conformance-ingress-key";
@@ -35,15 +39,27 @@ const SCOPES: [&str; 6] = [
     "agent:runs:callback",
 ];
 
+/// How a caller speaks: the version in every request (`_meta` and headers), or `initialize` first
+/// and then the version header alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Era {
+    Modern,
+    Legacy,
+}
+
+pub const ERAS: [Era; 2] = [Era::Modern, Era::Legacy];
+
 #[derive(Debug, Clone)]
 pub struct Hosted {
     pub workspace: Uuid,
     pub human: Uuid,
     pub connection: Uuid,
     pub bearer: String,
-    /// The owner's session JWT (a human workspace admin). Read by the install-on suite only.
-    #[allow(dead_code)]
+    /// The owner's session JWT (a human workspace admin).
     pub human_jwt: String,
+    /// The approved channel the owner and the agent sit in, and the agent's handle in it.
+    pub channel: Uuid,
+    pub handle: String,
 }
 
 pub async fn start_server(app_pool: PgPool) -> String {
@@ -67,7 +83,7 @@ pub async fn start_server(app_pool: PgPool) -> String {
             CONSENT_URL,
             vec![RegisteredOauthClient {
                 client_id: CLIENT_ID.to_string(),
-                redirect_uris: vec!["https://client.events-conformance.test/callback".to_string()],
+                redirect_uris: vec![REDIRECT_URI.to_string()],
             }],
         ),
     })
@@ -114,6 +130,7 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
     let agent = Uuid::new_v4();
     let channel = Uuid::new_v4();
     let connection = Uuid::new_v4();
+    let handle = format!("a-{}", agent.simple());
     exec(
         su,
         sqlx::query("INSERT INTO workspace(id, slug, name) VALUES($1,$2,$2)")
@@ -152,7 +169,7 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
         )
         .bind(agent)
         .bind(workspace)
-        .bind(format!("a-{}", agent.simple())),
+        .bind(&handle),
         "agent member",
     )
     .await;
@@ -259,8 +276,7 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
                (workspace_id, hosted_connection_id, agent_member_id, request_nonce, client_id, \
                 redirect_uri, resource, requested_scopes, approved_scopes, code_challenge, \
                 code_challenge_method, status, decided_by, code_hash, code_expires_at) \
-             VALUES ($1,$2,$3,$4,$5,'https://client.events-conformance.test/callback', \
-                     $6,$7,$7,$8,'S256','approved',$9, \
+             VALUES ($1,$2,$3,$4,$5,$11,$6,$7,$7,$8,'S256','approved',$9, \
                      digest($10::text,'sha256'), now() + interval '60 seconds') RETURNING id",
         )
         .bind(workspace)
@@ -272,7 +288,8 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
         .bind(&scopes)
         .bind("c".repeat(43))
         .bind(human)
-        .bind(Uuid::new_v4().to_string())
+        .bind(format!("momo_oauth_code_v1.{workspace}.{secret}"))
+        .bind(REDIRECT_URI)
         .fetch_one(su)
         .await
         .expect("authorization request");
@@ -380,7 +397,47 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
         connection,
         bearer,
         human_jwt,
+        channel,
+        handle,
     }
+}
+
+/// The refresh token `seed` minted beside an OAuth connection's access token (the same secret under
+/// the other envelope).
+pub fn refresh_token_of(hosted: &Hosted) -> String {
+    let secret = hosted
+        .bearer
+        .strip_prefix("momo_oauth_at_v1.")
+        .expect("an OAuth access token");
+    format!("momo_oauth_rt_v1.{secret}")
+}
+
+/// The authorization code behind an OAuth connection's tokens, already exchanged (the same secret
+/// under the code's envelope).
+pub async fn spent_code_of(su: &PgPool, hosted: &Hosted) -> String {
+    exec(
+        su,
+        sqlx::query(
+            "UPDATE hosted_oauth_authorization_request r \
+                SET status = 'consumed', code_consumed_at = now(), \
+                    access_token_id = (SELECT t.id FROM token t \
+                       WHERE t.workspace_id = r.workspace_id AND t.oauth_request_id = r.id \
+                         AND t.credential_class = 'hosted_oauth_access'), \
+                    refresh_token_id = (SELECT t.id FROM token t \
+                       WHERE t.workspace_id = r.workspace_id AND t.oauth_request_id = r.id \
+                         AND t.credential_class = 'hosted_oauth_refresh') \
+              WHERE r.workspace_id = $1 AND r.hosted_connection_id = $2",
+        )
+        .bind(hosted.workspace)
+        .bind(hosted.connection),
+        "the code was exchanged",
+    )
+    .await;
+    let secret = hosted
+        .bearer
+        .strip_prefix("momo_oauth_at_v1.")
+        .expect("an OAuth access token");
+    format!("momo_oauth_code_v1.{secret}")
 }
 
 /// The workspace switch, written directly (the REST path is measured by the sender suite's
@@ -400,23 +457,48 @@ pub async fn workspace_switch(su: &PgPool, hosted: &Hosted, enabled: bool) {
     .await;
 }
 
-pub fn body(method: &str, id: Value, extra: Value) -> Value {
-    let mut params = json!({
-        "_meta": {
-            "io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
-            "io.modelcontextprotocol/clientCapabilities": {}
+/// One JSON-RPC POST as `era` sends it: the raw status and bytes. Modern puts the version in the
+/// header and in `_meta` and mirrors the method; legacy sends the version header alone, and not yet
+/// on `initialize`. `name` is the `Mcp-Name` header, on either.
+pub async fn rpc_in(
+    base: &str,
+    bearer: &str,
+    era: Era,
+    (method, name): (&str, Option<&str>),
+    id: Value,
+    mut params: Value,
+) -> (u16, Vec<u8>) {
+    let mut request = reqwest::Client::new()
+        .post(format!("{base}{PATH}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .bearer_auth(bearer);
+    match era {
+        Era::Modern => {
+            params["_meta"] = json!({
+                "io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {}
+            });
+            request = request
+                .header("mcp-protocol-version", MODERN_VERSION)
+                .header("mcp-method", method);
         }
-    });
-    for (key, value) in extra.as_object().expect("extra params are an object") {
-        params
-            .as_object_mut()
-            .expect("params object")
-            .insert(key.clone(), value.clone());
+        Era::Legacy if method == "initialize" => {}
+        Era::Legacy => request = request.header("mcp-protocol-version", LEGACY_VERSION),
     }
-    json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+    if let Some(name) = name {
+        request = request.header("mcp-name", name);
+    }
+    let response = request
+        .json(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+        .send()
+        .await
+        .unwrap_or_else(|e| panic!("{method}: {e}"));
+    let status = response.status().as_u16();
+    (status, response.bytes().await.expect("body").to_vec())
 }
 
-/// One modern JSON-RPC POST; the raw status and bytes.
+/// One modern JSON-RPC POST without an `Mcp-Name`.
 pub async fn rpc(
     base: &str,
     bearer: &str,
@@ -424,19 +506,23 @@ pub async fn rpc(
     id: Value,
     extra: Value,
 ) -> (u16, Vec<u8>) {
-    let response = reqwest::Client::new()
-        .post(format!("{base}{PATH}"))
-        .header("content-type", "application/json")
-        .header("accept", "application/json, text/event-stream")
-        .header("mcp-protocol-version", MODERN_VERSION)
-        .header("mcp-method", method)
-        .bearer_auth(bearer)
-        .json(&body(method, id, extra))
-        .send()
-        .await
-        .unwrap_or_else(|e| panic!("{method}: {e}"));
-    let status = response.status().as_u16();
-    (status, response.bytes().await.expect("body").to_vec())
+    rpc_in(base, bearer, Era::Modern, (method, None), id, extra).await
+}
+
+/// The `result` of the era's first answer: `server/discover`, or `initialize`.
+pub async fn first_answer(base: &str, bearer: &str, era: Era) -> Value {
+    let (method, params) = match era {
+        Era::Modern => ("server/discover", json!({})),
+        Era::Legacy => (
+            "initialize",
+            json!({"protocolVersion": LEGACY_VERSION, "capabilities": {},
+                   "clientInfo": {"name": "events-conformance", "version": "1"}}),
+        ),
+    };
+    let (status, answer) = rpc_in(base, bearer, era, (method, None), json!(1), params).await;
+    assert_eq!(status, 200, "{method}");
+    let answer: Value = serde_json::from_slice(&answer).expect("first answer JSON");
+    answer["result"].clone()
 }
 
 pub fn subscribe_params(url: &str) -> Value {
@@ -451,39 +537,47 @@ pub fn unsubscribe_params(url: &str) -> Value {
     json!({"name": EVENT_NAME, "arguments": {}, "delivery": {"mode": "webhook", "url": url}})
 }
 
-/// EV-T6: every event method — and `server/discover` for the capability — answers as if the
-/// methods did not exist: the very bytes `zzz/unknown` gets for the same id and params, and no
-/// event row is written.
+/// EV-T6 · EV-T14: on both eras every event method, with and without an `Mcp-Name`, and the era's
+/// first answer behave as if the methods did not exist: the very bytes `zzz/unknown` gets for the
+/// same id and params, no capability, and no event row written.
 pub async fn assert_the_door_is_closed(su: &PgPool, base: &str, hosted: &Hosted, why: &str) {
-    for (method, extra) in [
-        ("events/list", json!({})),
-        ("events/subscribe", subscribe_params(CALLBACK)),
-        ("events/unsubscribe", unsubscribe_params(CALLBACK)),
-        (
-            "events/subscribe",
-            json!({"name": "other", "arguments": {"channel": "x"}}),
-        ),
-    ] {
-        let got = rpc(base, &hosted.bearer, method, json!(41), extra.clone()).await;
-        let unknown = rpc(base, &hosted.bearer, "zzz/unknown", json!(41), extra).await;
+    for era in ERAS {
+        for (method, extra) in [
+            ("events/list", json!({})),
+            ("events/subscribe", subscribe_params(CALLBACK)),
+            ("events/unsubscribe", unsubscribe_params(CALLBACK)),
+            (
+                "events/subscribe",
+                json!({"name": "other", "arguments": {"channel": "x"}}),
+            ),
+        ] {
+            for name in [None, Some(EVENT_NAME)] {
+                let ask = |method| {
+                    rpc_in(
+                        base,
+                        &hosted.bearer,
+                        era,
+                        (method, name),
+                        json!(41),
+                        extra.clone(),
+                    )
+                };
+                let (got, unknown) = (ask(method).await, ask("zzz/unknown").await);
+                assert_eq!(
+                    (got.0, String::from_utf8_lossy(&got.1)),
+                    (unknown.0, String::from_utf8_lossy(&unknown.1)),
+                    "{why}: {era:?} {method} {name:?} must be byte-identical to an unknown method"
+                );
+            }
+        }
+        // Exactly the tools entry: neither `events` nor the extension.
+        let first = first_answer(base, &hosted.bearer, era).await;
         assert_eq!(
-            (got.0, String::from_utf8_lossy(&got.1)),
-            (unknown.0, String::from_utf8_lossy(&unknown.1)),
-            "{why}: {method} must be byte-identical to an unknown method"
+            first["capabilities"],
+            json!({"tools": {"listChanged": false}}),
+            "{why}: {era:?} first answer"
         );
     }
-    let (status, discover) =
-        rpc(base, &hosted.bearer, "server/discover", json!(1), json!({})).await;
-    assert_eq!(status, 200, "{why}: discover");
-    let discover: Value = serde_json::from_slice(&discover).expect("discover JSON");
-    assert!(
-        discover["result"]["capabilities"].get("tools").is_some(),
-        "{why}: control — the capability object is where events would be: {discover}"
-    );
-    assert!(
-        discover["result"]["capabilities"].get("events").is_none(),
-        "{why}: no events capability: {discover}"
-    );
     for table in [
         "agent_port_event_subscription",
         "agent_port_event_verification",

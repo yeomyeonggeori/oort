@@ -9,6 +9,7 @@
 //! | `a_signed_instruction_is_a_control_and_a_thread_message_in_one_tx` | drop the thread message, its `client_msg_id`/root/props, the outbox row, the signature columns, the provenance row, the dispatch or the audit row |
 //! | `a_retry_answers_the_same_and_a_reused_nonce_is_refused` | drop the pre-verify lookup (a retry becomes 409 `device_nonce_replayed`) or answer a different instruction as a retry |
 //! | `offline_and_closed_are_refused_before_the_nonce_is_spent` | check the host or the session after the signature (the nonce burns; the resend is 409) |
+//! | `a_room_that_takes_nothing_new_takes_no_instruction` (#8175) | leave `takes_something_new_in_tx` out of `send_in_tx`, or ask it after the signature |
 //! | `only_the_owner_instructs` | drop the session-owner or host-owner check |
 //! | `every_misplaced_signature_is_refused_and_v1_input_is_refused` | rebuild from the request instead of the session/host/text/mode, or accept a v1 `input` again (#3154: v1 is retired) |
 //! | `an_instruction_leaves_the_ledger_with_its_message` (#8175) | leave `payload.text` alone when the line it was sent as is deleted, before or after the host settles it |
@@ -841,6 +842,62 @@ async fn offline_and_closed_are_refused_before_the_nonce_is_spent() {
     assert_eq!(status, 409, "{body}");
     assert_eq!(code(&body), Some("work_host_revoked"));
     assert_eq!(s.spent_nonces().await, 1, "no refusal spent a nonce");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_room_that_takes_nothing_new_takes_no_instruction() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    let session = s.session().await;
+    // The room is a 1:1 with somebody who blocked its owner (ADR-0241 D6).
+    let (them, _) = seed_human(&s.su, s.workspace, "member").await;
+    sqlx::raw_sql(&format!(
+        "UPDATE channel SET kind = 'dm', name = NULL, browse_listed = false, is_default = false, dm_key = 'test:' || id::text WHERE id = '{ch}'; \
+         UPDATE membership SET left_at = now() WHERE channel_id = '{ch}' AND member_id <> '{me}'; \
+         INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ('{ws}', '{ch}', '{them}'); \
+         SELECT set_config('app.workspace_id', '{ws}', true); \
+         INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{ws}', '{them}', '{me}')",
+        ch = s.channel, me = s.person, ws = s.workspace,
+    ))
+    .execute(&s.su)
+    .await
+    .unwrap();
+    s.host_online(true).await;
+    let nonce = Uuid::new_v4();
+    let text = "대신 말해 줘";
+    let signature = instruction_signature(
+        &s,
+        &s.root,
+        s.root_id,
+        session,
+        text,
+        InputMode::Queue,
+        nonce,
+        ControlSchema::V2,
+    );
+    let body = instruction_body(text, InputMode::Queue, nonce, signature);
+    let said = "SELECT count(*) FROM message WHERE workspace_id = $1";
+    let before = s.count(said).await;
+    let (status, refused) = s
+        .post(&s.instructions_path(session), &s.access, body.clone())
+        .await;
+    assert_eq!(
+        (status, code(&refused)),
+        (409, Some("dm_unavailable")),
+        "{refused}"
+    );
+    assert_eq!((s.input_controls().await, s.spent_nonces().await), (0, 0));
+    assert_eq!(s.count(said).await, before);
+
+    // The same statement goes through once they may talk again.
+    sqlx::query("DELETE FROM member_block")
+        .execute(&s.su)
+        .await
+        .unwrap();
+    let (status, sent) = s.post(&s.instructions_path(session), &s.access, body).await;
+    assert_eq!(status, 201, "{sent}");
+    assert_eq!(s.count(said).await, before + 1);
 }
 
 #[tokio::test]

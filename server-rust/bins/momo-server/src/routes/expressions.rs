@@ -27,6 +27,7 @@ pub(crate) fn failure(error: Error) -> ApiError {
         Error::Stale => (StatusCode::CONFLICT, "expression_preview_stale"),
         Error::Expired => (StatusCode::GONE, "expression_draft_expired"),
         Error::TooManyReports => (StatusCode::TOO_MANY_REQUESTS, "report_limit_reached"),
+        Error::DmUnavailable => return crate::routes::messages::dm_unavailable_refusal(),
         Error::Db(e) => return ApiError::internal("expressions", e),
     };
     ApiError::coded(status, code, code)
@@ -258,6 +259,18 @@ async fn replace_candidate(
         Box::pin(async move {
             let replaced =
                 expressions::action::replace_candidate_in_tx(conn, actor, id, &media).await?;
+            // ADR-0241 D6 (#8175): a picture somebody puts on a card is seen by the room like one they send. The error
+            // undoes the exchange.
+            if momo_messaging::dm_unavailable_in_tx(
+                conn,
+                actor.workspace,
+                replaced.channel_id,
+                momo_messaging::DmWriter::Person,
+            )
+            .await?
+            {
+                return Err(Error::DmUnavailable);
+            }
             if let Some(message_id) = replaced.request_message_id {
                 momo_db::sqlx::query(
                     "UPDATE message SET props = jsonb_set(COALESCE(props, '{}'::jsonb), '{action,expression}', $3, true) \

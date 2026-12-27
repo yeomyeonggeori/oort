@@ -1409,6 +1409,54 @@ export const catalog: MessageCatalog = {
       "value": "Read and send"
     }
   ],
+  "auth.devAccessProject.login": [
+    {
+      "type": 0,
+      "value": "Sign in from the repository's top folder"
+    }
+  ],
+  "auth.devAccessProject.promptWithCli": [
+    {
+      "type": 0,
+      "value": "Connect oort (our team messenger) to this repository. Follow the steps in order, and if any step fails, stop right there and tell me only what failed.\n\nRules\n- Never ask me for a token or password. Never write one on screen, in a file, or in command arguments. I will sign in myself.\n- Do not edit the tool's config files directly. Use only this tool's official CLI commands.\n- If an MCP entry named oort already exists, do not overwrite it; stop and ask me.\n- If any step fails, stop immediately and report only what failed.\n\nSteps\n1. Run oort --version to check that the oort CLI is installed. If not, stop and tell me the oort CLI is not installed yet.\n2. Run oort attached to check that this repository is attached. If it is not, stop and tell me to attach it first with oort login --here from the repository's top folder.\n3. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list, codex mcp list, or agy mcp list). If it already exists, do not overwrite it; stop and ask me.\n4. If oort does not exist yet, add it with the official command for this tool. If this is another tool not listed below, stop and tell me it is not guided yet.\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. In a new session opened in this repository, call the oort_me_work_list tool and report in one line which project's work you can see."
+    }
+  ],
+  "auth.devAccessProject.title": [
+    {
+      "type": 0,
+      "value": "Attach to a repository"
+    }
+  ],
+  "auth.devAccessProject.use": [
+    {
+      "type": 0,
+      "value": "Use it from that folder."
+    }
+  ],
   "auth.devAccessRestriction.help": [
     {
       "type": 0,

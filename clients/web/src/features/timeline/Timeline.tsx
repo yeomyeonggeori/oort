@@ -149,12 +149,14 @@ import {
   firstUnreadMessageSeq,
   hasFreshSelfSend,
   reconcileDividerRelation,
+  dividerCoveredFromAbove,
   relationFromIntersection,
   shouldLatchUnreadJump,
   shouldShowJumpUnread,
   timelineScrollBehavior,
   unreadDividerIndexOf,
   newestSeqOf,
+  type DividerSight,
   type DividerViewportRelation,
 } from "./navigation";
 import { scheduleFocusRowStationBySeq } from "./rowFocus";
@@ -1050,19 +1052,19 @@ export function Timeline({
     setUnreadJumpLatched(false);
   }, [epoch]);
 
-  // 래치 무장은 IO가 실측한 「in」만. range 폴백 「in」은 오버스캔에 마운트만
-  // 된 구분선도 창 안이라고 보고한다 — 그 거짓으로 무장하면 위로 읽는 동안
-  // 필이 영구 소멸한다 (H-1 오발).
-  useEffect(() => {
-    if (shouldLatchUnreadJump(observedRelation)) setUnreadJumpLatched(true);
-  }, [observedRelation]);
-
   // 화면 밖에 미리 그려 두는 600. 머리와 입력칸 뒤로 이어진 만큼은 거기서 뺀다: 붙어 있는 줄이 상자가 커진 만큼 늘지 않는다(#8126).
   const overscan = useMemo(() => {
     const covered = scrollerEl === null ? { top: 0, bottom: 0 } : readTalkInsets(scrollerEl);
     return { top: 600 - covered.top, bottom: 600 - covered.bottom };
   }, [scrollerEl]);
 
+  // 래치 무장은 IO가 실측한 「in」만. range 폴백 「in」은 오버스캔에 마운트만
+  // 된 구분선도 창 안이라고 보고한다 — 그 거짓으로 무장하면 위로 읽는 동안
+  // 필이 영구 소멸한다 (H-1 오발).
+  //
+  // 들어가는 중에 잰 「in」도 무장하지 않는다(#8126): 목록은 가려진 채 맨 위를 한 프레임 지나 바닥으로 가고, 짧은 대화에서는 그 프레임에 구분선이 창
+  // 안이다. 사람은 본 적이 없는데 필이 그 대화 내내 서지 않았다(Chromium 1100×760, 안 읽은 글 8~10). 자리를 잡으면 그때 한 번 다시 잰다.
+  const recheckDividerRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (dividerEl === null || scrollerEl === null) {
       setObservedRelation(null);
@@ -1070,6 +1072,7 @@ export function Timeline({
     }
     let io: IntersectionObserver | null = null;
     let seen = "";
+    let sight: DividerSight | null = null;
     // 머리와 입력칸 뒤에 있는 구분선은 보이는 것이 아니다. 덮인 높이가 바뀌면 다시 건다(`rootMargin`은 고칠 수 없다).
     const watch = () => {
       const { top, bottom } = readTalkInsets(scrollerEl);
@@ -1079,19 +1082,30 @@ export function Timeline({
       io?.disconnect();
       io = new IntersectionObserver(
         (entries) => {
-          const entry = entries[0];
+          const entry = entries[entries.length - 1];
           if (entry === undefined) return;
-          const next = relationFromIntersection(entry);
-          if (next !== null) setObservedRelation(next);
+          const relation = relationFromIntersection(entry);
+          if (relation === null) return;
+          const before = sight;
+          sight = { relation, openTop: entry.rootBounds?.top ?? 0 };
+          setObservedRelation(relation);
+          if (enteringRef.current !== null) return;
+          if (shouldLatchUnreadJump(relation)) setUnreadJumpLatched(true);
+          else if (dividerCoveredFromAbove(before, sight)) setUnreadJumpLatched(false);
         },
         { root: scrollerEl, rootMargin, threshold: 0 }
       );
       io.observe(dividerEl);
     };
     watch();
+    recheckDividerRef.current = () => {
+      seen = "";
+      watch();
+    };
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(watch);
     for (const space of talkSpaces(scrollerEl)) sizes?.observe(space);
     return () => {
+      recheckDividerRef.current = null;
       sizes?.disconnect();
       io?.disconnect();
     };
@@ -1173,6 +1187,7 @@ export function Timeline({
     };
     const settled = () => {
       enteringRef.current = null;
+      recheckDividerRef.current?.();
       if (entryTargetRef.current === target) entryTargetRef.current = null;
       if (target !== null) jumpQuietUntilRef.current = performance.now() + JUMP_QUIET_MS;
       // 가장 새 글 가까이로 들어왔으면 이미 바닥이다: 여느 때처럼 새 글을 따라간다.

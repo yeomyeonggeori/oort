@@ -9,6 +9,7 @@ import { isTerminalAppKey, type KeyPlatform } from "@momo/core/features/workbenc
 import type { WorkbenchPaneInfo } from "../WorkbenchGrid";
 import { localSessions, type LocalSessions, type LocalSessionView, type PaneStart } from "./localSessions";
 import { attachHangulInput, isImeProcessedKey } from "./hangulInput";
+import { attachPasteInput } from "./pasteInput";
 import type { ITheme, Terminal } from "./localTerminalRuntime";
 import { openTerminal, terminalFontsReady } from "./terminalFont";
 import { fitToPane, keepSurface, keptSurface, type TerminalSurface } from "./terminalSurface";
@@ -31,6 +32,7 @@ import "./terminal.css";
 //
 // 한글: WKWebView는 조합 중인 글자를 「바꿔 넣기」 input 사건으로 보내고 xterm은
 // 그것을 버린다. hangulInput.ts가 그 사건을 받아 DEL과 새 글자로 보낸다.
+// 붙여넣기: pasteInput.ts가 먼저 받아 제어 글자를 거른 뒤 xterm의 `paste` 한 길로 넣는다.
 //
 // 색은 관전 터미널(ObserverTerminal)과 같은 방식으로 DOM에서 읽는다. 토큰을
 // 다시 적지 않는다. 팔레트는 tokens.css의 `--term-*`이고(#2849), 기본은 앱의
@@ -334,6 +336,7 @@ export function LocalTerminalPane({
         cleanups.push(sessions.attach(pane.id, terminal));
         const helper = host.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea");
         if (helper) cleanups.push(attachHangulInput(host, helper, (text) => sessions.input(pane.id, text)));
+        cleanups.push(attachPasteInput(host, (text) => terminal.paste(text)));
         const data = terminal.onData((text) => sessions.input(pane.id, text));
         const binary = terminal.onBinary((raw) => {
           const bytes = new Uint8Array(raw.length);

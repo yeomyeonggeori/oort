@@ -1,7 +1,7 @@
 //! Centrifugo server-API client — `POST {api_url}/publish` (and `/broadcast` for a room frame
 //! diverted to personal channels, ADR-0177 증보 D17; `/batch` of `unsubscribe` and `/disconnect`
-//! for a member who left, #5393; `/history_remove` for a message that was taken down, #8175) with
-//! `X-API-Key`.
+//! for a member who left, #5393; `/history_remove` for a message that was taken down, #8175, and a
+//! `/batch` of it for a whole workspace, #8176) with `X-API-Key`.
 //!
 //! Invariant #2 in one file: **this is the only Centrifugo writer in the
 //! workspace.** Domain crates and `momo-server` have no HTTP client at all, so
@@ -163,6 +163,19 @@ impl CentrifugoClient {
             .await
     }
 
+    /// [`Self::history_remove`] for many channels in one call. `Ok` when every one of them is empty.
+    pub async fn histories_remove(&self, channels: &[String]) -> PublishOutcome {
+        let commands: Vec<serde_json::Value> = channels
+            .iter()
+            .map(|channel| serde_json::json!({"history_remove": {"channel": channel}}))
+            .collect();
+        let body = serde_json::json!({ "commands": commands });
+        self.send(&self.batch_url, &body, |text| {
+            histories_remove_error(text, channels.len())
+        })
+        .await
+    }
+
     async fn send<B: Serialize>(
         &self,
         url: &str,
@@ -305,6 +318,26 @@ fn history_remove_error(body: &str) -> Option<BodyError> {
         Some(CODE_NOT_AVAILABLE | CODE_UNKNOWN_CHANNEL) => None,
         _ => unconfirmed(body, "history_remove"),
     }
+}
+
+/// What is wrong with the answer to a batch of `expected` history removals, if anything. An answer that does not account
+/// for every channel is a failure, and each reply is read as the answer to a single removal is.
+fn histories_remove_error(body: &str, expected: usize) -> Option<BodyError> {
+    let value: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let replies = value.get("replies").and_then(|replies| replies.as_array());
+    let Some(replies) = replies.filter(|replies| replies.len() == expected) else {
+        return Some(match error_text(body) {
+            Some(error) => BodyError::Permanent(error),
+            None => BodyError::Transient("unreadable history_remove batch answer".into()),
+        });
+    };
+    replies.iter().find_map(|reply| {
+        let answer = match reply.get("history_remove") {
+            Some(result) => serde_json::json!({ "result": result }),
+            None => reply.clone(),
+        };
+        history_remove_error(&answer.to_string())
+    })
 }
 
 /// Anything but a readable `result` is a failure of `call`.
@@ -463,6 +496,31 @@ mod tests {
                 matches!(history_remove_error(silent), Some(BodyError::Transient(_))),
                 "{silent}"
             );
+        }
+    }
+
+    /// What Centrifugo 6.9.1 answers: `{"history_remove":{}}` for a rail it emptied, 108 for a namespace that keeps
+    /// nothing, 102 for one it does not know, and `{}` to no command at all. The other bodies are made up.
+    #[test]
+    fn a_batch_of_histories_is_empty_when_every_one_of_them_is() {
+        let ok = r#"{"replies":[{"history_remove":{}},{"history_remove":{}}]}"#;
+        assert_eq!(histories_remove_error(ok, 2), None);
+        let keeps_none = r#"{"replies":[{"history_remove":{}},{"error":{"code":108,"message":"not available"}},{"error":{"code":102,"message":"unknown channel"}}]}"#;
+        assert_eq!(histories_remove_error(keeps_none, 3), None);
+        let refused =
+            r#"{"replies":[{"history_remove":{}},{"error":{"code":107,"message":"bad request"}}]}"#;
+        assert_eq!(
+            histories_remove_error(refused, 2),
+            Some(BodyError::Permanent("code=107 message=bad request".into()))
+        );
+        for silent in [
+            ok,
+            "",
+            "{}",
+            r#"{"result":{}}"#,
+            r#"{"replies":[{},{},{}]}"#,
+        ] {
+            assert!(histories_remove_error(silent, 3).is_some(), "{silent}");
         }
     }
 

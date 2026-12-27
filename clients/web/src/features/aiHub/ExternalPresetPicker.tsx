@@ -8,7 +8,7 @@ import {
   type ExternalDetection,
   type ExternalPresetCard,
 } from "@momo/core/features/hostedAgents/externalPresets";
-import { hostedAgentDetected } from "@momo/core/features/hostedAgents/detect";
+import { GROK_HOSTED_AGENT_ID, hostedAgentFound } from "@momo/core/features/hostedAgents/detect";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { useHostedAgentProbe } from "@/features/hostedAgents/useHostedAgentProbe";
 
@@ -86,7 +86,7 @@ export function ExternalPresetPicker({
 }) {
   const { desktop, ready, probes } = useHostedAgentProbe();
   const detection: ExternalDetection =
-    !desktop || !ready ? "unavailable" : probes.some(hostedAgentDetected) ? "detected" : "not-found";
+    !desktop || !ready ? "unavailable" : hostedAgentFound(probes, GROK_HOSTED_AGENT_ID) ? "detected" : "not-found";
   const cards = externalPresetCards(detection);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -204,6 +204,8 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
         // (nothing is deleted); restoring the channel does not re-arm it — the author can.
         // `failure_reason` is a CHECK-closed set (migration 145), so no new value is written here.
         | DeliverRefusal::Send(SendRejected::ChannelArchived)
+        // ADR-0241 D6 (#8175): the same reason as every other "you may not": the row says nothing new to its author.
+        | DeliverRefusal::Send(SendRejected::DmUnavailable)
         | DeliverRefusal::QuoteTarget(_)
         | DeliverRefusal::RunBinding(_)
         | DeliverRefusal::NoSigningKey

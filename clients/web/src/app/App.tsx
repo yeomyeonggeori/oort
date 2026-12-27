@@ -409,6 +409,8 @@ export function App() {
               라우트 컴포넌트가 바뀌어 `ChatShell` 이 언마운트·재마운트되고 글·반응·고정을 한 번 더 읽는 일을 막는다. */}
           <Route index element={<ChannelRoute />} />
           <Route path="c/:channelId" element={<ChannelRoute />} />
+          {/* 「앱 받기」 창의 주소(#8092). 창은 `GetAppHost`가 세우고, 그 뒤에는 대화가 있다. */}
+          <Route path="get-app" element={<ChannelRoute />} />
           <Route path="inbox" element={<InboxRoute />} />
           <Route path="drafts" element={<DraftsRoute />} />
           <Route path="scheduled" element={<ScheduledRoute />} />

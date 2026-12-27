@@ -1038,12 +1038,13 @@ async fn audience_and_access_boundaries_exclude_ineligible_recipients_for_channe
     let dm_agent = seed_channel(&su, ws, "dm", "dm-bot", &[starter, agent]).await;
     let dm_notok = seed_channel(&su, ws, "dm", "dm-notok", &[starter, no_token]).await;
 
-    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
-        .bind(dm_left)
-        .bind(left_member)
+    // ADR-0241 D6 (#8175): nobody starts a huddle in a 1:1 whose other side is away or gone. So all of them are there when it
+    // starts, and these three are not when its push is judged.
+    sqlx::query("UPDATE member SET status = 'active', deleted_at = NULL WHERE id = ANY($1)")
+        .bind(vec![suspended, deleted])
         .execute(&su)
         .await
-        .expect("dm left_at");
+        .expect("everybody is there");
 
     for dm_ch in [
         dm_eligible,
@@ -1074,6 +1075,31 @@ async fn audience_and_access_boundaries_exclude_ineligible_recipients_for_channe
             .await
             .expect("set dm history_from_seq");
         }
+    }
+    for (sql, room_or_nobody, who) in [
+        (
+            "UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2",
+            dm_left,
+            left_member,
+        ),
+        (
+            "UPDATE member SET status = 'suspended' WHERE id <> $1 AND id = $2",
+            Uuid::nil(),
+            suspended,
+        ),
+        (
+            "UPDATE member SET deleted_at = now() WHERE id <> $1 AND id = $2",
+            Uuid::nil(),
+            deleted,
+        ),
+    ] {
+        let gone = sqlx::query(sql)
+            .bind(room_or_nobody)
+            .bind(who)
+            .execute(&su)
+            .await
+            .expect("they go");
+        assert_eq!(gone.rows_affected(), 1, "{sql}");
     }
 
     focus_candidates(&su, &[ws, other_ws]).await;

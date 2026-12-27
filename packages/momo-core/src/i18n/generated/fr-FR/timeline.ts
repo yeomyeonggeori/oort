@@ -410,6 +410,12 @@ export const catalog: MessageCatalog = {
       "value": "Réponse requise"
     }
   ],
+  "timeline.ask.view": [
+    {
+      "type": 0,
+      "value": "Voir"
+    }
+  ],
   "timeline.channelLeave.bodyPublicBrowse": [
     {
       "type": 1,

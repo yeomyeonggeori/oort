@@ -42,7 +42,7 @@ use momo_agent::{
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
-use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{send_line_or_skip_in_tx, DmWriter, MessageType, NewMessage};
 use momo_outbox::{
     emit_outbox, lock_stalled_hosted_runs_in_tx, lock_woken_candidates_in_tx,
     lock_woken_job_facts_in_tx, pending_job_has_live_lease_in_tx,
@@ -308,6 +308,8 @@ async fn settle_stalled_run_in_tx(
     // still close — so the line alone is skipped there. An unlocked read (this role takes no
     // row locks): should an archive commit between it and the line, the spine refuses, this
     // run's transaction rolls back, and the next sweep reads the archive and closes it.
+    //
+    // ADR-0241 D6 (#8175): a conversation that takes nothing new gets none, and the run is over all the same.
     if !ancient
         && !run.is_welcome
         && momo_messaging::dm::dm_agent_can_speak_in_tx(
@@ -353,7 +355,7 @@ async fn settle_stalled_run_in_tx(
         ) {
             object.insert(PROP_APP_NOTICE.into(), notice.to_json());
         }
-        send_message_in_tx(
+        send_line_or_skip_in_tx(
             &mut *conn,
             workspace_id,
             NewMessage {
@@ -372,6 +374,7 @@ async fn settle_stalled_run_in_tx(
                 hlc_ts: None,
                 hlc_count: None,
             },
+            DmWriter::AgentOrServer,
         )
         .await?;
     }

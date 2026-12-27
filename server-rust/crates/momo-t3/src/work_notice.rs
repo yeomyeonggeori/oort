@@ -35,7 +35,7 @@
 //! re-checks both against `work_session` before it selects anyone.
 
 use momo_db::PgConnection;
-use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{send_line_or_skip_in_tx, DmWriter, MessageType, NewMessage};
 use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
@@ -363,7 +363,8 @@ pub async fn session_notice_site_in_tx(
 }
 
 /// Write one notice line. Returns `false` when the same fact already has its
-/// line (a retried write).
+/// line (a retried write), and when the conversation takes nothing new (ADR-0241
+/// D6, #8175): the fact is recorded, and nobody is told of it there.
 ///
 /// **Unguarded**: an error here aborts the caller's transaction. The four writers
 /// of a fact (the tier sweep, the expiry sweep, the ack and the end routes) call
@@ -396,7 +397,7 @@ pub async fn post_work_notice_in_tx(
     } else {
         site.author_member_id
     };
-    let sent = send_message_in_tx(
+    let sent = send_line_or_skip_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -412,9 +413,10 @@ pub async fn post_work_notice_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await?;
-    Ok(!sent.deduped)
+    Ok(sent.is_some_and(|sent| !sent.deduped))
 }
 
 /// Write one notice in a session's thread, in its voice. `Ok(false)` when the

@@ -3,6 +3,12 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT app"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
