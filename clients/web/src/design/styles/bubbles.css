@@ -1,26 +1,28 @@
 /* 말풍선 꼴 (ADR-0189 증보 8 D-2 · C-1b · C-2, 기본 — 줄 보기를 고르면 줄 꼴) ------------------------------------------------------------------
  *
  * 판정은 코어 `bubbleLayout`(`features/timeline/bubbleRows.ts`)이 하고 행은 `data-bubble-*`로만 찍는다. 단위 px:
- * 대화 칸 가운데 최대 720(`--talk-lane`) · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 60(16 + 사진 36 + 틈 8, 증보 10) · 말풍선 75% 안에서 최대 420 ·
- * 최소 45 · 안 여백 12 × 8 · 큰 반경 18 · 보낸 쪽 맞닿는 모서리 4 · 시각은 말풍선 옆 아래(틈 4 · 칸 38). 색은 받은 글 `--bubble-other`(#8107),
+ * 대화 칸은 판 전체(증보 11) · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 60(16 + 사진 36 + 틈 8, 증보 10) · 말풍선 75% 안에서 최대 560(증보 11,
+ * 600 미만은 420) · 최소 45 · 안 여백 12 × 8 · 큰 반경 18 · 보낸 쪽 맞닿는 모서리 4 · 시각은 말풍선 옆 아래(틈 4 · 칸 38). 색은 받은 글 `--bubble-other`(#8107),
  * 내 글 신호색 채움. 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. 사진 옆의 자리(글 · 이름 · 카드 · 답글 줄)는 모두
  * `--spacing-bubble-avatar`에서 센다: 폰 폭은 폰 앱과 같은 28이라 그 값 하나만 바뀐다. */
+:root {
+  --bubble-wide: 560px;
+}
 @media (width < 600px) {
   :root {
     --spacing-bubble-avatar: 28px;
+    --bubble-wide: 420px;
   }
 }
 .bubble-row {
   display: flex;
   width: 100%;
-  max-width: var(--talk-lane);
-  margin-inline: auto;
   padding: 16px 16px 0;
 }
 .bubble-row:is([data-bubble-shape="middle"], [data-bubble-shape="last"]) {
   padding-top: 2px;
 }
-/* D-3b: 구분 줄 · 시스템 줄 바로 아래 첫 말풍선은 위 0. 그 줄들도 같은 가운데 칸(최대 720)에 선다(`.bubble-lane`). */
+/* D-3b: 구분 줄 · 시스템 줄 바로 아래 첫 말풍선은 위 0. 그 줄들은 `.bubble-lane`이 싼다. */
 .bubble-row[data-bubble-flush] {
   padding-top: 0;
 }
@@ -28,10 +30,22 @@
 .bubble-row[data-bubble-after-thread] {
   padding-top: 14px;
 }
-.bubble-lane {
-  width: 100%;
-  max-width: var(--talk-lane);
-  margin-inline: auto;
+/* 칸이 판 전체여도 글과 카드는 늘어나지 않는다(증보 11). 말풍선 아래에 서는 것(상태 줄 · 출처 · 고치는 칸 · 오류 줄)과 말풍선 없이 서는 글은 칸이 720이던 때의
+ * 폭이 상한이다: 좌우 16을 뺀 688, 사진 자리(36 + 8)를 비우고 서는 것은 644. 제 폭이 있는 것(카드 620 · 부른 글 아래 한 장 470)은 유틸리티라서 이 층을 이긴다. */
+@layer components {
+  .bubble-row [data-row-body] > :not(.bubble-line),
+  .bubble-lane > [data-testid="system-line"] > * {
+    max-inline-size: 688px;
+  }
+  .bubble-row:is([data-bubble-side="other"], [data-bubble-content="fullCard"]) [data-row-body] > :not(.bubble-line) {
+    max-inline-size: 644px;
+  }
+}
+/* 대화 끝에 서는 연결 카드(나에게만 보임)의 빈 칸은 줄 보기의 사진 폭이라, 받은 글의 왼쪽 선보다 4 앞에 섰다. */
+@media (width >= 600px) {
+  .bubble-lane > [data-testid="ai-connect-card"] > :first-child {
+    width: var(--spacing-bubble-avatar);
+  }
 }
 .bubble-row[data-bubble-side="mine"] [data-row-body] {
   display: flex;
@@ -54,26 +68,24 @@
 .bubble-row[data-bubble-side="mine"] .bubble-tail {
   margin-inline-end: 12px;
 }
-/* 부른 글 아래 한 장(#8075): 내 글이면 오른쪽 끝에 붙고 폭은 칸을 넘지 않는다. */
-.bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="message-run-status-slot"] {
-  align-self: stretch;
+/* 부른 글 아래 한 장(#8075)과 진행 줄(#8126)의 칸은 폭을 스스로 갖는다: 한 장은 칸의 폭을 받고, 진행 줄은 제 폭을 재는 그릇(`@container`)이라 글이 폭을 만들지
+ * 못한다. 오른쪽으로 붙이기만 하면 폭이 0이 되어 글이 사라지고 점과 화살표가 칸 밖으로 나간다. 폭의 상한은 위의 층이 진다. */
+.bubble-row[data-bubble-side="mine"]:not([data-bubble-content="fullCard"]) [data-row-body] > :is([data-testid="message-run-status-slot"], [data-testid="request-thought-slot"]) {
+  inline-size: 100%;
 }
-/* 1:1의 예외 줄(실패 · 아직 받지 않았어요, #8126)도 내 글과 같은 오른쪽 끝에 선다. 바로 위의 칸은 한 장이 폭을 받는 자리라 끝까지 늘려 둔다. */
-.bubble-row[data-bubble-side="mine"] [data-testid="message-run-status-slot"] > [data-testid="run-exception"] {
-  align-self: flex-end;
+.bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="request-thought-slot"] {
   justify-content: flex-end;
 }
-/* 부른 글 아래의 진행 줄(#8126): 칸이 제 폭을 재는 그릇(`@container`)이라 글이 폭을 만들지 못한다. 오른쪽으로 붙이기만 하면 폭이 0이 되어 글이
- * 사라지고 점과 화살표가 칸 밖으로 나간다. 칸은 끝까지 늘리고 안의 줄을 오른쪽 끝에 붙인다. */
-.bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="request-thought-slot"] {
-  align-self: stretch;
+/* 1:1의 예외 줄(실패 · 아직 받지 않았어요, #8126)도 내 글과 같은 오른쪽 끝에 선다. */
+.bubble-row[data-bubble-side="mine"] [data-testid="message-run-status-slot"] > [data-testid="run-exception"] {
+  align-self: flex-end;
   justify-content: flex-end;
 }
 .bubble-row[data-bubble-side="mine"] .request-card {
   inline-size: 100%;
   margin-inline-start: auto;
 }
-/* 넓은 카드(승인 등)는 사진 자리(36 + 8)만 비우고 칸 폭 전체다. 내 쪽도 오른쪽으로 줄어들지 않는다. */
+/* 넓은 카드(승인 등)는 사진 자리(36 + 8)를 비우고 받은 글의 왼쪽 선에서 시작한다. 내 쪽도 오른쪽으로 옮겨 가지 않는다. */
 .bubble-row[data-bubble-content="fullCard"] [data-row-body] {
   align-items: stretch;
 }
@@ -96,6 +108,11 @@
   position: relative;
   display: flex;
   min-width: 0;
+  max-width: min(var(--bubble-wide), 75%);
+}
+/* 바탕 없이 서는 것(첨부 · 큰 이모지)은 글이 아니라서 넓어지지 않는다(증보 11): 말풍선이 420이던 때의 폭이 상한이다. 상한이 닻에 있어야 시각 · 반응 · 막대가 그림 옆에
+ * 선다. 말풍선 안의 코드는 글처럼 말풍선을 채운다: 저만 좁으면 옆이 빈 채로 남는다. */
+.bubble-anchor:has(> :is([data-bubble-bare], [data-bubble-content="largeEmoji"])) {
   max-width: min(420px, 75%);
 }
 .bubble-anchor > .bubble-shape {
@@ -135,7 +152,7 @@
   --bubble-r: 18px;
   --bubble-r-join: 4px;
   min-width: 45px;
-  max-width: min(75%, 420px);
+  max-width: min(75%, var(--bubble-wide));
   padding: 8px 12px;
   border-radius: var(--bubble-r);
   background-color: var(--bubble-other);

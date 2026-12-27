@@ -84,7 +84,8 @@ export function OriginRefLine({ resolved, failed = false, channels, directory, s
 }) {
   const t = useFormatMessage();
   const verdict = useHiddenVerdict()(resolved?.messageId);
-  const cls = cn("mb-marker flex min-w-0 max-w-full items-center gap-1 text-meta text-ink-muted", bubble && "bubble-origin");
+  // 말풍선 꼴에서는 딸린 줄의 상한(`bubbles.css`의 층)이 폭을 진다. `max-w-full`은 그 층을 이겨 판 끝까지 늘어난다(증보 11).
+  const cls = cn("mb-marker flex min-w-0 items-center gap-1 text-meta text-ink-muted", bubble ? "bubble-origin" : "max-w-full");
   if (resolved === undefined || resolved === null) {
     const state = resolved === null ? "empty" : failed ? "error" : "pending";
     return <div data-testid="origin-ref-line" data-state={state} className={cls}>{state === "pending" && <span aria-hidden="true" className="inline-block h-2 w-1/4 max-w-full rounded-sm bg-surface-pressed" />}<span aria-hidden="true" className="invisible select-none">{"\u00A0"}</span></div>;

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
 import { measureHoverToolbarOverlap } from "../../../scripts/lib/hoverToolbarOverlap.mjs";
@@ -28,7 +31,7 @@ const TWO = `<div id="lane" class="bubble-lane"><div>오늘</div></div>
 <div id="w" class="bubble-row" data-bubble-side="mine" data-bubble-shape="single" data-bubble-content="fullCard"><div data-row-body class="min-w-0 flex-1"><div id="w-card">승인</div></div></div>`;
 
 describe.skipIf(ENGINES.length === 0)("웹 말풍선 ② 계산값 (시안 D-3b)", () => {
-  it.each(ENGINES)("%s: 구분 줄 칸 720 · 위 0 · 이름 13 / 18 · 시각 12 · 답글 줄 글 시작 선 · 넓은 카드 · 내 말풍선 대비 4.5 · 편집 칸", async (engine) => {
+  it.each(ENGINES)("%s: 구분 줄은 판 전체 · 위 0 · 이름 13 / 18 · 시각 12 · 답글 줄 글 시작 선 · 넓은 카드 · 내 말풍선 대비 4.5 · 편집 칸", async (engine) => {
     const playwright = await import("playwright");
     const browser = await playwright[engine].launch();
     try {
@@ -47,19 +50,19 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ② 계산값 (시안 D-3b)
         return {
           lane: [box("lane").width, box("lane").left], flushTop: s("f").paddingTop, name: [s("f-name").fontSize, s("f-name").lineHeight], time: s("f-time").fontSize,
           tail: [box("f-tail").left - box("f").left, box("f-tail").top - box("f-shape").bottom, box("c").right - box("c-tail").right],
-          card: [box("w-card").left - box("w").left, box("w").right - box("w-card").right],
+          card: [box("w-card").left - box("w").left, box("w-card").width],
           contrast: ["c-link", "c-mention", "c-self", "c-editor"].map(contrast),
         };
       });
       for (const theme of ["light", "dark"]) {
         await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
         const m = await measure();
-        expect(m.lane).toEqual([720, 240]);
+        expect(m.lane).toEqual([1200, 0]);
         expect(m.flushTop).toBe("0px");
         expect(m.name).toEqual(["13px", "18px"]);
         expect(m.time).toBe("12px");
         expect(m.tail).toEqual([72, 4, 28]);
-        expect(m.card).toEqual([60, 16]);
+        expect(m.card).toEqual([60, 644]);
         for (const ratio of m.contrast) expect([theme, ratio >= 4.5]).toEqual([theme, true]);
       }
     } finally {
@@ -69,7 +72,7 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ② 계산값 (시안 D-3b)
 });
 
 describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 · C-1b · C-2)", () => {
-  it.each(ENGINES)("%s: 칸 720 가운데 · 사진 36 아래 끝 · 왼쪽 60 · 오른쪽 16 · 간격 16 / 2 · 반경 18 / 4 · 폭 45 ~ min(75%%, 420) · 안 여백 12 × 8", async (engine) => {
+  it.each(ENGINES)("%s: 칸은 판 전체 · 사진 36 아래 끝 · 왼쪽 60 · 오른쪽 16 · 간격 16 / 2 · 반경 18 / 4 · 폭 45 ~ min(75%%, 560) · 안 여백 12 × 8", async (engine) => {
     const playwright = await import("playwright");
     const browser = await playwright[engine].launch();
     try {
@@ -87,9 +90,9 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 �
           mine: [css("m-shape").borderTopLeftRadius, css("m-shape").borderTopRightRadius, css("m-shape").borderBottomRightRadius],
         };
       });
-      expect([m.rowWidth, m.rowLeft]).toEqual([720, 240]);
+      expect([m.rowWidth, m.rowLeft]).toEqual([1200, 0]);
       expect([m.left, m.restLeft, m.right]).toEqual([60, 60, 16]);
-      expect(m.widthWide).toBe(420);
+      expect(m.widthWide).toBe(560);
       expect(m.face).toEqual([36, 36, 0]);
       expect(m.widthNarrow).toBeCloseTo(m.narrowContent * 0.75, 0);
       expect(m.minWidth).toBeGreaterThanOrEqual(45);
@@ -98,6 +101,96 @@ describe.skipIf(ENGINES.length === 0)("웹 말풍선 ① 계산값 (시안 D-2 �
       expect(m.pad).toEqual(["12px", "8px"]);
       expect(m.other).toEqual(["18px", "4px", "18px"]);
       expect(m.mine).toEqual(["18px", "4px", "4px"]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+// 칸이 판 전체여도 늘어나는 것은 말풍선의 글뿐이다(ADR-0189 증보 11). 나머지는 칸이 720이던 때의 폭이 상한이고, 내 글에 딸린 것은 오른쪽 끝에, 받은 글에
+// 딸린 것과 넓은 카드는 받은 글의 왼쪽 선에 선다. 제 폭이 있는 카드(620)는 그 값 그대로다. 사보타주: `bubbles.css`의 `@layer components`를 벗기면 카드 620이
+// 644로 자라고, 층을 지우면 딸린 줄이 판 끝까지 가고, 칸의 `inline-size: 100%`를 지우면 진행 줄의 폭이 0이 된다.
+const LINES = "긴 안내 글 한 줄이에요 ".repeat(60);
+const under = (id: string, side: string, tag: string, inner: string) =>
+  `<div id="${id}" class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single" ${tag}><div data-row-body class="min-w-0 flex-1"><div class="bubble-line"><div class="bubble-anchor"><div id="${id}-shape" class="bubble-shape">${LONG}</div></div></div>${inner}</div></div>`;
+const parts = (id: string) => `<div id="${id}-own" class="conversation-card">${LINES}</div><p id="${id}-free">${LINES}</p>
+  <div id="${id}-slot" data-testid="message-run-status-slot" class="flex min-w-0 flex-col"><div id="${id}-ask" class="request-card">일</div></div>
+  <div id="${id}-thought" data-testid="request-thought-slot" class="flex h-6 min-w-0 shrink-0 items-center @container"><span id="${id}-says">읽는 중</span></div>`;
+const bareRow = (id: string, side: string) =>
+  `<div class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single"><div data-row-body class="min-w-0 flex-1"><div class="bubble-line"><div class="bubble-anchor"><div id="${id}" class="bubble-shape" data-bubble-bare=""><svg id="${id}-pic" class="block h-auto max-w-full" width="2072" height="110" viewBox="0 0 2072 110"></svg></div></div><time id="${id}-time" class="bubble-time">10:41</time></div></div></div>`;
+// 출처 줄은 부품이 단 클래스를 그대로 읽어 세운다: `max-w-full`이 돌아오면 층을 이겨 판 끝까지 늘어나므로 여기서 어긋난다.
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ORIGIN = (/const cls = cn\("([^"]+)", bubble \? "([^"]+)"/.exec(readFileSync(join(HERE, "OriginRefLine.tsx"), "utf8")) ?? []).slice(1).join(" ").split(" ");
+const WIDE = under("r", "other", "", `${parts("r")}<div id="origin" class="${ORIGIN.join(" ")}"><span class="min-w-0 truncate">${LINES}</span></div>`) + under("s", "mine", "", parts("s")) + `<div class="bubble-row" data-bubble-side="other" data-bubble-shape="single" data-bubble-content="fullCard" id="t"><div data-row-body class="min-w-0 flex-1">${parts("t")}</div></div>`
+  + bareRow("rb", "other") + bareRow("sb", "mine") + `<div class="bubble-row" data-bubble-side="other" data-bubble-shape="single"><div data-row-body class="min-w-0 flex-1"><div class="bubble-line"><div class="bubble-anchor"><div id="code" class="bubble-shape">${LONG}<pre id="pre" class="overflow-x-auto p-3">${"const wait = 50; ".repeat(40)}</pre></div></div></div></div></div>`
+  + `<div class="bubble-lane"><div id="sys" data-testid="system-line" class="@container flex justify-center px-4"><div id="sys-in" class="min-w-0"><p class="text-balance text-center">${LINES}</p></div></div></div>`
+  + `<div class="bubble-lane"><section data-testid="ai-connect-card" class="flex gap-2 px-4"><div class="shrink-0 w-message-avatar"></div><div id="connect" class="ai-card min-w-0 flex-1">${LINES}</div></section></div>`;
+
+describe.skipIf(ENGINES.length === 0)("판이 넓어도 글과 카드는 늘어나지 않는다 (ADR-0189 증보 11)", () => {
+  it.each(ENGINES)("%s: 말풍선 560(그 안의 코드 536) · 첨부 420 · 카드 620 · 딸린 줄 688 / 644(출처 줄도) · 시스템 줄의 글 688은 가운데 · 대화 끝의 연결 카드도 받은 글의 선 · 창 599에서 말풍선은 420", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const css = await compileTokensCss(["min-w-0", "flex-1", "flex", "flex-col", "h-6", "shrink-0", "items-center", "@container", "conversation-card", "request-card", "block", "h-auto", "max-w-full", "overflow-x-auto", "p-3", "justify-center", "px-4", "text-balance", "text-center", "gap-2", "w-message-avatar", "ai-card", "truncate", ...ORIGIN]);
+      const page = await browser.newPage({ viewport: { width: 1720, height: 1600 } });
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0}</style></head><body>${WIDE}</body></html>`);
+      const measure = () => page.evaluate(() => {
+        const el = (id: string) => document.getElementById(id)!.getBoundingClientRect();
+        const round = (v: number) => Math.round(v * 100) / 100;
+        /** 줄의 왼쪽 끝에서 · 줄의 오른쪽 끝에서 · 폭 */
+        const at = (id: string) => { const r = el(id); return [r.left, innerWidth - r.right, r.width].map(round); };
+        return {
+          text: [at("r-shape"), at("s-shape")], own: [at("r-own"), at("s-own"), at("t-own")], free: [at("r-free"), at("s-free"), at("t-free")],
+          slot: [at("r-slot"), at("s-slot"), at("t-slot")], ask: [at("r-ask"), at("s-ask"), at("t-ask")], thought: [at("r-thought"), at("s-thought"), at("t-thought")],
+          says: [round(el("r-says").left - el("r-thought").left), round(el("s-thought").right - el("s-says").right), el("s-says").width > 0],
+          bare: [at("rb"), at("sb")], beside: [round(el("rb-time").left - el("rb-pic").right), round(el("sb-pic").left - el("sb-time").right)],
+          code: [at("code")[2], at("pre")[2]], origin: at("origin"), system: at("sys-in"), connect: at("connect"), over: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      const wide = await measure();
+      // 줄 안쪽은 좌우 16이다. 사진 칸이 없는 고정물이라 받은 말풍선은 16에서 시작하고, 딸린 것은 사진 자리(36 + 8)를 비운 60에서 시작한다.
+      expect(wide.text).toEqual([[16, 1144, 560], [1144, 16, 560]]);
+      expect(wide.own).toEqual([[60, 1040, 620], [1084, 16, 620], [60, 1040, 620]]);
+      expect(wide.free).toEqual([[60, 1016, 644], [1016, 16, 688], [60, 1016, 644]]);
+      expect(wide.slot).toEqual(wide.free);
+      expect(wide.ask).toEqual([[60, 1190, 470], [1234, 16, 470], [60, 1190, 470]]);
+      expect(wide.thought).toEqual(wide.free);
+      expect(wide.says).toEqual([0, 0, true]);
+      expect(wide.bare).toEqual([[16, 1284, 420], [1284, 16, 420]]);
+      expect(wide.beside).toEqual([4, 4]);
+      expect(wide.code).toEqual([560, 536]);
+      expect(wide.origin).toEqual([72, 1004, 644]);
+      expect(wide.system).toEqual([516, 516, 688]);
+      expect(wide.connect).toEqual([60, 1040, 620]);
+      expect(wide.over).toBe(0);
+      await page.setViewportSize({ width: 599, height: 1600 });
+      const narrow = await measure();
+      expect(narrow.text).toEqual([[16, 163, 420], [163, 16, 420]]);
+      expect(narrow.bare).toEqual([[16, 163, 420], [163, 16, 420]]);
+      expect(narrow.over).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});
+
+describe.skipIf(ENGINES.length === 0)("대화는 옆으로 밀리지 않는다 (ADR-0189 증보 11)", () => {
+  it.each(ENGINES)("%s: 판 밖으로 나간 것이 있어도 옆으로 굴린 만큼 밀리지 않는다. 표지가 없는 목록은 밀려서 이 시험이 헛돌지 않는다", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const css = await compileTokensCss(["timeline-scroller", "overflow-y-auto"]);
+      const list = (id: string) => `<div id="${id}" class="timeline-scroller overflow-y-auto" style="width:300px;height:200px"><div style="width:360px;height:600px">글</div></div>`;
+      const page = await browser.newPage({ viewport: { width: 700, height: 300 } });
+      await page.setContent(`<!doctype html><html lang="ko"><head><style>${css} body{margin:0;display:flex}</style></head><body><div data-talk-lane="">${list("talk")}</div>${list("other")}</body></html>`);
+      const slid = async (id: string, x: number) => {
+        await page.mouse.move(x, 100);
+        await page.mouse.wheel(60, 0);
+        await page.waitForTimeout(300);
+        return page.evaluate((name) => document.getElementById(name)!.scrollLeft, id);
+      };
+      expect(await slid("other", 450)).toBeGreaterThan(0);
+      expect(await slid("talk", 150)).toBe(0);
     } finally {
       await browser.close();
     }

@@ -2991,9 +2991,11 @@
   overflow-anchor: none;
   scroll-padding-block: var(--talk-clear-top, 0px) var(--talk-bottom, 0px);
 
-  /* 글이 짧아 막대가 없을 때도 막대의 자리는 같다: 입력칸이 이 폭만큼 비켜 선다(`composer-dock`). 떠 있는 막대는 자리가 없어 아무 일도 하지 않는다. */
+  /* 글이 짧아 막대가 없을 때도 막대의 자리는 같다: 입력칸이 이 폭만큼 비켜 선다(`composer-dock`). 떠 있는 막대는 자리가 없어 아무 일도 하지 않는다.
+   * 옆으로는 굴러가지 않는다: 글 위에 뜨는 도구 줄은 첫 순간 판 밖에 섰다가 들어오는데, WebKit은 그 넘침을 기억해서 옆으로 굴리면 대화만 밀리고 얼굴이 잘렸다. */
   [data-talk-lane] & {
     scrollbar-gutter: stable;
+    overflow-x: hidden;
   }
 }
 
@@ -3425,19 +3427,14 @@
   }
 }
 
-/* 말풍선 꼴의 대화 칸 (ADR-0189 증보 8 D-2 · 증보 10): 가운데 최대 720. 말풍선 줄(`bubbles.css`)과 그 아래에 서는 것이 같은 값을 읽어, 상대 얼굴의
- * 왼쪽 끝과 내 글의 오른쪽 끝이 입력칸의 양 끝과 한 선에 선다. 줄 보기는 글이 판 끝까지 가므로 열(`chat-region`)에 `data-talk-lane`이 없고
- * 입력칸도 판 전체다. 스레드 판에도 없다. `--talk-lane-gutter`는 판의 끝에서 칸 안쪽(좌우 16을 뺀 688)까지이고, 판이 좁으면 음수라 쓰는 쪽이
- * 제 여백과 `max()`로 견준다. */
-:root {
-  --talk-lane: 720px;
-  --talk-lane-gutter: calc((100% - var(--talk-lane)) / 2 + var(--spacing-4));
-}
-/* 입력칸 자리의 글 줄(보관한 채널 · 길게 누르기 안내): 경계선은 판 끝까지, 글과 단추는 대화 칸 안에 선다. */
+/* 말풍선 꼴의 대화 칸은 판 전체다 (ADR-0189 증보 11. 앞 판은 가운데 최대 720). 상대 얼굴의 왼쪽 끝과 내 글의 오른쪽 끝이 입력 카드의 양 끝과 한 선에
+ * 서고, 그 선은 판의 끝에서 24다: 대화는 목록 8(`timeline-inset`) + 줄 16, 입력칸은 폼 24. 막대가 자리를 차지하는 브라우저에서는 오른쪽만 그만큼 더
+ * 비킨다. 열(`chat-region`)의 `data-talk-lane`이 말풍선 꼴이라는 표시이고, 줄 보기와 스레드 판에는 없다. */
+/* 입력칸 자리의 글 줄(보관한 채널 · 길게 누르기 안내): 경계선은 판 끝까지, 글과 단추는 입력 카드가 서는 양 끝 안에 선다. */
 @utility talk-lane-pad {
   @media (width >= 600px) {
     [data-talk-lane] > & {
-      padding-inline: max(var(--spacing-4), var(--talk-lane-gutter));
+      padding-inline: var(--spacing-6) calc(var(--spacing-6) + var(--scrollbar-size, 0px));
     }
   }
 }
@@ -3458,22 +3455,21 @@
     margin-block-end: var(--spacing-1);
 
     [data-talk-lane] > & {
-      margin-inline: max(var(--spacing-6), var(--talk-lane-gutter));
+      margin-inline-end: calc(var(--spacing-6) + var(--scrollbar-size, 0px));
     }
   }
 }
 
-/* 「안 읽은 동안」 카드 (#8126): 양 끝이 대화의 글 · 입력 카드와 한 선에 선다. 막대가 자리를 차지하면 대화 칸처럼 그만큼 왼쪽으로 비킨다. */
+/* 「안 읽은 동안」 카드 (#8126): 양 끝이 대화의 글 · 입력 카드와 한 선에 선다. 막대가 자리를 차지하면 대화처럼 오른쪽만 그만큼 비킨다. */
 @utility missed-summary-lane {
   margin-inline: var(--spacing-4);
 
   @media (width >= 600px) {
-    --missed-bar: var(--scrollbar-size, 0px);
-    margin-inline: var(--spacing-6) calc(var(--spacing-6) + var(--missed-bar));
+    margin-inline: var(--spacing-6) calc(var(--spacing-6) + var(--scrollbar-size, 0px));
 
-    [data-talk-lane] > & {
-      margin-inline: max(var(--spacing-6), calc(var(--talk-lane-gutter) - var(--missed-bar) / 2))
-        max(calc(var(--spacing-6) + var(--missed-bar)), calc(var(--talk-lane-gutter) + var(--missed-bar) / 2));
+    /* 카드는 판을 따라 넓어져도 요약 글은 늘어나지 않는다(증보 11): 카드가 688이던 때의 글 폭이 상한이다. */
+    [data-talk-lane] > & p {
+      max-inline-size: 654px;
     }
   }
 }
@@ -3558,13 +3554,7 @@
       padding: var(--spacing-2) var(--spacing-6) 0;
     }
 
-    /* 말풍선 꼴이면 독의 줄마다 대화 칸과 같은 가운데 칸에 선다. 줄은 저마다 좌우 24를 지고 목록은 좌우 8을 더하므로(`timeline-inset`), 720 + 16
-     * 안에 세우면 카드 폭이 688이다. 판이 736보다 좁으면 아무 일도 하지 않는다. */
-    [data-talk-lane] > & > :not(.sr-only) {
-      max-inline-size: calc(var(--talk-lane) + var(--spacing-4));
-      margin-inline: auto;
-    }
-    /* 막대가 자리를 차지하는 브라우저(마우스를 꽂은 맥 · Windows)에서는 목록이 막대만큼 좁다. 독도 그만큼 비워야 두 칸의 가운데가 같다. */
+    /* 막대가 자리를 차지하는 브라우저(마우스를 꽂은 맥 · Windows)에서는 목록이 막대만큼 좁다. 독도 그만큼 비워야 내 글과 입력 카드의 오른쪽 끝이 같다. */
     [data-talk-lane] > & {
       padding-inline-end: var(--scrollbar-size, 0px);
     }
@@ -3831,7 +3821,7 @@
 }
 
 /* 이미지 위 행동 줄의 위쪽 자리 (#8054, README §2.10). 위에서 8 띄우되, 렌더된 높이가 48보다 낮으면 세로 가운데다(50% − 줄 높이의 절반이
- * 8보다 작아진다). 퍼센트가 렌더된 높이를 따라가므로 열이 좁아 규칙 상자보다 낮게 선 가로 캡처(말풍선 420에서 2072×110 → 높이 22)도 맞는다. */
+ * 8보다 작아진다). 퍼센트가 렌더된 높이를 따라가므로 열이 좁아 규칙 상자보다 낮게 선 가로 캡처(첨부의 상한 420에서 2072×110 → 높이 22)도 맞는다. */
 @utility image-actions-top {
   top: min(8px, calc(50% - var(--spacing-control) / 2));
 }

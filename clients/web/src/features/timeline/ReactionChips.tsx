@@ -65,7 +65,7 @@ export interface ReactionBubble {
 }
 
 /** 말풍선 폭을 아직 재지 못했을 때(첫 그리기 · jsdom)는 말풍선 최대 폭으로 둔다. */
-const UNMEASURED_BUBBLE = 420;
+const UNMEASURED_BUBBLE = 560;
 
 export function ReactionChips({
   chips,
