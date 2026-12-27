@@ -1766,6 +1766,7 @@ impl AgentWorker {
             DefaultAiOutcome::Applied {
                 hop_transport,
                 model_id,
+                ..
             } => {
                 if let Some(hop) = hop_transport {
                     transport = hop;
@@ -7338,6 +7339,7 @@ impl AgentWorker {
                 return unresolved(Some(now));
             }
             return DefaultAiOutcome::Applied {
+                role: row.role,
                 hop_transport: None,
                 model_id: row.model_id,
             };
@@ -7377,6 +7379,7 @@ impl AgentWorker {
         };
         tracing::debug!(run_id = ?run_id, position = row.link_position, "default ai row: chain hop");
         DefaultAiOutcome::Applied {
+            role: row.role,
             hop_transport: Some(ResolvedTransport {
                 endpoint: ProviderEndpoint {
                     base_url: hop.base_url,
@@ -9524,6 +9527,8 @@ enum DefaultAiOutcome {
     /// Run on the row's model id (`None`: the link's own default) and, for a
     /// chain hop, on that hop's transport.
     Applied {
+        /// The role of the row that answered: a summary nobody picked an AI for follows the team agent's.
+        role: DefaultAiRole,
         hop_transport: Option<ResolvedTransport>,
         model_id: Option<String>,
     },

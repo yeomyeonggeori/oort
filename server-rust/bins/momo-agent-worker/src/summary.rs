@@ -44,7 +44,8 @@
 //!
 //! ## Honest failure
 //!
-//! No team key, or a row pointing at a link that changed: **no model is called**, a
+//! No team key, a row pointing at a link that changed, or a link that is somebody's ChatGPT subscription and
+//! that no `summary` row picked: **no model is called**, a
 //! `mem.summary.unconfigured` audit row (reason code, redacted labels, no key) is written once
 //! per workspace per 6 h, and the cursor does not move — so when the operator fixes the row, the
 //! backlog is summarised, not skipped. A row that does not resolve stops the summaries: the next
@@ -82,6 +83,8 @@ pub const REASON_NO_TEAM_KEY: &str = "no_team_key";
 pub const REASON_ROW_UNRESOLVED: &str = "summary_row_unresolved";
 /// The summary follows the team agent, and that row is the one that does not resolve (#8097).
 pub const REASON_TEAM_ROW_UNRESOLVED: &str = "team_agent_row_unresolved";
+/// The link is somebody's ChatGPT subscription, and nobody picked it for the summaries (#8097).
+pub const REASON_SUBSCRIPTION_NOT_PICKED: &str = "subscription_link_not_picked";
 pub const REASON_EGRESS_DENIED: &str = "egress_denied";
 
 /// How long an audit row of the same kind is not repeated for a workspace.
@@ -1148,37 +1151,50 @@ impl AgentWorker {
                 detail: json!({ "role": "summary" }),
             };
         }
-        match self
+        let (picked, transport, model) = match self
             .resolve_default_ai_role(DefaultAiRole::Summary, None, &head)
             .await
         {
             // Nobody picked an AI for either role: the team key itself, on the server's model.
-            DefaultAiOutcome::NotApplicable => SummaryModel::Ready {
-                transport: head,
-                model: self.config.default_model.clone(),
-            },
-            DefaultAiOutcome::Unresolved(detail) => SummaryModel::NotConfigured {
-                reason: match detail.role {
-                    DefaultAiRole::Summary => REASON_ROW_UNRESOLVED,
-                    DefaultAiRole::TeamAgent => REASON_TEAM_ROW_UNRESOLVED,
-                },
-                detail: json!({
-                    "role": detail.role.as_str(),
-                    "link_position": detail.position,
-                    "stored_label": detail.stored_label,
-                    "current_label": detail.current_label,
-                }),
-            },
-            DefaultAiOutcome::ReadFailed(reason) => SummaryModel::Transient(reason),
+            DefaultAiOutcome::NotApplicable => (false, head, None),
+            DefaultAiOutcome::Unresolved(detail) => {
+                return SummaryModel::NotConfigured {
+                    reason: match detail.role {
+                        DefaultAiRole::Summary => REASON_ROW_UNRESOLVED,
+                        DefaultAiRole::TeamAgent => REASON_TEAM_ROW_UNRESOLVED,
+                    },
+                    detail: json!({
+                        "role": detail.role.as_str(),
+                        "link_position": detail.position,
+                        "stored_label": detail.stored_label,
+                        "current_label": detail.current_label,
+                    }),
+                }
+            }
+            DefaultAiOutcome::ReadFailed(reason) => return SummaryModel::Transient(reason),
             DefaultAiOutcome::Applied {
+                role,
                 hop_transport,
                 model_id,
-            } => SummaryModel::Ready {
-                transport: hop_transport.unwrap_or(head),
-                // A row that names no model means "the server's model" (ADR-0147): the
-                // worker's own default, not the model of any agent.
-                model: model_id.unwrap_or_else(|| self.config.default_model.clone()),
-            },
+            } => (
+                role == DefaultAiRole::Summary,
+                hop_transport.unwrap_or(head),
+                model_id,
+            ),
+        };
+        // An old ChatGPT login is one person's subscription. Answering a call on it is what the team agent
+        // was given it for; sending it every channel's messages is for a person to pick.
+        if !picked && transport.is_oauth() {
+            return SummaryModel::NotConfigured {
+                reason: REASON_SUBSCRIPTION_NOT_PICKED,
+                detail: json!({ "role": "summary" }),
+            };
+        }
+        SummaryModel::Ready {
+            transport,
+            // Nobody named a model: "the server's model" (ADR-0147), the worker's own default and not the
+            // model of any agent.
+            model: model.unwrap_or_else(|| self.config.default_model.clone()),
         }
     }
 
