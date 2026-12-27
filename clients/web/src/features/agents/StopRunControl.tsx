@@ -14,7 +14,7 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 
 // =============================================================================
-// 작업 패널의 「중단」 (#3852, ADR-0132 D1 사람의 중단 권리).
+// 작업 패널의 「그만하기」 (#3852, ADR-0132 D1 사람의 중단 권리).
 //
 // 부르는 길은 `POST …/agent-runs/{run}/cancel` 하나다. 작업 세션의 `kill`은 다른
 // 일(호스트의 프로세스를 끝낸다)이고 이 버튼이 그 길을 타면 안 된다 — 이 run이
@@ -58,7 +58,7 @@ export function StopRunControl({
   live: boolean;
   /**
    * 낱말·문장 한 벌(`cancelWordingFor`). 아직 아무도 가져가지 않은 요청은 「취소」, 가져간 뒤는
-   * 「중단」이다(#4285). 호출·한 겹의 확인·409와 오류를 읽는 규칙은 둘이 같다.
+   * 「그만하기」다(#4285). 호출·한 겹의 확인·409와 오류를 읽는 규칙은 둘이 같다.
    */
   wording?: CancelWording;
   /**
@@ -138,7 +138,7 @@ export function StopRunControl({
       // 원장의 「취소됐어요」 줄을 바로 읽는다.
       rereadLedger();
     } catch (error) {
-      // 실패 문장도 낱말 한 벌을 따른다: 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다.
+      // 실패 문장도 낱말 한 벌을 따른다: 「취소」 버튼 뒤에 「멈추지 못했어요」가 서지 않는다.
       const next = wording.failure(formatMessage, error);
       if (next.kind === "alreadyOver") {
         // 이미 끝난 실행에는 더 물을 것이 없다. 확인 줄을 접는다. 칩이 「작업 중」에

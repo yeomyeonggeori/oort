@@ -61,12 +61,18 @@ impl AvatarKind {
         }
     }
 
-    /// The statement that is true iff some owner row points at `$1`.
+    /// The statement that is true iff `$1` is still in use in workspace `$2`: some owner row points
+    /// at it, or a report that is not purged yet holds the picture the member had (ADR-0241 D3,
+    /// #8175). The report tables answer zero rows without a requester, so they are asked through
+    /// the function that does not need one.
     fn is_current_sql(self) -> &'static str {
         match self {
-            AvatarKind::Member => "SELECT EXISTS (SELECT 1 FROM member WHERE avatar_media_id = $1)",
+            AvatarKind::Member => {
+                "SELECT EXISTS (SELECT 1 FROM member WHERE avatar_media_id = $1) \
+                     OR momo_moderation_private.holds_file($2, $1)"
+            }
             AvatarKind::Workspace => {
-                "SELECT EXISTS (SELECT 1 FROM workspace WHERE avatar_media_id = $1)"
+                "SELECT EXISTS (SELECT 1 FROM workspace WHERE avatar_media_id = $1 AND id = $2)"
             }
         }
     }
@@ -96,7 +102,7 @@ pub enum ReclaimReason {
 pub enum ReclaimOutcome {
     /// The Drive object is gone (deleted, or Drive said it was already gone).
     Reclaimed(ReclaimReason),
-    /// Somebody points at it. Nothing was touched.
+    /// Somebody points at it, or a report still holds it. Nothing was touched.
     SkippedCurrent,
     /// Not (or no longer) reclaimable: already reclaimed, still-young pending,
     /// no Drive file, or the row is gone.
@@ -125,9 +131,14 @@ pub enum DriveDelete {
 pub type DriveDeleteFuture<'a> = Pin<Box<dyn Future<Output = DriveDelete> + Send + 'a>>;
 
 fn candidate_sql(kind: AvatarKind) -> String {
-    let (table, owner) = match kind {
-        AvatarKind::Member => ("member_avatar_media", "member"),
-        AvatarKind::Workspace => ("workspace_avatar_media", "workspace"),
+    // A picture a report holds stays out of the batch, or a page of held rows would starve the rest.
+    let (table, owner, held) = match kind {
+        AvatarKind::Member => (
+            "member_avatar_media",
+            "member",
+            "AND NOT EXISTS (SELECT 1 FROM moderation_report r WHERE r.avatar_media_id = a.id) ",
+        ),
+        AvatarKind::Workspace => ("workspace_avatar_media", "workspace", ""),
     };
     format!(
         "SELECT a.workspace_id, a.id FROM {table} a \
@@ -136,6 +147,7 @@ fn candidate_sql(kind: AvatarKind) -> String {
                OR a.status = 'failed' \
                OR (a.status = 'complete' \
                    AND NOT EXISTS (SELECT 1 FROM {owner} o WHERE o.avatar_media_id = a.id)) ) \
+            {held}\
           ORDER BY a.created_at, a.id LIMIT $2"
     )
 }
@@ -204,6 +216,7 @@ where
     //    is visible here.
     let current: bool = sqlx::query_scalar(kind.is_current_sql())
         .bind(media_id)
+        .bind(workspace_id)
         .fetch_one(&mut *conn)
         .await?;
     if current {

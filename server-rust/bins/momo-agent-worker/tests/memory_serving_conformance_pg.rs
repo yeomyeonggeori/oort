@@ -28,6 +28,7 @@
 //! | test | revert that makes it red |
 //! |---|---|
 //! | `served_items_ride_their_own_section_inside_their_own_budget_and_the_receipt_names_them` | the item section, its budget, `item_ids` in the receipt |
+//! | `an_item_a_person_wrote_an_invite_into_is_served_without_it` | `mask_links` in `serving::item_body_line` (ADR-0243 D12) |
 //! | `a_hostile_item_stays_inside_the_data_section` | flattening / bracket widening of item bodies, the `항목들` tag defang |
 //! | `items_follow_the_audience_rule_in_a_group_and_the_requesters_union_in_a_one_to_one_dm` | `mem_item_audience_ok` in serving, the run row's requester |
 //! | `item_switches_serve_nothing` | the switches in `mem_serve_items` / `mem_item_audience_ok` |
@@ -2253,6 +2254,62 @@ async fn served_items_ride_their_own_section_inside_their_own_budget_and_the_rec
     assert_eq!(receipt_items(&su, turn.run_id).await, Some(vec![]));
     let (_, _, budget, _) = receipt(&su, turn.run_id).await.expect("receipt");
     assert_eq!(budget, 3_000);
+}
+
+/// ADR-0243 D12 (I-6): a person may write an invite into an item. It is kept as it was written for the people who read the
+/// memory, and the model gets the item with a placeholder in it.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn an_item_a_person_wrote_an_invite_into_is_served_without_it() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let fx = seed(&su).await;
+    let wp = momo_worker_pool().await;
+    let code = momo_test_support::made_up_code(fx.ws.as_bytes());
+    let mut kept = Vec::new();
+    for (at, link) in [
+        format!("https://oort.example/join?code={code}"),
+        format!("https://oort.example/?code={code}"),
+        format!("oort://join?server=https%3A%2F%2Foort.example&code={code}"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let first = format!("신입 안내는 {at}번 위키에 있어요");
+        let item = write_item(&wp, &fx, fx.general, fx.bob, &first).await;
+        let text = format!("{at}번 신입 안내 링크는 {link} 이에요");
+        let (ws, bob, written) = (fx.ws, fx.bob, text.clone());
+        let edited = with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                api::bind_mem_reader_guc(conn, bob).await?;
+                let edited = api::edit_item_in_tx(conn, item, &written, None).await?;
+                api::get_item_in_tx(conn, edited).await
+            })
+        })
+        .await
+        .expect("a person edits an item")
+        .expect("and reads it");
+        assert_eq!(edited.body, text, "as it was written");
+        kept.push(edited.id);
+    }
+    let provider = Arc::new(MockChatProvider::echo());
+    let w = worker(&provider, config()).await;
+    let ask = "@hermes 신입 안내 링크 알려줘";
+    let turn = enqueue_turn(&wp, &fx, fx.general, fx.alice, None, ask, None).await;
+    assert_eq!(answered(&w).await, 1);
+    let mut served = receipt_items(&su, turn.run_id).await.expect("a receipt");
+    served.sort_unstable();
+    kept.sort_unstable();
+    assert_eq!(served, kept, "all three are served");
+    let section = item_section(&provider).expect("the items");
+    for at in 0..3 {
+        let line = format!("{at}번 신입 안내 링크는 ［초대 링크］ 이에요");
+        assert!(section.contains(&line), "{line}:\n{section}");
+    }
+    let prompt = whole_prompt(&provider);
+    assert!(!momo_test_support::shows_code(&prompt, &code), "{prompt}");
 }
 
 #[tokio::test]

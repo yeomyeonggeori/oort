@@ -7,7 +7,7 @@
   "sidebar.destinations.workAsk": "回答が必要なものがあります",
   "sidebar.now.uncollected": "まだ受け取られていません",
   "sidebar.now.connectionMaybeOff": "接続がオフになっている可能性があります",
-  "sidebar.now.queuedPosition": "待機 {position, number}番目",
+  "sidebar.now.queuedAhead": "前に{count, number}件",
   "sidebar.now.queued": "待機中",
   "sidebar.now.claimed": "取得",
   "sidebar.now.awaitingApproval": "承認が必要",

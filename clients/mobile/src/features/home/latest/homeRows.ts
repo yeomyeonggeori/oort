@@ -1,6 +1,7 @@
 import {isUncollected, uncollectedWord} from '@momo/core/features/agents/runWaiting';
 import {tokenizeExpressions} from '@momo/core/features/expressions/message';
 import type {Expression} from '@momo/core/features/expressions/types';
+import {hiddenVerdict, type HiddenBook} from '@momo/core/features/moderation/hidden';
 import {customStatusAccessibleText, visibleCustomStatus} from '@momo/core/features/presence/customStatus';
 import {conversationLineText, type ConversationLine, type ConversationLines} from '@momo/core/features/sidebar/latest';
 import {idKey, memberFor, type Directory} from '@momo/core/features/workspace/directory';
@@ -8,6 +9,7 @@ import type {LocaleService} from '@momo/core/i18n/context';
 import {uuidEq} from '@momo/core/lib/api';
 
 import {timeLabel} from '../../conversation/MessageActionSheet';
+import {NOTHING_HIDDEN} from '../../moderation/hiddenContext';
 import type {SidebarRow, SidebarSection} from '../../sidebar/rows';
 import type {RoomRun, WorkingRooms} from './useLatestConversations';
 
@@ -90,7 +92,7 @@ const isExpression = (text: string, expressions: readonly Expression[]): boolean
   return onlyExpressions(kept, expressions) || onlyExpressions(kept.replace(/:[a-z0-9_-]*$/, ''), expressions);
 };
 
-export function homeRows({sections, lines, working, directory, expressions, selfMemberId, groupDms, locale, nowMs}: {
+export function homeRows({sections, lines, working, directory, expressions, selfMemberId, groupDms, locale, nowMs, book = NOTHING_HIDDEN}: {
   sections: readonly SidebarSection[];
   lines: ConversationLines;
   working: WorkingRooms;
@@ -102,6 +104,8 @@ export function homeRows({sections, lines, working, directory, expressions, self
   groupDms: ReadonlySet<string>;
   locale: LocaleService;
   nowMs: number;
+  /** 내가 신고한 글(ADR-0241 D5). 아직 모르면(`null`) 말 없이 이름과 때만 선다. 대화의 이름과 차례는 어느 쪽이든 그대로다. */
+  book?: HiddenBook | null;
 }): HomeRow[] {
   const {formatMessage} = locale;
   const rows = sections.flatMap(section => section.data).map((row): HomeRow => {
@@ -111,9 +115,11 @@ export function homeRows({sections, lines, working, directory, expressions, self
     const told = row.kind === 'agent' ? null : runToTell(working[id], nowMs);
     const worker = told === null ? null : memberFor(directory, told.run.agentId);
     const untaken = worker !== null && told?.untaken === true ? {runId: told.run.runId, messageId: told.run.messageId} : null;
+    const veiled = line !== null && (book === null || hiddenVerdict(book, {messageId: line.id}) !== null);
     let sentence = whole(null);
     if (worker !== null && untaken !== null) sentence = whole(formatMessage('inbox.row.previewAuthor', {author: worker.displayName, text: uncollectedWord(formatMessage)}));
     else if (worker !== null) sentence = whole(formatMessage('mobile.home.working', {name: worker.displayName}));
+    else if (veiled) sentence = whole(book === null ? null : formatMessage('moderation.hidden.text'));
     else if (line !== null) {
       const said = line.text !== undefined && isExpression(line.text, expressions) ? formatMessage('reply.card.excerptExpression') : conversationLineText(formatMessage, line);
       const author = memberFor(directory, line.authorMemberId);
@@ -125,7 +131,7 @@ export function homeRows({sections, lines, working, directory, expressions, self
     const peer = row.kind === 'dm' && row.avatarMemberId !== null ? memberFor(directory, row.avatarMemberId) : null;
     const status = peer === null ? null : visibleCustomStatus(peer, nowMs);
     const time = line === null ? '' : whenLabel(locale, line.createdAtMs, nowMs);
-    const speaker = worker?.id ?? (line !== null && memberFor(directory, line.authorMemberId) !== null ? line.authorMemberId : null);
+    const speaker = worker?.id ?? (line !== null && !veiled && memberFor(directory, line.authorMemberId) !== null ? line.authorMemberId : null);
     return {
       id, row, kind, line, ...sentence, untaken, time,
       note: status === null ? null : [status.emoji, status.text].filter(Boolean).join(' '),

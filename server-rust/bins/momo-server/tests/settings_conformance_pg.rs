@@ -733,7 +733,15 @@ async fn a_foreign_tenants_settings_rows_are_zero_under_the_callers_guc() {
                     None,
                 )
                 .await?;
-                momo_settings::create_invite(conn, workspace, "member", 1, None, member).await?;
+                let order = momo_settings::InviteOrder {
+                    role: "member",
+                    max_uses: 1,
+                    expires_at_ms: None,
+                    card: momo_settings::InviteCard::default(),
+                };
+                momo_settings::create_invite(conn, workspace, member, order)
+                    .await?
+                    .expect("the owner may make it");
                 Ok(())
             })
         }

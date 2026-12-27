@@ -12,6 +12,7 @@ import {ApiError, type WorkSession} from '@momo/core/lib/api';
 
 import {StopWorkControl} from '../src/features/work/StopWorkControl';
 import {haptics} from '../src/lib/haptics';
+import {English, koreanLeft} from './testkit/english';
 
 jest.mock('../src/lib/haptics', () => ({
   ...jest.requireActual('../src/lib/haptics'),
@@ -27,7 +28,7 @@ jest.mock('../src/lib/haptics', () => ({
 }));
 
 // =============================================================================
-// N4 (#3596) — 폰 작업 멈추기.
+// N4 (#3596) — 폰 작업 그만하기. 단추의 말은 「그만하기」다(#8126 26번).
 //
 // Sabotage targets: the button exists only for the owner of a running/idle
 // session, nothing is sent before the confirmation, the request is the unsigned
@@ -74,7 +75,7 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-describe('멈추기 버튼은 실행 중·대기 중인 내 세션에만 있다', () => {
+describe('그만하기 버튼은 실행 중·대기 중인 내 세션에만 있다', () => {
   it.each(['running', 'idle'] as const)('%s 에는 있다', status => {
     mount(session({status}), jest.fn());
     expect(screen.getByTestId('work-stop-ask')).toBeTruthy();
@@ -93,7 +94,7 @@ describe('멈추기 버튼은 실행 중·대기 중인 내 세션에만 있다'
   it('버튼에 접근성 라벨이 있다', () => {
     mount(session(), jest.fn());
     const ask = screen.getByTestId('work-stop-ask');
-    expect(ask.props.accessibilityLabel).toBe('작업 멈추기');
+    expect(ask.props.accessibilityLabel).toBe('작업 그만하기');
     expect(ask.props.accessibilityRole).toBe('button');
   });
 });
@@ -203,5 +204,41 @@ describe('실패하면 누르기 전 상태로 돌아간다', () => {
     });
     expect(kill).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('work-stop-requested')).toBeTruthy();
+  });
+});
+
+describe('단추의 말 (#8126 26번 · 28번)', () => {
+  it('「내 업무」와 같은 「그만하기」다. 묻는 말과 보낸 뒤의 말에도 「멈추기」가 없다', async () => {
+    mount(session(), jest.fn(async () => ({hostOnline: true})));
+    expect(screen.getByTestId('work-stop-ask')).toHaveTextContent('그만하기');
+    fireEvent.press(screen.getByTestId('work-stop-ask'));
+    expect(screen.getByText('이 작업을 그만할까요?')).toBeTruthy();
+    expect(screen.getByTestId('work-stop-confirm-button')).toHaveTextContent('그만하기');
+    expect(screen.queryByText(/멈추기/)).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-stop-confirm-button'));
+    });
+    expect(screen.getByTestId('work-stop-requested')).toHaveTextContent('그만하기를 요청했어요. 맥이 멈추면 여기에 바로 보여요.');
+  });
+
+  it.each([
+    ['켜진 맥', async () => ({hostOnline: true}), 'work-stop-requested'],
+    ['꺼진 맥', async () => ({hostOnline: false}), 'work-stop-requested'],
+    ['거절', async () => { throw new Error('boom'); }, 'work-stop-error'],
+  ] as const)('영어 화면에는 한국어가 없다: 누르기 전 · 묻는 동안 · 보낸 뒤(%s)', async (_name, kill, after) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <English>
+          <StopWorkControl workspaceId={WS} memberId={ME} session={session()} kill={kill as never} />
+        </English>
+      </QueryClientProvider>,
+    );
+    fireEvent.press(await screen.findByTestId('work-stop-ask'));
+    expect(koreanLeft()).toEqual([]);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('work-stop-confirm-button'));
+    });
+    expect(screen.getByTestId(after)).toBeTruthy();
+    expect(koreanLeft()).toEqual([]);
   });
 });

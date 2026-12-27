@@ -38,7 +38,6 @@ const DEVICE_KEYS: ReadonlyArray<readonly [string, string]> = [
   ["momo.locale.v1", "ko"],
   ["momo.web.sidebarCollapsed.v1", "1"],
   ["momo.shortcuts.v1", JSON.stringify({ quickSwitcher: "mod+k" })],
-  ["momo.chat.sendHint.v1", "enter"],
   ["momo.emoji.skinTone.v1", "1f3fb"],
   ["momo.web.recentServers.v1", JSON.stringify([SERVER])],
   ["momo.web.rememberedLogin.v1", JSON.stringify({ server: SERVER, email: "alpha@example.test" })],

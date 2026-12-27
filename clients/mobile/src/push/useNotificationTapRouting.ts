@@ -1,3 +1,4 @@
+import {deskKey} from '@momo/core/features/moderation/deskList';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import {channelLabel} from '@momo/core/features/workspace/directory';
 import {fetchWorkSessions} from '@momo/core/lib/api';
@@ -187,6 +188,13 @@ export function useNotificationTapRouting(
       // 목적지를 알림 설정 화면으로 옮기는 것은 상태·시험 화면(#4342)의 일이다.
       if (arrival.target.reason === 'test_notification') {
         pendingRef.current = null;
+        return;
+      }
+      // ADR-0241 D7: 「확인할 신고가 있어요」에도 대화가 없고, 어느 신고인지도 말하지 않는다. 처리함을 열고 그 목록을 다시 읽게 한다.
+      if (arrival.target.reason === 'moderation_report') {
+        pendingRef.current = null;
+        void queryClient.invalidateQueries({queryKey: deskKey(workspaceId, member.id)});
+        enter({type: 'openReportsFromNotification'});
         return;
       }
       pendingRef.current = {

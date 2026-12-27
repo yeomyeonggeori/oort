@@ -197,7 +197,8 @@ async fn login(
     email: &str,
     password: &str,
 ) -> Value {
-    http.post(format!("{base}/v1/auth/login"))
+    let response = http
+        .post(format!("{base}/v1/auth/login"))
         .json(&json!({
             "email": email,
             "password": password,
@@ -205,10 +206,24 @@ async fn login(
         }))
         .send()
         .await
-        .expect("login")
-        .json()
-        .await
-        .expect("login body")
+        .expect("login");
+    assert_not_kept(&response);
+    response.json().await.expect("login body")
+}
+
+/// Whatever a sign-in door answers, a client's cache may not keep it, nor the body that asked
+/// (`src/unstored.rs`). Every login and join of this file is read through here.
+fn assert_not_kept(response: &reqwest::Response) {
+    assert_eq!(
+        response
+            .headers()
+            .get("cache-control")
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store"),
+        "{} {}",
+        response.status(),
+        response.url().path()
+    );
 }
 
 async fn owner_token(http: &reqwest::Client, base: &str, fixture: &Fixture) -> String {
@@ -268,6 +283,7 @@ async fn post_join(http: &reqwest::Client, base: &str, payload: Value) -> JoinAt
         .send()
         .await
         .expect("join request");
+    assert_not_kept(&response);
     let status = response.status().as_u16();
     let body: Value = response.json().await.unwrap_or(Value::Null);
     JoinAttempt { status, body }
@@ -697,7 +713,7 @@ async fn every_refusal_answers_the_status_and_sentence_swift_answers() {
     // The member proves the account first (#4625): the escalation answer is about
     // the account, so it is only owed to someone who holds it. The request therefore
     // carries the account's own password.
-    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 5).await;
+    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 1).await;
     let escalation = post_join(
         &http,
         &base,
@@ -1475,7 +1491,7 @@ async fn the_join_pre_flight_normalises_the_address_rather_than_trusting_its_cal
     );
 
     // -- (5) workspace_role_for_email: an admin link for an existing member --
-    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 5).await;
+    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 1).await;
     let escalation = redeem_directly(&app_pool, fixture.workspace, &admin_code, &typed).await;
     assert_rejected(
         escalation,
@@ -2545,7 +2561,7 @@ async fn an_existing_account_is_not_discussed_before_the_proof() {
     );
 
     // -- role escalation: only the holder is told ----------------------------
-    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 20).await;
+    let (admin_code, _) = issue_invite(&http, &base, &token, fixture.workspace, "admin", 1).await;
     let stranger = post_join(
         &http,
         &base,
@@ -3247,7 +3263,7 @@ async fn a_membership_change_that_meets_a_join_waits_for_it_and_has_the_last_wor
             .as_str()
             .expect("the member signs in")
             .to_string();
-        let (code, _) = issue_invite(&http, &base, &token, fixture.workspace, invite_role, 5).await;
+        let (code, _) = issue_invite(&http, &base, &token, fixture.workspace, invite_role, 1).await;
         let live_tokens = || async {
             sqlx::query_scalar::<_, i64>(
                 "SELECT count(*)::bigint FROM token \

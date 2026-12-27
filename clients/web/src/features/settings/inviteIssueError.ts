@@ -1,18 +1,17 @@
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
-import {
-  errorMessage,
-  GUEST_INVITES_PAUSED_CODE,
-} from "@momo/core/features/settings/model";
+import { errorMessage } from "@momo/core/features/settings/model";
+import { inviteRefusalKey } from "@momo/core/features/settings/inviteShare";
 
 // =============================================================================
-// Invite issue failure copy. Shared by settings › 멤버와 초대 and onboarding
-// S2 so a 5xx without a body never paints "HTTP 503" as the sentence.
+// Invite issue failure copy. Shared by settings › 멤버와 초대, the member tab's
+// 멤버 추가 and onboarding S2 so a 5xx without a body never paints "HTTP 503" as
+// the sentence.
 //
-// 게스트 초대가 멈춰 있을 때(ADR-0128 D1, ADR-0219 GS-0) 서버는 400과
-// `guest_invites_paused`로 거절한다. 화면은 이제 게스트를 고르게 하지 않으므로 낡은
-// 탭이나 다른 클라이언트에서만 닿는 길이지만, 닿으면 서버의 영어 문장이 아니라
-// 사전 문구로 말한다. 사전 키는 호출한 화면이 `formatMessage`로 읽는다.
+// 서버가 까닭을 대고 거절하면(400 · 403) 그 까닭을 사전의 말로 옮긴다(`inviteRefusalKey`, ADR-0243 D13): 관리자 초대는 소유자만 ·
+// 한 명 · 7일, 그 밖의 초대는 30일, 게스트 초대는 멈춤(ADR-0128 D1). 화면이 그런 초대를 권하지 않아도 낡은 탭과 방금 바뀐 역할로는
+// 닿는 길이다. 서버의 영어 문장은 쓰지 않는다. 사전 키는 호출한 화면이 `formatMessage`로 읽는다.
 // =============================================================================
 
 export const INVITE_ISSUE_ERROR_KEY = "settings.invite.issueFailed";
@@ -26,18 +25,12 @@ function httpStatusLine(status: number): string {
 
 /** 문장이 사전에 있으면 `key`, 서버 문장이나 코어 문장이면 `message`가 찬다(둘 중 하나). */
 export type InviteIssueErrorCopy =
-  | { key: "settings.invite.guestInvitesPaused"; message?: undefined; detail?: undefined }
-  | { key: typeof INVITE_ISSUE_ERROR_KEY; message?: undefined; detail: string }
+  | { key: PlainMessageKey; message?: undefined; detail?: string }
   | { message: string; detail: string | undefined; key?: undefined };
 
 export function inviteIssueErrorCopy(error: unknown): InviteIssueErrorCopy {
-  if (
-    error instanceof ApiError &&
-    error.status === 400 &&
-    error.code === GUEST_INVITES_PAUSED_CODE
-  ) {
-    return { key: "settings.invite.guestInvitesPaused" };
-  }
+  const refusal = inviteRefusalKey(error);
+  if (refusal !== null) return { key: refusal };
   if (error instanceof NetworkError) {
     return { message: errorMessage(error), detail: undefined };
   }

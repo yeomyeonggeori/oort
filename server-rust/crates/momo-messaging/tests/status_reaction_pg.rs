@@ -18,6 +18,11 @@
 //! | `a_failed_read_of_the_batch_release_never_holds_the_caller` | L7 3, the batch read (#6122) |
 //! | `a_message_at_the_reaction_cap_takes_nothing_and_the_run_still_ends` | LA7 (#6122) |
 //! | `a_closed_dm_stays_closed_and_its_read_state_stays` | LA3 (#6122) |
+//! | `in_a_one_to_one_the_answer_stands_for_the_check` | 증보 9 (#8097), as `momo_app` and as `momo_worker` |
+//! | `a_one_to_one_success_with_no_answer_left_keeps_the_check` | 증보 9 (#8097), as both roles |
+//! | `every_room_that_is_not_a_one_to_one_keeps_the_check_beside_the_answer` | 증보 9 (#8097), as both roles |
+//! | `a_one_to_one_end_that_is_not_a_success_is_as_before` | 증보 9 (#8097), L6 |
+//! | `a_check_that_is_already_there_is_left_alone` | 증보 9 (#8097), L5 |
 //!
 //! LA12 (the notifier holds no `reaction` privilege) is the runtime-role grant test
 //! `scripts/tests/test_notifier_role_grants.sh` — this harness applies the development bootstrap.
@@ -29,7 +34,9 @@ use momo_messaging::status_reaction::{
     on_run_released_in_tx, on_run_taken_in_tx, on_run_terminal_in_tx, sweep_settled_eyes_in_tx,
     StatusReactionOutcome, STATUS_CHECK, STATUS_EYE,
 };
-use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool, superuser_pool,
+};
 use uuid::Uuid;
 
 struct Pools {
@@ -826,33 +833,7 @@ async fn a_closed_dm_stays_closed_and_its_read_state_stays() {
     let alice = seed_member(&p.su, ws, "human").await;
     let agent = seed_member(&p.su, ws, "agent").await;
     seed_agent_row(&p.su, ws, agent).await;
-    let dm = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
-         VALUES ($1, $2, 'dm', $3, $4)",
-    )
-    .bind(dm)
-    .bind(ws)
-    .bind(format!("dm:{}", dm.simple()))
-    .bind(alice)
-    .execute(&p.su)
-    .await
-    .expect("dm channel");
-    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
-        .bind(dm)
-        .bind(ws)
-        .execute(&p.su)
-        .await
-        .expect("dm seq");
-    for member in [alice, agent] {
-        sqlx::query("INSERT INTO membership(workspace_id,channel_id,member_id) VALUES($1,$2,$3)")
-            .bind(ws)
-            .bind(dm)
-            .bind(member)
-            .execute(&p.su)
-            .await
-            .expect("dm membership");
-    }
+    let dm = seed_dm(&p.su, ws, alice, "dm:", &[alice, agent]).await;
     let trigger = seed_message(&p.su, ws, dm, alice).await;
     let run = seed_run(&p.su, ws, dm, agent, Some(trigger), "queued").await;
     sqlx::query(
@@ -908,4 +889,322 @@ async fn a_closed_dm_stays_closed_and_its_read_state_stays() {
         before,
         "LA3: closure, read state, seq, inbox, push"
     );
+}
+
+// ---- 증보 9 (#8097): in a conversation of two the answer stands for the check ----
+
+/// The rooms a run can be asked in, by what decides whether they are a conversation of two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Room {
+    OneToOne,
+    /// Said (and answered) inside a thread of the 1:1.
+    OneToOneThread,
+    /// A group DM by its people: three of them, and a key that says nothing.
+    GroupOfThree,
+    /// A group DM by its key alone: two people are in it.
+    GroupByKey,
+    /// A 1:1 an agent was let into. Its key says group from then on.
+    AdmittedByKey,
+    Channel,
+    ChannelThread,
+}
+
+/// A run of `w.agent` that `w.trigger` started in `room`, and the thread it was asked in.
+async fn world_in(su: &PgPool, room: Room) -> (World, Option<Uuid>) {
+    let ws = seed_workspace(su).await;
+    let alice = seed_member(su, ws, "human").await;
+    let agent = seed_member(su, ws, "agent").await;
+    seed_agent_row(su, ws, agent).await;
+    let mut people = vec![alice, agent];
+    if room == Room::GroupOfThree {
+        people.push(seed_member(su, ws, "human").await);
+    }
+    let channel = match room {
+        Room::Channel | Room::ChannelThread => seed_channel(su, ws, alice, &people).await,
+        _ => {
+            let prefix = match room {
+                Room::GroupByKey => "group:",
+                Room::AdmittedByKey => "admitted:",
+                _ => "",
+            };
+            seed_dm(su, ws, alice, prefix, &people).await
+        }
+    };
+    let root = match room {
+        Room::OneToOneThread | Room::ChannelThread => {
+            Some(seed_message(su, ws, channel, alice).await)
+        }
+        _ => None,
+    };
+    let trigger = seed_line(su, ws, channel, alice, "text", None, root).await;
+    let run = seed_run(su, ws, channel, agent, Some(trigger), "queued").await;
+    let w = World {
+        ws,
+        alice,
+        agent,
+        channel,
+        trigger,
+        run,
+    };
+    (w, root)
+}
+
+async fn seed_dm(su: &PgPool, ws: Uuid, creator: Uuid, prefix: &str, members: &[Uuid]) -> Uuid {
+    let dm = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(dm)
+    .bind(ws)
+    .bind(format!("{prefix}{}", dm.simple()))
+    .bind(creator)
+    .execute(su)
+    .await
+    .expect("dm channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(dm)
+        .bind(ws)
+        .execute(su)
+        .await
+        .expect("dm seq");
+    for member in members {
+        sqlx::query("INSERT INTO membership(workspace_id,channel_id,member_id) VALUES($1,$2,$3)")
+            .bind(ws)
+            .bind(dm)
+            .bind(member)
+            .execute(su)
+            .await
+            .expect("dm membership");
+    }
+    dm
+}
+
+/// One line of the conversation, under `run` when it is a run's.
+async fn seed_line(
+    su: &PgPool,
+    ws: Uuid,
+    channel: Uuid,
+    author: Uuid,
+    message_type: &str,
+    run: Option<Uuid>,
+    root: Option<Uuid>,
+) -> Uuid {
+    let id = seed_message(su, ws, channel, author).await;
+    sqlx::query(
+        "UPDATE message SET type = $2::message_type, run_id = $3, root_id = $4 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(message_type)
+    .bind(run)
+    .bind(root)
+    .execute(su)
+    .await
+    .expect("line");
+    id
+}
+
+/// The run's answer, as every door leaves it: `text`, by the agent, under the run.
+async fn seed_answer(su: &PgPool, w: World, root: Option<Uuid>) -> Uuid {
+    seed_line(su, w.ws, w.channel, w.agent, "text", Some(w.run), root).await
+}
+
+async fn marks(su: &PgPool, w: World) -> (i64, i64) {
+    (
+        count_reaction(su, w.trigger, w.agent, STATUS_EYE).await,
+        count_reaction(su, w.trigger, w.agent, STATUS_CHECK).await,
+    )
+}
+
+/// The two roles that write a terminal status and the marks with it: the api and the worker. A
+/// privilege either one lacks would roll the savepoint back and leave the eye.
+async fn writers(p: &Pools) -> [(&'static str, PgPool); 2] {
+    [
+        ("momo_app", p.app.clone()),
+        ("momo_worker", momo_worker_pool().await),
+    ]
+}
+
+/// The eye comes off and no check goes on: two frames and two audit rows for the whole run. A
+/// completion that arrives again changes nothing.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn in_a_one_to_one_the_answer_stands_for_the_check() {
+    let p = pools().await;
+    for (role, pool) in writers(&p).await {
+        for room in [Room::OneToOne, Room::OneToOneThread] {
+            let at = format!("{role} {room:?}");
+            let (w, root) = world_in(&p.su, room).await;
+            assert!(
+                step(&pool, w, w.run, "running", "take").await.eye_added,
+                "{at}"
+            );
+            seed_answer(&p.su, w, root).await;
+            let out = step(&pool, w, w.run, "succeeded", "terminal").await;
+            assert_eq!(
+                out,
+                StatusReactionOutcome {
+                    eye_removed: true,
+                    ..StatusReactionOutcome::default()
+                },
+                "{at}"
+            );
+            assert_eq!(marks(&p.su, w).await, (0, 0), "{at}: no eye, no check");
+            let again = step(&pool, w, w.run, "succeeded", "terminal").await;
+            assert_eq!(again, StatusReactionOutcome::default(), "{at}: replayed");
+            assert_eq!(marks(&p.su, w).await, (0, 0), "{at}: replayed");
+            assert_eq!(
+                frames(&p.su, w.ws).await,
+                2,
+                "{at}: the eye on, the eye off, and nothing after it"
+            );
+            let audited: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND run_id = $2 \
+                   AND action LIKE 'reaction.%'",
+            )
+            .bind(w.ws)
+            .bind(w.run)
+            .fetch_one(&p.su)
+            .await
+            .expect("audit");
+            assert_eq!(audited, 2, "{at}");
+        }
+    }
+}
+
+/// Where no answer of this run stands, the check is the only thing that says the run is over.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_one_to_one_success_with_no_answer_left_keeps_the_check() {
+    let p = pools().await;
+    for (role, pool) in writers(&p).await {
+        for left in [
+            "nothing",
+            "a deleted answer",
+            "a tool's lines, a card and a system line",
+            "the answer of another run",
+            "a line of the person under the run",
+        ] {
+            let at = format!("{role}: {left}");
+            let (w, _) = world_in(&p.su, Room::OneToOne).await;
+            assert!(
+                step(&pool, w, w.run, "running", "take").await.eye_added,
+                "{at}"
+            );
+            match left {
+                "a deleted answer" => {
+                    let answer = seed_answer(&p.su, w, None).await;
+                    sqlx::query(
+                        "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() \
+                          WHERE id = $1",
+                    )
+                    .bind(answer)
+                    .execute(&p.su)
+                    .await
+                    .expect("take the answer down");
+                }
+                "a tool's lines, a card and a system line" => {
+                    for kind in ["tool_call", "tool_result", "approval_request", "system"] {
+                        seed_line(&p.su, w.ws, w.channel, w.agent, kind, Some(w.run), None).await;
+                    }
+                }
+                "the answer of another run" => {
+                    let before = seed_message(&p.su, w.ws, w.channel, w.alice).await;
+                    let other =
+                        seed_run(&p.su, w.ws, w.channel, w.agent, Some(before), "succeeded").await;
+                    seed_line(&p.su, w.ws, w.channel, w.agent, "text", Some(other), None).await;
+                }
+                "a line of the person under the run" => {
+                    seed_line(&p.su, w.ws, w.channel, w.alice, "text", Some(w.run), None).await;
+                }
+                _ => {}
+            }
+            let out = step(&pool, w, w.run, "succeeded", "terminal").await;
+            assert!(
+                out.eye_removed && out.check_added && !out.rolled_back,
+                "{at}: {out:?}"
+            );
+            let again = step(&pool, w, w.run, "succeeded", "terminal").await;
+            assert_eq!(again, StatusReactionOutcome::default(), "{at}: replayed");
+            assert_eq!(marks(&p.su, w).await, (0, 1), "{at}");
+            assert_eq!(frames(&p.su, w.ws).await, 3, "{at}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn every_room_that_is_not_a_one_to_one_keeps_the_check_beside_the_answer() {
+    let p = pools().await;
+    for (role, pool) in writers(&p).await {
+        for room in [
+            Room::GroupOfThree,
+            Room::GroupByKey,
+            Room::AdmittedByKey,
+            Room::Channel,
+            Room::ChannelThread,
+        ] {
+            let at = format!("{role} {room:?}");
+            let (w, root) = world_in(&p.su, room).await;
+            assert!(
+                step(&pool, w, w.run, "running", "take").await.eye_added,
+                "{at}"
+            );
+            seed_answer(&p.su, w, root).await;
+            let out = step(&pool, w, w.run, "succeeded", "terminal").await;
+            assert!(
+                out.eye_removed && out.check_added && !out.rolled_back,
+                "{at}: {out:?}"
+            );
+            assert_eq!(marks(&p.su, w).await, (0, 1), "{at}");
+        }
+    }
+}
+
+/// L6 stands in a 1:1 too: whatever the run had written, a failure and a stop leave no mark.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_one_to_one_end_that_is_not_a_success_is_as_before() {
+    let p = pools().await;
+    for end in ["failed", "cancelled", "timed_out"] {
+        for answered in [false, true] {
+            let at = format!("{end}, answered={answered}");
+            let (w, _) = world_in(&p.su, Room::OneToOne).await;
+            assert!(
+                step(&p.app, w, w.run, "running", "take").await.eye_added,
+                "{at}"
+            );
+            if answered {
+                seed_answer(&p.su, w, None).await;
+            }
+            let out = step(&p.app, w, w.run, end, "terminal").await;
+            assert!(
+                out.eye_removed && !out.check_added && !out.rolled_back,
+                "{at}: {out:?}"
+            );
+            assert_eq!(marks(&p.su, w).await, (0, 0), "{at}");
+            assert_eq!(frames(&p.su, w.ws).await, 2, "{at}");
+        }
+    }
+}
+
+/// L5: a check is a fact of the past. A later run of the same message that does leave an answer adds
+/// none and takes none off.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_check_that_is_already_there_is_left_alone() {
+    let p = pools().await;
+    let (w, _) = world_in(&p.su, Room::OneToOne).await;
+    step(&p.app, w, w.run, "running", "take").await;
+    assert!(
+        step(&p.app, w, w.run, "succeeded", "terminal")
+            .await
+            .check_added
+    );
+    let again = seed_run(&p.su, w.ws, w.channel, w.agent, Some(w.trigger), "queued").await;
+    assert!(step(&p.app, w, again, "running", "take").await.eye_added);
+    seed_line(&p.su, w.ws, w.channel, w.agent, "text", Some(again), None).await;
+    let out = step(&p.app, w, again, "succeeded", "terminal").await;
+    assert!(out.eye_removed && !out.check_added, "{out:?}");
+    assert_eq!(marks(&p.su, w).await, (0, 1));
 }

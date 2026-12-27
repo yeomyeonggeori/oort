@@ -38,7 +38,7 @@
 //!
 //! | test | revert that makes it red |
 //! |---|---|
-//! | `b51_1_a_turn_answers_in_the_channel_and_bills_the_run` | route the reply around `send_message_in_tx` (no `seq`, no broadcast), or drop `record_run_usage_in_tx`/`finish_run_in_tx` from the turn transaction |
+//! | `b51_1_a_turn_answers_in_the_channel_and_bills_the_run` | route the reply around `send_message_in_tx` (no `seq`, no broadcast), or drop `record_spent_in_tx`/`finish_run_in_tx` from the turn transaction |
 //! | `b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_worth_it` | post the failure notice on every attempt instead of the last, or widen `is_retryable` so a 4xx is retried |
 //! | `b51_3_one_agent_runs_one_job_at_a_time_and_two_agents_run_together` | drop the `NOT EXISTS` in-flight predicate or the `row_number() = 1` rank, or "fix" the claim into a global `LIMIT 1` |
 //! | `b51_4_the_operators_bearer_never_reaches_a_row_a_message_or_an_error` | remove `redact_secrets`, or start logging/persisting the resolved endpoint |
@@ -47,6 +47,7 @@
 //! | `t4646_a_turn_raised_at_a_channels_top_level_answers_in_a_new_thread_under_it` | decide the place only for a request made inside a thread (the top-level answer goes back to the main flow), or write it on the spine that skips the rollup (the request's 「답글 N개」 stays 0) |
 //! | `t4646_a_streamed_turn_raised_at_a_channels_top_level_is_opened_in_a_new_thread_under_it` | read the place only at the commit (the streamed answer is created by the opening write, so it stays in the main flow) |
 //! | `t4646_a_turn_raised_in_a_one_to_one_dm_answers_in_the_main_flow` | drop the 1:1 DM exception from `answer_place_root` (the DM answer opens a thread) |
+//! | `t8097_an_answer_in_a_one_to_one_takes_the_eye_off_and_adds_no_check` | drop the 1:1 exception from `on_run_terminal_in_tx` (a check goes on beside the answer), end the run before its answer is written, or read something `momo_worker` may not (the savepoint rolls back and the eye stays) |
 //! | `t4646_a_tool_result_line_stands_in_the_thread_of_its_call_card` | write the result with `root_id: None` (it leaves its call card's thread), or count a tool line as a thread reply (the request gets a rollup) |
 //! | `uxc_a_1_a_completion_report_rides_the_ordinary_turn_message` | leave the report fence in the body, stop merging the card into the turn's props, take `elapsed_ms` from the model instead of `agent_run.started_at`, or give the card its own `message_type`/row instead of the turn's |
 //! | `uxc_a_2_a_streamed_report_lands_on_the_message_the_reader_watched` | drop the props patch a deduped commit needs, move it after the closing slice (the row moves with no frame to say so), or stop cutting the fence out of the streamed slices |
@@ -55,6 +56,7 @@
 //! | `a_retried_streamed_turn_announces_its_answer_once_at_the_close_that_ends_it` | make the freeze between two attempts enqueue a candidate (drop the `provisional` flag, or pass `false` from `settle_retryable`), or drop the retry's own close |
 //! | `a_retried_turn_that_is_still_down_on_its_last_attempt_announces_the_frozen_half_answer` | let a failed attempt that never reopened the stream write a second freeze, or make BOTH of the last attempt's closes (the terminal close's lookup and the failure commit's `open_stream_rev`) ignore a `provisional` freeze — either one alone is covered by the other, and caught by the step-cap and refused-for-good tests |
 //! | `a_retried_turn_that_is_refused_for_good_announces_the_frozen_half_answer` | make the failure turn's commit ignore a `provisional` freeze (`open_stream_rev`) |
+//! | `a_half_answer_whose_end_the_database_refuses_is_ended_by_the_next_claim` | close the job in `write_failure_turn` when the database refuses the end (the half answer stays paused for good), or begin the turn again (the provider is asked twice) — ADR-0245 CQ2-8 |
 //! | `a_retry_that_answers_in_one_piece_finishes_the_message_it_froze_and_announces_once` | the same, on the success path: the commit dedupes into the frozen row and leaves the half answer under a `succeeded` run |
 //! | `a_retried_turn_that_runs_out_of_steps_announces_the_frozen_half_answer` | hand `mark_run_failed` the retry flag from the step-cap path, so a run that is over leaves its stream frozen for good |
 //! | `a_retried_turn_that_is_refused_before_it_runs_announces_the_frozen_half_answer` | leave `settle_refused_turn` without a stream close: a refusal notice dedupes into the frozen message and nothing else would ever end it |
@@ -84,6 +86,10 @@ use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool,
 use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
+
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{Refusal, Write};
 
 // ---------------------------------------------------------------------------
 // harness
@@ -586,7 +592,7 @@ async fn b51_1_a_turn_answers_in_the_channel_and_bills_the_run() {
     .fetch_all(&su)
     .await
     .expect("read ledger");
-    assert_eq!(ledger.len(), 1, "exactly one immutable ledger row per run");
+    assert_eq!(ledger.len(), 1, "one attempt, one immutable ledger row");
     assert_eq!(ledger[0].get::<String, _>("source"), "measured");
     assert_eq!(ledger[0].get::<String, _>("model"), AGENT_MODEL);
     assert_eq!(ledger[0].get::<i32, _>("prompt_tokens"), 11);
@@ -834,6 +840,41 @@ async fn t4646_a_streamed_turn_raised_at_a_channels_top_level_is_opened_in_a_new
     assert_eq!(run_status(&su, run_id).await, "succeeded");
 }
 
+/// The 1:1 DM of a tenant's person and agent, as the tenant a turn is asked in.
+async fn one_to_one_of(su: &PgPool, tenant: &Tenant) -> Tenant {
+    let dm = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
+        .bind(dm)
+        .bind(tenant.workspace_id)
+        .bind(format!("dm-{}", dm.simple()))
+        .execute(su)
+        .await
+        .expect("seed the dm");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(dm)
+        .bind(tenant.workspace_id)
+        .execute(su)
+        .await
+        .expect("seed the dm's seq");
+    for member in [tenant.human_id, tenant.agent_id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(tenant.workspace_id)
+        .bind(dm)
+        .bind(member)
+        .execute(su)
+        .await
+        .expect("seed the dm's membership");
+    }
+    Tenant {
+        workspace_id: tenant.workspace_id,
+        human_id: tenant.human_id,
+        agent_id: tenant.agent_id,
+        channel_id: dm,
+    }
+}
+
 /// **A 1:1 DM is the one place the answer stays in the main flow** — the contrast that keeps "under the
 /// request" from being "always a thread". Same worker, same provider; only the conversation differs.
 #[tokio::test]
@@ -842,39 +883,7 @@ async fn t4646_a_turn_raised_in_a_one_to_one_dm_answers_in_the_main_flow() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     settle_residual_worker_jobs(&su).await;
-    let channel = seed_tenant(&su).await;
-
-    let dm = Uuid::new_v4();
-    sqlx::query("INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ($1, $2, 'dm', $3)")
-        .bind(dm)
-        .bind(channel.workspace_id)
-        .bind(format!("dm-{}", dm.simple()))
-        .execute(&su)
-        .await
-        .expect("seed the dm");
-    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
-        .bind(dm)
-        .bind(channel.workspace_id)
-        .execute(&su)
-        .await
-        .expect("seed the dm's seq");
-    for member in [channel.human_id, channel.agent_id] {
-        sqlx::query(
-            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
-        )
-        .bind(channel.workspace_id)
-        .bind(dm)
-        .bind(member)
-        .execute(&su)
-        .await
-        .expect("seed the dm's membership");
-    }
-    let tenant = Tenant {
-        workspace_id: channel.workspace_id,
-        human_id: channel.human_id,
-        agent_id: channel.agent_id,
-        channel_id: dm,
-    };
+    let tenant = one_to_one_of(&su, &seed_tenant(&su).await).await;
 
     let (run_id, trigger, _job_id) =
         enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 여기서 정리해줘").await;
@@ -898,6 +907,72 @@ async fn t4646_a_turn_raised_in_a_one_to_one_dm_answers_in_the_main_flow() {
         .expect("count rollups");
     assert_eq!(rollups, 0, "no thread was opened");
     assert_eq!(run_status(&su, run_id).await, "succeeded");
+}
+
+/// **In a 1:1 the worker's answer stands for the check (ADR-0200 증보 9, #8097).** The answer and the
+/// run's end are one transaction of `momo_worker`: the eye comes off in it, and a check goes on only
+/// where the answer is not alone with the person — the channel is the contrast. Streamed or in one
+/// piece, the answer is the run's message before the run ends.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t8097_an_answer_in_a_one_to_one_takes_the_eye_off_and_adds_no_check() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for (one_to_one, streamed) in [(true, false), (true, true), (false, false)] {
+        let at = format!("one_to_one={one_to_one}, streamed={streamed}");
+        settle_residual_worker_jobs(&su).await;
+        let mut tenant = seed_tenant(&su).await;
+        if one_to_one {
+            tenant = one_to_one_of(&su, &tenant).await;
+        }
+        let (run_id, trigger, _job_id) =
+            enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 여기서 정리해줘").await;
+        let provider = if streamed {
+            MockChatProvider::echo().streaming(2, Duration::from_millis(900))
+        } else {
+            MockChatProvider::echo()
+        };
+        let worker = build_worker(Arc::new(provider), base_config()).await;
+        let stats = worker.drain_once().await.expect("drain");
+        assert_eq!(stats.answered, 1, "{at}: the turn produced an answer");
+        assert_eq!(run_status(&su, run_id).await, "succeeded", "{at}");
+        assert_eq!(
+            agent_messages(&su, &tenant, tenant.agent_id).await.len(),
+            1,
+            "{at}: one answer"
+        );
+
+        // What the run did to the message that asked, oldest first — and what is left on it.
+        let did: Vec<String> = sqlx::query_scalar(
+            "SELECT payload->'data'->>'type' FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' IN ('reaction.added', 'reaction.removed') \
+              ORDER BY id",
+        )
+        .bind(tenant.workspace_id)
+        .fetch_all(&su)
+        .await
+        .expect("reaction frames");
+        let left: Vec<String> = sqlx::query_scalar(
+            "SELECT emoji FROM reaction WHERE message_id = $1 AND member_id = $2 ORDER BY emoji",
+        )
+        .bind(trigger)
+        .bind(tenant.agent_id)
+        .fetch_all(&su)
+        .await
+        .expect("reactions left");
+        if one_to_one {
+            assert_eq!(did, ["reaction.added", "reaction.removed"], "{at}");
+            assert!(left.is_empty(), "{at}: {left:?}");
+        } else {
+            assert_eq!(
+                did,
+                ["reaction.added", "reaction.removed", "reaction.added"],
+                "{at}"
+            );
+            assert_eq!(left, ["\u{2705}"], "{at}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -927,7 +1002,7 @@ async fn b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_w
     let worker = build_worker(
         Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
             500,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))),
         retrying,
     )
@@ -966,7 +1041,7 @@ async fn b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_w
     let worker = build_worker(
         Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
             500,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))),
         terminal,
     )
@@ -1019,7 +1094,7 @@ async fn b51_2_a_provider_failure_is_visible_to_the_user_and_retried_only_when_w
     let worker = build_worker(
         Arc::new(MockChatProvider::failing(ProviderError::HttpStatus(
             401,
-            "invalid api key".to_string(),
+            "invalid api key".into(),
         ))),
         generous,
     )
@@ -1573,7 +1648,7 @@ async fn a_streaming_turn_grows_one_message_and_the_commit_finishes_it() {
         .fetch_one(&su)
         .await
         .expect("count ledger");
-    assert_eq!(ledger, 1, "exactly one immutable ledger row per run");
+    assert_eq!(ledger, 1, "one attempt, one immutable ledger row");
 
     // The arithmetic, printed so the PR can quote it rather than assert a
     // number that will move the next time a provider is faster.
@@ -1725,7 +1800,10 @@ async fn a_cancel_during_a_streaming_turn_leaves_exactly_one_frozen_message() {
         .fetch_one(&su)
         .await
         .expect("count ledger");
-    assert_eq!(ledger, 0, "a suppressed commit bills nothing");
+    assert_eq!(
+        ledger, 1,
+        "the answer nobody got was asked for all the same (ADR-0245 CQ2-9)"
+    );
 }
 
 /// **The third ending.** The provider dies with half an answer already in the
@@ -1753,7 +1831,7 @@ async fn a_provider_death_mid_answer_freezes_what_the_reader_already_read() {
     let provider = Arc::new(
         MockChatProvider::failing(ProviderError::HttpStatus(
             400,
-            "model refused the request".to_string(),
+            "model refused the request".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
     );
@@ -1874,7 +1952,7 @@ async fn a_retried_streamed_turn_announces_its_answer_once_at_the_close_that_end
         // A 5xx: an outage worth another attempt, after the reader has seen the beginning.
         first: MockChatProvider::failing(ProviderError::HttpStatus(
             503,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
         then: MockChatProvider::echo().streaming(2, Duration::from_millis(900)),
@@ -1975,7 +2053,7 @@ async fn a_streamed_turn_whose_last_attempt_dies_announces_the_half_answer_it_le
     let provider = Arc::new(
         MockChatProvider::failing(ProviderError::HttpStatus(
             503,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
     );
@@ -2030,7 +2108,7 @@ fn dies_once_after_half_an_answer(then: MockChatProvider) -> Arc<DiesOnceThenAns
         calls: AtomicUsize::new(0),
         first: MockChatProvider::failing(ProviderError::HttpStatus(
             503,
-            "upstream model is unavailable".to_string(),
+            "upstream model is unavailable".into(),
         ))
         .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
         then,
@@ -2060,7 +2138,7 @@ async fn a_retried_turn_that_is_still_down_on_its_last_attempt_announces_the_fro
         enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 계속 안 되는 날").await;
 
     let provider = dies_once_after_half_an_answer(MockChatProvider::failing(
-        ProviderError::HttpStatus(503, "upstream model is unavailable".to_string()),
+        ProviderError::HttpStatus(503, "upstream model is unavailable".into()),
     ));
     let mut config = base_config();
     config.max_attempts = 3;
@@ -2146,7 +2224,7 @@ async fn a_retried_turn_that_is_refused_for_good_announces_the_frozen_half_answe
         enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 두 번째에 거절").await;
 
     let provider = dies_once_after_half_an_answer(MockChatProvider::failing(
-        ProviderError::HttpStatus(400, "model refused the request".to_string()),
+        ProviderError::HttpStatus(400, "model refused the request".into()),
     ));
     let mut config = base_config();
     config.max_attempts = 5;
@@ -2178,6 +2256,71 @@ async fn a_retried_turn_that_is_refused_for_good_announces_the_frozen_half_answe
     );
     assert_eq!(run_status(&su, run_id).await, "failed");
     assert_eq!(job_row(&su, job_id).await.0, "failed");
+}
+
+/// **ADR-0245 CQ2-8 meets a half answer.** The provider refuses for good after the reader has seen
+/// the beginning, and then the database refuses the end of it, four times over. The half answer
+/// waits as it does between two attempts, paused and announced to nobody; the next claim ends it —
+/// marked, and announced once — and does not ask the provider, who would answer by now.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn a_half_answer_whose_end_the_database_refuses_is_ended_by_the_next_claim() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let (run_id, _trigger_message_id, job_id) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 끝을 못 적음").await;
+
+    let provider = Arc::new(DiesOnceThenAnswers {
+        calls: AtomicUsize::new(0),
+        first: MockChatProvider::failing(ProviderError::HttpStatus(
+            400,
+            "model refused the request".into(),
+        ))
+        .streaming_text("생각해 보면 그건", 2, Duration::from_millis(900)),
+        then: MockChatProvider::echo(),
+    });
+    let mut config = base_config();
+    config.max_attempts = 5;
+    let worker = build_worker(provider.clone(), config).await;
+    let refusal = Refusal::of(&su, Write::status_of(run_id, "failed"), 4).await;
+
+    let stats = worker.drain_once().await.expect("drain");
+    assert_eq!(
+        stats.requeued, 1,
+        "its end is still to be written: {stats:?}"
+    );
+    let (message_id, _, body, _) = agent_messages(&su, &tenant, tenant.agent_id)
+        .await
+        .into_iter()
+        .next()
+        .expect("the half answer is in the channel");
+    assert_eq!(body, "생각해 보면 그건");
+    let paused = stream_props(&su, message_id).await;
+    assert_eq!(paused["streaming"], json!(false), "{paused}");
+    assert_eq!(paused["provisional"], json!(true), "{paused}");
+    assert_eq!(stream_closed_candidates(&su, message_id).await, 0);
+
+    let_the_backoff_end(&su, job_id).await;
+    let stats = worker.drain_once().await.expect("drain");
+    assert_eq!(stats.failed, 1, "{stats:?}");
+    let messages = agent_messages(&su, &tenant, tenant.agent_id).await;
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].2, "생각해 보면 그건");
+    let ended = stream_props(&su, message_id).await;
+    assert_eq!(ended["outcome"], json!("failed"), "{ended}");
+    assert!(ended.get("provisional").is_none(), "{ended}");
+    assert_eq!(
+        stream_closed_candidates(&su, message_id).await,
+        1,
+        "announced once, by the end"
+    );
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(run_status(&su, run_id).await, "failed");
+    assert_eq!(job_row(&su, job_id).await.0, "failed");
+    refusal.lift().await;
 }
 
 /// **Review of #3987, M1.** The half answer was frozen for the backoff, and the retry
@@ -3441,7 +3584,7 @@ impl ChatProvider for FailOnceOnResumeProvider {
         if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
             return Err(ProviderError::HttpStatus(
                 503,
-                "synthetic retryable outage after approved tool ran".to_string(),
+                "synthetic retryable outage after approved tool ran".into(),
             ));
         }
         res
@@ -3461,7 +3604,7 @@ impl ChatProvider for FailOnceOnResumeProvider {
         if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
             return Err(ProviderError::HttpStatus(
                 503,
-                "synthetic retryable outage after approved tool ran".to_string(),
+                "synthetic retryable outage after approved tool ran".into(),
             ));
         }
         res
@@ -3469,13 +3612,14 @@ impl ChatProvider for FailOnceOnResumeProvider {
 }
 
 /// #7366 — approved execution runs with the full 5,000-char arguments from the
-/// approval record (NOT the truncated `tool_call` message), even on job retry;
-/// approval card/record stay untouched; and the model continuation receives the
-/// full uncapped tool result even when the `tool_result` channel message is capped.
+/// approval record (NOT the truncated `tool_call` message); approval card/record
+/// stay untouched; and the model continuation receives the full uncapped tool
+/// result even when the `tool_result` channel message is capped. A retry of the job
+/// does not run the tool a second time (ADR-0245 CQ6-1): its model reads the
+/// channel message.
 #[tokio::test]
 #[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
-async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_and_passes_full_result_to_model(
-) {
+async fn t7366_approved_tool_runs_with_full_5000_char_arguments_and_passes_full_result_to_model() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     settle_residual_worker_jobs(&su).await;
@@ -3643,14 +3787,12 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         "work.session.end must receive the full 5,000-char argument (tail UUID intact)"
     );
 
-    // Resume attempt 2 (retry): still executes with full 5,000-char argument (idempotent
-    // "already ended" rather than missing-UUID validation error) and completes the turn.
+    // Resume attempt 2 (retry): the tool has run, so the turn goes on from what it said and completes.
     let_the_backoff_end(&su, resume_job_id).await;
     let stats2 = worker.drain_once().await.expect("resume attempt 2");
     assert_eq!(stats2.answered, 1, "retried resume must answer");
 
     let expected_first_output = "Ended work session `t7366-session` (codex).";
-    let expected_retry_output = "Work session `t7366-session` was already ended.";
     let expected_stored_result = momo_agent::truncate_tool_result_output(expected_first_output, 20);
 
     // Stored `tool_result` row (1 idempotent row) & its outbox copy are capped at 20 chars.
@@ -3675,7 +3817,7 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
     );
     assert_eq!(res_outbox["props"], *res_props);
 
-    // Model calls on both attempt 1 and retry attempt 2 received the FULL uncapped tool output.
+    // The model call of attempt 1 received the FULL uncapped tool output, the retry's what stands in the channel.
     let observed = provider.inner.calls();
     assert_eq!(
         observed.len(),
@@ -3699,8 +3841,8 @@ async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_an
         .content;
     assert_eq!(
         attempt2_last,
-        &format!("Tool result (work.session.end): {expected_retry_output}"),
-        "retried resume must still execute with full 5,000-char args and pass uncapped result to model"
+        &format!("Tool result (work.session.end): {expected_stored_result}"),
+        "a retried resume does not run the tool again"
     );
 }
 
@@ -4663,7 +4805,7 @@ async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_norm
             if n == 0 {
                 return Err(ProviderError::HttpStatus(
                     503,
-                    "temporary upstream unavailable".to_string(),
+                    "temporary upstream unavailable".into(),
                 ));
             }
             let already_has_tool_result = request
@@ -5280,7 +5422,7 @@ async fn t7388_private_tool_loop_search_read_answer_sums_usage_and_buffers_final
         // Attempt 1 call 2: transient 503 -> requeue
         Err(ProviderError::HttpStatus(
             503,
-            "temporary unavailable".to_string(),
+            "temporary unavailable".into(),
         )),
         // Attempt 2 call 1: starts from scratch -> search tool again
         Ok(ChatCompletion {
@@ -5346,23 +5488,17 @@ async fn t7388_private_tool_loop_search_read_answer_sums_usage_and_buffers_final
     assert!(attempt2_second_text.contains(retry_res_2));
     assert!(!attempt2_second_text.contains(retry_res_1));
 
-    let retry_ledger = sqlx::query(
+    // ADR-0245 CQ2-9: each attempt has a row of its own — the first one's search was asked for too.
+    let retry_ledger: Vec<(i32, i32)> = sqlx::query_as(
         "SELECT prompt_tokens, completion_tokens FROM usage_ledger \
-          WHERE workspace_id = $1 AND run_id = $2",
+          WHERE workspace_id = $1 AND run_id = $2 ORDER BY prompt_tokens",
     )
     .bind(tenant.workspace_id)
     .bind(retry_run_id)
-    .fetch_one(&su)
+    .fetch_all(&su)
     .await
     .expect("retry usage ledger");
-    assert_eq!(
-        retry_ledger.try_get::<i32, _>("prompt_tokens").unwrap(),
-        150
-    );
-    assert_eq!(
-        retry_ledger.try_get::<i32, _>("completion_tokens").unwrap(),
-        30
-    );
+    assert_eq!(retry_ledger, [(50, 10), (150, 30)]);
 
     assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_1).await;
     assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_2).await;

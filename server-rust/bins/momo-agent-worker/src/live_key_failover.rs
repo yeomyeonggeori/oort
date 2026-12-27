@@ -157,7 +157,10 @@ pub(crate) enum LiveCallExecution {
         used_transport: ResolvedTransport,
     },
     /// Model returned HTTP 200 with empty text and no tool calls (settled, never failed over).
-    EmptyCompletion { endpoint: ProviderEndpoint },
+    EmptyCompletion {
+        endpoint: ProviderEndpoint,
+        usage: Option<ChatUsage>,
+    },
     /// Private tool loop wall-clock deadline expired mid-call (not released, never failed over).
     LoopTimedOut,
     /// Provider call failed and failover was not permitted or exhausted.
@@ -2805,14 +2808,15 @@ impl AgentWorker {
                     success_props(payload, run_id),
                     read_floor_snapshot,
                     self.config.channel_access_layer_enabled,
-                );
-                pump = Some(tokio::spawn(partial::run_partial_pump(
+                )
+                .held_by(job);
+                pump = Some(partial::Pump::start(
                     self.pool.clone(),
                     started_address,
                     deltas,
                     partial::PARTIAL_WINDOW,
                     answer,
-                )));
+                ));
                 let tracking_sink = TrackingDeltaSink {
                     inner: &delta_sink,
                     saw_delta: saw_delta.clone(),
@@ -2827,7 +2831,7 @@ impl AgentWorker {
 
             drop(sink);
             let pumped = match pump {
-                Some(pump) => pump.await.unwrap_or_default(),
+                Some(pump) => pump.finish().await,
                 None => Default::default(),
             };
             let had_partial_output = saw_delta.load(Ordering::SeqCst)
@@ -2857,6 +2861,7 @@ impl AgentWorker {
                     .await;
                     return LiveCallExecution::EmptyCompletion {
                         endpoint: current_transport.endpoint,
+                        usage: completion.usage,
                     };
                 }
                 Ok(completion) => {
@@ -3304,6 +3309,7 @@ mod tests {
             lease_id: Uuid::new_v4(),
             lease_expires_at: now,
             created_at: now,
+            taken_over: false,
         };
         let payload: AgentJobPayload = serde_json::from_value(serde_json::json!({
             "channel_id": ch,

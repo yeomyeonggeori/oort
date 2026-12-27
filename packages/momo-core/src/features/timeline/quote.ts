@@ -1,6 +1,7 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { uuidEq, type Message, type QuotedMessage } from "../../lib/api";
+import { copyWithoutInvites } from "../../lib/inviteMask";
 import { memberFor, type Directory } from "../workspace/directory";
 import { hasRenderableBody } from "./bodySlot";
 import { COMPLETION_REPORT_KIND } from "./completionReportCard";
@@ -315,9 +316,10 @@ export function quoteBlockFrom(
       ? quotedPropsKindKey(propsKind)
       : null);
   const label = labelKey === null ? null : formatMessage(labelKey);
+  // 인용은 사본이다: 초대 코드는 싣지 않는다(ADR-0243 D12). 서버가 푼 인용은 이미 가려져 있고, 화면의 행에서 푼 것은 여기서 가린다.
   const excerpt =
     label === null
-      ? quoteExcerpt(body ?? "")
+      ? quoteExcerpt(copyWithoutInvites(body ?? "", formatMessage))
       : { lines: [label], truncated: false };
   return {
     kind: "ready",

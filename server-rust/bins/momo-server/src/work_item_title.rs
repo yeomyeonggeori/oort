@@ -378,6 +378,9 @@ mod tests {
         }
         let card = "https://oort.example/join?code=Ab3xQ7zK9mN2pL5vR8tY1w\n초대 코드: Ab3xQ7zK9mN2pL5vR8tY1w";
         assert_eq!(title(card).as_deref(), Some("초대 코드:"));
+        // Every shape the app takes for a person's invite (ADR-0243 D12).
+        let shown = momo_test_support::shapes_shown_by(|text| title(text).expect("words"));
+        assert_eq!(shown, Vec::<String>::new());
         // Somebody writing about the placeholder is not writing an invite.
         assert_eq!(
             title("[초대 링크] 문구 바꿔 줘").as_deref(),

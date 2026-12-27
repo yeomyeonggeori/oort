@@ -1540,7 +1540,8 @@ pub async fn resolve_live_activity_status_in_tx(
                           WHEN jsonb_typeof(a.payload#>'{action,args}') = 'object' \
                             THEN jsonb_strip_nulls(jsonb_build_object( \
                               'avatar', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'avatar') THEN true END, \
-                              'displayName', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'displayName') THEN true END \
+                              'displayName', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'displayName') THEN true END, \
+                              'role', CASE WHEN a.payload#>>'{action,args,role}' = 'admin' THEN 'admin' END \
                             )) \
                           ELSE '{}'::jsonb END \
                       ), \

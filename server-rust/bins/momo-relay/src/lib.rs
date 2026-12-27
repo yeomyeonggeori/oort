@@ -32,13 +32,16 @@
 //!   a room frame whose target is below a live member's floor goes to the
 //!   personal channels of the members who can see the target instead of the
 //!   room. Nothing else about the row changes.
+//! * **a message that was taken down leaves the broker's history too** (ADR-0241 D7, #8175, [`takedown`]):
+//!   its rails are emptied before the frame that announces it goes out, and that row waits until they are.
 
 pub mod audience;
 pub mod centrifugo;
 pub mod config;
 pub mod release;
+pub mod takedown;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,8 +49,9 @@ use std::time::Duration;
 use momo_db::sqlx::postgres::PgListener;
 use momo_db::PgPool;
 use momo_outbox::{
-    backoff_seconds, claim_broadcast_batch, claim_release_batch, mark_done, mark_failed, requeue,
-    schedule_release_recheck, ClaimedRelease, ClaimedRow, RealtimeRelease, NOTIFY_CHANNEL,
+    backoff_seconds, claim_broadcast_batch, claim_release_batch, mark_done, mark_failed,
+    overtaken_by_a_takedown, requeue, schedule_release_recheck, ClaimedRelease, ClaimedRow,
+    RealtimeRelease, SentFrame, NOTIFY_CHANNEL,
 };
 use momo_wire::payload::BroadcastPayload;
 use tokio::sync::mpsc;
@@ -76,18 +80,22 @@ pub struct DrainStats {
     /// Of `published`: room frames that went to personal channels instead of the room
     /// (ADR-0177 증보 D17). A frame with no audience left counts here too.
     pub diverted: usize,
+    /// Frames that were not sent because what they repeat is gone ([`takedown`]).
+    pub withheld: usize,
     /// Release rows settled (#5393): the leaver's subscriptions are closed, or they are back.
     pub released: usize,
     /// Release rows that did not get through and stay queued; their rooms stay held.
     pub release_retries: usize,
 }
 
-/// Longest wait between two tries of a release. Shorter than a frame's (60 s): a whole room waits.
-const RELEASE_BACKOFF_CAP_SECONDS: i64 = 10;
+/// Longest wait between two tries of a release or a takedown. Shorter than a frame's (60 s): a whole
+/// room waits, or something that is gone is still kept.
+const SHORT_BACKOFF_CAP_SECONDS: i64 = 10;
 
-/// How long the broker may take over one release, its fallback included. Shorter than a frame's HTTP
-/// timeout (10 s): releases run on the frames' own loop, so every room waits while one hangs.
-const RELEASE_CALL_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long the broker may take over one release, its fallback included, or over emptying one rail.
+/// Shorter than a frame's HTTP timeout (10 s): both run on the frames' own loop, so every room waits
+/// while one hangs.
+const SHORT_CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub struct Relay {
     pool: PgPool,
@@ -160,17 +168,23 @@ impl Relay {
                 return Ok(stats);
             }
         };
+        // #8175: which frames only repeat what is gone. Unanswered, just the frames it is asked of wait.
+        let gone = takedown::frames_of_what_is_gone(&self.pool, &decoded).await;
+        let judged = Judged { floored, gone };
+        let takedowns: Vec<i64> = decoded
+            .iter()
+            .filter(|(row, _)| row.takedown)
+            .map(|(row, _)| row.id)
+            .collect();
+        let mut sent = Vec::new();
         for (row, payload) in decoded {
-            match self.process(row, payload, &floored).await {
-                Settlement::Released => {}
-                Settlement::Published => stats.published += 1,
-                Settlement::Diverted => {
-                    stats.published += 1;
-                    stats.diverted += 1;
-                }
-                Settlement::Requeued => stats.requeued += 1,
-                Settlement::Failed => stats.failed += 1,
+            match self.process(row, payload, &judged).await {
+                Step::Settled(settlement) => stats.count(settlement),
+                Step::Sent(frame) => sent.push(frame),
             }
+        }
+        for settlement in self.settle_sent(sent, &takedowns).await {
+            stats.count(settlement);
         }
         // After the frames: a release waits for the frames committed before the leave. One at a time,
         // and the first that does not get through ends the turn, so the frames of every other room
@@ -229,7 +243,7 @@ impl Relay {
             PublishOutcome::Ok if row.recheck => mark_done(&self.pool, row.id, None).await,
             PublishOutcome::Ok => schedule_release_recheck(&self.pool, row.id).await,
             PublishOutcome::Transient(reason) | PublishOutcome::Permanent(reason) => {
-                let backoff = backoff_seconds(row.attempts).min(RELEASE_BACKOFF_CAP_SECONDS);
+                let backoff = backoff_seconds(row.attempts).min(SHORT_BACKOFF_CAP_SECONDS);
                 tracing::error!(
                     outbox_id = row.id,
                     attempts = row.attempts,
@@ -284,6 +298,7 @@ impl Relay {
                     total.requeued += stats.requeued;
                     total.failed += stats.failed;
                     total.diverted += stats.diverted;
+                    total.withheld += stats.withheld;
                     total.released += stats.released;
                     total.release_retries += stats.release_retries;
                     // A settled release may have freed frames this iteration could not claim.
@@ -300,13 +315,13 @@ impl Relay {
         }
     }
 
-    /// Publish one claimed row and settle its status.
+    /// Publish one claimed row and settle its status, unless it has to wait for [`Self::settle_sent`].
     async fn process(
         &self,
         row: ClaimedRow,
         payload: Result<BroadcastPayload, serde_json::Error>,
-        floored: &HashSet<(Uuid, Uuid)>,
-    ) -> Settlement {
+        judged: &Judged,
+    ) -> Step {
         let payload = match payload {
             Ok(payload) => payload,
             Err(error) => {
@@ -315,7 +330,7 @@ impl Relay {
                 tracing::error!(outbox_id = row.id, error = %error, "outbox payload decode failed");
                 self.settle_failed(row.id, &format!("payload decode: {error}"))
                     .await;
-                return Settlement::Failed;
+                return Step::Settled(Settlement::Failed);
             }
         };
 
@@ -330,12 +345,37 @@ impl Relay {
                 );
                 self.settle_failed(row.id, "room channel names another workspace")
                     .await;
-                return Settlement::Failed;
+                return Step::Settled(Settlement::Failed);
             }
+        }
+        if row.takedown {
+            let Some(channel_id) = room_channel_id(&payload.channel) else {
+                tracing::error!(outbox_id = row.id, "a takedown names no room");
+                self.settle_failed(row.id, "a takedown names no room").await;
+                return Step::Settled(Settlement::Failed);
+            };
+            // Whoever is told, and even if nobody is: before the audience is asked.
+            if let Err(reason) = self.empty_rails_of(&row, channel_id, &payload).await {
+                return Step::Settled(self.keep_waiting(&row, &reason).await);
+            }
+        }
+        match &judged.gone {
+            // An earlier try of the same row may have got through, so it is settled like a sent one.
+            Ok(gone) if gone.contains(&row.id) => {
+                return Step::sent(row, payload, Settlement::Withheld);
+            }
+            Err(error) if takedown::repeats(&payload).is_some() => {
+                tracing::error!(outbox_id = row.id, error = %error, "takedown check failed");
+                return Step::Settled(
+                    self.settle_transient(&row, &format!("takedown check: {error}"))
+                        .await,
+                );
+            }
+            _ => {}
         }
         let room = room_channel_id(&payload.channel)
             .map(|channel_id| (row.workspace_id, channel_id))
-            .filter(|room| floored.contains(room));
+            .filter(|room| judged.floored.contains(room));
         if let Some((workspace_id, channel_id)) = room {
             let route = audience::route_in_floored_room(
                 &self.pool,
@@ -346,19 +386,100 @@ impl Relay {
             .await;
             match route {
                 Ok(Route::Room) => {}
-                Ok(Route::Members(members)) => return self.divert(row, &payload, &members).await,
+                Ok(Route::Members(members)) => {
+                    return Step::Settled(self.divert(row, &payload, &members).await)
+                }
                 Err(error) => {
                     tracing::error!(outbox_id = row.id, error = %error, "room audience read failed");
-                    return self
-                        .settle_transient(&row, &format!("room audience: {error}"))
-                        .await;
+                    return Step::Settled(
+                        self.settle_transient(&row, &format!("room audience: {error}"))
+                            .await,
+                    );
                 }
             }
         }
 
         let outcome = self.publisher.publish(&payload).await;
-        self.settle(&row, outcome, Settlement::Published, &payload.channel)
+        if outcome == PublishOutcome::Ok && !row.takedown {
+            return Step::sent(row, payload, Settlement::Published);
+        }
+        Step::Settled(
+            self.settle(&row, outcome, Settlement::Published, &payload.channel)
+                .await,
+        )
+    }
+
+    /// Empty every rail the words of the message that `row` takes down may have gone to. `Err`: at least
+    /// one of them was not emptied.
+    async fn empty_rails_of(
+        &self,
+        row: &ClaimedRow,
+        channel_id: Uuid,
+        payload: &BroadcastPayload,
+    ) -> Result<(), String> {
+        let message = audience::uuid_at(&payload.data, "/payload/message_id");
+        let rails = takedown::rails_of(&self.pool, row.workspace_id, channel_id, message)
             .await
+            .map_err(|error| format!("rails read: {error}"))?;
+        for rail in &rails {
+            self.empty(rail).await?;
+        }
+        Ok(())
+    }
+
+    async fn empty(&self, rail: &str) -> Result<(), String> {
+        match in_time(self.publisher.history_remove(rail)).await {
+            PublishOutcome::Ok => Ok(()),
+            PublishOutcome::Transient(reason) | PublishOutcome::Permanent(reason) => Err(reason),
+        }
+    }
+
+    /// Settle the frames the broker took. One that a takedown of its room has overtaken is taken out of its
+    /// rail again first; `takedowns` are the ones of this very batch, which came after every frame that was
+    /// written before them.
+    async fn settle_sent(&self, sent: Vec<SentRow>, takedowns: &[i64]) -> Vec<Settlement> {
+        let frames: Vec<SentFrame> = sent
+            .iter()
+            .filter_map(|frame| {
+                Some(SentFrame {
+                    id: frame.row.id,
+                    workspace_id: frame.row.workspace_id,
+                    channel_id: frame.room?,
+                })
+            })
+            .collect();
+        let overtaken = overtaken_by_a_takedown(&self.pool, &frames, takedowns).await;
+        let mut emptied: HashMap<String, Result<(), String>> = HashMap::new();
+        let mut settlements = Vec::with_capacity(sent.len());
+        for SentRow {
+            row,
+            channel,
+            room,
+            settlement,
+        } in sent
+        {
+            let left_clean = match &overtaken {
+                _ if room.is_none() => Ok(()),
+                Ok(overtaken) if !overtaken.contains(&row.id) => Ok(()),
+                Ok(_) => match emptied.get(&channel) {
+                    Some(outcome) => outcome.clone(),
+                    None => {
+                        let outcome = self.empty(&channel).await;
+                        emptied.insert(channel.clone(), outcome.clone());
+                        outcome
+                    }
+                },
+                Err(error) => Err(format!("takedown check: {error}")),
+            };
+            settlements.push(match left_clean {
+                Ok(()) => {
+                    self.settle(&row, PublishOutcome::Ok, settlement, &channel)
+                        .await
+                }
+                Err(reason) => self.keep_waiting(&row, &reason).await,
+            });
+        }
+        settlements
     }
 
     /// Publish a room frame to its audience's personal channels instead of the room (ADR-0177
@@ -401,7 +522,8 @@ impl Relay {
     ) -> Settlement {
         match outcome {
             PublishOutcome::Ok => {
-                if let Err(error) = mark_done(&self.pool, row.id, None).await {
+                let note = matches!(ok, Settlement::Withheld).then_some("what it repeats is gone");
+                if let Err(error) = mark_done(&self.pool, row.id, note).await {
                     // At-least-once: a lost status write means a re-publish,
                     // which the idempotency_key makes harmless.
                     tracing::error!(outbox_id = row.id, error = %error, "mark_done failed");
@@ -410,6 +532,7 @@ impl Relay {
                     outbox_id = row.id,
                     channel = %channel,
                     diverted = matches!(ok, Settlement::Diverted),
+                    withheld = matches!(ok, Settlement::Withheld),
                     "published"
                 );
                 ok
@@ -423,11 +546,28 @@ impl Relay {
         }
     }
 
-    /// A retryable failure: back to `pending` with backoff, or `failed` at the attempt limit.
+    /// Something that is gone may still be kept by the broker: back to `pending`, however often it was tried.
+    async fn keep_waiting(&self, row: &ClaimedRow, reason: &str) -> Settlement {
+        let backoff = backoff_seconds(row.attempts).min(SHORT_BACKOFF_CAP_SECONDS);
+        tracing::error!(
+            outbox_id = row.id,
+            attempts = row.attempts,
+            backoff_seconds = backoff,
+            reason,
+            "a rail was not emptied after a takedown; retrying"
+        );
+        if let Err(error) = requeue(&self.pool, row.id, backoff, reason).await {
+            tracing::error!(outbox_id = row.id, error = %error, "requeue failed");
+        }
+        Settlement::Requeued
+    }
+
+    /// A retryable failure: back to `pending` with backoff, or `failed` at the attempt limit. A takedown has
+    /// no limit: it may have spent its attempts on emptying.
     async fn settle_transient(&self, row: &ClaimedRow, reason: &str) -> Settlement {
         // `attempts` was incremented by the claim, so the retry count is
         // deterministic and the give-up point is exact.
-        if row.attempts >= self.config.max_attempts {
+        if row.attempts >= self.config.max_attempts && !row.takedown {
             tracing::error!(
                 outbox_id = row.id,
                 attempts = row.attempts,
@@ -536,20 +676,73 @@ async fn heartbeat_loop(pool: PgPool, progress: Arc<momo_db::DrainProgress>) {
     }
 }
 
+/// What a batch is judged by before anything is sent.
+struct Judged {
+    /// Rooms with a live member that has a read floor.
+    floored: HashSet<(Uuid, Uuid)>,
+    /// Outbox ids of frames that only repeat what is gone.
+    gone: Result<HashSet<i64>, momo_db::sqlx::Error>,
+}
+
+/// A row the broker has taken, or that needs no sending: to be settled once it is known that no takedown
+/// has overtaken it.
+struct SentRow {
+    row: ClaimedRow,
+    channel: String,
+    /// The room whose words it may have carried into `channel`'s history.
+    room: Option<Uuid>,
+    settlement: Settlement,
+}
+
+enum Step {
+    Settled(Settlement),
+    Sent(SentRow),
+}
+
+impl Step {
+    fn sent(row: ClaimedRow, payload: BroadcastPayload, settlement: Settlement) -> Step {
+        Step::Sent(SentRow {
+            row,
+            room: takedown::rail_room(&payload),
+            channel: payload.channel,
+            settlement,
+        })
+    }
+}
+
+impl DrainStats {
+    fn count(&mut self, settlement: Settlement) {
+        match settlement {
+            Settlement::Released => {}
+            Settlement::Published => self.published += 1,
+            Settlement::Diverted => {
+                self.published += 1;
+                self.diverted += 1;
+            }
+            Settlement::Withheld => self.withheld += 1,
+            Settlement::Requeued => self.requeued += 1,
+            Settlement::Failed => self.failed += 1,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 enum Settlement {
     Published,
     /// Published to personal channels instead of the room (or to nobody), ADR-0177 증보 D17.
     Diverted,
+    /// Not sent: what it repeats is gone.
+    Withheld,
     /// A release row is done with (#5393).
     Released,
     Requeued,
     Failed,
 }
 
-/// A release call's outcome, or a retry when the broker has not answered in time.
+/// The outcome of a call that must not hold up the frames, or a retry when the broker has not answered
+/// in time.
 async fn in_time(call: impl Future<Output = PublishOutcome>) -> PublishOutcome {
-    tokio::time::timeout(RELEASE_CALL_TIMEOUT, call)
+    tokio::time::timeout(SHORT_CALL_TIMEOUT, call)
         .await
         .unwrap_or_else(|_| PublishOutcome::Transient("the broker did not answer in time".into()))
 }

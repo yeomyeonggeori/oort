@@ -5,6 +5,7 @@
 # #6793 ⑦ — the three OAuth discovery paths, exactly, on every edge Caddyfile.
 # #6857 ⑧ — /metrics* is an explicit 403 on every edge Caddyfile.
 # #4253 ⑨ — what an edge logs by itself names no address past its first path segment and no header.
+# #4253 ⑩ — /join is the api's page, and the web app when the api has no page to give, on every edge.
 # bats is not in the toolchain; this file is the suite.
 set -euo pipefail
 
@@ -89,7 +90,8 @@ def walk(obj):
             walk(item)
 
 walk(data)
-if hosts != [host]:
+# The site renders once for its routes and once for its error routes (#4253), so the one host may repeat.
+if not hosts or set(hosts) != {host}:
     raise SystemExit("site host mismatch expected=%s actual=%s" % (host, hosts))
 if not csp_values:
     raise SystemExit("no Content-Security-Policy in adapt JSON")
@@ -980,7 +982,8 @@ pass "/metrics sabotage (scratch copy without the block) → RED; committed edge
 # No edge keeps an access log. Caddy still writes a line of its own when an upstream is down or cuts
 # an answer short, and that line carries the request. An address can hold what only its sender should
 # hold (an invite in the query, a capability in the path), so every edge logs the first path segment
-# and nothing after it, and no header.
+# and nothing after it, and no header. A request line may have the whole address in it (GET http://…, as a
+# proxy is asked): the same is true of that.
 # Static: the rendered logger of every tracked edge is this one filter, and no server has an access log.
 # Live: each edge runs with its upstreams down and is asked for marked addresses; its log must hold
 # the 502 (or the check proves nothing) and no mark. A scratch copy without the filter goes RED in both.
@@ -994,7 +997,7 @@ WANT = {
     "format": "filter",
     "wrap": {"format": "json"},
     "fields": {
-        "request>uri": {"filter": "regexp", "regexp": "^(/[^/?]*).*$", "value": "$1/-"},
+        "request>uri": {"filter": "regexp", "regexp": "^(?:[A-Za-z][A-Za-z0-9+.-]*://[^/?]*)?(/[^/?]*)?.*$", "value": "$1/-"},
         "request>headers": {"filter": "delete"},
     },
 }
@@ -1025,6 +1028,7 @@ trap 'cleanup_log_edge; rm_tmp_root' EXIT INT TERM
 edge_log_marks() {
   # usage: edge_log_marks <Caddyfile> <label> <base url inside the container> <out>
   # → "<502 lines> <marked lines>". Upstream names do not resolve here, so every api request is a 502.
+  # The last one goes to the edge as to a proxy: its request line has the whole address.
   local src="$1" label="$2" base="$3" out="$4" path up=0
   cleanup_log_edge
   docker create --name "$LOG_EDGE" --label "com.momo.gate-run=${LOCAL_GATE_RUN_ID:-manual-$$}" \
@@ -1043,6 +1047,7 @@ edge_log_marks() {
   for path in /hooks/MARK-path "/v1/self-media/x/MARK-path?code=MARK-query" /__momo_stub/drive/uploads/MARK-path; do
     docker exec "$LOG_EDGE" wget -q -O /dev/null --no-check-certificate --header "X-Probe: MARK-header" "${base}${path}" >/dev/null 2>&1 || true
   done
+  docker exec -e "http_proxy=${base}" "$LOG_EDGE" wget -q -O /dev/null --no-check-certificate "http://127.0.0.1/hooks/MARK-path?code=MARK-query" >/dev/null 2>&1 || true
   docker logs "$LOG_EDGE" >"$out" 2>&1
   cleanup_log_edge
   printf '%s %s' "$(grep -c '"status":502' "$out" || true)" "$(grep -c 'MARK-' "$out" || true)"
@@ -1053,8 +1058,8 @@ while IFS="$(printf '\t')" read -r edge_file _json; do
     *) log_base="http://127.0.0.1" ;;
   esac
   got="$(edge_log_marks "$ROOT/$edge_file" "$edge_file" "$log_base" "$EDGE_DIR/live.log" </dev/null)"
-  [ "$got" = "3 0" ] || { cat "$EDGE_DIR/live.log" >&2; fail "${edge_file} with its upstreams down: '${got}' (want 3 refused requests in the log and 0 marks)"; }
-  printf '[test-public-edge] %s, upstreams down: 3 × 502 in the log, 0 marks\n' "$edge_file"
+  [ "$got" = "4 0" ] || { cat "$EDGE_DIR/live.log" >&2; fail "${edge_file} with its upstreams down: '${got}' (want 4 refused requests in the log and 0 marks)"; }
+  printf '[test-public-edge] %s, upstreams down: 4 × 502 in the log, 0 marks\n' "$edge_file"
   # The same file without the filter: RED in the rendered config, and the marks are in its log.
   log_variant="$EDGE_DIR/log-open.Caddyfile"
   python3 - "$ROOT/$edge_file" "$log_variant" <<'PY'
@@ -1074,9 +1079,225 @@ PY
   if log_out="$(python3 "$EDGE_DIR/edge_log.py" "$EDGE_DIR/log-open.tsv" 2>&1)"; then fail "edge log sabotage on ${edge_file} still PASSED — the check is not load-bearing"; fi
   printf '%s\n' "$log_out" | grep -F RED | grep -Fq "$edge_file" || fail "edge log sabotage went RED without naming ${edge_file}"
   got="$(edge_log_marks "$log_variant" "${edge_file} without the filter" "$log_base" "$EDGE_DIR/live-open.log" </dev/null)"
-  [ "$got" = "3 3" ] || fail "${edge_file} without the filter: '${got}' (want 3 marked lines — otherwise the live check proves nothing)"
+  [ "$got" = "4 4" ] || fail "${edge_file} without the filter: '${got}' (want 4 marked lines — otherwise the live check proves nothing)"
 done <"$EDGE_MANIFEST"
 trap rm_tmp_root EXIT INT TERM
 pass "live: with the upstreams down every edge's log holds the refusals and no mark; a scratch copy without the filter holds them (RED)"
+
+# ---------------------------------------------------------------------------
+# ⑩ the page an invite link opens (ADR-0243 D4 · D5, #4253).
+#
+# Every edge hands /join and /join/* to the api. When the api has no page to give — a 404 (switched off,
+# or an older server), a 5xx, nobody listening, a connection closed before the answer began — the edge
+# answers 200 with the web app under the web app's own CSP: the app reads the same address, so the invite
+# still works. A picture (/join/art/*) is the api's answer whatever it is; a web page is no picture.
+# The edge says https to the api when the visitor came over https, because the card's addresses are built
+# from it. And no line an edge writes while any of this happens holds what came after /join.
+#
+# Live, on every tracked edge, with a stand-in api inside the edge's own container that answers what the
+# address asks for. One line per question; the whole table is compared, so a route that is dropped or a
+# fallback that answers something else is named. Each property has a scratch-copy RED below.
+# ---------------------------------------------------------------------------
+cat >"$EDGE_DIR/join-api.sh" <<'SH'
+#!/bin/sh
+# One connection of the stand-in api (busybox nc -e). The address says how to answer (as=…).
+read -r _method uri _version
+proto=none
+while IFS= read -r line; do
+  line="$(printf '%s' "$line" | tr -d '\r')"
+  [ -n "$line" ] || break
+  case "$line" in [Xx]-[Ff]orwarded-[Pp]roto:*) proto="$(printf '%s' "$line" | cut -d: -f2 | tr -d ' ')" ;; esac
+done
+answer() {
+  body="the api's answer$(printf '%2000s' '')"
+  printf 'HTTP/1.1 %s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %s\r\nCache-Control: no-store\r\nVary: *\r\n' "$1" "$(printf '%s' "$body" | wc -c)"
+  printf 'Content-Security-Policy: page-policy\r\nX-Saw-Proto: %s\r\nConnection: close\r\n\r\n%s' "$proto" "$body"
+}
+case "$uri" in
+  *as=cut*) ;;
+  *as=half*) printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 100000\r\nConnection: close\r\n\r\nhalf' ;;
+  *as=slow*)
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n'
+    i=0
+    while [ "$i" -lt 60 ]; do head -c 20000 /dev/zero | tr '\0' x || exit 0; i=$((i + 1)); sleep 0.05; done
+    ;;
+  *as=404*) answer '404 Not Found' ;;
+  *as=500*) answer '500 Internal Server Error' ;;
+  *as=503*) answer '503 Service Unavailable' ;;
+  *) answer '200 OK' ;;
+esac
+SH
+cat >"$EDGE_DIR/join-ask.sh" <<'SH'
+#!/bin/sh
+# Runs inside the edge's container: join-ask.sh <base url> <up|down>. One line per question.
+base="$1"
+get() { wget -S -O /tmp/body --no-check-certificate "$@" 2>/tmp/head || true; }
+head_of() { tr -d '\r' </tmp/head | awk -v want="$1:" 'tolower($1) == want { $1 = ""; sub(/^ /, ""); said = said (said ? " + " : "") $0 } END { print said }'; }
+status() { awk '/HTTP\/1/ { for (i = 1; i <= NF; i += 1) if ($i ~ /^HTTP\/1/) code = $(i + 1) } END { print code + 0 }' /tmp/head; }
+get "$base/"
+app_policy="$(head_of content-security-policy)"
+app_tag="$(head_of etag)"
+what() {
+  : >/tmp/body
+  get "$@"
+  policy="$(head_of content-security-policy)"
+  if grep -q '<title>spa</title>' /tmp/body && [ -n "$policy" ] && [ "$policy" = "$app_policy" ]; then
+    printf '%s app' "$(status)"
+  elif grep -q "^the api's answer" /tmp/body && [ "$policy" = page-policy ]; then
+    printf '%s api' "$(status)"
+  else
+    printf '%s %s' "$(status)" "$([ -s /tmp/body ] && printf 'something else' || printf 'no body')"
+  fi
+}
+join="$base/join?code=MARK-query"
+if [ "$2" = up ]; then
+  echo "page: $(what "$join")"
+  echo "page behind https: $(what --header 'X-Forwarded-Proto: https' "$join") proto=$(head_of x-saw-proto)"
+  what --header 'Accept-Encoding: gzip' "$join" >/dev/null
+  echo "page packed: $(head_of content-encoding), Vary $(head_of vary | grep -q '\*' && echo 'keeps *' || echo 'lost *')"
+  for as in 404 500 503 cut; do echo "api $as: $(what "$join&as=$as")"; done
+  echo "another path under it, 404: $(what "$base/join/MARK-path?code=MARK-query&as=404")"
+  echo "picture: $(what "$base/join/art/MARK-path")"
+  for as in 404 500; do echo "picture $as: $(what "$base/join/art/MARK-path?as=$as")"; done
+  # Lines of the edge's own log: an answer cut half way, the same with the whole address in the request line, and a
+  # reader who hangs up after the first bytes.
+  what "$join&as=half" >/dev/null
+  (export http_proxy="$base"; get "http://127.0.0.1/join?code=MARK-query&as=half")
+  i=0
+  while [ "$i" -lt 20 ]; do
+    wget -q -O - --no-check-certificate --header 'X-Probe: MARK-header' "$join&as=slow" 2>/dev/null | head -c 100 >/dev/null || true
+    i=$((i + 1))
+  done
+else
+  echo "api down: $(what --header 'X-Probe: MARK-header' "$join")"
+  echo "api down, the app seen before: $(what --header "If-None-Match: $app_tag" "$join")"
+  echo "api down, a piece asked for: $(what --header 'Range: bytes=0-3' "$join")"
+  echo "api down, picture: $(what "$base/join/art/MARK-path")"
+  echo "api down, /v1: $(what "$base/v1/MARK-path?code=MARK-query")"
+fi
+SH
+JOIN_WANT='page: 200 api
+page behind https: 200 api proto=https
+page packed: gzip, Vary keeps *
+api 404: 200 app
+api 500: 200 app
+api 503: 200 app
+api cut: 200 app
+another path under it, 404: 200 app
+picture: 200 api
+picture 404: 404 no body
+picture 500: 500 no body
+api down: 200 app
+api down, the app seen before: 200 app
+api down, a piece asked for: 200 app
+api down, picture: 502 no body
+api down, /v1: 502 no body
+log: answers cut short are in it, 2 refusals, 0 marks'
+JOIN_EDGE="oort-edge-join-$$"
+cleanup_join_edge() { docker rm -f -v "$JOIN_EDGE" >/dev/null 2>&1 || true; }
+trap 'cleanup_join_edge; rm_tmp_root' EXIT INT TERM
+mkdir -p "$EDGE_DIR/join-web"
+printf '<!doctype html><title>spa</title>\n' >"$EDGE_DIR/join-web/index.html"
+join_edge() {
+  # usage: join_edge <edge file it stands for> <Caddyfile> → the table above, as this edge answers it
+  local base=https://127.0.0.1 api_port=8080 up=0 cut refused marked
+  case "$1" in
+    *.railway | *.local) base=http://127.0.0.1 ;;
+    *.host-network) base=https://127.0.0.1:8443 api_port=18080 ;;
+  esac
+  cleanup_join_edge
+  # The address of the public template is an IP here: Caddy signs for it itself and asks nobody.
+  docker create --name "$JOIN_EDGE" --label "com.momo.gate-run=${LOCAL_GATE_RUN_ID:-manual-$$}" \
+    --add-host api:127.0.0.1 --add-host api.railway.internal:127.0.0.1 \
+    -e OORT_SITE_ADDRESS=127.0.0.1 -e "OORT_CSP_CONNECT_SRC=${FIXTURE_CSP}" -e PORT=80 \
+    -e MOMO_WEB_PORT=8443 -e MOMO_RUST_API_PORT=18080 -e CENT_HOST_PORT=18000 \
+    "$CADDY_IMAGE" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+  docker cp "$2" "${JOIN_EDGE}:/etc/caddy/Caddyfile" >/dev/null
+  docker cp "$EDGE_DIR/join-web/." "${JOIN_EDGE}:/srv/web" >/dev/null
+  docker cp "$EDGE_DIR/join-api.sh" "${JOIN_EDGE}:/join-api.sh" >/dev/null
+  docker cp "$EDGE_DIR/join-ask.sh" "${JOIN_EDGE}:/join-ask.sh" >/dev/null
+  docker start "$JOIN_EDGE" >/dev/null
+  docker exec -d "$JOIN_EDGE" nc -lk -p "$api_port" -e sh /join-api.sh
+  for _ in $(seq 1 30); do
+    case "$(docker exec "$JOIN_EDGE" wget -q -O - --no-check-certificate "${base}/v1/ready" 2>&1 || true)" in "the api's answer"*) up=1; break ;; esac
+    sleep 1
+  done
+  [ "$up" = 1 ] || { docker logs "$JOIN_EDGE" >&2; fail "invite page probe: $1 did not start"; }
+  docker exec "$JOIN_EDGE" sh /join-ask.sh "$base" up
+  docker exec "$JOIN_EDGE" sh -c 'kill $(pidof nc)'
+  docker exec "$JOIN_EDGE" sh /join-ask.sh "$base" down
+  docker logs "$JOIN_EDGE" >"$EDGE_DIR/join.log" 2>&1
+  cleanup_join_edge
+  cut="$(grep 'aborting with incomplete response' "$EDGE_DIR/join.log" | grep -c '"uri":"/join' || true)"
+  refused="$(grep -c '"status":502' "$EDGE_DIR/join.log" || true)"
+  marked="$(grep -c 'MARK-' "$EDGE_DIR/join.log" || true)"
+  # At least the two half answers and a few of the twenty hang-ups, or "0 marks" would prove nothing.
+  printf 'log: answers cut short are %s, %s refusals, %s marks\n' "$([ "$cut" -ge 5 ] && printf 'in it' || printf 'missing (%s)' "$cut")" "$refused" "$marked"
+}
+join_diff() { diff <(printf '%s\n' "$JOIN_WANT") <(printf '%s\n' "$1") | grep '^[<>]' || true; }
+
+while IFS="$(printf '\t')" read -r edge_file _json; do
+  got="$(join_edge "$edge_file" "$ROOT/$edge_file" </dev/null)"
+  [ "$got" = "$JOIN_WANT" ] || { join_diff "$got" >&2; tail -5 "$EDGE_DIR/join.log" >&2; fail "${edge_file}: /join does not answer as the table says (< wanted, > got)"; }
+  printf '[test-public-edge] %s: /join → the page; 404 · 5xx · cut · down → the app; pictures → the api; 0 marks in its log\n' "$edge_file"
+done <"$EDGE_MANIFEST"
+pass "live: every tracked edge Caddyfile (${edge_count}) opens the invite page, falls back to the web app under its own CSP, and logs nothing after /join"
+
+cat >"$EDGE_DIR/join_sabotage.py" <<'PY'
+"""Write one sabotaged copy of an edge file: argv = mode src dst."""
+import re
+import sys
+from pathlib import Path
+
+mode, src, dst = sys.argv[1:4]
+text = Path(src).read_text(encoding="utf-8")
+CUTS = {
+    # The edge before this route: everything under /join is the web app's.
+    "no-route": r"\t@join path /join /join/\*\n\thandle @join \{\n.*?\n\t\}\n",
+    "no-fallback": r"\t\t\t@no_page status 404 5xx\n\t\t\thandle_response @no_page \{\n.*?\n\t\t\t\}\n",
+    "no-error-route": r"\n(?:\t#[^\n]*\n)*\thandle_errors \{\n.*?\n\t\}\n",
+    "quiet-errors": r"\t\terror @edge_error [^\n]*\n",
+    "conditional-kept": r"\t\t\trequest_header -If-\*\n",
+    "range-kept": r"\t\t\trequest_header -Range\n",
+    "picture-app": r"\t\t\tnot path /join/art/\*\n",
+    "no-picture-route": r"\thandle /join/art/\* \{\n.*?\n\t\}\n",
+    "no-scheme": r"\t\t\ttrusted_proxies private_ranges\n",
+    "no-railway-scheme": r"(?<=handle @join \{\n\t\treverse_proxy api\.railway\.internal:8080 \{\n)\t\t\theader_up X-Forwarded-Proto https\n",
+    "app-without-policy": r"(?<=\t\t\troot \* /srv/web\n)\t\t\theader Content-Security-Policy [^\n]*\n",
+    "open-log": r"\tlog default \{\n.*?\n\t\}\n",
+    # The filter that knew only a path in the request line.
+    "path-lines-only": (r"\^\(\?:\S+ \$1/-", "^(/[^/?]*).*$ $1/-"),
+}
+cut, put = CUTS[mode] if isinstance(CUTS[mode], tuple) else (CUTS[mode], "")
+out, n = re.subn(cut, lambda _: put, text, flags=re.S)
+if n != 1:
+    raise SystemExit("sabotage anchor: %s matched %d times in %s (want 1)" % (mode, n, src))
+Path(dst).write_text(out, encoding="utf-8")
+PY
+join_sabotage() {
+  # usage: join_sabotage <mode> <edge file> <a line the broken copy must answer instead>
+  local mode="$1" target="$2" want="$3" got diff_out
+  python3 "$EDGE_DIR/join_sabotage.py" "$mode" "$ROOT/$target" "$EDGE_DIR/join-broken.Caddyfile" || fail "invite page sabotage ${mode}: could not build the scratch copy"
+  got="$(join_edge "$target" "$EDGE_DIR/join-broken.Caddyfile" </dev/null)"
+  [ "$got" != "$JOIN_WANT" ] || fail "invite page sabotage ${mode} on ${target} still PASSED — the check is not load-bearing"
+  diff_out="$(join_diff "$got")"
+  printf '%s\n' "$diff_out" | grep -Fq -- "> $want" || { printf '%s\n' "$diff_out" >&2; fail "invite page sabotage ${mode} went RED without '${want}'"; }
+  printf '[test-public-edge] invite page sabotage %-18s → %s\n' "$mode" "$want"
+}
+join_sabotage no-route infra/rust/Caddyfile.local "page: 200 app"
+join_sabotage no-fallback infra/rust/Caddyfile.local "api 503: 503 no body"
+join_sabotage no-error-route infra/rust/Caddyfile.local "api down: 502 no body"
+join_sabotage quiet-errors infra/rust/Caddyfile.local "log: answers cut short are in it, 0 refusals, 0 marks"
+join_sabotage conditional-kept infra/rust/Caddyfile.local "api down, the app seen before: 200 no body"
+join_sabotage range-kept infra/rust/Caddyfile.local "api down, a piece asked for: 200 something else"
+join_sabotage picture-app infra/rust/Caddyfile.local "api down, picture: 200 app"
+join_sabotage no-picture-route infra/rust/Caddyfile.local "picture 500: 404 no body"
+join_sabotage no-scheme infra/rust/Caddyfile.local "page behind https: 200 api proto=http"
+join_sabotage no-railway-scheme infra/railway/Caddyfile.railway "page behind https: 200 api proto=http"
+join_sabotage app-without-policy infra/rust/Caddyfile.local "api 404: 200 something else"
+join_sabotage open-log infra/rust/Caddyfile.local "log: answers cut short are in it, 2 refusals, "
+join_sabotage path-lines-only infra/rust/Caddyfile.local "log: answers cut short are in it, 2 refusals, 1 marks"
+trap rm_tmp_root EXIT INT TERM
+pass "invite page sabotage (13 scratch copies): the route, each fallback, the policy, the pictures, the https mark and the log filter → RED; committed edges untouched"
 
 printf '[test-public-edge] PASS complete\n'

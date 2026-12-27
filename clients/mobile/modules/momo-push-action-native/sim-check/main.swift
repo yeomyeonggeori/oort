@@ -179,8 +179,8 @@ do {
     "an approval id that is not a UUID is refused")
   check(
     MomoPushActionContract.reasons
-      == ["dm", "mention", "approval_request", "resume_offer", "work_session_idle", "work_run_done", "thread_reply", "test_notification", "huddle_start", "badge_sync"],
-    "the reason vocabulary is exactly the relay's ten (the JS contract test holds the same list)")
+      == ["dm", "mention", "approval_request", "resume_offer", "work_session_idle", "work_run_done", "thread_reply", "test_notification", "huddle_start", "badge_sync", "moderation_report"],
+    "the reason vocabulary is exactly the relay's eleven (the JS contract test holds the same list)")
   for reason in MomoPushActionContract.reasons {
     check(MomoPushActionEnvelope.parse(userInfo: payload(reason: reason)) != nil, "reason \(reason) is accepted")
   }

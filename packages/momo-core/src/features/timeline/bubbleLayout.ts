@@ -15,6 +15,9 @@ export type BubbleRow = GroupingRow & {
 export type BubbleLayoutRow = BubbleRow | { kind: "day" | "unread" | "recovery" | "system" | "working" };
 export type BubblePosition = "single" | "first" | "middle" | "last";
 
+/** 말풍선 옆 사진의 한 변. 웹 · 데스크탑 36, 폰 28 (ADR-0189 증보 8 D-2 · 증보 10). 웹 CSS의 짝은 `--spacing-bubble-avatar`다. */
+export const BUBBLE_AVATAR_SIZE = { desktop: 36, phone: 28 } as const;
+
 export function bubbleCorners(mine: boolean, top: boolean, bottom: boolean, radius: number = DEFAULT_BUBBLE_RADIUS) {
   const small = Math.min(4, radius);
   return {
@@ -31,7 +34,10 @@ function position(above: boolean, below: boolean): BubblePosition {
 }
 
 function sameShape(a: BubbleRow, b: BubbleRow): boolean {
-  const elapsed = b.createdAtMs - a.createdAtMs;
+  // 보내는 중인 글은 언제나 앞 글보다 뒤다. 그 시각은 어림이라 조금 앞설 수 있다: 연달아 둘을 보내면 첫 글이 확정되는 순간 둘째의 어림 시각이 첫 글의
+  // 서버 시각보다 앞서서, 둘째가 확정될 때까지 묶음에서 떨어졌다 붙었다(14px, #5641).
+  const later = b.createdAtMs - a.createdAtMs;
+  const elapsed = b.kind === "pending" ? Math.abs(later) : later;
   if (signalGroupingKey(a) !== signalGroupingKey(b)) return false;
   return elapsed >= 0 && elapsed < 3 * 60_000 &&
     uuidEq(a.authorMemberId, b.authorMemberId) && dayKey(a.createdAtMs) === dayKey(b.createdAtMs);
@@ -92,7 +98,7 @@ export function bubbleLayout({
       showTime: current.content !== "fullCard" &&
         (!next || (next.startsGroup ?? startsAuthorGroup(current, next))),
       showName: identity && i === firstBubble && conversation !== "dm",
-      avatarSize: identity && i === lastBubble ? 28 : 0,
+      avatarSize: identity && i === lastBubble ? BUBBLE_AVATAR_SIZE[screen] : 0,
     };
   });
 }

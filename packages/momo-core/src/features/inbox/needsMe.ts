@@ -15,6 +15,7 @@
 //      「응답 필요」에는 넣지 않고 따로 센다. 접혀서 안 보이는 줄도 센다.
 //   ⑤ 내가 초대해 들어온 에이전트 가운데 아직 안 읽은 알림(#8079, 알림 id로 센다). 멘션과 같은 줄이라 함께 센다.
 //      합에만 든다: 읽음으로 닫히는 일이라 「결정으로만 닫히는 일」(`approvals`)에도, 받아야 닫히는 ④에도 섞지 않는다.
+//   ⑥ 처리함에 열려 있는 신고(ADR-0241 D11, 관리자와 소유자만). 서버가 나에게 보이는 것만 센 수를 그대로 쓴다. ⑤처럼 합에만 든다.
 // 리마인더는 인박스 탭의 일이지만 이 수에는 넣지 않는다(결재 범위: 승인·확인+응답 필요+멘션+온 업무+들어온 에이전트).
 //
 // 일반 안 읽음(호박 알약)과 활동(일어난 일 기록)은 이 수에 들어오지 않는다.
@@ -33,6 +34,8 @@ export interface NeedsMeInput {
   workArrivalKeys?: readonly string[];
   /** 안 읽은 「초대를 받고 들어왔어요」 알림의 id. 주지 않으면 없는 것이다. */
   unreadArrivalIds?: readonly string[];
+  /** 내가 볼 수 있는 열린 신고의 수. 주지 않으면 없는 것이다. */
+  openReports?: number;
 }
 
 export interface NeedsMe {
@@ -52,5 +55,6 @@ export function needsMe(input: NeedsMeInput): NeedsMe {
       : 0;
   const arrivals = new Set(input.workArrivalKeys ?? []).size;
   const joined = new Set(input.unreadArrivalIds ?? []).size;
-  return { approvals, panes, mentions, arrivals, total: approvals + panes + mentions + arrivals + joined };
+  const reports = input.openReports ?? 0;
+  return { approvals, panes, mentions, arrivals, total: approvals + panes + mentions + arrivals + joined + reports };
 }

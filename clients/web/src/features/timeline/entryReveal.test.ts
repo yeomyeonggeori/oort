@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PLACED_ATTRIBUTE, REVEAL_FAILSAFE_MS, revealWhenPlaced, type EntryDestination } from "./entryReveal";
+import { PLACED_ATTRIBUTE, REVEAL_FAILSAFE_MS, REVEAL_LIMIT_MS, revealWhenPlaced, type EntryDestination } from "./entryReveal";
 
 // 가상 목록이 바닥에 못 미친 채 멈추면 다시 보낸다 (#8183). 목록은 스스로는 움직이지 않는 상자이고, `go` 를 부르면 그때의 바닥으로
 // 간다(따라가기가 놓친 때). 진짜 엔진의 진입은 `Timeline.olderRetry.browser.test.ts` 가 본다.
@@ -128,6 +128,59 @@ describe("진입은 바닥에 앉을 때까지 이어진다 (#8183)", () => {
     vi.advanceTimersByTime(REVEAL_FAILSAFE_MS + 500);
     expect(at()).toBe(700);
     expect(scroller.getAttribute(PLACED_ATTRIBUTE)).toBe("jump");
+  });
+});
+
+describe("느린 기계에서도 자리 잡은 모양부터 보인다 (#8126)", () => {
+  const frameEvery = (ms: number) => vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => window.setTimeout(() => run(performance.now()), ms));
+  const reason = () => scroller.getAttribute(PLACED_ATTRIBUTE);
+
+  it("600ms 가 지났어도 프레임이 몇 장 돌기 전이면 기다린다: 맨 위를 보였다가 바닥으로 튀지 않는다", () => {
+    frameEvery(200);
+    revealWhenPlaced(scroller, toBottom);
+    vi.advanceTimersByTime(REVEAL_FAILSAFE_MS + 100);
+    expect(reason()).toBeNull();
+    renderLast();
+    scroller.scrollTop = height;
+    vi.advanceTimersByTime(200);
+    expect(reason()).toBe("bottom");
+  });
+
+  it("프레임을 넉넉히 주고도 못 앉으면 거기서 보인다", () => {
+    frameEvery(200);
+    revealWhenPlaced(scroller, toBottom);
+    vi.advanceTimersByTime(1_100);
+    expect(reason()).toBe("timeout");
+  });
+
+  it("프레임이 돌지 않아도 2초를 넘겨 가리지 않는다", () => {
+    frameEvery(60_000);
+    revealWhenPlaced(scroller, toBottom);
+    vi.advanceTimersByTime(REVEAL_LIMIT_MS - 10);
+    expect(reason()).toBeNull();
+    vi.advanceTimersByTime(20);
+    expect(reason()).toBe("timeout");
+  });
+
+  it("바닥에서 몇 px 모자란 첫 프레임은 그 프레임의 알림이 뒤이어 와도 보이지 않는다. 목록이 메우면 그때 보인다", () => {
+    const notify = () => scroller.dispatchEvent(new Event("scroll"));
+    renderLast();
+    scroller.scrollTop = bottom() - 2;
+    revealWhenPlaced(scroller, toBottom);
+    notify();
+    expect(reason()).toBeNull();
+    scroller.scrollTop = bottom();
+    notify();
+    expect(reason()).toBe("bottom");
+  });
+
+  it("목록이 그 몇 px 를 끝내 메우지 않으면 오래 가리지 않고 그 자리에서 보인다", () => {
+    renderLast();
+    scroller.scrollTop = bottom() - 4;
+    revealWhenPlaced(scroller, toBottom);
+    frames(2);
+    expect(reason()).toBe("bottom");
+    expect(at()).toBe(bottom() - 4);
   });
 });
 

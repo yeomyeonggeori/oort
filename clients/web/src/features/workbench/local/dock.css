@@ -1,0 +1,650 @@
+/* =============================================================================
+ * 대화 옆 터미널의 자리 (#8091, ADR-0190 증보 2026-12-25). 터미널 묶음과 함께 받는다.
+ *
+ * 터미널 판은 본문 판(`main`)의 형제이고 셸의 **같은 격자 칸**에 겹쳐 선다. 본문은 터미널이 쓰는 만큼 여백을 늘려 물러난다.
+ * 셸의 격자 열과 행은 건드리지 않는다: 사이드바 접기가 `grid-template-columns`의 전환 끝을 기다린다(`app-shell`).
+ *
+ * 크기 둘(`--dock-w` · `--dock-h`)과 자리(`data-terminal`)는 `DockFrame`이 셸에 직접 건다. 자리를 옮겨도 React 부모와 DOM이
+ * 그대로라 터미널이 떨어졌다 붙지 않고, 끄는 동안에는 변수 하나만 바뀐다.
+ * ========================================================================== */
+
+.app-shell > :is(.local-dock, .local-dock-edge, .local-dock-area) {
+  grid-row: 1 / -1;
+  grid-column: 2;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin-block: var(--spacing-2);
+  margin-inline: 0 var(--spacing-2);
+}
+
+/* 본문 판과 같은 두 경우(`app-shell`): 창 머리가 있거나 목록을 접었으면 둘째 행에서 시작한다. */
+.app-shell:is([data-desktop-shell], [data-sidebar-collapsed]) > :is(.local-dock, .local-dock-edge, .local-dock-area) {
+  grid-row: 2;
+  margin-block-start: 0;
+}
+
+.app-shell[data-sidebar-collapsed] > :is(.local-dock, .local-dock-edge, .local-dock-area) {
+  margin-inline-start: var(--spacing-2);
+}
+
+/* 설정은 셸이 한 칸이고 목록 열이 본문 안에 있다. 터미널은 목록 옆에만 서고(창 단추와 목록을 덮지 않는다), 데스크탑의 설정 위에 있는
+ * 창 끄는 띠(40) 아래에서 본문 판(`settings-pane`)과 나란히 시작한다. */
+.app-shell[data-settings-surface] > :is(.local-dock, .local-dock-edge, .local-dock-area) {
+  grid-row: 1;
+  grid-column: 1;
+  margin-block-start: calc(var(--spacing-control-lg) + var(--spacing-2));
+  margin-inline-start: var(--w-settings-nav);
+}
+
+/* 자리 전체를 재는 보이지 않는 상자. 머리를 끄는 동안에는 놓을 자리 둘을 그린다. */
+.local-dock-area {
+  position: relative;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.local-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 사람이 터미널의 밝기를 따로 골랐으면 판 전체가 그 밝기다. 본문 판의 색은 앱의 밝기로 갈리므로(`tokens.css`의 `:root[data-palette]`) 여기서는
+ * 고른 밝기의 것을 부른다. */
+.local-dock[data-term-scheme="light"] {
+  --pane: var(--surface);
+}
+
+.local-dock[data-term-scheme="dark"] {
+  --pane: var(--canvas-mid);
+}
+
+/* 옮기는 동안에는 놓을 자리가 먼저 보이게 물러난다. */
+.app-shell[data-terminal-moving] > .local-dock {
+  opacity: 0.35;
+}
+
+.local-dock[data-at="right"] {
+  justify-self: end;
+  inline-size: var(--dock-w);
+}
+
+.local-dock[data-at="bottom"] {
+  align-self: end;
+  block-size: var(--dock-h);
+}
+
+/* 본문이 물러나는 만큼: 터미널 + 틈 둘(본문과 터미널 사이, 터미널과 창 끝). 설정에서는 본문 판(`settings-pane`)이 물러난다. */
+.app-shell[data-terminal="right"]:not([data-settings-surface]) > main,
+.app-shell[data-terminal="right"][data-settings-surface] .settings-pane {
+  margin-inline-end: calc(var(--dock-w) + var(--spacing-2) * 2);
+}
+
+.app-shell[data-terminal="bottom"]:not([data-settings-surface]) > main,
+.app-shell[data-terminal="bottom"][data-settings-surface] .settings-pane {
+  margin-block-end: calc(var(--dock-h) + var(--spacing-2) * 2);
+}
+
+/* 키운 동안 본문은 지우지 않고 가리기만 한다. 크기도 그대로 두어 쓰던 글과 읽던 자리가 남고, 되돌릴 때 다시 그리지 않는다. */
+.app-shell[data-terminal-max]:not([data-settings-surface]) > main,
+.app-shell[data-terminal-max][data-settings-surface] .settings-pane {
+  visibility: hidden;
+}
+
+/* 터미널이 오른쪽에서 대화를 좁혔으면(760 아래) 옆 판은 나란히 서지 않고 대화를 덮는다. 창 폭으로 정하는 규칙
+ * (`thread-pane` · `work-pane` · `work-panel-pane`)과 같은 모양이다. */
+.app-shell[data-terminal-tight] :is(.thread-pane, .work-pane, .work-panel-pane) {
+  position: absolute;
+  inset: 0;
+  inline-size: auto;
+  z-index: var(--layer-overlay-scrim);
+}
+
+/* ---- 경계 ------------------------------------------------------------------- */
+
+.local-dock-edge {
+  position: relative;
+  z-index: 1;
+  touch-action: none;
+}
+
+.app-shell > .local-dock-edge[data-at="right"] {
+  justify-self: end;
+  inline-size: var(--spacing-2);
+  margin-inline: 0 calc(var(--dock-w) + var(--spacing-2));
+  cursor: col-resize;
+}
+
+.app-shell > .local-dock-edge[data-at="bottom"] {
+  align-self: end;
+  block-size: var(--spacing-2);
+  margin-block: 0 calc(var(--dock-h) + var(--spacing-2));
+  cursor: row-resize;
+}
+
+/* 보이는 틈은 8이고 잡히는 폭은 16이다. */
+.local-dock-edge::after {
+  position: absolute;
+  inset: calc(var(--spacing-1) * -1);
+  content: "";
+}
+
+.local-dock-edge::before {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 2px;
+  background-color: var(--line-strong);
+  opacity: 0;
+  content: "";
+  transition: opacity var(--motion-fast) var(--motion-ease-standard);
+}
+
+.local-dock-edge[data-at="right"]::before {
+  inline-size: 3px;
+  block-size: 44px;
+}
+
+.local-dock-edge[data-at="bottom"]::before {
+  inline-size: 44px;
+  block-size: 3px;
+}
+
+.local-dock-edge:is(:hover, :focus-visible)::before,
+.app-shell[data-terminal-sizing] > .local-dock-edge::before {
+  opacity: 1;
+}
+
+.app-shell[data-terminal-sizing],
+.app-shell[data-terminal-moving] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---- 머리와 탭 ---------------------------------------------------------------- */
+
+/* 선도 띠도 없다: 머리는 판의 바탕 그대로이고 터미널이 바로 이어진다. */
+.local-dock-head {
+  display: flex;
+  block-size: 38px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px var(--spacing-2);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.local-dock-head[data-movable] {
+  cursor: grab;
+}
+
+.app-shell[data-terminal-moving] .local-dock-head {
+  cursor: grabbing;
+}
+
+/* 머리와 칸 이름 줄의 단추(`IconButton` 26). 쉴 때는 글자보다 옅고, 올리거나 펼치면 잉크다. 바탕은 어느 때도 칠하지 않는다. */
+.dock-button {
+  color: color-mix(in srgb, var(--ink-muted) 78%, transparent);
+}
+
+.dock-button:is(:hover, :active, :focus-visible, [data-state="open"], [aria-pressed="true"]) {
+  background-color: transparent;
+  color: var(--ink);
+}
+
+/* 세션이 하나일 때의 ⌄: 자리를 차지하지 않다가, 열리거나 키보드로 닿으면 선다. */
+.dock-button-lone:not(:focus-visible, [data-state="open"]) {
+  inline-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.local-dock-head > :has(> .dock-button-lone:not(:focus-visible, [data-state="open"])) {
+  margin-inline-start: -4px;
+}
+
+/* 탭과 단추 사이의 빈 곳: 여기를 잡고 옮긴다. 탭이 많아도 12px은 남는다. */
+.local-dock-space {
+  min-inline-size: 12px;
+  flex: 1 1 0px;
+  align-self: stretch;
+}
+
+/* 세션의 그림: 16 칸에 15. */
+.dock-mark {
+  display: grid;
+  inline-size: 16px;
+  block-size: 16px;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.dock-mark > * {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.dock-mark > svg {
+  stroke-width: 1.5;
+}
+
+/* 공식 표식이 없는 도구는 이름의 첫 글자다. */
+.dock-letter {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--ink) 12%, transparent);
+  font-size: var(--text-timestamp);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 폴더 이름. 세션의 이름보다 한 단 작은 고정폭 글자다. 자리가 모자라면 긴 이름이 먼저 줄어든다. */
+.dock-folder {
+  max-inline-size: 45%;
+  flex-shrink: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: var(--text-meta--line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-tabs {
+  display: flex;
+  min-inline-size: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  overflow: hidden;
+}
+
+.dock-tab {
+  position: relative;
+  display: flex;
+  min-inline-size: 0;
+  flex: 0 0 auto;
+}
+
+.dock-tab-button {
+  display: flex;
+  block-size: var(--spacing-control-xs);
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  padding-inline: var(--spacing-2);
+  color: var(--ink-muted);
+  font-size: var(--text-code);
+  font-weight: 500;
+  line-height: calc(var(--type-rem) * 1.125);
+  white-space: nowrap;
+}
+
+.dock-tab[data-shown] > * > .dock-tab-button {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dock-tab-button:hover {
+  color: var(--ink);
+}
+
+/* 글자로 된 표식은 옅게 하지 않는다: 읽는 글이라 대비 4.5를 지킨다. */
+.dock-tab:not([data-shown]) .dock-mark > :not(.dock-letter) {
+  opacity: 0.55;
+}
+
+.dock-tab-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock-tab-end {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 3px;
+  display: grid;
+  inline-size: 18px;
+  block-size: 18px;
+  margin-block: auto;
+  place-items: center;
+  opacity: 0;
+}
+
+.dock-tab:hover > .dock-tab-end,
+.dock-tab-end:focus-visible {
+  opacity: 1;
+}
+
+/* 자리가 모자라면(`DockTabs`가 재어 표시한다) 지금 탭만 이름을 보이고, 나머지는 그림과 점만 남는다. 그림만 남은 탭에는 ×가 없다: 누르려던
+ * 탭 대신 끝내기를 누르지 않게 한다. */
+/* 세션이 하나면 폴더가 탭 안에 선다. 탭은 글만큼 넓으므로 몫을 정해 두지 않고, 탭이 좁아질 때만 줄어든다. */
+.dock-tab-button > .dock-folder {
+  max-inline-size: none;
+  min-inline-size: 0;
+  flex-shrink: 1;
+}
+
+.dock-tabs[data-tight] > .dock-tab[data-now] {
+  min-inline-size: 60px;
+  flex-shrink: 1;
+}
+
+.dock-tabs[data-tight] > .dock-tab:not([data-now]) :is(.dock-tab-name, .dock-tab-end) {
+  display: none;
+}
+
+.dock-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: var(--signal);
+}
+
+/* 뜨는 목록의 폭. 줄의 모양은 앱의 메뉴 그대로다. */
+.dock-menu {
+  inline-size: min(292px, calc(100vw - 16px));
+}
+
+.dock-menu-list {
+  inline-size: min(336px, calc(100vw - 16px));
+}
+
+/* 줄 끝의 「나란히 보기」. 줄과 같은 메뉴 항목이라 화살표로도 닿는다. */
+.dock-beside {
+  inline-size: 30px;
+  flex-shrink: 0;
+}
+
+.dock-beside > svg {
+  inline-size: 15px;
+  block-size: 15px;
+  stroke-width: 1.5;
+}
+
+/* 메뉴 줄 끝의 스위치 그림. 누르는 것은 줄이고, 켜짐은 줄의 `aria-checked`를 읽는다. */
+.dock-switch {
+  position: relative;
+  inline-size: 32px;
+  block-size: 20px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  border-radius: 10px;
+  background-color: var(--line-strong);
+}
+
+.dock-switch::after {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 9999px;
+  background-color: var(--surface);
+  content: "";
+  transition: transform var(--motion-fast) var(--motion-ease-standard);
+}
+
+[aria-checked="true"] .dock-switch {
+  background-color: var(--primary);
+}
+
+[aria-checked="true"] .dock-switch::after {
+  background-color: var(--on-primary);
+  transform: translateX(12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-switch::after {
+    transition: none;
+  }
+}
+
+/* ---- 창 머리의 알약 ------------------------------------------------------------- */
+
+/* 접기 단추 뒤에서 목록 열의 오른쪽 끝(12 안쪽)까지가 자리다. 알약은 오른쪽 끝에 붙고, 말이 길면 자리 밖 오른쪽으로 자란다. 목록을 접었으면
+ * 접기 단추 바로 옆이다. 자리 자신은 창을 끄는 띠이고(`AppTitlebar`), 단추만 눌린다. */
+.app-titlebar-pill {
+  display: flex;
+  min-inline-size: max-content;
+  align-self: stretch;
+  align-items: center;
+  justify-content: flex-end;
+  margin-inline-start: 12px;
+}
+
+.app-shell:not([data-sidebar-collapsed]) > .app-titlebar > .app-titlebar-pill {
+  inline-size: calc(var(--w-sidebar) - var(--titlebar-inset) - var(--spacing-control-sm) - 24px);
+}
+
+.dock-pill {
+  display: flex;
+  block-size: 26px;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 9px;
+  border-radius: 13px;
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  line-height: var(--text-meta--line-height);
+}
+
+.dock-pill:is(:hover, :active, [data-state="open"]) {
+  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.dock-pill > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* 「응답 필요」에는 수가 없다: 답할 것의 수는 인박스 한 곳에만 있다(ADR-0222 K8). */
+.dock-pill > [data-state-word="waiting"] {
+  margin-inline: -4px -2px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--signal) 9%, var(--pane));
+  color: var(--signal-text);
+}
+
+.dock-pill > [data-state-word="failed"] {
+  color: var(--danger);
+}
+
+.dock-pill svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.dock-pill > [data-state-word="done"] svg {
+  color: var(--ok);
+}
+
+.dock-pill-running {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 9999px;
+  background-color: var(--agent);
+  animation: dock-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes dock-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-pill-running {
+    animation: none;
+  }
+}
+
+/* ---- 칸 --------------------------------------------------------------------- */
+
+.dock-panes {
+  position: relative;
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 0;
+  flex: 1 1 0px;
+}
+
+.dock-panes[data-axis="column"] {
+  flex-direction: column;
+}
+
+.dock-panes[data-split] {
+  margin: 0 6px 6px;
+}
+
+.dock-pane {
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 0;
+  flex: var(--wb-share, 1) 1 0px;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 나눈 칸은 옅은 바탕으로만 갈린다. 지금 칸이 한 단 짙다. 둥글기는 판(18)에서 둘레(6)를 뺀 값이다. */
+.dock-panes[data-split] > .dock-pane {
+  border-radius: calc(var(--radius-xl) - 6px);
+  background-color: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.dock-panes[data-split] > .dock-pane[data-focused] {
+  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* 한 칸만 크게 볼 때는 그 칸이 나머지를 덮는다: 비치지 않게 판의 색을 깐다. */
+.dock-panes[data-split] > .dock-pane.wb-maximized {
+  background-color: color-mix(in srgb, var(--ink) 6%, var(--pane));
+}
+
+/* 답을 기다리는 칸의 테두리. 나누지 않았으면 칸이 아니라 판 전체에 두른다. */
+.dock-panes[data-split] > .dock-pane[data-waiting] {
+  background-color: color-mix(in srgb, var(--ink) 4%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--signal);
+}
+
+.local-dock[data-waiting] {
+  box-shadow:
+    var(--elevation-rest),
+    0 0 0 1.5px var(--signal);
+}
+
+.dock-pane-name {
+  display: flex;
+  block-size: 30px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 10px 2px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  line-height: var(--text-meta--line-height);
+}
+
+.dock-boundary {
+  position: relative;
+  display: flex;
+  flex: 0 0 6px;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+/* 손잡이는 판의 경계(`local-dock-edge`)와 같은 막대다. */
+.dock-boundary::before {
+  border-radius: 2px;
+  background-color: var(--line-strong);
+  opacity: 0;
+  content: "";
+  transition: opacity var(--motion-fast) var(--motion-ease-standard);
+}
+
+.dock-boundary:is(:hover, :active, :focus-visible)::before {
+  opacity: 1;
+}
+
+.dock-panes[data-axis="row"] > .dock-boundary {
+  cursor: col-resize;
+}
+
+.dock-panes[data-axis="row"] > .dock-boundary::before {
+  inline-size: 3px;
+  block-size: 44px;
+}
+
+.dock-panes[data-axis="column"] > .dock-boundary {
+  cursor: row-resize;
+}
+
+.dock-panes[data-axis="column"] > .dock-boundary::before {
+  inline-size: 44px;
+  block-size: 3px;
+}
+
+/* ---- 끌어 옮기기 --------------------------------------------------------------- */
+
+.local-dock-area[data-moving] {
+  z-index: var(--layer-content-float);
+}
+
+.local-dock-drop,
+.local-dock-ghost {
+  position: absolute;
+  visibility: visible;
+}
+
+.local-dock-drop {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-xl);
+  background-color: color-mix(in srgb, var(--pane) 55%, transparent);
+}
+
+.local-dock-drop[data-at="right"] {
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--dock-w);
+}
+
+.local-dock-drop[data-at="bottom"] {
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--dock-h);
+}
+
+.local-dock-drop[data-on] {
+  border-style: solid;
+  border-color: var(--ink);
+  background-color: color-mix(in srgb, var(--ink) 9%, var(--pane));
+}
+
+.local-dock-ghost {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  translate: calc(var(--ghost-x) + 10px) calc(var(--ghost-y) + 8px);
+}
+
+/* ---- 알림 한 줄 ---------------------------------------------------------------- */
+
+/* 머리 아래에 겹쳐 선다: 줄이 뜨고 져도 터미널의 크기가 바뀌지 않는다(프로그램이 화면을 다시 그리지 않는다). */
+.dock-notice {
+  position: absolute;
+  inset-block-start: 38px;
+  inset-inline: 6px;
+  z-index: 2;
+}

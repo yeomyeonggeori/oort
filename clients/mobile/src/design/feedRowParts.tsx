@@ -278,6 +278,7 @@ export function FeedChip({
   leadingIcon,
   trailingIcon,
   shrink = false,
+  raised = false,
   onPress,
   accessibilityRole = 'tab',
   accessibilityLabel,
@@ -295,8 +296,10 @@ export function FeedChip({
   leadingIcon?: ImageSourcePropType;
   trailingIcon?: ImageSourcePropType;
   shrink?: boolean;
+  /** 흐린 바탕 위에 떠 있다(「시키기」 층, #8126): 홈의 떠 보이는 면과 얕은 그림자. */
+  raised?: boolean;
   onPress: () => void;
-  accessibilityRole?: 'tab' | 'button';
+  accessibilityRole?: 'tab' | 'button' | 'radio';
   accessibilityLabel?: string;
   testID?: string;
   countTestID?: string;
@@ -335,12 +338,13 @@ export function FeedChip({
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{selected}}
+      accessibilityState={accessibilityRole === 'radio' ? {checked: selected} : {selected}}
       hitSlop={slopTo(FEED_ROW.chipHeight)}
       onPress={onPress}
       style={({pressed}) => [
         styles.chip,
         shrink && styles.chipShrink,
+        raised && styles.chipRaised,
         isSignal && styles.chipSignal,
         selected && !isSignal && styles.chipSelected,
         pressed && !selected && styles.rowPressed,
@@ -1082,12 +1086,15 @@ export function FeedFaceTile({
 export function FeedIconAction({
   icon,
   iconSize,
+  strong = false,
   accessibilityLabel,
   onPress,
   testID,
 }: {
   icon: ImageSourcePropType;
   iconSize: number;
+  /** 본문 잉크로 그린다: 제 바닥 위에 혼자 선 단추일 때. */
+  strong?: boolean;
   accessibilityLabel: string;
   onPress: () => void;
   testID?: string;
@@ -1102,7 +1109,7 @@ export function FeedIconAction({
       testID={testID}>
       <Image
         source={icon}
-        style={[styles.iconActionGlyph, {width: iconSize, height: iconSize}]}
+        style={[styles.iconActionGlyph, strong && styles.iconActionStrong, {width: iconSize, height: iconSize}]}
         accessibilityElementsHidden
       />
     </Pressable>
@@ -1188,6 +1195,7 @@ const buildStyles = (color: Palette) =>
       flexShrink: 1,
       minWidth: 0,
     },
+    chipRaised: {backgroundColor: homeLook(color).lift, boxShadow: color.elevationRest},
     chipSelected: {
       backgroundColor: color.primary,
       borderColor: color.primary,
@@ -1676,4 +1684,5 @@ const buildStyles = (color: Palette) =>
     iconActionGlyph: {
       tintColor: color.icon,
     },
+    iconActionStrong: {tintColor: color.text},
   });

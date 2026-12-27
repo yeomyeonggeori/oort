@@ -1262,29 +1262,15 @@ pub struct EligibleAgent {
     pub enabled_tools: Vec<String>,
 }
 
-/// Is this member a guest of the workspace or of this channel? Guests may not
-/// spend a hosted agent's vendor quota (#3531 review L5).
+/// [`momo_db::guest::is_guest_in_tx`], for the callers that name the room as well. The room does not
+/// change the answer.
 pub async fn is_guest_in_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    channel_id: Uuid,
+    _channel_id: Uuid,
     member_id: Uuid,
 ) -> Result<bool, DbError> {
-    let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 WHERE EXISTS (SELECT 1 FROM workspace_membership wm \
-                                 WHERE wm.workspace_id = $1 AND wm.member_id = $3 \
-                                   AND wm.role = 'guest') \
-            OR EXISTS (SELECT 1 FROM membership ms \
-                        WHERE ms.workspace_id = $1 AND ms.channel_id = $2 \
-                          AND ms.member_id = $3 AND ms.left_at IS NULL \
-                          AND ms.role = 'guest')",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(member_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(found.is_some())
+    momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await
 }
 
 /// Load the agent's run-eligibility facts, or `None` when it may not take a run
@@ -1682,6 +1668,27 @@ pub async fn run_answer_root_in_tx(
     Ok(answer_place_root(&answer_place_from_row(&row)?))
 }
 
+/// Is the run over? Asked by whoever is about to publish what a model still says. The answer holds until this transaction
+/// ends: a delete of the message behind the run takes the run's row `FOR UPDATE` before it ends it (ADR-0241 D7 ④, #8175),
+/// so it waits for the words, or they see that it was there. A run that does not exist is over.
+pub async fn run_is_over_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT status::text FROM agent_run WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(status
+        .as_deref()
+        .and_then(RunStatus::from_db_label)
+        .is_none_or(RunStatus::is_terminal))
+}
+
 /// Lock the run and read the gateway's view of it, or `None` when no such run is
 /// *callable*.
 ///
@@ -1814,6 +1821,24 @@ pub async fn mark_run_started_in_tx(
           WHERE id = $1 \
             AND status IN ('queued','running')",
     )
+    .bind(run_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
+/// `running → queued` for a turn that had begun, and whose job goes back in line before it asks anybody (ADR-0245
+/// CQ6-7): nobody is at work on it. A run in any other state is left as it is.
+pub async fn put_run_back_in_line_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let updated = sqlx::query(
+        "UPDATE agent_run SET status = 'queued'::run_status, updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2 AND status = 'running'",
+    )
+    .bind(workspace_id)
     .bind(run_id)
     .execute(&mut *conn)
     .await?;
@@ -2191,9 +2216,12 @@ impl CancellableRun {
 
 /// Lock the run for a cancel and read the two facts the decision needs.
 ///
-/// `FOR UPDATE` on `agent_run` is what serializes two people tapping 중지 at
+/// The row lock on `agent_run` is what serializes two people tapping 중지 at
 /// once: the second waits, then reads `status = 'cancelled'` and takes the
-/// idempotent path instead of writing a second system line.
+/// idempotent path instead of writing a second system line. `FOR NO KEY UPDATE`,
+/// because a stop does not touch the key: a message that joins this turn names the
+/// run on its audit row, and holds the channel's counter while it does (ADR-0245
+/// CQ2-7).
 ///
 /// `None` is "no such run **in this tenant**" — the workspace predicate is in
 /// the statement beside RLS, so another tenant's run id is a 404 rather than a
@@ -2221,7 +2249,7 @@ pub async fn lock_run_for_cancel_in_tx(
                 ) AS task_active \
            FROM agent_run r \
           WHERE r.workspace_id = $1 AND r.id = $2 \
-          FOR UPDATE",
+          FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(run_id)
@@ -3162,6 +3190,17 @@ mod tests {
             let prompt = format!("{} https://oort.example/join?code=Ab3", "가".repeat(before));
             let run = serde_json::json!({"surface": "mention", "prompt": prompt});
             assert!(!trigger_summary(&run).expect("words").contains("http"));
+        }
+        // Every shape the app takes for a person's invite (ADR-0243 D12).
+        for (kind, words) in [("type", "title"), ("surface", "prompt")] {
+            let excerpt = |text: &str| {
+                let input = serde_json::json!({
+                    kind: if kind == "type" { "work" } else { "mention" }, words: text
+                });
+                trigger_summary(&input).expect("words")
+            };
+            let shown = momo_test_support::shapes_shown_by(excerpt);
+            assert_eq!(shown, Vec::<String>::new(), "{words}");
         }
     }
 

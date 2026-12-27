@@ -1338,22 +1338,9 @@ async fn a_guest_requester_is_refused_for_a_hosted_agent() {
     let f = seed(&su).await;
     let base = start_server(momo_app_pool().await, Knobs::open()).await;
     let client = reqwest::Client::new();
-    // Channel-level guest.
-    add_to_channel(&su, &f, f.outsider, f.channel, "guest").await;
-    let before = snapshot(&su, f.workspace).await;
-    let outcome = post_run(
-        &client,
-        &base,
-        &f,
-        &f.outsider_jwt,
-        f.channel,
-        f.hosted_agent,
-        Uuid::new_v4(),
-    )
-    .await;
-    assert_refused(&su, &f, outcome, 403, None, &before, "channel guest").await;
-    // Workspace-level guest in a regular channel seat.
+    // A guest, whatever their seat in the room says.
     add_to_channel(&su, &f, f.outsider, f.channel, "member").await;
+    let before = snapshot(&su, f.workspace).await;
     sqlx::query(
         "UPDATE workspace_membership SET role='guest' WHERE workspace_id=$1 AND member_id=$2",
     )
@@ -1373,7 +1360,8 @@ async fn a_guest_requester_is_refused_for_a_hosted_agent() {
     )
     .await;
     assert_refused(&su, &f, outcome, 403, None, &before, "workspace guest").await;
-    // Control: the same person as a plain member is accepted.
+    // Control: the same person as a member is accepted, and a guest's seat they still have in the room does not
+    // change that (ADR-0219 D1).
     sqlx::query(
         "UPDATE workspace_membership SET role='member' WHERE workspace_id=$1 AND member_id=$2",
     )
@@ -1382,6 +1370,7 @@ async fn a_guest_requester_is_refused_for_a_hosted_agent() {
     .execute(&su)
     .await
     .expect("promote");
+    add_to_channel(&su, &f, f.outsider, f.channel, "guest").await;
     let (status, body) = post_run(
         &client,
         &base,

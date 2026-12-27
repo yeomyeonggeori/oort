@@ -7,7 +7,7 @@ import {
 import React, {useEffect, useState} from 'react';
 import {Image, Pressable, StyleSheet, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
-import {OortLoader} from '../../design/brand/OortLoader';
+import {ComettoMini} from '../../design/brand/ComettoMini';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
 import {
@@ -31,7 +31,7 @@ import {useConnection} from './ConnectionProvider';
 // 실시간(소켓)만 끊긴 것은 여기서 말하지 않는다 — 그건 대화·에이전트 진행을 보는 화면에서만 뜻이 있다(대화 화면 띠가 말한다).
 //
 // 무엇을 말하나는 코어가 정한다(`presentShellStrip`: 셸이 말하는 원인인가, 방금 돌아왔는가). 이 부품은 그리기만 한다.
-//   · 서 있는 동안: 오르트 로더(다시 붙는 중) 또는 멈춘 마크(기기 오프라인) + 원인 문장 + 설명 한 줄, 서버에 닿지 못함에는
+//   · 서 있는 동안: 좌우로 구르는 한 색 코메토(다시 붙는 중) 또는 눈을 감은 코메토(기기 오프라인) + 원인 문장 + 설명 한 줄, 서버에 닿지 못함에는
 //     「지금 다시 연결」(띠 전체가 단추, 캡슐은 그림 — 대화 화면 띠와 같은 문법).
 //   · 돌아온 뒤 2초: 확인 표시 + 「다시 연결됐어요」. **띠가 섰던 경우에만**(홈이 끊김을 말한 적이 없으면 돌아왔다고도 말하지 않는다).
 //
@@ -75,11 +75,7 @@ export function ShellConnectionStrip(): React.JSX.Element | null {
         </View>
       ) : (
         <View style={styles.mark}>
-          <OortLoader
-            size={LOADER_SIZE}
-            still={strip.mark === CONNECTION_MARK.still}
-            testID="shell-connection-strip-loader"
-          />
+          <ComettoMini still={strip.mark === CONNECTION_MARK.still} testID="shell-connection-strip-loader" />
         </View>
       )}
       <View style={styles.text}>
@@ -121,8 +117,8 @@ export function ShellConnectionStrip(): React.JSX.Element | null {
   );
 }
 
-/** 문장 한 줄 옆 로더 한 변: 대화 화면 띠(20)와 같다. */
-const LOADER_SIZE = 20;
+/** 문장 한 줄 옆의 표시가 차지하는 한 변: 대화 화면 띠와 같다. 코메토(24)는 2pt 씩 물려 서서 띠의 높이를 키우지 않는다. */
+const MARK_SIZE = 20;
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
@@ -143,8 +139,8 @@ const buildStyles = (color: Palette) =>
     },
     pressed: {borderColor: color.textFaint},
     mark: {
-      width: LOADER_SIZE,
-      height: LOADER_SIZE,
+      width: MARK_SIZE,
+      height: MARK_SIZE,
       alignItems: 'center',
       justifyContent: 'center',
     },

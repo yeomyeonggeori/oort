@@ -176,7 +176,7 @@ export function MyToolsPane({
 
       {/* 두 칸 격자의 도구 카드(시안 10 H8 · H9: 좁은 창에서는 한 칸). 찾는 도구 넷과 그 동작은 그대로다. */}
       <ul
-        className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2"
+        className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-2"
         aria-label={formatMessage(TOOLS_KEYS.title)}
         data-testid="tool-cards"
       >

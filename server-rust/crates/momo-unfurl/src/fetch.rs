@@ -15,6 +15,7 @@ use momo_webhook::{
     validated_resolved_addresses, validated_url, HostResolver, OutboundUrl, OutboundUrlError,
     SystemHostResolver,
 };
+use momo_wire::invite_link::address_is_invite;
 use tokio::sync::Semaphore;
 
 pub const HTML_MAX_BYTES: usize = 512 * 1024;
@@ -438,6 +439,12 @@ async fn fetch_guarded<R: HostResolver, G: PinnedGet>(
                 FetchError::Blocked
             }
         };
+        // An invite is not read for a card, a picture or anything else (ADR-0243 D12), so a short
+        // address that leads to one ends here too. Judged on every hop, before the address is
+        // looked at in any other way, and on all of it: what is after a `#` counts.
+        if address_is_invite(&current) {
+            return Err(blocked(redirects));
+        }
         let parsed = match validated_url(&current, allow_development_http) {
             Ok(parsed) => parsed,
             Err(OutboundUrlError::PrivateAddress) | Err(OutboundUrlError::InvalidUrl) => {
@@ -859,6 +866,50 @@ mod tests {
         assert_eq!(getter.hops.load(Ordering::SeqCst), 4); // 3 redirects + final
     }
 
+    /// ADR-0243 D12. A short address does not say where it leads, so an invite is looked for on
+    /// every hop: the request before it is the last one, whatever was being fetched.
+    #[tokio::test]
+    async fn no_fetch_reaches_an_invite_not_even_by_way_of_another_address() {
+        const CODE: &str = "Ab3-_xYz0123456789abcdefghijKLmn";
+        for kind in [
+            FetchKind::Html,
+            FetchKind::Preview,
+            FetchKind::Image,
+            FetchKind::Source,
+            FetchKind::Icon,
+        ] {
+            for place in [
+                "https://oort.example/join?code=",
+                "https://oort.example/?code=",
+                "https://oort.example/join/team?from=chat&code=",
+                "https://oort.example/#/connect?code=",
+                "https://oort.example/?join=oort%3A%2F%2Fjoin%3Fserver%3Dx%26code%3D",
+            ] {
+                let invite = format!("{place}{CODE}");
+                let asked = GuardedScript::new(Vec::new());
+                let refused = asked.fetch(&invite, kind).await.unwrap_err();
+                assert!(refused.is_blocked(), "{kind:?} {place}: {refused:?}");
+                assert_eq!(asked.hops(), 0, "{kind:?} {place}");
+                for before in 1..=MAX_REDIRECTS {
+                    let mut replies: Vec<ScriptedReply> = (1..before)
+                        .map(|n| ScriptedReply::Redirect(format!("https://go.example/{n}")))
+                        .collect();
+                    replies.push(ScriptedReply::Redirect(invite.clone()));
+                    let asked = GuardedScript::new(replies);
+                    let refused = asked.fetch("https://go.example/s", kind).await.unwrap_err();
+                    assert_eq!(refused, FetchError::Blocked, "{kind:?} {place}");
+                    assert_eq!(asked.hops(), before, "{kind:?} {place}");
+                }
+            }
+            // The same page without a code is a page like any other.
+            let page = GuardedScript::new(vec![ScriptedReply::Redirect(
+                "https://oort.example/join".into(),
+            )]);
+            assert!(page.fetch("https://go.example/s", kind).await.is_ok());
+            assert_eq!(page.hops(), 2, "{kind:?}");
+        }
+    }
+
     #[test]
     fn relative_location_resolves_against_the_hop() {
         assert_eq!(
@@ -1169,6 +1220,26 @@ mod tests {
 
     fn files_dns() -> Dns {
         Dns::new(&[("files.example", &["93.184.216.34"])])
+    }
+
+    /// The same over real sockets: the server that would show the invite is this one, and its
+    /// `/join` is never asked for.
+    #[tokio::test]
+    async fn a_short_address_that_leads_to_an_invite_is_the_only_request_the_server_sees() {
+        let fake = Fake::start(|path, _| match path {
+            "/s/abc" => redirect("/join?code=Ab3-_xYz0123456789abcdefghijKLmn"),
+            _ => ok(png()),
+        })
+        .await;
+        let (result, _) = fetch_via(
+            &fake,
+            &files_dns(),
+            &at("files.example", &fake, "/s/abc"),
+            SECOND * 2,
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), FetchError::Blocked);
+        assert_eq!(fake.paths(), ["/s/abc"]);
     }
 
     #[tokio::test]

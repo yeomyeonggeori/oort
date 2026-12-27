@@ -1429,7 +1429,7 @@ async fn slice5_failover_cutoff_operator_env_pin_and_http_epoch_ledger_7793() {
                 return Err(ProviderError::HttpStatus(
                     402,
                     r#"{"error":{"code":"insufficient_quota","message":"insufficient balance"}}"#
-                        .to_string(),
+                        .into(),
                 ));
             }
             Ok(ChatCompletion {

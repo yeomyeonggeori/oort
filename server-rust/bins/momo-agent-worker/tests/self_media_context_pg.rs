@@ -320,7 +320,7 @@ impl ChatProvider for Probe {
                 .unwrap_or("no address in the request");
             return Err(ProviderError::HttpStatus(
                 502,
-                format!("image tool could not fetch {address} (status 404)"),
+                format!("image tool could not fetch {address} (status 404)").into(),
             ));
         }
         self.inner.complete(endpoint, request).await

@@ -28,6 +28,8 @@
 //! | `srv_c2_2_a_repeat_stop_writes_nothing` | remove the `already_cancelled` early return — a second tap appends a second system line and a second audit row |
 //! | `srv_c2_3_only_someone_in_the_room_may_stop_a_run` | widen the gate to any workspace member, or answer 403 instead of 404 for a run that is not there |
 //! | `srv_c2_4_a_finished_run_is_a_conflict_and_a_stop_retires_its_approvals` | let a terminal run answer 200, or leave the run's pending approval in the inbox |
+//! | `c8097_a_stop_and_what_is_written_meanwhile_do_not_wait_for_each_other` | drop `lock_channel_counter_in_tx` from the stop, or lock its run `FOR UPDATE` (ADR-0245 CQ2-7) |
+//! | `c8097_a_stop_that_loses_to_an_approval_is_run_once_more` | `CANCEL_ATTEMPTS` = 1 |
 
 mod common;
 
@@ -1036,4 +1038,264 @@ async fn r22_a_queued_worker_job_in_an_archived_channel_calls_no_model() {
         agent_message_count(&su, &tenant, agent).await >= 1,
         "and is answered"
     );
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0245 CQ2-7 (#8097) — a stop and what is written in the room meanwhile
+// ---------------------------------------------------------------------------
+
+/// Wait until `n` of the server's transactions stand waiting for a lock.
+async fn until_waiting(su: &PgPool, n: i64) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+              WHERE usename = 'momo_app' AND datname = current_database() \
+                AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(su)
+        .await
+        .expect("pg_stat_activity");
+        if waiting >= n {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "transaction {n} never stood waiting"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+/// Everything takes its locks in one order: the run, the channel's counter, messages, jobs. A stop used to come to
+/// the counter last, for its line in the room — after it had marked the asker's message and retired the run's job.
+/// Whatever is written in the room takes the counter first, and then needs that message (a reply to it) or that job
+/// (a second message that joins the turn, and then names its run on an audit row): each waited for the other, and
+/// the person whose request the database undid got an error for pressing stop, or for sending a message.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn c8097_a_stop_and_what_is_written_meanwhile_do_not_wait_for_each_other() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let mut tenant = seed_tenant(&su, &app_pool).await;
+    let agent = seed_channel_agent(&su, &tenant, "hermes").await;
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, tenant.workspace, &tenant.email).await;
+    let deadlocks = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+        )
+        .fetch_one(&su)
+        .await
+        .expect("pg_stat_database")
+    };
+    let mut undone: Vec<String> = Vec::new();
+    for (what, joins, stop_first) in [
+        ("a stop, then a reply to the message", false, true),
+        ("a reply to the message, then a stop", false, false),
+        ("a stop, then a message that joins the turn", true, true),
+        ("a message that joins the turn, then a stop", true, false),
+    ] {
+        if joins {
+            // two of them, alone: a second message there joins a turn nobody has started
+            let opened: Value = http
+                .post(format!("{base}/v1/workspaces/{}/dms", tenant.workspace))
+                .bearer_auth(&token)
+                .json(&json!({"memberId": agent}))
+                .send()
+                .await
+                .expect("open a conversation of two")
+                .json()
+                .await
+                .expect("its body");
+            tenant.channel = opened["channel"]["id"]
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .unwrap_or_else(|| panic!("no id: {opened}"));
+        }
+        let trigger = send(&http, &base, &token, &tenant, "@hermes 배포 시작해줘").await;
+        let trigger = Uuid::parse_str(trigger["id"].as_str().expect("an id")).expect("a uuid");
+        let (run, job): (Uuid, i64) = sqlx::query_as(
+            "UPDATE agent_run r SET input = input || '{\"addressing\": \"dm_implicit\"}' FROM outbox o \
+              WHERE r.trigger_message_id = $1 AND o.workspace_id = r.workspace_id \
+                AND o.kind = 'agent_job' AND lower(o.payload->>'run_id') = r.id::text \
+          RETURNING r.id, o.id",
+        )
+        .bind(trigger)
+        .fetch_one(&su)
+        .await
+        .expect("the turn that waits");
+
+        let before = deadlocks().await;
+        let mut holder = su.begin().await.expect("a transaction");
+        if joins {
+            sqlx::query("SELECT 1 FROM outbox WHERE id = $1 FOR UPDATE").bind(job)
+        } else {
+            sqlx::query("SELECT 1 FROM message WHERE id = $1 FOR UPDATE").bind(trigger)
+        }
+        .execute(&mut *holder)
+        .await
+        .expect("hold what both will want");
+        let stop = {
+            let (http, base, token) = (http.clone(), base.clone(), token.clone());
+            let workspace = tenant.workspace;
+            async move { cancel(&http, &base, &token, workspace, run).await }
+        };
+        let write = {
+            let request = http
+                .post(format!(
+                    "{base}/v1/workspaces/{}/channels/{}/messages",
+                    tenant.workspace, tenant.channel
+                ))
+                .bearer_auth(&token)
+                .json(&if joins {
+                    json!({"clientMsgId": Uuid::new_v4(), "body": "아, 그리고 문서도요"})
+                } else {
+                    json!({"clientMsgId": Uuid::new_v4(), "body": "저도 궁금해요", "rootId": trigger})
+                });
+            async move { request.send().await.expect("send message") }
+        };
+        let (stop, wrote) = if stop_first {
+            let stop = tokio::spawn(stop);
+            until_waiting(&su, 1).await;
+            (stop, tokio::spawn(write))
+        } else {
+            let wrote = tokio::spawn(write);
+            until_waiting(&su, 1).await;
+            (tokio::spawn(stop), wrote)
+        };
+        until_waiting(&su, 2).await;
+        holder.rollback().await.expect("let go");
+        let (stop, wrote) = (
+            stop.await.expect("the stop").status().as_u16(),
+            wrote.await.expect("the message").status().as_u16(),
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await; // the statistics are a second late
+        let locked = deadlocks().await - before;
+        if (stop, wrote, locked) != (200, 201, 0) {
+            undone.push(format!(
+                "{what}: the stop said {stop}, the message {wrote}, deadlocks {locked}"
+            ));
+        }
+        assert_eq!(run_row(&su, run).await.0, "cancelled", "{what}");
+    }
+    assert!(undone.is_empty(), "{undone:#?}");
+}
+
+/// #8097: a stop holds the run and then ends the card that waits on it; an approval holds the card and then moves the
+/// run. Pressed in the same moment, one of the two is undone by the database. An approval has always been run once more
+/// then; a stop answered 500, and the turn went on as approved.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn c8097_a_stop_that_loses_to_an_approval_is_run_once_more() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    let agent = seed_channel_agent(&su, &tenant, "hermes").await;
+    let base = start_server(app_pool.clone()).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, tenant.workspace, &tenant.email).await;
+    let deadlocks = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+        )
+        .fetch_one(&su)
+        .await
+        .expect("pg_stat_database")
+    };
+    let trigger = send(&http, &base, &token, &tenant, "@hermes 배포 시작해줘").await;
+    let trigger = Uuid::parse_str(trigger["id"].as_str().expect("an id")).expect("a uuid");
+    let run: Uuid = sqlx::query_scalar("SELECT id FROM agent_run WHERE trigger_message_id = $1")
+        .bind(trigger)
+        .fetch_one(&su)
+        .await
+        .expect("the turn");
+    // the turn waits for a person's word on a card, as the worker leaves it
+    let (workspace, channel) = (tenant.workspace, tenant.channel);
+    let approval = momo_db::with_tenant_tx(&app_pool, workspace, move |conn| {
+        Box::pin(async move {
+            momo_agent::mark_run_started_in_tx(conn, run).await?;
+            let expires_at = chrono::Utc::now() + chrono::Duration::hours(1);
+            let approval = momo_agent::create_pending_approval_in_tx(
+                conn,
+                workspace,
+                momo_agent::NewApproval {
+                    run_id: run,
+                    channel_id: channel,
+                    requested_by: agent,
+                    action_type: "tool_call".to_string(),
+                    payload: json!({"run_id": run, "tool_call": {"call_id": "call-1",
+                                    "name": "work_session_end",
+                                    "arguments": {"session_id": Uuid::new_v4()}}}),
+                    expires_at,
+                },
+            )
+            .await?;
+            assert!(momo_agent::run::park_run_for_approval_in_tx(conn, run, expires_at).await?);
+            Ok(approval)
+        })
+    })
+    .await
+    .expect("a card that waits");
+    let patience: i64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM current_setting('deadlock_timeout')::interval) * 1000)::bigint",
+    )
+    .fetch_one(&su)
+    .await
+    .expect("deadlock_timeout");
+
+    let before = deadlocks().await;
+    // the stop has the run and wants the channel's counter
+    let mut holder = su.begin().await.expect("a transaction");
+    sqlx::query("SELECT 1 FROM channel_seq WHERE channel_id = $1 FOR UPDATE")
+        .bind(channel)
+        .execute(&mut *holder)
+        .await
+        .expect("hold the counter");
+    let stop = {
+        let (http, base, token) = (http.clone(), base.clone(), token.clone());
+        tokio::spawn(async move { cancel(&http, &base, &token, workspace, run).await })
+    };
+    until_waiting(&su, 1).await;
+    // the approval has the card and wants the run. It has looked for a circle, and there was none yet
+    let decision = http
+        .post(format!(
+            "{base}/v1/workspaces/{workspace}/approvals/{approval}/decision"
+        ))
+        .bearer_auth(&token)
+        .json(
+            &json!({"approval_id": approval, "approve": true, "client_decision_id": Uuid::new_v4()}),
+        );
+    let approve = tokio::spawn(async move { decision.send().await.expect("the approval") });
+    until_waiting(&su, 2).await;
+    let patience = u64::try_from(patience).expect("milliseconds");
+    tokio::time::sleep(std::time::Duration::from_millis(patience + 500)).await;
+    // now the stop comes to the card, and closes the circle: it is the one that is undone
+    holder.rollback().await.expect("let the counter go");
+    let (stop, approve) = (
+        stop.await.expect("the stop").status().as_u16(),
+        approve.await.expect("the approval").status().as_u16(),
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await; // the statistics are a second late
+    assert_eq!(
+        deadlocks().await - before,
+        1,
+        "control: they did wait for each other"
+    );
+    assert_eq!((stop, approve), (200, 200));
+    assert_eq!(run_row(&su, run).await.0, "cancelled", "the stop is kept");
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job' \
+            AND status IN ('pending', 'processing')",
+    )
+    .bind(workspace)
+    .fetch_one(&su)
+    .await
+    .expect("the jobs");
+    assert_eq!(open, 0, "and what was approved is not run");
 }

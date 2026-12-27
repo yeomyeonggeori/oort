@@ -131,20 +131,24 @@ export function ComposerTools({
     <div className="flex items-center gap-1">
       {/* 「+」는 도구 줄의 맨 왼쪽이다. 첨부이고, 앱 피커(#4315)가 서면 이 자리의 메뉴가 된다. */}
       <AttachButton onPick={onPickFiles} disabled={attachDisabled} className={settled} />
-      <Tooltip label={formatMessage("chat.composer.insertMention")} side="top">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={cn("tap-target shrink-0", settled)}
-          disabled={toolsDisabled}
-          aria-label={formatMessage("chat.composer.insertMention")}
-          data-testid={`${testIdPrefix}-mention-trigger`}
-          onClick={onInsertMention}
-        >
-          <AtSign aria-hidden="true" />
-        </Button>
-      </Tooltip>
+      {/* 대화 옆 스레드처럼 카드가 3xs(256px)보다 좁으면 다 서지 못해 보내기가 판 밖에서 잘린다(#8126). 멘션 단추가 접힌다: 글 칸에 @를 쳐도 같은 목록이
+          열린다. 시계와 보내기는 다른 길이 없어 남는다. 단추가 아니라 감싼 칸째 접는다: 빈 칸이 남으면 사이 간격이 두 번 든다. */}
+      <span className="contents @max-3xs:hidden">
+        <Tooltip label={formatMessage("chat.composer.insertMention")} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("tap-target shrink-0", settled)}
+            disabled={toolsDisabled}
+            aria-label={formatMessage("chat.composer.insertMention")}
+            data-testid={`${testIdPrefix}-mention-trigger`}
+            onClick={onInsertMention}
+          >
+            <AtSign aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </span>
       <Tooltip label={formatMessage("chat.composer.insertEmoticon")} side="top">
         <Button
           type="button"
@@ -159,16 +163,17 @@ export function ComposerTools({
           <Smile aria-hidden="true" />
         </Button>
       </Tooltip>
-      <ComposerFormatButton
-        available={format.available}
-        open={format.open}
-        hasText={format.hasText}
-        onPress={format.onPress}
-        testId={`${testIdPrefix}-format-trigger`}
-        // 카드가 xs(320px)보다 좁으면(접히지 않은 사이드바 옆 600폭, 스레드 패널) 서식 단추부터 접는다: 단추를 더 얹으면 ▾가 카드 밖으로
-        // 나간다. 서식은 ⌘B·⌘I 로도 닿는다.
-        className="@max-xs:hidden"
-      />
+      {/* 카드가 xs(320px)보다 좁으면(접히지 않은 사이드바 옆 600폭, 스레드 패널) 서식 단추부터 접는다: 단추를 더 얹으면 ▾가 카드 밖으로
+          나간다. 서식은 ⌘B·⌘I 로도 닿는다. */}
+      <span className="contents @max-xs:hidden">
+        <ComposerFormatButton
+          available={format.available}
+          open={format.open}
+          hasText={format.hasText}
+          onPress={format.onPress}
+          testId={`${testIdPrefix}-format-trigger`}
+        />
+      </span>
     </div>
   );
 }

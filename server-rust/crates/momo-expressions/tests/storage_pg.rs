@@ -6,6 +6,7 @@ use momo_db::sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
     Row,
 };
+use momo_db::tenant::REQUEST_HUMAN_MEMBER;
 use momo_db::{with_tenant_tx, PgPool};
 use momo_expressions::{
     self as e, cutout::Outcome, Actor, Choice, Error, Metadata, Origin, Report,
@@ -126,6 +127,27 @@ fn choice(d: &Value) -> Choice {
 fn expression_id(v: &Value) -> Uuid {
     Uuid::parse_str(v["expression"]["id"].as_str().unwrap()).unwrap()
 }
+/// Reports as the server does: in the store's own transaction, with the person who asks bound to it.
+async fn report(
+    api: &PgPool,
+    who: Actor,
+    id: Uuid,
+    reason: &str,
+    detail: Option<&str>,
+) -> Result<Value, Error> {
+    let report = Report {
+        reason: reason.into(),
+        detail: detail.map(Into::into),
+    };
+    let filed = e::transaction(api, who, move |conn| {
+        Box::pin(async move {
+            Ok(e::report_in_tx(conn, who, id, &report, &[], false, false)
+                .await?
+                .answer)
+        })
+    });
+    REQUEST_HUMAN_MEMBER.scope(who.member, filed).await
+}
 
 #[tokio::test]
 #[ignore = "real PG; security-nightly workspace ignored pass"]
@@ -238,7 +260,7 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
         Err(Error::NotFound)
     ));
     assert!(matches!(
-        e::mutate(&api, member, id, None, None).await,
+        e::mutate(&api, member, id, None).await,
         Err(Error::Role)
     ));
     let mut face = meta("subject_face");
@@ -293,17 +315,7 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
             .unwrap();
     sqlx::query(&format!("CREATE OR REPLACE FUNCTION expression_test_outbox_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.workspace_id='{}'::uuid AND NEW.payload->'data'->>'type'='expression.changed' THEN RAISE EXCEPTION 'expression canary failure'; END IF; RETURN NEW; END $$", owner.workspace)).execute(&su).await.unwrap();
     sqlx::query("CREATE TRIGGER expression_test_outbox_fail BEFORE INSERT ON outbox FOR EACH ROW EXECUTE FUNCTION expression_test_outbox_fail()").execute(&su).await.unwrap();
-    let failed = e::mutate(
-        &api,
-        member,
-        id,
-        None,
-        Some(Report {
-            reason: "face".into(),
-            detail: Some("private report".into()),
-        }),
-    )
-    .await;
+    let failed = report(&api, member, id, "face", Some("private report")).await;
     sqlx::query("DROP TRIGGER expression_test_outbox_fail ON outbox")
         .execute(&su)
         .await
@@ -320,44 +332,52 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
             .await
             .unwrap();
     assert_eq!(before, after);
-    let reports: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM expression_report WHERE expression_id=$1")
+    let lines = |su: &PgPool| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT state FROM moderation_reporter WHERE expression_id=$1",
+            )
             .bind(id)
-            .fetch_one(&su)
+            .fetch_all(&su)
             .await
-            .unwrap();
-    assert_eq!(reports, 0);
-    let hidden = e::mutate(
-        &api,
-        member,
-        id,
-        None,
-        Some(Report {
-            reason: "face".into(),
-            detail: Some("private report".into()),
-        }),
-    )
-    .await
-    .unwrap();
+            .unwrap()
+        }
+    };
+    assert_eq!(lines(&su).await, [""; 0]);
+    let hidden = report(&api, member, id, "face", Some("private report"))
+        .await
+        .unwrap();
     assert_eq!(hidden["expression"]["status"], "hidden");
     assert!(hidden["expression"]["media"].is_null());
+    // The only administrator made it, so nobody can look into the report. It is hidden all the same (ADR-0241 D1).
+    assert_eq!(lines(&su).await, ["no_viewer"]);
     let delta = e::list(&api, owner, Some(before.to_string()))
         .await
         .unwrap();
     assert_eq!(delta["reset"], false);
     assert_eq!(delta["items"].as_array().unwrap().len(), 1);
     assert_eq!(delta["items"][0]["status"], "hidden");
-    let audit: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='expression.hidden'",
+    let audit: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT actor_member_id FROM audit_log WHERE workspace_id=$1 AND action='expression.hidden'",
     )
     .bind(owner.workspace)
-    .fetch_one(&su)
+    .fetch_all(&su)
     .await
     .unwrap();
     assert_eq!(
-        audit, 1,
-        "the failed hide must leave no audit; the committed hide must leave one"
+        audit,
+        [None],
+        "the failed hide must leave no audit; the committed hide must leave one, and it names nobody"
     );
+    // The server before this one kept its reports here, and does again after a rollback.
+    sqlx::query("INSERT INTO expression_report(workspace_id,expression_id,reporter_id,reason) VALUES($1,$2,$3,'other')")
+        .bind(owner.workspace)
+        .bind(id)
+        .bind(member.member)
+        .execute(&su)
+        .await
+        .unwrap();
     let visible = e::transaction(&api, member, |conn| {
         Box::pin(async move {
             Ok(
@@ -464,7 +484,7 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
     assert_eq!(outbox["data"]["type"], "expression.changed");
     assert!(!outbox.to_string().contains("private report"));
     assert!(!outbox.to_string().contains("bytes"));
-    let deleted = e::mutate(&api, owner, id, None, None).await.unwrap();
+    let deleted = e::mutate(&api, owner, id, None).await.unwrap();
     assert_eq!(deleted["expression"]["status"], "deleted");
     let delta = e::list(
         &api,
@@ -475,18 +495,7 @@ async fn tenant_force_fk_pins_rights_reports_and_transaction_sabotage() {
     .unwrap();
     assert_eq!(delta["items"][0]["status"], "deleted");
     assert_eq!(
-        e::mutate(
-            &api,
-            member,
-            id,
-            None,
-            Some(Report {
-                reason: "other".into(),
-                detail: None
-            })
-        )
-        .await
-        .unwrap()["expression"]["status"],
+        report(&api, member, id, "other", None).await.unwrap()["expression"]["status"],
         "deleted"
     );
     let again = draft(&api, owner, "security_party").await;
@@ -628,18 +637,7 @@ async fn quota_name_replacement_races_snapshot_delta_ttl_and_immutable_storage()
     .await
     .unwrap();
     assert_eq!(count, 1000);
-    e::mutate(
-        &api,
-        member,
-        id,
-        None,
-        Some(Report {
-            reason: "other".into(),
-            detail: None,
-        }),
-    )
-    .await
-    .unwrap();
+    report(&api, member, id, "other", None).await.unwrap();
     let waiting = draft(&api, owner, "quota_after_hide").await;
     assert!(
         matches!(
@@ -648,7 +646,7 @@ async fn quota_name_replacement_races_snapshot_delta_ttl_and_immutable_storage()
         ),
         "hidden entries still use quota"
     );
-    e::mutate(&api, owner, id, None, None).await.unwrap();
+    e::mutate(&api, owner, id, None).await.unwrap();
     e::activate(&api, owner, choice(&waiting)).await.unwrap();
     let overflow = e::list(&api, owner, Some("0".into())).await.unwrap();
     assert_eq!(
@@ -868,6 +866,12 @@ async fn migration_167_blanks_the_words_of_drafts_that_expired_before_it() {
     );
     let migration =
         include_str!("../../../../server/Migrations/167_expression_draft_expiry_blanks_prompt.sql");
+    // Later migrations changed the trigger function that this one lays again, and the other tests need theirs.
+    let latest: String =
+        sqlx::query_scalar("SELECT pg_get_functiondef('expression_immutable'::regproc)")
+            .fetch_one(&su)
+            .await
+            .unwrap();
     for _ in 0..2 {
         let mut tx = su.begin().await.unwrap();
         sqlx::raw_sql(migration).execute(&mut *tx).await.unwrap();
@@ -877,6 +881,7 @@ async fn migration_167_blanks_the_words_of_drafts_that_expired_before_it() {
         assert_eq!(origin_of(&su, ws, id).await, expected);
         assert_eq!(state_of(&su, ws, id).await, "expired");
     }
+    sqlx::raw_sql(&latest).execute(&su).await.unwrap();
 }
 
 // ---- ADR-0218 증보 4 §10 (#4961): the kind of a registration ----------------------------------
@@ -1175,7 +1180,6 @@ async fn every_change_writes_its_detail_ahead_of_the_plain_notice() {
             display_name: Some("새 이름".into()),
             tags: None,
         }),
-        None,
     )
     .await
     .unwrap();
@@ -1205,18 +1209,9 @@ async fn every_change_writes_its_detail_ahead_of_the_plain_notice() {
     assert_eq!(data["action"], "created");
     assert_eq!(data["expressionIds"], json!([second_id]));
     seen = rows.len();
-    let hidden = e::mutate(
-        &api,
-        member,
-        second_id,
-        None,
-        Some(Report {
-            reason: "other".into(),
-            detail: Some("private report".into()),
-        }),
-    )
-    .await
-    .unwrap();
+    let hidden = report(&api, member, second_id, "other", Some("private report"))
+        .await
+        .unwrap();
     let rows = rail(&su, ws).await;
     let data = pair_after(&rows, seen, ws, hidden["version"].as_str().unwrap());
     assert_eq!(data["action"], "hidden");
@@ -1224,7 +1219,7 @@ async fn every_change_writes_its_detail_ahead_of_the_plain_notice() {
     seen = rows.len();
 
     // 4. A delete — `deleted`, the id.
-    let deleted = e::mutate(&api, owner, first_id, None, None).await.unwrap();
+    let deleted = e::mutate(&api, owner, first_id, None).await.unwrap();
     assert_eq!(deleted["expression"]["status"], "deleted");
     let rows = rail(&su, ws).await;
     let data = pair_after(&rows, seen, ws, deleted["version"].as_str().unwrap());
@@ -1534,18 +1529,7 @@ async fn the_database_alone_holds_the_wide_caps_and_still_is_one_more_guarded_si
         not_found(e::image(&api, member, id, "poster".into(), still_sha.clone(), false).await),
         "not a size"
     );
-    e::mutate(
-        &api,
-        member,
-        id,
-        None,
-        Some(Report {
-            reason: "other".into(),
-            detail: None,
-        }),
-    )
-    .await
-    .unwrap();
+    report(&api, member, id, "other", None).await.unwrap();
     assert!(
         not_found(e::image(&api, owner, id, "still".into(), still_sha.clone(), false).await),
         "hidden"
@@ -1567,7 +1551,7 @@ async fn the_database_alone_holds_the_wide_caps_and_still_is_one_more_guarded_si
     )
     .await
     .is_ok());
-    e::mutate(&api, owner, gone_id, None, None).await.unwrap();
+    e::mutate(&api, owner, gone_id, None).await.unwrap();
     assert!(
         not_found(e::image(&api, owner, gone_id, "still".into(), gone_sha, false).await),
         "deleted"

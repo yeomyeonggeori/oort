@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { assertGuideLine, type ComettoExpression } from "@momo/core/features/onboarding/guide";
 import { OortMark } from "@/design/brand/OortMark";
 import { OortWord } from "@/design/brand/OortWord";
@@ -10,34 +10,27 @@ import "./entryScene.css";
 
 // Reading this as: the first screen of oort on web+Tauri, density 3/10, motion 3/10.
 
-/** 밤하늘의 별: 자리(가로 · 세로, 1000 × 800) · 반지름 · 진하기. 밝은 모드에서는 그리지 않는다. */
-const STARS: readonly (readonly [number, number, number, number])[] = [
-  [42, 96, 1, 0.5], [118, 34, 1.4, 0.8], [176, 212, 0.9, 0.5], [205, 88, 0.8, 0.4], [262, 40, 1, 0.6], [318, 126, 1.5, 0.8],
-  [356, 58, 0.8, 0.4], [402, 196, 1, 0.6], [441, 30, 1.8, 0.9], [468, 142, 0.9, 0.5], [517, 78, 1, 0.6], [548, 236, 1.3, 0.7],
-  [590, 120, 0.8, 0.4], [24, 300, 1.2, 0.6], [88, 384, 0.8, 0.4], [452, 320, 1.6, 0.8], [506, 404, 0.9, 0.5], [560, 356, 1, 0.5],
-  [396, 452, 0.9, 0.4], [30, 508, 1, 0.5], [482, 540, 1.2, 0.5], [612, 28, 1, 0.6], [655, 190, 0.9, 0.5], [138, 150, 0.8, 0.4],
-];
-
 /**
- * 장면: 하늘 · 궤도 · 큰 oort 글자 · 걸터앉은 코메토 · 입력이 놓이는 둥근 면. 뜻이 있는 글은 여기에 없다.
- * icon-system-exception(ADR-0172): 하늘의 별 · 궤도 · 달은 아이콘이 아니라 바탕 그림이라 로컬 SVG로 그린다.
+ * 장면의 하늘 (#8126, owner 확정 「별먼지 고리」). 첫 장은 늘 그라데이션 하나다. 고리와 움직이는 별 · 먼지 · 위성은 화면이 뜬 뒤에
+ * `skyStage`가 놓는다. 받지 못하면 그라데이션이 남는다. 장식이라 알릴 일이 아니다.
  */
+function EntrySky() {
+  const sky = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = sky.current;
+    if (!host || typeof matchMedia === "undefined" || typeof IntersectionObserver === "undefined" || typeof ResizeObserver === "undefined") return;
+    const run = new AbortController();
+    void import("./skyStage").then(({ startSky }) => startSky(host, run.signal), () => undefined);
+    return () => run.abort();
+  }, []);
+  return <div ref={sky} className="entry-sky" />;
+}
+
+/** 장면: 하늘 · 큰 oort 글자 · 걸터앉은 코메토 · 입력이 놓이는 둥근 면. 뜻이 있는 글은 여기에 없다. */
 function EntryArt({ expression }: { expression: ComettoExpression }) {
   return (
     <div className="entry-art" aria-hidden="true">
-      <svg className="entry-sky" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMax slice">
-        <g className="entry-stars">
-          {STARS.map(([x, y, r, o]) => (
-            <circle key={`${x}-${y}`} cx={x} cy={y} r={r} opacity={o} />
-          ))}
-        </g>
-        <g className="entry-orbits">
-          <circle cx="300" cy="560" r="300" />
-          <circle cx="300" cy="560" r="440" />
-          <circle cx="300" cy="560" r="600" />
-        </g>
-        <circle className="entry-moon" cx="88" cy="348" r="11" />
-      </svg>
+      <EntrySky />
       <OortWord className="entry-word" />
       <ComettoPerch expression={expression} />
       <div className="entry-side" />

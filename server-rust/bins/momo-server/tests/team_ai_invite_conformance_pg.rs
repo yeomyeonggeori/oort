@@ -1658,10 +1658,12 @@ async fn i14_the_helper_raises_no_admin_link_and_a_card_that_says_admin_is_refus
         .expect("the default role is a card");
 
     // The decision: a card drawn as member whose stored role now says admin (a way in other than
-    // the proposal) is refused, and stays pending.
+    // the proposal) is refused, and stays pending. For one person, as an admin link has to be
+    // (ADR-0243 D3): the role is all that is wrong with it.
     let sideways = h.raise_invite().await;
     sqlx::query(
-        "UPDATE approval SET payload = jsonb_set(payload, '{action,args,role}', '\"admin\"') \
+        "UPDATE approval SET payload = jsonb_set(jsonb_set(payload, '{action,args,role}', '\"admin\"'), \
+                                                 '{action,args,maxUses}', '1') \
           WHERE id = $1",
     )
     .bind(sideways.approval_id)

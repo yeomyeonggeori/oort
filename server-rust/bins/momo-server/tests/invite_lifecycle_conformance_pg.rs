@@ -723,9 +723,11 @@ async fn guest_invites_are_paused_at_create_regenerate_and_redeem() {
     assert_eq!(dead.status, 410, "{}", dead.body);
     assert_eq!(error_message(&dead.body), "invite code is revoked");
 
-    // -- member and admin invites are exactly what they were --------------
-    for role in ["member", "admin"] {
-        let (code, id) = issue_invite(&http, &base, &owner, fixture.workspace, role, 2).await;
+    // -- member and admin invites are exactly what they were (an admin's is for one person,
+    //    ADR-0243 D3) --------------
+    for (role, max_uses) in [("member", 2), ("admin", 1)] {
+        let (code, id) =
+            issue_invite(&http, &base, &owner, fixture.workspace, role, max_uses).await;
         let regenerated = send(
             http.post(format!(
                 "{base}/v1/workspaces/{}/invites/{id}/regenerate",
@@ -779,32 +781,33 @@ async fn the_mint_function_refuses_a_paused_role_on_its_own() {
     let owner_id = fixture.owner.id;
     let before = invite_rows(&su, workspace).await;
 
-    let refused = momo_db::with_tenant_tx(&app_pool, workspace, move |conn| {
-        Box::pin(async move {
-            Ok(
-                momo_settings::create_invite(conn, workspace, "guest", 1, None, owner_id)
-                    .await
-                    .is_err(),
-            )
+    let mint = |role: &'static str| {
+        momo_db::with_tenant_tx(&app_pool, workspace, move |conn| {
+            Box::pin(async move {
+                let order = momo_settings::InviteOrder {
+                    role,
+                    max_uses: 1,
+                    expires_at_ms: None,
+                    card: momo_settings::InviteCard::default(),
+                };
+                momo_settings::create_invite(conn, workspace, owner_id, order).await
+            })
         })
-    })
-    .await
-    .expect("tenant tx");
-    assert!(refused, "create_invite must not mint a paused role");
+    };
+    let refused = mint("guest").await.expect("tenant tx");
+    assert!(
+        matches!(
+            refused,
+            Err(momo_settings::InviteOrderRefused::Spec(
+                momo_settings::InviteSpecInvalid::GuestInvitesPaused
+            ))
+        ),
+        "create_invite must not mint a paused role: {refused:?}"
+    );
     assert_eq!(invite_rows(&su, workspace).await, before);
 
-    let minted = momo_db::with_tenant_tx(&app_pool, workspace, move |conn| {
-        Box::pin(async move {
-            Ok(
-                momo_settings::create_invite(conn, workspace, "member", 1, None, owner_id)
-                    .await
-                    .is_ok(),
-            )
-        })
-    })
-    .await
-    .expect("tenant tx");
-    assert!(minted, "the same call still mints a member invite");
+    let minted = mint("member").await.expect("tenant tx");
+    assert!(minted.is_ok(), "the same call still mints a member invite");
     assert_eq!(invite_rows(&su, workspace).await, before + 1);
 }
 

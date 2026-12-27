@@ -147,7 +147,6 @@ export const messageKeys = [
   "chat.header.openChannelInfo",
   "chat.header.openConversationInfo",
   "chat.header.openMenu",
-  "chat.hint.composerKeys",
   "chat.hint.editorKeys",
   "chat.info.agentInfo",
   "chat.info.agentInfoHint",
@@ -533,7 +532,6 @@ export const argumentSpecs = {
   "chat.header.openChannelInfo": {},
   "chat.header.openConversationInfo": {},
   "chat.header.openMenu": {},
-  "chat.hint.composerKeys": {},
   "chat.hint.editorKeys": {},
   "chat.info.agentInfo": {},
   "chat.info.agentInfoHint": {},
@@ -921,7 +919,6 @@ export interface MessageArgs {
   "chat.header.openChannelInfo": Record<string, never>;
   "chat.header.openConversationInfo": Record<string, never>;
   "chat.header.openMenu": Record<string, never>;
-  "chat.hint.composerKeys": Record<string, never>;
   "chat.hint.editorKeys": Record<string, never>;
   "chat.info.agentInfo": Record<string, never>;
   "chat.info.agentInfoHint": Record<string, never>;

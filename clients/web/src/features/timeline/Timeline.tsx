@@ -58,6 +58,7 @@ import { prefersReducedMotion } from "@/app/sidebarPane";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import type { DmGroupFacts } from "@momo/core/features/workspace/directory";
 import type { OpenWorkSession } from "@/features/work/openWorkSession";
+import { cn } from "@/design/lib/cn";
 import { Skeleton } from "@/features/common/States";
 import {
   buildTimelineItems,
@@ -78,6 +79,10 @@ import {
   foldDeletedRuns,
   type DeletedFoldFields,
 } from "@momo/core/features/timeline/deletedFold";
+import { foldHiddenRuns, type HiddenRunFields } from "@momo/core/features/moderation/hiddenRuns";
+import { useHidden, useHiddenVerdict, useReveal } from "@/features/moderation/hiddenContext";
+import { HideAgain } from "@/features/moderation/hiddenParts";
+import { useShownRollup } from "@/features/moderation/useShownRollup";
 import { isStreamRunEnded } from "@momo/core/features/timeline/streamStop";
 import { groupRepliesByRoot, liveThreadRollup } from "@momo/core/features/timeline/threadSummary";
 import { mainFlowMessages } from "@momo/core/features/timeline/threadHome";
@@ -87,7 +92,7 @@ import { useEndedRuns } from "@/features/agents/endedRuns";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
-import { runStatusForMessage } from "./runStatus";
+import { answeredRuns, NO_ANSWERS, runStatusForMessage } from "./runStatus";
 import { useStandingRequestCards } from "@/features/agents/requestCardStore";
 
 import {
@@ -192,6 +197,7 @@ const SMOOTH_JUMP_QUIET_MS = 1_300;
 
 /** 답글이 없는 루트가 부르는 빈 배열 — 렌더마다 새 배열을 만들지 않는다. */
 const NO_REPLIES: readonly Message[] = [];
+const NO_MESSAGES: Message[] = [];
 
 /**
  * 이 목록이 그리는 항목. 코어 스트림에 삭제 접기의 두 필드가 얹힌 것이다
@@ -199,8 +205,8 @@ const NO_REPLIES: readonly Message[] = [];
  * 커서도 그것을 모른다.
  */
 type FoldedItem =
-  | (TimelineItem & DeletedFoldFields)
-  | ChannelIntroItem;
+  | (TimelineItem & DeletedFoldFields & HiddenRunFields)
+  | (ChannelIntroItem & { hidden?: undefined });
 
 /** Oldest message currently in the stream, with its position. */
 function anchorOf(
@@ -231,9 +237,10 @@ function seqRangeOf(
   return firstSeq === null || lastSeq === null ? null : { firstSeq, lastSeq };
 }
 
+/** 겹쳐 둔 가린 글이면 그 글을 대신해 서 있는 자리다(`moderation/hiddenRuns.ts`). */
 function indexOfSeq(items: FoldedItem[], seq: number): number {
   return items.findIndex(
-    (item) => item.kind === "message" && item.message.seq === seq
+    (item) => item.kind === "message" && (item.message.seq === seq || (item.hidden?.open === false && item.hidden.seqs.includes(seq)))
   );
 }
 
@@ -323,9 +330,9 @@ interface AnchorState {
 // 조용히 틀릴 수 있어서 따로 산다: `navigation.ts`.
 
 export function Timeline({
-  messages,
+  messages: received,
   directory,
-  status,
+  status: loadStatus,
   channelKind,
   channelArchived,
   messageLayout = "bubble",
@@ -549,6 +556,13 @@ export function Timeline({
   // 행이 있을 때 조회가 2500번이 되고, 그 값은 스크롤마다 다시 계산된다. 키는
   // 소문자 id다 - 와이어가 대소문자를 섞어 보낸다(Swift `uuidString`은 대문자,
   // 페이지 행은 소문자).
+  // 신고한 글의 목록을 한 번도 못 읽은 기기는 답을 1초까지 기다렸다가 글을 그린다(ADR-0241 D5). 그동안은 글을 받지 않은 것으로 친다: 뼈대와 들어온
+  // 자리 잡기가 첫 쪽을 기다릴 때와 같은 길로 돈다.
+  const waiting = useHidden().book === null;
+  const messages = waiting ? NO_MESSAGES : received;
+  const status = waiting ? "loading" : loadStatus;
+  const verdictOf = useHiddenVerdict();
+  const reveal = useReveal(received[0]?.channelId ?? null);
   const byId = useMemo(() => {
     const index = new Map<string, Message>();
     for (const message of messages) index.set(message.id.toLowerCase(), message);
@@ -576,10 +590,13 @@ export function Timeline({
   // `viewing`은 그리는 쪽만 켠다(아래 행 렌더): 열린 스레드가 바뀌어도 이 함수의 동일성은 그대로여야 삭제 접기(`items`)의 스트림이
   // 다시 지어지지 않는다 — 접기가 묻는 것은 「요약이 있는가」뿐이고 그것은 `viewing`과 상관없다.
   const viewingKey = viewingThreadId == null ? null : viewingThreadId.toLowerCase();
+  const shownRollup = useShownRollup(byId);
   const rollupFor = useCallback(
-    (message: Message, viewing = false) =>
-      liveThreadRollup(message, repliesByRoot.get(message.id.toLowerCase()) ?? NO_REPLIES, myMemberIdForFold, viewing),
-    [repliesByRoot, myMemberIdForFold]
+    (message: Message, viewing = false) => {
+      const replies = repliesByRoot.get(message.id.toLowerCase()) ?? NO_REPLIES;
+      return shownRollup(message, liveThreadRollup(message, replies, myMemberIdForFold, viewing), replies);
+    },
+    [repliesByRoot, myMemberIdForFold, shownRollup]
   );
 
   // 연달아 지워진 메시지는 한 줄로 접힌다 (감사 M-1). 폰이 먼저 고쳤고, 코어 승격과
@@ -657,14 +674,20 @@ export function Timeline({
   );
   const items = useMemo(() => {
     const folded = foldDeletedRuns(
-      buildTimelineItems(presentableRows(mainMessages), {
-        lastReadSeq,
-        unreadCount,
-        recoveryMarkers,
-        pending,
-        echoPins,
-        serverOffsetMs,
-      }),
+      // 가린 글을 먼저 겹친다: 지워진 글도 신고했으면 이름 없이 가려져 있어야 한다.
+      foldHiddenRuns(
+        buildTimelineItems(presentableRows(mainMessages), {
+          lastReadSeq,
+          unreadCount,
+          recoveryMarkers,
+          pending,
+          echoPins,
+          serverOffsetMs,
+        }),
+        (item) => (item.kind === "message" ? item.message : null),
+        verdictOf,
+        reveal.isOpen
+      ),
       (item) => ({
         hasRollup: rollupFor(item.message) !== null,
         hasReactions:
@@ -690,6 +713,8 @@ export function Timeline({
     myMemberIdForFold,
     rollupFor,
     showIntro,
+    verdictOf,
+    reveal,
   ]);
 
   // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 `items` 에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
@@ -704,8 +729,10 @@ export function Timeline({
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
     runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
-  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 생각 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
-  const cardsHere = channelKind !== undefined && !(channelKind === "dm" && peer?.kind === "agent");
+  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 입력창 위 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
+  const agentDm = channelKind === "dm" && peer?.kind === "agent";
+  const cardsHere = channelKind !== undefined && !agentDm;
+  const answered = useMemo(() => (agentDm ? answeredRuns(messages, directory) : NO_ANSWERS), [agentDm, messages, directory]);
   const standingCards = useStandingRequestCards(channelRuns, cardsHere);
 
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
@@ -1106,20 +1133,32 @@ export function Timeline({
   // 창의 높이가 줄어도(DS2-6 #2718), 줄 높이가 바뀌어도(#5575) 바닥은 바닥이고, 위를 읽던 사람의 줄은
   // 제자리다. 이 목록 안에서는 브라우저 스크롤 앵커링이 돌지 않아(`timeline-scroller`) 그림 줄이 자라면 목록이 밀린다.
   // 판정·바로잡기의 규칙은 `scrollHold.ts`(스레드 답글 목록과 같은 모듈, 가상 목록용 규칙은 `virtualListHold`).
-  // 진입 첫 그림이 서기 전(`data-placed` 가 없을 때)은 지키지 않는다(#5717): 붙을 때의 맨 위 줄을 「보던 줄」로 적어 가상 목록이
-  // 바닥으로 간 것을 맨 위로 되돌렸다. 값은 보지 않는다 — 안전판(`timeout`) · 이동(`jump`)으로 보인 뒤에도 그때부터 지킨다.
+  // 들어가는 중에는 지키지 않는다(#5717): 붙을 때의 맨 위 줄을 「보던 줄」로 적어 가상 목록이 바닥으로 간 것을 맨 위로 되돌렸다.
   const holdRef = useRef<ScrollHold | null>(null);
+  /**
+   * 아직 들어가는 중인 상자: `entryReveal` 이 앉히고 손을 뗄 때까지. 보이기 시작한 것(`data-placed`)은 끝이 아니다(#8126). 느린 기계에서는 앉은 바로 그
+   * 프레임에 자리 지키기가 뒤이어 돌아 방금 앉은 목록을 맨 위로 되돌렸고, 사람은 옛 글을 0.5초쯤 보다가 바닥으로 튀었다.
+   */
+  const enteringRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!scrollerEl) return;
-    // 갈 글로 들어가는 중에는 보인 뒤에도 자리가 굳기 전까지 목록의 몫이다: 처음 적은 맨 위 줄을 지키면 가운데 선 글을 도로 밀어낸다(#8183).
-    const entering = () => !scrollerEl.hasAttribute(PLACED_ATTRIBUTE) || entryTargetRef.current !== null;
-    const hold = holdScrollPosition(scrollerEl, virtualListHold(() => firstItemIndexRef.current, entering));
+    const hold = holdScrollPosition(scrollerEl, virtualListHold(() => firstItemIndexRef.current, () => enteringRef.current === scrollerEl));
     holdRef.current = hold;
     return () => {
       hold.stop();
       if (holdRef.current === hold) holdRef.current = null;
     };
   }, [scrollerEl]);
+
+  // 옛 쪽이 앞에 붙는 커밋을 위 바로잡기에 알린다(#5641). 목록은 받은 값을 제 레이아웃 효과에서 퍼뜨리고 줄은 이 커밋이 끝난 뒤에 다시 그리므로, 여기서
+  // 재는 줄은 아직 붙기 전의 자리다. 붙은 뒤에도 같은 글인 것은 지금까지 가장 옛 글과 그 아래의 줄뿐이다(위의 날짜 · 안 읽음 줄은 옮겨 간다).
+  const shownRef = useRef<{ epoch: number; firstItemIndex: number; oldest: number } | null>(null);
+  useLayoutEffect(() => {
+    const before = shownRef.current;
+    shownRef.current = { epoch, firstItemIndex, oldest: firstItemIndex + (anchorOf(items)?.index ?? Number.POSITIVE_INFINITY) };
+    if (before?.epoch !== epoch || firstItemIndex >= before.firstItemIndex) return;
+    holdRef.current?.prepended((row) => Number(row) >= before.oldest);
+  }, [items, epoch, firstItemIndex]);
 
   // 진입 첫 그림(#5678): 새로 선 스크롤 상자는 가장 새 줄이 바닥에 붙을 때까지 그리지 않는다(`entryReveal.ts`). 상자가 바뀌면(대화를
   // 바꿔 목록이 다시 섬) 새 상자는 `data-placed` 없이 태어나 저절로 가려지고 여기서 다시 지켜본다.
@@ -1133,11 +1172,13 @@ export function Timeline({
       return index >= 0 ? index : list.length - 1;
     };
     const settled = () => {
+      enteringRef.current = null;
       if (entryTargetRef.current === target) entryTargetRef.current = null;
       if (target !== null) jumpQuietUntilRef.current = performance.now() + JUMP_QUIET_MS;
       // 가장 새 글 가까이로 들어왔으면 이미 바닥이다: 여느 때처럼 새 글을 따라간다.
       if (scrollerEl.scrollHeight - scrollerEl.scrollTop - scrollerEl.clientHeight <= AT_BOTTOM_SLACK_PX) followAgain();
     };
+    enteringRef.current = scrollerEl;
     const reveal = revealWhenPlaced(
       scrollerEl,
       target !== null
@@ -1157,6 +1198,7 @@ export function Timeline({
     revealRef.current = reveal;
     return () => {
       reveal.stop();
+      enteringRef.current = null;
       if (revealRef.current === reveal) revealRef.current = null;
     };
   }, [scrollerEl, followAgain]);
@@ -1180,7 +1222,15 @@ export function Timeline({
       setShowJumpLatest(false);
       return undefined;
     }
-    const timer = window.setTimeout(() => setShowJumpLatest(true), JUMP_LATEST_SHOW_DELAY_MS);
+    let timer = 0;
+    const wait = () => {
+      timer = window.setTimeout(() => {
+        // 들어가는 중이면 바닥으로 데려가는 중이다: 누를 까닭이 없는 필을 세우지 않는다(#8126 — 느린 기계에서 들어갈 때마다 깜빡였다).
+        if (enteringRef.current !== null) wait();
+        else setShowJumpLatest(true);
+      }, JUMP_LATEST_SHOW_DELAY_MS);
+    };
+    wait();
     return () => window.clearTimeout(timer);
   }, [atBottom]);
 
@@ -1294,7 +1344,8 @@ export function Timeline({
     // Virtuoso owns a height:100% scroller. Overlaying a fixed-height bar
     // block in the same grid cell fights that ownership (and would floor
     // the pane the way B-1 did on shorter surfaces). Keep the old pop.
-    return <Skeleton ready={false} rows={6} className="p-4" />;
+    // 말풍선 꼴이면 뼈대도 글이 설 칸(가운데 최대 720)에 선다: 글이 오는 순간 옆으로 옮겨 가지 않는다.
+    return <Skeleton ready={false} rows={6} className={cn("p-4", messageLayout === "bubble" && "bubble-lane")} />;
   }
 
   return (
@@ -1319,7 +1370,7 @@ export function Timeline({
         />
       )}
       <TimelineLiveRegionProvider>
-      <TimelineTailContext.Provider value={tail}>
+      <TimelineTailContext.Provider value={tail && bubbles ? inLane(tail) : tail}>
       <Virtuoso
         key={epoch}
         ref={ref}
@@ -1379,10 +1430,12 @@ export function Timeline({
         initialItemCount={Math.min(items.length, 24)}
         defaultItemHeight={48}
         increaseViewportBy={overscan}
-        computeItemKey={(_index, item: FoldedItem) => item.key}
-        itemContent={(_index, item: FoldedItem) => {
+        // 줄이 비어 올 수 있다: 칸을 재기 전에 줄이 줄면 목록이 한 번 없는 줄을 묻는다(4.18.11). 던지면 대화가 통째로 내려간다(#8126). 재고 나면 바로잡는다.
+        computeItemKey={(index, item: FoldedItem | undefined) => item?.key ?? index}
+        itemContent={(_index, item: FoldedItem | undefined) => {
+          if (item === undefined) return <div className="h-px" aria-hidden="true" />;
           if (item.kind === "intro") {
-            return (
+            return inLane(
               <ChannelIntroBlock
                 intro={intro}
                 empty={empty}
@@ -1445,21 +1498,31 @@ export function Timeline({
           // 하나도 붙지 않는다. 판정은 코어 `isRunCancelledNotice` 하나(폰과 같다).
           // 허들 기록 글(#2766): 통화 중에는 카드, 끝나면 같은 글이 한 줄이다. 「편집됨」이 붙는 일반 행으로 가지 않는다.
           // 이 화면이 모르는 payload는 위와 같은 시스템 줄로 떨어진다.
+          // 가린 글은 어떤 종류든 아래 갈래에 닿지 않는다: 허들 기록 · 추가 요청 카드 · 시스템 줄도 신고할 수 있다.
+          const { hidden } = item;
+          if (hidden?.open === false) {
+            return <MessageRow message={item.message} startsGroup hidden={hidden} reveal={reveal} bubble={bubbles?.get(item.key)} directory={directory} />;
+          }
+          // 이름이 없는 줄은 펼친 뒤 「다시 가리기」만 옆에 선다.
+          const line = (row: ReactNode) => inLane(hidden?.last ? <div className="flex items-center gap-2"><div className="min-w-0 flex-1">{row}</div><HideAgain run={hidden} reveal={reveal} /></div> : row);
           const huddleRecord = huddleRecordOf(item.message);
           if (huddleRecord !== null) {
-            return inLane(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
+            return line(<HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />);
           }
           // 「채널에 추가 요청」 카드 글(#7204): 판정이 맞으면 카드, 아니면 아래 길 그대로.
           const seatCard = hostedSeatRequestCard(item.message);
           if (seatCard !== null) {
-            return inLane(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
+            return line(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
           }
           if (isSystemLineMessage(item.message)) {
-            return inLane(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
+            return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
           }
+          const runs = runStatusFor(item.message);
           return (
             <MessageRow
               message={item.message}
+              hidden={hidden}
+              reveal={reveal}
               startsGroup={item.startsGroup}
               bubble={bubbles?.get(item.key)}
               directory={directory}
@@ -1494,9 +1557,11 @@ export function Timeline({
               onOpenWorkSession={onOpenWorkSession}
               onResend={onResend}
               runEnded={isStreamRunEnded(item.message, endedRuns)}
-              runStatus={runStatusFor(item.message)}
+              runStatus={runs}
               standingCards={cardsHere ? standingCards : undefined}
-              showThought={channelKind === "dm" && peer?.kind === "agent"}
+              showThought={agentDm}
+              railSpeaks={agentDm}
+              answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
               channelKind={channelKind}
               channelArchived={channelArchived}
               onOpenRemind={handleOpenRemind}

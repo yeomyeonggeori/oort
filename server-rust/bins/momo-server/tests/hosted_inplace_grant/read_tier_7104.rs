@@ -26,7 +26,11 @@ use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aRouting, A2aSend};
 use momo_messaging::{send_thread_notice_in_tx, NewMessage};
 
 /// A plain managed agent in `home` (no hosted connection): the kind the worker runs and delegates to.
-async fn seed_managed_agent_7104(su: &PgPool, f: &Fixture, label: &str) -> (Uuid, String) {
+pub(super) async fn seed_managed_agent_7104(
+    su: &PgPool,
+    f: &Fixture,
+    label: &str,
+) -> (Uuid, String) {
     let agent = Uuid::new_v4();
     let handle = format!("{label}7104-{}", &agent.simple().to_string()[..8]);
     sqlx::query(

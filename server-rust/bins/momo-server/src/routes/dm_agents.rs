@@ -429,12 +429,14 @@ async fn insert_admission_in_tx(
 /// An admission that will not be granted: every still-pending card of it becomes `cancelled` (props
 /// patched and an edit event emitted, so each human's card redraws), the admission row is revoked
 /// and the held run is cancelled. Shared by a rejecting or expired vote ([`vote_in_tx`]) and by a
-/// 1:1 leave with a pending request (ADR-0177 증보 D16-2) — the same result in both.
+/// 1:1 leave with a pending request (ADR-0177 증보 D16-2) — the same result in both — and by the
+/// deletion of the message behind it, which gives the run a `reason` as its error (#8175).
 pub(crate) async fn cancel_unadmitted_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     admission_id: Uuid,
     run_ids: &[Uuid],
+    reason: Option<&Value>,
     message_refs_enabled: bool,
 ) -> Result<(), DbError> {
     let sibling_cards: Vec<Uuid> = sqlx::query_scalar("UPDATE approval SET status='cancelled', decided_at=now() WHERE workspace_id=$1 AND payload->>'dm_admission_id'=$2 AND status='pending' RETURNING request_message_id")
@@ -456,7 +458,7 @@ pub(crate) async fn cancel_unadmitted_in_tx(
         .await?;
     }
     sqlx::query("UPDATE dm_agent_admission SET revoked_at = clock_timestamp() WHERE workspace_id = $1 AND id = $2").bind(workspace_id).bind(admission_id).execute(&mut *conn).await?;
-    sqlx::query("UPDATE agent_run SET status = 'cancelled', finished_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = ANY($2) AND status = 'awaiting_approval'").bind(workspace_id).bind(run_ids).execute(&mut *conn).await?;
+    sqlx::query("UPDATE agent_run SET status = 'cancelled', error = COALESCE($3, error), finished_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = ANY($2) AND status = 'awaiting_approval'").bind(workspace_id).bind(run_ids).bind(reason).execute(&mut *conn).await?;
     // ADR-0200 증보 8 L4 (#6067): each ended run's eye comes off — same tx.
     momo_messaging::status_reaction::on_runs_terminal_in_tx(conn, workspace_id, run_ids).await?;
     Ok(())
@@ -495,11 +497,65 @@ pub(crate) async fn cancel_pending_admissions_in_tx(
             workspace_id,
             *admission_id,
             &run_ids,
+            None,
             message_refs_enabled,
         )
         .await?;
     }
     Ok(pending.len())
+}
+
+/// The pending admissions that a message is behind: it called the agent, or it is one of the cards that ask. The message is
+/// being deleted, so nobody can say yes any more, and they end as a rejection would (ADR-0241 D7 ④, #8175). An invitation
+/// into a new group has no call behind it, only the server's line that says so, and that line may go.
+///
+/// The caller has cancelled the card itself if the message is one, holds no lock on the message yet, and gives the reason
+/// the held run ends with.
+pub(crate) async fn cancel_admissions_of_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    reason: &Value,
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    let behind: Vec<(Uuid, Vec<Uuid>)> = sqlx::query_as(
+        "SELECT d.id, ARRAY(SELECT DISTINCT a.run_id FROM approval a \
+                             WHERE a.workspace_id = d.workspace_id AND a.payload->>'dm_admission_id' = d.id::text \
+                               AND a.run_id IS NOT NULL \
+                             ORDER BY 1) \
+           FROM dm_agent_admission d \
+          WHERE d.workspace_id = $1 AND d.admitted_at IS NULL AND d.revoked_at IS NULL \
+            AND ((d.trigger_message_id = $2 \
+                  AND NOT EXISTS (SELECT 1 FROM approval h JOIN agent_run r ON r.id = h.run_id \
+                                   WHERE h.workspace_id = d.workspace_id AND h.payload->>'dm_admission_id' = d.id::text \
+                                     AND r.input->>'admission_only' = 'true')) \
+                 OR EXISTS (SELECT 1 FROM approval c \
+                             WHERE c.workspace_id = d.workspace_id AND c.request_message_id = $2 \
+                               AND c.payload->>'dm_admission_id' = d.id::text)) \
+          ORDER BY d.id",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (admission_id, run_ids) in behind {
+        // Runs before approvals, as everywhere in a delete.
+        sqlx::query("SELECT id FROM agent_run WHERE workspace_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE")
+            .bind(workspace_id)
+            .bind(&run_ids)
+            .execute(&mut *conn)
+            .await?;
+        cancel_unadmitted_in_tx(
+            conn,
+            workspace_id,
+            admission_id,
+            &run_ids,
+            Some(reason),
+            message_refs_enabled,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Why [`vote_in_tx`] refused a DM agent admission vote before writing any row.
@@ -644,6 +700,7 @@ pub(crate) async fn vote_in_tx(
             approval.workspace_id,
             id,
             &[approval.run_id],
+            None,
             state.message_refs_enabled,
         )
         .await?;

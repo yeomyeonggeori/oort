@@ -86,20 +86,23 @@ impl ConsolidateState {
     }
 
     fn skip(&self, channel: Uuid, slot: DateTime<Utc>) -> bool {
-        let settled = self.settled.lock().expect("consolidate memo lock");
+        let settled = self.settled.lock().unwrap_or_else(|p| p.into_inner());
         matches!(settled.get(&channel), Some((s, until)) if *s == slot && Instant::now() < *until)
     }
 
     fn settle(&self, channel: Uuid, slot: DateTime<Utc>, for_how_long: Duration) {
         self.settled
             .lock()
-            .expect("consolidate memo lock")
+            .unwrap_or_else(|p| p.into_inner())
             .insert(channel, (slot, Instant::now() + for_how_long));
     }
 
     /// Forget everything (tests: "a fresh process").
     pub fn forget_channels(&self) {
-        self.settled.lock().expect("consolidate memo lock").clear();
+        self.settled
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clear();
     }
 }
 
@@ -185,8 +188,10 @@ pub fn build_judge_prompt(pair: &CandidatePair, utc_offset_minutes: i32) -> Vec<
             .date_naive()
             .to_string()
     };
+    // An invite a person wrote into an item is a placeholder (ADR-0243 D12), and is looked for before the cut.
     let clean = |body: &str| {
-        neutralise_markers(&defang_memory(&clip_chars(body.trim(), 600))).replace('\n', " / ")
+        let body = momo_messaging::invite_link::mask_links(body.trim());
+        neutralise_markers(&defang_memory(&clip_chars(&body, 600))).replace('\n', " / ")
     };
     let decision = pair.kind == "decision";
     vec![
@@ -794,6 +799,19 @@ mod tests {
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
     }
 
+    /// ADR-0245 CQ6-4 (#8097): a sweep that panicked while it held the lock costs that sweep only.
+    #[test]
+    fn a_sweep_that_died_holding_the_lock_leaves_the_loop_working() {
+        let state = ConsolidateState::new();
+        crate::die_holding(&state.settled);
+        let (channel, slot) = (Uuid::new_v4(), at("2026-09-29T19:30:00Z"));
+        assert!(!state.skip(channel, slot));
+        state.settle(channel, slot, Duration::from_secs(60));
+        assert!(state.skip(channel, slot));
+        state.forget_channels();
+        assert!(!state.skip(channel, slot));
+    }
+
     #[test]
     fn the_slot_is_the_last_local_0430_that_has_opened() {
         // UTC+9: 04:30 local = 19:30 UTC the day before.
@@ -882,5 +900,33 @@ mod tests {
         assert!(!plain[0].content.contains("supersedes"));
         // Dates are the local day of valid_from.
         assert!(plain[1].content.contains("2026-09-01") && plain[1].content.contains("2026-09-10"));
+    }
+
+    /// ADR-0243 D12. The invite is looked for before the body is cut: the start of a code is not known for one.
+    #[test]
+    fn neither_body_of_a_pair_shows_the_model_an_invite() {
+        for side in ["a", "b"] {
+            let asked = |text: &str| {
+                let mut pair = pair("fact");
+                let body = if side == "a" {
+                    &mut pair.a_body
+                } else {
+                    &mut pair.b_body
+                };
+                *body = text.to_string();
+                build_judge_prompt(&pair, 0)[1].content.clone()
+            };
+            assert_eq!(
+                momo_test_support::shapes_shown_by(asked),
+                Vec::<String>::new(),
+                "{side}"
+            );
+            let code = "Ab3-_xYz0123456789abcdefghijKLmn";
+            let long = format!("{} https://oort.example/?code={code}", "가".repeat(560));
+            assert!(
+                !momo_test_support::shows_code(&asked(&long), code),
+                "{side}"
+            );
+        }
     }
 }

@@ -23,8 +23,8 @@ use momo_messaging::{
     LOCKED_CHANNEL_NAME,
 };
 use momo_settings::{
-    is_valid_handle, merge_workspace_settings, normalized_invite_role, read_workspace_settings,
-    validated_expires_at_ms, validated_max_uses,
+    checked_invite_terms, is_valid_handle, merge_workspace_settings, normalized_invite_role,
+    read_workspace_settings, validated_max_uses,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -672,15 +672,17 @@ pub fn invite_create_args(
     // expiring while the card waits for someone to read it.
     let expires_in_days =
         bounded_integer(object, "expiresInDays", 1, INVITE_EXPIRES_IN_DAYS_CEILING)?;
-    // Prove the relative value resolves to a legal absolute one with the very
-    // validator `routes::invites::create` uses, so a proposal cannot carry an
-    // expiry the invite route would refuse.
+    // Prove both against what the role allows with the very judgment the function that
+    // makes the invite uses (ADR-0243 D3), so a proposal cannot carry a number or an
+    // expiry it would refuse. A stored card is asked again when somebody approves it.
     let expires_at_ms = expires_in_days.map(|days| now_ms + days * 86_400_000);
-    validated_expires_at_ms(expires_at_ms, now_ms)
+    checked_invite_terms(role, max_uses, expires_at_ms, now_ms)
         .map_err(|error| ActionRejection::new(error.to_string()))?;
 
     Ok(ValidatedActionArgs {
-        summary: None,
+        // The one invite an admin does not approve: the sentence names whose authority it
+        // runs on.
+        summary: (role == "admin").then(actions::invite_create_owner_summary),
         normalized: json!({
             "role": role,
             "maxUses": max_uses,

@@ -660,6 +660,56 @@ async fn b11_only_the_author_edits_and_rls_hides_another_tenants_message() {
 // #4980 — an approval card is the server's to write
 // ---------------------------------------------------------------------------
 
+/// ADR-0245 CQ-A 23 (#8097): a slice that asks for an answer that is still to be ended is refused by one that has ended,
+/// whether its number is spent or not. The same slice without that wish is taken, as it always was over REST.
+///
+/// Revert: drop the `refuse_closed` check from `stream_message_body_in_tx`, or ask it after the revision.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn a_slice_that_asks_for_an_open_answer_is_refused_by_one_that_has_ended() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed_fixture(&su, "agent").await;
+    let (ws, ch, agent) = (fx.ws, fx.ch, fx.other);
+    let answer = seed_sent_message(&app, ws, ch, agent, "…").await.id;
+    let slice = |rev: i64, is_final: bool, refuse_closed: bool| StreamEdit {
+        rev,
+        is_final,
+        outcome: None,
+        provisional: false,
+        over_rest: false,
+        refuse_closed,
+    };
+    let writes = [
+        (slice(1, false, false), "쓰"),
+        (slice(2, false, true), "쓰다가"),
+        (slice(3, true, false), "다 썼어요"),
+        (slice(3, false, true), "늦은 말"),
+        (slice(4, false, true), "늦은 말"),
+        (slice(4, false, false), "이어서 썼어요"),
+    ];
+    let taken = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let mut taken = Vec::new();
+            for (edit, body) in writes {
+                let policy = EditedFrameRefs::IncludeIfEnabled(true);
+                let written =
+                    stream_message_body_in_tx(conn, ws, answer, agent, body, edit, policy).await?;
+                taken.push(written.map(|outcome| outcome.applied()));
+            }
+            Ok::<_, DbError>(taken)
+        })
+    })
+    .await
+    .expect("six slices");
+    let ended = Err(InteractionRefused::StreamClosed);
+    assert_eq!(
+        taken,
+        [Ok(true), Ok(true), Ok(true), ended, ended, Ok(true)]
+    );
+}
+
 /// ADR-0204 증보 6 D6-3 (#4980): an approval card's `body` is the one sentence the lock screen,
 /// the notification and a card-less client show, and the settlement rewrites it
 /// (`settle_approval_card_in_tx`). Its author — an agent, here — is a channel member and the
@@ -697,6 +747,8 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
         is_final,
         outcome: None,
         provisional: false,
+        over_rest: false,
+        refuse_closed: false,
     };
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
@@ -863,6 +915,8 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
         is_final,
         outcome: None,
         provisional: false,
+        over_rest: false,
+        refuse_closed: false,
     };
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {

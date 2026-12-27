@@ -4,9 +4,11 @@ import {
   requestWord,
   runPhaseLabel,
   serverFactsOf,
+  turnsAheadWord,
   approvalEndState,
 } from '@momo/core/features/agents/runPhase';
 import {railWord} from '@momo/core/features/agents/activityRail';
+import {agentLabel, unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {
   ledgerRows,
   RUN_LEDGER_LIMIT_SENTENCE,
@@ -28,12 +30,14 @@ import {
 } from '@momo/core/features/timeline/requestBundle';
 import {
   memberFor,
+  memberNameParts,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {useQuery} from '@tanstack/react-query';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
+  Animated,
   Image,
   Pressable,
   ScrollView,
@@ -44,6 +48,7 @@ import {
 } from 'react-native';
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
+import {EASE_OUT, REQUEST_SLOT_FOLD_MS} from '../../design/motion';
 import {
   font,
   line,
@@ -53,6 +58,7 @@ import {
 } from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 import {Avatar} from '../conversation/Avatar';
@@ -63,6 +69,7 @@ import {
   useRunLedgerFrames,
 } from './runLedgerQuery';
 import {RunLedgerSheet} from './RunLedgerSheet';
+import {WaitingSightContext, type RequestQuiet} from './workBelow';
 
 /**
  * 한 줄과 표적을 함께 예약해요. #4620 입력창 레일(`ActivityRail`)과 표적은 같은 44예요. 높이는 연결하지 않았어요: 레일은 도크의 흐름 안에서
@@ -73,6 +80,12 @@ const THINKING_END = {alignSelf: 'flex-end'} as const;
 export const REQUEST_THINKING_HEIGHT = TOUCH_TARGET;
 const STREAM_LIMIT =
   '흐르는 글과 도구 호출은 저장하지 않아요. 이 칸을 연 뒤에 도착한 것만 보여요.';
+
+/** 가져간 뒤 소식이 끊긴 일의 말. 1분이 안 됐으면 없다. 1:1의 맨 아래 줄도 이 말을 한다(#8126). */
+export function silentWord(facts: Pick<AgentRunProgress, 'leaseState' | 'lastEventAtMs'>, nowMs: number): string | undefined {
+  const minutes = facts.lastEventAtMs === undefined ? 0 : Math.floor((nowMs - facts.lastEventAtMs) / 60_000);
+  return facts.leaseState === 'stale' && minutes > 0 ? `${minutes}분째 소식 없음` : undefined;
+}
 
 function thinkingActive(progress: AgentRunProgress): boolean {
   return (
@@ -134,6 +147,7 @@ export function RequestThinkingLine({
   nowMs,
   end,
   requesterId,
+  quiet,
 }: {
   progress?: AgentRunProgress;
   directory: Directory;
@@ -142,28 +156,116 @@ export function RequestThinkingLine({
   end?: number;
   /** 트리거 메시지 작성자. 작업 기록 시트의 따라보기 자격 판정에 전달한다. */
   requesterId?: string;
+  /** 맨 아래 줄이 이 일을 말하는 동안(#8126) 이 줄은 말하지 않는다. `folded`면 칸까지 접고, `held`면 빈 칸만 선다(`workBelow.ts`). */
+  quiet?: RequestQuiet;
 }): React.JSX.Element {
   const {fontScale} = useWindowDimensions();
+  const formatMessage = useFormatMessage();
   // Dynamic Type가 바뀔 때 한 번만 새 예약 높이가 돼요. 국면·단계는 높이를 바꾸지 않아요.
   const height = Math.max(
     REQUEST_THINKING_HEIGHT,
     line.label * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) + space.sm * 2,
   );
+  // 맨 아래 줄이 이미 말한 낱말. 줄이 다시 설 때 같은 낱말이면 읽지 않고, 끝처럼 바뀐 낱말만 한 번 읽는다.
+  const heard = useRef<string | null>(null);
+  if (quiet === 'folded' && progress !== undefined) heard.current = requestThinkingWord(progress, formatMessage);
+  const body =
+    progress?.ours !== undefined ? (
+      <WaitingBody progress={progress} directory={directory} height={height} end={end !== undefined} />
+    ) : progress ? (
+      <ThinkingBody
+        key={progress.id}
+        progress={progress}
+        directory={directory}
+        nowMs={nowMs}
+        height={height}
+        end={end !== undefined}
+        requesterId={requesterId}
+        hushed={quiet !== undefined}
+        heard={heard.current}
+      />
+    ) : null;
+  // 접히는 동안에는 마지막으로 하던 말이 옅어지며 함께 접힌다.
+  const said = useRef<React.ReactNode>(null);
+  if (quiet !== 'folded') said.current = body;
+  const {folding, open} = useSlotFold(quiet === 'folded', said.current !== null);
+  if (quiet === 'folded' && !folding) return <View testID="request-thinking-slot" />;
   return (
-    <View
-      style={end === undefined ? {minHeight: height} : {minHeight: height, ...THINKING_END, maxWidth: end}}
+    <Animated.View
+      {...(folding ? FOLDED_AWAY : null)}
+      style={[
+        end !== undefined && {...THINKING_END, maxWidth: end},
+        folding ? [CLIPPED, {opacity: open, height: open.interpolate({inputRange: [0, 1], outputRange: [0, height]})}] : {minHeight: height},
+      ]}
       testID="request-thinking-slot">
-      {progress ? (
-        <ThinkingBody
-          key={progress.id}
-          progress={progress}
-          directory={directory}
-          nowMs={nowMs}
-          height={height}
-          end={end !== undefined}
-          requesterId={requesterId}
-        />
-      ) : null}
+      {said.current}
+    </Animated.View>
+  );
+}
+
+const CLIPPED = {overflow: 'hidden'} as const;
+/** 접히는 칸은 눌리지도 읽히지도 않는다. */
+const FOLDED_AWAY = {pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants'} as const;
+
+/**
+ * 칸의 접힘. **말하던 칸만** 움직인다. 빈 칸은 바로 접힌다: 그 자리에 맨 아래 줄이 서고, 남는 차이만큼은 목록이 끝을 따라가며 부드럽게 옮긴다. 빈 칸까지
+ * 천천히 접으면 줄어드는 프레임마다 그 따라가기가 처음부터 다시 출발해 글이 오르다 멈칫했다(시뮬레이터 녹화). 여는 쪽은 움직이지 않는다: 답과 같은
+ * 커밋이어야 글이 한 번만 움직인다.
+ */
+function useSlotFold(folded: boolean, spoke: boolean): {folding: boolean; open: Animated.Value} {
+  const reduceMotion = useReduceMotionRef();
+  const open = useRef(new Animated.Value(1)).current;
+  const [was, see] = useState({folded, folding: false});
+  if (was.folded !== folded) see({folded, folding: folded && spoke && !reduceMotion.current});
+  useEffect(() => {
+    if (!was.folding) return undefined;
+    const move = Animated.timing(open, {toValue: 0, duration: REQUEST_SLOT_FOLD_MS, easing: EASE_OUT, useNativeDriver: false});
+    move.start(({finished}) => finished && see(now => ({...now, folding: false})));
+    return () => {
+      move.stop();
+      open.setValue(1);
+    };
+  }, [was.folding, open]);
+  return {folding: folded && was.folding, open};
+}
+
+/**
+ * 우리 워커의 줄에서 기다리는 요청의 「앞에 n건」(ADR-0245 CQ7). 아직 시작하지 않아 점도, 펼쳐 볼 과정도, 읽을 원장도 없다. 이 줄이 보이는 동안
+ * 입력창 레일은 같은 수를 말하지 않고(`railHushed`), 시작하면 이 줄이 빠지고 대화의 맨 아래 줄이 이어서 말한다(#8126).
+ */
+function WaitingBody({
+  progress,
+  directory,
+  height,
+  end,
+}: {
+  progress: AgentRunProgress;
+  directory: Directory;
+  height: number;
+  end: boolean;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const name = agentLabel(memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)));
+  const said = `${name} · ${turnsAheadWord(serverFactsOf(progress), formatMessage) ?? railWord('received', formatMessage)}`;
+  const told = useRef(said);
+  useEffect(() => {
+    if (told.current !== said) AccessibilityInfo.announceForAccessibility(said);
+    told.current = said;
+  }, [said]);
+  const row = useRef<View>(null);
+  const sight = useContext(WaitingSightContext);
+  useLayoutEffect(() => (sight === null || row.current === null ? undefined : sight.stand(row.current)), [sight]);
+  return (
+    <View ref={row} accessible accessibilityLabel={said} style={[styles.row, {height}]} testID="request-waiting-line">
+      <Avatar directory={directory} memberId={progress.agentMemberId} size={line.label} />
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+        style={[styles.lead, end && styles.shrinkOnly]}
+      >
+        {said}
+      </Text>
     </View>
   );
 }
@@ -175,6 +277,8 @@ function ThinkingBody({
   height,
   end,
   requesterId,
+  hushed,
+  heard,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
@@ -182,7 +286,11 @@ function ThinkingBody({
   height: number;
   end: boolean;
   requesterId?: string;
-}): React.JSX.Element {
+  /** 말하지 않는다. 답과 함께 설 한 줄이 바로 채워지게 원장만 미리 읽는다. */
+  hushed: boolean;
+  /** 이 줄이 비켜 있는 동안 이미 들린 국면. */
+  heard: string | null;
+}): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
@@ -224,35 +332,30 @@ function ThinkingBody({
   const finished = !isOpenRunPhase(progress.phase);
   const name =
     memberFor(directory, progress.agentMemberId)?.displayName ?? '에이전트';
-  const lastPhase = useRef<string | null>(null);
+  const lastPhase = useRef<string | null>(heard);
   useEffect(() => {
     if (
+      !hushed &&
       lastPhase.current !== phaseWord &&
       (lastPhase.current !== null || state === 'approval')
     ) {
       AccessibilityInfo.announceForAccessibility(`${name} · ${phaseWord}`);
     }
     lastPhase.current = phaseWord;
-  }, [phaseWord, name, state]);
-  const silentMinutes =
-    progress.lastEventAtMs === undefined
-      ? 0
-      : Math.floor((nowMs - progress.lastEventAtMs) / 60_000);
+  }, [phaseWord, name, state, hushed]);
   const stage = Array.from(
     (progress.latestStage ?? '').replace(/\s+/g, ' ').trim(),
   )
     .slice(0, 40)
     .join('');
   const detail =
-    active && progress.leaseState === 'stale' && silentMinutes > 0
-      ? `${silentMinutes}분째 소식 없음`
-      : progress.phase === 'running' && stage !== ''
-      ? stage
-      : undefined;
+    (active ? silentWord(progress, nowMs) : undefined) ??
+    (progress.phase === 'running' && stage !== '' ? stage : undefined);
   // 끝난 요청이 끝났다는 말: 끝(done)은 확인 표시가 말하고, 그 밖의 끝(실패·거부·만료·취소)은 낱말이 줄 앞에 남는다(이 줄이 그 낱말을 말하는
   // 유일한 자리인 경우가 있다 — 승인 거부·만료는 예외 줄이 서지 않는다).
   const isDone = state === 'done';
   const endWord = isDone ? '' : `${phaseWord} · `;
+  if (hushed) return null;
   return (
     <View>
       <Pressable

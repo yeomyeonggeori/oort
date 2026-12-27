@@ -96,6 +96,10 @@ pub enum PushReason {
     AgentInviteEntered,
     /// An agent invite's code was used a second time (same section).
     AgentInviteReused,
+    /// Something in the workspace was reported and waits for whoever may see it (ADR-0241 D7, #8175). Produced only by the
+    /// `push_system` feed. It says one fixed sentence: neither what, nor who, nor why, and none of its ids leads to the
+    /// case. Same deploy order: the relay first.
+    ModerationReport,
 }
 
 impl PushReason {
@@ -113,6 +117,7 @@ impl PushReason {
             PushReason::BadgeSync => "badge_sync",
             PushReason::AgentInviteEntered => "agent_invite_entered",
             PushReason::AgentInviteReused => "agent_invite_reused",
+            PushReason::ModerationReport => "moderation_report",
         }
     }
 

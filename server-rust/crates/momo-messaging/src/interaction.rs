@@ -55,6 +55,7 @@ use crate::channel_restriction::ChannelRestriction;
 use crate::identity::is_channel_member;
 use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
 use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
+use crate::server_mark::written_by_the_server;
 
 /// How a `message.edited` realtime frame handles `message_ref` stubs
 /// (ADR-0226 addendum 2026-12-05, #6366).
@@ -204,6 +205,10 @@ pub enum InteractionRefused {
     /// arbitrate between a marked ending and a `streaming: true` beside it.
     #[error("stream outcome may only accompany the final slice")]
     StreamOutcomeNotFinal,
+    /// ADR-0245 CQ-A 23 (#8097) — a slice for an answer that has ended, from a writer that asked to be told
+    /// ([`StreamEdit::refuse_closed`]). The message route does not ask, so nobody hears this over the wire.
+    #[error("the streamed answer has already ended")]
+    StreamClosed,
     /// ADR-0229 R22 (#6666): the message lives in an archived public or private channel. Judged
     /// after [`lock_and_authorize`] (so a non-member keeps [`InteractionRefused::NotAMember`]),
     /// for edits, streamed slices and both reaction verbs.
@@ -287,16 +292,41 @@ pub async fn lock_message_in_tx(
     conn: &mut PgConnection,
     message_id: Uuid,
 ) -> Result<Option<LockedMessage>, DbError> {
-    let row = sqlx::query(
+    locked_message_in_tx(conn, message_id, "FOR UPDATE").await
+}
+
+/// [`lock_message_in_tx`] for the reactions the server gives in an agent's name
+/// ([`crate::status_reaction`]), which leave the message's own row as it is. It waits for the same edits,
+/// deletions and reactions, and they for it — but not for a row that only refers to the message, and no such row
+/// waits for it.
+///
+/// A run is such a row (ADR-0245 CQ2-7). The second update of a run in one transaction checks its reference to the
+/// asker's message again, and holds that message from then on; a transaction that raises a card does that before
+/// it comes to the channel's counter. An answer to the same message has the counter by then and takes its eye off
+/// last: under `FOR UPDATE` each waits for the other.
+pub(crate) async fn lock_message_for_status_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+) -> Result<Option<LockedMessage>, DbError> {
+    locked_message_in_tx(conn, message_id, "FOR NO KEY UPDATE").await
+}
+
+async fn locked_message_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    strength: &'static str,
+) -> Result<Option<LockedMessage>, DbError> {
+    let sql = format!(
         "SELECT channel_id, author_member_id, seq, state::text AS state, deleted_at, \
                 type::text AS message_type, props ->> 'kind' AS props_kind \
            FROM message \
           WHERE id = $1 \
-          FOR UPDATE",
-    )
-    .bind(message_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+          {strength}"
+    );
+    let row = sqlx::query(&sql)
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
     let Some(row) = row else { return Ok(None) };
     Ok(Some(LockedMessage {
         channel_id: row.try_get("channel_id")?,
@@ -828,6 +858,17 @@ pub struct StreamEdit {
     /// Only meaningful together with `is_final` (ignored otherwise). The message route and
     /// every other writer say `false`, and nothing on the wire can ask for it.
     pub provisional: bool,
+    /// ADR-0241 D2 (#8175) — the write came over REST, where whoever holds one of the agent's keys may send it. The
+    /// message route says `true`; the worker, which writes the answer its run gave, says `false`.
+    ///
+    /// It matters for a line the server wrote ([`crate::server_mark`]): its `run_id` is believed, and these words are
+    /// not that run's. An adapter's own streamed line has no such mark and grows over REST as it always did.
+    pub over_rest: bool,
+    /// ADR-0245 CQ-A 23 (#8097) — write only into an answer that is still to be ended
+    /// ([`InteractionRefused::StreamClosed`] otherwise). The worker says `true` for the slices of a growing answer: one
+    /// that was on its way while the answer was ended does not open it again. Everybody else says `false` and may, as
+    /// ever — the message route because an adapter may go on in a message it has closed.
+    pub refuse_closed: bool,
 }
 
 /// What [`stream_message_body_in_tx`] did.
@@ -1016,7 +1057,7 @@ async fn reread_interaction_in_tx(
 /// stamping a boundary fact onto a card did not. This function only reads and
 /// publishes — the write is the caller's, in the caller's transaction.
 ///
-/// Answers `false` when the id names no row, so a caller that raced a delete
+/// Answers `false` when the id names no row or a deleted one, so a caller that raced a delete
 /// publishes nothing instead of failing.
 pub async fn emit_message_edited_in_tx(
     conn: &mut PgConnection,
@@ -1027,6 +1068,9 @@ pub async fn emit_message_edited_in_tx(
     let Some(projection) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
         return Ok(false);
     };
+    if projection.message.deleted_at.is_some() {
+        return Ok(false);
+    }
     publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
     Ok(true)
 }
@@ -1046,14 +1090,21 @@ pub async fn emit_message_edited_in_tx(
 ///
 /// * **No `seq`.** Same as every other interaction (module docs, point 1). A
 ///   growing answer must not look like 17 unread messages to a read cursor.
-/// * **No `state = 'edited'`, no `edited_at`.** This is the one place this
-///   function deliberately parts from [`edit_message_in_tx`]. "수정됨" is a claim
+/// * **No `state = 'edited'`, and no `edited_at` while the answer is still arriving.**
+///   This is the one place this function deliberately parts from
+///   [`edit_message_in_tx`]. "수정됨" is a claim
 ///   that a human revised what they had already said; an answer arriving is not a
 ///   revision of itself. Stamping it would put the badge on every streamed
 ///   message from its first slice and never take it off — and it would also
 ///   destroy the consumer's only way to tell a stream frame from a real edit
 ///   (see `RealtimeSubscriptionDriver`, which drops a stale stream frame and must
 ///   never drop a human's edit).
+/// * **`edited_at` once the words are not the run's** (ADR-0241 D2, #8175): the message is no
+///   longer waiting for its end (a stream that already closed, or a message that never was
+///   one), or the server wrote it and this write came over REST ([`StreamEdit::over_rest`]) —
+///   then even while the answer grows, because the worker leaves a closed line alone and such
+///   words would stand as the run's. Whoever asks "who had this written" must be able to see
+///   that it changed. `state` stays `sent`: the badge reads `state`.
 /// * **No append.** `body` is **absolute** — the whole text so far, every time.
 ///   The writer owns the accumulator. An append contract would double-write on
 ///   any retry, and the measured adapter retries without a stable key.
@@ -1085,7 +1136,7 @@ pub async fn emit_message_edited_in_tx(
 ///
 /// `state` and `edited_at` stay untouched here too, for the same reason the
 /// growing slices leave them alone: the arrival of a stop is no more a revision
-/// than the arrival of an answer.
+/// than the arrival of an answer. (A second close of an answer that already ended is.)
 ///
 /// ## The close is also a push candidate (ADR-0204 증보 1 D8-a, #3987)
 ///
@@ -1145,6 +1196,10 @@ pub async fn stream_message_body_in_tx(
     // Read under the lock taken above, so the compare-and-set below cannot
     // interleave with a concurrent slice of the same message.
     let stored_props = message_props_in_tx(&mut *conn, message_id).await?;
+    // Before the revision is looked at: "this number is spent" would tell the writer to come back with the next one.
+    if edit.refuse_closed && !stream_awaits_its_end(&stored_props) {
+        return Ok(Err(InteractionRefused::StreamClosed));
+    }
     let stored_rev = stored_stream_rev(&stored_props);
     // Whether THIS write is the one that ends the stream's answer: decided here, under
     // the same lock, from the state it is about to end.
@@ -1182,9 +1237,17 @@ pub async fn stream_message_body_in_tx(
     // object replaces the stored one, which is why every slice re-states `rev`
     // and `streaming` rather than patching them individually.
     let patch = json!({ STREAM_PROPS_KEY: stream_props });
+    // Decided from the line as it stood before this write.
+    let not_the_words_of_the_run = !stream_awaits_its_end(&stored_props)
+        || (edit.over_rest && written_by_the_server(&stored_props));
+    let edit_clock = if not_the_words_of_the_run {
+        ", edited_at = clock_timestamp()"
+    } else {
+        ""
+    };
     let sql = format!(
         "UPDATE message \
-            SET body = $2, props = COALESCE(props, '{{}}'::jsonb) || $3 \
+            SET body = $2, props = COALESCE(props, '{{}}'::jsonb) || $3{edit_clock} \
           WHERE id = $1 \
         RETURNING {INTERACTION_COLS}"
     );
@@ -1343,20 +1406,90 @@ pub async fn delete_message_in_tx(
     }
 
     if locked.is_deleted() {
-        let sql = format!("SELECT {INTERACTION_COLS} FROM message WHERE id = $1");
-        let row = sqlx::query(&sql)
-            .bind(message_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-        let Some(row) = row else {
+        let Some(message) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
             return Ok(Err(InteractionRefused::NotFound));
         };
         return Ok(Ok(DeletedMessage {
-            message: decode_interaction(&row)?,
+            message,
             already_deleted: true,
         }));
     }
+    let deleted = make_tombstone_in_tx(&mut *conn, workspace_id, message_id).await?;
+    Ok(deleted.ok_or(InteractionRefused::NotFound))
+}
 
+/// Would [`delete_message_in_tx`] take this message down for `actor_member_id`? Without a lock and without a reason: it
+/// is asked before the runs behind the message are ended, which comes before the message is locked. The delete itself
+/// judges again.
+pub async fn is_own_live_message_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let own: Option<Uuid> = sqlx::query_scalar(
+        "SELECT channel_id FROM message \
+          WHERE id = $1 AND author_member_id = $2 AND deleted_at IS NULL AND state <> 'deleted'",
+    )
+    .bind(message_id)
+    .bind(actor_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match own {
+        Some(channel_id) => is_channel_member(&mut *conn, channel_id, actor_member_id).await,
+        None => Ok(false),
+    }
+}
+
+/// Take one message down from the reports desk (ADR-0241 D7, #8175). What is left is what a delete by the author leaves. A
+/// message that was deleted when a delete still kept its `props` loses them now.
+///
+/// **It asks nothing about the caller**, neither the seat in the room nor the authorship. Whoever calls it has just been
+/// told by `momo_db::moderation::close_case_in_tx`, in this transaction, that this person takes down this message.
+/// `None`: there is no such message.
+pub async fn take_down_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<Option<DeletedMessage>, DbError> {
+    let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
+        return Ok(None);
+    };
+    if !locked.is_deleted() {
+        return make_tombstone_in_tx(&mut *conn, workspace_id, message_id).await;
+    }
+    forget_props_in_tx(&mut *conn, message_id).await?;
+    Ok(reread_interaction_in_tx(&mut *conn, message_id)
+        .await?
+        .map(|message| DeletedMessage {
+            message,
+            already_deleted: true,
+        }))
+}
+
+/// Leave nothing in `props` but the closed list of [`crate::kept_props`]. The caller holds the row.
+async fn forget_props_in_tx(conn: &mut PgConnection, message_id: Uuid) -> Result<(), DbError> {
+    let props: Option<Value> = sqlx::query_scalar("SELECT props FROM message WHERE id = $1")
+        .bind(message_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if let Some(props) = props {
+        sqlx::query("UPDATE message SET props = $2 WHERE id = $1")
+            .bind(message_id)
+            .bind(crate::kept_props::kept_props(&props))
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The one place a message becomes a tombstone. The caller holds its row. Its `props` go with its body, whoever deletes it
+/// (ADR-0241 D7 ①): the words of a card are in them.
+async fn make_tombstone_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+) -> Result<Option<DeletedMessage>, DbError> {
+    forget_props_in_tx(&mut *conn, message_id).await?;
     let sql = format!(
         "UPDATE message \
             SET state = 'deleted', body = NULL, deleted_at = clock_timestamp() \
@@ -1368,7 +1501,7 @@ pub async fn delete_message_in_tx(
         .fetch_optional(&mut *conn)
         .await?;
     let Some(row) = row else {
-        return Ok(Err(InteractionRefused::NotFound));
+        return Ok(None);
     };
     let projection = decode_interaction(&row)?;
 
@@ -1403,7 +1536,7 @@ pub async fn delete_message_in_tx(
         projection.message.channel_id,
     )
     .await?;
-    Ok(Ok(DeletedMessage {
+    Ok(Some(DeletedMessage {
         message: projection,
         already_deleted: false,
     }))
@@ -2006,6 +2139,8 @@ mod tests {
                 is_final,
                 outcome,
                 provisional,
+                over_rest: false,
+                refuse_closed: false,
             };
 
         for (name, state, ends) in [

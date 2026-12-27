@@ -6,20 +6,31 @@
 //! list used to know a different few, so a credential without an expiry could pass through a relay
 //! that had only heard of webhook secrets.
 
+use std::ops::Range;
+
+/// What every envelope starts with.
+const HEAD: &str = "momo_";
+
+/// Bytes of `text` that may stand in an envelope's name and version, from its start on.
+fn name_len(text: &str) -> usize {
+    text.bytes()
+        .take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+        .count()
+}
+
 /// Bytes of the envelope that starts exactly at `text`, dots and every segment included, or `None`.
 /// It is matched wherever it starts, so `…#momo_ainv_v1.…` inside an address is found too.
 pub fn oort_envelope_len(text: &str) -> Option<usize> {
-    let name_and_rest = text.strip_prefix("momo_")?;
-    let head_len = name_and_rest.find('.')?;
-    let (name, version) = name_and_rest[..head_len].rsplit_once("_v")?;
-    let named = !name.is_empty()
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
-    if !named || version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit()) {
+    let name_and_rest = text.strip_prefix(HEAD)?;
+    let head_len = name_len(name_and_rest);
+    if !name_and_rest[head_len..].starts_with('.') {
         return None;
     }
-    let mut end = "momo_".len() + head_len;
+    let (name, version) = name_and_rest[..head_len].rsplit_once("_v")?;
+    if name.is_empty() || version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mut end = HEAD.len() + head_len;
     loop {
         let segment = text[end..].strip_prefix('.').map_or(0, |rest| {
             rest.bytes()
@@ -31,37 +42,69 @@ pub fn oort_envelope_len(text: &str) -> Option<usize> {
         }
         end += 1 + segment;
     }
-    (end > "momo_".len() + head_len).then_some(end)
+    (end > HEAD.len() + head_len).then_some(end)
+}
+
+/// Where each oort envelope of `text` stands, first to last, in one pass whatever the text says. One that starts inside
+/// another is part of it: both end at the same place. A name that is no envelope's is stepped over whole, for whatever
+/// starts inside it ends as it does and is none either.
+pub fn oort_envelopes(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut from = 0;
+    std::iter::from_fn(move || loop {
+        let at = from + text[from..].find(HEAD)?;
+        if let Some(length) = oort_envelope_len(&text[at..]) {
+            from = at + length;
+            return Some(at..from);
+        }
+        from = at + name_len(&text[at..]);
+    })
 }
 
 /// Replace every oort envelope in `text` with `mark`.
 pub fn mask_oort_envelopes(text: &str, mark: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("momo_") {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        if let Some(length) = oort_envelope_len(rest) {
-            out.push_str(mark);
-            rest = &rest[length..];
-        } else {
-            out.push_str("momo_");
-            rest = &rest["momo_".len()..];
-        }
+    let mut from = 0;
+    for envelope in oort_envelopes(text) {
+        out.push_str(&text[from..envelope.start]);
+        out.push_str(mark);
+        from = envelope.end;
     }
-    out.push_str(rest);
+    out.push_str(&text[from..]);
     out
 }
 
 /// Does `text` carry an oort envelope anywhere?
 pub fn contains_oort_envelope(text: &str) -> bool {
-    text.match_indices("momo_")
-        .any(|(at, _)| oort_envelope_len(&text[at..]).is_some())
+    oort_envelopes(text).next().is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A text that says the start of an envelope over and over is read once, and not once for each of them.
+    #[test]
+    fn a_long_text_of_nothing_but_starts_is_read_in_one_pass() {
+        for (unit, times, found) in [
+            ("momo_ainv_v1.", 60_000, 1),
+            ("momo_", 60_000, 0),
+            ("momo_,", 300_000, 0),
+            ("momo_x_v1 ", 60_000, 0),
+            ("momo_x_v1.a,", 60_000, 60_000),
+        ] {
+            let text = unit.repeat(times);
+            let started = std::time::Instant::now();
+            assert_eq!(oort_envelopes(&text).count(), found, "{unit}");
+            let took = started.elapsed();
+            assert!(took.as_secs() < 5, "{unit}: {took:?}");
+            assert_eq!(contains_oort_envelope(&text), found > 0, "{unit}");
+            assert_eq!(
+                mask_oort_envelopes(&text, "[x]").matches("[x]").count(),
+                found,
+                "{unit}"
+            );
+        }
+    }
 
     #[test]
     fn the_shape_is_found_whole_and_words_like_it_are_left_alone() {

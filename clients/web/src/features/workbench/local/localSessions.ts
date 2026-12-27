@@ -23,7 +23,10 @@
 import {
   chunkBytes,
   createAckBatcher,
+  createResizeBatcher,
   type AckBatcher,
+  type AckScheduler,
+  type ResizeBatcher,
 } from "@momo/core/features/workbench/ptyFlow";
 import {
   SCROLLBACK_ENTRY_PREFIX,
@@ -84,6 +87,8 @@ export type LocalSessionPhase = "starting" | "running" | "exited" | "failed";
 export interface LocalSessionView {
   paneId: string;
   program: PtyProgram;
+  /** 시작한 폴더. 홈이면 없다. 셸 안에서 `cd`해도 바뀌지 않는다. */
+  cwd?: string | null;
   phase: LocalSessionPhase;
   /** OSC 제목(셸이 알려 준 것). 없으면 null. */
   title: string | null;
@@ -123,6 +128,11 @@ const MAX_ROWS = 500;
 
 const TEXT_ENCODER = new TextEncoder();
 
+const TIMERS: AckScheduler = {
+  schedule: (run, ms) => setTimeout(run, ms),
+  cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 const HIDE_CURSOR = "\u001b[?25l";
 const SHOW_CURSOR = "\u001b[?25h";
 
@@ -144,7 +154,7 @@ export function busyNotice(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.startsWith("busy")
     ? "프로그램이 입력을 읽지 않아 보내지 못했어요. 잠시 뒤 다시 입력하세요."
-    : "입력을 보내지 못했어요. 칸을 닫고 새로 여세요.";
+    : "입력을 보내지 못했어요. 세션을 끝내고 새로 여세요.";
 }
 
 function clampCols(cols: number): number {
@@ -169,6 +179,8 @@ interface Session {
   /** 두 길을 합친 신호 상태(#5579). `view.signal`은 이것의 `signal`이다. 세대마다 비운다. */
   signals: PaneSignalState;
   batcher: AckBatcher | null;
+  /** 미러와 PTY에 알리는 크기. 폭을 끄는 동안 묶고, 마지막 크기는 꼭 보낸다(#8091). */
+  resizer: ResizeBatcher;
   visible: TerminalLike | null;
   /** 보이는 xterm이 붙는 동안(미러가 밀린 것을 다 파싱하기 전) 온 조각. */
   attachQueue: Uint8Array[] | null;
@@ -184,6 +196,8 @@ interface Session {
 export interface PaneStart {
   cwd: string | null;
   worktree: boolean;
+  /** 사람이 고르지 않고 열린 셸이다(마지막에 쓴 폴더). 그 폴더가 사라졌으면 멈추지 않고 홈에서 시작한다. */
+  orHome?: boolean;
 }
 
 export const HOME_START: PaneStart = { cwd: null, worktree: false };
@@ -415,18 +429,21 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
         (bytes) => {
           void deps.pty.ack(id, bytes).catch(() => undefined);
         },
-        {
-          schedule: (run, ms) => setTimeout(run, ms),
-          cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-        }
+        TIMERS
       );
       // 칸이 첫 출력을 기다리는 동안 크기가 바뀌었을 수 있다.
       void deps.pty.resize(id, clampCols(s.mirror.cols), clampRows(s.mirror.rows)).catch(() => undefined);
       update(s, { phase: "running" });
     } catch (error) {
       if (s.disposed || s.generation !== generation) return;
-      // 시작 위치 때문에 못 뜬 것은 칸 안에 한국어로 말한다(영어 원문은 풀이에 남긴다).
       const raw = error instanceof Error ? error.message : String(error);
+      // 아무도 고르지 않은 폴더가 사라졌다: 빈 실패 화면 대신 홈에서 다시 띄운다. 까닭은 도크가 한 줄로 말한다.
+      if (s.start.orHome && s.start.cwd !== null && raw.startsWith("refused: folder")) {
+        s.start = HOME_START;
+        update(s, { cwd: null });
+        return spawnInto(s);
+      }
+      // 시작 위치 때문에 못 뜬 것은 칸 안에 한국어로 말한다(영어 원문은 풀이에 남긴다).
       const line = s.start.cwd !== null ? startErrorMessage(error) : raw;
       if (line !== raw) writeBoth(s, `${line}\r\n`);
       writeBoth(s, HIDE_CURSOR);
@@ -448,6 +465,17 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
       return sessions.has(paneId) || starting.has(paneId);
     },
 
+    /** 앱을 다시 켠 뒤 아직 열지 않은 세션에 되살릴 화면이 남아 있는가. */
+    hasSaved(paneId: string): boolean {
+      if (api.has(paneId)) return false;
+      try {
+        const saved = parseScrollback(deps.storage()?.getItem(scrollbackEntry(sessionKey, paneId)));
+        return saved !== null && saved.data.trim() !== "";
+      } catch {
+        return false;
+      }
+    },
+
     /** 새 세션 메뉴가 분할 직전에 부른다. 칸이 처음 시작할 때 이 프로그램을 띄운다. */
     setPendingProgram(paneId: string, program: PtyProgram, start: PaneStart = HOME_START): void {
       pendingPrograms.set(paneId, program);
@@ -457,14 +485,15 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
     /**
      * 칸의 세션이 없으면 만든다. 이 기기에 전의 화면이 있으면 미러에 먼저 쓰고
      * 구분선 뒤에 새 프로그램을 띄운다. 같은 칸에 두 번 불러도 하나만 뜬다.
+     * 새 세션 메뉴가 적어 둔 것이 없으면 `startAt`에서 셸을 띄운다.
      */
-    ensure(paneId: string, cols: number, rows: number): Promise<void> {
+    ensure(paneId: string, cols: number, rows: number, startAt: PaneStart = HOME_START): Promise<void> {
       if (sessions.has(paneId)) return Promise.resolve();
       const inFlight = starting.get(paneId);
       if (inFlight) return inFlight;
       const run = (async () => {
         const program = pendingPrograms.get(paneId) ?? { kind: "shell" as const };
-        const start = pendingStarts.get(paneId) ?? HOME_START;
+        const start = pendingStarts.get(paneId) ?? startAt;
         pendingPrograms.delete(paneId);
         pendingStarts.delete(paneId);
         const made = await factory();
@@ -476,6 +505,7 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
           view: {
             paneId,
             program,
+            cwd: start.cwd,
             phase: "starting",
             title: null,
             signal: null,
@@ -491,6 +521,11 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
           generation: 0,
           signals: NO_PANE_SIGNAL,
           batcher: null,
+          resizer: createResizeBatcher((c, r) => {
+            if (mirror.cols === c && mirror.rows === r) return;
+            mirror.resize(c, r);
+            if (s.ptyId !== null) void deps.pty.resize(s.ptyId, c, r).catch(() => undefined);
+          }, TIMERS),
           visible: null,
           attachQueue: null,
           persistTimer: null,
@@ -572,14 +607,9 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
       }
     },
 
+    /** 보이는 xterm이 새 크기에 맞았다. 미러와 프로그램에는 묶어서 알린다. */
     resize(paneId: string, cols: number, rows: number): void {
-      const s = sessions.get(paneId);
-      if (!s) return;
-      const c = clampCols(cols);
-      const r = clampRows(rows);
-      if (s.mirror.cols === c && s.mirror.rows === r) return;
-      s.mirror.resize(c, r);
-      if (s.ptyId !== null) void deps.pty.resize(s.ptyId, c, r).catch(() => undefined);
+      sessions.get(paneId)?.resizer.push(clampCols(cols), clampRows(rows));
     },
 
     /** 끝난 칸에서 같은 프로그램을 다시 띄운다. 화면은 그대로 둔다. */
@@ -589,27 +619,31 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
       return spawnInto(s);
     },
 
-    /** 칸을 닫는다: 프로세스를 끝내고 이 기기의 스크롤백도 지운다. */
+    /**
+     * 세션을 끝낸다: 프로세스를 끝내고 이 기기의 스크롤백도 지운다. 앱을 다시 켠 뒤 한 번도 열지 않은 탭은 세션이 아직
+     * 없지만 저장된 글은 있다. 남겨 두면 같은 id를 다시 쓰는 세션에 남의 글이 붙는다.
+     */
     close(paneId: string): void {
       pendingPrograms.delete(paneId);
       pendingStarts.delete(paneId);
+      try {
+        deps.storage()?.removeItem(scrollbackEntry(sessionKey, paneId));
+      } catch {
+        /* 다음 정리(prune)가 지운다 */
+      }
       const s = sessions.get(paneId);
       if (!s) {
         if (starting.has(paneId)) closedWhileStarting.add(paneId);
         return;
       }
       s.disposed = true;
+      s.resizer.dispose();
       if (s.persistTimer !== null) clearTimeout(s.persistTimer);
       s.batcher?.dispose();
       s.titleSub?.dispose();
       if (s.ptyId !== null) void deps.pty.kill(s.ptyId).catch(() => undefined);
       s.mirror.dispose();
       sessions.delete(paneId);
-      try {
-        deps.storage()?.removeItem(scrollbackEntry(sessionKey, paneId));
-      } catch {
-        /* 다음 정리(prune)가 지운다 */
-      }
       emit();
     },
 

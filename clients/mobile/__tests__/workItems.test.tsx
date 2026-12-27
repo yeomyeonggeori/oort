@@ -43,6 +43,24 @@ describe('묶음', () => {
     expect(within(screen.getByTestId('work-items-head-waiting')).getByLabelText('기다림 2')).toBeTruthy();
   });
 
+  it('코메토가 쥔 맨 앞 업무 하나만 큰 카드로 서고, 단계 막대는 서버가 준 단계에서 센다 (#8097)', async () => {
+    const held = (number: number, over: object = {}) => item(number, {flow: flow({stepId: `s-${number}`, reviewerMemberId: undefined, held: true}), now: now({holderMemberId: MOA}), ...over});
+    const items = [item(1, {title: '손으로 하는 일', flow: flow({reviewerMemberId: undefined, byHand: true}), now: now()}), held(2, {title: '사진 고르기'}), held(5)];
+    await openList({...world({items}), cometto: true});
+    await waitFor(() => expect(screen.getByTestId('cometto-work-stages')).toBeTruthy());
+    expect(screen.getAllByTestId('cometto-spot-card', {includeHiddenElements: true})).toHaveLength(1);
+    // 큰 카드가 맨 앞에 서고 나머지는 지금 줄 그대로다. 읽는 말은 다른 줄과 같다.
+    expect(rowsIn('doing')).toEqual(['work-item-row-2', 'work-item-row-1', 'work-item-row-5']);
+    expect(label(2)).toBe('사진 고르기, 결제 화면 새로 만들기, 하고 있어요');
+    expect(within(screen.getByTestId('work-items-head-doing')).getByLabelText('하고 있음 3')).toBeTruthy();
+    expect(within(screen.getByTestId('work-item-row-2')).getByTestId('cometto-work-stages').children.length).toBeGreaterThan(2);
+  });
+
+  it('다른 에이전트가 쥔 업무에는 코메토가 서지 않는다', async () => {
+    await openList(world({items: mixed()}));
+    expect(screen.queryByTestId('cometto-spot-card', {includeHiddenElements: true})).toBeNull();
+  });
+
   it('줄이 없는 묶음은 서지 않는다', async () => {
     await openList(world({items: mixed().slice(1, 2)}));
     expect(groups()).toEqual(['doing']);

@@ -85,7 +85,7 @@ export function StopTurnControl({
   testIDPrefix?: string;
   /**
    * 낱말·문장 한 벌(`cancelWordingFor`). 아직 아무도 가져가지 않은 요청은 「취소」, 가져간 뒤는
-   * 「중단」이다(#4285). 보내는 호출과 409·오류를 읽는 규칙은 둘이 같다.
+   * 「그만하기」다(#4285). 보내는 호출과 409·오류를 읽는 규칙은 둘이 같다.
    */
   wording?: CancelWording;
   /**
@@ -146,7 +146,7 @@ export function StopTurnControl({
       AccessibilityInfo.announceForAccessibility(receipt.sentence);
       onOutcome(receipt);
     } catch (error) {
-      // 실패 문장도 낱말 한 벌을 따른다: 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다.
+      // 실패 문장도 낱말 한 벌을 따른다: 「취소」 버튼 뒤에 「멈추지 못했어요」가 서지 않는다.
       const outcome = wording.failure(formatMessage, error);
       // 이미 끝난 실행은 더 물어볼 것이 없다. 확인 단계를 접는다 — 남겨 두면
       // 존재하지 않는 실행을 다시 멈추라고 권하는 버튼이 화면에 남는다.

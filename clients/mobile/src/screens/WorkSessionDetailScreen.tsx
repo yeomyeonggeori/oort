@@ -51,12 +51,13 @@ import {useStyles} from '../design/theme';
 import {useWorkHosts, useWorkSessions} from '../features/agents/queries';
 import {useOnline} from '../features/inbox/useOnline';
 import {
-  explicitTimeLabel,
+  EXPLICIT_TIME,
   workSessionPresentation,
 } from '../features/work/model';
 import {canStopSession} from '@momo/core/features/work/stopWork';
 import {pendingPermission} from '@momo/core/features/workbench/agentPane';
 import {useFormatMessage} from '../i18n/useFormatMessage';
+import {useLocaleService} from '../i18n/useLocaleService';
 import {useWorkSessionEvents} from '../features/work/queries';
 import {
   StopWorkControl,
@@ -119,7 +120,8 @@ export default function WorkSessionDetailScreen({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const [mode, setMode] = useState<ConversationMode>(initialMode ?? DEFAULT_MODE);
   // 권한 요청 알림이 새로 착지하면 상세 보기로 돌아온다(#5593): 카드는 상세 보기 맨 위에 선다. 대화 보기에서 다른 일을
   // 보던 중이어도 알림은 새 입구다. 렌더 중에 앞 값과 견준다(효과로 하면 대화 보기가 한 번 그려진 뒤에 바뀐다).
@@ -298,8 +300,8 @@ export default function WorkSessionDetailScreen({
   );
   const directory = directoryQuery.directory;
   const nameOf = useCallback(
-    (memberId: string) => memberNameParts(directory, memberId, '팀원').name,
-    [directory],
+    (memberId: string) => memberNameParts(directory, memberId, formatMessage('work.name.teammate')).name,
+    [directory, formatMessage],
   );
 
   const noSessionData = sessionsQuery.data === undefined;
@@ -315,22 +317,20 @@ export default function WorkSessionDetailScreen({
       <View style={styles.modalRoot}>
         <Screen>
           <ScreenHeader
-            title="작업 상세"
+            title={formatMessage('work.detail.title')}
             onBack={onBack}
-            backLabel="작업 목록으로"
+            backLabel={formatMessage('work.detail.back')}
             titleTestID="work-detail-title"
           />
           <ErrorState
-            headline={
-              !online
-                ? '오프라인이라 작업 상세를 불러올 수 없어요.'
-                : '작업 상세를 불러오지 못했어요.'
-            }
+            headline={formatMessage(
+              !online ? 'work.detail.offlineError' : 'work.detail.loadFailed',
+            )}
             detail={
               !online
-                ? '네트워크에 연결한 뒤 다시 시도하세요.'
+                ? formatMessage('work.detail.offlineErrorDetail')
                 : queryFailureDetail(formatMessage, sessionsQuery.error) ??
-                  '잠시 뒤에 다시 시도하세요.'
+                  formatMessage('work.detail.tryLater')
             }
             onRetry={() => void sessionsQuery.refetch()}
             testID="work-detail-error"
@@ -345,13 +345,13 @@ export default function WorkSessionDetailScreen({
       <View style={styles.modalRoot}>
         <Screen>
           <ScreenHeader
-            title="작업 상세"
+            title={formatMessage('work.detail.title')}
             onBack={onBack}
-            backLabel="작업 목록으로"
+            backLabel={formatMessage('work.detail.back')}
             titleTestID="work-detail-title"
           />
           <LoadingState
-            label="작업 상세를 불러오는 중이에요."
+            label={formatMessage('work.detail.loading')}
             testID="work-detail-loading"
           />
         </Screen>
@@ -364,14 +364,14 @@ export default function WorkSessionDetailScreen({
       <View style={styles.modalRoot}>
         <Screen>
           <ScreenHeader
-            title="작업 상세"
+            title={formatMessage('work.detail.title')}
             onBack={onBack}
-            backLabel="작업 목록으로"
+            backLabel={formatMessage('work.detail.back')}
             titleTestID="work-detail-title"
           />
           <ErrorState
-            headline="이 작업을 찾을 수 없어요."
-            detail="목록으로 돌아가 최신 작업을 다시 확인하세요."
+            headline={formatMessage('work.detail.missing')}
+            detail={formatMessage('work.detail.missingDetail')}
             onRetry={() => void sessionsQuery.refetch()}
             testID="work-detail-missing"
           />
@@ -426,7 +426,7 @@ export default function WorkSessionDetailScreen({
           title={presentation.label}
           subtitle={status.label}
           onBack={onBack}
-          backLabel="작업 목록으로"
+          backLabel={formatMessage('work.detail.back')}
           titleTestID="work-detail-title"
         />
         <ModeSwitch mode={mode} onChange={changeMode} />
@@ -446,7 +446,7 @@ export default function WorkSessionDetailScreen({
               nameOf={nameOf}
               refreshControl={refreshControl}
               scrollProps={scrollProps}
-              hostName={answerPlace}
+              place={answerPlace}
             />
           </View>
           <View style={mode === 'detail' ? styles.modeBody : styles.modeHidden}>
@@ -464,7 +464,7 @@ export default function WorkSessionDetailScreen({
                 ref={focusRef}
                 accessible
                 accessibilityRole="header"
-                accessibilityLabel={`${presentation.label} 작업 상세`}
+                accessibilityLabel={formatMessage('work.detail.headingAria', {title: presentation.label})}
                 style={styles.detailHeading}
                 testID="work-detail-focus">
                 <Text style={styles.detailTitle}>{presentation.label}</Text>
@@ -479,14 +479,14 @@ export default function WorkSessionDetailScreen({
 
               {!online ? (
                 <NoticeBlock
-                  headline="오프라인이에요."
-                  detail="마지막으로 불러온 상세와 진행 내역을 유지해요."
+                  headline={formatMessage('work.detail.offline')}
+                  detail={formatMessage('work.detail.offlineDetail')}
                   testID="work-detail-offline-cached"
                 />
               ) : sessionsQuery.isError ? (
                 <View style={styles.bannerWrap}>
                   <FailureBanner
-                    message="최신 작업 상태를 불러오지 못했어요. 마지막으로 불러온 상태를 유지해요."
+                    message={formatMessage('work.detail.stale')}
                     onRetry={() => void sessionsQuery.refetch()}
                     testID="work-detail-session-stale"
                   />
@@ -513,10 +513,12 @@ export default function WorkSessionDetailScreen({
                           ? [
                               signingWhy.retry && recheckedSession === sessionId
                                 ? formatMessage('mobile.workPermission.recheckMissed')
-                                : signingWhy.sentence,
+                                : formatMessage(signingWhy.sentenceKey),
                               answerWhere,
                             ].join(' ')
-                          : signingWhy?.sentence
+                          : signingWhy === null
+                            ? undefined
+                            : formatMessage(signingWhy.sentenceKey)
                       }
                       testID="work-detail-permission-elsewhere-notice"
                     />
@@ -543,7 +545,7 @@ export default function WorkSessionDetailScreen({
                   events={sessionEvents}
                   online={online}
                   focusToken={landingOpen ? landingToken : undefined}
-                  hostName={answerPlace}
+                  place={answerPlace}
                 />
               ) : null}
 
@@ -557,12 +559,14 @@ export default function WorkSessionDetailScreen({
               ) : null}
 
               <View style={styles.originWrap}>
-                {/* 결정이 아니라 다른 화면으로 가는 줄이다. 바로 위 작업 멈추기의 「계속 두기」와 다른 모양이어야 한다. */}
+                {/* 결정이 아니라 다른 화면으로 가는 줄이다. 바로 위 작업 그만하기의 「계속 두기」와 다른 모양이어야 한다. */}
                 <GroupCard>
                   <ListRow
-                    title="시작한 대화로 가기"
+                    title={formatMessage('work.detail.toOrigin')}
                     accessory="chevron"
-                    accessibilityLabel={`${presentation.channelName} 시작한 대화로 가기`}
+                    accessibilityLabel={formatMessage('work.detail.toOriginAria', {
+                      channel: presentation.channelName,
+                    })}
                     onPress={() =>
                       onOpenConversation(session.channelId, presentation.channelName)
                     }
@@ -571,61 +575,59 @@ export default function WorkSessionDetailScreen({
                 </GroupCard>
               </View>
 
-              <SectionLabel label="작업 정보" />
+              <SectionLabel label={formatMessage('work.detail.info')} />
               <View style={styles.metaBlock} testID="work-detail-meta">
-                <MetaRow label="실행 위치" value={presentation.location.label} />
+                <MetaRow label={formatMessage('work.detail.metaLocation')} value={presentation.location.label} />
                 <MetaRow
-                  label="실행하는 컴퓨터"
+                  label={formatMessage('work.detail.metaHost')}
                   value={`${presentation.hostName} · ${presentation.hostState}`}
                 />
-                <MetaRow label="대화" value={presentation.channelName} />
-                <MetaRow label="담당자" value={presentation.ownerName} />
-                <MetaRow label="도구" value={presentation.tool} />
-                <MetaRow label="시작" value={explicitTimeLabel(session.startedAtMs)} numeric />
+                <MetaRow label={formatMessage('work.detail.metaChannel')} value={presentation.channelName} />
+                <MetaRow label={formatMessage('work.detail.metaOwner')} value={presentation.ownerName} />
+                <MetaRow label={formatMessage('work.detail.metaTool')} value={presentation.tool} />
                 <MetaRow
-                  label="종료"
+                  label={formatMessage('work.detail.metaStarted')}
+                  value={locale.formatDate(session.startedAtMs, EXPLICIT_TIME)}
+                  numeric
+                />
+                <MetaRow
+                  label={formatMessage('work.detail.metaEnded')}
                   value={
                     session.endedAtMs === undefined
-                      ? '종료 시각 없음'
-                      : explicitTimeLabel(session.endedAtMs)
+                      ? formatMessage('work.detail.noEnd')
+                      : locale.formatDate(session.endedAtMs, EXPLICIT_TIME)
                   }
                   numeric={session.endedAtMs !== undefined}
                 />
               </View>
 
               <NoticeBlock
-                headline={
+                headline={formatMessage(
                   isOwner && signing
                     ? canStop
-                      ? '허락, 지시, 멈추기만 이 화면에서 할 수 있어요.'
-                      : '허락과 지시만 이 화면에서 보낼 수 있어요.'
+                      ? 'work.detail.canSignAndStop'
+                      : 'work.detail.canSign'
                     : canStop
-                      ? '멈추기만 이 화면에서 할 수 있어요.'
-                      : '읽기 전용으로 확인할 수 있어요.'
-                }
-                detail={
+                      ? 'work.detail.canStop'
+                      : 'work.detail.readOnly',
+                )}
+                detail={formatMessage(
                   isOwner && signing
-                    ? '권한 요청의 미리보기와 보낸 지시는 이 세션 스레드에 남아요. 터미널 화면, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요.'
+                    ? 'work.detail.signDetail'
                     : canStop
-                      ? '작업 상태와 진행 요약은 읽기만 해요. 터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요.'
-                      : '이 화면은 작업 상태와 진행 요약만 보여 줘요. 터미널 화면이나 입력 내용, 실행 경로와 환경 정보는 표시하거나 기기에 저장하지 않아요.'
-                }
+                      ? 'work.detail.stopDetail'
+                      : 'work.detail.readDetail',
+                )}
                 testID="work-detail-readonly"
               />
 
               {trust !== 'local' ? (
                 <NoticeBlock
-                  headline="진행 내역이 모두 오는지 확인하지 못했어요."
+                  headline={formatMessage('work.detail.untrusted')}
                   detail={
                     trust === 'remote'
-                      ? `원격 호스트에서 ${
-                          session.status === 'running'
-                            ? '실행 중인'
-                            : session.status === 'idle'
-                              ? '대기 중인'
-                              : '실행된'
-                        } 세션이에요. 진행 내역이 모두 오는지 아직 확인되지 않아, 아래에는 세션 기록에 남은 것만 보여요.`
-                      : '이 세션의 호스트를 확인하지 못했어요. 아래 진행 내역이 모두 도착했는지 보장할 수 없어요.'
+                      ? formatMessage('work.detail.untrustedRemote', {status: session.status})
+                      : formatMessage('work.detail.untrustedUnknown')
                   }
                   testID="work-detail-host-unverified"
                 />
@@ -635,47 +637,47 @@ export default function WorkSessionDetailScreen({
                 <PlanBlock plan={folded.plan} />
               ) : null}
 
-              <SectionLabel label="진행 내역" />
+              <SectionLabel label={formatMessage('work.detail.progress')} />
               {eventsQuery.data?.truncated ? (
                 <NoticeBlock
-                  headline="진행 내역이 길어 최대 1,000개만 표시해요."
-                  detail="이후 단계는 이 화면에 표시되지 않을 수 있어요."
+                  headline={formatMessage('work.detail.truncated')}
+                  detail={formatMessage('work.detail.truncatedDetail')}
                   testID="work-detail-truncated"
                 />
               ) : null}
               {!online && hasCachedEvents ? null : eventsQuery.isError && hasCachedEvents ? (
                 <View style={styles.bannerWrap}>
                   <FailureBanner
-                    message="최신 진행 내역을 불러오지 못했어요. 마지막으로 불러온 내역을 유지해요."
+                    message={formatMessage('work.detail.progressStale')}
                     onRetry={() => void eventsQuery.refetch()}
                     testID="work-detail-events-stale"
                   />
                 </View>
               ) : eventsQuery.isFetching && hasCachedEvents && !streaming ? (
                 <NoticeBlock
-                  headline="진행 내역을 새로 확인하는 중이에요."
-                  detail="불러온 내역은 그대로 유지해요."
+                  headline={formatMessage('work.detail.progressChecking')}
+                  detail={formatMessage('work.detail.progressCheckingDetail')}
                   testID="work-detail-events-refetching"
                 />
               ) : null}
 
               {!online && !hasCachedEvents ? (
                 <ErrorState
-                  headline="오프라인이라 진행 내역을 불러올 수 없어요."
-                  detail="작업 정보는 유지돼요. 온라인이 되면 당겨서 새로고침하세요."
+                  headline={formatMessage('work.detail.progressOffline')}
+                  detail={formatMessage('work.detail.progressOfflineDetail')}
                   testID="work-detail-events-offline"
                 />
               ) : eventsQuery.isPending && !hasCachedEvents ? (
                 <LoadingState
-                  label="진행 내역을 불러오는 중이에요."
+                  label={formatMessage('work.detail.progressLoading')}
                   testID="work-detail-events-loading"
                 />
               ) : eventsQuery.isError && !hasCachedEvents ? (
                 <ErrorState
-                  headline="진행 내역을 불러오지 못했어요."
+                  headline={formatMessage('work.detail.progressFailed')}
                   detail={
                     queryFailureDetail(formatMessage, eventsQuery.error) ??
-                    '작업 정보는 유지돼요. 다시 시도하세요.'
+                    formatMessage('work.detail.progressFailedDetail')
                   }
                   onRetry={() => void eventsQuery.refetch()}
                   testID="work-detail-events-error"
@@ -683,7 +685,9 @@ export default function WorkSessionDetailScreen({
               ) : folded.rows.length === 0 ? (
                 trust === 'local' ? (
                   <View style={styles.emptySteps} testID="work-detail-events-empty">
-                    <Text style={styles.emptyHeadline}>아직 진행 내역이 없어요.</Text>
+                    <Text style={styles.emptyHeadline}>
+                      {formatMessage('work.detail.progressEmpty')}
+                    </Text>
                     <Text style={styles.emptyDetail}>
                       {emptyStepsDetail(session, hostsQuery.data)}
                     </Text>
@@ -759,17 +763,19 @@ function MetaRow({
 }
 
 function PlanBlock({plan}: {plan: readonly WorkPlanItem[]}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.planBlock} testID="work-detail-plan">
-      <SectionLabel label="계획" />
+      <SectionLabel label={formatMessage('work.detail.plan')} />
       {plan.map((item, index) => {
-        const label =
+        const label = formatMessage(
           item.status === 'completed'
-            ? '완료'
+            ? 'work.detail.planDone'
             : item.status === 'in_progress'
-              ? '진행 중'
-              : '대기';
+              ? 'work.detail.planDoing'
+              : 'work.detail.planWaiting',
+        );
         return (
           <View
             key={`${index}-${item.content}`}
@@ -792,23 +798,26 @@ function EventRow({
   /** 지금 이어 붙고 있는 마지막 답 줄. 정적인 문구라 「동작 줄이기」와 무관하다. */
   writing?: boolean;
 }): React.JSX.Element {
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
+  const time = locale.formatDate(row.atMs, EXPLICIT_TIME);
   const styles = useStyles(buildStyles);
   return (
     <View
       accessible
       accessibilityLabel={[
-        explicitTimeLabel(row.atMs),
+        time,
         row.headline,
         row.detail && row.detail !== row.headline ? row.detail : null,
         ROW_STATE_LABEL[row.state],
-        writing ? '작성 중' : null,
+        writing ? formatMessage('work.chat.writing') : null,
       ]
         .filter(Boolean)
         .join(', ')}
       style={styles.eventRow}
       testID="work-detail-event-row">
       <Text style={[styles.eventTime, styles.numeric]}>
-        {explicitTimeLabel(row.atMs)}
+        {time}
       </Text>
       <View style={styles.eventBody}>
         <Text style={styles.eventHeadline}>{row.headline}</Text>
@@ -821,7 +830,7 @@ function EventRow({
       )}
       {writing ? (
         <Text style={styles.eventState} testID="work-detail-writing">
-          작성 중
+          {formatMessage('work.chat.writing')}
         </Text>
       ) : null}
     </View>

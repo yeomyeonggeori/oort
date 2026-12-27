@@ -1814,7 +1814,7 @@ impl ChatProvider for FailoverMutatingProvider {
             return Err(ProviderError::HttpStatus(
                 429,
                 r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exhausted"}}"#
-                    .to_string(),
+                    .into(),
             ));
         }
         Ok(ChatCompletion {

@@ -4264,7 +4264,7 @@ sample invite-revoke post "/v1/workspaces/{workspaceId}/invites/{inviteId}/revok
 guard_jq '.revokedAtMs != null and .revocationReason == "openapi rust gate"' \
   "POST revoke stamps revokedAtMs"
 
-api post "/v1/workspaces/$WS/invites" '{"role":"admin","maxUses":1}' "$ACCESS"
+api post "/v1/workspaces/$WS/invites" '{"role":"member","maxUses":1}' "$ACCESS"
 [ "$RESPONSE_STATUS" = "201" ] || gate_fail invite-delete-fixture "expected HTTP 201, got $RESPONSE_STATUS" "$(redacted_body)"
 register_invite_code || exit 1
 INVITE_DELETE_ID="$(printf '%s' "$RESPONSE_BODY" | jq -er '.invite.id')"

@@ -786,7 +786,7 @@ async fn dispatch(
 /// Cumulative usage tracked across all model calls of one turn (#7388).
 ///
 /// Sums every provider-reported [`ChatUsage`] with saturating arithmetic so the
-/// single `usage_ledger` row per run reflects all model calls in a private-tool
+/// one `usage_ledger` row of the attempt reflects all model calls in a private-tool
 /// loop. Calls whose provider omitted `usage` keep a conservative character
 /// estimate for the loop token cap without fabricating ledger counts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

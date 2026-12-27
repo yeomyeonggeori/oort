@@ -220,10 +220,22 @@ pub(crate) async fn respond(
     headers: &HeaderMap,
     head_only: bool,
 ) -> Result<Response, ApiError> {
+    let row = (attachment.mime.as_str(), attachment.size_bytes);
+    respond_as(drive, row, drive_file_id, headers, head_only).await
+}
+
+/// [`respond`] for a file of another table: `(mime, size)` as its row has them (a photo that a report holds, #8175).
+pub(crate) async fn respond_as(
+    drive: &dyn DriveArchive,
+    (mime, size_bytes): (&str, i64),
+    drive_file_id: &str,
+    headers: &HeaderMap,
+    head_only: bool,
+) -> Result<Response, ApiError> {
     // The row's size is checked non-negative by the `attachment_size_ck`
     // constraint; a value that is not is read as an empty file, never as a range
     // over bytes nobody measured.
-    let size = u64::try_from(attachment.size_bytes).unwrap_or(0);
+    let size = u64::try_from(size_bytes).unwrap_or(0);
     let planned = plan(headers, size);
     if planned == ReadPlan::Unsatisfiable {
         return unsatisfiable(size);
@@ -231,7 +243,7 @@ pub(crate) async fn respond(
     // An empty file has no range to read: nothing to ask the archive, `GET` or
     // `HEAD`. (`plan` answers `Whole` for it whatever `Range` said.)
     if size == 0 {
-        return read_response(StatusCode::OK, &attachment.mime, None, 0, Body::empty());
+        return read_response(StatusCode::OK, mime, None, 0, Body::empty());
     }
     let (status, range) = match planned {
         ReadPlan::Partial(range) => (StatusCode::PARTIAL_CONTENT, range),
@@ -253,9 +265,9 @@ pub(crate) async fn respond(
             .file_range(drive_file_id, range, MAX_ATTACHMENT_BYTES)
             .await
             .map_err(drive_error)?;
-        if archived.total_size_bytes != attachment.size_bytes {
+        if archived.total_size_bytes != size_bytes {
             tracing::warn!(
-                row_bytes = attachment.size_bytes,
+                row_bytes = size_bytes,
                 archive_bytes = archived.total_size_bytes,
                 "attachment content refused: the archive's length disagrees with the row"
             );
@@ -263,13 +275,7 @@ pub(crate) async fn respond(
         }
         Body::from_stream(archived.body)
     };
-    read_response(
-        status,
-        &attachment.mime,
-        content_range,
-        range.length(),
-        body,
-    )
+    read_response(status, mime, content_range, range.length(), body)
 }
 
 #[cfg(test)]

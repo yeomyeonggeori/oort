@@ -66,6 +66,8 @@ pub mod provider;
 pub mod provision;
 pub mod reattach;
 pub mod reconcile;
+/// #8175 / ADR-0241 D7 — the name of a session goes with the message it was called from.
+pub mod session_name;
 pub mod sweep;
 pub mod terminal_attach;
 /// LIVE-5a / ADR-0165 증보 1 D3-2 — the per-session ephemeral credential for the
@@ -123,8 +125,9 @@ pub use lifecycle::{
     set_session_persona_in_tx, set_work_session_observation_in_tx, terminate, terminate_in_tx,
     tool_lifecycle_payload, transition_cloud_host_in_tx, transition_tool_lifecycle_in_tx,
     turn_timing_in_tx, update_session_card_props_in_tx, with_t3_lifecycle_tx,
-    work_session_scope_in_tx, work_tool_is_enabled_in_tx, CloudHostState, NewWorkSession,
-    T3LockLadder, TerminationReason, WorkSession, WorkSessionDetail,
+    with_t3_lifecycle_tx_prelude, work_session_scope_in_tx, work_tool_is_enabled_in_tx,
+    CloudHostState, NewWorkSession, T3LockLadder, TerminationReason, WorkSession,
+    WorkSessionDetail,
 };
 /// The B0 provider vocabulary, re-exported because this crate's public API
 /// speaks it (`CloudProvisioner::capabilities`, `provision_instance`). A caller

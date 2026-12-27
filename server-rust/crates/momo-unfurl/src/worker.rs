@@ -333,6 +333,16 @@ impl<T: UnfurlHttp + 'static> UnfurlWorker<T> {
                         }
                     }
                 }
+                // Writing a card waits for a delete of the message that is under way (its foreign key locks the message).
+                // What that delete planted could not be seen above, and can be now (ADR-0241 D7 ④).
+                if tombstone_exists(conn, message_id).await? {
+                    sqlx::query("DELETE FROM message_unfurl WHERE message_id = $1")
+                        .bind(message_id)
+                        .execute(&mut *conn)
+                        .await?;
+                    finish_job(&mut *conn, job_id, "skipped", Some("tombstone")).await?;
+                    return Ok(());
+                }
                 let records = list_unfurls_in_tx(conn, message_id).await?;
                 emit_unfurl_broadcast(conn, workspace_id, channel_id, message_id, seq, &records)
                     .await?;

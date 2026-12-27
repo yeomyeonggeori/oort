@@ -434,6 +434,16 @@ fn cases() -> Vec<Case> {
             may_approve: admins.clone(),
         },
         Case {
+            label: "invite.create that brings an admin in: the workspace's owners (ADR-0243 D3)",
+            kind: Kind::Action {
+                id: "invite.create",
+                args: json!({"role": "admin"}),
+                proposer: Proposer::Requester,
+            },
+            pick: Pick::None,
+            may_approve: vec![Who::Owner],
+        },
+        Case {
             label: "agent.invite: workspace admins",
             kind: Kind::Action {
                 id: "agent.invite",

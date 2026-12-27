@@ -26,23 +26,20 @@ import {
   type RefreshControlProps,
   type ScrollViewProps,
 } from 'react-native';
+import type {ComettoPullPlace} from '../features/agents/comettoFloor';
 import {haptics, hapticScope} from '../lib/haptics';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {OortLoader} from './brand/OortLoader';
-import {
-  PULL_HEADER_HEIGHT,
-  PULL_LOADER_SIZE,
-  pullProgress,
-  refreshFailed,
-} from './pullRefresh';
+import {ComettoPull} from './brand/ComettoPull';
+import {PULL_FOOT_CLOSE_MS} from './motion';
+import {PULL_HEADER_HEIGHT, PULL_TRIGGER, pullProgress, refreshFailed} from './pullRefresh';
 
 // 화면이 `usePullRefresh` 를 가져오는 한 줄에서 같이 가져오게 다시 내보낸다.
 export {PULL_FILL} from './pullRefresh';
-import {useStyles} from './theme';
+import {usePalette, useStyles} from './theme';
 import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 
 // =============================================================================
-// 당겨서 새로고침 (goal RN-B4b / #1026, 오르트 로더 #3962, 실패 안내의 지속 #3992)
+// 당겨서 새로고침 (goal RN-B4b / #1026, 로더 #3962 → #8097, 실패 안내의 지속 #3992)
 //
 // owner 파이널 체크: 에이전트 탭을 당겼는데 아무 일도 일어나지 않았다.
 //
@@ -61,28 +58,30 @@ import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 // 그렇게 되는 순간 「화면이 말하는 것」과 「당기면 나오는 것」이 서로 다른 코드에서
 // 오게 되고, 둘이 어긋나는 날 어느 쪽이 진실인지 말할 수 있는 사람이 없다.
 //
-// ## 표시는 오르트 로더다 (#3962)
+// ## 표시는 별을 굴려 오는 코메토다 (#8097)
 //
-// 시스템 스피너는 감춘다(`tintColor` 투명). 대신 목록 **위로 넘친 자리**에 로더 머리를 둔다:
-// 당기는 동안 위성이 당긴 거리만큼 **궤도를 돌고**(25·50·75·100% 에 90° 씩, 임계에서 한 바퀴 — 눈금은
-// `brand/oortLoaderTimeline.ts` 「당김의 자세」, #3992), 임계를 넘어 새로고침이 서면(손가락이 아직 닿아 있어도)
-// 그 자세에서 이어 돌며, 끝나면 내용과 함께 올라가 물러난다. 머리는 스크롤뷰의
+// 시스템 스피너는 감춘다(`tintColor` 투명). 대신 목록 **위로 넘친 자리**에 로더 머리를 둔다: 당긴 만큼 별이 굴러와 코메토 앞에 서고, 임계를 넘어
+// 새로고침이 서면(손가락이 아직 닿아 있어도) 그 자세에서 구르기로 이어지며, 끝나면 내용과 함께 올라가 물러난다(`brand/ComettoPull`). 머리는 스크롤뷰의
 // 자식이다(iOS 는 `refreshControl` 을 스크롤뷰의 자식으로 그린다). 레이아웃은 내용 맨 위에 두고
 // `transform` 으로 올려 넘치지 않으면 보이지 않고 넘친 만큼만 드러나게 한다(`layout.header` 의 이유).
-// 이 머리는 `UIRefreshControl` 이 새로고침 중에 열어 두는 자리(약 60pt) 안에 선다.
+// 새로고침 중에는 `UIRefreshControl` 이 열어 두는 자리(약 60pt) 안에 선다.
 //
-// 위성이 당긴 거리를 따라가려면 스크롤 오프셋이 필요하고 `RefreshControl` 은 그것을 말해 주지 않는다.
+// 별이 당긴 거리를 따라가려면 스크롤 오프셋이 필요하고 `RefreshControl` 은 그것을 말해 주지 않는다.
 // 그래서 훅이 **목록에 펼칠 스크롤 props**(`scrollProps`)도 돌려준다. 빼먹어도 새로고침과 햅틱은 되고
-// (머리는 새로고침이 서면 돈다), 당김을 따라가는 위성만 없다.
+// (머리는 새로고침이 서면 돈다), 당김을 따라가는 별만 없다.
+//
+// ## 두 끝 (#8097)
+//
+// 대화는 맨 아래에서 끌어올려도 새로 받는다(`pullFoot.tsx`). 요청 · 햅틱 · 오프라인 · 상한 · 최소 표시 · 실패 안내는 여기 **한 벌**이고, 두 끝이 나눠 쓴다:
+// 어느 끝에서 불렀는지(`refreshing`)만 다르다. 표준 컨트롤에는 위에서 부른 때에만 새로고침 중이라고 말한다 — 아래에서 불렀는데 말하면 목록 꼭대기가 약 60pt
+// 열린다. 한쪽이 도는 동안 다른 쪽에서 불러도 요청은 하나다(`busyRef`).
 //
 // ## 햅틱 (`lib/haptics.ts` 계약과의 관계)
 //
-// 임계 통과의 가벼운 햅틱(`light`)은 **표준 컨트롤이 새로고침을 세우는 순간**, 곧 `onRefresh` 가
-// 불리는 순간에 낸다. 이 컨트롤은 손가락이 아직 닿아 있는 채로 임계를 넘는 순간 `onRefresh` 를
-// 부른다(iOS 26.5 시뮬레이터에서 잰 것, `pullRefresh.ts` `PULL_TRIGGER`). 그래서 스크롤 이벤트로
-// 우리가 임계를 따로 세지 않는다: 햅틱이 울리는 때와 새로고침이 서는 때가 **같은 신호 하나**이고,
-// 진행 중에는 `busyRef` 가 막아 한 번의 새로고침에 한 번이다. 계약의 「스크롤에서는 부르지 않는다」를
-// 그대로 지킨다.
+// 임계 통과의 가벼운 햅틱(`light`)은 **새로고침이 서는 순간** 한 번이다. 위에서는 표준 컨트롤이 그 순간을 정한다: 손가락이 아직 닿아 있는 채로 임계를
+// 넘는 순간 `onRefresh` 를 부른다(iOS 26.5 시뮬레이터에서 잰 것, `pullRefresh.ts` `PULL_TRIGGER`). 아래에는 표준 컨트롤이 없으므로 목록의 스크롤 보고가 같은
+// 거리에서 정한다(`pullFoot.tsx`). 어느 쪽이든 햅틱이 울리는 때와 새로고침이 서는 때가 **같은 신호 하나**이고, 진행 중에는 `busyRef` 가 막아 한 번의
+// 새로고침에 한 번이다. 계약의 「스크롤에서는 부르지 않는다」는 밀리는 동안 되풀이해 울리지 말라는 뜻이고, 이것은 손이 넘긴 문턱 하나다.
 //
 // 기본은 기존 success/warning을 보존하고 풍부는 성공 무음·실패 warning이다(#4298).
 // 요청을 시작한 화면·대상이 그대로 있고 앱이 앞에 있을 때만
@@ -95,7 +94,8 @@ import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 // 오류가 무엇인지는 각 화면이 이미 `ErrorState`/`NoticeBlock` 으로 말하고 있어서 여기서는 「당김이 실패했다」는
 // 사실만 말한다. 인박스처럼 캐시된 항목 위에서 실패하면 화면에 다른 흔적이 없기 때문에 이 한 줄이 유일한 시각 신호다.
 //
-// **안내는 머리(로더가 서는 자리)가 아니라 화면의 레이아웃 안, 목록 바로 위에 선다**(훅이 돌려주는 `notice`).
+// **안내는 머리(로더가 서는 자리)가 아니라 화면의 레이아웃 안, 목록 바로 위에 선다**(훅이 돌려주는 `notice`). 떠 있는 머리가 목록을 덮는 대화만은 그 머리
+// 밑에 띄운다(`Timeline`): 목록 위에 두면 머리와 다이나믹 아일랜드 뒤에 가린다(#8097).
 // 머리의 자리는 `UIRefreshControl` 이 새로고침 중에만 열어 두는데, 그 「새로고침 중」이 곧 다음 당김을 막는다
 // (컨트롤은 진행 중에는 `onRefresh` 를 다시 부르지 않는다). 안내가 머리에 머물려면 다음 당김을 막아야 하고, 안내가
 // 「다음 당김까지」 남으려면 당김이 열려 있어야 한다 — 머리에서는 둘을 함께 만족할 수 없다. 그래서 실패는 새로고침을
@@ -169,14 +169,14 @@ const FAILED_COPY = '새로고침하지 못했어요. 다시 당겨 보세요.';
 /** 오프라인이면 같은 처방(「다시 당겨 보세요」)이 같은 결과를 부르므로 연결을 말한다. 오너 확정: 그대로다. */
 const OFFLINE_COPY = '연결이 없어요. 연결되면 다시 당겨 보세요.';
 
-/** 목록에 펼치는 스크롤 props. 위성이 당긴 거리를 따라가도록 오프셋을 읽는 길이다. */
+/** 목록에 펼치는 스크롤 props. 별이 당긴 거리를 따라가도록 오프셋을 읽는 길이다. */
 export type PullScrollProps = Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'>;
 
 interface PullRefreshOptions {
   /**
    * 이 화면이 지금 보이는가. 기본 true.
    *
-   * 거짓이 되면 서 있던 실패 안내를 거둔다(「화면을 떠날 때까지」). 탭 화면과 층은 언마운트되지 않고 숨기만 해서
+   * 거짓이 되면 서 있던 실패 안내를 거두고(「화면을 떠날 때까지」), 로더가 아직 돌아도 다른 화면의 코메토를 멈추지 않는다(`comettoFloor`). 탭 화면과 층은 언마운트되지 않고 숨기만 해서
    * 언마운트로는 떠남을 알 수 없다 — `AppShell` 이 이미 `active` 를 아는 화면은 그 값을, 아니면 셸이 넘긴 값을 건다.
    */
   active?: boolean;
@@ -190,7 +190,14 @@ interface PullRefreshOptions {
    * 오가는 목록은 이 값으로 끈다 — `refreshControl` prop 을 `undefined` 나 다른 요소로 바꿔 끼우지 않는다(#4949 · #8126).
    */
   enabled?: boolean;
+  /** 떠 있는 머리가 가리는 만큼(pt). 목록이 머리 밑까지 올라가 있으면 넘친 자리도 머리 밑에서 열린다: 로더는 그 아래에 선다. 기본 0. */
+  inset?: number;
+  /** 로더의 층(`comettoFloor`). 대화의 목록만 `talkPull` 이다. 기본 `pull`. */
+  place?: ComettoPullPlace;
 }
+
+/** 어느 끝에서 불렀나. */
+export type PullEnd = 'top' | 'bottom';
 
 interface PullRefresh {
   /** 목록의 `refreshControl` prop 에 그대로 넣는다. */
@@ -202,6 +209,14 @@ interface PullRefresh {
    * 자리다(위 「실패는 시각으로도 서고, 시간으로 사라지지 않는다」). 실패가 없으면 `null`.
    */
   notice: React.JSX.Element | null;
+  /** 새로고침 중이면 부른 끝. 아래에서 부른 것은 부른 쪽이 그린다(`usePullFoot`). */
+  refreshing: PullEnd | null;
+  /** 새로고침을 세운다. 진행 중이면 아무 일도 하지 않는다. */
+  begin: (end: PullEnd) => void;
+  /** 위에서 당긴 만큼(0 ~ 1). 안내를 목록 위가 아니라 로더 자리에 띄우는 화면이 이것을 따라 안내를 비킨다. */
+  pull: Animated.Value;
+  /** 위의 로더가 서 있다: 손이 당기는 중이거나 그 새로고침이 도는 중이다. */
+  pulling: boolean;
 }
 
 /** 서 있는 실패 안내와, 그것이 거짓이 되는 조건. */
@@ -257,10 +272,10 @@ export function usePullRefresh(
   testID?: string,
   options: PullRefreshOptions = {},
 ): PullRefresh {
-  const {active = true, resetKey, enabled = true} = options;
+  const {active = true, resetKey, enabled = true, inset = 0, place = 'pull'} = options;
   const queryClient = useContext(QueryClientContext);
   const reduceMotion = useReduceMotionRef();
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState<PullEnd | null>(null);
   /** 손가락이 목록을 위로 넘겼다(또는 새로고침 중이다): 로더 머리를 그린다. */
   const [shown, setShown] = useState(false);
   /** 서 있는 실패 안내. 위 세 가지 중 하나가 일어날 때까지 남는다(시간으로는 사라지지 않는다). */
@@ -358,17 +373,17 @@ export function usePullRefresh(
     setCollapsingFrom(null);
   }, []);
 
-  const handleRefresh = useCallback(() => {
+  const begin = useCallback((end: PullEnd) => {
     if (busyRef.current || !activeRef.current || !mountedRef.current) return;
     busyRef.current = true;
-    // 임계 통과: 표준 컨트롤이 새로고침을 세우는 이 순간이 곧 햅틱이 울릴 때다(위 「햅틱」).
+    // 임계 통과: 새로고침이 서는 이 순간이 곧 햅틱이 울릴 때다(위 「햅틱」).
     haptics.event('refreshThreshold');
     const visit = hapticVisit.current.version;
     const resultHaptic = hapticScope(() => mountedRef.current && activeRef.current && hapticVisit.current.version === visit);
     // 다음 당김이 섰다: 이전 실패는 더 말하지 않는다(위 「안내는 시간으로 사라지지 않는다」 1).
     setNotice(null);
-    setShown(true);
-    setRefreshing(true);
+    if (end === 'top') setShown(true);
+    setRefreshing(end);
     AccessibilityInfo.announceForAccessibility?.(ANNOUNCE_REFRESHING);
     /**
      * 이 당김이 다시 읽는 쿼리들(해시). 실패 안내가 기다릴 쿼리를 정한다. 읽기를 **시작한** 쿼리(캐시 이벤트)에 더해, 당김이 선 순간
@@ -406,7 +421,7 @@ export function usePullRefresh(
         if (!mountedRef.current) return;
         // 새로고침은 여기서 끝난다: 컨트롤이 닫혀야 다음 당김이 선다. 실패 안내는 머리가 아니라 목록 위에 남는다.
         busyRef.current = false;
-        setRefreshing(false);
+        setRefreshing(null);
         if (!isFailed) {
           resultHaptic('refreshSucceeded');
           return;
@@ -438,7 +453,7 @@ export function usePullRefresh(
           AccessibilityInfo.announceForAccessibility?.(copy);
           setNotice(next);
         };
-        settleRef.current = setTimeout(tick, NOTICE_FIRST_MS);
+        settleRef.current = setTimeout(tick, end === 'top' ? NOTICE_FIRST_MS : PULL_FOOT_CLOSE_MS);
       }, wait);
     };
     // 오프라인이면 요청을 세우지 않는다(위 「실패는 시각으로도 서고」).
@@ -453,6 +468,7 @@ export function usePullRefresh(
       () => finish(true),
     );
   }, [onRefresh, queryClient, setNotice]);
+  const handleRefresh = useCallback(() => begin('top'), [begin]);
 
   // 화면을 떠났다(탭·층이 숨었다): 서 있던 실패는 이 화면 사람에게 더 말하지 않는다.
   useEffect(() => {
@@ -517,7 +533,7 @@ export function usePullRefresh(
 
   const scrollProps = useMemo<PullScrollProps>(
     () => ({
-      // 위성이 당김을 따라가려면 이벤트가 프레임마다 와야 한다. RN 0.86.2 Fabric 은 16 이하의 값을 제한 없음으로
+      // 별이 당김을 따라가려면 이벤트가 프레임마다 와야 한다. RN 0.86.2 Fabric 은 16 이하의 값을 제한 없음으로
       // 읽는다(`ScrollView.js`: 「Values <= 16 will disable throttling, regardless of the refresh rate」,
       // `RCTScrollViewComponentView.mm` `updateProps`: 1/60초 이하는 0) — 목록의 기본값(0.0001)과 같은 뜻이라
       // 이벤트가 버려지지 않는다. 이 값은 그 기본이 바뀌어도 프레임마다 오게 하는 명시다.
@@ -542,15 +558,18 @@ export function usePullRefresh(
 
   // 새로고침이 끝나고 내용이 제자리로 돌아오면(오프셋이 0 이상) 머리를 걷는다.
   useEffect(() => {
-    if (!refreshing && !overscrollRef.current) setShown(false);
+    if (refreshing === null && !overscrollRef.current) setShown(false);
   }, [refreshing]);
 
   const refreshControl = (
     <PullRefreshControl
-      refreshing={refreshing}
+      refreshing={refreshing === 'top'}
       onRefresh={enabled ? handleRefresh : undefined}
       shown={shown}
+      place={place}
+      live={active}
       pull={pull}
+      inset={inset}
       testID={testID}
     />
   );
@@ -564,7 +583,7 @@ export function usePullRefresh(
     }
     return <PullNotice copy={shownCopy} onMeasured={onMeasured} />;
   }, [shownCopy, collapsingFrom, onCollapsed, onMeasured]);
-  return {refreshControl, scrollProps, notice};
+  return {refreshControl, scrollProps, notice, refreshing, begin, pull, pulling: shown};
 }
 
 /**
@@ -587,7 +606,7 @@ export function withPullScroll(
 
 /**
  * 목록의 `refreshControl` 로 서는 요소. 표준 `RefreshControl`(당김의 역학과 새로고침 중의 자리 확보는
- * 시스템이 한다, 스피너는 투명) + 목록 위로 넘친 자리의 오르트 로더 머리.
+ * 시스템이 한다, 스피너는 투명) + 목록 위로 넘친 자리의 로더 머리.
  *
  * `onRefresh`·`refreshing` 이 이 요소의 props 로 보이는 것은 시험이 이 요소의 `onRefresh` 를 직접
  * 부른다(`pullToRefresh.test.tsx`). `onRefresh` 가 없으면 당김을 받지 않는 목록이다: 컨트롤은 빠지고 자리는 남는다.
@@ -596,11 +615,17 @@ function PullRefreshControl({
   refreshing,
   onRefresh,
   shown,
+  place,
+  live,
   pull,
+  inset,
   testID,
 }: RefreshControlProps & {
   shown: boolean;
+  place: ComettoPullPlace;
+  live: boolean;
   pull: Animated.Value;
+  inset: number;
 }): React.JSX.Element {
   return (
     <>
@@ -614,7 +639,7 @@ function PullRefreshControl({
         />
       )}
       <PullHeaderSlot>
-        {shown && onRefresh !== undefined ? <PullHeader pull={pull} refreshing={refreshing} /> : null}
+        {shown && onRefresh !== undefined ? <PullHeader place={place} live={live} pull={pull} inset={inset} refreshing={refreshing} /> : null}
       </PullHeaderSlot>
     </>
   );
@@ -644,47 +669,64 @@ function PullHeaderSlot({children}: {children: React.ReactNode}): React.JSX.Elem
   );
 }
 
-/** 목록 위로 넘친 자리의 로더. 당김에 따라 나타나고(위성이 궤도를 돈다), 새로고침이 서면 그 자세에서 돈다. */
+/**
+ * 로더가 선 띠의 이름. 시스템 스피너를 감췄으므로 이 띠가 「지금 새로고침 중」이라는 말을 진다. 로더 자신은 장식이다. 실패는 이 띠가 아니라 목록 위의 안내
+ * (`PullNotice`)가 진다.
+ */
+export function pullBusyProps(refreshing: boolean) {
+  return {
+    accessible: refreshing,
+    accessibilityRole: 'progressbar',
+    accessibilityLabel: ANNOUNCE_REFRESHING,
+    accessibilityState: {busy: refreshing},
+  } as const;
+}
+
+/** 목록 위로 넘친 자리의 로더. 당긴 만큼 별이 굴러오고, 새로고침이 서면 그 자세에서 구른다. */
 function PullHeader({
+  place,
+  live,
   pull,
+  inset,
   refreshing,
 }: {
+  place: ComettoPullPlace;
+  live: boolean;
   pull: Animated.Value;
+  inset: number;
   refreshing: boolean;
 }): React.JSX.Element {
-  // 조금 당기면 곧 보이고(25%), 더 당겨도 그대로다. 안 당긴 채로는 보이지 않는다.
-  const opacity = useMemo(
-    () =>
-      pull.interpolate({
-        inputRange: [0, 0.25, 1],
-        outputRange: [0, 1, 1],
-        extrapolate: 'clamp',
-      }),
-    [pull],
+  const palette = usePalette();
+  const lines = useMemo(
+    () => ({
+      // 조금 당기면 곧 보이고(25%), 더 당겨도 그대로다. 안 당긴 채로는 보이지 않는다.
+      opacity: pull.interpolate({inputRange: [0, 0.25, 1], outputRange: [0, 1, 1], extrapolate: 'clamp'}),
+      // 넘친 자리의 가운데에 선다: 내용이 내려온 만큼의 절반을 되돌린다.
+      transform: [
+        {
+          translateY: pull.interpolate({
+            inputRange: [0, 1],
+            outputRange: [inset - PULL_HEADER_HEIGHT / 2, inset - (PULL_HEADER_HEIGHT + PULL_TRIGGER) / 2],
+            extrapolate: 'clamp',
+          }),
+        },
+      ],
+    }),
+    [pull, inset],
   );
-  // 한 번 돌기 시작했으면 머리가 걷힐 때까지 돈다. 새로고침이 끝난 순간 위성이 당김 자세로
-  // 튀어 돌아가면(돌던 자세 → 홈 쪽) 물러나는 내내 거슬린다. 머리가 걷히면 이 요소가 사라져 걸쇠도 풀린다.
+  // 한 번 돌기 시작했으면 머리가 걷힐 때까지 돈다. 새로고침이 끝난 순간 별이 당김 자세로 되돌아가면 물러나는 내내 거슬린다. 머리가 걷히면 이 요소가 사라져
+  // 걸쇠도 풀린다.
   const spun = useRef(false);
   if (refreshing) spun.current = true;
   // 새로고침 중에는 당김과 무관하게 온전히 보인다(스프링백으로 오프셋이 줄어도 사라지지 않는다).
-  const headerStyle = [layout.header, {opacity: refreshing ? 1 : opacity}];
+  const headerStyle = [layout.header, lines, refreshing && layout.whole];
   return (
     <Animated.View
       pointerEvents="none"
-      // 시스템 스피너를 감췄으므로 이 띠가 「지금 새로고침 중」이라는 말을 진다. 로더 자신은 장식이다.
-      // (실패는 이 띠가 아니라 목록 위의 안내 `PullNotice` 가 진다.)
-      accessible={refreshing}
-      accessibilityRole="progressbar"
-      accessibilityLabel={ANNOUNCE_REFRESHING}
-      accessibilityState={{busy: refreshing}}
+      {...pullBusyProps(refreshing)}
       style={headerStyle}
       testID="pull-refresh-header">
-      <OortLoader
-        size={PULL_LOADER_SIZE}
-        progress={pull}
-        spinning={refreshing || spun.current}
-        testID="pull-refresh-loader"
-      />
+      <ComettoPull pull={pull} rolling={refreshing || spun.current} ink={palette.textMuted} place={place} live={live} testID="pull-refresh-loader" />
     </Animated.View>
   );
 }
@@ -793,13 +835,10 @@ const layout = StyleSheet.create({
     left: 0,
     right: 0,
     height: PULL_HEADER_HEIGHT,
-    transform: [{translateY: -PULL_HEADER_HEIGHT}],
     alignItems: 'center',
-    // 열린 자리(약 60pt)에서 로더가 첫 행 쪽으로 붙는다: 행 자신의 위 여백이 있어서 위로 치우쳐 보이지 않게
-    // (실측 캡처에서 링 윗변~머리선 17pt, 링 아랫변~첫 행 글자 44pt 였다).
-    justifyContent: 'flex-end',
-    paddingBottom: space.xs,
+    justifyContent: 'center',
   },
+  whole: {opacity: 1},
 });
 
 const buildStyles = (color: Palette) =>

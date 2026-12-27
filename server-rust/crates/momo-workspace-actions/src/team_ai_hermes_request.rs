@@ -162,10 +162,15 @@ impl RequestRefused {
     }
 }
 
+/// The most bytes [`clean_request`] works on, invisible characters aside. A request that will be sent has
+/// at most [`ASK_HERMES_REQUEST_CHARS_MAX`] characters, 4,800 bytes: the rest is room for the spaces and
+/// fences the cleaning takes away.
+const REQUEST_BYTES_MAX: usize = 16 * 1024;
+
 /// `request` made ready to send: control and invisible characters and code fences (three backticks or
 /// three tildes) removed, line breaks and runs of spaces collapsed to one space, trimmed. Errors are the
-/// **shape** rules (a `MEDIA:` mark, the 2..=1,200 length); the identity rules are [`screen_identity`],
-/// which runs on this result.
+/// **shape** rules (a `MEDIA:` mark, the 2..=1,200 length, and [`REQUEST_BYTES_MAX`] before any of the
+/// cleaning that costs time); the identity rules are [`screen_identity`], which runs on this result.
 ///
 /// The `MEDIA:` check looks at the text **after** the invisible characters are gone and the NFKC fold
 /// (`ＭＥＤＩＡ：` and `ME\u{200b}DIA:` are marks too) and refuses the mark **anywhere**, not only at the
@@ -189,6 +194,12 @@ pub fn clean_request(raw: &str) -> Result<String, RequestRefused> {
         .map(|c| if c.is_whitespace() { ' ' } else { c })
         .filter(|c| !is_invisible(*c))
         .collect();
+    // Before the loop below, not after it: fences set inside fences come off a pair of layers at a time and
+    // every turn reads the whole text again, so the time grows with the square of the length — and what a
+    // person writes arrives here at any length.
+    if text.len() > REQUEST_BYTES_MAX {
+        return Err(RequestRefused::TooLong);
+    }
     // A code fence is removed, not neutralised: nothing the model writes here may open or close one in
     // the document Hermes (or the audit that does not exist) later renders. CommonMark has two fence
     // characters, the backtick and the tilde, and removing one kind can complete the other (a backtick,
@@ -585,6 +596,38 @@ mod tests {
         // a long run of whitespace collapses, so it cannot push a short request over the bound either
         let spaced = format!("가{}나", " ".repeat(2_000));
         assert_eq!(clean_request(&spaced).unwrap(), "가 나");
+    }
+
+    /// Fences set inside fences: taking the middle one away completes the one around it.
+    fn nested_fences(bytes: usize) -> String {
+        let mark = |layer: usize| {
+            if layer.is_multiple_of(2) {
+                '`'
+            } else {
+                '~'
+            }
+        };
+        let layers = 1..bytes / 3;
+        let before: String = layers.clone().rev().map(mark).collect();
+        let after: String = layers.flat_map(|layer| [mark(layer); 2]).collect();
+        format!("{before}```{after}")
+    }
+
+    /// The loop that takes fences away costs the square of the length, so a text over the bound never
+    /// reaches it. Without the bound the first two of the refused ones are cleaned into a good request.
+    #[test]
+    fn a_text_that_would_take_long_to_clean_is_refused_first() {
+        let asked =
+            |bytes: usize| clean_request(&format!("고양이 {} 그려 줘", nested_fences(bytes)));
+        for bytes in [3, 300, 12_000] {
+            assert_eq!(asked(bytes).unwrap(), "고양이 그려 줘", "{bytes}");
+        }
+        for bytes in [17_000, 64_000, 2_000_000] {
+            assert_eq!(asked(bytes), Err(RequestRefused::TooLong), "{bytes}");
+        }
+        // invisible characters do not count toward this bound either
+        let unseen = format!("고양이{} 그려 줘", "\u{200b}".repeat(REQUEST_BYTES_MAX));
+        assert_eq!(clean_request(&unseen).unwrap(), "고양이 그려 줘");
     }
 
     /// P1: a `MEDIA:` mark refuses the call — anywhere, in any spelling the fold equates with it, **and in

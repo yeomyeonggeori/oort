@@ -71,7 +71,7 @@ In a fresh coding-tool session, call `oort_me_whoami` and confirm it reports you
 
 ## Leave progress on work items (업무에 진행 남기기)
 
-Once per repository. Sessions there then report by themselves: on a project's work item they take it, attach the pull request and hand it on; on a channel's they leave a start, a finished step, a pull request and the end.
+Once per repository. Sessions there then report by themselves: on a project's work item they take it, attach the pull request and hand it on; on a channel's they leave a start, a finished step, a pull request and the end. Before a session stops to wait for your answer, it leaves one line saying what it is waiting for.
 
 1. Connect as above with a token that has `dev:work:read` and `dev:work:report` (add `dev:work:write` if the session may create a missing work item).
 2. From the repository root, append [`work-guide.md`](./work-guide.md) to the file your tool reads (`AGENTS.md` for Codex, `CLAUDE.md` for Claude Code; if `CLAUDE.md` imports `@AGENTS.md`, only `AGENTS.md`):

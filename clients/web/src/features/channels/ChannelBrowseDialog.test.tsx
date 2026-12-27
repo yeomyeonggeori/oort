@@ -677,7 +677,7 @@ describe("채널 둘러보기 창", () => {
       await mountAndOpen({ locale: ko });
       act(() => setInput("디자인", false));
       const headline = document.querySelector('[data-testid="channel-browse-no-match"]')?.textContent ?? "";
-      expect(headline).toContain("「디자인」에 맞는 공개 채널이 없어요.");
+      expect(headline).toContain("「디자인」에 맞는 공개 채널이 없어요");
       expect(headline).not.toContain("」와 ");
     });
 

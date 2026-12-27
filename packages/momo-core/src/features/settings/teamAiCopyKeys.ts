@@ -48,9 +48,9 @@ export const TEAM_AI_NOTICE_COPY = {
 
 /**
  * 설정의 역할 칸이 행 옆에 늘 보이는 고지. 파일·기억은 서버 카드의 고지(`NOTICE_VERSION` 2026-11-01.v1)와 같은 뜻의
- * 한 줄이고, `hermes`는 서버의 `NOTICE_HERMES`(2026-11-06.v2)와 같은 두 문장을 **한 문구**로 둔다(증보 v4 P10:
- * 무엇이 어디로 가는지 + Hermes 쪽 기록의 보관이 누구의 설정인지). 한 문구라서 이 키로 행 고지를 그리는 화면은
- * 둘째 문장을 빠뜨릴 수 없다 — 이 줄을 보인 행만 켜기에 고지 기록(`teamAiSettingsToggleNotice`)을 싣는다.
+ * 한 줄이고, `hermes`는 서버의 `NOTICE_HERMES`(2026-12-28.v3)와 같은 문장들을 **한 문구**로 둔다(증보 v4 P10:
+ * 무엇이 어디로 가는지 + Hermes 쪽 기록의 보관이 누구의 설정인지, ADR-0240 D2: 앱 아이콘은 쓴 글 그대로). 한 문구라서 이 키로
+ * 행 고지를 그리는 화면은 뒤 문장을 빠뜨릴 수 없다 — 이 줄을 보인 행만 켜기에 고지 기록(`teamAiSettingsToggleNotice`)을 싣는다.
  * 나머지 묶음은 null이다.
  */
 export function teamAiRoleNoticeKey(bundle: TeamAiBundle): PlainMessageKey | null {
@@ -76,6 +76,7 @@ export type NameMessageKey = {
 export const TEAM_AI_DELEGATION_CHIP_COPY = {
   image: "teamAi.delegation.chipImage",
   web_search: "teamAi.delegation.chipSearch",
+  app_icon: "teamAi.delegation.chipAppIcon",
 } as const satisfies Record<TeamAiDelegationKind, NameMessageKey>;
 
 /**

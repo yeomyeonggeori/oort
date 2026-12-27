@@ -4,9 +4,9 @@ import {PHOTO_CARD} from '../src/features/attachments/photoCardDesign';
 import {
   HEIC_JPEG_QUALITY,
   nativePhotoPorts,
-  PHOTO_ATTACH_DIRECTORY,
 } from '../src/features/attachments/photosNative';
 import {PhotoResolveError, type PhotoAsset} from '../src/features/attachments/photoLibrary';
+import {PHOTO_ATTACH_DIRECTORY} from '../src/features/attachments/tempNames';
 
 // =============================================================================
 // 사진 보관함의 네이티브 포트 (#4181) — 유일하게 `expo-media-library/legacy` 에 닿는 파일의

@@ -211,6 +211,11 @@ pub async fn append_message_reference_in_tx(
     .bind(message_id)
     .fetch_one(&mut *conn)
     .await?;
+    // ADR-0219 D8-2 (#8175): a guest does not call an agent that runs outside this server, and a line here is
+    // what such an agent wakes to. It still reads the guest's words where it may read the conversation.
+    if momo_db::guest::is_guest_in_tx(&mut *conn, workspace_id, source_author_member_id).await? {
+        return Ok(Vec::new());
+    }
 
     let recipients: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT hc.id, hc.agent_member_id \
@@ -345,6 +350,9 @@ pub async fn append_message_reference_in_tx(
 /// (`connector_owner_human_id`) is a recipient only of that human's messages —
 /// the same author predicate, independent of `owner_only`, and not subject to
 /// the instance's subscription switches (it is not a subscription predicate).
+///
+/// ADR-0219 D8-2 (#8175): a guest's message has no recipient. That is asked where the
+/// line is written ([`append_message_reference_in_tx`]), whoever produced it.
 pub async fn hosted_inbox_recipients_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

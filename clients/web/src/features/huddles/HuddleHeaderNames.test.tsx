@@ -308,9 +308,13 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
       const controller = huddleController(huddle);
       const host = mount(createElement(HuddleHeaderControl, { huddle: controller, offline }));
       const drew = host.querySelector("*") !== null;
-      expect(huddleControlShown(controller, offline)).toBe(drew);
-      // 일치만 재면 판단 함수와 컨트롤이 같이 틀려도 초록이다: 절대 기대도 못 박는다. 참가 전에는 오프라인이거나 허들 없는 서버면 아무것도 안 그린다.
-      expect(drew).toBe(!offline && controller.status !== "unconfigured");
+      expect(huddleControlShown(controller)).toBe(drew);
+      // 일치만 재면 판단 함수와 컨트롤이 같이 틀려도 초록이다: 절대 기대도 못 박는다. 참가 전에는 허들 없는 서버면 아무것도 안 그린다.
+      expect(drew).toBe(controller.status !== "unconfigured");
+      // 끊긴 동안에는 무엇이 서 있었든 흐린 시작 단추 하나다: 지난 「통화 중」도, 돌림 표시도, 다시 불러오기도 없다(#8126).
+      if (offline && drew) {
+        expect(Array.from(host.querySelectorAll("[data-testid]"), (el) => el.getAttribute("data-testid"))).toEqual(["huddle-surface", "huddle-start"]);
+      }
     });
   }
 
@@ -321,7 +325,7 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
       // 참가 중에는 오프라인이어도 칩이 서 있다(통화는 소리가 붙어 있는 동안 이어진다). 나가기는 떠 있는 줄이 맡는다(#2766).
       expect(host.querySelector('[data-huddle-chip="joined"]')).not.toBeNull();
       expect(host.querySelector('[data-testid="huddle-leave"]')).toBeNull();
-      expect(huddleControlShown(controller, offline)).toBe(true);
+      expect(huddleControlShown(controller)).toBe(true);
     }
   });
 
@@ -389,7 +393,7 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
     expect(classTokens(startRefreshing)).toContain("aria-disabled:active:bg-transparent");
     expect(classTokens(startRefreshing)).toContain("aria-disabled:active:transform-none");
     expect(document.activeElement).toBe(startSettled);
-    expect(huddleControlShown(refreshingIdle, false)).toBe(true);
+    expect(huddleControlShown(refreshingIdle)).toBe(true);
 
     act(() => {
       startRefreshing?.click();

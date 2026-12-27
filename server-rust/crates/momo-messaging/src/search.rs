@@ -396,9 +396,9 @@ const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
         - greatest(strpos(lower(effective.body), lower($4)) - 80, 1))::int AS match_offset, \
      strpos(lower(effective.body), lower($4)) AS match_at, \
      CASE WHEN strpos(lower(effective.body COLLATE \"C\"), 'momo_') > 0 \
+            OR strpos(lower(effective.body COLLATE \"C\"), 'code=') > 0 \
             OR strpos(effective.body COLLATE \"C\", '%') > 0 \
-            OR (strpos(lower(effective.body COLLATE \"C\"), 'join') > 0 \
-                AND strpos(lower(effective.body COLLATE \"C\"), 'code') > 0) \
+            OR effective.body ~ '[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]' \
           THEN effective.body END AS link_body";
 
 /// Characters of a body in front of the match, and around it, that a snippet carries ([`SEARCH_COLS`]).
@@ -580,8 +580,8 @@ fn bind_filters<'q>(
 
 /// The snippet of a body that may spell an invite (#4965, #8079): the same window, cut from the **masked** body.
 /// The database's own window may begin inside a link or a code, where nothing says any more that it is one. The
-/// statement sends every body with what neither is without — `momo_`, the two words of a join link, or the percent
-/// sign of an encoded one — and `momo_wire::invite_link` judges it.
+/// statement sends every body with one of the four things an invite is not written without — `momo_`, `code=`, the
+/// percent sign of an encoded one, an invisible character inside one — and `momo_wire::invite_link` judges it.
 /// `match_at` is `strpos`'s: 1-based, 0 for none.
 fn masked_snippet(body: &str, match_at: i32, query_chars: usize) -> (String, i32) {
     let at = usize::try_from(match_at - 1).unwrap_or(0);
@@ -751,28 +751,43 @@ mod tests {
 
     #[test]
     fn a_snippet_holds_no_part_of_an_invite_link_wherever_the_match_is() {
-        let link = format!(
-            "https://oort.example/join?code=Ab3-_xQ7zK9&server={}",
-            "s".repeat(120)
-        );
-        let body = format!("초대 링크예요 {link} 끝말 {}", "가".repeat(200));
-        let length = body.chars().count();
-        for at in 0..length {
-            let (snippet, offset) = masked_snippet(&body, at as i32 + 1, 2);
-            for part in ["Ab3", "zK9", "code", "ssss"] {
-                assert!(!snippet.contains(part), "{at}: {snippet}");
+        for link in [
+            format!(
+                "https://oort.example/join?code=Ab3-_xQ7zK9&server={}",
+                "s".repeat(120)
+            ),
+            format!(
+                "https://oort.example/?server={}&code=Ab3-_xQ7zK9mN8vB4xCzK9",
+                "s".repeat(120)
+            ),
+        ] {
+            let body = format!("초대 링크예요 {link} 끝말 {}", "가".repeat(200));
+            let length = body.chars().count();
+            for at in 0..length {
+                let (snippet, offset) = masked_snippet(&body, at as i32 + 1, 2);
+                for part in ["Ab3", "zK9", "code", "ssss"] {
+                    assert!(!snippet.contains(part), "{at}: {snippet}");
+                }
+                assert!(snippet.chars().count() <= 2 + SNIPPET_AROUND);
+                assert!(
+                    (0..=SNIPPET_LEAD as i32).contains(&offset),
+                    "{at}: {offset}"
+                );
             }
-            assert!(snippet.chars().count() <= 2 + SNIPPET_AROUND);
-            assert!(
-                (0..=SNIPPET_LEAD as i32).contains(&offset),
-                "{at}: {offset}"
-            );
+            let at = body[..body.find("끝말").unwrap()].chars().count();
+            let (snippet, offset) = masked_snippet(&body, at as i32 + 1, 2);
+            let matched: String = snippet.chars().skip(offset as usize).take(2).collect();
+            assert_eq!(matched, "끝말");
+            assert_eq!(masked_snippet(&body, 0, 2).1, -1);
         }
-        let at = body[..body.find("끝말").unwrap()].chars().count();
-        let (snippet, offset) = masked_snippet(&body, at as i32 + 1, 2);
-        let matched: String = snippet.chars().skip(offset as usize).take(2).collect();
-        assert_eq!(matched, "끝말");
-        assert_eq!(masked_snippet(&body, 0, 2).1, -1);
+        // Every shape the app takes for an invite (ADR-0243 D12), with the window at each character of it.
+        let windows = |text: &str| {
+            let length = text.chars().count() as i32;
+            let snippets = (1..=length).map(|at| masked_snippet(text, at, 2).0);
+            snippets.collect::<Vec<_>>().join("\n")
+        };
+        let shown = momo_test_support::shapes_shown_by(windows);
+        assert_eq!(shown, Vec::<String>::new());
     }
 
     /// A user searching for `100%` or `foo_bar` is searching for text, not

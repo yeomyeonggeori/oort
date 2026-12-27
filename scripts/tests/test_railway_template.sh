@@ -522,23 +522,23 @@ adapt_stdin() {
 }
 
 strip_header_line() {
-  # usage: strip_header_line <line without tabs> <out>; exactly 7 must go (the four api blocks plus the
-  # three OAuth discovery paths, ADR-0162 증보 11 OA2 / #6793)
+  # usage: strip_header_line <line without tabs> <out>; exactly 9 must go (the four api blocks, the
+  # three OAuth discovery paths, ADR-0162 증보 11 OA2 / #6793, and the invite page and its pictures, ADR-0243 D4 / #4253)
   python3 - "$CADDYFILE_RAILWAY" "$2" "$1" <<'PY'
 from pathlib import Path
 import sys
 src, dst, line = Path(sys.argv[1]), Path(sys.argv[2]), "\t\t\t%s\n" % sys.argv[3]
 text = src.read_text()
-if text.count(line) != 7:
-    raise SystemExit("expected 7 %r lines to strip, found %d" % (line.strip(), text.count(line)))
+if text.count(line) != 9:
+    raise SystemExit("expected 9 %r lines to strip, found %d" % (line.strip(), text.count(line)))
 dst.write_text(text.replace(line, ""))
 PY
 }
 
 edge_counts="$(edge_header_counts "$ADAPT_JSON")"
-[ "$edge_counts" = "7 0 7 0" ] || \
-  fail "Caddyfile.railway: api reverse_proxy blocks XFP ok/missing XFF ok/missing = ${edge_counts} (want 7 0 7 0)"
-pass "adapt JSON: all 7 api reverse_proxy blocks set X-Forwarded-Proto https and X-Forwarded-For ${XFF_FROM_EDGE}"
+[ "$edge_counts" = "9 0 9 0" ] || \
+  fail "Caddyfile.railway: api reverse_proxy blocks XFP ok/missing XFF ok/missing = ${edge_counts} (want 9 0 9 0)"
+pass "adapt JSON: all 9 api reverse_proxy blocks set X-Forwarded-Proto https and X-Forwarded-For ${XFF_FROM_EDGE}"
 
 XFP_STRIPPED="$TMP_ROOT/Caddyfile.no-xfp"
 XFF_STRIPPED="$TMP_ROOT/Caddyfile.no-xff"
@@ -546,8 +546,8 @@ strip_header_line 'header_up X-Forwarded-Proto https' "$XFP_STRIPPED"
 strip_header_line "header_up X-Forwarded-For ${XFF_FROM_EDGE}" "$XFF_STRIPPED"
 for variant in no-xfp no-xff; do
   src="$XFP_STRIPPED"
-  want="0 7 7 0"
-  [ "$variant" = no-xff ] && { src="$XFF_STRIPPED"; want="7 0 0 7"; }
+  want="0 9 9 0"
+  [ "$variant" = no-xff ] && { src="$XFF_STRIPPED"; want="9 0 0 9"; }
   adapt_stdin "$src" >"$TMP_ROOT/adapt-${variant}.json" 2>"$TMP_ROOT/adapt-${variant}.err" || {
     cat "$TMP_ROOT/adapt-${variant}.err" >&2
     fail "caddy adapt of the ${variant} copy failed"
@@ -556,7 +556,7 @@ for variant in no-xfp no-xff; do
   [ "$got" = "$want" ] || \
     fail "sabotage (${variant}) counted ${got} (want ${want}) — the header check is not load-bearing"
 done
-pass "sabotage strip X-Forwarded-Proto line → adapt JSON 0/7 (RED); strip X-Forwarded-For line → 0/7 (RED)"
+pass "sabotage strip X-Forwarded-Proto line → adapt JSON 0/9 (RED); strip X-Forwarded-For line → 0/9 (RED)"
 
 assert_403_order() {
   # $2 is the path the exclusive 403 guards (default: the Centrifugo subscribe callback, ADR-0002;

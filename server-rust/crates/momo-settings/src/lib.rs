@@ -44,6 +44,8 @@
 //! | [`tier`] | `work_tier_policy` workspace default + member override | `Routes/WorkTierPolicyRoutes.swift` |
 //! | [`quota`] | `quota_snapshot` read side | `Routes/ProviderQuotaSnapshotRoutes.swift:list` |
 //! | [`invite`] | `invite_code` create/list/read/revoke/regenerate/redeem | `Routes/InviteRoutes.swift` |
+//! | [`invite_rules`] | what makes an invite usable, who may make one, what ends it (ADR-0243) | no Swift ancestor |
+//! | [`invite_page`] | what the page an invite link opens may say about the invite (ADR-0243) | no Swift ancestor |
 //! | [`join`] | spending an invite (`POST /v1/join`) | `Routes/JoinRoutes.swift` |
 //! | [`workspace`] | tenant provisioning (`POST /v1/workspaces`) | `Routes/WorkspaceRoutes.create` |
 //! | [`workspace_settings`] | `workspace.settings` bag GET/PATCH (#1800, `role_labels` #1770) | no Swift ancestor |
@@ -67,6 +69,8 @@ pub mod github_gate_job;
 pub mod github_ingress;
 pub mod github_signal_pr;
 pub mod invite;
+pub mod invite_page;
+pub mod invite_rules;
 pub mod join;
 pub mod key_budget;
 pub mod key_mask;
@@ -124,11 +128,19 @@ pub use github_app::{
 pub use invite::{
     clamp_invite_list_limit, create_invite, invite_role_paused, list_invite_redemptions,
     list_invites, normalized_invite_role, normalized_revoke_reason, read_invite,
-    redeem_invite_for_member, regenerate_invite, revoke_invite, validated_expires_at_ms,
-    validated_max_uses, CreatedInvite, InviteCode, InviteMutationInvalid, InviteRedeemInvalid,
-    InviteRedemption, InviteSpecInvalid, RedeemedInvite, RevokedInvite, GUEST_INVITES_ENABLED,
-    GUEST_INVITES_PAUSED_CODE, GUEST_INVITES_PAUSED_MESSAGE, INVITE_CREATED_AUDIT_ACTION,
-    INVITE_CREATED_AUDIT_SCHEMA,
+    redeem_invite_for_member, regenerate_invite, reissue_invite, revoke_invite,
+    validated_expires_at_ms, validated_max_uses, CreatedInvite, InviteCode, InviteMutationInvalid,
+    InviteOrder, InviteOrderRefused, InviteRedeemInvalid, InviteRedemption, InviteSpecInvalid,
+    RedeemedInvite, RevokedInvite, GUEST_INVITES_ENABLED, GUEST_INVITES_PAUSED_CODE,
+    GUEST_INVITES_PAUSED_MESSAGE, INVITE_CREATED_AUDIT_ACTION, INVITE_CREATED_AUDIT_SCHEMA,
+};
+pub use invite_page::{look_up_invite_page, InvitePage, InvitePageSaid};
+pub use invite_rules::{
+    checked_invite_terms, end_invites_beyond_standing_in_tx, hold_live_invite, invite_days_ceiling,
+    invite_max_uses_ceiling, may_mint_invite, mintable_invite_roles, read_invite_life,
+    spend_invite, EndedInvite, InviteCard, InviteEnd, InviteKey, InviteLife, InviteUnusable,
+    LiveInvite, ADMIN_INVITE_DAYS, ADMIN_INVITE_MAX_USES, INVITE_CARD_LOCALES, INVITE_DAYS_MAX,
+    INVITE_ENDED_WITH_STANDING,
 };
 pub use join::{
     fallback_handle, is_handle_banned_in_tx, is_handle_unique_violation, is_identity_banned_in_tx,

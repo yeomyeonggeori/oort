@@ -7,6 +7,7 @@ export const messageKeys = [
   "connect.phoneJoin.existingAccountPrompt",
   "connect.phoneJoin.inviteCode",
   "connect.phoneJoin.inviteLink",
+  "connect.phoneJoin.inviteOver",
   "connect.phoneJoin.joining",
   "connect.phoneJoin.line",
   "connect.phoneLinkCard.collapsed",
@@ -18,6 +19,8 @@ export const messageKeys = [
   "connect.phoneLinkCard.openTitle",
   "connect.phoneLinkCard.settingsLink",
   "connect.phoneLinkCard.title",
+  "connect.phoneScan.incompleteInvite",
+  "connect.phoneScan.unknown",
   "connect.phoneSignIn.backHint",
   "connect.phoneSignIn.line",
   "connect.phoneSignIn.requestAddress",
@@ -56,6 +59,9 @@ export const argumentSpecs = {
   "connect.phoneJoin.existingAccountPrompt": {},
   "connect.phoneJoin.inviteCode": {},
   "connect.phoneJoin.inviteLink": {},
+  "connect.phoneJoin.inviteOver": {
+    "reason": "string"
+  },
   "connect.phoneJoin.joining": {},
   "connect.phoneJoin.line": {},
   "connect.phoneLinkCard.collapsed": {
@@ -69,6 +75,8 @@ export const argumentSpecs = {
   "connect.phoneLinkCard.openTitle": {},
   "connect.phoneLinkCard.settingsLink": {},
   "connect.phoneLinkCard.title": {},
+  "connect.phoneScan.incompleteInvite": {},
+  "connect.phoneScan.unknown": {},
   "connect.phoneSignIn.backHint": {},
   "connect.phoneSignIn.line": {},
   "connect.phoneSignIn.requestAddress": {
@@ -111,6 +119,7 @@ export interface MessageArgs {
   "connect.phoneJoin.existingAccountPrompt": Record<string, never>;
   "connect.phoneJoin.inviteCode": Record<string, never>;
   "connect.phoneJoin.inviteLink": Record<string, never>;
+  "connect.phoneJoin.inviteOver": { reason: string };
   "connect.phoneJoin.joining": Record<string, never>;
   "connect.phoneJoin.line": Record<string, never>;
   "connect.phoneLinkCard.collapsed": { link: string };
@@ -122,6 +131,8 @@ export interface MessageArgs {
   "connect.phoneLinkCard.openTitle": Record<string, never>;
   "connect.phoneLinkCard.settingsLink": Record<string, never>;
   "connect.phoneLinkCard.title": Record<string, never>;
+  "connect.phoneScan.incompleteInvite": Record<string, never>;
+  "connect.phoneScan.unknown": Record<string, never>;
   "connect.phoneSignIn.backHint": Record<string, never>;
   "connect.phoneSignIn.line": Record<string, never>;
   "connect.phoneSignIn.requestAddress": { address: string };

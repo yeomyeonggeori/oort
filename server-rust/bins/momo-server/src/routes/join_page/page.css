@@ -1,0 +1,145 @@
+/* The invite page (ADR-0243, #4253). The scene is the one of the app's entry screen, in the same places and colours
+ * (clients/web/src/features/auth/scene/entryScene.css, design/tokens.css), so what the button opens next stands where this
+ * stood. A picture is named by its file; sheet.rs writes the address it has here. */
+:root {
+  color-scheme: light dark;
+  --top: #a5d0f6; --low: #d9e9f6; --core: #ffb98a; --mid: #ffd3b0; --far: #ffe3cc00;
+  --word: #1b2450; --side: #fffefc; --edge: rgb(255 254 252 / 0.9); --shade: rgb(185 136 96 / 0.2);
+  --ink: #16171b; --muted: #5a5c64; --faint: #7c7f88; --panel: #f3f1ee; --field: #fffefc; --line: #e7e4df; --dots: #85837e;
+  --strong: #16171b; --on-strong: #fffefc; --button: #fffefc; --button-line: #b4b4b4; --touched: #e5e4e2; --signal: #c2410c; --done: #0e7740;
+  --ring: url("sky-ring-light-small.webp");
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --top: #0a1024; --low: #18214a; --core: #f08a5e; --mid: #a7506a; --far: #3c3568;
+    --word: #fbf2e4; --side: #0f141c; --edge: rgb(255 250 240 / 0.19); --shade: rgb(10 13 24 / 0.6);
+    --ink: #f1f1f3; --muted: #a4a7b0; --faint: #8a8e98; --panel: #252933; --field: #1b1e25; --line: #2c3039; --dots: #737782;
+    --strong: #f1f1f3; --on-strong: #16171b; --button: #2e3138; --button-line: #55575d; --touched: #2c3039; --signal: #ff8a4c; --done: #4cc47e;
+    --ring: url("sky-ring-dark-small.webp");
+  }
+}
+@media (min-width: 640px) { :root { --ring: url("sky-ring-light.webp"); } }
+@media (min-width: 640px) and (prefers-color-scheme: dark) { :root { --ring: url("sky-ring-dark.webp"); } }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--side); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { color: var(--ink); font: 1rem/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+/* Korean is broken between its words, Japanese between its phrases where a browser knows them. */
+:lang(ko) { word-break: keep-all; }
+:lang(ja) { word-break: auto-phrase; }
+[hidden] { display: none !important; }
+img, svg { display: block; }
+a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button { border: 0; background: none; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { flex: none; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The scene: on a phone the top of the page, from 640px on the left of the window. --u is one unit of the word oort's
+ * outline (378 wide), and Cometto sits on the top of its letters, 96 units up: whatever stands there hangs from that line. */
+.art { --w: 74cqw; --u: calc(var(--w) / 378); --h: 50cqh; --lift: 6.5cqw; --seat: calc(var(--lift) + 96 * var(--u)); position: relative; height: clamp(200px, 36vh, 320px); overflow: hidden; container-type: size; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.sky { position: absolute; inset: 0; background: var(--ring) 50% 100% / cover no-repeat, radial-gradient(60cqw 74cqh at 38cqw 102cqh, var(--core) 0, var(--mid) 32%, var(--far) 62%, transparent 86%), linear-gradient(180deg, var(--top), var(--low) 70%); background-blend-mode: screen, normal, normal; }
+.oort { position: absolute; left: 2.4cqw; bottom: calc(var(--lift) - 10 * var(--u)); width: var(--w); height: auto; fill: var(--word); fill-rule: evenodd; }
+.name { position: absolute; left: 24px; top: calc(100cqh - var(--seat) - 0.05em); max-width: calc(100cqw - 48px); margin-left: -0.06em; padding: 0 0.06em; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; color: var(--word); font-size: 13.43cqw; font-weight: 900; line-height: 1.12; letter-spacing: -0.035em; }
+.cometto { position: absolute; left: calc(2.4cqw + 16 * var(--u)); bottom: calc(var(--seat) - 0.122 * var(--h)); height: var(--h); aspect-ratio: 820 / 855; }
+.cometto > img { width: 100%; height: 100%; }
+.eyes { position: absolute; left: 6.94%; top: 24.3%; width: 38.53%; height: 37.32%; background: url("cometto-perch-eyes.webp") 0 0 / 600% 100%; transform-origin: 50% 62.5%; }
+.cometto[data-mood="happy"] .eyes { background-position-x: 20%; }
+.cometto[data-mood="sleepy"] .eyes { background-position-x: 80%; }
+.cometto[data-mood="flustered"] .eyes { background-position-x: 100%; }
+.side { position: absolute; left: -65cqw; top: calc(100cqh - 12cqw); width: 230cqw; height: 230cqw; border-radius: 50%; background: var(--side); box-shadow: 0 -1px 0 var(--edge), 0 -16px 60px var(--shade); }
+
+/* What is said, and the ways in. A letter may carry a heap of marks (markup.rs): without an end to the heading, a name would
+ * be painted over the day and the server's address under it. It ends as far down as the feet of Khmer letters reach, which
+ * is still above the next line's. */
+.body { padding: 0 24px max(30px, env(safe-area-inset-bottom)); }
+h1 { clip-path: inset(-.25em -1em -.4em); font-size: 1.375rem; font-weight: 750; line-height: 1.28; letter-spacing: -0.025em; overflow-wrap: anywhere; text-wrap: balance; }
+.meta { margin-top: 8px; font-size: 0.9375rem; line-height: 1.4; color: var(--muted); }
+.host { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 0.875rem; line-height: 1.43; font-weight: 550; overflow-wrap: anywhere; }
+.host .icon { color: var(--faint); }
+.ways { display: grid; gap: 10px; margin-top: 20px; }
+.note { font-size: 0.875rem; line-height: 1.43; color: var(--muted); }
+.button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 16px; border: 1px solid var(--button-line); border-radius: 24px; background: var(--button); font-weight: 600; line-height: 1.3; text-align: center; }
+.button.first { border-color: var(--strong); background: var(--strong); color: var(--on-strong); }
+.quiet { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border-radius: 20px; font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
+.quiet::after { content: ""; position: absolute; inset: -4px 0; }
+.quiet[aria-expanded="true"] { background: var(--panel); }
+.app { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; overflow-wrap: anywhere; align-content: start; gap: 10px; padding: 20px 16px 16px; border-radius: 20px; background: var(--panel); text-align: center; }
+.app > b { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; }
+.app > p { font-size: 0.8125rem; line-height: 1.4; color: var(--muted); text-wrap: balance; }
+.app > .note { font-size: 0.875rem; }
+.app > .quiet { min-height: 32px; padding: 4px 8px; }
+.app > img { width: 68px; height: 68px; margin-bottom: 4px; border-radius: 20px; box-shadow: 0 6px 16px -6px rgb(20 24 60 / 0.5); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+/* The code is dark on light whatever the page is: a camera reads it no other way. */
+.tile { display: block; width: 92px; height: 92px; padding: 8px; border-radius: 14px; background: #fffefc; color: #16171b; box-shadow: 0 0 0 1px var(--line); }
+.tile > svg { width: 100%; height: 100%; }
+.steps { display: grid; gap: 10px; padding: 16px; border-radius: 18px; background: var(--panel); list-style: none; }
+.steps > li { display: grid; gap: 10px; }
+.steps p { display: flex; align-items: center; gap: 9px; font-size: 0.9375rem; font-weight: 600; line-height: 1.4; }
+.steps p > b { display: grid; place-items: center; flex: none; width: 21px; height: 21px; border-radius: 50%; background: var(--ink); color: var(--side); font-size: 0.75rem; font-weight: 700; line-height: 1; }
+.drag { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 6px 16px; border-radius: 16px; background: var(--field); }
+.drag > span { display: grid; justify-items: center; gap: 3px; width: 74px; font-size: 0.75rem; line-height: 1.33; color: var(--muted); }
+.drag img { width: 38px; height: 38px; border-radius: 11px; box-shadow: 0 6px 14px -6px rgb(20 24 60 / 0.5); }
+.drag .icon { width: 38px; height: 38px; stroke-width: 1.5; color: var(--faint); }
+.drag > i { position: absolute; left: 84px; right: 84px; top: 27px; border-top: 2px dotted var(--dots); opacity: 0.6; }
+.tried, .fold { padding: 14px 16px; border-radius: 18px; background: var(--panel); }
+.tried, .fold, .steps, .rows { scroll-margin: 16px; }
+.tried > b { display: block; font-size: 0.9375rem; font-weight: 700; line-height: 1.4; }
+.tried > .note { margin-top: 2px; }
+.tried > .quiet { margin: 4px 0 -8px -12px; }
+.fold > .note { margin-bottom: 10px; }
+.more { margin: -2px 0 0 -12px; }
+.more > .quiet { margin-right: 4px; }
+.rows { display: grid; border-radius: 16px; background: var(--panel); }
+.rows > button { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; font-size: 0.8125rem; line-height: 1.4; text-align: left; }
+.rows > button + button { border-top: 1px solid var(--line); }
+.rows small { font-size: inherit; color: var(--muted); }
+.rows b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rows .icon { color: var(--faint); }
+/* A button that copies says so in its own place. */
+.icon > .after { display: none; }
+[data-copied] .icon { color: var(--done); }
+[data-copied] .icon > .before { display: none; }
+[data-copied] .icon > .after { display: inline; }
+.rows > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rows > [data-copied] > span { position: static; width: auto; height: auto; clip-path: none; font-size: 0.75rem; font-weight: 600; color: var(--done); }
+.rows > [data-copied] > .icon { display: none; }
+.rows > .note { padding: 0 14px 10px; overflow-wrap: anywhere; }
+@media (hover: hover) {
+  .button:hover { background: color-mix(in srgb, var(--button), var(--ink) 5%); }
+  .button.first:hover { background: var(--strong); opacity: 0.9; }
+  .quiet:hover { background: var(--touched); }
+}
+.button:active, .quiet:active, .rows > button:active { opacity: 0.6; }
+
+@media (min-width: 640px) {
+  .art { --w: 49cqw; --h: min(56cqh, 46cqw); --lift: 0px; position: fixed; inset: 0; height: auto; }
+  .name { left: 3.43cqw; top: calc(100cqh - var(--seat) - 0.05em + 1cqw); max-width: 51cqw; font-size: 11cqw; }
+  .name.long { font-size: 9.6cqw; }
+  .side { left: 50cqw; top: -45cqh; width: 120cqw; height: 190cqh; box-shadow: -1px 0 0 var(--edge), -26px 0 80px var(--shade); }
+  .body { position: relative; display: grid; align-content: center; min-height: 100vh; min-height: 100dvh; margin-left: 58%; padding: 24px; }
+  .stage { width: 100%; max-width: 400px; }
+  h1 { font-size: clamp(1.375rem, 2.2vw, 1.875rem); line-height: 1.27; }
+  .ways { gap: 10px; margin-top: 18px; }
+  .button { min-height: 42px; border-radius: 21px; font-size: 0.9375rem; }
+  .app .button { min-height: 40px; padding: 6px; font-size: 0.84375rem; }
+  .two > .app { gap: 8px; padding: 14px 10px 10px; }
+  .two > .app > img { width: 62px; height: 62px; margin: 4px 0 5px; border-radius: 18px; }
+  .steps, .steps > li { gap: 7px; }
+  .steps p { font-size: 0.875rem; line-height: 1.43; }
+}
+@media (min-width: 900px) {
+  .art { --w: 53cqw; }
+  .side { left: 53.5cqw; }
+  .body { margin-left: 62%; }
+  .tile { width: 116px; height: 116px; padding: 10px; }
+  .two > .app > img { width: 76px; height: 76px; margin: 8px 0 10px; border-radius: 22px; }
+}
+@media (prefers-contrast: more) { .sky { background: var(--top); } }
+/* What moves. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .cometto[data-mood="idle"] .eyes { animation: blink 4.2s infinite; }
+}
+@keyframes blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(0.08); } }

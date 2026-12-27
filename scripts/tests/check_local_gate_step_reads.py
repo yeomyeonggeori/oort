@@ -703,6 +703,23 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "oort doctor contract (#2124)",
         "scripts/self_host_pg_restore.sh",
     ): "Mentioned only in scripts/oort usage help text; never executed by oort doctor",
+    # oort day-2 contract sources oort_doctor.sh only for the helpers under oort_upgrade_refresh_edges (#4253)
+    (
+        "self-host day-2 contract (#2124)",
+        "docs/SELF_HOST.md",
+    ): "Mentioned only in doctor guidance messages inside sourced oort_doctor.sh; file is never opened",
+    (
+        "self-host day-2 contract (#2124)",
+        "infra/rust/docker-compose.push.yml",
+    ): "Mentioned only in doctor outbox diagnostic text inside sourced oort_doctor.sh; file is never opened",
+    (
+        "self-host day-2 contract (#2124)",
+        "infra/rust/sql/bootstrap_runtime_roles.sql",
+    ): "Read by the doctor's stack checks, which the day-2 test never reaches (no stack runs); owned by the oort doctor step",
+    (
+        "self-host day-2 contract (#2124)",
+        "server/Migrations",
+    ): "Counted by the doctor's T2 stack checks, which the day-2 test never reaches; owned by the oort doctor step",
     # oort doctor outbox verdict sources oort_doctor.sh only to unit-test oort_doctor_classify_outbox / apply_outbox_query / outbox_sql in isolation
     (
         "oort doctor outbox verdict (#2264)",

@@ -1,4 +1,4 @@
-import { Bot, GitPullRequest, ShieldCheck } from "lucide-react";
+import { Bot, GitPullRequest, MessageSquare, ShieldCheck } from "lucide-react";
 import type { AgentReportedResult } from "@momo/core/lib/api";
 import {
   WORK_JOBS_COPY,
@@ -10,6 +10,8 @@ import {
 import { Link } from "react-router-dom";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { cn } from "@/design/lib/cn";
+import { answerPath } from "@/features/inbox/anchor";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
 
 // =============================================================================
@@ -90,6 +92,23 @@ export function JobPrLink({ pr }: { pr: { number: string; repo: string; href: st
       </span>
       <span className="sr-only">새 탭에서 열기</span>
     </a>
+  );
+}
+
+/** 대화에 남긴 답으로 가는 링크(#8126). 채널 맨 아래가 아니라 그 글로 간다. 스레드 답이면 그 스레드가 열린다. */
+export function JobAnswerLink({ channelId, channel, messageId }: { channelId: string; channel: string; messageId: string }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <Link
+      to={answerPath(channelId, messageId)}
+      data-testid="work-job-answer"
+      className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-md px-1 py-1 text-timestamp text-ink-muted press hover:text-ink focus-visible:focus-ring"
+    >
+      <MessageSquare aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">
+        {formatMessage("activity.workJobs.openAnswer")} · {channel}
+      </span>
+    </Link>
   );
 }
 

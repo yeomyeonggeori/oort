@@ -254,3 +254,40 @@ it('짧게 겹친 재연결은 한 번 읽고, 다시 읽은 결과가 같으면
   expect(result.current.reactions).toBe(before.reactions);
   expect(result.current.pins).toBe(before.pins);
 });
+
+// #8175 (ADR-0241 10절) — 글이 지워지면 실시간 서버는 그 방의 이력을 비운다. 그 뒤에 복구되지 않은 채로 붙은 폰은 화면 밖까지 든 줄을 모두 다시
+// 읽어 맞춘다. 든 줄은 목록과 옛 글 둘레로 연 창 두 곳에 있다. 화면에 든 구간만 읽거나 창을 빼면 아래가 빨강이다.
+it.each([
+  ['복구 안 됨: 목록과 창의 든 줄이 모두 맞는다', false],
+  ['복구됨: 개인 채널로만 온 지움도 보고 있는 창에서 맞는다', true],
+])('옛 글 둘레를 열어 둔 채 끊긴 폰 · %s', async (_label, recovered) => {
+  const gone = (seq: number) => row(seq, null, { state: 'deleted', deletedAtMs: 1_700_000_091_000 });
+  rows = Array.from({ length: 260 }, (_, i) => row(i + 1, `글 ${i + 1}`));
+  reactions = {};
+  pins = [];
+  reads = { reactions: 0, pins: 0, messages: [] };
+  const { result } = mount();
+  await advance(RESYNC_SETTLE_MS + 100);
+  await act(async () => {
+    await result.current.loadOlder();
+  });
+  await act(async () => {
+    await result.current.seekAround(20, () => false);
+  });
+  act(() => result.current.noteVisibleRange({ firstSeq: 15, lastSeq: 25 }));
+  const at = (list: readonly { seq: number; state?: string; body?: string | null }[] | undefined, seq: number) => {
+    const held = list?.find(m => m.seq === seq);
+    return held?.state === 'deleted' ? '지워짐' : held?.body;
+  };
+  const oldest = result.current.state.messages[0].seq;
+  expect(oldest).toBeGreaterThan(25); // 창의 줄은 목록에 없다
+  expect(at(result.current.windowState?.messages, 20)).toBe('글 20');
+
+  rows = rows.map(r => (r.seq === 20 || r.seq === oldest ? gone(r.seq as number) : r));
+  recoveredReply = recovered;
+  await returnToForeground();
+  await advance(RESYNC_SETTLE_MS + 100);
+  expect(result.current.resume.lastRecovered).toBe(recovered);
+  expect(at(result.current.windowState?.messages, 20)).toBe('지워짐');
+  if (!recovered) expect(at(result.current.state.messages, oldest)).toBe('지워짐');
+});

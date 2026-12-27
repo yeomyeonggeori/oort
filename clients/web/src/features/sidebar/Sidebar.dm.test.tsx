@@ -812,7 +812,7 @@ describe("DM 닫기는 안 읽음이 없을 때만 — 안 읽음이 있으면 X
     expect(closeButton(host)).toBeNull();
   });
 
-  it("「읽지 않음으로 표시하기」로 안 읽음이 되면(합성 안 읽음) X 는 사라진다", async () => {
+  it("「안 읽음으로」로 안 읽음이 되면(합성 안 읽음) X 는 사라진다", async () => {
     // 서버 unread_count 는 0 인데 마크가 있어 합성 안 읽음이 선다(ADR-0178).
     setReadStates([{ ...readState(DM_ID(1), 12), markedUnreadBeforeSeq: 12 }]);
     const host = await mount();

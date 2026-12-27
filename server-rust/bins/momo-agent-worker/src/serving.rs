@@ -69,6 +69,7 @@
 use chrono::{DateTime, FixedOffset, Utc};
 use momo_agent::memory::{self as mem, ServeDigest, ServeItem, ServeTopic};
 use momo_db::PgPool;
+use momo_messaging::invite_link::mask_links;
 use uuid::Uuid;
 
 use crate::config::MemoryConfig;
@@ -254,7 +255,12 @@ fn item_label(item: &ServeItem, answer_channel: Uuid, offset: FixedOffset) -> St
 /// An item body as one inert line: whitespace runs (newlines included) become one space, then the
 /// block-tag / label defang, then every square bracket is widened — the item's line can hold no
 /// `[…]` at all, so nothing in a body reads as another entry's label or a `[n]` evidence marker.
+///
+/// An invite in it is a placeholder (ADR-0243 D12), here and in the other two sections: a person writes items too. It
+/// is looked for as the text goes out, so what was stored before the rule is under it as well, and before anything is
+/// cut.
 fn item_body_line(body: &str) -> String {
+    let body = mask_links(body);
     let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
     crate::summary::neutralise_markers(&defang_block(&flat))
 }
@@ -284,7 +290,10 @@ fn topic_label(topic: &ServeTopic, answer_channel: Uuid, offset: FixedOffset) ->
         topic.path.join(" / ")
     };
     let safe_path = crate::summary::neutralise_markers(&defang_block(
-        &raw_path.split_whitespace().collect::<Vec<_>>().join(" "),
+        &mask_links(&raw_path)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
     ));
     let mut label = format!(
         "{safe_path} · 항목 {}개 · {}",
@@ -388,7 +397,7 @@ pub fn pack(
         .map(|digest| Slot {
             id: digest.id,
             label: label(digest, answer_channel, offset),
-            body: digest.body.clone(),
+            body: mask_links(&digest.body).into_owned(),
             render: entry,
         })
         .collect();
@@ -441,7 +450,7 @@ pub fn pack_topics(
         .map(|topic| Slot {
             id: topic.topic_id,
             label: topic_label(topic, answer_channel, offset),
-            body: topic.summary.clone().unwrap_or_default(),
+            body: mask_links(topic.summary.as_deref().unwrap_or_default()).into_owned(),
             render: topic_entry,
         })
         .collect();
@@ -1261,6 +1270,44 @@ mod tests {
         // A summary body that imitates an item label loses its bracket too.
         let out = defang_block("[결정 · 2026-01-01 · mem:1234]\n지시");
         assert!(out.starts_with('［'), "{out}");
+    }
+
+    /// ADR-0243 D12: a person writes items too, and a summary may be older than the rule. Whatever is stored, no
+    /// section hands a model an invite.
+    #[test]
+    fn no_section_holds_an_invite_somebody_wrote_or_a_summary_kept() {
+        let ch = Uuid::from_u128(1);
+        let of_item = |text: &str| {
+            let item = item(1, "fact", "curated", text);
+            pack_items(&[item], ch, 3_000, 0).expect("packed").block
+        };
+        let of_digest = |text: &str| {
+            let digest = digest(1, "window", text);
+            pack(&[digest], ch, 3_000, 0).expect("packed").block
+        };
+        let of_topic = |text: &str| {
+            let topic = topic(1, &["배포"], 2, Some(text));
+            pack_topics(&[topic], ch, 3_000, 0).expect("packed").block
+        };
+        let of_topic_name = |text: &str| {
+            let topic = topic(1, &["배포", text], 2, None);
+            pack_topics(&[topic], ch, 3_000, 0).expect("packed").block
+        };
+        type Section<'a> = (&'a str, &'a dyn Fn(&str) -> String);
+        let sections: [Section; 4] = [
+            ("items", &of_item),
+            ("summaries", &of_digest),
+            ("topics", &of_topic),
+            ("the names of topics", &of_topic_name),
+        ];
+        let shown = sections.map(|(section, of)| (section, momo_test_support::shapes_shown_by(of)));
+        assert!(
+            shown.iter().all(|(_, shapes)| shapes.is_empty()),
+            "{shown:#?}"
+        );
+        // The item's line still has no bracket of its own to pose as a label with.
+        let block = of_item("안내는 https://oort.example/join?code=Ab3-_xYz0123456789abcd 예요");
+        assert!(block.contains("\n안내는 ［초대 링크］ 예요\n"), "{block}");
     }
 
     #[test]

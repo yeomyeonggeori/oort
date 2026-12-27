@@ -37,6 +37,11 @@ pub struct AgentJobPayload {
     pub trigger_message_id: Option<Uuid>,
     #[serde(default)]
     pub trigger_message_seq: Option<i64>,
+    /// ADR-0245 CQ8 (#8097): the messages the same person added while this turn waited — the team AI's
+    /// jobs only, and absent when there are none. Its turn answers the trigger **and these**
+    /// (`momo_workspace_actions::team_ai_request`), and nothing else of the conversation.
+    #[serde(default)]
+    pub folded_message_ids: Vec<Uuid>,
     /// The resolved model (ADR-0134 D4: always on the payload). Empty means
     /// "fall back to `AGENT_MODEL`", matching Swift's `?? ""` decode.
     #[serde(default)]
@@ -140,6 +145,14 @@ pub struct AgentJobPayload {
     /// Server-owned signal metadata attached by `enqueue_signal_turn_in_tx` (#7742).
     #[serde(default)]
     pub signal: Option<serde_json::Value>,
+    /// ADR-0245 CQ2-8 (#8097) — the claim before left this turn over but for its end ([`crate::finish_only`]).
+    /// Undecoded here: a mark this build cannot read must not make the job one that cannot be read.
+    #[serde(default)]
+    pub finish_only: Option<serde_json::Value>,
+    /// ADR-0245 CQ2-8 — the call id of a tool that ran without a card. What it returned stands in the room, and
+    /// the turn is answered with it.
+    #[serde(default)]
+    pub ran_now: Option<serde_json::Value>,
 }
 
 /// The tool call a human approved (`approval.payload.tool_call`, projected by
@@ -223,6 +236,11 @@ impl AgentJobPayload {
             .as_ref()
             .filter(|value| value.is_array())
             .map(momo_agent::ToolGrant::from_json_array)
+    }
+
+    /// Is the turn over, but for its end that a claim before could not write (ADR-0245 CQ2-8)?
+    pub(crate) fn has_only_its_end_left(&self) -> bool {
+        self.finish_only.is_some() || self.ran_now.is_some()
     }
 
     /// Is this job the resume of an approved tool call?

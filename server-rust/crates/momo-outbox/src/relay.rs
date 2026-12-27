@@ -14,6 +14,8 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::takedown::{TAKEDOWN_EVENT, TAKEDOWN_LEASE_SECONDS};
+
 /// A claimed outbox row, flipped to `processing` and ready to publish.
 #[derive(Debug, Clone)]
 pub struct ClaimedRow {
@@ -26,6 +28,8 @@ pub struct ClaimedRow {
     /// transaction). The relay judges a room frame against this workspace only, never against one
     /// named inside the payload (ADR-0177 증보 D17).
     pub workspace_id: Uuid,
+    /// The frame that announces a message was taken down ([`crate::takedown`]).
+    pub takedown: bool,
 }
 
 /// Claim up to `batch_size` pending broadcast/webhook rows and flip them to
@@ -35,7 +39,7 @@ pub struct ClaimedRow {
 /// and settlement land in B1.
 pub async fn claim_batch(pool: &PgPool, batch_size: i64) -> Result<Vec<ClaimedRow>, sqlx::Error> {
     let rows: Vec<ClaimedRow> =
-        sqlx::query_as::<_, (i64, String, i32, String, DateTime<Utc>, Uuid)>(
+        sqlx::query_as::<_, (i64, String, i32, String, DateTime<Utc>, Uuid, bool)>(
             "WITH claimed AS ( \
              SELECT id FROM outbox \
               WHERE kind IN ('broadcast', 'webhook_delivery') \
@@ -50,20 +54,24 @@ pub async fn claim_batch(pool: &PgPool, batch_size: i64) -> Result<Vec<ClaimedRo
             SET status = 'processing', attempts = o.attempts + 1 \
            FROM claimed c \
           WHERE o.id = c.id \
-          RETURNING o.id, o.kind::text, o.attempts, o.payload::text, o.created_at, o.workspace_id",
+          RETURNING o.id, o.kind::text, o.attempts, o.payload::text, o.created_at, o.workspace_id, \
+                    o.kind = 'broadcast' \
+                    AND o.payload->'data'->>'type' IS NOT DISTINCT FROM $2",
         )
         .bind(batch_size)
+        .bind(TAKEDOWN_EVENT)
         .fetch_all(pool)
         .await?
         .into_iter()
         .map(
-            |(id, kind, attempts, payload, created_at, workspace_id)| ClaimedRow {
+            |(id, kind, attempts, payload, created_at, workspace_id, takedown)| ClaimedRow {
                 id,
                 kind,
                 attempts,
                 payload,
                 created_at,
                 workspace_id,
+                takedown,
             },
         )
         .collect();
@@ -98,12 +106,15 @@ pub const NOTIFY_CHANNEL: &str = "outbox";
 /// channel name (`ch:ws<WS>.<ROOM>`, `agent:ws<WS>.<ROOM>.<AGENT>`), because an agent rail's partition
 /// key is not always the room. The held rooms and the frames are read in one statement, hence one
 /// snapshot: a frame committed after a leave cannot be seen here without the leave's release row.
+///
+/// **A takedown stays `pending`** ([`crate::takedown`]): the claim only leases it, so it is not lost
+/// with the relay that has it in hand.
 pub async fn claim_broadcast_batch(
     pool: &PgPool,
     batch_size: i64,
 ) -> Result<Vec<ClaimedRow>, sqlx::Error> {
     let mut rows: Vec<ClaimedRow> =
-        sqlx::query_as::<_, (i64, String, i32, String, DateTime<Utc>, Uuid)>(
+        sqlx::query_as::<_, (i64, String, i32, String, DateTime<Utc>, Uuid, bool)>(
             "WITH held AS MATERIALIZED ( \
              SELECT upper(partition_key::text) AS room, payload->'before' AS before \
                FROM outbox \
@@ -112,7 +123,8 @@ pub async fn claim_broadcast_batch(
                 AND method = 'unsubscribe' \
                 AND partition_key IS NOT NULL \
          ), claimed AS ( \
-             SELECT f.id FROM outbox f \
+             SELECT f.id, f.payload->'data'->>'type' IS NOT DISTINCT FROM $2 AS takedown \
+               FROM outbox f \
               WHERE f.kind = 'broadcast' \
                 AND f.status = 'pending' \
                 AND f.method NOT IN ('unsubscribe', 'unsubscribe.recheck') \
@@ -127,23 +139,31 @@ pub async fn claim_broadcast_batch(
               LIMIT $1 \
          ) \
          UPDATE outbox o \
-            SET status = 'processing', attempts = o.attempts + 1 \
+            SET status = CASE WHEN c.takedown THEN o.status ELSE 'processing' END, \
+                available_at = CASE WHEN c.takedown \
+                                    THEN now() + ($3::int * interval '1 second') \
+                                    ELSE o.available_at END, \
+                attempts = o.attempts + 1 \
            FROM claimed c \
           WHERE o.id = c.id \
-          RETURNING o.id, o.kind::text, o.attempts, o.payload::text, o.created_at, o.workspace_id",
+          RETURNING o.id, o.kind::text, o.attempts, o.payload::text, o.created_at, \
+                    o.workspace_id, c.takedown",
         )
         .bind(batch_size)
+        .bind(TAKEDOWN_EVENT)
+        .bind(TAKEDOWN_LEASE_SECONDS)
         .fetch_all(pool)
         .await?
         .into_iter()
         .map(
-            |(id, kind, attempts, payload, created_at, workspace_id)| ClaimedRow {
+            |(id, kind, attempts, payload, created_at, workspace_id, takedown)| ClaimedRow {
                 id,
                 kind,
                 attempts,
                 payload,
                 created_at,
                 workspace_id,
+                takedown,
             },
         )
         .collect();

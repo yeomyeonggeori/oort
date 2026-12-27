@@ -114,7 +114,7 @@ export function dmApprovalLead(agentName: string): string {
 
 export const DM_APPROVAL_OWNER_ONLY_LEAD =
   "개인 에이전트라 소유자와의 1:1 대화에서만 답해요. 다른 멤버와의 대화는 열 수 없어요.";
-export const DM_APPROVAL_EMPTY_HEADLINE = "아직 이 에이전트와 나눈 1:1 대화가 없어요.";
+export const DM_APPROVAL_EMPTY_HEADLINE = "아직 이 에이전트와 나눈 1:1 대화가 없어요";
 export const DM_APPROVAL_EMPTY_DETAIL =
   "멤버가 이 에이전트에게 1:1 대화를 시작하면 여기에 줄이 생겨요.";
 export const DM_APPROVAL_LOADING_LABEL = "1:1 대화 목록을 불러오는 중이에요.";

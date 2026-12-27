@@ -135,7 +135,8 @@ const press = (el: HTMLElement) => act(() => {
 });
 const signal = (number: number) => act(() => frame!({ type: "work_item.changed", v: 1, payload: { project_id: PROJECT, work_item_number: number } }));
 const button = (row: HTMLElement, name: string) => [...row.querySelectorAll("button")].find((b) => b.textContent === name)!;
-const count = () => at("inbox-needs-me-count")?.textContent ?? null;
+/** 나에게 필요한 일의 수. 메뉴의 배지와 같은 셈(`useNeedsMeCount`)을 탭 제목에서 읽는다: 인박스 제목 곁에는 수가 없다(#8126). */
+const count = () => /^\((.+?)\)/.exec(document.title)?.[1] ?? null;
 
 const later = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 /** 붙들어 둔 답. 부르면 풀린다. */
@@ -161,6 +162,9 @@ function stack() {
     return { top, bottom: top + 28, left: 0, right: 1000, x: 0, y: top, width: 1000, height: 28 } as DOMRect;
   });
 }
+
+/** jsdom에는 배치가 없다. 이 상자가 화면에서 서 있는 높이를 준다. */
+const stands = (el: HTMLElement, height: number) => { el.getBoundingClientRect = () => ({ height }) as DOMRect; };
 
 async function mount(path = "/inbox") {
   const session = {
@@ -190,7 +194,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe("인박스의 「결정 대기」 (#8202)", () => {
+describe("인박스의 「처리할 일」 (#8202)", () => {
   it("확인할 차례인 업무가 줄과 수에 함께 서고, 비어 있다고 말하지 않는다", async () => {
     server.turns = [turn(12, "s-1")];
     await mount();
@@ -290,6 +294,8 @@ describe("인박스의 「결정 대기」 (#8202)", () => {
     await until(() => rows().length === 1);
     act(() => button(rows()[0]!, "수정 요청").click());
     const reason = at("work-return-reason") as HTMLInputElement;
+    // 「수정 요청」 곁의 「취소」는 보조 단추의 테두리를 두른다(#8126).
+    expect(button(reason.closest("form")!, "취소").classList.contains("control-edge")).toBe(true);
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(reason, "글자를 조금 더 크게요");
       reason.dispatchEvent(new Event("input", { bubbles: true }));
@@ -337,14 +343,14 @@ describe("인박스의 「결정 대기」 (#8202)", () => {
 });
 
 describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-arrivals)", () => {
-  it("확인할 차례 아래 같은 카드에 서고, 접힌 줄까지 센 수가 머리 · 탭 · 탭 제목에서 같다. 모르는 종류는 그리지도 세지도 않는다", async () => {
+  it("확인할 차례 아래 같은 카드에 서고, 접힌 줄까지 센 수가 탭과 탭 제목에서 같다. 모르는 종류는 그리지도 세지도 않는다", async () => {
     server.turns = [turn(12, "s-1")];
     server.came = [back(9), given(10), given(11, "여는 시간 고치기", "겨울에는 한 시간 늦게 열어요"), joined(), { ...given(77), kind: "handed_over" }];
     await mount();
     await until(() => rows().length === 4);
     expect(rows().map((r) => r.getAttribute("data-work-item"))).toEqual(["12", "9", "10", "11"]);
     expect(at("inbox-empty")).toBeNull();
-    expect([count(), at("inbox-tab-task")!.textContent, document.title.slice(0, 3)]).toEqual(["5", "처리할 일5", "(5)"]);
+    expect([count(), at("inbox-tab-task")!.textContent]).toEqual(["5", "처리할 일5"]);
     // 맡음의 단추는 하나다. 설명이 있으면 열어 읽는다.
     expect(rows().slice(1).map(names)).toEqual([["열어 보기"], ["받기"], ["읽고 받기"]]);
     expect(rows()[3]!.textContent).toContain("아직 받지 않은 업무예요");
@@ -433,8 +439,29 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
     expect(rows().map((r) => r.getAttribute("data-work-item"))).toEqual(["10", "20"]);
     expect(names(rows()[0]!)).toEqual([]);
     expect(document.activeElement?.getAttribute("data-work-open")).toBe("10");
+    // 말을 다 한 줄은 접히며 빠진다(#8126). 접힘은 줄이 서 있던 높이에서 시작하고, 접히는 동안 초점은 그 줄에 남고, 빠지면 다음 줄로 간다.
+    expect(rows()[0]!.classList.contains("fold-away")).toBe(false);
+    stands(rows()[0]!, 74);
+    await until(() => rows()[0]!.classList.contains("fold-away"));
+    expect(rows().map((r) => r.style.getPropertyValue("--fold-from"))).toEqual(["74px", ""]);
+    expect(rows().map((r) => r.classList.contains("fold-away"))).toEqual([true, false]);
+    expect(at("inbox-work-confirm")!.classList.contains("fold-away")).toBe(false);
+    expect(document.activeElement?.getAttribute("data-work-open")).toBe("10");
     await until(() => rows().length === 1);
     expect(document.activeElement?.getAttribute("data-work-open")).toBe("20");
+  });
+
+  it("마지막 줄이 접힐 때는 이름표와 카드도 함께 접힌다 (#8126)", async () => {
+    server.came = [given(10)];
+    await mount();
+    await until(() => rows().length === 1);
+    stands(rows()[0]!, 74);
+    stands(at("inbox-work-confirm")!, 121);
+    act(() => button(rows()[0]!, "받기").click());
+    await until(() => at("inbox-work-confirm")?.classList.contains("fold-away") === true);
+    expect(rows()[0]!.classList.contains("fold-away")).toBe(true);
+    expect([at("inbox-work-confirm")!, rows()[0]!].map((el) => el.style.getPropertyValue("--fold-from"))).toEqual(["121px", "74px"]);
+    await until(() => at("inbox-work-confirm") === null && at("inbox-empty") !== null);
   });
 
   it("줄이 빠져 다음 줄이 올라오면, 먼저 누르던 손은 다음 줄까지 받지 않는다", async () => {
@@ -629,8 +656,18 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
       await mount(path);
       await until(() => at("inbox-empty") !== null);
       expect(at("inbox-empty")!.textContent).toBe(says);
+      // 한 줄뿐이면 칸의 가운데에, 92 내려와 옅은 글로 선다(#8126).
+      expect([...at("inbox-empty")!.classList]).toEqual(expect.arrayContaining(["items-center", "text-center", "pt-empty-line"]));
+      expect(at("inbox-empty")!.classList.contains("items-start")).toBe(false);
+      expect(at("inbox-empty")!.querySelector("p")!.className).toBe("text-label text-ink-muted");
       act(() => root?.unmount());
     }
+    // 설명이 붙은 빈 상태는 왼쪽에서 읽는다.
+    await mount("/inbox?filter=mention");
+    await until(() => at("inbox-empty") !== null);
+    expect(at("inbox-empty")!.querySelectorAll("p").length).toBe(2);
+    expect(at("inbox-empty")!.classList.contains("text-center")).toBe(false);
+    expect(at("inbox-empty")!.querySelector("p")!.className).toContain("font-medium");
   });
 
   it.each([

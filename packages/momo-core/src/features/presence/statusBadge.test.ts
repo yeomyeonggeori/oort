@@ -21,9 +21,10 @@ import { effectivePresenceTone, type StatusDotTone } from "./statusDot";
 // `clients/web/src/features/presence/avatarStatus.geometry.test.ts` 가 이 함수와 대조하고, 폰은 이 함수를 그대로 부른다.
 
 describe("상태 점 크기 — 아바타 한 변 하나에서", () => {
-  it("세 웹 크기와 폰 크기의 표(수리 1회차: 24 → 점 8 · 이니셜 1px, 112 → 점 28 · 틈 4)", () => {
+  it("네 웹 크기와 폰 크기의 표(수리 1회차: 24 → 점 8 · 이니셜 1px, 112 → 점 28 · 틈 4)", () => {
     expect(WEB_STATUS_BADGE_FACES.map((face) => statusBadgeGeometry(face))).toEqual([
       { face: 24, dot: 8, gap: 2, glyphShift: 1 },
+      { face: 28, dot: 10, gap: 2, glyphShift: 0 },
       { face: 32, dot: 12, gap: 2, glyphShift: 0 },
       { face: 112, dot: 28, gap: 4, glyphShift: 0 },
     ]);

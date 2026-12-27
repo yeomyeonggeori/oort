@@ -99,15 +99,16 @@ use momo_t3::work_control::{
     control_event_payload, control_run_binding_in_tx, default_spawn_host,
     disable_auto_approve_in_tx, enable_auto_approve_in_tx, fail_approved_control_in_tx,
     insert_work_control_in_tx, last_used_spawn_host_in_tx, list_auto_approvals_in_tx,
-    lock_work_control_in_tx, mark_control_dispatched_in_tx, record_host_last_used_in_tx,
-    session_control_lineage_status_in_tx, session_is_local_pty_in_tx, settle_control_ack_in_tx,
-    shared_host_refuses_claude_in_tx, spawn_ack_session_matches_in_tx, spawn_execution_object,
-    spawn_host_candidates_in_tx, spawn_is_auto_approved_in_tx, validated_error_label,
-    validated_payload, validated_session_shape, validated_tool_key, work_host_is_active_in_tx,
-    work_session_tool_in_tx, work_target_in_tx, NewWorkControl, WorkControlRow,
-    ACTION_TYPE_WORK_SPAWN, APPROVAL_SOURCE_WORK_CONTROL, CLAUDE_SHARED_HOST_PAUSED_MESSAGE,
-    KIND_INPUT, KIND_KILL, KIND_READ, KIND_SPAWN, REFUSAL_CLAUDE_SUBSCRIPTION_PAUSED,
-    REFUSAL_REMOTE_HOST_KILL_ONLY, STATUS_APPROVED, STATUS_DISPATCHED, STATUS_PENDING_APPROVAL,
+    lock_work_control_in_tx, mark_control_dispatched_in_tx, message_of_control_is_deleted_in_tx,
+    record_host_last_used_in_tx, session_control_lineage_status_in_tx, session_is_local_pty_in_tx,
+    settle_control_ack_in_tx, shared_host_refuses_claude_in_tx, spawn_ack_session_matches_in_tx,
+    spawn_execution_object, spawn_host_candidates_in_tx, spawn_is_auto_approved_in_tx,
+    validated_error_label, validated_payload, validated_session_shape, validated_tool_key,
+    work_host_is_active_in_tx, work_session_tool_in_tx, work_target_in_tx, NewWorkControl,
+    WorkControlRow, ACTION_TYPE_WORK_SPAWN, APPROVAL_SOURCE_WORK_CONTROL,
+    CLAUDE_SHARED_HOST_PAUSED_MESSAGE, KIND_INPUT, KIND_KILL, KIND_READ, KIND_SPAWN,
+    REFUSAL_CLAUDE_SUBSCRIPTION_PAUSED, REFUSAL_REMOTE_HOST_KILL_ONLY, STATUS_APPROVED,
+    STATUS_DISPATCHED, STATUS_PENDING_APPROVAL,
 };
 use momo_t3::work_notice::{
     post_work_notice_in_tx, session_notice_site_in_tx, NoticeSite, SpawnRefusalReason, WorkNotice,
@@ -1089,8 +1090,12 @@ async fn acknowledge_in_tx(
         )));
     };
     // #5594 — the Mac refused to start the work. The place that called it gets one
-    // line, in closed words: the host's own label is mapped, never stored.
-    if settled.kind == KIND_SPAWN && !ok {
+    // line, in closed words: the host's own label is mapped, never stored. A call that
+    // was deleted meanwhile gets none (ADR-0241 D7 ④: nothing new in the room).
+    if settled.kind == KIND_SPAWN
+        && !ok
+        && !message_of_control_is_deleted_in_tx(conn, workspace_id, control_id).await?
+    {
         post_spawn_refusal_in_tx(conn, workspace_id, &settled, error_label).await?;
     }
     emit_control_event(

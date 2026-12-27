@@ -210,6 +210,8 @@ pub struct Config {
     /// ADR-0204 증보 8 LA1-3 (#7520) — optional APNs environment (`MOMO_APNS_ENV`,
     /// `"sandbox"` or `"production"`). When set, `PUT .../live-activity` rejects mismatched envs.
     pub apns_env: Option<String>,
+    /// ADR-0241 D2 (#8175) — where to reach the operator of this server (`MOMO_OPERATOR_CONTACT_URL`).
+    pub operator_contact_url: Option<String>,
 }
 
 /// The workspace Drive archive's environment block (Swift
@@ -1453,6 +1455,46 @@ pub fn app_runs_enabled_from_env() -> bool {
     parse_app_runs_enabled(env(APP_RUNS_ENV).as_deref())
 }
 
+/// The page an invite link opens (ADR-0243 D15, #4253). **Off by default.** Off, `GET /join` and its pictures are not
+/// mounted and no answer says `joinPage`: the edge shows the app, which reads the same link.
+pub const JOIN_PAGE_ENABLED_ENV: &str = "MOMO_JOIN_PAGE_ENABLED";
+
+/// Parse `MOMO_JOIN_PAGE_ENABLED` (ADR-0243 D15). Ships off (`false`).
+pub fn parse_join_page_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read `MOMO_JOIN_PAGE_ENABLED` at start-up.
+pub fn join_page_enabled_from_env() -> bool {
+    parse_join_page_enabled(env(JOIN_PAGE_ENABLED_ENV).as_deref())
+}
+
+/// The workspaces whose messages that were deleted earlier are finished once after a start
+/// (`crate::message_delete_backfill`, ADR-0241 D7, #8175). **Off by default**: unset or blank names none.
+pub const MESSAGE_DELETE_BACKFILL_WORKSPACES_ENV: &str = "MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES";
+
+/// Parse `MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES`: workspace ids with commas between them. `None` when a part of it is no
+/// id. Then none is named, because a slip of the pen must not decide for how much of it this runs.
+pub fn parse_message_delete_backfill_workspaces(raw: Option<&str>) -> Option<Vec<uuid::Uuid>> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| uuid::Uuid::parse_str(part).ok())
+        .collect()
+}
+
+/// Read `MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES` at start-up.
+pub fn message_delete_backfill_workspaces_from_env() -> Vec<uuid::Uuid> {
+    let raw = env(MESSAGE_DELETE_BACKFILL_WORKSPACES_ENV);
+    parse_message_delete_backfill_workspaces(raw.as_deref()).unwrap_or_else(|| {
+        tracing::warn!(
+            "MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES is not a list of workspace ids with commas between them: it names none"
+        );
+        Vec::new()
+    })
+}
+
 /// Optional comma-separated model allow-list offered by the shared runner
 /// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
 /// catalog (`momo_agent::effort::provider_catalog_models`).
@@ -1563,6 +1605,40 @@ pub fn parse_optional_apns_env(raw: Option<&str>) -> Result<Option<String>, &'st
     match trimmed {
         "sandbox" | "production" => Ok(Some(trimmed.to_string())),
         _ => Err("MOMO_APNS_ENV must be sandbox or production"),
+    }
+}
+
+/// Where a person turns when nobody in their workspace can see a report, or nobody has looked at it for a day (ADR-0241
+/// D2 · D7, #8175). Unset or blank: the app says that this server has no address.
+pub const OPERATOR_CONTACT_URL_ENV: &str = "MOMO_OPERATOR_CONTACT_URL";
+
+/// Parse `MOMO_OPERATOR_CONTACT_URL`. The value becomes a link people press, so anything but a web address over TLS or a
+/// mail address refuses the boot instead of being dropped: an operator who typed one believes it is there.
+pub fn parse_operator_contact_url(raw: Option<&str>) -> Result<Option<String>, &'static str> {
+    const REFUSED: &str =
+        "MOMO_OPERATOR_CONTACT_URL must be an https:// address or a mailto: address";
+    let Some(url) = raw.map(str::trim).filter(|url| !url.is_empty()) else {
+        return Ok(None);
+    };
+    let printable = url.len() <= 500
+        && url
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && !b"\"<>\\^`{|}".contains(&byte));
+    let names_somebody = if let Some(rest) = url.strip_prefix("https://") {
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        host.starts_with(|first: char| first.is_ascii_alphanumeric()) && !host.contains('@')
+    } else if let Some(rest) = url.strip_prefix("mailto:") {
+        let address = rest.split('?').next().unwrap_or_default();
+        address.split_once('@').is_some_and(|(person, host)| {
+            !person.is_empty() && !host.is_empty() && !host.contains('@')
+        })
+    } else {
+        false
+    };
+    if printable && names_somebody {
+        Ok(Some(url.to_string()))
+    } else {
+        Err(REFUSED)
     }
 }
 
@@ -4399,6 +4475,10 @@ impl Config {
                 .map_err(ConfigError::InvalidSecurity)?,
             apns_env: parse_optional_apns_env(env(APNS_ENV_ENV).as_deref())
                 .map_err(ConfigError::InvalidSecurity)?,
+            operator_contact_url: parse_operator_contact_url(
+                env(OPERATOR_CONTACT_URL_ENV).as_deref(),
+            )
+            .map_err(ConfigError::InvalidSecurity)?,
         })
     }
 }
@@ -6337,6 +6417,42 @@ mod tests {
         assert_eq!(settings.ready_public_base_url(), None);
     }
 
+    /// ADR-0243 D15 (#4253): off until an operator says the one word.
+    #[test]
+    fn the_invite_page_is_on_only_when_an_operator_says_so() {
+        for off in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("1"),
+            Some("TRUE"),
+            Some("yes"),
+        ] {
+            assert!(!parse_join_page_enabled(off), "{off:?}");
+        }
+        assert!(parse_join_page_enabled(Some("true")));
+        assert!(parse_join_page_enabled(Some(" true ")));
+    }
+
+    /// Revert: skip a part that is no id, and a list with a slip in it runs for the rest of it.
+    #[test]
+    fn earlier_deletes_are_finished_only_where_every_part_is_an_id() {
+        let (one, two) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
+        let parse = |raw: &str| parse_message_delete_backfill_workspaces(Some(raw));
+        assert_eq!(
+            parse_message_delete_backfill_workspaces(None),
+            Some(Vec::new())
+        );
+        for nothing in ["", " ", ",", " , "] {
+            assert_eq!(parse(nothing), Some(Vec::new()), "{nothing:?}");
+        }
+        assert_eq!(parse(&format!(" {one},{two} ,")), Some(vec![one, two]));
+        for slip in ["true", "1", "all", "*"] {
+            assert_eq!(parse(slip), None, "{slip}");
+            assert_eq!(parse(&format!("{one},{slip}")), None, "{slip}");
+        }
+    }
+
     #[test]
     fn the_public_base_url_must_be_absolute_https() {
         let with = |raw: &str| T3Settings {
@@ -7342,5 +7458,53 @@ mod tests {
             Some("production".to_string())
         );
         assert!(parse_optional_apns_env(Some("staging")).is_err());
+    }
+
+    /// ADR-0241 D2 (#8175). The value is shown to people as a link, so what is not one stops the boot.
+    /// Revert: accept any string and every refused line below starts a server that offers it.
+    #[test]
+    fn the_operator_contact_is_a_tls_address_or_a_mail_address_or_nothing() {
+        for unset in [None, Some(""), Some("  \n")] {
+            assert_eq!(parse_operator_contact_url(unset), Ok(None));
+        }
+        for good in [
+            "https://example.com",
+            "https://example.com/help?from=oort#report",
+            "https://help.example.com:8443/",
+            "mailto:help@example.com",
+            "mailto:help@example.com?subject=oort",
+        ] {
+            assert_eq!(
+                parse_operator_contact_url(Some(&format!(" {good}\n"))),
+                Ok(Some(good.to_string())),
+                "{good}"
+            );
+        }
+        for bad in [
+            "http://example.com",
+            "HTTPS://example.com",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "tel:+82100000000",
+            "help@example.com",
+            "example.com/help",
+            "https://",
+            "https:///help",
+            "https://?x",
+            "https://user@example.com",
+            "https://example.com/a b",
+            "https://example.com/\"onclick=",
+            "https://예시.한국",
+            "mailto:",
+            "mailto:help",
+            "mailto:@example.com",
+            "mailto:help@",
+            "mailto:a@example.com,b@example.com",
+        ] {
+            let refused = parse_operator_contact_url(Some(bad)).expect_err(bad);
+            assert!(refused.contains(OPERATOR_CONTACT_URL_ENV), "{bad}");
+        }
+        let long = format!("https://example.com/{}", "a".repeat(500));
+        assert!(parse_operator_contact_url(Some(&long)).is_err());
     }
 }

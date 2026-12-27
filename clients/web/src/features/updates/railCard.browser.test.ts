@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 
@@ -61,7 +62,8 @@ function quotedClassTokens(source: string): string[] {
     const chunk = match[1];
     if (chunk.includes("/") || chunk.includes("://") || chunk.includes(".tsx")) continue;
     for (const tok of chunk.split(/\s+/)) {
-      if (tok && /^[A-Za-z0-9_:[\]/%.-]+$/.test(tok) && /[a-z]/.test(tok)) tokens.push(tok);
+      // `&`: 단추의 그림 크기(`[&_svg]:size-4`). 빠지면 그림이 24로 서서 단추가 앱보다 8 넓다.
+      if (tok && /^[A-Za-z0-9_:[\]&/%.-]+$/.test(tok) && /[a-z]/.test(tok)) tokens.push(tok);
     }
   }
   return tokens;
@@ -104,9 +106,13 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
     "railCard.harness.tsx",
     "../../design/ui/popover.tsx",
     "../../design/ui/button.tsx",
+    "../../design/ui/tooltip.tsx",
     "../settings/shell/SettingsNav.tsx",
   ];
-  const css = compiler.build([...new Set(sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))))]);
+  // 툴팁의 자리 클래스(`left-1/2`)는 `/`가 들어 위의 읽기가 건너뛴다. 빠지면 이름표가 흐름 안에 끼어들어 단추를 밀고(앱에서는 떠 있다)
+  // 누르는 사이 단추가 움직여 클릭이 빗나간다.
+  const tooltip = [TOOLTIP_CLASS, ...Object.values(TOOLTIP_SIDE_CLASS)].flatMap((chunk) => chunk.split(" ")).filter(Boolean);
+  const css = compiler.build([...new Set([...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))), ...tooltip])]);
   return { js, css };
 }
 
@@ -129,7 +135,8 @@ async function openHarness(
   engine: EngineName,
   win: { readonly viewport: { readonly width: number; readonly height: number }; readonly scale: number },
   mode: (typeof MODES)[number],
-  placement: "rail" | "row" | "settings" = "rail"
+  placement: "rail" | "row" | "settings" = "rail",
+  extraCss = ""
 ): Promise<{ page: Page; close: () => Promise<void> }> {
   const browser = browsers.get(engine);
   if (!browser || !assets) throw new Error(`${engine} not launched`);
@@ -140,6 +147,7 @@ async function openHarness(
     `<!doctype html><html><head><style>
 html, body, #root { height: 100%; margin: 0; }
 ${assets.css}
+${extraCss}
 </style></head><body><div id="root"></div>
 <script>window.__railCardMode = ${JSON.stringify(mode)}; window.__railCardPlacement = ${JSON.stringify(placement)};</script>
 <script>${assets.js}</script>
@@ -386,6 +394,55 @@ describe.skipIf(ENGINES.length === 0)("설정 전면의 물음은 창 높이와 
         const box = await boxOf(page, selector);
         expect(inView(box), `${selector} ${JSON.stringify(box)}`).toBe(true);
       }
+    } finally {
+      await close();
+    }
+  }, 30_000);
+});
+
+/**
+ * 글이 넓어도 두 단추는 카드 안에 선다(#8126): 한 줄에 못 서면 두 줄로 접고, 단추 하나가 카드보다 넓으면 그 글이 접힌다. 클라우드의 글꼴(영문이 넓은 리눅스 서체)에서
+ * 「Later」가 창 왼쪽으로 4.4px 나가 있었다. 두 단추가 겨우 한 줄에 서는 폭이라, 글꼴 · 글자 크기 · 낱말이 조금만 달라도 넘친다. 맥의 글꼴에서는 세 글자 크기 모두 한 줄이다.
+ */
+const LONG_NOW = "Redémarrer maintenant";
+const WIDE_TEXT = [
+  { label: "이 기계의 글꼴", css: "" },
+  { label: "글자 크게", css: ":root { --type-scale: calc(16 / 15); }" },
+  { label: "넓은 글꼴", css: ":root { --font-sans: Verdana, 'DejaVu Sans', sans-serif; } body { letter-spacing: 0.02em; }" },
+  { label: "더 넓은 글꼴", css: "body { letter-spacing: 0.2em; }" },
+  { label: "뿌리 글자 두 배", css: "html { font-size: 32px; }" },
+  { label: "긴 낱말", css: "body { letter-spacing: 0.06em; }", now: LONG_NOW },
+] as const;
+
+describe.skipIf(ENGINES.length === 0)("업데이트 카드의 두 단추는 글이 넓어도 카드 안에 선다 (#8126)", () => {
+  it.each(ENGINES.flatMap((engine) => WIDE_TEXT.map((text) => ({ engine, text, textLabel: text.label }))))("$engine $textLabel", async ({ engine, text }) => {
+    const { page, close } = await openHarness(engine, WINDOWS[0], "clear", "row", text.css);
+    try {
+      await settledCard(page);
+      const seen = await page.evaluate((now) => {
+        const card = document.querySelector('[data-testid="update-card"]')!;
+        const buttons = [...card.querySelectorAll<HTMLElement>("button")];
+        if (now !== null) buttons.at(-1)!.lastChild!.textContent = now;
+        const box = card.getBoundingClientRect();
+        const at = buttons.map((el) => el.getBoundingClientRect());
+        const row = buttons[0].parentElement!;
+        const room = row.clientWidth - parseFloat(getComputedStyle(row).columnGap);
+        return {
+          buttons: buttons.map((el, i) => ({
+            id: el.dataset.testid,
+            inside: at[i].left >= box.left + 4 && at[i].right <= box.right - 4 && at[i].bottom <= box.bottom - 4,
+            cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+          })),
+          // 자리가 있으면 한 줄, 모자라면 두 줄이다.
+          folded: at[1].top >= at[0].bottom,
+          mustFold: at[0].width + at[1].width > room,
+        };
+      }, "now" in text ? text.now : null);
+      expect(seen.buttons).toEqual([
+        { id: "update-card-later", inside: true, cut: false },
+        { id: "update-card-now", inside: true, cut: false },
+      ]);
+      expect(seen.folded).toBe(seen.mustFold);
     } finally {
       await close();
     }

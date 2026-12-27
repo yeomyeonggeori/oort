@@ -27,6 +27,7 @@ route	GET /v1/workspaces/{ws}/channels/{ch}/pins	routes::messages::pin_list	clos
 route	GET /v1/workspaces/{ws}/channels/{ch}/reactions	routes::messages::reaction_snapshot	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/attachments	routes::attachments::list	closed_to_agent:require_human + absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster	routes::attachment_media::poster	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/moderation/cases/{case}/files/{file}	routes::moderation_cases::file	closed_to_agent:FullPersonSession + absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/files	routes::file_collections::list_channel_files	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/file-collections	routes::file_collections::list_channel_collections	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::get_channel_file_policy	closed_to_agent:require_human + absent from required_agent_scope

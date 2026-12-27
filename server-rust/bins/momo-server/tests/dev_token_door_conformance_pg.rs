@@ -12,6 +12,7 @@
 //! | `a_pair_off_the_table_has_no_scope_whatever_the_spelling` | R3(a): every other method of a table template (HEAD, OPTIONS, lower case), every near-miss spelling and the routes D4 puts out of reach (both decisions, credentials, edits) have no scope | the default branch allows, the key becomes a raw path shape, or an out-of-reach route enters the table |
 //! | `the_doors_verdict_needs_a_matched_template_and_the_envelopes_own_workspace` | R3(a): `dev_route_scope` refuses a missing template and another workspace | the door guesses without a template or stops comparing `{ws}` |
 //! | `the_router_debug_still_lists_every_route_the_sweep_depends_on` | the parse of `Router`'s Debug output behind the sweeps still sees the routes (and their methods) it must | axum reshapes that output (the sweeps would otherwise visit nothing) |
+//! | `the_switch_of_the_invite_page_opens_two_addresses_for_reading` | #4253: with `MOMO_JOIN_PAGE_ENABLED` the public list grows by exactly the page and its pictures, `GET` only | another route is mounted under that switch, or one of the two takes another method |
 //! | `every_mounted_pair_off_the_table_is_refused_by_the_door_before_the_database` | R3(b): every non-public mounted template × seven methods, except the table's pairs, gets the door's own 403 (same bytes; HEAD the same length) before any handler or lookup; the table's pairs pass the door; the public list is exact | a route is open to a developer token, a table pair is refused, or a public route moves behind or out of the door |
 //! | `the_sweep_flags_a_route_that_is_open_to_a_developer_token` | the sweep's detector: one extra route outside the door is reported, and only it | the sweep accepts every answer or visits nothing |
 //! | `a_request_the_router_has_not_matched_is_refused_not_guessed_at` | R3(c): with the matched template stripped, an on-table path is refused (fail closed); the control passes with it | the door admits by the raw path when it has no template |
@@ -229,10 +230,17 @@ const PUBLIC_TEMPLATES: &[&str] = &[
     "/v1/agent-invites/{invite}/redeem",
 ];
 
-/// Public only when the Drive archive accepts stub uploads (an in-memory or local archive); the
-/// states these tests build do not mount it, so it is allowed to be absent — and swept if it is
-/// ever present without being listed above.
-const CONDITIONAL_PUBLIC_TEMPLATES: &[&str] = &["/__momo_stub/drive/uploads/{token}"];
+/// Public, and mounted only under a condition the states these tests build do not meet, so each is
+/// allowed to be absent — and swept if it is ever present without being listed above.
+const CONDITIONAL_PUBLIC_TEMPLATES: &[&str] = &[
+    // only when the Drive archive accepts stub uploads (an in-memory or local archive)
+    "/__momo_stub/drive/uploads/{token}",
+    // #4253 (ADR-0243): the page an invite link opens, and its pictures. Public by design: whoever
+    // was sent the link has no account yet. It reads what the card may say and writes nothing;
+    // mounted only while MOMO_JOIN_PAGE_ENABLED=true (default off).
+    "/join",
+    "/join/art/{file}",
+];
 
 const SWEEP_METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
@@ -848,6 +856,26 @@ fn the_doors_verdict_needs_a_matched_template_and_the_envelopes_own_workspace() 
 // ---------------------------------------------------------------------------
 // the parse the sweeps depend on
 // ---------------------------------------------------------------------------
+
+/// #4253 (ADR-0243 D15): what an operator opens to everybody with the switch of the invite page is
+/// the page and its pictures, for reading, and nothing else.
+#[tokio::test]
+async fn the_switch_of_the_invite_page_opens_two_addresses_for_reading() {
+    let off = mounted_routes(&build_app(lazy_state()));
+    let on = mounted_routes(&build_app(lazy_state().with_join_page_enabled(true)));
+    let opened: Vec<_> = on.iter().filter(|route| !off.contains(route)).collect();
+    let templates: BTreeSet<&str> = opened.iter().map(|route| route.template.as_str()).collect();
+    assert_eq!(templates, BTreeSet::from(["/join", "/join/art/{file}"]));
+    assert_eq!(on.len(), off.len() + opened.len(), "and nothing is closed");
+    for route in opened {
+        assert_eq!(route.methods, BTreeSet::from(["GET"]), "{}", route.template);
+        assert!(
+            is_public(&route.template),
+            "{} is not listed",
+            route.template
+        );
+    }
+}
 
 /// The sweeps and the contract comparison trust a parse of `Router`'s Debug output, so the parse
 /// must itself be held: if a dependency upgrade reshapes the output, this fails with a message

@@ -1745,6 +1745,9 @@ mod tests {
             assert!(!text.contains("Ab3"), "{raw} -> {text}");
             assert!(!text.contains("join?code"), "{raw} -> {text}");
         }
+        // Every shape the app takes for an invite (ADR-0243 D12).
+        let shown = momo_test_support::shapes_shown_by(|raw| data_text(raw, 2_000));
+        assert_eq!(shown, Vec::<String>::new());
         assert_eq!(data_text("안녕하세요", 200), "안녕하세요");
         assert!(data_text(
             &momo_messaging::invite_link::body("https://x/join?code=Ab3"),

@@ -3,16 +3,21 @@
 //! only by `?ref=` are different pages.
 
 use momo_webhook::parse_outbound_url;
-use momo_wire::invite_link::address_holds_envelope;
+use momo_wire::invite_link::{address_holds_envelope, address_is_invite};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NormalizeError {
     #[error("not an absolute http(s) URL")]
     Invalid,
+    /// A person's invite: whichever server it is of, it has no card and is not read for one
+    /// (ADR-0243 D12). The card would keep the workspace's name after the invite is over.
+    #[error("an invite address has no card")]
+    Invite,
 }
 
 /// Normalise for the cache key and for SSRF input. `http` is accepted here
-/// (shape only); the fetch guard still refuses it in production.
+/// (shape only); the fetch guard still refuses it in production, and refuses an invite
+/// again on every hop.
 pub fn normalize_url(raw: &str) -> Result<String, NormalizeError> {
     // Fragments never hit the wire. Strip them before the outbound parser,
     // which refuses `#` so a stored destination stays honest.
@@ -29,6 +34,11 @@ pub fn normalize_url(raw: &str) -> Result<String, NormalizeError> {
     let parsed = parse_outbound_url(trimmed, true).map_err(|_| NormalizeError::Invalid)?;
     if parsed.host.is_empty() {
         return Err(NormalizeError::Invalid);
+    }
+    // Asked of the whole address and not of what is left of it: the app reads a code after the
+    // `#` too.
+    if address_is_invite(raw) {
+        return Err(NormalizeError::Invite);
     }
     let path = trim_trailing_slash_on_path(&parsed.path_and_query);
     let host = display_host(&parsed.host);
@@ -116,12 +126,34 @@ mod tests {
         ] {
             assert!(normalize_url(&address).is_err(), "{address}");
         }
-        // A person's join link and a file whose name only looks like one keep their card.
+        // A file whose name only looks like one keeps its card.
+        let picture = "https://oort.example/momo_logo_v2.png";
+        assert_eq!(normalize_url(picture).unwrap(), picture);
+    }
+
+    #[test]
+    fn a_persons_invite_is_no_address_to_read_whatever_shape_it_has() {
+        const CODE: &str = "Ab3-_xYz0123456789abcdefghijKLmn";
         for address in [
-            "https://oort.example/join?code=Ab3-_xQ7zK9mN8vB4xC6l",
-            "https://oort.example/momo_logo_v2.png",
+            "https://oort.example/join?code=",
+            "https://oort.example/?code=",
+            "https://oort.example/join/team?code=",
+            "https://oort.example/#/connect?code=",
+            "https://other.example/anything?utm_source=chat&code=",
+            "https://go.example/r?to=https%3A%2F%2Foort.example%2Fjoin%3Fcode%3D",
         ] {
-            assert_eq!(normalize_url(address).unwrap(), address);
+            assert_eq!(
+                normalize_url(&format!("{address}{CODE}")),
+                Err(NormalizeError::Invite),
+                "{address}"
+            );
+        }
+        // The same places without a code are pages like any other.
+        for page in [
+            "https://oort.example/join",
+            "https://oort.example/docs?code=1",
+        ] {
+            assert_eq!(normalize_url(page).unwrap(), page);
         }
     }
 

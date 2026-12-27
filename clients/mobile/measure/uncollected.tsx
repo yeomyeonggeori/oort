@@ -23,7 +23,7 @@ import {SessionProvider} from '../src/session/useSession';
 //
 //   home            5~17시간 가져가지 않은 요청 — 낱말 · 경고 문구 · 이유 · 「취소」. 확인·영수증은 Maestro 의 실제 탭
 //   home-fail       같은 카드, 취소 POST 가 500 으로 답한다 — 「취소하지 못했어요」
-//   home-young      2분 된 요청 — 「대기 1번째」 그대로, 이유·취소 없음
+//   home-young      2분 된 요청 — 「대기 중」 그대로, 이유·취소 없음
 //   home-offline    같은 카드, 실시간 연결이 끊겼다 — 취소를 권하지 않는다
 //   home-system     부른 사람 없는 환영 작업뿐 — 카드가 없다
 //   home-claimed    가져간 run — 「받지 않았어요」도 취소도 아니다

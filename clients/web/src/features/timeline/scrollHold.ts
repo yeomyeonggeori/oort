@@ -26,9 +26,9 @@ import { readTalkInsets, talkSpaces } from "./talkInsets";
  * 앵커링을 끈 스레드 상자). 그래서 스크롤 이벤트에서 목록 높이가 달라져 있으면 다시 적지 않고, 적어 둔 자리를 **그 스크롤이 옮긴 만큼만**
  * 옮겨 둔다. 바로잡기는 같은 프레임의 ResizeObserver 가 한다. scrollTop 에 더하는 보정이라 사람의 스크롤 방향 · 거리는 그대로다.
  *
- * 다른 손이 같은 목록을 옮기는 경우(`coOwner` — 가상 목록)에는 그 손의 몫에 손대지 않고 다시 적기만 한다: 위로 더 불러오기
- * (`prependToken` 이 바뀐다 — 목록이 앞에 붙은 높이를 스스로 메운다)와 스크롤 직후(`ownsScroll` — 사람이 휠 · 터치로 **아래로** 내리는
- * 때만 빼고).
+ * 다른 손이 같은 목록을 옮기는 경우(`coOwner` — 가상 목록)에는 그 손의 몫에 손대지 않고 다시 적기만 한다: 스크롤 직후(`ownsScroll` — 사람이
+ * 휠 · 터치로 **아래로** 내리는 때만 빼고). 위로 더 불러오기는 목록이 앞에 붙은 높이를 스스로 메우지만 여러 프레임에 나눠 메우고, 원래 맨 위에
+ * 있던 줄이 바뀐 만큼과 화면 아래에서 함께 바뀐 만큼까지 섞는다. 그래서 그 동안은 목록이 메운 뒤에 남은 차이를 그리기 전에 바로잡는다(`prepended`).
  */
 export const SCROLLING_QUIET_MS = 150;
 
@@ -86,8 +86,8 @@ export const BOTTOM_LANDING_DEADLINE_MS = SCRIPTED_WINDOW_MS * 2;
 interface Anchor {
   /** 줄의 이름(`rowAttribute` 의 값). 가상 목록은 앞에 붙어도 그대로인 번호, 스레드는 메시지 id. */
   key: string;
-  /** 지키는 끝이 줄의 위가 아니라 그 줄에 든 접히는 카드의 아래 끝인가(`HOLD_BELOW_ATTRIBUTE`). */
-  below: boolean;
+  /** 지키는 끝: 줄의 위(`top`) · 그 줄에 든 접히는 카드의 아래(`card`, `HOLD_BELOW_ATTRIBUTE`) · 줄의 아래(`foot`, `prepended`). */
+  edge: "top" | "card" | "foot";
   /** 창 위쪽에서 지키는 끝까지(px). 목록 안쪽이 아니라 창 좌표다: 목록 상자가 움직여도 사람의 눈이 보는 자리를 지킨다. */
   top: number;
   /** 적을 때의 `prependToken`. 다르면 목록이 앞에 붙은 줄을 스스로 메운 것이다. */
@@ -98,6 +98,10 @@ interface Anchor {
 export interface ScrollCoOwner {
   /** 목록이 앞에 붙은 줄을 스스로 메울 때마다 바뀌는 값(가상 목록의 `firstItemIndex`). */
   prependToken: () => number;
+  /** 새로 선 목록이 아직 자리를 잡는 중인가. 그 동안의 스크롤은 모두 목록의 몫이다. */
+  entering: () => boolean;
+  /** 사람이 올리는 동안 메울 높이를 여백에 모아 두었다가 멎은 뒤 스크롤로 한꺼번에 옮기는가. 그 스크롤은 사람이 옮긴 것과 가릴 수 없다. */
+  settlesLater: () => boolean;
   /**
    * 방금 있은 스크롤 뒤의 줄 높이 변화를 **이 모듈이 손대지 말아야 하는가**(목록이 스스로 메우거나, 목록이 스크롤을 옮기는 중이다).
    * `sinceMs` 는 이 모듈이 놓지 않은 마지막 스크롤부터의 시간, `direction` 은 그 방향, `byHand` 는 그 스크롤이 사람의 손(휠 · 터치)인가다.
@@ -126,7 +130,8 @@ export interface ScrollHoldOptions {
 const distanceToBottom = (scroller: HTMLElement) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 
 /**
- * 타임라인: react-virtuoso 가상 목록. 줄은 `data-index`(앞에 붙어도 그대로인 번호), 내용 상자는 스크롤러 안의 상자 하나와 그 안의 줄 목록이다.
+ * 타임라인: react-virtuoso 가상 목록. 줄은 `data-item-index`(앞에 붙어도 그대로인 번호 — `data-index` 는 배열 첨자라 붙은 만큼 밀린다), 내용 상자는
+ * 스크롤러 안의 상자 하나와 그 안의 줄 목록이다.
  * 가상 목록은 위로 더 불러온 높이를 스스로 메우고(`firstItemIndex`), 사람이 **위로** 올리는 동안은 위쪽 보정을 스스로 돈다(올리며 새로 그린
  * 줄의 실제 높이가 어림과 다른 만큼 — 4.18.11 `upwardScrollFixSystem`: 방향이 「위」일 때만, 방향은 스크롤이 멎고 50ms 안에 지워진다).
  * 그래서 위로 올린 지 `SCROLLING_QUIET_MS` 안에는 손대지 않는다: 이 모듈이 같은 변화를 먼저 바로잡으면 두 번 보정된다. 그 창을 150ms 로
@@ -142,7 +147,7 @@ const distanceToBottom = (scroller: HTMLElement) => scroller.scrollHeight - scro
  */
 export function virtualListHold(firstItemIndex: () => number, entering: () => boolean = () => false): ScrollHoldOptions {
   return {
-    rowAttribute: "data-index",
+    rowAttribute: "data-item-index",
     // 입력칸이 자라면 목록 상자가 아니라 그 높이만큼 비운 칸(`talkSpaces`)이 자란다: 그것도 본다.
     contentBoxes: (scroller) => [
       scroller.firstElementChild,
@@ -152,6 +157,9 @@ export function virtualListHold(firstItemIndex: () => number, entering: () => bo
     atBottom: (scroller) => distanceToBottom(scroller) <= AT_BOTTOM_SLACK_PX,
     coOwner: {
       prependToken: firstItemIndex,
+      entering,
+      // 가상 목록이 아이폰에서만 도는 길(4.18.11 `upwardScrollFixSystem`)과 같은 조건이어야 한다. 맥이라고 말하는 아이패드에서는 목록도 여느 길로 돈다.
+      settlesLater: () => /iP(ad|od|hone)/i.test(navigator.userAgent) && /WebKit/i.test(navigator.userAgent),
       // `entering`(#5717): 새로 선 목록이 아직 자리 잡기 전이다(진입 첫 그림 — `entryReveal.ts`). 그 동안의 스크롤은 모두 목록의 몫이다:
       // 목록은 맨 위부터 그린 뒤 스스로 바닥으로 가는데, 붙을 때 적은 맨 위 줄을 여기서 지키면 그 이동을 무른다(줄이 적어 그 줄이 DOM 에
       // 남는 대화 — 메시지 약 9~25개 — 가 맨 위에서 열렸다). 기준은 계속 다시 적으므로 자리 잡은 뒤부터는 그 자리를 지킨다.
@@ -196,19 +204,33 @@ export interface ScrollHold {
    * 사람의 뜻이다. 아래로 굴린 휠은 같은 방향이라 손을 댄 것으로 치지 않는다. 다른 목적지로 알리면(`"elsewhere"`, 기본) 바닥 마무리는 걷힌다.
    */
   expectScripted(destination?: "bottom" | "elsewhere"): void;
+  /**
+   * 이 커밋에서 옛 쪽이 앞에 붙는다(#5641 — 가상 목록). 목록이 새 줄을 그리기 **전에**(레이아웃 효과에서) 부른다. `keeps` 는 붙은 뒤에도 같은 글인 줄을
+   * 가린다: 맨 위의 날짜 · 안 읽음 줄은 옛 쪽이 붙으면 자리를 옮기거나 사라진다.
+   *
+   * 지키는 것은 보이는 첫 글의 **아래 끝**이다. 맨 위에 있던 글은 앞에 글이 생기면 위 여백이 서고(0 → 16 · 2) 이름 줄이 사라져 위쪽만 바뀐다. 줄의 위를
+   * 붙들면 글이 그만큼 내려앉는다.
+   *
+   * 목록과 사람이 모두 멎을 때까지 이어 가고, 그 동안 보던 글을 옮기는 것은 사람의 스크롤뿐이다. 목록의 손질은 rAF 에서 돌아 그 프레임의 스크롤 이벤트보다
+   * 늦으므로, 이벤트에서 앞 프레임에 놓은 자리와 달라진 만큼이 사람이 옮긴 것이다. 나머지는 관찰자가 그리기 전에 되돌린다.
+   *
+   * 아이폰의 목록은 그렇지 않아(`settlesLater`) 붙들지 않는다: 멎은 뒤 타이머에서 옮긴 스크롤을 사람의 것으로 세어 같은 거리를 또 옮겼다(실측 2,042px).
+   */
+  prepended(keeps: (key: string) => boolean): void;
   /** 관찰을 멈춘다. */
   stop(): void;
 }
 
 export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOptions): ScrollHold {
-  if (typeof ResizeObserver === "undefined") return { expectBottom: () => {}, expectScripted: () => {}, stop: () => {} };
+  if (typeof ResizeObserver === "undefined") return { expectBottom: () => {}, expectScripted: () => {}, prepended: () => {}, stop: () => {} };
   const { rowAttribute, coOwner } = options;
   const prependToken = () => coOwner?.prependToken() ?? 0;
   const findRow = (key: string) => scroller.querySelector(`[${rowAttribute}="${CSS.escape(key)}"]`);
   const foldingCard = (row: Element) => row.querySelector(`[${HOLD_BELOW_ATTRIBUTE}]`);
+  /** 떠 있는 머리 뒤의 줄은 보던 줄이 아니다(`talkInsets.ts`). */
+  const openTop = () => scroller.getBoundingClientRect().top + readTalkInsets(scroller).top;
   const readAnchor = (): Anchor | null => {
-    // 떠 있는 머리 뒤의 줄은 보던 줄이 아니다(`talkInsets.ts`).
-    const edge = scroller.getBoundingClientRect().top + readTalkInsets(scroller).top;
+    const edge = openTop();
     for (const row of scroller.querySelectorAll(`[${rowAttribute}]`)) {
       const box = row.getBoundingClientRect();
       if (box.bottom <= edge) continue;
@@ -216,19 +238,30 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
       // 화면 밖으로 올라가고 읽던 아랫글이 그만큼 딸려 올라간다. 줄의 위만 잘리고 카드가 다 보이면 읽는 것은 카드 위의 본문이다.
       const card = box.top < edge ? foldingCard(row)?.getBoundingClientRect() : undefined;
       const below = card !== undefined && card.top < edge;
-      return { key: row.getAttribute(rowAttribute) ?? "", below, top: below ? card.bottom : box.top, token: prependToken() };
+      return { key: row.getAttribute(rowAttribute) ?? "", edge: below ? "card" : "top", top: below ? card.bottom : box.top, token: prependToken() };
+    }
+    return null;
+  };
+  /** 보이는 첫 줄 가운데 `keeps` 인 것의 아래 끝(`prepended`). */
+  const readFoot = (keeps: (key: string) => boolean): Anchor | null => {
+    const edge = openTop();
+    for (const row of scroller.querySelectorAll(`[${rowAttribute}]`)) {
+      const key = row.getAttribute(rowAttribute) ?? "";
+      const { bottom } = row.getBoundingClientRect();
+      if (bottom > edge && keeps(key)) return { key, edge: "foot", top: bottom, token: prependToken() };
     }
     return null;
   };
   /** 적어 둔 끝이 지금 있는 창 높이. 그 줄(이나 그 카드)이 없으면 null. */
-  const spotOf = ({ key, below }: Anchor): number | null => {
+  const spotOf = ({ key, edge }: Anchor): number | null => {
     const row = findRow(key);
-    if (!below) return row?.getBoundingClientRect().top ?? null;
-    return (row === null ? null : foldingCard(row)?.getBoundingClientRect().bottom) ?? null;
+    if (edge === "card") return (row === null ? null : foldingCard(row)?.getBoundingClientRect().bottom) ?? null;
+    return row?.getBoundingClientRect()[edge === "foot" ? "bottom" : "top"] ?? null;
   };
 
   let wasAtBottom = options.atBottom(scroller);
   let lastViewport = scroller.clientHeight;
+  let lastWidth = scroller.clientWidth;
   let lastContent = scroller.scrollHeight;
   /** 마지막으로 적을 때의 scrollTop. 다음 스크롤 이벤트가 옮긴 거리 · 방향을 여기서 잰다. */
   let lastTop = scroller.scrollTop;
@@ -246,6 +279,12 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   let foldStartedAt = 0;
   /** 목록이 움직이지 않은 채 지난 프레임 수. */
   let foldStill = 0;
+  /** 옛 쪽이 앞에 붙는 중이다(`prepended`). 이 동안 `anchor` 는 보던 글의 아래 끝이고, 그것을 옮기는 것은 사람의 스크롤뿐이다. */
+  let prepending = false;
+  let prependFrame = 0;
+  let prependStartedAt = 0;
+  /** 목록도 사람도 멎은 채 지난 프레임 수. */
+  let prependStill = 0;
   /**
    * 접힌 뒤 바닥 여유 안에 서게 된 사람이 보던 자리. 새 글이 오면 여느 바닥처럼 따라가되, 스크롤도 대화의 변화도 없이 카드가 다시 펴지면
    * (「되돌리기」) 이 자리를 이어서 지킨다.
@@ -313,6 +352,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     anchor = null;
   };
   const startFold = (card: Element): boolean => {
+    stopPrepend();
     const held = wasAtBottom ? parked : anchor;
     const heldRow = held === null ? null : findRow(held.key);
     const row = card.closest(`[${rowAttribute}]`);
@@ -331,7 +371,58 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     parked = null;
     // 누르기 직전의 휠은 이 접힘을 옮긴 손이 아니다.
     lastHandInputAt = Number.NEGATIVE_INFINITY;
-    return heldRow === row ? held.below : (row.compareDocumentPosition(heldRow) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    return heldRow === row ? held.edge === "card" : (row.compareDocumentPosition(heldRow) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  };
+
+  /** 보던 자리에서 아직 벗어나 있는 만큼(px). 사람이 막 옮긴 스크롤은 벗어난 것이 아니다. */
+  const drift = () => {
+    const spot = anchor === null ? null : spotOf(anchor);
+    return anchor === null || spot === null ? 0 : spot - carried(anchor).top;
+  };
+  /**
+   * 보이는 첫 글의 아래 끝으로 바꿔 잡는다. 아직 벗어나 있는 만큼을 넘겨, 바꿔 잡을 때마다 반 픽셀씩 쌓이지 않게 한다. 그런 글이 없으면 거짓.
+   */
+  const holdFoot = (keeps: (key: string) => boolean) => {
+    const next = readFoot(keeps);
+    if (next === null) return false;
+    anchor = { ...next, top: next.top - drift() };
+    lastTop = scroller.scrollTop;
+    return true;
+  };
+  const stopPrepend = () => {
+    if (!prepending) return;
+    cancelAnimationFrame(prependFrame);
+    prepending = false;
+    const left = drift();
+    remember();
+    if (anchor !== null) anchor = { ...anchor, top: anchor.top - left };
+  };
+  /** `watchFold` 와 같은 까닭으로 프레임마다 관찰자를 부른다: 높이가 그대로인 프레임에도 목록이 스크롤을 옮긴다. */
+  const watchPrepend = () => {
+    observer.unobserve(scroller);
+    observer.observe(scroller);
+    prependFrame = requestAnimationFrame(watchPrepend);
+  };
+  /** 목록이 이 프레임에 메운 뒤(그리기 전): 보던 글에 남은 차이를 바로잡는다. */
+  const holdPrepend = () => {
+    // 이 프레임의 스크롤 이벤트 뒤에 달라진 scrollTop 은 사람이 아니라 목록이 옮긴 것이다.
+    lastTop = scroller.scrollTop;
+    // scrollTop 은 정수로 놓인다. 정수로 옮겨야 남은 반 픽셀 때문에 프레임마다 다시 옮기지 않는다. 자리를 못 박지 않고(`scrollTop =`) 옮길 만큼만
+    // 말한다: 관성으로 올라가는 중에 못 박으면 WebKit 이 그 사이의 관성을 버린다(맥 실측: 953px 쓸어 올린 손짓에서 20~42px 덜 올라감).
+    const step = Math.round(drift());
+    if (step !== 0) scroller.scrollBy(0, step);
+    prependStill = step !== 0 || scroller.scrollHeight !== lastContent ? 0 : prependStill + 1;
+    lastTop = scroller.scrollTop;
+    lastContent = scroller.scrollHeight;
+    // 새로 그린 옛 줄이 어림보다 많이 크면 목록은 스크롤을 크게 옮기고 줄은 다음 프레임에 그린다. 그 사이 줄이 없으면 있어야 할 자리로 본다: 그 자리가
+    // 화면 안이면 그 줄이 돌아온다. 여기서 바꿔 잡으면 벗어난 만큼을 잃는다(실측: 긴 글이 섞인 390 에서 쪽마다 16px 남음).
+    const spot = anchor === null ? null : (spotOf(anchor) ?? anchor.top);
+    const seen = spot !== null && spot > openTop() && spot <= scroller.getBoundingClientRect().bottom;
+    // 사람이 계속 옮겨 그 글이 화면 밖으로 나갔다(한 번에 멀리 가면 목록에서도 빠진다): 지금 보이는 글로 바꿔 잡는다.
+    const holding = seen || holdFoot(() => true);
+    const now = performance.now();
+    const settled = prependStill >= FOLD_STILL_FRAMES || now - prependStartedAt >= BOTTOM_LANDING_DEADLINE_MS;
+    if (!holding || (settled && now - lastForeignScrollAt > SCROLLING_QUIET_MS)) stopPrepend();
   };
 
   const onHandInput = (event: Event) => {
@@ -355,6 +446,8 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     if (event.target === scroller) stopFold();
   };
   const handScrolling = () => performance.now() > scriptedUntil && performance.now() - lastHandInputAt <= HAND_SCROLL_MS;
+  /** 사람의 손도, 알린 스크립트 이동(`expectScripted`)도 없다. */
+  const untouched = () => performance.now() > scriptedUntil && performance.now() - lastHandInputAt > HAND_SCROLL_MS;
 
   /** 지금의 줄 높이 변화는 다른 손(가상 목록)의 몫이다 — 손대지 않는다. */
   const coOwnerHandles = () =>
@@ -377,6 +470,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     // 카드가 접혀 줄어든 높이로 바닥이 가까워진 것은 사람이 내려온 것이 아니다(#8095).
     wasAtBottom = !(folding && kept) && options.atBottom(scroller);
     lastViewport = scroller.clientHeight;
+    lastWidth = scroller.clientWidth;
     lastContent = scroller.scrollHeight;
     lastTop = scroller.scrollTop;
     deferredContent = null;
@@ -396,16 +490,34 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     if (target.token !== prependToken()) return false;
     const spot = spotOf(target);
     if (spot === null) return false;
-    const drift = spot - target.top;
-    if (Math.abs(drift) < 0.5) return false;
-    place(scroller.scrollTop + drift);
+    const off = spot - target.top;
+    // scrollTop 은 정수라 반 픽셀은 더 바로잡지 못한다.
+    if (Math.abs(off) <= 0.5) return false;
+    place(scroller.scrollTop + off);
     return true;
+  };
+
+  /** 이 모듈이 놓지 않은 스크롤이 목록을 `top` 으로 옮겼다. */
+  const noteForeign = (top: number) => {
+    if (top !== lastTop) lastForeignDirection = top < lastTop ? "up" : "down";
+    lastForeignScrollAt = performance.now();
+    activity.lastForeignScrollAt = lastForeignScrollAt;
   };
 
   const onScroll = () => {
     const top = scroller.scrollTop;
     const own = placed !== null && Math.abs(top - placed) < 1;
     placed = null;
+    if (prepending && anchor !== null) {
+      // 앞 프레임에 놓은 자리에서 달라진 만큼만 사람이 옮긴 것이다. 지키는 자리를 그만큼 옮기고 바로잡기는 관찰자에게 맡긴다.
+      if (top === lastTop) return;
+      anchor = carried(anchor);
+      noteForeign(top);
+      lastTop = top;
+      prependStill = 0;
+      if (options.atBottom(scroller)) stopPrepend();
+      return;
+    }
     // 바닥에서 접히는 동안의 자리는 프레임마다 관찰자가 놓는다. 사람의 손이면 `onHandInput` · `onKey` · `onPointerDown` 이 먼저 걷었다.
     if (foldingAtBottom) return;
     if (folding && anchor !== null) {
@@ -421,7 +533,14 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     // 앞 프레임에 놓은 스크롤의 이벤트가 이번 프레임의 새 높이와 함께 온다). 여기서 다시 적으면 「바닥이었다」가 지워지거나 새 높이가
     // 기준에 섞여, 곧 올 ResizeObserver 가 바뀐 것이 없다고 보고 한 프레임을 어긋난 채 그린다(실측 14~128px). 적어 둔 것을 그대로 두고 맡긴다.
     const grown = scroller.scrollHeight;
-    const stillAtBottom = wasAtBottom && (Math.abs(top - lastTop) < 1 || (grown < lastContent && options.atBottom(scroller)));
+    // 목록 상자의 폭이 바뀐 프레임(터미널 · 목록 열 · 창)의 스크롤은 사람의 손도 알린 이동도 아니면 브라우저가 당긴 것이다. 글이 다시 흘러 내용이 짧아지면 당겨진
+    // 끝이 옛 내용의 끝보다 한참 위이고, 가상 목록이 그 이벤트에서 줄을 더 그리면 바닥 여유도 넘는다(실측: 맥 앱에서 180~414px). 상자의 크기가
+    // 바뀌었으니 ResizeObserver 는 꼭 온다: 적어 둔 것을 그대로 두고 맡긴다.
+    if (wasAtBottom && scroller.clientWidth !== lastWidth && untouched()) return;
+    // 목록 상자가 커지면(대화 아래에 있던 터미널이 오른쪽으로 옮겨 감 — #8091) 브라우저가 스크롤을 옛 내용의 바닥까지 당긴다. 그 이벤트를 먼저 들은
+    // 가상 목록이 줄을 더 그려 높이까지 달라져 있어도, 옛 내용의 끝이 아직 보이면 바닥을 떠난 것이 아니다(실측: 맥 앱에서 창을 넓힌 16번 중 7번, 바닥에서 97px).
+    const pulled = scroller.clientHeight > lastViewport && top + scroller.clientHeight >= lastContent - 1;
+    const stillAtBottom = wasAtBottom && (Math.abs(top - lastTop) < 1 || pulled || (grown < lastContent && options.atBottom(scroller)));
     if ((own || stillAtBottom) && grown !== lastContent && deferredContent !== grown) {
       deferredContent = grown;
       return;
@@ -431,9 +550,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
       remember(anchor);
       return;
     }
-    if (top !== lastTop) lastForeignDirection = top < lastTop ? "up" : "down";
-    lastForeignScrollAt = performance.now();
-    activity.lastForeignScrollAt = lastForeignScrollAt;
+    noteForeign(top);
     if (bottomLanding) {
       // 바닥에 닿았으면 끝. 아니면 스크롤이 조용해지기(이 스크롤이 마지막이기)를 기다려 마무리한다.
       if (distanceToBottom(scroller) <= 0.5) endLanding();
@@ -489,6 +606,11 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     if (settleLeft > 0) settleFrame = requestAnimationFrame(settle);
     else settleTarget = null;
   };
+  const stopSettle = () => {
+    if (settleFrame !== 0) cancelAnimationFrame(settleFrame);
+    settleFrame = 0;
+    settleTarget = null;
+  };
   const armSettle = (target: "bottom" | "anchor") => {
     if (settleFrames === 0) return;
     settleTarget = target;
@@ -500,6 +622,10 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   };
 
   const observer = new ResizeObserver(() => {
+    if (prepending) {
+      holdPrepend();
+      return;
+    }
     if (foldingAtBottom) {
       if (distanceToBottom(scroller) > 0.5) place(scroller.scrollHeight);
       remember();
@@ -507,7 +633,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     }
     const viewport = scroller.clientHeight;
     const content = scroller.scrollHeight;
-    if (wasAtBottom && (viewport < lastViewport || content !== lastContent)) {
+    if (wasAtBottom && (viewport < lastViewport || content !== lastContent || scroller.clientWidth !== lastWidth)) {
       place(scroller.scrollHeight);
       remember();
       armSettle("bottom");
@@ -554,6 +680,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
   return {
     expectBottom: () => {
       stopFold();
+      stopPrepend();
       // 바닥에 있던 목록은 늘 하던 대로 둔다(가상 목록의 따라가기 + 위 바닥 붙이기). 바닥에서 보낸 글은 수리 전에도 따라갔으므로 이 수리의
       // 대상이 아니고, 손대지 않아야 #5583 이 잰 바닥 동작이 그대로다. 판정은 바뀌기 전의 위치다.
       if (wasAtBottom) return;
@@ -564,6 +691,7 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     },
     expectScripted: (destination = "elsewhere") => {
       stopFold();
+      stopPrepend();
       scriptedUntil = performance.now() + SCRIPTED_WINDOW_MS;
       endLanding();
       if (destination === "bottom") {
@@ -571,8 +699,23 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
         landingDeadline = window.setTimeout(land, BOTTOM_LANDING_DEADLINE_MS);
       }
     },
+    prepended: (keeps) => {
+      // 바닥에 붙은 목록은 바닥에 남는다. 자리를 잡는 중이거나 방금 다른 글로 보낸 목록은 목록의 몫이다.
+      if (wasAtBottom || coOwner === undefined || coOwner.settlesLater() || coOwner.entering() || performance.now() <= scriptedUntil) return;
+      if (!holdFoot(keeps)) return;
+      stopFold();
+      stopSettle();
+      deferredContent = null;
+      prependStartedAt = performance.now();
+      prependStill = 0;
+      if (prepending) return;
+      prepending = true;
+      watchPrepend();
+    },
     stop: () => {
-      if (settleFrame !== 0) cancelAnimationFrame(settleFrame);
+      stopSettle();
+      cancelAnimationFrame(prependFrame);
+      prepending = false;
       endLanding();
       stopFold();
       if (heldScrollers.get(scroller) === activity) heldScrollers.delete(scroller);

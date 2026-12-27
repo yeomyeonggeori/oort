@@ -981,49 +981,52 @@ async fn invite_create_and_regenerate_contract_and_admin_signup_chain() {
     assert_eq!(owner_rows, 0);
 
     // -- J6 / J7 / J8: regenerate a non-default invite ---------------------
-    // admin / 7 uses, so "preserved" cannot be the column default.
-    let source = create_invite(
-        &http,
-        &base,
-        &owner_token,
-        workspace,
-        json!({"role": "admin", "maxUses": 7}),
-    )
-    .await;
-    assert_eq!(source.status, 201, "{}", source.body);
-    let source_id = Uuid::parse_str(source.body["invite"]["id"].as_str().unwrap()).unwrap();
-    let regenerated = send(
-        http.post(format!(
-            "{base}/v1/workspaces/{workspace}/invites/{source_id}/regenerate"
-        ))
-        .bearer_auth(&owner_token),
-    )
-    .await;
-    assert_eq!(regenerated.status, 201, "{}", regenerated.body);
-    let new_invite = &regenerated.body["invite"];
-    let new_id = Uuid::parse_str(new_invite["id"].as_str().unwrap()).unwrap();
-    assert_ne!(new_id, source_id);
-    assert_eq!(new_invite["role"], "admin", "{new_invite}");
-    assert_eq!(new_invite["maxUses"], 7, "{new_invite}");
-    assert!(new_invite.get("revokedAtMs").is_none(), "{new_invite}");
+    // The role in one and the uses in the other, so "preserved" cannot be the column
+    // default. (An invite for an admin is for one person: ADR-0243 D3.)
+    for (role, max_uses) in [("admin", 1), ("member", 7)] {
+        let source = create_invite(
+            &http,
+            &base,
+            &owner_token,
+            workspace,
+            json!({"role": role, "maxUses": max_uses}),
+        )
+        .await;
+        assert_eq!(source.status, 201, "{}", source.body);
+        let source_id = Uuid::parse_str(source.body["invite"]["id"].as_str().unwrap()).unwrap();
+        let regenerated = send(
+            http.post(format!(
+                "{base}/v1/workspaces/{workspace}/invites/{source_id}/regenerate"
+            ))
+            .bearer_auth(&owner_token),
+        )
+        .await;
+        assert_eq!(regenerated.status, 201, "{}", regenerated.body);
+        let new_invite = &regenerated.body["invite"];
+        let new_id = Uuid::parse_str(new_invite["id"].as_str().unwrap()).unwrap();
+        assert_ne!(new_id, source_id);
+        assert_eq!(new_invite["role"], role, "{new_invite}");
+        assert_eq!(new_invite["maxUses"], max_uses, "{new_invite}");
+        assert!(new_invite.get("revokedAtMs").is_none(), "{new_invite}");
 
-    let old_row = invite_row(&su, source_id).await;
-    assert!(old_row.revoked, "the old invite must be revoked");
-    assert_eq!(old_row.revoked_by, Some(owner.id));
-    assert_eq!(old_row.revocation_reason.as_deref(), Some("regenerated"));
-    let new_row = invite_row(&su, new_id).await;
-    assert!(!new_row.revoked, "the replacement is live");
-    assert_eq!(new_row.role, "admin");
-    assert_eq!(new_row.max_uses, 7);
-    assert_eq!(new_row.created_by, owner.id);
-    let (_, _, regen_detail) = one_audit(&su, workspace, "invite.regenerated", source_id).await;
-    assert_eq!(
-        regen_detail["new_invite_id"],
-        json!(new_id.to_string()),
-        "{regen_detail}"
-    );
-    assert_eq!(regen_detail["role"], "admin", "{regen_detail}");
-    assert_eq!(regen_detail["max_uses"], 7, "{regen_detail}");
+        let old_row = invite_row(&su, source_id).await;
+        assert!(old_row.revoked, "the old invite must be revoked");
+        assert_eq!(old_row.revoked_by, Some(owner.id));
+        assert_eq!(old_row.revocation_reason.as_deref(), Some("regenerated"));
+        let new_row = invite_row(&su, new_id).await;
+        assert!(!new_row.revoked, "the replacement is live");
+        assert_eq!(new_row.role, role);
+        assert_eq!(new_row.max_uses, max_uses);
+        assert_eq!(new_row.created_by, owner.id);
+        let (_, _, regen_detail) = one_audit(&su, workspace, "invite.regenerated", source_id).await;
+        assert_eq!(
+            regen_detail["new_invite_id"],
+            json!(new_id.to_string()),
+            "{regen_detail}"
+        );
+        assert_eq!(regen_detail["role"], role, "{regen_detail}");
+        assert_eq!(regen_detail["max_uses"], max_uses, "{regen_detail}");
+    }
 
     // -- J10: an admin invite makes an admin -------------------------------
     let admin_invite = create_invite(
