@@ -295,6 +295,27 @@
   color: var(--ink);
 }
 
+.dock-guest-name > .dock-folder {
+  max-inline-size: none;
+  min-inline-size: 0;
+  flex-shrink: 1;
+}
+
+/* 붙이기 칸의 이름(#8080). 세션이 하나일 때의 탭과 같은 자리 · 같은 글이고, 누르는 것이 아니다. */
+.dock-guest-name {
+  display: flex;
+  block-size: var(--spacing-control-xs);
+  min-inline-size: 0;
+  align-items: center;
+  gap: 6px;
+  padding-inline: var(--spacing-2);
+  color: var(--ink);
+  font-size: var(--text-code);
+  font-weight: 600;
+  line-height: calc(var(--type-rem) * 1.125);
+  white-space: nowrap;
+}
+
 /* 글자로 된 표식은 옅게 하지 않는다: 읽는 글이라 대비 4.5를 지킨다. */
 .dock-tab:not([data-shown]) .dock-mark > :not(.dock-letter) {
   opacity: 0.55;

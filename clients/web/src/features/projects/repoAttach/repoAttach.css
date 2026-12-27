@@ -1,0 +1,209 @@
+/* =============================================================================
+ * 프로젝트의 「내 컴퓨터」와 붙이는 칸 (#8080). 「내 컴퓨터」와 함께 늦게 받는다. 카드와 줄은 「사람과 에이전트」의 것(`.project-seats`) 그대로다.
+ * ========================================================================== */
+
+.attach-mark {
+  display: inline-flex;
+  inline-size: 18px;
+  block-size: 18px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  font-size: var(--text-code);
+  font-weight: 700;
+}
+.attach-mark > :is(img, svg) {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.attach-tile {
+  display: grid;
+  inline-size: 32px;
+  block-size: 32px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9px;
+  background-color: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.project-seats .attach-name {
+  display: flex;
+  min-inline-size: 0;
+  align-items: baseline;
+  gap: 6px;
+}
+.attach-name > em {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-style: normal;
+  font-weight: 450;
+}
+.attach-said {
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: var(--text-meta--line-height);
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+[data-say="failed"] .attach-said {
+  color: var(--danger);
+}
+.attach-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: var(--agent);
+  animation: attach-breathe 1.6s ease-in-out infinite;
+}
+@keyframes attach-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attach-dot {
+    animation: none;
+  }
+}
+.project-seats > .attach-note {
+  display: grid;
+  gap: 6px;
+  padding-block: 14px;
+  color: var(--ink-muted);
+  font-size: var(--text-code);
+  & > code {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+/* 터미널의 목록과 같은 폭이다. */
+.attach-menu {
+  inline-size: min(292px, calc(100vw - 16px));
+}
+
+/* ---- 붙이기 창 ---- */
+.attach-form {
+  display: grid;
+  gap: 18px;
+}
+.attach-tools {
+  min-inline-size: 0;
+  & > legend {
+    margin-block-end: 6px;
+    color: var(--ink-muted);
+    font-size: var(--text-meta);
+  }
+  & > div {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: var(--spacing-1);
+    padding: var(--spacing-1);
+    border-radius: 14px;
+    background-color: var(--surface-muted);
+  }
+}
+.attach-tool-choice {
+  position: relative;
+  display: flex;
+  min-inline-size: 0;
+  block-size: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  border-radius: 11px;
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+  &[data-selected] {
+    background-color: var(--surface);
+    box-shadow: 0 0 0 1px var(--hairline), var(--elevation-rest);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  & > svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+.attach-reach {
+  display: grid;
+  gap: 2px;
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+.attach-code {
+  padding: 14px var(--spacing-4);
+  border-radius: 14px;
+  background-color: var(--surface-muted);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  white-space: pre-wrap;
+}
+.attach-path {
+  margin-block-start: var(--spacing-2);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+}
+
+/* ---- 붙이는 칸 ---- */
+.attach-pane {
+  display: grid;
+  min-block-size: 0;
+  flex: 1 1 0px;
+  align-content: start;
+  gap: 18px;
+  overflow-y: auto;
+  padding: var(--spacing-1) var(--spacing-4) var(--spacing-6);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  & > div {
+    padding-inline-start: 18px;
+  }
+  & code {
+    display: block;
+    margin-block-start: var(--spacing-1);
+  }
+  & pre {
+    white-space: pre-wrap;
+  }
+}
+.attach-pane-line::before {
+  display: inline-block;
+  inline-size: 18px;
+  margin-inline-start: -18px;
+  content: "❯";
+}
+.attach-pane-done {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-1);
+  & > svg {
+    inline-size: 14px;
+    block-size: 14px;
+    flex-shrink: 0;
+    align-self: center;
+  }
+}

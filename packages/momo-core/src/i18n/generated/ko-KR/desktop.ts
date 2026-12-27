@@ -14,6 +14,66 @@ export const catalog: MessageCatalog = {
       "value": "작업 패널 닫기"
     }
   ],
+  "desktop.cli.already": [
+    {
+      "type": 0,
+      "value": "명령줄 도구가 이미 설치돼 있어요"
+    }
+  ],
+  "desktop.cli.done": [
+    {
+      "type": 0,
+      "value": "명령줄 도구를 설치했어요"
+    }
+  ],
+  "desktop.cli.failed": [
+    {
+      "type": 0,
+      "value": "명령줄 도구를 설치하지 못했어요"
+    }
+  ],
+  "desktop.cli.install": [
+    {
+      "type": 0,
+      "value": "명령줄 도구 설치"
+    }
+  ],
+  "desktop.cli.moveApp": [
+    {
+      "type": 0,
+      "value": "앱을 응용 프로그램 폴더로 옮긴 뒤 다시 해 주세요."
+    }
+  ],
+  "desktop.cli.noLink": [
+    {
+      "type": 0,
+      "value": "~/.local/bin 폴더에 쓸 수 없어요."
+    }
+  ],
+  "desktop.cli.ok": [
+    {
+      "type": 0,
+      "value": "확인"
+    }
+  ],
+  "desktop.cli.pathHint": [
+    {
+      "type": 0,
+      "value": "터미널에서 oort를 못 찾으면 셸 설정에 이 줄을 넣어 주세요: export PATH=\"$HOME/.local/bin:$PATH\""
+    }
+  ],
+  "desktop.cli.reopenApp": [
+    {
+      "type": 0,
+      "value": "앱의 자리가 바뀌었어요. 앱을 다시 연 뒤 해 주세요."
+    }
+  ],
+  "desktop.cli.taken": [
+    {
+      "type": 0,
+      "value": "~/.local/bin/oort에 이미 다른 것이 있어요. 지우거나 이름을 바꾼 뒤 다시 해 주세요."
+    }
+  ],
   "desktop.menu.close": [
     {
       "type": 0,

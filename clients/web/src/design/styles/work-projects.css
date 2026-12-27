@@ -659,7 +659,7 @@
   max-inline-size: 1040px;
   margin-inline: auto;
 }
-.project-team-right {
+.project-team-side {
   display: grid;
   gap: 22px;
   min-inline-size: 0;
@@ -753,7 +753,7 @@
   color: var(--danger);
   font-size: var(--text-meta);
 }
-/* 나란히 서면 에이전트가 왼쪽이고, 한 줄로 쌓이면 단계와 사람이 먼저다. DOM의 차례도 화면이 그대로 맞춘다(`ProjectTeam`, #8126). 폭이 막 바뀐 한
+/* 나란히 서면 에이전트가 왼쪽이고, 한 줄로 쌓이면 단계와 사람이 먼저다(「내 컴퓨터」가 서면 에이전트가 그대로 앞이다, #8080). DOM의 차례도 화면이 그대로 맞춘다(`ProjectTeam`, #8126). 폭이 막 바뀐 한
  * 그림 동안은 `order`가 보이는 차례를 지킨다. */
 .project-team[data-stacked] > .project-team-right {
   order: 1;
@@ -762,8 +762,7 @@
   .project-team {
     grid-template-columns: minmax(0, 1fr);
   }
-  .project-team > .project-team-right,
-  .project-team[data-stacked] > .project-team-right {
+  .project-team:not([data-mine]) > .project-team-right {
     order: -1;
   }
 }

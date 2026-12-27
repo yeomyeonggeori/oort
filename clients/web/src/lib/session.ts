@@ -1682,18 +1682,18 @@ export function clearSession(reason?: "signed-out"): void {
  * `signedOut`: the person ended this account, so its line and its things go
  * whatever its state — a line waiting for a sign-in included (D7).
  */
-/** Best-effort clear of any shell preview/approval pin and staged file on session transition (#7459). */
-function clearDevMcpInstallOnSessionTransition(): void {
+/** A connection value the shell holds for one account does not outlive its session (#8080, ADR-0190 D3-n). */
+function forgetAttachValue(): void {
   try {
-    void tauriBridge.devMcpInstallClearStaged?.();
+    void tauriBridge.repoAttachForget?.();
   } catch {
-    // Partial unit-test mocks of `./tauri` may omit `devMcpInstallClearStaged`.
+    // Partial unit-test mocks of `./tauri` may omit `repoAttachForget`.
   }
 }
 
 function clearSlotSession(slot: number, signedOut = false): void {
   if (slot === currentSlot) {
-    clearDevMcpInstallOnSessionTransition();
+    forgetAttachValue();
   }
   const slotStore = storeFor(slot);
   let ledger = readLedger();
@@ -1755,7 +1755,7 @@ export function switchAccount(slot: number): boolean {
   if (!row || row.removing || row.state !== "ok") return false;
   if (slot === currentSlot) return true;
   const previous = currentSlot;
-  clearDevMcpInstallOnSessionTransition();
+  forgetAttachValue();
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);
@@ -1884,7 +1884,7 @@ async function addIssuedAccount(
     throw new Error("account slot changed");
   }
   const previous = currentSlot;
-  clearDevMcpInstallOnSessionTransition();
+  forgetAttachValue();
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);
