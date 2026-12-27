@@ -14,6 +14,10 @@
 //! stored approval is the only thing granted, a second use before entry leaves no live credential,
 //! and entering or reusing writes the arrival line, the notice and the push beside the change.
 //!
+//! The approval is one of two closed sets (`AgentInviteGrant`, ADR-0162 증보 20 SY1): the five an invite
+//! grants when its maker says nothing, or everything a connection may hold, said by the maker for this
+//! invite. Everything the invite leaves behind says which of the two it was.
+//!
 //! ## Lock order
 //!
 //! workspace membership lock (shared) → the inviter's channel `membership` → the inviter's
@@ -44,9 +48,9 @@ use momo_auth::agent_invite::{
 };
 use momo_auth::{
     active_workspace_role, active_workspace_role_for_update, agent_invite_code_workspace_id,
-    AgentBearerIdentity, AgentInvite, AgentInviteClosedReason, AgentInviteEnd, AgentInviteParty,
-    AgentInviteStatus, HostedProof, Principal, AGENT_INVITE_DAILY_AGENT_LIMIT,
-    AGENT_INVITE_DIRECT_SCOPES, AGENT_INVITE_OPEN_LIMIT, HOSTED_AGENT_PORT_AUDIENCE,
+    AgentBearerIdentity, AgentInvite, AgentInviteClosedReason, AgentInviteEnd, AgentInviteGrant,
+    AgentInviteParty, AgentInviteStatus, HostedProof, Principal, AGENT_INVITE_DAILY_AGENT_LIMIT,
+    AGENT_INVITE_OPEN_LIMIT, HOSTED_AGENT_PORT_AUDIENCE,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
@@ -92,6 +96,9 @@ pub const CODE_BUSY: &str = "agent_invite_busy";
 /// `message.props.source` of the arrival line. REST strips every `server.` source, so neither a
 /// person nor an agent can write one.
 pub const ARRIVAL_SOURCE: &str = "server.agent_invite.v1";
+/// `message.props.invite_grant` of the arrival line of an agent that came in with everything a connection
+/// may hold. The five carry no such key.
+pub const ARRIVAL_GRANT_FULL: &str = "full";
 const AUDIT_SCHEMA: &str = "momo.hosted_agent.invite.v1";
 const AUDIT_TARGET: &str = "agent_invite";
 
@@ -469,6 +476,7 @@ fn dto(invite: AgentInvite) -> AgentInviteDto {
 struct CreateInput {
     display_name: String,
     handle: String,
+    grant: AgentInviteGrant,
 }
 
 /// The create body, a closed object. Read only after permission and switches.
@@ -489,29 +497,28 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
     let text = |key: &str| object.get(key).and_then(Value::as_str);
     let display_name = text("displayName").ok_or_else(|| invalid("displayName is required"))?;
     let handle = text("handle").ok_or_else(|| invalid("handle is required"))?;
-    if let Some(raw) = object.get("approvedScopes") {
-        let scopes: Vec<&str> = raw
-            .as_array()
-            .and_then(|items| items.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
-            .ok_or_else(|| invalid("approvedScopes must be a list of scope names"))?;
-        // Exactly the closed five: one more would skip number matching, one fewer is an agent that
-        // comes in and cannot answer.
-        let same = scopes.len() == AGENT_INVITE_DIRECT_SCOPES.len()
-            && AGENT_INVITE_DIRECT_SCOPES
-                .iter()
-                .all(|scope| scopes.contains(scope));
-        if !same {
-            return Err(ApiError::coded(
-                StatusCode::BAD_REQUEST,
-                CODE_SCOPE_NOT_OPEN,
-                "an invite cannot grant this set of permissions",
-            )
-            .into());
+    let grant = match object.get("approvedScopes") {
+        None => AgentInviteGrant::Basic,
+        Some(raw) => {
+            let scopes: Vec<&str> = raw
+                .as_array()
+                .and_then(|items| items.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+                .ok_or_else(|| invalid("approvedScopes must be a list of scope names"))?;
+            // One of the two sets exactly. One fewer than the five comes in and cannot answer; a set
+            // between the two would be a choice nobody was shown.
+            AgentInviteGrant::of(&scopes).ok_or_else(|| {
+                ApiError::coded(
+                    StatusCode::BAD_REQUEST,
+                    CODE_SCOPE_NOT_OPEN,
+                    "an invite cannot grant this set of permissions",
+                )
+            })?
         }
-    }
+    };
     Ok(CreateInput {
         display_name: requested_display_name(display_name)?,
         handle: requested_handle(handle)?,
+        grant,
     })
 }
 
@@ -643,6 +650,7 @@ pub async fn create(
                     agent.id,
                     channel_id,
                     member_id,
+                    input.grant,
                 )
                 .await?;
                 audit_created_in_tx(conn, &invite, via_token_id, None).await?;
@@ -981,6 +989,8 @@ pub async fn renew(
                 {
                     return Err(DbError::from(sqlx::Error::RowNotFound));
                 }
+                // The set its maker chose, never another one.
+                let grant = previous.grant().ok_or(sqlx::Error::RowNotFound)?;
                 let (invite, code) = insert_agent_invite_in_tx(
                     conn,
                     workspace_id,
@@ -988,6 +998,7 @@ pub async fn renew(
                     previous.agent_member_id,
                     previous.channel_id,
                     member_id,
+                    grant,
                 )
                 .await?;
                 audit_created_in_tx(conn, &invite, via_token_id, Some(previous.id)).await?;
@@ -1444,6 +1455,7 @@ async fn seat_and_tell_in_tx(
     token_id: Uuid,
 ) -> Result<(), DbError> {
     let (workspace_id, agent) = (invite.workspace_id, invite.agent_member_id);
+    let everything = invite.grant() == Some(AgentInviteGrant::Full);
     if momo_auth::grant_hosted_channels_in_tx(
         conn,
         workspace_id,
@@ -1456,14 +1468,19 @@ async fn seat_and_tell_in_tx(
     {
         return Err(DbError::from(sqlx::Error::RowNotFound));
     }
-    momo_agent::ensure_initial_mention_thread_read_grant_in_tx(
-        conn,
-        workspace_id,
-        invite.channel_id,
-        agent,
-        invite.invited_by_member_id,
-    )
-    .await?;
+    // The five read what calls the agent and nothing else, whatever is widened later: the stored tier ①
+    // says so. An invite of everything was made for the conversation of the channel it opens, so its first
+    // channel is read as any approved channel is (the read floor, ADR-0229 D3) and no tier is stored.
+    if !everything {
+        momo_agent::ensure_initial_mention_thread_read_grant_in_tx(
+            conn,
+            workspace_id,
+            invite.channel_id,
+            agent,
+            invite.invited_by_member_id,
+        )
+        .await?;
+    }
     mark_agent_invite_entered_in_tx(conn, invite).await?;
     write_audit(
         conn,
@@ -1494,16 +1511,29 @@ async fn seat_and_tell_in_tx(
             ),
     )
     .await?;
+    let mut detail = json!({
+        "channel_id": invite.channel_id,
+        "invited_by_member_id": invite.invited_by_member_id,
+    });
+    let mut props = json!({
+        "source": ARRIVAL_SOURCE,
+        "agent_invite_id": invite.id,
+        "agent_member_id": agent,
+        "invited_by_member_id": invite.invited_by_member_id,
+    });
+    let mut came_with = "초대를";
+    if everything {
+        detail["approved_scopes"] = json!(invite.approved_scopes);
+        props["invite_grant"] = json!(ARRIVAL_GRANT_FULL);
+        came_with = "전 권한 초대를";
+    }
     let entered = audit_invite_in_tx(
         conn,
         invite,
         "hosted_agent.invite.entered",
         Some(agent),
         Some(token_id),
-        json!({
-            "channel_id": invite.channel_id,
-            "invited_by_member_id": invite.invited_by_member_id,
-        }),
+        detail,
     )
     .await?;
     let name: String =
@@ -1520,15 +1550,10 @@ async fn seat_and_tell_in_tx(
             author_member_id: invite.invited_by_member_id,
             message_type: MessageType::System,
             body: Some(format!(
-                "「{}」 에이전트가 초대를 받고 들어왔어요.",
+                "「{}」 에이전트가 {came_with} 받고 들어왔어요.",
                 momo_agent::inert_display_name(&name)
             )),
-            props: json!({
-                "source": ARRIVAL_SOURCE,
-                "agent_invite_id": invite.id,
-                "agent_member_id": agent,
-                "invited_by_member_id": invite.invited_by_member_id,
-            }),
+            props,
             root_id: None,
             reply_to_id: None,
             client_msg_id: Some(invite.id),
@@ -1580,7 +1605,9 @@ mod tests {
             .iter()
             .find(|tool| tool.name == tools[0])
             .expect("a tool that is");
-        assert!(AGENT_INVITE_DIRECT_SCOPES.contains(&hello.required_scope));
+        for grant in AgentInviteGrant::ALL {
+            assert!(grant.scopes().contains(&hello.required_scope));
+        }
         let words_of_hello =
             json!({"channelId": Uuid::nil(), "clientMsgId": Uuid::nil(), "body": "hi"});
         assert!(momo_mcp::tools::validate_arguments(hello, &words_of_hello).is_ok());

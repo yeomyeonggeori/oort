@@ -344,38 +344,10 @@ pub(crate) async fn invite_channel_ineligibility_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
 ) -> Result<Option<Option<InviteChannelIneligible>>, DbError> {
-    let row = sqlx::query(
-        "SELECT c.kind::text AS kind, c.browse_listed, (c.archived_at IS NOT NULL) AS archived \
-           FROM channel c WHERE c.workspace_id = $1 AND c.id = $2 FOR SHARE OF c",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(row) = row else {
+    let Some(facts) = share_channel_facts_in_tx(conn, workspace_id, channel_id).await? else {
         return Ok(Some(None));
     };
-    // Read after the lock is granted, so a guest seated before it is seen.
-    let has_guests: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM membership gm \
-             LEFT JOIN workspace_membership gwm \
-               ON gwm.workspace_id = gm.workspace_id AND gwm.member_id = gm.member_id \
-            WHERE gm.workspace_id = $1 AND gm.channel_id = $2 AND gm.left_at IS NULL \
-              AND (gm.role = 'guest' OR gwm.role = 'guest'))",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    let kind: String = row.try_get("kind")?;
-    let facts = ChannelQuickAddFacts {
-        kind: &kind,
-        browse_listed: row.try_get("browse_listed")?,
-        archived: row.try_get("archived")?,
-        has_guests,
-        is_confidential: channel_is_confidential(conn, workspace_id, channel_id).await?,
-    };
+    let facts = facts.judged();
     use momo_auth::ChannelQuickAddIneligibleReason as Reason;
     let why = match evaluate_channel_quick_add_eligibility(&facts) {
         Err(Reason::Dm) => Some(InviteChannelIneligible::Dm),
@@ -390,6 +362,78 @@ pub(crate) async fn invite_channel_ineligibility_in_tx(
         Ok(()) => None,
     };
     Ok(why.map(Some))
+}
+
+/// Is this a channel no administrator widens a connection into with one act: a guest's or a confidential
+/// channel, an archived one, a direct message (증보 17's exclusions)? Asked of an agent about to be **seated**
+/// there (ADR-0162 증보 20 SY2), so whether the channel is listed does not come into it. The channel is locked
+/// `FOR SHARE`; one that is not there is excluded.
+pub(crate) async fn channel_is_excluded_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<bool, DbError> {
+    let facts = share_channel_facts_in_tx(conn, workspace_id, channel_id).await?;
+    Ok(facts.is_none_or(|facts| evaluate_channel_quick_add_eligibility(&facts.judged()).is_err()))
+}
+
+struct SharedChannelFacts {
+    kind: String,
+    browse_listed: bool,
+    archived: bool,
+    has_guests: bool,
+    is_confidential: bool,
+}
+
+impl SharedChannelFacts {
+    fn judged(&self) -> ChannelQuickAddFacts<'_> {
+        ChannelQuickAddFacts {
+            kind: &self.kind,
+            browse_listed: self.browse_listed,
+            archived: self.archived,
+            has_guests: self.has_guests,
+            is_confidential: self.is_confidential,
+        }
+    }
+}
+
+/// The channel's facts, with the channel locked `FOR SHARE` first.
+async fn share_channel_facts_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<Option<SharedChannelFacts>, DbError> {
+    let row = sqlx::query(
+        "SELECT c.kind::text AS kind, c.browse_listed, (c.archived_at IS NOT NULL) AS archived \
+           FROM channel c WHERE c.workspace_id = $1 AND c.id = $2 FOR SHARE OF c",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    // Read after the lock is granted, so a guest seated before it is seen.
+    let has_guests: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM membership gm \
+             LEFT JOIN workspace_membership gwm \
+               ON gwm.workspace_id = gm.workspace_id AND gwm.member_id = gm.member_id \
+            WHERE gm.workspace_id = $1 AND gm.channel_id = $2 AND gm.left_at IS NULL \
+              AND (gm.role = 'guest' OR gwm.role = 'guest'))",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(Some(SharedChannelFacts {
+        kind: row.try_get("kind")?,
+        browse_listed: row.try_get("browse_listed")?,
+        archived: row.try_get("archived")?,
+        has_guests,
+        is_confidential: channel_is_confidential(conn, workspace_id, channel_id).await?,
+    }))
 }
 
 /// Classification & personal-connection visibility verdict for quick-add `approve`.
@@ -438,6 +482,94 @@ pub fn evaluate_target_classification_for_quick_add(
     }
 
     TargetClassificationVerdict::ConfirmedTeam
+}
+
+/// What decides whether an administrator may widen a hosted agent's connection by one channel with one act.
+pub(crate) struct WideningTarget {
+    is_active_agent: bool,
+    in_workspace: bool,
+    classification: Option<String>,
+    classification_status: Option<String>,
+    personal_external_owner_id: Option<Uuid>,
+    owner_human_id: Option<Uuid>,
+    invocation_scope: Option<String>,
+    connector_owner_human_id: Option<Uuid>,
+    paused: bool,
+}
+
+impl WideningTarget {
+    pub(crate) fn verdict_for(&self, actor_member_id: Uuid) -> TargetClassificationVerdict {
+        evaluate_target_classification_for_quick_add(
+            self.classification.as_deref(),
+            self.classification_status.as_deref(),
+            self.personal_external_owner_id,
+            self.owner_human_id,
+            actor_member_id,
+        )
+    }
+
+    /// The agent's half of 「활성·증명된 확정 팀 연결」 (증보 17 QA1): an active team agent of this workspace that is
+    /// not paused and belongs to nobody in particular. The connection's half is the caller's.
+    pub(crate) fn is_ready(&self) -> bool {
+        self.is_active_agent
+            && self.in_workspace
+            && self.classification.as_deref() == Some("team")
+            && !self.paused
+            && self.invocation_scope.as_deref() != Some("owner_only")
+            && self.connector_owner_human_id.is_none()
+    }
+}
+
+/// The facts of [`WideningTarget`], with the agent's `member` row locked `FOR SHARE` — after its connection,
+/// the hosted canon's order. `None` = no such member, or one that was removed.
+pub(crate) async fn share_widening_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<WideningTarget>, DbError> {
+    let row = sqlx::query(
+        "SELECT (m.kind = 'agent' AND m.status = 'active') AS is_active_agent, \
+                (wm.member_id IS NOT NULL) AS in_workspace, \
+                a.classification, \
+                a.classification_status, \
+                a.personal_external_owner_id, \
+                a.owner_human_id, \
+                a.invocation_scope::text AS invocation_scope, \
+                a.connector_owner_human_id, \
+                COALESCE(ap.paused, true) AS paused \
+           FROM member m \
+           LEFT JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id \
+            AND wm.member_id = m.id \
+           LEFT JOIN agent a \
+             ON a.workspace_id = m.workspace_id \
+            AND a.member_id = m.id \
+           LEFT JOIN agent_profile ap \
+             ON ap.workspace_id = m.workspace_id \
+            AND ap.agent_member_id = m.id \
+          WHERE m.workspace_id = $1 \
+            AND m.id = $2 \
+            AND m.deleted_at IS NULL \
+          FOR SHARE OF m",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(WideningTarget {
+        is_active_agent: row.try_get("is_active_agent")?,
+        in_workspace: row.try_get("in_workspace")?,
+        classification: row.try_get("classification")?,
+        classification_status: row.try_get("classification_status")?,
+        personal_external_owner_id: row.try_get("personal_external_owner_id")?,
+        owner_human_id: row.try_get("owner_human_id")?,
+        invocation_scope: row.try_get("invocation_scope")?,
+        connector_owner_human_id: row.try_get("connector_owner_human_id")?,
+        paused: row.try_get("paused")?,
+    }))
 }
 
 pub(crate) fn map_raw_read_grant(state: RawChannelReadGrantState) -> QuickAddRawReadGrantState {
@@ -1259,81 +1391,23 @@ pub async fn approve(
                         };
 
                     // Lock ④b: target member / agent FOR SHARE OF m (matches channels.rs:1595).
-                    let target_row = sqlx::query(
-                        "SELECT m.kind::text AS kind, \
-                                m.status::text AS member_status, \
-                                m.deleted_at, \
-                                (wm.member_id IS NOT NULL) AS has_ws_membership, \
-                                a.classification, \
-                                a.classification_status, \
-                                a.personal_external_owner_id, \
-                                a.owner_human_id, \
-                                a.invocation_scope::text AS invocation_scope, \
-                                a.connector_owner_human_id, \
-                                COALESCE(ap.paused, true) AS agent_paused \
-                           FROM member m \
-                           LEFT JOIN workspace_membership wm \
-                             ON wm.workspace_id = m.workspace_id \
-                            AND wm.member_id = m.id \
-                           LEFT JOIN agent a \
-                             ON a.workspace_id = m.workspace_id \
-                            AND a.member_id = m.id \
-                           LEFT JOIN agent_profile ap \
-                             ON ap.workspace_id = m.workspace_id \
-                            AND ap.agent_member_id = m.id \
-                          WHERE m.workspace_id = $1 \
-                            AND m.id = $2 \
-                          FOR SHARE OF m",
-                    )
-                    .bind(workspace_id)
-                    .bind(agent_member_id)
-                    .fetch_optional(&mut *conn)
-                    .await?;
-
-                    let Some(target_row) = target_row else {
+                    let Some(target) =
+                        share_widening_target_in_tx(conn, workspace_id, agent_member_id).await?
+                    else {
                         return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
                             StatusCode::NOT_FOUND,
                             CODE_NOT_FOUND,
                             "hosted connection not found",
                         )));
                     };
-                    let deleted_at: Option<chrono::DateTime<Utc>> =
-                        target_row.try_get("deleted_at")?;
-                    if deleted_at.is_some() {
-                        return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
-                            StatusCode::NOT_FOUND,
-                            CODE_NOT_FOUND,
-                            "hosted connection not found",
-                        )));
-                    }
-
-                    let target_kind: String = target_row.try_get("kind")?;
-                    let member_status: String = target_row.try_get("member_status")?;
-                    let has_ws_membership: bool = target_row.try_get("has_ws_membership")?;
-                    let classification: Option<String> = target_row.try_get("classification")?;
-                    let classification_status: Option<String> =
-                        target_row.try_get("classification_status")?;
-                    let personal_external_owner_id: Option<Uuid> =
-                        target_row.try_get("personal_external_owner_id")?;
-                    let owner_human_id: Option<Uuid> = target_row.try_get("owner_human_id")?;
-                    let invocation_scope: Option<String> =
-                        target_row.try_get("invocation_scope")?;
-                    let connector_owner_human_id: Option<Uuid> =
-                        target_row.try_get("connector_owner_human_id")?;
-                    let agent_paused: bool = target_row.try_get("agent_paused")?;
+                    let agent_paused = target.paused;
 
                     // Personal connection separation (QA4 §1 · QA-P3 · QA-T8) &
                     // pending classification check (QA4 §3 · planner decision):
                     // - Confirmed personal: owner -> 409 personal (+ refusal audit), non-owner -> 404.
                     // - Unclassified/pending with owner: owner -> 409 classification_pending, non-owner -> 404.
                     // - Unclassified/pending without owner: 409 classification_pending.
-                    match evaluate_target_classification_for_quick_add(
-                        classification.as_deref(),
-                        classification_status.as_deref(),
-                        personal_external_owner_id,
-                        owner_human_id,
-                        actor_member_id,
-                    ) {
+                    match target.verdict_for(actor_member_id) {
                         TargetClassificationVerdict::ConfirmedTeam => {}
                         TargetClassificationVerdict::OwnPersonal => {
                             return Err(QuickAddTxError::Refusal(QuickAddRefusal::audited(
@@ -1369,16 +1443,7 @@ pub async fn approve(
                             "hosted connection is not active and ready for quick-add",
                         )));
                     };
-                    if connection_status != "active"
-                        || proved_at.is_none()
-                        || target_kind != "agent"
-                        || member_status != "active"
-                        || !has_ws_membership
-                        || classification.as_deref() != Some("team")
-                        || agent_paused
-                        || invocation_scope.as_deref() == Some("owner_only")
-                        || connector_owner_human_id.is_some()
-                    {
+                    if connection_status != "active" || proved_at.is_none() || !target.is_ready() {
                         return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
                             StatusCode::CONFLICT,
                             CODE_CONNECTION_NOT_READY,
