@@ -74,7 +74,7 @@ jobs:
 
       # 죽은 WebKit 프로세스(약 700MB)를 덤프로 떠내는 20초 동안 그 쪽은 막힌 것처럼 보이고, 같은 기계의 다른 시험은 프레임을 굶는다(#8126).
       - name: 죽은 프로세스의 메모리를 떠내지 않는다
-        run: sudo sysctl -w kernel.core_pattern=core && ulimit -c
+        run: sudo sysctl -w kernel.core_pattern='|/bin/false'
 
       - name: 웹 실제 엔진 게이트 · 브라우저 시험 일괄 실행
         env:

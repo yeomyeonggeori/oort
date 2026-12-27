@@ -94,6 +94,11 @@ async function openChannel(browser, origin, { scene: { rows, look }, width, redu
   });
   const page = await context.newPage();
   await watchStall(page, `fold ${width}${reduced ? " 줄임" : ""}`);
+  if (process.env.N3_CSS) await page.addInitScript((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, process.env.N3_CSS);
   await page.goto(origin, { waitUntil: "networkidle" });
   await advanceToAccount(page);
   await page.getByTestId("login-email").fill("haneul@example.test");
