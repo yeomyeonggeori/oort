@@ -33,6 +33,9 @@ pub enum Error {
     /// The day's limit on reports (ADR-0241 D10).
     #[error("too many reports today")]
     TooManyReports,
+    /// ADR-0241 D6 (#8175): the card the picture is for stands in a DM that takes nothing new.
+    #[error("nothing new can be said in this conversation right now")]
+    DmUnavailable,
     #[error(transparent)]
     Db(#[from] momo_db::DbError),
 }

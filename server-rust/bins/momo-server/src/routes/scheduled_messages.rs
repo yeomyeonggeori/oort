@@ -530,6 +530,7 @@ pub async fn create(
                     crate::routes::messages::channel_archived_refusal(),
                 ));
             }
+            refuse_unavailable_dm(conn, workspace_id, channel_id).await?;
             if let Some(root_id) = request.root_id {
                 if let Err(invalid) = validate_thread_root_in_tx(conn, channel_id, root_id).await? {
                     return Err(Refuse::Api(thread_root_rejection(invalid)));
@@ -582,6 +583,18 @@ pub async fn create(
             scheduled_message: schedule_dto(&row, attachments),
         }),
     ))
+}
+
+/// ADR-0241 D6 (#8175): nothing is put aside for a DM that takes nothing new. When its time comes it is asked again, by the
+/// send itself.
+async fn refuse_unavailable_dm(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<(), Refuse> {
+    crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, channel_id)
+        .await?
+        .map_err(Refuse::Api)
 }
 
 // ---------------------------------------------------------------------------
@@ -765,6 +778,7 @@ pub async fn update(
                                 crate::routes::messages::channel_archived_refusal(),
                             ));
                         }
+                        refuse_unavailable_dm(conn, workspace_id, row.channel_id).await?;
                         // Re-arming gives the row a slot again.
                         lock_member_schedules_in_tx(conn, workspace_id, member_id).await?;
                         if count_pending_in_tx(conn, workspace_id, member_id).await?

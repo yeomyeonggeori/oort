@@ -20,8 +20,9 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::cent_channel;
+use crate::dm_door::{dm_unavailable_in_tx, DmWriter};
 use crate::interaction::{emit_message_edited_in_tx, EditedFrameRefs};
-use crate::message::{send_message_in_tx, MessageType, NewMessage};
+use crate::message::{send_line_or_skip_in_tx, MessageType, NewMessage};
 use crate::read_state::read_state_channel;
 
 /// `props.kind` of a huddle's record message (ADR-0122 증보 D-H5).
@@ -185,6 +186,10 @@ pub enum HuddleError {
     /// Nothing was read or written; the change may be retried.
     #[error("a membership change is in progress — retry")]
     MembershipBusy,
+    /// ADR-0241 D6 (#8175): the conversation takes nothing new, a call no more than a line. Whoever is in a running huddle
+    /// stays in it and may come back into it.
+    #[error("nothing new can be said in this conversation right now")]
+    DmUnavailable,
 }
 
 impl From<sqlx::Error> for HuddleError {
@@ -346,6 +351,25 @@ where
             if scope.ended {
                 return Err(HuddleError::HuddleEnded);
             }
+            // D-H14 (#6235 ③): counted under the `FOR UPDATE OF h` lock
+            // `lock_huddle_for_member` took, so concurrent joins of one huddle
+            // are judged one after another. A member who already holds an
+            // open row is being re-issued a grant, not taking a seat.
+            let (open_rows, already_present): (i64, bool) = sqlx::query_as(
+                "SELECT count(*), COALESCE(bool_or(member_id = $2), false) \
+                   FROM huddle_participant WHERE huddle_id = $1 AND left_at IS NULL",
+            )
+            .bind(huddle_id)
+            .bind(actor.member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            // ADR-0241 D6 (#8175): before the question of the recording, which only somebody who may come in is asked.
+            if !already_present
+                && dm_unavailable_in_tx(conn, workspace_id, scope.channel_id, DmWriter::Person)
+                    .await?
+            {
+                return Err(HuddleError::DmUnavailable);
+            }
             let recording_active: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM huddle_recording \
                   WHERE huddle_id = $1 AND status IN ('requested','recording'))",
@@ -366,18 +390,6 @@ where
                     return Err(HuddleError::RecordingConsentRequired);
                 }
             }
-            // D-H14 (#6235 ③): counted under the `FOR UPDATE OF h` lock
-            // `lock_huddle_for_member` took, so concurrent joins of one huddle
-            // are judged one after another. A member who already holds an
-            // open row is being re-issued a grant, not taking a seat.
-            let (open_rows, already_present): (i64, bool) = sqlx::query_as(
-                "SELECT count(*), COALESCE(bool_or(member_id = $2), false) \
-                   FROM huddle_participant WHERE huddle_id = $1 AND left_at IS NULL",
-            )
-            .bind(huddle_id)
-            .bind(actor.member_id)
-            .fetch_one(&mut *conn)
-            .await?;
             if !already_present && open_rows >= HUDDLE_PARTICIPANT_LIMIT {
                 return Err(HuddleError::HuddleFull);
             }
@@ -719,7 +731,9 @@ async fn open_record_message_in_tx(
         "participant_count": 1,
         "participant_ids": [started_by],
     });
-    let sent = send_message_in_tx(
+    // ADR-0241 D6 (#8175): a person starts it, and where nothing new is taken the huddle is not made either: the error undoes
+    // the row written above.
+    let sent = send_line_or_skip_in_tx(
         &mut *conn,
         workspace_id,
         NewMessage {
@@ -735,8 +749,10 @@ async fn open_record_message_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::Person,
     )
-    .await?;
+    .await?
+    .ok_or(HuddleError::DmUnavailable)?;
     sqlx::query("UPDATE huddle SET record_message_id = $2 WHERE id = $1")
         .bind(huddle_id)
         .bind(sent.message.id)

@@ -214,11 +214,9 @@ pub async fn run_partial_pump(
                 None => break,
             },
             _ = ticker.tick() => {
-                if grow(&mut stream, &mut pending, &mut report).await {
-                    hint.clear();
+                if publish(&pool, address, &mut stream, &mut pending, &mut hint, &mut report).await {
                     return report;
                 }
-                flush(&pool, address, &mut hint, &mut report.frames).await;
             }
         }
     }
@@ -228,26 +226,63 @@ pub async fn run_partial_pump(
     // reach a commit (a tool call, a provider death, a cancel) it would never
     // reach the channel at all: those paths freeze whatever the message already
     // holds.
-    if grow(&mut stream, &mut pending, &mut report).await {
-        hint.clear();
-        return report;
-    }
-    flush(&pool, address, &mut hint, &mut report.frames).await;
+    publish(
+        &pool,
+        address,
+        &mut stream,
+        &mut pending,
+        &mut hint,
+        &mut report,
+    )
+    .await;
     report
 }
 
+/// One window: the answer grows, and the rail hears of it. Returns `true` when nothing more may be published.
+///
+/// ADR-0241 D6 (#8175): in a conversation that takes nothing new the run is over at once. The answer stops being written
+/// there, however long the model goes on.
+async fn publish(
+    pool: &PgPool,
+    address: AgentRunAddress,
+    stream: &mut MessageStream,
+    pending: &mut String,
+    hint: &mut String,
+    report: &mut PumpReport,
+) -> bool {
+    let shut = match grow(stream, pending, report).await {
+        Grown::On => !flush(pool, address, hint, &mut report.frames).await,
+        Grown::Withheld => return true,
+        Grown::Shut => true,
+    };
+    if shut {
+        tracing::info!(run_id = %address.run_id, "streamed answer stopped: nothing new can be said there");
+        crate::close_run_if_dm_is_shut(pool, address).await;
+    }
+    shut
+}
+
+/// What became of a window's text.
+enum Grown {
+    /// It is in the message, or it is restated with the next window.
+    On,
+    /// The read floor narrowed mid-turn, the run ended (#8175), the job is another worker's by now, or the answer has ended
+    /// (ADR-0245 CQ-A 23): nothing more may be published, neither durable slices nor ephemeral hints.
+    Withheld,
+    /// Nothing new can be said in the conversation.
+    Shut,
+}
+
 /// One durable slice: hand the window's text to the accumulator and publish the
-/// answer so far. Returns `true` when the read floor narrowed mid-turn, or the run
-/// ended (#8175), or the job is another worker's by now (ADR-0245 CQ-A 23), so the pump
-/// must stop publishing both durable slices and ephemeral hints.
+/// answer so far.
 ///
 /// A failure keeps the text — [`MessageStream::push`] appends before it writes,
 /// and `body` is absolute — so the next window re-states it. That is why this
 /// logs at `warn` and returns nothing to decide on: there is no lost byte to
 /// recover, only a frame a reader did not see.
-async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut PumpReport) -> bool {
+async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut PumpReport) -> Grown {
     if pending.is_empty() {
-        return false;
+        return Grown::On;
     }
     let delta = std::mem::take(pending);
     match stream.push(&delta, false).await {
@@ -256,30 +291,31 @@ async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut Pum
         // is not a slice either.
         Ok(()) => {
             report.slices += u32::from(stream.message_id().is_some());
-            false
+            Grown::On
         }
         Err(StreamError::ReadFloorNarrowed) => {
             tracing::info!("streamed slice withheld: channel read tier narrowed or revoked");
-            true
+            Grown::Withheld
         }
         Err(StreamError::RunOver) => {
             tracing::info!("streamed slice withheld: the run ended meanwhile");
-            true
+            Grown::Withheld
         }
         Err(StreamError::JobLost) => {
             tracing::info!("streamed slice withheld: another worker has the job by now");
-            true
+            Grown::Withheld
         }
         Err(StreamError::Refused(InteractionRefused::StreamClosed)) => {
             tracing::info!("streamed slice withheld: the answer has ended meanwhile");
-            true
+            Grown::Withheld
         }
+        Err(StreamError::DmUnavailable) => Grown::Shut,
         Err(error) => {
             tracing::warn!(
                 error = %error,
                 "streamed slice did not land; the next window re-states it"
             );
-            false
+            Grown::On
         }
     }
 }
@@ -304,13 +340,20 @@ fn append(buffer: &mut String, delta: &str) {
     buffer.push_str(&delta[..cut]);
 }
 
-async fn flush(pool: &PgPool, address: AgentRunAddress, buffer: &mut String, published: &mut u32) {
+/// The rail's frame for a window. Returns `false` when nothing new can be said in the conversation: the words are not
+/// published, and nothing more may be. (A window may have words for the rail and none for the message, so this asks too.)
+async fn flush(
+    pool: &PgPool,
+    address: AgentRunAddress,
+    buffer: &mut String,
+    published: &mut u32,
+) -> bool {
     if buffer.is_empty() {
-        return;
+        return true;
     }
     if *published >= MAX_PARTIAL_FRAMES {
         buffer.clear();
-        return;
+        return true;
     }
     let text = std::mem::take(buffer);
     let sequence = *published;
@@ -333,6 +376,10 @@ async fn flush(pool: &PgPool, address: AgentRunAddress, buffer: &mut String, pub
     let channel_id = address.channel_id;
     let outcome = with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
+            let by = momo_messaging::DmWriter::AgentOrServer;
+            if momo_messaging::dm_unavailable_in_tx(conn, workspace_id, channel_id, by).await? {
+                return Ok(false);
+            }
             if let Some(opening) = opening {
                 momo_outbox::emit_outbox(
                     &mut *conn,
@@ -353,12 +400,13 @@ async fn flush(pool: &PgPool, address: AgentRunAddress, buffer: &mut String, pub
                 Some(channel_id),
             )
             .await?;
-            Ok(())
+            Ok(true)
         })
     })
     .await;
     match outcome {
-        Ok(()) => *published += 1,
+        Ok(true) => *published += 1,
+        Ok(false) => return false,
         // Logged and dropped — see the module header. The turn's durable record
         // does not come from here.
         Err(error) => tracing::debug!(
@@ -367,6 +415,7 @@ async fn flush(pool: &PgPool, address: AgentRunAddress, buffer: &mut String, pub
             "agent.partial flush failed; dropping the slice"
         ),
     }
+    true
 }
 
 #[cfg(test)]

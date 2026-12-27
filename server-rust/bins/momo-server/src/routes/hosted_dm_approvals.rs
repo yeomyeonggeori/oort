@@ -15,6 +15,10 @@
 //!   the mention selector decides on, so it cannot promise a reply the selector
 //!   would refuse. A caller who is not a human member of a 1:1 DM with one
 //!   agent gets `state: null` — the same answer as a DM with no agent.
+//! * The same answer says whether the caller can say something new in this DM,
+//!   whoever sits in it (`canSend`, ADR-0241 D6, #8175) — the judgment a send
+//!   makes, asked before anybody writes. It never says why not. Only somebody
+//!   who sits there, in the app, is told; for everybody else the key is absent.
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -28,9 +32,11 @@ use momo_agent::{
 };
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_messaging::DmWriter;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::auth::FullPersonSession;
 use crate::error::ApiError;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
@@ -78,6 +84,9 @@ pub struct AgentDmDeliveryResponse {
     pub owner_member_id: Option<String>,
     /// `null` when this is not a 1:1 DM between the caller and one agent.
     pub state: Option<&'static str>,
+    /// Can the caller say something new in this DM now? Absent for anybody who does not sit in it, and outside the app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_send: Option<bool>,
 }
 
 fn row_dto(row: &HostedDmRow) -> HostedDmApprovalRowDto {
@@ -299,6 +308,7 @@ pub async fn revoke(
 pub async fn dm_delivery(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path((workspace, channel)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     require_human(&principal, "human workspace member required")?;
@@ -313,13 +323,28 @@ pub async fn dm_delivery(
     let outcome: DbRejectable<AgentDmDeliveryResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                let audience = load_dm_audience_in_tx(conn, channel_id).await?;
+                // Before anything below is decided: a DM between two people has no agent to ask about.
+                let seated = audience
+                    .participants
+                    .iter()
+                    .any(|seat| seat.member_id == caller);
+                let can_send = if seated && full.is_some() {
+                    let by = DmWriter::Person;
+                    Some(
+                        !momo_messaging::dm_unavailable_in_tx(conn, workspace_id, channel_id, by)
+                            .await?,
+                    )
+                } else {
+                    None
+                };
                 let none = AgentDmDeliveryResponse {
                     channel_id: channel_id.to_string(),
                     agent_member_id: None,
                     owner_member_id: None,
                     state: None,
+                    can_send,
                 };
-                let audience = load_dm_audience_in_tx(conn, channel_id).await?;
                 // The DM rule's own verdict, with the caller as author: a caller
                 // who is not a human member of this DM learns nothing about it.
                 let DmAddressing::Addressed(agent_member_id) =
@@ -363,6 +388,7 @@ pub async fn dm_delivery(
                     agent_member_id: Some(agent_member_id.to_string()),
                     owner_member_id: agent.owner_member_id.map(|id| id.to_string()),
                     state: Some(delivery.as_str()),
+                    can_send,
                 }))
             })
         })

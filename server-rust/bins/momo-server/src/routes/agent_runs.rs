@@ -92,7 +92,7 @@ use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_db::PgConnection;
-use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{send_line_or_skip_in_tx, DmWriter, MessageType, NewMessage};
 use momo_outbox::{emit_outbox, retire_pending_agent_jobs_for_run_in_tx, OutboxKind};
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
@@ -504,6 +504,16 @@ pub async fn create(
                 }
 
                 // Eligibility conflicts apply to a genuinely NEW run only.
+                // ADR-0241 D6 (#8175): the title and the text of a request are read by whoever else sits in the room.
+                if let Err(refusal) =
+                    crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, channel_id)
+                        .await?
+                {
+                    sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                        .execute(&mut *conn)
+                        .await?;
+                    return Ok(Err(refusal));
+                }
                 if agent.paused {
                     sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
                         .execute(&mut *conn)
@@ -1833,21 +1843,21 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // below commit as usual. Read under `KEY SHARE` (archive holds `FOR UPDATE`): a channel
     // read as live stays live until this transaction ends, so the spine below cannot refuse
     // for the archive and any refusal it returns is still an error that rolls back.
+    //
+    // ADR-0241 D6 (#8175): a conversation that takes nothing new gets no line either.
     let archived = momo_messaging::channel_archived_key_share_in_tx(conn, run.channel_id).await?;
     let system_message_id = if archived {
         None
     } else {
-        Some(
-            send_cancel_line_in_tx(
-                conn,
-                workspace_id,
-                run_id,
-                member_id,
-                (run.channel_id, run.agent_member_id),
-                &linked_json,
-            )
-            .await?,
+        send_cancel_line_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            member_id,
+            (run.channel_id, run.agent_member_id),
+            &linked_json,
         )
+        .await?
     };
 
     write_audit(
@@ -1873,7 +1883,8 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     Ok(Ok(linked))
 }
 
-/// The stop's system line (see [`cancel_in_tx`]); returns the new message id.
+/// The stop's system line (see [`cancel_in_tx`]); returns the new message id, or `None` where the conversation takes
+/// nothing new.
 async fn send_cancel_line_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1881,7 +1892,7 @@ async fn send_cancel_line_in_tx(
     member_id: Uuid,
     (channel_id, agent_member_id): (Uuid, Uuid),
     linked_json: &[String],
-) -> Result<Uuid, momo_db::DbError> {
+) -> Result<Option<Uuid>, momo_db::DbError> {
     let props = json!({
         "kind": CANCEL_PROPS_KIND,
         "run_id": run_id.to_string(),
@@ -1890,7 +1901,7 @@ async fn send_cancel_line_in_tx(
         "linked_work_session_ids": linked_json,
         "work_sessions_terminated": false,
     });
-    let sent = send_message_in_tx(
+    let sent = send_line_or_skip_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -1913,9 +1924,10 @@ async fn send_cancel_line_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await?;
-    Ok(sent.message.id)
+    Ok(sent.map(|sent| sent.message.id))
 }
 
 /// The standard stop, shared by human cancellation and agent departure. The
@@ -2038,6 +2050,39 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
     )
     .await?;
     Ok(true)
+}
+
+/// [`cancel_run_and_cleanup_in_tx`] for a run whose conversation takes nothing new any more (ADR-0241 D6, #8175):
+/// `cancelled` with that one word, whatever the cause is. What it was writing stops with the words it has, a card it was
+/// waiting on is settled, and no line is written. The caller has locked the run and found that it is not over.
+pub(super) async fn cancel_run_for_shut_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+    message_refs_enabled: bool,
+) -> Result<(), momo_db::DbError> {
+    // The run, the channel's counter, messages, jobs (ADR-0245 CQ2-7), as a stop takes them.
+    momo_messaging::lock_channel_counter_in_tx(conn, channel_id).await?;
+    momo_messaging::stop_stream_of_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+    )
+    .await?;
+    cancel_run_and_cleanup_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        &momo_messaging::dm_unavailable_run_error(),
+        message_refs_enabled,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Stop one agent's runs, optionally limited to the seat it is leaving. Member
