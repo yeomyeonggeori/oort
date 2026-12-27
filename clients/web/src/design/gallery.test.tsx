@@ -516,11 +516,11 @@ describe("단추 종류 × 상태 (DS-05 #6074)", () => {
 });
 
 describe("아이콘 단추 크기 × 상태 (DS-12 #6080)", () => {
-  it("크기 3 × 상태 6 = 18칸과 종류 4가 서고, 모든 단추에 aria-label이 있고 title은 0개다", () => {
+  it("크기 4 × 상태 6 = 24칸과 종류 4가 서고, 모든 단추에 aria-label이 있고 title은 0개다", () => {
     const host = renderGallery();
     const grid = host.querySelector('[data-testid="icon-button-size-state-grid"]');
     const cells = [...(grid?.querySelectorAll("[data-icon-button-cell]") ?? [])];
-    const sizes = ["sm", "md", "default"];
+    const sizes = ["xs", "sm", "md", "default"];
     const states = ["rest", "hover", "active", "focus", "disabled", "busy"];
     const expected = sizes.flatMap((size) => states.map((state) => `${size}|${state}`));
     expect(cells.map((cell) => cell.getAttribute("data-icon-button-cell")).sort()).toEqual(

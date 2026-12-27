@@ -33,7 +33,7 @@
   "memoryGrants.place.outsideServer": "oort 서버 밖",
   "memoryGrants.place.sameServer": "같은 서버",
   "memoryGrants.place.sharedRunner": "공용 서버",
-  "memoryGrants.screen.empty": "허용할 에이전트가 아직 없어요.",
+  "memoryGrants.screen.empty": "허용할 에이전트가 아직 없어요",
   "memoryGrants.screen.emptyDetail": "워크스페이스에 에이전트가 생기면 여기서 팀 기억을 허용할 수 있어요.",
   "memoryGrants.screen.lead": "팀 기억을 읽을 에이전트를 골라요. 처음에는 모두 꺼져 있어요.",
   "memoryGrants.screen.loadError": "허용 목록을 불러오지 못했어요.",

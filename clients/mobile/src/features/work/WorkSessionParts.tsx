@@ -4,6 +4,7 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {font, line, radius, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 const LOCATION_MARK: Readonly<Record<WorkExecutionLocation['key'], string>> = {
   t1: '▣',
@@ -20,11 +21,12 @@ export function WorkLocationBadge({
   location: WorkExecutionLocation;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const spokenLocation =
     location.key === 'unknown'
-      ? '실행 위치를 확인해야 해요'
-      : `실행 위치 ${location.label}`;
+      ? formatMessage('work.badge.locationUnknown')
+      : formatMessage('work.badge.location', {place: location.label});
   const tone =
     location.key === 't1'
       ? styles.locationT1
@@ -85,6 +87,7 @@ export function WorkStatusBadge({
   status: WorkSessionStatus;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   // 「응답 필요」(주인에게 열린 권한 요청, #5593 수리 M2)는 실행 중(경고 톤)과 갈리게 주목 톤이다.
   const attention = status.key === 'orphaned' || status.key === 'waiting';
@@ -104,7 +107,7 @@ export function WorkStatusBadge({
     <View
       accessible
       accessibilityRole="text"
-      accessibilityLabel={`상태 ${status.label}`}
+      accessibilityLabel={formatMessage('work.badge.status', {status: status.label})}
       style={[styles.status, tone]}
       testID={testID}>
       <Text style={[styles.statusText, textTone]}>{status.label}</Text>

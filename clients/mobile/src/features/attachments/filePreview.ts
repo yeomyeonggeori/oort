@@ -4,6 +4,7 @@ import {Directory, File, Paths} from 'expo-file-system';
 import {presentShareSheet} from '../../lib/shareSheet';
 import {safeFileName} from './content';
 import {extensionOf} from './photoLibrary';
+import {PREVIEW_DIRECTORY} from './tempNames';
 
 // =============================================================================
 // 받은 파일의 앱 안 미리보기(QuickLook) · 다른 앱으로 열기 · 공유 사전 확인 (#6675).
@@ -55,8 +56,6 @@ export interface FilePreviewPorts {
   shareFile(file: FilePreviewFile): Promise<void>;
   preparePreviewFile(file: FilePreviewFile): Promise<{uri: string; cleanup?: () => void}>;
 }
-
-const PREVIEW_TEMP_DIR = 'oort-file-preview';
 
 /**
  * 확장자가 없는 파일이 QuickLook 에서 제 형식으로 읽히도록 MIME → 확장자 표를 둔다.
@@ -146,7 +145,7 @@ export const nativeFilePreviewPorts: FilePreviewPorts = {
   async preparePreviewFile(file) {
     const ext = previewExtension(file.mime, file.name);
     if (ext === null) return {uri: file.uri};
-    const dir = new Directory(Paths.cache, PREVIEW_TEMP_DIR);
+    const dir = new Directory(Paths.cache, PREVIEW_DIRECTORY);
     if (!dir.exists) {
       dir.create({intermediates: true, idempotent: true});
     }

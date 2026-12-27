@@ -2,7 +2,7 @@ import koExpressions from "../../../../../packages/momo-core/src/i18n/catalogs/k
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { decideExpression, ExpressionDecisionError } from "./approvalDecision";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { expressionApprovalSummary, expressionDecider } from "@momo/core/features/expressions/cards";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { expressionResultMessage } from "@momo/core/features/expressions/message";
@@ -16,7 +16,9 @@ import { Button } from "@/design/ui/button";
 import { ExpressionDraftCard, type ExpressionDecisionNote } from "./ExpressionDraftCard";
 import { ExpressionSourceRow } from "./ExpressionSourceRow";
 import { useExpressions } from "./context";
-import { ExpressionRemake } from "./ExpressionRemake";
+
+/** 「다시 만들기」는 카드가 설 때 받는다: 대화를 여는 첫 묶음에 들 까닭이 없다. 받는 동안과 못 받았을 때는 부탁을 되찾기 전처럼 자리가 없다. */
+const ExpressionRemake = lazy(() => import("./ExpressionRemake").then(({ ExpressionRemake }) => ({ default: ExpressionRemake }), () => ({ default: () => null })));
 
 export function ExpressionResultSend({ result, channelId }: { result: ExpressionResult; channelId?: string }) {
   const { store, offline } = useExpressions();
@@ -105,7 +107,7 @@ export function ExpressionApprovalCard({ card, payload, result, run = null, dire
   const drawn = (draft: ExpressionDraft) => draft.origin.kind === "generated" && draft.state === "ready";
   const sole = pending && validScope && drafts.length === 1 && drawn(drafts[0]);
   const remake = run && card.channelId && !asked && (pending ? decider.canDecide : run.failed || lapsed)
-    ? <ExpressionRemake workspaceId={store.workspaceId} channelId={card.channelId} runId={run.runId} memberId={store.memberId} offline={offline} onSent={remade} />
+    ? <Suspense fallback={null}><ExpressionRemake workspaceId={store.workspaceId} channelId={card.channelId} runId={run.runId} memberId={store.memberId} offline={offline} onSent={remade} /></Suspense>
     : null;
   const decline = <Button type="button" size="sm" variant="secondary" disabled={busy || offline} onClick={() => { void decide().catch(() => {}); }}>{formatMessage("expressions.approval.decline")}</Button>;
   const facts = head && (head.countLabelRef !== null || head.sources.length > 0) && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-muted" data-testid="expression-approval-head">

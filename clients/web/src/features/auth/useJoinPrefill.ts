@@ -1,12 +1,8 @@
 import { useEffect, useState } from "react";
 import { IS_TAURI } from "@/lib/env";
 import { onDeepLink, takePendingDeepLinks, type DeepLinkJoin } from "@/lib/tauri";
-import {
-  parseJoinDeepLink,
-  parseJoinFromPageUrl,
-  urlWithoutJoinParams,
-  type JoinPrefill,
-} from "@momo/core/features/auth/deepLink";
+import { parseJoinDeepLink, type JoinPrefill } from "@momo/core/features/auth/deepLink";
+import { onInviteLink, pageInvite, startHeldInvite } from "./heldInvite";
 
 /**
  * The invite prefill this launch carries, from either entrance:
@@ -17,7 +13,9 @@ import {
  *            those and hands them over on the drain call below.
  *   browser  the same parameters ride the page URL, and are stripped from the
  *            address bar the moment they are read: the invite code is a bearer
- *            secret and does not belong in history or in a screenshot.
+ *            secret and does not belong in history or in a screenshot. This tab
+ *            keeps it for a while instead, so a reload does not lose the invite
+ *            (./heldInvite.ts, ADR-0243 D9).
  *
  * The link is re-parsed here from its raw `url` rather than trusting the
  * shell's split `server`/`code`: the shell deliberately does not validate the
@@ -28,18 +26,11 @@ import {
  * moves focus to the first field the link could not fill.
  */
 export function useJoinPrefill(): JoinPrefill | null {
-  const [prefill, setPrefill] = useState<JoinPrefill | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : parseJoinFromPageUrl(window.location.href)
-  );
+  const [prefill, setPrefill] = useState<JoinPrefill | null>(pageInvite);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const stripped = urlWithoutJoinParams(window.location.href);
-    if (stripped !== window.location.href) {
-      window.history.replaceState(null, "", stripped);
-    }
+    startHeldInvite();
+    return onInviteLink(setPrefill);
   }, []);
 
   useEffect(() => {

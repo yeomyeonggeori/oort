@@ -1,7 +1,6 @@
-import {type MessageSearchHit} from '@momo/core/lib/api';
 import {type SearchPhase} from '@momo/core/features/search/searchModel';
 
-import {useSearchWiring} from './useSearchWiring';
+import {useSearchWiring, type SearchHit} from './useSearchWiring';
 
 // =============================================================================
 // 홈 검색 탭의 메시지 검색 (#5365). 디바운스·서버 요청·쪽 넘김·상태 판정은 전부 `useSearchWiring` 에 있다(대화 안 검색 `useConversationSearch` 와 같은 한 벌, #5384) —
@@ -20,7 +19,7 @@ export interface MessageSearch {
   phase: SearchPhase;
   /** 이 결과가 어떤 질의에 대한 것인지 — 문구가 인용할 값. */
   settledQuery: string;
-  hits: MessageSearchHit[];
+  hits: SearchHit[];
   hasMore: boolean;
   loadingMore: boolean;
   loadMore: () => void;

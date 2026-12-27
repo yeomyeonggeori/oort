@@ -13,6 +13,9 @@
 // command/event contract is documented in `clients/desktop/README.md`. Keep
 // the three in sync — a renamed command fails at runtime, not at compile time.
 //
+// One part stands apart, in `tauriAppIcon.ts` (`app_icon.rs`): only the settings screen and the app-icon
+// card load it, and this file is in the first bundle, which is full (`gates/gate-boot-bundle.mjs`).
+//
 // `@tauri-apps/api` is imported DYNAMICALLY on purpose. Vite splits it into its
 // own chunk that a browser tab never requests, so the desktop bridge costs the
 // web build nothing but a few bytes of guard code.
@@ -91,7 +94,8 @@ function windowApi(): Promise<WindowModule> {
   return windowPromise;
 }
 
-async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+/** Calls a shell command. Exported for `tauriAppIcon.ts` alone: every other caller of the shell stands in this file. */
+export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke: call } = await core();
   return call<T>(command, args);
 }
@@ -248,36 +252,6 @@ export async function setAppTheme(scheme: "light" | "dark" | "system"): Promise<
     return true;
   } catch (error) {
     console.warn("[momo] app theme failed", error);
-    return false;
-  }
-}
-
-// ---- the app icon on this Mac (#8158, ADR-0240 D5) ---------------------------
-
-import type { CUSTOMIZE_MAP } from "@momo/core/design/customizeMap";
-
-/** The icons the shell carries, by name (`src/app_icon.rs`). */
-export type AppIconName = (typeof CUSTOMIZE_MAP)["appIcon"]["shape"]["options"][number];
-
-/** The icon the app wears now. `null`: not the macOS shell, or it did not answer. */
-export async function readAppIcon(): Promise<AppIconName | null> {
-  if (!isMacDesktop()) return null;
-  try {
-    return await invoke<AppIconName>("app_icon_read");
-  } catch (error) {
-    console.warn("[momo] app icon read failed", error);
-    return null;
-  }
-}
-
-/** Wear `icon` now and remember it on this Mac. `false`: the shell refused, and the icon is what it was. */
-export async function setAppIcon(icon: AppIconName): Promise<boolean> {
-  if (!isMacDesktop()) return false;
-  try {
-    await invoke<AppIconName>("app_icon_set", { icon });
-    return true;
-  } catch (error) {
-    console.warn("[momo] app icon change failed", error);
     return false;
   }
 }

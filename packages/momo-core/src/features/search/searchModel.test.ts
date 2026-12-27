@@ -388,7 +388,7 @@ describe("빈 결과의 이/가는 옛 attachParticle과 같은 판정이다 (r1
     ["회의록", "이"],
     ["배포", "가"],
   ])("'%s' → %s", (query, josa) => {
-    expect(noResultsCopy(ko, query)).toBe(`'${query}'${josa} 들어간 메시지를 찾지 못했어요.`);
+    expect(noResultsCopy(ko, query)).toBe(`'${query}'${josa} 들어간 메시지를 찾지 못했어요`);
     expect(noResultsCopy(ko, query, "channel", CHANNEL)).toContain(`'${query}'${josa} 들어간`);
   });
 });
@@ -396,10 +396,10 @@ describe("빈 결과의 이/가는 옛 attachParticle과 같은 판정이다 (r1
 describe("빈 결과는 범위를 말한다", () => {
   it("전체에서 빈손이면 지금까지의 그 문장이다", () => {
     expect(noResultsCopy(ko, "배포")).toBe(
-      "'배포'가 들어간 메시지를 찾지 못했어요."
+      "'배포'가 들어간 메시지를 찾지 못했어요"
     );
     expect(noResultsCopy(ko, "배포", "workspace", CHANNEL)).toBe(
-      "'배포'가 들어간 메시지를 찾지 못했어요."
+      "'배포'가 들어간 메시지를 찾지 못했어요"
     );
   });
 
@@ -410,7 +410,7 @@ describe("빈 결과는 범위를 말한다", () => {
     const copy = noResultsCopy(ko, "배포", "channel", CHANNEL);
     expect(copy).toContain("#배포에는");
     expect(copy).toContain("'배포'가");
-    expect(copy).not.toBe("'배포'가 들어간 메시지를 찾지 못했어요.");
+    expect(copy).not.toBe("'배포'가 들어간 메시지를 찾지 못했어요");
   });
 
   it("DM이면 사람 이름과 존칭으로 말한다", () => {

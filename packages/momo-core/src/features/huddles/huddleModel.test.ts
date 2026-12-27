@@ -345,16 +345,13 @@ function facts(over: Partial<HuddleHeaderFacts>): HuddleHeaderFacts {
 describe("huddle header surface", () => {
   it("draws the control whenever audio is joined, whatever the projection or the connection says", () => {
     for (const status of STATUSES) {
-      for (const offline of [false, true]) {
-        expect(huddleControlShown(facts({ joined: true, status }), offline)).toBe(true);
-      }
+      expect(huddleControlShown(facts({ joined: true, status }))).toBe(true);
     }
   });
 
-  it("draws nothing offline or on a server without huddles, and draws every other state", () => {
+  it("draws nothing on a server without huddles, and draws every other state", () => {
     for (const status of STATUSES) {
-      expect(huddleControlShown(facts({ status }), true)).toBe(false);
-      expect(huddleControlShown(facts({ status }), false)).toBe(status !== "unconfigured");
+      expect(huddleControlShown(facts({ status }))).toBe(status !== "unconfigured");
     }
   });
 
@@ -381,7 +378,7 @@ describe("huddle header surface", () => {
         for (const offline of [false, true]) {
           const state = facts({ joined, status });
           if (huddleNamesTarget(state, offline) !== null) {
-            expect(huddleControlShown(state, offline)).toBe(true);
+            expect(huddleControlShown(state)).toBe(true);
           }
         }
       }

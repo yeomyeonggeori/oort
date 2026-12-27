@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {createAgentWorkRun, uuidEq, type Channel} from '@momo/core/lib/api';
 import {
   normalizeWorkRunInput,
@@ -43,15 +44,13 @@ import {
   delegateAgentFor,
   delegateAgents,
   destinationLine,
-  FAILURE_ACTION_LABEL,
+  FAILURE_ACTION_KEYS,
   failureAction,
   HOSTED_UNKNOWN,
   intentKey,
   nearLimit,
-  NO_AGENT_SENTENCE,
-  NO_APPROVED_CHANNEL_SENTENCE,
   nextRunId,
-  REST_SENTENCE,
+  REST_KEYS,
   type DelegateAgent,
   type HostedRead,
   type RunIdSlot,
@@ -81,7 +80,7 @@ import {Field, FieldLabel, SheetNotice, TextArea} from './sheetForm';
 //
 // ## 이 시트는 문장을 새로 쓰지 않는다
 //
-// 거절은 코어 `workRunFailure`가 사람 말로 바꾼 문장 그대로다. 시트가 정하는 것은
+// 거절은 코어 `workRunFailure`가 고른 사전 문장 그대로다. 시트가 정하는 것은
 // 그 문장 옆에 **어떤 버튼이 서는가**뿐이다(`failureAction`): 같은 id로 다시 보내기,
 // 새로 맡기기, 다른 곳 고르기, 아니면 버튼 없음. 재시도가 안전하지 않은 거절에
 // 「다시 시도」를 달면 같은 거절을 한 번 더 받을 뿐이다.
@@ -146,11 +145,12 @@ export function DelegateWorkSheet({
   /** 접수된 직후, 시트가 내려가기 전. 셸이 작업 보드로 데려간다. */
   onSubmitted: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   return (
     <PageSheet
       onClose={onClose}
-      accessibilityLabel="작업 맡기기"
-      scrimLabel="작업 맡기기 닫기"
+      accessibilityLabel={formatMessage('workspace.delegate.title')}
+      scrimLabel={formatMessage('workspace.delegate.close')}
       testID="delegate-sheet"
     >
       <SheetBody
@@ -162,6 +162,11 @@ export function DelegateWorkSheet({
       />
     </PageSheet>
   );
+}
+
+interface FieldError {
+  field: WorkRunField;
+  sentenceKey: PlainMessageKey;
 }
 
 interface Refusal {
@@ -251,10 +256,7 @@ function SheetBody({
     const remembered = readDraft(workspaceId);
     return remembered.repo !== '' || remembered.branch !== '';
   });
-  const [fieldError, setFieldError] = useState<{
-    field: WorkRunField;
-    sentence: string;
-  } | null>(null);
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(
     preview?.refusal ?? null,
   );
@@ -278,13 +280,15 @@ function SheetBody({
 
   // VoiceOver: iOS 는 `accessibilityLiveRegion` 을 읽지 않는다(Android 전용). 거절 배너와
   // 칸 오류는 포커스 밖에서 생기므로 문장을 직접 알린다(`ApprovalDecision` 과 같은 길).
-  const refusalSentence = refusal?.failure.sentence;
+  const refusalSentence =
+    refusal === null ? undefined : formatMessage(refusal.failure.sentenceKey);
   useEffect(() => {
     if (refusalSentence !== undefined) {
       AccessibilityInfo.announceForAccessibility(refusalSentence);
     }
   }, [refusalSentence, refusal]);
-  const fieldSentence = fieldError?.sentence;
+  const fieldSentence =
+    fieldError === null ? undefined : formatMessage(fieldError.sentenceKey);
   useEffect(() => {
     if (fieldSentence !== undefined) {
       AccessibilityInfo.announceForAccessibility(fieldSentence);
@@ -482,7 +486,7 @@ function SheetBody({
     } catch (error) {
       if (error instanceof WorkRunDraftError) {
         // 보내기 전에 막은 입력: 서버는 호출되지 않았다. 햅틱 없이 그 칸으로만 간다.
-        setFieldError({field: error.field, sentence: error.sentence});
+        setFieldError({field: error.field, sentenceKey: error.sentenceKey});
         if (error.field === 'repo' || error.field === 'branch')
           setShowMore(true);
         inputs.current[error.field]?.focus();
@@ -508,8 +512,8 @@ function SheetBody({
   // ---- 그리기 -------------------------------------------------------------
   const header = (confirm?: SheetConfirm): React.JSX.Element => (
     <SheetHeader
-      title="작업 맡기기"
-      closeLabel="작업 맡기기 닫기"
+      title={formatMessage('workspace.delegate.title')}
+      closeLabel={formatMessage('workspace.delegate.close')}
       onClose={slideClose}
       closeTestID="delegate-close"
       confirm={confirm}
@@ -523,8 +527,8 @@ function SheetBody({
         {header()}
         <SheetScroll>
           <SheetNotice
-            headline="작업을 맡겼어요."
-            detail="이 서버에는 작업 보드가 없어서 진행은 여기서 볼 수 없어요."
+            headline={formatMessage('workspace.delegate.received')}
+            detail={formatMessage('workspace.delegate.receivedDetail')}
             testID="delegate-received"
           />
         </SheetScroll>
@@ -539,7 +543,7 @@ function SheetBody({
         <SheetScroll>
           <GroupCard>
             <LoadingState
-              label="맡길 수 있는 곳을 불러오는 중이에요."
+              label={formatMessage('workspace.delegate.loading')}
               testID="delegate-loading"
             />
           </GroupCard>
@@ -557,11 +561,11 @@ function SheetBody({
           {!lockedAgent ? (
             agents.length === 0 ? (
               <SheetNotice
-                headline={NO_AGENT_SENTENCE}
+                headline={formatMessage('workspace.delegate.noAgent')}
                 testID="delegate-no-agent"
               />
             ) : (
-              <GroupCard label="누구에게 맡길까요" testID="delegate-agents">
+              <GroupCard label={formatMessage('workspace.delegate.agents')} testID="delegate-agents">
                 {agents.map(candidate => {
                   const refused = refusedAgents.some(id =>
                     uuidEq(id, candidate.member.id),
@@ -575,9 +579,9 @@ function SheetBody({
                       title={candidate.member.displayName}
                       detail={
                         rest !== null
-                          ? REST_SENTENCE[rest]
+                          ? formatMessage(REST_KEYS[rest])
                           : refused
-                          ? '방금은 받아 주지 않았어요'
+                          ? formatMessage('workspace.delegate.refusedAgent')
                           : `@${candidate.member.handle}`
                       }
                       disabled={rest !== null || refused}
@@ -590,12 +594,12 @@ function SheetBody({
               </GroupCard>
             )
           ) : selected !== null ? (
-            <GroupCard label="맡길 에이전트" testID="delegate-agent-locked">
+            <GroupCard label={formatMessage('workspace.delegate.lockedAgent')} testID="delegate-agent-locked">
               <ListRow
                 title={selected.member.displayName}
                 detail={
                   selected.rest !== null
-                    ? REST_SENTENCE[selected.rest]
+                    ? formatMessage(REST_KEYS[selected.rest])
                     : `@${selected.member.handle}`
                 }
                 testID="delegate-agent-fixed"
@@ -603,7 +607,7 @@ function SheetBody({
             </GroupCard>
           ) : (
             <SheetNotice
-              headline="이 에이전트를 찾지 못했어요. 목록을 새로 불러온 뒤에 다시 열어 주세요."
+              headline={formatMessage('workspace.delegate.agentMissing')}
               testID="delegate-agent-missing"
             />
           )}
@@ -611,15 +615,15 @@ function SheetBody({
           {selected !== null && selected.rest === null ? (
             channelOptions.length === 0 ? (
               <SheetNotice
-                headline={
+                headline={formatMessage(
                   selected.filteredByApproval
-                    ? NO_APPROVED_CHANNEL_SENTENCE
-                    : '이 에이전트가 들어 있는 채널이 없어요. 에이전트를 채널에 넣은 뒤에 맡겨 주세요.'
-                }
+                    ? 'workspace.delegate.noApprovedChannel'
+                    : 'workspace.delegate.noChannel',
+                )}
                 testID="delegate-no-channel"
               />
             ) : lockedChannel === null ? (
-              <GroupCard label="어느 채널에서 할까요" testID="delegate-channels">
+              <GroupCard label={formatMessage('workspace.delegate.channels')} testID="delegate-channels">
                 {channelOptions.map(option => {
                   const isSelected =
                     resolvedChannel !== null &&
@@ -628,9 +632,11 @@ function SheetBody({
                   return (
                     <ChoiceRow
                       key={option.id}
-                      title={`#${option.name ?? '이름 없는 채널'}`}
+                      title={`#${option.name ?? formatMessage('workspace.directory.unnamedChannel')}`}
                       detail={
-                        refused ? '이 채널은 아직 승인되지 않았어요' : undefined
+                        refused
+                          ? formatMessage('workspace.delegate.refusedChannel')
+                          : undefined
                       }
                       disabled={refused}
                       selected={isSelected}
@@ -645,7 +651,7 @@ function SheetBody({
 
           {refusal !== null ? (
             <FailureBanner
-              message={refusal.failure.sentence}
+              message={formatMessage(refusal.failure.sentenceKey)}
               testID="delegate-error"
             />
           ) : null}
@@ -658,7 +664,7 @@ function SheetBody({
           ]}
           testID="delegate-footer">
           <PrimaryButton
-            label="다음"
+            label={formatMessage('workspace.delegate.next')}
             disabled={!canGoToB}
             onPress={() => {
               if (canGoToB) setStep('B');
@@ -691,7 +697,9 @@ function SheetBody({
   return (
     <>
       {header({
-        label: mutation.isPending ? '보내는 중' : '맡기기',
+        label: formatMessage(
+          mutation.isPending ? 'common.state.sending' : 'workspace.delegate.submit',
+        ),
         disabled: sendDisabled,
         busy: mutation.isPending,
         onPress: () => submit(),
@@ -703,7 +711,7 @@ function SheetBody({
         automaticallyAdjustKeyboardInsets
         testID="delegate-step-b"
       >
-        <GroupCard label="보낼 곳" testID="delegate-destination">
+        <GroupCard label={formatMessage('workspace.delegate.destination')} testID="delegate-destination">
           <View style={styles.destination}>
             <Sentence style={styles.destinationValue}>
               {selected !== null && resolvedChannel !== null
@@ -719,9 +727,9 @@ function SheetBody({
           </View>
           {!fixed ? (
             <ListRow
-              title="바꾸기"
+              title={formatMessage('workspace.delegate.change')}
               accessory="chevron"
-              accessibilityLabel="맡길 곳 바꾸기"
+              accessibilityLabel={formatMessage('workspace.delegate.changeAria')}
               onPress={() => setStep('A')}
               testID="delegate-change-target"
             />
@@ -731,7 +739,7 @@ function SheetBody({
         {refusal !== null ? (
           <View style={styles.refusal}>
             <FailureBanner
-              message={refusal.failure.sentence}
+              message={formatMessage(refusal.failure.sentenceKey)}
               onRetry={
                 action === 'retry'
                   ? () => submit()
@@ -741,7 +749,7 @@ function SheetBody({
               }
               retryLabel={
                 action === 'retry' || action === 'new'
-                  ? FAILURE_ACTION_LABEL[action]
+                  ? formatMessage(FAILURE_ACTION_KEYS[action])
                   : undefined
               }
               testID="delegate-error"
@@ -749,7 +757,7 @@ function SheetBody({
             {action === 'repick' && !fixed ? (
               <GroupCard>
                 <ListRow
-                  title={FAILURE_ACTION_LABEL.repick}
+                  title={formatMessage(FAILURE_ACTION_KEYS.repick)}
                   accessory="chevron"
                   onPress={() => setStep('A')}
                   testID="delegate-error-repick"
@@ -761,9 +769,11 @@ function SheetBody({
 
         <View style={styles.field}>
           <FieldLabel
-            label="제목"
+            label={formatMessage('workspace.delegate.titleField')}
             note={
-              nearLimit(titleBytes, WORK_TITLE_MAX_BYTES) ? '조금 남았어요' : null
+              nearLimit(titleBytes, WORK_TITLE_MAX_BYTES)
+                ? formatMessage('workspace.delegate.almostFull')
+                : null
             }
           />
           <Field
@@ -772,11 +782,11 @@ function SheetBody({
             }}
             value={draft.title}
             onChangeText={value => setField('title', value)}
-            placeholder="예: 로그인 버그 고치기"
+            placeholder={formatMessage('workspace.delegate.titlePlaceholder')}
             invalid={fieldError?.field === 'title'}
             returnKeyType="next"
             editable={!mutation.isPending}
-            accessibilityLabel="제목"
+            accessibilityLabel={formatMessage('workspace.delegate.titleField')}
             testID="delegate-title"
           />
           <FieldIssue error={fieldError} field="title" />
@@ -784,9 +794,11 @@ function SheetBody({
 
         <View style={styles.field}>
           <FieldLabel
-            label="설명"
+            label={formatMessage('workspace.delegate.briefField')}
             note={
-              nearLimit(briefBytes, WORK_BRIEF_MAX_BYTES) ? '조금 남았어요' : null
+              nearLimit(briefBytes, WORK_BRIEF_MAX_BYTES)
+                ? formatMessage('workspace.delegate.almostFull')
+                : null
             }
           />
           <TextArea
@@ -795,10 +807,10 @@ function SheetBody({
             }}
             value={draft.brief}
             onChangeText={value => setField('brief', value)}
-            placeholder="무엇을, 어떻게 해 주면 좋을지 적어 주세요."
+            placeholder={formatMessage('workspace.delegate.briefPlaceholder')}
             invalid={fieldError?.field === 'brief'}
             editable={!mutation.isPending}
-            accessibilityLabel="설명"
+            accessibilityLabel={formatMessage('workspace.delegate.briefField')}
             testID="delegate-brief"
           />
           <FieldIssue error={fieldError} field="brief" />
@@ -806,7 +818,9 @@ function SheetBody({
 
         <GroupCard>
           <ListRow
-            title={showMore ? '저장소·브랜치 접기' : '저장소·브랜치 더 보기'}
+            title={formatMessage(
+              showMore ? 'workspace.delegate.moreClose' : 'workspace.delegate.moreOpen',
+            )}
             accessory="expand"
             expanded={showMore}
             onPress={() => setShowMore(current => !current)}
@@ -816,38 +830,38 @@ function SheetBody({
         {showMore ? (
           <>
             <View style={styles.field}>
-              <FieldLabel label="저장소" />
+              <FieldLabel label={formatMessage('workspace.delegate.repoField')} />
               <Field
                 ref={node => {
                   inputs.current.repo = node;
                 }}
                 value={draft.repo}
                 onChangeText={value => setField('repo', value)}
-                placeholder="예: https://github.com/oort/app"
+                placeholder={formatMessage('workspace.delegate.repoPlaceholder')}
                 invalid={fieldError?.field === 'repo'}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="url"
                 editable={!mutation.isPending}
-                accessibilityLabel="저장소"
+                accessibilityLabel={formatMessage('workspace.delegate.repoField')}
                 testID="delegate-repo"
               />
               <FieldIssue error={fieldError} field="repo" />
             </View>
             <View style={styles.field}>
-              <FieldLabel label="브랜치" />
+              <FieldLabel label={formatMessage('workspace.delegate.branchField')} />
               <Field
                 ref={node => {
                   inputs.current.branch = node;
                 }}
                 value={draft.branch}
                 onChangeText={value => setField('branch', value)}
-                placeholder="예: main"
+                placeholder={formatMessage('workspace.delegate.branchPlaceholder')}
                 invalid={fieldError?.field === 'branch'}
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!mutation.isPending}
-                accessibilityLabel="브랜치"
+                accessibilityLabel={formatMessage('workspace.delegate.branchField')}
                 testID="delegate-branch"
               />
               <FieldIssue error={fieldError} field="branch" />
@@ -855,7 +869,7 @@ function SheetBody({
                 style={styles.rule}
                 lineBreakStrategyIOS="hangul-word"
                 testID="delegate-repo-rule">
-                둘 다 비워 두면 서버에 보내지 않아요.
+                {formatMessage('workspace.delegate.repoNote')}
               </Text>
             </View>
           </>
@@ -869,9 +883,10 @@ function FieldIssue({
   error,
   field,
 }: {
-  error: {field: WorkRunField; sentence: string} | null;
+  error: FieldError | null;
   field: WorkRunField;
 }): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   if (error === null || error.field !== field) return null;
   return (
@@ -882,7 +897,7 @@ function FieldIssue({
       lineBreakStrategyIOS="hangul-word"
       testID={`delegate-issue-${field}`}
     >
-      {error.sentence}
+      {formatMessage(error.sentenceKey)}
     </Text>
   );
 }

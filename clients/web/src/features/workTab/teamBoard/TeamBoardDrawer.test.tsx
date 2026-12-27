@@ -18,7 +18,7 @@ afterEach(() => cleanup());
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** 컨트롤로 읽히는 이름. 행동은 대화에서 한다. */
-const CONTROL_NAME = /멈춤|멈추기|중지|정지|종료|끝내기|허락|허용|승인|거절|거부|보내기|전송|입력|stop|kill|approve|deny|send|resume|인계|조작/i;
+const CONTROL_NAME = /멈춤|그만하기|중지|정지|종료|끝내기|허락|허용|승인|거절|거부|보내기|전송|입력|stop|kill|approve|deny|send|resume|인계|조작/i;
 
 function controlViolations(root: ParentNode): string[] {
   const found: string[] = [];

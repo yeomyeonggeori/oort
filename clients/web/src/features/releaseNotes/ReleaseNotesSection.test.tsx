@@ -195,7 +195,7 @@ describe("설정 › 업데이트 소식", () => {
     // 소식이 하나도 없으면 빈 상태 한 줄이다.
     cleanup();
     await mountSection("en-US", []);
-    expect(screen.getByTestId("release-notes-empty").textContent).toBe("There are no updates to show yet.");
+    expect(screen.getByTestId("release-notes-empty").textContent).toBe("There are no updates to show yet");
     cleanup();
 
     // 「그 밖에 바뀐 점」의 머리글·주제 이름도 영어다.

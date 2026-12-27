@@ -154,7 +154,7 @@ async function installMocks(context) {
   await context.route("**/v1/**", (route) =>
     json(route, {
       channels: [], members: [], read_states: [], messages: [],
-      invites: [], approvals: [], runs: [], installations: [],
+      invites: [], approvals: [], runs: [], installations: [], reports: [],
     })
   );
   await context.route("**/v1/auth/login", (route) => json(route, SESSION));

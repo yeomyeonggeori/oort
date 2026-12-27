@@ -6,6 +6,7 @@ import {
   sidebarToggleKeyHint,
   titlebarDragProps,
 } from "@/app/sidebarPane";
+import { setTitlebarSlot } from "@/app/titlebarSlot";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import { IconButton } from "@/design/ui/icon-button";
 
@@ -78,15 +79,19 @@ export function AppTitlebar({
       >
         <PanelLeft className="size-4" aria-hidden="true" />
       </IconButton>
-      {/* 오른쪽 끝 자리(#4591): 칸 자신도 끌기 영역이라 단추 사이 틈도 창을 옮긴다. 단추는 속성이 없다. */}
+      {/* 두 자리 모두 칸 자신도 끌기 영역이라 단추 사이 틈도 창을 옮긴다. 단추는 속성이 없다.
+          앞 자리는 터미널 알약(#8091, 터미널 묶음이 채운다), 오른쪽 끝은 다운로드 단추(#4591)다. */}
       {IS_TAURI && (
-        <div
-          className="app-titlebar-trailing"
-          data-testid="app-titlebar-trailing"
-          {...titlebarDragProps(true)}
-        >
-          {trailing}
-        </div>
+        <>
+          <div ref={setTitlebarSlot} className="app-titlebar-pill" {...titlebarDragProps(true)} />
+          <div
+            className="app-titlebar-trailing"
+            data-testid="app-titlebar-trailing"
+            {...titlebarDragProps(true)}
+          >
+            {trailing}
+          </div>
+        </>
       )}
     </header>
   );

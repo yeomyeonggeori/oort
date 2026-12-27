@@ -11,7 +11,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {FlatList, StyleSheet} from 'react-native';
 
 import {ThreadPanel} from '../src/features/conversation/ThreadPanel';
 import type {UseTimelineResult} from '../src/features/conversation/useTimeline';
@@ -155,6 +155,71 @@ describe('스레드 요약 카드', () => {
       if (node.type === 'View') expect(StyleSheet.flatten(node.props.style)?.paddingTop ?? 0).toBe(0);
       node = node.parent;
     }
+  });
+
+  describe('늦게 온 카드는 읽던 글을 밀지 않는다 (#8126)', () => {
+    type Box = {position?: string; top?: number; opacity?: number; flexGrow?: number};
+    const list = () => screen.getByTestId('timeline-list');
+    const cell = () => screen.getByTestId('thread-missed-digest');
+    const flat = (style: unknown) => StyleSheet.flatten(style as never) as Box;
+    const measured = (height: number) => fireEvent(cell(), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 402, height}}});
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(list(), {
+        nativeEvent: {contentOffset: {x: 0, y}, contentSize: {width: 402, height: 700}, layoutMeasurement: {width: 402, height: 700}},
+      });
+    async function open() {
+      mockList.mockResolvedValue({digests: [digest('reply-22')], afterSeq: 15, summarizedThroughSeq: 24});
+      renderThread(REPLIES, {sinceSeq: 15, headSeq: 24, onOpenEvidenceOutside: jest.fn()});
+      await waitFor(() => expect(screen.getByTestId('missed-digest-ready')).toBeTruthy());
+      measured(176);
+    }
+
+    it('원글 위 바깥에 서고, 글의 배치는 그대로 둔 채 그 높이만큼 위로 더 당겨진다', async () => {
+      await open();
+      expect(flat(cell().props.style)).toMatchObject({position: 'absolute', top: 0});
+      expect(list().props.contentInset).toEqual({top: 176});
+      // 흐름에서는 0 이다. 카드가 높이 있는 칸 안에 들어야 VoiceOver 가 찾는다.
+      expect(list().props.ListHeaderComponentStyle).toEqual({marginTop: -176, paddingTop: 176});
+      // 창보다 짧은 글도 창을 채운다 — 아니면 iOS 가 위를 여는 순간 원글을 그만큼 내려 앉힌다.
+      expect(flat(list().props.contentContainerStyle).flexGrow).toBe(1);
+    });
+
+    it('쉬는 자리에서는 머리 뒤로 비치지 않고, 당긴 만큼 짙어진다', async () => {
+      await open();
+      expect(flat(cell().props.style).opacity).toBe(0);
+      scrollTo(-22);
+      expect(flat(cell().props.style).opacity).toBeCloseTo(0.5);
+      scrollTo(-176);
+      expect(flat(cell().props.style).opacity).toBe(1);
+    });
+
+    it('당겨 보다 닫으면 제자리로 활강한 뒤에 위를 닫는다', async () => {
+      const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+      await open();
+      scrollTo(-176);
+      toOffset.mockClear();
+      jest.useFakeTimers();
+      fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
+      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+      measured(0);
+      expect(toOffset).toHaveBeenCalledWith({offset: 0, animated: true});
+      expect(list().props.contentInset).toEqual({top: 176});
+      act(() => jest.advanceTimersByTime(400));
+      expect(list().props.contentInset).toBeUndefined();
+      jest.useRealTimers();
+      toOffset.mockRestore();
+    });
+
+    it('글을 읽는 자리에서 카드가 걷히면 목록을 움직이지 않는다', async () => {
+      const toOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+      await open();
+      scrollTo(0);
+      toOffset.mockClear();
+      measured(0);
+      expect(toOffset).not.toHaveBeenCalled();
+      expect(list().props.contentInset).toBeUndefined();
+      toOffset.mockRestore();
+    });
   });
 
   it('memory 가 없으면 카드도 요청도 없다 (옛 호출자)', async () => {

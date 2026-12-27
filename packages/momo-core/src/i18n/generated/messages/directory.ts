@@ -96,7 +96,6 @@ export const messageKeys = [
   "directory.liveness.wokenNotCollected",
   "directory.liveness.workWaiting",
   "directory.manage.heading",
-  "directory.manage.hint",
   "directory.memberRow.agent",
   "directory.memberRow.agentOwned",
   "directory.memberRow.openDm",
@@ -329,10 +328,6 @@ export const argumentSpecs = {
   "directory.liveness.wokenNotCollected": {},
   "directory.liveness.workWaiting": {},
   "directory.manage.heading": {},
-  "directory.manage.hint": {
-    "admin": "string",
-    "owner": "string"
-  },
   "directory.memberRow.agent": {},
   "directory.memberRow.agentOwned": {
     "owner": "string"
@@ -589,7 +584,6 @@ export interface MessageArgs {
   "directory.liveness.wokenNotCollected": Record<string, never>;
   "directory.liveness.workWaiting": Record<string, never>;
   "directory.manage.heading": Record<string, never>;
-  "directory.manage.hint": { admin: string; owner: string };
   "directory.memberRow.agent": Record<string, never>;
   "directory.memberRow.agentOwned": { owner: string };
   "directory.memberRow.openDm": { parts: string };

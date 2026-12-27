@@ -16,10 +16,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 import type {Member} from '@momo/core/lib/api';
-import {
-  PUSH_WORK_COMPLETE_LABEL,
-  NOTIFICATION_PAUSE_SAVE_FAILED,
-} from '@momo/core/features/settings/notificationRules';
+import {NOTIFICATION_PAUSE_SAVE_FAILED} from '@momo/core/features/settings/notificationRules';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -61,6 +58,7 @@ import {__setNonSecretStore} from '../src/storage/kv';
 import {PUSH_CATEGORY} from '../src/push/contract';
 import {pushCategoryActions} from '../src/push/categories';
 import PushProvider from '../src/push/PushProvider';
+import {English, koreanLeft} from './testkit/english';
 import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -234,7 +232,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-function mount() {
+function mount(english = false) {
   const client = new QueryClient({
     defaultOptions: {
       queries: {retry: false, gcTime: 0},
@@ -244,9 +242,7 @@ function mount() {
   return render(
     <QueryClientProvider client={client}>
       <SessionProvider member={MEMBER}>
-        <PushProvider>
-          <NotificationPrimerGate />
-        </PushProvider>
+        <PushProvider>{english ? <English><NotificationPrimerGate /></English> : <NotificationPrimerGate />}</PushProvider>
       </SessionProvider>
     </QueryClientProvider>,
   );
@@ -259,9 +255,9 @@ async function settle() {
 }
 
 /** M3이 서고, 서버의 작업 끝남 값을 읽어 스위치가 선 때까지. */
-async function mountPrimer() {
+async function mountPrimer(english = false) {
   getPermissions.mockResolvedValue(settings('undetermined', NOT_DETERMINED));
-  mount();
+  mount(english);
   await waitFor(() => expect(screen.getByTestId('notify-primer')).toBeTruthy());
   await waitFor(() =>
     expect(screen.getByTestId('notify-work-switch', HIDDEN)).toBeTruthy(),
@@ -313,7 +309,7 @@ describe('M3 어떤 알림을 받을까요? (#3925, ADR-0204 D4)', () => {
     await mountPrimer();
     // 스위치는 `switch` 역할이다.
     expect(
-      screen.getByRole('switch', {name: PUSH_WORK_COMPLETE_LABEL}),
+      screen.getByRole('switch', {name: '작업 끝남'}),
     ).toBeTruthy();
     // 숨겨진 것까지 세어도 버튼은 [계속] 하나다: 미리 보기의 버튼 모양은 그림이다.
     expect(screen.getAllByRole('button', HIDDEN)).toHaveLength(1);
@@ -353,7 +349,13 @@ describe('M3 어떤 알림을 받을까요? (#3925, ADR-0204 D4)', () => {
     const work = screen.getByTestId('notify-work-row');
     expect(work.props.accessibilityRole).toBe('switch');
     expect(work.props.accessibilityState).toMatchObject({checked: true, disabled: false});
-    expect(PUSH_WORK_COMPLETE_LABEL).toBe('작업 끝남');
+    expect(work.props.accessibilityLabel).toBe('작업 끝남');
+  });
+
+  it('영어 화면에는 한국어가 없다: 「작업 끝남」 줄까지 (#8126 28번)', async () => {
+    await mountPrimer(true);
+    expect(screen.getByTestId('notify-work-row').props.accessibilityLabel).toBe('Work finished');
+    expect(koreanLeft()).toEqual([]);
   });
 
   it('reaches 44pt on the 작업 끝남 row: its box plus a derived hitSlop, never a typed 44', async () => {

@@ -172,13 +172,11 @@ describe('리스트 구성 — 정방향과 프리펜드 보정', () => {
     renderTimeline();
     const list = screen.getByTestId('timeline-list');
     // This testID lands on the underlying ScrollView, which is the useful place
-    // to assert: React Native adds the ListHeaderComponent offset on the way
-    // down (`minIndexForVisible + (ListHeaderComponent ? 1 : 0)`), so the value
-    // the native side receives is one more than the value passed in.
-    //
-    // 1 here means 0 was passed — the OLDEST data row. Passing 1 to "skip the
-    // header" would arrive as 2 and pin the second row, leaving the first one
-    // uncorrected on every prepend. This test caught exactly that.
+    // to assert: it is the value the native side receives, and it counts native
+    // subviews. 1 is the slot right after the header — the oldest data row. It is
+    // decided by `AnchoredScrollView`, not by the number the list is given
+    // (`KEEP_FROM_ROW`): while an older page is on its way the slot moves down
+    // (`timelineOlderHold.test.tsx`), and a resting list always comes back here.
     expect(list.props.maintainVisibleContentPosition).toEqual({
       minIndexForVisible: 1,
     });
@@ -495,11 +493,11 @@ describe('행이 말하는 것', () => {
     expect(screen.queryByText('에이전트')).toBeNull();
     expect(screen.getByLabelText(/^헤르메스, 에이전트, /)).toBeTruthy();
     // ADR-0131: an agent has a human who is accountable for it.
-    expect(screen.getByText('한지후님이 관리')).toBeTruthy();
+    expect(screen.getByText('한지후 님이 관리')).toBeTruthy();
     // 자리가 모자라면(큰 글자) 「○○님이 관리」가 다 줄어든 뒤에야 이름이 줄어든다 — 앞서는 이름이 0이 되고 이 줄만 남았다(#8126).
     const shrink = (text: string) => (StyleSheet.flatten(screen.getByText(text).props.style) as {flexShrink?: number}).flexShrink ?? 0;
     expect(shrink('헤르메스')).toBe(1);
-    expect(shrink('한지후님이 관리')).toBeGreaterThanOrEqual(100);
+    expect(shrink('한지후 님이 관리')).toBeGreaterThanOrEqual(100);
   });
 
   it('「작업 중」 행도 배지 없이 낭독에만 「에이전트」를 말한다 (#4065)', () => {
@@ -533,6 +531,6 @@ it('S1 #4789 머리 여백은 스크롤 안에 있고 날짜·안 읽음 자리�
   expect(StyleSheet.flatten(list.props.contentContainerStyle)).toMatchObject({paddingTop: 121, flexGrow: 1, justifyContent: 'flex-end'});
   expect(StyleSheet.flatten(list.props.style)?.paddingTop).toBeUndefined();
   expect(StyleSheet.flatten(screen.getByTestId('timeline-top-pills').props.style).top).toBe(121);
-  // 옛 대화를 불러오는 스피너는 목록 **안**(머리)에 하나다. 진입 베일(#5403)의 덮개가 목록 밖에 세우는 불러오는 화면의 스피너는 세지 않는다.
-  expect(within(list).UNSAFE_getAllByType(require('react-native').ActivityIndicator)).toHaveLength(1);
+  // 옛 대화를 불러오는 중이라는 이름은 목록 **안**(머리)에 하나다. 그림은 0.3초 뒤에 선다(`entryWait.test`). 진입 베일(#5403)이 목록 밖에 세우는 같은 이름은 세지 않는다.
+  expect(within(list).getAllByLabelText('대화를 불러오는 중이에요.')).toHaveLength(1);
 });

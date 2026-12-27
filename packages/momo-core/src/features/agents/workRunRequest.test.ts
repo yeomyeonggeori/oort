@@ -3,6 +3,8 @@ import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/
 import { ApiError, createAgentWorkRun } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import {
   WORK_BRANCH_MAX_BYTES,
   WORK_BRIEF_MAX_BYTES,
@@ -15,6 +17,8 @@ import {
   type WorkRunDraft,
   type WorkRunFailureReason,
 } from "./workRunRequest";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-0000000000c1";
@@ -239,7 +243,7 @@ describe("workRunFailure — 거절 사유 전수", () => {
     ["429", api(429, "slow down"), "rate_limited"],
     ["500", api(500, "internal server error"), "server_error"],
     ["network", new NetworkError("unreachable", 15000), "network"],
-    ["draft error", new WorkRunDraftError("title", "제목을 적어 주세요."), "invalid_input"],
+    ["draft error", new WorkRunDraftError("title", "workspace.delegate.missingTitle"), "invalid_input"],
     ["non-error", "boom", "unknown"],
   ];
 
@@ -249,7 +253,7 @@ describe("workRunFailure — 거절 사유 전수", () => {
 
   it("모든 문장은 해요체 한글이고 상태 코드·영문 원문·합쇼체를 싣지 않는다", () => {
     for (const [, error] of CASES) {
-      const { sentence } = workRunFailure(error);
+      const sentence = ko(workRunFailure(error).sentenceKey);
       expect(sentence).toMatch(/[가-힣]/);
       expect(sentence).not.toMatch(/\b(40\d|409|422|5\d\d|HTTP)\b/);
       expect(sentence.replace(/oort|Claude/g, "")).not.toMatch(/[A-Za-z]{3,}/);
@@ -264,7 +268,7 @@ describe("workRunFailure — 거절 사유 전수", () => {
       "hosted_channel_not_approved",
       "agent_paused",
       "claude_subscription_agent_paused",
-    ].map((code) => workRunFailure(api(409, "x", code)).sentence);
+    ].map((code) => workRunFailure(api(409, "x", code)).sentenceKey);
     expect(new Set(four).size).toBe(4);
   });
 
@@ -277,6 +281,6 @@ describe("workRunFailure — 거절 사유 전수", () => {
   });
 
   it("칸을 가리키는 입력 오류는 field를 싣는다", () => {
-    expect(workRunFailure(new WorkRunDraftError("brief", "설명을 적어 주세요.")).field).toBe("brief");
+    expect(workRunFailure(new WorkRunDraftError("brief", "workspace.delegate.missingBrief")).field).toBe("brief");
   });
 });

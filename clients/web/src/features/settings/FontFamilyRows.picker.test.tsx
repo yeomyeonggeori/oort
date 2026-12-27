@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { act, type ReactElement } from "react";
 import { getByRole } from "@testing-library/react";
 import { createRoot, type Root } from "react-dom/client";
@@ -138,12 +140,15 @@ function resolveWebRoot(): string {
   return existsSync(join(cwd, "src/features/settings")) ? cwd : resolve(cwd, "clients/web");
 }
 
+/** 받아 온 것과 빌드가 낸 것(`artifacts`는 게이트의 빌드와 캡처가 서는 자리다). 저장소의 파일이 아니다. */
+const NOT_OURS = new Set(["node_modules", "dist", "artifacts"]);
+
 function walkFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      if (NOT_OURS.has(entry.name)) continue;
       out.push(...walkFiles(full));
     } else {
       out.push(full);
@@ -429,12 +434,37 @@ describe("FontFamilyRows #6603: 묶음 · 견본 · 왼쪽 체크 · 이름 입�
     }
   });
 
-  it("ships zero font files under clients/web", () => {
+  // 화면의 글은 이 기기에 깔린 글꼴로 그린다. 앱이 담은 것은 터미널의 셋뿐이다(#8091): 글꼴을 더하면 여기서 멈춘다. 지문을 적어 두는 까닭은
+  // 라이선스다: D2Coding은 한 글자라도 고치면 이름을 바꿔야 한다(OFL 3항).
+  it("ships no font file under clients/web but the terminal's three, byte for byte", () => {
     const webRoot = resolveWebRoot();
-    const fontFiles = walkFiles(webRoot).filter((file) =>
-      /\.(?:woff2?|ttf|otf|ttc|eot|dfont)$/i.test(file)
-    );
-    expect(fontFiles).toEqual([]);
+    const shipped = walkFiles(webRoot)
+      .filter((file) => /\.(?:woff2?|ttf|otf|ttc|eot|dfont)$/i.test(file))
+      .map((file) => {
+        const bytes = readFileSync(file);
+        return `${relative(webRoot, file)} ${bytes.length} ${createHash("sha256").update(bytes).digest("hex")}`;
+      });
+    const fonts = "src/features/workbench/local/fonts";
+    expect(shipped.sort()).toEqual([
+      `${fonts}/D2Coding-Bold.woff2 1778032 04ea99aba419eb50a87c93417cacb732393b621c860165c1c68424f944542cc9`,
+      `${fonts}/D2Coding-Regular.woff2 1680012 e856e578eae86551ae9a61b66f4f27b6c102086525598e21b6091ca42eba5419`,
+      `${fonts}/TermBox.woff2 3252 a816b9a6eaa49e38a23b4091768dcceebe4773cdfcce96b4941855d985aad59a`,
+    ]);
+    // 글꼴을 나눠 줄 때 함께 주어야 하는 글.
+    expect(readFileSync(join(webRoot, fonts, "OFL.txt"), "utf8")).toContain("SIL OPEN FONT LICENSE Version 1.1");
+  });
+
+  it("counts no copy that a build left on this computer", () => {
+    const dir = mkdtempSync(join(tmpdir(), "momo-font-files-"));
+    try {
+      for (const file of ["src/a.woff2", "dist/assets/b.woff2", "artifacts/dist-ade-gate/assets/c.woff2"]) {
+        mkdirSync(dirname(join(dir, file)), { recursive: true });
+        writeFileSync(join(dir, file), "");
+      }
+      expect(walkFiles(dir).map((file) => relative(dir, file))).toEqual([join("src", "a.woff2")]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -960,7 +990,7 @@ describe("FontFamilyRows #6703: 언어 지원 감지 묶음 · 오른쪽 수 · 
         expect(searchInput.placeholder).not.toMatch(/[\uAC00-\uD7A3]/);
         setSearchInputValue(searchInput, "zzz-no-match");
         expect(byId<HTMLElement>(document, "font-sans-search-empty").textContent).toBe(
-          "No matching fonts."
+          "No matching fonts"
         );
         expect(byId<HTMLElement>(document, "font-sans-search-empty").textContent).not.toMatch(
           /[\uAC00-\uD7A3]/
@@ -1158,7 +1188,7 @@ describe("FontFamilyRows #6703: 언어 지원 감지 묶음 · 오른쪽 수 · 
     expect(document.querySelector('[data-testid="font-sans-group-search"]')).toBeNull();
     const emptyEl = byId<HTMLElement>(document, "font-sans-search-empty");
     expect(emptyEl.getAttribute("role")).toBe("status");
-    expect(emptyEl.textContent).toBe("맞는 글꼴이 없어요.");
+    expect(emptyEl.textContent).toBe("맞는 글꼴이 없어요");
 
     // Clear search -> selected row becomes active again and scrollIntoView/container scroll reveals it.
     const scrollIntoViewSpy = vi.fn();
@@ -1216,7 +1246,7 @@ describe("FontPicker #6871: 찾기 칸의 낭독 구조 — combobox · 펼침 �
     // 맞는 글꼴이 없으면: 알림은 status 역할로 서되 listbox 안이 아니다. listbox 안에는 option · group 밖의 것이 없다.
     setSearchInputValue(searchInput, "존재하지않는글꼴xyz");
     const status = getByRole(document.body, "status");
-    expect(status.textContent).toBe("맞는 글꼴이 없어요.");
+    expect(status.textContent).toBe("맞는 글꼴이 없어요");
     expect(status.closest('[role="listbox"]')).toBeNull();
     expect(listbox.contains(status)).toBe(false);
     expect(listbox.querySelector('[role="status"]')).toBeNull();

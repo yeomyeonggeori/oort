@@ -102,17 +102,19 @@ export function teamAiDelegatedAnswerOf(
 
 /**
  * Hermes 호출 마감(ADR-0201 증보 v4 P4 「그림 120초 / 검색 60초」, v4.2 `WorkerConfig::hermes_deadlines`의 기본값).
- * 서버 값을 화면이 읽을 길은 없다 — 증보가 바뀌면 이 표를 함께 고친다.
+ * 서버 값을 화면이 읽을 길은 없다 — 증보가 바뀌면 이 표를 함께 고친다. 앱 아이콘은 그림 한 장이라 그림과 같다(ADR-0240 D3).
  */
 export const TEAM_AI_DELEGATION_DEADLINE_MS = {
   image: 120_000,
   web_search: 60_000,
+  app_icon: 120_000,
 } as const satisfies Record<TeamAiDelegationKind, number>;
 
 /** 마감을 알리는 한 줄의 사전 키(`{minutes}` = 마감의 분). */
 export const TEAM_AI_DELEGATION_WAIT_COPY = {
   image: "teamAi.delegation.waitImage",
   web_search: "teamAi.delegation.waitSearch",
+  app_icon: "teamAi.delegation.waitImage",
 } as const satisfies Record<TeamAiDelegationKind, string>;
 
 /**
@@ -122,14 +124,15 @@ export const TEAM_AI_DELEGATION_WAIT_COPY = {
 export const TEAM_AI_DELEGATION_WAIT_SHORT_COPY = {
   image: "teamAi.delegation.waitImageShort",
   web_search: "teamAi.delegation.waitSearchShort",
+  app_icon: "teamAi.delegation.waitImageShort",
 } as const satisfies Record<TeamAiDelegationKind, string>;
 
 /**
  * 서버가 닫힌 낱말로 조립하는 위임 stage(`momo_agent::team_ai_task::delegation_stage_label`, 받기 전 갈래):
- * 「위임: {이름} · 그림」 / 「위임: {이름} · 검색」. 받은 뒤의 「위임 결과 수신: …」과 규칙이 거절해 쓰인 머리 「위임 중」은
+ * 「위임: {이름} · 그림」 / 「… · 검색」 / 「… · 앱 아이콘」. 받은 뒤의 「위임 결과 수신: …」과 규칙이 거절해 쓰인 머리 「위임 중」은
  * 기다림이 아니다(종류를 모른다).
  */
-const DELEGATION_STAGE = /^위임: .+ · (그림|검색)$/u;
+const DELEGATION_STAGE = /^위임: .+ · (?:(그림)|(검색)|앱 아이콘)$/u;
 
 /** 위임을 기다리는 중이라는 화면 사실: 종류와 그 마감 시각. */
 export interface TeamAiDelegationWait {
@@ -152,7 +155,7 @@ export function teamAiDelegationWait(
   if (run.spent === undefined || run.lastEventAtMs === undefined) return null;
   const match = DELEGATION_STAGE.exec(run.latestStage?.trim() ?? "");
   if (match === null) return null;
-  const kind: TeamAiDelegationKind = match[1] === "그림" ? "image" : "web_search";
+  const kind: TeamAiDelegationKind = match[1] ? "image" : match[2] ? "web_search" : "app_icon";
   const deadline = TEAM_AI_DELEGATION_DEADLINE_MS[kind];
   const untilMs = run.lastEventAtMs + deadline;
   if (nowMs >= untilMs) return null;

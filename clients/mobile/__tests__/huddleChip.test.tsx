@@ -17,7 +17,7 @@ import {
 import {ConversationHeader, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
 import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined, type HuddleLink} from '../src/design/HuddleChip';
 import {HeaderActionGroup} from '../src/design/HeaderActionGroup';
-import {formatHuddleCount} from '../src/design/headerParts';
+import {formatHuddleCount, HEADER_PARTS} from '../src/design/headerParts';
 import {space} from '../src/design/tokens';
 import {CONV} from '../src/features/conversation/convDesign';
 import {
@@ -42,6 +42,8 @@ afterEach(() => {
 
 const flatten = (style: unknown) => StyleSheet.flatten(style as never) as Record<string, unknown>;
 const DIRECTORY = makeDirectory([]);
+/** 참가하면 오른쪽 칸이 헤드폰 칸 하나를 잃고 칩과 그 간격을 얻는다. 뒤로 칸은 그대로라, 이름 알약의 가운데가 그 차이의 반만큼 옮는다. */
+const JOIN_SHIFT = (CONV.chipGap + huddleChipWidth({text: '4', micOff: false, fontScale: 1}) - CONV.groupCell) / 2;
 
 type JoinedPatch = {
   count?: number;
@@ -131,7 +133,7 @@ it('칩과 묶음 사이 간격은 칩의 오른쪽 바깥 여백이고 chipGap 
   expect(space.sm).toBe(CONV.chipGap);
   expect(space.xs).toBe(CONV.chipInnerGap); // 칩 안쪽 · 묶음 안 아이콘-수 간격은 이 토큰으로 그린다
   render(header(joined()));
-  expect(flatten(screen.getByTestId('huddle-chip-slot').props.style).marginRight).toBe(CONV.chipGap);
+  expect(flatten(screen.getByTestId('huddle-chip-slot').props.style)).toMatchObject({marginRight: CONV.chipGap, height: HEADER_PARTS.cellHeight});
   expect(flatten(screen.getByTestId('conversation-header-end').props.style).gap).toBe(0);
 });
 
@@ -1063,7 +1065,7 @@ describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
       entering.unmount();
     }
 
-    // 3) 왕복(열림 → 참가 → 열림 → 재참가): 나간 뒤 0pt 로 돌아오고, 다시 들어올 때 0ms 에 +7.5pt 보정이 다시 걸리며 끝난 뒤 0pt.
+    // 3) 왕복(열림 → 참가 → 열림 → 재참가): 나간 뒤 0pt 로 돌아오고, 다시 들어올 때 0ms 에 보정(`JOIN_SHIFT`)이 다시 걸리며 끝난 뒤 0pt.
     nativeAnim.resetCenterNativeTranslateX();
     const roundTrip = render(header(openHuddle, {memberCount: '6명'}));
     const staticOpen = snapshotHeader(null, 3);
@@ -1081,8 +1083,8 @@ describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
     expect(snapshotHeader(null, 3)).toEqual(staticOpen);
 
     roundTrip.rerender(header(joined(), {memberCount: '6명'}));
-    expect(readCenterLayoutLeft() + readCenterJsTranslateX()).toBe(7.5);
-    expect(readCenterLayoutLeft() + nativeAnim.getCenterNativeTranslateX(readCenterJsTranslateX())).toBe(7.5);
+    expect(readCenterLayoutLeft() + readCenterJsTranslateX()).toBe(JOIN_SHIFT);
+    expect(readCenterLayoutLeft() + nativeAnim.getCenterNativeTranslateX(readCenterJsTranslateX())).toBe(JOIN_SHIFT);
     act(() => {
       jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS + 500);
     });
@@ -1164,7 +1166,7 @@ describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
       expect(current.visualPillX).toBeCloseTo(startPillX, 4);
 
       for (let cycle = 1; cycle <= 2; cycle++) {
-        // 진입 0ms(첫 참가 · 두 번째 참가): 네이티브 먼저 / 배치 먼저 / 둘 다 반영 어느 프레임에서도 시작 자리를 넘지 않고(+7.5pt 튐 0) 0pt 로 이어진다.
+        // 진입 0ms(첫 참가 · 두 번째 참가): 네이티브 먼저 / 배치 먼저 / 둘 다 반영 어느 프레임에서도 시작 자리를 넘지 않고(튐 0) 0pt 로 이어진다.
         const enterStart = measureOrderingFrames(
           current,
           () => {
@@ -1343,13 +1345,13 @@ describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순�
     expect(atDock.chip!.width).toBeCloseTo(CONV.groupCell, 4);
     expect(atDock.chip!.right).toBeCloseTo(afterDock.group.x + CONV.groupCell, 4);
 
-    // 알약이 잘리지 않는 경우(pillShift > 0), 도킹 직전과 직후 알약의 x 가 0pt 로 이어져 7.5pt 튐이 없다.
+    // 알약이 잘리지 않는 경우(pillShift > 0), 도킹 직전과 직후 알약의 x 가 0pt 로 이어져 튐이 없다.
     if (pillShift > 0) {
       expect(atDock.pill.x).toBeCloseTo(afterDock.pill.x, 4);
     }
   });
 
-  it('들어오는 전환 0ms(부풂 중)에도 393 「디자인 6명」 알약이 7.5pt 튀지 않고 0pt 로 이어진다', () => {
+  it('들어오는 전환 0ms(부풂 중)에도 393 「디자인 6명」 알약이 튀지 않고 0pt 로 이어진다', () => {
     const chipW = huddleChipWidth({text: '4', micOff: false, fontScale: 1});
     const beforeJoin = headerRowGeometry({
       name: '디자인',
@@ -1370,7 +1372,7 @@ describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순�
       chipWidth: chipW,
       hasRestHuddleCell: true,
     });
-    expect(pillShift).toBe(7.5);
+    expect(pillShift).toBe(JOIN_SHIFT);
     // 부풂 끝(80ms, progress=0, swell=1)에서도 알약 x 는 참가 전과 같고 부푼 칩과 겹치지 않는다.
     const atSwellPeak = headerRowGeometry({
       name: '디자인',
@@ -1389,7 +1391,7 @@ describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순�
     expect(atSwellPeak.pill.right).toBeLessThan(atSwellPeak.chip!.x);
   });
 
-  it('ConversationHeader 가운데 칸이 진입 0ms 에 +7.5pt 보정으로 7.5pt 튐을 닫고, 긴 이름·동작 줄이기에는 보정을 걸지 않는다', async () => {
+  it('ConversationHeader 가운데 칸이 진입 0ms 에 보정으로 튐을 닫고, 긴 이름·동작 줄이기에는 보정을 걸지 않는다', async () => {
     jest.useFakeTimers();
     const w = {...WINDOW_BEFORE, width: 393, height: 852, fontScale: 1};
     Dimensions.set({window: w, screen: w});
@@ -1410,9 +1412,9 @@ describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순�
     const view = render(header(openSlot, {memberCount: '6명'}));
     expect(centerOffsetX()).toBe(0);
 
-    // open → joined 직후(progress=0): 가운데 칸이 +7.5pt 보정되어 이름 알약이 참가 전 자리에 그대로 선다.
+    // open → joined 직후(progress=0): 가운데 칸이 보정되어 이름 알약이 참가 전 자리에 그대로 선다.
     view.rerender(header(joined(), {memberCount: '6명'}));
-    expect(centerOffsetX()).toBe(7.5);
+    expect(centerOffsetX()).toBe(JOIN_SHIFT);
 
     // 긴 이름(말줄임)은 보정 없이 제자리를 지킨다(총 이동 0).
     view.rerender(header(joined(), {title: 'agent-lab-platform-engineering-oncall', memberCount: '6명'}));

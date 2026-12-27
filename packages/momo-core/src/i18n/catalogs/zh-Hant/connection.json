@@ -1,4 +1,5 @@
 {
   "connection.approval.offline": "目前離線，無法決定。重新連線後可在此核准或拒絕。",
-  "connection.approval.serverUnreachable": "無法連線到伺服器，現在無法決定。重新連線後可在此核准或拒絕。"
+  "connection.approval.serverUnreachable": "無法連線到伺服器，現在無法決定。重新連線後可在此核准或拒絕。",
+  "connection.load.reportsTitle": "無法載入檢舉"
 }

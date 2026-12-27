@@ -252,7 +252,10 @@ function renderLocaleEntry(locale, features) {
 }
 
 function renderLocaleFeature(catalog) {
+  // 문장마다 낱말마다 타입이 하나씩 생겨 일곱 언어의 사전만으로 타입 검사가 기가바이트를 쓴다(#8031). 모양은 이 생성기와 `--check`가 지키고,
+  // 쓰는 쪽은 적어 둔 타입(`MessageCatalog`)만 본다.
   return HEADER
+    + '// @ts-nocheck\n'
     + 'import type { MessageCatalog } from "../../types";\n\n'
     + `export const catalog: MessageCatalog = ${JSON.stringify(catalog, null, 2)};\n`;
 }

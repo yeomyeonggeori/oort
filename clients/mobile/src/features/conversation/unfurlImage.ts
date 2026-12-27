@@ -86,7 +86,8 @@ export class UnfurlImageCache {
 const previews = new UnfurlImageCache();
 const inflight = new Map<string, Promise<string>>();
 
-function readAsDataUrl(blob: Blob): Promise<string> {
+/** 신고된 사건의 그림도 이 길로 그린다(`moderation/useCase`): 폰에 파일로 남기지 않는다. */
+export function readAsDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () =>

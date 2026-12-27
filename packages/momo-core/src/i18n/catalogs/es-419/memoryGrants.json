@@ -33,7 +33,7 @@
   "memoryGrants.place.outsideServer": "Fuera del servidor de oort",
   "memoryGrants.place.sameServer": "Mismo servidor",
   "memoryGrants.place.sharedRunner": "Servidor compartido",
-  "memoryGrants.screen.empty": "Todavía no hay agentes para administrar.",
+  "memoryGrants.screen.empty": "Todavía no hay agentes para administrar",
   "memoryGrants.screen.emptyDetail": "Cuando este espacio tenga agentes, podrás permitir aquí la memoria del equipo.",
   "memoryGrants.screen.lead": "Elige qué agentes pueden leer la memoria del equipo. Todos comienzan desactivados.",
   "memoryGrants.screen.loadError": "No se pudo cargar la lista de permisos.",

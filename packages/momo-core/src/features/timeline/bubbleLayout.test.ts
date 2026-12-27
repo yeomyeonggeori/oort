@@ -26,6 +26,13 @@ describe("bubbleLayout", () => {
     expect(bubbleLayout({ ...base, rows: [row(0), { ...next, startsGroup: true }] })[0]!.showTime).toBe(true);
   });
 
+  it("보내는 중인 글은 어림 시각이 앞 글보다 조금 앞서도 이어진다 (#5641)", () => {
+    const echo = (seconds: number) => bubbleLayout({ ...base, rows: [row(0), row(seconds, { kind: "pending" })] })[1]!.shapePosition;
+    expect([echo(-1), echo(-179)]).toEqual(["last", "last"]);
+    // 못 보낸 채 남은 옛 글은 잇지 않는다.
+    expect(echo(-180)).toBe("single");
+  });
+
   it("날짜 줄이 없어도 자정을 넘지 않는다", () => {
     const createdAtMs = new Date(2026, 0, 13).getTime();
     const current = row(0, { createdAtMs: createdAtMs - 1 });
@@ -83,15 +90,15 @@ describe("bubbleLayout", () => {
   const card = (seconds: number) => row(seconds, { content: "fullCard" });
   const bare = { showName: false, avatarSize: 0, showTime: false };
 
-  it.each(["phone", "desktop"] as const)("M-4 · D-3b: %s 끝의 넓은 카드 앞에 사진을 둔다", (screen) => {
+  it.each([["phone", 28], ["desktop", 36]] as const)("M-4 · D-3b: %s 끝의 넓은 카드 앞에 사진 %i을 둔다", (screen, face) => {
     const other = row(31, { authorMemberId: "b" });
     const rows = [row(0), row(15), card(30), other];
     expect(bubbleLayout({ ...base, screen, rows })).toMatchObject([
-      { showName: true, avatarSize: 0 }, { showName: false, avatarSize: 28 },
-      { ...bare, shapePosition: "last" }, { showName: true, avatarSize: 28 },
+      { showName: true, avatarSize: 0 }, { showName: false, avatarSize: face },
+      { ...bare, shapePosition: "last" }, { showName: true, avatarSize: face },
     ]);
     expect(bubbleLayout({ ...base, screen, rows: [row(0), card(30), other] })).toMatchObject([
-      { showName: true, avatarSize: 28 }, bare, { showName: true, avatarSize: 28 },
+      { showName: true, avatarSize: face }, bare, { showName: true, avatarSize: face },
     ]);
   });
 
@@ -112,9 +119,9 @@ describe("bubbleLayout", () => {
     ["phone", "dm", false, 0],
     ["phone", "groupDm", true, 28],
     ["phone", "channel", true, 28],
-    ["desktop", "dm", false, 28],
-    ["desktop", "groupDm", true, 28],
-    ["desktop", "channel", true, 28],
+    ["desktop", "dm", false, 36],
+    ["desktop", "groupDm", true, 36],
+    ["desktop", "channel", true, 36],
   ] as const)("M-2~4, D-2, D-3b: %s %s", (screen, conversation, showName, avatarSize) => {
     const options = { ...base, screen, conversation, rows: [row(0), row(1)] };
     expect(bubbleLayout(options)[0]).toMatchObject({

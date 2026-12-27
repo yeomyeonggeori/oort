@@ -32,8 +32,12 @@ export function requestCardEarned(run: AgentRunProgress): boolean {
   return run.claimedAtMs === undefined || run.stepCount >= 2;
 }
 
-/** 지금 장이 서는가. 예외로 선 장을 계속 세워 두는 일(대기 → 가져감)은 표면이 기억한다. */
+/**
+ * 지금 장이 서는가. 예외로 선 장을 계속 세워 두는 일(대기 → 가져감)은 표면이 기억한다. 우리 워커의 줄에서 기다리는 run에는 서지 않는다:
+ * 시작하면 그 줄이 목록에서 빠져 장도 함께 사라진다.
+ */
 export function requestCardStands(run: AgentRunProgress, nowMs: number): boolean {
+  if (run.ours !== undefined) return false;
   return (
     requestCardEarned(run) ||
     run.phase === "failed" ||

@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {
   fetchHumanControlSignatureRequired,
 } from '@momo/core/features/auth/deviceKeys';
@@ -16,14 +17,14 @@ import {
   pendingPermission,
   permissionFailure,
   permissionLapsed,
-  PERMISSION_LAPSED_LINE,
-  permissionSentLine,
+  PERMISSION_LAPSED_KEY,
+  permissionSentKey,
   rejectWithInstructionLine,
   type PendingPermission,
 } from '@momo/core/features/workbench/agentPane';
 import {
-  PERMISSION_PREVIEW_KIND_LABEL,
-  PERMISSION_PREVIEW_LOADING_LINE,
+  PERMISSION_PREVIEW_KIND_KEYS,
+  PERMISSION_PREVIEW_LOADING_KEY,
   permissionAllowGone,
   permissionGateAsk,
   permissionPreviewGate,
@@ -31,6 +32,7 @@ import {
   type PermissionPreviewGate,
 } from '@momo/core/features/workbench/permissionPreviewGate';
 import type {PermissionPreview} from '@momo/core/features/workbench/permissionPreview';
+import type {WorkRunnerPlace} from '@momo/core/features/work/workLocation';
 import type {WorkSessionEvent} from '@momo/core/features/work/workSessionModel';
 import {
   decideWorkPermission,
@@ -101,8 +103,8 @@ import {useDeviceKey} from '../deviceKey/useDeviceKey';
 export const SIGNING_REQUIRED_QUERY_KEY = (workspaceId: string) =>
   ['device-keys', workspaceId, 'signing-context', 'human-control-required'] as const;
 
-/** Why this phone cannot sign right now, or null when it can. */
-type SignBlock = string | null;
+/** Why this phone cannot sign right now (a dictionary key), or null when it can. */
+type SignBlock = PlainMessageKey | null;
 
 /** How long a just-opened allow ignores presses (see `readySince`). */
 export const ALLOW_SETTLE_MS = 700;
@@ -203,8 +205,8 @@ export function usePermissionPreviewGate(
   sessionId: string,
   permission: PendingPermission | null,
   enabled: boolean,
-  /** 막힘 문장의 답할 곳(#5593 수리 3회차 M2): 컴퓨터 이름, 없으면 실행 위치의 주어(`workRunnerPlace`). 없으면 「실행하는 컴퓨터에서」. */
-  hostName?: string,
+  /** 막힘 문장의 답할 곳(#5593 수리 3회차 M2, `workRunnerPlace`). 없으면 「실행하는 컴퓨터에서」. */
+  place?: WorkRunnerPlace,
 ): PermissionPreviewGate {
   const requestEventId = permission?.requestEventId ?? '';
   const read = useQuery({
@@ -224,7 +226,7 @@ export function usePermissionPreviewGate(
       : read.isError
         ? {status: 'error'}
         : {status: 'loading'},
-    hostName,
+    place,
   );
 }
 
@@ -232,13 +234,13 @@ export function usePermissionPreviewGate(
 function signBlockFor(view: ReturnType<typeof useDeviceKey>['view']): SignBlock {
   return view.kind === 'approved'
     ? view.biometryOff
-      ? 'Face ID가 꺼져 있어 허락과 지시에 서명할 수 없어요. 설정에서 oort의 Face ID를 켜 주세요.'
+      ? 'work.sign.biometryOff'
       : null
     : view.kind === 'loading'
-      ? '이 폰의 지시 서명 키를 확인하는 중이에요.'
+      ? 'work.sign.keyLoading'
       : view.kind === 'reconnect'
-        ? '로그인이 끝나 이 폰의 지시 키를 다시 연결해야 해요. 프로필 › 지시 기기에서 다시 연결해 주세요.'
-        : '이 폰은 아직 지시 기기가 아니에요. 프로필 › 지시 기기에서 등록하고 맥의 승인을 받아 주세요.';
+        ? 'work.sign.reconnect'
+        : 'work.sign.notEnrolled';
 }
 
 /**
@@ -252,7 +254,7 @@ export function useSignedWorkSurface(
   memberId: string,
   session: WorkSession,
   events: readonly WorkSessionEvent[],
-  hostName?: string,
+  place?: WorkRunnerPlace,
 ) {
   const owner = session.memberId.toLowerCase() === memberId.toLowerCase();
   const flag = useSigningFlag(workspaceId, owner);
@@ -277,7 +279,7 @@ export function useSignedWorkSurface(
     session.id,
     permission,
     owner && required,
-    hostName,
+    place,
   );
   const block: SignBlock = signBlockFor(key.view);
   const fallbackReject = useMemo(
@@ -304,7 +306,7 @@ export function SignedWorkControls({
   events,
   online,
   focusToken,
-  hostName,
+  place,
 }: {
   workspaceId: string;
   memberId: string;
@@ -313,10 +315,10 @@ export function SignedWorkControls({
   online: boolean;
   /** 권한 요청 알림이 이 카드로 착지했다(#5593). 값이 바뀔 때마다 낭독 초점이 카드의 질문으로 간다. */
   focusToken?: number;
-  /** 막힘 문장의 답할 곳 — 안내 상자와 같은 「{맥 이름}에서 답해 주세요」(이름이 없으면 실행 위치의 주어, `workRunnerPlace`). */
-  hostName?: string;
+  /** 막힘 문장의 답할 곳 — 안내 상자와 같은 「{맥 이름}에서 답해 주세요」(`workRunnerPlace`). */
+  place?: WorkRunnerPlace;
 }): React.JSX.Element | null {
-  const surface = useSignedWorkSurface(workspaceId, memberId, session, events, hostName);
+  const surface = useSignedWorkSurface(workspaceId, memberId, session, events, place);
   // D-11: nothing changes unless the server says signatures are required.
   if (!surface.owner || !surface.required) return null;
   return (
@@ -372,6 +374,7 @@ export function SignedWorkControlsView({
   /** `SignedWorkControls.focusToken` 그대로. */
   focusToken?: number;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   // 닿지 않은 「거부 + 지시」의 글을 지시 칸으로 옮긴다(버리지 않는다, D-5b).
   const [seed, setSeed] = useState<{text: string} | null>(null);
@@ -380,7 +383,7 @@ export function SignedWorkControlsView({
       {block ? (
         <View style={styles.blockWrap}>
           <Sentence style={styles.blockText} testID="work-signed-block">
-            {block}
+            {formatMessage(block)}
           </Sentence>
         </View>
       ) : null}
@@ -460,11 +463,11 @@ export function PermissionCard({
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<CardOutcome>(
     lapsed
-      ? {tone: 'closed', text: PERMISSION_LAPSED_LINE}
+      ? {tone: 'closed', text: formatMessage(PERMISSION_LAPSED_KEY)}
       : initial?.outcome ?? null,
   );
   // #3118 H1: the question comes from the checked preview, never agent.status.
-  const ask = permissionGateAsk(preview);
+  const ask = formatMessage(permissionGateAsk(preview));
   const checked = preview.state === 'ready' ? preview : null;
   // The preview landing reflows the card: a finger already on its way to
   // 거부 can meet an allow button instead. Allow takes no press in the first
@@ -484,9 +487,9 @@ export function PermissionCard({
   const allowGone = permissionAllowGone(preview);
   const blockLine =
     preview.state === 'loading'
-      ? PERMISSION_PREVIEW_LOADING_LINE
+      ? formatMessage(PERMISSION_PREVIEW_LOADING_KEY)
       : preview.state === 'blocked'
-        ? preview.line
+        ? formatMessage(preview.line.key, preview.line.values as never)
         : null;
   // VoiceOver has no live regions: say the reason when it changes (design-review L3).
   useEffect(() => {
@@ -519,7 +522,7 @@ export function PermissionCard({
         preview: checked.preview,
         sha256: checked.sha256,
       });
-      setOutcome({tone: 'sent', text: permissionSentLine('allow_once', scope)});
+      setOutcome({tone: 'sent', text: formatMessage(permissionSentKey('allow_once', scope))});
     } catch (err) {
       const failure = permissionFailure(err, formatMessage);
       if (failure.closed) setOutcome({tone: 'closed', text: failure.text});
@@ -548,19 +551,20 @@ export function PermissionCard({
         if (out.state === 'reject_failed') throw out.error;
         const delivered = out.instruction.state === 'sent';
         if (!delivered) onUndelivered(text);
+        const said = rejectWithInstructionLine(
+          delivered,
+          out.instruction.state === 'not_delivered'
+            ? failureMessageText(formatMessage, out.instruction.message)
+            : undefined,
+        );
         setOutcome({
           tone: delivered ? 'sent' : 'partial',
-          text: rejectWithInstructionLine(
-            delivered,
-            out.instruction.state === 'not_delivered'
-              ? failureMessageText(formatMessage, out.instruction.message)
-              : undefined,
-          ),
+          text: formatMessage(said.key, said.values as never),
         });
         return;
       }
       await (actions ? actions.reject(permission) : fallbackReject!(permission));
-      setOutcome({tone: 'sent', text: permissionSentLine('reject_once')});
+      setOutcome({tone: 'sent', text: formatMessage(permissionSentKey('reject_once'))});
     } catch (err) {
       const failure = permissionFailure(err, formatMessage);
       if (failure.closed) setOutcome({tone: 'closed', text: failure.text});
@@ -572,7 +576,7 @@ export function PermissionCard({
 
   return (
     <View style={styles.card} testID="work-permission-card">
-      <SectionLabel label="권한 요청" />
+      <SectionLabel label={formatMessage('work.permission.section')} />
       <View style={styles.cardBody}>
         <Sentence
           ref={askRef}
@@ -585,14 +589,14 @@ export function PermissionCard({
             would push it below the fold (#3128). Hidden once decided. */}
         {outcome ? null : preview.state === 'loading' ? (
           <Sentence style={styles.hint} testID="work-permission-preview-loading">
-            {PERMISSION_PREVIEW_LOADING_LINE}
+            {blockLine}
           </Sentence>
         ) : preview.state === 'blocked' ? (
           <Sentence
             style={styles.hint}
             testID="work-permission-preview-blocked"
             accessibilityLiveRegion="polite">
-            {preview.line}
+            {blockLine}
           </Sentence>
         ) : null}
         {shown ? (
@@ -604,12 +608,14 @@ export function PermissionCard({
           <View
             style={styles.previewBox}
             testID="work-permission-preview"
-            accessibilityLabel={`요청 미리보기, ${PERMISSION_PREVIEW_KIND_LABEL[shown.kind]}`}>
+            accessibilityLabel={formatMessage('work.permission.previewAria', {
+              kind: formatMessage(PERMISSION_PREVIEW_KIND_KEYS[shown.kind]),
+            })}>
             {permissionPreviewRows(shown).map(row => (
               // The gutter rule is on the text only: a label never has it, so
               // a line break inside a field cannot pass for a label (H2).
               <View key={row.key} style={styles.previewRow}>
-                <Text style={styles.previewLabel}>{row.label}</Text>
+                <Text style={styles.previewLabel}>{formatMessage(row.labelKey)}</Text>
                 <Text
                   selectable
                   style={styles.preview}
@@ -638,22 +644,22 @@ export function PermissionCard({
           <>
             {!online ? (
               <Sentence style={styles.hint}>
-                오프라인이라 지금은 결정할 수 없어요.
+                {formatMessage('work.permission.offline')}
               </Sentence>
             ) : null}
             {asking ? null : (
               <>
                 {allowGone ? (
                   <OutlineButton
-                    label="이번 한 번 허락"
+                    label={formatMessage('work.permission.allowOnce')}
                     disabled
                     onPress={() => {}}
                     testID="work-permission-allow"
                   />
                 ) : (
                   <PrimaryButton
-                    label="이번 한 번 허락"
-                    busyLabel="Face ID 확인 중"
+                    label={formatMessage('work.permission.allowOnce')}
+                    busyLabel={formatMessage('work.sign.checking')}
                     busy={busy === 'once'}
                     disabled={!allowable || (busy !== null && busy !== 'once')}
                     onPress={() => void allow('once')}
@@ -661,7 +667,7 @@ export function PermissionCard({
                   />
                 )}
                 <OutlineButton
-                  label="이 세션 동안 허락"
+                  label={formatMessage('work.permission.allowSession')}
                   disabled={!allowable || busy !== null}
                   onPress={() => void allow('session')}
                   testID="work-permission-allow-session"
@@ -671,7 +677,7 @@ export function PermissionCard({
             {asking ? (
               <View style={styles.rejectBox} testID="work-permission-reject-confirm">
                 <Text style={styles.fieldLabel} nativeID="reject-note-label">
-                  거부하면서 보낼 지시 (비우면 거부만 보내요)
+                  {formatMessage('work.permission.rejectNote')}
                 </Text>
                 <TextInput
                   lineBreakStrategyIOS="hangul-word"
@@ -680,28 +686,30 @@ export function PermissionCard({
                   onChangeText={setNote}
                   multiline
                   editable={busy === null && block === null && actions !== null}
-                  placeholder={
+                  placeholder={formatMessage(
                     block === null && actions !== null
-                      ? '예: 그 파일 말고 테스트만 고쳐 줘'
-                      : '이 폰에서는 거부만 보낼 수 있어요'
-                  }
+                      ? 'work.permission.rejectNotePlaceholder'
+                      : 'work.permission.rejectNoteClosed',
+                  )}
                   placeholderTextColor={palette.textFaint}
                   keyboardAppearance={keyboardAppearance}
-                  accessibilityLabel="거부하면서 보낼 지시"
+                  accessibilityLabel={formatMessage('work.permission.rejectNoteAria')}
                   accessibilityLabelledBy="reject-note-label"
                   testID="work-permission-reject-note"
                 />
                 <Sentence style={styles.hint}>
-                  지시는 Face ID로 서명해 다음 차례에 전달돼요.
+                  {formatMessage('work.permission.rejectNoteHint')}
                 </Sentence>
                 <DangerButton
-                  label={note.trim() !== '' ? '거부하고 지시 보내기' : '거부 보내기'}
+                  label={formatMessage(
+                    note.trim() !== '' ? 'work.permission.rejectWithNote' : 'work.permission.rejectOnly',
+                  )}
                   disabled={!rejectable || busy !== null}
                   onPress={() => void reject()}
                   testID="work-permission-reject-commit"
                 />
                 <OutlineButton
-                  label="취소"
+                  label={formatMessage('common.action.cancel')}
                   disabled={busy !== null}
                   onPress={() => setAsking(false)}
                   testID="work-permission-reject-cancel"
@@ -709,7 +717,7 @@ export function PermissionCard({
               </View>
             ) : (
               <OutlineButton
-                label="거부"
+                label={formatMessage('work.permission.reject')}
                 disabled={!rejectable || busy !== null}
                 onPress={() => {
                   setError(null);
@@ -787,12 +795,14 @@ function InstructionBox({
     setText('');
     setNote({
       failed: false,
-      text: mode === 'queue' ? '다음 차례에 전달돼요.' : '지금 차례에 끼어들었어요.',
+      text: formatMessage(
+        mode === 'queue' ? 'work.instruct.sentQueue' : 'work.instruct.sentInterrupt',
+      ),
     });
   };
   return (
     <View style={styles.card} testID="work-instruction-box">
-      <SectionLabel label="다음 지시" />
+      <SectionLabel label={formatMessage('work.instruct.label')} />
       <View style={styles.cardBody}>
         <TextInput
           lineBreakStrategyIOS="hangul-word"
@@ -804,23 +814,27 @@ function InstructionBox({
           }}
           multiline
           editable={ready && busy === null}
-          placeholder={ready ? '다음 지시를 적어요' : '지금은 지시를 보낼 수 없어요'}
+          placeholder={formatMessage(
+            ready ? 'work.instruct.placeholder' : 'work.instruct.placeholderClosed',
+          )}
           placeholderTextColor={palette.textFaint}
           keyboardAppearance={keyboardAppearance}
-          accessibilityLabel="다음 지시"
+          accessibilityLabel={formatMessage('work.instruct.label')}
           testID="work-instruction-input"
         />
         {quiet ? (
           <OutlineButton
-            label={busy === 'queue' ? 'Face ID 확인 중' : '다음 차례로 보내기'}
+            label={formatMessage(
+              busy === 'queue' ? 'work.sign.checking' : 'work.instruct.queue',
+            )}
             disabled={!ready || text.trim() === '' || busy !== null}
             onPress={() => void send('queue')}
             testID="work-instruction-queue"
           />
         ) : (
           <PrimaryButton
-            label="다음 차례로 보내기"
-            busyLabel="Face ID 확인 중"
+            label={formatMessage('work.instruct.queue')}
+            busyLabel={formatMessage('work.sign.checking')}
             busy={busy === 'queue'}
             disabled={!ready || text.trim() === '' || busy === 'interrupt'}
             onPress={() => void send('queue')}
@@ -828,7 +842,7 @@ function InstructionBox({
           />
         )}
         <OutlineButton
-          label="지금 끼어들기"
+          label={formatMessage('work.instruct.interrupt')}
           disabled={!ready || text.trim() === '' || busy !== null}
           onPress={() => void send('interrupt')}
           testID="work-instruction-interrupt"
@@ -837,8 +851,7 @@ function InstructionBox({
           accessibilityRole={note?.failed ? 'alert' : undefined}
           style={[styles.hint, note?.failed && styles.dangerText]}
           testID="work-instruction-note">
-          {note?.text ??
-            '기본은 다음 차례 예약이에요. 보낼 때마다 Face ID로 서명해요.'}
+          {note?.text ?? formatMessage('work.instruct.note')}
         </Sentence>
       </View>
     </View>

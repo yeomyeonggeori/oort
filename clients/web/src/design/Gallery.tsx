@@ -126,6 +126,7 @@ import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
 import { Tooltip } from "@/design/ui/tooltip";
 import { BUTTON_SHAPES, type ButtonShape } from "@/design/buttonShape";
+import { QrCode } from "@/design/ui/qr-code";
 import { RadioTile } from "@/design/ui/radio-tile";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
@@ -234,8 +235,9 @@ const BUTTON_KINDS = [
   },
 ] as const;
 
-/** 아이콘 단추 크기 셋과 한 변(px) (DS-12 #6080, components.md 「아이콘 단추」 절). */
+/** 아이콘 단추 크기 넷과 한 변(px) (DS-12 #6080, components.md 「아이콘 단추」 절). */
 const ICON_BUTTON_SIZES = [
+  { size: "xs", px: 26 },
   { size: "sm", px: 28 },
   { size: "md", px: 32 },
   { size: "default", px: 34 },
@@ -256,6 +258,7 @@ const MOTION_VOCABULARY = [
   "scrim-press",
   "plugin-marketplace-row",
   "channel-head",
+  "head-name-button",
   "row-wash",
   "underline-tab-hint",
   "motion-instant",
@@ -378,7 +381,7 @@ function ButtonSpecGallery() {
   );
 }
 
-/** 아이콘 단추 크기 3 × 상태 6 = 18칸 + 종류 4 · 열린 툴팁 (DS-12 #6080). */
+/** 아이콘 단추 크기 4 × 상태 6 = 24칸 + 종류 4 · 열린 툴팁 (DS-12 #6080). */
 function IconButtonSpecGallery() {
   const t = useFormatMessage();
   return (
@@ -2083,6 +2086,20 @@ function GalleryBody() {
                   </Button>
                 </div>
               </figure>
+            ) : name === "head-name-button" ? (
+              <figure key={name} className="flex min-w-action-sm flex-col gap-2">
+                <figcaption className="text-meta text-ink-muted">{name}</figcaption>
+                <div className="channel-head">
+                  <div className="channel-head-main flex items-center">
+                    <button
+                      type="button"
+                      className="head-name-button min-w-0 truncate rounded-sm text-ink press focus-visible:focus-ring"
+                    >
+                      {name}
+                    </button>
+                  </div>
+                </div>
+              </figure>
             ) : (
               <figure key={name} className="flex min-w-action-sm flex-col gap-2">
                 <figcaption className="text-meta text-ink-muted">{name}</figcaption>
@@ -2463,6 +2480,11 @@ function NewPartsGallery() {
             retryLabel={t("app.load.retry")}
             onRetry={() => undefined}
           />
+        </Card>
+        <Card className="p-card">
+          <Export name="QrCode">
+            <QrCode payload="oort" label={t("settings.invite.qrLabel")} testId="gallery-qr-code" />
+          </Export>
         </Card>
       </div>
     </section>

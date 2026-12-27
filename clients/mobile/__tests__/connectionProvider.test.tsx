@@ -240,8 +240,9 @@ describe('결정 ② — 셸 띠는 기기 오프라인·서버에 닿지 못함
     expect(strip()).toHaveTextContent('받아 둔 내용만 보여요. 연결되면 자동으로 이어져요.', {exact: false});
     expect(strip()!.props.accessibilityRole).toBe('text');
     expect(within(strip()!).queryByTestId('shell-connection-strip-action')).toBeNull();
-    const satellite = screen.getByTestId('shell-connection-strip-loader-satellite', {includeHiddenElements: true});
-    expect(JSON.stringify(satellite.props.style)).toContain('-45deg');
+    // 눈을 감고 멈춘 얼굴이다. 대화 머리의 얼굴은 다시 붙는 중이라 멈추지 않는다.
+    expect(screen.getByTestId('shell-connection-strip-loader-still', {includeHiddenElements: true})).toBeTruthy();
+    expect(screen.queryByTestId('connection-loader-still', {includeHiddenElements: true})).toBeNull();
     expect(header()).toHaveTextContent('연결 중…');
     expect(header()!.props.accessibilityRole).toBe('text');
     expect(within(header()!).queryByTestId('connection-banner-action')).toBeNull();

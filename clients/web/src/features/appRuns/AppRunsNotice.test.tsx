@@ -240,8 +240,15 @@ describe("「끄기」", () => {
     expect(screen.queryByRole("button")).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: "끄기" })).toBeTruthy());
     expect(screen.queryByTestId("app-runs-off-done")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("끄지 못했어요. 다시 눌러 주세요.");
     await comeBack();
     expect(posts).toEqual([]);
+    // 다시 누르면 그 말은 거두고, 이번에 되면 끈 것으로 끝난다(#8126).
+    fireEvent.click(screen.getByTestId("app-runs-off"));
+    expect(screen.queryByTestId("app-runs-off-failed")).toBeNull();
+    await waitFor(() => expect(shell.holds).toBe(false));
+    await finishClosing();
+    expect(notice()).toBeNull();
   });
 });
 
@@ -331,6 +338,20 @@ describe("설정 줄", () => {
     await waitFor(() => expect(toggle().getAttribute("aria-checked")).toBe("true"));
     // 여기서 켠 것은 카드에 답한 것이 아니다. 누구에게 가는지는 카드가 말한다.
     expect(posts).toEqual([]);
+
+    // 셸이 적지 못하면 스위치는 그대로이고 한 줄로 말한다. 다시 눌러 되면 거둔다(#8126).
+    const failed = () => screen.queryByTestId("app-runs-switch-failed")?.textContent;
+    const setOn = vi.spyOn(shell.bridge, "setOn");
+    setOn.mockRejectedValueOnce("app-runs-write-failed");
+    fireEvent.click(toggle());
+    await waitFor(() => expect(failed()).toBe("끄지 못했어요. 다시 눌러 주세요."));
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle());
+    await waitFor(() => expect(toggle().getAttribute("aria-checked")).toBe("false"));
+    expect(failed()).toBeUndefined();
+    setOn.mockRejectedValueOnce("app-runs-write-failed");
+    fireEvent.click(toggle());
+    await waitFor(() => expect(failed()).toBe("켜지 못했어요. 다시 눌러 주세요."));
 
     cleanup();
     takes = false;

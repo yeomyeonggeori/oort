@@ -121,7 +121,7 @@ export function runStatusLine(
   }
   if (!open) steps.push({ key: "result", text: runPhaseLabel(facts, formatMessage) });
   // 대기 중인 줄은 「앞에 m건」을 함께 말한다: 깨웠는데도 안 가져가는 이유가 그것일 수 있다.
-  const detail = runPhaseDetail(facts, nowMs, formatMessage);
+  const detail = runPhaseDetail(facts, nowMs, formatMessage, { sayAhead: true });
   return {
     runId: progress.id,
     agentMemberId: progress.agentMemberId,
@@ -175,6 +175,9 @@ export function keepsRunReceipt(
  * 메시지 id → 그 메시지가 일으킨 run들. 목록(타임라인)이 한 번 계산해 행에 넘긴다:
  * 행마다 스토어를 구독하면 아무 run이나 바뀔 때 화면의 모든 줄이 다시 그려진다.
  * 같은 메시지가 여러 에이전트를 불렀으면 먼저 생긴 run이 위다.
+ *
+ * 우리 워커의 줄에서 기다리는 run은 **앞의 수가 있을 때만** 글 곁에 선다(ADR-0245 CQ7). 그 줄은 시작하면 목록에서
+ * 빠지므로, 수 없이 낱말을 세우면 섰다가 지기만 한다. 받았다는 말은 입력칸 위의 줄이 한다.
  */
 export function runsByTriggerMessage(
   rows: readonly AgentRunProgress[]
@@ -182,6 +185,7 @@ export function runsByTriggerMessage(
   const out = new Map<string, AgentRunProgress[]>();
   for (const row of rows) {
     if (row.triggerMessageId === undefined) continue;
+    if (row.ours !== undefined && !row.turnsAhead) continue;
     const key = row.triggerMessageId.toLowerCase();
     const list = out.get(key);
     if (list === undefined) out.set(key, [row]);

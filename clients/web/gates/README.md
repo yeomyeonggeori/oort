@@ -16,7 +16,7 @@ npm --prefix clients/web run gate:nightly
 
 이 명령(`clients/web/scripts/run-web-engine-nightly.mjs`)이 돌리는 대상:
 - 빌드 불필요 게이트 1개: `gate:hangul`
-- Playwright 브라우저 시험 53파일: `clients/web/src/**/*.{browser,chromium}.test.{ts,tsx}` 가운데 실제 Playwright를 쓰는 46파일(jsdom 전용 `DesktopNotifications.browser.test.tsx` · `DesktopNotificationGroup.browser.test.tsx`와 맥 전용 `composerPaste.browser.test.ts` 제외) + 내부 Playwright `skipIf` 블록을 품은 혼합 시험 7파일(`OortLoader.motion.test.tsx`, `motion.test.ts`, `skel.test.ts`, `overlayMotion.test.ts`, `panelMotion.test.ts`, `composerExpressionSuggest.test.tsx`, `WelcomeKickoff.product.test.tsx`)
+- Playwright 브라우저 시험 53파일: `clients/web/src/**/*.{browser,chromium}.test.{ts,tsx}` 가운데 실제 Playwright를 쓰는 47파일(jsdom 전용 `DesktopNotifications.browser.test.tsx` · `DesktopNotificationGroup.browser.test.tsx`와 맥 전용 `composerPaste.browser.test.ts` 제외) + 내부 Playwright `skipIf` 블록을 품은 혼합 시험 6파일(`motion.test.ts`, `skel.test.ts`, `overlayMotion.test.ts`, `panelMotion.test.ts`, `composerExpressionSuggest.test.tsx`, `WelcomeKickoff.product.test.tsx`)
 - 표준 `dist/` 빌드 공유 게이트 36개: `gate:shell`, `gate:theme-bundle`, `gate:app-opens`, `gate:ade`, `gate:ailink`, `gate:answer-in-place`, `gate:approvals`, `gate:attachment`, `gate:background-resume`, `gate:boot`, `gate:channel-header`, `gate:composer`, `gate:connection`, `gate:csp`, `gate:csp-deploy`*(도구 조건 아래 참고)*, `gate:display-control`, `gate:expression-jitter`, `gate:fold`, `gate:image-card`, `gate:pin`, `gate:quote`, `gate:refresh-tabs`, `gate:request-card`, `gate:scroll`, `gate:send-follow`, `gate:suggest-fold`, `gate:theme`, `gate:thread-hold`, `gate:borders`, `gate:timeline-still`(`TIMELINE_STILL_SETS=new`), `gate:typing`, `gate:typing-jitter`, `gate:webhook`, `gate:wire`, `gate:work-console`, `gate:work-panel`
 - 전용 `--mode` 빌드 게이트 4개: `gate:huddle`, `gate:channel-header-fit` (`huddle-gate`), `gate:my-sessions` (`my-sessions-gate`), `gate:agent-hub` (`agent-hub-gate`)
 
@@ -31,6 +31,9 @@ npx --prefix clients/web playwright install --with-deps chromium webkit
 ```bash
 WEB_NIGHTLY_ENGINES=chromium WEB_NIGHTLY_ONLY=gate:fold,gate:quote npm --prefix clients/web run gate:nightly
 ```
+
+### 재지 않음 (종료 코드 3)
+게이트는 재지 못한 밤을 스스로 말한다: `gate:timeline-still`은 부하가 문턱(`TIMELINE_STILL_LOAD_MAX`)을 넘거나 알려진 장면을 만들지 못하면 종료 코드 3으로 끝난다. 러너는 어느 게이트든 3을 「재지 않음」으로 따로 세어 요약에 이름을 남긴다. 통과가 아니고, 야간을 빨갛게 하지도 않는다(하나도 통과하지 못한 밤은 빨강이다). 1과 그 밖의 코드는 실패다.
 
 ### 격리 목록 (`clients/web/gates/quarantine.json`)
 흔들리거나 알려진 미해결 이슈로 야간 레인을 막는 게이트·시험은 `clients/web/gates/quarantine.json`의 `entries`에 `{ "name": "...", "reason": "..." }` 형식으로 적는다. 러너는 격리된 항목을 건너뛰고 요약에 수와 까닭을 남기며, 모르는 이름이 목록에 남아 있으면 실패한다.

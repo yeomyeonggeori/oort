@@ -57,12 +57,15 @@ function s2Guide(state: GuideState): { lineKey: PlainMessageKey; detailKey?: Pla
 export function InviteStage({
   workspaceId,
   workspaceName = "oort",
+  makerName = "",
   onSkip,
   onContinue,
   headingRef,
 }: {
   workspaceId: string;
   workspaceName?: string;
+  /** 초대 카드에 실리는 내 표시 이름. */
+  makerName?: string;
   onSkip: () => void;
   onContinue: () => void;
   /** 단계 착지 포커스(OwnerOnboarding). 코메토의 문장이 받는다. */
@@ -132,8 +135,10 @@ export function InviteStage({
         <IssuedInviteCard
           issued={issued}
           workspaceName={workspaceName}
+          makerName={makerName}
           issuedRef={issuedRef}
           copyMode="single"
+          copyVariant="secondary"
           footnote={formatMessage(S2_CODE_NOTE_KEY)}
         />
       )}

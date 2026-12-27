@@ -479,6 +479,42 @@ export const messageKeys = [
   "releaseNotes.v0152.workStepsChanged",
   "releaseNotes.v0152.workStepsTitle",
   "releaseNotes.v0152.workStepsTryIt",
+  "releaseNotes.v0153.adminInviteChanged",
+  "releaseNotes.v0153.adminInviteTitle",
+  "releaseNotes.v0153.adminInviteTryIt",
+  "releaseNotes.v0153.agentsLine1",
+  "releaseNotes.v0153.agentsLine2",
+  "releaseNotes.v0153.aheadCountChanged",
+  "releaseNotes.v0153.aheadCountTitle",
+  "releaseNotes.v0153.aheadCountTryIt",
+  "releaseNotes.v0153.askLayerChanged",
+  "releaseNotes.v0153.askLayerTitle",
+  "releaseNotes.v0153.askLayerTryIt",
+  "releaseNotes.v0153.conversationsLine1",
+  "releaseNotes.v0153.conversationsLine2",
+  "releaseNotes.v0153.conversationsLine3",
+  "releaseNotes.v0153.conversationsLine4",
+  "releaseNotes.v0153.deleteStopsChanged",
+  "releaseNotes.v0153.deleteStopsTitle",
+  "releaseNotes.v0153.deleteStopsTryIt",
+  "releaseNotes.v0153.inviteQrChanged",
+  "releaseNotes.v0153.inviteQrTitle",
+  "releaseNotes.v0153.inviteQrTryIt",
+  "releaseNotes.v0153.lookLine1",
+  "releaseNotes.v0153.lookLine2",
+  "releaseNotes.v0153.lookLine3",
+  "releaseNotes.v0153.lookLine4",
+  "releaseNotes.v0153.lookTopic",
+  "releaseNotes.v0153.reportMessageChanged",
+  "releaseNotes.v0153.reportMessageTitle",
+  "releaseNotes.v0153.reportMessageTryIt",
+  "releaseNotes.v0153.summary",
+  "releaseNotes.v0153.terminalBesideChanged",
+  "releaseNotes.v0153.terminalBesideTitle",
+  "releaseNotes.v0153.terminalBesideTryIt",
+  "releaseNotes.v0153.windowPlaceChanged",
+  "releaseNotes.v0153.windowPlaceTitle",
+  "releaseNotes.v0153.windowPlaceTryIt",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -964,6 +1000,42 @@ export const argumentSpecs = {
   "releaseNotes.v0152.workStepsChanged": {},
   "releaseNotes.v0152.workStepsTitle": {},
   "releaseNotes.v0152.workStepsTryIt": {},
+  "releaseNotes.v0153.adminInviteChanged": {},
+  "releaseNotes.v0153.adminInviteTitle": {},
+  "releaseNotes.v0153.adminInviteTryIt": {},
+  "releaseNotes.v0153.agentsLine1": {},
+  "releaseNotes.v0153.agentsLine2": {},
+  "releaseNotes.v0153.aheadCountChanged": {},
+  "releaseNotes.v0153.aheadCountTitle": {},
+  "releaseNotes.v0153.aheadCountTryIt": {},
+  "releaseNotes.v0153.askLayerChanged": {},
+  "releaseNotes.v0153.askLayerTitle": {},
+  "releaseNotes.v0153.askLayerTryIt": {},
+  "releaseNotes.v0153.conversationsLine1": {},
+  "releaseNotes.v0153.conversationsLine2": {},
+  "releaseNotes.v0153.conversationsLine3": {},
+  "releaseNotes.v0153.conversationsLine4": {},
+  "releaseNotes.v0153.deleteStopsChanged": {},
+  "releaseNotes.v0153.deleteStopsTitle": {},
+  "releaseNotes.v0153.deleteStopsTryIt": {},
+  "releaseNotes.v0153.inviteQrChanged": {},
+  "releaseNotes.v0153.inviteQrTitle": {},
+  "releaseNotes.v0153.inviteQrTryIt": {},
+  "releaseNotes.v0153.lookLine1": {},
+  "releaseNotes.v0153.lookLine2": {},
+  "releaseNotes.v0153.lookLine3": {},
+  "releaseNotes.v0153.lookLine4": {},
+  "releaseNotes.v0153.lookTopic": {},
+  "releaseNotes.v0153.reportMessageChanged": {},
+  "releaseNotes.v0153.reportMessageTitle": {},
+  "releaseNotes.v0153.reportMessageTryIt": {},
+  "releaseNotes.v0153.summary": {},
+  "releaseNotes.v0153.terminalBesideChanged": {},
+  "releaseNotes.v0153.terminalBesideTitle": {},
+  "releaseNotes.v0153.terminalBesideTryIt": {},
+  "releaseNotes.v0153.windowPlaceChanged": {},
+  "releaseNotes.v0153.windowPlaceTitle": {},
+  "releaseNotes.v0153.windowPlaceTryIt": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -1453,6 +1525,42 @@ export interface MessageArgs {
   "releaseNotes.v0152.workStepsChanged": Record<string, never>;
   "releaseNotes.v0152.workStepsTitle": Record<string, never>;
   "releaseNotes.v0152.workStepsTryIt": Record<string, never>;
+  "releaseNotes.v0153.adminInviteChanged": Record<string, never>;
+  "releaseNotes.v0153.adminInviteTitle": Record<string, never>;
+  "releaseNotes.v0153.adminInviteTryIt": Record<string, never>;
+  "releaseNotes.v0153.agentsLine1": Record<string, never>;
+  "releaseNotes.v0153.agentsLine2": Record<string, never>;
+  "releaseNotes.v0153.aheadCountChanged": Record<string, never>;
+  "releaseNotes.v0153.aheadCountTitle": Record<string, never>;
+  "releaseNotes.v0153.aheadCountTryIt": Record<string, never>;
+  "releaseNotes.v0153.askLayerChanged": Record<string, never>;
+  "releaseNotes.v0153.askLayerTitle": Record<string, never>;
+  "releaseNotes.v0153.askLayerTryIt": Record<string, never>;
+  "releaseNotes.v0153.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0153.conversationsLine2": Record<string, never>;
+  "releaseNotes.v0153.conversationsLine3": Record<string, never>;
+  "releaseNotes.v0153.conversationsLine4": Record<string, never>;
+  "releaseNotes.v0153.deleteStopsChanged": Record<string, never>;
+  "releaseNotes.v0153.deleteStopsTitle": Record<string, never>;
+  "releaseNotes.v0153.deleteStopsTryIt": Record<string, never>;
+  "releaseNotes.v0153.inviteQrChanged": Record<string, never>;
+  "releaseNotes.v0153.inviteQrTitle": Record<string, never>;
+  "releaseNotes.v0153.inviteQrTryIt": Record<string, never>;
+  "releaseNotes.v0153.lookLine1": Record<string, never>;
+  "releaseNotes.v0153.lookLine2": Record<string, never>;
+  "releaseNotes.v0153.lookLine3": Record<string, never>;
+  "releaseNotes.v0153.lookLine4": Record<string, never>;
+  "releaseNotes.v0153.lookTopic": Record<string, never>;
+  "releaseNotes.v0153.reportMessageChanged": Record<string, never>;
+  "releaseNotes.v0153.reportMessageTitle": Record<string, never>;
+  "releaseNotes.v0153.reportMessageTryIt": Record<string, never>;
+  "releaseNotes.v0153.summary": Record<string, never>;
+  "releaseNotes.v0153.terminalBesideChanged": Record<string, never>;
+  "releaseNotes.v0153.terminalBesideTitle": Record<string, never>;
+  "releaseNotes.v0153.terminalBesideTryIt": Record<string, never>;
+  "releaseNotes.v0153.windowPlaceChanged": Record<string, never>;
+  "releaseNotes.v0153.windowPlaceTitle": Record<string, never>;
+  "releaseNotes.v0153.windowPlaceTryIt": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };

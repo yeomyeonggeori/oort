@@ -3,12 +3,7 @@
 import { act, createElement } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
-import {
-  BEHIND_HEAD_COPY,
-  MEMORY_OFF_COPY,
-  MISSED_EMPTY_COPY,
-  MISSED_NOT_YET_COPY,
-} from "@momo/core/features/memory/presentation";
+import { BEHIND_HEAD_COPY } from "@momo/core/features/memory/presentation";
 import type { MemoryDigest, MemorySettings } from "@momo/core/features/memory/model";
 import { wantsMissedSummary } from "@momo/core/features/memory/presentation";
 import { MissedSummary } from "./MissedSummary";
@@ -24,12 +19,20 @@ import {
   page,
   settings,
   unmount,
+  waitUntil,
 } from "./memoryTestKit";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 const getMemorySettings = vi.hoisted(() => vi.fn());
 const listMemoryDigests = vi.hoisted(() => vi.fn());
+const listScrollingAround = vi.hoisted(() => vi.fn(() => false));
+
+vi.mock("@/features/timeline/scrollHold", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/timeline/scrollHold")>()),
+  listScrollingAround,
+  SCROLLING_QUIET_MS: 0,
+}));
 
 vi.mock("@momo/core/features/memory/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/features/memory/api")>();
@@ -50,6 +53,7 @@ beforeEach(() => {
   listMemoryDigests.mockReset();
   getMemorySettings.mockResolvedValue(settings());
   listMemoryDigests.mockResolvedValue(page());
+  listScrollingAround.mockReturnValue(false);
 });
 afterEach(unmount);
 
@@ -66,27 +70,28 @@ function card(onJump: (id: string, seq: number) => void = () => undefined, over 
 
 async function render(over = {}, onJump = vi.fn(), locale: AppLocale | undefined = ko) {
   const view = mount(card(onJump, over), { locale });
-  // settings -> digests is a two-hop chain; settle until the card leaves loading.
-  for (let i = 0; i < 20; i += 1) {
-    await flush();
-    const state = byTestId(view.host, "missed-summary-card")?.getAttribute("data-state");
-    if (state !== "loading") break;
-  }
+  // settings -> digests is a two-hop chain; settle until the card stands (or stays away).
+  for (let i = 0; i < 20 && byTestId(view.host, "missed-summary-card") === null; i += 1) await flush();
   return { ...view, onJump, root: () => byTestId(view.host, "missed-summary-card") };
 }
 
-describe("놓친 대화 요약 카드 상태", () => {
-  it("로딩: 설정이 아직 안 왔을 때 높이를 지키는 막대와 상태 문구를 그린다", () => {
-    getMemorySettings.mockReturnValue(new Promise(() => undefined));
-    const { host } = mount(card(), { locale: ko });
-    const el = byTestId(host, "missed-summary-card");
-    expect(el?.getAttribute("data-state")).toBe("loading");
-    expect(byTestId(host, "missed-summary-loading")?.getAttribute("aria-busy")).toBe("true");
+describe("놓친 대화 요약 카드 — 보여 줄 요약이 있을 때만 선다 (#8126)", () => {
+  it.each<[string, () => void]>([
+    ["설정을 읽는 중", () => getMemorySettings.mockReturnValue(new Promise(() => undefined))],
+    ["요약을 읽는 중", () => listMemoryDigests.mockReturnValue(new Promise(() => undefined))],
+    ["요약을 읽지 못함", () => listMemoryDigests.mockRejectedValue(new ApiError(500, "boom"))],
+    ["설정을 읽지 못함", () => getMemorySettings.mockRejectedValue(new ApiError(500, "boom"))],
+    ["기억 경로가 없는 서버", () => getMemorySettings.mockRejectedValue(new ApiError(404, "not found"))],
+    ["요약할 것이 없음", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 30 }))],
+    ["아직 요약 전", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 12 }))],
+  ])("%s: 아무것도 그리지 않는다", async (_name, arrange) => {
+    arrange();
+    const { host } = await render();
+    expect(host.innerHTML).toBe("");
   });
 
-  it("준비됨: 요약 본문, 근거 수, 근거 링크를 그리고 서버가 준 것만 쓴다", async () => {
-    const { root, host } = await render();
-    expect(root()?.getAttribute("data-state")).toBe("ready");
+  it("요약 본문, 근거 수, 근거 링크를 그리고 서버가 준 것만 쓴다", async () => {
+    const { host } = await render();
     expect(host.textContent).toContain("결제 오류는 재시도 큐를 늘려 해결하기로 했어요.");
     expect(host.textContent).toContain("대화 18개를 요약했어요");
     expect(host.querySelectorAll('[data-testid="missed-summary-evidence-link"]')).toHaveLength(2);
@@ -109,21 +114,6 @@ describe("놓친 대화 요약 카드 상태", () => {
     expect((listMemoryDigests.mock.calls[0] as unknown[])[2]).toEqual({ sinceSeq: 0, limit: 10 });
   });
 
-  it("비어 있음: 따라잡았는데 요약이 없으면 요약할 내용이 없다고 말한다", async () => {
-    listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 30 }));
-    const { root, host } = await render();
-    expect(root()?.getAttribute("data-state")).toBe("empty");
-    expect(host.textContent).toContain(MISSED_EMPTY_COPY);
-  });
-
-  it("아직 요약 전: 머리보다 뒤에 있으면 비었다고 하지 않고 아직이라고 말한다", async () => {
-    listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 12 }));
-    const { root, host } = await render();
-    expect(root()?.getAttribute("data-state")).toBe("notYet");
-    expect(host.textContent).toContain(MISSED_NOT_YET_COPY);
-    expect(host.textContent).not.toContain(MISSED_EMPTY_COPY);
-  });
-
   it("일부만 요약됨: 요약은 보이고 최근 구간이 빠졌다고 사실대로 덧붙인다", async () => {
     listMemoryDigests.mockResolvedValue(page({ summarizedThroughSeq: 26 }));
     const { host } = await render();
@@ -136,35 +126,39 @@ describe("놓친 대화 요약 카드 상태", () => {
     expect(host.textContent).not.toMatch(/다시 만드는/);
   });
 
-  it.each<[keyof typeof MEMORY_OFF_COPY, Partial<MemorySettings>]>([
-    ["workspaceOff", { workspace: { enabled: false, paused: false, resetEpoch: 0 } }],
-    ["workspacePaused", { workspace: { enabled: true, paused: true, resetEpoch: 0 } }],
-    ["channelExcluded", { channels: [{ channelId: CH, excluded: true, paused: false }] }],
-    ["channelPaused", { channels: [{ channelId: CH, excluded: false, paused: true }] }],
-    ["mePaused", { me: { paused: true } }],
-  ])("꺼짐·멈춤 %s: 이유를 설명하고 요약을 요청하지 않는다", async (reason, over) => {
+  it.each<[string, Partial<MemorySettings>]>([
+    ["꺼짐", { workspace: { enabled: false, paused: false, resetEpoch: 0 } }],
+    ["멈춤", { channels: [{ channelId: CH, excluded: false, paused: true }] }],
+  ])("%s: 아무것도 그리지 않고 요약을 요청하지도 않는다", async (_name, over) => {
     getMemorySettings.mockResolvedValue(settings(over));
-    const { root, host } = await render();
-    expect(root()?.getAttribute("data-state")).toBe("off");
-    expect(host.textContent).toContain(MEMORY_OFF_COPY[reason]);
+    const { host } = await render();
+    expect(host.innerHTML).toBe("");
     expect(listMemoryDigests).not.toHaveBeenCalled();
   });
 
-  it("오류: 요약 요청이 5xx면 다음 행동과 다시 시도를 준다", async () => {
-    listMemoryDigests.mockRejectedValue(new ApiError(500, "boom"));
-    const { root, host } = await render();
-    expect(root()?.getAttribute("data-state")).toBe("error");
-    expect(host.textContent).toContain("다시 시도");
-    listMemoryDigests.mockResolvedValue(page());
-    click(byTestId(host, "missed-summary-retry"));
-    for (let i = 0; i < 20; i += 1) await flush();
-    expect(root()?.getAttribute("data-state")).toBe("ready");
+  it("대화 목록이 굴러가는 동안에는 기다렸다가 멎으면 선다", async () => {
+    listScrollingAround.mockReturnValue(true);
+    const { host, root } = await render();
+    expect(listMemoryDigests).toHaveBeenCalled();
+    expect(host.innerHTML).toBe("");
+    listScrollingAround.mockReturnValue(false);
+    await waitUntil(() => root() !== null, "목록이 멎은 뒤의 카드");
   });
 
-  it("서버에 기억 경로가 없으면(404) 카드를 그리지 않는다", async () => {
-    getMemorySettings.mockRejectedValue(new ApiError(404, "not found"));
-    const { root } = await render();
-    expect(root()).toBeNull();
+  it("방금 열린 목록이 줄 높이를 재는 동안에도 기다린다", async () => {
+    const list = document.createElement("div");
+    list.dataset.testid = "chat-timeline";
+    list.innerHTML = '<div class="timeline-scroller"></div>';
+    let height = 0;
+    let measuring = true;
+    Object.defineProperty(list.firstElementChild, "scrollHeight", { get: () => (measuring ? (height += 40) : height) });
+    document.body.append(list);
+    const { host, root } = await render();
+    expect(listMemoryDigests).toHaveBeenCalled();
+    expect(host.innerHTML).toBe("");
+    measuring = false;
+    await waitUntil(() => root() !== null, "높이가 멎은 뒤의 카드");
+    list.remove();
   });
 
   it("닫으면 사라지고, 새 요약이 오면 다시 나온다", async () => {
@@ -177,21 +171,19 @@ describe("놓친 대화 요약 카드 상태", () => {
     act(() => {
       client.setQueryData(key, page({ digests: [digest(), newer], summarizedThroughSeq: 44 }));
     });
-    await flush();
-    expect(root()).not.toBeNull();
+    await waitUntil(() => root() !== null, "새 요약 카드");
   });
 });
 
 describe("닫기", () => {
-  it("불러오는 동안 닫으면 요약이 도착해도 다시 나오지 않는다", async () => {
-    let release: (value: unknown) => void = () => undefined;
-    getMemorySettings.mockReturnValue(new Promise((resolve) => { release = resolve; }));
-    const { host } = mount(card(), { locale: ko });
+  it("닫은 뒤 같은 요약을 다시 읽어 와도 나오지 않는다", async () => {
+    const { root, host, client } = await render();
     click(byTestId(host, "missed-summary-dismiss"));
-    expect(byTestId(host, "missed-summary-card")).toBeNull();
-    release(settings());
-    for (let i = 0; i < 6; i += 1) await flush();
-    expect(byTestId(host, "missed-summary-card")).toBeNull();
+    act(() => {
+      client.setQueryData(["memory", "digests", WS, CH, 11], page({ digests: [digest({ body: "다시 읽은 같은 자리의 요약" })] }));
+    });
+    await flush();
+    expect(root()).toBeNull();
   });
 
   it("닫은 뒤 알림 콜백을 부른다(초점을 돌려줄 자리)", async () => {
@@ -297,8 +289,8 @@ describe("wantsMissedSummary", () => {
 });
 
 
-// #7174: with the app in English the card carries no Hangul in any state it can stand in (text and
-// attributes). Server content is ASCII here so the check sees only what the app writes.
+// #7174: with the app in English the card carries no Hangul (text and attributes). Server content is
+// ASCII here so the check sees only what the app writes.
 describe("English missed-summary card (#7174)", () => {
   let en: AppLocale;
   beforeAll(async () => {
@@ -314,44 +306,16 @@ describe("English missed-summary card (#7174)", () => {
     digest({ id: `e${n}`, fromSeq: n * 10, toSeq: n * 10 + 9, body: `Summary ${n}`, evidence: many })
   );
 
-  it.each<[string, () => void, string]>([
-    ["ready", () => listMemoryDigests.mockResolvedValue(page({ digests: ascii, summarizedThroughSeq: 26 })), "Summarized 18 messages"],
-    ["empty", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 30 })), "There isn’t enough conversation to summarize yet."],
-    ["notYet", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 12 })), "The summary isn’t ready yet."],
-    ["off", () => getMemorySettings.mockResolvedValue(settings({ me: { paused: true } })), "You paused memory, so summaries aren’t shown."],
-    ["error", () => listMemoryDigests.mockRejectedValue(new ApiError(500, "boom")), "Couldn’t load the summary."],
-  ])("%s", async (state, arrange, expected) => {
-    arrange();
-    const { root, host } = await render({}, vi.fn(), en);
-    expect(root()?.getAttribute("data-state")).toBe(state);
-    expect(host.textContent).toContain(expected);
-    if (state === "ready") {
-      expect(byTestId(host, "missed-summary-behind")?.textContent).toBe("The most recent messages aren’t summarized yet.");
-      expect(byTestId(host, "missed-summary-older")?.textContent).toBe("Show 1 earlier summary");
-      expect(byTestId(host, "missed-summary-evidence-link")?.getAttribute("aria-label")).toBe("Source 1, go to the original message");
-      click(byTestId(host, "missed-summary-older"));
-      click(byTestId(host, "missed-summary-evidence-more"));
-      expect(byTestId(host, "missed-summary-older")?.textContent).toBe("Hide earlier summaries");
-    }
+  it("carries no Hangul", async () => {
+    listMemoryDigests.mockResolvedValue(page({ digests: ascii, summarizedThroughSeq: 26 }));
+    const { host } = await render({}, vi.fn(), en);
+    expect(host.textContent).toContain("Summarized 18 messages");
+    expect(byTestId(host, "missed-summary-behind")?.textContent).toBe("The most recent messages aren’t summarized yet.");
+    expect(byTestId(host, "missed-summary-older")?.textContent).toBe("Show 1 earlier summary");
+    expect(byTestId(host, "missed-summary-evidence-link")?.getAttribute("aria-label")).toBe("Source 1, go to the original message");
+    click(byTestId(host, "missed-summary-older"));
+    click(byTestId(host, "missed-summary-evidence-more"));
+    expect(byTestId(host, "missed-summary-older")?.textContent).toBe("Hide earlier summaries");
     expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
-  });
-
-  it("each pause reason has its own English sentence", async () => {
-    const seen = new Set<string>();
-    for (const over of [
-      { workspace: { enabled: false, paused: false, resetEpoch: 0 } },
-      { workspace: { enabled: true, paused: true, resetEpoch: 0 } },
-      { channels: [{ channelId: CH, excluded: true, paused: false }] },
-      { channels: [{ channelId: CH, excluded: false, paused: true }] },
-      { me: { paused: true } },
-    ] satisfies Partial<MemorySettings>[]) {
-      getMemorySettings.mockResolvedValue(settings(over));
-      const { host } = await render({}, vi.fn(), en);
-      const text = byTestId(host, "missed-summary-off")?.textContent ?? "";
-      expect(text).not.toMatch(/\p{Script=Hangul}/u);
-      seen.add(text);
-      unmount();
-    }
-    expect(seen.size).toBe(5);
   });
 });
