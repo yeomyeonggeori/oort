@@ -1,0 +1,22 @@
+{
+  "getApp.menu.open": "アプリを入手",
+  "getApp.window.computer": "oortアプリ",
+  "getApp.window.phone": "iPhoneアプリ",
+  "getApp.window.have": "もう持っています",
+  "getApp.computer.download": "Macアプリを入手",
+  "getApp.computer.stepMove": "ダウンロードしたファイルを開き、ドラッグして移します",
+  "getApp.computer.icon": "oort",
+  "getApp.computer.applications": "アプリケーション",
+  "getApp.computer.stepOpen": "移し終えたら、ここから開きます",
+  "getApp.computer.open": "oortで開く",
+  "getApp.qr.phone": "スマホ",
+  "getApp.qr.hint": "読み取ると入手方法が開きます",
+  "getApp.qr.label": "スマホで読み取る画像",
+  "getApp.phone.invite": "今は、チームから届いたTestFlightの招待で入手します。",
+  "getApp.phone.inviteHow": "メールの招待を開くと、Appleのテスト用アプリで入手できます。",
+  "getApp.phone.onMac": "Macで",
+  "getApp.phone.openOnMac": "Macでこのアドレスを開いてください。",
+  "getApp.phone.copy": "アドレスをコピー",
+  "getApp.phone.copied": "コピーしました",
+  "getApp.phone.copyFailed": "コピーできませんでした"
+}

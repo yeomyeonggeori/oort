@@ -1,0 +1,22 @@
+{
+  "getApp.menu.open": "Obtenir l’app",
+  "getApp.window.computer": "L’app oort",
+  "getApp.window.phone": "L’app iPhone",
+  "getApp.window.have": "Je l’ai déjà",
+  "getApp.computer.download": "Obtenir l’app Mac",
+  "getApp.computer.stepMove": "Ouvrez le fichier téléchargé et faites-le glisser",
+  "getApp.computer.icon": "oort",
+  "getApp.computer.applications": "Applications",
+  "getApp.computer.stepOpen": "Une fois déplacée, ouvrez-la ici",
+  "getApp.computer.open": "Ouvrir dans oort",
+  "getApp.qr.phone": "Téléphone",
+  "getApp.qr.hint": "Scannez pour voir comment l’obtenir",
+  "getApp.qr.label": "Image à scanner avec le téléphone",
+  "getApp.phone.invite": "Pour l’instant, elle s’obtient avec l’invitation TestFlight envoyée par votre équipe.",
+  "getApp.phone.inviteHow": "Ouvrez l’invitation reçue par e-mail pour l’obtenir dans l’app de test d’Apple.",
+  "getApp.phone.onMac": "Sur un Mac",
+  "getApp.phone.openOnMac": "Ouvrez cette adresse sur votre Mac.",
+  "getApp.phone.copy": "Copier l’adresse",
+  "getApp.phone.copied": "Copiée",
+  "getApp.phone.copyFailed": "Copie impossible"
+}
