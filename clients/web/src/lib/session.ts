@@ -105,8 +105,9 @@ export {
 //
 // Detected at RUNTIME, not at build time, because one bundle serves both:
 //
-//   The credential store is touched ONLY when there is a session to resume or a
-//   token to move (MOMO-606): see `hydrate()`.
+//   The credential store is touched ONLY when there is a session to resume, a
+//   token to move (MOMO-606: see `hydrate()`), or an item a sign-out that was
+//   cut off has left, by name (`finishFirstSlotClear()`).
 //
 //   desktop + keychain   token in the OS credential store, metadata in
 //                        `momo.desktop.session.v1`. Since #3106 the SHELL
@@ -760,6 +761,11 @@ function createSlotStore(slot: number) {
     if (isDesktop()) queueClear(target);
   }
 
+  /** The keychain delete an earlier run left outstanding (`FIRST_PENDING_CLEAR`). Touches no record. */
+  function finishClear(): void {
+    queueClear();
+  }
+
   return {
     slot,
     bindSession,
@@ -781,6 +787,7 @@ function createSlotStore(slot: number) {
     onStorage,
     wipe,
     wipeStored,
+    finishClear,
     flushKeychain,
     keychainSettled,
   };
@@ -1347,10 +1354,7 @@ function reconcileWith(
     const first = storeFor(FIRST_SLOT);
     if (currentSlot === FIRST_SLOT) first.wipe();
     else first.wipeStored();
-    afterKeychain([FIRST_SLOT], (settled) => {
-      const now = readLedger();
-      if (now && settled.has(FIRST_SLOT) && rowOf(now, FIRST_SLOT)?.removing) writeLedger(dropRow(now, FIRST_SLOT));
-    });
+    dropFirstRowOnceCleared();
   }
   const erase = out.erase.filter((slot) => slot !== FIRST_SLOT);
   // The erased accounts' lines as they were before the reconcile dropped them:
@@ -1371,6 +1375,30 @@ function reconcileWith(
     announceSwitched(previous, currentSlot);
   }
   return rowOf(ledger, FIRST_SLOT);
+}
+
+/**
+ * Slot 1 was signed out and the app closed before the keychain answered: its
+ * record is gone, and its item may still be there (I-5). This is the one start
+ * that touches slot 1's item with nothing to resume (MOMO-606), and only when
+ * the duty that run left names the item: the shell deletes it while it is still
+ * the one named, so a sign-in that has taken its place stays. An item without a
+ * name is left as it was. Nobody waits for this: the first screen comes before
+ * the keychain's answer, and a sign-in made meanwhile is queued behind it. A
+ * keychain that refuses keeps the duty and the mark for the next start.
+ */
+function finishFirstSlotClear(): void {
+  if (!isShellHandle(readRaw(FIRST_PENDING_CLEAR) ?? "")) return;
+  storeFor(FIRST_SLOT).finishClear();
+  dropFirstRowOnceCleared();
+}
+
+/** Slot 1's line goes once its keychain delete has run (I-5). */
+function dropFirstRowOnceCleared(): void {
+  afterKeychain([FIRST_SLOT], (settled) => {
+    const now = readLedger();
+    if (now && settled.has(FIRST_SLOT) && rowOf(now, FIRST_SLOT)?.removing) writeLedger(dropRow(now, FIRST_SLOT));
+  });
 }
 
 /** Web storage answers present/absent for every slot; it cannot be "unreadable". */
@@ -1452,8 +1480,8 @@ export function initSessionStore(): Promise<void> {
       // Slot 1 marked "removing" whose record is already gone (code r3 High 3,
       // decision ⑦): start does not read slot 1's item (MOMO-606), so nothing
       // confirmed the item is gone. The mark — the duty to finish it — stays
-      // until the shell says the item is absent or a sign-in in slot 1
-      // overwrites it; the shell's revocation already went to the server.
+      // until the shell says the item is gone (`finishFirstSlotClear` asks it
+      // to delete one that is named) or a sign-in in slot 1 overwrites it.
       if (probe.kind === "absent" && firstState !== "absent" && rowOf(readLedger(), FIRST_SLOT)?.removing) {
         probe = { kind: "unreadable" };
       }
@@ -1464,6 +1492,7 @@ export function initSessionStore(): Promise<void> {
       }
       if (firstState === "absent" && !fallback && probe.kind === "absent") writeRaw(FIRST_PENDING_CLEAR, null);
       reconcileWith(probe, states, true);
+      if (!hasFirst) finishFirstSlotClear();
     } else {
       await storeFor(FIRST_SLOT).initSessionStore();
       if (currentSlot !== FIRST_SLOT) await active().initSessionStore();
