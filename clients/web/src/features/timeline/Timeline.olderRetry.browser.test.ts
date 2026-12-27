@@ -6,7 +6,7 @@ import { compile } from "tailwindcss";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
-import { installSlowPage, slowDown } from "../../../gates/slow-page.mjs";
+import { installSlowPage, slowDown, slowRate } from "../../../gates/slow-page.mjs";
 
 /**
  * 옛 쪽 읽기가 실패한 뒤에도, 진입 직후 이미 맨 위에 닿아 있어도 옛 글을 다시 읽는다(#5662, #5641 검수 K2).
@@ -514,22 +514,39 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
                   height: box.height,
                 };
               };
+              // 그리기 직전에 읽는다: 새 관찰자는 목록과 자리 지키기가 바로잡은 뒤에 돈다. 프레임 콜백에서 읽으면 옛 쪽이 막 앞에 붙어 아직 밀려 있는, 그려지지 않을 모양을
+              // 본다(#8126 — 느린 기계에서는 그때가 마지막으로 읽는 1.3초와 겹쳤다).
+              const painted = () =>
+                new Promise<ReturnType<typeof read>>((done) => {
+                  requestAnimationFrame(() => {
+                    const last = new ResizeObserver(() => {
+                      last.disconnect();
+                      done(read());
+                    });
+                    last.observe(document.body);
+                  });
+                });
               window.__timelineOlder.openAt("long", target);
               let first: ReturnType<typeof read> = null;
+              let last: ReturnType<typeof read> = null;
+              /** 그 글이 다 보이지 않는 채 그려진 장의 수. */
+              let astray = 0;
               let tinted = false;
               const end = performance.now() + 1_300;
               while (performance.now() < end) {
-                await new Promise(requestAnimationFrame);
-                first ??= read();
+                last = await painted();
+                first ??= last;
+                if (last !== null && !last.shown) astray += 1;
                 tinted ||= wanted.test(document.querySelector(".landed-surface")?.textContent ?? "");
               }
-              return { first, last: read(), tinted };
+              return { first, last, astray, tinted };
             },
             { selector: SCROLLER, target: seq }
           );
           const where = `${label(cell)} ${seq}번 ${JSON.stringify(seen)}`;
           expect(seen.last?.shown, `${where}: 그 글이 보인다`).toBe(true);
           expect(seen.first?.shown, `${where}: 처음 보이는 그림부터`).toBe(true);
+          expect(seen.astray, `${where}: 그려진 그림마다`).toBe(0);
           expect(seen.tinted, `${where}: 도착 표시`).toBe(true);
           // 앞뒤로 밀 데가 있는 글은 가운데쯤에 선다.
           if (seq >= 260 && seq < 290) expect(seen.last?.offCentre ?? Infinity, `${where}: 가운데`).toBeLessThan((seen.last?.height ?? 0) / 4);
@@ -551,7 +568,8 @@ describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들�
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
       await wait(page, 400);
-      await slowDown(page, 8);
+      const rate = slowRate(8);
+      await slowDown(page, rate);
       const seen = await page.evaluate(async (selector) => {
         window.__timelineOlder.open("few");
         const gaps: number[] = [];
@@ -579,7 +597,7 @@ describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들�
         const scroller = document.querySelector<HTMLElement>(selector)!;
         return { off: gaps.filter((gap) => gap > 1).length, worst: Math.max(...gaps), frames: gaps.length, pills, overflow: scroller.scrollHeight - scroller.clientHeight };
       }, SCROLLER);
-      const where = `${label(cell)} ${JSON.stringify(seen)}`;
+      const where = `${label(cell)} ${rate.toFixed(1)}배 ${JSON.stringify(seen)}`;
       // 넘치지 않으면 맨 위가 곧 바닥이라 잴 것이 없다.
       expect(seen.overflow, where).toBeGreaterThan(100);
       expect({ off: seen.off, pills: seen.pills }, where).toEqual({ off: 0, pills: 0 });

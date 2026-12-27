@@ -14,20 +14,33 @@ on:
   schedule:
     - cron: "23 20 * * *"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "이것만 한 잡으로 돌리기: 게이트 이름(gate:thread-hold)이나 브라우저 시험 파일(src/…), 여럿이면 쉼표. 비우면 모두"
+        type: string
+        default: ""
+
+run-name: web-nightly${{ inputs.only && format(' · {0}', inputs.only) || '' }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-nightly-${{ github.ref }}
+  # 이름을 준 실행은 줄을 서지 않는다: 같은 것을 여러 번, 다른 것을 나란히 돌려 본다.
+  group: web-nightly-${{ github.ref }}${{ inputs.only && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
   web-engine-gates:
-    name: 웹 실제 엔진 게이트 · 브라우저 시험(야간)
+    name: 웹 실제 엔진 게이트 · 브라우저 시험(야간) — ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # 37개 게이트 + 53개 브라우저 시험(Chromium · WebKit) 순차 실행의 행 방지 상한.
-    timeout-minutes: 90
+    # 한 잡에 모두 넣으면 약 105분이라 뒤의 게이트가 돌지 못한다. 브라우저 시험(약 40분)과 게이트(약 75분)를 따로 돌린다.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.only && '["only"]' || '["browser-tests", "gates"]') }}
+    # 잡마다의 행 방지 상한. 러너는 112분에 스스로 멈추고 못 돈 것을 이름으로 남긴다. 보통은 한 시간 안이고, 1.65배 느린 기계도 끝까지 돈다.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -59,5 +72,12 @@ jobs:
         working-directory: clients/web
         run: npx playwright install --with-deps chromium webkit
 
+      # 죽은 WebKit 프로세스(약 700MB)를 덤프로 떠내는 20초 동안 그 쪽은 막힌 것처럼 보이고, 같은 기계의 다른 시험은 프레임을 굶는다(#8126).
+      - name: 죽은 프로세스의 메모리를 떠내지 않는다
+        run: sudo sysctl -w kernel.core_pattern='|/bin/false'
+
       - name: 웹 실제 엔진 게이트 · 브라우저 시험 일괄 실행
+        env:
+          WEB_NIGHTLY_ONLY: ${{ matrix.part == 'browser-tests' && 'browser-tests' || inputs.only }}
+          WEB_NIGHTLY_SKIP_BROWSER_TESTS: ${{ matrix.part == 'gates' && '1' || '' }}
         run: npm --prefix clients/web run gate:nightly

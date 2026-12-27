@@ -1129,6 +1129,8 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
       for (const count of [1, 8]) {
         const { context, page } = await openSeededApp(rig, { count, viewport: { width: 1280, height: 860 }, colorScheme: "light" });
         try {
+          // 이름 아래 줄(워크스페이스 이름)은 서버의 답을 받고 선다. 느린 기계에서는 첫 자리를 적은 뒤에 와서 카드가 6px 자랐다.
+          await page.getByTestId("self-subline").waitFor();
           for (const collapsed of [false, true]) {
             if (collapsed) {
               await page.getByTestId("sidebar-toggle").click();
