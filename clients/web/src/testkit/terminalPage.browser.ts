@@ -41,11 +41,12 @@ function classTokens(source: string): string[] {
     .filter((token) => /^[a-z0-9@[\]&*_:/.()=%>-]+$/i.test(token));
 }
 
-export async function buildTerminalPage(): Promise<TerminalPage> {
+/** `entry`를 주면 하네스 대신 그 글이 첫 파일이다(터미널 폴더에 있는 것처럼 읽는다). */
+export async function buildTerminalPage(entry = ENTRY): Promise<TerminalPage> {
   const esbuild = await import("esbuild");
   const bundled = await esbuild.build({
     absWorkingDir: WEB_ROOT,
-    stdin: { contents: ENTRY, resolveDir: LOCAL, loader: "tsx", sourcefile: "side-terminal.harness.tsx" },
+    stdin: { contents: entry, resolveDir: LOCAL, loader: "tsx", sourcefile: "side-terminal.harness.tsx" },
     bundle: true,
     write: false,
     outdir: "side-terminal",
