@@ -66,7 +66,7 @@ import {
   useDeviceLinkArrival,
 } from '../deeplink/deviceLink';
 import {fillFromInvite} from '../deeplink/joinFields';
-import {takeJoinArrival, useJoinArrival} from '../deeplink/joinLink';
+import {takeJoinArrival, useJoinArrival, useLaunchLinkRead} from '../deeplink/joinLink';
 import {LanguageChip} from '../i18n/LanguageChip';
 import {deviceLinkDevice} from '../features/deviceLink/deviceIdentity';
 import {focusTextInput} from '../features/deviceLink/focusTextInput';
@@ -253,6 +253,7 @@ export default function ConnectScreen({
   const formatMessage = useFormatMessage();
   const keyboardAppearance = useKeyboardAppearance();
   const joinArrival = useJoinArrival();
+  const launchLinkRead = useLaunchLinkRead();
   const deviceLinkArrival = useDeviceLinkArrival();
 
   const [mode, setMode] = useState<ConnectMode>('signIn');
@@ -296,6 +297,8 @@ export default function ConnectScreen({
   const [scannerOpen, setScannerOpen] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [linkFailure, setLinkFailure] = useState<ConnectFailure | null>(null);
+  // 기기 연결의 답을 기다리는 중이다. 되면 확인 번호 화면으로 간다.
+  const [redeeming, setRedeeming] = useState(false);
   const [sasWait, setSasWait] = useState<{
     session: LoginResponse;
     /** The server that issued `session` (`DeviceLinkRedeemResult.server`). */
@@ -772,6 +775,7 @@ export default function ConnectScreen({
       setScannerOpen(false);
       setLinkFailure(null);
       setPermissionDenied(false);
+      setRedeeming(true);
       noteConnectRoute('qr');
       const previousBase = getServerBase();
       const previousField = serverUrl;
@@ -799,6 +803,8 @@ export default function ConnectScreen({
         moveServer(previousField);
         setLinkFailure(deviceLinkFailureCopy(error));
         setStep(current => (current === 'entry' ? 'welcome' : current));
+      } finally {
+        setRedeeming(false);
       }
     },
     [moveServer, serverUrl],
@@ -1079,6 +1085,7 @@ export default function ConnectScreen({
         name={formatMessage(WELCOME_LINE_KEY)}
         notice={notice}
         paused={scannerOpen}
+        hold={!launchLinkRead || joinArrival !== null || redeeming}
         top={<OnboardingTopBar dots={null} right={<LanguageChip />} />}
         bottom={
           <>

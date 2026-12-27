@@ -330,18 +330,22 @@ describe('구운 그림과의 짝', () => {
 
 // ---- 3. 멈춤과 나타남 ---------------------------------------------------------------
 
-function Scene({scheme = 'dark', expression = 'idle', paused = false}: {scheme?: ColorScheme; expression?: ComettoExpression; paused?: boolean}) {
+type SceneProps = {scheme?: ColorScheme; expression?: ComettoExpression; paused?: boolean; hold?: boolean};
+function Scene({scheme = 'dark', expression = 'idle', paused = false, hold = false}: SceneProps) {
   return (
     <FixedScheme scheme={scheme}>
-      <EntryScene expression={expression} actions={ENTRY_ACTIONS} notice={0} paused={paused} />
+      <EntryScene expression={expression} actions={ENTRY_ACTIONS} notice={0} paused={paused} hold={hold} />
     </FixedScheme>
   );
 }
 
-/** 시스템의 답(대비 높이기)까지 흘려보낸 첫 모습. */
+const frame = () => act(() => void jest.advanceTimersByTime(16));
+
+/** 시스템의 답(대비 높이기)까지 흘려보내고 그림을 건 첫 모습. */
 async function mount(scene: React.JSX.Element) {
   const view = render(scene);
   await act(async () => {});
+  frame();
   return view;
 }
 
@@ -499,6 +503,25 @@ describe('나타남', () => {
     expect(opacity()).toBeLessThan(0.7);
     act(() => jest.advanceTimersByTime(ENTRY_APPEAR_MS));
     expect(opacity()).toBe(1);
+  });
+
+  it('곧 떠날 수 있는 동안에는 그림을 걸지 않고, 한 번 걸면 내려갈 때까지 그대로다', async () => {
+    release = await pinReduceMotion(true);
+    const view = await mount(<Scene hold />);
+    act(() => jest.advanceTimersByTime(1_000));
+    expect(pictures()).toHaveLength(0);
+    view.rerender(<Scene />);
+    // 링크를 받는 화면이 먼저 움직일 틈을 한 장면 준다.
+    expect(pictures()).toHaveLength(0);
+    view.rerender(<Scene hold />);
+    frame();
+    expect(pictures()).toHaveLength(0);
+    view.rerender(<Scene />);
+    frame();
+    expect(pictures()).toHaveLength(4);
+    view.rerender(<Scene hold />);
+    frame();
+    expect(pictures()).toHaveLength(4);
   });
 
   it('밤하늘만, 필요한 쪽만 닫는다', async () => {

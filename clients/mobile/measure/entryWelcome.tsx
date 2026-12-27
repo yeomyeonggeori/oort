@@ -34,7 +34,7 @@ import ConnectScreen from '../src/screens/ConnectScreen';
 export function EntryWelcomeSurface({which}: {which: string}): React.JSX.Element {
   const formatMessage = useFormatMessage();
   if (which === '') return <ConnectScreen />;
-  if (which === 'bare') return <EntryScene expression="idle" actions={ENTRY_ACTIONS} notice={0} paused={false} />;
+  if (which === 'bare') return <EntryScene expression="idle" actions={ENTRY_ACTIONS} notice={0} paused={false} hold={false} />;
   const denied = which === 'denied';
   const notice: EntryNotice = denied
     ? {line: formatMessage(CAMERA_DENIED_LINE_KEY), detail: formatMessage(CAMERA_DENIED_DETAIL_KEY), testID: 'qr-permission-denied'}
@@ -51,6 +51,7 @@ export function EntryWelcomeSurface({which}: {which: string}): React.JSX.Element
       name={formatMessage(WELCOME_LINE_KEY)}
       notice={notice}
       paused={false}
+      hold={false}
       top={<OnboardingTopBar dots={null} right={<LanguageChip />} />}
       bottom={
         <>

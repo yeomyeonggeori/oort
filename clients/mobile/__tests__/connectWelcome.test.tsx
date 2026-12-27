@@ -134,19 +134,37 @@ function expression(): string {
 const scene = () => screen.UNSAFE_getByType(EntryScene).props as React.ComponentProps<typeof EntryScene>;
 
 describe('P1a 시작 · P1b 카메라 (#6728)', () => {
-  it('P1a: 화면 전체의 장면 · 보이는 문장 없음 · 주 단추 「QR로 로그인」 · 아래 링크 하나, 카메라·권한 호출 0번', () => {
+  it('앱을 켠 링크를 읽는 동안에는 장면의 그림을 걸지 않고, 초대였으면 걸지 않은 채 폼을 연다', async () => {
+    const asked: ((url: string) => void)[] = [];
+    jest.spyOn(Linking, 'getInitialURL').mockImplementation(() => new Promise(resolve => void asked.push(resolve)));
+    const pictures = () => ['entry-sky', 'entry-word', 'entry-cometto'].filter(part => screen.queryByTestId(part, HIDDEN));
+    render(<ConnectScreen />);
+    await act(async () => void (await new Promise(done => setTimeout(done, 60))));
+    expect(screen.getByTestId('qr-connect-button')).toBeTruthy();
+    expect(scene().hold).toBe(true);
+    expect(pictures()).toEqual([]);
+
+    const link = 'oort://join?server=https%3A%2F%2Fteam.example.com&code=SAMPLE-CODE-SAMPLE-CODE-SAMPLE01';
+    await act(async () => asked.forEach(answer => answer(link)));
+    expect(await screen.findByTestId('display-name-input')).toBeTruthy();
+    expect(screen.queryByTestId('connect-welcome')).toBeNull();
+    expect(pictures()).toEqual([]);
+  });
+
+  it('P1a: 화면 전체의 장면 · 보이는 문장 없음 · 주 단추 「QR로 로그인」 · 아래 링크 하나, 카메라·권한 호출 0번', async () => {
     cameraMock.__state.permission = {granted: false, canAskAgain: true, status: 'undetermined'};
     render(
       <FixedScheme scheme="light">
         <ConnectScreen />
       </FixedScheme>,
     );
+    await screen.findByTestId('entry-sky', HIDDEN);
 
     expect(screen.getByTestId('connect-welcome')).toBeTruthy();
     // 주 단추와 링크는 바닥에 붙들려 가장 작은 폰·가장 큰 글자 크기에서도 화면 안에 남는다.
     expect(screen.getByTestId('connect-welcome-pinned')).toBeTruthy();
     // 하늘 한 장 위에 큰 oort 글자와 앉은 코메토(#8126). 안내자의 얼굴과 말풍선은 없다.
-    expect(scene()).toEqual({expression: 'idle', actions: ENTRY_ACTIONS, notice: 0, paused: false});
+    expect(scene()).toEqual({expression: 'idle', actions: ENTRY_ACTIONS, notice: 0, paused: false, hold: false});
     for (const part of ['entry-sky', 'entry-word', 'entry-cometto']) {
       expect(screen.getByTestId(part, HIDDEN)).toBeTruthy();
       expect(screen.queryByTestId(part)).toBeNull();
