@@ -3,8 +3,12 @@
 //!
 //! Nothing here touches the user's real configuration or keychain: every spawned `oort` gets a
 //! cleared environment with only the paths of its own temporary directory, and tests always
-//! store with `--storage file`.
+//! store with `--storage file`. The list of attached folders has no variable of its own
+//! (ADR-0216 증보 D32), so the `oort` these tests spawn is built with the `test-places` switch: without
+//! [`Home::account`] in its environment it stops, and it opens no keychain but one a test made.
 #![allow(dead_code)]
+
+pub mod desk;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -127,7 +131,7 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn decode_pairs(text: &str) -> HashMap<String, String> {
+pub fn decode_pairs(text: &str) -> HashMap<String, String> {
     text.split('&')
         .filter(|pair| !pair.is_empty())
         .map(|pair| {
@@ -137,6 +141,7 @@ fn decode_pairs(text: &str) -> HashMap<String, String> {
         .collect()
 }
 
+#[derive(Clone)]
 pub struct Response {
     status: u16,
     headers: Vec<(String, String)>,
@@ -145,6 +150,11 @@ pub struct Response {
 }
 
 impl Response {
+    /// The request is read, and the line goes dead.
+    pub fn hang_up() -> Response {
+        Response::empty(0)
+    }
+
     pub fn json(status: u16, value: &Value) -> Response {
         Response {
             status,
@@ -182,6 +192,8 @@ pub struct Mock {
     pub port: u16,
     requests: Arc<Mutex<Vec<Request>>>,
     stop: Arc<AtomicBool>,
+    /// Whoever calls is hung up on before a word is read: a server that cannot be reached.
+    pub away: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
 
@@ -194,16 +206,21 @@ impl Mock {
         let port = listener.local_addr().expect("address").port();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
+        let away = Arc::new(AtomicBool::new(false));
         let handler = Arc::new(handler);
         let handle = thread::spawn({
             let requests = requests.clone();
             let stop = stop.clone();
+            let away = away.clone();
             move || {
                 for stream in listener.incoming() {
                     if stop.load(Ordering::SeqCst) {
                         break;
                     }
                     let Ok(stream) = stream else { continue };
+                    if away.load(Ordering::SeqCst) {
+                        continue;
+                    }
                     let handler = handler.clone();
                     let requests = requests.clone();
                     thread::spawn(move || serve(stream, &*handler, &requests));
@@ -214,6 +231,7 @@ impl Mock {
             port,
             requests,
             stop,
+            away,
             handle: Some(handle),
         }
     }
@@ -304,6 +322,9 @@ fn serve(
     if !response.delay.is_zero() {
         thread::sleep(response.delay);
     }
+    if response.status == 0 {
+        return;
+    }
     let reason = match response.status {
         200 => "OK",
         201 => "Created",
@@ -354,6 +375,12 @@ impl Home {
         self.dir.path().join("xdg")
     }
 
+    /// What stands in for the home of the account: neither `HOME` nor `XDG_CONFIG_HOME`, so a list read
+    /// from either is not the one the tests wrote.
+    pub fn account(&self) -> PathBuf {
+        self.dir.path().join("account")
+    }
+
     pub fn oort_dir(&self) -> PathBuf {
         self.xdg().join("oort")
     }
@@ -361,11 +388,13 @@ impl Home {
     /// `oort` with a cleared environment: only the paths of this directory.
     pub fn command(&self) -> Command {
         std::fs::create_dir_all(self.home()).expect("home");
+        std::fs::create_dir_all(self.account()).expect("the account's home");
         let mut command = Command::new(env!("CARGO_BIN_EXE_oort"));
         command
             .env_clear()
             .env("HOME", self.home())
             .env("XDG_CONFIG_HOME", self.xdg())
+            .env(oort_cli::account::TEST_HOME_VAR, self.account())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -398,7 +427,12 @@ impl Home {
 
     /// A card profile in the file store, the way `oort login --with-token --storage file` leaves it.
     pub fn seed_card(&self, server: &str, token: &str) {
-        let store = Store::locate(Some(&self.xdg()), None).expect("store");
+        self.seed_card_in(&self.xdg(), server, token);
+    }
+
+    /// The same, with `config` as the folder `XDG_CONFIG_HOME` names.
+    pub fn seed_card_in(&self, config: &Path, server: &str, token: &str) {
+        let store = Store::locate(Some(config), None).expect("store");
         let credential = Credential::card(server, WS, oort_cli::secret::Secret::new(token));
         store
             .file_backend()
@@ -479,6 +513,24 @@ pub fn now_ms() -> i64 {
 // ---------------------------------------------------------------------------
 // a developer-token API that answers like the server's closed routes
 // ---------------------------------------------------------------------------
+
+/// The question `oort work` and `oort mcp --anywhere` ask before they use the one login or `OORT_TOKEN`
+/// (ADR-0216 증보 D35): is it limited to one project?
+pub fn self_path() -> String {
+    format!("/v1/workspaces/{WS}/dev-access/self")
+}
+
+/// `answer` for everything but that question, which is answered "no".
+pub fn after_self(
+    answer: impl Fn(&Request) -> Response + Send + Sync + 'static,
+) -> impl Fn(&Request) -> Response + Send + Sync + 'static {
+    move |request: &Request| {
+        if request.method == "GET" && request.path == self_path() {
+            return Response::json(200, &self_info("card"));
+        }
+        answer(request)
+    }
+}
 
 pub fn self_info(kind: &str) -> Value {
     json!({

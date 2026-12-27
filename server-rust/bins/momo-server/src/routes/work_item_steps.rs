@@ -242,6 +242,10 @@ pub struct WorkItemStepDto {
     /// person's only. Everyone else reads 「○○ 님의 도구」 (ADR-0236 D8).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub holder_tool: Option<String>,
+    /// Which connection holds or held it, as `GET …/dev-access/self` numbers it (a login: its lineage). Its owner's
+    /// only (ADR-0216 증보 D37).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder_connection_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opened_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1305,7 +1309,7 @@ pub async fn accept_assignment(
 const STEP_COLUMNS: &str = "s.id, s.seq, s.stage_id, s.stage_name, s.actor, s.reviewer_member_id, \
     s.outcome, s.holder_member_id, s.ended_by_member_id, s.ended_via, s.reason_code, s.reason, \
     s.note_done, s.note_results, s.note_left, s.note_caution, s.redacted_by_member_id, \
-    s.holder_session_name, s.opened_at, s.ended_at, \
+    s.holder_session_name, s.holder_connection_id, s.opened_at, s.ended_at, \
     (SELECT COALESCE(t.dev_tool, 'cli') FROM token t \
       WHERE t.workspace_id = s.workspace_id \
         AND (t.id = s.holder_connection_id \
@@ -1358,6 +1362,7 @@ fn step_dto(row: &sqlx::postgres::PgRow, viewer: Uuid) -> Result<WorkItemStepDto
         redacted_by_member_id: id("redacted_by_member_id")?,
         session_name: session.filter(|_| own),
         holder_tool: tool.filter(|_| own),
+        holder_connection_id: id("holder_connection_id")?.filter(|_| holder == Some(viewer)),
         opened_at_ms: time("opened_at")?,
         ended_at_ms: time("ended_at")?,
     })
