@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [0.1.54] - 2026-12-28
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. A server and web release. The Mac, phone and download page stay at 0.1.53. No new migration.
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. Tag target: `main=4b3967fdc369712fb25ed1c0c34369e8d41e1dbe`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. A server and web release. The Mac, phone and download page stay at 0.1.53. No new migration.
 
 ### Added
 - Server: an agent that signs in through a browser, such as a dot in ChatGPT, joins a workspace with one address. The first answer of the server names everything the agent may ask for, the person who approves it takes away what they do not want to give, and the agent is woken when someone calls it. It stays connected between calls: an agent that slept past its 30-minute access is still called, renews and answers. **Off by default** (`MOMO_AGENT_PORT_OAUTH_ENABLED` and `MOMO_AGENT_PORT_EVENTS_ENABLED`) (#8092, PR #8440; ADR-0162).
