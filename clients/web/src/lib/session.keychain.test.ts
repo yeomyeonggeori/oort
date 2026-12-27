@@ -1169,6 +1169,23 @@ describe("desktop: a sign-out of slot 1 closed before the keychain answered", ()
     expect(lines()).toEqual([[2, false]]);
   });
 
+  it("a keychain that answers long after the wait still takes the mark down", async () => {
+    const left = await signOutAndClose();
+    shell = "works";
+    let answer = () => {};
+    mocks.keychain.clear.mockImplementationOnce((...args: unknown[]) => new Promise<boolean>((resolve) => {
+      answer = () => { items.delete((args[0] as number | undefined) ?? 1); resolve(true); };
+    }));
+    const { KEYCHAIN_WAIT_MS } = await start(left);
+    expect(lines()).toEqual([[1, true], [2, false]]);
+    await new Promise((resolve) => setTimeout(resolve, KEYCHAIN_WAIT_MS + 200));
+    answer();
+    await flush();
+    await flush();
+    expect(items.has(1)).toBe(false);
+    expect(lines()).toEqual([[2, false]]);
+  }, 15_000);
+
   it("a mark that names no item is left as it was", async () => {
     const { [DUTY]: _named, ...left } = await signOutAndClose();
     shell = "works";

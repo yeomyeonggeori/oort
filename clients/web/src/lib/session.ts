@@ -548,10 +548,11 @@ function createSlotStore(slot: number) {
   const flushKeychain = () => within(keychainWrites.then(() => true), KEYCHAIN_WAIT_MS, false);
   /**
    * True once every queued keychain write has run and the last delete among
-   * them removed the item; false when the keychain refused it or did not
-   * answer in time (I-5).
+   * them removed the item; false when the keychain refused it (I-5). A late
+   * answer counts too, so this is never awaited in front of a screen: giving up
+   * at the wait would leave the removing mark until someone signs in there again.
    */
-  const keychainSettled = () => within(keychainWrites.then(() => lastClear), KEYCHAIN_WAIT_MS, false);
+  const keychainSettled = () => keychainWrites.then(() => lastClear).catch(() => false);
 
   /** Adopt whatever the shared store holds now. Never writes, so it never echoes. */
   async function resyncFromStore(): Promise<void> {
