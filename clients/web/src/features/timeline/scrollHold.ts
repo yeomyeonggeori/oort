@@ -477,9 +477,11 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     anchor = wasAtBottom ? null : kept ? keep : readAnchor();
   };
   const place = (top: number) => {
+    const before = scroller.scrollTop;
     scroller.scrollTop = top;
     placed = scroller.scrollTop;
-    foldStill = 0;
+    // 바닥에 막혀 못 옮긴 것은 멎은 것이다. 움직인 것으로 치면 접힘이 기한(2초)까지 이어져, 그 사이에 온 새 글을 바닥에서 따라가지 않는다(#8126).
+    if (placed !== before) foldStill = 0;
   };
 
   /** 적어 둔 「보던 줄」을, 적은 뒤 scrollTop 이 옮겨진 만큼 옮긴 것: 스크롤은 줄을 그만큼 옮기는 것이 맞다. */
@@ -493,13 +495,13 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const off = spot - target.top;
     // scrollTop 은 정수라 반 픽셀은 더 바로잡지 못한다.
     if (Math.abs(off) <= 0.5) return false;
-    const before = scroller.scrollTop;
-    // `holdPrepend` 와 같은 까닭으로 자리를 못 박지 않고 옮길 만큼만 말한다: 못 박으면 WebKit 이 아직 옮기던 휠의 나머지를 버린다(밤 검사: 한 칸 30px 가운데 28px).
-    if ((window as unknown as { __n3Place?: boolean }).__n3Place === true) scroller.scrollTop = before + off;
-    else scroller.scrollBy(0, off);
-    placed = scroller.scrollTop;
-    // 바닥에 막혀 못 옮긴 것은 멎은 것이다. 움직인 것으로 치면 접힘이 기한(2초)까지 이어져, 그 사이에 온 새 글을 바닥에서 따라가지 않는다(#8126).
-    if (placed !== before) foldStill = 0;
+    const n3 = (window as unknown as { __n3Flaw?: string }).__n3Flaw;
+    if (n3 === "off") return false;
+    if (n3 === "eat") {
+      place(scroller.scrollTop + off - (handScrolling() ? 30 : 0));
+      return true;
+    }
+    place(scroller.scrollTop + off);
     return true;
   };
 

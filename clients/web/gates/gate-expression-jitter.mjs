@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { printEngineAnchorHeader, scrollerOverflowAnchor } from "./engine-anchor.mjs";
 import { keepBrowser, outcome } from "./browser-keeper.mjs";
+import { watchStall } from "./diag-stall.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { installSlowPage, slowDown } from "./slow-page.mjs";
 import { nothingRan, positiveIntEnv } from "./still-measure.mjs";
@@ -286,6 +287,8 @@ async function runBottomScene(browser, engine, run = 1) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR" });
   const backend = await installBackend(context);
   const page = await context.newPage();
+  await watchStall(page, "jitter");
+  if (process.env.N3_VARIANT === "noseated") await page.addInitScript(() => { window.__n3NoSeated = true; });
   await installProbe(page);
   await openDm(page, backend);
   if (run === 1) console.log(`[${engine}] 타임라인 스크롤러 overflow-anchor=${await scrollerOverflowAnchor(page, scrollerSelector)}`);
@@ -423,6 +426,8 @@ async function runConnectionScene(browser, engine, vp) {
   const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, locale: "ko-KR" });
   const backend = await installBackend(context);
   const page = await context.newPage();
+  await watchStall(page, "jitter");
+  if (process.env.N3_VARIANT === "noseated") await page.addInitScript(() => { window.__n3NoSeated = true; });
   await installProbe(page);
   await openDm(page, backend);
   const results = [];
@@ -464,6 +469,8 @@ async function runAnchorScene(browser, engine) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR" });
   const backend = await installBackend(context);
   const page = await context.newPage();
+  await watchStall(page, "jitter");
+  if (process.env.N3_VARIANT === "noseated") await page.addInitScript(() => { window.__n3NoSeated = true; });
   await installProbe(page);
   await openDm(page, backend);
   // 바뀔 줄 둘(15 · 17번)은 보던 줄(30번)보다 850 · 620px 위다. 둘 다 화면 위 밖이면서 가상 목록이 미리 그려 두는 520px 안이어야 한다. 보통 자리(0.55)에서는 A1의

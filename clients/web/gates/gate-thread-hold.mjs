@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { watchStall } from "./diag-stall.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -338,6 +339,7 @@ async function installPage(page) {
       H.frames = [];
       H.marks = [];
       H.dropped = 0;
+      H.scripted = 0;
       H.t0 = performance.now();
       // 그려진 모양만 센다: 이 프레임의 rAF 뒤로 DOM 이 바뀌었으면 그 표본은 아직 그려지지 않은 중간 상태다(버린다).
       let dirty = false;
@@ -376,28 +378,38 @@ async function installPage(page) {
     };
     H.stop = () => {
       H.gen += 1;
-      return { frames: H.frames, marks: H.marks, dropped: H.dropped };
+      return { frames: H.frames, marks: H.marks, dropped: H.dropped, scripted: H.scripted };
     };
-    // [진단] 휠 · 스크롤 이벤트와 스크립트가 옮긴 스크롤.
-    H.log = [];
-    const now = () => round(performance.now() - (H.t0 ?? 0));
-    const owned = (el) => H.node !== null && H.node !== undefined && el === H.node;
-    const nativeBy = Element.prototype.scrollBy;
-    Element.prototype.scrollBy = function (...args) {
-      const before = this.scrollTop;
-      const out = nativeBy.apply(this, args);
-      if (owned(this)) H.log.push([now(), "by", args[1], before, this.scrollTop]);
+    /**
+     * 스크립트가 이 목록을 옮긴 거리의 합(px). 전체 이동에서 이것을 빼면 휠이 옮긴 거리다. 리눅스의 WebKit 은 휠 한 칸을 약 35ms 에 걸쳐 옮기고, 그 사이에
+     * 스크립트가 스크롤하면(`scrollTop =` 이든 `scrollBy` 든) 나머지를 버린다(#8126, 앱 없는 빈 쪽에서 잰 값). 그만큼은 앱이 잃은 것이 아니다.
+     */
+    H.scripted = 0;
+    const topOf = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    const counted = (el, run) => {
+      const before = topOf.get.call(el);
+      const out = run();
+      if (el === H.node) {
+        H.scripted += topOf.get.call(el) - before;
+        H.log.push([now(), "script", before, topOf.get.call(el)]);
+      }
       return out;
     };
-    const topOf = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
     Object.defineProperty(Element.prototype, "scrollTop", {
       ...topOf,
       set(value) {
-        const before = topOf.get.call(this);
-        topOf.set.call(this, value);
-        if (owned(this)) H.log.push([now(), "set", value, before, topOf.get.call(this)]);
+        counted(this, () => topOf.set.call(this, value));
       },
     });
+    for (const name of ["scrollTo", "scrollBy"]) {
+      const native = Element.prototype[name];
+      Element.prototype[name] = function (...args) {
+        return counted(this, () => native.apply(this, args));
+      };
+    }
+    // [진단] 휠 · 스크롤 이벤트.
+    H.log = [];
+    const now = () => round(performance.now() - (H.t0 ?? 0));
     H.listen = () => {
       if (H.node.__n3) return;
       H.node.__n3 = true;
@@ -457,11 +469,15 @@ async function openChannel(page, backend) {
 
 /** 스레드를 연다. 연 뒤 **게이트가 스크롤을 건드리기 전의** scrollTop 을 돌려준다(T0: 열면 맨 위). */
 async function openThread(page, rootId = ROOT_MSG, rowCount = 31) {
-  await page.locator(TIMELINE).evaluate((node) => {
-    node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) * 0.5);
-  });
-  await wait(500);
   const rootRow = page.locator(`${TIMELINE} [data-testid="timeline-message"][data-message-id="${rootId}"]`);
+  // 루트는 목록 가운데에 있다. 아직 들어가는 중이면(느린 기계에서는 몇 초, #8126) 목록이 바닥으로 되돌아가므로, 그 줄이 그려질 때까지 다시 옮긴다.
+  for (let i = 0; i < 30; i += 1) {
+    await page.locator(TIMELINE).evaluate((node) => {
+      node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) * 0.5);
+    });
+    await wait(500);
+    if ((await rootRow.count()) > 0) break;
+  }
   await rootRow.scrollIntoViewIfNeeded();
   await rootRow.hover();
   await rootRow.getByTestId("toolbar-reply").click();
@@ -542,8 +558,8 @@ async function stop(page) {
   await page
     .waitForFunction((least) => window.__hold.frames.length - (window.__hold.marks.at(-1)?.frame ?? 0) >= least, LEAST_FRAMES, { timeout: 5_000, polling: 50 })
     .catch(() => {});
-  const { frames, marks, dropped } = await page.evaluate(() => window.__hold.stop());
-  return { frames, marks, dropped, after: frames.length - (marks.at(-1)?.frame ?? 0) };
+  const { frames, marks, dropped, scripted } = await page.evaluate(() => window.__hold.stop());
+  return { frames, marks, dropped, scripted, after: frames.length - (marks.at(-1)?.frame ?? 0) };
 }
 /** 줄 높이가 아닌 것(창 높이 · 새 답글)을 바꾸기 직전에 부른다. */
 const mark = (page, name) => page.evaluate((name) => window.__hold.mark(name), name);
@@ -611,8 +627,9 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
     await wait(WHEEL.gapMs);
   }
   await wait(600);
-  const { frames, marks, dropped } = await stop(page);
+  const { frames, marks, scripted } = await stop(page);
   const m = motionOf(frames.map((frame) => frame.watch));
+  const scrolled = frames.length > 0 ? round2(frames[frames.length - 1].top - frames[0].top) : 0;
   if (process.env.N3 === "1") {
     const events = await page.evaluate(() => window.__hold.log);
     const moved = frames.filter((frame, i) => i === 0 || i === frames.length - 1 || frame.top !== frames[i - 1].top || frame.height !== frames[i - 1].height || frame.watch !== frames[i - 1].watch);
@@ -623,13 +640,20 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
   return {
     m,
     marks,
-    dropped,
-    scrolled: frames.length > 0 ? round2(frames[frames.length - 1].top - frames[0].top) : 0,
+    scrolled,
+    /** 휠이 옮긴 거리: 스크립트가 옮긴 것을 뺀다. */
+    hand: round2(scrolled - scripted),
     height: frames.length > 0 ? frames[frames.length - 1].height - frames[0].height : 0,
   };
 }
 
-/** 스크롤 중 A/B: 같은 휠 열을 자람 없이(A) · 자람과 함께(B). 보던 줄의 처음→끝 이동이 같아야 하고(≤2px) 거꾸로 간 프레임이 없어야 한다. */
+/** 휠을 옮기는 도중에 스크립트가 스크롤하면 그 칸의 나머지를 버리는 엔진인가(`H.scripted` 의 설명). 맥의 WebKit 과 Chromium 은 버리지 않는다. */
+const dropsWheel = (page) => process.platform === "linux" && page.context().browser()?.browserType().name() === "webkit";
+
+/**
+ * 스크롤 중 A/B: 같은 휠 열을 자람 없이(A) · 자람과 함께(B). 보던 줄은 휠이 옮긴 만큼만 움직이고(≤2px) 거꾸로 간 프레임이 없어야 한다. 휠이 옮긴 거리도 두 번이
+ * 같아야 한다. 엔진이 버리는 것(`dropsWheel`)은 한 칸 안에서만 봐준다: 바로잡기는 한 번이다.
+ */
 async function scrollingScene(page, list, rows, { dy, change, recordOnly = false }) {
   const scene = `${list.name} 휠로 ${dy > 0 ? "내리는" : "올리는"} 중 ${change === "grow" ? "+" : "−"}${GROW_PX}px`;
   const base = await wheelRun(page, list, { dy, inject: null, preGrown: change === "shrink" });
@@ -640,19 +664,22 @@ async function scrollingScene(page, list, rows, { dy, change, recordOnly = false
     return result;
   }
   const want = change === "grow" ? GROW_PX : -GROW_PX;
-  // 사람이 간 거리는 같다: 자람이 있는 쪽의 scrollTop 변화는 「기준 + 지킨 만큼」이다(지키지 않으면 기준 그대로).
-  const diff = round2(Math.abs(withChange.m.net - base.m.net));
+  // 지키지 않으면 자란 만큼(120px), 휠이 옮긴 것까지 되돌리면 그만큼 어긋난다.
+  const diff = round2(Math.abs(withChange.m.net + withChange.hand));
+  const lost = round2((base.hand - withChange.hand) * Math.sign(dy));
+  const carried = Math.abs(lost) <= LIMIT.readingPx || (dropsWheel(page) && lost > 0 && lost < Math.abs(dy));
   // 거꾸로 간 프레임: 내리는 중이면 줄은 위로만 간다(아래로 간 프레임 변화가 기준보다 2px 넘게 크면 튄 것이다).
   const against = round2(dy > 0 ? withChange.m.maxDown - base.m.maxDown : withChange.m.maxUp - base.m.maxUp);
   const built = Math.abs(withChange.height - want) <= 1 && withChange.marks.length === 1 && Math.abs(base.scrolled) >= WHEEL.dy;
-  const ok = built && diff <= LIMIT.readingPx && against <= LIMIT.readingPx && withChange.m.reversals === base.m.reversals;
+  const ok = built && carried && diff <= LIMIT.readingPx && against <= LIMIT.readingPx && withChange.m.reversals === base.m.reversals;
   const result = {
     scene,
     verdict: recordOnly ? "기록" : ok ? "PASS" : "FAIL",
     movedPx: diff,
     reversals: withChange.m.reversals - base.m.reversals,
     note:
-      `${built ? "" : "장면을 못 만들었다 · "}보던 줄 처음→끝 기준 ${base.m.net}px · 변화와 함께 ${withChange.m.net}px · 거꾸로 간 프레임 ${against}px · ` +
+      `${built ? "" : "장면을 못 만들었다 · "}보던 줄 처음→끝 기준 ${base.m.net}px · 변화와 함께 ${withChange.m.net}px · 휠이 옮긴 거리 ${base.hand}px · ${withChange.hand}px` +
+      `${lost > LIMIT.readingPx && carried ? `(엔진이 버린 휠 ${lost}px)` : ""} · 거꾸로 간 프레임 ${against}px · ` +
       `scrollTop 기준 ${base.scrolled >= 0 ? "+" : ""}${base.scrolled} · 변화와 함께 ${withChange.scrolled >= 0 ? "+" : ""}${withChange.scrolled} · 목록 높이 ${withChange.height >= 0 ? "+" : ""}${withChange.height}px`,
   };
   rows.push(result);
@@ -1327,8 +1354,9 @@ async function runEngine(keeper, engine) {
     const backend = await installBackend(context);
     const page = await context.newPage();
     await installPage(page);
+    await watchStall(page, "thread-hold");
     await page.addInitScript((variant) => {
-      if (variant === "place") window.__n3Place = true;
+      if (variant.startsWith("flaw-")) window.__n3Flaw = variant.slice(5);
     }, process.env.N3_VARIANT ?? "asis");
     await openChannel(page, backend);
     return { context, backend, page };

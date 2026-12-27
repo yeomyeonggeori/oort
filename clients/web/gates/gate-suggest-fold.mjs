@@ -22,6 +22,7 @@ import { chromium, webkit } from "playwright";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { watchStall } from "./diag-stall.mjs";
 import { generalId, installBackend, json, meId, peerId, scrollerSelector, wait, workspaceId } from "./timeline-fake-backend.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -92,6 +93,7 @@ async function openChannel(browser, origin, { scene: { rows, look }, width, redu
     return route.fallback();
   });
   const page = await context.newPage();
+  await watchStall(page, `fold ${width}${reduced ? " 줄임" : ""}`);
   await page.goto(origin, { waitUntil: "networkidle" });
   await advanceToAccount(page);
   await page.getByTestId("login-email").fill("haneul@example.test");
@@ -142,7 +144,7 @@ async function placeCard(page, place) {
 /**
  * `act` 를 하고 `ms` 동안 그려지는 모든 프레임을 적는다. `act` 가 단추 이름이면 누를 카드의 그 단추를 누른다.
  * 돌려준 배열의 `slideMs` 는 그동안 그 카드에서 시작한 접힘 전환의 길이다(없으면 0).
- * 느린 기계(리눅스의 WebKit)는 그 시간에 한 장만 그리기도 해서(#8126) 한 때부터 시간을 세고, 그 뒤로 열 장이 찰 때까지, 늦어도 10초까지 본다.
+ * 느린 기계(리눅스의 WebKit)는 그 시간에 한 장만 그리기도 해서(#8126) 한 때부터 시간을 세고, 그 뒤로 열 장이 찰 때까지, 늦어도 30초까지 본다.
  */
 async function record(page, act, ms = 700) {
   await page.evaluate(
@@ -174,8 +176,9 @@ async function record(page, act, ms = 700) {
         frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight });
       };
       window.__suggestFold = new Promise((done) => {
-        const latest = performance.now() + 10_000;
+        let latest = null;
         const tick = () => {
+          latest ??= performance.now() + 30_000;
           const observer = new ResizeObserver(() => {
             observer.disconnect();
             read();

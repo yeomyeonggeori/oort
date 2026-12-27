@@ -303,6 +303,21 @@ async function openSeededApp(
 
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
+  // @ts-expect-error 진단 도구(자바스크립트)다.
+  const { watchStall } = (await import("../../../gates/diag-stall.mjs")) as { watchStall: (page: Page, label: string) => Promise<void> };
+  await watchStall(page, `rail ${rig.engine} ${options.viewport.width} 칸${options.count}`);
+  const bornAt = Date.now();
+  const close = context.close.bind(context);
+  context.close = async (...args) => {
+    if (Date.now() - bornAt > 25_000) {
+      const seen = await page
+        .evaluate(() => ({ now: Math.round(performance.now()), hash: location.hash, path: location.pathname, seen: document.visibilityState, focus: document.hasFocus(), ids: [...document.querySelectorAll("[data-testid]")].slice(0, 60).map((el) => el.getAttribute("data-testid")), text: document.body.innerText.slice(0, 600), stall: (window as unknown as { __stall?: unknown }).__stall }))
+        .catch((error: Error) => error.message);
+      console.log(`[n3 rail 오래 산 쪽 ${rig.engine} ${options.viewport.width} 칸${options.count} ${Date.now() - bornAt}ms]`, JSON.stringify(seen));
+      console.log("[n3 rail 요청]", JSON.stringify(wire.get(page)?.slice(-70)));
+    }
+    return close(...args);
+  };
   await page.addInitScript({ content: FAKE_SOCKET });
   // 쉬는 칸은 창이 앞에 있을 때만 확인한다. 러너의 머리 없는 창은 초점을 잃을 수 있어 앞에 둔다(#8183): 앞뒤 자체는
   // `idleAccountCheck.test.ts` · `useIdleWorkspaceStates.test.tsx` 가 본다.

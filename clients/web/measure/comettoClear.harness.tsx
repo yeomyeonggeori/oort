@@ -63,7 +63,12 @@ let runs: AgentRunProgress[] = [];
 window.fetch = async (input: RequestInfo | URL) => {
   const { pathname } = new URL(String(input), "https://example.test");
   const channelId = /\/channels\/([0-9a-f-]+)\/agent-runs\/progress$/.exec(pathname)?.[1];
-  const body = channelId === undefined ? { approvals: [], scheduled: [], messages: [], hosts: [], commands: [] } : { runs: runs.filter((run) => run.channelId === channelId) };
+  // 명단은 30초마다 다시 읽는다(`useDirectory`). 여기서 비면 에이전트가 없는 것이 되어 진행을 더는 듣지 않는다: 느린 기계에서 30초를 넘긴 뒤의 장면이 앞 장면의 부탁에 머물렀다.
+  const body =
+    channelId !== undefined ? { runs: runs.filter((run) => run.channelId === channelId) }
+    : pathname.endsWith("/roster") ? { members: directory.members }
+    : pathname.endsWith("/channels") ? { channels }
+    : { approvals: [], scheduled: [], messages: [], hosts: [], commands: [] };
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 };
 

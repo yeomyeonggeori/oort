@@ -407,6 +407,7 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
             await browser.close();
           }
         },
+        // 진짜 그리기로 여섯 번을 다시 잰다. 느린 기계의 WebKit 은 다른 시험과 함께 돌 때 30초를 넘긴다(#8126).
         90_000
       );
 

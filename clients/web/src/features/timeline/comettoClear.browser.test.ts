@@ -66,7 +66,6 @@ async function open(engine: EngineName, width: number, variant = "asis"): Promis
   page.on("console", (line) => { if (line.type() === "error") console.log("[n3 console]", line.text().slice(0, 400)); });
   await page.addInitScript((name) => {
     if (name === "noreobserve") (window as unknown as { __n3NoReobserve: boolean }).__n3NoReobserve = true;
-    if (name === "place") (window as unknown as { __n3Place: boolean }).__n3Place = true;
   }, variant);
   page.setDefaultTimeout(15_000);
   await page.goto(url);

@@ -1217,7 +1217,7 @@ export function Timeline({
   // 목록이 한 프레임 밀렸다 돌아오는 동안 필이 섰다 사라지며 깜빡이지 않게 한다. `atBottom` 자체(기준선 ·
   // 따라가기)는 늦추지 않는다 — 늦추는 것은 그리기뿐이다.
   // 어느 대화(`epoch`)에 섰는지를 적는다: 대화를 바꾸면 새 목록이 곧바로 「바닥이 아니다」를 알려 `atBottom` 은 바뀐 적이 없고, 앞 대화에 선 필과 시계가
-  // 그대로 새 대화로 넘어왔다(#8126 — 리눅스 WebKit 의 진입 120번 가운데 31번).
+  // 그대로 새 대화로 넘어왔다(#8126 — 리눅스 WebKit 의 진입 160번 가운데 45번).
   const [jumpLatestEpoch, setJumpLatestEpoch] = useState<number | null>(null);
   useEffect(() => {
     if (atBottom) {

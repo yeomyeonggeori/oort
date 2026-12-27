@@ -262,7 +262,6 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
       window.__n3Pill = [];
       if (variant === "noreobserve") window.__n3NoReobserve = true;
       if (variant === "noseated") window.__n3NoSeated = true;
-      if (variant === "place") window.__n3Place = true;
     }, process.env.N3_VARIANT ?? "asis");
     await installEntryRecorder(page, {
       scroller: scrollerSelector,
