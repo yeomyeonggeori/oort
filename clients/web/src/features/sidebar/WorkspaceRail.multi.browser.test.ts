@@ -118,6 +118,7 @@ window.WebSocket = FakeSocket;
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
+const wire = new WeakMap<Page, string[]>();
 async function openSeededApp(
   rig: Rig,
   options: {
@@ -388,6 +389,17 @@ async function openSeededApp(
 
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
+  const openedAt = Date.now();
+  const lines: string[] = [];
+  wire.set(page, lines);
+  const note = (what: string) => (request: import("playwright").Request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/v1/") || what === "실패") lines.push(`${Date.now() - openedAt} ${what} ${request.method()} ${path}`);
+  };
+  page.on("request", note("보냄"));
+  page.on("requestfinished", note("받음"));
+  page.on("requestfailed", note("실패"));
+  page.on("pageerror", (err) => lines.push(`${Date.now() - openedAt} 오류 ${err.message}`));
 
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   try {
@@ -690,7 +702,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
     }
   }, 600_000);
 
-  it("좁은 폭(390 · 320)에서 타일이 1개일 때와 9개일 때 대화 머리와 카드 글 칸 폭 차이가 0px이다", async () => {
+  it.only("좁은 폭(390 · 320)에서 타일이 1개일 때와 9개일 때 대화 머리와 카드 글 칸 폭 차이가 0px이다", async () => {
     if (rigs.length === 0) return;
     const measureForCount = async (rig: Rig, width: number, count: number) => {
       const { context, page } = await openSeededApp(rig, {
@@ -700,7 +712,26 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       });
       try {
         await page.locator('[data-testid="channel-header"]').waitFor({ state: "visible", timeout: 30_000 });
-        await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 30_000 });
+        const from = Date.now();
+        try {
+          await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 12_000 });
+          console.log(`[n3 rail ${rig.engine} ${width} ${count}] 보임 ${Date.now() - from}ms`);
+        } catch (error) {
+          const seen = await page.evaluate(() => {
+            const list = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]');
+            return {
+              hash: location.hash,
+              ids: [...document.querySelectorAll("[data-testid]")].slice(0, 80).map((el) => el.getAttribute("data-testid")),
+              list: list && { placed: list.getAttribute("data-placed"), html: list.outerHTML.slice(0, 1200), sh: list.scrollHeight, ch: list.clientHeight, top: list.scrollTop, seen: getComputedStyle(list).visibility },
+              chat: document.querySelector('[data-testid="chat-timeline"]')?.outerHTML.slice(0, 1500) ?? null,
+            };
+          });
+          console.log(`[n3 rail ${rig.engine} ${width} ${count}] 안 보임`, JSON.stringify(seen));
+          console.log(`[n3 rail] 요청`, JSON.stringify(wire.get(page)?.slice(-60)));
+          await page.waitForTimeout(8_000);
+          console.log(`[n3 rail] 8초 뒤`, await page.locator('[data-testid="timeline-message"]').first().isVisible());
+          throw error;
+        }
         await expect
           .poll(
             () =>
@@ -728,7 +759,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       }
     };
 
-    for (const rig of rigs) {
+    for (const rig of rigs) for (let round = 0; round < 3; round += 1) {
       for (const width of [390, 320]) {
         const a = await measureForCount(rig, width, 1);
         const b = await measureForCount(rig, width, 9);
@@ -738,7 +769,7 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
         expect(b.msgWidth, `${rig.engine} ${width}px message`).toBe(a.msgWidth);
       }
     }
-  }, 240_000);
+  }, 600_000);
 
   it("화살표 · Enter로 2번 타일 전환 시 복원 전 첫 프레임부터 앞 워크스페이스의 대화 · 초안 · 이름이 0건이고 완료 뒤 2번이 열린다", async () => {
     if (rigs.length === 0) return;

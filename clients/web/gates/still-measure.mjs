@@ -420,7 +420,11 @@ export async function installEntryRecorder(page, spec) {
         mo = new MutationObserver((records) => {
           for (const record of records) {
             for (const node of record.addedNodes) {
-              if (node.nodeType === 1 && (node.matches?.('[data-testid="jump-latest"]') || node.querySelector?.('[data-testid="jump-latest"]'))) E.pillMounts += 1;
+              if (node.nodeType === 1 && (node.matches?.('[data-testid="jump-latest"]') || node.querySelector?.('[data-testid="jump-latest"]'))) {
+                E.pillMounts += 1;
+                const s = document.querySelector(spec.scroller);
+                (window.__n3Mounts ??= []).push({ t: Math.round(performance.now()), top: s?.scrollTop, sh: s?.scrollHeight, ch: s?.clientHeight, placed: s?.getAttribute("data-placed"), hold: s?.__n3Hold?.() });
+              }
             }
           }
         });

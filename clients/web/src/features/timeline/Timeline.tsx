@@ -1228,7 +1228,12 @@ export function Timeline({
         // 들어가는 중이거나 이미 바닥이면 누를 까닭이 없다. 목록은 바닥에 닿은 것을 50ms 넘게 늦게 알려(4.18.11), 느린 기계에서는 들어갈 때마다 깜빡였다(#8126).
         const scroller = scrollerElRef.current;
         const seated = scroller !== null && scroller.scrollTop > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= AT_BOTTOM_SLACK_PX;
-        if (enteringRef.current !== null || seated) wait();
+        const n3 = window as unknown as { __n3NoSeated?: boolean; __n3Pill?: unknown[] };
+        n3.__n3Pill?.push({
+          t: Math.round(performance.now()), entering: enteringRef.current !== null, seated, top: scroller?.scrollTop, sh: scroller?.scrollHeight, ch: scroller?.clientHeight,
+          placed: scroller?.getAttribute("data-placed"), hold: (scroller as unknown as { __n3Hold?: () => unknown } | null)?.__n3Hold?.(),
+        });
+        if (enteringRef.current !== null || (seated && n3.__n3NoSeated !== true)) wait();
         else setShowJumpLatest(true);
       }, JUMP_LATEST_SHOW_DELAY_MS);
     };
@@ -1413,6 +1418,7 @@ export function Timeline({
         // 아님」이 되어, 아무도 스크롤하지 않았는데 항법 컨트롤이 떴다 사라진다.
         atBottomThreshold={AT_BOTTOM_SLACK_PX}
         atBottomStateChange={(bottom) => {
+          (window as unknown as { __n3Pill?: unknown[] }).__n3Pill?.push({ t: Math.round(performance.now()), said: bottom, top: scrollerElRef.current?.scrollTop, sh: scrollerElRef.current?.scrollHeight, ch: scrollerElRef.current?.clientHeight });
           setAtBottom(bottom);
           if (bottom && entryTargetRef.current === null) followAgain();
           if (bottom) {

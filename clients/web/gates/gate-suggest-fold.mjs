@@ -269,7 +269,9 @@ try {
   for (const engine of engineNames) {
     const keeper = keepBrowser(() => ENGINES[engine].launch(), `suggest-fold ${engine}`);
     try {
-      for (const width of [1440, 390]) for (const reduced of [false, true]) for (const [name, scene] of Object.entries(SCENES)) {
+      const wanted = (process.env.N3_SCENES || Object.keys(SCENES).join(",")).split(",");
+      for (let round = 0; round < Number(process.env.N3_REPEAT ?? 1); round += 1)
+      for (const width of (process.env.N3_WIDTHS || "1440,390").split(",").map(Number)) for (const reduced of [false, true]) for (const [name, scene] of Object.entries(SCENES).filter(([name]) => wanted.includes(name))) {
         const label = `${engine} ${width}${reduced ? " 줄임" : ""} ${name}`;
         const results = (await keeper.run(label, (browser) => runScene(browser, server.origin, label, scene, { width, reduced }))) ?? [];
         for (const { label: part, text, problems } of results) {

@@ -378,6 +378,40 @@ async function installPage(page) {
       H.gen += 1;
       return { frames: H.frames, marks: H.marks, dropped: H.dropped };
     };
+    // [진단] 휠 · 스크롤 이벤트와 스크립트가 옮긴 스크롤.
+    H.log = [];
+    const now = () => round(performance.now() - (H.t0 ?? 0));
+    const owned = (el) => H.node !== null && H.node !== undefined && el === H.node;
+    const nativeBy = Element.prototype.scrollBy;
+    Element.prototype.scrollBy = function (...args) {
+      const before = this.scrollTop;
+      const out = nativeBy.apply(this, args);
+      if (owned(this)) H.log.push([now(), "by", args[1], before, this.scrollTop]);
+      return out;
+    };
+    const topOf = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      ...topOf,
+      set(value) {
+        const before = topOf.get.call(this);
+        topOf.set.call(this, value);
+        if (owned(this)) H.log.push([now(), "set", value, before, topOf.get.call(this)]);
+      },
+    });
+    H.listen = () => {
+      if (H.node.__n3) return;
+      H.node.__n3 = true;
+      H.node.addEventListener("wheel", (event) => H.log.push([now(), "wheel", event.deltaY, H.node.scrollTop, event.deltaMode]), { passive: true, capture: true });
+      H.node.addEventListener("scroll", () => H.log.push([now(), "scroll", H.node.scrollTop, H.node.scrollHeight]), { passive: true, capture: true });
+      let last = performance.now();
+      const beat = () => {
+        const at = performance.now();
+        if (at - last > 60) H.log.push([now(), "stall", Math.round(at - last)]);
+        last = at;
+        setTimeout(beat, 5);
+      };
+      beat();
+    };
     // L8: 타임라인 안 요소의 focus() 호출 — 언제 · 어느 단추 · 스크롤을 막았는지(#5747). 지나가기만 한다(동작은 그대로).
     H.focusLog = [];
     const nativeFocus = HTMLElement.prototype.focus;
@@ -553,6 +587,7 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
   }
   const box = await page.locator(list.selector).boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => { window.__hold.listen(); window.__hold.log = []; });
   await record(page);
   await wait(100);
   if (inject === "grow") await page.evaluate(([n, px]) => window.__hold.onWheel(n, () => window.__hold.grow(px)), [WHEEL.growAtStep, GROW_PX]);
@@ -564,6 +599,13 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
   await wait(600);
   const { frames, marks, dropped } = await stop(page);
   const m = motionOf(frames.map((frame) => frame.watch));
+  if (process.env.N3 === "1") {
+    const events = await page.evaluate(() => window.__hold.log);
+    const moved = frames.filter((frame, i) => i === 0 || i === frames.length - 1 || frame.top !== frames[i - 1].top || frame.height !== frames[i - 1].height || frame.watch !== frames[i - 1].watch);
+    console.log(`[n3 wheel ${process.env.N3_VARIANT ?? "asis"}] ${list.name} dy ${dy} ${inject ?? "기준"}${preGrown ? " 키워 둠" : ""} · 이동 ${m?.net}px · marks ${JSON.stringify(marks)}`);
+    console.log(`   frames[t,top,watch,height] ${JSON.stringify(moved.map((frame) => [frame.t, frame.top, frame.watch, frame.height]))}`);
+    console.log(`   events ${JSON.stringify(events)}`);
+  }
   return {
     m,
     marks,
@@ -672,6 +714,7 @@ async function bottomScene(page, rows, scene, act, built) {
     window.__hold.node.scrollTop = window.__hold.node.scrollHeight;
   });
   await wait(500);
+  await page.evaluate(() => { window.__hold.listen(); window.__hold.log = []; });
   await record(page);
   await wait(150);
   const before = await page.evaluate(() => {
@@ -683,6 +726,10 @@ async function bottomScene(page, rows, scene, act, built) {
   // 느린 기계는 그 사이에 몇 장 못 그린다(리눅스의 WebKit 6장, #8126). 바뀐 뒤로 열 장이 찰 때까지 더 본다.
   await page.waitForFunction((least) => window.__hold.frames.length >= least, before.frames + 10, { timeout: 5_000 }).catch(() => {});
   const { frames, dropped } = await stop(page);
+  if (process.env.N3 === "1") {
+    console.log(`[n3 bottom] ${scene} · frames[t,gap,height] ${JSON.stringify(frames.map((frame) => [Math.round(frame.t), frame.gap, frame.height]))}`);
+    console.log(`   events ${JSON.stringify((await page.evaluate(() => window.__hold.log.splice(0))).filter((entry) => entry[1] !== "wheel"))}`);
+  }
   const gaps = frames.map((frame) => frame.gap);
   const worst = gaps.length > 0 ? round2(Math.max(...gaps)) : null;
   const grew = (frames[frames.length - 1]?.height ?? before.height) - before.height;
@@ -1268,6 +1315,9 @@ async function runEngine(keeper, engine) {
     const backend = await installBackend(context);
     const page = await context.newPage();
     await installPage(page);
+    await page.addInitScript((variant) => {
+      if (variant === "place") window.__n3Place = true;
+    }, process.env.N3_VARIANT ?? "asis");
     await openChannel(page, backend);
     return { context, backend, page };
   };
@@ -1277,6 +1327,22 @@ async function runEngine(keeper, engine) {
       await timelineScenes(page, own);
       await context.close();
     });
+  }
+  if (process.env.N3 === "1") {
+    // [진단] 스레드에서 휠로 내리는 중 ±120 만 여러 번.
+    for (let i = 0; i < Number(process.env.N3_REPEAT ?? 4); i += 1) {
+      await part(`진단 ${i}`, async (browser, own) => {
+        const { context, backend, page } = await open(browser);
+        const list = { name: "스레드", selector: THREAD, rowSelector: "[data-message-id]", park: 0.5 };
+        await openThread(page);
+        await readingScene(page, list, own);
+        await scrollingScene(page, list, own, { dy: WHEEL.dy, change: "grow" });
+        await scrollingScene(page, list, own, { dy: WHEEL.dy, change: "shrink" });
+        if (i === 0) await threadScenes(page, backend, own, "", await measureLongRoot(browser));
+        await context.close();
+      });
+    }
+    return rows.map((entry) => ({ engine, ...entry }));
   }
   if (sets.includes("thread")) {
     await part("스레드", async (browser, own) => {

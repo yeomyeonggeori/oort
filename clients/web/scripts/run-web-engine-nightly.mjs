@@ -161,6 +161,14 @@ function buildGateCatalog(engines) {
       script: "gates/gate-thread-hold.mjs",
       env: engineEnv("THREAD_HOLD_ENGINES", engines),
     },
+    // [진단]
+    { name: "diag:wheel", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3: "1", N3_REPEAT: "4", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
+    { name: "diag:wheel-place", phase: "prod-dist", script: "gates/gate-thread-hold.mjs", env: { N3: "1", N3_REPEAT: "4", N3_VARIANT: "place", THREAD_HOLD_ENGINES: "webkit", THREAD_HOLD_SETS: "thread" } },
+    ...["asis", "noreobserve", "noseated", "place"].map((variant) => ({
+      name: `diag:pill-${variant}`, phase: "prod-dist", script: "gates/gate-timeline-still.mjs", timeoutMs: 20 * 60 * 1000,
+      env: { N3: "1", N3_VARIANT: variant, TIMELINE_STILL_SETS: "new", TIMELINE_STILL_ENGINES: "webkit", TIMELINE_STILL_WIDTHS: "900,1280", TIMELINE_STILL_SCENES: "entry,entry-card", TIMELINE_STILL_REPEAT: "10" },
+    })),
+    { name: "diag:crash", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 20 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "C,T", N3_WIDTHS: "390", N3_REPEAT: "8", DEBUG: "pw:browser" } },
     { name: "gate:borders", phase: "prod-dist", script: "gates/gate-time-borders.mjs" },
     {
       name: "gate:timeline-still",

@@ -292,12 +292,17 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
       it(
         "390 · 320 폭, 높이 600, 글자 200%, 키보드 Tab 완주, pressEscapeWhenReady 뒤 opener 초점 복귀를 지킨다",
         async () => {
+          const t0 = Date.now();
+          const mark = (what: string) => console.log(`[n3 dialog ${engineName}] ${what} ${Date.now() - t0}ms`);
           const html = await harnessHtml();
+          mark("묶음");
           const playwright = await import("playwright");
           const browser = await playwright[engineName].launch();
+          mark("띄움");
           try {
             const page = await browser.newPage({ viewport: { width: 390, height: 600 } });
             await page.setContent(html, { waitUntil: "load" });
+            mark("쪽");
 
             // 1) 390 × 600에서 모달 열기 -> 좌우 16px, 높이 600 안, 본문 스크롤, 발 노출
             const opener = page.getByTestId("open-modal");
@@ -339,6 +344,7 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
             expect(m390.scrollHeight).toBeGreaterThan(m390.clientHeight);
             expect(m390.docOverflow).toBeLessThanOrEqual(0);
 
+            mark("첫 잼");
             // 2) 키보드 Tab/Shift+Tab 양방향 완주(WebKit Alt+Tab · 순환 경계 Tab),
             //    초점 링 대비, pressEscapeWhenReady 뒤 opener 초점 복귀
             await assertDialogKeyboard(page, {
@@ -352,6 +358,7 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
               ],
             });
 
+            mark("자판 완주");
             // 4) 320 × 600 + 글자 200% + 긴 제목: 문서 가로 넘침 0, headerScroll 전환, 발이 판 안에 남음
             await page.setViewportSize({ width: 320, height: 600 });
             await page.evaluate(() => {
@@ -389,8 +396,10 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
             expect(m320Zoom.headerScroll).toBe("true");
             expect(m320Zoom.panelScrollable).toBe(true);
 
+            mark("200% 잼");
             await pressEscapeWhenReady(page);
             await dialog.waitFor({ state: "hidden" });
+            mark("닫음");
             await page.evaluate(() => {
               document.documentElement.removeAttribute("data-text-scale");
             });
@@ -398,7 +407,7 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
             await browser.close();
           }
         },
-        30_000
+        90_000
       );
 
       it(

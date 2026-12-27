@@ -258,6 +258,12 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
   const { context, backend, page } = await newContext(browser, vp, { unfurls, conversation });
   try {
     const newest = conversation[conversation.length - 1];
+    await page.addInitScript((variant) => {
+      window.__n3Pill = [];
+      if (variant === "noreobserve") window.__n3NoReobserve = true;
+      if (variant === "noseated") window.__n3NoSeated = true;
+      if (variant === "place") window.__n3Place = true;
+    }, process.env.N3_VARIANT ?? "asis");
     await installEntryRecorder(page, {
       scroller: scrollerSelector,
       startSelector: '[data-message-id^="0199eee"]',
@@ -271,6 +277,18 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
     await openDm(page, backend, origin, small === null ? { settle: false, ...slow } : { settle: false, minImages: 0, minOverflow: SMALL_MIN_OVERFLOW, ...slow });
     const record = await readEntryRecord(page, 20_000, 2_000);
     lastRecord = record;
+    if (process.env.N3 === "1") {
+      const n3 = await page.evaluate(() => ({ first: window.__stillEntry.firstMatchAt, pill: window.__n3Pill, mounts: window.__n3Mounts ?? [] }));
+      const from = Math.round(n3.first ?? 0);
+      const rel = (entry) => ({ ...entry, t: entry.t - from });
+      console.log(`[n3 ${process.env.N3_VARIANT ?? "asis"} ${engine} ${vp.width}${withCard ? " card" : ""}${small ? ` small${small}` : ""}] 필 ${n3.mounts.length} · 가림 ${record.hidden?.frames}(${record.hidden?.ms}ms) · 프레임 ${record.frames.length}`);
+      console.log(`   pill ${JSON.stringify(n3.pill.map(rel).filter((entry) => entry.t > -400))}`);
+      if (n3.mounts.length > 0) {
+        console.log(`   mounts ${JSON.stringify(n3.mounts.map(rel))}`);
+        const raw = await page.evaluate(() => window.__stillEntry.raw.filter((frame) => frame.match).map((frame) => [Math.round(frame.t), frame.rows, frame.top, frame.gap, frame.visible ? 1 : 0, frame.pill ? 1 : 0, frame.watch.last]));
+        console.log(`   frames ${JSON.stringify(raw.map(([t, ...rest]) => [t - from, ...rest]))}`);
+      }
+    }
     // 줄이 붙었어도 목록이 가려진 프레임은 그려지지 않았다(#5678 — `entryWindow`): 창은 처음 보인 프레임부터다. 가려 둔 프레임 수는 따로
     // 세고 상한(`MAX_ENTRY_HIDDEN_FRAMES`)을 넘으면 실패다 — 빈 화면으로 오래 끌어 「흔들림 0」을 사지 못하게.
     const hidden = record.hidden ?? { frames: 0, ms: 0, never: false };
