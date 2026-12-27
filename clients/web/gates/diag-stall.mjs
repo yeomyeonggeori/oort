@@ -36,6 +36,28 @@ export async function watchStall(page, label) {
       S.beat = now;
     }, 50);
   });
+  // 죽기 직전에 무엇이 움직이고 있었는가: 도는 애니메이션이 바뀔 때마다 적어 두고, 꺼지면 마지막 것들을 낸다.
+  const trail = [];
+  await page.addInitScript(() => {
+    let was = "";
+    const name = (el) => (el === null ? "?" : `${el.tagName?.toLowerCase()}${el.id ? "#" + el.id : ""}${el.dataset?.testid ? "[" + el.dataset.testid + "]" : ""}.${String(el.className?.baseVal ?? el.className ?? "").split(/\s+/).slice(0, 7).join(".")}`.slice(0, 170));
+    const tick = () => {
+      const now = document.getAnimations().map((each) => `${each.animationName ?? "→" + each.transitionProperty}|${each.playState}|${each.effect?.pseudoElement ?? ""}|${name(each.effect?.target ?? null)}`);
+      const count = {};
+      for (const each of now) count[each] = (count[each] ?? 0) + 1;
+      const text = JSON.stringify(count);
+      if (text !== was) console.debug(`[anim] ${Math.round(performance.now())} ${text}`);
+      was = text;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  page.on("console", (line) => {
+    if (!line.text().startsWith("[anim]")) return;
+    trail.push(line.text().slice(0, 1500));
+    if (trail.length > 9) trail.shift();
+  });
+  page.on("crash", () => console.log(`[n3 crash] ${label}\n[n3 crash] ${trail.join("\n[n3 crash] ")}`));
   const look = () =>
     Promise.race([
       page
@@ -65,7 +87,7 @@ export async function watchStall(page, label) {
         told += 1;
         console.log(`[n3 stall] ${label} ${JSON.stringify(seen)}`);
         if (seen.blocked) console.log(`[n3 threads] ${(await threads()).split("\n").join("\n[n3 threads] ")}`);
-        for (const [name, poke] of pokes) {
+        for (const [name, poke] of seen.blocked ? [] : pokes) {
           if (page.isClosed()) break;
           const failed = await Promise.race([Promise.resolve(poke()).then(() => null, (error) => String(error?.message ?? error).slice(0, 100)), pause(5000).then(() => "5초 넘음")]);
           await pause(700);

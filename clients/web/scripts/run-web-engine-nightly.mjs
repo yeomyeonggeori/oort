@@ -174,6 +174,10 @@ function buildGateCatalog(engines) {
     ...[["cpu", { WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" }], ["sw", { LIBGL_ALWAYS_SOFTWARE: "1" }], ["dmabuf", { WEBKIT_DISABLE_DMABUF_RENDERER: "1" }], ["base", {}]].map(([name, extra]) => ({
       name: `diag:fold-${name}`, phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser", ...extra },
     })),
+    ...[["", {}], ["-cpu", { WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" }]].map(([name, extra]) => ({
+      name: `diag:open${name}`, phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000,
+      env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "B", N3_WIDTHS: "390", N3_REDUCED: "0", N3_OPEN_ONLY: "1", N3_REPEAT: "60", ...extra },
+    })),
     { name: "diag:fold-webkit", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser" } },
     { name: "diag:crash", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 20 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "C,T", N3_WIDTHS: "390", N3_REPEAT: "8", DEBUG: "pw:browser" } },
     { name: "gate:borders", phase: "prod-dist", script: "gates/gate-time-borders.mjs" },

@@ -238,6 +238,11 @@ async function runScene(browser, origin, label, scene, { width, reduced }) {
   const results = [];
   const report = (part, { text, problems }) => results.push({ label: `${label} ${part}`, text, problems });
   const { context, page, writes, backend } = await openChannel(browser, origin, { scene, width, reduced });
+  if (process.env.N3_OPEN_ONLY === "1") {
+    await wait(300);
+    await context.close();
+    return [{ label, text: "열었다", problems: [] }];
+  }
   if (scene.place) await placeCard(page, scene.place);
   const sent = writes.length;
   const applied = await record(page, "apply", scene.ms);
@@ -283,7 +288,7 @@ try {
     try {
       const wanted = (process.env.N3_SCENES || Object.keys(SCENES).join(",")).split(",");
       for (let round = 0; round < Number(process.env.N3_REPEAT ?? 1); round += 1)
-      for (const width of (process.env.N3_WIDTHS || "1440,390").split(",").map(Number)) for (const reduced of [false, true]) for (const [name, scene] of Object.entries(SCENES).filter(([name]) => wanted.includes(name))) {
+      for (const width of (process.env.N3_WIDTHS || "1440,390").split(",").map(Number)) for (const reduced of process.env.N3_REDUCED === "0" ? [false] : [false, true]) for (const [name, scene] of Object.entries(SCENES).filter(([name]) => wanted.includes(name))) {
         const label = `${engine} ${width}${reduced ? " 줄임" : ""} ${name}`;
         const results = (await keeper.run(label, (browser) => runScene(browser, server.origin, label, scene, { width, reduced }))) ?? [];
         for (const { label: part, text, problems } of results) {
