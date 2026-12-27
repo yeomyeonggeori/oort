@@ -73,6 +73,40 @@ pub fn sanitize(text: &str) -> String {
         .collect()
 }
 
+/// Does this character break a line, move the cursor or turn the direction of the text around it?
+fn is_unplain(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}' | '\u{2029}'
+                | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
+/// Text that reads as what it is, in one line: no control character (newline and tab included) and nothing that turns
+/// the direction of the text around it.
+pub fn is_plain(text: &str) -> bool {
+    !text.chars().any(is_unplain)
+}
+
+/// A folder's name inside a sentence of ours: one line, at most `max` characters, and [`is_plain`].
+pub fn one_line(name: &str, max: usize) -> String {
+    let plain: String = redact_tokens(name)
+        .chars()
+        .map(|character| {
+            if is_unplain(character) {
+                '?'
+            } else {
+                character
+            }
+        })
+        .collect();
+    if plain.chars().count() <= max {
+        return plain;
+    }
+    plain.chars().take(max).chain(['…']).collect()
+}
+
 /// Replace every run that starts like an oort token envelope (`momo_dev_v1.`, `momo_devr_v1.`)
 /// with `[토큰]`, up to the first character that cannot be part of one.
 pub fn redact_tokens(text: &str) -> String {

@@ -2300,7 +2300,7 @@ AO-3은 AO-2 첫 조각 뒤에만 나간다. **스위치의 처음 값을 켜는
 ### 맥락 `[V]`
 
 - Codex CLI 0.177.3은 `initialize`에 `2025-06-18`을 제안하고 `MCP-Protocol-Version` 헤더는 싣지 않는다. 그 뒤 요청에는 서버가 답한 판을 싣는다(2026-12-24, 이 컴퓨터에서 받아 적음).
-- 서버는 그 제안을 `400` `-32022`로 거절했다. 앱의 연결 안내에 있는 `codex mcp add oort --url …/v1/mcp/me`는 성공했다고 나오는데, 세션마다 oort 도구가 하나도 없었다. `oort mcp`를 거치면 그 명령이 판을 바꿔 보내서 붙는다([ADR-0216](0216-oort-cli-terminal-access.md)).
+- 서버는 그 제안을 `400` `-32022`로 거절했다. 앱의 연결 안내에 있는 `codex mcp add oort --url …/v1/mcp/me`는 성공했다고 나오는데, 세션마다 oort 도구가 하나도 없었다. 그때의 `oort mcp`를 거쳐도 풀리지 않는다. 그 명령은 `initialize`의 판만 바꿔 보내는데, Codex는 명령으로 띄운 서버에는 `2026-07-28`의 `server/discover`부터 묻고 서버의 답이 그 규격의 꼴이 아니면 거기서 멈춘다(2026-12-26, 모의 서버로 잼). #4752부터 `oort mcp`가 그 답을 규격의 꼴로 바꿔 넘겨서 붙는다([ADR-0216](0216-oort-cli-terminal-access.md) 증보 2026-12-25 D35).
 - MCP [2025-11-25 lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)의 판 맞추기는, 서버가 제안받은 판을 모르면 자기가 아는 판으로 답하고 이어 갈지는 클라이언트가 정한다고 한다.
 
 ### 결정
