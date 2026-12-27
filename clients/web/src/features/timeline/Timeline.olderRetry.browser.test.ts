@@ -6,6 +6,7 @@ import { compile } from "tailwindcss";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import { installSlowPage, slowDown } from "../../../gates/slow-page.mjs";
 
 /**
  * 옛 쪽 읽기가 실패한 뒤에도, 진입 직후 이미 맨 위에 닿아 있어도 옛 글을 다시 읽는다(#5662, #5641 검수 K2).
@@ -30,7 +31,7 @@ const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 const HARNESS = join(HERE, "timelineOlder.harness.tsx");
 
 type EngineName = "chromium" | "webkit";
-type ChannelName = "general" | "long" | "short" | "replies" | "turns" | "mixed";
+type ChannelName = "general" | "long" | "short" | "replies" | "turns" | "mixed" | "few";
 type OlderRequest = { at: number; channel: ChannelName; before: number; outcome: "ok" | "failed" | "pending" };
 
 function engineMissing(name: EngineName): string | null {
@@ -150,7 +151,8 @@ async function openHarness(
   start: ChannelName,
   batchEntry = false,
   bubbles = false,
-  userAgent?: string
+  userAgent?: string,
+  slowable = false
 ): Promise<{ page: Page; close: () => Promise<void>; errors: string[] }> {
   const browser = browsers.get(engine);
   if (!browser || !assets) throw new Error(`${engine} not launched`);
@@ -189,6 +191,7 @@ ${assets.css}
   window.__timelineOlderBubbles = ${JSON.stringify(bubbles)};
 })();
 </script>
+${slowable ? `<script>(${installSlowPage.toString()})();</script>` : ""}
 <script>${assets.js}</script>
 </body></html>`,
     { waitUntil: "domcontentloaded" }
@@ -538,6 +541,53 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     },
     60_000
   );
+});
+
+// 지키는 것(#8126): 기계가 느려도, 한 화면을 조금 넘는 짧은 대화는 처음 보이는 그림부터 바닥이고 「최신 메시지로 이동」이 서지 않는다. 앉은 바로 그 프레임에 자리
+// 지키기가 뒤이어 돌아 붙을 때의 맨 위 줄로 되돌렸다: 옛 글이 0.5초쯤 보이다가 바닥으로 튀었다(클라우드의 야간 검사, 두 엔진).
+describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들어간다 (#8126)", () => {
+  it.each(cells)("처음 보이는 그림부터 바닥이다 — $engine $viewport.width", async (cell) => {
+    const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", false, true, undefined, true);
+    try {
+      await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
+      await wait(page, 400);
+      await slowDown(page, 8);
+      const seen = await page.evaluate(async (selector) => {
+        window.__timelineOlder.open("few");
+        const gaps: number[] = [];
+        let pills = 0;
+        let until = Number.POSITIVE_INFINITY;
+        // 보인 뒤 1.5초, 그리고 적어도 12장: 이미 느린 기계를 더 늦춰도 판정할 만큼 본다.
+        while (performance.now() < until || gaps.length < 12) {
+          await new Promise<void>((done) => {
+            requestAnimationFrame(() => {
+              // 그리기 직전에 읽는다: 새 관찰자는 목록과 자리 지키기가 바로잡은 뒤에 돈다.
+              const last = new ResizeObserver(() => {
+                last.disconnect();
+                const scroller = document.querySelector<HTMLElement>(selector);
+                if (scroller && /few \d/.test(scroller.textContent ?? "") && getComputedStyle(scroller).visibility !== "hidden") {
+                  if (gaps.length === 0) until = performance.now() + 1_500;
+                  gaps.push(Math.round(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight));
+                  if (document.querySelector("[data-testid='jump-latest']")) pills += 1;
+                }
+                done();
+              });
+              last.observe(document.body);
+            });
+          });
+        }
+        const scroller = document.querySelector<HTMLElement>(selector)!;
+        return { off: gaps.filter((gap) => gap > 1).length, worst: Math.max(...gaps), frames: gaps.length, pills, overflow: scroller.scrollHeight - scroller.clientHeight };
+      }, SCROLLER);
+      const where = `${label(cell)} ${JSON.stringify(seen)}`;
+      // 넘치지 않으면 맨 위가 곧 바닥이라 잴 것이 없다.
+      expect(seen.overflow, where).toBeGreaterThan(100);
+      expect({ off: seen.off, pills: seen.pills }, where).toEqual({ off: 0, pills: 0 });
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  }, 40_000);
 });
 
 const IPHONE =

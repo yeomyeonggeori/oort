@@ -571,14 +571,19 @@ export const scrollerSelector = '[data-testid="chat-timeline"] [data-virtuoso-sc
 /**
  * DM 을 열고 기록 · 그림이 다 서고 바닥에 앉을 때까지 기다린다. `settle: false` 면 바닥으로 다시 놓지 않는다(진입 장면).
  * `minOverflow` 는 「기록이 다 그려졌다」로 칠 넘침(px)이다 — 줄이 적은 대화(#5717 작은 대화 진입)는 낮춰 준다. `channelId` 를 주면 그 대화를 연다.
+ * `beforeOpen` 은 로그인한 뒤, 대화를 열기 직전에 부른다.
  */
-export async function openDm(page, backend, origin, { settle = true, minImages = 4, minOverflow = 200, channelId = dmChannelId } = {}) {
+export async function openDm(page, backend, origin, { settle = true, minImages = 4, minOverflow = 200, channelId = dmChannelId, beforeOpen = null } = {}) {
   await page.goto(origin, { waitUntil: "networkidle" });
   await advanceToAccount(page);
   await page.getByTestId("login-email").fill("haneul@example.test");
   await page.getByTestId("login-password").fill("gate-only");
   await page.getByTestId("login-submit").click();
   const item = page.locator(`[data-testid="channel-item"][data-channel-id="${channelId}"]`);
+  if (beforeOpen) {
+    await item.waitFor({ state: "attached" });
+    await beforeOpen();
+  }
   if ((page.viewportSize()?.width ?? 1280) >= 600) {
     await item.click();
   } else {

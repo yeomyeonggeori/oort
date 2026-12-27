@@ -1495,6 +1495,12 @@
   .work-ask-name > span.truncate {
     white-space: normal;
   }
+  /* 브라우저의 글자를 키웠다: 한 줄에 한 낱말씩 서므로 세 줄까지 쓴다. 여느 크기에서는 이보다 좁은 칸이 없다. */
+  @container work-home (width < 18rem) {
+    .work-ask-name > b.truncate {
+      -webkit-line-clamp: 3;
+    }
+  }
   .work-ask > :not(.project-open) {
     grid-row: auto;
   }
