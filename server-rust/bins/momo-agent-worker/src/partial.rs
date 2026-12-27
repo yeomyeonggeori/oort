@@ -68,10 +68,12 @@ use std::time::Duration;
 
 use momo_agent::AgentRunAddress;
 use momo_db::{with_tenant_tx, PgPool};
+use momo_messaging::InteractionRefused;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 use crate::provider::DeltaSink;
-use crate::stream::MessageStream;
+use crate::stream::{MessageStream, StreamError};
 
 /// How long slices accumulate before one frame goes out.
 ///
@@ -132,6 +134,36 @@ pub struct PumpReport {
     pub slices: u32,
 }
 
+/// The pump of one turn's answer, in the hand of that turn (ADR-0245 CQ-A 23). A turn that is cut off takes its pump
+/// along: left alone, the pump would find its channel closed and write down what it still holds.
+pub struct Pump(JoinHandle<PumpReport>);
+
+impl Pump {
+    /// Start [`run_partial_pump`] beside the provider's read.
+    pub fn start(
+        pool: PgPool,
+        address: AgentRunAddress,
+        deltas: mpsc::UnboundedReceiver<String>,
+        window: Duration,
+        stream: MessageStream,
+    ) -> Pump {
+        Pump(tokio::spawn(run_partial_pump(
+            pool, address, deltas, window, stream,
+        )))
+    }
+
+    /// The provider is done and the sink is gone: wait until the tail is written.
+    pub async fn finish(mut self) -> PumpReport {
+        (&mut self.0).await.unwrap_or_default()
+    }
+}
+
+impl Drop for Pump {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// Drain slices; per window, grow the durable answer and publish one coalesced
 /// rail frame; flush what is left when the stream ends.
 ///
@@ -145,7 +177,7 @@ pub struct PumpReport {
 /// [`crate::stream::freeze_run_stream_between_attempts`], which the next attempt reopens
 /// (or the turn's terminal close ends) — see that function.
 ///
-/// The stream is taken by value because the pump is `tokio::spawn`ed alongside
+/// The stream is taken by value because the pump is `tokio::spawn`ed ([`Pump`]) alongside
 /// the provider read and must own everything it touches for the length of the
 /// turn; nothing downstream needs the handle back, since `commit_turn` finds the
 /// same message through the `client_msg_id` join rather than through a pointer.
@@ -234,8 +266,8 @@ async fn publish(
 enum Grown {
     /// It is in the message, or it is restated with the next window.
     On,
-    /// The read floor narrowed mid-turn, or the run ended (#8175): nothing more may be published, neither durable slices nor
-    /// ephemeral hints.
+    /// The read floor narrowed mid-turn, the run ended (#8175), the job is another worker's by now, or the answer has ended
+    /// (ADR-0245 CQ-A 23): nothing more may be published, neither durable slices nor ephemeral hints.
     Withheld,
     /// Nothing new can be said in the conversation.
     Shut,
@@ -261,15 +293,23 @@ async fn grow(stream: &mut MessageStream, pending: &mut String, report: &mut Pum
             report.slices += u32::from(stream.message_id().is_some());
             Grown::On
         }
-        Err(crate::stream::StreamError::ReadFloorNarrowed) => {
+        Err(StreamError::ReadFloorNarrowed) => {
             tracing::info!("streamed slice withheld: channel read tier narrowed or revoked");
             Grown::Withheld
         }
-        Err(crate::stream::StreamError::RunOver) => {
+        Err(StreamError::RunOver) => {
             tracing::info!("streamed slice withheld: the run ended meanwhile");
             Grown::Withheld
         }
-        Err(crate::stream::StreamError::DmUnavailable) => Grown::Shut,
+        Err(StreamError::JobLost) => {
+            tracing::info!("streamed slice withheld: another worker has the job by now");
+            Grown::Withheld
+        }
+        Err(StreamError::Refused(InteractionRefused::StreamClosed)) => {
+            tracing::info!("streamed slice withheld: the answer has ended meanwhile");
+            Grown::Withheld
+        }
+        Err(StreamError::DmUnavailable) => Grown::Shut,
         Err(error) => {
             tracing::warn!(
                 error = %error,

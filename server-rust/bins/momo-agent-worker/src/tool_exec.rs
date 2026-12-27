@@ -18,6 +18,14 @@
 //! halves are in the audit trail: `approval.requested` names the agent,
 //! `tool.executed` names the approver.
 //!
+//! ## One transaction for a call (ADR-0245 CQ6-1)
+//!
+//! What a tool does, the `tool_result` line that says so, and the look at the job it is done for are one
+//! transaction ([`ToolTx`]). A tool therefore runs once for its job, whatever dies in between: either all
+//! of it is there, and whoever takes the job next finds the line, or none of it is. The one exception is
+//! `memory_suggest`, which writes as another database role: its proposal stands before the line does. Made again it
+//! is the same one to the database, and in other words a second one — which nobody has unless a person accepts it.
+//!
 //! ## Why the lock ladder is re-derived here
 //!
 //! `momo_t3::with_t3_lifecycle_tx` must be entered with the cloud host id
@@ -25,7 +33,7 @@
 //! same two-step `routes::work_sessions::end` performs (and the same 409 when
 //! the two disagree). Skipping the ladder for a T3 session would write a
 //! settlement outside the advisory that orders settlements, so the branch is
-//! reproduced rather than simplified away.
+//! reproduced rather than simplified away ([`Ready::machine`]).
 //!
 //! ## What this module does not do
 //!
@@ -37,13 +45,13 @@ use momo_agent::tools::{
     ToolCall, ToolResult, CARD_SUGGEST, MEMORY_SUGGEST, WORK_SESSION_END,
     WORK_SESSION_LOGIN_HANDOFF, WORK_SESSION_SPAWN,
 };
-use momo_db::{DbError, PgConnection, PgPool};
+use momo_db::{sqlx, DbError, PgConnection, PgPool};
 use momo_messaging::{
     cent_channel, dm_unavailable_before_a_line_in_tx, find_client_message_in_tx,
-    send_message_in_tx, send_run_line_or_skip_in_tx, send_thread_notice_or_skip_in_tx, DmWriter,
-    MessageType, NewMessage, DM_UNAVAILABLE_MESSAGE,
+    lock_channel_counter_in_tx, send_message_in_tx, send_run_line_in_tx, send_thread_notice_in_tx,
+    DmWriter, MessageType, NewMessage, DM_UNAVAILABLE_MESSAGE,
 };
-use momo_outbox::{emit_outbox, OutboxKind};
+use momo_outbox::{emit_outbox, hold_claimed_job_in_tx, ClaimedAgentJob, OutboxKind};
 use momo_t3::work_control::{
     bind_control_session_in_tx, control_event_payload, insert_work_control_in_tx,
     mark_control_dispatched_in_tx, remote_host_owner_in_tx, remote_host_refuses_tool_in_tx,
@@ -56,10 +64,13 @@ use momo_t3::{
     create_work_session_with_id_in_tx, end_work_session_in_tx, is_active_channel_member_in_tx,
     latest_control_window_in_tx, lifecycle_payload, lock_work_session_detail_in_tx,
     resolve_cloud_host_id, start_usage_in_tx, terminate_in_tx, update_session_card_props_in_tx,
-    with_t3_lifecycle_tx, work_session_scope_in_tx, work_tool_is_enabled_in_tx,
-    ControlWindowEndReason, NewWorkSession, T3Error, T3LockLadder, TerminationReason,
+    work_session_scope_in_tx, work_tool_is_enabled_in_tx, ControlWindowEndReason, NewWorkSession,
+    T3Error, T3LockLadder, TerminationReason,
 };
 use uuid::Uuid;
+
+use crate::job_tx::{with_job_tx, with_tool_tx, JobTxError};
+use crate::t3_as_db;
 
 /// Everything an execution needs to name itself in the timeline.
 #[derive(Debug, Clone)]
@@ -80,8 +91,27 @@ pub struct ToolContext {
     pub claude_subscription_agents_enabled: bool,
 }
 
+/// Whose call it is (ADR-0245 CQ6-1). The call id makes the difference.
+#[derive(Debug, Clone)]
+pub(crate) enum CallOf {
+    /// A person approved it, so it stands on the job, the same at every attempt: what it returned can be looked for.
+    Approved(ClaimedAgentJob),
+    /// It needed nobody's word, or was refused without asking anybody, and the model made its id up for this attempt.
+    /// So the job is told the id, and whoever takes the job over answers with that call's result
+    /// (`AgentWorker::end_what_was_left`). An approved call must not leave its id there: after it the model goes on.
+    Turn(ClaimedAgentJob),
+}
+
+impl CallOf {
+    fn job(&self) -> &ClaimedAgentJob {
+        match self {
+            CallOf::Approved(job) | CallOf::Turn(job) => job,
+        }
+    }
+}
+
 /// Run an approved tool call and record its `tool_result` in the channel, in one
-/// transaction.
+/// transaction — for nobody's job.
 ///
 /// Never returns `Err` for a *tool* failure — a refused or impossible tool call
 /// is a [`ToolResult`] with `is_error: true`, because that is what the model
@@ -92,71 +122,340 @@ pub async fn execute(
     context: &ToolContext,
     call: &ToolCall,
 ) -> Result<ToolResult, DbError> {
-    execute_with_output_cap(
-        pool,
-        context,
-        call,
-        momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
-    )
-    .await
+    let cap = momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS;
+    let result = execute_with_output_cap(pool, context, call, cap, None).await;
+    result.map_err(|error| match error {
+        JobTxError::Db(error) => error,
+        // there is no job it could have lost
+        JobTxError::NotMine => DbError::from(sqlx::Error::RowNotFound),
+    })
 }
 
-/// Like [`execute`], with an explicit character cap on the `tool_result`
+/// Like [`execute`], for a job, and with an explicit character cap on the `tool_result`
 /// channel message (`props.output` and `body`, #7366). The returned
-/// [`ToolResult`] always preserves the original uncapped `output` so model
+/// [`ToolResult`] of a call that has just run preserves the original uncapped `output` so model
 /// continuations and direct tool answers are never truncated.
-pub async fn execute_with_output_cap(
+pub(crate) async fn execute_with_output_cap(
     pool: &PgPool,
     context: &ToolContext,
     call: &ToolCall,
     max_output_chars: usize,
-) -> Result<ToolResult, DbError> {
+    of: Option<CallOf>,
+) -> Result<ToolResult, JobTxError> {
+    let tx = ToolTx {
+        context: context.clone(),
+        call_id: call.call_id.clone(),
+        max_output_chars,
+        of,
+    };
+    if let Some(returned) = tx.returned_before(pool).await? {
+        return Ok(returned);
+    }
+    let ready = prepare(pool, context, call).await?;
+    tx.run(pool, ready).await
+}
+
+/// Record a call that is refused **before** any approval (ADR-0188 R0.1 A′, `ToolDisposition::Refused`): the
+/// answer stands beside the call exactly as an executed one's does.
+pub(crate) async fn record_refusal(
+    pool: &PgPool,
+    context: &ToolContext,
+    refusal: ToolResult,
+    max_output_chars: usize,
+    job: &ClaimedAgentJob,
+) -> Result<ToolResult, JobTxError> {
+    let tx = ToolTx {
+        context: context.clone(),
+        call_id: refusal.call_id.clone(),
+        max_output_chars,
+        of: Some(CallOf::Turn(job.clone())),
+    };
+    tx.run(pool, Ready::Said(refusal)).await
+}
+
+/// The one transaction of a call: what the tool does, the line that says so, and last of all the job.
+#[derive(Clone)]
+struct ToolTx {
+    context: ToolContext,
+    call_id: String,
+    max_output_chars: usize,
+    /// `None`: nobody's.
+    of: Option<CallOf>,
+}
+
+/// What the model hears of an approved call whose line somebody has deleted.
+const RESULT_DELETED: &str = "This call has already run once, and its result was deleted from the \
+     conversation. It is not run again.";
+
+/// The line of a call in the room.
+enum ResultLine {
+    /// It stands there: the call ran at an earlier attempt of its job, and returned this.
+    Stands(ToolResult),
+    /// It is still to be written, under this `client_msg_id`.
+    ToWrite(Uuid),
+}
+
+impl ToolTx {
+    async fn run(&self, pool: &PgPool, ready: Ready) -> Result<ToolResult, JobTxError> {
+        let job = self.of.as_ref().map(CallOf::job);
+        let machine = ready.machine();
+        let workspace_id = self.context.workspace_id;
+        with_tool_tx(pool, workspace_id, job, machine.as_ref(), |conn| {
+            let (tx, ready) = (self.clone(), ready.clone());
+            Box::pin(async move { tx.run_in_tx(conn, ready).await })
+        })
+        .await
+    }
+
+    /// The database may undo this and have it written again, so nothing here reaches out of it.
+    async fn run_in_tx(
+        &self,
+        conn: &mut PgConnection,
+        ready: Ready,
+    ) -> Result<ToolResult, JobTxError> {
+        let result = match self.result_line_in_tx(conn).await? {
+            ResultLine::Stands(returned) => returned,
+            ResultLine::ToWrite(line) => {
+                let result = ready.run_in_tx(conn, &self.context, &self.call_id).await?;
+                let cap = self.max_output_chars;
+                write_result_in_tx(conn, &self.context, &result, cap, line).await?;
+                result
+            }
+        };
+        self.hold_job_in_tx(conn).await?;
+        Ok(result)
+    }
+
+    /// The last statement. The work of an owner that has lost the job meanwhile is undone here, all of it.
+    async fn hold_job_in_tx(&self, conn: &mut PgConnection) -> Result<(), JobTxError> {
+        match &self.of {
+            Some(CallOf::Approved(job)) => hold_claimed_job_in_tx(conn, job, None).await?,
+            Some(CallOf::Turn(job)) => {
+                hold_claimed_job_in_tx(conn, job, Some(&self.call_id)).await?;
+            }
+            None => {}
+        }
+        Ok(())
+    }
+
+    /// What an approved call returned before, ahead of everything that is read, refused or locked for the call: what was
+    /// true of it when it ran need not be true any more.
+    async fn returned_before(&self, pool: &PgPool) -> Result<Option<ToolResult>, JobTxError> {
+        if !matches!(self.of, Some(CallOf::Approved(_))) {
+            return Ok(None);
+        }
+        let tx = self.clone();
+        with_job_tx(pool, self.context.workspace_id, move |conn| {
+            Box::pin(async move {
+                let ResultLine::Stands(returned) = tx.result_line_in_tx(conn).await? else {
+                    return Ok(None);
+                };
+                tx.hold_job_in_tx(conn).await?;
+                Ok(Some(returned))
+            })
+        })
+        .await
+    }
+
+    /// The line of this call. An approved one may have it already, from an earlier attempt of its job; it goes by the
+    /// call's id. A line that is older than the job is another call's: some providers number their calls from the start in
+    /// every answer, and this one was only asked for, and approved, after that line was written. Then the line of this
+    /// one goes by the id and the job.
+    async fn result_line_in_tx(&self, conn: &mut PgConnection) -> Result<ResultLine, DbError> {
+        let key = |name: &str| result_message_id(self.context.run_id, name);
+        let by_id = key(&self.call_id);
+        let Some(CallOf::Approved(job)) = &self.of else {
+            return Ok(ResultLine::ToWrite(by_id));
+        };
+        let by_job = key(&format!("{} of job {}", self.call_id, job.id));
+        for line in [by_id, by_job] {
+            let (channel, agent) = (self.context.channel_id, self.context.agent_member_id);
+            let Some(stands) = find_client_message_in_tx(conn, channel, agent, line).await? else {
+                return Ok(ResultLine::ToWrite(line));
+            };
+            if stands.created_at >= job.created_at {
+                return Ok(ResultLine::Stands(match stands.body {
+                    Some(output) => ToolResult {
+                        call_id: self.call_id.clone(),
+                        output,
+                        is_error: stands.props["is_error"] == serde_json::Value::Bool(true),
+                    },
+                    None => ToolResult::error(&self.call_id, RESULT_DELETED),
+                }));
+            }
+        }
+        Ok(ResultLine::ToWrite(by_job))
+    }
+}
+
+/// A call about which everything is read. What is left of it is one transaction.
+#[derive(Clone)]
+enum Ready {
+    /// Only to say this: the call is refused, or its tool has done its part already (`memory_suggest`).
+    Said(ToolResult),
+    EndSession {
+        session_id: Uuid,
+        cloud_host_id: Option<Uuid>,
+    },
+    LoginHandoff {
+        session_id: Uuid,
+    },
+    Spawn(Box<SpawnInTx>),
+    Suggest(momo_agent::card_suggest::ValidatedSuggestion),
+}
+
+/// Read what a call needs, and refuse one that cannot run.
+async fn prepare(pool: &PgPool, context: &ToolContext, call: &ToolCall) -> Result<Ready, DbError> {
     // An unknown tool is answered, not executed. The catalog is deliberately one
     // entry (see `momo_agent::tools`), so this is the arm every *other* declared
     // tool takes — by name, so the model learns what happened rather than
     // seeing a silent success.
     if !momo_agent::is_executable(&call.name) {
-        return write_result_with_cap(
-            pool,
-            context,
-            ToolResult::error(
-                &call.call_id,
-                format!(
-                    "Tool `{}` is declared but this server cannot execute it.",
-                    call.name
-                ),
+        return Ok(Ready::Said(ToolResult::error(
+            &call.call_id,
+            format!(
+                "Tool `{}` is declared but this server cannot execute it.",
+                call.name
             ),
-            max_output_chars,
-        )
-        .await;
+        )));
     }
 
-    let result = match momo_agent::tools::normalize(&call.name).as_str() {
+    match momo_agent::tools::normalize(&call.name).as_str() {
         name if name == momo_agent::tools::normalize(WORK_SESSION_END) => {
-            end_session(pool, context, call).await?
+            end_session(pool, context, call).await
         }
         name if name == momo_agent::tools::normalize(WORK_SESSION_SPAWN) => {
-            spawn_session(pool, context, call).await?
+            spawn_session(pool, context, call).await
         }
         name if name == momo_agent::tools::normalize(WORK_SESSION_LOGIN_HANDOFF) => {
-            login_handoff(pool, context, call).await?
+            Ok(login_handoff(call))
         }
-        name if name == momo_agent::tools::normalize(CARD_SUGGEST) => {
-            card_suggest(pool, context, call).await?
-        }
+        name if name == momo_agent::tools::normalize(CARD_SUGGEST) => Ok(card_suggest(call)),
         name if name == momo_agent::tools::normalize(MEMORY_SUGGEST) => {
-            memory_suggest(pool, context, call).await?
+            memory_suggest(pool, context, call).await.map(Ready::Said)
         }
         // Unreachable while the catalog has one entry, and deliberately not a
         // `panic!`: a catalog entry added without an executor must degrade to a
         // message, never take the worker down.
-        _ => ToolResult::error(
+        _ => Ok(Ready::Said(ToolResult::error(
             &call.call_id,
             format!("Tool `{}` has no executor.", call.name),
-        ),
-    };
+        ))),
+    }
+}
 
-    write_result_with_cap(pool, context, result, max_output_chars).await
+impl Ready {
+    /// The locks of the paid machine this call touches, taken before anything else. The same ladders
+    /// `routes::work_sessions` takes: an end may reach `t3_terminate`, which appends a `credit_entry`; a session on
+    /// such a machine takes one of the workspace's places (`lockWorkPool: targetCloudHostID != nil`).
+    fn machine(&self) -> Option<T3LockLadder> {
+        match self {
+            Ready::EndSession { cloud_host_id, .. } => {
+                Some(T3LockLadder::host((*cloud_host_id)?).with_workspace_credit())
+            }
+            Ready::Spawn(spawn) => {
+                Some(T3LockLadder::host(spawn.expected_cloud_host_id?).with_work_pool())
+            }
+            Ready::Said(_) | Ready::LoginHandoff { .. } | Ready::Suggest(_) => None,
+        }
+    }
+
+    /// Do it. A tool that fails is undone by itself, and the failure is its result; when the database could not do it
+    /// ([`Self::failure`]), the whole transaction is undone.
+    async fn run_in_tx(
+        self,
+        conn: &mut PgConnection,
+        context: &ToolContext,
+        call_id: &str,
+    ) -> Result<ToolResult, JobTxError> {
+        if let Ready::Said(result) = self {
+            return Ok(result);
+        }
+        let mut savepoint = sqlx::Connection::begin(&mut *conn).await?;
+        let error = match self
+            .clone()
+            .attempt_in_tx(&mut savepoint, context, call_id)
+            .await
+        {
+            Ok(result) => {
+                savepoint.commit().await?;
+                return Ok(result);
+            }
+            Err(error) => error,
+        };
+        let Some(failure) = self.failure(call_id, &error) else {
+            return Err(error.into());
+        };
+        savepoint.rollback().await?;
+        Ok(failure)
+    }
+
+    async fn attempt_in_tx(
+        self,
+        conn: &mut PgConnection,
+        context: &ToolContext,
+        call_id: &str,
+    ) -> Result<ToolResult, T3Error> {
+        match self {
+            Ready::Said(result) => Ok(result),
+            Ready::EndSession {
+                session_id,
+                cloud_host_id,
+            } => {
+                end_session_in_tx(
+                    conn,
+                    context.workspace_id,
+                    context.approved_by,
+                    session_id,
+                    cloud_host_id,
+                    call_id,
+                    context.channel_id,
+                )
+                .await
+            }
+            Ready::LoginHandoff { session_id } => {
+                Ok(login_handoff_in_tx(conn, context.workspace_id, session_id, call_id).await?)
+            }
+            Ready::Spawn(spawn) => spawn_session_in_tx(conn, *spawn).await,
+            Ready::Suggest(suggestion) => {
+                Ok(card_suggest_in_tx(conn, context, call_id, &suggestion).await?)
+            }
+        }
+    }
+
+    /// What the model hears of a tool that failed, phrased without internals. `None`: the database could not do it
+    /// now — a deadlock, a connection that broke — which says nothing about the call.
+    fn failure(&self, call_id: &str, error: &T3Error) -> Option<ToolResult> {
+        if matches!(error, T3Error::Db(error) if !refuses_the_statement(error)) {
+            return None;
+        }
+        let output = match self {
+            Ready::EndSession { .. } => format!("Could not end the work session: {error}"),
+            Ready::Spawn(_) => format!("Could not start the work session: {error}"),
+            // A read that failed says so. Guessing 「완료」 here would be the worst
+            // possible direction, for exactly the reason `expired` has its own
+            // sentence.
+            Ready::LoginHandoff { .. } => {
+                "Could not read the control window ledger for this session. \
+                 Re-check the screen before assuming the sign-in completed."
+                    .to_string()
+            }
+            Ready::Said(_) | Ready::Suggest(_) => return None,
+        };
+        Some(ToolResult::error(call_id, output))
+    }
+}
+
+/// Does the database refuse the statement itself — its data, a constraint, a right, a trigger? Then it would refuse it
+/// again (SQLSTATE classes 22, 23, 42 and P0).
+fn refuses_the_statement(error: &DbError) -> bool {
+    let DbError::Sqlx(sqlx::Error::Database(error)) = error else {
+        return false;
+    };
+    let class = error
+        .code()
+        .and_then(|code| code.get(..2).map(str::to_owned));
+    matches!(class.as_deref(), Some("22" | "23" | "42" | "P0"))
 }
 
 /// `card_suggest` — post a client-command card for the person who asked
@@ -177,106 +476,103 @@ pub async fn execute_with_output_cap(
 ///
 /// It runs with no approval card (`ApprovalReason::SuggestionOnly`) because it
 /// writes one message and runs nothing: no PTY, no provider link, no settings
-/// route. The card's single write is `send_thread_notice_or_skip_in_tx` in its own tenant
-/// transaction (seq + message + outbox); the `tool_result` that follows is
-/// `write_result`'s as for every other tool.
+/// route. The card's single write is `send_thread_notice_in_tx` (seq + message + outbox),
+/// and the `tool_result` stands beside it in the same transaction, as for every other tool.
 ///
 /// Refusals are `ToolResult::error` — the model must read them — and write no
-/// card: a bad argument never opens a transaction, and a run with no human
+/// card: a bad argument is refused before the transaction, and a run with no human
 /// requester (an agent-to-agent delegation, a work run) is refused inside it
 /// before the send.
-async fn card_suggest(
-    pool: &PgPool,
+fn card_suggest(call: &ToolCall) -> Ready {
+    use momo_agent::card_suggest::{suggestion_refusal_output, validate_suggestion};
+
+    match validate_suggestion(&call.arguments, &[]) {
+        Ok(suggestion) => Ready::Suggest(suggestion),
+        Err(refusal) => Ready::Said(ToolResult::error(
+            &call.call_id,
+            suggestion_refusal_output(refusal),
+        )),
+    }
+}
+
+async fn card_suggest_in_tx(
+    conn: &mut PgConnection,
     context: &ToolContext,
-    call: &ToolCall,
+    call_id: &str,
+    suggestion: &momo_agent::card_suggest::ValidatedSuggestion,
 ) -> Result<ToolResult, DbError> {
     use momo_agent::card_suggest::{
         suggestion_refusal_output, suggestion_requester_in_tx, suggestion_tool_output,
-        validate_suggestion, worker_card_client_msg_id, SuggestionRefusal,
+        worker_card_client_msg_id, SuggestionRefusal,
     };
     use momo_workspace_actions::card_suggest::command_suggest_props_in_tx;
 
-    let suggestion = match validate_suggestion(&call.arguments, &[]) {
-        Ok(suggestion) => suggestion,
-        Err(refusal) => {
-            return Ok(ToolResult::error(
-                &call.call_id,
-                suggestion_refusal_output(refusal),
-            ))
-        }
-    };
     let workspace_id = context.workspace_id;
     let run_id = context.run_id;
     let channel_id = context.channel_id;
     let agent_member_id = context.agent_member_id;
-    let client_msg_id = worker_card_client_msg_id(run_id, &call.call_id);
-    let label = suggestion.label();
-    let command_id = suggestion.command_id();
+    let refused = |refusal| {
+        Ok(ToolResult::error(
+            call_id,
+            suggestion_refusal_output(refusal),
+        ))
+    };
 
-    let posted = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            let Some(requester) = suggestion_requester_in_tx(conn, workspace_id, run_id).await?
-            else {
-                return Ok(Err(SuggestionRefusal::NoHumanRequester));
-            };
-            let props = match command_suggest_props_in_tx(
-                conn,
-                workspace_id,
-                channel_id,
-                requester.member_id,
-                agent_member_id,
-                &suggestion,
-            )
-            .await?
-            {
-                Ok(props) => props,
-                Err(refusal) => return Ok(Err(refusal)),
-            };
-            // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the chip stands where the run's answer
-            // stands, decided in one place (`momo_agent::answer_place_root`): the request's thread,
-            // a new thread under the request at a channel's top level, the main flow in a 1:1 DM
-            // or when the thread's root (or the request) was deleted since (#2959 M1). A trigger
-            // in another channel (not a shape any producer writes today) has no thread here, so
-            // the place function, which only reads a trigger of the run's own channel, says
-            // main flow rather than guessing.
-            let root_id = if requester.channel_id == channel_id {
-                momo_agent::run_answer_root_in_tx(conn, workspace_id, run_id).await?
-            } else {
-                None
-            };
-            // With the thread rollup + `thread.updated` when it is a reply.
-            let card = send_thread_notice_or_skip_in_tx(
-                conn,
-                workspace_id,
-                NewMessage {
-                    channel_id,
-                    author_member_id: agent_member_id,
-                    message_type: MessageType::Text,
-                    body: Some(suggestion.body().to_string()),
-                    props,
-                    root_id,
-                    reply_to_id: None,
-                    client_msg_id: Some(client_msg_id),
-                    run_id: Some(run_id),
-                    hlc_ts: None,
-                    hlc_count: None,
-                },
-            )
-            .await?;
-            Ok(Ok(card.map(|_| requester.display_name)))
-        })
-    })
+    let Some(requester) = suggestion_requester_in_tx(conn, workspace_id, run_id).await? else {
+        return refused(SuggestionRefusal::NoHumanRequester);
+    };
+    let props = match command_suggest_props_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        requester.member_id,
+        agent_member_id,
+        suggestion,
+    )
+    .await?
+    {
+        Ok(props) => props,
+        Err(refusal) => return refused(refusal),
+    };
+    // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the chip stands where the run's answer
+    // stands, decided in one place (`momo_agent::answer_place_root`): the request's thread,
+    // a new thread under the request at a channel's top level, the main flow in a 1:1 DM
+    // or when the thread's root (or the request) was deleted since (#2959 M1). A trigger
+    // in another channel (not a shape any producer writes today) has no thread here, so
+    // the place function, which only reads a trigger of the run's own channel, says
+    // main flow rather than guessing.
+    let root_id = if requester.channel_id == channel_id {
+        momo_agent::run_answer_root_in_tx(conn, workspace_id, run_id).await?
+    } else {
+        None
+    };
+    // With the thread rollup + `thread.updated` when it is a reply.
+    send_thread_notice_in_tx(
+        conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: agent_member_id,
+            message_type: MessageType::Text,
+            body: Some(suggestion.body().to_string()),
+            props,
+            root_id,
+            reply_to_id: None,
+            client_msg_id: Some(worker_card_client_msg_id(run_id, call_id)),
+            run_id: Some(run_id),
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
     .await?;
-
-    Ok(match posted {
-        Ok(Some(display_name)) => ToolResult::ok(
-            &call.call_id,
-            suggestion_tool_output(&display_name, label, command_id),
+    Ok(ToolResult::ok(
+        call_id,
+        suggestion_tool_output(
+            &requester.display_name,
+            suggestion.label(),
+            suggestion.command_id(),
         ),
-        // ADR-0241 D6 (#8175): no card. The turn ends with its answer, which is not put up either.
-        Ok(None) => ToolResult::error(&call.call_id, DM_UNAVAILABLE_MESSAGE),
-        Err(refusal) => ToolResult::error(&call.call_id, suggestion_refusal_output(refusal)),
-    })
+    ))
 }
 
 /// `memory_suggest` — propose 「기억해 둘게요」 (ADR-0196 D4, #3169).
@@ -295,6 +591,9 @@ async fn card_suggest(
 /// No card of its own (`ApprovalReason::SuggestionOnly`): the one write is a *pending* proposal that
 /// nothing reads until a person accepts it. Refusals are `ToolResult::error` — the model must read
 /// them — and store nothing.
+///
+/// The one tool whose work is not in the transaction of its `tool_result` (ADR-0245 CQ6-1): `momo_memory` may not
+/// write that line.
 async fn memory_suggest(
     pool: &PgPool,
     context: &ToolContext,
@@ -393,44 +692,28 @@ async fn memory_suggest(
 /// intervention that lapsed is news the model must act on, not an error it
 /// should retry, and marking it `is_error` would paint a person walking away as
 /// a fault (ADR-0132's rule about silence, one surface over).
-async fn login_handoff(
-    pool: &PgPool,
-    context: &ToolContext,
-    call: &ToolCall,
-) -> Result<ToolResult, DbError> {
-    let Some(session_id) = call
-        .arguments
-        .get("session_id")
-        .and_then(serde_json::Value::as_str)
-        .and_then(|raw| Uuid::parse_str(raw.trim()).ok())
-    else {
-        return Ok(ToolResult::error(
+fn login_handoff(call: &ToolCall) -> Ready {
+    match session_id_argument(call) {
+        Some(session_id) => Ready::LoginHandoff { session_id },
+        None => Ready::Said(ToolResult::error(
             &call.call_id,
             "work.session.login_handoff requires a `session_id` argument containing a UUID.",
-        ));
-    };
+        )),
+    }
+}
 
-    let workspace_id = context.workspace_id;
-    let window = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
-        Box::pin(async move { latest_control_window_in_tx(conn, workspace_id, session_id).await })
-    })
-    .await;
+fn session_id_argument(call: &ToolCall) -> Option<Uuid> {
+    let raw = call.arguments.get("session_id")?.as_str()?;
+    Uuid::parse_str(raw.trim()).ok()
+}
 
-    let window = match window {
-        Ok(window) => window,
-        // A read that failed says so. Guessing 「완료」 here would be the worst
-        // possible direction, for exactly the reason `expired` has its own
-        // sentence.
-        Err(_) => {
-            return Ok(ToolResult::error(
-                &call.call_id,
-                "Could not read the control window ledger for this session. \
-                 Re-check the screen before assuming the sign-in completed.",
-            ))
-        }
-    };
-
-    let output = match window {
+async fn login_handoff_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    session_id: Uuid,
+    call_id: &str,
+) -> Result<ToolResult, DbError> {
+    let output = match latest_control_window_in_tx(conn, workspace_id, session_id).await? {
         None => {
             "The person reported the intervention complete. No control window was opened in \
              this deployment, so continue from the session's own screen state."
@@ -462,7 +745,7 @@ async fn login_handoff(
         },
     };
 
-    Ok(ToolResult::ok(&call.call_id, output))
+    Ok(ToolResult::ok(call_id, output))
 }
 
 /// `work.session.end` — end a work session, settling its T3 ledger.
@@ -470,83 +753,22 @@ async fn end_session(
     pool: &PgPool,
     context: &ToolContext,
     call: &ToolCall,
-) -> Result<ToolResult, DbError> {
-    let Some(session_id) = call
-        .arguments
-        .get("session_id")
-        .and_then(serde_json::Value::as_str)
-        .and_then(|raw| Uuid::parse_str(raw.trim()).ok())
-    else {
-        return Ok(ToolResult::error(
+) -> Result<Ready, DbError> {
+    let Some(session_id) = session_id_argument(call) else {
+        return Ok(Ready::Said(ToolResult::error(
             &call.call_id,
             "work.session.end requires a `session_id` argument containing a UUID.",
-        ));
+        )));
     };
-
-    let workspace_id = context.workspace_id;
-    let actor = context.approved_by;
-
     // Resolved without a lock; the transaction re-reads it under the ladder and
     // refuses if it moved (`routes::work_sessions::end`).
-    let cloud_host_id = match resolve_cloud_host_id(pool, workspace_id, session_id).await {
-        Ok(id) => id,
-        Err(T3Error::SessionNotFound) => {
-            return Ok(ToolResult::error(&call.call_id, "Work session not found."))
-        }
-        Err(error) => return Ok(tool_failure(&call.call_id, error)),
-    };
-
-    let call_id = call.call_id.clone();
-    let channel_id = context.channel_id;
-    // `tool_body` pins the `for<'c>` shape both transaction guards require.
-    // Without it the compiler infers one concrete lifetime for
-    // `&mut PgConnection` at the closure's definition site and then refuses it
-    // at both call sites — the same reason `routes::shared::lifecycle_body`
-    // exists on the server side.
-    let body = tool_body(move |conn: &mut PgConnection| {
-        let call_id = call_id.clone();
-        Box::pin(async move {
-            end_session_in_tx(
-                conn,
-                workspace_id,
-                actor,
-                session_id,
-                cloud_host_id,
-                &call_id,
-                channel_id,
-            )
-            .await
-        }) as _
-    });
-
-    let outcome = match cloud_host_id {
-        // Same ladder `routes::work_sessions::end` takes: this transaction may
-        // reach `t3_terminate`, which appends a `credit_entry`.
-        Some(cloud_host_id) => {
-            with_t3_lifecycle_tx(
-                pool,
-                workspace_id,
-                T3LockLadder::host(cloud_host_id).with_workspace_credit(),
-                body,
-            )
-            .await
-        }
-        None => {
-            momo_db::with_tenant_tx_prelude(
-                pool,
-                workspace_id,
-                |_conn| Box::pin(async move { Ok(()) }),
-                |_conn| Box::pin(async move { Ok(()) }),
-                body,
-            )
-            .await
-        }
-    };
-
-    match outcome {
-        Ok(result) => Ok(result),
-        Err(error) => Ok(tool_failure(&call.call_id, error)),
-    }
+    let cloud_host_id = resolve_cloud_host_id(pool, context.workspace_id, session_id)
+        .await
+        .map_err(t3_as_db)?;
+    Ok(Ready::EndSession {
+        session_id,
+        cloud_host_id,
+    })
 }
 
 /// The authorization + settlement, mirroring `work_sessions::end_in_tx`.
@@ -638,6 +860,9 @@ async fn end_session_in_tx(
         ));
     }
 
+    // The room's counter before the card of the session, like every write in a room (CQ2-7): the line that says what
+    // happened here needs it at the end.
+    lock_channel_counter_in_tx(conn, existing.channel_id).await?;
     let Some(ended) = end_work_session_in_tx(conn, workspace_id, session_id, None).await? else {
         return Ok(ToolResult::error(
             call_id,
@@ -768,112 +993,58 @@ async fn spawn_session(
     pool: &PgPool,
     context: &ToolContext,
     call: &ToolCall,
-) -> Result<ToolResult, DbError> {
+) -> Result<Ready, DbError> {
+    let refused = |message| Ok(Ready::Said(ToolResult::error(&call.call_id, message)));
     let arguments = match spawn_arguments(&call.arguments) {
         Ok(arguments) => arguments,
-        Err(message) => return Ok(ToolResult::error(&call.call_id, message)),
+        Err(message) => return refused(message),
     };
     // The human's pick wins over the model's proposal. Both absent is a refusal
     // rather than a guess: picking a host on the agent's behalf would make the
     // approval card decorative.
     let Some(host_id) = context.approved_host_id.or(arguments.host_id) else {
-        return Ok(ToolResult::error(
-            &call.call_id,
+        return refused(
             "No work host was chosen for this spawn. Ask the person approving to \
              pick a host, or name one with `host_id`.",
-        ));
+        );
     };
 
     let workspace_id = context.workspace_id;
-    let channel_id = context.channel_id;
     let agent_member_id = context.agent_member_id;
-    let approved_by = context.approved_by;
-    let claude_subscription_agents_enabled = context.claude_subscription_agents_enabled;
-    let call_id = call.call_id.clone();
-
-    let owner_member_id = match momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
+    let owner = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             momo_t3::work_control::agent_owner_human_in_tx(conn, workspace_id, agent_member_id)
                 .await
-                .map_err(|error| match error {
-                    T3Error::Db(inner) => inner,
-                    other => DbError::Sqlx(momo_db::sqlx::Error::Protocol(other.to_string())),
-                })
+                .map_err(t3_as_db)
         })
     })
-    .await?
-    {
-        Some(owner) => owner,
-        None => {
-            return Ok(ToolResult::error(
-                &call.call_id,
-                "This agent has no active human owner, so it cannot own a work session.",
-            ))
-        }
+    .await?;
+    let Some(owner_member_id) = owner else {
+        return refused("This agent has no active human owner, so it cannot own a work session.");
     };
 
     // Resolved without a lock; the transaction re-reads it under the ladder and
     // refuses if it moved — the same two-step `routes::work_sessions::create`
     // performs.
-    let cloud_host_id = match cloud_host_id_for_host(pool, workspace_id, host_id).await {
-        Ok(id) => id,
-        Err(error) => return Ok(spawn_failure(&call.call_id, error)),
-    };
+    let expected_cloud_host_id = cloud_host_id_for_host(pool, workspace_id, host_id)
+        .await
+        .map_err(t3_as_db)?;
 
-    let spawn = arguments.clone();
-    let body = tool_body(move |conn: &mut PgConnection| {
-        let call_id = call_id.clone();
-        let spawn = spawn.clone();
-        Box::pin(async move {
-            spawn_session_in_tx(
-                conn,
-                SpawnInTx {
-                    workspace_id,
-                    owner_member_id,
-                    agent_member_id,
-                    approved_by,
-                    channel_id,
-                    host_id,
-                    expected_cloud_host_id: cloud_host_id,
-                    arguments: spawn,
-                    call_id,
-                    claude_subscription_agents_enabled,
-                },
-            )
-            .await
-        }) as _
-    });
-
-    let outcome = match cloud_host_id {
-        // T3: the host advisory + the work_pool rung, exactly as the REST create
-        // takes them (`lockWorkPool: targetCloudHostID != nil`).
-        Some(cloud_host_id) => {
-            with_t3_lifecycle_tx(
-                pool,
-                workspace_id,
-                T3LockLadder::host(cloud_host_id).with_work_pool(),
-                body,
-            )
-            .await
-        }
-        None => {
-            momo_db::with_tenant_tx_prelude(
-                pool,
-                workspace_id,
-                |_conn| Box::pin(async move { Ok(()) }),
-                |_conn| Box::pin(async move { Ok(()) }),
-                body,
-            )
-            .await
-        }
-    };
-
-    match outcome {
-        Ok(result) => Ok(result),
-        Err(error) => Ok(spawn_failure(&call.call_id, error)),
-    }
+    Ok(Ready::Spawn(Box::new(SpawnInTx {
+        workspace_id,
+        owner_member_id,
+        agent_member_id,
+        approved_by: context.approved_by,
+        channel_id: context.channel_id,
+        host_id,
+        expected_cloud_host_id,
+        arguments,
+        call_id: call.call_id.clone(),
+        claude_subscription_agents_enabled: context.claude_subscription_agents_enabled,
+    })))
 }
 
+#[derive(Clone)]
 struct SpawnInTx {
     workspace_id: Uuid,
     owner_member_id: Uuid,
@@ -1190,115 +1361,66 @@ async fn spawn_session_in_tx(
     ))
 }
 
-/// A domain failure a spawn should tell the model about, phrased without
-/// internals.
-fn spawn_failure(call_id: &str, error: T3Error) -> ToolResult {
-    ToolResult::error(
-        call_id,
-        format!("Could not start the work session: {error}"),
-    )
-}
-
-/// Pin a closure to the higher-ranked shape `with_t3_lifecycle_tx` and
-/// `with_tenant_tx_prelude` both take, so one closure can serve both arms.
-fn tool_body<F>(body: F) -> F
-where
-    F: for<'c> FnOnce(
-            &'c mut PgConnection,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<ToolResult, T3Error>> + Send + 'c>,
-        > + Send,
-{
-    body
-}
-
-/// A domain failure the model should hear about, phrased without internals.
-fn tool_failure(call_id: &str, error: T3Error) -> ToolResult {
-    ToolResult::error(call_id, format!("Could not end the work session: {error}"))
-}
-
 /// Write the `tool_result` into the channel through the message spine.
 ///
-/// `client_msg_id` is derived from the **provider's `call_id`**, which is what
-/// makes execution idempotent: a job re-claimed after a lease takeover produces
-/// the same key, and the spine's `(channel, author, client_msg_id)` guard
-/// returns the existing row instead of posting a second result. The tool's own
-/// side effect is idempotent for the same reason the route's is — an
-/// already-ended session answers success without ending it twice.
+/// `client_msg_id` is derived from the **provider's `call_id`**: a job of an
+/// approved call that is re-claimed after a lease takeover produces the same key,
+/// so the line is there to be found ([`ToolTx::result_line_in_tx`]), and the
+/// spine's `(channel, author, client_msg_id)` guard returns the existing row
+/// instead of posting a second result.
 ///
 /// It is [`result_message_id`], **not** [`call_message_id`] — see #1133. The two
 /// rows share a channel and an author (the agent said both things), so sharing a
 /// key too made the guard treat the result as a retry of the card and fold it
 /// away: the room saw the ask and never the answer.
 ///
-/// Crate-visible because the worker also answers a call it refuses **before**
-/// any approval (ADR-0188 R0.1 A′, `ToolDisposition::Refused`), and that answer
-/// must stand beside the call exactly as an executed one does.
-/// Write the `tool_result` into the channel through the message spine with
-/// `props.output` and `body` capped at `max_output_chars` (#7366), while
-/// returning the original uncapped [`ToolResult`] to the caller.
-pub(crate) async fn write_result_with_cap(
-    pool: &PgPool,
+/// `props.output` and `body` are capped at `max_output_chars` (#7366).
+async fn write_result_in_tx(
+    conn: &mut PgConnection,
     context: &ToolContext,
-    result: ToolResult,
+    result: &ToolResult,
     max_output_chars: usize,
-) -> Result<ToolResult, DbError> {
+    line: Uuid,
+) -> Result<(), DbError> {
     let capped = result.capped_for_message(max_output_chars);
-    let props = capped.message_props();
-    let body = capped.message_body();
-    let client_msg_id = result_message_id(context.run_id, &result.call_id);
-    let context = context.clone();
-    let stored = result;
-
-    let call_key = call_message_id(context.run_id, &stored.call_id);
-    momo_db::with_tenant_tx(pool, context.workspace_id, move |conn| {
-        Box::pin(async move {
-            // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): a line written after the card stood
-            // follows the **card row's** `root_id`, not a fresh reading of the request — so a
-            // request deleted while the tool ran does not split one call across two rooms. The call
-            // card is always written first (`record_tool_call`), so its row is the bundle's place;
-            // a result with no card on file (not a shape any path writes) asks for the run's place.
-            let root_id = match find_client_message_in_tx(
-                conn,
-                context.channel_id,
-                context.agent_member_id,
-                call_key,
-            )
-            .await?
-            {
-                Some(card) => card.root_id,
-                None => {
-                    momo_agent::run_answer_root_in_tx(conn, context.workspace_id, context.run_id)
-                        .await?
-                }
-            };
-            // In the thread, uncounted (`counts_as_thread_reply`): like the call card, it is a trace.
-            // Where nothing new is taken it is left out (ADR-0241 D6, #8175). The tool has run; the turn's
-            // end finds the door shut and closes the run.
-            send_run_line_or_skip_in_tx(
-                conn,
-                context.workspace_id,
-                NewMessage {
-                    channel_id: context.channel_id,
-                    author_member_id: context.agent_member_id,
-                    message_type: MessageType::ToolResult,
-                    body: Some(body),
-                    props,
-                    root_id,
-                    reply_to_id: None,
-                    client_msg_id: Some(client_msg_id),
-                    run_id: Some(context.run_id),
-                    hlc_ts: None,
-                    hlc_count: None,
-                },
-            )
-            .await?;
-            Ok(())
-        })
-    })
+    // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): a line written after the card stood
+    // follows the **card row's** `root_id`, not a fresh reading of the request — so a
+    // request deleted while the tool ran does not split one call across two rooms. The call
+    // card is always written first (`record_tool_call`), so its row is the bundle's place;
+    // a result with no card on file (not a shape any path writes) asks for the run's place.
+    let root_id = match find_client_message_in_tx(
+        conn,
+        context.channel_id,
+        context.agent_member_id,
+        call_message_id(context.run_id, &result.call_id),
+    )
+    .await?
+    {
+        Some(card) => card.root_id,
+        None => {
+            momo_agent::run_answer_root_in_tx(conn, context.workspace_id, context.run_id).await?
+        }
+    };
+    // In the thread, uncounted (`counts_as_thread_reply`): like the call card, it is a trace.
+    send_run_line_in_tx(
+        conn,
+        context.workspace_id,
+        NewMessage {
+            channel_id: context.channel_id,
+            author_member_id: context.agent_member_id,
+            message_type: MessageType::ToolResult,
+            body: Some(capped.message_body()),
+            props: capped.message_props(),
+            root_id,
+            reply_to_id: None,
+            client_msg_id: Some(line),
+            run_id: Some(context.run_id),
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
     .await?;
-
-    Ok(stored)
+    Ok(())
 }
 
 /// A stable v5-style id for one `(run, call_id)` pair — the **`tool_call` card**.
@@ -1450,7 +1572,13 @@ mod tests {
     /// schema's three keys plus nothing that could leak internals.
     #[test]
     fn a_failed_tool_is_a_result_not_an_error() {
-        let result = tool_failure("c1", T3Error::SessionNotFound);
+        let ending = Ready::EndSession {
+            session_id: Uuid::nil(),
+            cloud_host_id: None,
+        };
+        let result = ending
+            .failure("c1", &T3Error::SessionNotFound)
+            .expect("the model hears of it");
         assert!(result.is_error);
         assert_eq!(result.call_id, "c1");
         let props = result.message_props();

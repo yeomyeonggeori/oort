@@ -84,6 +84,7 @@ fn a_login_leaves_a_private_credential_file_whatever_the_umask_was() {
         .env_clear()
         .env("HOME", home.home())
         .env("XDG_CONFIG_HOME", home.xdg())
+        .env(oort_cli::account::TEST_HOME_VAR, home.account())
         .env("OORT_BIN", env!("CARGO_BIN_EXE_oort"))
         .env("OORT_ORIGIN", mock.origin())
         .stdin(Stdio::piped())
@@ -796,7 +797,8 @@ fn every_command_prints_its_json_document_and_no_secret() {
     assert_eq!(code(&bad), 1);
     assert_eq!(json_of(&stderr(&bad))["status"], 400);
 
-    // work get (two reads hit only GET .../work-items/2; 0 list, 0 writes)
+    // work get (two reads hit only GET .../work-items/2; 0 list, 0 writes), each after one question
+    // about the credential itself (ADR-0216 증보 D35)
     let before = mock.requests().len();
     let expected_get = json!({
         "schema": "oort.cli.work.get.v1",
@@ -809,10 +811,11 @@ fn every_command_prints_its_json_document_and_no_secret() {
     }
     let after_get = mock.requests();
     let get_reqs = &after_get[before..];
-    assert_eq!(get_reqs.len(), 2);
+    let item = format!("/v1/workspaces/{WS}/work-items/2");
+    let paths: Vec<&str> = get_reqs.iter().map(|req| req.path.as_str()).collect();
+    assert_eq!(paths, [&self_path(), &item, &self_path(), &item]);
     for req in get_reqs {
         assert_eq!(req.method, "GET");
-        assert_eq!(req.path, format!("/v1/workspaces/{WS}/work-items/2"));
         assert!(req.query.is_empty() && req.body.is_empty());
     }
     let missing = run("work get missing", &["work", "get", "999", "--json"], None);
@@ -834,8 +837,9 @@ fn every_command_prints_its_json_document_and_no_secret() {
     assert!(code(&c200) == 0 && json_of(&stdout(&c200))["workItem"]["title"] == t200);
     let c_reqs = &mock.requests()[c_before..];
     let want0 = json!({"title": "가", "homeChannelId": CHANNEL, "clientRequestId": k});
-    assert!(c_reqs.len() == 2 && c_reqs[0].json() == want0);
-    assert!(c_reqs[1].json()["clientRequestId"].as_str() != Some(""));
+    assert!(c_reqs.len() == 4 && c_reqs[1].json() == want0);
+    assert!(c_reqs[0].path == self_path() && c_reqs[2].path == self_path());
+    assert!(c_reqs[3].json()["clientRequestId"].as_str() != Some(""));
     a1[3] = "다른";
     let c409 = run("wc409", &a1, None);
     let e409 = json_of(&stderr(&c409));
@@ -1101,7 +1105,7 @@ fn every_command_prints_its_json_document_and_no_secret() {
 /// `oort work …` with a card against a mock that gives this one answer.
 fn work_with(answer: (u16, Value), args: &[&str], input: &str) -> std::process::Output {
     let (status, body) = answer;
-    let mock = Mock::start(move |_| Response::json(status, &body));
+    let mock = Mock::start(after_self(move |_| Response::json(status, &body)));
     let home = Home::new();
     let mut child = home
         .command()
@@ -1116,7 +1120,15 @@ fn work_with(answer: (u16, Value), args: &[&str], input: &str) -> std::process::
     let mut stdin = child.stdin.take().expect("stdin");
     std::io::Write::write_all(&mut stdin, input.as_bytes()).expect("input");
     drop(stdin);
-    child.wait_with_output().expect("run")
+    let out = child.wait_with_output().expect("run");
+    let asked = mock.requests();
+    assert_eq!(
+        asked.len(),
+        2,
+        "what the credential is, and the work itself"
+    );
+    assert!(asked[0].path == self_path() && asked[1].path.contains("/work-items/"));
+    out
 }
 
 #[test]
@@ -1213,6 +1225,25 @@ fn a_refused_hand_over_gives_the_note_back() {
         }
         assert!(!stderr(&doc).contains("step_v1_fixture"));
     }
+    // Not even the first question — whose connection is this — was answered: the words come back all the same.
+    let down = Mock::start(|_| Response::json(503, &json!({"error": {"message": "down"}})));
+    let mut child = Home::new()
+        .command()
+        .env("OORT_TOKEN", card())
+        .args(&on)
+        .args(["--server", &down.origin()])
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let input = b"step_v1_fixture\n";
+    std::io::Write::write_all(&mut child.stdin.take().expect("stdin"), input).expect("input");
+    let out = child.wait_with_output().expect("run");
+    assert_eq!((code(&out), down.count()), (7, 1), "{}", stderr(&out));
+    for (_, name, typed) in &NOTE {
+        assert!(stderr(&out).contains(&format!("{name}: {typed}")), "{name}");
+    }
+    assert!(!stderr(&out).contains("step_v1_fixture"));
+
     let back = [
         "work",
         "hand-off",
@@ -1486,6 +1517,7 @@ fn a_reader_that_closes_the_pipe_ends_a_command_quietly() {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home.home())
         .env("XDG_CONFIG_HOME", home.xdg())
+        .env(oort_cli::account::TEST_HOME_VAR, home.account())
         .env("OORT_BIN", env!("CARGO_BIN_EXE_oort"))
         .env("OORT_CHANNEL", CHANNEL)
         .env("OORT_TOKEN", card())
@@ -1611,16 +1643,16 @@ fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_l
     }
 
     // 2. Missing scope (403 `dev_scope_denied`) → exit 4
-    let scope_denied = Mock::start(|_| {
+    let scope_denied = Mock::start(after_self(|_| {
         Response::json(
             403,
             &json!({"error": {"message": "missing scope", "code": "dev_scope_denied"}}),
         )
-    });
+    }));
     // 3. Rate limited (429 + Retry-After) → exit 6
-    let rate_limited = Mock::start(|_| {
+    let rate_limited = Mock::start(after_self(|_| {
         Response::json(429, &json!({"error": {"message": "slow down"}})).header("Retry-After", "17")
-    });
+    }));
 
     let needles = leak_needles(&card());
     for (label, args) in &invocations {
@@ -1631,6 +1663,7 @@ fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_l
             let mut full = args.clone();
             let origin = mock.origin();
             full.extend(["--json", "--server", origin.as_str()]);
+            let before = mock.count();
             let out = empty_home
                 .command()
                 .env("OORT_TOKEN", card())
@@ -1651,6 +1684,9 @@ fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_l
                 assert_eq!(err["retryAfterSeconds"], 17, "{label} ({case})");
             }
             assert_no_leak(&format!("{label} ({case})"), &stderr(&out), &needles);
+            // `work` asks about the credential first, and it is the work itself that was refused.
+            let asked = if args[0] == "work" { 2 } else { 1 };
+            assert_eq!(mock.count() - before, asked, "{label} ({case})");
         }
     }
 }

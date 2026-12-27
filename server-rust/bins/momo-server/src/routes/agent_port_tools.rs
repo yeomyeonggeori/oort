@@ -7372,16 +7372,22 @@ mod tests {
             include_str!("agent_port_tools.rs"),
             "async fn card_suggest(",
         );
-        let worker = function_code(
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../momo-agent-worker/src/tool_exec.rs"
-            )),
-            "async fn card_suggest(",
-        );
-        for (door, code) in [("hosted", &hosted), ("worker", &worker)] {
+        // the worker's door is two functions: the argument gate, and what is written in the tool's transaction
+        let tool_exec = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../momo-agent-worker/src/tool_exec.rs"
+        ));
+        let worker = function_code(tool_exec, "\nfn card_suggest(")
+            + "\n"
+            + &function_code(tool_exec, "async fn card_suggest_in_tx(");
+        // Where nothing new is taken (ADR-0241 D6, #8175) the hosted door is told so and ends the run. The worker's card is
+        // refused, and with it the transaction it shares with the line of its call.
+        for (door, code, sends) in [
+            ("hosted", &hosted, "send_thread_notice_or_skip_in_tx"),
+            ("worker", &worker, "send_thread_notice_in_tx"),
+        ] {
             assert!(
-                code.contains("send_thread_notice_or_skip_in_tx"),
+                code.contains(sends),
                 "{door}: the one write, with the thread rollup"
             );
             assert!(

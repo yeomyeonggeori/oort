@@ -2908,6 +2908,13 @@ else:
     for role, e in (("api", api), ("agent-worker", worker)):
         if e.get("TEAM_AI_HERMES_DAILY_CAP") != "":
             bad.append("%s TEAM_AI_HERMES_DAILY_CAP is %r (the template ships it present and EMPTY = no operator ceiling; what keeps the delegation closed is the empty kind declarations checked just above)" % (role, e.get("TEAM_AI_HERMES_DAILY_CAP")))
+    # ADR-0245 (#8097): how many turns the worker runs at once, its pool (EMPTY: worked out from the seats) and its door to
+    # this Hermes reach the container, and docker leaves a stopped worker the time to put its jobs back in line.
+    for var, default in (("WORKER_TURN_SEATS", "1"), ("WORKER_DB_MAX_CONNECTIONS", ""), ("HERMES_CALLS_MAX", "1")):
+        if worker.get(var) != default:
+            bad.append("agent-worker %s is %r, not %r" % (var, worker.get(var), default))
+    if svc["agent-worker"].get("stop_grace_period") != "20s":
+        bad.append("agent-worker stop_grace_period is %r, not 20s" % svc["agent-worker"].get("stop_grace_period"))
     for secret in ("DATABASE_URL", "WORKER_DATABASE_URL", "PROVIDER_LINK_MASTER_KEY", "JWT_HMAC"):
         if secret in env:
             bad.append("hermes holds oort secret %s" % secret)
@@ -3009,6 +3016,12 @@ elif edit == "hermes-cap-shipped-set":  # the ceiling ships EMPTY (an operator's
     cfg["services"]["agent-worker"]["environment"]["TEAM_AI_HERMES_DAILY_CAP"] = "30"
 elif edit == "hermes-kind-shipped-declared":
     cfg["services"]["agent-worker"]["environment"]["OORT_COHOSTED_AGENT_SEARCH_TOOL"] = "1"
+elif edit == "worker-seats-dropped":  # set in the env file and never handed to the container (#1534 F1a)
+    del cfg["services"]["agent-worker"]["environment"]["WORKER_TURN_SEATS"]
+elif edit == "worker-pool-pinned":
+    cfg["services"]["agent-worker"]["environment"]["WORKER_DB_MAX_CONNECTIONS"] = "4"
+elif edit == "worker-grace-dropped":
+    del cfg["services"]["agent-worker"]["stop_grace_period"]
 elif edit == "relay-key-kept":
     h["command"] = [h["command"][0].replace("unset HERMES_LOGIN_RELAY_KEY; ", "")]
 elif edit == "relay-before-gate":
@@ -3055,10 +3068,11 @@ for sab in no-gate gate-swallowed published-port oort-secret writable-config flo
   guard-not-installed guard-after-gate writable-guard no-media-strict media-strict-wrong door-attested-by-default door-var-on-api \
   worker-attest-dropped api-connector-apps-only worker-connector-apps-only api-connectors-locked-only \
   worker-connectors-locked-only worker-connectors-locked-zero connector-apps-differ worker-connector-apps-dropped \
-  api-connector-apps-dropped hermes-cap-shipped-set hermes-kind-shipped-declared; do
+  api-connector-apps-dropped hermes-cap-shipped-set hermes-kind-shipped-declared \
+  worker-seats-dropped worker-pool-pinned worker-grace-dropped; do
   agents_sabotage "$sab" "$sab"
 done
-echo "with-agents: rendered Hermes private + gate-first + wired + relay key separate and unset before exec + image guard plugin installed before the gate from a read-only mount + strict media delivery on (hermes) and the hosted door shut by default (agent-worker) + api and agent-worker carry the SAME THREE OORT_COHOSTED_AGENT_* declarations (ADR-0201 증보 v4 G4, K-S2 flipped) and the Hermes delegation ships closed; 31 sabotages RED"
+echo "with-agents: rendered Hermes private + gate-first + wired + relay key separate and unset before exec + image guard plugin installed before the gate from a read-only mount + strict media delivery on (hermes) and the hosted door shut by default (agent-worker) + api and agent-worker carry the SAME THREE OORT_COHOSTED_AGENT_* declarations (ADR-0201 증보 v4 G4, K-S2 flipped) and the Hermes delegation ships closed + one seat, its pool and one place at Hermes reach agent-worker, with 20 s to stop (ADR-0245); 34 sabotages RED"
 
 # Add-only on the existing env: the generated key is never replaced, a re-run of
 # --allow-local-provider alone keeps the Hermes host, and a second --with-agents

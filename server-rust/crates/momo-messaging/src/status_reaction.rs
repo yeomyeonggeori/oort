@@ -18,7 +18,8 @@
 //!   `queued → running` start) — **adds** the eye, at most [`MAX_EYE_ATTACHES_PER_RUN`] times a run;
 //! * [`on_run_released_in_tx`] / [`on_agent_jobs_released_in_tx`] — a lease handed back, jobs
 //!   suppressed — and [`on_run_terminal_in_tx`] — every terminal write — **remove** it unless
-//!   another run of the same (message, agent) is still taken; a terminal `succeeded` adds ✅;
+//!   another run of the same (message, agent) is still taken; a terminal `succeeded` adds ✅, except
+//!   in a conversation of two where the run left its answer (below);
 //! * [`sweep_settled_eyes_in_tx`] is the api's follow-up removal for the two terminal writes the
 //!   notifier makes (L7 5): it starts **from the eye rows**, with no time window, so an api that
 //!   was down for a day still finds the run that ended a day ago.
@@ -27,6 +28,14 @@
 //! `momo-server`): each statement that writes a terminal `agent_run.status` is classified as
 //! "removes in the same tx" or "left to the follow-up removal", and only the notifier's two are
 //! the latter.
+//!
+//! ## The answer is the check in a conversation of two (증보 9, #8097)
+//!
+//! In a 1:1 the answer stands right under the message that asked for it, so a ✅ beside it says the
+//! same thing twice and one piles up with every request. A success there adds none **while the run's
+//! answer stands** ([`answered_in_one_to_one`]). A run that ended without a word, or whose answer was
+//! taken down before it ended, keeps its ✅: nothing else says it is over. Every other room — a group
+//! DM, a channel, a channel's thread — keeps the check. A ✅ that is already there is left alone (L5).
 //!
 //! ## One lock, judged after it (N2)
 //!
@@ -64,6 +73,7 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::dm_door::{dm_unavailable_in_tx, DmWriter};
+use crate::expression_make::is_one_to_one_in_tx;
 use crate::identity::is_channel_member;
 use crate::interaction::{
     build_reaction_payload, lock_message_for_status_in_tx, ReactionAction, ReactionDelta,
@@ -109,6 +119,7 @@ pub struct StatusReactionOutcome {
 struct RunFacts {
     trigger_message_id: Option<Uuid>,
     agent_member_id: Uuid,
+    channel_id: Uuid,
     status: String,
 }
 
@@ -118,7 +129,7 @@ async fn run_facts(
     run_id: Uuid,
 ) -> Result<Option<RunFacts>, DbError> {
     let row = sqlx::query(
-        "SELECT trigger_message_id, agent_member_id, status::text AS status \
+        "SELECT trigger_message_id, agent_member_id, channel_id, status::text AS status \
            FROM agent_run WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace_id)
@@ -129,8 +140,39 @@ async fn run_facts(
     Ok(Some(RunFacts {
         trigger_message_id: row.try_get("trigger_message_id")?,
         agent_member_id: row.try_get("agent_member_id")?,
+        channel_id: row.try_get("channel_id")?,
         status: row.try_get("status")?,
     }))
+}
+
+/// Does the run's answer stand in a conversation of two (증보 9, #8097)? Then the answer already says
+/// that the run is over, and no ✅ is added. A thread of a 1:1 is that 1:1.
+///
+/// The answer is what `momo_agent::run_progress` hands out as the run's result: a live `text` message
+/// the run's agent wrote under the run, in the run's own channel. A tool's call and result, an approval
+/// card and a system line are other types and are no answer. The workspace is spelled out because
+/// `momo_worker` is not held by the row policies.
+async fn answered_in_one_to_one(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    run: &RunFacts,
+) -> Result<bool, DbError> {
+    if !is_one_to_one_in_tx(&mut *conn, workspace_id, run.channel_id).await? {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message m \
+           WHERE m.workspace_id = $1 AND m.run_id = $2 \
+             AND m.channel_id = $3 AND m.author_member_id = $4 \
+             AND m.type = 'text' AND m.deleted_at IS NULL AND m.state <> 'deleted')",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(run.channel_id)
+    .bind(run.agent_member_id)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// The effective switch for one agent (L10): the narrower of the workspace's settings key and the
@@ -501,8 +543,9 @@ pub async fn on_run_released_in_tx(
 
 /// A terminal status was written for `run_id` in this transaction (L4): remove the eye (unless
 /// another run of the pair is taken) and, for `succeeded`, add the check (L5 — once per pair, the
-/// unique key makes a replayed completion a no-op). A run that is not terminal is left alone, so a
-/// caller whose guarded update moved nothing may still call this.
+/// unique key makes a replayed completion a no-op) unless the run's answer stands in a conversation of
+/// two ([`answered_in_one_to_one`]). So the caller writes the answer **before** it calls this. A run that
+/// is not terminal is left alone, so a caller whose guarded update moved nothing may still call this.
 pub async fn on_run_terminal_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -534,6 +577,7 @@ pub async fn on_run_terminal_in_tx(
             if run.status == "succeeded"
                 && effective_mode_in_tx(conn, workspace_id, run.agent_member_id).await?
                     != AgentReactionsMode::Off
+                && !answered_in_one_to_one(conn, workspace_id, run_id, &run).await?
             {
                 if let Some((channel_id, seq)) = insert_if_allowed(
                     conn,

@@ -497,6 +497,18 @@ pub fn refusal(reply: &Reply) -> CliError {
     error
 }
 
+/// What the developer door says of a connection that is over (`momo-server`'s `dev_access::invalid_token`; held against it
+/// in `tests/wire_constants.rs`).
+pub const OVER: &str = "invalid or expired token";
+
+/// Is it the developer door's own "this connection is over", to the letter? A 401 of any other shape is somebody
+/// else's — a proxy's, a captive portal's — and says nothing about the connection.
+pub fn is_the_doors_401(reply: &Reply) -> bool {
+    reply.status == 401
+        && serde_json::from_slice::<Value>(&reply.body)
+            .is_ok_and(|body| body == serde_json::json!({ "error": { "message": OVER } }))
+}
+
 /// Parse a success body, or turn a refusal into its error.
 pub fn parse_json<T: for<'de> Deserialize<'de>>(reply: &Reply) -> Result<T, CliError> {
     if !(200..300).contains(&reply.status) {
@@ -524,6 +536,9 @@ pub struct SelfInfo {
     pub member_id: String,
     pub scopes: Vec<String>,
     pub channel_restricted: bool,
+    /// The one project this connection reaches (ADR-0236 D9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_name: Option<String>,
     pub created_at_ms: i64,

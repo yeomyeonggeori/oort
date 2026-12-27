@@ -135,9 +135,9 @@
         "team_ai_task_commit": ["agent.helper_progress", "agent.helper_progress"]
       },
       "bins/momo-agent-worker/src/tool_exec.rs": {
-        "card_suggest": ["agent.suggested_card"],
+        "card_suggest_in_tx": ["agent.suggested_card"],
         "spawn_session_in_tx": ["agent.session_start"],
-        "write_result_with_cap": ["agent.tool_result"]
+        "write_result_in_tx": ["agent.tool_result"]
       },
       "bins/momo-notifier/src/run_stall_sweep.rs": {
         "settle_stalled_run_in_tx": ["server.run_timed_out"]

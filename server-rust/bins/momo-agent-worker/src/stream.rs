@@ -57,23 +57,32 @@
 //!    stream opened in the main flow for a request made inside a thread would leave
 //!    the answer outside it for good; the constructor takes the root for that reason
 //!    and has no default.
+//! 6. **A slice belongs to the job.** A worker that was slow for too long has lost its job
+//!    to another one without knowing it, and both are giving the same answer in the same
+//!    message. So the job is the last thing a slice's transaction looks at
+//!    ([`MessageStream::held_by`], ADR-0245 CQ-A 23): the slice of an owner that is none any
+//!    more is undone. And no slice opens an answer again that has ended.
 
-use momo_db::{with_tenant_tx, DbError, PgPool};
+use std::sync::Arc;
+
+use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
     open_stream_message_for_run_in_tx, opening_stream_props, send_thread_notice_or_skip_in_tx,
     stream_message_body_in_tx, EditedFrameRefs, InteractionRefused, MessageType, NewMessage,
     StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
 };
+use momo_outbox::{hold_claimed_job_in_tx, ClaimedAgentJob};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::job_tx::{with_job_tx, JobTxError};
 use crate::read_floor::{is_read_floor_narrowed_in_tx, ReadFloorSnapshot};
 
 /// Why a slice could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum StreamError {
     /// The domain refused the write (not the author, a tombstone, an empty body,
-    /// a revision below 1). Each variant carries its own sentence.
+    /// a revision below 1, an answer that has ended). Each variant carries its own sentence.
     #[error("{0}")]
     Refused(InteractionRefused),
     /// The agent's channel read grant was narrowed or revoked after the context
@@ -89,8 +98,31 @@ pub enum StreamError {
     /// and none grows.
     #[error("nothing new can be said in this conversation right now")]
     DmUnavailable,
+    /// Another worker has the job by now, and the answer is its to give (rule 6).
+    #[error("the job was taken over before this slice was published")]
+    JobLost,
     #[error(transparent)]
     Db(#[from] DbError),
+}
+
+impl From<JobTxError> for StreamError {
+    fn from(error: JobTxError) -> StreamError {
+        match error {
+            JobTxError::NotMine => StreamError::JobLost,
+            JobTxError::Db(error) => StreamError::Db(error),
+        }
+    }
+}
+
+/// The last statement of a slice's transaction (rule 6).
+async fn hold_in_tx(
+    conn: &mut PgConnection,
+    job: Option<&ClaimedAgentJob>,
+) -> Result<(), JobTxError> {
+    if let Some(job) = job {
+        hold_claimed_job_in_tx(conn, job, None).await?;
+    }
+    Ok(())
 }
 
 /// The revision already recorded on a message, `0` when it has never streamed.
@@ -152,6 +184,8 @@ pub struct MessageStream {
     /// the durable answer.
     read_floor: ReadFloorSnapshot,
     access_layer_enabled: bool,
+    /// Whose slices these are (rule 6); `None` for a producer that has no job.
+    job: Option<Arc<ClaimedAgentJob>>,
     message_id: Option<Uuid>,
     rev: i64,
     body: String,
@@ -210,10 +244,17 @@ impl MessageStream {
             props: opening_props(props, run_id),
             read_floor,
             access_layer_enabled,
+            job: None,
             message_id: None,
             rev: 0,
             body: String::new(),
         }
+    }
+
+    /// The same stream, for the turn of `job` (rule 6).
+    pub fn held_by(mut self, job: &ClaimedAgentJob) -> Self {
+        self.job = Some(Arc::new(job.clone()));
+        self
     }
 
     /// The message this stream is growing, once it has been opened.
@@ -297,8 +338,9 @@ impl MessageStream {
         let props = self.props.clone();
         let read_floor = self.read_floor;
         let access_layer_enabled = self.access_layer_enabled;
+        let job = self.job.clone();
 
-        let sent = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let sent = with_job_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 if is_read_floor_narrowed_in_tx(
                     conn,
@@ -319,7 +361,7 @@ impl MessageStream {
                 // set this is the write that creates the answer *inside* the thread,
                 // so it is also the one that must move the root's 「답글 N개」. With
                 // `root_id` `None` it is the write it always was.
-                send_thread_notice_or_skip_in_tx(
+                let sent = send_thread_notice_or_skip_in_tx(
                     conn,
                     workspace_id,
                     NewMessage {
@@ -347,8 +389,12 @@ impl MessageStream {
                         hlc_count: None,
                     },
                 )
-                .await
-                .map(|sent| sent.ok_or(StreamError::DmUnavailable))
+                .await?;
+                let Some(sent) = sent else {
+                    return Ok(Err(StreamError::DmUnavailable));
+                };
+                hold_in_tx(conn, job.as_deref()).await?;
+                Ok(Ok(sent))
             })
         })
         .await??;
@@ -389,9 +435,11 @@ impl MessageStream {
             outcome: None,
             provisional: false,
             over_rest: false,
+            refuse_closed: !is_final,
         };
+        let job = self.job.clone();
 
-        let outcome = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let outcome = with_job_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 if is_read_floor_narrowed_in_tx(
                     conn,
@@ -408,7 +456,7 @@ impl MessageStream {
                 if momo_agent::run_is_over_in_tx(conn, workspace_id, run_id).await? {
                     return Ok(Err(StreamError::RunOver));
                 }
-                stream_message_body_in_tx(
+                let written = stream_message_body_in_tx(
                     conn,
                     workspace_id,
                     message_id,
@@ -417,13 +465,14 @@ impl MessageStream {
                     edit,
                     EditedFrameRefs::OmitForNonAppRole,
                 )
-                .await
-                .map(|written| {
-                    written.map_err(|refused| match refused {
-                        InteractionRefused::DmUnavailable => StreamError::DmUnavailable,
-                        refused => StreamError::Refused(refused),
-                    })
-                })
+                .await?;
+                if written.is_ok() {
+                    hold_in_tx(conn, job.as_deref()).await?;
+                }
+                Ok(written.map_err(|refused| match refused {
+                    InteractionRefused::DmUnavailable => StreamError::DmUnavailable,
+                    refused => StreamError::Refused(refused),
+                }))
             })
         })
         .await??;
@@ -538,6 +587,7 @@ async fn close_open_stream_of_run(
         outcome: Some(outcome),
         provisional,
         over_rest: false,
+        refuse_closed: false,
     };
     with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {

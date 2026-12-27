@@ -4599,6 +4599,20 @@ async fn a_login_is_narrowed_to_the_project_the_person_chose_and_stays_so_throug
         "{}",
         steps.text()
     );
+    // And the login itself by its own number, which no refresh changes (ADR-0216 증보 D37, R50): in the steps and in
+    // 「내 업무」.
+    let number = w.whoami(&now.access).await.json()["id"].clone();
+    assert!(
+        number.is_string() && number == told["id"],
+        "{number} {told}"
+    );
+    assert_eq!(steps.json()["steps"][0]["holderConnectionId"], number);
+    let list = at("/work-items?view=mine_or_confirm");
+    let list = w.send(Method::GET, &list, &owner.jwt, None).await.json();
+    assert_eq!(
+        list["workItems"][0]["now"]["holderConnectionId"], number,
+        "{list}"
+    );
     let seat_path = at(&format!("/projects/{mine}/members/{}", owner.id));
     let left = w.send(Method::DELETE, &seat_path, &lead.jwt, None).await;
     expect_status(&left, 204, "leaving");

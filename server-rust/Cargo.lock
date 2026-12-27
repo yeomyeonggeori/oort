@@ -2815,6 +2815,7 @@ dependencies = [
  "momo-provider-probe",
  "momo-server",
  "momo-settings",
+ "oort-cli",
  "reqwest",
  "rustix",
  "security-framework",
