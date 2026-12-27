@@ -13,7 +13,7 @@ const LAZY = [
   "common.galleryTabs.narrow580", "Some screens are still in Korean.", "settings-drag-region", "ai-hub-title-row",
   "add-channel-member-dialog", "agent-invite-dialog",
   "memory-browser-list-pane", "onboarding-flow", "local-terminal-start-label", "work-panel-wide", "team-expressions",
-  "projects-route", "hosted-agent-wizard", "data-qr-modules", "invite-card-preview", "data-cometto-sprite",
+  "projects-route", "hosted-agent-wizard", "data-qr-modules", "invite-card-preview", "data-cometto-sprite", "get-app-window",
 ];
 
 /** 결정론적 고엔트로피 문자열(gzip으로도 거의 줄지 않는다). */

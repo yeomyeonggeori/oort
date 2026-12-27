@@ -56,6 +56,7 @@
 //! | `t37_a_task_step_of_the_default_identity_keeps_the_persona` | #6794 (KM12) | pass `Persona::Off` to the prompt rebuilt after a read or to the task step's prompt (`run_team_ai_task_step`), or build the persona for every team AI |
 //! | `t38_a_guest_who_arrives_stops_a_task_that_read_the_member_names` | #8022 | drop `carry_roster_read`, or the recheck in `team_ai_task_begin` / `team_ai_task_commit` |
 //! | `t39_a_guest_who_arrives_stops_a_card_raised_after_the_member_names` | #8022 | drop the recheck in front of `propose_with_avatar_in_tx` |
+//! | `t40_where_nothing_new_is_taken_a_turn_is_over` | ADR-0241 D6 (#8175) | drop the door from `team_ai_finish`, from the proposal's transaction, from `team_ai_task_begin`, from `team_ai_task_commit` or from the claim, or end the run and leave its task |
 //! | `t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not` | #5029 (r1 L3d) | drop `team_ai_task_end_failed` from `settle_retryable`'s last attempt, or call it on every failure |
 
 use std::collections::VecDeque;
@@ -516,6 +517,15 @@ async fn activity_tally(su: &PgPool, run: Uuid) -> Vec<(String, i64, i64)> {
     .fetch_all(su)
     .await
     .unwrap()
+}
+
+/// What the room is told of a run while it works: its progress lines, its activities and its plans.
+async fn told_of(su: &PgPool, run: Uuid) -> (Vec<String>, Vec<ActivityRow>, Vec<Value>) {
+    (
+        stage_labels(su, run).await,
+        activity_rows(su, run).await,
+        plan_rows(su, run).await,
+    )
 }
 
 /// A plan as the ledger holds it: `[{text, status}]`.
@@ -4340,5 +4350,134 @@ async fn t39_a_guest_who_arrives_stops_a_card_raised_after_the_member_names() {
             assert_eq!(status, "awaiting_approval", "{error:?}");
         }
         assert_eq!(ledger_of(&su, run).await, (1, 30), "spent once");
+    }
+}
+
+/// The owner, the member and the helper in a group conversation of their own. What follows is asked there.
+async fn moves_to_a_group(su: &PgPool, t: &mut Tenant) {
+    let (workspace, room) = (t.workspace_id, Uuid::new_v4());
+    let seats = [t.owner_id, t.member_id, t.agent_id]
+        .map(|who| format!("('{workspace}', '{room}', '{who}')"))
+        .join(", ");
+    sqlx::raw_sql(&format!(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key) VALUES ('{room}', '{workspace}', 'dm', 'group:{room}'); \
+         INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ('{room}', '{workspace}', 0); \
+         INSERT INTO membership (workspace_id, channel_id, member_id) VALUES {seats}"
+    ))
+    .execute(su)
+    .await
+    .expect("a group conversation");
+    t.channel_id = room;
+}
+
+/// ADR-0241 D6 (#8175): the two people block each other, or one is suspended, while the helper is at it. It says nothing there
+/// any more, also not in the plan and the lines it shows while it works, asks nobody for a yes, and nothing of its run is left
+/// to do. Undisturbed, the same scripts end as they always do.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn t40_where_nothing_new_is_taken_a_turn_is_over() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    let card = || {
+        propose(
+            "channel.create",
+            json!({"name": "new-8175", "kind": "public"}),
+        )
+    };
+    let report = || cont(&["먼저", "다음"], "N1");
+    let another = || cont(&["늦은 계획"], "N2");
+    for (what, script, at_call, asks, plans) in [
+        ("an answer", vec![say("늦은 말")], 1, false, false),
+        ("a card", vec![card()], 1, true, false),
+        (
+            "a task's plan",
+            vec![report(), say("늦은 말")],
+            1,
+            false,
+            true,
+        ),
+        (
+            "a task's next plan",
+            vec![report(), another(), say("늦은 말")],
+            2,
+            false,
+            true,
+        ),
+        (
+            "a task's report",
+            vec![report(), say("늦은 말")],
+            2,
+            false,
+            false,
+        ),
+    ] {
+        for shut in ["", "blocked", "suspended"] {
+            let label = format!("{what}, {shut}");
+            reset_instance(&su).await;
+            let mut t = seed(&su, &pool).await;
+            seed_link(&su, t.owner_id).await;
+            moves_to_a_group(&su, &mut t).await;
+            let model = ScriptedModel::new(script.clone());
+            let (entered, release) = model.hold_call(at_call);
+            let w = worker_with(model.clone(), |_| {}).await;
+            let run = enqueue(&pool, &t, t.owner_id, "@oort-helper 오래 조사해 줘").await;
+            let (workspace, owner, member) = (t.workspace_id, t.owner_id, t.member_id);
+            let meanwhile = async {
+                wait_entered(&entered).await;
+                let change = match shut {
+                    "blocked" => format!(
+                        "SELECT set_config('app.workspace_id', '{workspace}', true); \
+                         INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{workspace}', '{member}', '{owner}')"
+                    ),
+                    "suspended" => {
+                        format!("UPDATE member SET status = 'suspended' WHERE id = '{member}'")
+                    }
+                    _ => "SELECT 1".to_string(),
+                };
+                sqlx::raw_sql(&change)
+                    .execute(&su)
+                    .await
+                    .expect("meanwhile");
+                let told = told_of(&su, run).await;
+                release.notify_one();
+                told
+            };
+            let (_, told) = tokio::join!(drain(&w), meanwhile);
+            let now = told_of(&su, run).await;
+
+            let (status, error, _) = run_state(&su, run).await;
+            let texts = agent_texts(&su, &t).await;
+            assert!(ledger_of(&su, run).await.1 > 0, "{label}: what it cost");
+            if shut.is_empty() {
+                assert_eq!(approvals(&su, &t).await, i64::from(asks), "{label}");
+                assert_eq!(texts.len(), usize::from(!asks), "{label}: {texts:?}");
+                let ends = if asks {
+                    "awaiting_approval"
+                } else {
+                    "succeeded"
+                };
+                assert_eq!(status, ends, "{label}: {error:?}");
+                if plans {
+                    let more = (now.0.len() - told.0.len(), now.2.len() - told.2.len());
+                    assert_eq!(more, (1, 1), "{label}: a line and a plan, {now:?}");
+                }
+                continue;
+            }
+            assert_eq!(
+                (status.as_str(), error.as_deref()),
+                ("cancelled", Some("dm_unavailable")),
+                "{label}"
+            );
+            assert!(texts.is_empty(), "{label}: {texts:?}");
+            assert_eq!(now, told, "{label}: no new line, activity or plan");
+            assert_eq!(approvals(&su, &t).await, 0, "{label}: nobody is asked");
+            assert!(live_jobs(&su, &t).await.is_empty(), "{label}: no next step");
+            assert_eq!(model.calls(), at_call, "{label}: no model is asked again");
+            if let Some(row) = &task_row(&su, run).await {
+                assert_ended_clean(row, "task_cancelled");
+            }
+            assert_eq!(active_tasks(&su, &t).await, 0, "{label}");
+        }
     }
 }

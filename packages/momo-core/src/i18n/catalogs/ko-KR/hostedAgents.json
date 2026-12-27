@@ -460,5 +460,6 @@
   "hostedAgents.invite.channelConfidential": "기밀 채널에는 초대할 수 없어요.",
   "hostedAgents.invite.channelNotEligible": "이 채널에는 초대할 수 없어요.",
   "hostedAgents.invite.otherWay": "다른 방법으로 연결",
-  "hostedAgents.invite.arrival": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 초대했어요"
+  "hostedAgents.invite.arrival": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 초대했어요",
+  "hostedAgents.assistant.chatgptApp": "ChatGPT 앱"
 }

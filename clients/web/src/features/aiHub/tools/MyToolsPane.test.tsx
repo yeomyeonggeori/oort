@@ -18,6 +18,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { MirrorFactory, PtyPort } from "@/features/workbench/local/localSessions";
 import { detectLocalTools, openExternalUrl, type PtyExit, type PtySpawnRequest } from "@/lib/tauri";
+import { closeGetApp, getAppOpener } from "@/features/getApp/getAppStore";
 import { MyToolsPane } from "./MyToolsPane";
 import { createHarnessSessionStore, type HarnessSessionStore } from "./harnessSessionStore";
 import {
@@ -705,7 +706,11 @@ describe("웹(데스크탑 아님)", () => {
     expect(q("tool-card-claude-login-pill")).toBeNull();
     expect(q("tool-card-claude-login")).toBeNull();
     expect(q("tool-card-claude-web-note")?.textContent).toContain("내 맥에서 확인해요");
-    expect(q("ai-accounts-get-app")).not.toBeNull();
+    // 받는 단추는 바깥으로 보내지 않고 「앱 받기」 창을 연다(#8092).
+    expect(q("ai-accounts-get-app")?.tagName).toBe("BUTTON");
+    await act(async () => q("ai-accounts-get-app")!.click());
+    expect(getAppOpener()).toBe(q("ai-accounts-get-app"));
+    act(() => closeGetApp());
     // 서버가 하는 일(개인 에이전트)은 웹에서도 된다.
     await until(() => q("tool-card-claude-personal")?.getAttribute("data-read") === "ok");
     expect(q("tool-card-claude-personal-switch")).not.toBeNull();

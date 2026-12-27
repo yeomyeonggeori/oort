@@ -460,5 +460,6 @@
   "hostedAgents.invite.channelConfidential": "You cannot invite to a confidential channel.",
   "hostedAgents.invite.channelNotEligible": "You cannot invite to this channel.",
   "hostedAgents.invite.otherWay": "Connect another way",
-  "hostedAgents.invite.arrival": "{actor} invited {agent}{josa, select, final {} other {}}"
+  "hostedAgents.invite.arrival": "{actor} invited {agent}{josa, select, final {} other {}}",
+  "hostedAgents.assistant.chatgptApp": "ChatGPT app"
 }

@@ -213,8 +213,9 @@ impl<T: EventTransport, R: HostResolver> EventSignalWorker<T, R> {
         }
         self.verify_pending(&mut stats).await?;
         {
-            let mut conn = self.pool.acquire().await.map_err(DbError::from)?;
-            events::delete_expired_subscriptions(&mut conn).await?;
+            let mut tx = self.pool.begin().await.map_err(DbError::from)?;
+            events::delete_expired_subscriptions(&mut tx).await?;
+            tx.commit().await.map_err(DbError::from)?;
         }
         let mut tx = self.pool.begin().await.map_err(DbError::from)?;
         let claims = events::claim_event_batch(
@@ -360,7 +361,8 @@ impl<T: EventTransport, R: HostResolver> EventSignalWorker<T, R> {
         let body = event_body(&event_id, Utc::now());
         let mut last = "abandoned".to_string();
         for attempt in 0..=events::SEND_RETRIES {
-            // EV6: the connection must still be live right before every request.
+            // EV6: the connection must still be live right before every request, and
+            // the secret still the one that signs (EV4).
             let live = async {
                 let mut conn = self.pool.acquire().await.map_err(DbError::from)?;
                 events::subscription_still_live(
@@ -368,6 +370,7 @@ impl<T: EventTransport, R: HostResolver> EventSignalWorker<T, R> {
                     claim.workspace_id,
                     claim.connection_id,
                     &claim.subscription_id,
+                    &claim.secret_sealed,
                 )
                 .await
             };
@@ -441,15 +444,7 @@ impl<T: EventTransport, R: HostResolver> EventSignalWorker<T, R> {
     async fn finish(&self, claim: &EventClaim, result: &str, effect: DeliveryEffect) {
         let write = async {
             let mut conn = self.pool.acquire().await.map_err(DbError::from)?;
-            events::record_event_delivery(
-                &mut conn,
-                claim.workspace_id,
-                claim.connection_id,
-                &claim.subscription_id,
-                result,
-                effect,
-            )
-            .await
+            events::record_event_delivery(&mut conn, claim, result, effect).await
         };
         match write.await {
             Ok(true) => {

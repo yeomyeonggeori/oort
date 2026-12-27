@@ -38,8 +38,9 @@ use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 use uuid::Uuid;
 
 use crate::channel::ChannelKind;
+use crate::dm_door::{dm_unavailable_in_tx, may_not_gather_in_tx, DmWriter};
 use crate::identity::WorkspaceRole;
-use crate::message::{send_message_in_tx, MessageType, NewMessage};
+use crate::message::{send_line_or_skip_in_tx, send_message_in_tx, MessageType, NewMessage};
 
 /// The same seat check as the INSERT trigger, for server notices that can be
 /// omitted after departure. Lock in send/removal order; retain it through the
@@ -160,6 +161,9 @@ pub enum OpenedDirectMessage {
         channel: DirectMessage,
         created: bool,
     },
+    /// ADR-0241 D6 (#8175): there is no such conversation yet and it would take nothing new, so none was made. One that is
+    /// there opens.
+    Unavailable,
 }
 
 /// Why [`validate_direct_message_target`] refused before any DB access.
@@ -239,6 +243,11 @@ fn decode_direct_message(row: &sqlx::postgres::PgRow) -> Result<DirectMessage, s
 /// Runs on a caller-supplied connection so the membership authorization and this
 /// write share one tenant transaction, matching Swift's
 /// `withTenantTransaction` block.
+///
+/// ADR-0241 D6 (#8175): a conversation that would take nothing new is not made ([`OpenedDirectMessage::Unavailable`]). It is
+/// made first and judged as it stands, by the function every line in it is judged by, and undone; a second way to work out who
+/// may talk to whom could disagree with it. Whether the other one is active is asked before that: the other way round the
+/// answer would tell whether somebody who is suspended had blocked the caller.
 pub async fn open_direct_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -273,6 +282,9 @@ pub async fn open_direct_message_in_tx(
         .execute(&mut *conn)
         .await?;
 
+    sqlx::query("SAVEPOINT new_direct_message")
+        .execute(&mut *conn)
+        .await?;
     let row = sqlx::query(
         "WITH requested AS ( \
            SELECT encode(digest($2::text, 'sha256'), 'hex') AS dm_key \
@@ -372,10 +384,17 @@ pub async fn open_direct_message_in_tx(
     // rather than that the caller asked for something impossible.
     let row = row.ok_or_else(|| DbError::from(sqlx::Error::RowNotFound))?;
     let created: bool = row.try_get("created").map_err(DbError::from)?;
-    Ok(OpenedDirectMessage::Opened {
-        channel: decode_direct_message(&row).map_err(DbError::from)?,
-        created,
-    })
+    let channel = decode_direct_message(&row).map_err(DbError::from)?;
+    if created && dm_unavailable_in_tx(conn, workspace_id, channel.id, DmWriter::Person).await? {
+        sqlx::query("ROLLBACK TO SAVEPOINT new_direct_message")
+            .execute(&mut *conn)
+            .await?;
+        return Ok(OpenedDirectMessage::Unavailable);
+    }
+    sqlx::query("RELEASE SAVEPOINT new_direct_message")
+        .execute(&mut *conn)
+        .await?;
+    Ok(OpenedDirectMessage::Opened { channel, created })
 }
 
 /// ADR-0216 증보 D22: whether [`open_direct_message_in_tx`] for this pair would **change
@@ -774,6 +793,8 @@ pub enum RenamedGroupDm {
     NotFound,
     /// Caller is an active participant, but the room is a 1:1 DM (`400`).
     NotGroupDm,
+    /// ADR-0241 D6 (#8175): the conversation takes nothing new, and a name is something people read. Nothing was written.
+    Unavailable,
     /// Requested name equals the stored name (`200`, no write, no system line, no audit).
     Unchanged { channel: DirectMessage },
     /// Name was updated or cleared (`200`, 1 system line written in-tx).
@@ -1330,12 +1351,19 @@ where
 /// D2 · D4 · D6 · D8): inserts the channel (`group:<id>`), `channel_seq`,
 /// **human-only** `membership` rows (selected agents are never seated before
 /// unanimous consent), and the `group_created` system line.
+///
+/// `None` (ADR-0241 D6, #8175): the creator and somebody they chose may not write to each other, and nothing was written.
+/// Asked here and not in [`prepare_group_dm_in_tx`], last of all: a refusal that came before the agents are proved could be
+/// had over and over without ever making a room.
 pub async fn commit_group_dm_in_tx(
     conn: &mut PgConnection,
     ready: &ReadyGroupDm,
-) -> Result<CommittedGroupDm, DbError> {
+) -> Result<Option<CommittedGroupDm>, DbError> {
     let workspace_id = ready.workspace_id;
     let actor_member_id = ready.actor_member_id;
+    if may_not_gather_in_tx(&mut *conn, workspace_id, actor_member_id, &ready.human_ids).await? {
+        return Ok(None);
+    }
 
     // Create channel with `dm_key = 'group:' || id::text` from birth.
     let channel_id: Uuid = sqlx::query_scalar(
@@ -1415,10 +1443,10 @@ pub async fn commit_group_dm_in_tx(
 
     let channel =
         load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id).await?;
-    Ok(CommittedGroupDm {
+    Ok(Some(CommittedGroupDm {
         channel,
         creator_name,
-    })
+    }))
 }
 
 /// Rename (or clear the name of) a group DM inside one tenant transaction (ADR-0221 D3).
@@ -1509,6 +1537,9 @@ pub async fn rename_group_dm_in_tx(
     }
     let previous_name: Option<String> = locked.try_get("name")?;
 
+    if dm_unavailable_in_tx(&mut *conn, workspace_id, channel_id, DmWriter::Person).await? {
+        return Ok(RenamedGroupDm::Unavailable);
+    }
     if previous_name.as_deref() == new_name {
         let channel =
             load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id)
@@ -1581,6 +1612,8 @@ pub fn group_dm_member_left_body(actor_name: &str) -> String {
 /// The caller must already hold the room's `channel_seq` row lock (`FOR UPDATE`).
 /// Migration 146 keeps `channel_seq.last_readable_seq` unchanged for `system`
 /// lines, and `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push rows.
+///
+/// ADR-0241 D6 (#8175): where the two who are left may not write to each other the line is left out, and the leaving stands.
 pub async fn post_group_dm_member_left_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1588,7 +1621,7 @@ pub async fn post_group_dm_member_left_in_tx(
     actor_member_id: Uuid,
     actor_name: &str,
 ) -> Result<(), DbError> {
-    send_message_in_tx(
+    send_line_or_skip_in_tx(
         &mut *conn,
         workspace_id,
         NewMessage {
@@ -1607,6 +1640,7 @@ pub async fn post_group_dm_member_left_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await?;
     Ok(())

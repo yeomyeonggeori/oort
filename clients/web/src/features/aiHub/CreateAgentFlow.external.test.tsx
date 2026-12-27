@@ -128,6 +128,36 @@ describe("CreateAgentFlow 외부 프리셋 (#3523)", () => {
     expect(wizardLaunch.value).toEqual({ presetId: "grok", displayName: "그록봇", handle: "grokbot" });
   });
 
+  it.each([
+    ["뮤즈만", ["muse"]],
+    ["닷츠만", ["dots"]],
+    ["뮤즈와 닷츠", ["muse", "dots"]],
+  ])("%s 찾은 맥은 아무것도 못 찾은 맥과 글자까지 같다(#8092)", async (_name, found) => {
+    const rows = async (ids: string[]) => {
+      probe.value = {
+        desktop: true,
+        ready: true,
+        probes: ["muse", "dots", "grok"].map((id) => ({ id, bundlePresent: ids.includes(id), processRunning: ids.includes(id) })),
+      };
+      mount();
+      await toPicker();
+      const list = q("external-preset-picker")?.querySelector("ul");
+      const seen = ["grok", "generic", "dots"].map((id) => {
+        const row = q(`external-preset-${id}`);
+        return [id, row?.getAttribute("data-recommended"), row?.getAttribute("data-state"), row?.textContent];
+      });
+      expect(list?.children).toHaveLength(3);
+      act(() => root?.unmount());
+      document.body.innerHTML = "";
+      return seen;
+    };
+    const none = await rows([]);
+    expect(none[0]?.[3]).toContain("이 컴퓨터에서는 앱을 찾지 못했어요");
+    expect(await rows(found)).toEqual(none);
+    // 그록봇이 함께 있으면 추천은 그대로 그록봇 하나다.
+    expect((await rows([...found, "grok"])).map((row) => row[1])).toEqual(["true", null, null]);
+  });
+
   it("데스크탑에서 앱을 못 찾았으면 추천하지 않고 이어갈 수 있다", async () => {
     probe.value = { desktop: true, ready: true, probes: [{ id: "grok", bundlePresent: false, processRunning: false }] };
     mount();

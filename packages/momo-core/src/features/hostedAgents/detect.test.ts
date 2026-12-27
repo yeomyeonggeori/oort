@@ -9,6 +9,7 @@ import {
   LOCAL_TOOL_IDS,
   LOCAL_TOOL_NAME,
   hostedAgentDetected,
+  hostedAgentFound,
   hostedAgentSignature,
   hostedPresetIdForMember,
   isAuthCheckedToolId,
@@ -68,15 +69,26 @@ function member(overrides: Partial<RosterMember> = {}): RosterMember {
   };
 }
 
-describe("레지스트리 v1 은 Grok Bot 하나다", () => {
-  it("시그니처 id 는 grok 하나이고 핸들은 서버 알파벳을 지킨다", () => {
-    expect(HOSTED_AGENT_SIGNATURES.map((row) => row.id)).toEqual(["grok"]);
-    const grok = hostedAgentSignature(GROK_HOSTED_AGENT_ID);
-    expect(grok?.identity).toEqual({ displayName: "그록봇", handle: "grokbot" });
-    expect(grok?.identity.handle).toMatch(/^[a-z0-9_-]+$/);
-    expect(grok?.bundlePaths).toEqual(["/Applications/Grok Bot.app"]);
-    expect(grok?.bundleIds).toEqual(["com.anysphere.sand"]);
-    expect(grok?.processNames).toEqual(["Grok Bot"]);
+describe("이 맥에서 찾는 비서는 뮤즈 · 닷츠 · 그록봇 셋이다", () => {
+  it("차례와 시그니처, 핸들과 회사를 고정한다", () => {
+    expect(
+      HOSTED_AGENT_SIGNATURES.map(({ id, identity, company, bundlePaths, bundleIds, processNames }) => ({
+        id, handle: identity.handle, company, bundlePaths, bundleIds, processNames,
+      }))
+    ).toEqual([
+      { id: "muse", handle: "muse", company: "Meta", bundlePaths: [], bundleIds: ["com.meta.endo"], processNames: ["Muse"] },
+      { id: "dots", handle: "dots", company: "OpenAI", bundlePaths: [], bundleIds: ["com.openai.codex"], processNames: ["ChatGPT"] },
+      {
+        id: "grok",
+        handle: "grokbot",
+        company: undefined,
+        bundlePaths: ["/Applications/Grok Bot.app"],
+        bundleIds: ["com.anysphere.sand"],
+        processNames: ["Grok Bot"],
+      },
+    ]);
+    for (const row of HOSTED_AGENT_SIGNATURES) expect(row.identity.handle).toMatch(/^[a-z0-9_-]+$/);
+    expect(hostedAgentSignature(GROK_HOSTED_AGENT_ID)?.identity.displayName).toBe("그록봇");
   });
 
   it("목록 행 정체성에서 grok preset 을 고른다", () => {
@@ -91,13 +103,10 @@ describe("레지스트리 v1 은 Grok Bot 하나다", () => {
 
   it("초대 문장은 패킷의 원클릭 질문이고 엠대시·과장어가 없다", () => {
     const grok = hostedAgentSignature(GROK_HOSTED_AGENT_ID);
-    expect(grok?.invitePrompt).toBe("그록봇을 팀에 초대할까요?");
-    expect(grok?.inviteActionLabel).toBe("팀에 초대하기");
+    expect(grok?.invite?.prompt).toBe("그록봇을 팀에 초대할까요?");
+    expect(grok?.invite?.actionLabel).toBe("팀에 초대하기");
     const copy = HOSTED_AGENT_SIGNATURES.flatMap((row) => [
-      row.invitePrompt,
-      row.inviteActionLabel,
-      row.recoverPrompt,
-      row.recoverActionLabel,
+      ...Object.values(row.invite ?? {}),
       row.identity.displayName,
     ]).join("\n");
     expect(copy).not.toMatch(/[—–]/);
@@ -116,6 +125,15 @@ describe("감지는 수동적 시그니처만 본다", () => {
     expect(
       hostedAgentDetected(probe({ bundlePresent: false, processRunning: false }))
     ).toBe(false);
+  });
+
+  it("찾았는지는 그 비서의 줄로만 답한다: 다른 비서를 찾은 것은 답이 아니다", () => {
+    const muse = probe({ id: "muse" });
+    expect(hostedAgentFound([muse], "muse")).toBe(true);
+    expect(hostedAgentFound([muse], "grok")).toBe(false);
+    expect(hostedAgentFound([muse, probe({ bundlePresent: false })], "grok")).toBe(false);
+    expect(hostedAgentFound([muse, probe()], "grok")).toBe(true);
+    expect(hostedAgentFound([], "grok")).toBe(false);
   });
 
   it("시그니처 표는 경로·번들 id·프로세스 이름만 들고 포트를 들지 않는다", () => {
@@ -166,6 +184,14 @@ describe("초대 계획은 미설치에서 침묵하고 활성 연결을 다시 
         connections: [],
       })
     ).toBeNull();
+  });
+
+  it("뮤즈나 닷츠만 찾은 맥에는 그록봇도, 그 둘도 이 자리에서 권하지 않는다", () => {
+    for (const id of ["muse", "dots"]) {
+      const probes = [probe({ id }), probe({ bundlePresent: false })];
+      expect(planHostedInvite({ probes, members: [], connections: [] })).toBeNull();
+      expect(planHostedInvite({ probes, members: [], connections: [], signatureId: id })).toBeNull();
+    }
   });
 
   it("감지됐고 연결이 없으면 원클릭 초대다", () => {

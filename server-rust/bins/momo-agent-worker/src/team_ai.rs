@@ -57,7 +57,8 @@ use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
 use momo_outbox::{close_claimed_job_in_tx, ClaimedAgentJob, JobEnd};
 use momo_workspace_actions::cometto_persona::{self, Persona};
 use momo_workspace_actions::team_ai::{
-    self, FallbackReason, ProposalContext, ProposalRefusal, TeamAiWorkspace, ViaAi, WebSearch,
+    self, FallbackReason, ProposalContext, ProposalOk, ProposalRefusal, TeamAiWorkspace, ViaAi,
+    WebSearch,
 };
 use momo_workspace_actions::team_ai_attachments as team_ai_files;
 use momo_workspace_actions::team_ai_hermes::{
@@ -1445,6 +1446,22 @@ impl AgentWorker {
             let prepared_avatar = prepared_avatar.clone();
             let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
+                // ADR-0241 D6 (#8175): no card where nothing new is taken, and nothing in its place. The run, then the
+                // channel's counter (ADR-0245 CQ2-7).
+                crate::lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                    return Ok(Proposed::Silenced);
+                }
                 let context = ProposalContext {
                     workspace_id,
                     run_id,
@@ -1516,7 +1533,7 @@ impl AgentWorker {
                     close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("awaiting approval"))
                         .await?;
                 }
-                Ok(outcome)
+                Ok(outcome.map_or(Proposed::NotAllowedToSay, Proposed::Judged))
             })
         })
         .await;
@@ -1524,7 +1541,12 @@ impl AgentWorker {
             self.spend.written(job);
         }
         match proposed {
-            Ok(None) => Some(
+            Ok(Proposed::Silenced) => {
+                self.settle_done(job, Some(crate::SUPPRESSED_DM_UNAVAILABLE))
+                    .await;
+                Some(Settlement::Skipped)
+            }
+            Ok(Proposed::NotAllowedToSay) => Some(
                 self.team_ai_finish(
                     job,
                     payload,
@@ -1537,7 +1559,7 @@ impl AgentWorker {
                 )
                 .await,
             ),
-            Ok(Some(Ok(ok))) => {
+            Ok(Proposed::Judged(Ok(ok))) => {
                 tracing::info!(
                     run_id = %run_id,
                     approval_id = %ok.approval_id,
@@ -1551,7 +1573,7 @@ impl AgentWorker {
             }
             // The tokens are already on the ledger (the proposal transaction wrote
             // the row), so the hand-off below charges nothing twice.
-            Ok(Some(Err(refusal))) => Some(match refusal {
+            Ok(Proposed::Judged(Err(refusal))) => Some(match refusal {
                 ProposalRefusal::NotAllowed => {
                     self.team_ai_fallback_traced(job, payload, run_id, &requester, &gathered.candidates, FallbackReason::OutOfScope, None, &trace).await
                 }
@@ -2289,6 +2311,20 @@ impl AgentWorker {
                     end_request_in_tx(conn, &claim, spent.as_ref(), error_code).await?;
                     return Ok(error_code);
                 }
+                // ADR-0241 D6 (#8175): a conversation that takes nothing new ends the request as a stop does.
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                    return Ok(why);
+                }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
                 // owns the command was on when the request began and may have been switched off
                 // while the model thought. Then the person gets the refusal sentence, not the
@@ -2655,6 +2691,16 @@ impl AgentWorker {
             },
         );
     }
+}
+
+/// What became of a card the model proposed.
+#[derive(Debug, Clone)]
+enum Proposed {
+    /// Nothing new can be said in the conversation (ADR-0241 D6, #8175): the run and the job are over.
+    Silenced,
+    /// #8022: the member names the model read may no longer be said there.
+    NotAllowedToSay,
+    Judged(Result<ProposalOk, ProposalRefusal>),
 }
 
 /// The last statements of a transaction that ends a request of the team AI, however it ends: what the request

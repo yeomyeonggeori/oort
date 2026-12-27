@@ -24,6 +24,7 @@
 //! | `conversion_is_for_owner_only_agents_with_nothing_attached` (#3591 M1) | drop the `owner_only` / attached-connection checks of `mark_personal_agent_in_tx` |
 //! | `a_deleted_personal_agent_does_not_block_turning_on_again` (#3591 M2) | drop the delete branch of `personal_agent_member_guard` (migration 123) |
 //! | `a_full_pool_is_refused_before_the_nonce_is_spent` | drop `acquire_slot_in_tx` |
+//! | `a_room_that_takes_nothing_new_starts_no_work` (#8175) | leave `takes_something_new_in_tx` out of `spawn_in_tx`, or ask it after the signature |
 //! | `shell_and_unregistered_tools_are_refused` | drop `remote_host_refuses_tool_in_tx` or `work_tool_is_enabled_in_tx` |
 //! | `a_call_leaves_the_ledger_with_its_message` (#8175) | leave `payload` alone when the message a call was made from is deleted, or when the host settles a call whose message is gone; or change the words of a call the host still has to check |
 //! | `a_call_that_was_deleted_earlier_leaves_the_ledger_too` (#8175) | leave the ledger out of `message_delete_backfill`, or count or change a call the host still has to check |
@@ -1740,6 +1741,47 @@ async fn the_thread_and_message_must_be_the_owners_own_in_this_room() {
     let (status, body, _) = s.spawn(&req).await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(code(&body), Some("spawn_channel_member_only"));
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_room_that_takes_nothing_new_starts_no_work() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    // The room is a 1:1 with somebody who blocked its owner (ADR-0241 D6).
+    let (them, _) = seed_human(&s.su, s.workspace, "member").await;
+    sqlx::raw_sql(&format!(
+        "UPDATE channel SET kind = 'dm', name = NULL, browse_listed = false, is_default = false, dm_key = 'test:' || id::text WHERE id = '{ch}'; \
+         UPDATE membership SET left_at = now() WHERE channel_id = '{ch}' AND member_id <> '{me}'; \
+         INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ('{ws}', '{ch}', '{them}'); \
+         SELECT set_config('app.workspace_id', '{ws}', true); \
+         INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{ws}', '{them}', '{me}')",
+        ch = s.channel, me = s.person, ws = s.workspace,
+    ))
+    .execute(&s.su)
+    .await
+    .unwrap();
+    s.host_online(s.host, true).await;
+    let (req, nonce, issued) = (s.req(), Uuid::new_v4(), now_ms());
+    let phone = s.phone_signer();
+    let signature = s.sign_for(&phone, s.host, &req, nonce, issued, issued + 300_000);
+    let call = Stage::body(&req, signature);
+    let (status, refused) = s.post(&s.spawns_path(), &s.access, call.clone()).await;
+    assert_eq!(
+        (status, code(&refused)),
+        (409, Some("dm_unavailable")),
+        "{refused}"
+    );
+    assert_eq!((s.spawn_controls().await, s.spent_nonces().await), (0, 0));
+
+    // The same statement goes through once they may talk again.
+    sqlx::query("DELETE FROM member_block")
+        .execute(&s.su)
+        .await
+        .unwrap();
+    let (status, body) = s.post(&s.spawns_path(), &s.access, call).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(s.spawn_controls().await, 1);
 }
 
 #[tokio::test]

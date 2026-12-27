@@ -12,8 +12,8 @@
 //!   The one thing `Preview` adds to that guard is port 443 on every hop (see [`FetchKind`]).
 //! * [`PreviewCache`] keeps the answer **in this process**, for the member who asked, for a while.
 //!   Nothing here touches Postgres, so a link somebody typed and never sent is not stored anywhere
-//!   and nothing accumulates (nothing deletes `unfurl_url_cache` rows, so writing there would turn
-//!   a member's typing into permanent rows).
+//!   and nothing accumulates (an `unfurl_url_cache` row stays for a day or two, so writing there
+//!   would keep what a member typed and thought better of).
 //! * A preview's picture and icon are not served here. [`PreviewEntry::as_record`] hands the entry
 //!   to the existing proxy in the shape of a card row, so the bytes come through
 //!   [`crate::proxy::fetch_record_image`] / [`crate::proxy::fetch_record_icon`] and the same

@@ -15,7 +15,9 @@ use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Row};
 use momo_db::{DbError, PgConnection};
-use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{
+    send_line_or_skip_in_tx, send_message_in_tx, DmWriter, MessageType, NewMessage,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -569,6 +571,9 @@ pub(crate) enum VoteRefusal {
     /// Room already has 10 active participants (`dm_active_member_count >= 10`)
     /// and the target agent is not already seated (ADR-0221 D4).
     MemberCap,
+    /// The conversation takes nothing new (ADR-0241 D6, #8175). Whoever is let in is told of there, so nobody is let in;
+    /// the card stays, and it can be said no to.
+    Unavailable,
 }
 
 /// True when seating `agent_id` would exceed the DM active-member cap (10).
@@ -640,6 +645,18 @@ pub(crate) async fn vote_in_tx(
         return Ok(Err(VoteRefusal::Invalid));
     }
     if approve && expires > Utc::now() {
+        // Before the audience is looked at: somebody away is missing from it, and that has the same answer as a block.
+        // The room's lock is the counter that `dm_unavailable_in_tx` wants taken first.
+        if momo_messaging::dm_unavailable_in_tx(
+            conn,
+            approval.workspace_id,
+            approval.channel_id,
+            DmWriter::Person,
+        )
+        .await?
+        {
+            return Ok(Err(VoteRefusal::Unavailable));
+        }
         let mut expected = required.clone();
         expected.push(requester);
         expected.sort_unstable();
@@ -762,7 +779,7 @@ pub(crate) async fn vote_in_tx(
             .bind(agent_id)
             .fetch_one(&mut *conn)
             .await?;
-    system_line(
+    if !system_line(
         conn,
         approval.workspace_id,
         approval.channel_id,
@@ -771,7 +788,11 @@ pub(crate) async fn vote_in_tx(
         &format!("{name}이 들어왔어요 · 이후 대화를 봐요"),
         momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     )
-    .await?;
+    .await?
+    {
+        // Asked above, and nobody could shut it since. An agent is not let in without a word.
+        return Err(sqlx::Error::Protocol("DM took no line about its new agent".into()).into());
+    }
     if !is_admission_only(&approval.run_input) {
         let trigger: Uuid = row.try_get("trigger_message_id")?;
         let requested = momo_agent::validate_request_routing(approval.run_input.get("routing"))
@@ -804,6 +825,7 @@ pub(crate) async fn vote_in_tx(
     Ok(Ok(status))
 }
 
+/// A line about an agent that came or went. `false`: the conversation takes nothing new, and there is none (ADR-0241 D6, #8175).
 async fn system_line(
     conn: &mut PgConnection,
     ws: Uuid,
@@ -812,8 +834,8 @@ async fn system_line(
     agent: Uuid,
     body: &str,
     event: &str,
-) -> Result<(), DbError> {
-    send_message_in_tx(
+) -> Result<bool, DbError> {
+    let sent = send_line_or_skip_in_tx(
         conn,
         ws,
         NewMessage {
@@ -833,9 +855,10 @@ async fn system_line(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await?;
-    Ok(())
+    Ok(sent.is_some())
 }
 
 /// End one seated agent's DM seat under the caller's already-held room lock
@@ -911,6 +934,7 @@ async fn remove_seated_agent_under_room_lock_in_tx(
             .bind(agent)
             .fetch_one(&mut *conn)
             .await?;
+    // The agent goes whether or not anything may be said about it (ADR-0241 D6, #8175).
     system_line(
         conn,
         ws,

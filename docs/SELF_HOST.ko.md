@@ -550,7 +550,7 @@ env 는 백필하지 않는다. `--platform railway`(별칭 `--railway`)는 이 
 
 어떤 MCP 호스트는 OAuth 로만 붙는다(고정 자격을 넣는 칸이 없다). 그런
 호스트를 위해 Agent Port 는 자기 OAuth 2.1 인가 서버를 갖고 있다(ADR-0162
-증보 1 · 11). 아래 api 변수 넷을 모두 쓰기 전에는 **꺼져** 있다. compose 는
+증보 1 · 11 · 21). 아래 api 변수 넷을 모두 쓰기 전에는 **꺼져** 있다. compose 는
 이 넷을 **api** 에 건네고, 비어 있으면 아무것도 바뀌지 않는다.
 
 ```text
@@ -566,10 +566,20 @@ MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
 - **동의 화면 주소** — 웹 앱의 동의 화면: 발급자 뒤에 `/oauth/consent`.
 - **클라이언트 목록** — 허용할 호스트를 운영자가 적는다: `id=돌아갈주소`,
   한 클라이언트의 돌아갈 주소 여럿은 `|`, 클라이언트 여럿은 `;` 로 잇는다.
-  id 는 200자 이하의 영숫자와 `- . _ ~ :` 이다(`oort-cli` 는 예약).
-  돌아갈 주소는 조각(`#`) 없는 정확한 https 주소(로컬 앱은
-  `http://127.0.0.1:<포트>` / `http://[::1]:<포트>`)이고 글자 그대로 비교한다.
-  스스로 등록하는 클라이언트도, 클라이언트 비밀도 없다.
+  id 는 200자 이하다. 영숫자와 `- . _ ~ :` 로 직접 지은 이름이거나(`oort-cli` 는
+  예약), 호스트가 자기 클라이언트 id 로 공개한 https 주소다. 그런 주소에는 경로가
+  있고 쿼리와 조각(`#`)이 없다. 돌아갈 주소는 조각 없는 정확한 https 주소(로컬
+  앱은 `http://127.0.0.1:<포트>` / `http://[::1]:<포트>`)다. id 와 돌아갈 주소는
+  글자 그대로 비교한다. 스스로 등록하는 클라이언트도, 클라이언트 비밀도 없다.
+- **id 를 공개한 호스트**(dots 가 그렇다)는 아무도 클라이언트 id 를 옮겨 적지
+  않아도 그 이름으로 로그인한다. 호스트가 공개한 id 와 돌아갈 주소를 적어 두면
+  서버의 알림 문서가 그런 id 를 받는다고 말한다. 그 주소에서 아무것도 가져오지
+  않으므로 돌아갈 주소도 운영자가 옆에 적는다. dots 의 값은 2026년 12월에
+  OpenAI 가 공개한 대로면 이렇다(적기 전에 확인한다).
+
+  ```text
+  MOMO_AGENT_PORT_OAUTH_CLIENTS=https://chatgpt.com/oauth/client.json=https://chatgpt.com/connector_platform_oauth_redirect
+  ```
 - **틀리면 서버가 뜨지 않는다**: `ENABLED=true` 인데 발급자가 https 주소
   하나가 아니거나, 동의 화면 주소가 절대 https 주소가 아니거나, 클라이언트
   목록이 읽히지 않으면(비어 있어도) api 가 기동을 거부한다. 정확히 소문자
@@ -578,8 +588,16 @@ MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
   `/.well-known/oauth-protected-resource`,
   `/.well-known/oauth-protected-resource/v1/mcp/agent-port`,
   `/.well-known/oauth-authorization-server`. OAuth 가 꺼져 있으면 셋 다 404
-  다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고, OAuth
-  연결의 `tools/list` 가 도구마다 읽기 전용인지 싣는다.
+  다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고 연결이 가질
+  수 있는 권한을 모두 알린다. 승인하는 사람이 이 에이전트에 필요 없는 것을
+  뺀다. OAuth 연결의 `tools/list` 는 도구마다 읽기 전용인지 싣는다. 이런
+  클라이언트가 함께 찾아보는 다른 발견 주소(`openid-configuration`, 뒤에 경로가
+  붙는 꼴, `/register`)는 엣지가 빈 404 로 답한다.
+- **쉬는 호스트는 붙어 있다.** 접속 토큰은 30분이고 다음에 부를 때 갱신한다.
+  갱신 토큰이 살아 있는 동안(30일, 갱신할 때마다 새로 센다) 사람들은 그
+  에이전트를 부를 수 있다.
+- 일이 생겼을 때 이런 호스트를 깨우는 사건 구독은 따로 켠다:
+  [`SELF_HOST_AGENT.ko.md`](SELF_HOST_AGENT.ko.md) §3.3.17.7.
 
 #### 구독 에이전트 킬 스위치 (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 

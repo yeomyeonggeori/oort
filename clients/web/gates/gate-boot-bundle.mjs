@@ -60,6 +60,7 @@ const LAZY_MARKERS = [
   ["코메토의 그림 재생기", "data-cometto-sprite"],
   ["QR 그리기", "data-qr-modules"],
   ["초대 카드 미리보기", "invite-card-preview"],
+  ["앱 받기 창", "get-app-window"],
 ];
 
 /** 앱이 담은 글꼴과, 글꼴을 나눠 줄 때 함께 주어야 하는 글. */
