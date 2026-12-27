@@ -295,6 +295,41 @@
   color: var(--ink);
 }
 
+/* 붙이기 칸의 이름(#8080). 세션이 하나일 때의 탭과 같은 자리 · 같은 글이고, 누르는 것이 아니다. 자리가 모자라면 경로가 먼저 줄고 이름은 그다음이다: 줄지 않으면
+   머리의 단추가 칸 밖으로 밀려난다. */
+.dock-tab:has(> .dock-guest-name) {
+  flex-shrink: 1;
+}
+
+.dock-guest-name {
+  display: flex;
+  block-size: var(--spacing-control-xs);
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 0 6px;
+  overflow: hidden;
+  padding-inline: var(--spacing-2);
+  color: var(--ink);
+  font-size: var(--text-code);
+  font-weight: 600;
+  line-height: var(--spacing-control-xs);
+  white-space: nowrap;
+}
+
+/* 그림과 사이를 뺀 나머지까지. */
+.dock-guest-name > .dock-tab-name {
+  max-inline-size: calc(100% - 22px);
+}
+
+/* 48도 안 남으면 다음 줄로 넘어가 보이지 않는다: 한 글자만 남은 경로는 얼룩이다. 전체 경로는 칸의 첫 줄에 있다. */
+.dock-guest-name > .dock-folder {
+  max-inline-size: none;
+  min-inline-size: 48px;
+  flex: 1 1 48px;
+}
+
 /* 글자로 된 표식은 옅게 하지 않는다: 읽는 글이라 대비 4.5를 지킨다. */
 .dock-tab:not([data-shown]) .dock-mark > :not(.dock-letter) {
   opacity: 0.55;

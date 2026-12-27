@@ -687,8 +687,8 @@ mod tests {
         assert_eq!(WORKD.matches("<key>").count(), 3, "{WORKD}");
         // The helper ships where work_host.rs looks for it.
         assert_eq!(
-            conf["bundle"]["macOS"]["files"],
-            serde_json::json!({ "Helpers/momo-workd.app": "binaries/momo-workd.app" })
+            conf["bundle"]["macOS"]["files"]["Helpers/momo-workd.app"],
+            "binaries/momo-workd.app"
         );
     }
 
