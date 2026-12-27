@@ -20,6 +20,7 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { ConnectPage } from "./ConnectPage";
+import { INVITE_HOLD_MS, pageInvite, releaseInvite } from "./heldInvite";
 import { SessionNotice } from "@/app/SessionNotice";
 import {
   clearSessionNotices,
@@ -174,6 +175,7 @@ afterEach(() => {
   setServerBase(null);
   clearRecentServers();
   releaseSessionRestore();
+  releaseInvite();
   clearSession();
   vi.unstubAllGlobals();
 });
@@ -416,7 +418,9 @@ describe("D0 환영 (#2808 OB2-2)", () => {
   // #5785 넘김: 로그인 화면은 앞 세션의 로그아웃이 아직 끝나지 않았어도 첫 그림부터 링크의 서버·걸음·초점을 가진다.
   // 그 뒤로는 사람 말고 아무것도 그것을 바꾸지 않는다. 고장 내기: 링크 적용을 진행 중인 로그아웃 뒤로 미루면 첫
   // 단정에서 저장값이 아직 앞 서버라 RED.
-  it("takes a page link's server, step and focus at mount even while a logout is still in flight", async () => {
+  // 페이지 주소로 온 초대의 서버는 이 페이지다(ADR-0243 D1). 고장 내기: 붙어 온 `server=`를 읽으면 team이, 앞서 고른 서버를 쓰면
+  // start가 서서 RED.
+  it("takes a page link's step and focus at mount, on this page's server, even while a logout is still in flight", async () => {
     setServerBase("https://start.example.com");
     applyLogin(session);
     let answer = () => {};
@@ -433,12 +437,12 @@ describe("D0 환영 (#2808 OB2-2)", () => {
     window.history.replaceState(
       null,
       "",
-      `/?server=${encodeURIComponent("https://team.example.com")}&code=${CODE}`
+      `/join?code=${CODE}&server=${encodeURIComponent("https://team.example.com")}`
     );
     mount();
-    expect(getServerBase()).toBe("https://team.example.com");
+    expect(getServerBase()).toBeNull();
     expect(q("onboarding-join")).not.toBeNull();
-    expect(q("connect-server-chip-host")?.textContent).toBe("team.example.com");
+    expect(q("connect-server-chip-host")?.textContent).toBe(window.location.host);
     expect(focused()).toBe("login-email");
     expect(window.location.href).not.toContain(CODE);
     await act(async () => {
@@ -446,9 +450,9 @@ describe("D0 환영 (#2808 OB2-2)", () => {
       await leaving;
     });
     // 로그아웃이 끝나도 화면은 그대로다.
-    expect(getServerBase()).toBe("https://team.example.com");
+    expect(getServerBase()).toBeNull();
     expect(q("onboarding-join")).not.toBeNull();
-    expect(q("connect-server-chip-host")?.textContent).toBe("team.example.com");
+    expect(q("connect-server-chip-host")?.textContent).toBe(window.location.host);
     expect(focused()).toBe("login-email");
   });
 
@@ -1154,6 +1158,252 @@ async function joinFromLink(options: { name?: string; locale?: AppLocale } = {})
   return onLoggedIn;
 }
 
+// ADR-0243 D9 · I-10 · 받아들임 10. 새로 고침은 화면을 내렸다가 다시 세우는 것으로 본다(진짜 새로 고침은
+// `heldInvite.browser.test.ts`). 「0」은 이 탭의 두 저장소와 주소 어디에도 코드가 없다는 뜻이다.
+describe("초대를 이 탭이 들고 있다가, 화면이 놓으면 지운다", () => {
+  const left = () => JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href, window.history.state]);
+  const reload = () => {
+    act(() => mountedRoot?.unmount());
+    mountedHost?.remove();
+    mount();
+  };
+  const hash = async (code: string) => {
+    window.location.hash = `join?code=${code}`;
+    await act(async () => {
+      await vi.waitFor(() => expect(window.location.href).not.toContain(code));
+    });
+  };
+  /** 참여 걸음까지 오는 길. */
+  const ARRIVALS: [string, () => Promise<void> | void][] = [
+    ["새로 연 주소", () => {
+      window.history.replaceState(null, "", `/#join?code=${CODE}`);
+      mount();
+    }],
+    ["열려 있던 탭에서 # 뒤만", async () => {
+      mount();
+      await hash(CODE);
+    }],
+    ["첫 화면에 붙여 넣은 이 서버의 초대", () => {
+      mount();
+      submitEntry(`아침상자에 초대해요\n${window.location.origin}/join?code=${CODE}`);
+    }],
+  ];
+  /** 참여 걸음을 떠나는 길. */
+  const DEPARTURES: [string, () => Promise<void> | void][] = [
+    ["참여", async () => {
+      await submitForm();
+      await vi.waitFor(() => expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass"));
+    }],
+    ["이름만 저장하지 못한 참여", async () => {
+      changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
+      fill("onboarding-profile-name", "지후");
+      await submitForm();
+      await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
+    }],
+    ["로그인 걸음", () => click("join-sign-in-link")],
+    ["로그인", async () => {
+      click("join-sign-in-link");
+      fill("login-password", "pass");
+      await submitForm();
+      expect(login).toHaveBeenCalledTimes(1);
+    }],
+    ["이미 쓴 초대라서 넘어간 로그인 걸음", async () => {
+      joinWithInvite.mockRejectedValue(new ApiError(409, "invite code was already redeemed by this member"));
+      await submitForm();
+      await vi.waitFor(() => expect(q("onboarding-sign-in")).not.toBeNull());
+    }],
+    ["그 사이 끝난 초대", async () => {
+      joinWithInvite.mockRejectedValue(new ApiError(410, "invite code is expired"));
+      await submitForm();
+      await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    }],
+    ["링크 다시 넣기", async () => {
+      joinWithInvite.mockRejectedValue(new ApiError(403, "human is not eligible to join"));
+      await submitForm();
+      await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+      expect(left()).toContain(CODE);
+      act(() => (q("login-error")?.querySelector("button") as HTMLButtonElement).click());
+    }],
+    ["다른 서버의 초대", () => {
+      click("onboarding-back");
+      submitEntry(INVITE_LINK);
+      expect(q("connect-server-chip-host")?.textContent).toBe("team.example.com");
+    }],
+    ["첫 소유자 링크", () => {
+      click("onboarding-back");
+      submitEntry(`https://team.example.com/claim/${CLAIM_TOKEN}`);
+      expect(navigateTo).toHaveBeenCalledTimes(1);
+    }],
+  ];
+
+  describe.each(ARRIVALS)("%s", (_, arrive) => {
+    it("새로 고쳐도 참여 걸음이 서고, 그 초대로 참여한다", async () => {
+      await arrive();
+      expect(q("onboarding-join")).not.toBeNull();
+      expect(window.location.href).not.toContain(CODE);
+      reload();
+      reload();
+      expect(q("onboarding-join")).not.toBeNull();
+      expect(guideLine()).toBe("초대를 받았어요.");
+      expect(q("connect-server-chip-host")?.textContent).toBe(window.location.host);
+      fill("login-email", "jihu@dawn.example");
+      fill("login-password", "new-pass");
+      await submitForm();
+      expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
+      expect(left()).not.toContain(CODE);
+    });
+
+    it.each(DEPARTURES)("%s 뒤에는 이 탭에 코드가 0이다", async (__, leave) => {
+      await arrive();
+      fill("login-email", "jihu@dawn.example");
+      fill("login-password", "new-pass");
+      expect(left()).toContain(CODE);
+      await leave();
+      expect(left()).not.toContain(CODE);
+      reload();
+      expect(q("onboarding-join")).toBeNull();
+    });
+  });
+
+  it("「뒤로」는 놓는 것이 아니다: 첫 화면에서 새로 고쳐도 참여 걸음으로 돌아온다", () => {
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    mount();
+    click("onboarding-back");
+    expect(q("onboarding-welcome")).not.toBeNull();
+    reload();
+    expect(q("onboarding-join")).not.toBeNull();
+  });
+
+  it("30분이 지나면 탭에서는 지우고, 채우던 화면은 그대로 두어 참여할 수 있다", async () => {
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    vi.useFakeTimers();
+    try {
+      mount();
+      fill("login-email", "jihu@dawn.example");
+      fill("login-password", "new-pass");
+      act(() => void vi.advanceTimersByTime(INVITE_HOLD_MS));
+      expect(left()).not.toContain(CODE);
+      expect((q("login-email") as HTMLInputElement).value).toBe("jihu@dawn.example");
+    } finally {
+      vi.useRealTimers();
+    }
+    await submitForm();
+    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
+  });
+
+  it("참여하는 사이 온 다른 초대는 남는다", async () => {
+    const second = "Zq7-_kW2mN8vB4xC1yT6uR3e";
+    let answer = (_: unknown) => {};
+    joinWithInvite.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "new-pass");
+    await submitForm();
+    await hash(second);
+    await act(async () => answer({ ...session, createdMember: true }));
+    expect(left()).not.toContain(CODE);
+    expect(pageInvite()?.inviteCode).toBe(second);
+  });
+
+  // 앞 초대의 거절이 늦게 오면, 그 사이 선 멀쩡한 초대의 화면에 붙거나(410) 그 초대를 지운 채 로그인으로 넘어갔다(409).
+  it.each([
+    [410, "invite code is revoked"],
+    [409, "invite code was already redeemed by this member"],
+    [500, "engine boom"],
+  ])("먼저 보낸 초대의 늦은 거절(%i)은 그 사이 온 초대의 화면에 붙지 않는다", async (status, message) => {
+    const second = "Zq7-_kW2mN8vB4xC1yT6uR3e";
+    let refuse = (_: unknown) => {};
+    joinWithInvite.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "new-pass");
+    await submitForm();
+    await hash(second);
+    await act(async () => refuse(new ApiError(status, message)));
+
+    expect(q("onboarding-join")).not.toBeNull();
+    expect(q("login-error")).toBeNull();
+    expect(guideLine()).toBe("초대를 받았어요.");
+    expect(pageInvite()?.inviteCode).toBe(second);
+    // 기다리던 단추가 풀려서 그대로 다시 누르면 새 초대로 간다.
+    await submitForm();
+    expect(joinWithInvite).toHaveBeenLastCalledWith(second, "jihu@dawn.example", "new-pass");
+  });
+
+  it("같은 초대를 한 번 더 연 것은 다른 초대가 아니다: 거절을 그대로 말한다", async () => {
+    let refuse = (_: unknown) => {};
+    joinWithInvite.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "new-pass");
+    await submitForm();
+    await hash(CODE);
+    await act(async () => refuse(new ApiError(410, "invite code is revoked")));
+    expect(q("login-error")?.textContent).toContain("회수된 초대예요.");
+    expect(left()).not.toContain(CODE);
+  });
+
+  // 되살리기가 늦으면 로그인 화면이 먼저 초대를 받는다. 그 뒤에 선 셸이 확인 창으로 이어 받아야 한다.
+  it("늦게 되살아난 로그인은 초대를 지우지 않는다", async () => {
+    let restored = (_: unknown) => {};
+    restoreSession.mockReturnValue(new Promise((resolve) => (restored = resolve)));
+    applyLogin(session);
+    window.history.replaceState(null, "", `/?code=${CODE}`);
+    vi.useFakeTimers();
+    try {
+      mountGate();
+      expect(q("session-restoring")).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(10_000));
+      expect(q("onboarding-join")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => restored(session));
+    expect(q("signed-in-shell")).not.toBeNull();
+    expect(pageInvite()?.inviteCode).toBe(CODE);
+    expect(window.location.href).not.toContain(CODE);
+  });
+});
+
+// ADR-0243 D9: 참여를 눌렀는데 그 사이 초대가 끝났으면 채운 칸은 두고 그렇게 말한다. 서버의 `InviteEnd` 하나마다 한 줄.
+describe("참여를 누른 사이 끝난 초대", () => {
+  it.each([
+    [404, "invite code is invalid", undefined, "쓸 수 없는 초대 코드예요."],
+    [410, "invite code is expired", undefined, "만료된 초대예요."],
+    [410, "invite code is revoked", undefined, "회수된 초대예요."],
+    [409, "invite code is exhausted", undefined, "사용 횟수가 모두 찬 초대예요."],
+    [400, "guest invites are paused", "guest_invites_paused", "게스트 초대는"],
+  ])("%i %s: 「이 초대는 지금 쓸 수 없어요」와 까닭을 말하고 칸은 그대로다", async (status, message, code, reason) => {
+    joinWithInvite.mockRejectedValue(new ApiError(status, message, code));
+    await joinFromLink({ name: "지후" });
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(q("onboarding-join")).not.toBeNull();
+    expect(guideLine()).toBe("이 초대는 지금 쓸 수 없어요.");
+    expect(q("login-error")?.textContent).toContain(reason);
+    expect(q("login-error")?.textContent).toContain("링크 다시 넣기");
+    for (const [field, value] of [["login-email", "jihu@dawn.example"], ["login-password", "new-pass"], ["onboarding-profile-name", "지후"]] as const) {
+      expect((q(field) as HTMLInputElement).value, field).toBe(value);
+    }
+  });
+
+  it.each([
+    [403, "member is banned from this workspace"],
+    [409, "email is unavailable for this invite"],
+    [409, "handle is already in use"],
+    [429, "rate limit exceeded"],
+    [500, "boom"],
+  ])("%i %s: 초대가 끝난 것이 아니면 그렇게 말하지 않고 초대도 놓지 않는다", async (status, message) => {
+    joinWithInvite.mockRejectedValue(new ApiError(status, message));
+    await joinFromLink();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(guideLine()).toBe("초대로 들어가지 못했어요.");
+    expect(pageInvite()?.inviteCode).toBe(CODE);
+  });
+});
+
 describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
   it("needs exactly one input screen when a link opened it", async () => {
     const watch = watchInputScreens();
@@ -1176,7 +1426,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     expect(document.querySelector('label[for="onboarding-profile-name"]')?.textContent).toContain(
       "선택"
     );
-    expect(q("login-submit")?.textContent).toBe("팀에 들어가기");
+    expect(q("login-submit")?.textContent).toBe("팀에 참여");
     expect(q("join-sign-in-link")).not.toBeNull();
   });
 
@@ -1287,7 +1537,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "한지후2" });
     fill("onboarding-profile-name", "한지후2");
     expect(q("onboarding-profile-banner")).toBeNull();
-    expect(q("login-submit")?.textContent).toBe("팀에 들어가기");
+    expect(q("login-submit")?.textContent).toBe("팀에 참여");
     await submitForm();
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
     expect(changeMyDisplayName).toHaveBeenLastCalledWith(session.member.workspaceId, "한지후2");
@@ -1341,7 +1591,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
     expect(q("onboarding-join")).not.toBeNull();
     expect(guideExpression()).toBe("flustered");
-    expect(guideLine()).toBe("초대로 들어가지 못했어요.");
+    expect(guideLine()).toBe("이 초대는 지금 쓸 수 없어요.");
     expect(q("login-error")?.textContent).toContain("쓸 수 없는 초대 코드");
     const relink = q("login-error")?.querySelector("button") as HTMLButtonElement;
     expect(relink.textContent).toBe("링크 다시 넣기");

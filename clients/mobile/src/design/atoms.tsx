@@ -10,6 +10,7 @@ import {
   type GestureResponderEvent,
   type RefreshControlProps,
   type StyleProp,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import {buttonShapeRadius} from '@momo/core/design/buttonShape';
@@ -36,6 +37,7 @@ import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
 import {TopBandSpacer, useReportHeaderHeight} from './topBandInset';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // The shell's shared pieces.
@@ -118,7 +120,7 @@ export const REACTION_GLYPH_MAX_SCALE = 1.5;
 export const ROW_GLYPH_MAX_SCALE = 1;
 /**
  * 머리 단추 묶음 안 「열렸지만 안 들어감」 칸의 작은 인원 수(`HeaderActionGroup`, #6423).
- * 칸 안쪽 초록 바탕이 38pt 로 고정이고 헤드폰 20pt + 간격 2pt 와 나란히 서야 해서 1.6 배(`BAR_CONTROL_MAX_SCALE`)에서는
+ * 칸 안쪽 초록 바탕이 38pt 로 고정이고 헤드폰(`HEADER_PARTS.liveGlyph`) + 간격 2pt 와 나란히 서야 해서 1.6 배(`BAR_CONTROL_MAX_SCALE`)에서는
  * 큰 글자(AX XXL)에 수가 초록 면 오른쪽 끝에 닿았다 — 1.2 배에서 멈춰 여백을 지킨다.
  */
 export const HEADER_CELL_COUNT_MAX_SCALE = 1.2;
@@ -233,6 +235,8 @@ export function TapRow({
   children,
   onPress,
   accessibilityLabel,
+  accessibilityActions,
+  onAccessibilityAction,
   selected,
   rowRef,
   testID,
@@ -240,6 +244,9 @@ export function TapRow({
   children: React.ReactNode;
   onPress: () => void;
   accessibilityLabel: string;
+  /** 줄 안에서 따로 눌리는 것(결과의 「답 보기」 등)을 화면을 읽어 주는 기능에는 동작으로 준다. */
+  accessibilityActions?: ViewProps['accessibilityActions'];
+  onAccessibilityAction?: ViewProps['onAccessibilityAction'];
   selected?: boolean;
   /** Optional native handle for restoring VoiceOver focus after a pushed screen. */
   rowRef?: React.Ref<React.ElementRef<typeof Pressable>>;
@@ -251,6 +258,8 @@ export function TapRow({
       ref={rowRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       accessibilityState={selected === undefined ? undefined : {selected}}
       onPress={onPress}
       style={({pressed}) => [
@@ -308,13 +317,15 @@ export interface ButtonProps {
   size?: ButtonSize;
   /** 낱말 앞의 글리프(QR 모서리 · 새로 고침). 색은 부르는 쪽이 그 종류의 글자색으로 칠한다. 진행 중이면 표시기가 이 자리에 선다. */
   icon?: React.ReactNode;
-  /** `expand`: 낱말 뒤 ⌄ — 「여기서 고른다」(언어 칩, #5101). `ListRow accessory="expand"` 와 같은 글리프다. */
+  /** `expand`: 낱말 뒤 ⌄ — 「여기서 고른다」(언어 칩, #5101). `ListRow accessory="expand"` 와 같은 글리프이고, `expanded`면 똑같이 뒤집힌다. */
   accessory?: 'expand';
   /**
    * 막대 끝에 붙는 조용한 단추(「뒤로」·「취소」·언어 칩): 옆 여백을 걷고 낱말을 상자의 그쪽 끝에 붙인다. 채움이 없는 종류라
    * 여백은 보이지 않고, 막대의 여백 선과 글자가 맞는다. 상자는 `TOUCH_TARGET` 아래로 좁아지지 않는다.
    */
   flush?: 'start' | 'end';
+  /** 보조 단추의 낱말만 위험색이다: 누르면 한 번 더 묻는 「글 지우기」. 부르는 쪽이 `icon`도 같은 색으로 칠한다. */
+  dangerInk?: boolean;
   /** 눈에 보이는 낱말보다 긴 낭독 문장이 필요할 때(「김인턴과의 대화 열기」). 진행 중이면 `busyLabel` 이 이긴다. */
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -339,6 +350,7 @@ function ButtonFace({
   icon,
   accessory,
   flush,
+  dangerInk = false,
   accessibilityLabel,
   accessibilityHint,
   expanded,
@@ -353,7 +365,7 @@ function ButtonFace({
   const locked = disabled === true && !working;
   const small = size === 'small';
   const borderRadius = buttonShapeRadius(buttonShape, small ? 'small' : 'regular', radius.pill);
-  const ink = buttonInk(palette, kind);
+  const ink = dangerInk ? palette.danger : buttonInk(palette, kind);
   const shown = working && busyLabel ? busyLabel : label;
   return (
     <LiftedPressable
@@ -392,7 +404,7 @@ function ButtonFace({
       {accessory === 'expand' ? (
         <Image
           source={HOME_ICONS.down}
-          style={[styles.btnGlyph, {tintColor: ink}]}
+          style={[styles.btnGlyph, {tintColor: ink}, expanded && styles.btnGlyphUp]}
           accessibilityElementsHidden
           testID={testID ? `${testID}-expand` : undefined}
         />
@@ -499,7 +511,7 @@ export function ErrorState({
   headline,
   detail,
   onRetry,
-  retryLabel = '다시 시도',
+  retryLabel,
   testID,
 }: {
   headline: string;
@@ -508,6 +520,7 @@ export function ErrorState({
   retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.stateBlock} testID={testID}>
@@ -517,7 +530,7 @@ export function ErrorState({
       {detail ? <Text style={styles.stateDetail}>{detail}</Text> : null}
       {onRetry ? (
         <OutlineButton
-          label={retryLabel}
+          label={retryLabel ?? formatMessage('common.action.retry')}
           size="small"
           onPress={onRetry}
           testID={testID ? `${testID}-retry` : undefined}
@@ -639,7 +652,7 @@ export function QuietButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="quiet" {...buttonProps} />;
 }
 
-/** 위험 — 빨강 채움. 지우기 · 멈추기 · 거부처럼 되돌리기 어려운 행동을 확인하는 자리. */
+/** 위험 — 빨강 채움. 지우기 · 그만하기 · 거부처럼 되돌리기 어려운 행동을 확인하는 자리. */
 export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="danger" {...buttonProps} />;
 }
@@ -648,7 +661,7 @@ export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
 export function FailureBanner({
   message,
   onRetry,
-  retryLabel = '다시 시도',
+  retryLabel,
   testID,
 }: {
   message: string;
@@ -656,6 +669,7 @@ export function FailureBanner({
   retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View
@@ -666,7 +680,7 @@ export function FailureBanner({
       {onRetry ? (
         <View style={styles.retryRow}>
           <OutlineButton
-            label={retryLabel}
+            label={retryLabel ?? formatMessage('common.action.retry')}
             size="small"
             onPress={onRetry}
             testID={testID ? `${testID}-retry` : undefined}
@@ -899,6 +913,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   btnLabelSmall: {fontSize: font.label, lineHeight: line.label},
   btnLarge: {minHeight: BUTTON.largeHeight},
   btnGlyph: {width: HOME_ICON_SIZE.down, height: HOME_ICON_SIZE.down},
+  btnGlyphUp: {transform: [{rotate: '180deg'}]},
   stateBlock: {
     paddingHorizontal: SAFE_GUTTER,
     paddingVertical: space.xl,

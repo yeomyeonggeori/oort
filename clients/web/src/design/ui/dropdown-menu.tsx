@@ -172,14 +172,14 @@ export const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
 
 export const DropdownMenuRadioItem = React.forwardRef<
   React.ElementRef<typeof MenuPrimitive.RadioItem>,
-  React.ComponentPropsWithoutRef<typeof MenuPrimitive.RadioItem>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof MenuPrimitive.RadioItem> & { layout?: "row" | "stack" }
+>(({ className, layout = "row", ...props }, ref) => (
   <MenuPrimitive.RadioItem
     ref={ref}
     // Same row measure and same focus ring as `DropdownMenuItem`: a radio row is
     // a row first. It does NOT reserve an indicator gutter — the caller draws the
     // check it wants, exactly as the action rows do.
-    className={menuRowClass({ className })}
+    className={menuRowClass({ layout, className })}
     {...props}
   />
 ));

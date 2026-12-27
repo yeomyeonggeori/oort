@@ -214,6 +214,8 @@ export interface ApprovalReceipt {
    * 사라지는데, 사람은 아직 같은 대화 안에 있다.
    */
   secretOnce?: SecretOnce;
+  /** 그 값을 복사했을 때 부른다. 「시키기」 층은 복사하지 않은 값을 두고 닫으려 하면 한 번 붙잡는다(#8126). */
+  onSecretCopied?: () => void;
 }
 
 /**

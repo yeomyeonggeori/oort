@@ -419,7 +419,7 @@ function CreateChannelPanel({
                       setDraft({ ...draft, kind: choice.id });
                       clearFailure();
                     }}
-                    className="mt-1 accent-ink focus-visible:focus-ring"
+                    className="ai-connect-radio focus-visible:focus-ring"
                   />
                   <span aria-hidden="true" className="mt-px shrink-0 text-ink-muted">
                     {choice.icon}

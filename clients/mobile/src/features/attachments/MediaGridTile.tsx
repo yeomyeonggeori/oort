@@ -4,6 +4,7 @@ import React, {memo, useCallback} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {AVATAR_INITIAL_MAX_SCALE, BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, VIDEO_ICON_SIZE, VIDEO_ICONS} from '../../design/icons';
+import {MODERATION_ICONS} from '../../design/icons/moderationIcons';
 import {useStyles} from '../../design/theme';
 import {
   ds2Radius,
@@ -189,6 +190,17 @@ export const MediaGridTile = memo(function MediaGridTileInner({
   );
 });
 
+/** 신고한 글의 사진 · 동영상 자리(ADR-0241 D5). 파일을 받지 않고, 이름도 보낸 사람도 없고, 눌리지 않는다. 펼치는 곳은 그 글이다. */
+export function HiddenMediaTile({size}: {size: number}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  return (
+    <View accessible accessibilityLabel={formatMessage('moderation.hidden.text')} style={[styles.tile, {width: size, height: size}]} testID="channel-media-hidden">
+      <Image source={MODERATION_ICONS.flagRow} style={styles.hiddenFlag} />
+    </View>
+  );
+}
+
 export function MediaSkeletonGrid({
   cellSize,
   rowCount,
@@ -269,6 +281,7 @@ const buildStyles = (color: Palette) =>
       fontWeight: '600',
       color: color.textMuted,
     },
+    hiddenFlag: {width: 20, height: 20, tintColor: color.textMuted},
     videoFallback: {
       alignItems: 'center',
       justifyContent: 'center',

@@ -3,6 +3,7 @@ import type { AgentRunProgress, Approval } from "@momo/core/lib/api";
 import { channelAsks, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import { useSession } from "@/app/session";
 import { usePendingApprovals } from "@/features/inbox/useInbox";
+import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { settledApprovalFor, useSettledApprovalsVersion } from "@/features/timeline/settledApprovals";
 import { useExpiryNow } from "@/features/timeline/useExpiryNow";
 import { runProgressSnapshot, subscribeRunProgress } from "./agentRunProgressStore";
@@ -24,14 +25,15 @@ function useAskSources() {
   useExpiryNow(nearest, true);
   const id = session.member?.id;
   const kind = session.member?.kind;
-  return { approvals, progress, version, nearest, id, kind };
+  const hiddenText = useHiddenText();
+  return { approvals, progress, version, nearest, id, kind, hiddenText };
 }
 
-type Sources = Pick<ReturnType<typeof useAskSources>, "approvals" | "progress" | "id" | "kind">;
+type Sources = Pick<ReturnType<typeof useAskSources>, "approvals" | "progress" | "id" | "kind" | "hiddenText">;
 
-function asksIn(channelId: string, { approvals, progress, id, kind }: Sources): ChannelAsk[] {
+function asksIn(channelId: string, { approvals, progress, id, kind, hiddenText }: Sources): ChannelAsk[] {
   if (id === undefined) return [];
-  return channelAsks({
+  const asks = channelAsks({
     channelId,
     approvals,
     runs: progress.get(channelId.toLowerCase()) ?? NO_RUNS,
@@ -40,27 +42,32 @@ function asksIn(channelId: string, { approvals, progress, id, kind }: Sources): 
     nowMs: Date.now(),
     settled,
   });
+  // 물음은 카드 글의 말이다. 그 글이 가린 글이면(ADR-0241 D5) 「가린 글」만 서고, 이 자리에서 정하지 않는다: 카드로 가서 펼친 다음에 정한다.
+  return asks.map((ask) => {
+    const question = hiddenText(ask.messageId, ask.question);
+    return question === ask.question ? ask : { ...ask, question, inline: false };
+  });
 }
 
 /** 이 대화에서 답을 기다리는 물음들, 오래된 순. */
 export function useChannelAsks(channelId: string): readonly ChannelAsk[] {
-  const { approvals, progress, version, nearest, id, kind } = useAskSources();
+  const { approvals, progress, version, nearest, id, kind, hiddenText } = useAskSources();
   return useMemo(
-    () => asksIn(channelId, { approvals, progress, id, kind }),
+    () => asksIn(channelId, { approvals, progress, id, kind, hiddenText }),
     // version · nearest: 결정한 승인과 지난 기한은 같은 원장에서도 답을 바꾼다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [channelId, approvals, progress, id, kind, version, nearest]
+    [channelId, approvals, progress, id, kind, hiddenText, version, nearest]
   );
 }
 
 /** 내가 답할 물음이 있는 대화들(소문자 id). */
 export function useAskingChannels(): ReadonlySet<string> {
-  const { approvals, progress, version, nearest, id, kind } = useAskSources();
+  const { approvals, progress, version, nearest, id, kind, hiddenText } = useAskSources();
   return useMemo(() => {
     const channels = new Set(approvals.map((a: Approval) => a.channelId.toLowerCase()));
     return new Set(
-      [...channels].filter((channelId) => asksIn(channelId, { approvals, progress, id, kind }).some((ask) => ask.mine))
+      [...channels].filter((channelId) => asksIn(channelId, { approvals, progress, id, kind, hiddenText }).some((ask) => ask.mine))
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [approvals, progress, id, kind, version, nearest]);
+  }, [approvals, progress, id, kind, hiddenText, version, nearest]);
 }

@@ -1,13 +1,13 @@
 // 새 세션이 어디서 시작하는가(#2775, ADR-0190 D3-c 증보 2026-10-01).
 //
-// 시작 위치는 최근 프로젝트 · 폴더 고르기 · 홈에서 시작을 제공하고 마지막에 쓴
-// 기본 폴더를 기본값으로 둔다(처음은 홈). worktree 격리는 선택 옵션이며
-// 홈에서 시작이고, 마지막에 쓴 곳이 기본이다(처음은 홈). worktree 격리는 선택이며
-// 기본은 끔이다.
+// 시작 위치는 최근 프로젝트 · 폴더 고르기 · 홈에서 시작이고, 마지막에 쓴 곳이
+// 기본이다(처음은 홈). 묻지 않고 여는 첫 셸도 거기서 시작한다(#8091). worktree 격리는
+// 선택이며 기본은 끔이다.
 //
 // 이 파일은 순수 규칙과 이 기기 저장(localStorage)만 맡는다. 폴더 검사·고르기·
 // worktree 생성은 셸이 한다(`desktopStart`). 경로는 셸이 돌려준 정규화된 것만 저장한다.
 
+import type { PlainMessageKey } from "@momo/core/i18n";
 import type { FolderFacts, FolderRepoState } from "@/lib/tauri";
 
 export type StartFolder = FolderFacts;
@@ -27,20 +27,9 @@ export const RECENT_MAX = 5;
 
 export const HOME_START_STATE: StartState = { choice: { kind: "home" }, recent: [] };
 
+/** 메뉴의 글은 사전에 있다(`desktop.terminal.start*`). 남은 둘은 「작업」의 격자와 터미널 화면 안에 적는 말이다. */
 export const START_COPY = {
-  heading: "시작 위치",
-  home: "홈에서 시작",
-  homeMeta: "기본",
-  recent: "최근 프로젝트",
-  pick: "폴더 고르기…",
-  worktree: "새 worktree에서 격리",
-  worktreeOff: "git 저장소를 고르면 켤 수 있어요",
-  worktreeNoCommit: "아직 커밋이 없어서 쓸 수 없어요",
-  worktreeHome: "홈에서는 쓸 수 없어요",
-  worktreeHint: "원래 폴더는 그대로 두고, 새 브랜치로 따로 작업해요",
   cloud: "다른 기기·클라우드는 연결되면 나타나요",
-  checking: "폴더를 확인하고 있어요",
-  folderGone: "고른 폴더를 찾을 수 없어서 홈에서 시작해요.",
   makingWorktree: "worktree를 만들고 있어요",
 } as const;
 
@@ -113,12 +102,7 @@ export function cwdOf(choice: StartChoice): string | null {
   return choice.kind === "folder" ? choice.folder.path : null;
 }
 
-/** 메뉴 줄에 쓰는 이름. */
-export function choiceLabel(choice: StartChoice): string {
-  return choice.kind === "folder" ? choice.folder.name : START_COPY.home;
-}
-
-/** 메뉴의 부가 줄: 폴더의 부모 이름(같은 이름의 프로젝트를 가른다). */
+/** 메뉴의 덧글: 폴더의 부모 이름(같은 이름의 프로젝트를 가른다). */
 export function parentName(path: string): string {
   const parts = path.split("/").filter((p) => p !== "");
   return parts.length >= 2 ? (parts[parts.length - 2] ?? "") : "";
@@ -127,15 +111,15 @@ export function parentName(path: string): string {
 /** worktree 격리를 켤 수 있는가, 못 켠다면 왜. */
 export function worktreeAvailability(
   choice: StartChoice
-): { enabled: true } | { enabled: false; reason: string } {
-  if (choice.kind === "home") return { enabled: false, reason: START_COPY.worktreeHome };
+): { enabled: true } | { enabled: false; reason: PlainMessageKey } {
+  if (choice.kind === "home") return { enabled: false, reason: "desktop.terminal.startWorktreeHome" };
   switch (choice.folder.repo) {
     case "ready":
       return { enabled: true };
     case "empty":
-      return { enabled: false, reason: START_COPY.worktreeNoCommit };
+      return { enabled: false, reason: "desktop.terminal.startWorktreeEmpty" };
     default:
-      return { enabled: false, reason: START_COPY.worktreeOff };
+      return { enabled: false, reason: "desktop.terminal.startWorktreeOff" };
   }
 }
 

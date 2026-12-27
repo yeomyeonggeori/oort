@@ -550,7 +550,7 @@ export const THREAD_COMPOSER_PLACEHOLDER_KEY = "chat.thread.placeholder" satisfi
 // 두 어법은 두 자리이고, 자리가 둘이면 어법도 둘인 것이 일관성이다. 반대로 새
 // 툴팁을 지을 때는 셋과 같은 `<동작> (<키>)` 로 짓고, 새 힌트 줄은 위 넷으로 짓는다.
 //
-// 아래 두 줄이 값을 들고 `composerCopy.test.ts` 가 위 넷 중 문장에 해당하는
+// 아래 줄이 값을 들고 `composerCopy.test.ts` 가 위 넷 중 문장에 해당하는
 // 것(이음쇠·문법·대시 없음)을 **전수로** 잰다. 재지 않는 규약은 규약이 아니다.
 // 툴팁 어법은 여기서 값을 들지 않는다 — 그 문장들은 컨트롤의 이름이라 컨트롤
 // 옆에 살고, 이 파일이 그것까지 들면 버튼의 이름이 컴포저 카피 파일로 이사한다.
@@ -560,13 +560,7 @@ export const THREAD_COMPOSER_PLACEHOLDER_KEY = "chat.thread.placeholder" satisfi
 export const HINT_SEPARATOR = " · ";
 
 /**
- * 컴포저의 키 배치 설명. **처음 한 번만 선다** — 소비하는 클라가 「배웠다」의
- * 정의를 갖는다(웹 `features/chat/sendHint.ts`: ↵ 로 한 번 보낸 순간).
- */
-export const COMPOSER_KEYS_HINT_KEY = "chat.hint.composerKeys" satisfies PlainMessageKey;
-
-/**
- * 보낸 메시지를 고치는 입력창의 키 배치 설명.
+ * 보낸 메시지를 고치는 입력창의 키 배치 설명. 새 글을 쓰는 입력창에는 이 줄이 없다(owner 2026-12-26).
  *
  * 세 조각인 것은 이 상자에만 Esc 가 있어서다: 컴포저의 Esc 는 멘션 목록과 인용을
  * 닫는 키라(`composerKeys.ts`) 「취소」가 아니고, 여기서는 편집 자체를 버린다.

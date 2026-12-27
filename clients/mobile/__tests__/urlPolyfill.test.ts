@@ -117,12 +117,14 @@ describe('oort://join deep links, under the installed global URL', () => {
     );
   });
 
-  it('unwraps a whole link passed as ?join=', () => {
+  // ADR-0243 D1: an http(s) address IS on its server, so a `server` inside the
+  // wrapped link is not read.
+  it('takes only the code out of a whole link passed as ?join=', () => {
     expect(
       parseJoinFromPageUrl(
         'https://momo.example.com/?join=oort%3A%2F%2Fjoin%3Fserver%3Dhttps%253A%252F%252Fapi.example.com%26code%3Dabc',
       ),
-    ).toEqual({serverUrl: 'https://api.example.com', inviteCode: 'abc'});
+    ).toEqual({serverUrl: '', inviteCode: 'abc'});
   });
 
   it('strips only the invite parameters', () => {

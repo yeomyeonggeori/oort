@@ -122,7 +122,11 @@ export const PUSH_ENVELOPE_SCHEMA = 'momo.push.notification.v2';
  *
  *  Ten since ADR-0109 D6 (#7494): `badge_sync` is a badge-only APNs push (alert type,
  *  no text: `apns-push-type: alert`, `{"aps":{"badge":N}}`) sent when
- *  another device reads messages so the iOS home-screen icon badge stays in sync. */
+ *  another device reads messages so the iOS home-screen icon badge stays in sync.
+ *
+ *  Eleven since ADR-0241 D7 (#8175): `moderation_report` tells the people who may see a
+ *  report that one is waiting, category `momo.system`. The envelope names no report and no
+ *  conversation (nil-UUID sentinels); a tap opens the reports desk in the inbox. */
 export const PUSH_REASONS = [
   'dm',
   'mention',
@@ -134,6 +138,7 @@ export const PUSH_REASONS = [
   'test_notification',
   'huddle_start',
   'badge_sync',
+  'moderation_report',
 ] as const;
 
 export type PushReason = (typeof PUSH_REASONS)[number];

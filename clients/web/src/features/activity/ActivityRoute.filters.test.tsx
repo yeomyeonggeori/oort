@@ -200,7 +200,7 @@ describe("활동 필터 칩 (#3337)", () => {
     const host = await mount();
     await pick(host, "done");
     expect(host.querySelector('[data-testid="activity-empty"]')?.textContent).toContain(
-      "끝난 작업이 아직 없어요."
+      "끝난 작업이 아직 없어요"
     );
   });
 });

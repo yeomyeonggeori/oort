@@ -77,7 +77,7 @@ export const HOSTED_LIVENESS_NOTE =
 export const HOSTED_CREATED_LABEL = "연결 만든 때";
 export const HOSTED_UPDATED_LABEL = "마지막 상태 변화";
 
-export const HOSTED_LIST_EMPTY_HEADLINE = "아직 외부 연결이 없어요.";
+export const HOSTED_LIST_EMPTY_HEADLINE = "아직 외부 연결이 없어요";
 export const HOSTED_LIST_EMPTY_DETAIL =
   "다른 곳의 에이전트를 연결하는 것은 데스크탑에서 시작해요.";
 

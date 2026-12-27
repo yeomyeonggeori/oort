@@ -6,8 +6,16 @@
   "memory.topics.failed": "No se pudieron cargar los temas.",
   "memory.topics.heading": "Temas por canal",
   "memory.topics.itemCount": "{count, plural, one {Al menos # recuerdo confirmado} other {Al menos # recuerdos confirmados}}",
-  "memory.topics.noSummaryHeadline": "No se crean temas hasta configurar una IA de resumen.",
+  "memory.topics.noSummaryHeadline": "No se crean temas hasta configurar una IA de resumen",
   "memory.topics.offHeadline": "La memoria del equipo está desactivada.",
   "memory.topics.pausedHeadline": "La memoria del equipo está en pausa.",
-  "memory.byChannel.moreAria": "Más memoria de {name}"
+  "memory.byChannel.moreAria": "Más memoria de {name}",
+  "memory.phonePause.detailOff": "Mientras está activado, no se guardan memorias nuevas ni se usan en las respuestas de los agentes. Las que ya existen se conservan.",
+  "memory.phonePause.detailOn": "Está en pausa. Desactívalo para volver a resumir y usarlas en las respuestas.",
+  "memory.phonePause.workspaceOff": "La memoria está desactivada en la configuración del equipo.",
+  "memory.phonePause.loadFailed": "No se pudo cargar la configuración de memoria.",
+  "memory.phonePause.saveFailed": "No se pudo cambiar. Revisa tu conexión y vuelve a tocar.",
+  "memory.phonePause.admin": "Memoria del equipo y los canales",
+  "memory.phonePause.adminDetail": "El interruptor del equipo y las exclusiones por canal se cambian en la app de escritorio.",
+  "memory.phonePause.checking": "Comprobando la configuración de memoria."
 }

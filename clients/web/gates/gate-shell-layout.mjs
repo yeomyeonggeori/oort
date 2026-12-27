@@ -404,7 +404,7 @@ async function installMocks(context) {
   await context.route("**/v1/**", (route) =>
     json(route, {
       channels: [], members: [], read_states: [], messages: [],
-      invites: [], approvals: [], runs: [],
+      invites: [], approvals: [], runs: [], reports: [],
     })
   );
   await context.route("**/v1/auth/login", (route) => json(route, SESSION));

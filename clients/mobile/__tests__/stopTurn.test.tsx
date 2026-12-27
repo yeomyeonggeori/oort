@@ -41,7 +41,7 @@ import {dropSocketPastDisplayGrace} from './fixtures/displayGrace';
 // ## 타이밍
 //
 // 프레임은 구독이 붙은 tick에 오지 않고(`deliver`가 실제로 기다린다), 취소 응답도
-// 테스트가 여는 deferred로 붙잡아 「중단 중」을 실제로 관찰한다 (#839, 낱말은 #1511).
+// 테스트가 여는 deferred로 붙잡아 「멈추는 중」을 실제로 관찰한다 (#839).
 //
 // 시계도 테스트가 쥔다. 확정 버튼은 뜬 직후 `CONFIRM_GUARD_MS` 동안 탭을 받지
 // 않는데(더블탭이 확인 단계를 건너뛰는 구멍), 실제 시계로는 "빠른 두 번째 탭"과
@@ -292,7 +292,7 @@ describe('중단은 두 번의 탭이고, 첫 번째는 아무것도 보내지 �
       expect(screen.getByTestId(`turn-stop-${KIM_AGENT}-confirm`)).toBeTruthy(),
     );
     expect(screen.getByTestId(`turn-stop-${KIM_AGENT}-confirm`)).toHaveTextContent(
-      new RegExp(CANCEL_CONFIRM_SENTENCE.replace(/[.]/g, '\\.')),
+      new RegExp(CANCEL_CONFIRM_SENTENCE.replace(/[.?]/g, '\\$&')),
     );
     // 호출 여부가 아니라 **와이어**를 센다. 취소 함수를 mock했다면 이 단정은
     // 아무것도 지키지 못한다.
@@ -349,10 +349,10 @@ describe('세 가지 답', () => {
     await waitFor(() => expect(screen.getByTestId(COMMIT)).toBeTruthy());
     pressAfterGuard(COMMIT);
 
-    // 답을 붙잡아 둔 동안 「중단 중」이 실제로 화면에 있다. 이미 resolve된
+    // 답을 붙잡아 둔 동안 「멈추는 중」이 실제로 화면에 있다. 이미 resolve된
     // 목에 대고 단정하면 아무것도 증명하지 못한다 (#839).
     await waitFor(() =>
-      expect(screen.getByTestId(COMMIT)).toHaveTextContent(/중단 중/),
+      expect(screen.getByTestId(COMMIT)).toHaveTextContent(/멈추는 중/),
     );
     expect(log.cancelCalls()).toHaveLength(1);
 
@@ -367,7 +367,7 @@ describe('세 가지 답', () => {
     const receipt = screen.getByTestId('turn-stop-outcome-cancelled');
     // 이름을 부른다 (2R M2). 이 문장은 여러 에이전트의 줄 아래 서므로, 이름이
     // 없으면 바로 위 줄에 대한 말로 읽힌다 — 아직 일하는 쪽이 멈췄다고.
-    expect(receipt).toHaveTextContent(/김인턴의 실행을 중단했어요/);
+    expect(receipt).toHaveTextContent(/김인턴의 실행을 멈췄어요/);
     expect(receipt).toHaveTextContent(/작업 세션 2개는 계속 돌아요/);
   });
 
@@ -413,7 +413,7 @@ describe('세 가지 답', () => {
       expect(screen.getByTestId('turn-stop-outcome-error')).toBeTruthy(),
     );
     const banner = screen.getByTestId('turn-stop-outcome-error');
-    expect(banner).toHaveTextContent(/중단하지 못했어요/);
+    expect(banner).toHaveTextContent(/멈추지 못했어요/);
     // 아무것도 나가지 않았으므로 반쯤 일어난 일도 없다. 그 사실을 말하는 것이
     // 사람이 "그래도 멈췄겠지"라고 넘겨짚는 것을 막는다.
     expect(banner).toHaveTextContent(/실행은 그대로예요/);
@@ -462,7 +462,7 @@ describe('한 줄이 여러 실행을 접고 있을 때 (2R M3)', () => {
 describe('확정 패널이 들어앉을 자리 (2R H1)', () => {
   it('시트의 중단 자리는 한 줄 `nowrap` 행이 아니다 — 확정 패널이 0폭으로 눌리지 않고 두 단추가 모두 선다', async () => {
     // 픽셀은 Jest에서 잴 수 없다. 잴 수 있는 것은 **구조**이고, 그것이 실제 결정이다: 확정 패널은 `flexBasis: '100%'`로 한 줄
-    // 전체를 요구하는데 RN의 행은 기본이 `nowrap`이라, 부모가 가로 한 줄이면 문장이 0폭으로 눌리고 「중단 확정」이 화면 밖으로
+    // 전체를 요구하는데 RN의 행은 기본이 `nowrap`이라, 부모가 가로 한 줄이면 문장이 0폭으로 눌리고 「그만하기」가 화면 밖으로
     // 밀린다. 레일 시트의 중단 자리는 세로 상자(기본 `column`)이거나 감싸는 행이어야 한다.
     installFetch();
     await openTurn();
@@ -493,7 +493,7 @@ describe('확정 패널이 들어앉을 자리 (2R H1)', () => {
     await waitFor(() =>
       expect(screen.getByTestId('composer-working-outcome-error')).toBeTruthy(),
     );
-    expect(screen.getByTestId('composer-working-outcome-error')).toHaveTextContent(/중단하지 못했어요/);
+    expect(screen.getByTestId('composer-working-outcome-error')).toHaveTextContent(/멈추지 못했어요/);
   });
 });
 
@@ -525,7 +525,7 @@ describe('중단을 권하지 않는 자리', () => {
     await dropSocketPastDisplayGrace(() => client().__emit('disconnected', {}));
 
     // 마지막으로 확인된 상태를 보고 있는 것이고, 그 실행은 이미 끝났을 수 있다.
-    // 끊긴 화면에서 「중단」을 권하는 것은 무엇을 멈추는지 모르는 채 누르게 하는 것.
+    // 끊긴 화면에서 「그만하기」를 권하는 것은 무엇을 멈추는지 모르는 채 누르게 하는 것.
     await waitFor(() => expect(screen.queryByTestId(ARM)).toBeNull());
     expect(screen.getByTestId('composer-working-stale')).toBeTruthy();
   });

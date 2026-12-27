@@ -23,6 +23,7 @@
 // switch is `false`, which is exactly what "no stored row" means on the server.
 // =============================================================================
 
+import type { PlainMessageKey } from "../../i18n/keys";
 import { bool, num, record } from "../../lib/wire";
 import { settingsRequest } from "./api";
 
@@ -186,10 +187,8 @@ export function patchPushKinds(
   }).then(pushKindsFromWire);
 }
 
-export const PUSH_WORK_COMPLETE_LABEL = "작업 끝남";
-
-export const PUSH_WORK_COMPLETE_DESCRIPTION =
-  "내가 시작한 작업이 1분 넘게 돌다가 끝나면 알려요. 그 작업을 보고 있을 때는 오지 않아요.";
+export const PUSH_WORK_COMPLETE_LABEL_KEY = "settings.notifRules.workComplete" satisfies PlainMessageKey;
+export const PUSH_WORK_COMPLETE_DETAIL_KEY = "settings.notifRules.workCompleteDetail" satisfies PlainMessageKey;
 
 // ---- 낱말 (#2848) -------------------------------------------------------------
 //

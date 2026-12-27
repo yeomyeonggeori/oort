@@ -379,7 +379,7 @@ export function moveStarredChannel(
  *
  * 동사구인 것은 형제들 때문이다 (design-review #1933 N-1): 같은 메뉴에 「이름
  * 바꾸기」·「섹션 삭제」가 서고, 이 레포의 메뉴 항목은 대체로 동사구다(섹션으로
- * 이동 · 별표 붙이기 · 읽음 처리하기). 방향만 적으면 그 둘과 어긋난 꼴이 된다.
+ * 이동 · 별표 붙이기 · 알림 끄기). 방향만 적으면 그 둘과 어긋난 꼴이 된다.
  */
 export const SECTION_MOVE_UP_KEY = "sidebar.section.moveUp" satisfies PlainMessageKey;
 export const SECTION_MOVE_DOWN_KEY = "sidebar.section.moveDown" satisfies PlainMessageKey;

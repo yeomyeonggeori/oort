@@ -175,15 +175,10 @@ describe('the JS push contract matches the Swift the extension runs', () => {
     const relay = read('server-rust/bins/momo-push-relay/src/dispatch.rs');
     const sender = read('server-rust/crates/momo-push/src/dispatch.rs');
     // The server and the relay know these before the phone does (ADR-0162 증보 18 IV7: the phone's
-    // list is AO-5's; ADR-0241 D7: `moderation_report` comes with the phone's reports desk); an app
-    // that meets one shows the relay's fixed sentence. Same exception, same
+    // list is AO-5's); an app that meets one shows the relay's fixed sentence. Same exception, same
     // name, as `momo-push::vocabulary_parity` — and it ends the same way: once the phone lists one,
     // this goes red until the name is taken out.
-    const PHONE_LEARNS_LATER = [
-      'agent_invite_entered',
-      'agent_invite_reused',
-      'moderation_report',
-    ];
+    const PHONE_LEARNS_LATER = ['agent_invite_entered', 'agent_invite_reused'];
     expect(PUSH_REASONS.filter(reason => PHONE_LEARNS_LATER.includes(reason))).toEqual([]);
     const wanted = [...PUSH_REASONS, ...PHONE_LEARNS_LATER].sort();
 

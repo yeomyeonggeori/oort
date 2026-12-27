@@ -33,7 +33,7 @@
   "memoryGrants.place.outsideServer": "oort 伺服器外",
   "memoryGrants.place.sameServer": "同一伺服器",
   "memoryGrants.place.sharedRunner": "共用伺服器",
-  "memoryGrants.screen.empty": "目前沒有可管理的代理。",
+  "memoryGrants.screen.empty": "目前沒有可管理的代理",
   "memoryGrants.screen.emptyDetail": "工作區新增代理後，即可在此為其允許團隊記憶。",
   "memoryGrants.screen.lead": "選擇可讀取團隊記憶的代理。初始皆為關閉狀態。",
   "memoryGrants.screen.loadError": "無法載入權限清單。",

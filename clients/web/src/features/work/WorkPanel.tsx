@@ -1167,7 +1167,7 @@ export function WorkPanel({
             hostsQuery.data?.length === 0 &&
             visible.length === 0 && (
               <EmptyInvite
-                headline="등록된 작업 호스트가 없어요."
+                headline="등록된 작업 호스트가 없어요"
                 detail="코드 실행 호스트를 연결하면 내 활성 세션을 이어서 볼 수 있어요."
                 testId="work-panel-hosts-empty"
               />
@@ -1181,10 +1181,10 @@ export function WorkPanel({
               <EmptyInvite
                 headline={
                   scope === "mine"
-                    ? "현재 이어갈 내 세션이 없어요."
+                    ? "현재 이어갈 내 세션이 없어요"
                     : scope === "all"
-                    ? "이 워크스페이스에는 아직 작업 세션이 없어요."
-                    : "이 채널에는 아직 작업 세션이 없어요."
+                    ? "이 워크스페이스에는 아직 작업 세션이 없어요"
+                    : "이 채널에는 아직 작업 세션이 없어요"
                 }
                 detail={
                   scope === "mine"

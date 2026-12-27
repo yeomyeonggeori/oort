@@ -965,6 +965,7 @@ describe('측정 하네스의 대화 꼬리 높이와 사진 측정 준비물 (#
       'editLive.tsx',
       'jumpLatest.tsx',
       'jumpSeek.tsx',
+      'olderHold.tsx',
       'shareAttachment.tsx',
       'steady.tsx',
       'surfaces.tsx',

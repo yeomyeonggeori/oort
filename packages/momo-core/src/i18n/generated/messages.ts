@@ -29,6 +29,7 @@ import { argumentSpecs as memoryArgumentSpecs, messageKeys as memoryMessageKeys,
 import { argumentSpecs as memoryGrantsArgumentSpecs, messageKeys as memoryGrantsMessageKeys, type MessageArgs as MemoryGrantsMessageArgs } from "./messages/memoryGrants";
 import { argumentSpecs as memoryGrantsAdminArgumentSpecs, messageKeys as memoryGrantsAdminMessageKeys, type MessageArgs as MemoryGrantsAdminMessageArgs } from "./messages/memoryGrantsAdmin";
 import { argumentSpecs as mobileArgumentSpecs, messageKeys as mobileMessageKeys, type MessageArgs as MobileMessageArgs } from "./messages/mobile";
+import { argumentSpecs as moderationArgumentSpecs, messageKeys as moderationMessageKeys, type MessageArgs as ModerationMessageArgs } from "./messages/moderation";
 import { argumentSpecs as myToolsArgumentSpecs, messageKeys as myToolsMessageKeys, type MessageArgs as MyToolsMessageArgs } from "./messages/myTools";
 import { argumentSpecs as notificationsArgumentSpecs, messageKeys as notificationsMessageKeys, type MessageArgs as NotificationsMessageArgs } from "./messages/notifications";
 import { argumentSpecs as onboardingArgumentSpecs, messageKeys as onboardingMessageKeys, type MessageArgs as OnboardingMessageArgs } from "./messages/onboarding";
@@ -47,6 +48,7 @@ import { argumentSpecs as settingsArgumentSpecs, messageKeys as settingsMessageK
 import { argumentSpecs as sidebarArgumentSpecs, messageKeys as sidebarMessageKeys, type MessageArgs as SidebarMessageArgs } from "./messages/sidebar";
 import { argumentSpecs as teamAiArgumentSpecs, messageKeys as teamAiMessageKeys, type MessageArgs as TeamAiMessageArgs } from "./messages/teamAi";
 import { argumentSpecs as timelineArgumentSpecs, messageKeys as timelineMessageKeys, type MessageArgs as TimelineMessageArgs } from "./messages/timeline";
+import { argumentSpecs as workArgumentSpecs, messageKeys as workMessageKeys, type MessageArgs as WorkMessageArgs } from "./messages/work";
 import { argumentSpecs as workItemsArgumentSpecs, messageKeys as workItemsMessageKeys, type MessageArgs as WorkItemsMessageArgs } from "./messages/workItems";
 import { argumentSpecs as workspaceArgumentSpecs, messageKeys as workspaceMessageKeys, type MessageArgs as WorkspaceMessageArgs } from "./messages/workspace";
 
@@ -81,6 +83,7 @@ export interface MessageArgs
     MemoryGrantsMessageArgs,
     MemoryGrantsAdminMessageArgs,
     MobileMessageArgs,
+    ModerationMessageArgs,
     MyToolsMessageArgs,
     NotificationsMessageArgs,
     OnboardingMessageArgs,
@@ -99,6 +102,7 @@ export interface MessageArgs
     SidebarMessageArgs,
     TeamAiMessageArgs,
     TimelineMessageArgs,
+    WorkMessageArgs,
     WorkItemsMessageArgs,
     WorkspaceMessageArgs
 {}
@@ -136,6 +140,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...memoryGrantsMessageKeys,
   ...memoryGrantsAdminMessageKeys,
   ...mobileMessageKeys,
+  ...moderationMessageKeys,
   ...myToolsMessageKeys,
   ...notificationsMessageKeys,
   ...onboardingMessageKeys,
@@ -154,6 +159,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...sidebarMessageKeys,
   ...teamAiMessageKeys,
   ...timelineMessageKeys,
+  ...workMessageKeys,
   ...workItemsMessageKeys,
   ...workspaceMessageKeys,
 ];
@@ -189,6 +195,7 @@ export const argumentSpecs = {
   ...memoryGrantsArgumentSpecs,
   ...memoryGrantsAdminArgumentSpecs,
   ...mobileArgumentSpecs,
+  ...moderationArgumentSpecs,
   ...myToolsArgumentSpecs,
   ...notificationsArgumentSpecs,
   ...onboardingArgumentSpecs,
@@ -207,6 +214,7 @@ export const argumentSpecs = {
   ...sidebarArgumentSpecs,
   ...teamAiArgumentSpecs,
   ...timelineArgumentSpecs,
+  ...workArgumentSpecs,
   ...workItemsArgumentSpecs,
   ...workspaceArgumentSpecs,
 } as const;

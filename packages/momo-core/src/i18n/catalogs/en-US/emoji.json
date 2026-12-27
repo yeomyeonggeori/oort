@@ -9,7 +9,7 @@
   "emoji.picker.searchPlaceholder": "Search by name or :code:",
   "emoji.picker.skinToneLabel": "Skin tone",
   "emoji.picker.teamTab": "Our team",
-  "emoji.picker.teamEmpty": "Your team doesn't have any emoji yet.",
+  "emoji.picker.teamEmpty": "Your team doesn't have any emoji yet",
   "emoji.picker.chooseDefault": "Choose a standard emoji",
   "emoji.picker.loadFailed": "Couldn't load the emoji list.",
   "emoji.picker.loading": "Loading emoji…",

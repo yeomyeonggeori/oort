@@ -6,6 +6,7 @@ import {
   type AgentToolCountKey,
   type SharedWorkSession,
 } from "../../lib/api";
+import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
 import { elapsedSpan } from "../agents/runPhase";
 import { SESSION_STATUS_LABEL } from "./sessionList";
@@ -37,11 +38,15 @@ import {
 
 export type WorkFilter = "mine" | "team";
 
+/** 보기 전환의 낱말. 단추라서 먼저 사전으로 옮겼다(#8126 28번). */
+export const WORK_JOBS_FILTER_KEYS = {
+  mine: "work.jobs.mine",
+  team: "work.jobs.team",
+  group: "work.jobs.scope",
+} as const satisfies Record<WorkFilter | "group", PlainMessageKey>;
+
 export const WORK_JOBS_COPY = {
   title: "작업",
-  filterMine: "내 작업",
-  filterTeam: "팀 전체",
-  filterGroup: "누구의 작업",
   /** 「지금 진행 3」. 숫자는 지금 보이는 줄에서만 센다(숨은 줄 수를 말하지 않는다, ADR-0194 D5). */
   inProgress: "지금 진행",
   /**
@@ -139,8 +144,15 @@ export interface WorkJobRow {
   durationText: string | null;
   pr: { number: string; repo: string; href: string } | null;
   reported: AgentReportedResult | null;
+  /** 에이전트가 대화에 남긴 답의 글 id. 끝난 run에서만 본다(도는 중의 글은 아직 답이 아니다). 없거나 옛 서버면 null. */
+  answerMessageId: string | null;
   channel: string;
   channelId: string;
+}
+
+/** 결과 칸이 「답했다」고 말하는 낱말의 사전 키. 1:1에는 채널이 없다. */
+export function workJobAnsweredKey(row: WorkJobRow): PlainMessageKey {
+  return row.item.homeChannel.name === null ? "activity.workJobs.answeredInDm" : "activity.workJobs.answeredInChannel";
 }
 
 /** 구간 밖 승인 대기 run의 칩 낱말 「승인 대기」(ADR-0202 D1의 말)의 사전 키(#5640 수리 3회차). */
@@ -195,6 +207,7 @@ export function workJobRow(
     durationText: durationTextOf(duration, item.startedAtMs, nowMs),
     pr: prFacts(item.prUrl),
     reported: item.agentReported ?? null,
+    answerMessageId: finished ? (item.resultMessageId ?? null) : null,
     channel: channelLabel(item),
     channelId: item.homeChannel.id,
   };
@@ -262,13 +275,13 @@ export function rowNeedsMe(row: WorkJobRow, facts: NeedsMeRowFacts): boolean {
 
 /**
  * 결과 칸이 말하는 것의 종류(#5640 수리 1회차, owner 2026-11-11). 칸 머리의 꼬리표가 이 종류를 말한다: 승인 요청 · 권한 요청 ·
- * 에이전트 보고, 그리고 꼬리표 없는 PR 번호·「결과 없음」.
+ * 에이전트 보고, 그리고 꼬리표 없는 PR 번호·「채널에 답했어요」(#8126)·「결과 없음」.
  */
-export type WorkJobResultKind = "approval" | "permission" | "reported" | "pr" | "none";
+export type WorkJobResultKind = "approval" | "permission" | "reported" | "pr" | "answered" | "none";
 
 /**
  * 결과 칸의 종류 — 한 판정. 「응답 필요」에 선 줄은 그 구간에 올린 사실이 곧 종류다(내 맥 세션 → 권한 요청, 내가 맡긴 run → 승인 요청,
- * `rowNeedsMe`). 그 밖의 줄은 서버 phase가 승인 대기인 run이면 승인 요청(결정은 내 몫이 아니다), 아니면 에이전트 보고 → PR → 없음이다.
+ * `rowNeedsMe`). 그 밖의 줄은 서버 phase가 승인 대기인 run이면 승인 요청(결정은 내 몫이 아니다), 아니면 에이전트 보고 → PR → 대화에 남긴 답 → 없음이다.
  * 끝난 줄은 승인을 묻지 않는다(끝난 run의 요청은 이미 닫혔다).
  */
 export function workJobResultKind(row: WorkJobRow, needsMe: boolean): WorkJobResultKind {
@@ -276,15 +289,15 @@ export function workJobResultKind(row: WorkJobRow, needsMe: boolean): WorkJobRes
   if (!row.finished && row.awaitingApproval) return "approval";
   if (reportedSummary(row.reported) !== null) return "reported";
   if (row.pr !== null) return "pr";
-  return "none";
+  return row.answerMessageId !== null ? "answered" : "none";
 }
 
 /**
- * 결과 칸 아래층(줄 단추 밖의 컨트롤 — 승인·거부·열기·카드 링크, 「열어서 답하기」, PR 링크)이 서는가. 서는 것이 없으면 그 층 자체가 없어
+ * 결과 칸 아래층(줄 단추 밖의 컨트롤 — 승인·거부·열기·카드 링크, 「열어서 답하기」, PR 링크, 「답 보기」)이 서는가. 서는 것이 없으면 그 층 자체가 없어
  * 줄 높이가 늘지 않는다. 「열어서 답하기」는 허락을 보낼 수 있는 데스크탑 앱에서만 선다(브라우저는 안내 한 줄뿐이다).
  */
 export function workJobResultHasControls(row: WorkJobRow, kind: WorkJobResultKind, desktop: boolean): boolean {
-  if (row.pr !== null || kind === "approval") return true;
+  if (row.pr !== null || kind === "approval" || kind === "answered") return true;
   return kind === "permission" && desktop;
 }
 

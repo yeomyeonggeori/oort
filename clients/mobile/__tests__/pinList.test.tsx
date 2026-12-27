@@ -13,6 +13,7 @@ import {Image, StyleSheet} from 'react-native';
 
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
 import {APP_NOTE_MARK} from '../src/features/conversation/appVoice';
+import {HEADER_PARTS} from '../src/design/headerParts';
 import {CONV_ICONS} from '../src/design/icons';
 import {TOUCH_TARGET} from '../src/design/tokens';
 
@@ -216,7 +217,7 @@ describe('빈 목록도 말을 한다', () => {
     renderPanel(emptyPins());
     expect(screen.queryAllByTestId('pin-list-item')).toHaveLength(0);
     expect(screen.getByTestId('pin-list-empty')).toBeTruthy();
-    expect(screen.getByText('고정한 메시지가 없어요.')).toBeTruthy();
+    expect(screen.getByText('고정한 메시지가 없어요')).toBeTruthy();
     expect(screen.getByText(/메시지 메뉴에서 고정하면/)).toBeTruthy();
     expect(screen.queryByText(/길게 눌러/)).toBeNull();
     // 같은 사실을 두 번 말하지 않는다 (실측으로 잡은 결함).
@@ -263,6 +264,8 @@ describe('빈 목록도 말을 한다', () => {
     const glyphs = within(screen.getByTestId('header-back')).UNSAFE_queryAllByType(Image);
     expect(glyphs.map(g => g.props.source)).toEqual([CONV_ICONS.left]);
     expect(screen.queryByText('‹')).toBeNull();
+    // 대화에서 열리므로 뒤로 원이 대화 머리와 같은 크기다(#8126).
+    expect(StyleSheet.flatten(screen.getByTestId('header-back').props.style)).toMatchObject({width: HEADER_PARTS.circle, height: HEADER_PARTS.circle});
   });
 
   /** 덮는 표면은 자기가 무엇을 닫는지 말한다 (`PageHeader` 의 `back.label`). */

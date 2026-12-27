@@ -33,7 +33,7 @@
   "memoryGrants.place.outsideServer": "Outside the oort server",
   "memoryGrants.place.sameServer": "Same server",
   "memoryGrants.place.sharedRunner": "Shared server",
-  "memoryGrants.screen.empty": "There are no agents to manage yet.",
+  "memoryGrants.screen.empty": "There are no agents to manage yet",
   "memoryGrants.screen.emptyDetail": "Once this workspace has agents, you can allow team memory for them here.",
   "memoryGrants.screen.lead": "Choose which agents can read team memory. All start with access off.",
   "memoryGrants.screen.loadError": "Couldn’t load the access list.",

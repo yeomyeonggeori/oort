@@ -31,7 +31,7 @@ export function agentLivenessQueryKey(workspaceId: string, agentId: string) {
  * 여럿(`useAgentLivenessLookup`)이 **같은 쿼리**를 나눠 쓰게 한 곳에 둔다 — 키가 같아야 한쪽이 읽은 답을
  * 다른 쪽이 다시 묻지 않고 쓴다.
  */
-function agentLivenessQuery(workspaceId: string, agentId: string) {
+export function agentLivenessQuery(workspaceId: string, agentId: string) {
   return {
     queryKey: agentLivenessQueryKey(workspaceId, agentId),
     queryFn: async (): Promise<AgentLiveness | null> => {

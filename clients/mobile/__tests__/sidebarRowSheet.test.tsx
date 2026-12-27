@@ -400,10 +400,17 @@ describe('길게 누르기가 시트를 연다', () => {
     expect(screen.getByLabelText('박서연 다이렉트 메시지 메뉴')).toBeTruthy();
   });
 
-  it('다 읽은 채널: 「읽지 않음으로 표시하기」, 켜진 뮤트: 「알림 켜기」', async () => {
+  it('읽음과 안 읽음은 새 홈의 메뉴와 같은 말이다 (#8126 3번)', async () => {
+    await mount();
+    longPress('sidebar-row-channel:ch-general');
+    expect(screen.getByTestId('channel-sheet-mark-read')).toHaveTextContent(/^읽음$/);
+  });
+
+  it('다 읽은 채널: 「안 읽음으로」, 켜진 뮤트: 「알림 켜기」', async () => {
     await mount();
     longPress('sidebar-row-channel:ch-quiet');
     expect(sheetKeys()).toContain('mark-unread');
+    expect(screen.getByTestId('channel-sheet-mark-unread')).toHaveTextContent(/^안 읽음으로$/);
     expect(sheetKeys()).not.toContain('mark-read');
     expect(screen.getByTestId('channel-sheet-mute-toggle')).toHaveTextContent('알림 켜기');
   });

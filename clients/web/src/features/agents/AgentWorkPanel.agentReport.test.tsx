@@ -275,12 +275,12 @@ describe("작업 패널의 「에이전트 보고」 칸", () => {
     act(() => root?.unmount());
     host?.remove();
     hoisted.ledger = view({ events: EVENTS.slice(0, 3), activityTally: [] });
-    expect(text(q(mount(), "agent-work-panel-agent-empty"))).toBe("아직 에이전트가 알린 활동이 없어요.");
+    expect(text(q(mount(), "agent-work-panel-agent-empty"))).toBe("아직 에이전트가 알린 활동이 없어요");
     act(() => root?.unmount());
     host?.remove();
     hoisted.facts = facts({ phase: "succeeded", finishedAtMs: T + MIN });
     hoisted.ledger = view({ events: EVENTS.slice(0, 3), activityTally: [] }, "succeeded");
-    expect(text(q(mount(), "agent-work-panel-agent-empty"))).toBe("이 일에서 에이전트가 알린 활동은 없었어요.");
+    expect(text(q(mount(), "agent-work-panel-agent-empty"))).toBe("이 일에서 에이전트가 알린 활동은 없었어요");
   });
 
   // 화면 검수 3회차 L2: 승인의 반대 낱말은 말 사전의 「거부」다(「거절」은 쓰지 않는다). 코어 문장 시험이 아니라 패널이 실제로 그린 글을 잰다.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "./markdown";
-import { HOSTED_SKIP_NOTICE_SOURCE, noticeAction } from "./noticeAction";
+import { HOSTED_SKIP_NOTICE_SOURCE, hostedSkip, noticeAction } from "./noticeAction";
 
 const reachable = (section: string) => section === "agents";
 
@@ -16,6 +16,22 @@ function row(overrides: Record<string, unknown> = {}, type = "system") {
     },
   } as Parameters<typeof noticeAction>[0];
 }
+
+describe("hostedSkip", () => {
+  it("전하지 못했다는 줄을 알아보고, 까닭이 연결일 때만 끊겼다고 한다", () => {
+    expect(hostedSkip(row({ reason: "hosted_connection_unavailable" }))).toEqual({ offline: true });
+    expect(hostedSkip(row({ reason: "hosted_invite_ended" }))).toEqual({ offline: true });
+    for (const reason of ["hosted_dm_owner_approval_required", "provider_required", "처음 보는 까닭", undefined]) {
+      expect(hostedSkip(row({ reason }))).toEqual({ offline: false });
+    }
+  });
+
+  it("에이전트가 한 말과 다른 출처의 서버 줄은 아니다", () => {
+    expect(hostedSkip(row({ reason: "hosted_connection_unavailable" }, "text"))).toBeNull();
+    expect(hostedSkip(row({ source: "server.other.v1", reason: "hosted_connection_unavailable" }))).toBeNull();
+    expect(hostedSkip(undefined)).toBeNull();
+  });
+});
 
 describe("noticeAction", () => {
   it("opens the in-app door the server named", () => {

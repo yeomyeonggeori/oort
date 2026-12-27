@@ -137,7 +137,7 @@ describe("업무 목록 (#7271)", () => {
     cleanup();
     mount("/work", []);
     const empty = await screen.findByTestId("work-items-empty");
-    expect(empty.textContent).toContain("You have no work items.");
+    expect(empty.textContent).toContain("You have no work items");
     expect(empty.querySelector('[data-testid="work-items-new"]')).not.toBeNull();
   });
 

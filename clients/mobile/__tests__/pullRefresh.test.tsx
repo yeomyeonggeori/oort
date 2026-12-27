@@ -11,14 +11,14 @@ import {haptics, hapticScope, getHapticMode, setHapticMode, type HapticEvent} fr
 import {NON_SECRET_KEYS, nonSecretStore} from '../src/storage/kv';
 import {invalidateAndReport} from '../src/query/invalidateReport';
 import {PULL_FILL, PULL_TRIGGER} from '../src/design/pullRefresh';
-import {HOME_ANGLE, OPTICAL, PHASE, SCRUB_FILL_MIN} from '../src/design/brand/oortLoaderTimeline';
+import {BALL, PULL, WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import {EmptyState} from '../src/design/atoms';
 import {FixedScheme} from '../src/design/theme';
 import {lightPalette} from '../src/design/tokens';
 
 // =============================================================================
-// 당겨서 새로고침 + 햅틱 (#3962) + 실패 안내의 지속과 궤도 당김 (#3992). `usePullRefresh` 가 표준 `RefreshControl`(역학) 위에 얹는 것:
-//   · 당기는 동안 목록 위 넘친 자리에 오르트 로더 머리가 서고(위성이 당긴 만큼 궤도를 돈다), 새로고침이 서면 당긴 자세에서 이어 돈다
+// 당겨서 새로고침 + 햅틱 (#3962) + 실패 안내의 지속 (#3992) + 별을 굴려 오는 코메토 (#8097). `usePullRefresh` 가 표준 `RefreshControl`(역학) 위에 얹는 것:
+//   · 당기는 동안 목록 위 넘친 자리에 로더 머리가 서고(당긴 만큼 별이 굴러와 코메토 앞에 선다), 새로고침이 서면 그 자세에서 구르기로 이어진다
 //   · 임계 통과의 가벼운 햅틱 1회: 표준 컨트롤이 새로고침을 세우는 순간(`onRefresh`)에 낸다. 이 컨트롤은
 //     손가락이 닿은 채로 임계를 넘는 순간 `onRefresh` 를 부른다(iOS 26.5 시뮬레이터에서 잰 것). 한 번의
 //     새로고침에 한 번이고, 스크롤 이벤트로는 울리지 않는다(`lib/haptics.ts` 계약)
@@ -40,7 +40,7 @@ import {lightPalette} from '../src/design/tokens';
 //   - 머리를 음수 top 으로 되돌리면 → 「레이아웃은 내용 맨 위(top 0)이고 transform 으로 올린다」가 붉다
 //   - 목록·빈 상태가 PULL_FILL 을 빠뜨리면 → 「빈 자리에서도 당겨진다」와 소스 스캔이 붉다
 //   - 실패 안내에 고정 lineHeight 를 다시 넣으면 → 「실패 안내는 Dynamic Type 에 상한이 있고」가 붉다
-//   - 돌아오는 동안의 래치(spun)를 지우면 → 「끝난 뒤 내용이 돌아오는 동안에도 위성은 계속 돈다」가 붉다
+//   - 돌아오는 동안의 래치(spun)를 지우면 → 「끝난 뒤 내용이 돌아오는 동안에도 계속 구른다」가 붉다
 //   - 실패 안내에 1.6초 타이머를 되돌리면(#3992) → 「안내는 시간으로 사라지지 않는다」가 붉다
 //   - 당김 시작(handleRefresh)이 안내를 거두지 않으면 → 「다음 당김이 서면 안내가 사라진다」가 붉다
 //   - 성공 재조회 구독을 지우면 → 「실패한 쿼리가 다시 읽히면 안내가 사라진다」가 붉다
@@ -49,8 +49,9 @@ import {lightPalette} from '../src/design/tokens';
 //   - 걷을 때 틀을 바로 지우면(접지 않으면) → 「한 번에 지워지지 않고 잰 높이에서 0 으로 접힌다」가 붉다
 //   - 다시 읽은 쿼리 대신 캐시 전체의 오류를 기다리면 → 「당김과 무관한 쿼리의 오류는 기다리지 않는다」가 붉다
 //   - `active` 효과를 지우면 → 「화면을 떠나면 안내가 사라진다」가 붉다
-//   - 당김의 각도 표를 상수로 바꾸면 → 「당김이 위성의 궤도 각도로 보인다」가 붉다
-//   - 동작 줄이기의 당김에서 회전을 허용하면 → 「동작 줄이기: 당겨도 위성은 돌지 않는다」가 붉다
+//   - 당김의 별 자리를 상수로 바꾸면 → 「당긴 만큼 별이 굴러온다」가 붉다
+//   - 동작 줄이기의 당김에서 별을 굴리면 → 「동작 줄이기: 당겨도 별이 굴러오지 않는다」가 붉다
+//   - 머리를 내용에 붙이면(절반을 되돌리지 않으면) → 「머리는 넘친 자리의 가운데에 선다」가 붉다
 // =============================================================================
 
 jest.useFakeTimers();
@@ -350,137 +351,104 @@ describe('실제 재조회와 표시', () => {
     expect(header()).toBeNull();
   });
 
-  it('머리는 목록 위로 넘친 자리에 서되, 레이아웃은 내용 맨 위(top 0)이고 transform 으로 올린다', () => {
+  it('머리는 넘친 자리의 가운데에 선다: 레이아웃은 내용 맨 위(top 0)이고 transform 으로만 올린다', () => {
     render(<Harness onRefresh={() => undefined} />);
-    scrollTo(-10);
-    const style = flatten(screen.getByTestId('pull-refresh-header', HIDDEN).props.style);
-    expect(style.position).toBe('absolute');
-    // 음수 top 은 내용 경계 상자 원점을 음수로 만들어 UIRefreshControl 이 손놓은 뒤 자리를 붙들지 못한다
-    // (iOS 26.5 시뮬레이터 실측, refresh.tsx `layout.header`). 레이아웃에 안 들어가는 transform 으로만 올린다.
-    expect(style.top).toBe(0);
-    const lift = (style.transform as Array<Record<string, number>>).find(t => 'translateY' in t);
-    expect(lift!.translateY).toBe(-(style.height as number));
+    for (const pulled of [10, 64, PULL_TRIGGER]) {
+      scrollTo(-pulled);
+      const style = flatten(screen.getByTestId('pull-refresh-header', HIDDEN).props.style);
+      expect(style.position).toBe('absolute');
+      // 음수 top 은 내용 경계 상자 원점을 음수로 만들어 UIRefreshControl 이 손놓은 뒤 자리를 붙들지 못한다
+      // (iOS 26.5 시뮬레이터 실측, refresh.tsx `layout.header`). 레이아웃에 안 들어가는 transform 으로만 올린다.
+      expect(style.top).toBe(0);
+      const lift = (style.transform as Array<Record<string, number>>).find(t => 'translateY' in t)!.translateY!;
+      expect(lift + (style.height as number) / 2).toBeCloseTo(-pulled / 2, 6);
+    }
   });
 
-  /** 머리의 로더가 그린 위성의 자세: 각도(도)와 중심 거리(pt). */
-  const satellitePose = () => {
-    const transform = flatten(screen.getByTestId('pull-refresh-loader-satellite', HIDDEN).props.style)
-      .transform as Array<Record<string, string | number>>;
-    return {angle: parseFloat(String(transform[0]!.rotate)), radial: transform[1]!.translateX as number};
+  /** 머리의 로더 한 조각이 놓인 모습. */
+  const part = (name: string) => {
+    const style = flatten(screen.getByTestId(`pull-refresh-loader-${name}`, HIDDEN).props.style);
+    const moves = Object.assign({}, ...((style.transform as object[] | undefined) ?? [])) as {translateX?: number; rotate?: string};
+    return {ink: style.opacity as number, x: moves.translateX ?? 0, turn: parseFloat(moves.rotate ?? '0')};
   };
-  const loaderOpacity = () => flatten(screen.getByTestId('pull-refresh-loader', HIDDEN).props.style).opacity as number;
+  /** 그림이 다 풀렸다고 알린다(시험에는 그림을 푸는 네이티브가 없다). */
+  const decoded = () => fireEvent(screen.getByTestId('pull-refresh-loader-roll-roll', HIDDEN), 'load');
+  const spyLoops = () => {
+    const loops: Array<{start: jest.Mock; stop: jest.Mock}> = [];
+    jest.spyOn(Animated, 'loop').mockImplementation(() => {
+      const handle = {start: jest.fn(), stop: jest.fn(), reset: jest.fn()};
+      loops.push(handle);
+      return handle as never;
+    });
+    return () => loops.filter(h => h.start.mock.calls.length > 0 && h.stop.mock.calls.length === 0);
+  };
 
-  it('당김이 위성의 궤도 각도로 보인다: 25·50·75·100% 가 홈에서 90° 씩 돌아간 자리다', async () => {
+  it('당긴 만큼 별이 굴러온다: 멀리서 와서 코메토 앞에 서고, 온 거리만큼 구른다', async () => {
     reduceMotion(false);
     render(<Harness onRefresh={() => undefined} />);
     scrollTo(-1);
     await flush(0); // 머리가 서고 감소된 동작 응답(false)이 도착한다
-    const {units, home, out} = OPTICAL.display;
-    const size = 40;
-    scrollTo(-0.5);
-    expect(satellitePose().radial).toBeGreaterThanOrEqual((home / units) * size - 1e-6);
-    const spots: Array<{x: number; y: number}> = [];
-    for (const p of [0.25, 0.5, 0.75, 1]) {
+    const spots = [0.1, 0.3, 0.6, 0.9].map(p => {
       scrollTo(-PULL_TRIGGER * p);
-      const {angle, radial} = satellitePose();
-      expect(angle).toBeCloseTo(HOME_ANGLE + 360 * p, 3);
-      expect(radial).toBeCloseTo((out / units) * size, 3); // 궤도 위에서 돈다(링을 긁지 않는다)
-      const rad = (angle * Math.PI) / 180;
-      spots.push({x: radial * Math.cos(rad), y: radial * Math.sin(rad)});
-    }
-    // 어느 두 진행도도 위성이 20pt 이상 떨어진 자리에 있다(지름 7pt 의 약 3배): 손가락 아래에서 눈이 구분한다.
-    for (let i = 0; i < spots.length; i += 1) {
-      for (let j = i + 1; j < spots.length; j += 1) {
-        expect(Math.hypot(spots[i]!.x - spots[j]!.x, spots[i]!.y - spots[j]!.y)).toBeGreaterThan(20);
-      }
-    }
-    // 임계 너머로 더 당겨도 한 바퀴를 넘지 않는다.
-    scrollTo(-PULL_TRIGGER * 2);
-    expect(satellitePose().angle).toBeCloseTo(HOME_ANGLE + 360, 3);
-    // 손가락을 되돌리면 위성이 거꾸로 감겨 돌아간다(진행도를 그대로 따른다).
-    scrollTo(-PULL_TRIGGER * 0.25);
-    expect(satellitePose().angle).toBeCloseTo(HOME_ANGLE + 90, 3);
+      return {star: part('ball'), body: part('body')};
+    });
+    const around = Math.PI * BALL.size * WAIT_SIZE.band;
+    for (const {star} of spots) expect(star.turn).toBeCloseTo((star.x / around) * 360, 1);
+    const stars = spots.map(({star}) => star.x);
+    expect(stars).toEqual([...stars].sort((x, y) => x - y));
+    expect(stars[0]).toBeLessThan(-WAIT_SIZE.band);
+    expect(stars[3]).toBeGreaterThan(-4);
+    // 코메토는 옆에서 걸어 나와 절반쯤부터 제자리에 선다.
+    expect(spots[0]!.body.x).toBeGreaterThan(spots[1]!.body.x);
+    expect(spots[2]!.body.x).toBe(0);
+    // 손가락을 되돌리면 별도 거꾸로 굴러간다.
+    scrollTo(-PULL_TRIGGER * 0.3);
+    expect(part('ball').x).toBeCloseTo(stars[1]!, 6);
   });
 
-  it('동작 줄이기: 당겨도 위성은 돌지 않는다 — 홈에 꽂힌 채 투명도만 차오른다', async () => {
+  it('거의 다 오면 별을 짚은 그림이 되고, 새로고침이 서면 그대로 구르기 하나로 이어진다', async () => {
+    reduceMotion(false);
+    const live = spyLoops();
+    render(<Harness onRefresh={() => new Promise(() => undefined)} />);
+    scrollTo(-1);
+    await flush(0);
+    decoded();
+    scrollTo(-PULL_TRIGGER * (PULL.held - 0.02));
+    expect([part('ball').ink, part('body').ink]).toEqual([1, 1]);
+    scrollTo(-PULL_TRIGGER);
+    expect([part('ball').ink, part('body').ink]).toEqual([0, 0]);
+    expect(live()).toHaveLength(0); // 당기는 동안은 돌지 않는다
+    release(); // 임계에서 컨트롤이 새로고침을 세운다
+    await flush(0);
+    expect(flatten(screen.getByTestId('pull-refresh-loader-pose', HIDDEN).props.style).opacity).toBe(0);
+    expect(live()).toHaveLength(1);
+  });
+
+  it('동작 줄이기: 당겨도 별이 굴러오지 않는다 — 멈춘 첫 칸이 당긴 만큼 짙어질 뿐이다', async () => {
     reduceMotion(true);
     render(<Harness onRefresh={() => undefined} />);
     scrollTo(-1);
     await flush(0);
-    const {units, home} = OPTICAL.display;
-    const seen: number[] = [];
-    for (const p of [0.25, 0.5, 0.75, 1, 2]) {
+    const seen = [0.05, 0.15, 0.25, 1, 2].map(p => {
       scrollTo(-PULL_TRIGGER * p);
-      const {angle, radial} = satellitePose();
-      expect(angle).toBe(HOME_ANGLE); // 회전이 없다
-      expect(radial).toBeCloseTo((home / units) * 40, 3); // 이동도 없다
-      seen.push(loaderOpacity());
-    }
-    expect(seen.slice(0, 4)).toEqual([0.4, 0.6, 0.8, 1].map(v => expect.closeTo(v, 5)));
-    expect(seen[4]).toBeCloseTo(1, 5);
-    expect(SCRUB_FILL_MIN).toBe(0.2);
+      expect(screen.queryByTestId('pull-refresh-loader-ball', HIDDEN)).toBeNull();
+      return flatten(screen.getByTestId('pull-refresh-header', HIDDEN).props.style).opacity as number;
+    });
+    expect(seen).toEqual([0.2, 0.6, 1, 1, 1].map(v => expect.closeTo(v, 5)));
   });
 
-  it('손가락이 닿은 채 임계를 넘으면 위성은 한 바퀴를 다 돌아 이어 돌 자세(홈 각도, 궤도)에 서 있다', async () => {
+  it('끝난 뒤 내용이 돌아오는 동안에도 계속 구른다(당김 자세로 튀어 돌아가지 않는다)', async () => {
     reduceMotion(false);
-    render(<Harness onRefresh={() => new Promise(() => undefined)} />);
-    scrollTo(-1);
-    await flush(0);
-    scrollTo(-PULL_TRIGGER);
-    const before = satellitePose();
-    release(); // 임계에서 컨트롤이 새로고침을 세운다
-    await flush(0);
-    const after = satellitePose();
-    expect(after.radial).toBeCloseTo(before.radial, 3);
-    expect((((after.angle - before.angle) % 360) + 360) % 360).toBeCloseTo(0, 3);
-  });
-
-  it('놓으면 당긴 자세(14%)에서 이어 돈다: 로더 반복이 하나 서고 시작 위상이 14% 다', async () => {
-    reduceMotion(false);
-    const timings: Array<{value: Animated.Value; toValue: number}> = [];
-    const realTiming = Animated.timing;
-    jest.spyOn(Animated, 'timing').mockImplementation((value, config) => {
-      timings.push({value: value as Animated.Value, toValue: (config as {toValue: number}).toValue});
-      return realTiming(value, config);
-    });
-    const loops: Array<{start: jest.Mock; stop: jest.Mock}> = [];
-    jest.spyOn(Animated, 'loop').mockImplementation(() => {
-      const handle = {start: jest.fn(), stop: jest.fn(), reset: jest.fn()};
-      loops.push(handle);
-      return handle as never;
-    });
-    render(
-      <FixedScheme scheme="light">
-        <Harness onRefresh={() => new Promise(() => undefined)} />
-      </FixedScheme>,
-    );
-    scrollTo(-PULL_TRIGGER - 5);
-    await flush(0);
-    expect(loops).toHaveLength(0); // 당기는 동안은 돌지 않는다
-    release();
-    await flush(0);
-    const live = loops.filter(h => h.start.mock.calls.length > 0 && h.stop.mock.calls.length === 0);
-    expect(live).toHaveLength(1);
-    expect(timings.at(-1)!.toValue).toBeCloseTo(PHASE.popEnd + 1, 6);
-  });
-
-  it('끝난 뒤 내용이 돌아오는 동안에도 위성은 계속 돈다(당김 자세로 튀어 돌아가지 않는다)', async () => {
-    reduceMotion(false);
-    const loops: Array<{start: jest.Mock; stop: jest.Mock}> = [];
-    jest.spyOn(Animated, 'loop').mockImplementation(() => {
-      const handle = {start: jest.fn(), stop: jest.fn(), reset: jest.fn()};
-      loops.push(handle);
-      return handle as never;
-    });
+    const live = spyLoops();
     render(<Harness onRefresh={() => Promise.resolve([])} />);
     scrollTo(-PULL_TRIGGER - 5);
     await flush(0);
+    decoded();
     release();
     await flush(500); // 새로고침이 끝났다
     scrollTo(-40); // 내용이 돌아오는 중: 오프셋이 줄어 진행도가 내려간다
     await flush(0);
-    const live = loops.filter(h => h.start.mock.calls.length > 0 && h.stop.mock.calls.length === 0);
-    expect(live).toHaveLength(1);
+    expect(live()).toHaveLength(1);
   });
 
   it('끝나면 머리가 물러난다: 최소 표시 뒤 새로고침이 끝나고 내용이 돌아오면 사라진다', async () => {
@@ -1299,15 +1267,14 @@ describe('머리가 보인다 (시험이 눈 대신 재는 것)', () => {
     expect(opacityOf()).toBe(1);
   });
 
-  it('머리는 터치를 가로채지 않고 로더는 40pt, 머리는 64pt 높이다', () => {
+  it('머리는 터치를 가로채지 않고 로더는 58pt, 머리는 64pt 높이다', () => {
     render(<Harness onRefresh={() => undefined} />);
     scrollTo(-20);
     const node = screen.getByTestId('pull-refresh-header', HIDDEN);
     expect(node.props.pointerEvents).toBe('none');
     expect(flatten(node.props.style).height).toBe(64);
     const loader = flatten(screen.getByTestId('pull-refresh-loader', HIDDEN).props.style);
-    expect(loader.width).toBe(40);
-    expect(loader.height).toBe(40);
+    expect([loader.width, loader.height]).toEqual([58, 58]);
   });
 });
 
@@ -1366,7 +1333,7 @@ describe('빈 자리에서도 당겨진다 (내용 컨테이너가 뷰포트를 
 });
 
 describe('빈 목록에서도 같다 (EmptyState 가 scrollProps 를 받는다)', () => {
-  it('빈 상태 스크롤뷰에서도 넘치면 머리가 서고 위성이 당김을 따라간다', () => {
+  it('빈 상태 스크롤뷰에서도 넘치면 머리가 서고 별이 당김을 따라간다', () => {
     render(<Harness onRefresh={() => undefined} empty />);
     fireEvent.scroll(list(), scrollEvent(-PULL_TRIGGER / 2));
     expect(header()).not.toBeNull();
@@ -1415,7 +1382,7 @@ describe('withPullScroll — 목록 자신의 onScroll 과 합친다', () => {
 });
 
 describe('모든 화면이 scrollProps 를 펼친다 (소스 스캔, src 전수)', () => {
-  // 빠뜨려도 새로고침은 되지만(머리는 새로고침이 서면 돈다) 당김을 따라가는 위성이 없다. 사람이 눈으로 찾기
+  // 빠뜨려도 새로고침은 되지만(머리는 새로고침이 서면 돈다) 당김을 따라가는 별이 없다. 사람이 눈으로 찾기
   // 어려운 빠짐이라 소스를 읽어 막는다. 손으로 적은 목록이 아니라 `src` 를 훑는다: 여덟 번째 화면이
   // `refreshControl={refreshControl}` 을 걸고 `scrollProps` 를 빼먹어도 여기서 붉다.
   const SRC = path.join(__dirname, '..', 'src');

@@ -114,6 +114,13 @@ export interface OpenLiveActivityRun {
   token: number;
 }
 
+export interface ConversationAnchor {
+  messageId: string;
+  seq?: number | null;
+  /** `renotify` = 받은편지함의 「다시 알림」. `answer` = 업무 줄의 「답 보기」: 스레드 답이면 그 스레드까지 연다(#8126). */
+  origin?: 'renotify' | 'answer';
+}
+
 export interface OpenConversation {
   channelId: string;
   /** Already disambiguated by `@momo/core/features/workspace/directory`. */
@@ -123,7 +130,7 @@ export interface OpenConversation {
    * a search result. Both halves travel: the id finds the row, and the seq is
    * what lets a miss be *explained* instead of swallowed (B12 R2 High-3).
    */
-  anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'};
+  anchor?: ConversationAnchor;
   /**
    * 알림 본문을 눌러 열렸을 때만 선다 — 어디에 착지할지 (#2569).
    *
@@ -310,6 +317,8 @@ export interface NavState {
    * 인박스의 관리자 알림 줄에서만 연다. 닫으면 인박스 탭으로 돌아온다.
    */
   teamMemoryGrants: boolean;
+  /** 신고 알림을 누른 횟수(ADR-0241 D7). 칩은 인박스가 쥐므로, 여기에는 「처리함을 열어 달라」는 말만 싣는다: 오를 때마다 연다. */
+  reportsAsked: number;
 }
 
 export interface OpenChannelPreview {
@@ -341,6 +350,7 @@ export const INITIAL_NAV: NavState = {
   tab: 'home',
   searchSeed: null,
   ...NO_LAYERS,
+  reportsAsked: 0,
 };
 
 export type NavAction =
@@ -359,6 +369,7 @@ export type NavAction =
   | {type: 'workTabGone'}
   | {type: 'openWorkItem'; workItem: OpenWorkItem}
   | {type: 'openWorkItemFromNotification'; workItem: OpenWorkItem}
+  | {type: 'openReportsFromNotification'}
   | {type: 'openHostedList'}
   | {type: 'openHostedConnection'; connection: OpenHostedConnection}
   | {type: 'openAppsList'}
@@ -526,6 +537,9 @@ export function navReducer(state: NavState, action: NavAction): NavState {
     case 'openWorkItemFromNotification':
       // 알림 · 링크는 **새 입구**다(`openFromNotification` 과 같은 이유): 층을 모두 걷고 홈 탭 위에 상세 하나를 연다.
       return {...state, tab: 'home', ...NO_LAYERS, workItem: action.workItem};
+    case 'openReportsFromNotification':
+      // 신고 알림도 새 입구다. 인박스의 「신고」 칩으로 간다.
+      return {...state, tab: 'inbox', ...NO_LAYERS, reportsAsked: state.reportsAsked + 1};
     case 'openWorkSession':
       return {
         ...state,

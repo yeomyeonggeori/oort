@@ -148,7 +148,7 @@ describe("IconButton 런타임 계약", () => {
     expect(button.className).toContain("shrink-0");
   });
 
-  it("크기 셋(sm · md · default)이 각자 규격 크기 클래스를 입는다", () => {
+  it("크기 넷(xs · sm · md · default)이 각자 규격 크기 클래스를 입는다", () => {
     for (const [size, cls] of Object.entries(ICON_BUTTON_SIZE_CLASS) as [
       keyof typeof ICON_BUTTON_SIZE_CLASS,
       string,

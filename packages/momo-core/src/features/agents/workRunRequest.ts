@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import { NetworkError } from "../../lib/http";
 
 // =============================================================================
@@ -6,7 +7,8 @@ import { NetworkError } from "../../lib/http";
 //
 // `lib/api.ts`의 `createAgentWorkRun`이 요청을 보내고, 이 파일은 (1) 서버가
 // 받아 줄 모양으로 입력을 다듬는 일과 (2) 거절을 사람 말로 바꾸는 일만 한다.
-// 폰·웹이 같은 문장을 쓰도록 한 곳에 둔다. 상태 코드는 화면에 나가지 않는다.
+// 문장은 사전(`workspace.delegate.*`)에 있고 여기서는 그 열쇠만 준다. 화면이 지금 언어로 푼다
+// (`i18n/README.md` 「One shape」). 상태 코드는 화면에 나가지 않는다.
 //
 // 서버 한도는 문자 수가 아니라 **UTF-8 바이트 수**다
 // (`routes/agent_runs.rs` `required_string`의 `raw.len() > limit`). 한글은 한 글자가
@@ -42,21 +44,28 @@ export type WorkRunField = "title" | "brief" | "repo" | "branch";
 /** 보내기 전에 막은 입력. 서버는 호출되지 않았다. */
 export class WorkRunDraftError extends Error {
   readonly field: WorkRunField;
-  readonly sentence: string;
-  constructor(field: WorkRunField, sentence: string) {
-    super(sentence);
+  readonly sentenceKey: PlainMessageKey;
+  constructor(field: WorkRunField, sentenceKey: PlainMessageKey) {
+    super(`work run draft: ${sentenceKey}`);
     this.name = "WorkRunDraftError";
     this.field = field;
-    this.sentence = sentence;
+    this.sentenceKey = sentenceKey;
   }
 }
 
-const FIELD_LABEL: Record<WorkRunField, string> = {
-  title: "제목",
-  brief: "설명",
-  repo: "저장소",
-  branch: "브랜치",
-};
+/** 꼭 있어야 하는 칸이 비었다. 저장소와 브랜치는 비워도 된다. */
+const MISSING_KEY = {
+  title: "workspace.delegate.missingTitle",
+  brief: "workspace.delegate.missingBrief",
+} as const satisfies Partial<Record<WorkRunField, PlainMessageKey>>;
+
+/** 칸마다 한 문장이다: 낱말에 조사를 이어 붙이면 「저장소이」가 된다. */
+const TOO_LONG_KEY = {
+  title: "workspace.delegate.longTitle",
+  brief: "workspace.delegate.longBrief",
+  repo: "workspace.delegate.longRepo",
+  branch: "workspace.delegate.longBranch",
+} as const satisfies Record<WorkRunField, PlainMessageKey>;
 
 export function utf8ByteLength(text: string): number {
   let bytes = 0;
@@ -67,25 +76,16 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-function trimmed(
-  field: WorkRunField,
-  raw: string | undefined,
-  limit: number,
-  required: boolean
-): string | undefined {
+function trimmed(field: WorkRunField, raw: string | undefined, limit: number): string | undefined {
   const value = (raw ?? "").trim();
-  if (value === "") {
-    if (required) {
-      throw new WorkRunDraftError(field, `${FIELD_LABEL[field]}을 적어 주세요.`);
-    }
-    return undefined;
-  }
-  if (utf8ByteLength(value) > limit) {
-    throw new WorkRunDraftError(
-      field,
-      `${FIELD_LABEL[field]}이 너무 길어요. 조금 줄여 주세요.`
-    );
-  }
+  if (value === "") return undefined;
+  if (utf8ByteLength(value) > limit) throw new WorkRunDraftError(field, TOO_LONG_KEY[field]);
+  return value;
+}
+
+function required(field: keyof typeof MISSING_KEY, raw: string | undefined, limit: number): string {
+  const value = trimmed(field, raw, limit);
+  if (value === undefined) throw new WorkRunDraftError(field, MISSING_KEY[field]);
   return value;
 }
 
@@ -95,10 +95,10 @@ function trimmed(
  * 409로 되지 않는다.
  */
 export function normalizeWorkRunInput(draft: WorkRunDraft): WorkRunInput {
-  const title = trimmed("title", draft.title, WORK_TITLE_MAX_BYTES, true) as string;
-  const brief = trimmed("brief", draft.brief, WORK_BRIEF_MAX_BYTES, true) as string;
-  const repo = trimmed("repo", draft.repo, WORK_REPO_MAX_BYTES, false);
-  const branch = trimmed("branch", draft.branch, WORK_BRANCH_MAX_BYTES, false);
+  const title = required("title", draft.title, WORK_TITLE_MAX_BYTES);
+  const brief = required("brief", draft.brief, WORK_BRIEF_MAX_BYTES);
+  const repo = trimmed("repo", draft.repo, WORK_REPO_MAX_BYTES);
+  const branch = trimmed("branch", draft.branch, WORK_BRANCH_MAX_BYTES);
   return {
     type: "work",
     title,
@@ -160,8 +160,8 @@ export type WorkRunFailureNext =
 
 export interface WorkRunFailure {
   reason: WorkRunFailureReason;
-  /** 그대로 화면에 써도 되는 해요체 한 단락. 상태 코드·영문 원문이 없다. */
-  sentence: string;
+  /** 화면에 그대로 보여 줄 한 단락의 열쇠. 상태 코드·영문 원문이 없다. */
+  sentenceKey: PlainMessageKey;
   next: WorkRunFailureNext;
   /** `WorkRunDraftError`일 때 어느 칸이 문제인지. */
   field?: WorkRunField;
@@ -199,14 +199,14 @@ const MESSAGE_HINTS = {
 } as const;
 
 /** 앱에 든 에이전트(팀 AI와, 서버가 스스로 돌리는 에이전트)는 이 길로 일을 받지 않는다. 잠시 뒤에 다시 해도 같으니 되는 길을 말한다. */
-const CALL_IN_CONVERSATION = "이 에이전트는 대화에서 불러 주세요. 작업 맡기기는 밖에서 연결한 에이전트가 받아요.";
+const CALL_IN_CONVERSATION = "workspace.delegate.failCallInConversation" satisfies PlainMessageKey;
 
 function fail(
   reason: WorkRunFailureReason,
-  sentence: string,
+  sentenceKey: PlainMessageKey,
   next: WorkRunFailureNext
 ): WorkRunFailure {
-  return { reason, sentence, next };
+  return { reason, sentenceKey, next };
 }
 
 /**
@@ -220,18 +220,18 @@ function fail(
  */
 export function workRunFailure(error: unknown): WorkRunFailure {
   if (error instanceof WorkRunDraftError) {
-    return { reason: "invalid_input", sentence: error.sentence, next: "edit", field: error.field };
+    return { reason: "invalid_input", sentenceKey: error.sentenceKey, next: "edit", field: error.field };
   }
   if (error instanceof NetworkError) {
     return fail(
       "network",
-      "서버에 닿지 못했어요. 요청이 접수됐는지 알 수 없어서, 같은 내용으로 다시 보내면 한 번만 접수돼요.",
+      "workspace.delegate.failNetwork",
       "retry_same"
     );
   }
   const refusal = asRefusal(error);
   if (refusal === null) {
-    return fail("unknown", "작업을 맡기지 못했어요. 잠시 뒤에 다시 시도해 주세요.", "retry_same");
+    return fail("unknown", "workspace.delegate.failUnknown", "retry_same");
   }
   const { status, code, message } = refusal;
 
@@ -240,25 +240,25 @@ export function workRunFailure(error: unknown): WorkRunFailure {
       case WORK_RUN_REFUSAL_CODES.hostedConnectionNotActive:
         return fail(
           "hosted_connection_not_active",
-          "이 에이전트는 지금 oort와 연결되어 있지 않아요. 연결이 다시 살아나면 맡길 수 있어요. 연결은 데스크탑에서 확인해요.",
+          "workspace.delegate.failNotActive",
           "fix_elsewhere"
         );
       case WORK_RUN_REFUSAL_CODES.hostedChannelNotApproved:
         return fail(
           "hosted_channel_not_approved",
-          "이 채널은 아직 이 에이전트에게 승인되지 않았어요. 승인된 채널에서 맡겨 주세요.",
+          "workspace.delegate.failNotApproved",
           "fix_elsewhere"
         );
       case WORK_RUN_REFUSAL_CODES.claudeSubscriptionAgentPaused:
         return fail(
           "claude_subscription_agent_paused",
-          "이 서버에서는 Claude로 쓰는 에이전트를 쉬게 해 두었어요. 지금은 이 에이전트에게 맡길 수 없어요.",
+          "workspace.delegate.failClaudePaused",
           "fix_elsewhere"
         );
       case WORK_RUN_REFUSAL_CODES.agentPaused:
         return fail(
           "agent_paused",
-          "이 에이전트가 잠시 멈춰 있어요. 다시 켜진 뒤에 맡겨 주세요.",
+          "workspace.delegate.failPaused",
           "new_request"
         );
       case WORK_RUN_REFUSAL_CODES.teamAiUseMention:
@@ -269,62 +269,62 @@ export function workRunFailure(error: unknown): WorkRunFailure {
     if (message.includes(MESSAGE_HINTS.idempotency)) {
       return fail(
         "idempotency_conflict",
-        "같은 요청 번호로 다른 내용이 이미 접수돼 있어요. 새 요청으로 다시 맡겨 주세요.",
+        "workspace.delegate.failIdempotency",
         "new_request"
       );
     }
     if (message.includes(MESSAGE_HINTS.concurrent)) {
       return fail(
         "concurrent_limit",
-        "이 에이전트가 이미 맡은 일이 많아요. 하나가 끝난 뒤에 다시 맡겨 주세요.",
+        "workspace.delegate.failBusy",
         "new_request"
       );
     }
     if (message.includes(MESSAGE_HINTS.paused)) {
       return fail(
         "agent_paused",
-        "이 에이전트가 잠시 멈춰 있어요. 다시 켜진 뒤에 맡겨 주세요.",
+        "workspace.delegate.failPaused",
         "new_request"
       );
     }
     if (message.includes(MESSAGE_HINTS.subscriptionOff)) {
       return fail(
         "subscription_agents_off",
-        "이 서버에서는 내 AI 계정으로 쓰는 에이전트를 꺼 두었어요. 운영자가 켜면 맡길 수 있어요.",
+        "workspace.delegate.failSubscriptionOff",
         "fix_elsewhere"
       );
     }
     if (message.includes(MESSAGE_HINTS.hostedDeliveryOff)) {
       return fail(
         "hosted_delivery_off",
-        "이 서버에서는 외부 에이전트에게 일을 전달하는 기능이 꺼져 있어요. 운영자가 켜면 맡길 수 있어요.",
+        "workspace.delegate.failDeliveryOff",
         "fix_elsewhere"
       );
     }
     if (message.includes(MESSAGE_HINTS.gatewayOff)) {
       return fail("call_in_conversation", CALL_IN_CONVERSATION, "fix_elsewhere");
     }
-    return fail("unknown", "지금은 이 에이전트에게 맡길 수 없어요. 잠시 뒤에 다시 시도해 주세요.", "new_request");
+    return fail("unknown", "workspace.delegate.failNotNow", "new_request");
   }
 
   if (status === 403) {
     if (message.includes(MESSAGE_HINTS.guest)) {
       return fail(
         "guest_not_allowed",
-        "게스트는 외부 에이전트에게 작업을 맡길 수 없어요. 멤버로 초대받은 뒤에 맡겨 주세요.",
+        "workspace.delegate.failGuest",
         "fix_elsewhere"
       );
     }
     if (message.includes(MESSAGE_HINTS.ownerOnly)) {
       return fail(
         "owner_only",
-        "이 에이전트는 만든 사람만 쓸 수 있어요. 작업은 그 사람이 맡겨야 해요.",
+        "workspace.delegate.failOwnerOnly",
         "fix_elsewhere"
       );
     }
     return fail(
       "not_a_member",
-      "이 채널의 멤버만 작업을 맡길 수 있어요. 채널에 참여한 뒤에 맡겨 주세요.",
+      "workspace.delegate.failNotMember",
       "fix_elsewhere"
     );
   }
@@ -332,29 +332,29 @@ export function workRunFailure(error: unknown): WorkRunFailure {
   if (status === 404) {
     return fail(
       "agent_not_found",
-      "이 채널에서 그 에이전트를 찾지 못했어요. 목록을 새로 불러온 뒤에 다시 골라 주세요.",
+      "workspace.delegate.failAgentNotFound",
       "new_request"
     );
   }
   if (status === 400 || status === 422) {
     return fail(
       "invalid_input",
-      "입력을 서버가 받지 못했어요. 제목과 설명을 확인한 뒤에 다시 맡겨 주세요.",
+      "workspace.delegate.failInvalid",
       "edit"
     );
   }
   if (status === 401) {
-    return fail("unauthorized", "로그인이 끝났어요. 다시 로그인한 뒤에 맡겨 주세요.", "retry_same");
+    return fail("unauthorized", "workspace.delegate.failSignedOut", "retry_same");
   }
   if (status === 429) {
-    return fail("rate_limited", "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.", "retry_same");
+    return fail("rate_limited", "workspace.delegate.failTooMany", "retry_same");
   }
   if (status >= 500) {
     return fail(
       "server_error",
-      "서버에 문제가 생겼어요. 요청이 접수됐는지 알 수 없어서, 같은 내용으로 다시 보내면 한 번만 접수돼요.",
+      "workspace.delegate.failServer",
       "retry_same"
     );
   }
-  return fail("unknown", "작업을 맡기지 못했어요. 잠시 뒤에 다시 시도해 주세요.", "retry_same");
+  return fail("unknown", "workspace.delegate.failUnknown", "retry_same");
 }

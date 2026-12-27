@@ -23,11 +23,11 @@ import {
 } from '../src/features/work/conversation';
 import {
   composerGate,
-  ENDED_NOTICE,
-  OFFLINE_NOTICE,
-  OWNER_ONLY_NOTICE,
-  SIGNING_LOADING_NOTICE,
-  SIGNING_OFF_NOTICE,
+  ENDED_KEY,
+  OFFLINE_KEY,
+  OWNER_ONLY_KEY,
+  SIGNING_LOADING_KEY,
+  SIGNING_OFF_KEY,
   WorkConversationView,
   type ComposerGate,
   type SendOutcome,
@@ -213,6 +213,9 @@ describe('맨 아래 따라가기 규칙', () => {
   });
 });
 
+/** 닫힌 까닭은 사전에 있고 화면이 푼다. 여기서는 사람이 보는 글을 적는다. */
+const SIGNING_OFF_LINE = '이 서버는 아직 서명된 지시를 받지 않아요. 기기 서명 요구가 켜지면 허락과 지시를 여기서 보낼 수 있어요.';
+
 describe('입력창이 열리는 조건 (composerGate)', () => {
   const open = {
     owner: true,
@@ -226,28 +229,28 @@ describe('입력창이 열리는 조건 (composerGate)', () => {
     expect(composerGate(open)).toEqual({kind: 'ready'});
     expect(composerGate({...open, flag: 'off'})).toEqual({
       kind: 'closed',
-      notice: SIGNING_OFF_NOTICE,
+      notice: SIGNING_OFF_KEY,
     });
     expect(composerGate({...open, flag: 'loading'})).toEqual({
       kind: 'closed',
-      notice: SIGNING_LOADING_NOTICE,
+      notice: SIGNING_LOADING_KEY,
     });
   });
   it('모르는 것은 꺼짐이라 부르지 않는다', () => {
     const unknown = composerGate({...open, flag: 'unknown'});
     expect(unknown.kind).toBe('closed');
-    expect((unknown as {notice: string}).notice).not.toBe(SIGNING_OFF_NOTICE);
+    expect((unknown as {notice: string}).notice).not.toBe(SIGNING_OFF_KEY);
   });
   it('내 작업이 아니면, 끝났으면 자리 자체가 없고 이유가 나온다', () => {
-    expect(composerGate({...open, owner: false})).toEqual({kind: 'none', notice: OWNER_ONLY_NOTICE});
-    expect(composerGate({...open, ended: true})).toEqual({kind: 'none', notice: ENDED_NOTICE});
+    expect(composerGate({...open, owner: false})).toEqual({kind: 'none', notice: OWNER_ONLY_KEY});
+    expect(composerGate({...open, ended: true})).toEqual({kind: 'none', notice: ENDED_KEY});
   });
   it('키 문제와 오프라인은 각자의 문장으로 닫힌다', () => {
-    expect(composerGate({...open, block: '이 폰은 아직 지시 기기가 아니에요.'})).toEqual({
+    expect(composerGate({...open, block: 'work.sign.notEnrolled'})).toEqual({
       kind: 'closed',
-      notice: '이 폰은 아직 지시 기기가 아니에요.',
+      notice: 'work.sign.notEnrolled',
     });
-    expect(composerGate({...open, online: false})).toEqual({kind: 'closed', notice: OFFLINE_NOTICE});
+    expect(composerGate({...open, online: false})).toEqual({kind: 'closed', notice: OFFLINE_KEY});
   });
 });
 
@@ -313,7 +316,7 @@ describe('자동 스크롤', () => {
   });
 
   it('맨 아래에 있으면 새 답이 와도 맨 아래에 머문다', () => {
-    const harness = view([agentItem('a', '하나')], {kind: 'none', notice: ENDED_NOTICE});
+    const harness = view([agentItem('a', '하나')], {kind: 'none', notice: ENDED_KEY});
     grow(600); // 처음 자리 잡기
     spy.mockClear();
     scroll(200, 400, 600); // 맨 아래(200+400=600)
@@ -324,7 +327,7 @@ describe('자동 스크롤', () => {
   });
 
   it('위로 올려 읽는 중이면 멈추고 「새 답」 표지만 띄운다', () => {
-    const harness = view([agentItem('a', '하나')], {kind: 'none', notice: ENDED_NOTICE});
+    const harness = view([agentItem('a', '하나')], {kind: 'none', notice: ENDED_KEY});
     grow(600);
     spy.mockClear();
     scroll(0, 400, 600, true); // 손으로 맨 위로 올림
@@ -340,7 +343,7 @@ describe('자동 스크롤', () => {
   });
 
   it('우리가 일으킨 스크롤 도중의 오프셋은 따라가기를 끄지 못한다', () => {
-    const harness = view([agentItem('a', '하나')], {kind: 'none', notice: ENDED_NOTICE});
+    const harness = view([agentItem('a', '하나')], {kind: 'none', notice: ENDED_KEY});
     grow(600);
     spy.mockClear();
     scroll(100, 400, 600); // 손 없이: 애니메이션이 아직 아래에 못 닿은 중간 오프셋
@@ -420,8 +423,8 @@ describe('입력창', () => {
 
   it('서명 요구가 꺼진 동안은 안내가 나오고 입력도 보내기도 막힌다', () => {
     const onSend = jest.fn(async () => ({ok: true}) as SendOutcome);
-    view([], {kind: 'closed', notice: SIGNING_OFF_NOTICE}, onSend);
-    expect(screen.getByTestId('work-chat-notice')).toHaveTextContent(SIGNING_OFF_NOTICE);
+    view([], {kind: 'closed', notice: SIGNING_OFF_KEY}, onSend);
+    expect(screen.getByTestId('work-chat-notice')).toHaveTextContent(SIGNING_OFF_LINE);
     expect(screen.getByTestId('work-chat-input').props.editable).toBe(false);
     fireEvent.press(screen.getByTestId('work-chat-send'));
     expect(onSend).not.toHaveBeenCalled();
@@ -431,7 +434,7 @@ describe('입력창', () => {
   it('열려 있을 때는 그 안내가 나오지 않는다', () => {
     view([], {kind: 'ready'});
     expect(screen.queryByTestId('work-chat-notice')).toBeNull();
-    expect(screen.queryByText(SIGNING_OFF_NOTICE)).toBeNull();
+    expect(screen.queryByText(SIGNING_OFF_LINE)).toBeNull();
   });
 
   it('답이 도착하거나 목록이 바뀌어도 햅틱은 부르지 않는다', () => {

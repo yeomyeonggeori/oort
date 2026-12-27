@@ -49,7 +49,10 @@ describe("team_ai_delegated 읽기", () => {
     expect(
       teamAiDelegationsOf(answer([{ kind: "image", agent_member_id: HERMES.toUpperCase() }]))
     ).toEqual([{ kind: "image", agentMemberId: HERMES }]);
-    expect(TEAM_AI_DELEGATION_KINDS).toEqual(["image", "web_search"]);
+    expect(teamAiDelegationsOf(answer([{ kind: "app_icon", agent_member_id: HERMES }]))).toEqual([
+      { kind: "app_icon", agentMemberId: HERMES },
+    ]);
+    expect(TEAM_AI_DELEGATION_KINDS).toEqual(["image", "web_search", "app_icon"]);
   });
 
   it("칩이 없는 답은 빈 배열이다: 옛 서버, 맡기지 않은 답, 키가 배열이 아님", () => {

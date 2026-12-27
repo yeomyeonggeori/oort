@@ -107,10 +107,10 @@ export const TEAM_AI_ROLES_NOTICE_KEY = "team_ai_roles_notice";
  * 있어야 기록된다(모르는 판은 400). **사전의 고지 문장을 바꾸면 이 값을 올리고, 서버 목록에 판을
  * 더한다**(옛 판은 지우지 않는다: 설치된 클라이언트가 아직 옛 문구를 보일 수 있다).
  *
- * `2026-11-06.v2`는 `hermes` 고지를 더한 판이다(증보 v4.1 「고지 판」: 서버가 먼저 올렸고 코어는 그 행의 문구를
- * 사전에 넣는 #5374가 올린다). 파일·기억 줄은 v1과 같은 글자라 지금 화면이 남기는 v2 기록도 사실이다.
+ * `2026-11-06.v2`는 `hermes` 고지를 더한 판이고(증보 v4.1), `2026-12-28.v3`은 그 고지에 앱 아이콘 문장을 더한 판이다(ADR-0240 D2,
+ * #8158). 파일·기억 줄은 세 판이 같은 글자다. 서버의 판과 글자까지 맞는지는 웹의 `teamAiHermesNoticeDrift.test.ts`가 견준다.
  */
-export const TEAM_AI_NOTICE_VERSION = "2026-11-06.v2";
+export const TEAM_AI_NOTICE_VERSION = "2026-12-28.v3";
 
 /** 고지 줄을 보인 화면. 서버의 `ScreenNotice`와 같고, 카드는 승인 자신의 기록이라 여기 없다. */
 export type TeamAiNoticeVia = "onboarding" | "settings";
@@ -138,24 +138,26 @@ export function teamAiRolesNotice(
 }
 
 /**
- * 고지 기록 필드를 모르는 **옛 서버**(#5040 전)의 거절인가. 그 서버는 모르는 설정 키를 400
- * 「unknown settings key: team_ai_roles_notice」로 돌려준다(`momo-settings`의 `UnknownKey`). 이 거절만
- * 필드 없이 한 번 더 보낼 이유다(#5109). 새 서버가 기록 자체를 거절한 400(모르는 판·묶음·화면)은
- * 화면과 서버가 어긋났다는 신호라 그대로 오류다.
+ * 앱보다 **옛 서버**의 거절인가. 기록 필드를 모르는 서버(#5040 전)는 400 「unknown settings key: team_ai_roles_notice」로
+ * (`momo-settings`의 `UnknownKey`), 이 앱의 고지 판을 아직 모르는 서버는 400 「team_ai_roles_notice.noticeVersion must be …」로
+ * 답한다(`NoticeClaimInvalid::Version`, #8158). 이 둘만 필드 없이 한 번 더 보낼 이유다. 기록을 거절한 다른 400(묶음·화면·모양)은
+ * 판과 상관없이 어긋난 것이라 그대로 오류다.
  */
 export function isOldServerNoticeRefusal(error: unknown): boolean {
   return (
     error instanceof ApiError &&
     error.status === 400 &&
-    error.message.includes(`unknown settings key: ${TEAM_AI_ROLES_NOTICE_KEY}`)
+    [`unknown settings key: ${TEAM_AI_ROLES_NOTICE_KEY}`, `${TEAM_AI_ROLES_NOTICE_KEY}.noticeVersion must be`].some((said) =>
+      error.message.includes(said)
+    )
   );
 }
 
 /**
- * 고지 기록을 실어 보내고, 옛 서버가 그 키를 몰라 거절하면 기록 없이 **한 번만** 다시 보낸다(#5109).
- * 옛 서버는 키를 검사한 뒤 쓰기 전에 거절하므로 두 번째 요청이 같은 변경을 처음으로 쓴다. 기록은
- * 남지 않지만 켜기는 된다 — 서버가 앱보다 늦게 올라가는 인스턴스에서도 파일·기억 켜기가 막히지 않는다
- * (ADR-0201 증보 v3.2 한계 ②).
+ * 고지 기록을 실어 보내고, 옛 서버가 그 키나 판을 몰라 거절하면 기록 없이 **한 번만** 다시 보낸다(#5109).
+ * 옛 서버는 키와 판을 검사한 뒤 쓰기 전에 거절하므로 두 번째 요청이 같은 변경을 처음으로 쓴다. 기록은
+ * 남지 않지만 켜기는 된다 — 서버가 앱보다 늦게 올라가는 인스턴스에서도 고지가 있는 묶음의 켜기가 막히지 않는다
+ * (ADR-0201 증보 v3.2 「기록이 없다고 켜기를 막지 않는다」, ADR-0240 증보 1).
  */
 export async function withNoticeFallback<T>(
   notice: TeamAiRolesNotice | null | undefined,

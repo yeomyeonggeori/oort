@@ -164,7 +164,7 @@ export function MemoryResetPanel({
               data-testid="memory-reset-word"
             />
           </Field>
-          <ButtonRow>
+          <ButtonRow className="justify-end">
             <Button
               type="submit"
               variant="destructive"
@@ -178,7 +178,7 @@ export function MemoryResetPanel({
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant="secondary"
               size="sm"
               aria-disabled={running || undefined}
               className={cn("tap-target", running && "opacity-50")}
