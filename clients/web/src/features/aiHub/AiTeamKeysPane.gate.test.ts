@@ -19,8 +19,12 @@ describe("서버의 기본 AI 해석(코드 확인)", () => {
   });
 
   it("채널 요약: 두 줄이 다 없으면 맨 위 키로 만들고, 고른 줄이 안 맞으면 다른 걸로 대신 가지 않는다", () => {
-    expect(summary).toMatch(/DefaultAiOutcome::NotApplicable => SummaryModel::Ready \{\s*transport: head,/);
-    expect(summary).toContain("DefaultAiOutcome::Unresolved(detail) => SummaryModel::NotConfigured {");
+    expect(summary).toContain("DefaultAiOutcome::NotApplicable => (false, head, None),");
+    expect(summary).toMatch(/DefaultAiOutcome::Unresolved\(detail\) => \{\s*return SummaryModel::NotConfigured \{/);
+  });
+
+  it("채널 요약: 아무도 고르지 않은 ChatGPT 구독 연결로는 만들지 않는다", () => {
+    expect(summary).toMatch(/if !picked && transport\.is_oauth\(\) \{\s*return SummaryModel::NotConfigured \{/);
   });
 
   it("채널 요약이 쉬는 동안 팀 기억도 새 요약을 쌓지 않는다(커서가 움직이지 않음): 「요약 쉬는 중」 까닭 띠의 둘째 문장", () => {
