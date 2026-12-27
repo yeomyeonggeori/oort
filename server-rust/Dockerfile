@@ -334,11 +334,10 @@ RUN npm ci
 # in the build context; `npm ci` alone does not bring it.
 COPY packages/momo-core /src/packages/momo-core
 # 16KB of plugin manifests that `src/**/*.test.ts` imports by repo-relative path
-# (`../../../../../server/Fixtures/...`). `npm run build` runs `tsc -b` first
-# and tsconfig.app.json includes all of `src`, so without these four JSON files
-# the image's build and the developer's build are not the same command. Keeping
-# them identical is the whole point of this ticket — an image that builds by a
-# different recipe than the repo is how the two drift apart again.
+# (`../../../../../server/Fixtures/...`). The bundle does not need them, but the
+# type check does (tsconfig.app.json includes all of `src`), so with them here
+# `npm run typecheck` still works inside this stage.
+# scripts/tests/test_web_image_context_imports.sh keeps the list complete.
 COPY server/Fixtures /src/server/Fixtures
 # Same reason, for the API contract goldens that web tests import by
 # repo-relative path (`../../../../../docs/api/*.golden.json`, #3006 GC-8 and
@@ -348,15 +347,16 @@ COPY clients/web/ ./
 
 ARG MOMO_BUILD_SHA=unknown
 ENV MOMO_BUILD_SHA=${MOMO_BUILD_SHA}
-# `npm run build` is `tsc -b && vite build`, and the type check over the web
-# tree plus `@momo/core` needs about 2.5GB of heap (3,025 files, measured
-# 2026-11-13). Node sizes its default heap limit from the machine's memory —
-# about 2GB on an 8GB builder — so on such a machine the build died with
-# "JavaScript heap out of memory" while the same commit built on a larger one
-# (#5722). The limit is stated here, for this command only, so the result does
-# not depend on the builder; nothing of it reaches the runtime image.
+# Bundle only: `vite build`, not `npm run build` (`tsc -b && vite build`). The
+# type check changes nothing in the bundle and CI runs it on every commit
+# (`npm run typecheck`), but its heap grows with the tree: 2.5GB for 3,025 files
+# on 2026-11-13, 4.7GB for 4,520 files on 2026-12-27. A limit stated here has to
+# be raised again and again, and the build dies with "JavaScript heap out of
+# memory" when it is not (#5722). Bundling needs under 2GB. The limit is stated
+# for this command only, so the result does not depend on the builder; nothing
+# of it reaches the runtime image.
 RUN set -eux; \
-    NODE_OPTIONS=--max-old-space-size=4096 npm run build; \
+    NODE_OPTIONS=--max-old-space-size=4096 ./node_modules/.bin/vite build; \
     test -s dist/index.html; \
     # The stamp is the point of the ARG — if the vite plugin ever stops
     # injecting it, this build fails here rather than shipping a bundle that
