@@ -226,20 +226,22 @@ function Group({ project, work, steps, attach, list, canAttach }: MyComputerProp
           return (
             <li key={line.key} data-attach-row={line.key} data-say={say.is}>
               <span className="attach-tile"><AttachToolMark tool={line.tool} /></span>
-              <span className="grid min-w-0 flex-1">
-                <b className="attach-name"><span className="truncate">{name}</span><em>{tool}</em></b>
-                <Said say={say} />
-                {failureAt(line.key)}
+              <span className="attach-body">
+                <span className="attach-text">
+                  <b className="attach-name"><span className="truncate">{name}</span><em>{tool}</em></b>
+                  <Said say={say} />
+                  {failureAt(line.key)}
+                </span>
+                {say.is === "failed" && own !== null && list.blocked === null && canAttach ? (
+                  <Button ref={hold(`act:${line.key}`)} size="sm" variant="secondary" disabled={busy} aria-label={formatMessage("workItems.attach.againOf", { folder: name })} onClick={() => void again(line, own)}>
+                    {formatMessage("workItems.attach.again")}
+                  </Button>
+                ) : say.is === "codexOnce" && list.oort !== null ? (
+                  <Button ref={hold(`act:${line.key}`)} size="sm" variant="secondary" onClick={() => setLinesFor(line.key)}>
+                    {formatMessage("workItems.attach.codexShow")}
+                  </Button>
+                ) : null}
               </span>
-              {say.is === "failed" && own !== null && list.blocked === null && canAttach ? (
-                <Button ref={hold(`act:${line.key}`)} size="sm" variant="secondary" disabled={busy} aria-label={formatMessage("workItems.attach.againOf", { folder: name })} onClick={() => void again(line, own)}>
-                  {formatMessage("workItems.attach.again")}
-                </Button>
-              ) : say.is === "codexOnce" && list.oort !== null ? (
-                <Button ref={hold(`act:${line.key}`)} size="sm" variant="secondary" onClick={() => setLinesFor(line.key)}>
-                  {formatMessage("workItems.attach.codexShow")}
-                </Button>
-              ) : null}
               {isRunning ? null : (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -344,7 +346,8 @@ function Said({ say }: { say: AttachSay }) {
   return (
     <span role="status" className="attach-said">
       {say.is === "running" ? <span aria-hidden="true" className="attach-dot" /> : null}
-      <span className="truncate">{words}</span>
+      {/* 업무의 이름은 길 수 있어 한 줄로 줄인다. 앱이 하는 말은 끝까지 읽혀야 한다. */}
+      <span className={say.is === "work" ? "truncate" : undefined}>{words}</span>
     </span>
   );
 }

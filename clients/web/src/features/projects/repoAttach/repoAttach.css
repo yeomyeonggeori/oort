@@ -27,11 +27,34 @@
   background-color: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* 글과 단추. 글이 줄지 않고는 단추가 옆에 못 서면 단추가 글 아래로 간다. 「…」는 이 밖의 오른쪽이라, 보이는 차례가 Tab 차례와 같다. */
+.attach-body {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 0px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+.attach-text {
+  display: grid;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
 .project-seats .attach-name {
   display: flex;
   min-inline-size: 0;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
+}
+/* 단추로 고를 것이 있는 줄은 이름이 끝까지 읽힌다: 길면 줄을 바꾼다(글자 수는 `FOLDER_NAME_MOST`가 막는다). 다른 줄은 확정 화면대로 한 줄이다. */
+.attach-body:has(> button) > .attach-text > .attach-name {
+  flex-wrap: wrap;
+  & > span {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 .attach-name > em {
   flex-shrink: 0;
@@ -195,6 +218,23 @@
   inline-size: 18px;
   margin-inline-start: -18px;
   content: "❯";
+}
+/* 도는 줄. 앱의 도는 표시 그대로이되, 움직임을 줄이면 멈춰 선다: 무엇을 하는 중인지는 옆의 글이 말한다. */
+.attach-pane-running {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  & > svg {
+    inline-size: 12px;
+    block-size: 12px;
+    flex-shrink: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attach-pane-running > svg {
+    animation: none;
+  }
 }
 .attach-pane-done {
   display: flex;

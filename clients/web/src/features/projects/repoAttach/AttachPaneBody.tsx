@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { connectionToolName } from "@momo/core/features/projects/words";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { CODEX_SETTINGS, shortFolder } from "./folderNames";
@@ -38,7 +38,10 @@ export function AttachPaneBody({ label, pane, busy, byHand, codex }: {
       {steps.map((one) => (
         <div key={one.step} data-step={one.step} data-state={one.state}>
           <p className="attach-pane-line">{one.line}</p>
-          <p className={one.state === "failed" ? "text-danger" : undefined}>{"key" in one.said ? formatMessage(one.said.key) : formatMessage(one.said.withTool, { tool })}</p>
+          <p className={one.state === "failed" ? "text-danger" : one.state === "running" ? "attach-pane-running" : undefined}>
+            {one.state === "running" ? <Loader2 aria-hidden="true" className="spinner-busy" /> : null}
+            <span>{"key" in one.said ? formatMessage(one.said.key) : formatMessage(one.said.withTool, { tool })}</span>
+          </p>
           {one.step === "add" && one.state === "failed" && byHand !== null ? (
             <p>{formatMessage("workItems.attach.paneByHand", { tool })}<code>{byHand}</code></p>
           ) : null}

@@ -249,6 +249,7 @@ describe("붙이기 (D3-q 2 · 4 · 8)", () => {
   it("칸에는 정해진 글만 서고, 값과 비밀번호는 화면과 저장소 어디에도 없다", async () => {
     await open();
     await attach();
+    expect(screen.getByTestId("attach-pane").querySelector(".spinner-busy")).toBeNull();
     expect(screen.getByTestId("attach-pane").textContent).toBe(
       "~/projects/앱oort login --server https://oort.example --with-token --here로그인했어요. 이 프로젝트의 업무만 써요."
       + "claude mcp add --scope user oort -- oort mcp --tool claude_codeClaude Code에 넣었어요.붙였어요. 새로 여는 Claude Code부터 이어져요."
@@ -267,6 +268,9 @@ describe("붙이기 (D3-q 2 · 4 · 8)", () => {
     expect(dockGuestSnapshot()?.busy).toBe(true);
     const before = world.shell.heard.length;
     const pane = screen.getByTestId("attach-pane");
+    // 도는 표시는 도는 줄 하나에만 서고, 말은 글이 한다.
+    const marks = pane.querySelectorAll(".spinner-busy");
+    expect([marks.length, marks[0]?.getAttribute("aria-hidden"), marks[0]?.closest("p")?.textContent]).toEqual([1, "true", "로그인 중"]);
     for (const key of ["a", "Enter", "c"]) fireEvent.keyDown(pane, { key });
     fireEvent.input(pane, { data: "rm" });
     fireEvent.paste(pane, { clipboardData: { getData: () => "rm" } });
