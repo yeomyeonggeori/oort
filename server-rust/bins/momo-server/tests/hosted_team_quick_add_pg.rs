@@ -1325,14 +1325,17 @@ async fn qa_t11_t12_t13_closed_body_v82_and_d13_boundary() {
         );
     }
 
-    // QA-T12 (ADR-0186 V8-2): ordinary POST .../members does NOT widen approved_channel_ids
+    // QA-T12 (ADR-0186 V8-2, narrowed by ADR-0162 증보 20 SY2): an ordinary POST .../members by an
+    // administrator who could not approve there seats the agent and does NOT widen approved_channel_ids.
+    // By one who could, it does: `agent_invites_pg::seat_is_approval_8092`.
+    let outside_admin = w.human("OutsideAdmin", "admin").await;
     let add_resp = w
         .http
         .post(format!(
             "{}/v1/workspaces/{}/channels/{priv_ch}/members",
             w.base, w.ws
         ))
-        .bearer_auth(&admin.token)
+        .bearer_auth(&outside_admin.token)
         .json(&json!({"memberId": team.agent_id}))
         .send()
         .await

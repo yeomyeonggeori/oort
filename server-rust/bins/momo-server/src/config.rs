@@ -2634,7 +2634,9 @@ pub struct MentionSettings {
     /// connection is not approved for raises an in-place 「이 채널에서 쓰기」
     /// approval card with a held run. Off: the old notice line, nothing else.
     /// It is the door's off switch, not a widening of HAP-E3 — the grant still
-    /// needs a workspace admin's explicit approval of that one channel.
+    /// needs a workspace admin's explicit approval of that one channel. That
+    /// admin seating the agent there is the same approval (증보 20 SY2, #8092),
+    /// so off closes it too: a seat is then only a seat.
     ///
     /// Parsed like the subscription switch: unset, blank or an exact `true` is
     /// on; any other value is off, so a misspelled "off" closes the door.
