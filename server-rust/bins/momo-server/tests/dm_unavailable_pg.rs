@@ -27,6 +27,8 @@
 mod common;
 #[path = "common/dm_rooms.rs"]
 mod dm_rooms;
+#[path = "common/expression_children.rs"]
+mod expression_children;
 #[path = "common/moderation_world.rs"]
 mod moderation_world;
 
@@ -42,6 +44,18 @@ use momo_test_support::test_lock;
 use reqwest::Method;
 use serde_json::{json, Value};
 use uuid::Uuid;
+
+/// A picture on a card is read by a child program of `momo-expressions`; `security_pack.sh` builds it first where this name stands.
+fn require_expression_decoder() {
+    if std::env::var_os("OORT_EXPRESSION_DECODER").is_some() {
+        return;
+    }
+    let path = expression_children::ready("momo-expression-decoder");
+    assert!(
+        path.is_ok(),
+        "build the decoder first: cargo build -p momo-expressions --bins ({path:?})"
+    );
+}
 
 /// The ways in that the list names, by the test here that presses them. One that is written together with another is pressed
 /// with it.
@@ -293,6 +307,7 @@ async fn an_agents_ways_in_are_shut_too() {
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
 async fn what_a_person_asks_of_an_agent_is_something_new() {
+    require_expression_decoder();
     let _guard = test_lock().await;
     let rig = Rig::new().await;
     // `member`, `admin` and the connected agent sit in `group`.
