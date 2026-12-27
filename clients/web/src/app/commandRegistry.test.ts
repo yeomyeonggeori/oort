@@ -23,6 +23,7 @@ import {
   APPEARANCE_THREAD_LAYOUTS,
   APPEARANCE_WALLPAPER_IDS,
 } from "@momo/core/design/appearanceCommandValues";
+import { TERMINAL_APP_BINDINGS } from "@momo/core/features/workbench/keymap";
 import { REGISTERED_SHORTCUTS } from "@/app/keyboardShortcuts";
 
 // =============================================================================
@@ -47,6 +48,7 @@ const EVERYTHING = {
   canOpenLocalCard: () => false,
   sidebarList: { collapsed: false },
   huddle: { action: "start" as const },
+  terminal: true,
 };
 
 const switcherSource = readFileSync("src/app/QuickSwitcherPalette.tsx", "utf8");
@@ -62,6 +64,14 @@ describe("명령 레지스트리 ↔ 단축키 정본", () => {
     for (const id of pointed) {
       expect(registered).toContain(id);
     }
+  });
+
+  it("앱 전역 표에 없는 키캡은 터미널 표의 키 그대로다 (#8091)", () => {
+    const withKeys = visibleCommands(EVERYTHING).filter((command) => command.keycaps !== undefined);
+    expect(withKeys.map((command) => command.id)).toEqual(["terminal.open"]);
+    expect(withKeys[0]!.keycaps).toEqual(TERMINAL_APP_BINDINGS.find((b) => b.id === "toggle-dock")!.keycaps);
+    // 한 줄에 키의 출처가 둘이면 어느 쪽이 맞는지 알 수 없다.
+    expect(withKeys.every((command) => command.shortcutId === undefined)).toBe(true);
   });
 
   it("팔레트에 노출된다고 표시한 단축키는 전부 레지스트리에 있다", () => {

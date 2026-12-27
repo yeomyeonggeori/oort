@@ -23,6 +23,7 @@ import type { EchoPins, PendingMessage } from "@momo/core/features/timeline/mode
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { updateAppearance } from "@/design/theme";
+import { answerPath } from "@/features/inbox/anchor";
 import { ChatShell } from "./ChatShell";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -31,6 +32,14 @@ const ME = "00000000-0000-7000-8000-000000000101";
 
 const virtuoso = vi.hoisted(() => ({
   data: [] as { kind: string; key: string }[],
+}));
+
+/** 「답 보기」의 글 찾기와 글 착지 (#8126). */
+const landing = vi.hoisted(() => ({ find: vi.fn(), watch: vi.fn((_id: string) => () => undefined) }));
+vi.mock("@momo/core/features/timeline/findAnswer", () => ({ findAnswer: landing.find }));
+vi.mock("@/features/inbox/anchor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/inbox/anchor")>()),
+  watchForMessageId: landing.watch,
 }));
 
 /** 이 시험이 훅 대신 내놓는 값(메시지·에코·장부·시계 차이). */
@@ -221,7 +230,7 @@ function sessionValue(): SessionContextValue {
   };
 }
 
-function mountShell(): void {
+function mountShell(path = `/c/${CHANNEL}`): void {
   host = document.createElement("div");
   document.body.append(host);
   mountedRoot = createRoot(host);
@@ -237,7 +246,7 @@ function mountShell(): void {
           { value: sessionValue() },
           createElement(
             MemoryRouter,
-            { initialEntries: [`/c/${CHANNEL}`] },
+            { initialEntries: [path] },
             createElement(
               Routes,
               null,
@@ -377,5 +386,17 @@ describe("#6986 — ChatShell은 개인 설정의 배치 값(줄 보기)을 목�
     timelineOver.value = { state: { messages: [FIRST, BOUNDARY], oldestSeq: 1, newestSeq: 2 } };
     mountShell();
     expect(document.querySelectorAll(".bubble-row")).toHaveLength(2);
+  });
+});
+
+// #8126: 업무 줄의 「답 보기」는 답이 스레드에 있는지 채널에 있는지 모른 채 온다. 채널에 선 답이면 보통의 `?msg=` 착지로 넘겨야 한다. 훅 시험은 넘기는
+// 데까지만 본다.
+describe("#8126 — ChatShell은 채널에 선 답을 찾으면 그 글로 착지한다", () => {
+  it("찾은 답이 스레드 답글이 아니면 그 글을 찾아 간다", async () => {
+    hookGives(new Map(), 0);
+    landing.find.mockResolvedValue({ message: FIRST, root: null });
+    mountShell(answerPath(CHANNEL, FIRST.id));
+    await vi.waitFor(() => expect(landing.watch).toHaveBeenCalledWith(FIRST.id, expect.anything()));
+    expect(landing.find).toHaveBeenCalledWith(WS, CHANNEL, FIRST.id);
   });
 });

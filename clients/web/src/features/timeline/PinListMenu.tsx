@@ -7,6 +7,7 @@ import { menuRowClass } from "@/design/ui/dropdown-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { appNote } from "@momo/core/features/timeline/appVoice";
 import {
@@ -91,6 +92,7 @@ export function PinListMenu({
   onRetry: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const verdictOf = useHiddenVerdict();
   const contentRef = useRef<HTMLDivElement | null>(null);
   // 닫힐 때 ⋮ 단추로 초점을 돌려줄지 허용 목록으로 판정한다(#6680):
   // Esc와 항목 선택(점프)만 ⋮로 돌려주고, 바깥 클릭 · ⋮ 다시 누르기 · 채널 이동 같은
@@ -215,10 +217,13 @@ export function PinListMenu({
           )
         ) : (
           entries.map((entry) => {
-            const author = memberFor(directory, entry.authorMemberId);
-            const name =
-              author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
-            const excerpt = pinExcerpt(formatMessage, entry.body, EXCERPT_MAX_CHARS);
+            const hidden = verdictOf(entry.messageId) !== null;
+            const author = hidden ? null : memberFor(directory, entry.authorMemberId);
+            const name = hidden ? "" : (author?.displayName ?? formatMessage(missingMemberLabelKey(directory)));
+            // 가린 글은 언제 고정됐는지만 남는다(ADR-0241 D5). 누르면 그 글의 자리로 가고, 거기서 펼친다.
+            const excerpt = hidden
+              ? { empty: true, text: formatMessage("moderation.hidden.text") }
+              : pinExcerpt(formatMessage, entry.body, EXCERPT_MAX_CHARS);
             return (
               <button
                 key={entry.messageId}

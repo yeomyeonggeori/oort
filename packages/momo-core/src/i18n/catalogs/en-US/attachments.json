@@ -9,7 +9,7 @@
   "attachments.lightbox.fit": "Fit",
   "attachments.lightbox.fallbackTitle": "Image preview",
   "attachments.lightbox.description": "Image {position}. Use the left and right arrow keys to move between images, and the plus and minus keys to zoom.",
-  "attachments.lightbox.emptyTitle": "No image to display.",
+  "attachments.lightbox.emptyTitle": "No image to display",
   "attachments.lightbox.downloadFailed": "Couldn't download the file. Check your connection and try again.",
   "attachments.lightbox.emptyDetail": "Close the lightbox and choose another image.",
   "attachments.lightbox.previous": "Previous image",

@@ -242,24 +242,24 @@ export function runEmptyState(
 ): RunEmptyState {
   if (progress === null) {
     return {
-      headline: "아직 받은 기록이 없어요.",
+      headline: "아직 받은 기록이 없어요",
       detail: "이 화면을 연 뒤에 도착한 진행이 여기에 쌓여요.",
     };
   }
   if (progress.phase === "queued") {
     return {
-      headline: "아직 아무도 일을 가져가지 않았어요.",
+      headline: "아직 아무도 일을 가져가지 않았어요",
       detail: "에이전트가 가져가면 여기에 기록이 쌓여요.",
     };
   }
   if (isOpenRunPhase(progress.phase)) {
     return {
-      headline: "가져갔지만 아직 보고가 없어요.",
+      headline: "가져갔지만 아직 보고가 없어요",
       detail: "에이전트가 단계를 보내면 여기에 쌓여요.",
     };
   }
   return {
-    headline: "남은 기록이 없어요.",
+    headline: "남은 기록이 없어요",
     detail: "이 일에는 에이전트가 보고한 단계가 없었어요.",
   };
 }

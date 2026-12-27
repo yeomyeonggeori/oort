@@ -90,6 +90,11 @@ export function HomeDockHost({dock, active, covered}: {dock: HomeDock; active: b
   );
 }
 
+/** 되돌리기 줄이 지금 서 있는가. */
+export function useHomeDockShown(dock: HomeDock): boolean {
+  return useSyncExternalStore(dock.bar.subscribe, () => dock.bar.get() !== null);
+}
+
 export function HomeMenuHost({dock}: {dock: HomeDock}): React.JSX.Element {
   return <>{useSyncExternalStore(dock.menu.subscribe, dock.menu.get, dock.menu.get)}</>;
 }

@@ -5,14 +5,14 @@ import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
 
 // =============================================================================
 // 바로 시키기의 상대 (#8125). 사람이 고른 상대를 이 기기에 계정 칸 · 워크스페이스 · 사람마다 하나씩 적는다. 고르지 않았으면
-// 없음이고 그때의 상대(코메토)는 코어 `askTarget`이 정한다. 저장이 막혀 있으면 이 창 동안만 기억한다. 칸과 접힌 레일의 문이
+// 없음이고 그때의 상대(코메토)는 코어 `askTarget`이 정한다. 앱 아이콘 만들기 창(#8158)은 자기 것을 따로 적는다(`purpose`). 저장이 막혀 있으면 이 창 동안만 기억한다. 칸과 접힌 레일의 문이
 // 같은 얼굴을 그리므로 바뀌면 함께 다시 그린다. 계정 것이라 계정을 지우면 함께 지운다(ADR-0227 D5, `app/accountData.ts`).
 // =============================================================================
 
 const slotPrefix = (slot: number) => `${slotScopedName("momo.quick-ask.agent.v1", slot)}:`;
 
-export const askAgentKey = (workspaceId: string, memberId: string, slot: number = getCurrentSlot()) =>
-  `${slotPrefix(slot)}${idKey(workspaceId)}:${idKey(memberId)}`;
+export const askAgentKey = (workspaceId: string, memberId: string, slot: number = getCurrentSlot(), purpose = "") =>
+  `${slotPrefix(slot)}${idKey(workspaceId)}:${idKey(memberId)}${purpose}`;
 
 /** 저장이 막혀 못 남긴 선택. */
 const unsaved = new Map<string, string>();
@@ -39,11 +39,11 @@ function changed(): void {
 
 subscribeAccountSwitch(changed);
 
-export function useChosenAskAgent(workspaceId: string, memberId: string): [string | null, (agentId: string) => void] {
-  const chosen = useSyncExternalStore(subscribe, () => read(askAgentKey(workspaceId, memberId)), () => null);
+export function useChosenAskAgent(workspaceId: string, memberId: string, purpose?: ":app-icon"): [string | null, (agentId: string) => void] {
+  const chosen = useSyncExternalStore(subscribe, () => read(askAgentKey(workspaceId, memberId, undefined, purpose)), () => null);
   const choose = useCallback(
     (agentId: string) => {
-      const key = askAgentKey(workspaceId, memberId);
+      const key = askAgentKey(workspaceId, memberId, undefined, purpose);
       try {
         localStorage.setItem(key, agentId);
         unsaved.delete(key);
@@ -52,7 +52,7 @@ export function useChosenAskAgent(workspaceId: string, memberId: string): [strin
       }
       changed();
     },
-    [workspaceId, memberId]
+    [workspaceId, memberId, purpose]
   );
   return [chosen, choose];
 }

@@ -1,0 +1,204 @@
+/* 앱 아이콘 만들기 창과 대화의 카드 (#8158, 확정 시안 icon-make-2). 그림 바닥은 둘이 같고 카드 쪽이 한 단 작다.
+ *
+ * `main.tsx`가 불러온다. 카드가 타임라인 모듈 그래프 안에 있어서 부품이 직접 가져오면 그 그래프를 esbuild로 묶는 브라우저 시험이 깨진다
+ * (`expressionSet.css`와 같은 까닭). */
+
+.app-icon-stage {
+  --app-icon-choice: 104px;
+  --app-icon-gap: var(--spacing-4);
+  /* 그림자는 두 모드에서 모두 어둡다. 잉크를 그대로 쓰면 다크에서 빛으로 번진다. */
+  --app-icon-shade: light-dark(var(--ink), var(--canvas-bottom));
+  display: grid;
+  justify-items: center;
+  align-content: space-between;
+  block-size: 276px;
+  padding: 28px var(--spacing-4) 14px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(168deg, var(--canvas-top), var(--canvas-mid) 48%, var(--canvas-bottom));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.app-icon-stage-top {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  inline-size: 100%;
+  min-block-size: 136px;
+}
+
+/* 지금 아이콘. */
+.app-icon-big {
+  inline-size: 128px;
+  block-size: 128px;
+  border-radius: 22.5%;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--app-icon-shade) 22%, transparent));
+}
+
+.app-icon-choices {
+  display: flex;
+  justify-content: center;
+  gap: var(--app-icon-gap);
+  inline-size: 100%;
+}
+
+/* 폭이 모자라면 넷이 함께 줄어든다. */
+.app-icon-choice {
+  flex: 0 1 var(--app-icon-choice);
+  aspect-ratio: 1;
+  border-radius: 25%;
+}
+
+.app-icon-choice > img,
+.app-icon-slot {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 22.5%;
+}
+
+.app-icon-choice > img {
+  display: block;
+  animation: app-icon-come var(--motion-standard) var(--motion-ease-standard);
+}
+
+@keyframes app-icon-come {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.app-icon-slot {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink-muted);
+}
+
+.app-icon-choice.app-icon-slot {
+  inline-size: auto;
+  block-size: auto;
+}
+
+.app-icon-slot > svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+/* 고른 것: 바닥색 4 + 잉크 2의 겹 고리. */
+.app-icon-choice[data-selected] {
+  box-shadow:
+    0 0 0 4px var(--canvas-mid),
+    0 0 0 6px var(--ink);
+}
+
+.app-icon-choice:has(> input:focus-visible) {
+  outline: 2px solid var(--focus-ring-ink, var(--accent));
+  outline-offset: 8px;
+}
+
+/* 작은 독: 가운데 하나가 지금 보는 그림이고 나머지는 자리다. */
+.app-icon-dock {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: var(--spacing-2) 10px;
+  border-radius: 19px;
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--surface) 60%, transparent),
+    0 8px 22px -10px color-mix(in srgb, var(--app-icon-shade) 35%, transparent);
+}
+
+.app-icon-dock > * {
+  position: relative;
+  display: block;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 22.5%;
+}
+
+.app-icon-dock > i {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.app-icon-dock img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 22.5%;
+}
+
+.app-icon-dock > b::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 20px;
+  inset-block-end: -6px;
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+
+/* 부탁하는 글과 부탁할 에이전트가 한 칸이다. */
+.app-icon-box {
+  padding: 10px var(--spacing-2) var(--spacing-2) 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.app-icon-box:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus-ring-ink, var(--accent));
+  outline-offset: -2px;
+}
+
+/* 아래 줄은 늘 고르는 단추의 높이라서 그리는 동안에도 창이 들썩이지 않는다. 왼쪽은 글보다 조금 나와 칸의 모서리와 나란하다. */
+.app-icon-box > div {
+  min-block-size: var(--spacing-control);
+  margin: 6px 0 0 -6px;
+}
+
+/* 그리는 동안은 고칠 수 없다. */
+.app-icon-box[data-asked] {
+  border-color: var(--line);
+  background: var(--sheet);
+}
+
+.app-icon-words {
+  display: block;
+  inline-size: 100%;
+  block-size: 44px;
+  overflow-y: auto;
+  resize: none;
+  background: transparent;
+  outline: none;
+}
+
+.app-icon-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  max-inline-size: 100%;
+  min-block-size: var(--spacing-control);
+  padding-inline: var(--spacing-1) 10px;
+  border-radius: 9999px;
+}
+
+/* 대화의 카드. 상자는 대화 안 카드의 한 벌(`ai-card`)이고 여기서는 그림 바닥만 한 단 줄인다. */
+.app-icon-card .app-icon-stage {
+  --app-icon-choice: 96px;
+  --app-icon-gap: 18px;
+  block-size: 246px;
+  padding-block-start: var(--spacing-6);
+}
+
+.app-icon-card .app-icon-stage-top {
+  min-block-size: 112px;
+}
+
+.app-icon-worn {
+  flex: none;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 22.5%;
+}

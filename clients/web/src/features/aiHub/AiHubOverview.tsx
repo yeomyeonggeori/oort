@@ -191,7 +191,7 @@ export function AiHubOverview() {
         <MemberHeroCard agents={overview.activeAgents ?? []} />
       ) : null}
       <div
-        className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2"
+        className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-2"
         data-testid="ai-hub-section-grid"
       >
         {gridCards.map((card) => (

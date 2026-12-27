@@ -152,6 +152,7 @@ async function installRoutes(context) {
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.includes("/messages")) return json(route, { messages: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 

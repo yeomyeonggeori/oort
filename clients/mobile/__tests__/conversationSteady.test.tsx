@@ -855,23 +855,103 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
     expect(screen.queryByTestId('connection-banner')).toBeNull();
   });
 
-  it.each([0, 6])('S1 #4789 High 1: 읽음 상태가 로드된 에이전트 DM의 안읽음 %i·요약 닫힘은 목록 안 머리 여백 하나뿐이다', async unread => {
-    peerKind = 'agent';
-    serverUnread = unread;
-    jest.spyOn(memoryApi, 'getMemorySettings').mockResolvedValue({
-      workspace: {enabled: true, paused: false, resetEpoch: 0}, channels: [], me: {paused: false},
-    });
-    jest.spyOn(memoryApi, 'listMemoryDigests').mockResolvedValue({
-      digests: [], afterSeq: HISTORY_COUNT - unread, summarizedThroughSeq: HISTORY_COUNT,
-    });
-    await openDm();
-    if (unread > 0) {
-      await waitFor(() => expect(screen.getByTestId('missed-digest-dismiss')).toBeTruthy());
-      // 카드는 목록 안이 아니라 머리 덮개 안의 띠다(#5436) - 닫으면 그 높이가 머리 높이에서 빠져 목록 안 머리 여백이 하나만 남는다.
-      expect(within(screen.getByTestId('conversation-header-overlay')).getByTestId('missed-digest-dismiss')).toBeTruthy();
-      fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
+  describe('안 읽은 동안 — 읽던 글을 밀지 않고 머리 밑에 뜬다 (#5436 · #8126)', () => {
+    const DIGESTS = {
+      digests: [{
+        id: 'digest-1', channelId: DM, level: 'window' as const, fromSeq: HISTORY_COUNT - 5, toSeq: HISTORY_COUNT,
+        body: '- 사진은 열두 장으로 맞추기로 했어요', sourceCount: 6, createdAtMs: 0, evidence: [],
+      }],
+      afterSeq: HISTORY_COUNT - 6,
+      summarizedThroughSeq: HISTORY_COUNT,
+    };
+    const NONE = {digests: [], afterSeq: HISTORY_COUNT - 6, summarizedThroughSeq: HISTORY_COUNT};
+    /** 안 읽은 여섯 개로 돌아온 에이전트 1:1. 요약의 답은 `arrive` 를 부를 때 온다. */
+    async function openUnread() {
+      peerKind = 'agent';
+      serverUnread = 6;
+      jest.spyOn(memoryApi, 'getMemorySettings').mockResolvedValue({
+        workspace: {enabled: true, paused: false, resetEpoch: 0}, channels: [], me: {paused: false},
+      });
+      let answer: (page: typeof DIGESTS) => void = () => {};
+      const asked = jest.spyOn(memoryApi, 'listMemoryDigests').mockReturnValue(new Promise(resolve => {
+        answer = resolve as never;
+      }));
+      await openDm();
+      await waitFor(() => expect(asked).toHaveBeenCalled());
+      layoutOf('conversation-header-overlay', 121);
+      return async (page: typeof DIGESTS) => {
+        await act(async () => answer(page));
+        await settle();
+      };
     }
-    expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+    const layoutOf = (testID: string, height: number) =>
+      fireEvent(screen.getByTestId(testID), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 390, height}}});
+    const room = () => flat(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop;
+    const pills = () => flat(screen.getByTestId('timeline-top-pills').props.style).top;
+    const layer = () => screen.getByTestId('conversation-digest-layer');
+
+    it('기다리는 동안에는 아무것도 서지 않고, 요약이 오면 머리 밑에 떠서 목록의 여백은 그대로 두고 알약만 비킨다', async () => {
+      const arrive = await openUnread();
+      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+      expect([room(), pills()]).toEqual([121, 121]);
+      resetMessageRowRenderCount();
+      resetTimelineRenderItemCount();
+
+      await arrive(DIGESTS);
+      layoutOf('conversation-digest-layer', 62);
+      expect(within(layer()).getByTestId('missed-digest-card')).toBeTruthy();
+      expect(flat(layer().props.style)).toMatchObject({position: 'absolute', top: 121});
+      // 머리 덮개와 목록 안에는 없다 — 머리 높이도 목록의 첫 여백도 요약을 모른다.
+      expect(within(screen.getByTestId('conversation-header-overlay')).queryByTestId('missed-digest-card')).toBeNull();
+      expect(within(screen.getByTestId('timeline-list')).queryByTestId('missed-digest-card')).toBeNull();
+      expect([room(), pills()]).toEqual([121, 121 + 62]);
+
+      fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
+      layoutOf('conversation-digest-layer', 0);
+      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+      expect([room(), pills()]).toEqual([121, 121]);
+      // 서고 걷히는 동안 글은 한 줄도 다시 그려지지 않았다.
+      expect([timelineRenderItemCount(), messageRowRenderCount()]).toEqual([0, 0]);
+    });
+
+    it('요약이 없으면 끝까지 아무것도 서지 않는다', async () => {
+      const arrive = await openUnread();
+      await arrive(NONE);
+      expect(screen.queryByTestId('missed-digest-card')).toBeNull();
+      expect([room(), pills()]).toEqual([121, 121]);
+    });
+
+    it('연결 띠가 서면 요약은 그 밑에, 알약은 둘 다의 밑에 선다', async () => {
+      const arrive = await openUnread();
+      await arrive(DIGESTS);
+      layoutOf('conversation-digest-layer', 62);
+      const client = socket();
+      await act(async () => {
+        client.state = 'connecting';
+        client.__emit('connecting', {code: 1, reason: 'transport closed'});
+      });
+      await settle(DISPLAY_GRACE_MS + 1_000);
+      layoutOf('connection-banner-layer', 36);
+      expect([flat(layer().props.style).top, pills(), room()]).toEqual([121 + 36, 121 + 36 + 62, 121]);
+    });
+
+    it('대화 안에서 찾는 동안에는 숨고 자리도 내주지 않는다 — 걷지는 않아서 닫은 기억이 남는다', async () => {
+      const arrive = await openUnread();
+      await arrive(DIGESTS);
+      layoutOf('conversation-digest-layer', 62);
+      fireEvent.press(await screen.findByTestId('conversation-search'));
+      await waitFor(() => expect(screen.getByTestId('conversation-search-row')).toBeTruthy());
+      const hidden = screen.getByTestId('conversation-digest-layer', EVEN_HIDDEN);
+      expect(flat(hidden.props.style).display).toBe('none');
+      expect(within(hidden).getByTestId('missed-digest-card', EVEN_HIDDEN)).toBeTruthy();
+      expect(pills()).toBe(121);
+    });
+  });
+
+  it('S1 #4789 High 1: 안 읽은 것이 없으면 목록 안 머리 여백 하나뿐이다', async () => {
+    peerKind = 'agent';
+    serverUnread = 0;
+    await openDm();
     fireEvent(screen.getByTestId('conversation-header-overlay'), 'layout', {
       nativeEvent: {layout: {x: 0, y: 0, width: 390, height: 121}},
     });
@@ -883,39 +963,6 @@ describe('연결 띠는 목록의 높이를 바꾸지 않는다', () => {
       if (node.type === 'View') expect(flat(node.props.style).paddingTop ?? 0).toBe(0);
       node = node.parent;
     }
-  });
-
-  it('S1 #5436: 안 읽은 동안 카드는 머리 덮개의 띠라서 착지 자리와 상관없이 머리 밑에 서고, 목록 위 여백·위 필은 카드 밑에서 시작한다', async () => {
-    peerKind = 'agent';
-    serverUnread = 6;
-    jest.spyOn(memoryApi, 'getMemorySettings').mockResolvedValue({
-      workspace: {enabled: true, paused: false, resetEpoch: 0}, channels: [], me: {paused: false},
-    });
-    jest.spyOn(memoryApi, 'listMemoryDigests').mockResolvedValue({
-      digests: [], afterSeq: HISTORY_COUNT - 6, summarizedThroughSeq: HISTORY_COUNT,
-    });
-    await openDm();
-    await waitFor(() => expect(screen.getByTestId('missed-digest-card')).toBeTruthy());
-    // 목록은 바닥에 앉으므로 목록 머리의 카드는 머리 밑으로 밀려 올라가 가렸다(402×874 실측 겹침 82pt). 카드는 목록 안에 없다.
-    expect(within(screen.getByTestId('timeline-list')).queryByTestId('missed-digest-card')).toBeNull();
-    const overlay = screen.getByTestId('conversation-header-overlay');
-    const header = within(overlay).getByTestId('conversation-header');
-    // 띠는 알약 줄 **다음** 형제다 - 알약 줄 밑에서 시작한다.
-    expect(
-      within(header).getAllByTestId(/^(conversation-header-row|missed-digest-card)$/).map(node => node.props.testID),
-    ).toEqual(['conversation-header-row', 'missed-digest-card']);
-    // 카드는 한 줄 띠다(뒷면 + 카드, 8 + 46 + 8 = 62pt, 시뮬레이터 실측 머리 덮개 0–124 → 0–186) - 목록에는 없고 머리 안에 서며 뒷면이 그 안에 든다.
-    expect(within(overlay).getByTestId('missed-digest-band')).toBeTruthy();
-    // 머리 덮개가 띠까지 잰 높이(121 + 62)가 목록 위 여백과 위 필의 높이다 - 맨 위의 날짜 칩·안 읽음 구분선이 띠 **밑**에서 시작한다(검수 B1: 「목록 첫 내용 위끝 ≥ 띠 아래끝」).
-    fireEvent(overlay, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 390, height: 121 + 62}}});
-    expect(flat(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop).toBe(121 + 62);
-    expect(flat(screen.getByTestId('timeline-top-pills').props.style).top).toBe(121 + 62);
-    // 닫으면 띠가 사라지고 머리가 다시 121 을 재서 여백이 하나만 남는다.
-    fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
-    expect(screen.queryByTestId('missed-digest-card')).toBeNull();
-    fireEvent(overlay, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 390, height: 121}}});
-    expect(flat(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop).toBe(121);
-    expect(flat(screen.getByTestId('timeline-top-pills').props.style).top).toBe(121);
   });
 
   it('S1 #4789 머리·연결 띠 높이는 목록 안 여백과 위 필로 건너가며 셀은 다시 그려지지 않는다', async () => {

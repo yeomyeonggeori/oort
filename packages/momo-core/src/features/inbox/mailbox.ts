@@ -5,6 +5,7 @@ import { attachmentPreviewLine } from "../attachments/model";
 import type { FilterTabsSpec } from "../common/filterTabs";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
+import { copyWithoutInvites } from "../../lib/inviteMask";
 import type { InboxWireKind, ServerInboxItem } from "./serverInbox";
 import {
   mailboxSource,
@@ -148,6 +149,8 @@ export interface MailboxEntry {
   /** 타임라인 앵커와 읽음 커서를 옮길 위치. */
   seq?: number;
   messageId?: string;
+  /** 이름과 말이 온 글. `messageId`(앵커)와 다를 때만 있다: 내 글에 달린 답글의 줄은 자리가 내 글이고 말은 마지막 답글이다. */
+  saidInMessageId?: string;
   /** 스레드 항목의 루트 메시지 id. 답장은 이 루트로 보낸다. */
   rootId?: string;
   /** 스레드 항목: 내 글(루트)의 본문 한 줄. 패널이 맥락 맨 위에 둔다. */
@@ -166,6 +169,8 @@ export interface MailboxEntry {
   /** 답글 항목: 내가 쓴 글(인용된 글)의 본문 한 줄. */
   quotedPreview?: string;
   quotedDeleted?: boolean;
+  /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
+  hidden?: true;
 }
 
 // ---- 읽음 -------------------------------------------------------------
@@ -189,7 +194,8 @@ function unreadCountOf(readState: ReadState | undefined): number {
 
 function bodyLine(formatMessage: FormatMessage, message: Message): string {
   if (message.state === "deleted") return formatMessage("inbox.preview.deleted");
-  const body = (message.body ?? "").trim().replace(/\s+/g, " ");
+  // 받은함의 한 줄은 사본이다: 초대 코드는 싣지 않는다(ADR-0243 D12).
+  const body = copyWithoutInvites(message.body ?? "", formatMessage).trim().replace(/\s+/g, " ");
   if (body.length > 0) return body;
   // 글 없이 사진·파일만 보낸 메시지(#4294): 「내용 없는 메시지」가 아니라 무엇이 왔는지 말한다.
   return (
@@ -323,7 +329,7 @@ export function threadEntry(input: {
     typeLabel: formatMessage("inbox.mailboxType.thread", { channel: input.channelLabel }),
     source: mailboxSource("thread", input.place, true),
     actor,
-    ...(reply ? { actorMemberId: reply.authorMemberId } : {}),
+    ...(reply ? { actorMemberId: reply.authorMemberId, saidInMessageId: reply.id } : {}),
     actorIsAgent: replyAuthor?.isAgent ?? false,
     preview: reply
       ? bodyLine(formatMessage, reply)

@@ -16,14 +16,13 @@ import {
   type WorkSession,
 } from "@momo/core/lib/api";
 import {
-  STOP_ACTION_LABEL,
-  STOP_CONFIRM_ASK,
-  STOP_CONFIRM_DETAIL,
-  STOP_NOT_RUNNING_LINE,
-  STOP_OWNER_ONLY_LINE,
-  STOP_STOPPED_LINE,
-  stopFailureLine,
-  stopRequestedLine,
+  STOP_ACTION_KEY,
+  STOP_DESKTOP_ASK_KEY,
+  STOP_NOT_RUNNING_KEY,
+  STOP_OWNER_ONLY_KEY,
+  STOP_STOPPED_KEY,
+  stopFailureKey,
+  stopRequestedKey,
   stopsWithKill,
 } from "@momo/core/features/work/stopWork";
 import { useSession } from "@/app/session";
@@ -415,13 +414,14 @@ function SessionActions({
   excerptOpen: boolean;
   excerptRef: React.RefObject<HTMLButtonElement>;
 }) {
+  const formatMessage = useFormatMessage();
   const { session: auth, workspaceId } = useSession();
   const [armed, setArmed] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
   /** The kill route's answer as one line (#5595); null until it answered. */
-  const [requested, setRequested] = useState<string | null>(null);
+  const [requested, setRequested] = useState<ReturnType<typeof stopRequestedKey> | null>(null);
 
   // 캐럿 (#5595 design-review H-1, `StopRunControl` #3854 H-1과 같은 규칙). 누른 단추가 확인 줄로
   // 바뀌면 그 단추가 사라져 캐럿이 <body>로 떨어진다. 무장하면 안전한 쪽(취소)으로, 접으면 무장
@@ -437,7 +437,7 @@ function SessionActions({
   const questionId = `work-end-question-${session.id.toLowerCase()}`;
 
   const kill = stopsWithKill(session, hosts);
-  const verb = kill ? STOP_ACTION_LABEL : "세션 종료";
+  const verb = kill ? formatMessage(STOP_ACTION_KEY) : "세션 종료";
   const done = kill ? requested !== null : ended;
   // 내가 멈춘 세션만 「멈췄어요」를 말한다(폰과 같은 규칙). 원장이 ended를 말할 때까지는 요청 줄이다.
   const stopped = kill && requested !== null && session.status === "ended";
@@ -445,14 +445,14 @@ function SessionActions({
   const owner = uuidEq(session.memberId, auth.member.id);
   const endReason = !running
     ? kill
-      ? STOP_NOT_RUNNING_LINE
+      ? formatMessage(STOP_NOT_RUNNING_KEY)
       : session.status === "orphaned"
         // Same M1 rule as observerStream: orphaned is resumable, not closed.
         ? "호스트 연결이 끊긴 세션이에요."
         : "이미 닫힌 세션이에요."
     : !owner
       ? kill
-        ? STOP_OWNER_ONLY_LINE
+        ? formatMessage(STOP_OWNER_ONLY_KEY)
         : "세션을 시작한 사람만 종료할 수 있어요."
       : null;
 
@@ -478,9 +478,9 @@ function SessionActions({
     const caretInside = () => sectionRef.current?.contains(document.activeElement) ?? false;
     try {
       if (kill) {
-        const line = stopRequestedLine(await killWorkSession(workspaceId, session.id));
+        const answer = await killWorkSession(workspaceId, session.id);
         focusOutcome.current = caretInside();
-        setRequested(line);
+        setRequested(stopRequestedKey(answer));
       } else {
         await endWorkSession(workspaceId, session.id);
         focusOutcome.current = caretInside();
@@ -489,7 +489,7 @@ function SessionActions({
       setArmed(false);
     } catch (caught) {
       // 실패하면 확인 줄이 남는다: 아직 도는 작업에 다시 누를 수 있어야 한다.
-      setError(kill ? stopFailureLine(caught) : "세션을 종료하지 못했어요. 다시 시도해 주세요.");
+      setError(kill ? formatMessage(stopFailureKey(caught)) : "세션을 종료하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setPending(false);
     }
@@ -501,7 +501,7 @@ function SessionActions({
       {armed && (
         <p id={questionId} className="break-keep text-meta text-ink" data-testid="work-end-warning">
           {kill
-            ? `${STOP_CONFIRM_ASK} ${STOP_CONFIRM_DETAIL}`
+            ? formatMessage(STOP_DESKTOP_ASK_KEY)
             : "세션 기록만 닫아요. 호스트에서 돌던 작업은 그대로 남을 수 있어요."}
         </p>
       )}
@@ -547,7 +547,7 @@ function SessionActions({
               data-testid="work-end-commit"
             >
               {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {kill ? STOP_ACTION_LABEL : pending ? "종료 중" : "종료 확정"}
+              {kill ? formatMessage(STOP_ACTION_KEY) : pending ? "종료 중" : "종료 확정"}
             </Button>
           </span>
         )}
@@ -574,7 +574,7 @@ function SessionActions({
         </p>
       )}
       {/* 답 줄은 캐럿이 머물 수 있는 문장이다(탭 순서에는 자리를 만들지 않는다). 상태 영역이라
-          「멈추기를 요청했어요」 → 「멈췄어요」로 바뀌는 것도 읽힌다. */}
+          「그만하기를 요청했어요」 → 「멈췄어요」로 바뀌는 것도 읽힌다. */}
       {kill && requested !== null && (
         <p
           ref={outcomeRef}
@@ -583,7 +583,7 @@ function SessionActions({
           className="break-keep text-meta text-ink-muted focus-visible:focus-ring"
           data-testid="work-stop-requested"
         >
-          {stopped ? STOP_STOPPED_LINE : requested}
+          {formatMessage(stopped ? STOP_STOPPED_KEY : requested)}
         </p>
       )}
       {ended && (
@@ -1373,7 +1373,7 @@ export function WorkSessionDetail({
           folded.rows.length === 0 &&
           trust === "local" && (
             <EmptyInvite
-              headline="아직 진행 내역이 없어요."
+              headline="아직 진행 내역이 없어요"
               detail={emptyStepsDetail(session, hosts)}
               testId="work-detail-empty"
             />

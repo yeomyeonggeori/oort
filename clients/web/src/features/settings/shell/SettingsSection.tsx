@@ -40,8 +40,9 @@ export function SettingsSection({
       )}
     >
       {hasHeader ? (
-        <div className="flex min-w-0 items-end gap-4 px-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-px">
+        // 글 칸이 이름 바닥(144)보다 좁아지면 오른쪽의 것이 아래 줄로 내려온다(#8126). 줄이지 않으면 영어 제목이 폭 360에서 글자마다 접힌다.
+        <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2 px-4">
+          <div className={cn("flex flex-1 flex-col gap-px", action ? "min-w-name-floor" : "min-w-0")}>
             {title ? (
               <h2
                 id={headingId}
@@ -58,7 +59,7 @@ export function SettingsSection({
               <p className="break-keep text-meta text-ink-muted">{description}</p>
             ) : null}
           </div>
-          {action ? <div className="shrink-0">{action}</div> : null}
+          {action ? <div className="max-w-full shrink-0">{action}</div> : null}
         </div>
       ) : null}
       <Card className="settings-card">{children}</Card>

@@ -83,10 +83,11 @@ export function statusBadgeMoonCut(dot: number): number {
 }
 
 /**
- * 웹이 그리는 아바타 크기 셋: 사이드바 DM 줄·접힌 레일 24, 목록·프로필 줄 32(`AVATAR_SIZE`), 멤버 프로필 창의 큰 얼굴
- * 112(`--spacing-avatar-hero`). `tokens.css` 의 `[data-status-face]` 규칙이 이 셋을 모두 갖는지도 시험이 잰다.
+ * 웹이 그리는 아바타 크기 넷: 사이드바 DM 줄·접힌 레일 24, 대화 머리 28(폰의 대화 머리와 같다, #8126), 목록·프로필 줄
+ * 32(`AVATAR_SIZE`), 멤버 프로필 창의 큰 얼굴 112(`--spacing-avatar-hero`). `tokens.css` 의 `[data-status-face]` 규칙이 이 넷을
+ * 모두 갖는지도 시험이 잰다.
  */
-export const WEB_STATUS_BADGE_FACES = [24, 32, 112] as const;
+export const WEB_STATUS_BADGE_FACES = [24, 28, 32, 112] as const;
 export type WebStatusBadgeFace = (typeof WEB_STATUS_BADGE_FACES)[number];
 
 // ---- 모양: 톤이 아니라 뜻에 묶는다 ----------------------------------------------------------------

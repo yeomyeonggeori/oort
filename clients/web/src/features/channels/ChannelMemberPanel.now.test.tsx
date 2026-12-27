@@ -34,6 +34,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
+import { markOurRuns, resetOurRuns } from "@momo/core/features/agents/ourRuns";
 import { markAgentWorking, resetAgentWorking } from "@/features/agents/agentWorkingSignal";
 import { signalFromProgress } from "@momo/core/features/agents/runPhase";
 import { ChannelMemberPanel } from "./ChannelContextControls";
@@ -363,6 +364,25 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     expect(rowOf(YUNA)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
     expect(rowOf(YUNA)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@yuna");
     expect(rowOf(YUNA)!.querySelector(".sr-only")?.textContent).toBe("최유나, @yuna, 오프라인");
+  });
+
+  it.each([
+    ["내가", { turnsAhead: 2 }],
+    ["동료가", {}],
+  ])("우리 워커의 줄에서 오래 기다리는 일은 %s 부탁한 것이든 「받음」으로 남고 수를 말하지 않는다. 바깥 에이전트의 오래된 대기는 전처럼 빠진다 (ADR-0245 CQ7)", async (_who, number) => {
+    const since = Date.now() - 6 * MIN;
+    const waits = { phase: "queued" as const, status: "queued" as const, leaseState: "none" as const, startedAtMs: undefined, latestStage: undefined, createdAtMs: since };
+    const ours = run({ ...waits, triggerSummary: "회의록 정리해 줘", ...number });
+    api.fetchAllActiveAgentRuns.mockResolvedValue({ runs: [ours, run({ ...waits, agentMemberId: SAEBYEOK })], truncated: false, pages: 1 });
+    // 방의 진행 읽기가 이 에이전트를 이미 우리 것으로 안다.
+    await markOurRuns([{ ...ours, turnsAhead: 1 }]);
+    await mount();
+    await open();
+    const now = (id: string) => rowOf(id)?.querySelector('[data-testid="channel-member-now"]')?.textContent;
+    expect(now(DALMURI)).toContain("받음·「회의록 정리해 줘」·6분째");
+    expect(now(DALMURI)).not.toContain("앞에");
+    expect(now(SAEBYEOK)).not.toContain("받음");
+    resetOurRuns();
   });
 
   it("다른 채널의 run은 제목도 수도 나오지 않는다", async () => {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   ATTACHMENT_TRAY_MAX_HEIGHT,
   ds2Radius,
+  ENTRY_SCENE,
   font,
   line,
   radius,
@@ -571,8 +572,7 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
    *
    *   `atoms.tsx` 1          `backGlyph` 30 — 뒤로 가기 셰브런 **글리프**(글자가 아니라 도형).
    *   `Avatar.tsx` 1         이니셜은 `font.label` 을 아바타 크기에 비례해 줄인다(계산식).
-   *   `ConnectScreen.tsx` 2  `WELCOME.wordmark` 36 (로고 글자 — 역할 표에 없는 마크 크기)와
-   *                          `SAS.digit` 40 (두 화면이 소리 내어 맞춰 보는 숫자 — `display`
+   *   `ConnectScreen.tsx` 1  `SAS.digit` 40 (두 화면이 소리 내어 맞춰 보는 숫자 — `display`
    *                          30 보다 한 단 위가 의도다, `font.display` 주석).
    *   `ConversationHeader.tsx` 1  머리의 이름 16 (#8126, owner 확정 시안) — 단추가 36 으로 줄며 함께 한 단 작아졌다.
    *   `MessageBody.tsx` 1    스레드 맨 위 원글의 글 18 (#8126, owner 확정 시안) — 본문(16)보다 크고 제목(22)은 아니다.
@@ -588,7 +588,7 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
     'features/home/latest/HomeHead.tsx': 1,
     'features/home/latest/WaitingCard.tsx': 1,
     'features/home/latest/homeParts.tsx': 2,
-    'screens/ConnectScreen.tsx': 2,
+    'screens/ConnectScreen.tsx': 1,
   };
 
   /**
@@ -924,6 +924,29 @@ describe('보내기 표시 자리의 웹 짝 (#7051, 보내기 3판 「말풍선
     expect(SEND_ICON_GAP).toBe(SEND_MARK_PLACE.iconGap);
     expect(SEND_MARK.hit).toBe(SEND_MARK_PLACE.hit);
     expect(webPx('tap-target')).toBe(SEND_MARK.hit);
+  });
+});
+
+describe('첫 화면 장면의 색이 웹과 같다 (#8126)', () => {
+  /** `--entry-<name>` 의 [낮, 밤]. 한 값이면 둘이 같다. */
+  const webEntry = (name: string): [string, string] => {
+    const hex = '(#[\\da-f]{6})';
+    const found = new RegExp(`--entry-${name}:\\s*(?:light-dark\\(${hex}, ${hex}\\)|${hex});`).exec(WEB_TOKENS_CSS);
+    if (!found) throw new Error(`--entry-${name} 를 웹 tokens.css 에서 못 찾았다`);
+    return [found[1] ?? found[3], found[2] ?? found[3]];
+  };
+
+  it('큰 글자 · 위성의 빛 · 한 색 하늘은 낮과 밤이 저마다 같다', () => {
+    const {light, dark} = ENTRY_SCENE;
+    expect([light.word, dark.word]).toEqual(webEntry('word'));
+    expect([light.moonGlow, dark.moonGlow]).toEqual(webEntry('moon-glow'));
+    expect([light.plain, dark.plain]).toEqual(webEntry('sky-top'));
+  });
+
+  it('밤의 별 세 색과 위아래를 닫는 두 색이 같다', () => {
+    const night = (name: string) => webEntry(name)[1];
+    expect(ENTRY_SCENE.starTints).toEqual([night('star'), night('star-warm'), night('dust-cool')]);
+    expect([ENTRY_SCENE.shade.top, ENTRY_SCENE.shade.bottom]).toEqual([night('sky-low'), /--entry-glow-far: light-dark\(#[\da-f]{8}, (#[\da-f]{6})\)/.exec(WEB_TOKENS_CSS)?.[1]]);
   });
 });
 

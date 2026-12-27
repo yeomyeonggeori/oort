@@ -29,7 +29,7 @@ import {
   verdictForTransferFailure,
 } from '@momo/core/features/connection/uploadFailure';
 import {deviceOnlineNow} from '../connection/deviceOnline';
-import {discardTemporaryFile} from './clipboardImage';
+import {discardTemporaryFile, removeLeftoverAttachFilesSync} from './clipboardImage';
 import {sanitizePickedAttachment} from './imageSanitize';
 import {measurePickedImage, type ImageSize} from './imageSize';
 import type {PickedAttachmentFile} from './picker';
@@ -549,6 +549,8 @@ export function clearAllAttachmentDrafts(): void {
   for (const handle of inflight.values()) handle.abort();
   inflight.clear();
   for (const id of [...files.keys()]) forgetFile(id);
+  // 이미 보낸 것의 사본까지(#4253).
+  removeLeftoverAttachFilesSync();
   pumping.clear();
   emit(new Map());
 }

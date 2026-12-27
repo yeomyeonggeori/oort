@@ -3,10 +3,10 @@
 //
 // 웹 `ComettoGuide`·`OnboardingDots`·`OnboardingFrame`의 폰 짝이다. 표는 core
 // (`@momo/core/features/onboarding/guide`) 한 곳을 두 클라이언트가 같이 읽는다.
-// 화면에 붙이는 일(M0 환영 #2819, M3 알림 미리 안내 #2820)은 후속 이슈 몫이다.
+// 첫 화면(M0)에는 안내자가 없다: 코메토는 장면 안에 앉는다(`EntryScene`, #8126).
 //
 // 값은 시안 `claudedocs/onboarding-2.0/mockups.html`의 CSS다(`ONBOARDING` 줄마다).
-// 히어로는 폰 200(D11), 바닥 가운데 정지점은 폰 46%(`.phone.T{--stop:46%}`).
+// 바닥 가운데 정지점은 폰 46%(`.phone.T{--stop:46%}`).
 // =============================================================================
 
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -36,8 +36,6 @@ import {COMETTO_EXPRESSION_ASSETS} from './comettoExpressions';
 export const ONBOARDING = {
   /** `.guide .k{width:72px;height:72px}` */
   head: 72,
-  /** D11 폰 히어로 200 (`.hero-k` 폰 200) */
-  hero: 200,
   /** `.guide{gap:12px}` */
   guideGap: 12,
   /** `.bubble{border-radius:18px 18px 18px 6px}` */
@@ -59,8 +57,6 @@ export const ONBOARDING = {
   wagMs: 360,
 } as const;
 
-export type ComettoGuideSize = 'head' | 'hero';
-
 // ---- 얼굴 --------------------------------------------------------------------
 
 /**
@@ -70,25 +66,15 @@ export type ComettoGuideSize = 'head' | 'hero';
  */
 export function ComettoFace({
   expression,
-  size = 'head',
-  side: sideOverride,
-  badge = false,
 }: {
   expression: ComettoExpression;
-  size?: ComettoGuideSize;
-  /** 크기 값을 바꿔 쓸 때(다크 M0 히어로 176, 시안 `.phone.T.dark .hero-k`). */
-  side?: number;
-  /** 시안 `.badge-k{border-radius:50%;box-shadow:var(--sh2)}` (다크 히어로의 원형 배지). */
-  badge?: boolean;
 }): React.JSX.Element {
-  const badgeStyle = useStyles(buildStyles).badge;
   const reduceMotion = useReduceMotion();
   const [shown, setShown] = useState(expression);
   const [leaving, setLeaving] = useState<ComettoExpression | null>(null);
   const fade = useRef(new Animated.Value(1)).current;
   const wag = useRef(new Animated.Value(0)).current;
-  const side =
-    sideOverride ?? (size === 'hero' ? ONBOARDING.hero : ONBOARDING.head);
+  const side = ONBOARDING.head;
 
   if (shown !== expression) {
     setShown(expression);
@@ -141,7 +127,6 @@ export function ComettoFace({
       style={[
         faceStyles.box,
         {width: side, height: side},
-        badge ? [badgeStyle, {borderRadius: side / 2}] : null,
         wagging ? {transform: [{rotate}]} : null,
       ]}>
       {leaving !== null ? (
@@ -177,7 +162,7 @@ const faceStyles = StyleSheet.create({
 // ---- 안내자 -------------------------------------------------------------------
 
 /**
- * 코메토 머리(72) 또는 히어로(200) + 말풍선 한 문장. `line`이 비면 던진다.
+ * 코메토 머리(72) + 말풍선 한 문장. `line`이 비면 던진다.
  *
  * 스크린리더(VoiceOver): 마운트 때 문장은 읽는 순서대로 한 번 읽힌다(`header`면
  * 화면 제목). 같은 화면에서 문장이 바뀌면 바뀐 문장을 한 번 알린다
@@ -187,26 +172,15 @@ export function ComettoGuide({
   expression,
   line,
   detail,
-  size = 'head',
   header = false,
   style,
-  between,
-  faceSide,
-  faceBadge,
-  bubbleStyle,
 }: {
   expression: ComettoExpression;
   line: string;
   detail?: string;
-  size?: ComettoGuideSize;
   /** 이 문장이 화면의 질문(제목)인가. */
   header?: boolean;
   style?: StyleProp<ViewStyle>;
-  /** 히어로에서 얼굴과 말풍선 사이에 서는 것(폰 M0의 워드마크·태그라인). */
-  between?: React.ReactNode;
-  faceSide?: number;
-  faceBadge?: boolean;
-  bubbleStyle?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
   const text = assertGuideLine(line);
   const styles = useStyles(buildStyles);
@@ -220,33 +194,24 @@ export function ComettoGuide({
     AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
 
-  const hero = size === 'hero';
   return (
-    <View
-      style={[hero ? styles.guideHero : styles.guide, style]}
-      testID="cometto-guide">
-      <ComettoFace
-        expression={expression}
-        size={size}
-        side={faceSide}
-        badge={faceBadge}
-      />
-      {between}
+    <View style={[styles.guide, style]} testID="cometto-guide">
+      <ComettoFace expression={expression} />
       <View
-        style={[styles.bubble, hero && styles.bubbleHero, bubbleStyle]}
+        style={styles.bubble}
         testID="cometto-guide-bubble"
         accessible
         accessibilityRole={header ? 'header' : 'text'}
         accessibilityLabel={spoken}>
         <Text
-          style={[styles.line, hero && styles.center]}
+          style={styles.line}
           lineBreakStrategyIOS="hangul-word"
           testID="cometto-guide-line">
           {text}
         </Text>
         {detail ? (
           <Text
-            style={[styles.detail, hero && styles.center]}
+            style={styles.detail}
             lineBreakStrategyIOS="hangul-word"
             testID="cometto-guide-detail">
             {detail}
@@ -298,14 +263,17 @@ export function OnboardingDots({
 /** 새벽하늘 바닥(시안 `.canvas`, 180° · 46%). 그라데이션을 못 그리면 가운데 평면이다. */
 export function OnboardingCanvas({
   children,
+  plain = false,
   style,
 }: {
   children?: React.ReactNode;
+  /** 그라데이션 없이 앱을 켤 때와 같은 한 색. 그림이 바닥을 덮는 화면(첫 화면)이 그 색에서 바로 넘어간다. */
+  plain?: boolean;
   style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <View style={[styles.canvas, style]} testID="onboarding-canvas">
+    <View style={[styles.canvas, !plain && styles.dawn, style]} testID="onboarding-canvas">
       {children}
     </View>
   );
@@ -313,18 +281,13 @@ export function OnboardingCanvas({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    canvas: {
-      flex: 1,
-      backgroundColor: color.bg,
+    canvas: {flex: 1, backgroundColor: color.bg},
+    dawn: {
       experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${color.bg} ${ONBOARDING.canvasStop}, ${color.canvasBottom} 100%)`,
     },
     guide: {
       flexDirection: 'row',
       alignItems: 'flex-end',
-      gap: ONBOARDING.guideGap,
-    },
-    guideHero: {
-      alignItems: 'center',
       gap: ONBOARDING.guideGap,
     },
     bubble: {
@@ -338,10 +301,6 @@ const buildStyles = (color: Palette) =>
       paddingHorizontal: ONBOARDING.bubblePadH,
       boxShadow: color.elevationRest,
     },
-    bubbleHero: {
-      borderBottomLeftRadius: ONBOARDING.bubbleRadius,
-    },
-    badge: {boxShadow: color.elevationFloat},
     line: {
       color: color.text,
       fontSize: font.body,
@@ -353,7 +312,6 @@ const buildStyles = (color: Palette) =>
       color: color.textMuted,
       fontSize: font.label,
     },
-    center: {textAlign: 'center'},
     dots: {
       flexDirection: 'row',
       alignItems: 'center',

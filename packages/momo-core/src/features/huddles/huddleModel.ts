@@ -262,17 +262,12 @@ export interface HuddleHeaderFacts {
  * 없는 컨트롤과 묶이거나 혼자 한 줄에 선다.
  *
  * - 오디오가 붙었으면(`joined`) 늘 그린다(나가기·마이크는 오프라인에서도 쓸 수 있다).
- * - 오프라인이면 아무것도 없다.
  * - 이 서버에 허들이 없으면(`unconfigured`) 컨트롤도 배너도 없다(goal B6, 없는 기능은 말하지 않는다).
- * - 나머지(불러오는 중의 회전 표지, 오류의 다시 불러오기, 시작·참가 단추)는 모두 그린다.
+ * - 나머지(불러오는 중의 회전 표지, 오류의 다시 불러오기, 시작·참가 단추)는 모두 그린다. 오프라인에도 단추는 제자리에 흐리게 남고 까닭은
+ *   그 단추가 말한다(#8126): 누르지도 않은 일을 띠로 알리지 않는다.
  */
-export function huddleControlShown(
-  facts: Pick<HuddleHeaderFacts, "joined" | "status">,
-  offline: boolean
-): boolean {
-  if (facts.joined) return true;
-  if (offline) return false;
-  return facts.status !== "unconfigured";
+export function huddleControlShown(facts: Pick<HuddleHeaderFacts, "joined" | "status">): boolean {
+  return facts.joined || facts.status !== "unconfigured";
 }
 
 /**

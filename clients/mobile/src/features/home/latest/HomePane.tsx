@@ -19,7 +19,7 @@ import type {PressDragSink} from '../../conversation/useLongPress';
 import type {ChannelRowTarget} from '../../sidebar/channelRowActions';
 import type {SidebarRow} from '../../sidebar/rows';
 import {homeRowHeight, type HomeColumn, type HomePaneKey} from './homeColumns';
-import {HeldRow, LatestRow, type RowHands} from './homeParts';
+import {HeldRow, HomeLive, LatestRow, type RowHands} from './homeParts';
 import {holdOrder, type HomeRow} from './homeRows';
 import {useHeldOrder} from './useListMemory';
 import {usePinOrder} from './usePinOrder';
@@ -157,6 +157,7 @@ export function HomePane({
   return (
     <View ref={paneRef} style={[styles.fill, {width}]} accessibilityElementsHidden={!current} importantForAccessibility={current ? 'auto' : 'no-hide-descendants'} testID={`home-pane-${pane}`}>
       {noticeRedundant ? null : notice}
+      <HomeLive.Provider value={visible && current}>
       <FlatList
         ref={list}
         data={rows}
@@ -225,6 +226,7 @@ export function HomePane({
         {...scrollProps}
         testID={`home-list-${pane}`}
       />
+      </HomeLive.Provider>
       {fresh > 0 ? (
         <View pointerEvents="box-none" style={styles.freshSpot}>
           <LiftedPressable

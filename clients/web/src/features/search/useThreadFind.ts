@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uuidEq, type Message } from "@momo/core/lib/api";
 import type { SearchPhase } from "@momo/core/features/search/searchModel";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { findPosition, findThreadMatches } from "./conversationFindModel";
 import type { FindController } from "./findController";
 
@@ -49,9 +50,11 @@ export function useThreadFind({
   }, [root.id]);
 
   const query = raw.trim();
+  // 가린 글은 찾지 않는다(ADR-0241 D5): 찾은 줄에 서는 것만으로 그 말이 들어 있다는 것이 비친다.
+  const verdictOf = useHiddenVerdict();
   const matches = useMemo(
-    () => (isOpen && query !== "" ? findThreadMatches([root, ...replies], query) : []),
-    [isOpen, query, root, replies]
+    () => (isOpen && query !== "" ? findThreadMatches([root, ...replies].filter(({ id }) => verdictOf(id) === null), query) : []),
+    [isOpen, query, root, replies, verdictOf]
   );
 
   const phase: SearchPhase =

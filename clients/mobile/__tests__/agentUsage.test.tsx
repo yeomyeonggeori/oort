@@ -76,7 +76,7 @@ it('shows errors with retry, then an empty report; members see a count without w
   await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   jest.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: []});
   fireEvent.press(screen.getByRole('button', {name: '다시 불러오기'}));
-  await screen.findByText('이번 달에 기록된 작업이 없어요.');
+  await screen.findByText('이번 달에 기록된 작업이 없어요');
   expect(screen.getByText('숨겨진 개인 에이전트 3개')).toBeTruthy();
   expect(screen.queryByText(/워크스페이스 전체/)).toBeNull();
   expect(screen.queryByLabelText(COPY.subscription)).toBeNull();

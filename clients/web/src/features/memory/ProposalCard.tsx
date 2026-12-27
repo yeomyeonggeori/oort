@@ -37,6 +37,7 @@ import {
   useProposalDecision,
   useRunProposals,
 } from "./useMemory";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -379,6 +380,7 @@ function ProposalEvidence({
   const directory = useDirectory(workspaceId).directory;
   const texts = useEvidenceMessages(workspaceId, channelId, proposal.evidence, true);
   const formatMessage = useFormatMessage();
+  const verdictOf = useHiddenVerdict();
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="memory-proposal-evidence">
       <p className="text-meta font-medium text-ink-muted">{PROPOSAL_EVIDENCE_HEADING}</p>
@@ -390,14 +392,17 @@ function ProposalEvidence({
               ? session.member.displayName
               : PROPOSAL_UNKNOWN_MEMBER);
           const message: Message | null | undefined = texts.data?.[row.messageId];
+          const hidden = verdictOf(row.messageId) !== null;
           return (
             <li
               key={row.messageId}
               className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted px-3 py-2"
               data-testid="memory-proposal-evidence-row"
             >
-              <span className="text-meta font-medium text-ink">{author}</span>
-              {texts.isPending ? (
+              {!hidden && <span className="text-meta font-medium text-ink">{author}</span>}
+              {hidden ? (
+                <span className="text-meta text-ink-muted">{formatMessage("moderation.hidden.text")}</span>
+              ) : texts.isPending ? (
                 <span className="text-meta text-ink-muted">{PROPOSAL_EVIDENCE_LOADING}</span>
               ) : texts.isError ? (
                 <span className="text-meta text-ink-muted">{PROPOSAL_EVIDENCE_UNAVAILABLE}</span>

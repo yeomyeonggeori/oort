@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MembershipRole, RosterMember } from "../../lib/api";
-import { askStarters, askTarget, looksLikeAsk } from "./model";
+import { askLineup, askStarters, askTarget, looksLikeAsk } from "./model";
 
 const ME = "00000000-0000-7000-8000-000000000001";
 
@@ -35,6 +35,22 @@ describe("누구에게 가나", () => {
     expect(askTarget(members, ME, null)).toMatchObject({ kind: "ready", agent: { id: "cometto" } });
     expect(askTarget(members, ME, "HELPER")).toMatchObject({ kind: "ready", agent: { id: "helper" } });
     expect(askTarget(members, ME, "나간 에이전트")).toMatchObject({ kind: "ready", agent: { id: "cometto" } });
+  });
+
+  it("고르는 자리에는 쉬는 에이전트도 까닭과 함께 서고, 내가 부를 수 없는 에이전트는 없다", () => {
+    const members = [
+      member("napping", { classification: "team", paused: true }),
+      helper,
+      member("claude", { classification: "team", brainUnavailableReason: "claude_subscription_agent_paused" }),
+      member("theirs", { classification: "team", paused: true, callableBy: "owner_only", ownerHumanId: "someone" }),
+      member("retired", { classification: "team", status: "suspended" as RosterMember["status"] }),
+      cometto({ asleep: true }),
+    ];
+    expect(askLineup(members, ME).map(({ agent, rest }) => [agent.id, rest])).toEqual([
+      ["cometto", "asleep"], ["napping", "paused"], ["helper", null], ["claude", "unavailable"],
+    ]);
+    // 시킬 수 있는 상대의 목록은 그대로다. 쉬는 에이전트가 섞이면 그쪽으로 보내진다.
+    expect(askTarget(members, ME, "napping")).toMatchObject({ kind: "ready", agent: { id: "helper" }, options: [{ id: "helper" }] });
   });
 
   it("개인 에이전트는 상대가 되지 않는다", () => {

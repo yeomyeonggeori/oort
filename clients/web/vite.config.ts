@@ -143,6 +143,24 @@ function momoBuildStamp(): Plugin {
 }
 
 /**
+ * 터미널 글꼴(D2Coding, OFL-1.1)의 라이선스 글을 글꼴 옆에 함께 낸다 (#8091). OFL은 글꼴을 나눠 줄 때 저작권 표시와 라이선스 글을 같이 주라고
+ * 정한다. 웹 배포본과 맥 앱이 모두 이 `dist`를 담는다. `legal/`은 서버 이미지가 제 고지 파일을 두는 자리라 쓰지 않는다.
+ */
+function terminalFontLicense(): Plugin {
+  return {
+    name: "momo-terminal-font-license",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "assets/D2Coding-OFL.txt",
+        source: readFileSync(path.resolve(__dirname, "src/features/workbench/local/fonts/OFL.txt")),
+      });
+    },
+  };
+}
+
+/**
  * 셸과 첫 채널이 쓰는 모듈을 한 묶음으로 모은다 (#8029).
  *
  * 가른 화면이 스물이 넘으면 Rollup은 「누가 함께 쓰나」의 조합마다 작은 묶음을 하나씩 만든다. 재 보니 채널 하나를 여는 데
@@ -229,7 +247,7 @@ function refuseCircularChunks(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwind(), momoServiceWorker(), momoBuildStamp(), refuseCircularChunks()],
+  plugins: [react(), tailwind(), terminalFontLicense(), momoServiceWorker(), momoBuildStamp(), refuseCircularChunks()],
   resolve: {
     // `@momo/core` is the shared, platform-free domain layer (ADR-0137 D3). It
     // is an npm workspace at packages/momo-core, but the web client resolves it
@@ -256,6 +274,9 @@ export default defineConfig({
   },
   clearScreen: false,
   build: {
+    // 글꼴은 작아도 늘 파일로 낸다 (#8091). Vite는 4KB보다 작은 파일을 `data:` 주소로 CSS에 넣는데, 배포본의 CSP(`font-src`는 `'self'`)는 그 글꼴을
+    // 막는다: 개발 서버에서는 되고 배포본에서만 터미널의 선이 끊긴다.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
     rollupOptions: {
       treeshake: {
         // 코어 i18n 모듈은 부르기 전에는 아무 일도 하지 않는다 (#8029). 이 사실을 알려 주지 않으면 색인(`@momo/core/i18n`)이
@@ -307,6 +328,10 @@ export default defineConfig({
   // machine `availableParallelism() - 1` keeps the default, so a 4-vCPU CI
   // runner still gets 3.
   //
+  // Heap cap (#8138). The heaviest file here holds under 0.6 GB. A test that never ends (a render loop, a
+  // broken timer) grows to Node's default limit instead, which is over 4 GB on a 48 GB machine: fifteen
+  // such forks held 101 GB and froze it. With the cap the fork dies within seconds and the run goes red.
+  //
   // Retry policy (#4708). Every test's `retry` is set from `test-retry.json` by the custom runner:
   // only registered, unexpired tests re-run, once. Everything else is 0 — a per-test `{ retry }`
   // option or `--retry` cannot get around the registry. See `src/testing/retryRegistry.ts`.
@@ -320,6 +345,7 @@ export default defineConfig({
         // tinypool refuses a max below its (cores - 1) default min, so the floor is stated.
         minForks: 1,
         maxForks: Math.min(8, Math.max(availableParallelism() - 1, 1)),
+        execArgv: ["--max-old-space-size=2048"],
       },
     },
   },
@@ -327,6 +353,6 @@ export default defineConfig({
   test: {
     runner: string;
     env: { TZ: string };
-    poolOptions: { forks: { minForks: number; maxForks: number } };
+    poolOptions: { forks: { minForks: number; maxForks: number; execArgv: string[] } };
   };
 });

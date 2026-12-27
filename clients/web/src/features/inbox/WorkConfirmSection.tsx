@@ -7,8 +7,10 @@ import { arrivalTake } from "@momo/core/features/inbox/workArrivals";
 import { evidenceFor, handedBy } from "@momo/core/features/projects/steps";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useMovedGuard } from "@/features/common/arrivalGuard";
+import { useFoldAway } from "@/features/common/useFoldAway";
 import { AskRow } from "@/features/projects/Decisions";
 import { itemPath } from "@/features/projects/paths";
 import { useWorkSteps, type WorkMoves } from "@/features/projects/useWorkSteps";
@@ -19,9 +21,9 @@ import type { useWorkArrivals } from "./useWorkArrivals";
 import { movedOf } from "./workConfirmMoves";
 
 // Reading this as: the work items waiting for my own confirmation and what came to me, answered inside the inbox, for internal team users on
-// web + Tauri, density 7/10, motion 0/10.
+// web + Tauri, density 7/10, motion 1/10 (a taken row folds away).
 //
-// 인박스의 「결정 대기」 (#8202). 업무 첫 화면의 「결정 대기」와 같은 줄 · 같은 단추 · 같은 말이다. 답하면 서버가 뺀 줄이 사라지고,
+// 인박스의 「처리할 일」 (#8202). 업무 첫 화면의 「처리할 일」와 같은 줄 · 같은 단추 · 같은 말이다. 답하면 서버가 뺀 줄이 사라지고,
 // 「수정 요청」의 까닭은 이 자리에서 쓴다. 줄을 누르면 그 업무가 업무 화면에서 열린다. 그 아래에 나에게 온 업무가 같은 꼴로 선다(`WorkArrivalRow`).
 
 /** 접어 둘 때 보이는 온 업무의 수. 여럿이 한꺼번에 와도 인박스가 업무로 차지 않는다. */
@@ -60,6 +62,9 @@ export function WorkConfirmSection({ rows, arrivals, whole, moves, directory, on
   const answered = answers.filter((a) => a !== null).length;
   // 줄이 사라지면 초점은 그 자리의 다음 줄로, 없으면 앞 줄로, 다 없으면 목록으로 간다. 단추가 아니라 줄에 앉는다.
   const list = useRef<HTMLUListElement>(null);
+  // 마지막 줄이 접히면 이름표와 카드도 함께 접힌다. 남겨 두면 줄이 다 접힌 뒤에 머리만 툭 빠진다(#8126).
+  const leaving = rows.length === 0 && arrivals.shown.length > 0 && arrivals.shown.every((stand) => stand.folding);
+  const box = useFoldAway<HTMLElement>(leaving);
   // 줄이 움직인 바로 뒤에는 누름을 받지 않는다: 방금 윗줄을 누른 손이 아랫줄까지 답하지 않는다.
   const moved = useMovedGuard(list);
   const at = useRef<number | null>(null);
@@ -79,7 +84,7 @@ export function WorkConfirmSection({ rows, arrivals, whole, moves, directory, on
   }, []);
 
   return (
-    <section aria-labelledby="inbox-work-confirm" data-testid="inbox-work-confirm" className="inbox-asks border-b border-line px-3 pb-3 pt-2">
+    <section ref={box} aria-labelledby="inbox-work-confirm" data-testid="inbox-work-confirm" className={cn("inbox-asks border-b border-line px-3 pb-3 pt-2", leaving && "fold-away")}>
       <h2 id="inbox-work-confirm" className="px-1 pb-1 text-meta font-semibold text-ink-muted">
         {formatMessage("workItems.flow.decisions")}
       </h2>

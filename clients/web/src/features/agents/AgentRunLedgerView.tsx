@@ -13,10 +13,11 @@ import {
   serverFactsOf,
   turnStateOfPhase,
 } from "@momo/core/features/agents/runPhase";
-import { runStateWord } from "@momo/core/features/agents/runWaiting";
+import { isUncollected, runStateWord } from "@momo/core/features/agents/runWaiting";
 import { channelLabelParts } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
+import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRunRow } from "./agentRunProgressStore";
 
@@ -42,9 +43,13 @@ function chipClass(progress: AgentRunProgress): string {
   return STATE_CHIP[state];
 }
 
-function summaryOf(progress: AgentRunProgress | null): string {
-  const text = progress?.triggerSummary?.trim();
-  return text === undefined || text === "" ? "요청" : text;
+/** 부른 글이 가린 글이면 그 말 대신 「가린 글」이다(ADR-0241 D5). 상태와 순번은 그대로 말한다. */
+function useSummaryOf(): (progress: AgentRunProgress | null) => string {
+  const hiddenText = useHiddenText();
+  return (progress) => {
+    const text = progress?.triggerSummary?.trim();
+    return hiddenText(progress?.triggerMessageId, text === undefined || text === "" ? "요청" : text);
+  };
 }
 
 // ---- 여러 run: 진행 중(병렬) · 대기열(순서) · 끝난 일 -----------------------------
@@ -61,6 +66,7 @@ export function RunListView({
   onSelect: (progress: AgentRunProgress) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const summaryOf = useSummaryOf();
   const sections: RunListSection[] = ["active", "queue", "done"];
   return (
     <nav
@@ -82,9 +88,8 @@ export function RunListView({
             <ul>
               {rows.map(({ runId, progress }) => {
                 const facts = serverFactsOf(progress);
-                // 대기열 줄의 「앞에 N건」은 이 줄이 서 있는 순번 옆의 사실이다. 다만 아래
-                // 「앞에 있는 일」이 같은 건수를 자세히 말하는 줄은 그 구역에 맡긴다.
-                const detail = runPhaseDetail(facts, nowMs, formatMessage);
+                // 「앞에 N건」은 칩이 말한다. 칩이 「아직 받지 않았어요」인 줄에서만 근거 줄이 이어 말한다.
+                const detail = runPhaseDetail(facts, nowMs, formatMessage, { sayAhead: isUncollected(facts, nowMs) });
                 const selected = uuidEq(runId, selectedRunId);
                 return (
                   <li key={runId}>
@@ -153,6 +158,7 @@ function AheadRow({
   selfMemberId: string;
 }) {
   const formatMessage = useFormatMessage();
+  const summaryOf = useSummaryOf();
   const row = useRunRow(runId);
   const channel = channels.find((c) => uuidEq(c.id, channelId));
   const place = channel ? channelLabelParts(formatMessage, channel, directory, selfMemberId) : null;

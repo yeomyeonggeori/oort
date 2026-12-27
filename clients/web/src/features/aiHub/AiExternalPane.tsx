@@ -268,7 +268,7 @@ function Index() {
     <div className="flex min-w-0 flex-col gap-4">
       <PaneHead />
       <ul
-        className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2"
+        className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-2"
         aria-label={formatMessage(glossaryEntry("externalConnection").termKey)}
         data-testid="ai-external-cards"
       >

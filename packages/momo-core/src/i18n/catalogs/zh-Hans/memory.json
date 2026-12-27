@@ -6,8 +6,16 @@
   "memory.topics.failed": "无法加载主题。",
   "memory.topics.heading": "按频道查看主题",
   "memory.topics.itemCount": "至少 {count, number, ::group-off} 条已确认记忆",
-  "memory.topics.noSummaryHeadline": "在设置摘要 AI 之前不会创建主题。",
+  "memory.topics.noSummaryHeadline": "在设置摘要 AI 之前不会创建主题",
   "memory.topics.offHeadline": "团队记忆已关闭。",
   "memory.topics.pausedHeadline": "团队记忆已暂停。",
-  "memory.byChannel.moreAria": "查看 {name} 的更多记忆"
+  "memory.byChannel.moreAria": "查看 {name} 的更多记忆",
+  "memory.phonePause.detailOff": "开启后，不会收集新的记忆，也不会用于智能体的回答。已有的记忆会原样保留。",
+  "memory.phonePause.detailOn": "目前已暂停。关闭后会重新进行摘要并用于回答。",
+  "memory.phonePause.workspaceOff": "目前团队设置中已关闭记忆。",
+  "memory.phonePause.loadFailed": "未能加载记忆设置。",
+  "memory.phonePause.saveFailed": "未能更改。请检查连接后重新点按。",
+  "memory.phonePause.admin": "团队和频道记忆",
+  "memory.phonePause.adminDetail": "可以在桌面端更改团队开关和按频道排除的设置。",
+  "memory.phonePause.checking": "正在检查记忆设置。"
 }

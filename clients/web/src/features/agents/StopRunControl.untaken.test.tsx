@@ -11,10 +11,10 @@ import { cancelWordingFor, UNTAKEN_WORDING } from "@momo/core/features/agents/ru
 import { StopRunControl } from "./StopRunControl";
 
 // =============================================================================
-// 작업 패널의 「취소」 (#4285). 아직 아무도 가져가지 않은 요청에는 「중단」이 거짓이라(돌고 있는 것이
+// 작업 패널의 「취소」 (#4285). 아직 아무도 가져가지 않은 요청에는 「그만하기」가 거짓이라(돌고 있는 것이
 // 없다) 같은 컨트롤이 「취소」 한 벌로 말한다. 호출(`POST …/agent-runs/{run}/cancel`)·한 겹의 확인·
-// 409와 오류를 읽는 규칙은 「중단」과 같다(`StopRunControl.test.tsx`가 잰다). 여기서 지키는 것은
-// 낱말·확인 문장·영수증이 한 벌로 바뀌고, 가져간 뒤의 run은 그대로 「중단」이라는 것이다.
+// 409와 오류를 읽는 규칙은 「그만하기」와 같다(`StopRunControl.test.tsx`가 잰다). 여기서 지키는 것은
+// 낱말·확인 문장·영수증이 한 벌로 바뀌고, 가져간 뒤의 run은 「그만하기」라는 것이다.
 // =============================================================================
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -108,7 +108,7 @@ describe("아직 아무도 가져가지 않은 요청: 「취소」 한 벌", ()
       "취소하면 이 요청은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요."
     );
     expect(q("agent-work-panel-stop-commit")?.textContent).toBe("취소 확정");
-    expect(q("agent-work-panel-stop-confirm")?.textContent).not.toContain("중단");
+    expect(q("agent-work-panel-stop-confirm")?.textContent).not.toMatch(/그만|멈/);
   });
 
   it("확정은 같은 취소 경로로 POST 한 번이고, 영수증은 요청을 취소했다고 말한다", async () => {
@@ -143,7 +143,7 @@ describe("아직 아무도 가져가지 않은 요청: 「취소」 한 벌", ()
     await settle();
   });
 
-  it("409(이미 끝났다)를 읽는 규칙은 「중단」과 같다 — 낱말만 다르고 답은 같다", async () => {
+  it("409(이미 끝났다)를 읽는 규칙은 「그만하기」와 같다 — 낱말만 다르고 답은 같다", async () => {
     fetchMock.mockImplementation(async () =>
       answer(409, { error: { message: "agent run is already succeeded" } })
     );
@@ -162,7 +162,7 @@ describe("실패 문장도 「취소」 한 벌이다 (planner 결정 3)", () =>
     [403, { error: { message: "active human channel member required" } }, "취소하지 못했어요. 이 요청이 있는 채널의 멤버만 취소할 수 있어요."],
     [404, { error: { message: "agent run not found" } }, "취소하지 못했어요. 그 요청이 이미 없어졌거나, 이 서버가 요청 취소를 아직 받지 않아요."],
     [500, { error: { message: "boom" } }, "취소하지 못했어요. 서버가 오류로 답했어요."],
-  ])("%i → 문장이 「취소하지 못했어요」이고 「중단」이 없다", async (status, body, sentence) => {
+  ])("%i → 문장이 「취소하지 못했어요」이고 멈춘다는 말이 없다", async (status, body, sentence) => {
     fetchMock.mockImplementation(async () => answer(status as number, body));
     mount(UNTAKEN_WORDING);
     await click("agent-work-panel-stop-arm");
@@ -171,7 +171,7 @@ describe("실패 문장도 「취소」 한 벌이다 (planner 결정 3)", () =>
     const outcome = q("agent-work-panel-stop-outcome");
     expect(outcome?.getAttribute("data-kind")).toBe("error");
     expect(outcome?.textContent).toBe(sentence);
-    expect(outcome?.textContent).not.toContain("중단");
+    expect(outcome?.textContent).not.toMatch(/그만|멈/);
     // 실패는 다시 누를 수 있다: 확인 줄은 그대로다.
     expect(q("agent-work-panel-stop-commit")).not.toBeNull();
   });
@@ -187,45 +187,45 @@ describe("실패 문장도 「취소」 한 벌이다 (planner 결정 3)", () =>
     const text = q("agent-work-panel-stop-outcome")?.textContent ?? "";
     expect(text.startsWith("취소하지 못했어요.")).toBe(true);
     expect(text.endsWith("요청은 그대로예요.")).toBe(true);
-    expect(text).not.toContain("중단");
+    expect(text).not.toMatch(/그만|멈/);
   });
 
-  it("가져간 뒤의 「중단」은 전과 같은 문장이다", async () => {
+  it("가져간 뒤의 「그만하기」는 멈추지 못했다고 말한다", async () => {
     fetchMock.mockImplementation(async () => answer(500, { error: { message: "boom" } }));
     mount();
     await click("agent-work-panel-stop-arm");
     await click("agent-work-panel-stop-commit");
     await settle();
     expect(q("agent-work-panel-stop-outcome")?.textContent).toBe(
-      "중단하지 못했어요. 서버가 오류로 답했어요."
+      "멈추지 못했어요. 서버가 오류로 답했어요."
     );
   });
 
-  it("컨트롤이 선 영역의 이름이 버튼의 동작과 같다 (취소 ↔ 요청 취소, 중단 ↔ 실행 중단)", async () => {
+  it("컨트롤이 선 영역의 이름이 버튼의 동작과 같다 (취소 ↔ 요청 취소, 그만하기 ↔ 작업 그만하기)", async () => {
     mount(UNTAKEN_WORDING);
     expect(host?.querySelector("section")?.getAttribute("aria-label")).toBe("요청 취소");
     act(() => root?.unmount());
     host?.remove();
     mount();
-    expect(host?.querySelector("section")?.getAttribute("aria-label")).toBe("실행 중단");
+    expect(host?.querySelector("section")?.getAttribute("aria-label")).toBe("작업 그만하기");
   });
 });
 
 describe("낱말을 고르는 규칙", () => {
-  it("생략하면 기존 「중단」이다 (가져간 뒤의 run·서버가 모르는 run)", () => {
+  it("생략하면 「그만하기」다 (가져간 뒤의 run·서버가 모르는 run)", () => {
     mount();
-    expect(q("agent-work-panel-stop-arm")?.textContent).toBe("중단");
+    expect(q("agent-work-panel-stop-arm")?.textContent).toBe("그만하기");
   });
 
   it("서버가 queued라고 답한 run만 「취소」다", () => {
     expect(cancelWordingFor({ phase: "queued" }).action).toBe("취소");
     for (const phase of ["claimed", "running", "awaiting_approval", "paused"] as const) {
-      expect(cancelWordingFor({ phase }).action).toBe("중단");
+      expect(cancelWordingFor({ phase }).action).toBe("그만하기");
     }
   });
 
   it("작업 패널의 상태 칩이 시계를 넘겨 카드·활동 줄과 같은 낱말을 말한다 (배선)", () => {
-    // 같은 run을 한 화면에서 두 낱말(「아직 받지 않았어요」 / 「대기 1번째」)로 말하지 않는다. 칩의 낱말은
+    // 같은 run을 한 화면에서 두 낱말(「아직 받지 않았어요」 / 「대기 중」)로 말하지 않는다. 칩의 낱말은
     // 코어 `workLogStateLabel`이 고르고(시험은 `runWaiting.test.ts`), 패널이 시계를 넘기지 않으면 코어는
     // 서버의 낱말 그대로 말한다 — 그 한 줄의 배선을 소스에서 잠근다.
     const panel = readFileSync(resolve(__dirname, "AgentWorkPanel.tsx"), "utf8");
@@ -235,7 +235,7 @@ describe("낱말을 고르는 규칙", () => {
   it("작업 패널이 서버의 run 사실로 낱말을 고른다 (배선)", () => {
     // 패널 전체를 그리는 하네스는 없다(게이트 `gate:work-panel`이 브라우저로 잰다). 그래서 이 한 줄의
     // 배선을 소스에서 잠근다: 패널이 컨트롤에 `cancelWordingFor(server)`를 넘기지 않으면 홈·활동 줄은
-    // 「취소」인데 패널만 「중단」이라고 말하게 된다.
+    // 「취소」인데 패널만 「그만하기」라고 말하게 된다.
     const panel = readFileSync(
       resolve(__dirname, "AgentWorkPanel.tsx"),
       "utf8"

@@ -220,7 +220,7 @@
   "timeline.requestCard.stopAsk": "停止する、確認が必要",
   "timeline.requestCard.stopBusy": "停止中",
   "timeline.requestCard.stopKeep": "そのままにする",
-  "timeline.requestCard.stopConfirm": "停止すると、この作業はここで終わります。同じ作業はもう一度頼めます。",
+  "timeline.requestCard.stopConfirm": "この作業を停止しますか？作業はここで終わります。同じ作業はもう一度頼めます。",
   "timeline.requestCard.stopReceipt": "{name}の作業を停止しました。",
   "timeline.requestCard.stopReceiptLinked": "{name}の作業を停止しました。関連する作業セッション{count, number}件は動き続けます。",
   "timeline.requestCard.stopOver": "この作業はすでに終わっています。",

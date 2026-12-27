@@ -16,7 +16,20 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="ComettoLaunch" translatesAutoresizingMaskIntoConstraints="NO" id="cMt-Lq-8Sx">
+                                <rect key="frame" x="93.5" y="239.5" width="188" height="188"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="188" id="cMt-wd-188"/>
+                                    <constraint firstAttribute="height" constant="188" id="cMt-ht-188"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
                         <color key="backgroundColor" name="LaunchBackground"/>
+                        <constraints>
+                            <constraint firstItem="cMt-Lq-8Sx" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="cMt-cx-000"/>
+                            <constraint firstItem="cMt-Lq-8Sx" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="cMt-cy-000"/>
+                        </constraints>
                         <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
                     </view>
                 </viewController>
@@ -26,6 +39,7 @@
         </scene>
     </scenes>
     <resources>
+        <image name="ComettoLaunch" width="188" height="188"/>
         <namedColor name="LaunchBackground">
             <color red="0.96862745098039216" green="0.96470588235294119" blue="0.95294117647058818" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>
