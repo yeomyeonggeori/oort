@@ -1242,7 +1242,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0153.adminInviteTryIt": [
     {
       "type": 0,
-      "value": "如果你是擁有者，請在設定的「成員與邀請」裡把角色選為「管理員」看看。"
+      "value": "如果你是擁有者，請在設定的「成員與邀請」裡把角色選為「管理員」看看。手機上也在設定裡。"
     }
   ],
   "releaseNotes.v0153.agentsLine1": [

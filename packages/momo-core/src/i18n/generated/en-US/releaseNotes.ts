@@ -2892,7 +2892,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0153.adminInviteTryIt": [
     {
       "type": 0,
-      "value": "If you’re an owner, open “Members & invites” in Settings and choose the admin role."
+      "value": "If you’re an owner, open “Members & invites” in Settings and choose the admin role. On your phone, it’s “Invite members” in Settings."
     }
   ],
   "releaseNotes.v0153.agentsLine1": [

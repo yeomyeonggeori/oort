@@ -502,7 +502,7 @@
   "releaseNotes.v0153.deleteStopsTryIt": "Asked for the wrong thing? Open the menu of that message and choose “Delete”. On your phone, press and hold the message, then tap “More”.",
   "releaseNotes.v0153.adminInviteTitle": "Only owners can invite an admin, one person at a time",
   "releaseNotes.v0153.adminInviteChanged": "Only an owner can create an invite that brings in an admin, and each one lets in a single person. It stops working 7 days after it is created.",
-  "releaseNotes.v0153.adminInviteTryIt": "If you’re an owner, open “Members & invites” in Settings and choose the admin role.",
+  "releaseNotes.v0153.adminInviteTryIt": "If you’re an owner, open “Members & invites” in Settings and choose the admin role. On your phone, it’s “Invite members” in Settings.",
   "releaseNotes.v0153.windowPlaceTitle": "The Mac app remembers its window size and place",
   "releaseNotes.v0153.windowPlaceChanged": "Open the Mac app again and its window is the size you left it, where you left it. The first window is a little larger too.",
   "releaseNotes.v0153.windowPlaceTryIt": "Move and resize the window, then quit the app and open it again.",

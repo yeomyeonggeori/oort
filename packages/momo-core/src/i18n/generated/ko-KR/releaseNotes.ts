@@ -2892,7 +2892,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0153.adminInviteTryIt": [
     {
       "type": 0,
-      "value": "소유자라면 설정의 「멤버와 초대」에서 역할을 「관리자」로 골라 보세요."
+      "value": "소유자라면 설정의 「멤버와 초대」에서 역할을 「관리자」로 골라 보세요. 폰에서는 설정의 「멤버 초대」예요."
     }
   ],
   "releaseNotes.v0153.agentsLine1": [

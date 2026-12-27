@@ -1,10 +1,12 @@
+import type {ActivityRail} from '@momo/core/features/agents/activityRail';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import type {AgentRunProgress, Message} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {requestBundleState, runBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import {useCallback, useMemo, useState} from 'react';
+import {createContext, useCallback, useMemo, useState, useSyncExternalStore} from 'react';
+import type {View} from 'react-native';
 
 // =============================================================================
 // 에이전트와 1:1에서 일하는 동안의 말은 맨 아래 줄 하나다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면).
@@ -13,6 +15,9 @@ import {useCallback, useMemo, useState} from 'react';
 // 말하고 나머지는 비켜선다. 앞에 남은 일 · 받음 · 승인 · 실패 · 끝난 뒤의 한 줄은 저마다의 자리에 그대로 선다.
 //
 // **맨 아래 줄이 정말 서 있을 때만** 비켜선다. 연결이 끊겨 그 줄이 없거나 신호를 못 받았으면 아무도 말하지 않게 되므로 예전대로 말한다.
+//
+// 기다리는 동안의 「앞에 N건」은 부른 글 바로 아래 줄이 말한다. 그 줄이 **보이는 동안** 입력창 위 줄은 비켜서고(`railHushed`), 화면 밖이면 입력창 위가 이어
+// 말한다. 승인을 기다릴 때는 비켜서지 않는다.
 // =============================================================================
 
 /** 이 1:1의 맨 아래 줄이 지금 무엇을 말하는가. 값이 같으면 같은 객체다. */
@@ -116,4 +121,72 @@ export function useWorkBelow(
   else if (run !== null && seen.sinceSeq === null && lastSeq !== null) see({...seen, sinceSeq: lastSeq});
   const {sinceSeq, atMs} = seen;
   return useMemo(() => (agentId === null ? null : {memberId, waits, sinceSeq, atMs}), [agentId, memberId, waits, sinceSeq, atMs]);
+}
+
+/** 입력창 위 줄이 비켜서는가. 칸은 그대로 남아 아무것도 움직이지 않는다. `waitingSeen`은 글 아래 「앞에 N건」 줄이 지금 보이는가이다. */
+export function railHushed(rail: ActivityRail | null, below: WorkBelow | null, waitingSeen: boolean): boolean {
+  if (below === null) return false;
+  if (below.memberId !== undefined) return true;
+  // 앞의 수를 말하는 줄만이다. 승인 · 멈춤 · 가져감은 글 아래 줄과 다른 말이거나 답할 자리다.
+  const facts = rail?.lead.server;
+  return waitingSeen && rail?.extra === 0 && facts?.phase === 'queued' && (facts.turnsAhead ?? 0) > 0;
+}
+
+/** 글 아래 「앞에 N건」 줄이 보이는지 아는 자리. 목록이 재고, 보임이 **바뀔 때만** 화면을 깨운다. */
+export interface WaitingSight {
+  /** 줄이 서면 제 뷰를 맡긴다. 돌려준 함수는 걷힐 때 부른다. */
+  stand: (line: View) => () => void;
+  /** 줄 하나가 보이는지 재는 법을 목록이 건다. */
+  judge: (inView: (line: View) => boolean) => () => void;
+  /** 목록이 움직였거나 길이가 바뀌었다. */
+  look: () => void;
+  seen: () => boolean;
+  subscribe: (wake: () => void) => () => void;
+}
+
+export function createWaitingSight(): WaitingSight {
+  const lines = new Set<View>();
+  const waking = new Set<() => void>();
+  let inView: ((line: View) => boolean) | null = null;
+  let seen = false;
+  const look = () => {
+    const measure = inView;
+    const next = measure !== null && [...lines].some(measure);
+    if (next === seen) return;
+    seen = next;
+    waking.forEach(wake => wake());
+  };
+  return {
+    stand(line) {
+      lines.add(line);
+      look();
+      return () => {
+        lines.delete(line);
+        look();
+      };
+    },
+    judge(next) {
+      inView = next;
+      look();
+      return () => {
+        if (inView === next) inView = null;
+      };
+    },
+    look,
+    seen: () => seen,
+    subscribe(wake) {
+      waking.add(wake);
+      return () => {
+        waking.delete(wake);
+      };
+    },
+  };
+}
+
+/** 목록이 줄에게 건넨다. 없는 자리(스레드 · 하네스)에서는 아무도 묻지 않는다. */
+export const WaitingSightContext = createContext<WaitingSight | null>(null);
+
+export function useWaitingSight(): {sight: WaitingSight; seen: boolean} {
+  const [sight] = useState(createWaitingSight);
+  return {sight, seen: useSyncExternalStore(sight.subscribe, sight.seen)};
 }

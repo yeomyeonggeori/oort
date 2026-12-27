@@ -84,7 +84,7 @@ import type {ProfilePhoto} from '../features/directory/profileHero';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
-import {useWorkBelow} from '../features/agents/workBelow';
+import {railHushed, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
@@ -140,6 +140,7 @@ import {
 import {conversationFloor} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
 import {conversationTailHeight} from '../features/conversation/TypingBar';
+import {RailFade} from '../features/conversation/RailFade';
 import {TypingLiveBar} from '../features/conversation/TypingLiveBar';
 import {
   markTyping,
@@ -691,6 +692,8 @@ export default function ConversationScreen({
   );
   // 에이전트와 1:1에서 일하는 동안에는 그 줄 하나만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
   const workBelow = useWorkBelow(channelId, dmAgent?.id ?? null, turns, railLive, timeline.state.messages.at(-1)?.seq ?? null);
+  // 글 아래 「앞에 N건」이 보이는 동안에는 레일이 같은 말을 하지 않는다. 보임이 바뀔 때만 이 화면이 다시 그려진다.
+  const {sight: waitingSight, seen: waitingSeen} = useWaitingSight();
   const openWork = useRef<OpenWork | null>(null);
   const onOpenWork = useCallback((memberId: string) => openWork.current?.(memberId), []);
 
@@ -2704,7 +2707,7 @@ export default function ConversationScreen({
     const shown = new Set<string>();
     const runIds = new Set<string>();
     for (const run of requestRuns) {
-      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일이 함께 말한다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다.
+      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일에 남긴다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다. 둘이 함께 보이면 글만 비운다(`railHushed`).
       if (run.ours !== undefined) continue;
       const trigger = run.triggerMessageId?.toLowerCase();
       if (trigger === undefined || !messageIds.has(trigger) || shown.has(trigger)) continue;
@@ -2726,6 +2729,9 @@ export default function ConversationScreen({
     [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
+  const railQuiet = railHushed(workRail, workBelow, waitingSeen);
+  const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
+  const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
   const {fontScale} = useWindowDimensions();
@@ -2734,14 +2740,17 @@ export default function ConversationScreen({
   // `useMemo` 로 참조를 고정해 `Timeline` 의 memo 가 풀리지 않게 한다(RN-P2a).
   const typingOverlay = useMemo(
     () => (
-      <TypingLiveBar
-        channelId={channelId}
-        myMemberId={member.id}
-        directory={directory}
-        hidden={convSearch.active}
-      />
+      <>
+        {railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />}
+        <TypingLiveBar
+          channelId={channelId}
+          myMemberId={member.id}
+          directory={directory}
+          hidden={convSearch.active}
+        />
+      </>
     ),
-    [channelId, member.id, directory, convSearch.active],
+    [channelId, member.id, directory, convSearch.active, railFloor, tailGap],
   );
 
   return (
@@ -2826,7 +2835,7 @@ export default function ConversationScreen({
         resetPanel={convSearch.active}
         holdDown={unfold.holdDown}
         // 찾는 동안 아래에는 유리 알약만 선다 — 뒤의 대화가 그대로 비친다.
-        floor={palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined}
+        floor={floor}
         list={
           <>
             <SpreadPane side="timeline" spread={searchSpread} testID="conversation-timeline-pane">
@@ -2901,6 +2910,8 @@ export default function ConversationScreen({
               headerContent={topNotice}
               bottomOverlay={typingOverlay}
               contentTopInset={headerInset + topBandClearance}
+              bottomInset={insets.bottom}
+              waitingSight={dmAgent === null ? undefined : waitingSight}
               topPillInset={floatTop + (convSearch.active ? 0 : digestInset)}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
@@ -3027,7 +3038,7 @@ export default function ConversationScreen({
               runs={requestRuns}
               requesterIdByRunId={requesterIdByRunId}
               live={railLive}
-              hushed={workBelow?.memberId !== undefined}
+              hushed={railQuiet}
               openRef={openWork}
               reserved={railReserved}
               directory={directory}

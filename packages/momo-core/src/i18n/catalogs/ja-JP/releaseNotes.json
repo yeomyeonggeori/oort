@@ -227,7 +227,7 @@
   "releaseNotes.v0153.deleteStopsTryIt": "間違えて頼んだときは、そのメッセージのメニューから削除してみてください。スマホではメッセージを長押しして「その他」を押すと出ます。",
   "releaseNotes.v0153.adminInviteTitle": "管理者の招待はオーナーだけが作れて、1人だけ入れます",
   "releaseNotes.v0153.adminInviteChanged": "管理者として入る招待はオーナーだけが作れます。1つの招待で入れるのは1人だけで、作ってから7日たつと使えなくなります。",
-  "releaseNotes.v0153.adminInviteTryIt": "オーナーなら、設定の「メンバーと招待」で役割に「管理者」を選んでみてください。",
+  "releaseNotes.v0153.adminInviteTryIt": "オーナーなら、設定の「メンバーと招待」で役割に「管理者」を選んでみてください。スマホでは設定の「メンバーを招待」です。",
   "releaseNotes.v0153.windowPlaceTitle": "Macアプリがウィンドウの大きさと位置を覚えます",
   "releaseNotes.v0153.windowPlaceChanged": "Macアプリをもう一度開くと、最後に置いた大きさと位置で開きます。最初のウィンドウも少し広くなりました。",
   "releaseNotes.v0153.windowPlaceTryIt": "ウィンドウを動かして大きさを変えてから、アプリを終了してもう一度開いてみてください。",

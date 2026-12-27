@@ -34,7 +34,7 @@ import {
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {useQuery} from '@tanstack/react-query';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -69,7 +69,7 @@ import {
   useRunLedgerFrames,
 } from './runLedgerQuery';
 import {RunLedgerSheet} from './RunLedgerSheet';
-import type {RequestQuiet} from './workBelow';
+import {WaitingSightContext, type RequestQuiet} from './workBelow';
 
 /**
  * 한 줄과 표적을 함께 예약해요. #4620 입력창 레일(`ActivityRail`)과 표적은 같은 44예요. 높이는 연결하지 않았어요: 레일은 도크의 흐름 안에서
@@ -230,8 +230,8 @@ function useSlotFold(folded: boolean, spoke: boolean): {folding: boolean; open: 
 }
 
 /**
- * 우리 워커의 줄에서 기다리는 요청의 「앞에 n건」(ADR-0245 CQ7). 아직 시작하지 않아 점도, 펼쳐 볼 과정도, 읽을 원장도 없다. 입력창 레일이
- * 같은 수를 함께 말하고, 시작하면 이 줄이 빠지고 대화의 맨 아래 줄이 이어서 말한다(#8126).
+ * 우리 워커의 줄에서 기다리는 요청의 「앞에 n건」(ADR-0245 CQ7). 아직 시작하지 않아 점도, 펼쳐 볼 과정도, 읽을 원장도 없다. 이 줄이 보이는 동안
+ * 입력창 레일은 같은 수를 말하지 않고(`railHushed`), 시작하면 이 줄이 빠지고 대화의 맨 아래 줄이 이어서 말한다(#8126).
  */
 function WaitingBody({
   progress,
@@ -253,8 +253,11 @@ function WaitingBody({
     if (told.current !== said) AccessibilityInfo.announceForAccessibility(said);
     told.current = said;
   }, [said]);
+  const row = useRef<View>(null);
+  const sight = useContext(WaitingSightContext);
+  useLayoutEffect(() => (sight === null || row.current === null ? undefined : sight.stand(row.current)), [sight]);
   return (
-    <View accessible accessibilityLabel={said} style={[styles.row, {height}]} testID="request-waiting-line">
+    <View ref={row} accessible accessibilityLabel={said} style={[styles.row, {height}]} testID="request-waiting-line">
       <Avatar directory={directory} memberId={progress.agentMemberId} size={line.label} />
       <Text
         numberOfLines={1}

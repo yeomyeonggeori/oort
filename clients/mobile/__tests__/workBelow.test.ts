@@ -1,8 +1,9 @@
+import type {ActivityRail} from '@momo/core/features/agents/activityRail';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {renderHook} from '@testing-library/react-native';
 
-import {requestQuiet, useWorkBelow, type WorkBelow} from '../src/features/agents/workBelow';
+import {createWaitingSight, railHushed, requestQuiet, useWorkBelow, type WorkBelow} from '../src/features/agents/workBelow';
 
 // 1:1에서 부른 글 아래의 칸이 언제 비켜서는가 (#8126). 화면에서의 모습은 `talkOneVoice.test.tsx`가 잰다.
 
@@ -73,5 +74,64 @@ describe('useWorkBelow', () => {
     expect(hook(['ch', null, [turn('one')], true, 1]).result.current).toBeNull();
     expect(hook(['dm', COMETTO, [turn('one')], false, 1]).result.current).toMatchObject({memberId: undefined, waits: false});
     expect(hook(['dm', COMETTO, [{...turn('one'), state: 'awaiting_approval'}], true, 1]).result.current).toMatchObject({memberId: undefined, waits: true});
+  });
+});
+
+describe('railHushed', () => {
+  const idle: WorkBelow = {memberId: undefined, waits: false, sinceSeq: null, atMs: 0};
+  const rail = (server: object, extra = 0) => ({extra, lead: {memberId: COMETTO, server}}) as unknown as ActivityRail;
+  const ahead = rail({phase: 'queued', ours: 'mine', turnsAhead: 2});
+
+  it('글 아래 「앞에 N건」이 보이는 동안에만 비켜선다', () => {
+    expect([true, false].map(seen => railHushed(ahead, idle, seen))).toEqual([true, false]);
+  });
+
+  it('승인 · 멈춤 · 가져감 · 앞의 수가 없는 받음 · 합친 줄은 보여도 비켜서지 않는다', () => {
+    const others = [
+      ...(['awaiting_approval', 'paused', 'claimed'] as const).map(phase => rail({phase, turnsAhead: 2})),
+      rail({phase: 'queued', turnsAhead: 0}),
+      rail({phase: 'queued'}),
+      rail({phase: 'queued', turnsAhead: 2}, 1),
+      null,
+    ];
+    expect(others.map(each => railHushed(each, idle, true))).toEqual(others.map(() => false));
+  });
+
+  it('맨 아래 줄이 일하는 중이라고 말하면 비켜서고, 채널에서는 비켜서지 않는다', () => {
+    expect(railHushed(rail({phase: 'running'}), standing, false)).toBe(true);
+    expect(railHushed(ahead, null, true)).toBe(false);
+  });
+});
+
+describe('createWaitingSight', () => {
+  const line = (name: string) => name as never;
+
+  it('보임이 바뀔 때만 깨운다: 굴리는 동안의 물음마다 화면을 다시 그리지 않는다', () => {
+    const sight = createWaitingSight();
+    const wake = jest.fn();
+    sight.subscribe(wake);
+    let shown = true;
+    sight.judge(() => shown);
+    expect(sight.seen()).toBe(false);
+    const fall = sight.stand(line('a'));
+    expect([sight.seen(), wake.mock.calls.length]).toEqual([true, 1]);
+    for (let i = 0; i < 60; i += 1) sight.look();
+    expect(wake).toHaveBeenCalledTimes(1);
+    shown = false;
+    sight.look();
+    expect([sight.seen(), wake.mock.calls.length]).toEqual([false, 2]);
+    shown = true;
+    sight.look();
+    fall();
+    expect([sight.seen(), wake.mock.calls.length]).toEqual([false, 4]);
+  });
+
+  it('줄이 여럿이면 하나만 보여도 보이는 것이고, 재는 법이 없으면 안 보이는 것이다', () => {
+    const sight = createWaitingSight();
+    sight.stand(line('a'));
+    sight.stand(line('b'));
+    expect(sight.seen()).toBe(false);
+    sight.judge(each => (each as unknown) === 'b');
+    expect(sight.seen()).toBe(true);
   });
 });

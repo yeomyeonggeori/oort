@@ -1,3 +1,4 @@
+import {blend} from '@momo/core/design/scrim';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {viewWithoutRest} from '@momo/core/features/connection/screenState';
 import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
@@ -32,6 +33,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
+import {conversationFloor} from './bubble';
 import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
 import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
@@ -221,7 +223,7 @@ export function ConversationHeader({
     );
   // 낭독: 단추의 이름은 행동이고, 지금 상태(제목과 그 뒤 설명)는 값으로 따라 읽힌다.
   const bannerSpoken = bannerDetail === null ? bannerTitle : `${bannerTitle}. ${bannerDetail}`;
-  const {width: windowWidth, fontScale} = useWindowDimensions();
+  const {width: windowWidth, height: windowHeight, fontScale} = useWindowDimensions();
   const [headerHeight, setHeaderHeight] = useState<number | null>(null);
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height);
@@ -431,7 +433,7 @@ export function ConversationHeader({
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
-      <View pointerEvents="none" style={[styles.statusFade, {height: insets.top + CONV.headHeight}]} testID="conversation-status-fade" />
+      <View pointerEvents="none" style={[styles.statusFade, statusBand(palette, insets.top, windowHeight)]} testID="conversation-status-fade" />
       {searchRow ?? (
       <View pointerEvents="box-none" style={[styles.row, {gap: fit.gap}]} testID="conversation-header-row">
         <View pointerEvents="box-none" style={[styles.slot, {width: startWidth}]} testID="conversation-header-start">
@@ -604,12 +606,31 @@ const BANNER_SLOP = {left: space.md, right: space.md} as const;
 /** 연결 띠의 표시가 차지하는 한 변(pt): 12pt 문장 한 줄 옆이다. 코메토(24)는 2pt 씩 물려 서서 알약의 높이를 키우지 않는다. */
 const BANNER_MARK_SIZE = 20;
 
+/** 대화 바탕이 위 색에서 바닥색까지 건너오는 폭(창 높이의 몫). `ConversationScreen` · `ThreadPanel` 의 `screen` 과 같은 값이다. */
+const GROUND_SPAN = 0.25;
+
+/**
+ * 시계와 단추 뒤의 띠 (#8126). 단추의 아래 끝까지는 지나가는 글을 다 덮고, 떠 있는 날짜 알약이 시작하는 자리에서 0이 된다 — 띠는 알약보다 위에 그려지므로 더
+ * 내려가면 알약을 가린다. 색은 높이마다 그 자리의 바탕색이다: 한 색으로 칠하면 바탕과 어긋나 끝에 선이 선다.
+ */
+export function statusBand(color: Palette, top: number, windowHeight: number): Pick<ViewStyle, 'height' | 'experimental_backgroundImage'> {
+  const rowEnd = top + CONV.headHeight;
+  // 사진 바탕은 한 색이 아니라서 덮으면 사진 위에 판이 선다. 옅은 그늘만 둔다.
+  if (color.backdrop === 'image') return {height: rowEnd, experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop}, transparent)`};
+  const solid = top + (CONV.headHeight + CONV.circle) / 2;
+  const end = rowEnd + CONV.dayFloatTop;
+  // 유리 알약은 제 아래 끝 바로 밑의 빛까지 머금는다. 앞쪽을 진하게 두어야 밝은 사진이 그 밑에 와도 알약의 작은 글이 4.5를 지킨다.
+  const mid = solid + (end - solid) * 0.7;
+  const ground = (y: number) => blend(conversationFloor(color), color.canvasTop, Math.min(1, y / (windowHeight * GROUND_SPAN)));
+  return {
+    height: end,
+    experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0px, ${ground(solid)} ${solid}px, ${ground(mid)}f2 ${mid}px, ${ground(end)}00 ${end}px)`,
+  };
+}
+
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    statusFade: {
-      ...StyleSheet.absoluteFill,
-      experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop}, transparent)`,
-    },
+    statusFade: {position: 'absolute', top: 0, left: 0, right: 0},
     row: headRow,
     circle: {
       width: CONV.circle,
