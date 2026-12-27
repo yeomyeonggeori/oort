@@ -27,10 +27,10 @@ import { parseShard, shardOf } from "./shard.mjs";
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QUARANTINE_PATH = resolve(WEB_ROOT, "gates/quarantine.json");
 const DEFAULT_TIMEOUT_MS = Number(process.env.WEB_NIGHTLY_TIMEOUT_MS || 10 * 60 * 1000);
-/** 브라우저 시험 한 묶음의 한도. 클라우드에서 2026-12-27 에 136파일이 34분 걸렸다(파일 셋씩). */
-const BROWSER_TIMEOUT_MS = Math.max(DEFAULT_TIMEOUT_MS * 2, 45 * 60 * 1000);
-/** 모두 합친 한도. 야간 잡(90분, 설치 5분)이 통째로 끊기면 요약도 없으므로, 그 전에 남은 것을 「돌지 못함」(실패)으로 적고 끝낸다. */
-const BUDGET_MS = Number(process.env.WEB_NIGHTLY_BUDGET_MS || 82 * 60 * 1000);
+/** 브라우저 시험 한 묶음의 한도. 클라우드에서 보통 25~38분이고, 1.65배 느린 기계에서는 45분에 136파일 중 110까지만 돌았다(2026-12-28, 실행 52147872308). */
+const BROWSER_TIMEOUT_MS = Math.max(DEFAULT_TIMEOUT_MS * 2, 70 * 60 * 1000);
+/** 모두 합친 한도. 야간 잡(120분, 설치 5분)이 통째로 끊기면 요약도 없으므로, 그 전에 남은 것을 「돌지 못함」(실패)으로 적고 끝낸다. */
+const BUDGET_MS = Number(process.env.WEB_NIGHTLY_BUDGET_MS || 112 * 60 * 1000);
 const STARTED_AT = Date.now();
 /** 게이트가 재지 못했다고 스스로 말하는 종료 코드(`gates/still-measure.mjs` 의 `finalVerdict`). 어느 게이트든 같다. */
 const NOT_MEASURED_EXIT = 3;

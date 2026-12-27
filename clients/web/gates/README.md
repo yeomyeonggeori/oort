@@ -40,7 +40,7 @@ gh workflow run web-nightly --ref <가지> -f only=src/features/timeline/cometto
 ```
 
 ### 한도
-브라우저 시험 한 묶음은 45분, 모두 합쳐 82분(`WEB_NIGHTLY_BUDGET_MS`)이다. 한도를 넘긴 명령은 그것이 띄운 것까지 끄고, 합친 한도 뒤에 남은 게이트는 「시간이 모자라 돌지 못함」(실패)으로 이름을 남긴다. 두 잡으로 나눌 때는 `WEB_NIGHTLY_ONLY=browser-tests`와 `WEB_NIGHTLY_SKIP_BROWSER_TESTS=1`을 쓴다.
+브라우저 시험 한 묶음은 70분, 모두 합쳐 112분(`WEB_NIGHTLY_BUDGET_MS`)이다. 한도를 넘긴 명령은 그것이 띄운 것까지 끄고, 합친 한도 뒤에 남은 게이트는 「시간이 모자라 돌지 못함」(실패)으로 이름을 남긴다. 두 잡으로 나눌 때는 `WEB_NIGHTLY_ONLY=browser-tests`와 `WEB_NIGHTLY_SKIP_BROWSER_TESTS=1`을 쓴다.
 
 ### 재지 않음 (종료 코드 3)
 게이트는 재지 못한 밤을 스스로 말한다: `gate:timeline-still`은 부하가 문턱(`TIMELINE_STILL_LOAD_MAX`)을 넘거나 알려진 장면을 만들지 못하면 종료 코드 3으로 끝난다. `gate:scroll`은 앱 없이 같은 글을 굴려도 60에 못 미치는 기계에서, `gate:connection`은 누름이 연 연결을 앱이 스스로 연 것과 가르지 못했을 때, WebKit을 오래 띄우는 게이트(`browser-keeper.mjs`)는 같은 장면에서 브라우저가 두 번 꺼졌을 때 그렇다(리눅스에서는 커널이 적은 죽은 자리를 함께 적는다. 되풀이되면 앱이 끄는 것이다: #8126에서는 `filter: none`으로 끝나는 흐림 전환이 합성 스레드를 죽였다. 흐림은 `blur(0)`에서 끝낸다). 러너는 어느 게이트든 3을 「재지 않음」으로 따로 세어 요약에 이름을 남긴다. 통과가 아니고, 야간을 빨갛게 하지도 않는다(하나도 통과하지 못한 밤은 빨강이다). 1과 그 밖의 코드는 실패다.

@@ -28,7 +28,7 @@ const SRC = join(HERE, "../..");
 const CORE_SRC = join(SRC, "../../../packages/momo-core/src");
 
 const HARNESS = `
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
@@ -44,6 +44,12 @@ function App() {
   const [ready, setReady] = useState(false);
   const [taps, setTaps] = useState(0);
   window.finish = () => setReady(true);
+  // 쪽 안에서 끝낸다: 앱이 붙은 때부터 세므로, 바깥에서 부르는 사이에 기계가 늦어도 언제나 먼저 끝난다.
+  useEffect(() => {
+    if (location.hash !== "#soon") return;
+    const soon = setTimeout(() => setReady(true), ${WAIT_SHOW_MS - 100});
+    return () => clearTimeout(soon);
+  }, []);
   return (
     <>
       {ready ? <button id="app" ref={slowly} className="fixed inset-0" onClick={() => setTaps(taps + 1)}>{taps}</button> : <RestoringScreen />}
@@ -105,7 +111,7 @@ afterAll(async () => {
   for (const each of browsers.values()) await (await each).close();
 });
 
-async function open(engine: EngineName, options: BrowserContextOptions = {}): Promise<{ page: Page; asked: string[]; close: () => Promise<void> }> {
+async function open(engine: EngineName, options: BrowserContextOptions = {}, hash = ""): Promise<{ page: Page; asked: string[]; close: () => Promise<void> }> {
   const context = await (await launch(engine)).newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "no-preference", ...options });
   const page = await context.newPage();
   const asked: string[] = [];
@@ -119,7 +125,7 @@ async function open(engine: EngineName, options: BrowserContextOptions = {}): Pr
       body: readFileSync(join(SRC, "assets/brand/cometto/motion", path.slice(5))),
     });
   });
-  await page.goto("http://wait.test/");
+  await page.goto(`http://wait.test/${hash}`);
   return { page, asked, close: () => context.close() };
 }
 
@@ -129,10 +135,9 @@ const rolling = (page: Page) => page.waitForSelector(`${LOADER}[data-shown="true
 describe.skipIf(ENGINES.length === 0)("기다리는 코메토", () => {
   describe.each(ENGINES)("%s", (engine) => {
     it("0.3초까지는 아무것도 없고 그림을 받으러 가지도 않는다. 그 안에 끝나면 끝까지 없다", async () => {
-      const { page, asked, close } = await open(engine);
+      const { page, asked, close } = await open(engine, {}, "#soon");
       try {
-        await page.waitForSelector("[data-testid=session-restoring]", { state: "attached" });
-        await page.evaluate(() => (window as never as { finish: () => void }).finish());
+        await page.waitForSelector("#app", { state: "attached" });
         await page.waitForTimeout(WAIT_SHOW_MS + 400);
         expect(await page.locator("[data-testid=boot-wait]").count()).toBe(0);
         expect(asked).toEqual([]);
