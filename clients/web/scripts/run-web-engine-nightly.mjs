@@ -84,6 +84,8 @@ function buildGateCatalog(engines) {
       script: "gates/gate-hangul-compose-filter.mjs",
       env: engineEnv("HANGUL_COMPOSE_ENGINES", engines),
     },
+    { name: "diag:held", phase: "no-build", script: "gates/diag-held.mjs", timeoutMs: 15 * 60 * 1000 },
+    { name: "diag:held-direct", phase: "no-build", script: "gates/diag-held.mjs", timeoutMs: 15 * 60 * 1000, env: { HELD_MODE: "direct" } },
     // 2. 자체 exact-source 빌드(`npm run build`) 포함
     {
       name: "gate:shell",
