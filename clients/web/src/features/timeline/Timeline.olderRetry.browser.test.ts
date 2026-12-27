@@ -514,22 +514,39 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
                   height: box.height,
                 };
               };
+              // 그리기 직전에 읽는다: 새 관찰자는 목록과 자리 지키기가 바로잡은 뒤에 돈다. 프레임 콜백에서 읽으면 옛 쪽이 막 앞에 붙어 아직 밀려 있는, 그려지지 않을 모양을
+              // 본다(#8126 — 느린 기계에서는 그때가 마지막으로 읽는 1.3초와 겹쳤다).
+              const painted = () =>
+                new Promise<ReturnType<typeof read>>((done) => {
+                  requestAnimationFrame(() => {
+                    const last = new ResizeObserver(() => {
+                      last.disconnect();
+                      done(read());
+                    });
+                    last.observe(document.body);
+                  });
+                });
               window.__timelineOlder.openAt("long", target);
               let first: ReturnType<typeof read> = null;
+              let last: ReturnType<typeof read> = null;
+              /** 그 글이 다 보이지 않는 채 그려진 장의 수. */
+              let astray = 0;
               let tinted = false;
               const end = performance.now() + 1_300;
               while (performance.now() < end) {
-                await new Promise(requestAnimationFrame);
-                first ??= read();
+                last = await painted();
+                first ??= last;
+                if (last !== null && !last.shown) astray += 1;
                 tinted ||= wanted.test(document.querySelector(".landed-surface")?.textContent ?? "");
               }
-              return { first, last: read(), tinted };
+              return { first, last, astray, tinted };
             },
             { selector: SCROLLER, target: seq }
           );
           const where = `${label(cell)} ${seq}번 ${JSON.stringify(seen)}`;
           expect(seen.last?.shown, `${where}: 그 글이 보인다`).toBe(true);
           expect(seen.first?.shown, `${where}: 처음 보이는 그림부터`).toBe(true);
+          expect(seen.astray, `${where}: 그려진 그림마다`).toBe(0);
           expect(seen.tinted, `${where}: 도착 표시`).toBe(true);
           // 앞뒤로 밀 데가 있는 글은 가운데쯤에 선다.
           if (seq >= 260 && seq < 290) expect(seen.last?.offCentre ?? Infinity, `${where}: 가운데`).toBeLessThan((seen.last?.height ?? 0) / 4);
