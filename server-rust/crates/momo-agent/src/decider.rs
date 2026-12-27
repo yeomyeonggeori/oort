@@ -25,7 +25,8 @@
 //!
 //! ## The payload keys these functions read
 //!
-//! `action.id` ([`action_required_role`]), `action.pins.target`
+//! `action.id` ([`action_required_role`]), `action.args.role` of an `invite.create`
+//! ([`proposes_admin_invite`]), `action.pins.target`
 //! ([`pinned_target_agent`]), `origin` (through
 //! [`crate::in_place_grant::is_in_place_grant`]) and — through
 //! [`crate::approval::reference_execution_host`] and
@@ -46,7 +47,9 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::actions::{action_by_id, RequiredRole, ACTION_TYPE_WORKSPACE_ACTION};
+use crate::actions::{
+    action_by_id, RequiredRole, ACTION_INVITE_CREATE, ACTION_TYPE_WORKSPACE_ACTION,
+};
 use crate::in_place_grant::is_in_place_grant;
 
 /// How the decision route judges the person who decides — the one `match` over
@@ -60,6 +63,10 @@ pub enum GatePlan {
     ChannelMember,
     /// A workspace owner or admin (`routes::invites::require_admin`).
     Admin,
+    /// A workspace **owner**, and not an admin (`routes::invites::require_owner`): the card
+    /// proposes an invite that brings an admin in ([`proposes_admin_invite`]). Whoever
+    /// approves an invite is its maker, and only an owner makes that one (ADR-0243 D3).
+    Owner,
     /// `workspace_operator`: the workspace's active owners and admins — the same set as
     /// [`GatePlan::Admin`]. A platform operator session (`platform:read`) is no standing
     /// here (ADR-0186 증보 2026-10-11 고침, ADR-0229 D1-1).
@@ -113,6 +120,20 @@ pub fn gate_plan(role: Option<RequiredRole>) -> GatePlan {
     }
 }
 
+/// The word a card carries in `action.required_role` when its gate is [`GatePlan::Owner`]:
+/// a workspace role as every screen already names it.
+pub const REQUIRED_ROLE_OWNER: &str = "owner";
+
+/// Does this card propose an invite that brings an admin in?
+///
+/// The one gate that depends on what is asked and not on the action alone, so the registry
+/// keeps the action's role (`admin`) and the card of such a proposal says
+/// [`REQUIRED_ROLE_OWNER`].
+pub fn proposes_admin_invite(payload: &Value) -> bool {
+    let said = |path: &str| payload.pointer(path).and_then(Value::as_str);
+    said("/action/id") == Some(ACTION_INVITE_CREATE) && said("/action/args/role") == Some("admin")
+}
+
 /// The role condition an approval puts on whoever decides it, by half.
 ///
 /// `approval.action_type` for an ADR-0222 D4/E6 work-item question card (#6499).
@@ -123,7 +144,8 @@ pub const ACTION_TYPE_QUESTION: &str = "question";
 /// The role condition `approval` puts on whoever decides it.
 ///
 /// * **approve** — a workspace action is executed with the *approver's*
-///   authority (ADR-0186 D2), so it takes the action's registry role. A work-item
+///   authority (ADR-0186 D2), so it takes the action's registry role — or an owner,
+///   when it is an invite that brings an admin in (ADR-0243 D3). A work-item
 ///   question card (`ACTION_TYPE_QUESTION`) belongs solely to its designated
 ///   recipient (`RequestingMember`). Every other approval (a tool call, a spawn)
 ///   takes none.
@@ -140,7 +162,11 @@ pub fn decider_gate(action_type: &str, payload: &Value, approve: bool) -> GatePl
     }
     if approve {
         if action_type == ACTION_TYPE_WORKSPACE_ACTION {
-            gate_plan(action_required_role(payload))
+            if proposes_admin_invite(payload) {
+                GatePlan::Owner
+            } else {
+                gate_plan(action_required_role(payload))
+            }
         } else {
             GatePlan::ChannelMember
         }
@@ -258,6 +284,35 @@ mod tests {
         assert_eq!(
             decider_gate(ACTION_TYPE_WORKSPACE_ACTION, &json!({}), true),
             GatePlan::Admin
+        );
+    }
+
+    /// Whoever approves an invite is its maker, so the card of one that brings an admin in is an
+    /// owner's to approve. Anybody in the room may still turn it down.
+    #[test]
+    fn only_an_owner_approves_an_invite_that_brings_an_admin_in() {
+        let invite =
+            |role: Value| json!({"action": {"id": ACTION_INVITE_CREATE, "args": {"role": role}}});
+        let gate =
+            |payload: &Value, approve| decider_gate(ACTION_TYPE_WORKSPACE_ACTION, payload, approve);
+        assert_eq!(gate(&invite(json!("admin")), true), GatePlan::Owner);
+        assert_eq!(
+            gate(&invite(json!("admin")), false),
+            GatePlan::ChannelMember
+        );
+        for other in [json!("member"), json!(null), json!(["admin"])] {
+            assert_eq!(
+                gate(&invite(other.clone()), true),
+                GatePlan::Admin,
+                "{other}"
+            );
+        }
+        // The argument means this on this action only.
+        let elsewhere = json!({"action": {"id": ACTION_CHANNEL_CREATE, "args": {"role": "admin"}}});
+        assert_eq!(gate(&elsewhere, true), GatePlan::Admin);
+        assert_eq!(
+            decider_gate("tool_call", &invite(json!("admin")), true),
+            GatePlan::ChannelMember
         );
     }
 

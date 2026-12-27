@@ -412,7 +412,7 @@ describe("읽기 전용: 설치·권한 경로가 없는 서버 (오늘의 Rust 
     await until(() => q(el, "plugins-empty"));
     const empty = text(el, "plugins-empty");
     // 서버에 앱이 없는 경우(「…아직 없어요」)와 다르다: 걸러서 빈 것은 시간 문제가 아니다.
-    expect(empty).toContain("맞는 앱이 없어요.");
+    expect(empty).toContain("맞는 앱이 없어요");
     expect(empty).not.toContain("아직");
     expect(empty).toContain("검색어나 보기를 바꿔 다른 앱을 확인하세요.");
     await act(async () => {
@@ -582,7 +582,7 @@ describe("서버가 앱 목록을 싣지 않을 때와 비었을 때", () => {
     h.catalog = { plugins: [], toolPolicy: { plugins: [] } };
     const el = await mount();
     await until(() => q(el, "plugins-empty"));
-    expect(text(el, "plugins-empty")).toContain("보여 줄 앱이 아직 없어요.");
+    expect(text(el, "plugins-empty")).toContain("보여 줄 앱이 아직 없어요");
     expect(text(el, "plugins-empty")).toContain("서버에 등록된 공식 앱이 생기면 여기에 나타나요.");
     // 「설치할 수 있는」은 읽기만 되는 서버에서 약속이 된다.
     expect(text(el, "plugins-empty")).not.toContain("설치할 수 있는");

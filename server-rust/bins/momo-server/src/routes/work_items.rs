@@ -80,6 +80,7 @@ use crate::auth::FullPersonSession;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, UpdateWorkItemRequest,
     WorkItemDto, WorkItemFlowDto, WorkItemNeedRefDto, WorkItemPendingHandoffDto, WorkItemResponse,
+    WorkItemToolReportDto,
 };
 use crate::error::ApiError;
 use crate::routes::projects::{
@@ -333,8 +334,8 @@ pub(crate) fn project_of(row: &ItemRow) -> Option<Uuid> {
 /// ADR-0222 증보 K2-6: a title that came from a channel message is message text. A developer connection
 /// gets it only while its own reach includes reading messages (scope, workspace cap and role cap, all
 /// as of this request); otherwise the fixed word and `withheld`. Every work-item answer a connection
-/// gets goes through here. An app session, a title a person set and a 「맡기기」 title pass unchanged.
-pub(crate) fn withhold_message_title(
+/// gets goes through here ([`item_answer`]). An app session, a title a person set and a 「맡기기」 title pass unchanged.
+fn withhold_message_title(
     mut row: ItemRow,
     principal: &Principal,
     dev: Option<&DevIdentity>,
@@ -352,11 +353,42 @@ pub(crate) fn withhold_message_title(
     row
 }
 
+/// The item as the answer to whoever asked for it: every route a connection reaches answers with this.
+///
+/// People write the title and the description, a tool the line of its own, and on a connection a tool reads all
+/// three: an invite in one is a placeholder there (ADR-0243 D12). That comes last, so `flow.textVersion` stays the
+/// version of the words as they were written. The app's own screen shows those.
+pub(crate) fn item_answer(
+    row: ItemRow,
+    principal: &Principal,
+    dev: Option<&DevIdentity>,
+    pending_handoff: Option<WorkItemPendingHandoffDto>,
+    flow: Option<&FlowView>,
+    tool_report: Option<WorkItemToolReportDto>,
+) -> WorkItemDto {
+    let row = withhold_message_title(row, principal, dev);
+    let mut item = dto(row, pending_handoff, flow, principal.member_id);
+    item.tool_report = tool_report;
+    if dev.is_some() {
+        let written = [
+            Some(&mut item.title),
+            item.description.as_mut(),
+            item.tool_report.as_mut().map(|report| &mut report.text),
+        ];
+        for text in written.into_iter().flatten() {
+            if let Cow::Owned(masked) = momo_wire::invite_link::mask_links(text) {
+                *text = masked;
+            }
+        }
+    }
+    item
+}
+
 /// The answer to `viewer`. A time that would tell when a person's connection worked is left out for
 /// everyone else — the assignee, a lead and a workspace admin too (ADR-0236 D8 「시각」). An allow list: only
 /// what a person made in the app shows its time to all. (A project's item also gets an id that carries no
 /// time, see `create_in_tx`.)
-pub(crate) fn dto(
+fn dto(
     row: ItemRow,
     pending_handoff: Option<WorkItemPendingHandoffDto>,
     flow: Option<&FlowView>,
@@ -1044,11 +1076,13 @@ pub async fn create(
     Ok((
         StatusCode::CREATED,
         Json(WorkItemResponse {
-            work_item: dto(
-                withhold_message_title(row, &principal, connection.as_ref()),
+            work_item: item_answer(
+                row,
+                &principal,
+                connection.as_ref(),
                 None,
                 flow.as_ref(),
-                caller,
+                None,
             ),
         }),
     ))
@@ -1432,13 +1466,14 @@ pub async fn get_one(
         .await,
     )?;
     row.map(|(row, pending, flow, report)| {
-        let mut work_item = dto(
-            withhold_message_title(row, &principal, connection.as_ref()),
+        let work_item = item_answer(
+            row,
+            &principal,
+            connection.as_ref(),
             pending,
             flow.as_ref(),
-            viewer,
+            report,
         );
-        work_item.tool_report = report;
         Json(WorkItemResponse { work_item })
     })
     .ok_or_else(|| ApiError::not_found(NOT_FOUND))
@@ -1555,11 +1590,13 @@ pub async fn close(
         .await,
     )?;
     Ok(Json(WorkItemResponse {
-        work_item: dto(
-            withhold_message_title(row, &principal, connection.as_ref()),
+        work_item: item_answer(
+            row,
+            &principal,
+            connection.as_ref(),
             None,
             flow.as_ref(),
-            caller,
+            None,
         ),
     }))
 }

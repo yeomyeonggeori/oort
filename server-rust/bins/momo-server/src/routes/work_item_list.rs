@@ -56,8 +56,8 @@ use crate::routes::work_item_handoffs::{
 use crate::routes::work_item_reports::load_tool_reports_in_tx;
 use crate::routes::work_item_steps::WorkItemNeedDto;
 use crate::routes::work_items::{
-    dto, parse_number, project_of, visible_item_sql, withhold_message_title, work_session, ItemRow,
-    Reach, DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE,
+    item_answer, parse_number, project_of, visible_item_sql, work_session, ItemRow, Reach,
+    DEFAULT_PAGE, ITEM_COLUMNS, MAX_PAGE,
 };
 use crate::AppState;
 
@@ -538,13 +538,7 @@ pub async fn list(
             let now = now
                 .as_mut()
                 .map(|now| now.remove(&row.0).unwrap_or_default().row);
-            let mut item = dto(
-                withhold_message_title(row, &principal, connection.as_ref()),
-                handoff,
-                flow,
-                viewer,
-            );
-            item.tool_report = report;
+            let item = item_answer(row, &principal, connection.as_ref(), handoff, flow, report);
             WorkItemListRowDto {
                 item,
                 activity,

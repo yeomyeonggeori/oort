@@ -15,7 +15,7 @@ import {
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 // =============================================================================
-// 사람의 「중단」이 하는 말 (#3852). 웹·데스크탑 작업 패널과 폰 턴 중단이 이 문장을
+// 사람의 「그만하기」가 하는 말 (#3852). 웹·데스크탑 작업 패널과 폰 턴 중단이 이 문장을
 // 같이 쓴다. 문장은 해요체이고, 상태 코드는 화면에 나오지 않는다.
 // =============================================================================
 
@@ -27,20 +27,20 @@ const RESULT = {
 };
 
 describe("runCancel — 문장", () => {
-  it("확인 문장은 잃는 것과 다시 시킬 수 있다는 것을 같이 말한다", () => {
+  it("확인 문장은 단추의 말로 묻고, 잃는 것과 다시 시킬 수 있다는 것을 같이 말한다", () => {
     expect(CANCEL_CONFIRM_SENTENCE).toBe(
-      "중단하면 이 실행은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요."
+      "이 작업을 그만할까요? 하던 일은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요."
     );
     expect(cancelConfirmSentence(1)).toBe(CANCEL_CONFIRM_SENTENCE);
     expect(cancelConfirmSentence(3)).toMatch(/실행 3개를 하고 있고, 그중 가장 먼저 시작한 하나만 멈춰요\.$/);
   });
 
   it("영수증은 누구의 실행인지와 멈추지 않은 세션을 말한다", () => {
-    expect(cancelReceipt(RESULT, "김인턴")).toBe("김인턴의 실행을 중단했어요.");
+    expect(cancelReceipt(RESULT, "김인턴")).toBe("김인턴의 실행을 멈췄어요.");
     expect(
       cancelReceipt({ ...RESULT, linkedWorkSessionIds: ["s1", "s2"] }, "김인턴")
     ).toBe(
-      "김인턴의 실행을 중단했어요. 이 실행에 연결된 작업 세션 2개는 계속 돌아요. 세션은 데스크탑에서 멈출 수 있어요."
+      "김인턴의 실행을 멈췄어요. 이 실행에 연결된 작업 세션 2개는 계속 돌아요. 세션은 데스크탑에서 멈출 수 있어요."
     );
   });
 
@@ -61,7 +61,7 @@ describe("runCancel — 문장", () => {
       const outcome = cancelFailureOutcome(ko, new ApiError(status, "forbidden"));
       expect(outcome.kind).toBe("error");
       expect(outcome.sentence).toBe(
-        "중단하지 못했어요. 이 실행이 있는 채널의 멤버만 중단할 수 있어요."
+        "멈추지 못했어요. 이 실행이 있는 채널의 멤버만 멈출 수 있어요."
       );
     }
   });

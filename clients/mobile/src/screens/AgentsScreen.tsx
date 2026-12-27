@@ -295,7 +295,7 @@ export default function AgentsScreen({
         />
       ) : rows.length === 0 ? (
         <EmptyState
-          headline="아직 에이전트가 없어요."
+          headline="아직 에이전트가 없어요"
           detail="에이전트를 만드는 것은 데스크탑에서 할 수 있어요."
           refreshControl={refreshControl}
           scrollProps={scrollProps}

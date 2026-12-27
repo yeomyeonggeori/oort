@@ -1,13 +1,18 @@
-//! The shape of a **live invite** in a message, and the one masking of it (#4965, #8079): a person's join link, and an
+//! The shape of a **live invite** in a message, and the one masking of it (#4965, #8079): a person's invite link, and an
 //! oort credential envelope — the agent invite code `momo_ainv_v1.…` and everything else of that shape
 //! ([`crate::oort_envelope`]). It lives here so every crate that hands out a copy of a message's words uses the same
 //! function; what the marked message is, and which reads mask, is `momo_messaging::invite_link`'s.
+//!
+//! **What the app reads as an invite is masked** (ADR-0243 D12): whatever the path is, a `code` parameter with an invite
+//! code in it. `tests/fixtures/invite_link_shapes.json` is the list of shapes this rule is held to; the copies a screen
+//! makes are to be held to the same one. An address that is not an invite and says `code=` with a value of that shape is
+//! masked too; only a copy is, and the message itself is as it was written.
 
 use std::borrow::Cow;
 
 use serde_json::Value;
 
-use crate::oort_envelope::oort_envelope_len;
+use crate::oort_envelope::oort_envelopes;
 
 /// What a model-bound projection says where a link was.
 pub const PLACEHOLDER: &str = "[초대 링크]";
@@ -16,6 +21,30 @@ pub const PLACEHOLDER: &str = "[초대 링크]";
 /// The server's codes are 22 characters or more (migration 003) and an agent invite's body is 80; anything shorter
 /// could be an ordinary word, or a file called `momo_logo_v2.png`.
 const CODE_MIN: usize = 16;
+
+/// The shortest code the server makes for a person's invite: 16 bytes (migration 003). They run to 86 characters; a
+/// longer run is a code with something written straight after it.
+const PERSON_CODE_MIN: usize = 22;
+
+/// A character a paste brings along and nobody sees: zero-width spaces and joiners, direction marks, the byte order
+/// mark. The app drops them and then reads the link (`INVISIBLE` of
+/// `packages/momo-core/src/features/auth/entryInput.ts`), and a card that quotes a message drops a few more, so a word
+/// is judged without any of them. `momo_messaging::search` asks the database for the bodies that have one.
+fn is_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}'
+    )
+}
+
+/// `word` as the app reads it.
+fn visible(word: &str) -> Cow<'_, str> {
+    if word.contains(is_invisible) {
+        Cow::Owned(word.chars().filter(|c| !is_invisible(*c)).collect())
+    } else {
+        Cow::Borrowed(word)
+    }
+}
 
 /// `text` with its percent escapes read, as often as they were nested (a link inside a `?join=` or a `mailto:`).
 fn unescaped(text: &str) -> String {
@@ -46,25 +75,74 @@ fn unescaped(text: &str) -> String {
     out
 }
 
-/// The `code` of a join link, or `None` when this token is not one. A join link has `join?` and, anywhere after it,
-/// a `code` parameter: the server's `{origin}/join?code=…`, the `oort://join?server=…&code=…` the app copies, the
-/// `momo://` ones before it, and any of them percent-encoded or wrapped in another address.
-fn link_code(token: &str) -> Option<String> {
-    let lower = token.to_ascii_lowercase();
-    if !(lower.contains("join") && lower.contains("code")) {
-        return None;
+/// White space as the app has it, which is what parts one word from the next. U+0085 is none: an address that has one
+/// goes on after it.
+fn is_space(c: char) -> bool {
+    c.is_whitespace() && c != '\u{85}'
+}
+
+fn is_code(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
+}
+
+/// Every invite code the addresses in `word` give away; empty when it holds no invite. Two rules, and either will do:
+///
+/// * `code=` with an invite code after it. The app does not look at the path, so nothing here does: `/join?code=`,
+///   `/?code=`, `#/connect?code=`, `oort://join?server=…&code=`, any of them percent-encoded or wrapped in another
+///   address (`?join=`). Only the tail of a longer key is not one (`postcode=`).
+/// * a join link (`join?`) with a `code`, however short: it says it is an invite.
+///
+/// `cut` is a word whose end was taken off ([`mask_links_of_first`]): there the start of a code is one already.
+fn link_codes(word: &str, cut: bool) -> Vec<String> {
+    if !word.contains('%') && !word.to_ascii_lowercase().contains("code=") {
+        return Vec::new();
     }
-    let token = unescaped(token);
-    let lower = token.to_ascii_lowercase();
+    let text = unescaped(word);
+    let mut codes = address_codes(&text, cut);
+    // What the app reads past, and only an escape kept from `visible` and from the ends of the word: a character nobody
+    // sees, and the tab and the line breaks an address is read without. Read both ways, for with them gone a code may
+    // run into what followed it.
+    let read_past = |c: char| is_invisible(c) || matches!(c, '\t' | '\n' | '\r');
+    if text.contains(read_past) {
+        codes.extend(address_codes(&text.replace(read_past, ""), cut));
+    }
+    codes
+}
+
+/// [`link_codes`] of a word whose escapes are read.
+fn address_codes(text: &str, cut: bool) -> Vec<String> {
+    let lower = text.to_ascii_lowercase();
+    let mut codes = Vec::new();
+    for (at, key) in lower.match_indices("code=") {
+        if text[..at].ends_with(is_code) {
+            continue;
+        }
+        // A `+` is a space in a query, and the app trims the value.
+        let value =
+            text[at + key.len()..].trim_start_matches(|c: char| c == '+' || c.is_whitespace());
+        let code = &value[..value.find(|c| !is_code(c)).unwrap_or(value.len())];
+        // An escape the cut went through is not a character that ends the code.
+        let rest = &value[code.len()..];
+        let open = cut && (rest.is_empty() || (rest.starts_with('%') && rest.len() < 3));
+        if code.len() >= if open { 1 } else { PERSON_CODE_MIN } {
+            codes.push(code.to_string());
+        }
+    }
+    codes.extend(join_link_code(text, &lower));
+    codes
+}
+
+/// The `code` of a join link, whatever it is, or `None` when `text` is not one: it has `join?` and, anywhere after it,
+/// a `code` parameter.
+fn join_link_code(text: &str, lower: &str) -> Option<String> {
     let query = lower.find("join?").or_else(|| lower.find("join/?"))?;
     let (mut at, mut code) = (query, None);
-    for part in token[query..].split(['?', '&', '#']) {
+    for part in text[query..].split(['?', '&', '#']) {
         if lower[at..].starts_with("code=") {
             code = Some(part["code=".len()..].to_string());
         }
         at += part.len() + 1;
     }
-    let is_code = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
     code.map(|code| code.chars().take_while(|c| is_code(*c)).collect())
 }
 
@@ -72,22 +150,22 @@ fn link_code(token: &str) -> Option<String> {
 /// keyboard may have made it `Momo_…`), which moves no byte.
 fn envelope_codes(text: &str) -> Vec<String> {
     let lower = text.to_ascii_lowercase();
-    let codes = lower.match_indices("momo_").filter_map(|(at, _)| {
-        let envelope = &text[at..at + oort_envelope_len(&lower[at..])?];
-        let (_, body) = envelope.split_once('.')?;
+    let codes = oort_envelopes(&lower).filter_map(|envelope| {
+        let (_, body) = text[envelope].split_once('.')?;
         (body.len() >= CODE_MIN).then(|| body.rsplit('.').next().unwrap_or(body).to_string())
     });
     codes.collect()
 }
 
-/// Every code one word gives away: a join link's, and an envelope's however it is written — alone, after the `#` of an
+/// Every code one word gives away: an invite link's, and an envelope's however it is written — alone, after the `#` of an
 /// agent invite's address, between brackets, percent-encoded. Empty when the word holds neither.
 ///
-/// A word with neither `momo_` nor a percent sign in it holds no envelope: the search statement asks the database for
-/// the bodies that have one of the two (`momo_messaging::search`).
-fn codes_in(word: &str) -> Vec<String> {
-    let mut codes: Vec<String> = link_code(word).into_iter().collect();
-    codes.extend(envelope_codes_in(word));
+/// A word without `momo_`, `code=`, a percent sign and an invisible character holds neither: the search statement asks
+/// the database for the bodies that have one of the four (`momo_messaging::search`).
+fn codes_in(word: &str, cut: bool) -> Vec<String> {
+    let word = visible(word);
+    let mut codes = link_codes(&word, cut);
+    codes.extend(envelope_codes_in(&word));
     codes
 }
 
@@ -100,17 +178,30 @@ fn envelope_codes_in(word: &str) -> Vec<String> {
     codes
 }
 
-/// Does `address` give away an oort envelope, in any of the ways [`mask_links`] knows? The link preview asks this
-/// before it goes to an address. A person's join link is not one: its page is the server's own, and it has a card.
+/// Is `address` a person's invite, in any of the ways [`mask_links`] knows? The link preview asks this before it goes to
+/// an address: an invite has no card, whichever server it is of, and is not read for one (ADR-0243 D12). Ask about the
+/// whole address — the app reads a code after the `#` too.
+pub fn address_is_invite(address: &str) -> bool {
+    !link_codes(&visible(address), false).is_empty()
+}
+
+/// Does `address` give away an oort envelope, in any of the ways [`mask_links`] knows? The link preview asks this about
+/// what it would send.
 pub fn address_holds_envelope(address: &str) -> bool {
     !envelope_codes_in(address).is_empty()
 }
 
-/// `text` with every join link and every oort envelope replaced by [`PLACEHOLDER`], and with it every other word that
-/// spells the code of one (the 「초대 코드」 line of the invite card). Words are what white space separates, and white
-/// space is kept as it was. Borrows when there is nothing to mask.
+/// `text` with every invite link and every oort envelope replaced by [`PLACEHOLDER`], and with it every other word that
+/// spells the code of one (the 「초대 코드」 line of the invite card). Words are what white space ([`is_space`])
+/// separates, and white space is kept as it was. Borrows when there is nothing to mask.
 pub fn mask_links(text: &str) -> Cow<'_, str> {
     mask_links_at(text, 0).0
+}
+
+/// [`mask_links`] of a text a statement read only the first `read` characters of. When it is that long its last word may
+/// be the start of a longer one, with the start of a code in it, too short to be known for one.
+pub fn mask_links_of_first(text: &str, read: usize) -> Cow<'_, str> {
+    masked(text, 0, text.chars().count() >= read).0
 }
 
 /// [`mask_links`] over every string inside `value`, at any depth. Object keys stay.
@@ -130,19 +221,35 @@ pub fn mask_links_in(value: &mut Value) {
 /// [`mask_links`], and where the character at `at` (0-based, counted in characters) of `text` went. A
 /// character inside a masked word went to the start of its placeholder.
 pub fn mask_links_at(text: &str, at: usize) -> (Cow<'_, str>, usize) {
-    let codes: Vec<String> = text.split_whitespace().flat_map(codes_in).collect();
-    if codes.is_empty() {
+    masked(text, at, false)
+}
+
+/// [`mask_links_at`]; `cut` says the text ends where a longer one was cut.
+fn masked(text: &str, at: usize, cut: bool) -> (Cow<'_, str>, usize) {
+    let pieces: Vec<(&str, &str, Vec<String>)> = text
+        .split_inclusive(is_space)
+        .map(|piece| {
+            let word = piece.trim_end_matches(is_space);
+            // Only the last piece has no white space after it: the word a cut may have gone through.
+            let open = cut && word.len() == piece.len();
+            (piece, word, codes_in(word, open))
+        })
+        .collect();
+    if pieces.iter().all(|(_, _, codes)| codes.is_empty()) {
         return (Cow::Borrowed(text), at);
     }
     let spells_a_code = |word: &str| {
-        let mut long = codes.iter().filter(|code| code.len() >= CODE_MIN);
+        let word = visible(word);
+        let mut long = pieces
+            .iter()
+            .flat_map(|(_, _, codes)| codes)
+            .filter(|code| code.len() >= CODE_MIN);
         long.any(|code| word.contains(code.as_str()))
     };
     let mut out = String::with_capacity(text.len());
     let (mut read, mut written, mut moved) = (0, 0, None);
-    for piece in text.split_inclusive(char::is_whitespace) {
-        let word = piece.trim_end_matches(char::is_whitespace);
-        let masked = !codes_in(word).is_empty() || spells_a_code(word);
+    for (piece, word, codes) in &pieces {
+        let masked = !codes.is_empty() || spells_a_code(word);
         let shown = if masked { PLACEHOLDER } else { word };
         let (was, is) = (word.chars().count(), shown.chars().count());
         let length = piece.chars().count();
@@ -165,6 +272,7 @@ pub fn mask_links_at(text: &str, at: usize) -> (Cow<'_, str>, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_test_support::{invite_lookalikes, invite_placeholder, invite_shapes, InviteShape};
 
     const LINK: &str = "https://oort.example/join?code=Ab3-_xQ7zK9";
 
@@ -241,6 +349,111 @@ mod tests {
             "초대 코드: ${input.code}",
         ] {
             assert!(app.contains(template), "{template}");
+        }
+    }
+
+    #[test]
+    fn every_shape_the_app_takes_for_an_invite_leaves_no_code_in_a_copy() {
+        assert_eq!(invite_placeholder(), PLACEHOLDER);
+        let shapes = invite_shapes();
+        assert!(shapes.len() >= 90, "{}", shapes.len());
+        for InviteShape {
+            name, text, copy, ..
+        } in shapes
+        {
+            assert_eq!(mask_links(&text), copy, "{name}");
+            // Between other words, on its own line and inside a JSON value alike.
+            let said = format!("앞말 {text}\n뒷말");
+            assert_eq!(mask_links(&said), format!("앞말 {copy}\n뒷말"), "{name}");
+            let mut value = serde_json::json!({"body": [text]});
+            mask_links_in(&mut value);
+            assert_eq!(value, serde_json::json!({"body": [copy]}), "{name}");
+        }
+        for InviteShape { name, text, .. } in invite_lookalikes() {
+            assert!(matches!(mask_links(&text), Cow::Borrowed(_)), "{name}");
+        }
+    }
+
+    /// What a card that quotes a message takes out of it is not what keeps a code from being seen for one.
+    #[test]
+    fn no_character_nobody_sees_hides_a_code_from_the_rule() {
+        for hidden in ('\u{200B}'..='\u{200F}')
+            .chain('\u{202A}'..='\u{202E}')
+            .chain('\u{2060}'..='\u{2069}')
+            .chain(['\u{FEFF}'])
+        {
+            for at in 0.."?code=Ab3-_xYz0123456789abcd".len() {
+                let (head, tail) = "?code=Ab3-_xYz0123456789abcd".split_at(at);
+                let address = format!("https://oort.example/{head}{hidden}{tail}");
+                assert_eq!(mask_links(&address), PLACEHOLDER, "{hidden:?} {at}");
+            }
+        }
+    }
+
+    /// The link preview's question, about one address and not about the words around it.
+    #[test]
+    fn an_address_that_is_an_invite_is_known_for_one() {
+        let shapes = invite_shapes();
+        let addresses = shapes.iter().filter(|shape| !shape.text.contains(is_space));
+        let mut asked = 0;
+        for shape in addresses {
+            assert!(address_is_invite(&shape.text), "{}", shape.name);
+            asked += 1;
+        }
+        assert!(asked >= 60, "{asked}");
+        for shape in invite_lookalikes() {
+            assert!(!address_is_invite(&shape.text), "{}", shape.name);
+        }
+        // An agent's invite is asked about apart: its page may be read without what is after the `#`.
+        assert!(!address_is_invite(&agent_invites()[0]));
+    }
+
+    /// Where a statement read only the start of a text, the link may stop anywhere in its code.
+    #[test]
+    fn the_start_of_a_code_at_the_end_of_a_cut_text_is_masked() {
+        let code = "Ab3-_xYz0123456789abcdefghijKLmn";
+        for address in [
+            "https://oort.example/?code=",
+            "https://oort.example/#/connect?code=",
+            "https%3A%2F%2Foort.example%2F%3Fcode%3D",
+        ] {
+            for shown in 1..=code.len() {
+                let text = format!("앞말 {address}{}", &code[..shown]);
+                let read = text.chars().count();
+                let copy = mask_links_of_first(&text, read);
+                assert_eq!(copy, format!("앞말 {PLACEHOLDER}"), "{address} {shown}");
+                // Shorter than what was asked for: nothing was cut, and a short code is a word.
+                let whole = mask_links_of_first(&text, read + 1);
+                assert_eq!(
+                    whole.contains(PLACEHOLDER),
+                    shown >= 22,
+                    "{address} {shown}"
+                );
+            }
+        }
+        // The cut went through the escape of a character of the code.
+        for broken in ["%", "%4"] {
+            let text = format!("https://oort.example/?code=Ab3{broken}");
+            assert_eq!(
+                mask_links_of_first(&text, text.chars().count()),
+                PLACEHOLDER,
+                "{broken}"
+            );
+        }
+        // A word that is whole is judged as ever, and so is a last one that holds no code.
+        for plain in [
+            "https://oort.example/?code=Ab3 끝",
+            "https://oort.example/?code=",
+            "https://oort.example/?postcode=045",
+            "그냥 긴 글",
+        ] {
+            assert!(
+                matches!(
+                    mask_links_of_first(plain, plain.chars().count()),
+                    Cow::Borrowed(_)
+                ),
+                "{plain}"
+            );
         }
     }
 
@@ -327,7 +540,10 @@ mod tests {
         ] {
             assert_eq!(mask_links(&other), PLACEHOLDER, "{other}");
         }
-        assert!(!address_holds_envelope(LINK), "a join link has its card");
+        assert!(
+            !address_holds_envelope(LINK),
+            "a person's invite is asked about apart"
+        );
         for plain in [
             "momo_logo_v2.png 봐 주세요",
             "momo_app.agent_invite 표",

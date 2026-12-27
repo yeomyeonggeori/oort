@@ -106,9 +106,9 @@ describe("부른 글 아래 한 장 (#8075)", () => {
     expect(screen.getByTestId("request-card-line").textContent).toBe("승인을 기록했어요.");
   });
 
-  it("멈추기는 부른 사람과 관리자에게만 선다. 누르면 진행 과정이 열리는 것은 누구나다", () => {
+  it("그만하기는 부른 사람과 관리자에게만 선다. 누르면 진행 과정이 열리는 것은 누구나다", () => {
     mount(run(null));
-    expect(screen.getByRole("button", { name: "멈추기, 확인 필요" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "그만하기, 확인 필요" })).toBeTruthy();
     expect(screen.getByTestId("request-card-who").textContent).toBe("담당 한지후 · Hermes");
     cleanup();
     mount(run(null), { viewer: PEER });

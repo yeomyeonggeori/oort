@@ -8,5 +8,7 @@
   "appRuns.setting.title": "傳送應用程式當機次數",
   "appRuns.setting.on": "不會傳送訊息內容或姓名",
   "appRuns.setting.off": "已傳送的次數無法辨認屬於誰，因此無法刪除",
-  "appRuns.setting.notTaken": "此伺服器不接收"
+  "appRuns.setting.notTaken": "此伺服器不接收",
+  "appRuns.setting.offFailed": "未能關閉。請再試一次。",
+  "appRuns.setting.onFailed": "未能開啟。請再試一次。"
 }

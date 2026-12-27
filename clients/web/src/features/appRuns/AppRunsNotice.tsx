@@ -34,6 +34,7 @@ function Notice({ workspaceId, ready, onAnswered }: Props) {
   const turn = !useRestartAsked() && ready;
   const [shown, setShown] = useState<"ask" | "off" | null>(null);
   const [closing, setClosing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (shown === null && due && turn) setShown("ask");
@@ -47,11 +48,15 @@ function Notice({ workspaceId, ready, onAnswered }: Props) {
 
   if (shown === null) return null;
 
-  // 답은 끈 뒤에 적는다. 셸이 끄기를 적지 못했는데 답만 남으면, 켜진 채로 나가기 시작한다.
+  // 답은 끈 뒤에 적는다. 셸이 끄기를 적지 못했는데 답만 남으면, 켜진 채로 나가기 시작한다. 그때는 카드로 돌아와 못 껐다고 말한다(#8126).
   const turnOff = () => {
+    setFailed(false);
     setShown("off");
     onAnswered();
-    setAppRunsOn(false).then(markAppRunsTold, () => setShown("ask"));
+    setAppRunsOn(false).then(markAppRunsTold, () => {
+      setShown("ask");
+      setFailed(true);
+    });
   };
   const accept = () => {
     markAppRunsTold();
@@ -92,6 +97,7 @@ function Notice({ workspaceId, ready, onAnswered }: Props) {
             <p className="break-keep text-meta text-ink-muted">
               {formatMessage("appRuns.notice.who")} {formatMessage("appRuns.notice.not")}
             </p>
+            {failed && <p role="alert" className="break-keep text-meta text-danger" data-testid="app-runs-off-failed">{formatMessage("appRuns.setting.offFailed")}</p>}
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={turnOff} data-testid="app-runs-off">

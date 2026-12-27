@@ -12,6 +12,7 @@ import {
   entryWindow,
   finalVerdict,
   frameGaps,
+  handNumbers,
   installEntryRecorder,
   judgeCell,
   listEnv,
@@ -33,32 +34,9 @@ import {
 } from "./still-measure.mjs";
 
 const gatesDir = dirname(fileURLToPath(import.meta.url));
-/** 알려진 실패 목록의 모양(키 · 이슈 · 상한). 목록을 바꾸면 여기도 바꾼다 — 바꾼 것이 시험 차이로 드러난다. */
 /** 알려진 실패 목록의 모양(키 · 이슈 · 상한: px · 되돌아옴 · 바닥 거리 · 자리 잡기 전 프레임 · 사라진 프레임 · 필 · notBuilt).
  * 목록을 바꾸면 여기도 바꾼다 — 줄을 더하거나 상한을 넓힌 것이 시험 차이로 드러난다. */
-const KNOWN_SHAPE = [
-  ["entry|chromium|1280", "#5641", null, null, null, 2, null, null, null],
-  ["entry|chromium|900", "#5641", null, null, null, 2, null, null, null],
-  ["entry|chromium|390", "#5641", null, null, null, 2, null, null, null],
-  ["entry|webkit|1280", "#5641", null, null, null, 3, null, null, null],
-  ["entry|webkit|900", "#5641", null, null, null, 3, null, null, null],
-  ["entry|webkit|390", "#5641", null, null, null, 3, null, null, null],
-  ["entry-card|chromium|1280", "#5641", 4.75, null, null, 2, null, null, null],
-  ["entry-card|chromium|900", "#5641", 4.75, null, null, 2, null, null, null],
-  ["entry-card|chromium|390", "#5641", null, null, null, 2, null, null, null],
-  ["entry-card|webkit|1280", "#5641", 4.38, null, null, 3, null, null, null],
-  ["entry-card|webkit|900", "#5641", 4.38, null, null, 3, null, null, null],
-  ["entry-card|webkit|390", "#5641", null, null, null, 3, null, null, null],
-  ["older|chromium|1280", "#5641", 5.25, null, null, null, null, null, null],
-  ["older|chromium|900", "#5641", 5.25, null, null, null, null, null, null],
-  ["older|chromium|390", "#5641", 5.25, null, null, null, null, null, null],
-  ["older|webkit|1280", "#5662", 4.69, null, null, null, null, null, "notBuilt"],
-  ["older|webkit|900", "#5662", 4.69, null, null, null, null, null, "notBuilt"],
-  ["reaction-bottom-added|webkit|1280", "#5641", 1.63, null, null, null, null, null, null],
-  ["reaction-bottom-added|webkit|900", "#5641", 1.63, null, null, null, null, null, null],
-  ["reaction-bottom-removed|webkit|1280", "#5641", null, null, 2, null, null, null, null],
-  ["reaction-bottom-removed|webkit|900", "#5641", null, null, 2, null, null, null, null],
-];
+const KNOWN_SHAPE = [];
 
 describe("숫자 넷", () => {
   it("한 방향으로 한 번 움직이면 되돌아옴 0, 예상 이동과 같으면 이유 없는 이동 0", () => {
@@ -106,6 +84,26 @@ describe("숫자 넷", () => {
     expect(numbers.unexplainedPx).toBe(0);
     expect(numbers.vanishedFrames).toBe(3);
     expect(judgeCell(numbers, { kind: "reading", minSamples: 3 }).verdict).toBe("FAIL");
+  });
+
+  it("휠로 올리는 동안: 손보다 앞서 간 만큼과 끝에서 한 칸 넘게 덜 간 만큼만 센다 (#5641)", () => {
+    const seen = (feet, wheels) => {
+      const numbers = handNumbers({ frames: feet.map((w, i) => ({ watch: { w }, wheelUp: wheels[i] })) }, { watch: "w", sentPx: 20, stepPx: 4 });
+      return [numbers.unexplainedPx, numbers.reversals, judgeCell(numbers, { kind: "reading", minSamples: 3 }).verdict];
+    };
+    const wheels = [0, 4, 8, 12, 16, 20];
+    expect(seen([100, 104, 108, 112, 116, 120], wheels)).toEqual([0, 0, "PASS"]);
+    // Chromium 은 기기 배율이 2이면 굴린 거리를 절반으로 알린다.
+    expect(seen([100, 104, 108, 112, 116, 120], wheels.map((up) => up / 2))).toEqual([0, 0, "PASS"]);
+    // 목록이 늦게 따라오는 것 · 휠 사건이 한 프레임 늦게 오는 것 · 끝에서 한 칸 덜 간 것은 흔들림이 아니다.
+    expect(seen([100, 100, 100, 112, 112, 120], wheels)).toEqual([0, 0, "PASS"]);
+    expect(seen([100, 104, 108, 112, 116, 120], [0, 0, 8, 12, 16, 20])).toEqual([0, 0, "PASS"]);
+    expect(seen([100, 104, 108, 112, 116, 116], wheels)).toEqual([0, 0, "PASS"]);
+    // 옛 쪽이 붙은 프레임에 16px 앞섰다 돌아온다(수리 전).
+    expect(seen([100, 104, 124, 112, 116, 120], wheels)).toEqual([12, 2, "FAIL"]);
+    // 손을 잃었다 · 손이 닿지 않았다.
+    expect(seen([100, 104, 104, 104, 104, 104], wheels)).toEqual([12, 0, "FAIL"]);
+    expect(seen([100, 100, 100, 100, 100, 100], wheels.map(() => 0))).toEqual([null, 0, "장면 못 만듦"]);
   });
 });
 
@@ -281,15 +279,12 @@ describe("대화 진입 — 그려진 프레임만 · 가려 둔 시간 · 바�
 
 describe("알려진 실패 목록 (검수 r1 M2 · 브리프 4)", () => {
   it("줄마다 정확한 칸 키(별표 없음) · 이슈 번호 · 숫자 상한이 있다", () => {
-    expect(TIMELINE_KNOWN_FAILURES.length).toBeGreaterThan(0);
     for (const entry of TIMELINE_KNOWN_FAILURES) {
       expect(entry.key, entry.key).toMatch(/^[a-z-]+\|(webkit|chromium)\|(1280|900|390)$/);
       expect(entry.issue, entry.key).toMatch(/^#\d+$/);
       expect(entry.maxUnexplainedPx ?? entry.maxUnsettledFrames ?? entry.maxGapPx, entry.key).toBeTypeOf("number");
     }
     expect(new Set(TIMELINE_KNOWN_FAILURES.map((entry) => entry.key)).size).toBe(TIMELINE_KNOWN_FAILURES.length);
-    // 장면을 못 만드는 까닭은 옛 글 불러오기 결함(#5662)뿐이다.
-    for (const entry of TIMELINE_KNOWN_FAILURES.filter((one) => one.notBuilt)) expect(entry.issue).toBe("#5662");
   });
 
   it("목록의 키 · 이슈 · 상한을 그대로 잠근다 — 줄을 더하거나 상한을 넓히면 이 시험이 바뀐다", () => {

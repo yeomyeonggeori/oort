@@ -124,7 +124,7 @@ describe("DmClosedMenu", () => {
     render(ITEMS);
     await openList();
     render([]);
-    expect(document.querySelector('[data-testid="dm-closed-list-empty"]')?.textContent).toBe("숨긴 대화가 없어요.");
+    expect(document.querySelector('[data-testid="dm-closed-list-empty"]')?.textContent).toBe("숨긴 대화가 없어요");
     expect(document.querySelectorAll('[data-testid="dm-closed-list-item"]')).toHaveLength(0);
   });
 });

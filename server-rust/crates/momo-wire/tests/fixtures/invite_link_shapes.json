@@ -1,0 +1,229 @@
+{
+  "about": "Every shape a person's invite takes in a message, and what a copy of that message says (ADR-0243 D12). The rule of momo-wire (src/invite_link.rs) is held to this list, the rule of momo-core is to be held to the same one, and the server's tests paste each shape into a conversation. `{code}` is each of `codes`; `{head}` and `{tail}` are the two halves of one. The codes are made up.",
+  "placeholder": "[초대 링크]",
+  "codes": [
+    "Ab3-_xYz0123456789abcd",
+    "Ab3-_xYz0123456789abcdefghijKLmn",
+    "Ab3-_xYz0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZZq7-_kW2mN8vB4xC"
+  ],
+  "masked": [
+    {
+      "name": "two lines",
+      "text": "디자인팀 워크스페이스에 초대해요.\nhttps://oort.example/join?code={code}",
+      "copy": "디자인팀 워크스페이스에 초대해요.\n[초대 링크]"
+    },
+    {
+      "name": "the address alone",
+      "text": "https://oort.example/join?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "words and the address on one line",
+      "text": "여기로 들어오세요 https://oort.example/join?code={code} 기다릴게요",
+      "copy": "여기로 들어오세요 [초대 링크] 기다릴게요"
+    },
+    {
+      "name": "the six-line text of installed apps",
+      "text": "여명거리 워크스페이스에 초대해요.\n\n1. oort 앱을 설치하고 아래 링크를 열어요.\n   oort://join?server=https%3A%2F%2Foort.example&code={code}\n\n2. 링크가 앱에서 열리지 않으면 직접 입력하세요.\n   서버 주소: https://oort.example\n   초대 코드: {code}\n\n이 코드는 2026-12-30까지, 5명까지 쓸 수 있어요.",
+      "copy": "여명거리 워크스페이스에 초대해요.\n\n1. oort 앱을 설치하고 아래 링크를 열어요.\n   [초대 링크]\n\n2. 링크가 앱에서 열리지 않으면 직접 입력하세요.\n   서버 주소: https://oort.example\n   초대 코드: [초대 링크]\n\n이 코드는 2026-12-30까지, 5명까지 쓸 수 있어요."
+    },
+    {
+      "name": "no path",
+      "text": "https://oort.example/?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "no path and no slash",
+      "text": "https://oort.example?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a longer path",
+      "text": "https://oort.example/join/team?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "another path",
+      "text": "https://oort.example/connect?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "after the hash",
+      "text": "https://oort.example/#/connect?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "after the hash, without a query",
+      "text": "https://oort.example/#code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a whole link in ?join=",
+      "text": "https://oort.example/?join=oort%3A%2F%2Fjoin%3Fserver%3Dhttps%253A%252F%252Foort.example%26code%3D{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "oort://join",
+      "text": "oort://join?server=https%3A%2F%2Foort.example&code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "momo://join, the code first",
+      "text": "momo://join?code={code}&server=https%3A%2F%2Foort.example",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "oort:join",
+      "text": "oort:join?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "other parameters around it",
+      "text": "https://oort.example/?utm_source=chat&code={code}&ref=1#top",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "capitals",
+      "text": "HTTPS://OORT.EXAMPLE/?CODE={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "the key percent-encoded",
+      "text": "https://oort.example/?c%6Fde={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "the whole address percent-encoded",
+      "text": "https%3A%2F%2Foort.example%2F%3Fcode%3D{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "inside another address",
+      "text": "https://go.example/r?to=https%3A%2F%2Foort.example%2F%3Fcode%3D{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a plus before the code",
+      "text": "https://oort.example/?code=+{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a space before the code",
+      "text": "https://oort.example/?code=%20{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "an ampersand written for HTML",
+      "text": "https://oort.example/?server=x&amp;code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "in Markdown",
+      "text": "[들어오기](https://oort.example/?code={code})",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "in angle brackets",
+      "text": "<https://oort.example/?code={code}>",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "in quotation marks",
+      "text": "「https://oort.example/?code={code}」, “https://oort.example/?code={code}”.",
+      "copy": "[초대 링크] [초대 링크]"
+    },
+    {
+      "name": "with words glued to it",
+      "text": "링크:https://oort.example/?code={code}예요",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a zero-width space in the key",
+      "text": "https://oort.example/?co\u200Bde={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a word joiner in the code",
+      "text": "https://oort.example/?code={head}\u2060{tail}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a byte order mark in front",
+      "text": "\uFEFFhttps://oort.example/?code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "an encoded byte order mark before the code",
+      "text": "https://oort.example/?code=%EF%BB%BF{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "an encoded line break in the key of a whole link in ?join=",
+      "text": "https://oort.example/?join=oort%3A%2F%2Fjoin%3Fco%0Ade%3D{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "a next-line character before the code",
+      "text": "https://oort.example/join?code=\u0085{code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "the code said again beside it",
+      "text": "{code} https://oort.example/?code={code}\n초대 코드: {code}",
+      "copy": "[초대 링크] [초대 링크]\n초대 코드: [초대 링크]"
+    },
+    {
+      "name": "the code said again with a zero-width space in it",
+      "text": "https://oort.example/?code={code} {head}\u200B{tail}",
+      "copy": "[초대 링크] [초대 링크]"
+    },
+    {
+      "name": "the parameter alone",
+      "text": "code={code}",
+      "copy": "[초대 링크]"
+    },
+    {
+      "name": "the parameter after a word",
+      "text": "초대는code={code}",
+      "copy": "[초대 링크]"
+    }
+  ],
+  "kept": [
+    {
+      "name": "a join address without a code",
+      "text": "https://oort.example/join"
+    },
+    {
+      "name": "a join address with a server and no code",
+      "text": "oort://join?server=https%3A%2F%2Foort.example"
+    },
+    {
+      "name": "a code too short to be an invite",
+      "text": "https://oort.example/docs?code=1"
+    },
+    {
+      "name": "twenty-one characters",
+      "text": "https://oort.example/?code=Ab3-_xYz0123456789abc"
+    },
+    {
+      "name": "another parameter that ends in code",
+      "text": "https://oort.example/?postcode={code}"
+    },
+    {
+      "name": "a parameter that says which code it is",
+      "text": "https://oort.example/join?postcode=04524"
+    },
+    {
+      "name": "a host called code",
+      "text": "https://code.example/join?from=mail"
+    },
+    {
+      "name": "a code with no invite in sight",
+      "text": "{code}"
+    },
+    {
+      "name": "a word about codes",
+      "text": "이 code는 = 뒤에 적어요"
+    }
+  ]
+}

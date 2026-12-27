@@ -77,6 +77,8 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   "card-head.tsx": "container",
   // 관리 화면 권한 표시(#6625, 시안 10 H9). 자물쇠 12 + 흐린 글 12의 정적 표식이고 경계가 없다.
   "permission-indicator.tsx": "container",
+  // 카메라가 읽는 QR(#4253). 밝은 바탕의 그림이고 경계도 눌림도 없다.
+  "qr-code.tsx": "container",
   // 관리 화면 상태 칩(#6625, 시안 10 H9). 테두리 없는 옅은 면 채움 칩이고 눌리는 컨트롤이 아니다.
   "state-word.tsx": "container",
   "status-chip.tsx": "container",

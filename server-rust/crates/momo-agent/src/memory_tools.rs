@@ -88,7 +88,9 @@ fn pack(name: &str, available: usize, rows: Vec<Candidate>) -> Page {
     }
     let mut seen_items = HashSet::new();
     page.output = header;
-    for (items, topic, entry) in rows.into_iter().take(MAX_ROWS) {
+    for (items, topic, mut entry) in rows.into_iter().take(MAX_ROWS) {
+        // A person writes items too: an invite in one is a placeholder (ADR-0243 D12), before a line is made of it.
+        momo_wire::invite_link::mask_links_in(&mut entry);
         let line = entry
             .to_string()
             .replace('<', "\\u003c")
@@ -341,6 +343,30 @@ mod tests {
         assert_eq!(page.topics, vec![t1, t2]);
         assert_eq!(page.items, vec![shared, a1, a2, b1]);
         assert!(!page.items.contains(&skipped));
+    }
+
+    /// ADR-0243 D12. The rest of an entry stays as it is, and what is counted is what is handed over.
+    #[test]
+    fn no_entry_holds_an_invite_somebody_wrote() {
+        let id = Uuid::new_v4();
+        for (name, key) in [
+            (MEMORY_SEARCH, "text"),
+            (MEMORY_TOPICS, "summary"),
+            (MEMORY_TOPICS, "label"),
+        ] {
+            let page = |text: &str| {
+                let mut entry = json!({"ref": id, "count": 2});
+                entry[key] = json!(text);
+                pack(name, 3_000, vec![(vec![id], None, entry)])
+            };
+            let shown = momo_test_support::shapes_shown_by(|text| {
+                let page = page(text);
+                assert_eq!((page.count, page.items), (1, vec![id]));
+                assert!(page.output.contains(&format!("\"ref\":\"{id}\"")));
+                page.output
+            });
+            assert_eq!(shown, Vec::<String>::new(), "{name} {key}");
+        }
     }
 
     #[test]

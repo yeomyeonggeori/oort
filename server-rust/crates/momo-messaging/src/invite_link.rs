@@ -16,23 +16,28 @@
 //!   `props.preview` prints the whole body — the link — on a lock screen (the r1 security review of
 //!   #4965, Medium-1). The people in the conversation still see the link where it was posted;
 //!   it just never rides a push. No client reads `props.announce`, so nothing is drawn differently;
-//! * **the shape** — [`mask_links`] replaces any whitespace-delimited token that holds a join link
-//!   (`…join?code=…`) or an oort credential envelope (an agent's invite, `…#momo_ainv_v1.…` or the
-//!   code alone, #8079) by [`PLACEHOLDER`], marker or not. Everything a model reads runs it — the
+//! * **the shape** — [`mask_links`] replaces any whitespace-delimited token that holds an invite link
+//!   (`…/join?code=…`, and every other address with an invite code after `code=`: ADR-0243 D12) or an
+//!   oort credential envelope (an agent's invite, `…#momo_ainv_v1.…` or the code alone, #8079) by
+//!   [`PLACEHOLDER`], marker or not. Everything a model reads runs it — the
 //!   job payload, the history page of an agent or a tool ([`for_model`]), the helper's tools — so
 //!   an invite a person pasted rides to no provider either (B13-I2). Every **shortened or
 //!   carried-away copy** of a body runs it too, before the cut: the inbox and search previews, a
 //!   quoted line, a pin entry, a reference card, a channel read before joining, an outgoing webhook,
-//!   the pin card, a run's prompt and summary, a work item's title. The one place it stays is the
-//!   message itself, read by a person in the conversation it was posted in (the full list:
-//!   ADR-0162 증보 18 「가리는 자리」).
+//!   the pin card, a run's prompt and summary, a work item's title. So does what a tool or a model is
+//!   given that people wrote and that is no copy of a message (ADR-0243 I-6): on a developer
+//!   connection the topic of a channel and the words of work, in a prompt the items, the topics and
+//!   the summaries of the team's memory. The one place it stays is the message itself, read by a
+//!   person in the conversation it was posted in (the full list: ADR-0162 증보 18 「가리는 자리」).
 //!
 //! The message body is **line 1: [`PREVIEW`], line 2: the link**. A banner that shows only the first
 //! line of a body (`packages/momo-core` `notificationBody`) shows the sentence and never the link.
 
 use std::borrow::Cow;
 
-pub use momo_wire::invite_link::{mask_links, mask_links_at, mask_links_in, PLACEHOLDER};
+pub use momo_wire::invite_link::{
+    mask_links, mask_links_at, mask_links_in, mask_links_of_first, PLACEHOLDER,
+};
 use serde_json::{json, Value};
 
 /// `message.props.kind` of the helper's invite-link message.
@@ -115,6 +120,10 @@ mod tests {
         );
         assert_eq!(read("그대로".into(), &json!({})), Some("그대로".into()));
         assert_eq!(for_model(None, &props()), None);
+        // Every shape the app takes for an invite (ADR-0243 D12), on a page an agent reads.
+        let read = |text: &str| for_model(Some(text.to_string()), &json!({})).expect("words");
+        let shown = momo_test_support::shapes_shown_by(read);
+        assert_eq!(shown, Vec::<String>::new());
         assert_eq!(mask_body(Some("그대로".into())), Some("그대로".into()));
         assert_eq!(mask_body(None), None);
     }

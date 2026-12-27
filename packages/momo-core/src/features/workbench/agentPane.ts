@@ -2,6 +2,7 @@ import { uuidEq, type WorkSession } from "../../lib/api";
 import { maskOortEnvelopes } from "../../lib/oortEnvelope";
 import { humanSignatureRefusal } from "../auth/humanSignature";
 import type { LocaleService } from "../../i18n/context";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { failureMessageText } from "../auth/failureMessage";
 import { SCOPE_UNSUPPORTED_KEY, SignerRefusal, type PermissionScope } from "../auth/signedControl";
 import {
@@ -317,27 +318,28 @@ export function permissionLapsed(permission: Pick<PendingPermission, "atMs">, no
 
 // 호스트가 실제로 무엇을 했는지는 이 칸이 모른다(철회 이벤트가 오면 카드가 사라진다).
 // 그래서 일어난 것만 말한다.
-export const PERMISSION_LAPSED_LINE = "10분이 지나 이 요청은 닫혔어요. 에이전트가 다시 물으면 새 카드가 떠요.";
+export const PERMISSION_LAPSED_KEY = "work.permission.lapsed" satisfies PlainMessageKey;
 export const PERMISSION_OFFLINE_LINE = "연결이 끊겨 지금은 결정할 수 없어요. 다시 연결되면 누를 수 있어요.";
 
-/** 결정을 보낸 뒤 카드가 말하는 한 줄. */
-export function permissionSentLine(kind: PermissionChoiceKind, scope: PermissionScope = "once"): string {
-  if (kind === "allow_once") {
-    return scope === "session"
-      ? "이 세션 동안 허락을 보냈어요. 이 세션에서 같은 요청은 다시 묻지 않아요."
-      : "이번 한 번 허락을 보냈어요. 에이전트가 이어서 해요.";
-  }
-  return "거부를 보냈어요. 이번 요청은 실행하지 않아요.";
+/** 결정을 보낸 뒤 카드가 말하는 한 줄(사전 열쇠). */
+export function permissionSentKey(kind: PermissionChoiceKind, scope: PermissionScope = "once"): PlainMessageKey {
+  if (kind === "allow_once") return scope === "session" ? "work.permission.sentSession" : "work.permission.sentOnce";
+  return "work.permission.sentReject";
 }
 
 /**
  * 「거부 + 지시」의 결과 한 줄. 지시가 닿지 않았으면 거부와 따로 말한다(D-5b). 쓴 글은
  * 버리지 않는다: 표면이 지시 칸으로 옮기고, 이 문장이 그 사실을 말한다.
  */
-export function rejectWithInstructionLine(instructionDelivered: boolean, failure?: string): string {
-  return instructionDelivered
-    ? "거부하고 지시를 보냈어요. 지시는 다음 차례에 전달돼요."
-    : `거부는 보냈어요. 지시는 전달 안 됨 · ${failure ?? "다시 보내 주세요."} 쓴 지시는 지시 칸에 옮겨 두었어요.`;
+export function rejectWithInstructionLine(
+  instructionDelivered: boolean,
+  /** 닿지 않은 까닭. 부르는 쪽이 지금 언어로 푼 문장이다. */
+  failure?: string
+): MessageRef<"work.permission.sentRejectNote" | "work.permission.noteNotDelivered" | "work.permission.noteNotDeliveredRetry"> {
+  if (instructionDelivered) return { key: "work.permission.sentRejectNote" };
+  return failure === undefined
+    ? { key: "work.permission.noteNotDeliveredRetry" }
+    : { key: "work.permission.noteNotDelivered", values: { reason: failure } };
 }
 
 export interface PermissionFailure {
@@ -353,7 +355,7 @@ export interface PermissionFailure {
  */
 export function permissionFailure(
   error: unknown,
-  /** 기기 서명 거부의 문장은 사전에 있어 지금 언어로 푼다. */
+  /** 문장은 사전에 있어 지금 언어로 푼다. */
   formatMessage: LocaleService["formatMessage"]
 ): PermissionFailure {
   const status =
@@ -378,24 +380,24 @@ export function permissionFailure(
     return { closed: false, text: formatMessage(SCOPE_UNSUPPORTED_KEY) };
   }
   if (status === 409 && code === "permission_already_decided") {
-    return { closed: true, text: "이미 다른 결정이 먼저 들어갔어요. 다른 기기에서 결정했을 수 있어요." };
+    return { closed: true, text: formatMessage("work.permission.failDecided") };
   }
   if (status === 409) {
     return {
       closed: true,
-      text: "이 요청은 이미 닫혔어요. 기한이 지났거나 세션이 끝났거나 호스트가 거둬들였어요. 에이전트가 다시 물으면 새 카드가 떠요.",
+      text: formatMessage("work.permission.failClosed"),
     };
   }
   if (status === 403) {
-    return { closed: true, text: "이 세션의 소유자만 결정할 수 있어요. 서버가 이 결정을 받지 않았어요." };
+    return { closed: true, text: formatMessage("work.permission.failOwnerOnly") };
   }
   if (status === 404) {
-    return { closed: true, text: "서버에서 이 요청을 찾지 못했어요. 호스트에서 결정하세요." };
+    return { closed: true, text: formatMessage("work.permission.failNotFound") };
   }
   if (status === 400) {
-    return { closed: true, text: "서버가 이 선택지를 받지 않았어요. 호스트에서 결정하세요." };
+    return { closed: true, text: formatMessage("work.permission.failOption") };
   }
-  return { closed: false, text: "결정을 보내지 못했어요. 연결을 확인한 뒤 다시 누르세요." };
+  return { closed: false, text: formatMessage("work.permission.failSend") };
 }
 
 // ---- 답장 방식 --------------------------------------------------------------

@@ -4,10 +4,10 @@ import {
 } from '@momo/core/features/attachments/model';
 import { probeAttachmentContent } from '@momo/core/lib/api';
 import { apiBase } from '@momo/core/runtime/host';
-import { Directory, File, Paths } from 'expo-file-system';
+import type { File } from 'expo-file-system';
 import type { VideoSource } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { authHeaders, contentUrl, fetchToFile } from './content';
+import { attachmentContentGeneration, authHeaders, contentUrl, fetchToFile, receivingFile } from './content';
 
 // =============================================================================
 // 영상 첨부의 폰 어댑터 — 포스터와 재생 소스 (#5208, ADR-0151 증보 5 D3·D5).
@@ -37,16 +37,15 @@ import { authHeaders, contentUrl, fetchToFile } from './content';
 export const PLAYBACK = { OPENING: 0, READY: 1, FAILED: 2, GONE: 3 } as const;
 export type PlaybackPhase = (typeof PLAYBACK)[keyof typeof PLAYBACK];
 
-const CACHE_DIRECTORY_NAME = 'oort-attachments';
-
 /** 포스터 캐시의 상한(개). 영상 카드가 화면에 서는 만큼만 든다. */
 const POSTER_CACHE_LIMIT = 60;
 
 const posters = new Map<string, File>();
 const posterRequests = new Map<string, Promise<File>>();
 
+// 세션 경계 전에 떠난 요청을 다음 세션이 이어받지 않는다(#4253).
 const posterKey = (workspaceId: string, channelId: string, attachmentId: string): string =>
-  `poster:${workspaceId}:${channelId}:${attachmentId}`.toLowerCase();
+  `poster:${attachmentContentGeneration()}:${workspaceId}:${channelId}:${attachmentId}`.toLowerCase();
 
 function posterUrl(workspaceId: string, channelId: string, attachmentId: string): string {
   return `${apiBase()}/v1/workspaces/${encodeURIComponent(
@@ -73,11 +72,7 @@ async function downloadAttachmentPoster(
   const active = posterRequests.get(key);
   if (active !== undefined) return active;
 
-  const directory = new Directory(Paths.cache, CACHE_DIRECTORY_NAME);
-  if (!directory.exists) directory.create({ intermediates: true, idempotent: true });
-  const destination = new File(directory, `${attachment.id}-poster`);
-
-  const request = fetchToFile(posterUrl(workspaceId, channelId, attachment.id), destination)
+  const request = fetchToFile(posterUrl(workspaceId, channelId, attachment.id), receivingFile(`${attachment.id}-poster`))
     .then(file => {
       posters.set(key, file);
       while (posters.size > POSTER_CACHE_LIMIT) {

@@ -2411,7 +2411,8 @@ scripts/oort member credential --agent <handle>
 정규식 `sha256:` + 소문자 hex 64; list ≠ arch), 먼저
 `scripts/oort backup` (`--no-backup` 으로만 생략), env 와 이름 붙은
 볼륨/`Caddyfile.local` bind 가 있는지 다시 보고 (볼륨을 만들거나 지우지
-않음), `compose pull` + `up -d`, migrate `IDEMPOTENCY_OK` 대기,
+않음), `compose pull` + `up -d`, Caddyfile 이 바뀐 이 프로젝트의
+엣지(`web`, `caddy`) 다시 띄우기, migrate `IDEMPOTENCY_OK` 대기,
 `/healthz` 대기, `scripts/oort doctor` PASS. 실패하면 롤백 명령을
 **인쇄**만 하고 (`scripts/oort upgrade --to <이전> --no-backup --yes`)
 실행하지 않는다.
@@ -2496,6 +2497,7 @@ scripts/self_host_env.sh --compose logs relay
 | `stack.compose_ps` | 서비스 없음/unhealthy | 그 서비스에 `--compose ps` / `logs`. `runtime-roles` 종료코드 1에 `password authentication failed for user "momo"` 는 남은 pgdata vs 새로 만든 env — `down -v`, env 삭제, §2.3 다시 (또는 **원래** env로 `up` 재시도). |
 | `stack.healthz` | 200 `database:ok` 아님 | `logs api`. |
 | `stack.agent_port` | 401 + Bearer scope 아님 | 잘못된 이미지. `releases/latest.json` 확인. |
+| `stack.join_page` / `public.join_page` | **info** = `/join` 이 아직 웹 앱으로 답한다. 페이지가 꺼져 있거나(엣지가 준비됐는지도 함께 말한다), `MOMO_JOIN_PAGE_ENABLED` 가 적혀 있는데 페이지가 안 나온다. 어느 쪽도 fail 이 아니다 | 엣지가 `/join` 을 넘기지 않으면 옛 Caddyfile 로 돌고 있다. 다시 띄운다(`SELF_HOST.ko.md` §초대 페이지). 그게 아니면 api 를 그 스위치로 다시 띄우지 않았거나, 값이 소문자 `true` 가 아니거나, 이미지가 이 페이지보다 앞 판이다. 그동안에도 초대 링크는 웹 앱에서 열린다. |
 | `stack.outbox` | `done`이 아닌 행 | `push_candidate` pending 은 푸시 릴레이가 없으면 **info**(개수)이다 (`PUSH_RELAY_URL` / `docker-compose.push.yml` 의 `push-relay`/`notifier` 없음). `available_at` 이 아직 미래인 `push_candidate`(`pending_deferred`: 멤버의 폰 지연, 최대 300초를 기다리는 푸시)는 어느 경우든 **info** 이고 FAIL 이 아니다. 이미 시각이 지난 pending 은 릴레이가 있으면 그대로 FAIL 이다. `webhook_delivery` failed 는 해당 구독의 전달 실패라 **info**(구독 상태·`logs webhook-sender` 확인)이고 outbox 전체를 빨강으로 만들지 않는다. `webhook_delivery` pending/processing 과 `agent_job` pending 은 5분 미만 info, 이상이면 major(`webhook_delivery` 정체는 `logs webhook-sender`, 다른 kind는 `logs relay`). |
 | `stack.scheduler` | 예약 메시지가 시각을 5분 넘게 지났는데 아직 `pending`(major; `MOMO_SCHEDULER_GRACE_SECONDS`(기본 3600)를 넘으면 「유예를 넘긴」이라고 말한다) | api 틱이 안 돌거나 그 행을 닫지 못한다: `logs api`의 `scheduled messages tick` 줄. `MOMO_SCHEDULER_ENABLED=0`이면 멈춘다. **info** = 최근 24시간에 서버가 놓친 예약(조치 없음, 작성자가 정한다). **skip** = 연결 역할이 행 수준 보안을 건너뛰지 못해 개수를 알 수 없다(소유자 URL을 쓴다). |
 | `stack.work_item_follow` | **info** = 업무를 맞추다 다섯 번 실패해 멈춘 줄의 수(minor; 다른 줄은 막지 않는다) | `logs api`의 `work item follow failed` 줄과 그 `sqlstate`. 같은 실행이 새 단계를 내면 다시 한다. **skip** = 개수를 알 수 없다(migrate 전이거나 연결 역할이 행 수준 보안을 건너뛰지 못한다). |

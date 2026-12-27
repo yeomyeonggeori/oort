@@ -392,6 +392,29 @@ pub async fn load_installation_signal_limits(
     }))
 }
 
+/// Everyone who could have written through the webhook identity `author_member_id`: who made the connection, and who made
+/// each of its keys, revoked ones too (ADR-0241 D2, #8175). `None` when no webhook writes under this member.
+pub async fn people_behind_author_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    author_member_id: Uuid,
+) -> Result<Option<Vec<Uuid>>, DbError> {
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT w.created_by FROM webhook_installation w \
+          WHERE w.workspace_id = $1 AND w.author_member_id = $2 \
+         UNION \
+         SELECT k.created_by FROM webhook_installation w \
+           JOIN webhook_secret_key k ON k.workspace_id = w.workspace_id AND k.installation_id = w.id \
+          WHERE w.workspace_id = $1 AND w.author_member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(author_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    // `created_by` is NOT NULL, so an installation always names somebody.
+    Ok((!people.is_empty()).then_some(people))
+}
+
 /// Newest first, at most 200 — the bound openapi states.
 pub async fn list_installations(
     conn: &mut PgConnection,

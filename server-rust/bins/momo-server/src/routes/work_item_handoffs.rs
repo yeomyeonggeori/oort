@@ -145,14 +145,16 @@ pub(crate) fn work_item_lock_conflict(context: &str, error: &DbError) -> Option<
         code = CODE_WORK_ITEM_LOCK_CONFLICT,
         "work-item path hit retryable lock/deadlock contention; answering retryable 409"
     );
-    Some(
-        ApiError::coded(
-            StatusCode::CONFLICT,
-            CODE_WORK_ITEM_LOCK_CONFLICT,
-            "the resource is busy due to a concurrent update; please retry",
-        )
-        .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS),
+    Some(work_item_busy())
+}
+
+pub(crate) fn work_item_busy() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        CODE_WORK_ITEM_LOCK_CONFLICT,
+        "the resource is busy due to a concurrent update; please retry",
     )
+    .with_retry_after(WORK_ITEM_LOCK_RETRY_AFTER_SECONDS)
 }
 
 /// Thin realtime event emitted on each eligible home-channel manager's personal channel

@@ -258,17 +258,22 @@ async function scenes(): Promise<Record<"처음" | "바뀐 뒤" | "아주 김", 
 const classesOf = (html: string) =>
   [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => (m[1] ?? "").split(/\s+/)).filter(Boolean);
 
+/** 영문이 넓은 글꼴(#8126). 클라우드의 리눅스 서체와 글자 폭이 거의 같아, 그 기계에서만 떨어지던 것을 맥에서도 잰다. */
+const WIDE_FONT = ":root { --font-sans: Verdana, 'DejaVu Sans', sans-serif; }";
+
 function page(
   css: string,
   panel: string,
   rootFontPx: number,
   lang: "ko" | "en" = "ko",
-  fontSize: "smaller" | "default" | "larger" = "default"
+  fontSize: "smaller" | "default" | "larger" = "default",
+  extraCss = ""
 ): string {
   const fontAttr = fontSize === "default" ? "" : ` data-font-size="${fontSize}"`;
   return `<!doctype html><html lang="${lang}"${fontAttr}><head><style>${css}
 html { font-size: ${rootFontPx}px; }
 html, body { margin: 0; }
+${extraCss}
 /* 다이얼로그의 여는 움직임(확대 95% → 100%)이 잰 값에 섞이지 않게 멈춘다: 재는 것은 끝난 자리다. */
 *, *::before, *::after { animation: none !important; transition: none !important; }
 </style></head><body class="bg-surface text-ink">${panel}</body></html>`;
@@ -886,10 +891,10 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
           const ctx = await browser.newContext({ viewport: { width: 1280, height: 1200 } });
           try {
             const p = await ctx.newPage();
-            for (const lang of ["ko", "en"] as const) {
+            for (const [lang, wide] of [["ko", false], ["en", false], ["en", true]] as const) {
               for (const fontSize of FONT_SIZES) {
                 for (const rootFontPx of [16, 24] as const) {
-                  await p.setContent(page(css, panels[lang], rootFontPx, lang, fontSize));
+                  await p.setContent(page(css, panels[lang], rootFontPx, lang, fontSize, wide ? WIDE_FONT : ""));
                   for (const vp of SCENARIOS.filter((s) => s.rootFontPx === rootFontPx)) {
                     await p.setViewportSize({ width: vp.width, height: 1200 });
                     const measured = await p.evaluate(
@@ -1014,7 +1019,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                         human: LONG_HUMAN,
                       }
                     );
-                    const at = (who: string) => `${engine} ${lang} ${fontSize} ${vp.name} ${who}`;
+                    const at = (who: string) => `${engine} ${lang}${wide ? " 넓은 글꼴" : ""} ${fontSize} ${vp.name} ${who}`;
                     const checkIntact = (
                       who: string,
                       label: string,
@@ -1096,7 +1101,9 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                       if (expectStageVisible && !stageVisible) {
                         problems.push(`${at(who)}: 단계 글이 접힘(바닥 폭 이상으로 서야 함)`);
                       }
-                      if (stageVisible && m.stage!.w < stageFloorPx - 0.5) {
+                      // 문턱은 글자 크기를 따르고 글꼴의 폭은 모른다. 글꼴이 넓어 바닥에 못 미치면, 먼저 양보할 +N과 핸들이 다 양보한 뒤여야 한다(#8126).
+                      const lastToYield = (m.more === null || m.more.hidden) && (m.handle === null || m.handle.hidden || isShortHandle || m.handle.w <= stageFloorPx + 0.5);
+                      if (stageVisible && m.stage!.w < stageFloorPx - 0.5 && !(wide && lastToYield)) {
                         problems.push(
                           `${at(who)}: 단계 글이 바닥 폭 미만(w=${m.stage!.w} < ${Math.round(stageFloorPx * 10) / 10})`
                         );
@@ -1158,7 +1165,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                     }
 
                     report.push(
-                      `${engine} ${lang} ${fontSize} ${vp.name}(now=${measured.plus.nowW},fs=${measured.plus.fontSizePx}): +N줄 h=${measured.plus.handle?.hidden ? "hidden" : measured.plus.handle?.w} st=${measured.plus.stage?.hidden ? "hidden" : measured.plus.stage?.w} b=${measured.plus.badge?.hidden ? "hidden" : measured.plus.badge?.w} el=${measured.plus.elapsed?.w} m=${measured.plus.more?.hidden ? "hidden" : measured.plus.more?.w} gap=${measured.plus.columnGapPx} clip=${measured.plus.clipped.length} | appr h=${measured.approval.handle?.hidden ? "hidden" : measured.approval.handle?.w} req=${measured.approval.request?.hidden ? "hidden" : measured.approval.request?.w} clip=${measured.approval.clipped.length}`
+                      `${at("")}(now=${measured.plus.nowW},fs=${measured.plus.fontSizePx}): +N줄 h=${measured.plus.handle?.hidden ? "hidden" : measured.plus.handle?.w} st=${measured.plus.stage?.hidden ? "hidden" : measured.plus.stage?.w} b=${measured.plus.badge?.hidden ? "hidden" : measured.plus.badge?.w} el=${measured.plus.elapsed?.w} m=${measured.plus.more?.hidden ? "hidden" : measured.plus.more?.w} gap=${measured.plus.columnGapPx} clip=${measured.plus.clipped.length} | appr h=${measured.approval.handle?.hidden ? "hidden" : measured.approval.handle?.w} req=${measured.approval.request?.hidden ? "hidden" : measured.approval.request?.w} clip=${measured.approval.clipped.length}`
                     );
                   }
                 }
@@ -1301,6 +1308,12 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
         while (n < x.length && n < y.length && x[n] === y[n]) n += 1;
         return n;
       };
+      const REACH = Object.fromEntries(
+        [[STAGE_A, STAGE_B], [REQ_A, REQ_B]].flatMap(([a, b]) => {
+          const n = commonPrefixLength(`@${HANDLES[a!]}`, `@${HANDLES[b!]}`) + 1;
+          return [[a!, n], [b!, n]];
+        })
+      );
       for (const engine of ENGINES) {
         const browser = await playwright[engine].launch();
         try {
@@ -1308,27 +1321,28 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
             const ctx = await browser.newContext({ viewport: { width: vp.width, height: 900 } });
             try {
               const p = await ctx.newPage();
-              for (const lang of ["ko", "en"] as const) {
+              for (const [lang, wide] of [["ko", false], ["en", false], ["en", true]] as const) {
                 for (const fontSize of FONT_SIZES) {
-                  await p.setContent(page(css, panels[lang], 16, lang, fontSize));
+                  await p.setContent(page(css, panels[lang], 16, lang, fontSize, wide ? WIDE_FONT : ""));
                   await p.setViewportSize({ width: vp.width, height: 900 });
                   const measured = await p.evaluate(
-                    (ids: string[]) => {
+                    ([ids, reach]: [string[], Record<string, number>]) => {
                       const round = (n: number) => Math.round(n * 100) / 100;
                       // 화면에 실제로 그려지는 글자만 센다: 글자마다 Range 사각형을 재서, 말줄임 점이 차지할 자리 앞에서 끝나는 글자까지만 보인다.
+                      const textWidth = (el: HTMLElement, text: string) => {
+                        const probe = document.createElement("span");
+                        probe.textContent = text;
+                        probe.className = "absolute invisible whitespace-nowrap";
+                        el.append(probe);
+                        const width = probe.getBoundingClientRect().width;
+                        probe.remove();
+                        return width;
+                      };
                       const visiblePrefix = (el: HTMLElement) => {
                         if (getComputedStyle(el).display === "none") return "";
                         const box = el.getBoundingClientRect();
                         if (box.width <= 0.01) return "";
-                        let reserve = 0;
-                        if (el.scrollWidth > el.clientWidth + 0.5) {
-                          const probe = document.createElement("span");
-                          probe.textContent = "…";
-                          probe.className = "absolute invisible whitespace-nowrap";
-                          el.append(probe);
-                          reserve = probe.getBoundingClientRect().width;
-                          probe.remove();
-                        }
+                        const reserve = el.scrollWidth > el.clientWidth + 0.5 ? textWidth(el, "…") : 0;
                         let shown = "";
                         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
                         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -1380,8 +1394,15 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                           if (r.right > nr.right + 0.5) return true;
                           return el.children.length === 0 && s.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 0.5;
                         });
+                        // 핸들이 받을 수 있는 가장 넓은 폭: 줄에서 늘 온전해야 하는 낱말 · 경과와 그 사이 가운뎃점 둘 · 틈 넷을 뺀 나머지.
+                        const dot = now.querySelector<HTMLElement>('[aria-hidden="true"]')!.getBoundingClientRect().width;
+                        const gap = Number.parseFloat(getComputedStyle(now).columnGap) || 0;
+                        const room = nr.width - (word?.getBoundingClientRect().width ?? 0) - (elapsed?.getBoundingClientRect().width ?? 0) - 2 * dot - 4 * gap;
                         return {
                           fs,
+                          room: round(room),
+                          // 두 줄을 가를 글자까지와 말줄임 점이 서는 폭(보이는 핸들과 같은 0.5 여유).
+                          need: round(textWidth(handle, (handle.textContent ?? "").slice(0, reach[id])) + textWidth(handle, "…") - 0.5),
                           fullHandle: handle.textContent ?? "",
                           visibleHandle: visiblePrefix(handle),
                           handleW: round(handle.getBoundingClientRect().width),
@@ -1399,9 +1420,9 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                       };
                       return Object.fromEntries(ids.map((id) => [id, inspect(id)]));
                     },
-                    [STAGE_A, STAGE_B, REQ_A, REQ_B, UNIQUE]
+                    [[STAGE_A, STAGE_B, REQ_A, REQ_B, UNIQUE], REACH] as [string[], Record<string, number>]
                   );
-                  const at = (who: string) => engine + " " + lang + " " + fontSize + " " + vp.name + " " + who;
+                  const at = (who: string) => engine + " " + lang + (wide ? " 넓은 글꼴 " : " ") + fontSize + " " + vp.name + " " + who;
                   for (const [kind, a, b] of [
                     ["단계 글 줄", STAGE_A, STAGE_B],
                     ["요청 글 줄", REQ_A, REQ_B],
@@ -1410,10 +1431,14 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                     const mb = measured[b]!;
                     const common = commonPrefixLength(ma.fullHandle, mb.fullHandle);
                     // 화면에 그려진 글자가 두 핸들이 갈리는 자리(공통 앞부분 뒤)까지 닿아야 두 줄을 가려낼 수 있다.
-                    // 알려진 한계: 320 영어 승인 줄은 낱말(Approval needed)과 경과가 줄을 거의 채워 핸들이 두 줄을 가를 글자에 닿을 폭이 없다.
-                    // 낱말·경과는 온전해야 하므로(#6571) 이 한 칸만 가름을 재지 않고, 나머지 칸과 이 칸의 온전함·잘림 단정은 그대로 잰다.
-                    const knownLimit = vp.name === "320" && lang === "en" && kind === "요청 글 줄";
+                    // 알려진 한계: 낱말(Approval needed)과 경과가 줄을 거의 채워 가를 글자가 들어갈 폭이 없는 칸(320 영어 승인 줄, 글꼴이 넓으면 360 크게도).
+                    // 낱말·경과는 온전해야 하므로(#6571) 그때는 핸들이 남는 폭을 다 받았는지만 재고, 나머지 단정은 그대로 잰다. 맥의 글꼴에서는 320 한 칸뿐이다.
+                    const knownLimit = ma.room < ma.need || mb.room < mb.need;
+                    if (knownLimit && !wide && process.platform === "darwin" && !(vp.name === "320" && lang === "en" && kind === "요청 글 줄")) {
+                      problems.push(at(kind) + ": 가를 글자가 들어갈 폭이 없음(" + ma.room + " < " + ma.need + ")");
+                    }
                     for (const [who, m] of [[a, ma], [b, mb]] as const) {
+                      if (knownLimit && m.handleW < m.room - 0.5) problems.push(at(kind + " " + HANDLES[who]) + ": 핸들이 남는 폭을 다 받지 않음(" + m.handleW + " < " + m.room + ")");
                       if (!knownLimit && m.visibleHandle.length <= common) {
                         problems.push(
                           at(kind + " " + HANDLES[who]) +
@@ -1423,7 +1448,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                       if (m.clippedCount > 0) problems.push(at(kind + " " + HANDLES[who]) + ": 잘린 요소 " + m.clippedCount + "개");
                       if (!m.wordIntact.ok) problems.push(at(kind + " " + HANDLES[who]) + ": 작업 낱말 " + m.wordIntact.why);
                       if (!m.elapsedIntact.ok) problems.push(at(kind + " " + HANDLES[who]) + ": 경과 시간 " + m.elapsedIntact.why);
-                      if (m.handleW < m.fs * 3 - 0.5) problems.push(at(kind + " " + HANDLES[who]) + ": 핸들 바닥 미달(" + m.handleW + ")");
+                      if (m.handleW < Math.min(m.fs * 3, m.room) - 0.5) problems.push(at(kind + " " + HANDLES[who]) + ": 핸들 바닥 미달(" + m.handleW + ")");
                       if (m.stageShown !== m.badgeShown && kind === "단계 글 줄") {
                         problems.push(at(kind) + ": 단계 글(" + m.stageShown + ")과 표지(" + m.badgeShown + ")가 함께 접히지 않음");
                       }

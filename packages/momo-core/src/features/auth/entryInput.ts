@@ -1,6 +1,7 @@
 import type { FailureMessage } from "./failureMessage";
-import { parseJoinDeepLink, parseJoinFromPageUrl } from "./deepLink";
-import { normalizeServerUrl } from "../../lib/serverUrl";
+import { isDesktopLoginAction, isDeviceLinkAction, parseJoinDeepLink } from "./deepLink";
+import { leadingInviteCode, readInviteAddress, type InviteAddressReading } from "./inviteAddress";
+import { normalizeServerUrl, webAuthority } from "../../lib/serverUrl";
 import { CLAIM_PATH_PREFIX, readClaimToken } from "./claimPath";
 
 // =============================================================================
@@ -12,8 +13,8 @@ import { CLAIM_PATH_PREFIX, readClaimToken } from "./claimPath";
 // (3) 그 낱말 하나를 판정한다. 플랫폼 의존이 없는 순수 함수다.
 //
 // 갈래:
-//   invite  `oort://join?server=…&code=…`, `https://host/?code=…`, `?join=…`,
-//           초대 코드만(서버 없음).
+//   invite  `https://host/join?code=…`, `https://host/?code=…`, `?join=…`,
+//           `oort://join?server=…&code=…`(읽는 함수는 `inviteAddress.ts`), 초대 코드만(서버 없음).
 //   claim   `https://host/claim/<token>`
 //   server  `team.example.com`, `http://10.0.0.5:8080/`, `https://Team.Example.com`
 //   invalid 그 밖. 무엇을 넣으면 되는지 사전 키로 말한다.
@@ -29,9 +30,6 @@ export type EntryDecision =
   | { kind: "server"; base: string }
   | { kind: "invalid"; message: FailureMessage };
 
-/** 서버가 만드는 초대 코드: base64url, 16~64바이트 → 22~86자(migration 003). */
-const INVITE_CODE_SHAPE = /^[A-Za-z0-9_-]{22,86}$/;
-
 /** 붙여 넣기에 딸려 오는 보이지 않는 글자: 폭 없는 공백·BOM·방향 표시. */
 const INVISIBLE = /[\u200B-\u200F\u2060\uFEFF]/g;
 
@@ -44,6 +42,7 @@ const MSG_UNKNOWN = "auth.entry.invalidAddress";
 const MSG_CLAIM_BROKEN = "auth.entry.incompleteClaim";
 const MSG_CLAIM_SCHEME = "auth.entry.unsupportedClaim";
 const MSG_DEVICE_LINK = "auth.entry.deviceLink";
+const MSG_INVITE_CUT = "auth.entry.incompleteInvite";
 
 function strip(value: string): string {
   return value.replace(INVISIBLE, "").replace(WRAPPERS, "");
@@ -112,13 +111,12 @@ function looksLikeHost(token: string): boolean {
 
 function fromCustomScheme(token: string): EntryDecision | null {
   if (!/^(?:oort|momo):/i.test(token)) return null;
-  const join = parseJoinDeepLink(token);
-  if (join) {
-    if (join.inviteCode !== "") {
-      return { kind: "invite", serverUrl: join.serverUrl, inviteCode: join.inviteCode };
-    }
-    if (join.serverUrl !== "") return { kind: "server", base: join.serverUrl };
-  }
+  const invite = readInviteAddress(token);
+  if (invite?.kind === "invite") return invite;
+  // 쓸 수 없는 초대의 페이지가 여는 「oort에서 로그인」: 서버만 알려 준다.
+  const base = parseJoinDeepLink(token)?.serverUrl;
+  if (base) return { kind: "server", base };
+  if (invite) return { kind: "invalid", message: { key: MSG_INVITE_CUT } };
   const action = token.replace(/^(?:oort|momo):\/*/i, "").split(/[/?#]/)[0]?.toLowerCase();
   if (action === "claim") return { kind: "invalid", message: { key: MSG_CLAIM_SCHEME } };
   if (action === "link") return { kind: "invalid", message: { key: MSG_DEVICE_LINK } };
@@ -133,7 +131,8 @@ function fromWebUrl(token: string): EntryDecision | null {
   } catch {
     return { kind: "invalid", message: { key: MSG_UNKNOWN } };
   }
-  if (url.hostname === "" || hostIsGlued(url.hostname)) {
+  // `https://가@나/…`는 「가」로 읽히지만 「나」로 간다. 초대도 서버 주소도 아니다(ADR-0243 D1).
+  if (url.hostname === "" || hostIsGlued(url.hostname) || webAuthority(token)?.includes("@")) {
     return { kind: "invalid", message: { key: MSG_UNKNOWN } };
   }
   const path = url.pathname;
@@ -147,17 +146,8 @@ function fromWebUrl(token: string): EntryDecision | null {
       ? { kind: "invalid", message: { key: MSG_CLAIM_BROKEN } }
       : { kind: "claim", origin: url.origin, token: claimToken };
   }
-  const join = parseJoinFromPageUrl(url.toString());
-  if (join && join.inviteCode !== "") {
-    // 웹 초대 링크(`https://team/?code=…`)는 서버를 따로 싣지 않는다. 그 페이지를
-    // 낸 곳이 서버다.
-    const origin = normalizeServerUrl(url.origin);
-    return {
-      kind: "invite",
-      serverUrl: join.serverUrl !== "" ? join.serverUrl : origin.ok ? origin.base : "",
-      inviteCode: join.inviteCode,
-    };
-  }
+  const invite = readInviteAddress(token);
+  if (invite) return invite.kind === "invite" ? invite : { kind: "invalid", message: { key: MSG_INVITE_CUT } };
   const checked = normalizeServerUrl(`${url.origin}${url.pathname}`);
   return checked.ok
     ? { kind: "server", base: checked.base }
@@ -182,19 +172,35 @@ export function classifyEntry(raw: string): EntryDecision {
     };
   }
 
-  if (looksLikeHost(token)) {
-    // 스킴 없는 `host:port`를 먼저 https로 읽는다. 그대로 넘기면 `normalizeServerUrl`의
-    // 스킴 판별이 `team.example.com:`을 스킴으로 읽어 거절한다.
-    const checked = normalizeServerUrl(`https://${token}`);
-    if (checked.ok) return { kind: "server", base: checked.base };
-    return { kind: "invalid", message: { key: MSG_UNKNOWN } };
-  }
+  // 스킴 없이 온 주소(`team.example.com:8080`, `team.example.com/join?code=…`)는 https로 읽는다.
+  const bare = looksLikeHost(token) && fromWebUrl(`https://${token}`);
+  if (bare) return bare;
 
-  if (INVITE_CODE_SHAPE.test(token)) {
+  if (leadingInviteCode(token) === token) {
     return { kind: "invite", serverUrl: "", inviteCode: token };
   }
 
   return { kind: "invalid", message: { key: MSG_UNKNOWN } };
+}
+
+/**
+ * 폰의 스캐너가 찍은 QR 하나(ADR-0243 D10). 초대인지는 한 칸 입력과 같은 함수(`readInviteAddress`)가 답한다. QR은 사람이 옮겨 적은 글이
+ * 아니라 낱말 하나라서, 서버 주소나 코드만 든 QR은 「그 밖」이다.
+ */
+export type ScanDecision =
+  | InviteAddressReading
+  /** 기기 연결(`oort://link`). 서버와 토큰을 읽는 것은 링크로 열었을 때와 같은 자리다. */
+  | { kind: "deviceLink" }
+  /** 데스크탑 로그인(`oort://desktop-login`, ADR-0237). */
+  | { kind: "desktopLogin" }
+  | { kind: "other" };
+
+export function classifyScan(raw: string): ScanDecision {
+  const invite = readInviteAddress(raw);
+  if (invite) return invite;
+  if (isDeviceLinkAction(raw)) return { kind: "deviceLink" };
+  if (isDesktopLoginAction(raw)) return { kind: "desktopLogin" };
+  return { kind: "other" };
 }
 
 /** 서버 주소에서 사람에게 보일 부분(스킴 없이 호스트·포트·경로). */

@@ -3,6 +3,7 @@ import { channelLabel } from "@momo/core/features/workspace/directory";
 import { uuidEq, type Channel, type Message, type SentPlace, type SentPlacesEntry } from "@momo/core/lib/api";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { messageAnchorPath, searchHitPath } from "@/features/inbox/anchor";
+import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { timeLabel } from "./timeLabel";
 
@@ -49,6 +50,7 @@ export function SentPlacesCards({
   entry, channels, directory, selfMemberId,
 }: { entry: SentPlacesEntry; channels: readonly Channel[]; directory: Directory; selfMemberId?: string }) {
   const formatMessage = useFormatMessage();
+  const verdictOf = useHiddenVerdict();
   const visible = entry.places.slice(0, 3);
   const more = Math.max(0, entry.more) + Math.max(0, entry.places.length - 3);
   if (visible.length === 0 && more === 0) return null;
@@ -76,7 +78,7 @@ export function SentPlacesCards({
                 <span className="min-w-0 truncate">{formatMessage("timeline.sentPlaces.sentTo", { channel: channel.kind === "dm" ? name : `#${name}` })}</span>
                 {clock !== null && <span className="shrink-0 text-meta font-normal text-ink-muted">{clock}</span>}
               </div>
-              <p className="mt-px truncate text-meta text-ink-muted">{excerptOf(place, formatMessage)}</p>
+              <p className="mt-px truncate text-meta text-ink-muted">{verdictOf(place.messageId) === null ? excerptOf(place, formatMessage) : formatMessage("moderation.hidden.text")}</p>
             </div>
             {href !== null && (
               <a href={`#${href}`} className="press inline-flex h-control-sm shrink-0 items-center rounded-sm border border-line bg-surface px-2 text-meta font-medium text-ink hover:bg-surface-hover focus-visible:focus-ring" data-testid="sent-place-open">

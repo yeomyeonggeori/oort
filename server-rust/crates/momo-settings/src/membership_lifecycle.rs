@@ -481,6 +481,13 @@ pub async fn change_workspace_role_in_tx(
     if requested == WorkspaceRole::Guest && target.role != WorkspaceRole::Guest {
         revoke_member_dev_access_in_tx(conn, workspace_id, target_id).await?;
     }
+    // ADR-0241 D2 (#8175): whoever runs the workspace now can seat administrators of their own, and those must not see
+    // what was reported about this person before. This is the only place that changes the role of somebody who is here
+    // already (`one_place_changes_the_role_of_somebody_who_is_here`). It answers nothing, so the role change does not
+    // tell whether there was a report.
+    if matches!(requested, WorkspaceRole::Owner | WorkspaceRole::Admin) {
+        momo_db::moderation::freeze_cases_in_tx(conn, workspace_id, target_id).await?;
+    }
     Ok(Ok(RoleChangeApplied {
         membership_id: target.membership_id,
         old_role: target.role,
@@ -1037,6 +1044,67 @@ fn decode_ban(row: &sqlx::postgres::PgRow) -> Result<BanRecord, sqlx::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #8175: every statement of the server that writes a workspace role. All but one seat somebody who was not in the
+    /// workspace, or an agent, and an agent is never an administrator. The one that changes the role of somebody who is
+    /// here freezes the reports about them.
+    ///
+    /// Revert: change a role in a second place, and the administrators whom that person seats next read what was reported
+    /// about them before (ADR-0241 D2).
+    #[test]
+    fn one_place_changes_the_role_of_somebody_who_is_here() {
+        fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).expect("read a folder") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    walk(&path, found);
+                } else if path.extension().is_some_and(|kind| kind == "rs") {
+                    let text = std::fs::read_to_string(&path).expect("read a file");
+                    let code: String = text
+                        .lines()
+                        .filter(|line| !line.trim_start().starts_with("//"))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .replace("public.", "")
+                        .replace('\\', " ");
+                    let words: Vec<&str> = code.split_whitespace().collect();
+                    for (at, pair) in words.windows(2).enumerate() {
+                        let verb = pair[0].trim_start_matches('"');
+                        if !matches!(verb, "UPDATE" | "INTO") || pair[1] != "workspace_membership" {
+                            continue;
+                        }
+                        let statement = words[at..words.len().min(at + 40)].join(" ");
+                        assert!(!statement.contains("DO UPDATE"), "{path:?}: {statement}");
+                        let file = path.components().rev().take(3).collect::<Vec<_>>();
+                        let name = |n: usize| file[n].as_os_str().to_string_lossy().into_owned();
+                        found.push(format!("{} {}/{}", verb, name(2), name(0)));
+                    }
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut found = Vec::new();
+        for group in ["bins", "crates"] {
+            for unit in std::fs::read_dir(root.join(group)).expect("read a group") {
+                let unit = unit.expect("a crate");
+                if unit.file_name() != "momo-test-support" && unit.path().join("src").is_dir() {
+                    walk(&unit.path().join("src"), &mut found);
+                }
+            }
+        }
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "INTO momo-agent-worker/team_ai.rs", // a test's own workspace
+                "INTO momo-agent/provisioning.rs",
+                "INTO momo-settings/join.rs",
+                "INTO momo-settings/workspace.rs",
+                "INTO momo-workspace-actions/team_ai.rs",
+                "UPDATE momo-settings/membership_lifecycle.rs",
+            ]
+        );
+    }
 
     #[test]
     fn agent_role_immutable_sentence_is_closed() {

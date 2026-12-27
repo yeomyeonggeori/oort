@@ -818,6 +818,37 @@ pub async fn find_workspace_author(
     .await?)
 }
 
+/// Who asked for GitHub's lines in `channel_id` — whoever subscribed it to a repository (ADR-0241 D2, #8175). `None` when
+/// `author_member_id` is not the workspace's GitHub identity.
+///
+/// Without a channel (the report names the identity itself), and when the channel's subscription is gone, it is everyone
+/// who subscribed any channel: nobody can say any more which of them it was.
+pub async fn people_behind_author_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    author_member_id: Uuid,
+    channel_id: Option<Uuid>,
+) -> Result<Option<Vec<Uuid>>, DbError> {
+    if find_workspace_author(conn, workspace_id).await? != Some(author_member_id) {
+        return Ok(None);
+    }
+    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT DISTINCT created_by, channel_id FROM github_channel_subscription \
+          WHERE workspace_id = $1 AND created_by IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let here = |(_, channel): &&(Uuid, Uuid)| Some(*channel) == channel_id;
+    let any_here = rows.iter().any(|row| here(&row));
+    Ok(Some(
+        rows.iter()
+            .filter(|row| !any_here || here(row))
+            .map(|(person, _)| *person)
+            .collect(),
+    ))
+}
+
 /// Put the author in the channel so its messages are readable by the channel's members.
 pub async fn ensure_author_in_channel(
     conn: &mut PgConnection,

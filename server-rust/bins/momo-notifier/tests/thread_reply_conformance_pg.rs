@@ -740,6 +740,8 @@ async fn a_streamed_reply_is_held_while_it_streams_and_pushed_once_when_it_close
                     is_final: true,
                     outcome: None,
                     provisional: false,
+                    over_rest: false,
+                    refuse_closed: false,
                 },
                 EditedFrameRefs::IncludeIfEnabled(true),
             )

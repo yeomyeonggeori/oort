@@ -25,7 +25,9 @@ use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::diagnostics::UNSETTLED_AFTER_SECS;
 use crate::dispatch::{hyphenated_lower, DispatchTarget, PushCategory, PushReason};
+use crate::dispatch_log::claim_system_dispatch;
 
 /// The collapse id of one test notification: `t:<test id>` (ADR-0206 D15) — 38 bytes, under the 64
 /// the APNs header and the relay allow. The route writes it into the `push_system` payload, the
@@ -101,6 +103,92 @@ pub fn agent_invite_collapse_id(notification_id: Uuid) -> String {
 /// that was stopped still delivers the day's security notices when it starts; an older one is a
 /// line in the app only. It is not a retry budget — that is `NOTIFIER_MAX_ATTEMPTS`.
 pub const AGENT_INVITE_PUSH_MAX_AGE_SECS: i64 = 24 * 60 * 60;
+
+/// The collapse id of one push about reports: `r:<random id>` (ADR-0241 D7, #8175). The id is made for this push and this
+/// person and written nowhere else, so that nothing on the phone or at the relay leads to the case or tells that two people
+/// were told about the same one.
+pub fn moderation_report_collapse_id(ref_id: Uuid) -> String {
+    format!("{MODERATION_REPORT_PREFIX}{}", hyphenated_lower(ref_id))
+}
+
+const MODERATION_REPORT_PREFIX: &str = "r:";
+
+/// How old a push about reports may be when it is claimed and still be sent: 24 hours, as for an invite. The case it was
+/// written for has had its one reminder by then.
+pub const MODERATION_REPORT_PUSH_MAX_AGE_SECS: i64 = 24 * 60 * 60;
+
+/// May a push about reports go to this person now?
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportPushGate {
+    /// Yes, and the dispatch log holds a claim for each of the targets it was asked about.
+    Go,
+    /// They paused their notifications (ADR-0206 I6). Only the test notification and the two invite notices ring anyway.
+    Paused,
+    /// One reached them within the last hour. It said the same sentence.
+    ToldThisHour,
+    /// They do not run the workspace any more.
+    NotTheirs,
+    /// Another one is on its way to them. Ask again: it may still fail.
+    AnotherOnItsWay,
+}
+
+/// Decide it, and claim the dispatches in the same transaction. The lock on the person is what keeps two notifiers from both
+/// finding that nothing was sent; it is let go when the transaction ends, before anything goes over the network.
+///
+/// The hour is a moving one and is counted from the first try of the last push that Apple accepted in the end. One that was
+/// refused, or that is still being tried after `UNSETTLED_AFTER_SECS`, does not keep the next one back. The rows of the same
+/// push (`collapse_id`) are not looked at: that is this one, tried again.
+///
+/// The pause is the one that judgment reads. Work hours are judged nowhere yet (ADR-0206 N7); when they are, they belong here
+/// as well.
+pub async fn claim_report_push_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    collapse_id: &str,
+    targets: &[SystemTarget],
+) -> Result<ReportPushGate, DbError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('momo.push.moderation_report:' || $1::text, 0))")
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
+    // A statement of its own, after the lock: it sees what the one before committed.
+    let (runs_it, paused, told, on_its_way): (bool, bool, bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM workspace_membership w \
+                         WHERE w.workspace_id = $1 AND w.member_id = $2 AND w.role IN ('owner', 'admin')), \
+                EXISTS (SELECT 1 FROM notification_rule nr \
+                         WHERE nr.workspace_id = $1 AND nr.member_id = $2 \
+                           AND nr.dnd AND (nr.dnd_until IS NULL OR nr.dnd_until > now())), \
+                coalesce(bool_or(l.apns_status = 200), false), \
+                coalesce(bool_or(l.apns_status IS NULL AND l.created_at > now() - make_interval(secs => $5::double precision)), false) \
+           FROM push_dispatch_log l \
+          WHERE l.workspace_id = $1 AND l.member_id = $2 AND l.created_at > now() - interval '1 hour' \
+            AND starts_with(l.collapse_id, $3) AND l.collapse_id <> $4",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(MODERATION_REPORT_PREFIX)
+    .bind(collapse_id)
+    .bind(UNSETTLED_AFTER_SECS)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !runs_it {
+        return Ok(ReportPushGate::NotTheirs);
+    }
+    if paused {
+        return Ok(ReportPushGate::Paused);
+    }
+    if told {
+        return Ok(ReportPushGate::ToldThisHour);
+    }
+    if on_its_way {
+        return Ok(ReportPushGate::AnotherOnItsWay);
+    }
+    for target in targets {
+        claim_system_dispatch(conn, workspace_id, member_id, target.token_id, collapse_id).await?;
+    }
+    Ok(ReportPushGate::Go)
+}
 
 /// The active **iOS** tokens of **one** member, in the tenant the transaction is bound to — the
 /// most recent [`SYSTEM_PUSH_MAX_TARGETS`] of them, newest first (ADR-0109 D6, #7494).
@@ -301,9 +389,9 @@ pub fn test_notification_dispatch_target(
     )
 }
 
-/// The dispatch of one agent-invite notice, about the invite's channel (both `momo.system`). `reason`
-/// is one of the two invite reasons.
-pub fn agent_invite_dispatch_target(
+/// The dispatch of one notice that is no test and no badge (`momo.system`): an agent invite's, about its channel, or a
+/// report's, about none.
+pub fn notice_dispatch_target(
     server_id: &str,
     workspace_id: Uuid,
     target: &SystemTarget,

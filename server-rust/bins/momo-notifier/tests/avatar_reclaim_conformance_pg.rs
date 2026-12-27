@@ -20,16 +20,18 @@
 //! | `a_refused_delete_marks_the_row_and_leaves_the_object` | retry a permanent refusal forever |
 //! | `the_reclaim_cannot_reach_another_tenants_row` | run the row transaction without the tenant GUC / workspace predicate |
 //! | `a_write_pool_that_bypasses_rls_is_refused` | drop the RLS-bound write-pool check |
+//! | `a_picture_a_report_holds_waits_until_its_case_is_emptied` | drop the report term of the candidate read (the held row is listed) or of the re-check under the lock (it is deleted) |
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use momo_db::tenant::REQUEST_HUMAN_MEMBER;
 use momo_db::{with_tenant_tx, PgPool};
 use momo_drive::{DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession};
 use momo_messaging::avatar_reclaim::{
-    reclaim_avatar_media_in_tx, AvatarKind, DriveDelete, ReclaimOutcome,
+    avatar_reclaim_candidates, reclaim_avatar_media_in_tx, AvatarKind, DriveDelete, ReclaimOutcome,
 };
 use momo_notifier::avatar_reclaim::AvatarReclaimer;
 use momo_test_support::{ensure_schema_and_roles, test_lock};
@@ -625,6 +627,100 @@ async fn the_reclaim_cannot_reach_another_tenants_row() {
         assert_eq!(*calls.lock().unwrap(), 0, "Drive must not be called");
     }
     assert!(!reclaimed(&p.su, MEMBER, media_b).await);
+}
+
+/// ADR-0241 D3 (#8175): somebody is reported and changes their picture. The case shows the one they had, so it
+/// stays until the case is purged.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL (pgvector/pg18 superuser) with bootstrap roles"]
+async fn a_picture_a_report_holds_waits_until_its_case_is_emptied() {
+    let _guard = test_lock().await;
+    let p = pools().await;
+    let t = seed_tenant(&p.su, 3).await;
+    let [reported, reporter, owner] = [t.members[0], t.members[1], t.members[2]];
+    for (member, role) in [(reported, "member"), (reporter, "member"), (owner, "owner")] {
+        sqlx::query("INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, $3::membership_role)")
+            .bind(t.workspace_id)
+            .bind(member)
+            .bind(role)
+            .execute(&p.su)
+            .await
+            .expect("seed a role");
+    }
+    let (f_then, f_now) = (file_id(), file_id());
+    let then = member_media(&p.su, &t, 0, "complete", Some(&f_then), 5).await;
+    let now = member_media(&p.su, &t, 0, "complete", Some(&f_now), 1).await;
+    point_member(&p.su, reported, then).await;
+    let workspace = t.workspace_id;
+    let filed: String = REQUEST_HUMAN_MEMBER
+        .scope(
+            reporter,
+            with_tenant_tx(&p.write, workspace, move |conn| {
+                Box::pin(async move {
+                    Ok(sqlx::query_scalar(
+                        "SELECT result FROM momo_moderation_private.file_report($1, 'member', $2, 'spam', NULL, '{}', false, NULL)",
+                    )
+                    .bind(workspace)
+                    .bind(reported)
+                    .fetch_one(&mut *conn)
+                    .await?)
+                })
+            }),
+        )
+        .await
+        .expect("file a report");
+    assert_eq!(filed, "sent");
+    point_member(&p.su, reported, now).await;
+
+    let drive = MockDrive::default();
+    let reclaimer = AvatarReclaimer::new(Arc::new(drive.clone()), 500);
+    let listed = avatar_reclaim_candidates(&p.read, 100_000)
+        .await
+        .expect("candidates");
+    assert!(
+        listed.iter().all(|c| c.media_id != then),
+        "a held picture does not take a place in the batch"
+    );
+    // The transaction that deletes asks again, so a report that comes after the listing is seen too.
+    let outcome = with_tenant_tx(&p.write, workspace, move |conn| {
+        Box::pin(async move {
+            reclaim_avatar_media_in_tx(conn, workspace, AvatarKind::Member, then, |_| {
+                Box::pin(async { panic!("Drive must not be asked for a held picture") })
+            })
+            .await
+        })
+    })
+    .await
+    .expect("tx");
+    assert_eq!(outcome, ReclaimOutcome::SkippedCurrent);
+    reclaimer.sweep_once(&p.read, &p.write).await.expect("held");
+    assert_eq!(drive.calls_for(&f_then), 0);
+    assert!(!reclaimed(&p.su, MEMBER, then).await);
+
+    let case: Uuid = sqlx::query_scalar(
+        "UPDATE moderation_case SET opened_at = now() - interval '181 days' WHERE workspace_id = $1 RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(&p.su)
+    .await
+    .expect("half a year later");
+    let purged: bool = with_tenant_tx(&p.write, workspace, move |conn| {
+        Box::pin(async move {
+            Ok(
+                sqlx::query_scalar("SELECT purged FROM momo_moderation_private.purge_due($1, $2)")
+                    .bind(workspace)
+                    .bind(case)
+                    .fetch_one(&mut *conn)
+                    .await?,
+            )
+        })
+    })
+    .await
+    .expect("purge");
+    assert!(purged);
+    reclaimer.sweep_once(&p.read, &p.write).await.expect("free");
+    assert_eq!((drive.calls_for(&f_then), drive.calls_for(&f_now)), (1, 0));
+    assert!(reclaimed(&p.su, MEMBER, then).await);
 }
 
 #[tokio::test]

@@ -153,10 +153,11 @@ export function MessageRunStatus({
  * 줄을 세울 수 있는 run인가. 그 밖의 phase(가져감·작업 중·승인·성공)는 훅도 읽기도 없이 건너뛴다. `cancelled`는 줄을 세우지 않지만
  * **영수증이 남으려면** 대기에서 취소로 넘어가는 동안 같은 행이 마운트된 채여야 해서 포함한다(예외가 없으면 아무것도 그리지 않는다).
  * 행(`MessageRow`)도 이것을 읽는다: 줄 안에 누르는 단추(설정·취소)가 서므로 줄이 설 수 있는 행은 한 덩이 접근성 원소로 합치지 않는다.
+ * 우리 워커의 줄에서 기다리는 run에는 깨울 바깥 에이전트도 원장도 없다(ADR-0245 CQ7).
  */
 export function mayHaveException(run: AgentRunProgress): boolean {
   return (
-    run.phase === 'queued' ||
+    (run.phase === 'queued' && run.ours === undefined) ||
     run.phase === 'failed' ||
     run.phase === 'timed_out' ||
     run.phase === 'cancelled'

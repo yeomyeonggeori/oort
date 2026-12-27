@@ -25,9 +25,10 @@ pub const LATEST_TEXT_CHARS: usize = 80;
 /// How long the statement may run. One room with a long tail of replies must not hold everybody's first screen.
 pub const LATEST_TIMEOUT_MS: u32 = 2_000;
 
-/// Characters of a body that leave the database. Far more than are shown: a link is masked by the marker in front of
-/// its code, so a code that reached the first [`LATEST_TEXT_CHARS`] has its marker in here too.
-const BODY_READ_CHARS: i32 = 2_000;
+/// Characters of a body that leave the database. Far more than are shown: a link is masked by what stands in front of
+/// its code, so a code that reached the first [`LATEST_TEXT_CHARS`] has that in here too. A body cut here may end inside
+/// a code, which [`crate::invite_link::mask_links_of_first`] knows.
+const BODY_READ_CHARS: usize = 2_000;
 
 /// The newest line of one conversation, as this viewer may read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +122,7 @@ pub async fn latest_lines_in_tx(
         .bind(workspace_id)
         .bind(viewer)
         .bind(limit.clamp(1, LATEST_LIMIT_MAX))
-        .bind(BODY_READ_CHARS)
+        .bind(BODY_READ_CHARS as i32)
         .fetch_all(&mut *conn)
         .await?;
     rows.iter()
@@ -161,7 +162,7 @@ fn line_text(body: Option<&str>, props: &Value, viewer_is_guest: bool) -> Option
         .then(|| crate::message::guest_redacted_subscription_notice_body(props))
         .flatten();
     let body = nameless.or(body)?;
-    let masked = crate::invite_link::mask_links(body);
+    let masked = crate::invite_link::mask_links_of_first(body, BODY_READ_CHARS);
     Some(crate::inbox::make_preview_within(
         Some(&masked),
         LATEST_TEXT_CHARS,
@@ -192,11 +193,25 @@ mod tests {
             assert!(!line.contains("Ab3"), "{before}: {line}");
             assert!(line.chars().count() <= LATEST_TEXT_CHARS + 1, "{line}");
         }
-        // Also when the database cut the body inside the link.
-        for cut in 0..LINK.len() {
-            let line = text(&LINK[..cut]).unwrap_or_default();
-            assert!(!line.contains("Ab3"), "{cut}: {line}");
+        // Also when the database cut the body inside the link: here the words before it are links themselves, so
+        // that the cut one is still among the characters that are shown.
+        for address in [
+            LINK,
+            "https://oort.example/?code=Ab3-_xQ7zK9mN8vB4xC6lJ1hG5fD3sA",
+        ] {
+            for cut in 0..address.len() {
+                let room = BODY_READ_CHARS - cut - 1;
+                let long = format!("https://oort.example/join?code={}", "x".repeat(room - 31));
+                let body = format!("{long} {}", &address[..cut]);
+                assert_eq!(body.chars().count(), BODY_READ_CHARS);
+                let line = text(&body).unwrap_or_default();
+                assert!(!line.contains("Ab3"), "{cut}: {line}");
+                assert!(line.starts_with(crate::invite_link::PLACEHOLDER), "{line}");
+            }
         }
+        // Every shape the app takes for an invite (ADR-0243 D12).
+        let shown = momo_test_support::shapes_shown_by(|body| text(body).expect("words"));
+        assert_eq!(shown, Vec::<String>::new());
         let posted = crate::invite_link::body(LINK);
         assert_eq!(
             line_text(Some(&posted), &crate::invite_link::props(), false),

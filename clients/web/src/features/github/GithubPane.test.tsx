@@ -217,6 +217,14 @@ describe("운영자 구역", () => {
     expect(q("github-app-register")).toBeNull();
   });
 
+  it("연결을 기다리는 설치가 없으면 한 문장으로 말하고 마침표가 없다 (#8126 8번)", async () => {
+    api.fetchGithubAppStatus.mockResolvedValue(REGISTERED);
+    api.listUnlinkedInstallations.mockResolvedValue([]);
+    await render();
+    await waitUntil(() => q("github-unlinked-empty") !== null, "기다리는 설치 없음");
+    expect(q("github-unlinked-empty")?.textContent).toBe("연결을 기다리는 설치가 없어요");
+  });
+
   it("연결 안 된 설치를 이 워크스페이스에 붙인다(두 단계)", async () => {
     api.fetchGithubAppStatus.mockResolvedValue(REGISTERED);
     api.listUnlinkedInstallations.mockResolvedValue([

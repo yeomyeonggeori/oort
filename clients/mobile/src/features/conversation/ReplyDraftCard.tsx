@@ -7,6 +7,8 @@ import {CONV_ICON_SIZE, CONV_ICONS} from '../../design/icons';
 import {LiftedPressable} from '../../design/LiftedPress';
 import {usePalette, useStyles} from '../../design/theme';
 import {font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useHiddenVerdict} from '../moderation/hiddenContext';
 import {CONV} from './convDesign';
 import {useReplyCopy} from './replyCopy';
 import type {ReplyTarget} from './replyTarget';
@@ -50,15 +52,18 @@ export function ReplyDraftCard({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const copy = useReplyCopy(directory);
-  const header = copy.header(target);
-  const excerpt = copy.excerpt(target);
+  // 답글을 쓰다가 그 글을 신고했으면 이름도 말도 없이 「가린 글에 답글」이다(ADR-0241 D5). 답글은 그대로 보낼 수 있다.
+  const replied = useFormatMessage()('moderation.hidden.replied');
+  const hidden = useHiddenVerdict()(target.messageId) !== null;
+  const header = hidden ? replied : copy.header(target);
+  const excerpt = hidden ? null : copy.excerpt(target);
   return (
     <Animated.View
       style={[styles.card, {paddingLeft: textLeft}]}
       testID="reply-draft-card">
       <View
         accessible
-        accessibilityLabel={`${header}, ${excerpt}`}
+        accessibilityLabel={excerpt === null ? header : `${header}, ${excerpt}`}
         style={styles.text}>
         <Text
           style={styles.header}
@@ -67,14 +72,16 @@ export function ReplyDraftCard({
           testID="reply-draft-header">
           {header}
         </Text>
-        <Text
-          style={styles.excerpt}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          maxFontSizeMultiplier={HEAD_MAX_SCALE}
-          testID="reply-draft-excerpt">
-          {excerpt}
-        </Text>
+        {excerpt === null ? null : (
+          <Text
+            style={styles.excerpt}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            maxFontSizeMultiplier={HEAD_MAX_SCALE}
+            testID="reply-draft-excerpt">
+            {excerpt}
+          </Text>
+        )}
       </View>
       <LiftedPressable
         accessibilityRole="button"

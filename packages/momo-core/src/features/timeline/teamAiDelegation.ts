@@ -3,7 +3,7 @@
 //
 // 서버 쪽 사실:
 //   - 도우미가 팀 Hermes에 맡겨(`ask_hermes`) 끝까지 해낸 답(위임이 `done`)의 `props`에 서버가 한 칸을 더한다:
-//       team_ai_delegated: [{ kind: "image" | "web_search", agent_member_id: <Hermes 멤버 id> }]
+//       team_ai_delegated: [{ kind: "image" | "web_search" | "app_icon", agent_member_id: <Hermes 멤버 id> }]
 //     같은 답에는 늘 `source: "team_ai"`와 `run_id`가 있다(`team_ai_finish`). 실패·시간 초과로 끝난 답에는 없다.
 //   - **서버 소유 키다.** 사람이나 웹훅이 같은 키를 보내면 서버가 벗긴다(`is_server_owned_props_key`). 그래서
 //     칩은 이 키에서만 그린다 — 본문 글이나 다른 칸에서 짐작하지 않는다(A15).
@@ -11,7 +11,7 @@
 //     이 모듈은 멤버 id만 돌려주고, 화면이 멤버 목록으로 이름을 찾아 사전 키(`teamAi.delegation.chip*`)에 넣는다.
 //
 // 이 모듈에는 사용자 문구가 없다. 읽기는 총 함수다: 모양이 다르면 그 항목을 버리고 던지지 않는다.
-// 닫힌 세계: `source === "team_ai"`인 메시지에서만, 아는 종류(`image`·`web_search`)와 UUID 모양의 id만 읽는다.
+// 닫힌 세계: `source === "team_ai"`인 메시지에서만, 아는 종류(`image`·`web_search`·`app_icon`)와 UUID 모양의 id만 읽는다.
 // =============================================================================
 
 import type { Message } from "../../lib/api";
@@ -20,8 +20,8 @@ import { isAgentAuthored, type AuthorKind } from "./serverResultAuthor";
 /** 서버가 답에 다는 칩 칸의 키(`momo_agent::team_ai_task::DELEGATED_PROPS_KEY`). */
 export const TEAM_AI_DELEGATED_PROPS_KEY = "team_ai_delegated";
 
-/** 맡긴 일의 종류(P1의 닫힌 열거, `ask_hermes`의 `kind`). */
-export const TEAM_AI_DELEGATION_KINDS = ["image", "web_search"] as const;
+/** 맡긴 일의 종류(P1의 닫힌 열거, `ask_hermes`의 `kind`). `app_icon`은 ADR-0240 D2. */
+export const TEAM_AI_DELEGATION_KINDS = ["image", "web_search", "app_icon"] as const;
 
 export type TeamAiDelegationKind = (typeof TEAM_AI_DELEGATION_KINDS)[number];
 

@@ -210,6 +210,7 @@ Usage: scripts/oort upgrade [--to <image ref pinned by its list digest, read fro
 Idempotent image replace. Backs up first unless --no-backup.
 local-build rebuilds (`compose build`, not `pull`) then `up -d --wait`.
 Digest mode still `pull` then `up -d`. Never creates or deletes volumes.
+Then restarts this project's edges (web, caddy) whose Caddyfile changed.
 Never auto-rolls back — prints a rollback command that is not the
 failed command (local-build: previous-commit checkout or restore).
 --tier must match MOMO_SELF_HOST_PLATFORM when that stamp exists.
@@ -262,6 +263,54 @@ EOF
   return 0
 }
 
+# ADR-0243 D15 (#4253) — an edge runs the Caddyfile it read when it started. The file is a bind mount, so
+# `compose up` has nothing to recreate when only its text changed, and after a `git pull` the container may
+# still hold the file that was replaced. So ask each running edge of this project what it runs, ask the same
+# caddy what the file on this host says, and restart the edge when the two differ. `web` is the loopback edge,
+# `caddy` the public one of caddy.override.yml, which `oort_compose` does not name. An edge that cannot say
+# what it runs is restarted; one whose new file caddy refuses keeps the old one (it would not come back up).
+oort_edge_config() {
+  # The path of the file is in the config (file_server hides it) and says nothing about the routes.
+  jq -S 'walk(if type == "object" then del(.hide) else . end)' 2>/dev/null || true
+}
+
+oort_upgrade_refresh_edges() {
+  local project svc cid src running wanted state i
+  project="$(oort_project_name)"
+  for svc in web caddy; do
+    cid="$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$svc" 2>/dev/null | awk 'NF && !seen { print; seen = 1 }' || true)"
+    [ -n "$cid" ] || continue
+    src="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/caddy/Caddyfile"}}{{.Source}}{{end}}{{end}}' "$cid" 2>/dev/null || true)"
+    # Docker Desktop names the host's files under its own mount point.
+    [ -r "$src" ] || src="${src#/host_mnt}"
+    running="$(docker exec "$cid" wget -q -T 5 -O - http://127.0.0.1:2019/config/ 2>/dev/null | oort_edge_config || true)"
+    if [ -r "$src" ] && [ -n "$running" ]; then
+      wanted="$(docker exec -i "$cid" sh -c 'cat >/tmp/oort-edge && caddy adapt --config /tmp/oort-edge --adapter caddyfile; rm -f /tmp/oort-edge' <"$src" 2>/dev/null | oort_edge_config || true)"
+      if [ -z "$wanted" ]; then
+        printf 'oort upgrade: 엣지 %s — caddy 가 새 설정을 읽지 못해 지금 설정으로 둔다: %s\n' "$svc" "$src" >&2
+        continue
+      fi
+      if [ "$running" = "$wanted" ]; then
+        printf 'oort upgrade: 엣지 %s 설정 그대로\n' "$svc"
+        continue
+      fi
+    fi
+    printf 'oort upgrade: 엣지 %s 설정이 바뀌어 다시 띄운다\n' "$svc"
+    if ! docker restart "$cid" >/dev/null; then
+      printf 'oort upgrade: 엣지 %s 를 다시 띄우지 못했다\n' "$svc" >&2
+      return 1
+    fi
+    # The doctor that follows counts a container that is still starting as unhealthy.
+    i=0
+    while [ "$i" -lt 60 ]; do
+      state="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || true)"
+      case "$state" in healthy | running) break ;; esac
+      i=$((i + 1))
+      sleep 1
+    done
+  done
+}
+
 # Rollback is keyed on the *previous* mode, not the target. local-build has
 # no prior image tag to pull, so printing the same `upgrade --local-build`
 # is not a rollback.
@@ -303,6 +352,7 @@ oort_upgrade_t2() {
   printf '  # platform=%s\n' "$platform"
   printf '  # Pin the managed service image to %s via the official CLI/MCP in the user session.\n' \
     "$target_image"
+  printf '  # Redeploy the edge (caddy) service too when its Caddyfile changed: the file is inside that image.\n'
   momo_t2_done_condition_line
   printf '롤백 안내 (이전 digest 문자열): %s\n' "$previous"
   if [ -n "$dump_path" ]; then
@@ -532,6 +582,10 @@ oort_upgrade() {
   if ! oort_upgrade_refresh "$target_mode"; then
     oort_print_rollback "$previous" "$previous_mode" "$dump_path"
     oort_die "compose ${OORT_UPGRADE_REFRESH_STEP:-refresh} 가 실패했다."
+  fi
+  if ! oort_upgrade_refresh_edges; then
+    oort_print_rollback "$previous" "$previous_mode" "$dump_path"
+    oort_die "엣지를 새 설정으로 다시 띄우지 못했다."
   fi
   if ! oort_wait_idempotency; then
     oort_print_rollback "$previous" "$previous_mode" "$dump_path"
@@ -834,6 +888,8 @@ Usage:
 
 Operator bearer from --token-file or OORT_OPERATOR_TOKEN, else owner login.
 Invite raw code and agent bearer are printed once and never stored.
+invite prints the code and the address to send. An invite that brings an
+admin in is the owner's to make: one person, within 7 days.
 EOF
 }
 
@@ -934,6 +990,30 @@ PY
   printf '%s' "$token"
 }
 
+# Where people open this server (ADR-0243 D1): what the api answered with (the operator's MOMO_PUBLIC_BASE_URL),
+# else the public origin in the env, else the address this command reached.
+oort_member_invite_origin() {
+  local answered="$1" base="$2" origin
+  origin="$answered"
+  [ -n "$origin" ] || origin="$(oort_doctor_t2_http_origin)"
+  [ -n "$origin" ] || origin="$base"
+  printf '%s' "${origin%/}"
+}
+
+# Why the api refused. `error.code` says it where the api names the refusal; its own sentence otherwise.
+oort_member_invite_refused() {
+  local status="$1" resp="$2" named said
+  named="$(jq -r '.error.code? // empty' "$resp" 2>/dev/null || true)"
+  said="$(jq -r '.error.message? // empty' "$resp" 2>/dev/null || true)"
+  case "$named" in
+    invite_owner_required) said="관리자로 들어오는 초대는 소유자만 만들 수 있다. 이 토큰은 소유자의 것이 아니다. 소유자 토큰을 쓰거나 --role member 로 만들어라" ;;
+    admin_invite_expiry_too_far) said="관리자로 들어오는 초대는 7일까지다. --expires 를 7d 안으로 줄여라" ;;
+    invite_expiry_too_far) said="초대는 30일까지다. --expires 를 30d 안으로 줄여라" ;;
+    guest_invites_paused) said="게스트 초대는 지금 쓸 수 없다. --role member 로 만들어라" ;;
+  esac
+  printf '초대 생성 실패 (HTTP %s)%s.' "${status:-000}" "${said:+: $said}"
+}
+
 oort_member_invite() {
   local env_path="" role="member" expires="24h" token_file="" workspace=""
   while [ "$#" -gt 0 ]; do
@@ -962,7 +1042,7 @@ oort_member_invite() {
     *) oort_die "role 은 owner|admin|member|guest 여야 한다." ;;
   esac
   oort_prepare_env "$env_path"
-  local expires_ms token base body resp code
+  local expires_ms token base body resp code why origin
   expires_ms="$(oort_parse_expires_ms "$expires")" || oort_die "expires 형식이 아니다: $expires"
   token="$(oort_member_token "$token_file")"
   if [ -z "$workspace" ]; then
@@ -989,10 +1069,16 @@ PY
   rm -f "$body"
   unset token
   [ "$code" = "201" ] || {
+    why="$(oort_member_invite_refused "$code" "$resp")"
     rm -f "$resp"
-    oort_die "초대 생성 실패 (HTTP ${code:-000})."
+    oort_die "$why"
   }
-  jq -r '"invite id=" + (.invite.id // "") + "\ncode=" + .code' "$resp"
+  origin="$(oort_member_invite_origin "$(jq -r '.publicBaseUrl // empty' "$resp")" "$base")"
+  # The address opens the invite page, or the web app while the page is switched off; both read the code.
+  jq -r --arg origin "$origin" '"invite id=" + (.invite.id // "") + "\ncode=" + .code + "\nlink=" + $origin + "/join?code=" + .code' "$resp"
+  if oort_doctor_origin_is_loopback_or_tauri "$origin"; then
+    printf '이 주소는 이 컴퓨터에서만 열린다. 밖에서 열 주소가 있으면 scripts/self_host_env.sh --public-origin 으로 정하라.\n' >&2
+  fi
   rm -f "$resp"
   oort_release_env
 }

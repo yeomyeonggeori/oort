@@ -259,6 +259,9 @@ fn dto(
     let result_message_id = job
         .and_then(|run| run.result_message_id)
         .map(|id| id.to_string());
+    let trigger_message_id = job
+        .and_then(|run| run.called_by_message_id)
+        .map(|id| id.to_string());
     let agent_reported = job.and_then(|run| agent_reported(run.agent_report.as_ref()));
     let has_work_item = job.map(|run| run.work_item_id.is_some());
     let work_item_number = job
@@ -320,6 +323,7 @@ fn dto(
         phase,
         duration_ms,
         result_message_id,
+        trigger_message_id,
         agent_reported,
         has_work_item,
         work_item_number,

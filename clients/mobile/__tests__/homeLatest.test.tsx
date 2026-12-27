@@ -290,6 +290,17 @@ describe('한 줄', () => {
     expect(words('ch-ship')).toBe('배송 길잡이');
   });
 
+  it('일하는 것이 코메토면 얼굴 자리에 몸으로 서고 줄의 높이는 그대로다. 다른 에이전트의 얼굴은 바뀌지 않는다 (#8097)', async () => {
+    const state = world({runs: [run('dm-comet', {agentMemberId: COMETTO}), run('dm-route')], seats: {[COMETTO]: {defaultIdentity: true}}});
+    state.rooms.push({id: 'dm-comet', kind: 'dm', others: [COMETTO], said: said(COMETTO, '네, 볼게요', 2)}, {id: 'dm-comet-idle', kind: 'dm', others: [COMETTO, JIAN], said: said(JIAN, '좋아요', 3)});
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(row('dm-comet').getByTestId('cometto-spot-home', HIDDEN)).toBeTruthy());
+    expect(screen.getAllByTestId('cometto-spot-home', HIDDEN)).toHaveLength(1);
+    expect(flatOf(screen.getByTestId('home-row-dm-comet')).height).toBe(flatOf(screen.getByTestId('home-row-dm-jian')).height);
+    expect(row('dm-route').queryByTestId(/^cometto-/, HIDDEN)).toBeNull();
+  });
+
   it('안 읽은 줄은 이름과 글이 굵고 말풍선이 뜬다. 알림을 끈 대화는 굵어지지 않고 수가 흐리다', async () => {
     await openHome(world());
     await answered();
@@ -608,8 +619,16 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     return shown;
   }
 
+  it('우리 워커의 줄에서 기다리는 일에는 그 말을 하지 않는다: 가져갈 바깥 에이전트가 없다 (ADR-0245 CQ7-9)', async () => {
+    // 코메토는 두 방에서 기다리고, 길잡이는 연결이 꺼져 있다. 서버의 줄은 셋 다 순번이 없다.
+    const old = (channelId: string, agentMemberId: string) => ({...asked(`m-${channelId}`), id: `run-${channelId}`, channelId, agentMemberId});
+    const state = world({outside: true, runs: [old('ch-box', COMETTO), old('ch-ship', ROUTE)], seats: {[COMETTO]: {channelIds: ['ch-box', 'ch-ship']}}});
+    await openRooms(state);
+    expect(words('ch-box')).toBe('강도윤: 안내문만 정해지면 오늘 인쇄 넘길게요');
+  });
+
   it('「일하는 중」이라 하지 않고, 줄을 누르면 「취소」가 있는 그 글로 간다', async () => {
-    const state = world({runs: [asked('m-ch-ship')]});
+    const state = world({outside: true, runs: [asked('m-ch-ship')]});
     state.rooms = state.rooms.map(room => (room.id === 'ch-ship' ? {...room, said: said(ME, '지연된 곳을 정리해 줘', 300)} : room));
     const {client} = await openRooms(state);
     expect(JSON.stringify(client.getQueryData(['home-active-rooms', WS_ID]))).not.toContain('비밀');
@@ -621,7 +640,7 @@ describe('오래 아무도 가져가지 않은 요청', () => {
   });
 
   it('그 줄을 꾹 누르면 요청을 거둘 수 있다 — 한 번 묻고, 실패하면 물음이 남는다', async () => {
-    const state = world({runs: [asked('m-long-ago')]});
+    const state = world({outside: true, runs: [asked('m-long-ago')]});
     await openRooms(state);
     hold('ch-ship');
     fireEvent.press(await screen.findByTestId('channel-sheet-cancel-request'));
@@ -645,7 +664,7 @@ describe('오래 아무도 가져가지 않은 요청', () => {
   });
 
   it('[한계] 그 글이 아직 읽어 오지 않은 옛 글이면 거기까지 가지 못하고, 그렇다고 말한다', async () => {
-    await openRooms(world({runs: [asked('m-long-ago')]}));
+    await openRooms(world({outside: true, runs: [asked('m-long-ago')]}));
     fireEvent.press(screen.getByTestId('home-row-ch-ship'));
     expect(await screen.findByTestId('jump-missed')).toBeTruthy();
     expect(screen.queryByTestId('run-exception-stop-run-ch-ship-arm')).toBeNull();

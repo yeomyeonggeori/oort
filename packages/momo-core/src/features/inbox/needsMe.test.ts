@@ -57,6 +57,10 @@ describe("needsMe (#3337 단일 출처)", () => {
     ).toEqual({ approvals: 0, panes: 0, mentions: 0, arrivals: 1, total: 3 });
   });
 
+  it("처리함에 열린 신고는 합에만 든다 (ADR-0241 D11)", () => {
+    expect(needsMe({ decidableApprovalIds: ["a1"], waitingPaneIds: [], unreadMentions: 1, openReports: 3 })).toEqual({ approvals: 1, panes: 0, mentions: 1, arrivals: 0, total: 5 });
+  });
+
   it("음수·NaN 멘션 수는 0으로 접는다", () => {
     expect(needsMe({ decidableApprovalIds: [], waitingPaneIds: [], unreadMentions: -2 }).total).toBe(0);
     expect(needsMe({ decidableApprovalIds: [], waitingPaneIds: [], unreadMentions: NaN }).total).toBe(0);

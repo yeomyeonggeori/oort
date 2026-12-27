@@ -82,17 +82,19 @@ function message(seq: number, author: string, body: string, atMs: number, over: 
   };
 }
 
-const BASE_WINDOW = Dimensions.get('window');
-function setWidth(width: number) {
-  const window = {...BASE_WINDOW, width, fontScale: 1};
+// Jest 의 창은 글자 배율이 2 다. 이 파일의 수는 기본 글자의 것이고, 큰 글자를 보는 시험은 배율을 직접 준다.
+const BASE_WINDOW = {...Dimensions.get('window'), fontScale: 1};
+function setWidth(width: number, fontScale = 1) {
+  const window = {...BASE_WINDOW, width, fontScale};
   Dimensions.set({window, screen: window});
 }
+
+beforeEach(() => Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW}));
 
 afterEach(async () => {
   await drainRender();
   cleanup();
   resetFileCardStoreForTest();
-  Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
 });
 
 function row(m: Message, extra: Partial<React.ComponentProps<typeof MessageRow>> = {}, bubble?: typeof ROW_LAYOUT) {
@@ -712,6 +714,33 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(within(one).queryByText('1')).toBeNull();
     expect(flat(within(two).getByText('2').props.style).fontSize).toBe(11);
     expect(flat(screen.getByTestId('reaction-chips').props.style).columnGap).toBe(2);
+  });
+
+  // #8126 25번: 면의 높이가 20 으로 멈춰 있어 접근성 글자에서 이모지(14pt × 배율)가 반쯤 잘렸다.
+  it.each([[0.8, 1], [1, 1], [1.3, 1.3], [2.35, 1.6], [3.1, 1.6]])('R-1: 글자 배율 %s 에서 알약의 면 · 틈 · 글자가 함께 %s 배다', (fontScale, scale) => {
+    setWidth(393, fontScale);
+    const first = message(1, OTHER, 'a', BASE);
+    render(timeline([first, message(2, OTHER, 'b', BASE + 1)], {reactions: {[first.id]: {'👍': [OTHER], '🎉': [SELF, OTHER]}}}));
+    const one = screen.getByTestId('reaction-chip-👍');
+    const two = screen.getByTestId('reaction-chip-🎉');
+    expect(flat(one.props.style).height).toBeCloseTo(20 * scale, 5);
+    expect(flat(one.props.style).width).toBeCloseTo(25 * scale, 5);
+    expect(flat(two.props.style).width).toBeCloseTo(33 * scale, 5);
+    for (const rim of screen.getAllByTestId('reaction-rim')) expect(flat(rim.props.style).height).toBeCloseTo(20 * scale + 4, 5);
+    // 글자는 면과 같은 끝에서 멈춘다. 한쪽만 자라면 다시 잘린다.
+    const glyph = within(one).getByText('👍');
+    expect(glyph.props.maxFontSizeMultiplier).toBe(1.6);
+    expect(within(two).getByText('2').props.maxFontSizeMultiplier).toBe(1.6);
+    expect(flat(glyph.props.style).fontSize * Math.min(fontScale, 1.6)).toBeLessThan(flat(one.props.style).height);
+    // 누르는 자리는 세로 44 그대로이고, 다음 글까지의 빈칸도 14 그대로다.
+    expect(flat(one.props.style).height + one.props.hitSlop.top + one.props.hitSlop.bottom).toBeGreaterThanOrEqual(44);
+    const inner = (body: string) => flat(within(rowOf(body)).getByTestId('message-press').props.style);
+    const strip = flat(screen.getByTestId('reaction-chips').props.style);
+    const height = 20 * scale + 4;
+    const extra = (flat(screen.getAllByTestId('reaction-slot')[0].props.style).height - height) / 2;
+    expect(inner('a').gap + strip.marginTop + extra).toBeCloseTo(-8, 5);
+    expect(strip.marginBottom + extra + (inner('a').paddingBottom ?? inner('a').paddingVertical) +
+      (flat(rowOf('b').props.style).marginTop ?? 0) + (inner('b').paddingTop ?? inner('b').paddingVertical)).toBeCloseTo(14, 5);
   });
 
   it.each([[OTHER, OTHER], [OTHER, SELF], [SELF, SELF], [SELF, OTHER]])(

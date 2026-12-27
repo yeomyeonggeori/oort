@@ -26,6 +26,11 @@ use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 
+mod invite_shapes;
+pub use invite_shapes::{
+    invite_lookalikes, invite_placeholder, invite_shapes, invite_shapes_of, made_up_code,
+    shapes_shown_by, shows_code, InviteShape,
+};
 mod verified_clone;
 pub use verified_clone::VERIFIED_CLONE_ENV;
 

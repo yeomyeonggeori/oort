@@ -25,6 +25,8 @@
 //! | `read_tier_7437::pagination_filters_before_slicing_across_history_replies_and_hosted_inbox_7437` | #7437 | limit 20 over 15 hidden + 10 visible interleaved yields 10 items and `hasMore = false` / `nextCursor = null` across history, replies, and `oort_inbox_read` |
 //! | `read_tier_7437::channel_leave_revokes_read_grant_so_rejoin_cannot_revive_tier_or_block_direct_add_7437` | #7437 | channel removal revokes live read grant so rejoin without tier stays ① and rejoin with chosen tier is never blocked by `read_grant_already_exists` |
 //!
+//! | `guest_calls_8175` (four tests) | #8175 (ADR-0219 D8-2) | a guest's call of this outside agent, on every road, starts nothing and leaves one audit row; a member's starts what it did |
+//!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
 
 mod common;
@@ -1766,6 +1768,9 @@ async fn the_per_connection_ceiling_falls_back_to_the_notice_line() {
     );
     assert_eq!(jobs_for_agent(&su, &f).await, 0);
 }
+
+#[path = "hosted_inplace_grant/guest_calls_8175.rs"]
+mod guest_calls_8175;
 
 #[path = "hosted_inplace_grant/read_tier_6982.rs"]
 mod read_tier_6982;

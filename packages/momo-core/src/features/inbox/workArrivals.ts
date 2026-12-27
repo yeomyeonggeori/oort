@@ -52,8 +52,11 @@ export const withTaken = <T extends { arrivals: readonly ServerWorkArrival[] }>(
     row.kind === "joined" || !numbers.includes(row.number) ? [row] : row.kind === "returned" ? [{ ...row, hasDescription: null, textVersion: null }] : []),
 });
 
+/** 내가 아직 받지 않은 업무인가. 되돌아온 업무도 받지 않았으면 든다. 프로젝트에 들어간 줄과 이미 받은 업무는 답할 것이 없다. */
+export const awaitsTake = (row: ServerWorkArrival): row is Exclude<ServerWorkArrival, { kind: "joined" }> => row.kind !== "joined" && row.hasDescription !== null;
+
 /** 이 줄에서 받을 수 있나. `take`는 여기서 바로, `read`는 업무를 열어 읽고, null은 받을 것이 없다. */
 export function arrivalTake({ row, firstText }: ArrivalStand): "take" | "read" | null {
-  if (row.kind === "joined" || row.hasDescription === null) return null;
+  if (!awaitsTake(row)) return null;
   return !row.hasDescription && row.textVersion !== null && row.textVersion === firstText ? "take" : "read";
 }

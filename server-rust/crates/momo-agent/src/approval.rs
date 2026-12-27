@@ -1072,53 +1072,65 @@ pub async fn cancel_pending_approvals_for_run_in_tx(
     .await?;
     let mut cancelled = Vec::with_capacity(ids.len());
     for id in ids {
-        let Some(approval) = lock_approval_in_tx(conn, workspace_id, id).await? else {
-            continue;
-        };
-        let result = sqlx::query(
-            "UPDATE approval SET status = 'cancelled', decided_at = $3, decision_reason = $4 \
-             WHERE workspace_id = $1 AND id = $2 AND status = 'pending'",
-        )
-        .bind(workspace_id)
-        .bind(id)
-        .bind(decided_at)
-        .bind(RUN_CANCELLED_DECISION_REASON)
-        .execute(&mut *conn)
-        .await?;
-        if result.rows_affected() == 1 {
-            // An `expression.create` card's candidate pictures go with the run (ADR-0186 v8
-            // X8-2: reject, expire, cancel and the TTL sweep all reclaim the bytes).
-            let expression_db_error = |error| match error {
-                momo_expressions::Error::Db(error) => error,
-                other => DbError::Sqlx(sqlx::Error::Protocol(other.to_string())),
-            };
-            let action_id = approval
-                .payload
-                .pointer("/action/id")
-                .and_then(Value::as_str);
-            if action_id == Some(crate::actions::ACTION_EXPRESSION_CREATE) {
-                momo_expressions::action::reclaim_in_tx(conn, workspace_id, id)
-                    .await
-                    .map_err(expression_db_error)?;
-            }
-            // An `expression.set.create` card goes the same way and takes its head with it (ADR-0218
-            // §12 L8-3, A13/A29): the drafts' bytes and words are reclaimed and the head moves
-            // `proposed → expired` in this very transaction, so a stopped run neither keeps a set's
-            // pictures nor blocks the agent's next set.
-            if action_id == Some(crate::actions::ACTION_EXPRESSION_SET_CREATE) {
-                momo_expressions::set::retire_proposed_in_tx(
-                    conn,
-                    workspace_id,
-                    id,
-                    momo_expressions::set::Retire::Cancelled,
-                )
-                .await
-                .map_err(expression_db_error)?;
-            }
-            cancelled.push(approval);
-        }
+        cancelled.extend(cancel_pending_approval_in_tx(conn, workspace_id, id, decided_at).await?);
     }
     Ok(cancelled)
+}
+
+/// One of them. The card of a message that is being taken down goes through here by itself (ADR-0241 D7, #8175): it is
+/// neither settled nor announced with its words. `None`: it does not wait any more.
+pub async fn cancel_pending_approval_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    decided_at: DateTime<Utc>,
+) -> Result<Option<LockedApproval>, DbError> {
+    let Some(approval) = lock_approval_in_tx(conn, workspace_id, id).await? else {
+        return Ok(None);
+    };
+    let result = sqlx::query(
+        "UPDATE approval SET status = 'cancelled', decided_at = $3, decision_reason = $4 \
+         WHERE workspace_id = $1 AND id = $2 AND status = 'pending'",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(decided_at)
+    .bind(RUN_CANCELLED_DECISION_REASON)
+    .execute(&mut *conn)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Ok(None);
+    }
+    // An `expression.create` card's candidate pictures go with the run (ADR-0186 v8
+    // X8-2: reject, expire, cancel and the TTL sweep all reclaim the bytes).
+    let expression_db_error = |error| match error {
+        momo_expressions::Error::Db(error) => error,
+        other => DbError::Sqlx(sqlx::Error::Protocol(other.to_string())),
+    };
+    let action_id = approval
+        .payload
+        .pointer("/action/id")
+        .and_then(Value::as_str);
+    if action_id == Some(crate::actions::ACTION_EXPRESSION_CREATE) {
+        momo_expressions::action::reclaim_in_tx(conn, workspace_id, id)
+            .await
+            .map_err(expression_db_error)?;
+    }
+    // An `expression.set.create` card goes the same way and takes its head with it (ADR-0218
+    // §12 L8-3, A13/A29): the drafts' bytes and words are reclaimed and the head moves
+    // `proposed → expired` in this very transaction, so a stopped run neither keeps a set's
+    // pictures nor blocks the agent's next set.
+    if action_id == Some(crate::actions::ACTION_EXPRESSION_SET_CREATE) {
+        momo_expressions::set::retire_proposed_in_tx(
+            conn,
+            workspace_id,
+            id,
+            momo_expressions::set::Retire::Cancelled,
+        )
+        .await
+        .map_err(expression_db_error)?;
+    }
+    Ok(Some(approval))
 }
 
 /// Close a card that never had anything to decide: the hosted expression door's **failure card**

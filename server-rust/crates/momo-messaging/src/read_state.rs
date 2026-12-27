@@ -911,6 +911,122 @@ fn contains_mention_token(text: &str, marker: &str, case_insensitive: bool) -> b
     false
 }
 
+/// Whom a message speaks to besides `listener`, an agent (ADR-0245 CQ8, #8097).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SpeaksToAnother {
+    /// It calls somebody else with an `@`.
+    pub calls: bool,
+    /// It quotes somebody else's message.
+    pub quotes: bool,
+    /// It calls the listener — also as [`contains_mention`] does not read it, 「@이름아」.
+    pub calls_listener: bool,
+}
+
+impl SpeaksToAnother {
+    /// Somebody else is called or quoted, whoever else is.
+    pub fn at_all(self) -> bool {
+        self.calls || self.quotes
+    }
+}
+
+/// Does `message_id` call, or quote, somebody who is neither its author nor `listener`?
+///
+/// Not `props.mention_member_ids`: that list is whom to **notify**, so it holds live members of the room and
+/// nobody else. Whom a line is said to does not depend on who will hear it. Here the names are the
+/// workspace's — people and agents, in the room or not, suspended or not — and they are read as a person
+/// writes them (`calls_one_of`).
+pub async fn speaks_to_another_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    listener: Uuid,
+) -> Result<SpeaksToAnother, DbError> {
+    let found: Option<(Option<String>, Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT m.body, m.author_member_id, quoted.author_member_id \
+           FROM message m \
+           LEFT JOIN message quoted \
+             ON quoted.workspace_id = m.workspace_id AND quoted.id = m.reply_to_id \
+          WHERE m.workspace_id = $1 AND m.id = $2",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((body, author, quoted)) = found else {
+        return Ok(SpeaksToAnother::default());
+    };
+    let mut found = SpeaksToAnother {
+        quotes: quoted.is_some_and(|quoted| ![author, listener].contains(&quoted)),
+        ..SpeaksToAnother::default()
+    };
+    let Some(body) = body.filter(|body| body.contains('@')) else {
+        return Ok(found);
+    };
+    let roster: Vec<(Uuid, String, String, Vec<String>)> = sqlx::query_as(
+        "SELECT m.id, m.handle, m.display_name, \
+                COALESCE((SELECT array_agg(a.alias_norm) FROM member_handle_alias a \
+                           WHERE a.workspace_id = m.workspace_id AND a.member_id = m.id), \
+                         '{}'::text[]) \
+           FROM member m WHERE m.workspace_id = $1 AND m.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let (mut listeners, mut authors, mut theirs) = (Vec::new(), Vec::new(), Vec::new());
+    for (id, handle, display_name, aliases) in roster {
+        let names = if id == listener {
+            &mut listeners
+        } else if id == author {
+            &mut authors
+        } else {
+            &mut theirs
+        };
+        names.extend([id.to_string(), handle, display_name]);
+        names.extend(aliases);
+    }
+    found.calls = calls_one_of(&body, &theirs, &[listeners.as_slice(), &authors].concat());
+    found.calls_listener = calls_one_of(&body, &listeners, &[theirs, authors].concat());
+    Ok(found)
+}
+
+/// Is one of `theirs` called with an `@` in `text`? `others` are the names of everybody else.
+///
+/// Looser than [`contains_mention`] in one way: words may be attached to the name, as in 「@민수님」 or
+/// 「@민수에게」. So a name can be found inside a longer one, and where one of `others` is the longer it is
+/// the one that was called: 「@민수봇아」 is no call of 민수.
+fn calls_one_of(text: &str, theirs: &[String], others: &[String]) -> bool {
+    let text = text.to_lowercase();
+    let lower = |names: &[String]| -> Vec<String> {
+        names
+            .iter()
+            .map(|name| name.trim().to_lowercase())
+            .collect()
+    };
+    let (theirs, others) = (lower(theirs), lower(others));
+    text.match_indices('@').any(|(at, _)| {
+        let called = &text[at + 1..];
+        let longest = |names: &[String]| {
+            names
+                .iter()
+                .filter(|name| !name.is_empty() && starts_with_name(called, name))
+                .map(String::len)
+                .max()
+        };
+        longest(&theirs).is_some_and(|name| Some(name) >= longest(&others))
+    })
+}
+
+/// `text` begins with `name`, and the name ends there: at a mention's boundary, or where a script that writes
+/// particles and titles onto a name goes on.
+fn starts_with_name(text: &str, name: &str) -> bool {
+    text.strip_prefix(name).is_some_and(|rest| {
+        rest.chars().next().is_none_or(|next| {
+            is_mention_boundary(next)
+                || matches!(next, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7A3}')
+        })
+    })
+}
+
 /// Swift's boundary rule: every scalar of the following character must be
 /// non-alphanumeric and neither `_` nor `-`.
 pub(crate) fn is_mention_boundary(character: char) -> bool {
@@ -967,6 +1083,52 @@ mod tests {
             &[]
         ));
         assert!(contains_mention("@oort-helper", "oort-helper", "x", id));
+    }
+
+    /// ADR-0245 CQ8 (#8097): who is called, as a person writes it.
+    #[test]
+    fn a_name_is_called_with_words_attached_and_the_longest_name_wins() {
+        let names =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|name| name.to_string()).collect() };
+        let theirs = names(&["minsu", "민수", "Alice Kim", "oort", " "]);
+        let others = names(&["oort-helper", "oort 도우미", "민수봇", "jieun", "지은"]);
+        for text in [
+            "@minsu 급여표",
+            "@MINSU 급여표",
+            "<@minsu> 급여표",
+            "끝에 @민수",
+            "@민수님 급여표",
+            "@민수에게 보낼게요",
+            "@minsu님 급여표",
+            "@alice kim, 급여표",
+            "@alice kimさん",
+            "@민수봇 이거랑 @민수 급여표",
+        ] {
+            assert!(calls_one_of(text, &theirs, &others), "{text}");
+        }
+        for text in [
+            "급여표 민수",
+            "@minsuk 급여표",
+            "@minsu2 급여표",
+            "@minsu-old 급여표",
+            "@oort-helper 급여표",
+            "@oort 도우미야 급여표",
+            "@민수봇아 급여표",
+            "@지은 내가 할게",
+            "@ 급여표",
+            "@",
+        ] {
+            assert!(!calls_one_of(text, &theirs, &others), "{text}");
+        }
+        // One line may call both.
+        let both = "@oort-helper야 @민수에게 보낼 안내";
+        assert!(calls_one_of(both, &theirs, &others) && calls_one_of(both, &others, &theirs));
+        // Two members of one name: either may be meant.
+        assert!(calls_one_of(
+            "@지은 급여표",
+            &names(&["지은"]),
+            &names(&["지은"])
+        ));
     }
 
     #[test]

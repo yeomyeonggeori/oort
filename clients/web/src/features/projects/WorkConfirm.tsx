@@ -178,7 +178,7 @@ export function ReturnForm({ item, projectId, detail, ctx, onClose }: {
           />
         ) : null}
         <span className="flex-1" />
-        <Button type="button" size="sm" variant="ghost" className="tap-target" onClick={onClose}>{formatMessage("workItems.create.cancel")}</Button>
+        <Button type="button" size="sm" variant="secondary" className="tap-target" onClick={onClose}>{formatMessage("workItems.create.cancel")}</Button>
         <Button type="submit" size="sm" className="tap-target" busy={moves.busy(item.number) === "return"} disabled={moves.offline || reason.trim() === ""}>{formatMessage("workItems.flow.requestChange")}</Button>
       </div>
       {moves.offline ? <p className="text-meta text-ink-muted">{formatMessage("workItems.offline.writeLater")}</p>

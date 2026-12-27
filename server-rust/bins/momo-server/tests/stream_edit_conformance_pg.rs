@@ -159,7 +159,8 @@ async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, person: &Per
 // wire helpers — exactly the two calls a streaming adapter makes
 // ---------------------------------------------------------------------------
 
-/// `POST …/messages` — the first slice, which is what creates the row.
+/// `POST …/messages` — the first slice, which is what creates the row, and which says that
+/// more is coming (#1173).
 ///
 /// `client_msg_id` is fixed for the whole turn, so a retried *opening* write
 /// returns the message already in the channel instead of opening a second one.
@@ -178,7 +179,11 @@ async fn open(
             fx.workspace, fx.channel
         ))
         .bearer_auth(token)
-        .json(&json!({ "clientMsgId": turn.to_string(), "body": body }))
+        .json(&json!({
+            "clientMsgId": turn.to_string(),
+            "body": body,
+            "stream": { "rev": 0, "streaming": true },
+        }))
         .send()
         .await
         .expect("open the streamed message");
@@ -591,8 +596,9 @@ async fn a_bystander_cannot_stream_into_someone_elses_message() {
         Some("내가 쓴 첫 조각"),
         "the refusal left the body alone"
     );
-    assert!(
-        props.get("momo.stream").is_none(),
+    assert_eq!(
+        props["momo.stream"]["rev"],
+        json!(0),
         "…and left no revision behind for a later slice to trip over"
     );
     assert_eq!(
@@ -749,6 +755,66 @@ async fn a_human_edit_after_a_stream_is_still_an_edit() {
         vec!["message.streamed".to_string(), "message.edited".to_string()],
         "the two writes leave two differently-named rows, in order"
     );
+}
+
+/// **RED proof** (ADR-0241 D2, #8175). A slice onto a line that was already finished — one
+/// whose stream closed, or one that never was a stream — replaces what somebody may have read,
+/// and the run named on the line did not write the new words. So it leaves `edited_at`: that is
+/// all a report has to tell the two apart. `state` stays `sent`, as on every slice.
+///
+/// Drop the stamp from `stream_message_body_in_tx` and an agent swaps a finished answer for
+/// other words with nothing left to show it. Stamp a replay too, and an adapter that retries
+/// its closing slice marks an answer nobody touched.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_slice_onto_a_finished_line_leaves_the_edit_clock() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = momo_app_pool().await;
+    let fx = seed(&su, &app_pool).await;
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fx.workspace, &fx.author).await;
+    let write = |id: &str, body: &'static str, rev, is_final| {
+        let id = id.to_string();
+        let (http, base, token, fx, su) = (&http, &base, &token, &fx, &su);
+        async move {
+            let (status, answer) = slice(http, base, token, fx, &id, body, rev, is_final).await;
+            assert_eq!(status, 200, "{answer}");
+            let (stored_body, state, edited_at_ms, _) = stored(su, id.parse().unwrap()).await;
+            assert_eq!(state, "sent");
+            assert_eq!(
+                answer["editedAtMs"].as_i64(),
+                edited_at_ms,
+                "the answer and the row agree"
+            );
+            (stored_body.unwrap(), edited_at_ms)
+        }
+    };
+
+    let streamed = open(&http, &base, &token, &fx, Uuid::new_v4(), "오늘").await;
+    let streamed = streamed["id"].as_str().expect("message id");
+    let whole = "오늘 배포했어요.";
+    assert_eq!(write(streamed, whole, 1, true).await, (whole.into(), None));
+    let replayed = write(streamed, whole, 1, true).await;
+    assert_eq!(replayed, (whole.into(), None), "a retry changes nothing");
+
+    let request = json!({ "clientMsgId": Uuid::new_v4(), "body": "한 번에 쓴 글" });
+    let (_, plain) = post_message(&http, &base, &token, &fx, request).await;
+    let plain = plain["id"].as_str().expect("message id");
+
+    for (line, rev) in [(streamed, 2), (plain, 1)] {
+        let (body, changed_at) = write(line, "다른 말", rev, false).await;
+        assert_eq!(body, "다른 말");
+        assert!(changed_at.is_some(), "rev {rev}: a finished line changed");
+        let (_, still) = write(line, "다른 말을 더", rev + 1, true).await;
+        assert_eq!(
+            still, changed_at,
+            "and growing it on does not take that back"
+        );
+        let (_, again) = write(line, "또 다른 말", rev + 2, true).await;
+        assert!(again >= changed_at, "a second change is the later one");
+    }
 }
 
 // ---------------------------------------------------------------------------

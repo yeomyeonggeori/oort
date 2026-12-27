@@ -24,7 +24,8 @@ import {ConversationHeader, type HuddleJoined, type HuddleLink, type HuddleSlot}
 //   huddle-off              서버에 허들이 꺼져 있다 — 묶음은 찾기 · ⋮ 둘(U9-1)
 //   huddle-idle             허들이 열려 있지 않다 — 묶음 셋(허들 · 찾기 · ⋮)
 //   huddle-refreshing       허들 없는 대화를 다시 확인 중 — 같은 자리 · 같은 모양 · 누름만 막기(#6545)
-//   huddle-open             열렸지만 안 들어감 — 헤드폰 칸이 초록 바탕 + 작은 수(U9-2)
+//   huddle-open[-many]      열렸지만 안 들어감 — 헤드폰 칸이 초록 바탕 + 작은 수(U9-2). `-many` 는 두 자리 수
+//   huddle-idle-dm          칸 셋 + 긴 DM 이름 — 좁은 폭과 큰 글자에서 얼굴이 비키고 이름 다섯 글자가 남는지(#8126)
 //   huddle-joined[-speaking|-muted|-connecting|-reconnecting|-listen]   참가 중 — 칩(U9-3 ~ U9-5)
 //   huddle-joined-long      참가 중 + 긴 채널 이름 — 이름 알약이 왼쪽으로 비킨다(U9-6)
 //   huddle-demo[-auto]      눌러 보는 장면: 헤드폰 칸을 누르면 참가(움직임), 칩을 길게 눌러 나가기 → 묶음으로 돌아간다. `-auto` 는 1.5초에 참가 · 5초에 나간다
@@ -130,7 +131,9 @@ function HuddleScene({which}: {which: string}): React.JSX.Element {
   else if (kind === 'refreshing') {
     huddle = {state: 'idle', label: '허들 다시 확인 중', busy: true, disabled: true, onPress: noop};
   }
+  else if (kind === 'idle-dm') huddle = {state: 'idle', label: '허들 시작', onPress: noop};
   else if (kind === 'open') huddle = {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: noop, count: 3};
+  else if (kind === 'open-many') huddle = {state: 'open', label: '허들 참가', value: '12명 통화 중', onPress: noop, count: 12};
   else if (kind.startsWith('demo')) {
     huddle = demoJoined
       ? {
@@ -155,12 +158,16 @@ function HuddleScene({which}: {which: string}): React.JSX.Element {
           : {...JOINED, link, micOff: false, speaking: kind.includes('speaking')};
     if (kind.includes('long')) title = 'agent-lab-platform-engineering-oncall';
   }
+  const dm = kind === 'idle-dm';
   return (
     <Frame>
       <ConversationHeader
-        title={title}
+        title={dm ? LONG_NAME : title}
         memberCount="6명"
-        kind="public"
+        kind={dm ? 'dm' : 'public'}
+        peerId={dm ? LONG_ID : undefined}
+        peerStatusTone={dm ? 'ok' : undefined}
+        peerStatusLabel={dm ? '응답함' : undefined}
         directory={DIRECTORY}
         onBack={noop}
         onOpenMenu={noop}

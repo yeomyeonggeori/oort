@@ -260,32 +260,32 @@ pub async fn lookup_in_tx(
 // what the trigger turn lists
 // ---------------------------------------------------------------------------
 
-/// The complete attachments of one **live** message, of **any** type — what the trigger turn names so
-/// the model has an id to read (and, for a type the helper does not read, a reason to say so):
-/// `(id, recorded media type, size)`, oldest first, at most
-/// [`LISTED_ATTACHMENTS_MAX`]. Server-owned values only: **no file name** goes into the instruction
-/// channel (a name is whatever the file's author typed, and this block rides in the one place the model
-/// takes instructions from).
+/// The complete attachments of a request's **live** messages, of **any** type — what the trigger turn
+/// names so the model has an id to read (and, for a type the helper does not read, a reason to say so):
+/// `(id, recorded media type, size)`, oldest first, at most **one more** than
+/// [`LISTED_ATTACHMENTS_MAX`], so a caller can tell that not all of them were listed. Server-owned values
+/// only: **no file name** goes into the instruction channel (a name is whatever the file's author typed,
+/// and this block rides in the one place the model takes instructions from).
 ///
 /// Run in the worker's gather transaction (tenant GUC bound, explicit workspace predicate), like the
 /// image list the profile flow has always carried.
-pub async fn readable_attachments_of_message_in_tx(
+pub async fn readable_attachments_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    message_id: Uuid,
+    message_ids: &[Uuid],
 ) -> Result<Vec<(Uuid, String, i64)>, DbError> {
     let rows = sqlx::query(
         "SELECT a.id, a.mime, a.size_bytes \
            FROM attachment a \
            JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id \
-          WHERE a.workspace_id = $1 AND a.message_id = $2 AND a.status = 'complete' \
+          WHERE a.workspace_id = $1 AND a.message_id = ANY($2) AND a.status = 'complete' \
             AND a.drive_file_id IS NOT NULL \
             AND m.state <> 'deleted' AND m.deleted_at IS NULL \
           ORDER BY a.created_at ASC, a.id ASC LIMIT $3",
     )
     .bind(workspace_id)
-    .bind(message_id)
-    .bind(LISTED_ATTACHMENTS_MAX)
+    .bind(message_ids)
+    .bind(LISTED_ATTACHMENTS_MAX + 1)
     .fetch_all(&mut *conn)
     .await?;
     rows.iter()

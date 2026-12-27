@@ -5,20 +5,20 @@ import {HEADER_CELL_COUNT_MAX_SCALE} from './atoms';
 import {GlassSurface} from './glass';
 import {CONV_ICONS, type ConvIconName} from './icons';
 import {usePalette, useStyles} from './theme';
-import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from './tokens';
+import {ds2Radius, font, slopTo, space, type Palette} from './tokens';
 import {formatHuddleCount, HEADER_PARTS} from './headerParts';
 
 // =============================================================================
 // 머리 오른쪽의 단추 묶음 — 폰 대화 · 스레드 머리의 **한 부품** (#6423, 시안 19 U9-1 · U9-7 · 정할 것 29).
 //
-//   단추가 하나면 **원**(`circle` 36), 둘 이상이면 **알약 하나**(칸 44 · 높이 36, 칸 사이 가름선 없음 — 정할 것 22).
+//   단추가 하나면 **원**(지름 `circle`), 둘 이상이면 **알약 하나**(칸 44 · 높이 `circle`, 칸 사이 가름선 없음 — 정할 것 22).
 //   차례는 부르는 쪽이 정한다(대화 머리: 허들 → 찾기 → ⋮, 스레드 머리: 따라가기 하나). 넷이 서는 화면은 지금 없다 — 생기면 셋째부터
 //   ⋮ 시트로 보내는 것이 규칙(시안 U9-7)이고 이 부품은 칸 수를 막지 않는다.
 //
 // 만드는 길에서 지킨 것:
 //   · **칸마다 따로 눌리고 따로 읽힌다.** 묶음 껍데기는 `accessible` 이 아니다 — 껍데기가 낭독 요소가 되면 iOS 가 칸을 한 덩어리로 접는다.
-//   · **누르는 자리 44 × 44 를 칸 자신이 진다.** 유리 면(높이 36)은 칸 줄 **안쪽의** 바탕 층이지 부모가 아니다 — `hitSlop` 은 부모 경계를 넘지 못해서
-//     (RN 문서, `features/conversation/ConversationHeader` 의 `BANNER_SLOP` 주석과 같은 사정) 알약이 부모면 칸이 36 에서 멈춘다. 원 하나일 때는 `hitSlop` 이 네 변 4 를 채운다.
+//   · **누르는 자리 44 × 44 를 칸 자신이 진다.** 유리 면(높이 `circle`)은 칸 줄 **안쪽의** 바탕 층이지 부모가 아니다 — `hitSlop` 은 부모 경계를 넘지 못해서
+//     (RN 문서, `features/conversation/ConversationHeader` 의 `BANNER_SLOP` 주석과 같은 사정) 알약이 부모면 칸이 면의 높이에서 멈춘다. 원 하나일 때는 `hitSlop` 이 모자란 몫을 채운다.
 //   · 눌리면 **그 칸 안에만** 둥근 눌림 면이 선다(원일 때는 옛 테두리 색).
 //   · 허들이 열렸지만 내가 안 들어갔을 때(`live`)는 칸 안쪽에 초록 바탕 + 작은 인원 수(U9-2). 색만으로 말하지 않도록 수가 같이 선다.
 // =============================================================================
@@ -54,8 +54,8 @@ function actionAccessibilityState(action: Pick<HeaderAction, 'busy' | 'disabled'
   };
 }
 
-/** 원(36)과 누르는 자리(44)의 차이 — 한 변에 4. */
-const CIRCLE_SLOP = (TOUCH_TARGET - HEADER_PARTS.circle) / 2;
+/** 원이 누르는 자리(44)보다 작을 때 한 변에 모자란 몫. */
+const CIRCLE_SLOP = slopTo(HEADER_PARTS.circle);
 
 export function HeaderActionGroup({
   actions,
@@ -90,7 +90,7 @@ export function HeaderActionGroup({
             <View pointerEvents="none" style={styles.cellBody}>
               <Image
                 source={CONV_ICONS[only.icon]}
-                style={[ICON_BOX, {tintColor: palette.ok}]}
+                style={[LIVE_ICON_BOX, {tintColor: palette.ok}]}
                 testID={only.iconTestID}
               />
               <Text
@@ -115,7 +115,7 @@ export function HeaderActionGroup({
 
   return (
     <View pointerEvents="box-none" style={styles.group} testID={testID}>
-      {/* 유리 면은 칸 줄 안쪽의 바탕 층(높이 36)이다 — 부모가 아니라서 칸이 44 를 지킨다. */}
+      {/* 유리 면은 칸 줄 안쪽의 바탕 층이다 — 부모가 아니라서 칸이 44 를 지킨다. */}
       <View pointerEvents="none" style={styles.face} testID={`${testID}-face`}>
         <GlassSurface radius={HEADER_PARTS.circle / 2} style={StyleSheet.absoluteFill} testID={`${testID}-glass`} />
       </View>
@@ -144,7 +144,7 @@ export function HeaderActionGroup({
                 <Image
                   source={CONV_ICONS[action.icon]}
                   style={[
-                    ICON_BOX,
+                    action.live !== undefined ? LIVE_ICON_BOX : ICON_BOX,
                     {tintColor: action.live !== undefined ? palette.ok : action.dim ? palette.textMuted : palette.text},
                   ]}
                   testID={action.iconTestID}
@@ -168,6 +168,7 @@ export function HeaderActionGroup({
 }
 
 const ICON_BOX = {width: HEADER_PARTS.glyph, height: HEADER_PARTS.glyph} as const;
+const LIVE_ICON_BOX = {width: HEADER_PARTS.liveGlyph, height: HEADER_PARTS.liveGlyph} as const;
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
@@ -183,14 +184,14 @@ const buildStyles = (color: Palette) =>
       boxShadow: color.elevationRest,
     },
     circlePressed: {borderColor: color.textFaint},
-    // 묶음 — 칸 줄은 세로 44(누르는 자리), 유리 면은 그 안쪽 36.
-    group: {flexDirection: 'row', alignItems: 'center', height: TOUCH_TARGET},
+    // 묶음 — 칸 줄은 누르는 자리의 높이, 유리 면은 그 안쪽의 원 높이.
+    group: {flexDirection: 'row', alignItems: 'center', height: HEADER_PARTS.cellHeight},
     face: {
       position: 'absolute',
       left: 0,
       right: 0,
-      top: CIRCLE_SLOP,
-      bottom: CIRCLE_SLOP,
+      top: HEADER_PARTS.faceInset,
+      bottom: HEADER_PARTS.faceInset,
       borderRadius: ds2Radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: color.border,
@@ -198,7 +199,7 @@ const buildStyles = (color: Palette) =>
     },
     cell: {
       width: HEADER_PARTS.groupCell,
-      height: TOUCH_TARGET,
+      height: HEADER_PARTS.cellHeight,
       alignItems: 'center',
       justifyContent: 'center',
     },

@@ -13,7 +13,8 @@
 //! | test | revert that makes it red |
 //! |---|---|
 //! | `old_unbound_complete_attachments_are_reclaimed_and_everything_else_is_kept` | drop `status = 'complete'` (pending/failed go), `message_id IS NULL` (the carried one goes), `NOT a.reserved` (the held one goes), the `unreserved_at` term of the `GREATEST` (the just-released one goes) or the age term (the young one goes) from `eligible_core_sql` |
-//! | `a_file_something_else_holds_is_never_deleted_and_never_in_the_way` | drop any one of the four `NOT EXISTS` of `NO_OTHER_HOLD_SQL` (the huddle merged transcript, the track's source, the track's transcript, a member or workspace avatar naming the same Drive object): that file is deleted — or, for a huddle column, the foreign key refuses and the pass reports a database error. Take `NO_OTHER_HOLD_SQL` out of the per-workspace listing and the five older held files fill the budget of 2 and the two free files stay |
+//! | `a_file_something_else_holds_is_never_deleted_and_never_in_the_way` | drop any one of the terms of `NO_OTHER_HOLD_SQL` (the huddle merged transcript, the track's source, the track's transcript, a member or workspace avatar naming the same Drive object, a report that is not purged yet): that file is deleted — or, for a huddle column, the foreign key refuses and the pass reports a database error. Take `NO_OTHER_HOLD_SQL` out of the per-workspace listing and the six older held files fill the budget of 2 and the two free files stay |
+//! | `a_file_a_report_held_goes_once_its_case_is_emptied` | ask the report tables without `holds_file` (the policies answer zero rows and the held file goes), or keep the copy after the case is purged (it never goes) |
 //! | `the_switched_off_reclaimer_counts_exactly_what_the_enabled_one_deletes_and_deletes_nothing` | weaken the tally (drop the `NOT EXISTS` fragment, or `NOT a.reserved`) and its count no longer equals what the enabled sweep deletes; let the switched-off reclaimer reach `sweep_workspace` and rows go; count `bytes` from the wrong column |
 //! | `a_drive_failure_writes_nothing_and_the_next_tick_retries` | take the row delete / audit row out of the savepoint, or skip `ROLLBACK TO SAVEPOINT` on `DriveDelete::Failed` |
 //! | `a_drive_404_is_success_and_a_second_sweep_calls_drive_zero_times` | count `Gone` as a failure |
@@ -32,7 +33,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use momo_db::PgPool;
+use momo_db::tenant::REQUEST_HUMAN_MEMBER;
+use momo_db::{with_tenant_tx, PgPool};
 use momo_drive::{DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession};
 use momo_messaging::attachment_reclaim::{
     reclaim_candidate_ids_in_tx, reclaim_unbound_attachment_in_tx, sweep_workspace,
@@ -504,6 +506,24 @@ async fn workspace_avatar_naming(su: &PgPool, t: &Tenant, drive_file_id: &str) {
     .expect("workspace avatar media");
 }
 
+/// A report that is not purged yet and holds a file (raw seed; [`a_file_a_report_held_goes_once_its_case_is_emptied`]
+/// goes through the functions).
+async fn report_holding(su: &PgPool, t: &Tenant, attachment: Uuid) {
+    sqlx::query(
+        "WITH c AS (INSERT INTO moderation_case (workspace_id, member_id, hidden_from, names_shown) \
+                    VALUES ($1, $2, '{}', true) RETURNING id) \
+         INSERT INTO moderation_report \
+           (workspace_id, case_id, reason, reported_at, subject_name, attachment_ids) \
+         SELECT $1, id, 'spam', now(), 'x', ARRAY[$3] FROM c",
+    )
+    .bind(t.workspace_id)
+    .bind(t.members[0])
+    .bind(attachment)
+    .execute(su)
+    .await
+    .expect("a report that holds the file");
+}
+
 async fn tombstone(su: &PgPool, message: Uuid) {
     sqlx::query(
         "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() WHERE id = $1",
@@ -949,8 +969,8 @@ async fn a_file_something_else_holds_is_never_deleted_and_never_in_the_way() {
     let t = seed_tenant(&p.su, 1).await;
     let huddle = huddle_transcription(&p.su, &t).await;
 
-    // Seven old, complete, unbound, unreserved files: every one passes the part of the
-    // definition the BYPASSRLS read can see. Five are held by something it cannot, and
+    // Eight old, complete, unbound, unreserved files: every one passes the part of the
+    // definition the BYPASSRLS read can see. Six are held by something it cannot, and
     // are the OLDEST (90 days), so they sort first and would fill a window.
     let f_merged = file_id();
     let f_source = file_id();
@@ -968,6 +988,9 @@ async fn a_file_something_else_holds_is_never_deleted_and_never_in_the_way() {
     let held_workspace_avatar =
         attachment(&p.su, &t, "complete", Some(&f_workspace_avatar), 94).await;
     workspace_avatar_naming(&p.su, &t, &f_workspace_avatar).await;
+    let f_reported = file_id();
+    let held_report = attachment(&p.su, &t, "complete", Some(&f_reported), 96).await;
+    report_holding(&p.su, &t, held_report).await;
     // A file a message carries stays carried when the message is deleted (soft): the
     // sweep reclaims what NO message carries, and a tombstone still carries.
     let f_tombstoned = file_id();
@@ -1028,6 +1051,7 @@ async fn a_file_something_else_holds_is_never_deleted_and_never_in_the_way() {
             &f_workspace_avatar,
             "the same Drive object as a workspace avatar",
         ),
+        (&f_reported, "held by a report"),
         (&f_tombstoned, "carried by a deleted message"),
     ] {
         assert_eq!(drive.calls_for(f), 0, "{label}: never deleted");
@@ -1041,6 +1065,7 @@ async fn a_file_something_else_holds_is_never_deleted_and_never_in_the_way() {
         (held_transcript, "huddle track transcript"),
         (held_member_avatar, "member avatar object"),
         (held_workspace_avatar, "workspace avatar object"),
+        (held_report, "report"),
         (carried_by_tombstone, "carried by a deleted message"),
     ] {
         assert!(exists(&p.su, id).await, "{label}: row stays");
@@ -1079,6 +1104,89 @@ async fn a_file_something_else_holds_is_never_deleted_and_never_in_the_way() {
         ReclaimTally::default(),
         "nothing left to delete in this workspace"
     );
+}
+
+/// ADR-0241 D3 (#8175): a reported message's file waits for the copy to be purged. No sweep takes a
+/// file a message still carries, so the file is taken off its message here, as a later sweep of deleted
+/// messages will find it.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL (pgvector/pg18 superuser) with bootstrap roles"]
+async fn a_file_a_report_held_goes_once_its_case_is_emptied() {
+    let _guard = test_lock().await;
+    let p = pools().await;
+    wipe_test_tenants(&p.su).await;
+    let t = seed_tenant(&p.su, 3).await;
+    let [author, reporter, owner] = [t.members[0], t.members[1], t.members[2]];
+    for (member, role) in [(author, "member"), (reporter, "member"), (owner, "owner")] {
+        sqlx::query("INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, $3::membership_role)")
+            .bind(t.workspace_id)
+            .bind(member)
+            .bind(role)
+            .execute(&p.su)
+            .await
+            .expect("seed a role");
+    }
+    let f = file_id();
+    let id = attachment(&p.su, &t, "complete", Some(&f), 40).await;
+    let said = message(&p.su, &t).await;
+    carry(&p.su, id, said).await;
+    let workspace = t.workspace_id;
+    let filed: String = REQUEST_HUMAN_MEMBER
+        .scope(
+            reporter,
+            with_tenant_tx(&p.write, workspace, move |conn| {
+                Box::pin(async move {
+                    Ok(sqlx::query_scalar(
+                        "SELECT result FROM momo_moderation_private.file_report($1, 'message', $2, 'spam', NULL, '{}', false, NULL)",
+                    )
+                    .bind(workspace)
+                    .bind(said)
+                    .fetch_one(&mut *conn)
+                    .await?)
+                })
+            }),
+        )
+        .await
+        .expect("file a report");
+    assert_eq!(filed, "sent");
+    sqlx::query("UPDATE attachment SET message_id = NULL WHERE id = $1")
+        .bind(id)
+        .execute(&p.su)
+        .await
+        .expect("off the message");
+
+    let drive = MockDrive::default();
+    let reclaimer = AttachmentReclaimer::new(Arc::new(drive.clone()), 500);
+    reclaimer.sweep_once(&p.read, &p.write).await.expect("held");
+    assert_eq!(drive.calls_for(&f), 0, "the case still needs it");
+    assert!(exists(&p.su, id).await);
+
+    let case: Uuid = sqlx::query_scalar(
+        "UPDATE moderation_case SET opened_at = now() - interval '181 days' WHERE workspace_id = $1 RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(&p.su)
+    .await
+    .expect("half a year later");
+    let purged: bool = with_tenant_tx(&p.write, workspace, move |conn| {
+        Box::pin(async move {
+            Ok(
+                sqlx::query_scalar("SELECT purged FROM momo_moderation_private.purge_due($1, $2)")
+                    .bind(workspace)
+                    .bind(case)
+                    .fetch_one(&mut *conn)
+                    .await?,
+            )
+        })
+    })
+    .await
+    .expect("purge");
+    assert!(purged);
+    reclaimer.sweep_once(&p.read, &p.write).await.expect("free");
+    assert_eq!(drive.calls_for(&f), 1, "nothing holds it any more");
+    assert!(!exists(&p.su, id).await);
+    // The tables of a report do not keep a workspace from being deleted.
+    wipe_test_tenants(&p.su).await;
 }
 
 #[tokio::test]
@@ -1489,6 +1597,8 @@ async fn the_operators_check_sql_agrees_with_the_sweep_and_would_notice_a_refere
     let f_avatar = file_id();
     attachment(&p.su, &t, "complete", Some(&f_avatar), 91).await;
     member_avatar_naming(&p.su, &t, &f_avatar).await;
+    let reported = attachment(&p.su, &t, "complete", Some(&file_id()), 92).await;
+    report_holding(&p.su, &t, reported).await;
 
     let after = run_check_sql();
     let delta = |section: &str, key: &str| {
@@ -1530,6 +1640,7 @@ async fn the_operators_check_sql_agrees_with_the_sweep_and_would_notice_a_refere
         ("failed (this sweep never touches it)", 1),
         ("held by a huddle transcription row", 1),
         ("same Drive object as an avatar media row", 1),
+        ("held by a report that is not purged yet", 1),
     ] {
         assert_eq!(delta("reason", reason).0, expected, "reason {reason:?}");
     }
@@ -1559,6 +1670,7 @@ async fn the_operators_check_sql_agrees_with_the_sweep_and_would_notice_a_refere
         "message_id_set",
         "reservation_row_exists",
         "huddle_transcription_row",
+        "moderation_report_row",
     ] {
         assert_eq!(
             delta("candidate_with_a_reference", key).0,

@@ -226,6 +226,12 @@ tags:
     description: Hosted MCP JSON-RPC endpoints for agent bearers.
   - name: memories
     description: ADR-0129 workspace memory lifecycle, source links, and admin policy.
+  - name: moderation
+    description: >
+      ADR-0241 reports, and the desk where owners and administrators end them. A person's full app
+      session only: an agent bearer, a developer token and the narrow tokens are 403. Every answer is
+      `no-store`, and none tells anybody but whoever may see a case whether somebody else reported
+      the same thing.
   - name: workspace-settings
     description: >
       Operator-only workspace.settings bag (#1800/#1770). Owner/admin. The bag

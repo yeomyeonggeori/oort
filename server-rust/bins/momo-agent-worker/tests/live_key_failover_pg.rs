@@ -346,7 +346,7 @@ fn insufficient_quota_error_with_echoed_key(secret: &str) -> ProviderError {
         429,
         format!(
             r#"{{"error":{{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exceeded for {secret}"}}}}"#
-        ),
+        ).into(),
     )
 }
 
@@ -668,7 +668,7 @@ async fn run_status_and_error(su: &PgPool, run_id: Uuid) -> (String, Option<Stri
 
 /// Rows that would bill the run: any measured usage, token, or cost. A failed run still gets the
 /// existing one-per-run zero-token placeholder row (`was_estimated = true`, `source = measured`
-/// from `record_run_usage_in_tx`, unchanged by #7443); that row is not a charge, so failure paths
+/// from `record_attempt_usage_in_tx`, unchanged by #7443); that row is not a charge, so failure paths
 /// assert on billed rows (and the key ledger via `attempt_statuses`), not on the bare row count.
 async fn usage_billed_rows(su: &PgPool, run_id: Uuid) -> i64 {
     sqlx::query_scalar(
@@ -885,7 +885,7 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
         ),
         (
             "bare429",
-            ProviderError::HttpStatus(429, "Too Many Requests".to_string()),
+            ProviderError::HttpStatus(429, "Too Many Requests".into()),
         ),
     ] {
         let provider = Arc::new(ScriptedKeyProvider::new(vec![
@@ -1004,7 +1004,7 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
                     401,
                     format!(
                         r#"{{"error":{{"type":"authentication_error","message":"bad key {KEY_PRIMARY}"}}}}"#
-                    ),
+                    ).into(),
                 )),
             ),
             (

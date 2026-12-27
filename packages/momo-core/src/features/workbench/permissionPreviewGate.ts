@@ -12,8 +12,9 @@
 // 거부는 서명하지 않으므로(D-8) 이 문과 상관없이 늘 열려 있다.
 // =============================================================================
 
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import type { WorkPermissionPreviewResponse } from "../../lib/api";
-import { workRunnerSubject } from "../work/workLocation";
+import type { WorkRunnerPlace } from "../work/workLocation";
 import {
   checkPermissionPreview,
   parsePermissionPreview,
@@ -35,6 +36,19 @@ export type PermissionPreviewBlock =
   | "truncated"
   | "unavailable";
 
+/** 막힌 까닭마다 온전한 한 문장이다. 답할 곳은 문장 안의 자리(`where` · `host`)로 들어간다. */
+const BLOCK_KEYS = {
+  missing: "work.permission.blockMissing",
+  malformed: "work.permission.blockMalformed",
+  mismatch: "work.permission.blockMismatch",
+  display_altered: "work.permission.blockDisplayAltered",
+  truncated: "work.permission.blockTruncated",
+} as const;
+
+export type PermissionPreviewBlockLine = MessageRef<
+  (typeof BLOCK_KEYS)[keyof typeof BLOCK_KEYS] | "work.permission.blockUnavailable"
+>;
+
 export type PermissionPreviewGate =
   | { state: "loading" }
   /** 허락해도 된다. 서명에는 `sha256`(다시 계산한 값)을 싣는다. */
@@ -47,74 +61,58 @@ export type PermissionPreviewGate =
        * 해시가 맞지 않거나 모양이 틀린 것은 보여 주지 않는다(무엇인지 모른다).
        */
       preview: PermissionPreview | null;
-      line: string;
+      /** 화면이 지금 언어로 푼다: `formatMessage(line.key, line.values as never)`. */
+      line: PermissionPreviewBlockLine;
     };
 
-/** 허락할 수 없는 이유(해요체). 다시 열릴 수 없는 막힘에는 답할 곳(`permissionPreviewBlockLine`)이 뒤에 붙는다. */
-const PERMISSION_PREVIEW_BLOCK_REASON: Readonly<Record<Exclude<PermissionPreviewBlock, "unavailable">, string>> = {
-  missing: "실행하는 컴퓨터가 이 요청의 미리보기를 보내지 않아 허락할 수 없어요.",
-  malformed: "미리보기를 확인할 수 없어 허락할 수 없어요.",
-  mismatch: "받은 미리보기가 요청과 맞지 않아 허락할 수 없어요. 서버가 내용을 바꿨을 수 있어요.",
-  display_altered: "미리보기에 화면에 그대로 보일 수 없는 글자가 있어 허락할 수 없어요.",
-  truncated: "미리보기가 길어 잘렸어요. 전체를 보지 않고는 허락할 수 없어요.",
-};
+/** 답할 곳을 모르는 표면(웹·데스크탑 A 칸)은 「실행하는 컴퓨터에서」라고 말한다. 「맥」이라 단정하지 않는다. */
+const PLACE_UNKNOWN: WorkRunnerPlace = { where: "other", host: "" };
 
 /**
  * 허락할 수 없는 이유마다 한 문장(해요체). 거부는 늘 할 수 있다고 함께 말한다. 다시 열릴 수 없는 막힘은 「거부하거나 {맥 이름}에서
- * 답해 주세요.」로 끝난다 — 폰 세션 화면의 안내 상자(「지금은 {맥 이름}에서 답해 주세요.」)와 같은 말이다(#5593 수리 3회차 M2,
- * 예전 「호스트에서 결정해 주세요」). `place`는 답할 곳이다: 부르는 쪽이 `workRunnerPlace`(이름, 없으면 실행 위치의 주어)로 정한다.
- * 넘기지 않으면 실행 위치를 모르는 것이라 「실행하는 컴퓨터에서」다(「맥」이라 단정하지 않는다). 「에서」는 받침과 상관없이 붙는다.
+ * 답해 주세요.」로 끝난다 — 폰 세션 화면의 안내 상자(「지금은 {맥 이름}에서 답해 주세요.」)와 같은 말이다(#5593 수리 3회차 M2).
+ * `place`는 답할 곳이다: 부르는 쪽이 `workRunnerPlace`(이름, 없으면 실행 위치)로 정한다.
  */
-export function permissionPreviewBlockLine(reason: PermissionPreviewBlock, place?: string | null): string {
-  if (reason === "unavailable") {
-    return "미리보기를 받아 오지 못해 허락할 수 없어요. 연결이 돌아오면 다시 받아 와요. 거부는 지금도 할 수 있어요.";
-  }
-  const name = place?.trim() ?? "";
-  return `${PERMISSION_PREVIEW_BLOCK_REASON[reason]} 거부하거나 ${name === "" ? workRunnerSubject("unknown") : name}에서 답해 주세요.`;
+export function permissionPreviewBlockLine(
+  reason: PermissionPreviewBlock,
+  place: WorkRunnerPlace = PLACE_UNKNOWN
+): PermissionPreviewBlockLine {
+  if (reason === "unavailable") return { key: "work.permission.blockUnavailable" };
+  return { key: BLOCK_KEYS[reason], values: { where: place.where, host: place.host } };
 }
 
-/** 답할 곳을 넘기지 않은 판(「실행하는 컴퓨터에서」). 그것을 모르는 표면(웹·데스크탑 A 칸)과 시험이 읽는다. */
-export const PERMISSION_PREVIEW_BLOCK_LINE: Readonly<Record<PermissionPreviewBlock, string>> = {
-  missing: permissionPreviewBlockLine("missing"),
-  malformed: permissionPreviewBlockLine("malformed"),
-  mismatch: permissionPreviewBlockLine("mismatch"),
-  display_altered: permissionPreviewBlockLine("display_altered"),
-  truncated: permissionPreviewBlockLine("truncated"),
-  unavailable: permissionPreviewBlockLine("unavailable"),
-};
-
-export const PERMISSION_PREVIEW_LOADING_LINE = "미리보기를 확인하는 중이에요.";
+export const PERMISSION_PREVIEW_LOADING_KEY = "work.permission.previewLoading" satisfies PlainMessageKey;
 
 /** 종류를 모를 때(확인 전·실패)의 질문. 추론한 종류를 쓰지 않는다. */
-export const PERMISSION_ASK_UNVERIFIED = "에이전트가 도구를 쓰려고 해요.";
+export const PERMISSION_ASK_UNVERIFIED_KEY = "work.permission.askUnverified" satisfies PlainMessageKey;
 
 /** 확인한 미리보기의 종류별 질문. */
-export const PERMISSION_PREVIEW_ASK: Readonly<Record<PermissionPreviewKind, string>> = {
-  read: "파일을 읽어도 될까요?",
-  edit: "파일을 고쳐도 될까요?",
-  delete: "파일을 지워도 될까요?",
-  move: "파일을 옮겨도 될까요?",
-  search: "검색해도 될까요?",
-  execute: "명령을 실행해도 될까요?",
-  think: "도구를 써도 될까요?",
-  fetch: "웹에서 가져와도 될까요?",
-  switch_mode: "작업 모드를 바꿔도 될까요?",
-  other: "도구를 써도 될까요?",
-};
+export const PERMISSION_PREVIEW_ASK_KEYS = {
+  read: "work.permission.askRead",
+  edit: "work.permission.askEdit",
+  delete: "work.permission.askDelete",
+  move: "work.permission.askMove",
+  search: "work.permission.askSearch",
+  execute: "work.permission.askExecute",
+  think: "work.permission.askTool",
+  fetch: "work.permission.askFetch",
+  switch_mode: "work.permission.askSwitchMode",
+  other: "work.permission.askTool",
+} as const satisfies Record<PermissionPreviewKind, PlainMessageKey>;
 
 /** 미리보기 칸의 종류 표지(데스크탑 확인 창 `preview_kind_label`과 같은 말). */
-export const PERMISSION_PREVIEW_KIND_LABEL: Readonly<Record<PermissionPreviewKind, string>> = {
-  read: "파일 읽기",
-  edit: "파일 고치기",
-  delete: "파일 지우기",
-  move: "파일 옮기기",
-  search: "검색",
-  execute: "명령 실행",
-  think: "생각 정리",
-  fetch: "웹에서 가져오기",
-  switch_mode: "모드 바꾸기",
-  other: "기타 도구",
-};
+export const PERMISSION_PREVIEW_KIND_KEYS = {
+  read: "work.permission.kindRead",
+  edit: "work.permission.kindEdit",
+  delete: "work.permission.kindDelete",
+  move: "work.permission.kindMove",
+  search: "work.permission.kindSearch",
+  execute: "work.permission.kindExecute",
+  think: "work.permission.kindThink",
+  fetch: "work.permission.kindFetch",
+  switch_mode: "work.permission.kindSwitchMode",
+  other: "work.permission.kindOther",
+} as const satisfies Record<PermissionPreviewKind, PlainMessageKey>;
 
 /**
  * 미리보기 칸의 필드 순서: 실행되는 **입력**이 먼저, 에이전트가 쓴 제목이 마지막이다.
@@ -124,7 +122,11 @@ export const PERMISSION_PREVIEW_KIND_LABEL: Readonly<Record<PermissionPreviewKin
  */
 export const PERMISSION_PREVIEW_FIELD_ORDER = ["input", "locations", "title"] as const;
 
-const FIELD_LABEL = { input: "입력", locations: "위치", title: "제목" } as const;
+const FIELD_KEYS = {
+  input: "work.permission.fieldInput",
+  locations: "work.permission.fieldLocations",
+  title: "work.permission.fieldTitle",
+} as const satisfies Record<(typeof PERMISSION_PREVIEW_FIELD_ORDER)[number], PlainMessageKey>;
 
 /**
  * 미리보기 칸의 줄들: 필드를 **그대로** 보여 준다(확인이 전제한 것 — 렌더가 곧
@@ -133,10 +135,10 @@ const FIELD_LABEL = { input: "입력", locations: "위치", title: "제목" } as
  */
 export function permissionPreviewRows(
   preview: PermissionPreview
-): Array<{ key: "title" | "locations" | "input"; label: string; text: string }> {
+): Array<{ key: "title" | "locations" | "input"; labelKey: PlainMessageKey; text: string }> {
   return PERMISSION_PREVIEW_FIELD_ORDER.filter((key) => preview[key] !== "").map((key) => ({
     key,
-    label: FIELD_LABEL[key],
+    labelKey: FIELD_KEYS[key],
     text: preview[key],
   }));
 }
@@ -153,12 +155,12 @@ export function permissionAllowGone(gate: PermissionPreviewGate): boolean {
 /**
  * 카드의 허락 문. `eventSha256`은 요청 이벤트(`approval.requested`)의 해시,
  * 조회 응답에도 해시가 있으면 둘이 같아야 한다(다르면 바꿔치기로 본다).
- * `place`는 답할 곳이다(`workRunnerPlace` — 컴퓨터 이름, 없으면 실행 위치의 주어). 넘기지 않으면 「실행하는 컴퓨터에서」.
+ * `place`는 답할 곳이다(`workRunnerPlace`). 넘기지 않으면 「실행하는 컴퓨터에서」.
  */
 export function permissionPreviewGate(
   eventSha256: string | null,
   fetched: PermissionPreviewFetch,
-  place?: string | null
+  place?: WorkRunnerPlace
 ): PermissionPreviewGate {
   if (fetched.status === "loading") return { state: "loading" };
   if (fetched.status === "error") {
@@ -184,9 +186,9 @@ function truncatedPreview(raw: unknown): PermissionPreview | null {
   return parsePermissionPreview(raw);
 }
 
-/** 카드의 질문 한 줄: 허락할 수 있거나 해시가 맞은(잘린) 미리보기의 종류에서만. */
-export function permissionGateAsk(gate: PermissionPreviewGate): string {
-  if (gate.state === "ready") return PERMISSION_PREVIEW_ASK[gate.preview.kind];
-  if (gate.state === "blocked" && gate.preview) return PERMISSION_PREVIEW_ASK[gate.preview.kind];
-  return PERMISSION_ASK_UNVERIFIED;
+/** 카드의 질문 한 줄(사전 열쇠): 허락할 수 있거나 해시가 맞은(잘린) 미리보기의 종류에서만. */
+export function permissionGateAsk(gate: PermissionPreviewGate): PlainMessageKey {
+  if (gate.state === "ready") return PERMISSION_PREVIEW_ASK_KEYS[gate.preview.kind];
+  if (gate.state === "blocked" && gate.preview) return PERMISSION_PREVIEW_ASK_KEYS[gate.preview.kind];
+  return PERMISSION_ASK_UNVERIFIED_KEY;
 }

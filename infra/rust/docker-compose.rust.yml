@@ -292,6 +292,9 @@ services:
       # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
       # delivery above must be on too; unset = off.
       MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}
+      # ADR-0162 증보 17 (#7505): put a connected team agent into one more channel from inside that
+      # channel. Exact lowercase `true` only, and hosted delivery above must be on too; unset = off.
+      MOMO_HOSTED_QUICK_ADD_ENABLED: ${MOMO_HOSTED_QUICK_ADD_ENABLED:-}
       # ADR-0193 D6 (#2815): subscription-agent kill switch. Blank/unset or
       # `true` = on (the default); any other value = off. `:-` so existing
       # stacks keep the default without a new required key.
@@ -359,10 +362,23 @@ services:
       # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      # #4253 (ADR-0243 D15): the page an invite link opens (`GET /join`) and the card a messenger draws
+      # from it. OFF by default; only exact lowercase `true` turns it on. Off, /join is a 404 and the edge
+      # shows the web app, which reads the same link. Turn it on once `scripts/oort doctor` says the edge
+      # hands /join to this api. `:-` keeps existing stacks off without a new required key. Read at start-up.
+      MOMO_JOIN_PAGE_ENABLED: ${MOMO_JOIN_PAGE_ENABLED:-}
       # #8174 (ADR-0238 D4): how often the app was used and went down, as counts of a day. OFF by default;
       # only exact `true` opens `POST /v1/app-runs`. The operator reads them at `GET /v1/status/app-runs`,
       # which also needs OORT_STATUS_ENABLED=true and OORT_STATUS_TOKEN below. Old counts leave either way.
       MOMO_APP_RUNS: ${MOMO_APP_RUNS:-}
+      # #8175 (ADR-0241 D2): where people reach you when nobody in their workspace can see a report, or nobody has
+      # looked at it for a day. Only `https://…` or `mailto:…`; anything else refuses to boot. Empty: the app says
+      # that this server has no address.
+      MOMO_OPERATOR_CONTACT_URL: ${MOMO_OPERATOR_CONTACT_URL:-}
+      # #8175 (ADR-0241 D7): finish, once, the messages that were deleted before a delete took everything along. OFF:
+      # it runs only for the workspaces named here (ids, commas between them), in the background after a start. A value
+      # that is no such list names none. Take it out when the log says that they are finished.
+      MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES: ${MOMO_MESSAGE_DELETE_BACKFILL_WORKSPACES:-}
       # #6457 (ADR-0229 D1-8): archiving a channel and bringing it back. OFF by default; only an exact
       # `true` opens the two routes, otherwise they answer 404. What is archived already stays archived.
       MOMO_CHANNEL_ARCHIVE_ENABLED: ${MOMO_CHANNEL_ARCHIVE_ENABLED:-}
@@ -677,6 +693,10 @@ services:
     mem_limit: ${MOMO_AGENT_WORKER_MEM_LIMIT:-512m}
     labels: *momo-janitor-labels
     restart: unless-stopped
+    # ADR-0245 CQ5 (#8097): with several seats a worker that is stopped lets what runs come to its end for 8 seconds and then
+    # puts the rest back in line, 12 seconds in all. Docker's own 10 would kill it on the way: nothing is lost then, but
+    # those answers wait out the job lease (5 minutes).
+    stop_grace_period: 20s
     environment:
       MOMO_ENV: ${MOMO_ENV:-staging}
       # momo_worker — BYPASSRLS drain across tenants (bootstrap_roles.sql).
@@ -754,6 +774,13 @@ services:
       # ADR-0201 증보 v4 P7 (#5369), 증보 2026-11-12 (#5685): the per-workspace ceiling on delegations to Hermes —
       # EMPTY = NO CEILING, `0` = off (see api above). This is the process that enforces it; the template ships it EMPTY.
       TEAM_AI_HERMES_DAILY_CAP: ${TEAM_AI_HERMES_DAILY_CAP:-}
+      # ADR-0245 CQ1 (#8097): how many agent turns run side by side. 1 = one after another, as ever. The pool is worked out from
+      # it (4, and 2 more for every further seat) while WORKER_DB_MAX_CONNECTIONS is EMPTY; a number there wins, also over a
+      # later WORKER_TURN_SEATS. Before raising it: PostgreSQL's max_connections has to hold every service's pool.
+      WORKER_TURN_SEATS: ${WORKER_TURN_SEATS:-1}
+      WORKER_DB_MAX_CONNECTIONS: ${WORKER_DB_MAX_CONNECTIONS:-}
+      # ADR-0245 CQ6-7: how many of those turns may be with the same-server Hermes at once. It is one small machine: 1.
+      HERMES_CALLS_MAX: ${HERMES_CALLS_MAX:-1}
       # #8222 (ADR-0196 증보 2026-12-23 MG10): same switch, same value as api above. This is the process that serves.
       MOMO_AGENT_MEMORY_DEFAULT: ${MOMO_AGENT_MEMORY_DEFAULT:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}

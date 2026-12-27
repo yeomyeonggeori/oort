@@ -153,10 +153,10 @@ describe('홈 카드: 서버가 말한 단계 그대로', () => {
 
     const model = card(signal);
     expect(model).not.toBeNull();
-    // 5분을 넘긴 사람 요청이라 「대기 2번째」가 아니라 「아직 받지 않았어요」다(#4285). 순번은 근거 줄의
-    // 「에이전트 앞에 1건」이 이어 말한다.
+    // 5분을 넘긴 사람 요청이라 낱말이 「앞에 1건」이 아니라 「아직 받지 않았어요」다(#4285). 앞에 남은 수는 근거 줄이
+    // 이어 말한다.
     expect(model?.liveText).toBe('아직 받지 않았어요');
-    expect(model?.detail).toBe('11분째 기다려요 · 에이전트 앞에 1건');
+    expect(model?.detail).toBe('11분째 기다려요 · 앞에 1건');
     expect(model?.state).toBe('queued');
     expect(model?.accessibilityLabel).not.toMatch(/작업 중|신호 소실|끊/);
   });
@@ -226,7 +226,7 @@ describe('홈 카드 본문', () => {
     }
     render(<WorkingCard card={model} onPress={() => undefined} />);
     expect(screen.getByTestId('home-working-line')).toHaveTextContent(
-      '대화 · 11분째 기다려요 · 에이전트 앞에 1건',
+      '대화 · 11분째 기다려요 · 앞에 1건',
     );
   });
 });
@@ -436,7 +436,7 @@ describe('생존 라벨', () => {
       state: 'queued',
       server: {phase: 'queued', leaseState: 'none', queuedAtMs: nowMs - 10_000, queuePosition: 2},
     });
-    expect(queuedCard?.liveText).toBe('Queued #2');
+    expect(queuedCard?.liveText).toBe('1 ahead');
     expect(queuedCard?.liveText).not.toMatch(/[가-힣]/);
   });
 });

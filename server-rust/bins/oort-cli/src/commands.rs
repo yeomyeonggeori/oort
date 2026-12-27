@@ -1565,17 +1565,19 @@ mod tests {
             "`oort_me_work_take`가 도구 목록에 있으면 프로젝트의 업무예요",
             "1. 시작 — `oort_me_work_take`",
             "3. 끝 — `oort_me_work_hand_off`",
-            "남기는 때는 넷뿐이에요",
+            "한 단계가 길어서 알릴 것이 있을 때, 그리고 **사람에게 묻고 멈추기 전**",
+            "남기는 때는 다섯뿐이에요",
             "1. 시작 — `oort_me_work_start`",
             "2. 단계 하나가 끝남 — `oort_me_work_report`",
-            "3. PR을 엶 — `oort_me_work_link`",
-            "4. 끝 — `oort_me_work_report`",
+            "3. 사람에게 묻고 멈추기 전 — `oort_me_work_report`",
+            "4. PR을 엶 — `oort_me_work_link`",
+            "5. 끝 — `oort_me_work_report`",
             "코드, 파일 내용, 경로, 로그, 대화 글, 비밀은 적지 않아요",
             WORK_GUIDE_CHANNEL,
         ] {
             assert_eq!(text.matches(part).count(), 1, "{part}");
         }
-        assert!(!text.contains("5. "));
+        assert!(!text.contains("6. "));
         for kept_out in ["http", "momo_dev", "OORT_TOKEN", "#"] {
             // The one `#` pair is the heading's.
             let text = text.replace("## 진행", "");

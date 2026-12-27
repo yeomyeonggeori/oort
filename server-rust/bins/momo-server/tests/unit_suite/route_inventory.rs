@@ -145,7 +145,9 @@ fn router(files: &Files, module: &str, expr: &Expr, vars: &mut Bindings) -> Opti
                 "layer"
                     if matches!(
                         layer(&c.args[0]).as_str(),
-                        "cors::allowlist" | "routes::metrics::count_http"
+                        "cors::allowlist"
+                            | "routes::metrics::count_http"
+                            | "unstored::unless_the_route_chose"
                     ) => {}
                 other => panic!("unsupported router operation: {other}"),
             }

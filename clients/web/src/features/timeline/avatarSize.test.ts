@@ -7,6 +7,7 @@ import {
   AVATAR_SHAPE,
   AVATAR_SIZE,
 } from "@momo/core/features/workspace/avatar";
+import { BUBBLE_AVATAR_SIZE } from "@momo/core/features/timeline/bubbleLayout";
 import {
   MESSAGE_AVATAR_GUTTER_CLASS,
   MESSAGE_AVATAR_SIZE_CLASS,
@@ -58,6 +59,13 @@ describe("아바타 크기 다리", () => {
     expect(spacingStep("message-avatar")).toBe(AVATAR_SIZE);
   });
 
+  it("말풍선 옆 사진은 코어의 두 값 그대로다: 데스크탑 토큰 하나, 폰 폭의 덮어쓰기 하나", () => {
+    expect(spacingStep("bubble-avatar")).toBe(BUBBLE_AVATAR_SIZE.desktop);
+    const bubblesCss = readFileSync(new URL("../../design/styles/bubbles.css", import.meta.url), "utf8");
+    const narrow = bubblesCss.match(/@media \(width < 600px\) \{\s*:root \{\s*--spacing-bubble-avatar: (\d+)px;/);
+    expect(Number(narrow?.[1])).toBe(BUBBLE_AVATAR_SIZE.phone);
+  });
+
   it("행과 대기행이 그 단계를 쓴다: 아바타와 거터가 같은 한 변이다", () => {
     // 두 클래스는 같은 이름 단계를 읽는다. 거터가 아바타보다 좁으면 이니셜이 잘리고, 넓으면 본문이
     // 이유 없이 밀린다.
@@ -99,6 +107,8 @@ describe("아바타 크기 다리", () => {
     expect(found.sort()).toEqual([
       // AI 계정 카드는 타임라인 꼬리 행이라 본문 줄에 서려고 거터 폭을 비운다. 손으로 쓴 w-8이면 밀도를 바꿀 때 카드만 어긋난다.
       "features/chat/AiConnectCard.tsx",
+      // 가린 글의 줄 보기 꼴: 얼굴 자리에 깃발이 선다(ADR-0241 D5).
+      "features/moderation/HiddenRow.tsx",
       "features/settings/shell/ConversationPreview.tsx",
       "features/timeline/MessageRow.tsx",
       "features/timeline/PendingRow.tsx",

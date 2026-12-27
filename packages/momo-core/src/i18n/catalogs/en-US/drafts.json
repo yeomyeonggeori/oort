@@ -5,6 +5,6 @@
   "drafts.route.title": "Drafts",
   "drafts.route.subtitle": "Unfinished messages on this device",
   "drafts.route.continueHint": "Continue writing draft",
-  "drafts.route.emptyTitle": "No drafts yet.",
+  "drafts.route.emptyTitle": "No drafts yet",
   "drafts.route.emptyDetail": "Unfinished messages are saved automatically."
 }

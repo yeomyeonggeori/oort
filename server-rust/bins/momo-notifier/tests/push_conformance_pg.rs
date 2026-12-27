@@ -3574,6 +3574,8 @@ async fn write_stream_edit(
                     is_final,
                     outcome,
                     provisional,
+                    over_rest: false,
+                    refuse_closed: false,
                 },
                 EditedFrameRefs::IncludeIfEnabled(true),
             )
@@ -6005,6 +6007,8 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
                             is_final: true,
                             outcome: None,
                             provisional: false,
+                            over_rest: false,
+                            refuse_closed: false,
                         },
                         EditedFrameRefs::IncludeIfEnabled(true),
                     )
@@ -6044,6 +6048,8 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
                             is_final: true,
                             outcome: None,
                             provisional: false,
+                            over_rest: false,
+                            refuse_closed: false,
                         },
                         EditedFrameRefs::IncludeIfEnabled(true),
                     )

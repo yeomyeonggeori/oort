@@ -188,8 +188,11 @@ pub fn parse_split(text: &str, items: usize) -> Option<(Vec<String>, Vec<i32>)> 
     Some((labels, slots))
 }
 
+/// One item or label as a prompt shows it. An invite a person wrote into it is a placeholder (ADR-0243 D12), and is
+/// looked for before the cut.
 fn line(body: &str) -> String {
-    neutralise_markers(&defang(&clip_chars(body.trim(), 300))).replace('\n', " / ")
+    let body = momo_messaging::invite_link::mask_links(body.trim());
+    neutralise_markers(&defang(&clip_chars(&body, 300))).replace('\n', " / ")
 }
 
 fn defang_topic_tags(text: String) -> String {
@@ -639,6 +642,39 @@ mod tests {
         assert_eq!(
             clean_summary(&"가".repeat(900)).unwrap().chars().count(),
             700
+        );
+    }
+
+    /// ADR-0243 D12. The invite is looked for before the item is cut: the start of a code is not known for one.
+    #[test]
+    fn no_prompt_about_topics_shows_the_model_an_invite() {
+        let label = ["배포".to_string()];
+        let assigned = |text: &str| {
+            assign_prompt(&label, &[text.to_string()])[1]
+                .content
+                .clone()
+        };
+        let split = |text: &str| split_prompt("배포", &[text.to_string()])[1].content.clone();
+        let summed = |text: &str| {
+            summary_prompt("배포", &[text.to_string()])[1]
+                .content
+                .clone()
+        };
+        type Prompt<'a> = (&'a str, &'a dyn Fn(&str) -> String);
+        let prompts: [Prompt; 3] = [
+            ("assignment", &assigned),
+            ("split", &split),
+            ("summary", &summed),
+        ];
+        let code = "Ab3-_xYz0123456789abcdefghijKLmn";
+        let long = format!("{} https://oort.example/?code={code}", "가".repeat(260));
+        for (prompt, of) in prompts {
+            assert!(!momo_test_support::shows_code(&of(&long), code), "{prompt}");
+        }
+        let shown = prompts.map(|(prompt, of)| (prompt, momo_test_support::shapes_shown_by(of)));
+        assert!(
+            shown.iter().all(|(_, shapes)| shapes.is_empty()),
+            "{shown:#?}"
         );
     }
 

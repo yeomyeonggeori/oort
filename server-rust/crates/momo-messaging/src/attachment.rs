@@ -461,6 +461,49 @@ pub async fn load_readable_attachment_in_tx(
         .map_err(DbError::from)
 }
 
+/// Read one attachment that a report holds (ADR-0241 D3, #8175). **Whoever calls it has checked that a case the reader may see
+/// holds this very file.** Neither their seat in the room nor whether the message is still there counts: a file stays with its
+/// case until the case is emptied.
+///
+/// A channel that is confidential now gives up no file, not even by its name (ADR-0231 D5), whatever it was when the message was
+/// reported.
+pub(crate) async fn load_reported_attachment_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    attachment_id: Uuid,
+) -> Result<Option<Attachment>, DbError> {
+    Ok(
+        reported_attachments_in_tx(conn, workspace_id, &[attachment_id])
+            .await?
+            .pop(),
+    )
+}
+
+/// [`load_reported_attachment_in_tx`] for all the files of a case. Files that never finished uploading are left out.
+pub async fn reported_attachments_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    attachment_ids: &[Uuid],
+) -> Result<Vec<Attachment>, DbError> {
+    let sql = format!(
+        "SELECT {ATTACHMENT_COLS_A} FROM attachment a \
+          WHERE a.workspace_id = $1 AND a.id = ANY ($2) AND a.status = 'complete' \
+            AND NOT EXISTS (SELECT 1 FROM channel_file_policy fp \
+                             WHERE fp.workspace_id = a.workspace_id AND fp.channel_id = a.channel_id \
+                               AND fp.is_confidential) \
+          ORDER BY a.created_at, a.id"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(attachment_ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    rows.iter()
+        .map(decode_attachment)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)
+}
+
 /// Move a pending row to `complete` or `failed`, recording what Drive reported
 /// against what was declared.
 ///

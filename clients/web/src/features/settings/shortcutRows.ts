@@ -43,13 +43,19 @@ export const TERMINAL_BINDING_KEYS: Readonly<
     descriptionKey: "settings.terminal.bindingNewSession",
     noteKey: "settings.terminal.bindingNewSessionNote",
   },
-  "split-right": { descriptionKey: "settings.terminal.bindingSplitRight" },
+  "split-right": {
+    descriptionKey: "settings.terminal.bindingSplitRight",
+    noteKey: "settings.terminal.bindingSplitNote",
+  },
   "split-down": { descriptionKey: "settings.terminal.bindingSplitDown" },
   "focus-direction": { descriptionKey: "settings.terminal.bindingFocusDirection" },
   "focus-cycle": { descriptionKey: "settings.terminal.bindingFocusCycle" },
   "focus-index": { descriptionKey: "settings.terminal.bindingFocusIndex" },
   "toggle-maximize": { descriptionKey: "settings.terminal.bindingToggleMaximize" },
-  close: { descriptionKey: "settings.terminal.bindingClose" },
+  close: {
+    descriptionKey: "settings.terminal.bindingClose",
+    noteKey: "settings.terminal.bindingCloseNote",
+  },
   "jump-palette": { descriptionKey: "settings.terminal.bindingJumpPalette" },
   "next-waiting": { descriptionKey: "settings.terminal.bindingNextWaiting" },
   "toggle-sidebar": {

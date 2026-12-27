@@ -631,7 +631,7 @@ describe("네 상태 (#2877 시안 §6)", () => {
     await until("ai-link-empty");
     await until("subscription-entry-open");
     expect(q("subscription-entry-open")?.textContent).toBe("AI 계정 추가");
-    expect(q("subscription-entry")?.textContent).toContain("아직 연결한 구독이 없어요.");
+    expect(q("subscription-entry")?.textContent).toContain("아직 연결한 구독이 없어요");
     expect(q("ai-team-add")?.textContent).toContain("API 키 추가");
     expect(q("ai-link-row")).toBeNull();
   });

@@ -23,6 +23,8 @@
 //!   from the ledger, behind `include=activity`.
 //! * It says **that** a run has a work item (`work_item_id`), never which: the route asks the
 //!   work item's own visibility predicate before a number is named.
+//! * It gives a guest no number about the queue at all, and the number of turns ahead
+//!   (`turns_ahead`, ADR-0245 CQ7) to nobody but the person who asked.
 //!
 //! ## Why the delivery job is an input, not a query
 //!
@@ -141,6 +143,10 @@ pub struct RunProgressRow {
     pub ahead_total: i64,
     /// The subset of those the viewer can see (channels the viewer is a member of).
     pub ahead: Vec<AheadRun>,
+    /// `include=waiting` (ADR-0245 CQ7), a run that waits for **our worker**: how many jobs must end
+    /// before its turn. Only for the person who asked — with a per-person limit it says something
+    /// about them — and only while the job is in line.
+    pub turns_ahead: Option<i64>,
     /// What the run has spent, **only for a team-AI task run** (ADR-0201 증보 v3 B12; one run, never
     /// a person — [`crate::team_ai_task::RunSpent`]). The pure assembly leaves it `None`; the route
     /// fills it from the ledger in the same transaction as the read.
@@ -314,12 +320,14 @@ fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, 
 /// the one managed-agent run that keeps its own ledger rows (a progress line per step, its
 /// activities and its plan) and lives for minutes, so it is the one that needs a progress line.
 /// The team AI's quick answers (no row; seconds) stay out, exactly as every other managed or BYOA
-/// run does.
+/// run does — until they have to wait: `waiting` are runs to list while they are `queued`, whoever
+/// runs them (ADR-0245 CQ7, `include=waiting`). Empty is the read as it was.
 pub async fn list_channel_run_progress_base_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
     active_only: bool,
+    waiting: &[Uuid],
     limit: i64,
 ) -> Result<Vec<RunProgressBase>, DbError> {
     let sql = format!(
@@ -330,7 +338,8 @@ pub async fn list_channel_run_progress_base_in_tx(
           WHERE r.workspace_id = $1 AND r.channel_id = $2 \
             AND (agent_run_event_is_hosted(r.workspace_id, r.agent_member_id) \
                  OR EXISTS (SELECT 1 FROM team_ai_task t \
-                             WHERE t.workspace_id = r.workspace_id AND t.run_id = r.id)) \
+                             WHERE t.workspace_id = r.workspace_id AND t.run_id = r.id) \
+                 OR (r.status = 'queued' AND r.id = ANY($5))) \
             AND ($3::boolean = false OR r.status IN ('queued','running','awaiting_approval','paused')) \
           ORDER BY r.created_at DESC, r.id DESC \
           LIMIT $4",
@@ -341,6 +350,7 @@ pub async fn list_channel_run_progress_base_in_tx(
         .bind(channel_id)
         .bind(active_only)
         .bind(limit)
+        .bind(waiting)
         .fetch_all(&mut *conn)
         .await?;
     let mut base = Vec::with_capacity(rows.len());
@@ -348,6 +358,27 @@ pub async fn list_channel_run_progress_base_in_tx(
         base.push(decode_progress_base(row)?);
     }
     Ok(base)
+}
+
+/// The newest `limit` runs of a channel that have not begun and are no outside agent's, as
+/// `(run, agent)`. Which of them wait for our worker is the outbox's to say.
+pub async fn queued_channel_runs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    limit: i64,
+) -> Result<Vec<(Uuid, Uuid)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.id, r.agent_member_id FROM agent_run r \
+          WHERE r.workspace_id = $1 AND r.channel_id = $2 AND r.status = 'queued' \
+            AND NOT agent_run_event_is_hosted(r.workspace_id, r.agent_member_id) \
+          ORDER BY r.created_at DESC, r.id DESC LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(limit)
+    .fetch_all(&mut *conn)
+    .await?)
 }
 
 // ---------------------------------------------------------------------------
@@ -408,6 +439,30 @@ const ACTIVE_VISIBLE_WHERE: &str = "WHERE r.workspace_id = $1 \
            OR EXISTS (SELECT 1 FROM audit_log al \
                        WHERE al.workspace_id = r.workspace_id AND al.run_id = r.id \
                          AND al.action = 'agent.work.queued' AND al.actor_member_id = $2)) ";
+
+/// Which of `runs` the viewer asked for. It is the `scope=mine` filter itself: who is told how many
+/// jobs are ahead (ADR-0245 CQ7-4) is whoever would find the run under 「내가 시킨 것」.
+pub async fn active_runs_asked_by_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    runs: &[Uuid],
+) -> Result<HashSet<Uuid>, DbError> {
+    if runs.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let sql =
+        format!("SELECT r.id {ACTIVE_VISIBLE_FROM} {ACTIVE_VISIBLE_WHERE} AND r.id = ANY($4)");
+    Ok(sqlx::query_scalar::<_, Uuid>(&sql)
+        .bind(workspace_id)
+        .bind(viewer_member_id)
+        .bind(ActiveRunScope::Mine.is_mine())
+        .bind(runs)
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect())
+}
 
 /// The `(created_at, id)` keyset position of `cursor`, or `None` when that run is
 /// not in a channel the viewer can see (the caller answers 400, not an empty
@@ -617,11 +672,16 @@ pub fn approval_is_named_to_viewer(
 ///   [`approval_is_named_to_viewer`] says so for the channel it was raised in, the rule the
 ///   `bundle` follows. The caller asks for the queue's channels and the approvals' channels
 ///   in one go.
+/// * `turns_ahead` holds the viewer's own runs only: whoever reads it here is told.
+/// * `guest`: a guest is told no number about the queue, not even the ones a
+///   teammate gets (ADR-0219 P-7 · A-13).
 pub fn assemble_run_progress(
     base: Vec<RunProgressBase>,
     jobs: &HashMap<Uuid, JobFacts>,
     queue: &[QueueEntry],
+    turns_ahead: &HashMap<Uuid, i64>,
     visible: &HashSet<Uuid>,
+    guest: bool,
 ) -> Vec<RunProgressRow> {
     use crate::run::RunStatus;
     let mut by_agent: HashMap<Uuid, Vec<&QueueEntry>> = HashMap::new();
@@ -653,7 +713,7 @@ pub fn assemble_run_progress(
                 _ => LeaseState::None,
             };
             let (queue_position, ahead_total, ahead) = match job {
-                Some(job) if status == RunStatus::Queued && !job.leased => {
+                Some(job) if status == RunStatus::Queued && !job.leased && !guest => {
                     position_in_queue(job.job_id, by_agent.get(&run.agent_member_id), visible)
                 }
                 _ => (None, 0, Vec::new()),
@@ -672,6 +732,7 @@ pub fn assemble_run_progress(
                 queue_position,
                 ahead_total,
                 ahead,
+                turns_ahead: turns_ahead.get(&run.summary.id).copied().filter(|_| !guest),
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,
@@ -1221,7 +1282,7 @@ mod tests {
 
     fn assemble(base: Vec<RunProgressBase>, visible: &[Uuid]) -> Vec<RunProgressRow> {
         let visible: HashSet<Uuid> = visible.iter().copied().collect();
-        assemble_run_progress(base, &HashMap::new(), &[], &visible)
+        assemble_run_progress(base, &HashMap::new(), &[], &HashMap::new(), &visible, false)
     }
 
     #[test]
@@ -1254,6 +1315,44 @@ mod tests {
         let rows = assemble(vec![parked(own, None)], &[own, raised_in]);
         assert_eq!(rows[0].approval_id, None);
         assert_eq!(rows[0].approval_expires_at, None);
+    }
+
+    #[test]
+    fn a_guest_is_told_no_number_about_a_queue() {
+        let here = Uuid::from_u128(1);
+        let told = |guest: bool| {
+            let mut run = parked(here, None);
+            run.summary.status = RunStatus::Queued;
+            let (id, agent) = (run.summary.id, run.agent_member_id);
+            let job = JobFacts {
+                job_id: 2,
+                leased: false,
+                lease_live: false,
+            };
+            let entry = |job_id, run_id| QueueEntry {
+                job_id,
+                agent_member_id: agent,
+                run_id,
+                channel_id: here,
+            };
+            let rows = assemble_run_progress(
+                vec![run],
+                &HashMap::from([(id, job)]),
+                &[entry(1, Uuid::new_v4()), entry(2, id)],
+                &HashMap::from([(id, 3)]),
+                &HashSet::from([here]),
+                guest,
+            );
+            assert_eq!(rows[0].phase, RunPhase::Queued, "that it waits is told");
+            (
+                rows[0].queue_position,
+                rows[0].ahead_total,
+                rows[0].ahead.len(),
+                rows[0].turns_ahead,
+            )
+        };
+        assert_eq!(told(false), (Some(2), 1, 1, Some(3)));
+        assert_eq!(told(true), (None, 0, 0, None));
     }
 
     /// The actor of a ledger row: every row has one, so that a row that loses its actor is
