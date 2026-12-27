@@ -2,7 +2,7 @@
 # SH-2 / #1926 — public edge template: site address + CSP connect-src env,
 # ACME fail-closed when unset, wildcard rejection, local deny order.
 # #2609 ⑥ — local-archive upload route parity on every edge Caddyfile.
-# #6793 ⑦ — the three OAuth discovery paths, exactly, on every edge Caddyfile.
+# #6793 · #8092 ⑦ — the three OAuth discovery paths, exactly, and a 404 beside them, on every edge Caddyfile.
 # #6857 ⑧ — /metrics* is an explicit 403 on every edge Caddyfile.
 # #4253 ⑨ — what an edge logs by itself names no address past its first path segment and no header.
 # #4253 ⑩ — /join is the api's page, and the web app when the api has no page to give, on every edge.
@@ -691,9 +691,11 @@ pass "sabotage (${sabotage_count} scratch copies): block removed on each edge, h
 # the Agent Port's protected-resource metadata at its path-ful and path-less
 # addresses and the authorization-server metadata (shared with oort login's
 # browser approval). Every edge must hand exactly those three paths to the api
-# the way it routes /v1/* — never a /.well-known/* prefix, so every other
-# well-known address keeps its old answer. ⑥ already holds the api path set
-# equal across edges; this holds what the set says about /.well-known.
+# the way it routes /v1/* — never a /.well-known/* prefix. ⑥ already holds the
+# api path set equal across edges; this holds what the set says about /.well-known.
+# 증보 21 DP7 (#8092): the addresses such a client also tries, and that nothing
+# serves, are a bare 404 on every edge, after the exact three and never the web
+# app's 200. Every other address keeps its answer: nothing else is matched here.
 # ---------------------------------------------------------------------------
 cat >"$EDGE_DIR/oauth_wellknown.py" <<'PY'
 """Verdict over rendered `caddy adapt` JSON; argv[1] = TSV of <label>\t<json>."""
@@ -728,10 +730,27 @@ def route_lists(node):
             yield from route_lists(value)
 
 
+def handlers(node):
+    if isinstance(node, dict):
+        if "handler" in node:
+            yield node
+        for value in node.values():
+            yield from handlers(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from handlers(value)
+
+
 WANT = {
     "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
     "/.well-known/oauth-authorization-server",
+}
+ABSENT = {
+    "/.well-known/openid-configuration*",
+    "/.well-known/oauth-protected-resource/*",
+    "/.well-known/oauth-authorization-server/*",
+    "/register",
 }
 API = "/v1/*"
 problems = []
@@ -748,17 +767,26 @@ for raw in open(sys.argv[1], encoding="utf-8"):
     missing = sorted(WANT - routed)
     if missing:
         problems.append("%s: OAuth discovery path not routed like %s: %s" % (label, API, " ".join(missing)))
+    order = [path_only(r) for r in routes]
+    for address in sorted(ABSENT):
+        found = [r for r in routes if path_only(r) == address]
+        answers = [h for r in found for h in handlers(body(r)) if h["handler"] != "subroute"]
+        if len(found) != 1 or answers != [{"handler": "static_response", "status_code": 404}]:
+            problems.append("%s: %s is not a bare 404" % (label, address))
+        elif any(p in WANT and p.startswith(address[:-1]) and address.endswith("/*") and order.index(p) > order.index(address)
+                 for p in order if p):
+            problems.append("%s: %s stands before an exact path it covers" % (label, address))
     mentioned = set()
     for table in route_lists(doc):
         for route in table:
             for match in route.get("match") or []:
                 if isinstance(match, dict):
                     mentioned.update(p for p in match.get("path") or [] if p.startswith("/.well-known"))
-    extra = sorted(mentioned - WANT)
+    extra = sorted(mentioned - WANT - ABSENT)
     if extra:
-        problems.append("%s: a well-known matcher beyond the three exact paths: %s" % (label, " ".join(extra)))
+        problems.append("%s: a well-known matcher beyond the listed paths: %s" % (label, " ".join(extra)))
     if not problems:
-        print("[oauth-wellknown] %s: exactly the three OAuth discovery paths → api" % label)
+        print("[oauth-wellknown] %s: exactly the three OAuth discovery paths → api, the four unserved ones → 404" % label)
 for problem in problems:
     print("[oauth-wellknown] RED %s" % problem)
 if problems:
@@ -767,7 +795,7 @@ PY
 
 python3 "$EDGE_DIR/oauth_wellknown.py" "$EDGE_MANIFEST" || \
   fail "OAuth discovery routes RED on the committed edges (see [oauth-wellknown] lines)"
-pass "every tracked edge Caddyfile (${edge_count}) routes exactly the three OAuth discovery paths like /v1/* and no other /.well-known path"
+pass "every tracked edge Caddyfile (${edge_count}) routes exactly the three OAuth discovery paths like /v1/*, answers the four unserved ones 404 and matches no other /.well-known path"
 
 oauth_sabotage() {
   # usage: oauth_sabotage <mode> <phrase the RED must name>; on infra/rust/Caddyfile
@@ -785,6 +813,16 @@ if mode == "widened":
     out = text.replace(opener, "\thandle /.well-known/* {\n", 1)
 elif mode == "removed":
     out = text.replace(opener + "\t\treverse_proxy api:8080\n\t}\n", "", 1)
+elif mode == "app-page":
+    out = text.replace("\thandle /register {\n\t\trespond 404\n\t}\n", "", 1)
+elif mode == "one-handle":
+    # The same four addresses under one name: caddy cannot tell which is the most specific and keeps
+    # the order of the file, where they now stand before the exact three.
+    out = text.replace(opener, "\t@unserved path /.well-known/openid-configuration* /.well-known/oauth-protected-resource/* "
+                       "/.well-known/oauth-authorization-server/* /register\n\thandle @unserved {\n\t\trespond 404\n\t}\n" + opener, 1)
+    for address in ("/.well-known/openid-configuration*", "/.well-known/oauth-protected-resource/*",
+                    "/.well-known/oauth-authorization-server/*", "/register"):
+        out = out.replace("\thandle %s {\n\t\trespond 404\n\t}\n" % address, "", 1)
 else:
     raise SystemExit("unknown sabotage mode %s" % mode)
 if out == text:
@@ -809,13 +847,15 @@ PY
   }
   printf '[test-public-edge] OAuth sabotage %-8s → %s\n' "$mode" "$(printf '%s\n' "$out" | grep -F RED | head -1)"
 }
-oauth_sabotage widened "beyond the three exact paths"
+oauth_sabotage widened "beyond the listed paths"
 oauth_sabotage removed "not routed like"
-pass "OAuth sabotage (2 scratch copies): a /.well-known/* prefix and a missing path-less route → RED; committed edges untouched"
+oauth_sabotage app-page "/register is not a bare 404"
+oauth_sabotage one-handle "is not a bare 404"
+pass "OAuth sabotage (4 scratch copies): a /.well-known/* prefix, a missing path-less route, no answer at /register and one handle for the four → RED; committed edges untouched"
 
 # Live, through the loopback edge: the three paths reach the api (a stub that answers 404 the way a
-# server with its OAuth switches off does, and names itself), and a neighbouring well-known path
-# does not (the SPA catch-all answers it). The real server's 404 itself is pinned in the Rust suite
+# server with its OAuth switches off does, and names itself), the unserved ones are the edge's own
+# bare 404 whatever the method, and the app keeps every other address. The real server's 404 itself is pinned in the Rust suite
 # (agent_port_oauth_conformance_pg every_oauth_surface_is_absent_while_the_flag_is_off).
 OAUTH_NET="oort-edge-oauth-$$"
 OAUTH_STUB="oort-edge-oauth-stub-$$"
@@ -847,8 +887,8 @@ OAUTH_PORT="$(docker port "$OAUTH_EDGE" 80/tcp 2>/dev/null | head -1 || true)"
 OAUTH_PORT="${OAUTH_PORT##*:}"
 [[ "$OAUTH_PORT" =~ ^[0-9]+$ ]] || fail "OAuth probe edge host port unreadable: ${OAUTH_PORT:-none}"
 oauth_get() {
-  # usage: oauth_get <path> → "<body> <http code>"
-  curl -sS -m 5 -w ' %{http_code}' "http://127.0.0.1:${OAUTH_PORT}$1" 2>/dev/null || true
+  # usage: oauth_get <path> [<method>] → "<body> <http code>"
+  curl -sS -m 5 -X "${2:-GET}" -w ' %{http_code}' "http://127.0.0.1:${OAUTH_PORT}$1" 2>/dev/null || true
 }
 deadline=$(( $(date -u +%s) + 30 ))
 until [ "$(oauth_get /.well-known/oauth-authorization-server)" = "api-stub /.well-known/oauth-authorization-server 404" ]; do
@@ -861,17 +901,26 @@ for path in /.well-known/oauth-protected-resource /.well-known/oauth-protected-r
   printf '[test-public-edge] Caddyfile.local GET %s → %s\n' "$path" "$got"
   [ "$got" = "api-stub ${path} 404" ] || fail "Caddyfile.local GET ${path}: '${got}' (want the api's 404 with the path unchanged, never the web app)"
 done
-for path in /.well-known/oauth-protected-resource/v1/mcp/me /.well-known/openid-configuration; do
+for path in /.well-known/openid-configuration /.well-known/openid-configuration/v1/mcp/agent-port \
+  /.well-known/oauth-protected-resource/v1/mcp/me /.well-known/oauth-protected-resource/ \
+  /.well-known/oauth-authorization-server/v1/mcp/agent-port /register; do
+  for method in GET POST; do
+    got="$(oauth_get "$path" "$method")"
+    printf '[test-public-edge] Caddyfile.local %s %s →%s\n' "$method" "$path" "$got"
+    [ "$got" = " 404" ] || fail "Caddyfile.local ${method} ${path}: '${got}' (want a bare 404: nothing is served there, and the web app's page is not a document)"
+  done
+done
+for path in / /oauth/consent /registered /.well-known/security.txt; do
   got="$(oauth_get "$path")"
   printf '[test-public-edge] Caddyfile.local GET %s → %s\n' "$path" "$got"
   case "$got" in
     *"<title>spa</title>"*" 200") ;;
-    *) fail "Caddyfile.local GET ${path}: '${got}' (want the SPA document — only the three exact paths reach the api)" ;;
+    *) fail "Caddyfile.local GET ${path}: '${got}' (want the SPA document — the app keeps every address that is not listed)" ;;
   esac
 done
 cleanup_oauth_edge
 trap rm_tmp_root EXIT INT TERM
-pass "Caddyfile.local live: the three OAuth discovery paths reach the api unchanged (its 404, not the web app); neighbouring well-known paths stay on the SPA"
+pass "Caddyfile.local live: the three OAuth discovery paths reach the api unchanged (its 404, not the web app); the unserved ones are a bare 404 for GET and POST; the app keeps the rest"
 
 # ---------------------------------------------------------------------------
 # ⑧ /metrics is an explicit 403 on every edge (ADR-0234 D3 · H6, #6857).

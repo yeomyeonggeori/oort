@@ -18,7 +18,8 @@
 #   * a static credential cannot be presented as an OAuth one or the reverse,
 #     and migration 074's trigger refuses either class on the wrong connection;
 #   * metadata names the operator's issuer and resource under Host/Forwarded
-#     spoofing, and advertises no DCR, no CIMD, no client secret, no `plain`;
+#     spoofing, and advertises no DCR, no client secret, no `plain`, and URL
+#     client ids only when the operator registered one (whose document is never read);
 #   * an unregistered client or redirect is refused without redirecting anywhere,
 #     and `GET /v1/oauth/authorize` writes zero rows;
 #   * exactly one terminal consent decision survives duplicate approve/deny, the

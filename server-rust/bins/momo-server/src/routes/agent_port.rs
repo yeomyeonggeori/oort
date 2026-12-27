@@ -724,11 +724,13 @@ pub(crate) fn origin_is_refused(state: &AppState, headers: &HeaderMap) -> bool {
 
 /// The Agent Port's refusal of a credential, with its RFC 6750 challenge.
 ///
-/// ADR-0162 증보 11 OA2: while the hosted OAuth arm is open, the two 401s also name the
-/// protected-resource metadata (`resource_metadata="…"`, RFC 9728 §5.1) so a client that
-/// only speaks OAuth can find the authorization server. The address comes from operator
-/// configuration alone ([`crate::config::AgentPortOauthConfig::protected_resource_metadata_url`]);
-/// the 403 and every answer of a closed server keep their bytes.
+/// While the hosted OAuth arm is open, the two 401s are where a client that only speaks OAuth
+/// starts, so they carry what it needs to ask: the protected-resource metadata
+/// (`resource_metadata="…"`, RFC 9728 §5.1, ADR-0162 증보 11 OA2) and every scope a connection can
+/// hold (증보 21 DP1). MCP has a client ask for exactly the scopes the 401 names; the person approving
+/// takes away what the agent does not need. The address comes from operator configuration alone
+/// ([`crate::config::AgentPortOauthConfig::protected_resource_metadata_url`]); the 403 and every
+/// answer of a closed server keep their bytes.
 fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
     let (status, challenge) = match error {
         AgentPortAuthError::MissingCredential => (
@@ -759,7 +761,7 @@ fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
         }
     };
     let mut response = empty(status);
-    let pointed = (status == StatusCode::UNAUTHORIZED)
+    let hinted = (status == StatusCode::UNAUTHORIZED)
         .then(|| {
             state
                 .agent_port
@@ -770,11 +772,15 @@ fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
         .flatten()
         .filter(|url| !url.contains(['"', '\\']))
         .and_then(|url| {
+            let challenge = challenge.replace(
+                "scope=\"agent:port:connect\"",
+                &format!("scope=\"{}\"", momo_auth::HOSTED_AGENT_SCOPES.join(" ")),
+            );
             HeaderValue::from_str(&format!("{challenge}, resource_metadata=\"{url}\"")).ok()
         });
     response.headers_mut().insert(
         header::WWW_AUTHENTICATE,
-        pointed.unwrap_or_else(|| HeaderValue::from_static(challenge)),
+        hinted.unwrap_or_else(|| HeaderValue::from_static(challenge)),
     );
     response
 }

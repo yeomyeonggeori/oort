@@ -22,9 +22,10 @@ pub const RECEIVER_HOST: &str = "receiver.example.com";
 pub const CALLBACK: &str = "https://receiver.example.com/oort/events";
 pub const SECRET: &str = "whsec_BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 pub const EVENT_NAME: &str = "oort.work_waiting";
-const ISSUER: &str = "https://oort.events-conformance.test";
+pub const ISSUER: &str = "https://oort.events-conformance.test";
 const CONSENT_URL: &str = "https://app.oort.events-conformance.test/oauth/consent";
-const CLIENT_ID: &str = "events-conformance-client";
+pub const CLIENT_ID: &str = "events-conformance-client";
+pub const REDIRECT_URI: &str = "https://client.events-conformance.test/callback";
 const JWT_SECRET: &str = "agent-port-events-conformance-jwt";
 pub const OUTBOUND_MASTER_KEY: &str = "agent-port-events-conformance-outbound-key";
 const INGRESS_MASTER_KEY: &str = "agent-port-events-conformance-ingress-key";
@@ -82,7 +83,7 @@ pub async fn start_server(app_pool: PgPool) -> String {
             CONSENT_URL,
             vec![RegisteredOauthClient {
                 client_id: CLIENT_ID.to_string(),
-                redirect_uris: vec!["https://client.events-conformance.test/callback".to_string()],
+                redirect_uris: vec![REDIRECT_URI.to_string()],
             }],
         ),
     })
@@ -275,8 +276,7 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
                (workspace_id, hosted_connection_id, agent_member_id, request_nonce, client_id, \
                 redirect_uri, resource, requested_scopes, approved_scopes, code_challenge, \
                 code_challenge_method, status, decided_by, code_hash, code_expires_at) \
-             VALUES ($1,$2,$3,$4,$5,'https://client.events-conformance.test/callback', \
-                     $6,$7,$7,$8,'S256','approved',$9, \
+             VALUES ($1,$2,$3,$4,$5,$11,$6,$7,$7,$8,'S256','approved',$9, \
                      digest($10::text,'sha256'), now() + interval '60 seconds') RETURNING id",
         )
         .bind(workspace)
@@ -288,7 +288,8 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
         .bind(&scopes)
         .bind("c".repeat(43))
         .bind(human)
-        .bind(Uuid::new_v4().to_string())
+        .bind(format!("momo_oauth_code_v1.{workspace}.{secret}"))
+        .bind(REDIRECT_URI)
         .fetch_one(su)
         .await
         .expect("authorization request");
@@ -399,6 +400,44 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
         channel,
         handle,
     }
+}
+
+/// The refresh token `seed` minted beside an OAuth connection's access token (the same secret under
+/// the other envelope).
+pub fn refresh_token_of(hosted: &Hosted) -> String {
+    let secret = hosted
+        .bearer
+        .strip_prefix("momo_oauth_at_v1.")
+        .expect("an OAuth access token");
+    format!("momo_oauth_rt_v1.{secret}")
+}
+
+/// The authorization code behind an OAuth connection's tokens, already exchanged (the same secret
+/// under the code's envelope).
+pub async fn spent_code_of(su: &PgPool, hosted: &Hosted) -> String {
+    exec(
+        su,
+        sqlx::query(
+            "UPDATE hosted_oauth_authorization_request r \
+                SET status = 'consumed', code_consumed_at = now(), \
+                    access_token_id = (SELECT t.id FROM token t \
+                       WHERE t.workspace_id = r.workspace_id AND t.oauth_request_id = r.id \
+                         AND t.credential_class = 'hosted_oauth_access'), \
+                    refresh_token_id = (SELECT t.id FROM token t \
+                       WHERE t.workspace_id = r.workspace_id AND t.oauth_request_id = r.id \
+                         AND t.credential_class = 'hosted_oauth_refresh') \
+              WHERE r.workspace_id = $1 AND r.hosted_connection_id = $2",
+        )
+        .bind(hosted.workspace)
+        .bind(hosted.connection),
+        "the code was exchanged",
+    )
+    .await;
+    let secret = hosted
+        .bearer
+        .strip_prefix("momo_oauth_at_v1.")
+        .expect("an OAuth access token");
+    format!("momo_oauth_code_v1.{secret}")
 }
 
 /// The workspace switch, written directly (the REST path is measured by the sender suite's

@@ -229,6 +229,15 @@ async fn subscribe(
     let vetted = match events::vet_callback_url(url, &install().allowed_hosts) {
         Ok(vetted) => vetted,
         Err(refusal) => {
+            if refusal == events::CallbackRefusal::NotAllowlisted {
+                // The list is the operator's to mend and the answer names no host, so the name is
+                // said here. It is a plain DNS name by now (the rule before this one), and the
+                // hourly cap above bounds how often it is said.
+                tracing::warn!(
+                    host = events::callback_host(url).unwrap_or_default(),
+                    "an event subscription names a receiving host that is not in MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS"
+                );
+            }
             audit_line(
                 state,
                 caller,
