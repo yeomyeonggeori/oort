@@ -39,7 +39,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
-import { ChannelMemberPanel, ChannelTopicDialog } from "./ChannelContextControls";
+import { ChannelTopicDialog } from "./ChannelContextControls";
+import { ChannelMemberPanel } from "./ChannelMemberPanel";
+import { ChannelMemberDialog } from "./LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelMemberDialog.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000201";
@@ -594,12 +599,13 @@ describe("D5 · ChannelContextControls 두 창 · 위험 입구와 확인 단계
     }
   });
 
-  it("D5 대상 6파일 코드에 고정 머리·발 선(border-b/border-t), 회색 안내 상자, 직접 role=alertdialog가 0건이다", () => {
+  it("D5 대상 파일 코드에 고정 머리·발 선(border-b/border-t), 회색 안내 상자, 직접 role=alertdialog가 0건이다", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const files = [
       resolve(here, "AddChannelMemberDialog.tsx"),
       resolve(here, "ChannelBrowseDialog.tsx"),
       resolve(here, "ChannelContextControls.tsx"),
+      resolve(here, "ChannelMemberPanel.tsx"),
       resolve(here, "CreateChannelDialog.tsx"),
       resolve(here, "RenameChannelDialog.tsx"),
       resolve(here, "../directory/NewDmDialog.tsx"),

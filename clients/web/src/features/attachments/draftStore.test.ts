@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // 세 왕복의 순서를 재는 테스트 (#1202 첨부 축).
 //
@@ -89,6 +89,9 @@ function manualUpload() {
     abort,
   };
 }
+
+// 사진 정리하는 코드는 처음 올릴 때 받는다(#8029). 여기서 재는 것은 받은 뒤의 순서다.
+beforeAll(() => import("./lazyImageSanitize").then((m) => m.sanitizeImageFile(new File([], "warm.txt"))).then(() => undefined));
 
 beforeEach(() => {
   resetAttachmentDraftsForTest();

@@ -8,7 +8,7 @@ import { currentQueryClient } from "@/app/queryClient";
 import { useRestoredSession } from "@/app/session";
 import { noteAppRunsSession } from "@/features/appRuns/appRuns";
 import { startUpdateWatch } from "@/features/updates/store";
-import { localWorkSource } from "@/features/updates/localWorkSource";
+import { lazyLocalWorkSource } from "@/features/updates/lazyLocalWorkSource";
 import { ConnectPage } from "@/features/auth/ConnectPage";
 import { isClaimPath } from "@/features/auth/claimPath";
 import { useSeedWorkspaceRejudge } from "@/features/onboarding/seedWorkspace";
@@ -40,13 +40,14 @@ import {
   ScheduledRoute,
   SearchRoute,
   SettingsRoute,
+  SurfaceUnavailableRoute,
   WorkItemDetailRoute,
   WorkRoute,
+  WorkspaceSwitchingScreen,
   WorkstreamDetailRoute,
   WorkstreamListRoute,
 } from "@/app/screens";
 import { RestoringScreen } from "@/app/RestoringScreen";
-import { WorkspaceSwitchingScreen } from "@/app/WorkspaceSwitchingScreen";
 import {
   cancelSlowWorkspaceSwitch,
   cancelWorkspaceReauth,
@@ -56,7 +57,6 @@ import {
 import { Skeleton } from "@/features/common/States";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
-import { SurfaceUnavailableRoute } from "@/features/capabilities/SurfaceUnavailable";
 import { forgetQuota } from "@momo/core/features/settings/quotaModel";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { resetAdeDrawer } from "@/features/ade/adeDrawerStore";
@@ -68,6 +68,7 @@ import { SessionNotice } from "@/app/SessionNotice";
 import { rowOf, slotScopedName } from "@momo/core/lib/accountSet";
 import { getAccountLedger, hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
+import { isDesktop } from "@/lib/tauri";
 import { markOnboardingSeenOnThisDevice } from "@/features/welcome/onboardingFlowStore";
 import { readFirstAgentCapturePoseFromLocation } from "@/features/welcome/firstAgent";
 import { takeFirstAgentResumeHash } from "@/features/welcome/firstAgentStore";
@@ -195,7 +196,10 @@ export function App() {
   // the connect screen is the reader most likely to need the build that fixes
   // why they are stuck. No-op in a browser tab. The automatic restart after an
   // install waits for local work on this Mac to end (#5661): `localWorkSource`.
-  useEffect(() => startUpdateWatch({ localWork: localWorkSource }), []);
+  useEffect(() => {
+    if (isDesktop()) void lazyLocalWorkSource.preload();
+    return startUpdateWatch({ localWork: lazyLocalWorkSource });
+  }, []);
 
   useEffect(() => {
     if (session && isClaimPath(window.location.pathname)) {

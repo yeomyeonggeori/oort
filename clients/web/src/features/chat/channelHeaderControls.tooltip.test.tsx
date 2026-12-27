@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Channel } from "@momo/core/lib/api";
 import { TOOLTIP_DELAY_MS } from "@/design/motion";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
-import { ChannelMemberPanel } from "@/features/channels/ChannelContextControls";
+import { ChannelMemberPanel } from "@/features/channels/ChannelMemberPanel";
 import { HuddleHeaderControl } from "@/features/huddles/HuddleHeaderControl";
 import type { HuddleController } from "@/features/huddles/useHuddle";
 import { ChannelHeaderMenu } from "./ChannelHeaderMenu";

@@ -14,8 +14,9 @@ function source(path: string): string {
 describe("메뉴 막대 배선 (#5193)", () => {
   it("앱 셸은 독 배지와 같은 자리(stress 모드 밖)에서 TrayStatus를 마운트한다", () => {
     const shell = source("../../app/AppShell.tsx");
-    expect(shell).toContain('import { TrayStatus } from "@/features/notifications/TrayStatus";');
-    expect(shell).toMatch(/\{!stress && <DockBadge \/>\}[\s\S]{0,400}\{!stress && <TrayStatus \/>\}/);
+    // 브라우저에는 메뉴 막대가 없어 맥 앱에서만 받는다(#8029).
+    expect(shell).toContain('const TrayStatus = lazyScreen(() => import("@/features/notifications/TrayStatus").then((m) => m.TrayStatus), NOTHING);');
+    expect(shell).toMatch(/\{!stress && <DockBadge \/>\}[\s\S]{0,400}\{!stress && isDesktop\(\) && <TrayStatus \/>\}/);
   });
 
   // 작업 줄이 가는 곳(`adeItemLanding`, 코어)은 관제 서랍의 카드(`AdeDrawer.openItem`)가 쓰는 규칙의 사본이다. 서랍은 이 시험의

@@ -107,7 +107,7 @@ import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts
 import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
 import { useOptionalSession, useSession } from "@/app/session";
 import { useVisibleOriginRefs } from "./OriginRefLine";
-import { RemindDialog } from "@/features/reminders/RemindDialog";
+import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";

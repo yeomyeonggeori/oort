@@ -23,9 +23,10 @@ import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
 import { openGetApp } from "@/features/getApp/getAppStore";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useRecheckWhenElapsed } from "@/features/settings/useRecheckWhenElapsed";
-import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
+import { LeaveWorkspaceDialog } from "@/features/settings/LazyLeaveWorkspaceDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
+import { warm } from "@/lib/lazyPart";
 import {
   Dialog,
   DialogBody,
@@ -49,9 +50,9 @@ import {
   PresenceOptionDot,
   PresenceStatusItems,
 } from "./PresenceControl";
-import { PresenceDndDialog } from "./PresenceDndDialog";
+import { PresenceDndDialog } from "./LazyPresenceDndDialog";
+import { SetStatusDialog } from "./LazySetStatusDialog";
 import { PresenceFailedLine } from "./PresenceFailedLine";
-import { SetStatusDialog } from "./SetStatusDialog";
 import { useCustomStatusView } from "./useCustomStatusView";
 import { useSelfPresenceChoice } from "./useSelfPresenceChoice";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -201,7 +202,11 @@ export function ProfileCard({
         open={open}
         onOpenChange={(next) => {
           // 메뉴를 다시 열면 앞의 「못 바꿨어요」 한 줄은 걷힌다(그 자리에서 다시 고를 수 있다).
-          if (next) presence.dismiss();
+          if (next) {
+            presence.dismiss();
+            // 메뉴의 줄이 여는 창은 메뉴를 여는 동안 받아 둔다(#8029).
+            warm(SetStatusDialog, PresenceDndDialog, LeaveWorkspaceDialog);
+          }
           menuClosingRef.current = !next;
           setOpen(next);
         }}

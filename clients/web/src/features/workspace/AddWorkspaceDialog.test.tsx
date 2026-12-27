@@ -17,9 +17,9 @@ import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import {
   AddWorkspaceDialog,
-  AddWorkspaceProvider,
   type WorkspaceDraft,
 } from "./AddWorkspaceDialog";
+import { AddWorkspaceProvider } from "./AddWorkspaceProvider";
 import { pageInvite, releaseInvite } from "@/features/auth/heldInvite";
 import type { JoinTarget } from "./joinHandoff";
 

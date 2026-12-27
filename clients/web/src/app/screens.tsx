@@ -12,9 +12,22 @@ import { TeamExpressionsPanel } from "@/features/expressions/LazyTeamExpressions
 const FULL = { waiting: <RestoringScreen /> };
 
 export const ChannelRoute = lazyScreen(() => import("@/features/channels/ChannelRoute").then((m) => m.ChannelRoute));
-// 셸이 서는 순간 첫 채널도 설 수 있게 둘을 함께 받는다.
+// 셸 안에서만 서는 두 화면이라 로그인 화면이 기다리지 않는다(#8029). 셸과 함께 받으므로 처음 설 때도 뼈대가 없다: 공간을 옮기는 화면은 첫
+// 프레임부터 앞 공간의 글을 가려야 한다(ADR-0227 D4 ②).
+export const WorkspaceSwitchingScreen = lazyScreen(
+  () => import("@/app/WorkspaceSwitchingScreen").then((m) => m.WorkspaceSwitchingScreen),
+  FULL
+);
+export const SurfaceUnavailableRoute = lazyScreen(() => import("@/features/capabilities/SurfaceUnavailable").then((m) => m.SurfaceUnavailableRoute));
+// 셸이 서는 순간 첫 채널도 설 수 있게 함께 받는다.
 export const AppShell = lazyScreen(
-  () => Promise.all([import("@/app/AppShell"), ChannelRoute.preload()]).then(([m]) => m.AppShell),
+  () =>
+    Promise.all([
+      import("@/app/AppShell"),
+      ChannelRoute.preload(),
+      WorkspaceSwitchingScreen.preload(),
+      SurfaceUnavailableRoute.preload(),
+    ]).then(([m]) => m.AppShell),
   FULL
 );
 export const FirstRunScreens = lazyScreen(() => import("@/app/FirstRunScreens").then((m) => m.FirstRunScreens), FULL);

@@ -68,7 +68,7 @@ import {
 } from "@/features/chat/ComposerCard";
 import { ComposerLinkPreview } from "@/features/chat/ComposerLinkPreview";
 import { useComposerLinkPreview } from "@/features/chat/useComposerLinkPreview";
-import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import {
   sendBlockKey,
   sendBlockReason,
@@ -80,7 +80,7 @@ import { hasLocalCardHost } from "@/features/chat/localCards";
 import { SCHEDULED_COPY } from "@momo/core/features/scheduled/copy";
 import { useOffline } from "@/features/common/useOffline";
 import { useComposerBlockedLine } from "@/features/common/blockedLines";
-import { ScheduleDialog } from "@/features/scheduled/ScheduleDialog";
+import { ScheduleDialog } from "@/features/scheduled/LazyScheduleDialog";
 import { ScheduledBanner } from "@/features/scheduled/ScheduledBanner";
 import { useComposerSchedule } from "@/features/scheduled/useComposerSchedule";
 import { grantBigEmojiPop } from "./bigEmojiPop";
