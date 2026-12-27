@@ -750,7 +750,7 @@ export function Timeline({
       hasCard: (message) => runsByMessage.get(message.id.toLowerCase())?.some((run) => standingCards.has(run.id.toLowerCase())) ?? false,
     });
   }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor, runsByMessage, standingCards]);
-  // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
+  // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 칸(판 전체)에 선다. 꺼지면 DOM이 그대로다.
   const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
@@ -1364,7 +1364,7 @@ export function Timeline({
     // Virtuoso owns a height:100% scroller. Overlaying a fixed-height bar
     // block in the same grid cell fights that ownership (and would floor
     // the pane the way B-1 did on shorter surfaces). Keep the old pop.
-    // 말풍선 꼴이면 뼈대도 글이 설 칸(가운데 최대 720)에 선다: 글이 오는 순간 옆으로 옮겨 가지 않는다.
+    // 말풍선 꼴이면 뼈대도 글이 설 칸(판 전체)에 선다: 글이 오는 순간 옆으로 옮겨 가지 않는다.
     return <Skeleton ready={false} rows={6} className={cn("p-4", messageLayout === "bubble" && "bubble-lane")} />;
   }
 

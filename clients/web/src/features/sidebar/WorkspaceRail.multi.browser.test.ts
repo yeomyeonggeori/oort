@@ -1222,7 +1222,7 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
     }
   }, 120_000);
 
-  it("접은 메뉴에서 그 한 줄은 대화 판의 왼쪽 24, 입력칸 위에 선다. 가운데로 옮겨 간 큰 창의 입력 카드는 따라가지 않는다 (#8126 ⑤)", async () => {
+  it("접은 메뉴에서 그 한 줄은 입력칸 위에, 입력 카드의 왼쪽 끝과 한 선(판의 왼쪽 24)에 선다 (#8126 ⑤, ADR-0189 증보 11)", async () => {
     for (const rig of rigs) {
       const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1440, height: 860 }, colorScheme: "light", collapsed: true });
       try {
@@ -1233,9 +1233,9 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
         await page.getByTestId("presence-failed").waitFor();
         const at = async () => {
           const [line, dock, card] = [(await rectOf(page, "presence-failed"))!, (await rectOf(page, "composer"))!, (await rectOf(page, "composer-frame"))!];
-          return { left: Math.round(line.left - dock.left), above: Math.round(dock.top - line.bottom), clear: line.right < card.left };
+          return { left: Math.round(line.left - dock.left), above: Math.round(dock.top - line.bottom), card: Math.round(line.left - card.left) };
         };
-        await expect.poll(at, { timeout: 5_000, message: rig.engine }).toEqual({ left: 24, above: 8, clear: true });
+        await expect.poll(at, { timeout: 5_000, message: rig.engine }).toEqual({ left: 24, above: 8, card: 0 });
       } finally {
         await context.close();
       }
