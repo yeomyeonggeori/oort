@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 121,
+    "rowCount": 122,
     "roleCount": 7,
-    "cellCount": 847
+    "cellCount": 854
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R127)",
+      "rowId": "rows[i].id (R01..R99 · R106..R128)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,10 +67,10 @@
     }
   ],
   "summary": {
-    "totalRows": 121,
+    "totalRows": 122,
     "roleCount": 7,
-    "totalCells": 847,
-    "verifiedRows": 20,
+    "totalCells": 854,
+    "verifiedRows": 21,
     "unverifiedRows": 101
   },
   "rows": [
@@ -2917,6 +2917,33 @@
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r127_reported_message_matrix"
         ],
         "evidence": "POST /v1/workspaces/{ws}/moderation/cases/{case}/actions 의 delete_message · restore_expression 실제 입구에서 얽히지 않은 관리자 ◐(200, 글은 지워지고 이모티콘은 다시 쓰임), 스스로 신고하고 볼 사람이 더 있는 관리자 403, 얽힌 관리자 404, 까닭이 「그 밖」이 아닌 이모티콘 422, 이미 끝난 사건 409, 나머지 사람 넷 × 404, 에이전트 자격과 공간 밖 설치 운영자 × 403, 거절된 요청 뒤 글과 이모티콘이 그대로인 것을 검증"
+      }
+    },
+    {
+      "id": "R128",
+      "section": "신고 (ADR-0241)",
+      "action": "사람 차단하기 · 풀기 · 내 차단 목록 보기",
+      "adrActionAndCondition": "사람 차단하기 · 풀기 · 내 차단 목록 보기 (본인 것만, 내 명부에 보이는 남)",
+      "conditions": [
+        "앱의 온전한 사람 세션이어야 함(개발자 연결 · 에이전트 자격 · 좁은 토큰은 403)",
+        "차단하는 사람의 명부에 보이는 사람이어야 함(안 보이는 사람 · 떠난 사람 · 없는 사람은 글자까지 같은 404. 게스트는 같은 채널의 사람만)",
+        "나 자신이나 에이전트가 아니어야 함(422)"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "◐",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r128_blocking_matrix"
+        ],
+        "evidence": "GET · PUT · DELETE /v1/workspaces/{ws}/members/me/blocks 와 …/{memberId} 실제 입구에서 사람 다섯 역할 ◐(보이는 사람을 차단 200, 내 목록에 그 한 줄만, 풀기 204, 나와 에이전트 422, 없는 사람 · 떠난 사람 · 게스트에게 안 보이는 사람은 글자까지 같은 404), 개발자 연결 403, 에이전트 자격 × 403, 공간 밖 설치 운영자 × 403, 거절된 요청이 남긴 줄 0건을 검증"
       }
     }
   ]

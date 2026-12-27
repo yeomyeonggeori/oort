@@ -49,10 +49,15 @@ pub const HOSTED_OAUTH_CODE_PREFIX: &str = "momo_oauth_code_v1";
 pub const HOSTED_OAUTH_ACCESS_PREFIX: &str = "momo_oauth_at_v1";
 pub const HOSTED_OAUTH_REFRESH_PREFIX: &str = "momo_oauth_rt_v1";
 
-/// An authorization code is a hand-off between two HTTP requests that happen
-/// back to back. Sixty seconds is generous for that and short enough that an
-/// interception window is not a session.
-pub const HOSTED_OAUTH_CODE_TTL_SECONDS: i64 = 60;
+/// How long an authorization code can be exchanged after a person approves.
+///
+/// The two requests are not always back to back. A desktop host sends the person
+/// to a browser, and its app only receives the code once that person presses the
+/// button there that opens the app (ADR-0162 증보 21 DP9). Ten minutes is the
+/// longest lifetime RFC 6749 §4.1.2 recommends. What makes the wait safe is
+/// unchanged: one use, PKCE, the same client and redirect, and a second use ends
+/// every credential of the connection.
+pub const HOSTED_OAUTH_CODE_TTL_SECONDS: i64 = 10 * 60;
 pub const HOSTED_OAUTH_ACCESS_TTL_SECONDS: i64 = 30 * 60;
 pub const HOSTED_OAUTH_REFRESH_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
 /// How long a validated authorization request stays consentable. A person has

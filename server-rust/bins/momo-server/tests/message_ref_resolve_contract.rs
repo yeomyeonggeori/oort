@@ -875,6 +875,8 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         "edit_message_in_tx",
         "emit_message_edited_in_tx",
         "stream_message_body_in_tx",
+        "stop_stream_in_tx",
+        "stop_stream_of_run_in_tx",
         "settle_approval_card_in_tx",
         "settle_hosted_seat_request_card_in_tx",
         "leave_huddle",
@@ -948,10 +950,13 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         // momo-messaging internal wrappers (forward caller's policy without defaulting)
         ("crates/momo-messaging/src/approval_card.rs", "settle_approval_card_in_tx", "emit_message_edited_in_tx", "refs_policy"),
         ("crates/momo-messaging/src/huddle.rs", "write_ended_record_in_tx", "emit_message_edited_in_tx", "refs_policy"),
+        ("crates/momo-messaging/src/interaction.rs", "stop_stream_in_tx", "stream_message_body_in_tx", "refs_policy"),
+        ("crates/momo-messaging/src/interaction.rs", "stop_stream_of_run_in_tx", "stop_stream_in_tx", "refs_policy"),
         ("crates/momo-messaging/src/message.rs", "settle_hosted_seat_request_card_in_tx", "emit_message_edited_in_tx", "refs_policy"),
         // momo-server (momo_app role — reads message_ref under state.message_refs_enabled)
         ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_for_shut_dm_in_tx", "stop_stream_of_run_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/approvals.rs", "settle_link_then_decide_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(admission_state.message_refs_enabled)"),
         ("bins/momo-server/src/routes/approvals.rs", "announce_card_edit", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/approvals.rs", "decide_in_tx", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled)"),
@@ -965,8 +970,10 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         ("bins/momo-server/src/routes/hosted_agent_connections.rs", "withdraw_own_seat_request", "settle_hosted_seat_request_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/huddles.rs", "leave", "leave_huddle", "EditedFrameRefs::IncludeIfEnabled(state.message_refs_enabled)"),
         ("bins/momo-server/src/routes/messages.rs", "edit", "edit_message_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/messages.rs", "stop_refused_answer", "stop_stream_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/messages.rs", "stream_edit", "stream_message_body_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         // momo-agent-worker (momo_worker BYPASSRLS role — no message_ref SELECT)
+        ("bins/momo-agent-worker/src/lib.rs", "close_run_for_shut_dm_in_tx", "stop_stream_of_run_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
         ("bins/momo-agent-worker/src/lib.rs", "commit_turn", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
         ("bins/momo-agent-worker/src/stream.rs", "grow", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
         ("bins/momo-agent-worker/src/stream.rs", "close_open_stream_of_run", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),

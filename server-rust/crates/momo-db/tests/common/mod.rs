@@ -214,6 +214,10 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)",
     "momo_app_runs_private.purge_app_runs()",
     "momo_app_runs_private.sum_app_runs_week(date, date)",
+    // #8175 (ADR-0241 5절): may the people of one DM not write to each other, and may this person not put any of the others
+    // into a new group. Yes or no, never who.
+    "momo_block_private.blocked_with_any(uuid, uuid, uuid[])",
+    "momo_block_private.dm_blocked(uuid, uuid)",
     // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
     "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",

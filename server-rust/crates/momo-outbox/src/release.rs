@@ -95,7 +95,7 @@ const WAITING_FRAMES_SQL: &str = "SELECT partition_key, id FROM outbox \
         AND partition_key = ANY($2) \
         AND status = 'pending' \
         AND kind = 'broadcast' \
-        AND method NOT IN ('unsubscribe', 'unsubscribe.recheck') \
+        AND method NOT IN ('unsubscribe', 'unsubscribe.recheck', 'history.clear') \
       ORDER BY id \
       LIMIT $3";
 

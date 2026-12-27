@@ -119,6 +119,7 @@ pub mod member_appearance;
 /// workspace-wide read).
 pub mod member_avatar;
 /// #1768 — ADR-0128 D2/D3 member lifecycle (role/suspend/remove/bans/channel leave).
+pub mod member_blocks;
 pub mod member_lifecycle;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and settings (RLS-filtered).
 pub mod memory;

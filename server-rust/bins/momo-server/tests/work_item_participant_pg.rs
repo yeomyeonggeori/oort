@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `the_participant_table_is_rls_forced_and_only_people_add` | FORCE flag; another workspace's rows invisible and unwritable as `momo_app`; an agent as `added_by` is a check_violation; a row cannot be updated; `momo_app` holds SELECT · INSERT · DELETE only | `FORCE ROW LEVEL SECURITY`; the `added_by` branch of `work_item_participant_guard`; the lockdown block |
 //! | `adding_an_agent_calls_it_once_and_the_run_carries_the_item` | one server-template call in the caller's name, one root run whose `work_item_id` is the item and whose requester is none, a `participant_added` server line naming that run; adding again writes nothing; a person's own mention of the same agent keeps its requester and no item (positive pair); `mem_serve_requester` is none for the call and the person for the mention | the `work_item` bind in `create_agent_run_in_tx`; the `server_template` leg of `on_behalf_of_for_new_run_in_tx`; the `sent_via` line in 245's `mem_serve_requester`; the participant primary key as the request key |
+//! | `an_agent_that_takes_part_is_not_called_where_nothing_new_is_said` (ADR-0241 D6, #8175) | in a group conversation of two people one of whom blocked the other, the agent is added with its server line, and there is no call, run or job; before the block there is one of each | the `DmUnavailable` leg of `call_agent_in_tx` |
 //! | `a_member_outside_the_channel_answers_like_an_unknown_member` | another channel's person, a guest, an agent not in the channel and an unknown id: the same status and bytes, nothing written | `eligible_target_kind_in_tx` |
 //! | `only_a_non_guest_person_session_changes_participants` | an agent bearer and a guest caller are refused adding and removing, nothing written | the route table; `may_change_participants_in_tx` |
 //! | `a_refused_add_leaves_no_participant_row` | a refusal after the first write (the durable cap) leaves no participant row and no call | the savepoint above the participant INSERT |
@@ -12,7 +13,7 @@
 //! | `while_closed_an_agent_cannot_be_added_and_nothing_is_sent` (default build) | with `WORK_ITEM_AGENT_PARTICIPANTS_OPEN` off, an agent in the channel is the unknown-member 404 byte for byte; no row, call, run or line; a person is still added | the `then_some` gate in `eligible_target_kind_in_tx` |
 //! | `removing_writes_a_server_line_and_a_second_remove_is_unknown` | 204, the row gone, one `participant_removed` line; again → 404 | the DELETE … RETURNING check |
 //!
-//! The agent path (`adding_an_agent_…`) is built only with `--features work-item-agent-participants`
+//! The agent path (`adding_an_agent_…`, `an_agent_that_takes_part_…`) is built only with `--features work-item-agent-participants`
 //! (the gate is closed in every other build); run the file both ways.
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
@@ -1085,6 +1086,83 @@ async fn adding_an_agent_calls_it_once_and_the_run_carries_the_item() {
         server_lines(&s.su, s.a.id, "participant_added").await.len(),
         2
     );
+}
+
+/// ADR-0241 D6 (#8175): the agent takes part all the same, and nobody calls it in a conversation that takes nothing new.
+#[cfg(feature = "work-item-agent-participants")]
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn an_agent_that_takes_part_is_not_called_where_nothing_new_is_said() {
+    let _guard = test_lock().await;
+    let s = stage("wip-shut").await;
+    let (workspace, me, them, agent) = (s.a.id, s.a.member.id, s.other.id, s.a.agent);
+    let room = insert_channel(&s.su, workspace, "dm", None, false, me).await;
+    for who in [me, them, agent] {
+        join(&s.su, workspace, room, who).await;
+    }
+    let asked = momo_messaging::send_message(
+        &s.app,
+        workspace,
+        momo_messaging::NewMessage::text(room, me, "come in"),
+    )
+    .await
+    .expect("somebody asks for the agent")
+    .message
+    .id;
+    sqlx::raw_sql(&format!(
+        "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, \
+                                         required_human_ids, expires_at, admitted_at, admitted_after_seq) \
+         VALUES ('{workspace}', '{room}', '{agent}', '{me}', '{asked}', ARRAY['{them}']::uuid[], now() + interval '1 day', now(), 0)"
+    ))
+    .execute(&s.su)
+    .await
+    .expect("and it is let in");
+    for shut in [false, true] {
+        let item = create_item(&s.http, &s.base, workspace, &s.member_jwt, room, "정리").await;
+        if shut {
+            sqlx::raw_sql(&format!(
+                "SELECT set_config('app.workspace_id', '{workspace}', true); \
+                 INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{workspace}', '{them}', '{me}')"
+            ))
+            .execute(&s.su)
+            .await
+            .expect("one blocks the other");
+        }
+        let written = || async {
+            sqlx::query_as::<_, (i64, i64, i64)>(
+                "SELECT (SELECT count(*) FROM message WHERE workspace_id = $1), \
+                        (SELECT count(*) FROM agent_run WHERE workspace_id = $1), \
+                        (SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'agent_job')",
+            )
+            .bind(workspace)
+            .fetch_one(&s.su)
+            .await
+            .unwrap()
+        };
+        let before = written().await;
+        let (status, body) = call(
+            &s.http,
+            Method::POST,
+            &participants_url(&s.base, workspace, item["number"].as_i64().unwrap()),
+            &s.member_jwt,
+            Some(&json!({"memberId": agent})),
+        )
+        .await;
+        assert_eq!(status, 201, "shut: {shut}: {body}");
+        assert_eq!(body["participant"]["kind"], json!("agent"));
+        assert_eq!(body["runId"].is_null(), shut, "shut: {shut}: {body}");
+        let (lines, runs, jobs) = before;
+        let called = i64::from(!shut);
+        assert_eq!(
+            written().await,
+            (lines + called, runs + called, jobs + called),
+            "shut: {shut}"
+        );
+    }
+    assert_eq!(count_participants(&s.su, workspace).await, 2);
+    let lines = server_lines(&s.su, workspace, "participant_added").await;
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].0.is_some() && lines[1].0.is_none(), "{lines:?}");
 }
 
 #[tokio::test]

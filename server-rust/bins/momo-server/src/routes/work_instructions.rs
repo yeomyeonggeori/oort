@@ -423,6 +423,16 @@ async fn send_in_tx(
         )));
     }
 
+    // ADR-0241 D6 (#8175): the instruction is a message in the room, so it goes where a message goes, and is asked about as
+    // one: the counter first, as the send below takes it.
+    momo_messaging::lock_channel_counter_in_tx(conn, session.channel_id).await?;
+    if let Err(refusal) =
+        crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, session.channel_id)
+            .await?
+    {
+        return Ok(Err(refusal));
+    }
+
     // The signature — the last check: it spends the nonce.
     let verified = match authorize_human_control_in_tx(
         conn,

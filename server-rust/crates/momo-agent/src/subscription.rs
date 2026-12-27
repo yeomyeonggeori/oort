@@ -783,30 +783,25 @@ pub fn callable_by(invocation_scope: &str) -> &'static str {
 }
 
 /// The liveness heuristic as one SQL expression over the aliases `m`
-/// (`member`) and the bind `$3` (window seconds, `f64`). `mention.rs` inlines
-/// the same predicate in its candidate query; a unit test below pins that text
-/// there, so the two cannot drift apart silently.
+/// (`member`) and the bind `$3` (window seconds, `f64`). `mention.rs` splices
+/// this very constant into its candidate query, so the two cannot drift apart.
 ///
 /// **A heuristic, not presence.** The only liveness fact the server observes
 /// for a hosted runtime is `token.last_used_at` of the active credential,
 /// touched on every admitted Agent Port request. Whether an idle, open Claude
 /// Code or Codex session reaches the port on its own is not visible here (see
 /// [`SUBSCRIPTION_AGENT_ONLINE_WINDOW_SECONDS`]).
-pub const HOSTED_RECENTLY_SEEN_SQL: &str =
+pub const HOSTED_RECENTLY_SEEN_SQL: &str = concat!(
     "COALESCE((SELECT t.last_used_at > now() - make_interval(secs => $3) \
                    FROM hosted_agent_connection hc \
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
-                  ORDER BY hc.id LIMIT 1), false)";
+                    AND ",
+    momo_wire::hosted_attached_sql!(),
+    " \
+                  ORDER BY hc.id LIMIT 1), false)"
+);
 
 /// What the roster and the hosted-connection list say about one agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1554,17 +1549,17 @@ mod tests {
         assert_eq!(callable_by("workspace"), "everyone");
     }
 
-    /// `mention.rs` keeps its own inline copy of the liveness predicate (it sits
-    /// inside a larger candidate query). If either copy is edited alone the roster's
-    /// `hostOnline` and the D5 offline sentence would disagree about the same agent.
+    /// `mention.rs` splices the roster's liveness predicate into its candidate query. With a
+    /// copy of its own, the roster's `hostOnline` and the D5 offline sentence could disagree
+    /// about the same agent.
     #[test]
     fn the_roster_liveness_predicate_is_the_one_mention_uses() {
-        let compact = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let mention = compact(include_str!("mention.rs").replace("\\\n", " ").as_str());
-        let predicate = compact(HOSTED_RECENTLY_SEEN_SQL.replace("\\\n", " ").as_str());
+        let mention = include_str!("mention.rs");
+        assert!(mention.contains("{recently_seen} AS hosted_recently_seen"));
+        assert!(mention.contains("crate::subscription::HOSTED_RECENTLY_SEEN_SQL"));
         assert!(
-            mention.contains(&predicate),
-            "mention.rs no longer carries HOSTED_RECENTLY_SEEN_SQL verbatim"
+            !mention.contains("t.last_used_at"),
+            "mention.rs carries a liveness predicate of its own again"
         );
     }
 
