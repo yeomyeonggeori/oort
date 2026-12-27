@@ -33,14 +33,20 @@ export interface JoinArrival {
 }
 
 let pending: JoinArrival | null = null;
+/** The launch link has been read, or the platform declined to answer. */
+let launchRead = false;
 let nextToken = 1;
 let holders = 0;
 let stop: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
+function tell(): void {
+  for (const listener of [...listeners]) listener();
+}
+
 function put(next: JoinArrival | null): void {
   pending = next;
-  for (const listener of [...listeners]) listener();
+  tell();
 }
 
 /** True when the URL was a join link, whether or not it carried a code. */
@@ -65,9 +71,15 @@ function listen(): () => void {
     .catch(() => {
       // No initial URL, or the platform declined to answer. A person who did
       // not arrive by link is the normal case, not an error to report.
+    })
+    .finally(() => {
+      if (!live) return;
+      launchRead = true;
+      tell();
     });
   return () => {
     live = false;
+    launchRead = false;
     subscription.remove();
     put(null);
   };
@@ -101,10 +113,17 @@ function subscribe(listener: () => void): () => void {
 }
 
 const peek = () => pending;
+const read = () => launchRead;
 
 /** The join link nobody has taken yet. Null until one arrives, and again once it is taken. */
 export function useJoinArrival(): JoinArrival | null {
   // The app has installed the inbox already. A screen that stands alone starts it itself.
   useEffect(() => installJoinLinkInbox(), []);
   return useSyncExternalStore(subscribe, peek, peek);
+}
+
+/** Whether the launch link has been read. Until then the first screen does not know if the app was opened by an invite. */
+export function useLaunchLinkRead(): boolean {
+  useEffect(() => installJoinLinkInbox(), []);
+  return useSyncExternalStore(subscribe, read, read);
 }

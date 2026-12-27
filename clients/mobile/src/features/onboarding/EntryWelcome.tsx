@@ -29,6 +29,7 @@ export function EntryWelcome({
   top,
   bottom,
   paused,
+  hold,
   children,
 }: {
   /** 화면의 이름. 보이지 않고 읽히기만 한다. */
@@ -38,6 +39,8 @@ export function EntryWelcome({
   bottom: React.ReactNode;
   /** 다른 화면이 덮고 있다. */
   paused: boolean;
+  /** 링크가 곧 다음 걸음을 열 수 있다. */
+  hold: boolean;
   children?: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -60,7 +63,7 @@ export function EntryWelcome({
       top={top}
       pinBottom
       onPinnedHeight={setActions}
-      decoration={<EntryScene expression={notice ? 'flustered' : 'idle'} actions={actions} notice={notice ? card : 0} paused={paused} />}
+      decoration={<EntryScene expression={notice ? 'flustered' : 'idle'} actions={actions} notice={notice ? card : 0} paused={paused} hold={hold} />}
       bottom={bottom}>
       {children}
       {notice ? (

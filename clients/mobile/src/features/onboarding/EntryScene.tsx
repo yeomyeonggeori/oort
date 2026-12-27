@@ -43,6 +43,7 @@ import {PHONE_OB} from './OnboardingControls';
 //   다른 걸음으로 가면 장면째 내려간다.
 // - **나타나는 때**: 큰 그림(하늘 · 글자 · 코메토)을 다 읽은 뒤 한꺼번에 차오른다. 그 전에는 앱을 켤 때의 바탕이 그대로 보이고, 단추와 언어는
 //   기다리지 않는다.
+// - **그림을 거는 때**: 앱을 켠 링크를 읽는 동안과 받은 링크가 다음 걸음을 여는 동안(`hold`)에는 걸지 않는다(`useHung`).
 // - 「대비 높이기」에서는 무늬를 걷고 한 색 위에 글자와 코메토만 선다(웹과 같다).
 // - 모두 장식이라 읽기에서 감춘다. 화면의 이름과 알림은 `EntryWelcome` 이 말한다.
 // =============================================================================
@@ -71,6 +72,7 @@ export function EntryScene({
   actions,
   notice,
   paused,
+  hold,
 }: {
   expression: ComettoExpression;
   /** 바닥에 붙은 단추 묶음의 높이. 글자와 코메토가 그 위에 선다. */
@@ -79,8 +81,11 @@ export function EntryScene({
   notice: number;
   /** 다른 화면이 덮고 있다. 멈춘 한 장으로 선다. */
   paused: boolean;
+  /** 곧 다른 걸음으로 떠날 수 있다. 그림을 아직 걸지 않는다. */
+  hold: boolean;
 }): React.JSX.Element {
   const {scheme} = useTheme();
+  const hung = useHung(hold);
   const {top} = useSafeAreaInsets();
   const [{width, height}, setRoom] = useState<{width: number; height: number}>(() => Dimensions.get('window'));
   const reduceMotion = useReduceMotion();
@@ -102,7 +107,7 @@ export function EntryScene({
       style={sceneStyles.scene}
       testID="entry-scene">
       <Animated.View key={scheme} style={[sceneStyles.fill, {opacity}]}>
-        {increaseContrast ? (
+        {!hung ? null : increaseContrast ? (
           <View style={[sceneStyles.fill, {backgroundColor: ENTRY_SCENE[scheme].plain}]} testID="entry-sky-plain" />
         ) : (
           <>
@@ -119,7 +124,7 @@ export function EntryScene({
             ) : null}
           </>
         )}
-        {figure ? (
+        {hung && figure ? (
           <>
             <Image
               {...settle('word')}
@@ -144,6 +149,23 @@ export function EntryScene({
 }
 
 // ---- 나타나기 -----------------------------------------------------------------
+
+/**
+ * 그림을 걸어도 되는가. 한 번 걸면 내려갈 때까지 그대로다.
+ *
+ * 걸자마자 내려가는 장면은 읽던 그림을 남긴다. React Native는 내려간 그림 칸을 다음 화면에 다시 쓰는데, 늦게 도착한 그림이 어느 요청의
+ * 것인지 보지 않는다(`RCTImageComponentView`). 그래서 꺼진 앱을 초대 링크로 열면 참여 폼의 코메토 자리에 oort 글자가 서기도 했다(32번에 8번).
+ * 한 장면 기다리는 것은, 링크를 받는 화면의 효과가 먼저 돌아 `hold` 를 세우거나 이 장면을 내리게 하려는 것이다.
+ */
+function useHung(hold: boolean): boolean {
+  const [hung, setHung] = useState(false);
+  useEffect(() => {
+    if (hold || hung) return undefined;
+    const frame = requestAnimationFrame(() => setHung(true));
+    return () => cancelAnimationFrame(frame);
+  }, [hold, hung]);
+  return hung;
+}
 
 type Settle = (picture: Picture) => {onLoad: () => void; onError: () => void};
 

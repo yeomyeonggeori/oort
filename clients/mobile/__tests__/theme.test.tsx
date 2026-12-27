@@ -215,8 +215,9 @@ describe('themeDefault (#4526)', () => {
           </BrandAppearance>
         </ThemeProvider>,
       );
-      // 첫 화면 하늘의 반짝이는 별은 다크에만 선다(`EntryScene`).
+      // 첫 화면 하늘의 반짝이는 별은 다크에만 선다(`EntryScene`). 하늘은 앱을 켠 링크를 읽은 뒤에 걸린다.
       expect(screen.getByTestId('connect-welcome')).toBeTruthy();
+      expect(await screen.findByTestId('entry-sky', HIDDEN)).toBeTruthy();
       // 별은 접근성에서 숨겨진 장식이라 숨김 요소를 포함해서 찾아야 한다 — 포함하지 않으면 이 단정은
       // 별이 있어도 통과한다(아래 다크 판이 그 사실을 잰다).
       expect(screen.queryByTestId('welcome-stars', HIDDEN)).toBeNull();
@@ -232,7 +233,7 @@ describe('themeDefault (#4526)', () => {
           </BrandAppearance>
         </ThemeProvider>,
       );
-      expect(screen.getByTestId('welcome-stars', HIDDEN)).toBeTruthy();
+      expect(await screen.findByTestId('welcome-stars', HIDDEN)).toBeTruthy();
       await act(async () => {});
     });
 
