@@ -6,7 +6,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { QuickSwitcher } from "@/app/QuickSwitcher";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
 import { useOpenCreateChannel } from "@/features/channels/useCreateChannel";
-import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberProvider";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";

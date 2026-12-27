@@ -773,6 +773,42 @@ export const catalog: MessageCatalog = {
       "value": "En attente d’approbation"
     }
   ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "De base"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "Lit seulement les messages qui l’appellent et leurs réponses"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "Changer les autorisations"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "Accès complet"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "Lit aussi les anciens messages"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas encore créer d’invitations avec accès complet"
+    }
+  ],
   "hostedAgents.invite.action": [
     {
       "type": 0,
@@ -2978,6 +3014,16 @@ export const catalog: MessageCatalog = {
       "value": "Les agents personnels ne peuvent être ajoutés que sur demande."
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "Lit aussi les anciens messages de #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3144,6 +3190,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Réessayer"
+    }
+  ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "Une confirmation vous sera demandée au premier appel"
     }
   ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [

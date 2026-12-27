@@ -56,12 +56,13 @@ import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
 import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
-import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberProvider";
 import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
 import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
 import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
+import { AddChannelMemberDialog } from "@/features/channels/LazyAddChannelMemberDialog";
 import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
@@ -380,7 +381,7 @@ export function AppShell({
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
 
-  useEffect(() => (stress ? undefined : preloadWhenIdle([...OFTEN_OPENED, MemberProfileDialog], 2_000)), [stress]);
+  useEffect(() => (stress ? undefined : preloadWhenIdle([...OFTEN_OPENED, MemberProfileDialog, AddChannelMemberDialog], 2_000)), [stress]);
 
   return (
     <SessionProvider

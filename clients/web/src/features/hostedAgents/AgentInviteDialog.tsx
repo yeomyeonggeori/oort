@@ -24,6 +24,7 @@ import {
   agentInviteStillMoving,
   canRenewAgentInvite,
   isAgentInviteSwitchedOff,
+  isFullAccessInviteRefused,
   knownAgentInviteBlock,
   lostAgentInvite,
   nextAgentInviteDraft,
@@ -34,6 +35,7 @@ import {
   type AgentInviteKind,
   type AgentInviteWithCodeResult,
 } from "@momo/core/features/hostedAgents/agentInvite";
+import { canViewTeamQuickAdd } from "@momo/core/features/hostedAgents/quickAdd";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { uuidEq } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
@@ -91,6 +93,13 @@ const TICK_MS = 10_000;
 const CODE_MASK = "●●●●●●●●";
 const HANDLE_ATTEMPTS = 6;
 const NAME_MAX = 100;
+
+/** 초대가 줄 수 있는 권한 둘(시안 「누를 때」, ADR-0162 증보 20). 메뉴의 차례다. */
+const ACCESS = [
+  { value: "full", name: "hostedAgents.invite.accessFull", reads: "hostedAgents.invite.accessFullReads" },
+  { value: "base", name: "hostedAgents.invite.accessBase", reads: "hostedAgents.invite.accessBaseReads" },
+] as const satisfies readonly { value: string; name: PlainMessageKey; reads: PlainMessageKey }[];
+type Access = (typeof ACCESS)[number]["value"];
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -167,6 +176,8 @@ function AgentInvitePanel({
   const { groups, data: channelList } = useChannels(workspaceId);
 
   const [channel, setChannel] = useState<AgentInviteChannel>(launch.channel);
+  /** 늘 기본에서 시작한다. 전 권한은 이 장에서 사람이 고른 것만이다. */
+  const [access, setAccess] = useState<Access>("base");
   const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
   /** 채워 준 이름과 핸들. 이름을 고쳤다 되돌리거나 이름에 쓸 글자가 없으면 이리로 돌아온다. */
   const [seed, setSeed] = useState<AgentInviteDraft>(() =>
@@ -249,7 +260,8 @@ function AgentInvitePanel({
   const known = knownAgentInviteBlock(channelRow, directory.members);
   // 채널 목록에는 내가 들어 있는 채널만 온다. 다 읽었는데 없으면 밖에 있거나(채널 밖 소유자의 「내보내고 새로 초대」) 보관된 채널이다.
   const notMine = channelList !== undefined && channelList.every((row) => !uuidEq(row.id, channel.id));
-  const seatedThere = memberFor(directory, viewerId)?.channelIds.some((id) => uuidEq(id, channel.id)) === true;
+  const viewer = memberFor(directory, viewerId);
+  const seatedThere = viewer?.channelIds.some((id) => uuidEq(id, channel.id)) === true;
   const blocked =
     blockedKey ??
     (known !== null
@@ -257,6 +269,10 @@ function AgentInvitePanel({
       : notMine
         ? seatedThere ? "hostedAgents.invite.channelNotEligible" : "hostedAgents.invite.notInChannel"
         : null);
+
+  // 권한은 관리자만 고른다. 그 밖에는 고르기가 없고, 지금처럼 기본이 무엇을 읽는지만 말한다.
+  const chosen = canViewTeamQuickAdd(viewer?.role) ? ACCESS.find((one) => one.value === access) : undefined;
+  const fullAccess = chosen?.value === "full";
 
   // ---- 만들기 · 새로 복사 ----
   // 앞서 알던 초대. 답을 잃은 뒤 새로 생긴 것이 내 것인지는 이것으로만 가른다.
@@ -275,7 +291,7 @@ function AgentInvitePanel({
     if (knownRef.current === null) return null;
     const listed = await listAgentInvites(workspaceId, channel.id);
     if (listed.kind !== "ok") return { kind: "failed" };
-    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id);
+    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id, fullAccess);
     unsureRef.current = false;
     return lost === null ? null : renewAgentInvite(workspaceId, lost.id);
   };
@@ -290,7 +306,7 @@ function AgentInvitePanel({
     }
     let next = first;
     for (let attempt = 0; attempt < HANDLE_ATTEMPTS; attempt += 1) {
-      const answer = await createAgentInvite(workspaceId, channel.id, next);
+      const answer = await createAgentInvite(workspaceId, channel.id, next, fullAccess);
       if (answer.kind === "refused" && answer.code === "agent_handle_taken") {
         next = nextAgentInviteDraft(next);
         continue;
@@ -348,6 +364,11 @@ function AgentInvitePanel({
         }
         if (answer.kind === "refused" && answer.code === "channel_not_eligible") {
           setBlockedKey(agentInviteChannelReasonKey(answer.reason));
+          return;
+        }
+        if (fullAccess && isFullAccessInviteRefused(answer)) {
+          setAccess("base");
+          setErrorKey("hostedAgents.invite.accessFullUnsupported");
           return;
         }
         setErrorKey(agentInviteFailureKey(answer));
@@ -411,6 +432,7 @@ function AgentInvitePanel({
     const next =
       agent === null ? agentInviteSeed("generic", formatMessage, directory.members) : reinvitedAgentDraft(agent, directory.members);
     setKind("generic");
+    setAccess("base");
     setReinvited(agent?.displayName ?? null);
     setSeed(next);
     setDraft(next);
@@ -453,8 +475,7 @@ function AgentInvitePanel({
   if (draft !== null) {
     const nameEmpty = draft.displayName.trim() === "";
     const choices = groups.channels.filter(
-      (row) =>
-        row.kind === "public" && row.browseListed !== false && memberFor(directory, viewerId)?.channelIds.some((id) => uuidEq(id, row.id))
+      (row) => row.kind === "public" && row.browseListed !== false && viewer?.channelIds.some((id) => uuidEq(id, row.id))
     );
     return (
       <>
@@ -535,9 +556,48 @@ function AgentInvitePanel({
             />
             <Fact
               icon={<UserCheck aria-hidden="true" className="size-4" />}
-              title={formatMessage("hostedAgents.invite.reads")}
-              detail={formatMessage("hostedAgents.invite.readsNot")}
+              title={formatMessage(chosen?.name ?? "hostedAgents.invite.reads")}
+              detail={formatMessage(chosen?.reads ?? "hostedAgents.invite.readsNot")}
               testId="agent-invite-reads"
+              trailing={
+                chosen && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={formatMessage("hostedAgents.invite.accessChangeAria")}
+                        data-testid="agent-invite-access-change"
+                      >
+                        {formatMessage("hostedAgents.invite.channelChange")}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="max-w-menu-available">
+                      <DropdownMenuRadioGroup
+                        value={chosen.value}
+                        onValueChange={(next) => {
+                          if (busyRef.current) return;
+                          setAccess(next as Access);
+                          setErrorKey(null);
+                        }}
+                      >
+                        {ACCESS.map((one) => (
+                          <DropdownMenuRadioItem key={one.value} value={one.value} layout="stack" data-testid={`agent-invite-access-${one.value}`}>
+                            <span className="flex w-full items-center gap-3">
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span>{formatMessage(one.name)}</span>
+                                <span className="text-meta text-ink-muted">{formatMessage(one.reads)}</span>
+                              </span>
+                              {one === chosen && <Check aria-hidden="true" className="size-4 shrink-0" />}
+                            </span>
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )
+              }
             />
           </div>
           {blocked !== null && (

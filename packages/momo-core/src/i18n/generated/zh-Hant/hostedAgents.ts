@@ -773,6 +773,42 @@ export const catalog: MessageCatalog = {
       "value": "等待核准"
     }
   ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "基本"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "只讀取呼叫它的訊息和後續回覆"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "更改權限"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "全部權限"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "也會讀取以前的對話"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不能建立全部權限的邀請"
+    }
+  ],
   "hostedAgents.invite.action": [
     {
       "type": 0,
@@ -2909,6 +2945,20 @@ export const catalog: MessageCatalog = {
       "value": "個人代理僅能透過申請加入頻道。"
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "也會讀取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 以前的對話"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3075,6 +3125,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重試"
+    }
+  ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "第一次呼叫時會詢問一次"
     }
   ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [

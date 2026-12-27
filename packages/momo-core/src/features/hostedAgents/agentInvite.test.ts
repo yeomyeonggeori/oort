@@ -4,10 +4,11 @@ import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/
 import { createAgentInvite, renewAgentInvite } from "./api";
 import {
   agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteFailureKey, agentInvitePasteText,
-  agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, knownAgentInviteBlock, lostAgentInvite,
+  agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, isFullAccessInviteRefused,
+  knownAgentInviteBlock, lostAgentInvite,
   nextAgentInviteDraft, parseAgentInvite, parseAgentInviteWithCode, reinvitedAgentDraft, renamedAgentInviteDraft, type AgentInvite,
 } from "./agentInvite";
-import { toHostedConnection, type HostedAgentConnection } from "./model";
+import { HOSTED_AGENT_SCOPES, toHostedConnection, type HostedAgentConnection } from "./model";
 import { personalAssistantRows } from "./personalAssistants";
 import { regenerateGate } from "./wizard";
 
@@ -46,7 +47,7 @@ describe("초대의 답 읽기 (#8153)", () => {
     expect(isAgentInviteSwitchedOff({ kind: "failed" })).toBe(false);
   });
 
-  it("만들기는 이름과 핸들 둘만 보내고 새로 복사에는 본문이 없다", async () => {
+  it("기본은 이름과 핸들 둘만 글자까지 그대로 보내고, 전 권한만 여덟을 더 싣고, 새로 복사에는 본문이 없다", async () => {
     const session: SessionPort = {
       getAccessToken: () => "at", getRefreshToken: () => null, getPersistedSession: () => null,
       applyLogin: () => {}, applyRotation: () => {}, markAuthExpired: () => {}, clearSession: () => {},
@@ -60,13 +61,45 @@ describe("초대의 답 읽기 (#8153)", () => {
     const draft = { displayName: "Hermes", handle: "hermes", extra: 1 };
     expect((await createAgentInvite(WS, CHANNEL, draft)).kind).toBe("ok");
     expect((await renewAgentInvite(WS, invite().id)).kind).toBe("ok");
+    expect((await createAgentInvite(WS, CHANNEL, draft, true)).kind).toBe("ok");
     expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
       `/v1/workspaces/${WS}/channels/${CHANNEL}/agent-invites`,
       `/v1/workspaces/${WS}/agent-invites/${invite().id}/renew`,
+      `/v1/workspaces/${WS}/channels/${CHANNEL}/agent-invites`,
     ]);
-    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ displayName: "Hermes", handle: "hermes" });
+    expect(calls[0]!.init.body).toBe('{"displayName":"Hermes","handle":"hermes"}');
     expect(calls[1]!.init.body ?? null).toBeNull();
+    expect(JSON.parse(String(calls[2]!.init.body))).toEqual({
+      displayName: "Hermes", handle: "hermes",
+      approvedScopes: [
+        "agent:port:connect", "agent:inbox:read", "messages:read", "messages:write",
+        "agent:jobs:read", "agent:runs:callback", "workspace:propose", "workspace:initiate",
+      ],
+    });
     expect(calls.every((call) => call.init.cache === "no-store")).toBe(true);
+  });
+});
+
+describe("전 권한 초대 (ADR-0162 증보 20, #8092)", () => {
+  it("여덟이 모두 있을 때만 전 권한이다", () => {
+    const wire = (approvedScopes: unknown) => parseAgentInvite({ ...invite(), approvedScopes });
+    expect(wire([...HOSTED_AGENT_SCOPES].reverse())).toEqual(invite({ fullAccess: true }));
+    expect(wire(HOSTED_AGENT_SCOPES.slice(1))).toEqual(invite());
+    for (const odd of [undefined, "all", [1]]) expect(wire(odd)).toEqual(invite());
+  });
+
+  it("옛 서버의 거절만 기본으로 되돌리게 한다: 이름 · 핸들이 틀렸다는 400과 답을 못 받은 것은 아니다", () => {
+    const answer = (code: string) => parseAgentInviteWithCode(400, { error: { code, message: "english" } }) as never;
+    for (const code of ["agent_invite_scope_not_open", "invalid_request"]) expect(isFullAccessInviteRefused(answer(code)), code).toBe(true);
+    for (const code of ["display_name_invalid", "handle_invalid", "forbidden"]) expect(isFullAccessInviteRefused(answer(code)), code).toBe(false);
+    expect(isFullAccessInviteRefused({ kind: "failed" })).toBe(false);
+  });
+
+  it("답을 잃은 초대를 되찾을 때 권한이 다른 것은 내주지 않는다", () => {
+    const base = invite({ id: "base" }), full = invite({ id: "full", fullAccess: true });
+    const found = (fullAccess: boolean, rows = [full, base]) => lostAgentInvite(rows, new Set(), ME, CHANNEL, fullAccess)?.id ?? null;
+    expect([found(false), found(true)]).toEqual(["base", "full"]);
+    expect([found(false, [full]), found(true, [base])]).toEqual([null, null]);
   });
 });
 
