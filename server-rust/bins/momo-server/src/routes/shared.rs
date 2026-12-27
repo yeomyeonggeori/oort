@@ -274,6 +274,25 @@ where
     momo_db::with_tenant_tx(pool, workspace_id, body).await
 }
 
+/// Run a tenant transaction once more when PostgreSQL picked it as the victim of a deadlock.
+///
+/// The victim committed nothing and has no effect outside the database, so running it again is the whole remedy
+/// (the approval decision does the same, for the same reason: `approvals::run_decision`). Once, not in a loop: the
+/// lock order is what makes the cycle rare, and a second one is a different problem.
+pub(crate) async fn once_more_if_deadlocked<T, F, Fut>(run: F) -> Result<T, momo_db::DbError>
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = Result<T, momo_db::DbError>>,
+{
+    match run().await {
+        Err(error) if super::agent_initiative::is_deadlock_victim(&error) => {
+            tracing::warn!("a transaction was the victim of a deadlock; running it once more");
+            run().await
+        }
+        outcome => outcome,
+    }
+}
+
 /// A tenant transaction whose closure speaks [`momo_settings::JoinError`] (B4.3).
 ///
 /// It exists instead of reusing [`agent_tenant_tx`] because the join path breaks

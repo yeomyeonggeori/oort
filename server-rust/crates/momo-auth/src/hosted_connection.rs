@@ -1438,7 +1438,8 @@ fn grant_hosted_channels_target_membership_sql() -> &'static str {
 /// What it does **not** touch: `confirmed_by`, `confirmed_at`, `active_token_id`,
 /// `approved_scopes`, `approved_dm_channel_ids` (the DM rule of ADR-0162 증보 2
 /// B6 reads them). With [`confirm_hosted_connection_in_tx`] and the OAuth consent
-/// this is one of the **three** writers of `approved_channel_ids`; the SQL
+/// this is one of the **three** writers that widen `approved_channel_ids`
+/// ([`withdraw_channel_approval_in_tx`] is the one that narrows it); the SQL
 /// function `hosted_connection_channel_ids` stays the one definition of what a
 /// connection covers, so no reader changes.
 pub async fn grant_hosted_channels_in_tx(
@@ -1551,7 +1552,7 @@ pub async fn grant_hosted_channels_in_tx(
 /// Returns the new array, or `None` when the connection is not live or the cap
 /// would be passed (nothing is written either way).
 ///
-/// This is a **write path to the array** besides `confirm` and `consent`
+/// This is a **path that widens the array** besides `confirm` and `consent`
 /// (ADR-0186 증보 V5: 「쓰기 경로 = confirm·consent·grant 셋」), and it
 /// deliberately leaves `confirmed_by`, `confirmed_at`, `active_token_id`,
 /// `approved_scopes` and `approved_dm_channel_ids` alone — the DM rule of ADR-0162
@@ -1584,6 +1585,79 @@ pub async fn append_approved_channels_in_tx(
     .bind(MAX_HOSTED_APPROVED_CHANNELS as i32)
     .fetch_optional(&mut *conn)
     .await
+}
+
+/// An agent's one live connection, locked — what its seat in a channel is judged against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveHostedConnection {
+    pub id: Uuid,
+    /// `active` and proved: the agent answers through it, and [`grant_hosted_channels_in_tx`] can widen it.
+    pub answers: bool,
+    pub approved_channel_ids: Vec<Uuid>,
+    /// `messages:read` is approved for the connection and carried by its current credential.
+    pub reads_messages: bool,
+}
+
+/// Lock the agent's live connection (`detected` or `active`) `FOR UPDATE`. `None` for a person, a managed agent,
+/// or one whose connection has ended or was never approved — and nothing is locked then.
+///
+/// A connection is the first lock of the hosted canon, so whoever is about to write the agent's `membership` row
+/// takes this before it. It is the whole live row and not only one that lists the channel in hand: a grant in
+/// flight holds this lock too, and has to be over before anybody reads what the connection covers.
+pub async fn lock_live_hosted_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<LiveHostedConnection>, sqlx::Error> {
+    let row: Option<(Uuid, bool, Vec<Uuid>, bool)> = sqlx::query_as(
+        "SELECT hc.id, (hc.status = 'active' AND hc.proved_at IS NOT NULL), hc.approved_channel_ids, \
+                'messages:read' = ANY(hc.approved_scopes) \
+                  AND EXISTS (SELECT 1 FROM token t \
+                               WHERE t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+                                 AND 'messages:read' = ANY(t.scopes)) \
+           FROM hosted_agent_connection hc \
+          WHERE hc.workspace_id = $1 AND hc.agent_member_id = $2 \
+            AND hc.status IN ('detected', 'active') \
+          ORDER BY hc.id LIMIT 1 FOR UPDATE OF hc",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(
+        |(id, answers, approved_channel_ids, reads_messages)| LiveHostedConnection {
+            id,
+            answers,
+            approved_channel_ids,
+            reads_messages,
+        },
+    ))
+}
+
+/// Take one channel off what a live connection is approved for (ADR-0162 증보 20 SY4): the approval ends with the
+/// seat it was for, and the next seat there needs a person's yes of its own. `false` = it was not on the list.
+///
+/// The one path that **narrows** the array while the connection lives. The caller holds the connection
+/// ([`lock_live_hosted_connection_in_tx`]). Migration 222 ends the connection's event subscription with any
+/// approval that is taken back, this one included.
+pub async fn withdraw_channel_approval_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    channel_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let narrowed = sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET approved_channel_ids = array_remove(approved_channel_ids, $3), updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2 AND status IN ('detected', 'active') \
+            AND $3 = ANY(approved_channel_ids)",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(channel_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(narrowed.rows_affected() == 1)
 }
 
 pub async fn is_hosted_agent_in_tx(
