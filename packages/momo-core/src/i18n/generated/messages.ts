@@ -19,6 +19,7 @@ import { argumentSpecs as draftsArgumentSpecs, messageKeys as draftsMessageKeys,
 import { argumentSpecs as emojiArgumentSpecs, messageKeys as emojiMessageKeys, type MessageArgs as EmojiMessageArgs } from "./messages/emoji";
 import { argumentSpecs as expressionsArgumentSpecs, messageKeys as expressionsMessageKeys, type MessageArgs as ExpressionsMessageArgs } from "./messages/expressions";
 import { argumentSpecs as externalWebhooksArgumentSpecs, messageKeys as externalWebhooksMessageKeys, type MessageArgs as ExternalWebhooksMessageArgs } from "./messages/externalWebhooks";
+import { argumentSpecs as getAppArgumentSpecs, messageKeys as getAppMessageKeys, type MessageArgs as GetAppMessageArgs } from "./messages/getApp";
 import { argumentSpecs as hostedAgentsArgumentSpecs, messageKeys as hostedAgentsMessageKeys, type MessageArgs as HostedAgentsMessageArgs } from "./messages/hostedAgents";
 import { argumentSpecs as huddlesArgumentSpecs, messageKeys as huddlesMessageKeys, type MessageArgs as HuddlesMessageArgs } from "./messages/huddles";
 import { argumentSpecs as huddleSurfaceArgumentSpecs, messageKeys as huddleSurfaceMessageKeys, type MessageArgs as HuddleSurfaceMessageArgs } from "./messages/huddleSurface";
@@ -73,6 +74,7 @@ export interface MessageArgs
     EmojiMessageArgs,
     ExpressionsMessageArgs,
     ExternalWebhooksMessageArgs,
+    GetAppMessageArgs,
     HostedAgentsMessageArgs,
     HuddlesMessageArgs,
     HuddleSurfaceMessageArgs,
@@ -130,6 +132,7 @@ export const messageKeys: readonly MessageKey[] = [
   ...emojiMessageKeys,
   ...expressionsMessageKeys,
   ...externalWebhooksMessageKeys,
+  ...getAppMessageKeys,
   ...hostedAgentsMessageKeys,
   ...huddlesMessageKeys,
   ...huddleSurfaceMessageKeys,
@@ -185,6 +188,7 @@ export const argumentSpecs = {
   ...emojiArgumentSpecs,
   ...expressionsArgumentSpecs,
   ...externalWebhooksArgumentSpecs,
+  ...getAppArgumentSpecs,
   ...hostedAgentsArgumentSpecs,
   ...huddlesArgumentSpecs,
   ...huddleSurfaceArgumentSpecs,

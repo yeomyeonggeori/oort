@@ -20,6 +20,7 @@ import { catalog as draftsCatalog } from "./fr-FR/drafts";
 import { catalog as emojiCatalog } from "./fr-FR/emoji";
 import { catalog as expressionsCatalog } from "./fr-FR/expressions";
 import { catalog as externalWebhooksCatalog } from "./fr-FR/externalWebhooks";
+import { catalog as getAppCatalog } from "./fr-FR/getApp";
 import { catalog as hostedAgentsCatalog } from "./fr-FR/hostedAgents";
 import { catalog as huddlesCatalog } from "./fr-FR/huddles";
 import { catalog as huddleSurfaceCatalog } from "./fr-FR/huddleSurface";
@@ -74,6 +75,7 @@ export const catalog: MessageCatalog = {
   ...emojiCatalog,
   ...expressionsCatalog,
   ...externalWebhooksCatalog,
+  ...getAppCatalog,
   ...hostedAgentsCatalog,
   ...huddlesCatalog,
   ...huddleSurfaceCatalog,

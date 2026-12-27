@@ -405,11 +405,17 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 
 승격마다 한 번([#8126](https://github.com/yeomyeonggeori/oort/issues/8126)) 그 판에 새로 생긴 것을 여기 적고, 같은 일을 하던 것은 합친다.
 
+### v0.1.54
+
+| 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
+|---|---|---|---|
+| `GetAppDialog` | 웹 `features/getApp/`(값은 `getApp.css`) | 「앱 받기」 창([#8092](https://github.com/yeomyeonggeori/oort/issues/8092), 확정 시안 「가운데 창」). 컴퓨터는 맥 앱을 받고 두 걸음으로 바뀐다. 폰은 받는 법을 말한다. 계정 메뉴 · AI › 내 도구 · 주소 `#/get-app`이 같은 창을 연다(`openGetApp`) | 제목이 가운데인 창이라 화면의 한가운데 선다(폭 372). 글과 입력을 담는 창은 위에서 32에 서는 `Dialog` 그대로다. 앱 바깥(`GetAppHost`)에 한 번만 세우고 속은 처음 열 때 받는다 |
+
 ### v0.1.53
 
 | 부품 | 파일 | 쓰는 일 | 비슷한 것과 가르기 |
 |---|---|---|---|
-| `QrCode` | 웹 `design/ui/qr-code.tsx` | QR 하나. 기기 연결 카드 둘과 초대 카드가 같은 그리기를 쓴다. 화면이 설 때 따로 받는다(첫 묶음에 싣지 않는다) | 폰은 `features/invite/InviteQrCode.tsx`: 어두운 테마에서도 종이는 밝고, 앱을 떠나는 동안에는 그리지 않는다 |
+| `QrCode` | 웹 `design/ui/qr-code.tsx` | QR 하나. 기기 연결 카드 둘과 초대 카드, 「앱 받기」 창이 같은 그리기를 쓴다. 화면이 설 때 따로 받는다(첫 묶음에 싣지 않는다) | 폰은 `features/invite/InviteQrCode.tsx`: 어두운 테마에서도 종이는 밝고, 앱을 떠나는 동안에는 그리지 않는다 |
 | 초대 카드의 미리보기 · `--spacing-invite-card` | 웹 `features/settings/InviteCardPreview.tsx`, 폰 `features/invite/InviteCardPreview.tsx` | 받는 사람이 메신저에서 볼 카드를 보내기 전에 그대로 보여 준다. 그림과 말은 서버가 보내는 것과 같다(코어 `inviteCardPreview`) | 대화 안 링크 카드(`LinkCard`)는 받은 글에 서는 것이고 누르면 열린다. 이것은 누르지 않는다 |
 
 ### v0.1.52
