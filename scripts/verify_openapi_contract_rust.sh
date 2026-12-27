@@ -3365,8 +3365,11 @@ guard_jq --arg id "$MODERN_DISCOVER_ID" '
   and .result.serverInfo.name == "oort-agent-port"
   and .result.serverInfo.title == "oort Agent Port"
   and (.result.serverInfo.version | type == "string")
-  and .result.resultType == "server/discover"
+  and .result.resultType == "complete"
+  and .result.ttlMs == 300000
+  and .result.cacheScope == "private"
   and .result.cache == {ttlSeconds:300,scope:"private"}
+  and (.result | has("supportedVersions") | not)
   and (.error | not)' \
   "modern discovery returns the pinned sessionless Agent Port contract"
 if [ -n "$(response_header Mcp-Session-Id)" ]; then
@@ -3398,7 +3401,9 @@ guard_jq --arg id "$MODERN_LIST_ID" '
   and .id == $id
   and .result == {
     tools:[],
-    resultType:"tools/list",
+    resultType:"complete",
+    ttlMs:0,
+    cacheScope:"private",
     cache:{ttlSeconds:0,scope:"private"}
   }
   and (.error | not)' \

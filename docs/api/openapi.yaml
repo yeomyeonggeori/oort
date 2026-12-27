@@ -24268,7 +24268,27 @@ paths:
         `Mcp-Name` is additionally mandatory for `tools/call` and must match
         the body tool name. The modern era exposes `server/discover`, a scoped
         `tools/list` and `tools/call`; it does not expose initialize, ping,
-        protocol sessions, or a GET stream.
+        protocol sessions, or a GET stream. Every modern result carries
+        `resultType: complete`; MCP 2026-07-28 has a client throw away an
+        answer whose value it does not know.
+
+        ADR-0162 증보 12 (#6767, #8092): `events/list`, `events/subscribe` and
+        `events/unsubscribe` exist, on both eras, for one kind of caller only:
+        an active OAuth connection with `agent:inbox:read` on a server where
+        the operator and the workspace have both turned events on. For every
+        other caller they are answered exactly like an unknown method and
+        nothing below is advertised. An open door shows in `server/discover` as
+        `capabilities.events` and
+        `capabilities.extensions["io.modelcontextprotocol/events"]`, together
+        with `supportedVersions`, and in `initialize` as `capabilities.events`.
+        `events/subscribe` takes `name` (`oort.work_waiting`), `arguments`
+        (empty), `delivery` (`mode: webhook`, `url`, `secret`), `cursor`,
+        `ttlMs` (a whole number of at least 1, or null) and `maxAgeMs`
+        (ignored: the event has no replay). It answers `id`, `refreshBefore`,
+        `cursor: null` and `truncated: false` once the callback has echoed a
+        signed challenge; a failed check is -32015. The granted lifetime is the
+        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
+        event name on subscribe and unsubscribe, and must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the
@@ -44624,6 +44644,21 @@ components:
       properties:
         tools:
           $ref: "#/components/schemas/AgentPortServerToolCapability"
+        events:
+          description: Present only while the caller's event door is open (ADR-0162 증보 12).
+          type: object
+          additionalProperties: false
+        extensions:
+          description: >
+            The same capability where SEP-3415 looks for it. Modern
+            `server/discover` only.
+          type: object
+          additionalProperties: false
+          required: [io.modelcontextprotocol/events]
+          properties:
+            io.modelcontextprotocol/events:
+              type: object
+              additionalProperties: false
 
     AgentPortServerInfo:
       type: object
@@ -44681,27 +44716,46 @@ components:
     AgentPortModernDiscoverResult:
       type: object
       additionalProperties: false
-      required: [protocolVersion, capabilities, serverInfo, resultType, cache]
+      required: [protocolVersion, capabilities, serverInfo, resultType, ttlMs, cacheScope, cache]
       properties:
         protocolVersion:
           type: string
           enum: ["2026-07-28"]
+        supportedVersions:
+          description: >
+            Present only while the caller's event door is open. A dual-era
+            client reads an answer without it as a legacy server and stays on
+            `initialize`.
+          type: array
+          items: {type: string, enum: ["2026-07-28", "2025-11-25"]}
+        _meta:
+          description: Present together with `supportedVersions`.
+          type: object
+          additionalProperties: false
+          required: [io.modelcontextprotocol/serverInfo]
+          properties:
+            io.modelcontextprotocol/serverInfo:
+              $ref: "#/components/schemas/AgentPortServerInfo"
         capabilities:
           $ref: "#/components/schemas/AgentPortServerCapabilities"
         serverInfo:
           $ref: "#/components/schemas/AgentPortServerInfo"
         resultType:
           type: string
-          enum: [server/discover]
+          enum: [complete]
+        ttlMs: {type: integer, enum: [300000]}
+        cacheScope: {type: string, enum: [private]}
         cache:
           $ref: "#/components/schemas/AgentPortModernDiscoverCache"
 
     AgentPortModernToolsListResult:
       type: object
       additionalProperties: false
-      required: [tools, resultType, cache]
+      required: [tools, resultType, ttlMs, cacheScope, cache]
       properties:
-        resultType: {type: string, enum: [tools/list]}
+        resultType: {type: string, enum: [complete]}
+        ttlMs: {type: integer, enum: [0]}
+        cacheScope: {type: string, enum: [private]}
         cache:
           $ref: "#/components/schemas/AgentPortModernToolsListCache"
         tools:

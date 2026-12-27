@@ -214,6 +214,31 @@ fn ev_t3_ids_are_not_derived_from_other_ids() {
     }
 }
 
+/// EV-T15 (EV4): a shorter wish is granted shorter; a longer one, and none at all, get this
+/// server's own lifetime; one below the floor gets the floor. On the floor, a host that refreshes
+/// halfway through, with a new secret each time, stays under the hourly verification cap (the lower
+/// of the two), so the subscription can be kept alive.
+#[test]
+fn ev_t15_a_requested_lifetime_is_cut_to_the_two_bounds() {
+    const HOUR: i64 = 60 * 60;
+    for (asked, granted) in [
+        (None, SUBSCRIPTION_TTL_SECONDS),
+        (Some(3_600_000), HOUR),
+        // Never longer than the wish: a part of a second is dropped.
+        (Some(3_600_999), HOUR),
+        (Some(1_800_000), SUBSCRIPTION_TTL_FLOOR_SECONDS),
+        (Some(1_799_999), SUBSCRIPTION_TTL_FLOOR_SECONDS),
+        (Some(1), SUBSCRIPTION_TTL_FLOOR_SECONDS),
+        (Some(86_400_000), SUBSCRIPTION_TTL_SECONDS),
+        (Some(86_401_000), SUBSCRIPTION_TTL_SECONDS),
+        (Some(u64::MAX), SUBSCRIPTION_TTL_SECONDS),
+    ] {
+        assert_eq!(granted_ttl_seconds(asked), granted, "{asked:?}");
+    }
+    const { assert!(HOUR / (SUBSCRIPTION_TTL_FLOOR_SECONDS / 2) < VERIFY_ATTEMPTS_PER_HOUR) };
+    const { assert!(VERIFY_ATTEMPTS_PER_HOUR < SUBSCRIBE_ATTEMPTS_PER_HOUR) };
+}
+
 #[test]
 fn ev_t4_the_verification_echo_must_match_exactly() {
     let challenge = new_challenge();

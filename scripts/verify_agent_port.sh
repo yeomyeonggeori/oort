@@ -593,7 +593,7 @@ jq -e '
   .jsonrpc == "2.0" and
   .id == "image-smoke" and
   .result.protocolVersion == "2026-07-28" and
-  .result.resultType == "server/discover" and
+  .result.resultType == "complete" and
   .result.capabilities.tools.listChanged == false and
   .result.cache == {"scope":"private","ttlSeconds":300}
 ' "$RESPONSE_BODY" >/dev/null || fail "deploy-image discover response drifted"
