@@ -326,7 +326,8 @@ scripts/self_host_env.sh --published-image "$IMAGE_REF"
 2. **옛 relay가 꺼진 것을 확인한다.** 새 relay가 떴다는 것만으로는 모자란다.
 3. **api**와 나머지를 바꾼다.
 
-되돌릴 때는 거꾸로 api를 먼저, relay를 나중에 바꾼다.
+되돌릴 때는 거꾸로 api를 먼저, relay를 나중에 바꾼다. 앞 판이 모르는 표가 있으면 그다음에 권한을 닫는 SQL을
+돌린다(1.5절. `member_block`은 `infra/rust/sql/close_member_block_grants.sql`).
 
 - compose: `scripts/self_host_env.sh --compose up -d --pull missing --wait relay`를 먼저 돌린다.
   relay는 migrate가 끝나야 뜬다.
