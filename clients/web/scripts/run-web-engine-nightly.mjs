@@ -19,6 +19,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crashNotes } from "../gates/browser-keeper.mjs";
+import { lostToEngine } from "./engine-lost.mjs";
 import { runCommand } from "./run-command.mjs";
 import { parseShard, shardOf } from "./shard.mjs";
 
@@ -84,8 +86,6 @@ function buildGateCatalog(engines) {
       script: "gates/gate-hangul-compose-filter.mjs",
       env: engineEnv("HANGUL_COMPOSE_ENGINES", engines),
     },
-    { name: "diag:held", phase: "no-build", script: "gates/diag-held.mjs", timeoutMs: 15 * 60 * 1000 },
-    { name: "diag:held-direct", phase: "no-build", script: "gates/diag-held.mjs", timeoutMs: 15 * 60 * 1000, env: { HELD_MODE: "direct" } },
     // 2. 자체 exact-source 빌드(`npm run build`) 포함
     {
       name: "gate:shell",
@@ -310,6 +310,25 @@ function fmtSeconds(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+/** 시험 파일들을 한 번 돌리고 vitest JSON 보고(`suites`, 없으면 null)를 돌려준다. */
+async function runVitest(files) {
+  const tmpDir = mkdtempSync(join(tmpdir(), "oort-web-nightly-vitest-"));
+  const reportFile = join(tmpDir, "vitest-report.json");
+  try {
+    const res = await run(
+      NPX_BIN,
+      // 정리(`afterAll`)의 한도는 vitest 기본이 10초다. 느린 기계에서 브라우저 둘을 닫다가 넘겼다(#8126).
+      ["vitest", "run", "--hookTimeout=60000", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...files],
+      { timeoutMs: BROWSER_TIMEOUT_MS }
+    );
+    const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, "utf8")) : null;
+    return { res, suites: report && (Array.isArray(report.testResults) ? report.testResults : []) };
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+const relName = (suite) => relative(WEB_ROOT, suite.name || "").replaceAll("\\", "/") || "browser-tests";
+
 async function runBrowserTests(files, quarantine, results) {
   const active = [];
   for (const file of files) {
@@ -322,65 +341,64 @@ async function runBrowserTests(files, quarantine, results) {
   if (active.length === 0) return;
 
   console.log(`\n=== [browser-tests] Vitest 브라우저 시험 ${active.length}파일 ===`);
-  const tmpDir = mkdtempSync(join(tmpdir(), "oort-web-nightly-vitest-"));
-  const reportFile = join(tmpDir, "vitest-report.json");
-  try {
-    const res = await run(
-      NPX_BIN,
-      // 정리(`afterAll`)의 한도는 vitest 기본이 10초다. 느린 기계에서 브라우저 둘을 닫다가 넘겼다(#8126).
-      ["vitest", "run", "--hookTimeout=60000", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...active],
-      { timeoutMs: BROWSER_TIMEOUT_MS }
-    );
+  let { res, suites } = await runVitest(active);
+  if (!suites) {
+    results.failed.push({
+      name: "browser-tests",
+      durationMs: res.durationMs,
+      detail: `vitest JSON 보고 없음 (${res.detail})`,
+    });
+    return;
+  }
 
-    if (!existsSync(reportFile)) {
+  // 브라우저가 저절로 꺼지거나 엔진 안에서 난 오류로만 떨어진 파일은 한 번 더 돌린다(#8126). 두 번째는 까닭과 상관없이 그대로 세고, 요약에 이름을 남긴다.
+  const lost = lostToEngine(suites);
+  if (lost.length > 0) {
+    for (const { file, why } of lost) {
+      results.retried.push({ name: relName({ name: file }), why });
+      console.warn(`\n--- [ENGINE] ${relName({ name: file })}: ${why} — 한 번 더 돌린다 ---`);
+    }
+    console.warn(crashNotes());
+    const second = await runVitest(lost.map(({ file }) => relName({ name: file })));
+    const again = new Set(lost.map(({ file }) => file));
+    if (second.suites) ({ res, suites } = { res: second.res, suites: [...suites.filter((suite) => !again.has(suite.name)), ...second.suites] });
+  }
+
+  let ranAny = false;
+  const seen = new Set();
+
+  for (const suite of suites) {
+    const rel = relName(suite);
+    seen.add(rel);
+    const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : [];
+    const passedCount = assertions.filter((a) => a.status === "passed").length;
+    const failedCount = assertions.filter((a) => a.status === "failed").length;
+    const durationMs = Math.max(0, (suite.endTime ?? 0) - (suite.startTime ?? 0));
+    if (passedCount > 0 || failedCount > 0) ranAny = true;
+
+    if (suite.status === "passed" && failedCount === 0 && passedCount > 0) {
+      results.passed.push({ name: rel, durationMs });
+    } else if (suite.status === "passed" && passedCount === 0) {
+      // 조용히 건너뛰어 0건 실행된 브라우저 시험은 통과로 치지 않는다.
+      results.failed.push({ name: rel, durationMs, detail: "실행된 단정 0건(브라우저 건너뜀)" });
+    } else {
       results.failed.push({
-        name: "browser-tests",
-        durationMs: res.durationMs,
-        detail: `vitest JSON 보고 없음 (${res.detail})`,
+        name: rel,
+        durationMs,
+        detail: failedCount > 0 ? `${failedCount}건 실패` : `suite status=${suite.status ?? "failed"}`,
       });
-      return;
     }
+  }
 
-    const report = JSON.parse(readFileSync(reportFile, "utf8"));
-    const suiteList = Array.isArray(report.testResults) ? report.testResults : [];
-    let ranAny = false;
-    const seen = new Set();
+  // 돌리라고 한 파일이 보고에 없으면(조용히 빠짐) 통과가 아니다.
+  for (const file of active) {
+    if (!seen.has(file)) results.failed.push({ name: file, durationMs: 0, detail: "보고에 없음(돌지 않음)" });
+  }
 
-    for (const suite of suiteList) {
-      const rel = relative(WEB_ROOT, suite.name || "").replaceAll("\\", "/") || "browser-tests";
-      seen.add(rel);
-      const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : [];
-      const passedCount = assertions.filter((a) => a.status === "passed").length;
-      const failedCount = assertions.filter((a) => a.status === "failed").length;
-      const durationMs = Math.max(0, (suite.endTime ?? 0) - (suite.startTime ?? 0));
-      if (passedCount > 0 || failedCount > 0) ranAny = true;
-
-      if (suite.status === "passed" && failedCount === 0 && passedCount > 0) {
-        results.passed.push({ name: rel, durationMs });
-      } else if (suite.status === "passed" && passedCount === 0) {
-        // 조용히 건너뛰어 0건 실행된 브라우저 시험은 통과로 치지 않는다.
-        results.failed.push({ name: rel, durationMs, detail: "실행된 단정 0건(브라우저 건너뜀)" });
-      } else {
-        results.failed.push({
-          name: rel,
-          durationMs,
-          detail: failedCount > 0 ? `${failedCount}건 실패` : `suite status=${suite.status ?? "failed"}`,
-        });
-      }
-    }
-
-    // 돌리라고 한 파일이 보고에 없으면(조용히 빠짐) 통과가 아니다.
-    for (const file of active) {
-      if (!seen.has(file)) results.failed.push({ name: file, durationMs: 0, detail: "보고에 없음(돌지 않음)" });
-    }
-
-    if (res.code !== 0 && results.failed.length === 0) {
-      results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: res.detail });
-    } else if (!ranAny) {
-      results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: "실행된 브라우저 시험 0건" });
-    }
-  } finally {
-    rmSync(tmpDir, { recursive: true, force: true });
+  if (res.code !== 0 && results.failed.length === 0) {
+    results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: res.detail });
+  } else if (!ranAny) {
+    results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: "실행된 브라우저 시험 0건" });
   }
 }
 
@@ -402,6 +420,12 @@ function writeSummary(results, totalMs, engines) {
     lines.push(`재지 않은 항목 (${results.unmeasured.length}건, 통과가 아니에요):`);
     for (const item of results.unmeasured) {
       lines.push(`  - ${item.name} (${fmtSeconds(item.durationMs)})`);
+    }
+  }
+  if (results.retried.length > 0) {
+    lines.push(`엔진 오류로 한 번 더 돌린 파일 (${results.retried.length}건):`);
+    for (const item of results.retried) {
+      lines.push(`  - ${item.name}: ${item.why}`);
     }
   }
   if (results.quarantined.length > 0) {
@@ -433,6 +457,13 @@ function writeSummary(results, totalMs, engines) {
       md.push(`#### 재지 않은 항목 (${results.unmeasured.length}건, 통과가 아니에요)`, "");
       for (const item of results.unmeasured) {
         md.push(`- \`${item.name}\` (${fmtSeconds(item.durationMs)})`);
+      }
+      md.push("");
+    }
+    if (results.retried.length > 0) {
+      md.push(`#### 엔진 오류로 한 번 더 돌린 파일 (${results.retried.length}건)`, "");
+      for (const item of results.retried) {
+        md.push(`- \`${item.name}\` — ${item.why}`);
       }
       md.push("");
     }
@@ -517,7 +548,7 @@ async function main() {
     checkInstalledBrowsers(engines);
   }
 
-  const results = { passed: [], failed: [], unmeasured: [], quarantined: [] };
+  const results = { passed: [], failed: [], unmeasured: [], retried: [], quarantined: [] };
 
   /** 게이트 하나를 돌려 결과에 적고 종료 코드를 돌려준다(격리면 null). */
   const runGate = async (gate) => {
