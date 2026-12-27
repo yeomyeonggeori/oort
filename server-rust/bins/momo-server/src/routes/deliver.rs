@@ -130,7 +130,8 @@ impl DeliverGates {
     }
 }
 
-/// One delivery's inputs.
+/// One delivery's inputs. `Clone` for the caller that runs a rolled-back delivery once more.
+#[derive(Clone)]
 pub(crate) struct DeliverRequest {
     pub workspace_id: Uuid,
     /// The row to write. `author_member_id` is the sender, `props` has already had

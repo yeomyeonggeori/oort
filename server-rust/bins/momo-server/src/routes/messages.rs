@@ -74,7 +74,7 @@ use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
 use crate::routes::message_delete::{self, TakeDown, TakenDownBy};
-use crate::routes::shared::{audit_via_token_id, workspace_scope};
+use crate::routes::shared::{audit_via_token_id, once_more_if_deadlocked, workspace_scope};
 use crate::routes::work_item_handoffs::{work_item_busy, work_item_lock_conflict};
 use crate::AppState;
 
@@ -1052,55 +1052,71 @@ pub async fn send(
     //
     // The composition itself is [`deliver_message_in_tx`], shared with the
     // scheduler (ADR-0208 D4); only the refine audit below is REST's alone.
-    let sent = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            if author_is_agent
-                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
-                    .await?
-            {
-                return Err(SendFailure::Rejected(ApiError::forbidden(
-                    "archived team agent cannot send messages",
-                )));
+    //
+    // A send that calls an agent can lose a lock cycle to somebody seating that agent (ADR-0162
+    // 증보 20). The loser rolled back whole, so it is run once more; `clientMsgId` keeps it one
+    // message.
+    let author_member_id = principal.member_id;
+    let pool = &state.pool;
+    let sent = once_more_if_deadlocked(|| {
+        let (delivery, refine) = (delivery.clone(), refine.clone());
+        async move {
+            let sent = tenant_tx_or_reject(pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    if author_is_agent
+                        && momo_agent::is_agent_archived_in_tx(conn, workspace_id, author_member_id)
+                            .await?
+                    {
+                        return Err(SendFailure::Rejected(ApiError::forbidden(
+                            "archived team agent cannot send messages",
+                        )));
+                    }
+                    // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
+                    // refused where, and exactly as, a channel the author is not a member of is
+                    // (or one that does not exist): the same `None`, so the same 403 below, byte
+                    // for byte. A restricted token cannot tell an unreachable channel from a
+                    // missing one. Nothing has been written at this point.
+                    if !channel_in_reach {
+                        return Ok(None);
+                    }
+                    let sent = match deliver_message_via_in_tx(conn, delivery, sent_via).await? {
+                        Ok(sent) => sent,
+                        Err(DeliverRefusal::NotMember) => return Ok(None),
+                        Err(refusal) => {
+                            return Err(SendFailure::Rejected(delivery_refusal(refusal)))
+                        }
+                    };
+                    // ADR-0158 D3 — the ledger half. `!deduped` for the same reason the
+                    // mention pass carries it: a retried announcement is the same
+                    // refinement, and a second audit row would claim a second
+                    // self-modification that never happened.
+                    if !sent.deduped {
+                        if let Some(refine) = refine.as_ref() {
+                            record_refine_audit(
+                                conn,
+                                workspace_id,
+                                channel_id,
+                                sent.message.id,
+                                author_member_id,
+                                via_token_id,
+                                refine,
+                            )
+                            .await?;
+                        }
+                    }
+                    Ok(Some(sent))
+                })
+            })
+            .await;
+            match sent {
+                Ok(sent) => Ok(Ok(sent)),
+                Err(SendFailure::Rejected(rejection)) => Ok(Err(rejection)),
+                Err(SendFailure::Db(error)) => Err(error),
             }
-            // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
-            // refused where, and exactly as, a channel the author is not a member of is
-            // (or one that does not exist): the same `None`, so the same 403 below, byte
-            // for byte. A restricted token cannot tell an unreachable channel from a
-            // missing one. Nothing has been written at this point.
-            if !channel_in_reach {
-                return Ok(None);
-            }
-            let sent = match deliver_message_via_in_tx(conn, delivery, sent_via).await? {
-                Ok(sent) => sent,
-                Err(DeliverRefusal::NotMember) => return Ok(None),
-                Err(refusal) => return Err(SendFailure::Rejected(delivery_refusal(refusal))),
-            };
-            // ADR-0158 D3 — the ledger half. `!deduped` for the same reason the
-            // mention pass carries it: a retried announcement is the same
-            // refinement, and a second audit row would claim a second
-            // self-modification that never happened.
-            if !sent.deduped {
-                if let Some(refine) = refine.as_ref() {
-                    record_refine_audit(
-                        conn,
-                        workspace_id,
-                        channel_id,
-                        sent.message.id,
-                        principal.member_id,
-                        via_token_id,
-                        refine,
-                    )
-                    .await?;
-                }
-            }
-            Ok(Some(sent))
-        })
+        }
     })
     .await
-    .map_err(|failure| match failure {
-        SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.send", error),
-    })?;
+    .map_err(|error| db_error("messages.send", error))??;
 
     let sent = sent.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
 

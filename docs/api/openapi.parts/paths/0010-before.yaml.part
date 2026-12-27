@@ -3876,6 +3876,16 @@ paths:
         (400) — channel ownership is minted at create. Closed-world body
         (`deny_unknown_fields`): an unknown key is 422, not a silently
         dropped intent. `member_id` is accepted as an alias of `memberId`.
+
+        **A team's outside agent (ADR-0162 증보 20, #8092).** Seated by a workspace owner/admin who
+        is in the channel, on a full app session — whoever could approve the in-place 「이 채널에서
+        쓰기」 card of its first call there — the seat is that approval: the same transaction adds the
+        channel to what the agent's connection is approved for, no card is raised, and
+        `hosted_connection.channels_granted` is audited with `via: admin_seat`. If a card already waits
+        in the channel, seating the agent again decides it and the call that waited goes on; one that
+        can no longer be approved is closed with its call.
+        `hostedApproval` says what was approved, or why nothing was; the agent is seated either way.
+        Taking the agent out of the channel ends the approval with the seat.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -3891,7 +3901,8 @@ paths:
           description: >
             Live channel membership. Wrapper `{membership}` — role defaults
             to `member` when omitted; `leftAtMs` is absent on a live row
-            (agent_ops_conformance_pg).
+            (agent_ops_conformance_pg). `readGrant` only with `readTier`;
+            `hostedApproval` only for a team's outside agent.
           content:
             application/json:
               schema:

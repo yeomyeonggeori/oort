@@ -21,6 +21,7 @@
 - 증보: **증보 17 — 이미 연결한 팀 에이전트를 일감 없이 한 채널에 추가하는 승인 규칙 (2026-12-15, `#7504`, `AI-D1`) · Accepted (2026-12-15 owner 승인 — 밤 검수 장 I-1 ~ I-4 가: 이번 승격 · 팀용 추가 + 개인용 요청 · 되는 것만 · 뮤즈 먼저).** 활성·증명된 확정 팀 연결만, 해당 채널의 활성 멤버인 공간 관리자만(`FullPersonSession`), 현재 일반 채널 하나만 명시적 미리 보기 스냅샷 확인(도메인 분리 HMAC-SHA256 · 5분 유효 · `jti` 1회용 다시 쓰기 금지) 뒤 단일 트랜잭션으로 소비 기록·승인 집합·멤버십·감사를 적는다(일감 0 · 기존 대기 일 자동 실행 0 · 새로 부여하는 토큰 범위/기억/과거 글 읽기/팀원 호출 권한 0). 이미 멤버인 연결에 살아 있는 저장 읽기 단계(②/③)가 있으면 미리 보기와 확인 표지에 그 실제 읽기 단계를 사실대로 표시하고, 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다. 게스트가 있는 방·기밀·보관·DM·전달 꺼짐은 제외하고, 개인 연결은 기존 주인 요청(`R91`) + 다른 관리자 결정(`R92`)만 쓴다. 기존 ADR 충돌과 owner 결정 필요 항목(`OD-Q1`~`OD-Q4`)을 표시하며, 독립 문서·보안 검수와 채택(머지) 전에는 새 API 구현(`AI-E1`)을 열지 않는다. 파일 끝 [「증보 17」](#team-channel-quick-add) 절. 본문은 고치지 않았다.
 - 증보: **증보 18 — 미리 승인한 초대: 코드 한 번을 정식 자격으로 바꿔 채널에 들이기 (2026-12-22, `#8064`) · Accepted (2026-12-22 owner 확정 — 시안 W3 「가 · 바로 들어오기」, 정할 것은 모두 추천대로).** 채널의 활성 멤버인 공간 관리자가 채널 하나 · 권한을 미리 승인한 초대(1시간 · 한 번)를 만들고, 에이전트가 코드를 내면 서버가 정식 자격을 직접 준다. 첫 접속 때 조건을 다시 보고 채널에 앉힌다. 초대 길에 한해 D4의 두 번째 값 갱신, D6 3 · 4번의 확인 순서, 증보 14 EN1 · EN3(대화에서는 개인 연결만 · 폰은 만들지 않음)을 좁히거나 바꾼다. 기존 여섯 단계 길 · OAuth 갈래 · D7은 그대로다. 들어옴과 두 번째 사용을 초대한 사람에게 알리고, 그 알림이 화면과 폰 푸시에 나가기 전에는 스위치 처음 값이 꺼짐이다. 독립 보안 검수 r2 PASS(Blocker 0 · High 0). 이 문서의 머지 전에는 구현 칸(AO-2 · AO-3)을 머지하지 않는다. 파일 끝 [「증보 18」](#agent-invite) 절.
 - 증보: **증보 19 — 서버가 모르는 판으로 인사하면 서버의 판으로 답한다 (2026-12-24, `#8080`) · Accepted (2026-12-24 planner — 앱이 알려 주는 연결 명령이 동작하지 않던 결함의 수리, owner의 2026-12-20 위임에 따라 정하고 보고).** `initialize`가 제안하는 판만 연다. Codex CLI가 `2025-06-18`로 인사해 거절되던 것을 고친다. 그 뒤 요청의 판 · method · 인증 · 권한은 그대로 닫혀 있다. 파일 끝 [「증보 19」](#version-negotiation) 절.
+- 증보: **증보 20 — 초대 한 번으로 전 권한, 관리자가 앉히면 그것이 승인 (2026-12-27, `#8092`) · Accepted (2026-12-27 owner 결정의 뜻대로 planner가 정함).** 초대의 권한은 닫힌 다섯이거나 전 권한 여덟이고 초대하는 관리자가 고른다(IV6의 「다섯 밖이면 바로 들어오지 않는다」를 전 권한에 한해 연다). 그 채널에서 증보 5의 카드를 누를 수 있는 사람이 팀 바깥 에이전트를 채널에 앉히면 같은 트랜잭션에서 그 채널이 승인되고, 서 있던 카드는 함께 정리된다. 채널에서 빼면 승인도 함께 끝난다. 앞의 증보 본문은 바꾸지 않았다. 파일 끝 [「증보 20」](#full-invite-and-seat) 절.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-12-24 (`#8175`, **Accepted**) [ADR-0241](0241-report-block-and-moderation.md) D6: 증보 13 PX6의 감사 줄에서 닫힌 부름은 까닭이 무엇이든 「닫힘」 하나만 적고 그때의 값은 비운다. 증보 2 B6의 1:1 전달 상태 답에는 `canSend` 하나를 더한다(있던 네 칸은 그대로). 본문은 바꾸지 않았다.
@@ -1651,7 +1652,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | **허용 A (기본 대화형)** | `agent:port:connect` + (`agent:inbox:read` 또는 `agent:jobs:read`) + `messages:write` (선택: `agent:runs:callback`, `workspace:propose`) | `messages:read` 없음이면 접근 층 무관 | **허용** | 웹 · 데스크탑의 기본값(`DEFAULT_HOSTED_SCOPES`)을 포함하는 조합. 과거 글 읽기 0. 고침 2026-12-22: 부른 글의 본문을 받으려면 `agent:jobs:read`가, 부름을 끝맺으려면 `agent:runs:callback`이 있어야 한다. 받은함은 글 번호만 준다. 그래서 `#8068`이 기본값을 셋에서 다섯으로 바꾼다. 허용 판정은 바뀌지 않는다 |
 | **허용 B (일감 수행형)** | `agent:port:connect` + `agent:jobs:read` + `agent:runs:callback` (선택: `agent:inbox:read`, `messages:write`, `workspace:propose`) | `messages:read` 없음이면 접근 층 무관 | **허용** | 멘션으로 생성된 일감을 claim해 `oort_run_complete`로 결과 글을 게시할 수 있는 실용 조합. 과거 글 읽기 0 |
 | **허용 A/B + `messages:read`** | 위 허용 A 또는 B에 `messages:read`가 이미 포함 | 살아 있는 저장 행(`①`/`②`/`③`, `approved_at` 유효) 또는 회수 행만 있음(스위치 무관), 또는 저장 행 없음(`never_tiered`) + **`channel_access_layer_enabled = true`** | **조건부 허용 (`OD-Q2`)** | `agent_port_read_floor`(`channel_read_grant.rs:676-694` `[V]`)가 실제로 집행하는 읽기 단계를 미리 보기와 `previewToken`에 그대로 싣는다. 저장 행 없는 새 자리는 접근 층 켜짐 때 ①로 잠기고, 이미 살아 있는 ②/③ 행이 있으면 「이 채널의 승인 시점 이후/지난 글도 읽어요」로 사실대로 고지한다(새 행 쓰기 0) |
-| **제외 1 (접근 층 꺼짐 + 저장 행 없음 + `messages:read`)** | `messages:read` 포함 + 해당 채널에 `agent_channel_read_grant` 행 전혀 없음(`never_tiered`) | `channel_access_layer_enabled = false` | **제외 (`OD-Q2` 기본안)** | `[V]` `channel_read_grant.rs:680`대로 접근 층이 꺼져 있고 행이 전혀 없으면 `oort_conversation_read`가 채널 과거 글까지 읽게 된다. 새로 여는 자리에서 과거 글이 묵시적으로 열리는 일을 막기 위해 빠른 추가에서 제외한다 |
+| **제외 1 (접근 층 꺼짐 + 저장 행 없음 + `messages:read`)** | `messages:read` 포함 + 해당 채널에 `agent_channel_read_grant` 행 전혀 없음(`never_tiered`) | `channel_access_layer_enabled = false` | **제외 (`OD-Q2` 기본안)** | `[V]` `channel_read_grant.rs:680`대로 접근 층이 꺼져 있고 행이 전혀 없으면 `oort_conversation_read`가 채널 과거 글까지 읽게 된다. 새로 여는 자리에서 과거 글이 묵시적으로 열리는 일을 막기 위해 빠른 추가에서 제외한다 증보 포인터(2026-12-27, #8092): 이 제외는 그대로다. 이런 연결은 채널 멤버 넣기로 들이고, 그 자리의 카드를 누를 수 있는 사람이 앉히면 그것이 승인이다([증보 20](#full-invite-and-seat) SY2) |
 | **제외 2 (무기능 · 부름 수신 불가)** | `agent:port:connect` 단독, 또는 `agent:inbox:read` · `agent:jobs:read` 둘 다 없음 | 무관 | **제외** | 채널에 추가해도 부름 · 일감을 받을 수 없어 「되는 것만」 기준에 맞지 않는다 |
 | **제외 3 (쓰기 · 보고 불가 / 읽기 전용)** | `messages:write` · `agent:runs:callback` 둘 다 없음 (`messages:read`만 있는 연결 포함) | 무관 | **제외** | 채널에서 답이나 결과 보고를 못 하고 읽기 표면만 넓히므로 빠른 추가 대상이 아니다 |
 | **제외 4 (`workspace:initiate` 포함)** | `workspace:initiate` 포함 | 무관 | **제외 (`OD-Q3` 기본안)** | 부르지 않아도 먼저 승인 카드를 올릴 수 있는 비기본 고권한(ADR-0186 v5 U-b). 단축 흐름이 아니라 기존 관리 화면에서 판단한다 |
@@ -1795,7 +1796,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | # | 기존 ADR · 조항 | 충돌 · 접점 | 이 증보의 조정 |
 |---|---|---|---|
 | C1 | **[ADR-0224](0224-public-channel-browse-and-self-join.md) D13** (호스티드 채널 승인의 `channel_open_to_member_sql`, `hosted_connection.rs:1405` `[V]`) | `grant_hosted_channels_in_tx`는 `channel_open_to_member_sql("c", agent_member_id)`를 요구해, 에이전트가 아직 멤버가 아닌 **비공개 채널**과 **`browse_listed = false` 공개 채널**을 거절한다 | 에이전트 제안(`hosted.channels.grant`) · `confirm` · OAuth `consent`의 D13 규칙은 불변이다. 채널 활성 멤버인 공간 관리자가 현재 방을 직접 지정해 승인하는 빠른 추가에 한해 비공개 · 미게시 공개 채널을 열지 여부는 **`OD-Q1`** 으로 owner 결정을 표시한다(미확정 시 `browse_listed = true` 공개 채널 + 이미 멤버인 채널만 여는 D13 그대로가 가장 좁은 쪽이다) |
-| C2 | **ADR-0162 증보 5 G5 · [ADR-0186](0186-agent-workspace-actions.md) V5 · V8-2** (쓰기 경로 셋 · 멤버십 != 승인 채널) | 승인 집합(`approved_channel_ids`) 쓰기 경로는 `confirm · consent · grant` 셋으로 고정돼 있고, 일반 멤버 추가(`POST .../members`)는 승인 집합을 건드리지 않는다 | 새 별도 SQL `UPDATE`를 만들지 않고 `momo-auth`의 기존 `grant_hosted_channels_in_tx` / `append_approved_channels_in_tx` 단일 쓰기 함수 계열을 재사용한다. 일반 `POST .../members`(V8-2)는 계속 `approved_channel_ids`를 건드리지 않는다 |
+| C2 | **ADR-0162 증보 5 G5 · [ADR-0186](0186-agent-workspace-actions.md) V5 · V8-2** (쓰기 경로 셋 · 멤버십 != 승인 채널) | 승인 집합(`approved_channel_ids`) 쓰기 경로는 `confirm · consent · grant` 셋으로 고정돼 있고, 일반 멤버 추가(`POST .../members`)는 승인 집합을 건드리지 않는다 | 새 별도 SQL `UPDATE`를 만들지 않고 `momo-auth`의 기존 `grant_hosted_channels_in_tx` / `append_approved_channels_in_tx` 단일 쓰기 함수 계열을 재사용한다. 일반 `POST .../members`(V8-2)는 계속 `approved_channel_ids`를 건드리지 않는다 (증보 포인터 2026-12-27, #8092: 승인 카드를 누를 수 있는 사람의 앉히기는 [증보 20](#full-invite-and-seat) SY2를 따른다) |
 | C3 | **ADR-0162 증보 9 N2 · [ADR-0229](0229-who-can-do-what.md) `R30`** (`channels.rs:1504-1726`, `channel_read_grant.rs:676-694` `[V]`) | `R30`은 팀 에이전트 직접 추가 시 ② · ③ 읽기 단계를 고를 수 있고, 살아 있는 저장 행은 접근 층 스위치와 무관하게 그대로 집행된다. 또 `channel_access_layer_enabled = false`에서 저장 행이 전혀 없으면 `messages:read` 보유 연결이 과거 글을 읽을 수 있다 | 빠른 추가는 `readTier`를 받지 않으며 `agent_channel_read_grant`를 새로 쓰지 않는다(추가 부여 0). 이미 멤버인 연결에 살아 있는 ② · ③ 행이 있으면 미리 보기와 `previewToken`에 실제 읽기 단계(「이 채널의 승인 시점 이후/지난 글도 읽어요」)를 사실대로 표시하고, 단계를 알 수 없으면 후보에서 빼고 기존 승인 길로 넘긴다. 저장 행이 전혀 없고 접근 층이 꺼진 경우의 `messages:read` 보유 연결 처리는 **`OD-Q2`** 로 표시한다(기본 가장 좁은 쪽: 빠른 추가 제외) |
 | C4 | **ADR-0162 증보 5 G1~G3** (보류 중인 그 자리 승인 카드) | 멘션으로 생긴 `pending` 그 자리 카드(`awaiting_approval` run)가 있을 때 관리자가 빠른 추가를 누르면 자동 실행도 카드 방치도 모순된다 | 같은 `(connection, channel)`에 `pending` 승인이 있으면 `409 pending_approval_exists`로 거절해(쓰기 0 · 자동 실행 0) 기존 카드 수명주기를 보존한다 |
 | C5 | **[ADR-0231](0231-file-collections-and-confidential-channels.md) D5** (기밀 채널 스키마 미착륙) | `[V]` `channel` 테이블에 기밀 표시 열이 아직 없다(`installations.rs:248-249`) | 단일 채널 자격 술어에 `is_confidential` 차단을 계약으로 못박고, 기밀 스키마 PR이 같은 술어에 열 검사를 묶도록 의무화한다 |
@@ -1846,7 +1847,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 7. 승인 성공 시 `jti` 1회용 소비 기록 · 승인 집합(`approved_channel_ids`) · 멤버십(`membership`) · 성공 감사(`hosted_connection.channels_granted`, `via: "admin_channel_quick_add"`)는 단일 테넌트 트랜잭션(`SET LOCAL app.workspace_id`, `BYPASSRLS` 0)에서 기존 멤버 추가 경로(`channels.rs:1505`)와 같은 잠금 순서로 모두 커밋되거나 모두 롤백된다. 거절 감사(`hosted_agent.quick_add.refused`)는 주 트랜잭션 롤백 뒤 별도 테넌트 트랜잭션에서 멤버 · 시간당 상한(시간당 30행 · 같은 사유 60초 합치기) 안에서만 기록한다.
 8. 미리 보기 뒤 범위 · 활성 토큰 · 실제 읽기 단계 행(`agent_channel_read_grant`) · 팀 기억 · 채널 상태 · 승인 채널 수 · 서버 스위치 중 하나라도 바뀌거나 `previewToken`이 만료 · 서명/키 불일치 · 결속 불일치 · 이미 소비된 `jti` 재제출이면 주 tx 쓰기 0건(`409`)으로 거절한다.
 9. 외부 `clientInfo`는 저장 · 표시하지 않으며, 승인 전 미리 보기는 서버가 DB와 `agent_port_read_floor`에서 계산한 실제 읽기/쓰기 범위와 고정 분류만 내려 준다.
-10. 일반 멤버 추가 `POST .../members`(ADR-0186 V8-2)는 여전히 `approved_channel_ids`를 건드리지 않으며, 승인 집합 쓰기 경로는 `momo-auth`의 기존 단일 쓰기 경로(`confirm · consent · grant`) 밖으로 새지 않는다.
+10. 일반 멤버 추가 `POST .../members`(ADR-0186 V8-2)는 여전히 `approved_channel_ids`를 건드리지 않으며, 승인 집합 쓰기 경로는 `momo-auth`의 기존 단일 쓰기 경로(`confirm · consent · grant`) 밖으로 새지 않는다. (증보 포인터 2026-12-27, #8092: 그 채널의 승인 카드를 누를 수 있는 사람이 앉히는 경우만 [증보 20](#full-invite-and-seat) SY2가 바꾼다. 같은 grant 함수를 부르므로 쓰기 경로는 그대로 셋이다.)
 
 ### 되돌리기
 
@@ -1868,7 +1869,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 | `QA-T9` | **낡은 화면 · 범위/읽기 단계 변경 거절 (TOCTOU) · 별도 tx 거절 감사와 상한:** 미리 보기 발급 뒤 각각 ① `approved_scopes` 또는 `active_token_id` 변경, ② `channel_access_layer_enabled` 변경, ③ `agent_team_memory_grant` 켜짐, ④ 채널에 게스트 추가 또는 보관, ⑤ 다른 채널 추가(승인 채널 수 변경), ⑥ `previewToken` 5분 경과, ⑦ **다른 관리자가 해당 채널에 `agent_channel_read_grant` ②/③ 행을 부여 · 하향 · 회수(S9)** → 모두 `409 approval_preview_stale` / `409 approval_preview_expired` / `409 channel_not_eligible_quick_add`, 주 tx 쓰기 0(롤백), 별도 tx 거절 감사 1(`hosted_agent.quick_add.refused` 실제 DB 커밋 확인). 같은 관리자가 같은 사유를 60초 안에 연타하거나 시간당 30행을 넘기면 초과 감사 행은 억제되되 `409`와 쓰기 0은 불변. (양성) 변경 없음 + 5분 이내 → `200` | `snapshot_sha256` 비교 항목(특히 `effective_read_tier`/`grant_id`) · TTL 검사 · 별도 tx 감사 · 멤버/시간당 상한 중 하나를 빼면 빨강 |
 | `QA-T10` | **표지 서명 · 용도 분리 · 키 교체 · 다시 쓰기 금지 · 공간/관리자 결속:** (a) 공간 A의 `previewToken` · `connectionId` · `channelId`를 공간 B에서 제출 → `404`(RLS + workspace 결속, 쓰기 0). 관리자 A의 표지를 관리자 B가 제출, 또는 채널 A의 표지를 채널 B에 제출 → `409 approval_preview_stale`(쓰기 0). (b) **다시 쓰기 금지(replay):** `previewToken` T로 승인 성공(`200`) → `remove_member`로 채널 제거 → 5분 안에 같은 표지 T 재제출 → `409 approval_preview_reused`(주 tx 쓰기 0 · 별도 tx 거절 감사 1). (c) **키 교체 · 용도 분리:** 서명 키 교체 뒤 구 키 표지 제출 · 앱 JWT/`push_action` 토큰을 `previewToken` 자리에 제출 → 모두 `409 approval_preview_stale`(쓰기 0). 전용 키가 `JWT_HMAC`/웹훅 마스터키와 같으면 부팅 거절 | `jti` 1회용 원장 · 도메인 분리 HMAC · 키 교체 거절 · 5중 결속 중 하나를 빼면 빨강 |
 | `QA-T11` | **제품명 사칭 방어:** (a) 외부 클라이언트가 `clientInfo.name = "oort Official"`을 보내 페어링해도 미리 보기 응답에 `clientInfo` 원문이 0건이고 `verifiedBrandBadge`가 `null`이며 고정 `classification: "team"`, `executionPlace: "external_connection"`이 내려온다. (b) 쓰기 요청 본문에 `displayName` · `productName` · `scopes` · `readTier` · `runPendingJobs`를 실으면 `400 Bad Request`(쓰기 0) | `additionalProperties: false`나 `clientInfo` 비노출을 깨면 빨강 |
-| `QA-T12` | **일반 `POST .../members` 비승인 불변 (ADR-0186 V8-2):** 일반 `POST .../channels/{ch}/members`로 팀 호스티드 에이전트를 추가해도 `approved_channel_ids`는 여전히 변하지 않는다(0건 추가) | 일반 멤버 추가가 `approved_channel_ids`를 쓰게 하면 빨강 |
+| `QA-T12` | **일반 `POST .../members` 비승인 불변 (ADR-0186 V8-2):** (증보 포인터 2026-12-27, #8092: 지금은 그 채널에서 승인할 수 없는 사람의 앉히기에 대한 시험이다. [증보 20](#full-invite-and-seat) SY2) 일반 `POST .../channels/{ch}/members`로 팀 호스티드 에이전트를 추가해도 `approved_channel_ids`는 여전히 변하지 않는다(0건 추가) | 일반 멤버 추가가 `approved_channel_ids`를 쓰게 하면 빨강 |
 | `QA-T13` | **`ADR-0224 D13` 경계 시험 (`OD-Q1` 확정 반영):** (a) `OD-Q1` 기본안(D13 유지)이면 `browse_listed = false` 공개 채널과 미참여 비공개 채널은 거절 · `browse_listed = true` 공개 채널은 `200`. (b) `OD-Q1` 대안(채널 안 관리자 예외) 채택 시에는 채널 안 관리자의 비공개 · 미게시 공개 채널 빠른 추가는 `200`이되, 에이전트 제안 `hosted.channels.grant` · `confirm` · `consent`의 기존 D13 음성 시험은 모두 그대로 빨강 방어 유지 | 에이전트 경로의 `channel_open_to_member_sql`이 풀리면 빨강 |
 | `QA-T14` | **`Cache-Control: no-store` 및 응답 비밀 0:** 읽기 · 쓰기 성공/실패 응답 모두 `Cache-Control: no-store` 헤더가 있고 토큰 · 페어링 비밀 · 도어벨 비밀 원문이 0건이다 | 헤더나 비밀 배제를 빼면 빨강 |
 
@@ -1970,7 +1971,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 
 1. 일시정지 해제 · 연결 `active` · `proved_at`(지금의 증명 그대로).
 2. 승인 채널 집합 + 멤버십: **기존 `grant_hosted_channels_in_tx`를 부른다.** 승인 집합을 쓰는 길은 confirm · consent · grant 셋 그대로다. 이 함수가 거절하면 1번까지 되돌린다.
-3. 읽는 단계 ① 한 줄(`ensure_initial_mention_thread_read_grant_in_tx`). 나중에 접근 층 스위치를 꺼도 지난 글이 열리지 않게 한다.
+3. 읽는 단계 ① 한 줄(`ensure_initial_mention_thread_read_grant_in_tx`). 나중에 접근 층 스위치를 꺼도 지난 글이 열리지 않게 한다. 증보 포인터(2026-12-27, #8092): 전 권한 초대에는 이 줄을 적지 않고 읽기 바닥을 따른다([증보 20](#full-invite-and-seat) SY1).
 4. 초대 상태 `entered`와 감사.
 5. 채널에 도착 줄 하나와 초대한 사람에게 `invite_entered` 알림 하나(IV7).
 
@@ -1983,6 +1984,8 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 첫 접속 전에는 채널 멤버 목록에 없고, 도구 0개 · 받은함 0건 · 일감 0건이다. 10분 안에 첫 접속이 없으면 그 뒤의 첫 접속은 거절되고, 자격 폐기 · 연결 `expired` · 초대 닫힘이 한 트랜잭션으로 적힌다. 이미 `active`인 연결의 요청에는 새 잠금이 없다.
 
 #### IV6 · 권한 — 바로 들어오는 것은 닫힌 다섯뿐이다
+
+- 증보 포인터(2026-12-27, #8092): [증보 20](#full-invite-and-seat) SY1이 묶음 하나를 더 연다. 초대하는 관리자가 그 초대에서 고르면 연결이 가질 수 있는 여덟 전부로 바로 들어온다. 두 묶음 사이의 조합은 이 절 그대로 거절한다. 다섯짜리 초대는 바뀌지 않았다. 이 절 끝의 「그 1:1은 초대한 사람이 직접 열어야 생긴다」는 다섯짜리의 말이다. 전 권한이면 에이전트가 올린 제안 카드가 그 1:1을 열 수 있다.
 
 | 권한 | 왜 필요한가 |
 |---|---|
@@ -2026,7 +2029,7 @@ owner 12-15 「되는 것만」(장 I-3 가)과 「추가 부여하는 과거 �
 1. 맞는 코드를 내면 자격 대신 `202`로 네 자리 번호와 한 번 쓰는 표(`momo_aclm_v1.<공간 id>.<43자>`, 해시만 저장, 10분)를 준다. 연결은 `pairing_pending`, 자격은 0이다.
 2. 에이전트는 번호를 자기 대화에 말한다. **초대한 사람만** 초대 화면에서 번호를 보고 「같아요」 · 「달라요」를 고른다. 「달라요」는 초대를 닫는다.
 3. 「같아요」 뒤 에이전트가 표를 내면 IV3 2 ~ 4번이 돈다. 그 전에 내면 번호 없이 `202`만 준다. 자격을 준 뒤 표가 다시 오면 IV7과 같다. 번호를 기다리는 동안 코드가 다시 와도 초대를 닫는다.
-4. `messages:read`가 있으면 만드는 요청이 읽는 단계 하나를 함께 고른다(처음 값 ①). ② · ③은 접근 층이 켜진 서버에서만, [ADR-0229](0229-who-can-do-what.md) `R30`과 같은 조건으로 받고, IV5 3번에서 ① 대신 `insert_direct_add_channel_read_grant_in_tx`로 적는다. `messages:read` 없이 단계를 보내면 `400`이다.
+4. (증보 포인터 2026-12-27, #8092: 전 권한 초대는 번호 맞추기를 거치지 않으므로 이 항이 아니라 [증보 20](#full-invite-and-seat) SY1을 따른다.) `messages:read`가 있으면 만드는 요청이 읽는 단계 하나를 함께 고른다(처음 값 ①). ② · ③은 접근 층이 켜진 서버에서만, [ADR-0229](0229-who-can-do-what.md) `R30`과 같은 조건으로 받고, IV5 3번에서 ① 대신 `insert_direct_add_channel_read_grant_in_tx`로 적는다. `messages:read` 없이 단계를 보내면 `400`이다.
 
 #### IV9 · 이 증보가 원칙만 정하는 둘
 
@@ -2320,3 +2323,130 @@ AO-3은 AO-2 첫 조각 뒤에만 나간다. **스위치의 처음 값을 켜는
 - `legacy_initialize_answers_with_our_version_and_followups_require_it` — 다른 판 다섯은 같은 답, `2026-07-28`은 거절, 헤더 없는 다음 요청은 거절.
 - `codex_clis_own_handshake_gets_through_the_door` — 실제 라우터와 PostgreSQL에서 도구 목록과 도구 하나까지.
 - `a_legacy_host_offering_another_version_is_answered_by_stage` — 외부 에이전트의 연결 단계마다의 답.
+
+<a id="full-invite-and-seat"></a>
+
+## 증보 20 (2026-12-27, #8092) — 초대 한 번으로 전 권한, 관리자가 앉히면 그것이 승인
+
+- Status: **Accepted** (2026-12-27 owner 결정: 공간 관리자가 초대 한 장으로 바깥 에이전트에게 권한을 다 줄 수 있어야 하고, 그다음부터는 채널을 만들어 앉히기만 하면 바로 부를 수 있어야 한다. 아래 규칙은 그 뜻대로 planner가 정했다).
+- 한 줄: 초대는 닫힌 다섯이거나 전 권한 여덟이고, 고르는 사람은 초대하는 관리자다. 그 자리의 승인 카드를 누를 수 있는 사람이 에이전트를 채널에 앉히면 그것이 그 채널의 승인이고, 에이전트를 빼면 승인도 함께 끝난다.
+- 바꾸는 곳: 증보 18의 IV5 3번 · IV6 · IV8, [ADR-0186](0186-agent-workspace-actions.md) V5 · V8 2번 · v5 U-b(아래 「기존 결정과 만나는 곳」). **그대로인 곳:** 증보 5의 카드와 그 결정, 증보 13의 개인 연결(채널에서 빼면 승인도 끝나는 SY4만 같다), 증보 17의 빠른 추가와 그 제외 규칙, ADR-0229의 읽는 단계와 읽기 바닥, 권한 표의 기대값.
+
+### 맥락
+
+1. 초대의 다섯 권한으로는 부른 글만 받는다. 「위 대화 보고 골라 줘」는 `messages:read`가 있어야 되는 일이라, 그런 에이전트를 들이려면 초대 대신 여섯 단계 길을 거쳐야 했다.
+2. 관리자가 새 채널을 만들어 에이전트를 앉혀도 첫 부름에 「이 채널에서 읽고 쓰게 해도 될까요?」 카드가 선다. 방금 앉힌 사람이 그 카드를 누를 바로 그 관리자여도 그렇다. 한 사람의 같은 뜻을 두 번 묻는다.
+3. `messages:read`가 있는 연결은 접근 층이 꺼진 서버에서 증보 17의 빠른 추가 후보가 아니다(「제외 1」). 그래서 사람이 이런 연결을 다른 채널에 들이는 길은 채널 멤버 넣기다.
+
+### 결정
+
+**SY1 · 초대의 권한은 두 묶음 가운데 하나다.**
+
+| `approvedScopes` | 묶음 | 들어온 채널에서 읽는 것 |
+|---|---|---|
+| 없음, 또는 다섯과 정확히 같음 | IV6의 닫힌 다섯. **지금과 글자까지 같다** | 부른 글과 이 에이전트 글에 단 답. 읽는 단계 ① 한 줄을 적는다(IV5 3번 그대로) |
+| 여덟과 정확히 같음 | 연결이 가질 수 있는 전부(`HOSTED_AGENT_SCOPES`): 다섯 + `messages:read` · `workspace:propose` · `workspace:initiate` | 그 채널의 대화. 단계를 적지 않고 읽기 바닥을 따른다 |
+| 그 밖의 모든 조합 | `400 agent_invite_scope_not_open`. 만드는 것 0 | — |
+
+- 전 권한은 초대를 만드는 사람이 **그 초대에서 스스로 골랐을 때만**이다. 만드는 사람의 조건은 IV1 그대로다(완전한 사람 세션 · 공간 소유자나 관리자 · 그 채널의 활성 멤버). 번호 맞추기(IV8) 없이 바로 들어온다. 두 묶음 사이는 지금처럼 열지 않는다. 화면이 보여 준 적 없는 선택이기 때문이다.
+- 데이터베이스도 같은 두 묶음만 받는다(`agent_invite_scopes_ck`). 새로 복사한 초대는 앞 초대의 묶음을 그대로 가진다.
+- **전 권한 초대의 첫 채널에는 ① 줄을 적지 않는다.** 그 초대의 까닭이 그 채널의 대화를 읽는 것이고, 저장된 ①은 나중에 다시 앉혀도 넓어지지 않는다. 그래서 그 채널은 승인된 다른 채널과 같은 읽기 바닥(ADR-0229 D3)을 따른다. 접근 층이 켜진 서버에서는 행이 없으면 ①이므로 부른 글과 그 스레드만 읽고, 더 읽히려면 단계를 고른다.
+- **서버에 남는 자취가 어느 묶음인지 말한다.** 초대의 `approvedScopes`와 만들기 · 들어옴 감사에 권한 목록이 실린다. 전 권한이면 도착 줄의 본문이 「「…」 에이전트가 전 권한 초대를 받고 들어왔어요.」이고 `props.invite_grant = "full"`이 붙으며, 알림 두 줄의 `summary_line`도 「전 권한 초대」라고 적힌다. 다섯짜리는 문장도 칸도 지금 그대로다. 푸시의 고정 문장은 두 묶음이 같다(이유 값은 늘리지 않는다). 앱이 제 말로 보이는 도착 줄과 알림은 화면 칸이 이 값들로 가른다.
+- 팀 기억은 이 묶음에 없다. 전 권한 초대로 들어온 에이전트도 하나씩 허용해야 읽는다(ADR-0196). 공간 기본값은 바깥 연결에 닿지 않는다.
+
+**SY2 · 앉히는 것이 그 자리의 승인이다.** `POST /v1/workspaces/{ws}/channels/{ch}/members`로 확정 팀 분류의 바깥 에이전트를 앉힐 때, 앉히는 사람이 **그 채널에서 증보 5의 승인 카드를 누를 수 있는 사람**이면 같은 트랜잭션에서 그 채널을 연결의 승인 채널에 더한다. 첫 부름에 카드가 서지 않는다.
+
+- 전 권한 초대로 들어온 연결만이 아니라 **확정 팀 분류의 모든 바깥 연결**에 같다. 어느 길로 연결했는지는 보지 않는다.
+- 승인이 여는 것은 카드로 승인할 때와 같다. `messages:read`가 있는 연결이면 접근 층이 꺼진 서버에서 그 채널의 지난 글까지 읽는다. 답의 `effectiveReadTier`가 그것을 말하므로, 채널에 넣는 화면은 이 값을 사람에게 보여야 한다(화면 칸).
+- 자격은 카드에게 묻는다. 카드의 결정 조건 셋(활성 사람 멤버 · 그 채널의 활성 멤버 · 카드가 정한 역할)을 카드의 결정과 **같은 함수**로 본다(`in_place_grant_approver_gate`). 카드의 조건이 바뀌면 앉히기의 조건도 함께 바뀐다. 여기에 완전한 사람 세션을 더 요구한다.
+- 한 사람의 한 번으로 연결을 넓히지 않게 하는 증보 17의 조건이 앞에 선다. 하나라도 맞지 않으면 **앉히기는 지금처럼 되고 승인은 하지 않는다**. 그때 첫 부름에 무엇이 서는지도 지금 그대로다.
+
+| `hostedApproval.reason` (이 차례로 본다) | 언제 |
+|---|---|
+| `hosted_delivery_disabled` | 바깥 에이전트 전달이나 그 자리 승인 카드(`MOMO_HOSTED_INPLACE_GRANT_ENABLED`)가 꺼진 서버. 이 스위치로 SY2도 닫힌다 |
+| `approver_not_eligible` | 앉히는 사람이 카드를 누를 수 없는 사람(채널 밖의 관리자, 완전한 세션이 아님). 채널이나 연결에 대해서는 말하지 않는다 |
+| `connection_not_ready` | 활성 · 증명된 연결이 없음. 또는 에이전트가 멈춰 있거나, 주인만 부를 수 있거나, 한 사람의 앱이 붙어 있음 |
+| `channel_not_eligible` | 게스트가 있는 채널 · 기밀 채널 · 에이전트를 게스트로 앉힘 |
+| `channel_limit_reached` | 승인 채널 50개가 참 |
+| `approval_pending` | 그 채널에 카드가 서 있고 지금 결정하지 못함. 또는 결정하기 전에 다른 사람이 에이전트를 뺌(SY3) |
+
+- 답의 `hostedApproval`은 `approved`와, 승인했으면 `effectiveReadTier`(실제로 읽히는 단계), 하지 않았으면 `reason` 하나다. `approved`는 그 채널이 연결에 승인돼 있다는 말이다. 멈춘 에이전트는 승인돼 있어도 멈춘 채다.
+- 사람 · 이 서버가 돌리는 에이전트 · 개인 분류 연결을 앉힌 답에는 이 칸이 없고, 앉히는 길은 바뀌지 않는다. 채널에서 빼면 승인도 끝나는 것(SY4)은 개인 분류 연결도 같다.
+- 채널에 사람이나 에이전트를 넣는 것은 공간 관리자의 일이다(`R30`). 그 밖의 사람의 요청은 지금처럼 `403`이고 쓰는 것이 0이다.
+- 앉히면서 `readTier`를 고르면 그 단계가 이긴다. 고르지 않으면 읽기 바닥 그대로다. 어느 쪽이든 답과 감사가 실제 단계를 말한다.
+- 감사는 `hosted_connection.channels_granted` 한 줄(`via: "admin_seat"`)이다. 이미 앉아 있고 승인된 채널에 다시 앉히면 줄이 늘지 않는다. 두 사람이 함께 앉혀도 승인 하나 · 감사 한 줄이다.
+
+**SY3 · 기다리던 카드는 함께 정리된다.** 이미 앉아 있고 카드가 떠 있는 채널에 SY2의 사람이 다시 앉히면, 앉히기를 확정한 뒤 **그 사람의 이름으로 그 카드를 승인한다**. 카드의 결정을 그대로 부르므로 모든 조건을 다시 보고, 기다리던 부름은 한 번 이어지고, 카드는 승인됨으로 바뀐다. 승인 감사의 `via`는 `admin_seat`이고 읽는 단계도 함께 적힌다. 한 사람이 채널을 승인하는 사이에 다른 사람이 부르면, 카드를 세우지 않고 그 부름을 바로 보낸다.
+
+- 더는 승인할 수 없는 카드(부른 사람이 게스트가 됨 등)는 넘어가고 앉히기가 승인을 한다. 그 부름은 나가지 않는다. 물을 것이 없어진 카드는 기다리던 실행과 함께 취소로 닫힌다(실행의 까닭 `channel_grant_stepped_over`). 그 사이 다른 사람이 결정한 카드와 그 실행은 건드리지 않는다.
+- 카드를 결정하기 전에 다른 사람이 에이전트를 뺐으면 뺀 것이 이긴다. 공개 채널이어도 다시 앉히거나 승인하지 않고, 카드는 그대로 기다린다. 사람이 카드를 직접 누르는 것은 증보 5 그대로다.
+
+**SY4 · 승인은 그 자리에 앉아 있는 동안만이다.** 채널에서 바깥 에이전트를 빼면 같은 트랜잭션에서 그 채널이 연결의 승인 채널에서 빠지고 감사 `hosted_connection.channels_revoked` 한 줄이 남는다. 다시 앉히면 처음과 같다. SY2의 사람이면 새 승인이고, 아니면 첫 부름에 다시 묻는다. 멤버만 더하는 길(`channel.member.add` 카드)은 승인을 되살리지도 만들지도 않는다. 승인이 줄면 그 연결의 사건 구독도 끝난다(증보 12, DB가 지킨다). 기다리는 일은 받은함에 남고, 상대가 다시 구독하면 이어진다.
+
+**잠금 차례**는 앉히는 사람의 `workspace_membership` → `channel`(`FOR SHARE`) → `hosted_agent_connection`(`FOR UPDATE`)과 그 연결의 카드 자리 → 에이전트의 `member` → `membership`이다. 빼기도 연결을 `membership`보다 먼저 잠근다. 카드를 넘어갈 때는 카드의 결정과 같은 차례로 카드를 맨 먼저 잠근다. 승인하는 사이에 온 부름은 카드 자리를 먼저 잡고 연결을 나중에 잡아서 앉히기와 차례가 다르다. 교착으로 되돌려진 앉히기 · 빼기 · 글 보내기(`POST …/messages`)는 한 번 더 돈다. 사람이나 이 서버의 에이전트를 앉히고 뺄 때 새로 잡는 잠금은 없다.
+
+### 초대 한 장이 여는 것 (IV6의 크기를 다시 잼)
+
+초대가 다른 사람 손에 들어갔을 때 그 사람이 얻는 것이기도 하다. 묶음을 고르는 자리가 이 표를 사람에게 말해야 한다.
+
+| | 다섯 | 전 권한 |
+|---|---|---|
+| 쓸 수 있는 시간 · 횟수 | 1시간 · 한 번 | 같음 |
+| 두 번째 사용 | 들어오기 전이면 모두 막고, 들어온 뒤면 한 번 알린다 | 같음(서버의 알림 줄에 「전 권한 초대」라고 적힌다) |
+| 들어오는 자리 | 초대한 채널 하나 | 같음 |
+| 초대한 사람과의 1:1 | 그 사람이 열 때만 생긴다 | 에이전트가 제안 카드를 올리면 그 1:1이 스스로 열린다(ADR-0186 v5 U-c). 둘만의 방이라 다른 사람의 글은 없고, 그 방에 적힌 글을 읽는다. 공간 스위치 `agent_initiative`(처음 값 켜짐)를 끄면 열지 못한다. 다른 사람과의 1:1은 열지 못한다 |
+| 그 채널에서 읽는 것 | 부른 글과 이 에이전트 글에 단 답 | 그 채널의 지난 대화까지(접근 층이 켜진 서버에서는 부른 글과 그 스레드) |
+| 앉지 않은 공개 채널 · 비공개 채널 · 남의 1:1 | 0글자 | 0글자 |
+| 하는 일 | 답하기 · 먼저 한마디 | 여기에 더해 바꾸자는 제안(실행은 사람의 승인), 시키지 않은 제안(주인과의 1:1에만) |
+| 팀 기억 | 읽지 못함 | 읽지 못함 |
+| 다른 채널 | 사람이 앉히고 승인할 때만 | 같음 |
+| 끝내기 | 연결을 끊으면 자격이 폐기되고, 채널에서 빼면 그 채널의 승인이 끝난다 | 같음 |
+
+### 기존 결정과 만나는 곳
+
+| 결정 | 지금부터 |
+|---|---|
+| 증보 18 IV5 3번 「읽는 단계 ① 한 줄」 | 다섯짜리 초대만. 전 권한 초대는 읽기 바닥을 따른다 |
+| 증보 18 IV6 「다섯 밖의 권한이 하나라도 있으면 바로 들어오지 않는다」 | 전 권한 여덟은 바로 들어온다. 그 밖의 조합은 IV8이 열릴 때까지 지금처럼 거절한다 |
+| 증보 18 IV8 4번 「처음 값 ①」 | 번호 맞추기로 여는 조합의 규칙으로 남는다 |
+| 증보 17 불변식 10 · C2 · `QA-T12` 「일반 `POST .../members`는 승인 집합을 건드리지 않는다」 | 그 채널에서 승인할 수 없는 사람이 앉힐 때만 참이다. 승인할 수 있는 사람이 앉히면 SY2다 |
+| 증보 17 「제외 1」 · 「제외 4」 | 그대로다. 전 권한 연결은 빠른 추가의 후보가 아니고(미리 보기 한 장으로 지난 글이나 먼저 하는 제안을 열지 않는다), 채널 멤버 넣기로 들인다. 그 길이 여는 읽기는 카드로 승인할 때와 같은 읽기 바닥이고, 답이 실제 단계를 말한다 |
+| ADR-0186 V5 「쓰는 길 셋」 | 승인 채널을 **넓히는** 길은 confirm · consent · grant 셋 그대로다. SY2는 grant 함수를 부른다. **좁히는** 길 하나(SY4)가 생긴다 |
+| ADR-0186 V8 2번 「멤버십이 곧 승인 채널은 아니다」 | 원칙은 그대로다. 승인할 수 있는 사람이 앉힌 자리만 승인이고, 답과 감사가 그렇게 말한다. `channel.member.add`는 승인을 만들지 않는다 |
+| ADR-0186 v5 U-b 「`workspace:initiate`는 관리자가 confirm · consent 때 한 번 승인한다」 | 전 권한 초대에서는 초대를 만드는 관리자의 고르기가 그 승인이다. 기본 요청에 넣지 않는 것은 그대로다 |
+| ADR-0229 `R30` | 기대값은 그대로다. 비고에 이 절을 가리킨다 |
+
+### 하지 않는 것
+
+- 초대 창과 채널에 넣는 화면의 고르기 · 문장. 이 절은 서버 계약까지다. 앱이 지금 보내는 요청(`approvedScopes` 없음)은 다섯 그대로다.
+- 사람마다 고르는 권한 조합, 관리자가 아닌 멤버의 전 권한 초대, 공간의 처음 값을 전 권한으로 두기.
+- 정해진 때마다 에이전트를 깨우는 예약. 서버의 초대 안내 글에는 그런 부탁이 없다.
+- 이미 앉아 있는 에이전트의 승인을 한꺼번에 넓히기.
+
+### 저장과 되돌리기
+
+- migration 하나(`342_agent_invite_full_scopes.sql`)가 `agent_invite_scopes_ck`를 두 묶음으로 바꾼다. 있던 초대는 모두 다섯이고, 승인한 권한은 만든 뒤 바뀌지 않으므로 넓어지지 않는다.
+- SY2 · SY3은 `MOMO_HOSTED_INPLACE_GRANT_ENABLED`를 끄면 닫힌다. 그때 앉히기는 앉히기만 한다. 이미 준 승인과 감사는 남는다. SY4는 스위치가 없다.
+- 전 권한 초대만 닫으려면 서버에서 여덟을 받지 않게 한다. 데이터베이스는 그대로 두어도 된다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+모두 `agent_invites_pg`이고, 이름이 `seat_is_approval_8092::`로 시작한다(첫 줄 빼고).
+
+| 시험 | 지키는 것 |
+|---|---|
+| `the_five_say_and_leave_the_same_words` | 다섯짜리 초대의 답 · 감사 · 도착 줄 · 알림이 이 증보 전과 글자까지 같다 |
+| `everything_is_granted_only_by_its_exact_name` | 두 묶음 사이의 모든 조합은 거절 · 만드는 것 0. 멤버는 만들지 못한다. DB도 거절한다 |
+| `everything_reads_the_conversation_of_its_seats_and_of_nothing_else` | 앉은 채널의 지난 대화를 읽고, 앉지 않은 공개 · 비공개 채널과 남의 1:1은 0글자. 도구 목록은 닫힌 열다섯. 팀 기억 0 |
+| `everything_opens_by_itself_only_the_direct_message_with_who_invited_it` | 스스로 여는 자리는 초대한 사람과의 1:1 하나. 공간 스위치를 끄면 0 |
+| `everything_still_ends_with_one_hour_one_use_and_one_channel` | 시간 · 횟수 · 채널 하나 · 새로 복사 |
+| `the_administrator_who_seats_it_has_approved_it` | 새 공개 · 비공개 채널에 앉힘 → 카드 0 · 일감 1 · 답 1 · 감사 1 |
+| `a_seat_by_somebody_who_could_not_approve_leaves_the_card_to_be_raised` | 멤버는 `403` · 쓰기 0. 채널 밖 관리자는 앉히기만 되고 첫 부름에 카드 1 |
+| `seating_it_again_settles_the_card_that_waited` | 카드 승인됨 · 기다리던 부름 1번 · 감사에 읽는 단계. 넘어간 카드는 실행과 함께 취소로 닫힘 |
+| `taken_out_before_its_card_is_settled_it_stays_out` | 카드를 정리하는 사이에 빼면, 카드를 승인할 수 있든 없든 자리 0 · 승인 0 |
+| `its_approval_ends_with_its_seat` | 빼면 승인도 끝. 다시 앉히는 사람에 따라 갈림 |
+| `two_administrators_at_once_leave_one_approval` | 승인 하나 · 감사 한 줄. 먼저 결정된 카드의 부름은 그대로 나감 |
+| `what_keeps_one_act_from_widening_a_connection_keeps_a_seat_from_it` | 위 표의 까닭마다 앉히기만 됨 |
+| `a_read_tier_chosen_with_the_seat_is_the_one_that_holds` | 고른 단계가 이김 |
+| `a_call_made_while_the_channel_was_being_approved_raises_no_card` | 승인하는 사이의 부름이 카드에 갇히지 않음 |
+| `a_deadlock_victim_is_run_once_more` | 교착으로 되돌려진 앉히기 · 빼기 · 부름이 한 번 더 돌아 하나씩만 남음 |

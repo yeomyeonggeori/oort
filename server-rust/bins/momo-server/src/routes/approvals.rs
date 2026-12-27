@@ -160,6 +160,7 @@ use crate::routes::agent_owner_notifications::{
     TeamProfileChangedItem,
 };
 use crate::routes::agents::require_profile_editor_in_tx;
+use crate::routes::hosted_seat_approval::{end_before_seat_in_tx, Seat};
 use crate::routes::invites::{require_admin, require_owner};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, emit_terminal_agent_status, epoch_ms, path_uuid,
@@ -767,6 +768,7 @@ async fn decide(
         claude_subscription_agents_enabled,
         deliver_secret_to_agent,
         keep_allowing,
+        by_seat: None,
         context_max_messages,
         message_refs_enabled: state.message_refs_enabled,
     };
@@ -882,6 +884,7 @@ struct DecisionParts {
     claude_subscription_agents_enabled: bool,
     deliver_secret_to_agent: bool,
     keep_allowing: bool,
+    by_seat: Option<&'static str>,
     context_max_messages: i64,
     message_refs_enabled: bool,
 }
@@ -910,6 +913,7 @@ impl DecisionParts {
             claude_subscription_agents_enabled: self.claude_subscription_agents_enabled,
             deliver_secret_to_agent: self.deliver_secret_to_agent,
             keep_allowing: self.keep_allowing,
+            by_seat: self.by_seat,
             expression_choice,
             expression_choices,
             expression_link,
@@ -1022,6 +1026,88 @@ async fn run_decision(
             }
             _ => return outcome,
         }
+    }
+}
+
+/// Could this member approve the in-place 「이 채널에서 쓰기」 card of an agent's first call in `channel_id`? The
+/// three questions [`decide_in_tx`] puts to whoever taps one — a live human member, in that room, whom the card's
+/// own gate lets approve — asked when there is no card, of a person who is about to seat the agent there
+/// (ADR-0162 증보 20 SY2).
+pub(crate) async fn may_approve_in_place_grant_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, momo_db::DbError> {
+    if !is_active_human_member_in_tx(conn, member_id).await?
+        || !is_active_channel_member_in_tx(conn, channel_id, member_id).await?
+    {
+        return Ok(false);
+    }
+    Ok(
+        match momo_agent::in_place_grant::in_place_grant_approver_gate() {
+            GatePlan::Admin | GatePlan::Operator => {
+                require_admin(conn, workspace_id, member_id).await?.is_ok()
+            }
+            GatePlan::Owner => require_owner(conn, workspace_id, member_id).await?.is_ok(),
+            // Judged against somebody a card names, and a seat has no card; or against no role at all, which a
+            // workspace action never is.
+            GatePlan::ChannelMember
+            | GatePlan::TargetAgent
+            | GatePlan::RequestingMember
+            | GatePlan::ExpressionAdder => false,
+        },
+    )
+}
+
+/// Approve the in-place card that waits for the agent this member has just seated in its channel: the seat is the
+/// yes the card asks for (ADR-0162 증보 20 SY3). It is the ordinary decision — every condition is proved again, the
+/// call that waited goes on, the card reads 승인됨 — and the grant's audit row says it came from the seat, with the
+/// `read_tier` the seat answers. A tap brings an agent that has left the channel back; the yes of a seat does not.
+///
+/// `Ok(false)` = this card cannot be approved as that yes (ended, decided otherwise, gone stale, or the agent was
+/// taken out since); nothing was granted.
+pub(crate) async fn approve_in_place_grant_by_seat(
+    state: &AppState,
+    seat: &Seat,
+    approval_id: Uuid,
+    read_tier: &'static str,
+) -> Result<bool, momo_db::DbError> {
+    let parts = DecisionParts {
+        workspace_id: seat.workspace_id,
+        approval_id,
+        route_run_id: None,
+        member_id: seat.actor_member_id,
+        via_token_id: seat.via_token_id,
+        credential_via: None,
+        approve: true,
+        reason: None,
+        client_decision_id: Uuid::new_v4(),
+        selected_host_id: None,
+        public_origin: None,
+        claude_subscription_agents_enabled: state
+            .agent_port
+            .config
+            .claude_subscription_agents_enabled,
+        deliver_secret_to_agent: false,
+        keep_allowing: false,
+        by_seat: Some(read_tier),
+        context_max_messages: state.mentions.context_max_messages,
+        message_refs_enabled: state.message_refs_enabled,
+    };
+    let step = DecisionStep::Decide {
+        expression_choice: None,
+        expression_choices: None,
+        expression_link: None,
+        link_claim: LinkClaimSlot::default(),
+    };
+    match run_decision(state, &parts, step).await {
+        // An ended card answers 200 as well; only an approval names itself one.
+        Ok(Ok(decision)) => Ok(decision.status == StatusCode::OK
+            && decision.receipt.get("status").and_then(Value::as_str) == Some("approved")),
+        Ok(Err(_)) => Ok(false),
+        Err(error) if is_run_not_parked(&error) => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -1206,6 +1292,10 @@ struct DecisionInput<'a> {
     deliver_secret_to_agent: bool,
     /// `keepAllowing` as sent (#6137, ADR-0218 §19 Y2.1 ②). Only `Some(true)` matters.
     keep_allowing: bool,
+    /// The yes was given by seating the agent in the card's channel, not by a tap on the card
+    /// (ADR-0162 증보 20 SY3), and this is how far back the agent reads there. It holds only while
+    /// that seat does ([`execute_hosted_channels_grant`]); the grant's audit row says both.
+    by_seat: Option<&'static str>,
     /// ADR-0186 v8: the picture the person chose on an `expression.create` card.
     expression_choice: Option<momo_expressions::Choice>,
     /// ADR-0218 §12 L5.4: the pictures kept on an `expression.set.create` card, already parsed.
@@ -4660,6 +4750,16 @@ async fn execute_hosted_channels_grant(
     connection: &ResolvedConnection,
     channels: &[ResolvedChannel],
 ) -> Result<Execution, momo_db::DbError> {
+    // The grant below seats the agent in a public channel. That is what a tap on the card asks for, but a seat
+    // that ended before its card was decided must stay ended. The resolver holds the connection, which taking the
+    // agent out (`channels::remove_member`) locks first: a removal is over by now, or waits for this decision.
+    if input.by_seat.is_some()
+        && !is_active_channel_member_in_tx(conn, approval.channel_id, approval.requested_by).await?
+    {
+        return Ok(Execution::Refused(args_invalid_refusal(
+            approval, input, now,
+        )));
+    }
     if momo_agent::invocation_widening_blocked_in_tx(
         conn,
         input.workspace_id,
@@ -4704,6 +4804,10 @@ async fn execute_hosted_channels_grant(
             // ADR-0162 증보 5 G3-4: which door the grant came through.
             if momo_agent::in_place_grant::is_in_place_grant(&approval.payload) {
                 detail["via"] = json!(momo_agent::in_place_grant::IN_PLACE_GRANT_AUDIT_VIA);
+            }
+            if let Some(read_tier) = input.by_seat {
+                detail["via"] = json!(momo_agent::in_place_grant::SEAT_GRANT_AUDIT_VIA);
+                detail["effective_read_tier"] = json!(read_tier);
             }
             detail
         });
@@ -5701,6 +5805,16 @@ async fn execute_channel_member_add(
         if already_in.contains(&member.id) {
             continue;
         }
+        // This card asks for a seat and says nothing of a connection, so it approves none (ADR-0162
+        // 증보 20 SY4): an outside agent's first call here still asks.
+        let seat = Seat {
+            workspace_id: input.workspace_id,
+            channel_id: channel.id,
+            agent_member_id: member.id,
+            actor_member_id: input.member_id,
+            via_token_id: input.via_token_id,
+        };
+        end_before_seat_in_tx(conn, &seat).await?;
         add_channel_member_in_tx(conn, input.workspace_id, channel.id, member.id, "member")
             .await?
             .ok_or_else(|| protocol_error("a resolved member could not be added"))?;
@@ -6962,6 +7076,7 @@ mod tests {
             claude_subscription_agents_enabled: false,
             deliver_secret_to_agent: false,
             keep_allowing: false,
+            by_seat: None,
             expression_choice: None,
             expression_choices: None,
             expression_link: None,

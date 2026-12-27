@@ -4121,6 +4121,16 @@ paths:
         (400) — channel ownership is minted at create. Closed-world body
         (`deny_unknown_fields`): an unknown key is 422, not a silently
         dropped intent. `member_id` is accepted as an alias of `memberId`.
+
+        **A team's outside agent (ADR-0162 증보 20, #8092).** Seated by a workspace owner/admin who
+        is in the channel, on a full app session — whoever could approve the in-place 「이 채널에서
+        쓰기」 card of its first call there — the seat is that approval: the same transaction adds the
+        channel to what the agent's connection is approved for, no card is raised, and
+        `hosted_connection.channels_granted` is audited with `via: admin_seat`. If a card already waits
+        in the channel, seating the agent again decides it and the call that waited goes on; one that
+        can no longer be approved is closed with its call.
+        `hostedApproval` says what was approved, or why nothing was; the agent is seated either way.
+        Taking the agent out of the channel ends the approval with the seat.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -4136,7 +4146,8 @@ paths:
           description: >
             Live channel membership. Wrapper `{membership}` — role defaults
             to `member` when omitted; `leftAtMs` is absent on a live row
-            (agent_ops_conformance_pg).
+            (agent_ops_conformance_pg). `readGrant` only with `readTier`;
+            `hostedApproval` only for a team's outside agent.
           content:
             application/json:
               schema:
@@ -15498,7 +15509,9 @@ paths:
         Creating the invite **is** the approval. Full human app session of an active workspace
         `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
         `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
-        paused team agent, a `pairing_pending` connection and the invite. `code` is returned only
+        paused team agent, a `pairing_pending` connection and the invite. The approval is one of two
+        closed sets (ADR-0162 증보 20, #8092): the five an invite grants when `approvedScopes` is left
+        out, or all eight a connection may hold when the maker says so. `code` is returned only
         here, works once, and expires after one hour. The screen builds the address as
         `<API base>/v1/agent-invites/{invite.id}#<code>`; the server does not know its own public
         address. Order of refusals: permission, switch, content. Off unless both
@@ -31031,6 +31044,41 @@ components:
           $ref: "#/components/schemas/ChannelMembership"
         readGrant:
           $ref: "#/components/schemas/ChannelReadGrant"
+        hostedApproval:
+          $ref: "#/components/schemas/HostedSeatApproval"
+
+    HostedSeatApproval:
+      type: object
+      required: [approved]
+      additionalProperties: false
+      description: >
+        What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20,
+        #8092). Absent for a person, an agent this server runs, and somebody's personal agent.
+      properties:
+        approved:
+          type: boolean
+          description: >
+            The agent's connection is approved for this channel, so a call here waits for no card. It
+            does not say the agent answers now: one that is paused stays paused. `false`: it is seated
+            and no more, and its first call here still asks (the 「이 채널에서 쓰기」 card, where one can
+            be raised).
+        effectiveReadTier:
+          type: string
+          enum: [none, mention_thread, since_approved, history]
+          description: >
+            Present with `approved: true`. How far back it reads this channel now: the tier chosen
+            with `readTier`, else the one the read floor gives. `none` when its connection was not
+            given `messages:read`.
+        reason:
+          type: string
+          enum: [hosted_delivery_disabled, approver_not_eligible, connection_not_ready, channel_not_eligible, channel_limit_reached, approval_pending]
+          description: >
+            Present with `approved: false`, the first that applies. The door is closed on this server;
+            the caller could not approve the card here (not in the channel, or not a full app session);
+            no live, proved connection, or the agent is paused, answers its owner alone, or works with
+            one person's connected apps; a guest is in the channel or it is confidential; the
+            connection holds 50 channels; a card waits here and could not be decided just now, or the
+            agent was taken out before it was.
 
     AuditEvent:
       type: object
@@ -40220,8 +40268,11 @@ components:
           uniqueItems: true
           items: {$ref: "#/components/schemas/HostedAgentScope"}
           description: >
-            Omit for the only set open today: agent:port:connect, agent:inbox:read, agent:jobs:read,
-            agent:runs:callback, messages:write. Any other set is `400 agent_invite_scope_not_open`.
+            One of two exact sets, in any order. Omit for the first: agent:port:connect,
+            agent:inbox:read, agent:jobs:read, agent:runs:callback, messages:write. The second is every
+            HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
+            reads the conversation of the channels it is seated in, and proposes actions for a person to
+            approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
 
     AgentInviteResponse:
       type: object

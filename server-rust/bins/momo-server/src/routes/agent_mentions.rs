@@ -586,17 +586,18 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 // run and NO job. Every other shape (the DM rule, a DM, an
                 // agent's or a non-person's send, a paused agent, the door
                 // switched off, the per-connection ceiling) keeps the line below.
-                if let Some(connection_id) = agent.hosted_active_connection_id {
+                let card = match agent.hosted_active_connection_id {
                     // #6760 (PX2): a personal external connection is seated through the
                     // owner's request and another approver, never through this card (the
                     // owner could otherwise approve their own seat).
-                    if send.inplace_grant_enabled
-                        && agent.personal_external.is_none()
-                        && send.author_is_human
-                        && !send.author_is_agent
-                        && !in_dm
-                        && *addressing == Addressing::Mention
-                        && !agent.paused
+                    Some(connection_id)
+                        if send.inplace_grant_enabled
+                            && agent.personal_external.is_none()
+                            && send.author_is_human
+                            && !send.author_is_agent
+                            && !in_dm
+                            && *addressing == Addressing::Mention
+                            && !agent.paused =>
                     {
                         // The sender's own routing block is judged now, exactly as
                         // on the queued path: an impossible model is their 400.
@@ -607,49 +608,53 @@ pub(crate) async fn route_agent_mentions_in_tx(
                         ) {
                             return Ok(Err(ApiError::bad_request(invalid.to_string())));
                         }
-                        if in_place_grant_card(&mut *conn, &send, &trigger, agent, connection_id)
+                        in_place_grant_card(&mut *conn, &send, &trigger, agent, connection_id)
                             .await?
-                        {
-                            continue;
-                        }
+                    }
+                    _ => InPlaceCard::Declined,
+                };
+                match card {
+                    InPlaceCard::Stands => continue,
+                    InPlaceCard::NotNeeded => agent.hosted_active_connection_id,
+                    InPlaceCard::Declined => {
+                        skip(
+                            &mut *conn,
+                            &send,
+                            &trigger,
+                            agent,
+                            *addressing,
+                            gate.skip_reason(),
+                        )
+                        .await?;
+                        // A DM is not a channel an admin approves at confirm
+                        // (`kind <> 'dm'`). ADR-0162 증보 2: the owner's own 1:1 DM is
+                        // already open (never reaches here), a 1:1 DM with anyone else
+                        // waits for the owner, and a group DM never opens — each gets
+                        // the sentence that is true there and no door to a screen the
+                        // reader cannot use.
+                        hosted_skip_notice(
+                            &mut *conn,
+                            &send,
+                            agent,
+                            if in_dm {
+                                unapproved_dm_reason(
+                                    one_to_one_dm,
+                                    // 증보 2 B6: a connection a non-owner confirmed
+                                    // carries no DM, so there is no owner to ask.
+                                    agent
+                                        .owner_member_id
+                                        .filter(|_| agent.hosted_confirmed_by_owner),
+                                    agent.owner_only.is_some(),
+                                    send.author_member_id,
+                                )
+                            } else {
+                                HostedSkipReason::ChannelUnapproved
+                            },
+                        )
+                        .await?;
+                        continue;
                     }
                 }
-                skip(
-                    &mut *conn,
-                    &send,
-                    &trigger,
-                    agent,
-                    *addressing,
-                    gate.skip_reason(),
-                )
-                .await?;
-                // A DM is not a channel an admin approves at confirm
-                // (`kind <> 'dm'`). ADR-0162 증보 2: the owner's own 1:1 DM is
-                // already open (never reaches here), a 1:1 DM with anyone else
-                // waits for the owner, and a group DM never opens — each gets
-                // the sentence that is true there and no door to a screen the
-                // reader cannot use.
-                hosted_skip_notice(
-                    &mut *conn,
-                    &send,
-                    agent,
-                    if in_dm {
-                        unapproved_dm_reason(
-                            one_to_one_dm,
-                            // 증보 2 B6: a connection a non-owner confirmed
-                            // carries no DM, so there is no owner to ask.
-                            agent
-                                .owner_member_id
-                                .filter(|_| agent.hosted_confirmed_by_owner),
-                            agent.owner_only.is_some(),
-                            send.author_member_id,
-                        )
-                    } else {
-                        HostedSkipReason::ChannelUnapproved
-                    },
-                )
-                .await?;
-                continue;
             }
             DeliveryGate::Paused => {
                 paused(&mut *conn, &send, &trigger, agent, *addressing).await?;
@@ -2205,10 +2210,19 @@ fn addressed_agents(
 // ADR-0162 증보 5 G1~G5 (#3857) — the in-place 「이 채널에서 쓰기」 card
 // ---------------------------------------------------------------------------
 
+/// What became of a call in a channel that was not approved when this send read the agent.
+enum InPlaceCard {
+    /// Handled: a card was raised, or an existing pending card absorbed this call.
+    Stands,
+    /// An administrator approved the channel since that read, by seating the agent (증보 20 SY2) or
+    /// otherwise. A card would ask for what is given, and could never be approved: the call goes on.
+    NotNeeded,
+    /// No card can be raised here; the caller writes the old notice line instead.
+    Declined,
+}
+
 /// Raise the in-place channel-grant card for one agent, inside the send
-/// transaction. `Ok(true)` = handled (a card was raised, or an existing pending
-/// card absorbed this call); `Ok(false)` = declined, and the caller writes the
-/// old notice line instead.
+/// transaction.
 ///
 /// What is written, in order (G2):
 /// 1. the mention run, **born** `awaiting_approval` with `deadline_at` = the
@@ -2231,7 +2245,7 @@ async fn in_place_grant_card(
     trigger: &MentionTrigger<'_>,
     agent: &MentionCandidate,
     connection_id: Uuid,
-) -> Result<bool, DbError> {
+) -> Result<InPlaceCard, DbError> {
     use momo_agent::in_place_grant as grant;
 
     // Every producer of this connection serializes here for the rest of the
@@ -2265,13 +2279,7 @@ async fn in_place_grant_card(
                 ),
         )
         .await?;
-        return Ok(true);
-    }
-    if grant::count_pending_in_place_grants_in_tx(&mut *conn, send.workspace_id, connection_id)
-        .await?
-        >= grant::MAX_PENDING_IN_PLACE_GRANTS_PER_CONNECTION
-    {
-        return Ok(false);
+        return Ok(InPlaceCard::Stands);
     }
     // A DM, an archived room or a connection that stopped being active and
     // proved since the candidate read: the card would promise a grant the
@@ -2284,15 +2292,22 @@ async fn in_place_grant_card(
     )
     .await?
     else {
-        return Ok(false);
+        return Ok(InPlaceCard::Declined);
     };
-    if facts.approved_before >= momo_auth::MAX_HOSTED_APPROVED_CHANNELS {
-        return Ok(false);
+    if facts.approved_now {
+        return Ok(InPlaceCard::NotNeeded);
+    }
+    if grant::count_pending_in_place_grants_in_tx(&mut *conn, send.workspace_id, connection_id)
+        .await?
+        >= grant::MAX_PENDING_IN_PLACE_GRANTS_PER_CONNECTION
+        || facts.approved_before >= momo_auth::MAX_HOSTED_APPROVED_CHANNELS
+    {
+        return Ok(InPlaceCard::Declined);
     }
     let Some(action) =
         momo_agent::actions::action_by_id(momo_agent::actions::ACTION_HOSTED_CHANNELS_GRANT)
     else {
-        return Ok(false);
+        return Ok(InPlaceCard::Declined);
     };
 
     let now = chrono::Utc::now();
@@ -2331,7 +2346,7 @@ async fn in_place_grant_card(
     if !created.created {
         // This trigger already produced its run (a replay the send's own
         // dedupe did not catch): nothing more to write, and no notice either.
-        return Ok(true);
+        return Ok(InPlaceCard::Stands);
     }
 
     let payload = grant::in_place_grant_payload(
@@ -2450,7 +2465,7 @@ async fn in_place_grant_card(
             ),
     )
     .await?;
-    Ok(true)
+    Ok(InPlaceCard::Stands)
 }
 
 /// The one `agent_job` an approved in-place card releases (ADR-0162 증보 5 G3-3).
