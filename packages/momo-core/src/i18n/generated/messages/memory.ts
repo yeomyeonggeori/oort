@@ -117,7 +117,6 @@ export const messageKeys = [
   "memory.notice.attachments",
   "memory.notice.authorDisplayName",
   "memory.notice.channelMessageText",
-  "memory.notice.defaultModel",
   "memory.notice.deletedMessages",
   "memory.notice.digestText",
   "memory.notice.embeddings",
@@ -412,7 +411,6 @@ export const argumentSpecs = {
   "memory.notice.attachments": {},
   "memory.notice.authorDisplayName": {},
   "memory.notice.channelMessageText": {},
-  "memory.notice.defaultModel": {},
   "memory.notice.deletedMessages": {},
   "memory.notice.digestText": {},
   "memory.notice.embeddings": {
@@ -710,7 +708,6 @@ export interface MessageArgs {
   "memory.notice.attachments": Record<string, never>;
   "memory.notice.authorDisplayName": Record<string, never>;
   "memory.notice.channelMessageText": Record<string, never>;
-  "memory.notice.defaultModel": Record<string, never>;
   "memory.notice.deletedMessages": Record<string, never>;
   "memory.notice.digestText": Record<string, never>;
   "memory.notice.embeddings": { model: string };

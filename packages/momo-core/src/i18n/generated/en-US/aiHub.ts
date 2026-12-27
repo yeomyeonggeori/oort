@@ -672,7 +672,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "Greetings use the first team API key. Channel summaries wait until you select an AI here."
+      "value": "Greetings and channel summaries use the same AI as the team agent."
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [

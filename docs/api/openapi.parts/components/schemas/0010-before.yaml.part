@@ -8327,10 +8327,12 @@
         schema: {type: string, enum: [momo.provider.default_ai.v0]}
         teamAgent:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         summary:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         guardrail: {$ref: "#/components/schemas/ProviderDefaultAiGuardrail"}
@@ -8343,7 +8345,7 @@
         linkPosition: {type: integer, minimum: 0}
         endpointLabel:
           type: string
-          description: Redacted endpoint label the position had when it was chosen.
+          description: Redacted endpoint label the position had when it was chosen; the one it has now on the head link nobody had to pick.
         linkResolved:
           type: boolean
           description: False when the position is gone or now has a different endpoint.
@@ -8352,8 +8354,11 @@
           nullable: true
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$"
           description: "`null` = the link's own default model."
-        updatedBy: {type: string, nullable: true, format: uuid}
-        updatedAtMs: {type: integer, format: int64}
+        isDefault:
+          type: boolean
+          description: "Nobody picked this row: it is what the role runs on until somebody does (#8097). Absent on a picked row."
+        updatedBy: {type: string, nullable: true, format: uuid, description: "Who picked the row. `null` with `isDefault`."}
+        updatedAtMs: {type: integer, nullable: true, format: int64, description: "When it was picked. `null` with `isDefault`."}
     ProviderDefaultAiGuardrail:
       type: object
       additionalProperties: false
@@ -9669,7 +9674,7 @@
         toSeq: {type: integer, format: int64}
         body: {type: string}
         sourceCount: {type: integer, format: int32, description: Number of evidence messages.}
-        model: {type: string}
+        model: {type: string, description: "The model that wrote the digest. Workspace owner and admins only (#8097): absent for everyone else, whichever row the model came from."}
         createdAtMs: {type: integer, format: int64}
         evidence:
           type: array
@@ -10054,14 +10059,14 @@
           type: object
           required: [configured]
           properties:
-            configured: {type: boolean, description: "A 기본 AI summary row exists. Without one the worker calls no model."}
+            configured: {type: boolean, description: "The summaries have an AI to go to, picked or not (#8097). False = no team key: the worker calls no model."}
             provider:
               type: object
               required: [name]
               properties:
-                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter), else the host; a guest looking at a custom gateway gets 사용자 지정."}
+                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter, Google), else the host; a guest looking at a custom gateway gets 사용자 지정."}
                 host: {type: string, description: "Host of the redacted endpoint label — no scheme, port, path, query or userinfo. Absent for a guest looking at a custom (non-preset) gateway."}
-            modelId: {type: string, description: "Absent = the link's default model."}
+            modelId: {type: string, description: "Absent = the server's default model, or a model the caller may not see: while the `team_agent` row answers (nobody picked a `summary` row), its model is told to the workspace owner and admins only (#8097)."}
         embeddings:
           type: object
           required: [model, location, sentToProvider]
