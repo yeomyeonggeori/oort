@@ -178,7 +178,7 @@ async function record(page, act, ms = 700) {
         const card = row.querySelector('[data-testid="appearance-suggest"]').getBoundingClientRect();
         // 카드의 위 끝은 그 글(`pressed`)과 다음 글 사이의 값으로 적는다.
         tops[pressed + 0.5] = shown[pressed + 0.5] = card.top;
-        frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight });
+        frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight, top: box.scrollTop, sh: box.scrollHeight });
       };
       window.__suggestFold = new Promise((done) => {
         let latest = null;
@@ -250,10 +250,16 @@ async function runScene(browser, origin, label, scene, { width, reduced }) {
   }
   if (scene.place) await placeCard(page, scene.place);
   const sent = writes.length;
+  const spill = (part, frames) => {
+    const far = frames.map((frame, i) => [i, Math.round(frame.gap * 10) / 10, Math.round(frame.height)]).filter(([, gap]) => Math.abs(gap) > 2);
+    if (scene.keep === "bottom" && far.length > 0) console.log(`[n3 spill] ${label} ${part} · 전체 ${frames.length}장 · [몇 번째, 바닥 거리, 카드 높이] ${JSON.stringify(far.slice(0, 12))} · 앞뒤 ${JSON.stringify(frames.slice(Math.max(0, far[0][0] - 2), far.at(-1)[0] + 3).map((frame) => [Math.round(frame.gap * 10) / 10, Math.round(frame.height), frame.top, frame.sh]))}`);
+  };
   const applied = await record(page, "apply", scene.ms);
+  spill("apply", applied);
   report("apply", judge(scene, applied, reduced));
   await wait(300);
   const undone = await record(page, "undo", scene.ms);
+  spill("undo", undone);
   report("undo", judge(scene, undone, reduced));
   const back = farthest(scene.keep, applied[0], undone.slice(-1));
   report("처음 자리", { text: `${back.toFixed(2)}px`, problems: back > LIMIT_PX ? [`되돌린 뒤 ${back.toFixed(1)}px 어긋났다`] : [] });

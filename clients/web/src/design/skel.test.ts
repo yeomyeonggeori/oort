@@ -669,6 +669,17 @@ describe("UX-R1c @utility skel CSS", () => {
     expect(css).not.toMatch(/skel-pulse/);
   });
 
+  // `none` 으로 가는 filter 전환은 리눅스 WebKit(WPE · GTK)의 합성 스레드를 죽인다: 대화를 열 때 119번 중 14번, `blur(0)` 이면 120번 중 0번(#8126).
+  it("the blur ends at blur(0), and is-settled drops it to none with no further transition (#8126)", async () => {
+    const css = await buildCss(SKEL_CANDIDATES);
+    const ready = /\.skel\[data-ready="?true"?\] \.skel-content\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+    expect(ready).toMatch(/[^-]filter:\s*blur\(0(?:px)?\)/);
+    // `none` 이 아닌 필터는 안의 `position: fixed` 의 기준 상자가 된다: 다 바뀐 뒤에는 걷는다.
+    const settled = /\.skel\.is-settled \.skel-content\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+    expect(settled).toMatch(/[^-]filter:\s*none/);
+    expect(settled).toMatch(/transition:\s*none/);
+  });
+
   it("is-sizing interpolates host height on the standard ladder", async () => {
     const css = await buildCss(SKEL_CANDIDATES);
     expect(css).toMatch(
@@ -997,6 +1008,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
         ).length;
         expect(opacityRuns, `events=${JSON.stringify(events)}`).toBe(1);
         expect(filterRuns, `events=${JSON.stringify(events)}`).toBe(1);
+        expect(await sidebar.locator(".skel-content").evaluate((node) => getComputedStyle(node).filter), "settled content keeps no filter").toBe("none");
         });
         if (!retry) return;
       }

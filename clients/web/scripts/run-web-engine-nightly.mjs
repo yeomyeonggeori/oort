@@ -184,6 +184,7 @@ function buildGateCatalog(engines) {
       name: `diag:open${name}`, phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000,
       env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "B", N3_WIDTHS: "390", N3_REDUCED: "0", N3_OPEN_ONLY: "1", N3_REPEAT: "60", ...extra },
     })),
+    { name: "diag:fold-F", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "F,B", N3_REPEAT: "10" } },
     { name: "diag:fold-webkit", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 25 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_REPEAT: "2", DEBUG: "pw:browser" } },
     { name: "diag:crash", phase: "prod-dist", script: "gates/gate-suggest-fold.mjs", timeoutMs: 20 * 60 * 1000, env: { SUGGEST_FOLD_ENGINES: "webkit", N3_SCENES: "C,T", N3_WIDTHS: "390", N3_REPEAT: "8", DEBUG: "pw:browser" } },
     { name: "gate:borders", phase: "prod-dist", script: "gates/gate-time-borders.mjs" },
