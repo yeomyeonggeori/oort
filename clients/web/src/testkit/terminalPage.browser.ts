@@ -14,12 +14,14 @@ const LOCAL = join(WEB_ROOT, "src/features/workbench/local");
 const ORIGIN = "http://side-terminal.test/";
 export const PROMPT = "~/momo $";
 
-/** `chooseMono`는 설정에서 고정폭 글꼴을 고른 것과 같은 길이다. */
+/** `chooseMono`는 설정에서 고정폭 글꼴을 고른 것과, `standGuest`는 화면이 터미널 자리에 칸을 세운 것과 같은 길이다. */
 const ENTRY = `
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { applyUserFonts } from "@/design/userFont";
+import { setDockGuest } from "./dockGuest";
 import { LocalTerminalHarness } from "./LocalTerminalHarness";
+window.standGuest = (title, folder) => setDockGuest({ title, folder, busy: false, body: null, onClose: () => undefined });
 window.chooseMono = (name) => applyUserFonts({ fontMono: name });
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={["/" + window.location.search]}><LocalTerminalHarness /></MemoryRouter>

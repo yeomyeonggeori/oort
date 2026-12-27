@@ -23,6 +23,13 @@ path = "src/lib.rs"
 name = "oort"
 path = "src/main.rs"
 
+[features]
+# ADR-0216 증보 2026-12-25 (수용 기준의 머리말): the one switch that moves the account's home — and so the list of
+# attached folders, its lock and its credential files — to a temporary place, and that keeps the keychain shut unless the
+# test made one of its own. Only the tests turn it on (the dev-dependency on this crate itself, below): `cargo build`
+# leaves it off, and `src/lib.rs` refuses to compile it without debug assertions, so no release has it.
+test-places = []
+
 [dependencies]
 # New in the lock (the only new third-party family of this crate). Minimal feature set: no
 # colour stack (`anstream`/`anstyle`), so the binary never colours anything and NO_COLOR is
@@ -60,7 +67,14 @@ rustix = { version = "1", default-features = false, features = ["std", "fs", "pr
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7"
 
+# A terminal of the test's own (tests/attach_changes.rs): the same crate, one more of its features.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1", default-features = false, features = ["pty"] }
+
 [dev-dependencies]
+# This crate again, with the test switch on: `cargo test` builds the `oort` the tests spawn with it, `cargo build` does
+# not look at dev-dependencies at all.
+oort-cli = { path = ".", features = ["test-places"] }
 # Drift guard (tests/wire_constants.rs) and the PG end-to-end (tests/e2e_pg.rs) boot the real
 # router. Dev-only: nothing of the server is linked into the shipped binary.
 momo-server = { path = "../momo-server" }

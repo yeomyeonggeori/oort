@@ -918,6 +918,15 @@ function curlWithHeader(valueExpression: string, url: string): string {
   );
 }
 
+/** Where a connection narrowed to one project is put: the folder this is run in (ADR-0216 D37). */
+export const DEV_PROJECT_LOGIN_KEY = "auth.devAccessProject.login" satisfies PlainMessageKey;
+
+/** The value goes in through standard input, like every other one here. */
+export function devProjectLoginCommand(origin: string): string {
+  return `read -rs ${TOKEN_ENV} && printf '%s' "$${TOKEN_ENV}" | oort login --here --server ${origin} --with-token`;
+}
+
+/** The one login serves `oort mcp` only when it says so, and each entry names its own tool (ADR-0216 D34, D35). */
 function stdioOption(
   tool: DevTool,
   e: Endpoints,
@@ -934,7 +943,7 @@ function stdioOption(
   if (tool === "claude_code") {
     steps.push(
       prose({ key: "auth.devAccessCommand.stdioClaude", values: { command: "oort mcp" } }),
-      code("claude mcp add --scope user oort -- oort mcp", TERMINAL_LABEL)
+      code("claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere", TERMINAL_LABEL)
     );
   } else if (tool === "codex") {
     steps.push(
@@ -942,12 +951,15 @@ function stdioOption(
         key: "auth.devAccessCommand.stdioCodex",
         values: { path: CODEX_CONFIG_PATH, command: "oort mcp" },
       }),
-      code('[mcp_servers.oort]\ncommand = "oort"\nargs = ["mcp"]', file(CODEX_CONFIG_PATH))
+      code(
+        '[mcp_servers.oort]\ncommand = "oort"\nargs = ["mcp", "--tool", "codex", "--anywhere"]',
+        file(CODEX_CONFIG_PATH)
+      )
     );
   } else {
     steps.push(
       prose({ key: "auth.devAccessGuide.cliAddLabel" }),
-      code("agy mcp add oort oort mcp", TERMINAL_LABEL)
+      code("agy mcp add oort oort mcp --tool antigravity --anywhere", TERMINAL_LABEL)
     );
   }
   return {
@@ -956,6 +968,22 @@ function stdioOption(
     available: cliVerified,
     titleKey: "auth.devAccessCommand.stdioTitle",
     steps,
+  };
+}
+
+/** A connection narrowed to one project, for a tool typed by hand. `oort token` never gives its value (ADR-0216 D35). */
+function projectOption(e: Endpoints, cliVerified: boolean): DevCommandOption {
+  return {
+    id: "stdio",
+    rank: 1,
+    available: cliVerified,
+    titleKey: "auth.devAccessProject.title",
+    steps: [
+      prose({ key: DEV_PROJECT_LOGIN_KEY }),
+      code(devProjectLoginCommand(e.origin), TERMINAL_LABEL),
+      prose({ key: "auth.devAccessProject.use" }),
+      code("oort work list", TERMINAL_LABEL),
+    ],
   };
 }
 
@@ -1056,6 +1084,8 @@ function envOption(tool: DevTool, e: Endpoints): DevCommandOption | null {
 export interface DevCommandOptionsConfig {
   /** Overrides `OORT_CLI_VERIFIED` for post-release verification and tests. */
   cliVerified?: boolean;
+  /** The connection is narrowed to one project: the ways that make it the one login are refused, so they are not shown. */
+  project?: boolean;
 }
 
 /**
@@ -1076,11 +1106,10 @@ export function devCommandOptions(
   const e = endpoints(context);
   if (e === null) return [];
   const cliVerified = options?.cliVerified ?? OORT_CLI_VERIFIED;
-  const list = [
-    stdioOption(tool, e, cliVerified),
-    helperOption(tool, e, cliVerified),
-    envOption(tool, e),
-  ];
+  const list =
+    options?.project === true && (tool === "cli" || tool === "other")
+      ? [projectOption(e, cliVerified), envOption(tool, e)]
+      : [stdioOption(tool, e, cliVerified), helperOption(tool, e, cliVerified), envOption(tool, e)];
   return list.filter((option): option is DevCommandOption => option !== null);
 }
 

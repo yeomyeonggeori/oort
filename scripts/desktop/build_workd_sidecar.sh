@@ -116,7 +116,9 @@ case "${1:-}" in
      publish_next_build.sh then, inside out:
        a. embeds the workd profile in the helper and signs it with
           Entitlements.workd.plist (<TEAM>.app.momo.desktop.workd only)
-       b. embeds the app profile and re-signs the outer app only with
+       b. signs the oort helper, Contents/Helpers/oort-cli.app: no profile, no
+          entitlements (checked by build_oort_cli_helper.sh --verify-bundle)
+       c. embeds the app profile and re-signs the outer app only with
           Entitlements.app.plist (device-key group only; no --deep)
      checked by check_provisioning_profile.sh --verify-app … --workd-profile ….
   2. $0 --verify-bundle "$app" --require-signed
@@ -153,7 +155,7 @@ else
   cargo build --locked -p momo-workd --bin momo-workd \
     --manifest-path "$ROOT/server-rust/Cargo.toml" --target "$triple"
 fi
-built="$ROOT/server-rust/target/$triple/$profile/momo-workd"
+built="${CARGO_TARGET_DIR:-$ROOT/server-rust/target}/$triple/$profile/momo-workd"
 is_mach_o "$built" || die "cargo did not produce a Mach-O at $built"
 version="$("$built" --version 2>/dev/null | awk '{print $NF}')"
 [ -n "$version" ] || version=0

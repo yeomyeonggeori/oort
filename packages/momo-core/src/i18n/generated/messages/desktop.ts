@@ -2,6 +2,16 @@
 export const messageKeys = [
   "desktop.adeDrawer.close",
   "desktop.agentWorkPanel.close",
+  "desktop.cli.already",
+  "desktop.cli.done",
+  "desktop.cli.failed",
+  "desktop.cli.install",
+  "desktop.cli.moveApp",
+  "desktop.cli.noLink",
+  "desktop.cli.ok",
+  "desktop.cli.pathHint",
+  "desktop.cli.reopenApp",
+  "desktop.cli.taken",
   "desktop.menu.close",
   "desktop.menu.copy",
   "desktop.menu.cut",
@@ -138,6 +148,16 @@ export const messageKeys = [
 export const argumentSpecs = {
   "desktop.adeDrawer.close": {},
   "desktop.agentWorkPanel.close": {},
+  "desktop.cli.already": {},
+  "desktop.cli.done": {},
+  "desktop.cli.failed": {},
+  "desktop.cli.install": {},
+  "desktop.cli.moveApp": {},
+  "desktop.cli.noLink": {},
+  "desktop.cli.ok": {},
+  "desktop.cli.pathHint": {},
+  "desktop.cli.reopenApp": {},
+  "desktop.cli.taken": {},
   "desktop.menu.close": {},
   "desktop.menu.copy": {},
   "desktop.menu.cut": {},
@@ -321,6 +341,16 @@ export const argumentSpecs = {
 export interface MessageArgs {
   "desktop.adeDrawer.close": Record<string, never>;
   "desktop.agentWorkPanel.close": Record<string, never>;
+  "desktop.cli.already": Record<string, never>;
+  "desktop.cli.done": Record<string, never>;
+  "desktop.cli.failed": Record<string, never>;
+  "desktop.cli.install": Record<string, never>;
+  "desktop.cli.moveApp": Record<string, never>;
+  "desktop.cli.noLink": Record<string, never>;
+  "desktop.cli.ok": Record<string, never>;
+  "desktop.cli.pathHint": Record<string, never>;
+  "desktop.cli.reopenApp": Record<string, never>;
+  "desktop.cli.taken": Record<string, never>;
   "desktop.menu.close": Record<string, never>;
   "desktop.menu.copy": Record<string, never>;
   "desktop.menu.cut": Record<string, never>;
