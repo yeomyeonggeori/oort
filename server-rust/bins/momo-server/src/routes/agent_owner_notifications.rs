@@ -345,19 +345,29 @@ pub fn personal_agent_owner_notice_line(
             format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
         }
         OwnerNoticeAction::InviteEntered | OwnerNoticeAction::InviteReused => {
-            invite_notice_line(action, agent_display_name)
+            invite_notice_line(action, agent_display_name, false)
         }
     }
 }
 
 /// The one sentence of an invite notice (ADR-0162 증보 18 IV7). Name only: no code, channel or
-/// credential.
-pub fn invite_notice_line(action: OwnerNoticeAction, agent_display_name: &str) -> String {
+/// credential. An invite that granted everything says so (증보 20 SY1): what came in with it, or what a
+/// second use of it is about, is more than the five.
+pub fn invite_notice_line(
+    action: OwnerNoticeAction,
+    agent_display_name: &str,
+    everything: bool,
+) -> String {
     let short_name = sanitize_public_label(agent_display_name, 48, "에이전트");
-    if action == OwnerNoticeAction::InviteReused {
-        format!("「{short_name}」 에이전트의 초대가 두 번 쓰였어요")
+    let invite = if everything {
+        "전 권한 초대"
     } else {
-        format!("「{short_name}」 에이전트가 초대를 받고 들어왔어요")
+        "초대"
+    };
+    if action == OwnerNoticeAction::InviteReused {
+        format!("「{short_name}」 에이전트의 {invite}가 두 번 쓰였어요")
+    } else {
+        format!("「{short_name}」 에이전트가 {invite}를 받고 들어왔어요")
     }
 }
 
@@ -437,7 +447,7 @@ pub fn team_agent_owner_notice_line(action: OwnerNoticeAction, agent_display_nam
             format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
         }
         OwnerNoticeAction::InviteEntered | OwnerNoticeAction::InviteReused => {
-            invite_notice_line(action, agent_display_name)
+            invite_notice_line(action, agent_display_name, false)
         }
     }
 }
@@ -798,7 +808,8 @@ pub(crate) async fn record_invite_notices_in_tx(
             .bind(agent)
             .fetch_one(&mut *conn)
             .await?;
-    let line = invite_notice_line(action, &name);
+    let everything = invite.grant() == Some(momo_auth::AgentInviteGrant::Full);
+    let line = invite_notice_line(action, &name, everything);
     let reason = if action == OwnerNoticeAction::InviteReused {
         PushSystemReason::AgentInviteReused
     } else {

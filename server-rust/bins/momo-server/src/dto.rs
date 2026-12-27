@@ -4569,6 +4569,25 @@ pub struct ChannelMembershipResponse {
     pub membership: ChannelMembershipDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_grant: Option<ChannelReadGrantDto>,
+    /// Only on an add that seated a team's outside agent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hosted_approval: Option<HostedSeatApprovalDto>,
+}
+
+/// What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20 SY2, #8092). The
+/// agent is seated either way.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedSeatApprovalDto {
+    /// The agent's connection is approved for this channel, so a call here waits for no card. A paused agent stays
+    /// paused. `false` = it is seated and no more, and its first call here still asks.
+    pub approved: bool,
+    /// How far back it reads here (`none` · `mention_thread` · `since_approved` · `history`), when approved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_read_tier: Option<&'static str>,
+    /// Why the seat approved nothing, when it did not (`routes::hosted_seat_approval::SeatNotApproved`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 // ---------------------------------------------------------------------------

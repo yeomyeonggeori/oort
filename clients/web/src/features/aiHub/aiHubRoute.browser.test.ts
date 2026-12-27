@@ -647,7 +647,8 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
 
               // 창 600: 문서 전체 가로 넘침 0, 탭 줄만 가로로 밀림
               await page.setViewportSize({ width: 600, height: 760 });
-              await page.waitForTimeout(80);
+              // 흐림은 탭 줄의 폭을 잰 다음 그림에 선다. 느린 기계에서는 0.08초로 모자랐다(#8126).
+              await page.waitForSelector("[data-underline-tab-strip][data-fade]", { timeout: 5_000 });
               const sixHundred = await page.evaluate(() => {
                 const strip = document.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
                 const endChevron = document.querySelector<HTMLElement>('[data-underline-tab-overflow="end"]');

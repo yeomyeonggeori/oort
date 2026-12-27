@@ -14,17 +14,24 @@
 //     통과하지 않도록 시작 전에 닫혀서 실패한다.
 // =============================================================================
 
-import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crashNotes } from "../gates/browser-keeper.mjs";
+import { lostToEngine } from "./engine-lost.mjs";
+import { runCommand } from "./run-command.mjs";
 import { parseShard, shardOf } from "./shard.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QUARANTINE_PATH = resolve(WEB_ROOT, "gates/quarantine.json");
 const DEFAULT_TIMEOUT_MS = Number(process.env.WEB_NIGHTLY_TIMEOUT_MS || 10 * 60 * 1000);
+/** 브라우저 시험 한 묶음의 한도. 클라우드에서 보통 25~38분이고, 1.65배 느린 기계에서는 45분에 136파일 중 110까지만 돌았다(2026-12-28, 실행 52147872308). */
+const BROWSER_TIMEOUT_MS = Math.max(DEFAULT_TIMEOUT_MS * 2, 70 * 60 * 1000);
+/** 모두 합친 한도. 야간 잡(120분, 설치 5분)이 통째로 끊기면 요약도 없으므로, 그 전에 남은 것을 「돌지 못함」(실패)으로 적고 끝낸다. */
+const BUDGET_MS = Number(process.env.WEB_NIGHTLY_BUDGET_MS || 112 * 60 * 1000);
+const STARTED_AT = Date.now();
 /** 게이트가 재지 못했다고 스스로 말하는 종료 코드(`gates/still-measure.mjs` 의 `finalVerdict`). 어느 게이트든 같다. */
 const NOT_MEASURED_EXIT = 3;
 const NODE_BIN = process.execPath;
@@ -104,7 +111,8 @@ function buildGateCatalog(engines) {
       script: "gates/gate-background-resume.mjs",
       env: engineEnv("BACKGROUND_GATE_ENGINE", engines, { single: true }),
     },
-    { name: "gate:boot", phase: "prod-dist", script: "gates/gate-boot-budget.mjs" },
+    // 바로 앞에서 지은 `dist/` 를 그대로 쓴다(혼자 돌릴 때는 스스로 짓는다).
+    { name: "gate:boot", phase: "prod-dist", script: "gates/gate-boot-budget.mjs", env: { BOOT_GATE_REUSE_DIST: "1" } },
     { name: "gate:channel-header", phase: "prod-dist", script: "gates/gate-channel-header.mjs" },
     { name: "gate:composer", phase: "prod-dist", script: "gates/gate-composer.mjs" },
     { name: "gate:connection", phase: "prod-dist", script: "gates/gate-connection.mjs" },
@@ -145,6 +153,8 @@ function buildGateCatalog(engines) {
       phase: "prod-dist",
       script: "gates/gate-suggest-fold.mjs",
       env: engineEnv("SUGGEST_FOLD_ENGINES", engines),
+      // 184줄, 클라우드에서 한 줄에 2.8초쯤이라 다 돌면 9분에 가깝다(밤에 끝까지 돈 적은 아직 없다).
+      timeoutMs: 20 * 60 * 1000,
     },
     { name: "gate:theme", phase: "prod-dist", script: "gates/gate-theme.mjs" },
     {
@@ -292,51 +302,32 @@ function checkInstalledBrowsers(engines) {
   }
 }
 
-function runCommand(cmd, args, { env = {}, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-  const started = Date.now();
-  return new Promise((resolveRun) => {
-    const child = spawn(cmd, args, {
-      cwd: WEB_ROOT,
-      env: { ...process.env, ...env },
-      stdio: "inherit",
-    });
-    let timedOut = false;
-    const timer =
-      timeoutMs > 0
-        ? setTimeout(() => {
-            timedOut = true;
-            child.kill("SIGTERM");
-            setTimeout(() => child.kill("SIGKILL"), 5_000).unref();
-          }, timeoutMs)
-        : null;
-
-    child.once("error", (err) => {
-      if (timer) clearTimeout(timer);
-      resolveRun({
-        code: 1,
-        durationMs: Date.now() - started,
-        detail: `실행 실패: ${err.message}`,
-      });
-    });
-    child.once("close", (code, signal) => {
-      if (timer) clearTimeout(timer);
-      const durationMs = Date.now() - started;
-      if (timedOut) {
-        resolveRun({ code: 124, durationMs, detail: `시간 초과 (${Math.round(timeoutMs / 1000)}s)` });
-        return;
-      }
-      if (signal) {
-        resolveRun({ code: 1, durationMs, detail: `시그널 종료 (${signal})` });
-        return;
-      }
-      resolveRun({ code: code ?? 1, durationMs, detail: code === 0 ? "ok" : `exit ${code}` });
-    });
-  });
-}
+/** 남은 시간 안에서만 돌린다. */
+const run = (cmd, args, { env, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) =>
+  runCommand(cmd, args, { cwd: WEB_ROOT, env, timeoutMs: Math.max(60_000, Math.min(timeoutMs, BUDGET_MS - (Date.now() - STARTED_AT))) });
 
 function fmtSeconds(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
+
+/** 시험 파일들을 한 번 돌리고 vitest JSON 보고(`suites`, 없으면 null)를 돌려준다. */
+async function runVitest(files) {
+  const tmpDir = mkdtempSync(join(tmpdir(), "oort-web-nightly-vitest-"));
+  const reportFile = join(tmpDir, "vitest-report.json");
+  try {
+    const res = await run(
+      NPX_BIN,
+      // 정리(`afterAll`)의 한도는 vitest 기본이 10초다. 느린 기계에서 브라우저 둘을 닫다가 넘겼다(#8126).
+      ["vitest", "run", "--hookTimeout=60000", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...files],
+      { timeoutMs: BROWSER_TIMEOUT_MS }
+    );
+    const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, "utf8")) : null;
+    return { res, suites: report && (Array.isArray(report.testResults) ? report.testResults : []) };
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+const relName = (suite) => relative(WEB_ROOT, suite.name || "").replaceAll("\\", "/") || "browser-tests";
 
 async function runBrowserTests(files, quarantine, results) {
   const active = [];
@@ -350,64 +341,64 @@ async function runBrowserTests(files, quarantine, results) {
   if (active.length === 0) return;
 
   console.log(`\n=== [browser-tests] Vitest 브라우저 시험 ${active.length}파일 ===`);
-  const tmpDir = mkdtempSync(join(tmpdir(), "oort-web-nightly-vitest-"));
-  const reportFile = join(tmpDir, "vitest-report.json");
-  try {
-    const res = await runCommand(
-      NPX_BIN,
-      ["vitest", "run", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...active],
-      { timeoutMs: Math.max(DEFAULT_TIMEOUT_MS * 2, 20 * 60 * 1000) }
-    );
+  let { res, suites } = await runVitest(active);
+  if (!suites) {
+    results.failed.push({
+      name: "browser-tests",
+      durationMs: res.durationMs,
+      detail: `vitest JSON 보고 없음 (${res.detail})`,
+    });
+    return;
+  }
 
-    if (!existsSync(reportFile)) {
+  // 브라우저가 저절로 꺼지거나 엔진 안에서 난 오류로만 떨어진 파일은 한 번 더 돌린다(#8126). 두 번째는 까닭과 상관없이 그대로 세고, 요약에 이름을 남긴다.
+  const lost = lostToEngine(suites);
+  if (lost.length > 0) {
+    for (const { file, why } of lost) {
+      results.retried.push({ name: relName({ name: file }), why });
+      console.warn(`\n--- [ENGINE] ${relName({ name: file })}: ${why} — 한 번 더 돌린다 ---`);
+    }
+    console.warn(crashNotes());
+    const second = await runVitest(lost.map(({ file }) => relName({ name: file })));
+    const again = new Set(lost.map(({ file }) => file));
+    if (second.suites) ({ res, suites } = { res: second.res, suites: [...suites.filter((suite) => !again.has(suite.name)), ...second.suites] });
+  }
+
+  let ranAny = false;
+  const seen = new Set();
+
+  for (const suite of suites) {
+    const rel = relName(suite);
+    seen.add(rel);
+    const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : [];
+    const passedCount = assertions.filter((a) => a.status === "passed").length;
+    const failedCount = assertions.filter((a) => a.status === "failed").length;
+    const durationMs = Math.max(0, (suite.endTime ?? 0) - (suite.startTime ?? 0));
+    if (passedCount > 0 || failedCount > 0) ranAny = true;
+
+    if (suite.status === "passed" && failedCount === 0 && passedCount > 0) {
+      results.passed.push({ name: rel, durationMs });
+    } else if (suite.status === "passed" && passedCount === 0) {
+      // 조용히 건너뛰어 0건 실행된 브라우저 시험은 통과로 치지 않는다.
+      results.failed.push({ name: rel, durationMs, detail: "실행된 단정 0건(브라우저 건너뜀)" });
+    } else {
       results.failed.push({
-        name: "browser-tests",
-        durationMs: res.durationMs,
-        detail: `vitest JSON 보고 없음 (${res.detail})`,
+        name: rel,
+        durationMs,
+        detail: failedCount > 0 ? `${failedCount}건 실패` : `suite status=${suite.status ?? "failed"}`,
       });
-      return;
     }
+  }
 
-    const report = JSON.parse(readFileSync(reportFile, "utf8"));
-    const suiteList = Array.isArray(report.testResults) ? report.testResults : [];
-    let ranAny = false;
-    const seen = new Set();
+  // 돌리라고 한 파일이 보고에 없으면(조용히 빠짐) 통과가 아니다.
+  for (const file of active) {
+    if (!seen.has(file)) results.failed.push({ name: file, durationMs: 0, detail: "보고에 없음(돌지 않음)" });
+  }
 
-    for (const suite of suiteList) {
-      const rel = relative(WEB_ROOT, suite.name || "").replaceAll("\\", "/") || "browser-tests";
-      seen.add(rel);
-      const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : [];
-      const passedCount = assertions.filter((a) => a.status === "passed").length;
-      const failedCount = assertions.filter((a) => a.status === "failed").length;
-      const durationMs = Math.max(0, (suite.endTime ?? 0) - (suite.startTime ?? 0));
-      if (passedCount > 0 || failedCount > 0) ranAny = true;
-
-      if (suite.status === "passed" && failedCount === 0 && passedCount > 0) {
-        results.passed.push({ name: rel, durationMs });
-      } else if (suite.status === "passed" && passedCount === 0) {
-        // 조용히 건너뛰어 0건 실행된 브라우저 시험은 통과로 치지 않는다.
-        results.failed.push({ name: rel, durationMs, detail: "실행된 단정 0건(브라우저 건너뜀)" });
-      } else {
-        results.failed.push({
-          name: rel,
-          durationMs,
-          detail: failedCount > 0 ? `${failedCount}건 실패` : `suite status=${suite.status ?? "failed"}`,
-        });
-      }
-    }
-
-    // 돌리라고 한 파일이 보고에 없으면(조용히 빠짐) 통과가 아니다.
-    for (const file of active) {
-      if (!seen.has(file)) results.failed.push({ name: file, durationMs: 0, detail: "보고에 없음(돌지 않음)" });
-    }
-
-    if (res.code !== 0 && results.failed.length === 0) {
-      results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: res.detail });
-    } else if (!ranAny) {
-      results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: "실행된 브라우저 시험 0건" });
-    }
-  } finally {
-    rmSync(tmpDir, { recursive: true, force: true });
+  if (res.code !== 0 && results.failed.length === 0) {
+    results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: res.detail });
+  } else if (!ranAny) {
+    results.failed.push({ name: "browser-tests", durationMs: res.durationMs, detail: "실행된 브라우저 시험 0건" });
   }
 }
 
@@ -429,6 +420,12 @@ function writeSummary(results, totalMs, engines) {
     lines.push(`재지 않은 항목 (${results.unmeasured.length}건, 통과가 아니에요):`);
     for (const item of results.unmeasured) {
       lines.push(`  - ${item.name} (${fmtSeconds(item.durationMs)})`);
+    }
+  }
+  if (results.retried.length > 0) {
+    lines.push(`엔진 오류로 한 번 더 돌린 파일 (${results.retried.length}건):`);
+    for (const item of results.retried) {
+      lines.push(`  - ${item.name}: ${item.why}`);
     }
   }
   if (results.quarantined.length > 0) {
@@ -460,6 +457,13 @@ function writeSummary(results, totalMs, engines) {
       md.push(`#### 재지 않은 항목 (${results.unmeasured.length}건, 통과가 아니에요)`, "");
       for (const item of results.unmeasured) {
         md.push(`- \`${item.name}\` (${fmtSeconds(item.durationMs)})`);
+      }
+      md.push("");
+    }
+    if (results.retried.length > 0) {
+      md.push(`#### 엔진 오류로 한 번 더 돌린 파일 (${results.retried.length}건)`, "");
+      for (const item of results.retried) {
+        md.push(`- \`${item.name}\` — ${item.why}`);
       }
       md.push("");
     }
@@ -544,7 +548,7 @@ async function main() {
     checkInstalledBrowsers(engines);
   }
 
-  const results = { passed: [], failed: [], unmeasured: [], quarantined: [] };
+  const results = { passed: [], failed: [], unmeasured: [], retried: [], quarantined: [] };
 
   /** 게이트 하나를 돌려 결과에 적고 종료 코드를 돌려준다(격리면 null). */
   const runGate = async (gate) => {
@@ -553,8 +557,13 @@ async function main() {
       results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
       return null;
     }
+    if (Date.now() - STARTED_AT >= BUDGET_MS) {
+      console.error(`\n--- [FAIL] ${gate.name}: 시간이 모자라 돌지 못함 ---`);
+      results.failed.push({ name: gate.name, durationMs: 0, detail: "시간이 모자라 돌지 못함" });
+      return 1;
+    }
     console.log(`\n=== [RUN] ${gate.name} (${gate.script}) ===`);
-    const { code, durationMs, detail } = await runCommand(NODE_BIN, [gate.script], { env: gate.env ?? {} });
+    const { code, durationMs, detail } = await run(NODE_BIN, [gate.script], { env: gate.env ?? {}, timeoutMs: gate.timeoutMs });
     if (code === 0) {
       console.log(`--- [PASS] ${gate.name} (${fmtSeconds(durationMs)}) ---`);
       results.passed.push({ name: gate.name, durationMs });
@@ -600,8 +609,8 @@ async function main() {
       const bundleOnly = browserKind === "browser";
       console.log(`\n=== [BUILD] ${bundleOnly ? "npx vite build" : "npm run build"} (표준 dist/) ===`);
       const buildRes = bundleOnly
-        ? await runCommand(NPX_BIN, ["vite", "build"])
-        : await runCommand(NPM_BIN, ["run", "build"]);
+        ? await run(NPX_BIN, ["vite", "build"])
+        : await run(NPM_BIN, ["run", "build"]);
       buildOk = buildRes.code === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"));
       if (!buildOk) {
         for (const gate of prodGates) {
@@ -629,7 +638,7 @@ async function main() {
       continue;
     }
     console.log(`\n=== [BUILD] npx vite build --mode ${mode} ===`);
-    const buildRes = await runCommand(NPX_BIN, ["vite", "build", "--mode", mode]);
+    const buildRes = await run(NPX_BIN, ["vite", "build", "--mode", mode]);
     if (buildRes.code !== 0) {
       for (const gate of modeGates) {
         if (quarantine.has(gate.name)) {

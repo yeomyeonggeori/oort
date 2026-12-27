@@ -48,6 +48,8 @@ import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.IMAGE_CARD_GATE_PORT || 5489);
+/** `dist` 대신 띄울 번들(사보타주 · 다른 판). */
+const dist = resolve(webRoot, process.env.IMAGE_CARD_DIST || "dist");
 const origin = `http://127.0.0.1:${port}`;
 const proveRed = process.env.IMAGE_CARD_PROVE_RED || "";
 const engines = (process.env.IMAGE_CARD_ENGINES || "chromium,webkit")
@@ -708,11 +710,13 @@ function assertFixture(scenario, fixture, m) {
 
   // 3. 해상도: 표시 크기 × DPR 이하의 원본 픽셀만 그린다. 원본이 보통 상자 안에 들어가는 작은
   //    그림은 예외다 — 없는 픽셀은 만들 수 없으므로 원본 크기에서 멈추는 것(위 「원본보다 크게」)이 규칙이다.
+  //    열이 원본보다 좁으면(스크롤 막대가 자리를 차지하는 리눅스의 360 — 235) 열에 맞춰 비율대로 준다.
   if (fixture.kind === "small") {
+    const width = Math.min(fixture.w, column);
     check(
-      Math.abs(m.width - fixture.w) <= 0.5 && Math.abs(m.height - fixture.h) <= 0.5,
+      Math.abs(m.width - width) <= 0.5 && Math.abs(m.height - (fixture.h * width) / fixture.w) <= 0.5,
       `${label}: 작은 그림이 원본 크기가 아니다`,
-      `표시 ${m.width.toFixed(1)}x${m.height.toFixed(1)} / 원본 ${fixture.w}x${fixture.h}`
+      `표시 ${m.width.toFixed(1)}x${m.height.toFixed(1)} / 원본 ${fixture.w}x${fixture.h} (열 ${m.column})`
     );
   } else {
     check(
@@ -763,9 +767,15 @@ async function checkHoverOverlay(page, world, index, name, scenario) {
   }
   await figure.hover();
   const overlay = figure.getByTestId("attachment-image-actions");
-  await overlay.waitFor({ timeout: 5_000 });
-  const actions = await overlay.boundingBox();
-  const picture = await figure.locator("img").boundingBox();
+  // 느린 기계에서는 줄이 섰다가 다시 그려지는 사이에 걸려 자리를 못 읽는다: 읽힐 때까지 다시 가리킨다.
+  let actions = null;
+  let picture = null;
+  for (let attempt = 0; attempt < 20 && (actions === null || picture === null); attempt += 1) {
+    if (attempt > 0) await figure.hover();
+    await overlay.waitFor({ timeout: 5_000 }).catch(() => {});
+    actions = await overlay.boundingBox({ timeout: 500 }).catch(() => null);
+    picture = await figure.locator("img").boundingBox();
+  }
   if (actions === null || picture === null) {
     check(false, `${where}: 호버 행동 줄을 잴 수 없다`);
   } else if (picture.height >= 48) {
@@ -825,9 +835,10 @@ async function exerciseTimeline(browser, world, scenario) {
   // 낮은 그림(알약이 될 수 있는 것)만 모서리를 픽셀로 본다. 높은 그림은 반경이 높이에 비해 작아
   // 판별할 것이 없고, 색이 바탕과 비슷한 그림은 판별이 불가능하다.
   const decoder = await context.newPage();
-  for (const [fixture, m] of measured) {
+  for (const [index, [fixture, m]] of measured.entries()) {
     if (fixture.kind === "wide" && fixture.h <= 120) {
-      m.cut = await measureCornerCut(page, decoder, m);
+      // 찍기 직전의 자리를 다시 읽는다. 뒤의 그림을 재며 목록이 스크롤됐으면 앞에서 읽은 자리는 빈 바탕이다(#8126 — 글이 넓은 리눅스에서 밤마다 그랬다).
+      m.cut = await measureCornerCut(page, decoder, await settleAndMeasure(page, imageSelector(world.messages[index].id)));
     }
   }
   await decoder.close();
@@ -1009,7 +1020,7 @@ const VIEWPORTS = [
 ];
 
 async function main() {
-  if (!existsSync(resolve(webRoot, "dist/index.html"))) {
+  if (!existsSync(resolve(dist, "index.html"))) {
     throw new Error("dist/ is missing. Run npm run build first.");
   }
   if (proveRed !== "" && !["pill", "narrow", "upscale", "thumb"].includes(proveRed)) {
@@ -1019,6 +1030,7 @@ async function main() {
     webRoot,
     port,
     portEnvVar: "IMAGE_CARD_GATE_PORT",
+    extraArgs: ["--outDir", dist],
   });
   try {
     const launchers = { chromium, webkit };

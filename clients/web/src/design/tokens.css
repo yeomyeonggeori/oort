@@ -1793,9 +1793,11 @@
     filter var(--motion-standard) var(--motion-ease-standard);
 }
 
+/* 흐림은 `none` 이 아니라 `blur(0)` 에서 끝난다. 그림은 같은데, `none` 으로 가는 전환은 리눅스 WebKit(WPE · GTK)의 합성 스레드를 죽인다(#8126:
+ * 대화를 열 때 119번 중 14번, `blur(0)` 이면 120번 중 0번). */
 .skel[data-ready="true"] .skel-content {
   opacity: 1;
-  filter: none;
+  filter: blur(0);
   pointer-events: auto;
 }
 
@@ -1812,6 +1814,12 @@
 .skel.is-sizing {
   overflow: hidden;
   transition: height var(--motion-standard) var(--motion-ease-standard);
+}
+
+/* 다 바뀐 뒤에는 필터를 걷는다: `none` 이 아닌 필터는 안의 `position: fixed` 의 기준 상자가 된다. 전환 없이 한 번에 걷는다. */
+.skel.is-settled .skel-content {
+  filter: none;
+  transition: none;
 }
 
 /* Out of the grid's size contribution once the host is already content-sized. */
@@ -3668,7 +3676,7 @@
     -webkit-line-clamp: 3;
   }
 }
-/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. */
+/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. 폰 폭의 칸(44)은 세 줄까지 담는다: 손가락으로는 잘린 뒤를 볼 길(`title`)이 없다. */
 @utility request-card-aside {
   display: -webkit-box;
   flex: 0 1 auto;
@@ -3681,6 +3689,10 @@
   line-height: 1.25;
   text-align: end;
   word-break: keep-all;
+
+  @media (width < 600px) {
+    -webkit-line-clamp: 3;
+  }
 }
 @utility request-card-wake {
   position: relative;

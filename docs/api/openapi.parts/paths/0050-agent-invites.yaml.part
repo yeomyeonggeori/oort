@@ -7,7 +7,9 @@
         Creating the invite **is** the approval. Full human app session of an active workspace
         `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
         `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
-        paused team agent, a `pairing_pending` connection and the invite. `code` is returned only
+        paused team agent, a `pairing_pending` connection and the invite. The approval is one of two
+        closed sets (ADR-0162 증보 20, #8092): the five an invite grants when `approvedScopes` is left
+        out, or all eight a connection may hold when the maker says so. `code` is returned only
         here, works once, and expires after one hour. The screen builds the address as
         `<API base>/v1/agent-invites/{invite.id}#<code>`; the server does not know its own public
         address. Order of refusals: permission, switch, content. Off unless both

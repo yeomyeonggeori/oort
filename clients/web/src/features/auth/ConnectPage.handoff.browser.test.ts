@@ -80,7 +80,7 @@ afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
   await server?.close();
   if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
-});
+}, 60_000);
 
 type Call = { host: string; path: string; method: string; body: string };
 type Frame = { field: string | null; active: string | null };
