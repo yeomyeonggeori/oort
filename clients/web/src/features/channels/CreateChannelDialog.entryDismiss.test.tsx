@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Channel } from "@momo/core/lib/api";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
 import { CreateChannelProvider } from "./CreateChannelDialog";
 import { useOpenCreateChannel } from "./useCreateChannel";
 

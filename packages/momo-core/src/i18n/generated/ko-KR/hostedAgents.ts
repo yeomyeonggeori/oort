@@ -853,6 +853,42 @@ export const catalog: MessageCatalog = {
       "value": "승인 기다리는 중"
     }
   ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "부른 글과 이어진 답만 읽어요"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "권한 바꾸기"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "전 권한"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "지난 대화까지 읽어요"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 전 권한 초대를 못 만들어요"
+    }
+  ],
   "hostedAgents.invite.action": [
     {
       "type": 0,
@@ -3058,6 +3094,20 @@ export const catalog: MessageCatalog = {
       "value": "개인 에이전트는 추가 요청으로만 이 채널에 넣을 수 있어요."
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "의 지난 대화까지 읽어요"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3212,6 +3262,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 시도"
+    }
+  ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "처음 부를 때 한 번 물어요"
     }
   ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [

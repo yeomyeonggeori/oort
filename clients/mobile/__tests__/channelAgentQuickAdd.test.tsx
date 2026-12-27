@@ -18,6 +18,7 @@ import * as ReactNative from 'react-native';
 
 import {Composer} from '../src/features/conversation/Composer';
 import * as hostedQueries from '../src/features/hostedAgents/queries';
+import {useChannelSeats} from '../src/features/hostedAgents/useChannelSeats';
 import {ChannelAgentInviteTab} from '../src/shell/ChannelAgentInviteTab';
 import {ConversationInfoPage} from '../src/features/conversation/ConversationInfoPage';
 import {__setNonSecretStore} from '../src/storage/kv';
@@ -174,6 +175,14 @@ const BASE_MEMBERS: RosterMember[] = [
   }),
 ];
 
+/** 앉히는 일은 시트가 들고 두 칸에 나눠 준다. */
+function TabWithSeats(props: Omit<React.ComponentProps<typeof ChannelAgentInviteTab>, 'seats'>) {
+  const {workspaceId, channelId, channelName, viewerRole, directory} = props;
+  const isAdmin = viewerRole === 'owner' || viewerRole === 'admin';
+  const seats = useChannelSeats({workspaceId, channelId, channelName, isAdmin, directory});
+  return <ChannelAgentInviteTab {...props} seats={seats} />;
+}
+
 function renderTab(over: {
   role?: 'owner' | 'admin' | 'member' | 'guest';
   offline?: boolean;
@@ -185,7 +194,7 @@ function renderTab(over: {
   const directory = makeDirectory(members);
   const rendered = render(
     <QueryClientProvider client={client}>
-      <ChannelAgentInviteTab
+      <TabWithSeats
         workspaceId={WS}
         channelId={CH}
         channelName="출시"

@@ -33,6 +33,7 @@ const dist = resolve(process.env.DIST || join(webRoot, "dist"));
 /** 이슈 #8029 의 상한(gzip). 가르기 전에는 한 덩어리 1,740 KB 였다. */
 const CEILING = 1_200_000;
 // 2026-12-22 실측 434 KB · 1,069 KB 에 여유 약 5%. 12-25에 채널까지 1,127 KB가 되어 에이전트 연결 창을 처음 열 때 받게 옮겼다(1,112 KB).
+// 12-28에는 1,118 KB에서 멤버 추가 창과 에이전트 초대 창을 옮겼다(1,105 KB).
 const BOOT_BUDGET = 460_000;
 const CHANNEL_BUDGET = 1_120_000;
 
@@ -53,6 +54,8 @@ const LAZY_MARKERS = [
   ["팀 보관함(이모티콘)", "team-expressions"],
   ["프로젝트 화면", "projects-route"],
   ["에이전트 연결 창", "hosted-agent-wizard"],
+  ["멤버 추가 창", "add-channel-member-dialog"],
+  ["에이전트 초대 창", "agent-invite-dialog"],
   // 0.3초를 넘겨 기다릴 때 받는다(#8097). 재생기가 실리면 그림의 주소도 함께 실린다.
   ["코메토의 그림 재생기", "data-cometto-sprite"],
   ["QR 그리기", "data-qr-modules"],

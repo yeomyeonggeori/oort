@@ -18,7 +18,8 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
-import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
+import { AddChannelMemberDialog } from "./LazyAddChannelMemberDialog";
 import { useOpenAddChannelMember, type AddChannelMemberTarget } from "./useAddChannelMember";
 
 // #7506 AI-U1: 웹·데스크탑 에이전트 초대 I1~I5, 보안 경계(팀원 0 노출 · 미확인 제품 기본 아이콘 ·
@@ -186,8 +187,8 @@ let openFn: ((target: AddChannelMemberTarget) => void) | null = null;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-  // 연결 창은 처음 열 때 받는다(#8029). 여기서는 받아 둔 뒤의 동작을 본다.
-  await HostedAgentWizard.preload();
+  // 창은 처음 열 때 받는다(#8029 · #8092). 여기서는 받아 둔 뒤의 동작을 본다.
+  await Promise.all([HostedAgentWizard.preload(), AddChannelMemberDialog.preload()]);
   ko = await koreanLocale();
   en = await createAppLocale(
     {

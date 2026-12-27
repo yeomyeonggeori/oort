@@ -773,6 +773,42 @@ export const catalog: MessageCatalog = {
       "value": "等待批准"
     }
   ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "基本"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "只读取呼叫它的消息和后续回复"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "更改权限"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "全部权限"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "也会读取以前的对话"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器还不能创建全部权限的邀请"
+    }
+  ],
   "hostedAgents.invite.action": [
     {
       "type": 0,
@@ -2909,6 +2945,20 @@ export const catalog: MessageCatalog = {
       "value": "个人智能体只能通过申请方式添加到频道。"
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "也会读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 以前的对话"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3075,6 +3125,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重试"
+    }
+  ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "第一次呼叫时会询问一次"
     }
   ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [

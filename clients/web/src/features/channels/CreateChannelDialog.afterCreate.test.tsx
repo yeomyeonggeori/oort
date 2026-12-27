@@ -16,8 +16,9 @@ import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { useDirectory } from "@/features/workspace/useWorkspace";
-import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
 import { CreateChannelProvider } from "./CreateChannelDialog";
+import { AddChannelMemberDialog } from "./LazyAddChannelMemberDialog";
 import { useOpenCreateChannel } from "./useCreateChannel";
 
 // 채널을 만든 직후(#5784, QA 9·10).
@@ -190,8 +191,10 @@ async function createAs(kind: "public" | "private"): Promise<void> {
   await settle();
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 멤버 추가 창은 따로 받는다(#8092). 여기서는 받아 둔 뒤의 동작을 본다.
+  await AddChannelMemberDialog.preload();
 });
 beforeEach(() => {
   api.createChannel.mockReset();

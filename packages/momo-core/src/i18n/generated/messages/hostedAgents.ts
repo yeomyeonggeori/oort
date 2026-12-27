@@ -89,6 +89,12 @@ export const messageKeys = [
   "hostedAgents.entry.teamHint",
   "hostedAgents.entry.title",
   "hostedAgents.entry.waiting",
+  "hostedAgents.invite.accessBase",
+  "hostedAgents.invite.accessBaseReads",
+  "hostedAgents.invite.accessChangeAria",
+  "hostedAgents.invite.accessFull",
+  "hostedAgents.invite.accessFullReads",
+  "hostedAgents.invite.accessFullUnsupported",
   "hostedAgents.invite.action",
   "hostedAgents.invite.adminOnly",
   "hostedAgents.invite.arrival",
@@ -329,6 +335,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.permWriteMessagesOnly",
   "hostedAgents.quickAdd.permZeroExtraGrants",
   "hostedAgents.quickAdd.personalRequiresRequest",
+  "hostedAgents.quickAdd.readsHistory",
   "hostedAgents.quickAdd.recheck",
   "hostedAgents.quickAdd.recheckAria",
   "hostedAgents.quickAdd.rechecking",
@@ -345,6 +352,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.restrictedDm",
   "hostedAgents.quickAdd.restrictedGuests",
   "hostedAgents.quickAdd.retry",
+  "hostedAgents.quickAdd.seatedAsks",
   "hostedAgents.quickAdd.serverUnsupportedDesktop",
   "hostedAgents.quickAdd.serverUnsupportedPhone",
   "hostedAgents.quickAdd.tabAgents",
@@ -596,6 +604,12 @@ export const argumentSpecs = {
   "hostedAgents.entry.teamHint": {},
   "hostedAgents.entry.title": {},
   "hostedAgents.entry.waiting": {},
+  "hostedAgents.invite.accessBase": {},
+  "hostedAgents.invite.accessBaseReads": {},
+  "hostedAgents.invite.accessChangeAria": {},
+  "hostedAgents.invite.accessFull": {},
+  "hostedAgents.invite.accessFullReads": {},
+  "hostedAgents.invite.accessFullUnsupported": {},
   "hostedAgents.invite.action": {},
   "hostedAgents.invite.adminOnly": {},
   "hostedAgents.invite.arrival": {
@@ -962,6 +976,9 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.permWriteMessagesOnly": {},
   "hostedAgents.quickAdd.permZeroExtraGrants": {},
   "hostedAgents.quickAdd.personalRequiresRequest": {},
+  "hostedAgents.quickAdd.readsHistory": {
+    "channel": "string"
+  },
   "hostedAgents.quickAdd.recheck": {},
   "hostedAgents.quickAdd.recheckAria": {
     "handle": "string",
@@ -993,6 +1010,7 @@ export const argumentSpecs = {
     "channel": "string"
   },
   "hostedAgents.quickAdd.retry": {},
+  "hostedAgents.quickAdd.seatedAsks": {},
   "hostedAgents.quickAdd.serverUnsupportedDesktop": {},
   "hostedAgents.quickAdd.serverUnsupportedPhone": {},
   "hostedAgents.quickAdd.tabAgents": {},
@@ -1216,6 +1234,12 @@ export interface MessageArgs {
   "hostedAgents.entry.teamHint": Record<string, never>;
   "hostedAgents.entry.title": Record<string, never>;
   "hostedAgents.entry.waiting": Record<string, never>;
+  "hostedAgents.invite.accessBase": Record<string, never>;
+  "hostedAgents.invite.accessBaseReads": Record<string, never>;
+  "hostedAgents.invite.accessChangeAria": Record<string, never>;
+  "hostedAgents.invite.accessFull": Record<string, never>;
+  "hostedAgents.invite.accessFullReads": Record<string, never>;
+  "hostedAgents.invite.accessFullUnsupported": Record<string, never>;
   "hostedAgents.invite.action": Record<string, never>;
   "hostedAgents.invite.adminOnly": Record<string, never>;
   "hostedAgents.invite.arrival": { actor: string; agent: string; josa: string };
@@ -1456,6 +1480,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.permWriteMessagesOnly": Record<string, never>;
   "hostedAgents.quickAdd.permZeroExtraGrants": Record<string, never>;
   "hostedAgents.quickAdd.personalRequiresRequest": Record<string, never>;
+  "hostedAgents.quickAdd.readsHistory": { channel: string };
   "hostedAgents.quickAdd.recheck": Record<string, never>;
   "hostedAgents.quickAdd.recheckAria": { handle: string; name: string };
   "hostedAgents.quickAdd.rechecking": Record<string, never>;
@@ -1472,6 +1497,7 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.restrictedDm": Record<string, never>;
   "hostedAgents.quickAdd.restrictedGuests": { channel: string };
   "hostedAgents.quickAdd.retry": Record<string, never>;
+  "hostedAgents.quickAdd.seatedAsks": Record<string, never>;
   "hostedAgents.quickAdd.serverUnsupportedDesktop": Record<string, never>;
   "hostedAgents.quickAdd.serverUnsupportedPhone": Record<string, never>;
   "hostedAgents.quickAdd.tabAgents": Record<string, never>;

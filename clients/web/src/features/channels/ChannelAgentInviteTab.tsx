@@ -36,6 +36,8 @@ import { ListGroup, ListRowSkeleton } from "@/design/ui/list-row";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { AgentBrandTile } from "@/features/hostedAgents/AgentBrandTile";
+import { OutsideSeatRow, QUICK_ADD_OFFLINE_ID } from "@/features/hostedAgents/OutsideSeatRow";
+import type { ChannelSeats } from "@/features/hostedAgents/useChannelSeats";
 import {
   useChannelAgentQuickAddController,
   type PersonalCardLocalState,
@@ -48,6 +50,7 @@ import {
 // - 팀 에이전트 → 내 에이전트 순(I1-Q3 가). 남의 개인 에이전트는 보이지 않는다.
 // - 팀원에게는 팀 카드 대신 한 줄 안내만 둔다(I2-Q3 가).
 // - 완료 뒤 창은 열린 채 카드가 「들어왔어요 · 대화로」로 바뀐다(I4-Q1 가).
+// - 바로 넣기 후보가 아닌 팀의 바깥 에이전트(전 권한 연결)는 카드 다음에 한 줄로 선다(#8092).
 // - 응답 유실 시 서버를 다시 읽어 확인하고, 미확인이면 「다시 확인」(읽기 전용)을 둔다(I4-Q2 가).
 // =============================================================================
 
@@ -788,6 +791,7 @@ export function ChannelAgentInviteTab({
   onAgentAdded,
   onOpenGuide,
   onBusyChange,
+  seats,
   teamAi,
   invites,
 }: {
@@ -801,6 +805,8 @@ export function ChannelAgentInviteTab({
   onAgentAdded?: (handle: string) => void;
   onOpenGuide: () => void;
   onBusyChange?: (busy: boolean) => void;
+  /** 채널에 앉히는 일. 「사람」 칸과 나눠 쓴다. */
+  seats: ChannelSeats;
   /** 「우리 팀」 묶음(시안 W1). 초대를 받는 서버에서만 온다. */
   teamAi?: ReactNode;
   /** 「다른 곳에서 쓰는 에이전트」 묶음(시안 W1). 있으면 옛 안내(「다른 에이전트 연결하기」 · 빈 목록 · 지원 안내)를 대신한다. */
@@ -824,15 +830,22 @@ export function ChannelAgentInviteTab({
   const restrictedReason = restrictedState?.reason ?? null;
   const restrictedBanner = restrictedState?.banner ?? null;
 
-  const hasTeamCards = ctrl.isAdmin && ctrl.filteredTeamCandidates.length > 0;
+  // 안내가 「여기서는 바로 넣을 수 없어요」라고 말하는 동안에는 그 곁에 넣는 단추를 세우지 않는다.
+  const outsideRows =
+    ctrl.isAdmin && !ctrl.teamFailed && restrictedState === null && (invites !== undefined || !ctrl.teamUnsupported)
+      ? seats.outside([...(ctrl.teamData?.candidates ?? []), ...ctrl.filteredTeamCandidates], query)
+      : [];
+  const teamCount = ctrl.isAdmin ? ctrl.filteredTeamCandidates.length + outsideRows.length : 0;
   const hasPersonalCards = ctrl.personalRows.length > 0;
+  const loading = ctrl.loading || (ctrl.isAdmin && seats.loading);
   const isEmpty =
-    invites === undefined && !ctrl.loading && !hasTeamCards && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
+    invites === undefined && !loading && teamCount === 0 && !hasPersonalCards && !(ctrl.isAdmin && ctrl.teamFailed);
 
   return (
     <div className="flex flex-col gap-4" data-testid="channel-agent-invite-tab">
       {offline && (
         <p
+          id={QUICK_ADD_OFFLINE_ID}
           className="flex items-start gap-2 rounded-lg bg-sheet px-3 py-2 text-label text-warn"
           role="status"
           data-testid="quick-add-offline"
@@ -917,7 +930,7 @@ export function ChannelAgentInviteTab({
 
       {teamAi}
 
-      {ctrl.loading ? (
+      {loading ? (
         <div aria-hidden="true" data-testid="quick-add-skeleton">
           <ListGroup
             label={
@@ -960,12 +973,12 @@ export function ChannelAgentInviteTab({
         </div>
       ) : (
         <>
-          {hasTeamCards && (
+          {teamCount > 0 && (
             <section className="flex flex-col gap-2" data-testid="quick-add-team-section">
               <div className="flex items-baseline justify-between gap-2 px-4">
                 <h3 className="text-meta font-semibold text-ink-muted">
                   {formatMessage("hostedAgents.quickAdd.teamGroup")}{" "}
-                  <span className="font-normal" data-numeric>{ctrl.filteredTeamCandidates.length}</span>
+                  <span className="font-normal" data-numeric>{teamCount}</span>
                 </h3>
                 <span className="text-meta text-ink-muted">
                   {formatMessage("hostedAgents.quickAdd.teamGroupNote")}
@@ -985,6 +998,16 @@ export function ChannelAgentInviteTab({
                     state={ctrl.teamStates.get(candidate.connectionId)}
                     onAdd={() => void ctrl.approveTeam(candidate)}
                     onRecheck={() => void ctrl.recheckTeam(candidate)}
+                    onGoToChannel={onClose}
+                  />
+                ))}
+                {outsideRows.map((member) => (
+                  <OutsideSeatRow
+                    key={member.id}
+                    member={member}
+                    seats={seats}
+                    offline={offline}
+                    onAdded={onAgentAdded}
                     onGoToChannel={onClose}
                   />
                 ))}

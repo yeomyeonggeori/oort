@@ -2,10 +2,10 @@ import type { PlainMessageKey } from "../../i18n/keys";
 import type { LocaleService } from "../../i18n";
 import { uuidEq, type Channel, type Message, type RosterMember } from "../../lib/api";
 import { directionParticle, takesFinalForm } from "../../lib/koreanParticle";
-import { arrayField, num, record, str } from "../../lib/wire";
+import { arrayField, num, record, str, stringArrayField } from "../../lib/wire";
 import { GROUP_MENTION_TOKEN_RE } from "../timeline/mentionRenotify";
 import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "./externalPresets";
-import { boundedLabel, type HostedAgentConnection } from "./model";
+import { boundedLabel, hasFullHostedAccess, type HostedAgentConnection } from "./model";
 import { agentPortEndpoint, type HostedPresetId } from "./presets";
 import { hasChannelGuests } from "./quickAdd";
 
@@ -34,6 +34,8 @@ export interface AgentInvite {
   expiresAtMs: number;
   enteredAtMs?: number;
   reusedAtMs?: number;
+  /** 전 권한으로 만든 초대다(ADR-0162 증보 20). */
+  fullAccess?: true;
 }
 
 export function parseAgentInvite(value: unknown): AgentInvite | null {
@@ -60,6 +62,7 @@ export function parseAgentInvite(value: unknown): AgentInvite | null {
     ...(closedReason ? { closedReason } : {}),
     ...(enteredAtMs !== undefined ? { enteredAtMs } : {}),
     ...(reusedAtMs !== undefined ? { reusedAtMs } : {}),
+    ...(hasFullHostedAccess(stringArrayField(row, "approvedScopes") ?? []) ? { fullAccess: true } : {}),
   };
 }
 
@@ -153,6 +156,11 @@ export function agentInviteFailureKey(failed: AgentInviteFailure): PlainMessageK
     default:
       return "hostedAgents.invite.failed";
   }
+}
+
+/** 전 권한 초대를 아직 만들지 못하는 서버의 답이다. 이름 · 핸들이 틀렸다는 400과는 코드가 다르다. */
+export function isFullAccessInviteRefused(failed: AgentInviteFailure): boolean {
+  return failed.kind === "refused" && (failed.code === "agent_invite_scope_not_open" || failed.code === "invalid_request");
 }
 
 /** 이 서버는 초대를 받지 않는다(그 사이 꺼졌다). 지금의 연결 창으로 간다. */
@@ -399,19 +407,21 @@ export function agentInviteRows(
 
 /**
  * 답을 잃은 만들기가 실제로 남긴 초대. 앞서 알던 것에 없고, 내가 이 채널에 만든, 아직 안 쓰인 것이다.
- * 이것을 새로 복사하면 같은 에이전트를 하나 더 만들지 않는다.
+ * 이것을 새로 복사하면 같은 에이전트를 하나 더 만들지 않는다. 권한이 창에 적힌 것과 다른 초대는 내주지 않는다(그 사이 바꿨다).
  */
 export function lostAgentInvite(
   invites: readonly AgentInvite[],
   known: ReadonlySet<string>,
   viewerId: string,
-  channelId: string
+  channelId: string,
+  fullAccess = false
 ): AgentInvite | null {
   return (
     invites.find(
       (invite) =>
         invite.status === "pending" &&
         !known.has(invite.id) &&
+        (invite.fullAccess ?? false) === fullAccess &&
         uuidEq(invite.invitedByMemberId, viewerId) &&
         uuidEq(invite.channelId, channelId)
     ) ?? null
