@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   ChevronRight,
   DoorOpen,
+  Download,
   LogOut,
   Plus,
   Settings,
@@ -19,10 +20,12 @@ import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { OPEN_SETTINGS_SHORTCUT } from "@/app/keyboardShortcuts";
 import { useShortcutBindingsVersion } from "@/app/shortcutBindings";
 import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
+import { openGetApp } from "@/features/getApp/getAppStore";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useRecheckWhenElapsed } from "@/features/settings/useRecheckWhenElapsed";
 import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { IS_TAURI } from "@/lib/env";
 import {
   Dialog,
   DialogBody,
@@ -68,11 +71,12 @@ import { Tooltip } from "@/design/ui/tooltip";
 // against the list would pin the card inside a box the trigger is not in.
 //
 // #6082 (2026-11-30 시안 3 S1, owner 확정 · 규격은 docs/design-system/README.md 「프로필 메뉴」): 줄 10여 개를 같은
-// 무게로 늘어놓던 판을 「나」를 머리에 세운 묶음 셋으로 바꿨다. 폭 240(`w-menu-wide`) · 줄 32 · 줄마다 앞에 16px 표지.
+// 무게로 늘어놓던 판을 「나」를 머리에 세운 묶음으로 바꿨다. 폭 240(`w-menu-wide`) · 줄 32 · 줄마다 앞에 16px 표지.
 //   머리 카드   사진 32 · 이름 · 「@핸들 · 워크스페이스」 · ›. 누르면 설정 › 프로필로 간다.
 //   ① 상태      「상태 ›」 하위 메뉴(온라인 · 자리 비움 · 방해 금지, 지금 상태는 줄 끝 낱말) · 「상태 메시지 설정」
 //   ② 설정      「설정」(끝에 지금 단축키 키캡) · 「워크스페이스 설정」 · 「워크스페이스 추가」
-//   ③ 위험      「워크스페이스 나가기」 · 「로그아웃」 — 맨 아래, 그 아래 줄 0개. 둘 다 확인 창을 먼저 연다(§6).
+//   ③ 앱        「앱 받기」 — 브라우저에서만 선다(#8092). 맥 앱 안에는 줄도 구분선도 없다.
+//   ④ 위험      「워크스페이스 나가기」 · 「로그아웃」 — 맨 아래, 그 아래 줄 0개. 둘 다 확인 창을 먼저 연다(§6).
 // 「서버 주소 복사」는 이 메뉴에서 빠져 설정 › 워크스페이스의 한 줄이 됐다.
 //
 // 하위 메뉴에는 잠기는 줄을 두지 않는다(README 「메뉴」 2번). 상태 쓰기가 나가는 동안 세 줄을 잠그던 예전 방식이 이 규칙과
@@ -96,6 +100,7 @@ export function ProfileCard({
   connected,
   workspaceName,
   compact = false,
+  leaveDrawer,
 }: {
   workspaceId: string;
   selfMemberId: string;
@@ -112,6 +117,8 @@ export function ProfileCard({
    * 메뉴는 같다. 이름은 단추의 접근 이름과 툴팁이 말한다.
    */
   compact?: boolean;
+  /** 폰의 서랍 안에 설 때 서랍을 닫는 길. 「앱 받기」 창은 서랍이 아니라 대화 위에 선다. */
+  leaveDrawer?: () => void;
 }) {
   const navigate = useNavigate();
   const formatMessage = useFormatMessage();
@@ -120,7 +127,8 @@ export function ProfileCard({
   // 「설정」 줄의 키캡은 지금 유효한 조합에서 그린다(설정 › 단축키에서 바꾸면 이 줄도 바뀐다, #3281).
   useShortcutBindingsVersion();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const openingWorkspaceRef = useRef(false);
+  /** 고른 줄이 창을 연다: 닫히는 메뉴가 초점을 카드로 되돌리지 않게 한다. */
+  const openingWindowRef = useRef(false);
   const failedLineRef = useRef<HTMLDivElement>(null);
   /** 메뉴가 닫히는 중이다(닫힘 초점을 아직 돌려주지 않았다). 그사이 온 실패는 「프로필 줄에 초점이 있다」로 읽는다:
    *  같은 클릭에서 바로 거절되면 실패가 메뉴의 닫힘 초점보다 먼저 온다(#6082 r1 H3). */
@@ -268,9 +276,9 @@ export function ProfileCard({
             // The add-workspace item hands the next layer a dialog. If this
             // menu yanks focus back to the card, Esc lands on the trigger and
             // the form stays up (H-2).
-            if (openingWorkspaceRef.current) {
+            if (openingWindowRef.current) {
               event.preventDefault();
-              openingWorkspaceRef.current = false;
+              openingWindowRef.current = false;
             }
             // 같은 클릭에서 바로 거절된 실패가 먼저 와서 초점이 「다시 시도」에 섰으면 그대로 둔다(#6082 r1 H3).
             if (failedLineRef.current?.contains(document.activeElement)) event.preventDefault();
@@ -368,7 +376,7 @@ export function ProfileCard({
           <DropdownMenuItem
             data-testid="profile-add-workspace"
             onSelect={() => {
-              openingWorkspaceRef.current = true;
+              openingWindowRef.current = true;
               const trigger =
                 triggerRef.current ??
                 document.querySelector<HTMLElement>('[data-testid="profile-card"]');
@@ -378,6 +386,28 @@ export function ProfileCard({
             <Plus className="size-4" aria-hidden="true" />
             {formatMessage("workspace.add.title")}
           </DropdownMenuItem>
+          {IS_TAURI ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="profile-get-app"
+                className="font-semibold"
+                onSelect={() => {
+                  openingWindowRef.current = true;
+                  leaveDrawer?.();
+                  // 서랍과 함께 카드가 물러나면 초점은 서랍을 여는 단추로 돌아간다.
+                  openGetApp(
+                    leaveDrawer
+                      ? document.querySelector<HTMLElement>('[data-testid="open-sidebar-drawer"]')
+                      : triggerRef.current
+                  );
+                }}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                {formatMessage("getApp.menu.open")}
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuSeparator />
           {/* 위험 묶음은 맨 아래, 그 아래 줄은 없다. 파괴적 액션은 한 번의 무방비 클릭으로 발화하지 않는다(§6):
               둘 다 메뉴를 닫고 확인 창으로 넘긴다. */}

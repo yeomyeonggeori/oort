@@ -1,0 +1,22 @@
+{
+  "getApp.menu.open": "앱 받기",
+  "getApp.window.computer": "oort 앱",
+  "getApp.window.phone": "아이폰 앱",
+  "getApp.window.have": "이미 있어요",
+  "getApp.computer.download": "맥 앱 받기",
+  "getApp.computer.stepMove": "받은 파일을 열고 끌어 옮겨요",
+  "getApp.computer.icon": "oort",
+  "getApp.computer.applications": "응용 프로그램",
+  "getApp.computer.stepOpen": "다 옮겼으면 여기서 열어요",
+  "getApp.computer.open": "oort에서 열기",
+  "getApp.qr.phone": "폰",
+  "getApp.qr.hint": "찍으면 받는 법이 열려요",
+  "getApp.qr.label": "폰으로 찍는 그림",
+  "getApp.phone.invite": "지금은 팀에서 보낸 TestFlight 초대로 받아요.",
+  "getApp.phone.inviteHow": "메일의 초대를 열면 애플의 시험판 앱에서 받아요.",
+  "getApp.phone.onMac": "맥에서",
+  "getApp.phone.openOnMac": "맥에서 이 주소를 열어 주세요.",
+  "getApp.phone.copy": "주소 복사",
+  "getApp.phone.copied": "복사했어요",
+  "getApp.phone.copyFailed": "복사하지 못했어요"
+}
