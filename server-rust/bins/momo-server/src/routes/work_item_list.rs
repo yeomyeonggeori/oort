@@ -366,7 +366,7 @@ async fn load_now_in_tx(
     // An approval card is not a turn here: who decides one is judged card by card, and `activity` says that
     // one waits (ADR-0222 H6).
     let sql = format!(
-        "SELECT w.id, st.name AS stage_name, s.holder_member_id, \
+        "SELECT w.id, st.name AS stage_name, s.holder_member_id, s.holder_connection_id, \
                 (w.state = 'open' AND ({} \
                    OR (w.halt IS NOT DISTINCT FROM 'ask' AND w.assignee_member_id = $2 AND {PROJECT_OPEN}))) AS your_turn \
            FROM work_item w \
@@ -385,10 +385,14 @@ async fn load_now_in_tx(
         .await?
     {
         let holder: Option<Uuid> = row.try_get("holder_member_id")?;
+        let connection: Option<Uuid> = row.try_get("holder_connection_id")?;
         let now = Now {
             row: WorkItemNowDto {
                 stage_name: row.try_get("stage_name")?,
                 holder_member_id: holder.map(|id| id.to_string()),
+                holder_connection_id: connection
+                    .filter(|_| holder == Some(viewer))
+                    .map(|id| id.to_string()),
                 your_turn: row.try_get("your_turn")?,
                 ..WorkItemNowDto::default()
             },
@@ -699,6 +703,7 @@ mod tests {
                 now: Some(WorkItemNowDto {
                     stage_name: Some("확인".into()),
                     holder_member_id: Some(id.clone()),
+                    holder_connection_id: Some(id.clone()),
                     waits_for: vec![WorkItemNeedDto {
                         number: 2,
                         title: "t".into(),
@@ -724,6 +729,7 @@ mod tests {
             expect(&[
                 "stageName",
                 "holderMemberId",
+                "holderConnectionId",
                 "waitsFor",
                 "waitsForHidden",
                 "yourTurn",

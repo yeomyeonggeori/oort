@@ -4,6 +4,8 @@
 //!
 //! | test | proves | goes red if |
 //! |---|---|---|
+//! | `the_tools_a_folder_is_attached_for_are_the_servers` | the six `--tool` values are `DevTool`'s labels, typed the same on the command line, in the list and in the server's answer | either side renames one or adds one |
+//! | `the_doors_word_for_a_connection_that_is_over_is_the_servers` | (ADR-0216 증보 R47) the one 401 that ends a card here is, sentence and shape, what `dev_access::invalid_token` answers | the server words it otherwise, or adds a field |
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
 //! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the twenty-one (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
@@ -56,6 +58,74 @@ fn every_refusal_of_taking_work_is_said_in_the_apps_words() {
     }
 }
 
+/// The server says it in one place (`invalid_token`), and the envelope it goes out in is `ApiError`'s.
+#[test]
+fn the_doors_word_for_a_connection_that_is_over_is_the_servers() {
+    use axum::response::IntoResponse;
+    use oort_cli::api::{is_the_doors_401, Reply, OVER};
+    let source =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../momo-server/src/dev_access.rs");
+    let source = std::fs::read_to_string(source).expect("the door's source");
+    let (_, door) = source
+        .split_once("fn invalid_token() -> ApiError {\n")
+        .expect("the door's answer");
+    let (body, _) = door.split_once("\n}").expect("its end");
+    assert_eq!(body.trim(), format!("ApiError::unauthorized({OVER:?})"));
+
+    let answered = |error: momo_server::error::ApiError| {
+        let response = error.into_response();
+        let status = response.status().as_u16();
+        let body = tokio::runtime::Runtime::new()
+            .expect("a runtime")
+            .block_on(axum::body::to_bytes(response.into_body(), usize::MAX))
+            .expect("a body");
+        Reply {
+            status,
+            retry_after_seconds: None,
+            body: body.to_vec(),
+        }
+    };
+    use momo_server::error::ApiError;
+    assert!(is_the_doors_401(&answered(ApiError::unauthorized(OVER))));
+    assert!(!is_the_doors_401(&answered(ApiError::unauthorized(
+        "missing bearer token"
+    ))));
+    assert!(!is_the_doors_401(&answered(ApiError::forbidden(OVER))));
+}
+
+#[test]
+fn the_tools_a_folder_is_attached_for_are_the_servers() {
+    use clap::ValueEnum as _;
+    use momo_auth::DevTool;
+    use oort_cli::attachments::Tool;
+    for tool in Tool::ALL {
+        let label = tool.as_str();
+        assert_eq!(
+            DevTool::from_db_label(label).map(DevTool::as_db_label),
+            Some(label)
+        );
+        assert_eq!(Tool::from_label(label), Some(tool));
+        assert_eq!(serde_json::to_value(tool).expect("JSON"), label);
+        let typed = tool.to_possible_value().expect("a value");
+        assert_eq!(typed.get_name(), label);
+        assert_eq!(typed.get_name_and_aliases().count(), 1);
+    }
+    assert_eq!(Tool::value_variants(), Tool::ALL);
+    // One the server has and this list does not would be attached as nothing: the match is over all of them.
+    let ours = |tool: DevTool| match tool {
+        DevTool::ClaudeCode => Tool::ClaudeCode,
+        DevTool::Codex => Tool::Codex,
+        DevTool::Cli => Tool::Cli,
+        DevTool::Other => Tool::Other,
+        DevTool::GrokBuild => Tool::GrokBuild,
+        DevTool::Antigravity => Tool::Antigravity,
+    };
+    for tool in Tool::ALL {
+        let theirs = DevTool::from_db_label(tool.as_str()).expect("a label");
+        assert_eq!(ours(theirs), tool);
+    }
+}
+
 #[test]
 fn the_login_wire_constants_are_the_servers() {
     assert_eq!(oort_cli::session::CLIENT_ID, OORT_CLI_CLIENT_ID);
@@ -85,6 +155,10 @@ fn the_login_wire_constants_are_the_servers() {
     assert_eq!(
         oort_cli::mcp::LEGACY_VERSION,
         momo_mcp::LEGACY_PROTOCOL_VERSION
+    );
+    assert_eq!(
+        oort_cli::mcp::MODERN_VERSION,
+        momo_mcp::MODERN_PROTOCOL_VERSION
     );
     assert_eq!(ACCESS_PREFIX, format!("{DEV_TOKEN_PREFIX}."));
     assert_eq!(REFRESH_PREFIX, format!("{DEV_REFRESH_PREFIX}."));
