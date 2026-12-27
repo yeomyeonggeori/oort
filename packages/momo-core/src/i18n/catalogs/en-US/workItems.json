@@ -387,7 +387,7 @@
   "workItems.attach.running": "Attaching",
   "workItems.attach.failed": "Not attached",
   "workItems.attach.again": "Try again",
-  "workItems.attach.againOf": "Attach {folder} again",
+  "workItems.attach.againOf": "Try again to attach {folder}",
   "workItems.attach.codexOnce": "Add it to Codex CLI once",
   "workItems.attach.codexShow": "Show the lines",
   "workItems.attach.nextOpen": "Connects when you open it again",

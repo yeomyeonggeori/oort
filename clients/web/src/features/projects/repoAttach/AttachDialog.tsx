@@ -81,7 +81,8 @@ export function AttachDialog({ folder, name, only, taken, usesProfile, opener, l
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent opener={opener} data-testid="attach-dialog">
+      {/* 폴더 목록에서 열면 닫히던 메뉴가 초점을 되가져가고, 그다음은 공용 창이 「취소」에 준다. 치던 비밀번호와 Enter가 그리로 가지 않게 여기서 준다. */}
+      <DialogContent opener={opener} onOpenAutoFocus={(event) => { event.preventDefault(); password.current?.focus(); }} data-testid="attach-dialog">
         <DialogHeader title={formatMessage("workItems.attach.title", { folder: name })} description={formatMessage("workItems.attach.scope")} />
         <DialogBody>
           <form id={id} onSubmit={(event) => void submit(event)} className="attach-form">

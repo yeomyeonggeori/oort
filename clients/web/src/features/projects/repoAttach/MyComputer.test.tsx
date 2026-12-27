@@ -405,6 +405,8 @@ describe("폴더 목록", () => {
     row(2, { folder: "/Users/x/옛것/앱" });
     await open();
     expect(says().map(([name]) => name)).toEqual(["projects/앱Claude Code", "옛것/앱Claude Code"]);
+    // 앞이 같은 긴 이름은 좁은 줄에서 같은 글로 줄어든다. 올리면 전체 이름이다.
+    expect([...document.querySelectorAll<HTMLElement>(".attach-name > span")].map((one) => one.title)).toEqual(["projects/앱", "옛것/앱"]);
   });
 });
 

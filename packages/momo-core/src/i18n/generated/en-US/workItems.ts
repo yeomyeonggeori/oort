@@ -92,15 +92,11 @@ export const catalog: MessageCatalog = {
   "workItems.attach.againOf": [
     {
       "type": 0,
-      "value": "Attach "
+      "value": "Try again to attach "
     },
     {
       "type": 1,
       "value": "folder"
-    },
-    {
-      "type": 0,
-      "value": " again"
     }
   ],
   "workItems.attach.blockAccount": [

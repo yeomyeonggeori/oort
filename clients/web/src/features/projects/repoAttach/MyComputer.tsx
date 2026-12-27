@@ -98,6 +98,13 @@ function Group({ project, work, steps, attach, list, canAttach }: MyComputerProp
   const hold = (name: string) => (node: HTMLElement | null) => { buttons.current.set(name, node); };
   /** 줄의 단추는 상태를 따라 사라지고 다시 선다. 지금 서 있는 것을 준다. */
   const standing = (...names: string[]) => names.map((name) => buttons.current.get(name)).find((node) => node?.isConnected) ?? heading.current;
+  /** 「다시」가 끝난 줄. 도는 동안 단추가 사라져 초점도 사라졌다. 그 단추가 다시 누를 수 있게 그려진 뒤에 돌려준다: 못 누르는 단추는 초점을 받지 않는다. */
+  const [ended, setEnded] = useState<string | null>(null);
+  useEffect(() => {
+    if (ended === null) return;
+    setEnded(null);
+    if (document.activeElement === document.body) standing(`act:${ended}`, `more:${ended}`)?.focus();
+  }, [ended]);
 
   const lines = attachLines(list, me, project.id, now === null ? tried : [...tried, now]);
   const live = lines.filter((line) => line.shell === "on").flatMap((line) => line.connectionIds);
@@ -167,13 +174,13 @@ function Group({ project, work, steps, attach, list, canAttach }: MyComputerProp
     setByHand(null);
     setNow(spot);
     const end = await attach.again(tool, line.folder, line.prepared);
-    // 줄의 단추가 다시 선 뒤에 초점을 준다.
+    // 줄의 단추가 다시 서야 창이 닫힐 때 돌아갈 곳이 있다.
     flushSync(() => setNow(null));
     if (end.outcome === "needs_password") return setAsked({ ...spot, only: tool, opener: standing(at) });
     settle(spot, line.connectionIds, end);
     const words = unstartedWords(end, formatMessage);
     if (words !== null) setSaid({ at: line.key, words });
-    if (document.activeElement === document.body) standing(at, `more:${line.key}`)?.focus();
+    setEnded(line.key);
   };
 
   const pick = async (one: Omit<Asked, "folder">, at: string) => {
@@ -228,7 +235,7 @@ function Group({ project, work, steps, attach, list, canAttach }: MyComputerProp
               <span className="attach-tile"><AttachToolMark tool={line.tool} /></span>
               <span className="attach-body">
                 <span className="attach-text">
-                  <b className="attach-name"><span className="truncate">{name}</span><em>{tool}</em></b>
+                  <b className="attach-name"><span className="truncate" title={name}>{name}</span><em>{tool}</em></b>
                   <Said say={say} />
                   {failureAt(line.key)}
                 </span>
@@ -365,7 +372,8 @@ function FolderMenu({ triggerRef, list, projectId, takenIn, onFolder, onPick }: 
 }) {
   const formatMessage = useFormatMessage();
   const me = useMe();
-  const [recent, setRecent] = useState<readonly string[]>([]);
+  // 처음부터 읽어 둔다: 비어 있다가 채워지면 글쇠로 처음 연 목록이 맨 아래 줄에서 시작한다.
+  const [recent, setRecent] = useState<readonly string[]>(recentFolders);
   const names = folderNames(recent);
   return (
     <DropdownMenu onOpenChange={(open) => { if (open) setRecent(recentFolders()); }}>
@@ -381,12 +389,25 @@ function FolderMenu({ triggerRef, list, projectId, takenIn, onFolder, onPick }: 
           const taken = takenIn(folder);
           const on = list.rows.filter((row) => row.folder === folder && row.state === "on");
           const locked = on.some((row) => !uuidEq(row.projectId, projectId)) ? "workItems.attach.blockOther" : on.some((row) => !isMine(me, row)) ? "workItems.attach.otherAccount" : null;
-          return (
-            <DropdownMenuItem key={folder} disabled={locked !== null || ATTACH_TOOLS.every((tool) => taken.has(tool))} onSelect={() => onFolder(folder)}>
-              <Folder aria-hidden="true" className="size-4 shrink-0 text-icon" />
+          const icon = <Folder aria-hidden="true" className="size-4 shrink-0 text-icon" />;
+          const marks = [...taken].map((tool) => <span key={tool} role="img" aria-label={formatMessage("workItems.attach.toolOn", { tool: connectionToolName(tool) })} className="flex"><AttachToolMark tool={tool} /></span>);
+          // 잠긴 줄은 읽으라고 서 있다: 까닭은 이름 아래에 두고, 흐리게 하지 않고 글자색만 낮춘다.
+          return locked !== null ? (
+            <DropdownMenuItem key={folder} disabled layout="stack" className="text-ink-muted data-[disabled]:opacity-100">
+              <span className="flex w-full items-center gap-2">
+                {icon}
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">{names.get(folder)}</span>
+                  <span className="text-meta">{formatMessage(locked)}</span>
+                </span>
+                {marks}
+              </span>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem key={folder} disabled={ATTACH_TOOLS.every((tool) => taken.has(tool))} onSelect={() => onFolder(folder)}>
+              {icon}
               <span className="min-w-0 flex-1 truncate">{names.get(folder)}</span>
-              {locked === null ? null : <span className="shrink-0 text-meta text-ink-muted">{formatMessage(locked)}</span>}
-              {[...taken].map((tool) => <span key={tool} role="img" aria-label={formatMessage("workItems.attach.toolOn", { tool: connectionToolName(tool) })} className="flex"><AttachToolMark tool={tool} /></span>)}
+              {marks}
             </DropdownMenuItem>
           );
         })}
