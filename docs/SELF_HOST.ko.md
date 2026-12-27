@@ -580,6 +580,8 @@ MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
   `/.well-known/oauth-authorization-server`. OAuth 가 꺼져 있으면 셋 다 404
   다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고, OAuth
   연결의 `tools/list` 가 도구마다 읽기 전용인지 싣는다.
+- 일이 생겼을 때 이런 호스트를 깨우는 사건 구독은 따로 켠다:
+  [`SELF_HOST_AGENT.ko.md`](SELF_HOST_AGENT.ko.md) §3.3.17.7.
 
 #### 구독 에이전트 킬 스위치 (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 

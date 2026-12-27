@@ -86,7 +86,7 @@ export function LongPressHint() {
     <p
       // `touch-only`: hover가 있는 기기는 행의 ⋯를 보고 있으므로 이 줄이 할 말이
       // 없다. 같은 축(hover)으로 가르는 것이 이 배치의 규칙이다.
-      className="touch-only flex items-center justify-between gap-2 border-t border-line px-4 text-meta text-ink-muted"
+      className="touch-only talk-lane-pad flex items-center justify-between gap-2 border-t border-line px-4 text-meta text-ink-muted"
       data-testid="long-press-hint"
     >
       {formatMessage("timeline.longPress.hint")}

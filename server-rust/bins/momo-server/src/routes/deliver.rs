@@ -318,6 +318,8 @@ pub(crate) async fn deliver_message_via_in_tx(
             subscription_agents_disabled: !gates.subscription_agents_enabled,
             claude_subscription_agents_disabled: !gates.claude_subscription_agents_enabled,
             also_in_channel,
+            // ADR-0241 D6 (#8175): the server's own template carries a person's name and not their words.
+            by_person: author_is_human && sent_via != Some(SentVia::ServerTemplate),
         },
         sent_via,
     )

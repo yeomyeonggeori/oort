@@ -58,7 +58,9 @@ use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
-use momo_messaging::{cent_channel, send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{
+    cent_channel, find_message_in_tx, send_line_or_skip_in_tx, DmWriter, MessageType, NewMessage,
+};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::session_name::call_is_deleted_in_tx;
 use momo_t3::work_control::{
@@ -490,7 +492,7 @@ async fn create_local_in_tx(
     // ---- writes ------------------------------------------------------------
     let session_id = allocate_uuid_v7(conn).await?;
     let props = card_props(session_id, tool, label, "running", None, None, None, None);
-    let card = send_message_in_tx(
+    let card = send_line_or_skip_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -506,9 +508,14 @@ async fn create_local_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::Person,
     )
     .await
     .map_err(T3Error::from)?;
+    // ADR-0241 D6 (#8175): no session without its card, and the card is the first thing written.
+    let Some(card) = card else {
+        return Ok(Err(crate::routes::messages::dm_unavailable_refusal()));
+    };
     let session = create_local_pty_work_session_with_id_in_tx(
         conn,
         workspace_id,
@@ -703,7 +710,12 @@ async fn create_in_tx(
     // the message row and its `message.new` broadcast keep exactly one
     // implementation (invariant #3/#4). `client_msg_id = session_id` is Swift's
     // (:244) — it makes the card idempotent per session.
-    let card = send_message_in_tx(
+    // A session with a control was called for by an agent, or by a person who was asked about it when they called.
+    let by = match control_id {
+        Some(_) => DmWriter::AgentOrServer,
+        None => DmWriter::Person,
+    };
+    let card = send_line_or_skip_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -721,9 +733,14 @@ async fn create_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        by,
     )
     .await
     .map_err(T3Error::from)?;
+    // ADR-0241 D6 (#8175): no session without its card. Nothing was written before it.
+    let Some(card) = card else {
+        return Ok(Err(crate::routes::messages::dm_unavailable_refusal()));
+    };
 
     let session = create_work_session_with_id_in_tx(
         conn,
@@ -1434,15 +1451,16 @@ async fn record_acp_event_in_tx(
         )));
     }
 
-    let recorded =
+    let line =
         publish_session_event_in_tx(conn, workspace_id, &existing, event, normalized).await?;
 
     // ADR-0188 D5 (#3000): a relayed permission request becomes a decidable
     // row, keyed by this event's id — the host-issued nonce the decision must
     // name. Only the options the bridge can choose are kept; a request that
     // offers neither `allow_once` nor `reject_once` records nothing to decide.
-    // A retried event (deduped message) records nothing new.
-    if recorded && event.event_type == "approval.requested" {
+    // A retried event (deduped message) records nothing new, and neither does a request that was
+    // put up nowhere (ADR-0241 D6, #8175): nobody can answer it, and the host stops waiting by itself.
+    if line == EventLine::Published && event.event_type == "approval.requested" {
         let options = bridgeable_options(
             normalized
                 .safe_payload
@@ -1468,7 +1486,7 @@ async fn record_acp_event_in_tx(
     // The host answered the agent itself (its wait ran out, the turn was
     // cancelled): the request it names can no longer be decided. A host can
     // only withdraw — never approve — through this path.
-    if recorded && event.event_type == "approval.auto_allowed" {
+    if line != EventLine::AlreadyThere && event.event_type == "approval.auto_allowed" {
         // #3095: a request the host answered from the owner's signed 「이 세션
         // 동안」 grant, without asking. It never reaches the decision route,
         // so this is the only server-side audit of it (a retried event
@@ -1511,22 +1529,35 @@ async fn record_acp_event_in_tx(
     Ok(Ok(existing))
 }
 
+/// What became of the line of a session event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EventLine {
+    Published,
+    /// The event id was already recorded (a retry).
+    AlreadyThere,
+    /// The conversation takes nothing new (ADR-0241 D6, #8175). The work itself goes on.
+    LeftOut,
+}
+
 /// Record one session event as a System message in the session's thread and
 /// broadcast it — the ingestion path and the server's own session events
 /// (`approval.decided` from the permission decision route, #3000) share it.
-/// Returns `false` when the event id was already recorded (a retry).
+///
+/// Where nothing new can be said there is no line, and nobody hears of the event
+/// ([`EventLine::LeftOut`]) — with one exception: a decision closes a card that
+/// is already there, on every screen that has it open.
 pub(crate) async fn publish_session_event_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     existing: &WorkSessionDetail,
     event: &WorkSessionAcpEvent,
     normalized: &ValidatedAcpEvent,
-) -> Result<bool, T3Error> {
+) -> Result<EventLine, T3Error> {
     // The progress and the answer speak as the personal agent that was called
     // (T5 확정 6); the owner stays the session's owner everywhere else.
     let author_member_id =
         session_author_in_tx(conn, workspace_id, existing.id, existing.member_id).await?;
-    let sent = send_message_in_tx(
+    let sent = send_line_or_skip_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -1542,11 +1573,25 @@ pub(crate) async fn publish_session_event_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await
     .map_err(T3Error::from)?;
 
-    if !sent.deduped {
+    // Where the frame points: at the line, or — for a decision that has none — at the session's card.
+    let (line, message_id, seq) = match sent {
+        Some(sent) if sent.deduped => return Ok(EventLine::AlreadyThere),
+        Some(sent) => (EventLine::Published, sent.message.id, sent.message.seq),
+        None if event.event_type == "approval.decided" => {
+            let card = existing.root_message_id;
+            let Some(root) = find_message_in_tx(conn, existing.channel_id, card).await? else {
+                return Ok(EventLine::LeftOut);
+            };
+            (EventLine::LeftOut, root.id, root.seq)
+        }
+        None => return Ok(EventLine::LeftOut),
+    };
+    {
         let channel = cent_channel(workspace_id, existing.channel_id);
         emit_outbox(
             &mut *conn,
@@ -1557,16 +1602,16 @@ pub(crate) async fn publish_session_event_in_tx(
                 &channel,
                 event,
                 &normalized.safe_payload,
-                sent.message.id,
+                message_id,
                 existing.root_message_id,
-                sent.message.seq,
+                seq,
             ),
             Some(existing.channel_id),
         )
         .await
         .map_err(|error| T3Error::from(momo_db::DbError::from(error)))?;
     }
-    Ok(!sent.deduped)
+    Ok(line)
 }
 
 /// Swift `validatedACPEvent` (`WorkSessionRoutes.swift:2203-2291`).
@@ -2113,14 +2158,14 @@ async fn transition_lifecycle_in_tx(
     .await?;
 
     let channel = cent_channel(workspace_id, updated.channel_id);
-    let (event_type, event_seq, discriminator, _idle_message) = if target_status == "idle" {
+    let (event_type, event_seq, discriminator) = if target_status == "idle" {
         // #3341 / ADR-0120 부록 A: the card carries the length of the turn that
         // just ended, measured here. Judgment reads these two numbers and nothing
         // else about timing — it never looks at the session row again.
         let (turn_started_ms, ran_ms) = turn_timing_in_tx(conn, workspace_id, session_id).await?;
         let idle_author_member_id =
             session_author_in_tx(conn, workspace_id, updated.id, updated.member_id).await?;
-        let idle_card = send_message_in_tx(
+        let idle_card = send_line_or_skip_in_tx(
             conn,
             workspace_id,
             NewMessage {
@@ -2142,21 +2187,24 @@ async fn transition_lifecycle_in_tx(
                 hlc_ts: Some(now_ms),
                 hlc_count: None,
             },
+            DmWriter::AgentOrServer,
         )
         .await
         .map_err(T3Error::from)?;
-        (
-            "work.session.idle",
-            idle_card.message.seq,
-            idle_card.message.id.to_string(),
-            Some(idle_card),
-        )
+        // Without a line (ADR-0241 D6, #8175) the event stands on the session's card, as the other one does.
+        match idle_card {
+            Some(card) => (
+                "work.session.idle",
+                card.message.seq,
+                card.message.id.to_string(),
+            ),
+            None => ("work.session.idle", root_seq, now_ms.to_string()),
+        }
     } else {
         (
             "work.session.resumed-to-running",
             root_seq,
             now_ms.to_string(),
-            None,
         )
     };
 

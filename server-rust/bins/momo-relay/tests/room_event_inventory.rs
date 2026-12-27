@@ -104,6 +104,8 @@ const SITES: &[Site] = &[
     ("crates/momo-messaging/src/thread_follow.rs", "signal_followers_of_reply_in_tx", 1, &[("user", "followed_unread.updated")]),
     // The enum's label, not an emit site.
     ("crates/momo-outbox/src/emit.rs", "as_db_label", 1, &[]),
+    // A request to empty a workspace's history (`method='history.clear'`, #8176): never published as a frame.
+    ("crates/momo-outbox/src/history_clear.rs", "ask_to_clear_workspace_history_in_tx", 1, &[]),
     // Release rows (`method='unsubscribe'`, #5393): never published as a frame.
     ("crates/momo-outbox/src/release.rs", "emit_room_release_in_tx", 1, &[]),
     ("crates/momo-outbox/src/release.rs", "emit_workspace_release_in_tx", 2, &[]),

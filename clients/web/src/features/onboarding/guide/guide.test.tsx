@@ -231,7 +231,7 @@ describe("표정 에셋 매핑은 한 곳이다", () => {
       .filter((file) => /assets\/brand\/cometto/.test(readFileSync(file, "utf8")))
       .map((file) => relative(srcRoot, file))
       .sort();
-    // One door for every Cometto picture (#8179). A new importer is a second mapping.
-    expect(importers).toEqual(["design/brand/comettoArt.ts"]);
+    // One door for the still faces (#8179) and one for the sheets that move (#8097). A new importer is another mapping.
+    expect(importers).toEqual(["design/brand/comettoArt.ts", "design/brand/comettoMotionArt.ts"]);
   });
 });

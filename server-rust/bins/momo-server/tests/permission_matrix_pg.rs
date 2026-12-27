@@ -8,7 +8,7 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (19 rows):
+//! Covered `verified` rows (20 rows):
 //!   - `R16` (`r16_co_owner_transfer_and_revert_matrix`, #7787)
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
 //!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
@@ -28,6 +28,7 @@
 //!   - `R125` (`r125_reporting_matrix`, #8175)
 //!   - `R126` (`r126_reports_desk_matrix`, #8175)
 //!   - `R127` (`r127_reported_message_matrix`, #8175)
+//!   - `R128` (`r128_blocking_matrix`, #8175)
 //!
 //! Measured but still `unverified` (other paths of the row are not built yet):
 //!   - `R57` automatic loading only (`r57_team_memory_serving_follows_the_agent_grant`, #7353)
@@ -6737,4 +6738,132 @@ async fn r127_reported_message_matrix() {
     assert_eq!(done.0, 200, "R127 alone with it: {}", done.1);
 
     assert_all_seven_roles_measured("R127", &tested);
+}
+
+// ===========================================================================
+// R128: 사람 차단하기 · 풀기 · 내 차단 목록 보기 (◐ ◐ ◐ ◐ ◐ × ×) — #8175, ADR-0241 D6
+// ===========================================================================
+
+/// The three requests about one's own list, with one token: put somebody on it, read it, take them off it.
+async fn r128_block_read_unblock(rig: &Rig, token: &str, target: Uuid) -> [(u16, Value); 3] {
+    let list = format!(
+        "{}/v1/workspaces/{}/members/me/blocks",
+        rig.base, rig.actors.workspace
+    );
+    let one = format!("{list}/{target}");
+    [
+        call_json(&rig.http, Method::PUT, one.clone(), token, None).await,
+        call_json(&rig.http, Method::GET, list, token, None).await,
+        call_json(&rig.http, Method::DELETE, one, token, None).await,
+    ]
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#6645 permission matrix)"]
+async fn r128_blocking_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R128", "r128_blocking_matrix");
+    let rig = boot_rig("r128").await;
+    let (ws, su, actors) = (rig.actors.workspace, &rig.su, &rig.actors);
+    let mut tested = BTreeSet::new();
+    let people = [
+        ("workspace_admin", actors.workspace_admin.0.id),
+        ("channel_admin", actors.channel_admin.0.id),
+        ("member", actors.member.0.id),
+        ("guest", actors.guest.0.id),
+        ("owner", actors.owner.0.id),
+    ];
+
+    // Somebody everyone shares a room with, somebody the guest does not, and somebody who left.
+    let other = seed_human(su, ws, "member", "r128-other").await.id;
+    let stranger = seed_human(su, ws, "member", "r128-stranger").await.id;
+    let left = seed_human(su, ws, "member", "r128-left").await.id;
+    let room = seed_channel(su, ws, "private", "r128-room", false, other).await;
+    let seated = people.iter().map(|(_, id)| *id);
+    for id in seated.chain([other, left, actors.self_agent.0]) {
+        join_channel(su, ws, room, id, "member").await;
+    }
+    with_tenant_tx(su, ws, move |conn| {
+        Box::pin(async move {
+            momo_settings::terminate_workspace_membership_in_tx(conn, ws, left).await
+        })
+    })
+    .await
+    .expect("somebody leaves");
+
+    // ◐ the five people: with every condition met it goes through, and with one of them dropped it does not.
+    let mut missing = None;
+    for (role, id) in people {
+        expect_verdict(&row, role, "◐", &mut tested);
+        let token = actors.token(role);
+        let [put, list, gone] = r128_block_read_unblock(&rig, token, other).await;
+        assert_eq!(
+            (put.0, &put.1["memberId"]),
+            (200, &json!(other)),
+            "R128 {role}: {}",
+            put.1
+        );
+        // Everybody before them blocked the same person and took it back, and nobody sees another's list.
+        assert_eq!(list, (200, json!({ "blocks": [put.1] })), "R128 {role}");
+        assert_eq!(gone.0, 204, "R128 {role}: {}", gone.1);
+
+        let mut nobody = vec![Uuid::new_v4(), left];
+        if role == "guest" {
+            // The roster of a guest is the people of their channels.
+            nobody.push(stranger);
+        }
+        for target in nobody {
+            let refused = r128_block_read_unblock(&rig, token, target).await[0].clone();
+            assert_eq!(refused.0, 404, "R128 {role}: {}", refused.1);
+            assert_eq!(
+                &refused,
+                missing.get_or_insert(refused.clone()),
+                "R128 {role}"
+            );
+        }
+        for (target, code) in [
+            (id, "block_target_is_you"),
+            (actors.self_agent.0, "block_target_is_agent"),
+        ] {
+            let refused = r128_block_read_unblock(&rig, token, target).await[0].clone();
+            assert_eq!(
+                (refused.0, &refused.1["error"]["code"]),
+                (422, &json!(code)),
+                "R128 {role}: {}",
+                refused.1
+            );
+        }
+    }
+
+    // A person's own developer connection is not the app.
+    let member = actors.member.0.id;
+    let mut deny = vec![(
+        "developer connection",
+        issue_dev_token(su, ws, member, &momo_auth::DEV_SCOPES, None).await,
+    )];
+    // × an agent of the workspace, and an installation operator from outside it.
+    for role in ["self_agent", "operator"] {
+        expect_verdict(&row, role, "×", &mut tested);
+        deny.push((role, actors.token(role).to_string()));
+    }
+    let admin = actors.token("workspace_admin");
+    let kept = r128_block_read_unblock(&rig, admin, other).await[0].0;
+    assert_eq!(kept, 200);
+    for (who, token) in &deny {
+        for (status, body) in r128_block_read_unblock(&rig, token, other).await {
+            assert_eq!(status, 403, "R128 {who}: {body}");
+        }
+    }
+    let lines: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM member_block WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(su)
+            .await
+            .expect("count the lines");
+    assert_eq!(
+        lines, 0,
+        "R128 a refusal leaves no line, and what was taken back is gone"
+    );
+
+    assert_all_seven_roles_measured("R128", &tested);
 }

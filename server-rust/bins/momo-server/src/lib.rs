@@ -3694,6 +3694,15 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/moderation/cases/{case}",
             get(routes::moderation_cases::get),
         )
+        // Nor does whom somebody blocked belong in a log: the same layers, and no budget either.
+        .route(
+            "/v1/workspaces/{ws}/members/me/blocks",
+            get(routes::member_blocks::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/members/me/blocks/{member}",
+            put(routes::member_blocks::put).delete(routes::member_blocks::delete),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::require_principal,

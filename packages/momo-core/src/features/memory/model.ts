@@ -898,11 +898,17 @@ export function parseForgottenCount(value: unknown): number {
   return count;
 }
 
-/**
- * The missed-conversation card shows nothing until the worker has caught up to
- * the reader's cursor; `summarizedThroughSeq` tells "nothing to summarize" from
- * "not summarized yet".
- */
+/** Whether the summaries reach the given sequence. An absent `summarizedThroughSeq` means the worker has not started. */
 export function memoryIsCaughtUp(page: MemoryDigestPage, latestSeq: number): boolean {
   return page.summarizedThroughSeq !== undefined && page.summarizedThroughSeq >= latestSeq;
+}
+
+/**
+ * Whether memory is switched off or paused for this channel and this reader. A channel with no explicit
+ * row is at its defaults, which is "on". No card says WHY; Settings › Memory does (ADR-0196 증보 2026-12-26).
+ */
+export function memoryIsOff(settings: MemorySettings, channelId: string): boolean {
+  const { workspace, me } = settings;
+  const channel = settings.channels.find((row) => row.channelId.toLowerCase() === channelId.toLowerCase());
+  return !workspace.enabled || workspace.paused || channel?.excluded === true || channel?.paused === true || me.paused;
 }

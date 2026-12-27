@@ -1,6 +1,9 @@
 import {failureMessageText} from '@momo/core/features/auth/failureMessage';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useLocaleService} from '../../i18n/useLocaleService';
 import type {WorkSession} from '@momo/core/lib/api';
+import type {WorkRunnerPlace} from '@momo/core/features/work/workLocation';
 import type {WorkSessionEvent} from '@momo/core/features/work/workSessionModel';
 import {ROW_STATE_LABEL} from '@momo/core/features/work/workSessionModel';
 import {useQueryClient} from '@tanstack/react-query';
@@ -81,21 +84,19 @@ import {permissionLapsed} from '@momo/core/features/workbench/agentPane';
 // 부드럽게 미끄러지지 않고 바로 간다.
 // =============================================================================
 
-export const SIGNING_OFF_NOTICE =
-  '이 서버는 아직 서명된 지시를 받지 않아요. 기기 서명 요구가 켜지면 허락과 지시를 여기서 보낼 수 있어요.';
-export const SIGNING_LOADING_NOTICE = '서명 설정을 확인하는 중이에요.';
+export const SIGNING_OFF_KEY = 'work.sign.serverOff' satisfies PlainMessageKey;
+export const SIGNING_LOADING_KEY = 'work.sign.serverLoading' satisfies PlainMessageKey;
 // 「다시 확인」(#5593 수리 3회차 M1): 작업 상세의 단추와 두 보기의 당겨서 새로고침이 모두 5분 캐시를 건너 다시 읽는다.
 // 예전 「다시 열어 주세요」는 그 캐시 때문에 5분 안에는 맞지 않았고, 바로 아래 단추와도 다른 행동을 권했다.
-export const SIGNING_UNKNOWN_NOTICE =
-  '서명 설정을 확인하지 못했어요. 잠시 뒤에 다시 확인해 주세요.';
-export const OWNER_ONLY_NOTICE = '담당자만 허락하고 지시를 보낼 수 있어요.';
-export const ENDED_NOTICE = '끝난 작업이라 지시를 더 보낼 수 없어요.';
-export const OFFLINE_NOTICE = '오프라인이라 지금은 보낼 수 없어요.';
+export const SIGNING_UNKNOWN_KEY = 'work.sign.serverUnknown' satisfies PlainMessageKey;
+export const OWNER_ONLY_KEY = 'work.chat.ownerOnly' satisfies PlainMessageKey;
+export const ENDED_KEY = 'work.chat.ended' satisfies PlainMessageKey;
+export const OFFLINE_KEY = 'work.chat.offline' satisfies PlainMessageKey;
 
 /** 서명 설정(D-11) 때문에 이 폰이 허락·지시를 못 보내는 이유. */
 interface SigningReason {
-  /** 대화 보기 입력창과 작업 상세의 카드 자리가 같이 쓰는 한 문장. */
-  sentence: string;
+  /** 대화 보기 입력창과 작업 상세의 카드 자리가 같이 쓰는 한 문장(사전 열쇠). */
+  sentenceKey: PlainMessageKey;
   /** 읽기에 실패했다(「모름」) — 다시 물어볼 수 있다. */
   retry: boolean;
   /** 서버의 답이 정해졌다(읽는 중이 아니다). */
@@ -111,38 +112,38 @@ export function signingReason(flag: SigningFlag): SigningReason | null {
     case 'required':
       return null;
     case 'loading':
-      return {sentence: SIGNING_LOADING_NOTICE, retry: false, settled: false};
+      return {sentenceKey: SIGNING_LOADING_KEY, retry: false, settled: false};
     case 'unknown':
-      return {sentence: SIGNING_UNKNOWN_NOTICE, retry: true, settled: true};
+      return {sentenceKey: SIGNING_UNKNOWN_KEY, retry: true, settled: true};
     case 'off':
-      return {sentence: SIGNING_OFF_NOTICE, retry: false, settled: true};
+      return {sentenceKey: SIGNING_OFF_KEY, retry: false, settled: true};
   }
 }
 
 export type ComposerGate =
   | {kind: 'ready'}
   /** 입력창은 보이지만 닫혀 있다. 이유를 말한다. */
-  | {kind: 'closed'; notice: string}
+  | {kind: 'closed'; notice: PlainMessageKey}
   /** 입력창 자리가 없다(내 작업이 아니거나 끝난 작업). */
-  | {kind: 'none'; notice: string};
+  | {kind: 'none'; notice: PlainMessageKey};
 
 /** 입력창이 열리는 조건 - 순서가 곧 우선순위다. */
 export function composerGate(input: {
   owner: boolean;
   ended: boolean;
   flag: SigningFlag;
-  block: string | null;
+  block: PlainMessageKey | null;
   online: boolean;
   hasActions: boolean;
 }): ComposerGate {
-  if (!input.owner) return {kind: 'none', notice: OWNER_ONLY_NOTICE};
-  if (input.ended) return {kind: 'none', notice: ENDED_NOTICE};
+  if (!input.owner) return {kind: 'none', notice: OWNER_ONLY_KEY};
+  if (input.ended) return {kind: 'none', notice: ENDED_KEY};
   const signing = signingReason(input.flag);
-  if (signing !== null) return {kind: 'closed', notice: signing.sentence};
+  if (signing !== null) return {kind: 'closed', notice: signing.sentenceKey};
   if (input.block !== null || !input.hasActions) {
-    return {kind: 'closed', notice: input.block ?? SIGNING_LOADING_NOTICE};
+    return {kind: 'closed', notice: input.block ?? SIGNING_LOADING_KEY};
   }
-  if (!input.online) return {kind: 'closed', notice: OFFLINE_NOTICE};
+  if (!input.online) return {kind: 'closed', notice: OFFLINE_KEY};
   return {kind: 'ready'};
 }
 
@@ -159,6 +160,7 @@ export function ModeSwitch({
   mode: ConversationMode;
   onChange: (next: ConversationMode) => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const option = (value: ConversationMode, label: string) => (
     <Pressable
@@ -177,16 +179,14 @@ export function ModeSwitch({
   return (
     <View style={styles.switchWrap}>
       <View accessibilityRole="tablist" style={styles.switchTrack} testID="work-mode-switch">
-        {option('detail', '상세')}
-        {option('chat', '대화')}
+        {option('detail', formatMessage('work.chat.modeDetail'))}
+        {option('chat', formatMessage('work.chat.modeChat'))}
       </View>
     </View>
   );
 }
 
 export type SendOutcome = {ok: true} | {ok: false; text: string};
-
-const TIME = new Intl.DateTimeFormat('ko-KR', {hour: 'numeric', minute: '2-digit'});
 
 /** 36pt 원을 44pt 눌림 영역까지 키우는 여백(손으로 적은 숫자가 아니라 도출). */
 const SEND_SLOP = slopTo(CONV.composerCircle);
@@ -236,6 +236,7 @@ export function WorkConversationView({
   initialText,
   autoFocus,
 }: WorkConversationViewProps): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const scrollRef = useRef<ScrollView>(null);
   const reduce = useReduceMotionRef();
@@ -328,7 +329,7 @@ export function WorkConversationView({
             testID="work-chat-scroll">
             {items.length === 0 ? (
               <Sentence style={styles.empty} testID="work-chat-empty">
-                아직 주고받은 말이 없어요.
+                {formatMessage('work.chat.empty')}
               </Sentence>
             ) : null}
             {items.map((item, index) => (
@@ -345,11 +346,11 @@ export function WorkConversationView({
           {unseen ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="새 답이 왔어요. 맨 아래로 이동"
+              accessibilityLabel={formatMessage('work.chat.newReplyAria')}
               onPress={jumpToEnd}
               style={({pressed}) => [styles.unseen, pressed && styles.unseenPressed]}
               testID="work-chat-unseen">
-              <Text style={styles.unseenLabel}>새 답 ↓</Text>
+              <Text style={styles.unseenLabel}>{formatMessage('work.chat.newReply')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -370,10 +371,6 @@ export function WorkConversationView({
   );
 }
 
-function timeLabel(atMs: number): string {
-  return TIME.format(new Date(atMs));
-}
-
 function ChatRow({
   item,
   previous,
@@ -387,7 +384,10 @@ function ChatRow({
   nameOf: (memberId: string) => string;
   renderPermission: () => React.ReactNode;
 }): React.JSX.Element {
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const styles = useStyles(buildStyles);
+  const time = locale.formatTime(item.atMs);
   const showTime =
     previous === null || item.atMs - previous.atMs >= TIME_BREAK_MS;
   const sameSide = previous !== null && previous.kind === item.kind && !showTime;
@@ -395,20 +395,19 @@ function ChatRow({
     <View>
       {showTime ? (
         <Text style={styles.timeBreak} testID="work-chat-time">
-          {timeLabel(item.atMs)}
+          {time}
         </Text>
       ) : null}
       {item.kind === 'mine' ? (
         <View style={[styles.rowMine, sameSide && styles.rowTight]}>
           <View
             accessible
-            accessibilityLabel={`나, ${timeLabel(item.atMs)}, ${item.text}${
-              item.mode === 'interrupt' ? ', 끼어들기' : ''
-            }${
-              item.delivery === 'sending'
-                ? ', 보내는 중'
-                : ''
-            }`}
+            accessibilityLabel={formatMessage('work.chat.mineAria', {
+              time,
+              text: item.text,
+              mode: item.mode === 'interrupt' ? 'interrupt' : 'queue',
+              delivery: item.delivery === 'sending' ? 'sending' : 'sent',
+            })}
             style={[
               styles.bubble,
               styles.bubbleMine,
@@ -421,9 +420,9 @@ function ChatRow({
           </View>
           {item.mode === 'interrupt' || item.delivery === 'sending' ? (
             <Text style={styles.caption} testID="work-chat-mine-caption">
-              {item.delivery === 'sending'
-                ? 'Face ID 확인 중'
-                : '끼어들었어요'}
+              {formatMessage(
+                item.delivery === 'sending' ? 'work.sign.checking' : 'work.chat.interrupted',
+              )}
             </Text>
           ) : null}
         </View>
@@ -436,11 +435,12 @@ function ChatRow({
           )}
           <View
             accessible
-            accessibilityLabel={`${
-              item.kind === 'agent' ? agentName : nameOf(item.authorMemberId)
-            }, ${timeLabel(item.atMs)}, ${item.text}${
-              item.kind === 'agent' && item.streaming ? ', 작성 중' : ''
-            }`}
+            accessibilityLabel={formatMessage('work.chat.otherAria', {
+              name: item.kind === 'agent' ? agentName : nameOf(item.authorMemberId),
+              time,
+              text: item.text,
+              state: item.kind === 'agent' && item.streaming ? 'writing' : 'done',
+            })}
             style={[styles.bubble, styles.bubbleOther]}
             testID={item.kind === 'agent' ? 'work-chat-agent' : 'work-chat-other'}>
             <Text selectable style={styles.textOther}>
@@ -449,7 +449,7 @@ function ChatRow({
           </View>
           {item.kind === 'agent' && item.streaming ? (
             <Text style={styles.caption} testID="work-chat-writing">
-              작성 중
+              {formatMessage('work.chat.writing')}
             </Text>
           ) : null}
         </View>
@@ -489,6 +489,7 @@ function ChatComposer({
   initialText?: string;
   autoFocus?: boolean;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const keyboardAppearance = useKeyboardAppearance();
@@ -550,7 +551,7 @@ function ChatComposer({
     return (
       <View style={styles.dock} testID="work-chat-dock">
         <Sentence style={styles.dockNotice} testID="work-chat-notice">
-          {gate.notice}
+          {formatMessage(gate.notice)}
         </Sentence>
       </View>
     );
@@ -560,18 +561,16 @@ function ChatComposer({
     <View style={styles.dock} testID="work-chat-dock">
       {gate.kind === 'closed' ? (
         <Sentence style={styles.dockNotice} testID="work-chat-notice">
-          {gate.notice}
+          {formatMessage(gate.notice)}
         </Sentence>
       ) : (
         <View style={styles.modeRow}>
           <Sentence style={styles.modeHint} testID="work-chat-mode-hint">
-            {interrupt
-              ? '지금 차례에 끼어들어요.'
-              : '다음 차례에 전달돼요. 보낼 때마다 Face ID로 서명해요.'}
+            {formatMessage(interrupt ? 'work.chat.noteInterrupt' : 'work.chat.noteQueue')}
           </Sentence>
           <Pressable
             accessibilityRole="switch"
-            accessibilityLabel="지금 끼어들기"
+            accessibilityLabel={formatMessage('work.instruct.interrupt')}
             accessibilityState={{checked: interrupt, disabled: sending}}
             disabled={sending}
             hitSlop={SEND_SLOP}
@@ -579,7 +578,7 @@ function ChatComposer({
             style={[styles.chip, interrupt && styles.chipOn]}
             testID="work-chat-interrupt">
             <Text style={[styles.chipLabel, interrupt && styles.chipLabelOn]}>
-              끼어들기
+              {formatMessage('work.chat.interruptChip')}
             </Text>
           </Pressable>
         </View>
@@ -607,17 +606,19 @@ function ChatComposer({
           multiline
           editable={ready}
           autoFocus={autoFocus}
-          placeholder={ready ? '다음 지시를 적어요' : '지금은 지시를 보낼 수 없어요'}
+          placeholder={formatMessage(
+            ready ? 'work.instruct.placeholder' : 'work.instruct.placeholderClosed',
+          )}
           placeholderTextColor={palette.textFaint}
           keyboardAppearance={keyboardAppearance}
-          accessibilityLabel="다음 지시"
+          accessibilityLabel={formatMessage('work.instruct.label')}
           submitBehavior="newline"
           textAlignVertical="top"
           testID="work-chat-input"
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={sending ? 'Face ID 확인 중' : '지시 보내기'}
+          accessibilityLabel={formatMessage(sending ? 'work.sign.checking' : 'work.chat.send')}
           accessibilityState={{disabled: !canSend}}
           disabled={!canSend}
           hitSlop={SEND_SLOP}
@@ -651,7 +652,7 @@ export function WorkConversation({
   nameOf,
   refreshControl,
   scrollProps,
-  hostName,
+  place,
 }: {
   workspaceId: string;
   memberId: string;
@@ -665,11 +666,11 @@ export function WorkConversation({
   refreshControl?: React.ReactElement<RefreshControlProps>;
   scrollProps?: PullScrollProps;
   /** 대화 사이 카드의 막힘 문장이 말하는 답할 곳(#5593 수리 3회차 M2, `workRunnerPlace`). */
-  hostName?: string;
+  place?: WorkRunnerPlace;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const queryClient = useQueryClient();
-  const surface = useSignedWorkSurface(workspaceId, memberId, session, events, hostName);
+  const surface = useSignedWorkSurface(workspaceId, memberId, session, events, place);
   const [pending, setPending] = useState<PendingSend[]>([]);
   const [seed, setSeed] = useState<{text: string} | null>(null);
   const counter = useRef(0);
@@ -721,7 +722,9 @@ export function WorkConversation({
       if (actions === null) {
         return {
           ok: false,
-          text: formatMessage('auth.signedControl.notDeliveredWith', {reason: SIGNING_LOADING_NOTICE}),
+          text: formatMessage('auth.signedControl.notDeliveredWith', {
+            reason: formatMessage(SIGNING_LOADING_KEY),
+          }),
         };
       }
       counter.current += 1;

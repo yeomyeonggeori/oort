@@ -314,6 +314,7 @@ export const messageKeys = [
   "hostedAgents.quickAdd.permPersonal",
   "hostedAgents.quickAdd.permProposeAllowed",
   "hostedAgents.quickAdd.permProposeNone",
+  "hostedAgents.quickAdd.permReadGrantId",
   "hostedAgents.quickAdd.permReadHistory",
   "hostedAgents.quickAdd.permReadMentionThread",
   "hostedAgents.quickAdd.permReadNone",
@@ -934,10 +935,12 @@ export const argumentSpecs = {
   "hostedAgents.quickAdd.permPersonal": {},
   "hostedAgents.quickAdd.permProposeAllowed": {},
   "hostedAgents.quickAdd.permProposeNone": {},
+  "hostedAgents.quickAdd.permReadGrantId": {
+    "grantId": "string"
+  },
   "hostedAgents.quickAdd.permReadHistory": {
     "approvedAt": "date",
-    "channel": "string",
-    "grantId": "string"
+    "channel": "string"
   },
   "hostedAgents.quickAdd.permReadMentionThread": {
     "channel": "string"
@@ -947,8 +950,7 @@ export const argumentSpecs = {
   },
   "hostedAgents.quickAdd.permReadSinceApproved": {
     "approvedAt": "date",
-    "channel": "string",
-    "grantId": "string"
+    "channel": "string"
   },
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": {},
   "hostedAgents.quickAdd.permReceiveInboxOnly": {},
@@ -1439,10 +1441,11 @@ export interface MessageArgs {
   "hostedAgents.quickAdd.permPersonal": Record<string, never>;
   "hostedAgents.quickAdd.permProposeAllowed": Record<string, never>;
   "hostedAgents.quickAdd.permProposeNone": Record<string, never>;
-  "hostedAgents.quickAdd.permReadHistory": { approvedAt: number | Date; channel: string; grantId: string };
+  "hostedAgents.quickAdd.permReadGrantId": { grantId: string };
+  "hostedAgents.quickAdd.permReadHistory": { approvedAt: number | Date; channel: string };
   "hostedAgents.quickAdd.permReadMentionThread": { channel: string };
   "hostedAgents.quickAdd.permReadNone": { channel: string };
-  "hostedAgents.quickAdd.permReadSinceApproved": { approvedAt: number | Date; channel: string; grantId: string };
+  "hostedAgents.quickAdd.permReadSinceApproved": { approvedAt: number | Date; channel: string };
   "hostedAgents.quickAdd.permReceiveInboxAndJobs": Record<string, never>;
   "hostedAgents.quickAdd.permReceiveInboxOnly": Record<string, never>;
   "hostedAgents.quickAdd.permReceiveJobsOnly": Record<string, never>;

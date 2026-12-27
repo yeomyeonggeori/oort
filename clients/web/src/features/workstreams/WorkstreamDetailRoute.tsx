@@ -673,7 +673,7 @@ export function WorkstreamDetailRoute() {
                 />
               ) : runs.length === 0 ? (
                 <EmptyInvite
-                  headline="아직 실행이 없어요."
+                  headline="아직 실행이 없어요"
                   detail="채널 스레드에서 작업을 시작하면 이 목표의 첫 실행으로 기록돼요."
                   testId="workstream-runs-empty"
                 />

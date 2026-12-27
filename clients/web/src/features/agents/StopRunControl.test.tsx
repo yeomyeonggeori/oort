@@ -8,7 +8,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { StopRunControl, STOP_ARM_NAME } from "./StopRunControl";
 
 // =============================================================================
-// 작업 패널의 「중단」 (#3852). 지키는 것:
+// 작업 패널의 「그만하기」 (#3852). 지키는 것:
 //   1. 끝나지 않은 run에만, 연결이 살아 있을 때만 버튼이 선다.
 //   2. 첫 클릭은 아무것도 보내지 않는다(묻는다).
 //   3. 보내는 길은 `POST …/agent-runs/{run}/cancel` 하나다 — 세션 kill이 아니다.
@@ -100,13 +100,13 @@ afterEach(() => {
 });
 
 describe("언제 서는가", () => {
-  it("열린 run이고 연결이 살아 있으면 「중단」이 서고, 이름은 묻기만 한다는 것을 말한다", () => {
+  it("열린 run이고 연결이 살아 있으면 「그만하기」가 서고, 이름은 묻기만 한다는 것을 말한다", () => {
     mount();
     const arm = q("agent-work-panel-stop-arm");
-    expect(arm?.textContent).toBe("중단");
+    expect(arm?.textContent).toBe("그만하기");
     expect(arm?.getAttribute("aria-label")).toBe(STOP_ARM_NAME);
     // label-in-name: 보이는 낱말이 이름 안에 있다.
-    expect(STOP_ARM_NAME).toContain("중단");
+    expect(STOP_ARM_NAME).toContain("그만하기");
   });
 
   it("끝난 run에는 버튼이 없다", () => {
@@ -122,7 +122,7 @@ describe("언제 서는가", () => {
 });
 
 describe("누르는 면 (#4619 design-review r1 M3)", () => {
-  it("「중단」과 「그대로 두기」도 폰 폭 44(tap-target)다 — 「취소 확정」만 44면 위험한 쪽이 더 큰 표적이 된다", async () => {
+  it("「그만하기」와 「그대로 두기」도 폰 폭 44(tap-target)다 — 「취소 확정」만 44면 위험한 쪽이 더 큰 표적이 된다", async () => {
     mount();
     expect(q("agent-work-panel-stop-arm")?.classList.contains("tap-target")).toBe(true);
     await click("agent-work-panel-stop-arm");
@@ -136,7 +136,7 @@ describe("두 번 누른다 — 첫 번째는 아무것도 보내지 않는다",
     await click("agent-work-panel-stop-arm");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(q("agent-work-panel-stop-confirm")?.textContent).toContain(
-      "중단하면 이 실행은 여기서 끝나요."
+      "이 작업을 그만할까요? 하던 일은 여기서 끝나요."
     );
     expect(document.activeElement).toBe(q("agent-work-panel-stop-keep"));
     await click("agent-work-panel-stop-keep");
@@ -160,7 +160,7 @@ describe("두 번 누른다 — 첫 번째는 아무것도 보내지 않는다",
       false
     );
     const outcome = q("agent-work-panel-stop-outcome");
-    expect(outcome?.textContent).toBe("김인턴의 실행을 중단했어요.");
+    expect(outcome?.textContent).toBe("김인턴의 실행을 멈췄어요.");
     expect(outcome?.getAttribute("role")).toBe("status");
     // 이미 답을 받았으므로 서버 칩이 따라오기 전이라도 다시 권하지 않는다.
     expect(q("agent-work-panel-stop-arm")).toBeNull();
@@ -174,7 +174,7 @@ describe("두 번 누른다 — 첫 번째는 아무것도 보내지 않는다",
     mount();
     await click("agent-work-panel-stop-arm");
     await click("agent-work-panel-stop-commit");
-    expect(q("agent-work-panel-stop-commit")?.textContent).toContain("중단 중");
+    expect(q("agent-work-panel-stop-commit")?.textContent).toContain("멈추는 중");
     expect(q("agent-work-panel-stop-commit")?.getAttribute("aria-disabled")).toBe("true");
     await click("agent-work-panel-stop-commit");
     expect(cancelCalls()).toHaveLength(1);
@@ -195,9 +195,9 @@ describe("두 번 누른다 — 첫 번째는 아무것도 보내지 않는다",
 
 describe("거절은 문장으로", () => {
   it.each([
-    [403, { error: { message: "active human channel member required" } }, "error", "중단하지 못했어요. 이 실행이 있는 채널의 멤버만 중단할 수 있어요."],
+    [403, { error: { message: "active human channel member required" } }, "error", "멈추지 못했어요. 이 실행이 있는 채널의 멤버만 멈출 수 있어요."],
     [409, { error: { message: "agent run is already succeeded" } }, "alreadyOver", "이 실행은 이미 끝났어요. 에이전트가 먼저 마쳤어요."],
-    [404, { error: { message: "agent run not found" } }, "error", "중단하지 못했어요. 그 실행이 이미 없어졌거나, 이 서버가 실행 중단을 아직 받지 않아요."],
+    [404, { error: { message: "agent run not found" } }, "error", "멈추지 못했어요. 그 실행이 이미 없어졌거나, 이 서버가 멈추는 요청을 아직 받지 않아요."],
   ])("%i → %s", async (status, body, kind, sentence) => {
     fetchMock.mockImplementation(async () => answer(status as number, body));
     mount();
@@ -225,7 +225,7 @@ describe("거절은 문장으로", () => {
     await click("agent-work-panel-stop-commit");
     await settle();
     draw({ open: false });
-    expect(q("agent-work-panel-stop-outcome")?.textContent).toBe("김인턴의 실행을 중단했어요.");
+    expect(q("agent-work-panel-stop-outcome")?.textContent).toBe("김인턴의 실행을 멈췄어요.");
   });
 });
 

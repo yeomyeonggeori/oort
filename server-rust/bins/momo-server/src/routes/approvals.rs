@@ -122,7 +122,7 @@ use momo_messaging::{
     create_channel_detailed_in_tx, emit_message_edited_in_tx, lock_agent_card_in_tx,
     normalize_channel_kind, patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
     read_avatar_image_bytes_in_tx, read_avatar_image_in_tx, rename_agent_display_name_in_tx,
-    send_thread_notice_in_tx, set_pin_in_tx, settle_approval_card_in_tx,
+    send_thread_notice_or_skip_in_tx, set_pin_in_tx, settle_approval_card_in_tx,
     staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch, CardStatusPatch,
     ChannelCreateOutcome, EditedFrameRefs, FieldPatch, MessageType, NewChannel, NewMessage,
     PinAction,
@@ -1758,6 +1758,20 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         }));
     }
 
+    // ADR-0241 D6 (#8175): a card that was up is still pressed in a DM that takes nothing new. A sentence written with it
+    // would be read on the card, so that is not taken; the same press without it is.
+    if input.reason.is_some()
+        && momo_messaging::dm_unavailable_in_tx(
+            conn,
+            input.workspace_id,
+            approval.channel_id,
+            momo_messaging::DmWriter::Person,
+        )
+        .await?
+    {
+        return Ok(Ok(dm_unavailable_answer(&approval, &input, now)));
+    }
+
     if super::dm_agents::is_admission(&approval.payload) {
         let Some(state) = input.admission_state else {
             return Err(protocol_error("missing DM admission settings"));
@@ -2663,6 +2677,22 @@ fn args_invalid_refusal(
     )
 }
 
+/// ADR-0241 D6 (#8175): the one word of a DM that takes nothing new, on a card. Nothing was written: the card stays.
+fn dm_unavailable_answer(
+    approval: &LockedApproval,
+    input: &DecisionInput<'_>,
+    now: chrono::DateTime<Utc>,
+) -> Decision {
+    refusal(
+        approval.id,
+        input.member_id,
+        momo_messaging::DM_UNAVAILABLE_CODE,
+        momo_messaging::DM_UNAVAILABLE_MESSAGE,
+        StatusCode::CONFLICT,
+        now,
+    )
+}
+
 /// A connection mismatch is audited even when coverage or a stale target makes
 /// argument resolution fail before the ordinary pins comparison. Call only after
 /// the existing decider gate, so the refusal reveals nothing to an ineligible
@@ -3466,7 +3496,8 @@ async fn execute_workspace_action(
     // went, so what the approver read is what ran.
     //
     // The team AI door (B4-2) has no claim: its `invite.create` link was written into the
-    // conversation by the executor (`SecretRoute::Conversation`) and its `agent.invite` code
+    // conversation by the executor (`SecretRoute::Conversation`; where nothing new is taken there
+    // it stays in `secret_once`, for the approver alone) and its `agent.invite` code
     // stays with the approver (`SecretRoute::Approver`), so neither grants a `secretClaim`.
     let deliver_to_agent = route == SecretRoute::ProposerClaim;
     if deliver_to_agent && executed.secret_once.is_some() {
@@ -3513,16 +3544,20 @@ async fn execute_workspace_action(
         }
     }
     if action.id == momo_agent::actions::ACTION_INVITE_CREATE {
+        let (label, text) = if route != SecretRoute::Conversation {
+            ("초대 링크", momo_agent::actions::INVITE_DELIVERY_TEXT)
+        } else if executed.secret_once.is_none() {
+            ("링크 받는 곳", INVITE_CONVERSATION_RESULT_TEXT)
+        } else {
+            // ADR-0241 D6 (#8175): the conversation took no link, and it is in the approver's answer.
+            (
+                "초대 링크",
+                momo_agent::actions::PAIRING_DELIVERY_APPROVER_TEXT,
+            )
+        };
         executed
             .result_rows
-            .push(if route == SecretRoute::Conversation {
-                momo_agent::actions::action_row("링크 받는 곳", INVITE_CONVERSATION_RESULT_TEXT)
-            } else {
-                momo_agent::actions::action_row(
-                    "초대 링크",
-                    momo_agent::actions::INVITE_DELIVERY_TEXT,
-                )
-            });
+            .push(momo_agent::actions::action_row(label, text));
     }
 
     // ---- 4. the shared tail ------------------------------------------------
@@ -5580,6 +5615,9 @@ async fn expression_refusal(
             StatusCode::CONFLICT,
             now,
         ))),
+        momo_expressions::Error::DmUnavailable => Ok(Execution::Refused(dm_unavailable_answer(
+            approval, input, now,
+        ))),
         // Stale revision/hash, a candidate that is not this card's, an expired or already
         // reclaimed picture: the person's choice no longer names what is stored.
         momo_expressions::Error::Stale
@@ -5685,6 +5723,9 @@ async fn execute_expression_set_create(
                 Err(_) => Err(protocol_error("role refusal could not be built")),
             }
         }
+        Err(momo_expressions::Error::DmUnavailable) => Ok(Execution::Refused(
+            dm_unavailable_answer(approval, input, now),
+        )),
         // Nothing at all registers (L6.1-5): the approval stays, the person may pick differently or
         // reject.
         Err(momo_expressions::Error::NameReserved) => Ok(Execution::Refused(refusal(
@@ -5895,6 +5936,12 @@ async fn execute_message_pin(
     .await?
     {
         Ok(delta) => delta,
+        // ADR-0241 D6 (#8175): not a stale proposal. It stands, and can be approved once the room takes something new.
+        Err(momo_messaging::InteractionRefused::DmUnavailable) => {
+            return Ok(Execution::Refused(dm_unavailable_answer(
+                approval, input, now,
+            )))
+        }
         Err(_) => {
             return Ok(Execution::Refused(args_invalid_refusal(
                 approval, input, now,
@@ -5943,6 +5990,9 @@ async fn execute_message_pin(
 /// raised, **the conversation** (ADR-0201 증보 v3 B4-2): one message by the helper, in the same
 /// transaction, whose body the server composes. In that last case the link is a local of this
 /// function: it is written into that one message and is in no `Executed` field.
+///
+/// A conversation that takes nothing new (ADR-0241 D6, #8175) takes no link either. The person who approved it gets it in
+/// `secretOnce`, once, and it is written nowhere.
 #[allow(clippy::too_many_arguments)]
 async fn execute_invite_create(
     conn: &mut PgConnection,
@@ -6053,20 +6103,20 @@ async fn execute_invite_create(
             }),
         );
 
-    let secret_once = if to_conversation {
+    let posted = if to_conversation {
         // The proposer's connection first, the channel's sequence after — the order every
         // decision keeps (see `wake_proposer_in_tx`). The tail calls it again; it is idempotent,
         // and for the helper (a managed agent with no hosted connection) it writes nothing.
         wake_proposer_in_tx(conn, approval).await?;
-        post_invite_link_message_in_tx(conn, approval, &join_url).await?;
-        None
+        post_invite_link_message_in_tx(conn, approval, &join_url).await?
     } else {
-        Some(SecretOnceDto {
-            kind: SECRET_ONCE_INVITE_LINK.to_string(),
-            value: join_url,
-            expires_at_ms: created.invite.expires_at_ms,
-        })
+        false
     };
+    let secret_once = (!posted).then(|| SecretOnceDto {
+        kind: SECRET_ONCE_INVITE_LINK.to_string(),
+        value: join_url,
+        expires_at_ms: created.invite.expires_at_ms,
+    });
 
     Ok(Execution::Ran(Executed {
         audits: vec![audit],
@@ -6096,11 +6146,13 @@ async fn execute_invite_create(
 ///   the unfurl worker would fetch the join URL and keep what came back. The tombstone planted here
 ///   (the one `suppressUnfurl` plants) makes the worker skip it, so the link is in no
 ///   `message_unfurl` row and no cache.
+///
+/// `false`: the conversation takes nothing new (ADR-0241 D6, #8175), and there is no message.
 async fn post_invite_link_message_in_tx(
     conn: &mut PgConnection,
     approval: &LockedApproval,
     link: &str,
-) -> Result<(), momo_db::DbError> {
+) -> Result<bool, momo_db::DbError> {
     // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): a line written after the card stood follows the
     // **card row's** `root_id`, so the link lands in the thread the approval was decided in even when
     // the request that raised it was deleted since. A card with no row on file (the approval has no
@@ -6111,7 +6163,7 @@ async fn post_invite_link_message_in_tx(
             .and_then(|card| card.root_id),
         None => None,
     };
-    let sent = send_thread_notice_in_tx(
+    let sent = send_thread_notice_or_skip_in_tx(
         conn,
         approval.workspace_id,
         NewMessage {
@@ -6129,6 +6181,9 @@ async fn post_invite_link_message_in_tx(
         },
     )
     .await?;
+    let Some(sent) = sent else {
+        return Ok(false);
+    };
     momo_unfurl::plant_tombstone_in_tx(
         conn,
         approval.workspace_id,
@@ -6136,7 +6191,7 @@ async fn post_invite_link_message_in_tx(
         approval.requested_by,
     )
     .await?;
-    Ok(())
+    Ok(true)
 }
 
 /// `payload.action.args`, or a value the normaliser will refuse.
@@ -6644,6 +6699,14 @@ fn dm_admission_refusal(
             member_id,
             "action_args_invalid",
             "direct message active member limit reached (max 10)",
+            StatusCode::CONFLICT,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::Unavailable => refusal(
+            approval_id,
+            member_id,
+            momo_messaging::DM_UNAVAILABLE_CODE,
+            momo_messaging::DM_UNAVAILABLE_MESSAGE,
             StatusCode::CONFLICT,
             now,
         ),

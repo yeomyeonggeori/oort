@@ -17,7 +17,8 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
-import { MemberProfileProvider } from "./MemberProfileDialog";
+import { MemberProfileDialog } from "./LazyMemberProfileDialog";
+import { MemberProfileProvider } from "./MemberProfileProvider";
 import { useOpenMemberProfile } from "./memberProfileContext";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -63,6 +64,7 @@ let mountedHost: HTMLElement | null = null;
 let ko: AppLocale;
 const writeText = vi.fn(async (_text: string) => undefined);
 beforeAll(async () => {
+  await MemberProfileDialog.preload();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
 });
@@ -796,12 +798,14 @@ describe("역할 바꾸기 확인 단계 (수용 2)", () => {
     for (const word of ["소유자", "관리자", "멤버", "게스트"]) expect(stage.textContent).not.toContain(word);
   });
 
-  it("role_labels 오버라이드: 관리 묶음 안내·잠김 까닭·소유자 승격 경고도 바꿔 쓴 이름을 따른다", async () => {
+  it("role_labels 오버라이드: 잠김 까닭·소유자 승격 경고도 바꿔 쓴 이름을 따른다", async () => {
     const labels = { owner: "마스터", admin: "리드", member: "동료", guest: "방문" };
     mountProfile({ viewer: OWNER, targetId: OWNER2_ID, labels });
     const dialog = await waitForDialog();
     expect(byId("member-profile-role-locked")?.textContent).toBe("마스터끼리는 서로의 역할을 바꿀 수 없어요.");
-    expect(byId("member-profile-manage")?.textContent).toContain("마스터·리드에게만 보여요");
+    // 머리는 「관리」만 말한다: 누구에게 보이는지는 적지 않는다(owner 2026-12-26). 낭독으로도 없다.
+    expect(byId("member-profile-manage")?.querySelector("h3")?.textContent).toBe("관리");
+    expect(byId("member-profile-manage")?.textContent).not.toContain("보여요");
     for (const word of ["소유자", "관리자"]) expect(dialog.textContent).not.toContain(word);
     act(() => mountedRoot?.unmount());
     mountedRoot = null;

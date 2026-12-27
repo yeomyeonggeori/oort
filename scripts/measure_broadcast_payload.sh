@@ -21,6 +21,9 @@
 #   * Excludes the oldest day and today (incomplete UTC days) from complete-day
 #     totals and displays them separately; prints "표본 없음" with no ratios on
 #     an empty broadcast sample.
+#
+# Since #8176 momo-relay deletes a finished broadcast row 24 hours after it was done,
+# so a complete UTC day is rarely left to measure on an instance that runs it.
 set -euo pipefail
 
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"

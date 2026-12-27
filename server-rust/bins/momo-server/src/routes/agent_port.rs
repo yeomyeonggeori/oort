@@ -387,7 +387,7 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     };
     // ADR-0162 증보 12 EV1 · EV2 ① · EV8 (#6767): the event door, resolved only for the methods
     // that can consult it and only while the install switch is on (no query when off, so the
-    // default `server/discover` costs what it always did).
+    // default `server/discover` and `initialize` cost what they always did).
     let event_door = match (mentions_events(&bytes), caller) {
         (true, Some(caller)) => crate::routes::agent_port_events::door_for(&state, caller).await,
         _ => None,
@@ -652,9 +652,10 @@ fn mentions_tools(body: &[u8]) -> bool {
         .is_some_and(|method| matches!(method, "tools/list" | "tools/call"))
 }
 
-/// Whether this body's JSON-RPC method can consult the event door (ADR-0162 증보 12, #6767):
-/// `server/discover` (the capability) and the three event methods. Permissive like
-/// [`mentions_tools`]; `momo_mcp` still owns every validation decision.
+/// Whether this body's JSON-RPC method can consult the event door (ADR-0162 증보 12, #6767 · #8092):
+/// the first call of each era (`server/discover` · `initialize`, which carry the capability) and the
+/// three event methods. Permissive like [`mentions_tools`]; `momo_mcp` still owns every validation
+/// decision.
 fn mentions_events(body: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(body)
         .ok()
@@ -664,7 +665,11 @@ fn mentions_events(body: &[u8]) -> bool {
         .is_some_and(|method| {
             matches!(
                 method,
-                "server/discover" | "events/list" | "events/subscribe" | "events/unsubscribe"
+                "server/discover"
+                    | "initialize"
+                    | "events/list"
+                    | "events/subscribe"
+                    | "events/unsubscribe"
             )
         })
 }

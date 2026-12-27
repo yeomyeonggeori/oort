@@ -703,6 +703,8 @@ pub struct Replaced {
     pub card: Value,
     pub approval_id: Uuid,
     pub request_message_id: Option<Uuid>,
+    /// The room the card stands in.
+    pub channel_id: Uuid,
 }
 
 /// `PUT /expression-drafts/{id}/file` on a candidate draft, inside the caller's transaction:
@@ -804,5 +806,6 @@ pub async fn replace_candidate_in_tx(
         card,
         approval_id,
         request_message_id: approval.try_get("request_message_id")?,
+        channel_id: approval.try_get("channel_id")?,
     })
 }

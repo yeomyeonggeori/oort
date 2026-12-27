@@ -1361,7 +1361,7 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
       await openInfoPage();
       expect(screen.getByTestId('conversation-info-status')).toHaveTextContent('연결됨');
       // 에이전트: 관리자 줄과 「에이전트 정보」 행.
-      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현님이 관리');
+      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현 님이 관리');
       expect(screen.getByTestId('conversation-info-agent-open')).toBeTruthy();
     } finally {
       Dimensions.set({window: base, screen: base});

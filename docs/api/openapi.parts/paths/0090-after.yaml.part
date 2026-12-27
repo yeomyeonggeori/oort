@@ -1111,6 +1111,7 @@
             For capacity refusals, error.message is the stable machine-readable
             reason pool_exhausted or member_limit. v0 does not enqueue or emit an
             outbox event; automatic queue start and waiting-card UX are follow-ups.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -1801,6 +1802,7 @@
             work_host_revoked, instruction_nonce_reused (the nonce is on
             another instruction, or already a chat message's clientMsgId), or
             device_nonce_replayed.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -1914,6 +1916,7 @@
             resend the same signed statement later), spawn_host_ambiguous,
             spawn_nonce_reused, device_nonce_replayed, pool_exhausted or
             member_limit.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -2317,7 +2320,10 @@
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The session has ended (code share_session_ended).
+          description: >
+            The session has ended (code share_session_ended).
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            Unsharing is still 200.
           content:
             application/json:
               schema:
@@ -2732,6 +2738,8 @@
             answers the approval decision, work-session create/resume and the
             host's pending-controls poll withholds such rows. Codex and
             member-scoped hosts are not affected.
+            On a `spawn` also `dm_unavailable` (ADR-0241 D6): the direct message it would be told in takes
+            nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -5138,6 +5146,8 @@
           description: >
             `work_item_lock_conflict`: a work item titled by this message was being written at the
             same moment. Nothing changed; retry after `Retry-After`.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            With `stream` the answer that was growing is closed with the words it had.
           headers:
             Retry-After:
               schema: {type: integer, minimum: 1}
@@ -5391,7 +5401,9 @@
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: The message already has the maximum 200 reaction rows.
+          description: >
+            The message already has the maximum 200 reaction rows.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -5432,6 +5444,12 @@
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "404":
           description: Message not found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -5481,7 +5499,9 @@
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: The channel already has the maximum 100 pinned messages.
+          description: >
+            The channel already has the maximum 100 pinned messages.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -6083,6 +6103,8 @@
             leaving this 1:1, which is below the sender's own read floor.
             Nothing is stored and no seq is spent; the client drops that
             pending send. Other conflicts of this route keep their own codes.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            A retry of a line that was sent before still answers with that line.
           content:
             application/json:
               schema:
@@ -7003,6 +7025,13 @@
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): no new direct message is made with this person now. One that is
+            there opens as before.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -7093,6 +7122,8 @@
           description: >
             `group_dm_request_conflict` (same `clientRequestId` with different body) or
             `group_dm_replay_unavailable` (creator left or room archived; no room info).
+            `dm_unavailable` (ADR-0241 D6): the caller makes no group with one of these people now, and nothing
+            was written.
           content:
             application/json:
               schema:
@@ -7151,6 +7182,13 @@
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): two people are left in this group and it takes nothing new now, a
+            name included.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -7493,6 +7531,9 @@
             `expression_quota`, and — after an approved link not fetched yet gave no
             picture (#5899) — that link's closed `source_*` reason; the approval stays
             `pending`.
+            `dm_unavailable` (ADR-0241 D6): this yes, or the sentence with the decision, would say something new
+            in a direct message that takes nothing new now; the approval stays `pending`, and it can still be
+            turned down.
           headers:
             Cache-Control:
               description: Always `no-store` (ADR-0186 D4).
@@ -8492,7 +8533,27 @@
         `Mcp-Name` is additionally mandatory for `tools/call` and must match
         the body tool name. The modern era exposes `server/discover`, a scoped
         `tools/list` and `tools/call`; it does not expose initialize, ping,
-        protocol sessions, or a GET stream.
+        protocol sessions, or a GET stream. Every modern result carries
+        `resultType: complete`; MCP 2026-07-28 has a client throw away an
+        answer whose value it does not know.
+
+        ADR-0162 증보 12 (#6767, #8092): `events/list`, `events/subscribe` and
+        `events/unsubscribe` exist, on both eras, for one kind of caller only:
+        an active OAuth connection with `agent:inbox:read` on a server where
+        the operator and the workspace have both turned events on. For every
+        other caller they are answered exactly like an unknown method and
+        nothing below is advertised. An open door shows in `server/discover` as
+        `capabilities.events` and
+        `capabilities.extensions["io.modelcontextprotocol/events"]`, together
+        with `supportedVersions`, and in `initialize` as `capabilities.events`.
+        `events/subscribe` takes `name` (`oort.work_waiting`), `arguments`
+        (empty), `delivery` (`mode: webhook`, `url`, `secret`), `cursor`,
+        `ttlMs` (a whole number of at least 1, or null) and `maxAgeMs`
+        (ignored: the event has no replay). It answers `id`, `refreshBefore`,
+        `cursor: null` and `truncated: false` once the callback has echoed a
+        signed challenge; a failed check is -32015. The granted lifetime is the
+        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
+        event name on subscribe and unsubscribe, and must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the

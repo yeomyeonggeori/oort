@@ -9,6 +9,7 @@
 //   코드 블록·인라인 코드는 먼저 걷어낸다 (그 안의 주소는 카드가 되지 않는다)
 //   → `http://`·`https://`를 대소문자 가리지 않고 찾는다 (이메일은 이 글자가 없어 걸리지 않는다)
 //   → 공백이나 `<>"'[]{}|\` 앞까지 한 덩어리로 떼고, 끝의 `.,;:!?)]`를 걷는다
+//   → 초대 주소와 oort 자격이 든 주소는 뺀다: 카드가 없고, 어디에도 묻지 않는다 (ADR-0243 D12)
 //   → 주소 모양을 맞춘다 (조각 제거, 호스트 소문자, 기본 포트 제거, 경로 끝 `/` 제거)
 //   → 서로 다른 주소만, 앞에서 3개까지.
 //
@@ -16,6 +17,7 @@
 // 「링크를 바꾸면 다시 뜬다」를 가르는 기준이다.
 // =============================================================================
 
+import { addressHoldsCredential, addressIsInvite } from "../../lib/inviteMask";
 import { UNFURL_MAX_CARDS, type UnfurlPreview, type UnfurlPreviewFailed } from "./unfurl";
 
 /** 입력을 멈추고 이만큼 지나야 묻는다. 한 글자마다 묻지 않으려는 기다림이다(D22 권고). */
@@ -176,8 +178,11 @@ function trimTrailingSlash(pathAndQuery: string): string {
  * 네트워크에 가지 않고, 서버로 보낼 이유도 없다. 모양이 아니면 `null`.
  */
 function normalizeLikeServer(raw: string): string | null {
+  // 앱은 `#` 뒤의 초대 코드도 읽는다: 조각을 버리기 전의 주소로 본다.
+  if (addressIsInvite(raw)) return null;
   const hash = raw.indexOf("#");
   const value = hash < 0 ? raw : raw.slice(0, hash);
+  if (addressHoldsCredential(value)) return null;
   if (value === "" || utf8Length(value) > UNFURL_PREVIEW_URL_MAX_BYTES) return null;
   const split = value.indexOf("://");
   if (split < 0) return null;

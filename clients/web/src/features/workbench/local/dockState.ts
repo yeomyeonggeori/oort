@@ -1,43 +1,22 @@
 import { useSyncExternalStore } from "react";
-import {
-  DOCK_ENTRY,
-  clampDockRatio,
-  defaultDockPrefs,
-  parseDockPrefs,
-  serializeDockPrefs,
-} from "@momo/core/features/workbench/dockStore";
 
 // =============================================================================
-// 터미널 도크의 열림·전체 화면·높이 (#2774). 셸(AppShell)과 채널 머리
-// 버튼(ChatShell)과 전역 키가 같은 도크를 연다. 셋이 각자 상태를 들면 하나가
-// 낡으므로 모듈 저장소 하나에 둔다.
+// 대화 옆 터미널의 여닫기 (#2774 · #8091). 대화 머리의 ⋮ 메뉴와 전역 키가 같은 터미널을 연다. 각자 상태를 들면 하나가
+// 낡으므로 모듈 저장소 하나에 둔다. 열림은 저장하지 않는다: 앱을 열자마자 첫 화면이 대화여야 한다.
 //
-// 높이 비율만 이 기기에 저장한다(ADR-0174). 열림과 전체 화면은 저장하지 않는다:
-// 앱을 열자마자 도크가 화면 절반을 덮고 있으면 첫 화면이 채팅이 아니게 된다.
+// 이 파일은 대화 화면이 첫 묶음에서 읽는다. 자리 · 크기 · 키움(`dockPlace.ts`)과 탭은 터미널 묶음에 있고, 거기서 바뀌는 값은
+// 이 저장소를 깨우지 않는다(폭을 끄는 동안 대화가 다시 그려지지 않는다).
 // =============================================================================
 
 export interface DockState {
   open: boolean;
-  fullscreen: boolean;
-  ratio: number;
-  /** 높이를 이 기기에 저장하지 못했다. */
-  storageFailed: boolean;
 }
 
-function readRatio(): { ratio: number; storageFailed: boolean } {
-  try {
-    const prefs = parseDockPrefs(window.localStorage.getItem(DOCK_ENTRY)) ?? defaultDockPrefs();
-    return { ratio: prefs.ratio, storageFailed: false };
-  } catch {
-    return { ratio: defaultDockPrefs().ratio, storageFailed: true };
-  }
-}
-
-let state: DockState = { open: false, fullscreen: false, ...readRatio() };
+let state: DockState = { open: false };
 const listeners = new Set<() => void>();
 
-function set(patch: Partial<DockState>) {
-  state = { ...state, ...patch };
+function set(open: boolean) {
+  state = { open };
   listeners.forEach((l) => l());
 }
 
@@ -54,23 +33,35 @@ export function useDockState(): DockState {
   return useSyncExternalStore(subscribeDock, dockSnapshot, dockSnapshot);
 }
 
-/** 도크를 연 컨트롤. 닫을 때 캐럿을 돌려준다. */
+/** 터미널을 연 컨트롤. 숨길 때 캐럿을 돌려준다. */
 let opener: HTMLElement | null = null;
 
 export function openDock(from?: Element | null) {
-  if (!state.open) {
-    const active = from ?? (typeof document !== "undefined" ? document.activeElement : null);
-    opener = active instanceof HTMLElement ? active : null;
-  }
-  set({ open: true });
+  if (state.open) return;
+  const active = from ?? document.activeElement;
+  opener = active instanceof HTMLElement ? active : null;
+  set(true);
 }
 
+/** 터미널을 보인다. 이미 보이고 있으면 캐럿만 보낸다. */
+export function showDock(from?: Element | null) {
+  if (state.open) document.querySelector<HTMLElement>(".dock-pane[data-focused] .xterm-helper-textarea")?.focus();
+  else openDock(from);
+}
+
+/** 캐럿을 터미널을 연 곳으로 보낸다. 그곳이 사라졌으면(그새 대화를 옮겼다) 본문이다. */
+export function returnCaret() {
+  const target = opener?.isConnected ? opener : document.getElementById("app-route");
+  target?.focus({ preventScroll: true });
+}
+
+/** 숨긴다. 세션은 계속 돈다. 사람이 이미 다른 곳(대화의 입력 칸)에 있으면 캐럿을 건드리지 않는다. */
 export function closeDock() {
   if (!state.open) return;
-  set({ open: false, fullscreen: false });
-  const target = opener;
-  opener = null;
-  if (target && target.isConnected) target.focus({ preventScroll: true });
+  const active = document.activeElement;
+  const free = active === null || active === document.body || active.closest(".local-dock") !== null;
+  set(false);
+  if (free) returnCaret();
 }
 
 export function toggleDock(from?: Element | null) {
@@ -78,31 +69,8 @@ export function toggleDock(from?: Element | null) {
   else openDock(from);
 }
 
-/** 전체 화면은 도크를 연 채로 판 전체로 키운다. 닫혀 있으면 열면서 키운다. */
-export function toggleDockFullscreen(from?: Element | null) {
-  if (!state.open) {
-    openDock(from);
-    set({ fullscreen: true });
-    return;
-  }
-  set({ fullscreen: !state.fullscreen });
-}
-
-export function setDockRatio(ratio: number, containerPx: number) {
-  const next = clampDockRatio(ratio, containerPx);
-  if (next === state.ratio) return;
-  let storageFailed = false;
-  try {
-    window.localStorage.setItem(DOCK_ENTRY, serializeDockPrefs({ v: 1, ratio: next }));
-  } catch {
-    storageFailed = true;
-  }
-  set({ ratio: next, storageFailed });
-}
-
 /** 시험용. */
 export function resetDockStateForTest(next: Partial<DockState> = {}) {
-  state = { open: false, fullscreen: false, ratio: defaultDockPrefs().ratio, storageFailed: false, ...next };
   opener = null;
-  listeners.forEach((l) => l());
+  set(next.open ?? false);
 }

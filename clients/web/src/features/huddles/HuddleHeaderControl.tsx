@@ -16,7 +16,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { clearHuddleChannel, publishHuddleChannel } from "./huddleChannelStore";
 import { HuddleJoinPill } from "./HuddleJoinPill";
 import { useHuddle, type HuddleController } from "./useHuddle";
-import { BlockedReason } from "@/features/common/BlockedReason";
+import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason";
 
 /** 참가자 요약 한 줄(코어가 고른 틀과 값)을 지금 언어로 푼다. 칩의 낭독 · 참가 중 낭독 · 이름 글이 같은 한 줄을 읽는다. */
 function useParticipantSummary(): (huddle: Huddle) => string {
@@ -128,6 +128,7 @@ function HuddleIconButton({
   label,
   busy,
   disabled,
+  dimmed,
   grouped,
   onClick,
   children,
@@ -136,18 +137,21 @@ function HuddleIconButton({
   label: string;
   busy?: boolean;
   disabled?: boolean;
+  /** 지금은 쓸 수 없다: 흐리게 서고, 이름(`label`)이 까닭이다. */
+  dimmed?: boolean;
   grouped?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
   // 다른 머리 단추와 같은 문법이다(#4591 · #6680): 같은 클래스 함수와 디자인 시스템
   // 툴팁(아래 방향). 네이티브 `title`은 두지 않는다.
-  const blocked = Boolean(busy || disabled);
+  const blocked = Boolean(busy || disabled || dimmed);
   return (
     <IconButton
       size={grouped ? "md" : "default"}
       label={label}
       tooltipSide="bottom"
+      {...(dimmed ? { tooltipAlign: "end", tooltipMaxWidth: "reason" } : {})}
       onClick={() => {
         if (blocked) return;
         onClick();
@@ -155,7 +159,7 @@ function HuddleIconButton({
       aria-busy={busy || undefined}
       aria-disabled={blocked || undefined}
       data-testid={testId}
-      className={channelHeaderControlClass({ grouped })}
+      className={cn(channelHeaderControlClass({ grouped }), dimmed && "opacity-50")}
     >
       {children}
     </IconButton>
@@ -196,10 +200,11 @@ export function HuddleHeaderControl({
 }) {
   const busy = huddle.busy !== null;
   const formatMessage = useFormatMessage();
+  const whyBlocked = useBlockedReason("huddleUnavailable");
 
   // 「아무것도 그리지 않는다」의 판단은 모델 한 곳이다(`huddleControlShown`): ChatShell이 그릇에 허들을 담을지 같은 판단으로 정한다.
-  // 오프라인과 허들 없는 서버(unconfigured)는 여기서 걸러진다(아래 가지들은 그 둘을 다시 묻지 않는다).
-  if (!huddleControlShown(huddle, offline)) return null;
+  // 허들 없는 서버(unconfigured)는 여기서 걸러진다(아래 가지들은 다시 묻지 않는다).
+  if (!huddleControlShown(huddle)) return null;
 
   // Audio and the REST projection are separate truth planes. Once audio joined,
   // the chip says so over every projection state, including a transient 500 or a later 503.
@@ -222,7 +227,7 @@ export function HuddleHeaderControl({
 
   // 처음 읽기 표지도 시작 단추와 같은 바깥 크기(그릇 안 32px · 단독 34px)를 맞춰
   // 처음 읽기 → 준비 전환에서도 옆 컨트롤이 밀리지 않게 한다(#6468 · #6680).
-  if (huddle.status === "loading") {
+  if (!offline && huddle.status === "loading") {
     return (
       <p
         className={
@@ -242,7 +247,7 @@ export function HuddleHeaderControl({
   // 이 서버에 허들이 없다(unconfigured): 컨트롤도 배너도 없다 (goal B6). 위 `huddleControlShown`이 거른다.
   // 아래 배너 쪽에 같은 판단의 나머지 절반이 적혀 있다.
 
-  if (huddle.status === "error") {
+  if (!offline && huddle.status === "error") {
     return (
       <HuddleIconButton
         testId="huddle-error-retry"
@@ -257,15 +262,17 @@ export function HuddleHeaderControl({
 
   // 방이 가득 찼으면(15명, ADR-0122 증보 D-H14 · 시안 19 U8-5) 칩은 「통화 중 15」 그대로 두고,
   // 참가 알약 자리에 잠긴 알약(자물쇠 + 「가득 찼어요」)을 세운다. 서버 거절 문장도 같은 말이다(`HUDDLE_ERROR_KEYS.full`).
-  const full = huddle.active !== null && huddleIsFull(huddle.active.participants.length);
+  // 끊긴 동안에는 선 허들도 지난 것이다: 「통화 중」이라 하지 않고 시작 단추만 흐리게 남긴다. 까닭은 가리키면 뜬다(#8126).
+  const active = offline ? null : huddle.active;
+  const full = active !== null && huddleIsFull(active.participants.length);
   return (
     <div
-      className={cn("flex min-w-0 items-center justify-end gap-1", huddle.active && "head-group")}
+      className={cn("flex min-w-0 items-center justify-end gap-1", active && "head-group")}
       data-testid="huddle-surface"
     >
-      {huddle.active ? (
+      {active ? (
         <>
-          <HuddleChip huddle={huddle.active} kind="live" />
+          <HuddleChip huddle={active} kind="live" />
           <HuddleJoinPill
             testId="huddle-join"
             label={formatMessage(full ? "huddleSurface.full.sentence" : "huddles.control.join")}
@@ -281,17 +288,22 @@ export function HuddleHeaderControl({
         // 막힌 동안 가리킴 · 눌림 표시는 `aria-disabled` 변형이 끄고, 툴팁 · 낭독이 「허들 다시 확인 중」 까닭을 전한다.
         <HuddleIconButton
           testId="huddle-start"
-          label={formatMessage(
-            huddle.refreshing && huddle.busy !== "start-or-join"
-              ? "huddles.control.rechecking"
-              : "huddles.control.start"
-          )}
-          busy={huddle.busy === "start-or-join" || Boolean(huddle.refreshing)}
+          label={
+            offline
+              ? whyBlocked
+              : formatMessage(
+                  huddle.refreshing && huddle.busy !== "start-or-join"
+                    ? "huddles.control.rechecking"
+                    : "huddles.control.start"
+                )
+          }
+          busy={!offline && (huddle.busy === "start-or-join" || Boolean(huddle.refreshing))}
           disabled={Boolean(huddle.refreshing)}
+          dimmed={offline}
           grouped={grouped}
           onClick={() => void huddle.startOrJoin()}
         >
-          {huddle.busy === "start-or-join" ? (
+          {!offline && huddle.busy === "start-or-join" ? (
             <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
           ) : (
             // 허들의 아이콘은 헤드폰 하나다(ADR-0122 증보 D-H3): 채널 머리 · 떠 있는 줄이 같은 글리프를 쓴다.
@@ -332,15 +344,8 @@ export function HuddleHeaderBanner({
       />
     );
   }
-  if (offline) {
-    return (
-      <InlineBanner
-        tone="neutral"
-        message={<BlockedReason frame="huddleUnavailable" />}
-        testId="huddle-offline"
-      />
-    );
-  }
+  // 허들에 들어가 있지 않으면 끊김은 띠로 말하지 않는다(#8126): 머리의 단추가 흐려지고 까닭을 말한다.
+  if (offline) return null;
   // 없는 기능은 말하지 않는다 (goal B6, SKILL §5 / capability 게이트).
   //
   // 이 자리에는 "허들 미구성: 이 서버에서는 음성 허들을 사용하지 않습니다."라는

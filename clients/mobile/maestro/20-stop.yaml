@@ -2,7 +2,7 @@ appId: app.momo.ios
 name: 20-stop
 # No `env:` block — see the note at the top of 00-login.yaml.
 ---
-# 20-stop — 턴 중 중단 탭 → 확정 문장 → 확정 → 영수증.
+# 20-stop — 턴 중 「그만하기」 탭 → 확정 문장 → 확정 → 영수증.
 #
 # The subject is the CONFIRMATION, not the cancel. A one-tap stop would pass a
 # flow that only checked "the run ended"; what has to hold is that the app says
@@ -90,7 +90,7 @@ name: 20-stop
 # nothing specific is a confirm step that trains people to tap through it.
 - assertVisible:
     id: "turn-stop-${AGENT_MEMBER_ID}-confirm"
-- assertVisible: ".*중단하면 이 실행은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요.*"
+- assertVisible: ".*이 작업을 그만할까요\\? 하던 일은 여기서 끝나요. 같은 일은 다시 시킬 수 있어요.*"
 - assertVisible:
     id: "turn-stop-${AGENT_MEMBER_ID}-dismiss"
 
@@ -112,7 +112,7 @@ name: 20-stop
     visible:
       id: "turn-stop-outcome-cancelled"
     timeout: 60000
-- assertVisible: ".*김인턴의 실행을 중단했어요.*"
+- assertVisible: ".*김인턴의 실행을 멈췄어요.*"
 
 # The receipt is local to the person who tapped; the system line is what the
 # CHANNEL is told. Both are asserted because a stop that only the actor can see

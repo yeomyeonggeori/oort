@@ -31,6 +31,12 @@
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -87,6 +93,8 @@
             `huddle_full`, ADR-0122 증보 2026-11-30 D-H14): no grant is issued
             and no participant row is written. A member already in the huddle
             is re-issued a grant and never refused by the limit.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now. Whoever is in the huddle
+            comes back into it.
           content:
             application/json:
               schema:

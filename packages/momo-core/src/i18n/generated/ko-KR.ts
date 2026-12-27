@@ -30,6 +30,7 @@ import { catalog as memoryCatalog } from "./ko-KR/memory";
 import { catalog as memoryGrantsCatalog } from "./ko-KR/memoryGrants";
 import { catalog as memoryGrantsAdminCatalog } from "./ko-KR/memoryGrantsAdmin";
 import { catalog as mobileCatalog } from "./ko-KR/mobile";
+import { catalog as moderationCatalog } from "./ko-KR/moderation";
 import { catalog as myToolsCatalog } from "./ko-KR/myTools";
 import { catalog as notificationsCatalog } from "./ko-KR/notifications";
 import { catalog as onboardingCatalog } from "./ko-KR/onboarding";
@@ -48,6 +49,7 @@ import { catalog as settingsCatalog } from "./ko-KR/settings";
 import { catalog as sidebarCatalog } from "./ko-KR/sidebar";
 import { catalog as teamAiCatalog } from "./ko-KR/teamAi";
 import { catalog as timelineCatalog } from "./ko-KR/timeline";
+import { catalog as workCatalog } from "./ko-KR/work";
 import { catalog as workItemsCatalog } from "./ko-KR/workItems";
 import { catalog as workspaceCatalog } from "./ko-KR/workspace";
 
@@ -82,6 +84,7 @@ export const catalog: MessageCatalog = {
   ...memoryGrantsCatalog,
   ...memoryGrantsAdminCatalog,
   ...mobileCatalog,
+  ...moderationCatalog,
   ...myToolsCatalog,
   ...notificationsCatalog,
   ...onboardingCatalog,
@@ -100,6 +103,7 @@ export const catalog: MessageCatalog = {
   ...sidebarCatalog,
   ...teamAiCatalog,
   ...timelineCatalog,
+  ...workCatalog,
   ...workItemsCatalog,
   ...workspaceCatalog,
 };

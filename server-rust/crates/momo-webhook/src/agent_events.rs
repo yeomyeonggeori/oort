@@ -54,6 +54,11 @@ pub const SENDS_PER_HOUR: i64 = 25;
 pub const SENDS_PER_DAY: i64 = 500;
 /// P6 — subscription lifetime (EV4). A host asking for less gets less.
 pub const SUBSCRIPTION_TTL_SECONDS: i64 = 24 * 60 * 60;
+/// P6 — the shortest lifetime granted (EV4). A host may bring a new secret with every refresh, and
+/// each one is then a verification ([`VERIFY_ATTEMPTS_PER_HOUR`]), so a shorter one would be
+/// refreshed into that cap and then end by itself. On this one, even a host that refreshes halfway
+/// through is verified 4 times an hour.
+pub const SUBSCRIPTION_TTL_FLOOR_SECONDS: i64 = 30 * 60;
 /// P6 — one delivery's deadline and its bounded retries (EV7).
 pub const SEND_TIMEOUT_SECONDS: u64 = 10;
 pub const SEND_RETRIES: u32 = 2;
@@ -646,6 +651,16 @@ pub async fn end_event_subscription_in_tx(
 // SQL — subscribe / unsubscribe (EV3 · EV4 · EV9 · EV10)
 // ---------------------------------------------------------------------------
 
+/// EV4 — the lifetime granted for the one the host asked for, in milliseconds. `None` (it named none,
+/// or asked for no expiry) gets this server's own. A wish is never refused for its length: it is
+/// cut to the two bounds, and the host reads what it got from `refreshBefore`.
+pub fn granted_ttl_seconds(requested_ms: Option<u64>) -> i64 {
+    // Rounded down, so the grant is not longer than the wish. The quotient always fits.
+    requested_ms
+        .map_or(SUBSCRIPTION_TTL_SECONDS, |ms| (ms / 1_000) as i64)
+        .clamp(SUBSCRIPTION_TTL_FLOOR_SECONDS, SUBSCRIPTION_TTL_SECONDS)
+}
+
 /// Attempt kinds in the ledger.
 pub const ATTEMPT_SUBSCRIBE: &str = "subscribe";
 pub const ATTEMPT_VERIFY: &str = "verify";
@@ -769,6 +784,11 @@ async fn verification_blocked(
 /// under the connection lock, apply the block and the verification cap, refuse
 /// a connection with a doorbell, extend an identical live subscription, or queue
 /// one verification for the sender. Nothing leaves the process here.
+///
+/// A verification for the address the connection is already subscribed with (a stopped subscription,
+/// one past its end, a changed secret) carries that subscription's id again (EV4). Both event
+/// documents fix the id by address, and a receiver that has accepted a subscription answers a later
+/// check only under the id it already knows. The id itself stays the random value it was (EV2 ③).
 #[allow(clippy::too_many_arguments)]
 pub async fn begin_subscribe_in_tx(
     conn: &mut PgConnection,
@@ -811,6 +831,8 @@ pub async fn begin_subscribe_in_tx(
         return Ok(BeginSubscribe::Blocked);
     }
     // Same address and same secret: extend the lifetime (EV4), no new verification.
+    // A subscription past its end is over even while its row waits for the sender's
+    // sweep, so it is verified like a new one.
     // A subscription that stopped itself after consecutive delivery failures is
     // never refreshed: it resumes only through a fresh verification round trip
     // (the upsert in `finish_subscribe_in_tx` then clears the stop and the
@@ -818,7 +840,8 @@ pub async fn begin_subscribe_in_tx(
     // subscription that sends nothing nor keep a stopped one alive past its
     // lifetime.
     let existing = sqlx::query(
-        "SELECT subscription_id, callback_url, secret_sealed, suspended_at IS NOT NULL AS suspended \
+        "SELECT subscription_id, callback_url, secret_sealed, suspended_at IS NOT NULL AS suspended, \
+                expires_at <= now() AS expired \
            FROM agent_port_event_subscription \
           WHERE workspace_id = $1 AND connection_id = $2 FOR UPDATE",
     )
@@ -826,15 +849,17 @@ pub async fn begin_subscribe_in_tx(
     .bind(connection_id)
     .fetch_optional(&mut *conn)
     .await?;
+    let mut kept_id: Option<String> = None;
     if let Some(existing) = existing {
         let stored_url: String = existing.try_get("callback_url")?;
         let sealed: Vec<u8> = existing.try_get("secret_sealed")?;
         let suspended: bool = existing.try_get("suspended")?;
+        let expired: bool = existing.try_get("expired")?;
+        let subscription_id: String = existing.try_get("subscription_id")?;
         let same_secret = open_doorbell_secret(&sealed, master_key)
             .map(|stored| constant_time_eq(stored.as_bytes(), secret.as_bytes()))
             .unwrap_or(false);
-        if !suspended && stored_url == callback_url && same_secret {
-            let subscription_id: String = existing.try_get("subscription_id")?;
+        if !suspended && !expired && stored_url == callback_url && same_secret {
             let expires_at: DateTime<Utc> = sqlx::query_scalar(
                 "UPDATE agent_port_event_subscription \
                     SET expires_at = now() + ($3::bigint * interval '1 second'), updated_at = now() \
@@ -850,6 +875,7 @@ pub async fn begin_subscribe_in_tx(
                 expires_at,
             });
         }
+        kept_id = (stored_url == callback_url).then_some(subscription_id);
     }
     let used = attempts_in_last_hour(conn, workspace_id, connection_id, ATTEMPT_VERIFY).await?;
     if used >= VERIFY_ATTEMPTS_PER_HOUR {
@@ -883,7 +909,7 @@ pub async fn begin_subscribe_in_tx(
     .bind(verification_id)
     .bind(workspace_id)
     .bind(connection_id)
-    .bind(new_subscription_id())
+    .bind(kept_id.unwrap_or_else(new_subscription_id))
     .bind(callback_url)
     .bind(sealed)
     .bind(new_challenge())
@@ -1224,6 +1250,11 @@ const LIVE_CONNECTION_SQL: &str = "hc.auth_mode = 'oauth' AND hc.status = 'activ
     AND s.expires_at > now() AND s.suspended_at IS NULL";
 
 /// Claim subscriptions with new inbox events or a due trailing send.
+///
+/// A connection whose verification is under way is left alone until the verdict is written, or until
+/// its deadline: its host may already hold the next secret under the same id, and a signal signed
+/// with the old one would be refused with its read mark spent (EV4). The mark does not move
+/// meanwhile, so the wake leaves on a later pass with the secret the subscription then has.
 pub async fn claim_event_batch(
     conn: &mut PgConnection,
     batch_size: i64,
@@ -1237,6 +1268,10 @@ pub async fn claim_event_batch(
                LEFT JOIN hosted_agent_inbox_counter c \
                  ON c.workspace_id = s.workspace_id AND c.connection_id = s.connection_id \
               WHERE {LIVE_CONNECTION_SQL} \
+                AND NOT EXISTS (SELECT 1 FROM agent_port_event_verification v \
+                                 WHERE v.workspace_id = s.workspace_id \
+                                   AND v.connection_id = s.connection_id \
+                                   AND v.deadline_at > now()) \
                 AND ( COALESCE(c.last_seq, 0) > s.last_seen_inbox_seq \
                    OR (s.pending_trailing AND (s.window_started_at IS NULL \
                        OR s.window_started_at <= now() - ($2::bigint * interval '1 millisecond'))) ) \
@@ -1284,24 +1319,30 @@ pub async fn claim_event_batch(
     Ok(out)
 }
 
-/// Is the connection still live right now? (Re-read immediately before each
-/// outbound request, outside the claim transaction.)
+/// Is the connection still live right now, with the secret the claim read? (Re-read
+/// immediately before each outbound request, outside the claim transaction.)
+///
+/// The id alone does not tell: a changed secret keeps it (EV4). The sealed value does, because every
+/// verification seals anew and a refresh leaves it as it is.
 pub async fn subscription_still_live(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
     subscription_id: &str,
+    secret_sealed: &[u8],
 ) -> Result<bool, DbError> {
     let sql = format!(
         "SELECT 1 FROM agent_port_event_subscription s \
            JOIN hosted_agent_connection hc ON hc.workspace_id = s.workspace_id AND hc.id = s.connection_id \
           WHERE s.workspace_id = $1 AND s.connection_id = $2 AND s.subscription_id = $3 \
+            AND s.secret_sealed = $4 \
             AND {LIVE_CONNECTION_SQL}"
     );
     let found: Option<i32> = sqlx::query_scalar(&sql)
         .bind(workspace_id)
         .bind(connection_id)
         .bind(subscription_id)
+        .bind(secret_sealed)
         .fetch_optional(&mut *conn)
         .await?;
     Ok(found.is_some())
@@ -1373,12 +1414,12 @@ pub enum DeliveryEffect {
     Gone,
 }
 
-/// Record a delivery. Returns `true` when this write suspended the subscription.
+/// Record what became of `claim`'s delivery, unless the subscription's secret has changed since it was
+/// claimed: the answer to the old signature says nothing about the changed subscription (see
+/// [`subscription_still_live`]). Returns `true` when this write suspended the subscription.
 pub async fn record_event_delivery(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
-    connection_id: Uuid,
-    subscription_id: &str,
+    claim: &EventClaim,
     result: &str,
     effect: DeliveryEffect,
 ) -> Result<bool, DbError> {
@@ -1386,11 +1427,13 @@ pub async fn record_event_delivery(
         DeliveryEffect::Gone => {
             sqlx::query(
                 "DELETE FROM agent_port_event_subscription \
-                  WHERE workspace_id = $1 AND connection_id = $2 AND subscription_id = $3",
+                  WHERE workspace_id = $1 AND connection_id = $2 AND subscription_id = $3 \
+                    AND secret_sealed = $4",
             )
-            .bind(workspace_id)
-            .bind(connection_id)
-            .bind(subscription_id)
+            .bind(claim.workspace_id)
+            .bind(claim.connection_id)
+            .bind(&claim.subscription_id)
+            .bind(&claim.secret_sealed)
             .execute(&mut *conn)
             .await?;
             Ok(false)
@@ -1398,12 +1441,14 @@ pub async fn record_event_delivery(
         DeliveryEffect::Delivered => {
             sqlx::query(
                 "UPDATE agent_port_event_subscription \
-                    SET last_sent_at = now(), last_result = $4, consecutive_failures = 0, updated_at = now() \
-                  WHERE workspace_id = $1 AND connection_id = $2 AND subscription_id = $3",
+                    SET last_sent_at = now(), last_result = $5, consecutive_failures = 0, updated_at = now() \
+                  WHERE workspace_id = $1 AND connection_id = $2 AND subscription_id = $3 \
+                    AND secret_sealed = $4",
             )
-            .bind(workspace_id)
-            .bind(connection_id)
-            .bind(subscription_id)
+            .bind(claim.workspace_id)
+            .bind(claim.connection_id)
+            .bind(&claim.subscription_id)
+            .bind(&claim.secret_sealed)
             .bind(result)
             .execute(&mut *conn)
             .await?;
@@ -1412,17 +1457,19 @@ pub async fn record_event_delivery(
         DeliveryEffect::Failed => {
             let suspended: Option<bool> = sqlx::query_scalar(
                 "UPDATE agent_port_event_subscription \
-                    SET last_sent_at = now(), last_result = $4, \
+                    SET last_sent_at = now(), last_result = $5, \
                         consecutive_failures = consecutive_failures + 1, \
-                        suspended_at = CASE WHEN consecutive_failures + 1 >= $5 \
+                        suspended_at = CASE WHEN consecutive_failures + 1 >= $6 \
                                             THEN COALESCE(suspended_at, now()) ELSE suspended_at END, \
                         updated_at = now() \
                   WHERE workspace_id = $1 AND connection_id = $2 AND subscription_id = $3 \
+                    AND secret_sealed = $4 \
                 RETURNING suspended_at IS NOT NULL",
             )
-            .bind(workspace_id)
-            .bind(connection_id)
-            .bind(subscription_id)
+            .bind(claim.workspace_id)
+            .bind(claim.connection_id)
+            .bind(&claim.subscription_id)
+            .bind(&claim.secret_sealed)
             .bind(result)
             .bind(SUSPEND_AFTER_CONSECUTIVE_FAILURES)
             .fetch_optional(&mut *conn)

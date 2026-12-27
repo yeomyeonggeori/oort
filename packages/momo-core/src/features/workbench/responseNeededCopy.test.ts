@@ -7,7 +7,7 @@ describe("「응답 필요」 표시 문구", () => {
   it("필터·상태 라벨·빈 문구·단축키 표", () => {
     expect(SESSION_FILTER_LABEL.waiting).toBe("응답 필요");
     expect(SESSION_STATUS_LABEL.waiting).toBe("응답 필요");
-    expect(SESSION_LIST_EMPTY.waiting).toBe("응답이 필요한 세션이 없어요.");
+    expect(SESSION_LIST_EMPTY.waiting).toBe("응답이 필요한 세션이 없어요");
     expect(TERMINAL_APP_BINDINGS.find((b) => b.id === "next-waiting")?.description).toBe("다음 「응답 필요」로");
   });
 

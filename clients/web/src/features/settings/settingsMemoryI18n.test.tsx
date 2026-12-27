@@ -138,7 +138,6 @@ describe("#7422 settings 7개 언어 · memory 한국어 · 영어 보간 대조
       "memory.browser.emptyDetail",
       "memory.detail.evidenceEmpty",
       "memory.history.empty",
-      "memory.missed.empty",
     ];
 
     for (const key of emptyKeys) {

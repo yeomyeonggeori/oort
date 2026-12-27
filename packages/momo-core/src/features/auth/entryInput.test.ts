@@ -10,7 +10,7 @@ import {
 } from "../../testkit/entryInputSamples";
 import { createMessageCopy } from "../../testkit/i18n";
 import { isClaimPath, readClaimToken } from "./claimPath";
-import { classifyEntry, pickEntryToken, serverLabel } from "./entryInput";
+import { classifyEntry, classifyScan, pickEntryToken, serverLabel } from "./entryInput";
 import { failureMessageText } from "./failureMessage";
 
 const koFormat = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -123,6 +123,48 @@ describe("코어 한 칸 판별 표 (#2808 · #6728)", () => {
       const decision = classifyEntry(`http://team-oort:8080/join?code=${code}`);
       expect(decision.kind).toBe("invite");
       if (decision.kind === "invite") expect(decision.serverUrl).toBe("http://team-oort:8080");
+    });
+  });
+
+  describe("폰의 스캐너가 찍은 QR (ADR-0243 D10)", () => {
+    const server = "https://team.example.com";
+    const q = encodeURIComponent(server);
+    const invite = { kind: "invite", serverUrl: server, inviteCode: ENTRY_SAMPLE_CODE };
+
+    it.each([
+      ["/join?code=", `${server}/join?code=${ENTRY_SAMPLE_CODE}`],
+      ["#join?code=", `${server}/#join?code=${ENTRY_SAMPLE_CODE}`],
+      ["?code=", `${server}/?code=${ENTRY_SAMPLE_CODE}`],
+      ["oort://join", `oort://join?server=${q}&code=${ENTRY_SAMPLE_CODE}`],
+      ["momo://join", `momo://join?server=${q}&code=${ENTRY_SAMPLE_CODE}`],
+    ])("초대: %s", (_label, raw) => {
+      expect(classifyScan(raw)).toEqual(invite);
+      expect(classifyScan(raw)).toEqual(classifyEntry(raw));
+    });
+
+    it("서버는 언제나 그 주소의 호스트다", () => {
+      const other = encodeURIComponent("https://other.example.com");
+      expect(classifyScan(`${server}/join?code=${ENTRY_SAMPLE_CODE}&server=${other}`)).toEqual(invite);
+      expect(classifyScan(`https://team.example.com@other.example.com/join?code=${ENTRY_SAMPLE_CODE}`)).toEqual({ kind: "other" });
+    });
+
+    it.each([
+      ["기기 연결", `oort://link?server=${q}&token=${ENTRY_SAMPLE_TOKEN}`, "deviceLink"],
+      ["옛 스킴 기기 연결", `momo://link?server=${q}&token=${ENTRY_SAMPLE_TOKEN}`, "deviceLink"],
+      ["망가진 기기 연결", "oort://link?token=x", "deviceLink"],
+      ["데스크탑 로그인", `oort://desktop-login?request=${ENTRY_SAMPLE_TOKEN}`, "desktopLogin"],
+      ["코드가 빠진 초대", `${server}/join`, "incomplete"],
+      ["코드가 잘린 초대", `${server}/join?code=${ENTRY_SAMPLE_CODE.slice(0, 9)}`, "incomplete"],
+      ["코드가 빠진 앱 링크", `oort://join?server=${q}`, "incomplete"],
+      ["서버 주소", server, "other"],
+      ["코드만", ENTRY_SAMPLE_CODE, "other"],
+      ["첫 주인 링크", `${server}/claim/${ENTRY_SAMPLE_TOKEN}`, "other"],
+      ["모르는 앱 링크", "oort://settings", "other"],
+      ["남의 주소", "https://example.com/not-a-link", "other"],
+      ["와이파이", "WIFI:S:cafe;T:WPA;P:password;;", "other"],
+      ["빈 QR", "", "other"],
+    ])("%s", (_label, raw, kind) => {
+      expect(classifyScan(raw)).toEqual({ kind });
     });
   });
 

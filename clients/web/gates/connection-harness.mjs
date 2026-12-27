@@ -229,7 +229,7 @@ export async function installBackend(context, port, options = {}) {
       }
       return json(route, { messages: TIMELINE });
     }
-    return json(route, { channels: [], members: [], read_states: [], messages: [] });
+    return json(route, { channels: [], members: [], read_states: [], messages: [], reports: [] });
   });
 
   // 센트리퓨고 JSON 프로토콜의 최소판: connect·subscribe·그 밖의 명령에 답한다. 서버가 먼저 보내는 것은 없다.

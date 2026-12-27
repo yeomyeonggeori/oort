@@ -1,4 +1,5 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { revealStripItem, useStripFade, useStripWheel } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import type { FilterTabsSpec, FilterTabText } from "@momo/core/features/common/filterTabs";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -21,12 +22,18 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 값을 열거하지 않고 제네릭으로 받는 이유: 필터 값은 서버의 어휘이고
 // (`?filter=`, `?status=`), 그 어휘를 이 컴포넌트가 알면 표면이 하나 늘 때마다
 // 여기를 고쳐야 한다. 그래서 inbox/ 가 아니라 common/ 에 산다.
+//
+// 늘 한 줄이다 (#8126). 줄이 접히면 끝의 한 칸만 둘째 줄에 떨어져 다른 묶음처럼 읽힌다. 자리가 모자라면 칸의 좌우 여백부터
+// 줄이고(`data-tight`), 그래도 모자라면 이 줄만 옆으로 민다: 잘린 쪽 끝이 옅어지고(`tray-strip`) 고른 칸은 늘 보인다. 화면
+// 폭이 아니라 이 줄의 폭으로 재므로 옆에 다른 판이 서도 같다.
 // =============================================================================
 
 export type { FilterTabsSpec } from "@momo/core/features/common/filterTabs";
 
 const BASE =
-  "inline-flex h-control-sm items-center gap-2 rounded-sm px-3 text-body press focus-visible:focus-ring";
+  "inline-flex h-control-sm shrink-0 items-center gap-2 whitespace-nowrap rounded-sm px-3 text-body press focus-visible:focus-ring group-data-tight/tabs:px-2";
+/** 소수점 폭이 만드는 가짜 넘침. */
+const SLACK_PX = 1;
 
 export function FilterTabs<T extends string>({
   spec,
@@ -51,6 +58,37 @@ export function FilterTabs<T extends string>({
           "values" in value ? value.values : undefined
         );
 
+  /** 이 컨트롤이 마지막으로 맞춘 자리. 지금 자리가 여기가 아니면 사람이 민 것이라, 수가 바뀌어도 끌고 오지 않는다. */
+  const placed = useRef(0);
+  const fit = useCallback((follow: boolean) => {
+    const strip = listRef.current;
+    if (strip === null) return;
+    const left = strip.scrollLeft;
+    // 넓은 여백으로 먼저 잰다. 좁힌 모습에서 재면 자리가 생겨도 돌아오지 못한다(그리기 전이라 보이지 않는다).
+    strip.removeAttribute("data-tight");
+    strip.toggleAttribute("data-tight", strip.scrollWidth > strip.clientWidth + SLACK_PX);
+    strip.scrollLeft = left;
+    if (!follow && left !== placed.current) return;
+    const tab = strip.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (tab !== null) revealStripItem(strip, tab);
+    placed.current = strip.scrollLeft;
+  }, []);
+  // 칸이 늘거나 수가 붙으면 폭이 바뀐다.
+  const look = spec.values.map((filter) => [filter, text(spec.labelFor(filter)), counts?.[filter] ?? 0].join()).join("|");
+  useLayoutEffect(() => fit(true), [value, fit]);
+  useLayoutEffect(() => fit(false), [look, fit]);
+  useEffect(() => {
+    const strip = listRef.current;
+    if (strip === null || typeof ResizeObserver === "undefined") return;
+    // 좁힌 줄은 제 글만큼만 넓다. 자리가 넓어진 것은 담은 칸이 안다.
+    const observer = new ResizeObserver(() => fit(false));
+    observer.observe(strip);
+    if (strip.parentElement !== null) observer.observe(strip.parentElement);
+    return () => observer.disconnect();
+  }, [fit]);
+  const { fadeAttr, syncFade } = useStripFade(listRef, `${value} ${look}`);
+  useStripWheel(listRef, undefined, syncFade);
+
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -73,11 +111,10 @@ export function FilterTabs<T extends string>({
       role="tablist"
       aria-label={text(spec.label)}
       onKeyDown={onKeyDown}
-      // flex-wrap은 다섯 값을 받으면서 붙었다: 세 개는 어느 판에서도 한 줄에
-      // 들어가지만 다섯 개는 좁은 판에서 문서를 옆으로 밀 수 있고, 이 셸에서
-      // 가로 스크롤을 만드는 표면은 없다(MOMO-610). 세 개짜리 호출자에서는
-      // 렌더가 바뀌지 않는다.
-      className="flex min-w-0 flex-wrap items-center gap-1"
+      onScroll={syncFade}
+      data-fade={fadeAttr}
+      // 문서는 옆으로 밀지 않는다(MOMO-610). 넘치는 것은 이 줄 안에서만 민다.
+      className="group/tabs tray-strip flex min-w-0 max-w-full items-center gap-1"
     >
       {spec.values.map((filter) => {
         const selected = filter === value;

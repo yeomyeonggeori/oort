@@ -19,6 +19,7 @@ import { REVEAL_FAILSAFE_MS } from "./entryReveal";
 const virtuoso = vi.hoisted(() => ({
   startReached: null as (() => void) | null,
   atTopStateChange: null as ((top: boolean) => void) | null,
+  atBottomStateChange: null as ((bottom: boolean) => void) | null,
   /** 참이면 상자를 아직 넘기지 않는다(부르면 넘긴다) — 바쁜 WebKit 에서 닿음이 상자보다 먼저 온 때(#8183). */
   holdScroller: false,
   giveScroller: null as (() => void) | null,
@@ -34,12 +35,14 @@ vi.mock("react-virtuoso", () => ({
       itemContent: (index: number, item: { kind: string; key: string }) => ReactElement;
       startReached?: () => void;
       atTopStateChange?: (top: boolean) => void;
+      atBottomStateChange?: (bottom: boolean) => void;
       scrollerRef?: (node: HTMLElement | Window | null) => void;
     },
     ref: Ref<{ scrollToIndex: (opts: unknown) => void }>
   ) {
     virtuoso.startReached = props.startReached ?? null;
     virtuoso.atTopStateChange = props.atTopStateChange ?? null;
+    virtuoso.atBottomStateChange = props.atBottomStateChange ?? null;
     useImperativeHandle(ref, () => ({ scrollToIndex: () => undefined }));
     const scrollerRef = props.scrollerRef;
     useEffect(() => {
@@ -209,6 +212,15 @@ describe("진입 자리 잡기 전의 맨 위 닿음은 옛 쪽을 읽지 않는
     advance(REVEAL_FAILSAFE_MS + 50);
     act(() => virtuoso.startReached?.());
     expect(onStartReached).toHaveBeenCalledTimes(1);
+  });
+
+  it("들어가는 중에는 「최신 메시지로 이동」을 세우지 않는다. 다 들어온 뒤에도 바닥이 아니면 선다 (#8126)", () => {
+    const pill = () => document.querySelector("[data-testid='jump-latest']");
+    act(() => virtuoso.atBottomStateChange?.(false));
+    advance(REVEAL_FAILSAFE_MS);
+    expect(pill()).toBeNull();
+    advance(1_500);
+    expect(pill()).not.toBeNull();
   });
 
   describe("상자를 아직 모를 때도 진입 중이다 (#8183)", () => {

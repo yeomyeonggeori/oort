@@ -7,5 +7,5 @@
 .first { position: relative; height: 100vh; height: 100svh; overflow: hidden; container-type: size; }
 .land { position: relative; inset: auto; transform: none; padding: 12vh 0; gap: 32px; }
 .win { width: min(1180px, 88cqw); }
-.sit > div, .sit i { animation: none; }
+.sit > div, .sit i, .lit .ring, .live { animation: none; }
 .win img { transition: none; }

@@ -558,6 +558,7 @@ function askDiscardDefault(discard: () => void): void {
 
 export function PageSheet({
   onClose,
+  onShow,
   onNavigateBack,
   accessibilityLabel,
   children,
@@ -570,6 +571,8 @@ export function PageSheet({
   keepOnEntry = false,
 }: {
   onClose: () => void;
+  /** iOS 가 이 시트를 정말 띄웠을 때 한 번. 다른 Modal 과 겹쳐 거절되면 오지 않는다(#5417). */
+  onShow?: () => void;
   /** A nested picker replaces this sheet's content (#4322). Dismiss gestures
    * return to its editor without dismissing the Modal or losing its draft.
    * Committed actions (`usePageSheetAction`) still dismiss the whole sheet. */
@@ -644,6 +647,7 @@ export function PageSheet({
       animationType="none"
       statusBarTranslucent
       onRequestClose={onNavigateBack ?? onClose}
+      onShow={onShow}
       onDismiss={() => {
         if (handoff.current !== null) finishHandoff();
         else if (!handedOff.current) onClose();

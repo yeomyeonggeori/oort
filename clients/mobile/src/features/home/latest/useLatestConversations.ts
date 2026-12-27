@@ -1,3 +1,4 @@
+import {markOurRuns} from '@momo/core/features/agents/ourRuns';
 import {serverFactsOf} from '@momo/core/features/agents/runPhase';
 import type {ServerRunFacts} from '@momo/core/features/agents/workingSignal';
 import {serverSaysAbsent} from '@momo/core/features/capabilities/serverSurfaces';
@@ -61,7 +62,7 @@ async function fetchWorkingRooms(workspaceId: string): Promise<WorkingRooms | nu
   try {
     const {runs} = await fetchAllActiveAgentRuns(workspaceId, {maxPages: 1});
     const rooms: Record<string, RoomRun[]> = {};
-    for (const run of runs) {
+    for (const run of await markOurRuns(runs)) {
       (rooms[run.channelId.toLowerCase()] ??= []).push({runId: run.id, agentId: run.agentMemberId, facts: serverFactsOf(run), ...(run.triggerMessageId === undefined ? {} : {messageId: run.triggerMessageId})});
     }
     return rooms;

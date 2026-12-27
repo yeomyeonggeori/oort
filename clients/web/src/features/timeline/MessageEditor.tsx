@@ -151,7 +151,7 @@ export function MessageEditor({
         </Button>
         <Button
           size="sm"
-          variant="ghost"
+          variant="secondary"
           className="tap-target"
           disabled={pending}
           data-testid="message-editor-cancel"

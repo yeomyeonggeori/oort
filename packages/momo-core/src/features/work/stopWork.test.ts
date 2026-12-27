@@ -3,10 +3,14 @@ import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/
 import { ApiError, killWorkSession } from "../../lib/api";
 import {
   canStopSession,
-  stopFailureLine,
+  stopFailureKey,
   stopPath,
-  stopRequestedLine,
+  stopRequestedKey,
 } from "./stopWork";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const SID = "00000000-0000-7000-8000-0000000000aa";
@@ -92,7 +96,7 @@ describe("canStopSession", () => {
   });
 });
 
-describe("stopPath (#5595): 웹·데스크탑 멈추기는 kill 라우트가 받는 세션에서만 kill이다", () => {
+describe("stopPath (#5595): 웹·데스크탑 그만하기는 kill 라우트가 받는 세션에서만 kill이다", () => {
   const MAC = "00000000-0000-7000-8000-0000000003aa";
   const mac = { id: MAC, scope: "member" as const, ownerMemberId: ME };
   const mine = { hostId: MAC, memberId: ME };
@@ -104,7 +108,7 @@ describe("stopPath (#5595): 웹·데스크탑 멈추기는 kill 라우트가 받
     expect(stopPath(mine, [mac])).toBe("kill");
     expect(canStopSession({ status: "running", memberId: ME }, SID)).toBe(false);
   });
-  it("호스트를 아직 모르면 kill이다(서버가 판정하고 거절은 stopFailureLine이 말한다)", () => {
+  it("호스트를 아직 모르면 kill이다(서버가 판정하고 거절은 stopFailureKey가 말한다)", () => {
     expect(stopPath(mine, undefined)).toBe("kill");
     expect(stopPath(mine, [])).toBe("kill");
   });
@@ -119,11 +123,11 @@ describe("stopPath (#5595): 웹·데스크탑 멈추기는 kill 라우트가 받
 
 describe("copy", () => {
   it("tells an offline Mac apart from an online one", () => {
-    expect(stopRequestedLine({ hostOnline: false })).toContain("맥이 켜지면 멈춰요");
-    expect(stopRequestedLine({ hostOnline: true })).not.toContain("켜지면");
+    expect(ko(stopRequestedKey({ hostOnline: false }))).toContain("맥이 켜지면 멈춰요");
+    expect(ko(stopRequestedKey({ hostOnline: true }))).not.toContain("켜지면");
   });
   it("maps refusal codes to sentences", () => {
-    expect(stopFailureLine(new ApiError(403, "m", "kill_owner_only"))).toContain("시작한 사람");
-    expect(stopFailureLine(new Error("boom"))).toContain("다시 눌러");
+    expect(ko(stopFailureKey(new ApiError(403, "m", "kill_owner_only")))).toContain("시작한 사람");
+    expect(ko(stopFailureKey(new Error("boom")))).toContain("다시 눌러");
   });
 });

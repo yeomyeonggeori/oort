@@ -20,7 +20,6 @@ import {
   type LoginResponse,
   type Member,
 } from "@momo/core/lib/api";
-import { parseJoinFromPageUrl } from "@momo/core/features/auth/deepLink";
 import {
   API_BASE_DEFAULT,
   CONFIGURED_WORKSPACE,
@@ -87,6 +86,7 @@ import {
 } from "./onboardingSessionHold";
 import { classifyEntry } from "./entryInput";
 import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHandoff";
+import { holdInvite, pageInvite, releaseInvite } from "./heldInvite";
 import { connectGuide, formatConnectGuide } from "./connectGuide";
 import { LoginNoticeRow, OnboardingFieldBlock, ServerChip } from "./connectParts";
 import { LOGIN_OTHER_WORKSPACE_LABEL_KEY, LOGIN_WORKSPACE_ID_LABEL_KEY } from "./loginWorkspaceEntry";
@@ -121,11 +121,15 @@ function readOnline(): boolean {
 
 function readInitialStep(): OnboardingStep {
   if (typeof window === "undefined") return "welcome";
-  const prefill = parseJoinFromPageUrl(window.location.href);
   return initialOnboarding({
     hasStoredServer: getServerBase() !== null,
-    hasInvitePrefill: Boolean(prefill?.inviteCode),
+    hasInvitePrefill: pageInvite() !== null,
   });
+}
+
+/** 이 페이지를 낸 서버인가. 이 탭이 들고 있는 초대(`heldInvite.ts`)는 이 서버의 것뿐이다. */
+function isThisPage(base: string): boolean {
+  return base === "" || base === window.location.origin;
 }
 
 function pageHost(): string {
@@ -234,6 +238,9 @@ export function ConnectPage({
   const mountedRef = useRef(true);
   const stepRef = useRef(step);
   stepRef.current = step;
+  // 참여 걸음에 지금 서 있는 초대. 참여를 보낸 사이 다른 초대가 오거나 걸음이 바뀌면, 먼저 보낸 것의 거절은 이 화면의 말이 아니다(#4253).
+  const shownInvite = useRef<string | null>(null);
+  shownInvite.current = step === "join" ? inviteCode : null;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -333,6 +340,7 @@ export function ConnectPage({
 
   const enterJoin = useCallback(
     (base: string, code: string) => {
+      if (!isThisPage(base)) releaseInvite();
       commitServer(base);
       setInviteCode(code);
       setFailure(null);
@@ -350,7 +358,9 @@ export function ConnectPage({
   useLayoutEffect(() => {
     if (reauth || !prefill) return;
     if (prefill.inviteCode !== "") {
-      const base = prefill.serverUrl || getServerBase() || "";
+      // 웹의 초대는 페이지 주소로 오고, 그 주소의 호스트가 곧 서버다(ADR-0243 D1): 이 기기가 앞서 다른 서버를 골라 두었어도
+      // 초대 코드를 그쪽으로 보내지 않는다. 데스크탑의 `oort://join?code=`만 골라 둔 서버를 쓴다.
+      const base = prefill.serverUrl || (IS_TAURI ? getServerBase() : null) || "";
       if (base === "" && requiresServer) {
         setPendingCode(prefill.inviteCode);
         goTo("welcome");
@@ -365,12 +375,19 @@ export function ConnectPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
+  // 화면이 초대를 놓으면(로그인 걸음, 새 링크 넣기) 이 탭이 들고 있던 것도 지운다(ADR-0243 D9). 「뒤로」는 놓지 않는다.
+  const holdsInvite = step === "join" || pendingCode !== null;
+  useEffect(() => {
+    if (!reauth && !holdsInvite) releaseInvite();
+  }, [reauth, holdsInvite]);
+
   /**
    * 재설정·첫 주인 링크를 claim 화면으로 넘긴다(D0의 한 칸과 안내 화면의 입구가 같이 쓴다). 데스크탑은
    * 링크의 서버를 먼저 저장하므로 바꾸기 전의 선택을 적어 둔다: claim 화면에서 서버를 거절하면 그것으로
    * 되돌린다(`rejectHost`).
    */
   function openClaimLink(origin: string, token: string) {
+    releaseInvite();
     const move = claimHandoff({
       origin,
       token,
@@ -410,6 +427,7 @@ export function ConnectPage({
           focusLater("entry");
           return;
         }
+        if (isThisPage(base)) holdInvite(decision.inviteCode);
         enterJoin(base, decision.inviteCode);
         return;
       }
@@ -580,14 +598,18 @@ export function ConnectPage({
       releaseSessionRestore();
       if (!mountedRef.current) return;
       const next = joinFailureCopy(err);
-      setFailure(next);
+      // 끝난 초대는 새로 고쳐도 다시 서지 않는다. 채운 칸은 그대로 둔다(ADR-0243 D9).
+      if (next.inviteOver) releaseInvite(inviteCode);
       setBusy(false);
+      if (shownInvite.current !== inviteCode) return;
+      setFailure(next);
       if (next.suggestSignIn) {
         goTo("sign-in");
         focusLater("password");
       }
       return;
     }
+    releaseInvite(inviteCode);
     if (session.createdMember) {
       // 가입 성공 순간에 쓴다. 이름 저장보다 먼저, 한 번(#2301).
       recordFreshSignupFirstRun(session);
@@ -646,6 +668,7 @@ export function ConnectPage({
       pendingInviteCode: pendingCode !== null,
       nameSaveFailed: joined !== null && profileError !== null,
       savingName: joined !== null && profileBusy,
+      inviteOver: failure?.inviteOver,
     }
   );
 

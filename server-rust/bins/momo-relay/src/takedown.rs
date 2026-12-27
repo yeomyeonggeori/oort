@@ -83,12 +83,12 @@ const AGENTS_OF_MESSAGE_SQL: &str =
        FROM agent_run r \
       WHERE r.workspace_id = $1 AND r.trigger_message_id = $2";
 
-fn room_rail(workspace_id: Uuid, channel_id: Uuid) -> String {
+pub(crate) fn room_rail(workspace_id: Uuid, channel_id: Uuid) -> String {
     format!("ch:ws{}.{}", upper(workspace_id), upper(channel_id))
 }
 
 /// The agent's private rail: a run is waiting for it.
-fn doorbell_rail(workspace_id: Uuid, agent: Uuid) -> String {
+pub(crate) fn doorbell_rail(workspace_id: Uuid, agent: Uuid) -> String {
     format!("agentwork:ws{}.{}", upper(workspace_id), upper(agent))
 }
 

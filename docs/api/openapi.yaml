@@ -928,6 +928,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExpressionDraft'
+        '409':
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         '503':
           description: >
             The picture decoder is busy (both of its slots are taken): the server's own retryable
@@ -9913,6 +9919,10 @@ paths:
         exactly one agent, so a non-member learns nothing about the room.
         For a guest and an agent that runs outside this server it is
         `not_approvable` (ADR-0219 D8), unless the agent answers its owner only.
+        `canSend` (ADR-0241 D6) says of any DM, also one without an agent,
+        whether the caller can say something new in it now. A send is judged by
+        the same rule and is refused with 409 `dm_unavailable` where this is
+        `false`; neither says why.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -12209,6 +12219,99 @@ paths:
         "503":
           description: The server is busy; retry after `Retry-After`.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/members/me/blocks:
+    get:
+      tags: [moderation]
+      operationId: listMyBlocks
+      summary: The people the caller blocked.
+      description: >
+        ADR-0241 D6. Newest first and complete. Read by the caller only: an owner or an administrator has no other way to it.
+        Somebody who left the workspace since is still listed, so what they wrote stays hidden.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The caller's own list.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MemberBlocksResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/members/me/blocks/{memberId}:
+    put:
+      tags: [moderation]
+      operationId: blockMember
+      summary: Block a person.
+      description: >
+        ADR-0241 D6. The two can say nothing new to each other in a direct message with nobody else in it: whoever tries gets
+        409 `dm_unavailable`, which is also what a direct message with somebody who left or is suspended answers. Once this
+        has answered, nothing new lands there. The other person is told nothing. Doing it again gives the same answer. Guests
+        may.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The line of the caller's list, new or not.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MemberBlock"}
+        "400":
+          description: Not a member id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Nobody the caller can see, or somebody who left.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: "`block_limit_reached`: 500 people are on the list."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: "`block_target_is_you` or `block_target_is_agent`: an agent is reported or put to rest, not blocked."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    delete:
+      tags: [moderation]
+      operationId: unblockMember
+      summary: Unblock a person.
+      description: >
+        ADR-0241 D6. Nothing that was refused in the meantime arrives now. The answer is the same whether or not they were on
+        the list.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: They are not on the list.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+        "400":
+          description: Not a member id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
   /v1/workspaces/{workspaceId}/moderation/cases:
     get:
       tags: [moderation]
@@ -12812,6 +12915,7 @@ paths:
             than 3 seconds for a lock or lost a lock race; retry with the same
             `clientRequestId`), or an attachment that is not complete or is
             already linked to a message.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -12958,6 +13062,8 @@ paths:
             `scheduled_busy` (the row was locked by a send or a sign-in ending for
             more than 3 seconds, or the request lost a lock race; retry), or
             `pending_limit_reached` when re-arming a failed row.
+            `dm_unavailable` (ADR-0241 D6) when re-arming a failed row of a direct message that takes nothing
+            new now.
           content:
             application/json:
               schema:
@@ -15330,6 +15436,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -15386,6 +15498,8 @@ paths:
             `huddle_full`, ADR-0122 증보 2026-11-30 D-H14): no grant is issued
             and no participant row is written. A member already in the huddle
             is re-issued a grant and never refused by the limit.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now. Whoever is in the huddle
+            comes back into it.
           content:
             application/json:
               schema:
@@ -16900,6 +17014,7 @@ paths:
             For capacity refusals, error.message is the stable machine-readable
             reason pool_exhausted or member_limit. v0 does not enqueue or emit an
             outbox event; automatic queue start and waiting-card UX are follow-ups.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -17590,6 +17705,7 @@ paths:
             work_host_revoked, instruction_nonce_reused (the nonce is on
             another instruction, or already a chat message's clientMsgId), or
             device_nonce_replayed.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -17703,6 +17819,7 @@ paths:
             resend the same signed statement later), spawn_host_ambiguous,
             spawn_nonce_reused, device_nonce_replayed, pool_exhausted or
             member_limit.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -18106,7 +18223,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The session has ended (code share_session_ended).
+          description: >
+            The session has ended (code share_session_ended).
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            Unsharing is still 200.
           content:
             application/json:
               schema:
@@ -18521,6 +18641,8 @@ paths:
             answers the approval decision, work-session create/resume and the
             host's pending-controls poll withholds such rows. Codex and
             member-scoped hosts are not affected.
+            On a `spawn` also `dm_unavailable` (ADR-0241 D6): the direct message it would be told in takes
+            nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -20927,6 +21049,8 @@ paths:
           description: >
             `work_item_lock_conflict`: a work item titled by this message was being written at the
             same moment. Nothing changed; retry after `Retry-After`.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            With `stream` the answer that was growing is closed with the words it had.
           headers:
             Retry-After:
               schema: {type: integer, minimum: 1}
@@ -21180,7 +21304,9 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: The message already has the maximum 200 reaction rows.
+          description: >
+            The message already has the maximum 200 reaction rows.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -21221,6 +21347,12 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "404":
           description: Message not found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -21270,7 +21402,9 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: The channel already has the maximum 100 pinned messages.
+          description: >
+            The channel already has the maximum 100 pinned messages.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -21872,6 +22006,8 @@ paths:
             leaving this 1:1, which is below the sender's own read floor.
             Nothing is stored and no seq is spent; the client drops that
             pending send. Other conflicts of this route keep their own codes.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            A retry of a line that was sent before still answers with that line.
           content:
             application/json:
               schema:
@@ -22792,6 +22928,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): no new direct message is made with this person now. One that is
+            there opens as before.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -22882,6 +23025,8 @@ paths:
           description: >
             `group_dm_request_conflict` (same `clientRequestId` with different body) or
             `group_dm_replay_unavailable` (creator left or room archived; no room info).
+            `dm_unavailable` (ADR-0241 D6): the caller makes no group with one of these people now, and nothing
+            was written.
           content:
             application/json:
               schema:
@@ -22940,6 +23085,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): two people are left in this group and it takes nothing new now, a
+            name included.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -23282,6 +23434,9 @@ paths:
             `expression_quota`, and — after an approved link not fetched yet gave no
             picture (#5899) — that link's closed `source_*` reason; the approval stays
             `pending`.
+            `dm_unavailable` (ADR-0241 D6): this yes, or the sentence with the decision, would say something new
+            in a direct message that takes nothing new now; the approval stays `pending`, and it can still be
+            turned down.
           headers:
             Cache-Control:
               description: Always `no-store` (ADR-0186 D4).
@@ -24281,7 +24436,27 @@ paths:
         `Mcp-Name` is additionally mandatory for `tools/call` and must match
         the body tool name. The modern era exposes `server/discover`, a scoped
         `tools/list` and `tools/call`; it does not expose initialize, ping,
-        protocol sessions, or a GET stream.
+        protocol sessions, or a GET stream. Every modern result carries
+        `resultType: complete`; MCP 2026-07-28 has a client throw away an
+        answer whose value it does not know.
+
+        ADR-0162 증보 12 (#6767, #8092): `events/list`, `events/subscribe` and
+        `events/unsubscribe` exist, on both eras, for one kind of caller only:
+        an active OAuth connection with `agent:inbox:read` on a server where
+        the operator and the workspace have both turned events on. For every
+        other caller they are answered exactly like an unknown method and
+        nothing below is advertised. An open door shows in `server/discover` as
+        `capabilities.events` and
+        `capabilities.extensions["io.modelcontextprotocol/events"]`, together
+        with `supportedVersions`, and in `initialize` as `capabilities.events`.
+        `events/subscribe` takes `name` (`oort.work_waiting`), `arguments`
+        (empty), `delivery` (`mode: webhook`, `url`, `secret`), `cursor`,
+        `ttlMs` (a whole number of at least 1, or null) and `maxAgeMs`
+        (ignored: the event has no replay). It answers `id`, `refreshBefore`,
+        `cursor: null` and `truncated: false` once the callback has echoed a
+        signed challenge; a failed check is -32015. The granted lifetime is the
+        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
+        event name on subscribe and unsubscribe, and must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the
@@ -34200,6 +34375,11 @@ components:
           type: string
           nullable: true
           enum: [not_hosted, open, awaiting_owner, owner_only, not_approvable, connection_unavailable, delivery_disabled, subscription_disabled, claude_subscription_agent_paused, null]
+        canSend:
+          type: boolean
+          description: >
+            Present only for a person who sits in this DM and asks from the app
+            (a full session). An older server never sends it.
 
     CreateHostedAgentConnectionRequest:
       type: object
@@ -35829,6 +36009,22 @@ components:
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    MemberBlock:
+      type: object
+      additionalProperties: false
+      required: [memberId, blockedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        blockedAtMs: {type: integer, format: int64}
+    MemberBlocksResponse:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          maxItems: 500
+          items: {$ref: "#/components/schemas/MemberBlock"}
     ModerationOutcome:
       type: string
       nullable: true
@@ -44675,6 +44871,21 @@ components:
       properties:
         tools:
           $ref: "#/components/schemas/AgentPortServerToolCapability"
+        events:
+          description: Present only while the caller's event door is open (ADR-0162 증보 12).
+          type: object
+          additionalProperties: false
+        extensions:
+          description: >
+            The same capability where SEP-3415 looks for it. Modern
+            `server/discover` only.
+          type: object
+          additionalProperties: false
+          required: [io.modelcontextprotocol/events]
+          properties:
+            io.modelcontextprotocol/events:
+              type: object
+              additionalProperties: false
 
     AgentPortServerInfo:
       type: object
@@ -44732,27 +44943,46 @@ components:
     AgentPortModernDiscoverResult:
       type: object
       additionalProperties: false
-      required: [protocolVersion, capabilities, serverInfo, resultType, cache]
+      required: [protocolVersion, capabilities, serverInfo, resultType, ttlMs, cacheScope, cache]
       properties:
         protocolVersion:
           type: string
           enum: ["2026-07-28"]
+        supportedVersions:
+          description: >
+            Present only while the caller's event door is open. A dual-era
+            client reads an answer without it as a legacy server and stays on
+            `initialize`.
+          type: array
+          items: {type: string, enum: ["2026-07-28", "2025-11-25"]}
+        _meta:
+          description: Present together with `supportedVersions`.
+          type: object
+          additionalProperties: false
+          required: [io.modelcontextprotocol/serverInfo]
+          properties:
+            io.modelcontextprotocol/serverInfo:
+              $ref: "#/components/schemas/AgentPortServerInfo"
         capabilities:
           $ref: "#/components/schemas/AgentPortServerCapabilities"
         serverInfo:
           $ref: "#/components/schemas/AgentPortServerInfo"
         resultType:
           type: string
-          enum: [server/discover]
+          enum: [complete]
+        ttlMs: {type: integer, enum: [300000]}
+        cacheScope: {type: string, enum: [private]}
         cache:
           $ref: "#/components/schemas/AgentPortModernDiscoverCache"
 
     AgentPortModernToolsListResult:
       type: object
       additionalProperties: false
-      required: [tools, resultType, cache]
+      required: [tools, resultType, ttlMs, cacheScope, cache]
       properties:
-        resultType: {type: string, enum: [tools/list]}
+        resultType: {type: string, enum: [complete]}
+        ttlMs: {type: integer, enum: [0]}
+        cacheScope: {type: string, enum: [private]}
         cache:
           $ref: "#/components/schemas/AgentPortModernToolsListCache"
         tools:

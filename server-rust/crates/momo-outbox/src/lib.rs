@@ -50,9 +50,14 @@
 //! #8175 adds [`takedown`]: the frame that announces a message was taken down is an ordinary row of
 //! [`relay`]'s feed, but it is leased instead of flipped to `processing`, and other frames look out for it.
 
+//! #8176 adds [`forget`], what a row that is done stops saying after a day, and [`history_clear`], the row that asks for
+//! everything the broker keeps of a workspace to be emptied (on [`relay`]'s feed under its own `method`).
+
 pub mod agent_job;
 pub mod emit;
+pub mod forget;
 pub mod gateway;
+pub mod history_clear;
 pub mod push;
 pub mod relay;
 pub mod release;
@@ -77,6 +82,10 @@ pub use agent_job::{
     turns_ahead_for_runs_in_tx,
 };
 pub use emit::{emit_outbox, emit_outbox_batch, OutboxKind};
+pub use forget::{
+    empty_finished_agent_jobs, finished_rows_are_indexed, forget_finished_frames, Forgotten, Place,
+    EMPTY_JOBS_SQL, FINISHED_WORDS_INDEX, FORGET_FRAMES_SQL, KEEP_FINISHED_SECONDS, KEPT_JOB_KEYS,
+};
 pub use gateway::{
     claim_gateway_jobs_in_tx, claim_hosted_gateway_jobs_in_tx, clamp_claim_limit,
     clamp_hosted_lease_seconds, close_archived_agent_jobs_in_tx, close_archived_channel_jobs_in_tx,
@@ -95,6 +104,10 @@ pub use gateway::{
     HOSTED_DISCONNECT_JOB_LAST_ERROR, HOSTED_LEASE_SECONDS_DEFAULT, HOSTED_LEASE_SECONDS_MAX,
     HOSTED_LEASE_SECONDS_MIN, SIGNAL_LEASE_EXPIRED_LAST_ERROR, SIGNAL_LEASE_MAX_REQUEUES,
     TEAMMATE_CALL_JOB_CLOSED_ACTION, TEAMMATE_CALL_JOB_LAST_ERROR,
+};
+pub use history_clear::{
+    ask_to_clear_workspace_history_in_tx, claim_history_clear, hold_history_clear,
+    ClaimedHistoryClear, HISTORY_CLEAR_LEASE_SECONDS, HISTORY_CLEAR_METHOD, HISTORY_CLEAR_SCHEMA,
 };
 pub use push::{
     claim_push_candidate_batch, claim_push_system_batch, defer_push_candidate, defer_push_system,

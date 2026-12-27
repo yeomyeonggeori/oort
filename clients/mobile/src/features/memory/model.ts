@@ -1,4 +1,4 @@
-import {memoryIsCaughtUp} from '@momo/core/features/memory/model';
+import {memoryIsCaughtUp, memoryIsOff} from '@momo/core/features/memory/model';
 import {ApiError} from '@momo/core/lib/api';
 import type {MembershipRole} from '@momo/core/lib/api';
 import type {
@@ -10,12 +10,11 @@ import type {
   MemoryReceipt,
   MemorySettings,
 } from '@momo/core/features/memory/model';
-import type {MissedOffCause} from './copy';
 
 // =============================================================================
 // 팀 기억 v2 폰 표면의 판정 — 순수 함수만 (ADR-0196 D7·D12 / #3166).
 //
-// 화면은 이 파일이 낸 갈래를 그릴 뿐 판정하지 않는다. 그래서 다섯 상태와 「개수만
+// 화면은 이 파일이 낸 갈래를 그릴 뿐 판정하지 않는다. 그래서 카드가 서는 조건과 「개수만
 // 보이는 보류」 규칙을 렌더 없이 시험할 수 있고, 사보타주도 이 파일 한 곳을 겨눈다.
 // 가시성은 서버(RLS)가 정한다: 빈 목록은 「기억이 없다」의 증거가 아니다.
 // =============================================================================
@@ -24,7 +23,7 @@ import type {MissedOffCause} from './copy';
  * 이만큼 안 읽은 대화가 쌓여야 카드를 세운다.
  *
  * 안 읽은 한두 줄에 요약 카드를 세우면 카드가 원문보다 길다. 이 값 밑에서는 카드가
- * 아예 없고(로딩도 그리지 않는다), 서버도 그만큼 모이기 전에는 요약을 만들지 않는다.
+ * 아예 없고, 서버도 그만큼 모이기 전에는 요약을 만들지 않는다.
  */
 export const MISSED_MIN_UNREAD = 5;
 
@@ -34,33 +33,6 @@ const MISSED_MAX_LINES = 5;
 /** 접힌 카드가 옆에 두는 근거 링크 수. 나머지는 「더 보기」 시트에 있다. */
 export const MISSED_MAX_EVIDENCE = 3;
 
-export type QueryPhase = 'loading' | 'error' | 'ready';
-
-export type MissedCardState =
-  | {kind: 'hidden'}
-  | {kind: 'loading'}
-  | {kind: 'error'}
-  | {kind: 'off'; cause: MissedOffCause}
-  | {kind: 'notSummarized'}
-  | {kind: 'empty'}
-  | {kind: 'ready'; digests: MemoryDigest[]; partial: boolean};
-
-/** 설정에서 이 채널의 요약이 꺼진 이유. 꺼져 있지 않으면 `null`. */
-function memoryOffCause(
-  settings: MemorySettings,
-  channelId: string,
-): MissedOffCause | null {
-  if (!settings.workspace.enabled) return 'workspace';
-  if (settings.workspace.paused) return 'workspacePaused';
-  const channel = settings.channels.find(
-    row => row.channelId.toLowerCase() === channelId.toLowerCase(),
-  );
-  if (channel?.excluded) return 'channel';
-  if (channel?.paused) return 'channelPaused';
-  if (settings.me.paused) return 'me';
-  return null;
-}
-
 export interface MissedCardInput {
   channelId: string;
   /** 이 방문에서 안 읽은 수. 스레드에서는 경계 뒤에 온 답글 수. */
@@ -69,34 +41,32 @@ export interface MissedCardInput {
   eligible: boolean;
   /** 서버의 채널 머리 seq(읽기 상태의 `latestSeq`와 화면에 든 최대 seq 중 큰 것). */
   headSeq: number;
-  settingsPhase: QueryPhase;
+  /** 설정을 아직 묻는 중 — 꺼진 방인지 모르는 동안에는 카드를 세우지 않는다. */
+  settingsPending: boolean;
   settings?: MemorySettings;
-  digestsPhase: QueryPhase;
+  /** 서버가 준 요약. 읽는 중이거나 실패했으면 없다. */
   page?: MemoryDigestPage;
 }
 
-export function missedCardState(input: MissedCardInput): MissedCardState {
-  if (!input.eligible || input.unreadCount < MISSED_MIN_UNREAD) {
-    return {kind: 'hidden'};
-  }
+/** 카드가 보여 줄 요약. */
+export interface MissedCard {
+  digests: MemoryDigest[];
+  /** 가장 최근 대화는 아직 요약되지 않았다. */
+  partial: boolean;
+}
+
+/**
+ * 「안 읽은 동안」 카드. **보여 줄 요약이 있을 때만** 있다(ADR-0196 증보 2026-12-26) — 읽는 중 · 실패 · 꺼짐 · 멈춤 · 아직 요약 전 · 요약할 것 없음은
+ * 모두 `null` 이고 화면에는 아무것도 서지 않는다.
+ */
+export function missedCard(input: MissedCardInput): MissedCard | null {
+  if (!input.eligible || input.unreadCount < MISSED_MIN_UNREAD) return null;
   // 설정을 읽지 못했다고 요약까지 가리지 않는다. 꺼짐을 단정할 근거가 없을 뿐이고,
   // 서버는 꺼진 방의 요약을 어차피 내주지 않는다.
-  if (input.settingsPhase === 'ready' && input.settings !== undefined) {
-    const cause = memoryOffCause(input.settings, input.channelId);
-    if (cause !== null) return {kind: 'off', cause};
-  }
-  if (input.settingsPhase === 'loading' || input.digestsPhase === 'loading') {
-    return {kind: 'loading'};
-  }
-  if (input.digestsPhase === 'error' || input.page === undefined) {
-    return {kind: 'error'};
-  }
-  const caughtUp = memoryIsCaughtUp(input.page, input.headSeq);
-  const digests = coverDigests(input.page.digests);
-  if (digests.length > 0) {
-    return {kind: 'ready', digests, partial: !caughtUp};
-  }
-  return caughtUp ? {kind: 'empty'} : {kind: 'notSummarized'};
+  if (input.settingsPending || input.page === undefined) return null;
+  if (input.settings !== undefined && memoryIsOff(input.settings, input.channelId)) return null;
+  const digests = coverDigests(input.page.digests.filter(digest => digestLines(digest).length > 0));
+  return digests.length === 0 ? null : {digests, partial: !memoryIsCaughtUp(input.page, input.headSeq)};
 }
 
 const LEVEL_RANK: Record<MemoryDigestLevel, number> = {window: 0, day: 1, week: 2};

@@ -4,7 +4,10 @@
 //
 //   node clients/site/scripts/capture-app.mjs      # 앱이 바뀌었으면 먼저
 //   node clients/site/scripts/readme-assets.mjs    # -> docs/assets/readme/{hero,motion-ko,motion-en}-{light,dark}.webp
+//   node clients/site/scripts/readme-assets.mjs hero   # 맨 위 장면만(앱 화면은 그대로 둔다)
 //
+// 맨 위 장면의 하늘은 첫 장의 것(src/sky.html · home.js)을 그대로 띄워 찍는다. 납작한 그림이라 고리를 아래로 내리고(높이 138.6%),
+// 위성이 코메토 모자에서 벗어난 때(HERO_AT)를 고른다.
 // 움직이는 WebP 를 묶는 데만 Python 의 Pillow 를 쓴다(pip install pillow, 저장소 의존성에는 넣지 않는다).
 // 움직임: 전체 화면 → 부른 글 아래 카드로 다가감 → 다음 단계 → 완료 → 물러남. 승인을 묻는 화면(ko)이면 승인을 누른다. 11초, 반복.
 // 카드와 승인 단추(있을 때만)의 자리는 app-shots.json 의 marks 에서 읽는다(화면이 바뀌면 함께 따라간다).
@@ -24,12 +27,15 @@ const read = (p) => readFileSync(resolve(SITE, p), "utf8");
 const asset = (n) => pathToFileURL(resolve(SITE, "assets", n)).href;
 const shots = JSON.parse(read("assets/app-shots.json"));
 const W = 880; // GitHub README 본문의 폭
+const HERO_ONLY = process.argv[2] === "hero";
+const HERO_AT = 15000; // 하늘이 이만큼(ms) 돈 뒤에 찍는다
 
-const heroHtml = `<!doctype html><meta charset="utf-8"><style>${read("src/home.css").replaceAll("{{b}}", pathToFileURL(SITE).href + "/")}
+const local = (p) => read(p).replaceAll("{{b}}", pathToFileURL(SITE).href + "/");
+const heroHtml = `<!doctype html><meta charset="utf-8"><style>${local("src/home.css")}
 .stage{position:relative;width:${W}px;height:400px}
-.art{--w:60cqw;--h:71cqh}.moon{transform:translate(632px,82px)}
+.art{--w:60cqw;--h:71cqh}.ring,.live{width:100%;height:138.6%}
 .bigword{left:20cqw}.sit{left:calc(20cqw + 16*var(--u))}.sit>div,.sit i{animation:none}</style>
-<div class="stage"><div class="art">${read("src/sky.svg")}<div class="bigword">${read("src/word.svg")}</div><div class="sit"><div><img src="${asset("cometto-perch.webp")}"><i></i></div></div></div></div>`;
+<div class="stage"><div class="art">${local("src/sky.html")}<div class="bigword">${read("src/word.svg")}</div><div class="sit"><div><img src="${asset("cometto-perch.webp")}"><i></i></div></div></div></div><script>${read("src/home.js")}</script>`;
 
 function motionHtml(lang, scheme) {
   const { card, approve = { x: -99, y: -99, width: 0, height: 0 } } = shots.marks[lang];
@@ -93,20 +99,29 @@ try {
   mkdirSync(OUT, { recursive: true });
   const jobs = [];
   for (const scheme of ["light", "dark"]) {
-    const open = async (html, height, scale) => {
+    const open = async (html, height, scale, sky) => {
       const file = join(tmp, "page.html");
       writeFileSync(file, html);
       const page = await (await browser.newContext({ viewport: { width: W, height }, deviceScaleFactor: scale, colorScheme: scheme })).newPage();
+      if (sky) {
+        // 시계를 세워 두고 정한 만큼만 돌린다: 다시 찍어도 같은 하늘이다
+        await page.clock.install({ time: 0 });
+        await page.clock.pauseAt(1000);
+      }
       await page.goto(pathToFileURL(file).href);
       await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
-      await page.waitForTimeout(300);
+      if (sky) {
+        await page.waitForSelector(".live");
+        await page.clock.runFor(sky);
+      }
+      await page.waitForTimeout(sky ? 800 : 300);
       return page;
     };
-    const hero = await open(heroHtml, 400, 2);
+    const hero = await open(heroHtml, 400, 2, HERO_AT);
     const png = join(tmp, `hero-${scheme}.png`);
     await hero.screenshot({ path: png });
     jobs.push({ out: join(OUT, `hero-${scheme}.webp`), frames: [[png, 0]] });
-    for (const lang of Object.keys(shots.marks)) {
+    for (const lang of HERO_ONLY ? [] : Object.keys(shots.marks)) {
       const page = await open(motionHtml(lang, scheme), 540, 1.3);
       const list = [];
       for (const [i, [t, d]] of frames().entries()) {

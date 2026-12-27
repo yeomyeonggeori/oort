@@ -433,6 +433,17 @@ describe('the 에이전트 tab exists at all', () => {
     expect(screen.getAllByText('김인턴')).toHaveLength(1);
   });
 
+  it('빈 목록의 첫 줄은 한 문장이라 마침표가 없다 (#8126 8번)', async () => {
+    installFetch({roster: () => jsonResponse(200, {members: ROSTER.filter(member => member.kind !== 'agent')})});
+    renderShell();
+    await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('shell-plus'));
+    fireEvent.press(screen.getByTestId('plus-menu-ai'));
+    fireEvent.press(screen.getByTestId('ai-row-agents'));
+    await waitFor(() => expect(screen.getByTestId('agents-empty')).toBeTruthy());
+    expect(within(screen.getByTestId('agents-empty')).getByText('아직 에이전트가 없어요')).toBeTruthy();
+  });
+
   it('draws the agent avatar (not a dot) at the head of each row (#3821)', async () => {
     installFetch();
     await openAgentsTab();
@@ -960,11 +971,11 @@ describe('what the agent is doing, and whether you can turn things off', () => {
     fireEvent.press(screen.getByTestId(`agent-row-${KIM_AGENT}`));
     await waitFor(() => expect(screen.getByTestId('agent-work-empty')).toBeTruthy());
     const empty = screen.getByTestId('agent-work-empty');
-    expect(empty).toHaveTextContent(/이 에이전트가 연 작업 세션이 없어요\./);
+    expect(empty).toHaveTextContent('이 에이전트가 연 작업 세션이 없어요');
     expect(empty).not.toHaveTextContent(/기록을 아직 보여주지 못해요/);
     // 덧붙일 말이 없으면 덧붙이지 않는다: 코어의 provided=true 문장은 headline 과
     // 같은 문장이라, 그대로 넘기면 한 화면이 같은 말을 두 번 한다.
-    expect(screen.queryAllByText('이 에이전트가 연 작업 세션이 없어요.')).toHaveLength(
+    expect(screen.queryAllByText(/이 에이전트가 연 작업 세션이 없어요/)).toHaveLength(
       1,
     );
   });

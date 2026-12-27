@@ -737,6 +737,7 @@ describe('인박스 알림 줄 -> 허용 목록 페이지 & 역할별 입구 경
             channelBrowse: null,
             channelPreview: null,
             teamMemoryGrants: true,
+            reportsAsked: 0,
           }}
         />,
       );
@@ -814,6 +815,7 @@ describe('허용 켜기 확인 시트 · 즉시 끄기 · 초점 복귀 (#7411)'
           channelBrowse: null,
           channelPreview: null,
           teamMemoryGrants: true,
+          reportsAsked: 0,
         }}
       />,
       locale,
@@ -1174,6 +1176,7 @@ describe('네 상태(불러오는 중 · 빈 · 오류 · 연결 없음) · 옛 
           channelBrowse: null,
           channelPreview: null,
           teamMemoryGrants: true,
+          reportsAsked: 0,
         }}
       />,
       locale,

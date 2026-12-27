@@ -276,6 +276,7 @@ async function installRoutes(context, state) {
     if (path.endsWith(`/huddles/${huddleId}/leave`)) {
       return json(route, { huddle: activeHuddle, ended: false });
     }
+    if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
     return json(route, {});
   });
 }

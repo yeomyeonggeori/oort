@@ -89,6 +89,16 @@ afterEach(() => {
 });
 
 describe("composer link preview controller (#5037)", () => {
+  it("asks nothing about an invite, before or after the words around it change (ADR-0243 D12)", async () => {
+    const h = harness();
+    const invite = `https://oort.example/join?code=${"Ab3-_xYz".repeat(4)}`;
+    h.set({ text: `아침상자에 초대해요\n${invite}` });
+    await h.advance(UNFURL_PREVIEW_DEBOUNCE_MS * 3);
+    h.set({ text: `${invite} 여기로 들어와요 ${A}` });
+    await h.advance(UNFURL_PREVIEW_DEBOUNCE_MS * 3);
+    expect(h.urls()).toEqual([A]);
+  });
+
   it("asks only after the typing stops, one address at a time and in the order of the text; rendering starts nothing", async () => {
     const h = harness();
     // 렌더만(효과 없이) 해서는 아무것도 묻지 않는다.

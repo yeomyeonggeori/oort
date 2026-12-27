@@ -153,8 +153,8 @@ async function scenarioDeviceOffline(browser) {
     await waitTone(page, "offline", 3_000);
     check((await page.getByTestId("connection-card-action").count()) === 0, "오프라인 카드에 단추가 있다");
     check(
-      (await card(page).locator("[data-oort-loader]").getAttribute("data-motion")) === "still",
-      "오프라인인데 마크가 돈다"
+      (await card(page).locator("[data-cometto-mini]").getAttribute("data-motion")) === "still",
+      "오프라인인데 코메토가 움직인다"
     );
     const sent = await trySend(page, backend, "오프라인에서는 나가면 안 돼요");
     check(sent === 0, `기기 오프라인인데 글이 ${sent}건 나갔다`);

@@ -23,12 +23,12 @@ const koreanCatalog = await loadMessageCatalog("ko-KR");
 const idsIn = (group: (typeof SETTINGS_SECTIONS)[number]["group"]) =>
   SETTINGS_SECTIONS.filter((item) => item.group === group).map((item) => item.id);
 
-describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)", () => {
-  it("개인 / 워크스페이스 / 앱·연결 세 그룹에 14행이다", () => {
+describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937 · ADR-0241: 16행, 세 그룹)", () => {
+  it("개인 / 워크스페이스 / 앱·연결 세 그룹에 16행이다", () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe("profile");
     expect(SETTINGS_GROUPS).toEqual(["personal", "workspace", "app"]);
-    expect(SETTINGS_SECTIONS).toHaveLength(15);
-    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices", "security"]);
+    expect(SETTINGS_SECTIONS).toHaveLength(16);
+    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices", "security", "myReports"]);
     expect(idsIn("workspace")).toEqual(["workspace", "members", "memory", "usage", "code"]);
     expect(idsIn("app")).toEqual(["updates", "releaseNotes", "devTools", "aiHub"]);
     // 업데이트 소식은 사전 키로 읽는다(`labelKey`): 한국어·영어 문구 서비스가 자기 말로 답한다(#4937).
@@ -46,6 +46,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       "단축키",
       "기기",
       "보안",
+      "내가 한 신고",
       "워크스페이스",
       "멤버와 초대",
       "기억 열기",
@@ -87,9 +88,18 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
     expect(SETTINGS_SECTIONS.filter((item) => item.link).map((item) => item.id)).toEqual(["memory", "aiHub"]);
   });
 
-  it("눈에서 뺀 범위는 프로필과 업데이트 소식뿐이고, 그 값(범위)은 그대로 있다(#4109 · #4937)", () => {
+  it("「내가 한 신고」는 신고를 받는 서버에서만 선다. 묻지 않고 부른 쪽에는 없다 (ADR-0241 D11)", () => {
+    const ids = (canReport?: boolean) => reachableSettingsSections(undefined, canReport).map((item) => item.id);
+    expect(ids()).not.toContain("myReports");
+    expect(ids(false)).not.toContain("myReports");
+    expect(ids(true)).toContain("myReports");
+    expect(isReachableSettingsSection("myReports")).toBe(false);
+  });
+
+  it("눈에서 뺀 범위는 프로필 · 내가 한 신고 · 업데이트 소식뿐이고, 그 값(범위)은 그대로 있다(#4109 · #4937)", () => {
     expect(SETTINGS_SECTIONS.filter((item) => item.scopeVisible === false).map((item) => item.id)).toEqual([
       "profile",
+      "myReports",
       "releaseNotes",
     ]);
     expect(SETTINGS_SECTIONS.find((item) => item.id === "releaseNotes")?.scope).toBe("device");
