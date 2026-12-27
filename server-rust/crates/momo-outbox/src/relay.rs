@@ -43,7 +43,7 @@ pub async fn claim_batch(pool: &PgPool, batch_size: i64) -> Result<Vec<ClaimedRo
             "WITH claimed AS ( \
              SELECT id FROM outbox \
               WHERE kind IN ('broadcast', 'webhook_delivery') \
-                AND method NOT IN ('unsubscribe', 'unsubscribe.recheck') \
+                AND method NOT IN ('unsubscribe', 'unsubscribe.recheck', 'history.clear') \
                 AND status = 'pending' \
                 AND available_at <= now() \
               ORDER BY id \
@@ -127,7 +127,7 @@ pub async fn claim_broadcast_batch(
                FROM outbox f \
               WHERE f.kind = 'broadcast' \
                 AND f.status = 'pending' \
-                AND f.method NOT IN ('unsubscribe', 'unsubscribe.recheck') \
+                AND f.method NOT IN ('unsubscribe', 'unsubscribe.recheck', 'history.clear') \
                 AND f.available_at <= now() \
                 AND (NOT EXISTS (SELECT 1 FROM held) \
                      OR NOT EXISTS ( \

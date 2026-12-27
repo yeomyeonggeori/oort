@@ -758,7 +758,8 @@ pub async fn reconcile_hosted_connection_in_tx(
 }
 
 /// The other half of the same guard: the presented credential is the
-/// connection's own `active_token_id`, and it is **already** revoked or expired.
+/// connection's own `active_token_id`, and it is **already** revoked, or past
+/// its end with nothing left to renew it.
 ///
 /// The bearer resolution refuses a dead credential before
 /// [`crate::hosted_connection::prove_hosted_binding_in_tx`] ever runs, so an
@@ -774,12 +775,18 @@ pub async fn reconcile_hosted_connection_in_tx(
 /// A **superseded** credential cannot reach this: the join requires the
 /// presented hash to be the connection's current `active_token_id`, so a holder
 /// of an old credential cannot use it to force a live connection down.
+///
+/// ADR-0162 증보 21 DP3: an access token past its 30 minutes whose connection
+/// can still be renewed ([`momo_wire::hosted_credential_stands_sql`]) is not a
+/// dead credential. The host learns from the 401 that it is time to renew, and
+/// the connection is left as it is. Refresh-token reuse revokes the access
+/// token too, so the next call still lands here and ends everything.
 pub async fn reconcile_dead_hosted_credential_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     raw_token: &str,
 ) -> Result<Option<(Uuid, Uuid)>, sqlx::Error> {
-    let target: Option<(Uuid, Uuid)> = sqlx::query_as(
+    let target: Option<(Uuid, Uuid)> = sqlx::query_as(concat!(
         "SELECT hc.id, hc.agent_member_id \
            FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
@@ -788,12 +795,11 @@ pub async fn reconcile_dead_hosted_credential_in_tx(
             AND t.kind = 'agent_bearer' \
             AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
             AND t.token_hash = digest($2::text, 'sha256') \
-            AND ( \
-              t.revoked_at IS NOT NULL \
-              OR (t.expires_at IS NOT NULL AND t.expires_at <= now()) \
-            ) \
+            AND NOT ",
+        momo_wire::hosted_credential_stands_sql!(),
+        " \
           LIMIT 1",
-    )
+    ))
     .bind(workspace_id)
     .bind(raw_token)
     .fetch_optional(&mut *conn)

@@ -13,10 +13,10 @@ use crate::agent_job::WORKER_JOB_METHODS;
 ///
 /// Every number comes from rows still **waiting** (`status = 'pending'`) only, so each query
 /// stays on the `outbox_pending_idx` partial index (`(kind, available_at, id) WHERE status =
-/// 'pending'`) and never walks finished (`done` / `failed`) history, which is never pruned and
-/// grows without bound. `recent_failures` therefore counts waiting rows that already failed at
-/// least once and are backing off for a retry (`attempts > 0`); rows that gave up for good
-/// (`failed`) are finished and not counted here.
+/// 'pending'`) and never walks finished (`done` / `failed`) history, which holds a day of frames
+/// and every agent's job there ever was ([`crate::forget`]). `recent_failures` therefore counts
+/// waiting rows that already failed at least once and are backing off for a retry (`attempts > 0`);
+/// rows that gave up for good (`failed`) are finished and not counted here.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct OutboxQueueStats {
     pub pending: i64,

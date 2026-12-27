@@ -478,6 +478,9 @@ fn legacy_initialize_answers_with_our_version_and_followups_require_it() {
     );
 }
 
+/// A body is read only as JSON (415), and an answer is JSON: whoever reads that is answered, however
+/// it says so (RFC 9110 §12.5.1, ADR-0162 증보 21 DP5), and whoever does not, or says it in a header
+/// that does not parse, is refused (406).
 #[test]
 fn media_type_and_accept_are_both_fail_closed() {
     let body = serde_json::to_vec(&modern("tools/list", json!(1), json!({}))).unwrap();
@@ -491,25 +494,49 @@ fn media_type_and_accept_are_both_fail_closed() {
     });
     assert_eq!(wrong_content.status, 415);
 
-    let wrong_accept = dispatch(HttpRequest {
-        content_type: Some("application/json; charset=utf-8"),
-        accept: Some("application/json"),
-        protocol_version: Some(MODERN_PROTOCOL_VERSION),
-        mcp_method: Some("tools/list"),
-        mcp_name: None,
-        body: &body,
-    });
-    assert_eq!(wrong_accept.status, 415);
-
-    let disabled_sse = dispatch(HttpRequest {
-        content_type: Some("application/json"),
-        accept: Some("application/json, text/event-stream;q=0"),
-        protocol_version: Some(MODERN_PROTOCOL_VERSION),
-        mcp_method: Some("tools/list"),
-        mcp_name: None,
-        body: &body,
-    });
-    assert_eq!(disabled_sse.status, 415);
+    let accepting = |accept: Option<&str>| {
+        dispatch(HttpRequest {
+            content_type: Some("application/json; charset=utf-8"),
+            accept,
+            protocol_version: Some(MODERN_PROTOCOL_VERSION),
+            mcp_method: Some("tools/list"),
+            mcp_name: None,
+            body: &body,
+        })
+    };
+    let expected = accepting(Some(ACCEPT));
+    assert_eq!(expected.status, 200);
+    for reads_json in [
+        None,
+        Some(""),
+        Some(" , "),
+        Some("*/*"),
+        Some("application/json"),
+        Some("Application/JSON"),
+        Some("application/json;charset=utf-8"),
+        Some("application/json, text/event-stream;q=0"),
+        Some("application/*"),
+        Some("text/html, application/xhtml+xml, */*;q=0.001"),
+        Some("*/*;q=0, application/json"),
+        Some("application/*;q=0, application/json;q=0.1"),
+        Some(", application/json,, text/event-stream"),
+        Some(r#"text/plain;note="a, b; c", application/json"#),
+    ] {
+        assert_eq!(accepting(reads_json), expected, "{reads_json:?}");
+    }
+    for does_not in [
+        "text/event-stream",
+        "text/html, text/*",
+        "application/json;q=0",
+        "application/json;q=0.000, */*",
+        "application/*;q=0, */*",
+        "*/*;q=0",
+        "application/jsonp",
+        "application/vnd.api+json",
+        "*/json",
+    ] {
+        assert_eq!(accepting(Some(does_not)).status, 406, "{does_not}");
+    }
 
     for malformed in [
         "application/json; garbage",
@@ -539,6 +566,8 @@ fn media_type_and_accept_are_both_fail_closed() {
         "application/json;q=1., text/event-stream",
         "application/json;q=0.1234, text/event-stream",
         "garbage; nope, application/json, text/event-stream",
+        "*, application/json",
+        "application/json;=x",
     ] {
         let response = dispatch(HttpRequest {
             content_type: Some(JSON_CONTENT_TYPE),
@@ -548,7 +577,7 @@ fn media_type_and_accept_are_both_fail_closed() {
             mcp_name: None,
             body: &body,
         });
-        assert_eq!(response.status, 415, "Accept {malformed:?}");
+        assert_eq!(response.status, 406, "Accept {malformed:?}");
     }
 }
 

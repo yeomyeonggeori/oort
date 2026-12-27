@@ -1195,7 +1195,8 @@ pub async fn resolve_hosted_tool_identity_in_tx(
     }))
 }
 
-/// The agent's live hosted connection id, if it has one.
+/// The agent's attached hosted connection id, if it has one
+/// ([`momo_wire::hosted_attached_sql`]).
 ///
 /// A narrower answer than [`resolve_hosted_tool_identity_in_tx`] for producers
 /// that are acting on the agent's behalf rather than as it: there is no bearer
@@ -1208,26 +1209,21 @@ pub async fn active_hosted_connection_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<Uuid>, sqlx::Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(concat!(
         "SELECT hc.id FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 \
-            AND hc.status='active' AND hc.proved_at IS NOT NULL \
-            AND t.kind='agent_bearer' \
-            AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-            AND t.revoked_at IS NULL \
-            AND (t.expires_at IS NULL OR t.expires_at > now()) \
-            AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id \
-            AND t.audience=$3 \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
             AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
                              WHERE tal.workspace_id=hc.workspace_id \
                                AND tal.agent_member_id=hc.agent_member_id \
                                AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id LIMIT 1",
-    )
+    ))
     .bind(workspace_id)
     .bind(agent_member_id)
-    .bind(HOSTED_AGENT_PORT_AUDIENCE)
     .fetch_optional(&mut *conn)
     .await
 }
@@ -1236,11 +1232,11 @@ pub async fn active_hosted_connection_in_tx(
 /// credential **not revoked**? The one question a long-waiting card must ask of the connection it
 /// was raised through (ADR-0186 증보 v5 U-d 「재증명」).
 ///
-/// It is [`active_hosted_connection_in_tx`] with the one clause a day-old card cannot meet taken
-/// out: the credential's **expiry**. An OAuth connection's `active_token_id` is a 30-minute access
-/// token that is renewed when the agent next calls, so by the time a person taps a card that waited
-/// for them it has long lapsed — and a lapsed credential is routine, not a reason to refuse the
-/// person's yes. A **revoked** one is deliberate (an operator's emergency revoke, a refresh-token
+/// It is [`active_hosted_connection_in_tx`] with the one clause a long-waiting card may not meet
+/// taken out: the credential's **end** — of the access token and of what would renew it alike. An
+/// OAuth connection's `active_token_id` is a 30-minute access token that is renewed when the agent
+/// next calls, so by the time a person taps a card that waited for them it has long lapsed — and a
+/// lapsed credential is routine, not a reason to refuse the person's yes. A **revoked** one is deliberate (an operator's emergency revoke, a refresh-token
 /// reuse, a disconnect) and still ends the card; so does a connection that is no longer `active`,
 /// not proved, another agent's, or a different id (a connection torn down and made again is another
 /// connection). Nothing here reads the bearer: the caller holds none (a person is deciding).
@@ -1442,7 +1438,8 @@ fn grant_hosted_channels_target_membership_sql() -> &'static str {
 /// What it does **not** touch: `confirmed_by`, `confirmed_at`, `active_token_id`,
 /// `approved_scopes`, `approved_dm_channel_ids` (the DM rule of ADR-0162 증보 2
 /// B6 reads them). With [`confirm_hosted_connection_in_tx`] and the OAuth consent
-/// this is one of the **three** writers of `approved_channel_ids`; the SQL
+/// this is one of the **three** writers that widen `approved_channel_ids`
+/// ([`withdraw_channel_approval_in_tx`] is the one that narrows it); the SQL
 /// function `hosted_connection_channel_ids` stays the one definition of what a
 /// connection covers, so no reader changes.
 pub async fn grant_hosted_channels_in_tx(
@@ -1555,7 +1552,7 @@ pub async fn grant_hosted_channels_in_tx(
 /// Returns the new array, or `None` when the connection is not live or the cap
 /// would be passed (nothing is written either way).
 ///
-/// This is a **write path to the array** besides `confirm` and `consent`
+/// This is a **path that widens the array** besides `confirm` and `consent`
 /// (ADR-0186 증보 V5: 「쓰기 경로 = confirm·consent·grant 셋」), and it
 /// deliberately leaves `confirmed_by`, `confirmed_at`, `active_token_id`,
 /// `approved_scopes` and `approved_dm_channel_ids` alone — the DM rule of ADR-0162
@@ -1588,6 +1585,79 @@ pub async fn append_approved_channels_in_tx(
     .bind(MAX_HOSTED_APPROVED_CHANNELS as i32)
     .fetch_optional(&mut *conn)
     .await
+}
+
+/// An agent's one live connection, locked — what its seat in a channel is judged against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveHostedConnection {
+    pub id: Uuid,
+    /// `active` and proved: the agent answers through it, and [`grant_hosted_channels_in_tx`] can widen it.
+    pub answers: bool,
+    pub approved_channel_ids: Vec<Uuid>,
+    /// `messages:read` is approved for the connection and carried by its current credential.
+    pub reads_messages: bool,
+}
+
+/// Lock the agent's live connection (`detected` or `active`) `FOR UPDATE`. `None` for a person, a managed agent,
+/// or one whose connection has ended or was never approved — and nothing is locked then.
+///
+/// A connection is the first lock of the hosted canon, so whoever is about to write the agent's `membership` row
+/// takes this before it. It is the whole live row and not only one that lists the channel in hand: a grant in
+/// flight holds this lock too, and has to be over before anybody reads what the connection covers.
+pub async fn lock_live_hosted_connection_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<LiveHostedConnection>, sqlx::Error> {
+    let row: Option<(Uuid, bool, Vec<Uuid>, bool)> = sqlx::query_as(
+        "SELECT hc.id, (hc.status = 'active' AND hc.proved_at IS NOT NULL), hc.approved_channel_ids, \
+                'messages:read' = ANY(hc.approved_scopes) \
+                  AND EXISTS (SELECT 1 FROM token t \
+                               WHERE t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+                                 AND 'messages:read' = ANY(t.scopes)) \
+           FROM hosted_agent_connection hc \
+          WHERE hc.workspace_id = $1 AND hc.agent_member_id = $2 \
+            AND hc.status IN ('detected', 'active') \
+          ORDER BY hc.id LIMIT 1 FOR UPDATE OF hc",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(
+        |(id, answers, approved_channel_ids, reads_messages)| LiveHostedConnection {
+            id,
+            answers,
+            approved_channel_ids,
+            reads_messages,
+        },
+    ))
+}
+
+/// Take one channel off what a live connection is approved for (ADR-0162 증보 20 SY4): the approval ends with the
+/// seat it was for, and the next seat there needs a person's yes of its own. `false` = it was not on the list.
+///
+/// The one path that **narrows** the array while the connection lives. The caller holds the connection
+/// ([`lock_live_hosted_connection_in_tx`]). Migration 222 ends the connection's event subscription with any
+/// approval that is taken back, this one included.
+pub async fn withdraw_channel_approval_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    channel_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let narrowed = sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET approved_channel_ids = array_remove(approved_channel_ids, $3), updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2 AND status IN ('detected', 'active') \
+            AND $3 = ANY(approved_channel_ids)",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .bind(channel_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(narrowed.rows_affected() == 1)
 }
 
 pub async fn is_hosted_agent_in_tx(
@@ -1632,6 +1702,15 @@ pub async fn is_hosted_agent_activated_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `momo-wire` spells the audience and the classes itself (it depends on nothing here).
+    #[test]
+    fn the_shared_attached_condition_names_this_ports_credentials() {
+        let condition = momo_wire::hosted_attached_sql!();
+        assert!(condition.contains(&format!("t.audience = '{HOSTED_AGENT_PORT_AUDIENCE}'")));
+        assert!(condition.contains("('hosted_active', 'hosted_oauth_access')"));
+        assert!(condition.contains("'hosted_oauth_refresh'"));
+    }
 
     #[test]
     fn pairing_envelope_is_strict_and_round_trips_workspace() {

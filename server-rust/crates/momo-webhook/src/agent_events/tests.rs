@@ -192,13 +192,11 @@ fn ev_t2_the_body_has_the_fixed_key_set_and_empty_data() {
     assert!(object["cursor"].is_null());
 }
 
-/// EV-T3: ids are random — two ids for the same input differ, and none carries
+/// EV-T3: event ids are random — two ids for the same input differ, and none carries
 /// a message, inbox, workspace or connection id (whole, hashed or as a prefix).
 #[test]
 fn ev_t3_ids_are_not_derived_from_other_ids() {
-    let ids: Vec<String> = (0..64)
-        .flat_map(|_| [new_event_id(), new_subscription_id()])
-        .collect();
+    let ids: Vec<String> = (0..64).map(|_| new_event_id()).collect();
     let mut unique = ids.clone();
     unique.sort();
     unique.dedup();
@@ -211,6 +209,51 @@ fn ev_t3_ids_are_not_derived_from_other_ids() {
         assert_eq!(tail.len(), 32);
         assert_ne!(tail, simple);
         assert!(!digest.starts_with(tail) && !digest.contains(tail));
+    }
+}
+
+/// EV-T3 (EV2 ③, ADR-0162 증보 21 DP6): a subscription id is one value for one connection and one
+/// address under one server key, another as soon as any of them is another, and says none of them:
+/// whoever holds an id and guesses the connection and the address right cannot see that they did.
+/// RED: leaving an input out of the derivation, or deriving without the key.
+#[test]
+fn ev_t3_a_subscription_id_is_one_keyed_value_for_a_connection_and_an_address() {
+    let (ws, conn) = (Uuid::from_u128(0x1111), Uuid::from_u128(0x2222));
+    let url = "https://receiver.example.com/oort/events";
+    let id = subscription_id_for("the server's key", ws, conn, url);
+    assert_eq!(id, subscription_id_for("the server's key", ws, conn, url));
+    // The shape the table asks for.
+    let tail = id.strip_prefix("sub_").expect("prefix");
+    assert_eq!(tail.len(), 32);
+    assert!(tail
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+
+    let others = [
+        subscription_id_for("another key", ws, conn, url),
+        subscription_id_for("the server's key", conn, conn, url),
+        subscription_id_for("the server's key", ws, ws, url),
+        subscription_id_for("the server's key", conn, ws, url),
+        subscription_id_for("the server's key", ws, conn, &format!("{url}/")),
+        subscription_id_for("", ws, conn, url),
+    ];
+    for (n, other) in others.iter().enumerate() {
+        assert_ne!(&id, other, "{n}");
+    }
+
+    // What a holder of the id can compute: a digest of the same inputs without the key.
+    let mut unkeyed = b"momo.agent_port.event_subscription_id.v1\n".to_vec();
+    unkeyed.extend_from_slice(ws.as_bytes());
+    unkeyed.extend_from_slice(conn.as_bytes());
+    unkeyed.extend_from_slice(url.as_bytes());
+    for guess in [
+        crate::crypto::sha256_hex(&unkeyed),
+        crate::crypto::sha256_hex(url.as_bytes()),
+        crate::crypto::sha256_hex(conn.to_string().as_bytes()),
+        conn.simple().to_string(),
+        ws.simple().to_string(),
+    ] {
+        assert!(!guess.contains(tail), "{guess}");
     }
 }
 

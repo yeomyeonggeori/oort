@@ -4127,6 +4127,16 @@ paths:
         (400) — channel ownership is minted at create. Closed-world body
         (`deny_unknown_fields`): an unknown key is 422, not a silently
         dropped intent. `member_id` is accepted as an alias of `memberId`.
+
+        **A team's outside agent (ADR-0162 증보 20, #8092).** Seated by a workspace owner/admin who
+        is in the channel, on a full app session — whoever could approve the in-place 「이 채널에서
+        쓰기」 card of its first call there — the seat is that approval: the same transaction adds the
+        channel to what the agent's connection is approved for, no card is raised, and
+        `hosted_connection.channels_granted` is audited with `via: admin_seat`. If a card already waits
+        in the channel, seating the agent again decides it and the call that waited goes on; one that
+        can no longer be approved is closed with its call.
+        `hostedApproval` says what was approved, or why nothing was; the agent is seated either way.
+        Taking the agent out of the channel ends the approval with the seat.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -4142,7 +4152,8 @@ paths:
           description: >
             Live channel membership. Wrapper `{membership}` — role defaults
             to `member` when omitted; `leftAtMs` is absent on a live row
-            (agent_ops_conformance_pg).
+            (agent_ops_conformance_pg). `readGrant` only with `readTier`;
+            `hostedApproval` only for a team's outside agent.
           content:
             application/json:
               schema:
@@ -15615,7 +15626,9 @@ paths:
         Creating the invite **is** the approval. Full human app session of an active workspace
         `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
         `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
-        paused team agent, a `pairing_pending` connection and the invite. `code` is returned only
+        paused team agent, a `pairing_pending` connection and the invite. The approval is one of two
+        closed sets (ADR-0162 증보 20, #8092): the five an invite grants when `approvedScopes` is left
+        out, or all eight a connection may hold when the maker says so. `code` is returned only
         here, works once, and expires after one hour. The screen builds the address as
         `<API base>/v1/agent-invites/{invite.id}#<code>`; the server does not know its own public
         address. Order of refusals: permission, switch, content. Off unless both
@@ -24445,8 +24458,11 @@ paths:
         (ignored: the event has no replay). It answers `id`, `refreshBefore`,
         `cursor: null` and `truncated: false` once the callback has echoed a
         signed challenge; a failed check is -32015. The granted lifetime is the
-        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
-        event name on subscribe and unsubscribe, and must match it when sent.
+        requested one within 30 minutes and 24 hours. `id` belongs to the
+        connection and the `url`: subscribing the same `url` again answers the
+        same one, also after the subscription ended (ADR-0162 증보 21 DP6).
+        `Mcp-Name` may mirror the event name on subscribe and unsubscribe, and
+        must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the
@@ -24572,8 +24588,10 @@ paths:
         that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
-        calls send `Content-Type: application/json` and an `Accept` value that
-        contains both `application/json` and `text/event-stream`. Recognized
+        calls send `Content-Type: application/json`. Every answer is
+        `application/json`: an `Accept` that rules it out is a 406, and none,
+        `*/*` or `application/json` alone do as well as the pair MCP has a
+        client list (ADR-0162 증보 21 DP5). Recognized
         modern errors never silently downgrade to legacy. The two exact
         supported versions are the complete compatibility set.
       security:
@@ -24631,6 +24649,19 @@ paths:
           $ref: "#/components/responses/AgentPortUnauthorized"
         "403":
           $ref: "#/components/responses/AgentPortForbidden"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Agent Port responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "408":
           description: >
             The body of an `expression.create` proposal did not arrive within 15
@@ -24657,9 +24688,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the Agent Port
-            transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Agent Port responses are private and must never be stored.
@@ -24813,6 +24842,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Human MCP responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "413":
           description: Request body exceeds the 64 KiB bound.
           headers:
@@ -24826,8 +24868,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the MCP transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Human MCP responses are private and must never be stored.
@@ -26925,10 +26966,16 @@ components:
         Agent bearer is missing, malformed, expired, revoked, inactive, or
         otherwise invalid. The response body is empty. A missing credential
         has no `error` parameter; a presented invalid credential uses
-        `error="invalid_token"`.
+        `error="invalid_token"`. An OAuth access token past its 30 minutes is
+        refused like any other and, while the connection can still be renewed,
+        nothing else happens (ADR-0162 증보 21 DP3).
       headers:
         WWW-Authenticate:
-          description: Bearer challenge scoped to `agent:port:connect`.
+          description: >
+            Bearer challenge scoped to `agent:port:connect`. While the operator
+            has the OAuth server on, its `scope` names every scope a connection
+            can hold and `resource_metadata` points at the protected-resource
+            metadata (ADR-0162 증보 11 OA2, 증보 21 DP1).
           schema:
             type: string
         Cache-Control:
@@ -31216,6 +31263,41 @@ components:
           $ref: "#/components/schemas/ChannelMembership"
         readGrant:
           $ref: "#/components/schemas/ChannelReadGrant"
+        hostedApproval:
+          $ref: "#/components/schemas/HostedSeatApproval"
+
+    HostedSeatApproval:
+      type: object
+      required: [approved]
+      additionalProperties: false
+      description: >
+        What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20,
+        #8092). Absent for a person, an agent this server runs, and somebody's personal agent.
+      properties:
+        approved:
+          type: boolean
+          description: >
+            The agent's connection is approved for this channel, so a call here waits for no card. It
+            does not say the agent answers now: one that is paused stays paused. `false`: it is seated
+            and no more, and its first call here still asks (the 「이 채널에서 쓰기」 card, where one can
+            be raised).
+        effectiveReadTier:
+          type: string
+          enum: [none, mention_thread, since_approved, history]
+          description: >
+            Present with `approved: true`. How far back it reads this channel now: the tier chosen
+            with `readTier`, else the one the read floor gives. `none` when its connection was not
+            given `messages:read`.
+        reason:
+          type: string
+          enum: [hosted_delivery_disabled, approver_not_eligible, connection_not_ready, channel_not_eligible, channel_limit_reached, approval_pending]
+          description: >
+            Present with `approved: false`, the first that applies. The door is closed on this server;
+            the caller could not approve the card here (not in the channel, or not a full app session);
+            no live, proved connection, or the agent is paused, answers its owner alone, or works with
+            one person's connected apps; a guest is in the channel or it is confidential; the
+            connection holds 50 channels; a card waits here and could not be decided just now, or the
+            agent was taken out before it was.
 
     AuditEvent:
       type: object
@@ -40431,8 +40513,11 @@ components:
           uniqueItems: true
           items: {$ref: "#/components/schemas/HostedAgentScope"}
           description: >
-            Omit for the only set open today: agent:port:connect, agent:inbox:read, agent:jobs:read,
-            agent:runs:callback, messages:write. Any other set is `400 agent_invite_scope_not_open`.
+            One of two exact sets, in any order. Omit for the first: agent:port:connect,
+            agent:inbox:read, agent:jobs:read, agent:runs:callback, messages:write. The second is every
+            HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
+            reads the conversation of the channels it is seated in, and proposes actions for a person to
+            approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
 
     AgentInviteResponse:
       type: object

@@ -1241,9 +1241,9 @@ pub struct EligibleAgent {
     /// opening the hosted conditions cannot open this boundary (the old single
     /// `hosted_delivery_disabled` boolean merged the two reasons).
     pub owner_only_blocked: bool,
-    /// The agent's ACTIVE, proved connection with a live Agent Port credential —
-    /// the same predicate the mention path reads (`hosted_active_connection_id`).
-    /// `None` when there is no connection or it is not `active`/proved.
+    /// The agent's attached connection (`momo_wire::hosted_attached_sql`) — the same
+    /// predicate the mention path reads (`hosted_active_connection_id`).
+    /// `None` when there is no connection or it is not attached.
     pub hosted_active_connection_id: Option<Uuid>,
     /// The requesting channel is in the connection's approved set
     /// (`hosted_connection_channel_ids`: approved channels ∪ owner DM ∪ approved
@@ -1286,7 +1286,7 @@ pub async fn load_eligible_agent_in_tx(
     channel_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<EligibleAgent>, DbError> {
-    let row = sqlx::query(
+    let row = sqlx::query(concat!(
         "SELECT a.model, a.model_source, a.max_run_steps, a.max_concurrent_runs, \
                 a.tool_schema, ap.enabled_tools, \
                 COALESCE(ap.paused, false) AS paused \
@@ -1303,27 +1303,17 @@ pub async fn load_eligible_agent_in_tx(
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
+                    AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
                   ORDER BY hc.id LIMIT 1) AS hosted_active_connection_id, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
+                    AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
                     AND $2 = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id))) \
                     AS hosted_channel_approved \
            FROM member m \
@@ -1342,7 +1332,7 @@ pub async fn load_eligible_agent_in_tx(
             AND m.deleted_at IS NULL \
           LIMIT 1 \
           FOR UPDATE OF a",
-    )
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .bind(agent_member_id)

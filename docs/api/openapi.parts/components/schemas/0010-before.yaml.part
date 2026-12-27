@@ -4241,6 +4241,41 @@
           $ref: "#/components/schemas/ChannelMembership"
         readGrant:
           $ref: "#/components/schemas/ChannelReadGrant"
+        hostedApproval:
+          $ref: "#/components/schemas/HostedSeatApproval"
+
+    HostedSeatApproval:
+      type: object
+      required: [approved]
+      additionalProperties: false
+      description: >
+        What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20,
+        #8092). Absent for a person, an agent this server runs, and somebody's personal agent.
+      properties:
+        approved:
+          type: boolean
+          description: >
+            The agent's connection is approved for this channel, so a call here waits for no card. It
+            does not say the agent answers now: one that is paused stays paused. `false`: it is seated
+            and no more, and its first call here still asks (the 「이 채널에서 쓰기」 card, where one can
+            be raised).
+        effectiveReadTier:
+          type: string
+          enum: [none, mention_thread, since_approved, history]
+          description: >
+            Present with `approved: true`. How far back it reads this channel now: the tier chosen
+            with `readTier`, else the one the read floor gives. `none` when its connection was not
+            given `messages:read`.
+        reason:
+          type: string
+          enum: [hosted_delivery_disabled, approver_not_eligible, connection_not_ready, channel_not_eligible, channel_limit_reached, approval_pending]
+          description: >
+            Present with `approved: false`, the first that applies. The door is closed on this server;
+            the caller could not approve the card here (not in the channel, or not a full app session);
+            no live, proved connection, or the agent is paused, answers its owner alone, or works with
+            one person's connected apps; a guest is in the channel or it is confidential; the
+            connection holds 50 channels; a card waits here and could not be decided just now, or the
+            agent was taken out before it was.
 
     AuditEvent:
       type: object
