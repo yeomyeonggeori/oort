@@ -5,6 +5,7 @@ import {RUN_CANCELLED_NOTICE_KIND} from '@momo/core/features/timeline/runCancelN
 import type {Message} from '@momo/core/lib/api';
 import {fireEvent, render, screen, waitFor, within as inside} from '@testing-library/react-native';
 import React from 'react';
+import {StyleSheet} from 'react-native';
 
 import {FixedScheme} from '../src/design/theme';
 import {MessageRow} from '../src/features/conversation/MessageRow';
@@ -95,6 +96,31 @@ describe('보기와 다시 가리기', () => {
     fireEvent.press(close[0]!);
     await rest();
     expect(leaks()).toEqual([]);
+  });
+
+  it.each(['public', 'dm'] as const)('펼친 묶음의 첫 줄은 새 사람이 시작할 때와 같은 간격으로 선다. 가린 줄과도 같아서 윗글이 움직이지 않는다 — %s', async channelKind => {
+    // 같은 사람이 잇따라 쓴 글의 뒤쪽 둘만 신고했다: 모양은 윗글에 이어지지만 이름이 새로 선다.
+    const at = {createdAtMs: NOW - 60_000};
+    open([say(1, PEER, '순서 한 번만 봐 주세요.'), ...[2, 3, 4].map(seq => say(seq, LOUD, '조명은 제가 정할게요', at))], hiding(ids(3, 4)), {channelKind});
+    await rest();
+    const room = (row: ReturnType<typeof screen.getByTestId>, inner: ReturnType<typeof screen.getByTestId>) => {
+      const box = StyleSheet.flatten(row.props.style) as Record<string, number | undefined>;
+      const pad = StyleSheet.flatten(inner.props.style) as Record<string, number | undefined>;
+      return [box.marginTop ?? 0, pad.paddingTop ?? pad.paddingVertical];
+    };
+    const veiled = screen.getByTestId('hidden-row');
+    const shut = room(veiled, inside(veiled).getByTestId('hidden-row-inner'));
+    const above = () => screen.getAllByTestId('message-row').slice(0, 2).map(row => room(row, inside(row).getByTestId('message-press')));
+    const before = above();
+    press('hidden-message');
+    await rest();
+    const rows = screen.getAllByTestId('message-row').map(row => room(row, inside(row).getByTestId('message-press')));
+    expect(rows).toHaveLength(4);
+    // 첫 줄은 새 사람의 줄과 같고, 그다음 줄은 이어 붙는다.
+    expect(rows[2]).toEqual(rows[0]);
+    expect(rows[2]).toEqual(shut);
+    expect(rows[3]![0]).toBe(0);
+    expect(rows.slice(0, 2)).toEqual(before);
   });
 
   it('다른 방에 갔다 오면 다시 가려져 있다', async () => {

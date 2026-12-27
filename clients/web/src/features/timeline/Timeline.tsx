@@ -92,7 +92,7 @@ import { useEndedRuns } from "@/features/agents/endedRuns";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
-import { runStatusForMessage } from "./runStatus";
+import { answeredRuns, NO_ANSWERS, runStatusForMessage } from "./runStatus";
 import { useStandingRequestCards } from "@/features/agents/requestCardStore";
 
 import {
@@ -729,8 +729,10 @@ export function Timeline({
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
     runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
-  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 생각 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
-  const cardsHere = channelKind !== undefined && !(channelKind === "dm" && peer?.kind === "agent");
+  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 입력창 위 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
+  const agentDm = channelKind === "dm" && peer?.kind === "agent";
+  const cardsHere = channelKind !== undefined && !agentDm;
+  const answered = useMemo(() => (agentDm ? answeredRuns(messages, directory) : NO_ANSWERS), [agentDm, messages, directory]);
   const standingCards = useStandingRequestCards(channelRuns, cardsHere);
 
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
@@ -1131,14 +1133,16 @@ export function Timeline({
   // 창의 높이가 줄어도(DS2-6 #2718), 줄 높이가 바뀌어도(#5575) 바닥은 바닥이고, 위를 읽던 사람의 줄은
   // 제자리다. 이 목록 안에서는 브라우저 스크롤 앵커링이 돌지 않아(`timeline-scroller`) 그림 줄이 자라면 목록이 밀린다.
   // 판정·바로잡기의 규칙은 `scrollHold.ts`(스레드 답글 목록과 같은 모듈, 가상 목록용 규칙은 `virtualListHold`).
-  // 진입 첫 그림이 서기 전(`data-placed` 가 없을 때)은 지키지 않는다(#5717): 붙을 때의 맨 위 줄을 「보던 줄」로 적어 가상 목록이
-  // 바닥으로 간 것을 맨 위로 되돌렸다. 값은 보지 않는다 — 안전판(`timeout`) · 이동(`jump`)으로 보인 뒤에도 그때부터 지킨다.
+  // 들어가는 중에는 지키지 않는다(#5717): 붙을 때의 맨 위 줄을 「보던 줄」로 적어 가상 목록이 바닥으로 간 것을 맨 위로 되돌렸다.
   const holdRef = useRef<ScrollHold | null>(null);
+  /**
+   * 아직 들어가는 중인 상자: `entryReveal` 이 앉히고 손을 뗄 때까지. 보이기 시작한 것(`data-placed`)은 끝이 아니다(#8126). 느린 기계에서는 앉은 바로 그
+   * 프레임에 자리 지키기가 뒤이어 돌아 방금 앉은 목록을 맨 위로 되돌렸고, 사람은 옛 글을 0.5초쯤 보다가 바닥으로 튀었다.
+   */
+  const enteringRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!scrollerEl) return;
-    // 갈 글로 들어가는 중에는 보인 뒤에도 자리가 굳기 전까지 목록의 몫이다: 처음 적은 맨 위 줄을 지키면 가운데 선 글을 도로 밀어낸다(#8183).
-    const entering = () => !scrollerEl.hasAttribute(PLACED_ATTRIBUTE) || entryTargetRef.current !== null;
-    const hold = holdScrollPosition(scrollerEl, virtualListHold(() => firstItemIndexRef.current, entering));
+    const hold = holdScrollPosition(scrollerEl, virtualListHold(() => firstItemIndexRef.current, () => enteringRef.current === scrollerEl));
     holdRef.current = hold;
     return () => {
       hold.stop();
@@ -1168,11 +1172,13 @@ export function Timeline({
       return index >= 0 ? index : list.length - 1;
     };
     const settled = () => {
+      enteringRef.current = null;
       if (entryTargetRef.current === target) entryTargetRef.current = null;
       if (target !== null) jumpQuietUntilRef.current = performance.now() + JUMP_QUIET_MS;
       // 가장 새 글 가까이로 들어왔으면 이미 바닥이다: 여느 때처럼 새 글을 따라간다.
       if (scrollerEl.scrollHeight - scrollerEl.scrollTop - scrollerEl.clientHeight <= AT_BOTTOM_SLACK_PX) followAgain();
     };
+    enteringRef.current = scrollerEl;
     const reveal = revealWhenPlaced(
       scrollerEl,
       target !== null
@@ -1192,6 +1198,7 @@ export function Timeline({
     revealRef.current = reveal;
     return () => {
       reveal.stop();
+      enteringRef.current = null;
       if (revealRef.current === reveal) revealRef.current = null;
     };
   }, [scrollerEl, followAgain]);
@@ -1215,7 +1222,15 @@ export function Timeline({
       setShowJumpLatest(false);
       return undefined;
     }
-    const timer = window.setTimeout(() => setShowJumpLatest(true), JUMP_LATEST_SHOW_DELAY_MS);
+    let timer = 0;
+    const wait = () => {
+      timer = window.setTimeout(() => {
+        // 들어가는 중이면 바닥으로 데려가는 중이다: 누를 까닭이 없는 필을 세우지 않는다(#8126 — 느린 기계에서 들어갈 때마다 깜빡였다).
+        if (enteringRef.current !== null) wait();
+        else setShowJumpLatest(true);
+      }, JUMP_LATEST_SHOW_DELAY_MS);
+    };
+    wait();
     return () => window.clearTimeout(timer);
   }, [atBottom]);
 
@@ -1415,8 +1430,10 @@ export function Timeline({
         initialItemCount={Math.min(items.length, 24)}
         defaultItemHeight={48}
         increaseViewportBy={overscan}
-        computeItemKey={(_index, item: FoldedItem) => item.key}
-        itemContent={(_index, item: FoldedItem) => {
+        // 줄이 비어 올 수 있다: 칸을 재기 전에 줄이 줄면 목록이 한 번 없는 줄을 묻는다(4.18.11). 던지면 대화가 통째로 내려간다(#8126). 재고 나면 바로잡는다.
+        computeItemKey={(index, item: FoldedItem | undefined) => item?.key ?? index}
+        itemContent={(_index, item: FoldedItem | undefined) => {
+          if (item === undefined) return <div className="h-px" aria-hidden="true" />;
           if (item.kind === "intro") {
             return inLane(
               <ChannelIntroBlock
@@ -1500,6 +1517,7 @@ export function Timeline({
           if (isSystemLineMessage(item.message)) {
             return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
           }
+          const runs = runStatusFor(item.message);
           return (
             <MessageRow
               message={item.message}
@@ -1539,9 +1557,11 @@ export function Timeline({
               onOpenWorkSession={onOpenWorkSession}
               onResend={onResend}
               runEnded={isStreamRunEnded(item.message, endedRuns)}
-              runStatus={runStatusFor(item.message)}
+              runStatus={runs}
               standingCards={cardsHere ? standingCards : undefined}
-              showThought={channelKind === "dm" && peer?.kind === "agent"}
+              showThought={agentDm}
+              railSpeaks={agentDm}
+              answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
               channelKind={channelKind}
               channelArchived={channelArchived}
               onOpenRemind={handleOpenRemind}

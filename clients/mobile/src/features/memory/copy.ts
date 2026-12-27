@@ -6,36 +6,15 @@
 // 없었다. 그래서 이 파일이 폰의 유일한 문장 창고이고, 코어에 공용 자리가 생기면
 // 여기서 그리로 옮긴다. 화면·테스트는 모두 이 상수만 읽는다(문장을 베끼지 않는다).
 //
-// 「모르면 모른다고 말한다」: 실패를 「기억이 없다」로, 준비 중을 「요약할 게 없다」로
-// 바꿔 말하지 않는다. 각 상태는 다른 문장을 든다.
+// 「모르면 모른다고 말한다」: 실패를 「기억이 없다」로 바꿔 말하지 않는다. 「안 읽은 동안」
+// 카드는 보여 줄 요약이 있을 때만 서므로 요약이 없는 까닭의 문장이 여기 없다(설정이 말한다).
 // =============================================================================
 
 export const MISSED_TITLE = '안 읽은 동안';
 export const MISSED_DISMISS_A11Y = '안 읽은 동안 요약 닫기';
 export const MISSED_MORE = '더 보기';
-export const MISSED_LOADING = '안 읽은 대화를 요약하고 있어요.';
-export const MISSED_ERROR = '요약을 불러오지 못했어요.';
-export const MISSED_RETRY = '다시 시도';
-export const MISSED_NOT_SUMMARIZED =
-  '아직 요약을 만들지 못했어요. 만들어지면 여기에 보여 줄게요.';
-export const MISSED_EMPTY = '요약할 만큼 쌓인 대화가 아직 없어요';
 export const MISSED_PARTIAL = '가장 최근 대화는 아직 요약하지 못했어요.';
 const EVIDENCE_LABEL = '근거';
-
-export type MissedOffCause =
-  | 'workspace'
-  | 'workspacePaused'
-  | 'channel'
-  | 'channelPaused'
-  | 'me';
-
-export const MISSED_OFF: Readonly<Record<MissedOffCause, string>> = {
-  workspace: '이 워크스페이스는 기억 기능을 꺼 두었어요.',
-  workspacePaused: '팀 기억이 잠시 멈춰 있어서 요약을 만들지 않아요.',
-  channel: '이 채널은 요약에서 빠져 있어요.',
-  channelPaused: '이 채널의 요약이 잠시 멈춰 있어요.',
-  me: '내 기억 일시정지가 켜져 있어서 요약을 보여 주지 않아요.',
-};
 
 export function evidenceLabel(index: number): string {
   return `${EVIDENCE_LABEL} ${index}`;

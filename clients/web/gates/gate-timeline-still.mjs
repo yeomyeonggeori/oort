@@ -8,9 +8,7 @@
 // 새 장면(이 파일이 잰다 — 실제 번들 · 실제 가상 목록, 가짜 서버는 `timeline-fake-backend.mjs`):
 //   진입         대화에 들어갈 때, 첫 줄이 그려진 뒤 2초 동안 가장 새 줄의 아래 끝(창 좌표) 이동 ≤ 1px · 필 0. 재기 전에 바닥으로 다시
 //                놓지 않는다. 「진입+카드」는 같은 장면에 링크 카드가 0.7초 늦게 오는 판(카드를 메시지마다 따로 읽는 길, #5469).
-//   작은 대화 진입  메시지 12 · 24개뿐인 대화(#5717 — 첫 줄이 늘 붙어 있어 맨 위에서 열렸다). 판정: 목록이 자리를 잡아 보였는가
-//                (`data-placed` 가 `bottom` — 안전판 `timeout` 이면 실패) · 끝 바닥 거리 ≤ 8px · 끝에 「최신 메시지로 이동」 없음 · 가린
-//                프레임 ≤ 8. 진입 장면의 판정(머리 프레임 · 바닥 ≤ 1px)은 비고에 기록만 한다. 폭은 1280 · 390 만.
+//   작은 대화 진입  메시지 12 · 24개뿐인 대화(#5717 — 첫 줄이 늘 붙어 있어 맨 위에서 열렸다). 진입 장면과 같은 판정이다(#8126). 폭은 1280 · 390 만.
 //   링크 카드    서버가 카드를 다 읽고 알림(`message.unfurl`) — 맨 아래: 마지막 줄 ≤ 1px · 바닥 거리 ≤ 1px · 되돌아옴 0 · 필 0 /
 //                위 읽기: 화면 위 밖의 줄에 카드가 붙을 때 보던 줄(창 좌표) ≤ 2px · 되돌아옴 0.
 //   반응         반응 하나가 붙고 떨어짐(`reaction.added` · `reaction.removed`) — 링크 카드와 같은 문턱.
@@ -41,6 +39,7 @@
 //   TIMELINE_STILL_LOAD_MAX=<수>       부하 문턱(기본 12)
 //   TIMELINE_STILL_LOAD_WAIT=<초>      장면마다 부하가 문턱 아래로 내려오기를 기다리는 최대 시간(기본 0 = 기다리지 않음)
 //   TIMELINE_STILL_REPEAT=<N>          새 장면을 N번 되풀이(1 이상의 정수, 기본 1)
+//   TIMELINE_STILL_SLOW=<배수>         진입 장면을 그만큼 늦춘 기계로 잰다(기본 1 = 늦추지 않음, `slow-page.mjs`)
 //   TIMELINE_STILL_DIST=<폴더>         dist 대신 이 번들(기존 게이트에도 `*_DIST` 로 넘긴다 — 사보타주 번들)
 //   TIMELINE_STILL_OUT=<폴더>          표(timeline-still.json · timeline-still.md)와 기존 게이트의 기록을 남긴다
 
@@ -52,6 +51,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 import { printEngineAnchorHeader, scrollerOverflowAnchor } from "./engine-anchor.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { installSlowPage, slowDown } from "./slow-page.mjs";
 import {
   DEFAULT_LOAD_MAX,
   entrySettle,
@@ -102,6 +102,7 @@ const setNames = listEnv("TIMELINE_STILL_SETS", SETS);
 const loadMax = positiveNumberEnv("TIMELINE_STILL_LOAD_MAX", DEFAULT_LOAD_MAX);
 const loadWaitS = process.env.TIMELINE_STILL_LOAD_WAIT ? positiveIntEnv("TIMELINE_STILL_LOAD_WAIT", 0) : 0;
 const repeat = positiveIntEnv("TIMELINE_STILL_REPEAT", 1);
+const slowRate = positiveIntEnv("TIMELINE_STILL_SLOW", 1);
 const distOverride = process.env.TIMELINE_STILL_DIST ? resolve(process.env.TIMELINE_STILL_DIST) : null;
 const outDir = process.env.TIMELINE_STILL_OUT ? resolve(process.env.TIMELINE_STILL_OUT) : null;
 
@@ -263,15 +264,17 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
       edge: "bottom",
       windowMs: 2_000,
     });
-    await openDm(page, backend, origin, small === null ? { settle: false } : { settle: false, minImages: 0, minOverflow: SMALL_MIN_OVERFLOW });
+    const slow = slowRate > 1 ? { beforeOpen: () => slowDown(page, slowRate) } : {};
+    if (slowRate > 1) await page.addInitScript(installSlowPage);
+    await openDm(page, backend, origin, small === null ? { settle: false, ...slow } : { settle: false, minImages: 0, minOverflow: SMALL_MIN_OVERFLOW, ...slow });
     const record = await readEntryRecord(page, 20_000, 2_000);
     lastRecord = record;
     // 줄이 붙었어도 목록이 가려진 프레임은 그려지지 않았다(#5678 — `entryWindow`): 창은 처음 보인 프레임부터다. 가려 둔 프레임 수는 따로
     // 세고 상한(`MAX_ENTRY_HIDDEN_FRAMES`)을 넘으면 실패다 — 빈 화면으로 오래 끌어 「흔들림 0」을 사지 못하게.
     const hidden = record.hidden ?? { frames: 0, ms: 0, never: false };
     let hiddenNote = `줄이 붙은 뒤 가려진 ${hidden.frames}프레임(${hidden.ms}ms)`;
-    // 작은 대화(#5717): 창이 끝난 뒤 목록이 **자리를 잡아** 보였는가(`data-placed` 가 `bottom` — 안전판 `timeout` 은 자리 잡기에 실패한 것),
-    // 바닥에 있는가(≤ 8px, 그리기 조건 `REVEAL_GAP_PX` 와 같은 값), 「최신 메시지로 이동」이 없는가. 수리 전에는 셋 다 어긋났다(맨 위에서 열림).
+    // 작은 대화(#5717): 진입 판정에 더해, 창이 끝난 뒤에도 바닥이고 「최신 메시지로 이동」이 없는가. 보인 까닭(`data-placed`)은 비고에만 적는다: 안전판(`timeout`)은
+    // 시간으로 재므로 느린 기계에서는 제자리에 앉은 목록에도 붙는다. 사람이 무엇을 보았는지는 프레임이 말한다(#8126).
     const smallReasons = [];
     if (small !== null) {
       const end = await page.evaluate((selector) => {
@@ -283,8 +286,7 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
           pill: document.querySelector('[data-testid="jump-latest"]') !== null,
         };
       }, scrollerSelector);
-      if (end.placed !== "bottom") smallReasons.push(`목록이 자리를 잡아 보인 것이 아니다(data-placed=${end.placed} — bottom 이어야)`);
-      if (end.gap === null || end.gap > 8) smallReasons.push(`끝 바닥 거리 ${end.gap}px(> 8)`);
+      if (end.gap === null || end.gap > 1) smallReasons.push(`끝 바닥 거리 ${end.gap}px(> 1)`);
       if (end.pill) smallReasons.push("끝에 「최신 메시지로 이동」이 서 있다");
       hiddenNote += ` · 메시지 ${small}개 · 넘침 ${end.overflow}px · data-placed=${end.placed}`;
     }
@@ -309,15 +311,9 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
       verdict.verdict = "FAIL";
       verdict.reasons.push(`${hiddenNote} — 상한 ${MAX_ENTRY_HIDDEN_FRAMES}프레임 넘게 빈 화면`);
     }
-    let judged = verdict;
-    let recorded = "";
-    if (small !== null) {
-      // 작은 대화의 판정은 위 셋과 가린 프레임 상한이다. 진입 판정(머리 프레임 · 바닥 거리 ≤ 1px)은 기록만 한다: WebKit 24개 대화는 수리 전
-      // 번들에서도 처음 보인 한 프레임이 바닥 4px 위였다가 다음 프레임에 붙는다(그리기 조건 8px 안 — 이 장면이 잡으려는 맨 위 열림이 아니다).
-      recorded = ` · 진입 판정(기록만) ${verdict.verdict}${verdict.reasons.length ? `: ${verdict.reasons.join(" · ")}` : ""}`;
-      const reasons = [...smallReasons];
-      if (hidden.frames > MAX_ENTRY_HIDDEN_FRAMES) reasons.push(`${hiddenNote} — 상한 ${MAX_ENTRY_HIDDEN_FRAMES}프레임 넘게 빈 화면`);
-      judged = { verdict: reasons.length > 0 ? "FAIL" : "PASS", reasons };
+    if (smallReasons.length > 0) {
+      verdict.verdict = "FAIL";
+      verdict.reasons.push(...smallReasons);
     }
     if (withCard) {
       const cardShown = await page.locator(`[data-message-id="${cardRow.id}"] [data-testid="unfurl-card"]`).count();
@@ -328,11 +324,11 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
     if (process.env.TIMELINE_STILL_DEBUG === "1") console.log(JSON.stringify(record.frames.slice(0, 60).map((f) => [f.t, f.rows, f.top, f.gap, f.topId?.slice(-4), f.visible, f.watch.last])));
     return {
       numbers,
-      verdict: judged,
+      verdict,
       extra: { unsettled, hidden: hidden.frames },
       head: unsettled ? { frames: unsettled, ms: settle.body[0].t, maxOffsetPx: settle.maxOffsetPx, maxGapPx: settle.maxGapPx, missing: settle.missing } : null,
       hidden,
-      note: `표본 ${record.frames.length}프레임(그리기 직전) · ${hiddenNote} · 자리 잡기 전 ${unsettled}프레임 · 숫자 넷은 그 뒤 ${settle.body.length}프레임 · 진입 중 옛 쪽 읽기 ${backend.state.olderReads}번${recorded}`,
+      note: `표본 ${record.frames.length}프레임(그리기 직전) · ${hiddenNote} · 자리 잡기 전 ${unsettled}프레임 · 숫자 넷은 그 뒤 ${settle.body.length}프레임 · 진입 중 옛 쪽 읽기 ${backend.state.olderReads}번`,
     };
   } finally {
     await context.close();

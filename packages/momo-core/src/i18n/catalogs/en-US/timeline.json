@@ -205,6 +205,7 @@
   "timeline.agentRail.openRecord": "Open {name}'s work record",
   "timeline.agentRail.openActivity": "View activity",
   "timeline.agentRail.cometto": "{name}{josa, select, final {} other {}} is working on this: {what}",
+  "timeline.agentRail.quiet": "No word for {minutes} min",
   "timeline.memberPanel.headingWorking": "Working agents",
   "timeline.memberPanel.headingAgents": "Agents",
   "timeline.memberPanel.headingOtherAgents": "Other agents",

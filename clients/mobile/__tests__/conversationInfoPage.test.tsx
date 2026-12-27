@@ -16,6 +16,7 @@ import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import React from 'react';
 import {Animated, Dimensions, Image, StyleSheet} from 'react-native';
 
+import {HEADER_PARTS} from '../src/design/headerParts';
 import {CONV_ICONS} from '../src/design/icons';
 import {EASE_OUT, LAYER_POP_MS, LAYER_PUSH_MS} from '../src/design/motion';
 import {FixedScheme} from '../src/design/theme';
@@ -195,6 +196,8 @@ describe('정보 페이지 — 바깥틀: ‹ 머리 · 층 · 닫는 길 셋 (#
     const back = screen.getByTestId('conversation-info-back');
     expect(back.props.accessibilityLabel).toBe('대화로 돌아가기');
     expect(back.props.accessibilityRole).toBe('button');
+    // 대화에서 열리므로 뒤로 원이 대화 머리와 같은 크기다(#8126).
+    expect(StyleSheet.flatten(back.props.style)).toMatchObject({width: HEADER_PARTS.circle, height: HEADER_PARTS.circle});
     // X(닫기)는 이 머리에 없다 — 한 머리에 나가는 문이 둘이면 어느 것이 어디로 가는지 모른다. 머리의 단추는 ‹ 하나다.
     const headerButtons = within(screen.getByTestId('conversation-info-header')).getAllByRole('button');
     expect(headerButtons.map(node => node.props.accessibilityLabel)).toEqual(['대화로 돌아가기']);
@@ -343,7 +346,7 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
 
     it('「○○님이 관리」 줄과 「에이전트 정보 ›」 행이 선다 — 행을 누르면 상세 화면을 한 번 연다', () => {
       const props = agentPage();
-      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현님이 관리');
+      expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현 님이 관리');
       expect(rowKeys()).toEqual(['mute-toggle', 'owner', 'agent-open']);
       fireEvent.press(screen.getByTestId('conversation-info-agent-open'));
       expect(props.onOpenAgent).toHaveBeenCalledTimes(1);

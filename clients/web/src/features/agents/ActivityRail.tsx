@@ -1,11 +1,18 @@
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
-import { uuidEq } from "@momo/core/lib/api";
+import { uuidEq, type AgentRunProgress } from "@momo/core/lib/api";
 import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import { comettoSpoken } from "@momo/core/features/cometto/spoken";
-import { approvalWaitingLine } from "@momo/core/features/timeline/requestBundle";
+import { approvalWaitingLine, requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
+import { isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
+import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
+import {
+  TEAM_AI_DELEGATION_WAIT_COPY,
+  TEAM_AI_DELEGATION_WAIT_SHORT_COPY,
+  teamAiDelegationWait,
+} from "@momo/core/features/timeline/teamAiDelegationView";
 import {
   agentLabel,
   turnStaleSentence,
@@ -25,15 +32,16 @@ import {
   hasChannelTurn,
   useAgentWorkingSignals,
   useTickingNow,
+  type AgentWorkingSignal,
 } from "./agentWorkingSignal";
-import { nudgeRunProgress } from "./agentRunProgressStore";
+import { nudgeRunProgress, useChannelRuns } from "./agentRunProgressStore";
 import { ComettoSpot, wearsCometto, type ComettoTurn } from "./ComettoSpot";
 import { RailAskLine } from "./RailAskLine";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
 import { useVisibleRequestCards } from "./requestCardStore";
 import { useChannelAsks } from "./useChannelAsks";
 import { openWorkPanel } from "./workLogStore";
-import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
+import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRuns";
 
 // =============================================================================
 // 입력창 레일: 「에이전트가 지금 일하는 중」의 **유일한** 실시간 자리 (#4619, #4577 권장 A).
@@ -76,10 +84,16 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 // 과정)을, 「활동 보기」는 활동 서랍(`AdeDrawer`)을 연다. 활동 독(#4578)이 생기면 도착지가 그쪽으로
 // 바뀐다.
 //
+// ## 에이전트와의 1:1에서는 이 줄 하나가 말한다 (#8126, `alone`)
+//
+// 1:1에서는 부른 글 아래에 줄이 서지 않는다(`railSpeaksFor`). 그래서 그 줄이 하던 말이 여기 있다: Hermes를 기다릴 때의 마감 안내, 소식이 끊긴 지
+// 몇 분인지, 그리고 낭독(시작할 때 한 번 · 끝날 때 한 번). 과정과 작업 기록 · 그만하기는 목록의 에이전트 행이 여는 작업 패널에 있다.
+//
 // ## 코메토는 몸으로 선다 (#8097)
 //
 // 이 대화에서 일하는 것이 코메토면 16px 얼굴 대신 48의 온몸이 줄 앞에 서서 일한다(`ComettoSpot`). 칸보다 큰 만큼은 위로 넘쳐 서므로 칸의
-// 높이도 대화도 그대로다. 일이 끝나 줄이 지면 그 자리에서 한 번 신난 뒤 사라진다. 다른 에이전트의 얼굴은 그대로다.
+// 높이도 대화도 그대로다. 넘치는 만큼은 대화 목록의 맨 아래가 늘 비워 둔다(`talk-foot-space`, #8126): 마지막 글을 밟지 않는다. 일이 끝나 줄이 지면
+// 그 자리에서 한 번 신난 뒤 사라진다. 다른 에이전트의 얼굴은 그대로다.
 //
 // ## 점
 //
@@ -180,14 +194,39 @@ function RailAgentRow({
   );
 }
 
+/** 1:1의 줄이 더 하는 말. `quiet`는 낱말 · 단계를 대신하고, `wait`는 그 뒤에 붙는다(좁은 칸에서는 짧은 글). */
+type RailNote = { quiet: string } | { wait: string; short: string };
+
+function railNoteOf(
+  { lead, extra }: ActivityRail,
+  run: AgentRunProgress | undefined,
+  nowMs: number,
+  formatMessage: ReturnType<typeof useFormatMessage>
+): RailNote | null {
+  if (extra > 0 || (lead.phase !== "working" && lead.phase !== "claimed")) return null;
+  // Hermes를 기다리는 동안(서버가 정한 종류별 마감 안, #5375)은 소식이 없는 것이 아니다. 서버는 그동안 원장에 행을 쓰지 않는다.
+  const wait = run === undefined ? null : teamAiDelegationWait(run, nowMs);
+  if (wait !== null) {
+    const say = (copy: typeof TEAM_AI_DELEGATION_WAIT_COPY | typeof TEAM_AI_DELEGATION_WAIT_SHORT_COPY) =>
+      formatMessage(copy[wait.kind], { minutes: wait.minutes });
+    return { wait: say(TEAM_AI_DELEGATION_WAIT_COPY), short: say(TEAM_AI_DELEGATION_WAIT_SHORT_COPY) };
+  }
+  const heard = lead.server?.lastEventAtMs;
+  return heard === undefined || nowMs - heard < IDLE_CUTOFF_MS
+    ? null
+    : { quiet: formatMessage("timeline.agentRail.quiet", { minutes: String(Math.floor((nowMs - heard) / 60_000)) }) };
+}
+
 function RailLine({
   rail,
+  note,
   live,
   directory,
   channelId,
   cometto,
 }: {
   rail: ActivityRail;
+  note: RailNote | null;
   live: boolean;
   directory: Directory;
   channelId: string;
@@ -196,19 +235,24 @@ function RailLine({
 }) {
   const formatMessage = useFormatMessage();
   const staleSentence = turnStaleSentence(formatMessage);
-  const tail = rail.text.slice(rail.leadLabel.length);
+  const quiet = note !== null && "quiet" in note ? note.quiet : null;
+  const wait = note !== null && "wait" in note ? note : null;
+  const tail = quiet === null ? rail.text.slice(rail.leadLabel.length) : ` · ${quiet}`;
   // 연결이 끊긴 레일은 얼굴·점을 걷고 이름을 에이전트색에서 내린다: 지금 아무도 일하는 중이 아니라는
   // 것이 확인된 것이 아니고, 기억하던 주장을 확인된 것처럼 그리지 않는다(SKILL §5 offline).
   const { lead } = rail;
   const spoken = rail.extra === 0 && lead.active && lead.memberId === cometto && lead.stage ? comettoSpoken(formatMessage, rail.leadLabel, lead.stage) : rail.label;
-  const accessibleName = live ? spoken : `${rail.label} ${staleSentence}`;
+  const more = quiet ?? wait?.wait;
+  /** 줄임표에 잘려도 읽히는 전문. */
+  const whole = live ? `${rail.leadLabel}${tail}${wait === null ? "" : ` · ${wait.wait}`}` : `${rail.text} ${staleSentence}`;
+  const accessibleName = !live ? `${rail.label} ${staleSentence}` : more === undefined ? spoken : `${spoken} · ${more}`;
   return (
     <RailAgentsPopover rail={rail} directory={directory} channelId={channelId}>
         <button
           type="button"
           // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
           aria-label={`${accessibleName} 일하는 에이전트 보기`}
-          title={live ? rail.text : `${rail.text} ${staleSentence}`}
+          title={whole}
           data-testid="composer-working-open"
           // 코메토가 앞에 서면 누르는 면이 그 몸까지 덮는다.
           className={cn(RAIL_LINE_CLASS, "text-ink-muted", cometto !== null && "cometto-line-open")}
@@ -241,6 +285,14 @@ function RailLine({
               </span>
             )}
           </span>
+          {live && wait !== null && (
+            // 마감 안내는 줄지 않는다: 자리가 모자라면 몸(이름 · 단계)이 줄임표를 받는다. 줄의 틈(8)은 되돌려 한 문장으로 읽힌다.
+            <span className="-ml-2 max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre" data-testid="composer-working-wait">
+              {" · "}
+              <span className="hidden @sm:inline">{wait.wait}</span>
+              <span className="@sm:hidden">{wait.short}</span>
+            </span>
+          )}
           {live && rail.active && <RespondingDots />}
           {!live && (
             // 한정 문장은 작은 단(11)으로 선다: 12에서는 277px이라 지원하는 가장 좁은 폭(320, 칸 안쪽 272)에 전문이 못 든다. 11에서는
@@ -321,6 +373,7 @@ function RailAgentsPopover({
  */
 export function ActivityRailView({
   rail,
+  note = null,
   live,
   directory,
   channelId,
@@ -329,12 +382,13 @@ export function ActivityRailView({
   children,
 }: {
   rail: ActivityRail | null;
+  note?: RailNote | null;
   live: boolean;
   directory: Directory;
   channelId: string;
   shellRef?: Ref<HTMLDivElement>;
-  /** 줄 앞에 서는 코메토. `turn` 이 없으면 마지막 모습을 마치고 사라진다. */
-  cometto?: { memberId: string; turn: ComettoTurn | null } | null;
+  /** 줄 앞에 서는 코메토. `turn` 이 없으면 마지막 모습을 마치고 사라진다. `ended`는 진행을 읽어서 안 결과다. */
+  cometto?: { memberId: string; turn: ComettoTurn | null; ended?: string } | null;
   /** 레일 줄 대신 서는 것(묻는 줄 · 방금 한 결정). 칸은 그대로다. */
   children?: ReactNode;
 }) {
@@ -357,6 +411,7 @@ export function ActivityRailView({
           <ComettoSpot
             key={channelId}
             turn={cometto.turn}
+            ended={cometto.ended}
             place="talk"
             face={standing ? <RespondingAvatar directory={directory} memberId={cometto.memberId} /> : null}
           />
@@ -364,7 +419,7 @@ export function ActivityRailView({
       )}
       {children ??
         (rail !== null && (
-          <RailLine rail={rail} live={live} directory={directory} channelId={channelId} cometto={standing ? cometto.memberId : null} />
+          <RailLine rail={rail} note={note} live={live} directory={directory} channelId={channelId} cometto={standing ? cometto.memberId : null} />
         ))}
     </div>
   );
@@ -413,6 +468,47 @@ function AskAgent({
   );
 }
 
+/** 이 대화에서 마지막으로 열려 있던 일의 run id. 턴이 닫힌 뒤에도 남고, 대화를 옮기면 잊는다. */
+function useLastRun(channelId: string, runId: string | undefined): string | undefined {
+  const last = useRef<{ channelId: string; runId?: string }>({ channelId });
+  if (last.current.channelId !== channelId) last.current = { channelId };
+  last.current.runId = runId ?? last.current.runId;
+  return last.current.runId;
+}
+
+/**
+ * 1:1에서 소리 내어 읽을 한 마디(#8126). 시작할 때 한 번, 끝날 때 한 번이다: 단계가 바뀔 때마다 끼어들지 않는다(지금 단계는 줄의 이름이 늘 말한다).
+ * 스레드 판이 같은 일을 읽는 동안에는 말하지 않는다.
+ */
+function useProgressSaid(
+  turn: AgentWorkingSignal | undefined,
+  run: AgentRunProgress | undefined,
+  nameOf: (memberId: string) => string,
+  directory: Directory
+): string {
+  const formatMessage = useFormatMessage();
+  const aloud = useSpokenThoughtRuns();
+  const begun = useRef<{ runId: string; text: string } | null>(null);
+  const runId = turn?.runId ?? run?.id;
+  if (runId === undefined || aloud.has(runId.toLowerCase())) return "";
+  if (turn === undefined) {
+    if (run === undefined || isOpenRunPhase(run.phase)) return "";
+    const facts = serverFactsOf(run);
+    const word = run.phase === "timed_out" ? runPhaseLabel(facts, formatMessage) : requestWord(requestBundleState({ ...runBundleSnapshot(run), run }), formatMessage);
+    return `${nameOf(run.agentMemberId)} ${word}`;
+  }
+  const name = nameOf(turn.memberId);
+  if (begun.current?.runId === runId && turn.state === "working") return begun.current.text;
+  const stage = turn.headlines[0]?.trim();
+  if (turn.state === "working" && stage && wearsCometto(memberFor(directory, turn.memberId))) {
+    begun.current = { runId, text: comettoSpoken(formatMessage, name, stage) };
+    return begun.current.text;
+  }
+  const ahead = turnsAheadWord(turn.server, formatMessage);
+  if (ahead !== null) return `${name} · ${ahead}`;
+  return `${name} ${turn.state === "awaiting_approval" ? formatMessage("sidebar.now.stepWaiting") : requestWord("thinking", formatMessage)}`;
+}
+
 /**
  * 컴포저가 꽂는 레일. 이 채널의 열린 턴을 읽어 코어 모델로 한 줄을 만든다.
  *
@@ -428,11 +524,14 @@ export function ComposerActivityRail({
   directory,
   reserved,
   live,
+  alone = false,
 }: {
   channelId: string;
   directory: Directory;
   reserved: boolean;
   live: boolean;
+  /** 에이전트와의 1:1이다(#8126): 하는 일을 말하는 줄이 이것 하나다. */
+  alone?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const signals = useAgentWorkingSignals();
@@ -440,6 +539,8 @@ export function ComposerActivityRail({
   const approvalWaits = useApprovalWaits();
   const visibleThoughtRuns = useVisibleThoughtRuns();
   const visibleCards = useVisibleRequestCards();
+  const runs = useChannelRuns(channelId);
+  const runOf = (id: string | undefined) => (id === undefined ? undefined : runs.find((run) => uuidEq(run.id, id)));
   const asks = useChannelAsks(channelId);
   // 원장이 진행보다 먼저 오면 그 물음의 문장과 자격을 모른다. 다음 박자(30초)를 기다리지 않고 진행을 한 번 당겨 읽는다.
   const unread = asks.flatMap((ask) => (ask.unread ? [ask.approvalId] : [])).join();
@@ -476,6 +577,12 @@ export function ComposerActivityRail({
       },
     }
   );
+
+  // 이 대화의 코메토. 마지막 모습과 1:1의 낭독은 그 일이 무엇으로 끝났는지 묻는다(1:1의 에이전트는 하나다).
+  const resident = directory.members.find(wearsCometto);
+  const residentTurn = turns.find((turn) => uuidEq(turn.memberId, resident?.id ?? ""));
+  const lastRun = runOf(useLastRun(channelId, (alone ? turns[0] : residentTurn)?.runId));
+  const progressSaid = useProgressSaid(alone ? turns[0] : undefined, alone ? lastRun : undefined, nameOf, directory);
 
   // ---- 내가 답할 물음 (#8066) ------------------------------------------------------------------------------------------------
   const shellRef = useRef<HTMLDivElement>(null);
@@ -516,21 +623,25 @@ export function ComposerActivityRail({
       : null;
   if (!reserved && rail === null && lead === null && note === null) return null;
   const askName = lead === null ? "" : nameOf(lead.ask.agentMemberId);
-  // 이 대화의 코메토. 내 답을 기다리는 물음이 그의 것이면 그 물음이 지금 하는 일이다.
-  const resident = directory.members.find(wearsCometto);
+  // 내 답을 기다리는 물음이 코메토의 것이면 그 물음이 지금 하는 일이다.
   const asksMe = resident !== undefined && lead !== null && uuidEq(lead.ask.agentMemberId, resident.id);
   const doing = asksMe ? ASKING : rail?.agents.some((agent) => uuidEq(agent.memberId, resident?.id ?? "")) && lead === null && live
-    ? turns.find((turn) => uuidEq(turn.memberId, resident?.id ?? "")) ?? null
+    ? residentTurn ?? null
     : null;
   return (
     <>
       <ActivityRailView
         rail={rail}
+        note={alone && live && rail !== null ? railNoteOf(rail, runOf(rail.lead.runId), nowMs, formatMessage) : null}
         live={live}
         directory={directory}
         channelId={channelId}
         shellRef={shellRef}
-        cometto={resident === undefined ? null : { memberId: resident.id, turn: doing }}
+        cometto={
+          resident === undefined
+            ? null
+            : { memberId: resident.id, turn: doing, ended: lastRun === undefined || isOpenRunPhase(lastRun.phase) ? undefined : lastRun.phase }
+        }
       >
         {note !== null ? (
           <span className="min-w-0 truncate text-meta text-ink-muted" title={note} data-testid="composer-ask-receipt">
@@ -555,11 +666,11 @@ export function ComposerActivityRail({
           />
         ) : undefined}
       </ActivityRailView>
-      {/* 물음이 서고 결정이 끝난 것을 한 번씩 읽어 준다. */}
+      {/* 물음이 서고 결정이 끝난 것을 한 번씩 읽어 준다. 1:1에서는 일의 시작과 끝도 여기서 읽는다. */}
       <span role="status" className="sr-only" data-testid="composer-ask-announce">
         {note ??
           (spoken === null
-            ? ""
+            ? progressSaid
             : formatMessage("timeline.ask.lineLabel", {
                 name: nameOf(spoken.ask.agentMemberId),
                 question: spoken.ask.question ?? formatMessage("timeline.requestBundle.approvalRequest"),

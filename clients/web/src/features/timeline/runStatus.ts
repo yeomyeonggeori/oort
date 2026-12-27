@@ -1,5 +1,6 @@
 import type { AgentRunProgress, Message } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
+import { turnRecordRunId } from "@momo/core/features/timeline/cascadeModel";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 
 /** 빈 목록 하나를 돌려 쓴다: 행 props가 매 렌더 새 배열로 바뀌어 행이 다시 그려지지 않게 한다. */
@@ -29,4 +30,23 @@ export function runStatusForMessage(options: {
   const runs = runsByMessage.get(message.id.toLowerCase());
   if (runs !== undefined) return runs;
   return uuidEq(message.authorMemberId, myMemberId) ? NO_RUNS : undefined;
+}
+
+/** 답이 하나도 서지 않은 대화. `NO_RUNS`와 같은 까닭으로 하나를 돌려 쓴다. */
+export const NO_ANSWERS: ReadonlySet<string> = new Set();
+
+/**
+ * 답이 이미 선 run들(소문자 id, #8126). 에이전트가 일을 마치며 쓴 답 한 줄에는 서버가 적은 run id가 있다. 일하는 중의 말(승인 요청 · 도구 줄 · 중간
+ * 글)은 세지 않는다. 에이전트와의 1:1에서 끝난 한 줄의 자리를 답과 **함께** 여는 데 쓴다: 끝났다는 것은 진행을 다시 읽어야 알고, 그때 줄이 서면
+ * 답을 읽던 대화가 한 번 더 움직인다.
+ */
+export function answeredRuns(messages: readonly Message[], directory: Directory): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const message of messages) {
+    const kind = memberFor(directory, message.authorMemberId)?.kind;
+    if (kind !== "agent") continue;
+    const runId = turnRecordRunId(message, kind) ?? (message.props?.source === "team_ai" ? message.props.run_id : null);
+    if (typeof runId === "string") out.add(runId.toLowerCase());
+  }
+  return out;
 }

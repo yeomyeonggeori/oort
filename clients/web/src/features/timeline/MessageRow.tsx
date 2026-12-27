@@ -18,6 +18,7 @@ import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
 import { ThreadSummaryLine } from "./ThreadSummary";
+import { railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { TeamAiDelegateStrip } from "./TeamAiDelegateStrip";
@@ -469,6 +470,8 @@ function OpenMessageRow({
   runStatus,
   standingCards,
   showThought = false,
+  railSpeaks = false,
+  answered = false,
   channelKind,
   channelArchived = false,
   onOpenRemind,
@@ -604,6 +607,13 @@ function OpenMessageRow({
   standingCards?: ReadonlySet<string>;
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
+  /**
+   * 에이전트와의 1:1이다(#8126): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 이 글 아래에는 승인을 기다리는 줄과 끝난 한 줄만 선다. 미리 비워 두는
+   * 자리도 없어서 글 사이가 사람과의 1:1과 같다.
+   */
+  railSpeaks?: boolean;
+  /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
+  answered?: boolean;
   /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
   onOpenRemind?: (request: MessageRowRemindRequest) => void;
   /** 신호 글(ADR-0235, #7468) 조작·원문 보기 핸들러와 멤버십 문맥. */
@@ -701,10 +711,11 @@ function OpenMessageRow({
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
   const hasRunChip = runStatus !== undefined && runStatus.length > 0;
   const hasRequestBundle = runStatus?.some((run) => runBundleSnapshot(run) !== undefined) ?? false;
-  // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 글 아래 줄이 「앞에 n건」을 말하는 run(ADR-0245 CQ7)도 같다. 머리 줄의 모양은
-  // run이 있느냐가 정하므로 칩이 져도 그대로다.
+  // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 글 아래 줄이 「앞에 n건」을 말하는 run(ADR-0245 CQ7)과, 1:1에서 입력창 위 줄이
+  // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
-  const chipRuns = runStatus?.filter((run) => !carded(run) && !(showThought && run.ours !== undefined));
+  const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
   const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
     message,
@@ -1743,8 +1754,8 @@ function OpenMessageRow({
             )}
           </div>
         )}
-        {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM과
-            스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
+        {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
+            입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {runStatus !== undefined && (
           <div className="flex min-w-0 flex-col empty:hidden" data-testid="message-run-status-slot">
             {standingCards !== undefined ? (
@@ -1776,9 +1787,11 @@ function OpenMessageRow({
             )}
           </div>
         )}
-        {showThought && runStatus !== undefined && (runStatus.length === 0
+        {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
-          : runStatus.map((run) => <RequestThoughtLine key={run.id} run={run} directory={directory} />))}
+          : runStatus.map((run) => !railed(run)
+            ? <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
+            : answered && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div
             role="status"

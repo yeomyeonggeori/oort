@@ -375,6 +375,7 @@ function ChannelMediaBody({
       testID="channel-media-page">
       <Screen>
         <PageHeader
+          talk
           title={formatMessage('attachments.mediaList.title')}
           subtitle={accessRevoked ? undefined : (headerCount ?? undefined)}
           back={{

@@ -64,12 +64,8 @@ import {MissedDigestCardView} from '../src/features/memory/MissedDigestCard';
 import {MemoryDigestSheet} from '../src/features/memory/MemoryDigestSheet';
 import {MemoryPauseSection} from '../src/features/memory/MemoryPauseSection';
 import {MemoryProposalCardView} from '../src/features/memory/MemoryProposalCard';
-import type {ProposalView} from '../src/features/memory/model';
+import {receiptSheetModel, type ProposalView} from '../src/features/memory/model';
 import {memoryKeys} from '../src/features/memory/queries';
-import {
-  receiptSheetModel,
-  type MissedCardState,
-} from '../src/features/memory/model';
 import {
   RECEIPT_SHEET_TITLE,
   receiptSheetSummary,
@@ -1372,7 +1368,6 @@ const MEMORY_DIGESTS: MemoryDigest[] = [
   memoryDigest('d1', 11, '- 배포 일정이 금요일 오후로 정해졌어요.\n- 롤백 절차는 지난주 문서 그대로 가기로 했어요.', [14, 18]),
   memoryDigest('d2', 21, '- 김인턴이 스테이징 점검 결과를 공유했고, 결제 화면 오류 한 건이 남았어요.', [24]),
 ];
-const MEMORY_READY: MissedCardState = {kind: 'ready', digests: MEMORY_DIGESTS, partial: false};
 const MEMORY_RECEIPT: MemoryReceipt = {
   runId: MEMORY_RUN,
   channelId: MEMORY_CH,
@@ -4261,7 +4256,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       return (
         <Frame label="안 읽은 동안 — 요약 (#3166)">
           <MissedDigestCardView
-            state={MEMORY_READY}
+            digests={MEMORY_DIGESTS}
+            partial={false}
             onDismiss={() => {}}
             onMore={() => {}}
             onOpenEvidence={() => {}}
@@ -4276,26 +4272,25 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         </Frame>
       );
     case 'memory-card-states': {
-      const stateFrames: [string, MissedCardState][] = [
-        ['로딩', {kind: 'loading'}],
-        ['오류', {kind: 'error'}],
-        ['아직 요약 전', {kind: 'notSummarized'}],
-        ['요약할 게 없음', {kind: 'empty'}],
-        ['꺼짐 (내 일시정지)', {kind: 'off', cause: 'me'}],
-        ['일부만 요약됨', {kind: 'ready', digests: MEMORY_DIGESTS.slice(0, 1), partial: true}],
+      // 카드는 보여 줄 요약이 있을 때만 선다(#8126) — 모양은 스레드의 카드(다 · 일부만)와 대화 머리 밑의 한 줄, 셋이다.
+      const frames: [string, Partial<React.ComponentProps<typeof MissedDigestCardView>>][] = [
+        ['스레드 — 다 요약됨', {}],
+        ['스레드 — 일부만 요약됨', {digests: MEMORY_DIGESTS.slice(0, 1), partial: true}],
+        ['대화 머리 밑 한 줄', {compact: true}],
       ];
       return (
-        <Frame label="안 읽은 동안 — 상태 여섯 (#3166)">
+        <Frame label="안 읽은 동안 — 세 모양 (#3166)">
           <ScrollView>
-            {stateFrames.map(([label, state]) => (
+            {frames.map(([label, shape]) => (
               <View key={label}>
                 <Text style={styles.label}>{label}</Text>
                 <MissedDigestCardView
-                  state={state}
+                  digests={MEMORY_DIGESTS}
+                  partial={false}
                   onDismiss={() => {}}
-                  onRetry={() => {}}
                   onMore={() => {}}
                   onOpenEvidence={() => {}}
+                  {...shape}
                 />
               </View>
             ))}

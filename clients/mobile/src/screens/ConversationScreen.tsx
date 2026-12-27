@@ -83,7 +83,8 @@ import type {FaceOrigin} from '../features/directory/faceOrigin';
 import type {ProfilePhoto} from '../features/directory/profileHero';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
-import {ConversationActivityRail} from '../features/agents/ActivityRail';
+import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
+import {railHushed, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
@@ -139,6 +140,7 @@ import {
 import {conversationFloor} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
 import {conversationTailHeight} from '../features/conversation/TypingBar';
+import {RailFade} from '../features/conversation/RailFade';
 import {TypingLiveBar} from '../features/conversation/TypingLiveBar';
 import {
   markTyping,
@@ -514,6 +516,10 @@ export default function ConversationScreen({
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height - insets.top);
   }, [insets.top],);
+  // 머리 밑에 뜨는 것들의 위끝: 허들 띠와 연결 띠 다음이 「안 읽은 동안」이고, 그 높이(`digestInset`)만큼 떠 있는 알약이 더 내려간다(#8126).
+  const floatTop = headerInset + bannerInset + topBandClearance;
+  const [digestInset, setDigestInset] = useState(0);
+  const onDigestLayout = useCallback((event: LayoutChangeEvent) => setDigestInset(event.nativeEvent.layout.height), []);
   const nowMs = useNow();
 
   const directoryQuery = useDirectory(workspaceId);
@@ -684,6 +690,12 @@ export default function ConversationScreen({
     () => parseTurnPlaceholderKey(workingKey),
     [workingKey],
   );
+  // 에이전트와 1:1에서 일하는 동안에는 그 줄 하나만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
+  const workBelow = useWorkBelow(channelId, dmAgent?.id ?? null, turns, railLive, timeline.state.messages.at(-1)?.seq ?? null);
+  // 글 아래 「앞에 N건」이 보이는 동안에는 레일이 같은 말을 하지 않는다. 보임이 바뀔 때만 이 화면이 다시 그려진다.
+  const {sight: waitingSight, seen: waitingSeen} = useWaitingSight();
+  const openWork = useRef<OpenWork | null>(null);
+  const onOpenWork = useCallback((memberId: string) => openWork.current?.(memberId), []);
 
   // ---- 중단의 결과 한 문장 (goal RN-C1, 2R M2) -----------------------------
   // 영수증은 **어느 실행에 대한 말인지**를 들고 다닌다. 문장 자체도 에이전트를
@@ -2631,7 +2643,7 @@ export default function ConversationScreen({
     }));
   }, [awaitingJump, awaitingArrived]);
 
-  // 고지는 스크롤 안에 둔다. 고지가 null 이거나 닫히면 별도 머리 여백이 남지 않는다. 안 읽은 동안 요약 카드는 스크롤 안이 아니라 머리 아래 띠다(아래 `digestBand`, #5436).
+  // 고지는 스크롤 안에 둔다. 고지가 null 이거나 닫히면 별도 머리 여백이 남지 않는다. 안 읽은 동안 요약은 스크롤 안이 아니라 머리 밑에 뜬다(아래 `digestBand`, #5436).
   const topNotice = useMemo(() => (
     <>
       {/* 점프가 빈손으로 돌아온 고지(「더 위쪽에 있습니다」 등)는 **여기 서지 않는다** (#5384). 이 자리는 목록의 맨 위라 스크롤 안에 있고, 점프를 건 사람은
@@ -2653,22 +2665,10 @@ export default function ConversationScreen({
     </>
   ), [notificationNotice, dismissNotificationNotice, styles.notice],);
 
-  // 안 읽은 동안 요약 (#3166, plan.md §5 V1) — 머리 **아래 띠**로 선다 (#5436). 경계는 구분선과 같은 얼린 스냅샷이고, 돌아온 사람이 처음 읽을 자리이며, 닫을 수 있다.
-  //
-  // ## 왜 목록 머리가 아니라 머리 덮개의 띠인가
-  // 카드는 #4789 부터 목록 머리(스크롤 안)에 서 있었다. 그런데 진입은 늘 바닥에 앉는다(#1025). 내용이 한 화면을 조금 넘는 채널에서는 바닥에 앉는 순간 목록 맨 위의 카드가
-  // 떠 있는 머리 밑으로 밀려 올라가, 첫 화면에서 카드 전체가 머리 알약 줄 안에 가렸다(402×874 실측: 카드 위끝 42pt·✕ 43pt, 머리 밑 124pt — 6b-2 검수 High). 맨 위까지 올리면
-  // 위 여백(`contentTopInset`)이 카드도 밀어내 겹침이 0 이었으므로 틀린 것은 **착지 자리**이지 여백이 아니다.
-  // 착지를 카드 위끝으로 옮기는 길은 쓰지 않았다: 진입은 최신에 앉는다는 계약(#1025)을 깨고, 진입을 모는 `Timeline` 의 수렴·베일(#5403)을 건드려야 한다.
-  // 카드를 머리 덮개 안으로 옮기면 착지 자리와 상관없이 머리 바로 밑에 선다 — 머리 높이(`headerInset`)가 카드 높이를 함께 재서 목록 위 여백·위 필·검색 면이 모두 카드 밑에서
-  // 시작하고, 목록 뷰포트는 그대로라(덮개는 `absolute`) 진입 베일·바닥 착지에는 손대지 않는다.
-  // 카드가 `null`(문턱 밑·닫음)이면 띠가 재는 높이가 0 이라 별도 머리 여백이 남지 않는다(#4789 의 이유, 아래 시험이 잠근다).
-  //
-  // ## 띠는 한 줄 높이다 (디자인 검수 H1·M1·M2)
-  // 처음 판은 카드 그대로(요약 여러 줄 + 근거 알약 + 더 보기)를 머리에 붙였고, 바닥 착지에서 맨 위의 날짜 칩과 「새 메시지 N개」 구분선이 띠(92pt) 뒤에 가렸다 — 착지에서 맨 위
-  // 내용이 서는 자리(뷰포트 y 142~)는 띠 높이와 상관없이 고정이라, 띠가 낮을수록 가리는 양이 준다. 그래서 `compact`: 「안 읽은 동안 · 요약 한 줄(말줄임) · 더 보기 · ✕」 한 줄
-  // (카드 46pt + 위아래 8pt = 62pt, 머리 덮개 0–124 → 0–186). 이제 착지 직후 구분선 줄(186–216)이 띠 바로 밑에 온전히 보이고, 높이 상한이 구조로 생겼다(요약이 길어도 한 줄).
-  // 전문·근거는 이미 있는 「더 보기」 시트가 연다. 띠 뒷면(`missed-digest-band`)은 대화 바닥 색 한 장이라 카드 둘레 틈으로 밑의 글자가 비치지 않는다.
+  // 안 읽은 동안 요약 (#3166, plan.md §5 V1) — 머리 밑에 **떠서** 서는 한 줄이다(#5436 · #8126). 경계는 구분선과 같은 얼린 스냅샷이고, 닫을 수 있다.
+  // 보여 줄 요약이 있을 때만 서므로(`missedCard`) 들어온 뒤 언제든 나타날 수 있다. 그래서 그 높이는 머리 높이(`headerInset`)와 목록의 첫 여백에 들지 않고,
+  // 떠 있는 날짜 · 「안읽음으로」 알약만 그 밑으로 비킨다(`topPillInset`) — 연결 띠(`bannerInset`)와 같은 길이라 읽던 글은 움직이지 않는다.
+  // 목록 머리(스크롤 안)에는 두지 않는다: 진입은 바닥에 앉아서(#1025) 요약이 떠 있는 머리 뒤에 가린다. 전문 · 근거는 「더 보기」 시트가 연다.
   const digestBand = useMemo(
     () => boundary !== null && memoryEligible ? (
       <MissedDigestCard
@@ -2707,15 +2707,16 @@ export default function ConversationScreen({
     const shown = new Set<string>();
     const runIds = new Set<string>();
     for (const run of requestRuns) {
-      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일이 함께 말한다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다.
+      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일에 남긴다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다. 둘이 함께 보이면 글만 비운다(`railHushed`).
       if (run.ours !== undefined) continue;
       const trigger = run.triggerMessageId?.toLowerCase();
       if (trigger === undefined || !messageIds.has(trigger) || shown.has(trigger)) continue;
       shown.add(trigger);
       runIds.add(run.id.toLowerCase());
     }
-    return turns.filter(turn => turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
-  }, [dmAgent, turns, requestRuns, timeline.state.messages]);
+    // 맨 아래 줄이 말하는 턴은 남긴다(#8126): 레일의 글은 비지만(`hushed`) 시트와 낭독이 그 턴을 읽는다.
+    return turns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
+  }, [dmAgent, turns, requestRuns, timeline.state.messages, railLive]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
   const workRail = useMemo(
     () =>
@@ -2728,6 +2729,9 @@ export default function ConversationScreen({
     [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
+  const railQuiet = railHushed(workRail, workBelow, waitingSeen);
+  const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
+  const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
   const {fontScale} = useWindowDimensions();
@@ -2736,14 +2740,17 @@ export default function ConversationScreen({
   // `useMemo` 로 참조를 고정해 `Timeline` 의 memo 가 풀리지 않게 한다(RN-P2a).
   const typingOverlay = useMemo(
     () => (
-      <TypingLiveBar
-        channelId={channelId}
-        myMemberId={member.id}
-        directory={directory}
-        hidden={convSearch.active}
-      />
+      <>
+        {railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />}
+        <TypingLiveBar
+          channelId={channelId}
+          myMemberId={member.id}
+          directory={directory}
+          hidden={convSearch.active}
+        />
+      </>
     ),
-    [channelId, member.id, directory, convSearch.active],
+    [channelId, member.id, directory, convSearch.active, railFloor, tailGap],
   );
 
   return (
@@ -2812,8 +2819,6 @@ export default function ConversationScreen({
           컴포저 액세서리 스택이 아니다(`AdeSummaryLine` 머리말의 세 근거). */}
       {isSurfaceProvided('ade') ? ( <AdeSummaryLine onPress={openAde} />
                   ) : null}
-      {/* 안 읽은 동안 카드의 자리(#5436): 머리 알약 줄 바로 밑. 위 `digestBand` 주석. */}
-      {digestBand}
       </ConversationHeader>
       </View>
       {/* 결과 목록 면이 대화를 덮는 동안 대화(목록·컴포저)는 화면 낭독에서 뺀다(#5364): 불투명한 면 뒤의 보이지 않는 행에 낭독 초점이 닿지 않게. 머리(검색 줄)는 이 틀 **밖**
@@ -2830,7 +2835,7 @@ export default function ConversationScreen({
         resetPanel={convSearch.active}
         holdDown={unfold.holdDown}
         // 찾는 동안 아래에는 유리 알약만 선다 — 뒤의 대화가 그대로 비친다.
-        floor={palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined}
+        floor={floor}
         list={
           <>
             <SpreadPane side="timeline" spread={searchSpread} testID="conversation-timeline-pane">
@@ -2860,6 +2865,8 @@ export default function ConversationScreen({
               echoPins={timeline.echoPins}
               serverOffsetMs={timeline.serverOffsetMs}
               working={working}
+              workBelow={workBelow}
+              onOpenWork={dmAgent !== null ? onOpenWork : undefined}
               reactions={timeline.reactions}
               pins={timeline.pins}
               onVisibleSeqRange={timeline.noteVisibleRange}
@@ -2903,7 +2910,9 @@ export default function ConversationScreen({
               headerContent={topNotice}
               bottomOverlay={typingOverlay}
               contentTopInset={headerInset + topBandClearance}
-              topPillInset={headerInset + bannerInset + topBandClearance}
+              bottomInset={insets.bottom}
+              waitingSight={dmAgent === null ? undefined : waitingSight}
+              topPillInset={floatTop + (convSearch.active ? 0 : digestInset)}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
               jumpPills
@@ -3029,6 +3038,8 @@ export default function ConversationScreen({
               runs={requestRuns}
               requesterIdByRunId={requesterIdByRunId}
               live={railLive}
+              hushed={railQuiet}
+              openRef={openWork}
               reserved={railReserved}
               directory={directory}
               renderStop={renderStop}
@@ -3125,6 +3136,14 @@ export default function ConversationScreen({
           onRetry={convSearch.retry}
         />
       ) : null}
+      {/* 찾는 동안에는 숨긴다(걷지 않는다 — 닫은 기억이 이 안에 있다): 결과가 머리 바로 밑에서 시작하고, 그사이 요약이 와도 밀리지 않는다. */}
+      <View
+        pointerEvents="box-none"
+        onLayout={onDigestLayout}
+        style={[styles.digestLayer, {top: floatTop}, convSearch.active && COMPOSER_HIDDEN]}
+        testID="conversation-digest-layer">
+        {digestBand}
+      </View>
       </View>
       </View>
 
@@ -3404,6 +3423,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   /** 대화 틀(목록 + 컴포저)을 낭독에서 뺄 수 있게 감싼 한 겹 — 레이아웃은 그대로다(#5364). */
   layoutFill: {flex: 1},
   headerOverlay: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1,},
+  digestLayer: {position: 'absolute', left: 0, right: 0},
   /**
    * 시안 A `.a-conv{background:linear-gradient(180deg,var(--bgTop) 0,var(--surface) 210px)}`
    * (다크는 `var(--bgMid) 220px`). 머리 유리가 비치는 바닥이다. 210/844 ≈ 25%.

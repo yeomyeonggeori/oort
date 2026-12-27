@@ -21,7 +21,7 @@ import {
 
 import {retainReduceMotion} from '../src/lib/useReduceMotion';
 import {CONV_ICON_SIZE, CONV_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from '../src/design/icons';
-import {HEADER_PARTS} from '../src/design/headerParts';
+import {HEADER_PARTS, PAGE_PARTS} from '../src/design/headerParts';
 import {PageSheet, SHEET_TOP} from '../src/design/PageSheet';
 import {STACK_PILL_SCALE} from '../src/design/atoms';
 import {PageHeader, SheetHeader} from '../src/design/SheetChrome';
@@ -47,7 +47,7 @@ import {
   SheetScroll,
 } from '../src/design/sheetParts';
 import {FixedScheme, paletteFor, type ColorScheme} from '../src/design/theme';
-import {ds2Radius, paletteFrom, radius, SHEET, space} from '../src/design/tokens';
+import {ds2Radius, paletteFrom, radius, SHEET, space, TOUCH_TARGET} from '../src/design/tokens';
 
 // =============================================================================
 // 공용 시트·페이지 부품 (#4318). 규칙의 판정은 `sheetModel.ts`(순수)에서 재고, 배선은 실제
@@ -567,8 +567,8 @@ describe('페이지 머리 — ‹ 뒤로 변형 (#4457)', () => {
     expect(contentOf(slotsOf('header')[2])).toEqual(EMPTY_SLOT);
     fireEvent.press(screen.getByLabelText('설정으로 돌아가기'));
     expect(onPress).toHaveBeenCalledTimes(1);
-    // 글리프는 대화 머리와 같은 19 의 ‹ 하나 — X 가 아니다.
-    expect(glyphsOf('back')).toEqual([{source: CONV_ICONS.left, size: HEADER_PARTS.glyph}]);
+    // 글리프는 ‹ 하나 — X 가 아니다.
+    expect(glyphsOf('back')).toEqual([{source: CONV_ICONS.left, size: PAGE_PARTS.glyph}]);
     expect(CONV_ICON_SIZE.left).toBe(SHEET_ICON_SIZE.close); // 시트에서는 같은 22 칸이라 원 안에서 같은 무게로 읽힌다
     expect(screen.queryByLabelText(/닫기/)).toBeNull();
   });
@@ -577,7 +577,25 @@ describe('페이지 머리 — ‹ 뒤로 변형 (#4457)', () => {
     await mount(
       <PageHeader title="설정" closeLabel="설정 닫기" onClose={() => {}} closeTestID="close" testID="header" />,
     );
-    expect(glyphsOf('close')).toEqual([{source: SHEET_ICONS.close, size: HEADER_PARTS.glyph}]);
+    expect(glyphsOf('close')).toEqual([{source: SHEET_ICONS.close, size: PAGE_PARTS.glyph}]);
+  });
+
+  it('대화에서 연 페이지(`talk`)의 ‹ 만 대화 머리의 원과 같은 크기다 — 설정 · 초대 페이지의 원은 그대로다 (#8126)', async () => {
+    const back = (testID: string) => ({label: testID, onPress: () => {}, testID});
+    await mount(
+      <>
+        <PageHeader title="고정한 메시지" talk back={back('talk')} />
+        <PageHeader title="테마" back={back('page')} />
+      </>,
+    );
+    const size = (testID: string) => {
+      const {width, height} = flat(testID);
+      const slop = screen.getByTestId(testID).props.hitSlop as number;
+      return [width, height, glyphsOf(testID)[0].size, Number(width) + 2 * slop >= TOUCH_TARGET];
+    };
+    expect(size('talk')).toEqual([HEADER_PARTS.circle, HEADER_PARTS.circle, HEADER_PARTS.glyph, true]);
+    expect(size('page')).toEqual([PAGE_PARTS.circle, PAGE_PARTS.circle, PAGE_PARTS.glyph, true]);
+    expect([PAGE_PARTS.circle, PAGE_PARTS.glyph]).toEqual([36, 19]);
   });
 
   it.each(['light', 'dark'] as const)('‹ 의 원은 X 의 원과 같은 상자(크기·채움·그림자·가장자리)를 입는다 (%s)', async scheme => {
@@ -595,9 +613,9 @@ describe('페이지 머리 — ‹ 뒤로 변형 (#4457)', () => {
       return Object.fromEntries(BOX.map(key => [key, style[key]]));
     };
     // 기준이 비어 있지 않다 — 둘 다 undefined 여서 맞는 헛단정을 막는다.
-    // 페이지의 원은 대화 머리의 원과 같은 크기다(#8126). 시트의 원(`SHEET.circle`)은 위 「렌더된 원」이 잰다.
-    expect(HEADER_PARTS.circle).toBeLessThan(SHEET.circle);
-    expect(pick('close')).toMatchObject({width: HEADER_PARTS.circle, height: HEADER_PARTS.circle, backgroundColor: circleLook(paletteFor(scheme)).fill});
+    // 페이지의 원은 시트의 원(`SHEET.circle`, 위 「렌더된 원」이 잰다)보다 작다.
+    expect(PAGE_PARTS.circle).toBeLessThan(SHEET.circle);
+    expect(pick('close')).toMatchObject({width: PAGE_PARTS.circle, height: PAGE_PARTS.circle, backgroundColor: circleLook(paletteFor(scheme)).fill});
     expect(pick('back')).toEqual(pick('close'));
   });
 });

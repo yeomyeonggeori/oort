@@ -84,6 +84,7 @@ export const messageKeys = [
   "timeline.agentRail.open",
   "timeline.agentRail.openActivity",
   "timeline.agentRail.openRecord",
+  "timeline.agentRail.quiet",
   "timeline.agentRail.sheetClose",
   "timeline.agentRail.sheetTitle",
   "timeline.appearanceCard.accentTitle",
@@ -1056,6 +1057,9 @@ export const argumentSpecs = {
   "timeline.agentRail.openActivity": {},
   "timeline.agentRail.openRecord": {
     "name": "string"
+  },
+  "timeline.agentRail.quiet": {
+    "minutes": "string"
   },
   "timeline.agentRail.sheetClose": {},
   "timeline.agentRail.sheetTitle": {},
@@ -2554,6 +2558,7 @@ export interface MessageArgs {
   "timeline.agentRail.open": { label: string };
   "timeline.agentRail.openActivity": Record<string, never>;
   "timeline.agentRail.openRecord": { name: string };
+  "timeline.agentRail.quiet": { minutes: string };
   "timeline.agentRail.sheetClose": Record<string, never>;
   "timeline.agentRail.sheetTitle": Record<string, never>;
   "timeline.appearanceCard.accentTitle": Record<string, never>;

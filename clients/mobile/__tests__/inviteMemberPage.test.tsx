@@ -3,7 +3,7 @@ import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {Member, MembershipRole, RosterMember} from '@momo/core/lib/api';
 import {encodeQr} from '@momo/core/lib/qr';
 import {onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import {act, cleanup, configure, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
@@ -37,6 +37,10 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 // 서버만 가짜다: 무엇을 보냈는지는 나간 요청에서, 무엇을 건네는지는 클립보드 · 공유 시트 · 화면에 그려진 QR에서 읽는다. QR은 그려진 토막을
 // 다시 칸으로 풀어 코어가 만든 것과 한 칸씩 견준다. 카메라가 그것을 읽는지는 여기서 모른다(시뮬레이터의 화면을 Vision 으로 읽었다).
 // =============================================================================
+
+// 첫 시험이 첫 그리기까지 치른다. 짐이 큰 CI 기계에서 기본 1초 안에 이름이 안 떠서 붉었다(이 맥에서는 0.17초). 기다림의 상한만 넓힌다.
+configure({asyncUtilTimeout: 10_000});
+jest.setTimeout(30_000);
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const SELF_ID = '11111111-1111-4111-8111-111111111111';

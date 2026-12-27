@@ -350,6 +350,7 @@ import type {TriggerChip} from '@momo/core/features/agents/triggerChip';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {RequestStatusChip} from '../agents/RequestStatusChip';
 import {RequestThinkingLine} from '../agents/RequestThinkingLine';
+import type {RequestQuiet} from '../agents/workBelow';
 import {RequestBundleCard} from './RequestBundleCard';
 import {
   EXPRESSION_SET_ACTION_ID,
@@ -448,9 +449,11 @@ function startsShape(startsGroup: boolean, shape?: PhoneShape) {
   return shape ? shape.shapePosition === 'first' || shape.shapePosition === 'single' : startsGroup;
 }
 
-function joinedPadding(shape?: PhoneShape) {
+/** `opens`: 모양은 윗글에 이어지지만 이름이 새로 서는 줄이다(펼친 묶음의 첫 줄, #8126). 위쪽은 붙이지 않는다. */
+function joinedPadding(shape?: PhoneShape, opens = false) {
   if (!shape || shape.shapePosition === 'single') return undefined;
   const half = CONV.bubbleGap / 2;
+  if (opens) return shape.shapePosition === 'last' ? undefined : {paddingBottom: half};
   if (shape.shapePosition === 'first') return {paddingBottom: half};
   if (shape.shapePosition === 'last') return {paddingTop: half};
   return {paddingVertical: half};
@@ -2846,6 +2849,8 @@ export interface MessageRowProps {
   requestCardTarget?: Message;
   requestRun?: AgentRunProgress;
   requestThinking?: boolean;
+  /** 하는 일을 맨 아래 줄이 말하는 동안 그 줄이 비켜선 모습(#8126). */
+  requestQuiet?: RequestQuiet;
   /**
    * 이 행의 접근성 요소(아래 `accessible` 뿌리)를 목록에 알린다 (#1892 R1 M-3).
    *
@@ -2968,6 +2973,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   requestCardTarget,
   requestRun,
   requestThinking,
+  requestQuiet,
   registerRowNode,
   standby,
   signalState,
@@ -3994,7 +4000,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const attachmentShape = !hasBody && !unfurlShows ? bubbleShape : undefined;
   const onPillAnchor = hasAttachments ? undefined : measurePills;
   // 신고한 글을 펼치면 1:1에서도 이름이 선다: 그 옆이 작은 표시의 자리다(ADR-0241 D5).
-  const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || (hidden !== undefined && startsGroup));
+  const opensHidden = hidden !== undefined && startsGroup;
+  const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || opensHidden);
   const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
@@ -4129,7 +4136,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       style={[
         styles.row,
         // 대기 중인 서버 사본은 위 여백도 지지 않는다 — 레이아웃에 0 을 낸다(메아리가 아직 그 자리를 지킨다).
-        !standby && !isHeld && startsShape(startsGroup, shape) && styles.rowStartsGroup,
+        // 펼친 묶음의 첫 줄은 이름이 서므로 새 사람과 같은 간격이다. 가린 줄(`HiddenMessageRow`)과도 같아서 펼치고 가려도 윗글이 그대로다.
+        !standby && !isHeld && (opensHidden || startsShape(startsGroup, shape)) && styles.rowStartsGroup,
         standby && styles.rowStandby,
         sheetOpen && lifted && HELD_HIDDEN,
         // 착지 틴트는 **그릇**이 입는다. 그릇 상자가 곧 강조 면이다 — 화면 끝에서
@@ -4157,7 +4165,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         disabled={actions === undefined}
         style={({pressed}) => [
           styles.rowInner,
-          joinedPadding(shape),
+          joinedPadding(shape, opensHidden),
           // 칸의 예약은 **여기 한 곳**이다 (design-review M-1) — 아래
           // `rowAvatarReserve` 주석이 왜 자식이 아니라 그릇인지 든다. DS2-4 에서
           // 오른쪽 시각 칸이 사라지고 아바타 칸 하나가 남았다(연속 행 시각은 #3386 에서 접었다).
@@ -4630,6 +4638,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             nowMs={nowMs}
             end={sideMine ? mineMax : undefined}
             requesterId={message.authorMemberId}
+            quiet={requestQuiet}
           />
         ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
@@ -5094,6 +5103,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestCardTarget: true,
   requestRun: true,
   requestThinking: true,
+  requestQuiet: true,
   registerRowNode: true,
   channelKind: true,
   channelArchived: true,
@@ -5207,6 +5217,7 @@ export function sameMessageRowProps(
     a.requestCardTarget === b.requestCardTarget &&
     a.requestRun === b.requestRun &&
     a.requestThinking === b.requestThinking &&
+    a.requestQuiet === b.requestQuiet &&
     // #1892 R1 M-3. 목록이 한 함수를 모든 행에 나눠 주므로 동일성으로 충분하다.
     // 빠지면 필이 켜진 표면으로 옮겨 온 행이 노드를 알리지 않아 초점이 그 행에
     // 가지 못한다.
@@ -5298,7 +5309,7 @@ export function HiddenMessageRow({message, shape, landed, standby, registerRowNo
       importantForAccessibility={standby ? 'no-hide-descendants' : undefined}
       testID={standby ? 'message-row-standby' : 'hidden-row'}>
       <LandedTintFade landed={landed === true} />
-      <View style={[styles.rowInner, {paddingLeft}]}>
+      <View style={[styles.rowInner, {paddingLeft}]} testID="hidden-row-inner">
         <View>
           {face ? (
             <View style={[styles.hiddenFace, {left: -column, bottom: stackDrop(hidden?.ids.length ?? 1)}]}>
@@ -5450,9 +5461,12 @@ export function rowAccessibilityLabel({
 export function WorkingRow({
   memberId,
   directory,
+  body,
 }: {
   memberId: string;
   directory: Directory;
+  /** 에이전트와 1:1의 줄이 스스로 하는 말(#8126). 이름표와 누르는 일은 감싼 `TalkWorkingRow` 가 든다. */
+  body?: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -5468,11 +5482,11 @@ export function WorkingRow({
   return (
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
-      accessible
+      accessible={body === undefined}
       accessibilityLabel={formatMessage('chat.working.spoken', {
         name:parts.name})}
       style={[styles.row, styles.rowStartsGroup]}
-      testID={`working-row-${memberId}`}>
+      testID={body === undefined ? `working-row-${memberId}` : undefined}>
       <View style={[styles.rowInner, styles.rowAvatarReserve]}>
         <View style={styles.rowAvatar}>
           <Avatar directory={directory} memberId={memberId} size={CONV.avatar} ground="muted" />
@@ -5496,7 +5510,7 @@ export function WorkingRow({
         </View>
         {/* 코어의 낱말 그대로다. 「작업 중」은 열린 턴 하나를 뜻하고, 승인 대기는
             애초에 이 행을 얻지 못한다(`turnPlaceholderKey`). */}
-        <Text style={styles.workingBody}>{formatMessage('chat.working.body')}</Text>
+        {body ?? <Text style={styles.workingBody}>{formatMessage('chat.working.body')}</Text>}
       </View>
     </View>
   );

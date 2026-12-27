@@ -111,6 +111,8 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   requestCardTarget: {requestCardTarget: message(3)},
   requestRun: {requestRun: {id: 'run'} as never},
   requestThinking: {requestThinking: true},
+  // #8126. 1:1에서 맨 아래 줄이 말하기 시작하거나 그치면 글 아래 칸이 접히고 열린다. 비교자가 이것을 안 보면 같은 말이 두 번 서 있거나 칸이 열리지 않는다.
+  requestQuiet: {requestQuiet: 'folded'},
   message: {message: message(2)},
   startsGroup: {startsGroup: false},
   shape: {shape: {conversation: 'channel', mine: false, showName: true, avatarSize: 0, shapePosition: 'first', cornerPosition: 'first', corners: {topLeft: 18, topRight: 18, bottomLeft: 4, bottomRight: 18}}},

@@ -144,25 +144,41 @@ describe.skipIf(ENGINES.length === 0)("좁은 업무 첫 화면의 머리 (실�
 // 두 줄로 내린다 (#8126).
 const ASKER = memberFor(makeDirectory([]), "11111111-1111-4111-8111-111111111111");
 const askRow = (faces: number) => `<ul class="work-card work-asks">${renderToStaticMarkup(h(MemoryRouter, null, h(AskRow, { number: 1, title: "Card registration screen", project: "Rebuild payments for 2027", to: "/work", pending: true, faces: Array.from({ length: faces }, () => ASKER), words: "It's your turn to confirm before this can move on", children: null })))}</ul>`;
+// 글이 넓어지는 세 가지: 다른 글꼴(클라우드의 리눅스 서체는 영문이 이만큼 넓다) · 더 넓은 글꼴 · 브라우저의 글자 크기 125%.
+const WIDER = [
+  { text: "이 기계의 글꼴", css: "", lines: 2 },
+  { text: "넓은 글꼴", css: ":root{--font-sans:Verdana,'DejaVu Sans',sans-serif} body{letter-spacing:.02em}", lines: 2 },
+  { text: "더 넓은 글꼴", css: "body{letter-spacing:.2em}", lines: 2 },
+  { text: "글자 125%", css: "html{font-size:20px}", lines: 3 },
+];
 const ASK = `<div style="width:352px"><section class="inbox-asks border-b border-line px-3 pb-3 pt-2">${askRow(1)}</section></div><div style="width:356px"><div class="work-home">${askRow(2)}</div></div>`;
 
 describe.skipIf(ENGINES.length === 0)("좁은 칸의 내 차례 한 줄 (실제 엔진, #8126)", () => {
-  it.each(ENGINES)("%s: 영어로도 잘리지 않는다", async (engine) => {
+  // 상태는 어느 글꼴에서도 다 보인다. 제목은 정한 줄 수까지 접히고 그보다 길면 말줄임이다(짧은 제목도 글꼴이 넓으면 세 줄이 된다).
+  it.each(ENGINES)("%s: 영어로도, 글이 넓어져도 상태는 다 보이고 제목은 접힌다", async (engine) => {
     const browser = await (await import("playwright"))[engine].launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const classes = [...ASK.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1]!.split(/\s+/));
-      await page.setContent(`<!doctype html><html lang="en"><head><style>${await compileTokensCss(classes)} body{margin:0}</style></head><body>${ASK}</body></html>`);
-      const seen = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".work-ask")].map((row) => {
-        const name = row.querySelector<HTMLElement>(".work-ask-name")!;
-        const [title, says] = [...name.children] as HTMLElement[];
-        const lines = (el: HTMLElement) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
-        const cut = [title!, says!].some((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1);
-        return { cut, wraps: lines(says!) > 1, overlapsTag: name.getBoundingClientRect().right > row.querySelector(".work-tag")!.getBoundingClientRect().left };
-      }));
-      // 몇 줄인지는 글꼴마다 달라서 세지 않는다. 이 말은 어느 글꼴로도 한 줄에 못 선다.
-      const both = { cut: false, wraps: true, overlapsTag: false };
-      expect(seen).toEqual([both, both]);
+      const css = await compileTokensCss(classes);
+      for (const { text, css: wider, lines } of WIDER) {
+        await page.setContent(`<!doctype html><html lang="en"><head><style>${css} body{margin:0} ${wider}</style></head><body>${ASK}</body></html>`);
+        const seen = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".work-ask")].map((row) => {
+          const name = row.querySelector<HTMLElement>(".work-ask-name")!;
+          const [title, says] = [...name.children] as HTMLElement[];
+          const count = (el: HTMLElement, height: number) => Math.round(height / parseFloat(getComputedStyle(el).lineHeight));
+          return {
+            title: { shown: count(title!, title!.clientHeight), needs: count(title!, title!.scrollHeight), cut: title!.scrollWidth > title!.clientWidth },
+            says: { wraps: count(says!, says!.clientHeight) > 1, cut: says!.scrollWidth > says!.clientWidth || says!.scrollHeight > says!.clientHeight + 1 },
+            overlapsTag: name.getBoundingClientRect().right > row.querySelector(".work-tag")!.getBoundingClientRect().left,
+          };
+        }));
+        expect(seen).toHaveLength(2);
+        for (const one of seen) {
+          expect(one, text).toEqual({ title: { shown: Math.min(one.title.needs, lines), needs: one.title.needs, cut: false }, says: { wraps: true, cut: false }, overlapsTag: false });
+          expect(one.title.needs, text).toBeGreaterThan(1);
+        }
+      }
     } finally {
       await browser.close();
     }

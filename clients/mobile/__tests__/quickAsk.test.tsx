@@ -2034,7 +2034,7 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
     expect(tag()).toHaveTextContent('Hermes답하는 중');
   });
 
-  it('1:1 대화: 부른 글 아래 줄과 입력창 레일이 같은 수를 말하고, 시작하면 줄이 걷히고 레일이 잇는다', async () => {
+  it('1:1 대화: 부른 글 아래 줄과 입력창 레일이 같은 수를 말하고, 시작하면 둘 다 비켜서고 맨 아래 줄이 잇는다', async () => {
     await askHermes(2);
     await tapAway();
     fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${DM2}`));
@@ -2059,9 +2059,10 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
     expect(reads()).toBe(before + 1);
 
     await frame('running');
-    expect(said()[0]).toBeNull();
-    expect(said()[1]).toHaveTextContent('Hermes · 작업 중');
-    // 칸은 남는다: 아래 글이 밀리지 않는다.
-    expect(screen.getByTestId('request-thinking-slot')).toBeTruthy();
+    expect(screen.queryByTestId('request-waiting-line')).toBeNull();
+    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸으로 남는다.
+    expect(screen.queryByTestId('composer-working-text')).toBeNull();
+    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    expect(screen.getByTestId('talk-doing')).toHaveTextContent('작업 중');
   });
 });

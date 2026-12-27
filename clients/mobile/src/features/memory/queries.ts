@@ -17,7 +17,6 @@ import type {
 } from '@momo/core/features/memory/model';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useRef} from 'react';
-import type {QueryPhase} from './model';
 
 // =============================================================================
 // 팀 기억 v2 폰 읽기·쓰기 (ADR-0196 / #3166). 요청은 전부 코어 클라이언트를 지난다 —
@@ -66,16 +65,6 @@ export const memoryKeys = {
 
 /** 요약을 아직 만드는 중일 때 다시 묻는 간격. */
 const DIGEST_POLL_MS = 20_000;
-
-export function phaseOf(query: {
-  isPending: boolean;
-  isError: boolean;
-  data: unknown;
-}): QueryPhase {
-  if (query.data !== undefined) return 'ready';
-  if (query.isError) return 'error';
-  return 'loading';
-}
 
 /** 워크스페이스 설정과 내 일시정지. 채널 행은 내가 읽을 수 있는 것만 온다. */
 export function useMemorySettings(workspaceId: string, enabled = true) {
