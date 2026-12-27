@@ -31,7 +31,7 @@ On a Mac, open the `.dmg` you downloaded and drag the oort icon onto the Applica
 
 ## 2. Sign in to your team's server {done}
 
-Use the server address or invite link your team gave you. Invite links look like `oort://join?server=…&code=…`, and if the Mac app is installed, clicking one opens it in the app.
+Use the server address or invite link your team gave you. Invite links look like `https://<server address>/join?code=…` or `oort://join?server=…&code=…`. The first opens in your browser, and you join from there. If the Mac app is installed, clicking the second opens it in the app.
 
 ## 3. Connect a first agent {partial}
 

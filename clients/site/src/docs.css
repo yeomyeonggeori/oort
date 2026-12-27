@@ -128,6 +128,10 @@ h2 .status, h3 .status { margin-left: 8px; position: relative; top: -2px; }
   .doc-pager .pager-next { grid-column: auto; }
   .docs .foot { margin-top: 72px; padding-left: 16px; padding-right: 16px; }
 }
+/* 가장 좁은 폰: 세 칸 표가 3~4px 넘쳐 옆으로 밀렸다(영어 웹훅 문서). 칸 사이를 한 단계 줄인다 */
+@media (max-width: 360px) {
+  .doc-body th, .doc-body td { padding-right: 8px; }
+}
 @media (max-width: 599px) {
   .docs-side a, .docs-toc a { min-height: 44px; }
   .doc-sources summary { min-height: 44px; }
