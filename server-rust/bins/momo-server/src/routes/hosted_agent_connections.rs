@@ -28,7 +28,6 @@ use momo_auth::{
     validate_hosted_scopes, HostedArtifact, HostedArtifactAck, HostedArtifactAcknowledgement,
     HostedArtifactSeed, HostedConnection, HostedDisconnectCompletion, HostedDisconnectStart,
     HostedDisconnectStarted, HostedMutation, Principal, QuickAddScopeError,
-    HOSTED_AGENT_PORT_AUDIENCE,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Row};
@@ -36,6 +35,7 @@ use momo_db::{DbError, PgConnection};
 use momo_settings::{
     is_handle_banned_in_tx, normalized_join_display_name, normalized_requested_handle,
 };
+use momo_webhook::agent_events::{end_event_subscription_in_tx, EndReason};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -2008,13 +2008,13 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
     let proved: bool = conn_row.try_get("proved")?;
     let approved_scopes: Vec<String> = conn_row.try_get("approved_scopes")?;
     let active_token_id: Option<Uuid> = conn_row.try_get("active_token_id")?;
-    let Some(token_id) = active_token_id else {
+    if active_token_id.is_none() {
         return Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
             CODE_CONNECTION_NOT_READY,
             "the connection has no active credential; cannot confirm actual permissions",
         )));
-    };
+    }
     if status != "active" || !proved {
         return Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
@@ -2022,24 +2022,19 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
             "the connection is not active or cannot be seated in this channel",
         )));
     }
-    let token_scopes: Option<Vec<String>> = sqlx::query_scalar(
-        "SELECT scopes \
-           FROM token \
-          WHERE workspace_id = $1 AND id = $2 \
-            AND actor_member_id = $3 \
-            AND kind = 'agent_bearer' \
-            AND credential_class IN ('hosted_active', 'hosted_oauth_access') \
-            AND hosted_connection_id = $4 \
-            AND audience = $5 \
-            AND revoked_at IS NULL \
-            AND (expires_at IS NULL OR expires_at > now()) \
-          FOR SHARE",
-    )
+    let token_scopes: Option<Vec<String>> = sqlx::query_scalar(concat!(
+        "SELECT t.scopes \
+           FROM hosted_agent_connection hc \
+           JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+          WHERE hc.workspace_id = $1 AND hc.id = $2 AND hc.agent_member_id = $3 \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
+          FOR SHARE OF t",
+    ))
     .bind(workspace_id)
-    .bind(token_id)
-    .bind(agent_member_id)
     .bind(connection_id)
-    .bind(HOSTED_AGENT_PORT_AUDIENCE)
+    .bind(agent_member_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(token_scopes) = token_scopes else {
@@ -2888,6 +2883,14 @@ pub(crate) async fn retire_departed_owner_connections_in_tx(
     for (connection_id, agent_member_id, status) in live {
         let mut revoked_credential_count = 0_i64;
         let mut changed = false;
+        end_event_subscription_in_tx(
+            conn,
+            workspace_id,
+            connection_id,
+            EndReason::Disconnected,
+            Some(actor_member_id),
+        )
+        .await?;
         if status == "pairing_pending" {
             let locked: Option<String> = momo_db::sqlx::query_scalar(
                 "SELECT status::text FROM hosted_agent_connection \
@@ -3026,6 +3029,14 @@ pub async fn disconnect(
                     conn,
                     workspace_id,
                     connection_id,
+                )
+                .await?;
+                end_event_subscription_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    EndReason::Disconnected,
+                    Some(actor),
                 )
                 .await?;
                 let started = match start_hosted_disconnect_in_tx(

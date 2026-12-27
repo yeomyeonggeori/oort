@@ -137,14 +137,14 @@ fn every_reachable_refusal_gets_its_own_token() {
             415, -32600, "content_type",
         ),
         (
-            "accept without the event stream",
-            Req { accept: Some("application/json"), ..req(&json!({"jsonrpc":"2.0","id":1,"method":"ping"})) },
-            415, -32600, "accept",
+            "accept without JSON",
+            Req { accept: Some("text/event-stream"), ..req(&json!({"jsonrpc":"2.0","id":1,"method":"ping"})) },
+            406, -32600, "accept",
         ),
         (
-            "no accept",
-            Req { accept: None, ..req(&json!({"jsonrpc":"2.0","id":1,"method":"ping"})) },
-            415, -32600, "accept",
+            "an accept that does not parse",
+            Req { accept: Some("application/json;q=2"), ..req(&json!({"jsonrpc":"2.0","id":1,"method":"ping"})) },
+            406, -32600, "accept",
         ),
         ("not json", raw(b"not json"), 400, -32700, "parse_error"),
         (

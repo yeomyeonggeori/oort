@@ -24455,8 +24455,11 @@ paths:
         (ignored: the event has no replay). It answers `id`, `refreshBefore`,
         `cursor: null` and `truncated: false` once the callback has echoed a
         signed challenge; a failed check is -32015. The granted lifetime is the
-        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
-        event name on subscribe and unsubscribe, and must match it when sent.
+        requested one within 30 minutes and 24 hours. `id` belongs to the
+        connection and the `url`: subscribing the same `url` again answers the
+        same one, also after the subscription ended (ADR-0162 증보 21 DP6).
+        `Mcp-Name` may mirror the event name on subscribe and unsubscribe, and
+        must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the
@@ -24582,8 +24585,10 @@ paths:
         that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
-        calls send `Content-Type: application/json` and an `Accept` value that
-        contains both `application/json` and `text/event-stream`. Recognized
+        calls send `Content-Type: application/json`. Every answer is
+        `application/json`: an `Accept` that rules it out is a 406, and none,
+        `*/*` or `application/json` alone do as well as the pair MCP has a
+        client list (ADR-0162 증보 21 DP5). Recognized
         modern errors never silently downgrade to legacy. The two exact
         supported versions are the complete compatibility set.
       security:
@@ -24641,6 +24646,19 @@ paths:
           $ref: "#/components/responses/AgentPortUnauthorized"
         "403":
           $ref: "#/components/responses/AgentPortForbidden"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Agent Port responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "408":
           description: >
             The body of an `expression.create` proposal did not arrive within 15
@@ -24667,9 +24685,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the Agent Port
-            transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Agent Port responses are private and must never be stored.
@@ -24823,6 +24839,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Human MCP responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "413":
           description: Request body exceeds the 64 KiB bound.
           headers:
@@ -24836,8 +24865,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the MCP transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Human MCP responses are private and must never be stored.
@@ -26928,10 +26956,16 @@ components:
         Agent bearer is missing, malformed, expired, revoked, inactive, or
         otherwise invalid. The response body is empty. A missing credential
         has no `error` parameter; a presented invalid credential uses
-        `error="invalid_token"`.
+        `error="invalid_token"`. An OAuth access token past its 30 minutes is
+        refused like any other and, while the connection can still be renewed,
+        nothing else happens (ADR-0162 증보 21 DP3).
       headers:
         WWW-Authenticate:
-          description: Bearer challenge scoped to `agent:port:connect`.
+          description: >
+            Bearer challenge scoped to `agent:port:connect`. While the operator
+            has the OAuth server on, its `scope` names every scope a connection
+            can hold and `resource_metadata` points at the protected-resource
+            metadata (ADR-0162 증보 11 OA2, 증보 21 DP1).
           schema:
             type: string
         Cache-Control:

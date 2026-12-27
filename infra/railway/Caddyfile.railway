@@ -118,7 +118,7 @@ http://{$OORT_SITE_ADDRESS} {
 	}
 	# ADR-0162 증보 11 OA2 (#6793): the OAuth discovery documents an OAuth-only MCP host reads
 	# before it reaches /v1/oauth/* — exactly these three paths, never a /.well-known/* prefix, so
-	# every other well-known address keeps its old answer. The api answers 404 for all three while
+	# no other well-known address reaches it. The api answers 404 for all three while
 	# its OAuth switches are off (the last one is shared with oort login's browser approval).
 	# Same routes on every edge: scripts/tests/test_public_edge.sh ⑥ · ⑦.
 	handle /.well-known/oauth-protected-resource {
@@ -138,6 +138,21 @@ http://{$OORT_SITE_ADDRESS} {
 			header_up X-Forwarded-Proto https
 			header_up X-Forwarded-For {http.request.header.X-Real-IP}
 		}
+	}
+	# ADR-0162 증보 21 DP7 (#8092): what an OAuth or OpenID client tries beside those three. Nothing is
+	# served there and the app has no such page, so the answer is a bare 404: the app's 200 would read
+	# as a document that does not parse. One handle per address, so that caddy puts the exact three first.
+	handle /.well-known/openid-configuration* {
+		respond 404
+	}
+	handle /.well-known/oauth-protected-resource/* {
+		respond 404
+	}
+	handle /.well-known/oauth-authorization-server/* {
+		respond 404
+	}
+	handle /register {
+		respond 404
 	}
 	# ADR-0169 — 로컬 보관소(MOMO_DRIVE_ARCHIVE_BACKEND=local) 업로드 PUT 은 같은
 	# 오리진이다. 클라가 받는 capability URL 은
