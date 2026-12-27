@@ -12,10 +12,10 @@ export function RailFade({floor, reach}: {floor: string; reach: number}): React.
   return (
     <View
       pointerEvents="none"
-      style={[styles.band, {height: reach + UNDER_DOCK, experimental_backgroundImage: `linear-gradient(180deg, ${floor}00 0px, ${floor} ${reach}px)`}]}
+      style={[layout.band, {height: reach + UNDER_DOCK, experimental_backgroundImage: `linear-gradient(180deg, ${floor}00 0px, ${floor} ${reach}px)`}]}
       testID="rail-fade"
     />
   );
 }
 
-const styles = StyleSheet.create({band: {position: 'absolute', left: 0, right: 0, bottom: -UNDER_DOCK}});
+const layout = StyleSheet.create({band: {position: 'absolute', left: 0, right: 0, bottom: -UNDER_DOCK}});
