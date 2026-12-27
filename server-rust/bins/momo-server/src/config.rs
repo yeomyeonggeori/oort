@@ -923,14 +923,17 @@ pub struct AgentPortConfig {
 /// One pre-registered public OAuth client.
 ///
 /// First wave accepts **only** clients an operator wrote into the environment.
-/// There is no Dynamic Client Registration and no URL-form Client ID Metadata
-/// Document, so this server never fetches a URL a client named — the SSRF
-/// surface those two features open needs its own ADR and threat model first.
+/// There is no Dynamic Client Registration, and an id that is a URL is a name like
+/// any other (ADR-0162 증보 21 DP4): the client is the one the operator wrote it
+/// down for, with the redirects written beside it, and the document behind the URL
+/// is never read. This server never fetches a URL a client named — the SSRF
+/// surface that opens needs its own ADR and threat model first.
 ///
 /// There is no secret here and there is no field for one: every registered
 /// client is public and proves possession with PKCE alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisteredOauthClient {
+    /// Compared byte for byte with what a request presents.
     pub client_id: String,
     /// Exact redirect URIs. Comparison is byte-exact at request time.
     pub redirect_uris: Vec<String>,
@@ -1026,6 +1029,15 @@ impl AgentPortOauthConfig {
                     .find(|client| client.client_id == client_id)
             })
             .flatten()
+    }
+
+    /// Whether the operator registered a client under an `https` URL (ADR-0162 증보 21 DP4).
+    pub fn has_url_client_id(&self) -> bool {
+        self.is_enabled()
+            && self
+                .clients
+                .iter()
+                .any(|client| client.client_id.starts_with("https://"))
     }
 
     /// The human-subject arm's predicate. False means the built-in `oort-cli`
@@ -1144,7 +1156,7 @@ impl AgentPortOauthConfig {
                     .unwrap_or(""),
             )
             .ok_or(ConfigError::InvalidSecurity(
-                "MOMO_AGENT_PORT_OAUTH_CLIENTS must be id=https://redirect[|https://redirect] entries (the id oort-cli is built in and cannot be registered)",
+                "MOMO_AGENT_PORT_OAUTH_CLIENTS must be id=https://redirect[|https://redirect] entries, where id is a name or the client's own https URL (the id oort-cli is built in and cannot be registered)",
             ))?;
             if clients.is_empty() {
                 return Err(ConfigError::InvalidSecurity(
@@ -1177,6 +1189,35 @@ impl AgentPortOauthConfig {
     }
 }
 
+/// Whether an operator may register a client under `id`: a name made up for it, or the `https` URL
+/// it is publicly known by (ADR-0162 증보 21 DP4). The URL has a host, a path and none of what a client
+/// id URL must not have (draft-ietf-oauth-client-id-metadata-document §2) or this list's own grammar
+/// uses: no user, query, fragment or dot segment. A slip of the pen stops the boot here, because an id
+/// that no client presents would otherwise just never match.
+fn is_registrable_client_id(id: &str) -> bool {
+    let of_a_name = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~:".contains(&byte);
+    let Some(rest) = id.strip_prefix("https://") else {
+        return id.bytes().all(of_a_name);
+    };
+    let Some((authority, path)) = rest.split_once('/') else {
+        return false;
+    };
+    let (host, port) = authority.split_once(':').unwrap_or((authority, "443"));
+    let of_a_host = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+    host.split('.')
+        .all(|label| !label.is_empty() && label.bytes().all(of_a_host))
+        && port.bytes().all(|byte| byte.is_ascii_digit())
+        && port.parse::<u16>().is_ok()
+        && path
+            .bytes()
+            .all(|byte| of_a_name(byte) || b"/%".contains(&byte))
+        && path.split('%').skip(1).all(|escaped| {
+            let hex = escaped.as_bytes().get(..2);
+            hex.is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+        })
+        && !path.split('/').any(|segment| matches!(segment, "." | ".."))
+}
+
 /// Parse `id=https://a/cb|https://b/cb;other=https://c/cb`.
 ///
 /// Every rejection is total: one malformed entry refuses the whole variable
@@ -1196,10 +1237,8 @@ fn parse_registered_oauth_clients(raw: &str) -> Option<Vec<RegisteredOauthClient
         // redirects are the sealed loopback list, never an operator's string.
         if client_id.is_empty()
             || client_id == momo_mcp::oauth::OORT_CLI_CLIENT_ID
-            || client_id.len() > 200
-            || !client_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-._~:".contains(&byte))
+            || client_id.len() > momo_mcp::oauth::MAX_CLIENT_ID_BYTES
+            || !is_registrable_client_id(client_id)
             || clients.iter().any(|client| client.client_id == client_id)
         {
             return None;
@@ -6846,6 +6885,80 @@ mod tests {
             ),
         ]))
         .is_err());
+    }
+
+    /// ADR-0162 증보 21 DP4: a client may be registered under the `https` URL it is known by. Its
+    /// spelling is kept and compared as it is: another case, a trailing slash or a query is another id.
+    /// A URL of any other shape refuses the whole variable, like every malformed entry. RED: the old
+    /// character rule (no `/`), or a rule that lets one of the refused shapes through.
+    #[test]
+    fn a_client_may_be_registered_under_its_own_https_url_and_no_other_spelling_of_it() {
+        const ID: &str = "https://host.example/oauth/client.json";
+        let hosted = |clients: &str| {
+            AgentPortOauthConfig::from_lookup(|key| match key {
+                "MOMO_AGENT_PORT_OAUTH_CLIENTS" => Some(clients.to_string()),
+                _ => oauth_lookup(&[OAUTH_ISSUER, HOSTED_ON, HOSTED_CONSENT])(key),
+            })
+        };
+        let config = hosted(&format!(
+            "some-client=https://client.example/cb; {ID}=https://host.example/a|https://host.example/b"
+        ))
+        .expect("a URL id boots");
+        assert_eq!(
+            config.client(ID).expect("registered").redirect_uris,
+            ["https://host.example/a", "https://host.example/b"]
+        );
+        assert!(config.has_url_client_id());
+        assert!(config.client("some-client").is_some());
+        for near in [
+            "https://host.example/oauth/client.json/",
+            "https://host.example/oauth/client.json?v=1",
+            "https://host.example/oauth/client.json#",
+            "https://Host.example/oauth/client.json",
+            "HTTPS://host.example/oauth/client.json",
+            "http://host.example/oauth/client.json",
+            "https://host.example:443/oauth/client.json",
+            "https://host.example/oauth/../oauth/client.json",
+            "https://other.example/oauth/client.json",
+            "host.example/oauth/client.json",
+        ] {
+            assert!(config.client(near).is_none(), "{near}");
+        }
+        assert!(!hosted("some-client=https://client.example/cb")
+            .expect("control")
+            .has_url_client_id());
+        for spelled in ["https://host.example:8443/a%20b", "https://127.0.0.1/c"] {
+            let config = hosted(&format!("{spelled}=https://host.example/cb")).expect(spelled);
+            assert!(config.client(spelled).is_some(), "{spelled}");
+        }
+
+        for refused in [
+            "http://host.example/client.json",
+            "HTTPS://host.example/client.json",
+            "https://host.example",
+            "https:///client.json",
+            "https://user@host.example/client.json",
+            "https://host.example/client.json?v",
+            "https://host.example/client.json#f",
+            "https://host.example/a/../client.json",
+            "https://host.example/./client.json",
+            "https://host.example/a b",
+            "https://:443/client.json",
+            "https://host..example/client.json",
+            "https://host.example:/client.json",
+            "https://host.example:port/client.json",
+            "https://host.example:70000/client.json",
+            "https://host.example/client%2.json",
+            "host.example/client.json",
+        ] {
+            assert!(
+                hosted(&format!("{refused}=https://host.example/cb")).is_err(),
+                "{refused}"
+            );
+        }
+        let long = format!("https://host.example/{}", "a".repeat(180));
+        assert!(long.len() > momo_mcp::oauth::MAX_CLIENT_ID_BYTES);
+        assert!(hosted(&format!("{long}=https://host.example/cb")).is_err());
     }
 
     #[test]

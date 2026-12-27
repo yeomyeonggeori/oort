@@ -1783,19 +1783,22 @@ async fn the_transport_is_bounded_stateless_and_private() {
         )
         .await;
     text.expect(415);
-    let no_sse =
-        s.w.send_request(
-            s.w.http
-                .post(&url)
-                .bearer_auth(&token)
-                .header("content-type", "application/json")
-                .header("accept", "application/json")
-                .header("mcp-protocol-version", LEGACY)
-                .header("mcp-method", "tools/list")
-                .body(list.to_string()),
-        )
-        .await;
-    no_sse.expect(415);
+    // answers are JSON: whoever reads that is answered, whoever does not is told so
+    for (accept, status) in [("application/json", 200), ("text/event-stream", 406)] {
+        let answer =
+            s.w.send_request(
+                s.w.http
+                    .post(&url)
+                    .bearer_auth(&token)
+                    .header("content-type", "application/json")
+                    .header("accept", accept)
+                    .header("mcp-protocol-version", LEGACY)
+                    .header("mcp-method", "tools/list")
+                    .body(list.to_string()),
+            )
+            .await;
+        answer.expect(status);
+    }
 }
 
 // ---------------------------------------------------------------------------

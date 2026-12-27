@@ -149,8 +149,6 @@ pub fn is_expression_assemble_call(request: &Value) -> bool {
 }
 
 pub const JSON_CONTENT_TYPE: &str = "application/json";
-pub const REQUIRED_ACCEPT_JSON: &str = "application/json";
-pub const REQUIRED_ACCEPT_SSE: &str = "text/event-stream";
 pub const HEADER_PROTOCOL_VERSION: &str = "MCP-Protocol-Version";
 pub const HEADER_MCP_METHOD: &str = "Mcp-Method";
 pub const HEADER_MCP_NAME: &str = "Mcp-Name";
@@ -574,10 +572,7 @@ pub const REFUSAL_REASONS: &[(&str, &str)] = &[
     // The transport, before the body is a request.
     ("request body exceeds the limit", "body_too_large"),
     ("Content-Type must be application/json", "content_type"),
-    (
-        "Accept must include application/json and text/event-stream",
-        "accept",
-    ),
+    ("Accept must allow application/json", "accept"),
     ("invalid Agent Port transport headers", "transport_headers"),
     ("parse error", "parse_error"),
     ("JSON nesting exceeds the limit", "json_limits"),
@@ -751,12 +746,12 @@ fn dispatch_inner(
             None,
         );
     }
-    if !accepts_required_types(request.accept) {
+    if !accepts_json(request.accept) {
         return error(
-            415,
+            406,
             Value::Null,
             -32600,
-            "Accept must include application/json and text/event-stream",
+            "Accept must allow application/json",
             None,
         );
     }
@@ -1575,42 +1570,66 @@ fn is_json_content_type(content_type: Option<&str>) -> bool {
     true
 }
 
-fn accepts_required_types(accept: Option<&str>) -> bool {
-    let Some(accept) = accept else {
-        return false;
-    };
-    let mut json = false;
-    let mut sse = false;
-    for item in accept.split(',') {
-        let mut parts = item.split(';');
-        let media = parts.next().unwrap_or_default().trim();
+/// Whether the caller reads `application/json`, the only type this server answers in (RFC 9110
+/// §12.5.1). No header, or one that lists nothing, reads anything. Among the ranges that cover JSON
+/// the most specific decides, so `application/json;q=0, */*` does not. A header that does not parse
+/// is refused like one that leaves JSON out.
+///
+/// MCP asks a client to list `text/event-stream` as well; nothing is streamed here, so a client that
+/// does not is answered all the same (ADR-0162 증보 21 DP5).
+fn accepts_json(accept: Option<&str>) -> bool {
+    let mut anything = true;
+    // The deciding range so far: how specific it is, and whether it takes JSON.
+    let mut decided = (0, false);
+    for item in split_unquoted(accept.unwrap_or_default(), ',') {
+        if item.is_empty() {
+            continue; // an empty element of a list says nothing (RFC 9110 §5.6.1)
+        }
+        anything = false;
+        let mut parts = split_unquoted(item, ';');
+        let media = parts.next().unwrap_or_default();
         let Some((media_type, media_subtype)) = media.split_once('/') else {
             return false;
         };
         if !valid_media_token(media_type) || !valid_media_token(media_subtype) {
             return false;
         }
-        let mut quality = 1.0f32;
-        let mut saw_quality = false;
+        let mut quality = None;
         for parameter in parts {
-            let Some((name, value)) = parameter.trim().split_once('=') else {
+            let Some((name, value)) = parameter.split_once('=') else {
                 return false;
             };
-            if !name.trim().eq_ignore_ascii_case("q") || saw_quality {
+            if !valid_media_token(name.trim()) {
                 return false;
             }
-            let value = value.trim();
-            quality = match strict_quality(value) {
-                Some(quality) => quality,
-                None => return false,
-            };
-            saw_quality = true;
+            // JSON has no parameters (RFC 8259 §11), so any but the weight says nothing.
+            if name.trim().eq_ignore_ascii_case("q") {
+                let weight = strict_quality(value.trim());
+                if weight.is_none() || quality.is_some() {
+                    return false;
+                }
+                quality = weight;
+            }
         }
-        let enabled = quality > 0.0;
-        json |= enabled && media.eq_ignore_ascii_case(REQUIRED_ACCEPT_JSON);
-        sse |= enabled && media.eq_ignore_ascii_case(REQUIRED_ACCEPT_SSE);
+        let specific = match media.to_ascii_lowercase().as_str() {
+            JSON_CONTENT_TYPE => 3,
+            "application/*" => 2,
+            "*/*" => 1,
+            _ => continue,
+        };
+        decided = decided.max((specific, quality.is_none_or(|weight| weight > 0.0)));
     }
-    json && sse
+    anything || decided.1
+}
+
+/// `text` cut at every `separator` that is not inside a quoted string (RFC 9110 §5.6.4), trimmed.
+fn split_unquoted(text: &str, separator: char) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    text.split(move |c: char| {
+        quoted ^= c == '"';
+        c == separator && !quoted
+    })
+    .map(str::trim)
 }
 
 fn valid_media_token(value: &str) -> bool {

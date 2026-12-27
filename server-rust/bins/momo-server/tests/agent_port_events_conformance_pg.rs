@@ -19,9 +19,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use fixture::{
-    assert_the_door_is_closed, first_answer, rpc, rpc_in, seed, start_server, subscribe_params,
-    unsubscribe_params, workspace_switch, Era, Hosted, CALLBACK, ERAS, EVENT_NAME, RECEIVER_HOST,
-    SECRET,
+    assert_the_door_is_closed, first_answer, refresh_token_of, rpc, rpc_in, seed, spent_code_of,
+    start_server, subscribe_params, unsubscribe_params, workspace_switch, Era, Hosted, CALLBACK,
+    CLIENT_ID, ERAS, EVENT_NAME, ISSUER, PATH, RECEIVER_HOST, REDIRECT_URI, SECRET,
 };
 use momo_db::sqlx;
 use momo_db::PgPool;
@@ -559,6 +559,216 @@ async fn subscribe_refresh_unsubscribe(su: &PgPool, base: &str, era: Era) {
             actions.iter().any(|a| a == action),
             "{action} in {actions:?}"
         );
+    }
+}
+
+/// What the server's operator reads, collected while a guard is held (the test runtime has one
+/// thread, so the server's tasks write here too).
+#[derive(Clone, Default)]
+struct OperatingLog(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for OperatingLog {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("log").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl OperatingLog {
+    fn lines(&self) -> Vec<String> {
+        String::from_utf8(self.0.lock().expect("log").clone())
+            .expect("utf-8")
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+/// EV2 ② · EV10 (ADR-0162 증보 21 DP8): a receiving host that is not on the operator's list is named in
+/// the operating log, so that the operator can put it there, and nowhere else: the host that asked is
+/// told what any refused address is told, and the name stands alone, without the path or the secret.
+/// Control: an address refused for its shape names nothing. RED: dropping the `warn!` in
+/// `subscribe`, or logging the whole address.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t12_an_unlisted_receiving_host_is_named_to_the_operator_alone() {
+    let (su, base) = setup().await;
+    let log = OperatingLog::default();
+    let writer = log.clone();
+    let _reading = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish(),
+    );
+    let hosted = seed(&su, true).await;
+    workspace_switch(&su, &hosted, true).await;
+    for (url, named) in [
+        ("https://user@elsewhere.example.org/hidden/path", 0),
+        ("https://elsewhere.example.org:8443/hidden/path", 0),
+        ("https://elsewhere.example.org/hidden/path", 1),
+    ] {
+        let (status, answer) = ask(
+            &base,
+            &hosted,
+            Era::Modern,
+            "events/subscribe",
+            subscribe_params(url),
+        )
+        .await;
+        assert_eq!(status, 400, "{url}");
+        assert_eq!(
+            answer["error"],
+            json!({"code": -32602, "message": "invalid events params"}),
+            "{url}: one answer for every refused address"
+        );
+        let lines = log.lines();
+        let naming: Vec<&String> = lines
+            .iter()
+            .filter(|line| line.contains("elsewhere.example.org"))
+            .collect();
+        assert_eq!(naming.len(), named, "{url}: {lines:?}");
+        assert!(naming.iter().all(|line| line.contains("WARN")));
+    }
+    for secret in ["/hidden", "whsec_", hosted.bearer.as_str()] {
+        assert!(!log.lines().iter().any(|line| line.contains(secret)));
+    }
+}
+
+/// Subscribe as the host does, with the sender's verdict stood in for.
+async fn subscribed(su: &PgPool, base: &str) -> Hosted {
+    let hosted = seed(su, true).await;
+    workspace_switch(su, &hosted, true).await;
+    let sender = tokio::spawn(answer_verification(su.clone(), None));
+    let (status, answer) = ask(
+        base,
+        &hosted,
+        Era::Modern,
+        "events/subscribe",
+        subscribe_params(CALLBACK),
+    )
+    .await;
+    sender.await.expect("sender stand-in");
+    assert_eq!(status, 200, "{answer}");
+    hosted
+}
+
+/// EV6 · EV10 (ADR-0162 증보 21 DP8): a subscription that ends by somebody else's act leaves exactly
+/// one line that names the host, says why, and whose act it was. A host that unsubscribes has a line
+/// of its own instead. RED: taking `end_event_subscription_in_tx` out of one of the roads below, or
+/// calling it after the change (the trigger has taken the row by then).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why() {
+    let (su, base) = setup().await;
+    let client = reqwest::Client::new();
+    let resource = format!("{ISSUER}{PATH}");
+    for (road, reason, by_a_person) in [
+        ("the workspace switch", Some("switch_off"), true),
+        ("disconnect", Some("disconnected"), true),
+        ("a refresh token used twice", Some("grant_revoked"), false),
+        ("a code used twice", Some("grant_revoked"), false),
+        ("the host revokes", Some("grant_revoked"), false),
+        ("the host unsubscribes", None, false),
+    ] {
+        let hosted = subscribed(&su, &base).await;
+        let workspace = format!("{base}/v1/workspaces/{}", hosted.workspace);
+        let refresh = refresh_token_of(&hosted);
+        let form = |fields: &[(&str, &str)]| {
+            let mut fields = fields.to_vec();
+            fields.push(("client_id", CLIENT_ID));
+            fields
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect::<Vec<_>>()
+        };
+        let requests = match road {
+            "the workspace switch" => vec![client
+                .put(format!("{workspace}/agent-port-events"))
+                .bearer_auth(&hosted.human_jwt)
+                .json(&json!({"enabled": false}))],
+            "disconnect" => vec![client
+                .post(format!(
+                    "{workspace}/hosted-agent-connections/{}/disconnect",
+                    hosted.connection
+                ))
+                .bearer_auth(&hosted.human_jwt)
+                .json(&json!({}))],
+            "a refresh token used twice" => (0..2)
+                .map(|_| {
+                    client.post(format!("{base}/v1/oauth/token")).form(&form(&[
+                        ("grant_type", "refresh_token"),
+                        ("refresh_token", &refresh),
+                        ("resource", &resource),
+                    ]))
+                })
+                .collect(),
+            "a code used twice" => {
+                let code = spent_code_of(&su, &hosted).await;
+                vec![client.post(format!("{base}/v1/oauth/token")).form(&form(&[
+                    ("grant_type", "authorization_code"),
+                    ("code", &code),
+                    ("code_verifier", &"v".repeat(43)),
+                    ("redirect_uri", REDIRECT_URI),
+                    ("resource", &resource),
+                ]))]
+            }
+            "the host revokes" => vec![client
+                .post(format!("{base}/v1/oauth/revoke"))
+                .form(&form(&[("token", &refresh)]))],
+            _ => {
+                let (status, _) = ask(
+                    &base,
+                    &hosted,
+                    Era::Modern,
+                    "events/unsubscribe",
+                    unsubscribe_params(CALLBACK),
+                )
+                .await;
+                assert_eq!(status, 200);
+                Vec::new()
+            }
+        };
+        for (nth, request) in requests.into_iter().enumerate() {
+            let status = request.send().await.expect(road).status().as_u16();
+            let refused = nth > 0 || road == "a code used twice";
+            assert_eq!(status, if refused { 400 } else { 200 }, "{road}");
+            if nth == 0 && road == "a refresh token used twice" {
+                assert_eq!(
+                    rows(&su, "agent_port_event_subscription", hosted.connection).await,
+                    1,
+                    "control: a renewal ends nothing"
+                );
+            }
+        }
+        assert_eq!(
+            rows(&su, "agent_port_event_subscription", hosted.connection).await,
+            0,
+            "{road}"
+        );
+        let lines: Vec<(Option<uuid::Uuid>, Option<uuid::Uuid>, Value)> = sqlx::query_as(
+            "SELECT actor_member_id, target_id, detail FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'agent_port.events.ended'",
+        )
+        .bind(hosted.workspace)
+        .fetch_all(&su)
+        .await
+        .expect("end lines");
+        let expected: Vec<_> = reason
+            .map(|reason| {
+                (
+                    by_a_person.then_some(hosted.human),
+                    Some(hosted.connection),
+                    json!({"schema": "momo.agent_port.events.ended.v1",
+                           "host": RECEIVER_HOST, "reason": reason}),
+                )
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(lines, expected, "{road}");
     }
 }
 

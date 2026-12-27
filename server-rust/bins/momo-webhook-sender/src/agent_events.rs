@@ -213,8 +213,9 @@ impl<T: EventTransport, R: HostResolver> EventSignalWorker<T, R> {
         }
         self.verify_pending(&mut stats).await?;
         {
-            let mut conn = self.pool.acquire().await.map_err(DbError::from)?;
-            events::delete_expired_subscriptions(&mut conn).await?;
+            let mut tx = self.pool.begin().await.map_err(DbError::from)?;
+            events::delete_expired_subscriptions(&mut tx).await?;
+            tx.commit().await.map_err(DbError::from)?;
         }
         let mut tx = self.pool.begin().await.map_err(DbError::from)?;
         let claims = events::claim_event_batch(

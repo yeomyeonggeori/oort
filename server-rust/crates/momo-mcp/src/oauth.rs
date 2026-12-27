@@ -13,10 +13,11 @@
 //!   operator configuration, because `Host`/`Forwarded`/`X-Forwarded-*` are
 //!   attacker-controlled and an authorization server whose identity moves with
 //!   a header has no identity at all (RFC 9207 §2.3, RFC 8414 §2).
-//! * It advertises only what is implemented. There is no `registration_endpoint`
-//!   and no Client ID Metadata Document support, so a first-wave deployment
-//!   cannot be talked into fetching a URL a client named (SSRF) or into
-//!   registering a client nobody approved.
+//! * It advertises only what is implemented. There is no `registration_endpoint`,
+//!   and a client whose id is a URL is one the operator registered under that
+//!   very id: the document behind it is never read, so no request can talk the
+//!   server into fetching a URL a client named (SSRF) or into registering a
+//!   client nobody approved.
 //! * It knows nothing about `client_secret`. Every registered client is public
 //!   and proves possession with PKCE alone.
 
@@ -164,14 +165,19 @@ pub fn protected_resource_metadata(resource: &str, issuer: &str, scopes: &[&str]
 /// `token_endpoint_auth_signing_alg_values_supported` (no client
 /// authentication exists), and `token_endpoint_auth_methods_supported` is
 /// `["none"]` because every registered client is public.
+///
+/// `url_client_ids`: the operator registered a client under an `https` URL (ADR-0162
+/// 증보 21 DP4). Such a client reads `client_id_metadata_document_supported` before it
+/// uses that id, so it is said then, and only then.
 pub fn authorization_server_metadata(
     issuer: &str,
     authorization_endpoint: &str,
     token_endpoint: &str,
     revocation_endpoint: &str,
     scopes: &[&str],
+    url_client_ids: bool,
 ) -> Value {
-    json!({
+    let mut document = json!({
         "issuer": issuer,
         "authorization_endpoint": authorization_endpoint,
         "token_endpoint": token_endpoint,
@@ -185,7 +191,11 @@ pub fn authorization_server_metadata(
         "scopes_supported": scopes,
         "authorization_response_iss_parameter_supported": true,
         "resource_indicators_supported": true,
-    })
+    });
+    if url_client_ids {
+        document["client_id_metadata_document_supported"] = json!(true);
+    }
+    document
 }
 
 /// Exact string comparison of a presented redirect URI against the registered
@@ -504,13 +514,21 @@ mod tests {
 
     #[test]
     fn advertised_metadata_names_no_unimplemented_capability() {
-        let document = authorization_server_metadata(
-            "https://oort.example",
-            "https://oort.example/v1/oauth/authorize",
-            "https://oort.example/v1/oauth/token",
-            "https://oort.example/v1/oauth/revoke",
-            &GRANTABLE,
-        );
+        let metadata = |url_client_ids| {
+            authorization_server_metadata(
+                "https://oort.example",
+                "https://oort.example/v1/oauth/authorize",
+                "https://oort.example/v1/oauth/token",
+                "https://oort.example/v1/oauth/revoke",
+                &GRANTABLE,
+                url_client_ids,
+            )
+        };
+        let document = metadata(false);
+        // A client registered under a URL adds the one line that such a client reads.
+        let mut with_url_ids = document.clone();
+        with_url_ids["client_id_metadata_document_supported"] = json!(true);
+        assert_eq!(metadata(true), with_url_ids);
         let rendered = document.to_string();
         for absent in [
             "registration_endpoint",
