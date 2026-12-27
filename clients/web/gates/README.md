@@ -32,8 +32,11 @@ npx --prefix clients/web playwright install --with-deps chromium webkit
 WEB_NIGHTLY_ENGINES=chromium WEB_NIGHTLY_ONLY=gate:fold,gate:quote npm --prefix clients/web run gate:nightly
 ```
 
+### 한도
+브라우저 시험 한 묶음은 45분, 모두 합쳐 82분(`WEB_NIGHTLY_BUDGET_MS`)이다. 한도를 넘긴 명령은 그것이 띄운 것까지 끄고, 합친 한도 뒤에 남은 게이트는 「시간이 모자라 돌지 못함」(실패)으로 이름을 남긴다. 두 잡으로 나눌 때는 `WEB_NIGHTLY_ONLY=browser-tests`와 `WEB_NIGHTLY_SKIP_BROWSER_TESTS=1`을 쓴다.
+
 ### 재지 않음 (종료 코드 3)
-게이트는 재지 못한 밤을 스스로 말한다: `gate:timeline-still`은 부하가 문턱(`TIMELINE_STILL_LOAD_MAX`)을 넘거나 알려진 장면을 만들지 못하면 종료 코드 3으로 끝난다. 러너는 어느 게이트든 3을 「재지 않음」으로 따로 세어 요약에 이름을 남긴다. 통과가 아니고, 야간을 빨갛게 하지도 않는다(하나도 통과하지 못한 밤은 빨강이다). 1과 그 밖의 코드는 실패다.
+게이트는 재지 못한 밤을 스스로 말한다: `gate:timeline-still`은 부하가 문턱(`TIMELINE_STILL_LOAD_MAX`)을 넘거나 알려진 장면을 만들지 못하면 종료 코드 3으로 끝난다. `gate:scroll`은 앱 없이 같은 글을 굴려도 60에 못 미치는 기계에서, `gate:connection`은 누름이 연 연결을 앱이 스스로 연 것과 가르지 못했을 때, WebKit을 오래 띄우는 게이트(`browser-keeper.mjs`)는 같은 장면에서 브라우저가 두 번 꺼졌을 때 그렇다. 러너는 어느 게이트든 3을 「재지 않음」으로 따로 세어 요약에 이름을 남긴다. 통과가 아니고, 야간을 빨갛게 하지도 않는다(하나도 통과하지 못한 밤은 빨강이다). 1과 그 밖의 코드는 실패다.
 
 ### 격리 목록 (`clients/web/gates/quarantine.json`)
 흔들리거나 알려진 미해결 이슈로 야간 레인을 막는 게이트·시험은 `clients/web/gates/quarantine.json`의 `entries`에 `{ "name": "...", "reason": "..." }` 형식으로 적는다. 러너는 격리된 항목을 건너뛰고 요약에 수와 까닭을 남기며, 모르는 이름이 목록에 남아 있으면 실패한다.

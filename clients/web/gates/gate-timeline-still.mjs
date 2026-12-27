@@ -51,6 +51,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 import { printEngineAnchorHeader, scrollerOverflowAnchor } from "./engine-anchor.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { isBrowserLost, keepBrowser } from "./browser-keeper.mjs";
 import { installSlowPage, slowDown } from "./slow-page.mjs";
 import {
   DEFAULT_LOAD_MAX,
@@ -199,6 +200,7 @@ async function measureCell(meta, run, { onSkip = null } = {}) {
   try {
     result = await run();
   } catch (error) {
+    if (isBrowserLost(error)) throw error; // 장면의 흠이 아니다: 묶음을 새 브라우저에서 처음부터 다시 잰다
     result = { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: [String(error.message ?? error).split("\n")[0]] } };
   }
   const loadAfter = loadNow();
@@ -672,25 +674,28 @@ async function runNewScenes() {
       const type = { webkit, chromium, firefox }[name];
       // Firefox 는 기록만 한다(Playwright 판과 데스크탑 엔진이 다르다 — 표에 함께 적어 엔진 차이를 본다).
       const recordOnly = name === "firefox";
-      const browser = await type.launch({ headless: true });
+      const keeper = keepBrowser(() => type.launch({ headless: true }), `timeline-still ${name}`);
+      /** 한 칸을 브라우저가 꺼지면 다시 재며 잰다. 두 번 다 꺼졌으면 「재지 않음」이다. */
+      const cellScene = (scene, run) => async () =>
+        (await keeper.run(scene, run)) ?? { numbers: null, verdict: { verdict: "재지 않음", reasons: ["재는 도중 브라우저가 두 번 꺼졌다"] } };
       try {
-        await printEngineAnchorHeader(browser, name);
+        await keeper.run("판", (browser) => printEngineAnchorHeader(browser, name));
         for (let run = 1; run <= repeat; run += 1) {
           for (const width of widths) {
             const vp = VIEWPORTS[width];
             const tag = { set: "new", engine: name, width, recordOnly, run };
             if (sceneNames.includes("entry")) {
-              await measureCell({ ...tag, sceneKey: "entry", scene: "대화 진입", kind: "entry" }, () => entryScene(browser, name, vp, { withCard: false }));
+              await measureCell({ ...tag, sceneKey: "entry", scene: "대화 진입", kind: "entry" }, cellScene(`대화 진입 ${width}`, (browser) => entryScene(browser, name, vp, { withCard: false })));
             }
             if (sceneNames.includes("entry-card")) {
-              await measureCell({ ...tag, sceneKey: "entry-card", scene: "대화 진입 + 링크 카드 0.7초 늦게", kind: "entry" }, () =>
-                entryScene(browser, name, vp, { withCard: true })
+              await measureCell({ ...tag, sceneKey: "entry-card", scene: "대화 진입 + 링크 카드 0.7초 늦게", kind: "entry" },
+                cellScene(`대화 진입 + 카드 ${width}`, (browser) => entryScene(browser, name, vp, { withCard: true }))
               );
             }
             if (sceneNames.includes("entry-small") && SMALL_WIDTHS.includes(width)) {
               for (const count of SMALL_SIZES) {
-                await measureCell({ ...tag, sceneKey: `entry-small-${count}`, scene: `작은 대화 진입(메시지 ${count}개)`, kind: "entry" }, () =>
-                  entryScene(browser, name, vp, { withCard: false, small: count })
+                await measureCell({ ...tag, sceneKey: `entry-small-${count}`, scene: `작은 대화 진입(메시지 ${count}개)`, kind: "entry" },
+                  cellScene(`작은 대화 진입 ${count}개 ${width}`, (browser) => entryScene(browser, name, vp, { withCard: false, small: count }))
                 );
               }
             }
@@ -700,19 +705,29 @@ async function runNewScenes() {
                 pushCell({ ...tag, sceneKey: "content", scene: "링크 카드 · 반응 · 더 불러오기", verdict: "재지 않음", numbers: null, loadBefore: gate.load, note: `부하 ${gate.load} > ${loadMax}` });
               } else {
                 const before = cells.length;
-                await contentScenes(browser, name, vp, recordOnly).catch((error) => {
-                  pushCell({ ...tag, sceneKey: "content", scene: "링크 카드 · 반응 · 더 불러오기", verdict: "장면 못 만듦", numbers: null, reasons: [String(error.message ?? error).split("\n")[0]] });
+                const notDone = (verdict, reason) => pushCell({ ...tag, sceneKey: "content", scene: "링크 카드 · 반응 · 더 불러오기", verdict, numbers: null, reasons: [reason] });
+                const done = await keeper.run(`링크 카드 · 반응 · 더 불러오기 ${width}`, async (browser) => {
+                  cells.length = before; // 꺼지기 전까지 잰 칸은 버린다
+                  await contentScenes(browser, name, vp, recordOnly).catch((error) => {
+                    if (isBrowserLost(error)) throw error;
+                    notDone("장면 못 만듦", String(error.message ?? error).split("\n")[0]);
+                  });
+                  return true;
                 });
+                if (done === null) {
+                  cells.length = before;
+                  notDone("재지 않음", "재는 도중 브라우저가 두 번 꺼졌다");
+                }
                 for (const cell of cells.slice(before)) cell.run = run;
               }
             }
             if (sceneNames.includes("older-join")) {
-              await measureCell({ ...tag, sceneKey: "older-join", scene: "옛 쪽의 마지막 글에 이어지는 말풍선", kind: "reading" }, () => joinScene(browser, vp));
+              await measureCell({ ...tag, sceneKey: "older-join", scene: "옛 쪽의 마지막 글에 이어지는 말풍선", kind: "reading" }, cellScene(`이어지는 말풍선 ${width}`, (browser) => joinScene(browser, vp)));
             }
           }
         }
       } finally {
-        await browser.close();
+        await keeper.close();
       }
     }
   } finally {

@@ -3663,7 +3663,7 @@
     -webkit-line-clamp: 3;
   }
 }
-/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. */
+/* 셋째 줄의 까닭(끊김 · 누구를 기다리나): 촘촘한 두 줄까지. 폰 폭의 칸(44)은 세 줄까지 담는다: 손가락으로는 잘린 뒤를 볼 길(`title`)이 없다. */
 @utility request-card-aside {
   display: -webkit-box;
   flex: 0 1 auto;
@@ -3676,6 +3676,10 @@
   line-height: 1.25;
   text-align: end;
   word-break: keep-all;
+
+  @media (width < 600px) {
+    -webkit-line-clamp: 3;
+  }
 }
 @utility request-card-wake {
   position: relative;

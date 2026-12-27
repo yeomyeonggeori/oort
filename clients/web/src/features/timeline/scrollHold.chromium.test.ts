@@ -102,6 +102,7 @@ function installLab() {
   let hold: ReturnType<Window["__scrollHold"]["holdScrollPosition"]> | null = null;
   let rowAttribute = "data-row";
   let drawOnScroll: (() => void) | null = null;
+  let landWheel: (() => void) | null = null;
   const rowAt = (index: number) => list.children[index] as HTMLElement;
   /** 줄을 `amount`px 키운다(0 · 120 · 400 가운데 하나). */
   const grow = (row: HTMLElement, amount: number) => {
@@ -201,6 +202,23 @@ function installLab() {
             box.dispatchEvent(new WheelEvent("wheel", { deltaY: amount }));
             box.scrollTop += amount;
           }
+          // WebKit 이 아직 옮기는 중인 휠의 나머지 `amount`px 를 흉내 낸다: 자리를 못 박으면(`scrollTop =`) 버려지고, `scrollBy` 면 남아 `landWheel` 에서 닿는다(#8126).
+          else if (name === "wheelLeft") {
+            const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+            let left = amount;
+            Object.defineProperty(box, "scrollTop", {
+              configurable: true,
+              get: () => own.get!.call(box),
+              set: (to: number) => {
+                left = 0;
+                own.set!.call(box, to);
+              },
+            });
+            landWheel = () => {
+              Reflect.deleteProperty(box, "scrollTop");
+              box.scrollTop += left;
+            };
+          } else if (name === "landWheel") landWheel?.();
           else if (name === "expectScripted") hold?.expectScripted(value === "bottom" ? "bottom" : undefined);
           else if (name === "key") box.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
           else if (name === "pointer") box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -319,6 +337,13 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     const scripted = await scene({ kind: "plain", hold: true, startTop: 500, steps: ["growAbove:120+scroll:200"], inFrame: true });
     expect(Math.abs(scripted.moved - -200)).toBeLessThanOrEqual(1);
     expect(scripted.scrollTop).toBe(820);
+  });
+
+  it.skipIf(!chromiumAvailable)("평범한 목록: 휠로 내리는 중 위의 줄이 자라고 줄어도, 아직 옮기던 휠의 나머지를 버리지 않는다 (#8126)", async () => {
+    for (const [before, step] of [[[], "growAbove:120"], [["growAbove:120"], "growAbove:0"]] as const) {
+      const held = await scene({ kind: "plain", hold: true, startTop: 500, before: [...before], steps: [`wheelLeft:30+${step}`, "landWheel:1"] });
+      expect(Math.abs(held.moved - -30), step).toBeLessThanOrEqual(1);
+    }
   });
 
   it.skipIf(!chromiumAvailable)("평범한 목록: 스크롤해 내려와 닿은 바닥은 줄이 자라고 새 줄이 붙어도 바닥이다", async () => {

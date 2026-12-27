@@ -223,6 +223,18 @@ describe("진입 자리 잡기 전의 맨 위 닿음은 옛 쪽을 읽지 않는
     expect(pill()).not.toBeNull();
   });
 
+  it("이미 바닥이면 목록의 알림이 늦어도 「최신 메시지로 이동」을 세우지 않는다. 위로 올라가면 선다 (#8126)", () => {
+    const pill = () => document.querySelector("[data-testid='jump-latest']");
+    act(() => virtuoso.atBottomStateChange?.(false));
+    Object.defineProperties(scroller(), { scrollHeight: { value: 2_400 }, clientHeight: { value: 800 } });
+    scroller().scrollTop = 1_600;
+    advance(REVEAL_FAILSAFE_MS + 1_500);
+    expect(pill()).toBeNull();
+    scroller().scrollTop = 500;
+    advance(300);
+    expect(pill()).not.toBeNull();
+  });
+
   describe("상자를 아직 모를 때도 진입 중이다 (#8183)", () => {
     beforeEach(() => {
       act(() => root?.unmount());

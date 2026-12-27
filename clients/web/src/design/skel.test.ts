@@ -389,9 +389,11 @@ async function traceHostHeight(
 }
 
 /**
- * #3100: the ladder asserts a per-FRAME step (|Δh| ≤ 12px per frame), which
+ * #3100: the ladder asserts how fast the height moves, which
  * is only a statement about the product when frames arrive at display
- * cadence. A starved renderer skips frames and the same smooth transition
+ * cadence. The cap is px per millisecond, not px per frame (#8126): the
+ * smooth 76px collapse steps 10px on a 120Hz display and 19px on a 60Hz one,
+ * so "12px per frame" was red on every 60Hz machine. A starved renderer skips frames and the same smooth transition
  * shows a bigger step (measured under load: 13/14/15/17 vs cap 12). A trace
  * with a frame gap above STARVED_FRAME_MS therefore says nothing about the
  * product and is re-taken on a fresh page (up to TRACE_ATTEMPTS). Unlike a
@@ -400,6 +402,8 @@ async function traceHostHeight(
  * as-is (it fails loudly, it is never skipped).
  */
 const STARVED_FRAME_MS = 40;
+/** 12px in one 120Hz frame. A 60Hz frame may move 24px; the whole 76px collapse in one frame stays far above. */
+const MAX_PX_PER_MS = 12 / (1_000 / 120);
 const TRACE_ATTEMPTS = 6;
 
 function maxFrameGap(trace: HeightTrace): number {
@@ -449,20 +453,34 @@ function nearestSampleIndex(samples: HeightSample[], t: number): number {
 function assertHeightLadder(
   trace: HeightTrace,
   label: string,
-  maxStepCap = 12
+  maxPxPerMs = MAX_PX_PER_MS
 ): void {
   const { samples, heightTransitionEnd, opacityTransitionEnd } = trace;
   expect(samples.length, `${label}: no frames`).toBeGreaterThan(4);
   const compact = formatTrace(samples);
-  const deltas: number[] = [];
+  // How far each step overshoots what the elapsed time allows. `t` is when the callback ran, not when the frame was due, so a late
+  // callback shortens the next gap: a step counts as at least one of this trace's own (median) frames. A starved gap earns no more than STARVED_FRAME_MS.
+  const gaps = samples.slice(1).map((s, i) => s.t - samples[i]!.t).sort((a, b) => a - b);
+  const frame = gaps[Math.floor(gaps.length / 2)]!;
+  let worst = { over: Number.NEGATIVE_INFINITY, dh: 0, dt: 0 };
+  let maxStep = 0;
   for (let i = 1; i < samples.length; i += 1) {
-    deltas.push(samples[i]!.h - samples[i - 1]!.h);
+    const dh = Math.abs(samples[i]!.h - samples[i - 1]!.h);
+    const dt = samples[i]!.t - samples[i - 1]!.t;
+    const over = dh - maxPxPerMs * Math.min(STARVED_FRAME_MS, Math.max(frame, dt));
+    if (over > worst.over) worst = { over, dh, dt };
+    maxStep = Math.max(maxStep, dh);
   }
-  const maxStep = Math.max(0, ...deltas.map((d) => Math.abs(d)));
+  // On any display, one step is never most of the way: a short travel (14px) could otherwise pop inside one 60Hz frame's allowance.
+  const travel = Math.abs(samples[samples.length - 1]!.h - samples[0]!.h);
   expect(
     maxStep,
-    `${label}: max single-frame |Δh|=${maxStep} (cap ${maxStepCap})\n${compact}`
-  ).toBeLessThanOrEqual(maxStepCap);
+    `${label}: |Δh|=${maxStep} in one step of a ${travel}px travel\n${compact}`
+  ).toBeLessThanOrEqual(travel / 2);
+  expect(
+    worst.over,
+    `${label}: |Δh|=${worst.dh} in ${worst.dt}ms (cap ${maxPxPerMs.toFixed(2)}px/ms)\n${compact}`
+  ).toBeLessThanOrEqual(0.01);
 
   const first = samples[0]!.h;
   const last = samples[samples.length - 1]!.h;
@@ -1040,7 +1058,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "Drafts empty: host height steps ≤12px, monotonic, frozen after is-settled",
+    "Drafts empty: host height never pops, monotonic, frozen after is-settled",
     async () => {
       const samples = await traceCleanCadence("drafts", { width: 390, height: 800 });
       assertHeightLadder(samples, "drafts-empty");
@@ -1049,7 +1067,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "sidebar 2-channel: host height steps ≤12px, monotonic, frozen after is-settled",
+    "sidebar 2-channel: host height never pops, monotonic, frozen after is-settled",
     async () => {
       const samples = await traceCleanCadence("sidebar", { width: 390, height: 800 });
       assertHeightLadder(samples, "sidebar-2ch");
@@ -1058,7 +1076,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "sidebar 5-channel grow: host height steps ≤12px, monotonic, height transitionend fires",
+    "sidebar 5-channel grow: host height never pops, monotonic, height transitionend fires",
     async () => {
       const samples = await traceCleanCadence("sidebar5", { width: 390, height: 800 });
       assertHeightLadder(samples, "sidebar-5ch");
@@ -1067,12 +1085,13 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "sidebar 12-channel grow: host height steps ≤12px, monotonic, height transitionend fires",
+    "sidebar 12-channel grow: host height never pops, monotonic, height transitionend fires",
     async () => {
       const samples = await traceCleanCadence("sidebar12", { width: 390, height: 800 });
       // 224px on --motion-standard ease-out peaks ~30px/frame at 120Hz.
       // Cap 64 still fails the unanimated 224 jump; 12 would fail the ladder.
-      assertHeightLadder(samples, "sidebar-12ch", 64);
+      // 64px in one 60Hz frame.
+      assertHeightLadder(samples, "sidebar-12ch", 64 / (1_000 / 60));
     },
     60_000
   );

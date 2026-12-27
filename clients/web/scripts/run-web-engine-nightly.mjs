@@ -14,17 +14,22 @@
 //     통과하지 않도록 시작 전에 닫혀서 실패한다.
 // =============================================================================
 
-import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCommand } from "./run-command.mjs";
 import { parseShard, shardOf } from "./shard.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QUARANTINE_PATH = resolve(WEB_ROOT, "gates/quarantine.json");
 const DEFAULT_TIMEOUT_MS = Number(process.env.WEB_NIGHTLY_TIMEOUT_MS || 10 * 60 * 1000);
+/** 브라우저 시험 한 묶음의 한도. 클라우드에서 2026-12-27 에 136파일이 34분 걸렸다(파일 셋씩). */
+const BROWSER_TIMEOUT_MS = Math.max(DEFAULT_TIMEOUT_MS * 2, 45 * 60 * 1000);
+/** 모두 합친 한도. 야간 잡(90분, 설치 5분)이 통째로 끊기면 요약도 없으므로, 그 전에 남은 것을 「돌지 못함」(실패)으로 적고 끝낸다. */
+const BUDGET_MS = Number(process.env.WEB_NIGHTLY_BUDGET_MS || 82 * 60 * 1000);
+const STARTED_AT = Date.now();
 /** 게이트가 재지 못했다고 스스로 말하는 종료 코드(`gates/still-measure.mjs` 의 `finalVerdict`). 어느 게이트든 같다. */
 const NOT_MEASURED_EXIT = 3;
 const NODE_BIN = process.execPath;
@@ -104,7 +109,8 @@ function buildGateCatalog(engines) {
       script: "gates/gate-background-resume.mjs",
       env: engineEnv("BACKGROUND_GATE_ENGINE", engines, { single: true }),
     },
-    { name: "gate:boot", phase: "prod-dist", script: "gates/gate-boot-budget.mjs" },
+    // 바로 앞에서 지은 `dist/` 를 그대로 쓴다(혼자 돌릴 때는 스스로 짓는다).
+    { name: "gate:boot", phase: "prod-dist", script: "gates/gate-boot-budget.mjs", env: { BOOT_GATE_REUSE_DIST: "1" } },
     { name: "gate:channel-header", phase: "prod-dist", script: "gates/gate-channel-header.mjs" },
     { name: "gate:composer", phase: "prod-dist", script: "gates/gate-composer.mjs" },
     { name: "gate:connection", phase: "prod-dist", script: "gates/gate-connection.mjs" },
@@ -145,6 +151,8 @@ function buildGateCatalog(engines) {
       phase: "prod-dist",
       script: "gates/gate-suggest-fold.mjs",
       env: engineEnv("SUGGEST_FOLD_ENGINES", engines),
+      // 184줄, 클라우드에서 한 줄에 2.8초쯤이라 다 돌면 9분에 가깝다(밤에 끝까지 돈 적은 아직 없다).
+      timeoutMs: 20 * 60 * 1000,
     },
     { name: "gate:theme", phase: "prod-dist", script: "gates/gate-theme.mjs" },
     {
@@ -292,47 +300,9 @@ function checkInstalledBrowsers(engines) {
   }
 }
 
-function runCommand(cmd, args, { env = {}, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-  const started = Date.now();
-  return new Promise((resolveRun) => {
-    const child = spawn(cmd, args, {
-      cwd: WEB_ROOT,
-      env: { ...process.env, ...env },
-      stdio: "inherit",
-    });
-    let timedOut = false;
-    const timer =
-      timeoutMs > 0
-        ? setTimeout(() => {
-            timedOut = true;
-            child.kill("SIGTERM");
-            setTimeout(() => child.kill("SIGKILL"), 5_000).unref();
-          }, timeoutMs)
-        : null;
-
-    child.once("error", (err) => {
-      if (timer) clearTimeout(timer);
-      resolveRun({
-        code: 1,
-        durationMs: Date.now() - started,
-        detail: `실행 실패: ${err.message}`,
-      });
-    });
-    child.once("close", (code, signal) => {
-      if (timer) clearTimeout(timer);
-      const durationMs = Date.now() - started;
-      if (timedOut) {
-        resolveRun({ code: 124, durationMs, detail: `시간 초과 (${Math.round(timeoutMs / 1000)}s)` });
-        return;
-      }
-      if (signal) {
-        resolveRun({ code: 1, durationMs, detail: `시그널 종료 (${signal})` });
-        return;
-      }
-      resolveRun({ code: code ?? 1, durationMs, detail: code === 0 ? "ok" : `exit ${code}` });
-    });
-  });
-}
+/** 남은 시간 안에서만 돌린다. */
+const run = (cmd, args, { env, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) =>
+  runCommand(cmd, args, { cwd: WEB_ROOT, env, timeoutMs: Math.max(60_000, Math.min(timeoutMs, BUDGET_MS - (Date.now() - STARTED_AT))) });
 
 function fmtSeconds(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
@@ -353,10 +323,10 @@ async function runBrowserTests(files, quarantine, results) {
   const tmpDir = mkdtempSync(join(tmpdir(), "oort-web-nightly-vitest-"));
   const reportFile = join(tmpDir, "vitest-report.json");
   try {
-    const res = await runCommand(
+    const res = await run(
       NPX_BIN,
       ["vitest", "run", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...active],
-      { timeoutMs: Math.max(DEFAULT_TIMEOUT_MS * 2, 20 * 60 * 1000) }
+      { timeoutMs: BROWSER_TIMEOUT_MS }
     );
 
     if (!existsSync(reportFile)) {
@@ -553,8 +523,13 @@ async function main() {
       results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
       return null;
     }
+    if (Date.now() - STARTED_AT >= BUDGET_MS) {
+      console.error(`\n--- [FAIL] ${gate.name}: 시간이 모자라 돌지 못함 ---`);
+      results.failed.push({ name: gate.name, durationMs: 0, detail: "시간이 모자라 돌지 못함" });
+      return 1;
+    }
     console.log(`\n=== [RUN] ${gate.name} (${gate.script}) ===`);
-    const { code, durationMs, detail } = await runCommand(NODE_BIN, [gate.script], { env: gate.env ?? {} });
+    const { code, durationMs, detail } = await run(NODE_BIN, [gate.script], { env: gate.env ?? {}, timeoutMs: gate.timeoutMs });
     if (code === 0) {
       console.log(`--- [PASS] ${gate.name} (${fmtSeconds(durationMs)}) ---`);
       results.passed.push({ name: gate.name, durationMs });
@@ -600,8 +575,8 @@ async function main() {
       const bundleOnly = browserKind === "browser";
       console.log(`\n=== [BUILD] ${bundleOnly ? "npx vite build" : "npm run build"} (표준 dist/) ===`);
       const buildRes = bundleOnly
-        ? await runCommand(NPX_BIN, ["vite", "build"])
-        : await runCommand(NPM_BIN, ["run", "build"]);
+        ? await run(NPX_BIN, ["vite", "build"])
+        : await run(NPM_BIN, ["run", "build"]);
       buildOk = buildRes.code === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"));
       if (!buildOk) {
         for (const gate of prodGates) {
@@ -629,7 +604,7 @@ async function main() {
       continue;
     }
     console.log(`\n=== [BUILD] npx vite build --mode ${mode} ===`);
-    const buildRes = await runCommand(NPX_BIN, ["vite", "build", "--mode", mode]);
+    const buildRes = await run(NPX_BIN, ["vite", "build", "--mode", mode]);
     if (buildRes.code !== 0) {
       for (const gate of modeGates) {
         if (quarantine.has(gate.name)) {

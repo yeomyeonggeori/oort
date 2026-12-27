@@ -175,16 +175,21 @@ describe.skipIf(ENGINES.length === 0)("기다리는 코메토", () => {
       const { page, close } = await open(engine);
       try {
         await rolling(page);
-        const { gone, still } = await page.evaluate(async () => {
+        const { gone, still, late } = await page.evaluate(async () => {
           (window as never as { finish: () => void }).finish();
           const from = performance.now();
           const frame = () => new Promise((done) => requestAnimationFrame(done));
           while (!document.getElementById("app")) await frame();
-          const still = document.querySelector<HTMLElement>("[data-testid=boot-wait]")?.dataset.act;
+          // 물러남은 앱이 선 뒤의 효과가 적는다. 느린 기계에서는 앱이 선 그 프레임보다 한두 프레임 늦다.
+          const act = () => document.querySelector<HTMLElement>("[data-testid=boot-wait]")?.dataset.act;
+          let late = 0;
+          for (; late < 10 && act() !== undefined && act() !== "leave"; late += 1) await frame();
+          const still = act();
           while (document.querySelector("[data-testid=boot-wait]")) await frame();
-          return { gone: performance.now() - from, still };
+          return { gone: performance.now() - from, still, late };
         });
         expect(still).toBe("leave");
+        expect(late).toBeLessThanOrEqual(3);
         expect(gone).toBeLessThan(WAIT_LEAVE_MS + 300);
       } finally {
         await close();

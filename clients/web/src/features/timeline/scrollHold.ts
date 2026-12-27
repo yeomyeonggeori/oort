@@ -493,7 +493,10 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const off = spot - target.top;
     // scrollTop 은 정수라 반 픽셀은 더 바로잡지 못한다.
     if (Math.abs(off) <= 0.5) return false;
-    place(scroller.scrollTop + off);
+    // `holdPrepend` 와 같은 까닭으로 자리를 못 박지 않고 옮길 만큼만 말한다: 못 박으면 WebKit 이 아직 옮기던 휠의 나머지를 버린다(밤 검사: 한 칸 30px 가운데 28px).
+    scroller.scrollBy(0, off);
+    placed = scroller.scrollTop;
+    foldStill = 0;
     return true;
   };
 

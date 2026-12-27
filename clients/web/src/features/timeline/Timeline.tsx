@@ -1225,8 +1225,10 @@ export function Timeline({
     let timer = 0;
     const wait = () => {
       timer = window.setTimeout(() => {
-        // 들어가는 중이면 바닥으로 데려가는 중이다: 누를 까닭이 없는 필을 세우지 않는다(#8126 — 느린 기계에서 들어갈 때마다 깜빡였다).
-        if (enteringRef.current !== null) wait();
+        // 들어가는 중이거나 이미 바닥이면 누를 까닭이 없다. 목록은 바닥에 닿은 것을 50ms 넘게 늦게 알려(4.18.11), 느린 기계에서는 들어갈 때마다 깜빡였다(#8126).
+        const scroller = scrollerElRef.current;
+        const seated = scroller !== null && scroller.scrollTop > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= AT_BOTTOM_SLACK_PX;
+        if (enteringRef.current !== null || seated) wait();
         else setShowJumpLatest(true);
       }, JUMP_LATEST_SHOW_DELAY_MS);
     };

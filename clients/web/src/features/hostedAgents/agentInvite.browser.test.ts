@@ -145,7 +145,7 @@ afterAll(async () => {
   await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
   await vite?.close();
   if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
-});
+}, 60_000);
 
 const FAKE_SOCKET = `
 (() => {

@@ -6,7 +6,7 @@ import { compile } from "tailwindcss";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
-import { installSlowPage, slowDown } from "../../../gates/slow-page.mjs";
+import { installSlowPage, slowDown, slowRate } from "../../../gates/slow-page.mjs";
 
 /**
  * 옛 쪽 읽기가 실패한 뒤에도, 진입 직후 이미 맨 위에 닿아 있어도 옛 글을 다시 읽는다(#5662, #5641 검수 K2).
@@ -551,7 +551,8 @@ describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들�
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
       await wait(page, 400);
-      await slowDown(page, 8);
+      const rate = slowRate(8);
+      await slowDown(page, rate);
       const seen = await page.evaluate(async (selector) => {
         window.__timelineOlder.open("few");
         const gaps: number[] = [];
@@ -579,7 +580,7 @@ describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들�
         const scroller = document.querySelector<HTMLElement>(selector)!;
         return { off: gaps.filter((gap) => gap > 1).length, worst: Math.max(...gaps), frames: gaps.length, pills, overflow: scroller.scrollHeight - scroller.clientHeight };
       }, SCROLLER);
-      const where = `${label(cell)} ${JSON.stringify(seen)}`;
+      const where = `${label(cell)} ${rate.toFixed(1)}배 ${JSON.stringify(seen)}`;
       // 넘치지 않으면 맨 위가 곧 바닥이라 잴 것이 없다.
       expect(seen.overflow, where).toBeGreaterThan(100);
       expect({ off: seen.off, pills: seen.pills }, where).toEqual({ off: 0, pills: 0 });

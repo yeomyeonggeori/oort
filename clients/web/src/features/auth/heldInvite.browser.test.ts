@@ -55,7 +55,7 @@ afterAll(async () => {
   for (const browser of browsers.values()) await browser.close();
   await vite?.close();
   if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
-});
+}, 60_000);
 
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
