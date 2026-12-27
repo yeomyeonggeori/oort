@@ -1602,7 +1602,8 @@ async fn send_6760(
 /// One owner-departure path end to end at its real route: before, the connection stands and
 /// reads (positive control); the route answers 200; after, PX1's four effects hold (connection
 /// `cleanup_pending`, live credentials 0, agent paused, waiting forward · seat requests 0), the
-/// bearer is refused, and exactly one departure audit row names the cause. `undo` (when given)
+/// bearer is refused, and exactly one departure audit row names the cause. What the connection had
+/// subscribed to is gone with one line that says why (ADR-0162 증보 21 DP8). `undo` (when given)
 /// restores the person — the connection stays retired and the bearer stays refused.
 /// A membership request at a route: method, url, the caller's token, an optional body.
 type RouteCall6760 = (reqwest::Method, String, String, Option<Value>);
@@ -1637,6 +1638,18 @@ async fn assert_departure_retires_6760(
         status, 200,
         "{path}: the owner stands, the connection reads: {body}"
     );
+    sqlx::query(
+        "INSERT INTO agent_port_event_subscription \
+           (workspace_id, connection_id, subscription_id, callback_url, callback_host, \
+            secret_sealed, expires_at, last_seen_inbox_seq) \
+         VALUES ($1, $2, 'sub_' || replace($2::text, '-', ''), 'https://hook.example/events', \
+                 'hook.example', decode(repeat('00', 32), 'hex'), now() + interval '1 day', 0)",
+    )
+    .bind(d.px.workspace)
+    .bind(d.px.connection)
+    .execute(&su)
+    .await
+    .expect("seed an event subscription");
 
     let (method, url, jwt, body) = leave(&d, &base);
     let (status, answer) = send_6760(&client, method, url, &jwt, body).await;
@@ -1671,6 +1684,30 @@ async fn assert_departure_retires_6760(
         .await,
         1,
         "{path}: one disconnect row with the cause as its trigger"
+    );
+    let subscriptions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_port_event_subscription WHERE connection_id = $1",
+    )
+    .bind(d.px.connection)
+    .fetch_one(&su)
+    .await
+    .expect("subscriptions");
+    let ended: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail - 'schema' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent_port.events.ended' AND target_id = $2",
+    )
+    .bind(d.px.workspace)
+    .bind(d.px.connection)
+    .fetch_all(&su)
+    .await
+    .expect("end lines");
+    assert_eq!(
+        (subscriptions, ended),
+        (
+            0,
+            vec![json!({"host": "hook.example", "reason": "disconnected"})]
+        ),
+        "{path}"
     );
 
     if let Some(undo) = undo {

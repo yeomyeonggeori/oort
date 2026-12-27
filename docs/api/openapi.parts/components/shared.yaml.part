@@ -670,10 +670,16 @@ components:
         Agent bearer is missing, malformed, expired, revoked, inactive, or
         otherwise invalid. The response body is empty. A missing credential
         has no `error` parameter; a presented invalid credential uses
-        `error="invalid_token"`.
+        `error="invalid_token"`. An OAuth access token past its 30 minutes is
+        refused like any other and, while the connection can still be renewed,
+        nothing else happens (ADR-0162 증보 21 DP3).
       headers:
         WWW-Authenticate:
-          description: Bearer challenge scoped to `agent:port:connect`.
+          description: >
+            Bearer challenge scoped to `agent:port:connect`. While the operator
+            has the OAuth server on, its `scope` names every scope a connection
+            can hold and `resource_metadata` points at the protected-resource
+            metadata (ADR-0162 증보 11 OA2, 증보 21 DP1).
           schema:
             type: string
         Cache-Control:

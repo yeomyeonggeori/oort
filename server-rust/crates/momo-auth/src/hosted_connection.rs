@@ -1195,7 +1195,8 @@ pub async fn resolve_hosted_tool_identity_in_tx(
     }))
 }
 
-/// The agent's live hosted connection id, if it has one.
+/// The agent's attached hosted connection id, if it has one
+/// ([`momo_wire::hosted_attached_sql`]).
 ///
 /// A narrower answer than [`resolve_hosted_tool_identity_in_tx`] for producers
 /// that are acting on the agent's behalf rather than as it: there is no bearer
@@ -1208,26 +1209,21 @@ pub async fn active_hosted_connection_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<Uuid>, sqlx::Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(concat!(
         "SELECT hc.id FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
           WHERE hc.workspace_id=$1 AND hc.agent_member_id=$2 \
-            AND hc.status='active' AND hc.proved_at IS NOT NULL \
-            AND t.kind='agent_bearer' \
-            AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-            AND t.revoked_at IS NULL \
-            AND (t.expires_at IS NULL OR t.expires_at > now()) \
-            AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id \
-            AND t.audience=$3 \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
             AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
                              WHERE tal.workspace_id=hc.workspace_id \
                                AND tal.agent_member_id=hc.agent_member_id \
                                AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id LIMIT 1",
-    )
+    ))
     .bind(workspace_id)
     .bind(agent_member_id)
-    .bind(HOSTED_AGENT_PORT_AUDIENCE)
     .fetch_optional(&mut *conn)
     .await
 }
@@ -1236,11 +1232,11 @@ pub async fn active_hosted_connection_in_tx(
 /// credential **not revoked**? The one question a long-waiting card must ask of the connection it
 /// was raised through (ADR-0186 증보 v5 U-d 「재증명」).
 ///
-/// It is [`active_hosted_connection_in_tx`] with the one clause a day-old card cannot meet taken
-/// out: the credential's **expiry**. An OAuth connection's `active_token_id` is a 30-minute access
-/// token that is renewed when the agent next calls, so by the time a person taps a card that waited
-/// for them it has long lapsed — and a lapsed credential is routine, not a reason to refuse the
-/// person's yes. A **revoked** one is deliberate (an operator's emergency revoke, a refresh-token
+/// It is [`active_hosted_connection_in_tx`] with the one clause a long-waiting card may not meet
+/// taken out: the credential's **end** — of the access token and of what would renew it alike. An
+/// OAuth connection's `active_token_id` is a 30-minute access token that is renewed when the agent
+/// next calls, so by the time a person taps a card that waited for them it has long lapsed — and a
+/// lapsed credential is routine, not a reason to refuse the person's yes. A **revoked** one is deliberate (an operator's emergency revoke, a refresh-token
 /// reuse, a disconnect) and still ends the card; so does a connection that is no longer `active`,
 /// not proved, another agent's, or a different id (a connection torn down and made again is another
 /// connection). Nothing here reads the bearer: the caller holds none (a person is deciding).
@@ -1632,6 +1628,15 @@ pub async fn is_hosted_agent_activated_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `momo-wire` spells the audience and the classes itself (it depends on nothing here).
+    #[test]
+    fn the_shared_attached_condition_names_this_ports_credentials() {
+        let condition = momo_wire::hosted_attached_sql!();
+        assert!(condition.contains(&format!("t.audience = '{HOSTED_AGENT_PORT_AUDIENCE}'")));
+        assert!(condition.contains("('hosted_active', 'hosted_oauth_access')"));
+        assert!(condition.contains("'hosted_oauth_refresh'"));
+    }
 
     #[test]
     fn pairing_envelope_is_strict_and_round_trips_workspace() {

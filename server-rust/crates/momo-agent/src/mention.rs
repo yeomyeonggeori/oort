@@ -227,27 +227,13 @@ pub async fn load_mention_candidates_in_tx(
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
+                    AND {attached} \
                   ORDER BY hc.id LIMIT 1) AS hosted_active_connection_id, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                    JOIN token t ON t.workspace_id = hc.workspace_id \
                                 AND t.id = hc.active_token_id \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
+                    AND {attached} \
                     AND $2 = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id))) AS hosted_channel_approved, \
                 EXISTS ( \
                   SELECT 1 FROM membership ms \
@@ -289,20 +275,7 @@ pub async fn load_mention_candidates_in_tx(
                 (SELECT o.display_name FROM member o \
                   WHERE o.workspace_id = m.workspace_id AND o.id = a.owner_human_id) \
                   AS owner_display_name, \
-                COALESCE((SELECT t.last_used_at > now() - make_interval(secs => $3) \
-                   FROM hosted_agent_connection hc \
-                   JOIN token t ON t.workspace_id = hc.workspace_id \
-                                AND t.id = hc.active_token_id \
-                  WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                    AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                    AND t.kind = 'agent_bearer' \
-                    AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
-                    AND t.revoked_at IS NULL \
-                    AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                    AND t.hosted_connection_id = hc.id \
-                    AND t.actor_member_id = hc.agent_member_id \
-                    AND t.audience = '/v1/mcp/agent-port' \
-                  ORDER BY hc.id LIMIT 1), false) AS hosted_recently_seen, \
+                {recently_seen} AS hosted_recently_seen, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
                     AND hc.status IN ('pairing_pending','detected')) AS hosted_reconnectable, \
@@ -338,7 +311,12 @@ pub async fn load_mention_candidates_in_tx(
                  AND tal.archived_at IS NOT NULL \
             ) \
           ORDER BY m.created_at ASC, m.id ASC"
-        .replace("{trial_facts}", crate::connector_trial::TRIAL_FACTS_SQL);
+        .replace("{trial_facts}", crate::connector_trial::TRIAL_FACTS_SQL)
+        .replace("{attached}", momo_wire::hosted_attached_sql!())
+        .replace(
+            "{recently_seen}",
+            crate::subscription::HOSTED_RECENTLY_SEEN_SQL,
+        );
     let rows = sqlx::query(&sql)
         .bind(workspace_id)
         .bind(channel_id)
