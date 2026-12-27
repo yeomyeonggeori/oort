@@ -7,7 +7,7 @@
 //!
 //! | 시험 | 증명 | 빨개지면 |
 //! |---|---|---|
-//! | `every_kind_of_call_leaves_one_exact_row` | 성공·-32602(인자 형식·모르는 인자·모르는 도구)·409·-32700(깨진 JSON)·-32600(배열·중복 헤더·64KiB 초과·Accept 누락 415)·-32022·-32020(Mcp-Method·Mcp-Name·프로토콜 헤더 누락)·-32601·legacy initialize·202가 각각 정확히 한 행이고 거절마다 `reason` 토큰이 붙으며 키 집합이 고정 | 결과 매핑·method/tool 분류·전송 거절 경로의 기록 중 하나가 빠짐 |
+//! | `every_kind_of_call_leaves_one_exact_row` | 성공·-32602(인자 형식·모르는 인자·모르는 도구)·409·-32700(깨진 JSON)·-32600(배열·중복 헤더·64KiB 초과·JSON을 안 받는다는 Accept 406)·-32022·-32020(Mcp-Method·Mcp-Name·프로토콜 헤더 누락)·-32601·legacy initialize·202가 각각 정확히 한 행이고 거절마다 `reason` 토큰이 붙으며 키 집합이 고정 | 결과 매핑·method/tool 분류·전송 거절 경로의 기록 중 하나가 빠짐 |
 //! | `the_counts_tell_a_wake_that_saw_the_job_from_one_that_did_not` | 같은 도구가 성공이어도 `oort_inbox_read`는 받은 이벤트 수·`agent_job` 수, `oort_job_start`는 가져간 job 수(0/1)가 행에 남아, 「읽고 job을 봤는데 안 가져감」과 「읽었는데 job이 안 보임」과 「inbox가 빈 뒤 job_start가 가져감」을 가른다. id·핸들·커서·본문은 행 어디에도 없다 | 개수가 빠지거나 틀리거나 값이 새어 들어감 |
 //! | `a_tool_outside_the_view_is_named_and_the_list_says_how_many_were_offered` | 도구 범위가 모자란 연결: `tools/list`는 제공 수(`tools_listed`), 못 쓰는 도구 호출은 도구 이름 + invalid_arguments | 「목록이 비었나 일부인가」를 가리는 숫자가 사라짐 |
 //! | `a_call_that_was_not_admitted_leaves_no_row` | 위조·형식 오류 bearer(401)와 범위 없는 bearer(403)에는 이 행이 없다 | 인증 앞에서 기록하거나 신원 없는 호출을 귀속 |
@@ -559,25 +559,25 @@ async fn every_kind_of_call_leaves_one_exact_row() {
     }))
     .unwrap();
 
-    // 15. `Accept` without the event stream.
+    // 15. An `Accept` that leaves JSON out.
     let accept = wire
         .raw(
             &ping_body,
             &[
-                ("accept", "application/json"),
+                ("accept", "text/event-stream"),
                 ("mcp-protocol-version", MODERN),
                 ("mcp-method", "tools/call"),
                 ("mcp-name", "oort_ping"),
             ],
         )
         .await;
-    assert_eq!((accept.status, accept.rpc_code()), (415, Some(-32600)));
+    assert_eq!((accept.status, accept.rpc_code()), (406, Some(-32600)));
     expected.push(why(
         row(
             "tools/call",
             Some("oort_ping"),
             "protocol_error",
-            415,
+            406,
             Some(-32600),
             "modern",
             None,

@@ -1450,7 +1450,7 @@ else:
     if set(content) != {"application/json"}:
         errors.append("Agent Port request media type must be exactly application/json")
     responses = post.get("responses") or {}
-    expected_statuses = {"200", "202", "400", "401", "403", "408", "413", "415", "429", "500"}
+    expected_statuses = {"200", "202", "400", "401", "403", "406", "408", "413", "415", "429", "500"}
     if set(responses) != expected_statuses:
         errors.append(
             "Agent Port response status set drifted: "
@@ -1470,7 +1470,7 @@ else:
     )
     if success_ref != "#/components/schemas/AgentPortJSONRPCSuccessResponse":
         errors.append("Agent Port 200 must permit only the exact success envelope")
-    for error_status in ("400", "413", "415"):
+    for error_status in ("400", "406", "413", "415"):
         error_ref = (
             (((responses.get(error_status) or {}).get("content") or {}).get("application/json") or {})
             .get("schema", {}).get("$ref")
@@ -3365,8 +3365,11 @@ guard_jq --arg id "$MODERN_DISCOVER_ID" '
   and .result.serverInfo.name == "oort-agent-port"
   and .result.serverInfo.title == "oort Agent Port"
   and (.result.serverInfo.version | type == "string")
-  and .result.resultType == "server/discover"
+  and .result.resultType == "complete"
+  and .result.ttlMs == 300000
+  and .result.cacheScope == "private"
   and .result.cache == {ttlSeconds:300,scope:"private"}
+  and (.result | has("supportedVersions") | not)
   and (.error | not)' \
   "modern discovery returns the pinned sessionless Agent Port contract"
 if [ -n "$(response_header Mcp-Session-Id)" ]; then
@@ -3398,7 +3401,9 @@ guard_jq --arg id "$MODERN_LIST_ID" '
   and .id == $id
   and .result == {
     tools:[],
-    resultType:"tools/list",
+    resultType:"complete",
+    ttlMs:0,
+    cacheScope:"private",
     cache:{ttlSeconds:0,scope:"private"}
   }
   and (.error | not)' \
@@ -3542,15 +3547,15 @@ if [ -n "$(printf '%s' "$RESPONSE_BODY" | tr -d '[:space:]')" ]; then
   gate_fail agent-port-human-jwt "human JWT rejection body must be empty" "$RESPONSE_BODY"
 fi
 
-# Re-run without the required event-stream media type through a one-off call;
-# the helper intentionally always sends the valid pair.
+# Re-run with an Accept that rules JSON out through a one-off call; the helper
+# always sends the pair MCP asks for.
 set_curl_bearer "$GATE_AGENT_TOKEN"
 set_curl_body "$MODERN_DISCOVER_BODY"
 RESPONSE_STATUS="$(curl -sS -o "$RAW_RESPONSE_FILE" -w "%{http_code}" \
   --config "$CURL_AUTH_CONFIG" \
   -X POST "$BASE_URL/v1/mcp/agent-port" \
   -H 'Content-Type: application/json' \
-  -H 'Accept: application/json' \
+  -H 'Accept: text/event-stream' \
   -H 'MCP-Protocol-Version: 2026-07-28' \
   -H 'Mcp-Method: server/discover' \
   --data-binary "@$CURL_BODY_FILE")"
@@ -3558,11 +3563,11 @@ load_private_response_body || {
   echo "[openapi-rust] invalid-accept response secret scan failed; response withheld" >&2
   exit 1
 }
-if [ "$RESPONSE_STATUS" != "415" ]; then
-  gate_fail agent-port-invalid-accept "expected HTTP 415, got $RESPONSE_STATUS" "$RESPONSE_BODY"
+if [ "$RESPONSE_STATUS" != "406" ]; then
+  gate_fail agent-port-invalid-accept "expected HTTP 406, got $RESPONSE_STATUS" "$RESPONSE_BODY"
 fi
 guard_jq '.error.code == -32600' \
-  "Agent Port requires both JSON and event-stream response media types"
+  "Agent Port answers in JSON alone and refuses an Accept that rules it out"
 
 # Standalone stream/session methods are not OpenAPI operations and stay 405.
 agent_port_api GET "" "$GATE_AGENT_TOKEN"

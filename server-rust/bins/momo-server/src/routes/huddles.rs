@@ -120,6 +120,8 @@ fn huddle_error(context: &str, error: HuddleError) -> ApiError {
         // A membership change holds the workspace's membership lock: nothing was read or
         // written, so the same 503 + `Retry-After` the login and the public join give.
         HuddleError::MembershipBusy => ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS),
+        // ADR-0241 D6 (#8175).
+        HuddleError::DmUnavailable => crate::routes::messages::dm_unavailable_refusal(),
         other => ApiError::internal(context, other),
     }
 }

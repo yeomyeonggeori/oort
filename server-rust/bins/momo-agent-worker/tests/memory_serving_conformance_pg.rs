@@ -35,6 +35,7 @@
 //! | `a_failing_item_read_costs_only_the_items_and_never_the_reply` | isolation of the item read |
 //! | `a_retry_with_a_different_item_set_serves_no_items` | the item half of the F2 receipt comparison |
 //! | `memory_suggest_stores_a_pending_proposal_and_every_refusal_stores_nothing` | the tool wiring, the `#number` handles, the exemption / enablement rule |
+//! | `memory_suggest_stores_nothing_where_nothing_new_is_said` | the look before a tool is run (`tool_exec`, ADR-0241 D6, #8175): this one writes before its line does |
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -43,6 +44,7 @@ use momo_agent::memory as mem;
 use momo_agent::memory_items::{self as mem_items, ItemOutcome, NewItem};
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::provider::{ChatMessage, ChatProvider, MockChatProvider};
+use momo_agent_worker::tool_exec::{self, ToolContext};
 use momo_agent_worker::{AgentWorker, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::memory as api;
@@ -3094,6 +3096,82 @@ async fn memory_suggest_stores_a_pending_proposal_and_every_refusal_stores_nothi
         outputs.len() == 1 && outputs[0].1 && outputs[0].0.contains("too many proposals"),
         "{outputs:?}"
     );
+}
+
+/// ADR-0241 D6 (#8175). Alice talks to an agent of Bob's, and Bob blocks her. A proposal is not a line, and it is written by
+/// itself: what keeps it out is the look before the tool.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn memory_suggest_stores_nothing_where_nothing_new_is_said() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let fx = seed(&su).await;
+    let wp = momo_worker_pool().await;
+    sqlx::query("UPDATE agent SET owner_human_id = $2 WHERE member_id = $1")
+        .bind(fx.agent)
+        .bind(fx.bob)
+        .execute(&su)
+        .await
+        .expect("Bob's agent");
+    let turn = enqueue_turn(
+        &wp,
+        &fx,
+        fx.dm,
+        fx.alice,
+        None,
+        "@hermes 배포는 금요일이에요",
+        None,
+    )
+    .await;
+    let context = ToolContext {
+        workspace_id: fx.ws,
+        run_id: turn.run_id,
+        channel_id: fx.dm,
+        agent_member_id: fx.agent,
+        approved_by: fx.agent,
+        approved_host_id: None,
+        claude_subscription_agents_enabled: false,
+    };
+    for shut in [false, true] {
+        if shut {
+            let (ws, bob, alice) = (fx.ws, fx.bob, fx.alice);
+            sqlx::raw_sql(&format!(
+                "SELECT set_config('app.workspace_id', '{ws}', true); \
+                 INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{ws}', '{bob}', '{alice}')"
+            ))
+            .execute(&su)
+            .await
+            .expect("Bob blocks Alice");
+        }
+        let call = momo_agent::tools::ToolCall {
+            call_id: format!("shut-{shut}"),
+            name: "memory_suggest".to_string(),
+            arguments: json!({"kind": "fact", "text": format!("배포는 금요일이에요 ({shut})"), "evidence": [1]}),
+        };
+        let result = tool_exec::execute(&wp, &context, &call).await;
+        let proposals: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM mem_proposal WHERE workspace_id = $1")
+                .bind(fx.ws)
+                .fetch_one(&su)
+                .await
+                .expect("the proposals");
+        let lines = tool_outputs(&su, turn.run_id).await.len();
+        assert_eq!(
+            (proposals, lines),
+            (1, 1),
+            "proposals and lines, shut: {shut}: {result:?}"
+        );
+        let result = result.expect("the tool is answered");
+        assert_eq!(
+            (
+                result.is_error,
+                result.output == momo_messaging::DM_UNAVAILABLE_MESSAGE
+            ),
+            (shut, shut),
+            "{result:?}"
+        );
+    }
 }
 
 #[tokio::test]

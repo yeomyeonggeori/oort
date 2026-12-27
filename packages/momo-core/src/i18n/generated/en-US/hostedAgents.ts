@@ -3,6 +3,12 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT app"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -767,6 +773,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Awaiting approval"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "Basic"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "Reads only messages that call it and their replies"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "Change permissions"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "Full access"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "Reads past messages too"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "This server can’t create full-access invites yet"
     }
   ],
   "hostedAgents.invite.action": [
@@ -2966,6 +3008,20 @@ export const catalog: MessageCatalog = {
       "value": "Personal agents can only be added through a seat request."
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "Reads past messages in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " too"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3132,6 +3188,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try again"
+    }
+  ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "You’ll be asked once, the first time it’s called"
     }
   ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [

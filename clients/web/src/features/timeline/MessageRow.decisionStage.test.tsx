@@ -23,7 +23,7 @@ vi.mock("@momo/core/lib/api", async (original) => ({ ...await original<typeof im
 // 셸의 실제 Host 배선을 검증하고, 주변 다이얼로그·네트워크 수명만 격리해요.
 vi.mock("@/features/channels/CreateChannelDialog", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/workspace/AddWorkspaceDialog", () => ({ AddWorkspaceProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/channels/AddChannelMemberDialog", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/channels/AddChannelMemberProvider", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/NewDmDialog", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/routing/AgentProfileDialog", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/MemberProfileProvider", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));

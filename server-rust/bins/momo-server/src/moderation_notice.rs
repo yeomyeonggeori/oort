@@ -3,6 +3,7 @@
 //! | what | to whom | when | what it says |
 //! |---|---|---|---|
 //! | a frame on the personal channel | whoever may see the case, and whoever reported it | a report comes in, or something is done at the desk | that there is something to read again |
+//! | the same frame | the person themselves | they block or unblock somebody (D6) | the same |
 //! | a push | whoever may see the case | a report comes in, and once more 20 hours after the first | 「확인할 신고가 있어요」 |
 //!
 //! * **Nothing in either leads to the case.** No id of it, no count, no name, and no word of who gets it for which reason: a
@@ -36,7 +37,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use uuid::Uuid;
 
-/// 「다시 읽어요」: the lists of reports this person can read may have changed.
+/// 「다시 읽어요」: the lists of reports this person can read may have changed, or the list of the people they blocked. Which of
+/// them it was is not in the frame and not in its name.
 pub const MODERATION_CHANGED_EVENT: &str = "moderation.changed";
 
 const REMIND_EVERY: Duration = Duration::from_secs(600);

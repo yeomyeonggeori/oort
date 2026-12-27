@@ -2029,9 +2029,9 @@ and params.name changed. Do not repeat credentials or cursors in a reply.
 
 Scope: this is for **your own** Grok Bot account and VM, personal and
 non-commercial use. oort never runs, reads or pools the vendor VM or account;
-it only receives what the agent reports. dots follows the same pattern and
-will be supported soon; this page makes no dots-specific claims. The adding
-flow itself (wizard, secrets, doorbell) is unchanged; its audit lives in
+it only receives what the agent reports. dots picks work up with the same
+tools and is only woken differently (§3.3.17.7, not yet measured with a real
+dot). The adding flow itself (wizard, secrets, doorbell) is unchanged; its audit lives in
 `claudedocs/agent-tracking-2026-10/at7-add-flow-audit.md` (local notes, not in
 the repo) and §3.3.1 to §3.3.16 stay the source for it.
 
@@ -2344,6 +2344,76 @@ install.
 
 Live E2E (mention → doorbell → reply, target p50 ≤ 90s) is not a gate of
 this document. That acceptance run is a separate natural-language relay.
+
+##### 3.3.17.7 Event subscription instead of a doorbell — hosts that connect with OAuth (dots)
+
+A host that is woken through MCP Events, as dots is, gets no doorbell. The
+host subscribes by itself and hands over a callback address and a signing
+secret; when delegated work or a run notice lands in the inbox, oort posts a
+signed signal with no content to that address. The work itself is still read
+with `oort_inbox_read` (ADR-0162 amendment 12). **This has not been measured
+with a real dot yet**, only with a stand-in host that sends the same requests.
+
+This section assumes an image that includes #8092. An older one refuses a
+dot's subscription even with everything below turned on: public reports show
+dots subscribing over MCP `2025-11-25`, and older images took subscriptions
+on `2026-07-28` only.
+
+Event subscriptions are off at first. There are four things for the operator
+to check and turn on.
+
+1. **Delivery and OAuth.** `MOMO_HOSTED_DELIVERY_ENABLED=true` (§3.3.17.2) and
+   the four `MOMO_AGENT_PORT_OAUTH_*` values
+   ([`SELF_HOST.md`](SELF_HOST.md), "OAuth-only hosts"). A connection made
+   with a static credential does not have this path.
+2. **The install switch and the receiving hosts.** Put these two lines in the
+   env the way §3.3.17.2 does, then `oort_compose up -d`. **api** and
+   **webhook-sender** read the same values.
+
+   ```text
+   MOMO_AGENT_PORT_EVENTS_ENABLED=true
+   MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS=<host name of the callback address>
+   ```
+
+   Only the lowercase `true` turns the switch on. The list holds names only
+   (separated by commas or spaces, compared exactly; an IP, a port or a
+   wildcard is dropped). **While it is empty, no subscription is accepted.**
+   Which name to write is the host's to say. When a host asks with a name that
+   is not on the list, the api's log (`oort_compose logs api`) names it; the
+   answer to the host does not, and the audit line holds only the reason,
+   `not_allowlisted`.
+3. **The workspace switch.** Turned on from a human admin session
+   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3). There is no screen
+   for it yet.
+
+   ```sh
+   curl -sS -X PUT \
+     -H "authorization: Bearer ${ACCESS_TOKEN}" \
+     -H 'content-type: application/json' \
+     "http://127.0.0.1:${WEB_PORT}/v1/workspaces/${WS}/agent-port-events" \
+     -d '{"enabled":true}'
+   ```
+
+4. **What the connection is approved for.** It needs `agent:inbox:read`. A
+   connection with a doorbell is refused a subscription, so unregister the
+   doorbell first (§3.3.17.3).
+
+**Gate:** step 3 answers `{"enabled":true,"installEnabled":true}`, and
+`oort_compose logs webhook-sender` has no `agent port event drain idle`. Once
+the host has subscribed,
+`GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal`
+answers `subscribed: true` and the `receiverHost`.
+
+Turning the workspace switch off ends the workspace's subscriptions at once
+and deletes their addresses and secrets. After turning it on again, the host
+has to subscribe anew. The same connection gets the same subscription id for
+the same address, so a host that files its secret under the id can go on using
+it.
+
+When a subscription's lifetime runs out, the workspace switch goes off, the
+connection is disconnected or its sign-in is revoked, one audit line,
+`agent_port.events.ended`, says so with the receiving host and the reason:
+`expired`, `switch_off`, `disconnected` or `grant_revoked`.
 
 #### 3.3.18 Take the data with you
 

@@ -745,6 +745,42 @@ export const catalog: MessageCatalog = {
       "value": "承認待ち"
     }
   ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "基本"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "呼びかけた投稿とその返信だけを読みます"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "権限を変更"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "すべての権限"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "過去の会話まで読みます"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーではまだ、すべての権限の招待を作成できません"
+    }
+  ],
   "hostedAgents.invite.action": [
     {
       "type": 0,
@@ -2861,6 +2897,20 @@ export const catalog: MessageCatalog = {
       "value": "個人エージェントは追加リクエストでのみ追加できます。"
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "の過去の会話まで読みます"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3015,6 +3065,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "もう一度試す"
+    }
+  ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "最初に呼ぶときに一度だけ確認します"
     }
   ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [

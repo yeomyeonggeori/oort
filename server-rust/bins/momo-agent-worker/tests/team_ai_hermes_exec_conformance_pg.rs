@@ -39,6 +39,7 @@
 //! | `x33_each_shut_door_keeps_an_icon_from_hermes_on_both_roads` | ADR-0240 4 | `HermesKind::draws` answering `false` for an icon at any gate, the 1:1 or the guest dropped from the `called` commit, the words cut instead of refused |
 //! | `x34_a_person_who_used_up_their_icon_calls_is_told_so_before_hermes` | ADR-0240 8 | drop the budget from the `called` commit, answer with the delegation's own limit sentence |
 //! | `x35_an_icon_whose_pictures_cannot_be_bound_is_the_failure_sentence_alone` | ADR-0240 D4 | keep the card's sentence in the fallback answer |
+//! | `x37_no_delegation_begins_where_nothing_new_is_taken` | ADR-0241 D6 (#8175) | drop the door from `team_ai_delegation_begin` |
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -541,6 +542,8 @@ struct Routed {
     /// the helper's model answered for the `n`-th time, so a stop can be made to land **between** the merging
     /// call and the picture's upload.
     stop_after_call: Mutex<Option<(usize, Uuid, PgPool)>>,
+    /// #8175: a statement that is run right after the helper's model answered, before the worker writes anything of it.
+    meanwhile: Mutex<Option<String>>,
 }
 
 #[async_trait]
@@ -581,6 +584,13 @@ impl ChatProvider for Routed {
                 .await
                 .expect("the api's role cancels the run");
             }
+        }
+        let meanwhile = self.meanwhile.lock().unwrap().take();
+        if let Some(statement) = meanwhile {
+            sqlx::raw_sql(&statement)
+                .execute(&self.su)
+                .await
+                .expect("meanwhile");
         }
         answer
     }
@@ -758,6 +768,7 @@ impl World {
             hermes: http_provider(Duration::from_secs(20), policy).expect("the guarded provider"),
             model_run_statuses: Mutex::new(Vec::new()),
             stop_after_call: Mutex::new(None),
+            meanwhile: Mutex::new(None),
         });
         (
             AgentWorker::new(self.pool.clone(), routed.clone(), config),
@@ -4292,5 +4303,62 @@ async fn x36_an_icon_answered_with_words_alone_says_so() {
             "{label}: the closed word is the one every kind has"
         );
         assert_eq!(icon_signal(&w).await.as_deref(), signal, "{label}");
+    }
+}
+
+/// ADR-0241 D6 (#8175): the owner and the member block each other while the helper decides to ask Hermes. No delegation begins:
+/// nothing of it is told in their conversation, no job is left to call Hermes, and what the helper's own model cost is written.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn x37_no_delegation_begins_where_nothing_new_is_taken() {
+    for shut in [false, true] {
+        let w = world(good_hermes()).await;
+        let (ws, room) = (w.t.workspace_id, w.t.channel_id);
+        sqlx::raw_sql(&format!(
+            "DELETE FROM membership WHERE channel_id = '{room}' AND member_id = '{}'; \
+             UPDATE channel SET kind = 'dm', name = NULL, dm_key = 'group:{room}' WHERE id = '{room}'",
+            w.t.other_agent_id
+        ))
+        .execute(&w.su)
+        .await
+        .expect("a group conversation of two and the helper");
+        let (worker, routed) = w.worker(delegation_script(), &Setup::open());
+        let run = w.ask(w.t.owner_id, "@oort-helper 날씨 알려 줘").await;
+        if shut {
+            *routed.meanwhile.lock().unwrap() = Some(format!(
+                "SELECT set_config('app.workspace_id', '{ws}', true); \
+                 INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{ws}', '{}', '{}')",
+                w.t.member_id, w.t.owner_id
+            ));
+        }
+        let first = worker.drain_once().await.expect("the first turn");
+        assert_eq!(first.claimed, 1, "shut {shut}");
+        assert_eq!(routed.model.requests().len(), 1, "shut {shut}");
+
+        let (told, tasks, waiting): (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM agent_run_event WHERE run_id = $1 AND kind IN ('stage', 'activity', 'plan')), \
+                    (SELECT count(*) FROM team_ai_task WHERE run_id = $1), \
+                    (SELECT count(*) FROM outbox WHERE workspace_id = $2 AND kind = 'agent_job' AND status IN ('pending', 'processing'))",
+        )
+        .bind(run)
+        .bind(ws)
+        .fetch_one(&w.su)
+        .await
+        .expect("what was written");
+        assert_eq!(w.ledger(run).await.len(), 1, "shut {shut}: what it cost");
+        if !shut {
+            assert_eq!((told, tasks, waiting), (2, 1, 1), "a delegation begins");
+            assert_eq!(run_status(&w.su, run).await, "running");
+            continue;
+        }
+        assert_eq!((told, tasks, waiting), (0, 0, 0), "nothing of it is there");
+        assert_eq!(run_status(&w.su, run).await, "cancelled");
+        assert_eq!(
+            w.run_error_code(run).await.as_deref(),
+            Some("dm_unavailable")
+        );
+        w.drain(&worker).await;
+        assert_eq!(w.fake.connections(), 0, "Hermes is not called");
+        assert_eq!(w.last_agent_text().await, None, "nothing is said");
     }
 }

@@ -27,10 +27,9 @@ use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::DbError;
-use momo_mcp::{EventsCall, HttpResponse, JSON_CONTENT_TYPE};
+use momo_mcp::{events_success, EventsCall, HttpResponse, ToolEra, JSON_CONTENT_TYPE};
 use momo_webhook::agent_events::{
     self as events, BeginSubscribe, VerificationState, CALLBACK_ENDPOINT_ERROR,
-    SUBSCRIPTION_TTL_SECONDS,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -110,17 +109,6 @@ pub(crate) async fn door_for(state: &AppState, caller: HostedCaller) -> Option<e
     }
 }
 
-fn rpc_result(id: &Value, result: Value) -> HttpResponse {
-    HttpResponse {
-        status: 200,
-        body: Some(
-            serde_json::to_vec(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
-                .expect("JSON value serialization is infallible"),
-        ),
-        content_type: Some(JSON_CONTENT_TYPE),
-    }
-}
-
 fn rpc_error(id: &Value, code: i64, message: &str, reason: Option<&str>) -> HttpResponse {
     let mut error = json!({"code": code, "message": message});
     if let Some(reason) = reason {
@@ -184,20 +172,31 @@ pub(crate) async fn execute(
     call: EventsCall,
 ) -> HttpResponse {
     match call {
-        EventsCall::Subscribe { id, url, secret } => {
-            subscribe(state, caller, door, &id, &url, &secret).await
+        EventsCall::Subscribe {
+            id,
+            era,
+            url,
+            secret,
+            ttl_ms,
+        } => {
+            let ttl_seconds = events::granted_ttl_seconds(ttl_ms);
+            subscribe(state, caller, door, (&id, era), &url, &secret, ttl_seconds).await
         }
-        EventsCall::Unsubscribe { id, url } => unsubscribe(state, caller, door, &id, &url).await,
+        EventsCall::Unsubscribe { id, era, url } => {
+            unsubscribe(state, caller, door, (&id, era), &url).await
+        }
     }
 }
 
+/// `(id, era)` is whom the answer is for: the JSON-RPC id and the era that shapes a success.
 async fn subscribe(
     state: &AppState,
     caller: HostedCaller,
     door: events::DoorFacts,
-    id: &Value,
+    (id, era): (&Value, ToolEra),
     url: &str,
     secret: &str,
+    ttl_seconds: i64,
 ) -> HttpResponse {
     let connection_id = door.connection_id;
     let workspace_id = caller.workspace_id;
@@ -230,6 +229,15 @@ async fn subscribe(
     let vetted = match events::vet_callback_url(url, &install().allowed_hosts) {
         Ok(vetted) => vetted,
         Err(refusal) => {
+            if refusal == events::CallbackRefusal::NotAllowlisted {
+                // The list is the operator's to mend and the answer names no host, so the name is
+                // said here. It is a plain DNS name by now (the rule before this one), and the
+                // hourly cap above bounds how often it is said.
+                tracing::warn!(
+                    host = events::callback_host(url).unwrap_or_default(),
+                    "an event subscription names a receiving host that is not in MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS"
+                );
+            }
             audit_line(
                 state,
                 caller,
@@ -266,7 +274,7 @@ async fn subscribe(
                 &absolute,
                 &secret_owned,
                 &master_key,
-                SUBSCRIPTION_TTL_SECONDS,
+                ttl_seconds,
             )
             .await
         })
@@ -285,7 +293,7 @@ async fn subscribe(
                 json!({"host": host, "refreshed": true}),
             )
             .await;
-            return subscribed(id, &subscription_id, expires_at);
+            return subscribed((id, era), &subscription_id, expires_at);
         }
         Ok(BeginSubscribe::Verifying { verification_id }) => verification_id,
         Ok(BeginSubscribe::AttemptCapped) => {
@@ -379,7 +387,7 @@ async fn subscribe(
                 json!({"host": host, "refreshed": false}),
             )
             .await;
-            subscribed(id, &done.subscription_id, done.expires_at)
+            subscribed((id, era), &done.subscription_id, done.expires_at)
         }
         (VerificationState::Failed(reason), Ok(None)) => {
             let reason = closed_reason(&reason);
@@ -413,11 +421,12 @@ fn closed_reason(reason: &str) -> &'static str {
 }
 
 fn subscribed(
-    id: &Value,
+    (id, era): (&Value, ToolEra),
     subscription_id: &str,
     expires_at: chrono::DateTime<chrono::Utc>,
 ) -> HttpResponse {
-    rpc_result(
+    events_success(
+        era,
         id,
         json!({
             "id": subscription_id,
@@ -432,7 +441,7 @@ async fn unsubscribe(
     state: &AppState,
     caller: HostedCaller,
     door: events::DoorFacts,
-    id: &Value,
+    (id, era): (&Value, ToolEra),
     url: &str,
 ) -> HttpResponse {
     let workspace_id = caller.workspace_id;
@@ -454,10 +463,10 @@ async fn unsubscribe(
                 json!({"host": host}),
             )
             .await;
-            rpc_result(id, json!({}))
+            events_success(era, id, json!({}))
         }
         // Idempotent: nothing to remove is still a success.
-        Ok(None) => rpc_result(id, json!({})),
+        Ok(None) => events_success(era, id, json!({})),
         Err(error) => {
             tracing::error!(error = %error, "event unsubscribe failed");
             refused(id)

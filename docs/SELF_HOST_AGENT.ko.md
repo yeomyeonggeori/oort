@@ -1573,8 +1573,8 @@ params.name 만 바꾼다. 자격·커서를 회신 본문에 반복하지 않�
 
 범위: **본인** Grok Bot 계정과 VM에서 개인·비상업 용도로만 쓴다. oort는
 벤더 VM·계정을 운영하거나 읽거나 풀링하지 않고, 에이전트가 보고한 것만 받는다.
-dots도 같은 패턴이고 곧 지원한다. 이 문서는 dots에 대한 개별 약속을 하지
-않는다. 에이전트 추가 흐름(위저드·비밀·도어벨) 자체는 바뀌지 않았다. 그
+dots도 같은 도구로 일을 가져가고, 깨우는 길만 다르다(§3.3.17.7, 실제 dots
+로는 아직 재지 않았다). 에이전트 추가 흐름(위저드·비밀·도어벨) 자체는 바뀌지 않았다. 그
 점검 기록은 `claudedocs/agent-tracking-2026-10/at7-add-flow-audit.md`(저장소에
 없는 로컬 노트)에 있고, 추가 절차의 정본은 §3.3.1~§3.3.16이다.
 
@@ -1839,6 +1839,64 @@ manual-run 수준으로 한정한다(#1361 기준 3).
 
 실기동 E2E(멘션 → 도어벨 → 응답, 목표 p50 ≤ 90s)는 이 문서의 게이트가
 아니다. 그 수용 런은 자연어 지시 릴레이로 따로 한다.
+
+##### 3.3.17.7 도어벨 대신 사건 구독 — OAuth로 붙는 호스트 (dots)
+
+dots처럼 MCP Events로 깨어나는 호스트에는 도어벨을 등록하지 않는다. 호스트가
+받을 주소와 서명 비밀을 스스로 건네며 구독하고, 맡긴 일이나 실행 알림이
+받은함에 생기면 oort가 내용 없는 서명된 신호를 그 주소로 보낸다. 일은
+그대로 `oort_inbox_read` 로 가져간다(ADR-0162 증보 12). **실제 dots로는 아직
+재지 않았다** — 같은 요청을 흉내 낸 가짜 호스트로만 확인했다.
+
+이 절은 #8092가 실린 이미지를 전제한다. 그 이전 판은 아래를 다 켜도 dots의
+구독을 거절한다: 공개 신고를 보면 dots는 구독을 MCP `2025-11-25` 로 보내는데,
+이전 판은 `2026-07-28` 에서만 받았다.
+
+사건 구독은 처음에 꺼져 있다. 운영자가 확인하고 켜는 것은 넷이다.
+
+1. **전달과 OAuth.** `MOMO_HOSTED_DELIVERY_ENABLED=true`(§3.3.17.2)와
+   `MOMO_AGENT_PORT_OAUTH_*` 넷([`SELF_HOST.ko.md`](SELF_HOST.ko.md) 「OAuth 만
+   받는 호스트」). 고정 자격으로 붙은 연결에는 이 길이 없다.
+2. **설치 스위치와 받는 호스트.** 아래 두 줄을 §3.3.17.2와 같은 방법으로 env에
+   넣고 `oort_compose up -d`. **api** 와 **webhook-sender** 가 같은 값을 읽는다.
+
+   ```text
+   MOMO_AGENT_PORT_EVENTS_ENABLED=true
+   MOMO_AGENT_PORT_EVENTS_ALLOWED_HOSTS=<받을 주소의 호스트 이름>
+   ```
+
+   스위치는 소문자 `true` 만 켬이다. 목록에는 이름만 적는다(쉼표나 공백으로
+   잇고, 글자 그대로 비교한다. IP · 포트 · 와일드카드는 버린다). **비어 있으면
+   구독은 0이다.** 어떤 이름인지는 호스트가 정한다. 목록에 없는 이름으로 청하면
+   api 로그(`oort_compose logs api`)에 그 이름이 남는다. 호스트에게 가는 답에는
+   이름이 없고, 감사 줄에는 까닭 `not_allowlisted` 만 남는다.
+3. **공간 스위치.** 사람 관리자 세션으로 켠다(`ACCESS_TOKEN` · `WS` ·
+   `WEB_PORT` 는 §3.3.17.3). 화면에는 아직 없다.
+
+   ```sh
+   curl -sS -X PUT \
+     -H "authorization: Bearer ${ACCESS_TOKEN}" \
+     -H 'content-type: application/json' \
+     "http://127.0.0.1:${WEB_PORT}/v1/workspaces/${WS}/agent-port-events" \
+     -d '{"enabled":true}'
+   ```
+
+4. **연결의 승인.** 그 연결에 `agent:inbox:read` 가 승인돼 있어야 한다. 도어벨이
+   등록된 연결의 구독은 거절하므로 먼저 해제한다(§3.3.17.3).
+
+**게이트:** 3의 답이 `{"enabled":true,"installEnabled":true}` 이고,
+`oort_compose logs webhook-sender` 에 `agent port event drain idle` 이 없다.
+호스트가 구독한 뒤에는
+`GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal` 이
+`subscribed: true` 와 `receiverHost` 를 답한다.
+
+공간 스위치를 끄면 그 공간의 구독이 바로 끝나고 주소와 비밀이 지워진다. 다시
+켠 뒤에는 호스트가 새로 구독해야 한다. 같은 연결이 같은 주소로 걸면 같은 구독
+id 라서, 비밀을 id 로 찾는 호스트는 있던 비밀을 그대로 쓸 수 있다.
+
+구독의 수명이 다하거나, 공간 스위치를 끄거나, 연결을 해제하거나, 로그인이
+거두어지면 감사 한 줄 `agent_port.events.ended` 가 남는다. 받는 호스트 이름과
+까닭(`expired` · `switch_off` · `disconnected` · `grant_revoked`)이 들어 있다.
 
 #### 3.3.18 데이터 가져가기
 

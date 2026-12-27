@@ -182,7 +182,7 @@ async fn insert_channel(
 ) -> Uuid {
     let id = Uuid::new_v4();
     let dm_key = if kind == "dm" {
-        Some(format!("k-{id}"))
+        Some(format!("group:{id}"))
     } else {
         None
     };

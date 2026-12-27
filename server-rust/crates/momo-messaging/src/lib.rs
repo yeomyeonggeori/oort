@@ -78,6 +78,8 @@ pub mod conversation_latest;
 pub mod dm;
 /// ADR-0177 증보 D6·D7 / #4227 — a member's own DM closure watermark (no outbox fan-out, D10).
 pub mod dm_closure;
+/// ADR-0241 D6 (#8175) — whether something new may be said in a DM, asked by every way in.
+pub mod dm_door;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
@@ -273,6 +275,11 @@ pub use dm::{
     GROUP_DM_SILENT_SYSTEM_KINDS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
+pub use dm_door::{
+    dm_unavailable_before_a_line_in_tx, dm_unavailable_in_tx, dm_unavailable_run_error,
+    dm_unavailable_to_run_in_tx, room_shut_before_a_line_in_tx, room_shut_in_tx, DmWriter,
+    RoomShut, DM_UNAVAILABLE_CODE, DM_UNAVAILABLE_MESSAGE,
+};
 pub use dm_leave::{
     clear_own_items_below_in_tx, dm_leave_participant_in_tx, lock_and_classify_in_tx,
     lock_own_open_schedules_in_tx, next_history_floor, raise_history_floor_in_tx, DmLeaveClass,
@@ -341,12 +348,12 @@ pub use interaction::{
     build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
     edit_message_in_tx, emit_message_edited_in_tx, is_own_live_message_in_tx, lock_message_in_tx,
     open_stream_message_for_run_in_tx, open_stream_run_id, opening_stream_props, set_pin_in_tx,
-    set_reaction_in_tx, set_reaction_within_in_tx, stream_message_body_in_tx,
-    take_down_message_in_tx, validate_reaction_emoji, DeletedMessage, EditedFrameRefs,
-    InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta,
-    PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot,
-    StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT,
-    OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
+    set_reaction_in_tx, set_reaction_within_in_tx, stop_stream_in_tx, stop_stream_of_run_in_tx,
+    stream_message_body_in_tx, take_down_message_in_tx, validate_reaction_emoji, DeletedMessage,
+    EditedFrameRefs, InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage,
+    PinAction, PinDelta, PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid,
+    ReactionSnapshot, StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT,
+    MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
 pub use main_agent::{main_agent_in_tx, set_main_agent_in_tx};
 pub use member_activity::{
@@ -422,16 +429,17 @@ pub use message::{
     list_thread_replies_within_floor, lock_channel_counter_in_tx, message_ids_in_thread_in_tx,
     message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
     patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
-    redact_paged_messages_for_guest, redact_paged_messages_for_model, send_message,
-    send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
+    redact_paged_messages_for_guest, redact_paged_messages_for_model, send_line_or_skip_in_tx,
+    send_message, send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
     send_message_with_mentions_in_tx, send_message_with_mentions_via_in_tx, send_run_line_in_tx,
-    send_signed_message_in_tx, send_thread_notice_in_tx,
-    send_thread_notice_with_broadcast_body_in_tx, send_thread_notice_with_run_pictures_in_tx,
-    settle_hosted_seat_request_card_in_tx, thread_root_state_in_tx, validate_quote_target_in_tx,
-    validate_replies_root_in_tx, validate_thread_root_in_tx, BeforeBroadcastFuture,
-    ChannelPageReadFloor, HistoryCursor, MessageSignature, MessageType, NewMessage, PagedMessage,
-    QuoteTargetInvalid, QuotedMessage, RepliesCursorInvalid, SendExtras, SendRejected, SentMessage,
-    SentVia, StoredMessage, ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
+    send_run_line_or_skip_in_tx, send_signed_message_in_tx, send_thread_notice_in_tx,
+    send_thread_notice_or_skip_in_tx, send_thread_notice_with_broadcast_body_in_tx,
+    send_thread_notice_with_run_pictures_in_tx, settle_hosted_seat_request_card_in_tx,
+    thread_root_state_in_tx, validate_quote_target_in_tx, validate_replies_root_in_tx,
+    validate_thread_root_in_tx, BeforeBroadcastFuture, ChannelPageReadFloor, HistoryCursor,
+    MessageSignature, MessageType, NewMessage, PagedMessage, QuoteTargetInvalid, QuotedMessage,
+    RepliesCursorInvalid, SendExtras, SendRejected, SentMessage, SentVia, StoredMessage,
+    ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
     GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
     HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
     THREAD_SUMMARY_PARTICIPANTS,

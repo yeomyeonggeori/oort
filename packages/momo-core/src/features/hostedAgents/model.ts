@@ -110,6 +110,11 @@ export function isHostedScope(value: string): value is HostedAgentScope {
   return (HOSTED_AGENT_SCOPES as readonly string[]).includes(value);
 }
 
+/** 「전 권한」인가: 여덟이 모두 있을 때만이다(ADR-0162 증보 20). */
+export function hasFullHostedAccess(scopes: readonly string[]): boolean {
+  return HOSTED_AGENT_SCOPES.every((scope) => scopes.includes(scope));
+}
+
 /**
  * 비밀값을 담을 수 없는 커넥션 한 줄.
  *

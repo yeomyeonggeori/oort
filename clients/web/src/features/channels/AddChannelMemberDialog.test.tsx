@@ -13,7 +13,8 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { koreanLocale } from "@/testing/koLocale";
-import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
+import { AddChannelMemberDialog } from "./LazyAddChannelMemberDialog";
 import { useOpenAddChannelMember } from "./useAddChannelMember";
 
 // #5800 AC2 · AC3: 채널 멤버 추가 창이 공용 목록 줄(ListGroup surface="sheet" · StaticListRow ·
@@ -80,6 +81,8 @@ let host: HTMLElement | null = null;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  // 창은 따로 받는다(#8092). 여기서는 받아 둔 뒤의 동작을 본다.
+  await AddChannelMemberDialog.preload();
   ko = await koreanLocale();
   en = await createAppLocale(
     {

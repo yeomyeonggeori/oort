@@ -191,6 +191,8 @@
   "hostedAgents.quickAdd.recheck": "Check again",
   "hostedAgents.quickAdd.rechecking": "Checking",
   "hostedAgents.quickAdd.addedToChannel": "Added to #{channel}",
+  "hostedAgents.quickAdd.readsHistory": "Reads past messages in #{channel} too",
+  "hostedAgents.quickAdd.seatedAsks": "You’ll be asked once, the first time it’s called",
   "hostedAgents.quickAdd.alreadyInChannel": "In this channel",
   "hostedAgents.quickAdd.waitingForOtherAdmin": "Waiting for approval · Another workspace admin in #{channel} decides",
   "hostedAgents.quickAdd.noApproverInChannel": "No approver here · There is no other workspace admin in #{channel}. Once an admin joins, they can decide.",
@@ -402,6 +404,12 @@
   "hostedAgents.invite.channelChangeAria": "Change the channel to invite to",
   "hostedAgents.invite.reads": "It reads messages that call it or reply to it.",
   "hostedAgents.invite.readsNot": "It does not read past messages.",
+  "hostedAgents.invite.accessFull": "Full access",
+  "hostedAgents.invite.accessFullReads": "Reads past messages too",
+  "hostedAgents.invite.accessBase": "Basic",
+  "hostedAgents.invite.accessBaseReads": "Reads only messages that call it and their replies",
+  "hostedAgents.invite.accessChangeAria": "Change permissions",
+  "hostedAgents.invite.accessFullUnsupported": "This server can’t create full-access invites yet",
   "hostedAgents.invite.once": "Works once, within 1 hour.",
   "hostedAgents.invite.copy": "Copy invite",
   "hostedAgents.invite.pasteTitle": "Paste it into {name}",
@@ -452,5 +460,6 @@
   "hostedAgents.invite.channelConfidential": "You cannot invite to a confidential channel.",
   "hostedAgents.invite.channelNotEligible": "You cannot invite to this channel.",
   "hostedAgents.invite.otherWay": "Connect another way",
-  "hostedAgents.invite.arrival": "{actor} invited {agent}{josa, select, final {} other {}}"
+  "hostedAgents.invite.arrival": "{actor} invited {agent}{josa, select, final {} other {}}",
+  "hostedAgents.assistant.chatgptApp": "ChatGPT app"
 }

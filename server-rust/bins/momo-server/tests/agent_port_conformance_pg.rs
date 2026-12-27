@@ -551,7 +551,9 @@ async fn dual_era_auth_audit_and_read_only_contract_use_the_real_router() {
                     "title": "oort Agent Port",
                     "version": env!("CARGO_PKG_VERSION")
                 },
-                "resultType": "server/discover",
+                "resultType": "complete",
+                "ttlMs": 300_000,
+                "cacheScope": "private",
                 "cache": {"ttlSeconds": 300, "scope": "private"}
             }
         })
@@ -576,7 +578,9 @@ async fn dual_era_auth_audit_and_read_only_contract_use_the_real_router() {
             "id": "modern-list",
             "result": {
                 "tools": [],
-                "resultType": "tools/list",
+                "resultType": "complete",
+                "ttlMs": 0,
+                "cacheScope": "private",
                 "cache": {"ttlSeconds": 0, "scope": "private"}
             }
         })
