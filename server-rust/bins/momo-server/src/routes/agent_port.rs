@@ -387,7 +387,7 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     };
     // ADR-0162 증보 12 EV1 · EV2 ① · EV8 (#6767): the event door, resolved only for the methods
     // that can consult it and only while the install switch is on (no query when off, so the
-    // default `server/discover` costs what it always did).
+    // default `server/discover` and `initialize` cost what they always did).
     let event_door = match (mentions_events(&bytes), caller) {
         (true, Some(caller)) => crate::routes::agent_port_events::door_for(&state, caller).await,
         _ => None,
@@ -652,9 +652,10 @@ fn mentions_tools(body: &[u8]) -> bool {
         .is_some_and(|method| matches!(method, "tools/list" | "tools/call"))
 }
 
-/// Whether this body's JSON-RPC method can consult the event door (ADR-0162 증보 12, #6767):
-/// `server/discover` (the capability) and the three event methods. Permissive like
-/// [`mentions_tools`]; `momo_mcp` still owns every validation decision.
+/// Whether this body's JSON-RPC method can consult the event door (ADR-0162 증보 12, #6767 · #8092):
+/// the first call of each era (`server/discover` · `initialize`, which carry the capability) and the
+/// three event methods. Permissive like [`mentions_tools`]; `momo_mcp` still owns every validation
+/// decision.
 fn mentions_events(body: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(body)
         .ok()
@@ -664,7 +665,11 @@ fn mentions_events(body: &[u8]) -> bool {
         .is_some_and(|method| {
             matches!(
                 method,
-                "server/discover" | "events/list" | "events/subscribe" | "events/unsubscribe"
+                "server/discover"
+                    | "initialize"
+                    | "events/list"
+                    | "events/subscribe"
+                    | "events/unsubscribe"
             )
         })
 }
@@ -719,11 +724,13 @@ pub(crate) fn origin_is_refused(state: &AppState, headers: &HeaderMap) -> bool {
 
 /// The Agent Port's refusal of a credential, with its RFC 6750 challenge.
 ///
-/// ADR-0162 증보 11 OA2: while the hosted OAuth arm is open, the two 401s also name the
-/// protected-resource metadata (`resource_metadata="…"`, RFC 9728 §5.1) so a client that
-/// only speaks OAuth can find the authorization server. The address comes from operator
-/// configuration alone ([`crate::config::AgentPortOauthConfig::protected_resource_metadata_url`]);
-/// the 403 and every answer of a closed server keep their bytes.
+/// While the hosted OAuth arm is open, the two 401s are where a client that only speaks OAuth
+/// starts, so they carry what it needs to ask: the protected-resource metadata
+/// (`resource_metadata="…"`, RFC 9728 §5.1, ADR-0162 증보 11 OA2) and every scope a connection can
+/// hold (증보 21 DP1). MCP has a client ask for exactly the scopes the 401 names; the person approving
+/// takes away what the agent does not need. The address comes from operator configuration alone
+/// ([`crate::config::AgentPortOauthConfig::protected_resource_metadata_url`]); the 403 and every
+/// answer of a closed server keep their bytes.
 fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
     let (status, challenge) = match error {
         AgentPortAuthError::MissingCredential => (
@@ -754,7 +761,7 @@ fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
         }
     };
     let mut response = empty(status);
-    let pointed = (status == StatusCode::UNAUTHORIZED)
+    let hinted = (status == StatusCode::UNAUTHORIZED)
         .then(|| {
             state
                 .agent_port
@@ -765,11 +772,15 @@ fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
         .flatten()
         .filter(|url| !url.contains(['"', '\\']))
         .and_then(|url| {
+            let challenge = challenge.replace(
+                "scope=\"agent:port:connect\"",
+                &format!("scope=\"{}\"", momo_auth::HOSTED_AGENT_SCOPES.join(" ")),
+            );
             HeaderValue::from_str(&format!("{challenge}, resource_metadata=\"{url}\"")).ok()
         });
     response.headers_mut().insert(
         header::WWW_AUTHENTICATE,
-        pointed.unwrap_or_else(|| HeaderValue::from_static(challenge)),
+        hinted.unwrap_or_else(|| HeaderValue::from_static(challenge)),
     );
     response
 }

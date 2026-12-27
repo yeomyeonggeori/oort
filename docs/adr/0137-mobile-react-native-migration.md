@@ -4,6 +4,7 @@
 
 - Status: **Accepted** (2026-07-27, 성재 승인 — "ADR-0137 Accept 진행해줘". 스택 방향은 2026-07-26 결정 "RN쪽으로 가자", 세부 결정 5건은 아래 §성재 결정에 기록)
 - 관련: **ADR-0123(iOS 클라이언트 v0 — 본 ADR이 대체)**, ADR-0133(UI 스택 Tauri/React — iOS 경로를 P4a 스파이크로 미뤄둔 공백을 본 ADR이 해소), ADR-0120(푸시 id-only→NSE fetch — **승계**), ADR-0125(work host 등급), 리서치 정본 `docs/planning/2026-07-26-rn-adoption-plan.md`·`2026-07-26-mobile-stack-research.md`
+- 포인터(2026-12-27, `#8091`, **Accepted**): D5의 「터미널 raw PTY」 제외와 「데스크톱에서 열기」는 그대로이고, 이은 내 맥의 로컬 터미널에만 길이 하나 생겨요([ADR-0246](0246-phone-terminal-on-my-mac.md) D1 · D10). 본문은 고치지 않았어요.
 
 ## Context
 

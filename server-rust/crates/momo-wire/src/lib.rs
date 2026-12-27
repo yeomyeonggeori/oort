@@ -20,8 +20,11 @@
 //!   writes and people read (stage marker, activity label, plan step, activity id), shared by
 //!   `momo-t3` and `momo-agent`, which may not depend on each other.
 //! * [`invite_link`] — the shape of a live invite link in a message and its one masking.
+//! * [`hosted_attached`] — ADR-0162 증보 21: the one SQL definition of "this hosted connection is
+//!   attached", shared by the crates that ask it.
 
 pub mod folder_name;
+pub mod hosted_attached;
 pub mod human_control;
 pub mod invite_link;
 pub mod oort_envelope;

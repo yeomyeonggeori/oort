@@ -9,21 +9,25 @@
 //! ```
 //!
 //! The install switch is a process-wide value (`OnceLock`), so the switch-off case lives in its
-//! own binary, `agent_port_events_install_off_pg`.
+//! own binary, `agent_port_events_install_off_pg`. Both protocol eras go through every rule here
+//! (#8092): a legacy subscription is the same subscription.
 
 #[path = "agent_port_events/fixture.rs"]
 mod fixture;
 
 use std::time::Duration;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use fixture::{
-    assert_the_door_is_closed, rpc, seed, start_server, subscribe_params, unsubscribe_params,
-    workspace_switch, CALLBACK, EVENT_NAME, RECEIVER_HOST,
+    assert_the_door_is_closed, first_answer, refresh_token_of, rpc, rpc_in, seed, spent_code_of,
+    start_server, subscribe_params, unsubscribe_params, workspace_switch, Era, Hosted, CALLBACK,
+    CLIENT_ID, ERAS, EVENT_NAME, ISSUER, PATH, RECEIVER_HOST, REDIRECT_URI, SECRET,
 };
 use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_server::routes::agent_port_events::{install, pin_install_for_tests, EventsInstallConfig};
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
+use momo_webhook::agent_events::{VERIFY_ATTEMPTS_PER_HOUR, VERIFY_FAILURES_BEFORE_BLOCK};
 use serde_json::{json, Value};
 
 async fn setup() -> (PgPool, String) {
@@ -53,6 +57,22 @@ async fn setup() -> (PgPool, String) {
 
 fn json_of(bytes: &[u8]) -> Value {
     serde_json::from_slice(bytes).expect("JSON-RPC body")
+}
+
+/// One call of `hosted` in `era`: the HTTP status and the JSON-RPC body.
+async fn ask(base: &str, hosted: &Hosted, era: Era, method: &str, params: Value) -> (u16, Value) {
+    let (status, answer) =
+        rpc_in(base, &hosted.bearer, era, (method, None), json!(5), params).await;
+    (status, json_of(&answer))
+}
+
+/// A modern result says it is complete; a legacy one has no such field.
+fn assert_result_type(era: Era, answer: &Value) {
+    assert_eq!(
+        answer["result"].get("resultType"),
+        (era == Era::Modern).then_some(&json!("complete")),
+        "{era:?}: {answer}"
+    );
 }
 
 async fn rows(su: &PgPool, table: &str, connection: uuid::Uuid) -> i64 {
@@ -114,26 +134,24 @@ async fn ev_t6_a_workspace_switch_that_is_off_closes_the_door_byte_for_byte() {
     assert_the_door_is_closed(&su, &base, &hosted, "switch false").await;
 
     workspace_switch(&su, &hosted, true).await;
-    let (status, listed) = rpc(&base, &hosted.bearer, "events/list", json!(2), json!({})).await;
-    assert_eq!(status, 200, "control: the door opens");
-    let listed = json_of(&listed);
-    assert_eq!(listed["result"]["events"][0]["name"], EVENT_NAME);
-    assert_eq!(
-        listed["result"]["events"].as_array().map(Vec::len),
-        Some(1),
-        "one event"
-    );
-    let (_, discover) = rpc(
-        &base,
-        &hosted.bearer,
-        "server/discover",
-        json!(3),
-        json!({}),
-    )
-    .await;
-    assert!(json_of(&discover)["result"]["capabilities"]
-        .get("events")
-        .is_some());
+    for era in ERAS {
+        let (status, listed) = ask(&base, &hosted, era, "events/list", json!({})).await;
+        assert_eq!(status, 200, "control: the door opens in {era:?}");
+        assert_eq!(listed["result"]["events"][0]["name"], EVENT_NAME);
+        assert_eq!(
+            listed["result"]["events"].as_array().map(Vec::len),
+            Some(1),
+            "one event"
+        );
+        assert_result_type(era, &listed);
+        let first = first_answer(&base, &hosted.bearer, era).await;
+        assert_eq!(first["capabilities"]["events"], json!({}), "{era:?}");
+        assert_eq!(
+            first["capabilities"]["extensions"].get("io.modelcontextprotocol/events"),
+            (era == Era::Modern).then_some(&json!({})),
+            "{era:?}: the extension exists on the modern era alone"
+        );
+    }
 }
 
 /// EV-T1 ①: a static-bearer connection never sees the door, even with both switches on.
@@ -159,8 +177,14 @@ async fn ev_t1_a_static_connection_never_sees_the_event_door() {
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t12_refused_subscribe_calls_queue_nothing() {
     let (su, base) = setup().await;
-    let hosted = seed(&su, true).await;
-    workspace_switch(&su, &hosted, true).await;
+    for era in ERAS {
+        refused_calls_queue_nothing(&su, &base, era).await;
+    }
+}
+
+async fn refused_calls_queue_nothing(su: &PgPool, base: &str, era: Era) {
+    let hosted = seed(su, true).await;
+    workspace_switch(su, &hosted, true).await;
     let mut counted = 0;
     for url in [
         "https://receiver.example.com:8443/x",
@@ -170,47 +194,47 @@ async fn ev_t12_refused_subscribe_calls_queue_nothing() {
         "https://2130706433/x",
         "https://elsewhere.example.org/x",
     ] {
-        let (status, answer) = rpc(
-            &base,
-            &hosted.bearer,
+        let (status, answer) = ask(
+            base,
+            &hosted,
+            era,
             "events/subscribe",
-            json!(5),
             subscribe_params(url),
         )
         .await;
-        let answer = json_of(&answer);
-        assert_eq!(status, 400, "{url}");
-        assert_eq!(answer["error"]["code"], -32602, "{url}: {answer}");
+        assert_eq!(status, 400, "{era:?} {url}");
+        assert_eq!(answer["error"]["code"], -32602, "{era:?} {url}: {answer}");
         counted += 1;
         assert_eq!(
-            rows(&su, "agent_port_event_attempt", hosted.connection).await,
+            rows(su, "agent_port_event_attempt", hosted.connection).await,
             counted
         );
     }
     for extra in [
         json!({"name": EVENT_NAME, "arguments": {"channel": "general"},
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": fixture::SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
         json!({"name": "oort.something_else", "arguments": {},
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": fixture::SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
         json!({"name": EVENT_NAME, "arguments": {}, "extra": 1,
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": fixture::SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
+        json!({"name": EVENT_NAME, "arguments": {}, "ttlMs": "3600000",
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
         json!({"name": EVENT_NAME, "arguments": {},
                "delivery": {"mode": "webhook", "url": CALLBACK, "secret": "x".repeat(200)}}),
     ] {
-        let (status, answer) =
-            rpc(&base, &hosted.bearer, "events/subscribe", json!(6), extra).await;
+        let (status, answer) = ask(base, &hosted, era, "events/subscribe", extra).await;
         assert_eq!(status, 400);
-        assert_eq!(json_of(&answer)["error"]["code"], -32602);
+        assert_eq!(answer["error"]["code"], -32602);
     }
     assert_eq!(
-        rows(&su, "agent_port_event_verification", hosted.connection).await,
+        rows(su, "agent_port_event_verification", hosted.connection).await,
         0
     );
     assert_eq!(
-        rows(&su, "agent_port_event_subscription", hosted.connection).await,
+        rows(su, "agent_port_event_subscription", hosted.connection).await,
         0
     );
-    let refused = audit_actions(&su, hosted.workspace).await;
+    let refused = audit_actions(su, hosted.workspace).await;
     assert_eq!(
         refused
             .iter()
@@ -224,10 +248,191 @@ async fn ev_t12_refused_subscribe_calls_queue_nothing() {
             AND (a::text LIKE '%whsec_%' OR a::text LIKE '%/x%')",
     )
     .bind(hosted.workspace)
-    .fetch_one(&su)
+    .fetch_one(su)
     .await
     .expect("audit scan");
     assert_eq!(leaked, 0, "no address path and no secret in an audit line");
+}
+
+/// EV-T14 · EV3 · EV5: one attempt ledger for both eras. Five refused calls from each fill the
+/// hour, and the eleventh — a good one, from the legacy era — is answered `-32015` with nothing
+/// queued. RED: a legacy path that subscribes without `count_subscribe_attempt_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t14_both_eras_spend_one_attempt_ledger() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, true).await;
+    workspace_switch(&su, &hosted, true).await;
+    for era in ERAS {
+        for _ in 0..5 {
+            let elsewhere = subscribe_params("https://elsewhere.example.org/x");
+            let (_, answer) = ask(&base, &hosted, era, "events/subscribe", elsewhere).await;
+            assert_eq!(answer["error"]["code"], -32602, "{era:?}: {answer}");
+        }
+    }
+    let (status, capped) = ask(
+        &base,
+        &hosted,
+        Era::Legacy,
+        "events/subscribe",
+        subscribe_params(CALLBACK),
+    )
+    .await;
+    assert_eq!(status, 400);
+    assert_eq!(capped["error"]["code"], -32015, "{capped}");
+    assert_eq!(capped["error"]["data"]["reason"], "rate_limited");
+    assert_eq!(
+        rows(&su, "agent_port_event_verification", hosted.connection).await,
+        0
+    );
+}
+
+/// The host's own registration path of a doorbell: the HTTP status.
+async fn register_doorbell(base: &str, hosted: &Hosted) -> u16 {
+    reqwest::Client::new()
+        .put(format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections/{}/doorbell",
+            hosted.workspace, hosted.connection
+        ))
+        .bearer_auth(&hosted.human_jwt)
+        .json(&json!({
+            "url": "https://example.com/automations/webhook/test",
+            "secret": "doorbell-bearer-for-the-exclusion-check",
+        }))
+        .send()
+        .await
+        .expect("doorbell register")
+        .status()
+        .as_u16()
+}
+
+/// EV-T14 · EV3 · EV9 · EV10: past the address check and the attempt ledger, both eras meet the
+/// same gates: a secret of the wrong shape, a doorbell on the connection, a full verification cap,
+/// the block after failed verifications. Each refuses closed, queues nothing and leaves its own
+/// reason in the audit. RED: a legacy path that leaves out `parse_signing_secret` or a check of
+/// `begin_subscribe_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t14_both_eras_meet_every_gate_before_the_verification() {
+    let (su, base) = setup().await;
+    for era in ERAS {
+        for (reason, code) in [
+            ("secret_shape", -32602),
+            ("doorbell_present", -32602),
+            ("verify_cap", -32015),
+            ("verify_blocked", -32015),
+        ] {
+            let hosted = seed(&su, true).await;
+            workspace_switch(&su, &hosted, true).await;
+            let mut params = subscribe_params(CALLBACK);
+            let past_verifications = match reason {
+                "secret_shape" => {
+                    params["delivery"]["secret"] = json!("whsec_c2hvcnQ=");
+                    None
+                }
+                "doorbell_present" => {
+                    assert_eq!(register_doorbell(&base, &hosted).await, 200);
+                    None
+                }
+                "verify_cap" => Some((VERIFY_ATTEMPTS_PER_HOUR, true)),
+                _ => Some((VERIFY_FAILURES_BEFORE_BLOCK, false)),
+            };
+            if let Some((count, ok)) = past_verifications {
+                sqlx::query(
+                    "INSERT INTO agent_port_event_attempt (workspace_id, connection_id, kind, ok) \
+                     SELECT $1, $2, 'verify', $4 FROM generate_series(1, $3::bigint)",
+                )
+                .bind(hosted.workspace)
+                .bind(hosted.connection)
+                .bind(count)
+                .bind(ok)
+                .execute(&su)
+                .await
+                .expect("past verifications");
+            }
+            let (status, answer) = ask(&base, &hosted, era, "events/subscribe", params).await;
+            assert_eq!(status, 400, "{era:?} {reason}: {answer}");
+            assert_eq!(answer["error"]["code"], code, "{era:?} {reason}: {answer}");
+            for table in [
+                "agent_port_event_verification",
+                "agent_port_event_subscription",
+            ] {
+                assert_eq!(
+                    rows(&su, table, hosted.connection).await,
+                    0,
+                    "{era:?} {reason}"
+                );
+            }
+            let refused: Vec<String> = sqlx::query_scalar(
+                "SELECT detail->>'reason' FROM audit_log \
+                  WHERE workspace_id = $1 AND action = 'agent_port.events.refused'",
+            )
+            .bind(hosted.workspace)
+            .fetch_all(&su)
+            .await
+            .expect("audit reasons");
+            assert_eq!(refused, [reason], "{era:?}");
+        }
+    }
+}
+
+/// EV-T15 · EV4: `refreshBefore` is the lifetime the host asked for, cut to this server's two
+/// bounds, on the first subscribe (through the verification) and on every refresh, in both eras.
+/// RED: passing the fixed lifetime to `begin_subscribe_in_tx` again.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t15_the_answer_grants_the_requested_lifetime_within_the_bounds() {
+    let (su, base) = setup().await;
+    let (floor, hour, day) = (30 * 60, 60 * 60, 24 * 60 * 60);
+    for era in ERAS {
+        let hosted = seed(&su, true).await;
+        workspace_switch(&su, &hosted, true).await;
+        for (call, (asked, granted)) in [
+            (Some(json!(3_600_000)), hour), // the first subscribe
+            (None, day),
+            (Some(json!(60_000)), floor),
+            (Some(json!(2_592_000_000_u64)), day),
+            (Some(json!(7_200_000)), 2 * hour),
+            (Some(Value::Null), day),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut params = subscribe_params(CALLBACK);
+            if let Some(asked) = &asked {
+                params["ttlMs"] = asked.clone();
+            }
+            let sender = (call == 0).then(|| tokio::spawn(answer_verification(su.clone(), None)));
+            let before = Utc::now();
+            let (status, answer) = ask(&base, &hosted, era, "events/subscribe", params).await;
+            if let Some(sender) = sender {
+                sender.await.expect("sender stand-in");
+            }
+            assert_eq!(status, 200, "{era:?} {asked:?}: {answer}");
+            assert_result_type(era, &answer);
+            let refresh_before: DateTime<Utc> = answer["result"]["refreshBefore"]
+                .as_str()
+                .expect("refreshBefore")
+                .parse()
+                .expect("RFC 3339");
+            let lifetime = refresh_before - before;
+            assert!(
+                lifetime >= TimeDelta::seconds(granted - 1)
+                    && lifetime <= TimeDelta::seconds(granted + 20),
+                "{era:?} asked {asked:?}: got {lifetime}, want about {granted}s"
+            );
+            let stored: bool = sqlx::query_scalar(
+                "SELECT date_trunc('second', expires_at) = $2 \
+                   FROM agent_port_event_subscription WHERE connection_id = $1",
+            )
+            .bind(hosted.connection)
+            .bind(refresh_before)
+            .fetch_one(&su)
+            .await
+            .expect("stored end");
+            assert!(stored, "{era:?} {asked:?}: the answer is the stored end");
+        }
+    }
 }
 
 /// EV1 · EV3 · EV4: subscribe waits for the sender's verdict and answers the MCP shape; the same
@@ -237,21 +442,27 @@ async fn ev_t12_refused_subscribe_calls_queue_nothing() {
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t4_subscribe_waits_for_the_verdict_and_refresh_unsubscribe_follow_the_mcp_shape() {
     let (su, base) = setup().await;
-    let hosted = seed(&su, true).await;
-    workspace_switch(&su, &hosted, true).await;
+    for era in ERAS {
+        subscribe_refresh_unsubscribe(&su, &base, era).await;
+    }
+}
+
+async fn subscribe_refresh_unsubscribe(su: &PgPool, base: &str, era: Era) {
+    let hosted = seed(su, true).await;
+    workspace_switch(su, &hosted, true).await;
 
     let sender = tokio::spawn(answer_verification(su.clone(), None));
-    let (status, first) = rpc(
-        &base,
-        &hosted.bearer,
+    let (status, first) = ask(
+        base,
+        &hosted,
+        era,
         "events/subscribe",
-        json!(7),
         subscribe_params(CALLBACK),
     )
     .await;
     sender.await.expect("sender stand-in");
-    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&first));
-    let first = json_of(&first);
+    assert_eq!(status, 200, "{era:?}: {first}");
+    assert_result_type(era, &first);
     let id = first["result"]["id"]
         .as_str()
         .expect("subscription id")
@@ -261,29 +472,35 @@ async fn ev_t4_subscribe_waits_for_the_verdict_and_refresh_unsubscribe_follow_th
     assert_eq!(first["result"]["cursor"], Value::Null);
     assert_eq!(first["result"]["truncated"], false);
     assert_eq!(
-        rows(&su, "agent_port_event_subscription", hosted.connection).await,
+        rows(su, "agent_port_event_subscription", hosted.connection).await,
         1
     );
+    // EV5: what is stored is sealed.
+    let plain: bool = sqlx::query_scalar(
+        "SELECT position('whsec_'::bytea IN secret_sealed) > 0 \
+           FROM agent_port_event_subscription WHERE connection_id = $1",
+    )
+    .bind(hosted.connection)
+    .fetch_one(su)
+    .await
+    .expect("sealed secret");
+    assert!(!plain, "{era:?}: the stored secret is sealed");
 
-    let (status, again) = rpc(
-        &base,
-        &hosted.bearer,
+    let (status, again) = ask(
+        base,
+        &hosted,
+        era,
         "events/subscribe",
-        json!(8),
         subscribe_params(CALLBACK),
     )
     .await;
     assert_eq!(status, 200);
-    assert_eq!(
-        json_of(&again)["result"]["id"],
-        id.as_str(),
-        "a refresh keeps the id"
-    );
+    assert_eq!(again["result"]["id"], id.as_str(), "a refresh keeps the id");
     let verifies: i64 = sqlx::query_scalar(
         "SELECT count(*)::bigint FROM agent_port_event_attempt WHERE connection_id = $1 AND kind = 'verify'",
     )
     .bind(hosted.connection)
-    .fetch_one(&su)
+    .fetch_one(su)
     .await
     .expect("verify attempts");
     assert_eq!(verifies, 1, "the refresh did not verify again");
@@ -291,43 +508,48 @@ async fn ev_t4_subscribe_waits_for_the_verdict_and_refresh_unsubscribe_follow_th
     // The first call spells the scheme differently; it must still match the stored
     // (normalized) address. The second is the idempotent repeat.
     for url in ["HTTPS://receiver.example.com/oort/events", CALLBACK] {
-        let (status, gone) = rpc(
-            &base,
-            &hosted.bearer,
+        let (status, gone) = ask(
+            base,
+            &hosted,
+            era,
             "events/unsubscribe",
-            json!(9),
             unsubscribe_params(url),
         )
         .await;
         assert_eq!(status, 200);
-        assert_eq!(json_of(&gone)["result"], json!({}));
         assert_eq!(
-            rows(&su, "agent_port_event_subscription", hosted.connection).await,
+            gone["result"],
+            match era {
+                Era::Modern => json!({"resultType": "complete"}),
+                Era::Legacy => json!({}),
+            }
+        );
+        assert_eq!(
+            rows(su, "agent_port_event_subscription", hosted.connection).await,
             0,
             "{url}"
         );
     }
 
     let sender = tokio::spawn(answer_verification(su.clone(), Some("challenge_failed")));
-    let (status, failed) = rpc(
-        &base,
-        &hosted.bearer,
+    let (status, failed) = ask(
+        base,
+        &hosted,
+        era,
         "events/subscribe",
-        json!(10),
         subscribe_params(CALLBACK),
     )
     .await;
     sender.await.expect("sender stand-in");
-    let failed = json_of(&failed);
     assert_eq!(status, 400);
     assert_eq!(failed["error"]["code"], -32015, "{failed}");
     assert_eq!(failed["error"]["data"]["reason"], "challenge_failed");
     assert_eq!(
-        rows(&su, "agent_port_event_subscription", hosted.connection).await,
+        rows(su, "agent_port_event_subscription", hosted.connection).await,
         0
     );
 
-    let actions = audit_actions(&su, hosted.workspace).await;
+    let actions = audit_actions(su, hosted.workspace).await;
     for action in [
         "agent_port.events.subscribed",
         "agent_port.events.unsubscribed",
@@ -337,6 +559,216 @@ async fn ev_t4_subscribe_waits_for_the_verdict_and_refresh_unsubscribe_follow_th
             actions.iter().any(|a| a == action),
             "{action} in {actions:?}"
         );
+    }
+}
+
+/// What the server's operator reads, collected while a guard is held (the test runtime has one
+/// thread, so the server's tasks write here too).
+#[derive(Clone, Default)]
+struct OperatingLog(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for OperatingLog {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("log").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl OperatingLog {
+    fn lines(&self) -> Vec<String> {
+        String::from_utf8(self.0.lock().expect("log").clone())
+            .expect("utf-8")
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+/// EV2 ② · EV10 (ADR-0162 증보 21 DP8): a receiving host that is not on the operator's list is named in
+/// the operating log, so that the operator can put it there, and nowhere else: the host that asked is
+/// told what any refused address is told, and the name stands alone, without the path or the secret.
+/// Control: an address refused for its shape names nothing. RED: dropping the `warn!` in
+/// `subscribe`, or logging the whole address.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t12_an_unlisted_receiving_host_is_named_to_the_operator_alone() {
+    let (su, base) = setup().await;
+    let log = OperatingLog::default();
+    let writer = log.clone();
+    let _reading = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish(),
+    );
+    let hosted = seed(&su, true).await;
+    workspace_switch(&su, &hosted, true).await;
+    for (url, named) in [
+        ("https://user@elsewhere.example.org/hidden/path", 0),
+        ("https://elsewhere.example.org:8443/hidden/path", 0),
+        ("https://elsewhere.example.org/hidden/path", 1),
+    ] {
+        let (status, answer) = ask(
+            &base,
+            &hosted,
+            Era::Modern,
+            "events/subscribe",
+            subscribe_params(url),
+        )
+        .await;
+        assert_eq!(status, 400, "{url}");
+        assert_eq!(
+            answer["error"],
+            json!({"code": -32602, "message": "invalid events params"}),
+            "{url}: one answer for every refused address"
+        );
+        let lines = log.lines();
+        let naming: Vec<&String> = lines
+            .iter()
+            .filter(|line| line.contains("elsewhere.example.org"))
+            .collect();
+        assert_eq!(naming.len(), named, "{url}: {lines:?}");
+        assert!(naming.iter().all(|line| line.contains("WARN")));
+    }
+    for secret in ["/hidden", "whsec_", hosted.bearer.as_str()] {
+        assert!(!log.lines().iter().any(|line| line.contains(secret)));
+    }
+}
+
+/// Subscribe as the host does, with the sender's verdict stood in for.
+async fn subscribed(su: &PgPool, base: &str) -> Hosted {
+    let hosted = seed(su, true).await;
+    workspace_switch(su, &hosted, true).await;
+    let sender = tokio::spawn(answer_verification(su.clone(), None));
+    let (status, answer) = ask(
+        base,
+        &hosted,
+        Era::Modern,
+        "events/subscribe",
+        subscribe_params(CALLBACK),
+    )
+    .await;
+    sender.await.expect("sender stand-in");
+    assert_eq!(status, 200, "{answer}");
+    hosted
+}
+
+/// EV6 · EV10 (ADR-0162 증보 21 DP8): a subscription that ends by somebody else's act leaves exactly
+/// one line that names the host, says why, and whose act it was. A host that unsubscribes has a line
+/// of its own instead. RED: taking `end_event_subscription_in_tx` out of one of the roads below, or
+/// calling it after the change (the trigger has taken the row by then).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why() {
+    let (su, base) = setup().await;
+    let client = reqwest::Client::new();
+    let resource = format!("{ISSUER}{PATH}");
+    for (road, reason, by_a_person) in [
+        ("the workspace switch", Some("switch_off"), true),
+        ("disconnect", Some("disconnected"), true),
+        ("a refresh token used twice", Some("grant_revoked"), false),
+        ("a code used twice", Some("grant_revoked"), false),
+        ("the host revokes", Some("grant_revoked"), false),
+        ("the host unsubscribes", None, false),
+    ] {
+        let hosted = subscribed(&su, &base).await;
+        let workspace = format!("{base}/v1/workspaces/{}", hosted.workspace);
+        let refresh = refresh_token_of(&hosted);
+        let form = |fields: &[(&str, &str)]| {
+            let mut fields = fields.to_vec();
+            fields.push(("client_id", CLIENT_ID));
+            fields
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect::<Vec<_>>()
+        };
+        let requests = match road {
+            "the workspace switch" => vec![client
+                .put(format!("{workspace}/agent-port-events"))
+                .bearer_auth(&hosted.human_jwt)
+                .json(&json!({"enabled": false}))],
+            "disconnect" => vec![client
+                .post(format!(
+                    "{workspace}/hosted-agent-connections/{}/disconnect",
+                    hosted.connection
+                ))
+                .bearer_auth(&hosted.human_jwt)
+                .json(&json!({}))],
+            "a refresh token used twice" => (0..2)
+                .map(|_| {
+                    client.post(format!("{base}/v1/oauth/token")).form(&form(&[
+                        ("grant_type", "refresh_token"),
+                        ("refresh_token", &refresh),
+                        ("resource", &resource),
+                    ]))
+                })
+                .collect(),
+            "a code used twice" => {
+                let code = spent_code_of(&su, &hosted).await;
+                vec![client.post(format!("{base}/v1/oauth/token")).form(&form(&[
+                    ("grant_type", "authorization_code"),
+                    ("code", &code),
+                    ("code_verifier", &"v".repeat(43)),
+                    ("redirect_uri", REDIRECT_URI),
+                    ("resource", &resource),
+                ]))]
+            }
+            "the host revokes" => vec![client
+                .post(format!("{base}/v1/oauth/revoke"))
+                .form(&form(&[("token", &refresh)]))],
+            _ => {
+                let (status, _) = ask(
+                    &base,
+                    &hosted,
+                    Era::Modern,
+                    "events/unsubscribe",
+                    unsubscribe_params(CALLBACK),
+                )
+                .await;
+                assert_eq!(status, 200);
+                Vec::new()
+            }
+        };
+        for (nth, request) in requests.into_iter().enumerate() {
+            let status = request.send().await.expect(road).status().as_u16();
+            let refused = nth > 0 || road == "a code used twice";
+            assert_eq!(status, if refused { 400 } else { 200 }, "{road}");
+            if nth == 0 && road == "a refresh token used twice" {
+                assert_eq!(
+                    rows(&su, "agent_port_event_subscription", hosted.connection).await,
+                    1,
+                    "control: a renewal ends nothing"
+                );
+            }
+        }
+        assert_eq!(
+            rows(&su, "agent_port_event_subscription", hosted.connection).await,
+            0,
+            "{road}"
+        );
+        let lines: Vec<(Option<uuid::Uuid>, Option<uuid::Uuid>, Value)> = sqlx::query_as(
+            "SELECT actor_member_id, target_id, detail FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'agent_port.events.ended'",
+        )
+        .bind(hosted.workspace)
+        .fetch_all(&su)
+        .await
+        .expect("end lines");
+        let expected: Vec<_> = reason
+            .map(|reason| {
+                (
+                    by_a_person.then_some(hosted.human),
+                    Some(hosted.connection),
+                    json!({"schema": "momo.agent_port.events.ended.v1",
+                           "host": RECEIVER_HOST, "reason": reason}),
+                )
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(lines, expected, "{road}");
     }
 }
 
@@ -363,22 +795,9 @@ async fn ev_t8_a_connection_with_a_subscription_takes_no_doorbell() {
     assert_eq!(status, 200, "subscribed first");
 
     let control = seed(&su, true).await;
-    let http = reqwest::Client::new();
     for (hosted, want) in [(&control, 200u16), (&subscribed, 409u16)] {
-        let response = http
-            .put(format!(
-                "{base}/v1/workspaces/{}/hosted-agent-connections/{}/doorbell",
-                hosted.workspace, hosted.connection
-            ))
-            .bearer_auth(&hosted.human_jwt)
-            .json(&json!({
-                "url": "https://example.com/automations/webhook/test",
-                "secret": "doorbell-bearer-for-the-exclusion-check",
-            }))
-            .send()
-            .await
-            .expect("doorbell register");
-        assert_eq!(response.status().as_u16(), want, "{}", hosted.connection);
+        let status = register_doorbell(&base, hosted).await;
+        assert_eq!(status, want, "{}", hosted.connection);
         let stored: i64 = sqlx::query_scalar(
             "SELECT count(*)::bigint FROM hosted_agent_doorbell WHERE connection_id = $1",
         )

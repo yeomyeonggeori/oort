@@ -17,6 +17,8 @@
 //! | `a_card_token_logs_in_and_every_command_runs_against_the_real_routes` | login (stdin) → whoami → channels → post → read → inbox → logout, each over the closed table L1–L7; a retry with one `--client-msg-id` lands once; `sent_via='dev'`; the revoked card is a 401 | the CLI calls a route off the table, a field is dropped, the mark is lost |
 //! | `the_stdio_bridge_works_against_the_real_door` | initialize/tools/list/tools/call over the real `/v1/mcp/me` in both eras, a send marked `dev`, the door's -32601 passed through | the era negotiation or a header is wrong for the real door |
 //! | `a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing_it_should_not` | the whole loop: authorize → consent (password) → loopback callback → exchange; 「읽기만」 cannot post (exit 4); a full-scope login can; an expired access rotates on first use; the spent refresh ends the lineage and the CLI asks to log in again | PKCE/state/iss/redirect wiring, scopes, the rotation or the reuse handling is wrong |
+//! | `an_attached_folder_works_on_its_own_project_and_its_connection_ends_with_it` | ADR-0216 증보 D31 ~ D35 on real rows: two folders on two projects each list their own work, the handshake of both eras names the folder in the specification's shape, a project's card is refused outside its folder, a browser approval attaches too and its rotation keeps the marks, detaching revokes the row in `token`, and a card the server already ended is told apart from an answer that is not its own | what L1 answers is read wrongly, the ended card's 401 is worded otherwise, a refused approval leaves its session open |
+//! | `an_attached_connection_is_seen_replaced_and_ended_on_real_rows` | ADR-0216 증보 D36 · D37 on real rows: the app tells the person which attached connection holds an item by the very number `oort attached` shows; attaching again revokes the old card and the work comes along only when it is taken over; a card ended in the app is over here too, for a command and for an `oort mcp` that is open; being out of the project closes nothing for good; a project's approval without `--here` leaves no session open; the one login done again ends the lineage before it | the door words its 401 otherwise, a refresh refused outside the project is taken for the end, a refused or replaced session stays open |
 //! | `a_callback_that_is_not_ours_ends_the_login_before_anything_is_exchanged` | a wrong `state`, a wrong `iss` and a denied consent each end the login with the right code and open no session | `state`/`iss` are not compared, or a denial is taken for an approval |
 
 #[path = "../../momo-server/tests/common/apps_pg.rs"]
@@ -80,7 +82,7 @@ struct World {
 }
 
 /// Bind first, then build the state around the address that was bound.
-async fn start_server(app: PgPool) -> String {
+async fn start_server(app: PgPool, projects: bool) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind the server");
@@ -115,7 +117,8 @@ async fn start_server(app: PgPool) -> String {
         claude_subscription_agents_enabled: true,
         hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
         oauth: AgentPortOauthConfig::for_tests_dev_login(&origin, CONSENT_URL),
-    });
+    })
+    .with_projects_enabled(projects);
     tokio::spawn(async move {
         let _ = axum::serve(
             listener,
@@ -128,11 +131,15 @@ async fn start_server(app: PgPool) -> String {
 
 impl World {
     async fn boot() -> World {
+        World::boot_with(false).await
+    }
+
+    async fn boot_with(projects: bool) -> World {
         ensure_schema_and_roles();
         let su = superuser_pool().await;
         let app = momo_app_pool().await;
         let ws = seed_workspace(&su).await;
-        let origin = start_server(app.clone()).await;
+        let origin = start_server(app.clone(), projects).await;
         let (person, jwt) = seed_human(&su, ws, "owner", "dohyeon").await;
         // The consent routes ask for a live *access* session, as a real sign-in records.
         sqlx::query(
@@ -932,7 +939,7 @@ async fn the_stdio_bridge_works_against_the_real_door() {
         tokio::task::spawn_blocking(move || {
             let mut child = home
                 .command()
-                .arg("mcp")
+                .args(["mcp", "--anywhere"])
                 .stdin(Stdio::piped())
                 .spawn()
                 .expect("spawn oort mcp");
@@ -1016,10 +1023,19 @@ struct PendingLogin {
 }
 
 fn start_browser_login(home: &Arc<Home>, origin: &str, name: &str) -> PendingLogin {
-    let mut child = home
-        .command()
+    browser_login(home.command(), origin, name)
+}
+
+/// `command` is `oort`, wherever it was put.
+fn browser_login(mut command: std::process::Command, origin: &str, name: &str) -> PendingLogin {
+    if command.get_current_dir().is_some() {
+        // Only the attached-folder tests go somewhere, and they go there to attach it.
+        command.args(["login", "--here"]);
+    } else {
+        command.arg("login");
+    }
+    let mut child = command
         .args([
-            "login",
             "--no-browser",
             "--storage",
             "file",
@@ -1131,6 +1147,10 @@ impl World {
         if let Some(scopes) = scopes {
             body["approvedScopes"] = json!(scopes);
         }
+        self.approve_as(body).await
+    }
+
+    async fn approve_as(&self, body: Value) -> String {
         let reply = self.decide("approve", body).await;
         assert_eq!(reply.status().as_u16(), 200);
         reply.json::<Value>().await.expect("json")["redirectTo"]
@@ -1379,4 +1399,598 @@ async fn a_callback_that_is_not_ours_ends_the_login_before_anything_is_exchanged
     assert!(!home.oort_dir().join("current.json").exists());
     let out = oort(&home, &["whoami", "--json"], None).await;
     assert_eq!(code(&out), 3);
+}
+
+// ---------------------------------------------------------------------------
+// a folder attached to a project
+// ---------------------------------------------------------------------------
+
+const WORK: [&str; 4] = [
+    "dev:identity",
+    "dev:work:read",
+    "dev:work:write",
+    "dev:work:report",
+];
+
+impl World {
+    async fn as_person(&self, method: reqwest::Method, path: &str, body: Value) -> Value {
+        let url = format!("{}/v1/workspaces/{}{path}", self.origin, self.ws);
+        let request = self.http.request(method, url).bearer_auth(&self.jwt);
+        let reply = request.json(&body).send().await.expect("call");
+        let status = reply.status();
+        let text = reply.text().await.expect("text");
+        assert!(status.is_success(), "{path}: {status} {text}");
+        serde_json::from_str(&text).expect("JSON")
+    }
+
+    /// A project of the person's, with one item in it.
+    async fn project_with(&self, name: &str, title: &str) -> String {
+        let post = reqwest::Method::POST;
+        let body = json!({"name": name, "template": "development"});
+        let made = self.as_person(post.clone(), "/projects", body).await;
+        let id = made["project"]["id"].as_str().expect("id").to_string();
+        let body = json!({"title": title, "projectId": id});
+        self.as_person(post, "/work-items", body).await;
+        id
+    }
+
+    /// A card for that project's work only: its id and its secret.
+    async fn project_card(&self, project: &str, tool: &str) -> (String, String) {
+        let body = json!({"name": "달무리 노트북", "tool": tool, "scopes": WORK,
+                          "currentPassword": PASSWORD, "projectId": project});
+        let made = self
+            .as_person(reqwest::Method::POST, "/dev-access/credentials", body)
+            .await;
+        let text = |value: &Value| value.as_str().expect("text").to_string();
+        (text(&made["id"]), text(&made["token"]))
+    }
+
+    /// Is any half of this connection — a card, or a login's session — still good?
+    async fn is_alive(&self, connection: &str) -> bool {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM token WHERE workspace_id = $1 AND kind::text = 'dev' \
+                AND (id = $2 OR session_id = $2) AND revoked_at IS NULL",
+        )
+        .bind(self.ws)
+        .bind(Uuid::parse_str(connection).expect("an id"))
+        .fetch_one(&self.su)
+        .await
+        .expect("count");
+        count > 0
+    }
+}
+
+async fn oort_in(
+    home: &Arc<Home>,
+    folder: &std::path::Path,
+    args: &[&str],
+    stdin: Option<String>,
+) -> std::process::Output {
+    let mut command = home.command();
+    command.current_dir(folder).args(args).stdin(Stdio::piped());
+    run_command(command, stdin).await
+}
+
+async fn run_command(
+    mut command: std::process::Command,
+    stdin: Option<String>,
+) -> std::process::Output {
+    tokio::task::spawn_blocking(move || {
+        let mut child = command.spawn().expect("spawn oort");
+        let mut input = child.stdin.take().expect("stdin");
+        let _ = input.write_all(stdin.unwrap_or_default().as_bytes());
+        drop(input);
+        child.wait_with_output().expect("wait")
+    })
+    .await
+    .expect("join")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn an_attached_folder_works_on_its_own_project_and_its_connection_ends_with_it() {
+    let _guard = test_lock().await;
+    let w = World::boot_with(true).await;
+    let home = Arc::new(Home::new());
+    let folder = |name: &str| {
+        let at = home.account().join("w").join(name);
+        std::fs::create_dir_all(at.join(".git")).expect("folder");
+        at
+    };
+    let (app, other, third, plain) = (
+        folder("app"),
+        folder("other"),
+        folder("third"),
+        folder("plain"),
+    );
+    let payments = w.project_with("달무리 결제", "결제 붙이기").await;
+    let phone = w.project_with("달무리 폰", "폰 고치기").await;
+    let attach = [
+        "login",
+        "--here",
+        "--with-token",
+        "--storage",
+        "file",
+        "--server",
+        &w.origin,
+        "--json",
+    ];
+
+    // 1. what the server says about a card is what the list says about the folder
+    let (app_id, app_token) = w.project_card(&payments, "claude_code").await;
+    let (other_id, other_token) = w.project_card(&phone, "codex").await;
+    for (at, id, token, project, tool) in [
+        (&app, &app_id, &app_token, &payments, "claude_code"),
+        (&other, &other_id, &other_token, &phone, "codex"),
+    ] {
+        let out = oort_in(&home, at, &attach, Some(format!("{token}\n"))).await;
+        let made = ok_json("login --here", &out);
+        assert_eq!(made["method"], "token");
+        assert_eq!(made["attached"]["connectionId"], id.as_str());
+        assert_eq!(made["attached"]["projectId"], project.as_str());
+        assert_eq!(made["attached"]["tool"], tool);
+        assert_no_leak(
+            "login --here",
+            &format!("{}{}", stdout(&out), stderr(&out)),
+            &leak_needles(token),
+        );
+    }
+    let list = ok_json(
+        "attached",
+        &oort_in(&home, &plain, &["attached", "--json"], None).await,
+    );
+    assert_eq!(list["schema"], "oort.cli.attached.v1");
+    let rows = list["attached"].as_array().expect("rows");
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row["memberId"], w.person.to_string());
+        assert_eq!(row["workspaceId"], w.ws.to_string());
+        assert_eq!(row["state"], "on");
+    }
+
+    // 2. each folder's work is its project's
+    for (at, name, project, title) in [
+        (&app, "app", &payments, "결제 붙이기"),
+        (&other, "other", &phone, "폰 고치기"),
+    ] {
+        let work = ok_json(
+            "work list",
+            &oort_in(&home, at, &["work", "list", "--json"], None).await,
+        );
+        assert_eq!(
+            work["attached"],
+            json!({"folder": name, "projectId": project})
+        );
+        let titles: Vec<&str> = work["workItems"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .filter_map(|item| item["title"].as_str())
+            .collect();
+        assert_eq!(titles, [title]);
+    }
+
+    // 3. the bridge: both handshakes name the folder, and the newer era is in the specification's shape
+    let modern = |id: u64, method: &str, mut params: Value| {
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": MODERN,
+            "io.modelcontextprotocol/clientInfo": {"name": "tool", "version": "1"},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        });
+        rpc(id, method, params)
+    };
+    let hello = json!({"protocolVersion": LEGACY, "capabilities": {}, "clientInfo": {"name": "tool", "version": "1"}});
+    let who = json!({"name": "oort_me_whoami", "arguments": {}});
+    let lines = [
+        rpc(1, "initialize", hello),
+        modern(2, "server/discover", json!({})),
+        modern(3, "tools/list", json!({})),
+        modern(4, "tools/call", who),
+    ]
+    .join("\n")
+        + "\n";
+    let out = oort_in(
+        &home,
+        &app,
+        &["mcp", "--tool", "claude_code"],
+        Some(lines.clone()),
+    )
+    .await;
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let answers: Vec<Value> = stdout(&out).lines().map(json_of).collect();
+    assert_eq!(answers.len(), 4, "{answers:?}");
+    for handshake in &answers[..2] {
+        let said = handshake["result"]["instructions"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(said.contains("「app」"), "{handshake}");
+    }
+    assert_eq!(answers[1]["result"]["supportedVersions"], json!([MODERN]));
+    for answer in &answers[1..] {
+        let result = answer["result"].as_object().expect("a result");
+        assert_eq!(result["resultType"], "complete", "{answer}");
+        assert!(!result.contains_key("cache"), "{answer}");
+    }
+    let tools = answers[2]["result"]["tools"].to_string();
+    assert!(
+        tools.contains("oort_me_work_take"),
+        "a project's work can be taken: {tools}"
+    );
+    assert_eq!(
+        answers[3]["result"]["structuredContent"]["id"],
+        app_id.as_str()
+    );
+
+    // The very lines two real tools write in that era (Claude Code 2.1.354 and Codex 0.177.3, written down on the way
+    // into this command), every key as it was and only the values of ids and paths made up: more than the door has
+    // seen from a test that writes its own.
+    let claude = json!({
+        "io.modelcontextprotocol/protocolVersion": MODERN,
+        "io.modelcontextprotocol/clientInfo": {
+            "name": "claude-code", "title": "Claude Code", "version": "2.1.354",
+            "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"},
+        "io.modelcontextprotocol/clientCapabilities": {
+            "roots": {"listChanged": true}, "elicitation": {"form": {}, "url": {}}},
+    });
+    let codex = json!({
+        "io.modelcontextprotocol/protocolVersion": MODERN,
+        "io.modelcontextprotocol/clientInfo": {
+            "name": "codex-mcp-client", "title": "Codex", "version": "0.177.3"},
+        "io.modelcontextprotocol/clientCapabilities": {
+            "experimental": {"codex/auth-change": {}}, "extensions": {"codex/connection-lease": {}},
+            "elicitation": {"form": {}, "url": {}}},
+    });
+    let with = |meta: &Value, more: Value| {
+        let mut meta = meta.clone();
+        for (key, value) in more.as_object().expect("an object") {
+            meta[key] = value.clone();
+        }
+        meta
+    };
+    let turn = json!({
+        "session_id": "s", "thread_id": "t", "model": "m", "turn_id": "u", "turn_started_at_unix_ms": 1_798_298_920_716_i64,
+        "thread_source": "user", "turn_trigger": "exec", "sandbox": "seatbelt", "sandbox_mode": "read-only",
+        "auto_review_enabled": false, "node_repl_auto_review_required": false, "node_repl_disabled": false,
+        "workspaces": {"/people/one/w/secret-name": {"has_changes": false}}, "codex_version": "0.177.3"});
+    let real = [
+        json!({"jsonrpc": "2.0", "id": "server-discover-probe-1", "method": "server/discover", "params": {"_meta": claude}}),
+        json!({"method": "tools/list", "jsonrpc": "2.0", "id": 0, "params": {"_meta": claude}}),
+        json!({"method": "tools/call", "params": {"name": "oort_me_whoami", "arguments": {},
+               "_meta": with(&claude, json!({"claudecode/toolUseId": "toolu_1", "progressToken": 1}))},
+               "jsonrpc": "2.0", "id": 1}),
+        json!({"jsonrpc": "2.0", "id": 10, "method": "server/discover", "params": {"_meta": codex}}),
+        json!({"jsonrpc": "2.0", "id": 11, "method": "tools/list", "params": {"_meta": with(&codex, json!({"progressToken": 0}))}}),
+        json!({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {
+               "_meta": with(&codex, json!({"callId": "call_1", "x-codex-turn-metadata": turn, "threadId": "t",
+                                            "sessionId": "s", "windowId": "s:0", "itemId": "fc_1", "progressToken": 1})),
+               "arguments": {}, "name": "oort_me_whoami"}}),
+    ];
+    let said: String = real.iter().map(|line| format!("{line}\n")).collect();
+    let out = oort_in(&home, &app, &["mcp", "--tool", "claude_code"], Some(said)).await;
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let answers: Vec<Value> = stdout(&out).lines().map(json_of).collect();
+    assert_eq!(answers.len(), real.len(), "{answers:?}");
+    for (answer, asked) in answers.iter().zip(&real) {
+        assert_eq!(answer["id"], asked["id"]);
+        assert_eq!(
+            answer["result"]["resultType"], "complete",
+            "{} → {answer}",
+            asked["method"]
+        );
+    }
+    for call in [&answers[2], &answers[5]] {
+        assert_eq!(
+            call["result"]["structuredContent"]["id"],
+            app_id.as_str(),
+            "{call}"
+        );
+    }
+
+    // 4. nowhere else: a folder nothing is attached to is quiet, and the card itself is refused there
+    let out = oort_in(
+        &home,
+        &plain,
+        &["mcp", "--tool", "claude_code"],
+        Some(lines),
+    )
+    .await;
+    let answers: Vec<Value> = stdout(&out).lines().map(json_of).collect();
+    assert_eq!(answers[0]["result"]["capabilities"], json!({}));
+    assert_eq!(answers[2]["result"]["tools"], json!([]));
+    let mut command = home.command();
+    command
+        .current_dir(&plain)
+        .env("OORT_TOKEN", &app_token)
+        .args(["work", "list", "--json", "--server", &w.origin])
+        .stdin(Stdio::piped());
+    let out = run_command(command, None).await;
+    assert_eq!(code(&out), 3, "{}", stderr(&out));
+    assert_eq!(error_doc(&out)["code"], "attachment_required");
+
+    // 5. a browser approval, where the person names the project and the tool
+    let mut command = home.command();
+    command.current_dir(&third);
+    let pending = browser_login(command, &w.origin, "달무리 노트북");
+    let request = w.consent_request(&pending).await;
+    let body = json!({"request": request, "currentPassword": PASSWORD, "approvedScopes": WORK,
+                      "projectId": payments, "tool": "codex"});
+    let callback = w.approve_as(body).await;
+    w.visit(&callback).await;
+    let made = ok_json("login --here (browser)", &pending.finish().await);
+    assert_eq!(
+        (&made["method"], &made["attached"]["tool"]),
+        (&json!("browser"), &json!("codex"))
+    );
+    let third_id = made["attached"]["connectionId"]
+        .as_str()
+        .expect("id")
+        .to_string();
+    // its access half lapses: the next command rotates the pair and the marks stay
+    let kept = home.account().join(".config/oort/attached");
+    let session = std::fs::read_dir(kept)
+        .expect("attached")
+        .map(|entry| entry.expect("entry").path())
+        .find(|path| {
+            let text = std::fs::read_to_string(path).expect("read");
+            text.contains(&third_id)
+        })
+        .expect("its file");
+    let read = || json_of(&std::fs::read_to_string(&session).expect("read"));
+    let mut stale = read();
+    stale["accessExpiresAtMs"] = json!(common::now_ms() - 60_000);
+    std::fs::write(&session, stale.to_string()).expect("write");
+    let work = ok_json(
+        "work list",
+        &oort_in(&home, &third, &["work", "list", "--json"], None).await,
+    );
+    assert_eq!(work["attached"]["projectId"], payments.as_str());
+    let fresh = read();
+    assert_ne!(fresh["refresh"], stale["refresh"]);
+    for mark in [
+        "server",
+        "workspaceId",
+        "connectionId",
+        "memberId",
+        "projectId",
+        "tool",
+        "rootId",
+        "place",
+    ] {
+        assert_eq!(fresh[mark], stale[mark], "{mark}");
+    }
+
+    // 6. an approval that names no project is refused, and the session it opened is closed again
+    let before = w
+        .rows("SELECT count(*) FROM token WHERE workspace_id = $1 AND kind::text = 'dev' AND revoked_at IS NULL")
+        .await;
+    let mut command = home.command();
+    command.current_dir(&plain);
+    let pending = browser_login(command, &w.origin, "달무리 노트북");
+    let request = w.consent_request(&pending).await;
+    let callback = w.approve(&request, Some(&WORK)).await;
+    w.visit(&callback).await;
+    let out = pending.finish().await;
+    assert_eq!(code(&out), 2, "{}", stderr(&out));
+    assert_eq!(error_doc(&out)["code"], "not_one_project");
+    let after = w
+        .rows("SELECT count(*) FROM token WHERE workspace_id = $1 AND kind::text = 'dev' AND revoked_at IS NULL")
+        .await;
+    assert_eq!(after, before);
+
+    // 7. detaching ends the connection on the server; one that is over already is told so
+    for (at, id) in [(&app, &app_id), (&third, &third_id)] {
+        assert!(w.is_alive(id).await);
+        let gone = ok_json(
+            "logout --here",
+            &oort_in(&home, at, &["logout", "--here", "--json"], None).await,
+        );
+        assert_eq!(
+            (&gone["serverRevocation"], &gone["localRemoved"]),
+            (&json!("revoked"), &json!(true))
+        );
+        assert!(!w.is_alive(id).await);
+    }
+    let path = format!("/dev-access/credentials/{other_id}");
+    w.as_person(reqwest::Method::DELETE, &path, json!({})).await;
+    let gone = ok_json(
+        "logout --here",
+        &oort_in(&home, &other, &["logout", "--here", "--json"], None).await,
+    );
+    assert_eq!(gone["serverRevocation"], "already_ended");
+    let list = ok_json(
+        "attached",
+        &oort_in(&home, &plain, &["attached", "--json"], None).await,
+    );
+    assert_eq!(list["attached"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn an_attached_connection_is_seen_replaced_and_ended_on_real_rows() {
+    let _guard = test_lock().await;
+    let w = World::boot_with(true).await;
+    let home = Arc::new(Home::new());
+    let folder = |name: &str| {
+        let at = home.account().join("w").join(name);
+        std::fs::create_dir_all(at.join(".git")).expect("folder");
+        at
+    };
+    let (app, session, card) = (folder("app"), folder("session"), folder("card"));
+    let attach = async |at: &std::path::Path, token: &str| {
+        let args = ["login", "--here", "--with-token", "--storage", "file"];
+        let args = [&args[..], &["--server", &w.origin]].concat();
+        let out = oort_in(&home, at, &args, Some(format!("{token}\n"))).await;
+        assert_eq!(code(&out), 0, "{}", stderr(&out));
+        out
+    };
+    let attached = async || {
+        let out = oort_in(&home, &app, &["attached", "--json"], None).await;
+        ok_json("attached", &out)["attached"].clone()
+    };
+    let get = reqwest::Method::GET;
+
+    // 1. which connection has the work: the app and this computer say one number
+    let payments = w.project_with("달무리 결제", "결제 붙이기").await;
+    let (first, token) = w.project_card(&payments, "claude_code").await;
+    attach(&app, &token).await;
+    let out = oort_in(&home, &app, &["work", "take", "--json"], None).await;
+    let number = ok_json("work take", &out)["work"]["number"].to_string();
+    let holder = async || {
+        let list = "/work-items?view=mine_or_confirm";
+        let list = w.as_person(get.clone(), list, Value::Null).await;
+        let steps = format!("/work-items/{number}/steps");
+        let steps = w.as_person(get.clone(), &steps, Value::Null).await;
+        let told = steps["steps"][0]["holderConnectionId"].clone();
+        assert_eq!(list["workItems"][0]["now"]["holderConnectionId"], told);
+        told
+    };
+    assert_eq!(attached().await[0]["connectionId"], first.as_str());
+    assert_eq!(holder().await, first.as_str());
+
+    // 2. attached again: the old card is over, and the work it held is taken over by hand
+    let (second, token) = w.project_card(&payments, "claude_code").await;
+    let out = attach(&app, &token).await;
+    assert!(stderr(&out).contains("--takeover"), "{}", stderr(&out));
+    assert!(!w.is_alive(&first).await && w.is_alive(&second).await);
+    assert_eq!(holder().await, first.as_str(), "it does not come along");
+    let take = ["work", "take", &number, "--takeover", "--json"];
+    ok_json(
+        "work take --takeover",
+        &oort_in(&home, &app, &take, None).await,
+    );
+    assert_eq!(holder().await, second.as_str());
+
+    // 3. ended in the app while a tool has it open
+    let kept = || {
+        std::fs::read_dir(home.account().join(".config/oort/attached"))
+            .expect("attached")
+            .count()
+    };
+    let mut command = home.command();
+    command.current_dir(&app).arg("mcp");
+    let list = rpc(2, "tools/list", json!({}));
+    let mut open = tokio::task::block_in_place(|| {
+        let (mut open, hello) = common::desk::Open::start(&mut command);
+        assert!(hello["result"].is_object(), "{hello}");
+        assert!(open.ask(&list)["result"].is_object());
+        open
+    });
+    let path = format!("/dev-access/credentials/{second}");
+    w.as_person(reqwest::Method::DELETE, &path, json!({})).await;
+    let answer = tokio::task::block_in_place(|| open.ask(&list));
+    let said = answer["error"]["message"].as_str().expect("why");
+    assert!(said.contains("끝났어요"), "{said}");
+    assert_eq!(
+        (&attached().await[0]["state"], kept()),
+        (&json!("ended"), 0)
+    );
+    let out = oort_in(&home, &app, &["work", "list", "--json"], None).await;
+    assert_eq!(
+        (code(&out), &error_doc(&out)["code"]),
+        (3, &json!("attachment_ended"))
+    );
+    tokio::task::block_in_place(|| open.close());
+
+    // 4. out of the project and back in it: a login and a card are both still attached
+    let as_peer = async |method: reqwest::Method, path: &str, body: Value| {
+        let url = format!("{}/v1/workspaces/{}{path}", w.origin, w.ws);
+        let request = w.http.request(method, url).bearer_auth(&w.peer_jwt);
+        let reply = request.json(&body).send().await.expect("call");
+        let status = reply.status();
+        let text = reply.text().await.expect("text");
+        assert!(status.is_success(), "{path}: {status} {text}");
+        text
+    };
+    let post = reqwest::Method::POST;
+    let body = json!({"name": "서연의 프로젝트", "template": "development"});
+    let theirs = json_of(&as_peer(post.clone(), "/projects", body).await);
+    let theirs = theirs["project"]["id"].as_str().expect("id").to_string();
+    let seats = format!("/projects/{theirs}/members");
+    let seat = json!({"memberId": w.person});
+    as_peer(post.clone(), &seats, seat.clone()).await;
+    let (_, token) = w.project_card(&theirs, "codex").await;
+    attach(&card, &token).await;
+    let approve = async |command: std::process::Command, choice: Value| {
+        let pending = browser_login(command, &w.origin, "달무리 노트북");
+        let mut body = json!({"request": w.consent_request(&pending).await,
+                              "currentPassword": PASSWORD, "approvedScopes": WORK});
+        for (key, value) in choice.as_object().expect("an object") {
+            body[key] = value.clone();
+        }
+        w.visit(&w.approve_as(body).await).await;
+        pending.finish().await
+    };
+    let mut command = home.command();
+    command.current_dir(&session);
+    let out = approve(command, json!({"projectId": theirs, "tool": "claude_code"})).await;
+    let made = ok_json("login --here (browser)", &out);
+    let lineage = made["attached"]["connectionId"].as_str().expect("id");
+    let lapse = || {
+        for entry in std::fs::read_dir(home.account().join(".config/oort/attached")).expect("kept")
+        {
+            let path = entry.expect("entry").path();
+            let mut kept = json_of(&std::fs::read_to_string(&path).expect("read"));
+            if kept["form"] == "session" {
+                kept["accessExpiresAtMs"] = json!(common::now_ms() - 60_000);
+                std::fs::write(&path, kept.to_string()).expect("write");
+            }
+        }
+    };
+    lapse();
+    let work = ["work", "list", "--json"];
+    let my_seat = format!("{seats}/{}", w.person);
+    as_peer(reqwest::Method::DELETE, &my_seat, json!({})).await;
+    let out = oort_in(&home, &session, &work, None).await;
+    assert_eq!(
+        (code(&out), &error_doc(&out)["code"]),
+        (3, &json!("login_expired"))
+    );
+    let out = oort_in(&home, &card, &work, None).await;
+    if code(&out) == 0 {
+        assert_eq!(json_of(&stdout(&out))["workItems"], json!([]));
+    } else {
+        assert_eq!(code(&out), 5, "{}", stderr(&out));
+    }
+    assert_eq!(kept(), 2);
+    as_peer(post, &seats, seat).await;
+    for at in [&session, &card] {
+        ok_json(
+            "back in the project",
+            &oort_in(&home, at, &work, None).await,
+        );
+    }
+    let rows = attached().await;
+    let states: Vec<&Value> = rows
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| &row["state"])
+        .collect();
+    assert_eq!(states, ["ended", "on", "on"]);
+    assert!(w.is_alive(lineage).await);
+
+    // 5. a project's approval is not the one login, and no session is left of it
+    let live = "SELECT count(*) FROM token WHERE workspace_id = $1 AND kind::text = 'dev' AND revoked_at IS NULL";
+    let before = w.rows(live).await;
+    let out = approve(
+        home.command(),
+        json!({"projectId": payments, "tool": "codex"}),
+    )
+    .await;
+    assert_eq!(
+        (code(&out), &error_doc(&out)["code"]),
+        (2, &json!("login_needs_here"))
+    );
+    assert_eq!(w.rows(live).await, before);
+    assert!(!home.oort_dir().join("current.json").exists());
+
+    // 6. the one login, twice: the lineage before it is over
+    let mut logins = Vec::new();
+    for _ in 0..2 {
+        ok_json("login", &approve(home.command(), json!({})).await);
+        let who = ok_json("whoami", &oort(&home, &["whoami", "--json"], None).await);
+        logins.push(who["credential"]["id"].as_str().expect("id").to_string());
+    }
+    assert_ne!(logins[0], logins[1]);
+    assert!(!w.is_alive(&logins[0]).await && w.is_alive(&logins[1]).await);
 }

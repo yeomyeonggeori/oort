@@ -48,6 +48,7 @@ use momo_mcp::oauth::{
     GRANT_TYPE_AUTHORIZATION_CODE, GRANT_TYPE_REFRESH_TOKEN, MAX_CLIENT_ID_BYTES,
     RESPONSE_TYPE_CODE, TOKEN_TYPE_BEARER,
 };
+use momo_webhook::agent_events::{end_event_subscription_in_tx, EndReason};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -189,6 +190,7 @@ pub async fn authorization_server(State(state): State<AppState>) -> Response {
         &format!("{issuer}/v1/oauth/token"),
         &format!("{issuer}/v1/oauth/revoke"),
         &scopes,
+        oauth.has_url_client_id(),
     ))
 }
 
@@ -813,6 +815,14 @@ async fn exchange_code(
             // whole family it minted is revoked here, in the same transaction
             // that refuses the exchange, and the reason is recorded once.
             if locked.status == "consumed" {
+                end_event_subscription_in_tx(
+                    conn,
+                    workspace_id,
+                    locked.connection_id,
+                    EndReason::GrantRevoked,
+                    None,
+                )
+                .await?;
                 revoke_hosted_oauth_family_in_tx(conn, workspace_id, locked.connection_id)
                     .await
                     .map_err(DbError::from)?;
@@ -937,6 +947,14 @@ async fn refresh(state: &AppState, client_id: &str, form: &TokenForm) -> Respons
                     // member and its connection — so the two replay rows are
                     // queryable the same way, and neither carries a secret or a
                     // digest.
+                    end_event_subscription_in_tx(
+                        conn,
+                        workspace_id,
+                        connection_id,
+                        EndReason::GrantRevoked,
+                        None,
+                    )
+                    .await?;
                     write_audit(
                         conn,
                         &AuditEntry::new(workspace_id, AUDIT_CREDENTIAL_REPLAYED)
@@ -1047,6 +1065,14 @@ pub async fn revoke(State(state): State<AppState>, Form(form): Form<RevokeForm>)
             else {
                 return Ok(());
             };
+            end_event_subscription_in_tx(
+                conn,
+                workspace_id,
+                connection_id,
+                EndReason::GrantRevoked,
+                None,
+            )
+            .await?;
             let revoked = revoke_hosted_oauth_family_in_tx(conn, workspace_id, connection_id)
                 .await
                 .map_err(DbError::from)?;

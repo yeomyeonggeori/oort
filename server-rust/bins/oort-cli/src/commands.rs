@@ -19,12 +19,15 @@ use crate::api::{
     SearchPage, SelfInfo, TakenWork, WorkItem, WorkItemCounts, WorkItemListPage, WorkItemResponse,
     WorkTurn,
 };
+use crate::attachments::Tool;
 use crate::channel_name::fold_channel_name;
+use crate::choice::{choose_at, Choice};
 use crate::cli::{
     DmArgs, DmCommand, InboxArgs, MarkReadArgs, MembersArgs, PostArgs, ReactArgs, ReadArgs,
     SearchArgs, TokenArgs, WorkArgs, WorkCommand,
 };
 use crate::error::{CliError, Kind};
+use crate::folder::started_in;
 use crate::output::{note, print_json, rfc3339, sanitize, short_id};
 use crate::session::{Active, Ctx, Source};
 
@@ -999,6 +1002,86 @@ pub fn mark_read(ctx: &Ctx, args: &MarkReadArgs) -> Result<(), CliError> {
     }
 }
 
+/// The connection `oort work` uses in this folder (ADR-0216 증보 D35): the attached one, else — where nothing is
+/// attached — the one login, unless the server says it is limited to one project.
+struct Working {
+    active: Active,
+    attached: Option<AttachedTo>,
+}
+
+/// Which folder's connection answered: the repository's own folder name, and the project it was attached to.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AttachedTo {
+    folder: String,
+    project_id: String,
+}
+
+/// A command's own document, and beside it the folder it spoke for.
+#[derive(Serialize)]
+struct FromFolder<'a, T: Serialize> {
+    #[serde(flatten)]
+    doc: &'a T,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attached: Option<&'a AttachedTo>,
+}
+
+impl Working {
+    /// Ready to send this folder's work.
+    fn here(ctx: &Ctx, tool: Option<Tool>) -> Result<Working, CliError> {
+        let mut working = Working::chosen(ctx, tool)?;
+        working.confirm(ctx)?;
+        Ok(working)
+    }
+
+    /// Nothing is sent before every argument has been looked at, and what this computer knows by itself is said first.
+    fn chosen(ctx: &Ctx, tool: Option<Tool>) -> Result<Working, CliError> {
+        let chosen = choose_at(ctx, started_in, tool);
+        let row = match chosen.choice {
+            Choice::Attached(row) => row,
+            Choice::Closed(error) | Choice::OtherTool(error) => return Err(error),
+            Choice::Unattached => {
+                return Ok(Working {
+                    active: Active::resolve(ctx)?,
+                    attached: None,
+                })
+            }
+        };
+        let attached = AttachedTo {
+            folder: chosen.here.map(|here| here.name()).unwrap_or_default(),
+            project_id: row.project_id.clone(),
+        };
+        let active = Active::attached(ctx, &row)?;
+        // Said before anything is asked, so it is there whatever the server answers.
+        if !ctx.json {
+            note(&format!(
+                "붙인 폴더: {} · 프로젝트 {}",
+                attached.folder, attached.project_id
+            ));
+        }
+        Ok(Working {
+            active,
+            attached: Some(attached),
+        })
+    }
+
+    /// The one login, or `OORT_TOKEN`, may turn out to be some project's. An attached connection is this folder's
+    /// already.
+    fn confirm(&mut self, ctx: &Ctx) -> Result<(), CliError> {
+        match self.attached {
+            Some(_) => Ok(()),
+            None => self.active.refuse_a_projects(ctx),
+        }
+    }
+
+    fn emit<T: Serialize>(&self, doc: &T) -> Result<(), CliError> {
+        emit(&FromFolder {
+            doc,
+            attached: self.attached.as_ref(),
+        })
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WorkListDoc<'a> {
@@ -1045,16 +1128,18 @@ fn parse_client_request_id(raw: &str) -> Result<String, CliError> {
 }
 
 pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
+    let tool = args.tool;
     let list = match &args.command {
         WorkCommand::List(list) => list,
-        WorkCommand::Get(get) => return work_get(ctx, get),
-        WorkCommand::Create(create) => return work_create(ctx, create),
-        WorkCommand::Take(take) => return work_take(ctx, take),
-        WorkCommand::HandOff(over) => return work_hand_off(ctx, over),
+        WorkCommand::Get(get) => return work_get(ctx, tool, get),
+        WorkCommand::Create(create) => return work_create(ctx, tool, create),
+        WorkCommand::Take(take) => return work_take(ctx, tool, take),
+        WorkCommand::HandOff(over) => return work_hand_off(ctx, tool, over),
         WorkCommand::Start(a) => {
             let field = json!({ "openStatus": "in_progress" });
             return work_report(
                 ctx,
+                tool,
                 "start",
                 &a.number,
                 field,
@@ -1065,6 +1150,7 @@ pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
             let field = json!({ "text": parse_report_text(&a.text)? });
             return work_report(
                 ctx,
+                tool,
                 "report",
                 &a.number,
                 field,
@@ -1075,6 +1161,7 @@ pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
             let field = json!({ "linkUrl": a.url.trim() });
             return work_report(
                 ctx,
+                tool,
                 "link",
                 &a.number,
                 field,
@@ -1092,7 +1179,7 @@ pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
     if list.cursor.as_deref().is_some_and(|c| c.trim().is_empty()) {
         return Err(CliError::usage("invalid_cursor", "--cursor가 비어 있어요."));
     }
-    let mut active = Active::resolve(ctx)?;
+    let mut working = Working::here(ctx, tool)?;
     let mut query = Vec::new();
     if let Some(limit) = list.limit {
         query.push(("limit", limit.to_string()));
@@ -1100,10 +1187,10 @@ pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
     if let Some(cursor) = &list.cursor {
         query.push(("cursor", cursor.clone()));
     }
-    let path = active.path(Route::WorkItems, None, None);
-    let page: WorkItemListPage = parse_json(&active.get(ctx, &path, &query)?)?;
+    let path = working.active.path(Route::WorkItems, None, None);
+    let page: WorkItemListPage = parse_json(&working.active.get(ctx, &path, &query)?)?;
     if ctx.json {
-        return emit(&WorkListDoc {
+        return working.emit(&WorkListDoc {
             schema: "oort.cli.work.list.v1",
             work_items: &page.work_items,
             counts: &page.counts,
@@ -1138,13 +1225,13 @@ pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
     Ok(())
 }
 
-fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
+fn work_get(ctx: &Ctx, tool: Option<Tool>, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
     let number = parse_work_number(&get.number)?;
-    let mut active = Active::resolve(ctx)?;
-    let path = Route::WorkItem.fill_work_item(&active.workspace_id, number);
-    let page: WorkItemResponse = parse_json(&active.get(ctx, &path, &[])?)?;
+    let mut working = Working::here(ctx, tool)?;
+    let path = Route::WorkItem.fill_work_item(&working.active.workspace_id, number);
+    let page: WorkItemResponse = parse_json(&working.active.get(ctx, &path, &[])?)?;
     if ctx.json {
-        return emit(&WorkItemDoc {
+        return working.emit(&WorkItemDoc {
             schema: "oort.cli.work.get.v1",
             work_item: &page.work_item,
         });
@@ -1183,17 +1270,21 @@ fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
     Ok(())
 }
 
-fn work_create(ctx: &Ctx, create: &crate::cli::WorkCreateArgs) -> Result<(), CliError> {
+fn work_create(
+    ctx: &Ctx,
+    tool: Option<Tool>,
+    create: &crate::cli::WorkCreateArgs,
+) -> Result<(), CliError> {
     let title = parse_work_title(&create.title)?;
     let key = match create.client_request_id.as_deref() {
         Some(given) => parse_client_request_id(given)?,
         None => Uuid::new_v4().to_string(),
     };
-    let mut active = Active::resolve(ctx)?;
-    let ch_id = resolve_channel(&mut active, ctx, &create.channel)?;
+    let mut working = Working::here(ctx, tool)?;
+    let ch_id = resolve_channel(&mut working.active, ctx, &create.channel)?;
     let body = json!({ "title": title, "homeChannelId": ch_id, "clientRequestId": key });
-    let path = active.path(Route::WorkItemCreate, None, None);
-    let reply = active.post_json(ctx, &path, &body);
+    let path = working.active.path(Route::WorkItemCreate, None, None);
+    let reply = working.active.post_json(ctx, &path, &body);
     let page: WorkItemResponse = reply.and_then(|r| parse_json(&r)).map_err(|mut e| {
         if matches!(e.kind, Kind::Server | Kind::RateLimited) {
             let tail = format!("같은 업무를 다시 보내려면 `--client-request-id {key}`를 붙여 주세요(한 번만 만들어져요).");
@@ -1202,7 +1293,7 @@ fn work_create(ctx: &Ctx, create: &crate::cli::WorkCreateArgs) -> Result<(), Cli
         e
     })?;
     if ctx.json {
-        return emit(&WorkItemDoc {
+        return working.emit(&WorkItemDoc {
             schema: "oort.cli.work.create.v1",
             work_item: &page.work_item,
         });
@@ -1228,6 +1319,7 @@ fn parse_report_text(raw: &str) -> Result<&str, CliError> {
 /// `work start` · `work report` · `work link`: L20 with the one field each is for (ADR-0222 증보 K5).
 fn work_report(
     ctx: &Ctx,
+    tool: Option<Tool>,
     what: &str,
     number: &str,
     field: Value,
@@ -1237,9 +1329,9 @@ fn work_report(
     let key = request_key(key)?;
     let mut body = field;
     body["clientRequestId"] = json!(key);
-    let mut active = Active::resolve(ctx)?;
-    let path = Route::WorkItemReport.fill_work_item(&active.workspace_id, number);
-    let reply = active.post_json(ctx, &path, &body);
+    let mut working = Working::here(ctx, tool)?;
+    let path = Route::WorkItemReport.fill_work_item(&working.active.workspace_id, number);
+    let reply = working.active.post_json(ctx, &path, &body);
     let page: WorkItemResponse = reply.and_then(|r| parse_json(&r)).map_err(|mut e| {
         if matches!(e.kind, Kind::Server | Kind::RateLimited) {
             let tail = format!("같은 내용을 다시 보내려면 `--client-request-id {key}`를 붙여 주세요(한 번만 남아요).");
@@ -1248,7 +1340,7 @@ fn work_report(
         e
     })?;
     if ctx.json {
-        return emit(&json!({
+        return working.emit(&json!({
             "schema": format!("oort.cli.work.{what}.v1"),
             "workItem": page.work_item,
         }));
@@ -1333,7 +1425,11 @@ fn work_turn(reply: Result<Reply, CliError>, key: &str) -> Result<WorkTurn, CliE
     })
 }
 
-fn work_take(ctx: &Ctx, take: &crate::cli::WorkTakeArgs) -> Result<(), CliError> {
+fn work_take(
+    ctx: &Ctx,
+    tool: Option<Tool>,
+    take: &crate::cli::WorkTakeArgs,
+) -> Result<(), CliError> {
     let number = take.number.as_deref().map(parse_work_number).transpose()?;
     let key = request_key(take.client_request_id.as_deref())?;
     let mut body = json!({ "clientRequestId": key });
@@ -1346,11 +1442,11 @@ fn work_take(ctx: &Ctx, take: &crate::cli::WorkTakeArgs) -> Result<(), CliError>
     if let Some(session) = &take.session {
         body["sessionName"] = json!(session);
     }
-    let mut active = Active::resolve(ctx)?;
-    let path = active.path(Route::WorkItemTake, None, None);
-    let answer = work_turn(active.post_json(ctx, &path, &body), &key)?;
+    let mut working = Working::here(ctx, tool)?;
+    let path = working.active.path(Route::WorkItemTake, None, None);
+    let answer = work_turn(working.active.post_json(ctx, &path, &body), &key)?;
     if ctx.json {
-        return emit(&WorkTurnDoc {
+        return working.emit(&WorkTurnDoc {
             schema: "oort.cli.work.take.v1",
             answer: &answer,
         });
@@ -1422,7 +1518,11 @@ fn with_note_back(
     error
 }
 
-fn work_hand_off(ctx: &Ctx, over: &crate::cli::WorkHandOffArgs) -> Result<(), CliError> {
+fn work_hand_off(
+    ctx: &Ctx,
+    tool: Option<Tool>,
+    over: &crate::cli::WorkHandOffArgs,
+) -> Result<(), CliError> {
     let number = parse_work_number(&over.number)?;
     let key = request_key(over.client_request_id.as_deref())?;
     if over.return_to.is_none() && over.done.is_none() {
@@ -1449,13 +1549,16 @@ fn work_hand_off(ctx: &Ctx, over: &crate::cli::WorkHandOffArgs) -> Result<(), Cl
             body[name] = json!(value);
         }
     }
-    let mut active = Active::resolve(ctx)?;
+    let mut working = Working::chosen(ctx, tool)?;
     body["token"] = json!(read_step_token()?);
-    let path = Route::WorkItemHandOff.fill_work_item(&active.workspace_id, number);
-    let answer = work_turn(active.post_json(ctx, &path, &body), &key)
+    working
+        .confirm(ctx)
+        .map_err(|error| with_note_back(error, number, over))?;
+    let path = Route::WorkItemHandOff.fill_work_item(&working.active.workspace_id, number);
+    let answer = work_turn(working.active.post_json(ctx, &path, &body), &key)
         .map_err(|error| with_note_back(error, number, over))?;
     if ctx.json {
-        return emit(&WorkTurnDoc {
+        return working.emit(&WorkTurnDoc {
             schema: "oort.cli.work.hand-off.v1",
             answer: &answer,
         });

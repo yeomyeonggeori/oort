@@ -25,5 +25,5 @@
 
 **글에 쓰는 것** — 이 업무를 볼 수 있는 사람들이 읽는 쉬운 문장. 한 줄은 200자까지예요. 코드, 파일 내용, 경로, 로그, 대화 글, 비밀은 적지 않아요.
 
-`clientRequestId`는 부를 때마다 새 UUID로 만들고, 답을 못 받아 다시 보낼 때만 같은 값을 써요. MCP 도구 대신 `oort work take | hand-off | start | report | link`를 써도 같아요.
+`clientRequestId`는 부를 때마다 새 UUID로 만들고, 답을 못 받아 다시 보낼 때만 같은 값을 써요. MCP 도구 대신 `oort work take | hand-off | start | report | link`를 써도 같아요. 이 폴더에 도구가 둘 붙어 있으면 `oort work --tool claude_code …`나 `oort work --tool codex …`로 자기 것을 적어요.
 <!-- oort-work:end -->
