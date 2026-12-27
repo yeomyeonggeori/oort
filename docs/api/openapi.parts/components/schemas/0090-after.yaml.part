@@ -4341,6 +4341,21 @@
       properties:
         tools:
           $ref: "#/components/schemas/AgentPortServerToolCapability"
+        events:
+          description: Present only while the caller's event door is open (ADR-0162 증보 12).
+          type: object
+          additionalProperties: false
+        extensions:
+          description: >
+            The same capability where SEP-3415 looks for it. Modern
+            `server/discover` only.
+          type: object
+          additionalProperties: false
+          required: [io.modelcontextprotocol/events]
+          properties:
+            io.modelcontextprotocol/events:
+              type: object
+              additionalProperties: false
 
     AgentPortServerInfo:
       type: object
@@ -4398,27 +4413,46 @@
     AgentPortModernDiscoverResult:
       type: object
       additionalProperties: false
-      required: [protocolVersion, capabilities, serverInfo, resultType, cache]
+      required: [protocolVersion, capabilities, serverInfo, resultType, ttlMs, cacheScope, cache]
       properties:
         protocolVersion:
           type: string
           enum: ["2026-07-28"]
+        supportedVersions:
+          description: >
+            Present only while the caller's event door is open. A dual-era
+            client reads an answer without it as a legacy server and stays on
+            `initialize`.
+          type: array
+          items: {type: string, enum: ["2026-07-28", "2025-11-25"]}
+        _meta:
+          description: Present together with `supportedVersions`.
+          type: object
+          additionalProperties: false
+          required: [io.modelcontextprotocol/serverInfo]
+          properties:
+            io.modelcontextprotocol/serverInfo:
+              $ref: "#/components/schemas/AgentPortServerInfo"
         capabilities:
           $ref: "#/components/schemas/AgentPortServerCapabilities"
         serverInfo:
           $ref: "#/components/schemas/AgentPortServerInfo"
         resultType:
           type: string
-          enum: [server/discover]
+          enum: [complete]
+        ttlMs: {type: integer, enum: [300000]}
+        cacheScope: {type: string, enum: [private]}
         cache:
           $ref: "#/components/schemas/AgentPortModernDiscoverCache"
 
     AgentPortModernToolsListResult:
       type: object
       additionalProperties: false
-      required: [tools, resultType, cache]
+      required: [tools, resultType, ttlMs, cacheScope, cache]
       properties:
-        resultType: {type: string, enum: [tools/list]}
+        resultType: {type: string, enum: [complete]}
+        ttlMs: {type: integer, enum: [0]}
+        cacheScope: {type: string, enum: [private]}
         cache:
           $ref: "#/components/schemas/AgentPortModernToolsListCache"
         tools:

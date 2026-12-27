@@ -639,6 +639,8 @@ MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
   404. With it on, an unauthenticated Agent Port call's 401 points at the
   first document, and an OAuth connection's `tools/list` marks each tool
   read-only or not.
+- Waking such a host when work arrives (event subscriptions) is turned on
+  separately: [`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.7.
 
 #### Subscription agents kill switch (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 

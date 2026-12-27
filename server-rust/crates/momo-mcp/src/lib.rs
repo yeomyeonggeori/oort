@@ -157,6 +157,15 @@ pub const HEADER_MCP_NAME: &str = "Mcp-Name";
 pub const META_PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 pub const META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 pub const META_CLIENT_INFO: &str = "io.modelcontextprotocol/clientInfo";
+pub const META_SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
+
+/// The `resultType` of every modern-era result this server gives (MCP 2026-07-28). The only other
+/// value the specification defines asks the client for input, which no method here does; a client
+/// must treat a value it does not know as an invalid answer, so nothing else may stand here.
+pub const RESULT_TYPE_COMPLETE: &str = "complete";
+/// How long a client may keep a `server/discover` answer: the modern `ttlMs`, and this server's
+/// own older `cache.ttlSeconds`.
+const DISCOVER_TTL_SECONDS: u64 = 300;
 
 pub const ERR_VERSION_MISMATCH: i64 = -32020;
 pub const ERR_UNSUPPORTED_VERSION: i64 = -32022;
@@ -830,7 +839,7 @@ fn dispatch_inner(
 
     match select_era(request.protocol_version, object) {
         Ok(Era::Modern) => dispatch_modern(request, object, method, view, call, events_call),
-        Ok(Era::Legacy) => dispatch_legacy(request, object, method, view, call),
+        Ok(Era::Legacy) => dispatch_legacy(request, object, method, view, call, events_call),
         Err(response) => response,
     }
 }
@@ -967,6 +976,18 @@ fn dispatch_modern(
         _ => {}
     }
 
+    if let Some(response) = dispatch_events(
+        &id,
+        ToolEra::Modern,
+        method,
+        request.mcp_name,
+        Some(params),
+        view,
+        events_call,
+    ) {
+        return response;
+    }
+
     let body_name = params.get("name").and_then(Value::as_str);
     if method == "tools/call" {
         let body_name = match body_name {
@@ -981,73 +1002,131 @@ fn dispatch_modern(
     }
 
     match method {
-        "server/discover" => HttpResponse::json(
-            200,
-            success(
-                id,
-                serde_json::json!({
-                    "protocolVersion": MODERN_PROTOCOL_VERSION,
-                    "capabilities": if view.events_open() {
-                        serde_json::json!({"tools": {"listChanged": false}, "events": events::capability()})
-                    } else {
-                        serde_json::json!({"tools": {"listChanged": false}})
-                    },
-                    "serverInfo": view.surface().server_info(),
-                    "resultType": "server/discover",
-                    "cache": {"ttlSeconds": 300, "scope": "private"}
-                }),
-            ),
-        ),
+        "server/discover" => HttpResponse::json(200, success(id, discover_result(view))),
         "tools/list" => HttpResponse::json(
             200,
             success(
                 id,
                 serde_json::json!({
                     "tools": view.listing(),
-                    "resultType": "tools/list",
+                    "resultType": RESULT_TYPE_COMPLETE,
+                    "ttlMs": 0,
+                    "cacheScope": "private",
                     "cache": {"ttlSeconds": 0, "scope": "private"}
                 }),
             ),
         ),
         "tools/call" => admit_tool_call(id, ToolEra::Modern, params, body_name, view, call),
-        // ADR-0162 증보 12 EV1 · EV2 ① (#6767): the event methods exist only behind an open door.
-        // Closed, they fall through to the unknown-method arm below **before** any of their own
-        // validation, so the answer is the same bytes an unknown method gets.
-        "events/list" if view.events_open() => {
-            if !events::valid_list_params(params) {
-                return error(400, id, -32602, "invalid events params", None);
-            }
-            HttpResponse::json(
-                200,
-                success(
-                    id,
-                    serde_json::json!({
-                        "events": events::listing(),
-                        "resultType": "events/list",
-                    }),
-                ),
-            )
-        }
-        "events/subscribe" if view.events_open() => {
-            match events::parse_subscribe(id.clone(), params) {
-                Some(parsed) => {
-                    *events_call = Some(parsed);
-                    error(400, id, -32601, "method not found", None)
-                }
-                None => error(400, id, -32602, "invalid events params", None),
-            }
-        }
-        "events/unsubscribe" if view.events_open() => {
-            match events::parse_unsubscribe(id.clone(), params) {
-                Some(parsed) => {
-                    *events_call = Some(parsed);
-                    error(400, id, -32601, "method not found", None)
-                }
-                None => error(400, id, -32602, "invalid events params", None),
-            }
-        }
         _ => error(400, id, -32601, "method not found", None),
     }
+}
+
+/// The `server/discover` result.
+///
+/// `supportedVersions` is required by MCP 2026-07-28, and a dual-era client reads an answer
+/// without it as "this server is a legacy one" and goes back to `initialize`. Today that is where
+/// every attached Claude Code runs, and on the modern era it shows the model an error's `message`
+/// but not its `data` — which field of a refused report was wrong (measured, 2.1.354). So the list
+/// is given only where the modern era is needed: to a caller whose event door is open, because
+/// SEP-3415 defines its extension on this era alone. Everyone else keeps the era they are on.
+fn discover_result(view: &ToolView) -> Value {
+    let server_info = view.surface().server_info();
+    let mut result = serde_json::json!({
+        "protocolVersion": MODERN_PROTOCOL_VERSION,
+        "capabilities": {"tools": {"listChanged": false}},
+        "serverInfo": server_info,
+        "resultType": RESULT_TYPE_COMPLETE,
+        "ttlMs": DISCOVER_TTL_SECONDS * 1_000,
+        "cacheScope": "private",
+        "cache": {"ttlSeconds": DISCOVER_TTL_SECONDS, "scope": "private"}
+    });
+    if view.events_open() {
+        result["capabilities"]["events"] = events::capability();
+        result["capabilities"]["extensions"] =
+            serde_json::json!({events::EXTENSION_ID: events::capability()});
+        result["supportedVersions"] = serde_json::json!(SUPPORTED_PROTOCOL_VERSIONS);
+        result["_meta"] = serde_json::json!({META_SERVER_INFO: server_info});
+    }
+    result
+}
+
+/// The event methods, one path for both eras (ADR-0162 증보 12 EV1 · EV2 ①, #6767 · #8092).
+///
+/// `None` = nothing here for this caller: the door is closed, or this is another method. The
+/// request then goes on to whatever an unknown method gets, **before** any check of these methods'
+/// own, so a closed door answers a good body, a broken one and an `Mcp-Name` header alike with the
+/// bytes an unknown method gets.
+///
+/// `Mcp-Name`: SEP-3415 has the two methods that name an event mirror `params.name` there, and
+/// ChatGPT does not send it. It is compared when it came and not asked for when it did not.
+fn dispatch_events(
+    id: &Value,
+    era: ToolEra,
+    method: &str,
+    mcp_name: Option<&str>,
+    params: Option<&serde_json::Map<String, Value>>,
+    view: &ToolView,
+    events_call: &mut Option<events::EventsCall>,
+) -> Option<HttpResponse> {
+    if !view.events_open()
+        || !matches!(
+            method,
+            "events/list" | "events/subscribe" | "events/unsubscribe"
+        )
+    {
+        return None;
+    }
+    let no_params = serde_json::Map::new();
+    let params = params.unwrap_or(&no_params);
+    if let Some(mirror) = mcp_name {
+        if !events::names_one_event(method) {
+            return Some(version_mismatch(
+                id.clone(),
+                "Mcp-Name is only valid for tools/call",
+            ));
+        }
+        // A name that is not a string is the parameter check's to refuse.
+        let name = params.get("name").and_then(Value::as_str);
+        if name.is_some_and(|name| name != mirror) {
+            return Some(version_mismatch(
+                id.clone(),
+                "Mcp-Name does not match tools/call params.name",
+            ));
+        }
+    }
+    let refused = || error(400, id.clone(), -32602, "invalid events params", None);
+    if !meta_is_object_if_present(params) {
+        return Some(refused());
+    }
+    let parsed = match method {
+        "events/list" if events::valid_list_params(params) => {
+            return Some(events_success(
+                era,
+                id,
+                serde_json::json!({"events": events::listing()}),
+            ));
+        }
+        "events/subscribe" => events::parse_subscribe(id.clone(), era, params),
+        "events/unsubscribe" => events::parse_unsubscribe(id.clone(), era, params),
+        _ => None,
+    };
+    let Some(parsed) = parsed else {
+        return Some(refused());
+    };
+    *events_call = Some(parsed);
+    // Not the answer: [`dispatch_with_view`] hands out the call set above instead.
+    Some(error(400, id.clone(), -32601, "method not found", None))
+}
+
+/// The success envelope of an event method. A modern result says that it is complete; the legacy
+/// era has no such field.
+pub fn events_success(era: ToolEra, id: &Value, mut result: Value) -> HttpResponse {
+    if era == ToolEra::Modern {
+        if let Some(object) = result.as_object_mut() {
+            object.insert("resultType".to_owned(), RESULT_TYPE_COMPLETE.into());
+        }
+    }
+    HttpResponse::json(200, success(id.clone(), result))
 }
 
 /// The one place a validated `tools/call` becomes an invocation.
@@ -1121,7 +1200,7 @@ fn tool_result(call: &ToolCall, structured: Value, is_error: bool) -> HttpRespon
     });
     if call.era == ToolEra::Modern {
         if let Some(object) = result.as_object_mut() {
-            object.insert("resultType".to_owned(), Value::String("tools/call".into()));
+            object.insert("resultType".to_owned(), RESULT_TYPE_COMPLETE.into());
             object.insert(
                 "cache".to_owned(),
                 serde_json::json!({"ttlSeconds": 0, "scope": "private"}),
@@ -1158,6 +1237,7 @@ fn dispatch_legacy(
     method: &str,
     view: &ToolView,
     call: &mut Option<ToolCall>,
+    events_call: &mut Option<events::EventsCall>,
 ) -> HttpResponse {
     let id = request_id_from_object(object);
     if modern_meta_version(object).is_some() {
@@ -1222,13 +1302,19 @@ fn dispatch_legacy(
                 None,
             );
         }
+        let mut capabilities = serde_json::json!({"tools": {"listChanged": false}});
+        // ADR-0162 증보 12 EV1 (#8092): the one place ChatGPT's legacy leg reads. The extension form
+        // is not repeated here: SEP-3415 defines it from 2026-07-28 on.
+        if view.events_open() {
+            capabilities["events"] = events::capability();
+        }
         return HttpResponse::json(
             200,
             success(
                 id,
                 serde_json::json!({
                     "protocolVersion": LEGACY_PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": false}},
+                    "capabilities": capabilities,
                     "serverInfo": view.surface().server_info()
                 }),
             ),
@@ -1248,6 +1334,18 @@ fn dispatch_legacy(
         if !params.is_object() {
             return error(400, id, -32602, "params must be an object", None);
         }
+    }
+
+    if let Some(response) = dispatch_events(
+        &id,
+        ToolEra::Legacy,
+        method,
+        request.mcp_name,
+        params.and_then(Value::as_object),
+        view,
+        events_call,
+    ) {
+        return response;
     }
 
     if matches!(method, "notifications/initialized" | "ping") && !params_are_meta_only(params) {
