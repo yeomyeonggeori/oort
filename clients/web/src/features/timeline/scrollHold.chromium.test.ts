@@ -653,6 +653,8 @@ describe("scrollHold — 진짜 엔진의 배치 (#5649, Chromium)", () => {
     // 접힌 뒤의 바닥은 여느 바닥이다: 새 글이 오면 따라간다. 그 뒤의 되돌리기는 바닥에 남는다.
     expect((await near(160, ["fold:36", "rest", "grow"])).gap).toBe(0);
     expect((await near(160, ["fold:36", "rest", "grow", "unfold:36"])).gap).toBe(0);
+    // 접힌 만큼 다 못 내려와 바닥에 막힌 때도 같다: 못 가는 자리를 붙드느라 기한까지 접히는 중으로 남지 않는다(#8126).
+    expect((await near(100, ["fold:36", "rest", "grow"])).gap).toBe(0);
     // 대조: 알리지 않고 접히면 되돌릴 때 바닥으로 딸려 간다.
     expect((await near(160, ["quiet:36", "rest", "unfold:36"])).moved.at(-1)).not.toBe(0);
   }, 20_000);

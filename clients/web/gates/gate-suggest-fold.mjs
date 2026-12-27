@@ -5,7 +5,7 @@
 //   B 맨 아래에 붙어 있음 → 모든 프레임에서 바닥 거리 ≤ 2px (위의 글이 내려오고 올라간다)
 //   F 맨 아래에서 글자 크기와 밀도를 바꾸는 카드(접힘과 함께 모든 줄의 높이가 바뀐다) → B 와 같다
 //   R 위를 읽는 중, 카드가 화면 안에 다 보임 → 카드의 위 끝과 그 위의 글 ≤ 2px
-//   N 카드 아래 글 여섯, 바닥에서 160px 위(접히면 바닥 여유 64px 안) → R 과 같다. 그 뒤 새 글이 오면 바닥으로 따라간다
+//   N 카드 아래 글 여섯, 접히면 바닥 여유(64px) 안에 들지만 바닥에 닿지는 않는 자리 → R 과 같다. 그 뒤 새 글이 오면 바닥으로 따라간다
 //   P 세 문단 + 카드, 글의 위만 24px 잘리고 카드는 다 보임 → 그 글의 문단 · 카드의 위 끝 · 그 위의 글 ≤ 2px. 반응이 달려도 같다
 //   C 위를 읽는 중, 카드의 위가 잘려 있음 → 카드 아래의 글 ≤ 2px · 중간 높이 없이 한 번에 바뀐다
 //   T 카드 둘: 화면 위 밖의 「성운」(쓰는 값이라 접힘)과 누르는 「감람」이 서로 바뀐다(전체 높이는 그대로) → R 과 같다
@@ -57,12 +57,16 @@ const talk = (after, pressed, above = {}) => [
   pressed,
   ...Array.from({ length: after }, (_, i) => said(i + PRESSED + 1)),
 ];
-/** `place`: 누르기 전 자리. `keep`: 움직이면 안 되는 것(`bottom` 바닥 거리 · `above` 카드의 위 끝과 그 위 · `below` 카드 아래). */
+/**
+ * `place`: 누르기 전 자리. `keep`: 움직이면 안 되는 것(`bottom` 바닥 거리 · `above` 카드의 위 끝과 그 위 · `below` 카드 아래).
+ * `underCard` 는 바닥까지의 거리를 그때 카드 높이보다 그만큼 짧게 둔다: 접힌 뒤 남는 거리가 접힌 줄의 높이(51 · 63)에서 20 뺀 값이다. 160으로 못 박았더니
+ * 글이 넓은 리눅스의 390에서 카드가 한 줄 더 높아(192 → 232) 접힌 만큼 내려올 자리가 9px 모자랐다(#8126).
+ */
 const SCENES = {
   B: { rows: talk(0, suggested(PRESSED, "seongun")), keep: "bottom" },
   F: { rows: talk(0, resized(PRESSED)), keep: "bottom", ms: 1500 },
   R: { rows: talk(30, suggested(PRESSED, "seongun")), place: { what: "card", top: 200 }, keep: "above" },
-  N: { rows: talk(6, suggested(PRESSED, "seongun")), place: { fromBottom: 160 }, keep: "above", then: "message" },
+  N: { rows: talk(6, suggested(PRESSED, "seongun")), place: { underCard: 20 }, keep: "above", then: "message" },
   P: { rows: talk(30, suggested(PRESSED, "seongun", PARAGRAPHS)), place: { what: "row", top: -24 }, keep: "above", then: "reaction" },
   C: { rows: talk(30, suggested(PRESSED, "seongun")), place: { what: "card", top: -90 }, keep: "below" },
   T: {
@@ -116,10 +120,11 @@ async function placeCard(page, place) {
       ({ selector, place, pressed }) => {
         const box = document.querySelector(selector);
         const row = box.querySelector(`[data-seq="${pressed}"]`);
-        const target = place.what === "card" ? row?.querySelector('[data-testid="appearance-suggest"]') : row;
+        const card = row?.querySelector('[data-testid="appearance-suggest"]');
+        const target = place.what === "card" ? card : row;
         const by =
-          place.fromBottom !== undefined
-            ? box.scrollHeight - box.clientHeight - box.scrollTop - place.fromBottom
+          place.underCard !== undefined
+            ? box.scrollHeight - box.clientHeight - box.scrollTop - ((card?.getBoundingClientRect().height ?? 0) - place.underCard)
             : target
               ? target.getBoundingClientRect().top - box.getBoundingClientRect().top - place.top
               : -300;

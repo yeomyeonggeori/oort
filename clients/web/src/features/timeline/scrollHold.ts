@@ -493,10 +493,12 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     const off = spot - target.top;
     // scrollTop 은 정수라 반 픽셀은 더 바로잡지 못한다.
     if (Math.abs(off) <= 0.5) return false;
+    const before = scroller.scrollTop;
     // `holdPrepend` 와 같은 까닭으로 자리를 못 박지 않고 옮길 만큼만 말한다: 못 박으면 WebKit 이 아직 옮기던 휠의 나머지를 버린다(밤 검사: 한 칸 30px 가운데 28px).
     scroller.scrollBy(0, off);
     placed = scroller.scrollTop;
-    foldStill = 0;
+    // 바닥에 막혀 못 옮긴 것은 멎은 것이다. 움직인 것으로 치면 접힘이 기한(2초)까지 이어져, 그 사이에 온 새 글을 바닥에서 따라가지 않는다(#8126).
+    if (placed !== before) foldStill = 0;
     return true;
   };
 

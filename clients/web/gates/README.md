@@ -26,10 +26,17 @@ npm --prefix clients/web run gate:nightly
 npx --prefix clients/web playwright install --with-deps chromium webkit
 ```
 
-일부 게이트나 엔진만 골라 디버깅할 때는 환경 변수를 넘긴다.
+일부 게이트나 엔진만 골라 디버깅할 때는 환경 변수를 넘긴다. `WEB_NIGHTLY_ONLY`는 게이트 이름과 브라우저 시험의 파일 경로(`src/…`)를 받는다.
 
 ```bash
 WEB_NIGHTLY_ENGINES=chromium WEB_NIGHTLY_ONLY=gate:fold,gate:quote npm --prefix clients/web run gate:nightly
+```
+
+리눅스에서만 빨간 것은 그 이름만 클라우드에서 돌린다. 이름을 준 실행은 잡 하나이고 서로 기다리지 않아, 같은 것을 여러 번 나란히 돌려 볼 수 있다.
+
+```bash
+gh workflow run web-nightly --ref <가지> -f only=gate:thread-hold
+gh workflow run web-nightly --ref <가지> -f only=src/features/timeline/comettoClear.browser.test.ts
 ```
 
 ### 한도

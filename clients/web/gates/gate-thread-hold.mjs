@@ -674,14 +674,19 @@ async function bottomScene(page, rows, scene, act, built) {
   await wait(500);
   await record(page);
   await wait(150);
-  const before = await page.evaluate(() => ({ height: window.__hold.node.scrollHeight, gap: window.__hold.node.scrollHeight - window.__hold.node.scrollTop - window.__hold.node.clientHeight }));
+  const before = await page.evaluate(() => {
+    const { node, frames } = window.__hold;
+    return { height: node.scrollHeight, gap: node.scrollHeight - node.scrollTop - node.clientHeight, frames: frames.length };
+  });
   await act();
   await wait(900);
+  // 느린 기계는 그 사이에 몇 장 못 그린다(리눅스의 WebKit 6장, #8126). 바뀐 뒤로 열 장이 찰 때까지 더 본다.
+  await page.waitForFunction((least) => window.__hold.frames.length >= least, before.frames + 10, { timeout: 5_000 }).catch(() => {});
   const { frames, dropped } = await stop(page);
   const gaps = frames.map((frame) => frame.gap);
   const worst = gaps.length > 0 ? round2(Math.max(...gaps)) : null;
   const grew = (frames[frames.length - 1]?.height ?? before.height) - before.height;
-  const sceneBuilt = before.gap <= 1 && frames.length >= 10 && (await built(grew));
+  const sceneBuilt = before.gap <= 1 && frames.length >= before.frames + 10 && (await built(grew));
   rows.push({
     scene,
     verdict: sceneBuilt && worst !== null && worst <= LIMIT.bottomPx ? "PASS" : "FAIL",

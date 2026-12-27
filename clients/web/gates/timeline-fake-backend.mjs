@@ -645,22 +645,22 @@ export async function untilTrue(fn, label, timeout = 10_000) {
 
 export const BASE_IMAGES = ["coffee_break", "good_job", "rocket_launch", "sleepy_cat", "bug_hunt", "high_five", "old_flag"];
 
-/** 앵커 줄을 화면 가운데쯤에 둔다(가상 목록이 줄을 붙일 때까지 기다리며 올라간다). */
-export async function placeAnchor(page) {
+/** 앵커 줄을 목록 높이의 `at` 만큼 아래에 둔다(가상 목록이 줄을 붙일 때까지 기다리며 올라간다). */
+export async function placeAnchor(page, at = 0.55) {
   let placed = false;
   for (let step = 0; step < 40 && !placed; step += 1) {
     placed = await page.evaluate(
-      ({ selector, text }) => {
+      ({ selector, text, at }) => {
         const scroller = document.querySelector(selector);
         const row = [...scroller.querySelectorAll("[data-index]")].find((node) => node.textContent?.includes(text));
         if (!row) {
           scroller.scrollTop -= 300;
           return false;
         }
-        scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * 0.55;
+        scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * at;
         return true;
       },
-      { selector: scrollerSelector, text: ANCHOR_TEXT }
+      { selector: scrollerSelector, text: ANCHOR_TEXT, at }
     );
     await wait(120);
   }

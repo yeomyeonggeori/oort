@@ -325,7 +325,8 @@ async function runBrowserTests(files, quarantine, results) {
   try {
     const res = await run(
       NPX_BIN,
-      ["vitest", "run", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...active],
+      // 정리(`afterAll`)의 한도는 vitest 기본이 10초다. 느린 기계에서 브라우저 둘을 닫다가 넘겼다(#8126).
+      ["vitest", "run", "--hookTimeout=60000", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...active],
       { timeoutMs: BROWSER_TIMEOUT_MS }
     );
 

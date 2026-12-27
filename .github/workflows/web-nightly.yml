@@ -14,12 +14,20 @@ on:
   schedule:
     - cron: "23 20 * * *"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "이것만 한 잡으로 돌리기: 게이트 이름(gate:thread-hold)이나 브라우저 시험 파일(src/…), 여럿이면 쉼표. 비우면 모두"
+        type: string
+        default: ""
+
+run-name: web-nightly${{ inputs.only && format(' · {0}', inputs.only) || '' }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-nightly-${{ github.ref }}
+  # 이름을 준 실행은 줄을 서지 않는다: 같은 것을 여러 번, 다른 것을 나란히 돌려 본다.
+  group: web-nightly-${{ github.ref }}${{ inputs.only && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [browser-tests, gates]
+        part: ${{ fromJSON(inputs.only && '["only"]' || '["browser-tests", "gates"]') }}
     # 잡마다의 행 방지 상한. 러너는 82분에 스스로 멈추고 못 돈 것을 이름으로 남긴다.
     timeout-minutes: 90
     steps:
@@ -66,6 +74,6 @@ jobs:
 
       - name: 웹 실제 엔진 게이트 · 브라우저 시험 일괄 실행
         env:
-          WEB_NIGHTLY_ONLY: ${{ matrix.part == 'browser-tests' && 'browser-tests' || '' }}
+          WEB_NIGHTLY_ONLY: ${{ matrix.part == 'browser-tests' && 'browser-tests' || inputs.only }}
           WEB_NIGHTLY_SKIP_BROWSER_TESTS: ${{ matrix.part == 'gates' && '1' || '' }}
         run: npm --prefix clients/web run gate:nightly

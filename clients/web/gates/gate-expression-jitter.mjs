@@ -466,7 +466,9 @@ async function runAnchorScene(browser, engine) {
   const page = await context.newPage();
   await installProbe(page);
   await openDm(page, backend);
-  await placeAnchor(page);
+  // 바뀔 줄 둘(15 · 17번)은 보던 줄(30번)보다 850 · 620px 위다. 둘 다 화면 위 밖이면서 가상 목록이 미리 그려 두는 520px 안이어야 한다. 보통 자리(0.55)에서는 A1의
+  // 오프라인 뒤에 머리 아래 띠(103px)가 서면 15번이 518px 위라 1px 차이로 떨어져 나갔다(#8126).
+  await placeAnchor(page, 0.7);
   await wait(1_500);
   const results = [];
   const record = async (label, body, { expect = BASE_IMAGES, settle = 1_200, extra = {} } = {}) => {
