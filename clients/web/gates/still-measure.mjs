@@ -659,7 +659,7 @@ const judged = (cell) => cell.verdict.startsWith("PASS") || cell.verdict === "FA
  *   - 실패 칸이나 모르는 「장면 못 만듦」이 있으면 FAIL.
  *   - **판정한 칸이 0이면 FAIL** — 못 만듦 · 판 없음 · 기록만 어느 까닭이든 「0칸 PASS」는 없다(#5641 검수 r1 H2). 단 부하로 「재지 않음」인
  *     칸이 있으면 NOT-MEASURED 다(이슈 수용 기준: 부하가 높으면 통과도 실패도 아니다 — 부하가 내려온 뒤 다시 돈다).
- *   - 재지 않음(부하) · 알려진 장면 못 만듦 · 꼭 재야 하는 엔진(WebKit · Chromium)의 판 없음이 하나라도 있으면 NOT-MEASURED.
+ *   - 재지 않음(부하 · 재는 도중 브라우저가 꺼짐) · 알려진 장면 못 만듦 · 꼭 재야 하는 엔진(WebKit · Chromium)의 판 없음이 하나라도 있으면 NOT-MEASURED.
  * 「알려진 장면 못 만듦」은 통과로 세지 않고 따로 크게 적는다.
  * @returns {{ code: 0 | 1 | 3, out: string[], err: string[] }}
  */
@@ -672,7 +672,7 @@ export function finalVerdict(cells, label = "timeline-still") {
   const known = cells.filter((cell) => cell.verdict === "알려진 실패");
   const recordOnly = cells.filter((cell) => cell.verdict.startsWith("기록만"));
   const where = (cell) => `${cell.scene} [${cell.engine} ${cell.width}]`;
-  const unmeasuredLine = `재지 않음(부하) ${notMeasured.length} · 알려진 장면 못 만듦 ${notBuilt.length} · 엔진 판 없음 ${noEngine.length}`;
+  const unmeasuredLine = `재지 않음(부하 · 브라우저 꺼짐) ${notMeasured.length} · 알려진 장면 못 만듦 ${notBuilt.length} · 엔진 판 없음 ${noEngine.length}`;
   const err = [];
   for (const cell of failures) err.push(`FAIL ${cell.set} ${where(cell)} ${(cell.reasons ?? []).join(" · ")}`);
   const empty = notMeasured.length > 0 ? null : nothingRan(judgedCells.length, label);

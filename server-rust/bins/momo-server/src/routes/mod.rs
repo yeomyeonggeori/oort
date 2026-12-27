@@ -94,6 +94,7 @@ pub mod health;
 pub mod hosted_agent_connections;
 pub mod hosted_agent_doorbell;
 pub mod hosted_dm_approvals;
+pub mod hosted_seat_approval;
 /// ADR-0162 증보 17 (#7505, AI-E1) — admin channel quick-add for already-connected team hosted agents.
 pub mod hosted_team_quick_add;
 /// ADR-0122 / HD-1 — voice huddle lifecycle and LiveKit room grants.

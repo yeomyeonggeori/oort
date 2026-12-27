@@ -3459,3 +3459,173 @@ async fn whatever_meets_an_entry_it_is_either_in_or_shut_out() {
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(w.count(deadlocks).await - before, 0, "no deadlock");
 }
+
+/// The keys of a JSON object, sorted.
+fn keys(value: &Value) -> Vec<&str> {
+    let mut keys: Vec<&str> = value
+        .as_object()
+        .unwrap_or_else(|| panic!("an object, not {value}"))
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    keys
+}
+
+impl World {
+    /// `detail` of the one audit row `action` wrote about `target`.
+    async fn detail(&self, action: &str, target: Uuid) -> Value {
+        let text = self
+            .text(&format!(
+                "SELECT detail::text FROM audit_log WHERE action = '{action}' AND target_id = '{target}'"
+            ))
+            .await
+            .expect("an audit detail");
+        serde_json::from_str(&text).expect("audit detail JSON")
+    }
+}
+
+/// The five are granted word for word: an invite that leaves `approvedScopes` out and one that spells the five give
+/// the same keys and the same sentences, from the answer to the notice of a second use.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_five_say_and_leave_the_same_words() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    for spelled in [false, true] {
+        let handle = format!("a{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let mut body = json!({"displayName": "뮤즈", "handle": handle});
+        if spelled {
+            body["approvedScopes"] = json!(FIVE);
+        }
+        let (status, _, answer) = w.create(&w.admin, w.channel, body).await;
+        assert_eq!(status, 201, "{answer}");
+        assert_eq!(keys(&answer), ["code", "invite"]);
+        let invite = &answer["invite"];
+        assert_eq!(
+            keys(invite),
+            [
+                "agentMemberId",
+                "approvedScopes",
+                "channelId",
+                "connectionId",
+                "createdAtMs",
+                "entry",
+                "expiresAtMs",
+                "id",
+                "invitedByMemberId",
+                "status",
+            ]
+        );
+        assert_eq!(invite["approvedScopes"], json!(FIVE));
+        assert_eq!(invite["entry"], "direct");
+        let made = Made {
+            id: uuid(&invite["id"]),
+            connection: uuid(&invite["connectionId"]),
+            agent: uuid(&invite["agentMemberId"]),
+            handle,
+            channel: w.channel,
+            code: answer["code"].as_str().expect("code").to_string(),
+        };
+        assert_eq!(
+            w.detail("hosted_agent.invite.created", made.id).await,
+            json!({
+                "schema": "momo.hosted_agent.invite.v1",
+                "channel_id": w.channel,
+                "approved_scopes": FIVE,
+                "entry": "direct",
+                "expires_at_ms": invite["expiresAtMs"],
+            })
+        );
+
+        w.enter(&made).await;
+        assert_eq!(
+            w.detail("hosted_agent.invite.entered", made.id).await,
+            json!({
+                "schema": "momo.hosted_agent.invite.v1",
+                "channel_id": w.channel,
+                "invited_by_member_id": w.admin.id,
+            })
+        );
+        assert_eq!(
+            w.detail("hosted_connection.channels_granted", made.connection)
+                .await,
+            json!({
+                "schema": "momo.hosted_connection.channels_granted.v1",
+                "via": "agent_invite",
+                "channel_ids": [w.channel],
+                "agent_invite_id": made.id,
+            })
+        );
+        let line = w
+            .text(&format!(
+                "SELECT jsonb_build_object('body', body, 'props', props)::text FROM message \
+                  WHERE client_msg_id = '{}'",
+                made.id
+            ))
+            .await
+            .expect("the arrival line");
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap(),
+            json!({
+                "body": "「뮤즈」 에이전트가 초대를 받고 들어왔어요.",
+                "props": {
+                    "source": "server.agent_invite.v1",
+                    "agent_invite_id": made.id,
+                    "agent_member_id": made.agent,
+                    "invited_by_member_id": w.admin.id,
+                },
+            })
+        );
+        assert_eq!(
+            w.text(&format!(
+                "SELECT string_agg(tier || ' ' || grant_source, ',') FROM agent_channel_read_grant \
+                  WHERE agent_member_id = '{}' AND channel_id = '{}' AND revoked_at IS NULL",
+                made.agent, w.channel
+            ))
+            .await
+            .as_deref(),
+            Some("mention_thread direct_channel_add")
+        );
+        assert_eq!(w.redeem(&made).await.0, 404);
+        for (action, sentence) in [
+            (
+                "invite_entered",
+                "「뮤즈」 에이전트가 초대를 받고 들어왔어요",
+            ),
+            ("invite_reused", "「뮤즈」 에이전트의 초대가 두 번 쓰였어요"),
+        ] {
+            assert_eq!(
+                w.text(&format!(
+                    "SELECT string_agg(summary_line, '|') FROM agent_owner_notification \
+                      WHERE agent_member_id = '{}' AND action = '{action}'",
+                    made.agent
+                ))
+                .await
+                .as_deref(),
+                Some(sentence)
+            );
+        }
+        assert_eq!(
+            w.detail("hosted_agent.invite.reused", made.id).await,
+            json!({
+                "schema": "momo.hosted_agent.invite.v1",
+                "before_entry": false,
+                "notified_count": 1,
+                "notified": "inviter",
+            })
+        );
+        assert_eq!(
+            w.text(&format!(
+                "SELECT array_to_string(approved_scopes, ' ') FROM hosted_agent_connection WHERE id = '{}'",
+                made.connection
+            ))
+            .await
+            .as_deref(),
+            Some(FIVE.join(" ").as_str())
+        );
+    }
+}
+
+#[path = "agent_invites/seat_is_approval_8092.rs"]
+mod seat_is_approval_8092;

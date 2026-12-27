@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [0.1.54] - 2026-12-28
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. A server and web release. The Mac, phone and download page stay at 0.1.53. No new migration.
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. Tag target: `main=4b3967fdc369712fb25ed1c0c34369e8d41e1dbe`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. A server and web release. The Mac, phone and download page stay at 0.1.53. No new migration.
 
 ### Added
 - Server: an agent that signs in through a browser, such as a dot in ChatGPT, joins a workspace with one address. The first answer of the server names everything the agent may ask for, the person who approves it takes away what they do not want to give, and the agent is woken when someone calls it. It stays connected between calls: an agent that slept past its 30-minute access is still called, renews and answers. **Off by default** (`MOMO_AGENT_PORT_OAUTH_ENABLED` and `MOMO_AGENT_PORT_EVENTS_ENABLED`) (#8092, PR #8440; ADR-0162).
@@ -25,6 +25,7 @@ GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. A
 - Edge: discovery addresses the server does not serve answer 404 instead of the app page (#8092; ADR-0162).
 
 ### Upgrade notes
+- To have such an agent woken, an admin also turns on the switch of the workspace before the agent connects (`PUT /v1/workspaces/{workspace}/agent-port-events`). It is off at first and has no screen yet. Without it the agent connects but is not woken.
 - To go back to 0.1.53, turn the two variables above off first and then change the image. 0.1.53 does not start with an `https` address in `MOMO_AGENT_PORT_OAUTH_CLIENTS`.
 
 ## [0.1.53] - 2026-12-28

@@ -750,7 +750,7 @@ export function Timeline({
       hasCard: (message) => runsByMessage.get(message.id.toLowerCase())?.some((run) => standingCards.has(run.id.toLowerCase())) ?? false,
     });
   }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor, runsByMessage, standingCards]);
-  // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다. 꺼지면 DOM이 그대로다.
+  // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 칸(판 전체)에 선다. 꺼지면 DOM이 그대로다.
   const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
@@ -1231,27 +1231,32 @@ export function Timeline({
   // 「최신 메시지로 이동」의 늦춤 (#5575): 바닥을 떠난 상태가 잠깐 이어져야 선다. 바닥에 닿으면 바로 걷는다.
   // 목록이 한 프레임 밀렸다 돌아오는 동안 필이 섰다 사라지며 깜빡이지 않게 한다. `atBottom` 자체(기준선 ·
   // 따라가기)는 늦추지 않는다 — 늦추는 것은 그리기뿐이다.
-  const [showJumpLatest, setShowJumpLatest] = useState(false);
+  // 어느 대화(`epoch`)에 섰는지를 적는다: 대화를 바꾸면 새 목록이 곧바로 「바닥이 아니다」를 알려 `atBottom` 은 바뀐 적이 없고, 앞 대화에 선 필과 시계가
+  // 그대로 새 대화로 넘어왔다(#8126 — 리눅스 WebKit 의 진입 160번 가운데 45번).
+  const [jumpLatestEpoch, setJumpLatestEpoch] = useState<number | null>(null);
   useEffect(() => {
     if (atBottom) {
-      setShowJumpLatest(false);
+      setJumpLatestEpoch(null);
       return undefined;
     }
     let timer = 0;
     const wait = () => {
       timer = window.setTimeout(() => {
-        // 들어가는 중이면 바닥으로 데려가는 중이다: 누를 까닭이 없는 필을 세우지 않는다(#8126 — 느린 기계에서 들어갈 때마다 깜빡였다).
-        if (enteringRef.current !== null) wait();
-        else setShowJumpLatest(true);
+        const scroller = scrollerElRef.current;
+        const entering = scroller === null || !scroller.hasAttribute(PLACED_ATTRIBUTE) || enteringRef.current !== null;
+        // 내려갈 곳이 없으면 누를 까닭이 없다: 이미 바닥이거나(목록은 바닥에 닿은 것을 50ms 넘게 늦게 알린다, 4.18.11) 한 화면에 다 들어온다. 높이 0은 아직 그려지지 않은 상자다.
+        const nowhere = scroller !== null && scroller.clientHeight > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= AT_BOTTOM_SLACK_PX;
+        if (entering || nowhere) wait();
+        else setJumpLatestEpoch(epoch);
       }, JUMP_LATEST_SHOW_DELAY_MS);
     };
     wait();
     return () => window.clearTimeout(timer);
-  }, [atBottom]);
+  }, [atBottom, epoch]);
 
   const reducedMotion = usePrefersReducedMotion();
   const topPill = useUnreadPillPresence(showJumpUnread, unreadJumpCount, reducedMotion, epoch);
-  const bottomPill = useUnreadPillPresence(!atBottom && showJumpLatest, newCount, reducedMotion, epoch);
+  const bottomPill = useUnreadPillPresence(!atBottom && jumpLatestEpoch === epoch, newCount, reducedMotion, epoch);
 
   const onScrollerRef = useCallback((node: HTMLElement | Window | null) => {
     scrollerElRef.current = node instanceof HTMLElement ? node : null;
@@ -1359,7 +1364,7 @@ export function Timeline({
     // Virtuoso owns a height:100% scroller. Overlaying a fixed-height bar
     // block in the same grid cell fights that ownership (and would floor
     // the pane the way B-1 did on shorter surfaces). Keep the old pop.
-    // 말풍선 꼴이면 뼈대도 글이 설 칸(가운데 최대 720)에 선다: 글이 오는 순간 옆으로 옮겨 가지 않는다.
+    // 말풍선 꼴이면 뼈대도 글이 설 칸(판 전체)에 선다: 글이 오는 순간 옆으로 옮겨 가지 않는다.
     return <Skeleton ready={false} rows={6} className={cn("p-4", messageLayout === "bubble" && "bubble-lane")} />;
   }
 

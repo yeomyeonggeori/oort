@@ -1873,7 +1873,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           장치이고, 그쪽이 못 보던 판(pane이 이 상자 **안쪽**에 설 때)을 든다. */}
       <div
         ref={coveredRef}
-        // 말풍선 꼴의 대화 칸(가운데 최대 720)을 입력칸도 따른다. 줄 보기는 글이 판 끝까지라 없다(`tokens.css` `--talk-lane`).
+        // 말풍선 꼴이라는 표시: 입력칸과 그 둘레가 말풍선의 양 끝(판 끝에서 24)과 한 선에 선다. 줄 보기에는 없다(`tokens.css` `talk-lane-pad`).
         data-talk-lane={messageLayoutOf(bubbleChoice) === "bubble" ? "" : undefined}
         className="chat-region flex flex-1 flex-col"
         data-url-anchor-msg={

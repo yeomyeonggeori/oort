@@ -333,7 +333,7 @@ describe("마지막 판정 — 0칸 PASS 없음 · 못 만든 칸은 통과가 �
     const verdict = finalVerdict([pass, notBuilt]);
     expect(verdict.code).toBe(3);
     expect(verdict.out.join("\n")).toMatch(/!! 재지 못한 칸 — 알려진 장면 못 만듦: 위로 더 불러오기 \[webkit 1280\] #5662/);
-    expect(verdict.out.at(-1)).toMatch(/^NOT-MEASURED timeline-still: 재지 않음\(부하\) 0 · 알려진 장면 못 만듦 1 · 엔진 판 없음 0/);
+    expect(verdict.out.at(-1)).toMatch(/^NOT-MEASURED timeline-still: 재지 않음\(부하 · 브라우저 꺼짐\) 0 · 알려진 장면 못 만듦 1 · 엔진 판 없음 0/);
   });
 
   it("WebKit 판이 없으면 Chromium 이 통과해도 NOT-MEASURED(3), Firefox 판이 없는 것은 기록만", () => {
@@ -366,7 +366,7 @@ describe("마지막 판정 — 0칸 PASS 없음 · 못 만든 칸은 통과가 �
       });
       expect(run.status).toBe(1);
       expect(run.stdout).toMatch(/\| \* \| \(모든 장면\) \| webkit \| \* \| 못 잼 \|/);
-      expect(run.stderr).toMatch(/FAIL timeline-still: 잰 장면이 0개다 — 0번 돌고 통과할 수 없다 \(재지 않음\(부하\) 0 · 알려진 장면 못 만듦 0 · 엔진 판 없음 2\)/);
+      expect(run.stderr).toMatch(/FAIL timeline-still: 잰 장면이 0개다 — 0번 돌고 통과할 수 없다 \(재지 않음\(부하 · 브라우저 꺼짐\) 0 · 알려진 장면 못 만듦 0 · 엔진 판 없음 2\)/);
       expect(run.stdout).not.toMatch(/PASS timeline-still/);
     } finally {
       rmSync(empty, { recursive: true });

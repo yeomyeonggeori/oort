@@ -24,6 +24,7 @@
 //! | `e1_11_the_integrity_guards_hold_what_the_fks_cannot` | drop `inbox_item_guard_insert_trg` / `inbox_item_guard_update_trg` |
 //! | `e1_12_the_policy_itself_refuses_a_cross_tenant_write` | loosen the policy to `WITH CHECK (true)` (the guard trigger is switched off inside the test so only the policy can refuse) |
 //! | `e1_14_a_lower_case_mention_token_still_sends_and_projects` | make the guard's mention check case-sensitive again (the send then fails) |
+//! | `e1_15_a_message_stands_when_somebody_leaves_while_it_is_sent` | drop migration 343 (the whole send then fails with 23514) |
 //! | `e1_13_inactive_and_cross_channel_recipients_are_not_told` | drop `m.status = 'active'` / `m.deleted_at IS NULL` / the thread scans' `channel_id` |
 
 use momo_db::{with_tenant_tx, DbError, PgPool};
@@ -1325,4 +1326,113 @@ async fn e1_14_a_lower_case_mention_token_still_sends_and_projects() {
             read: false
         }]
     );
+}
+
+// ---------------------------------------------------------------------------
+// E1-15 — somebody leaves between the pick and the row
+// ---------------------------------------------------------------------------
+
+/// The projection picks who is told in one statement, and the guard looks again with a newer snapshot. A helper trigger that
+/// runs before the guard ends `who`'s seat right there, so what needed two people and a moment happens every time.
+async fn a_seat_ends_before_the_guard_looks(su: &PgPool, ch: Uuid, who: Uuid) -> String {
+    let name = format!("a_seat_ends_{}", Uuid::new_v4().simple());
+    sqlx::raw_sql(&format!(
+        "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER \
+           SET search_path = public, pg_temp AS $f$ \
+         BEGIN \
+           UPDATE membership SET left_at = now() \
+            WHERE channel_id = NEW.channel_id AND member_id = NEW.member_id AND left_at IS NULL; \
+           RETURN NEW; \
+         END $f$; \
+         CREATE TRIGGER {name} BEFORE INSERT ON inbox_item FOR EACH ROW \
+           WHEN (NEW.channel_id = '{ch}' AND NEW.member_id = '{who}') EXECUTE FUNCTION {name}();"
+    ))
+    .execute(su)
+    .await
+    .expect("the helper trigger");
+    name
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn e1_15_a_message_stands_when_somebody_leaves_while_it_is_sent() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let ws = seed_workspace(&su).await;
+    let bob = seed_member(&su, ws, "bob", "human").await;
+    let stays = seed_member(&su, ws, "stays", "human").await;
+    let leaves = seed_member(&su, ws, "leaves", "human").await;
+    let never = seed_member(&su, ws, "never", "human").await; // has no seat here at all
+    let ch = channel(&app, &su, ws, "general", &[bob, stays, leaves]).await;
+    let asked = send(&app, ws, NewMessage::text(ch, leaves, "먼저 나가요")).await;
+    let helper = a_seat_ends_before_the_guard_looks(&su, ch, leaves).await;
+
+    // Told twice over: the message quotes them and names them.
+    let mut m = quote(ch, bob, "둘 다 봐 주세요", asked.message.id);
+    m.props = json!({ "mention_member_ids": [stays.to_string(), leaves.to_string()] });
+    let sent = send_skip(&app, ws, m).await;
+
+    let left: bool = sqlx::query_scalar(
+        "SELECT left_at IS NOT NULL FROM membership WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(ch)
+    .bind(leaves)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(left, "the helper did end the seat in between");
+    assert_eq!(
+        items(&su, sent.message.id).await,
+        vec![Item {
+            member: stays,
+            kind: "mention".into(),
+            reasons: s(&["mention"]),
+            read: false
+        }],
+        "whoever is still here is told, whoever left is not"
+    );
+    let (stored, last): (i64, i64) = sqlx::query_as(
+        "SELECT m.seq, s.last_seq FROM message m JOIN channel_seq s ON s.channel_id = m.channel_id \
+          WHERE m.id = $1",
+    )
+    .bind(sent.message.id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!((stored, last), (sent.message.seq, sent.message.seq));
+    let told: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM outbox WHERE payload ->> 'channel' = $1")
+            .bind(momo_messaging::read_state_channel(leaves))
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(told, 0, "and nothing goes out to them");
+
+    // The guard gave way for this one case only: somebody who never had a seat is still refused.
+    let mid = sent.message.id;
+    let forged = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO inbox_item (workspace_id, member_id, kind, reasons, channel_id, \
+                 message_id, seq, actor_member_id, created_at) \
+                 SELECT workspace_id, $1, 'mention', ARRAY['mention'], channel_id, id, seq, \
+                        author_member_id, created_at FROM message WHERE id = $2",
+            )
+            .bind(never)
+            .bind(mid)
+            .execute(&mut *conn)
+            .await?;
+            Ok::<_, DbError>(())
+        })
+    })
+    .await;
+    assert!(forged.is_err(), "a recipient who was never here");
+
+    sqlx::raw_sql(&format!(
+        "DROP TRIGGER {helper} ON inbox_item; DROP FUNCTION {helper}();"
+    ))
+    .execute(&su)
+    .await
+    .unwrap();
 }

@@ -24,7 +24,9 @@ use base64::Engine as _;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::hosted_connection::{hosted_identity_is_live_in_tx, invalidate_hosted_lifecycle_in_tx};
+use crate::hosted_connection::{
+    hosted_identity_is_live_in_tx, invalidate_hosted_lifecycle_in_tx, HOSTED_AGENT_SCOPES,
+};
 use crate::{mint_agent_bearer, HOSTED_AGENT_PORT_AUDIENCE};
 
 /// The envelope of an invite code. It is a credential nowhere: only the redeem door reads it.
@@ -37,7 +39,7 @@ pub const AGENT_INVITE_FIRST_CONNECT_TTL_SECONDS: i64 = 10 * 60;
 pub const AGENT_INVITE_OPEN_LIMIT: i64 = 10;
 /// Dedicated agents one person may create by invite in 24 hours without any of them entering.
 pub const AGENT_INVITE_DAILY_AGENT_LIMIT: i64 = 50;
-/// The closed five a direct invite grants, exactly (IV6). Migration 310 holds the same set.
+/// The closed five an invite grants unless its maker chose everything (IV6).
 pub const AGENT_INVITE_DIRECT_SCOPES: [&str; 5] = [
     "agent:port:connect",
     "agent:inbox:read",
@@ -47,6 +49,38 @@ pub const AGENT_INVITE_DIRECT_SCOPES: [&str; 5] = [
 ];
 const SECRET_BYTES: usize = 32;
 const SECRET_CHARS: usize = 43;
+
+/// The two sets an invite may carry straight in (IV6, ADR-0162 증보 20 SY1). Nothing between them: migration 342 holds
+/// the same two, and any other set is refused before a row is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentInviteGrant {
+    /// [`AGENT_INVITE_DIRECT_SCOPES`]: hear what calls it, and answer.
+    Basic,
+    /// [`HOSTED_AGENT_SCOPES`]: the five, reading the conversation of the channels it is seated in, and proposing.
+    Full,
+}
+
+impl AgentInviteGrant {
+    pub const ALL: [Self; 2] = [Self::Basic, Self::Full];
+
+    pub const fn scopes(self) -> &'static [&'static str] {
+        match self {
+            Self::Basic => &AGENT_INVITE_DIRECT_SCOPES,
+            Self::Full => &HOSTED_AGENT_SCOPES,
+        }
+    }
+
+    /// The set these scopes are, in any order — exactly, so one more, one fewer or one twice is none.
+    pub fn of<S: AsRef<str>>(scopes: &[S]) -> Option<Self> {
+        Self::ALL.into_iter().find(|grant| {
+            let set = grant.scopes();
+            scopes.len() == set.len()
+                && set
+                    .iter()
+                    .all(|scope| scopes.iter().any(|given| given.as_ref() == *scope))
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentInviteStatus {
@@ -184,6 +218,11 @@ impl AgentInvite {
         }
         (self.status.as_str(), self.closed_reason.clone())
     }
+
+    /// Which of the two sets the stored approval is.
+    pub fn grant(&self) -> Option<AgentInviteGrant> {
+        AgentInviteGrant::of(&self.approved_scopes)
+    }
 }
 
 /// The workspace an invite code *claims*, or `None` when the string is not exactly one invite
@@ -287,6 +326,7 @@ pub async fn insert_agent_invite_in_tx(
     agent_member_id: Uuid,
     channel_id: Uuid,
     invited_by_member_id: Uuid,
+    grant: AgentInviteGrant,
 ) -> Result<(AgentInvite, String), sqlx::Error> {
     let raw = mint_code(workspace_id)?;
     let id: Uuid = sqlx::query_scalar(
@@ -302,7 +342,13 @@ pub async fn insert_agent_invite_in_tx(
     .bind(agent_member_id)
     .bind(channel_id)
     .bind(invited_by_member_id)
-    .bind(AGENT_INVITE_DIRECT_SCOPES.map(str::to_string).to_vec())
+    .bind(
+        grant
+            .scopes()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<String>>(),
+    )
     .bind(&raw)
     .bind(AGENT_INVITE_TTL_SECONDS)
     .fetch_one(&mut *conn)
@@ -912,5 +958,30 @@ mod tests {
         assert_eq!(crate::agent_bearer_workspace_id(&raw), None);
         assert_eq!(crate::pairing_workspace_id(&raw), None);
         assert_eq!(crate::hosted_oauth_access_workspace_id(&raw), None);
+    }
+
+    /// Exactly one of two sets, however it is ordered; every neighbour of either is none.
+    #[test]
+    fn an_invite_carries_one_of_two_exact_sets() {
+        for grant in AgentInviteGrant::ALL {
+            let mut set = grant.scopes().to_vec();
+            assert_eq!(AgentInviteGrant::of(&set), Some(grant));
+            set.reverse();
+            assert_eq!(AgentInviteGrant::of(&set), Some(grant));
+            for at in 0..set.len() {
+                let mut fewer = set.clone();
+                fewer.remove(at);
+                assert_eq!(AgentInviteGrant::of(&fewer), None, "{fewer:?}");
+                let mut twice = set.clone();
+                twice[at] = set[(at + 1) % set.len()];
+                assert_eq!(AgentInviteGrant::of(&twice), None, "{twice:?}");
+            }
+            for more in HOSTED_AGENT_SCOPES.into_iter().chain(["admin:everything"]) {
+                let mut wider = set.clone();
+                wider.push(more);
+                assert_eq!(AgentInviteGrant::of(&wider), None, "{wider:?}");
+            }
+        }
+        assert_eq!(AgentInviteGrant::of::<&str>(&[]), None);
     }
 }
