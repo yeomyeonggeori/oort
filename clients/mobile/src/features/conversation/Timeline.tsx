@@ -3497,12 +3497,12 @@ function TimelineInner({
   }, [everyRun, calls]);
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const requests = useMemo(() => requestLoopIndex(messages, channelRuns), [messages, channelRuns]);
-  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns);
   // 답이 대화에 바로 서는 곳인가(#8097). 웹과 같은 코어 함수다. 에이전트와의 1:1은 화면이 준 `workBelow`가 칩과 칸을 함께 정하고, 스레드 화면에는 맨 아래 줄이 없다.
   const answersInTalk = useMemo(
     () => threadRootId === undefined && workBelow == null && dmAnswersInTalk(channels?.find(each => uuidEq(each.id, timelineChannelId ?? undefined)), directory),
     [threadRootId, workBelow, channels, timelineChannelId, directory],
   );
+  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, answersInTalk);
   // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).

@@ -371,6 +371,28 @@ describe('두 사람과 에이전트의 대화 (#8097)', () => {
     expect(slots()).toEqual([]);
   });
 
+  it.each([['코메토', COMETTO, 'cometto-doing'], ['Hermes', HERMES, 'talk-doing']])('%s: 하는 일은 한 번만 선다. 입력창 위 줄은 비켜서고, 맨 아래 줄을 누르면 작업 기록이 열린다', async (_name, agent, doing) => {
+    await start(TWO, agent);
+    expect(screen.getByTestId(doing)).toHaveTextContent('사진 고르는 중');
+    expect(busyWords()).toEqual(['사진 고르는 중']);
+    fireEvent.press(row(agent)!);
+    expect(await screen.findByTestId('run-ledger-sheet')).toBeTruthy();
+    // 마지막 모습이 있는 코메토만 남고, 다른 에이전트의 줄은 끝났다는 소식보다 먼저 답과 함께 걷힌다.
+    await answer(TWO, agent, 2);
+    expect(row(agent) === null).toBe(agent === HERMES);
+  });
+
+  it('둘이 함께 일하면 줄이 둘이고 입력창 위는 비어 있다. 하나가 사람을 기다리면 입력창 위가 말한다', async () => {
+    await start(TWO);
+    await frame(TWO, HERMES, 'running', NEXT_RUN);
+    await pass(400);
+    expect([row(COMETTO) !== null, row(HERMES) !== null, screen.queryByTestId('composer-working-text')]).toEqual([true, true, null]);
+    await frame(TWO, HERMES, 'awaiting_approval', NEXT_RUN);
+    await pass(400);
+    expect([row(COMETTO) !== null, row(HERMES)]).toEqual([true, null]);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/Hermes/);
+  });
+
   // 폭을 알면 한 줄에 드는지 잴 더 긴 문장이 선다. 덧붙일 말이 없으면 잴 것도 없다.
   it.each([['대화', TWO, 'dm', 0, '윤서에게 보낼 메시지'], ['채널', GENERAL, 'channel', 1, '새해 상자에 보낼 메시지']] as const)(
     '빈 입력칸 — %s: 에이전트가 앉은 대화는 누구에게 가는지만 말하고 「@로 부르기」를 덧붙이지 않는다', async (_name, talk, kind, longer, label) => {
