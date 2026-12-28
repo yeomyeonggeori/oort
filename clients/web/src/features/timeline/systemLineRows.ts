@@ -3,6 +3,7 @@ import { parseChannelAutomationNotice } from "@momo/core/features/timeline/chann
 import { isSystemLine } from "@momo/core/features/timeline/systemLine";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
+import { isAgentCallMessage } from "@momo/core/features/timeline/agentCall";
 import type { Message } from "@momo/core/lib/api";
 
 // =============================================================================
@@ -24,7 +25,9 @@ export function isRowlessSystemMessage(
   message: Pick<Message, "type" | "props" | "body" | "state"> &
     Partial<Pick<Message, "id" | "seq" | "authorMemberId">>
 ): boolean {
-  return isSystemLineMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null;
+  return (
+    isSystemLineMessage(message) || isAgentCallMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null
+  );
 }
 
 /** 시스템 줄의 바로 위 · 아래도 시스템 줄인가. */
@@ -36,7 +39,7 @@ export const ALONE: SystemLineBeside = { above: false, below: false };
 
 /** 이어 선 시스템 줄들의 이웃(목록의 열쇠로). 혼자 선 줄은 넣지 않는다. */
 export function systemLinesBeside(items: readonly { kind: string; key: string; message?: Message; hidden?: { open: boolean } }[]): ReadonlyMap<string, SystemLineBeside> {
-  const isLine = items.map(({ message, hidden }) => message !== undefined && hidden?.open !== false && isSystemLineMessage(message));
+  const isLine = items.map(({ message, hidden }) => message !== undefined && hidden?.open !== false && (isSystemLineMessage(message) || isAgentCallMessage(message)));
   const beside = new Map<string, SystemLineBeside>();
   items.forEach(({ key }, i) => {
     const above = isLine[i - 1] === true;

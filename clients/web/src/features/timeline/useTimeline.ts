@@ -217,10 +217,8 @@ export interface UseTimelineResult {
   serverOffsetMs: number;
   /**
    * The one send path: optimistic echo now, server seq when it lands.
-   * `routing` is the composer's per-request override (ADR-0134 D1) and
-   * `replyToId` is ADR-0148's quote binding; both ride the pending row so a
-   * retry re-sends what the person actually chose rather than quietly falling
-   * back to the inherited value or dropping the quote.
+   * `replyToId` is ADR-0148's quote binding; it rides the pending row so a
+   * retry re-sends what the person actually chose rather than dropping the quote.
    */
   send: (body: string, options?: TimelineSendOptions) => Promise<void>;
   /** Re-run a failed echo with the SAME idempotency key. */
@@ -782,14 +780,13 @@ export function useTimeline(
       // 이모티콘과 글을 한 번에(#5453): 표현 메시지 → 글 메시지. 표현이 없으면 메시지 하나이고 아래 행은 예전과 한 글자도 다르지 않다.
       const bundle = expression === null ? null : planSendBundle({ expression, text: body, hasAttachments: attachments.length > 0, newId: () => crypto.randomUUID() });
       if (bundle !== null && !bundle.ok) return;
-      // 인용·라우팅·첨부·링크 미리보기 끄기는 마지막 메시지(글)가 나른다. 표현 메시지는 `:이름:` 하나뿐이다(코어 `bundleCarriesOptions`).
+      // 인용·첨부·링크 미리보기 끄기는 마지막 메시지(글)가 나른다. 표현 메시지는 `:이름:` 하나뿐이다(코어 `bundleCarriesOptions`).
       const makeRow = (clientMsgId: string, rowBody: string, carries: boolean, after?: string): PendingMessage => ({
         clientMsgId,
         channelId: channel,
         authorMemberId,
         body: rowBody,
         ...(carries && attachments.length > 0 ? { attachments } : {}),
-        ...(carries && options?.routing ? { routing: options.routing } : {}),
         // ADR-0148 - the echo renders its own quote block from this, and a retry
         // must re-send the SAME request under the same idempotency key.
         ...(carries && options?.replyToId !== undefined ? { replyToId: options.replyToId } : {}),

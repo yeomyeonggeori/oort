@@ -19,7 +19,9 @@
 //     which side of a limit a workspace is on.
 // =============================================================================
 
+import type { LocaleService } from "../../i18n/context";
 import { HOSTED_AGENT_MISSING_NAME } from "../hostedAgents/model";
+import { isPlaceholderModel } from "../routing/routingModel";
 
 /** Time grain the server aggregates into. `month` exists in the contract but
  *  is not offered for the 7/30-day ranges this panel asks for. */
@@ -391,8 +393,9 @@ export function agentRowLabel(
 }
 
 /** Same rule for a model row: an empty string is a row with no label at all. */
-export function modelRowLabel(model: string): string {
-  return model.trim() || "이름 없는 모델";
+export function modelRowLabel(formatMessage: LocaleService["formatMessage"], model: string): string {
+  if (model.trim() === "") return "이름 없는 모델";
+  return isPlaceholderModel(model) ? formatMessage("aiHub.glossary.defaultAiTerm") : model.trim();
 }
 
 // ---- budget ------------------------------------------------------------------

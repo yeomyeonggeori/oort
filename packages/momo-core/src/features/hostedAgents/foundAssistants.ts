@@ -7,6 +7,7 @@ import {
   type HostedAgentProbe,
   type HostedAgentSignature,
 } from "./detect";
+import { isAssistantMember } from "./assistantMember";
 import { isHostedTerminal, type HostedAgentConnection } from "./model";
 
 // =============================================================================
@@ -51,20 +52,6 @@ function connectionOver(connection: HostedAgentConnection, nowMs: number): boole
     default:
       return connection.status === "expired" || isHostedTerminal(connection.status);
   }
-}
-
-const fold = (raw: string) => raw.trim().toLowerCase();
-
-/** 초대가 채운 핸들은 `muse`이고, 겹치면 `muse-2`다. 사람이 이름만 지었으면 핸들이 `agent`라서 이름도 본다. */
-function isAssistantMember(member: RosterMember, signature: HostedAgentSignature, name: string): boolean {
-  if (member.kind !== "agent" || member.status === "deleted" || member.status === "suspended") return false;
-  const handle = fold(member.handle).replace(/-\d+$/, "");
-  const displayName = fold(member.displayName);
-  return (
-    handle === signature.identity.handle ||
-    displayName === fold(name) ||
-    displayName === fold(signature.identity.displayName)
-  );
 }
 
 /** 이미 들어와 있거나 데려오는 중인가. 연결이 안 보이는 멤버는 들어와 있는 것으로 본다(남의 개인 연결일 수 있다). */

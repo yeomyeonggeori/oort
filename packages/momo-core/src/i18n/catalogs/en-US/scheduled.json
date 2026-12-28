@@ -20,7 +20,6 @@
   "scheduled.menu.custom": "Pick a time…",
   "scheduled.menu.customDetail": "Choose a date and time",
   "scheduled.menu.zone": "Times are in {zone}",
-  "scheduled.menu.routingNote": "The model you pick isn't saved with a scheduled message",
   "scheduled.preset.tomorrow": "Tomorrow",
   "scheduled.preset.nextMonday": "Next Monday",
   "scheduled.preset.labelTime": "{label} {time}",

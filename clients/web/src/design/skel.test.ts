@@ -341,13 +341,15 @@ async function traceHostHeight(
     bars?.addEventListener("transitionend", markEnd);
     host.addEventListener("transitionend", markEnd);
 
-    const pushSample = () => {
-      const now = performance.now() - t0;
+    // `t` is the frame's own time (what requestAnimationFrame hands over, and what the transition is drawn for), not when this callback got to run:
+    // on a busy machine a late callback made one frame look like half of one, and the same smooth step looked twice as fast.
+    const pushSample = (frameTime: number) => {
+      const now = frameTime - t0;
       const content = host.querySelector(
         '[data-skel="content"]'
       ) as HTMLElement | null;
       samples.push({
-        t: Math.round(now),
+        t: Math.round(now * 100) / 100,
         h: Math.round(host.getBoundingClientRect().height),
         content: Math.round(content?.getBoundingClientRect().height ?? 0),
         settled: host.classList.contains("is-settled"),
@@ -358,8 +360,8 @@ async function traceHostHeight(
     if (args.mode === "flip-then-sample") {
       button.click();
       await new Promise<void>((done) => {
-        const tick = () => {
-          const now = pushSample();
+        const tick = (frameTime: number) => {
+          const now = pushSample(frameTime);
           if (now > 700) return done();
           requestAnimationFrame(tick);
         };
@@ -368,8 +370,8 @@ async function traceHostHeight(
     } else {
       await new Promise<void>((done) => {
         let flipped = false;
-        const tick = () => {
-          const now = pushSample();
+        const tick = (frameTime: number) => {
+          const now = pushSample(frameTime);
           if (!flipped) {
             flipped = true;
             button.click();
@@ -458,16 +460,14 @@ function assertHeightLadder(
   const { samples, heightTransitionEnd, opacityTransitionEnd } = trace;
   expect(samples.length, `${label}: no frames`).toBeGreaterThan(4);
   const compact = formatTrace(samples);
-  // How far each step overshoots what the elapsed time allows. `t` is when the callback ran, not when the frame was due, so a late
-  // callback shortens the next gap: a step counts as at least one of this trace's own (median) frames. A starved gap earns no more than STARVED_FRAME_MS.
-  const gaps = samples.slice(1).map((s, i) => s.t - samples[i]!.t).sort((a, b) => a - b);
-  const frame = gaps[Math.floor(gaps.length / 2)]!;
+  // How far each step overshoots what the elapsed frame time allows. Both heights are rounded, so a step may read up to 1px long.
+  // A starved gap earns no more than STARVED_FRAME_MS.
   let worst = { over: Number.NEGATIVE_INFINITY, dh: 0, dt: 0 };
   let maxStep = 0;
   for (let i = 1; i < samples.length; i += 1) {
     const dh = Math.abs(samples[i]!.h - samples[i - 1]!.h);
     const dt = samples[i]!.t - samples[i - 1]!.t;
-    const over = dh - maxPxPerMs * Math.min(STARVED_FRAME_MS, Math.max(frame, dt));
+    const over = dh - 1 - maxPxPerMs * Math.min(STARVED_FRAME_MS, dt);
     if (over > worst.over) worst = { over, dh, dt };
     maxStep = Math.max(maxStep, dh);
   }
@@ -479,7 +479,7 @@ function assertHeightLadder(
   ).toBeLessThanOrEqual(travel / 2);
   expect(
     worst.over,
-    `${label}: |Δh|=${worst.dh} in ${worst.dt}ms (cap ${maxPxPerMs.toFixed(2)}px/ms)\n${compact}`
+    `${label}: |Δh|=${worst.dh} in ${worst.dt.toFixed(1)}ms (cap ${maxPxPerMs.toFixed(2)}px/ms)\n${compact}`
   ).toBeLessThanOrEqual(0.01);
 
   const first = samples[0]!.h;

@@ -1,5 +1,6 @@
 import type { AgentRunProgress, Approval } from "../../lib/api";
 import { approvalOpensOnCard } from "../inbox/model";
+import { AGENT_CALL_ACTION } from "../timeline/agentCall";
 import { runBundleSnapshot, type RequestBundleSnapshot } from "../timeline/requestBundle";
 
 // =============================================================================
@@ -18,7 +19,7 @@ const PERSON_DECIDED_ACTION_IDS: ReadonlySet<string> = new Set([
   "member.avatar.set",
   "member.display_name.set",
   "expression.set.plan",
-  "dm.agent.admit",
+  AGENT_CALL_ACTION,
 ]);
 
 export interface ChannelAsk {
@@ -41,6 +42,8 @@ export interface ChannelAsk {
   /** 승인 카드 글. 없으면 채널만 연다. */
   messageId?: string;
   expiresAtMs?: number;
+  /** 에이전트를 이 대화에 부르는 요청이다(ADR-0217). 대화 가운데의 줄이 묻고 답받는다(#8126). */
+  agentCall?: true;
 }
 
 /**
@@ -118,6 +121,7 @@ export function channelAsks(input: ChannelAskInput): ChannelAsk[] {
       ...(decider !== undefined ? { deciderMemberId: decider } : {}),
       ...(approval.requestMessageId !== undefined ? { messageId: approval.requestMessageId } : {}),
       ...(approval.expiresAtMs !== undefined ? { expiresAtMs: approval.expiresAtMs } : {}),
+      ...(approval.workspaceActionId === AGENT_CALL_ACTION ? { agentCall: true as const } : {}),
     });
   }
   return out;

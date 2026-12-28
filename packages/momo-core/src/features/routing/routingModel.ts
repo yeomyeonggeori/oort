@@ -23,7 +23,25 @@
 // 없는 층을 있는 것처럼 그리지 않는다.
 // =============================================================================
 
+import type { LocaleService } from "../../i18n/context";
 import { attachParticle } from "../../lib/koreanParticle";
+
+/**
+ * 서버가 모델 자리에 적어 두는, 모델이 아닌 이름. `team-ai-default`는 팀의 기본 AI를 따른다는 뜻이고 `hosted-agent`는 밖에서 붙은
+ * 에이전트의 자리다. 화면에 그대로 내지 않고, 고를 수 있는 값으로도 세우지 않는다(#8126).
+ */
+const PLACEHOLDER_MODELS: ReadonlySet<string> = new Set(["team-ai-default", "hosted-agent"]);
+
+/** 정해진 모델이 없는가: 빈칸이거나 서버의 자리 이름이다. */
+export function isPlaceholderModel(model: string | null | undefined): boolean {
+  const name = model?.trim() ?? "";
+  return name === "" || PLACEHOLDER_MODELS.has(name.toLowerCase());
+}
+
+/** 사람이 고른 모델. 자리 이름은 고른 것이 아니다. */
+function pickedModel(model: string | undefined): string | null {
+  return isPlaceholderModel(model) ? null : (model as string).trim();
+}
 
 /** 서버 표의 한 행: 이 provider의 이 모델이 받는 effort 값들. */
 export interface EffortModelEntry {
@@ -174,7 +192,7 @@ export function modelOptions(
 ): string[] {
   const out: string[] = [];
   const push = (model: string) => {
-    if (model === "" || out.includes(model)) return;
+    if (isPlaceholderModel(model) || out.includes(model)) return;
     out.push(model);
   };
   push(agentModel);
@@ -253,8 +271,8 @@ export function knownAgentModels(
   const out: string[] = [];
   for (const member of members) {
     if (member.kind !== "agent") continue;
-    const model = member.agentModel?.trim();
-    if (!model || out.includes(model)) continue;
+    const model = member.agentModel?.trim() ?? "";
+    if (isPlaceholderModel(model) || out.includes(model)) continue;
     out.push(model);
   }
   return out;
@@ -269,7 +287,7 @@ export function knownAgentModels(
  * (`agentModelInheritLabel`) 적용 줄도 같은 말을 해야 한다(R1 M4).
  */
 export function appliedModelLabel(model: string): string {
-  return model.trim() === "" ? "지정 없음" : model;
+  return model.trim() === "" ? "지정 없음" : isPlaceholderModel(model) ? "기본 AI" : model;
 }
 
 /** effort 토큰의 한국어 라벨. 모르는 토큰은 서버가 준 그대로 보여준다. */
@@ -336,7 +354,7 @@ export function resolveInheritance(
   profile: RoutingProfile | null,
   allowedModels: readonly string[] | null = null
 ): RoutingInheritance {
-  const modelPref = trimmed(profile?.modelPref);
+  const modelPref = pickedModel(profile?.modelPref);
   const modelPrefAllowed =
     modelPref !== null && (allowedModels === null || allowedModels.includes(modelPref));
   const ignoredModelPref = modelPref !== null && !modelPrefAllowed ? modelPref : null;
@@ -379,7 +397,7 @@ function trimmed(value: string | undefined): string | null {
 
 // ---- 초안: 상속이 곧 빈 값 --------------------------------------------------
 
-/** `null`은 "상속". 프로필 편집과 1회 오버라이드가 같은 모양을 쓴다. */
+/** `null`은 "상속". */
 export interface RoutingDraft {
   model: string | null;
   effort: string | null;
@@ -390,13 +408,9 @@ export const INHERIT_DRAFT: RoutingDraft = { model: null, effort: null };
 /** 프로필 편집 폼의 시작값: 저장된 선호가 곧 초안이다. */
 export function draftFromProfile(profile: RoutingProfile | null): RoutingDraft {
   return {
-    model: trimmed(profile?.modelPref),
+    model: pickedModel(profile?.modelPref),
     effort: trimmed(profile?.effortPref),
   };
-}
-
-export function isOverride(draft: RoutingDraft): boolean {
-  return draft.model !== null || draft.effort !== null;
 }
 
 export function draftEquals(a: RoutingDraft, b: RoutingDraft): boolean {
@@ -406,24 +420,6 @@ export function draftEquals(a: RoutingDraft, b: RoutingDraft): boolean {
 /** 초안이 상속을 뚫고 실제로 적용될 모델. */
 export function effectiveModel(draft: RoutingDraft, inheritedModel: string): string {
   return draft.model ?? inheritedModel;
-}
-
-/**
- * 요청에 실을 `routing` 블록. 상속뿐이면 키 자체가 없다.
- *
- * 빈 객체를 보내지 않는 것은 서버 계약이기도 하다: `RunRoutingInput.validate`는
- * 전부 nil인 블록을 nil로 접어 버리므로, 보내나 마나인 키를 실어 보내면 저장된
- * 입력 JSON에만 잡음이 남는다.
- */
-export function routingPayload(
-  draft: RoutingDraft
-): { model?: string; effort?: string } | undefined {
-  const payload: { model?: string; effort?: string } = {};
-  if (draft.model !== null) payload.model = draft.model;
-  if (draft.effort !== null) payload.effort = draft.effort;
-  return payload.model === undefined && payload.effort === undefined
-    ? undefined
-    : payload;
 }
 
 /**
@@ -447,135 +443,18 @@ export function applyModelChange(
   nextModel: string | null,
   inheritedModel: string
 ): ModelChangeResult {
-  const model = effectiveModel({ model: nextModel, effort: null }, inheritedModel);
-  return clearUnsupportedEffort(draft, nextModel, effortsForModel(table, model).efforts);
-}
-
-/**
- * 모델을 바꾼 결과를, 새 모델이 받는 강도 목록 하나로 판정한다.
- *
- * [`applyModelChange`]와 다중 타깃 경로가 **같은 규칙을 두 번 적지 않도록** 하는
- * 자리다. 둘의 차이는 "새 모델이 받는 강도가 무엇인가"뿐이고(한 명이면 그 모델의
- * 표 행, 여럿이면 부른 모두의 교집합), 비우는 규칙 자체는 하나다. 규칙이 두 벌이
- * 되면 한쪽만 고쳐지는 순간이 오고, 그때 화면은 서버가 400으로 거절할 조합을
- * 사람에게 남겨 둔다.
- */
-export function clearUnsupportedEffort(
-  draft: RoutingDraft,
-  nextModel: string | null,
-  efforts: readonly string[]
-): ModelChangeResult {
   const next: RoutingDraft = { model: nextModel, effort: draft.effort };
   if (next.effort === null) return { draft: next, clearedEffort: null };
-  if (efforts.includes(next.effort)) return { draft: next, clearedEffort: null };
+  if (supportsEffort(table, effectiveModel(next, inheritedModel), next.effort)) return { draft: next, clearedEffort: null };
   return {
     draft: { model: nextModel, effort: null },
     clearedEffort: draft.effort,
   };
 }
 
-// ---- 한 발화가 여러 명을 부를 때 (#1113) ------------------------------------
-//
-// 한 메시지가 부른 에이전트 수만큼 run이 생기고(`agent_mentions.rs`의 per-agent
-// 루프), **`routing` 블록은 그 전부에 같은 값으로 적용된다**: 전송 표면이 받는
-// 것은 메시지 한 건당 블록 하나이며(ADR-0134 D1, openapi `RunRoutingInput`은
-// `additionalProperties: false`), 서버는 루프 안에서 그 하나를 각 에이전트에게
-// 다시 푼다(`resolve_mention_routing(agent, send.routing)`).
-//
-// 그래서 이 파일이 다중에 대해 할 수 있는 정직한 말은 두 가지다.
-//
-//   1. 지금 각자에게 걸려 있는 값은 **각자 다르다**. 그것을 보여 주는 일은
-//      상속 체인(`resolveInheritance`)을 부른 사람 수만큼 부르면 된다.
-//   2. 이번 한 번만 바꾸는 값은 **모두에게 같이 간다**. 그러므로 고를 수 있는
-//      값은 부른 모두가 받아 주는 값이어야 한다.
-//
-// 2번이 교집합인 이유는 취향이 아니라 실패 모드다. 모델 게이트는 에이전트마다
-// 허용집합이 다르고(`allowed_agent_models` = {그 에이전트의 model} ∪ 워크스페이스
-// 허용목록), 강도 게이트는 **그 에이전트에게 resolve된 모델**에 대해 판정한다.
-// 한 명에게만 유효한 값을 실어 보내면 서버는 그 한 명에서 400을 답하고, 그 400은
-// 전송 트랜잭션 전체를 되돌린다 — 두 명을 부른 메시지가 통째로 안 나간다.
-
-/** 이 발화가 부른 에이전트 하나에 대해 화면이 아는 전부. */
-export interface CalledAgentRouting {
-  id: string;
-  handle: string;
-  displayName: string;
-  /**
-   * 지금 이 에이전트에 걸려 있는 값. 아직 못 읽었거나 읽기에 실패했으면 `null`
-   * 이고, 그때 이 에이전트에 대해서는 아무것도 주장하지 않는다.
-   */
-  inheritance: RoutingInheritance | null;
-  /** 이 에이전트의 allow-list. 받지 못했으면 `null`(= 비었다가 아니라 모른다). */
-  allowedModels: readonly string[] | null;
-}
-
-/**
- * 부른 모두에게 실을 수 있는 모델 이름들.
- *
- * 후보를 모으는 층위는 단일 타깃의 [`modelOptions`]와 같다(각자에게 걸려 있는
- * 모델 → 로스터가 실제로 돌리는 모델 → 표의 나머지 → 받은 allow-list). 다른 것은
- * 마지막 한 줄뿐이다: **받은 allow-list마다 걸러 낸다.** 한 명에게만 허용된 이름을
- * 남겨 두면 그것을 고른 전송이 400으로 통째로 되돌아온다.
- *
- * 목록이 비는 것은 정상적인 답이다(워크스페이스 허용목록이 없으면 각 에이전트의
- * 허용집합은 자기 모델 하나뿐이라, 서로 다른 모델을 쓰는 둘의 교집합은 비어
- * 있다). 화면은 그때 상자를 잠그고 왜인지 말한다 — 없는 선택지를 그리지 않는다.
- */
-export function sharedModelOptions(
-  called: readonly CalledAgentRouting[],
-  table: EffortTable | null,
-  known: readonly string[] = []
-): { models: string[]; allowedReceived: boolean } {
-  const candidates: string[] = [];
-  const push = (model: string | undefined | null) => {
-    if (!model || candidates.includes(model)) return;
-    candidates.push(model);
-  };
-  for (const agent of called) push(agent.inheritance?.model.value);
-  for (const model of known) push(model);
-  for (const entry of table?.entries ?? []) push(entry.model);
-  for (const agent of called) for (const model of agent.allowedModels ?? []) push(model);
-
-  const models = candidates.filter((model) =>
-    called.every(
-      (agent) => agent.allowedModels === null || agent.allowedModels.includes(model)
-    )
-  );
-  return {
-    models,
-    allowedReceived: called.every((agent) => agent.allowedModels !== null),
-  };
-}
-
-/**
- * 부른 모두가 받아 주는 추론 강도들.
- *
- * `modelOverride`가 있으면 모두가 그 모델로 도므로 기준은 그 하나이고, 없으면
- * 각자 자기 상속 모델로 도므로 기준은 그 모델들 전부다. 순서는 첫 기준 모델의
- * 표 순서를 따른다(서버가 준 오름차순).
- *
- * 상속값을 아직 모르는 에이전트가 하나라도 있으면 빈 목록이다: 모르는 상대까지
- * 받아 준다고 셈한 교집합은 교집합이 아니다.
- */
-export function sharedEfforts(
-  table: EffortTable | null,
-  called: readonly CalledAgentRouting[],
-  modelOverride: string | null
-): string[] {
-  if (table === null || called.length === 0) return [];
-  const models =
-    modelOverride !== null
-      ? [modelOverride]
-      : called.map((agent) => agent.inheritance?.model.value ?? null);
-  if (models.some((model) => model === null)) return [];
-  const sets = (models as string[]).map((model) => effortsForModel(table, model).efforts);
-  const [first, ...rest] = sets;
-  return first.filter((effort) => rest.every((set) => set.includes(effort)));
-}
-
 /** 문장 속 모델 이름. 정해진 모델이 없는 에이전트는 빈 이름 대신 「기본 모델」이라고 부른다(#8054). */
 function modelNoun(model: string): string {
-  return model.trim() === "" ? "기본 모델" : model;
+  return isPlaceholderModel(model) ? "기본 모델" : model;
 }
 
 /**
@@ -593,52 +472,12 @@ export function clearedEffortNotice(model: string, clearedEffort: string): strin
   )} 지원하지 않아 기본값으로 되돌렸어요.`;
 }
 
-/**
- * 여럿을 부른 글에서 모델을 상속으로 되돌렸을 때의 안내.
- *
- * 되돌린 이유가 모델 하나에 대한 사실이 아니다: 각자 자기 상속 모델로 돌아가면서
- * 방금까지 유효했던 강도가 그중 누군가에게는 유효하지 않게 된 것이다. 그 문장에
- * 모델 이름을 하나 골라 적으면, 화면은 서버가 하지 않은 판정을 말하게 된다.
- */
-export function sharedClearedEffortNotice(clearedEffort: string): string {
-  return `추론 강도 ${attachParticle(
-    effortLabel(clearedEffort),
-    "object"
-  )} 부른 모두가 쓸 수 있는 것은 아니라 기본값으로 되돌렸어요.`;
-}
-
 // ---- 상속 옵션의 라벨 (D3 "상속 (실제값 병기)") ------------------------------
 
-/**
- * 모델 피커의 상속 옵션 문구. 상속된 값이 어디서 왔는지까지 적는다.
- *
- * `surface`가 프로필 편집이면 상속의 상대는 에이전트 자신의 모델 하나뿐이고,
- * 컴포저면 프로필이 한 층 더 있다.
- */
-export function inheritedModelLabel(inheritance: RoutingInheritance): string {
-  return inheritance.model.source === "profile"
-    ? `기본값 (프로필: ${inheritance.model.value})`
-    : agentModelInheritLabel(inheritance.model.value);
-}
-
-/**
- * 강도 피커의 상속 옵션 문구.
- *
- * 아무 층도 지정하지 않았을 때 표의 기본값을 적용값처럼 쓰지 않는다. 서버는
- * 그 경우 effort를 보내지 않고 프로바이더가 자기 기본값으로 처리하므로,
- * "지정 없음"이 실제값이고 표의 값은 괄호 안 참고다.
- */
-export function inheritedEffortLabel(inheritance: RoutingInheritance): string {
-  if (inheritance.effort.value !== null) {
-    return `기본값 (프로필: ${effortLabel(inheritance.effort.value)})`;
-  }
-  return agentEffortInheritLabel(inheritance.modelDefaultEffort);
-}
-
-/** 상대가 에이전트 자신의 모델인 상속 옵션. 정해진 모델이 없으면 값 조각을 뺀다(#8054). */
-export function agentModelInheritLabel(agentModel: string): string {
-  return agentModel.trim() === ""
-    ? "에이전트 기본값"
+/** 상대가 에이전트 자신의 모델인 상속 옵션. 정해진 모델이 없으면 서버의 자리 이름 대신 「기본 AI를 따라요」다(#8054, #8126). */
+export function agentModelInheritLabel(formatMessage: LocaleService["formatMessage"], agentModel: string): string {
+  return isPlaceholderModel(agentModel)
+    ? formatMessage("directory.hubDetail.followsDefaultAi")
     : `기본값 (에이전트: ${agentModel})`;
 }
 
@@ -655,7 +494,7 @@ export function agentEffortInheritLabel(defaultEffort: string | null): string {
 /** 프로필이 저장해 둔 모델이 현재 allow-list에서 제외됐다는 안내. */
 export function ignoredModelNotice(ignored: string, fallback: string): string {
   return `프로필에 저장된 모델 ${ignored}은 현재 워크스페이스에서 허용되지 않아 ${
-    fallback.trim() === "" ? "기본" : fallback
+    isPlaceholderModel(fallback) ? "기본" : fallback
   } 모델로 적용돼요.`;
 }
 

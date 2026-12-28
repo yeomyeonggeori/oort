@@ -10,6 +10,7 @@ import type { MessageService } from "../../i18n/types";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { attachParticle } from "../../lib/koreanParticle";
 import { serverSurface } from "../capabilities/serverSurfaces";
+import { isPlaceholderModel } from "../routing/routingModel";
 import { lifecycleLabel } from "./hubModel";
 
 // =============================================================================
@@ -251,10 +252,13 @@ export function pauseReceipt(agentName: string, paused: boolean): string {
  * null for an empty, blank or duplicated array precisely so a caller cannot
  * render an empty select as a fact. The phone does not offer a picker in this
  * batch, so what it owes is the honest reading of that null.
+ *
+ * 서버의 자리 이름만 남으면 고를 것이 없다는 뜻이라 `null`이고, 화면은 그 줄을 세우지 않는다(#8126).
  */
-export function allowedModelsSummary(models: readonly string[] | null): string {
+export function allowedModelsSummary(models: readonly string[] | null): string | null {
   if (models === null) return "이 서버가 고를 수 있는 모델 목록을 주지 않았어요.";
-  return models.join(", ");
+  const named = models.filter((model) => !isPlaceholderModel(model));
+  return named.length === 0 ? null : named.join(", ");
 }
 
 // ---- 호스트 등급: "지금 이거 꺼도 되나" ---------------------------------------

@@ -120,6 +120,22 @@ describe("입력창 위에서 답하는 줄 (#8066)", () => {
     expect(screen.getByTestId("composer-ask-announce").textContent).toBe(`Hermes, 응답 필요: ${QUESTION}`);
   });
 
+  it.each([["답할 사람", ME], ["부른 사람", PEER]])("에이전트를 부르는 요청은 입력창 위에 서지 않는다: 대화 가운데의 줄이 묻는다 (%s)", async (_who, target) => {
+    const call = { workspaceActionId: "dm.agent.admit", pinnedTargetId: target, actionType: "workspace_action" };
+    ledger = [ask("a", call)];
+    await mount([run("a", { decisionMode: "open", canDecide: target === ME })]);
+    expect(screen.queryByTestId("composer-ask-name")).toBeNull();
+    expect(document.body.textContent).toBe("");
+    cleanup();
+    stop?.();
+    resetRunProgress();
+    // 같은 대화의 다른 물음은 그대로 선다.
+    ledger = [ask("a", call), ask("b")];
+    await mount([run("a", { decisionMode: "open" }), run("b")]);
+    expect(screen.getByTestId("composer-ask-question").textContent).toBe(QUESTION);
+    expect(screen.queryByTestId("composer-ask-more")).toBeNull();
+  });
+
   it("한 줄에 안 들어가거나 카드를 봐야 하는 물음은 「열어서 결정」이고 그 카드로 간다", async () => {
     questionFits = false;
     ledger = [ask("a")];

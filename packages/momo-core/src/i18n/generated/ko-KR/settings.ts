@@ -10828,28 +10828,97 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 받는 중"
     }
   ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "쓰던 글은 그대로 남아요"
+    }
+  ],
   "settings.updates.cardSeeAll": [
     {
       "type": 0,
       "value": "전체 보기"
     }
   ],
-  "settings.updates.cardSublineAvailable": [
+  "settings.updates.cardStopAtLeast": [
     {
       "type": 0,
-      "value": "받는 동안에도 앱은 그대로 쓸 수 있어요"
+      "value": "하던 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 이상이 멈춰요"
     }
   ],
-  "settings.updates.cardSublineInstalling": [
+  "settings.updates.cardStopMixed": [
     {
       "type": 0,
-      "value": "앱은 그대로 쓸 수 있어요"
+      "value": "하던 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요"
     }
   ],
-  "settings.updates.cardSublineRestart": [
+  "settings.updates.cardStopSessions": [
     {
       "type": 0,
-      "value": "쓰던 글은 그대로 남아 있어요"
+      "value": "작업 세션 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 0,
+      "value": "터미널 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "하던 일이 멈출 수 있어요"
     }
   ],
   "settings.updates.cardTitleAvailable": [
@@ -10878,32 +10947,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "업데이트하지 못했어요"
-    }
-  ],
-  "settings.updates.cardTitleInstalling": [
-    {
-      "type": 0,
-      "value": "새 버전을 받는 중"
-    }
-  ],
-  "settings.updates.cardTitleRestart": [
-    {
-      "type": 0,
-      "value": "다시 시작할까요?"
-    }
-  ],
-  "settings.updates.cardTransition": [
-    {
-      "type": 1,
-      "value": "from"
-    },
-    {
-      "type": 0,
-      "value": " → "
-    },
-    {
-      "type": 1,
-      "value": "to"
     }
   ],
   "settings.updates.checkAction": [

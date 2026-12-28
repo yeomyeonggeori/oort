@@ -96,7 +96,6 @@ function gateOf(over: Partial<Parameters<typeof scheduleGate>[0]> = {}): Schedul
     personalCall: false,
     quoting: false,
     pendingCount: 0,
-    routingSet: false,
     ...over,
   });
 }
@@ -361,18 +360,6 @@ describe("한도와 모델 지정 안내", () => {
     await openByPointer();
     expect(byId("composer-schedule-limit")).toBeNull();
     expect(need("composer-schedule-preset-tomorrow").hasAttribute("aria-disabled")).toBe(false);
-  });
-
-  it("모델 지정이 켜져 있으면 「모델 지정은 예약에 담기지 않아요」 한 줄이 선다", async () => {
-    await mount(propsOf({ gate: gateOf({ routingSet: true }) }));
-    await openByPointer();
-    expect(need("composer-schedule-routing-note").textContent).toBe(copy("menu.routingNote"));
-  });
-
-  it("모델 지정이 없으면 그 줄이 없다", async () => {
-    await mount(propsOf());
-    await openByPointer();
-    expect(byId("composer-schedule-routing-note")).toBeNull();
   });
 });
 

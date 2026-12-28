@@ -1451,8 +1451,3 @@ export function pausedComposerNotice(
 export function isAgentPaused(c: AiAgentClassification): boolean {
   return c.unavailableReason === CLAUDE_SUBSCRIPTION_AGENT_PAUSED;
 }
-
-/** 보는 사람이 불러도 답하지 않는다(못 부름 또는 Claude 문의 중). 문장 없이 사실만 본다. */
-export function willNotAnswer(c: AiAgentClassification): boolean {
-  return isNonOwnerLocked(c) || isAgentPaused(c);
-}
