@@ -9509,7 +9509,10 @@
         either of them the head team link while no row is stored. Such a row
         carries `isDefault: true`. `null` = no team key that can be used, so
         nothing runs. The agent worker reads the rows on every turn: the agent's
-        own model first, then `teamAgent.modelId`, then `AGENT_MODEL`. A row with
+        own model first, then `teamAgent.modelId`, then `AGENT_MODEL`; at the
+        address of a known company a placeholder in `AGENT_MODEL` gives way to
+        that company's default model, and `modelId` of a row nobody picked is
+        the name that goes out (ADR-0147 증보 2026-12-28). A row with
         `linkResolved: false` stops the role; no other link stands in for it. A
         workspace with team keys of its own runs on those instead.
       security: [{bearerAuth: []}]

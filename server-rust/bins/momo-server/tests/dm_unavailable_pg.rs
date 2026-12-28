@@ -21,6 +21,7 @@
 //! | a_new_conversation_is_not_made_and_an_old_one_opens | a new 1:1 is made, an old one does not open, or the order tells who is suspended |
 //! | a_new_group_is_refused_last_and_counted | the refusal comes before the agents are proved, is not counted, or tells the two about each other |
 //! | after_a_block_is_answered_* | the lock of the pair is not taken, is not held, or the rows are read before it is |
+//! | what_is_said_while_somebody_leaves_the_workspace_is_said_once | a way in for a person fails, or says it twice, because somebody left at that moment |
 //!
 //! `#[ignore]` — needs an isolated PostgreSQL 18.
 
@@ -1473,4 +1474,164 @@ async fn after_a_block_is_answered_a_room_two_are_left_in_takes_no_line() {
         }
         assert_eq!(rig.said_by(&both).await, at_the_answer, "round {round}");
     }
+}
+
+impl Rig {
+    /// `what`, and `meanwhile` at one moment of it: `who` was picked to be told, and the guard of the inbox (migrations 126 ·
+    /// 343) has not looked at them again yet. It takes two people and a moment. Here it happens every time.
+    async fn once_somebody_was_picked<T>(
+        &self,
+        who: Uuid,
+        what: impl Future<Output = T>,
+        meanwhile: impl Future<Output = ()>,
+    ) -> T {
+        let (stop, key) = (format!("a_stop_{}", who.simple()), who.as_u128() as u32);
+        exec(&self.w.su, &format!(
+            "CREATE FUNCTION {stop}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+             BEGIN PERFORM pg_advisory_xact_lock({key}); RETURN NEW; END $f$; \
+             CREATE TRIGGER {stop} BEFORE INSERT ON inbox_item FOR EACH ROW WHEN (NEW.member_id = '{who}') EXECUTE FUNCTION {stop}()"
+        ))
+        .await;
+        let mut tx = self.w.su.begin().await.expect("begin");
+        sqlx::raw_sql(&format!("SELECT pg_advisory_xact_lock({key})"))
+            .execute(&mut *tx)
+            .await
+            .expect("hold");
+        let (done, ()) = tokio::join!(what, async {
+            assert!(somebody_waits(self).await, "nobody was about to tell them");
+            meanwhile.await;
+            tx.commit().await.expect("let go");
+        });
+        exec(
+            &self.w.su,
+            &format!("DROP TRIGGER {stop} ON inbox_item; DROP FUNCTION {stop}()"),
+        )
+        .await;
+        done
+    }
+
+    /// Somebody leaves the workspace, or an admin takes them out of it. Either way no row says that they were in the room.
+    async fn goes(&self, who: &Person, by_themselves: bool) {
+        let gone = match by_themselves {
+            true => {
+                self.call(&who.jwt, Method::DELETE, "/members/me", None)
+                    .await
+            }
+            false => {
+                let path = format!("/members/{}", who.id);
+                self.call(&self.w.admin.jwt, Method::DELETE, &path, None)
+                    .await
+            }
+        };
+        assert_eq!(gone.status, 200, "{}", gone.text);
+    }
+
+    /// `me` says something through `door`, and `them` leaves the workspace once they were picked to be told. With somebody
+    /// else in the room it is said, once. With nobody else nothing is, and `me` hears what a room without anybody answers.
+    async fn said_while_they_go(
+        &self,
+        door: &str,
+        by_themselves: bool,
+        somebody_stays: bool,
+    ) -> Result<(), String> {
+        let (mut p, third) = (self.pair().await, self.person().await);
+        if somebody_stays {
+            let made = self.group(&p.me, &[p.them.id, third.id]).await;
+            p.room = id_at(&made.body["channel"]["id"]);
+            p.theirs = self.w.say(&p.them.jwt, p.room, None, "theirs").await;
+        }
+        let (room, thing) = (p.room, self.prepare(door, &p).await);
+        let before = self.said_in(room).await;
+        let press = self.press(door, &p, thing);
+        let answer = self
+            .once_somebody_was_picked(p.them.id, press, self.goes(&p.them, by_themselves))
+            .await;
+        let after = self.said_in(room).await;
+        let new = after.lines().count() - before.lines().count();
+        let expected = match (somebody_stays, door) {
+            (true, _) => None,
+            (false, "schedule.send_now") => Some("not_allowed"),
+            (false, _) => Some(CODE),
+        };
+        let as_expected = match expected {
+            None => (200..300).contains(&answer.status) && new == 1,
+            Some(code) => {
+                (answer.status, &answer.body["error"]["code"], new) == (409, &json!(code), 0)
+            }
+        };
+        if !as_expected {
+            return Err(format!(
+                "{door}, by themselves: {by_themselves}, somebody stays: {somebody_stays}: {} {}, {new} new",
+                answer.status, answer.text
+            ));
+        }
+        if somebody_stays {
+            // The next number, one frame to the room, and a line in the inbox of whoever is still there.
+            let counted: String = one(&self.w.su, &format!(
+                "SELECT concat_ws(' ', s.last_seq - m.seq, \
+                                       (SELECT max(o.seq) - count(*) FROM message o WHERE o.channel_id = m.channel_id), \
+                                       (SELECT count(*) FROM outbox WHERE payload -> 'data' ->> 'type' = 'message.new' AND payload::text ILIKE '%' || m.id || '%'), \
+                                       (SELECT string_agg(i.member_id::text, ',') FROM inbox_item i WHERE i.message_id = m.id)) \
+                   FROM message m JOIN channel_seq s USING (channel_id) WHERE m.channel_id = '{room}' ORDER BY m.seq DESC LIMIT 1"
+            ))
+            .await;
+            assert_eq!(counted, format!("0 0 1 {}", third.id), "{door}");
+        }
+        Ok(())
+    }
+}
+
+/// Whoever is about to be told of a line leaves the workspace before the line is there. To the one who writes it nothing
+/// happened: it is said, once; or nobody is left to hear it, and they are told that. Never that the server failed.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_is_said_while_somebody_leaves_the_workspace_is_said_once() {
+    let _guard = test_lock().await;
+    let rig = Rig::new().await;
+    let mut wrong = Vec::new();
+    for (door, by_themselves) in [
+        ("message.send", true),
+        ("message.send", false),
+        ("message.thread_reply", true),
+        ("message.push_reply", false),
+        ("message.dev_connection", true),
+        ("schedule.send_now", false),
+    ] {
+        for somebody_stays in [true, false] {
+            let said = rig.said_while_they_go(door, by_themselves, somebody_stays);
+            wrong.extend(said.await.err());
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // A tool has no status of its own to say that the server failed; `tool_with` stops there.
+    for somebody_stays in [true, false] {
+        let said = rig.said_while_they_go("message.human_mcp", true, somebody_stays);
+        assert_eq!(said.await, Ok(()));
+    }
+
+    // In a channel whoever is named is told. The app did not hear the answer, and sends the same line again.
+    let (me, them, third) = (rig.person().await, rig.person().await, rig.person().await);
+    let everybody = [me.id, them.id, third.id];
+    let room = moderation_world::channel(&rig.w.su, rig.w.ws, "public", &everybody).await;
+    let path = format!("/channels/{room}/messages");
+    let body = format!("<@{}> <@{}> a new line", them.id, third.id);
+    let line = json!({"clientMsgId": Uuid::new_v4(), "body": body});
+    let send = || rig.call(&me.jwt, Method::POST, &path, Some(line.clone()));
+    let first = rig
+        .once_somebody_was_picked(them.id, send(), rig.goes(&them, true))
+        .await;
+    assert_eq!(first.status, 201, "{}", first.text);
+    let told: String = one(
+        &rig.w.su,
+        &format!(
+            "SELECT string_agg(member_id::text, ',') FROM inbox_item WHERE channel_id = '{room}'"
+        ),
+    )
+    .await;
+    assert_eq!(told, third.id.to_string());
+    let seen = rig.seen_in(room).await;
+    let again = send().await;
+    assert_eq!(again.status, 201, "{}", again.text);
+    assert_eq!(again.body["id"], first.body["id"]);
+    assert_eq!(rig.seen_in(room).await, seen);
 }

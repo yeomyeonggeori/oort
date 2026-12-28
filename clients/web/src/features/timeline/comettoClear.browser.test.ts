@@ -95,9 +95,11 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
         for (const layout of ["bubble", "row"] as const)
           for (const last of [1, width < 600 ? 14 : 34, 160])
             for (const answered of [false, true]) {
-              await scene(page, { room, layout, last, answered });
-              await standing(page);
               const where = [width, room, layout, last, answered].join(" ");
+              await scene(page, { room, layout, last, answered });
+              await standing(page).catch((cause: unknown) => {
+                throw new Error(`${where}: 코메토가 서지 않았다`, { cause });
+              });
               expect([where, await page.evaluate(() => (window as never as Global).comettoClear.trodden())]).toEqual([where, {}]);
             }
       }

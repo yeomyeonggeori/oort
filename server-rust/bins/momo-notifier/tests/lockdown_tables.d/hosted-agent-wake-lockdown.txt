@@ -1,0 +1,4 @@
+# hosted-agent-wake-lockdown (#8092; ADR-0162 증보 22): the read-only address an outside agent's script looks at.
+# momo_app only, no DELETE (an ended row answers as long as its connection stands); measured by agent_invites_pg (agent_wake_8092).
+hosted_agent_wake_address
+allow hosted_agent_wake_address momo_app SELECT,INSERT,UPDATE

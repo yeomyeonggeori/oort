@@ -696,7 +696,8 @@ async fn the_default_ai_rows_are_operator_only_and_never_a_personal_credential()
 // ---------------------------------------------------------------------------
 
 /// The worker, the operator's read and the team's notice answer one question — which AI writes this team's
-/// summaries — and case by case they give one answer.
+/// summaries — and case by case they give one answer. Of a model nobody picked the notice says nothing, as before:
+/// what a team is told of that is settled apart.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn the_worker_the_operators_read_and_the_teams_notice_name_the_same_summary_ai() {
@@ -709,6 +710,8 @@ async fn the_worker_the_operators_read_and_the_teams_notice_name_the_same_summar
     const HOP: &str = "https://hop-gw.example:8443/v1";
     const MOVED: &str = "https://old-gw.example/v1";
     const ENV: &str = "https://env-gw.example/v1";
+    /// The model of the company at `HEAD` for whoever has picked none.
+    const NOBODY_PICKED: &str = "gpt-6.2-sol";
     /// (position, the address it was picked on, model)
     type Row = (i32, &'static str, Option<&'static str>);
     struct Case {
@@ -719,7 +722,7 @@ async fn the_worker_the_operators_read_and_the_teams_notice_name_the_same_summar
         link_key: Option<&'static str>,
         team: Option<Row>,
         summary: Option<Row>,
-        /// The address and the picked model (`None`: the server's own), or why nothing is sent.
+        /// The address and the picked model, or why nothing is sent.
         goes: Result<(&'static str, Option<&'static str>), &'static str>,
     }
     let nothing = || Case {
@@ -874,8 +877,13 @@ async fn the_worker_the_operators_read_and_the_teams_notice_name_the_same_summar
             SummaryModel::Transient(error) => panic!("{name}: {error}"),
         };
         let expected = case.goes.map(|(url, model)| {
-            let model = model.unwrap_or(&servers_model);
-            (url.to_string(), model.to_string())
+            // A gateway hears the server's own word; a company, a name it knows.
+            let unpicked = if url == HEAD {
+                NOBODY_PICKED
+            } else {
+                &servers_model
+            };
+            (url.to_string(), model.unwrap_or(unpicked).to_string())
         });
         assert_eq!(sent, expected, "{name}: the worker");
 
@@ -901,7 +909,8 @@ async fn the_worker_the_operators_read_and_the_teams_notice_name_the_same_summar
             json!(redacted_endpoint_label(url)),
             "{name}: {answer}"
         );
-        assert_eq!(answer["modelId"], json!(model), "{name}: {answer}");
+        let named = model.or((url == HEAD).then_some(NOBODY_PICKED));
+        assert_eq!(answer["modelId"], json!(named), "{name}: {answer}");
         assert_eq!(
             answer["linkResolved"],
             json!(case.goes.is_ok()),

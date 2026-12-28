@@ -1778,7 +1778,6 @@ async fn a_workspace_with_its_own_key_is_summarised_and_greets_on_it_whatever_th
         cfg.model_vault = vault_cfg.clone();
         cfg.model_key_issuance_enabled = true;
         cfg.memory.window_min_messages = 1;
-        let own_model = cfg.default_model.clone();
         let provider = Arc::new(MockChatProvider::echo());
         let worker = AgentWorker::new(worker_pool.clone(), provider.clone(), cfg);
 
@@ -1788,6 +1787,8 @@ async fn a_workspace_with_its_own_key_is_summarised_and_greets_on_it_whatever_th
         let greeted = provider.calls();
         assert_eq!(greeted.len(), 1, "the greeting asks a model");
         assert_eq!(greeted[0].bearer, OWN_KEY);
+        // The key is api.openai.com's and nobody picked a model for the summaries: the company's own default.
+        const NOBODY_PICKED: &str = "gpt-6.2-sol";
 
         say(&su, ws, ch, admin, "오늘은 이것까지 해요").await;
         let swept = worker.summary_sweep().await;
@@ -1797,10 +1798,84 @@ async fn a_workspace_with_its_own_key_is_summarised_and_greets_on_it_whatever_th
             "{swept:?}"
         );
         for call in &provider.calls()[1..] {
-            assert_eq!((call.bearer.as_str(), &call.model), (OWN_KEY, &own_model));
+            let asked = (call.bearer.as_str(), call.model.as_str());
+            assert_eq!(asked, (OWN_KEY, NOBODY_PICKED));
         }
         let kept = worker.consolidate_workspace_now(ws).await;
         assert_eq!((kept.channels, kept.not_configured), (1, None), "{kept:?}");
+    }
+    reset_instance(&su).await;
+}
+
+/// #8097 — the list a key is kept to is held against the name that goes out at its address, not against our word
+/// for 「whatever」: a key kept to its company's default answers though nobody picked a model.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_key_kept_to_a_list_is_asked_by_the_name_its_company_has() {
+    use momo_agent_worker::summary::SummaryModel;
+
+    const COMPANY: &str = "https://api.anthropic.com/v1";
+    const DEFAULT: &str = "claude-sonnet-5-6";
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    // (the list, `AGENT_MODEL`, the name that goes out — or none, and the key rests)
+    for (list, agent_model, goes_out) in [
+        (vec![], "hermes-agent", Some(DEFAULT)),
+        (vec![DEFAULT], "hermes-agent", Some(DEFAULT)),
+        (vec!["claude-haiku-5-5"], "hermes-agent", None),
+        (
+            vec!["claude-haiku-5-5"],
+            "claude-haiku-5-5",
+            Some("claude-haiku-5-5"),
+        ),
+        (vec!["hermes-agent"], "hermes-agent", None),
+    ] {
+        let (ws, admin) = seed_ws_and_admin(&su, "ws-list-8097").await;
+        seed_workspace_team_key_custom(
+            &worker_pool,
+            ws,
+            admin,
+            &vault_cfg,
+            WorkspaceTeamSlotKind::Primary,
+            0,
+            "anthropic",
+            COMPANY,
+            false,
+            list.iter().map(|name| name.to_string()).collect(),
+            "oort-ws-list-8097",
+        )
+        .await;
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.default_model = agent_model.to_string();
+        let provider = Arc::new(MockChatProvider::echo());
+        let worker = AgentWorker::new(worker_pool.clone(), provider.clone(), cfg);
+        let named = match worker.resolve_summary_model_for_workspace(ws).await {
+            SummaryModel::Ready { transport, model } => {
+                assert_eq!(transport.endpoint.base_url, COMPANY);
+                Some(model)
+            }
+            SummaryModel::NotConfigured { .. } => None,
+            SummaryModel::Transient(error) => panic!("{error}"),
+        };
+        assert_eq!(named.as_deref(), goes_out, "{list:?} {agent_model}");
+
+        // …and a turn of an agent that asks for none in particular
+        let agent = seed_team_agent(&su, ws, admin, "hermes-agent").await;
+        seed_channel_and_mention_job(&su, ws, admin, agent, "list", "hermes-agent").await;
+        worker.drain_once().await.expect("drain the mention");
+        let asked: Vec<String> = provider.calls().into_iter().map(|c| c.model).collect();
+        assert_eq!(asked, Vec::from_iter(goes_out), "{list:?} {agent_model}");
     }
     reset_instance(&su).await;
 }

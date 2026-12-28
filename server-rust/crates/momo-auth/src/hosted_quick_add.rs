@@ -62,7 +62,7 @@ pub fn derive_preview_key_hkdf_sha256(ikm: &[u8]) -> [u8; 32] {
 
 /// General RFC 5869 HKDF-SHA256 (32-byte output) so RFC test vectors can be
 /// verified directly in unit tests.
-fn hkdf_sha256_32(salt: &[u8], ikm: &[u8], info: &[u8]) -> [u8; 32] {
+pub(crate) fn hkdf_sha256_32(salt: &[u8], ikm: &[u8], info: &[u8]) -> [u8; 32] {
     // Extract: PRK = HMAC-Hash(salt, IKM); empty salt => HashLen zero bytes.
     let zero_salt = [0u8; 32];
     let effective_salt = if salt.is_empty() {

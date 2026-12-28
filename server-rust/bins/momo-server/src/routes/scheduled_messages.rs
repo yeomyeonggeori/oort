@@ -54,7 +54,8 @@ use crate::error::ApiError;
 use crate::routes::deliver::DeliverGates;
 use crate::routes::messages::{attachment_link_rejection, thread_root_rejection};
 use crate::routes::shared::{
-    audit_via_token_id, epoch_ms, futures_box::BoxFuture, path_uuid, require_human, workspace_scope,
+    audit_via_token_id, epoch_ms, futures_box::BoxFuture, once_more_if_somebody_left, path_uuid,
+    require_human, workspace_scope,
 };
 use crate::scheduler::{deliver_schedule_in_tx, Delivery};
 use crate::AppState;
@@ -236,6 +237,15 @@ impl From<momo_db::sqlx::Error> for Refuse {
 impl From<ApiError> for Refuse {
     fn from(error: ApiError) -> Self {
         Refuse::Api(error)
+    }
+}
+
+impl Refuse {
+    fn cause(&self) -> Option<&DbError> {
+        match self {
+            Refuse::Db(error) => Some(error),
+            Refuse::Api(_) => None,
+        }
     }
 }
 
@@ -920,61 +930,68 @@ pub async fn send_now(
     // ADR-0222 증보 K1: a person presses this now, on a full app session.
     let called_from_app = full_person_session.is_some();
 
-    let outcome = request_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            bound_lock_wait(conn).await?;
-            // The session first (see `lock_requester_session`), then the schedule row: a request
-            // whose sign-in was just ended must not send what that sign-in armed.
-            lock_requester_session(conn, workspace_id, member_id, token_id).await?;
-            require_live_human(conn, workspace_id, member_id).await?;
-            let Some(row) =
-                lock_own_schedule_in_tx(conn, workspace_id, member_id, schedule_id).await?
-            else {
-                return Err(Refuse::Api(ApiError::not_found(NOT_FOUND)));
-            };
-            match row.status {
-                ScheduledStatus::Sent => return Err(Refuse::Api(already_sent())),
-                ScheduledStatus::Cancelled => {
+    // Sent once more when somebody it was about to tell left the workspace at that moment (#8175); the row's lock and the
+    // schedule's id keep it one message.
+    let send = || {
+        let gates = gates.clone();
+        request_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                bound_lock_wait(conn).await?;
+                // The session first (see `lock_requester_session`), then the schedule row: a request
+                // whose sign-in was just ended must not send what that sign-in armed.
+                lock_requester_session(conn, workspace_id, member_id, token_id).await?;
+                require_live_human(conn, workspace_id, member_id).await?;
+                let Some(row) =
+                    lock_own_schedule_in_tx(conn, workspace_id, member_id, schedule_id).await?
+                else {
                     return Err(Refuse::Api(ApiError::not_found(NOT_FOUND)));
+                };
+                match row.status {
+                    ScheduledStatus::Sent => return Err(Refuse::Api(already_sent())),
+                    ScheduledStatus::Cancelled => {
+                        return Err(Refuse::Api(ApiError::not_found(NOT_FOUND)));
+                    }
+                    ScheduledStatus::Pending | ScheduledStatus::Failed => {}
                 }
-                ScheduledStatus::Pending | ScheduledStatus::Failed => {}
-            }
-            match deliver_schedule_in_tx(conn, &gates, &row, via_token_id, called_from_app).await? {
-                Delivery::Sent(sent) => {
-                    let closed = mark_sent_in_tx(
-                        conn,
-                        member_id,
-                        row.id,
-                        sent.message.id,
-                        actor,
-                        Some("send_now"),
-                    )
-                    .await?;
-                    let Some(closed) = closed else {
-                        return Err(Refuse::Db(DbError::from(momo_db::sqlx::Error::Protocol(
+                match deliver_schedule_in_tx(conn, &gates, &row, via_token_id, called_from_app)
+                    .await?
+                {
+                    Delivery::Sent(sent) => {
+                        let closed = mark_sent_in_tx(
+                            conn,
+                            member_id,
+                            row.id,
+                            sent.message.id,
+                            actor,
+                            Some("send_now"),
+                        )
+                        .await?;
+                        let Some(closed) = closed else {
+                            return Err(Refuse::Db(DbError::from(momo_db::sqlx::Error::Protocol(
                             "scheduled message invariant: closing a sent schedule matched no row"
                                 .into(),
                         ))));
-                    };
-                    Ok(SendNow::Sent(Box::new(closed)))
-                }
-                Delivery::Refused(reason) => {
-                    if mark_failed_in_tx(conn, member_id, row.id, reason, actor)
-                        .await?
-                        .is_none()
-                    {
-                        return Err(Refuse::Db(DbError::from(momo_db::sqlx::Error::Protocol(
+                        };
+                        Ok(SendNow::Sent(Box::new(closed)))
+                    }
+                    Delivery::Refused(reason) => {
+                        if mark_failed_in_tx(conn, member_id, row.id, reason, actor)
+                            .await?
+                            .is_none()
+                        {
+                            return Err(Refuse::Db(DbError::from(momo_db::sqlx::Error::Protocol(
                             "scheduled message invariant: closing a refused schedule matched no row"
                                 .into(),
                         ))));
+                        }
+                        // Commit: the row is `failed` with the reason the author is about to be told.
+                        Ok(SendNow::Refused(reason))
                     }
-                    // Commit: the row is `failed` with the reason the author is about to be told.
-                    Ok(SendNow::Refused(reason))
                 }
-            }
+            })
         })
-    })
-    .await;
+    };
+    let outcome = once_more_if_somebody_left(Refuse::cause, send).await;
 
     match settle("scheduled_messages.send_now", outcome)? {
         SendNow::Sent(row) => Ok(Json(ScheduledMessageResponse {

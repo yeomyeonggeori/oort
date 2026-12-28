@@ -4,10 +4,14 @@
 //!
 //! The live-server pass (`scripts/verify_openapi_contract_rust.sh`) samples one fresh agent, which is
 //! always `unknown`; it cannot tell a `routine`'s three numbers from a typo. This test can: it builds every
-//! kind of answer and holds its keys to the spec, in both directions.
+//! kind of answer and holds its keys to the spec, in both directions. So it does for `wake` (#8092, ADR-0162 증보 22 WK9),
+//! which only an agent that is woken when it is called has.
 
+use momo_agent::wake_state::{WaitingReason, WakeState};
 use momo_agent::{Cadence, CadenceKind};
-use momo_server::dto::{AgentCadenceDto, AgentLivenessDto, HostedLivenessDto};
+use momo_server::dto::{
+    AgentCadenceDto, AgentLivenessDto, AgentWakeDto, HostedAgentWakeDto, HostedLivenessDto,
+};
 use serde_json::Value;
 
 fn spec() -> String {
@@ -74,6 +78,14 @@ fn routine() -> Cadence {
     }
 }
 
+fn woken() -> AgentWakeDto {
+    AgentWakeDto {
+        state: "ready",
+        by: "look",
+        stopped: Some(true),
+    }
+}
+
 fn wire(cadence: &Cadence) -> Value {
     serde_json::to_value(AgentCadenceDto::from(cadence)).expect("serialize")
 }
@@ -135,6 +147,35 @@ fn the_kind_enum_in_the_spec_is_the_vocabulary_the_server_derives() {
 }
 
 #[test]
+fn the_words_of_wake_in_the_spec_are_the_ones_the_server_derives() {
+    let spec = spec();
+    let states = [WakeState::Ready, WakeState::Quiet, WakeState::Ended].map(WakeState::as_wire);
+    let states = format!("enum: [{}]", states.join(", "));
+    for schema in ["AgentWake", "HostedAgentWake"] {
+        let block = block(&spec, schema);
+        assert!(block.contains(&states), "{schema}: {block}");
+        assert!(block.contains("enum: [look, signal]"), "{schema}: {block}");
+        assert!(block.contains("required: [state, by]"), "{schema}: {block}");
+    }
+    let reasons = [
+        WaitingReason::Resting,
+        WaitingReason::EarlierWork,
+        WaitingReason::Asking,
+    ]
+    .map(WaitingReason::as_wire);
+    let reasons = format!(
+        "waitingReason:\n          type: string\n          enum: [{}]",
+        reasons.join(", ")
+    );
+    assert!(block(&spec, "AgentRunProgress").contains(&reasons));
+    // What a member reads has nowhere to say when the script looked, and the one for managers does.
+    let of = |schema: &str| property_names(&spec, schema);
+    assert_eq!(of("AgentWake"), ["by", "state", "stopped"]);
+    let more = ["by", "confirmed", "lastLookAtMs", "state", "stopped"];
+    assert_eq!(of("HostedAgentWake"), more);
+}
+
+#[test]
 fn both_liveness_schemas_carry_the_cadence_by_reference() {
     let spec = spec();
     for schema in ["AgentLiveness", "HostedAgentLiveness"] {
@@ -158,6 +199,7 @@ fn the_liveness_dtos_emit_exactly_the_properties_their_schemas_declare() {
         state: "quiet".into(),
         last_signal_at_ms: Some(1),
         cadence: AgentCadenceDto::from(&routine()),
+        wake: Some(woken()),
     })
     .expect("serialize");
     assert_eq!(
@@ -169,6 +211,7 @@ fn the_liveness_dtos_emit_exactly_the_properties_their_schemas_declare() {
         keys(&member["cadence"]),
         property_names(&spec, "AgentCadence")
     );
+    assert_eq!(keys(&member["wake"]), property_names(&spec, "AgentWake"));
 
     let admin = serde_json::to_value(HostedLivenessDto {
         state: "quiet".into(),
@@ -181,6 +224,11 @@ fn the_liveness_dtos_emit_exactly_the_properties_their_schemas_declare() {
         work_waiting: true,
         oldest_waiting_at_ms: Some(1),
         cadence: AgentCadenceDto::from(&routine()),
+        wake: Some(HostedAgentWakeDto {
+            wake: woken(),
+            last_look_at_ms: Some(1),
+            confirmed: Some(true),
+        }),
     })
     .expect("serialize");
     assert_eq!(
@@ -191,5 +239,9 @@ fn the_liveness_dtos_emit_exactly_the_properties_their_schemas_declare() {
     assert_eq!(
         keys(&admin["cadence"]),
         property_names(&spec, "AgentCadence")
+    );
+    assert_eq!(
+        keys(&admin["wake"]),
+        property_names(&spec, "HostedAgentWake")
     );
 }
