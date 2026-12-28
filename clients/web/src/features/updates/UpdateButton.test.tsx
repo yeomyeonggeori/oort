@@ -10,10 +10,14 @@ const tauri = vi.hoisted(() => ({
   install: vi.fn(),
   relaunch: vi.fn(),
   onProgress: vi.fn(),
+  invoke: vi.fn(),
 }));
 
 vi.mock("@/lib/tauri", () => ({
   isDesktop: () => true,
+  // 앱 아이콘을 읽는 길(#8158, `tauriAppIcon.ts`).
+  isMacDesktop: () => true,
+  invoke: tauri.invoke,
   appVersion: () => Promise.resolve("0.1.27"),
   desktopUpdater: {
     check: tauri.check,
@@ -27,12 +31,15 @@ import { RELEASE_NOTE_0_1_47 } from "@momo/core/features/releaseNotes/notes/v0_1
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
+import { APP_ICON_LOOK } from "@/features/appIcon/appIconLook";
+import { resetAppIconsForTest, wearAppIcon } from "@/features/appIcon/appIconStore";
 import type { UpdateState } from "./model";
 import { UpdateButton } from "./UpdateButton";
 import {
   checkForUpdate,
   resetUpdateStoreForTest,
   seedUpdateStateForTest,
+  updateCardDismissed,
 } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,8 +59,10 @@ let locale: Awaited<ReturnType<typeof koreanLocale>>;
 beforeEach(async () => {
   locale = await koreanLocale();
   resetUpdateStoreForTest();
+  resetAppIconsForTest();
   for (const fn of Object.values(tauri)) fn.mockReset();
   tauri.onProgress.mockResolvedValue(() => undefined);
+  tauri.invoke.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -74,6 +83,8 @@ function mount(props: Parameters<typeof UpdateButton>[0] = {}): HTMLElement {
   return host;
 }
 
+/** 줄마다 선 Lucide 그림의 이름. */
+const glyphsOf = (lines: Element[]) => lines.map((li) => /\blucide-([\w-]+)/.exec(li.querySelector("svg")?.getAttribute("class") ?? "")?.[1]);
 const pill = () => document.querySelector<HTMLButtonElement>('[data-testid="update-pill"]');
 const card = () => document.querySelector<HTMLElement>('[data-testid="update-card"]');
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -170,17 +181,18 @@ describe("단추 네 상태 × 펼침 · 접음 (#6083, #8126 물음 ③ C)", ()
 });
 
 describe("업데이트 카드", () => {
-  it("첫 줄은 「지금 판 → 새 판」, 새 판의 소식이 있으면 바뀐 점을 세 줄까지, 없으면 그 묶음이 없다 (#6083)", () => {
+  it("첫 줄은 「새 버전」과 그 판, 새 판의 소식이 있으면 바뀐 점을 세 줄까지, 없으면 그 묶음이 없다 (#6083)", () => {
     const [first, second, ...rest] = RELEASE_NOTE_0_1_47.items;
     const note = { ...RELEASE_NOTE_0_1_47, version: "0.1.28", items: [first, { ...second, kind: "fix" as const }, ...rest] };
     mount({ notes: [note] });
     // 받는 중에 눌러 연다(받기를 새로 시작하지 않는다).
     seed({ kind: "installing", update: UPDATE, downloaded: 1, total: 2 });
     act(() => pill()?.click());
-    expect(byId("update-card-title")?.textContent).toBe("0.1.27 → 0.1.28");
+    expect(byId("update-card-title")?.textContent).toBe("새 버전 0.1.28");
     const lines = [...(byId("update-card-changes")?.querySelectorAll("li") ?? [])];
     expect(lines.map((li) => li.textContent)).toEqual(note.items.slice(0, 3).map((item) => koreanFormatMessage(item.title)));
     expect(lines.map((li) => li.getAttribute("data-change-kind"))).toEqual(["new", "fix", "new"]);
+    expect(glyphsOf(lines)).toEqual(["sparkles", "check", "sparkles"]);
     act(() => root?.unmount());
     root = null;
     host?.remove();
@@ -192,7 +204,7 @@ describe("업데이트 카드", () => {
     expect(byId("update-card-changes")).toBeNull();
   });
 
-  it("새 버전 알약을 누르면 받기를 시작하고 카드가 게이지를 보인다", async () => {
+  it("새 버전 알약을 누르면 받기를 시작하고 카드의 오른쪽 단추가 받는 중을 말한다", async () => {
     tauri.install.mockImplementation(() => new Promise(() => undefined));
     mount();
     seed({ kind: "available", update: UPDATE });
@@ -202,26 +214,80 @@ describe("업데이트 카드", () => {
     });
     expect(tauri.install).toHaveBeenCalledTimes(1);
     expect(card()).not.toBeNull();
-    expect(byId("update-card-title")?.textContent).toBe("0.1.27 → 0.1.28");
-    expect(byId("update-card-subline")?.textContent).toBe("앱은 그대로 쓸 수 있어요");
+    expect(byId("update-card-title")?.textContent).toBe("새 버전 0.1.28");
+    expect(byId("update-card-subline")?.textContent).toBe("쓰던 글은 그대로 남아요");
+    expect(byId("update-card-later")?.textContent).toBe("닫기");
+    expect(byId("update-card-wait")?.textContent).toBe("받는 중");
+    expect(byId("update-card-wait")?.getAttribute("aria-disabled")).toBe("true");
     // 툴팁은 카드가 열리면 물러난다.
     expect(tooltipTextOf(pill()!)).toBeNull();
   });
 
-  it("게이지: 길이를 알면 value/max 속성, 모르면 value 없는 불확정 막대", () => {
+  it("차오르는 단추: 길이를 알면 value/max 속성과 퍼센트, 모르면 value 없는 불확정 막대. 받은 용량은 적지 않는다 (#8126)", () => {
     mount();
     seed({ kind: "installing", update: UPDATE, downloaded: 11_100_000, total: 42_600_000 });
     act(() => pill()?.click());
-    const bar = () => card()?.querySelector("progress") as HTMLProgressElement;
+    const bar = () => byId("update-card-wait")?.querySelector("progress") as HTMLProgressElement;
     expect(bar().getAttribute("value")).toBe("11100000");
     expect(bar().getAttribute("max")).toBe("42600000");
-    expect(card()?.textContent).toContain("11.1 / 42.6 MB");
-    expect(card()?.textContent).toContain("26%");
+    expect(byId("update-card-wait")?.textContent).toBe("받는 중 26%");
+    expect(card()?.textContent).not.toMatch(/MB|→/);
     // CSP: 인라인 스타일이 없다.
     expect(card()?.querySelector("[style]")).toBeNull();
     seed({ kind: "installing", update: UPDATE, downloaded: 3_000_000, total: null });
     expect(bar().hasAttribute("value")).toBe(false);
+    expect(byId("update-card-wait")?.textContent).toBe("받는 중");
     expect(card()?.textContent).not.toContain("%");
+  });
+
+  it("다 받으면 같은 카드에서 단추만 바뀐다: 머리와 바뀐 점은 그대로, 「닫기 · 받는 중」이 「나중에 · 다시 시작」으로 (#8126)", () => {
+    mount({ notes: [{ ...RELEASE_NOTE_0_1_47, version: "0.1.28" }] });
+    seed({ kind: "installing", update: UPDATE, downloaded: 9, total: 10 });
+    act(() => pill()?.click());
+    const still = () => [byId("update-card-title")?.textContent, byId("update-card-subline")?.textContent, byId("update-card-changes")?.textContent];
+    const [frame, close, wait, before] = [card(), byId("update-card-later"), byId("update-card-wait"), still()];
+    expect(before[2]).toBeTruthy();
+    // 퍼센트가 바뀔 때마다 낭독이 다시 읽지 않게, 읽는 줄에는 수가 없다.
+    expect(card()?.querySelector("[aria-live]")?.textContent).toContain("받는 중이에요.");
+    act(() => wait?.click());
+    expect(tauri.relaunch).not.toHaveBeenCalled();
+    seed({ kind: "installed", update: UPDATE });
+    expect(still()).toEqual(before);
+    // 같은 요소가 이어진다: 폭 · 높이의 전이와 초점이 끊기지 않는다.
+    expect([card(), byId("update-card-later"), byId("update-card-now")]).toEqual([frame, close, wait]);
+    expect([close?.textContent, wait?.textContent]).toEqual(["나중에", "다시 시작"]);
+    expect(wait?.hasAttribute("aria-disabled")).toBe(false);
+    // 머리의 글이 그대로라, 다 받았다는 말은 이 줄이 낭독에 전한다.
+    expect(card()?.querySelector("[aria-live]")?.textContent).toContain("설치를 마쳤어요.");
+  });
+
+  it("두 단추는 다른 상태의 긴 글이 설 자리를 미리 잡아 둔다 (#8126)", () => {
+    mount();
+    const held = () => ["update-card-later", "update-card-wait", "update-card-now"].flatMap((id) => byId(id)?.querySelector("[data-longest]")?.getAttribute("data-longest") ?? []);
+    seed({ kind: "installing", update: UPDATE, downloaded: 1, total: 10 });
+    act(() => pill()?.click());
+    expect(held()).toEqual(["나중에", "받는 중 100%"]);
+    seed({ kind: "installed", update: UPDATE });
+    expect(held()).toEqual(["닫기", "받는 중 100%"]);
+  });
+
+  it("머리의 그림은 이 맥에서 고른 앱 아이콘을 따라가고, 모르면 처음 아이콘이다 (#8126)", async () => {
+    const icon = () => byId("update-card-app-icon")?.getAttribute("src");
+    tauri.invoke.mockImplementation(async (command: string) => (command === "app_icon_read" ? "ring" : []));
+    mount();
+    seed({ kind: "installing", update: UPDATE, downloaded: 1, total: 2 });
+    act(() => pill()?.click());
+    expect(icon()).toBe(APP_ICON_LOOK.night?.tile);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(icon()).toBe(APP_ICON_LOOK.ring?.tile);
+    await act(async () => {
+      tauri.invoke.mockResolvedValue("made-1");
+      await wearAppIcon("made-1");
+    });
+    // 만든 그림을 못 찾으면 빈 그림이 아니라 처음 아이콘이다.
+    expect(icon()).toBe(APP_ICON_LOOK.night?.tile);
   });
 
   it("카드는 롤 dialog 이고 열리면 초점이 카드 안으로 간다", async () => {
@@ -243,6 +309,8 @@ describe("업데이트 카드", () => {
     act(() => pill()?.click());
     expect(byId("update-card-title")?.textContent).toBe("업데이트하지 못했어요");
     expect(byId("update-card-subline")?.textContent).toContain("그대로예요");
+    expect(byId("update-card-later")?.textContent).toBe("닫기");
+    expect(byId("update-card-recheck")?.textContent).toBe("다시 확인");
     await act(async () => {
       byId("update-card-recheck")?.click();
       await Promise.resolve();
@@ -260,6 +328,31 @@ describe("업데이트 카드", () => {
     });
     expect(card()).not.toBeNull();
     expect(byId("update-card-title")?.textContent).toBe("업데이트하지 못했어요");
+  });
+
+  it("다시 확인하는 동안에도 같은 두 단추가 서고, 새 판을 찾으면 그 자리에서 받는다 (#8126)", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    tauri.check.mockImplementation(() => new Promise((done) => (answer = done)));
+    tauri.install.mockImplementation(() => new Promise(() => undefined));
+    mount();
+    seed(installFailed);
+    act(() => pill()?.click());
+    act(() => byId("update-card-recheck")?.click());
+    expect(byId("update-card-title")?.textContent).toBe("새 버전을 찾고 있어요");
+    expect(byId("update-card-recheck")?.getAttribute("aria-busy")).toBe("true");
+    act(() => byId("update-card-recheck")?.click());
+    expect(tauri.check).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      answer(UPDATE);
+      await Promise.resolve();
+    });
+    expect([byId("update-card-title"), byId("update-card-later"), byId("update-card-install")].map((el) => el?.textContent)).toEqual(["새 버전 0.1.28", "닫기", "지금 받기"]);
+    await act(async () => {
+      byId("update-card-install")?.click();
+      await Promise.resolve();
+    });
+    expect(tauri.install).toHaveBeenCalledTimes(1);
+    expect(byId("update-card-wait")).not.toBeNull();
   });
 });
 
@@ -283,7 +376,7 @@ describe("대상 판의 피드 소식", () => {
     ));
     await act(async () => { await checkForUpdate(); });
     await act(async () => { pill()?.click(); });
-    expect(byId("update-card-title")?.textContent).toBe("0.1.48 → 0.1.49");
+    expect(byId("update-card-title")?.textContent).toBe(korean ? "새 버전 0.1.49" : "New version 0.1.49");
     return byId("update-card-changes");
   }
 
@@ -315,6 +408,21 @@ describe("대상 판의 피드 소식", () => {
     expect(await openFeed(data, false, true)).toBeNull();
     expect(byId("update-card-see-all")).toBeNull();
   });
+
+  it.each([
+    ["아는 이름 셋", ["square-terminal", "qr-code", "flag"], ["square-terminal", "qr-code", "flag"]],
+    ["하나만 모름", ["square-terminal", "skull", "flag"], ["square-terminal", "sparkles", "flag"]],
+    ["객체에 본디 있는 이름", ["constructor", "__proto__", "toString"], ["sparkles", "sparkles", "sparkles"]],
+    ["글자가 아닌 것", [1, null, { name: "flag" }], ["sparkles", "sparkles", "sparkles"]],
+    ["짧은 목록", ["bell"], ["bell", "sparkles", "sparkles"]],
+    ["배열이 아님", "flag", ["sparkles", "sparkles", "sparkles"]],
+    ["없음", undefined, ["sparkles", "sparkles", "sparkles"]],
+  ])("그림 이름은 아는 것만 받고, 틀려도 글은 그대로 선다: %s (#8126)", async (_name, icons, drawn) => {
+    const group = await openFeed({ v: 1, ko, en, icons }, true);
+    const lines = [...(group?.querySelectorAll("li") ?? [])];
+    expect(lines.map((li) => li.textContent)).toEqual(ko);
+    expect(glyphsOf(lines)).toEqual(drawn);
+  });
 });
 
 describe("카드의 「전체 보기」 (#6083)", () => {
@@ -340,11 +448,17 @@ describe("카드의 「전체 보기」 (#6083)", () => {
     act(() => byId("update-card-see-all")?.click());
     expect(at).toBe("/settings?section=releaseNotes");
     expect(card()).toBeNull();
+    expect(updateCardDismissed()).toBe(false);
+    // 다 받은 뒤에도 같은 자리에 서고(#8126), 누르면 닫은 것이다: 옮겨 간 설정 화면의 단추가 카드를 다시 열지 않는다.
+    seed({ kind: "installed", update: UPDATE });
+    act(() => byId("update-card-see-all")?.click());
+    expect(card()).toBeNull();
+    expect(updateCardDismissed()).toBe(true);
   });
 });
 
 describe("다시 시작이 실패하면", () => {
-  it("설치 상태와 「지금 다시 시작」을 남긴다", async () => {
+  it("설치 상태와 「다시 시작」을 남긴다", async () => {
     tauri.relaunch.mockRejectedValue(new Error("nope"));
     mount();
     seed({ kind: "installed", update: UPDATE });
@@ -353,7 +467,7 @@ describe("다시 시작이 실패하면", () => {
       await Promise.resolve();
     });
     expect(tauri.relaunch).toHaveBeenCalledTimes(1);
-    expect(byId("update-card-title")?.textContent).toBe("다시 시작할까요?");
-    expect(byId("update-card-now")).not.toBeNull();
+    expect(card()?.getAttribute("data-update-state")).toBe("installed");
+    expect(byId("update-card-now")?.textContent).toBe("다시 시작");
   });
 });

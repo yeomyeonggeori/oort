@@ -36,7 +36,7 @@
 | 로더 | `ComettoLoader`(큰 자리) · `ComettoMini`(문장 옆) · `ConnectionMark`. 재생기는 `ComettoSprite` (모두 `design/brand/`). 단추 안의 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `ComettoLoader`(156 · 58) · `ComettoPull`(당기기) · `ComettoMini`(문장 옆) (`design/brand/`), 말까지 함께는 `ComettoWait` (`features/waiting/`). 단추 안의 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 있음 — README §2.6 기다리는 코메토 문단 · ADR-0179 증보 2026-12-26(서는 자리의 닫힌 목록) | 있음 — 동 | 웹 견본 자리 없음 / 폰 `measure/comettoWait.tsx` | 웹 `ComettoLoader.test.ts` · `ComettoLoader.browser.test.tsx` · `ComettoMini.test.tsx` · `WaitLayer.test.tsx` / 폰 `comettoLoader.test.tsx` · `launchLayer.test.tsx` · `entryWait.test.tsx` · `pullFoot.test.tsx` |
 | 일하는 코메토 | `ComettoSpot` (`features/agents/`) — 얼굴 자리 하나를 받아 일하는 동안만 연다. 재생기(`ComettoAtWork`)는 처음 일할 때 받는다 | `ComettoSpot` (`features/agents/`) · 대화의 줄 `ComettoWorkingRow` · 업무의 카드 `ComettoWorkCard`. 1:1에서 다른 에이전트의 줄은 `TalkWorkingRow`(얼굴과 점 셋) | 있음 — README §2.6 일하는 코메토 문단 · ADR-0179 증보 2026-12-26(서는 자리의 닫힌 목록과 규칙 표) | 있음 — 동 | 견본 자리 없음 | 코어 `doing.test.ts` / 웹 `ComettoSpot.test.tsx` · `ComettoAtWork.browser.test.tsx` / 폰 `comettoAtWork.test.tsx` · `talkOneVoice.test.tsx`(1:1에서 말은 하나, [agent-request-loop](agent-request-loop.md) §3.4) |
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` |
-| 업데이트 단추 | `UpdateButton`(`features/updates`) — 「찾거나 시키기」 칸과 같은 유리 한 줄(`update-entry`), 접으면 44 × 36 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「업데이트 단추」 절 | 해당 없음 | 웹 견본 자리 없음(네 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(네 상태의 글 · 그림 · 퍼센트 · 낭독 이름) · `WorkspaceRail.multi.browser.test.ts`(자리 · 폭 · 내 이름이 밀리지 않음) |
+| 업데이트 단추 | `UpdateButton`(`features/updates`) — 「찾거나 시키기」 칸과 같은 유리 한 줄(`update-entry`), 접으면 44 × 36 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「업데이트 단추」 절 | 해당 없음 | 웹 견본 자리 없음(네 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(네 상태의 글 · 그림 · 퍼센트 · 낭독 이름) · `WorkspaceRail.multi.browser.test.ts`(자리 · 폭 · 내 이름이 밀리지 않음) · `railCard.browser.test.ts`(카드의 자리 · 높이 · 초점) |
 | 머리 | `CardHead` (`ui/card-head.tsx`) · 대화 머리(`channel-head` 유틸) · 관리 화면 머리(`admin-head-edge` 유틸) · 창 띠(`AppTitlebar`) · 창 머리 `DialogHeader`(`ui/dialog.tsx`, README §2.14 ⑥) | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리) · 이 문서 「관리 화면」 절(관리 화면 머리 · 카드 머리) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 Gallery의 `AdminComponentsGallery`(`CardHead`) / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `adminComponents.test.tsx` · `aiHubOverview.browser.test.ts` · `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 | 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
 | 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | `MonthCalendar` (`design/MonthCalendar.tsx`) — 「날짜로 찾기」와 업무의 날짜. `PauseUntilCustom`은 시각 칩과 한 몸이라 따로 그린다(`features/profile/pauseCalendar.ts`) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492 · #6587) | 부분 — `scheduled-messages-ui.md` §2.3 · 이 문서 「v0.1.52」(한 달 달력) | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` · `calendarDialogs.browser.test.ts` / 코어 `calendar.test.ts` |
@@ -229,6 +229,23 @@ DS-05 단추 규격의 여섯 상태(쉼 · 올림 · 눌림 · 초점 · 잠김
 | 다시 시작 대기 | `RefreshCw` | 다시 시작 | 그림 |
 
 접은 칸에는 글이 없으므로 낭독 이름이 늘 상태까지 말한다(「업데이트. 받는 중 42%」). 눈으로는 공용 툴팁이 같은 말을 하고(펼침은 위, 접음은 오른쪽), 카드가 열려 있는 동안에는 뜨지 않는다. 받는 중에도 단추는 눌린다(닫은 카드를 다시 연다). 그래서 단추의 「진행 중」(`busy`)은 쓰지 않는다 — `busy`는 누름을 막는다. 다시 시작 대기의 단추도 카드를 열 뿐이고 앱을 바로 다시 시작하지 않는다.
+
+### 누르면 서는 카드
+
+> 2026-12-28 확정 시안 A 「창 하나로」. 앞에서는 받는 중(높이 222)과 다시 시작 물음(118)이 서로 다른 카드였다. 지금은 카드 하나가 **받는 중부터 다시 시작까지 같은 자리 · 같은 높이**로 서고, 아래 두 단추의 글과 색만 바뀐다. 값은 `tokens.css`의 `update-card`다.
+
+| 항목 | 값 |
+|---|---|
+| 폭 | 펼침 242(업데이트 줄의 양 끝 = `--w-sidebar-list` − 26), 접음 272. 반경 20 · 안쪽 16 · `shadow-lg` |
+| 머리 | 이 맥에서 고른 앱 아이콘 40 + 사이 12 + 「새 버전 {version}」 15/22 굵기 700, 그 아래 한 줄 12/18(`--ink-muted`) |
+| 끊길 일이 있을 때 | 같은 한 줄이 「터미널 2개가 멈춰요」로 바뀐다: `--warn` + `SquareTerminal` 14. 갈래가 섞이면 「하던 일 3개가 멈춰요」. 늘 한 줄에 드는 문장이다(`model.ts` `cardStopLine`) |
+| 바뀐 점 | 세 줄까지, 13/20, 그림 16(`--icon`) + 사이 10. 긴 줄은 두 줄까지 접힌다. 피드가 고른 그림(`CARD_CHANGE_ICONS`), 없으면 새로 생긴 것은 `Sparkles` · 고친 것은 `Check`. 그 아래 「전체 보기」 12 |
+| 왼쪽 단추 | 보조. 받는 중 「닫기」, 다 받으면 「나중에」. 폭은 둘 가운데 긴 글에 맞춰 그대로다 |
+| 오른쪽 단추 | 나머지 폭을 다 쓴다. 높이 36. 「받는 중 42%」(`--surface-muted` 위로 `--signal-soft`가 왼쪽부터 차오름, `aria-disabled`) → 「다시 시작」(`--primary`, `--motion-standard`) |
+
+크기를 모르면 「받는 중」만 쓰고 옅은 면 한 조각이 흐른다. 바뀐 점이 없으면 목록과 「전체 보기」 없이 낮은 카드다(그래도 받는 중부터 다시 시작까지 높이는 같다). 못 받음 · 확인 중 · 최신은 같은 카드에 그 문장과 「닫기 · 다시 확인」이다. 위로 자리가 모자라면 바뀐 점만 스스로 밀리고 머리와 두 단추는 남는다.
+
+같은 자리의 단추가 「다시 시작」이 되므로 그 순간의 누름과 초점은 다시 시작이 되지 않는다: 바뀐 뒤 0.4초 안의 누름은 버리고, 그 단추에 있던 초점은 카드 틀로 옮기며, Tab은 「받는 중」에 서지 않는다. 다 받았다는 말은 보이지 않는 한 줄이 낭독에 전한다. 시험은 `railCard.browser.test.ts`(열린 카드 하나를 끝까지 걷게 하며 카드와 두 단추의 상자를 잰다)와 `UpdateButton.test.tsx`다.
 
 ## 밑줄 탭 — 웹 규격 ([#6488](https://github.com/yeomyeonggeori/oort/issues/6488))
 

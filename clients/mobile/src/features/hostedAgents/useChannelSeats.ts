@@ -30,6 +30,9 @@ import {workspaceKeys} from '../workspace/queries';
 /** 바깥 에이전트의 이름 아래 한 줄. `'loading'` 은 연결을 읽는 중이고, 말할 것이 없으면 `null` 이다(웹 `useChannelSeats` 와 같다). */
 export type SeatLine = SeatLineRef | 'loading' | null;
 
+/** 앉히기의 끝. `asks` 는 앉기는 했지만 처음 부를 때 묻는 바깥 에이전트이고, 실패의 까닭은 `failure` 에 있다. */
+export type SeatOutcome = 'seated' | 'asks' | 'failed';
+
 /**
  * 멤버 추가 시트에서 채널에 앉히는 일. 두 칸이 이것 하나를 나눠 쓴다.
  *
@@ -61,8 +64,8 @@ export function useChannelSeats({
   const inFlight = useRef(new Set<string>());
 
   const add = useCallback(
-    async (memberId: string) => {
-      if (inFlight.current.has(memberId)) return;
+    async (memberId: string): Promise<SeatOutcome> => {
+      if (inFlight.current.has(memberId)) return 'failed';
       inFlight.current.add(memberId);
       setPendingIds(prev => new Set(prev).add(memberId));
       setFailure(null);
@@ -80,10 +83,12 @@ export function useChannelSeats({
           void client.invalidateQueries({queryKey: hostedTeamQuickAddQueryKey(workspaceId, channelId)});
         }
         void client.invalidateQueries({queryKey: key});
+        return approved === false ? 'asks' : 'seated';
       } catch (error) {
         client.setQueryData<RosterMember[]>(key, previous);
         const refused = addChannelMemberFailure(error);
         setFailure({memberId, message: formatFailureWithReason(formatMessage, refused)});
+        return 'failed';
       } finally {
         inFlight.current.delete(memberId);
         setPendingIds(prev => {

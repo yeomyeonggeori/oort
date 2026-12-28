@@ -1541,17 +1541,18 @@ export const messageKeys = [
   "settings.updates.badgeInstalledCut",
   "settings.updates.badgeInstalling",
   "settings.updates.badgeInstallingUnknown",
+  "settings.updates.cardDownloading",
+  "settings.updates.cardDraftStays",
   "settings.updates.cardSeeAll",
-  "settings.updates.cardSublineAvailable",
-  "settings.updates.cardSublineInstalling",
-  "settings.updates.cardSublineRestart",
+  "settings.updates.cardStopAtLeast",
+  "settings.updates.cardStopMixed",
+  "settings.updates.cardStopSessions",
+  "settings.updates.cardStopTerminals",
+  "settings.updates.cardStopUnknown",
   "settings.updates.cardTitleAvailable",
   "settings.updates.cardTitleChecking",
   "settings.updates.cardTitleCurrent",
   "settings.updates.cardTitleFailed",
-  "settings.updates.cardTitleInstalling",
-  "settings.updates.cardTitleRestart",
-  "settings.updates.cardTransition",
   "settings.updates.checkAction",
   "settings.updates.checkFailed",
   "settings.updates.chipAvailable",
@@ -3761,22 +3762,30 @@ export const argumentSpecs = {
     "percent": "number"
   },
   "settings.updates.badgeInstallingUnknown": {},
+  "settings.updates.cardDownloading": {
+    "percent": "number"
+  },
+  "settings.updates.cardDraftStays": {},
   "settings.updates.cardSeeAll": {},
-  "settings.updates.cardSublineAvailable": {},
-  "settings.updates.cardSublineInstalling": {},
-  "settings.updates.cardSublineRestart": {},
+  "settings.updates.cardStopAtLeast": {
+    "count": "number"
+  },
+  "settings.updates.cardStopMixed": {
+    "count": "number"
+  },
+  "settings.updates.cardStopSessions": {
+    "count": "number"
+  },
+  "settings.updates.cardStopTerminals": {
+    "count": "number"
+  },
+  "settings.updates.cardStopUnknown": {},
   "settings.updates.cardTitleAvailable": {
     "version": "string"
   },
   "settings.updates.cardTitleChecking": {},
   "settings.updates.cardTitleCurrent": {},
   "settings.updates.cardTitleFailed": {},
-  "settings.updates.cardTitleInstalling": {},
-  "settings.updates.cardTitleRestart": {},
-  "settings.updates.cardTransition": {
-    "from": "string",
-    "to": "string"
-  },
   "settings.updates.checkAction": {},
   "settings.updates.checkFailed": {},
   "settings.updates.chipAvailable": {},
@@ -5587,17 +5596,18 @@ export interface MessageArgs {
   "settings.updates.badgeInstalledCut": { cut: string };
   "settings.updates.badgeInstalling": { percent: number };
   "settings.updates.badgeInstallingUnknown": Record<string, never>;
+  "settings.updates.cardDownloading": { percent: number };
+  "settings.updates.cardDraftStays": Record<string, never>;
   "settings.updates.cardSeeAll": Record<string, never>;
-  "settings.updates.cardSublineAvailable": Record<string, never>;
-  "settings.updates.cardSublineInstalling": Record<string, never>;
-  "settings.updates.cardSublineRestart": Record<string, never>;
+  "settings.updates.cardStopAtLeast": { count: number };
+  "settings.updates.cardStopMixed": { count: number };
+  "settings.updates.cardStopSessions": { count: number };
+  "settings.updates.cardStopTerminals": { count: number };
+  "settings.updates.cardStopUnknown": Record<string, never>;
   "settings.updates.cardTitleAvailable": { version: string };
   "settings.updates.cardTitleChecking": Record<string, never>;
   "settings.updates.cardTitleCurrent": Record<string, never>;
   "settings.updates.cardTitleFailed": Record<string, never>;
-  "settings.updates.cardTitleInstalling": Record<string, never>;
-  "settings.updates.cardTitleRestart": Record<string, never>;
-  "settings.updates.cardTransition": { from: string; to: string };
   "settings.updates.checkAction": Record<string, never>;
   "settings.updates.checkFailed": Record<string, never>;
   "settings.updates.chipAvailable": Record<string, never>;

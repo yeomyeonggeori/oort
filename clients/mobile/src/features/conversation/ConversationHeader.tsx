@@ -38,7 +38,7 @@ import {Avatar} from './Avatar';
 import {conversationFloor} from './bubble';
 import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
-import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
+import {HEAD_ADD_ROOM, headAddFits, headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
 import type {MenuOrigin} from './MoreMenu';
 import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../../design/HuddleChip';
 
@@ -107,6 +107,9 @@ export function ConversationHeader({
   agents,
   onOpenAgents,
   agentsOpen = false,
+  onAddAgent,
+  addingAgent = false,
+  addAgentRef,
   onOpenSearch,
   searchRow,
   huddle,
@@ -156,6 +159,15 @@ export function ConversationHeader({
    */
   onOpenAgents?: (pill: MenuOrigin['anchor'] | null) => void;
   agentsOpen?: boolean;
+  /**
+   * 알약 오른쪽의 ＋(확정 시안 phone-1228 5 B)를 누르면 부른다: 에이전트를 고르는 목록. 받는 것은 알약과 ＋ 한 덩어리의 자리(창 좌표, 재지 못했으면 `null`)다.
+   * 없으면 ＋가 서지 않는다. 자리가 모자라면 이름표 → 이름 차례로 줄고 ＋는 남는다.
+   */
+  onAddAgent?: (head: MenuOrigin['anchor'] | null) => void;
+  /** 그 목록이 펴져 있다. */
+  addingAgent?: boolean;
+  /** 목록이 걷히면 화면을 읽어 주는 기능이 돌아올 자리. */
+  addAgentRef?: React.Ref<View>;
   /**
    * 돋보기 원을 누르면 부른다(#5364) — ⋮ 바로 왼쪽에 선다(카카오톡과 같은 자리, owner 11-05). 무엇이 열리는가(머리가 검색 줄로 바뀌고 결과가 이 대화를
    * 덮는다)는 화면의 일이다. 없으면 원을 세우지 않는다: 열 것이 없는 원은 누르면 아무 일도 안 하는 버튼이다(⋮·허들 자리와 같은 규칙).
@@ -362,9 +374,12 @@ export function ConversationHeader({
   const secondaryText = place !== undefined ? place : agents !== undefined ? null : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
   const tag = agents === undefined ? null : dmAgentTagSize(agents.agents, fontScale);
   const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
+  // 펼쳐 둔 동안에는 자리가 바뀌어도 ＋를 거두지 않는다: 목록이 매달린 곳이다.
+  const showAdd = onAddAgent !== undefined && (addingAgent || headAddFits({name: title, leading, windowWidth, fontScale, endWidth, tag}));
+  const after = showAdd ? HEAD_ADD_ROOM : 0;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
   // 다섯 글자의 자리도 없으면 알약의 모양이 바뀐다(`fit`: 좁은 간격 → 얼굴 비킴 → 글자 배율의 끝, #8126).
-  const {startWidth, showSecondary, fit} = headerLayout({
+  const {startWidth, showSecondary, fit, tag: shownTag} = headerLayout({
     name: title,
     secondary: secondaryText,
     leading,
@@ -372,6 +387,7 @@ export function ConversationHeader({
     fontScale,
     endWidth,
     tag,
+    after,
   });
   // 칩 진입·퇴장 동안 이름 알약이 1프레임에 8pt 튀지 않게 같은 진행값으로 미끄러진다(`huddleTransitionPillShift`).
   const pillShift =
@@ -387,6 +403,7 @@ export function ConversationHeader({
           chipWidth: activeChipWidth,
           hasRestHuddleCell: huddle !== undefined,
           tag,
+          after,
         });
   // 알약은 단추 하나라 낭독도 한 문장이다: 이름 · 상태(또는 멤버 수) · 「… 정보 열기」. 점·보조 글은 안쪽에서 숨고 이 이름이 대신 읽는다.
   const infoName = formatMessage( isDm ? 'chat.header.openConversationInfo' : 'chat.header.openChannelInfo',
@@ -434,7 +451,7 @@ export function ConversationHeader({
         testID={titleTestID}>
         {title}
       </Text>
-      {agents === undefined ? null : <DmAgentTag channelId={agents.channelId} agents={agents.agents} directory={directory} style={styles.tag} />}
+      {agents === undefined ? null : <DmAgentTag channelId={agents.channelId} agents={agents.agents} directory={directory} faceOnly={shownTag !== null && shownTag.natural === shownTag.least} style={styles.tag} />}
       {showSecondary || place !== undefined ? (
         <Text
           style={[styles.secondary, place !== undefined && styles.place]}
@@ -455,16 +472,18 @@ export function ConversationHeader({
 
   const pillPad = {paddingHorizontal: fit.padX};
   const pillRef = useRef<View>(null);
-  const openAgents = () => {
+  const headRef = useRef<View>(null);
+  const placeOf = (ref: React.RefObject<View | null>): MenuOrigin['anchor'] | null => {
     // 재기는 바로 답한다 — 답하지 않으면 판은 머리 줄 아래 가운데에 선다.
-    let pill: MenuOrigin['anchor'] | null = null;
-    pillRef.current?.measureInWindow?.((x, y, width, height) => {
-      if (height > 0) pill = {x, y, width, height};
+    let spot: MenuOrigin['anchor'] | null = null;
+    ref.current?.measureInWindow?.((x, y, width, height) => {
+      if (height > 0) spot = {x, y, width, height};
     });
-    onOpenAgents?.(pill);
+    return spot;
   };
+  const openAgents = () => onOpenAgents?.(placeOf(pillRef));
   const faceOpens = onOpenAgents !== undefined && onOpenInfo !== undefined && isDm && fit.leading > 0;
-  const centerPill = onOpenAgents ? (
+  const namePill = onOpenAgents ? (
     // 단추 둘이라 알약 자신은 읽히지 않는 상자다(한 단추 안의 단추는 화면 낭독이 닿지 못한다).
     <View ref={pillRef} collapsable={false} style={[styles.pill, styles.split]} testID="conversation-agents-pill">
       <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
@@ -507,6 +526,31 @@ export function ConversationHeader({
       {body}
     </GlassSurface>
   );
+  const centerPill =
+    !showAdd ? (
+      namePill
+    ) : (
+      <View ref={headRef} collapsable={false} pointerEvents="box-none" style={styles.withAdd} testID="conversation-name-and-add">
+        <View pointerEvents="box-none" style={styles.beforeAdd}>
+          {namePill}
+        </View>
+        <Pressable
+          ref={addAgentRef}
+          accessibilityRole="button"
+          accessibilityLabel={formatMessage('hostedAgents.quickAdd.mentionAddRow')}
+          accessibilityState={{expanded: addingAgent}}
+          onPress={() => onAddAgent(placeOf(headRef))}
+          style={styles.add}
+          testID="conversation-add-agent">
+          {({pressed}) => (
+            <View style={[styles.addFace, pressed && styles.circlePressed]} testID="conversation-add-agent-face">
+              <GlassSurface radius={DM_AGENTS.add / 2} style={StyleSheet.absoluteFill} testID="conversation-add-agent-glass" />
+              <Image source={CONV_ICONS.plus} style={[styles.addGlyph, {tintColor: addingAgent ? palette.text : palette.icon}]} />
+            </View>
+          )}
+        </Pressable>
+      </View>
+    );
 
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
@@ -753,6 +797,28 @@ const buildStyles = (color: Palette) =>
     part: {...inPill, minHeight: CONV.circle},
     namePart: {flexShrink: 1, minWidth: 0},
     partPressed: {opacity: PRESSED_OPACITY},
+    // 이름 알약과 ＋ 한 덩어리(#8126). 모자라면 알약이 줄고 ＋는 그대로다. 누르는 자리 44 는 ＋의 상자 자신이고, 그림(34)보다 넓은 만큼 이웃과 겹쳐 선다.
+    withAdd: {flexDirection: 'row', alignItems: 'center', maxWidth: '100%'},
+    beforeAdd: {flexShrink: 1, minWidth: 0},
+    add: {
+      width: TOUCH_TARGET,
+      height: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: DM_AGENTS.addGap - slopTo(DM_AGENTS.add),
+      marginRight: -slopTo(DM_AGENTS.add),
+    },
+    addFace: {
+      width: DM_AGENTS.add,
+      height: DM_AGENTS.add,
+      borderRadius: DM_AGENTS.add / 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: color.border,
+      boxShadow: color.elevationRest,
+    },
+    addGlyph: {width: DM_AGENTS.addGlyph, height: DM_AGENTS.addGlyph},
     // 이름과의 사이는 줄의 틈(8)이 아니라 6 이다.
     tag: {marginLeft: DM_AGENTS.tagBefore - CONV.headPillGap},
     face: {width: CONV.titleFace, height: CONV.titleFace},

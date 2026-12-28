@@ -1227,6 +1227,11 @@ export const DM_AGENTS = {
   callPadY: 5,
   callRadius: 16,
   settled: 0.72,
+  /** 이름 알약 옆의 ＋(확정 시안 phone-1228 5 B): 지름 · 그림 · 알약과의 틈 · 바로 여는 고르는 목록의 폭. */
+  add: 34,
+  addGlyph: 16,
+  addGap: 6,
+  pickWidth: 268,
 } as const;
 
 /** 위쪽 동그라미에서 코메토가 앉은 밤하늘(시안의 두 색). 낮에도 밤이다: 얼굴 그림의 바탕과 같은 하늘이다. */

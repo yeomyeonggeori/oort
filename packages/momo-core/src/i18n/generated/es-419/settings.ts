@@ -7707,6 +7707,168 @@ export const catalog: MessageCatalog = {
       "value": "Probar"
     }
   ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "Descarga "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "Tu borrador se queda aquí"
+    }
+  ],
+  "settings.updates.cardStopAtLeast": [
+    {
+      "type": 0,
+      "value": "Se detendrán "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+ tareas"
+    }
+  ],
+  "settings.updates.cardStopMixed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrá "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tarea"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tareas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.updates.cardStopSessions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrá "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sesión"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se detendrán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sesiones"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se cerrará "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se cerrarán "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminales"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "Algo en curso podría parar"
+    }
+  ],
   "settings.usage.allSettledNote": [
     {
       "type": 0,

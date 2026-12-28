@@ -9,31 +9,28 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  findNodeHandle,
   Image,
   Keyboard,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {ASK_MENU, EASE_OUT} from '../../design/motion';
 import {CONFIRM_ARM_MS, ConfirmStep, ListRow} from '../../design/sheetParts';
+import {TapAway} from '../../design/TapAway';
 import {usePalette, useStyles} from '../../design/theme';
-import {DM_AGENTS, font, homeLook, line, radius, SAFE_GUTTER, SHEET, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, homeLook, line, radius, SHEET, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {AgentPickList} from '../agents/AgentPickList';
 import {Avatar} from './Avatar';
-import {CONV} from './convDesign';
+import {HeadDrop, useHeadDropPlace} from './HeadDrop';
 import type {MenuOrigin} from './MoreMenu';
 import {PressModal, usePressControl} from './pressLayer';
 import type {DmAgentCalls, DmAnswerHand} from './useDmAgents';
@@ -85,22 +82,13 @@ function Panel({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const formatMessage = useFormatMessage();
-  const insets = useSafeAreaInsets();
-  const {width, height, fontScale} = useWindowDimensions();
   const [stage, setStage] = useState<Stage>(AGENTS);
   const [opening, setOpening] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const locked = removing || calls.pendingId !== null;
 
-  // ---- 자리 -------------------------------------------------------------------
-  const grown = Math.min(BAR_CONTROL_MAX_SCALE, Math.max(1, fontScale));
-  const wide = Math.min(width - 2 * SAFE_GUTTER, DM_AGENTS.panelWidth * grown);
-  const middle = pill === null ? width / 2 : pill.x + pill.width / 2;
-  const left = Math.min(Math.max(middle - wide / 2, SAFE_GUTTER), width - SAFE_GUTTER - wide);
-  const rowBottom = pill === null ? insets.top + CONV.headHeight : pill.y + pill.height / 2 + CONV.headHeight / 2;
-  const top = rowBottom + DM_AGENTS.panelGap;
-  const room = Math.max(DM_AGENTS.agentRow, height - top - Math.max(insets.bottom, SAFE_GUTTER) - 2 * DM_AGENTS.panelPad);
+  const place = useHeadDropPlace(pill, DM_AGENTS.panelWidth);
 
   // ---- 움직임 -----------------------------------------------------------------
   const reduceMotion = useReduceMotionRef();
@@ -123,16 +111,6 @@ function Panel({
     rise.start();
     return () => rise.stop();
   }, [open, reduceMotion]);
-  // 단계가 바뀌면 높이가 따라간다. 처음에는 잰 높이로 바로 선다.
-  const tall = useRef(new Animated.Value(0)).current;
-  const [measured, setMeasured] = useState<number | null>(null);
-  const onContent = (natural: number) => {
-    if (natural === measured) return;
-    const next = Math.min(natural, room);
-    if (measured === null || reduceMotion.current) tall.setValue(next);
-    else Animated.timing(tall, {toValue: next, duration: ASK_MENU.openMs, easing: EASE_OUT, useNativeDriver: false}).start();
-    setMeasured(natural);
-  };
 
   // ---- 단계 -------------------------------------------------------------------
   const target = stage.kind === 'remove' ? agents.find(agent => uuidEq(agent.id, stage.agentId)) : undefined;
@@ -148,12 +126,6 @@ function Panel({
     if (at === 'agents') control.close();
     else go(AGENTS);
   };
-  // 화면을 읽어 주는 기능은 단계마다 그 첫 줄에서 시작한다.
-  const first = useRef<View>(null);
-  useEffect(() => {
-    const node = first.current === null ? null : findNodeHandle(first.current);
-    if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
-  }, [at]);
 
   const nameOf = (agent: RosterMember) => memberNameParts(directory, agent.id, agent.displayName);
   const spokenName = (agent: RosterMember) => {
@@ -209,133 +181,99 @@ function Panel({
   return (
     <View style={styles.root} accessibilityViewIsModal onAccessibilityEscape={back} accessibilityLabel={formatMessage('chat.dmAgents.panel')}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.veil, {opacity: open.interpolate({inputRange: [0, 1], outputRange: [0, DM_AGENTS.veil]})}]} testID="dm-agents-veil" />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formatMessage('common.action.close')}
-        accessibilityState={locked ? {disabled: true} : undefined}
-        // 화면을 읽어 주는 기능의 두 번 톡은 이 자리의 가운데를 누른 것이 되는데, 거기에는 판이 서 있다. 닫기를 바로 받는다.
-        onAccessibilityTap={locked ? undefined : control.close}
-        onPress={locked ? undefined : control.close}
-        style={StyleSheet.absoluteFill}
-        testID="dm-agents-away"
-      />
-      <Animated.View
-        style={[
-          styles.panel,
-          {
-            top,
-            left,
-            width: wide,
-            opacity: open,
-            transform: [
-              {translateY: open.interpolate({inputRange: [0, 1], outputRange: [ASK_MENU.y, 0]})},
-              {scale: open.interpolate({inputRange: [0, 1], outputRange: [ASK_MENU.scale, 1]})},
-            ],
-            transformOrigin: [middle - left, 0, 0],
-          },
-        ]}
-        testID="dm-agents-panel">
-        <Animated.View style={[styles.window, measured === null ? null : {height: tall}]}>
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            scrollEnabled={measured !== null && measured > room}
-            showsVerticalScrollIndicator={measured !== null && measured > room}>
-            <View key={at} ref={first} onLayout={event => onContent(event.nativeEvent.layout.height)} testID={`dm-agents-stage-${at}`}>
-              {at === 'remove' && target !== undefined ? (
-                <ConfirmStep
-                  inMenu
-                  confirmArmMs={CONFIRM_ARM_MS}
-                  headline={formatMessage('hostedAgents.invite.evictTitle', {name: target.displayName, josa: agentInviteJosa(target.displayName)})}
-                  detail={formatMessage('chat.dmAgents.removeBody')}
-                  error={error}
-                  confirmLabel={formatMessage('hostedAgents.invite.evict')}
-                  pendingLabel={formatMessage('hostedAgents.invite.evicting')}
-                  cancelLabel={formatMessage('common.action.cancel')}
-                  pending={removing}
-                  cancelDisabled={removing}
-                  onCancel={back}
-                  onConfirm={() => void remove(target)}
-                  testID="dm-agent-evict"
-                  errorTestID="dm-agent-evict-error"
-                  cancelTestID="dm-agent-evict-cancel"
-                  confirmTestID="dm-agent-evict-confirm"
-                />
-              ) : at === 'pick' ? (
-                <>
-                  <SignRow icon={CONV_ICONS.back} label={addLabel} hint={formatMessage('chat.pressMenu.back')} strong onPress={back} testID="dm-agents-pick-back" />
-                  <AgentPickList
-                    picks={calls.picks}
-                    directory={directory}
-                    actionLabel={formatMessage('chat.dmAgents.call')}
-                    actionSpoken={name => formatMessage('chat.dmAgents.callAria', {name})}
-                    pendingId={calls.pendingId}
-                    onPick={agent => void add(agent)}
-                  />
-                </>
-              ) : (
-                <>
-                  {agents.map(agent => {
-                    const {name, handle} = nameOf(agent);
-                    return (
-                      <View key={agent.id} style={styles.pair} testID={`dm-agents-row-${agent.handle}`}>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={formatMessage('hostedAgents.entry.dmAction', {agent: spokenName(agent), agentJosa: agentInviteJosa(agent.displayName)})}
-                          accessibilityState={{busy: opening === agent.id}}
-                          onPress={() => void openDm(agent)}
-                          style={({pressed}) => [styles.row, pressed && styles.pressed]}
-                          testID={`dm-agents-open-${agent.handle}`}>
-                          <Avatar directory={directory} memberId={agent.id} size={DM_AGENTS.face} squareRadius={radius.pill} />
-                          <View style={styles.words}>
-                            <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.name}>{name}</Text>
-                            {handle ? <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.handle}>{handle}</Text> : null}
-                          </View>
-                          {opening === agent.id ? (
-                            <ActivityIndicator color={palette.accentText} size="small" />
-                          ) : (
-                            <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.openDm}>{formatMessage('chat.dmAgents.openDm')}</Text>
-                          )}
-                        </Pressable>
-                        {removable.some(other => uuidEq(other.id, agent.id)) ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={formatMessage('hostedAgents.invite.evictAria', {name: spokenName(agent)})}
-                            onPress={() => go({kind: 'remove', agentId: agent.id})}
-                            style={({pressed}) => [styles.out, pressed && styles.pressed]}
-                            testID={`dm-agents-evict-${agent.handle}`}>
-                            <Image source={CONV_ICONS.leave} style={[styles.icon, {tintColor: palette.icon}]} />
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                  {canAddDmAgent(calls.picks) ? (
-                    <SignRow icon={CONV_ICONS.plus} filled label={addLabel} onPress={() => go({kind: 'pick'})} testID="dm-agents-add" />
+      <TapAway onPress={locked ? undefined : control.close} testID="dm-agents-away" />
+      <HeadDrop place={place} open={open} stage={at} stageTestID={`dm-agents-stage-${at}`} testID="dm-agents-panel">
+        {at === 'remove' && target !== undefined ? (
+          <ConfirmStep
+            inMenu
+            confirmArmMs={CONFIRM_ARM_MS}
+            headline={formatMessage('hostedAgents.invite.evictTitle', {name: target.displayName, josa: agentInviteJosa(target.displayName)})}
+            detail={formatMessage('chat.dmAgents.removeBody')}
+            error={error}
+            confirmLabel={formatMessage('hostedAgents.invite.evict')}
+            pendingLabel={formatMessage('hostedAgents.invite.evicting')}
+            cancelLabel={formatMessage('common.action.cancel')}
+            pending={removing}
+            cancelDisabled={removing}
+            onCancel={back}
+            onConfirm={() => void remove(target)}
+            testID="dm-agent-evict"
+            errorTestID="dm-agent-evict-error"
+            cancelTestID="dm-agent-evict-cancel"
+            confirmTestID="dm-agent-evict-confirm"
+          />
+        ) : at === 'pick' ? (
+          <>
+            <SignRow icon={CONV_ICONS.back} label={addLabel} hint={formatMessage('chat.pressMenu.back')} strong onPress={back} testID="dm-agents-pick-back" />
+            <AgentPickList
+              picks={calls.picks}
+              directory={directory}
+              actionLabel={formatMessage('chat.dmAgents.call')}
+              actionSpoken={name => formatMessage('chat.dmAgents.callAria', {name})}
+              pendingId={calls.pendingId}
+              onPick={agent => void add(agent)}
+            />
+          </>
+        ) : (
+          <>
+            {agents.map(agent => {
+              const {name, handle} = nameOf(agent);
+              return (
+                <View key={agent.id} style={styles.pair} testID={`dm-agents-row-${agent.handle}`}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={formatMessage('hostedAgents.entry.dmAction', {agent: spokenName(agent), agentJosa: agentInviteJosa(agent.displayName)})}
+                    accessibilityState={{busy: opening === agent.id}}
+                    onPress={() => void openDm(agent)}
+                    style={({pressed}) => [styles.row, pressed && styles.pressed]}
+                    testID={`dm-agents-open-${agent.handle}`}>
+                    <Avatar directory={directory} memberId={agent.id} size={DM_AGENTS.face} squareRadius={radius.pill} />
+                    <View style={styles.words}>
+                      <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.name}>{name}</Text>
+                      {handle ? <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.handle}>{handle}</Text> : null}
+                    </View>
+                    {opening === agent.id ? (
+                      <ActivityIndicator color={palette.accentText} size="small" />
+                    ) : (
+                      <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.openDm}>{formatMessage('chat.dmAgents.openDm')}</Text>
+                    )}
+                  </Pressable>
+                  {removable.some(other => uuidEq(other.id, agent.id)) ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={formatMessage('hostedAgents.invite.evictAria', {name: spokenName(agent)})}
+                      onPress={() => go({kind: 'remove', agentId: agent.id})}
+                      style={({pressed}) => [styles.out, pressed && styles.pressed]}
+                      testID={`dm-agents-evict-${agent.handle}`}>
+                      <Image source={CONV_ICONS.leave} style={[styles.icon, {tintColor: palette.icon}]} />
+                    </Pressable>
                   ) : null}
-                  {answers.on === null ? null : (
-                    <>
-                      <View style={styles.rule} />
-                      <View style={styles.switchRow}>
-                        <ListRow
-                          title={formatMessage('chat.dmAgents.answerAll')}
-                          accessory="toggle"
-                          toggle={{value: answers.on, onValueChange: next => void answer(next)}}
-                          busy={answers.busy}
-                          testID="dm-agents-answer-all"
-                        />
-                      </View>
-                    </>
-                  )}
-                </>
-              )}
-              {at !== 'remove' && failure !== null ? (
-                <Sentence accessibilityRole="alert" style={styles.error} testID="dm-agents-error">{failure}</Sentence>
-              ) : null}
-            </View>
-          </ScrollView>
-        </Animated.View>
-      </Animated.View>
+                </View>
+              );
+            })}
+            {canAddDmAgent(calls.picks) ? (
+              <SignRow icon={CONV_ICONS.plus} filled label={addLabel} onPress={() => go({kind: 'pick'})} testID="dm-agents-add" />
+            ) : null}
+            {answers.on === null ? null : (
+              <>
+                <View style={styles.rule} />
+                <View style={styles.switchRow}>
+                  <ListRow
+                    title={formatMessage('chat.dmAgents.answerAll')}
+                    accessory="toggle"
+                    toggle={{value: answers.on, onValueChange: next => void answer(next)}}
+                    busy={answers.busy}
+                    testID="dm-agents-answer-all"
+                  />
+                </View>
+              </>
+            )}
+          </>
+        )}
+        {at !== 'remove' && failure !== null ? (
+          <Sentence accessibilityRole="alert" style={styles.error} testID="dm-agents-error">{failure}</Sentence>
+        ) : null}
+      </HeadDrop>
     </View>
   );
 }
@@ -357,7 +295,7 @@ function SignRow({icon, label, hint, filled = false, strong = false, onPress, te
 }
 
 const buildStyles = (color: Palette) => {
-  const {lift, line: edge} = homeLook(color);
+  const {line: edge} = homeLook(color);
   const row = {
     flexDirection: 'row',
     alignItems: 'center',
@@ -370,14 +308,6 @@ const buildStyles = (color: Palette) => {
   return StyleSheet.create({
     root: {flex: 1},
     veil: {backgroundColor: color.bg},
-    panel: {
-      position: 'absolute',
-      padding: DM_AGENTS.panelPad,
-      borderRadius: DM_AGENTS.panelRadius,
-      backgroundColor: lift,
-      boxShadow: `${color.elevationFloat}, 0px 0px 0px 0.5px ${edge}`,
-    },
-    window: {overflow: 'hidden', borderRadius: DM_AGENTS.rowRadius},
     pair: {flexDirection: 'row', alignItems: 'center'},
     row: {...row, flex: 1, minWidth: 0, minHeight: DM_AGENTS.agentRow},
     addRow: {...row, minHeight: DM_AGENTS.addRow},

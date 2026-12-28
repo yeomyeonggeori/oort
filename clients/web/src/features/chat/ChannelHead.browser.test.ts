@@ -75,7 +75,7 @@ function seated(id: string, people: RosterMember[], agents: RosterMember[]): str
   const parts = channelLabelParts(koreanFormatMessage, channel, directory, ME);
   const name = createElement(DmAgentsHeadName, {
     workspaceId: WS, channel, directory, selfId: ME, messages: [], membershipRevision: "", label: parts.text, face: parts.person ?? null, mayAct: true, anchorRef: { current: null },
-    onChanged: async () => undefined, onSeedMention: () => undefined, focusComposer: () => undefined,
+    onChanged: async () => undefined, onSeedMention: () => undefined, focusComposer: () => undefined, focusMenu: () => undefined, alone: null,
     children: [createElement("span", { key: "name", className: "min-w-0 truncate" }, parts.group?.names ?? parts.text), createElement(DmAgentTag, { key: "tag", channelId: PLAIN, agents: parts.agents ?? [] })],
   });
   return frame(

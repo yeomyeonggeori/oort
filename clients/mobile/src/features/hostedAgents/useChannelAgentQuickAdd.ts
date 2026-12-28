@@ -494,9 +494,10 @@ export function useMobileChannelAgentQuickAdd({
   );
 
   const requestPersonal = useCallback(
-    async (row: PersonalAgentInviteRow) => {
-      if (!canRequestPersonal || offline || !row.connection || !row.ready) return;
-      if (inFlightPersonalRef.current.has(row.agent.id)) return;
+    /** 요청이 서버에 섰으면(이미 서 있던 것도) 참이다. 까닭은 그 줄의 상태가 말한다. */
+    async (row: PersonalAgentInviteRow): Promise<boolean> => {
+      if (!canRequestPersonal || offline || !row.connection || !row.ready) return false;
+      if (inFlightPersonalRef.current.has(row.agent.id)) return false;
       const requestedChannel = channelId;
       inFlightPersonalRef.current.add(row.agent.id);
       setPendingPersonalIds(prev => new Set(prev).add(row.agent.id));
@@ -507,7 +508,7 @@ export function useMobileChannelAgentQuickAdd({
           row.connection.id,
           requestedChannel,
         );
-        if (activeChannelRef.current !== requestedChannel) return;
+        if (activeChannelRef.current !== requestedChannel) return false;
 
         if (result.kind === 'sent' || result.kind === 'alreadyPending') {
           void client.invalidateQueries({
@@ -518,23 +519,24 @@ export function useMobileChannelAgentQuickAdd({
             sentRequestId: result.seatRequestId,
             priorRequestId: row.latestRequest?.seatRequestId ?? null,
           });
-          return;
+          return true;
         }
         if (result.kind === 'unavailable') {
           updatePersonalState(row.agent.id, {
             kind: 'error',
             messageKey: 'hostedAgents.entry.sendUnavailable',
           });
-          return;
+          return false;
         }
         if (result.kind === 'conflict') {
           updatePersonalState(row.agent.id, {
             kind: 'error',
             messageKey: 'hostedAgents.entry.sendConflict',
           });
-          return;
+          return false;
         }
         await recheckPersonal(row);
+        return false;
       } finally {
         inFlightPersonalRef.current.delete(row.agent.id);
         if (activeChannelRef.current === requestedChannel) {
