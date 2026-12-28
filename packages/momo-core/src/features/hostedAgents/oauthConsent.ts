@@ -249,9 +249,7 @@ export function oauthConsentConsequence(
   const name = attachParticle(hostedAgentLabel(agentLabel), "topic");
   const actions = scopeActionList(approvedScopes);
   if (actions.length === 0) {
-    return channelCount === 0
-      ? `${name} 접속만 하고 어떤 대화에도 닿지 못해요. 접속 말고 아무 권한도 고르지 않았기 때문이에요.`
-      : `${name} ${channelCount}개 채널의 멤버가 되지만 읽기도 쓰기도 하지 못해요. 접속 말고 아무 권한도 고르지 않았기 때문이에요.`;
+    return `${name} 접속만 하고 읽기도 쓰기도 하지 못해요. 접속 말고 아무 권한도 고르지 않았기 때문이에요.`;
   }
   // 데려온 사람과의 1:1은 채널을 고르지 않아도 열려 있다(ADR-0162 증보 2).
   if (channelCount === 0) {
