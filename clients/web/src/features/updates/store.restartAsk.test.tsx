@@ -22,6 +22,7 @@ const tauri = vi.hoisted(() => ({
 
 vi.mock("@/lib/tauri", () => ({
   isDesktop: () => true,
+  isMacDesktop: () => false,
   appVersion: () => Promise.resolve("0.1.45"),
   desktopUpdater: {
     check: tauri.check,
@@ -132,7 +133,11 @@ function pressKey(key: "Enter" | " " | "Escape"): void {
 const pillState = () => byId("update-pill")?.getAttribute("data-update-state") ?? null;
 
 const HOUR = 60 * 60 * 1000;
-const title = () => byId("update-card-title")?.textContent ?? null;
+/** 다시 시작할지 묻고 있는 카드. 제목은 받는 중에도 같으므로(#8126) 상태와 단추까지 함께 본다. */
+const ASKING = ["installed", "새 버전 0.1.46", "나중에", "다시 시작"];
+const asked = () => [byId("update-card")?.getAttribute("data-update-state"), ...["update-card-title", "update-card-later", "update-card-now"].map((id) => byId(id)?.textContent)];
+/** 머리의 한 줄이 주의 색과 터미널 그림으로 바뀌었나. */
+const warned = () => byId("update-card-subline")?.hasAttribute("data-warn") === true && byId("update-card-subline")?.querySelector(".lucide-square-terminal") !== null;
 const subline = () => byId("update-card-subline")?.textContent ?? null;
 
 async function press(id: string): Promise<void> {
@@ -144,35 +149,36 @@ async function press(id: string): Promise<void> {
 }
 
 describe("설치를 마치면 다시 시작할지 묻는다 (#8115)", () => {
-  it("도는 작업이 없으면 「나중에 · 지금 다시 시작」을 묻고, 답이 없으면 몇 시간이 지나도 다시 시작하지 않는다", async () => {
+  it("도는 작업이 없으면 「나중에 · 다시 시작」을 묻고, 답이 없으면 몇 시간이 지나도 다시 시작하지 않는다", async () => {
     await installWith(NONE);
-    expect(title()).toBe("다시 시작할까요?");
-    expect(subline()).toBe("쓰던 글은 그대로 남아 있어요");
-    expect(byId("update-card-later")?.textContent).toBe("나중에");
+    expect(asked()).toEqual(ASKING);
+    expect(subline()).toBe("쓰던 글은 그대로 남아요");
     // 주 단추 곁에서도 단추로 보인다: 보조 단추의 테두리(#8126).
     expect(byId("update-card-later")?.classList.contains("control-edge")).toBe(true);
-    expect(byId("update-card-now")?.textContent).toBe("지금 다시 시작");
     await advance(6 * HOUR);
     expect(tauri.relaunch).not.toHaveBeenCalled();
-    expect(title()).toBe("다시 시작할까요?");
+    expect(asked()).toEqual(ASKING);
   });
 
   it("도는 작업이 있으면 같은 물음에 끊길 것을 말하고, 작업이 끝나면 그 줄만 걷힌다. 끝나도 스스로 다시 시작하지 않는다", async () => {
     await installWith({ ...NONE, panes: [pane("working"), pane("waiting-permission")] });
-    expect(title()).toBe("다시 시작할까요?");
-    expect(subline()).toBe("지금 다시 시작하면 끊겨요: 터미널 칸 2개");
+    expect(asked()).toEqual(ASKING);
+    expect(subline()).toBe("터미널 2개가 멈춰요");
+    expect(warned()).toBe(true);
     expect(byId("update-card-later")).not.toBeNull();
 
     facts = { ...NONE, panes: [pane("turn-done"), pane("ready")] };
     await advance(RESTART_CUT_TICK_MS);
-    expect(subline()).toBe("쓰던 글은 그대로 남아 있어요");
+    expect(subline()).toBe("쓰던 글은 그대로 남아요");
+    expect(warned()).toBe(false);
     await advance(6 * HOUR);
     expect(tauri.relaunch).not.toHaveBeenCalled();
   });
 
   it("모르면(작업 데몬을 못 읽음) 모른다고 말한다", async () => {
     await installWith({ ...NONE, workHost: null });
-    expect(subline()).toBe("지금 다시 시작하면 끊겨요: 확인하지 못한 작업");
+    expect(subline()).toBe("하던 일이 멈출 수 있어요");
+    expect(warned()).toBe(true);
   });
 
   it("「나중에」는 카드를 닫고 알약만 남긴다. 그동안 작업을 읽지 않고, 다시 열면 그때 도는 작업을 말한다", async () => {
@@ -190,8 +196,8 @@ describe("설치를 마치면 다시 시작할지 묻는다 (#8115)", () => {
     expect(byId("update-card")).toBeNull();
 
     await press("update-pill");
-    expect(title()).toBe("다시 시작할까요?");
-    expect(subline()).toBe("지금 다시 시작하면 끊겨요: 터미널 칸 1개");
+    expect(asked()).toEqual(ASKING);
+    expect(subline()).toBe("터미널 1개가 멈춰요");
     expect(tauri.relaunch).not.toHaveBeenCalled();
   });
 
@@ -200,12 +206,12 @@ describe("설치를 마치면 다시 시작할지 묻는다 (#8115)", () => {
     facts = { ...NONE, workHost: { running: true }, hostSessions: [{ status: "running" }] };
     await press("update-card-now");
     expect(tauri.relaunch).not.toHaveBeenCalled();
-    expect(subline()).toBe("지금 다시 시작하면 끊겨요: 작업 세션 1개");
+    expect(subline()).toBe("작업 세션 1개가 멈춰요");
     await press("update-card-now");
     expect(tauri.relaunch).toHaveBeenCalledTimes(1);
   });
 
-  it("「지금 다시 시작」은 쓰던 글을 먼저 내린 뒤 한 번만 다시 시작한다", async () => {
+  it("「다시 시작」은 쓰던 글을 먼저 내린 뒤 한 번만 다시 시작한다", async () => {
     const order: string[] = [];
     const onFlush = () => order.push("flush");
     window.addEventListener(BEFORE_RELAUNCH_EVENT, onFlush);
@@ -228,7 +234,7 @@ describe("설치를 마치면 다시 시작할지 묻는다 (#8115)", () => {
     });
     expect(result).toBe("refused");
     expect(tauri.check).not.toHaveBeenCalled();
-    expect(title()).toBe("다시 시작할까요?");
+    expect(asked()).toEqual(ASKING);
   });
 
   it("물을 곳이 없을 때 설치가 끝났으면, 알약이 설 때 묻는다", async () => {
@@ -241,7 +247,7 @@ describe("설치를 마치면 다시 시작할지 묻는다 (#8115)", () => {
     expect(tauri.relaunch).not.toHaveBeenCalled();
     mountCard();
     await advance(50);
-    expect(title()).toBe("다시 시작할까요?");
+    expect(asked()).toEqual(ASKING);
   });
 
   it("연결 화면 띠만 있는 화면에서도 스스로 다시 시작하지 않고, 도는 작업이 있으면 그렇다고 말한다", async () => {
@@ -296,7 +302,8 @@ describe("업데이트 수리 1회차: 설치는 한 번, 저절로 연 카드�
     });
     await advance(0);
     expect(pillState()).toBe("installing");
-    expect(byId("update-card-title")?.textContent).toBe("0.1.45 → 0.1.46");
+    expect(byId("update-card")?.getAttribute("data-update-state")).toBe("installing");
+    expect([byId("update-card-title")?.textContent, byId("update-card-wait")?.textContent]).toEqual(["새 버전 0.1.46", "받는 중"]);
 
     await act(async () => {
       byId("update-pill")?.click();
@@ -346,7 +353,7 @@ describe("업데이트 수리 1회차: 설치는 한 번, 저절로 연 카드�
     });
     await advance(50);
     // 카드는 열렸다(다시 시작할지 묻는다). 초점은 입력창에 남는다.
-    expect(byId("update-card-title")?.textContent).toBe("다시 시작할까요?");
+    expect(asked()).toEqual(ASKING);
     expect(document.activeElement).toBe(field);
     act(() => pressKey("Enter"));
     act(() => pressKey(" "));
@@ -418,7 +425,7 @@ describe("업데이트 수리 2회차: 닫은 카드의 초점, 다시 마운트
     message.textContent = "지난 대화";
     document.body.append(message);
     await installWith({ ...NONE, panes: [pane("working")] });
-    expect(byId("update-card-title")?.textContent).toBe("다시 시작할까요?");
+    expect(asked()).toEqual(ASKING);
     expect(document.activeElement).toBe(field);
 
     act(() => pressOutside(message));
@@ -508,8 +515,7 @@ describe("업데이트 수리 3회차: 다시 시작 단추는 첫 초점을 받
     expect(document.activeElement).toBe(byId("update-card"));
     // 낭독: 카드 이름(앱 업데이트) 뒤에 제목 · 부제 · 단추 이름이 설명으로 읽힌다.
     expect(byId("update-card")?.getAttribute("role")).toBe("dialog");
-    expect(describedText()).toContain("다시 시작할까요?");
-    expect(describedText()).toContain("지금 다시 시작");
+    for (const said of ["새 버전 0.1.46", "터미널 1개가 멈춰요", "설치를 마쳤어요.", "나중에", "다시 시작"]) expect(describedText()).toContain(said);
 
     act(() => pressKey("Escape"));
     await advance(400);
@@ -524,7 +530,7 @@ describe("업데이트 수리 3회차: 다시 시작 단추는 첫 초점을 받
     expect(document.activeElement).toBe(byId("update-card"));
   });
 
-  it("H1 알약 → Enter: 카드가 열리고 초점은 「지금 다시 시작」이 아니라 틀, 다음 Enter도 다시 시작을 부르지 않는다", async () => {
+  it("H1 알약 → Enter: 카드가 열리고 초점은 「다시 시작」이 아니라 틀, 다음 Enter도 다시 시작을 부르지 않는다", async () => {
     await installWith({ ...NONE, panes: [pane("working")] });
     act(() => pressKey("Escape"));
     await advance(50);
