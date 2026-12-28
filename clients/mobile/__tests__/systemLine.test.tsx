@@ -154,6 +154,39 @@ describe('중단 시스템 줄이 서는 모양', () => {
   });
 });
 
+describe('들어오고 나간 줄 (#8126)', () => {
+  const VIEWER = '22222222-2222-4222-8222-222222222222';
+  const lines = () => screen.queryAllByTestId('system-line-text').map(node => node.props.children);
+  const system = (seq: number, body: string, props: Record<string, unknown>) => message(seq, {type: 'system', body, props});
+  const joined = (seq: number) => system(seq, '헤르메스이 들어왔어요 · 이후 대화를 봐요', {kind: 'dm_agent_membership', agent_member_id: AGENT, event: 'joined'});
+
+  it.each([
+    ['들어옴', joined(1), '헤르메스가 들어왔어요'],
+    ['내보냄', system(1, '헤르메스을 내보냈어요 · 이제 이 대화를 보지 못해요', {kind: 'dm_agent_membership', agent_member_id: AGENT, event: 'removed'}), '헤르메스를 내보냈어요'],
+    ['부름', system(1, '한지후님이 헤르메스를 이 대화에 부르고 싶어 해요', {kind: 'agent_invited', actor_member_id: SELF, agent_member_id: AGENT}), '한지후 님이 헤르메스를 불렀어요'],
+    ['만듦', system(1, '한지후님이 이 대화를 만들었어요', {kind: 'group_created', actor_member_id: SELF}), '한지후 님이 이 대화를 만들었어요'],
+    ['이름 바꿈', system(1, '한지후님이 이름을 "출시방"로 바꿨어요', {kind: 'renamed', actor_member_id: SELF, old_name: null, new_name: '출시방'}), '한지후 님이 대화 이름을 「출시방」으로 바꿨어요'],
+    ['나감', system(1, '한지후님이 나갔어요', {kind: 'member_left', actor_member_id: SELF}), '한지후 님이 나갔어요'],
+    ['초대로 들어옴', system(1, '「헤르메스」 에이전트가 초대를 받고 들어왔어요.', {source: 'server.agent_invite.v1', agent_member_id: AGENT, invited_by_member_id: SELF}), '한지후 님이 헤르메스를 초대했어요'],
+    ['모르는 종류', system(1, '방의 주제를 바꿨어요', {kind: 'a_kind_from_a_newer_server'}), '한지후 · 방의 주제를 바꿨어요'],
+  ])('%s은 그 일을 한 사람의 말풍선이 아니라 가운데 줄이다', (_name, row, text) => {
+    renderTimeline([row]);
+    expect(lines()).toEqual([text]);
+    expect(screen.queryByTestId('message-row')).toBeNull();
+    expect(screen.queryByTestId('message-avatar-slot')).toBeNull();
+  });
+
+  it('허락한 사람이 곧바로 쓴 글은 이름과 얼굴을 다시 보인다', () => {
+    const control = render(<Timeline messages={[message(1), message(3)]} directory={DIRECTORY} status="ready" myMemberId={VIEWER} channelKind="dm" dmGroup={{count: 3, agentCount: 1}} nowMs={BASE_MS + 60_000} />);
+    expect(screen.getAllByText('한지후')).toHaveLength(1);
+    control.unmount();
+    render(<Timeline messages={[message(1), joined(2), message(3)]} directory={DIRECTORY} status="ready" myMemberId={VIEWER} channelKind="dm" dmGroup={{count: 3, agentCount: 1}} nowMs={BASE_MS + 60_000} />);
+    expect(lines()).toEqual(['헤르메스가 들어왔어요']);
+    expect(screen.getAllByText('한지후')).toHaveLength(2);
+    expect(screen.getAllByTestId('message-avatar-slot')).toHaveLength(2);
+  });
+});
+
 describe('판정과 묶음 규칙', () => {
   it('isSystemLineMessage — 표식이 맞고 말이 있을 때만 참이다', () => {
     expect(isSystemLineMessage(cancelLine(1))).toBe(true);

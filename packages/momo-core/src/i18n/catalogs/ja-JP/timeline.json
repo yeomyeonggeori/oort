@@ -228,5 +228,13 @@
   "timeline.requestCard.stopForbidden": "停止できるのはこの会話のメンバーだけです。",
   "timeline.requestCard.stopFailed": "停止できませんでした。少し待ってからもう一度お試しください。",
   "timeline.requestCard.agentSettings": "エージェント設定を開く",
-  "timeline.emptyChannel.dmDetailOnlyMe": "自分だけが呼び出せます。"
+  "timeline.emptyChannel.dmDetailOnlyMe": "自分だけが呼び出せます。",
+  "timeline.systemLine.agentJoined": "{agent} が参加しました{josa, select, final {} other {}}",
+  "timeline.systemLine.agentRemoved": "{agent} を外しました{josa, select, final {} other {}}",
+  "timeline.systemLine.agentInvited": "{actor} さんが {agent} を呼びました{josa, select, final {} other {}}",
+  "timeline.systemLine.groupCreated": "{actor} さんがこの会話を作成しました",
+  "timeline.systemLine.renamed": "{actor} さんが会話名を「{name}」に変更しました{josa, select, euro {} other {}}",
+  "timeline.systemLine.nameCleared": "{actor} さんが会話名を削除しました",
+  "timeline.systemLine.memberLeft": "{actor} さんが退出しました",
+  "timeline.systemLine.byAuthor": "{name} · {body}"
 }
