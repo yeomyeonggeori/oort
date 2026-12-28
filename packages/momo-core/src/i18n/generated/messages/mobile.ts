@@ -224,6 +224,7 @@ export const messageKeys = [
   "mobile.ios.microphoneUsage",
   "mobile.ios.photoLibraryAddUsage",
   "mobile.ios.photoLibraryUsage",
+  "mobile.ios.speechRecognitionUsage",
   "mobile.jumpSeek.cancel",
   "mobile.jumpSeek.dismiss",
   "mobile.jumpSeek.failed",
@@ -628,6 +629,7 @@ export const argumentSpecs = {
   "mobile.ios.microphoneUsage": {},
   "mobile.ios.photoLibraryAddUsage": {},
   "mobile.ios.photoLibraryUsage": {},
+  "mobile.ios.speechRecognitionUsage": {},
   "mobile.jumpSeek.cancel": {},
   "mobile.jumpSeek.dismiss": {},
   "mobile.jumpSeek.failed": {},
@@ -923,6 +925,7 @@ export interface MessageArgs {
   "mobile.ios.microphoneUsage": Record<string, never>;
   "mobile.ios.photoLibraryAddUsage": Record<string, never>;
   "mobile.ios.photoLibraryUsage": Record<string, never>;
+  "mobile.ios.speechRecognitionUsage": Record<string, never>;
   "mobile.jumpSeek.cancel": Record<string, never>;
   "mobile.jumpSeek.dismiss": Record<string, never>;
   "mobile.jumpSeek.failed": Record<string, never>;

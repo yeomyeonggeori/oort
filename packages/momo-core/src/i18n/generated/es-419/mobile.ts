@@ -1108,6 +1108,18 @@ export const catalog: MessageCatalog = {
       "value": "Recibiste una invitación"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "Usa el micrófono solo para convertir en texto lo que dices. El audio no se guarda."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort no envía tu voz a Apple. La convierte en texto solo en este dispositivo."
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
