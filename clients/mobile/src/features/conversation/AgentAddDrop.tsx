@@ -3,10 +3,11 @@ import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
 import {memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, Pressable, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Animated, StyleSheet, View} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {ASK_MENU, EASE_OUT} from '../../design/motion';
+import {TapAway} from '../../design/TapAway';
 import {useStyles} from '../../design/theme';
 import {DM_AGENTS, font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -164,16 +165,7 @@ function Drop({door, directory, head, onWritten, onClose}: DropProps & {door: Ag
       pointerEvents={leaving ? 'none' : 'auto'}
       style={StyleSheet.absoluteFill}
       testID="agent-add-layer">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formatMessage('common.action.close')}
-        accessibilityState={locked ? {disabled: true} : undefined}
-        // 화면을 읽어 주는 기능의 두 번 톡은 이 자리의 가운데를 누른 것이 되는데, 거기에는 목록이 서 있을 수 있다. 닫기를 바로 받는다.
-        onAccessibilityTap={away}
-        onPress={away}
-        style={StyleSheet.absoluteFill}
-        testID="agent-add-away"
-      />
+      <TapAway onPress={away} testID="agent-add-away" />
       <HeadDrop place={place} open={open} stage="pick" stageTestID="agent-add-list" testID="agent-add-drop">
         <AgentPickList
           picks={door.picks}

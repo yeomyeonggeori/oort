@@ -28,15 +28,15 @@ export interface HeadDropPlace {
 /** `head` 는 누른 것의 자리(창 좌표). 재지 못했으면 `null` 이고 머리 줄 아래 가운데에 선다. `keyboard` 는 자판이 가린 높이다. */
 export function useHeadDropPlace(head: MenuOrigin['anchor'] | null, wanted: number, keyboard = 0): HeadDropPlace {
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-  const grown = Math.min(BAR_CONTROL_MAX_SCALE, Math.max(1, window.fontScale));
-  const width = Math.min(window.width - 2 * SAFE_GUTTER, wanted * grown);
-  const middle = head === null ? window.width / 2 : head.x + head.width / 2;
-  const left = Math.min(Math.max(middle - width / 2, SAFE_GUTTER), window.width - SAFE_GUTTER - width);
+  const frame = useWindowDimensions();
+  const grown = Math.min(BAR_CONTROL_MAX_SCALE, Math.max(1, frame.fontScale));
+  const width = Math.min(frame.width - 2 * SAFE_GUTTER, wanted * grown);
+  const middle = head === null ? frame.width / 2 : head.x + head.width / 2;
+  const left = Math.min(Math.max(middle - width / 2, SAFE_GUTTER), frame.width - SAFE_GUTTER - width);
   const rowBottom = head === null ? insets.top + CONV.headHeight : head.y + head.height / 2 + CONV.headHeight / 2;
   const top = rowBottom + DM_AGENTS.panelGap;
   const below = keyboard > 0 ? keyboard + DM_AGENTS.panelGap : Math.max(insets.bottom, SAFE_GUTTER);
-  return {top, left, width, middle, room: Math.max(DM_AGENTS.agentRow, window.height - top - below - 2 * DM_AGENTS.panelPad)};
+  return {top, left, width, middle, room: Math.max(DM_AGENTS.agentRow, frame.height - top - below - 2 * DM_AGENTS.panelPad)};
 }
 
 export function HeadDrop({place, open, stage, stageTestID, testID, children}: {

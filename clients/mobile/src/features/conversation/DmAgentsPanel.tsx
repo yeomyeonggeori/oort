@@ -22,6 +22,7 @@ import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {ASK_MENU, EASE_OUT} from '../../design/motion';
 import {CONFIRM_ARM_MS, ConfirmStep, ListRow} from '../../design/sheetParts';
+import {TapAway} from '../../design/TapAway';
 import {usePalette, useStyles} from '../../design/theme';
 import {DM_AGENTS, font, homeLook, line, radius, SHEET, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -180,16 +181,7 @@ function Panel({
   return (
     <View style={styles.root} accessibilityViewIsModal onAccessibilityEscape={back} accessibilityLabel={formatMessage('chat.dmAgents.panel')}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.veil, {opacity: open.interpolate({inputRange: [0, 1], outputRange: [0, DM_AGENTS.veil]})}]} testID="dm-agents-veil" />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={formatMessage('common.action.close')}
-        accessibilityState={locked ? {disabled: true} : undefined}
-        // 화면을 읽어 주는 기능의 두 번 톡은 이 자리의 가운데를 누른 것이 되는데, 거기에는 판이 서 있다. 닫기를 바로 받는다.
-        onAccessibilityTap={locked ? undefined : control.close}
-        onPress={locked ? undefined : control.close}
-        style={StyleSheet.absoluteFill}
-        testID="dm-agents-away"
-      />
+      <TapAway onPress={locked ? undefined : control.close} testID="dm-agents-away" />
       <HeadDrop place={place} open={open} stage={at} stageTestID={`dm-agents-stage-${at}`} testID="dm-agents-panel">
         {at === 'remove' && target !== undefined ? (
           <ConfirmStep
