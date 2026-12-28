@@ -37,10 +37,12 @@
 //!
 //! The one the team agent (Cometto) answers with, until an operator picks another (#8097, owner
 //! 2026-12-28): the `summary` row, else the `team_agent` row
-//! ([`momo_settings::answering_row`]), else the team key on the worker's own `AGENT_MODEL`. The
-//! "team key" is the head of the ADR-0147 cascade — the instance's provider link, or the env
-//! gateway when no link is stored (position 0). A workspace that brought its own team keys is
-//! summarised on those and on `AGENT_MODEL`; the instance's key and rows are not its own.
+//! ([`momo_settings::answering_row`]), else the team key on the worker's own `AGENT_MODEL` — or, at
+//! the address of a company we know, on that company's default while `AGENT_MODEL` names no model
+//! ([`momo_workspace_actions::model_name`]). The "team key" is the head of the ADR-0147 cascade — the
+//! instance's provider link, or the env gateway when no link is stored (position 0). A workspace that
+//! brought its own team keys is summarised on those, by the same order; the instance's key and rows
+//! are not its own.
 //!
 //! ## Honest failure
 //!
@@ -127,7 +129,7 @@ pub struct SummaryState {
     /// #7369: per-digest timestamp of the last event-driven model call that reached apply (or
     /// was applied), used alongside DB `created_at` so a burst of deletes/edits that triggers a
     /// concurrent `23503`/`40001` cannot cause more than one model call per digest within
-    /// `regen_min_interval_seconds`. Model faults (`CallError::Failed`) are NOT recorded here so
+    /// `regen_min_interval_seconds`. Model faults (`CallError`) are NOT recorded here so
     /// the next sweep retries immediately.
     regen_throttle: Mutex<HashMap<Uuid, Instant>>,
 }
@@ -382,11 +384,15 @@ impl SummaryState {
         );
     }
 
-    fn memo_failed(&self, channel: Uuid, head: i64) {
+    fn memo_failed(&self, channel: Uuid, head: i64, silent: bool) {
         let mut memos = self.memos.lock().unwrap_or_else(|p| p.into_inner());
         let failures = memos.get(&channel).map_or(0, |memo| memo.failures) + 1;
         // 1 min, 2, 4 … capped at 30 min: a broken model or a poisoned range is not hammered.
-        let backoff = Duration::from_secs((60u64 << failures.min(5)).min(1800));
+        let backoff = if silent {
+            SILENT_WAIT
+        } else {
+            Duration::from_secs((60u64 << failures.min(5)).min(1800))
+        };
         memos.insert(
             channel,
             ChannelMemo {
@@ -396,6 +402,12 @@ impl SummaryState {
                 failures,
             },
         );
+    }
+
+    /// Until when a channel that failed is left alone (tests).
+    pub fn rests_until(&self, channel: Uuid) -> Option<Instant> {
+        let memos = self.memos.lock().unwrap_or_else(|p| p.into_inner());
+        memos.get(&channel)?.backoff_until
     }
 
     /// Forget everything (tests: "a fresh sweep, as after a restart").
@@ -443,8 +455,40 @@ pub enum SummaryModel {
 
 #[derive(Debug)]
 pub(crate) enum CallError {
-    NotConfigured { reason: &'static str, detail: Value },
+    NotConfigured {
+        reason: &'static str,
+        detail: Value,
+    },
     Failed(String),
+    /// It answered and said nothing: it would not go on, or its thought took the whole limit (#8097). Paid for
+    /// like any other answer; these are the tokens it says it took.
+    Silent(Option<i64>),
+}
+
+impl CallError {
+    /// What the day is charged for a call reserved at `estimate` that brought nothing back.
+    pub(crate) fn charged(&self, estimate: i64) -> i64 {
+        match self {
+            CallError::Silent(tokens) => charged(*tokens, estimate),
+            CallError::NotConfigured { .. } | CallError::Failed(_) => 0,
+        }
+    }
+}
+
+impl std::fmt::Display for CallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            CallError::NotConfigured { reason, .. } => reason,
+            CallError::Failed(why) => why,
+            CallError::Silent(_) => "the model returned no text",
+        })
+    }
+}
+
+/// What the day is charged for an answer reserved at `estimate`. L-4: a provider that under-reports (or omits)
+/// usage cannot slip under the cap — at least half the estimate is charged.
+pub(crate) fn charged(tokens: Option<i64>, estimate: i64) -> i64 {
+    tokens.unwrap_or(estimate).max(estimate / 2)
 }
 
 pub(crate) struct ModelReply {
@@ -607,6 +651,11 @@ enum JobOutcome {
     Failed,
 }
 
+/// How long a channel is left alone after an answer that said nothing (#8097). Asked the same it says the same
+/// (<https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons>), and each time is paid for: one
+/// window a model will not touch, asked every half hour like a broken one, would use up its workspace's day.
+const SILENT_WAIT: Duration = Duration::from_secs(6 * 3600);
+
 /// Marker text of the error `load` returns for a rollup whose window digests are gone and whose messages do not
 /// fit one call (A-2): `run_job` turns it into `JobOutcome::Unrebuildable` instead of a failed pass.
 const ROLLUP_TOO_LARGE: &str =
@@ -620,6 +669,8 @@ struct Pass {
     /// #3212: the channel head at the last memory reset. Nothing at or below it is read, counted or sent.
     reset_floor: i64,
     leased: bool,
+    /// The model answered and said nothing ([`CallError::Silent`]).
+    silent: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -949,6 +1000,12 @@ impl AgentWorker {
             return stats;
         }
         stats.events = 1;
+        // The channel is left alone for now: a broken model, or one that had nothing to say (#8097). The digest stays
+        // hidden, and the sweep makes it anew once that is over.
+        if !self.summary.memo_allows(ch, 0, true) {
+            stats.throttled += 1;
+            return stats;
+        }
 
         let min_age = cfg.regen_min_interval_seconds;
         let plan = mem::with_memory_tx(&self.pool, ws, move |conn| {
@@ -1032,6 +1089,7 @@ impl AgentWorker {
             cursor: cursor.last_seq,
             reset_floor: cursor.reset_floor_seq,
             leased: false,
+            silent: false,
         };
         let mut job_stats = SweepStats::default();
         for digest in due {
@@ -1097,8 +1155,12 @@ impl AgentWorker {
         }
         // Release the lease and intentionally do NOT set `memo_failed` backoff on the event path:
         // a failed regeneration leaves the digest hidden (`stale = true`) so the next periodic
-        // sweep retries it without waiting for an in-process backoff timer.
+        // sweep retries it without waiting for an in-process backoff timer. Only an answer without a word sets
+        // one: it was paid for, and the next event would pay for it again (#8097).
         self.release_lease(&pass).await;
+        if pass.silent {
+            self.summary.memo_failed(ch, cursor.head_seq, true);
+        }
 
         stats.llm_calls += job_stats.llm_calls;
         stats.retries += job_stats.retries;
@@ -1129,7 +1191,7 @@ impl AgentWorker {
         {
             crate::WorkspaceTeamTransport::NoWorkspaceKeys => self.resolve_summary_model().await,
             crate::WorkspaceTeamTransport::Selected(transport) => {
-                SummaryModel::Ready { transport, model }
+                self.summary_model_ready(transport, &model)
             }
             crate::WorkspaceTeamTransport::Blocked(reason) => SummaryModel::NotConfigured {
                 reason: REASON_NO_TEAM_KEY,
@@ -1144,6 +1206,20 @@ impl AgentWorker {
     /// Decide which model the loop may call on the installation's own key (module doc, 「Which AI
     /// writes the summaries」) — and, if none, why.
     pub async fn resolve_summary_model(&self) -> SummaryModel {
+        match self.asked_summary_model().await {
+            SummaryModel::Ready { transport, model } => self.summary_model_ready(transport, &model),
+            neither => neither,
+        }
+    }
+
+    /// `asked` on `transport`, under the name it goes out as there (#8097).
+    fn summary_model_ready(&self, transport: ResolvedTransport, asked: &str) -> SummaryModel {
+        let model = self.model_to_send(&transport.endpoint, asked);
+        SummaryModel::Ready { transport, model }
+    }
+
+    /// The model as a row or the server names it.
+    async fn asked_summary_model(&self) -> SummaryModel {
         let head = self.resolve_transport().await;
         if !self.provider_is_configured(&head) {
             return SummaryModel::NotConfigured {
@@ -1319,7 +1395,7 @@ impl AgentWorker {
             Err(error) => {
                 tracing::warn!(channel_id = %ch, error = %error, "memory: channel gate failed");
                 stats.failures += 1;
-                self.summary.memo_failed(ch, head);
+                self.summary.memo_failed(ch, head, false);
                 return;
             }
         };
@@ -1339,6 +1415,7 @@ impl AgentWorker {
             cursor: cursor.last_seq,
             reset_floor: cursor.reset_floor_seq,
             leased: false,
+            silent: false,
         };
         let mut recheck = Duration::from_secs(600);
         let failures_before = stats.failures;
@@ -1356,13 +1433,13 @@ impl AgentWorker {
         match outcome {
             PassEnd::Done => {
                 if stats.failures > failures_before {
-                    self.summary.memo_failed(ch, head);
+                    self.summary.memo_failed(ch, head, pass.silent);
                 } else {
                     self.summary.memo_done(ch, head, recheck);
                 }
             }
             PassEnd::Stop => self.summary.memo_done(ch, head, Duration::from_secs(120)),
-            PassEnd::Backoff => self.summary.memo_failed(ch, head),
+            PassEnd::Backoff => self.summary.memo_failed(ch, head, pass.silent),
         }
     }
 
@@ -1810,17 +1887,17 @@ impl AgentWorker {
                     self.record_unconfigured(ws, reason, &detail).await;
                     return JobOutcome::NotConfigured;
                 }
-                Err(CallError::Failed(error)) => {
-                    self.settle_tokens(ws, -estimate).await;
+                Err(error) => {
+                    self.settle_tokens(ws, error.charged(estimate) - estimate)
+                        .await;
+                    pass.silent = matches!(error, CallError::Silent(_));
                     tracing::warn!(channel_id = %ch, error = %error, "memory: model call failed");
                     stats.failures += 1;
                     return JobOutcome::Failed;
                 }
             };
-            // L-4: a provider that under-reports (or omits) usage cannot slip under the cap —
-            // at least half the estimate is charged.
-            let charged = reply.tokens.unwrap_or(estimate).max(estimate / 2);
-            self.settle_tokens(ws, charged - estimate).await;
+            self.settle_tokens(ws, charged(reply.tokens, estimate) - estimate)
+                .await;
 
             let token = self.summary.lease_token();
             let lease_secs = cfg.lease_seconds;
@@ -2317,6 +2394,8 @@ impl AgentWorker {
             model: model.clone(),
             messages,
             max_tokens: Some(max_tokens),
+            room: None,
+            background: true,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
@@ -2324,14 +2403,15 @@ impl AgentWorker {
         match self.provider.complete(&transport.endpoint, &request).await {
             Ok(completion) => {
                 let text = completion.text.trim().to_string();
+                let tokens = completion
+                    .usage
+                    .map(|u| i64::from(u.prompt_tokens) + i64::from(u.completion_tokens));
                 if text.is_empty() {
-                    return Err(CallError::Failed("the model returned no text".into()));
+                    return Err(CallError::Silent(tokens));
                 }
                 Ok(ModelReply {
                     text,
-                    tokens: completion
-                        .usage
-                        .map(|u| i64::from(u.prompt_tokens) + i64::from(u.completion_tokens)),
+                    tokens,
                     model,
                 })
             }
@@ -2923,6 +3003,26 @@ mod tests {
         );
     }
 
+    /// #8097: an answer that says nothing is paid for each time, so it is not asked for again in minutes as a
+    /// broken model is; the next failure of another kind is.
+    #[test]
+    fn a_channel_that_gets_no_word_is_left_alone_for_hours() {
+        let state = SummaryState::new();
+        let (ch, start) = (Uuid::new_v4(), Instant::now());
+        for (silent, at_least, under) in [
+            (false, 60, 1801),
+            (true, 6 * 3600, 7 * 3600),
+            (false, 60, 1801),
+        ] {
+            state.memo_failed(ch, 4, silent);
+            let rests = state.rests_until(ch).expect("it rests") - start;
+            assert!(
+                (at_least..under).contains(&rests.as_secs()),
+                "{silent}: {rests:?}"
+            );
+        }
+    }
+
     /// ADR-0245 CQ6-4 (#8097): a sweep that panicked while it held a lock costs that sweep only.
     #[test]
     fn a_sweep_that_died_holding_a_lock_leaves_the_loop_working() {
@@ -2952,7 +3052,7 @@ mod tests {
         assert!(state.memo_allows(ch, 3, false));
         state.memo_done(ch, 3, Duration::from_secs(60));
         assert!(!state.memo_allows(ch, 3, false));
-        state.memo_failed(ch, 4);
+        state.memo_failed(ch, 4, false);
         assert!(!state.memo_allows(ch, 5, true), "backing off");
 
         state.note_regen_throttled(ch, 60, now);

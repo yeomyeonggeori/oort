@@ -29,9 +29,14 @@
 //!    carries what the worker runs it on instead, marked `isDefault`: `summary`
 //!    the `team_agent` row, and either of them the head link while no row is
 //!    stored. `null` is left for "nothing": no team key that can be used.
+//! 6. **Such a row names the model that goes out**, where a company we know
+//!    answers at the link: the worker's own order, by its own function
+//!    ([`momo_workspace_actions::model_name`]). A `modelId` of `null` is left for
+//!    a gateway, which goes by its key. A picked row says what was picked.
 //!
 //! The agent-worker reads these rows on every turn (#3041). The precedence it
-//! applies is the agent's own model > `team_agent.modelId` > `AGENT_MODEL`
+//! applies is the agent's own model > `team_agent.modelId` > `AGENT_MODEL`,
+//! or a known company's default where that is only a placeholder
 //! (brief §4.2: the team row is a default, never an override of an agent's own
 //! model); `summary` is the row of the channel summaries and the welcome opener,
 //! and the `team_agent` row stands in for it until it is picked
@@ -50,6 +55,8 @@ use momo_settings::{
     upsert_default_ai, DefaultAiRole, ProviderConfig, StoredChainEntry, StoredDefaultAi,
     StoredKeyMask, StoredProviderLink, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, TEAM_LINK_SOURCE,
 };
+
+use momo_workspace_actions::model_name::{is_unknown_there, model_to_send};
 
 use crate::dto::{
     OptionalPatch, ProviderDefaultAiGuardrailDto, ProviderDefaultAiResponse,
@@ -122,25 +129,43 @@ fn validated_guardrail(request: &PutProviderDefaultAiRequest) -> Result<(), ApiE
     }
 }
 
-/// The redacted endpoint label each configured position has *now*. Position 0
-/// is the stored link, or the env tier when no link is stored.
+/// Where each configured position points *now*. Position 0 is the stored link, or
+/// the env tier when no link is stored. Never answered as it is: a URL is a place
+/// people paste keys into.
+fn current_address<'a>(
+    env_base_url: &'a str,
+    position: i32,
+    link: Option<&'a StoredProviderLink>,
+    chain: &'a [StoredChainEntry],
+) -> Option<&'a str> {
+    if position == 0 {
+        let base_url = link.map_or(env_base_url, |row| row.base_url.as_str());
+        return (!base_url.trim().is_empty()).then_some(base_url);
+    }
+    chain
+        .iter()
+        .find(|entry| entry.position == position)
+        .map(|entry| entry.base_url.as_str())
+}
+
+/// The redacted endpoint label of [`current_address`].
 fn current_label(
     env_base_url: &str,
     position: i32,
     link: Option<&StoredProviderLink>,
     chain: &[StoredChainEntry],
 ) -> Option<String> {
-    if position == 0 {
-        let base_url = match link {
-            Some(row) => row.base_url.as_str(),
-            None => env_base_url,
-        };
-        return (!base_url.trim().is_empty()).then(|| redacted_endpoint_label(base_url));
+    current_address(env_base_url, position, link, chain).map(redacted_endpoint_label)
+}
+
+/// The model a role nobody picked for runs on at `base_url`: `stored`, the one of the row it follows — or the name
+/// the worker sends in its place, where that is none the company there knows (#8097).
+fn model_in_use(base_url: &str, stored: Option<&str>, agent_model: &str) -> Option<String> {
+    let asked = stored.unwrap_or_default();
+    if is_unknown_there(base_url, asked) {
+        return sanitized_model_id(model_to_send(base_url, asked, agent_model));
     }
-    chain
-        .iter()
-        .find(|entry| entry.position == position)
-        .map(|entry| redacted_endpoint_label(&entry.base_url))
+    stored.map(str::to_string)
 }
 
 /// What the answer is made from, read in one transaction.
@@ -156,22 +181,28 @@ struct Snapshot {
 /// order as the worker's (`AgentWorker::resolve_default_ai_role`).
 fn answers_for(
     env: &ProviderConfig,
+    agent_model: &str,
     snapshot: &Snapshot,
     role: DefaultAiRole,
 ) -> Option<ProviderDefaultAiRowDto> {
     let link = snapshot.link.as_ref();
     let Some(row) = answering_row(&snapshot.rows, role) else {
-        return head_link(env, link, snapshot.mask.as_ref());
+        return head_link(env, agent_model, link, snapshot.mask.as_ref());
     };
-    let now = current_label(&env.base_url, row.link_position, link, &snapshot.chain);
+    // Where the row was picked, if its position still points there.
+    let there = current_address(&env.base_url, row.link_position, link, &snapshot.chain)
+        .filter(|address| redacted_endpoint_label(address) == row.link_endpoint_label);
     // The row it follows was picked by somebody, but not for this role.
     let picked = row.role == role;
     Some(ProviderDefaultAiRowDto {
         source: TEAM_LINK_SOURCE,
         link_position: row.link_position,
         endpoint_label: row.link_endpoint_label.clone(),
-        link_resolved: now.as_deref() == Some(row.link_endpoint_label.as_str()),
-        model_id: row.model_id.clone(),
+        link_resolved: there.is_some(),
+        model_id: match there.filter(|_| !picked) {
+            Some(address) => model_in_use(address, row.model_id.as_deref(), agent_model),
+            None => row.model_id.clone(),
+        },
         is_default: !picked,
         updated_by: row
             .updated_by_member_id
@@ -186,6 +217,7 @@ fn answers_for(
 /// recorded is not known to be unusable, so it is still named.
 fn head_link(
     env: &ProviderConfig,
+    agent_model: &str,
     link: Option<&StoredProviderLink>,
     mask: Option<&StoredKeyMask>,
 ) -> Option<ProviderDefaultAiRowDto> {
@@ -201,18 +233,22 @@ fn head_link(
         link_position: 0,
         endpoint_label: redacted_endpoint_label(base_url),
         link_resolved: true,
-        model_id: None,
+        model_id: model_in_use(base_url, None, agent_model),
         is_default: true,
         updated_by: None,
         updated_at_ms: None,
     })
 }
 
-fn response(env: &ProviderConfig, snapshot: &Snapshot) -> ProviderDefaultAiResponse {
+fn response(
+    env: &ProviderConfig,
+    agent_model: &str,
+    snapshot: &Snapshot,
+) -> ProviderDefaultAiResponse {
     ProviderDefaultAiResponse {
         schema: SCHEMA,
-        team_agent: answers_for(env, snapshot, DefaultAiRole::TeamAgent),
-        summary: answers_for(env, snapshot, DefaultAiRole::Summary),
+        team_agent: answers_for(env, agent_model, snapshot, DefaultAiRole::TeamAgent),
+        summary: answers_for(env, agent_model, snapshot, DefaultAiRole::Summary),
         guardrail: ProviderDefaultAiGuardrailDto {
             mode: GUARDRAIL_OFF,
             available: false,
@@ -237,7 +273,11 @@ pub async fn get(
     })
     .await
     .map_err(|error| ApiError::internal("provider_default_ai.get", error))?;
-    Ok(Json(response(&state.settings.env_provider, &snapshot)))
+    Ok(Json(response(
+        &state.settings.env_provider,
+        &state.agent_model,
+        &snapshot,
+    )))
 }
 
 pub async fn put(
@@ -342,7 +382,11 @@ pub async fn put(
         .map_err(|error| ApiError::internal("provider_default_ai.put", error))?;
 
     match outcome {
-        Ok(snapshot) => Ok(Json(response(&state.settings.env_provider, &snapshot))),
+        Ok(snapshot) => Ok(Json(response(
+            &state.settings.env_provider,
+            &state.agent_model,
+            &snapshot,
+        ))),
         Err((role, position)) => Err(ApiError::bad_request(format!(
             "{role}: linkPosition {position} is not a configured team link"
         ))),
@@ -364,7 +408,7 @@ mod tests {
     }
 
     /// The server half of the shared golden (#8097); the app half is
-    /// `clients/web/src/features/settings/defaultAi.golden.test.ts`, which reads both answers as
+    /// `clients/web/src/features/settings/defaultAi.golden.test.ts`, which reads every answer as
     /// 「정해져 있음」. An app that is already installed (0.1.53) reads them with the same function.
     #[test]
     fn a_role_nobody_picked_for_answers_in_the_shape_the_apps_already_read() {
@@ -372,31 +416,90 @@ mod tests {
             "../../../../../docs/api/provider-default-ai.golden.json"
         ))
         .expect("the golden is JSON");
+        for (case, address, rows) in [
+            ("nothingPicked", COMPANY, vec![]),
+            ("nothingPickedOnAGateway", GATEWAY, vec![]),
+            (
+                "onlyTheTeamAgentPicked",
+                COMPANY,
+                vec![team_row(COMPANY, Some("gpt-5.4-codex"))],
+            ),
+        ] {
+            let answer = serde_json::to_value(answered(address, "hermes-agent", rows));
+            assert_eq!(answer.expect("serializes"), golden[case], "{case}");
+        }
+    }
+
+    const COMPANY: &str = "https://api.openai.com/v1";
+    const GATEWAY: &str = "https://gateway.example/v1";
+
+    fn team_row(address: &str, model: Option<&str>) -> StoredDefaultAi {
+        StoredDefaultAi {
+            role: DefaultAiRole::TeamAgent,
+            link_position: 0,
+            link_endpoint_label: address.to_string(),
+            model_id: model.map(str::to_string),
+            updated_by_member_id: "0195f0a8-0000-7000-8000-000000008097".parse().ok(),
+            updated_at_ms: 1_766_800_000_000,
+        }
+    }
+
+    /// What is answered on a server whose env link is at `address` and that was told `agent_model`.
+    fn answered(
+        address: &str,
+        agent_model: &str,
+        rows: Vec<StoredDefaultAi>,
+    ) -> ProviderDefaultAiResponse {
         let env = ProviderConfig {
-            base_url: "https://api.openai.com/v1".to_string(),
+            base_url: address.to_string(),
             bearer: "sk-fixture-0123456789".to_string(),
             ..ProviderConfig::default()
         };
-        let team_row = StoredDefaultAi {
-            role: DefaultAiRole::TeamAgent,
-            link_position: 0,
-            link_endpoint_label: "https://api.openai.com/v1".to_string(),
-            model_id: Some("gpt-5.4-codex".to_string()),
-            updated_by_member_id: "0195f0a8-0000-7000-8000-000000008097".parse().ok(),
-            updated_at_ms: 1_766_800_000_000,
+        let snapshot = Snapshot {
+            rows,
+            link: None,
+            mask: None,
+            chain: vec![],
         };
-        for (case, rows) in [
-            ("nothingPicked", vec![]),
-            ("onlyTheTeamAgentPicked", vec![team_row]),
+        response(&env, agent_model, &snapshot)
+    }
+
+    /// (teamAgent, summary): what each row says it runs on. A default says the name that goes out; what somebody
+    /// picked is said back as it was picked, and a link that moved has nothing running on it to name.
+    #[test]
+    fn a_default_says_the_name_that_goes_out_and_a_pick_what_was_picked() {
+        const MOVED: &str = "https://api.anthropic.com/v1";
+        let ours = Some("gpt-6.2-sol");
+        for (address, agent_model, rows, says) in [
+            (COMPANY, "", vec![], (ours, ours)),
+            (COMPANY, "hermes-agent", vec![], (ours, ours)),
+            (
+                COMPANY,
+                "gpt-6-luna",
+                vec![],
+                (Some("gpt-6-luna"), Some("gpt-6-luna")),
+            ),
+            // the row the first setup leaves: the link, and no model
+            (COMPANY, "", vec![team_row(COMPANY, None)], (None, ours)),
+            (
+                COMPANY,
+                "",
+                vec![team_row(COMPANY, Some("team-ai-default"))],
+                (Some("team-ai-default"), ours),
+            ),
+            (COMPANY, "", vec![team_row(MOVED, None)], (None, None)),
+            (GATEWAY, "", vec![], (None, None)),
+            (GATEWAY, "qwen-next", vec![], (None, None)),
+            (GATEWAY, "", vec![team_row(GATEWAY, None)], (None, None)),
         ] {
-            let snapshot = Snapshot {
-                rows,
-                link: None,
-                mask: None,
-                chain: vec![],
-            };
-            let answer = serde_json::to_value(response(&env, &snapshot)).expect("serializes");
-            assert_eq!(answer, golden[case], "{case}");
+            let answer = answered(address, agent_model, rows.clone());
+            let model = |row: Option<ProviderDefaultAiRowDto>| row.and_then(|row| row.model_id);
+            let said = (model(answer.team_agent), model(answer.summary));
+            assert_eq!(
+                (said.0.as_deref(), said.1.as_deref()),
+                says,
+                "{address} {agent_model:?} {rows:?}"
+            );
         }
     }
 

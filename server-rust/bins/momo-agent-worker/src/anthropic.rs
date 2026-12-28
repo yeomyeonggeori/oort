@@ -12,18 +12,29 @@
 //!
 //! ## The measured contract
 //!
-//! From Anthropic's public API reference (runtime-unverified against the live
-//! API — the suites here run against a mock that speaks the documented shape):
+//! From Anthropic's public API reference, read again on 2026-12-28
+//! (runtime-unverified against the live API — the suites here run against mocks
+//! that speak the documented shape; `tests/common/claude_today.rs` is the one that
+//! turns down what today's models turn down):
 //!
 //! * Headers `x-api-key: <key>` and `anthropic-version: 2023-06-01`. No
 //!   `Authorization` header is sent.
 //! * Body `{model, max_tokens, system?, messages:[{role, content}], stream,
-//!   tools?:[{name, description, input_schema}]}`. `max_tokens` is required;
-//!   `system` is a top-level string, never a message role.
+//!   tools?:[{name, description, input_schema}], output_config?:{effort}}`.
+//!   `max_tokens` is required and holds what the model thinks as well as what it
+//!   writes ([`crate::thinking`]); `system` is a top-level string, never a message
+//!   role.
+//! * The first and the last message are the user's. Ending on the assistant's asks
+//!   the model to go on from half a sentence, which today's models answer with a
+//!   400.
+//! * `temperature`, `top_p`, a forced `tool_choice` and `thinking: disabled` are
+//!   never sent: each is a 400 on some model of today.
 //! * SSE events: `message_start` (input usage), `content_block_start`
 //!   (`text` | `tool_use{id,name}`), `content_block_delta` (`text_delta` |
 //!   `input_json_delta`), `content_block_stop`, `message_delta` (output usage,
 //!   `stop_reason`), `message_stop` (terminal), `ping`, `error`.
+//! * A refusal is an answer (HTTP 200, `stop_reason: "refusal"`), and what was
+//!   written before it is to be thrown away.
 //!
 //! The streaming rules are [`crate::responses::ResponseStream`]'s, for the same
 //! reasons: split lines on the `\n` byte before decoding (Korean is 3 bytes a
@@ -41,6 +52,7 @@ use crate::provider::{
     post_event_stream, ChatCompletion, ChatProvider, ChatRequest, ChatUsage, DeltaSink,
     DiscardDeltas, ModelImage, ProviderEndpoint, ProviderError, ProviderToolCall,
 };
+use crate::thinking::{claude_effort, claude_room};
 
 /// `anthropic-version` — the stable Messages API version header.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -126,7 +138,7 @@ impl AnthropicMessagesProvider {
                     }
                 }
                 Ok(None) => break,
-                Err(error) => return stream.interrupted(&error.to_string()),
+                Err(error) => return stream.broken_off(&error),
             }
         }
         stream.finish()
@@ -138,10 +150,25 @@ impl AnthropicMessagesProvider {
 /// message stays one `text` block, so what a person or a tool wrote cannot become a block of another
 /// kind. With no pictures it is exactly [`build_request_body`].
 pub fn build_request_body_with_images(request: &ChatRequest, images: &[ModelImage]) -> Value {
-    let mut body = build_request_body(request);
-    if images.is_empty() {
+    let mut body = request_body(request);
+    let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) else {
         return body;
+    };
+    if !images.is_empty() {
+        attach_images(messages, images);
     }
+    // The last word is the user's too, once the pictures ride the last thing a person said: an agent that has
+    // spoken since it was asked would be told to go on from its own words, and that is a 400.
+    if messages
+        .last()
+        .is_some_and(|message| message["role"] == "assistant")
+    {
+        messages.push(json!({"role": "user", "content": "(이어서 답해 주세요)"}));
+    }
+    body
+}
+
+fn attach_images(messages: &mut Vec<Value>, images: &[ModelImage]) {
     let mut blocks: Vec<Value> = images
         .iter()
         .map(|image| {
@@ -155,9 +182,6 @@ pub fn build_request_body_with_images(request: &ChatRequest, images: &[ModelImag
             })
         })
         .collect();
-    let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) else {
-        return body;
-    };
     match messages
         .iter_mut()
         .rev()
@@ -177,11 +201,14 @@ pub fn build_request_body_with_images(request: &ChatRequest, images: &[ModelImag
         }
         None => messages.push(json!({"role": "user", "content": blocks})),
     }
-    body
 }
 
 /// Render one [`ChatRequest`] as a Messages body.
 pub fn build_request_body(request: &ChatRequest) -> Value {
+    build_request_body_with_images(request, &[])
+}
+
+fn request_body(request: &ChatRequest) -> Value {
     let mut system: Vec<&str> = Vec::new();
     let mut messages: Vec<(String, String)> = Vec::new();
     for message in &request.messages {
@@ -215,9 +242,10 @@ pub fn build_request_body(request: &ChatRequest) -> Value {
         messages.insert(0, ("user".to_string(), "(이전 대화)".to_string()));
     }
 
+    let words = request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).max(1);
     let mut body = json!({
         "model": request.model,
-        "max_tokens": request.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS).max(1),
+        "max_tokens": words.saturating_add(claude_room(request)),
         "messages": messages
             .into_iter()
             .map(|(role, content)| json!({"role": role, "content": content}))
@@ -227,6 +255,9 @@ pub fn build_request_body(request: &ChatRequest) -> Value {
     let object = body.as_object_mut().expect("json object");
     if !system.is_empty() {
         object.insert("system".into(), json!(system.join("\n\n")));
+    }
+    if let Some(effort) = claude_effort(request) {
+        object.insert("output_config".into(), json!({"effort": effort}));
     }
 
     let mut tools: Vec<Value> = request.tools.iter().map(anthropic_tool).collect();
@@ -377,6 +408,15 @@ impl MessageStream {
         }
     }
 
+    /// The body did not come to its end: the connection broke, or the call's time ran out — over an answer that was being
+    /// written, which would only be written and cut off again (#8097).
+    fn broken_off(self, error: &reqwest::Error) -> Result<ChatCompletion, ProviderError> {
+        if error.is_timeout() && !self.text.trim().is_empty() {
+            return Err(ProviderError::CutOff(error.to_string()));
+        }
+        self.interrupted(&error.to_string())
+    }
+
     pub fn interrupted(self, reason: &str) -> Result<ChatCompletion, ProviderError> {
         if let Some(outcome) = self.outcome {
             return outcome;
@@ -513,10 +553,11 @@ impl MessageStream {
                 }
                 if let Some(reason) = event.pointer("/delta/stop_reason").and_then(Value::as_str) {
                     self.stop_reason = Some(reason.to_string());
+                    sink.stopped(reason);
                 }
             }
             "message_stop" => {
-                self.outcome = Some(self.settle());
+                self.outcome = Some(Ok(self.settle()));
             }
             "error" => {
                 self.outcome = Some(Err(error_from(&event)));
@@ -546,7 +587,7 @@ impl MessageStream {
         }
     }
 
-    fn settle(&mut self) -> Result<ChatCompletion, ProviderError> {
+    fn settle(&mut self) -> ChatCompletion {
         let tool_calls = std::mem::take(&mut self.blocks)
             .into_values()
             .filter_map(|block| {
@@ -612,25 +653,36 @@ fn usage_of(
     })
 }
 
+/// What a message came to. One that says nothing is an answer all the same (#8097): the model would not go on
+/// (<https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback>), or its thought took the whole
+/// limit. It was paid for and would come out the same again, so it goes back empty with what it cost, and every
+/// caller has a way to end that.
 fn completion(
-    text: String,
-    tool_calls: Vec<ProviderToolCall>,
+    mut text: String,
+    mut tool_calls: Vec<ProviderToolCall>,
     usage: Option<ChatUsage>,
     stop_reason: Option<&str>,
     web_search_requests: i64,
-) -> Result<ChatCompletion, ProviderError> {
-    if text.trim().is_empty() && tool_calls.is_empty() {
-        return Err(ProviderError::InvalidResponse(format!(
-            "message carried no text and no tool_use (stop_reason `{}`)",
-            stop_reason.unwrap_or("none")
-        )));
+) -> ChatCompletion {
+    if stop_reason == Some("refusal") {
+        text.clear();
+        tool_calls.clear();
     }
-    Ok(ChatCompletion {
+    if text.trim().is_empty() && tool_calls.is_empty() {
+        // Our words for it, never the provider's string.
+        let stop_reason = match stop_reason {
+            Some("refusal") => "refusal",
+            Some("max_tokens") => "max_tokens",
+            _ => "other",
+        };
+        tracing::warn!(stop_reason, "the message carried no text and no tool_use");
+    }
+    ChatCompletion {
         text,
         usage,
         tool_calls,
         web_search_requests: web_search_requests.clamp(0, i32::MAX as i64) as i32,
-    })
+    }
 }
 
 /// `usage.server_tool_use.web_search_requests` — what Anthropic bills a search by
@@ -658,11 +710,12 @@ fn searches_seen(reported: i64, server_tool_blocks: i64, search_result_blocks: i
 /// (ADR-0201 증보 v2 H5). Only search: `web_fetch` and code execution are never
 /// offered (an arbitrary URL is an exfiltration path).
 ///
-/// The type string follows the model (claude-api skill reference, cached
-/// 2026-09-25): the dynamic-filtering `web_search_20260209` exists on Opus
-/// 4.6+/Sonnet 4.6+ and the 5-series (Fable, Mythos, Opus 5/5.5, Sonnet 5/5.5);
-/// every other model, and Vertex AI (basic variant only), gets
-/// `web_search_20250305`. `runtime-unverified` against the live API.
+/// The type string follows the model
+/// (<https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool>,
+/// read 2026-12-28): the dynamic-filtering `web_search_20260209` exists from
+/// Claude 4.6 on; `web_search_20250305` is one every model has, so any other
+/// name, and Vertex AI (basic variant only), gets that. `runtime-unverified`
+/// against the live API.
 pub fn web_search_tool(model: &str, base_url: &str, max_uses: i64) -> Value {
     json!({
         "type": web_search_tool_type(model, base_url),
@@ -771,7 +824,7 @@ pub fn parse_message(body: &str) -> Result<ChatCompletion, ProviderError> {
             read("output_tokens"),
         )
     });
-    completion(
+    Ok(completion(
         text,
         tool_calls,
         usage,
@@ -781,7 +834,7 @@ pub fn parse_message(body: &str) -> Result<ChatCompletion, ProviderError> {
             server_tool_blocks,
             search_result_blocks,
         ),
-    )
+    ))
 }
 
 fn field<'a>(line: &'a str, name: &str) -> Option<&'a str> {
@@ -809,6 +862,8 @@ mod tests {
                 ChatMessage::user("[데이터 — 결과]\n이미지를 붙였어요"),
             ],
             max_tokens: Some(100),
+            room: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         }
@@ -936,11 +991,86 @@ mod tests {
             model: "claude-sonnet-5-5".into(),
             messages: vec![ChatMessage::user("hi")],
             max_tokens: Some(16),
+            room: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
         let body = build_request_body(&request);
         assert!(body.get("provider").is_none(), "{body}");
+    }
+
+    /// #8097: nothing in the body beyond what every model of today takes. `temperature`, `top_p`, a forced
+    /// `tool_choice` and a `thinking` turned off are each a 400 on some of them, `output_config` on an older one.
+    #[test]
+    fn the_body_says_nothing_a_model_of_today_turns_down() {
+        let mut request = plain_request();
+        request.momo_tools = vec![momo_agent::tools::task_continue_definition()];
+        for model in [
+            "claude-sonnet-5-6",
+            "claude-haiku-5-5",
+            "claude-opus-4-8",
+            "claude-haiku-4-5",
+            "claude-x",
+            "hermes-agent",
+        ] {
+            for background in [false, true] {
+                request.model = model.to_string();
+                request.background = background;
+                let mut body = build_request_body(&request);
+                let object = body.as_object_mut().unwrap();
+                let effort = object.remove("output_config");
+                let told = background
+                    && !["claude-haiku-4-5", "claude-x", "hermes-agent"].contains(&model);
+                assert_eq!(effort, told.then(|| json!({"effort": "low"})), "{model}");
+                let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+                keys.sort_unstable();
+                assert_eq!(
+                    keys,
+                    [
+                        "max_tokens",
+                        "messages",
+                        "model",
+                        "stream",
+                        "system",
+                        "tools"
+                    ],
+                    "{model}"
+                );
+            }
+        }
+    }
+
+    /// #8097: the last word is the user's side, and the pictures still ride the last thing a person said — not the
+    /// line that asks the agent to go on.
+    #[test]
+    fn a_conversation_that_ends_on_the_agents_own_words_asks_it_to_go_on() {
+        let image = ModelImage {
+            media_type: "image/jpeg",
+            data: vec![0xFF, 0xD8, 0xFF, 0xE0],
+        };
+        let mut request = plain_request();
+        let already = build_request_body(&request)["messages"].clone();
+        assert_eq!(
+            already.as_array().unwrap().len(),
+            3,
+            "it ends on a person's: no line added"
+        );
+        request.messages.push(ChatMessage {
+            role: "assistant".to_string(),
+            content: "잠깐만요, 볼게요.".to_string(),
+        });
+        for images in [&[][..], std::slice::from_ref(&image)] {
+            let body = build_request_body_with_images(&request, images);
+            let messages = body["messages"].as_array().unwrap();
+            assert_eq!(messages.len(), 5);
+            assert_eq!(messages[3]["content"], "잠깐만요, 볼게요.");
+            assert_eq!(
+                messages[4],
+                json!({"role":"user","content":"(이어서 답해 주세요)"})
+            );
+            assert_eq!(messages[2]["content"].is_array(), !images.is_empty());
+        }
     }
 
     #[test]
@@ -958,6 +1088,8 @@ mod tests {
                 ChatMessage::user("[멤버 A] @hermes 둘째"),
             ],
             max_tokens: Some(512),
+            room: None,
+            background: false,
             tools: vec![
                 json!({"type":"function","function":{"name":"lookup","description":"찾기","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}}),
             ],
@@ -988,6 +1120,8 @@ mod tests {
             model: "m".into(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            room: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
@@ -1057,6 +1191,29 @@ mod tests {
         let error = result.expect_err("no terminal event");
         assert!(matches!(error, ProviderError::Unreachable(_)), "{error:?}");
         assert!(error.is_retryable());
+    }
+
+    /// Whoever listens hears why it stopped: a message without a word may be the last there is, or not (#8097).
+    #[test]
+    fn why_it_stopped_is_told_to_whoever_listens() {
+        #[derive(Default)]
+        struct Heard(std::sync::Mutex<Vec<String>>);
+        impl DeltaSink for Heard {
+            fn text_delta(&self, _delta: &str) {}
+            fn stopped(&self, reason: &str) {
+                self.0.lock().unwrap().push(reason.to_string());
+            }
+        }
+        for reason in ["refusal", "max_tokens", "end_turn"] {
+            let silent = sse(
+                "message_delta",
+                json!({"type":"message_delta","delta":{"stop_reason":reason},"usage":{"output_tokens":3}}),
+            ) + &sse("message_stop", json!({"type":"message_stop"}));
+            let heard = Heard::default();
+            let message = drive_chunked(&silent, 7, &heard).expect("a message without a word");
+            assert_eq!(message.text, "");
+            assert_eq!(*heard.0.lock().unwrap(), [reason]);
+        }
     }
 
     #[test]
@@ -1164,11 +1321,48 @@ mod tests {
         let completion = drive_chunked(&body, 11, &DiscardDeltas).expect("json fallback");
         assert_eq!(completion.text, "한 번에");
         assert_eq!(completion.usage.unwrap().prompt_tokens, 5);
-        let empty = json!({"type":"message","content":[],"stop_reason":"max_tokens"}).to_string();
-        assert!(matches!(
-            parse_message(&empty),
-            Err(ProviderError::InvalidResponse(_))
-        ));
+    }
+
+    /// #8097: a refusal (HTTP 200), and thought that took the whole limit, are answers that say nothing. They come
+    /// back empty with what they cost, streamed or whole, and what a refusal had already written is thrown away.
+    #[test]
+    fn an_answer_that_says_nothing_comes_back_empty_with_what_it_cost() {
+        let spent = json!({"input_tokens":40,"output_tokens":17});
+        let thought = json!({"type":"thinking","thinking":"","signature":"sig"});
+        let half = json!({"type":"text","text":"여기까지는"});
+        let call = json!({"type":"tool_use","id":"toolu_1","name":"lookup","input":{}});
+        for (stop_reason, content) in [
+            ("max_tokens", vec![thought.clone()]),
+            ("refusal", vec![]),
+            ("refusal", vec![thought, half, call]),
+        ] {
+            let whole = json!({"type":"message","content":content,"stop_reason":stop_reason,
+                "stop_details":{"type":"refusal","category":null,"explanation":null},"usage":spent});
+            let mut streamed = sse(
+                "message_start",
+                json!({"type":"message_start","message":{"usage":{"input_tokens":40,"output_tokens":1}}}),
+            );
+            for (index, block) in content.iter().enumerate() {
+                streamed.push_str(&sse(
+                    "content_block_start",
+                    json!({"type":"content_block_start","index":index,"content_block":block}),
+                ));
+            }
+            streamed.push_str(&sse(
+                "message_delta",
+                json!({"type":"message_delta","delta":{"stop_reason":stop_reason},"usage":{"output_tokens":17}}),
+            ));
+            streamed.push_str(&sse("message_stop", json!({"type":"message_stop"})));
+            for raw in [whole.to_string(), streamed] {
+                let nothing = drive_chunked(&raw, 23, &DiscardDeltas).expect("an answer");
+                assert!(
+                    nothing.text.is_empty() && nothing.tool_calls.is_empty(),
+                    "{nothing:?}"
+                );
+                let cost = nothing.usage.expect("and paid for");
+                assert_eq!((cost.prompt_tokens, cost.completion_tokens), (40, 17));
+            }
+        }
     }
 
     /// ADR-0201 증보 v2 H5: a server tool rides through byte for byte (a bogus
@@ -1182,6 +1376,8 @@ mod tests {
             model: "claude-sonnet-5-5".into(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: Some(100),
+            room: None,
+            background: false,
             tools: vec![
                 search.clone(),
                 json!({"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}),
@@ -1212,6 +1408,8 @@ mod tests {
                 model: "claude-sonnet-5-5".into(),
                 messages: vec![ChatMessage::user("q")],
                 max_tokens: Some(100),
+                room: None,
+                background: false,
                 tools: vec![smuggled.clone()],
                 momo_tools: Vec::new(),
             };

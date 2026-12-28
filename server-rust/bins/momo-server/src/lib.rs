@@ -344,6 +344,9 @@ pub struct AppState {
     /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
     /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
     pub shared_runner_allowed_models: Vec<String>,
+    /// `AGENT_MODEL`, the worker's setting. This process asks no model for anything; it reads it to say which one
+    /// a 「기본 AI」 row nobody picked runs on (#8097). Blank: nobody set it.
+    pub agent_model: String,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -636,6 +639,7 @@ impl AppState {
             join_page_lookups: Arc::default(),
             operator_contact_url: None,
             shared_runner_allowed_models: Vec::new(),
+            agent_model: String::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             agent_invites_enabled: false,
@@ -1191,6 +1195,12 @@ impl AppState {
     /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, ADR-0228 D2, #7791).
     pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> Self {
         self.shared_runner_allowed_models = models;
+        self
+    }
+
+    /// Say what the worker was told as `AGENT_MODEL` (#8097). Default: nothing.
+    pub fn with_agent_model(mut self, model: impl Into<String>) -> Self {
+        self.agent_model = model.into();
         self
     }
 

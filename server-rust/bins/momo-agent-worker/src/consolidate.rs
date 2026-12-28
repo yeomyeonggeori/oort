@@ -52,7 +52,7 @@ use uuid::Uuid;
 
 use crate::provider::ChatMessage;
 use crate::summary::{
-    clip_chars, defang, estimate_tokens, neutralise_markers, CallError, SummaryModel,
+    charged, clip_chars, defang, estimate_tokens, neutralise_markers, CallError, SummaryModel,
 };
 use crate::AgentWorker;
 
@@ -716,8 +716,9 @@ impl AgentWorker {
                         stats.not_configured = Some(reason);
                         return JudgeEnd::Stopped;
                     }
-                    Err(CallError::Failed(error)) => {
-                        self.settle_tokens(ws, -estimate).await;
+                    Err(error) => {
+                        self.settle_tokens(ws, error.charged(estimate) - estimate)
+                            .await;
                         tracing::warn!(channel_id = %ch, error = %error, "memory consolidation: model call failed");
                         stats.failures += 1;
                         consecutive_failures += 1;
@@ -729,9 +730,8 @@ impl AgentWorker {
                 };
                 consecutive_failures = 0;
                 let lease_held = self.renew_consolidate_lease(ws, ch).await;
-                // A provider that under-reports (or omits) usage cannot slip under the cap.
-                let charged = reply.tokens.unwrap_or(estimate).max(estimate / 2);
-                self.settle_tokens(ws, charged - estimate).await;
+                self.settle_tokens(ws, charged(reply.tokens, estimate) - estimate)
+                    .await;
                 if !lease_held {
                     // A-13: another worker owns the channel now; what we just paid for is not applied.
                     tracing::warn!(channel_id = %ch, "memory consolidation: lease lost, stopping the run");

@@ -10,12 +10,17 @@ const HEAD: TeamDefaultAiRow = {
   linkPosition: 0,
   endpointLabel: "https://api.openai.com/v1",
   linkResolved: true,
-  modelId: null,
+  modelId: "gpt-6.2-sol",
 };
 
 describe("고르지 않은 기본 AI의 답을 앱이 읽는 법", () => {
-  it("아무도 고르지 않아도 두 줄이 정해져 있다: 맨 위 팀 API 키와 서버의 모델", () => {
+  it("아무도 고르지 않아도 두 줄이 정해져 있다: 맨 위 팀 API 키와 실제로 나가는 모델 이름", () => {
     expect(defaultAiFromWire(golden.nothingPicked)).toEqual({ teamAgent: HEAD, summary: HEAD });
+  });
+
+  it("모르는 게이트웨이면 연결만 정해져 있고 모델 이름은 비어 있다", () => {
+    const gateway: TeamDefaultAiRow = { ...HEAD, endpointLabel: "https://gateway.example/v1", modelId: null };
+    expect(defaultAiFromWire(golden.nothingPickedOnAGateway)).toEqual({ teamAgent: gateway, summary: gateway });
   });
 
   it("팀 에이전트만 골랐으면 요약도 그 줄로 정해져 있다", () => {

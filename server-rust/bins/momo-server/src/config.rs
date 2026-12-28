@@ -1551,6 +1551,12 @@ pub fn shared_runner_allowed_models_from_env() -> Vec<String> {
     parse_shared_runner_allowed_models(env(SHARED_RUNNER_ALLOWED_MODELS_ENV).as_deref())
 }
 
+/// `AGENT_MODEL` at start-up, blank when unset (#8097). It belongs to the worker; an operator who sets it there sets
+/// the same value here, or `GET /v1/provider/default-ai` names another model than the one that answers.
+pub fn agent_model_from_env() -> String {
+    env("AGENT_MODEL").unwrap_or_default()
+}
+
 /// Environment variable controlling the three-tier channel access layer
 /// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
