@@ -949,5 +949,13 @@
   "timeline.requestCard.stopOver": "This work has already ended.",
   "timeline.requestCard.stopForbidden": "Only members of this conversation can stop it.",
   "timeline.requestCard.stopFailed": "Couldn't stop it. Try again in a moment.",
-  "timeline.requestCard.agentSettings": "Open agent settings"
+  "timeline.requestCard.agentSettings": "Open agent settings",
+  "timeline.systemLine.agentJoined": "{agent} joined{josa, select, final {} other {}}",
+  "timeline.systemLine.agentRemoved": "{agent} was removed{josa, select, final {} other {}}",
+  "timeline.systemLine.agentInvited": "{actor} invited {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.groupCreated": "{actor} created this conversation",
+  "timeline.systemLine.renamed": "{actor} renamed the conversation to “{name}”{josa, select, euro {} other {}}",
+  "timeline.systemLine.nameCleared": "{actor} removed the conversation name",
+  "timeline.systemLine.memberLeft": "{actor} left",
+  "timeline.systemLine.byAuthor": "{name} · {body}"
 }

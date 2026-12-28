@@ -5951,6 +5951,198 @@ export const catalog: MessageCatalog = {
       "value": "응답이 끊김"
     }
   ],
+  "timeline.systemLine.agentInvited": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 불렀어요"
+    }
+  ],
+  "timeline.systemLine.agentJoined": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 들어왔어요"
+    }
+  ],
+  "timeline.systemLine.agentRemoved": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 내보냈어요"
+    }
+  ],
+  "timeline.systemLine.byAuthor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "timeline.systemLine.groupCreated": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 대화를 만들었어요"
+    }
+  ],
+  "timeline.systemLine.memberLeft": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 나갔어요"
+    }
+  ],
+  "timeline.systemLine.nameCleared": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 대화 이름을 지웠어요"
+    }
+  ],
+  "timeline.systemLine.renamed": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 대화 이름을 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": [
+            {
+              "type": 0,
+              "value": "으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 바꿨어요"
+    }
+  ],
   "timeline.teamAi.delegateButton": [
     {
       "type": 1,

@@ -212,7 +212,7 @@ function rowMarkup(seq: number, author: string, body: string, bar?: string): str
 function lineMarkup(options: { clearsToolbarBand?: boolean } = {}): string {
   return html(
     createElement(SystemLine, {
-      message: { id: "0199aaaa-0000-7000-8000-000000000099", seq: 99, body: SERVER_LINE },
+      message: { id: "0199aaaa-0000-7000-8000-000000000099", seq: 99, type: "system", body: SERVER_LINE, props: { kind: "agent_run_cancelled" } },
       ...(options.clearsToolbarBand === false ? {} : { clearsToolbarBand: true }),
     })
   );
