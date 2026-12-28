@@ -228,5 +228,13 @@
   "timeline.requestCard.stopForbidden": "只有此對話的成員可以停止。",
   "timeline.requestCard.stopFailed": "無法停止。請稍後再試。",
   "timeline.requestCard.agentSettings": "開啟代理設定",
-  "timeline.emptyChannel.dmDetailOnlyMe": "只有我可以呼叫。"
+  "timeline.emptyChannel.dmDetailOnlyMe": "只有我可以呼叫。",
+  "timeline.systemLine.agentJoined": "{agent} 已加入{josa, select, final {} other {}}",
+  "timeline.systemLine.agentRemoved": "已移除 {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.agentInvited": "{actor} 邀請了 {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.groupCreated": "{actor} 建立了此對話",
+  "timeline.systemLine.renamed": "{actor} 將對話名稱改為「{name}」{josa, select, euro {} other {}}",
+  "timeline.systemLine.nameCleared": "{actor} 移除了對話名稱",
+  "timeline.systemLine.memberLeft": "{actor} 已離開",
+  "timeline.systemLine.byAuthor": "{name} · {body}"
 }
