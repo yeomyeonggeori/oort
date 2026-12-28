@@ -140,8 +140,8 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-expressions/src/store.rs", "attachment_source", "message", 1, Floor, "the caller's own sent file"),
     ("crates/momo-messaging/src/agent_avatar.rs", "attachments_for_messages_in_tx", "attachment", 1, Machine, "Agent Port"),
     ("crates/momo-messaging/src/agent_avatar.rs", "attachments_for_messages_in_tx", "message", 1, Machine, "Agent Port"),
-    ("crates/momo-messaging/src/agent_avatar.rs", "find_requester_attachment_for_in_tx", "attachment", 1, Machine, "Agent Port and team AI"),
-    ("crates/momo-messaging/src/agent_avatar.rs", "find_requester_attachment_for_in_tx", "message", 1, Machine, "Agent Port and team AI"),
+    ("crates/momo-messaging/src/agent_avatar.rs", "find_requester_attachment_for_in_tx", "attachment", 1, Machine, "Agent Port and team AI, whose read_attachment binds the person who asks (#8097)"),
+    ("crates/momo-messaging/src/agent_avatar.rs", "find_requester_attachment_for_in_tx", "message", 1, Machine, "Agent Port and team AI, whose read_attachment binds the person who asks (#8097)"),
     ("crates/momo-messaging/src/agent_avatar.rs", "find_visible_image_attachment_in_tx", "attachment", 1, Machine, "Agent Port"),
     ("crates/momo-messaging/src/agent_avatar.rs", "find_visible_image_attachment_in_tx", "message", 1, Machine, "Agent Port"),
     ("crates/momo-messaging/src/agent_avatar.rs", "requester_of_run_in_tx", "message", 1, Machine, "Agent Port and agent tools"),
@@ -313,9 +313,13 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-workspace-actions/src/team_ai.rs", "recent_requests_by_in_tx", "message", 1, Machine, "team AI"),
     ("crates/momo-workspace-actions/src/team_ai_attachments.rs", "readable_attachments_in_tx", "attachment", 1, Machine, "team AI"),
     ("crates/momo-workspace-actions/src/team_ai_attachments.rs", "readable_attachments_in_tx", "message", 1, Machine, "team AI"),
+    ("crates/momo-workspace-actions/src/team_ai_conversation.rs", "ATTACHED", "attachment", 2, Gated, "team AI in a conversation of at most two people: how many pictures and files hang on a message the same statement already read below the policy, two numbers (#8097)"),
+    ("crates/momo-workspace-actions/src/team_ai_conversation.rs", "MOMENT_SQL", "message", 1, Floor, "team AI in a conversation of at most two people: the message being answered; the worker binds the requester and the helper for this transaction and reads as momo_helper_read, and without both no row comes back (#8097)"),
+    ("crates/momo-workspace-actions/src/team_ai_conversation.rs", "clean_lines_in_tx", "message", 3, Floor, "team AI in a conversation of at most two people: the requester's own lines, the answers to them, and which of their messages were taken back (a seq and a time), behind MOMENT_SQL in the same transaction (#8097)"),
+    ("crates/momo-workspace-actions/src/team_ai_conversation.rs", "everybody_in_tx", "message", 1, Floor, "team AI in a conversation of at most two people: the read_conversation tool, behind MOMENT_SQL in the same transaction (#8097)"),
     ("crates/momo-workspace-actions/src/team_ai_request.rs", "request_text_in_tx", "message", 2, Machine, "team AI: the requester's own messages one turn answers; at send the same read, by their author with the requester bound, only measures the length (#8097)"),
-    ("crates/momo-workspace-actions/src/team_ai_tools.rs", "read_channel", "message", 1, Machine, "team AI"),
-    ("crates/momo-workspace-actions/src/team_ai_tools.rs", "read_thread", "message", 1, Machine, "team AI"),
+    ("crates/momo-workspace-actions/src/team_ai_tools.rs", "read_channel", "message", 1, Floor, "team AI read tool: the worker binds the person who asks for this transaction and reads as momo_helper_read (#8097)"),
+    ("crates/momo-workspace-actions/src/team_ai_tools.rs", "read_thread", "message", 1, Floor, "team AI read tool: the worker binds the person who asks for this transaction and reads as momo_helper_read (#8097)"),
 ];
 
 type Key = (String, String, String);

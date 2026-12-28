@@ -46,6 +46,7 @@ tenant-isolation momo-server mem_proposal_evidence_shared_pg
 tenant-isolation momo-server agent_read_origin_pg
 tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
+tenant-isolation momo-agent-worker team_ai_conversation_pg
 tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
 auth momo-server default_identity_seat_pg

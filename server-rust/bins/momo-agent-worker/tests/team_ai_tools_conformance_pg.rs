@@ -31,6 +31,10 @@
 //! | `an_answer_after_a_read_or_search_triggers_no_link_fetch` | #3899 review (H5 → answer) | drop `withhold_link_previews_in_tx` from `team_ai_finish` |
 //! | `a8022_the_member_list_answers_in_a_dm_and_in_a_room_without_guests` | #8022 | read the workspace's names with `list_workspace_roster` again (it joins `human`, 42501 under the role) |
 //! | `a8022_the_member_list_is_the_requesters_own_roster` | #8022 | drop the reader verdict, the archived / active filter, or truncate before the verdict |
+//! | `a_search_finds_what_the_person_who_asks_can_see_now` | H9-I3 (ADR-0177 D17, #8097) | leave `requester` out of `at_both_eye_levels`, or `at_both_eye_levels` out of `team_ai_read` |
+//! | `a_channel_is_read_from_where_the_person_who_asks_reads_it` | the same | the same |
+//! | `a_thread_is_read_when_the_person_who_asks_can_see_how_it_began` | the same | the same |
+//! | `the_tools_that_hand_back_no_message_answer_at_any_eye_level` | the same | let `get_agent_run` ask for the `message` that called the run |
 //! | `a_run_read_says_no_outcome_word_on_an_approval_row` | #5007 (ADR-0200 F5 증보) | render `code` on a ledger row that names an approval, or drop it from a row that names none |
 //!
 //! H13-A9 (an agent-authored trigger → no tool, no answer) is
@@ -2309,6 +2313,183 @@ async fn a_run_read_says_no_outcome_word_on_an_approval_row() {
         ],
         "an approval row says no outcome word, decider or not; a row that names none keeps its code: {text}"
     );
+}
+
+// --- the eye level of the person who asks (ADR-0177 D17) ---------------------
+
+/// What the tools of one answer gave, when `who` asks in their own 1:1 with the helper: through the shipped worker, as the
+/// model reads it next.
+async fn given_to(
+    su: &PgPool,
+    pool: &PgPool,
+    t: &Tenant,
+    who: Uuid,
+    calls: &[(&str, Value)],
+) -> (String, Uuid) {
+    let there: Option<Uuid> = sqlx::query_scalar(
+        "SELECT ms.channel_id FROM membership ms JOIN channel c ON c.id = ms.channel_id \
+          WHERE ms.member_id = $1 AND c.dm_key LIKE '%' || $2::text || '%'",
+    )
+    .bind(who)
+    .bind(t.agent_id)
+    .fetch_optional(su)
+    .await
+    .unwrap();
+    let room = match there {
+        Some(room) => room,
+        None => {
+            channel(su, t.workspace_id, "dm", &[who, t.agent_id])
+                .await
+                .0
+        }
+    };
+    let script = Script::new(vec![tools(calls), text("네.")]);
+    let worker = worker_with(script.clone(), |_| {}).await;
+    let run = enqueue_in(pool, t, room, who, "찾아 줘").await;
+    drain(&worker).await;
+    assert_eq!(run_status(su, run).await.0, "succeeded");
+    let seen = script.seen();
+    assert_eq!(seen.len(), 2, "one round of reads, then the answer");
+    (fenced(&last_user_turn(&seen, 1)), run)
+}
+
+/// `who` reads this room from its next message on.
+async fn reads_on_from_here(su: &PgPool, room: Uuid, who: Uuid) {
+    let raised = sqlx::query(
+        "UPDATE membership ms SET history_from_seq = cs.last_seq + 1 \
+           FROM channel_seq cs \
+          WHERE cs.channel_id = ms.channel_id AND ms.channel_id = $1 AND ms.member_id = $2",
+    )
+    .bind(room)
+    .bind(who)
+    .execute(su)
+    .await
+    .expect("a reading line");
+    assert_eq!(raised.rows_affected(), 1);
+}
+
+/// The helper searches at the eye level of the person who asks: it finds what was said from where they read on. The other
+/// person finds all of it, whatever this one put away.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_search_finds_what_the_person_who_asks_can_see_now() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_chat_link(&su, t.owner_id).await;
+    let (ws, room, owner, member) = (t.workspace_id, t.channel_id, t.owner_id, t.member_id);
+    post(&pool, ws, room, member, "바늘-앞").await;
+    reads_on_from_here(&su, room, owner).await;
+    post(&pool, ws, room, member, "바늘-뒤").await;
+    let search = [("search_messages", json!({"query": "바늘"}))];
+    for (who, before) in [(owner, false), (member, true)] {
+        let (found, _) = given_to(&su, &pool, &t, who, &search).await;
+        assert!(found.contains("바늘-뒤"), "{found}");
+        assert_eq!(found.contains("바늘-앞"), before, "{found}");
+    }
+}
+
+/// A channel is read from where the person who asks reads it. A message before that is no place to read on from: it is what
+/// one that does not exist is.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_channel_is_read_from_where_the_person_who_asks_reads_it() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_chat_link(&su, t.owner_id).await;
+    let (ws, room, owner, member) = (t.workspace_id, t.channel_id, t.owner_id, t.member_id);
+    post(&pool, ws, room, member, "앞의-글").await;
+    let last = post(&pool, ws, room, member, "앞의-끝").await;
+    reads_on_from_here(&su, room, owner).await;
+    post(&pool, ws, room, member, "뒤의-글").await;
+    let name = format!("#{}", t.channel_name);
+    let whole = [("read_channel", json!({"channel": name}))];
+    let on = [("read_channel", json!({"channel": name, "before": last}))];
+    for (who, before) in [(owner, false), (member, true)] {
+        let (read, _) = given_to(&su, &pool, &t, who, &whole).await;
+        assert!(read.contains("뒤의-글"), "{read}");
+        assert_eq!(read.contains("앞의-글"), before, "{read}");
+        let (read, _) = given_to(&su, &pool, &t, who, &on).await;
+        assert_eq!(read.contains("앞의-글"), before, "{read}");
+        assert_eq!(read.contains("not_found"), !before, "{read}");
+    }
+}
+
+/// A thread is read when the person who asks can see how it began, as it opens on their screen.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_thread_is_read_when_the_person_who_asks_can_see_how_it_began() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_chat_link(&su, t.owner_id).await;
+    let (ws, room, owner, member) = (t.workspace_id, t.channel_id, t.owner_id, t.member_id);
+    let replies = |root: Uuid, text: &'static str| {
+        with_tenant_tx(&pool, ws, move |conn| {
+            Box::pin(async move {
+                let mut reply = NewMessage::text(room, member, text);
+                reply.root_id = Some(root);
+                send_message_in_tx(conn, ws, reply).await?;
+                Ok(())
+            })
+        })
+    };
+    let old = post(&pool, ws, room, member, "앞의-첫-글").await;
+    replies(old, "앞의-답글").await.expect("a reply");
+    reads_on_from_here(&su, room, owner).await;
+    let new = post(&pool, ws, room, member, "뒤의-첫-글").await;
+    replies(new, "뒤의-답글").await.expect("a reply");
+    let name = format!("#{}", t.channel_name);
+    let thread = |root: Uuid| [("read_thread", json!({"channel": name, "messageId": root}))];
+    for (who, before) in [(owner, false), (member, true)] {
+        let (read, _) = given_to(&su, &pool, &t, who, &thread(new)).await;
+        assert!(
+            read.contains("뒤의-첫-글") && read.contains("뒤의-답글"),
+            "{read}"
+        );
+        let (read, _) = given_to(&su, &pool, &t, who, &thread(old)).await;
+        assert_eq!(read.contains("앞의-"), before, "{read}");
+        assert_eq!(read.contains("not_found"), !before, "{read}");
+    }
+}
+
+/// The five tools that hand back no message answer a person who reads on from here as they answer anybody, also about a run
+/// that was called before.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_tools_that_hand_back_no_message_answer_at_any_eye_level() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_chat_link(&su, t.owner_id).await;
+    let before = enqueue_in(&pool, &t, t.channel_id, t.owner_id, "앞의-부름").await;
+    let worker = worker_with(Script::new(vec![text("앞의-답")]), |_| {}).await;
+    drain(&worker).await;
+    reads_on_from_here(&su, t.channel_id, t.owner_id).await;
+    let calls = [
+        ("list_members", json!({})),
+        (
+            "list_agent_runs",
+            json!({"channel": format!("#{}", t.channel_name)}),
+        ),
+        ("get_agent_run", json!({"runId": before})),
+        ("list_plugins", json!({})),
+        ("read_workspace_settings", json!({})),
+    ];
+    let (given, run) = given_to(&su, &pool, &t, t.owner_id, &calls).await;
+    let row = &turn_rows_of(&su, run).await[0];
+    assert_eq!(row["tool_results"], json!(vec!["ok"; 5]), "{given}");
+    assert_eq!(given.matches(&before.to_string()).count(), 2, "{given}");
+    assert!(!given.contains("앞의-"), "{given}");
 }
 
 /// A channel with a chosen name (the `channel()` helper above generates one).
