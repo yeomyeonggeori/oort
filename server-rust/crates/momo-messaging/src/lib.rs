@@ -75,6 +75,8 @@ pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
 pub mod channel_viewing;
+/// #8092 — the context window of a job, brought up to date when the job is handed out.
+pub mod context_refresh;
 /// ADR-0239 D1 ~ D4 (#8126) — the newest line of every conversation a person is in.
 pub mod conversation_latest;
 pub mod dm;
@@ -254,6 +256,7 @@ pub use channel_preview::{
 };
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
+pub use context_refresh::{refresh_context_windows_in_tx, ContextEntry};
 pub use conversation_latest::{
     latest_lines_in_tx, LatestLine, LATEST_LIMIT_MAX, LATEST_TIMEOUT_MS,
 };

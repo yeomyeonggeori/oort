@@ -181,6 +181,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/attachment_reclaim.rs", "workspaces_sql", "attachment", 1, Machine, "reclaim sweeper"),
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "attachment", 1, Floor, "the same statement joins message"),
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "message", 1, Floor, "channel preview route (human only, open public channels)"),
+    ("crates/momo-messaging/src/context_refresh.rs", "refresh_context_windows_in_tx", "message", 1, Machine, "a job is handed to an agent, or to our worker: its context window as it is now, only messages that window has, under the agent's own read policy (#8092)"),
     ("crates/momo-messaging/src/conversation_latest.rs", "LATEST_SQL", "attachment", 1, Floor, "counts files of the line the same statement read from message"),
     ("crates/momo-messaging/src/conversation_latest.rs", "LATEST_SQL", "message", 1, Floor, "newest line of each conversation (ADR-0239 D4): a person's app session only, and no row unless the bound requester is the viewer"),
     ("crates/momo-messaging/src/dm.rs", "LIST_DIRECT_MESSAGES_SQL", "message", 1, Floor, "DM list orders by latest readable message timestamp (ADR-0221 #5390); requester floor hides below-floor timestamps"),

@@ -861,8 +861,8 @@ async fn budget_applies_after_read_floor_and_dropped_messages_never_leak_to_logs
         }));
     }
     // Two visible messages: the earlier valid call (`seat.messages[2]`) and the trigger (`seat.messages[3]`).
-    let visible_a = "VISIBLE-CALLED-LINE-A-7437";
-    let visible_b = "VISIBLE-CALLED-LINE-B-7437";
+    let visible_a = CHARLIE;
+    let visible_b = TANGO;
     recent.push(json!({
         "message_id": seat.messages[2],
         "author_member_id": seat.human_id,
