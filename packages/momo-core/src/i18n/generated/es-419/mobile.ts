@@ -1277,5 +1277,219 @@ export const catalog: MessageCatalog = {
       "type": 1,
       "value": "version"
     }
+  ],
+  "mobile.workspaces.busy": [
+    {
+      "type": 0,
+      "value": "Ya se está cambiando de espacio de trabajo. Inténtalo en un momento."
+    }
+  ],
+  "mobile.workspaces.clearInvite": [
+    {
+      "type": 0,
+      "value": "Borrar la invitación"
+    }
+  ],
+  "mobile.workspaces.close": [
+    {
+      "type": 0,
+      "value": "Cerrar espacios de trabajo"
+    }
+  ],
+  "mobile.workspaces.closed": [
+    {
+      "type": 0,
+      "value": "Ahora no se pueden agregar espacios de trabajo."
+    }
+  ],
+  "mobile.workspaces.entered": [
+    {
+      "type": 0,
+      "value": "Entraste a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.full": [
+    {
+      "type": 0,
+      "value": "Puedes tener hasta nueve espacios de trabajo."
+    }
+  ],
+  "mobile.workspaces.gone": [
+    {
+      "type": 0,
+      "value": "Ya cerraste sesión en ese espacio de trabajo en este teléfono."
+    }
+  ],
+  "mobile.workspaces.invalid": [
+    {
+      "type": 0,
+      "value": "Revisa lo que escribiste."
+    }
+  ],
+  "mobile.workspaces.inviteMembers": [
+    {
+      "type": 0,
+      "value": "Invitar miembros"
+    }
+  ],
+  "mobile.workspaces.inviteTo": [
+    {
+      "type": 0,
+      "value": "Invitación a "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "mobile.workspaces.locked": [
+    {
+      "type": 0,
+      "value": "Ahora no se puede leer el inicio de sesión guardado en este teléfono. Inténtalo en un momento."
+    }
+  ],
+  "mobile.workspaces.loginQr": [
+    {
+      "type": 0,
+      "value": "Los códigos QR de inicio de sesión aún no sirven para agregar un espacio. Toca “Ya tengo una cuenta”."
+    }
+  ],
+  "mobile.workspaces.needInvite": [
+    {
+      "type": 0,
+      "value": "Escribe un enlace de invitación. Si tienes cuenta, vuelve e inicia sesión."
+    }
+  ],
+  "mobile.workspaces.needsLogin": [
+    {
+      "type": 0,
+      "value": "Vuelve a iniciar sesión"
+    }
+  ],
+  "mobile.workspaces.otherServer": [
+    {
+      "type": 0,
+      "value": "Por ahora, esta app solo admite espacios de trabajo de un mismo servidor."
+    }
+  ],
+  "mobile.workspaces.pushFrom": [
+    {
+      "type": 0,
+      "value": "Este teléfono solo recibe notificaciones de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.refused": [
+    {
+      "type": 0,
+      "value": "No se pudo completar. Inténtalo en un momento."
+    }
+  ],
+  "mobile.workspaces.samePassword": [
+    {
+      "type": 0,
+      "value": "Es la misma contraseña que usas ahora"
+    }
+  ],
+  "mobile.workspaces.samePlace": [
+    {
+      "type": 0,
+      "value": "Ya iniciaste sesión en este espacio con otra cuenta. Primero cierra sesión en ella."
+    }
+  ],
+  "mobile.workspaces.scan": [
+    {
+      "type": 0,
+      "value": "Escanear un código QR"
+    }
+  ],
+  "mobile.workspaces.signOut": [
+    {
+      "type": 0,
+      "value": "Cerrar sesión en este teléfono"
+    }
+  ],
+  "mobile.workspaces.signOutAsk": [
+    {
+      "type": 0,
+      "value": "¿Cerrar sesión en "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "mobile.workspaces.signOutDetail": [
+    {
+      "type": 0,
+      "value": "Se borran los borradores de este teléfono."
+    }
+  ],
+  "mobile.workspaces.signOutDetailRinging": [
+    {
+      "type": 0,
+      "value": "Se borran los borradores de este teléfono y dejará de recibir notificaciones."
+    }
+  ],
+  "mobile.workspaces.signOutLeft": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar con el servidor. Es posible que este teléfono siga registrado allí para recibir notificaciones."
+    }
+  ],
+  "mobile.workspaces.slugRule": [
+    {
+      "type": 0,
+      "value": "Minúsculas, números y guiones"
+    }
+  ],
+  "mobile.workspaces.slugTaken": [
+    {
+      "type": 0,
+      "value": "Ese nombre en inglés ya está en uso. Prueba con otro."
+    }
+  ],
+  "mobile.workspaces.switch": [
+    {
+      "type": 0,
+      "value": "Cambiar de espacio de trabajo"
+    }
+  ],
+  "mobile.workspaces.switchedClosed": [
+    {
+      "type": 0,
+      "value": "Cambiaste a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.switchedOpen": [
+    {
+      "type": 0,
+      "value": "Cambiaste a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.unreachable": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar con el servidor. Inténtalo en un momento."
+    }
   ]
 };

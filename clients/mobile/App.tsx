@@ -11,6 +11,7 @@ import {BrandAppearance, ThemeProvider, usePalette, useStyles, useTheme} from '.
 import {installReactQueryBridges} from './src/query/queryClient';
 import ConnectScreen from './src/screens/ConnectScreen';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
+import {WorkspaceArrivalProvider} from './src/features/workspace/arrival';
 import {useFormatMessage} from './src/i18n/useFormatMessage';
 import {useAppRunsServer} from './src/features/appRuns/useAppRuns';
 import {useAccountStage} from './src/session/accountMove';
@@ -124,7 +125,12 @@ function AppChrome(): React.JSX.Element {
       />
       {/* 화면 캐시는 계정마다 따로다. 계정이 바뀔 때는 앞 화면부터 내려가고, 새 화면은 처음부터 선다(#4289). */}
       <QueryClientProvider client={queryClient}>
-        {!booted ? <Booting testID="booting" /> : down ? <Between /> : <Gate key={turn} />}
+        {!booted ? (
+          <Booting testID="booting" />
+        ) : (
+          // 화면이 새로 서도 남아서, 어디에 들어왔는지를 새 홈에 건넨다.
+          <WorkspaceArrivalProvider>{down ? <Between /> : <Gate key={turn} />}</WorkspaceArrivalProvider>
+        )}
       </QueryClientProvider>
     </SafeAreaProvider>
   );

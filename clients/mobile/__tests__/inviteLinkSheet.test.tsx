@@ -3,7 +3,7 @@ import {onEntryDismiss} from '@momo/core/features/notifications/entryDismiss';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
-import {Linking, StyleSheet} from 'react-native';
+import {Linking, StyleSheet, Text} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -14,6 +14,7 @@ import {InviteLinkSheet, useInviteLink} from '../src/features/invite/InviteLinkS
 import {setNotifyPrimerHeld} from '../src/features/onboarding/phoneFlow';
 import {resetReleaseNotesSeenForTest} from '../src/features/releaseNotes/seenStore';
 import ConnectScreen from '../src/screens/ConnectScreen';
+import {AccountsOverride} from '../src/session/accounts';
 import AppShell from '../src/shell/AppShell';
 import {
   __resetSessionStore,
@@ -22,6 +23,7 @@ import {
   sessionPort,
 } from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {accountsDoor} from './fixtures/accountsDoor';
 import {describeCloseContract, releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
 
 // =============================================================================
@@ -216,6 +218,29 @@ describe('초대 링크 하나', () => {
   });
 });
 
+describe('워크스페이스를 더 넣을 수 있는 폰', () => {
+  it('시트 대신 참여하는 장으로 초대를 그대로 넘긴다. 아무것도 보내지 않는다', async () => {
+    const joined = jest.fn();
+    function Wired(): React.JSX.Element {
+      const invite = useInviteLink(joined);
+      return <Text testID="met">{String(invite.met)}{String(invite.server)}</Text>;
+    }
+    render(<Wired />);
+    const dismissed = jest.fn();
+    const off = onEntryDismiss(dismissed);
+    await arrive(link(TEAM));
+    expect(joined).toHaveBeenCalledTimes(1);
+    expect(joined).toHaveBeenCalledWith({serverUrl: TEAM, inviteCode: CODE});
+    expect(screen.getByTestId('met')).toHaveTextContent('truenull');
+    expect(dismissed).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // 서버만 적힌 링크는 여기서도 로그인 화면의 일이다.
+    await arrive(link(TEAM, ''));
+    expect(joined).toHaveBeenCalledTimes(1);
+    off();
+  });
+});
+
 describe('셸 위에서', () => {
   const WS = '22222222-2222-4222-8222-222222222222';
   const SELF: Member = {
@@ -282,6 +307,38 @@ describe('셸 위에서', () => {
     await waitFor(() => expect(screen.getByTestId('settings-pane')).toBeTruthy(), SETTLE);
     expect(sheet()).toBeNull();
     expect(getPersistedSession()?.member.id).toBe(SELF.id);
+  });
+
+  it('워크스페이스를 더 넣을 수 있으면 시트 대신 참여하는 장이 바로 서고, ‹ 는 있던 탭으로 돌아온다', async () => {
+    const door = accountsDoor();
+    render(
+      <QueryClientProvider client={client}>
+        <AccountsOverride.Provider value={door}>
+          <AppShell member={SELF} />
+        </AccountsOverride.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.press(await screen.findByTestId('release-notes-close', {}, SETTLE));
+    // 다른 서버의 초대다: 어디인지와 까닭만 보이고, 그 서버로는 아무것도 가지 않는다.
+    await arrive(link(TEAM));
+    await waitFor(() => expect(screen.getByTestId('workspace-join')).toBeTruthy(), SETTLE);
+    expect(sheet()).toBeNull();
+    expect(screen.getByTestId('workspace-invite-server')).toHaveTextContent('team.example.com 초대');
+    expect(screen.getByTestId('workspace-invite-problem')).toBeTruthy();
+    // 그 사이 온 둘째 초대는 그 자리에서 새로 선다.
+    await arrive(link('https://api.example.com'));
+    await waitFor(() => expect(screen.getByTestId('workspace-invite-server')).toHaveTextContent('api.example.com 초대'), SETTLE);
+    expect(screen.getByTestId('workspace-password')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('workspace-join-back'));
+    await waitFor(() => expect(screen.queryByTestId('workspace-page-pane')).toBeNull(), SETTLE);
+    expect(fetchMock.mock.calls.some(call => String(call[0]).includes('team.example.com'))).toBe(false);
+    expect(door.addByInvite).not.toHaveBeenCalled();
+
+    // 홈의 로고가 시트를 열고, 시트의 「추가」 가 장을 연다.
+    fireEvent.press(screen.getByTestId('home-workspaces'));
+    fireEvent.press(await screen.findByTestId('workspace-add', {}, SETTLE));
+    await waitFor(() => expect(screen.getByTestId('workspace-add-page')).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('workspace-sheet')).toBeNull();
   });
 
   it('설정의 안쪽 장 위에 섰어도 「설정 열기」는 설정의 첫 장으로 데려간다', async () => {

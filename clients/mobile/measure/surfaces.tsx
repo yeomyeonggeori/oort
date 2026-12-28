@@ -246,6 +246,7 @@ import {ASK_RAIL, seedQuickAsk} from './quickAsk';
 import {seedDmAgents} from './dmAgents';
 import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
 import {seedMyWork} from './myWork';
+import {isWorkspacesSurface, seedWorkspaces, WorkspacesSurface} from './workspaces';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {ShareAttachSurface} from './shareAttachment';
 
@@ -2472,6 +2473,17 @@ export function Surface({name}: {name: string}): React.JSX.Element {
 
   // #4526: 화면 모드의 기본·저장·시스템 추종. 안쪽에 진짜 ThemeProvider 를 세운다(바깥 FixedScheme 을 이긴다).
   if (name === 'theme-live') return <ThemeLiveSurface />;
+
+  // #4289: 워크스페이스 시트와 「추가」 장. 판의 이름은 `workspaces.tsx` 머리에 있다.
+  if (isWorkspacesSurface(name)) {
+    return (
+      <MobileLocaleProvider createController={name.includes('-en') ? releaseNotesEn : releaseNotesKo}>
+        <RealtimeContext.Provider value={{...CONNECTED_RAIL, rail: LATEST_RAIL, subscriptionsWanted: true}}>
+          <WorkspacesSurface surface={name.replace('-en-', '-')} client={harnessClient} member={HARNESS_MEMBER} />
+        </RealtimeContext.Provider>
+      </MobileLocaleProvider>
+    );
+  }
 
   // #4285: 아무도 가져가지 않은 요청 — 홈 「작업 중」 카드와 대화 아래 활동 줄(「아직 받지 않았어요」·「취소」).
   if (isUncollectedSurface(name)) {
@@ -7862,6 +7874,7 @@ function seedShell(surface: string): void {
     if (surface.startsWith('shell-latest-agents')) seedDmAgents(harnessClient, surface, ADE_WS, SELF);
     else seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
     if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
+    if (isWorkspacesSurface(surface)) seedWorkspaces(harnessClient, surface, ADE_WS, SELF);
     if (!LATEST_HOME.on) {
       const asked = Date.now() - 5 * 3_600_000;
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});

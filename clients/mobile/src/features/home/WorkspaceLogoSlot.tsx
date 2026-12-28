@@ -5,7 +5,7 @@ import {useStyles} from '../../design/theme';
 import {radius, type Palette} from '../../design/tokens';
 import {bindSend} from '../../session/boundSend';
 import {apiBase} from '../../storage/serverBase';
-import {COMETTO_FACE} from '../conversation/Avatar';
+import {comettoSourceFor} from '../conversation/Avatar';
 import type {WorkspaceLogo} from './workspaceLogo';
 
 /** 로고 한 변. 홈 머리와 「멤버 초대」의 QR 가운데(확정 시안 phone-home-3)가 같은 크기다. */
@@ -18,12 +18,18 @@ export const WORKSPACE_LOGO = 44;
 export function WorkspaceLogoSlot({
   logo,
   flat = false,
+  size = WORKSPACE_LOGO,
+  corner = radius.row,
 }: {
   logo: WorkspaceLogo;
   /** 그림자 없이. QR 가운데처럼 이미 종이 위에 놓인 자리다. */
   flat?: boolean;
+  /** 홈 머리가 아닌 자리의 한 변과 모서리(워크스페이스 시트의 줄 · 추가 장, `WORKSPACE_PANE`). */
+  size?: number;
+  corner?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const box = size === WORKSPACE_LOGO ? null : {width: size, height: size, borderRadius: corner};
   const [failed, setFailed] = useState(false);
   let content: React.ReactNode = null;
   if (logo.kind === 'avatar' && !failed && apiBase() !== '') {
@@ -33,18 +39,18 @@ export function WorkspaceLogoSlot({
       <Image
         source={{uri: send.url(logo.path), headers: send.headers()}}
         onError={() => setFailed(true)}
-        style={styles.logoImage}
+        style={[styles.logoImage, box]}
         testID="home-logo-avatar-image"
       />
     );
   } else if (logo.kind !== 'pending') {
     content = (
-      <Image source={COMETTO_FACE} style={styles.logoImage} testID="home-logo-brand-image" />
+      <Image source={comettoSourceFor(size)} style={[styles.logoImage, box]} testID="home-logo-brand-image" />
     );
   }
   return (
     <View
-      style={[styles.logo, !flat && styles.raised]}
+      style={[styles.logo, box, !flat && styles.raised]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       testID={`home-logo-${logo.kind}`}>

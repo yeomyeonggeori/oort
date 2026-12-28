@@ -109,6 +109,7 @@ import {useHomeTop} from '../features/home/useHomeTop';
 import {useHidden} from '../features/moderation/hiddenContext';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading} from '../features/home/workspaceLogo';
+import {useSayArrival} from '../features/workspace/arrival';
 import {WORKSPACE_LOGO, WorkspaceLogoSlot} from '../features/home/WorkspaceLogoSlot';
 import {
   buildSidebarSections,
@@ -156,6 +157,7 @@ import {haptics} from '../lib/haptics';
 import {useReduceMotion} from '../lib/useReduceMotion';
 import {useTabBarClearance} from '../shell/ShellChrome';
 import {useRealtime} from '../realtime/RealtimeProvider';
+import {useAccounts} from '../session/accounts';
 import {useSession} from '../session/useSession';
 import {myToolsGateOpen} from '../features/ai/aiSheetModel';
 import {MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
@@ -332,6 +334,7 @@ export default function SidebarScreen({
   onStartDm,
   onOpenInbox,
   onOpenSettings,
+  onOpenWorkspaces,
   onChannelLeft,
   onDmLeftReceipt,
   dmLeftReceipt = null,
@@ -383,6 +386,8 @@ export default function SidebarScreen({
    * 얼굴은 눌러도 아무 일이 없다 — 설정은 셸의 층이라 이 화면이 스스로 세우지 않는다.
    */
   onOpenSettings?: () => void;
+  /** 워크스페이스 시트를 연다(#4289): 왼쪽 위 로고와 그 옆 이름. 셸 밖(하네스)에서는 없다. */
+  onOpenWorkspaces?: () => void;
   /**
    * 알림을 눌렀는데 그 대화로 갈 수 없었던 이유, 한 문장 (#2569).
    *
@@ -423,6 +428,7 @@ export default function SidebarScreen({
   const identity = useWorkspaceIdentity(workspaceId);
   const formatMessage = useFormatMessage();
   const heading = workspaceHeading(formatMessage, identity);
+  const manyWorkspaces = useAccounts().accounts.length > 1;
   // 마지막 글을 주는 서버에서는 새 홈(두 칸)이 서고, 그 길이 없는 옛 서버면 아래의 채널 · DM 묶음이다(#8126, `latest.state`).
   const latest = useLatestConversations(workspaceId, rowsVisible);
   // 보던 칸과 굴린 자리는 목록이 잠깐 비켜도(불러오는 중 · 실패) 남도록 화면이 든다.
@@ -870,6 +876,7 @@ export default function SidebarScreen({
     if (on) closeRowMenu();
   }, [closeRowMenu]);
   const {say} = home;
+  useSayArrival({workspaceId, name: identity.name?.trim() ?? '', logo: heading.logo, visible: rowsVisible, say});
   const cancelRequest = useCancelRequest(
     workspaceId,
     useCallback((receipt: string) => {
@@ -1215,11 +1222,21 @@ export default function SidebarScreen({
   return (
     <Screen onCanvas={clearance > 0}>
       <View style={styles.top} onLayout={onTopHeaderLayout}>
-        <WorkspaceLogoSlot logo={heading.logo} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={formatMessage(manyWorkspaces ? 'mobile.workspaces.switch' : 'workspace.menu.fallbackTitle')}
+          disabled={onOpenWorkspaces === undefined}
+          onPress={onOpenWorkspaces}
+          style={({pressed}) => pressed && styles.avatarPressed}
+          testID="home-workspaces">
+          <WorkspaceLogoSlot logo={heading.logo} />
+        </Pressable>
         {latest.expected ? (
           <HomeHead
             name={heading.title}
             spokenName={heading.accessibilityLabel}
+            many={manyWorkspaces}
+            onOpenWorkspaces={onOpenWorkspaces}
             panes={panes}
             unread={{people: columns.people.unread, rooms: columns.rooms.unread}}
           />

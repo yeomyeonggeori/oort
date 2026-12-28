@@ -8,9 +8,12 @@
   "connect.phoneWelcome.entryPlaceholder": "team.example.com または招待リンク",
   "connect.phoneWelcome.entryClaimUnsupported": "設定リンクはWebまたはMacアプリで開いてください。ここにはワークスペースのアドレスか招待リンクを入力します。",
   "connect.phoneWelcome.backToEntryHint": "アドレスや招待リンクの入力画面に戻ります。",
+  "connect.phoneWelcome.cameraDenied": "カメラを使えないため、QRコードを読み取れません。",
   "connect.phoneScan.incompleteInvite": "この招待QRコードは不完全です。",
   "connect.phoneScan.unknown": "このQRコードは、oortの招待でもデバイス連携でもありません。",
   "connect.phoneJoin.inviteOver": "この招待は今は使えません。\n{reason}",
   "connect.phoneWelcome.cameraDeniedDetail": "アドレスまたは招待リンクですぐに入れます。",
-  "connect.phoneWelcome.cameraHint": "カメラが起動します。"
+  "connect.phoneWelcome.cameraHint": "カメラが起動します。",
+  "connect.phoneJoin.joining": "参加中",
+  "connect.phoneSignIn.signingIn": "ログイン中"
 }
