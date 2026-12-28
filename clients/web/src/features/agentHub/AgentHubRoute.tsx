@@ -87,6 +87,7 @@ import {
   type AgentRunSummary,
   type RosterMember,
 } from "@momo/core/lib/api";
+import { agentAiHeading, outsideModelLine } from "@momo/core/features/agents/agentModelLine";
 import {
   agentMembers,
   canManageAgentConnection,
@@ -879,6 +880,7 @@ function AgentProfileSection({
   const currentWork = signals[0];
   const owner = memberFor(directory, agent.ownerHumanId);
   const connection = hostedConnectionForAgent(hosted.data ?? [], agent.id);
+  const outsideModel = outsideModelLine(formatMessage, agent, connection?.subscriptionHarness);
 
   return (
     <div className="flex flex-col gap-6 p-4">
@@ -949,14 +951,14 @@ function AgentProfileSection({
               {lifecycleLabel(agent, canReadPrivate ? handle.profile : null, false, false, formatMessage)}
             </dd>
           </div>
-          {canReadPrivate && (<>
+          {canReadPrivate && outsideModel === null && (<>
           <div className="grid grid-cols-3 gap-2">
             <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.model")}</dt>
             <dd
               className="col-span-2 min-w-0 break-words text-ink"
               data-testid="agent-hub-model-summary"
             >
-              {effectiveModelLabel(handle.profile, agent)}
+              {effectiveModelLabel(formatMessage, handle.profile, agent)}
             </dd>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -1085,20 +1087,19 @@ function AgentProfileSection({
           </p>
         </section>
 
-        <section className="flex flex-col gap-3">
-          <div>
-            <h3 className="text-body font-semibold text-ink">모델</h3>
-            <p className="text-meta text-ink-muted">
-              비워 두면 에이전트 기본 모델 {inheritedModel || "미지정"}을 사용해요.
-            </p>
-          </div>
+        <section className="flex flex-col gap-3" data-testid="agent-hub-ai">
+          <h3 className="text-body font-semibold text-ink">{agentAiHeading(formatMessage, agent)}</h3>
+          {/* 모델은 에이전트의 것이라 바꾸는 곳은 여기 하나다. 밖에서 붙은 에이전트는 고르는 칸 대신 누가 정하는지만 말한다(ADR-0134 증보 2026-12-28). */}
+          {outsideModel !== null ? (
+            <p className="text-body text-ink-muted" data-testid="agent-hub-model-outside">{outsideModel}</p>
+          ) : (
           <RoutingFields
             idPrefix="agent-hub-routing"
             table={table}
             models={models}
             allowedModelsReceived={allowedModels !== null}
             inheritedModel={inheritedModel}
-            modelInheritLabel={agentModelInheritLabel(inheritedModel)}
+            modelInheritLabel={agentModelInheritLabel(formatMessage, inheritedModel)}
             effortInheritLabel={agentEffortInheritLabel(
               table ? effortsForModel(table, modelForEfforts).defaultEffort : null
             )}
@@ -1126,6 +1127,7 @@ function AgentProfileSection({
                 : null
             }
           />
+          )}
         </section>
 
         {(localError ||
@@ -1199,8 +1201,8 @@ function AgentProfileSection({
         }}
       />
 
-      {/* #3875: 운영자에게만. 서버가 403/404 를 답하면 아무것도 그리지 않는다. */}
-      <AgentProviderPinSection agent={agent} offline={offline} />
+      {/* #3875: 운영자에게만. 서버가 403/404 를 답하면 아무것도 그리지 않는다. 밖에서 붙은 에이전트에는 우리 연결이 닿지 않는다. */}
+      {outsideModel === null && <AgentProviderPinSection agent={agent} offline={offline} />}
         </>
       )}
 

@@ -28,7 +28,11 @@ export const messageKeys = [
   "directory.callCometto.seated",
   "directory.count.summary",
   "directory.defaultIdentity.asleep",
+  "directory.hubDetail.aiHeading",
+  "directory.hubDetail.followsDefaultAi",
   "directory.hubDetail.model",
+  "directory.hubDetail.modelChosenBy",
+  "directory.hubDetail.modelChosenOutside",
   "directory.hubDetail.started",
   "directory.hubDetail.status",
   "directory.lifecycle.cancel",
@@ -248,7 +252,22 @@ export const argumentSpecs = {
     "people": "number"
   },
   "directory.defaultIdentity.asleep": {},
+  "directory.hubDetail.aiHeading": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "directory.hubDetail.followsDefaultAi": {},
   "directory.hubDetail.model": {},
+  "directory.hubDetail.modelChosenBy": {
+    "agent": "string",
+    "josa": "string",
+    "provider": "string",
+    "providerJosa": "string"
+  },
+  "directory.hubDetail.modelChosenOutside": {
+    "agent": "string",
+    "josa": "string"
+  },
   "directory.hubDetail.started": {},
   "directory.hubDetail.status": {},
   "directory.lifecycle.cancel": {},
@@ -550,7 +569,11 @@ export interface MessageArgs {
   "directory.callCometto.seated": Record<string, never>;
   "directory.count.summary": { agents: number; people: number };
   "directory.defaultIdentity.asleep": Record<string, never>;
+  "directory.hubDetail.aiHeading": { agent: string; josa: string };
+  "directory.hubDetail.followsDefaultAi": Record<string, never>;
   "directory.hubDetail.model": Record<string, never>;
+  "directory.hubDetail.modelChosenBy": { agent: string; josa: string; provider: string; providerJosa: string };
+  "directory.hubDetail.modelChosenOutside": { agent: string; josa: string };
   "directory.hubDetail.started": Record<string, never>;
   "directory.hubDetail.status": Record<string, never>;
   "directory.lifecycle.cancel": Record<string, never>;

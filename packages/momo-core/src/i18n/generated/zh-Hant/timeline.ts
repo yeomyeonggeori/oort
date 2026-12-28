@@ -17,6 +17,422 @@ export const catalog: MessageCatalog = {
       "value": " 頻道。工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
     }
   ],
+  "timeline.agentCall.again": [
+    {
+      "type": 0,
+      "value": "再次請求"
+    }
+  ],
+  "timeline.agentCall.againFailed": [
+    {
+      "type": 5,
+      "value": "reason",
+      "options": {
+        "limit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "再次請求的次數已用完，請明天再試。"
+            }
+          ]
+        },
+        "deleted": {
+          "value": [
+            {
+              "type": 0,
+              "value": "呼叫它的訊息已被刪除，無法再次請求。"
+            }
+          ]
+        },
+        "full": {
+          "value": [
+            {
+              "type": 0,
+              "value": "此對話已沒有空位。"
+            }
+          ]
+        },
+        "agent": {
+          "value": [
+            {
+              "type": 0,
+              "value": "現在無法呼叫此代理。"
+            }
+          ]
+        },
+        "room": {
+          "value": [
+            {
+              "type": 0,
+              "value": "現在無法在此對話中請求。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "無法再次請求，請稍後再試。"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.againLabel": [
+    {
+      "type": 0,
+      "value": "再次請求"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "timeline.agentCall.asking": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "有人"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 想呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.cancelled": [
+    {
+      "type": 0,
+      "value": "呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 的請求已取消"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.expired": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "無人回覆，請求已過期"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "時間已過，請求已過期"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.inboxQuestion": [
+    {
+      "type": 0,
+      "value": "要讓 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入"
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你與 "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 的對話"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "此對話"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "嗎？"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.place": [
+    {
+      "type": 0,
+      "value": "與 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的對話"
+    }
+  ],
+  "timeline.agentCall.question": [
+    {
+      "type": 0,
+      "value": "要讓 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 加入此對話嗎？"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.rejected": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你已拒絕"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 已拒絕"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "請求已被拒絕"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.scope": [
+    {
+      "type": 0,
+      "value": "它只會看到加入之後的訊息和呼叫它的那一則訊息。你可以隨時移除它。"
+    }
+  ],
+  "timeline.agentCall.someAgent": [
+    {
+      "type": 0,
+      "value": "代理"
+    }
+  ],
+  "timeline.agentCall.waiting": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "已呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "正在呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "等待 "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 核准"
+            }
+          ]
+        },
+        "more": {
+          "value": [
+            {
+              "type": 0,
+              "value": "等待 "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 和另外 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " 人核准"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "等待核准"
+            }
+          ]
+        }
+      }
+    }
+  ],
   "timeline.appearanceCard.accentTitle": [
     {
       "type": 0,

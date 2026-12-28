@@ -11,7 +11,6 @@ import { DecisionStage } from "@/features/decisionStage/LazyDecisionStage";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
 import { AgentProfileDialog } from "@/features/routing/LazyAgentProfileDialog";
-import { MentionRoutingBar } from "@/features/routing/LazyMentionRoutingBar";
 import { ScheduleDialog } from "@/features/scheduled/LazyScheduleDialog";
 import { LeaveWorkspaceDialog } from "@/features/settings/LazyLeaveWorkspaceDialog";
 import { PresenceDndDialog } from "@/features/sidebar/LazyPresenceDndDialog";
@@ -20,7 +19,7 @@ import { ThreadPanel } from "@/features/timeline/LazyThreadPanel";
 import { AddWorkspaceDialog } from "@/features/workspace/LazyAddWorkspaceDialog";
 
 /** 대화를 읽고 쓰다가 바로 닿는 것. */
-export const TALK_PARTS = [ThreadPanel, CommandSuggestion, MentionRoutingBar, EmojiPickerDialog, ImageLightbox];
+export const TALK_PARTS = [ThreadPanel, CommandSuggestion, EmojiPickerDialog, ImageLightbox];
 
 /** 가끔 여는 판과 창. */
 export const RARE_PARTS = [

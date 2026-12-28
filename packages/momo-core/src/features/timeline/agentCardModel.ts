@@ -34,6 +34,7 @@ import {
   type MessagePreview,
 } from "../approvals/messagePreview";
 import { isAgentAuthored, type AuthorKind } from "./serverResultAuthor";
+import { isPlaceholderModel } from "../routing/routingModel";
 
 // =============================================================================
 // Agent card model (R-1 §4). Pure: no DOM, no fetch, no React, so the status
@@ -440,7 +441,7 @@ export function agentCost(props: Props): AgentCost | null {
     estimated: readBoolean(usage, "was_estimated") === true,
   };
   const model = readString(usage, "model");
-  if (model !== undefined) cost.model = model;
+  if (model !== undefined && !isPlaceholderModel(model)) cost.model = model;
   const promptTokens = readNumber(usage, "prompt_tokens");
   if (promptTokens !== undefined) cost.promptTokens = promptTokens;
   const completionTokens = readNumber(usage, "completion_tokens");

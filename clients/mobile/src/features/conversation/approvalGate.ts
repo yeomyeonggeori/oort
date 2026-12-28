@@ -6,6 +6,7 @@ import type {
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import type {SecretOnce} from '@momo/core/features/approvals/secretOnce';
 import type {ApprovalWait} from '@momo/core/features/agents/workingSignal';
+import {AGENT_CALL_ACTION} from '@momo/core/features/timeline/agentCall';
 
 // =============================================================================
 // 타임라인 승인 카드가 결정 가능한가
@@ -109,6 +110,8 @@ export function approvalGates(
  * 「이 채널의 대기 승인」은 `approvalGates` 가 이미 정한 판정이다(채널로 거르고, 대기가 아닌 것은 대기로 읽지 않는다 — 「모르면
  * 기다림으로 세우지 않는다」). 그 판정을 한 번 더 쓰지 않고 그 결과를 읽는다: 컨트롤이 서는 승인과 줄이 기다린다고 말하는 승인이
  * 갈라질 길이 없다. 기한이 지난 승인을 거르는 것은 시계가 있는 쪽(`applyApprovalWaits`)의 일이다.
+ *
+ * 에이전트를 부르는 요청은 세지 않는다(#8126): 아직 들어오지 않은 에이전트라 이 대화에 하던 일이 없고, 대화 가운데의 줄이 말한다.
  */
 export function approvalWaits(
   approvals: readonly Approval[] | undefined,
@@ -117,7 +120,7 @@ export function approvalWaits(
   const waits: ApprovalWait[] = [];
   const pending = approvalGates(approvals, channelId);
   for (const approval of approvals ?? []) {
-    if (!pending.has(approval.id)) continue;
+    if (!pending.has(approval.id) || approval.workspaceActionId === AGENT_CALL_ACTION) continue;
     waits.push({
       channelId: approval.channelId,
       requestedBy: approval.requestedBy,

@@ -5,6 +5,7 @@ import {
   updateReadState,
   uuidEq,
   type ApprovalStatus,
+  type Channel,
 } from '@momo/core/lib/api';
 import {
   approvalItem,
@@ -15,6 +16,7 @@ import {
   type FeedItem,
 } from '@momo/core/features/inbox/model';
 import {serverSaysAbsent} from '@momo/core/features/capabilities/serverSurfaces';
+import {agentCallItem, isOthersAgentCall} from '@momo/core/features/inbox/agentCallItem';
 import {
   mailboxPlace,
   type MailboxPlace,
@@ -135,6 +137,8 @@ function retryUnlessAbsent(failureCount: number, error: unknown): boolean {
 
 export interface FeedContext {
   directory: Directory;
+  /** 내 채널 목록. */
+  channels: readonly Channel[];
   labelFor: (channelId: string) => string;
   /**
    * 받은함 출처 줄의 장소(#5696, 코어 `mailboxPlace` — 웹과 같은 판정). 내 채널 목록에 있으면 그 채널로, 없으면
@@ -206,8 +210,8 @@ export function useFeedContext(): FeedContext {
   // Stable identity: each feed memoises its rows against this object, so a fresh
   // one per render would rebuild every row on every keystroke elsewhere.
   return useMemo(
-    () => ({directory, labelFor, placeFor, actorFor, isLoading}),
-    [directory, labelFor, placeFor, actorFor, isLoading],
+    () => ({directory, channels, labelFor, placeFor, actorFor, isLoading}),
+    [directory, channels, labelFor, placeFor, actorFor, isLoading],
   );
 }
 
@@ -261,7 +265,7 @@ export interface NeedsActionFeed extends Feed {
 
 export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   const formatMessage = useFormatMessage();
-  const {workspaceId} = useSession();
+  const {member, workspaceId} = useSession();
   const context = useFeedContext();
   const progress = useSyncExternalStore(
     subscribeRunProgress,
@@ -280,8 +284,8 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   const mask = useMaskItem();
   const items = useMemo(() => {
     return orderFeed(
-      (query.data ?? []).map(approval =>
-        mask(
+      (query.data ?? []).flatMap(approval => {
+        const item = agentCallItem(
           approvalItem(
             formatMessage,
             approval,
@@ -294,11 +298,13 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
                 ?.find(run => uuidEq(run.id, approval.runId)),
             },
           ),
-          approval.requestMessageId,
-        ),
-      ),
+          approval,
+          {formatMessage, viewerId: member.id, channels: context.channels, directory: context.directory, nowMs},
+        );
+        return item === null ? [] : [mask(item, approval.requestMessageId)];
+      }),
     );
-  }, [query.data, context, nowMs, progress, formatMessage, mask]);
+  }, [query.data, context, nowMs, progress, formatMessage, mask, member.id]);
 
   return {
     items,
@@ -317,7 +323,7 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
  */
 export function useSettledApprovals(enabled: boolean): Feed {
   const formatMessage = useFormatMessage();
-  const {workspaceId} = useSession();
+  const {member, workspaceId} = useSession();
   const context = useFeedContext();
   const client = useQueryClient();
   const progress = useSyncExternalStore(
@@ -347,7 +353,8 @@ export function useSettledApprovals(enabled: boolean): Feed {
   const mask = useMaskItem();
   const items = useMemo(() => {
     return orderFeed(
-      queries.approvals.map(approval =>
+      // 남이 답한 부르기 요청은 내가 끝낸 일이 아니다(#8126).
+      queries.approvals.filter(approval => !isOthersAgentCall(approval, member.id)).map(approval =>
         mask(
           approvalItem(
             formatMessage,
@@ -365,7 +372,7 @@ export function useSettledApprovals(enabled: boolean): Feed {
         ),
       ),
     );
-  }, [queries.approvals, context, nowMs, progress, formatMessage, mask]);
+  }, [queries.approvals, context, nowMs, progress, formatMessage, mask, member.id]);
 
   const refetch = useCallback(
     () =>

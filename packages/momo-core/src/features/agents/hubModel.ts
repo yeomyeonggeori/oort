@@ -1,6 +1,7 @@
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
 import { uuidEq, type AgentProfile, type AgentRunStatus, type AgentRunSummary, type MembershipRole, type RosterMember } from "../../lib/api";
+import { isPlaceholderModel } from "../routing/routingModel";
 import { isStaleSignal, type AgentWorkingSignal } from "./workingSignal";
 
 // =============================================================================
@@ -92,14 +93,15 @@ export function runStatusLabel(
 
 /** What this agent is running now. `null` profile = 아직 읽지 못한 상태. */
 export function effectiveModelLabel(
+  formatMessage: MessageService["formatMessage"],
   profile: AgentProfile | null,
   agent: RosterMember
 ): string {
   const inherited = agent.agentModel?.trim() ?? "";
   const preferred = profile?.modelPref?.trim() ?? "";
-  if (preferred !== "") return preferred;
-  if (inherited !== "") return `${inherited} (에이전트 기본)`;
-  return "지정된 모델 없음";
+  if (!isPlaceholderModel(preferred)) return preferred;
+  if (inherited === "") return "지정된 모델 없음";
+  return isPlaceholderModel(inherited) ? formatMessage("directory.hubDetail.followsDefaultAi") : `${inherited} (에이전트 기본)`;
 }
 
 /**

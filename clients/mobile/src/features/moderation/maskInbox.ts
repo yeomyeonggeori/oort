@@ -22,7 +22,7 @@ export function useMaskItem(): (item: FeedItem, messageId: string | undefined) =
   return useCallback(
     (item, messageId) => {
       if (verdictOf(messageId) === null) return item;
-      return {...item, actor: text, actorMemberId: undefined, actorIsAgent: false, predicate: '', detail: undefined, note: undefined, managedBy: undefined, hidden: true};
+      return {...item, actor: text, actorMemberId: undefined, actorIsAgent: false, predicate: '', detail: undefined, note: undefined, managedBy: undefined, agentCall: undefined, hidden: true};
     },
     [verdictOf, text],
   );

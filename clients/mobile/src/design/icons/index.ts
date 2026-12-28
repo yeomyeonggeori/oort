@@ -124,6 +124,10 @@ export const CONV_ICONS = {
   // 글 꼬리 「명령줄에서」 표지(#7454, ADR-0216 D8 · S7). Lucide `terminal`(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로 —
   // polyline `4 17 10 11 4 5` + line `12,19→20,19`)을 같은 레시피(선 1.8, viewBox 24, 12pt 의 1·2·3배: `rsvg-convert -w <12|24|36>`)로 옮겨 담았다.
   terminal: require('./terminal12.png') as ImageSourcePropType,
+  // 에이전트를 부른 줄의 표지(#8126): 거부는 Lucide `ban`, 만료는 `clock`(들어옴은 위 `check`). ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로를 같은
+  // 레시피(선 1.8, viewBox 24, 14pt 의 1·2·3배)로 옮겨 담았다.
+  ban: require('./ban14.png') as ImageSourcePropType,
+  late: require('./clock14.png') as ImageSourcePropType,
   // 꾹 누르기 메뉴(#8126, 확정 시안 phone-ui-a). Lucide `message-square` · `copy` · `pencil` · `ellipsis` · `pin` · `pin-off` · `trash-2` ·
   // `chevron-left` · 신호 글의 `pause` · `hand` · `undo-2`(20pt)와 `smile-plus`(18pt, 스레드 원글의 반응 더하기). ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로를 같은 레시피(선 1.8,
   // viewBox 24, `rsvg-convert` 1·2·3배)로 옮겨 담았다.
@@ -187,6 +191,8 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   headphones: 20,
   micOff: 14,
   terminal: 12,
+  ban: 14,
+  late: 14,
   thread: 20,
   copy: 20,
   pencil: 20,

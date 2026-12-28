@@ -148,9 +148,10 @@ export function ApprovalDecision({
   /**
    * 버튼 모양. `pill` 은 대화 안 에이전트 카드의 행동 줄(DS2-4, 시안 A `.a-pill`:
    * 주 = 잉크, 보조 = surface2, 반경 알약)이다. 인박스·잠금화면은 `box`다 — 반경과 보조
-   * 단추의 모양만 다르고, 승인 채움은 세 모양 모두 잉크다(#5134).
+   * 단추의 모양만 다르고, 승인 채움은 세 모양 모두 잉크다(#5134). `line` 은 상자 없이 대화 가운데에 선 줄(`AgentCallLine`)의 단추다: 알약이
+   * 제 글만큼만 넓고 가운데에 나란히 선다.
    */
-  shape?: 'box' | 'pill' | 'request';
+  shape?: 'box' | 'pill' | 'request' | 'line';
   subject?: string;
   approvalId: string;
   /**
@@ -195,7 +196,9 @@ export function ApprovalDecision({
   lead?: string | null;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const pill = shape === 'pill' || shape === 'request';
+  const pill = shape !== 'box';
+  /** 제 글만큼만 넓은 알약. */
+  const hug = confirmBeforeCommit || shape === 'line';
   const {workspaceId} = useSession();
   const formatMessage = useFormatMessage();
   const queryClient = useContext(QueryClientContext);
@@ -408,7 +411,7 @@ export function ApprovalDecision({
       onPress={() => onActionPress('approve')}
       style={({pressed}) => [
         styles.button,
-        confirmBeforeCommit && styles.inlinePillButton,
+        hug && styles.inlinePillButton,
         // 이제 이 탭이 결정이다 — 주 액션은 채움으로 선다(웹 `variant="default"`).
         // 어떤 얼굴을 입는지는 위 `approveInk`·`approveLocked` 가 정한다.
         approveInk
@@ -455,7 +458,7 @@ export function ApprovalDecision({
       onPress={() => onActionPress('reject')}
       style={({pressed}) => [
         styles.button,
-        confirmBeforeCommit && styles.inlinePillButton,
+        hug && styles.inlinePillButton,
         styles.buttonQuiet,
         pill && styles.pillButton,
         // 잠긴 모양은 **반대편**만 입는다. 자기 결정이 나가는 중인 버튼은 흐리지
@@ -596,7 +599,7 @@ export function ApprovalDecision({
           onLayout={event => {
             buttonsHeightRef.current = event.nativeEvent.layout.height;
           }}
-          style={[styles.buttons, confirmBeforeCommit && styles.buttonsWrap]}
+          style={[styles.buttons, hug && styles.buttonsWrap, shape === 'line' && styles.lineButtons]}
           testID={`${testIDPrefix}-buttons`}>
           {rejectButton}
           {approveButton}
@@ -626,6 +629,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderRadius: radius.pill,
     paddingHorizontal: space.md,
   },
+  lineButtons: {justifyContent: 'center', paddingTop: space.xs},
   inlinePillButton: {
     flex: 0,
     flexGrow: 0,

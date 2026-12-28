@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RosterMember } from "../../lib/api";
 import { CLAUDE_SUBSCRIPTION_AGENT_PAUSED } from "./aiHubModel";
-import { agentWillNotAnswer, answeringMentionTarget, composerAgentNotice, mentionAnnotation } from "./aiMention";
+import { composerAgentNotice, mentionAnnotation } from "./aiMention";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 
@@ -117,45 +117,6 @@ describe("composerAgentNotice", () => {
     expect(composerAgentNotice(koFm, [teamKey, otherSub, otherKey], VIEWER)).toBe(
       "민수의 Claude Code는 민수 님만 부를 수 있어요. 보내도 답하지 않아요. 외 1명도 답하지 않아요."
     );
-  });
-});
-
-describe("agentWillNotAnswer", () => {
-  it("is true only for agents that cannot be called or are paused", () => {
-    expect(agentWillNotAnswer(otherSub, VIEWER)).toBe(true);
-    expect(agentWillNotAnswer(otherKey, VIEWER)).toBe(true);
-    expect(agentWillNotAnswer(pausedMine, VIEWER)).toBe(true);
-    expect(agentWillNotAnswer(teamKey, VIEWER)).toBe(false);
-    expect(agentWillNotAnswer(mineSub, VIEWER)).toBe(false);
-    expect(agentWillNotAnswer(otherSub, null)).toBe(false);
-  });
-});
-
-describe("answeringMentionTarget", () => {
-  it("keeps the target as is when everyone called answers", () => {
-    const many = { kind: "many" as const, agents: [teamKey, mineSub] };
-    expect(answeringMentionTarget(many, VIEWER)).toBe(many);
-    const one = { kind: "one" as const, agent: teamKey };
-    expect(answeringMentionTarget(one, VIEWER)).toBe(one);
-    expect(answeringMentionTarget({ kind: "none" }, VIEWER)).toEqual({ kind: "none" });
-  });
-
-  it("drops agents that will not answer and folds many into one", () => {
-    expect(answeringMentionTarget({ kind: "many", agents: [teamKey, otherSub] }, VIEWER)).toEqual({
-      kind: "one",
-      agent: teamKey,
-    });
-  });
-
-  it("keeps many when two or more still answer", () => {
-    expect(
-      answeringMentionTarget({ kind: "many", agents: [teamKey, otherSub, mineSub, pausedMine] }, VIEWER)
-    ).toEqual({ kind: "many", agents: [teamKey, mineSub] });
-  });
-
-  it("folds to none when nobody answers", () => {
-    expect(answeringMentionTarget({ kind: "many", agents: [otherSub, otherKey] }, VIEWER)).toEqual({ kind: "none" });
-    expect(answeringMentionTarget({ kind: "one", agent: pausedMine }, VIEWER)).toEqual({ kind: "none" });
   });
 });
 

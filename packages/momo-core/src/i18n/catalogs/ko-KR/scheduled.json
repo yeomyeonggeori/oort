@@ -20,7 +20,6 @@
   "scheduled.menu.custom": "직접 고르기…",
   "scheduled.menu.customDetail": "날짜와 시간을 골라요",
   "scheduled.menu.zone": "{zone} 기준이에요",
-  "scheduled.menu.routingNote": "모델 지정은 예약에 담기지 않아요",
   "scheduled.preset.tomorrow": "내일",
   "scheduled.preset.nextMonday": "다음 주 월요일",
   "scheduled.preset.labelTime": "{label} {time}",

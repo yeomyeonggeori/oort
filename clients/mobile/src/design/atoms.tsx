@@ -657,6 +657,35 @@ export function DangerButton(buttonProps: ButtonProps): React.JSX.Element {
   return <ButtonFace kind="danger" {...buttonProps} />;
 }
 
+/**
+ * 글 사이에 선 글자 단추(밑줄). 상자를 두지 않는 가운데 줄에서 한 가지 일을 시킬 때만 쓴다(「다시 요청」, #8126). 보이는 것은 글자뿐이고 누르는
+ * 넓이는 44다. 일하는 중에는 글자를 흐리게 하지 않는다 — 글자가 「보내는 중」으로 바뀌어 이미 말한다.
+ */
+export function TextAction({label, accessibilityLabel, busy = false, disabled = false, onPress, testID}: {
+  label: string;
+  /** 보이는 글자만으로는 무엇에 대한 일인지 모를 때의 낭독 이름. */
+  accessibilityLabel?: string;
+  busy?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const off = busy || disabled;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{busy, disabled: off}}
+      disabled={off}
+      onPress={onPress}
+      style={({pressed}) => [styles.textAction, pressed && styles.textActionPressed]}
+      testID={testID}>
+      <Sentence style={[styles.textActionLabel, disabled && styles.textActionOff]}>{label}</Sentence>
+    </Pressable>
+  );
+}
+
 /** An inline failure attached to a form, rather than a whole-surface state. */
 export function FailureBanner({
   message,
@@ -960,6 +989,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   retryRow: {flexDirection: 'row'},
   failureText: {color: color.dangerText, fontSize: font.label, lineHeight: 20},
+  textAction: {minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
+  textActionPressed: {opacity: PRESSED_OPACITY},
+  textActionLabel: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text, textDecorationLine: 'underline'},
+  textActionOff: {color: color.textMuted},
   sectionLabel: {
     paddingHorizontal: SAFE_GUTTER,
     paddingTop: space.lg,

@@ -8,7 +8,7 @@ import {contrast} from '@momo/core/design/color';
 
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {darkPalette, lightPalette} from '../src/design/tokens';
-import {approval, COMETTO, confirmation, flatOf, HIDDEN, landedOn, launch, openHome, sent, toPane, world, type HomeWorld} from './fixtures/homeServer';
+import {approval, COMETTO, confirmation, flatOf, HIDDEN, JIAN, landedOn, launch, ME, openHome, sent, toPane, world, type HomeWorld} from './fixtures/homeServer';
 import {connect} from './fixtures/workServer';
 import {installAppClock, jsonResponse, settle, SHELL_WAIT_TEST_TIMEOUT_MS} from './testkit';
 
@@ -61,6 +61,15 @@ describe('한 장', () => {
     // 돌아오면 그대로다.
     fireEvent.press(screen.getByTestId('tab-home'));
     expect(front()).toEqual(['ap-1']);
+  });
+
+  it('에이전트를 부르는 요청은 어느 대화에 들이는지 말하고, 남이 답할 요청은 서지 않는다', async () => {
+    const call = (target: string) => ({channelId: 'dm-jian', requestedBy: COMETTO, actionType: 'workspace_action', payload: {action: {id: 'dm.agent.admit', args: {}, pins: {target}}}});
+    await openHome(world({approvals: [approval('ap-1', call(ME)), approval('ap-2', call(JIAN))]}));
+    await screen.findByTestId('home-waiting-approve-ap-1');
+    expect(card().getByText('백지안 님과의 대화')).toBeTruthy();
+    expect(card().getByText(/이 대화에 들여도 될까요\?$/)).toBeTruthy();
+    expect(screen.queryByTestId('home-waiting-more')).toBeNull();
   });
 
   it('하나뿐이면 「N건 더」가 없다', async () => {

@@ -187,6 +187,7 @@ import {
 import type {MessageRowActions} from '../features/conversation/MessageRow';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
 import {findAnswer} from '@momo/core/features/timeline/findAnswer';
+import {agentCallAbove, foldAgentCalls} from '@momo/core/features/timeline/agentCall';
 import {HoldDimLayer} from '../features/conversation/holdDim';
 import {ThreadPanel} from '../features/conversation/ThreadPanel';
 import {useLayerClose} from '../nav/EdgeSwipeBack';
@@ -2430,6 +2431,17 @@ export default function ConversationScreen({
     }
     requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
   }, [anchor, workspaceId, channelId, timeline.status, timeline.state.messages, requestJump, formatMessage]);
+  // 내 답을 기다리는 부름(#8126)이 다른 글에 밀려 올라가 있으면, 갈 곳을 들고 온 것이 아닐 때 그 줄로 들어간다. 대화마다 한 번이다.
+  const askedChannelRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (timeline.status !== 'ready' || askedChannelRef.current === channelId) return;
+    askedChannelRef.current = channelId;
+    if (anchor) return;
+    const rows = timeline.state.messages.flatMap(message => (message.rootId === undefined ? [{kind: 'message', message}] : []));
+    const {items, calls} = foldAgentCalls(rows, directory, member.id);
+    const above = agentCallAbove(items, calls, member.id, Date.now());
+    if (above !== undefined) requestJump('approval', above.id, above.seq);
+  }, [anchor, channelId, timeline.status, timeline.state.messages, directory, member.id, requestJump]);
   // 떠난 화면에 늦게 온 답은 아무것도 열지 않는다.
   useEffect(() => () => {
     firedEntryAnchorRef.current = null;
