@@ -540,7 +540,7 @@ describe("기본 AI 표: 평문 기능 이름, 누구를 위한지, 고르지 �
     await rtlWaitFor(() => expectOne("teamAgent", "present"));
     expectOne("summary", "present");
     expectOne("localTerminal", "present");
-    expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약은 여기서 AI를 고를 때까지 만들지 않아요");
+    expect(q("ai-default-summary-unset")?.textContent).toContain("채널 요약도 팀 에이전트와 같은 AI로 만들어요");
     // 누구를 위한 줄인지는 줄이 속한 묶음 머리가 말한다(시안 10 H4).
     const groupOf = (row: string) =>
       q(`ai-default-${row}`)?.closest<HTMLElement>('section[data-testid^="ai-defaults-group-"]') ?? null;

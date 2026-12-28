@@ -87,17 +87,13 @@ describe("기본 AI 표의 「고르지 않으면」 문장은 코어 판정과 
     expect(defaultAiUnsetSentence("teamAgent", "present")).toContain("목록 맨 위의 팀 API 키");
   });
 
-  it("첫 인사 · 채널 요약: 키가 없으면 코어 문장과 같고, 키가 있어도 채널 요약은 돌지 않는다고 말한다", () => {
+  it("첫 인사 · 채널 요약: 키가 없으면 코어 문장과 같고, 키가 있으면 팀 에이전트와 같은 AI로 만든다고 말한다(#8097)", () => {
     const coreAbsent = resolveRow("summary", {}, input(STATES.absent));
     expect(coreAbsent.state).toBe("fallback");
     const sentence = defaultAiUnsetSentence("summary", "absent");
     expect(sentence).toContain("요약은 만들지 않아요");
     expect(sentence).toContain("정해진 문구");
-    const withKey = defaultAiUnsetSentence("summary", "present");
-    expect(withKey).toContain("첫 인사는 목록 맨 위의 팀 API 키로");
-    expect(withKey).toContain("채널 요약은 여기서 AI를 고를 때까지 만들지 않아요");
-    // 채널 요약이 팀 키로 답한다는 말이 어디에도 없다.
-    expect(withKey).not.toMatch(/채널 요약[^.]*팀 API 키로 (답|만들|나)/);
+    expect(defaultAiUnsetSentence("summary", "present")).toBe("첫 인사와 채널 요약도 팀 에이전트와 같은 AI로 만들어요.");
   });
 
   it("모르는 상태(hidden·loading·error)에서는 키가 있다 없다를 단정하지 않는다", () => {
@@ -130,7 +126,7 @@ describe("키 표의 보조 계산", () => {
     }
   });
 
-  it("쓰는 곳: 맨 위 키는 고르지 않은 기능을 모두 받고, 채널 요약은 고른 자리에서만 돈다", () => {
+  it("쓰는 곳: 맨 위 키는 고르지 않은 기능을 모두 받고, 채널 요약은 서버가 말한 자리에만 선다", () => {
     expect(usesKo(0, { teamAgent: null, summary: null })).toEqual([
       "말로 앱 설정 바꾸기",
       "팀 에이전트의 답",

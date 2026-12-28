@@ -264,7 +264,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "Les messages de bienvenue utilisent la première clé API d’équipe. Les résumés de canal attendent qu’une IA soit sélectionnée ici."
+      "value": "Les messages de bienvenue et les résumés de canal utilisent la même IA que l’agent d’équipe."
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [

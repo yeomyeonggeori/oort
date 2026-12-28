@@ -417,9 +417,10 @@ impl WorkerConfig {
 /// is the plan's number; an operator can only make the loop slower, cheaper or off.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemoryConfig {
-    /// `MEMORY_SUMMARY_ENABLED` (**on**; `0|false|no|off` turns it off). On means "runs when the
-    /// team 「기본 AI」 summary row resolves" — with no row it records a visible
-    /// `mem.summary.unconfigured` audit row and calls no model.
+    /// `MEMORY_SUMMARY_ENABLED` (**on**; `0|false|no|off` turns it off). On means "runs wherever the
+    /// team agent can answer" (`summary.rs`, 「Which AI writes the summaries」) — with no team key, or
+    /// a 「기본 AI」 row that no longer resolves, it records a visible `mem.summary.unconfigured` audit
+    /// row and calls no model.
     pub enabled: bool,
     /// `MEMORY_SUMMARY_POLL_SECONDS` (60) — how often a sweep looks for work.
     pub poll_interval: Duration,

@@ -326,7 +326,7 @@
   "aiHub.defaults.unsetTeamAgentAbsent": "팀 API 키가 없어 답할 수 없어요. 내 구독은 쓰지 않아요.",
   "aiHub.defaults.unsetTeamAgentTopKey": "목록 맨 위의 팀 API 키와 서버 기본 모델로 답해요. 내 구독은 쓰지 않아요.",
   "aiHub.defaults.unsetSummaryNoKey": "팀 API 키가 없어 요약은 만들지 않아요. 첫 인사는 정해진 문구를 보내요.",
-  "aiHub.defaults.unsetSummaryTopKey": "첫 인사는 목록 맨 위의 팀 API 키로 만들어요. 채널 요약은 여기서 AI를 고를 때까지 만들지 않아요.",
+  "aiHub.defaults.unsetSummaryTopKey": "첫 인사와 채널 요약도 팀 에이전트와 같은 AI로 만들어요.",
   "aiHub.defaults.unsetMacDefaultLogin": "이 맥 기본 로그인으로 열려요.",
   "aiHub.defaults.unsetAskEachTime": "매번 어떤 계정을 쓸지 물어봐요.",
   "aiHub.defaults.unsetOff": "지금은 꺼져 있어요. 기존 승인 규칙을 그대로 써요.",

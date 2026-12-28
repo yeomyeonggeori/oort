@@ -201,7 +201,7 @@
   "aiHub.defaults.unsetTeamAgentAbsent": "No hay clave API del equipo, por lo que el agente no puede responder. No se usa tu suscripción.",
   "aiHub.defaults.unsetTeamAgentTopKey": "Usa la primera clave API del equipo y el modelo predeterminado del servidor. No se usa tu suscripción.",
   "aiHub.defaults.unsetSummaryNoKey": "Sin una clave API del equipo, los resúmenes se detienen y los saludos usan texto predefinido.",
-  "aiHub.defaults.unsetSummaryTopKey": "Los saludos usan la primera clave API del equipo. Los resúmenes de canal esperan hasta que selecciones una IA aquí.",
+  "aiHub.defaults.unsetSummaryTopKey": "Los saludos y los resúmenes de canal usan la misma IA que el agente del equipo.",
   "aiHub.defaults.unsetAskEachTime": "Elegirás una cuenta cada vez.",
   "aiHub.glossary.teamAiKeyTerm": "Clave API del equipo",
   "aiHub.glossary.teamAiKeyMeaning": "El operador del servidor agrega esta clave API. El equipo la comparte y paga el uso.",

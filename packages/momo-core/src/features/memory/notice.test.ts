@@ -72,14 +72,14 @@ describe("팀 고지 문구 (#3212)", () => {
     expect(view.sends).toEqual([MEMORY_NOTICE_SENDS_UNKNOWN]);
   });
 
-  it("제공자·호스트·모델을 그대로 말하고, 게스트의 「사용자 지정」은 호스트 없이 말한다", () => {
+  it("제공자·호스트·모델을 그대로 말하고, 게스트의 「사용자 지정」은 호스트 없이, 서버가 말하지 않은 모델은 비운다", () => {
     expect(memoryNoticeView(notice()).provider).toBe("OpenAI (api.openai.com)");
     expect(memoryNoticeView(notice()).model).toBe("gpt-5.4-mini");
     const guest = memoryNoticeView(
       notice({ summary: { configured: true, provider: { name: "사용자 지정" } } })
     );
     expect(guest.provider).toBe("사용자 지정");
-    expect(guest.model).toBe("AI 서비스의 기본 모델");
+    expect(guest.model).toBeNull();
   });
 
   it("임베딩은 서버 안에서만 만든다고 말한다", () => {
@@ -90,6 +90,7 @@ describe("팀 고지 문구 (#3212)", () => {
   it("요약 AI가 없거나 꺼졌거나 멈춘 동안은 아무것도 보내지 않는다고 말하고, 없으면 보내는 목록도 비운다", () => {
     const none = memoryNoticeView(notice({ sending: false, summary: { configured: false } }));
     expect(none.status).toContain("아무것도 보내지 않아요");
+    expect(none.model).toBe("없음");
     expect(none.sends).toEqual([]);
     expect(none.sending).toBe(false);
     expect(memoryNoticeView(notice({ enabled: false, sending: false })).status).toContain("꺼져 있어서");

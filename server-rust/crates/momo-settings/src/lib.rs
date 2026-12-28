@@ -113,8 +113,9 @@ pub use crypto::{
     MIN_V1_SEALED_BOX_LEN, SEALED_BOX_VERSION,
 };
 pub use default_ai::{
-    delete_default_ai, read_default_ai, sanitized_model_id, upsert_default_ai, DefaultAiRole,
-    StoredDefaultAi, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, MAX_PROBE_MODEL_IDS, TEAM_LINK_SOURCE,
+    answering_row, delete_default_ai, read_default_ai, sanitized_model_id, upsert_default_ai,
+    DefaultAiRole, StoredDefaultAi, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, MAX_PROBE_MODEL_IDS,
+    TEAM_LINK_SOURCE,
 };
 pub use egress::{is_non_public_ip, EgressDenied, EgressPolicy};
 pub use github_app::{
@@ -365,7 +366,7 @@ pub use workspace_settings::{
     TEAM_AI_LIMIT_FIELDS, TEAM_AI_LIMIT_MONTHLY_USD, TEAM_AI_ROLES_KEYS, TEAM_AI_ROLES_SETTING,
 };
 pub use workspace_team_key::{
-    authorize_workspace_team_key_admin, insert_workspace_team_key_in_worker_tx,
+    authorize_workspace_team_key_admin, automated_work_key, insert_workspace_team_key_in_worker_tx,
     list_workspace_team_keys_in_tx, normalize_allowed_models, normalize_billing_org,
     normalize_idempotency_key, normalize_pricing_version, open_workspace_team_key_for_vault,
     read_workspace_team_keys_for_worker_in_tx, revoke_workspace_team_key_in_worker_tx,
