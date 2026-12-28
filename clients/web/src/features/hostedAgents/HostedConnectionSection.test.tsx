@@ -233,6 +233,23 @@ async function waitFor(
   }
 }
 
+describe("부를 때만 오는 비서의 상태 문장 (ADR-0162 증보 22 WK9)", () => {
+  const NOW_SENTENCE = "승인한 채널에서 이 에이전트가 일할 수 있어요. 지금 응답하는지는 따로 표시돼요.";
+  const told = async (liveness: unknown, expected: string) => {
+    const host = mountLedger(wireConnection({ status: "active", liveness }));
+    await waitFor(() => host.textContent?.includes(expected) === true, expected);
+    return host.textContent ?? "";
+  };
+
+  it("신호를 보고 있는지와 마지막으로 본 때를 말한다. 그 사실이 없으면 지금 문장 그대로다", async () => {
+    const wake = { state: "quiet", by: "look", lastLookAtMs: Date.now() - 3 * 3_600_000 - 1000, confirmed: true };
+    expect(
+      await told({ state: "quiet", wake }, "지금은 신호를 보지 않아요. 부름은 하루 동안 남아요 · 마지막으로 본 때 3시간 전")
+    ).not.toContain(NOW_SENTENCE);
+    expect(await told({ state: "quiet" }, NOW_SENTENCE)).not.toContain("마지막으로 본 때");
+  });
+});
+
 describe("이미 연결된 에이전트의 모자란 권한 (#8068)", () => {
   const before = ["agent:port:connect", "agent:inbox:read", "messages:write"];
   const missing = (host: HTMLElement) =>

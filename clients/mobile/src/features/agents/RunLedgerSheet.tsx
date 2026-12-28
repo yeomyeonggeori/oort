@@ -16,6 +16,7 @@ import {
   serverFactsOf,
 } from '@momo/core/features/agents/runPhase';
 import {isUncollected, runStateWord} from '@momo/core/features/agents/runWaiting';
+import {silentRunFacts} from '@momo/core/features/agents/silentRun';
 import {
   agentLabel,
   turnStaleSentence,
@@ -48,6 +49,7 @@ import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 import {useHiddenText} from '../moderation/useHiddenText';
 import {useRunRow} from './agentRunProgressStore';
+import {useAgentLiveness} from './useAgentLiveness';
 import {
   RUN_LEDGER_POLL_MS,
   runLedgerQueryOptions,
@@ -170,11 +172,12 @@ export function SheetBody({
   );
   const tools = useMemo(() => (data === undefined ? null : workToolRecord(data)), [data]);
   const facts = serverFactsOf(progress);
+  const {liveness} = useAgentLiveness(progress.agentMemberId);
   // 시계가 아니라 **그릴 때의 시각**이다. 시간만으로 사실이 바뀌는 순간은 마감 시계(`sheetClock`)가 한 번 다시 그린다.
   const nowMs = Date.now();
   useRerenderAt(open ? nextRunDeadlineMs({facts, events, nowMs, live: connected}) : null);
   // 시트는 1분 단위로만 말한다(`minutesOnly`): 초를 말하려면 초마다 다시 그려야 한다.
-  const detail = runPhaseDetail(facts, nowMs, formatMessage, {
+  const detail = runPhaseDetail(silentRunFacts(facts, liveness), nowMs, formatMessage, {
     minutesOnly: true,
     sayAhead: isUncollected(facts, nowMs),
   });

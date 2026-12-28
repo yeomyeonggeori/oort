@@ -5,6 +5,7 @@ import { createAgentInvite, renewAgentInvite } from "./api";
 import {
   agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteFailureKey, agentInvitePasteText,
   agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, isFullAccessInviteRefused,
+  isMyAssistantInviteRefused,
   knownAgentInviteBlock, lostAgentInvite,
   nextAgentInviteDraft, parseAgentInvite, parseAgentInviteWithCode, reinvitedAgentDraft, renamedAgentInviteDraft, type AgentInvite,
 } from "./agentInvite";
@@ -62,11 +63,16 @@ describe("초대의 답 읽기 (#8153)", () => {
     expect((await createAgentInvite(WS, CHANNEL, draft)).kind).toBe("ok");
     expect((await renewAgentInvite(WS, invite().id)).kind).toBe("ok");
     expect((await createAgentInvite(WS, CHANNEL, draft, true)).kind).toBe("ok");
+    expect((await createAgentInvite(WS, CHANNEL, draft, false, true)).kind).toBe("ok");
+    expect((await createAgentInvite(WS, CHANNEL, draft, true, false)).kind).toBe("ok");
     expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
       `/v1/workspaces/${WS}/channels/${CHANNEL}/agent-invites`,
       `/v1/workspaces/${WS}/agent-invites/${invite().id}/renew`,
-      `/v1/workspaces/${WS}/channels/${CHANNEL}/agent-invites`,
+      ...Array(3).fill(`/v1/workspaces/${WS}/channels/${CHANNEL}/agent-invites`),
     ]);
+    // 「내 비서예요」는 고른 때에만 실린다. 고르지 않은 본문은 그 칸이 생기기 전과 글자까지 같다.
+    expect(calls[3]!.init.body).toBe('{"displayName":"Hermes","handle":"hermes","isMyAssistant":true}');
+    expect(calls[4]!.init.body).toBe(calls[2]!.init.body);
     expect(calls[0]!.init.body).toBe('{"displayName":"Hermes","handle":"hermes"}');
     expect(calls[1]!.init.body ?? null).toBeNull();
     expect(JSON.parse(String(calls[2]!.init.body))).toEqual({
@@ -103,6 +109,28 @@ describe("전 권한 초대 (ADR-0162 증보 20, #8092)", () => {
   });
 });
 
+describe("「내 비서예요」 (ADR-0162 증보 22 WK6, #8092)", () => {
+  it("참일 때만 읽는다: 옛 서버의 답에는 칸이 없다", () => {
+    const wire = (isMyAssistant: unknown) => parseAgentInvite({ ...invite(), approvedScopes: [], isMyAssistant });
+    expect(wire(true)).toEqual(invite({ isMyAssistant: true }));
+    for (const odd of [undefined, false, null, "true", 1]) expect(wire(odd)).toEqual(invite());
+  });
+
+  it("답을 잃은 초대를 되찾을 때 고른 것이 다른 초대는 내주지 않는다", () => {
+    const base = invite({ id: "base" }), mine = invite({ id: "mine", isMyAssistant: true });
+    const found = (isMyAssistant: boolean, rows = [mine, base]) => lostAgentInvite(rows, new Set(), ME, CHANNEL, false, isMyAssistant)?.id ?? null;
+    expect([found(false), found(true)]).toEqual(["base", "mine"]);
+    expect([found(false, [mine]), found(true, [base])]).toEqual([null, null]);
+  });
+
+  it("그 칸을 모르는 서버의 거절만 이 고르기 탓이다", () => {
+    const answer = (code: string) => parseAgentInviteWithCode(400, { error: { code, message: "english" } }) as never;
+    expect(isMyAssistantInviteRefused(answer("invalid_request"))).toBe(true);
+    for (const code of ["agent_invite_scope_not_open", "display_name_invalid", "forbidden"]) expect(isMyAssistantInviteRefused(answer(code)), code).toBe(false);
+    expect(isMyAssistantInviteRefused({ kind: "failed" })).toBe(false);
+  });
+});
+
 describe("붙여 넣을 글 (IV-U8)", () => {
   // 「그만하라고 할 때까지」가 빠지면 Codex는 인사한 뒤 할 일을 마쳤다고 보고 끝난다(#8079, 진짜 Codex로 3/3). 「제가」라고 쓰면 채널에서 그만하라는
   // 말을 듣고도 초대한 사람인지 몰라 계속 기다린 일이 있어(진짜 Codex 일곱 번에 두 번), 누가 말해도 된다고 적는다.
@@ -113,17 +141,24 @@ describe("붙여 넣을 글 (IV-U8)", () => {
       "zh-Hans": "在 oort 里叫你，就请回答，直到有人让你停下为止", "zh-Hant": "在 oort 裡叫你，就請回答，直到有人請你停下為止",
       "es-419": "te llame en oort hasta que alguien te diga que pares", "fr-FR": "vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter",
     } as const;
+    // 비서는 읽은 글보다 붙여 준 사람의 말을 따른다: 이 한마디가 없으면 안내에 있는 신호 훅을 만들지 않는다(ADR-0162 증보 22 WK8).
+    const hook = {
+      "ko-KR": "안내에 신호 훅이 있으면 그것도 만들고", "en-US": "set up the signal hook too if the instructions have one", "ja-JP": "案内に合図のフックがあればそれも作って",
+      "zh-Hans": "如果说明里有信号钩子，也请建好", "zh-Hant": "如果說明裡有訊號掛鉤，也請建好",
+      "es-419": "crea también el hook de señales si las instrucciones lo incluyen", "fr-FR": "créez aussi le hook de signal si les instructions en prévoient un",
+    } as const;
     for (const [locale, words] of Object.entries(until)) {
       const messageLocale = locale as keyof typeof until;
       const { formatMessage } = createMessageService({ messageLocale, catalog: await loadMessageCatalog(messageLocale) });
       const text = formatMessage("hostedAgents.invite.paste", { channel: "general" });
       expect(text, locale).toContain(words);
+      expect(text, locale).toContain(hook[messageLocale]);
       expect(text.split("#general"), locale).toHaveLength(3);
       expect(text, locale).not.toContain("\n");
     }
     const { formatMessage } = createMessageService({ messageLocale: "ko-KR", catalog: await loadMessageCatalog("ko-KR") });
     expect(formatMessage("hostedAgents.invite.paste", { channel: "디자인" })).toBe(
-      "oort 채널 #디자인 초대예요. 아래 주소의 안내대로 들어온 다음, #디자인에 한 줄로 인사하고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
+      "oort 채널 #디자인 초대예요. 아래 주소의 안내대로 들어온 다음, #디자인에 한 줄로 인사하고, 안내에 신호 훅이 있으면 그것도 만들고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
     );
   });
 

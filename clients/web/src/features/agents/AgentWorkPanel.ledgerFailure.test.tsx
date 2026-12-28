@@ -47,6 +47,7 @@ vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
 });
 vi.mock("@/features/inbox/useInbox", () => ({ useApprovalCardPath: () => null }));
 vi.mock("./AgentLivenessLabel", () => ({ AgentLivenessBar: () => null }));
+vi.mock("./useAgentLiveness", () => ({ useAgentLiveness: () => ({ liveness: null, nowMs: 0, loading: false }) }));
 vi.mock("./StopRunControl", () => ({ StopRunControl: () => null }));
 vi.mock("@/features/common/MemberAvatar", () => ({ MemberAvatar: () => null }));
 

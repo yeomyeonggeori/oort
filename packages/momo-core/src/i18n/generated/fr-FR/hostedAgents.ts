@@ -1171,6 +1171,18 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d’inviter davantage pour l’instant. Annulez les invitations inutilisées ou réessayez demain."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "C’est mon assistant"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge « C’est mon assistant »"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1244,7 +1256,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " en une ligne, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
+      "value": " en une ligne, créez aussi le hook de signal si les instructions en prévoient un, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
     }
   ],
   "hostedAgents.invite.pasteTitle": [

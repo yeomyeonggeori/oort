@@ -122,6 +122,15 @@ describe("useAgentLivenessLookup", () => {
     expect(latest).toBe(first);
   });
 
+  it("부를 때만 오는 비서의 상태만 바뀌어도 새 답을 돌려준다", async () => {
+    fetchLiveness.mockResolvedValue({ agentMemberId: A, state: "quiet", wake: { state: "ready", by: "look" } });
+    mount([A]);
+    await until(() => latest?.(A) !== undefined);
+    fetchLiveness.mockResolvedValue({ agentMemberId: A, state: "quiet", wake: { state: "ended", by: "look" } });
+    await act(async () => client.invalidateQueries());
+    await until(() => latest?.(A)?.wake?.state === "ended");
+  });
+
   it("읽을 에이전트가 없으면 요청을 보내지 않는다", async () => {
     mount([]);
     await settle();

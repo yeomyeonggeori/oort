@@ -400,6 +400,46 @@ export const catalog: MessageCatalog = {
       "value": "Tâche en attente"
     }
   ],
+  "directory.look.ended": [
+    {
+      "type": 0,
+      "value": "Invitez-le de nouveau pour pouvoir l’appeler"
+    }
+  ],
+  "directory.look.lastAgo": [
+    {
+      "type": 0,
+      "value": "Dernier coup d’œil il y a "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.look.lastNow": [
+    {
+      "type": 0,
+      "value": "Dernier coup d’œil à l’instant"
+    }
+  ],
+  "directory.look.quiet": [
+    {
+      "type": 0,
+      "value": "Il ne guette pas les signaux en ce moment. Les appels sont gardés un jour"
+    }
+  ],
+  "directory.look.ready": [
+    {
+      "type": 0,
+      "value": "Il guettait encore les signaux il y a un instant. Si vous l’appelez, il le remarque"
+    }
+  ],
+  "directory.look.unseen": [
+    {
+      "type": 0,
+      "value": "Il n’a pas guetté les signaux depuis plus d’un jour. S’il a été supprimé côté assistant, invitez-le de nouveau"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,
@@ -452,6 +492,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Propriétaire"
+    }
+  ],
+  "directory.signal.ended": [
+    {
+      "type": 0,
+      "value": "Invitez-le de nouveau pour pouvoir l’appeler"
+    }
+  ],
+  "directory.signal.quiet": [
+    {
+      "type": 0,
+      "value": "Le dernier signal n’est pas arrivé. L’appeler en envoie un autre"
+    }
+  ],
+  "directory.signal.ready": [
+    {
+      "type": 0,
+      "value": "L’appeler lui envoie un signal"
+    }
+  ],
+  "directory.signal.stopped": [
+    {
+      "type": 0,
+      "value": "Les signaux se sont arrêtés. Reconnectez-le depuis cet assistant"
+    }
+  ],
+  "directory.waiting.asking": [
+    {
+      "type": 0,
+      "value": "Il pose peut-être une question"
+    }
+  ],
+  "directory.waiting.earlierWork": [
+    {
+      "type": 0,
+      "value": "Il est peut-être sur une tâche précédente"
+    }
+  ],
+  "directory.waiting.resting": [
+    {
+      "type": 0,
+      "value": "Il se repose peut-être"
     }
   ],
   "directory.wake.cooldownMinutes": [
@@ -590,6 +672,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Réveil envoyé"
+    }
+  ],
+  "directory.wakeWord.ended": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
+    }
+  ],
+  "directory.wakeWord.quiet": [
+    {
+      "type": 0,
+      "value": "Silencieux"
+    }
+  ],
+  "directory.wakeWord.ready": [
+    {
+      "type": 0,
+      "value": "Tout de suite s’il est éveillé"
     }
   ]
 };

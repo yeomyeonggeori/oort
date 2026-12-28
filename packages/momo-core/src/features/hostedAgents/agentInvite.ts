@@ -36,6 +36,8 @@ export interface AgentInvite {
   reusedAtMs?: number;
   /** 전 권한으로 만든 초대다(ADR-0162 증보 20). */
   fullAccess?: true;
+  /** 만든 사람이 「내 비서예요」를 골랐다(증보 22 WK6). 만든 뒤에는 바뀌지 않고, 새로 복사하면 따라간다. */
+  isMyAssistant?: true;
 }
 
 export function parseAgentInvite(value: unknown): AgentInvite | null {
@@ -63,6 +65,7 @@ export function parseAgentInvite(value: unknown): AgentInvite | null {
     ...(enteredAtMs !== undefined ? { enteredAtMs } : {}),
     ...(reusedAtMs !== undefined ? { reusedAtMs } : {}),
     ...(hasFullHostedAccess(stringArrayField(row, "approvedScopes") ?? []) ? { fullAccess: true } : {}),
+    ...(row?.isMyAssistant === true ? { isMyAssistant: true } : {}),
   };
 }
 
@@ -161,6 +164,11 @@ export function agentInviteFailureKey(failed: AgentInviteFailure): PlainMessageK
 /** 전 권한 초대를 아직 만들지 못하는 서버의 답이다. 이름 · 핸들이 틀렸다는 400과는 코드가 다르다. */
 export function isFullAccessInviteRefused(failed: AgentInviteFailure): boolean {
   return failed.kind === "refused" && (failed.code === "agent_invite_scope_not_open" || failed.code === "invalid_request");
+}
+
+/** 「내 비서예요」를 아직 모르는 서버의 답이다. 그 서버는 모르는 칸이 있는 본문을 이 코드로 거절한다. */
+export function isMyAssistantInviteRefused(failed: AgentInviteFailure): boolean {
+  return failed.kind === "refused" && failed.code === "invalid_request";
 }
 
 /** 이 서버는 초대를 받지 않는다(그 사이 꺼졌다). 지금의 연결 창으로 간다. */
@@ -407,14 +415,16 @@ export function agentInviteRows(
 
 /**
  * 답을 잃은 만들기가 실제로 남긴 초대. 앞서 알던 것에 없고, 내가 이 채널에 만든, 아직 안 쓰인 것이다.
- * 이것을 새로 복사하면 같은 에이전트를 하나 더 만들지 않는다. 권한이 창에 적힌 것과 다른 초대는 내주지 않는다(그 사이 바꿨다).
+ * 이것을 새로 복사하면 같은 에이전트를 하나 더 만들지 않는다. 권한이나 「내 비서예요」가 창에 적힌 것과 다른 초대는 내주지 않는다(그 사이
+ * 바꿨다).
  */
 export function lostAgentInvite(
   invites: readonly AgentInvite[],
   known: ReadonlySet<string>,
   viewerId: string,
   channelId: string,
-  fullAccess = false
+  fullAccess = false,
+  isMyAssistant = false
 ): AgentInvite | null {
   return (
     invites.find(
@@ -422,6 +432,7 @@ export function lostAgentInvite(
         invite.status === "pending" &&
         !known.has(invite.id) &&
         (invite.fullAccess ?? false) === fullAccess &&
+        (invite.isMyAssistant ?? false) === isMyAssistant &&
         uuidEq(invite.invitedByMemberId, viewerId) &&
         uuidEq(invite.channelId, channelId)
     ) ?? null

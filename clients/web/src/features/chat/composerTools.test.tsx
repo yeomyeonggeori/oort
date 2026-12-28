@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUST_COMPOSED_WINDOW_MS } from "@momo/core/features/chat/composerKeys";
-import type { Channel, RosterMember } from "@momo/core/lib/api";
+import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
 import type { QuoteDraft } from "@momo/core/features/timeline/quote";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
   createAttachmentUpload: vi.fn(),
   completeAttachmentUpload: vi.fn(),
   fetchWorkHosts: vi.fn(),
+  fetchAgentLiveness: vi.fn(),
 }));
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
@@ -71,6 +72,7 @@ beforeEach(() => {
   api.listChannels.mockResolvedValue(CHANNELS);
   api.fetchRoster.mockResolvedValue([]);
   api.fetchWorkHosts.mockResolvedValue([]);
+  api.fetchAgentLiveness.mockRejectedValue(new ApiError(404, "not found"));
   scheduledApi.listAllScheduledMessages.mockResolvedValue([]);
   transport.putAttachmentBytes.mockReset();
   resetSchedulerDisabledForTest();
@@ -164,6 +166,9 @@ async function mount(
   });
   return host;
 }
+
+/** 에이전트의 생존 읽기가 답할 때까지. */
+const settled = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 10))));
 
 function textarea(root: HTMLElement): HTMLTextAreaElement {
   return root.querySelector("textarea") as HTMLTextAreaElement;
@@ -320,7 +325,33 @@ describe("맥락 띠", () => {
     mountedRoot = null;
     host?.remove();
     const off = await mount({ dmAgent: agent(false) });
+    await settled();
     expect(off.querySelector('[data-testid="composer-context-host"]')?.textContent).toBe("일하는 곳 · 연결 안 됨");
+  });
+
+  it("부를 때만 오는 비서: 답이 오기 전에는 칩이 없고, 오면 「연결 안 됨」 대신 서버의 말이 선다. 옛 서버의 답이면 지금 칩이다", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    api.fetchAgentLiveness.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const root = await mount({ dmAgent: agent(false) });
+    const chip = () => root.querySelector<HTMLElement>('[data-testid="composer-context-host"]');
+    expect(chip()).toBeNull();
+    answer({ agentMemberId: agent(false).id, state: "quiet", wake: { state: "quiet", by: "look" } });
+    await settled();
+    expect([chip()?.textContent, chip()?.title]).toEqual(["조용함", "지금은 신호를 보지 않아요. 부름은 하루 동안 남아요"]);
+
+    act(() => mountedRoot?.unmount());
+    host?.remove();
+    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(false).id, state: "unresponsive" });
+    const old = await mount({ dmAgent: agent(false) });
+    await settled();
+    expect(old.querySelector('[data-testid="composer-context-host"]')?.textContent).toBe("일하는 곳 · 연결 안 됨");
+
+    act(() => mountedRoot?.unmount());
+    host?.remove();
+    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(false).id, state: "alive_idle", wake: { state: "ready", by: "look" } });
+    const ready = await mount({ dmAgent: agent(false) });
+    await settled();
+    expect(ready.querySelector('[data-testid="composer-context-host"]')).toBeNull();
   });
 
   it("호스트 상태를 모르는 에이전트(필드 없음)는 칩도 띠도 없다", async () => {
