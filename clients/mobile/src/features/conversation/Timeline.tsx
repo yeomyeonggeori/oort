@@ -4744,8 +4744,8 @@ function useOlderPageAlone(given: TimelineProps): TimelineProps {
   return waits ? drawn.current : given;
 }
 
-/** 머리 칸의 높이: 지난 글을 받는 동안 별을 굴리는 코메토(58)가 선다. */
-const HEADER_SLOT = WAIT_SIZE.band + 6;
+/** 머리 칸의 높이: 지난 글을 받는 동안 작은 코메토(38)가 선다. */
+const HEADER_SLOT = WAIT_SIZE.small + 6;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   header: {

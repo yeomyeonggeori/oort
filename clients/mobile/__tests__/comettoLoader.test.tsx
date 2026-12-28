@@ -143,16 +143,6 @@ describe('별을 굴리는 코메토', () => {
     await pass(200);
     expect(onLanded).toHaveBeenCalledTimes(1);
   });
-
-  it('띠(58)는 굴리기만 한다: 놀이의 그림을 풀지도, 바꾸려고 뛰지도 않는다', async () => {
-    render(loader({act: 'play', size: 'band'}));
-    decoded('wait-roll');
-    await pass(20_000);
-    expect(moveNow()).toBe('roll');
-    expect(jest.mocked(Animated.timing).mock.calls.map(([, config]) => (config as {duration?: number}).duration)).not.toContain(SEAM.ms / 2);
-    expect(screen.queryByTestId('wait-curious', HIDDEN)).toBeNull();
-    expect(flat(screen.getByTestId('wait', HIDDEN).props.style)).toMatchObject({width: 58, height: 58});
-  });
 });
 
 describe('줄 안의 한 색 얼굴', () => {
@@ -186,13 +176,14 @@ describe('서는 자리는 닫힌 목록이다 (ADR-0179 증보)', () => {
   const users = (name: string) =>
     files.filter(file => !file.startsWith('design/brand/') && new RegExp(`from '[^']*/${name}'`).test(readFileSync(path.join(SRC, file), 'utf8'))).sort();
 
-  it('작은 얼굴 · 큰 로더 · 당기는 로더를 부르는 파일은 이것뿐이다', () => {
+  it('작은 얼굴 · 큰 로더 · 작은 코메토를 부르는 파일은 이것뿐이다', () => {
     expect(users('ComettoMini')).toEqual([
       'features/connection/ShellConnectionStrip.tsx',
       'features/conversation/ConversationHeader.tsx',
       'features/conversation/ConversationSearchFold.tsx',
     ]);
-    expect(users('ComettoLoader')).toEqual(['features/conversation/EntryWait.tsx', 'features/waiting/ComettoWait.tsx']);
+    expect(users('ComettoLoader')).toEqual(['features/waiting/ComettoWait.tsx']);
+    expect(users('ComettoSmall')).toEqual(['features/conversation/EntryWait.tsx']);
     expect(users('ComettoWait')).toEqual(['boot/LaunchLayer.tsx', 'features/conversation/EntryWait.tsx']);
     expect(users('ComettoPull')).toEqual(['design/pullFoot.tsx', 'design/refresh.tsx']);
   });

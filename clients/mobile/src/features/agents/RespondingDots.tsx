@@ -2,7 +2,7 @@ import React, {useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {useStyles} from '../../design/theme';
-import {radius, space, type Palette} from '../../design/tokens';
+import {ASK_LAYER, radius, space, type Palette} from '../../design/tokens';
 
 // =============================================================================
 // 「답하는 중」 점 셋 (#4020). 에이전트가 요청을 가져가 답을 쓰는 동안만 서는 줄의
@@ -34,9 +34,9 @@ export const RESPONDING_DOTS_WIDTH = DOTS.length * DOT + (DOTS.length - 1) * spa
 
 /**
  * 점 셋. `human`은 사람의 「작성 중」 줄이라는 뜻이다 — 점이 에이전트 색 대신 흐린 잉크다. `paused`면 동작 줄이기와 같은 모습으로 서 있다(「시키기」 층이
- * 앱이 뒤에 있는 동안 쓴다, #8126).
+ * 앱이 뒤에 있는 동안 쓴다, #8126). `large`는 글 없이 말풍선 하나를 채우는 큰 점이고 흐린 잉크다.
  */
-export function RespondingDots({human = false, paused = false}: {human?: boolean; paused?: boolean} = {}): React.JSX.Element {
+export function RespondingDots({human = false, paused = false, large = false}: {human?: boolean; paused?: boolean; large?: boolean} = {}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const still = useReduceMotion() || paused;
   const values = useRef(DOTS.map(() => new Animated.Value(LOW))).current;
@@ -75,12 +75,12 @@ export function RespondingDots({human = false, paused = false}: {human?: boolean
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.row}
+      style={[styles.row, large && styles.rowLarge]}
       testID="responding-dots">
       {values.map((opacity, index) => (
         <Animated.View
           key={DOTS[index]}
-          style={[styles.dot, human && styles.dotHuman, {opacity}]}
+          style={[styles.dot, human && styles.dotHuman, large && styles.dotLarge, {opacity}]}
           testID={`responding-dot-${still ? 'still' : 'moving'}`}
         />
       ))}
@@ -93,4 +93,6 @@ const buildStyles = (color: Palette) =>
     row: {flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'center'},
     dot: {width: DOT, height: DOT, borderRadius: radius.pill, backgroundColor: color.agent},
     dotHuman: {backgroundColor: color.textMuted},
+    rowLarge: {gap: ASK_LAYER.waitDotGap},
+    dotLarge: {width: ASK_LAYER.waitDot, height: ASK_LAYER.waitDot, backgroundColor: color.textMuted},
   });

@@ -155,12 +155,14 @@ describe('대화를 열 때', () => {
 describe('지난 글을 이어 받을 때', () => {
   const older = () => screen.queryByTestId('timeline-older-cometto', HIDDEN);
 
-  it('0.3초를 넘기면 목록 머리의 칸 안에 작은 코메토(58) 하나가 서고, 놀지도 말하지도 않는다', async () => {
+  it('0.3초를 넘기면 목록 머리의 칸 안에 작은 코메토(38) 하나가 서고, 말하지 않는다', async () => {
     render(conversation({...FILLED, loadingOlder: true}));
     await settle();
     await pass(WAIT_SHOW_MS + 20);
     expect(within(screen.getByTestId('timeline-header')).getAllByTestId('timeline-older-cometto', HIDDEN)).toHaveLength(1);
-    expect(flat(older()!.props.style)).toMatchObject({width: 58, height: 58});
+    // 위아래로 당길 때와 같은 그림이다: 같은 크기로 앉아 흔들린다.
+    expect(flat(screen.getByTestId('timeline-older-small', HIDDEN).props.style)).toMatchObject({width: 38, height: 38});
+    expect(screen.getByTestId('timeline-older-small-seated', HIDDEN)).toBeTruthy();
     expect(screen.getByTestId('timeline-header').props.accessibilityLabel).toBe('대화를 불러오는 중이에요.');
     await pass(WAIT_SLOW_MS);
     expect(screen.queryByText('연결이 느려요')).toBeNull();
