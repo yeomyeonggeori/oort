@@ -2,6 +2,7 @@ import type {LocaleService} from '@momo/core/i18n';
 import type {AgentRunProgress, Message} from '@momo/core/lib/api';
 import {
   agentCardModel,
+  approvalRunId,
   type AgentApprovalCardModel,
 } from '@momo/core/features/timeline/agentCardModel';
 import {
@@ -16,7 +17,6 @@ import {
 import type {ApprovalGate, ApprovalReceipt} from './approvalGate';
 import {mentionedAgents} from '@momo/core/features/routing/mentionTargets';
 import {uuidEq} from '@momo/core/lib/api';
-import {str} from '@momo/core/lib/wire';
 import {isAtWork} from '../agents/workBelow';
 
 /** run 첫 읽기 전의 예약은 실제 에이전트 멘션이 있는 요청에만 해요. */
@@ -113,8 +113,8 @@ export function requestLoopIndex(
     const card = agentCardModel(message);
     if (card?.kind === 'approval' && card.approvalId !== null) {
       byApproval.set(card.approvalId.toLowerCase(), {message, card});
-      const runId = card.status === 'pending' ? str(message.props, 'run_id')?.toLowerCase() : undefined;
-      if (runId !== undefined) asked.set(runId, [...(asked.get(runId) ?? []), card.approvalId]);
+      const runId = card.status === 'pending' ? approvalRunId(message) : null;
+      if (runId !== null) asked.set(runId, [...(asked.get(runId) ?? []), card.approvalId]);
     }
   }
   const entryFor = (run: AgentRunProgress) => {
