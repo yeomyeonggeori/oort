@@ -11,12 +11,12 @@ import {
 import type {Directory} from '@momo/core/features/workspace/directory';
 import {askDmAgentAgain} from '@momo/core/lib/api';
 import React, {useCallback, useRef, useState} from 'react';
-import {AccessibilityInfo, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Image, StyleSheet, Text, View} from 'react-native';
 
-import {Sentence} from '../../design/atoms';
+import {Sentence, TextAction} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, type ConvIconName} from '../../design/icons';
 import {useStyles} from '../../design/theme';
-import {font, line, PRESSED_OPACITY, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 import {useFireAt} from '../agents/railClock';
@@ -89,18 +89,14 @@ export function AgentCallLine({call, directory, viewerId, nowMs, receipts, offli
           {view.text.map(({text, strong}, i) => (strong && view.state !== 'joined' ? <Text key={i} style={styles.name}>{text}</Text> : text))}
         </Sentence>
         {view.again !== undefined && !again.done ? (
-          <Pressable
-            accessibilityRole="button"
+          <TextAction
+            label={formatMessage(again.busy ? 'common.state.sending' : 'timeline.agentCall.again')}
             accessibilityLabel={formatMessage('timeline.agentCall.againLabel', {agent: view.agentName})}
-            accessibilityState={{busy: again.busy, disabled: again.busy || offline === true}}
-            disabled={again.busy || offline === true}
+            busy={again.busy}
+            disabled={offline === true}
             onPress={() => void askAgain(view.again!)}
-            style={({pressed}) => [styles.again, pressed && styles.pressed]}
-            testID="agent-call-again">
-            <Sentence style={[styles.againText, offline === true && styles.againOff]}>
-              {formatMessage(again.busy ? 'common.state.sending' : 'timeline.agentCall.again')}
-            </Sentence>
-          </Pressable>
+            testID="agent-call-again"
+          />
         ) : null}
       </View>
       {view.scope !== undefined ? <Sentence style={styles.note} testID="agent-call-scope">{view.scope}</Sentence> : null}
@@ -141,8 +137,4 @@ const buildStyles = (color: Palette) =>
     name: {fontWeight: '600', color: color.text},
     note: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted, textAlign: 'center'},
     failure: {color: color.danger},
-    again: {minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
-    againText: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text, textDecorationLine: 'underline'},
-    againOff: {color: color.textMuted},
-    pressed: {opacity: PRESSED_OPACITY},
   });
