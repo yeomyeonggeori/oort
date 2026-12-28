@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { outsideAgentSeed, type AssistantKind } from "@momo/core/features/hostedAgents/externalPresets";
+import { nextNumberedIdentity, outsideAgentSeed, type AssistantKind } from "@momo/core/features/hostedAgents/externalPresets";
 import { agentInviteFallbackPreset } from "@momo/core/features/hostedAgents/agentInvite";
+import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { useSession } from "@/app/session";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
@@ -9,6 +10,7 @@ import type { AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialo
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import { AgentInviteDialog } from "@/features/hostedAgents/LazyAgentInviteDialog";
 import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
+import { OauthConnectDialog } from "@/features/hostedAgents/LazyOauthConnectDialog";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AddChannelMemberDialog } from "./LazyAddChannelMemberDialog";
@@ -44,6 +46,12 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     target: AddChannelMemberTarget;
     launch: AgentInviteLaunch;
   } | null>(null);
+  // 닷츠의 주소 연결 창(#8092). 초대와 같은 자리에 선다. 채널은 승인 화면에서 고른다.
+  const [dots, setDots] = useState<{
+    target: AddChannelMemberTarget;
+    resume: HostedAgentConnection | null;
+    again: boolean;
+  } | null>(null);
   const [openSeq, setOpenSeq] = useState(0);
   const openSeqRef = useRef(0);
   const addedHandleRef = useRef<string | undefined>(undefined);
@@ -57,6 +65,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setGuideTarget(null);
     setConnecting(null);
     setInviting(null);
+    setDots(null);
     // 이 창에서 이어지는 창(에이전트 초대 · 연결 안내 · 연결)도 닫히면 처음 연 자리로 돌아간다. 부른 쪽이 말하지 않으면 지금 초점이 있는 자리다.
     const active = document.activeElement;
     setTarget({
@@ -69,6 +78,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setTarget(null);
     setGuideTarget(null);
     setConnecting(null);
+    setDots(null);
     setInviting({ target: { ...launch.channel, opener }, launch });
   }, []);
   const onOpenChange = useCallback(
@@ -112,10 +122,19 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
       },
     });
   };
-  const onConnect = (presetId: HostedPresetId) => {
+  const onConnect = (presetId: HostedPresetId, kind?: AssistantKind) => {
     if (!guideTarget) return;
-    connect(guideTarget, presetId);
+    connect(guideTarget, presetId, kind);
     setGuideTarget(null);
+  };
+  /** 멤버 추가 창이나 안내에서 닷츠를 골랐다. 그 창을 닫고 같은 자리에 선다. */
+  const onBringDots = (bring: { resume: HostedAgentConnection | null; again: boolean }) => {
+    const from = target ?? guideTarget;
+    if (!from) return;
+    openSeqRef.current += 1;
+    setTarget(null);
+    setGuideTarget(null);
+    setDots({ target: from, ...bring });
   };
 
   const onAgentInvite = (launch: AgentInviteLaunch) => {
@@ -129,7 +148,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
 
   return (
     <AddChannelMemberOpenContext.Provider value={openAddMember}>
-      <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null || inviting !== null}>
+      <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null || inviting !== null || dots !== null}>
         <AgentInviteOpenContext.Provider value={openAgentInvite}>{children}</AgentInviteOpenContext.Provider>
       </AddChannelMemberOpenStateContext.Provider>
       <AddChannelMemberDialog
@@ -138,6 +157,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
         onOpenChange={onOpenChange}
         onOpenGuide={onOpenGuide}
         onAgentInvite={onAgentInvite}
+        onBringDots={onBringDots}
         onAgentAdded={(handle) => {
           if (openSeqRef.current === openSeq) {
             addedHandleRef.current = handle;
@@ -155,6 +175,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
         }}
         canConnect={canCreateAgentNow(!rosterPending, session.member.kind, viewer?.role)}
         onConnect={onConnect}
+        onBringDots={onBringDots}
         opener={guideTarget?.opener ?? null}
       />
       <AgentInviteDialog
@@ -170,6 +191,24 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
           setInviting(null);
           connect(inviting.target, agentInviteFallbackPreset(kind), kind === "hermes" ? "generic" : kind);
         }}
+      />
+      <OauthConnectDialog
+        open={dots !== null}
+        onOpenChange={(next) => {
+          if (next) return;
+          const closing = dots;
+          setDots(null);
+          closing?.target.onAfterClose?.({});
+        }}
+        opener={dots?.target.opener ?? null}
+        resume={dots?.resume ?? null}
+        dots={
+          dots && {
+            seed: outsideAgentSeed("dots", formatMessage, viewer ?? session.member, directory.members),
+            next: (seed) => nextNumberedIdentity(seed, directory.members),
+            again: dots.again,
+          }
+        }
       />
       <HostedAgentWizard
         open={connecting !== null}

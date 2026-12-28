@@ -464,6 +464,7 @@
   "hostedAgents.invite.otherWay": "別の方法で接続",
   "hostedAgents.invite.arrival": "{actor} さんが {agent} を招待しました{josa, select, final {} other {}}",
   "hostedAgents.assistant.ownedName": "{owner}の{assistant}",
+  "hostedAgents.assistant.manage": "管理",
   "hostedAgents.assistant.chatgptApp": "ChatGPT アプリ",
   "hostedAgents.dots.reads": "選んだチャンネルの過去の会話まで · OpenAI",
   "hostedAgents.dots.bring": "連れてくる",

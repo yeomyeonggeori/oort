@@ -8,6 +8,7 @@ import {
   PERSONAL_ASSISTANTS_COPY,
   personalAssistantRows,
   soonPersonalAssistants,
+  type MuseDoor,
 } from "./personalAssistants";
 
 const AGENT = "00000000-0000-7000-8000-0000000000a1";
@@ -46,7 +47,7 @@ function grok(over: Partial<RosterMember> = {}): RosterMember {
 
 const ME = "00000000-0000-7000-8000-000000000101";
 const OTHER = "00000000-0000-7000-8000-000000000102";
-const rowsOf = (input: Pick<Parameters<typeof personalAssistantRows>[0], "members" | "connections" | "dots">) =>
+const rowsOf = (input: Pick<Parameters<typeof personalAssistantRows>[0], "members" | "connections" | "dots" | "muse">) =>
   personalAssistantRows({ viewerId: ME, grokSeed: { displayName: "이서연의 그록봇", handle: "seoyeon-grokbot", number: 1 }, ...input });
 
 const row = (id: string, rows: ReturnType<typeof personalAssistantRows>) => {
@@ -216,5 +217,100 @@ describe("닷츠 줄", () => {
   it("남의 닷츠와 다른 방법으로 붙이던 것은 이 줄의 상태가 아니다", () => {
     expect(dotsOf([login(1, { status: "active" })], [bot(1, { ownerHumanId: OTHER })]).action?.kind).toBe("connect");
     expect(dotsOf([login(1, { authMode: "static_bearer" })]).action?.kind).toBe("connect");
+  });
+});
+
+// 초대를 받는 서버의 뮤즈 줄(#8092, ADR-0162 증보 18 · 20).
+describe("뮤즈 줄", () => {
+  let formatMessage: LocaleService["formatMessage"];
+  beforeAll(async () => {
+    formatMessage = createMessageService({ messageLocale: "ko-KR", catalog: await loadMessageCatalog("ko-KR") }).formatMessage;
+  });
+  const MIN = 60_000;
+  const NOW = 100 * MIN;
+  const GENERAL = { id: "00000000-0000-7000-8000-0000000002a1", name: "general" };
+  const id = (n: number) => `00000000-0000-7000-8000-0000000000e${n}`;
+  const muse = (n: number, over: Partial<RosterMember> = {}) =>
+    grok({ id: id(n), displayName: "이서연의 뮤즈", handle: n === 1 ? "seoyeon-muse" : `seoyeon-muse-${n}`, ownerHumanId: ME, ...over });
+  const invited = (n: number, over: Partial<HostedAgentConnection> = {}) =>
+    connection({ id: `c${n}`, agentMemberId: id(n), inviteId: `i${n}`, createdAtMs: NOW - n, updatedAtMs: NOW - n, ...over });
+  const museOf = (
+    connections: HostedAgentConnection[] | null,
+    { members = [muse(1), muse(2)], start = { channel: GENERAL } }: { members?: RosterMember[]; start?: MuseDoor["start"] } = {}
+  ) => row("muse", rowsOf({ members, connections, muse: { formatMessage, nowMs: NOW, start } }));
+
+  it("초대를 받지 않거나 아직 모르면 지금 줄 그대로다", () => {
+    const now = row("muse", rowsOf({ members: [], connections: [] }));
+    expect([now.badge.text, now.action, now.entry.name]).toEqual(["곧", null, "Muse"]);
+    expect(row("muse", rowsOf({ members: [muse(1)], connections: [invited(1)], muse: null }))).toEqual(now);
+  });
+
+  it("처음에는 「데려오기」 하나이고, 초대의 처음 권한만 말한다", () => {
+    const first = museOf([], { members: [] });
+    expect(first.entry).toMatchObject({ state: "available", name: "뮤즈", provider: "Meta", note: "부른 글과 이어진 답만 읽어요" });
+    expect(first.action).toEqual({ kind: "connect", label: "데려오기", invite: { channel: GENERAL, again: null } });
+    expect([first.badge.text, first.says]).toEqual(["", undefined]);
+  });
+
+  it("초대할 수 있는 채널이 없으면 단추 대신 까닭 한 줄이고, 채널을 아직 모르면 아무 말도 하지 않는다", () => {
+    for (const [reason, note] of [
+      ["not_listed", "둘러보기에 보이는 공개 채널에만 초대할 수 있어요."],
+      ["has_guests", "게스트가 있는 채널에는 초대할 수 없어요."],
+    ] as const) {
+      const none = museOf([], { start: { reason } });
+      expect([none.entry.note, none.action, none.says]).toEqual([note, null, true]);
+    }
+    const unknown = museOf([], { start: null });
+    expect([unknown.entry.note, unknown.action, unknown.entry.state]).toEqual(["부른 글과 이어진 답만 읽어요", null, "available"]);
+  });
+
+  it("안 들어온 초대는 새로 만들지 않고 그 초대를 다시 연다. 채널을 몰라도 열린다", () => {
+    const cases: [HostedAgentConnection, string, string, string][] = [
+      [invited(1), "아직 안 들어왔어요", "resume", "보기"],
+      [invited(1, { status: "detected" }), "아직 안 들어왔어요", "resume", "보기"],
+      // 서버는 지난 초대를 다음 일이 있을 때에야 닫는다.
+      [invited(1, { updatedAtMs: NOW - 60 * MIN }), "시간이 지났어요", "reconnect", "다시 연결"],
+      [invited(1, { status: "detected", updatedAtMs: NOW - 10 * MIN }), "시간이 지났어요", "reconnect", "다시 연결"],
+      // 취소도 두 번 쓰임도 여기로 온다: 시간 탓으로 돌리지 않는다.
+      [invited(1, { status: "expired" }), "초대가 닫혔어요", "reconnect", "다시 연결"],
+    ];
+    for (const [one, says, kind, label] of cases) {
+      const now = museOf([one], { start: null });
+      expect([now.entry.note, now.action], one.status).toEqual([says, { kind, label, invite: { inviteId: "i1" } }]);
+    }
+  });
+
+  it("들어오면 「관리」이고 받은 권한을 말한다. 끊기면 그 이름으로 새 초대다", () => {
+    const base = museOf([invited(1, { status: "active" })]);
+    expect([base.action, base.badge, base.entry.note]).toEqual([
+      { kind: "manage", label: "관리" },
+      { kind: "liveness", text: "연결됨", tone: "ok", agentMemberId: id(1) },
+      "부른 글과 이어진 답만 읽어요",
+    ]);
+    expect(museOf([invited(1, { status: "active", approvedScopes: ["messages:read"] })]).entry.note).toBe("지난 대화까지 읽어요");
+    const cut = museOf([invited(1, { status: "cleanup_pending" })]);
+    expect([cut.entry.note, cut.action]).toEqual([
+      "연결이 끊겼어요",
+      { kind: "reconnect", label: "다시 연결", invite: { channel: GENERAL, again: muse(1) } },
+    ]);
+    expect(museOf([invited(1, { status: "disconnected" })]).action?.kind).toBe("connect");
+  });
+
+  it("다시 데려온 뒤에는 옛 초대가 새것을 가리지 않는다", () => {
+    const old = invited(1, { status: "cleanup_pending", createdAtMs: NOW + 5 });
+    expect(museOf([old, invited(2)]).action?.invite).toEqual({ inviteId: "i2" });
+    expect(museOf([old, invited(2, { status: "active" })]).action?.kind).toBe("manage");
+  });
+
+  it("남의 뮤즈와 초대가 아닌 길로 붙이던 것은 내 줄을 없애지 않는다", () => {
+    expect(museOf([invited(1, { status: "active" })], { members: [muse(1, { ownerHumanId: OTHER })] }).action?.kind).toBe("connect");
+    expect(museOf([invited(1, { inviteId: undefined })]).action?.kind).toBe("connect");
+  });
+
+  it("연결 목록을 못 읽었으면 단추를 세우지 않지만 「곧」이라고도 하지 않는다", () => {
+    for (const members of [[], [muse(1)]]) {
+      const unread = museOf(null, { members });
+      expect([unread.action, unread.entry.state, unread.badge.text]).toEqual([null, "available", ""]);
+    }
   });
 });

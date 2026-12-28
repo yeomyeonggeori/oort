@@ -15,14 +15,14 @@ import { hostedPreset, type HostedPresetId } from "./presets";
 //      못 찾은 것은 「없다」가 아니라 「이 컴퓨터에서는 못 찾았다」로만 말한다.
 //   2. 지원하지 않는 것은 **고를 수 없는 줄**로 보이고 사유를 말한다. 눌러서 위저드로
 //      들어가는 가짜 길을 만들지 않는다. 닷츠는 서버가 로그인으로 붙는 문을 열었다고
-//      말한 때에만 고를 수 있다(#8092).
+//      말한 때에만 고를 수 있고, 뮤즈의 줄은 서버가 초대를 받을 때에만 선다(#8092).
 //   3. 고르는 것은 위저드의 시작 값(프리셋·이름·핸들)뿐이다. 위저드 단계·권한은 그대로다.
 // =============================================================================
 
 /** 그록봇 앱을 찾았는가. 다른 비서를 찾은 것은 `not-found`다. */
 export type ExternalDetection = "detected" | "not-found" | "unavailable";
 
-export type ExternalPresetCardId = HostedPresetId | "dots";
+export type ExternalPresetCardId = HostedPresetId | "muse" | "dots";
 
 export interface ExternalPresetCard {
   id: ExternalPresetCardId;
@@ -152,7 +152,9 @@ export function outsideAgentSeed(
 export function externalPresetCards(
   detection: ExternalDetection,
   /** 서버가 로그인으로 붙는 문을 열었을 때만 넘긴다. 없으면 닷츠는 잠긴 채다. */
-  dots: { formatMessage: LocaleService["formatMessage"] } | null = null
+  dots: { formatMessage: LocaleService["formatMessage"] } | null = null,
+  /** 서버가 초대를 받을 때만 넘긴다. `blocked`는 초대할 채널이 없는 까닭이고, 있으면 잠긴다. */
+  muse: { formatMessage: LocaleService["formatMessage"]; blocked: PlainMessageKey | null } | null = null
 ): ExternalPresetCard[] {
   const copy = EXTERNAL_PICKER_COPY;
   const grokDetected = detection === "detected";
@@ -179,6 +181,16 @@ export function externalPresetCards(
       recommended: false,
       badge: null,
     },
+    ...(muse === null
+      ? []
+      : [{
+          id: "muse" as const,
+          title: assistantName(muse.formatMessage, "muse"),
+          note: muse.formatMessage(muse.blocked ?? "hostedAgents.invite.accessBaseReads"),
+          state: muse.blocked === null ? ("available" as const) : ("soon" as const),
+          recommended: false,
+          badge: null,
+        }]),
     dots === null
       ? {
           id: "dots",

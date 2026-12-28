@@ -464,6 +464,7 @@
   "hostedAgents.invite.otherWay": "Conectar de otra forma",
   "hostedAgents.invite.arrival": "{actor} invitó a {agent}{josa, select, final {} other {}}",
   "hostedAgents.assistant.ownedName": "{assistant} de {owner}",
+  "hostedAgents.assistant.manage": "Administrar",
   "hostedAgents.assistant.chatgptApp": "App de ChatGPT",
   "hostedAgents.dots.reads": "Lee los mensajes anteriores de los canales que elijas · OpenAI",
   "hostedAgents.dots.bring": "Traer",

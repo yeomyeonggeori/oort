@@ -10,10 +10,13 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { fetchRoster, listChannels } from "@momo/core/lib/api";
 import {
   createHostedConnection,
+  getAgentInvite,
   getHostedConnection,
   listHostedConnections,
 } from "@momo/core/features/hostedAgents/api";
+import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { AgentInviteOpenContext, type AgentInviteRequest } from "@/features/channels/useAddChannelMember";
 import { PersonalAssistantsList } from "./PersonalAssistantsList";
 
 vi.mock("@momo/core/features/hostedAgents/api", () => ({
@@ -21,6 +24,7 @@ vi.mock("@momo/core/features/hostedAgents/api", () => ({
   getHostedConnection: vi.fn(),
   createHostedConnection: vi.fn(),
   createHostedOauthConnection: vi.fn(),
+  getAgentInvite: vi.fn(),
   hostedOauthChecker: vi.fn(() => () => new Promise(() => undefined)),
   regenerateHostedPairing: vi.fn(),
   confirmHostedConnection: vi.fn(),
@@ -124,7 +128,7 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
   );
 }
 
-function mount(): HTMLElement {
+function mount(openInvite: ((request: AgentInviteRequest) => void) | null = null): HTMLElement {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
   });
@@ -138,7 +142,11 @@ function mount(): HTMLElement {
     createElement(
       SessionProvider,
       { value: sessionValue() },
-      createElement(MemoryRouter, null, createElement(PersonalAssistantsList))
+      createElement(
+        AgentInviteOpenContext.Provider,
+        { value: openInvite },
+        createElement(MemoryRouter, null, createElement(PersonalAssistantsList))
+      )
     )
   );
   act(() => {
@@ -266,5 +274,70 @@ describe("개인 비서 목록 (#3773)", () => {
     mount();
     await waitFor(() => q('[data-testid="assistants-permission"]') !== null, "permission note");
     expect(qa('[data-testid="assistant-action"]')).toHaveLength(0);
+  });
+
+  describe("초대를 받는 서버의 뮤즈 줄 (#8092)", () => {
+    const GENERAL = "00000000-0000-7000-8000-0000000002a1";
+    const INVITE_ID = "019f9a01-0000-7000-8000-0000000006e1";
+    const muse = () => q('[data-testid="assistant-row"][data-assistant-id="muse"]')!;
+    const press = () => act(() => (muse().querySelector("button") as HTMLButtonElement).click());
+
+    beforeEach(() => {
+      vi.mocked(fetchWorkspace).mockImplementation(async () => ({
+        id: WS, slug: "test", name: "테스트", updatedAtMs: 0, roleLabels: {}, welcomeAgentMemberId: null, welcomePrompt: "",
+        subscriptionAgentsEnabled: false, agentInvitesEnabled: true,
+      }));
+      vi.mocked(listChannels).mockResolvedValue([{ id: GENERAL, workspaceId: WS, kind: "public", name: "general", muted: false, browseListed: true }]);
+      vi.mocked(fetchRoster).mockResolvedValue([{ ...human(), channelIds: [GENERAL] }]);
+    });
+
+    it("「데려오기」가 그 초대 창을 내가 있는 채널로 연다. 창을 열 셸이 없으면 줄도 「곧」이다", async () => {
+      const opened = vi.fn();
+      mount(opened);
+      await waitFor(() => muse()?.querySelector("button") != null, "muse action");
+      expect(muse().querySelector("button")!.textContent).toBe("Bring over");
+      expect(muse().querySelector("button")!.className).not.toContain("bg-primary");
+      press();
+      expect(opened).toHaveBeenCalledWith({
+        launch: { mode: "new", kind: "muse", channel: { id: GENERAL, name: "general" } }, opener: muse().querySelector("button"),
+      });
+
+      act(() => mountedRoot?.unmount());
+      document.body.innerHTML = "";
+      mount();
+      await waitFor(() => qa('[data-testid="assistant-row"]').length === 3, "rows");
+      expect([muse().getAttribute("data-state"), muse().querySelector("button")]).toEqual(["soon", null]);
+    });
+
+    it("기다리는 초대는 새로 만들지 않고 읽어서 연다. 못 읽으면 그 줄이 말하고, 다시 누를 수 있다", async () => {
+      vi.mocked(fetchRoster).mockResolvedValue([
+        { ...human(), channelIds: [GENERAL] },
+        { ...human(), id: AGENT_ID, kind: "agent", role: "member", displayName: "한지후's Muse", handle: "jihu-muse", ownerHumanId: MEMBER_ID },
+      ]);
+      vi.mocked(listHostedConnections).mockResolvedValue({
+        connections: [{
+          id: CONNECTION_ID, agentMemberId: AGENT_ID, status: "pairing_pending", authMode: "static_bearer", audience: "/v1/mcp/agent-port",
+          approvedChannelIds: [], approvedScopes: [], createdAtMs: Date.now(), updatedAtMs: Date.now(), inviteId: INVITE_ID,
+        }],
+      });
+      vi.mocked(getAgentInvite).mockResolvedValueOnce({ kind: "failed" });
+      const opened = vi.fn();
+      mount(opened);
+      await waitFor(() => muse()?.querySelector("button")?.getAttribute("data-action-kind") === "resume", "waiting");
+      press();
+      await waitFor(() => muse().querySelector('[role="alert"]') !== null, "problem");
+      expect(opened).not.toHaveBeenCalled();
+
+      const invite = {
+        id: INVITE_ID, connectionId: CONNECTION_ID, agentMemberId: AGENT_ID, channelId: GENERAL, status: "pending" as const,
+        invitedByMemberId: MEMBER_ID, createdAtMs: Date.now(), expiresAtMs: Date.now() + 3_600_000,
+      };
+      vi.mocked(getAgentInvite).mockResolvedValueOnce({ kind: "ok", invite });
+      press();
+      await waitFor(() => opened.mock.calls.length === 1, "opened");
+      expect(getAgentInvite).toHaveBeenLastCalledWith(WS, INVITE_ID);
+      expect(opened.mock.calls[0]![0].launch).toEqual({ mode: "open", invite, channel: { id: GENERAL, name: "general" } });
+      expect(muse().querySelector('[role="alert"]')).toBeNull();
+    });
   });
 });
