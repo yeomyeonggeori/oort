@@ -138,7 +138,7 @@ impl AnthropicMessagesProvider {
                     }
                 }
                 Ok(None) => break,
-                Err(error) => return stream.interrupted(&error.to_string()),
+                Err(error) => return stream.broken_off(&error),
             }
         }
         stream.finish()
@@ -408,6 +408,15 @@ impl MessageStream {
         }
     }
 
+    /// The body did not come to its end: the connection broke, or the call's time ran out — over an answer that was being
+    /// written, which would only be written and cut off again (#8097).
+    fn broken_off(self, error: &reqwest::Error) -> Result<ChatCompletion, ProviderError> {
+        if error.is_timeout() && !self.text.trim().is_empty() {
+            return Err(ProviderError::CutOff(error.to_string()));
+        }
+        self.interrupted(&error.to_string())
+    }
+
     pub fn interrupted(self, reason: &str) -> Result<ChatCompletion, ProviderError> {
         if let Some(outcome) = self.outcome {
             return outcome;
@@ -544,6 +553,7 @@ impl MessageStream {
                 }
                 if let Some(reason) = event.pointer("/delta/stop_reason").and_then(Value::as_str) {
                     self.stop_reason = Some(reason.to_string());
+                    sink.stopped(reason);
                 }
             }
             "message_stop" => {
@@ -852,6 +862,7 @@ mod tests {
                 ChatMessage::user("[데이터 — 결과]\n이미지를 붙였어요"),
             ],
             max_tokens: Some(100),
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -980,6 +991,7 @@ mod tests {
             model: "claude-sonnet-5-5".into(),
             messages: vec![ChatMessage::user("hi")],
             max_tokens: Some(16),
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -1076,6 +1088,7 @@ mod tests {
                 ChatMessage::user("[멤버 A] @hermes 둘째"),
             ],
             max_tokens: Some(512),
+            room: None,
             background: false,
             tools: vec![
                 json!({"type":"function","function":{"name":"lookup","description":"찾기","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}}),
@@ -1107,6 +1120,7 @@ mod tests {
             model: "m".into(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -1177,6 +1191,29 @@ mod tests {
         let error = result.expect_err("no terminal event");
         assert!(matches!(error, ProviderError::Unreachable(_)), "{error:?}");
         assert!(error.is_retryable());
+    }
+
+    /// Whoever listens hears why it stopped: a message without a word may be the last there is, or not (#8097).
+    #[test]
+    fn why_it_stopped_is_told_to_whoever_listens() {
+        #[derive(Default)]
+        struct Heard(std::sync::Mutex<Vec<String>>);
+        impl DeltaSink for Heard {
+            fn text_delta(&self, _delta: &str) {}
+            fn stopped(&self, reason: &str) {
+                self.0.lock().unwrap().push(reason.to_string());
+            }
+        }
+        for reason in ["refusal", "max_tokens", "end_turn"] {
+            let silent = sse(
+                "message_delta",
+                json!({"type":"message_delta","delta":{"stop_reason":reason},"usage":{"output_tokens":3}}),
+            ) + &sse("message_stop", json!({"type":"message_stop"}));
+            let heard = Heard::default();
+            let message = drive_chunked(&silent, 7, &heard).expect("a message without a word");
+            assert_eq!(message.text, "");
+            assert_eq!(*heard.0.lock().unwrap(), [reason]);
+        }
     }
 
     #[test]
@@ -1339,6 +1376,7 @@ mod tests {
             model: "claude-sonnet-5-5".into(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: Some(100),
+            room: None,
             background: false,
             tools: vec![
                 search.clone(),
@@ -1370,6 +1408,7 @@ mod tests {
                 model: "claude-sonnet-5-5".into(),
                 messages: vec![ChatMessage::user("q")],
                 max_tokens: Some(100),
+                room: None,
                 background: false,
                 tools: vec![smuggled.clone()],
                 momo_tools: Vec::new(),

@@ -18,7 +18,8 @@
 
 use crate::provider::{ChatRequest, ProviderEndpoint, ProviderWire};
 
-/// For a model left to its own effort (`medium` or `high`). Unused room costs nothing.
+/// For a model left to its own effort (`medium` or `high`) by a caller that names no room of its own
+/// ([`ChatRequest::room`]). Unused room costs nothing.
 const ROOM: i32 = 8_192;
 /// For one told that little will do.
 const ROOM_AT_LOW: i32 = 4_096;
@@ -71,19 +72,21 @@ pub(crate) fn claude_effort(request: &ChatRequest) -> Option<&'static str> {
 
 pub(crate) fn claude_room(request: &ChatRequest) -> i32 {
     match claude(&request.model) {
-        Some(Claude { thinks: true, .. }) if claude_effort(request).is_some() => ROOM_AT_LOW,
-        Some(Claude { thinks: true, .. }) => ROOM,
+        Some(Claude { thinks: true, .. }) => request.room.unwrap_or(match claude_effort(request) {
+            Some(_) => ROOM_AT_LOW,
+            None => ROOM,
+        }),
         _ => 0,
     }
 }
 
 /// The room of a model that thinks and is asked over `/chat/completions` at api.openai.com (the o-series, GPT-5 and
 /// later), whose limit goes by another name. `None` everywhere else: what every other host is sent does not change.
-pub(crate) fn openai_room(base_url: &str, model: &str) -> Option<i32> {
+pub(crate) fn openai_room(base_url: &str, request: &ChatRequest) -> Option<i32> {
     if momo_settings::preset_at(base_url)?.id != "openai" {
         return None;
     }
-    let model = model.trim().to_ascii_lowercase();
+    let model = request.model.trim().to_ascii_lowercase();
     let generation = |rest: &str| {
         let digits = rest.split(|c: char| !c.is_ascii_digit()).next()?;
         digits.parse::<u8>().ok()
@@ -92,26 +95,25 @@ pub(crate) fn openai_room(base_url: &str, model: &str) -> Option<i32> {
         Some(rest) => generation(rest)? >= 5,
         None => generation(model.strip_prefix('o')?).is_some(),
     };
-    thinks.then_some(ROOM)
+    thinks.then(|| request.room.unwrap_or(ROOM))
 }
 
 /// The most tokens `request` can come back with at `endpoint`, thought and all, where it says `words` when it asks for
-/// none in particular. What a budget is asked for before a request goes is what the request then says.
+/// none in particular. What a budget is asked for before a request goes is what the request then says, and what a call
+/// is counted at that was cut off before it told what it cost.
 pub(crate) fn output_ceiling(
     endpoint: &ProviderEndpoint,
     request: &ChatRequest,
     words: i32,
-) -> u32 {
+) -> i32 {
     let room = match endpoint.wire {
         ProviderWire::AnthropicMessages => claude_room(request),
-        ProviderWire::ChatCompletions => {
-            openai_room(&endpoint.base_url, &request.model).unwrap_or(0)
-        }
+        ProviderWire::ChatCompletions => openai_room(&endpoint.base_url, request).unwrap_or(0),
         // It sends no limit at all.
         ProviderWire::Responses => 0,
     };
     let words = request.max_tokens.unwrap_or(words).max(1);
-    words.saturating_add(room).unsigned_abs()
+    words.saturating_add(room)
 }
 
 #[cfg(test)]
@@ -125,6 +127,7 @@ mod tests {
             model: model.to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: Some(40),
+            room: None,
             background,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -202,6 +205,45 @@ mod tests {
         }
     }
 
+    /// The number itself, for everything the server asks a Claude that thinks for, as it is shipped: a clock, a budget and
+    /// a ledger go by it. A Claude that does not think is asked for the words and no more.
+    #[test]
+    fn a_claude_is_asked_for_this_many_tokens() {
+        use momo_workspace_actions::team_ai::{MAX_OUTPUT_TOKENS, THOUGHT_TOKENS};
+        let config = crate::WorkerConfig::for_target("postgres://unused");
+        let memory = &config.memory;
+        let with_items = memory.max_output_tokens + crate::extract::ITEMS_OUTPUT_ALLOWANCE;
+        let for_whom = [
+            ("코메토", MAX_OUTPUT_TOKENS, Some(THOUGHT_TOKENS), 3_000),
+            ("an agent", config.max_output_tokens, None, 9_216),
+        ];
+        let in_the_background = [
+            ("a summary with its items", with_items, None, 5_596),
+            ("a summary", memory.max_output_tokens, None, 4_896),
+            ("a topic", memory.topic_max_output_tokens, None, 4_496),
+            (
+                "a verdict",
+                memory.consolidate_max_output_tokens,
+                None,
+                4_136,
+            ),
+        ];
+        let all = for_whom.map(|asked| (asked, false)).into_iter();
+        for ((what, words, room, sent), background) in
+            all.chain(in_the_background.map(|asked| (asked, true)))
+        {
+            for (model, sent) in [("claude-sonnet-5-6", sent), ("claude-haiku-4-5", words)] {
+                let request = ChatRequest {
+                    max_tokens: Some(words),
+                    room,
+                    ..asked(model, background)
+                };
+                let body = crate::anthropic::build_request_body(&request);
+                assert_eq!(body["max_tokens"], sent, "{what} of {model}");
+            }
+        }
+    }
+
     #[test]
     fn a_model_that_thinks_at_openai_is_known_there_and_only_there() {
         const OPENAI: &str = "https://api.openai.com/v1";
@@ -214,7 +256,13 @@ mod tests {
             "o3-mini",
             "o4-mini",
         ] {
-            assert_eq!(openai_room(OPENAI, name), Some(ROOM), "{name}");
+            let request = asked(name, false);
+            assert_eq!(openai_room(OPENAI, &request), Some(ROOM), "{name}");
+            let hurried = ChatRequest {
+                room: Some(1_500),
+                ..asked(name, false)
+            };
+            assert_eq!(openai_room(OPENAI, &hurried), Some(1_500), "{name}");
             for elsewhere in [
                 "https://openrouter.ai/api/v1",
                 "https://api.x.ai/v1",
@@ -222,7 +270,8 @@ mod tests {
                 "https://gateway.example/v1",
                 "http://hermes:8642/v1",
             ] {
-                assert_eq!(openai_room(elsewhere, name), None, "{name} at {elsewhere}");
+                let room = openai_room(elsewhere, &request);
+                assert_eq!(room, None, "{name} at {elsewhere}");
             }
         }
         for name in [
@@ -235,7 +284,7 @@ mod tests {
             "claude-sonnet-5-6",
             "",
         ] {
-            assert_eq!(openai_room(OPENAI, name), None, "{name}");
+            assert_eq!(openai_room(OPENAI, &asked(name, false)), None, "{name}");
         }
     }
 }

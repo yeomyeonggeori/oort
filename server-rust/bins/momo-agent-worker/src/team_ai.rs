@@ -4,7 +4,7 @@
 //! Everything that *decides* lives in `momo_workspace_actions::team_ai` (allow-list, context
 //! builder, proposal transaction, fallback copy). This module is the plumbing the
 //! worker owns: read the switch, enforce the daily ceiling, call the model under
-//! the 20-second cut, and settle the job.
+//! the cut of a call ([`team_ai::MODEL_TIMEOUT_SECS`]), and settle the job.
 //!
 //! What this turn deliberately does **not** do, compared with an ordinary agent
 //! turn: no channel history in the prompt, no memory block, no streaming, no
@@ -17,7 +17,7 @@
 //! The helper may now read before it answers (H4) and, on a wire that has one,
 //! let the provider search the web (H5). The loop is bounded on every axis
 //! (H9-I11, H10): at most [`team_ai::MAX_MODEL_CALLS`] model calls, at most
-//! [`team_ai::MAX_TOOL_CALLS`] read calls, each call under the 20-second cut and
+//! [`team_ai::MAX_TOOL_CALLS`] read calls, each call under that cut and
 //! the whole request under [`crate::WorkerConfig::team_ai_request_deadline`]. A 429 that names its wait
 //! (`Retry-After`) is waited out once a request, inside that same deadline (ADR-0245 CQ16-2, #8097).
 //!
@@ -79,6 +79,7 @@ use crate::provider::{
     ProviderToolCall, ProviderWire,
 };
 use crate::spend::Spent;
+use crate::thinking::output_ceiling;
 use crate::{
     emit_awaiting_approval_agent_status, emit_terminal_agent_status, AgentWorker,
     ResolvedTransport, Settlement,
@@ -877,6 +878,7 @@ impl AgentWorker {
                 model: model.clone(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                room: Some(team_ai::THOUGHT_TOKENS),
                 background: false,
                 // The profile's own `tool_schema` is operator JSON; the team AI is
                 // offered exactly these tools and nothing an operator can add.
@@ -888,6 +890,7 @@ impl AgentWorker {
                 .iter()
                 .map(|message| message.content.chars().count())
                 .sum();
+            let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
             let ask = || {
                 let left = deadline.saturating_sub(started.elapsed());
                 let cut = self.config.team_ai_model_timeout.min(left);
@@ -949,7 +952,7 @@ impl AgentWorker {
                     // the daily ceiling still moves.
                     let (usage, searches) = left_on_the_bill(&other);
                     trace.web_searches += searches;
-                    spend = Spend::add(spend, Spend::of(usage, prompt_chars));
+                    spend = Spend::add(spend, Spend::of(usage, prompt_chars, ceiling));
                     self.note_request_spend(
                         job,
                         payload,
@@ -981,7 +984,7 @@ impl AgentWorker {
                     );
                 }
             };
-            spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars));
+            spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars, ceiling));
             trace.web_searches += completion.web_search_requests.max(0);
             self.note_request_spend(job, payload, run_id, spend, &model, trace.web_searches);
 
@@ -1246,7 +1249,7 @@ impl AgentWorker {
         // ADR-0201 증보 v4 P4 (#5370): the model called `ask_hermes` and the call passed every check. The
         // turn ends here and the delegation is the NEXT step: one transaction writes the task row (with the
         // pending marker and the sentence), the stage line, the `delegate` activity and the resume job. Hermes
-        // is not called in this turn (F3: the helper's turn is 45 s, Hermes is an agent loop).
+        // is not called in this turn (F3: the helper's turn is short, Hermes is an agent loop).
         if let Some((kind, request, target)) = hermes_call {
             trace.latency_ms = millis(started);
             let display_name = gathered
@@ -2866,9 +2869,10 @@ impl Spend {
 
     /// What the provider reported, or — when it reported nothing (timeout, error,
     /// no `usage` object) — a conservative estimate: ~3 characters per prompt
-    /// token plus the full output allowance. Never zero, so the ceiling cannot be
+    /// token plus all the request let it write and think (`ceiling`,
+    /// [`output_ceiling`]). Never zero, so the daily ceiling cannot be
     /// walked past by a provider that omits usage.
-    fn of(reported: Option<ChatUsage>, prompt_chars: usize) -> Spend {
+    fn of(reported: Option<ChatUsage>, prompt_chars: usize, ceiling: i32) -> Spend {
         match reported {
             Some(usage) => Spend {
                 usage,
@@ -2877,7 +2881,7 @@ impl Spend {
             None => Spend {
                 usage: ChatUsage {
                     prompt_tokens: i32::try_from(prompt_chars / 3 + 1).unwrap_or(i32::MAX),
-                    completion_tokens: momo_workspace_actions::team_ai::MAX_OUTPUT_TOKENS,
+                    completion_tokens: ceiling,
                     cached_tokens: 0,
                     reasoning_tokens: 0,
                 },
@@ -2918,6 +2922,8 @@ fn image_was_refused<E>(
 /// What a request keeps for the answer itself when it waits out a 429: below this the wait would only make
 /// the same 「제때 답하지 못했어요」 come later.
 const ANSWER_ROOM: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest a 429 is waited out, however much time the request has left: its seat is held meanwhile.
+const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The wait the provider asked for, if this call ended in one and `left` holds it with room for the answer.
 fn wait_that_fits<E>(
@@ -2928,7 +2934,8 @@ fn wait_that_fits<E>(
         return None;
     };
     let wait = error.wait_asked()?;
-    (wait <= left.checked_sub(ANSWER_ROOM)?).then_some(wait)
+    let fits = left.checked_sub(ANSWER_ROOM)?.min(LONGEST_WAIT);
+    (wait <= fits).then_some(wait)
 }
 
 fn millis(since: Instant) -> i64 {
@@ -2960,6 +2967,30 @@ fn answer_props(props: Value, run_id: Uuid, label: Option<Value>) -> Value {
 #[cfg(test)]
 mod profile_tests_4791 {
     use super::*;
+
+    /// #8097: the request has a minute and a half; a 429 is not waited for that long, and never into the time the answer
+    /// itself needs.
+    #[test]
+    fn a_429_is_waited_out_for_forty_seconds_at_most() {
+        use std::time::Duration;
+        let whole = team_ai::TOOL_PATH_DEADLINE_SECS;
+        for (asked, left, waits) in [
+            (40, whole, true),
+            (41, whole, false),
+            (60, whole, false),
+            (15, 20, true),
+            (16, 20, false),
+        ] {
+            let refused = crate::provider::StatusAnswer {
+                text: String::new(),
+                retry_after: Some(Duration::from_secs(asked)),
+            };
+            let attempt: Result<Result<ChatCompletion, ProviderError>, ()> =
+                Ok(Err(ProviderError::HttpStatus(429, refused)));
+            let wait = wait_that_fits(&attempt, Duration::from_secs(left));
+            assert_eq!(wait.is_some(), waits, "{asked} s of the {left} left");
+        }
+    }
 
     /// #4970 review L4: only a 4xx that says 「this request, as written, is not acceptable」 is the
     /// picture's doing; the key, the model, time, rate and the provider's own faults are not.

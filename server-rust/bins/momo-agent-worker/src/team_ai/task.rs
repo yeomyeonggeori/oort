@@ -6,7 +6,7 @@
 //! run** — so the requester, the room and the reply place all stay the ones the request began with.
 //!
 //! What is deliberately the same as the quick path: the limits of one step (model calls ≤4, reads
-//! ≤6, 45 seconds, 20 seconds a call), the reads (as the requester, through `momo_helper_read`), the
+//! ≤6, the time of a call and of them all), the reads (as the requester, through `momo_helper_read`), the
 //! one reply message, the single-writer ledger rule (a reply is written by `team_ai_finish`).
 //!
 //! What a task adds, and where each rule is kept:
@@ -650,6 +650,7 @@ impl AgentWorker {
                 model: model.clone(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                room: Some(team_ai::THOUGHT_TOKENS),
                 background: false,
                 tools,
                 momo_tools,
@@ -659,6 +660,7 @@ impl AgentWorker {
                 .iter()
                 .map(|message| message.content.chars().count())
                 .sum();
+            let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
             let cut = self
                 .config
                 .team_ai_model_timeout
@@ -684,7 +686,7 @@ impl AgentWorker {
                     // The provider may have spent tokens before it failed: charge what it says, or the estimate.
                     let (usage, searches) = left_on_the_bill(&other);
                     trace.web_searches += searches;
-                    spend = Spend::add(spend, Spend::of(usage, prompt_chars));
+                    spend = Spend::add(spend, Spend::of(usage, prompt_chars, ceiling));
                     self.note_request_spend(
                         job,
                         payload,
@@ -696,7 +698,7 @@ impl AgentWorker {
                     break StepEnd::ProviderError;
                 }
             };
-            spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars));
+            spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars, ceiling));
             trace.web_searches += completion.web_search_requests.max(0);
             self.note_request_spend(job, payload, run_id, spend, &model, trace.web_searches);
 

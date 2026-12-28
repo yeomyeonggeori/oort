@@ -147,6 +147,7 @@ pub(crate) mod tests {
             model: "m".into(),
             messages: vec![ChatMessage::user("hi")],
             max_tokens: None,
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),

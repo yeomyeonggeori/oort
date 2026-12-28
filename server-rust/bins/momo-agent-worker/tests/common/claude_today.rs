@@ -77,6 +77,8 @@ pub type Says = Arc<dyn Fn(&Value) -> Reply + Send + Sync>;
 struct Mind {
     /// What one thought takes: at the effort nobody named, and at `low`.
     thought: (i64, i64),
+    /// Tokens a second it thinks and writes at (a character is one). 0: everything at once.
+    pace: u64,
     says: Says,
     calls: Vec<Value>,
     turned_away: Vec<String>,
@@ -85,6 +87,8 @@ struct Mind {
 
 pub struct ClaudeToday {
     url: String,
+    /// How long the worker lets one whole call take (`PROVIDER_REQUEST_TIMEOUT_MS`, two minutes as it is shipped).
+    pub whole_call: Duration,
     mind: Arc<Mutex<Mind>>,
     door: tokio::task::JoinHandle<()>,
 }
@@ -103,6 +107,7 @@ impl ClaudeToday {
         let url = format!("http://{}/v1", listener.local_addr().expect("its address"));
         let mind = Arc::new(Mutex::new(Mind {
             thought,
+            pace: 0,
             says,
             calls: Vec::new(),
             turned_away: Vec::new(),
@@ -114,7 +119,12 @@ impl ClaudeToday {
         let door = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
-        ClaudeToday { url, mind, door }
+        ClaudeToday {
+            url,
+            whole_call: Duration::from_secs(120),
+            mind,
+            door,
+        }
     }
 
     fn mind(&self) -> MutexGuard<'_, Mind> {
@@ -148,10 +158,18 @@ impl ClaudeToday {
         self.mind().says = says;
     }
 
+    /// From now on it takes its time.
+    pub fn writes_at(&self, pace: u64) {
+        self.mind().pace = pace;
+    }
+
     /// The way the worker itself takes to a company — the choice of the wire and the wires — with the company's
     /// address leading here.
     pub fn provider(&self) -> Arc<dyn ChatProvider> {
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder()
+            .timeout(self.whole_call)
+            .build()
+            .expect("a client");
         let here = |wire: Arc<dyn ChatProvider>| -> Arc<dyn ChatProvider> {
             Arc::new(Detour {
                 wire,
@@ -346,9 +364,14 @@ fn answer(mind: &Mind, body: &Value) -> Value {
     })
 }
 
-/// A message as its events: what it had written, and how it ended.
-fn events(message: &Value) -> (String, String) {
+/// A message as its events, each part after the time it took: what it wrote, and last of all how it ended.
+fn events(message: &Value, pace: u64) -> Vec<(Duration, String)> {
     let event = |name: &str, data: Value| format!("event: {name}\ndata: {data}\n\n");
+    let takes = |tokens: u64| match pace {
+        0 => Duration::ZERO,
+        pace => Duration::from_millis(tokens * 1_000 / pace),
+    };
+    let (mut parts, mut wait) = (Vec::new(), Duration::ZERO);
     let mut written = event(
         "message_start",
         json!({"type": "message_start", "message": {
@@ -361,28 +384,53 @@ fn events(message: &Value) -> (String, String) {
         .flatten()
         .enumerate()
     {
-        let (empty, delta) = match block["type"].as_str() {
-            Some("text") => (
-                json!({"type": "text", "text": ""}),
-                json!({"type": "text_delta", "text": block["text"]}),
-            ),
+        let (empty, deltas) = match block["type"].as_str() {
+            Some("text") => {
+                let text: Vec<char> = block["text"].as_str().unwrap_or("").chars().collect();
+                // twenty slices a second
+                let slice = match pace {
+                    0 => text.len().max(1),
+                    pace => (pace / 20).max(1) as usize,
+                };
+                let slices = text.chunks(slice).map(|slice| {
+                    let text: String = slice.iter().collect();
+                    let delta = json!({"type": "text_delta", "text": text});
+                    (takes(slice.len() as u64), delta)
+                });
+                (json!({"type": "text", "text": ""}), slices.collect())
+            }
             Some("tool_use") => (
                 json!({"type": "tool_use", "id": block["id"], "name": block["name"], "input": {}}),
-                json!({"type": "input_json_delta", "partial_json": block["input"].to_string()}),
+                vec![(
+                    Duration::ZERO,
+                    json!({"type": "input_json_delta", "partial_json": block["input"].to_string()}),
+                )],
             ),
-            _ => (
-                json!({"type": "thinking", "thinking": "", "signature": ""}),
-                json!({"type": "signature_delta", "signature": block["signature"]}),
-            ),
+            _ => {
+                let thought = &message["usage"]["output_tokens_details"]["thinking_tokens"];
+                (
+                    json!({"type": "thinking", "thinking": "", "signature": ""}),
+                    vec![(
+                        takes(thought.as_u64().unwrap_or(0)),
+                        json!({"type": "signature_delta", "signature": block["signature"]}),
+                    )],
+                )
+            }
         };
         written += &event(
             "content_block_start",
             json!({"type": "content_block_start", "index": index, "content_block": empty}),
         );
-        written += &event(
-            "content_block_delta",
-            json!({"type": "content_block_delta", "index": index, "delta": delta}),
-        );
+        for (time, delta) in deltas {
+            if !time.is_zero() {
+                parts.push((wait, std::mem::take(&mut written)));
+                wait = time;
+            }
+            written += &event(
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": index, "delta": delta}),
+            );
+        }
         written += &event(
             "content_block_stop",
             json!({"type": "content_block_stop", "index": index}),
@@ -395,7 +443,14 @@ fn events(message: &Value) -> (String, String) {
                "usage": {"output_tokens": message["usage"]["output_tokens"],
                          "output_tokens_details": message["usage"]["output_tokens_details"]}}),
     ) + &event("message_stop", json!({"type": "message_stop"}));
-    (written, ended)
+    parts.push((wait, written));
+    // What was written before a refusal has been read by then: the end comes a while after it.
+    let pause = match message["stop_reason"] == "refusal" {
+        true => Duration::from_millis(1_500),
+        false => Duration::ZERO,
+    };
+    parts.push((pause, ended));
+    parts
 }
 
 async fn messages(
@@ -414,7 +469,7 @@ async fn messages(
             "invalid x-api-key",
         );
     }
-    let message = {
+    let (message, pace) = {
         let mut mind = mind.lock().expect("its mind");
         mind.calls.push(body.clone());
         if let Some((status, kind, why)) = turned_away(&body) {
@@ -426,23 +481,15 @@ async fn messages(
             + message["usage"]["output_tokens"]
                 .as_i64()
                 .unwrap_or_default();
-        message
+        (message, mind.pace)
     };
     if body["stream"] != true {
         return Json(message).into_response();
     }
-    // What was written before a refusal has been read by then: the end comes a while after it.
-    let pause = match message["stop_reason"] == "refusal" {
-        true => Duration::from_millis(1_500),
-        false => Duration::ZERO,
-    };
-    let (written, ended) = events(&message);
-    let parts = futures::stream::iter([(Duration::ZERO, written), (pause, ended)]).then(
-        |(pause, part)| async move {
-            tokio::time::sleep(pause).await;
-            Ok::<_, std::convert::Infallible>(part)
-        },
-    );
+    let parts = futures::stream::iter(events(&message, pace)).then(|(wait, part)| async move {
+        tokio::time::sleep(wait).await;
+        Ok::<_, std::convert::Infallible>(part)
+    });
     Response::builder()
         .header("content-type", "text/event-stream")
         .body(Body::from_stream(parts))

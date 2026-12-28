@@ -31,9 +31,8 @@ ADR-0196(팀 기억 v2) M1의 요약 루프. `momo-agent-worker` 프로세스 �
 
 ## 상태를 보는 곳 (운영자)
 - `audit_log.action = 'mem.summary.unconfigured'` — `detail.reason`: `no_team_key` · `summary_row_unresolved` · `team_agent_row_unresolved`(요약이 따라가던 `team_agent` 행의 연결이 바뀜; 둘 다 + 레이블, 키 없음) · `subscription_link_not_picked`(고른 `summary` 행이 없고, 쓰게 될 연결이 옛 ChatGPT 구독) · `egress_denied`. 워크스페이스당 6시간에 한 행.
-- 워커 로그 `memory: model call failed` — 제공자가 모델 이름이나 키를 거절했다(audit에는 남지 않는다). 채널마다 2분에서 30분까지 벌려 다시 시도하고 워터마크는 그대로다. 어느 행도 모델을 안 정했고 `AGENT_MODEL`도 비어 있으면 `hermes-agent`를 보내므로, 회사 API에 바로 붙은 서버라면 팀 에이전트 행에 모델을 고르거나 `AGENT_MODEL`을 실제 이름으로 정한다.
-  - 윗줄의 「회사 API에 바로 붙은 서버」는 이제 OpenAI · Anthropic · xAI · OpenRouter가 **아닌** 곳만을 말한다. 이 네 곳의 주소에는 그 회사의 기본 모델이 나가므로(위 「모델」) 고르거나 정하지 않아도 된다.
-  - `the model returned no text`는 제공자가 답하고도 말이 없었다는 뜻이다(거절, 또는 생각이 상한을 다 씀). 쓴 토큰은 하루 상한에 남고 그 채널은 6시간 뒤에 다시 본다.
+- 워커 로그 `memory: model call failed` — 제공자가 모델 이름이나 키를 거절했다(audit에는 남지 않는다). 채널마다 2분에서 30분까지 벌려 다시 시도하고 워터마크는 그대로다. OpenAI · Anthropic · xAI · OpenRouter의 주소에는 고르지 않아도 그 회사의 기본 모델이 나가므로(위 「모델」), 이 네 곳에서는 먼저 키를 본다. 그 밖의 회사 API에 바로 붙은 서버에서는 어느 행도 모델을 안 정했고 `AGENT_MODEL`도 비어 있으면 `hermes-agent`가 나가므로, 팀 에이전트 행에 모델을 고르거나 `AGENT_MODEL`을 실제 이름으로 정한다.
+  - `the model returned no text`는 제공자가 답하고도 말이 없었다는 뜻이다(거절, 또는 생각이 상한을 다 씀). 쓴 토큰은 하루 상한에 남고, 그 채널은 6시간 뒤에 다시 본다.
 - `audit_log.action = 'mem.summary.token_cap_reached'` — `detail.cap/used/day`. 다음 UTC 날 재개.
 - `mem_usage(workspace_id, day, tokens)` — 오늘 사용량(워크스페이스 관리자만 RLS로 읽고, 쓰기는 워커 정의자 함수뿐). 모델이 적게 보고해도 호출마다 예상치의 절반 이상을 청구한다. 상한은 `mem_settings.daily_token_cap` → 없으면 `MEMORY_DAILY_TOKEN_CAP`.
 - `mem_digest.stale = true` 행 — 재생성 대기. 오래 남으면 모델·상한·스위치를 본다.

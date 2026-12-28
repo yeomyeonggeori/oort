@@ -19,6 +19,9 @@
 //! | `a_name_somebody_wrote_goes_out_and_a_made_up_one_never_does` | the company's default ahead of `AGENT_MODEL` |
 //! | `cometto_and_an_agent_answer_while_the_model_thinks` | no room on top of the words |
 //! | `the_memory_is_kept_while_the_model_thinks_and_the_day_is_charged_what_it_cost` | `background: false` in `call_model` |
+//! | `a_long_answer_meets_its_limit_before_the_clock` | `MODEL_TIMEOUT_SECS` back to 20; the room of an agent for 코메토 |
+//! | `a_call_the_clock_cut_off_is_counted_at_all_it_asked_for` | the words alone as the estimate |
+//! | `an_answer_cut_off_half_way_stands_and_is_not_asked_for_again` | `CutOff` among what is tried again; no `note_cut_off` |
 //! | `what_says_nothing_is_not_asked_again_and_is_paid_for` | an error for a message that says nothing; `TurnOutcome::Failed` for it; `Spend::of(None, …)`; the wait of a broken model |
 //! | `the_last_word_is_never_the_agents_own` | no line after the agent's own words |
 //! | `every_model_of_the_company_takes_what_cometto_and_the_memory_ask` | `effort` for a model that does not take it |
@@ -51,8 +54,8 @@ const THE_MODEL: &str = "claude-sonnet-5-6";
 
 /// Nobody thinks: what is looked at is the name.
 const NO_THOUGHT: (i64, i64) = (0, 0);
-/// More than a whole answer was ever allowed, and more than a night's verdict (40), a topic (400) was.
-const A_THOUGHT: (i64, i64) = (3_000, 600);
+/// More than a whole answer of 코메토 was ever allowed (1,500), and more than a night's verdict (40), a topic (400) was.
+const A_THOUGHT: (i64, i64) = (1_600, 600);
 
 const ANSWER: &str = "네, 정리해 뒀어요.";
 const DIGEST: &str = "- 금요일 10시 배포로 정함";
@@ -301,6 +304,17 @@ impl Office {
               WHERE workspace_id = $1",
         )
         .bind(self.fx.ws)
+        .fetch_all(&self.su)
+        .await
+        .unwrap()
+    }
+
+    /// Each row of a run in the ledger: what it wrote, and whether that is a guess.
+    async fn rows_of(&self, run: Uuid) -> Vec<(i32, bool)> {
+        sqlx::query_as(
+            "SELECT completion_tokens, was_estimated FROM usage_ledger WHERE run_id = $1",
+        )
+        .bind(run)
         .fetch_all(&self.su)
         .await
         .unwrap()
@@ -567,7 +581,7 @@ async fn a_name_somebody_wrote_goes_out_and_a_made_up_one_never_does() {
 
 // --- 2: the shape of a question ----------------------------------------------
 
-/// Somebody picked the model, and it thinks before it writes: 3,000 tokens of its own accord, 600 when it is
+/// Somebody picked the model, and it thinks before it writes: 1,600 tokens of its own accord, 600 when it is
 /// told that little will do. What was asked for so far had room for neither.
 async fn it_thinks() -> (Office, ClaudeToday) {
     let office = office().await;
@@ -577,6 +591,12 @@ async fn it_thinks() -> (Office, ClaudeToday) {
     office.picks(DefaultAiRole::Summary, Some(THE_MODEL)).await;
     let claude = ClaudeToday::open(A_THOUGHT, everything()).await;
     (office, claude)
+}
+
+/// What each question let it think and write.
+fn limits(claude: &ClaudeToday) -> Vec<i64> {
+    let limit = |call: &Value| call["max_tokens"].as_i64().unwrap_or_default();
+    claude.calls().iter().map(limit).collect()
 }
 
 fn effort(call: &Value) -> Option<&str> {
@@ -593,6 +613,7 @@ async fn cometto_and_an_agent_answer_while_the_model_thinks() {
     assert_eq!(claude.turned_away(), [""; 0]);
     let calls = claude.calls();
     assert_eq!(calls.len(), 3, "nothing is asked twice");
+    assert_eq!(limits(&claude), [3_000, 9_216, 9_216]);
     assert!(
         calls.iter().all(|call| effort(call).is_none()),
         "how much it thinks for a person is its own business"
@@ -611,6 +632,7 @@ async fn the_memory_is_kept_while_the_model_thinks_and_the_day_is_charged_what_i
     assert_eq!(claude.turned_away(), [""; 0]);
     let calls = claude.calls();
     assert_eq!(calls.len(), 4);
+    assert_eq!(limits(&claude), [5_596, 4_136, 4_496, 4_496]);
     assert!(
         calls.iter().all(|call| effort(call) == Some("low")),
         "work nobody waits for thinks as little as it can: {calls:?}"
@@ -620,6 +642,119 @@ async fn the_memory_is_kept_while_the_model_thinks_and_the_day_is_charged_what_i
         claude.billed(),
         "a night's verdict was reserved at 40 tokens and costs a thought"
     );
+    reset_instance(&office.su).await;
+}
+
+/// An answer that meets its limit comes as far as it was written; one that meets the clock does not come at all. So the
+/// limit has to be first. Everything is ten times faster here: the clocks the worker is shipped with, and a model that
+/// writes 100 tokens a second.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_long_answer_meets_its_limit_before_the_clock() {
+    for (words, come) in [(2_400, 2_400), (5_000, 2_600)] {
+        let office = office().await;
+        office
+            .picks(DefaultAiRole::TeamAgent, Some(THE_MODEL))
+            .await;
+        let says: Says = Arc::new(move |_| Reply::Text("가".repeat(words)));
+        let claude = ClaudeToday::open((400, 400), says).await;
+        claude.writes_at(1_000);
+        let hurried = |config: &mut WorkerConfig| {
+            config.team_ai_model_timeout /= 10;
+            config.team_ai_request_deadline /= 10;
+        };
+        let w = office.worker(&claude, hurried).await;
+        let run = office.asks_cometto().await;
+        drain(&w).await;
+        assert_eq!(office.run(run).await.0, "succeeded", "of {words}");
+        let said = office.said_by(office.cometto).await;
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0].matches('가').count(), come, "of {words}");
+        assert_eq!(limits(&claude), [3_000]);
+        reset_instance(&office.su).await;
+    }
+}
+
+/// Of a call the clock cut off nobody says what it cost. It may have written up to its limit by then, and a day's
+/// ceiling has to stop at what was spent.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_call_the_clock_cut_off_is_counted_at_all_it_asked_for() {
+    let (office, claude) = it_thinks().await;
+    claude.writes_at(100);
+    let hurried = |config: &mut WorkerConfig| {
+        config.team_ai_model_timeout = std::time::Duration::from_millis(500);
+    };
+    let w = office.worker(&claude, hurried).await;
+    let run = office.asks_cometto().await;
+    drain(&w).await;
+    assert_eq!(limits(&claude), [3_000]);
+    assert_eq!(office.run(run).await.0, "failed");
+    let rows = office.rows_of(run).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0], (3_000, true), "all of its limit, and a guess");
+    reset_instance(&office.su).await;
+}
+
+/// An agent of the team answers for as long as one whole call may last, and then it is cut off in the middle of a
+/// sentence. Asked again it would write as much and be cut off again, eight times: what it wrote stays, marked, and what
+/// it may have cost is in the ledger.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn an_answer_cut_off_half_way_stands_and_is_not_asked_for_again() {
+    let office = office().await;
+    office
+        .picks(DefaultAiRole::TeamAgent, Some(THE_MODEL))
+        .await;
+    let says: Says = Arc::new(|_| Reply::Text("가".repeat(5_000)));
+    let mut claude = ClaudeToday::open(NO_THOUGHT, says).await;
+    claude.writes_at(1_000);
+    claude.whole_call = std::time::Duration::from_millis(1_500);
+    let w = office.worker(&claude, |_| {}).await;
+    let asked = (AN_AGENT_ASKS, DEFAULT);
+    let run = office.asks(office.fx.agent, asked, &[], None).await;
+    let stats = drain(&w).await;
+    assert_eq!((stats.claimed, stats.failed), (1, 1), "{stats:?}");
+
+    let (outbox, attempts): (String, i32) = sqlx::query_as(
+        "SELECT status::text, attempts FROM outbox WHERE kind = 'agent_job' AND payload->>'run_id' = $1",
+    )
+    .bind(run.to_string())
+    .fetch_one(&office.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        (outbox.as_str(), attempts),
+        ("failed", 1),
+        "its job is over"
+    );
+    assert_eq!(limits(&claude), [9_216], "asked once");
+
+    let (status, error) = office.run(run).await;
+    assert_eq!(
+        (status.as_str(), &error["code"]),
+        ("failed", &json!("provider_failed"))
+    );
+    let (body, stream): (String, Value) = sqlx::query_as(
+        "SELECT body, props->'momo.stream' FROM message WHERE run_id = $1 AND deleted_at IS NULL",
+    )
+    .bind(run)
+    .fetch_one(&office.su)
+    .await
+    .expect("one message");
+    let written = body.matches('가').count();
+    assert!(
+        (1..5_000).contains(&written) && written == body.chars().count(),
+        "what it wrote and nothing else: {body}"
+    );
+    assert_eq!(stream["streaming"], json!(false), "{stream}");
+    assert_eq!(stream["outcome"], json!("failed"), "{stream}");
+    assert_ne!(
+        stream["provisional"],
+        json!(true),
+        "nothing follows: {stream}"
+    );
+    assert_eq!(office.rows_of(run).await, [(9_216, true)]);
     reset_instance(&office.su).await;
 }
 
