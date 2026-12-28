@@ -319,6 +319,7 @@ export function Composer({
     value: text,
     members: dmAdmissionCandidates(channel, directory.members, session.member.id),
     viewerHumanId: session.member.id,
+    directory,
     channels,
     inputRef,
     onValueChange: (next) => {

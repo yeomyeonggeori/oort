@@ -218,6 +218,22 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+describe("에이전트 목록의 둘째 줄 (#8092)", () => {
+  it("개인의 것과 데려온 것은 주인의 이름까지, 우리 서버가 팀에 내주는 것은 핸들만 말한다. 코메토의 화면에는 관리 주체도 없다", async () => {
+    const muse = (id: string, handle: string, ownerHumanId: string): RosterMember =>
+      ({ ...teamAgent, id, displayName: "뮤즈", handle, ownerHumanId, brain: "external", executionPlace: "external_connection" });
+    const cometto: RosterMember = { ...teamAgent, id: "cometto", displayName: "코메토", handle: "cometto", defaultIdentity: true };
+    vi.mocked(api.fetchRoster).mockResolvedValue([...ROSTER, muse("m1", "jihu-muse", OWNER), muse("m2", "admin-muse", ADMIN), cometto]);
+    vi.mocked(api.fetchAgentProfile).mockResolvedValue(makeProfile("cometto"));
+    mount(mkSession(OWNER, "한지후"), "cometto");
+    const lines = () => [...document.querySelectorAll('[data-testid="agent-hub-row-line"]')].map((node) => node.textContent).sort();
+    await waitFor(() => expect(lines()).toHaveLength(5));
+    expect(lines()).toEqual(["@admin-muse · 관리자", "@cometto", "@jihu-bot · 한지후", "@jihu-muse · 한지후", "@team-bot"]);
+    await waitFor(() => expect(q("agent-hub-instructions")).not.toBeNull());
+    expect(q("agent-hub-owner-summary")).toBeNull();
+  });
+});
+
 describe("관리자가 멈춘 개인 에이전트 재개 잠금 (#7996)", () => {
   it("관리자 중지(pausedByAdmin: true)일 때 편집 가능한 주인 화면에 이유를 보이고 재개 단추만 잠근다", async () => {
     vi.mocked(api.fetchAgentProfile).mockResolvedValue(

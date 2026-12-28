@@ -474,7 +474,8 @@ describe("멤버 프로필 구성 (#5780)", () => {
     mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, cometto] });
     await waitForDialog();
     expect(byId("member-profile-asleep")?.textContent ?? null).toBe(text);
-    expect(byId("member-profile-owner")?.textContent).toBe("김도현 님이 관리");
+    // 팀이 함께 쓰는 코메토에는 주인이 없다: 「관리자 정보 없음」도 서지 않는다(#8092).
+    expect(byId("member-profile-owner")).toBeNull();
     const face = byId("profile-avatar");
     expect(face?.getAttribute("data-brand-face")).toBe("badge");
     expect(face?.querySelector('[data-testid="default-identity-badge"]')).not.toBeNull();

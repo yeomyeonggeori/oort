@@ -1,8 +1,9 @@
+import {agentNameParts} from '@momo/core/features/agents/agentOwner';
 import {removableDmAgents} from '@momo/core/features/agents/dmAdmission';
 import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
 import {openDmErrorMessage} from '@momo/core/features/directory/model';
 import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
-import {memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
+import type {Directory} from '@momo/core/features/workspace/directory';
 import {openDirectMessage, uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -155,10 +156,11 @@ function Panel({
     if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
   }, [at]);
 
-  const nameOf = (agent: RosterMember) => memberNameParts(directory, agent.id, agent.displayName);
+  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
   const spokenName = (agent: RosterMember) => {
     const {name, handle} = nameOf(agent);
-    return handle ? `${name} ${handle}` : name;
+    // 「뮤즈 (이서연)와 1:1 열기」: 조사는 이름을 따르고, 누구의 것인지는 곁에 선다(#8092).
+    return handle ? `${name} (${handle})` : name;
   };
 
   const openDm = async (agent: RosterMember) => {

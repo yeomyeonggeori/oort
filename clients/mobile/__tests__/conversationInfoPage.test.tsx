@@ -374,6 +374,12 @@ describe('정보 페이지 — 히어로 (#4319)', () => {
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('나만 부를 수 있어요.');
     });
 
+    it('팀이 함께 쓰는 코메토에는 주인 줄이 없다. 모른다고도 하지 않는다 (#8092)', () => {
+      agentPage({peer: member({...AGENT_MEMBER, defaultIdentity: true})});
+      expect(screen.queryByTestId('conversation-info-owner')).toBeNull();
+      expect(screen.getByTestId('conversation-info-agent-open')).toBeTruthy();
+    });
+
     it('관리자를 모르면 그렇게 말한다 — 이름을 짓지 않는다', () => {
       agentPage({peer: member({...AGENT_MEMBER, ownerHumanId: undefined})});
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('관리자 정보 없음');

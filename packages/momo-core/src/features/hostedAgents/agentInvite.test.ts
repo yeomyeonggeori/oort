@@ -298,7 +298,12 @@ it("초대로 만든 연결에는 재발급도 승인도 세우지 않는다 (�
     expect(regenerateGate(connection({ status })).allowed).toBe(true);
     expect(regenerateGate(connection({ status, inviteId: invite().id })).allowed).toBe(false);
     const member = { id: invite().agentMemberId, workspaceId: WS, kind: "agent", status: "active", displayName: "그록봇", handle: "grokbot", channelCount: 0, channelIds: [], capabilities: [] };
-    const [row] = personalAssistantRows({ members: [member as never], connections: [connection({ status, inviteId: invite().id })] });
+    const [row] = personalAssistantRows({
+      members: [member as never],
+      connections: [connection({ status, inviteId: invite().id })],
+      viewerId: ME,
+      grokSeed: { displayName: "이서연의 그록봇", handle: "seoyeon-grokbot", number: 1 },
+    });
     expect(row?.action ?? null).toBeNull();
   }
 });

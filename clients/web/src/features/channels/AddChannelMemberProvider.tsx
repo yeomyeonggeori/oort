@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { outsideAgentSeed, type AssistantKind } from "@momo/core/features/hostedAgents/externalPresets";
 import { agentInviteFallbackPreset } from "@momo/core/features/hostedAgents/agentInvite";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { useSession } from "@/app/session";
@@ -99,12 +99,8 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
     setGuideTarget(current);
   }, [target]);
 
-  const connect = (channelTarget: AddChannelMemberTarget, presetId: HostedPresetId) => {
-    const { number, ...identity } = numberedIdentitySeed(
-      presetId,
-      formatMessage(IDENTITY_NAME_KEY[presetId]),
-      directory.members
-    );
+  const connect = (channelTarget: AddChannelMemberTarget, presetId: HostedPresetId, kind: HostedPresetId | AssistantKind = presetId) => {
+    const { number, ...identity } = outsideAgentSeed(kind, formatMessage, viewer ?? session.member, directory.members);
     setConnecting({
       target: channelTarget,
       launch: {
@@ -172,7 +168,7 @@ export function AddChannelMemberProvider({ children }: { children: ReactNode }) 
         onFallback={(kind) => {
           if (!inviting) return;
           setInviting(null);
-          connect(inviting.target, agentInviteFallbackPreset(kind));
+          connect(inviting.target, agentInviteFallbackPreset(kind), kind === "hermes" ? "generic" : kind);
         }}
       />
       <HostedAgentWizard

@@ -462,5 +462,6 @@
   "hostedAgents.invite.channelConfidential": "Impossible d’inviter dans un canal confidentiel.",
   "hostedAgents.invite.channelNotEligible": "Impossible d’inviter dans ce canal.",
   "hostedAgents.invite.otherWay": "Connecter autrement",
-  "hostedAgents.invite.arrival": "{actor} a invité {agent}{josa, select, final {} other {}}"
+  "hostedAgents.invite.arrival": "{actor} a invité {agent}{josa, select, final {} other {}}",
+  "hostedAgents.assistant.ownedName": "{assistant} de {owner}"
 }

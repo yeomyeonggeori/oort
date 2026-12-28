@@ -462,5 +462,6 @@
   "hostedAgents.invite.channelConfidential": "機密チャンネルには招待できません。",
   "hostedAgents.invite.channelNotEligible": "このチャンネルには招待できません。",
   "hostedAgents.invite.otherWay": "別の方法で接続",
-  "hostedAgents.invite.arrival": "{actor} さんが {agent} を招待しました{josa, select, final {} other {}}"
+  "hostedAgents.invite.arrival": "{actor} さんが {agent} を招待しました{josa, select, final {} other {}}",
+  "hostedAgents.assistant.ownedName": "{owner}の{assistant}"
 }

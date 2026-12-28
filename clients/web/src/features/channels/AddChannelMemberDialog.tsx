@@ -22,6 +22,7 @@ import {
   canRequestChannelPersonalAgent,
   canViewTeamQuickAdd,
 } from "@momo/core/features/hostedAgents/quickAdd";
+import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
 import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
@@ -100,7 +101,7 @@ function CandidateRow({
 }) {
   const formatMessage = useFormatMessage();
   const isAgent = member.kind === "agent";
-  const owner = isAgent ? memberFor(directory, member.ownerHumanId) : null;
+  const owner = agentOwnerName(member, directory);
   const already = isChannelMember(member, channelId);
 
   // 낙관적 추가로 [추가] 버튼이 "멤버" 표시로 바뀌면 그 버튼은 언마운트되고
@@ -120,7 +121,7 @@ function CandidateRow({
 
   const subtitle = [
     `@${member.handle}`,
-    note ?? (owner ? formatMessage("channels.memberAdd.managedBy", { name: owner.displayName }) : null),
+    note ?? owner,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");

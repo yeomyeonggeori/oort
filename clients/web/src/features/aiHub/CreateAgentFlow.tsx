@@ -16,7 +16,9 @@ import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import { hostedOauthAvailableQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { OauthConnectDialog } from "@/features/hostedAgents/OauthConnectDialog";
-import { externalPresetSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { externalPresetSeed, outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
+import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { ExternalPresetPicker } from "./ExternalPresetPicker";
 import { createKindOptions, type CreateKindId, type CreateKindOption } from "./aiAgentsModel";
 
@@ -132,7 +134,15 @@ export function CreateAgentFlow({
   const openerRef = useRef<HTMLElement | null>(null);
   const externalProvided = isExternalProvided();
   // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
+  const { directory } = useDirectory(workspaceId);
+  /** 그록봇은 주인의 이름으로 채워 두고(#8092), 그 밖은 사람이 짓는다. */
+  const externalLaunchOf = (presetId: HostedPresetId): HostedWizardLaunch => {
+    if (presetId !== "grok") return { presetId, ...externalPresetSeed(presetId) };
+    const owner = memberFor(directory, session.member.id) ?? session.member;
+    const { number, ...identity } = outsideAgentSeed(presetId, formatMessage, owner, directory.members);
+    return { presetId, ...identity, seedNumber: number };
+  };
   // 목록과 같은 캐시를 읽는다: 목록이 이미 있으면 요청 0(#6952).
   const oauthQuery = useQuery({
     ...hostedOauthAvailableQuery(workspaceId),
@@ -197,7 +207,7 @@ export function CreateAgentFlow({
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}
-        onChoose={(presetId) => setExternalLaunch({ presetId, ...externalPresetSeed(presetId) })}
+        onChoose={(presetId) => setExternalLaunch(externalLaunchOf(presetId))}
         opener={opener ?? openerRef.current}
       />
       <OauthConnectDialog

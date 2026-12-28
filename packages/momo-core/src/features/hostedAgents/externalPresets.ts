@@ -1,5 +1,7 @@
+import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
-import { HOSTED_AGENT_SIGNATURES, GROK_HOSTED_AGENT_ID } from "./detect";
+import { numberedAgentHandle, ownedAgentHandle, ownedAgentName, type AgentNameOwner } from "../agents/ownedAgentName";
+import { HOSTED_AGENT_SIGNATURES, GROK_HOSTED_AGENT_ID, type HostedAgentId } from "./detect";
 import { hostedPreset, type HostedPresetId } from "./presets";
 
 // =============================================================================
@@ -46,7 +48,7 @@ export const EXTERNAL_PICKER_COPY = {
   dotsNote: "아직 연결할 수 없어요.",
 } as const;
 
-/** 고른 줄이 위저드에 넘기는 시작 값. 이름은 감지 서명과 같은 한 곳에서 온다. */
+/** 종류 그대로의 이름과 핸들. 이름은 감지 서명과 같은 한 곳에서 온다. 화면이 채우는 처음 값은 `outsideAgentSeed`다. */
 export function externalPresetSeed(id: HostedPresetId): { displayName: string; handle: string } {
   if (id === "grok") {
     const identity = HOSTED_AGENT_SIGNATURES.find((s) => s.id === GROK_HOSTED_AGENT_ID)?.identity;
@@ -56,6 +58,13 @@ export function externalPresetSeed(id: HostedPresetId): { displayName: string; h
 }
 
 const GENERIC_HANDLE = "agent";
+
+export interface NumberedIdentity {
+  displayName: string;
+  handle: string;
+  /** 이름과 핸들에 붙은 번호. 1이면 붙지 않았다. */
+  number: number;
+}
 
 /** 저절로 채울 이름의 사전 키. 화면의 언어로 짓는다. */
 export const IDENTITY_NAME_KEY = {
@@ -74,7 +83,7 @@ export function numberedIdentitySeed(
   members: readonly { displayName: string; handle: string }[],
   from = 1,
   handleBase?: string
-): { displayName: string; handle: string; number: number } {
+): NumberedIdentity {
   const handle = handleBase ?? (externalPresetSeed(id).handle || GENERIC_HANDLE);
   const fold = (raw: string) => raw.trim().toLowerCase();
   const names = new Set(members.map((member) => fold(member.displayName)));
@@ -82,9 +91,61 @@ export function numberedIdentitySeed(
   for (let number = Math.max(1, from); ; number += 1) {
     const next = number === 1
       ? { displayName: name, handle }
-      : { displayName: `${name} ${number}`, handle: `${handle}-${number}` };
+      : { displayName: `${name} ${number}`, handle: numberedAgentHandle(handle, number) };
     if (!names.has(fold(next.displayName)) && !handles.has(fold(next.handle))) return { ...next, number };
   }
+}
+
+/** 서버가 그 핸들은 이미 있다고 답했다. 이름은 그대로 이어 가고(「이서연의 뮤즈」 → 「이서연의 뮤즈 2」) 다음 빈 번호를 찾는다. */
+export function nextNumberedIdentity(
+  seed: NumberedIdentity,
+  members: readonly { displayName: string; handle: string }[]
+): NumberedIdentity {
+  const bare = (text: string, mark: string) => (seed.number > 1 && text.endsWith(mark) ? text.slice(0, -mark.length) : text);
+  return numberedIdentitySeed(
+    "generic",
+    bare(seed.displayName, ` ${seed.number}`),
+    members,
+    seed.number + 1,
+    bare(seed.handle, `-${seed.number}`)
+  );
+}
+
+/** 사람이 제 앱에서 이미 쓰던 비서. 두 사람이 같은 것을 하나씩 데려올 수 있어 처음 이름이 주인의 것이다(#8092). */
+export type AssistantKind = HostedAgentId | "pickle";
+
+const ASSISTANTS = {
+  muse: { nameKey: "hostedAgents.quickAdd.guideMuseName", tail: "muse" },
+  dots: { nameKey: "hostedAgents.quickAdd.guideDotsName", tail: "dots" },
+  grok: { nameKey: "hostedAgents.quickAdd.guideGrokName", tail: "grokbot" },
+  pickle: { nameKey: "hostedAgents.quickAdd.guidePickleName", tail: "pickle" },
+} as const satisfies Record<AssistantKind, { nameKey: PlainMessageKey; tail: string }>;
+
+export function isAssistantKind(kind: string): kind is AssistantKind {
+  return Object.prototype.hasOwnProperty.call(ASSISTANTS, kind);
+}
+
+/** 비서 자체의 이름(「뮤즈」). 데려온 뒤의 이름은 `outsideAgentSeed`가 짓는다. */
+export function assistantName(formatMessage: LocaleService["formatMessage"], kind: AssistantKind): string {
+  return formatMessage(ASSISTANTS[kind].nameKey);
+}
+
+/** 밖에서 데려오는 에이전트의 처음 이름과 핸들. 비서는 주인의 것(「이서연의 뮤즈」 `seoyeon-muse`), 그 밖은 종류의 이름이다. */
+export function outsideAgentSeed(
+  kind: HostedPresetId | AssistantKind,
+  formatMessage: LocaleService["formatMessage"],
+  owner: AgentNameOwner,
+  members: readonly { displayName: string; handle: string }[]
+): NumberedIdentity {
+  return isAssistantKind(kind)
+    ? numberedIdentitySeed(
+        "generic",
+        ownedAgentName(formatMessage, owner, assistantName(formatMessage, kind)),
+        members,
+        1,
+        ownedAgentHandle(owner.handle, ASSISTANTS[kind].tail)
+      )
+    : numberedIdentitySeed(kind, formatMessage(IDENTITY_NAME_KEY[kind]), members);
 }
 
 export function externalPresetCards(detection: ExternalDetection): ExternalPresetCard[] {

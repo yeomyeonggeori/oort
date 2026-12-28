@@ -241,6 +241,7 @@ export function ThreadComposer({
     value: draft,
     members: directory.members,
     viewerHumanId: viewer.id,
+    directory,
     channels,
     inputRef: ref,
     onValueChange: (next) => {

@@ -67,7 +67,7 @@ import {
   buildSwapPrompt,
   type PromptText,
 } from "@momo/core/features/hostedAgents/connectPrompt";
-import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { nextNumberedIdentity } from "@momo/core/features/hostedAgents/externalPresets";
 import { firstMentionDraft } from "@momo/core/features/hostedAgents/firstMention";
 import { hostedConnectionListRow } from "@momo/core/features/hostedAgents/listRow";
 import {
@@ -460,12 +460,7 @@ function HostedWizardBody({
         } catch (error) {
           const taken = error instanceof ApiError && error.status === 409;
           if (!taken || number === undefined || retries <= 0) throw error;
-          const next = numberedIdentitySeed(
-            presetId,
-            formatMessage(IDENTITY_NAME_KEY[presetId]),
-            directory.members,
-            number + 1
-          );
+          const next = nextNumberedIdentity({ ...identity, number }, directory.members);
           number = next.number;
           identity = { displayName: next.displayName, handle: next.handle };
         }

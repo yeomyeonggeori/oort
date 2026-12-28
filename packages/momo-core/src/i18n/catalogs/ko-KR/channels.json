@@ -151,7 +151,6 @@
   "channels.memberAdd.rateLimited": "요청이 너무 잦아요. 잠시 뒤에 다시 시도하세요.",
   "channels.memberAdd.network": "멤버를 추가하지 못했어요. {reason}",
   "channels.memberAdd.generic": "멤버를 추가하지 못했어요. 잠시 뒤에 다시 시도하세요.",
-  "channels.memberAdd.managedBy": "{name} 님이 관리",
   "channels.memberAdd.present": "멤버",
   "channels.memberAdd.addAria": "{name} @{handle}, 채널에 추가",
   "channels.memberAdd.adding": "추가 중",

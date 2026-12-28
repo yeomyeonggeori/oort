@@ -1753,9 +1753,9 @@ export function Composer({
   const annotations = useMemo(
     () =>
       new Map(
-        candidates.map(member => [member.id, mentionAnnotation(formatMessage, member, viewerHumanId)] as const),
+        candidates.map(member => [member.id, mentionAnnotation(formatMessage, member, viewerHumanId, directory)] as const),
       ),
-    [formatMessage, candidates, viewerHumanId],
+    [formatMessage, candidates, viewerHumanId, directory],
   );
   const annotated = candidates.some(member => annotations.get(member.id)?.line != null);
   // 보조 줄이 있는 시트는 행이 크다 — 높이를 같은 식에서 읽어야 반 행이 안 생긴다.

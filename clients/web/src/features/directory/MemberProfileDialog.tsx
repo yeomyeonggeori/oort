@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { ArrowRight, AtSign, Check, Copy, Flag, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
-import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
+import { defaultIdentityStatusKey, isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { uuidEq, type RosterMember, type WorkspaceMemberLifecycle } from "@momo/core/lib/api";
 import {
   assignableWorkspaceRoles,
@@ -358,7 +358,9 @@ function InfoGroup({ member, email, owner, onlyMine, t }: { member: RosterMember
   const emailCopy = useClipboardCopy(email ?? "");
   const isAgent = member.kind === "agent";
   const asleepKey = defaultIdentityStatusKey(member);
-  if (email === null && !isAgent) return null;
+  // 팀이 함께 쓰는 코메토에는 주인이 없다(#8092).
+  const ownable = isAgent && !isDefaultIdentity(member);
+  if (email === null && !ownable && asleepKey === null) return null;
   // 묶음 상자 자체가 `dl` 이다(`dl > div > dt + dd`). 감싸는 `display: contents` 는 WebKit 에서 목록 뜻을 잃을 수 있다.
   return (
     <Group as="dl" testId="member-profile-info">
@@ -381,7 +383,7 @@ function InfoGroup({ member, email, owner, onlyMine, t }: { member: RosterMember
             </dd>
           </div>
         ) : null}
-        {isAgent ? (
+        {ownable ? (
           <div className={ROW_CLASS}>
             <dt className="flex shrink-0 items-center text-ink-muted">
               <UserRound aria-hidden="true" className="size-4" />

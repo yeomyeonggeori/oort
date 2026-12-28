@@ -26,6 +26,21 @@ const by = (rows: ReturnType<typeof agentTableRows>, handle: string) => {
   return row;
 };
 
+describe("누구의 것인지 (#8092)", () => {
+  // 서버는 데려온 비서의 주인을 id로만 싣는다. 이름은 명부에서 찾는다.
+  const brought = { brain: "external", callableBy: "everyone", executionPlace: "external_connection", classification: "team", classificationStatus: "classified" } as const;
+  const rows = agentTableRows(koreanFormatMessage, [
+    { ...agent(ME, "이서연"), kind: "human" }, { ...agent(OTHER, "박도윤"), kind: "human" },
+    agent("a-hers", "뮤즈", { ...brought, handle: "seoyeon-muse", ownerHumanId: ME }),
+    agent("a-his", "뮤즈", { ...brought, handle: "doyun-muse", ownerHumanId: OTHER }),
+    agent("a-cometto", "코메토", { handle: "cometto", defaultIdentity: true, brain: "team_key", callableBy: "everyone", executionPlace: "shared_runner", ownerHumanId: ME, owner: { id: ME, displayName: "이서연" } }),
+  ], [], ME);
+
+  it("두 사람의 뮤즈는 주인으로 갈리고, 팀이 함께 쓰는 코메토는 팀의 것이다", () => {
+    expect(["seoyeon-muse", "doyun-muse", "cometto"].map((handle) => by(rows, handle).ownerLabel)).toEqual(["주인: 나", "주인: 박도윤", "팀"]);
+  });
+});
+
 describe("에이전트 표 행: 서버 값 → core 라벨", () => {
   const rows = agentTableRows(koreanFormatMessage, MEMBERS, [], ME);
 
