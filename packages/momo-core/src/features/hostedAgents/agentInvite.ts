@@ -101,6 +101,23 @@ export function knownAgentInviteBlock(
   return hasChannelGuests(members, channel.id) ? "has_guests" : null;
 }
 
+/** 초대를 시작할 채널이나, 그런 채널이 없는 까닭. */
+export type AgentInviteStart = { channel: { id: string; name: string } } | { reason: AgentInviteChannelReason };
+
+/** 채널 밖에서 시작하는 초대의 첫 채널: 내가 있고 초대할 수 있는 첫 공개 채널이다. 창 안에서 바꿀 수 있다. */
+export function agentInviteStart(
+  channels: readonly Pick<Channel, "id" | "kind" | "name" | "browseListed" | "archivedAtMs">[],
+  members: readonly RosterMember[],
+  viewerId: string
+): AgentInviteStart {
+  const viewer = members.find((member) => uuidEq(member.id, viewerId));
+  const seated = channels.filter((channel) => viewer?.channelIds.some((id) => uuidEq(id, channel.id)));
+  const blocks = seated.map((channel) => knownAgentInviteBlock(channel, members));
+  const first = seated[blocks.indexOf(null)];
+  if (first !== undefined) return { channel: { id: first.id, name: first.name ?? "" } };
+  return { reason: blocks.includes("has_guests") ? "has_guests" : "not_listed" };
+}
+
 export type AgentInviteFailure =
   /** 서버가 이름 붙인 거절. 만든 것은 없다. */
   | { kind: "refused"; code: string; reason: AgentInviteChannelReason | null }
@@ -179,9 +196,9 @@ export function isAgentInviteSwitchedOff(failed: AgentInviteFailure): boolean {
 
 // ---- 종류와 이름 --------------------------------------------------------------
 
-/** 멤버 추가 창이 줄로 세우는 종류. */
-export const AGENT_INVITE_KINDS = ["hermes", "grok", "generic"] as const;
-/** 초대 창이 받는 종류. 비서(뮤즈 · 닷츠 · 피클)는 그 비서를 아는 자리가 연다. */
+/** 멤버 추가 창이 줄로 세우는 종류. 닷츠는 초대가 아니라 로그인으로 붙어서 여기 없다: 그 줄은 서버가 문을 열었을 때 창이 따로 세운다. */
+export const AGENT_INVITE_KINDS = ["muse", "hermes", "grok", "generic"] as const;
+/** 초대 창이 받는 종류. 그 밖의 비서(닷츠 · 피클)는 그 비서를 아는 자리가 연다. */
 export type AgentInviteKind = (typeof AGENT_INVITE_KINDS)[number] | AssistantKind;
 
 /** 종류의 이름. 창의 제목과 목록의 줄이 부른다. */

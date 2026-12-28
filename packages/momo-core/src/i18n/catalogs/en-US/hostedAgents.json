@@ -465,6 +465,7 @@
   "hostedAgents.invite.arrival": "{actor} invited {agent}{josa, select, final {} other {}}",
   "hostedAgents.assistant.chatgptApp": "ChatGPT app",
   "hostedAgents.assistant.ownedName": "{owner}'s {assistant}",
+  "hostedAgents.assistant.manage": "Manage",
   "hostedAgents.dots.reads": "Reads past messages in the channels you pick · OpenAI",
   "hostedAgents.dots.bring": "Bring over",
   "hostedAgents.dots.notYet": "Not in yet",

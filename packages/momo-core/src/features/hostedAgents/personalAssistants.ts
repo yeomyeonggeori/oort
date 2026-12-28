@@ -1,24 +1,21 @@
 import type { LocaleService } from "../../i18n/context";
 import type { RosterMember } from "../../lib/api";
-import { isAssistantMember } from "./assistantMember";
+import { agentInviteChannelReasonKey, type AgentInviteStart } from "./agentInvite";
 import {
   GROK_HOSTED_AGENT_ID,
   HOSTED_AGENT_SIGNATURES,
-  hostedAgentSignature,
   matchHostedAgentMembers,
   mayBeMyAgent,
 } from "./detect";
 import { assistantName, type NumberedIdentity } from "./externalPresets";
-import { hostedConnectionListRow } from "./listRow";
 import {
-  hostedConnectionMethod,
   hostedStatusLabel,
   hostedStatusTone,
   isHostedTerminal,
   type HostedAgentConnection,
   type HostedChipTone,
 } from "./model";
-import { hostedOauthCodeLapsed } from "./oauthWizard";
+import { ASSISTANT_NOT_IN, myAssistant, type MyAssistant } from "./myAssistant";
 import type { HostedPresetId } from "./presets";
 import { awaitingProof } from "./wizard";
 
@@ -40,7 +37,8 @@ import { awaitingProof } from "./wizard";
 //   판정을 옮기는 `livenessView` 의 것이다.
 // - **연결할 수 없는 줄은 「곧」이다.** 눌러서 위저드로 들어가는 가짜 길을 만들지
 //   않는다(`externalPresets.ts` 규칙 2와 같다). 닷츠는 로그인으로만 붙으므로 서버가
-//   그 문을 열었다고 말한 때(`dots` 입력)에만 열리고, 아니면 「곧」 그대로다(#8092).
+//   그 문을 열었다고 말한 때(`dots` 입력)에만 열리고, 뮤즈는 초대로 들어오므로 서버가
+//   초대를 받는다고 말한 때(`muse` 입력)에만 열린다. 아니면 「곧」 그대로다(#8092).
 // - **이름·제공사는 근거가 있을 때만 쓴다.** 제공사 문자열은 레포 안의 근거가
 //   확인된 줄에만 채운다(`provider`). 근거가 없으면 비워 두고 화면은 그 줄을
 //   그리지 않는다. 브랜드 로고는 쓰지 않고 이니셜만 쓴다.
@@ -128,6 +126,8 @@ export interface PersonalAssistantAction {
   launch?: PersonalAssistantLaunch;
   /** 닷츠의 주소 연결 창. `resume`이면 그 연결에서 이어 가고, 없으면 새로 만든다. */
   dots?: { resume: HostedAgentConnection | null };
+  /** 뮤즈의 초대 창. `inviteId`면 그 초대를 다시 열고, 아니면 이 채널로 새 초대 한 장이다. `again`은 끊긴 그 비서라 이름을 이어 쓴다. */
+  invite?: { inviteId: string } | { channel: { id: string; name: string }; again: RosterMember | null };
 }
 
 export type PersonalAssistantBadge =
@@ -268,95 +268,86 @@ function grokRow(
   }
 }
 
-/** 닷츠의 연결 하나가 지금 어디에 있나. 해제가 끝난 것은 없는 것이다. */
-function dotsStage(connection: HostedAgentConnection, nowMs: number): "in" | "waiting" | "late" | "cut" | null {
-  if (connection.status === "active") return "in";
-  // 다른 방법으로 붙이던 것은 주소 연결 창이 이어받지 못한다.
-  if (hostedConnectionMethod(connection.authMode) !== "address") return null;
-  switch (hostedConnectionListRow(connection, nowMs).status) {
-    case "pairing_pending":
-      return "waiting";
-    case "detected":
-      return hostedOauthCodeLapsed(connection, nowMs) ? "late" : "waiting";
-    case "expired":
-      return "late";
-    case "cleanup_pending":
-      return "cut";
-    default:
-      return null;
-  }
-}
-
 /**
- * 닷츠 줄(#8092). 로그인으로만 붙어서 그록봇의 「승인하기」 · 「프롬프트 다시 받기」가 없다. 여러 번 데려왔으면 붙어 있는 것 → 들어오는 중인 것 →
- * 끊겼거나 시간이 지난 것 가운데 가장 나중 것을 말한다: 다시 연결한 뒤에 옛 연결의 「끊겼어요」가 새것을 가리지 않는다.
+ * 문이 열린 비서(닷츠 · 뮤즈)의 줄(#8092). 상태마다 할 말 하나와 누를 것 하나다. `go`가 `null`이면 단추가 없다: 아직 모르거나, 데려올 곳이 없다.
  */
-function dotsRow(
+function openRow(
   entry: PersonalAssistantEntry,
-  members: readonly RosterMember[],
-  connections: readonly HostedAgentConnection[],
-  viewerId: string,
-  { formatMessage, nowMs }: DotsDoor
+  id: "muse" | "dots",
+  now: MyAssistant | null,
+  formatMessage: LocaleService["formatMessage"],
+  { provider, reads, go, blocked }: {
+    provider: string | undefined;
+    reads: string;
+    go: Pick<PersonalAssistantAction, "dots" | "invite"> | null;
+    /** 데려올 곳이 없는 까닭. 단추 대신 선다. */
+    blocked?: string;
+  }
 ): PersonalAssistantRow {
-  const signature = hostedAgentSignature("dots");
-  const name = assistantName(formatMessage, "dots");
-  const mine = signature === null
-    ? []
-    : members.filter((member) => isAssistantMember(member, signature, name) && mayBeMyAgent(member, viewerId));
-  const rank = { in: 0, waiting: 1, late: 2, cut: 2 } as const;
-  const [now] = connections
-    .flatMap((connection) => {
-      const stage = mine.some((member) => uuidEq(member.id, connection.agentMemberId)) ? dotsStage(connection, nowMs) : null;
-      return stage === null ? [] : [{ connection, stage }];
-    })
-    .sort((a, b) => rank[a.stage] - rank[b.stage] || b.connection.createdAtMs - a.connection.createdAtMs);
-  const row = (
-    says: string | null,
-    action: PersonalAssistantAction,
-    badge: PersonalAssistantBadge = { kind: "none", text: "", tone: "neutral" }
-  ): PersonalAssistantRow => ({
-    entry: {
-      ...entry,
-      state: "available",
-      name,
-      mark: [...name][0] ?? entry.mark,
-      provider: formatMessage("hostedAgents.assistant.chatgptApp"),
-      note: says ?? formatMessage("hostedAgents.dots.reads"),
-    },
-    badge,
+  const name = assistantName(formatMessage, id);
+  const notIn = now === null || now.stage === "in" ? null : ASSISTANT_NOT_IN[now.stage];
+  const says = blocked ?? (notIn === null ? null : formatMessage(notIn.says));
+  const action: PersonalAssistantAction | null =
+    now?.stage === "in"
+      ? { kind: "manage", label: formatMessage("hostedAgents.assistant.manage") }
+      : go === null
+        ? null
+        : {
+            kind: now === null ? "connect" : now.stage === "waiting" ? "resume" : "reconnect",
+            label: formatMessage(notIn?.label ?? "hostedAgents.dots.bring"),
+            ...go,
+          };
+  return {
+    entry: { ...entry, state: "available", name, mark: [...name][0] ?? entry.mark, provider, note: says ?? reads },
+    badge:
+      now?.stage === "in"
+        ? { kind: "liveness", text: formatMessage("hostedAgents.oauthSteps.connected"), tone: "ok", agentMemberId: now.connection.agentMemberId }
+        : { kind: "none", text: "", tone: "neutral" },
     action,
     connection: now?.connection ?? null,
     ...(says === null ? {} : { says: true as const }),
+  };
+}
+
+/** 닷츠는 로그인으로만 붙어서 그록봇의 「승인하기」 · 「프롬프트 다시 받기」가 없다. */
+function dotsRow(entry: PersonalAssistantEntry, now: MyAssistant | null, { formatMessage }: DotsDoor): PersonalAssistantRow {
+  return openRow(entry, "dots", now, formatMessage, {
+    provider: formatMessage("hostedAgents.assistant.chatgptApp"),
+    reads: formatMessage("hostedAgents.dots.reads"),
+    go: { dots: { resume: now?.stage === "waiting" ? now.connection : null } },
   });
-  const again = { kind: "reconnect", label: formatMessage("hostedAgents.dots.reconnect"), dots: { resume: null } } as const;
-  if (now === undefined) {
-    return row(null, { kind: "connect", label: formatMessage("hostedAgents.dots.bring"), dots: { resume: null } });
-  }
-  switch (now.stage) {
-    case "in":
-      return row(null, { kind: "manage", label: PERSONAL_ASSISTANTS_COPY.manage }, {
-        kind: "liveness",
-        text: PERSONAL_ASSISTANTS_COPY.connectedBadge,
-        tone: "ok",
-        agentMemberId: now.connection.agentMemberId,
-      });
-    case "waiting":
-      return row(formatMessage("hostedAgents.dots.notYet"), {
-        kind: "resume",
-        label: formatMessage("hostedAgents.invite.open"),
-        dots: { resume: now.connection },
-      });
-    case "late":
-      return row(formatMessage("hostedAgents.dots.timeUp"), again);
-    case "cut":
-      return row(formatMessage("hostedAgents.dots.cut"), again);
-  }
+}
+
+/**
+ * 뮤즈는 초대로 들어온다. 안 들어온 초대는 새로 만들지 않고 그 초대를 다시 연다: 같은 뮤즈가 둘이 되지 않고, 끝난 까닭과 「새 초대 복사」는 그 창이
+ * 말한다. 끊긴 뒤에만 새 초대다. 읽는 범위는 초대의 처음 값(기본)이고, 들어온 뒤에는 그 연결이 받은 것이다.
+ */
+function museRow(entry: PersonalAssistantEntry, now: MyAssistant | null, { formatMessage, start }: MuseDoor): PersonalAssistantRow {
+  const full = now?.stage === "in" && now.connection.approvedScopes.includes("messages:read");
+  const inviteId = now === null || now.stage === "cut" ? undefined : now.connection.inviteId;
+  const fresh = now === null || now.stage === "cut";
+  return openRow(entry, "muse", now, formatMessage, {
+    provider: entry.provider,
+    reads: formatMessage(full ? "hostedAgents.invite.accessFullReads" : "hostedAgents.invite.accessBaseReads"),
+    go: inviteId !== undefined
+      ? { invite: { inviteId } }
+      : fresh && start !== null && "channel" in start
+        ? { invite: { channel: start.channel, again: now?.member ?? null } }
+        : null,
+    ...(fresh && start !== null && "reason" in start ? { blocked: formatMessage(agentInviteChannelReasonKey(start.reason)) } : {}),
+  });
 }
 
 /** 서버가 로그인으로 붙는 문을 열었을 때만 넘긴다. */
 export interface DotsDoor {
   formatMessage: LocaleService["formatMessage"];
   nowMs: number;
+}
+
+/** 서버가 초대를 받을 때만 넘긴다. */
+export interface MuseDoor extends DotsDoor {
+  /** 초대를 시작할 채널이나, 없는 까닭. 채널을 아직 모르면 `null`이다. */
+  start: AgentInviteStart | null;
 }
 
 /**
@@ -372,10 +363,21 @@ export function personalAssistantRows(input: {
   grokSeed: NumberedIdentity;
   /** 문이 닫혔거나 아직 모르면 없다: 닷츠 줄은 「곧」 그대로다. */
   dots?: DotsDoor | null;
+  /** 초대를 받지 않거나 아직 모르면 없다: 뮤즈 줄은 「곧」 그대로다. */
+  muse?: MuseDoor | null;
 }): PersonalAssistantRow[] {
+  const mine = (id: "muse" | "dots", door: DotsDoor) => myAssistant(id, { ...input, ...door });
   return PERSONAL_ASSISTANTS.map((entry) => {
-    if (entry.id === "dots" && input.dots && input.connections !== null) {
-      return dotsRow(entry, input.members, input.connections, input.viewerId, input.dots);
+    if (entry.id === "dots" && input.dots) {
+      const now = mine("dots", input.dots);
+      if (input.connections !== null && now !== "unknown") return dotsRow(entry, now, input.dots);
+    }
+    if (entry.id === "muse" && input.muse) {
+      const now = mine("muse", input.muse);
+      // 연결을 못 읽었으면 말도 단추도 세우지 않는다. 서버가 초대를 받는다는 것은 이미 알아서 「곧」은 아니다.
+      return input.connections === null || now === "unknown"
+        ? museRow(entry, null, { ...input.muse, start: null })
+        : museRow(entry, now, input.muse);
     }
     if (entry.state === "soon") return soonRow(entry);
     if (input.connections === null) {

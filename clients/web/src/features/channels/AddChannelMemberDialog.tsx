@@ -215,12 +215,14 @@ function AddChannelMemberPanel({
   onOpenChange,
   onOpenGuide,
   onAgentInvite,
+  onBringDots,
   onAgentAdded,
 }: {
   target: AddChannelMemberTarget;
   onOpenChange: (open: boolean) => void;
   onOpenGuide: () => void;
   onAgentInvite: (launch: AgentInviteLaunch) => void;
+  onBringDots: ComponentProps<typeof AgentInviteSection>["onBringDots"];
   onAgentAdded: (handle: string) => void;
 }) {
   const { session, workspaceId } = useSession();
@@ -661,10 +663,13 @@ function AddChannelMemberPanel({
                   offline={offline}
                   query={query}
                   directory={directory}
-                  onInvite={(kind) => onAgentInvite({ mode: "new", kind, channel: { id: target.id, name: target.name } })}
-                  onOpenInvite={(invite) =>
-                    onAgentInvite({ mode: "open", invite, channel: { id: target.id, name: target.name } })
+                  onInvite={(kind, again) =>
+                    onAgentInvite({ mode: "new", kind, channel: { id: target.id, name: target.name }, ...(again && { again }) })
                   }
+                  onOpenInvite={(invite, channel) =>
+                    onAgentInvite({ mode: "open", invite, channel: channel ?? { id: target.id, name: target.name } })
+                  }
+                  onBringDots={onBringDots}
                   onOtherWay={onOpenGuide}
                 />
               ) : undefined
