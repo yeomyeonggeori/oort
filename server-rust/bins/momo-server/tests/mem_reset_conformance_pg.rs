@@ -9,7 +9,7 @@
 //! | `each_guard_of_the_reset_is_load_bearing` | 관리자 검사·사람 검사·session_user·기대 세대·표지 사후 검사·세대 트리거를 하나씩 빼면 통과한다(RED) |
 //! | `app_member_id_is_not_left_on_the_pooled_connection` | LOCAL GUC 가 커넥션에 남지 않는다 |
 //! | `the_notice_names_the_provider_and_model_and_no_secret` | 요약 제공자·모델·로컬 임베딩·데이터 범주, 어떤 멤버에게나, 비밀 없음(키 모양 검사 + 응답 키 화이트리스트) |
-//! | `the_notice_reads_one_row_through_two_independent_walls` | provider_default_ai 의 한 행만(summary, 없으면 team_agent — #8097), 다른 역할의 행은 함수 WHERE·정책이 서로 독립인 벽, session_user 가드 |
+//! | `the_notice_reads_one_row_through_two_independent_walls` | provider_default_ai 의 한 행만(summary, 없으면 team_agent — #8097), team_agent 행의 모델은 주인·관리자에게만(RED), 다른 역할의 행은 함수 WHERE·정책이 서로 독립인 벽, session_user 가드 |
 //! | `the_team_link_is_named_by_scheme_and_host_only` | 고른 행이 없을 때 고지가 말하는 서버의 팀 연결(#8097) — 계정·포트·경로·쿼리는 DB 밖으로 안 나가고, 로그인하는 역할은 직접 못 묻는다 |
 //! | `pre_floor_evidence_never_becomes_an_item_or_a_proposal` | M-1/L-3: 뿌리 예외 없음, add_item·propose_item 울타리(RED), propose 락 경합(RED) |
 //! | `a_suspended_or_deleted_admin_cannot_reset` | 정지·삭제된 관리자(HTTP·DB, RED) |
@@ -1913,10 +1913,25 @@ async fn the_notice_reads_one_row_through_two_independent_walls() {
             println!("RED [notice: one row]: no LIMIT -> {both_rows}");
             assert!(both_rows.contains("team-agent-only"));
             exec(&su, "DELETE FROM provider_default_ai WHERE role = 'summary'").await;
-            assert_eq!(
-                as_member(&app, m.ws, m.bob.id, sql).await.expect("read"),
-                "https://team-agent-only.example/v1|agent-model"
-            );
+            // Everybody is told the company; that row's model is the workspace owner's and admins' (ADR-0229 D-3).
+            for (who, member, model) in [
+                ("owner", m.owner.id, "agent-model"),
+                ("admin", m.admin.id, "agent-model"),
+                ("member", m.bob.id, "-"),
+                ("guest", m.gina.id, "-"),
+            ] {
+                assert_eq!(
+                    as_member(&app, m.ws, member, sql).await.expect("read"),
+                    format!("https://team-agent-only.example/v1|{model}"),
+                    "{who}"
+                );
+            }
+            let original =
+                sabotage(&su, sig, &[("wm.role IN ('owner', 'admin')", "true")]).await;
+            let any_role = as_member(&app, m.ws, m.bob.id, sql).await.expect("read");
+            restore(&su, &original).await;
+            println!("RED [notice: model for admins]: any role -> {any_role}");
+            assert!(any_role.contains("agent-model"));
 
             // Two walls against a role that has nothing to do with the summaries (the table may hold one
             // some day): the function's WHERE and the policy. Either alone still hides that row; only when

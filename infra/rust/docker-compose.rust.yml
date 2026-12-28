@@ -786,6 +786,11 @@ services:
       HERMES_CALLS_MAX: ${HERMES_CALLS_MAX:-1}
       # #8222 (ADR-0196 증보 2026-12-23 MG10): same switch, same value as api above. This is the process that serves.
       MOMO_AGENT_MEMORY_DEFAULT: ${MOMO_AGENT_MEMORY_DEFAULT:-}
+      # #8097 (ADR-0196 증보 2026-12-28): the summaries run without anybody picking an AI, so the operator's way to stop them
+      # (`0`), their daily ceiling and the server's model name have to reach this process. EMPTY = not set, as before.
+      MEMORY_SUMMARY_ENABLED: ${MEMORY_SUMMARY_ENABLED:-}
+      MEMORY_DAILY_TOKEN_CAP: ${MEMORY_DAILY_TOKEN_CAP:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:

@@ -912,12 +912,6 @@ export const catalog: MessageCatalog = {
       "value": "채널 대화 본문을 보내요."
     }
   ],
-  "memory.notice.defaultModel": [
-    {
-      "type": 0,
-      "value": "AI 서비스의 기본 모델"
-    }
-  ],
   "memory.notice.deletedMessages": [
     {
       "type": 0,

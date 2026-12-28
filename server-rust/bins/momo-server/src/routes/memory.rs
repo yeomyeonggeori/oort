@@ -191,13 +191,15 @@ pub struct DigestDto {
     pub to_seq: i64,
     pub body: String,
     pub source_count: i32,
+    /// Workspace owner/admin only (#8097): the digest does not say which row's model wrote it, and the
+    /// `team_agent` row's is theirs alone (ADR-0229 D-3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub created_at_ms: i64,
     pub evidence: Vec<EvidenceDto>,
 }
 
-fn digest_dto(digest: &MemDigest, evidence: &[MemEvidence]) -> DigestDto {
+fn digest_dto(digest: &MemDigest, evidence: &[MemEvidence], show_model: bool) -> DigestDto {
     DigestDto {
         id: digest.id.to_string(),
         channel_id: digest.channel_id.to_string(),
@@ -207,7 +209,7 @@ fn digest_dto(digest: &MemDigest, evidence: &[MemEvidence]) -> DigestDto {
         to_seq: digest.to_seq,
         body: digest.body.clone(),
         source_count: digest.source_count,
-        model: digest.model.clone(),
+        model: digest.model.clone().filter(|_| show_model),
         created_at_ms: epoch_ms(digest.created_at),
         evidence: evidence
             .iter()
@@ -497,9 +499,9 @@ pub async fn list_digests(
     let outcome: DbRejectable<DigestListResponse> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
                 let after_seq = if since_last_read {
                     since_seq.max(last_read_seq_in_tx(conn, channel_id, member_id).await?)
                 } else {
@@ -527,7 +529,10 @@ pub async fn list_digests(
                 let evidence = evidence_for_digests_in_tx(conn, &ids).await?;
                 let summarized_through_seq = summarized_through_seq_in_tx(conn, channel_id).await?;
                 Ok(Ok(DigestListResponse {
-                    digests: rows.iter().map(|row| digest_dto(row, &evidence)).collect(),
+                    digests: rows
+                        .iter()
+                        .map(|row| digest_dto(row, &evidence, role.is_admin()))
+                        .collect(),
                     after_seq,
                     summarized_through_seq,
                     next_cursor,
@@ -553,14 +558,14 @@ pub async fn get_digest(
     let outcome: DbRejectable<DigestDto> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
                 let Some(found) = get_digest_in_tx(conn, digest_id).await? else {
                     return Ok(Err(ApiError::not_found(DIGEST_NOT_FOUND)));
                 };
                 let evidence = evidence_for_digests_in_tx(conn, &[found.id]).await?;
-                Ok(Ok(digest_dto(&found, &evidence)))
+                Ok(Ok(digest_dto(&found, &evidence, role.is_admin())))
             })
         })
         .await;
@@ -570,12 +575,13 @@ pub async fn get_digest(
     }))
 }
 
-/// A receipt with what it names, all read under the caller's row-level security.
+/// A receipt with what it names, all read under the caller's row-level security, and the caller's role.
 type ReceiptParts = (
     MemServing,
     Vec<MemDigest>,
     Vec<MemEvidence>,
     Vec<MemItemBrief>,
+    WorkspaceRole,
 );
 
 /// `GET /v1/workspaces/{ws}/agent-runs/{run}/memory-receipt`
@@ -592,9 +598,9 @@ pub async fn get_receipt(
     let outcome: DbRejectable<ReceiptParts> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
                 let Some(serving) = get_serving_in_tx(conn, run_id).await? else {
                     return Ok(Err(ApiError::not_found(RECEIPT_NOT_FOUND)));
                 };
@@ -602,12 +608,12 @@ pub async fn get_receipt(
                 let ids: Vec<Uuid> = digests.iter().map(|digest| digest.id).collect();
                 let evidence = evidence_for_digests_in_tx(conn, &ids).await?;
                 let items = items_by_ids_in_tx(conn, &serving.item_ids).await?;
-                Ok(Ok((serving, digests, evidence, items)))
+                Ok(Ok((serving, digests, evidence, items, role)))
             })
         })
         .await;
 
-    let (serving, digests, evidence, items) = settle_mem("memory.get_receipt", outcome)?;
+    let (serving, digests, evidence, items, role) = settle_mem("memory.get_receipt", outcome)?;
     Ok(Json(ReceiptResponse {
         receipt: ReceiptDto {
             run_id: serving.run_id.to_string(),
@@ -618,7 +624,7 @@ pub async fn get_receipt(
             digest_ids: digests.iter().map(|digest| digest.id.to_string()).collect(),
             digests: digests
                 .iter()
-                .map(|digest| digest_dto(digest, &evidence))
+                .map(|digest| digest_dto(digest, &evidence, role.is_admin()))
                 .collect(),
             item_ids: items.iter().map(|item| item.id.to_string()).collect(),
             items: items.iter().map(receipt_item_dto).collect(),
@@ -1192,6 +1198,7 @@ const NOTICE_PRESETS: &[(&str, &str)] = &[
     ("api.anthropic.com", "Anthropic"),
     ("api.x.ai", "xAI"),
     ("openrouter.ai", "OpenRouter"),
+    ("generativelanguage.googleapis.com", "Google"),
 ];
 
 /// What the summary worker puts in the prompt (worker: `read_channel_window` / `LIVE` in
@@ -1254,7 +1261,8 @@ pub struct NoticeSummaryDto {
     pub configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<NoticeProviderDto>,
-    /// `None` = the link's default model.
+    /// `None` = the server's default model, or one this caller may not see: while nobody picked a row for
+    /// the summaries, the model of the `team_agent` row is the workspace owner's and admins' (#8097).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model_id: Option<String>,
 }
@@ -1367,8 +1375,9 @@ fn notice_response(
 
 /// `GET /v1/workspaces/{ws}/memory/notice` — 「무엇이 어느 제공자로 가는지」. Any active human member
 /// (guests included: it is about their own messages). Exposes the provider host, its preset name and
-/// the model id, never a key, a link, a token or an operator-only field: the installation's rows are
-/// read through `mem_summary_provider` (two columns, one row), not through the operator transaction.
+/// the model id (the team agent's own only to the workspace owner and admins), never a key, a link, a
+/// token or an operator-only field: the installation's rows are read through `mem_summary_provider`
+/// (two columns, one row), not through the operator transaction.
 pub async fn get_notice(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,

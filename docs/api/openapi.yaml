@@ -13657,7 +13657,8 @@ paths:
       summary: What team memory sends, and to which provider (the team notice).
       description: >
         ADR-0196 D9 consent ② 「팀 고지」. Any active human member of the workspace
-        (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id of
+        (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id
+        (the `team_agent` row's only to the workspace owner and admins) of
         the AI that writes the summaries — the only place memory content is sent —
         whether memory is on or paused, that embeddings are computed locally and never
         sent, and machine codes for what is and is not read. That AI is the workspace's own
@@ -36699,7 +36700,7 @@ components:
         toSeq: {type: integer, format: int64}
         body: {type: string}
         sourceCount: {type: integer, format: int32, description: Number of evidence messages.}
-        model: {type: string}
+        model: {type: string, description: "The model that wrote the digest. Workspace owner and admins only (#8097): absent for everyone else, whichever row the model came from."}
         createdAtMs: {type: integer, format: int64}
         evidence:
           type: array
@@ -37089,9 +37090,9 @@ components:
               type: object
               required: [name]
               properties:
-                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter), else the host; a guest looking at a custom gateway gets 사용자 지정."}
+                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter, Google), else the host; a guest looking at a custom gateway gets 사용자 지정."}
                 host: {type: string, description: "Host of the redacted endpoint label — no scheme, port, path, query or userinfo. Absent for a guest looking at a custom (non-preset) gateway."}
-            modelId: {type: string, description: "Absent = nobody picked a model: the server's default."}
+            modelId: {type: string, description: "Absent = the server's default model, or a model the caller may not see: while the `team_agent` row answers (nobody picked a `summary` row), its model is told to the workspace owner and admins only (#8097)."}
         embeddings:
           type: object
           required: [model, location, sentToProvider]

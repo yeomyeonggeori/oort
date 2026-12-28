@@ -9,6 +9,8 @@
 --   * 팀원의 거래에서 app.provider_link_admin을 켜지 않아요(ADR-0196 D9). mem_definer는 provider_link의 열을 여전히 하나도 못 읽어요. 그 표는
 --     참조 열만 읽는 momo_vault_ref_definer(212번)가 읽고, 계정 · 포트 · 경로 · 쿼리는 DB 밖으로 나가지 않아요. 그 역할에 더하는 것은 「자리
 --     표시 키인가」를 적은 참 · 거짓 열(238번) 하나예요.
+--   * 회사는 모두에게, 코메토의 줄(team_agent)이 답할 때의 모델은 이 공간의 주인 · 관리자에게만 말해요(ADR-0229 D-3과 같은 경계). 고른 summary
+--     줄의 모델은 전처럼 모두에게 보여요.
 --   * 고른 줄의 연결이 그 뒤에 바뀌었어도 다음 줄로 넘어가지 않아요. 워커는 그 줄에서 멈추고, 고지는 지금처럼 저장된 이름을 말해요.
 --   * 로그인하는 역할의 권한은 그대로예요. 새 표 · 새 역할도 없어요. schema_v0.sql과 지난 migration은 고치지 않아요.
 SET LOCAL lock_timeout = '5s';
@@ -82,7 +84,11 @@ BEGIN
     RAISE EXCEPTION 'mem_summary_provider: the acting member must be an active human' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
-    SELECT d.link_endpoint_label, d.model_id
+    SELECT d.link_endpoint_label,
+           CASE WHEN d.role = 'summary' OR EXISTS (
+                  SELECT 1 FROM public.workspace_membership wm
+                   WHERE wm.workspace_id = v_ws AND wm.member_id = v_actor AND wm.role IN ('owner', 'admin'))
+                THEN d.model_id END
       FROM public.provider_default_ai d
      WHERE d.role IN ('summary', 'team_agent')
      ORDER BY (d.role = 'summary') DESC

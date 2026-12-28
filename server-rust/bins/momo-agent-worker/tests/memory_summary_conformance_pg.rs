@@ -24,6 +24,7 @@
 //! | `commit_order_between_an_edit_and_an_apply_cannot_leave_a_live_stale_digest` | drop the advisory lock in the trigger or in `mem_apply_digest` |
 //! | `switched_off_channels_and_human_dms_are_not_summarised` | ignore `mem_channel_eligible`, summarise a human↔human DM |
 //! | `without_a_usable_ai_nothing_moves_and_without_a_picked_one_the_team_key_writes` | walk past a row that does not resolve, advance the cursor while unconfigured, or (#8097) rest because nobody picked an AI |
+//! | `a_subscription_link_writes_the_summaries_only_when_a_person_picked_it` | (#8097) follow the team agent onto somebody's ChatGPT login, or refuse that login to an operator's own `summary` row |
 //! | `the_daily_token_cap_stops_calls_before_the_model` | reserve after the call, or ignore `daily_token_cap` |
 //! | `two_workers_make_one_digest` | ignore a held lease |
 
@@ -38,13 +39,15 @@ use momo_agent::memory as mem;
 use momo_agent_worker::provider::{
     ChatCompletion, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint, ProviderError,
 };
+use momo_agent_worker::summary::SummaryModel;
 use momo_agent_worker::{AgentWorker, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{
     delete_message_in_tx, edit_message_in_tx, send_message_in_tx, EditedFrameRefs, NewMessage,
 };
 use momo_settings::{
-    redacted_endpoint_label, seal_bearer, upsert_default_ai, upsert_link, DefaultAiRole,
+    redacted_endpoint_label, replace_chain, seal_bearer, upsert_default_ai, upsert_link,
+    DefaultAiRole, LinkCredential, OpenAiOAuthCredential,
 };
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
@@ -1532,6 +1535,95 @@ async fn without_a_usable_ai_nothing_moves_and_without_a_picked_one_the_team_key
     provider.fail.store(false, Ordering::SeqCst);
     worker_forget(&worker);
     assert_eq!(worker.summary_sweep().await.windows, 1);
+    reset_instance(&su).await;
+}
+
+/// #8097: an old ChatGPT login is one person's subscription. The team agent may be answered on it; the channels are
+/// not sent to it until an operator picks it for the summaries.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_subscription_link_writes_the_summaries_only_when_a_person_picked_it() {
+    const HOP_URL: &str = "https://api-key-gw.example/v1";
+    const NOT_PICKED: Option<&str> = Some("subscription_link_not_picked");
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let fx = seed(&su).await;
+    let wp = momo_worker_pool().await;
+    for body in ["하나", "둘", "셋"] {
+        post(&wp, &fx, fx.human, body).await;
+    }
+    let mut login = OpenAiOAuthCredential::from_refresh_token("rt-3162");
+    login.access_token = Some("at-3162".to_string());
+    login.expires_at_ms = Some(chrono::Utc::now().timestamp_millis() + 3_600_000);
+    let login = LinkCredential::OpenAiOAuth(Box::new(login)).to_sealed_plaintext();
+    let mut conn = su.acquire().await.unwrap();
+    upsert_link(
+        &mut conn,
+        HEAD_URL,
+        &seal_bearer(&login, MASTER_KEY).unwrap(),
+        "external-hermes",
+        fx.human,
+    )
+    .await
+    .expect("head link");
+    let api_key = seal_bearer("sk-hop-3162-d4e5f6", MASTER_KEY).unwrap();
+    replace_chain(
+        &mut conn,
+        &[(
+            1,
+            HOP_URL.to_string(),
+            api_key,
+            "external-hermes".to_string(),
+            true,
+        )],
+        fx.human,
+    )
+    .await
+    .expect("chain hop");
+    let provider = Recorder::new();
+    let worker = worker_with(&provider, memory_config()).await;
+
+    for (row, rests, calls) in [
+        (None, NOT_PICKED, 0),
+        (Some(DefaultAiRole::TeamAgent), NOT_PICKED, 0),
+        (Some(DefaultAiRole::Summary), None, 1),
+    ] {
+        if let Some(role) = row {
+            let label = redacted_endpoint_label(HEAD_URL);
+            upsert_default_ai(&mut conn, role, 0, &label, Some(SUMMARY_MODEL), fx.human)
+                .await
+                .expect("default ai row");
+        }
+        worker_forget(&worker);
+        let stats = worker.summary_sweep().await;
+        assert_eq!(stats.not_configured, rests, "{row:?}: {stats:?}");
+        assert_eq!(provider.count(), calls, "{row:?}: {stats:?}");
+    }
+    assert_eq!(provider.model(0), SUMMARY_MODEL);
+
+    // It is the link that is used that counts: the team agent's row on an API key next to that login is followed.
+    sqlx::query("DELETE FROM provider_default_ai")
+        .execute(&su)
+        .await
+        .unwrap();
+    let label = redacted_endpoint_label(HOP_URL);
+    upsert_default_ai(
+        &mut conn,
+        DefaultAiRole::TeamAgent,
+        1,
+        &label,
+        None,
+        fx.human,
+    )
+    .await
+    .expect("team row on the hop");
+    match worker.resolve_summary_model().await {
+        SummaryModel::Ready { transport, .. } => assert_eq!(transport.endpoint.base_url, HOP_URL),
+        SummaryModel::NotConfigured { reason, .. } => panic!("the hop is an API key: {reason}"),
+        SummaryModel::Transient(error) => panic!("{error}"),
+    }
     reset_instance(&su).await;
 }
 
