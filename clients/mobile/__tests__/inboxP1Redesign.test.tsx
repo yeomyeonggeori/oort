@@ -248,6 +248,8 @@ interface World {
   failInbox?: boolean;
   holdInbox?: Promise<void>;
   removeApprovalAfterDecision?: boolean;
+  /** 묻는 에이전트가 코메토다. 등록한 사람이 있어도 팀이 함께 쓴다. */
+  asksAsCometto?: boolean;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -343,7 +345,10 @@ function installFetch(world: World = {}) {
       return json(200, {runs: matched});
     }
     if (target.includes('/roster')) {
-      return json(200, {members: makeRoster(world.role ?? 'owner')});
+      const members = makeRoster(world.role ?? 'owner');
+      return json(200, {
+        members: world.asksAsCometto ? members.map(row => (row.id === BOT ? {...row, displayName: '코메토', defaultIdentity: true} : row)) : members,
+      });
     }
     const rsPut = /\/channels\/([^/]+)\/read-state$/.exec(parsed.pathname);
     if (rsPut && method === 'PUT') {
@@ -2579,6 +2584,16 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
       cleanup();
       Dimensions.set({window: baseWindow, screen: baseWindow});
     }
+  });
+
+  it.each([
+    ['데려온 에이전트의 승인 줄에는 주인이 있다', false],
+    ['코메토의 승인 줄에는 주인이 없다', true],
+  ])('%s (#8092)', async (_, asksAsCometto) => {
+    installFetch({pendingApprovals: [wireApproval()], asksAsCometto});
+    mountInbox({initialTab: 'all'});
+    const row = await screen.findByTestId(`mailbox-row-approval:${AP_PENDING}`, {}, SETTLE);
+    expect(within(row).queryAllByText('한지후 님이 관리')).toHaveLength(asksAsCometto ? 0 : 1);
   });
 
   it.each([

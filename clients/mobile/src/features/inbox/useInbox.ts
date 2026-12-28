@@ -1,3 +1,4 @@
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
   fetchAgentRuns,
@@ -193,13 +194,12 @@ export function useFeedContext(): FeedContext {
           isAgent: false,
         };
       }
-      const owner =
-        found.kind === 'agent' ? memberFor(directory, found.ownerHumanId) : null;
       return {
         name: found.displayName,
         handle: found.kind === 'agent' ? found.handle : undefined,
         isAgent: found.kind === 'agent',
-        ownerName: owner?.displayName,
+        // 코메토처럼 팀이 함께 쓰는 에이전트에는 주인이 없다(#8092).
+        ownerName: agentOwnerName(found, directory) ?? undefined,
       };
     },
     [formatMessage, directory],
