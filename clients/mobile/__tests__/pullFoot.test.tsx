@@ -165,9 +165,13 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     const older = () => screen.queryByTestId('timeline-older-cometto', HIDDEN);
     await pass(400);
     expect(older()).not.toBeNull();
-    // 조금만 끌어도 물러난다. 새로고침은 아직이다.
+    // 당긴 쪽의 코메토가 보이기 시작하면 물러난다. 새로고침은 아직이다.
     grab();
     scrolled(20);
+    await pass(310);
+    expect(foot()).toBeNull();
+    expect(older()).not.toBeNull();
+    scrolled(60);
     await pass(310);
     expect(refresh).not.toHaveBeenCalled();
     expect(foot()).not.toBeNull();
@@ -190,7 +194,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     const {rerender} = render(conversation({onRefresh: jest.fn(), realtimeConnected: true}));
     const older = () => screen.queryByTestId('timeline-older-cometto', HIDDEN);
     grab();
-    scrolled(20);
+    scrolled(60);
     rerender(conversation({onRefresh: jest.fn(), realtimeConnected: true, loadingOlder: true}));
     await pass(600);
     expect(older()).toBeNull();
@@ -206,7 +210,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     await pass(400);
     expect(older()).not.toBeNull();
     grab();
-    scrolled(-(TALL - VIEW) - 20);
+    scrolled(-(TALL - VIEW) - 60);
     await pass(310);
     expect(older()).toBeNull();
   });
@@ -225,9 +229,9 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
       return seen.size;
     };
     expect(await frames()).toBeGreaterThan(1);
-    // 조금만 끌어도 멈춘다. 새로고침은 아직이다.
+    // 당긴 쪽의 코메토가 보이면 멈춘다. 새로고침은 아직이다.
     grab();
-    scrolled(20);
+    scrolled(60);
     expect(await frames()).toBe(1);
     expect(refresh).not.toHaveBeenCalled();
     pullUp();
@@ -240,7 +244,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     expect(foot()).toBeNull();
     expect(await frames()).toBeGreaterThan(1);
     grab();
-    scrolled(-(TALL - VIEW) - 20);
+    scrolled(-(TALL - VIEW) - 60);
     expect(await frames()).toBe(1);
     letGo();
     scrolled(-(TALL - VIEW));

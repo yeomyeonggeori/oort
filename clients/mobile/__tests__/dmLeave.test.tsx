@@ -6,8 +6,7 @@ import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {AccessibilityInfo, ActionSheetIOS, ScrollView, StyleSheet} from 'react-native';
-import {DM_CLOSED_LIST_KEY} from '@momo/core/features/sidebar/dmVisibility';
+import {AccessibilityInfo, ScrollView, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -290,17 +289,6 @@ async function openRowSheet(testID: string) {
 const sheetKeys = (prefix: 'channel-sheet' | 'conversation-menu') =>
   menuRowKeys(prefix, new RegExp(`^${prefix}-(copy-name|copy-link|copy-id|mark-read|mark-unread|mute-toggle|close-dm|leave|leave-dm)$`));
 
-/** DM 섹션 ⋯ 메뉴(시스템 액션 시트)가 내민 항목들. 「숨긴 대화」 문은 숨긴 대화가 하나라도 있을 때만 선다. */
-function dmSectionMenuOptions(): string[] {
-  let offered: string[] = [];
-  const spy = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(options => {
-    offered = options.options;
-  });
-  fireEvent.press(screen.getByTestId('home-section-menu-dms'));
-  spy.mockRestore();
-  return offered;
-}
-
 const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}).__store;
 
 let releaseMotion: (() => void) | null = null;
@@ -496,7 +484,7 @@ describe('행 시트 — 확인 단계 (D21)', () => {
 });
 
 describe('행 시트 — 성공 뒤 (D21 · D17 기기 줄)', () => {
-  it('줄이 목록과 「숨긴 대화」에서 사라지고 영수증이 서며, 그 방의 초안·스레드 초안·못 보낸 글만 지우고 첫 프레임 사본에 적는다', async () => {
+  it('줄이 목록에서 사라지고 영수증이 서며, 그 방의 초안·스레드 초안·못 보낸 글만 지우고 첫 프레임 사본에 적는다', async () => {
     const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
     await mountShell();
     // 그 방과 다른 방의 기기 것들.
@@ -527,8 +515,6 @@ describe('행 시트 — 성공 뒤 (D21 · D17 기기 줄)', () => {
     await waitFor(() => expect(screen.queryByTestId(ROW.human)).toBeNull());
     expect(screen.getByTestId('dm-left-receipt')).toHaveTextContent(ko(DM_LEAVE_KEYS.done));
     expect(say).toHaveBeenCalledWith(ko(DM_LEAVE_KEYS.done));
-    // 「숨긴 대화」에도 없다(3a) — 문이 서지 않는다.
-    expect(dmSectionMenuOptions()).not.toContain(ko(DM_CLOSED_LIST_KEY));
 
     const drafts = readDrafts();
     expect(drafts[channelDraftKey('ch-dm-human')]).toBeUndefined();
@@ -659,14 +645,10 @@ describe('행 시트 — 실패 (D21)', () => {
 });
 
 describe('이음매 — 홈 화면이 투영의 하한을 보임 판정에 넘긴다 (D18)', () => {
-  it('이미 나간 대화(하한 3 · 숨김 2 · 최신 2)는 목록에도 「숨긴 대화」에도 없다', async () => {
+  it('이미 나간 대화(하한 3 · 숨김 2 · 최신 2)는 목록에 없다', async () => {
     await mountShell({alreadyLeft: true});
     await waitFor(() => expect(screen.getByTestId(ROW.human2)).toBeTruthy());
     expect(screen.queryByTestId(ROW.human)).toBeNull();
-    // DM 섹션 ⋯ 메뉴에 「숨긴 대화」 문이 없다 — 숨김 행만 보면(7번) 이 대화가 그 목록에 섰다.
-    const offered = dmSectionMenuOptions();
-    expect(offered.length).toBeGreaterThan(0);
-    expect(offered).not.toContain(ko(DM_CLOSED_LIST_KEY));
   });
 });
 

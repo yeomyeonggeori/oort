@@ -1,0 +1,76 @@
+    # ---- Wake addresses (ADR-0162 증보 22, #8092) ------------------------------
+    AgentWakeResponse:
+      type: object
+      additionalProperties: false
+      required: [v]
+      properties:
+        v:
+          type: [string, "null"]
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          description: >
+            Null when there is no reason to wake the agent. Otherwise a value to compare with the ones already seen; it means
+            nothing else, and it changes when the server's own key changes.
+
+    AgentWakeEndedResponse:
+      type: object
+      additionalProperties: false
+      required: [connectionEnded]
+      properties:
+        connectionEnded:
+          type: boolean
+          description: >
+            True when the address ended with its connection or the connection's credential is no longer good, false when only
+            the address was ended (made again, ended by a person, or replaced by an event subscription or a doorbell).
+
+    AgentWake:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      description: >
+        WK9. What people are told of an agent that comes when it is called, beside the `state` of its liveness. A client says
+        `state: error` first and this in place of every other `state`: hours without a call from such an agent are how it should
+        be. Whoever may read the liveness reads this. Present only while wake addresses are open on the server, once the
+        connection has been made, and only when something wakes it: its script looked at its wake address at least once, or
+        oort sends it a signal (an event subscription or a doorbell).
+      properties:
+        state:
+          type: string
+          enum: [ready, quiet, ended]
+          description: >
+            `ready` = it comes at once if it is up: its script looked within 3 minutes, or the last signal was received or none
+            was sent yet. `quiet` = the connection stands and that is not so. `ended` = the connection is over or its credential
+            is dead, and it has to be brought in again. The server does not know whether the agent rests, lost its hook or has a
+            question on somebody's screen, and a client says none of that as a fact.
+        by:
+          type: string
+          enum: [look, signal]
+          description: What wakes it. `look` = its own script looks at a wake address; `signal` = oort sends it a signal.
+        stopped:
+          type: boolean
+          enum: [true]
+          description: >
+            Present (and `true`) only when the signals stopped by themselves after too many failures: the agent has to subscribe
+            again. Its `state` is then `quiet` or `ended`.
+
+    HostedAgentWake:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      description: >
+        `AgentWake`, and what only whoever manages the connection is told. When the agent's script last looked is nowhere in what
+        a member reads.
+      properties:
+        state: {type: string, enum: [ready, quiet, ended], description: As `AgentWake.state`.}
+        by: {type: string, enum: [look, signal], description: As `AgentWake.by`.}
+        stopped: {type: boolean, enum: [true], description: As `AgentWake.stopped`.}
+        lastLookAtMs:
+          type: integer
+          format: int64
+          description: >
+            When its script last looked, at this address or one before it, to within 30 seconds. Only with `by: look`. Older
+            than a day, the hook may have been removed.
+        confirmed:
+          type: boolean
+          description: >
+            Whether its script went on looking for more than a minute after the agent had answered the first check, so that the
+            hook runs by itself. The server cannot tell a look by hand from one of the script. Only with `by: look`.

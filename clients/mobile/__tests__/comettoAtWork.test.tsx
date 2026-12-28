@@ -252,12 +252,12 @@ describe('한 화면에 움직임은 하나', () => {
   it('당기기 시작하면 서 있던 장에서 멈추고, 물러나면 다시 돈다. 그사이 끝났으면 곧바로 원래 얼굴이다', async () => {
     const view = render(<>{spot(TALK)}<List /></>);
     expect((await moving())[0]).toBe(true);
-    pullTo(-20);
+    pullTo(-60);
     expect(screen.getByTestId('pull-refresh-loader', {includeHiddenElements: true})).toBeTruthy();
     expect((await moving())[0]).toBe(false);
     pullTo(0);
     expect((await moving())[0]).toBe(true);
-    pullTo(-20);
+    pullTo(-60);
     await end('succeeded');
     view.rerender(<>{spot(null)}<List /></>);
     expect(shownAll()).toEqual([]);
@@ -266,7 +266,7 @@ describe('한 화면에 움직임은 하나', () => {
 
   it('덮이거나 떠난 화면의 새로고침은 보이는 자리를 멈추지 않는다', async () => {
     const view = render(<>{spot(HANDED, {place: 'card'})}<List /></>);
-    pullTo(-20);
+    pullTo(-60);
     expect((await moving())[0]).toBe(false);
     // 다른 탭으로 갔다.
     view.rerender(<>{spot(HANDED, {place: 'card'})}<List active={false} /></>);

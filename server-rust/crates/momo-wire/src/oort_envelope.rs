@@ -62,9 +62,17 @@ pub fn oort_envelopes(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 
 /// Replace every oort envelope in `text` with `mark`.
 pub fn mask_oort_envelopes(text: &str, mark: &str) -> String {
+    mask_oort_envelopes_but(text, mark, |_| false)
+}
+
+/// [`mask_oort_envelopes`], except the envelopes `keep` says to leave.
+pub fn mask_oort_envelopes_but(text: &str, mark: &str, keep: impl Fn(&str) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut from = 0;
     for envelope in oort_envelopes(text) {
+        if keep(&text[envelope.clone()]) {
+            continue;
+        }
         out.push_str(&text[from..envelope.start]);
         out.push_str(mark);
         from = envelope.end;
@@ -104,6 +112,17 @@ mod tests {
                 "{unit}"
             );
         }
+    }
+
+    #[test]
+    fn what_is_to_be_kept_stays_whole_among_the_rest() {
+        let text = "가 momo_pair_v1.a.b 나 momo_wake_v1.a.b.c, momo_pair_v1.d";
+        let keep = |envelope: &str| envelope.starts_with("momo_pair_v1.");
+        assert_eq!(
+            mask_oort_envelopes_but(text, "[x]", keep),
+            "가 momo_pair_v1.a.b 나 [x], momo_pair_v1.d"
+        );
+        assert_eq!(mask_oort_envelopes(text, "[x]"), "가 [x] 나 [x], [x]");
     }
 
     #[test]

@@ -468,10 +468,52 @@ export const catalog: MessageCatalog = {
       "value": "답하는 중"
     }
   ],
+  "quickAsk.voice.denied": [
+    {
+      "type": 0,
+      "value": "마이크와 음성 인식을 허용해야 들을 수 있어요"
+    }
+  ],
+  "quickAsk.voice.failed": [
+    {
+      "type": 0,
+      "value": "듣지 못했어요. 마이크를 다시 눌러 주세요."
+    }
+  ],
+  "quickAsk.voice.listening": [
+    {
+      "type": 0,
+      "value": "듣고 있어요"
+    }
+  ],
+  "quickAsk.voice.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "quickAsk.voice.start": [
+    {
+      "type": 0,
+      "value": "말로 시키기"
+    }
+  ],
+  "quickAsk.voice.stop": [
+    {
+      "type": 0,
+      "value": "그만 듣기"
+    }
+  ],
   "quickAsk.who.asleep": [
     {
       "type": 0,
       "value": "쓸 AI가 없어요"
+    }
+  ],
+  "quickAsk.who.idle": [
+    {
+      "type": 0,
+      "value": "쉬는 중"
     }
   ],
   "quickAsk.who.paused": [

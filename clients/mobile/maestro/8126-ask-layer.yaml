@@ -3,7 +3,7 @@ name: 8126-ask-layer
 # No `env:` block — see the note at the top of 00-login.yaml.
 #   SERVER_URL EMAIL PASSWORD AGENT_HANDLE
 ---
-# 시키고, 닫고, 답을 본다 (#8126, ADR-0179 증보 2026-12-25).
+# 시키고, 닫고, 답을 본다 (#8126, ADR-0179 증보 2026-12-25 · 2026-12-28).
 #
 # 「시키기」는 시트가 아니라 층이다. 화면이 뜨는 것만으로는 모르는 셋을 끝까지 눌러 본다:
 #   1. 누르면 바로 쓸 수 있다 — 입력칸을 누르지 않고 글을 친다. 자판이 오지 않으면 여기서 멈춘다.
@@ -15,7 +15,7 @@ name: 8126-ask-layer
 # 그래서 보낸 뒤의 누름은 `waitToSettleTimeoutMs` 로 짧게 기다린다.
 #
 # 준비: `AGENT_HANDLE` 은 지금 시킬 수 있는 에이전트다(레인의 kim-intern — `MAESTRO SLOW` 가 답을 붙들어 2 를 할 틈을 준다). 시킬 수 있는
-# 에이전트가 하나뿐이면 얼굴 줄이 없으므로 고르기를 건너뛴다. 레인의 기본 목록에는 없다: `npm run lane:phone -- --flow 8126-ask-layer`.
+# 에이전트가 하나뿐이면 위쪽의 이름을 눌러도 목록이 펴지지 않으므로 고르기를 건너뛴다. 레인의 기본 목록에는 없다: `npm run lane:phone -- --flow 8126-ask-layer`.
 - launchApp:
     appId: app.momo.ios
     arguments:
@@ -33,6 +33,11 @@ name: 8126-ask-layer
     visible:
       id: "quick-ask-input"
     timeout: 10000
+# 누구에게 시킬지는 위쪽의 이름을 눌러 고른다. 자판은 그대로 있다.
+- tapOn:
+    id: "quick-ask-who"
+    retryTapIfNoChange: false
+    optional: true
 - runFlow:
     when:
       visible:

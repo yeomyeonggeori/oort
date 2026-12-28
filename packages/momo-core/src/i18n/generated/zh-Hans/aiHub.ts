@@ -264,7 +264,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "问候语使用第一个团队 API 密钥。频道摘要需在此选择 AI 后才会生成。"
+      "value": "问候语和频道摘要使用与团队代理相同的 AI。"
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [

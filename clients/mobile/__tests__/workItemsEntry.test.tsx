@@ -30,7 +30,7 @@ const HIDDEN = {includeHiddenElements: true} as const;
 const has = (id: string) => screen.queryByTestId(id, HIDDEN) !== null;
 const flat = (id: string) => StyleSheet.flatten(screen.getByTestId(id, HIDDEN).props.style) as {width: number; marginLeft: number; left: number; paddingBottom: number};
 
-/** 화면에 그려진 하단 줄: 칸마다 왼쪽 끝과 폭. 폭과 앞의 빈칸으로 세어 나간다. */
+/** 화면에 그려진 하단 줄: 칸마다 왼쪽 끝과 폭(폭과 앞의 빈칸으로 세어 나간다), 그리고 알약의 폭. 끝의 칸은 탭이 아닐 수 있어 탭으로는 폭을 알 수 없다. */
 function drawn(): {tabs: {id: string; left: number; width: number}[]; face: number | null; bar: number} {
   let at = 1 + SHELL.barPadding;
   const tabs = screen.getAllByTestId(/^tab-(home|work|inbox)$/, HIDDEN).map((node, i) => {
@@ -39,7 +39,7 @@ function drawn(): {tabs: {id: string; left: number; width: number}[]; face: numb
     at = left + width;
     return {id: String(node.props.testID), left, width};
   });
-  return {tabs, face: has('shell-ask') ? 1 + flat('shell-ask').left : null, bar: at + SHELL.barPadding + 1};
+  return {tabs, face: has('shell-ask') ? 1 + flat('shell-ask').left : null, bar: flat('shell-tabs').width + 2 * (SHELL.barPadding + 1)};
 }
 /** 창(시험의 폭 750) 안에서 + 원의 오른쪽 끝. 알약 + 틈 + 원이 한 묶음으로 가운데에 선다. */
 const plusRight = () => (750 + drawn().bar + SHELL.plusGap + SHELL.plus) / 2;
@@ -68,11 +68,11 @@ async function relaunch(state: WorkWorld, nav: Partial<NavState> = {}): Promise<
 const silent = (over: Partial<WorkWorld> = {}) => world({hold: '/projects', ...over});
 
 describe('업무가 켜진 서버', () => {
-  it('홈 · 내 업무 · 얼굴 · 인박스 차례로 서고, 누르면 목록이 탭으로 선다 — 뒤로 단추는 없고 목록 끝은 하단 줄만큼 빈다', async () => {
+  it('홈 · 인박스 · 얼굴 · 내 업무 차례로 서고, 누르면 목록이 탭으로 선다 — 뒤로 단추는 없고 목록 끝은 하단 줄만큼 빈다', async () => {
     openShell(world({items: [item(1)]}));
     await waitFor(() => expect(has('tab-work') && has('shell-ask')).toBe(true));
     const {tabs, face} = drawn();
-    expect([...tabs.map(({id, left}) => ({id, left})), {id: 'shell-ask', left: face}].sort((a, b) => a.left! - b.left!).map(({id}) => id)).toEqual(['tab-home', 'tab-work', 'shell-ask', 'tab-inbox']);
+    expect([...tabs.map(({id, left}) => ({id, left})), {id: 'shell-ask', left: face}].sort((a, b) => a.left! - b.left!).map(({id}) => id)).toEqual(['tab-home', 'tab-inbox', 'shell-ask', 'tab-work']);
     expect(has('work-items-title')).toBe(false);
     fireEvent.press(screen.getByTestId('tab-work'));
     await waitFor(() => expect(screen.getByTestId('work-items-list')).toBeTruthy());
@@ -106,7 +106,13 @@ describe('칸이 없는 곳', () => {
     const state = world(over);
     openShell(state, {tab: 'work'});
     await waitFor(() => expect(has('shell-ask') && knownServer(WS_ID).work === false).toBe(true));
-    expect(drawn().tabs.map(({id}) => id)).toEqual(['tab-home', 'tab-inbox']);
+    const {tabs, face, bar} = drawn();
+    expect(tabs.map(({id}) => id)).toEqual(['tab-home', 'tab-inbox']);
+    // 얼굴은 여기서도 인박스 바로 다음이고, 끝의 칸이라도 알약 안에 든다.
+    const [home, inbox] = tabs;
+    expect(face).toBe(inbox!.left + inbox!.width + SHELL.barGap);
+    expect(inbox!.left).toBe(home!.left + home!.width + SHELL.barGap);
+    expect(bar).toBe(shellGeometry(750, 3).barWidth);
     expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
     expect(has('work-items-title')).toBe(false);
     fireEvent.press(screen.getByTestId('tab-inbox'));
@@ -125,12 +131,13 @@ describe('앱을 켤 때 단추가 옆으로 움직이지 않는다', () => {
     openShell(state);
     await waitFor(() => expect(has('shell-ask')).toBe(true));
     expect(has('tab-work')).toBe(false);
-    const before = places();
-    expect(before[1]!.left - before[0]!.left).toBe(3 * (before[0]!.width + SHELL.barGap));
+    const [before, {bar, face}] = [places(), drawn()];
+    expect(bar).toBe(shellGeometry(750, 4).barWidth);
     expect(menuRight()).toBeCloseTo(plusRight());
     await act(async () => state.release?.());
     await waitFor(() => expect(has('tab-work')).toBe(true));
-    expect(places()).toEqual(before);
+    expect([places(), drawn().bar, drawn().face]).toEqual([before, bar, face]);
+    expect(drawn().tabs.at(-1)!.left).toBe(1 + SHELL.barPadding + 3 * (before[0]!.width + SHELL.barGap));
   });
 
   it.each([['켜졌던', {}, true], ['꺼졌던', {projects: null}, false]] as const)('%s 서버를 다시 켜면 답을 기다리지 않고 그대로 시작한다', async (_name, over, on) => {
@@ -150,7 +157,7 @@ describe('앱을 켤 때 단추가 옆으로 움직이지 않는다', () => {
     await waitFor(() => expect(has('shell-ask')).toBe(true));
     await settle(2_000);
     expect(barSlots('pending', true)).toHaveLength(4);
-    expect(places()[1]!.left - places()[0]!.left).toBe(3 * (places()[0]!.width + SHELL.barGap));
+    expect(drawn().bar).toBe(shellGeometry(750, 4).barWidth);
     expect(knownServer(WS_ID)).toEqual({latest: true});
   });
 
@@ -178,15 +185,15 @@ describe('적어 두는 값', () => {
 });
 
 describe('칸의 수가 폭과 ＋ 메뉴의 자리를 정한다', () => {
-  it('얼굴은 늘 인박스 바로 앞이고, 모르는 칸은 자리만 있다', () => {
+  it('얼굴은 늘 인박스 바로 다음이고, 아직 모르는 업무의 자리는 맨 끝이다', () => {
     expect([barSlots('on', true), barSlots('pending', true), barSlots('off', true)]).toEqual([
-      ['home', 'work', 'summon', 'inbox'],
-      ['home', null, 'summon', 'inbox'],
-      ['home', 'summon', 'inbox'],
+      ['home', 'inbox', 'summon', 'work'],
+      ['home', 'inbox', 'summon', null],
+      ['home', 'inbox', 'summon'],
     ]);
     expect([barSlots('on', false), barSlots('pending', false), barSlots('off', false)]).toEqual([
-      ['home', 'work', 'inbox'],
-      ['home', null, 'inbox'],
+      ['home', 'inbox', 'work'],
+      ['home', 'inbox', null],
       ['home', 'inbox'],
     ]);
   });

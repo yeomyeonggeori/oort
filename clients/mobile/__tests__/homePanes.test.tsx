@@ -29,7 +29,7 @@ const count = (pane: Pane) => {
 const ready = () => waitFor(() => expect(rowIds().length).toBeGreaterThan(0));
 
 describe('두 칸', () => {
-  it('앱을 새로 켜면 「사람」이고, 제목을 누르면 그 칸이다. 안 보는 칸은 화면 읽기에서 빠진다', async () => {
+  it('앱을 새로 켜면 「멤버」이고, 제목을 누르면 그 칸이다. 안 보는 칸은 화면 읽기에서 빠진다', async () => {
     await openHome(world());
     await ready();
     expect(selected()).toEqual(['people']);
@@ -74,11 +74,11 @@ describe('두 칸', () => {
   it('긴 언어나 좁은 화면에서는 두 제목이 같이 작아지고, 옆에 수가 서도 크기가 출렁이지 않는다', async () => {
     await openHome(world());
     await ready();
-    const sizes = () => ['사람', '채널'].flatMap(word => screen.getAllByText(word, HIDDEN).filter(node => flatOf(node).fontWeight === '700').map(node => flatOf(node).fontSize as number));
+    const sizes = () => ['멤버', '채널'].flatMap(word => screen.getAllByText(word, HIDDEN).filter(node => flatOf(node).fontWeight === '700').map(node => flatOf(node).fontSize as number));
     expect(new Set(sizes())).toEqual(new Set([26]));
     const head = screen.getByTestId('home-title').parent!.parent!;
     fireEvent(head, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 190, height: 48}}});
-    for (const word of ['사람', '채널']) {
+    for (const word of ['멤버', '채널']) {
       const ruler = screen.getAllByText(word, HIDDEN).find(node => node.props.onLayout !== undefined)!;
       fireEvent(ruler, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 100, height: 32}}});
     }
@@ -101,12 +101,12 @@ describe('두 칸', () => {
     const room = 170;
     const lay = (node: ReturnType<typeof screen.getByTestId>, width: number) => fireEvent(node, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width, height: 32}}});
     lay(screen.getByTestId('home-title').parent!.parent!, room);
-    for (const label of ['사람', '채널']) lay(screen.getAllByText(label, HIDDEN).find(node => node.props.onLayout !== undefined)!, word);
+    for (const label of ['멤버', '채널']) lay(screen.getAllByText(label, HIDDEN).find(node => node.props.onLayout !== undefined)!, word);
     // 넓은 수는 한 칸에만 있다. 어느 칸을 보고 있든 그 자리를 비워 둔다.
     lay(screen.getByTestId('home-pane-count-room-people', HIDDEN), beside);
     lay(screen.getByTestId('home-pane-count-room-rooms', HIDDEN), 22);
     const shown = () => {
-      const [size] = screen.getAllByText('사람', HIDDEN).map(node => flatOf(node).fontSize as number).filter(each => each !== 26);
+      const [size] = screen.getAllByText('멤버', HIDDEN).map(node => flatOf(node).fontSize as number).filter(each => each !== 26);
       return size;
     };
     // 잰 폭은 26 의 폭이다. 줄인 크기에서는 같은 비율로 좁아진다.
@@ -120,17 +120,17 @@ describe('두 칸', () => {
 });
 
 describe('홈을 다시 누르면', () => {
-  it('맨 위로, 맨 위에서 또 누르면 「사람」 칸으로 간다. 굴린 자리는 칸마다 따로다', async () => {
+  it('맨 위로, 맨 위에서 또 누르면 「멤버」 칸으로 간다. 굴린 자리는 칸마다 따로다', async () => {
     const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
     await openHome(world());
     await ready();
     scrollTo('people', 500);
     toPane('rooms');
-    // 채널 칸은 맨 위다. 사람 칸이 내려가 있는 것과 상관없다.
+    // 채널 칸은 맨 위다. 멤버 칸이 내려가 있는 것과 상관없다.
     fireEvent.press(screen.getByTestId('tab-home'));
     expect(scroll).not.toHaveBeenCalled();
     expect(selected()).toEqual(['people']);
-    // 사람 칸은 내려가 있던 그대로라, 이번에는 맨 위로 간다.
+    // 멤버 칸은 내려가 있던 그대로라, 이번에는 맨 위로 간다.
     fireEvent.press(screen.getByTestId('tab-home'));
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll).toHaveBeenLastCalledWith({offset: 0, animated: true});
@@ -141,7 +141,7 @@ describe('홈을 다시 누르면', () => {
     expect(selected()).toEqual(['rooms']);
   });
 
-  it('끌어내린 채 굳어 있어도 맨 위로 간다. 「사람」 칸으로 옮기지 않는다', async () => {
+  it('끌어내린 채 굳어 있어도 맨 위로 간다. 「멤버」 칸으로 옮기지 않는다', async () => {
     const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
     await openHome(world());
     await ready();
@@ -251,7 +251,7 @@ describe('찾기', () => {
     expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
     fireEvent.press(screen.getByTestId('tab-home'));
     expect(screen.queryByTestId('search-input')).toBeNull();
-    // 돌아오기만 한다: 맨 위로 가거나 「사람」 칸으로 옮기지 않는다.
+    // 돌아오기만 한다: 맨 위로 가거나 「멤버」 칸으로 옮기지 않는다.
     expect(selected()).toEqual(['rooms']);
   });
 

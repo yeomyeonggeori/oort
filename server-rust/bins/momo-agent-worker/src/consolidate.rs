@@ -52,7 +52,7 @@ use uuid::Uuid;
 
 use crate::provider::ChatMessage;
 use crate::summary::{
-    clip_chars, defang, estimate_tokens, neutralise_markers, CallError, SummaryModel,
+    charged, clip_chars, defang, estimate_tokens, neutralise_markers, CallError, SummaryModel,
 };
 use crate::AgentWorker;
 
@@ -356,14 +356,7 @@ impl AgentWorker {
         if !self.config.memory.enabled || !self.config.memory.consolidate_enabled {
             return stats;
         }
-        let judge = match self.resolve_summary_model().await {
-            SummaryModel::Ready { .. } => Judging::Yes,
-            SummaryModel::NotConfigured { reason, .. } => {
-                stats.not_configured = Some(reason);
-                Judging::NoModel
-            }
-            SummaryModel::Transient(_) => Judging::NoModel,
-        };
+        let judge = self.judging_for_workspace(ws, &mut stats).await;
         self.consolidate_channel(
             ws,
             ch,
@@ -373,6 +366,25 @@ impl AgentWorker {
         )
         .await;
         stats
+    }
+
+    /// May a model judge this workspace's pairs? Asked per workspace, as `call_model` does: one that
+    /// brought its own team keys is judged on those, whatever the installation has (#7794, #8097).
+    async fn judging_for_workspace(&self, ws: Uuid, stats: &mut ConsolidateStats) -> Judging {
+        match self.resolve_summary_model_for_workspace(ws).await {
+            SummaryModel::Ready { .. } => Judging::Yes,
+            SummaryModel::NotConfigured { reason, .. } => {
+                // The summary loop owns the operator-facing audit row for this; the housekeeping
+                // (which needs no model) still runs.
+                tracing::debug!(workspace_id = %ws, reason, "memory consolidation: no model; housekeeping only");
+                stats.not_configured = Some(reason);
+                Judging::NoModel
+            }
+            SummaryModel::Transient(error) => {
+                tracing::warn!(workspace_id = %ws, error = %error, "memory consolidation: model resolution failed");
+                Judging::NoModel
+            }
+        }
     }
 
     async fn consolidate_all(
@@ -402,28 +414,22 @@ impl AgentWorker {
             channels.retain(|(ws, _)| *ws == only);
         }
         channels.sort();
-        let model_ready = match self.resolve_summary_model().await {
-            SummaryModel::Ready { .. } => true,
-            SummaryModel::NotConfigured { reason, .. } => {
-                // The summary loop owns the operator-facing audit row for this; the housekeeping
-                // (which needs no model) still runs.
-                tracing::debug!(reason, "memory consolidation: no model; housekeeping only");
-                stats.not_configured = Some(reason);
-                false
-            }
-            SummaryModel::Transient(error) => {
-                tracing::warn!(error = %error, "memory consolidation: model resolution failed");
-                false
-            }
-        };
         let mut capped: HashSet<Uuid> = HashSet::new();
+        // The channels are sorted: one workspace after the other, each asked once.
+        let mut asked: Option<(Uuid, Judging)> = None;
         for (ws, ch) in channels {
-            let judge = if !model_ready {
-                Judging::NoModel
-            } else if capped.contains(&ws) {
+            if self.consolidate.skip(ch, slot) {
+                continue;
+            }
+            let judge = match asked {
+                Some((of, judge)) if of == ws => judge,
+                _ => self.judging_for_workspace(ws, stats).await,
+            };
+            asked = Some((ws, judge));
+            let judge = if judge == Judging::Yes && capped.contains(&ws) {
                 Judging::Capped
             } else {
-                Judging::Yes
+                judge
             };
             if self.consolidate_channel(ws, ch, slot, judge, stats).await {
                 capped.insert(ws);
@@ -710,8 +716,9 @@ impl AgentWorker {
                         stats.not_configured = Some(reason);
                         return JudgeEnd::Stopped;
                     }
-                    Err(CallError::Failed(error)) => {
-                        self.settle_tokens(ws, -estimate).await;
+                    Err(error) => {
+                        self.settle_tokens(ws, error.charged(estimate) - estimate)
+                            .await;
                         tracing::warn!(channel_id = %ch, error = %error, "memory consolidation: model call failed");
                         stats.failures += 1;
                         consecutive_failures += 1;
@@ -723,9 +730,8 @@ impl AgentWorker {
                 };
                 consecutive_failures = 0;
                 let lease_held = self.renew_consolidate_lease(ws, ch).await;
-                // A provider that under-reports (or omits) usage cannot slip under the cap.
-                let charged = reply.tokens.unwrap_or(estimate).max(estimate / 2);
-                self.settle_tokens(ws, charged - estimate).await;
+                self.settle_tokens(ws, charged(reply.tokens, estimate) - estimate)
+                    .await;
                 if !lease_held {
                     // A-13: another worker owns the channel now; what we just paid for is not applied.
                     tracing::warn!(channel_id = %ch, "memory consolidation: lease lost, stopping the run");

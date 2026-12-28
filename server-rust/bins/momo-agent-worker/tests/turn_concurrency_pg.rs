@@ -51,7 +51,7 @@ use turn_rooms::{
 /// A short answer, and one step of a long piece of work, in real seconds (CQ-T).
 const SHORT_SECS: f64 = 8.0;
 const STEP_SECS: f64 = 45.0;
-/// A step is several calls: the worker cuts one call at 20 s, so no single call lasts a step.
+/// A step is several calls: the worker cuts one call at 40 s, so no single call lasts a step.
 const CALLS_PER_STEP: usize = 3;
 const STEPS: usize = 4;
 /// What the worker leases a job for in production.
@@ -124,7 +124,7 @@ fn company(channel: &str, asked: &Asked) -> Answer {
     let kind = asked.mark.split('-').next().unwrap_or_default();
     match kind {
         "big" => {
-            // a hair under the third of a step: the first turn has one deadline of 45 s for all its calls
+            // a hair under the third of a step: all of them come in the time the model is told a step has
             let each = secs(STEP_SECS / CALLS_PER_STEP as f64 - 1.0);
             let (step, call) = (asked.nth / CALLS_PER_STEP, asked.nth % CALLS_PER_STEP);
             if call + 1 < CALLS_PER_STEP {

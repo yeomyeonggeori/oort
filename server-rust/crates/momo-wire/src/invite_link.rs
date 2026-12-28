@@ -557,6 +557,32 @@ mod tests {
         }
     }
 
+    /// ADR-0162 증보 22 WK4 (#8092): a wake address that somebody pastes is in no copy of the message, its key said on its own
+    /// goes with it, and no link preview is sent to it.
+    #[test]
+    fn a_wake_address_leaves_no_character_in_any_copy() {
+        let address = format!(
+            "/v1/agent-wake?k=momo_wake_v1.0198c0de-0000-7000-8000-000000000001.AbCdEfGhIjKlMnOpQrStUv.{HALF}"
+        );
+        let escaped = address
+            .replace('/', "%2F")
+            .replace('?', "%3F")
+            .replace('=', "%3D");
+        for spelling in [
+            address.clone(),
+            format!("https://oort.example{address}"),
+            format!("\"https://oort.example{address}\","),
+            format!("https://go.example/r?to=https%3A%2F%2Foort.example{escaped}"),
+        ] {
+            assert_eq!(
+                mask_links(&format!("훅에 {spelling} 넣었어요 {HALF}")),
+                format!("훅에 {PLACEHOLDER} 넣었어요 {PLACEHOLDER}"),
+                "{spelling}"
+            );
+            assert!(address_holds_envelope(&spelling), "{spelling}");
+        }
+    }
+
     #[test]
     fn every_string_of_a_json_value_is_masked_and_its_keys_and_numbers_stay() {
         let invite = &agent_invites()[0];

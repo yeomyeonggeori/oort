@@ -93,8 +93,8 @@ describe('the tabs (ADR-0189 D1, #8126)', () => {
     expect(pushed.channelBrowse).toBeNull();
   });
 
-  it('하단 줄은 홈 · 내 업무 · 인박스이고, 업무가 꺼진 곳에서는 홈 · 인박스다 — 검색 · 에이전트 · 작업은 칸이 없다', () => {
-    expect(visibleTabs(true)).toEqual(['home', 'work', 'inbox']);
+  it('하단 줄은 홈 · 인박스 · 내 업무이고, 업무가 꺼진 곳에서는 홈 · 인박스다 — 검색 · 에이전트 · 작업은 칸이 없다', () => {
+    expect(visibleTabs(true)).toEqual(['home', 'inbox', 'work']);
     expect(visibleTabs(false)).toEqual(['home', 'inbox']);
   });
 
