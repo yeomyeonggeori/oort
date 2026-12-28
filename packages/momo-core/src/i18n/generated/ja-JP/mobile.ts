@@ -1018,6 +1018,18 @@ export const catalog: MessageCatalog = {
       "value": "招待が届きました"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "話した内容を文字にするときだけマイクを使います。音声は保存しません。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oortは音声をAppleに送信しません。このデバイスの中だけで文字に変換します。"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
