@@ -1,5 +1,6 @@
 import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
 import {centrifugoChannelName, type MessageNewEvent} from '@momo/core/lib/realtimeEvents';
+import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
@@ -951,6 +952,21 @@ describe('마지막 글의 답과 프레임', () => {
       : undefined);
     expect(await kept(() => result.current.set('ch-box', true))).toBe('done');
     expect(sent(state, 'PUT', '/sidebar-prefs')[0]?.body?.prefs).toMatchObject({sections: [{id: 's2'}], starredChannelIds: ['ch-ship', 'ch-box']});
+  });
+
+  it('읽는 사이 다른 계정으로 옮기면 쓰지 않고, 줄 서 있던 것은 읽지도 않는다 (#4289, ADR-0227 I-2)', async () => {
+    const {result} = renderHook(() => usePins(WS_ID, true), {wrapper: wrap});
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    state.calls = [];
+    state.answer = ({path}) => {
+      if (path.endsWith('/sidebar-prefs')) nextSessionEpoch();
+      return undefined;
+    };
+    expect(await kept(() => {
+      void result.current.set('ch-box', true);
+      return result.current.set('ch-ship', true);
+    })).toBe('failed');
+    expect(state.calls.filter(({path}) => path.endsWith('/sidebar-prefs')).map(({method}) => method)).toEqual(['GET']);
   });
 
   it('차례도 방금 읽은 목록 위에서 옮긴다: 그 사이 다른 기기에서 푼 것은 되살리지 않고, 늘어난 것과 다른 칸의 것은 잃지 않는다', async () => {

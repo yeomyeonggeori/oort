@@ -91,6 +91,7 @@ import WorkItemsScreen from '../screens/WorkItemsScreen';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {SessionProvider, useSession} from '../session/useSession';
+import {copyAccountFace} from '../storage/secureSession';
 import {AskDesks} from '../features/quickAsk/AskDesks';
 import {askDoor} from '../features/quickAsk/askSay';
 import {QuickAskLayer} from '../features/quickAsk/QuickAskLayer';
@@ -151,6 +152,15 @@ import {
 // the sidebar and inbox would not have made, and neither can disagree with them.
 // =============================================================================
 
+/** 계정 목록이 그릴 이름 · 영문 이름 · 그림의 사본(#4289). 다른 계정을 보는 동안에는 서버에 물을 수 없다. */
+function AccountFaceSync({workspaceId}: {workspaceId: string}): null {
+  const {name, slug, avatarUrl} = useWorkspaceIdentity(workspaceId);
+  useEffect(() => {
+    if (name !== undefined) copyAccountFace(workspaceId, {name, slug: slug ?? null, iconUrl: avatarUrl ?? null});
+  }, [workspaceId, name, slug, avatarUrl]);
+  return null;
+}
+
 function WorkspaceDefaultAppearanceSync({workspaceId}: {workspaceId: string}): null {
   const identity = useWorkspaceIdentity(workspaceId);
   useEffect(() => {
@@ -206,6 +216,7 @@ export default function AppShell({
             <PushPresentationSync />
             {/* 로그인된 워크스페이스 기본 모양 동기화(ADR-0174 증보 W, #7478). 화면은 없다. */}
             <WorkspaceDefaultAppearanceSync workspaceId={member.workspaceId} />
+            <AccountFaceSync workspaceId={member.workspaceId} />
             {/* 앱이 앞에 올 때 끝난 몫을 보내거나 버린다(#8174, ADR-0238). 화면은 없다. */}
             <AppRunsSync workspaceId={member.workspaceId} />
           </RealtimeProvider>

@@ -108,13 +108,16 @@ describe('the JS bridge', () => {
       name === 'MomoDeviceKeyNative' ? { secureEnclaveAvailable: true } : null,
     );
     jest.isolateModules(() => {
-      const { sessionPort } = require('../src/storage/secureSession');
+      const { accountPort, sessionPort } = require('../src/storage/secureSession');
       expect(typeof sessionPort.signRefreshProof).toBe('function');
+      // Every slot's own port too: the core asks the account that rotates (#4289).
+      for (const slot of [1, 2, 9]) expect(typeof accountPort(slot).signRefreshProof).toBe('function');
     });
     expo.requireOptionalNativeModule.mockImplementation(() => null);
     jest.isolateModules(() => {
-      const { sessionPort } = require('../src/storage/secureSession');
+      const { accountPort, sessionPort } = require('../src/storage/secureSession');
       expect(sessionPort.signRefreshProof).toBeUndefined();
+      expect(accountPort(2).signRefreshProof).toBeUndefined();
     });
     expect(refreshKeySupported(null)).toBe(false);
   });

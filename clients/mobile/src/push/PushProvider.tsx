@@ -15,6 +15,7 @@ import {
   type NotificationResponse,
 } from 'expo-notifications';
 
+import {accountStage} from '../session/accountMove';
 import {useSession} from '../session/useSession';
 import {getAccessToken, subscribeSession} from '../storage/secureSession';
 import {absoluteApiBase} from '../storage/serverBase';
@@ -35,7 +36,6 @@ import {
   readPushGate,
   type PushGate,
 } from './notifications';
-import {revokeOwnDevice} from './devices';
 import {
   clearPushActionSession,
   publishPushActionSession,
@@ -44,9 +44,10 @@ import {
 } from './pushActionSession';
 import {mintPushActionToken, type MintedPushActionToken} from './pushActionToken';
 import {createPushFetchKeeper} from './pushFetchKeeper';
-import {clearPushFetchSession, publishPushFetchSession} from './pushFetchSession';
+import {clearPushFetchSession, parkedPushFetchToken, publishPushFetchSession} from './pushFetchSession';
 import {mintPushFetchToken} from './pushFetchToken';
 import {isPushOptedOut, usePushOptedOut} from './pushOptOut';
+import {asPushOwner, notePushBlocked, pushStays, usePushOwner} from './pushOwner';
 import {useAppIconBadge} from './appBadge';
 import {registeredPushDeviceId, registerWithRetry} from './registration';
 import {useDismissSettledApprovalNotifications} from './settledApprovalNotifications';
@@ -58,6 +59,13 @@ import {tapArrival, tapResponseKey, type TapArrival} from './tapArrival';
 // Mounted INSIDE SessionProvider, because every step needs a signed-in
 // workspace: the registration is per workspace, and the session the extension
 // fetches with is this member's.
+//
+// On a phone with several sign-ins that member is not always the one on screen
+// (#4289): `workspaceId` and `memberId` below name the account this phone's
+// notifications belong to (`pushOwner.ts`), and `viewed*` the one being looked
+// at. What was registered or parked for the first one is done in its name and
+// outlives a move between accounts; taps, replies and the badge are the second
+// one's.
 //
 // ## Everything here logs
 //
@@ -117,8 +125,9 @@ export default function PushProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
-  const {workspaceId, member} = useSession();
-  const memberId = member.id;
+  const {workspaceId: viewedWorkspaceId, member: viewed} = useSession();
+  const viewedMemberId = viewed.id;
+  const {workspaceId, memberId} = usePushOwner({workspaceId: viewedWorkspaceId, memberId: viewedMemberId});
   const formatMessage = useFormatMessage();
   const categoryFormatRef = useRef(formatMessage);
   const categoriesOwed = useRef(false);
@@ -225,8 +234,20 @@ export default function PushProvider({
   // 실행에 스스로 등록해 스위치가 꺼져 있는데 알림이 온다. 켜면(기억이 지워지면) 이
   // 효과가 다시 돌아 등록한다 — 사람이 앱을 다시 켜지 않아도.
   const granted = gate === 'granted';
+  // 계정 목록의 「알림이 오는 곳」도 이 답을 본다(`session/accounts.ts`).
+  useEffect(() => {
+    if (gate !== 'checking') notePushBlocked(!granted);
+  }, [gate, granted]);
+
+  // 껐다는 것도 이 계정의 선택이라 자리를 쥔다(#4289): 비어 있으면 나중에 더한 계정이 끈 폰에
+  // 스스로 등록한다. 장부에 이 자리가 생기기 전에 끈 사람의 것도 여기서 적힌다.
+  useEffect(() => {
+    if (optedOut) asPushOwner({workspaceId, memberId}).claim();
+  }, [workspaceId, memberId, optedOut]);
+
   useEffect(() => {
     if (!granted || optedOut) return;
+    const hand = asPushOwner({workspaceId, memberId});
     let cancelled = false;
 
     (async () => {
@@ -249,12 +270,10 @@ export default function PushProvider({
       apnsToken.current = token;
       console.log(`${LOG} apns token …${token.slice(-8)} env=${env}`);
 
-      const result = await registerWithRetry({
-        workspaceId,
-        apnsToken: token,
-        env,
-        appBuild: null,
-      });
+      const result = await registerWithRetry(
+        {workspaceId, apnsToken: token, env, appBuild: null},
+        hand.register,
+      );
       owesForegroundRetry.current = result.owesForegroundRetry;
       console.log(
         `${LOG} device registration ${result.outcome.kind} after ${result.attempts} attempt(s)`,
@@ -266,7 +285,7 @@ export default function PushProvider({
       if (result.outcome.kind === 'registered' && isPushOptedOut(memberId)) {
         const deviceId = registeredPushDeviceId();
         if (deviceId !== null) {
-          const undone = await revokeOwnDevice(workspaceId, deviceId);
+          const undone = await hand.revoke(deviceId);
           console.log(`${LOG} registration landed after switch-off -> undo ${undone.kind}`);
         }
       }
@@ -283,15 +302,19 @@ export default function PushProvider({
   // there is none or half its life is gone, and otherwise a session change (the
   // access token rotating every ~15 minutes) is a no-op.
   useEffect(() => {
+    const hand = asPushOwner({workspaceId, memberId});
     const keeper = createPushFetchKeeper({
       hasSession: () => getAccessToken() !== null,
-      mint: mintPushFetchToken,
+      mint: () => mintPushFetchToken(hand.post),
       now: Date.now,
-      publish: async fetchToken => {
+      restore: async () => parkedPushFetchToken(),
+      publish: async (fetchToken, minted) => {
+        if (!hand.still()) return false;
         const outcome = await publishPushFetchSession({
           baseUrl: absoluteApiBase(),
           workspaceId,
           fetchToken,
+          minted,
         });
         if (outcome.kind === 'published') return true;
         // Loud, because from here on every notification shows the placeholder
@@ -311,7 +334,7 @@ export default function PushProvider({
       unsubscribe();
       keeper.dispose();
     };
-  }, [workspaceId]);
+  }, [workspaceId, memberId]);
 
   // 잠금 화면의 승인·거절을 누가 받는지 한 줄로 남긴다 (#3931). 처리기가 안 붙은 빌드에서는
   // JS 가 받으므로 종료·정지 상태의 버튼이 예전처럼 죽는다 — 그 차이가 기기 확인
@@ -363,12 +386,14 @@ export default function PushProvider({
     }
 
     const baseUrl = absoluteApiBase();
+    const hand = asPushOwner({workspaceId, memberId});
     const keeper = createPushFetchKeeper<MintedPushActionToken>({
       hasSession: () => getAccessToken() !== null,
-      mint: mintPushActionToken,
+      mint: mintPushActionToken.bind(null, hand.post),
       now: Date.now,
       restore: () => restorePushActionSession({baseUrl, workspaceId, memberId}),
       publish: async (token, minted) => {
+        if (!hand.still()) return false;
         const outcome = await publishPushActionSession({
           baseUrl,
           workspaceId,
@@ -423,12 +448,10 @@ export default function PushProvider({
 
       usedForegroundRetry.current = true;
       owesForegroundRetry.current = false;
-      void registerWithRetry({
-        workspaceId,
-        apnsToken: token,
-        env,
-        appBuild: null,
-      }).then(result =>
+      void registerWithRetry(
+        {workspaceId, apnsToken: token, env, appBuild: null},
+        asPushOwner({workspaceId, memberId}).register,
+      ).then(result =>
         console.log(`${LOG} foreground retry ${result.outcome.kind}`),
       );
     };
@@ -447,13 +470,13 @@ export default function PushProvider({
   const drainReplies = useCallback(() => {
     const format = formatMessageRef.current;
     void drainQueuedReplies(
-      signedInDrainContext(workspaceId, memberId, {
+      signedInDrainContext(viewedWorkspaceId, viewedMemberId, {
         drafted: format('mobile.pushReply.drafted'),
         notSentTitle: format('mobile.pushReply.notSentTitle'),
         notSentBody: format('mobile.pushReply.notSentBody'),
       }),
     );
-  }, [workspaceId, memberId]);
+  }, [viewedWorkspaceId, viewedMemberId]);
 
   useEffect(() => {
     drainReplies();
@@ -488,7 +511,7 @@ export default function PushProvider({
 
   const deliverTap = useCallback(
     (response: NotificationResponse) => {
-      const next = tapArrival(response, workspaceId);
+      const next = tapArrival(response, viewedWorkspaceId);
       if (next === null) return;
       const key = tapResponseKey(response);
       if (seen.current.has(key)) return;
@@ -507,7 +530,7 @@ export default function PushProvider({
       );
       setArrival({token: nextToken.current, arrival: next});
     },
-    [workspaceId],
+    [viewedWorkspaceId],
   );
 
   useEffect(() => {
@@ -521,7 +544,7 @@ export default function PushProvider({
       ) {
         drainReplies();
       }
-      void handlePushResponse(response, {signedInWorkspaceId: workspaceId})
+      void handlePushResponse(response, {signedInWorkspaceId: viewedWorkspaceId})
         .then(result => {
           // 원장이 이미 다른 답을 들고 있었으면 그 사실까지 남긴다 (2R H5).
           // 사용자 고지는 아직 없다 — 이 콜백에는 화면이 없다(이탈 보고 참조).
@@ -545,15 +568,18 @@ export default function PushProvider({
     if (launchedBy) deliverTap(launchedBy);
 
     return () => subscription.remove();
-  }, [workspaceId, deliverTap, drainReplies]);
+  }, [viewedWorkspaceId, deliverTap, drainReplies]);
 
   // 다른 곳에서 결정된 승인의 알림을 걷는다(#3926). 앱 안 결정과 알림 버튼은 결정을
   // 보낸 자리에서 직접 걷고, 이 훅은 남이 한 결정을 대기 승인 목록에서 알아챈다.
-  useDismissSettledApprovalNotifications(workspaceId);
+  useDismissSettledApprovalNotifications(viewedWorkspaceId);
 
   // ---- 5. Sign-out ---------------------------------------------------------
   useEffect(
     () => () => {
+      // 다른 계정으로 옮겨 가는 것은 나가는 것이 아니고, 이 계정이 나가도 알림이 다른 계정의
+      // 것이면 여기 놓인 것도 그 계정의 것이다 (#4289).
+      if (pushStays(viewedMemberId, accountStage().down)) return;
       // Runs when the signed-in tree unmounts. Without it a signed-out phone
       // keeps resolving notification bodies with the previous member's token
       // until the server revokes it — the extension never hears about sign-out.
@@ -562,14 +588,14 @@ export default function PushProvider({
       // 결정하게 두지 않는다 (#3931).
       void clearPushActionSession();
     },
-    [],
+    [viewedMemberId],
   );
 
   // ---- 6. The app icon badge (#2670) ---------------------------------------
   // The relay's number on every push, brought back to the server's unread total
   // whenever a read lands or the app returns — and cleared at 0 and on
   // sign-out. The rules and the one number it may use are in `appBadge.ts`.
-  useAppIconBadge(workspaceId);
+  useAppIconBadge(viewedWorkspaceId);
 
   return (
     <PushPromptContext.Provider value={prompt}>

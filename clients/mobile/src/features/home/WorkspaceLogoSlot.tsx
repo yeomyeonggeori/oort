@@ -1,9 +1,9 @@
-import {coreSession} from '@momo/core/runtime/host';
 import React, {useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 
 import {useStyles} from '../../design/theme';
 import {radius, type Palette} from '../../design/tokens';
+import {bindSend} from '../../session/boundSend';
 import {apiBase} from '../../storage/serverBase';
 import {COMETTO_FACE} from '../conversation/Avatar';
 import type {WorkspaceLogo} from './workspaceLogo';
@@ -25,16 +25,13 @@ export function WorkspaceLogoSlot({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const [failed, setFailed] = useState(false);
-  const base = apiBase();
   let content: React.ReactNode = null;
-  if (logo.kind === 'avatar' && !failed && base !== '') {
-    const token = coreSession().getAccessToken();
+  if (logo.kind === 'avatar' && !failed && apiBase() !== '') {
+    // 그리는 그 자리의 계정 것이다: 주소와 토큰을 한 번에 읽는다(#4289).
+    const send = bindSend();
     content = (
       <Image
-        source={{
-          uri: `${base}${logo.path}`,
-          headers: token === null ? undefined : {Authorization: `Bearer ${token}`},
-        }}
+        source={{uri: send.url(logo.path), headers: send.headers()}}
         onError={() => setFailed(true)}
         style={styles.logoImage}
         testID="home-logo-avatar-image"

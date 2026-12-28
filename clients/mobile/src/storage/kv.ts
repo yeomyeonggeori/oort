@@ -95,6 +95,11 @@ export const NON_SECRET_KEYS = {
    */
   sessionMetadata: 'momo.mobile.session.meta.v1',
   /**
+   * 이 폰에 든 로그인들의 장부(#4289, ADR-0227 D1): 칸 번호 · 서버 주소 · 워크스페이스 id · 멤버 id · 이름의 사본. 토큰은 없다 — 토큰과 그 토큰이 갈 수
+   * 있는 서버는 보안 저장소에 있고(`storage/accountVault.ts`), 여기 적힌 주소는 토큰을 보낼 곳을 정하지 않는다. 잃으면 첫 칸의 로그인만 남는다.
+   */
+  accountLedger: 'momo.mobile.accounts.ledger.v1',
+  /**
    * Has this person used the long press at least once? The timeline's one-line
    * hint retires itself once they have. Not a secret and not worth a round trip
    * — the worst case if it is lost is being told once more.

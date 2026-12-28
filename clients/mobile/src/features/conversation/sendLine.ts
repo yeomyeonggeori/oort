@@ -1,6 +1,7 @@
 import {
   sendMessage,
   sendThreadReply,
+  uuidEq,
   type Message,
 } from '@momo/core/lib/api';
 import type {StoredFailedSend} from '@momo/core/features/connection/failedSendRecord';
@@ -20,8 +21,9 @@ import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
 import type {DisplayEvent} from '../../realtime/connectionDisplay';
+import {getPersistedSession} from '../../storage/secureSession';
 import {deviceOnlineNow} from '../connection/deviceOnline';
-import {readStoredSend, removeStoredSend, writeStoredSend} from './failedSends';
+import {failedSendsClosed, keepSendOfAuthor, readStoredSend, removeStoredSend, writeStoredSend} from './failedSends';
 import type {SendFailure} from './sendMark';
 
 // =============================================================================
@@ -40,6 +42,9 @@ import type {SendFailure} from './sendMark';
 //
 // 화면에 들고 있지 않아도 줄은 돈다: 글을 보내고 다른 대화로 가도 이어 보낸다. 대화 화면(`useTimeline`)은 `listenSendLine` 으로 사건을 받아 자기 행의
 // 모양만 바꾼다. 세션이 끝나면(로그아웃 · 계정이 바뀜) `stopSendLine` 이 줄을 거둔다. 다음 보내기가 새 줄을 세운다.
+//
+// 요청에는 지금 보는 계정의 토큰이 실린다. 그래서 쓴 사람이 그 사람일 때만 낸다(#4289, ADR-0227 I-2): 줄에 세울 때와, 요청을 낼 때마다 본다. 1:1 을 여는 답을
+// 기다리는 사이 계정을 옮기면 글은 옮긴 뒤에 넘어온다. 그 글은 쓴 사람의 자리에 적혀 있다가 그 사람으로 돌아오면 이어 나간다.
 // =============================================================================
 
 const SOCKET_UP: RealtimeStatus = 'connected';
@@ -66,6 +71,12 @@ const listeners = new Set<Listener>();
 const onlineListeners = new Set<() => void>();
 /** 줄이 서기 전에 받은 마지막 소켓 상태. 끊긴 사이에 줄이 서면 다시 붙는 순간을 「돌아왔다」로 읽게 넘긴다. */
 let socketUp: boolean | null = null;
+
+/** 쓴 사람이 지금 보는 사람인가. 로그인이 서 있지 않으면 실릴 토큰도 없다: 로그아웃한 뒤만 아니면 된다. */
+function authorIsHere({authorMemberId}: PendingMessage): boolean {
+  const here = getPersistedSession()?.member.id;
+  return here === undefined ? !failedSendsClosed() : uuidEq(here, authorMemberId);
+}
 
 /** 행 하나를 서버로 보낸다. 같은 행은 같은 요청이다(입력칸 ✕로 끈 링크 미리보기 · 인용 · 첨부를 행이 들고 다닌다). */
 function postRow(workspaceId: string, row: PendingMessage): Promise<Message> {
@@ -127,7 +138,7 @@ function line(): SendQueueRunner {
     clearTimer: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
     post: row => {
       const one = held.get(row.clientMsgId);
-      if (one === undefined) return Promise.reject(new Error());
+      if (one === undefined || !authorIsHere(row)) return Promise.reject(new Error());
       return postRow(one.workspaceId, row);
     },
     deviceOnline: deviceOnlineNow,
@@ -138,9 +149,19 @@ function line(): SendQueueRunner {
   return runner;
 }
 
-/** 새 글을 줄에 세운다. 나갈 차례면 곧바로 요청이 나간다. 같은 열쇠의 글이 이미 줄에 있으면 아무것도 하지 않는다. */
+/**
+ * 새 글을 줄에 세운다. 나갈 차례면 곧바로 요청이 나간다. 같은 열쇠의 글이 이미 줄에 있으면 아무것도 하지 않는다. 쓴 사람을 보고 있지 않으면 줄에 세우지 않고 그 사람의
+ * 자리에 보내던 글로 적는다.
+ */
 export function sendLineSend(workspaceId: string, row: PendingMessage): void {
   if (held.has(row.clientMsgId)) return;
+  if (!authorIsHere(row)) {
+    const now = Date.now();
+    keepSendOfAuthor(workspaceId, row, {
+      firstSentAt: now, attempts: 0, serverErrors: 0, state: 'active', reason: null, owner: PHONE_SEND_OWNER, aliveAt: now,
+    });
+    return;
+  }
   held.set(row.clientMsgId, {workspaceId, row: {...row, status: 'sending'}});
   line().send({...row, status: 'sending'});
 }
