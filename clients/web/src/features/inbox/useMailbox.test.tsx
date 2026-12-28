@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { parseInboxPage } from "@momo/core/features/inbox/serverInbox";
 import { isEntryExcludedByRenotify } from "@momo/core/features/timeline/mentionRenotify";
 import type { MailboxEntry, MailboxFilter } from "@momo/core/features/inbox/mailbox";
@@ -285,6 +286,72 @@ describe("useMailbox: 서버 투영이 정본", () => {
   });
 });
 
+// 에이전트가 든 대화는 한 줄이다. 접는 규칙은 코어 `agentTalks`가 갖고, 여기는 쪽과 읽음이 그 줄에 맞는지 잰다(#8126).
+describe("useMailbox: 에이전트가 든 대화 한 줄", () => {
+  const said = (seq: number, over: Record<string, unknown> = {}) => ({
+    ...wireItem(`a${seq}`), reasons: ["reply_to_me", "dm"], channel: { id: DM, name: null, kind: "dm" },
+    message: { id: `m-a${seq}`, seq, authorMemberId: BOT, preview: `답 ${seq}`, deleted: false }, ...over,
+  });
+  const asked = () => api.fetchInbox.mock.calls.filter((c) => c[1]?.limit !== 1).map((c) => c[1].cursor ?? null);
+  /** `pages`쪽까지는 모두 에이전트의 답이고, 마지막 쪽에만 채널의 글이 하나 있다. */
+  const serve = (pages: number) =>
+    api.fetchInbox.mockImplementation((_ws: string, q: { cursor?: string; limit?: number }) => {
+      if (q.limit === 1) return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 }));
+      const page = Number(q.cursor ?? 1);
+      const answers = [0, 1, 2].map((i) => said(100 - page * 3 - i));
+      return Promise.resolve(parseInboxPage({ items: page === pages ? [wireItem("room")] : answers, nextCursor: page === pages ? null : String(page + 1), unreadCount: 9 }));
+    });
+  beforeEach(() => {
+    const agent = { id: BOT, kind: "agent", status: "active", displayName: "그록봇", handle: "grokbot" };
+    feedContext.directory = { members: [agent], byId: new Map([[BOT, agent]]) } as never;
+    channelsValue.groups.dms = [{ id: DM, kind: "dm", name: null, memberIds: [ME, BOT] } as never];
+  });
+  afterEach(() => { feedContext.directory = { members: [], byId: new Map() }; });
+
+  it("한 쪽이 통째로 한 대화여도 뒤에 있는 글이 「더 보기」 없이 선다", async () => {
+    serve(3);
+    await render("all");
+    expect(latest?.entries.map((e) => e.key)).toEqual([`dm:${DM}`, "inbox:room"]);
+    expect(latest?.entries[0]?.unreadCount).toBe(6);
+    expect(latest?.hasMore).toBe(false);
+  });
+
+  it("끝없이 읽지 않는다: 다섯 쪽에서 멈추고, 「더 보기」를 누르면 다시 다섯 쪽까지다", async () => {
+    serve(40);
+    await render("all");
+    expect(asked()).toEqual([null, "2", "3", "4", "5"]);
+    expect(latest?.hasMore).toBe(true);
+    await act(async () => { latest?.fetchMore(); });
+    await render("all");
+    expect(asked()).toHaveLength(10);
+  });
+
+  it("접힌 것이 없으면 한 쪽만 읽는다", async () => {
+    feedContext.directory = { members: [], byId: new Map() };
+    serve(3);
+    await render("all");
+    expect(asked()).toEqual([null]);
+  });
+
+  it("읽음은 답 하나가 아니라 대화의 읽은 자리를 마지막 답까지 올린다. 보는 동안 온 답은 조용히 올린다", async () => {
+    serve(3);
+    await render("all");
+    const talk = latest!.entries[0]!;
+    await act(async () => { await actions!.markRead(talk); });
+    await act(async () => { await actions!.markRead(talk, "arrival_flush"); });
+    expect(api.advertiseReadState.mock.calls).toEqual([[WS, DM, 97, "mark_read_menu"], [WS, DM, 97, "arrival_flush"]]);
+    expect(api.markInboxItemRead).not.toHaveBeenCalled();
+  });
+
+  it("읽은 자리가 접힌 답을 모두 지나면 줄이 읽히고, 서버가 센 수에서도 접힌 만큼 빠진다", async () => {
+    serve(3);
+    readStatesValue.byChannel = new Map([[DM, { lastReadSeq: 97 }]]);
+    await render("all");
+    expect(latest?.entries[0]).toMatchObject({ key: `dm:${DM}`, unread: false, unreadCount: 0 });
+    expect(latest?.serverUnreadCount).toBe(3);
+  });
+});
+
 // 처리할 일(승인)은 투영에 저장되지 않아 승인 원장은 투영과 **따로** 오고 따로 실패하고 따로 늦다(#5092
 // D2·D3). 투영만 비어 있고 원장이 실패했거나 늦다면 「비어 있어요」는 대기 중인 승인을 모르는 채 하는 말이다.
 describe("useMailbox: 승인 원장은 투영과 따로 실패하고 따로 늦는다 (#5092)", () => {
@@ -496,6 +563,14 @@ describe("읽음 처리: 서버 항목은 PUT, 구 서버 항목은 채널 커�
       await actions?.markAllRead("reply");
     });
     expect(api.markInboxReadAll).toHaveBeenCalledWith(WS, { filter: "reply" });
+  });
+
+  it("모두 읽음은 팀 기억 알림도 읽으므로 「나에게 필요한 일」의 수도 다시 읽는다 (#8126)", async () => {
+    await render("all");
+    const key = projectQueryKeys.confirmations(WS);
+    client.setQueryData(key, { confirmations: [], arrivals: [] });
+    await act(async () => { await actions?.markAllRead("all"); });
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   // 메뉴 막대 「모두 읽음 처리」(#5195). 인박스의 read-all은 항목만 읽음으로 하고 채널 위치와 `mention_count`를 그대로 두어서

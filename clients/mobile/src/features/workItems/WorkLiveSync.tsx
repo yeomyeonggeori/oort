@@ -1,3 +1,4 @@
+import {isTeamMemoryAdminNotifiedSignal} from '@momo/core/features/inbox/serverInbox';
 import {numberOfWorkFrame, projectOfWorkFrame, projectQueryKeys} from '@momo/core/features/projects/api';
 import type {Project} from '@momo/core/features/projects/model';
 import type {WorkSteps} from '@momo/core/features/projects/steps';
@@ -10,7 +11,7 @@ import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 
 // =============================================================================
-// 프로젝트 업무의 실시간 신호를 듣는다 (#8202, ADR-0236 D10). 셸에 하나만 서고 아무것도 그리지 않는다.
+// 프로젝트 업무의 실시간 신호와 팀 기억 알림(#8126)을 듣는다 (#8202, ADR-0236 D10). 셸에 하나만 서고 아무것도 그리지 않는다.
 //
 // 프레임에는 번호와 id뿐이다. **그 값으로 화면을 바꾸지 않는다**: 무엇이 바뀌었는지는 서버에 다시 묻고, 그 답만 그린다. 무엇을 다시 물을지는
 // 웹과 같은 코어의 읽기(`projectOfWorkFrame` · `numberOfWorkFrame` · `workItemFrameInvalidation`)가 정한다. 열려 있는 화면의 것만 다시 읽히고,
@@ -38,7 +39,8 @@ function workRefresher(client: QueryClient, workspaceId: string): Refresher {
 
   const flush = () => {
     timer = null;
-    const seen = frames;
+    const seen = frames.filter(frame => projectOfWorkFrame(frame) !== null);
+    const noticed = seen.length < frames.length;
     const whole = all;
     frames = [];
     all = false;
@@ -50,6 +52,8 @@ function workRefresher(client: QueryClient, workspaceId: string): Refresher {
       return;
     }
     reread(projectQueryKeys.confirmations(workspaceId));
+    // 팀 기억 알림은 인박스의 줄이기도 하다: 줄과 수를 함께 다시 읽는다(#8126).
+    if (noticed) reread(['inbox', workspaceId]);
     const keys = new Map(seen.flatMap(frame => workItemFrameInvalidation(workspaceId, frame)).map(key => [key.join('/'), key]));
     keys.forEach(reread);
     const numbers = new Set(seen.flatMap(frame => numberOfWorkFrame(frame) ?? []));
@@ -73,7 +77,7 @@ function workRefresher(client: QueryClient, workspaceId: string): Refresher {
   };
   return {
     frame: frame => {
-      if (projectOfWorkFrame(frame) === null || !focusManager.isFocused()) return;
+      if ((projectOfWorkFrame(frame) === null && !isTeamMemoryAdminNotifiedSignal(frame)) || !focusManager.isFocused()) return;
       frames.push(frame);
       soon(WINDOW_MS);
     },

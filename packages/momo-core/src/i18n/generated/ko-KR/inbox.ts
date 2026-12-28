@@ -255,39 +255,6 @@ export const catalog: MessageCatalog = {
       "value": "이 요청은 이미 결정되어 있었어요."
     }
   ],
-  "inbox.deadline.daysLeft": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "일 후 만료"
-    }
-  ],
-  "inbox.deadline.hoursLeft": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "시간 후 만료"
-    }
-  ],
-  "inbox.deadline.minutesLeft": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "분 후 만료"
-    }
-  ],
   "inbox.deadline.passed": [
     {
       "type": 0,

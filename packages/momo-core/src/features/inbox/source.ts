@@ -19,6 +19,7 @@ import {
 //
 //   스레드 답글·스레드 안의 글   「스레드 · #채널」
 //   DM                           「DM · 이름」, 여럿인 DM은 「DM · 이름, 이름 외 N명」, 에이전트가 들었으면 뒤에 「, 코메토 함께」(#8126)
+//   에이전트와의 1:1             「DM」. 줄의 이름이 이미 그 에이전트라 이름이 두 번 서지 않는다(#8126). 스레드의 글은 「스레드 · DM」: 대화의 한 줄과 나란히 서도 같은 줄로 보이지 않는다
 //   채널의 멘션·답글             「#채널」
 //   처리할 일(승인 카드)          「처리할 일 · 승인 요청」(지금의 종류 표시를 그 자리에 둔다)
 //
@@ -37,7 +38,7 @@ export type MailboxPlace =
   | { kind: "channel"; name: string | null }
   | {
       kind: "dm";
-      /** 나를 뺀 **사람**의 이름(겹치는 이름은 핸들까지). 사람이 나뿐이면 에이전트들의 이름, 목록에 없는 DM은 빈 배열. */
+      /** 나를 뺀 **사람**의 이름(겹치는 이름은 핸들까지). 사람이 나뿐이면 에이전트들의 이름, 에이전트와의 1:1과 목록에 없는 DM은 빈 배열. */
       names: readonly string[];
       /** 함께 있는 에이전트의 이름. 사람의 이름 뒤에 따로 선다(대화의 이름표와 같은 판정). */
       agents?: readonly string[];
@@ -46,7 +47,7 @@ export type MailboxPlace =
 /** 출처 한 줄의 판정. 화면은 `mailboxSourceLine`으로 문장을 받는다. */
 export type MailboxSource =
   | { kind: "task" }
-  | { kind: "thread"; place: Extract<MailboxPlace, { kind: "channel" }> }
+  | { kind: "thread"; place: MailboxPlace }
   | { kind: "place"; place: MailboxPlace };
 
 /** 서버 항목이 싣는 채널 사실(`ServerInboxItem.channel`). 구 서버 경로에는 없다. */
@@ -84,6 +85,7 @@ export function mailboxPlace(input: {
   }
   const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
   const company = dmCompany(channel, directory, selfMemberId);
+  if (company === null && parts.isAgent) return { kind: "dm", names: [] };
   // 1:1·나 혼자·명부 대기·나간 멤버는 대화 이름을 정하는 한 함수가 이미 말한다(#3675).
   if (company === null || directory.members.length === 0) return { kind: "dm", names: [labelName(parts)] };
   const missing = formatMessage(missingMemberLabelKey(directory));
@@ -102,7 +104,7 @@ export function mailboxPlace(input: {
 
 /**
  * 출처 판정. 처리할 일은 종류 표시 그대로, DM은 언제나 「DM · 이름」(DM 안의 스레드도 — 장소가 그 대화다),
- * 채널은 스레드 안의 글이면 「스레드 · #채널」, 아니면 「#채널」.
+ * 채널은 스레드 안의 글이면 「스레드 · #채널」, 아니면 「#채널」. 이름을 말하지 않는 DM(에이전트와의 1:1)의 스레드는 「스레드 · DM」이다.
  */
 export function mailboxSource(
   kind: MailboxKind,
@@ -110,7 +112,7 @@ export function mailboxSource(
   inThread: boolean
 ): MailboxSource {
   if (kind === "task") return { kind: "task" };
-  if (place.kind === "channel" && (inThread || kind === "thread")) {
+  if ((place.kind === "channel" || place.names.length === 0) && (inThread || kind === "thread")) {
     return { kind: "thread", place };
   }
   return { kind: "place", place };
@@ -228,6 +230,7 @@ function placeLine(source: MailboxSource, formatMessage: Format): string {
     case "task":
       return formatMessage("inbox.source.task");
     case "thread":
+      if (source.place.kind === "dm") return formatMessage("inbox.source.thread", { channel: dmLine(source.place, formatMessage) });
       return source.place.name === null
         ? formatMessage("inbox.source.threadUnknown")
         : formatMessage("inbox.source.thread", {

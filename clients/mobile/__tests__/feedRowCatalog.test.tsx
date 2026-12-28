@@ -12,6 +12,7 @@ import {
   mentionItem,
   resolveActorNames,
 } from '@momo/core/features/inbox/model';
+import {dmNamesTitle} from '@momo/core/features/inbox/agentTalks';
 import {mailboxPlace} from '@momo/core/features/inbox/source';
 import {
   createLocaleService,
@@ -48,7 +49,6 @@ import {FixedScheme} from '../src/design/theme';
 import {darkPalette, FEED_ROW, lightPalette, TOUCH_TARGET} from '../src/design/tokens';
 import {
   feedItemRowView,
-  formatDmGroupTitle,
   mailboxRowView,
 } from '../src/features/inbox/inboxRowModel';
 import {ChannelRow, PersonRow, ResultRow} from '../src/features/search/SearchRows';
@@ -454,9 +454,9 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
   });
 
   it('그룹 DM은 이름 최대 2개 + 남은 인원 수, 미리보기에는 글쓴이를 보인다', () => {
-    expect(formatDmGroupTitle(['한서연', '이지후'], koFormat)).toBe('한서연, 이지후');
-    expect(formatDmGroupTitle(['한서연', '이지후', '하루'], koFormat)).toBe('한서연, 이지후 외 1명');
-    expect(formatDmGroupTitle(['한서연', '이지후', '하루', '다온'], koFormat)).toBe('한서연, 이지후 외 2명');
+    expect(dmNamesTitle(['한서연', '이지후'], koFormat)).toBe('한서연, 이지후');
+    expect(dmNamesTitle(['한서연', '이지후', '하루'], koFormat)).toBe('한서연, 이지후 외 1명');
+    expect(dmNamesTitle(['한서연', '이지후', '하루', '다온'], koFormat)).toBe('한서연, 이지후 외 2명');
 
     const groupView = mailboxRowView({
       entry: serverEntry(
@@ -807,7 +807,7 @@ describe('AC7: 7개 언어 사전 · 영어 화면 한글 0건 · 가장 큰 글
     const fm = enService.formatMessage;
     const hangul = /[\u3131-\u318e\uac00-\ud7a3]/;
 
-    expect(formatDmGroupTitle(['Alice', 'Bob', 'Cara'], fm)).not.toMatch(hangul);
+    expect(dmNamesTitle(['Alice', 'Bob', 'Cara'], fm)).not.toMatch(hangul);
     expect(fm('inbox.row.previewAuthor', {author: 'Alice', text: 'Ready'})).not.toMatch(hangul);
     expect(fm('inbox.row.sourceApproval', {channel: '#deploy'})).not.toMatch(hangul);
     expect(fm('inbox.row.sourceExpressionSet', {channel: '#design'})).not.toMatch(hangul);

@@ -91,7 +91,7 @@ name: 30-approval
     timeout: 120000
 # The card is not in the main flow (the other half of #4646). The thinking row's
 # 「work.session.end 실행 · 생각 중」 does not match: this is the card's headline.
-- assertNotVisible: ".*도구 「work.session.end」 실행.*"
+- assertNotVisible: "(.* · )?작업 세션 종료"
 - tapOn:
     id: "thread-rollup"
     below: ".*approval check.*"
@@ -100,14 +100,12 @@ name: 30-approval
       id: "thread-header-overlay"
     timeout: 30000
 # The card's headline is composed by the CLIENT now (`requestBundleModel` in
-# packages/momo-core/src/features/timeline/requestBundle.ts): 「김인턴 · 도구
-# 「work.session.end」 실행」. The server's English title 「Approve
-# work.session.end」 is dropped as an English-source string, so it is never on
-# screen any more. The match is on 「도구 「work.session.end」 실행」 and not on the
-# bare tool name because the thinking row above it (「work.session.end 실행 ·
-# 생각 중」) already carries the name before the approval exists.
+# packages/momo-core/src/features/timeline/requestBundle.ts): 「김인턴 · 작업 세션
+# 종료」. A tool the client knows is called by its human name (#8126); the raw name
+# is only inside the expanded details. The match is on the whole headline because
+# the thinking row above it can already name the tool before the approval exists.
 - extendedWaitUntil:
-    visible: ".*도구 「work.session.end」 실행.*"
+    visible: "(.* · )?작업 세션 종료"
     timeout: 60000
 
 # NO RELAUNCH. There used to be one here, and it was a workaround for #1020 —
