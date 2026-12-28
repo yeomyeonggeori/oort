@@ -40,6 +40,7 @@ const TREE: Rows = [
 
 /** 열쇠가 계정을 가른다: 무엇이 열쇠인가. */
 const KEYED: Rows = [
+  ['core:features/agents/dmAgents.ts', 'leads', '대화. 에이전트의 번호뿐이다'],
   ['core:features/auth/signedControl.ts', 'unconfirmedInputs', '워크스페이스 · 세션 · 글'],
   ['core:features/channels/dmLeave.ts', 'foldedAbsent', '워크스페이스'],
   ['core:lib/api.ts', 'rotations bindPending', '계정의 칸 그 자체'],
@@ -131,6 +132,7 @@ const PHONE: Rows = [
   ['lib/haptics.ts', 'appEpoch cached lastAt', '기기의 떨림'],
   ['lib/keyboardMemory.ts', 'remembered started', '키보드의 높이'],
   ['lib/shareSheet.ts', 'held', '떠 있는 공유 시트의 수'],
+  ['lib/useDictation.ts', 'lastId', '셈'],
   ['lib/useReduceMotion.ts', 'known holders epoch stopListening', '접근성 설정'],
   ['liveActivity/controller.ts', 'defaultAdapterFactory', '시험 이음새'],
   ['liveActivity/linkInbox.ts', 'installed nextToken urlSubscription', '듣기'],
