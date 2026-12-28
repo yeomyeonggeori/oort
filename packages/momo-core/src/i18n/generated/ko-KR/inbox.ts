@@ -1746,7 +1746,7 @@ export const catalog: MessageCatalog = {
   "inbox.workspaceAction.teamAiRolesSet": [
     {
       "type": 0,
-      "value": "도우미 역할 켜고 끄기"
+      "value": "역할 켜고 끄기"
     }
   ],
   "inbox.workspaceAction.unfurlUpdate": [

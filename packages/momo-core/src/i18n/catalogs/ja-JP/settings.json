@@ -954,7 +954,7 @@
   "settings.workTier.staleIneligible": "現在保存されている再開先はこのポリシーで使用できないホストのため、実行されません。別の再開先を選んで保存してください。",
   "settings.workTier.staleMissing": "現在保存されている再開先が登録一覧にないため、このポリシーは実行されません。別の再開先を選んで保存してください。",
   "settings.workTier.onlyCloudAvailable": "選択できる登録済みホストがないため、oort Cloudのみ選択できます。",
-  "settings.aiLimits.description": "チームAPIキーを使うアシスタントの1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。",
+  "settings.aiLimits.description": "チームAPIキーを使う{agent}の1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。",
   "settings.aiLimits.usdModelUnpriced": "このモデルの料金が不明なため、金額上限は設定できません。トークン上限をお試しください。",
   "settings.aiLimits.usdInactive": "このモデルの料金が不明なため、金額上限は適用されません。トークン上限の追加をご検討ください。",
   "settings.aiLimits.usdUnpricedRuns": "モデル料金が不明なため合計から除外したリクエスト：{count, number}件。",

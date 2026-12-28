@@ -41269,8 +41269,9 @@ components:
                 (`momo_agent::team_ai_roles::NOTICE_VERSIONS`, newest last); a new wording appends
                 a version and never removes one while a client can still show it. `2026-11-06.v2` added
                 the `hermes` notice (#5369) and `2026-12-28.v3` its sentence about app icons (#8158); the
-                `files` and `memory` lines are the same in all three.
-              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
+                `files` and `memory` lines are the same in those three. `2026-12-28.v4` calls the team AI
+                by its name in every line (#8097).
+              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3", "2026-12-28.v4"]
             via:
               type: string
               description: The screen. `card` is not here — a card's consent is the approval's own record.

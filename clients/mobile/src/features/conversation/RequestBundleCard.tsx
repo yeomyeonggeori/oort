@@ -13,6 +13,7 @@ import {
 } from '@momo/core/features/workspace/directory';
 import {roleRequiredCopy} from '@momo/core/features/approvals/actionRole';
 import {isMemberAvatarSetAction} from '@momo/core/features/approvals/avatarPreview';
+import {teamAiNameOf} from '@momo/core/features/settings/teamAiName';
 import {approvalHeadTitle} from '@momo/core/features/timeline/agentInitiative';
 import {
   teamAiProposalLine,
@@ -281,6 +282,7 @@ export function RequestBundleCard({
         <Sentence style={styles.meta}>
           {teamAiProposalLine(
             formatMessage,
+            teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId)),
             memberFor(directory, card.proposedVia.requesterId ?? undefined)
               ?.displayName ?? card.proposedVia.requesterName,
           )}{' '}

@@ -111,18 +111,19 @@ describe("hermes 묶음 (증보 v4 P10)", () => {
     expect((TEAM_AI_BUNDLES as readonly string[]).includes("hermes")).toBe(false);
   });
 
-  it("이름·설명·고지 키가 사전에 있고, 고지는 서버 카드(v3)의 세 사실을 한 문구에 모두 말한다", () => {
+  it("이름·설명·고지 키가 사전에 있고, 고지는 서버 카드의 세 사실을 한 문구에 모두 말한다", () => {
     const keys = new Set<string>(messageKeys);
     expect(keys.has(TEAM_AI_ROLE_COPY.hermes.name)).toBe(true);
     expect(keys.has(TEAM_AI_ROLE_COPY.hermes.hint)).toBe(true);
     const notice = teamAiRoleNoticeKey("hermes");
     expect(notice).toBe("teamAi.roles.noticeHermes");
     expect((koTeamAi as Record<string, string>)["teamAi.roles.hermesName"]).toBe("Hermes 도움");
-    // 서버 `momo_agent::team_ai_roles::NOTICE_HERMES`(NOTICE_VERSION 2026-12-28.v3)의 문장: ① 요청 문장이 Hermes가
+    // 서버 `momo_agent::team_ai_roles::NOTICE_HERMES`(NOTICE_VERSION 2026-12-28.v4)의 문장: ① 요청 문장이 Hermes가
     // 쓰는 AI 회사로 간다 ② 앱 아이콘은 쓴 글 그대로 간다(ADR-0240 D2) ③ Hermes가 자기 기록(state.db)에 남기고 그 보관은 oort가
     // 아닌 운영자 몫이다. 화면 문구는 디자인 규칙(옛 용어 「운영자 설정」 금지)에 맞춰 ③의 끝만 「서버 운영자가 정해요」로 말한다.
     const text = (koTeamAi as Record<string, string>)[notice as string] ?? "";
-    expect(text.startsWith("Hermes 도움을 켜면 도우미가 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. ")).toBe(true);
+    // 누가 맡기는지는 화면이 아는 이름으로 말한다(#8097). 서버 카드에는 그 이름 자리가 없다.
+    expect(text.startsWith("Hermes 도움을 켜면 {agent}{josa, select, final {이} other {가}} 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. ")).toBe(true);
     expect(text).toContain("앱 아이콘은 내가 쓴 글 그대로 전해져요.");
     expect(text).toContain("Hermes는 맡긴 요청 문장과 결과를 자기 기록(state.db)에 남겨요.");
     expect(text).toContain("oort가 아니라 서버 운영자가 정해요.");
@@ -183,8 +184,8 @@ describe("고지 기록: 화면이 보였다고 남기는 것", () => {
     });
     expect(TEAM_AI_RECORDED_NOTICE_BUNDLES).toEqual(["files", "memory", "hermes"]);
     // 서버 `NOTICE_VERSIONS`에 있어야 기록된다(모르는 판은 400). 이 값을 올리면 서버 목록에도 더한다.
-    // v3 = hermes 고지에 앱 아이콘 문장을 더한 판(#8158). 파일·기억 줄은 v1과 같은 글자다.
-    expect(TEAM_AI_NOTICE_VERSION).toBe("2026-12-28.v3");
+    // v3 = hermes 고지에 앱 아이콘 문장을 더한 판(#8158). v4 = 세 고지에서 「도우미」를 걷은 판(#8097).
+    expect(TEAM_AI_NOTICE_VERSION).toBe("2026-12-28.v4");
   });
 
   it("설정의 스위치는 고지가 있는 묶음(파일·기억·hermes)을 켤 때만 기록을 싣는다: 끄거나 다른 묶음이면 싣지 않는다", () => {

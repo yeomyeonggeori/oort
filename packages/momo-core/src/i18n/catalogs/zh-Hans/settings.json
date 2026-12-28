@@ -954,7 +954,7 @@
   "settings.workTier.staleIneligible": "当前保存的目标不适用于此策略，因此该策略不会执行。请选择其他目标并保存。",
   "settings.workTier.staleMissing": "当前保存的目标不在注册列表中，因此该策略不会执行。请选择其他目标并保存。",
   "settings.workTier.onlyCloudAvailable": "没有可选的已注册主机，目前只能选择 oort Cloud。",
-  "settings.aiLimits.description": "团队可为使用团队 API 密钥的助手设置每日或每月限额。默认不设限制。",
+  "settings.aiLimits.description": "团队可为使用团队 API 密钥的 {agent} 设置每日或每月限额。默认不设限制。",
   "settings.aiLimits.usdModelUnpriced": "当前模型价格未知，无法开启金额限额。请尝试使用令牌限额。",
   "settings.aiLimits.usdInactive": "当前模型价格未知，金额限额不会生效。建议同时设置令牌限额。",
   "settings.aiLimits.usdUnpricedRuns": "因模型价格未知而未计入总计的请求：{count, number} 次。",

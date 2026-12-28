@@ -11,6 +11,7 @@ import {
   type TeamAiDelegate,
   type TeamAiDelegateCandidate,
 } from "@momo/core/features/timeline/teamAi";
+import { teamAiNameOf } from "@momo/core/features/settings/teamAiName";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -19,7 +20,7 @@ import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
-// 도우미가 넘기는 줄 아래의 「○○에게 맡기기」 (ADR-0201 D5, #3836).
+// 팀 AI가 넘기는 줄 아래의 「○○에게 맡기기」 (ADR-0201 D5, #3836).
 //
 // 본문(서버가 쓴 이유 한 문장)은 행이 그대로 그린다. 여기는 그 아래 두 가지뿐이다:
 //   - 「넘긴 이유: …」 한 줄 (모르는 이유면 없음)
@@ -46,7 +47,7 @@ export function TeamAiDelegateStrip({
   delegate: TeamAiDelegate;
   workspaceId: string;
   channelId: string;
-  /** 이 줄을 쓴 도우미. `props.agent_member_id` 가 없을 때의 대체다. */
+  /** 이 줄을 쓴 팀 AI. `props.agent_member_id` 가 없을 때의 대체다. */
   authorMemberId: string;
   viewerMemberId: string | undefined;
   /** 원래 요청의 본문. 화면이 들고 있지 않으면 null. */
@@ -55,7 +56,11 @@ export function TeamAiDelegateStrip({
 }) {
   const offline = useOffline();
   const formatMessage = useFormatMessage();
-  const reasonLine = delegateReasonLine(formatMessage, delegate);
+  const teamAi = memberFor(
+    directory,
+    delegate.teamAiMemberId ?? authorMemberId
+  );
+  const reasonLine = delegateReasonLine(formatMessage, delegate, teamAiNameOf(formatMessage, teamAi));
   const [state, setState] = useState<SendState>({ kind: "idle" });
   // 보낸 뒤 버튼 묶음은 「맡겼어요」 한 줄로 바뀐다. 초점이 버튼에 있었다면 그대로 두면
   // 지워진 버튼과 함께 문서 맨 앞(body)으로 떨어져 키보드 사용자가 타임라인에서 자리를
@@ -71,11 +76,6 @@ export function TeamAiDelegateStrip({
   }, [state.kind]);
   const showButtons = canDelegate(delegate, viewerMemberId);
   if (reasonLine === null && !showButtons) return null;
-
-  const teamAi = memberFor(
-    directory,
-    delegate.teamAiMemberId ?? authorMemberId
-  );
 
   function press(candidate: TeamAiDelegateCandidate) {
     if (offline || state.kind === "sending") return;

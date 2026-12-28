@@ -274,7 +274,7 @@ describe("스레드", () => {
     expect(leaks()).toEqual(SHOWN);
   });
 
-  it("부탁한 글의 스레드에 선 도우미의 승인 카드: 부탁한 글을 신고했으면 「요청」 줄이 비고, 사유와 정하는 단추는 그대로다", async () => {
+  it("부탁한 글의 스레드에 선 팀 AI의 승인 카드: 부탁한 글을 신고했으면 「요청」 줄이 비고, 사유와 정하는 단추는 그대로다", async () => {
     const card = say(11, BOT, "채널을 만들까요?", {
       rootId: messageId(10), type: "approval_request",
       props: {
@@ -290,7 +290,7 @@ describe("스레드", () => {
     const view = render(thread(root, hiding([]), client));
     const details = await screen.findByTestId<HTMLDetailsElement>("request-bundle-details");
     act(() => { details.open = true; details.dispatchEvent(new Event("toggle")); });
-    expect(screen.getByTestId("approval-team-ai").textContent).toContain(`도우미 제안 · 요청: ${MARK.name}`);
+    expect(screen.getByTestId("approval-team-ai").textContent).toContain(`제안 · 요청: ${MARK.name}`);
     const reason = () => screen.getByTestId("approval-action-rationale").textContent;
     const said = reason();
     const buttons = () => screen.getAllByTestId("agent-card").flatMap((one) => [...one.querySelectorAll("[data-decision]")].map((button) => button.textContent));

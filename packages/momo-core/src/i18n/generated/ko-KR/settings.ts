@@ -674,8 +674,34 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.delegationsHint": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 하루에 팀 Hermes에 맡길 수 있는 횟수예요. 정하지 않으면 30회예요."
+      "value": " 하루에 팀 Hermes에 맡길 수 있는 횟수예요. 정하지 않으면 30회예요."
     }
   ],
   "settings.aiLimits.delegationsLabel": [
@@ -713,7 +739,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "팀 API 키를 쓰는 도우미의 사용 한도를 팀이 정해요. 기본은 제한 없음이에요. 하루나 한 달 단위로 한도를 정할 수 있어요."
+      "value": "팀 API 키를 쓰는 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "의 사용 한도를 팀이 정해요. 기본은 제한 없음이에요. 하루나 한 달 단위로 한도를 정할 수 있어요."
     }
   ],
   "settings.aiLimits.errorEmpty": [
@@ -858,8 +892,12 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.rowHint": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "도우미 사용량의 하루·한 달 한도를 정하고 사용량을 봐요."
+      "value": "의 하루·한 달 사용 한도를 정하고 사용량을 봐요."
     }
   ],
   "settings.aiLimits.save": [
@@ -948,13 +986,73 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.searchHint": [
     {
       "type": 0,
-      "value": "넘으면 새로 시작할 때까지 도우미가 웹 검색 없이 답해요."
+      "value": "넘으면 새로 시작할 때까지 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 웹 검색 없이 답해요."
     }
   ],
   "settings.aiLimits.stopHint": [
     {
       "type": 0,
-      "value": "넘으면 도우미가 멈추고 다른 에이전트에게 맡기는 버튼이 나와요."
+      "value": "넘으면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 멈추고 다른 에이전트에게 맡기는 버튼이 나와요."
     }
   ],
   "settings.aiLimits.title": [
@@ -1086,8 +1184,34 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.usdNoUsageYet": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 한 번 답한 뒤에 켤 수 있어요."
+      "value": " 한 번 답한 뒤에 켤 수 있어요."
     }
   ],
   "settings.aiLimits.usdOfLimit": [

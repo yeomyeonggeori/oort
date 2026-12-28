@@ -65,7 +65,7 @@
   "inbox.workspaceAction.memoryUpdate": "팀 기억 설정 바꾸기",
   "inbox.workspaceAction.workTierUpdate": "호스트 연결이 끊겼을 때의 워크스페이스 기본값 바꾸기",
   "inbox.workspaceAction.pluginInstall": "앱 설치",
-  "inbox.workspaceAction.teamAiRolesSet": "도우미 역할 켜고 끄기",
+  "inbox.workspaceAction.teamAiRolesSet": "역할 켜고 끄기",
   "inbox.toolAction.sessionEnd": "작업 세션 종료",
   "inbox.toolAction.sessionStart": "작업 세션 시작",
   "inbox.toolAction.sessionResume": "작업 세션 이어 하기",

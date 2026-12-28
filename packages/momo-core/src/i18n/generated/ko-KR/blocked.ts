@@ -826,13 +826,13 @@ export const catalog: MessageCatalog = {
   "blocked.turnOnHelper.offline": [
     {
       "type": 0,
-      "value": "오프라인이라 지금은 도우미를 켤 수 없어요. 다시 연결되면 이어서 할 수 있어요."
+      "value": "오프라인이라 지금은 코메토를 켤 수 없어요. 다시 연결되면 이어서 할 수 있어요."
     }
   ],
   "blocked.turnOnHelper.serverUnreachable": [
     {
       "type": 0,
-      "value": "서버에 닿지 못해 지금은 도우미를 켤 수 없어요. 다시 연결되면 이어서 할 수 있어요."
+      "value": "서버에 닿지 못해 지금은 코메토를 켤 수 없어요. 다시 연결되면 이어서 할 수 있어요."
     }
   ],
   "blocked.unlinkDevice.offline": [

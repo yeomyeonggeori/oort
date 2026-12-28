@@ -7,6 +7,7 @@ import {
   saveTeamAiLimits,
   type TeamAiDelegationStatus,
 } from "@momo/core/features/settings/teamAiLimits";
+import { teamAiNameArgs } from "@momo/core/features/settings/teamAiName";
 import {
   limitSaveFailure,
   limitSaveFailureCopy,
@@ -35,12 +36,15 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 
 export function TeamAiDelegationLimitItem({
   workspaceId,
+  agentName,
   status,
   offline,
   locked = false,
   busy = false,
 }: {
   workspaceId: string;
+  /** 맡기는 팀 AI의 지금 이름. */
+  agentName: string;
   status: TeamAiDelegationStatus;
   offline: boolean;
   /** 운영자가 팀 AI를 멈췄다(`helperOff`): 이웃 행처럼 입력이 잠긴다. */
@@ -98,7 +102,7 @@ export function TeamAiDelegationLimitItem({
           {formatMessage("settings.aiLimits.delegationsLabel")}
         </span>
         <span id={hintId} className="break-keep text-meta text-ink-muted">
-          {formatMessage("settings.aiLimits.delegationsHint")}
+          {formatMessage("settings.aiLimits.delegationsHint", teamAiNameArgs(agentName))}
         </span>
       </div>
       <form className="flex min-w-0 flex-wrap items-center gap-2" onSubmit={submit} aria-labelledby={nameId}>

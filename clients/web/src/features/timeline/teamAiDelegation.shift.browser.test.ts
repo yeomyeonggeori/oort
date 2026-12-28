@@ -320,6 +320,7 @@ function settingsBoard(hermes: TeamAiDelegationStatus, hermesOn = true): string 
       "div",
       { className: "flex min-w-0 flex-col gap-4" },
       createElement(TeamAiRolesList, {
+        agentName: "코메토",
         roles: { ...defaultTeamAiRoles(), hermes: hermesOn },
         rowNotices: true,
         testIdPrefix: "cap",
@@ -328,7 +329,7 @@ function settingsBoard(hermes: TeamAiDelegationStatus, hermesOn = true): string 
       }),
       createElement("ul", { className: "flex min-w-0 flex-col" },
         hermes.known && !hermes.ceilingOff
-          ? createElement(TeamAiDelegationLimitItem, { workspaceId: WS, status: hermes, offline: false })
+          ? createElement(TeamAiDelegationLimitItem, { workspaceId: WS, agentName: "코메토", status: hermes, offline: false })
           : null
       )
     )

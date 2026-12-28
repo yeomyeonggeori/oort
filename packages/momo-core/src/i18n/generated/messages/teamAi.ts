@@ -26,6 +26,7 @@ export const messageKeys = [
   "teamAi.helper.aliasesLine",
   "teamAi.helper.aliasNotDerivable",
   "teamAi.helper.aliasReserved",
+  "teamAi.helper.defaultName",
   "teamAi.helper.description",
   "teamAi.helper.nameErrorForbidden",
   "teamAi.helper.nameErrorInvalid",
@@ -46,7 +47,6 @@ export const messageKeys = [
   "teamAi.nextStep.privateChannel",
   "teamAi.phone.loadFailed",
   "teamAi.phone.loading",
-  "teamAi.phone.rowTitle",
   "teamAi.roles.alwaysOn",
   "teamAi.roles.chatReadHint",
   "teamAi.roles.chatReadName",
@@ -151,6 +151,7 @@ export const argumentSpecs = {
   },
   "teamAi.helper.aliasNotDerivable": {},
   "teamAi.helper.aliasReserved": {},
+  "teamAi.helper.defaultName": {},
   "teamAi.helper.description": {},
   "teamAi.helper.nameErrorForbidden": {},
   "teamAi.helper.nameErrorInvalid": {},
@@ -164,7 +165,10 @@ export const argumentSpecs = {
   "teamAi.helper.nameSaving": {},
   "teamAi.helper.rolesForbidden": {},
   "teamAi.helper.rolesHeading": {},
-  "teamAi.helper.rolesHint": {},
+  "teamAi.helper.rolesHint": {
+    "agent": "string",
+    "josa": "string"
+  },
   "teamAi.helper.rolesMemoryOff": {},
   "teamAi.helper.rolesOffline": {},
   "teamAi.helper.rolesSaveFailed": {},
@@ -173,7 +177,6 @@ export const argumentSpecs = {
   },
   "teamAi.phone.loadFailed": {},
   "teamAi.phone.loading": {},
-  "teamAi.phone.rowTitle": {},
   "teamAi.roles.alwaysOn": {},
   "teamAi.roles.chatReadHint": {},
   "teamAi.roles.chatReadName": {},
@@ -189,16 +192,31 @@ export const argumentSpecs = {
   "teamAi.roles.longResearchName": {},
   "teamAi.roles.memoryHint": {},
   "teamAi.roles.memoryName": {},
-  "teamAi.roles.noticeBoth": {},
-  "teamAi.roles.noticeFiles": {},
-  "teamAi.roles.noticeHermes": {},
-  "teamAi.roles.noticeMemory": {},
+  "teamAi.roles.noticeBoth": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "teamAi.roles.noticeFiles": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "teamAi.roles.noticeHermes": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "teamAi.roles.noticeMemory": {
+    "agent": "string",
+    "josa": "string"
+  },
   "teamAi.roles.workspaceAdminHint": {},
   "teamAi.roles.workspaceAdminName": {},
   "teamAi.stage.checkingLine": {},
   "teamAi.stage.continue": {},
   "teamAi.stage.doneDetail": {},
-  "teamAi.stage.doneLine": {},
+  "teamAi.stage.doneLine": {
+    "agent": "string",
+    "josa": "string"
+  },
   "teamAi.stage.enable": {},
   "teamAi.stage.enableFailedDetail": {},
   "teamAi.stage.enableFailedLine": {},
@@ -248,6 +266,7 @@ export interface MessageArgs {
   "teamAi.helper.aliasesLine": { names: string };
   "teamAi.helper.aliasNotDerivable": Record<string, never>;
   "teamAi.helper.aliasReserved": Record<string, never>;
+  "teamAi.helper.defaultName": Record<string, never>;
   "teamAi.helper.description": Record<string, never>;
   "teamAi.helper.nameErrorForbidden": Record<string, never>;
   "teamAi.helper.nameErrorInvalid": Record<string, never>;
@@ -261,14 +280,13 @@ export interface MessageArgs {
   "teamAi.helper.nameSaving": Record<string, never>;
   "teamAi.helper.rolesForbidden": Record<string, never>;
   "teamAi.helper.rolesHeading": Record<string, never>;
-  "teamAi.helper.rolesHint": Record<string, never>;
+  "teamAi.helper.rolesHint": { agent: string; josa: string };
   "teamAi.helper.rolesMemoryOff": Record<string, never>;
   "teamAi.helper.rolesOffline": Record<string, never>;
   "teamAi.helper.rolesSaveFailed": Record<string, never>;
   "teamAi.nextStep.privateChannel": { name: string };
   "teamAi.phone.loadFailed": Record<string, never>;
   "teamAi.phone.loading": Record<string, never>;
-  "teamAi.phone.rowTitle": Record<string, never>;
   "teamAi.roles.alwaysOn": Record<string, never>;
   "teamAi.roles.chatReadHint": Record<string, never>;
   "teamAi.roles.chatReadName": Record<string, never>;
@@ -284,16 +302,16 @@ export interface MessageArgs {
   "teamAi.roles.longResearchName": Record<string, never>;
   "teamAi.roles.memoryHint": Record<string, never>;
   "teamAi.roles.memoryName": Record<string, never>;
-  "teamAi.roles.noticeBoth": Record<string, never>;
-  "teamAi.roles.noticeFiles": Record<string, never>;
-  "teamAi.roles.noticeHermes": Record<string, never>;
-  "teamAi.roles.noticeMemory": Record<string, never>;
+  "teamAi.roles.noticeBoth": { agent: string; josa: string };
+  "teamAi.roles.noticeFiles": { agent: string; josa: string };
+  "teamAi.roles.noticeHermes": { agent: string; josa: string };
+  "teamAi.roles.noticeMemory": { agent: string; josa: string };
   "teamAi.roles.workspaceAdminHint": Record<string, never>;
   "teamAi.roles.workspaceAdminName": Record<string, never>;
   "teamAi.stage.checkingLine": Record<string, never>;
   "teamAi.stage.continue": Record<string, never>;
   "teamAi.stage.doneDetail": Record<string, never>;
-  "teamAi.stage.doneLine": Record<string, never>;
+  "teamAi.stage.doneLine": { agent: string; josa: string };
   "teamAi.stage.enable": Record<string, never>;
   "teamAi.stage.enableFailedDetail": Record<string, never>;
   "teamAi.stage.enableFailedLine": Record<string, never>;

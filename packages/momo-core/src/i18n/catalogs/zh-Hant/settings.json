@@ -954,7 +954,7 @@
   "settings.workTier.staleIneligible": "目前儲存的目標不適用於此原則，因此此原則不會執行。請選擇其他目標後儲存。",
   "settings.workTier.staleMissing": "目前儲存的目標不在註冊清單中，因此此原則不會執行。請選擇其他目標後儲存。",
   "settings.workTier.onlyCloudAvailable": "沒有可選的已註冊主機，目前只能選擇 oort Cloud。",
-  "settings.aiLimits.description": "團隊可為使用團隊 API 金鑰的助手設定每日或每月上限。預設不設限制。",
+  "settings.aiLimits.description": "團隊可為使用團隊 API 金鑰的 {agent} 設定每日或每月上限。預設不設限制。",
   "settings.aiLimits.usdModelUnpriced": "目前模型價格未知，無法開啟金額上限。請嘗試使用權杖上限。",
   "settings.aiLimits.usdInactive": "目前模型價格未知，金額上限不會生效。建議同時設定權杖上限。",
   "settings.aiLimits.usdUnpricedRuns": "因模型價格未知而未計入總計的要求：{count, number} 次。",

@@ -346,7 +346,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "El equipo establece límites diarios o mensuales para el asistente que usa su clave API del equipo. El valor predeterminado es sin límite."
+      "value": "El equipo establece límites diarios o mensuales para "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ", que usa la clave API del equipo. El valor predeterminado es sin límite."
     }
   ],
   "settings.aiLimits.usdInactive": [
