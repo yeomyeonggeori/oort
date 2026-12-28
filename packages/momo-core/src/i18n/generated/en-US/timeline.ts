@@ -6801,16 +6801,6 @@ export const catalog: MessageCatalog = {
       "value": " in this channel"
     }
   ],
-  "timeline.teamAiReply.modelChip": [
-    {
-      "type": 0,
-      "value": "Team AI · "
-    },
-    {
-      "type": 1,
-      "value": "model"
-    }
-  ],
   "timeline.teamAiReply.onBehalfOf": [
     {
       "type": 0,

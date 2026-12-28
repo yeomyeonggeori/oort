@@ -720,7 +720,6 @@
   "timeline.teamAiReply.appsSpoken": "Apps used, {parts}",
   "timeline.teamAiReply.toolsLine": "Looked up: {tools}",
   "timeline.teamAiReply.toolsLineMore": "Looked up: {tools} and {rest, number} more",
-  "timeline.teamAiReply.modelChip": "Team AI · {model}",
   "timeline.teamAiReply.detailsOpen": "Details",
   "timeline.teamAiReply.detailsClose": "Hide",
   "timeline.teamAiReply.sourcesLabel": "Sources",

@@ -771,7 +771,6 @@ export const messageKeys = [
   "timeline.teamAiReply.detailsClose",
   "timeline.teamAiReply.detailsOpen",
   "timeline.teamAiReply.exposure",
-  "timeline.teamAiReply.modelChip",
   "timeline.teamAiReply.onBehalfOf",
   "timeline.teamAiReply.otherApp",
   "timeline.teamAiReply.personalNote",
@@ -2167,9 +2166,6 @@ export const argumentSpecs = {
   "timeline.teamAiReply.exposure": {
     "count": "number"
   },
-  "timeline.teamAiReply.modelChip": {
-    "model": "string"
-  },
   "timeline.teamAiReply.onBehalfOf": {
     "owner": "string"
   },
@@ -3247,7 +3243,6 @@ export interface MessageArgs {
   "timeline.teamAiReply.detailsClose": Record<string, never>;
   "timeline.teamAiReply.detailsOpen": Record<string, never>;
   "timeline.teamAiReply.exposure": { count: number };
-  "timeline.teamAiReply.modelChip": { model: string };
   "timeline.teamAiReply.onBehalfOf": { owner: string };
   "timeline.teamAiReply.otherApp": Record<string, never>;
   "timeline.teamAiReply.personalNote": Record<string, never>;

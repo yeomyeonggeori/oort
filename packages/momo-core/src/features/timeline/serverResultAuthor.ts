@@ -7,7 +7,7 @@ import type { Member } from "../../lib/api";
 //   - 턴 기록: 「에이전트 실행 결과」 카드(`agentCardModel` 의 turn 갈래), 그 카드가 물들이는 diff·산출물
 //     상태 칩, 제공자 전환 줄과 기억 영수증이 매달리는 「정착한 턴 기록」(`cascadeModel.turnRecordRunId`).
 //     게이트웨이(`agent_gateway.rs` `timeline_props`)와 워커(`success_props`·`failure_props`)가 쓴다.
-//   - 도우미 답의 꼬리: 「팀 AI · 모델」 칩·찾아본 것·출처(`teamAiReply`)와 「Hermes 도움」 칩
+//   - 도우미 답의 꼬리: 찾아본 것·출처(`teamAiReply`)와 「Hermes 도움」 칩
 //     (`teamAiDelegation`). 도우미는 평범한 `member.kind='agent'` 다(ADR-0101).
 //
 // 그 표지(`source`·`schema`·`status`·`error_code` …)는 메시지 props 의 평범한 칸이다. 서버가 REST·웹훅에서

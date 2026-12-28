@@ -3063,7 +3063,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const isWorkRequestCard = suggestion?.commandId === 'work.request.open';
   // 도우미가 넘기는 줄(ADR-0201 D5). 이 키를 보내지 않는 서버에서는 늘 null 이다.
   const teamAiDelegate = useMemo(() => teamAiDelegateFor(message), [message]);
-  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처 · 모델 라벨. 칸이 없으면 null.
+  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처. 칸이 없으면 null.
   // 같은 꼬리에 「쓴 앱」 줄(E8·E10, #3950)이 붙는다: 보고가 있는 에이전트 답에만.
   const appsTail = useAppsTailContext(message, directory, actions?.workspaceId);
   const teamAiReply = useMemo(
@@ -4062,7 +4062,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         teamAiSend,
         approvalOffline === true,
       ),
-      // 앱을 쓰다 막힌 문장, 그리고 도우미 답의 꼬리(쓴 앱 · 찾아본 것 · 모델 라벨 · 출처 수).
+      // 앱을 쓰다 막힌 문장, 그리고 도우미 답의 꼬리(쓴 앱 · 찾아본 것 · 출처 수).
       ...appNoticeSpoken(appNotice),
       ...(githubNotice !== null && !deleted ? [githubNoticeLabel(githubNotice)] : []),
       ...teamAiReplySpoken(formatMessage, teamAiReply),

@@ -720,7 +720,6 @@
   "timeline.teamAiReply.appsSpoken": "쓴 앱, {parts}",
   "timeline.teamAiReply.toolsLine": "찾아본 것: {tools}",
   "timeline.teamAiReply.toolsLineMore": "찾아본 것: {tools} 외 {rest, number}개",
-  "timeline.teamAiReply.modelChip": "팀 AI · {model}",
   "timeline.teamAiReply.detailsOpen": "자세히",
   "timeline.teamAiReply.detailsClose": "접기",
   "timeline.teamAiReply.sourcesLabel": "출처",

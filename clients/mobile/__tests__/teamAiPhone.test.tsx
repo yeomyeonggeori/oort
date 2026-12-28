@@ -286,7 +286,7 @@ describe('「그록봇에게 맡기기」 (폰)', () => {
 const V2_REPLY = {
   source: 'team_ai',
   run_id: '0199aa11-2222-7000-8000-0000000006b1',
-  // 서버가 쓰는 모양(#5600, 코어·서버 공용 픽스처): 칩은 이 객체에서만 선다.
+  // 서버는 계속 적는다(#5600, 코어·서버 공용 픽스처). 화면은 그리지도 읽지도 않는다(#8097).
   team_ai_model: servedReply.props.team_ai_model,
   tools_used: [
     {name: 'search_messages'},
@@ -300,7 +300,7 @@ const V2_REPLY = {
 };
 
 describe('도우미 답의 꼬리 (폰, v2)', () => {
-  it('찾아본 것 · 모델 칩 · 출처를 그리고, 행 낭독과 로터에도 싣는다', () => {
+  it('찾아본 것 · 출처를 그리고, 행 낭독과 로터에도 싣는다. 모델 이름은 어디에도 없다', () => {
     const {Linking} = require('react-native');
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     renderRow(
@@ -310,12 +310,13 @@ describe('도우미 답의 꼬리 (폰, v2)', () => {
     expect(screen.getByTestId('team-ai-tools-line')).toHaveTextContent(
       '찾아본 것: 메시지 검색 · #마케팅 읽기 · 웹 검색',
     );
-    expect(screen.getByTestId('team-ai-model-chip')).toHaveTextContent('팀 AI · Claude Sonnet 4.5');
+    expect(screen.queryByText(/Claude|팀 AI/)).toBeNull();
     expect(screen.getAllByTestId('team-ai-citation')).toHaveLength(1);
 
     const row = screen.getByTestId('message-row');
     expect(row.props.accessibilityLabel).toContain('찾아본 것: 메시지 검색, #마케팅 읽기, 웹 검색');
     expect(row.props.accessibilityLabel).toContain('출처 1개');
+    expect(row.props.accessibilityLabel).not.toMatch(/Claude|팀 AI/);
     const actions = (row.props.accessibilityActions ?? []) as {name: string; label: string}[];
     const source = actions.find(action => action.label.startsWith('출처 1 열기'));
     expect(source?.label).toBe('출처 1 열기, Rust 2026 로드맵');
@@ -326,15 +327,28 @@ describe('도우미 답의 꼬리 (폰, v2)', () => {
     open.mockRestore();
   });
 
+  it('서버가 모델만 실은 답은 보통 답과 같다: 꼬리 자리도, 낭독에 더한 말도 없다 (#8097)', () => {
+    const {team_ai_model: _model, ...plain} = servedReply.props;
+    void _model;
+    const body = '안녕하세요, 코메토예요. 무엇을 도와드릴까요?';
+    const plainRow = renderRow(message({body, props: plain}), actionsFor(SELF_ID));
+    const plainLabel = plainRow.getByTestId('message-row').props.accessibilityLabel;
+    renderRow(message({body, props: servedReply.props}), actionsFor(SELF_ID));
+    expect(screen.queryByTestId('team-ai-reply-meta')).toBeNull();
+    expect(screen.queryByText(/Claude|팀 AI/)).toBeNull();
+    expect(plainLabel).toContain(body);
+    expect(screen.getByTestId('message-row').props.accessibilityLabel).toBe(plainLabel);
+  });
+
   // #5577: 같은 표지를 사람이 쓰면 평범한 글이다 — 행이 멤버 목록의 작성자 종류를 코어에 넘긴다.
-  it('사람이 쓴 같은 표지에는 꼬리도 모델 칩도 없다', () => {
+  it('사람이 쓴 같은 표지에는 꼬리가 없다', () => {
     renderRow(
       message({body: '지난주 마케팅 채널에서 정한 건 세 가지예요.', props: V2_REPLY, authorMemberId: OTHER_ID}),
       actionsFor(SELF_ID),
     );
     expect(screen.getByTestId('message-row')).toBeTruthy();
     expect(screen.queryByTestId('team-ai-tools-line')).toBeNull();
-    expect(screen.queryByTestId('team-ai-model-chip')).toBeNull();
+    expect(screen.queryByTestId('team-ai-reply-meta')).toBeNull();
   });
 
   it('칸이 없는 도우미 답(옛 서버)에는 꼬리도 로터 행동도 없다', () => {
