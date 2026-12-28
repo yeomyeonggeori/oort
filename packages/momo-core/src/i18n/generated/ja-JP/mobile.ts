@@ -845,6 +845,12 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "最初のメッセージを送ってみましょう"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,

@@ -13,20 +13,22 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import {Dimensions, Keyboard, StyleSheet, Text, View} from 'react-native';
+import {Animated, Dimensions, Keyboard, StyleSheet, Text, View} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
+import {EASE_OUT, TYPING_BAND_ENTER_MS} from '../src/design/motion';
 import {font, line, space} from '../src/design/tokens';
 import {ActivityRailSlot} from '../src/features/agents/ActivityRail';
 import {railSlotHeight} from '../src/features/agents/railClock';
+import {markAgentWorking, resetAgentWorking} from '../src/features/agents/workingSignal';
 import {AiConnectCard} from '../src/features/aiConnect/AiConnectCard';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
 import {CONV} from '../src/features/conversation/convDesign';
-import {jumpLatestDockBottom} from '../src/features/conversation/JumpPill';
+import {JUMP_LATEST_GAP} from '../src/features/conversation/JumpPill';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {
   conversationTailHeight,
@@ -45,6 +47,7 @@ import {
   installAppClock,
   SHELL_WAIT_TEST_TIMEOUT_MS,
 } from './fixtures/fakeClock';
+import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
 // 「마지막 행 아래 → 알약 위」 (#4264 — 입력 중 마지막 메시지와 입력 알약 사이 간격이
@@ -268,6 +271,7 @@ afterEach(() => {
   queryClient?.clear();
   queryClient = null;
   resetTyping();
+  resetAgentWorking();
   Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
   jest.useRealTimers();
   jest.restoreAllMocks();
@@ -369,6 +373,25 @@ function gapPieces() {
 /** 목록 바닥(= conversation-list 아래 끝)에서 입력 알약 위 끝까지의 거리(꼬리 제외). */
 function listBottomToPill(g: ReturnType<typeof gapPieces>): number {
   return g.listAfter + g.dockBefore + g.rail + g.typing + g.composerTop + g.pillBefore;
+}
+
+/** 「아래로」 단추의 아래 끝이 목록 칸 바닥에서 떨어진 거리. 음수면 바닥 아래, 도크의 빈칸 안이다. */
+function jumpFromListBottom(): number {
+  const dock = styleOf('jump-latest-dock');
+  expect(dock.bottom).toBe(0);
+  return -num((dock.transform as {translateY: number}[])[0].translateY);
+}
+/** 「아래로」 단추의 아래 끝에서 입력 알약의 위 끝까지, 화면이 세운 조각들의 합. */
+const jumpToPill = () => jumpFromListBottom() + listBottomToPill(gapPieces());
+
+/** 손으로 바닥에서 올려 읽는 자리로 굴린다(`!atBottom`). */
+function scrollAway(): void {
+  const list = screen.getByTestId('timeline-list');
+  fireEvent(list, 'layout', {nativeEvent: {layout: {width: 390, height: 600}}});
+  fireEvent(list, 'contentSizeChange', 390, 2000);
+  const nativeEvent = {contentOffset: {x: 0, y: 800}, contentSize: {width: 390, height: 2000}, layoutMeasurement: {width: 390, height: 600}};
+  fireEvent(list, 'scrollBeginDrag', {nativeEvent});
+  fireEvent.scroll(list, {nativeEvent});
 }
 
 type Emitter = {emit: (event: string, payload: unknown) => void};
@@ -480,20 +503,11 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
     expect(num(shown.height)).toBe(typingSlotHeight(currentFontScale()));
   });
 
-  it('올려 읽을 때 실제 대화 화면에서 유리 띠가 서고 「최신으로」 알약이 띠 한 줄 위에 선다 (#6149)', async () => {
+  it('올려 읽을 때 실제 대화 화면에서 유리 띠가 선다 (#6149)', async () => {
     setFontScale(1);
     await openConversation(0, ROOM);
-    // 바닥에서 올려 읽는 상태로 스크롤한다(`!atBottom`).
     const list = screen.getByTestId('timeline-list');
-    fireEvent(list, 'layout', {nativeEvent: {layout: {width: 390, height: 600}}});
-    fireEvent(list, 'contentSizeChange', 390, 2000);
-    fireEvent.scroll(list, {
-      nativeEvent: {
-        contentOffset: {x: 0, y: 800},
-        contentSize: {width: 390, height: 2000},
-        layoutMeasurement: {width: 390, height: 600},
-      },
-    });
+    scrollAway();
     // 사람 둘이 친다.
     act(() => {
       resetTyping();
@@ -516,9 +530,6 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
     expect(num(band.height)).toBe(typingBandHeight(1));
     expect(num(band.height)).toBe(24);
     expect(screen.getByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeTruthy();
-    const latestDock = styleOf('jump-latest-dock');
-    expect(num(latestDock.bottom)).toBe(jumpLatestDockBottom(1));
-    expect(num(latestDock.bottom)).toBeGreaterThan(num(band.height));
 
     // 다시 바닥으로 내려오면 띠 바탕이 사라지고(넓이 0) 높이 16 글자만 남는다.
     fireEvent.scroll(list, {
@@ -540,6 +551,96 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
     // 칸이 마지막 행에서 떨어지는 값은 이 높이 하나다(`CONV.agentRailSlot` × 글자 배율). 따로 얹은 여백이 있으면 합이 둘로 갈라진다.
     expect(above(style)).toBe(0);
     expect(below(style)).toBe(0);
+  });
+});
+
+// ---- 「아래로」 단추의 자리 (#8126, owner 2026-12-28) ---------------------------------------------
+//
+// 쉬고 있으면 입력 알약에서 12다. 예전에는 아무도 쓰지 않아도 「작성 중」 띠의 자리를 비워 40(에이전트 대화 56)이었다. 줄이 서 있는 동안만, 그 줄만큼 올라간다.
+// 셸째 마운트한 화면이 세운 조각들의 합으로 잰다: 단추의 변환 + 목록 바닥에서 알약까지.
+describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그만큼만 비킨다 (#8126)', () => {
+  let release: () => void;
+  // 자리만 잰다. 미끄러지는 길은 아래의 마지막 시험이 잰다.
+  beforeEach(async () => { release = await pinReduceMotion(true); });
+  afterEach(() => release());
+
+  const typing = (channelId: string, typists: TypingState['typists'], forMs = 6_000) => act(() => {
+    const now = Date.now();
+    typists.forEach((typist, index) => markTyping({
+      type: 'ephemeral.typing', v: 1, ts: now + index,
+      payload: {workspace_id: WS, channel_id: channelId, member_id: typist.id, expires_at: now + forMs},
+    }));
+  });
+  const working = () => act(() => markAgentWorking({
+    channelId: GENERAL, memberId: KIM_AGENT, state: 'working', source: 'run', runId: 'run-1', headlines: [], lastActivityAtMs: Date.now(), startedAtMs: Date.now() - 60_000,
+  } as never));
+
+  it.each([
+    [ROOM, 1], [ROOM, 1.6], [ROOM, AX5_FONT_SCALE], [GENERAL, 0.823], [GENERAL, 1], [GENERAL, 1.3], [GENERAL, AX5_FONT_SCALE],
+  ] as const)('쉬는 동안 12다 (대화 %s · 배율 %p)', async (channelId, scale) => {
+    setFontScale(scale);
+    await openConversation(34, channelId);
+    scrollAway();
+    expect(jumpToPill()).toBeCloseTo(JUMP_LATEST_GAP, 10);
+    expect(JUMP_LATEST_GAP).toBe(12);
+  });
+
+  it.each([[ROOM, 1], [GENERAL, 1], [GENERAL, AX5_FONT_SCALE]] as const)('누가 쓰는 동안 띠 위로 비켜 겹치지 않고, 그치면 12로 돌아온다 (대화 %s · 배율 %p)', async (channelId, scale) => {
+    setFontScale(scale);
+    await openConversation(0, channelId);
+    scrollAway();
+    typing(channelId, [LONG_TYPIST_A, SHORT_TYPIST], 3_000);
+    expect(jumpFromListBottom() - num(styleOf('composer-typing').height)).toBeCloseTo(space.xs, 10);
+    await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+    expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
+    expect(jumpToPill()).toBeCloseTo(12, 10);
+  });
+
+  it('내가 쓰는 것은 줄이 서지 않으므로 비키지 않는다', async () => {
+    setFontScale(1);
+    await openConversation(0, ROOM);
+    scrollAway();
+    typing(ROOM, [{id: SELF_ID, name: '박서연'}]);
+    expect(jumpToPill()).toBe(12);
+  });
+
+  it.each([1, AX5_FONT_SCALE])('에이전트가 일하는 줄이 서면 그 줄 위로 비켜 겹치지 않는다. 둘이 함께면 둘 다 비킨다 (배율 %p)', async scale => {
+    setFontScale(scale);
+    await openConversation(0, GENERAL);
+    scrollAway();
+    const slot = railSlotHeight(scale);
+    working();
+    await act(async () => { await jest.advanceTimersByTimeAsync(2_000); });
+    // 줄이 정말 섰다. 서지 않았으면 아래의 값은 쉴 때와 구별되지 않는다.
+    expect(screen.getByTestId('composer-working')).toBeTruthy();
+    expect(jumpFromListBottom()).toBe(space.xs);
+    expect(jumpToPill()).toBeCloseTo(12 + slot, 10);
+    typing(GENERAL, [SHORT_TYPIST]);
+    expect(jumpFromListBottom() - num(styleOf('composer-typing').height)).toBeCloseTo(space.xs, 10);
+  });
+
+  it('도크의 빈칸 안에 선 단추를 도크가 가로채지 않는다: 위를 덮는 틀은 모두 누름을 통과시킨다', async () => {
+    setFontScale(1);
+    await openConversation(0, GENERAL);
+    scrollAway();
+    expect(jumpFromListBottom()).toBeLessThan(0);
+    for (const id of ['composer-dock', 'conversation-composer-stack', 'composer-rail']) {
+      expect([id, screen.getByTestId(id, {includeHiddenElements: true}).props.pointerEvents]).toEqual([id, 'box-none']);
+    }
+  });
+
+  it('비키는 길은 「작성 중」 띠가 서는 시간 그대로의 미끄러짐 하나다. 설 때는 미끄러지지 않는다', async () => {
+    await act(async () => release());
+    release = await pinReduceMotion(false);
+    setFontScale(1);
+    await openConversation(0, ROOM);
+    const timing = jest.spyOn(Animated, 'timing');
+    const moves = () => timing.mock.calls.map(([, config]) => config).filter(({toValue}) => typeof toValue === 'number' && toValue < 0);
+    scrollAway();
+    expect(jumpToPill()).toBe(12);
+    expect(moves()).toEqual([]);
+    typing(ROOM, [SHORT_TYPIST]);
+    expect(moves()).toEqual([expect.objectContaining({toValue: -(space.xs + typingBandHeight(1)), duration: TYPING_BAND_ENTER_MS, easing: EASE_OUT, useNativeDriver: true})]);
   });
 });
 
@@ -846,16 +947,14 @@ describe('측정 장면 빈칸(`DockGapSurface`) — 사람 대화 20pt · 사�
     expect(Math.max(0, glyphTop - contentBottom)).toBe(0);
   });
 
-  it('`scrolled+jump+typing-two`: 유리 알약과 「최신으로」 알약이 한 장면에 서고 간격 8 · 겹침 0이다', () => {
+  it('`scrolled+jump+typing-two`: 유리 알약과 「최신으로」 알약이 한 장면에 서고 간격 4 · 겹침 0이다', () => {
     setFontScale(1);
     renderDockGap('scrolled+jump+typing-two');
     expect(screen.getByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeTruthy();
     const band = styleOf('composer-typing');
-    const latestDock = styleOf('jump-latest-dock');
     expect(screen.getByTestId('jump-latest')).toBeTruthy();
     expect(num(band.height)).toBe(24);
-    expect(num(latestDock.bottom)).toBe(jumpLatestDockBottom(1));
-    expect(num(latestDock.bottom) - num(band.height)).toBe(space.sm);
+    expect(jumpFromListBottom() - num(band.height)).toBe(space.xs);
   });
 
   it('`en+human+scrolled+jump+typing-many`: 영어 장면의 「작성 중」 줄과 「최신으로」 알약에 한글이 0글자다', async () => {

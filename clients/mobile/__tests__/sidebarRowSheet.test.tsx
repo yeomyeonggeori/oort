@@ -20,7 +20,6 @@ import {LONG_PRESS_MS} from '@momo/core/features/timeline/longPressModel';
 import {CONV_ICONS} from '../src/design/icons';
 import {PRESS_VISUAL_DELAY_MS} from '../src/design/motion';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
-import {AGENT_LIST_ACTION_KEY} from '../src/screens/SidebarScreen';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -750,9 +749,4 @@ describe('VoiceOver 로터는 시트와 같은 항목이다', () => {
     const row = screen.getByTestId(`sidebar-row-agent:${HERMES_ID}`);
     expect(row.props.accessibilityActions).toBeUndefined();
   });
-});
-
-// 이 파일이 잘못 이름으로 묶이지 않았는지 — 섹션 메뉴(⋯)는 그대로다.
-it('섹션 메뉴의 낱말은 그대로다', () => {
-  expect(koFormat(AGENT_LIST_ACTION_KEY)).toBe('에이전트 목록');
 });

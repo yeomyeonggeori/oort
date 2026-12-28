@@ -2732,6 +2732,8 @@ export default function ConversationScreen({
   const railQuiet = railHushed(workRail, workBelow, waitingSeen);
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
+  // 레일 칸이 비어 있고 도크의 맨 위다. 그 위에 고지 · 찾는 줄 · AI 연결 카드가 서 있으면 「아래로」 단추가 그것을 덮으므로 비었다고 하지 않는다(#8126).
+  const emptyRail = railReserved && (workRail === null || railQuiet) && jumpMissed === null && seek === null && aiCard?.channelId !== channelId && !convSearch.active;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
   const {fontScale} = useWindowDimensions();
@@ -2902,6 +2904,7 @@ export default function ConversationScreen({
               onJumpLanded={clearJumpNotice}
               detachedWindow={timeline.windowState !== null}
               hideJumpLatest={convSearch.view === 'hit' || convSearch.view === 'list'}
+              emptyRail={emptyRail}
               onReturnToLatest={timeline.exitWindow}
               onReaderTookList={onReaderTookList}
               // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
@@ -2953,7 +2956,7 @@ export default function ConversationScreen({
             {/* 찾는 동안 컴포저 **자리**에 좁히기 · 넘기기 알약이 선다(#5364 · #8126). 컴포저는 걷지 않고 **숨긴다**(`display: 'none'`) — 마운트가 유지돼서 쓰던
                 글·첨부·답글 머리말이 그대로고, 검색을 끝내면 그 자리에서 돌아온다. 아래의 고지와 읽는 줄은 찾는 동안 알약 위에 떠서 선다 — 흐름에 끼면 접고 펼치는
                 사이에 목록 칸의 높이가 바뀐다. */}
-            <View style={convSearch.active ? styles.searchNotice : undefined}>
+            <View pointerEvents="box-none" style={convSearch.active ? styles.searchNotice : undefined}>
             {/* 점프가 빈손으로 돌아온 자리. **하나뿐이다** (#1196). 인용·고정·세션 앵커·검색 진입 넷이 같은 고지를 쓴다 — 같은 사실("이 화면에 그 줄이 없다")을
                 두 가지 모양으로 말할 이유가 없고, 두 벌을 그릴 수도 없다(같은 한 번에 같은 문장이 **두 줄** 선다).
 
@@ -3015,7 +3018,7 @@ export default function ConversationScreen({
                 onPickRecent={convSearch.pickRecent}
               />
             ) : null}
-            <View style={convSearch.active ? COMPOSER_HIDDEN : undefined} testID="conversation-composer-stack">
+            <View pointerEvents="box-none" style={convSearch.active ? COMPOSER_HIDDEN : undefined} testID="conversation-composer-stack">
             {/* 입력창 위, 모든 줄의 맨 위 (#2945, Q1 「입력창 위 채널당 한 장」).
                 타임라인 꼬리가 아니라 여기인 이유는 PR 「시안과의 차이」 표. */}
             {aiCard !== null && aiCard.channelId === channelId ? (

@@ -1174,12 +1174,6 @@ export const catalog: MessageCatalog = {
       "value": "대화를 목록에서 숨기지 못했어요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
-  "channels.menu.dmReopenFailed": [
-    {
-      "type": 0,
-      "value": "대화를 다시 보이게 하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
-    }
-  ],
   "channels.menu.errorGroup": [
     {
       "type": 0,

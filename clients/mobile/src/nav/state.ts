@@ -56,7 +56,7 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 import type {NotificationLanding} from '../push/tapArrival';
 
 /**
- * 탭 — 홈 · 내 업무 · 인박스, 그리고 하단 줄에 칸이 없는 검색 (#8126, owner 2026-12-24).
+ * 탭 — 홈 · 인박스 · 내 업무, 그리고 하단 줄에 칸이 없는 검색 (#8126, 차례는 owner 2026-12-28 — 웹 메뉴와 같다).
  *
  *   내 업무   홈의 한 줄이 여는 층이던 것이 탭이 되었다. 업무가 꺼진 서버와 게스트에게는 칸이 없다(`visibleTabs`).
  *   검색      홈 머리의 찾기 단추가 연다. 탭으로 남은 까닭: 결과에서 연 대화의 뒤로 가기가 결과로 돌아온다(ADR-0189 D1). 보는 동안
@@ -65,7 +65,7 @@ import type {NotificationLanding} from '../push/tapArrival';
  */
 export type Tab = 'home' | 'work' | 'inbox' | 'search';
 
-const BAR_TABS: readonly Tab[] = ['home', 'work', 'inbox'];
+const BAR_TABS: readonly Tab[] = ['home', 'inbox', 'work'];
 const BAR_TABS_WITHOUT_WORK: readonly Tab[] = ['home', 'inbox'];
 
 /** 하단 줄에 서는 탭, 왼쪽부터. 「내 업무」는 이 워크스페이스에서 업무를 쓰는 멤버에게만 있다. */

@@ -16,6 +16,7 @@ const approvalCardNote = (input: Parameters<typeof buildApprovalCardNote>[0]) =>
 import {
   dmAdmissionCandidates,
   dmAdmissionHint,
+  dmListedAgent,
   dmMembershipRevision,
   removableDmAgents,
 } from "./dmAdmission";
@@ -91,6 +92,24 @@ describe("consented agent DM", () => {
     expect(
       dmAdmissionCandidates({ ...channel, kind: "public" }, candidates, self.id)
     ).toBe(candidates);
+  });
+  it("lists every team agent and my own personal ones, whatever they are doing, and nobody else's personal agent", () => {
+    const personal = { classification: "personal", callableBy: "owner_only" } as const;
+    const cases: [string, Partial<RosterMember>, boolean][] = [
+      ["team", {}, true],
+      ["someone else's team agent", { ownerHumanId: "someone", callableBy: "everyone" }, true],
+      ["paused", { paused: true }, true],
+      ["without a brain", { brainUnavailableReason: "no_key" } as Partial<RosterMember>, true],
+      ["my personal", { ...personal, ownerHumanId: "ME" }, true],
+      ["a colleague's personal", { ...personal, ownerHumanId: "someone" }, false],
+      ["a colleague's personal, from a server that does not say who may call", { classification: "personal", ownerHumanId: "someone" }, false],
+      ["a colleague's owner-only", { callableBy: "owner_only", ownerHumanId: "someone" }, false],
+      ["an owner-only agent whose owner is unknown", { callableBy: "owner_only" }, false],
+      ["gone", { status: "suspended" }, false],
+    ];
+    expect(cases.map(([name, extra]) => [name, dmListedAgent(member("one", "agent", extra), self.id)]))
+      .toEqual(cases.map(([name, , listed]) => [name, listed]));
+    expect(dmListedAgent(peer, self.id)).toBe(false);
   });
   it("keeps personal-agent calls on the existing owner-signed path", () => {
     const local = {

@@ -27,8 +27,7 @@ import {color, radius, space, TOUCH_TARGET} from '../src/design/tokens';
 import {RESPONDING_DOTS_WIDTH} from '../src/features/agents/RespondingDots';
 import {
   JumpPill,
-  JumpPillDock,
-  jumpLatestDockBottom,
+  JumpLatestDock,
 } from '../src/features/conversation/JumpPill';
 import {
   shareTypingNameWidths,
@@ -323,12 +322,12 @@ describe('폭 390에서 이름 둘 · 「외 2명」일 때 알약 폭 <= 칸 �
     [1.3, '이름 둘', [LONG_A, SHORT_B], ' 작성 중'],
     [AX5_FONT_SCALE, '외 2명', [LONG_A, SHORT_B, THIRD_C], ' 외 2명 작성 중'],
   ] as const)(
-    '폭 390 · 배율 %p · %s: 알약이 칸 폭−24 안에 서고 서술어가 온전하며 「최신으로」 알약과 겹침 넓이 0 · 간격 8 이다',
+    '폭 390 · 배율 %p · %s: 알약이 칸 폭−24 안에 서고 서술어가 온전하며 「최신으로」 알약과 겹침 넓이 0 · 간격 4 다',
     (scale, _kind, names, expectedTail) => {
       setWindow({width: 390, fontScale: scale});
       render(
         <View style={{width: 390, height: 600}}>
-          <JumpPillDock side="bottom" testID="jump-latest-dock">
+          <JumpLatestDock typing emptyRail={false}>
             <JumpPill
               direction="down"
               newCount={2}
@@ -337,7 +336,7 @@ describe('폭 390에서 이름 둘 · 「외 2명」일 때 알약 폭 <= 칸 �
               accessibilityLabel="새 메시지 2개 보기"
               onPress={() => {}}
             />
-          </JumpPillDock>
+          </JumpLatestDock>
           <TypingBar parts={koParts(names)} scrolledUp />
         </View>,
       );
@@ -390,13 +389,14 @@ describe('폭 390에서 이름 둘 · 「외 2명」일 때 알약 폭 <= 칸 �
         screen.getByTestId('jump-latest-dock').props.style,
       );
       const pillStyle = flatten(screen.getByTestId('jump-latest').props.style);
-      const pillBottom = Number(dockStyle.bottom);
+      // 단추의 자리는 변환 하나가 든다(#8126).
+      expect(dockStyle.bottom).toBe(0);
+      const pillBottom = -(dockStyle.transform as unknown as {translateY: number}[])[0].translateY;
       const pillHeight = Number(pillStyle.height);
       const pillTop = pillBottom + pillHeight;
 
-      expect(pillBottom).toBeCloseTo(jumpLatestDockBottom(scale), 10);
       expect(pillHeight).toBe(TOUCH_TARGET);
-      expect(pillBottom - bandTop).toBeCloseTo(space.sm, 10);
+      expect(pillBottom - bandTop).toBeCloseTo(space.xs, 10);
 
       // 세로 구간이 완전히 분리돼 겹치는 넓이가 0 이다.
       const overlapY = Math.max(

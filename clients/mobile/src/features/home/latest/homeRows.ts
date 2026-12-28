@@ -34,6 +34,8 @@ export interface HomeRow {
   said: string | null;
   /** 상대가 적어 둔 상태 한마디. 1:1 에만 있다. */
   note: string | null;
+  /** 아직 말을 나누지 않은 에이전트. 글 자리의 옅은 칸이 첫 말을 권한다. */
+  unspoken: boolean;
   /** 일하는 에이전트가 있으면 그 줄이 마지막 글 대신 선다. */
   working: boolean;
   /** 그 에이전트. 채널 줄은 작은 얼굴과 이름을 적는다. */
@@ -92,7 +94,7 @@ const isExpression = (text: string, expressions: readonly Expression[]): boolean
   return onlyExpressions(kept, expressions) || onlyExpressions(kept.replace(/:[a-z0-9_-]*$/, ''), expressions);
 };
 
-export function homeRows({sections, lines, working, directory, expressions, selfMemberId, groupDms, locale, nowMs, book = NOTHING_HIDDEN}: {
+export function homeRows({sections, lines, working, directory, expressions, selfMemberId, groupDms, locale, nowMs, book = NOTHING_HIDDEN, blank, listed}: {
   sections: readonly SidebarSection[];
   lines: ConversationLines;
   working: WorkingRooms;
@@ -106,6 +108,10 @@ export function homeRows({sections, lines, working, directory, expressions, self
   nowMs: number;
   /** 내가 신고한 글(ADR-0241 D5). 아직 모르면(`null`) 말 없이 이름과 때만 선다. 대화의 이름과 차례는 어느 쪽이든 그대로다. */
   book?: HiddenBook | null;
+  /** 이 방(소문자 id)에 글이 하나도 없는 것을 아는가. 마지막 글을 아직 모르는 것과 가른다. */
+  blank?: (channelId: string) => boolean;
+  /** 첫 말을 권하는 에이전트인가(코어 `dmListedAgent`). 명부에는 동료의 개인 에이전트도 있다. */
+  listed?: (memberId: string) => boolean;
 }): HomeRow[] {
   const {formatMessage} = locale;
   const rows = sections.flatMap(section => section.data).map((row): HomeRow => {
@@ -116,8 +122,11 @@ export function homeRows({sections, lines, working, directory, expressions, self
     const worker = told === null ? null : memberFor(directory, told.run.agentId);
     const untaken = worker !== null && told?.untaken === true ? {runId: told.run.runId, messageId: told.run.messageId} : null;
     const veiled = line !== null && (book === null || hiddenVerdict(book, {messageId: line.id}) !== null);
+    const agentId = row.kind === 'agent' ? row.targetId : row.avatarMemberId;
+    const unspoken = kind === 'agent' && agentId !== null && listed?.(agentId) === true && (row.kind === 'agent' || (line === null && worker === null && blank?.(id) === true));
     let sentence = whole(null);
-    if (worker !== null && untaken !== null) sentence = whole(formatMessage('inbox.row.previewAuthor', {author: worker.displayName, text: uncollectedWord(formatMessage)}));
+    if (unspoken) sentence = whole(formatMessage('mobile.home.firstWord'));
+    else if (worker !== null && untaken !== null) sentence = whole(formatMessage('inbox.row.previewAuthor', {author: worker.displayName, text: uncollectedWord(formatMessage)}));
     else if (worker !== null) sentence = whole(formatMessage('mobile.home.working', {name: worker.displayName}));
     else if (veiled) sentence = whole(book === null ? null : formatMessage('moderation.hidden.text'));
     else if (line !== null) {
@@ -133,7 +142,7 @@ export function homeRows({sections, lines, working, directory, expressions, self
     const time = line === null ? '' : whenLabel(locale, line.createdAtMs, nowMs);
     const speaker = worker?.id ?? (line !== null && !veiled && memberFor(directory, line.authorMemberId) !== null ? line.authorMemberId : null);
     return {
-      id, row, kind, line, ...sentence, untaken, time,
+      id, row, kind, line, ...sentence, untaken, unspoken, time,
       note: status === null ? null : [status.emoji, status.text].filter(Boolean).join(' '),
       working: worker !== null && untaken === null,
       worker: worker !== null && untaken === null ? {id: worker.id, name: worker.displayName} : null,
