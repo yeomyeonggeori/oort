@@ -1,4 +1,4 @@
-import { authedRequest, channelMembershipFromWire, uuidEq, type RosterMember } from "../../lib/api";
+import { addChannelMember, authedRequest, channelMembershipFromWire, uuidEq, type RosterMember } from "../../lib/api";
 import { bool, record } from "../../lib/wire";
 import { isChannelMember } from "../channels/memberAdd";
 import type { HostedAgentConnection } from "./model";
@@ -75,8 +75,20 @@ export function seatableOutsideAgents({ members, connections, channelId, quickAd
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
-/** `addChannelMember`와 같은 요청이다. 답이 그 채널을 허락했다고 말할 때만 `true`다. */
-export async function seatChannelMember(workspaceId: string, channelId: string, memberId: string): Promise<boolean> {
+/**
+ * 앱이 채널에 멤버를 넣는 길은 이것 하나다(`channelSeatSites.test.ts`가 온 앱을 훑는다). 팀의 바깥 에이전트면 그 채널이 허락됐는지를
+ * 돌려준다: 서버의 답이 그렇다고 말할 때만 `true`다. 그 밖의 멤버는 말할 것이 없어 `null`이다. 보내는 요청은 둘이 같다.
+ */
+export async function seatChannelMember(
+  workspaceId: string,
+  channelId: string,
+  memberId: string,
+  member: RosterMember | null
+): Promise<boolean | null> {
+  if (member === null || !isTeamOutsideAgent(member)) {
+    await addChannelMember(workspaceId, channelId, memberId);
+    return null;
+  }
   const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/members`;
   const res = await authedRequest(path, { method: "POST", body: JSON.stringify({ memberId, role: "member" }) });
   const answer = record(res.json<unknown>());

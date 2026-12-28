@@ -124,6 +124,7 @@ import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { hasFullHostedAccess } from "@momo/core/features/hostedAgents/model";
+import { canViewTeamQuickAdd } from "@momo/core/features/hostedAgents/quickAdd";
 import { hostedConnectionForAgent } from "@momo/core/features/hostedAgents/seatRequest";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
@@ -1036,7 +1037,7 @@ function AgentProfileSection({
 
       {canReadPrivate && currentDraft !== null && currentInstructions !== null && (
         <>
-      <AgentChannelsSection agent={agent} offline={offline} />
+      <AgentChannelsSection agent={agent} isAdmin={canViewTeamQuickAdd(viewer.role)} offline={offline} />
 
       <form onSubmit={submit} className="flex flex-col gap-6">
         <section className="flex flex-col gap-3">

@@ -12,7 +12,7 @@ import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
-import { AgentInviteDialog } from "./AgentInviteDialog";
+import { AgentInviteDialog, type AgentInviteLaunch } from "./AgentInviteDialog";
 
 // 초대의 권한 고르기(ADR-0162 증보 20, #8092). 본문의 글자는 코어 시험이 재고, 여기서는 누가 고를 수 있고 언제 전 권한을 달라고 하는지 잰다.
 
@@ -21,7 +21,7 @@ const CH = "00000000-0000-7000-8000-000000000201";
 const ME = "00000000-0000-7000-8000-000000000101";
 const AGENT = "00000000-0000-7000-8000-000000000401";
 
-const server = vi.hoisted(() => ({ roster: vi.fn(), create: vi.fn(), get: vi.fn(), evict: vi.fn() }));
+const server = vi.hoisted(() => ({ roster: vi.fn(), create: vi.fn(), get: vi.fn(), renew: vi.fn(), evict: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
   fetchRoster: (...args: unknown[]) => server.roster(...args),
@@ -31,6 +31,7 @@ vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/hostedAgents/api")>()),
   createAgentInvite: (...args: unknown[]) => server.create(...args),
   getAgentInvite: (...args: unknown[]) => server.get(...args),
+  renewAgentInvite: (...args: unknown[]) => server.renew(...args),
   listAgentInvites: async () => ({ kind: "ok", invites: [] }),
 }));
 vi.mock("./useEvictHostedAgent", () => ({ useEvictHostedAgent: () => ({ busy: false, evict: server.evict }) }));
@@ -78,7 +79,7 @@ const settle = () =>
   act(async () => {
     for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   });
-async function open() {
+async function open(launch: AgentInviteLaunch = { mode: "new", kind: "hermes", channel: { id: CH, name: "일반" } }) {
   const session: SessionContextValue = {
     session: {
       accessToken: "a", refreshToken: "r", realtimeWebSocketUrl: "wss://example.test/connection/websocket",
@@ -101,7 +102,7 @@ async function open() {
             SessionProvider,
             { value: session },
             createElement(AgentInviteDialog, {
-              launch: { mode: "new", kind: "hermes", channel: { id: CH, name: "일반" } },
+              launch,
               onClose: () => undefined, onFallback: () => undefined,
             })
           )
@@ -123,6 +124,9 @@ const choose = async (access: "full" | "base") => {
   await settle();
   await press(`agent-invite-access-${access}`);
 };
+/** 만든 뒤의 창과 목록에서 다시 연 창에 서는 한 줄. */
+const granted = () => one("agent-invite-full-access")?.textContent;
+const reopen = (over: Partial<AgentInvite>) => open({ mode: "open", invite: invite(over), channel: { id: CH, name: "일반" } });
 /** 만들기를 부를 때마다 전 권한을 달라고 했는가. */
 const asked = () => server.create.mock.calls.map((call) => call[3]);
 
@@ -207,5 +211,61 @@ describe("초대의 권한 고르기 (#8092)", () => {
     expect(reads()).toBe(BASE);
     await press("agent-invite-copy");
     expect(asked()).toEqual([true, false]);
+  });
+});
+
+describe("만든 뒤의 창도 전 권한을 말한다 (#8092)", () => {
+  const LINE = "전 권한 · 지난 대화까지 읽어요";
+  const ago = Date.now() - 60_000;
+
+  it("복사한 뒤의 창은 고른 것이 아니라 만들어진 초대의 권한을 말한다", async () => {
+    server.create.mockResolvedValue(ok({ fullAccess: true }));
+    await open();
+    await choose("full");
+    expect(granted()).toBeUndefined();
+    await press("agent-invite-copy");
+    expect(one("agent-invite-preview")).not.toBeNull();
+    expect(granted()).toBe(LINE);
+  });
+
+  it("기본으로 만든 초대에는 그 줄이 없다", async () => {
+    await open();
+    await press("agent-invite-copy");
+    expect(one("agent-invite-preview")).not.toBeNull();
+    expect(granted()).toBeUndefined();
+  });
+
+  it.each([
+    ["기다리는 초대", {}, "agent-invite-status"],
+    ["들어오는 중인 초대", { status: "redeemed" }, "agent-invite-status"],
+    ["들어온 초대", { status: "entered", enteredAtMs: ago }, "agent-invite-entered"],
+    ["두 번 쓰인 초대", { status: "entered", enteredAtMs: ago, reusedAtMs: ago }, "agent-invite-correct"],
+    ["시간이 끝난 초대", { status: "expired" }, "agent-invite-renew"],
+    ["닫힌 초대", { status: "closed", closedReason: "reused_before_entry" }, "agent-invite-renew"],
+  ] as const)("목록에서 다시 연 창(%s): 전 권한이면 말하고, 기본이면 말하지 않는다", async (_what, over, scene) => {
+    server.roster.mockResolvedValue([viewer("owner"), agent]);
+    await reopen({ ...over, fullAccess: true });
+    expect(one(scene)).not.toBeNull();
+    expect(granted()).toBe(LINE);
+    act(() => root?.unmount());
+    root = null;
+    await reopen(over);
+    expect(one(scene)).not.toBeNull();
+    expect(granted()).toBeUndefined();
+  });
+
+  it("끝난 초대를 다시 살릴 수 없는 사람에게는 말하지 않는다: 이제 아무것도 읽지 않는다", async () => {
+    await reopen({ status: "expired", fullAccess: true, invitedByMemberId: AGENT });
+    expect(one("agent-invite-ended")).not.toBeNull();
+    expect(one("agent-invite-renew")).toBeNull();
+    expect(granted()).toBeUndefined();
+  });
+
+  it("끝난 전 권한 초대를 새로 복사하면 새 창도 전 권한을 말한다", async () => {
+    server.renew.mockResolvedValue(ok({ id: "0199aaaa-0000-7000-8000-000000000002", fullAccess: true }));
+    await reopen({ status: "expired", fullAccess: true });
+    await press("agent-invite-renew");
+    expect(one("agent-invite-preview")).not.toBeNull();
+    expect(granted()).toBe(LINE);
   });
 });

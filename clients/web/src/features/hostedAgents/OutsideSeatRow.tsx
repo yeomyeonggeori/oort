@@ -10,7 +10,12 @@ import type { ChannelSeats, SeatLine } from "./useChannelSeats";
 export const QUICK_ADD_OFFLINE_ID = "quick-add-offline";
 
 /** 바깥 에이전트의 이름 아래 한 줄. 읽는 중에는 같은 높이의 막대가 서서, 글이 와도 목록이 움직이지 않는다. */
-export function SeatLineText({ line, className }: { line: SeatLine; className?: string }) {
+export function SeatLineText({ line, place, className }: {
+  line: SeatLine;
+  /** 어느 채널의 말인지 자리만으로는 모를 때 앞에 선다(「#배송 · 처음 부를 때 한 번 물어요」). */
+  place?: string;
+  className?: string;
+}) {
   const formatMessage = useFormatMessage();
   if (line === null) return null;
   if (line === "loading") {
@@ -31,6 +36,7 @@ export function SeatLineText({ line, className }: { line: SeatLine; className?: 
       role={seated ? "status" : undefined}
       data-testid={seated ? "seat-result" : "seat-reads"}
     >
+      {place === undefined ? null : `${place} · `}
       {formatMessage(line.key, line.values as never)}
     </p>
   );

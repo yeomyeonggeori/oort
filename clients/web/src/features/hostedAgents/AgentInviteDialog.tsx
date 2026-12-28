@@ -643,6 +643,15 @@ function AgentInvitePanel({
       {formatMessage("hostedAgents.invite.newCopy")}
     </ActionButton>
   );
+  /** 전 권한 초대는 만든 뒤의 창도 무엇을 여는지 말한다. 창의 고르기가 아니라 초대에 적힌 권한이다: 「새 초대 복사」가 그것을 이어받는다. */
+  const fullAccessLine = invite.fullAccess && (
+    <p className="flex items-center gap-2 text-body text-ink-muted" data-testid="agent-invite-full-access">
+      <UserCheck aria-hidden="true" className="size-4 shrink-0" />
+      <span className="min-w-0 break-keep">
+        {formatMessage("hostedAgents.invite.accessFull")} · {formatMessage("hostedAgents.invite.accessFullReads")}
+      </span>
+    </p>
+  );
   const agentCard = (detail: string | undefined, testId: string) => (
     <div className="overflow-hidden rounded-lg bg-sheet">
       <Fact
@@ -684,6 +693,7 @@ function AgentInvitePanel({
               </p>
             </div>
           )}
+          {fullAccessLine}
           <p className="flex items-center gap-2 text-body text-ink-muted" role="status" data-testid="agent-invite-status">
             <Loader2 aria-hidden="true" className="spinner-busy size-4 shrink-0" />
             {phase === "joining"
@@ -735,7 +745,10 @@ function AgentInvitePanel({
           icon={<Check aria-hidden="true" />}
           title={formatMessage("hostedAgents.invite.enteredTitle", { name, josa: agentInviteJosa(name) })}
         />
-        <DialogBody>{enteredCard}</DialogBody>
+        <DialogBody>
+          {enteredCard}
+          {fullAccessLine}
+        </DialogBody>
         <DialogFooter>{closeButton("default")}</DialogFooter>
       </>
     );
@@ -750,6 +763,7 @@ function AgentInvitePanel({
             {formatMessage("hostedAgents.invite.reusedBody", { name, josa: agentInviteJosa(name) })}
           </DialogDescription>
           {enteredCard}
+          {fullAccessLine}
           {error}
         </DialogBody>
         <DialogFooter>
@@ -795,6 +809,7 @@ function AgentInvitePanel({
         {/* 띠가 연 창이다. 초대가 여럿이면 어느 것이 닫혔는지 제목만으로는 모른다. */}
         {invite.closedReason === "reused_before_entry" &&
           agentCard(channelRow === undefined ? undefined : `#${channelRow.name ?? channel.name}`, "agent-invite-closed-of")}
+        {mayRenew && fullAccessLine}
         {error}
       </DialogBody>
       <DialogFooter>
