@@ -177,7 +177,7 @@ function ContextRow({
 
 // 방에 알리는 실행 중단 줄(#5128, 타임라인 #5079의 짝)은 누가 한 말이 아니다. 줄의 작성자는 멈춘 사람이라 행(아바타·이름·시각·본문)으로
 // 그리면 그 사람이 쓴 글처럼 붙는다. 그래서 이 창에서도 타임라인과 같은 `SystemLine` 으로 가운데의 조용한 줄이 된다. 판정은 코어
-// `isRunCancelledNotice` 하나(`isSystemLineMessage`: 줄로 그릴 본문이 없으면 일반 행으로 남는다).
+// `isSystemLine` 하나다(#8126: 에이전트가 들어오고 나간 줄도 같다. 줄로 그릴 본문이 없으면 일반 행으로 남는다).
 //
 // 항목 메시지의 신원(스크롤 기준 `targetRef`·`aria-current`·착지 면)은 `ContextRow` 만 든다. 줄은 그 신원을 달지 않는다.
 //   - 줄은 항목이 될 길이 없다. 서버 투영은 `text`·`artifact` 만 항목으로 삼고(migration 126), `dmEntry` 는 대화형(`text`) 메시지만

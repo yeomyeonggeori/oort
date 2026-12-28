@@ -11,7 +11,9 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { koreanLocale } from "@/testing/koLocale";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
-import { MARKER_DIVIDER_PAD_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_CLASS } from "./spacing";
+import {
+  MARKER_DIVIDER_PAD_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_ABOVE_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_BELOW_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_CLASS,
+} from "./spacing";
 import { Timeline } from "./Timeline";
 
 // =============================================================================
@@ -274,6 +276,34 @@ describe("중단 시스템 줄이 서는 모양", () => {
     expect(systemLines()).toHaveLength(0);
     expect(rowAt(1)).not.toBeNull();
     expect(rowAt(1)?.textContent).toContain(SERVER_LINE);
+  });
+
+  it("에이전트가 들어온 줄은 허락한 사람의 말풍선이 아니라 가운데 줄이고, 그 사람의 다음 글은 이름과 얼굴을 다시 보인다 (#8126)", () => {
+    const joined = (seq: number, over: Partial<Message> = {}) =>
+      text(seq, {
+        authorMemberId: OTHER, type: "system", body: "김인턴이 들어왔어요 · 이후 대화를 봐요",
+        props: { kind: "dm_agent_membership", agent_member_id: AGENT, event: "joined" }, ...over,
+      });
+    show([text(1, { authorMemberId: OTHER }), joined(2), text(3, { authorMemberId: OTHER })]);
+    expect(systemLines().map((line) => line.textContent)).toEqual(["김인턴이 들어왔어요"]);
+    expect(systemLines()[0]?.querySelector("button, [data-row-action]")).toBeNull();
+    expect(rows().map((row) => row.dataset.seq)).toEqual(["1", "3"]);
+    expect(startsGroup(3)).toBe(true);
+    // 대조: 줄이 없으면 같은 사람의 다음 글은 이어진다.
+    show([text(1, { authorMemberId: OTHER }), text(3, { authorMemberId: OTHER })]);
+    expect(startsGroup(3)).toBe(false);
+
+    // 모르는 종류도 말풍선이 되지 않는다.
+    show([text(1, { authorMemberId: OTHER }), joined(2, { body: "방의 주제를 바꿨어요", props: { kind: "a_kind_from_a_newer_server" } }), text(3, { authorMemberId: OTHER })]);
+    expect(systemLines().map((line) => line.textContent)).toEqual(["가영 · 방의 주제를 바꿨어요"]);
+    expect(startsGroup(3)).toBe(true);
+  });
+
+  it("이어 선 줄들은 글과 맞닿은 바깥쪽만 도구 막대 자리를 비운다 (#8126)", () => {
+    show([text(1), cancelLine(2), cancelLine(3), cancelLine(4), text(5), cancelLine(6)]);
+    const clears = [SYSTEM_LINE_STRADDLE_CLEAR_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_ABOVE_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_BELOW_CLASS];
+    const held = systemLines().map((line) => clears.filter((name) => line.querySelector("p")?.parentElement?.classList.contains(name)));
+    expect(held).toEqual([[clears[1]], [], [clears[2]], [clears[0]]]);
   });
 
   it("본문이 없는 중단 줄은 숨지 않고 일반 행으로 남는다 - 그릴 말이 없는 줄을 조용히 지우지 않는다", () => {
