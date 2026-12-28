@@ -348,7 +348,7 @@ describe("맥락 띠", () => {
 
     act(() => mountedRoot?.unmount());
     host?.remove();
-    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(false).id, state: "unresponsive", wake: { state: "ready", by: "look" } });
+    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(false).id, state: "alive_idle", wake: { state: "ready", by: "look" } });
     const ready = await mount({ dmAgent: agent(false) });
     await settled();
     expect(ready.querySelector('[data-testid="composer-context-host"]')).toBeNull();
