@@ -619,16 +619,21 @@ describe.skipIf(ENGINES.length === 0)("받는 중부터 다시 시작까지 카�
       }
       const [first] = walked;
       const rounded = (values: number[]) => values.map((v) => Math.round(v * 10) / 10);
+      const drift = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - (b[i] ?? Number.POSITIVE_INFINITY))));
       for (const { label, card, buttons, news, line } of walked) {
         // 맥의 글꼴에서는 머리의 한 줄이 늘 한 줄이라 0이다. 글이 더 넓은 글꼴에서는 경고가 잘리지 않고 접히며, 꼭 그만큼만 위로 자란다.
         const folded = line - first.line;
         if (process.platform === "darwin") expect(folded, label).toBe(0);
-        expect({ label, card: rounded([card.x, card.y + folded, card.width, card.height - folded]), buttons, news }).toEqual({
-          label,
-          card: rounded([first.card.x, first.card.y, first.card.width, first.card.height]),
-          buttons: first.buttons,
-          news: 3,
-        });
+        const got = { label, card: rounded([card.x, card.y + folded, card.width, card.height - folded]), buttons, news };
+        const want = { label, card: rounded([first.card.x, first.card.y, first.card.width, first.card.height]), buttons: first.buttons, news: 3 };
+        if (process.platform === "darwin") {
+          expect(got).toEqual(want);
+          continue;
+        }
+        // 리눅스 글꼴에서는 접힌 줄의 높이가 소수점으로 떨어져 아래 끝에서 위로 자란 카드의 자리가 1px 안에서 갈린다. 단추가 흔들리거나 카드가 바뀌면 그보다 훨씬 크다.
+        expect([label, got.news, buttons.length]).toEqual([label, 3, first.buttons.length]);
+        expect(drift(got.card, want.card), `${label}: 카드 ${got.card} / ${want.card}`).toBeLessThanOrEqual(1);
+        expect(drift(buttons.flat(), first.buttons.flat()), `${label}: 단추 ${buttons} / ${first.buttons}`).toBeLessThanOrEqual(1);
       }
       expect(first.buttons).toHaveLength(2);
       if (process.platform === "darwin") expect([first.line, ...first.buttons.map((b) => b[3])]).toEqual([Math.round(first.leading), 36, 36]);
