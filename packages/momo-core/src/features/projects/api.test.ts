@@ -42,8 +42,8 @@ describe("인박스의 결정 대기", () => {
   it("확인할 차례와 나에게 온 업무를 한 응답에서 꺼내고, 칸이 없으면 빈 목록이다", async () => {
     const arrival = { kind: "joined", projectId: "p", projectName: "랜딩", byMemberId: null };
     inbox.mockReset().mockResolvedValueOnce({ items: [], workArrivals: [arrival] }).mockResolvedValueOnce({ items: [] });
-    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [arrival] });
-    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [] });
+    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [arrival], signals: [], notices: [] });
+    expect(await listWorkWaiting("ws")).toEqual({ confirmations: [], arrivals: [], signals: [], notices: [] });
     expect(inbox.mock.calls).toEqual([["ws", { limit: 1 }], ["ws", { limit: 1 }]]);
   });
 

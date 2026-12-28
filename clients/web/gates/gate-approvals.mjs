@@ -152,7 +152,7 @@ const proveRedDefault = process.env.APPROVALS_GATE_PROVE_RED_DEFAULT === "1";
 const proveRedForbidden = process.env.APPROVALS_GATE_PROVE_RED_FORBIDDEN === "1";
 const proveRedBlocked = process.env.APPROVALS_GATE_PROVE_RED_BLOCKED === "1";
 
-// 시계는 픽스처가 소유한다. 만료 라벨("12분 후 만료")이 실행 시각에 따라 흔들리면
+// 시계는 픽스처가 소유한다. 만료 라벨("12분 남음")이 실행 시각에 따라 흔들리면
 // 이 게이트는 자기가 재지 않은 것 때문에 붉어진다.
 const nowMs = Date.UTC(2026, 7, 4, 3, 0, 0);
 

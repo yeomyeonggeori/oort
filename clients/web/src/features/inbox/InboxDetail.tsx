@@ -201,6 +201,8 @@ function useContextMessages(entry: MailboxEntry) {
   return useQuery({
     queryKey: ["inbox-context", workspaceId, entry.key, entry.seq ?? 0],
     enabled: entry.kind !== "task",
+    // 열어 둔 대화에 새 답이 오면 순번이 바뀌어 다시 읽는다. 그동안 보던 글을 뼈대로 바꾸지 않는다(패널은 줄마다 새로 서므로 다른 줄의 글일 수 없다).
+    placeholderData: entry.talk ? (shown) => shown : undefined,
     queryFn: async (): Promise<Message[]> => {
       if (entry.kind === "thread" && entry.rootId !== undefined) {
         const page = await fetchThreadReplies(

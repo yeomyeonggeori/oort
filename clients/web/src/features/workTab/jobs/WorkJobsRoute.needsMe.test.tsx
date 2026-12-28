@@ -1180,7 +1180,7 @@ describe("상태 칩·서랍의 낱말 (#5640 수리 3회차 H2·질문 ③)", (
   it("「응답 필요」는 그 구간의 줄만: 머리글 수 = 구간에서 「응답 필요」 칩이 선 줄 수, 구간 밖 승인 대기 줄(결정자 아님)은 「승인 대기」", async () => {
     // 내 맥 세션(권한 요청) + 내가 결정할 run R1 + 결정이 내 몫이 아닌 run R4.
     board(new Set([macSession.sessionId]), { mine: [run(1), run(4)] });
-    api.fetchApprovals.mockResolvedValue([approval({ id: A(1), runId: R(1) })]);
+    api.fetchApprovals.mockResolvedValue([approval({ id: A(1), runId: R(1), isReversible: false })]);
     render(mount());
     await waitFor(() => expect(rowsIn("needsMe")).toEqual([macSession.sessionId, R(1)]));
     const section = screen.getAllByTestId("work-jobs-section").find((s) => s.dataset.section === "needsMe")!;
@@ -1189,7 +1189,7 @@ describe("상태 칩·서랍의 낱말 (#5640 수리 3회차 H2·질문 ③)", (
     expect(count).toBe(2);
     expect(chips.filter((c) => c === "응답 필요")).toHaveLength(count);
     expect(chipOf(R(4))).toBe("승인 대기");
-    // 「되돌릴 수 없음」은 받은함과 같은 무게(`text-meta text-warn`)로 따로 선다(검수 M5).
+    // 「되돌릴 수 없음」은 서버가 그렇게 말할 때만(#8126), 받은함과 같은 무게(`text-meta text-warn`)로 따로 선다(검수 M5).
     const note = within(screen.getAllByTestId("work-job").find((li) => li.querySelector<HTMLElement>('[data-testid="work-job-row"]')!.dataset.jobId === R(1))!).getAllByTestId("work-job-approval-note")[0]!;
     expect(note.textContent).toBe("되돌릴 수 없음");
     expect(note.className).toContain("text-warn");

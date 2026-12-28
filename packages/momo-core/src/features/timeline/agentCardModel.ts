@@ -628,7 +628,7 @@ export function parseApprovalAction(value: unknown): AgentApprovalAction | null 
   };
 }
 
-export type ApprovalTitleKey = "timeline.agentCard.resumeOnNewHost" | "timeline.requestBundle.approvalRequest";
+export type ApprovalTitleKey = "timeline.agentCard.resumeOnNewHost" | "timeline.requestBundle.approvalRequest" | ToolNameKey;
 
 export type ApprovalTitle =
   | { title: string }
@@ -826,8 +826,11 @@ function approvalCard(
 
   const bundle = parseRequestBundleSnapshot(props);
   const serverTitle = readString(props, "title") ?? message.body;
+  // 서버의 제목은 도구의 원래 이름을 담은 한국어다. 아는 도구면 사람 이름이 제목이고, 원래 이름은 펼친 자리에만 있다(#8058, #8126).
+  const toolTitle = bundle.actionType === "tool_call" && bundle.toolName !== undefined ? toolNameKey(bundle.toolName) : null;
   const title: ApprovalTitle = isResumeOffer
     ? { titleKey: "timeline.agentCard.resumeOnNewHost" }
+    : toolTitle !== null ? { titleKey: toolTitle }
     : serverTitle == null ? { titleKey: "timeline.requestBundle.approvalRequest" } : { title: serverTitle };
   const card: AgentApprovalCardModel = {
     bundle,
