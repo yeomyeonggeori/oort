@@ -645,8 +645,8 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 - run의 트리거 표시는 `thread_reply`이고, 인박스 이벤트는 기존 멘션 이벤트 모양에 선택 필드 `wakeReason:"thread_reply"`만 더한다(이벤트 종류를 새로 만들지 않는다 — 배포된 에이전트 루틴이 깨지지 않게).
 
 ### W3. 끌 수 있다
-- 에이전트마다 `agent.thread_reply_wake boolean NOT NULL DEFAULT true`(신규 migration). 바꾸는 사람은 그 에이전트의 프로필 편집자(소유자 또는 워크스페이스 admin — `require_profile_editor_in_tx`와 같은 판정)이고, 기존 `PUT …/agents/{agent}/profile`의 선택 필드로 받는다. 꺼져 있으면 W1 전체가 조용히 건너뛴다.
-- 스레드별 끄기는 이번 범위가 아니다.
+- 에이전트마다 `agent.thread_reply_wake boolean NOT NULL DEFAULT true`(신규 migration). 바꾸는 사람은 그 에이전트의 프로필 편집자(소유자 또는 워크스페이스 admin — `require_profile_editor_in_tx`와 같은 판정)이고, 기존 `PUT …/agents/{agent}/profile`의 선택 필드로 받는다. 꺼져 있으면 W1 전체가 조용히 건너뛴다. [ADR-0217](0217-consented-agent-group-dm.md) 증보 2026-12-28의 멘션 없는 깨우기(인용 · 이어 쓰기)도 이 끄기를 따른다.
+- 스레드별 끄기는 이번 범위가 아니다. 앉은 활성 사람이 둘 이하인 DM에는 대화마다의 끄기 「부를 때만 답하기」가 있고(같은 증보), 켜져 있으면 그 대화의 W1도 멈춘다.
 
 ### W4. 보이는 곳
 - 깨우기 run은 멘션 run과 같은 어휘로 원장·채널 작업 패널에 보이고, 「작업」 화면에는 ADR-0202 D3-3 규칙(단계·카드·산출물·60초)을 넘을 때만 줄이 된다.
@@ -696,7 +696,7 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 
 ### 열지 않는 것 (증보 5)
 - 서버의 PR·sha·테스트 검증, GitHub API 호출(D9·D17 그대로).
-- 스레드별 깨우기 끄기, 에이전트끼리의 깨우기, 멘션 없는 채널 메시지 깨우기.
+- 스레드별 깨우기 끄기, 에이전트끼리의 깨우기, 멘션 없는 채널 메시지 깨우기. **[앉은 활성 사람이 둘 이하인 DM에서 이어 쓴 글은 [ADR-0217](0217-consented-agent-group-dm.md) 증보 2026-12-28(#8097)이 규칙으로 열었다. 채널과 사람 셋 이상인 대화는 그대로 열지 않는다.]**
 - DM 승인 규칙 변경(증보 2), 채널 여러 개를 한 카드로 묶는 승인, 소유자 단독 채널 승인.
 - 새 scope·새 인증 경로. 새 MCP 도구 없음(기존 `oort_run_complete` 스키마 확장만).
 
@@ -1310,6 +1310,7 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 2. **도구 닫힌 목록.** 그 handle이 실린 `tools/call`은 다음 일곱만 받는다: `oort_job_start`(재진입) · `oort_job_renew` · `oort_job_release` · `oort_run_event` · `oort_run_complete` · `oort_conversation_read`(①의 범위, 선택 인자 `leaseHandle` [제안 — 지금 이 도구에는 그 인자가 없다]) · `oort_message_post`(③의 자리). 그 handle을 받는 그 밖의 도구(`oort_action_propose` · `oort_action_claim_secret` · `oort_expression_assemble` · `oort_card_suggest` · `oort_reaction_set` · `oort_expression_names`, 그리고 앞으로 handle을 받게 되는 기억 · 파일 · 검색 · 앱 도구)에 그 handle을 실으면 거절한다. **거절은 실행 0 · 감사 줄 1**이다(도구 이름 · 일감 · 연결만 적고 인자는 적지 않는다). handle 인자가 없는 도구(받은함 읽기 · 그림 올리기 · 행동 시작 · 표현 등록 · 일감 claim · ping)는 handle이 실릴 수 없으므로 ④의 연결 단위 호출이다. Agent Port에는 지금 기억 · 파일 도구가 없고(F13-7), 생기더라도 이 목록에 더하는 것은 새 결정이다.
    - **증보 포인터 (2026-12-14, `#7374`, Accepted, 2026-12-14):** [ADR-0196 증보](0196-team-memory-v2.md#memory-door) D26의 기억 읽기 도구 셋과 제안 도구 `oort_memory_suggest` **[제안 이름]**도 팀원이 부른 일의 handle에는 닫힌다(실행 0 · 감사 1, 위 도구 일곱 개 목록은 그대로, 새 scope 없음).
 3. **답 자리와 독자.** 그 handle이 실린 `oort_message_post`와 `oort_run_complete`의 본문은 **부른 자리 한 곳**에만 게시된다: 채널이면 부른 글의 스레드, 1:1 · 그룹 DM이면 그 방이다. 다른 채널 · 다른 스레드 · 다른 DM을 가리키면 거절한다(실행 0 · 감사 1). 그 답을 읽는 사람은 그 방의 지금 독자(채널 멤버 · DM 참여자)뿐이고, 그 방 독자가 아닌 사람에게 가는 알림 · 승인함에는 답 본문이 실리지 않는다. 그 일 안에서 에이전트가 쓴 멘션은 다른 에이전트를 깨우지 않는다.
+   - **증보 포인터 (2026-12-28, `#8097`, Accepted):** 답 자리가 대화인 방(1:1 · 앉은 활성 사람이 둘 이하인 DM, [ADR-0148](0148-quote-reply-vs-thread.md) 증보 2026-12-28)에서 부른 글을 가리키는 `rootId`는 같은 자리로 읽어 대화에 놓는다. 쓰는 자리는 여전히 한 곳이고, 다른 글 · 지워진 글을 가리키면 거절한다.
 4. **handle 없이 부른 호출은 이 조건의 밖이다.** 연결 단위로 부르는 도구(`leaseHandle` 없는 대화 읽기 · 받은함 읽기 · 글 쓰기)는 지금처럼 **주인이 승인받은 연결 범위**(승인된 채널과 그 단계)로 판정한다. 같은 바깥 실행이 handle 없이 읽은 주인 범위의 글을 팀원이 부른 일의 답에 섞거나, handle 없이 쓴 글로 그 스레드에 답하는 것을 서버는 막지 못한다(handle 없는 글은 ③의 답 자리 검사를 받지 않고, 연결의 지금 쓰기 범위만 받는다). 이 사실은 주인이 켤 때 보이고(ADR-0193 D19 증보 T2) 「남는 위험(보안)」에 있다. 완전히 나누려면 팀원 호출용 연결을 따로 만든다(증보 10 결정 3의 「신호 전용 연결」과 같은 길).
 
 - **증보 포인터 (2026-12-14, `#7375` · Accepted 2026-12-14) — 완료와 함께 제안([ADR-0196 D31](0196-team-memory-v2.md#propose-on-complete)):** 팀원이 부른 일의 handle(`invokerRelation = teammate`)로 `oort_run_complete`를 부를 때 완료와 함께 제안 선택 인자는 받지 않는다. 인자가 실려 오면 제안은 저장 0건 · 감사 1줄 · 닫힌 거절 코드를 돌려주고, 실행 완료와 결과 글 게시는 그대로 성립한다(②의 도구 일곱 개 목록은 그대로다).

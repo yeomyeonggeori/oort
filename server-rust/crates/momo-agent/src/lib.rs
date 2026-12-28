@@ -157,6 +157,8 @@ pub mod classification;
 pub mod connector_trial;
 pub mod decider;
 pub mod dm;
+/// ADR-0217 증보 2026-12-28 (#8097) — what a message without a mention comes after, in a DM with at most two people.
+pub mod dm_follow;
 /// ADR-0240 D1 (#8158) — whether an agent came back with a picture the last time it was asked for one.
 pub mod drawing;
 pub mod effort;
@@ -616,9 +618,10 @@ pub use subscription::{
     SUBSCRIPTION_NOTICE_THROTTLE_SECONDS,
 };
 pub use thread_wake::{
-    find_unclaimed_dm_run_in_tx, find_unclaimed_team_ai_turns_in_tx,
-    find_unclaimed_thread_run_in_tx, load_thread_wake_target_in_tx, FoldPlace, UnclaimedTeamAiTurn,
-    UnclaimedThreadTurn, THREAD_REPLY_WAKE_REASON,
+    find_unclaimed_dm_run_in_tx, find_unclaimed_follow_up_run_in_tx,
+    find_unclaimed_team_ai_turns_in_tx, find_unclaimed_thread_run_in_tx,
+    load_thread_wake_target_in_tx, FoldPlace, UnclaimedTeamAiTurn, UnclaimedThreadTurn,
+    THREAD_REPLY_WAKE_REASON,
 };
 pub use usage::{
     agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_usage_in_tx,

@@ -69,8 +69,9 @@ pub(crate) fn agent_invited_body(creator_name: &str, agent_display_name: &str) -
 /// Card rows for `dm.agent.admit` (ADR-0217 · ADR-0221 D6).
 ///
 /// Pre-admission requests have no user trigger message, so the reading-scope row
-/// omits 「부른 메시지 하나」; hosted runtimes additionally warn that messages
-/// in this conversation are delivered to an external runtime.
+/// omits 「부른 메시지 하나」. Either card says that the conversation goes to an
+/// external runtime when the agent runs on one: whoever lets it in is told there
+/// (증보 2026-12-28, #8097).
 pub(crate) fn admission_card_rows(
     display_name: &str,
     handle: &str,
@@ -87,7 +88,7 @@ pub(crate) fn admission_card_rows(
         action_row("에이전트", format!("{display_name} (@{handle})")),
         action_row("읽는 범위", reading_scope),
     ];
-    if mode == AdmissionMode::PreAdmission && is_hosted {
+    if is_hosted {
         rows.push(action_row(
             "외부 전달",
             "이 대화의 글이 외부 런타임으로 전달돼요.",
@@ -100,14 +101,22 @@ pub(crate) fn admission_card_rows(
     rows
 }
 
-async fn humans(conn: &mut PgConnection, ws: Uuid, channel: Uuid) -> Result<Vec<Uuid>, DbError> {
+pub(super) async fn humans(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
     Ok(sqlx::query_scalar("SELECT m.id FROM membership ms JOIN member m ON m.workspace_id = ms.workspace_id AND m.id = ms.member_id WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL ORDER BY m.id FOR SHARE OF ms, m")
         .bind(ws).bind(channel).fetch_all(conn).await?)
 }
 
 // All admission/removal/vote writes serialize with the message spine, before
 // recording the cutover seq. No timestamp guessed by a client is authoritative.
-async fn lock_room(conn: &mut PgConnection, ws: Uuid, channel: Uuid) -> Result<bool, DbError> {
+pub(super) async fn lock_room(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar::<_, Uuid>("SELECT cs.channel_id FROM channel_seq cs JOIN channel c ON c.id = cs.channel_id WHERE c.workspace_id = $1 AND c.id = $2 AND c.kind = 'dm' AND c.archived_at IS NULL FOR UPDATE OF cs")
         .bind(ws).bind(channel).fetch_optional(conn).await?.is_some())
 }
@@ -786,7 +795,7 @@ pub(crate) async fn vote_in_tx(
         person,
         agent_id,
         &format!("{name}이 들어왔어요 · 이후 대화를 봐요"),
-        momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+        json!({"event": momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_JOINED}),
     )
     .await?
     {
@@ -825,16 +834,25 @@ pub(crate) async fn vote_in_tx(
     Ok(Ok(status))
 }
 
-/// A line about an agent that came or went. `false`: the conversation takes nothing new, and there is none (ADR-0241 D6, #8175).
-async fn system_line(
+/// A line about an agent that came or went, or that now answers at other times (`dm_agent_answers`, #8097). `event` is
+/// `{"event": …}` and what else a client needs to say it in its reader's language. `false`: the conversation takes nothing
+/// new, and there is none (ADR-0241 D6, #8175).
+pub(super) async fn system_line(
     conn: &mut PgConnection,
     ws: Uuid,
     channel: Uuid,
     author: Uuid,
     agent: Uuid,
     body: &str,
-    event: &str,
+    event: Value,
 ) -> Result<bool, DbError> {
+    let mut props = json!({
+        "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+        "agent_member_id": agent,
+    });
+    if let (Some(props), Value::Object(event)) = (props.as_object_mut(), event) {
+        props.extend(event);
+    }
     let sent = send_line_or_skip_in_tx(
         conn,
         ws,
@@ -843,11 +861,7 @@ async fn system_line(
             author_member_id: author,
             message_type: MessageType::System,
             body: Some(body.into()),
-            props: json!({
-                "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
-                "agent_member_id": agent,
-                "event": event,
-            }),
+            props,
             root_id: None,
             reply_to_id: None,
             client_msg_id: None,
@@ -942,7 +956,7 @@ async fn remove_seated_agent_under_room_lock_in_tx(
         actor,
         agent,
         &format!("{name}을 내보냈어요 · 이제 이 대화를 보지 못해요"),
-        momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+        json!({"event": momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED}),
     )
     .await?;
     write_audit(
@@ -1074,7 +1088,7 @@ mod tests {
     /// ADR-0221 D6 ⑪: pre-admission card wording omits 「부른 메시지 하나」 on the
     /// reading-scope row, and adds the hosted external-runtime delivery row only
     /// when the agent runs on a hosted runtime. `@`-mention cards keep their
-    /// existing wording untouched.
+    /// reading scope, and say the same of an external runtime (#8097).
     #[test]
     fn admission_card_rows_match_mode_and_hosted_runtime_contract() {
         let pre_managed = admission_card_rows("루나", "luna", false, AdmissionMode::PreAdmission);
@@ -1105,11 +1119,14 @@ mod tests {
         assert_eq!(pre_hosted[3]["label"], json!("내보내기"));
 
         let mention = admission_card_rows("루나", "luna", true, AdmissionMode::Mention);
-        assert_eq!(mention.len(), 3, "{mention:?}");
+        assert_eq!(mention.len(), 4, "{mention:?}");
         assert_eq!(
             mention[1]["value"],
             json!("들어온 뒤의 글과 부른 메시지 하나만 봐요. 이전 대화는 보지 않아요.")
         );
+        assert_eq!(mention[2], pre_hosted[2], "{mention:?}");
+        let mention_managed = admission_card_rows("루나", "luna", false, AdmissionMode::Mention);
+        assert_eq!(mention_managed.len(), 3, "{mention_managed:?}");
     }
 
     /// ADR-0221 D6: server-written `agent_invited` system line uses proper Korean

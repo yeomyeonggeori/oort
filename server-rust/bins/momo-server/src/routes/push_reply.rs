@@ -211,8 +211,11 @@ pub async fn reply(
                 .map_err(DbError::from)?;
 
                 // A7-3 2 — one lookup decides all six refusals alike.
-                let target: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
-                    "SELECT m.channel_id, m.root_id FROM message m \
+                let target: Option<(Uuid, Option<Uuid>, bool)> = sqlx::query_as(
+                    "SELECT m.channel_id, m.root_id, \
+                            EXISTS (SELECT 1 FROM member a WHERE a.workspace_id = m.workspace_id \
+                                       AND a.id = m.author_member_id AND a.kind = 'agent') \
+                       FROM message m \
                       WHERE m.id = $1 AND m.workspace_id = $2 AND m.deleted_at IS NULL \
                         AND EXISTS (SELECT 1 FROM push_dispatch_log l \
                                      WHERE l.workspace_id = $2 AND l.message_id = m.id \
@@ -227,7 +230,7 @@ pub async fn reply(
                 .fetch_optional(&mut *conn)
                 .await
                 .map_err(DbError::from)?;
-                let Some((channel_id, root_id)) = target else {
+                let Some((channel_id, root_id, answers_an_agent)) = target else {
                     return Err(ReplyFailure::Rejected(not_notified()));
                 };
 
@@ -259,6 +262,8 @@ pub async fn reply(
                     suppress_unfurl: false,
                     // A reply from the lock screen is not a call from the app (ADR-0222 증보 K1 표).
                     called_from_app: false,
+                    // Whom it answers is known here: under a person's line it goes on from no agent's answer (#8097).
+                    typed_now: answers_an_agent,
                     gates,
                 };
                 // A7-2 — no `sentVia`: the message reads like any other.

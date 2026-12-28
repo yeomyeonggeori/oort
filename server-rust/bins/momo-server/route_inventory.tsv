@@ -119,6 +119,7 @@ GET	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments	routes::attachments::list	auth::require_principal	member_write(rate_limit::MemberWrite::AttachmentList)
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/content	routes::attachments::content	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster	routes::attachment_media::poster	auth::require_principal	-
+GET	/v1/workspaces/{ws}/channels/{ch}/dm-agents	routes::dm_agent_answers::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/file-collections	routes::file_collections::list_channel_collections	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::get_channel_file_policy	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/files	routes::file_collections::list_channel_files	auth::require_principal	-
@@ -522,6 +523,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out	routes::a
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery	routes::agent_team_memory_grants::put_teammate_device_delivery	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/media	routes::attachment_media::set_media	auth::require_principal	member_write(rate_limit::MemberWrite::MediaWrite)
 PUT	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode	routes::dm_agent_answers::choose	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-leave	routes::dm_leave::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/messages/{root}/follow	routes::thread_follow::follow	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/messages/{root}/read	routes::thread_follow::mark_read	auth::require_principal	-

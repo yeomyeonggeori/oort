@@ -1,0 +1,415 @@
+//! Going on without an `@` in a DM with at most two people (ADR-0217 증보 2026-12-28, #8097).
+//!
+//! The third exit of the mention pass, beside the DM rule and the thread-reply wake, and no second router: it is asked only
+//! when nobody was addressed, it wakes **at most one** agent, and what it wakes passes the gates a mention passes and is
+//! written by the same [`enqueue_turn_in_tx`].
+//!
+//! | rule | the message | asked |
+//! |---|---|---|
+//! | [`WakeRule::Name`] | begins by calling the agent, or has `@이름야` in it | always |
+//! | [`WakeRule::Quote`] | quotes the agent | typed now, not turned off |
+//! | [`WakeRule::Answer`] | goes on from the agent's answer to its author | typed now, not turned off |
+//!
+//! The words are read by `momo_messaging::called` and the rows by `momo_agent::dm_follow`; both keep silent when in doubt.
+//! No model is asked: a message nobody called an agent with goes to nobody's model because of this file unless a rule says
+//! that it was said to that agent.
+//!
+//! **A refusal is silent**, as the thread-reply wake's is: an audit row at most and never a line in the conversation, for
+//! nobody called. The one answer there is goes to the sender alone, about a choice of theirs: a `routing` block that cannot
+//! be honoured is their 400, as a mention's is. What is asked **of** the person (the 「확인 뒤 전달」 request, the in-place channel card) is not raised.
+
+use momo_agent::dm_follow::{
+    agents_that_follow, load_what_it_comes_after_in_tx, own_lines_since_in_tx, Answer, WakeRule,
+};
+use momo_agent::find_unclaimed_follow_up_run_in_tx;
+use momo_messaging::called::{
+    called_at_the_start, has_words, names_in_the_room_in_tx, quoted_for_another, said_to_another,
+    tags_somebody, Named,
+};
+use momo_messaging::first_called_in_tx;
+
+use super::*;
+
+const DM_WAKE_QUEUED_ACTION: &str = "agent.dm_wake.queued";
+const DM_WAKE_SKIPPED_ACTION: &str = "agent.dm_wake.skipped";
+
+/// What the rules made of a message that addresses nobody.
+pub(crate) enum FollowUp {
+    /// It was said to an agent that sits here: its turn, or `None` when a waiting turn took the message in or a gate
+    /// refused it.
+    Judged(Option<QueuedMention>),
+    /// It was said to nobody. The agents named here answer in this conversation only when they are called, so a reply in
+    /// a thread of theirs does not wake them either.
+    SaidToNobody { called_only: Vec<Uuid> },
+}
+
+/// Is this message said to an agent although it mentions none, and to which? Then give that agent its turn.
+pub(crate) async fn follow_up_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    candidates: &[MentionCandidate],
+    audience: &DmAudience,
+) -> Result<Result<FollowUp, ApiError>, DbError> {
+    let seated = if send.author_is_human && !send.author_is_agent {
+        agents_that_follow(audience, send.author_member_id)
+    } else {
+        Vec::new()
+    };
+    let (agents, elsewhere): (Vec<&MentionCandidate>, Vec<&MentionCandidate>) = candidates
+        .iter()
+        .partition(|candidate| seated.contains(&candidate.member_id));
+    let mut called_only = Vec::new();
+    if agents.is_empty() {
+        return Ok(Ok(FollowUp::SaidToNobody { called_only }));
+    }
+    let mut said_to = called_by_name_in_tx(&mut *conn, send, &agents, &elsewhere)
+        .await?
+        .map(|agent| (agent, WakeRule::Name));
+    if said_to.is_none() {
+        let after = load_what_it_comes_after_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            send.channel_id,
+            send.message_id,
+        )
+        .await?;
+        // What the message points at: what it quotes, and with no quote the answer right before it.
+        let (points_at, goes_on_from) = match after.quoted_author {
+            Some(quoted) => (after.quoted_an_agent.then_some(quoted), None),
+            None => (
+                after.answer.map(|answer| answer.agent_member_id),
+                after.answer,
+            ),
+        };
+        called_only = after.called_only;
+        let agent = agents
+            .iter()
+            .find(|agent| points_at == Some(agent.member_id));
+        if let Some(agent) = agent {
+            let may = send.typed_now
+                && agent.thread_reply_wake
+                && !called_only.contains(&agent.member_id)
+                && has_words(send.body)
+                && !tags_somebody(send.body);
+            if may && !said_to_another_in_tx(&mut *conn, send, agent, goes_on_from).await? {
+                let rule = goes_on_from.map_or(WakeRule::Quote, |_| WakeRule::Answer);
+                said_to = Some((*agent, rule));
+            }
+        }
+    }
+    let Some((agent, rule)) = said_to else {
+        return Ok(Ok(FollowUp::SaidToNobody { called_only }));
+    };
+    // ADR-0229 D1-6: an agent its author may not see is nobody here too.
+    let visible = momo_messaging::members_visible_to_viewer_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        send.author_member_id,
+        &[agent.member_id],
+    )
+    .await?;
+    if !visible.contains(&agent.member_id) {
+        return Ok(Ok(FollowUp::SaidToNobody { called_only }));
+    }
+    let woken = wake_in_tx(&mut *conn, send, agent, rule).await?;
+    Ok(woken.map(FollowUp::Judged))
+}
+
+/// The agent the message calls by name: at its beginning, or with an `@` that has words attached to the name (an exact
+/// `@name` was a mention, and never came here). Of two, the one called first. The agents that sit `elsewhere` are nobody to
+/// call here, and still names a line may begin with.
+async fn called_by_name_in_tx<'a>(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agents: &[&'a MentionCandidate],
+    elsewhere: &[&MentionCandidate],
+) -> Result<Option<&'a MentionCandidate>, DbError> {
+    let named: Vec<Named> = agents.iter().map(|agent| names_of(agent)).collect();
+    let mut called = called_at_the_start(send.body, &named);
+    if called.is_some() {
+        // The other person may have a longer name that begins with the agent's, and the line may begin with a list. Of the
+        // agents elsewhere only those its author may see are anybody (ADR-0229 D1-6).
+        let mut names =
+            names_in_the_room_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
+        if !elsewhere.is_empty() {
+            let ids: Vec<Uuid> = elsewhere.iter().map(|agent| agent.member_id).collect();
+            let visible = momo_messaging::members_visible_to_viewer_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                send.author_member_id,
+                &ids,
+            )
+            .await?;
+            let seen = elsewhere
+                .iter()
+                .filter(|agent| visible.contains(&agent.member_id));
+            names.extend(seen.map(|agent| names_of(agent)));
+        }
+        // Nobody calls themselves, whatever name they share with an agent.
+        names.retain(|member| member.member_id != send.author_member_id);
+        called = called_at_the_start(send.body, &names);
+    }
+    let by_name = |member: Uuid| {
+        agents
+            .iter()
+            .find(|agent| agent.member_id == member)
+            .copied()
+    };
+    if let Some(agent) = called.and_then(by_name) {
+        return Ok(Some(agent));
+    }
+    let listeners: Vec<(Uuid, Vec<String>)> = named
+        .into_iter()
+        .map(|agent| {
+            let mut names = agent.other_names;
+            names.push(agent.display_name);
+            (agent.member_id, names)
+        })
+        .collect();
+    Ok(
+        first_called_in_tx(&mut *conn, send.workspace_id, send.body, &listeners)
+            .await?
+            .and_then(by_name),
+    )
+}
+
+fn names_of(agent: &MentionCandidate) -> Named {
+    Named {
+        member_id: agent.member_id,
+        is_agent: true,
+        display_name: agent.display_name.clone(),
+        other_names: std::iter::once(agent.handle.clone())
+            .chain(agent.aliases.iter().cloned())
+            .collect(),
+    }
+}
+
+/// Do its words say that a message which points at `agent` was said to somebody else in the room?
+///
+/// A quote says whom the line is for, so one that quotes the agent is somebody else's only when it calls them or speaks of
+/// the agent. One that goes on from an answer is so wherever it names them, and so is one whose author has turned to
+/// somebody else since they asked: 「○○님 이거 보세요」 and then 「모레 어때요?」 are both said to that person, whether the
+/// answer came before the first or after it.
+async fn said_to_another_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    goes_on_from: Option<Answer>,
+) -> Result<bool, DbError> {
+    let mut others =
+        names_in_the_room_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
+    others.retain(|member| ![agent.member_id, send.author_member_id].contains(&member.member_id));
+    let listener = names_of(agent);
+    let Some(answer) = goes_on_from else {
+        return Ok(quoted_for_another(send.body, &listener, &others));
+    };
+    if said_to_another(send.body, &listener, &others) {
+        return Ok(true);
+    }
+    let since = own_lines_since_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        send.channel_id,
+        send.author_member_id,
+        answer,
+        send.message_seq,
+    )
+    .await?;
+    Ok(since
+        .iter()
+        .any(|(line, quotes_another)| *quotes_another || said_to_another(line, &listener, &others)))
+}
+
+/// Give `agent` the message through the gates of a mention, in their order.
+async fn wake_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    rule: WakeRule,
+) -> Result<Result<Option<QueuedMention>, ApiError>, DbError> {
+    let addressing = Addressing::FollowUp(rule);
+    let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
+    let closed = match teammate {
+        Some(TeammateRoute::Closed(reason)) => Some(reason.as_str()),
+        // Nobody called, so nobody is asked whether the call may go on.
+        Some(TeammateRoute::ConfirmFirst) => Some("wake_not_forwarded"),
+        _ => None,
+    };
+    if let Some(outcome) = closed {
+        skipped_in_tx(&mut *conn, send, agent, rule, SKIP_TEAMMATE_CALL_CLOSED).await?;
+        record_teammate_call(&mut *conn, send, agent, None, outcome).await?;
+        return Ok(Ok(None));
+    }
+    let gate = message_gate_in_tx(&mut *conn, agent, send, addressing).await?;
+    let DeliveryGate::Open {
+        hosted_connection_id,
+    } = gate
+    else {
+        skipped_in_tx(&mut *conn, send, agent, rule, gate.skip_reason()).await?;
+        return Ok(Ok(None));
+    };
+    // One thing said in two bubbles is one turn, while nobody has picked the first one up. A message that calls the agent
+    // or quotes it says what it is about by itself, and a `routing` block is a choice the waiting turn did not make.
+    if rule == WakeRule::Answer && send.routing.is_none() {
+        if let Some(run_id) = join_waiting_turn_in_tx(&mut *conn, send, agent).await? {
+            let why = "coalesced_into_queued_run";
+            audit_in_tx(
+                &mut *conn,
+                send,
+                agent,
+                rule,
+                DM_COALESCED_ACTION,
+                why,
+                Some(run_id),
+            )
+            .await?;
+            return Ok(Ok(None));
+        }
+    }
+    let routing = match resolve_mention_routing_with_shared_runner(
+        agent,
+        send.routing,
+        send.shared_runner_allowed_models,
+    ) {
+        Ok(routing) => routing,
+        // What the sender chose just now. A model stored with the agent that it may not use any more is not theirs.
+        Err(invalid)
+            if send.routing.is_some_and(|chosen| {
+                chosen.model.is_some() || !matches!(invalid, RoutingInvalid::ModelNotAllowed)
+            }) =>
+        {
+            return Ok(Err(ApiError::bad_request(invalid.to_string())));
+        }
+        Err(_) => {
+            skipped_in_tx(&mut *conn, send, agent, rule, "routing_unavailable").await?;
+            return Ok(Ok(None));
+        }
+    };
+    let invoker = match teammate {
+        Some(route) => turn_invoker_in_tx(&mut *conn, send, agent, route).await?,
+        None => None,
+    };
+    let queued = enqueue_turn_in_tx(
+        &mut *conn,
+        send,
+        &trigger_of(send),
+        agent,
+        Turn {
+            // A mention's: the author is who asked, and one message starts one run whatever brought it here.
+            trigger: RunTrigger::Mention {
+                message_id: send.message_id,
+                agent_member_id: agent.member_id,
+            },
+            addressing,
+            // Unlike a thread reply's, this line was said to the agent: what its sender chose is a choice for it.
+            requested: send.routing,
+            wake_reason: None,
+            queued_action: DM_WAKE_QUEUED_ACTION,
+            announce_offline_queue: false,
+            invoker,
+            signal: None,
+        },
+        hosted_connection_id,
+        &routing,
+        &mut None,
+    )
+    .await?;
+    if queued.is_some() && teammate == Some(TeammateRoute::Teammate) {
+        record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
+    }
+    Ok(Ok(queued))
+}
+
+fn trigger_of<'a>(send: &MentionSend<'a>) -> MentionTrigger<'a> {
+    MentionTrigger {
+        workspace_id: send.workspace_id,
+        channel_id: send.channel_id,
+        message_id: send.message_id,
+        message_seq: send.message_seq,
+        author_member_id: send.author_member_id,
+        body: send.body,
+        hlc_ts: send.hlc_ts,
+    }
+}
+
+/// The audit row of a message that was said to `agent` and that a gate keeps from it.
+pub(super) async fn skipped_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    rule: WakeRule,
+    reason: &str,
+) -> Result<(), DbError> {
+    let action = DM_WAKE_SKIPPED_ACTION;
+    audit_in_tx(conn, send, agent, rule, action, reason, None).await
+}
+
+/// The audit row of a message that started no turn of its own, in the schema of the mention outcomes: ids only.
+async fn audit_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    rule: WakeRule,
+    action: &'static str,
+    reason: &str,
+    run_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    let trigger = trigger_of(send);
+    let mut detail = mention_diagnostic_detail(&trigger, agent, reason, run_id, None, None, None);
+    stamp_addressing(&mut detail, Addressing::FollowUp(rule));
+    let mut entry = AuditEntry::new(send.workspace_id, action)
+        .by(send.author_member_id)
+        .about(agent.member_id)
+        .target("message", send.message_id)
+        .via_token(send.via_token_id)
+        .with_schema(MENTION_DIAGNOSTIC_SCHEMA, detail);
+    if let Some(run_id) = run_id {
+        entry = entry.run(run_id);
+    }
+    write_audit(conn, &entry).await?;
+    Ok(())
+}
+
+/// Fold the message into the sender's own turn that nobody has picked up (ADR-0245 CQ8), and say which run took it.
+async fn join_waiting_turn_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+) -> Result<Option<Uuid>, DbError> {
+    if is_team_ai(agent) {
+        return join_team_ai_turn_in_tx(&mut *conn, send, agent, FoldPlace::FollowUp).await;
+    }
+    let waiting = find_unclaimed_follow_up_run_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        agent.member_id,
+        send.channel_id,
+        send.message_id,
+    )
+    .await?;
+    let Some(turn) = waiting else {
+        return Ok(None);
+    };
+    // A 「만들기」 request is a turn of its own (ADR-0218 §22).
+    if momo_messaging::message_is_make_request_in_tx(&mut *conn, send.workspace_id, send.message_id)
+        .await?
+    {
+        return Ok(None);
+    }
+    let window = agent_context_window_for_member_in_tx(
+        &mut *conn,
+        send.channel_id,
+        send.message_id,
+        send.context_max_messages,
+        Some(agent.member_id),
+    )
+    .await?;
+    let refreshed = momo_outbox::refresh_pending_agent_job_recent_messages_in_tx(
+        &mut *conn,
+        send.workspace_id,
+        turn.job_outbox_id,
+        &Value::Array(window),
+    )
+    .await?;
+    Ok(refreshed.then_some(turn.run_id))
+}
