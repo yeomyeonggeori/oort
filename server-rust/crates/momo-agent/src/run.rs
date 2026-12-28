@@ -519,7 +519,9 @@ async fn work_item_for_new_run_in_tx(
 pub struct RunOrigin {
     /// A person on a full app session called this run just now: `agent_run.called_via = 'app'`. True on
     /// exactly three paths (the app's message send, 「지금 보내기」, 「맡기기」). It never widens what a run
-    /// may do and is carried by no response, frame or audit row.
+    /// may do and is carried by no response, frame or audit row. An agent that came in by an invite is told
+    /// one thing made from it, and only of its inviter's own call (`work.askedByInviter`, ADR-0162 증보 22,
+    /// [`crate::invited_request`]).
     pub called_from_app: bool,
     /// 「맡기기」 only: the person who sent the request (`agent_run.requested_by_member_id`). A record of
     /// who asked; `on_behalf_of_member_id` stays empty, so no action permission is judged from it.

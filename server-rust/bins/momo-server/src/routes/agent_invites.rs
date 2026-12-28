@@ -48,9 +48,9 @@ use momo_auth::agent_invite::{
 };
 use momo_auth::{
     active_workspace_role, active_workspace_role_for_update, agent_invite_code_workspace_id,
-    AgentBearerIdentity, AgentInvite, AgentInviteClosedReason, AgentInviteEnd, AgentInviteGrant,
-    AgentInviteParty, AgentInviteStatus, HostedProof, Principal, AGENT_INVITE_DAILY_AGENT_LIMIT,
-    AGENT_INVITE_OPEN_LIMIT, HOSTED_AGENT_PORT_AUDIENCE,
+    AgentBearerIdentity, AgentInvite, AgentInviteChoices, AgentInviteClosedReason, AgentInviteEnd,
+    AgentInviteGrant, AgentInviteParty, AgentInviteStatus, HostedProof, Principal,
+    AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_OPEN_LIMIT, HOSTED_AGENT_PORT_AUDIENCE,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
@@ -461,6 +461,7 @@ fn dto(invite: AgentInvite) -> AgentInviteDto {
         agent_member_id: invite.agent_member_id.to_string(),
         channel_id: invite.channel_id.to_string(),
         approved_scopes: invite.approved_scopes.clone(),
+        is_my_assistant: invite.is_my_assistant,
         entry: invite.entry.clone(),
         status: status.to_string(),
         closed_reason,
@@ -476,7 +477,7 @@ fn dto(invite: AgentInvite) -> AgentInviteDto {
 struct CreateInput {
     display_name: String,
     handle: String,
-    grant: AgentInviteGrant,
+    choices: AgentInviteChoices,
 }
 
 /// The create body, a closed object. Read only after permission and switches.
@@ -486,12 +487,10 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
     let object = value
         .as_object()
         .ok_or_else(|| invalid("the body must be a JSON object"))?;
-    if object
-        .keys()
-        .any(|key| !["displayName", "handle", "approvedScopes"].contains(&key.as_str()))
-    {
+    const KEYS: [&str; 4] = ["displayName", "handle", "approvedScopes", "isMyAssistant"];
+    if object.keys().any(|key| !KEYS.contains(&key.as_str())) {
         return Err(invalid(
-            "the body accepts displayName, handle and approvedScopes only",
+            "the body accepts displayName, handle, approvedScopes and isMyAssistant only",
         ));
     }
     let text = |key: &str| object.get(key).and_then(Value::as_str);
@@ -515,10 +514,20 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
             })?
         }
     };
+    // An app that does not know the choice says nothing, and nothing is 「아니요」 (증보 22).
+    let is_my_assistant = match object.get("isMyAssistant") {
+        None => false,
+        Some(said) => said
+            .as_bool()
+            .ok_or_else(|| invalid("isMyAssistant must be true or false"))?,
+    };
     Ok(CreateInput {
         display_name: requested_display_name(display_name)?,
         handle: requested_handle(handle)?,
-        grant,
+        choices: AgentInviteChoices {
+            grant,
+            is_my_assistant,
+        },
     })
 }
 
@@ -650,7 +659,7 @@ pub async fn create(
                     agent.id,
                     channel_id,
                     member_id,
-                    input.grant,
+                    input.choices,
                 )
                 .await?;
                 audit_created_in_tx(conn, &invite, via_token_id, None).await?;
@@ -685,6 +694,7 @@ async fn audit_created_in_tx(
     let mut detail = json!({
         "channel_id": invite.channel_id,
         "approved_scopes": invite.approved_scopes,
+        "is_my_assistant": invite.is_my_assistant,
         "entry": invite.entry,
         "expires_at_ms": invite.expires_at_ms,
     });
@@ -989,8 +999,8 @@ pub async fn renew(
                 {
                     return Err(DbError::from(sqlx::Error::RowNotFound));
                 }
-                // The set its maker chose, never another one.
-                let grant = previous.grant().ok_or(sqlx::Error::RowNotFound)?;
+                // What its maker chose, never anything else.
+                let choices = previous.choices().ok_or(sqlx::Error::RowNotFound)?;
                 let (invite, code) = insert_agent_invite_in_tx(
                     conn,
                     workspace_id,
@@ -998,7 +1008,7 @@ pub async fn renew(
                     previous.agent_member_id,
                     previous.channel_id,
                     member_id,
-                    grant,
+                    choices,
                 )
                 .await?;
                 audit_created_in_tx(conn, &invite, via_token_id, Some(previous.id)).await?;

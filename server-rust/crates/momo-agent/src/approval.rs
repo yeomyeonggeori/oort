@@ -68,6 +68,7 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::invited_request::payload_without_waiting_calls;
 use crate::provisioning::ModelSource;
 
 use crate::tools::{ToolCall, ToolGrant};
@@ -440,7 +441,7 @@ pub async fn read_approval_payload_in_tx(
     Ok(Some((
         row.try_get("action_type").map_err(DbError::from)?,
         row.try_get("status_label").map_err(DbError::from)?,
-        row.try_get("payload").map_err(DbError::from)?,
+        payload_without_waiting_calls(row.try_get("payload").map_err(DbError::from)?),
     )))
 }
 
@@ -481,7 +482,7 @@ pub async fn lock_approval_in_tx(
         requested_by: row.try_get("requested_by").map_err(DbError::from)?,
         request_message_id: row.try_get("request_message_id").map_err(DbError::from)?,
         action_type: row.try_get("action_type").map_err(DbError::from)?,
-        payload: row.try_get("payload").map_err(DbError::from)?,
+        payload: payload_without_waiting_calls(row.try_get("payload").map_err(DbError::from)?),
         status: row.try_get("status_label").map_err(DbError::from)?,
         expires_at: row.try_get("expires_at").map_err(DbError::from)?,
         agent_model: row.try_get("agent_model").map_err(DbError::from)?,
@@ -757,7 +758,7 @@ pub async fn list_approval_page_in_tx(
                 request_message_id: row.try_get("request_message_id")?,
                 requested_by: row.try_get("requested_by")?,
                 action_type: row.try_get("action_type")?,
-                payload: row.try_get("payload")?,
+                payload: payload_without_waiting_calls(row.try_get("payload")?),
                 status: row.try_get("status_label")?,
                 decided_by: row.try_get("decided_by")?,
                 decided_at: row.try_get("decided_at")?,
@@ -877,7 +878,7 @@ pub async fn run_approval_facts_in_tx(
                 channel_id: row.try_get("channel_id")?,
                 status: row.try_get("status_label")?,
                 action_type: row.try_get("action_type")?,
-                payload: row.try_get("payload")?,
+                payload: payload_without_waiting_calls(row.try_get("payload")?),
                 expires_at: row.try_get("expires_at")?,
                 line: public_card_line(row.try_get("line")?),
             })
@@ -1238,7 +1239,7 @@ pub async fn overdue_approvals_in_tx(
                 run_id: row.try_get("run_id")?,
                 channel_id: row.try_get("channel_id")?,
                 requested_by: row.try_get("requested_by")?,
-                payload: row.try_get("payload")?,
+                payload: payload_without_waiting_calls(row.try_get("payload")?),
             })
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()

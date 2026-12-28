@@ -121,9 +121,10 @@ pub use agent_credential::{
 };
 pub use agent_invite::{
     agent_invite_code_workspace_id, connection_is_invite_managed_in_tx,
-    newest_invites_of_connections_in_tx, AgentInvite, AgentInviteClosedReason, AgentInviteEnd,
-    AgentInviteGrant, AgentInviteParty, AgentInviteStatus, AGENT_INVITE_CODE_PREFIX,
-    AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_DIRECT_SCOPES, AGENT_INVITE_OPEN_LIMIT,
+    newest_invites_of_connections_in_tx, AgentInvite, AgentInviteChoices, AgentInviteClosedReason,
+    AgentInviteEnd, AgentInviteGrant, AgentInviteParty, AgentInviteStatus,
+    AGENT_INVITE_CODE_PREFIX, AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_DIRECT_SCOPES,
+    AGENT_INVITE_OPEN_LIMIT,
 };
 pub use agent_scope::{
     is_gateway_callback_route, required_agent_scope, SCOPE_AGENT_INBOX_READ, SCOPE_AGENT_JOBS_READ,
