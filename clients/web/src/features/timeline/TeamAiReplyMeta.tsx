@@ -15,14 +15,14 @@ import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
-// 도우미 답 아래의 꼬리 (ADR-0201 증보 v2 H4·H5·H9-I9, #3893).
+// 도우미 답 아래의 꼬리 (ADR-0201 증보 v2 H4·H5, #3893).
 //
-//   찾아본 것: 메시지 검색 · #마케팅 읽기          [팀 AI · Claude Sonnet 4.5]
+//   찾아본 것: 메시지 검색 · #마케팅 읽기
 //   출처  1 제목 · example.com ↗   2 …
 //
 // 서버가 적은 사실이고 모델이 쓴 글이 아니다. 그래서 본문보다 한 단계 작고 흐리며(meta),
-// 본문 속 링크를 출처로 승격하지 않는다. 칸이 없으면 코어가 null 을 내고 이 컴포넌트는
-// 서지 않는다(옛 서버 · 카드만 낸 답).
+// 본문 속 링크를 출처로 승격하지 않는다. 보일 것이 없으면 코어가 null 을 내고 이 컴포넌트는
+// 서지 않는다(찾아본 것이 없는 답 · 옛 서버 · 카드만 낸 답): 말풍선 아래 빈 자리도 없다.
 //
 // 「쓴 앱」 줄(ADR-0113 증보 2 E8·E10, #3950)이 이 꼬리의 첫 줄로 선다 — 따로 만든 영수증이
 // 아니라 같은 꼬리의 확장이다. 앱을 쓴 답에만 서고(보고가 없으면 줄 자체가 없다), 메시지마다
@@ -30,8 +30,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 「이 채널 n명에게 보여요」, 개인 앱이면 「요약만」이 원칙이라는 것과 oort 가 확인하지 못한다는
 // 것을 함께 적는다.
 //
-// 모델 칩은 `@claude` 로 불렀는데 팀 키가 다른 공급자일 때 그 사실을 보이는 자리다(H9-I9).
-// 상태가 아니라 이름이라 색을 쓰지 않는다: 회색 바탕 + 흐린 글자.
+// 어떤 모델이 답했는지는 여기에 세우지 않는다(ADR-0201 증보 2026-12-28, #8097).
 // =============================================================================
 
 export function TeamAiReplyMeta({
@@ -39,7 +38,7 @@ export function TeamAiReplyMeta({
   chips,
 }: {
   meta: Meta;
-  /** 모델 칩 옆에 서는 칩들(Hermes 도움, #5375). 같은 줄·같은 모양이다. */
+  /** 「찾아본 것」 줄 옆에 서는 칩들(Hermes 도움, #5375). 같은 줄이다. */
   chips?: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
@@ -78,7 +77,7 @@ export function TeamAiReplyMeta({
           )}
         </div>
       )}
-      {(meta.toolsLine !== null || meta.modelChip !== null || chips !== undefined) && (
+      {(meta.toolsLine !== null || chips !== undefined) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {meta.toolsLine !== null && (
             <p
@@ -90,14 +89,6 @@ export function TeamAiReplyMeta({
               <span aria-hidden="true">{meta.toolsLine}</span>
               <span className="sr-only">{meta.toolsSpoken}</span>
             </p>
-          )}
-          {meta.modelChip !== null && (
-            <span
-              className="rounded-md bg-muted-soft px-2 py-px text-timestamp font-semibold text-ink-muted"
-              data-testid="team-ai-model-chip"
-            >
-              {meta.modelChip}
-            </span>
           )}
           {chips}
         </div>

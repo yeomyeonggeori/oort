@@ -110,10 +110,7 @@ import type {SendFailure} from './sendMark';
 import {SystemLine} from './SystemLine';
 import {SeatRequestCard} from './SeatRequestCard';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
-import {
-  formatChannelAutomationNotice,
-  parseChannelAutomationNotice,
-} from '@momo/core/features/timeline/channelAutomationNotice';
+import {systemLineText} from '@momo/core/features/timeline/systemLine';
 import {
   dedupeChannelNoticeTimelineItems,
   isSystemLineMessage,
@@ -3678,14 +3675,7 @@ function TimelineInner({
         return line(<SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />);
       }
       if (isSystemLineMessage(item.message)) {
-        const notice = parseChannelAutomationNotice(item.message);
-        const lineText =
-          notice !== null
-            ? formatChannelAutomationNotice(notice, formatMessage, {
-                resolveMemberName: memberId => memberFor(directory, memberId)?.displayName,
-              })
-            : (item.message.body ?? '');
-        return line(<SystemLine text={lineText} />);
+        return line(<SystemLine text={systemLineText(item.message, formatMessage, memberId => memberFor(directory, memberId)?.displayName)} />);
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).

@@ -720,7 +720,6 @@
   "timeline.teamAiReply.appsSpoken": "쓴 앱, {parts}",
   "timeline.teamAiReply.toolsLine": "찾아본 것: {tools}",
   "timeline.teamAiReply.toolsLineMore": "찾아본 것: {tools} 외 {rest, number}개",
-  "timeline.teamAiReply.modelChip": "팀 AI · {model}",
   "timeline.teamAiReply.detailsOpen": "자세히",
   "timeline.teamAiReply.detailsClose": "접기",
   "timeline.teamAiReply.sourcesLabel": "출처",
@@ -950,5 +949,13 @@
   "timeline.requestCard.stopOver": "이미 끝난 일이에요.",
   "timeline.requestCard.stopForbidden": "이 대화의 멤버만 멈출 수 있어요.",
   "timeline.requestCard.stopFailed": "멈추지 못했어요. 잠시 뒤에 다시 해 주세요.",
-  "timeline.requestCard.agentSettings": "에이전트 설정 열기"
+  "timeline.requestCard.agentSettings": "에이전트 설정 열기",
+  "timeline.systemLine.agentJoined": "{agent}{josa, select, final {이} other {가}} 들어왔어요",
+  "timeline.systemLine.agentRemoved": "{agent}{josa, select, final {을} other {를}} 내보냈어요",
+  "timeline.systemLine.agentInvited": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 불렀어요",
+  "timeline.systemLine.groupCreated": "{actor} 님이 이 대화를 만들었어요",
+  "timeline.systemLine.renamed": "{actor} 님이 대화 이름을 「{name}」{josa, select, euro {으로} other {로}} 바꿨어요",
+  "timeline.systemLine.nameCleared": "{actor} 님이 대화 이름을 지웠어요",
+  "timeline.systemLine.memberLeft": "{actor} 님이 나갔어요",
+  "timeline.systemLine.byAuthor": "{name} · {body}"
 }

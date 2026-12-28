@@ -113,7 +113,7 @@ describe("team_ai_delegated 읽기", () => {
     expect(teamAiDelegationsFor({ props, state: "deleted" })).toEqual([]);
   });
 
-  it("칩 칸만 있는 답은 기존 꼬리(찾아본 것·출처·모델 칩)를 새로 세우지 않는다 — 화면의 꼬리는 그대로다", () => {
+  it("칩 칸만 있는 답은 기존 꼬리(찾아본 것·출처)를 새로 세우지 않는다 — 화면의 꼬리는 그대로다", () => {
     expect(
       parseTeamAiReplyMeta({
         source: "team_ai",

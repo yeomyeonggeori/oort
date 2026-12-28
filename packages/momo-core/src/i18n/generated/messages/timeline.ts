@@ -740,6 +740,14 @@ export const messageKeys = [
   "timeline.spawnHost.unavailable",
   "timeline.streamStop.cancelled",
   "timeline.streamStop.cutOff",
+  "timeline.systemLine.agentInvited",
+  "timeline.systemLine.agentJoined",
+  "timeline.systemLine.agentRemoved",
+  "timeline.systemLine.byAuthor",
+  "timeline.systemLine.groupCreated",
+  "timeline.systemLine.memberLeft",
+  "timeline.systemLine.nameCleared",
+  "timeline.systemLine.renamed",
   "timeline.teamAi.delegateButton",
   "timeline.teamAi.delegateQuoted",
   "timeline.teamAi.delegateReason",
@@ -771,7 +779,6 @@ export const messageKeys = [
   "timeline.teamAiReply.detailsClose",
   "timeline.teamAiReply.detailsOpen",
   "timeline.teamAiReply.exposure",
-  "timeline.teamAiReply.modelChip",
   "timeline.teamAiReply.onBehalfOf",
   "timeline.teamAiReply.otherApp",
   "timeline.teamAiReply.personalNote",
@@ -2103,6 +2110,37 @@ export const argumentSpecs = {
   "timeline.spawnHost.unavailable": {},
   "timeline.streamStop.cancelled": {},
   "timeline.streamStop.cutOff": {},
+  "timeline.systemLine.agentInvited": {
+    "actor": "string",
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.agentJoined": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.agentRemoved": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.byAuthor": {
+    "body": "string",
+    "name": "string"
+  },
+  "timeline.systemLine.groupCreated": {
+    "actor": "string"
+  },
+  "timeline.systemLine.memberLeft": {
+    "actor": "string"
+  },
+  "timeline.systemLine.nameCleared": {
+    "actor": "string"
+  },
+  "timeline.systemLine.renamed": {
+    "actor": "string",
+    "josa": "string",
+    "name": "string"
+  },
   "timeline.teamAi.delegateButton": {
     "name": "string"
   },
@@ -2190,9 +2228,6 @@ export const argumentSpecs = {
   "timeline.teamAiReply.detailsOpen": {},
   "timeline.teamAiReply.exposure": {
     "count": "number"
-  },
-  "timeline.teamAiReply.modelChip": {
-    "model": "string"
   },
   "timeline.teamAiReply.onBehalfOf": {
     "owner": "string"
@@ -3240,6 +3275,14 @@ export interface MessageArgs {
   "timeline.spawnHost.unavailable": Record<string, never>;
   "timeline.streamStop.cancelled": Record<string, never>;
   "timeline.streamStop.cutOff": Record<string, never>;
+  "timeline.systemLine.agentInvited": { actor: string; agent: string; josa: string };
+  "timeline.systemLine.agentJoined": { agent: string; josa: string };
+  "timeline.systemLine.agentRemoved": { agent: string; josa: string };
+  "timeline.systemLine.byAuthor": { body: string; name: string };
+  "timeline.systemLine.groupCreated": { actor: string };
+  "timeline.systemLine.memberLeft": { actor: string };
+  "timeline.systemLine.nameCleared": { actor: string };
+  "timeline.systemLine.renamed": { actor: string; josa: string; name: string };
   "timeline.teamAi.delegateButton": { name: string };
   "timeline.teamAi.delegateQuoted": { mention: string };
   "timeline.teamAi.delegateReason": { reason: string };
@@ -3271,7 +3314,6 @@ export interface MessageArgs {
   "timeline.teamAiReply.detailsClose": Record<string, never>;
   "timeline.teamAiReply.detailsOpen": Record<string, never>;
   "timeline.teamAiReply.exposure": { count: number };
-  "timeline.teamAiReply.modelChip": { model: string };
   "timeline.teamAiReply.onBehalfOf": { owner: string };
   "timeline.teamAiReply.otherApp": Record<string, never>;
   "timeline.teamAiReply.personalNote": Record<string, never>;
