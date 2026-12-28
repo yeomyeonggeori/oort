@@ -147,6 +147,8 @@ pub(crate) mod tests {
             model: "m".into(),
             messages: vec![ChatMessage::user("hi")],
             max_tokens: None,
+            room: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         }
@@ -355,6 +357,54 @@ pub(crate) mod tests {
             let sent: serde_json::Value =
                 serde_json::from_str(&bodies.lock().unwrap()[0]).expect("a JSON body");
             assert!(sent.get("provider").is_none(), "{provider_slug:?}: {sent}");
+        }
+    }
+
+    /// #8097: a gateway is sent the very bytes it was always sent, whatever the model is called and whoever waits
+    /// for the answer. Room for thought and `effort` are for a wire and a host known to take them.
+    #[tokio::test]
+    async fn a_gateway_is_sent_the_bytes_it_was_always_sent() {
+        let mut asked = request();
+        asked.model = "claude-sonnet-5-6".into();
+        asked.messages = vec![ChatMessage::system("짧게"), ChatMessage::user("hi")];
+        asked.max_tokens = Some(40);
+        let mut unseen = asked.clone();
+        unseen.background = true;
+        let mut chosen = asked.clone();
+        chosen.provider = Some("openai-codex".into());
+        chosen.model = "gpt-6.2-sol".into();
+        chosen.max_tokens = Some(1024);
+        chosen.tools = vec![serde_json::json!({"type":"function","function":{"name":"lookup"}})];
+        for (request, bytes) in [
+            (
+                request(),
+                r#"{"max_tokens":null,"messages":[{"content":"hi","role":"user"}],"model":"m","stream":false}"#,
+            ),
+            (
+                asked,
+                r#"{"max_tokens":40,"messages":[{"content":"짧게","role":"system"},{"content":"hi","role":"user"}],"model":"claude-sonnet-5-6","stream":false}"#,
+            ),
+            (
+                unseen,
+                r#"{"max_tokens":40,"messages":[{"content":"짧게","role":"system"},{"content":"hi","role":"user"}],"model":"claude-sonnet-5-6","stream":false}"#,
+            ),
+            (
+                chosen,
+                r#"{"max_tokens":1024,"messages":[{"content":"짧게","role":"system"},{"content":"hi","role":"user"}],"model":"gpt-6.2-sol","provider":"openai-codex","stream":false,"tools":[{"function":{"name":"lookup"},"type":"function"}]}"#,
+            ),
+        ] {
+            let (port, bodies) = body_capturing_service().await;
+            provider(
+                operator_env_policy(),
+                ScriptedLookup::new(&[&["127.0.0.1"]]),
+            )
+            .complete(
+                &endpoint(format!("http://hermes.internal:{port}/v1")),
+                &request,
+            )
+            .await
+            .expect("completes");
+            assert_eq!(bodies.lock().unwrap()[..], [bytes]);
         }
     }
 

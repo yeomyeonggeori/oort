@@ -34,8 +34,8 @@ use crate::team_ai_hermes::{DelegateCode, HermesKind};
 use crate::team_ai_hermes_request::fold;
 use crate::team_ai_tools::{data_text, ToolOutcome};
 
-/// How long Hermes may take, by kind (P4 「시간」 [추정], measured later). The helper's own 「호출당 20초·전체
-/// 45초」 is counted separately.
+/// How long Hermes may take, by kind (P4 「시간」 [추정], measured later). The helper's own clocks
+/// (`team_ai::MODEL_TIMEOUT_SECS`) are counted separately.
 pub const SEARCH_DEADLINE_SECS: u64 = 60;
 pub const IMAGE_DEADLINE_SECS: u64 = 120;
 

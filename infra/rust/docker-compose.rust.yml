@@ -292,6 +292,11 @@ services:
       # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
       # delivery above must be on too; unset = off.
       MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}
+      # ADR-0162 증보 22 (#8092): wake addresses, which an outside agent's own script looks at so that its AI is
+      # started only when something waits for it. Exact lowercase `true` only; unset = off (the address is a 404).
+      MOMO_AGENT_WAKE_ENABLED: ${MOMO_AGENT_WAKE_ENABLED:-}
+      # The JWT_HMAC before the one in use: set only while the wake addresses it signed are still to open.
+      MOMO_AGENT_WAKE_PREVIOUS_SECRET: ${MOMO_AGENT_WAKE_PREVIOUS_SECRET:-}
       # ADR-0162 증보 17 (#7505): put a connected team agent into one more channel from inside that
       # channel. Exact lowercase `true` only, and hosted delivery above must be on too; unset = off.
       MOMO_HOSTED_QUICK_ADD_ENABLED: ${MOMO_HOSTED_QUICK_ADD_ENABLED:-}
@@ -505,6 +510,9 @@ services:
       # exactly `false`, or anything that is not `true`, stops it. It never opens anything by itself (a workspace has to
       # have turned the default on) and never touches one-by-one grants. Same value on api and agent-worker.
       MOMO_AGENT_MEMORY_DEFAULT: ${MOMO_AGENT_MEMORY_DEFAULT:-}
+      # #8097 (ADR-0147 증보 2026-12-28): the name agent-worker sends for whoever picked no model. api asks no model for
+      # anything; it names the same one in `GET /v1/provider/default-ai`. EMPTY = not set. Same value on api and agent-worker.
+      AGENT_MODEL: ${AGENT_MODEL:-}
       HERMES_APP_LOGIN_GOOGLE_PUBLISHING: ${HERMES_APP_LOGIN_GOOGLE_PUBLISHING:-}
       # MOMO-605 / DESK-1. Empty (the default) means the CORS layer is not
       # mounted at all, which is exactly the web deployment's same-origin case.
@@ -783,6 +791,11 @@ services:
       HERMES_CALLS_MAX: ${HERMES_CALLS_MAX:-1}
       # #8222 (ADR-0196 증보 2026-12-23 MG10): same switch, same value as api above. This is the process that serves.
       MOMO_AGENT_MEMORY_DEFAULT: ${MOMO_AGENT_MEMORY_DEFAULT:-}
+      # #8097 (ADR-0196 증보 2026-12-28): the summaries run without anybody picking an AI, so the operator's way to stop them
+      # (`0`), their daily ceiling and the server's model name have to reach this process. EMPTY = not set, as before.
+      MEMORY_SUMMARY_ENABLED: ${MEMORY_SUMMARY_ENABLED:-}
+      MEMORY_DAILY_TOKEN_CAP: ${MEMORY_DAILY_TOKEN_CAP:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       postgres:

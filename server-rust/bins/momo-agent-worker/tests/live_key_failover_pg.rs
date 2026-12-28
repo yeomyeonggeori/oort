@@ -925,15 +925,19 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
             .expect("clear subcase unknown");
     }
 
-    // Case 2: Partial output before balance error -> 0 fallback sends, 0 releases, 0 duplicate replies.
-    {
+    // Case 2: Partial output before balance error -> 0 fallback sends, 0 releases, 0 duplicate replies. The same for an
+    // answer its own deadline cut off half way, and that one is in the usage ledger at what it can have cost (#8097).
+    for (error, billed) in [
+        (insufficient_quota_error_with_echoed_key(KEY_PRIMARY), 0),
+        (ProviderError::CutOff("deadline".to_string()), 1),
+    ] {
         let provider = Arc::new(ScriptedKeyProvider::new(vec![
             (
                 "primary",
                 KEY_PRIMARY,
                 KeyBehavior::StreamThenFail {
                     delta: "partial-prefix ".to_string(),
-                    error: insufficient_quota_error_with_echoed_key(KEY_PRIMARY),
+                    error,
                 },
             ),
             (
@@ -954,7 +958,7 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
             .await
             .expect("drain partial");
         assert_eq!(provider.call_slots(), vec!["primary"]);
-        assert_eq!(usage_billed_rows(&su, run_id).await, 0);
+        assert_eq!(usage_billed_rows(&su, run_id).await, billed);
         let attempts = attempt_statuses(&su, run_id).await;
         assert_eq!(attempts, vec![(1, primary_id, "unknown".to_string())]);
         sqlx::query("DELETE FROM model_key_attempt WHERE workspace_id = $1")

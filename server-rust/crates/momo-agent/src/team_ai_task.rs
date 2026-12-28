@@ -1,7 +1,7 @@
 //! The team AI's **task mode** — the marker row and the one place that decides what a step may do
 //! (ADR-0201 증보 v3 B5·B13-I7·B14-S4, #4967).
 //!
-//! A request the helper cannot finish inside one short turn (calls ≤4, tools ≤6, 45 s) becomes a
+//! A request the helper cannot finish inside one short turn (calls ≤4, tools ≤6, 90 s) becomes a
 //! *task*: the same run is continued by **step jobs**, one resume job per step. Between steps only
 //! a plan (≤8 lines) and a note (≤2,000 chars) survive, in the server-only `team_ai_task` row
 //! (migration 169); the conversation and the tool results do not. Each step re-derives the
@@ -57,7 +57,7 @@ use crate::run_activity::{
 };
 use crate::tools::{TASK_NOTE_CHARS_MAX, TASK_PLAN_ITEMS_MAX, TASK_PLAN_ITEM_CHARS_MAX};
 
-/// How long one worker's claim on a step lives. It must outlast the step (a 45-second request plus
+/// How long one worker's claim on a step lives. It must outlast the step (a request of 90 seconds plus
 /// the commit) and stay below the outbox job lease (`DEFAULT_WORKER_LEASE_SECONDS`, 300 s), so a
 /// job that is re-claimed after its lease expired always finds the dead worker's claim expired too.
 pub const STEP_CLAIM_SECS: i64 = 120;

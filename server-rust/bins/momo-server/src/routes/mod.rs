@@ -28,6 +28,7 @@ pub mod agent_runs;
 /// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
 pub mod agent_team_memory_grants;
 pub mod agent_uploads;
+pub mod agent_wake;
 pub mod agents;
 pub mod app_notice;
 /// ADR-0238 (#8174) — how often the app was used and went down: the send and the operator's read of one week.
@@ -102,6 +103,7 @@ pub mod huddles;
 /// ADR-0216 D5 / #4661 — the human MCP, `POST /v1/mcp/me` (a developer token's MCP door).
 pub mod human_mcp;
 pub mod inbox;
+pub mod invited_requests;
 pub mod invites;
 pub mod join;
 /// ADR-0243 (#4253) — `GET /join`: the page an invite link opens, its card and its pictures.
@@ -147,6 +149,7 @@ pub mod personal_agents;
 pub mod personal_links;
 /// ADR-0113 증보 2026-10-15 P-S1 (#3859) — official plugin catalog + manifest reads.
 pub mod plugins;
+pub mod posted_keys;
 /// ADR-0160 — declared presence status ③ (durable). The availability ② half is
 /// in [`ephemeral`]; the connection ① half never reaches the server.
 pub mod presence;

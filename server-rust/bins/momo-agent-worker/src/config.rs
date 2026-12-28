@@ -198,10 +198,12 @@ pub struct WorkerConfig {
     /// = no workspace value gets past `n`. `Some(0)` = the operator's emergency switch: every
     /// request falls back at once.
     pub team_ai_daily_token_cap: Option<i64>,
-    /// ADR-0201 D7 hard cut for the team AI's model call (default 20 s). A field
-    /// so a conformance test can prove the cut without waiting twenty seconds.
+    /// ADR-0201 D7 hard cut for the team AI's model call (default
+    /// [`MODEL_TIMEOUT_SECS`](momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS)). A field
+    /// so a conformance test can prove the cut without waiting that long.
     pub team_ai_model_timeout: Duration,
-    /// ADR-0201 증보 v2 H10: the whole tool path's wall clock (default 45 s).
+    /// ADR-0201 증보 v2 H10: the whole tool path's wall clock (default
+    /// [`TOOL_PATH_DEADLINE_SECS`](momo_workspace_actions::team_ai::TOOL_PATH_DEADLINE_SECS)).
     pub team_ai_request_deadline: Duration,
     /// `TEAM_AI_DAILY_SEARCH_CAP` — the operator's ceiling on the provider-side web searches the
     /// team AI may make per UTC day (B9-3). Same reading as the token cap, except that `Some(0)`
@@ -232,7 +234,7 @@ pub struct WorkerConfig {
     /// drawn at once have been measured (CQ16-7). Zero or negative values refuse worker boot.
     pub hermes_calls_max: usize,
     /// How long the one request to Hermes may take, by kind (ADR-0201 증보 v4 P4 「시간」 [추정]): the search
-    /// 60 seconds, the picture 120. Counted **apart** from the helper's own 「호출당 20초·전체 45초」. The
+    /// 60 seconds, the picture 120. Counted **apart** from the helper's own two clocks. The
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
     /// amended in the ADR, and a deployment that wants other ones is a deployment that has measured.
     pub hermes_deadlines: HermesDeadlines,
@@ -417,9 +419,10 @@ impl WorkerConfig {
 /// is the plan's number; an operator can only make the loop slower, cheaper or off.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemoryConfig {
-    /// `MEMORY_SUMMARY_ENABLED` (**on**; `0|false|no|off` turns it off). On means "runs when the
-    /// team 「기본 AI」 summary row resolves" — with no row it records a visible
-    /// `mem.summary.unconfigured` audit row and calls no model.
+    /// `MEMORY_SUMMARY_ENABLED` (**on**; `0|false|no|off` turns it off). On means "runs wherever the
+    /// team agent can answer" (`summary.rs`, 「Which AI writes the summaries」) — with no team key, or
+    /// a 「기본 AI」 row that no longer resolves, it records a visible `mem.summary.unconfigured` audit
+    /// row and calls no model.
     pub enabled: bool,
     /// `MEMORY_SUMMARY_POLL_SECONDS` (60) — how often a sweep looks for work.
     pub poll_interval: Duration,

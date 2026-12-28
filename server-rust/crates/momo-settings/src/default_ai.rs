@@ -12,6 +12,10 @@
 //! | `summary` | the team link + model for channel summary / welcome opener | yes |
 //! | `guardrail` | the decision model (Jev) | **no** — `off` until the 판정기 ADR is Accepted (AI 계정 Q6) |
 //!
+//! Nobody has to pick a `summary` row: without one the `team_agent` row answers for it
+//! ([`answering_row`], #8097). The worker, the operator's read and — in SQL —
+//! `mem_summary_provider()` keep that one order.
+//!
 //! ## What a row may hold
 //!
 //! A **link reference** and a **model id** — nothing else. The reference is the
@@ -107,6 +111,23 @@ pub fn sanitized_model_id(raw: &str) -> Option<String> {
     id.chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '@' | '+' | '-'))
         .then(|| id.to_string())
+}
+
+/// The stored row that answers for `role` (#8097, owner 2026-12-28, ADR-0196 증보
+/// 2026-12-28): the one an operator picked for it and, for `summary`, the
+/// `team_agent` row while nobody picked one. `None` = neither is stored: the
+/// server's own team link (position 0) on its own model.
+///
+/// The caller judges this one row. A row that no longer resolves stops there; it
+/// is never a reason to look at the next one (ADR-0135 D1).
+pub fn answering_row(rows: &[StoredDefaultAi], role: DefaultAiRole) -> Option<&StoredDefaultAi> {
+    let stored = |wanted: DefaultAiRole| rows.iter().find(|row| row.role == wanted);
+    match role {
+        DefaultAiRole::TeamAgent => stored(DefaultAiRole::TeamAgent),
+        DefaultAiRole::Summary => {
+            stored(DefaultAiRole::Summary).or_else(|| stored(DefaultAiRole::TeamAgent))
+        }
+    }
 }
 
 type DefaultAiRow = (String, i32, String, Option<String>, Option<Uuid>, i64);
@@ -253,6 +274,33 @@ mod tests {
         );
         let longest = "m".repeat(MAX_MODEL_ID_BYTES);
         assert_eq!(sanitized_model_id(&longest).as_deref(), Some(&*longest));
+    }
+
+    /// #8097: a picked row first, then — for the summary only — the team agent's.
+    #[test]
+    fn the_summary_follows_the_team_agent_until_somebody_picks_one_for_it() {
+        let row = |role: DefaultAiRole| StoredDefaultAi {
+            role,
+            link_position: 0,
+            link_endpoint_label: "https://api.example.com/v1".to_string(),
+            model_id: Some(role.as_str().to_string()),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let (team, summary) = (row(DefaultAiRole::TeamAgent), row(DefaultAiRole::Summary));
+        for (rows, for_summary, for_team) in [
+            (vec![], None, None),
+            (vec![team.clone()], Some(&team), Some(&team)),
+            (vec![summary.clone()], Some(&summary), None),
+            (
+                vec![team.clone(), summary.clone()],
+                Some(&summary),
+                Some(&team),
+            ),
+        ] {
+            assert_eq!(answering_row(&rows, DefaultAiRole::Summary), for_summary);
+            assert_eq!(answering_row(&rows, DefaultAiRole::TeamAgent), for_team);
+        }
     }
 
     #[test]

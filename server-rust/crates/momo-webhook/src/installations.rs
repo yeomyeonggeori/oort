@@ -904,9 +904,37 @@ pub async fn revoke_installation(
     decode(&row).map_err(DbError::from)
 }
 
+/// The SQL half of 「this outside agent (`m`) works in this channel」: attached
+/// ([`momo_wire::hosted_attached_sql`]), approved for `$channel`, and neither paused nor archived. A
+/// connection stays attached while its agent rests, so the last two are asked here. Assigning an address
+/// and every signal that arrives at one ask this same text.
+macro_rules! hosted_works_in_channel_sql {
+    ($channel:literal) => {
+        concat!(
+            "EXISTS ( \
+               SELECT 1 FROM hosted_agent_connection hc \
+                 JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+                WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
+                  AND ",
+            momo_wire::hosted_attached_sql!(),
+            " AND ",
+            $channel,
+            " = ANY(hc.approved_channel_ids) \
+                  AND NOT EXISTS (SELECT 1 FROM agent_profile ap \
+                                   WHERE ap.workspace_id = hc.workspace_id \
+                                     AND ap.agent_member_id = hc.agent_member_id AND ap.paused) \
+                  AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                                   WHERE tal.workspace_id = hc.workspace_id \
+                                     AND tal.agent_member_id = hc.agent_member_id \
+                                     AND tal.archived_at IS NOT NULL))"
+        )
+    };
+}
+pub(crate) use hosted_works_in_channel_sql;
+
 /// May `agent_member_id` be assigned to an inbound address on `channel_id` (ADR-0235 D2, #7729)?
 /// Must be an active agent of this workspace, a current member of `channel_id`, and — when
-/// externally connected (`hosted_dial_in`) — hold an active, proved connection approving `channel_id`.
+/// externally connected (`hosted_dial_in`) — attached, approved for `channel_id` and awake.
 pub async fn agent_eligible_for_webhook_channel(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -926,15 +954,9 @@ pub async fn agent_eligible_for_webhook_channel(
             AND a.connector_owner_human_id IS NULL \
             AND a.personal_external_owner_id IS NULL \
             AND (COALESCE(a.config->>'execution_mode', '') <> 'hosted_dial_in' \
-                 OR EXISTS ( \
-                      SELECT 1 FROM hosted_agent_connection hc \
-                        JOIN token t ON t.workspace_id = hc.workspace_id \
-                                    AND t.id = hc.active_token_id \
-                       WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                         AND ",
-        momo_wire::hosted_attached_sql!(),
-        " \
-                         AND $2 = ANY(hc.approved_channel_ids)))",
+                 OR ",
+        hosted_works_in_channel_sql!("$2"),
+        ")",
     ))
     .bind(workspace_id)
     .bind(channel_id)

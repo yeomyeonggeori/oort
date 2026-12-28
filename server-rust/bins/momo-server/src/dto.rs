@@ -2872,6 +2872,10 @@ pub struct AgentRunProgressDto {
     /// has begun, and while it is not in line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turns_ahead: Option<i64>,
+    /// ADR-0162 증보 22 WK9 (#8092): why a call nobody has taken may still wait. Only for whoever manages the agent's
+    /// connection: `resting` | `earlier_work` | `asking`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_reason: Option<&'static str>,
     /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
     /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
     /// plan's text is never here (ADR-0200 증보 7 7-7).
@@ -5862,8 +5866,9 @@ pub struct ProviderChainProbeDto {
 // provider default AI (#3009)
 // ---------------------------------------------------------------------------
 
-/// `GET|PUT /v1/provider/default-ai` response — the 「기본 AI」 team rows.
-/// A row that was never chosen (or was cleared) is `null`: the server decides.
+/// `GET|PUT /v1/provider/default-ai` response — the AI each team role runs on.
+/// A role nobody picked one for (or whose pick was cleared) says what answers for
+/// it instead, marked `isDefault` (#8097). `null` = nothing does: no team key.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefaultAiResponse {
@@ -5873,7 +5878,7 @@ pub struct ProviderDefaultAiResponse {
     pub guardrail: ProviderDefaultAiGuardrailDto,
 }
 
-/// One stored team row: a link reference and a model id, nothing else.
+/// One team row: a link reference and a model id, nothing else.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefaultAiRowDto {
@@ -5881,15 +5886,21 @@ pub struct ProviderDefaultAiRowDto {
     pub source: &'static str,
     /// Cascade position: 0 = the provider link, >= 1 = a chain hop.
     pub link_position: i32,
-    /// The redacted endpoint label the position had when it was chosen.
+    /// The redacted endpoint label the position had when it was chosen; the one
+    /// it has now when it is the team key nobody had to choose.
     pub endpoint_label: String,
     /// False when the position no longer exists or now has a different
     /// endpoint (the chain was edited after this row was saved).
     pub link_resolved: bool,
     /// `null` = the link's own default model.
     pub model_id: Option<String>,
+    /// Nobody picked this: it is what the role runs on until somebody does
+    /// (#8097). Left out of a picked row.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_default: bool,
+    /// Who picked the row and when; both `null` on a default.
     pub updated_by: Option<String>,
-    pub updated_at_ms: i64,
+    pub updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -6855,6 +6866,9 @@ pub struct HostedLivenessDto {
     pub oldest_waiting_at_ms: Option<i64>,
     /// ADR-0200 증보 6 (#4621): how often this agent comes to the Agent Port.
     pub cadence: AgentCadenceDto,
+    /// ADR-0162 증보 22 WK9 (#8092): only for a connection that something wakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake: Option<HostedAgentWakeDto>,
 }
 
 /// openapi `AgentLiveness` — what any member who shares a channel with the agent may
@@ -6869,6 +6883,36 @@ pub struct AgentLivenessDto {
     /// ADR-0200 증보 6 (#4621): how often this agent comes to the Agent Port, so a screen
     /// can say "다음 확인 때 가져가요" instead of "연결이 꺼져 있을 수 있어요".
     pub cadence: AgentCadenceDto,
+    /// ADR-0162 증보 22 WK9 (#8092): only for a connection that something wakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake: Option<AgentWakeDto>,
+}
+
+/// openapi `AgentWake` (ADR-0162 증보 22 WK9, #8092) — what is said of an agent that comes when it is called.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentWakeDto {
+    /// `ready` | `quiet` | `ended`.
+    pub state: &'static str,
+    /// `look` (its own script looks at an address) | `signal` (oort sends it one).
+    pub by: &'static str,
+    /// The signals stopped by themselves. `true` or absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<bool>,
+}
+
+/// openapi `HostedAgentWake` — the same, and what only whoever manages the connection is told.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedAgentWakeDto {
+    #[serde(flatten)]
+    pub wake: AgentWakeDto,
+    /// When its script last looked. Absent for `signal`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_look_at_ms: Option<i64>,
+    /// The script went on looking after the agent answered the first check. Absent for `signal`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
 }
 
 /// openapi `AgentCadence` (ADR-0200 증보 6, #4621) — derived by the server from the agent's
@@ -7096,6 +7140,14 @@ pub struct HostedOauthConsentPreviewResponse {
     pub issuer: String,
     pub requested_scopes: Vec<String>,
     pub expires_at_ms: i64,
+    /// ADR-0162 증보 23 AS1: once this is approved, the workspace's signals are on. The switch is the
+    /// whole workspace's, not this client's: calling any agent whose host signed in and subscribed tells
+    /// that host. Also `true` where an admin had turned it on before; `false` where the workspace switch
+    /// or the server's own stays off whatever is decided here.
+    pub turns_on_signals: bool,
+    /// ADR-0162 증보 23 AS1: how many other sign-in connections those signals reach, the ones attached
+    /// already. `0` where `turnsOnSignals` is `false`, and for a caller who is no workspace admin.
+    pub signals_reach_others: i64,
     /// The `pairing_pending` OAuth connections this request may be bound to.
     pub candidates: Vec<HostedOauthCandidateDto>,
 }
@@ -11184,6 +11236,8 @@ pub struct AgentInviteDto {
     pub agent_member_id: String,
     pub channel_id: String,
     pub approved_scopes: Vec<String>,
+    /// The person who made it said 「내 비서예요」 (증보 22). Chosen once; a renewed invite carries it.
+    pub is_my_assistant: bool,
     pub entry: String,
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -11225,6 +11279,9 @@ pub struct RedeemAgentInviteResponse {
     pub agent_port_path: &'static str,
     pub channel_id: String,
     pub connect_before_ms: i64,
+    /// ADR-0162 증보 22 WK5 (#8092): the wake address, given only here. Absent while the switch is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_path: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

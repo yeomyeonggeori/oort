@@ -950,6 +950,8 @@ fn both_eras_advertise_exactly_the_view_they_can_call() {
             // agent whose reaction setting is not 「자유롭게」 (`ToolView::without`).
             "oort_reaction_set",
             "oort_expression_names",
+            // #8092 (ADR-0162 증보 22): the same, for a connection that has no use for a wake address.
+            "oort_wake_setup",
         ]
     );
     // Every advertised tool is callable, in both eras.

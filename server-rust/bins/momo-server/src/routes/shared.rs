@@ -293,6 +293,34 @@ where
     }
 }
 
+/// Run what a person says once more when it was undone because somebody it was about to tell left the workspace at that
+/// moment ([`momo_messaging::somebody_left_meanwhile`], #8175).
+///
+/// Like the victim of a deadlock it committed nothing and has no effect outside the database. A lock would keep the two
+/// apart, and cost more. The workspace's membership lock, shared by every message, would stop all its rooms for as long as
+/// somebody takes to leave (`momo_settings::try_share_membership_state` tells what waiting for it does). A leave that held
+/// the counter of each room it empties would wait in a circle with the sends that go on to the connection of an agent it is
+/// taking down. Whoever left is gone by now, so the second run does not meet them; `clientMsgId`, or the row of a line that
+/// waited, keeps it one message. Once, not in a loop, as above.
+///
+/// `cause` finds what the database said in the caller's own error.
+pub(crate) async fn once_more_if_somebody_left<T, E, F, Fut>(
+    cause: fn(&E) -> Option<&DbError>,
+    run: F,
+) -> Result<T, E>
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+{
+    match run().await {
+        Err(error) if cause(&error).is_some_and(momo_messaging::somebody_left_meanwhile) => {
+            tracing::warn!("somebody a message was about to tell left; running it once more");
+            run().await
+        }
+        outcome => outcome,
+    }
+}
+
 /// A tenant transaction whose closure speaks [`momo_settings::JoinError`] (B4.3).
 ///
 /// It exists instead of reusing [`agent_tenant_tx`] because the join path breaks

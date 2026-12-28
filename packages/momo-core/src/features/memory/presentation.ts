@@ -348,7 +348,8 @@ export interface MemoryNoticeView {
   /** Whether content is actually leaving now (drives the tone, never invented). */
   sending: boolean;
   provider: string;
-  model: string;
+  /** Null when the server names no model: its default, or one only a workspace admin is told. No line then. */
+  model: string | null;
   embeddings: string;
   /** Empty when no summary AI is configured: nothing is sent, so nothing is listed. */
   sends: string[];
@@ -380,7 +381,7 @@ export function memoryNoticeView(notice: MemoryNotice): MemoryNoticeView {
     status,
     sending: notice.sending,
     provider,
-    model: !summary.configured ? "없음" : (summary.modelId ?? "AI 서비스의 기본 모델"),
+    model: !summary.configured ? "없음" : (summary.modelId ?? null),
     embeddings: `기억 검색용 임베딩(${notice.embeddings.model})은 이 서버 안에서 만들고 밖으로 보내지 않아요.`,
     sends: summary.configured
       ? memoryNoticeLines(notice.sends, KNOWN_SENDS, MEMORY_NOTICE_SENDS_UNKNOWN)
