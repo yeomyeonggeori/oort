@@ -5082,6 +5082,10 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-ask-crew-wait':
     case 'shell-ask-crew-late':
     case 'shell-ask-crew-cut':
+    case 'shell-ask-crew-eight':
+    case 'shell-ask-crew-denied':
+    case 'shell-ask-crew-deaf':
+    case 'shell-ask-crew-fail':
     case 'shell-ask-offline':
     case 'shell-ask-fail':
     case 'shell-ask-cut':

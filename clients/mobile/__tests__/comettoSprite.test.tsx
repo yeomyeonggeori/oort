@@ -4,15 +4,15 @@ import {AppState, type AppStateStatus} from 'react-native';
 
 import {ComettoSprite as Sprite} from '../src/design/brand/ComettoSprite';
 import {COMETTO_ASLEEP_FRAME, COMETTO_LINES, COMETTO_SHEETS} from '../src/design/brand/comettoMotion';
-import {askPlace, botAt} from '../src/features/quickAsk/askGeometry';
-import {ASK_LAYER} from '../src/design/tokens';
+import {askPlace} from '../src/features/quickAsk/askGeometry';
+import {ASK_LAYER, ASK_PEEK} from '../src/design/tokens';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 
-// 「시키기」 층에 앉는 코메토 (#8126, ADR-0179 증보 2026-12-25): 되풀이해 움직이는 하나뿐인 그림이라, 멈추는 때를 여기서 잰다.
+// 「시키기」 층과 하단 줄의 코메토 (#8126, ADR-0179 증보 2026-12-25 · 2026-12-28): 되풀이해 움직이는 하나뿐인 그림이라, 멈추는 때를 여기서 잰다.
 
-/** 「시키기」 층이 세우는 크기 그대로. */
-const ComettoSprite = (props: Omit<React.ComponentProps<typeof Sprite>, 'size'>) => <Sprite size={ASK_LAYER.bot} {...props} />;
+/** 하단 줄의 고개가 그리는 크기 그대로. */
+const ComettoSprite = (props: Omit<React.ComponentProps<typeof Sprite>, 'size'>) => <Sprite size={ASK_PEEK.sprite} {...props} />;
 
 const heard = new Set<(state: AppStateStatus) => void>();
 const appState = AppState as unknown as {currentState: AppStateStatus; addEventListener: jest.Mock};
@@ -113,64 +113,32 @@ describe('코메토의 그림 재생기', () => {
 });
 
 // 확정 시안(402 × 874, 위 안전 영역 62, 자판 327)에서 잰 자리.
-describe('층의 자리 — 확정 시안 ask-cometto B', () => {
-  const at = (over: object) =>
-    askPlace({width: 402, height: 874, top: 62, keyboard: 0, tag: 36, choosing: false, answered: false, box: 100, ...over});
+describe('층의 자리 — 확정 시안 phone-1228 1 A', () => {
+  const at = (over: object) => askPlace({height: 874, top: 62, keyboard: 0, name: ASK_LAYER.name, box: 100, ...over});
 
-  it('자판이 뜬 채로 열린 때: 코메토 150은 위에서 110, 입력칸은 자판 위 10에 선다', () => {
-    const {seat, x, y, boxTop} = at({keyboard: 327});
-    expect({seat, left: x - seat / 2, top: y - seat / 2, boxTop}).toEqual({seat: 150, left: 126, top: 110, boxTop: 437});
+  it('동그라미 62 는 안전 영역 4 아래, 이름 32 는 5 겹쳐서, 목록은 이름 8 아래, 첫 말은 188 에 선다', () => {
+    const {faceY, menuTop, talkTop, boxTop} = at({keyboard: 327});
+    expect({circle: faceY - ASK_LAYER.face / 2, menuTop, first: talkTop + ASK_LAYER.talkPadY, boxTop}).toEqual({circle: 66, menuTop: 163, first: 188, boxTop: 437});
   });
 
-  it('얼굴 줄에서 고르는 동안은 머리 알약이 없어 그만큼 올라앉는다', () => {
-    const {seat, y, talkHeight, boxTop} = at({keyboard: 327, tag: 0, choosing: true});
-    expect({seat, top: y - seat / 2, boxTop}).toEqual({seat: 150, top: 78, boxTop: 437});
-    // 말이 이어지는 자리는 얼굴 줄이 선 만큼 짧다.
-    const row = ASK_LAYER.who + ASK_LAYER.whoBottom;
-    expect(talkHeight).toBe(at({keyboard: 327, tag: 0}).talkHeight - row - ASK_LAYER.whoTop);
+  it('자판이 오르면 말이 이어지는 자리의 아래만 준다 — 위쪽은 그대로다', () => {
+    const [up, down] = [at({keyboard: 327}), at({})];
+    expect({faceY: up.faceY, talkTop: up.talkTop, menuTop: up.menuTop}).toEqual({faceY: down.faceY, talkTop: down.talkTop, menuTop: down.menuTop});
+    expect(down.talkHeight - up.talkHeight).toBe(down.boxTop - up.boxTop);
+    expect(up.talkTop + up.talkHeight - ASK_LAYER.talkPadY).toBe(up.boxTop - ASK_LAYER.talkBottom);
   });
 
-  it('작은 화면에서 시킨 뒤에 다시 고르는 동안에도 시킨 말 한 줄이 보인다', () => {
-    const {seat, talkHeight} = at({width: 375, height: 667, top: 20, keyboard: 260, choosing: true});
-    expect(seat).toBe(ASK_LAYER.whoSeatLeast);
+  it('작은 화면에서 자판이 올라와 있어도 목록은 자판 앞에서 끝나고, 시킨 말 한 줄이 보인다', () => {
+    const small = {height: 667, top: 20, keyboard: 260};
+    const {menuTop, menuHeight, talkHeight} = at(small);
+    expect(menuTop + menuHeight).toBeLessThanOrEqual(667 - 260 - ASK_LAYER.menuGap);
+    expect(menuHeight).toBeGreaterThan(5 * ASK_LAYER.menuRow);
     // 한 줄 말풍선(39)과 안쪽 위아래.
     expect(talkHeight).toBeGreaterThanOrEqual(39 + 2 * ASK_LAYER.talkPadY);
-    // 큰 화면은 시안 그대로다.
-    expect(at({keyboard: 327, choosing: true}).seat).toBe(150);
   });
 
-  it('큰 글자로 머리 알약이 자라면 앉은 모습이 작아져 말할 자리를 내준다', () => {
-    expect(at({tag: 72}).seat).toBe(150);
-    const big = at({tag: 150});
-    expect(big.seat).toBe(ASK_LAYER.seatAnswer);
-    expect(big.talkTop + big.talkHeight).toBe(at({}).talkTop + at({}).talkHeight);
-  });
-
-  it('답하는 중: 말은 코메토 바로 아래 262부터, 입력칸은 바닥 줄에 선다', () => {
-    const {seat, talkTop, boxTop} = at({});
-    expect({seat, talkTop, boxTop}).toEqual({seat: 150, talkTop: 262, boxTop: 744});
-  });
-
-  it('답이 오면 코메토는 104로 작아져 맨 위로 가고, 말은 170부터 입력칸 앞까지다', () => {
-    const {seat, x, y, talkTop, talkHeight, boxTop} = at({answered: true, tag: 0});
-    expect({seat, left: x - seat / 2, top: y - seat / 2, talkTop}).toEqual({seat: 104, left: 149, top: 64, talkTop: 170});
-    expect(talkTop + talkHeight - ASK_LAYER.talkPadY).toBe(boxTop - ASK_LAYER.talkBottom);
-  });
-
-  it('작은 화면에서는 자판과 입력칸 사이에 들어가는 만큼만 크다', () => {
-    const small = {width: 375, height: 667, top: 20, keyboard: 260};
-    const open = at(small);
-    const answered = at({...small, answered: true, tag: 0});
-    expect(open.seat).toBe(150);
-    expect(answered.seat).toBe(ASK_LAYER.seatAnswerLeast);
-    expect(answered.talkHeight).toBeGreaterThan(150);
-    expect(open.y + open.seat / 2).toBeLessThan(open.boxTop);
-  });
-
-  it('그림 칸은 코메토의 가운데가 그 자리에 오게 놓인다', () => {
-    const {x, y, scale} = botAt(201, 185, 150);
-    expect(x + ASK_LAYER.bot / 2).toBe(201);
-    expect(y + ASK_LAYER.bot * ASK_LAYER.botMiddle).toBeCloseTo(185);
-    expect(scale * ASK_LAYER.bot * ASK_LAYER.botFigure).toBeCloseTo(150);
+  it('큰 글자로 이름이 자라면 그만큼 내려간다', () => {
+    expect(at({name: 52}).talkTop - at({}).talkTop).toBe(20);
+    expect(at({name: 52}).menuTop - at({}).menuTop).toBe(20);
   });
 });

@@ -215,6 +215,17 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   removePerson: 20,
 };
 
+// ---- 「시키기」 층의 아이콘 셋 (#8126, 확정 시안 phone-1228 1 A) ---------------------
+// 이름 알약의 `chevron-down`(16) · 목록에서 고른 줄의 `check`(20) · 입력칸의 `mic`(20). Lucide(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로)를 같은 레시피(선 1.8,
+// 둥근 끝, viewBox 24, 색 `#000` — `tintColor` 로 칠한다)로 **옮겨 담았다**. 새로 그린 것이 아니다. 굽는 법: `rsvg-convert -w <pt|2pt|3pt> -h <pt|2pt|3pt>`.
+
+export const ASK_ICONS = {
+  open: require('./chevron-down16.png') as ImageSourcePropType,
+  chosen: require('./check20.png') as ImageSourcePropType,
+  mic: require('./mic20.png') as ImageSourcePropType,
+} as const;
+export const ASK_ICON_SIZE: Readonly<Record<keyof typeof ASK_ICONS, number>> = {open: 16, chosen: 20, mic: 20};
+
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------
 // 같은 시안의 `#dms`·`#hash`·`#bot`·`#activity`, 같은 레시피(선 1.8, viewBox 24),
 // 22pt(Buzz 메뉴 아이콘 실측 ≈21). `dms`·`hash` 는 홈의 22 래스터를 그대로 쓰고,

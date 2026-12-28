@@ -20,7 +20,7 @@ import {
   PEEK_TILT_MS,
 } from '../../design/motion';
 import {useStyles} from '../../design/theme';
-import {ASK_LAYER, ASK_PEEK, PEEK_SKY, radius, type Palette} from '../../design/tokens';
+import {ASK_PEEK, PEEK_SKY, radius, type Palette} from '../../design/tokens';
 import {useLoop} from '../../lib/useLoop';
 import {useComettoFloor} from '../agents/comettoFloor';
 import {AgentPlate} from './AgentPlate';
@@ -185,9 +185,9 @@ export function AskPeek({line, directory, moving, low}: {
             ]}>
             <Rise pose={cometto.pose} moving={moving} goes={goes} sway={false}>
               <View style={{width: bot, height: bot}}>
-                <View style={[styles.sprite, {transform: [{scale: bot / ASK_LAYER.bot}]}]}>
+                <View style={[styles.sprite, {transform: [{scale: bot / ASK_PEEK.sprite}]}]}>
                   <ComettoSprite
-                    size={ASK_LAYER.bot}
+                    size={ASK_PEEK.sprite}
                     doing={cometto.pose === 'work' ? 'work' : 'idle'}
                     act={cometto.pose === 'greet' ? HELLO : null}
                     paused={!goes}
@@ -212,8 +212,6 @@ export function AskPeek({line, directory, moving, low}: {
               thick={pose === 'late' ? 0 : two ? ASK_PEEK.plateThickOfTwo : ASK_PEEK.plateThick}
               mood={pose === 'greet' ? 'glad' : pose === 'sink' ? 'rest' : pose}
               moving={goes}
-              breathing={false}
-              shade={false}
             />
           </Rise>
         </View>
@@ -239,7 +237,7 @@ const buildStyles = (_color: Palette) =>
       borderBottomRightRadius: ASK_PEEK.foot,
       overflow: 'hidden',
     },
-    sprite: {position: 'absolute', left: 0, top: 0, width: ASK_LAYER.bot, height: ASK_LAYER.bot, transformOrigin: [0, 0, 0]},
+    sprite: {position: 'absolute', left: 0, top: 0, width: ASK_PEEK.sprite, height: ASK_PEEK.sprite, transformOrigin: [0, 0, 0]},
     pop: {position: 'absolute'},
     lip: {
       position: 'absolute',
