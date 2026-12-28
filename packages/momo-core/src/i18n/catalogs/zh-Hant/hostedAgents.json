@@ -201,7 +201,7 @@
   "hostedAgents.quickAdd.disconnected": "連線已中斷 · 請在連線設定重新連線後再新增",
   "hostedAgents.quickAdd.permissionChanged": "權限已變更 · 已重新整理清單",
   "hostedAgents.quickAdd.unknownScopeTitle": "無法確認讀取範圍",
-  "hostedAgents.quickAdd.unknownScopeReason": "無法直接新增 · 請透過原有核准流程或連線設定確認讀取範圍。",
+  "hostedAgents.quickAdd.unknownScopeReason": "無法直接新增 · 請在核准卡片或連線設定中確認讀取範圍。",
   "hostedAgents.quickAdd.teamAdminOnly": "團隊代理是由工作區管理員新增至此頻道。若有需要，請告知管理員。",
   "hostedAgents.quickAdd.offline": "目前離線，重新連線後即可新增。",
   "hostedAgents.quickAdd.restrictedGuests": "#{channel} 含有訪客，無法直接新增團隊代理。",

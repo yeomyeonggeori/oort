@@ -311,8 +311,10 @@ function expressionItem(def, version) {
  * @param {number} [options.olderDelayMs]     `before` 쪽 응답을 늦추는 시간
  * @param {number} [options.imageDelayMs]     그림(이모티콘 · 링크 카드) 응답을 늦추는 시간
  * @param {Record<string, { restDelayMs?: number, cards: object[] }>} [options.unfurls]  메시지 id → 처음 읽을 때의 링크 카드
+ * @param {boolean} [options.agentPeer]       DM 의 상대가 팀이 함께 쓰는 에이전트다(답이 서는 장면의 재료)
  */
-export async function installBackend(context, { port, rows = history(), channelRows = [], paged = false, olderDelayMs = 0, imageDelayMs = 250, unfurls = {} } = {}) {
+export async function installBackend(context, { port, rows = history(), channelRows = [], paged = false, olderDelayMs = 0, imageDelayMs = 250, unfurls = {}, agentPeer = false } = {}) {
+  const members = agentPeer ? roster.map((member) => (member.id === peerId ? { ...member, kind: "agent", executionPlace: "shared_runner" } : member)) : roster;
   const state = {
     restMode: "ok", // ok | abort
     imageMode: "ok", // ok | abort
@@ -428,7 +430,7 @@ export async function installBackend(context, { port, rows = history(), channelR
         body: JSON.stringify({ channel: `typing:ws${WS_UPPER}.${dmChannelId.toUpperCase()}`, expiresAtMs: Date.now() + 6_000, republishAfterMs: 3_000 }),
       });
     }
-    if (path.endsWith("/roster")) return json(route, { members: roster });
+    if (path.endsWith("/roster")) return json(route, { members });
     if (path.endsWith("/channels")) return json(route, { channels });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/reactions")) return json(route, { reactions: [] });
@@ -542,6 +544,27 @@ export async function installBackend(context, { port, rows = history(), channelR
         expressionIds: [DEF[key].id],
       });
     },
+    /** 새 글 하나(`message.new`). `replyToId` 는 답이 가리키는 글, `props` 는 서버가 적은 것. */
+    message: (row) =>
+      publish("ch:", {
+        type: "message.new",
+        v: 1,
+        ts: Date.now(),
+        seq: row.seq,
+        payload: {
+          id: row.id.toUpperCase(),
+          channel_id: row.channelId.toUpperCase(),
+          seq: row.seq,
+          type: "text",
+          body: row.body,
+          author_member_id: row.authorMemberId.toUpperCase(),
+          hlc_ts: row.hlcTs,
+          hlc_count: 0,
+          created_at_ms: row.createdAtMs,
+          ...(row.replyToId ? { reply_to_id: row.replyToId.toUpperCase() } : {}),
+          ...(row.props ? { props: row.props } : {}),
+        },
+      }),
     /** 서버가 링크 카드를 다 읽고 알린다(`message.unfurl`, 메시지의 seq 를 다시 쓴다). */
     unfurl: (row, cards) =>
       publish("ch:", { type: "message.unfurl", v: 1, ts: Date.now(), seq: row.seq, payload: { message_id: row.id, channel_id: dmChannelId, unfurls: cards } }),

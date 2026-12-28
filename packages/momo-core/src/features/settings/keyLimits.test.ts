@@ -102,6 +102,17 @@ describe("한도·남은 크레딧 블록", () => {
     expect(block.provider.note).toContain("아직 확인하지 않았어요");
   });
 
+  it("단가 없는 모델에 서버의 자리 이름이 섞이면 그 이름은 대지 않는다 (#8126)", () => {
+    const said = (unpricedModels: string[]) =>
+      limitsBlock({
+        baseUrl: "https://api.openai.com/v1",
+        detail: null,
+        limits: limits({ company: "openai", spendEstimate: { microUsd: 1, runs: 3, promptTokens: 1, completionTokens: 1, unpricedRuns: 2, unpricedModels } }),
+      }).estimate?.unpriced;
+    expect(said(["team-ai-default", "gpt-9"])).toBe("단가를 모르는 모델 2회는 금액에 들어 있지 않아요(gpt-9).");
+    expect(said(["hermes-agent"])).toBe("단가를 모르는 모델 2회는 금액에 들어 있지 않아요.");
+  });
+
   it("월 크레딧이 없으면 적어 달라고 하고 남은 양을 지어내지 않는다", () => {
     const block = limitsBlock({ baseUrl: "https://api.anthropic.com/v1", detail: null, limits: limits({ company: "anthropic" }) });
     expect(block.estimate?.hint).toContain("월 크레딧을 적어 두면");

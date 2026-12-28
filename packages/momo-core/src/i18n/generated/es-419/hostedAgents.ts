@@ -3283,7 +3283,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "No se puede agregar rápido · Verifica el alcance de lectura mediante el flujo de aprobación o ajustes de conexión."
+      "value": "No se puede agregar de inmediato · Revisa qué puede leer en la tarjeta de aprobación o en los ajustes de conexión."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

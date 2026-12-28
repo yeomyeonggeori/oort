@@ -59,6 +59,7 @@ import {
   useRoutingCapability,
 } from "@/features/routing/capability";
 import { RoutingFields } from "@/features/routing/RoutingFields";
+import { useModelFollow } from "@/features/routing/useModelFollow";
 import {
   INHERIT_DRAFT,
   agentEffortInheritLabel,
@@ -72,11 +73,10 @@ import {
   type RoutingDraft,
 } from "@momo/core/features/routing/routingModel";
 import {
-  isAgentProfileMissing,
+  readAgentProfile,
   useAgentProfile,
 } from "@/features/routing/useAgentProfile";
 import {
-  fetchAgentProfile,
   fetchAgentRunDetail,
   fetchAgentRunSummaries,
   isPersonalAgentAdminPausedError,
@@ -89,6 +89,7 @@ import {
 } from "@momo/core/lib/api";
 import { agentAiHeading, outsideModelLine } from "@momo/core/features/agents/agentModelLine";
 import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { dmListedAgent } from "@momo/core/features/agents/dmAdmission";
 import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import {
   agentMembers,
@@ -109,6 +110,7 @@ import {
 import { agentOwnerNotificationsScopeKey, canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, isTeamProfileNoticeCandidate, selectTeamProfileChangedNotification, type AgentOwnerNotificationsReader } from "@momo/core/features/agents/ownerNotifications";
 import { isAgentTeamMemoryGrantsAbsent } from "@momo/core/features/memory/agentGrantsModel";
 import { useAgentTeamMemoryGrant } from "@/features/memory/useMemory";
+import { useOpenDm } from "@/features/directory/useOpenDm";
 import { AgentChannelsSection } from "./AgentChannelsSection";
 import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
@@ -326,7 +328,7 @@ export function AgentHubRoute() {
   const profiles = useQueries({
     queries: agents.map((agent) => ({
       queryKey: profileKey(workspaceId, agent.id),
-      queryFn: () => fetchAgentProfile(workspaceId, agent.id),
+      queryFn: () => readAgentProfile(workspaceId, agent.id),
       enabled: canReadAgentPrivateSettings(viewer, agent),
       staleTime: 30_000,
       retry: false,
@@ -341,7 +343,7 @@ export function AgentHubRoute() {
             ? {
                 data: profiles[index]?.data ?? null,
                 pending: profiles[index]?.isPending ?? true,
-                failed: (profiles[index]?.isError ?? false) && !isAgentProfileMissing(profiles[index]?.error),
+                failed: profiles[index]?.isError ?? false,
               }
             : { data: null, pending: false, failed: false },
         ])
@@ -364,6 +366,7 @@ export function AgentHubRoute() {
     null
   );
   const allSignals = useAgentWorkingSignals();
+  const dm = useOpenDm();
   // 만들 수 없는 사람에게 [만들기]를 내주지 않는다: `routes::agents::create`는
   // human + owner/admin을 요구하므로 그 밖의 모든 시도는 403으로 끝난다. 명부가
   // 아직 오지 않은 동안에는 아무 말도 하지 않는다 — 한 프레임 보여 줬다 거두는
@@ -584,6 +587,21 @@ export function AgentHubRoute() {
                       className="pt-1"
                     />
                   </div>
+                  {/* 1:1을 여는 길은 어느 에이전트에게나 머리에 있다(#8126). 동료의 개인 에이전트처럼 내가 부를 수 없으면 서지 않는다. */}
+                  {dmListedAgent(selected, session.member.id) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
+                      disabled={offline}
+                      busy={dm.pendingMemberId === selected.id}
+                      onClick={() => void dm.openDm(selected)}
+                      data-testid="agent-hub-open-dm"
+                    >
+                      {formatMessage("aiHub.hero.openDm")}
+                    </Button>
+                  )}
                   <nav
                     className="shrink-0"
                     aria-label={`${selected.displayName} 상세`}
@@ -612,6 +630,15 @@ export function AgentHubRoute() {
                     </ul>
                   </nav>
                 </div>
+                {dm.error !== null && uuidEq(dm.error.memberId, selected.id) && (
+                  <InlineBanner
+                    message={dm.error.message}
+                    actionLabel={formatMessage("directory.profile.retry")}
+                    onAction={() => void dm.openDm(selected)}
+                    separator={false}
+                    testId="agent-hub-open-dm-error"
+                  />
+                )}
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {activeSection === "profile" && (
@@ -768,6 +795,7 @@ function AgentProfileSection({
 
   const table = routingCapability.table;
   const inheritedModel = agent.agentModel ?? "";
+  const modelFollows = useModelFollow(agent, viewer.role);
   const models = modelOptions(
     table,
     inheritedModel,
@@ -967,7 +995,7 @@ function AgentProfileSection({
               className="col-span-2 min-w-0 break-words text-ink"
               data-testid="agent-hub-model-summary"
             >
-              {effectiveModelLabel(formatMessage, handle.profile, agent)}
+              {effectiveModelLabel(handle.profile, agent, modelFollows)}
             </dd>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -1111,7 +1139,7 @@ function AgentProfileSection({
             models={models}
             allowedModelsReceived={allowedModels !== null}
             inheritedModel={inheritedModel}
-            modelInheritLabel={agentModelInheritLabel(formatMessage, inheritedModel)}
+            modelInheritLabel={agentModelInheritLabel(inheritedModel, modelFollows)}
             effortInheritLabel={agentEffortInheritLabel(
               table ? effortsForModel(table, modelForEfforts).defaultEffort : null
             )}

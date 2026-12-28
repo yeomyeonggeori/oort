@@ -93,6 +93,7 @@
   "directory.hubDetail.model": "モデル",
   "directory.hubDetail.aiHeading": "{agent} が使う AI{josa, select, final {} other {}}",
   "directory.hubDetail.followsDefaultAi": "既定の AI に従います",
+  "directory.hubDetail.followsHermes": "Hermes で決めたモデルで答えます",
   "directory.hubDetail.modelChosenBy": "{agent} は {provider} が選んだモデルで答えます{josa, select, final {} other {}}{providerJosa, select, final {} other {}}",
   "directory.hubDetail.modelChosenOutside": "{agent} は接続元で選ばれたモデルで答えます{josa, select, final {} other {}}",
   "directory.profileChangeNotice.regionLabel": "管理者によるプロフィール変更通知",

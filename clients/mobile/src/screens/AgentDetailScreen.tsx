@@ -1,5 +1,6 @@
 import {AgentUsageStatus} from '../features/agents/AgentUsage';
 import {
+  ApiError,
   openDirectMessage,
   uuidEq,
   type WorkSession,
@@ -52,6 +53,7 @@ import {
   useWorkHosts,
   useWorkSessions,
 } from '../features/agents/queries';
+import {useModelFollow} from '../features/agents/useModelFollow';
 import {WorkStatusBadge} from '../features/work/WorkSessionParts';
 import {
   useChannels,
@@ -166,6 +168,9 @@ export default function AgentDetailScreen({
   const maySeeModel =
     rosterAgent !== undefined &&
     canReadAgentPrivateSettings(viewer ? {id: viewer.id, kind: viewer.kind, role: viewer.role} : null, rosterAgent);
+  // 저장된 프로필이 없다(404)는 것도 고른 모델이 없다는 답이다.
+  const profileSettled = profile !== null || (profileQuery.error instanceof ApiError && profileQuery.error.status === 404);
+  const modelFollows = useModelFollow(maySeeModel ? rosterAgent : undefined, viewer, profileSettled);
   const outsideModel = maySeeModel ? outsideModelLine(formatMessage, rosterAgent) : null;
   const allowedModels = allowedModelsQuery.isPending
     ? '불러오는 중…'
@@ -222,7 +227,7 @@ export default function AgentDetailScreen({
           {maySeeModel && outsideModel === null ? (<>
           <Field
             label="모델"
-            value={effectiveModelLabel(formatMessage, profile, rosterAgent)}
+            value={effectiveModelLabel(profile, rosterAgent, modelFollows)}
             testID="agent-model"
           />
           {/* 추론 강도는 서버가 값을 준 경우에만 나온다.

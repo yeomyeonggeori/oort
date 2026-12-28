@@ -392,6 +392,19 @@
     block-size: clamp(200px, 36vh, 320px);
   }
 
+  /* 낮은 창에서는 「뒤로」(아래 끝 50px) 아래에 들 만큼 작아진다: 그 글이 모자에 묻히지 않는다(#8126). 앉은 자리는 바닥에서 --lift + 96칸이다. */
+  .entry-cometto {
+    --h: min(50cqh, (100cqh - var(--lift) - 96 * var(--u) - 50px) / 0.878);
+  }
+
+  /* 더 넓고 낮으면 머리 줄 아래에 들 자리가 없다. 「뒤로」와 진행 점 사이, 둘째 o로 비켜 앉는다. */
+  @container (aspect-ratio > 2.1) {
+    .entry-cometto {
+      --h: min(84 * var(--u), (100cqh - var(--lift) - 96 * var(--u) - 4px) / 0.878);
+      inset-inline-start: calc(2.4cqw + 127 * var(--u));
+    }
+  }
+
   .entry-side {
     inset-block-start: calc(100cqh - 12cqw);
     inset-inline-start: -65cqw;

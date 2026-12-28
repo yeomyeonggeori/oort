@@ -93,6 +93,7 @@
   "directory.hubDetail.model": "Modèle",
   "directory.hubDetail.aiHeading": "IA utilisée par {agent}{josa, select, final {} other {}}",
   "directory.hubDetail.followsDefaultAi": "Suit l’IA par défaut",
+  "directory.hubDetail.followsHermes": "Répond avec le modèle choisi dans Hermes",
   "directory.hubDetail.modelChosenBy": "{agent} répond avec le modèle choisi par {provider}{josa, select, final {} other {}}{providerJosa, select, final {} other {}}",
   "directory.hubDetail.modelChosenOutside": "{agent} répond avec le modèle choisi là où il s’exécute{josa, select, final {} other {}}",
   "directory.profileChangeNotice.regionLabel": "Avis de modification de profil par un administrateur",

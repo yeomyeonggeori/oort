@@ -201,7 +201,7 @@
   "hostedAgents.quickAdd.disconnected": "连接已断开 · 请在连接设置中重新连接后再添加",
   "hostedAgents.quickAdd.permissionChanged": "权限已变更 · 已刷新列表",
   "hostedAgents.quickAdd.unknownScopeTitle": "无法确认读取范围",
-  "hostedAgents.quickAdd.unknownScopeReason": "无法直接添加 · 请通过原有审批流程或连接设置确认读取范围。",
+  "hostedAgents.quickAdd.unknownScopeReason": "无法直接添加 · 请在审批卡片或连接设置中确认读取范围。",
   "hostedAgents.quickAdd.teamAdminOnly": "团队智能体由工作区管理员添加到此频道，需要时请联系管理员。",
   "hostedAgents.quickAdd.offline": "当前离线，重新连接后即可添加。",
   "hostedAgents.quickAdd.restrictedGuests": "#{channel} 包含访客，无法直接添加团队智能体。",

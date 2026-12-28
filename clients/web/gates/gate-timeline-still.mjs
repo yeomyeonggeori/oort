@@ -12,6 +12,8 @@
 //   링크 카드    서버가 카드를 다 읽고 알림(`message.unfurl`) — 맨 아래: 마지막 줄 ≤ 1px · 바닥 거리 ≤ 1px · 되돌아옴 0 · 필 0 /
 //                위 읽기: 화면 위 밖의 줄에 카드가 붙을 때 보던 줄(창 좌표) ≤ 2px · 되돌아옴 0.
 //   반응         반응 하나가 붙고 떨어짐(`reaction.added` · `reaction.removed`) — 링크 카드와 같은 문턱.
+//   답이 섬      에이전트와의 1:1 에서 답이 서고 부른 글의 👀 가 떨어짐(#8126) — 부른 글은 **한 번에, 한 방향으로만** 움직인다. 두 알림
+//                (`message.new` · `reaction.removed`)은 서버의 한 트랜잭션에서 나오지만 따로 오므로 그 사이를 `ANSWER_GAP_MS` 만큼 벌려 잰다.
 //   더 불러오기  맨 위에 닿아 옛 쪽이 앞에 붙음(가상 목록의 `firstItemIndex` 보정) — 보던 줄의 **아래 끝** ≤ 2px · 되돌아옴 0. 맨 위에 있던 줄은
 //                앞에 글이 생기면 줄 안의 위 여백이 서므로(0 → 16), 줄의 위가 아니라 글이 놓인 아래 끝을 본다.
 //   휠로 올리는 중  휠을 계속 굴려 올리는 동안 옛 쪽이 붙음 — 굴린 만큼보다 앞서 가거나 끝에서 덜 간 차이 ≤ 2px(`handNumbers`) · 되돌아옴 0.
@@ -34,7 +36,7 @@
 //   TIMELINE_STILL_PORT=<포트>        새 장면의 미리보기 포트(기본 5240). 기존 게이트는 +1 · +2 · +3 을 쓴다
 //   TIMELINE_STILL_ENGINES=webkit,chromium,firefox   (기본 셋 다. firefox 는 판이 없으면 「못 잼」 한 줄)
 //   TIMELINE_STILL_WIDTHS=1280,900,390               (기본 셋 다)
-//   TIMELINE_STILL_SCENES=entry,entry-card,entry-small,card,reaction,older,older-wheel,older-join   새 장면 고르기
+//   TIMELINE_STILL_SCENES=entry,entry-card,entry-small,card,reaction,answer,older,older-wheel,older-join   새 장면 고르기
 //   TIMELINE_STILL_SETS=new,typing,expression,send   새 장면 · 불러올 기존 게이트 고르기
 //   TIMELINE_STILL_LOAD_MAX=<수>       부하 문턱(기본 12)
 //   TIMELINE_STILL_LOAD_WAIT=<초>      장면마다 부하가 문턱 아래로 내려오기를 기다리는 최대 시간(기본 0 = 기다리지 않음)
@@ -78,12 +80,16 @@ import {
 import {
   ANCHOR_TEXT,
   BODIES,
+  dmChannelId,
   generalId,
   history,
   installBackend,
+  meId,
   openDm,
+  peerId,
   placeAnchor,
   scrollerSelector,
+  settleToBottom,
   unfurlCard,
   wait,
 } from "./timeline-fake-backend.mjs";
@@ -91,7 +97,7 @@ import {
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINES = ["webkit", "chromium", "firefox"];
 const WIDTHS = ["1280", "900", "390"];
-const SCENES = ["entry", "entry-card", "entry-small", "card", "reaction", "older", "older-wheel", "older-join"];
+const SCENES = ["entry", "entry-card", "entry-small", "card", "reaction", "answer", "older", "older-wheel", "older-join"];
 const SETS = ["new", "typing", "expression", "send"];
 // 환경 값은 미리보기를 띄우기 전에 읽는다: 틀린 값은 장면을 건너뛰지 않고 여기서 실패한다.
 const port = positiveIntEnv("TIMELINE_STILL_PORT", 5240);
@@ -537,6 +543,50 @@ async function joinScene(browser, vp) {
   }
 }
 
+/** 답이 온 뒤 👀 가 떨어지는 알림까지의 사이(ms). 두 프레임이 넘어, 둘을 따로 그리는 화면이면 반드시 두 번 움직인다. */
+const ANSWER_GAP_MS = 40;
+
+/** 에이전트와의 1:1: 부른 글(내 마지막 글)에 👀 가 서 있고, 답이 서면서 👀 가 떨어진다. 부른 글의 위 끝이 몇 번 · 어느 쪽으로 움직였는가. */
+async function answerScene(browser, vp) {
+  const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, locale: "ko-KR" });
+  try {
+    const conversation = rows.slice(0, -1);
+    const asked = { ...conversation.at(-1), authorMemberId: meId, body: "내일 회의 자료 정리해 줄래?" };
+    conversation[conversation.length - 1] = asked;
+    const backend = await installBackend(context, { port, rows: conversation, paged: true, olderDelayMs: 900, agentPeer: true });
+    const page = await context.newPage();
+    await openDm(page, backend, origin);
+    const eyes = () => page.locator(`[data-message-id="${asked.id}"] [data-testid="reaction-chip"]`).count();
+    backend.reaction("added", asked, "\u{1F440}");
+    await wait(1_200);
+    await settleToBottom(page);
+    if ((await eyes()) !== 1) return { numbers: null, verdict: { verdict: "장면 못 만듦", reasons: ["부른 글에 👀 가 서지 않았다"] } };
+    const now = Date.now();
+    const answer = {
+      id: "0199eeee-0000-7000-8000-0000000009a1", channelId: dmChannelId, seq: asked.seq + 1, hlcTs: now, authorMemberId: peerId,
+      createdAtMs: now, body: "정리했어요. 지난주 결정 셋과 남은 일 둘이에요.", replyToId: asked.id, props: { source: "team_ai" },
+    };
+    const record = await recordWindow(page, { name: "w", messageId: asked.id, edge: "top" }, async () => {
+      backend.message(answer);
+      await wait(ANSWER_GAP_MS);
+      backend.reaction("removed", asked, "\u{1F440}");
+    });
+    const stood = await page.locator(`[data-message-id="${answer.id}" i]`).count();
+    const numbers = numbersFromRecord(record, { watch: "w", expected: Math.abs(record.frames.at(-1).watch.w - record.frames[0].watch.w) });
+    if (stood !== 1 || (await eyes()) !== 0) return { numbers, verdict: { verdict: "장면 못 만듦", reasons: [`답 ${stood} · 남은 👀 ${await eyes()}`] } };
+    const verdict = judgeCell(numbers, { kind: "expected" });
+    if (verdict.verdict === "PASS" && numbers.motion.steps !== 1) {
+      verdict.verdict = "FAIL";
+      verdict.reasons.push(`부른 글이 ${numbers.motion.steps}번에 나눠 움직였다`);
+    }
+    // 움직인 프레임의 때(ms)와 그 뒤의 자리: 둘째 움직임이 언제 왔는지 비고에 남긴다.
+    const moves = record.frames.filter((frame, i, all) => i > 0 && Math.abs(frame.watch.w - all[i - 1].watch.w) > 0.5).map((frame) => `${frame.t}ms→${frame.watch.w}`);
+    return { numbers, verdict, note: `부른 글의 위 끝 ${numbers.motion?.net}px · 움직임 ${moves.join(", ")}` };
+  } finally {
+    await context.close();
+  }
+}
+
 /** 링크 카드 · 반응(맨 아래 · 위 읽기) · 더 불러오기를 한 대화에서 차례로 잰다. */
 async function contentScenes(browser, engine, vp, recordOnly) {
   const { context, backend, page } = await newContext(browser, vp);
@@ -720,6 +770,10 @@ async function runNewScenes() {
                 }
                 for (const cell of cells.slice(before)) cell.run = run;
               }
+            }
+            if (sceneNames.includes("answer")) {
+              // 좁은 창(390)은 목록 아래에 자리가 없어, 새 글이 12px 아래에서 떠오르는 움직임이 그동안 목록을 12px 늘린다(답이 아닌 새 글도 같다). 기록만 한다.
+              await measureCell({ ...tag, recordOnly: recordOnly || width < 600, sceneKey: "answer", scene: "1:1에서 답이 서고 👀 가 떨어짐", kind: "expected" }, cellScene(`답이 섬 ${width}`, (browser) => answerScene(browser, vp)));
             }
             if (sceneNames.includes("older-join")) {
               await measureCell({ ...tag, sceneKey: "older-join", scene: "옛 쪽의 마지막 글에 이어지는 말풍선", kind: "reading" }, cellScene(`이어지는 말풍선 ${width}`, (browser) => joinScene(browser, vp)));

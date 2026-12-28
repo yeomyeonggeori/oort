@@ -93,6 +93,7 @@
   "directory.hubDetail.model": "模型",
   "directory.hubDetail.aiHeading": "{agent} 使用的 AI{josa, select, final {} other {}}",
   "directory.hubDetail.followsDefaultAi": "跟隨預設 AI",
+  "directory.hubDetail.followsHermes": "使用 Hermes 中設定的模型回答",
   "directory.hubDetail.modelChosenBy": "{agent} 使用 {provider} 選定的模型回答{josa, select, final {} other {}}{providerJosa, select, final {} other {}}",
   "directory.hubDetail.modelChosenOutside": "{agent} 使用其執行方選定的模型回答{josa, select, final {} other {}}",
   "directory.profileChangeNotice.regionLabel": "管理員個人檔案變更通知",

@@ -3222,7 +3222,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "无法直接添加 · 请通过原有审批流程或连接设置确认读取范围。"
+      "value": "无法直接添加 · 请在审批卡片或连接设置中确认读取范围。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

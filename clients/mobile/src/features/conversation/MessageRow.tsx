@@ -347,6 +347,7 @@ import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
 import {MemoryReceiptChip} from '../memory/MemoryReceiptChip';
 import {MessageRunStatus, mayHaveException} from '../agents/MessageRunStatus';
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import type {TriggerChip} from '@momo/core/features/agents/triggerChip';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {RequestStatusChip} from '../agents/RequestStatusChip';
@@ -867,10 +868,8 @@ function Author({
     formatMessage(missingMemberLabelKey(directory)),
   );
   const isAgent = overrideName === undefined && member?.kind === 'agent';
-  const owner =
-    isAgent && member?.ownerHumanId
-      ? memberFor(directory, member.ownerHumanId)
-      : null;
+  // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다. 사람이 데려온 비서만 주인의 이름을 단다(#8126, 웹과 같은 판정).
+  const owner = isAgent && member ? agentOwnerName(member, directory) : null;
   const content = (
     <>
       <Text
@@ -894,7 +893,7 @@ function Author({
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {formatMessage('chat.row.owner', { name:owner.displayName})}
+          {formatMessage('chat.row.owner', {name: owner})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -5485,9 +5484,7 @@ export function WorkingRow({
     formatMessage(missingMemberLabelKey(directory)),
   );
   const member = memberFor(directory, memberId);
-  const owner = member?.ownerHumanId
-    ? memberFor(directory, member.ownerHumanId)
-    : null;
+  const owner = member ? agentOwnerName(member, directory) : null;
   return (
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
@@ -5513,7 +5510,7 @@ export function WorkingRow({
           ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {formatMessage('chat.row.owner', { name:owner.displayName})}
+              {formatMessage('chat.row.owner', {name: owner})}
             </Text>
           ) : null}
         </View>

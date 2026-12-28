@@ -9,6 +9,7 @@ import {
   WireShapeError,
 } from "../../lib/wire";
 import { serverSaysAbsent } from "../capabilities/serverSurfaces";
+import { isPlaceholderModel } from "../routing/routingModel";
 import type { MemoryOperatorSwitches } from "./model";
 
 // =============================================================================
@@ -262,7 +263,7 @@ function optionalOwner(source: unknown): AgentTeamMemoryGrantOwner | undefined {
 }
 
 /**
- * `modelName` and `modelUnknownReason` are exclusive and explicitly `null` when unset (ADR-0229 2026-12-15).
+ * `modelName` and `modelUnknownReason` are exclusive and explicitly `null` when unset (ADR-0229 2026-12-15). A placeholder name is not a model and is dropped (#8126).
  * Old servers omit both. The reason itself is not shown, so an unfamiliar reason is not an error.
  */
 function optionalModelName(source: unknown): string | undefined {
@@ -272,7 +273,7 @@ function optionalModelName(source: unknown): string | undefined {
   if (name !== undefined && (typeof name !== "string" || name.trim() === "")) throw new WireShapeError();
   if (reason !== undefined && typeof reason !== "string") throw new WireShapeError();
   if (name !== undefined && reason !== undefined) throw new WireShapeError();
-  return name;
+  return isPlaceholderModel(name) ? undefined : name;
 }
 
 function optionalClassification(source: unknown): AgentTeamMemoryClassification | undefined {
