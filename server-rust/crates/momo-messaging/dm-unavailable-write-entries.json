@@ -204,6 +204,9 @@
       "bins/momo-server/src/routes/hosted_agent_connections.rs": {
         "request_seat": ["channel.seat_request"]
       },
+      "bins/momo-server/src/routes/invited_requests.rs": {
+        "join_own_request_in_tx": ["message.fold"]
+      },
       "bins/momo-server/src/routes/member_lifecycle.rs": {
         "leave_group_dm_in_tx": ["room.archive"]
       },

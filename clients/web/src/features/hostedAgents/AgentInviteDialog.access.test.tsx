@@ -143,7 +143,7 @@ describe("초대의 권한 고르기 (#8092)", () => {
     await choose("base");
     await press("agent-invite-copy");
     expect(asked()).toEqual([false, true, false]);
-    expect(server.create.mock.calls[0]).toEqual([WS, CH, expect.objectContaining({ displayName: "Hermes", handle: "hermes" }), false]);
+    expect(server.create.mock.calls[0]).toEqual([WS, CH, expect.objectContaining({ displayName: "Hermes", handle: "hermes" }), false, false]);
   });
 
   // 게스트가 있는 채널에는 초대 자체가 잠긴다.
@@ -211,6 +211,66 @@ describe("초대의 권한 고르기 (#8092)", () => {
     expect(reads()).toBe(BASE);
     await press("agent-invite-copy");
     expect(asked()).toEqual([true, false]);
+  });
+});
+
+describe("「내 비서예요」 (ADR-0162 증보 22 WK6, #8092)", () => {
+  const box = () => one("agent-invite-mine-switch");
+  const on = () => box()!.getAttribute("aria-checked");
+  /** 만들기를 부를 때마다 [전 권한, 내 비서]를 달라고 했는가. */
+  const sent = () => server.create.mock.calls.map((call) => call.slice(3));
+
+  it("꺼진 채로 시작하고, 권한 고르기 바로 아래에 이름만 있는 한 줄이다. 켠 때에만 달라고 한다", async () => {
+    server.create.mockResolvedValue(refused("agent_invite_limit_reached"));
+    await open();
+    expect(on()).toBe("false");
+    expect(one("agent-invite-mine")!.textContent).toBe("내 비서예요");
+    expect(one("agent-invite-reads")!.nextElementSibling).toBe(one("agent-invite-mine"));
+    expect(box()!.getAttribute("aria-label")).toBe("내 비서예요");
+    await press("agent-invite-copy");
+    await press("agent-invite-mine-switch");
+    expect(on()).toBe("true");
+    await press("agent-invite-copy");
+    await press("agent-invite-mine-switch");
+    await press("agent-invite-copy");
+    expect(sent()).toEqual([[false, false], [false, true], [false, false]]);
+  });
+
+  it("관리자가 아니면 그 줄이 없고 달라고도 하지 않는다", async () => {
+    await open();
+    await press("agent-invite-mine-switch");
+    server.roster.mockResolvedValue([viewer("member")]);
+    await act(async () => client.invalidateQueries({ queryKey: rosterQueryKey(WS) }));
+    await settle();
+    expect(box()).toBeNull();
+    await press("agent-invite-copy");
+    expect(sent()).toEqual([[false, false]]);
+  });
+
+  it("그 칸을 모르는 서버: 끄고 말하며, 전 권한 탓으로 돌리지 않고 저절로 다시 보내지 않는다", async () => {
+    server.create.mockResolvedValueOnce(refused("invalid_request"));
+    await open();
+    await choose("full");
+    await press("agent-invite-mine-switch");
+    await press("agent-invite-copy");
+    expect(one("agent-invite-error")!.textContent).toBe("이 서버는 아직 「내 비서예요」를 몰라요");
+    expect([on(), reads()]).toEqual(["false", FULL]);
+    expect(sent()).toEqual([[true, true]]);
+    await press("agent-invite-copy");
+    expect(sent()).toEqual([[true, true], [true, false]]);
+    expect(one("agent-invite-preview")).not.toBeNull();
+  });
+
+  it("내보내고 새로 초대하는 장은 다시 꺼진 채로 시작한다", async () => {
+    server.roster.mockResolvedValue([viewer("owner"), agent]);
+    server.get.mockResolvedValue({ kind: "ok", invite: invite({ status: "entered", enteredAtMs: 1, reusedAtMs: 2, isMyAssistant: true }) });
+    await open();
+    await press("agent-invite-mine-switch");
+    await press("agent-invite-copy");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await settle();
+    await press("agent-invite-evict-and-invite");
+    expect(on()).toBe("false");
   });
 });
 

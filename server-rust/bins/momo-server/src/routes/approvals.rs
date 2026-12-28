@@ -3762,6 +3762,16 @@ async fn execute_workspace_action(
                 "in-place channel grant approved for an agent that can no longer take the job",
             ));
         }
+        // 증보 22 WK6 ④ (#8092): the calls that waited for this card go out after it, each person's as one request.
+        crate::routes::invited_requests::waiting_calls_go_on_in_tx(
+            conn,
+            input.workspace_id,
+            approval.id,
+            approval.channel_id,
+            approval.requested_by,
+            input.context_max_messages,
+        )
+        .await?;
         emit_outbox(
             &mut *conn,
             input.workspace_id,

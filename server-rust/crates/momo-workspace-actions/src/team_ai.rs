@@ -77,8 +77,9 @@ pub use momo_messaging::team_ai_alias::{
 
 pub use momo_agent::actions::TEAM_AI_ACTION_IDS;
 
-/// ADR-0201 D7: the hard cut. A model call that outlives this is a fallback.
-pub const MODEL_TIMEOUT_SECS: u64 = 20;
+/// ADR-0201 D7: the hard cut. A model call that outlives this is a fallback. 20 until the model began to think
+/// before it writes (ADR-0201 증보 2026-12-28, #8097).
+pub const MODEL_TIMEOUT_SECS: u64 = 40;
 // (ADR-0201 증보 v3 B9, #4944: the old fixed daily ceilings — 200,000 tokens, 50 searches — are
 // gone. BYOK means the team decides: no limit unless an administrator sets one
 // (`crate::team_ai_limits`), and the env caps are only an operator's ceiling.)
@@ -91,16 +92,23 @@ pub const MAX_REQUESTS_PER_10_MIN: i64 = 20;
 /// The model may write at most this many tokens per call (ADR-0201 증보 v2 H10:
 /// general answers, still short — 600 → 1,500 **[추정]**).
 pub const MAX_OUTPUT_TOKENS: i32 = 1_500;
-/// The posted answer is cut at this many characters (Korean runs ~3–4 chars a
-/// token, so this is above what [`MAX_OUTPUT_TOKENS`] can produce).
+/// What a call may think on top of that, of a model that thinks first (#8097). The two together have to be written
+/// before [`MODEL_TIMEOUT_SECS`] is over: an answer that meets its limit comes cut short, one that meets the clock does
+/// not come at all. So they stay at 75 tokens a second or below, which is what 1,500 in 20 seconds asked of a model
+/// before: at whatever pace it writes, what came then comes now. Once the real pace is measured, this is the number to
+/// raise.
+pub const THOUGHT_TOKENS: i32 = 1_500;
+/// The posted answer is cut at this many characters.
 pub const ANSWER_CHARS_MAX: usize = 6_000;
 /// H10 / H9-I11: model calls one request may make on the tool path.
 pub const MAX_MODEL_CALLS: usize = 4;
 /// H9-I11: read-tool calls one request may make.
 pub const MAX_TOOL_CALLS: usize = 6;
-/// H10: the whole tool path's wall clock **[추정]**. Each call still has the
-/// 20-second cut ([`MODEL_TIMEOUT_SECS`]).
-pub const TOOL_PATH_DEADLINE_SECS: u64 = 45;
+/// H10: the whole tool path's wall clock **[추정]**. Each call still has its own
+/// cut ([`MODEL_TIMEOUT_SECS`]). A step of a task is claimed for 120 s and must end within them.
+pub const TOOL_PATH_DEADLINE_SECS: u64 = 90;
+/// What the model is told of that clock. Less than there is: told more, it would try to do more in one step.
+pub const TOLD_DEADLINE_SECS: u64 = 45;
 /// H5: provider-side searches one model call may make (Anthropic `max_uses`).
 pub const WEB_SEARCH_MAX_USES: i64 = 3;
 /// H5: the operator's web-search switch (`workspace.settings`, PATCH-able). Absent
@@ -113,8 +121,8 @@ pub const NO_KEY_SENTENCE: &str =
 pub const MAX_TRIGGER_CHARS: usize = 1_500;
 /// ADR-0201 증보 v3 B5-9 **[추정]**: the final report of a task (and an interim one) is cut at this
 /// many characters. A task step's output allowance is the same as a quick answer's
-/// ([`MAX_OUTPUT_TOKENS`]) — the 20-second cut bounds what one call can write — so this is a ceiling
-/// the posted text may not pass, not a length the model is promised.
+/// ([`MAX_OUTPUT_TOKENS`]), so this is a ceiling the posted text may not pass, not a length the model is
+/// promised.
 pub const TASK_REPORT_CHARS_MAX: usize = 12_000;
 
 /// Roster size limits (the prompt is small by design: D7).
@@ -2007,7 +2015,7 @@ pub fn system_prompt_as(
             tool = momo_agent::tools::TASK_CONTINUE,
             calls = MAX_MODEL_CALLS,
             reads = MAX_TOOL_CALLS,
-            secs = TOOL_PATH_DEADLINE_SECS,
+            secs = TOLD_DEADLINE_SECS,
         )),
         TaskPrompt::InTask { step, max_steps } => abilities.push(format!(
             "지금은 긴 조사의 {step}번째 단계야(최대 {max_steps}단계). [데이터]의 「작업 계획」과 「작업 노트」는 \
@@ -2018,7 +2026,7 @@ pub fn system_prompt_as(
             tool = momo_agent::tools::TASK_CONTINUE,
             calls = MAX_MODEL_CALLS,
             reads = MAX_TOOL_CALLS,
-            secs = TOOL_PATH_DEADLINE_SECS,
+            secs = TOLD_DEADLINE_SECS,
         )),
     }
     // With the card on offer, code is no longer something to hand away in a line (B8 C1). With the
@@ -3243,6 +3251,22 @@ mod tests {
             in_task.contains("넘길 일: 코드·파일 작업, 아주 긴 글."),
             "{in_task}"
         );
+    }
+
+    /// #8097: the clock became longer because the model thinks before it writes, not for more to be done in one step.
+    #[test]
+    fn a_step_is_told_of_less_time_than_it_has() {
+        for task in [
+            TaskPrompt::Offer,
+            TaskPrompt::InTask {
+                step: 2,
+                max_steps: 20,
+            },
+        ] {
+            let prompt =
+                system_prompt_with_task(&Roster::default(), WebSearch::Available, &[], &[], task);
+            assert!(prompt.contains("45초 안에 끝내야 해"), "{prompt}");
+        }
     }
 
     /// ADR-0201 증보 v3 B10-7 / B15-A16 (#4966): the prompt calls the helper by the name it has

@@ -24,8 +24,8 @@ use crate::ingress::{
     SignalSeverity,
 };
 use crate::installations::{
-    channel_accepts_installation_by, human_eligible_for_webhook_channel,
-    load_installation_signal_limits,
+    channel_accepts_installation_by, hosted_works_in_channel_sql,
+    human_eligible_for_webhook_channel, load_installation_signal_limits,
 };
 use crate::signal_limits::{signal_run_limit_with, SignalLimitDecision, SignalLimitHit};
 use crate::signal_run_counts::count_signal_runs;
@@ -656,15 +656,9 @@ SELECT a.max_run_steps, \
                       WHERE ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
                         AND ms.member_id = m.id AND ms.left_at IS NULL) \
          AND (COALESCE(a.config->>'execution_mode', '') <> 'hosted_dial_in' \
-              OR EXISTS ( \
-                   SELECT 1 FROM hosted_agent_connection hc \
-                     JOIN token t ON t.workspace_id = hc.workspace_id \
-                                 AND t.id = hc.active_token_id \
-                    WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                      AND ",
-    momo_wire::hosted_attached_sql!(),
-    " \
-                      AND c.id = ANY(hc.approved_channel_ids))), \
+              OR ",
+    hosted_works_in_channel_sql!("c.id"),
+    "), \
          false) AS in_channel \
   FROM channel c \
   LEFT JOIN member m \

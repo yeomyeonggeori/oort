@@ -46,7 +46,8 @@ import {
   runEmptyState,
   runList,
 } from "@momo/core/features/agents/runLedger";
-import type { AgentRunProgress, Channel, RosterMember } from "@momo/core/lib/api";
+import type { AgentLiveness, AgentRunProgress, Channel, RosterMember } from "@momo/core/lib/api";
+import { silentRunFacts } from "@momo/core/features/agents/silentRun";
 import { cancelWordingFor } from "@momo/core/features/agents/runCancel";
 import { isOpenRunPhase, isQueuedPhase, isRunningPhase } from "@momo/core/features/agents/runPhase";
 import { useSession } from "@/app/session";
@@ -60,6 +61,7 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { useApprovalCardPath } from "@/features/inbox/useInbox";
 import { AgentLivenessBar } from "./AgentLivenessLabel";
+import { useAgentLiveness } from "./useAgentLiveness";
 import { EmptyInvite, Skeleton } from "@/features/common/States";
 import { useAdeDrawerOpen } from "@/features/ade/adeDrawerStore";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
@@ -238,6 +240,8 @@ export function AgentWorkPanel() {
   const formatMessage = useFormatMessage();
   const coveredByAdeDrawer = useAdeDrawerOpen();
   useInertRefWhile(asideRef, coveredByAdeDrawer);
+  // 머리의 생존 라벨과 같은 읽기다.
+  const alive = useAgentLiveness(target?.memberId ?? null).liveness;
 
   if (target === null) return null;
 
@@ -273,6 +277,7 @@ export function AgentWorkPanel() {
         railLive={railLive}
         server={server}
         listShown={runEntries.length > 1}
+        alive={alive}
         onClose={close}
       />
       {/* 사람의 중단(#3852). 서버가 아는 열린 run에만 선다 — 서버가 모르는 run은
@@ -294,6 +299,7 @@ export function AgentWorkPanel() {
         progress={progress}
         ledger={ledger}
         runEntries={runEntries}
+        alive={alive}
         selectedRunId={target.runId}
         onSelectRun={selectRun}
         cardHref={cardHref}
@@ -316,6 +322,7 @@ export function PanelHeader({
   railLive,
   server,
   listShown,
+  alive,
   onClose,
 }: {
   name: string;
@@ -329,6 +336,8 @@ export function PanelHeader({
   server: ServerRunFacts | null;
   /** 여러 run 목록이 같은 근거 줄을 이미 말하고 있다. */
   listShown: boolean;
+  /** 이 에이전트의 생존 판정. 부를 때만 오는 비서면 가져간 뒤 답이 없는 일을 다르게 말한다(`silentRunFacts`). */
+  alive?: AgentLiveness | null;
   onClose: () => void;
 }) {
   const formatMessage = useFormatMessage();
@@ -341,7 +350,7 @@ export function PanelHeader({
   const detail =
     server === null || listShown
       ? undefined
-      : runPhaseDetail(server, nowMs, formatMessage);
+      : runPhaseDetail(silentRunFacts(server, alive), nowMs, formatMessage);
   const overlaysRoute = usePaneOverlaysRoute();
   return (
     <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
@@ -457,6 +466,7 @@ function PanelBody({
   progress,
   ledger,
   runEntries,
+  alive,
   selectedRunId,
   onSelectRun,
   cardHref,
@@ -471,6 +481,7 @@ function PanelBody({
   progress: AgentRunProgress | null;
   ledger: RunLedgerView;
   runEntries: ReturnType<typeof runList>;
+  alive: AgentLiveness | null | undefined;
   selectedRunId: string;
   onSelectRun: (row: AgentRunProgress) => void;
   cardHref: string | null;
@@ -524,6 +535,7 @@ function PanelBody({
 
       {server !== null && runEntries.length > 1 && (
         <RunListView
+          alive={alive}
           entries={runEntries}
           selectedRunId={selectedRunId}
           nowMs={nowMs}

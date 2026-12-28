@@ -426,7 +426,7 @@ function RequestCardSlot({
       mayAct={mayAct}
       wake={
         offers("wake") && liveness !== null && liveness !== undefined ? (
-          <WakeAgentButton agentId={run.agentMemberId} state={liveness.state} className="request-card-wake" />
+          <WakeAgentButton agentId={run.agentMemberId} state={liveness.state} wake={liveness.wake} className="request-card-wake" />
         ) : null
       }
       settingsOffered={offers("settings")}

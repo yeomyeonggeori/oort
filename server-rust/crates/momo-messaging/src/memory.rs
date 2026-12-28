@@ -1333,10 +1333,13 @@ pub async fn reset_workspace_in_tx(
         .map_err(|error| DbError::from(sqlx::Error::Decode(Box::new(error))))
 }
 
-/// The 「기본 AI」 `summary` row as far as a workspace member may see it: the endpoint label as
-/// stored when the operator chose it (already redacted — no userinfo, query or fragment) and the
-/// model id. Nothing else of the row and nothing of the link (`mem_summary_provider`, migration
-/// 110). `None` = no `summary` row.
+/// Which AI of the installation writes the summaries, as far as a workspace member may see it
+/// (`mem_summary_provider`, migrations 110 · 344): the endpoint label and the model id of the 「기본
+/// AI」 row that answers for them — `summary`, else `team_agent` — as stored when the operator chose
+/// it (already redacted). The model of the `team_agent` row is `None` unless the acting member is the
+/// workspace's owner or an admin. With neither row it is the server's own team link, `scheme://host` only
+/// and no model; the label is empty when that link cannot be used. Nothing else of the row or the link.
+/// `None` = no row and no stored link: what the server's environment holds is the caller's to add.
 pub async fn summary_provider_in_tx(
     conn: &mut PgConnection,
 ) -> Result<Option<(String, Option<String>)>, DbError> {

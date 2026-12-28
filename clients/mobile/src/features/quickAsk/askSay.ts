@@ -1,4 +1,5 @@
 import {uncollectedReason, uncollectedWord} from '@momo/core/features/agents/runWaiting';
+import {waitingReasonText} from '@momo/core/features/agents/waitingReason';
 
 import type {useFormatMessage} from '../../i18n/useFormatMessage';
 import type {AskBook} from './askBook';
@@ -27,7 +28,7 @@ export function askSay(formatMessage: FormatMessage, facts: AskTurns): AskSay | 
   if (facts.phase === 'cut') return facts.offline ? still(formatMessage('directory.liveness.inactive')) : null;
   if (facts.stopped !== null) return still(formatMessage(facts.stopped === 'ended' ? 'quickAsk.turn.ended' : 'quickAsk.turn.silent'));
   if (facts.phase === 'rest') return null;
-  if (facts.phase === 'late') return still(uncollectedWord(formatMessage), uncollectedReason(facts.liveness, formatMessage) ?? null);
+  if (facts.phase === 'late') return still(uncollectedWord(formatMessage), waitingReasonText(facts, formatMessage) ?? uncollectedReason(facts.liveness, formatMessage) ?? null);
   if (facts.ahead > 0) return still(formatMessage('quickAsk.turn.ahead', {count: facts.ahead}));
   if (facts.queued) return still(formatMessage('sidebar.now.queued'));
   if (facts.taken) return still(formatMessage('quickAsk.turn.taken'));

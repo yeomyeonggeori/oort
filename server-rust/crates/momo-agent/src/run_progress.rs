@@ -147,6 +147,9 @@ pub struct RunProgressRow {
     /// before its turn. Only for the person who asked — with a per-person limit it says something
     /// about them — and only while the job is in line.
     pub turns_ahead: Option<i64>,
+    /// Why a run nobody has taken may still wait (ADR-0162 증보 22 WK9), only for whoever manages the agent's connection. The
+    /// pure assembly leaves it `None`; the route fills it for a run that has a [`RunProgressRow::queue_position`].
+    pub waiting_reason: Option<crate::wake_state::WaitingReason>,
     /// What the run has spent, **only for a team-AI task run** (ADR-0201 증보 v3 B12; one run, never
     /// a person — [`crate::team_ai_task::RunSpent`]). The pure assembly leaves it `None`; the route
     /// fills it from the ledger in the same transaction as the read.
@@ -733,6 +736,7 @@ pub fn assemble_run_progress(
                 ahead_total,
                 ahead,
                 turns_ahead: turns_ahead.get(&run.summary.id).copied().filter(|_| !guest),
+                waiting_reason: None,
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,

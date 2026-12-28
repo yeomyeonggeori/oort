@@ -6,6 +6,7 @@ import { useExpressions } from "@/features/expressions/context";
 import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates, dmAdmissionHint } from "@momo/core/features/agents/dmAdmission";
+import { livenessView } from "@momo/core/features/agents/liveness";
 import {
   useContext,
   useEffect,
@@ -39,6 +40,7 @@ import {
 } from "@momo/core/features/chat/composerCopy";
 import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
 import { ComposerActivityRail } from "@/features/agents/ActivityRail";
+import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { MentionRoutingBar } from "@/features/routing/LazyMentionRoutingBar";
@@ -677,11 +679,18 @@ export function Composer({
       setSecretBlocks((count) => count + 1);
     },
   });
-  const contextHost = composerContextHost(
-    dmAgent,
-    undefined,
-    formatMessage("chat.composer.hostOffline")
-  );
+  // 머리의 점과 같은 읽기다. 첫 답을 기다리는 동안에는 칩을 세우지 않는다: 부를 때만 오는 비서에게 「연결 안 됨」이 잠깐 섰다 바뀐다.
+  const dmRead = useAgentLiveness(dmAgent?.hostOnline === false ? dmAgent.id : null);
+  const contextHost = dmRead.loading
+    ? null
+    : composerContextHost(
+        dmAgent,
+        undefined,
+        formatMessage("chat.composer.hostOffline"),
+        dmRead.liveness?.wake
+          ? livenessView(dmRead.liveness, dmRead.nowMs, formatMessage)
+          : undefined
+      );
   const bandShows = composerContextBandShows({
     quoting: quote !== null,
     host: contextHost,

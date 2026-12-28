@@ -115,7 +115,6 @@
   "memory.notice.attachments": "Attachments aren’t read.",
   "memory.notice.authorDisplayName": "Message authors’ display names are sent.",
   "memory.notice.channelMessageText": "Channel message text is sent.",
-  "memory.notice.defaultModel": "The AI service’s default model",
   "memory.notice.deletedMessages": "Deleted messages aren’t read.",
   "memory.notice.digestText": "Existing summaries are sent to create daily and weekly summaries.",
   "memory.notice.embeddings": "Embeddings for memory search ({model}) are created on this server and never leave it.",

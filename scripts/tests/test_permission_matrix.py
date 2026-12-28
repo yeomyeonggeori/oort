@@ -229,7 +229,7 @@ def main() -> int:
         lines = text.splitlines(keepends=True)
         return "".join(ln for ln in lines if not ln.startswith("| R95 |"))
 
-    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 122개가 아니에요")
+    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 123개가 아니에요")
 
     # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
     def wrong_row_test_fn(doc):
@@ -248,11 +248,13 @@ def main() -> int:
     #     or in a file that never reads the permission matrix.
     with tempfile.TemporaryDirectory() as td:
         fake_repo = Path(td)
-        # Copy real permission_matrix_pg.rs so the other 7 verified rows stay valid
-        real_pg = ROOT / "server-rust/bins/momo-server/tests/permission_matrix_pg.rs"
-        dst_pg = fake_repo / "server-rust/bins/momo-server/tests/permission_matrix_pg.rs"
-        dst_pg.parent.mkdir(parents=True)
-        dst_pg.write_text(real_pg.read_text(encoding="utf-8"), encoding="utf-8")
+        # Copy the test files the verified rows name, so that the other rows stay valid
+        rows = json.loads(MATRIX.read_text(encoding="utf-8"))["rows"]
+        selectors = [sel for row in rows for sel in row["ledger"].get("tests", [])]
+        for rel_path in sorted({sel.split("#", 1)[0] for sel in selectors}):
+            copied = fake_repo / rel_path
+            copied.parent.mkdir(parents=True, exist_ok=True)
+            copied.write_text((ROOT / rel_path).read_text(encoding="utf-8"), encoding="utf-8")
 
         fake_rs = fake_repo / "server-rust/bins/momo-server/tests/row_binding_cases.rs"
         fake_rs.write_text(

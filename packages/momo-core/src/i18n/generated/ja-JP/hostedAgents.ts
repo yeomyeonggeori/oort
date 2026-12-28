@@ -1147,6 +1147,18 @@ export const catalog: MessageCatalog = {
       "value": "今はこれ以上招待できません。使わない招待を取り消すか、明日もう一度お試しください。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "自分のアシスタントです"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ「自分のアシスタントです」に対応していません"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1220,7 +1232,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " に一行であいさつしてください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
+      "value": " に一行であいさつし、案内に合図のフックがあればそれも作ってください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [

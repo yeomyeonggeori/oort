@@ -81,6 +81,8 @@ export interface ServerRunFacts {
   aheadTotal?: number;
   /** Jobs that must end before mine starts (ADR-0245 CQ7). Only the person who asked is told. */
   turnsAhead?: number;
+  /** Why nobody may have taken it yet (`AgentRunProgress.waitingReason`). Only whoever manages the connection is told. */
+  waitingReason?: AgentRunProgress["waitingReason"];
   /** This run waits in our own worker's line (`AgentRunProgress.ours`), so no outside agent has to collect it. */
   ours?: AgentRunProgress["ours"];
   /** When the run entered the queue (server clock). */

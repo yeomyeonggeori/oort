@@ -66,6 +66,7 @@ use momo_settings::{
     TeamCostAttribution, WorkAuthorizationBinding, WorkerKeyBudgetTotals,
     WORKSPACE_TEAM_KEY_SOURCE,
 };
+use momo_workspace_actions::model_name::model_to_send;
 use uuid::Uuid;
 
 use crate::partial;
@@ -75,6 +76,7 @@ use crate::provider::{
     ProviderWire,
 };
 use crate::stream;
+use crate::thinking::output_ceiling;
 use crate::{
     now_ms, redact_secrets, success_props, AgentWorker, LinkVaultMeta, ResolvedTransport,
     WorkspaceTeamTransport,
@@ -157,10 +159,7 @@ pub(crate) enum LiveCallExecution {
         used_transport: ResolvedTransport,
     },
     /// Model returned HTTP 200 with empty text and no tool calls (settled, never failed over).
-    EmptyCompletion {
-        endpoint: ProviderEndpoint,
-        usage: Option<ChatUsage>,
-    },
+    EmptyCompletion { usage: Option<ChatUsage> },
     /// Private tool loop wall-clock deadline expired mid-call (not released, never failed over).
     LoopTimedOut,
     /// Provider call failed and failover was not permitted or exhausted.
@@ -187,6 +186,20 @@ struct LoadedTeamCandidates {
     transports: HashMap<Uuid, ResolvedTransport>,
     primary_provider: Option<String>,
     direct_url_keys: HashSet<Uuid>,
+}
+
+impl LoadedTeamCandidates {
+    /// Only the keys at whose address what was `asked` for goes out as `sent`, the name this request is priced,
+    /// reserved and written with (#8097). A turn that asked for no model in particular is another company's default
+    /// at another company's key, and a word of ours at a gateway's; it does not change its name on the way.
+    fn retain_named(&mut self, sent: &str, asked: &str, agent_model: &str) {
+        let transports = &self.transports;
+        self.candidates.retain(|candidate| {
+            transports.get(&candidate.key_id).is_none_or(|transport| {
+                model_to_send(&transport.endpoint.base_url, asked, agent_model) == sent
+            })
+        });
+    }
 }
 
 /// Delta sink wrapper that synchronously records whether ANY partial text delta was emitted
@@ -1982,15 +1995,17 @@ impl AgentWorker {
                 )
             }
             LiveKeyPinContext::NotPinned => {
-                let loaded = match Box::pin(self.load_team_candidates_from_db(workspace_id)).await {
-                    Ok(loaded) => loaded,
-                    Err(reason) => {
-                        return LiveCallExecution::StoppedBeforeSend {
-                            reason: reason.to_string(),
-                            endpoint: initial_transport.endpoint.clone(),
-                        };
-                    }
-                };
+                let mut loaded =
+                    match Box::pin(self.load_team_candidates_from_db(workspace_id)).await {
+                        Ok(loaded) => loaded,
+                        Err(reason) => {
+                            return LiveCallExecution::StoppedBeforeSend {
+                                reason: reason.to_string(),
+                                endpoint: initial_transport.endpoint.clone(),
+                            };
+                        }
+                    };
+                loaded.retain_named(&request.model, &payload.model, &self.config.default_model);
                 (
                     loaded.stored_ws_keys,
                     loaded.candidates,
@@ -2127,11 +2142,13 @@ impl AgentWorker {
             consented_key_ids: Some(consented_key_ids),
         };
 
-        // 4. Compute request max-cost estimate input matching outbound `request.max_tokens`.
-        let max_output_tokens = request
-            .max_tokens
-            .unwrap_or(self.config.max_output_tokens)
-            .max(1) as u32;
+        // 4. Compute request max-cost estimate input matching the limit the request goes out with.
+        let max_output_tokens = output_ceiling(
+            &initial_transport.endpoint,
+            request,
+            self.config.max_output_tokens,
+        )
+        .unsigned_abs();
         let estimate = MaxCostEstimateInput {
             uncached_input_tokens: prompt_chars.max(1) as u64,
             cache_write_tokens: 0,
@@ -2374,7 +2391,7 @@ impl AgentWorker {
                     // Reload workspace & installation team keys from DB on failover transitions so
                     // mid-flight revocation, disablement, purpose toggle, allowed-model change, or
                     // issuance-switch state is enforced before reserving the fallback key (#7790 · #7794).
-                    let loaded =
+                    let mut loaded =
                         match Box::pin(self.load_team_candidates_from_db(workspace_id)).await {
                             Ok(loaded) => loaded,
                             Err(reason) => {
@@ -2384,6 +2401,7 @@ impl AgentWorker {
                                 };
                             }
                         };
+                    loaded.retain_named(&request.model, &payload.model, &self.config.default_model);
                     if !self.config.model_key_issuance_enabled && !loaded.stored_ws_keys.is_empty()
                     {
                         return LiveCallExecution::StoppedBeforeSend {
@@ -2860,7 +2878,6 @@ impl AgentWorker {
                     })
                     .await;
                     return LiveCallExecution::EmptyCompletion {
-                        endpoint: current_transport.endpoint,
                         usage: completion.usage,
                     };
                 }
@@ -3338,6 +3355,8 @@ mod tests {
             provider: None,
             messages: vec![],
             max_tokens: Some(64),
+            room: None,
+            background: false,
             tools: vec![],
             momo_tools: vec![],
         };
@@ -3407,6 +3426,59 @@ mod tests {
                 None
             },
         }
+    }
+
+    /// #8097: a gateway nobody named and api.openai.com are one provider to the evaluation (`infer_provider_id`), so
+    /// without this a request built as `hermes-agent` for the first would be failed over, as it stands, to the second.
+    #[test]
+    fn a_request_goes_on_only_to_a_key_that_knows_it_by_the_name_it_has() {
+        const GATEWAY: &str = "https://gateway.example/v1";
+        const COMPANY: &str = "https://api.openai.com/v1";
+        let (gateway, company, unopened) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let left = |sent: &str, asked: &str, agent_model: &str| {
+            let fallback = |position| KeyCandidateSource::InstallTeamFallback { position };
+            let opened = |base_url: &str| ResolvedTransport {
+                endpoint: ProviderEndpoint {
+                    base_url: base_url.to_string(),
+                    ..ProviderEndpoint::default()
+                },
+                credential: LinkCredential::Bearer("sk-fixture".to_string()),
+                link_updated_at_ms: None,
+                link_vault_meta: None,
+                key_ref_id: None,
+            };
+            let mut loaded = LoadedTeamCandidates {
+                stored_ws_keys: Vec::new(),
+                stored_primary: None,
+                stored_chain: Vec::new(),
+                candidates: [
+                    (gateway, KeyCandidateSource::InstallTeamPrimary),
+                    (company, fallback(1)),
+                    (unopened, fallback(2)),
+                ]
+                .map(|(key, source)| test_candidate(key, source, "org", None, 0, 0))
+                .into(),
+                transports: HashMap::from([(gateway, opened(GATEWAY)), (company, opened(COMPANY))]),
+                primary_provider: None,
+                direct_url_keys: HashSet::new(),
+            };
+            loaded.retain_named(sent, asked, agent_model);
+            loaded
+                .candidates
+                .iter()
+                .map(|candidate| candidate.key_id)
+                .collect::<Vec<_>>()
+        };
+        // A key that would not open is judged for that, later and by others.
+        let ours = "hermes-agent";
+        assert_eq!(left(ours, ours, ours), [gateway, unopened]);
+        assert_eq!(left("gpt-6.2-sol", ours, ours), [company, unopened]);
+        assert_eq!(
+            left("gpt-6-luna", "gpt-6-luna", ours),
+            [gateway, company, unopened],
+            "a model somebody picked is itself everywhere"
+        );
+        assert_eq!(left("gpt-6-luna", ours, "gpt-6-luna"), [company, unopened]);
     }
 
     #[test]

@@ -9,7 +9,8 @@
 //! | `each_guard_of_the_reset_is_load_bearing` | 관리자 검사·사람 검사·session_user·기대 세대·표지 사후 검사·세대 트리거를 하나씩 빼면 통과한다(RED) |
 //! | `app_member_id_is_not_left_on_the_pooled_connection` | LOCAL GUC 가 커넥션에 남지 않는다 |
 //! | `the_notice_names_the_provider_and_model_and_no_secret` | 요약 제공자·모델·로컬 임베딩·데이터 범주, 어떤 멤버에게나, 비밀 없음(키 모양 검사 + 응답 키 화이트리스트) |
-//! | `the_notice_reads_one_row_through_two_independent_walls` | provider_default_ai 의 summary 한 행만(함수 WHERE·정책이 서로 독립인 벽), session_user 가드 |
+//! | `the_notice_reads_one_row_through_two_independent_walls` | provider_default_ai 의 한 행만(summary, 없으면 team_agent — #8097), team_agent 행의 모델은 주인·관리자에게만(RED), 다른 역할의 행은 함수 WHERE·정책이 서로 독립인 벽, session_user 가드 |
+//! | `the_team_link_is_named_by_scheme_and_host_only` | 고른 행이 없을 때 고지가 말하는 서버의 팀 연결(#8097) — 계정·포트·경로·쿼리는 DB 밖으로 안 나가고, 로그인하는 역할은 직접 못 묻는다 |
 //! | `pre_floor_evidence_never_becomes_an_item_or_a_proposal` | M-1/L-3: 뿌리 예외 없음, add_item·propose_item 울타리(RED), propose 락 경합(RED) |
 //! | `a_suspended_or_deleted_admin_cannot_reset` | 정지·삭제된 관리자(HTTP·DB, RED) |
 //! | `a_reset_never_deadlocks_with_a_message_edit_holding_the_channel_lock` | 편집(메시지 행+채널 락)·요약·초기화 동시 실행에 교착 없음 |
@@ -1684,7 +1685,7 @@ async fn the_notice_names_the_provider_and_model_and_no_secret() {
     let _guard = test_lock().await;
     ensure_schema_and_roles();
     let su = superuser_pool().await;
-    exec(&su, "DELETE FROM provider_default_ai").await;
+    exec(&su, NO_TEAM_AI).await;
     let m = seed_min(&su).await;
     let other = seed_min(&su).await;
     let base = start_server(momo_app_pool(4).await).await;
@@ -1695,7 +1696,7 @@ async fn the_notice_names_the_provider_and_model_and_no_secret() {
     let agent = agent_bearer(&su, m.ws, m.agent).await;
     let outsider = login(&http, &base, other.ws, &other.bob.email).await;
 
-    // No summary row yet: nothing is sent, and the notice says so.
+    // No team key anywhere: nothing is sent, and the notice says so.
     let (status, none) = get(&http, &notice_url(&base, m.ws), &bob).await;
     assert_eq!(status, 200, "{none}");
     assert_eq!(none["summary"]["configured"], false);
@@ -1846,6 +1847,10 @@ async fn the_notice_names_the_provider_and_model_and_no_secret() {
     assert_eq!(status, 401);
 }
 
+/// The installation has no 「기본 AI」 row and no team link of its own.
+const NO_TEAM_AI: &str =
+    "DELETE FROM provider_default_ai; DELETE FROM provider_link_chain; DELETE FROM provider_link";
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn the_notice_reads_one_row_through_two_independent_walls() {
@@ -1854,7 +1859,7 @@ async fn the_notice_reads_one_row_through_two_independent_walls() {
     let su = superuser_pool().await;
     let worker = worker_pool().await;
     let app = momo_app_pool(2).await;
-    exec(&su, "DELETE FROM provider_default_ai").await;
+    exec(&su, NO_TEAM_AI).await;
     exec(
         &su,
         "INSERT INTO provider_default_ai (role, link_position, link_endpoint_label, model_id) VALUES \
@@ -1864,7 +1869,7 @@ async fn the_notice_reads_one_row_through_two_independent_walls() {
     .await;
     let m = seed_min(&su).await;
     open_execute_wall(&su, "public.mem_summary_provider()").await;
-    let sql = "SELECT string_agg(endpoint_label || '|' || COALESCE(model_id, '-'), ',' ORDER BY endpoint_label) FROM mem_summary_provider()";
+    let sql = "SELECT COALESCE(string_agg(endpoint_label || '|' || COALESCE(model_id, '-'), ',' ORDER BY endpoint_label), 'none') FROM mem_summary_provider()";
     let sig = "public.mem_summary_provider()";
     guarded(&su.clone(), {
         let (su, worker, app) = (su.clone(), worker.clone(), app.clone());
@@ -1901,37 +1906,71 @@ async fn the_notice_reads_one_row_through_two_independent_walls() {
             println!("RED [notice: human check]: sabotaged agent -> {agent_read:?}");
             assert!(agent_read.is_ok());
 
-            // Two walls: the function's WHERE and the policy on the table. Either alone still hides the
-            // team_agent row; only when both are gone does it leak.
-            let where_gone = ("WHERE d.role = 'summary'", "");
+            // The team agent's row shows while nobody picked one for the summary (#8097), and only then.
+            let original = sabotage(&su, sig, &[("LIMIT 1", "")]).await;
+            let both_rows = as_member(&app, m.ws, m.bob.id, sql).await.expect("read");
+            restore(&su, &original).await;
+            println!("RED [notice: one row]: no LIMIT -> {both_rows}");
+            assert!(both_rows.contains("team-agent-only"));
+            exec(&su, "DELETE FROM provider_default_ai WHERE role = 'summary'").await;
+            // Everybody is told the company; that row's model is the workspace owner's and admins' (ADR-0229 D-3).
+            for (who, member, model) in [
+                ("owner", m.owner.id, "agent-model"),
+                ("admin", m.admin.id, "agent-model"),
+                ("member", m.bob.id, "-"),
+                ("guest", m.gina.id, "-"),
+            ] {
+                assert_eq!(
+                    as_member(&app, m.ws, member, sql).await.expect("read"),
+                    format!("https://team-agent-only.example/v1|{model}"),
+                    "{who}"
+                );
+            }
+            let original =
+                sabotage(&su, sig, &[("wm.role IN ('owner', 'admin')", "true")]).await;
+            let any_role = as_member(&app, m.ws, m.bob.id, sql).await.expect("read");
+            restore(&su, &original).await;
+            println!("RED [notice: model for admins]: any role -> {any_role}");
+            assert!(any_role.contains("agent-model"));
+
+            // Two walls against a role that has nothing to do with the summaries (the table may hold one
+            // some day): the function's WHERE and the policy. Either alone still hides that row; only when
+            // both are gone does it leak.
+            register_restore(
+                "DELETE FROM provider_default_ai; \
+                 ALTER TABLE provider_default_ai DROP CONSTRAINT IF EXISTS provider_default_ai_role_ck; \
+                 ALTER TABLE provider_default_ai ADD CONSTRAINT provider_default_ai_role_ck CHECK (role IN ('team_agent', 'summary'))"
+                    .to_string(),
+            );
+            exec(
+                &su,
+                "DELETE FROM provider_default_ai; \
+                 ALTER TABLE provider_default_ai DROP CONSTRAINT provider_default_ai_role_ck; \
+                 INSERT INTO provider_default_ai (role, link_position, link_endpoint_label) \
+                 VALUES ('guardrail', 0, 'https://guardrail-only.example/v1')",
+            )
+            .await;
+            let where_gone = ("WHERE d.role IN ('summary', 'team_agent')", "");
             let original = sabotage(&su, sig, &[where_gone]).await;
             let only_policy = as_member(&app, m.ws, m.bob.id, sql).await.expect("read");
             restore(&su, &original).await;
-            assert_eq!(only_policy, "https://api.openai.com/v1|gpt-5.4-mini", "policy alone holds");
-            exec(
-                &su,
-                "DROP POLICY provider_default_ai_summary_mem ON provider_default_ai; \
-                 CREATE POLICY provider_default_ai_summary_mem ON provider_default_ai FOR SELECT TO mem_definer USING (true)",
-            )
-            .await;
-            register_restore(
-                "DROP POLICY IF EXISTS provider_default_ai_summary_mem ON provider_default_ai; \
-                 CREATE POLICY provider_default_ai_summary_mem ON provider_default_ai FOR SELECT TO mem_definer USING (role = 'summary')"
-                    .to_string(),
-            );
+            assert_eq!(only_policy, "none", "policy alone holds");
+            let policy = |using: &str| {
+                format!(
+                    "DROP POLICY IF EXISTS provider_default_ai_summary_mem ON provider_default_ai; \
+                     CREATE POLICY provider_default_ai_summary_mem ON provider_default_ai FOR SELECT TO mem_definer USING ({using})"
+                )
+            };
+            register_restore(policy("role IN ('summary', 'team_agent')"));
+            exec(&su, &policy("true")).await;
             let only_where = as_member(&app, m.ws, m.bob.id, sql).await.expect("read");
-            assert_eq!(only_where, "https://api.openai.com/v1|gpt-5.4-mini", "the function's WHERE alone holds");
+            assert_eq!(only_where, "none", "the function's WHERE alone holds");
             let original = sabotage(&su, sig, &[where_gone]).await;
             let both_gone = as_member(&app, m.ws, m.bob.id, sql).await.expect("read");
             restore(&su, &original).await;
             println!("RED [notice: both walls]: policy USING (true) + no WHERE -> {both_gone}");
-            assert!(both_gone.contains("team-agent-only"), "the team_agent row leaks only when both walls are gone");
-            exec(
-                &su,
-                "DROP POLICY provider_default_ai_summary_mem ON provider_default_ai; \
-                 CREATE POLICY provider_default_ai_summary_mem ON provider_default_ai FOR SELECT TO mem_definer USING (role = 'summary')",
-            )
-            .await;
+            assert!(both_gone.contains("guardrail-only"), "that row leaks only when both walls are gone");
+            exec(&su, &policy("role IN ('summary', 'team_agent')")).await;
             // The definer sees three columns only.
             let cols: Vec<String> = sqlx::query_scalar(
                 "SELECT column_name::text FROM information_schema.column_privileges \
@@ -1941,12 +1980,101 @@ async fn the_notice_reads_one_row_through_two_independent_walls() {
             .await
             .unwrap();
             assert_eq!(cols, ["link_endpoint_label", "model_id", "role"]);
+            // And nothing of the link itself, though the function may have to name it (next test).
+            let link: bool = sqlx::query_scalar(
+                "SELECT has_any_column_privilege('mem_definer', 'public.provider_link', 'SELECT')",
+            )
+            .fetch_one(&su)
+            .await
+            .unwrap();
+            assert!(!link, "mem_definer reads no column of provider_link");
             // And the operator GUC is not what opens the row: an ordinary member tx sees nothing from the table.
             let direct = as_member(&app, m.ws, m.bob.id, "SELECT count(*)::text FROM provider_default_ai").await;
             assert_eq!(direct, Ok("0".to_string()), "momo_app reads no row without the operator GUC");
         }
     })
     .await;
+}
+
+/// #8097: while no row is picked the notice names the server's own team link. Every member may read the
+/// notice, so the database lets go of the scheme and the host and of nothing else.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn the_team_link_is_named_by_scheme_and_host_only() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool(2).await;
+    exec(&su, NO_TEAM_AI).await;
+    let m = seed_min(&su).await;
+    let sql = "SELECT COALESCE(string_agg('<' || endpoint_label || '>' || COALESCE(model_id, ''), ','), 'none') \
+                 FROM mem_summary_provider()";
+    let named = as_member(&app, m.ws, m.gina.id, sql).await;
+    assert_eq!(named.as_deref(), Ok("none"), "no link is stored");
+
+    for (base_url, origin) in [
+        ("https://API.OpenAI.com/v1", "https://api.openai.com"),
+        (
+            "https://ops:hunter2@llm.corp.example:8443/v1/private?key=zzz#frag",
+            "https://llm.corp.example",
+        ),
+        ("https://a@b@llm.corp.example", "https://llm.corp.example"),
+        (" http://127.0.0.1:9?key=zzz ", "http://127.0.0.1"),
+        ("https://[2001:DB8::1]:8443/v1", "https://[2001:db8::1]"),
+        // Not an address a key can be sent to: the link is there and nothing of it is repeated.
+        ("https://key%3Azzz.example/v1", ""),
+        ("https://llm.corp.example:key/v1", ""),
+        ("https://[key]/v1", ""),
+        ("llm.corp.example/v1", ""),
+    ] {
+        sqlx::query(
+            "INSERT INTO provider_link (id, base_url, bearer_ciphertext, mode, bearer_kind, bearer_unsafe) \
+             VALUES (true, $1, '\\x01'::bytea, 'external-hermes', 'bearer', false) \
+             ON CONFLICT (id) DO UPDATE SET base_url = EXCLUDED.base_url",
+        )
+        .bind(base_url)
+        .execute(&su)
+        .await
+        .expect("team link");
+        let named = as_member(&app, m.ws, m.gina.id, sql).await;
+        assert_eq!(named, Ok(format!("<{origin}>")), "{base_url}");
+        if !origin.is_empty() {
+            assert_eq!(
+                momo_settings::url_host(origin),
+                momo_settings::url_host(base_url),
+                "{base_url}: the host the worker dials"
+            );
+        }
+    }
+
+    // A placeholder key is not usable. One sealed before that was written down may be, so it is named.
+    exec(
+        &su,
+        "UPDATE provider_link SET base_url = 'https://llm.corp.example/v1', bearer_unsafe = true",
+    )
+    .await;
+    let named = as_member(&app, m.ws, m.gina.id, sql).await;
+    assert_eq!(named.as_deref(), Ok("<>"), "a placeholder key");
+    exec(
+        &su,
+        "UPDATE provider_link SET bearer_kind = NULL, bearer_unsafe = NULL",
+    )
+    .await;
+    let named = as_member(&app, m.ws, m.gina.id, sql).await;
+    assert_eq!(
+        named.as_deref(),
+        Ok("<https://llm.corp.example>"),
+        "not known to be one"
+    );
+
+    // The notice's function is the only way in: it checks who asks, the helper does not.
+    let helper = "SELECT momo_vault_private.team_link_origin()";
+    assert_eq!(
+        as_member(&app, m.ws, m.owner.id, helper).await,
+        Err("42501".to_string()),
+        "momo_app may not ask the helper itself"
+    );
+    exec(&su, NO_TEAM_AI).await;
 }
 
 #[test]

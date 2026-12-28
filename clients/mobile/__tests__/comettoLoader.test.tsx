@@ -1,6 +1,6 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import {COMETTO_LAP_MS} from '@momo/core/features/cometto/motion';
-import {HOP, LEAP, ROLL_LAPS, SEAM, SIGH, STAND, SWAY, WAIT_SIZE} from '@momo/core/features/waiting/roller';
+import {HOP, LEAP, ROLL_LAPS, SIGH, STAND, SWAY, WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import React from 'react';

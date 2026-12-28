@@ -291,6 +291,11 @@ async fn seed(su: &PgPool, app: &PgPool) -> Fixture {
         .execute(su)
         .await
         .expect("workspace");
+    seed_in(su, app, workspace).await
+}
+
+/// One more connection, with an agent, an owner and a channel of its own, in a workspace that exists.
+async fn seed_in(su: &PgPool, app: &PgPool, workspace: Uuid) -> Fixture {
     let human = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
@@ -351,9 +356,10 @@ async fn seed(su: &PgPool, app: &PgPool) -> Fixture {
     .await
     .expect("profile");
     let channel = Uuid::new_v4();
-    sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public','ev')")
+    sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public',$3)")
         .bind(channel)
         .bind(workspace)
+        .bind(format!("ev-{}", channel.simple()))
         .execute(su)
         .await
         .expect("channel");
@@ -1688,10 +1694,11 @@ async fn end_lines(su: &PgPool, f: &Fixture) -> Vec<(String, Option<Uuid>, Value
 /// EV-T13 · EV4 (ADR-0162 증보 21 DP6): the row of an ended subscription is gone, and its id is not.
 /// The same connection subscribing again with the same address is checked under the id the receiver
 /// filed its secret under, whichever way the subscription ended: unsubscribed, run out, answered
-/// `410`, switched off. Another address, and another connection with the same address, have other
-/// ids. EV10: each end the host did not ask for left one line that names the host and says why. RED:
-/// a random id in `begin_subscribe_in_tx`; an id derived without the address or without the
-/// connection; `delete_expired_subscriptions` or `set_workspace_switch_in_tx` without its line.
+/// `410`, switched off. Another address, and another connection of the same workspace with the same
+/// address, have other ids. EV10: each end the host did not ask for left one line that names the host
+/// and says why. RED: a random id in `begin_subscribe_in_tx`; an id derived without the address or
+/// without the connection; `delete_expired_subscriptions` or `set_workspace_switch_in_tx` without its
+/// line.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone() {
@@ -1758,7 +1765,15 @@ async fn ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone(
         let moved = subscribe(&app, &f, &w, ELSEWHERE).await.expect("moved");
         let back = subscribe(&app, &f, &w, CALLBACK).await.expect("back");
         assert_eq!(back.subscription_id, first.subscription_id, "{end}");
-        seen.extend([first.subscription_id, moved.subscription_id]);
+        let next_to_it = seed_in(&su, &app, ws).await;
+        let other = subscribe(&app, &next_to_it, &w, CALLBACK)
+            .await
+            .expect("other");
+        seen.extend([
+            first.subscription_id,
+            moved.subscription_id,
+            other.subscription_id,
+        ]);
     }
     let all = seen.len();
     seen.sort();

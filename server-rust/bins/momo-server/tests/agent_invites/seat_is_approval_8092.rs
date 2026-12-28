@@ -13,7 +13,7 @@
 //! | `taken_out_before_its_card_is_settled_it_stays_out` | a removal between the seat and its card wins, in a public and a private channel, whether the card can still be approved or not |
 //! | `its_approval_ends_with_its_seat` | taken out: off the list, its event subscription ended; back by an outsider → a card, back by an administrator of the channel → approved; a channel that is on the list with no seat under it comes off at the next seat, by a person or by an approved `channel.member.add` |
 //! | `two_administrators_at_once_leave_one_approval` | one element, one audit row; the call the first one's yes sent out is left alone by the second |
-//! | `what_keeps_one_act_from_widening_a_connection_keeps_a_seat_from_it` | guests, confidential, paused, the fifty, a seat as guest, a closed door, somebody's personal agent: seated as before, approved for nothing |
+//! | `what_keeps_one_act_from_widening_a_connection_keeps_a_seat_from_it` | guests, confidential, paused, archived, the fifty, a seat as guest, a closed door, somebody's personal agent: seated as before, approved for nothing |
 //! | `a_read_tier_chosen_with_the_seat_is_the_one_that_holds` | `readTier` beside the approval |
 //! | `a_call_made_while_the_channel_was_being_approved_raises_no_card` | the call goes on instead of waiting on a card nobody could approve |
 //! | `a_deadlock_victim_is_run_once_more` | seating, taking out and calling |
@@ -1175,6 +1175,18 @@ async fn what_keeps_one_act_from_widening_a_connection_keeps_a_seat_from_it() {
     );
     seated_unapproved(channel).await;
     w.sql(&paused(false)).await;
+    assert_eq!(w.seat_agent(&w.admin, channel, &made).await, yes("history"));
+
+    // Archived, then restored.
+    let channel = w.new_channel(&w.admin, "public").await;
+    let turn = |to: &str| format!("/agents/{}/{to}", made.agent);
+    assert_eq!(w.post(&w.admin.token, &turn("archive")).await.0, 200);
+    assert_eq!(
+        w.seat_agent(&w.admin, channel, &made).await,
+        no("connection_not_ready")
+    );
+    seated_unapproved(channel).await;
+    assert_eq!(w.post(&w.admin.token, &turn("restore")).await.0, 200);
     assert_eq!(w.seat_agent(&w.admin, channel, &made).await, yes("history"));
 
     // The fifty: full, the fifty-first is not approved; one of the fifty still is.

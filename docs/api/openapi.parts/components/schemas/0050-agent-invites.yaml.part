@@ -15,13 +15,14 @@
     AgentInvite:
       type: object
       additionalProperties: false
-      required: [id, connectionId, agentMemberId, channelId, approvedScopes, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
       properties:
         id: {type: string, format: uuid}
         connectionId: {type: string, format: uuid}
         agentMemberId: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
+        isMyAssistant: {type: boolean, description: "Whether its maker said the agent is their own assistant (ADR-0162 증보 22, #8092). Never changes; a renewed invite carries it."}
         entry: {type: string, enum: [direct, number]}
         status: {$ref: "#/components/schemas/AgentInviteStatus"}
         closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
@@ -49,6 +50,14 @@
             HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
             reads the conversation of the channels it is seated in, and proposes actions for a person to
             approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
+        isMyAssistant:
+          type: boolean
+          default: false
+          description: >
+            The maker says the agent is their own assistant (ADR-0162 증보 22, #8092). It grants nothing.
+            Work handed to the agent then says `askedByInviter: true` when this person asked for it
+            themselves in the app and is still an active member. Left out, it is `false`. A renewed
+            invite keeps it.
 
     AgentInviteResponse:
       type: object
@@ -106,4 +115,9 @@
         agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
         channelId: {type: string, format: uuid}
         connectBeforeMs: {type: integer, format: int64}
+        wakePath:
+          type: string
+          description: >
+            ADR-0162 증보 22 (#8092). The path and query of this connection's wake address (`GET /v1/agent-wake`), given only
+            here. Absent while `MOMO_AGENT_WAKE_ENABLED` is off.
 

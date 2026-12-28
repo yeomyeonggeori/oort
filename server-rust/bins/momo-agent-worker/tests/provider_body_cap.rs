@@ -241,6 +241,8 @@ fn request() -> ChatRequest {
         model: "hermes-agent".to_string(),
         messages: vec![ChatMessage::user("그려 줘")],
         max_tokens: Some(64),
+        room: None,
+        background: false,
         tools: Vec::new(),
         momo_tools: Vec::new(),
     }

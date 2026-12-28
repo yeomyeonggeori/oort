@@ -24,6 +24,7 @@ DELETE	/v1/workspaces/{ws}/file-vault/originals/{original}	routes::file_collecti
 DELETE	/v1/workspaces/{ws}/github/subscriptions/{subscription}	routes::github_ingress::unsubscribe	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/dm-approvals/{channel}	routes::hosted_dm_approvals::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell	routes::hosted_agent_doorbell::unregister	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/wake-address	routes::agent_wake::end	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/invites/{invite}	routes::invites::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me	routes::workspaces::leave	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::delete	auth::require_principal	-
@@ -60,6 +61,7 @@ GET	/join/art/{file}	routes::join_page::art	-	-
 GET	/metrics	routes::metrics::metrics	-	-
 GET	/v1/agent-invites/{invite}	routes::agent_invites::instructions	routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/agent-media/config	routes::agent_media::config	-	-
+GET	/v1/agent-wake	routes::agent_wake::look	-	-
 GET	/v1/auth/device-link/{id}	routes::device_link::status	auth::require_principal	-
 GET	/v1/auth/devices	routes::device_link::list_devices	auth::require_principal	-
 GET	/v1/integrations/github/app	routes::github_app::get	auth::require_principal	-

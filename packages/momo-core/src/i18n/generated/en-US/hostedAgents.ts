@@ -1173,6 +1173,18 @@ export const catalog: MessageCatalog = {
       "value": "You cannot invite more right now. Cancel unused invites or try again tomorrow."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "This is my assistant"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support “This is my assistant” yet"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1246,7 +1258,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " in one line, and then keep answering whenever someone calls you in oort until someone tells you to stop."
+      "value": " in one line, set up the signal hook too if the instructions have one, and then keep answering whenever someone calls you in oort until someone tells you to stop."
     }
   ],
   "hostedAgents.invite.pasteTitle": [

@@ -73,6 +73,7 @@ pub mod agent_bearer;
 pub mod agent_credential;
 pub mod agent_invite;
 pub mod agent_scope;
+pub mod agent_wake;
 pub mod channel_open;
 pub mod dev_login;
 pub mod dev_token;
@@ -121,9 +122,10 @@ pub use agent_credential::{
 };
 pub use agent_invite::{
     agent_invite_code_workspace_id, connection_is_invite_managed_in_tx,
-    newest_invites_of_connections_in_tx, AgentInvite, AgentInviteClosedReason, AgentInviteEnd,
-    AgentInviteGrant, AgentInviteParty, AgentInviteStatus, AGENT_INVITE_CODE_PREFIX,
-    AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_DIRECT_SCOPES, AGENT_INVITE_OPEN_LIMIT,
+    newest_invites_of_connections_in_tx, AgentInvite, AgentInviteChoices, AgentInviteClosedReason,
+    AgentInviteEnd, AgentInviteGrant, AgentInviteParty, AgentInviteStatus,
+    AGENT_INVITE_CODE_PREFIX, AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_DIRECT_SCOPES,
+    AGENT_INVITE_OPEN_LIMIT,
 };
 pub use agent_scope::{
     is_gateway_callback_route, required_agent_scope, SCOPE_AGENT_INBOX_READ, SCOPE_AGENT_JOBS_READ,
@@ -216,12 +218,12 @@ pub use hosted_connection::{
 pub use hosted_disconnect::{
     acknowledge_hosted_artifact_in_tx, artifact_audit_detail, complete_hosted_disconnect_in_tx,
     count_unresolved_required_artifacts_in_tx, expected_action_for_kind,
-    list_hosted_artifacts_in_tx, reconcile_dead_hosted_credential_in_tx,
+    list_hosted_artifacts_in_tx, lock_connection_of_dead_credential_in_tx,
     reconcile_hosted_connection_in_tx, start_hosted_disconnect_in_tx, stored_disposition,
     validate_artifact_evidence, validate_artifact_seeds, validate_artifact_status, HostedArtifact,
     HostedArtifactAck, HostedArtifactAcknowledged, HostedArtifactAcknowledgement,
     HostedArtifactInputError, HostedArtifactSeed, HostedDisconnectCompletion,
-    HostedDisconnectStart, HostedDisconnectStarted, HOSTED_ARTIFACT_KINDS,
+    HostedDisconnectStart, HostedDisconnectStarted, HostedReconciliation, HOSTED_ARTIFACT_KINDS,
     HOSTED_DISCONNECTABLE_STATES, MAX_ARTIFACT_EVIDENCE_BYTES, MAX_ARTIFACT_ITEMS,
     MAX_ARTIFACT_REF_BYTES,
 };

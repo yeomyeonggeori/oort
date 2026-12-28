@@ -194,6 +194,36 @@ describe("생존 라벨", () => {
     }
   });
 
+  it("부를 때만 오는 비서: 서버의 셋을 말하고, 뜻은 툴팁이 펼친다. 멤버의 화면에 본 때가 없다 (ADR-0162 증보 22 WK9)", async () => {
+    for (const [state, text, dot, meaning] of [
+      ["ready", "깨어 있으면 바로", "ok", "조금 전까지 신호를 보고 있었어요. 부르면 알아채요"],
+      ["quiet", "조용함", "muted", "지금은 신호를 보지 않아요. 부름은 하루 동안 남아요"],
+      ["ended", "연결 끊김", "muted", "다시 데려와야 부를 수 있어요"],
+    ] as const) {
+      fetchLiveness.mockResolvedValue({
+        agentMemberId: AGENT,
+        // 와이어 경계(`agentLivenessFromWire`)가 앉히는 자리다. 서버의 「응답 없음」이 어떻게 여기로 오는지는 코어 시험이 잰다.
+        state: ({ ready: "alive_idle", quiet: "quiet", ended: "inactive" } as const)[state],
+        lastSignalAtMs: NOW - 2 * 3_600_000,
+        wake: { state, by: "look" },
+      });
+      const el = mount(createElement(AgentLivenessBar, { agentId: AGENT }));
+      await settle();
+      const node = el.querySelector('[data-testid="agent-liveness"]')!;
+      expect(node.querySelector(".truncate")?.textContent).toBe(text);
+      expect([node.getAttribute("data-dot-tone"), node.getAttribute("data-tone"), node.getAttribute("title")]).toEqual([
+        dot,
+        "neutral",
+        meaning,
+      ]);
+      expect(node.outerHTML).not.toMatch(/응답 없음|마지막|시간/);
+      // 스스로 신호를 보는 비서에게는 울릴 도어벨이 없다: 누르면 늘 거절되는 단추를 세우지 않는다.
+      expect(el.querySelector('[data-testid="wake-agent-button"]')).toBeNull();
+      act(() => root?.unmount());
+      host?.remove();
+    }
+  });
+
   it("사이드바 DM 행용 compact 변형은 없다 (#3964): 행은 글자 대신 아바타 점이 말한다", async () => {
     answer("woken_not_collected");
     const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
@@ -322,6 +352,16 @@ describe("다시 깨우기", () => {
     expect(button(el)).toBeNull();
     act(() => root?.unmount());
     host?.remove();
+
+    // 부르면 신호가 닿는 비서 옆에도 없다. 마지막 신호가 닿지 않았으면 다시 권한다(ADR-0162 증보 22 WK9).
+    for (const [wakeState, state, offered] of [["ready", "alive_idle", false], ["quiet", "quiet", true]] as const) {
+      fetchLiveness.mockResolvedValue({ agentMemberId: AGENT, state, wake: { state: wakeState, by: "signal" } });
+      el = mount(createElement(AgentLivenessBar, { agentId: AGENT }));
+      await settle();
+      expect([el.querySelector('[data-testid="agent-liveness"]')?.getAttribute("data-state"), button(el) !== null]).toEqual([state, offered]);
+      act(() => root?.unmount());
+      host?.remove();
+    }
 
     connections = [connection({ status: "expired" })];
     answer("unresponsive", 90);
