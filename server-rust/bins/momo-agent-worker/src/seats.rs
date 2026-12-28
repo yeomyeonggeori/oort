@@ -751,6 +751,7 @@ mod tests {
             model: "a-model".to_string(),
             messages: vec![ChatMessage::user("일곱 글자예요")],
             max_tokens: Some(256),
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };

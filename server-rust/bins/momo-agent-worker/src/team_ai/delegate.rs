@@ -1434,7 +1434,7 @@ impl AgentWorker {
         };
         let (provider, model) = match route {
             Some(route) => (Some(route.provider), route.model),
-            None => (None, self.config.default_model.clone()),
+            None => (None, self.model_to_send(&hermes.endpoint, "")),
         };
         let label = model.clone();
         let mark = Uuid::new_v4().simple().to_string();
@@ -1451,6 +1451,7 @@ impl AgentWorker {
                 ChatMessage::user(exec::user_message(request)),
             ],
             max_tokens: Some(exec::HERMES_MAX_TOKENS),
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
@@ -1522,6 +1523,7 @@ impl AgentWorker {
                 model: model.to_string(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                background: false,
                 tools: Vec::new(),
                 momo_tools: Vec::new(),
             };
@@ -1550,6 +1552,11 @@ impl AgentWorker {
                     let text = completion.text.trim().to_string();
                     if !text.is_empty() {
                         return Merged::Text(text);
+                    }
+                    // A Claude that says nothing would not go on, or thought up to the limit (#8097): asked the
+                    // same, it says the same.
+                    if transport.endpoint.wire == ProviderWire::AnthropicMessages {
+                        return Merged::Failed;
                     }
                 }
                 other => {

@@ -866,6 +866,7 @@ mod tests {
             model: "gpt-5.6-sol".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: momo_agent::tools::catalog_definitions(),
         });
@@ -914,6 +915,7 @@ mod tests {
             model: "gpt-5.6-sol".to_string(),
             messages: vec![ChatMessage::user("세션 정리해줘")],
             max_tokens: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: momo_agent::tools::catalog_definitions(),
         });
@@ -952,6 +954,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            background: false,
             tools: vec![declared.clone()],
             momo_tools: momo_agent::tools::catalog_definitions(),
         });
@@ -991,6 +994,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         });
@@ -1031,6 +1035,7 @@ mod tests {
                 ChatMessage::user("[데이터 — 결과]"),
             ],
             max_tokens: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
@@ -1073,6 +1078,7 @@ mod tests {
                 ChatMessage::user("[멤버 A] @hermes 오늘 뭐해?"),
             ],
             max_tokens: Some(512),
+            background: false,
         }
     }
 
@@ -1129,6 +1135,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("직접 물어봄")],
             max_tokens: None,
+            background: false,
         };
         let body = build_request_body(&bare);
         assert!(body.get("instructions").is_none());
@@ -1154,6 +1161,7 @@ mod tests {
                 ChatMessage::user("질문"),
             ],
             max_tokens: None,
+            background: false,
         };
         let body = build_request_body(&request);
         assert_eq!(body["instructions"], json!("첫째\n\n둘째"));
@@ -1748,6 +1756,7 @@ mod tests {
                     model: "gpt-5.6-sol".to_string(),
                     messages: vec![ChatMessage::user("[멤버 A] @hermes 안녕")],
                     max_tokens: Some(512),
+                    background: false,
                 },
             )
             .await
@@ -1796,6 +1805,7 @@ mod tests {
                     model: "m".to_string(),
                     messages: vec![ChatMessage::user("질문")],
                     max_tokens: None,
+                    background: false,
                 },
             )
             .await
@@ -1826,6 +1836,7 @@ mod tests {
                     model: "m".to_string(),
                     messages: vec![ChatMessage::user("질문")],
                     max_tokens: None,
+                    background: false,
                 },
             )
             .await

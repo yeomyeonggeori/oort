@@ -92,12 +92,14 @@ use momo_settings::{
     classify_live_call_failure, CascadeDecision, LinkCredential, LiveCallFailure,
     ModelKeyStopReason,
 };
+use momo_workspace_actions::model_name::is_unknown_there;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::anthropic::AnthropicMessagesProvider;
 use crate::egress::EgressGuard;
 use crate::responses::OpenAiResponsesProvider;
+use crate::thinking::openai_room;
 use momo_settings::EgressPolicy;
 
 /// One OpenAI-compatible chat message.
@@ -202,7 +204,11 @@ pub struct ChatRequest {
     pub provider: Option<String>,
     pub model: String,
     pub messages: Vec<ChatMessage>,
+    /// The words asked for. A model that thinks first is given room for it on top ([`crate::thinking`]).
     pub max_tokens: Option<i32>,
+    /// Work nobody waits for (a summary, a topic, a night's verdict): a model that can be told so is told that
+    /// little thought will do ([`crate::thinking`]).
+    pub background: bool,
     /// The agent's declared functions, verbatim from `agent.tool_schema`
     /// (`001_init.sql:80`, "OpenAI function defs").
     ///
@@ -815,6 +821,49 @@ impl OpenAiCompatProvider {
     }
 }
 
+/// Render one [`ChatRequest`] as the body of `POST {base_url}/chat/completions`.
+fn chat_body(endpoint: &ProviderEndpoint, request: &ChatRequest) -> Value {
+    let mut body = json!({
+        "model": request.model,
+        "messages": request
+            .messages
+            .iter()
+            .map(|message| json!({"role": message.role, "content": message.content}))
+            .collect::<Vec<_>>(),
+        "stream": false,
+    });
+    // #8097: a model that thinks at api.openai.com refuses `max_tokens`; its limit holds the thought too.
+    let (limit, room) = match openai_room(&endpoint.base_url, &request.model) {
+        Some(room) => ("max_completion_tokens", room),
+        None => ("max_tokens", 0),
+    };
+    body[limit] = json!(request.max_tokens.map(|words| words.saturating_add(room)));
+    // #4143: the provider slug beside the model, only when the pin chose one.
+    // A blank slug is not a provider (Hermes reads it as "none" and ignores
+    // the model), so it is dropped here rather than sent.
+    if let Some(provider) = request
+        .provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+    {
+        body["provider"] = Value::String(provider.to_string());
+    }
+    // Omitted entirely when the agent declares none: several
+    // OpenAI-compatible gateways 400 on `"tools": []`, and an agent with no
+    // tool schema is the common case.
+    // The agent's own JSON first, then momo's — an operator who declared a
+    // function by hand keeps the position they gave it.
+    let mut tools = request.tools.clone();
+    tools.extend(chat_tool_json(&request.momo_tools));
+    if !tools.is_empty() {
+        if let Some(object) = body.as_object_mut() {
+            object.insert("tools".into(), Value::Array(tools));
+        }
+    }
+    body
+}
+
 #[async_trait]
 impl ChatProvider for OpenAiCompatProvider {
     async fn complete(
@@ -822,40 +871,7 @@ impl ChatProvider for OpenAiCompatProvider {
         endpoint: &ProviderEndpoint,
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
-        let mut body = json!({
-            "model": request.model,
-            "messages": request
-                .messages
-                .iter()
-                .map(|message| json!({"role": message.role, "content": message.content}))
-                .collect::<Vec<_>>(),
-            "stream": false,
-            "max_tokens": request.max_tokens,
-        });
-        // #4143: the provider slug beside the model, only when the pin chose one.
-        // A blank slug is not a provider (Hermes reads it as "none" and ignores
-        // the model), so it is dropped here rather than sent.
-        if let Some(provider) = request
-            .provider
-            .as_deref()
-            .map(str::trim)
-            .filter(|slug| !slug.is_empty())
-        {
-            body["provider"] = Value::String(provider.to_string());
-        }
-        // Omitted entirely when the agent declares none: several
-        // OpenAI-compatible gateways 400 on `"tools": []`, and an agent with no
-        // tool schema is the common case.
-        // The agent's own JSON first, then momo's — an operator who declared a
-        // function by hand keeps the position they gave it.
-        let mut tools = request.tools.clone();
-        tools.extend(chat_tool_json(&request.momo_tools));
-        if !tools.is_empty() {
-            if let Some(object) = body.as_object_mut() {
-                object.insert("tools".into(), Value::Array(tools));
-            }
-        }
-        let text = post_json(&self.client, endpoint, &body).await?;
+        let text = post_json(&self.client, endpoint, &chat_body(endpoint, request)).await?;
         parse_completion(&text)
     }
 }
@@ -1125,7 +1141,19 @@ impl WireRoutedProvider {
         endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
     }
 
-    async fn precheck(&self, endpoint: &ProviderEndpoint) -> Result<(), ProviderError> {
+    /// What stops a request before it leaves: a name the company at that address does not have (#8097), and an
+    /// address this server does not go to.
+    async fn precheck(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+    ) -> Result<(), ProviderError> {
+        // Every way here asks `model_to_send` for the name. One that forgot gets the company's own verdict, a 404,
+        // without the company: it settles like that one, and no word of ours is sent to it.
+        if is_unknown_there(&endpoint.base_url, &request.model) {
+            let why = format!("not sent: `{}` names no model here", request.model);
+            return Err(ProviderError::HttpStatus(404, why.into()));
+        }
         if Self::is_strict_workspace_endpoint(endpoint) {
             if !endpoint.base_url.trim().starts_with("https://") {
                 return Err(ProviderError::EgressDenied(
@@ -1173,7 +1201,7 @@ impl ChatProvider for WireRoutedProvider {
         endpoint: &ProviderEndpoint,
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
-        self.precheck(endpoint).await?;
+        self.precheck(endpoint, request).await?;
         self.target_provider(endpoint)
             .complete(endpoint, request)
             .await
@@ -1190,7 +1218,7 @@ impl ChatProvider for WireRoutedProvider {
         request: &ChatRequest,
         sink: &dyn DeltaSink,
     ) -> Result<ChatCompletion, ProviderError> {
-        self.precheck(endpoint).await?;
+        self.precheck(endpoint, request).await?;
         let target = self.target_provider(endpoint);
         match endpoint.wire {
             // `/chat/completions` is sent with `stream=false` here, so there is
@@ -1214,7 +1242,7 @@ impl ChatProvider for WireRoutedProvider {
         if images.is_empty() {
             return self.complete(endpoint, request).await;
         }
-        self.precheck(endpoint).await?;
+        self.precheck(endpoint, request).await?;
         let target = self.target_provider(endpoint);
         match endpoint.wire {
             ProviderWire::Responses | ProviderWire::AnthropicMessages => {
@@ -1946,6 +1974,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::system("sys"), ChatMessage::user("질문")],
             max_tokens: Some(64),
+            background: false,
         };
         let completion = provider.complete(&endpoint, &request).await.expect("mock");
         assert_eq!(completion.text, "mock: 질문");
@@ -2023,6 +2052,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("질문")],
             max_tokens: Some(64),
+            background: false,
         };
 
         let oauth = ProviderEndpoint {
@@ -2060,6 +2090,141 @@ mod tests {
         assert_eq!(responses.calls().len(), 1);
     }
 
+    /// #8097: the models of the one host that refuse `max_tokens` are sent the limit they take, thought and all; every
+    /// other host is sent, to the byte, what a gateway is. Whatever the wire, a budget is asked for the number that
+    /// goes out.
+    #[test]
+    fn a_limit_goes_out_as_its_host_takes_it_and_a_budget_is_asked_for_that_much() {
+        use crate::thinking::output_ceiling;
+        let asked_for = |model: &str| ChatRequest {
+            provider: None,
+            model: model.to_string(),
+            messages: vec![ChatMessage::user("q")],
+            max_tokens: Some(40),
+            background: true,
+            tools: Vec::new(),
+            momo_tools: Vec::new(),
+        };
+        let at = |base_url: &str, wire: ProviderWire| ProviderEndpoint {
+            base_url: base_url.to_string(),
+            wire,
+            ..ProviderEndpoint::default()
+        };
+        let chat = |base_url: &str| at(base_url, ProviderWire::ChatCompletions);
+        let gateway = chat("https://gateway.example/v1");
+        for (host, model) in [
+            (
+                "https://openrouter.ai/api/v1",
+                "anthropic/claude-sonnet-5.6",
+            ),
+            ("https://openrouter.ai/api/v1", "openai/gpt-6.2-sol"),
+            ("https://api.x.ai/v1", "grok-4.7"),
+            ("http://hermes:8642/v1", "gpt-6.2-sol"),
+            ("https://api.openai.com/v1", "gpt-4.1-mini"),
+        ] {
+            let (host, request) = (chat(host), asked_for(model));
+            let body = chat_body(&host, &request);
+            assert_eq!(body.to_string(), chat_body(&gateway, &request).to_string());
+            assert_eq!(body["max_tokens"], json!(40), "{model}");
+            assert_eq!(output_ceiling(&host, &request, 1_024), 40, "{model}");
+        }
+
+        let (openai, request) = (chat("https://api.openai.com/v1"), asked_for("gpt-6.2-sol"));
+        assert_eq!(
+            chat_body(&openai, &request).to_string(),
+            r#"{"max_completion_tokens":8232,"messages":[{"content":"q","role":"user"}],"model":"gpt-6.2-sol","stream":false}"#
+        );
+        assert_eq!(output_ceiling(&openai, &request, 1_024), 8_232);
+
+        let claude = at(
+            "https://api.anthropic.com/v1",
+            ProviderWire::AnthropicMessages,
+        );
+        for (model, background) in [
+            ("claude-sonnet-5-6", false),
+            ("claude-sonnet-5-6", true),
+            ("claude-haiku-4-5", true),
+        ] {
+            let mut request = asked_for(model);
+            request.background = background;
+            let sent = crate::anthropic::build_request_body(&request);
+            let ceiling = output_ceiling(&claude, &request, 1_024);
+            assert_eq!(sent["max_tokens"], json!(ceiling), "{model} {background}");
+        }
+    }
+
+    /// #8097: the last look. Whichever way forgot to ask for the name, on whichever wire, a word of ours stops
+    /// before the company — and only there: a gateway goes by its key and still gets it.
+    #[tokio::test]
+    async fn a_word_of_ours_stops_before_a_company_and_goes_on_to_a_gateway() {
+        let picture = ModelImage {
+            media_type: "image/jpeg",
+            data: vec![0xFF, 0xD8, 0xFF, 1],
+        };
+        let asked_for = |model: &str| ChatRequest {
+            provider: None,
+            model: model.to_string(),
+            messages: vec![ChatMessage::user("q")],
+            max_tokens: None,
+            background: false,
+            tools: Vec::new(),
+            momo_tools: Vec::new(),
+        };
+        for wire in [
+            ProviderWire::ChatCompletions,
+            ProviderWire::Responses,
+            ProviderWire::AnthropicMessages,
+        ] {
+            let seen = Arc::new(MockChatProvider::echo());
+            let router = WireRoutedProvider::new(seen.clone(), seen.clone(), seen.clone());
+            let at = |base_url: &str| ProviderEndpoint {
+                base_url: base_url.to_string(),
+                wire,
+                ..ProviderEndpoint::default()
+            };
+            for company in momo_settings::PROVIDER_PRESETS {
+                let company = at(company.base_url);
+                for word in momo_agent::PLACEHOLDER_MODEL_NAMES
+                    .into_iter()
+                    .chain(["", " "])
+                {
+                    let request = asked_for(word);
+                    for stopped in [
+                        router.complete(&company, &request).await,
+                        router
+                            .complete_streaming(&company, &request, &DiscardDeltas)
+                            .await,
+                        router
+                            .complete_with_images(
+                                &company,
+                                &request,
+                                std::slice::from_ref(&picture),
+                            )
+                            .await,
+                    ] {
+                        let error = stopped.expect_err(word);
+                        assert!(
+                            matches!(error, ProviderError::HttpStatus(404, _)),
+                            "{error}"
+                        );
+                        assert!(!error.is_retryable());
+                        assert!(error.is_confirmed_pre_execution_rejection(
+                            error.infer_live_failure_hints(false)
+                        ));
+                    }
+                }
+            }
+            assert!(seen.calls().is_empty(), "{wire:?}: nothing was sent");
+
+            let claude = at("https://api.anthropic.com/v1");
+            let gateway = at("https://gateway.example/v1");
+            for (endpoint, model) in [(&claude, "claude-sonnet-5-6"), (&gateway, "hermes-agent")] {
+                assert!(router.complete(endpoint, &asked_for(model)).await.is_ok());
+            }
+            assert_eq!(seen.calls().len(), 2);
+        }
+    }
+
     /// #2872: a provider that echoes the key into its error body never carries
     /// it out of the router — on any wire.
     #[tokio::test]
@@ -2086,6 +2251,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            background: false,
         };
         for wire in [
             ProviderWire::ChatCompletions,
@@ -2152,6 +2318,7 @@ mod picture_tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("hi")],
             max_tokens: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         }

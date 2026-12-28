@@ -650,6 +650,7 @@ impl AgentWorker {
                 model: model.clone(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                background: false,
                 tools,
                 momo_tools,
             };
@@ -680,8 +681,10 @@ impl AgentWorker {
                         status = refused_status(&other),
                         "team ai task step: the model call produced no usable answer"
                     );
-                    // The provider may have spent tokens before it failed: charge the estimate.
-                    spend = Spend::add(spend, Spend::of(None, prompt_chars));
+                    // The provider may have spent tokens before it failed: charge what it says, or the estimate.
+                    let (usage, searches) = left_on_the_bill(&other);
+                    trace.web_searches += searches;
+                    spend = Spend::add(spend, Spend::of(usage, prompt_chars));
                     self.note_request_spend(
                         job,
                         payload,

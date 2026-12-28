@@ -55,7 +55,7 @@ use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
-use momo_settings::{seal_bearer, upsert_link, EgressPolicy};
+use momo_settings::{seal_bearer, upsert_link, EgressPolicy, LinkCredential};
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
 };
@@ -3626,36 +3626,49 @@ async fn x26_a_reply_past_the_body_cap_is_a_picture_past_the_limit() {
 
 /// P4-7 / P16-D ⑪: a write-up that fails (the model calls a tool it was not offered) loses nothing when the
 /// picture is in hand: the answer is the fixed 「그림을 만들었어요.」 and the attachment is bound to it — the
-/// delegation is `ok`, not `failed`.
+/// delegation is `ok`, not `failed`. So does one of a Claude that says nothing, and that one is not asked again
+/// either (#8097): it would not go on, or thought up to the limit.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn x27_a_failed_write_up_still_posts_the_picture_with_the_fixed_sentence() {
-    let w = world_with_api(
-        drawn(),
-        ApiBehavior::Store {
-            after: AfterStore::Nothing,
-        },
-    )
-    .await;
-    let off_script = ChatCompletion {
-        usage: usage(),
-        tool_calls: vec![call("read_channel", json!({}))],
-        ..ChatCompletion::default()
-    };
-    let (worker, routed) = w.worker(vec![ask_hermes("image", DRAW), off_script], &Setup::image());
-    let run = w.ask(w.t.owner_id, ASK_PICTURE).await;
-    w.drain(&worker).await;
-    assert_eq!(routed.model.requests().len(), 2);
-    assert_eq!(
-        w.last_agent_text().await.as_deref(),
-        Some(momo_workspace_actions::team_ai_hermes_exec::PICTURE_MADE_SENTENCE)
-    );
-    let (message, _) = last_agent_message(&w.su, &w.t).await.unwrap();
-    let rows = attachments(&w.su, &w.t).await;
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].message_id, Some(message));
-    assert_eq!(run_status(&w.su, run).await, "succeeded");
-    assert_eq!(w.delegate_audit(run).await[0]["code"], json!("ok"));
+    let off_script = vec![call("read_channel", json!({}))];
+    for (tool_calls, of_a_claude) in [(off_script, false), (vec![], true)] {
+        let w = world_with_api(
+            drawn(),
+            ApiBehavior::Store {
+                after: AfterStore::Nothing,
+            },
+        )
+        .await;
+        if of_a_claude {
+            let key = LinkCredential::AnthropicKey(HEAD_BEARER.to_string()).to_sealed_plaintext();
+            let key = seal_bearer(&key, MASTER_KEY).unwrap();
+            let mut conn = w.su.acquire().await.unwrap();
+            upsert_link(&mut conn, HEAD_URL, &key, "external-hermes", w.t.owner_id)
+                .await
+                .expect("a Claude key");
+        }
+        let failed = ChatCompletion {
+            usage: usage(),
+            tool_calls,
+            ..ChatCompletion::default()
+        };
+        let script = vec![ask_hermes("image", DRAW), failed, say("두 번째")];
+        let (worker, routed) = w.worker(script, &Setup::image());
+        let run = w.ask(w.t.owner_id, ASK_PICTURE).await;
+        w.drain(&worker).await;
+        assert_eq!(routed.model.requests().len(), 2, "one write-up attempt");
+        assert_eq!(
+            w.last_agent_text().await.as_deref(),
+            Some(momo_workspace_actions::team_ai_hermes_exec::PICTURE_MADE_SENTENCE)
+        );
+        let (message, _) = last_agent_message(&w.su, &w.t).await.unwrap();
+        let rows = attachments(&w.su, &w.t).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].message_id, Some(message));
+        assert_eq!(run_status(&w.su, run).await, "succeeded");
+        assert_eq!(w.delegate_audit(run).await[0]["code"], json!("ok"));
+    }
 }
 
 /// The finishing transaction's own refusal: the picture was written and, by the time the answer is posted, binding

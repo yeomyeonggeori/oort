@@ -330,6 +330,7 @@ Rust 바이너리는 prod compose가 쓰는 **이름 그대로** 읽는다.
 | `PROVIDER_LINK_MASTER_KEY` | ✅ `agent-worker`만 | 설치기가 만든 전용 파일의 독립 난수. 없으면 모델 기능만 닫는다. |
 | `AGENT_*`·`HERMES_*`·`MEMORY_*`·`MOMO_ARCHIVE_BACKEND`·`MOMO_S3_*`·`MOMO_METRICS_*` | ❌ 미소비 | 해당 기능 배치에서 복귀. **부팅을 막지 않는다** |
 | `MOMO_CORS_ALLOWED_ORIGINS` | ✅ `cors` (DESK-1) | MOMO-605 계약 그대로 포팅. 빈값·미설정=미들웨어 미장착=완전 무변경. 이 줄이 "미소비"였던 동안 패키징된 데스크톱은 로그인이 아예 안 됐다 |
+| `AGENT_MODEL` | ✅ `api`도 (ADR-0147 증보 2026-12-28, #8097) | `agent-worker`가 보내는 이름과 같은 값. `api`는 모델을 부르지 않고, 「기본 AI」 답(`GET /v1/provider/default-ai`)에서 그 이름을 말한다. `${VAR:-}` — 비우면 정하지 않은 것과 같다 |
 | `MOMO_HOSTED_DELIVERY_ENABLED` | ✅ `agent_port` (HAP-E6) | 기본 off. 소문자 `true` 만 멘션→hosted inbox. 도어벨 선행 게이트. `${VAR:-}` — 미사용 스택에 필수 아님 |
 | `MOMO_AGENT_INVITES_ENABLED` | ✅ `agent_invites` (ADR-0162 증보 18, #8079) | 기본 off. 소문자 `true` 만 켬이고 `MOMO_HOSTED_DELIVERY_ENABLED=true` 도 있어야 열린다. 끄면 초대 만들기 · 코드 바꾸기 · 첫 접속이 닫히고, 이미 들어온 에이전트는 그대로다. 켜기 전에 푸시 중계를 새 판으로 먼저 올린다. `${VAR:-}` |
 | `MOMO_HOSTED_QUICK_ADD_ENABLED` | ✅ `hosted_team_quick_add` (ADR-0162 증보 17, #7505) | 기본 off. 소문자 `true` 만 켬이고 `MOMO_HOSTED_DELIVERY_ENABLED=true` 도 있어야 열린다. 소유자 · 관리자가 자기가 들어 있는 채널에 이미 연결된 팀 에이전트를 바로 넣는다. 끄면 고르기와 넣기가 바로 닫히고(`409 hosted_delivery_disabled`), 이미 넣은 채널은 그대로다. `${VAR:-}` |

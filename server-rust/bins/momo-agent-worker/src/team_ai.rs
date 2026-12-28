@@ -877,6 +877,7 @@ impl AgentWorker {
                 model: model.clone(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                background: false,
                 // The profile's own `tool_schema` is operator JSON; the team AI is
                 // offered exactly these tools and nothing an operator can add.
                 tools,
@@ -944,9 +945,11 @@ impl AgentWorker {
                         "team ai model call produced no usable answer"
                     );
                     // The provider may well have spent tokens before it timed out
-                    // or failed: charge a conservative estimate so the daily
-                    // ceiling still moves.
-                    spend = Spend::add(spend, Spend::of(None, prompt_chars));
+                    // or failed: charge what it says, or a conservative estimate, so
+                    // the daily ceiling still moves.
+                    let (usage, searches) = left_on_the_bill(&other);
+                    trace.web_searches += searches;
+                    spend = Spend::add(spend, Spend::of(usage, prompt_chars));
                     self.note_request_spend(
                         job,
                         payload,
@@ -2716,6 +2719,18 @@ async fn end_request_in_tx(
     }
     close_claimed_job_in_tx(conn, job, JobEnd::Done, note).await?;
     Ok(())
+}
+
+/// What a call that gave no usable answer left on the bill, and the searches it made. One that answered and said
+/// nothing (a refusal, or thought up to the limit, #8097) tells; of one that never came back nothing is known, and
+/// [`Spend::of`] charges its estimate.
+fn left_on_the_bill<E>(
+    attempt: &Result<Result<ChatCompletion, ProviderError>, E>,
+) -> (Option<ChatUsage>, i32) {
+    match attempt {
+        Ok(Ok(silent)) => (silent.usage, silent.web_search_requests.max(0)),
+        _ => (None, 0),
+    }
 }
 
 /// The HTTP status a model company refused a call with — the number and nothing else: the company's own words
