@@ -9,6 +9,20 @@ export const catalog: MessageCatalog = {
       "value": "ChatGPT app"
     }
   ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,

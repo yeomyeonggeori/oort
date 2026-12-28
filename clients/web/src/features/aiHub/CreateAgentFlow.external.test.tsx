@@ -52,7 +52,7 @@ beforeEach(() => {
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const session = {
-  session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS } },
+  session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS, displayName: "이서연", handle: "seoyeon" } },
   workspaceId: WS,
 } as unknown as SessionContextValue;
 
@@ -125,7 +125,7 @@ describe("CreateAgentFlow 외부 프리셋 (#3523)", () => {
     expect(q("external-preset-grok")?.getAttribute("data-recommended")).toBe("true");
     expect(q("external-preset-grok-badge")?.textContent).toBe("추천");
     act(() => fireEvent.click(q("external-preset-grok") as HTMLElement));
-    expect(wizardLaunch.value).toEqual({ presetId: "grok", displayName: "그록봇", handle: "grokbot" });
+    expect(wizardLaunch.value).toEqual({ presetId: "grok", displayName: "이서연's Grok Bot", handle: "seoyeon-grokbot", seedNumber: 1 });
   });
 
   it.each([

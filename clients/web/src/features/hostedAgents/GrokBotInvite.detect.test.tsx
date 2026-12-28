@@ -5,7 +5,7 @@ import { fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { listHostedConnections } from "@momo/core/features/hostedAgents/api";
-import { ApiError } from "@momo/core/lib/api";
+import { ApiError, type RosterMember } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { GrokBotInvite } from "./GrokBotInvite";
 
@@ -23,7 +23,7 @@ vi.mock("@momo/core/features/hostedAgents/api", async (importOriginal) => ({
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const session = {
-  session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS } },
+  session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS, displayName: "이서연", handle: "seoyeon" } },
   workspaceId: WS,
 } as unknown as SessionContextValue;
 
@@ -48,7 +48,7 @@ afterEach(() => {
 
 const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-function mount(found: readonly string[]) {
+function mount(found: readonly string[], members: readonly RosterMember[] = []) {
   probe.probes = ["muse", "dots", "grok"].map((id) => ({ id, bundlePresent: found.includes(id), processRunning: false }));
   act(() => {
     root.render(
@@ -58,7 +58,7 @@ function mount(found: readonly string[]) {
         createElement(
           SessionProvider,
           { value: session },
-          createElement(GrokBotInvite, { mayCreate: true, offline: false, members: [], onLaunch })
+          createElement(GrokBotInvite, { mayCreate: true, offline: false, members, onLaunch })
         )
       )
     );
@@ -108,7 +108,19 @@ describe.each([
     expect(host.textContent).toBe("그록봇을 팀에 초대할까요?팀에 초대하기");
     act(() => fireEvent.click(q("grokbot-invite-action") as HTMLElement));
     expect(onLaunch.mock.calls[0]?.[0]).toEqual({
-      presetId: "grok", displayName: "그록봇", handle: "grokbot", autoAdvance: "create",
+      presetId: "grok", displayName: "이서연's Grok Bot", handle: "seoyeon-grokbot", seedNumber: 1, autoAdvance: "create",
     });
+  });
+
+  it("남이 데려온 그록봇이 있어도 권하고, 내가 데려왔으면 침묵한다 (#8092)", async () => {
+    const agent = (ownerHumanId: string, handle: string) =>
+      ({ id: "a1", workspaceId: WS, kind: "agent", status: "active", displayName: "그록봇", handle, ownerHumanId, channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 1, updatedAtMs: 1 }) as RosterMember;
+    vi.mocked(listHostedConnections).mockResolvedValue({
+      connections: [{ id: "c1", agentMemberId: "a1", status: "active", authMode: "static_bearer", audience: "/v1/mcp/agent-port", approvedChannelIds: [], approvedScopes: [], createdAtMs: 1, updatedAtMs: 1 }],
+    });
+    mount(found, [agent("00000000-0000-7000-8000-000000000102", "doyun-grokbot")]);
+    await waitFor(() => expect(q("grokbot-invite")).not.toBeNull());
+    mount(found, [agent("00000000-0000-7000-8000-000000000101", "seoyeon-grokbot")]);
+    await waitFor(() => expect(q("grokbot-invite")).toBeNull());
   });
 });

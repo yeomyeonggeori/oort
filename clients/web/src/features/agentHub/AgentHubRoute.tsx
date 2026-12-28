@@ -88,6 +88,8 @@ import {
   type RosterMember,
 } from "@momo/core/lib/api";
 import { agentAiHeading, outsideModelLine } from "@momo/core/features/agents/agentModelLine";
+import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import {
   agentMembers,
   canManageAgentConnection,
@@ -221,6 +223,7 @@ function AgentListRow({
   live,
   onSelect,
   viewerId,
+  owner,
 }: {
   agent: RosterMember;
   profile: AgentProfile | null;
@@ -231,6 +234,8 @@ function AgentListRow({
   live: boolean;
   onSelect: () => void;
   viewerId: string;
+  /** 주인의 이름. 팀이 함께 쓰는 에이전트에는 없다(#8092). */
+  owner: string | null;
 }) {
   const formatMessage = useFormatMessage();
   const current = signals[0];
@@ -274,7 +279,10 @@ function AgentListRow({
               <StatusChip tone={lifecycleTone}>{lifecycle}</StatusChip>
             )}
           </span>
-          <span className="truncate text-meta text-ink-muted">@{agent.handle}</span>
+          <span className="truncate text-meta text-ink-muted" data-testid="agent-hub-row-line">
+            @{agent.handle}
+            {owner !== null && ` · ${owner}`}
+          </span>
           {/* 「활성」은 증명이 한 번 성공했다는 뜻이다. 지금 응답하는지는 이 라벨이 따로
               말한다(ADR-0200 D4): 목록에서 두 낱말이 한 행에 나란히 서야 혼동되지 않는다. */}
           <AgentLivenessLabel agentId={agent.id} />
@@ -546,6 +554,7 @@ export function AgentHubRoute() {
                       }
                     }}
                     viewerId={session.member.id}
+                    owner={agentOwnerName(agent, directoryQuery.directory)}
                   />
                 );
               })}
@@ -971,6 +980,8 @@ function AgentProfileSection({
             </dd>
           </div>
           </>)}
+          {/* 팀이 함께 쓰는 코메토에는 주인이 없다(#8092). */}
+          {!isDefaultIdentity(agent) && (
           <div className="grid grid-cols-3 gap-2">
             <dt className="min-w-0 text-ink-muted">관리 주체</dt>
             <dd
@@ -980,6 +991,7 @@ function AgentProfileSection({
               {owner ? `${owner.displayName} (@${owner.handle})` : (agent.owner?.displayName ?? "확인할 수 없음")}
             </dd>
           </div>
+          )}
           <div className="grid grid-cols-3 gap-2">
             <dt className="min-w-0 text-ink-muted">현재 작업</dt>
             <dd

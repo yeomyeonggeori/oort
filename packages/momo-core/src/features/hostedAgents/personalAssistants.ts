@@ -2,8 +2,10 @@ import type { RosterMember } from "../../lib/api";
 import {
   GROK_HOSTED_AGENT_ID,
   HOSTED_AGENT_SIGNATURES,
-  matchHostedAgentMember,
+  matchHostedAgentMembers,
+  mayBeMyAgent,
 } from "./detect";
+import type { NumberedIdentity } from "./externalPresets";
 import {
   hostedStatusLabel,
   hostedStatusTone,
@@ -99,6 +101,8 @@ export interface PersonalAssistantLaunch {
   presetId: HostedPresetId;
   displayName: string;
   handle: string;
+  /** 새로 데려올 때 이름에 붙은 번호. 서버에서 겹치면 위저드가 다음 번호로 이어 간다. */
+  seedNumber?: number;
   connectionId?: string;
   autoAdvance?: "create" | "regenerate";
 }
@@ -167,21 +171,22 @@ function soonRow(entry: PersonalAssistantEntry): PersonalAssistantRow {
 function grokRow(
   entry: PersonalAssistantEntry,
   members: readonly RosterMember[],
-  connections: readonly HostedAgentConnection[]
+  connections: readonly HostedAgentConnection[],
+  viewerId: string,
+  fresh: NumberedIdentity
 ): PersonalAssistantRow {
-  const identity = grokIdentity();
-  const member = matchHostedAgentMember(members, identity);
-  const connection = member ? connectionFor(connections, member.id) : null;
-  const handleTaken = members.some(
-    (row) =>
-      row.status !== "deleted" &&
-      row.handle.trim().toLowerCase() === identity.handle.toLowerCase()
-  );
-  const seed = { presetId: "grok" as const, displayName: identity.displayName, handle: identity.handle };
+  // 이 목록은 보는 사람의 비서다. 남이 데려온 그록봇은 이 줄의 상태가 아니다(#8092).
+  const mine = matchHostedAgentMembers(members, grokIdentity()).flatMap((member) => {
+    const connection = mayBeMyAgent(member, viewerId) ? connectionFor(connections, member.id) : null;
+    return connection === null ? [] : [{ member, connection }];
+  });
+  const { member, connection } =
+    mine.find((one) => one.connection.status === "active") ??
+    mine.find((one) => one.connection.status !== "disconnected") ?? { member: null, connection: null };
 
   // 연결이 없거나 끝난 것(해제 완료)이면 새로 시작한다. 정리 중(cleanup_pending)은
   // 아직 지워야 할 것이 남은 상태라 새 연결을 권하지 않는다.
-  if (connection === null || connection.status === "disconnected") {
+  if (connection === null) {
     return {
       entry,
       connection: null,
@@ -189,10 +194,11 @@ function grokRow(
       action: {
         kind: "connect",
         label: "연결",
-        launch: { ...seed, ...(handleTaken ? {} : { autoAdvance: "create" as const }) },
+        launch: { presetId: "grok", displayName: fresh.displayName, handle: fresh.handle, seedNumber: fresh.number, autoAdvance: "create" },
       },
     };
   }
+  const seed = { presetId: "grok" as const, displayName: member.displayName, handle: member.handle };
 
   const badge: PersonalAssistantBadge = {
     kind: "status",
@@ -259,6 +265,9 @@ function grokRow(
 export function personalAssistantRows(input: {
   members: readonly RosterMember[];
   connections: readonly HostedAgentConnection[] | null;
+  viewerId: string;
+  /** 새로 데려올 때의 이름과 핸들(`outsideAgentSeed("grok", …)`). */
+  grokSeed: NumberedIdentity;
 }): PersonalAssistantRow[] {
   return PERSONAL_ASSISTANTS.map((entry) => {
     if (entry.state === "soon") return soonRow(entry);
@@ -270,7 +279,7 @@ export function personalAssistantRows(input: {
         action: null,
       };
     }
-    return grokRow(entry, input.members, input.connections);
+    return grokRow(entry, input.members, input.connections, input.viewerId, input.grokSeed);
   });
 }
 

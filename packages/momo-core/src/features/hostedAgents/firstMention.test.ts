@@ -122,6 +122,18 @@ describe("첫 왕복 대상", () => {
     ).toBeNull();
   });
 
+  it("두 사람이 저마다 데려왔으면 이 채널에 앉은 것을 부른다. 명부의 차례를 따르지 않는다 (#8092)", () => {
+    const hers = member({ id: "hers", displayName: "이서연의 그록봇", handle: "seoyeon-grokbot" });
+    const his = member({ displayName: "박도윤의 그록봇", handle: "doyun-grokbot" });
+    for (const members of [[hers, his], [his, hers]]) {
+      expect(pickFirstMentionTarget({ channelId: CHANNEL, members, connections: [connection()] })).toMatchObject({
+        agentMemberId: AGENT,
+        displayName: "박도윤의 그록봇",
+        handle: "doyun-grokbot",
+      });
+    }
+  });
+
   it("힌트가 있으면 이름을 바꾼 전용 에이전트도 따라간다", () => {
     const renamed = member({
       displayName: "내 봇",

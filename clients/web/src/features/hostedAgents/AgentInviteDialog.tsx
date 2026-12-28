@@ -17,6 +17,7 @@ import {
   agentInviteFailureKey,
   agentInviteHandleJosa,
   agentInviteJosa,
+  agentInviteKindName,
   agentInviteMinutesLeft,
   agentInvitePasteText,
   agentInvitePhase,
@@ -175,6 +176,9 @@ function AgentInvitePanel({
   const client = useQueryClient();
   const offline = useOffline();
   const { directory } = useDirectory(workspaceId);
+  const viewer = memberFor(directory, viewerId);
+  /** 비서의 처음 이름은 데려오는 사람의 것이다(「이서연의 뮤즈」, #8092). */
+  const owner = viewer ?? session.member;
   const { groups, data: channelList } = useChannels(workspaceId);
 
   const [channel, setChannel] = useState<AgentInviteChannel>(launch.channel);
@@ -185,7 +189,7 @@ function AgentInvitePanel({
   const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
   /** 채워 준 이름과 핸들. 이름을 고쳤다 되돌리거나 이름에 쓸 글자가 없으면 이리로 돌아온다. */
   const [seed, setSeed] = useState<AgentInviteDraft>(() =>
-    agentInviteSeed(launch.mode === "new" ? launch.kind : "generic", formatMessage, directory.members)
+    agentInviteSeed(launch.mode === "new" ? launch.kind : "generic", formatMessage, directory.members, owner)
   );
   const [draft, setDraft] = useState<AgentInviteDraft | null>(launch.mode === "new" ? seed : null);
   const [live, setLive] = useState<{ invite: AgentInvite; code: string | null } | null>(
@@ -255,8 +259,7 @@ function AgentInvitePanel({
   }, [answerReuse, closedByReuse]);
 
   const agent = memberFor(directory, invite?.agentMemberId);
-  const kindName =
-    kind === "hermes" ? "Hermes" : formatMessage(kind === "grok" ? "hostedAgents.quickAdd.guideGrokName" : "hostedAgents.quickAdd.guideGenericName");
+  const kindName = agentInviteKindName(formatMessage, kind);
   const name = agent?.displayName || issuedName || draft?.displayName.trim() || kindName;
 
   // 서버가 말한 까닭이 먼저이고, 화면이 이미 아는 까닭(공개 목록 · 게스트)은 누르기 전에 선다.
@@ -264,7 +267,6 @@ function AgentInvitePanel({
   const known = knownAgentInviteBlock(channelRow, directory.members);
   // 채널 목록에는 내가 들어 있는 채널만 온다. 다 읽었는데 없으면 밖에 있거나(채널 밖 소유자의 「내보내고 새로 초대」) 보관된 채널이다.
   const notMine = channelList !== undefined && channelList.every((row) => !uuidEq(row.id, channel.id));
-  const viewer = memberFor(directory, viewerId);
   const seatedThere = viewer?.channelIds.some((id) => uuidEq(id, channel.id)) === true;
   const blocked =
     blockedKey ??
@@ -440,7 +442,7 @@ function AgentInvitePanel({
     }
     answerReuse({ inviteId: invite.id });
     const next =
-      agent === null ? agentInviteSeed("generic", formatMessage, directory.members) : reinvitedAgentDraft(agent, directory.members);
+      agent === null ? agentInviteSeed("generic", formatMessage, directory.members, owner) : reinvitedAgentDraft(agent, directory.members);
     setKind("generic");
     setAccess("base");
     setMine(false);

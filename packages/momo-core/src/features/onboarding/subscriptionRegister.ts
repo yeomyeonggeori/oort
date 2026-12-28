@@ -3,6 +3,7 @@ import type { MessageKey } from "../../i18n/generated/messages";
 import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { hasFinalConsonant } from "../../lib/koreanParticle";
+import { ownedAgentHandle } from "../agents/ownedAgentName";
 import type { LocalHarnessId } from "../hostedAgents/detect";
 import { CLAUDE_PAUSED_ERROR_CODE, HARNESS_LABEL, SUBSCRIPTION_HARNESS_WIRE } from "./aiConnect";
 
@@ -98,14 +99,7 @@ const NAME_SUFFIX: Record<LocalHarnessId, string> = { claude: "claude", codex: "
  * 않았다면 이 값을 보내지 않고 서버가 정한 이름을 응답에서 읽는다.
  */
 export function defaultAgentHandle(harness: LocalHarnessId, memberHandle: string): string {
-  const tail = `-${NAME_SUFFIX[harness]}`;
-  const budget = Math.max(2, 32 - tail.length - 3);
-  let head = memberHandle
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "")
-    .slice(0, budget);
-  if (head.length < 2) head = "my";
-  return `${head}${tail}`;
+  return ownedAgentHandle(memberHandle, NAME_SUFFIX[harness]);
 }
 
 export function normalizeAgentHandle(raw: string): string {

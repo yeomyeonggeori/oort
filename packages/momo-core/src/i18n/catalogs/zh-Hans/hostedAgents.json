@@ -462,5 +462,6 @@
   "hostedAgents.invite.channelConfidential": "无法邀请到机密频道。",
   "hostedAgents.invite.channelNotEligible": "无法邀请到此频道。",
   "hostedAgents.invite.otherWay": "用其他方式连接",
-  "hostedAgents.invite.arrival": "{actor} 邀请了 {agent}{josa, select, final {} other {}}"
+  "hostedAgents.invite.arrival": "{actor} 邀请了 {agent}{josa, select, final {} other {}}",
+  "hostedAgents.assistant.ownedName": "{owner} 的 {assistant}"
 }

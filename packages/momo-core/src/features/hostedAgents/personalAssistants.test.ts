@@ -42,6 +42,11 @@ function grok(over: Partial<RosterMember> = {}): RosterMember {
   } as RosterMember;
 }
 
+const ME = "00000000-0000-7000-8000-000000000101";
+const OTHER = "00000000-0000-7000-8000-000000000102";
+const rowsOf = (input: Pick<Parameters<typeof personalAssistantRows>[0], "members" | "connections">) =>
+  personalAssistantRows({ viewerId: ME, grokSeed: { displayName: "이서연의 그록봇", handle: "seoyeon-grokbot", number: 1 }, ...input });
+
 const row = (id: string, rows: ReturnType<typeof personalAssistantRows>) => {
   const found = rows.find((item) => item.entry.id === id);
   if (!found) throw new Error(`no row ${id}`);
@@ -64,22 +69,32 @@ describe("개인 비서 목록 행 모델", () => {
   });
 
   it("연결이 없으면 「연결 안 됨」과 주 행동 「연결」 하나, 이름이 비어 있으면 자동 발급", () => {
-    const rows = personalAssistantRows({ members: [], connections: [] });
+    const rows = rowsOf({ members: [], connections: [] });
     const grokRow = row("grok", rows);
     expect(grokRow.badge.text).toBe(PERSONAL_ASSISTANTS_COPY.notConnectedBadge);
     expect(grokRow.action?.kind).toBe("connect");
     expect(grokRow.action?.launch).toMatchObject({
       presetId: "grok",
-      handle: "grokbot",
+      displayName: "이서연의 그록봇",
+      handle: "seoyeon-grokbot",
+      seedNumber: 1,
       autoAdvance: "create",
     });
   });
 
-  it("핸들이 이미 쓰이면 자동 발급하지 않고 이름 단계로 떨어진다", () => {
-    const other = grok({ id: "00000000-0000-7000-8000-0000000000b9", displayName: "다른 이름" });
-    const rows = personalAssistantRows({ members: [other], connections: [] });
-    // 핸들 grokbot 이 쓰이는 멤버가 있으면 그 멤버가 그록봇 줄의 주인이다.
-    expect(row("grok", rows).action?.launch?.autoAdvance).toBeUndefined();
+  it("남이 데려온 그록봇은 이 줄의 상태가 아니다: 「연결 안 됨」이고 내 것을 데려올 수 있다 (#8092)", () => {
+    const rows = rowsOf({ members: [grok({ ownerHumanId: OTHER })], connections: [connection({ status: "active" })] });
+    expect(row("grok", rows).badge.text).toBe(PERSONAL_ASSISTANTS_COPY.notConnectedBadge);
+    expect(row("grok", rows).action?.launch).toMatchObject({ handle: "seoyeon-grokbot", autoAdvance: "create" });
+  });
+
+  it("내가 데려온 것은 주인의 이름이 붙었어도 「연결됨」 쪽이다 (#8092)", () => {
+    const mine = grok({ ownerHumanId: ME, displayName: "이서연의 그록봇", handle: "seoyeon-grokbot-2" });
+    expect(row("grok", rowsOf({ members: [mine], connections: [connection({ status: "active" })] })).action?.kind).toBe("manage");
+    expect(row("grok", rowsOf({ members: [mine], connections: [connection({ status: "expired" })] })).action?.launch).toMatchObject({
+      displayName: "이서연의 그록봇",
+      handle: "seoyeon-grokbot-2",
+    });
   });
 
   it("상태마다 행동이 정확히 하나이거나 없다", () => {
@@ -92,7 +107,7 @@ describe("개인 비서 목록 행 모델", () => {
       [{ status: "cleanup_pending" }, null],
     ];
     for (const [over, kind] of cases) {
-      const rows = personalAssistantRows({
+      const rows = rowsOf({
         members: [grok()],
         connections: [connection(over)],
       });
@@ -105,7 +120,7 @@ describe("개인 비서 목록 행 모델", () => {
   });
 
   it("활성 행의 배지는 생존 라벨을 그리라는 표지이고 연결 상태 낱말로 말하지 않는다", () => {
-    const rows = personalAssistantRows({
+    const rows = rowsOf({
       members: [grok()],
       connections: [connection({ status: "active" })],
     });
@@ -113,7 +128,7 @@ describe("개인 비서 목록 행 모델", () => {
   });
 
   it("해제 완료된 연결은 새 연결을 권한다", () => {
-    const rows = personalAssistantRows({
+    const rows = rowsOf({
       members: [grok()],
       connections: [connection({ status: "disconnected" })],
     });
@@ -121,7 +136,7 @@ describe("개인 비서 목록 행 모델", () => {
   });
 
   it("dots와 Muse는 「곧」이고 행동이 없다", () => {
-    const rows = personalAssistantRows({ members: [], connections: [] });
+    const rows = rowsOf({ members: [], connections: [] });
     for (const id of ["dots", "muse"]) {
       expect(row(id, rows).badge.text).toBe("곧");
       expect(row(id, rows).action).toBeNull();
@@ -130,7 +145,7 @@ describe("개인 비서 목록 행 모델", () => {
   });
 
   it("연결 목록을 못 읽었으면 연결 안 됨으로 단정하지 않고 행동도 세우지 않는다", () => {
-    const rows = personalAssistantRows({ members: [], connections: null });
+    const rows = rowsOf({ members: [], connections: null });
     expect(row("grok", rows).action).toBeNull();
     expect(row("grok", rows).badge.text).toBe("");
   });

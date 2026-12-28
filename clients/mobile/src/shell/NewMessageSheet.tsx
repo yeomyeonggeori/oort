@@ -1,3 +1,4 @@
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import {openDirectMessage, uuidEq, type RosterMember} from '@momo/core/lib/api';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import {channelLabel, type Directory} from '@momo/core/features/workspace/directory';
@@ -214,7 +215,9 @@ function PersonRow({
   const formatMessage = useFormatMessage();
   const kind = member.kind === 'agent' ? formatMessage('directory.profile.kindAgent') : formatMessage('mobile.addMember.kindHuman');
   const dot = useHumanStatusDot(member);
-  const base = `${member.displayName}, @${member.handle}, ${kind}`;
+  // 데려온 에이전트는 누구의 것인지도 말한다. 사람과 코메토에는 없다(#8092).
+  const owner = agentOwnerName(member, directory);
+  const base = [member.displayName, `@${member.handle}`, kind, owner].filter(Boolean).join(', ');
   return (
     <GroupCardItem index={index} count={count} inset={AVATAR_SIZE}>
       <ListRow
@@ -232,7 +235,7 @@ function PersonRow({
         }
         leadingWidth={AVATAR_SIZE}
         title={member.displayName}
-        detail={`@${member.handle} · ${kind}`}
+        detail={[`@${member.handle}`, kind, owner].filter(Boolean).join(' · ')}
         accessibilityLabel={dot === null ? base : `${base}, ${dot.label}`}
         accessibilityHint={formatMessage('sidebar.newDm.openConversationHint')}
         busy={busy}

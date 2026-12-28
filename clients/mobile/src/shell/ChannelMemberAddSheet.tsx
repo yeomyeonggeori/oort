@@ -1,3 +1,4 @@
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import type {RosterMember} from '@momo/core/lib/api';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {Directory} from '@momo/core/features/workspace/directory';
@@ -298,7 +299,9 @@ function CandidateRow({
       : undefined;
   const reading = seatLine === 'loading';
   const seat = seatLine !== null && !reading ? formatMessage(seatLine.key, seatLine.values as never) : undefined;
-  const base = `${member.displayName}, @${member.handle}, ${kind}`;
+  // 데려온 에이전트는 누구의 것인지도 말한다. 사람과 코메토에는 없다(#8092).
+  const owner = agentOwnerName(member, directory);
+  const base = [member.displayName, `@${member.handle}`, kind, owner].filter(Boolean).join(', ');
   const spoken = [base, dot?.label, seat, value].filter(Boolean).join(', ');
   return (
     <GroupCardItem index={index} count={count} inset={AVATAR_SIZE}>
@@ -313,7 +316,7 @@ function CandidateRow({
         }
         leadingWidth={AVATAR_SIZE}
         title={member.displayName}
-        detail={[`@${member.handle} · ${kind}`, reading ? '\u00a0' : seat].filter(Boolean).join('\n')}
+        detail={[[`@${member.handle}`, kind, owner].filter(Boolean).join(' · '), reading ? '\u00a0' : seat].filter(Boolean).join('\n')}
         value={value}
         accessibilityLabel={spoken}
         accessibilityHint={present ? undefined : formatMessage('mobile.addMember.addHint')}

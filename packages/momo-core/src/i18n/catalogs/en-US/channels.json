@@ -151,7 +151,6 @@
   "channels.memberAdd.rateLimited": "Too many requests. Try again in a moment.",
   "channels.memberAdd.network": "Couldn't add the member. {reason}",
   "channels.memberAdd.generic": "Couldn't add the member. Try again in a moment.",
-  "channels.memberAdd.managedBy": "Managed by {name}",
   "channels.memberAdd.present": "Member",
   "channels.memberAdd.addAria": "Add {name} @{handle} to the channel",
   "channels.memberAdd.adding": "Adding",

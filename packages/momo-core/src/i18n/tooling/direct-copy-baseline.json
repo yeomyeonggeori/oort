@@ -4237,7 +4237,7 @@
       "en": 0
     },
     "packages/momo-core/src/features/onboarding/aiConnect.ts": {
-      "ko": 1,
+      "ko": 0,
       "en": 0
     },
     "packages/momo-core/src/features/onboarding/guide.ts": {

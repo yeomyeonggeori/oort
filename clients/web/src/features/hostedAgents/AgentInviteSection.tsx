@@ -3,6 +3,7 @@ import { agentInvitesQueryKey, listAgentInvites } from "@momo/core/features/host
 import {
   AGENT_INVITE_KINDS,
   agentInviteChannelReasonKey,
+  agentInviteKindName,
   agentInviteMinutesLeft,
   agentInvitePhase,
   agentInviteRows,
@@ -79,10 +80,7 @@ export function AgentInviteSection({
     .filter((row) => matches(row.name, row.handle));
   const kinds = AGENT_INVITE_KINDS.map((kind) => ({
     kind,
-    name:
-      kind === "hermes"
-        ? "Hermes"
-        : formatMessage(kind === "grok" ? "hostedAgents.quickAdd.guideGrokName" : "hostedAgents.quickAdd.guideGenericName"),
+    name: agentInviteKindName(formatMessage, kind),
   })).filter((row) => matches(row.name));
   if (rows.length === 0 && kinds.length === 0) return null;
 

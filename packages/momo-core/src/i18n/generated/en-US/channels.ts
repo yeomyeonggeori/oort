@@ -949,16 +949,6 @@ export const catalog: MessageCatalog = {
       "value": "Invite members"
     }
   ],
-  "channels.memberAdd.managedBy": [
-    {
-      "type": 0,
-      "value": "Managed by "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "channels.memberAdd.network": [
     {
       "type": 0,

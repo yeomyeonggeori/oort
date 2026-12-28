@@ -21,6 +21,9 @@ describe("outsideModelLine", () => {
   it("아는 비서는 누가 모델을 정하는지 이름으로 말한다", () => {
     expect(outsideModelLine(ko, agent("닷츠", { handle: "dots", brain: "external" }))).toBe("닷츠는 ChatGPT가 정한 모델로 답해요");
     expect(outsideModelLine(ko, agent("뮤즈", { handle: "muse", agentModel: "hosted-agent" }))).toBe("뮤즈는 Meta가 정한 모델로 답해요");
+    // 처음 이름이 주인의 것이어도 같은 비서다(#8092).
+    expect(outsideModelLine(ko, agent("이서연의 뮤즈", { handle: "seoyeon-muse", brain: "external" }))).toBe("이서연의 뮤즈는 Meta가 정한 모델로 답해요");
+    expect(outsideModelLine(ko, agent("이서연의 닷츠", { handle: "seoyeon-dots-2", brain: "external" }))).toBe("이서연의 닷츠는 ChatGPT가 정한 모델로 답해요");
   });
 
   it("내 구독은 연결된 도구로 말한다", () => {

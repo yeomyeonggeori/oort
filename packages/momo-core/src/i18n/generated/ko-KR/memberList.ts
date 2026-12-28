@@ -177,16 +177,6 @@ export const catalog: MessageCatalog = {
       "value": "프로필 열기"
     }
   ],
-  "memberList.row.ownedBy": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 님이 관리"
-    }
-  ],
   "memberList.row.self": [
     {
       "type": 0,

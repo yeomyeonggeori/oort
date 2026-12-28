@@ -12,6 +12,7 @@ import {
 } from "@momo/core/features/channels/memberPanel";
 import { canRemoveFromChannel } from "@momo/core/features/channels/memberRemove";
 import type { RailPhase } from "@momo/core/features/agents/activityRail";
+import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
 import type { ChannelAgentNow } from "@momo/core/features/agents/channelAgentNow";
 import type { ElapsedParts } from "@momo/core/features/agents/runPhase";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
@@ -460,6 +461,7 @@ function AgentMemberRow({
   line,
   stale,
   duplicateName,
+  owner,
   mayAct,
   nowMs,
   formatMessage,
@@ -469,6 +471,8 @@ function AgentMemberRow({
   line: ChannelAgentNow | undefined;
   stale: boolean;
   duplicateName: boolean;
+  /** 데려온 비서의 주인(#8092). 일하는 동안의 줄은 하는 일이 자리를 쓰고, 낭독은 늘 말한다. */
+  owner: string | null;
   mayAct: boolean;
   nowMs: number;
   formatMessage: Format;
@@ -479,6 +483,7 @@ function AgentMemberRow({
     member.displayName,
     `@${member.handle}`,
     formatMessage("timeline.memberPanel.agentKind"),
+    ...(owner !== null ? [owner] : []),
     ...(line !== undefined ? agentNowSpoken(line, formatMessage) : dot !== null ? [dot.label] : []),
   ];
   return (
@@ -516,6 +521,7 @@ function AgentMemberRow({
           <span className={NOW_LINE_CLASS} data-testid="channel-member-now" data-now={dot ? "liveness" : "none"}>
             <span className="min-w-0 truncate" data-testid="channel-member-handle">
               @{member.handle}
+              {owner !== null && ` · ${owner}`}
             </span>
             {dot ? (
               <>
@@ -608,6 +614,7 @@ function ChannelMemberList({
                 line={now.lines.get(member.id.toLowerCase())}
                 stale={now.stale}
                 duplicateName={duplicateAgentNames.has(member.displayName.trim())}
+                owner={agentOwnerName(member, directory)}
                 mayAct={mayAct}
                 nowMs={now.nowMs}
                 formatMessage={formatMessage}

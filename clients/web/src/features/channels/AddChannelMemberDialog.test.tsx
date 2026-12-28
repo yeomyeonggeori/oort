@@ -203,7 +203,7 @@ describe("AddChannelMemberDialog (#5800): 공용 목록 줄(StaticListRow) · �
       expect(row.firstElementChild?.tagName).toBe("DIV");
     }
     const agentRow = rows.find((r) => r.dataset.memberId === AGENT)!;
-    expect(agentRow.textContent).toContain("@hermes · Alex Park 님이 관리");
+    expect(agentRow.textContent).toContain("@hermes · Alex Park");
     expect(document.querySelectorAll('[data-testid="add-member-button"]').length).toBe(2);
     expect(document.querySelectorAll('[data-testid="add-member-present"]').length).toBe(1);
   });
