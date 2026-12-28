@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
@@ -18,7 +19,7 @@ import {
   type PersonalAssistantRow,
 } from "@momo/core/features/hostedAgents/personalAssistants";
 import { AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
-import { outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { nextNumberedIdentity, outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
@@ -27,9 +28,11 @@ import { CHIP_CLASS } from "@/features/common/chip";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
-import { hostedListQuery } from "./hostedCredentialScope";
+import { AgentBrandTile } from "./AgentBrandTile";
+import { hostedListQuery, hostedOauthAvailableQuery } from "./hostedCredentialScope";
 import type { HostedWizardLaunch } from "./hostedWizardLaunch";
 import { HostedAgentWizard } from "./HostedAgentWizard";
+import { OauthConnectDialog } from "./OauthConnectDialog";
 import { useBlockedReason } from "@/features/common/BlockedReason";
 
 // Reading this as: settings (AI 허브 외부 연결) for internal team users on
@@ -42,7 +45,8 @@ import { useBlockedReason } from "@/features/common/BlockedReason";
 // 행의 내용은 core 의 `personalAssistantRows` 가 정한다. 이 컴포넌트는 그것을
 // 그리고, 행동이 눌리면 위저드를 그 시작 값으로 연다. 위저드 단계 기계는 바꾸지
 // 않는다: 그록봇 행의 「연결」은 이름·핸들을 채우고 첫 발급을 대신 밟는
-// `autoAdvance: "create"` 시작 값이다.
+// `autoAdvance: "create"` 시작 값이다. 닷츠 행은 서버가 로그인으로 붙는 문을 열었을 때만
+// 열리고, 같은 자리에서 주소 연결 창(`OauthConnectDialog`)을 연다(#8092).
 //
 // 네 상태: 로딩(높이를 지키는 막대) · 오류(인라인 배너 + 다시 시도) ·
 // 오프라인(행은 그대로, 행동만 잠금) · 권한 없음(소유자·관리자만 행동).
@@ -93,12 +97,15 @@ function Row({
   locked,
   lockedReason,
   mayAct,
+  quiet,
   onAct,
 }: {
   row: PersonalAssistantRow;
   locked: boolean;
   lockedReason: string | null;
   mayAct: boolean;
+  /** 데려올 수 있는 줄이 둘 이상이면 어느 줄의 단추도 주 단추가 아니다(시안의 줄 모양). */
+  quiet: boolean;
   onAct: (row: PersonalAssistantRow, opener: HTMLButtonElement) => void;
 }) {
   const { entry, action } = row;
@@ -112,16 +119,21 @@ function Row({
       data-assistant-id={entry.id}
       data-state={entry.state}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-body font-semibold",
-          soon ? "text-ink-muted" : "text-ink"
-        )}
-        data-testid="assistant-mark"
-      >
-        {entry.mark}
-      </span>
+      {entry.id === "dots" && !soon && action?.kind !== "manage" ? (
+        // 제품 안내용 그림은 아직 안 들어온 동안에만 선다. 들어온 뒤의 얼굴은 이니셜이다(ADR-0193 D28).
+        <AgentBrandTile verifiedBrandBadge="dots" size="sm" testId="assistant-mark" />
+      ) : (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-body font-semibold",
+            soon ? "text-ink-muted" : "text-ink"
+          )}
+          data-testid="assistant-mark"
+        >
+          {entry.mark}
+        </span>
+      )}
       <div className="flex min-w-0 flex-1 basis-pane-sm flex-col">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span id={titleId} className="break-keep text-body font-semibold text-ink">
@@ -133,7 +145,7 @@ function Row({
             </span>
           )}
         </span>
-        <span id={noteId} className="break-keep text-meta text-ink-muted">
+        <span id={noteId} className={cn("break-keep text-meta", row.says ? "text-ink" : "text-ink-muted")}>
           {entry.note}
         </span>
       </div>
@@ -142,7 +154,7 @@ function Row({
         {action && mayAct && (
           <Button
             type="button"
-            variant={action.kind === "connect" ? "default" : "secondary"}
+            variant={action.kind === "connect" && !quiet ? "default" : "secondary"}
             size="sm"
             className={cn("tap-target", locked && "opacity-50")}
             aria-disabled={locked || undefined}
@@ -178,6 +190,9 @@ export function PersonalAssistantsList({
   const navigate = useNavigate();
   const directory = useDirectory(workspaceId);
   const list = useQuery(hostedListQuery(workspaceId));
+  // 목록과 같은 읽기의 다른 칸이다(요청 0). 문이 닫혔거나 모르면 닷츠 줄은 「곧」 그대로다.
+  const door = useQuery(hostedOauthAvailableQuery(workspaceId)).data === true;
+  const [dots, setDots] = useState<{ resume: HostedAgentConnection | null; again: boolean } | null>(null);
   const [launch, setLaunch] = useState<HostedWizardLaunch | null>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -191,12 +206,15 @@ export function PersonalAssistantsList({
   const failed = list.isError && !denied && !absent;
   const connections = list.isSuccess ? list.data : null;
 
+  const owner = viewer ?? session.member;
+  const members = directory.directory.members;
   // 이 서버에 호스티드 연결 표면이 없으면(구 서버) 연결 가능 행의 행동은 거짓이다.
   const rows = personalAssistantRows({
-    members: directory.directory.members,
+    members,
     connections: absent ? [] : connections,
     viewerId: session.member.id,
-    grokSeed: outsideAgentSeed("grok", formatMessage, viewer ?? session.member, directory.directory.members),
+    grokSeed: outsideAgentSeed("grok", formatMessage, owner, members),
+    dots: door ? { formatMessage, nowMs: Date.now() } : null,
   }).map((row) =>
     absent && row.action ? { ...row, action: null } : row
   );
@@ -204,6 +222,11 @@ export function PersonalAssistantsList({
   const act = (row: PersonalAssistantRow, trigger: HTMLButtonElement) => {
     const action = row.action;
     if (!action) return;
+    if (action.dots) {
+      setOpener(trigger);
+      setDots({ resume: action.dots.resume, again: action.kind === "reconnect" });
+      return;
+    }
     if (action.kind === "manage" || !action.launch) {
       navigate(`${AI_EXTERNAL_BASE_PATH}/agents`);
       return;
@@ -264,6 +287,7 @@ export function PersonalAssistantsList({
               locked={offline}
               lockedReason={lockedReason}
               mayAct={mayCreate && !denied}
+              quiet={door}
               onAct={act}
             />
           ))}
@@ -294,6 +318,21 @@ export function PersonalAssistantsList({
         opener={opener}
         launch={launch}
         entry="settings"
+      />
+      <OauthConnectDialog
+        open={dots !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          setDots(null);
+          void list.refetch();
+        }}
+        opener={opener}
+        resume={dots?.resume ?? null}
+        dots={{
+          seed: outsideAgentSeed("dots", formatMessage, owner, members),
+          next: (seed) => nextNumberedIdentity(seed, members),
+          again: dots?.again,
+        }}
       />
     </section>
   );

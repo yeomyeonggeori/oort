@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
-import { OauthConnectDialog } from "./OauthConnectDialog";
+import { OauthConnectDialog, type DotsBring } from "./OauthConnectDialog";
 import { hostedListQueryKey, type HostedListRead } from "./hostedCredentialScope";
 import { useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
 import { renderHook } from "@testing-library/react";
@@ -71,11 +71,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mount(resume: HostedAgentConnection, wrap = (tree: ReturnType<typeof createElement>) => tree, client = new QueryClient()) {
+function mount(resume: HostedAgentConnection, wrap = (tree: ReturnType<typeof createElement>) => tree, client = new QueryClient(), dots: DotsBring | null = null) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const dialog = createElement(OauthConnectDialog, { open: true, onOpenChange: () => {}, onCredential: () => {}, resume });
+  const dialog = createElement(OauthConnectDialog, { open: true, onOpenChange: () => {}, onCredential: () => {}, resume, dots });
   act(() => {
     root!.render(wrap(createElement(QueryClientProvider, { client },
       createElement(SessionProvider, { value: session },
@@ -752,3 +752,49 @@ function ChannelPage() {
   const { id } = useParams();
   return createElement("div", { "data-testid": "channel-page", "data-id": id });
 }
+
+// #8092: 닷츠를 데려오는 창은 주소 장이 곧 기다리는 장이고, 장마다 ChatGPT나 브라우저에서 누를 것 하나를 말한다.
+describe("닷츠를 데려오는 창 (#8092)", () => {
+  const dots: DotsBring = {
+    seed: { displayName: "Dots 2", handle: "dots-2", number: 2 },
+    next: (seed) => ({ displayName: `Dots ${seed.number + 1}`, handle: `dots-${seed.number + 1}`, number: seed.number + 1 }),
+  };
+  const open = (resume: HostedAgentConnection) => mount(resume, undefined, undefined, dots);
+
+  it("목록에서 다시 열어도 주소 장이고, 거기서 5초마다 스스로 확인해 승인 · 들어옴으로 넘어간다", async () => {
+    open(pending());
+    await tick(0);
+    expect(step()).toBe("address");
+    expect(reads()).toBe(1);
+    reply = () => ({ connection: pending({ status: "detected", updatedAtMs: T0 + 2 * 60_000 }) });
+    await tick(5_000);
+    expect(step()).toBe("finishing");
+    expect(document.body.textContent).toContain("Press “Open” in your browser");
+    expect(q("oauth-connect-counter")?.textContent).toBe("2 / 3 · Paste the address");
+    reply = () => ({ connection: pending({ status: "active", approvedChannelIds: [CHANNEL] }) });
+    await tick(5_000);
+    expect(step()).toBe("connected");
+    expect(document.body.textContent).toContain("Helper has joined");
+    expect(q("oauth-try")).not.toBeNull();
+  });
+
+  it("채널을 고르지 않고 승인해도 막다른 장이 아니다: 1:1을 연다", async () => {
+    open(pending({ status: "active" }));
+    await tick(0);
+    expect(document.body.textContent).toContain("Helper has joined");
+    expect(document.querySelectorAll("[data-testid=oauth-connect] .bg-primary")).toHaveLength(1);
+  });
+
+  it("승인 뒤 10분이 지나도록 들어오지 않으면 시간이 지났다고 하고, 「다시 연결」은 다음 이름으로 채운 장이다", async () => {
+    const approvedAt = T0 + 2 * 60_000;
+    reply = () => ({ connection: pending({ status: "detected", updatedAtMs: approvedAt }) });
+    open(pending({ status: "detected", updatedAtMs: approvedAt }));
+    await tick(9 * 60_000);
+    expect(q("oauth-restart")).toBeNull();
+    for (let round = 0; round < 13; round += 1) await tick(5_000);
+    expect(document.body.textContent).toContain("Time ran out");
+    act(() => fireEvent.click(q("oauth-restart") as HTMLElement));
+    expect(step()).toBe("name");
+    expect((q("oauth-handle") as HTMLInputElement).value).toBe("dots-2");
+  });
+});

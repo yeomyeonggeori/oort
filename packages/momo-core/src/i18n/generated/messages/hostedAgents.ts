@@ -2,6 +2,24 @@
 export const messageKeys = [
   "hostedAgents.assistant.chatgptApp",
   "hostedAgents.assistant.ownedName",
+  "hostedAgents.dots.bring",
+  "hostedAgents.dots.consentNoConnection",
+  "hostedAgents.dots.consentOpens",
+  "hostedAgents.dots.consentSignals",
+  "hostedAgents.dots.consentTimeUp",
+  "hostedAgents.dots.cut",
+  "hostedAgents.dots.notYet",
+  "hostedAgents.dots.openChatgpt",
+  "hostedAgents.dots.pasteAgainLead",
+  "hostedAgents.dots.pasteLead",
+  "hostedAgents.dots.pasteTitle",
+  "hostedAgents.dots.pressOpenLead",
+  "hostedAgents.dots.pressOpenTitle",
+  "hostedAgents.dots.reads",
+  "hostedAgents.dots.reconnect",
+  "hostedAgents.dots.serverClosed",
+  "hostedAgents.dots.timeUp",
+  "hostedAgents.dots.timeUpLead",
   "hostedAgents.entry.absent",
   "hostedAgents.entry.absentGroup",
   "hostedAgents.entry.addToChannel",
@@ -474,6 +492,26 @@ export const argumentSpecs = {
     "assistant": "string",
     "owner": "string"
   },
+  "hostedAgents.dots.bring": {},
+  "hostedAgents.dots.consentNoConnection": {},
+  "hostedAgents.dots.consentOpens": {},
+  "hostedAgents.dots.consentSignals": {
+    "others": "number"
+  },
+  "hostedAgents.dots.consentTimeUp": {},
+  "hostedAgents.dots.cut": {},
+  "hostedAgents.dots.notYet": {},
+  "hostedAgents.dots.openChatgpt": {},
+  "hostedAgents.dots.pasteAgainLead": {},
+  "hostedAgents.dots.pasteLead": {},
+  "hostedAgents.dots.pasteTitle": {},
+  "hostedAgents.dots.pressOpenLead": {},
+  "hostedAgents.dots.pressOpenTitle": {},
+  "hostedAgents.dots.reads": {},
+  "hostedAgents.dots.reconnect": {},
+  "hostedAgents.dots.serverClosed": {},
+  "hostedAgents.dots.timeUp": {},
+  "hostedAgents.dots.timeUpLead": {},
   "hostedAgents.entry.absent": {},
   "hostedAgents.entry.absentGroup": {},
   "hostedAgents.entry.addToChannel": {},
@@ -1158,6 +1196,24 @@ export const argumentSpecs = {
 export interface MessageArgs {
   "hostedAgents.assistant.chatgptApp": Record<string, never>;
   "hostedAgents.assistant.ownedName": { assistant: string; owner: string };
+  "hostedAgents.dots.bring": Record<string, never>;
+  "hostedAgents.dots.consentNoConnection": Record<string, never>;
+  "hostedAgents.dots.consentOpens": Record<string, never>;
+  "hostedAgents.dots.consentSignals": { others: number };
+  "hostedAgents.dots.consentTimeUp": Record<string, never>;
+  "hostedAgents.dots.cut": Record<string, never>;
+  "hostedAgents.dots.notYet": Record<string, never>;
+  "hostedAgents.dots.openChatgpt": Record<string, never>;
+  "hostedAgents.dots.pasteAgainLead": Record<string, never>;
+  "hostedAgents.dots.pasteLead": Record<string, never>;
+  "hostedAgents.dots.pasteTitle": Record<string, never>;
+  "hostedAgents.dots.pressOpenLead": Record<string, never>;
+  "hostedAgents.dots.pressOpenTitle": Record<string, never>;
+  "hostedAgents.dots.reads": Record<string, never>;
+  "hostedAgents.dots.reconnect": Record<string, never>;
+  "hostedAgents.dots.serverClosed": Record<string, never>;
+  "hostedAgents.dots.timeUp": Record<string, never>;
+  "hostedAgents.dots.timeUpLead": Record<string, never>;
   "hostedAgents.entry.absent": Record<string, never>;
   "hostedAgents.entry.absentGroup": Record<string, never>;
   "hostedAgents.entry.addToChannel": Record<string, never>;

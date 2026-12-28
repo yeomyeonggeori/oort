@@ -14,7 +14,8 @@ import { hostedPreset, type HostedPresetId } from "./presets";
 //   1. 추천은 **감지가 실제로 앱을 봤을 때만** 붙는다. 못 찾았거나 웹이면 추천하지 않는다.
 //      못 찾은 것은 「없다」가 아니라 「이 컴퓨터에서는 못 찾았다」로만 말한다.
 //   2. 지원하지 않는 것은 **고를 수 없는 줄**로 보이고 사유를 말한다. 눌러서 위저드로
-//      들어가는 가짜 길을 만들지 않는다(dots).
+//      들어가는 가짜 길을 만들지 않는다. 닷츠는 서버가 로그인으로 붙는 문을 열었다고
+//      말한 때에만 고를 수 있다(#8092).
 //   3. 고르는 것은 위저드의 시작 값(프리셋·이름·핸들)뿐이다. 위저드 단계·권한은 그대로다.
 // =============================================================================
 
@@ -148,7 +149,11 @@ export function outsideAgentSeed(
     : numberedIdentitySeed(kind, formatMessage(IDENTITY_NAME_KEY[kind]), members);
 }
 
-export function externalPresetCards(detection: ExternalDetection): ExternalPresetCard[] {
+export function externalPresetCards(
+  detection: ExternalDetection,
+  /** 서버가 로그인으로 붙는 문을 열었을 때만 넘긴다. 없으면 닷츠는 잠긴 채다. */
+  dots: { formatMessage: LocaleService["formatMessage"] } | null = null
+): ExternalPresetCard[] {
   const copy = EXTERNAL_PICKER_COPY;
   const grokDetected = detection === "detected";
   const grokNote =
@@ -174,13 +179,22 @@ export function externalPresetCards(detection: ExternalDetection): ExternalPrese
       recommended: false,
       badge: null,
     },
-    {
-      id: "dots",
-      title: "dots",
-      note: copy.dotsNote,
-      state: "soon",
-      recommended: false,
-      badge: copy.soonBadge,
-    },
+    dots === null
+      ? {
+          id: "dots",
+          title: "dots",
+          note: copy.dotsNote,
+          state: "soon",
+          recommended: false,
+          badge: copy.soonBadge,
+        }
+      : {
+          id: "dots",
+          title: assistantName(dots.formatMessage, "dots"),
+          note: dots.formatMessage("hostedAgents.dots.reads"),
+          state: "available",
+          recommended: false,
+          badge: null,
+        },
   ];
 }
