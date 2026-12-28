@@ -139,7 +139,7 @@ export function TeamAiNextStepCard({
     if (enabledBag !== null) doneRef.current?.focus();
   }, [enabledBag]);
 
-  // 문구가 부르는 이름은 도우미 멤버의 표시 이름이다(ADR-0201 증보 v3 B10-7). 멤버가 아직 없으면 기본 이름.
+  // 문구가 부르는 이름은 팀 AI 멤버의 표시 이름이다(ADR-0201 증보 v3 B10-7). 멤버가 아직 없으면 기본 이름.
   const helperMemberId = (enabledBag !== null ? readTeamAiSwitch(enabledBag) : state)?.memberId ?? undefined;
   const helperName = teamAiHelperName(memberFor(directory.directory, helperMemberId));
 
@@ -339,7 +339,7 @@ export function TeamAiNextStepCard({
               data-testid="team-ai-next-step-enable"
             >
               {enable.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {enable.isPending ? COPY.step2Busy : COPY.step2Action(helperName)}
+              {enable.isPending ? COPY.step2Busy(helperName) : COPY.step2Action(helperName)}
             </Button>
           }
         />

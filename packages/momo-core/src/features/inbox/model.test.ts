@@ -513,7 +513,7 @@ describe("워크스페이스 행동 승인 행 (#3729 · #3738)", () => {
       ["workspace.work_tier.update", "호스트 연결이 끊겼을 때의 워크스페이스 기본값 바꾸기"],
       ["plugin.install", "앱 설치"],
       // ADR-0201 증보 v3 B3-T (#4964)
-      ["team_ai.roles.set", "도우미 역할 켜고 끄기"],
+      ["team_ai.roles.set", "역할 켜고 끄기"],
     ] as const) {
       const item = approvalItem(ko, 
         approval({ actionType: "workspace_action", workspaceActionId: id }),

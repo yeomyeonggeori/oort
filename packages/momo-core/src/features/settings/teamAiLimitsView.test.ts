@@ -10,7 +10,7 @@ import {
   limitChange,
   limitInputErrorCopy,
   limitInputText,
-  limitRowCopy,
+  limitRowCopy as rowCopyNamed,
   limitRows,
   limitSaveFailure,
   limitSaveFailureCopy,
@@ -47,6 +47,10 @@ function status(over: Partial<TeamAiLimitsStatus> = {}): TeamAiLimitsStatus {
     ...over,
   };
 }
+
+/** 이름을 따로 말하지 않는 시험은 처음 이름으로 부른다. */
+const limitRowCopy = (row: LimitRow, s: TeamAiLimitsStatus, service: LocaleService, now: number, agent = "코메토") =>
+  rowCopyNamed(row, s, service, now, agent);
 
 function rowOf(s: TeamAiLimitsStatus, field: LimitRow["field"]): LimitRow {
   const row = limitRows(s).find((candidate) => candidate.field === field);
@@ -326,7 +330,7 @@ describe("문장 (ko, 한국 시간)", () => {
     expect(copy.headline).toBe("오늘 6% 사용");
     expect(copy.detail).toBe("3 / 50회");
     expect(copy.notes).toEqual(["서버 운영자가 하루 50회까지로 제한했어요."]);
-    expect(copy.hint).toBe("넘으면 새로 시작할 때까지 도우미가 웹 검색 없이 답해요.");
+    expect(copy.hint).toBe("넘으면 새로 시작할 때까지 코메토가 웹 검색 없이 답해요.");
     const off = status({
       effective: { dailyTokens: null, dailySearches: 0 },
       operatorCeiling: { dailyTokens: null, dailySearches: null, helperOff: false, searchOff: true },
@@ -385,8 +389,12 @@ describe("문장 (ko, 한국 시간)", () => {
       usage: { ...status().usage, monthCostMicroUsd: 0, monthRuns: 0 },
     });
     expect(limitRowCopy(rowOf(none, "monthlyUsd"), none, SEOUL, NOW).notes).toEqual([
-      "도우미가 한 번 답한 뒤에 켤 수 있어요.",
+      "코메토가 한 번 답한 뒤에 켤 수 있어요.",
     ]);
+    // 팀이 지은 이름이면 그 이름이고, 조사는 받침을 따른다(#8097).
+    const renamed = limitRowCopy(rowOf(none, "monthlyUsd"), none, SEOUL, NOW, "라봇");
+    expect(renamed.notes).toEqual(["라봇이 한 번 답한 뒤에 켤 수 있어요."]);
+    expect(renamed.hint).toBe("넘으면 라봇이 멈추고 다른 에이전트에게 맡기는 버튼이 나와요.");
     const inactive = status({
       limits: { dailyTokens: null, dailySearches: null, monthlyUsd: 20 },
       monthlyUsdAvailable: false,

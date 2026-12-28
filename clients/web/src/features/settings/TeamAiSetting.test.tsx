@@ -83,7 +83,7 @@ const card = (view: HTMLElement) =>
 const toggle = (view: HTMLElement) =>
   view.querySelector<HTMLButtonElement>('[data-testid="workspace-team-ai"]');
 
-describe("oort 도우미 스위치", () => {
+describe("팀 AI 스위치", () => {
   it("가방에 키가 있으면 묻지 않고 그 값을 보여 준다", async () => {
     fetchBag.mockResolvedValue({ team_ai_fast_path: false });
     const view = await mount();
@@ -92,10 +92,11 @@ describe("oort 도우미 스위치", () => {
     expect(probe).not.toHaveBeenCalled();
   });
 
-  it("제목과 설명은 도우미 멤버의 표시 이름을 따라가고, 멤버가 없으면 기본 이름이다 (#4945, B10-7)", async () => {
+  it("제목과 설명 · 스위치는 팀 AI 멤버의 표시 이름을 따라가고, 멤버가 없으면 기본 이름이다 (#4945, B10-7)", async () => {
     fetchBag.mockResolvedValue({ team_ai_fast_path: false });
     const before = await mount();
-    expect(card(before)?.textContent).toContain("oort 도우미");
+    expect(card(before)?.textContent).toContain("켜면 「코메토」 에이전트가 생기고");
+    expect(card(before)?.textContent).toContain("코메토 쓰기");
     act(() => root?.unmount());
     root = null;
     roster.rows = [
@@ -116,7 +117,8 @@ describe("oort 도우미 스위치", () => {
     const text = card(view)?.textContent ?? "";
     expect(text).toContain("비서봇");
     expect(text).toContain("켜면 「비서봇」 에이전트가 생기고");
-    expect(text).not.toContain("oort 도우미");
+    expect(text).toContain("비서봇 쓰기");
+    expect(text).not.toMatch(/도우미|코메토/);
   });
 
   it("키가 없고 서버가 안다고 답하면 꺼진 스위치가 선다", async () => {

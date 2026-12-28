@@ -954,7 +954,7 @@
   "settings.workTier.staleIneligible": "La cible enregistrée n'est pas éligible pour cette politique ; elle ne s'exécutera donc pas. Choisissez une autre cible et enregistrez.",
   "settings.workTier.staleMissing": "La cible enregistrée ne figure plus dans le registre ; cette politique ne s'exécutera donc pas. Choisissez une autre cible et enregistrez.",
   "settings.workTier.onlyCloudAvailable": "Aucun hôte enregistré éligible n'est disponible ; seul oort Cloud peut être sélectionné.",
-  "settings.aiLimits.description": "L’équipe définit des limites quotidiennes ou mensuelles pour l’assistant utilisant sa clé API d’équipe. Par défaut, il n’y a aucune limite.",
+  "settings.aiLimits.description": "L’équipe définit des limites quotidiennes ou mensuelles pour {agent}, qui utilise la clé API d’équipe. Par défaut, il n’y a aucune limite.",
   "settings.aiLimits.usdModelUnpriced": "La tarification de ce modèle est inconnue ; aucune limite de dépense n’est donc disponible. Essayez une limite de jetons.",
   "settings.aiLimits.usdInactive": "La tarification de ce modèle est inconnue ; la limite de dépense ne s’applique donc pas. Envisagez d’ajouter une limite de jetons.",
   "settings.aiLimits.usdUnpricedRuns": "Requêtes exclues du total en raison d’une tarification de modèle inconnue : {count, number}.",

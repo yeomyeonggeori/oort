@@ -73,7 +73,8 @@ describe("the two set cards stand in the conversation as action approvals", () =
 
   it("never draws the generic approve and reject buttons for either card: a set over the limits shows the unreadable line and the decline only", () => {
     const view = draw(message({ id: EXPRESSION_SET_ACTION_ID, expressionSet: live(fixtureSetOverLimit()) }));
-    expect(view.getByTestId("expression-set-unreadable")).toBeTruthy();
+    // 다시 부탁할 상대는 이 카드를 올린 멤버의 지금 이름이다(#8097).
+    expect(view.getByTestId("expression-set-unreadable").textContent).toContain("oort 도우미에게 다시 만들어 달라고");
     expect(view.queryByTestId("expression-set-grid")).toBeNull();
     expect(view.container.querySelectorAll("button")).toHaveLength(1);
   });

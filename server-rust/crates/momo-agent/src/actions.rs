@@ -483,7 +483,7 @@ fn team_ai_delivery_row(action_id: &str) -> Option<(&'static str, &'static str, 
         ACTION_INVITE_CREATE => Some((
             "초대 링크",
             "링크 받는 곳",
-            "승인하면 도우미가 이 대화에 링크를 올려요. 대화에 있는 사람은 모두 볼 수 있어요",
+            "승인하면 이 대화에 링크가 올라가요. 대화에 있는 사람은 모두 볼 수 있어요",
         )),
         ACTION_AGENT_INVITE => Some((
             "연결 코드",
@@ -568,7 +568,7 @@ pub fn team_ai_door_args<'a>(action_id: &str, raw_args: &'a Value) -> std::borro
 
 /// The result card's delivery row for an `invite.create` the team AI door raised: the link went
 /// to the conversation.
-pub const INVITE_CONVERSATION_RESULT_TEXT: &str = "도우미가 이 대화에 링크를 올렸어요";
+pub const INVITE_CONVERSATION_RESULT_TEXT: &str = "이 대화에 링크를 올렸어요";
 
 /// `client_msg_id` of the helper's invite-link message. A fourth key of its own
 /// (`invite_link:`), beside `card:` and `result:` — the spine's idempotency guard is
@@ -2243,16 +2243,16 @@ pub const ACTIONS: &[WorkspaceAction] = &[
     // admins, not a platform-operator credential (`WorkspaceOperator` judges that same set).
     WorkspaceAction {
         id: ACTION_TEAM_AI_ROLES_SET,
-        title: "도우미 역할 켜고 끄기",
-        summary: "도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
+        title: "역할 켜고 끄기",
+        summary: "할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
-        effect: "도우미의 역할 묶음 하나를 표시된 대로 켜거나 꺼요",
-        question: "도우미 역할을 바꿔도 될까요?",
-        done: "도우미 역할을 바꿨어요",
+        effect: "역할 묶음 하나를 표시된 대로 켜거나 꺼요",
+        question: "역할을 바꿔도 될까요?",
+        done: "역할을 바꿨어요",
         args_schema: team_ai_roles_set_args_schema,
     },
     // ADR-0218 증보 6 §12 L2.1 (#5460 S1b): the two cards of an emoticon set. `TeamAiOnly`, so the
@@ -2262,7 +2262,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
     WorkspaceAction {
         id: ACTION_EXPRESSION_SET_CREATE,
         title: "팀 표현 세트 추가",
-        summary: "도우미가 만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+        summary: "만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::ExpressionAdder,
         secret_delivery: SecretDelivery::None,
@@ -2276,7 +2276,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
     WorkspaceAction {
         id: ACTION_EXPRESSION_SET_PLAN,
         title: "표현 세트 만들기 계획",
-        summary: "도우미가 만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
+        summary: "만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::RequestingMember,
         secret_delivery: SecretDelivery::None,
@@ -4901,7 +4901,7 @@ mod tests {
             swapped[3],
             json!({
                 "label": "링크 받는 곳",
-                "value": "승인하면 도우미가 이 대화에 링크를 올려요. 대화에 있는 사람은 모두 볼 수 있어요"
+                "value": "승인하면 이 대화에 링크가 올라가요. 대화에 있는 사람은 모두 볼 수 있어요"
             })
         );
         assert!(!swapped

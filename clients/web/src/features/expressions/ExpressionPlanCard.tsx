@@ -51,7 +51,7 @@ const STATUS_LINE = {
   cancelled: "expressions.plan.closed",
 } as const satisfies Record<ApprovalStatus, MessageKey>;
 
-export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; plan: ExpressionSetPlanCard | null }) {
+export function ExpressionPlanCard({ card, plan, agentName }: { card: AgentApprovalCard; plan: ExpressionSetPlanCard | null; /** 계획을 올린 팀 AI의 지금 이름. */ agentName: string }) {
   const { store, offline } = useExpressions();
   const formatMessage = useFormatMessage();
   const remembered = useSettledApproval(card.approvalId);
@@ -94,7 +94,7 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
     } finally { lock.current = false; setBusy(false); }
   }
 
-  if (!store) return <p className="text-body">{formatMessage("expressions.set.unreadable")}</p>;
+  if (!store) return <p className="text-body">{formatMessage("expressions.set.unreadable", { agent: agentName })}</p>;
   const title = usable ? formatMessage("expressions.plan.heading", { title: usable.title }) : card.title;
   // 승인이 이미 끝났다고 말하면(방금 이 화면이 결정했거나 메시지가 그렇게 말하면) 그 상태가, 아직 대기라면 계획이 스스로 말하는 상태(확정·취소·만료)가 말한다.
   const settledLine = formatMessage(OPEN[status] && view ? PLAN_STATE_LINE[view.state] : STATUS_LINE[status]);
@@ -106,7 +106,7 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
   return <section className="flex break-keep flex-col gap-3 rounded-lg border border-line bg-surface p-3" aria-label={title} data-testid="expression-plan" data-open={String(open)}>
     <p className="break-keep text-body font-semibold">{title}</p>
     {open && usable === null && <>
-      <p role="alert" className="text-body" data-testid="expression-plan-unreadable">{formatMessage("expressions.set.unreadable")}</p>
+      <p role="alert" className="text-body" data-testid="expression-plan-unreadable">{formatMessage("expressions.set.unreadable", { agent: agentName })}</p>
       <div className="flex justify-end">
         <Button type="button" variant="secondary" disabled={blocked} onClick={() => { void decide({ approve: false }, Status.rejected); }} data-testid="expression-plan-cancel">{formatMessage("expressions.plan.cancel")}</Button>
       </div>

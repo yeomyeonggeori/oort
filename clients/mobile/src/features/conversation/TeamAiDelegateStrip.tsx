@@ -20,10 +20,10 @@ import {useStyles} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
-// 도우미가 넘기는 줄 아래의 「○○에게 맡기기」 — 폰 (ADR-0201 D5, #3836).
+// 팀 AI가 넘기는 줄 아래의 「○○에게 맡기기」 — 폰 (ADR-0201 D5, #3836).
 //
 // 판정은 웹과 같은 코어(`teamAi.ts`)가 한다: 이유 한 줄, 요청자 본인에게만 버튼, 서버가
-// 정한 멱등 키, 도우미 멘션을 지운 `@대상 원래 요청` 본문. 렌더만 폰 고유다.
+// 정한 멱등 키, 팀 AI 멘션을 지운 `@대상 원래 요청` 본문. 렌더만 폰 고유다.
 // 워크스페이스를 모르는 표면(측정 하네스)에서는 버튼을 세우지 않는다.
 //
 // **보내기 상태는 행이 든다** (#3844 design-review H-1). 메시지 행은 접근성 원소
@@ -66,7 +66,7 @@ export function useTeamAiDelegateSend({
   channelId: string;
   viewerMemberId: string | undefined;
   sourceBody: string | null;
-  /** 도우미를 부르는 이름들(핸들 + 별칭). 맡기는 메시지에서 지운다. */
+  /** 팀 AI를 부르는 이름들(핸들 + 별칭). 맡기는 메시지에서 지운다. */
   teamAiNames: readonly string[];
   offline: boolean;
 }): TeamAiDelegateSend {
@@ -131,17 +131,20 @@ export const TEAM_AI_DELEGATE_ACTION_PREFIX = 'momoDelegate:';
 
 export function TeamAiDelegateStrip({
   delegate,
+  agentName,
   send,
   offline,
 }: {
   delegate: TeamAiDelegate;
+  /** 넘긴 팀 AI의 지금 이름. */
+  agentName: string;
   send: TeamAiDelegateSend;
   offline: boolean;
 }): React.JSX.Element | null {
   const styles = useStyles(build);
   const {showButtons, state, press} = send;
   const formatMessage = useFormatMessage();
-  const reasonLine = delegateReasonLine(formatMessage, delegate);
+  const reasonLine = delegateReasonLine(formatMessage, delegate, agentName);
   if (reasonLine === null && !showButtons) return null;
 
   return (
@@ -195,12 +198,13 @@ export function TeamAiDelegateStrip({
 export function teamAiDelegateSpoken(
   formatMessage: ReturnType<typeof useFormatMessage>,
   delegate: TeamAiDelegate | null,
+  agentName: string,
   send: TeamAiDelegateSend,
   offline: boolean,
 ): string[] {
   if (delegate === null) return [];
   const parts: string[] = [];
-  const reasonLine = delegateReasonLine(formatMessage, delegate);
+  const reasonLine = delegateReasonLine(formatMessage, delegate, agentName);
   if (reasonLine !== null) parts.push(reasonLine);
   if (send.showButtons) {
     if (send.state.kind === 'sent') parts.push(delegateSentLine(formatMessage, send.state.name));

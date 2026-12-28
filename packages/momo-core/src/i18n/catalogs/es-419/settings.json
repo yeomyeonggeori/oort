@@ -954,7 +954,7 @@
   "settings.workTier.staleIneligible": "El destino guardado no es apto para esta política, por lo que no se ejecutará. Elige otro destino y guarda.",
   "settings.workTier.staleMissing": "El destino guardado ya no está en la lista registrada, por lo que esta política no se ejecutará. Elige otro destino y guarda.",
   "settings.workTier.onlyCloudAvailable": "No hay hosts registrados aptos disponibles, así que solo se puede elegir oort Cloud.",
-  "settings.aiLimits.description": "El equipo establece límites diarios o mensuales para el asistente que usa su clave API del equipo. El valor predeterminado es sin límite.",
+  "settings.aiLimits.description": "El equipo establece límites diarios o mensuales para {agent}, que usa la clave API del equipo. El valor predeterminado es sin límite.",
   "settings.aiLimits.usdModelUnpriced": "Se desconoce el precio de este modelo, por lo que no se puede activar un límite de gasto. Prueba con un límite de tokens.",
   "settings.aiLimits.usdInactive": "Se desconoce el precio de este modelo, por lo que el límite de gasto no se aplica. Considera agregar un límite de tokens.",
   "settings.aiLimits.usdUnpricedRuns": "Solicitudes excluidas del total por precio de modelo desconocido: {count, number}.",

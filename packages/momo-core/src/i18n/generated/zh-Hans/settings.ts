@@ -346,7 +346,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "团队可为使用团队 API 密钥的助手设置每日或每月限额。默认不设限制。"
+      "value": "团队可为使用团队 API 密钥的 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 设置每日或每月限额。默认不设限制。"
     }
   ],
   "settings.aiLimits.usdInactive": [

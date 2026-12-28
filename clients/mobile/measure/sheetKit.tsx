@@ -1,5 +1,6 @@
 import type {DeviceKey} from '@momo/core/features/auth/deviceKeys';
 import {DM_LEAVE_KEYS} from '@momo/core/features/channels/dmLeave';
+import {HOSTED_AGENT_SCOPES} from '@momo/core/features/hostedAgents/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {Message, ReadState, RosterMember} from '@momo/core/lib/api';
 import {QUICK_REACTIONS, type ReactionChip} from '@momo/core/features/timeline/reactions';
@@ -67,6 +68,7 @@ import {SettingsOverlay} from './settingsOverlay';
 //   newdm[-empty]          새 DM 시트(배송되는 것, 씨앗을 뿌린 명부)
 //   memberadd[-public|-empty|-fail]  채널에 멤버 추가 시트(#5784, 배송되는 것). 비공개·공개 안내 줄 · 나 혼자인 워크스페이스 · 추가를
 //                          서버가 403 으로 거절(사람 줄을 누르면 실패 배너). 추가 POST 는 하네스의 가짜 `fetch` 가 답한다(실패가 아니면 201)
+//   memberadd-seat[-agents]  같은 시트의 두 칸에 팀의 바깥 에이전트가 있을 때(#8092): 누르기 전에는 무엇을 읽게 되는지, 누른 뒤에는 서버의 답
 //
 // 모든 이름은 가상 인물이다(이도현·박서연·최민수·정하윤, 회사 「달무리 스튜디오」). 시트는 `Modal` 이라
 // 한 프레임에 하나만 선다 - 표면 하나가 시트 하나다.
@@ -629,6 +631,52 @@ function NewDmSurface({people}: {people: boolean}): React.JSX.Element {
 }
 
 const MEMBER_ADD_CHANNEL = '00000000-0000-7000-8000-0000000043f1';
+const OUTSIDE_AGENT = '00000000-0000-7000-8000-0000000043d5';
+
+/** 팀의 바깥 에이전트 하나가 더 있는 명부. 나는 방금 만든 채널 안에 있다(에이전트 칸은 채널의 멤버에게만 선다). */
+function rosterWithOutsideAgent(workspaceId: string, selfId: string): RosterMember[] {
+  const rows = roster(workspaceId, selfId, true).map(row => (row.id === selfId ? {...row, channelIds: [MEMBER_ADD_CHANNEL]} : row));
+  return [
+    ...rows,
+    {
+      ...rows[0]!,
+      id: OUTSIDE_AGENT,
+      kind: 'agent',
+      displayName: '뮤즈',
+      handle: 'muse',
+      role: undefined,
+      channelIds: [],
+      executionPlace: 'external_connection',
+      classification: 'team',
+      classificationStatus: 'classified',
+    },
+  ];
+}
+
+/** 바깥 에이전트의 연결 목록과, 바로 넣기 후보가 없다는 답(전 권한 연결은 후보에서 빠진다). */
+function outsideAnswer(path: string): unknown {
+  if (path.endsWith('/hosted-agent-connections')) {
+    return {
+      connections: [
+        {
+          id: '00000000-0000-7000-8000-0000000043c5', agentMemberId: OUTSIDE_AGENT, status: 'active', authMode: 'static_bearer',
+          audience: '/v1/mcp/agent-port', approvedChannelIds: [], approvedScopes: HOSTED_AGENT_SCOPES, createdAtMs: 1, updatedAtMs: 1,
+        },
+      ],
+    };
+  }
+  if (path.endsWith('/hosted-team-agents/addable')) {
+    return {
+      channel: {
+        channelId: MEMBER_ADD_CHANNEL, channelName: 'release-notes', kind: 'public', browseListed: true, memberCount: 1,
+        hasGuests: false, isConfidential: false, archived: false, eligibleForQuickAdd: true, ineligibleReason: null,
+      },
+      maxApprovedChannels: 50,
+      candidates: [],
+    };
+  }
+  return undefined;
+}
 
 /**
  * 채널에 멤버 추가 시트(#5784). 명부는 씨앗이고, 추가 POST 하나에만 가짜 `fetch` 가 서버처럼 답한다 — `fail` 이면 403(「권한이 없습니다」),
@@ -638,10 +686,13 @@ function MemberAddSurface({
   people,
   kind,
   fail,
+  outside,
 }: {
   people: boolean;
   kind: 'public' | 'private';
   fail: boolean;
+  /** 팀의 바깥 에이전트를 앉히는 장면이 처음 열어 둘 칸. */
+  outside?: 'people' | 'agents';
 }): React.JSX.Element {
   const {workspaceId, member} = useSession();
   useState(() => {
@@ -661,9 +712,12 @@ function MemberAddSurface({
                 role: 'member',
                 joinedAtMs: 0,
               },
+              ...(outside ? {hostedApproval: {approved: true, effectiveReadTier: 'history'}} : {}),
             };
         return {status, ok: !fail, text: async () => JSON.stringify(payload)} as unknown as Response;
       }
+      const answer = outside ? outsideAnswer(String(input)) : undefined;
+      if (answer !== undefined) return {status: 200, ok: true, text: async () => JSON.stringify(answer)} as unknown as Response;
       return original(input, init);
     }) as typeof fetch;
     return null;
@@ -672,14 +726,17 @@ function MemberAddSurface({
     const seeded = new QueryClient({
       defaultOptions: {queries: {staleTime: Infinity, gcTime: Infinity, retry: false}},
     });
-    seeded.setQueryData(workspaceKeys.roster(workspaceId), roster(workspaceId, member.id, people));
+    seeded.setQueryData(
+      workspaceKeys.roster(workspaceId),
+      outside ? rosterWithOutsideAgent(workspaceId, member.id) : roster(workspaceId, member.id, people),
+    );
     return seeded;
-  }, [workspaceId, member.id, people]);
+  }, [workspaceId, member.id, people, outside]);
   return (
     <QueryClientProvider client={client}>
       <Backdrop>
         <ChannelMemberAddSheet
-          target={{id: MEMBER_ADD_CHANNEL, name: 'release-notes', kind}}
+          target={{id: MEMBER_ADD_CHANNEL, name: 'release-notes', kind, initialTab: outside}}
           onClose={noop}
         />
       </Backdrop>
@@ -865,6 +922,10 @@ export function SheetKitSurface({which}: {which: string}): React.JSX.Element {
       return <MemberAddSurface people={false} kind="private" fail={false} />;
     case 'memberadd-fail':
       return <MemberAddSurface people kind="private" fail />;
+    case 'memberadd-seat':
+      return <MemberAddSurface people kind="public" fail={false} outside="people" />;
+    case 'memberadd-seat-agents':
+      return <MemberAddSurface people kind="public" fail={false} outside="agents" />;
     default:
       return <PageKit lead={false} />;
   }

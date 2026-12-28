@@ -23,6 +23,7 @@ import {
   type TeamAiBundle,
   type TeamAiSwitchableBundle,
 } from '@momo/core/features/settings/teamAiRoles';
+import {teamAiNameArgs, teamAiNameOf} from '@momo/core/features/settings/teamAiName';
 import {
   teamAiNameDraft,
   teamAiRenameErrorKind,
@@ -31,7 +32,6 @@ import {
 import {
   fetchWorkspaceSettingsBag,
   readTeamAiSwitch,
-  teamAiHelperName,
 } from '@momo/core/features/settings/teamAiSwitch';
 import {TEAM_AI_QUERY_KEYS} from '@momo/core/features/settings/teamAiStageModel';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
@@ -52,18 +52,18 @@ import {workspaceKeys} from '../workspace/queries';
 import {ActionRow, SettingsNote, SettingsSection} from './settingsRows';
 
 // =============================================================================
-// 설정 › 도우미: 이름과 할 수 있는 일 (ADR-0201 증보 v3 B3·B10, #4945). 관리자만.
+// 설정 › 팀 AI: 이름과 할 수 있는 일 (ADR-0201 증보 v3 B3·B10, #4945). 관리자만.
 //
-// 웹 설정 › AI의 「도우미」 카드(`TeamAiHelperCard`)와 **같은 서버 길·같은 코어 판정·같은 사전**이다:
+// 웹 설정 › AI의 팀 AI 카드(`TeamAiHelperCard`)와 **같은 서버 길·같은 코어 판정·같은 사전**이다:
 //  - 이름: 사람용 `PATCH …/agents/{agent}`. 새 이름이 부르는 이름(별칭)에 더해지는 것은 서버가 같은
 //    트랜잭션에서 하고, 화면은 결과(부르는 이름 줄)를 보인다.
 //  - 역할: `PATCH …/settings {team_ai_roles: {묶음: 불리언}}`. 누르는 즉시 그 묶음 하나만 저장한다.
 //    파일·기억은 켜면 내용이 공급자로 가므로 그 행 아래에 고지를 늘 보인다. 그 둘을 **켤 때** 같은
 //    본문에 고지 기록(`team_ai_roles_notice`)을 실어 서버가 스위치와 한 트랜잭션에 남긴다(#5040).
 //
-// 폰에는 온보딩 단계가 없다(ADR-0185 증보 §6 「폰은 새 단계를 만들지 않는다」): 키를 넣고 도우미를 켜는
-// 일은 데스크탑·웹 온보딩과 설정이 맡고, 폰은 **이미 켜진** 도우미를 관리한다. 설정 가방을 읽지 못하면
-// (관리자가 아님, 옛 서버) 행이 서지 않고, 도우미가 꺼져 있어도 서지 않는다.
+// 폰에는 온보딩 단계가 없다(ADR-0185 증보 §6 「폰은 새 단계를 만들지 않는다」): 키를 넣고 팀 AI를 켜는
+// 일은 데스크탑·웹의 설정이 맡고, 폰은 **이미 켜진** 팀 AI를 관리한다. 설정 가방을 읽지 못하면
+// (관리자가 아님, 옛 서버) 행이 서지 않고, 팀 AI가 꺼져 있어도 서지 않는다.
 //
 // 모양은 `LinkPreviewSettings` 와 같다: 설정 페이지 위에 한 겹 더 쌓이는 장이고, 머리의 ‹ 와 왼쪽
 // 가장자리 밀기와 VoiceOver escape 가 한 겹만 벗긴다. 문구는 전부 사전이다(`teamAi.*`).
@@ -76,7 +76,7 @@ const BACK_TEST_ID = 'settings-back';
 const teamAiHelperBagKey = TEAM_AI_QUERY_KEYS.settingsBag;
 
 /**
- * 행이 설지. 설정 가방을 읽었고(= 관리자) 도우미가 켜져 있고 멤버가 있을 때만이다. 읽는 중·못 읽음은 서지 않는다
+ * 행이 설지. 설정 가방을 읽었고(= 관리자) 팀 AI가 켜져 있고 멤버가 있을 때만이다. 읽는 중·못 읽음은 서지 않는다
  * (없을 수도 있는 행의 자리를 잡아 두지 않는다).
  */
 export function useTeamAiHelperEntry(
@@ -84,6 +84,7 @@ export function useTeamAiHelperEntry(
   directory: Directory,
   enabled = true,
 ): {visible: boolean; helperName: string} {
+  const formatMessage = useFormatMessage();
   const bag = useQuery({
     queryKey: teamAiHelperBagKey(workspaceId),
     queryFn: () => fetchWorkspaceSettingsBag(workspaceId),
@@ -92,14 +93,14 @@ export function useTeamAiHelperEntry(
     staleTime: 30_000,
   });
   const state = bag.data === undefined ? null : readTeamAiSwitch(bag.data);
-  const helperName = teamAiHelperName(memberFor(directory, state?.memberId ?? undefined));
+  const helperName = teamAiNameOf(formatMessage, memberFor(directory, state?.memberId ?? undefined));
   return {
     visible: state !== null && state.enabled && state.memberId !== null,
     helperName,
   };
 }
 
-/** 「관리자 설정」 카드의 한 행 — 도우미의 지금 이름이 오른쪽 값이다. */
+/** 「관리자 설정」 카드의 한 행 — 제목이 팀 AI의 지금 이름이다(#8097). */
 export function TeamAiHelperSettingRow({
   helperName,
   onPress,
@@ -107,16 +108,12 @@ export function TeamAiHelperSettingRow({
   helperName: string;
   onPress: () => void;
 }): React.JSX.Element {
-  const formatMessage = useFormatMessage();
-  const title = formatMessage('teamAi.phone.rowTitle');
   return (
     <ListRow
-      accessibilityLabel={`${title}, ${helperName}`}
       accessory="chevron"
       onPress={onPress}
       testID="settings-team-ai-helper-row"
-      title={title}
-      value={helperName}
+      title={helperName}
     />
   );
 }
@@ -147,7 +144,7 @@ export function TeamAiHelperSettingsPage({
   });
   const state = bag.data === undefined ? null : readTeamAiSwitch(bag.data);
   const memberId = state?.memberId ?? null;
-  const helperName = teamAiHelperName(memberFor(directory, memberId ?? undefined));
+  const helperName = teamAiNameOf(formatMessage, memberFor(directory, memberId ?? undefined));
 
   // ---- 이름 ---------------------------------------------------------------------
   const [draft, setDraft] = useState(helperName);
@@ -199,7 +196,6 @@ export function TeamAiHelperSettingsPage({
   );
   const renameKind = rename.isError ? teamAiRenameErrorKind(rename.error) : null;
 
-  const title = formatMessage('teamAi.phone.rowTitle');
   const nameLabel = formatMessage('teamAi.helper.nameLabel');
   const rowOf = (id: TeamAiBundle) => {
     const copy = TEAM_AI_ROLE_COPY[id];
@@ -208,7 +204,7 @@ export function TeamAiHelperSettingsPage({
     const hint = formatMessage(copy.hint);
     const parts = [hint];
     if (locked) parts.push(formatMessage('teamAi.roles.alwaysOn'));
-    if (noticeKey !== null) parts.push(formatMessage(noticeKey));
+    if (noticeKey !== null) parts.push(formatMessage(noticeKey, teamAiNameArgs(helperName)));
     const detail = parts.join(' ');
     const rowTestId = `team-ai-helper-role-${id}`;
     const change = (next: boolean) => {
@@ -239,7 +235,7 @@ export function TeamAiHelperSettingsPage({
             testID: BACK_TEST_ID,
           }}
           testID="settings-sub-header"
-          title={title}
+          title={helperName}
           titleTestID="settings-sub-title"
         />
         <ScrollView
@@ -329,7 +325,7 @@ export function TeamAiHelperSettingsPage({
                   testID="team-ai-helper-roles-card">
                   {TEAM_AI_BUNDLES.map(rowOf)}
                 </GroupCard>
-                <SettingsNote>{formatMessage('teamAi.helper.rolesHint')}</SettingsNote>
+                <SettingsNote>{formatMessage('teamAi.helper.rolesHint', teamAiNameArgs(helperName))}</SettingsNote>
                 {toggle.isError ? (
                   <SettingsNote tone="danger" testID="team-ai-helper-roles-error">
                     {formatMessage(TEAM_AI_ROLES_ERROR_COPY[teamAiRolesErrorKind(toggle.error)])}

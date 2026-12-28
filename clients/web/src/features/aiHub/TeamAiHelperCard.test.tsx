@@ -131,7 +131,7 @@ async function typeName(value: string) {
 const ROLE_IDS = ["chat_read", "workspace_admin", "invite_access", "long_research", "files", "memory", "code"];
 
 describe("카드는 확인된 뒤에만 선다", () => {
-  it("관리자가 켠 도우미에게 선다: 이름이 제목이고 일곱 묶음이 켜져 있으며 파일·기억 옆에 고지가 늘 보인다", async () => {
+  it("관리자가 켠 팀 AI에게 선다: 이름이 제목이고 일곱 묶음이 켜져 있으며 파일·기억 옆에 고지가 늘 보인다", async () => {
     await mount();
     expect(q("team-ai-helper-title")?.textContent).toBe("oort 도우미");
     for (const id of ROLE_IDS) {
@@ -144,7 +144,17 @@ describe("카드는 확인된 뒤에만 선다", () => {
     expect(q("team-ai-helper-aliases")?.textContent).toBe("부르는 이름: @oort · @오르트 · @claude");
   });
 
-  it("구성원(가방 403)과 꺼진 도우미에게는 아무것도 그리지 않는다", async () => {
+  it("카드의 말은 그 워크스페이스의 이름으로 부른다 (#8097)", async () => {
+    roster.rows = roster.rows.map((row) => ({ ...row, displayName: "라봇" }));
+    await mount();
+    expect(q("team-ai-helper-title")?.textContent).toBe("라봇");
+    expect(q("team-ai-helper-role-notice-files")?.textContent).toMatch(/^파일을 켜면 라봇이 읽은 /);
+    expect(q("team-ai-helper-role-notice-memory")?.textContent).toMatch(/^기억을 켜면 라봇이 찾은 /);
+    expect(q("team-ai-helper")?.textContent).toContain("끄면 라봇이 그 일을 하지 않아요.");
+    expect(q("team-ai-helper")?.textContent).not.toMatch(/도우미|코메토/);
+  });
+
+  it("구성원(가방 403)과 꺼진 팀 AI에게는 아무것도 그리지 않는다", async () => {
     fetchBag.mockRejectedValue(new ApiError(403, "forbidden"));
     await mount();
     expect(q("team-ai-helper")).toBeNull();

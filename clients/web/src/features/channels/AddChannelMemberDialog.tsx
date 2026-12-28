@@ -80,7 +80,7 @@ function CandidateRow({
   failure,
   offline,
   note,
-  seatLine = null,
+  seatLine,
   onAdd,
   onBecameMember,
 }: {
@@ -93,7 +93,7 @@ function CandidateRow({
   /** 핸들 옆에 서는 짧은 말(「팀 AI」). */
   note?: string;
   /** 바깥 에이전트의 한 줄: 여기서 무엇을 읽게 되는지, 앉힌 뒤에는 서버의 답(#8092). */
-  seatLine?: SeatLine;
+  seatLine: SeatLine;
   onAdd: (memberId: string) => void;
   /** This row just flipped to "멤버"; the panel decides where the caret goes. */
   onBecameMember: (memberId: string, rowEl: HTMLElement) => void;
@@ -644,6 +644,7 @@ function AddChannelMemberPanel({
                       failure={failures.get(member.id)}
                       offline={offline}
                       note={formatMessage("hostedAgents.invite.teamAi")}
+                      seatLine={seatLineOf(member)}
                       onAdd={handleAdd}
                       onBecameMember={onBecameMember}
                     />
