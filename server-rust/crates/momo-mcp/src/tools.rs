@@ -1832,9 +1832,10 @@ pub const TOOL_CATALOG: [ToolDescriptor; 20] = [
         name: TOOL_MESSAGE_POST,
         title: "Post a message",
         // #4622 (ADR-0200 증보 5): what a message may carry, and where it goes — #4646
-        // (ADR-0148 증보 2026-11-05) made the place one rule: a 1:1 DM stays in the main
-        // flow, a thread stays its thread, anything else opens a thread under the message
-        // that called the agent. The golden in
+        // (ADR-0148 증보 2026-11-05) made the place one rule: a thread stays its thread, a DM
+        // stays in the main flow while at most two people sit in it (a 1:1, and since #8097 two
+        // people and the agent), anything else opens a thread under the message that called the
+        // agent. The golden in
         // `bins/momo-server/tests/agent_conversation_rules.rs` holds the key words of each
         // rule; keep the two in step.
         description: "Post one message into an approved channel through the canonical send \
@@ -1843,12 +1844,13 @@ pub const TOOL_CATALOG: [ToolDescriptor; 20] = [
                       bare acknowledgement (\"got it\", \"on it\", \"확인했어요\") or progress \
                       (report steps with oort_run_event stage), and do not repeat a run's \
                       final answer here: oort_run_complete body is posted for you. Answer \
-                      where you were asked: in a 1:1 direct message, at the top level (no \
-                      rootId); inside a thread, rootId is the thread's root (the rootId of the \
-                      message you answer); anywhere else (a top-level mention in a channel, a \
-                      group direct message), rootId is the id of the message that called you, \
-                      so your message opens a thread under it. If a top-level message might \
-                      be a 1:1 direct message and you cannot tell, leave rootId out. To show \
+                      where you were asked: inside a thread, rootId is the thread's root (the \
+                      rootId of the message you answer); in a direct message with at most two \
+                      people (a 1:1 direct message, or two people and you), at the top level (no \
+                      rootId); anywhere else (a top-level mention in a channel, a group direct \
+                      message with three or more people), rootId is the id of the message that \
+                      called you, so your message opens a thread under it. If you cannot tell how \
+                      many people are in a direct message, leave rootId out. To show \
                       pictures, pass attachmentIds from oort_picture_upload_begin (at most 4), \
                       always with a body that says what they show, and only as many as needed. \
                       When the work you hold asks you to post somewhere other than where you were \

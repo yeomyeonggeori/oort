@@ -965,6 +965,8 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         ("bins/momo-server/src/routes/approvals.rs", "settle_expired", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/display_attach.rs", "stamp_handoff_cards_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/dm_agents.rs", "cancel_unadmitted_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/dm_agents.rs", "say_who_still_waits_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/dm_agents.rs", "supersede_cards_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/expressions.rs", "replace_candidate", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/hosted_agent_connections.rs", "decide_seat_request", "settle_hosted_seat_request_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/hosted_agent_connections.rs", "withdraw_own_seat_request", "settle_hosted_seat_request_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),

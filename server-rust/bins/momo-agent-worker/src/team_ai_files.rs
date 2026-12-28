@@ -70,26 +70,26 @@ impl AgentWorker {
     ) -> Result<AttachmentRead, DbError> {
         // Phase 1 — the decision.
         let args = args.clone();
-        let looked_up = momo_db::tenant::REQUEST_AGENT_MEMBER
-            .scope(
-                helper,
-                with_tenant_tx(&self.pool, workspace_id, move |conn| {
-                    let args = args.clone();
-                    Box::pin(async move {
-                        team_ai_tools::enter_helper_read_role(conn).await?;
-                        let scope = team_ai_tools::load_scope_in_tx(
-                            conn,
-                            workspace_id,
-                            helper,
-                            requester,
-                            reply_channel,
-                        )
-                        .await?;
-                        files::lookup_in_tx(conn, &scope, &args).await
-                    })
-                }),
-            )
-            .await?;
+        let looked_up = team_ai_tools::at_both_eye_levels(
+            helper,
+            requester,
+            with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                let args = args.clone();
+                Box::pin(async move {
+                    team_ai_tools::enter_helper_read_role(conn).await?;
+                    let scope = team_ai_tools::load_scope_in_tx(
+                        conn,
+                        workspace_id,
+                        helper,
+                        requester,
+                        reply_channel,
+                    )
+                    .await?;
+                    files::lookup_in_tx(conn, &scope, &args).await
+                })
+            }),
+        )
+        .await?;
         let target = match looked_up {
             Ok(target) => target,
             Err(outcome) => return Ok(AttachmentRead::said(outcome)),

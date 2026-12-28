@@ -229,9 +229,12 @@ const MESSAGE_POST_RULES: &[Rule] = &[
             &["thread's root"],
             &["no rootId"],
             &["leave rootId out"],
-            // #4646: only a 1:1 DM keeps the main flow; a group DM is a thread like a channel.
+            // #4646: a DM keeps the main flow, a group DM is a thread like a channel. #8097: the line between
+            // the two is how many people sit there (at most two, or three and more), not whether it is a 1:1.
             &["1:1 direct message"],
+            &["at most two people"],
             &["group direct message"],
+            &["three or more people"],
             &["opens a thread"],
         ],
     },
@@ -392,9 +395,11 @@ const DOC_EN_RULES: &[Rule] = &[
             &["rootId"],
             &["leave rootId out"],
             &["work.triggerMessageId"],
-            // #4646: only a 1:1 DM keeps the main flow; a group DM is a thread like a channel.
+            // #4646 · #8097: see the same rule of the tool above.
             &["1:1 direct message"],
+            &["at most two people"],
             &["group direct message"],
+            &["three or more people"],
             &["opens a thread"],
         ],
     },
@@ -448,10 +453,12 @@ const DOC_KO_RULES: &[Rule] = &[
             &["1:1 DM"],
             &["최상위 멘션"],
             &["rootId"],
-            &["구분이 안 되면"],
+            &["몇인지 모르면"],
             &["work.triggerMessageId"],
-            // #4646: 1:1 DM 만 본류에 남고, 그룹 DM 은 채널처럼 스레드다.
-            &["그룹 DM"],
+            // #4646: 그룹 DM 은 채널처럼 스레드다. #8097: 가르는 것은 1:1 인지가 아니라 앉은 사람이 몇인지다.
+            &["둘 이하"],
+            &["셋 이상"],
+            &["그룹"],
             &["새 스레드"],
         ],
     },

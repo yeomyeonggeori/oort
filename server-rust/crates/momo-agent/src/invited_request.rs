@@ -18,6 +18,8 @@ use serde_json::{json, Value};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::entangled::DM_COALESCED_ACTION;
+
 /// Is the request behind `run_id` the inviter's own, made by hand in the app just now?
 ///
 /// All three, now, and whatever is missing makes it `false`:
@@ -62,7 +64,7 @@ pub const MAX_JOINED_CHARS: i64 = 20_000;
 /// Where a request must have been made for its author's next message to go on with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestPlace {
-    /// The top level of a 1:1 with the agent.
+    /// The top level of a 1:1 with the agent, or of a DM two people share with it (ADR-0217 증보 2026-12-28).
     DirectMessage,
     /// The thread with this root: the message that began the request is its root, or a reply in it.
     Thread(Uuid),
@@ -529,14 +531,21 @@ pub async fn channel_of_waiting_run_in_tx(
 /// The messages that joined the request of `run_id`, as calls of their own, while the agent has not taken it. The job is
 /// locked, so it is not taken after this either, and so are the messages, as in [`take_waited_calls_in_tx`]. One that was
 /// taken back is not among them, and for an agent that did not come in by an invite there are none.
+///
+/// [`WaitingCall::calls`] is what is on record ([`DM_COALESCED_ACTION`]): the message was said to the agent in a 1:1, or
+/// without an `@` in a DM two people share with it (ADR-0217 증보 2026-12-28). An `@` in a thread is not on record.
 pub async fn joined_to_waiting_run_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
     run_id: Uuid,
 ) -> Result<Vec<WaitedCall>, DbError> {
-    let rows: Vec<(Uuid, Uuid, i64, Option<Uuid>, String)> = sqlx::query_as(
-        "SELECT m.id, m.author_member_id, m.seq, m.root_id, m.body FROM outbox o \
+    let rows: Vec<(Uuid, Uuid, i64, Option<Uuid>, String, bool)> = sqlx::query_as(
+        "SELECT m.id, m.author_member_id, m.seq, m.root_id, m.body, \
+                EXISTS (SELECT 1 FROM audit_log said \
+                         WHERE said.workspace_id = m.workspace_id AND said.target_type = 'message' \
+                           AND said.target_id = m.id AND said.run_id = $3 AND said.action = $4) \
+           FROM outbox o \
           CROSS JOIN LATERAL jsonb_array_elements_text(o.payload->'folded_message_ids') AS f(id) \
            JOIN message m ON m.workspace_id = o.workspace_id AND m.id = f.id::uuid \
           WHERE o.workspace_id = $1 AND o.kind = 'agent_job' AND o.partition_key = $2 \
@@ -553,16 +562,16 @@ pub async fn joined_to_waiting_run_in_tx(
     .bind(workspace_id)
     .bind(agent_member_id)
     .bind(run_id)
+    .bind(DM_COALESCED_ACTION)
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows
         .into_iter()
         .map(
-            |(message_id, author_member_id, seq, root_id, body)| WaitedCall {
+            |(message_id, author_member_id, seq, root_id, body, calls)| WaitedCall {
                 call: WaitingCall {
                     message_id,
-                    // It joined a request. Whoever sends it on reads from its words whether it calls the agent.
-                    calls: false,
+                    calls,
                     from_app: true,
                     routing: None,
                 },

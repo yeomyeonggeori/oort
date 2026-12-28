@@ -34,6 +34,8 @@ pub struct RequestText {
     pub turn: String,
     /// Everything of the request is in [`turn`](Self::turn): no word was cut and every file is named.
     pub whole: bool,
+    /// The message that called the helper is still there. Without it what was added to it is no request.
+    pub called: bool,
 }
 
 /// The request that `trigger_message_id` and the messages folded into its turn make, read from the
@@ -81,7 +83,10 @@ pub async fn request_text_in_tx(
     } else {
         Vec::new()
     };
-    Ok(compose(bodies.join(MESSAGE_BREAK), &pictures, &files))
+    Ok(RequestText {
+        called: ids.contains(&trigger_message_id),
+        ..compose(bodies.join(MESSAGE_BREAK), &pictures, &files)
+    })
 }
 
 /// The words, then the picture ids, then the files (#4970), inside the turn's budget. What the server
@@ -111,7 +116,12 @@ fn compose(words: String, pictures: &[Uuid], files: &[(Uuid, String, i64)]) -> R
         && named == block;
     let mut turn: String = masked.chars().take(budget).collect();
     turn.push_str(&listed);
-    RequestText { words, turn, whole }
+    RequestText {
+        words,
+        turn,
+        whole,
+        called: true,
+    }
 }
 
 /// The whole lines of `block` that fit in `room` characters (an empty string when not even one entry

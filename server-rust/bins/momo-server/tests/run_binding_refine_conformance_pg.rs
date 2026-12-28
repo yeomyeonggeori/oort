@@ -94,7 +94,6 @@ struct Tenant {
     email: String,
     prime: Uuid,
     prime_bearer: String,
-    other: Uuid,
     other_bearer: String,
 }
 
@@ -258,7 +257,6 @@ async fn seed(su: &PgPool, app: &PgPool) -> Tenant {
         prime_bearer: agent_bearer(su, workspace, prime).await,
         prime,
         other_bearer: agent_bearer(su, workspace, other).await,
-        other,
     }
 }
 
@@ -961,9 +959,9 @@ async fn srv_0158_d4_one_refinement_is_one_line_however_often_it_is_announced() 
          rule as the props block"
     );
 
-    // A human is not an agent and cannot announce a refinement on one's behalf:
-    // the credential's member is the author, and there is no field that says
-    // otherwise. Asserted because D1 makes this line a claim about a colleague.
+    // A human is not an agent and announces no refinement, on one's behalf or their own.
+    // Asserted because D1 makes this line a claim about a colleague, and a system line is the
+    // server's to write (ADR-0217 증보 2).
     let human_token = login(&http, &base, &tenant).await;
     let (status, body) = post_message(
         &http,
@@ -973,15 +971,15 @@ async fn srv_0158_d4_one_refinement_is_one_line_however_often_it_is_announced() 
         refine_request("refine_human", harness_refine_client_msg_id("refine_human")),
     )
     .await;
-    assert_eq!(
-        status, 201,
-        "the send itself is not gated on kind — but see the assertion below"
-    );
-    assert_eq!(
-        body["authorMemberId"],
-        json!(tenant.human.to_string()),
-        "the author is the credential's member, so a human's announcement is \
-         attributed to the human and never to an agent"
-    );
-    assert_ne!(body["authorMemberId"], json!(tenant.other.to_string()));
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body["error"]["code"], json!("message_type_not_allowed"));
+    let announced: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE workspace_id = $1 AND author_member_id = $2 AND type = 'system'",
+    )
+    .bind(tenant.workspace)
+    .bind(tenant.human)
+    .fetch_one(&su)
+    .await
+    .expect("count a person's system lines");
+    assert_eq!(announced, 0, "a refused announcement is not stored");
 }

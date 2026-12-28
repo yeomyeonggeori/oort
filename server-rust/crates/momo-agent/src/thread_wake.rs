@@ -225,6 +225,8 @@ pub async fn find_unclaimed_thread_run_in_tx(
 pub enum FoldPlace {
     /// The top level of their 1:1 with it: a turn the DM rule started.
     DirectMessage,
+    /// The top level of a DM with at most two people: a turn a line without a mention started (#8097).
+    FollowUp,
     /// The thread with this root.
     Thread(Uuid),
 }
@@ -262,9 +264,10 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
     new_message_id: Uuid,
     place: FoldPlace,
 ) -> Result<Vec<UnclaimedTeamAiTurn>, DbError> {
-    let root = match place {
-        FoldPlace::DirectMessage => None,
-        FoldPlace::Thread(root) => Some(root),
+    let (root, started_by) = match place {
+        FoldPlace::DirectMessage => (None, "dm_implicit"),
+        FoldPlace::FollowUp => (None, crate::dm::FOLLOW_UP_ADDRESSING),
+        FoldPlace::Thread(root) => (Some(root), ""),
     };
     let found: Vec<(Uuid, i64, Uuid, Option<serde_json::Value>)> = sqlx::query_as(
         "SELECT r.id, o.id, tm.id, o.payload->'folded_message_ids' FROM outbox o \
@@ -283,7 +286,7 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
             AND r.status = 'queued' \
             AND tm.deleted_at IS NULL AND tm.sent_via IS DISTINCT FROM 'server_template' \
             AND CASE WHEN $5::uuid IS NULL \
-                     THEN r.input->>'addressing' = 'dm_implicit' AND tm.root_id IS NULL \
+                     THEN r.input->>'addressing' = $6 AND tm.root_id IS NULL \
                      ELSE COALESCE(tm.root_id, tm.id) = $5 \
                 END \
           ORDER BY r.created_at DESC \
@@ -294,6 +297,7 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
     .bind(channel_id)
     .bind(new_message_id)
     .bind(root)
+    .bind(started_by)
     .fetch_all(&mut *conn)
     .await?;
     Ok(found
@@ -309,4 +313,30 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
             },
         )
         .collect())
+}
+
+/// #8097 — the turn a line that goes on from an agent's answer joins, for any agent but the team AI: the newest that
+/// another line of **the same person's** started there without a mention, and that nobody has picked up.
+///
+/// Never the other person's: whoever asked is whose rights a turn has.
+pub async fn find_unclaimed_follow_up_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    new_message_id: Uuid,
+) -> Result<Option<UnclaimedThreadTurn>, DbError> {
+    let waiting = find_unclaimed_team_ai_turns_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        new_message_id,
+        FoldPlace::FollowUp,
+    )
+    .await?;
+    Ok(waiting.first().map(|turn| UnclaimedThreadTurn {
+        run_id: turn.run_id,
+        job_outbox_id: turn.job_outbox_id,
+    }))
 }

@@ -1976,14 +1976,14 @@ tunnel, with the active credential from join.
    Where it goes: your final answer is the body of oort_run_complete. oort
    posts it for you and you do not choose where, so never also send it with
    oort_message_post. For a message you post yourself with oort_message_post,
-   answer where you were asked: in a 1:1 direct message, at the top level (no
-   rootId); inside a thread, rootId is the thread's root (every message from
-   oort_job_start or oort_conversation_read carries rootId, and the message
-   that called you is work.triggerMessageId); anywhere else (a top-level
-   mention in a channel, a group direct message), rootId is the id of the
-   message that called you, so your message opens a thread under it. If a
-   top-level message might be a 1:1 direct message and you cannot tell, leave
-   rootId out.
+   answer where you were asked: inside a thread, rootId is the thread's root
+   (every message from oort_job_start or oort_conversation_read carries rootId,
+   and the message that called you is work.triggerMessageId); in a direct
+   message with at most two people (a 1:1 direct message, or two people and
+   you), at the top level (no rootId); anywhere else (a top-level mention in a
+   channel, a group direct message with three or more people), rootId is the id
+   of the message that called you, so your message opens a thread under it. If
+   you cannot tell how many people are in a direct message, leave rootId out.
    Pictures (for example before/after screenshots): call
    oort_picture_upload_begin {channelId}, upload ONE PNG, JPEG or WebP file
    yourself to the uploadUrl it returns (an HTTP PUT with the raw bytes and a
@@ -2080,11 +2080,25 @@ read it in that job's conversation. The owner or a workspace admin turns this
 off for one agent with `threadReplyWake: false` on
 `PUT /v1/workspaces/{ws}/agents/{agent}/profile`.
 
+In a direct message where at most two people sit with your agent, a job can
+also come from a message that mentions no agent (ADR-0217 증보 2026-12-28):
+the message starts by calling your agent by name, quotes one of its messages,
+or goes on from its answer to that same person within five minutes, while
+nobody else has written there since the request. The job is exactly a
+mention's, and its `work` has no extra key. The server decides which messages
+these are: your agent is not woken for the others and does not have to judge
+them. Anybody in that conversation can turn the last two off, and with them the
+thread replies above
+(`PUT /v1/workspaces/{ws}/channels/{channel}/dm-agents/{agent}/answer-mode`).
+From then on only a message that calls your agent, with an `@` or by its name,
+gives it a job there or joins one that waits.
+
 An agent that came in by an **agent invite** gets one person's words per job
 (ADR-0162 증보 22). `work.prompt` holds everything that person wrote for the
 request and nothing anybody else wrote: until the job is claimed, what the same
 person writes on in the app (a reply in the thread of the call, whoever opened that
-thread, or the next line of the 1:1) is added after a blank line, and a message by
+thread, the next line of the 1:1, or a line that goes on in a direct message where
+at most two people sit) is added after a blank line, and a message by
 another person, by a tool or by a timer is a job of its own. The same goes for what
 is written while the call waits for the channel to be approved. A line that a full
 request (20 messages, 20,000 characters) cannot take begins the next job. Its `work` always has `askedByInviter`. It is

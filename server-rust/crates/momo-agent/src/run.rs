@@ -730,6 +730,9 @@ pub struct AgentRunSummaryRow {
     pub trigger_message_id: Option<Uuid>,
     pub trigger_summary: Option<String>,
     pub status: RunStatus,
+    /// Why a finished run ended, as a closed code (`approval_expired`, `stayed_quiet`, …): the one word of its error that
+    /// crosses.
+    pub end_reason: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -798,7 +801,11 @@ pub fn validated_run_limit(raw: Option<&str>) -> i64 {
 /// compile-time one.
 pub(crate) const SUMMARY_COLS: &str = "r.id, r.channel_id, r.trigger_message_id, \
      r.status::text AS status_label, r.input, r.started_at, r.finished_at, \
-     r.created_at, r.updated_at";
+     r.created_at, r.updated_at, \
+     CASE WHEN r.status IN ('succeeded','failed','timed_out','cancelled') \
+           AND jsonb_typeof(r.error -> 'code') = 'string' \
+           AND (r.error ->> 'code') ~ '^[a-z0-9_]{1,64}$' \
+          THEN r.error ->> 'code' END AS end_reason";
 
 pub(crate) fn decode_run_summary(
     row: &sqlx::postgres::PgRow,
@@ -816,6 +823,7 @@ pub(crate) fn decode_run_summary(
         trigger_message_id: row.try_get("trigger_message_id")?,
         trigger_summary: trigger_summary(&input),
         status,
+        end_reason: row.try_get("end_reason")?,
         started_at: row.try_get("started_at")?,
         finished_at: row.try_get("finished_at")?,
         created_at: row.try_get("created_at")?,
@@ -1468,14 +1476,14 @@ pub struct GatewayRunSnapshot {
     /// * the thread's own root, when the trigger sits inside a thread whose root is still a
     ///   **live top-level message of this run's channel** (the test the REST send applies to a
     ///   reply, `momo_messaging::validate_thread_root_in_tx`, state `Live`);
-    /// * **the trigger itself**, when it is a live top-level message of any conversation that is
-    ///   not a 1:1 DM — a channel, and a group DM when one exists (ADR-0217's admitted DMs
-    ///   already are). The request becomes the root of a new thread and the answer its first
-    ///   reply;
-    /// * `None` — the main flow — for a 1:1 DM (the DM is the work room), a run with no trigger
-    ///   (a work run), and a trigger or thread root that was deleted since: a line a person
-    ///   could not have posted there falls back to where it always went, instead of failing the
-    ///   turn.
+    /// * **the trigger itself**, when it is a live top-level message of a channel, or of a DM
+    ///   with three or more people. The request becomes the root of a new thread and the answer
+    ///   its first reply;
+    /// * `None` — the main flow — for a 1:1 DM (the DM is the work room), for a DM with at most
+    ///   two people (#8097: what the agent answers there is what the two are looking at), a run
+    ///   with no trigger (a work run), and a trigger or thread root that was deleted since: a
+    ///   line a person could not have posted there falls back to where it always went, instead
+    ///   of failing the turn.
     ///
     /// The value is made here, in the statement that locks the run, because the lines are
     /// written on the raw spine, whose thread-rollup bump trusts its caller to have validated
@@ -1525,7 +1533,7 @@ pub struct GatewayRunSnapshot {
 
 /// The facts [`answer_place_root`] decides from: one trigger, its thread, and the conversation it
 /// was said in. Everything here is read in one statement ([`ANSWER_PLACE_JOINS`] and
-/// [`ANSWER_PLACE_COLUMNS`]), so the locking read ([`lock_gateway_run_in_tx`]) and the plain read
+/// [`answer_place_columns`]), so the locking read ([`lock_gateway_run_in_tx`]) and the plain read
 /// ([`run_answer_root_in_tx`]) cannot disagree about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnswerPlaceFacts {
@@ -1543,33 +1551,40 @@ pub struct AnswerPlaceFacts {
     pub live_thread_root: Option<Uuid>,
     /// The run's channel is a 1:1 DM ([`is_one_to_one_dm`]).
     pub one_to_one_dm: bool,
+    /// How many people sit in the run's channel now, when that is a DM ([`momo_db::small_dm`]).
+    pub seated_people: Option<i64>,
 }
 
 /// **The one rule** for where a run's lines go (#4646, ADR-0148 증보 2026-11-05, ADR-0186 증보 v6
-/// R-c): `Some(root)` = write under that thread root, `None` = the channel's main flow.
+/// R-c, #8097 ADR-0148 증보 2026-12-28): `Some(root)` = write under that thread root, `None` = the
+/// channel's main flow.
 ///
 /// | trigger | root |
 /// |---|---|
 /// | none (a work run) | `None` |
 /// | inside a thread | the thread's root if it still stands, else `None` |
 /// | top-level in a 1:1 DM | `None` — the DM is the work room |
-/// | top-level, live, anywhere else (a channel; a group DM) | **the trigger itself** |
+/// | top-level in a DM with at most two people | `None` — both of them are looking at it |
+/// | top-level, live, anywhere else (a channel; a DM with more people) | **the trigger itself** |
 /// | top-level but deleted since | `None` |
 ///
 /// A pure function of [`AnswerPlaceFacts`], so the truth table is pinned without a database and
-/// the DM exception is a single line to break.
+/// each DM exception is a single line to break.
 pub fn answer_place_root(facts: &AnswerPlaceFacts) -> Option<Uuid> {
     let trigger = facts.trigger_message_id?;
     if facts.trigger_in_thread {
         return facts.live_thread_root;
     }
-    if facts.one_to_one_dm {
+    if facts.one_to_one_dm || momo_db::small_dm::holds(facts.seated_people) {
         return None;
     }
     facts.trigger_is_live_top_level.then_some(trigger)
 }
 
-/// Is this conversation a **1:1 DM** — the only place an agent's lines stay in the main flow?
+/// Is this conversation a **1:1 DM**: exactly two seats, and never a group?
+///
+/// It is not loosened for the DM two people share with an agent (#8097). That one is a conversation of
+/// three, and [`answer_place_root`] asks how many people sit in it.
 ///
 /// The rule is written as an exception for the 1:1 DM, not as "DMs": ADR-0221 keeps
 /// `channel.kind = 'dm'` for a group DM, so asking the kind alone would leave every group
@@ -1605,6 +1620,14 @@ const ANSWER_PLACE_JOINS: &str = "\
             AND place_ch.workspace_id = $1";
 
 /// The columns [`answer_place_from_row`] reads, over [`ANSWER_PLACE_JOINS`].
+fn answer_place_columns() -> String {
+    format!(
+        "{ANSWER_PLACE_COLUMNS}, \
+         CASE WHEN place_ch.kind::text = 'dm' THEN {} END AS place_seated_people",
+        momo_db::small_dm::seated_people_sql("$1", "r.channel_id")
+    )
+}
+
 const ANSWER_PLACE_COLUMNS: &str = "\
                 trig.id AS place_trigger_id, \
                 (trig.id IS NOT NULL AND trig.root_id IS NULL \
@@ -1619,7 +1642,7 @@ const ANSWER_PLACE_COLUMNS: &str = "\
                      AND place_ms.channel_id = r.channel_id \
                      AND place_ms.left_at IS NULL) END AS place_active_members";
 
-/// Decode the [`ANSWER_PLACE_COLUMNS`] of one row.
+/// Decode the [`answer_place_columns`] of one row.
 fn answer_place_from_row(row: &sqlx::postgres::PgRow) -> Result<AnswerPlaceFacts, sqlx::Error> {
     let kind: String = row.try_get("place_channel_kind")?;
     let dm_key: Option<String> = row.try_get("place_dm_key")?;
@@ -1630,6 +1653,7 @@ fn answer_place_from_row(row: &sqlx::postgres::PgRow) -> Result<AnswerPlaceFacts
         trigger_in_thread: row.try_get("place_trigger_in_thread")?,
         live_thread_root: row.try_get("place_live_root")?,
         one_to_one_dm: is_one_to_one_dm(&kind, dm_key.as_deref(), active_members),
+        seated_people: row.try_get("place_seated_people")?,
     })
 }
 
@@ -1647,9 +1671,10 @@ pub async fn run_answer_root_in_tx(
     run_id: Uuid,
 ) -> Result<Option<Uuid>, DbError> {
     let sql = format!(
-        "SELECT {ANSWER_PLACE_COLUMNS} \
+        "SELECT {} \
            FROM agent_run r {ANSWER_PLACE_JOINS} \
-          WHERE r.id = $2 AND r.workspace_id = $1"
+          WHERE r.id = $2 AND r.workspace_id = $1",
+        answer_place_columns()
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -1701,7 +1726,7 @@ pub async fn lock_gateway_run_in_tx(
 ) -> Result<Option<GatewayRunSnapshot>, DbError> {
     let sql = format!(
         "SELECT r.agent_member_id, r.channel_id, r.status::text AS status_label, \
-                r.trigger_message_id, {ANSWER_PLACE_COLUMNS}, \
+                r.trigger_message_id, {place}, \
                 r.created_at, r.started_at, now() AS observed_at, a.model, \
                 r.input->'routing'->>'effort' AS requested_effort, \
                 ap.effort_pref AS profile_effort_pref \
@@ -1727,7 +1752,8 @@ pub async fn lock_gateway_run_in_tx(
                  AND ms.member_id = r.agent_member_id \
                  AND ms.left_at IS NULL \
             ) \
-          FOR UPDATE OF r"
+          FOR UPDATE OF r",
+        place = answer_place_columns()
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -2712,6 +2738,15 @@ mod tests {
             trigger_in_thread: in_thread,
             live_thread_root: live_root,
             one_to_one_dm: one_to_one,
+            seated_people: None,
+        }
+    }
+
+    /// [`facts`] of a DM that is no 1:1, where `people` sit.
+    fn in_a_dm_of(people: i64, place: AnswerPlaceFacts) -> AnswerPlaceFacts {
+        AnswerPlaceFacts {
+            seated_people: Some(people),
+            ..place
         }
     }
 
@@ -2721,11 +2756,22 @@ mod tests {
     fn the_place_rule_is_the_adr_table() {
         let trigger = Uuid::from_u128(1);
         let root = Uuid::from_u128(2);
-        // a channel's top level, or a group DM: the request is the root of a new thread
+        // a channel's top level: the request is the root of a new thread
         assert_eq!(
             answer_place_root(&facts(false, true, None, false, Some(trigger))),
             Some(trigger)
         );
+        // a DM that is no 1:1 goes by how many people sit in it (#8097): two at most, main flow
+        for people in [1, 2] {
+            let small = in_a_dm_of(people, facts(false, true, None, false, Some(trigger)));
+            assert_eq!(answer_place_root(&small), None, "{people}");
+        }
+        // three and more: a thread, like a channel
+        let three = in_a_dm_of(3, facts(false, true, None, false, Some(trigger)));
+        assert_eq!(answer_place_root(&three), Some(trigger));
+        // asked inside a thread there, however few they are: that thread
+        let inside = in_a_dm_of(2, facts(true, false, Some(root), false, Some(trigger)));
+        assert_eq!(answer_place_root(&inside), Some(root));
         // a 1:1 DM: the DM is the work room, main flow
         assert_eq!(
             answer_place_root(&facts(false, true, None, true, Some(trigger))),
@@ -2757,8 +2803,8 @@ mod tests {
         );
     }
 
-    /// #4646 — only a 1:1 DM keeps the main flow. A group DM keeps `kind = 'dm'` (ADR-0221 D1,
-    /// ADR-0217), so the kind alone must not decide it.
+    /// #4646 — what a 1:1 DM is. A group DM keeps `kind = 'dm'` (ADR-0221 D1, ADR-0217), so the kind
+    /// alone must not decide it; and a DM two people share with an agent is none (#8097).
     #[test]
     fn only_a_one_to_one_dm_is_the_exception() {
         assert!(is_one_to_one_dm("dm", Some("9f2c"), Some(2)));

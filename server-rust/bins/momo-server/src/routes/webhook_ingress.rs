@@ -1588,6 +1588,8 @@ mod tests {
             "target_member_id",
             "requested_for",
             "dm_admission_id",
+            "waiting_member_ids",
+            "superseded_by",
             "mention_member_ids",
             "answers_message_id",
             "momo.stream",
