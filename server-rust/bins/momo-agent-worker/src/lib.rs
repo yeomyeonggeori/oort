@@ -101,6 +101,7 @@ pub mod completion_report;
 pub mod config;
 pub mod consolidate;
 pub mod context;
+mod context_refresh;
 pub mod egress;
 pub mod embed;
 pub mod extract;
@@ -2366,6 +2367,22 @@ impl AgentWorker {
         };
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
+        // ADR-0147 결정 2: a subscription OAuth link presents an access token
+        // that dies on a timer. Minting it *before* the call — rather than
+        // waiting for the 401 — is what keeps a turn that starts after the
+        // deadline from costing the user a wasted round trip.
+        // #8092 — the token endpoint may take its time, so what the model is told
+        // (the memory, the conversation) is read after it.
+        let mut refreshed_this_turn = false;
+        if transport.needs_refresh(now_ms()) {
+            if let Err(error) = self.refresh_and_reseal(&mut transport).await {
+                return self
+                    .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
+                    .await;
+            }
+            refreshed_this_turn = true;
+        }
+
         // #3163 — team memory. The database decides who asked and what may ride this answer;
         // any error or timeout here yields empty counts and `None`, and the reply is built as before.
         // ADR-0235 D7 5 (#7755): tainted signal runs load zero team memory (0 DB reads, 0 receipts).
@@ -2419,6 +2436,24 @@ impl AgentWorker {
         } else {
             None
         };
+        // #8092 — last, right before the request is built from it: the window as it is now. A failed read is tried
+        // again, never answered from the window as it was.
+        if let Err(error) = context_refresh::refresh_recent_messages(
+            &self.pool,
+            job.workspace_id,
+            locked_agent_member_id,
+            &mut payload,
+        )
+        .await
+        {
+            return self
+                .settle_retryable(
+                    &job,
+                    &format!("context refresh failed: {error}"),
+                    &transport.endpoint,
+                )
+                .await;
+        }
         let assembled = assemble(
             &payload.recent_messages,
             payload.agent_member_id,
@@ -2529,20 +2564,6 @@ impl AgentWorker {
                     .await;
             }
         };
-
-        // ADR-0147 결정 2: a subscription OAuth link presents an access token
-        // that dies on a timer. Minting it *before* the call — rather than
-        // waiting for the 401 — is what keeps a turn that starts after the
-        // deadline from costing the user a wasted round trip.
-        let mut refreshed_this_turn = false;
-        if transport.needs_refresh(now_ms()) {
-            if let Err(error) = self.refresh_and_reseal(&mut transport).await {
-                return self
-                    .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
-                    .await;
-            }
-            refreshed_this_turn = true;
-        }
 
         *next = Some(Box::new(AssembledTurn {
             job,

@@ -310,6 +310,15 @@ pub async fn pending_jobs(
                         payload: job.payload,
                     });
                 }
+                // #8092: the windows leave as they are now — every job of the list in one statement.
+                momo_messaging::refresh_context_windows_in_tx(
+                    conn,
+                    agent_id,
+                    jobs.iter_mut()
+                        .filter_map(|job| job.payload.get_mut("recent_messages")?.as_array_mut())
+                        .collect(),
+                )
+                .await?;
                 Ok(Ok(jobs))
             })
         })
