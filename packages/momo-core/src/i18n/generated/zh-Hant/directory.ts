@@ -404,6 +404,50 @@ export const catalog: MessageCatalog = {
       "value": "有任務等待"
     }
   ],
+  "directory.look.ended": [
+    {
+      "type": 0,
+      "value": "需要重新邀請才能呼叫"
+    }
+  ],
+  "directory.look.lastAgo": [
+    {
+      "type": 0,
+      "value": "上次查看是"
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.look.lastNow": [
+    {
+      "type": 0,
+      "value": "剛剛查看過"
+    }
+  ],
+  "directory.look.quiet": [
+    {
+      "type": 0,
+      "value": "它現在沒有查看訊號。呼叫會保留一天"
+    }
+  ],
+  "directory.look.ready": [
+    {
+      "type": 0,
+      "value": "它剛才還在查看訊號。你一叫，它就會知道"
+    }
+  ],
+  "directory.look.unseen": [
+    {
+      "type": 0,
+      "value": "已超過一天沒有查看訊號。如果在助手裡刪除了，請重新邀請"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,
@@ -456,6 +500,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "擁有者"
+    }
+  ],
+  "directory.signal.ended": [
+    {
+      "type": 0,
+      "value": "需要重新邀請才能呼叫"
+    }
+  ],
+  "directory.signal.quiet": [
+    {
+      "type": 0,
+      "value": "上一個訊號沒有送達。再次呼叫時會重新傳送"
+    }
+  ],
+  "directory.signal.ready": [
+    {
+      "type": 0,
+      "value": "呼叫時會傳送訊號給它"
+    }
+  ],
+  "directory.signal.stopped": [
+    {
+      "type": 0,
+      "value": "訊號已停止。請在那個助手裡重新連線"
+    }
+  ],
+  "directory.waiting.asking": [
+    {
+      "type": 0,
+      "value": "它可能正在詢問"
+    }
+  ],
+  "directory.waiting.earlierWork": [
+    {
+      "type": 0,
+      "value": "它可能在做前面的任務"
+    }
+  ],
+  "directory.waiting.resting": [
+    {
+      "type": 0,
+      "value": "它可能在休息"
     }
   ],
   "directory.wake.cooldownMinutes": [
@@ -544,6 +630,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已喚醒"
+    }
+  ],
+  "directory.wakeWord.ended": [
+    {
+      "type": 0,
+      "value": "連線已中斷"
+    }
+  ],
+  "directory.wakeWord.quiet": [
+    {
+      "type": 0,
+      "value": "靜默"
+    }
+  ],
+  "directory.wakeWord.ready": [
+    {
+      "type": 0,
+      "value": "醒著就馬上回應"
     }
   ]
 };

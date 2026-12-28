@@ -581,8 +581,9 @@ export default function SidebarScreen({
     [channelsQuery.groups],
   );
   // 카드가 아무도 가져가지 않은 사람 요청을 말하면, 그 에이전트의 서버 생존 판정(D4)을 읽어 근거
-  // 줄 맨 앞에 싣는다(#4285). 누구를 읽을지는 카드를 만들기 전에 알아야 한다. 읽지 않는 때(다른
-  // 상태의 카드)는 쿼리가 서지 않는다.
+  // 줄 맨 앞에 싣는다(#4285). 맡은 시간이 답 없이 끝난 일도 읽는다: 부를 때만 오는 비서면 「가져간 뒤
+  // n분째 소식이 없어요」다(`silentRunFacts`). 누구를 읽을지는 카드를 만들기 전에 알아야 한다. 읽지 않는
+  // 때(다른 상태의 카드)는 쿼리가 서지 않는다.
   const cardNowMs = Date.now();
   // 승인 원장이 레일보다 이긴다(#3738, 대화 화면의 자리표시·레일과 같은 덮어쓰기 — #5066·#5085). 서버는 승인에 걸린 run 을 레일
   // 프레임으로 알리지 않아서(중간 프레임은 늘 `running`) 레일만 보면 사람을 기다리는 에이전트도 「작업 중」이다. 아래 두 호출이 **같은**
@@ -590,7 +591,7 @@ export default function SidebarScreen({
   const signals = withApprovalWaits(railSignals, approvalWaitList, cardNowMs);
   const leadTurn = leadWorkingTurn(signals, cardNowMs);
   const waitingAgentId =
-    leadTurn !== undefined && isUntakenHumanRun(leadTurn.server)
+    leadTurn !== undefined && (leadTurn.server?.leaseState === 'stale' || isUntakenHumanRun(leadTurn.server))
       ? leadTurn.memberId
       : null;
   const waitingLiveness = useAgentLiveness(waitingAgentId);

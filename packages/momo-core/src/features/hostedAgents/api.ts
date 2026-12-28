@@ -634,15 +634,24 @@ function inviteCollection(workspaceId: string): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/agent-invites`;
 }
 
-/** 기본 초대는 `approvedScopes`를 싣지 않는다. 옛 서버는 여덟을 받지 않는다(`isFullAccessInviteRefused`). */
+/**
+ * 기본 초대는 `approvedScopes`를 싣지 않는다. 옛 서버는 여덟을 받지 않는다(`isFullAccessInviteRefused`). 「내 비서예요」도 고른 때에만
+ * 싣는다(`isMyAssistantInviteRefused`).
+ */
 export async function createAgentInvite(
   workspaceId: string,
   channelId: string,
   { displayName, handle }: AgentInviteDraft,
-  fullAccess = false
+  fullAccess = false,
+  isMyAssistant = false
 ): Promise<AgentInviteWithCodeResult> {
   const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/agent-invites`;
-  const body = JSON.stringify({ displayName, handle, ...(fullAccess && { approvedScopes: HOSTED_AGENT_SCOPES }) });
+  const body = JSON.stringify({
+    displayName,
+    handle,
+    ...(fullAccess && { approvedScopes: HOSTED_AGENT_SCOPES }),
+    ...(isMyAssistant && { isMyAssistant }),
+  });
   const res = await seatExchange(path, { method: "POST", body });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }

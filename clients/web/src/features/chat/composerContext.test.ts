@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { wordRangeAt } from "./composerFormat";
+import { agentLivenessFromWire } from "@momo/core/lib/api";
+import { livenessView } from "@momo/core/features/agents/liveness";
 import { composerContextBandShows, composerContextHost } from "./composerContext";
 import { koreanFormatMessage } from "@/testing/koLocale";
 
 const contextHost = (
   agent: Parameters<typeof composerContextHost>[0],
-  routine?: Parameters<typeof composerContextHost>[1]
-) => composerContextHost(agent, routine, koreanFormatMessage("chat.composer.hostOffline"));
+  routine?: Parameters<typeof composerContextHost>[1],
+  wake?: Parameters<typeof composerContextHost>[3]
+) => composerContextHost(agent, routine, koreanFormatMessage("chat.composer.hostOffline"), wake);
 
 describe("wordRangeAt (서식 단추의 선택 없음 처리)", () => {
   it.each([
@@ -53,6 +56,18 @@ describe("맥락 띠 판정", () => {
     expect(contextHost({ kind: "agent" }, routine)).toBeNull();
     expect(contextHost({ kind: "human", hostOnline: false }, routine)).toBeNull();
     expect(contextHost(null, routine)).toBeNull();
+  });
+
+  it("부를 때만 오는 비서는 「연결 안 됨」 대신 조용함 · 연결 끊김을 말하고, 「깨어 있으면 바로」면 칩이 없다(ADR-0162 증보 22 WK9)", () => {
+    const say = (state: "ready" | "quiet" | "ended") =>
+      livenessView(agentLivenessFromWire({ agentMemberId: "a", state: "unresponsive", wake: { state, by: "look" } }), 0, koreanFormatMessage);
+    const chip = (state: "ready" | "quiet" | "ended") => contextHost({ kind: "agent", hostOnline: false }, undefined, say(state));
+    expect(chip("ready")).toBeNull();
+    expect([chip("quiet")?.text, chip("ended")?.text]).toEqual(["조용함", "연결 끊김"]);
+    expect([chip("quiet")?.online, chip("ended")?.online]).toEqual([false, false]);
+    expect(chip("ended")?.meaning).toBe("다시 데려와야 부를 수 있어요");
+    expect(contextHost({ kind: "agent", hostOnline: true }, undefined, say("quiet"))).toBeNull();
+    expect(contextHost({ kind: "agent" }, undefined, say("quiet"))).toBeNull();
   });
 
   it("인용이나 칩이 있을 때만 띠가 선다", () => {

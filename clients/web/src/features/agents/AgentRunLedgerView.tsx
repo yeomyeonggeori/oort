@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { uuidEq, type AgentRunProgress, type Channel } from "@momo/core/lib/api";
+import { uuidEq, type AgentLiveness, type AgentRunProgress, type Channel } from "@momo/core/lib/api";
 import {
   clockLabel,
   queueAhead,
@@ -14,6 +14,7 @@ import {
   turnStateOfPhase,
 } from "@momo/core/features/agents/runPhase";
 import { isUncollected, runStateWord } from "@momo/core/features/agents/runWaiting";
+import { silentRunFacts } from "@momo/core/features/agents/silentRun";
 import { channelLabelParts } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
@@ -58,11 +59,14 @@ export function RunListView({
   entries,
   selectedRunId,
   nowMs,
+  alive,
   onSelect,
 }: {
   entries: readonly RunListEntry[];
   selectedRunId: string;
   nowMs: number;
+  /** 이 에이전트의 생존 판정(`silentRunFacts`). */
+  alive?: AgentLiveness | null;
   onSelect: (progress: AgentRunProgress) => void;
 }) {
   const formatMessage = useFormatMessage();
@@ -89,7 +93,7 @@ export function RunListView({
               {rows.map(({ runId, progress }) => {
                 const facts = serverFactsOf(progress);
                 // 「앞에 N건」은 칩이 말한다. 칩이 「아직 받지 않았어요」인 줄에서만 근거 줄이 이어 말한다.
-                const detail = runPhaseDetail(facts, nowMs, formatMessage, { sayAhead: isUncollected(facts, nowMs) });
+                const detail = runPhaseDetail(silentRunFacts(facts, alive), nowMs, formatMessage, { sayAhead: isUncollected(facts, nowMs) });
                 const selected = uuidEq(runId, selectedRunId);
                 return (
                   <li key={runId}>

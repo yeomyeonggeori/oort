@@ -740,6 +740,50 @@ export const catalog: MessageCatalog = {
       "value": "Work waiting"
     }
   ],
+  "directory.look.ended": [
+    {
+      "type": 0,
+      "value": "Bring it in again to call it"
+    }
+  ],
+  "directory.look.lastAgo": [
+    {
+      "type": 0,
+      "value": "Last looked "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " ago"
+    }
+  ],
+  "directory.look.lastNow": [
+    {
+      "type": 0,
+      "value": "Last looked just now"
+    }
+  ],
+  "directory.look.quiet": [
+    {
+      "type": 0,
+      "value": "It isn’t watching for signals right now. Calls wait for a day"
+    }
+  ],
+  "directory.look.ready": [
+    {
+      "type": 0,
+      "value": "It was watching for signals until a moment ago. It notices when you call"
+    }
+  ],
+  "directory.look.unseen": [
+    {
+      "type": 0,
+      "value": "It hasn’t watched for signals in over a day. If it was removed there, bring it in again"
+    }
+  ],
   "directory.manage.heading": [
     {
       "type": 0,
@@ -1432,6 +1476,30 @@ export const catalog: MessageCatalog = {
       "value": "Owner"
     }
   ],
+  "directory.signal.ended": [
+    {
+      "type": 0,
+      "value": "Bring it in again to call it"
+    }
+  ],
+  "directory.signal.quiet": [
+    {
+      "type": 0,
+      "value": "The last signal didn’t get through. Calling sends another"
+    }
+  ],
+  "directory.signal.ready": [
+    {
+      "type": 0,
+      "value": "Calling sends it a signal"
+    }
+  ],
+  "directory.signal.stopped": [
+    {
+      "type": 0,
+      "value": "Signals have stopped. Reconnect from that assistant"
+    }
+  ],
   "directory.status.deleted": [
     {
       "type": 0,
@@ -1454,6 +1522,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Access suspended"
+    }
+  ],
+  "directory.waiting.asking": [
+    {
+      "type": 0,
+      "value": "It may be asking something"
+    }
+  ],
+  "directory.waiting.earlierWork": [
+    {
+      "type": 0,
+      "value": "It may be on an earlier job"
+    }
+  ],
+  "directory.waiting.resting": [
+    {
+      "type": 0,
+      "value": "It may be resting"
     }
   ],
   "directory.wake.cooldownMinutes": [
@@ -1592,6 +1678,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Wake signal sent"
+    }
+  ],
+  "directory.wakeWord.ended": [
+    {
+      "type": 0,
+      "value": "Disconnected"
+    }
+  ],
+  "directory.wakeWord.quiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "directory.wakeWord.ready": [
+    {
+      "type": 0,
+      "value": "Right away if awake"
     }
   ]
 };

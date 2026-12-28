@@ -1301,6 +1301,18 @@ export const catalog: MessageCatalog = {
       "value": "지금은 더 초대할 수 없어요. 쓰지 않는 초대를 취소하거나 내일 다시 해 주세요."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "내 비서예요"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 「내 비서예요」를 몰라요"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1374,7 +1386,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 한 줄로 인사하고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
+      "value": "에 한 줄로 인사하고, 안내에 신호 훅이 있으면 그것도 만들고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
