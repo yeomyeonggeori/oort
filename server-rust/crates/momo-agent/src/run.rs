@@ -730,6 +730,9 @@ pub struct AgentRunSummaryRow {
     pub trigger_message_id: Option<Uuid>,
     pub trigger_summary: Option<String>,
     pub status: RunStatus,
+    /// Why a finished run ended, as a closed code (`approval_expired`, `stayed_quiet`, …): the one word of its error that
+    /// crosses.
+    pub end_reason: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -798,7 +801,11 @@ pub fn validated_run_limit(raw: Option<&str>) -> i64 {
 /// compile-time one.
 pub(crate) const SUMMARY_COLS: &str = "r.id, r.channel_id, r.trigger_message_id, \
      r.status::text AS status_label, r.input, r.started_at, r.finished_at, \
-     r.created_at, r.updated_at";
+     r.created_at, r.updated_at, \
+     CASE WHEN r.status IN ('succeeded','failed','timed_out','cancelled') \
+           AND jsonb_typeof(r.error -> 'code') = 'string' \
+           AND (r.error ->> 'code') ~ '^[a-z0-9_]{1,64}$' \
+          THEN r.error ->> 'code' END AS end_reason";
 
 pub(crate) fn decode_run_summary(
     row: &sqlx::postgres::PgRow,
@@ -816,6 +823,7 @@ pub(crate) fn decode_run_summary(
         trigger_message_id: row.try_get("trigger_message_id")?,
         trigger_summary: trigger_summary(&input),
         status,
+        end_reason: row.try_get("end_reason")?,
         started_at: row.try_get("started_at")?,
         finished_at: row.try_get("finished_at")?,
         created_at: row.try_get("created_at")?,

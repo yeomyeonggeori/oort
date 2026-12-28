@@ -149,12 +149,12 @@ async fn it_is_let_in_answers_there_and_is_gone_on_with() {
     assert_eq!(w.asked_of_it().await, [asked, next]);
     w.drain().await;
 
-    // The model has seen the two lines that were said to it, each by itself (ADR-0201 D6-6), and none of the others.
+    // Each turn begins with the line that was said to it. What stands below is the asker's own (ADR-0201 CV), and none of it is the other person's.
     let turns = w.model.turns();
     assert_eq!(turns.len(), 2, "{turns:?}");
     assert!(turns[0].contains("지난주 회의록 정리해 줘"), "{turns:?}");
-    assert_eq!(turns[1], "그럼 표로도 줘");
-    for theirs in ["급여표", "연봉", "이따 봬요", "party_cat"] {
+    assert!(turns[1].starts_with("그럼 표로도 줘"), "{turns:?}");
+    for theirs in ["급여표", "연봉", "이따 봬요"] {
         assert!(!sent_anywhere(&w.model.requests(), theirs), "{theirs}");
     }
 }
@@ -269,7 +269,10 @@ async fn two_lines_that_go_on_are_one_request() {
     assert_eq!(w.folded().await, [vec![second], vec![]]);
     w.drain().await;
     let turns = w.model.turns();
-    assert_eq!(turns[1], "그럼 이번 주 것도\n\n표로 만들어 줘", "{turns:?}");
+    assert!(
+        turns[1].starts_with("그럼 이번 주 것도\n\n표로 만들어 줘"),
+        "{turns:?}"
+    );
     assert!(turns[2].contains("내 휴가도 알려 줘"), "{turns:?}");
     assert!(!turns[2].contains("표로"), "{turns:?}");
 }

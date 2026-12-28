@@ -48,6 +48,7 @@
 mod conversation;
 mod delegate;
 pub(crate) use delegate::HermesReply;
+mod quiet;
 mod task;
 
 use std::time::Instant;
@@ -70,6 +71,7 @@ use momo_workspace_actions::team_ai_hermes::{
 };
 use momo_workspace_actions::team_ai_hermes_request::{self, CallVerdict, IdentityContext};
 use momo_workspace_actions::team_ai_limits::{self, LimitHit, Usage};
+use momo_workspace_actions::team_ai_quiet;
 use momo_workspace_actions::team_ai_request::{self, RequestText};
 use momo_workspace_actions::team_ai_tools::{self, ToolOutcome};
 use serde_json::{json, Value};
@@ -96,6 +98,8 @@ struct Gathered {
     /// ADR-0201 증보 2026-12-28 CV (#8097): the DM the turn was asked in, whose lines it may know. `None` for a channel
     /// and for a step of a long work: nothing is looked at there.
     place: Option<Place>,
+    /// ADR-0217 증보 2026-12-29 (#8097): nobody called the helper with this message, so the turn may end without a word.
+    may_stay_quiet: bool,
     used_today: i64,
     /// This month's list-price spend in micro-dollars — read only when the workspace set a monthly
     /// dollar limit (B9), otherwise `0` and never queried.
@@ -471,6 +475,8 @@ impl AgentWorker {
                     }
                     _ => None,
                 };
+                let may_stay_quiet = place.is_some()
+                    && team_ai_quiet::may_stay_quiet_in_tx(conn, workspace_id, run_id).await?;
                 let run_status =
                     momo_agent::team_ai_task::run_status_in_tx(conn, workspace_id, run_id).await?;
                 let used_today =
@@ -552,6 +558,7 @@ impl AgentWorker {
                     requester,
                     trigger_text: request.turn,
                     place,
+                    may_stay_quiet,
                     used_today,
                     month_micro_usd,
                     roster,
@@ -927,6 +934,9 @@ impl AgentWorker {
             let offered = roles.advertised_action_ids(tainted);
             messages[0] = system(tainted, talk.prompt());
             talk.write(&mut messages, &gathered.trigger_text);
+            if gathered.may_stay_quiet {
+                messages[1] = ChatMessage::user(team_ai_quiet::told(&messages[1].content));
+            }
             // ADR-0201 증보 v4 G1~G10: the delegation tool is on this call only if the door is open for
             // the request as it stands now (`tainted` is G7). Its `kind` enum holds exactly the kinds
             // offered; the same list is what the answer is judged against below (P4-4).
@@ -963,6 +973,9 @@ impl AgentWorker {
             ));
             // The seam later slices fill: a tool a bundle owns leaves with it.
             momo_tools.retain(|tool| roles.tool_allowed(tool.name));
+            if gathered.may_stay_quiet {
+                momo_tools.push(team_ai_quiet::stay_quiet_definition());
+            }
             let mut tools: Vec<Value> = Vec::new();
             if web == WebSearch::Available && !read_used {
                 tools.push(crate::anthropic::web_search_tool(
@@ -1087,6 +1100,17 @@ impl AgentWorker {
             trace.web_searches += completion.web_search_requests.max(0);
             self.note_request_spend(job, payload, run_id, spend, &model, trace.web_searches);
 
+            // ADR-0217 증보 2026-12-29 (#8097): it has nothing to say. Whatever came with that is not looked at.
+            let mut called = completion.tool_calls.iter();
+            if gathered.may_stay_quiet
+                && called.any(|call| team_ai_quiet::is_stay_quiet(&call.name))
+            {
+                trace.latency_ms = millis(started);
+                return Some(
+                    self.team_ai_stay_quiet(job, payload, run_id, spend, &trace)
+                        .await,
+                );
+            }
             if completion.tool_calls.is_empty() {
                 break (completion, None);
             }
