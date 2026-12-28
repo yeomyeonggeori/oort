@@ -224,9 +224,9 @@ self.give_seats_back(seats, held).await;          // CQ5
 | 알림의 작은 풀(권한 · 공유 · 실시간 현황) | 6 | 6 | 6 | `server-rust/bins/momo-notifier/src/lib.rs:736` · `server-rust/bins/momo-notifier/src/lib.rs:838` · `server-rust/bins/momo-notifier/src/live_activity.rs:112` |
 | 우리 워커(듣는 연결 둘 포함) | 6 | 12 | 20 | `worker/config.rs:1184` · `worker/lib.rs:8874` · `worker/summary.rs:2441` |
 | **합** | **46** | **52** | **60** | |
-| 켰을 때만: 허들 2 · 드라이브 4 · 링크 미리보기 5 | 57 | 63 | 71 | `server-rust/bins/momo-notifier/src/lib.rs:1014` · `server-rust/bins/momo-notifier/src/lib.rs:1069` · `server-rust/crates/momo-unfurl/src/config.rs:49` |
+| 켰을 때만: 허들 2 · 드라이브 4 · 링크 미리보기 5 · 신호 주소 3(#8092) | 60 | 66 | 74 | `server-rust/bins/momo-notifier/src/lib.rs:1014` · `server-rust/bins/momo-notifier/src/lib.rs:1069` · `server-rust/crates/momo-unfurl/src/config.rs:49` · `server/routes/agent_wake.rs`의 `WAKE_DOOR_CONNECTIONS` |
 
-배포가 겹치는 동안에는 많게는 두 배예요. 상한으로만 보면 자리 4는 104라 97을 넘고, 모두 켠 서버는 **지금도** 114로 넘어요. 그러니 상한이 아니라 **잰 값**으로 정해요: 칸 0에서 잰 최댓값에 배포 때 겹치는 몫을 더해 97 아래일 때만 4로 켜요. 넘으면 PG 한도 올리기(칸 9)를 켜기보다 앞으로 당겨요. 8은 한도를 올린 뒤에만 켜요. compose는 서비스를 바꿔 끼워 겹치지 않고, Railway가 얼마나 겹치는지는 `[확인 필요]` 예요. 새 워커가 연결을 얻지 못하면 시작하다 죽으니(`worker/lib.rs:763`) 이 조건을 가볍게 보지 않아요.
+배포가 겹치는 동안에는 많게는 두 배예요. 상한으로만 보면 자리 4는 104라 97을 넘고, 모두 켠 서버는 **지금도** 120으로 넘어요. 그러니 상한이 아니라 **잰 값**으로 정해요: 칸 0에서 잰 최댓값에 배포 때 겹치는 몫을 더해 97 아래일 때만 4로 켜요. 넘으면 PG 한도 올리기(칸 9)를 켜기보다 앞으로 당겨요. 8은 한도를 올린 뒤에만 켜요. compose는 서비스를 바꿔 끼워 겹치지 않고, Railway가 얼마나 겹치는지는 `[확인 필요]` 예요. 새 워커가 연결을 얻지 못하면 시작하다 죽으니(`worker/lib.rs:763`) 이 조건을 가볍게 보지 않아요.
 
 ### CQ7. 「앞에 N건」
 

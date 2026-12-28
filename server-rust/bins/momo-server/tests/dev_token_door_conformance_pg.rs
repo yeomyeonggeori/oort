@@ -13,6 +13,7 @@
 //! | `the_doors_verdict_needs_a_matched_template_and_the_envelopes_own_workspace` | R3(a): `dev_route_scope` refuses a missing template and another workspace | the door guesses without a template or stops comparing `{ws}` |
 //! | `the_router_debug_still_lists_every_route_the_sweep_depends_on` | the parse of `Router`'s Debug output behind the sweeps still sees the routes (and their methods) it must | axum reshapes that output (the sweeps would otherwise visit nothing) |
 //! | `the_switch_of_the_invite_page_opens_two_addresses_for_reading` | #4253: with `MOMO_JOIN_PAGE_ENABLED` the public list grows by exactly the page and its pictures, `GET` only | another route is mounted under that switch, or one of the two takes another method |
+//! | `the_switch_of_the_wake_address_opens_one_address_for_reading` | #8092: with `MOMO_AGENT_WAKE_ENABLED` the public list grows by exactly that address, `GET` only, and the way to end one is there without it | another route is mounted under that switch, or the address takes another method |
 //! | `every_mounted_pair_off_the_table_is_refused_by_the_door_before_the_database` | R3(b): every non-public mounted template × seven methods, except the table's pairs, gets the door's own 403 (same bytes; HEAD the same length) before any handler or lookup; the table's pairs pass the door; the public list is exact | a route is open to a developer token, a table pair is refused, or a public route moves behind or out of the door |
 //! | `the_sweep_flags_a_route_that_is_open_to_a_developer_token` | the sweep's detector: one extra route outside the door is reported, and only it | the sweep accepts every answer or visits nothing |
 //! | `a_request_the_router_has_not_matched_is_refused_not_guessed_at` | R3(c): with the matched template stripped, an on-table path is refused (fail closed); the control passes with it | the door admits by the raw path when it has no template |
@@ -240,6 +241,10 @@ const CONDITIONAL_PUBLIC_TEMPLATES: &[&str] = &[
     // mounted only while MOMO_JOIN_PAGE_ENABLED=true (default off).
     "/join",
     "/join/art/{file}",
+    // #8092 (ADR-0162 증보 22): the address an outside agent's script looks at. Public by design: `Authorization`
+    // is never read, the signed address is the only authority, and it says only whether something waits; mounted
+    // only while MOMO_AGENT_WAKE_ENABLED=true (default off).
+    "/v1/agent-wake",
 ];
 
 const SWEEP_METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
@@ -875,6 +880,27 @@ async fn the_switch_of_the_invite_page_opens_two_addresses_for_reading() {
             route.template
         );
     }
+}
+
+/// #8092 (ADR-0162 증보 22): what an operator opens to everybody with the switch of the wake address is that address, for
+/// reading, and nothing else. The way to end one is there with the switch off.
+#[tokio::test]
+async fn the_switch_of_the_wake_address_opens_one_address_for_reading() {
+    let off = mounted_routes(&build_app(lazy_state()));
+    let state = lazy_state();
+    let pool = state.pool.clone();
+    let on = mounted_routes(&build_app(state.with_agent_wake(pool, None)));
+    let opened: Vec<_> = on.iter().filter(|route| !off.contains(route)).collect();
+    assert_eq!((opened.len(), on.len()), (1, off.len() + 1));
+    assert_eq!(opened[0].template, "/v1/agent-wake");
+    assert_eq!(opened[0].methods, BTreeSet::from(["GET"]));
+    assert!(is_public(&opened[0].template));
+    let end = "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/wake-address";
+    let end = off.iter().find(|route| route.template == end);
+    assert_eq!(
+        end.expect("always there").methods,
+        BTreeSet::from(["DELETE"])
+    );
 }
 
 /// The sweeps and the contract comparison trust a parse of `Router`'s Debug output, so the parse
@@ -2678,6 +2704,10 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
     (
         "ADR-0238 app run counts (#8174): mounted only while MOMO_APP_RUNS=true (default off), the read only with OORT_STATUS_ENABLED=true too",
         &[("POST", "/v1/app-runs"), ("GET", "/v1/status/app-runs")],
+    ),
+    (
+        "ADR-0162 증보 22 wake address (#8092): mounted only while MOMO_AGENT_WAKE_ENABLED=true (default off)",
+        &[("GET", "/v1/agent-wake")],
     ),
 ];
 

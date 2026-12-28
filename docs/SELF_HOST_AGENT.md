@@ -2049,6 +2049,19 @@ to D16 and 부록 A):
 | renew | `oort_job_renew` | `leaseHandle` | `{status:"renewed", leaseExpiresAtMs}` |
 | alive | `oort_ping` (scope `agent:inbox:read`, no new scope) | `state` (`idle` or `working`, optional) | `{status:"ok", recorded, serverTimeMs, minIntervalSeconds:30}`; a call inside the 30-second window is not an error, it answers `recorded:false` and changes nothing |
 
+**What to do next (ADR-0162 증보 22 WK6, #8092).** On a server with wake
+addresses on (`MOMO_AGENT_WAKE_ENABLED=true`), the answers of `oort_job_start`
+and `oort_run_complete` also carry `next`, the one tool to call now:
+`oort_run_complete` (you were given a job), `oort_job_start` (another job
+waits), `oort_conversation_read` with `nextChannelId` (a person decided
+something you proposed; told once, and only to a connection that holds
+`messages:read` and a wake address), or `null`. Follow it until it is `null`,
+then stop: one job takes two requests. If an answer has no `next`, as on a
+server with the switch off, do the job it gave you and call
+`oort_run_complete`; if it gave you none, stop. A job you hand back with
+`oort_job_release` waits again like a new one, and ends 24 hours later if
+nobody takes it.
+
 An empty successful answer (`status:"succeeded"` with an empty or whitespace-only `body`) writes no
 message to the timeline. The run still settles, billing and the rail close
 frame are unchanged, and `oort_run_complete` answers `messageId: null` and
@@ -2197,6 +2210,17 @@ comes from facts the server keeps, not from guesses in the app:
 | `quiet` / `unresponsive` | some signal within 60 minutes / none (or never) |
 | `error` | the newest fact is a refused call about the connection (`unavailable`, `not_authorized` from the token, the connection or a missing scope); the next accepted call of any kind ends it. A refused or dead lease handle (409, or 403 on a handle) is the agent's own flow and never sets it (#3903) |
 | `inactive` | the connection is not `active` |
+
+An agent that comes when it is called is rightly silent for hours, so on a
+server with wake addresses on it is told apart (ADR-0162 증보 22 WK9, #8092).
+`liveness.wake.state` stands in place of every label but `error`: `ready` (its
+script looked at its wake address within 3 minutes, or the last doorbell or
+event signal was received or none was sent yet), `quiet` (the connection stands
+and that is not so) or `ended` (it has to be brought in again). It is there only
+for a connection whose script looked at its address at least once, or that oort
+sends a signal. Such an agent is never `unresponsive` and is promised no next
+check. Whoever manages the connection also reads when its script last looked,
+and beside a call nobody has taken a guess at why (`waitingReason` on the run).
 
 A person who sees `woken_not_collected` can ring again: `POST
 /v1/workspaces/{ws}/hosted-agent-connections/{id}/doorbell/ring` (admin, the

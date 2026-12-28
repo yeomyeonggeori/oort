@@ -65,7 +65,19 @@ pub struct Hosted {
     pub handle: String,
 }
 
+/// The secret of the server of [`start_server`].
+pub fn jwt_secret() -> &'static str {
+    JWT_SECRET
+}
+
 pub async fn start_server(app_pool: PgPool) -> String {
+    start_server_with(app_pool, |state| state).await
+}
+
+pub async fn start_server_with(
+    app_pool: PgPool,
+    tune: impl FnOnce(AppState) -> AppState,
+) -> String {
     let state = AppState::new(
         app_pool,
         JWT_SECRET.to_string(),
@@ -99,7 +111,7 @@ pub async fn start_server(app_pool: PgPool) -> String {
         doorbell_enabled: true,
         per_installation_limit: 60,
     });
-    let app = build_app(state);
+    let app = build_app(tune(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind momo-server");

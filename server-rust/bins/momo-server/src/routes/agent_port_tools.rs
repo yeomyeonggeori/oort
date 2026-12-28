@@ -129,16 +129,20 @@ pub enum ConditionalHostedToolGate {
     /// workspace `agent_self_expressions` switch, and wide rendition table server setting
     /// (ADR-0218 증보 13 §19 Y2.2 · Y2.4).
     ExpressionRegister,
+    /// Operator switch (`MOMO_AGENT_WAKE_ENABLED`), a fixed credential that may take a job and answer it, and
+    /// nothing that pushes to the connection (ADR-0162 증보 22 WK5 · WK7).
+    WakeAddress,
 }
 
 /// Every conditionally gated Agent Port tool in [`tool_view_for`], paired with the runtime gate
 /// that opens it.
 ///
-/// [`tool_view_for`] closes these through the picture capability, the reaction-setting read, and
-/// [`register_door_open`]. The pin test at the bottom of this file keeps this table equal to those
-/// three sources, and the hosted-disconnect conformance suite iterates over it, so a new
-/// conditionally gated hosted tool cannot be added without the disconnect test covering it.
-pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
+/// [`tool_view_for`] closes these through the picture capability, the reaction-setting read,
+/// [`register_door_open`] and [`crate::routes::agent_wake::setup_is_offered`]. The pin test at the
+/// bottom of this file keeps this table equal to those four sources, and the hosted-disconnect
+/// conformance suite iterates over it, so a new conditionally gated hosted tool cannot be added
+/// without the disconnect test covering it.
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 5] = [
     (
         momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
         ConditionalHostedToolGate::PictureUpload,
@@ -154,6 +158,10 @@ pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
     (
         momo_mcp::TOOL_EXPRESSION_REGISTER,
         ConditionalHostedToolGate::ExpressionRegister,
+    ),
+    (
+        momo_mcp::TOOL_WAKE_SETUP,
+        ConditionalHostedToolGate::WakeAddress,
     ),
 ];
 
@@ -230,6 +238,13 @@ pub async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
                 &identity.token_scopes,
                 capability,
             );
+            // ADR-0162 증보 22 WK5 (#8092): a closed one is a tool that does not exist, as on a server without it.
+            let view =
+                if crate::routes::agent_wake::setup_is_offered(state, caller, &identity).await {
+                    view
+                } else {
+                    view.without(&[momo_mcp::TOOL_WAKE_SETUP])
+                };
             // ADR-0162 증보 11 OA4 (P-A): an OAuth connection's listing carries the read-only
             // hint; a static connection's keeps its bytes. The hint is not read by any call.
             if identity.oauth {
@@ -477,7 +492,16 @@ pub(crate) async fn execute(
         }
         momo_mcp::TOOL_REACTION_SET => reaction_set(state, caller, &call.arguments).await,
         momo_mcp::TOOL_EXPRESSION_NAMES => expression_names(state, caller, &call.arguments).await,
+        momo_mcp::TOOL_WAKE_SETUP => crate::routes::agent_wake::setup(state, caller).await,
         _ => Err(ToolFailure::InvalidArguments),
+    };
+    // ADR-0162 증보 22 WK6 (#8092): the one tool the agent calls now, in the answers it works from.
+    let result = match result {
+        Ok(answer) => {
+            let tool = call.tool.name;
+            Ok(crate::routes::agent_wake::with_next(state, caller, tool, answer).await)
+        }
+        refused => refused,
     };
     let elapsed = started.elapsed();
     record_liveness(state, caller, call.tool.name, &result).await;
@@ -3887,6 +3911,16 @@ async fn job_lease(
                     )
                     .await
                     .map_err(DbError::from)?;
+                    // ADR-0162 증보 22 WK2 (#8092): nobody is at work on it. A run left `running` with a job nobody holds
+                    // meets none of the rules that end one; back in line, the day of an unclaimed call ends it.
+                    if released {
+                        momo_agent::run::put_run_back_in_line_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            handle.run_id,
+                        )
+                        .await?;
+                    }
                     // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
                     // longer taken comes off, in this tx.
                     momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
@@ -9095,8 +9129,18 @@ mod conditional_hosted_tools_pin {
             expression_register_gated,
             vec![momo_mcp::TOOL_EXPRESSION_REGISTER]
         );
+        let wake_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::WakeAddress).then_some(name)
+            })
+            .collect();
+        assert_eq!(wake_gated, vec![momo_mcp::TOOL_WAKE_SETUP]);
         assert_eq!(
-            picture_gated.len() + reaction_gated.len() + expression_register_gated.len(),
+            picture_gated.len()
+                + reaction_gated.len()
+                + expression_register_gated.len()
+                + wake_gated.len(),
             CONDITIONAL_HOSTED_TOOLS.len(),
             "every gate variant in CONDITIONAL_HOSTED_TOOLS must be pinned"
         );

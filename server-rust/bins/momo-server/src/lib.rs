@@ -362,6 +362,10 @@ pub struct AppState {
     pub agent_invite_slots: Arc<tokio::sync::Semaphore>,
     /// How long a redeem body may take (`routes::agent_invites::REDEEM_BODY_DEADLINE`, 5 s).
     pub agent_invite_body_deadline: std::time::Duration,
+    /// ADR-0162 증보 22 (#8092) — the door behind the wake addresses of outside agents
+    /// (`MOMO_AGENT_WAKE_ENABLED`, default **off**). `None` while the switch is off: `/v1/agent-wake` is not
+    /// mounted, no invite carries an address and `oort_wake_setup` is not a tool.
+    pub agent_wake: Option<Arc<routes::agent_wake::WakeDoor>>,
     /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key for
     /// quick-add `previewToken` (`HKDF-SHA256` from `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` or
     /// `JWT_HMAC`). Never logged or echoed.
@@ -639,6 +643,7 @@ impl AppState {
                 routes::agent_invites::REDEEM_SLOTS,
             )),
             agent_invite_body_deadline: routes::agent_invites::REDEEM_BODY_DEADLINE,
+            agent_wake: None,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
             live_activity_enabled: false,
             apns_ios_bundle_id: momo_push::DEFAULT_IOS_BUNDLE_ID.to_string(),
@@ -1210,6 +1215,18 @@ impl AppState {
     /// Conformance tests: shorten the time a redeem body has.
     pub fn with_agent_invite_body_deadline(mut self, deadline: std::time::Duration) -> Self {
         self.agent_invite_body_deadline = deadline;
+        self
+    }
+
+    /// Open the wake addresses of outside agents (ADR-0162 증보 22, #8092). Default: closed. `pool` is the door's
+    /// own, of [`routes::agent_wake::WAKE_DOOR_CONNECTIONS`] connections. Its keys are drawn from this server's
+    /// `JWT_HMAC`; `previous_secret` is the one before it, while its addresses are still to open.
+    pub fn with_agent_wake(mut self, pool: PgPool, previous_secret: Option<&str>) -> Self {
+        let keys = momo_auth::agent_wake::AgentWakeKeys::new(
+            self.jwt_secret.as_bytes(),
+            previous_secret.map(str::as_bytes),
+        );
+        self.agent_wake = Some(Arc::new(routes::agent_wake::WakeDoor::new(pool, keys)));
         self
     }
 
@@ -3091,6 +3108,11 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring",
             post(routes::hosted_agent_doorbell::ring),
         )
+        // ADR-0162 증보 22 (#8092): end the connection's wake address. Works while the switch is off too.
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/wake-address",
+            delete(routes::agent_wake::end),
+        )
         // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
         // signal status. Admin only (a personal agent's signal status: its owner only, #6651);
         // the door itself lives on the Agent Port.
@@ -3773,6 +3795,7 @@ pub fn build_app(state: AppState) -> Router {
     let app_run_weeks_mounted = state.app_runs_enabled && state.status.enabled;
     let metrics_mounted = state.status.metrics_mounted();
     let join_page_enabled = state.join_page_enabled;
+    let agent_wake_mounted = state.agent_wake.is_some();
     let http_metrics = Arc::clone(&state.http_metrics);
 
     let app = Router::new()
@@ -3809,6 +3832,15 @@ pub fn build_app(state: AppState) -> Router {
     let app = if join_page_enabled {
         app.route("/join", get(routes::join_page::page))
             .route("/join/art/{file}", get(routes::join_page::art))
+    } else {
+        app
+    };
+    // ADR-0162 증보 22 (#8092) — the address an outside agent's script looks at. **Public by design**: the signed address
+    // is the only authority, and it opens nothing but the question whether something waits. What it may ask of the database
+    // is the door's own (`WakeDoor`), so no limit counts who asks. Mounted only while `MOMO_AGENT_WAKE_ENABLED=true`
+    // (default off): off, every method answers the 404 of an unknown path.
+    let app = if agent_wake_mounted {
+        app.route("/v1/agent-wake", get(routes::agent_wake::look))
     } else {
         app
     };

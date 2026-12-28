@@ -131,6 +131,15 @@ mod tests {
         assert_eq!(normalize_url(picture).unwrap(), picture);
     }
 
+    /// ADR-0162 증보 22 (#8092): a preview would look at a wake address in the agent's place, and keep it as the card's key.
+    #[test]
+    fn a_wake_address_is_no_address_to_read() {
+        let last = "x".repeat(43);
+        let wake = "momo_wake_v1.0198c0de-0000-7000-8000-000000000001.AbCdEfGhIjKlMnOpQrStUv";
+        let address = format!("https://oort.example/v1/agent-wake?k={wake}.{last}");
+        assert_eq!(normalize_url(&address), Err(NormalizeError::Invalid));
+    }
+
     #[test]
     fn a_persons_invite_is_no_address_to_read_whatever_shape_it_has() {
         const CODE: &str = "Ab3-_xYz0123456789abcdefghijKLmn";
