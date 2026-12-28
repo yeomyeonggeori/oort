@@ -107,6 +107,7 @@ import {ResendAllBar} from './ResendAllBar';
 import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import {resendAllOffer} from './resendAllOffer';
 import type {SendFailure} from './sendMark';
+import {AgentCallLine} from './AgentCallLine';
 import {SystemLine} from './SystemLine';
 import {SeatRequestCard} from './SeatRequestCard';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
@@ -157,6 +158,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {ListScrollLockContext} from './rowContexts';
 import {leadFirst, ThreadLead, useLeadRoom} from './ThreadLead';
 import {foldHiddenRuns, type HiddenRunFields} from '@momo/core/features/moderation/hiddenRuns';
+import {foldAgentCalls} from '@momo/core/features/timeline/agentCall';
 import {useHidden, useHiddenVerdict, useReveal} from '../moderation/hiddenContext';
 import {HideAgain} from '../moderation/HiddenRow';
 import {useShownRollup} from '../moderation/useShownRollup';
@@ -1676,12 +1678,14 @@ function TimelineInner({
   // 신고했으면 이름 없이 가려져 있어야 한다. 스레드의 원글은 답글과 겹치지 않는다: 누구의 스레드인지 말하는 자리라 늘 따로 선다.
   const verdictOf = useHiddenVerdict();
   const reveal = useReveal(threadRootId ?? channelId ?? '');
-  const seen = useMemo(() => {
+  const unveiled = useMemo(() => {
     const fold = (part: typeof stream) =>
       foldHiddenRuns(part, item => (item.kind === 'message' ? item.message : null), verdictOf, reveal.isOpen);
     const lead = threadRootId === undefined ? -1 : stream.findIndex(item => item.kind === 'message' && uuidEq(item.message.id, threadRootId));
     return [...fold(stream.slice(0, lead + 1)), ...fold(stream.slice(lead + 1))];
   }, [stream, verdictOf, reveal, threadRootId]);
+  // 에이전트를 부르는 요청은 사람마다의 카드와 「들어왔어요」 줄을 한 줄로 접는다(#8126, 웹과 같은 코어 함수).
+  const {items: seen, calls} = useMemo(() => foldAgentCalls(unveiled, directory, myMemberId), [unveiled, directory, myMemberId]);
 
   // 연달아 지워진 메시지는 한 줄로 접힌다 (감사 M-1). 무엇을 접지 **않는지**와
   // 그 이유는 코어 `features/timeline/deletedFold.ts` 머리말에 있다.
@@ -3481,7 +3485,12 @@ function TimelineInner({
   // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고 행에는
   // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 행마다 구독하면 모든 행이 다시 그려진다).
   const timelineChannelId = channelId ?? messages[0]?.channelId ?? null;
-  const channelRuns = useChannelRuns(timelineChannelId);
+  const everyRun = useChannelRuns(timelineChannelId);
+  // 허락을 기다리는 부름의 실행은 가운데의 줄이 말한다: 부른 글 아래에 상태를 또 세우지 않는다(#8126).
+  const channelRuns = useMemo(() => {
+    const held = new Set([...calls.values()].flatMap(({runId}) => (runId === undefined ? [] : [runId.toLowerCase()])));
+    return held.size === 0 ? everyRun : everyRun.filter(run => !held.has(run.id.toLowerCase()));
+  }, [everyRun, calls]);
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const requests = useMemo(() => requestLoopIndex(messages, channelRuns), [messages, channelRuns]);
   const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns);
@@ -3674,6 +3683,10 @@ function TimelineInner({
       if (seatCard !== null) {
         return line(<SeatRequestCard card={seatCard} directory={directory} viewerMemberId={myMemberId} />);
       }
+      const call = calls.get(item.message.id.toLowerCase());
+      if (call !== undefined) {
+        return line(<AgentCallLine call={call} directory={directory} viewerId={myMemberId} nowMs={nowMs} receipts={approvalReceipts} offline={approvalOffline} onSettled={onApprovalSettled} />);
+      }
       if (isSystemLineMessage(item.message)) {
         return line(<SystemLine text={systemLineText(item.message, formatMessage, memberId => memberFor(directory, memberId)?.displayName)} />);
       }
@@ -3814,6 +3827,7 @@ function TimelineInner({
       approvalOffline,
       approvalsProvided,
       onApprovalSettled,
+      calls,
       endedRuns,
       // #3824. 채널 run이 바뀔 때만 새 표다.
       runsByMessage,

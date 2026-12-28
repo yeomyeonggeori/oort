@@ -54,7 +54,7 @@
   },
 
   "override": {
-    "_case": "오버라이드: 프로필이 hermes-fast/low를 고정해 두었고, 이번 요청만 hermes-agent/xhigh로 올린다.",
+    "_case": "오버라이드: 프로필이 hermes-fast/low를 고정해 두었고, hermes-agent/xhigh로 고친다.",
     "agentModel": "hermes-agent",
     "profile": {
       "agentMemberId": "019F94E3-8B21-7AE0-B3C4-5F1A2D6E7C90",
@@ -69,8 +69,7 @@
       "updatedBy": "019F94E3-7A10-79CD-9DEE-208F47EDD9A8",
       "updatedAtMs": 1785600000000
     },
-    "draft": { "model": "hermes-agent", "effort": "xhigh" },
-    "expectedRouting": { "model": "hermes-agent", "effort": "xhigh" }
+    "draft": { "model": "hermes-agent", "effort": "xhigh" }
   },
 
   "invalidClear": {
@@ -89,7 +88,6 @@
       "updatedBy": "019F9A01-0000-7000-8000-000000000401",
       "updatedAtMs": 1785700000000
     },
-    "nextModel": "hermes-fast",
-    "expectedRouting": { "model": "hermes-fast" }
+    "nextModel": "hermes-fast"
   }
 }

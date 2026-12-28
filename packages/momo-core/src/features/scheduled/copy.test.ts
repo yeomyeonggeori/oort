@@ -55,7 +55,6 @@ const SPEC_3_1: ReadonlyArray<readonly [string, string]> = [
   ["secretKey.lead", "키는 채팅에 붙여 넣지 마세요. 이 메시지는 예약하지 않았어요."],
   ["menu.custom", "직접 고르기…"],
   ["menu.customDetail", "날짜와 시간을 골라요"],
-  ["menu.routingNote", "모델 지정은 예약에 담기지 않아요"],
   ["preset.tomorrow", "내일"],
   ["preset.nextMonday", "다음 주 월요일"],
   ["dialog.title", "보낼 시각 고르기"],

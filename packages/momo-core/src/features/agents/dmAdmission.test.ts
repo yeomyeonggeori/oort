@@ -15,7 +15,6 @@ const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const approvalCardNote = (input: Parameters<typeof buildApprovalCardNote>[0]) => buildApprovalCardNote(input, ko);
 import {
   dmAdmissionCandidates,
-  dmAdmissionHint,
   dmMembershipRevision,
   removableDmAgents,
 } from "./dmAdmission";
@@ -62,19 +61,6 @@ describe("consented agent DM", () => {
     ])).toBe("joined,removed");
     expect(dmMembershipRevision([])).toBe("");
   });
-  it("explains the other person's consent and ongoing reading before sending", () => {
-    expect(dmAdmissionHint("@grok help", channel, directory, self.id)).toBe(
-      "Peer님이 허락하면 grok이 이 대화에 들어와요. 이후 대화를 봐요."
-    );
-    expect(
-      dmAdmissionHint(
-        "ordinary human conversation",
-        channel,
-        directory,
-        self.id
-      )
-    ).toBeNull();
-  });
   it("never offers another person's owner-only, paused or unavailable agent as an admission candidate", () => {
     const candidates = [
       agent,
@@ -91,30 +77,6 @@ describe("consented agent DM", () => {
     expect(
       dmAdmissionCandidates({ ...channel, kind: "public" }, candidates, self.id)
     ).toBe(candidates);
-  });
-  it("keeps personal-agent calls on the existing owner-signed path", () => {
-    const local = {
-      ...agent,
-      personalAgent: { ownerId: self.id, harness: "codex" },
-    };
-    expect(
-      dmAdmissionHint(
-        "@grok help",
-        channel,
-        makeDirectory([self, peer, local]),
-        self.id
-      )
-    ).toBeNull();
-  });
-  it("stops promising an admission after the agent is seated", () => {
-    expect(
-      dmAdmissionHint(
-        "@grok help",
-        { ...channel, memberIds: [...channel.memberIds!, agent.id] },
-        directory,
-        self.id
-      )
-    ).toBeNull();
   });
   it("a group has a member summary and no arbitrary peer or implicit reply target", () => {
     const group = { ...channel, memberIds: [...channel.memberIds!, agent.id] };

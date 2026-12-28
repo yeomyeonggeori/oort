@@ -1,6 +1,9 @@
 import { act, cleanup, renderHook } from '@testing-library/react-native';
 import type { AgentRunProgress } from '@momo/core/lib/api';
-import { useAgentFeed, useNeedsAction } from '../src/features/inbox/useInbox';
+import { taskEntry } from '@momo/core/features/inbox/mailbox';
+import { formatIsolatedKoreanMessage } from '../src/i18n/useFormatMessage';
+import { mailboxRowView } from '../src/features/inbox/inboxRowModel';
+import { useAgentFeed, useNeedsAction, useSettledApprovals } from '../src/features/inbox/useInbox';
 
 const mockData = {
   approval: {
@@ -108,6 +111,44 @@ it.each(['needs-action', 'agent'] as const)(
         mockData.listeners.forEach(listener => listener());
       });
       expect(outcome()).toBe(word);
+    }
+  },
+);
+
+// 남이 답할 부르기 요청은 내 인박스의 줄도 배지도 되지 않는다(#8126). 원장은 방의 모든 대기 승인을 주기 때문이다.
+it.each([['human', 1], ['someone-else', 0]] as const)(
+  '에이전트를 부르는 요청은 답할 사람(%s)에게만 줄이 되고, 줄은 어느 대화에 누구를 들이는지 묻는다',
+  (target, count) => {
+    const before = mockData.approval;
+    mockData.approval = {...before, actionType: 'workspace_action', status: 'pending', workspaceActionId: 'dm.agent.admit', pinnedTargetId: target} as never;
+    try {
+      const {result} = renderHook(() => useNeedsAction(true));
+      expect(result.current.items).toHaveLength(count);
+      if (count === 0) return;
+      const row = mailboxRowView({
+        entry: taskEntry(formatIsolatedKoreanMessage, result.current.items[0]!, 0)!,
+        formatMessage: formatIsolatedKoreanMessage,
+        directory: mockData.directory as never,
+        selfMemberId: 'human',
+      });
+      expect([row.title, row.source, row.preview]).toEqual(['달무리봇', '승인 요청 · 실험실', '달무리봇을 이 대화에 들여도 될까요?']);
+      expect(row.lead).toMatchObject({kind: 'member', memberId: 'agent'});
+    } finally {
+      mockData.approval = before;
+    }
+  },
+);
+
+it.each([['human', 1], ['someone-else', 0]] as const)(
+  '끝난 일에도 남이 답한 부르기 요청은 서지 않는다(%s)',
+  (target, count) => {
+    const before = mockData.approval;
+    mockData.approval = {...before, actionType: 'workspace_action', workspaceActionId: 'dm.agent.admit', pinnedTargetId: target} as never;
+    try {
+      const {result} = renderHook(() => useSettledApprovals(true));
+      expect(result.current.items).toHaveLength(count);
+    } finally {
+      mockData.approval = before;
     }
   },
 );

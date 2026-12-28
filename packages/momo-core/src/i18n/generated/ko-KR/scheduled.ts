@@ -957,12 +957,6 @@ export const catalog: MessageCatalog = {
       "value": "날짜와 시간을 골라요"
     }
   ],
-  "scheduled.menu.routingNote": [
-    {
-      "type": 0,
-      "value": "모델 지정은 예약에 담기지 않아요"
-    }
-  ],
   "scheduled.menu.zone": [
     {
       "type": 1,

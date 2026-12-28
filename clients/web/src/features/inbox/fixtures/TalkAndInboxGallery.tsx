@@ -86,7 +86,7 @@ export function TalkAndInboxGallery() {
               send={
                 <ComposerSend
                   testIdPrefix="composer" type="button" disabled label={t("chat.composer.send")} title={t("chat.composer.send")} showsSchedule={false}
-                  schedule={{ gate: { entry: "hidden", block: null, lines: null, limitReached: false, secretKey: false, routingNote: false }, busy: false, presets: [], zoneLine: "", onOpen: nothing, onPickPreset: nothing, onPickCustom: nothing, onBlockedPress: nothing, returnFocus: nothing, blockedTitle: null, testIdPrefix: "composer" }}
+                  schedule={{ gate: { entry: "hidden", block: null, lines: null, limitReached: false, secretKey: false }, busy: false, presets: [], zoneLine: "", onOpen: nothing, onPickPreset: nothing, onPickCustom: nothing, onBlockedPress: nothing, returnFocus: nothing, blockedTitle: null, testIdPrefix: "composer" }}
                 />
               }
             >

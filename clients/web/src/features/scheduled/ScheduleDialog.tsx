@@ -85,8 +85,6 @@ export interface ScheduleDialogProps {
   unavailable?: boolean;
   /** 열린 행의 잠금(`editLock`). 생략하면 열려 있다. */
   lock?: "open" | "tooLate" | "gone";
-  /** 이 글에 모델 지정(`routing`)이 켜져 있다: 예약에는 담기지 않는다고 한 줄 말한다(ADR-0208 D1, 명세 0.4). */
-  routingNote?: boolean;
   onCommit: (atMs: number) => void;
   /**
    * 닫힌 뒤 초점이 갈 곳을 호출부가 정하려 할 때(`preventDefault`). 행이 구획을 옮겨 가서 열었던 단추가 사라지는
@@ -116,7 +114,6 @@ export function ScheduleDialog({
   offline,
   unavailable = false,
   lock = "open",
-  routingNote = false,
   onCommit,
   onCloseAutoFocus,
   nowMs,
@@ -368,11 +365,6 @@ export function ScheduleDialog({
           <p className="text-meta text-ink-muted" data-testid="schedule-dialog-zone">
             {zone}
           </p>
-          {routingNote && (
-            <p className="break-keep text-meta text-ink-muted" data-testid="schedule-dialog-routing-note">
-              {formatMessage(SCHEDULED_COPY.menu.routingNote)}
-            </p>
-          )}
         </div>
 
         <DialogFooter

@@ -65,8 +65,6 @@ export interface ComposerScheduleOptions {
   /** 지금 보내면 내 개인 에이전트 호출이 되는 글이다. */
   personalCall: boolean;
   quoting: boolean;
-  /** 모델 지정(`routing`)이 켜져 있다. */
-  routingSet: boolean;
   /**
    * 호스트가 이미 다른 요청을 날리는 중이다(스레드 입력창의 답글 전송). 그동안 ▾는 `aria-busy`로 잠긴다:
    * 같은 글이 답글과 예약으로 둘 다 나가면 안 된다.
@@ -139,7 +137,6 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
     personalCall: options.personalCall,
     quoting: options.quoting,
     pendingCount: data.pendingCount,
-    routingSet: options.routingSet,
   });
   const gateRef = useRef(gate);
   gateRef.current = gate;
@@ -269,7 +266,6 @@ export function useComposerSchedule(options: ComposerScheduleOptions): ComposerS
     error: dialog.error,
     offline: options.offline,
     unavailable: data.schedulerDisabled,
-    routingNote: gate.routingNote,
     onCommit: (atMs) => {
       void run(atMs, "dialog", dialog.seedAtMs);
     },

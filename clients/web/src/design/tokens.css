@@ -3727,6 +3727,17 @@
     }
   }
 }
+/* 에이전트를 부르는 요청의 줄(#8126): 상자 없이 가운데에 선다. 폰 폭의 단추는 누르는 면 44다. */
+@utility agent-call-actions {
+  & > div {
+    justify-content: center;
+  }
+  @media (width < 600px) {
+    & [data-decision] {
+      min-block-size: var(--tap-target);
+    }
+  }
+}
 /* 결정 단추와 실패 문장. 문장이 서면 「담당」이 자리를 내준다. */
 @utility request-card-actions {
   & > div {

@@ -125,7 +125,8 @@ export function mailboxRowView(input: {
     const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
     const expressionSet = entry.task !== undefined && approvalOpensOnCard(entry.task);
     if (hasPlace) {
-      const place = feedChannelSource({
+      // 에이전트를 부르는 요청은 어느 대화에 들이는지가 물음의 반이다(#8126).
+      const place = entry.task?.agentCall?.place ?? feedChannelSource({
         channel,
         fallbackChannelName: entry.channelLabel,
         formatMessage,
@@ -164,7 +165,9 @@ export function mailboxRowView(input: {
   if (entry.hidden) {
     lead = HIDDEN_LEAD;
   } else if (entry.kind === 'task') {
-    if (entry.task !== undefined && approvalOpensOnCard(entry.task)) {
+    if (entry.task?.agentCall !== undefined && entry.actorMemberId !== undefined) {
+      lead = {kind: 'member', directory, memberId: entry.actorMemberId};
+    } else if (entry.task !== undefined && approvalOpensOnCard(entry.task)) {
       lead = {kind: 'tile', icon: 'expression', tone: 'neutral'};
     } else {
       lead = {

@@ -407,7 +407,7 @@ const SELFTEST_CASES = [
   },
   {
     want: [],
-    file: "features/routing/tierAxis.ts",
+    file: "features/work/workLocation.ts",
     why: "문장 꼴 「-하는 중입니다」는 검사 밖이다 (#1509 이탈 7)",
     src: 'export const REASON = "등록된 호스트를 확인하는 중입니다.";',
   },

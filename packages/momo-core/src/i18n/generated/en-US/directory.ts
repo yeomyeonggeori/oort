@@ -235,10 +235,106 @@ export const catalog: MessageCatalog = {
       "value": "Scripted replies only · Connect AI to wake it up"
     }
   ],
+  "directory.hubDetail.aiHeading": [
+    {
+      "type": 0,
+      "value": "AI "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " uses"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "directory.hubDetail.followsDefaultAi": [
+    {
+      "type": 0,
+      "value": "Follows the default AI"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,
       "value": "Model"
+    }
+  ],
+  "directory.hubDetail.modelChosenBy": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " answers with the model "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " chooses"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "providerJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "directory.hubDetail.modelChosenOutside": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " answers with the model chosen where it runs"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "directory.hubDetail.started": [

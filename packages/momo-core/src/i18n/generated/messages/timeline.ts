@@ -45,6 +45,19 @@ export const messageKeys = [
   "timeline.addMember.createdDescription",
   "timeline.addMember.createdDescriptionPublic",
   "timeline.addMember.later",
+  "timeline.agentCall.again",
+  "timeline.agentCall.againFailed",
+  "timeline.agentCall.againLabel",
+  "timeline.agentCall.asking",
+  "timeline.agentCall.cancelled",
+  "timeline.agentCall.expired",
+  "timeline.agentCall.inboxQuestion",
+  "timeline.agentCall.place",
+  "timeline.agentCall.question",
+  "timeline.agentCall.rejected",
+  "timeline.agentCall.scope",
+  "timeline.agentCall.someAgent",
+  "timeline.agentCall.waiting",
   "timeline.agentCard.action",
   "timeline.agentCard.approvalCancelled",
   "timeline.agentCard.approvalDeclined",
@@ -1017,6 +1030,53 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.addMember.later": {},
+  "timeline.agentCall.again": {},
+  "timeline.agentCall.againFailed": {
+    "reason": "string"
+  },
+  "timeline.agentCall.againLabel": {
+    "agent": "string"
+  },
+  "timeline.agentCall.asking": {
+    "agent": "string",
+    "josa": "string",
+    "name": "string",
+    "who": "string"
+  },
+  "timeline.agentCall.cancelled": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.agentCall.expired": {
+    "by": "string"
+  },
+  "timeline.agentCall.inboxQuestion": {
+    "agent": "string",
+    "josa": "string",
+    "name": "string",
+    "who": "string"
+  },
+  "timeline.agentCall.place": {
+    "name": "string"
+  },
+  "timeline.agentCall.question": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.agentCall.rejected": {
+    "name": "string",
+    "who": "string"
+  },
+  "timeline.agentCall.scope": {},
+  "timeline.agentCall.someAgent": {},
+  "timeline.agentCall.waiting": {
+    "agent": "string",
+    "by": "string",
+    "count": "number",
+    "josa": "string",
+    "name": "string",
+    "who": "string"
+  },
   "timeline.agentCard.action": {},
   "timeline.agentCard.approvalCancelled": {},
   "timeline.agentCard.approvalDeclined": {},
@@ -2580,6 +2640,19 @@ export interface MessageArgs {
   "timeline.addMember.createdDescription": { name: string };
   "timeline.addMember.createdDescriptionPublic": { name: string };
   "timeline.addMember.later": Record<string, never>;
+  "timeline.agentCall.again": Record<string, never>;
+  "timeline.agentCall.againFailed": { reason: string };
+  "timeline.agentCall.againLabel": { agent: string };
+  "timeline.agentCall.asking": { agent: string; josa: string; name: string; who: string };
+  "timeline.agentCall.cancelled": { agent: string; josa: string };
+  "timeline.agentCall.expired": { by: string };
+  "timeline.agentCall.inboxQuestion": { agent: string; josa: string; name: string; who: string };
+  "timeline.agentCall.place": { name: string };
+  "timeline.agentCall.question": { agent: string; josa: string };
+  "timeline.agentCall.rejected": { name: string; who: string };
+  "timeline.agentCall.scope": Record<string, never>;
+  "timeline.agentCall.someAgent": Record<string, never>;
+  "timeline.agentCall.waiting": { agent: string; by: string; count: number; josa: string; name: string; who: string };
   "timeline.agentCard.action": Record<string, never>;
   "timeline.agentCard.approvalCancelled": Record<string, never>;
   "timeline.agentCard.approvalDeclined": Record<string, never>;

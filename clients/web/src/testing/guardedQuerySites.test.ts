@@ -170,7 +170,6 @@ it('limits raw queries to existing callers', () => {
     'features/routing/AgentProfileDialog.tsx AgentUsageFact.useQuery',
     'features/routing/capability.ts useAllowedModelsQuery.useQuery useRoutingCapability.useQuery',
     'features/routing/useAgentProfile.ts useAgentProfile.useQuery',
-    'features/routing/useExecutionTier.ts useExecutionTierAxis.useQuery',
     'features/scheduled/useScheduled.ts useScheduled.useQuery',
     'features/search/useMessageSearch.ts useMessageSearch.useInfiniteQuery',
     'features/settings/AgentCredentialsSection.tsx AgentCredentialsSection.useQuery',

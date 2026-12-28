@@ -293,16 +293,6 @@ describe("처음 값 · 구성 · 빠른 시각 칩 · 굵은 결과 문장", ()
     expect(textOf("schedule-dialog")).toContain("다시 예약하기");
     expect(textOf("schedule-dialog-commit")).toBe("예약하기");
   });
-
-  it("모델 지정이 켜져 있으면 「모델 지정은 예약에 담기지 않아요」 한 줄이 선다", async () => {
-    await mount(propsOf({ routingNote: true }));
-    expect(textOf("schedule-dialog-routing-note")).toBe("모델 지정은 예약에 담기지 않아요");
-  });
-
-  it("모델 지정이 없으면 그 줄이 없다", async () => {
-    await mount(propsOf());
-    expect(byId("schedule-dialog-routing-note")).toBeNull();
-  });
 });
 
 describe("범위 밖 차단 · 오류 위험 테두리 · 확인 (시안 7 D7 · UI 명세 0.5·1.4)", () => {
@@ -882,7 +872,6 @@ describe("한 화면 12시간 · 24시간 일치와 빠른 시각 낭독 이름 
                     personalCall: false,
                     quoting: false,
                     pendingCount: 0,
-                    routingSet: false,
                   }),
                   busy: false,
                   presets,

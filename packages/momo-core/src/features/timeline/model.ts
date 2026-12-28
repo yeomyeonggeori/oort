@@ -2,7 +2,6 @@ import type {
   Channel,
   Message,
   MessageAttachment,
-  RequestRouting,
   RosterMember,
 } from "../../lib/api";
 import { threadRollup, uuidEq } from "../../lib/api";
@@ -944,15 +943,8 @@ export interface PendingMessage {
   sinceSeq: number | null;
   status: "sending" | "failed";
   /**
-   * The composer's per-request model/effort override for THIS send (ADR-0134
-   * D1). Absent for every send that inherits, which is every send that predates
-   * this field. It rides the row so a retry replays the choice the person made:
-   * dropping it would send a different request under the same idempotency key.
-   */
-  routing?: RequestRouting;
-  /**
-   * ADR-0148 — the message this send quotes. Rides the row for the same reason
-   * `routing` does, and for one more: the echo renders its own quote block, so
+   * ADR-0148 — the message this send quotes. Rides the row so a retry replays the
+   * same request under the same idempotency key, and the echo renders its own quote block, so
    * without it the optimistic row would show no quote and then grow one the
    * instant its seq landed, moving the text under the reader's eye.
    */
@@ -960,7 +952,7 @@ export interface PendingMessage {
   /**
    * ADR-0151 — 이 전송이 달고 나가는 첨부, **이미 업로드가 끝난 것들**.
    *
-   * `routing`/`replyToId`와 같은 이유로 행을 타고 다닌다(재시도가 같은 멱등키로
+   * `replyToId`와 같은 이유로 행을 타고 다닌다(재시도가 같은 멱등키로
    * 같은 요청을 다시 보내야 한다). 그리고 하나 더: echo 행이 자기 카드를 그린다.
    * 바이트는 이미 보관소에 있으므로 그 카드는 seq 가 도착하기 전에도 진짜다 —
    * mac 이 낙관적 행에 첨부를 실어 보내는 것과 같은 근거다.
@@ -968,7 +960,7 @@ export interface PendingMessage {
   attachments?: MessageAttachment[];
   /**
    * ADR-0170 증보 2026-11-01(#5005) — 입력칸의 ✕로 이 메시지의 링크 미리보기를 끄고 보냈다(「미리보기 없이
-   * 보내기」). `routing`/`replyToId`와 같은 이유로 행을 타고 다닌다: 첫 요청이 서버에 닿지 못했다면 재시도가
+   * 보내기」). `replyToId`와 같은 이유로 행을 타고 다닌다: 첫 요청이 서버에 닿지 못했다면 재시도가
    * 같은 멱등키로 **같은 요청**을 다시 보내야 하고, 이 표시를 떨구면 사람이 끈 카드가 되살아난다(서버는
    * 이미 저장된 메시지의 재시도에서 이 필드를 다시 판단하지 않는다). 켠 때만 있다.
    */

@@ -957,5 +957,18 @@
   "timeline.systemLine.renamed": "{actor} 님이 대화 이름을 「{name}」{josa, select, euro {으로} other {로}} 바꿨어요",
   "timeline.systemLine.nameCleared": "{actor} 님이 대화 이름을 지웠어요",
   "timeline.systemLine.memberLeft": "{actor} 님이 나갔어요",
-  "timeline.systemLine.byAuthor": "{name} · {body}"
+  "timeline.systemLine.byAuthor": "{name} · {body}",
+  "timeline.agentCall.waiting": "{agent}{josa, select, final {을} other {를}} {by, select, me {불렀어요} other {부르는 중이에요}} · {who, select, one {{name} 님의 승인을 기다려요} more {{name} 님 외 {count}명의 승인을 기다려요} other {승인을 기다려요}}",
+  "timeline.agentCall.asking": "{who, select, one {{name} 님이} other {누군가}} {agent}{josa, select, final {을} other {를}} 부르고 싶어 해요",
+  "timeline.agentCall.scope": "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요.",
+  "timeline.agentCall.question": "{agent}{josa, select, final {을} other {를}} 이 대화에 들여도 될까요?",
+  "timeline.agentCall.inboxQuestion": "{who, select, one {{name} 님과의 대화에} other {이 대화에}} {agent}{josa, select, final {을} other {를}} 들여도 될까요?",
+  "timeline.agentCall.place": "{name} 님과의 대화",
+  "timeline.agentCall.rejected": "{who, select, me {거부했어요} one {{name} 님이 거부했어요} other {요청이 거부됐어요}}",
+  "timeline.agentCall.expired": "{by, select, me {답이 없어 만료됐어요} other {시간이 지나 만료됐어요}}",
+  "timeline.agentCall.cancelled": "{agent}{josa, select, final {을} other {를}} 부르는 요청이 취소됐어요",
+  "timeline.agentCall.again": "다시 요청",
+  "timeline.agentCall.againLabel": "{agent} 다시 요청",
+  "timeline.agentCall.againFailed": "{reason, select, limit {다시 요청할 수 있는 횟수를 다 썼어요. 내일 다시 해 주세요.} deleted {부른 글이 지워져서 다시 요청할 수 없어요.} full {이 대화에는 더 들어올 자리가 없어요.} agent {지금은 이 에이전트를 부를 수 없어요.} room {지금은 이 대화에서 요청할 수 없어요.} other {다시 요청하지 못했어요. 잠시 뒤에 다시 해 주세요.}}",
+  "timeline.agentCall.someAgent": "에이전트"
 }

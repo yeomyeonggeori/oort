@@ -1,3 +1,4 @@
+import type { ComponentPropsWithoutRef } from "react";
 import { parseChannelAutomationNotice } from "@momo/core/features/timeline/channelAutomationNotice";
 import { systemLineText } from "@momo/core/features/timeline/systemLine";
 import { agentInviteArrival } from "@momo/core/features/hostedAgents/agentInvite";
@@ -51,6 +52,31 @@ function clearClass({ above, below }: SystemLineBeside): string | undefined {
   return below ? SYSTEM_LINE_STRADDLE_CLEAR_ABOVE_CLASS : SYSTEM_LINE_STRADDLE_CLEAR_CLASS;
 }
 
+/** 가운데 줄이 서는 자리: 여백 · 폭 · 툴바 띠. 부르는 요청의 줄(`AgentCallLine`)도 이 자리에 선다(#8126). */
+export function SystemLineFrame({
+  message,
+  clearsToolbarBand = false,
+  beside = ALONE,
+  children,
+  ...rest
+}: {
+  message: Pick<Message, "id" | "seq">;
+  clearsToolbarBand?: boolean;
+  beside?: SystemLineBeside;
+} & ComponentPropsWithoutRef<"div">) {
+  return (
+    <div
+      {...rest}
+      data-testid="system-line"
+      data-seq={message.seq}
+      data-message-id={message.id.toLowerCase()}
+      className={cn("@container flex justify-center px-4", MARKER_DIVIDER_PAD_CLASS)}
+    >
+      <div className={cn(SENTENCE_BOX_CLASS, clearsToolbarBand && clearClass(beside))}>{children}</div>
+    </div>
+  );
+}
+
 export function SystemLine({
   message,
   directory,
@@ -69,19 +95,11 @@ export function SystemLine({
   const arrival = notice === null ? agentInviteArrival(message) : null;
 
   return (
-    <div
-      data-testid="system-line"
-      data-notice-kind={notice?.kind}
-      data-seq={message.seq}
-      data-message-id={message.id.toLowerCase()}
-      className={cn("@container flex justify-center px-4", MARKER_DIVIDER_PAD_CLASS)}
-    >
-      <div className={cn(SENTENCE_BOX_CLASS, clearsToolbarBand && clearClass(beside))}>
-        <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
-          {systemLineText(message, formatMessage, (memberId) => (directory ? memberFor(directory, memberId)?.displayName : undefined))}
-          {arrival !== null && directory && clearsToolbarBand && <AgentInviteEvict arrival={arrival} directory={directory} />}
-        </p>
-      </div>
-    </div>
+    <SystemLineFrame data-notice-kind={notice?.kind} message={message} clearsToolbarBand={clearsToolbarBand} beside={beside}>
+      <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
+        {systemLineText(message, formatMessage, (memberId) => (directory ? memberFor(directory, memberId)?.displayName : undefined))}
+        {arrival !== null && directory && clearsToolbarBand && <AgentInviteEvict arrival={arrival} directory={directory} />}
+      </p>
+    </SystemLineFrame>
   );
 }
