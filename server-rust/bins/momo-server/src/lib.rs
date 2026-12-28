@@ -3531,6 +3531,18 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}",
             axum::routing::delete(routes::dm_agents::remove),
+        )
+        // ADR-0217 증보 2026-12-28 (#8097) — when the agents of a DM answer. A person's app session only, twice over:
+        // in no agent, developer-token, signed-host or push route table, and the handlers ask for FullPersonSession.
+        // Each change is a line in the conversation, so it spends the channel-edit budget.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/dm-agents",
+            get(routes::dm_agent_answers::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode",
+            put(routes::dm_agent_answers::choose)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         );
     // ADR-0151 증보 11 (#6185) — one conversation's pictures and videos, newest first. A person's app
     // session only (the handler's second layer; no agent, developer, push or work-host table names

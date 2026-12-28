@@ -1069,6 +1069,7 @@ pub async fn send(
         also_in_channel,
         suppress_unfurl,
         called_from_app: full_person_session.is_some() && author_is_human,
+        typed_now: full_person_session.is_some() && author_is_human,
         gates,
     };
 

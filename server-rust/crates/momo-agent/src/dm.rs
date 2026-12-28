@@ -51,6 +51,8 @@ use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::dm_follow::WakeRule;
+
 /// How an agent came to be addressed by one message. Recorded on the run input
 /// and on the audit row so "why did this agent run" is answerable from SQL
 /// without re-deriving the rule.
@@ -64,12 +66,19 @@ pub enum Addressing {
     /// opened ([`crate::thread_wake`]). Nobody typed a mention here either; the
     /// label is the run's 「트리거 표시」 (W2).
     ThreadReply,
+    /// ADR-0217 증보 2026-12-28 (#8097): a person's message in a DM with at most two people that calls no
+    /// agent with an `@` and is still said to this one ([`crate::dm_follow`]), and the rule that says so.
+    FollowUp(WakeRule),
     /// ADR-0235 D4 · ADR-0162 증보 10 (#7742): an inbound webhook signal.
     Signal,
 }
 
 /// `agent_job.payload.wake_reason` (`work.wakeReason` on Agent Port) for a signal job.
 pub const SIGNAL_WAKE_REASON: &str = "signal";
+
+/// `agent_run.input.addressing` of a run [`Addressing::FollowUp`] started, and what a later line joins it by
+/// ([`crate::thread_wake`]). A job carries no `wake_reason` for it: to the agent it is a mention's job.
+pub const FOLLOW_UP_ADDRESSING: &str = "dm_follow_up";
 
 impl Addressing {
     /// The durable label. `dm_implicit` rather than `dm`, because the fact worth
@@ -79,6 +88,7 @@ impl Addressing {
             Addressing::Mention => "mention",
             Addressing::DirectMessage => "dm_implicit",
             Addressing::ThreadReply => "thread_reply",
+            Addressing::FollowUp(_) => FOLLOW_UP_ADDRESSING,
             Addressing::Signal => SIGNAL_WAKE_REASON,
         }
     }
@@ -104,6 +114,17 @@ pub struct ChannelParticipant {
 pub struct DmAudience {
     pub is_dm: bool,
     pub participants: Vec<ChannelParticipant>,
+}
+
+impl DmAudience {
+    /// A DM that at most two people share with agents, and no 1:1 (#8097): there an agent's answer stands in the
+    /// conversation, a line may be said to it without a mention, and a notice about a call stands where it was made.
+    pub fn is_shared_by_two(&self) -> bool {
+        let people = self.participants.iter().filter(|seat| !seat.is_agent);
+        self.is_dm
+            && self.participants.len() > 2
+            && momo_db::small_dm::holds(i64::try_from(people.count()).ok())
+    }
 }
 
 /// The verdict, with its reason.
@@ -220,7 +241,8 @@ pub async fn load_dm_audience_in_tx(
     })
 }
 
-/// Stamp `addressing` onto a run input or an audit detail object.
+/// Stamp `addressing` onto a run input or an audit detail object, and the rule beside it where one spoke
+/// ([`Addressing::FollowUp`]).
 ///
 /// The same shape `momo-agent-worker`'s A2A path uses for `detail.a2a`: the
 /// builders in [`crate::mention`] stay a pure function of the trigger, and the
@@ -231,6 +253,9 @@ pub fn stamp_addressing(value: &mut serde_json::Value, addressing: Addressing) {
             "addressing".into(),
             serde_json::Value::String(addressing.as_label().to_string()),
         );
+        if let Addressing::FollowUp(rule) = addressing {
+            object.insert("wake_rule".into(), rule.as_label().into());
+        }
     }
 }
 
@@ -361,6 +386,10 @@ mod tests {
         assert_eq!(Addressing::Mention.as_label(), "mention");
         assert_eq!(Addressing::DirectMessage.as_label(), "dm_implicit");
         assert_eq!(Addressing::ThreadReply.as_label(), "thread_reply");
+        assert_eq!(
+            Addressing::FollowUp(WakeRule::Quote).as_label(),
+            "dm_follow_up"
+        );
 
         let mut detail = serde_json::json!({"reason": "queued"});
         stamp_addressing(&mut detail, Addressing::DirectMessage);
@@ -370,5 +399,9 @@ mod tests {
             serde_json::json!("queued"),
             "stamping adds a fact, it does not rewrite one"
         );
+        assert!(detail.get("wake_rule").is_none(), "{detail}");
+        stamp_addressing(&mut detail, Addressing::FollowUp(WakeRule::Answer));
+        assert_eq!(detail["addressing"], serde_json::json!("dm_follow_up"));
+        assert_eq!(detail["wake_rule"], serde_json::json!("answer"));
     }
 }

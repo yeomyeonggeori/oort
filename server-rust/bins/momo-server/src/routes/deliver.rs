@@ -176,6 +176,11 @@ pub(crate) struct DeliverRequest {
     /// from the `FullPersonSession` marker, 「지금 보내기」 passes the same marker through the scheduler's
     /// delivery, and the timed tick, the lock-screen reply and the server's own template say `false`.
     pub called_from_app: bool,
+    /// #8097 (ADR-0217 증보 2026-12-28): **a person wrote this just now**, in the app or on the lock screen, so it may go
+    /// on from an agent's answer without calling it. Required for the same reason: the REST send and 「지금 보내기」 say
+    /// it from the same marker, the lock-screen reply says it when the notification was of an agent's line, and the timed
+    /// tick, a developer's key and the server's own template say `false`.
+    pub typed_now: bool,
     pub gates: DeliverGates,
 }
 
@@ -245,6 +250,7 @@ pub(crate) async fn deliver_message_via_in_tx(
         also_in_channel,
         suppress_unfurl,
         called_from_app,
+        typed_now,
         gates,
     } = request;
     let channel_id = message.channel_id;
@@ -393,6 +399,7 @@ pub(crate) async fn deliver_message_via_in_tx(
                 shared_runner_allowed_models: &gates.shared_runner_allowed_models,
                 routing: requested_routing.as_ref(),
                 called_from_app,
+                typed_now,
             },
         )
         .await?

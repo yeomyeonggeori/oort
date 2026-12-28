@@ -1,0 +1,4 @@
+# dm-agent-answer-mode-lockdown (#8097; ADR-0217 증보 2026-12-28): momo_app holds
+# SELECT/INSERT/UPDATE; every other role holds nothing.
+dm_agent_answer_mode
+allow dm_agent_answer_mode momo_app SELECT,INSERT,UPDATE
