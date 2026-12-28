@@ -238,6 +238,8 @@ interface World {
   settledApprovals?: unknown[];
   rejectedApprovals?: unknown[];
   expiredApprovals?: unknown[];
+  /** 나에게 온 신호. 서버의 받은함 응답이 함께 싣는다. */
+  signalItems?: unknown[];
   readStates?: unknown[];
   mentionMessages?: unknown[];
   agentRuns?: unknown[];
@@ -297,14 +299,19 @@ function installFetch(world: World = {}) {
       if (world.failInbox) return json(500, {error: {code: 'internal', message: 'fail'}});
       const probe = parsed.searchParams.get('limit') === '1';
       if (!probe && world.holdInbox) await world.holdInbox;
-      if (probe) return json(200, {items: [], nextCursor: null, unreadCount: 0});
+      // 신호와 팀 기억 알림은 첫 쪽이면 몇 줄을 달라고 했든 함께 온다.
+      const asides = {
+        ...(world.teamMemoryNotices !== undefined
+          ? {teamMemoryNotices: world.teamMemoryNotices}
+          : {}),
+        ...(world.signalItems !== undefined ? {signalItems: world.signalItems} : {}),
+      };
+      if (probe) return json(200, {items: [], nextCursor: null, unreadCount: 0, ...asides});
       return json(200, {
         items: world.inboxItems ?? [],
         nextCursor: null,
         unreadCount: (world.inboxItems ?? []).length,
-        ...(world.teamMemoryNotices !== undefined
-          ? {teamMemoryNotices: world.teamMemoryNotices}
-          : {}),
+        ...asides,
       });
     }
 
@@ -638,7 +645,52 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
     // 같은 채널(#agent-lab)의 멘션과 답글이 합쳐지지 않고 각 1줄로 보인다.
     expect(screen.getByTestId('mailbox-row-inbox:today-mention')).toBeTruthy();
     expect(screen.getByTestId('mailbox-row-inbox:today-reply')).toBeTruthy();
-    expect(screen.getByTestId('mailbox-row-inbox:yesterday-dm')).toBeTruthy();
+    // 에이전트와의 1:1은 대화 하나가 한 줄이다(#8126).
+    expect(screen.getByTestId(`mailbox-row-dm:${DM_BOT}`)).toBeTruthy();
+  });
+
+  it('에이전트와의 1:1은 몇 번을 주고받아도 한 줄이고, 그 대화의 승인과 사람끼리의 DM은 저마다의 줄이다 (#8126)', async () => {
+    const said = (id: string, channelId: string, author: string, seq: number, preview: string, minutes: number, over: Record<string, unknown> = {}) =>
+      wireInboxItem(id, {
+        kind: 'reply_to_me',
+        reasons: ['reply_to_me', 'dm'],
+        channel: {id: channelId, name: null, kind: 'dm'},
+        actorMemberId: author,
+        message: {id: `m-${id}`, seq, authorMemberId: author, preview, deleted: false},
+        createdAt: new Date(NOW - minutes * MIN).toISOString(),
+        ...over,
+      });
+    const world = installFetch({
+      pendingApprovals: [wireApproval({channelId: DM_BOT})],
+      inboxItems: [
+        said('a4', DM_BOT, BOT, 24, '네 번째 답', 2),
+        said('h2', DM_DAON, DAON, 8, '리본은 제가 챙길게요', 3, {kind: 'dm', reasons: ['dm']}),
+        said('a3', DM_BOT, BOT, 22, '세 번째 답', 4),
+        said('t1', DM_BOT, BOT, 21, '스레드의 답', 5, {kind: 'thread_reply', reasons: ['thread_reply'], rootId: 'm-root'}),
+        said('h1', DM_DAON, DAON, 7, '사진 보냈어요', 6, {kind: 'dm', reasons: ['dm']}),
+        said('a2', DM_BOT, BOT, 19, '두 번째 답', 7),
+        said('a1', DM_BOT, BOT, 18, '첫 번째 답', 8),
+      ],
+    });
+    const onOpenConversation = jest.fn();
+    mountInbox({onOpenConversation});
+    const talk = await waitFor(() => screen.getByTestId(`mailbox-row-dm:${DM_BOT}`), SETTLE);
+    expect(talk).toHaveTextContent(/네 번째 답/);
+    expect(screen.queryByText('첫 번째 답')).toBeNull();
+    expect(screen.getAllByTestId(/^mailbox-row-/).map(row => row.props.testID).sort()).toEqual(
+      [`mailbox-row-approval:${AP_PENDING}`, `mailbox-row-dm:${DM_BOT}`, 'mailbox-row-inbox:h1', 'mailbox-row-inbox:h2', 'mailbox-row-inbox:t1'].sort(),
+    );
+    // 승인의 출처는 채널이 아니라 「DM」이다.
+    expect(screen.getByTestId(`mailbox-source-approval:${AP_PENDING}`)).toHaveTextContent('승인 요청 · DM');
+
+    // 누르면 그 대화로 간다. 읽음은 연 대화가 읽은 자리까지 올리므로 답 하나만 따로 읽음으로 적지 않는다.
+    fireEvent.press(talk);
+    expect(onOpenConversation).toHaveBeenCalledWith(DM_BOT, '김인턴');
+    expect(world.inboxReadPuts).toEqual([]);
+
+    // 「처리할 일」 칩의 승인 줄도 같은 출처다. 이름 앞에 #이 서지 않는다.
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitFor(() => expect(screen.getByTestId(`feed-source-approval:${AP_PENDING}`)).toHaveTextContent('승인 요청 · DM'), SETTLE);
   });
 
   it('알림만 2개면 빈 묶음을 빼고 2줄 + 조용한 안내를 보여 준다', async () => {
@@ -668,7 +720,8 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
       () => expect(screen.getAllByTestId(/^team-memory-notice-row-/)).toHaveLength(2),
       SETTLE,
     );
-    expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('2');
+    // 읽은 알림은 자리에 남지만 세지 않는다: 칩 · 하단 줄과 같은 수다(#8126).
+    expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('1');
     expect(screen.queryByTestId('inbox-section-today')).toBeNull();
     expect(screen.queryByTestId('inbox-section-earlier')).toBeNull();
     expect(screen.getByTestId('inbox-quiet-messages')).toBeTruthy();
@@ -702,9 +755,26 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
 // AC 3 & AC 4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 · 권한 · 칩 수 & 하단 탭 수
 // =============================================================================
 describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 · 칩 수와 하단 탭 수', () => {
-  it('승인 1 · 팀 기억 1 · 신호 1 · 멘션 1이면 묶음 3, 칩 1과 1, 하단 탭 2이며 모두 보기가 처리할 일 칩으로 간다', async () => {
-    const signals = [makeSignals()[0]];
+  it('승인 1 · 팀 기억 1 · 신호 1 · 멘션 1이면 묶음과 칩이 같은 3, 멘션 1, 하단 탭은 그 합 4이며 모두 보기가 처리할 일 칩으로 간다 (#8126)', async () => {
     installFetch({
+      signalItems: [
+        {
+          id: 'row-unclaimed',
+          signalId: 'sig-unclaimed',
+          installationId: 'wh-1',
+          channelId: CH_GENERAL,
+          channelName: 'agent-lab',
+          messageId: 'm-sig',
+          messageSeq: 7,
+          addressLabel: '배포 알림',
+          assignedHumanId: ME,
+          status: 'failed',
+          severity: 'normal',
+          automationStage: 'triage_and_work',
+          summary: '배포가 멈췄어요',
+          createdAt: new Date(NOW - 40 * MIN).toISOString(),
+        },
+      ],
       role: 'owner',
       pendingApprovals: [wireApproval()],
       settledApprovals: [
@@ -736,7 +806,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
       ],
     });
 
-    // AppShell까지 포함해 하단 탭 배지(needsMe.total = 2)를 함께 검증한다.
+    // AppShell까지 포함해 하단 탭 배지(needsMe.total)를 함께 검증한다.
     queryClient = new QueryClient({
       defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
     });
@@ -745,17 +815,21 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
         <AppShell member={SELF} />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId('tab-dot-inbox')).toHaveTextContent('2'), SETTLE);
+    await waitFor(() => expect(screen.getByTestId('tab-dot-inbox')).toHaveTextContent('4'), SETTLE);
     shell.unmount();
     queryClient.clear();
 
-    // 인박스 화면 자체에서 신호 1을 연결해 묶음 3 · 칩 1과 1 · 모두 보기 전환을 검증한다.
-    mountInbox({signals});
+    // 인박스 화면 자체에서 묶음 3 · 칩 3과 1 · 모두 보기 전환을 검증한다.
+    mountInbox();
     await waitFor(() => expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('3'), SETTLE);
 
-    expect(
-      within(screen.getByTestId('inbox-tab-needs-action')).getByTestId('inbox-tab-count-needs-action'),
-    ).toHaveTextContent('1');
+    await waitFor(
+      () =>
+        expect(
+          within(screen.getByTestId('inbox-tab-needs-action')).getByTestId('inbox-tab-count-needs-action'),
+        ).toHaveTextContent('3'),
+      SETTLE,
+    );
     expect(
       within(screen.getByTestId('inbox-tab-mentions')).getByTestId('inbox-tab-count-mentions'),
     ).toHaveTextContent('1');
@@ -789,7 +863,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
     expect(within(doneWell).queryByLabelText(/승인$|거부$/)).toBeNull();
     expect(
       within(screen.getByTestId('inbox-tab-needs-action')).getByTestId('inbox-tab-count-needs-action'),
-    ).toHaveTextContent('1');
+    ).toHaveTextContent('3');
   });
 
   it('중복 입력에서도 partitionTodoItems는 중복 0개를 보장하고 비관리자에게 팀 기억 알림을 닫는다', async () => {
@@ -1698,6 +1772,13 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
       formatMessage: koFormat,
       directory: testDir,
     });
+    const approvedRunningRow = feedItemRowView({
+      item: approvalItem(koFormat, baseApproval('approved', 'ap-g'), botActor, 'agent-lab', NOW, {
+        run: {phase: 'running'},
+      }),
+      formatMessage: koFormat,
+      directory: testDir,
+    });
     const approvedDoneRow = feedItemRowView({
       item: approvalItem(koFormat, baseApproval('approved', 'ap-d'), botActor, 'agent-lab', NOW, {
         run: {phase: 'succeeded'},
@@ -1734,9 +1815,11 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
 
     // 낭독: 결정 결과가 맨 앞에 오고, 실행 상태는 따로 구분한다.
     expect(approvedRow.accessibilityLabel.startsWith('승인함.')).toBe(true);
-    expect(approvedRow.accessibilityLabel).toContain('실행 상태: 실행 중');
-    expect(approvedRow.accessibilityLabel.indexOf('승인함')).toBeLessThan(
-      approvedRow.accessibilityLabel.indexOf('실행 상태: 실행 중'),
+    // 실행 소식이 없으면 「실행 중」이라고 지어내지 않는다(#8126).
+    expect(approvedRow.accessibilityLabel).not.toContain('실행');
+    expect(approvedRunningRow.accessibilityLabel).toContain('실행 상태: 실행 중');
+    expect(approvedRunningRow.accessibilityLabel.indexOf('승인함')).toBeLessThan(
+      approvedRunningRow.accessibilityLabel.indexOf('실행 상태: 실행 중'),
     );
     expect(approvedDoneRow.accessibilityLabel.startsWith('승인함.')).toBe(true);
     expect(approvedDoneRow.accessibilityLabel).toContain('실행 상태: 끝');
@@ -1749,8 +1832,8 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     expect(expiredRow.accessibilityLabel).not.toContain('실행 상태');
 
     // 화면 미리보기: 결정 결과가 실행 상태 · 요청보다 먼저 선다(한 줄 줄임표에서도 보존).
-    expect(approvedRow.preview.startsWith('승인함 · 실행 중 · ')).toBe(true);
-    expect(approvedRow.preview.indexOf('승인함')).toBeLessThan(approvedRow.preview.indexOf('실행 중'));
+    expect(approvedRow.preview.startsWith('승인함 · 작업 세션 종료')).toBe(true);
+    expect(approvedRunningRow.preview.startsWith('승인함 · 실행 중 · ')).toBe(true);
     expect(approvedDoneRow.preview.startsWith('승인함 · 끝 · ')).toBe(true);
     expect(approvedFailedRow.preview.startsWith('승인함 · 실패 · ')).toBe(true);
     expect(rejectedRow.preview.startsWith('거부함 · ')).toBe(true);
@@ -1785,11 +1868,11 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     ).getByRole('button');
 
     expect(doneApprovedBtn.props.accessibilityLabel).toMatch(/^승인함\./);
-    expect(doneApprovedBtn.props.accessibilityLabel).toContain('실행 상태: 실행 중');
+    expect(doneApprovedBtn.props.accessibilityLabel).not.toContain('실행 상태');
     expect(doneRejectedBtn.props.accessibilityLabel).toMatch(/^거부함\./);
     expect(doneExpiredBtn.props.accessibilityLabel).toMatch(/^만료됨\./);
     expect(screen.getByTestId(`feed-preview-approval:${idApproved}`)).toHaveTextContent(
-      /^승인함 · 실행 중 · /,
+      /^승인함 · 작업 세션 종료/,
     );
     expect(screen.getByTestId(`feed-preview-approval:${idRejected}`)).toHaveTextContent(/^거부함 · /);
     expect(screen.getByTestId(`feed-preview-approval:${idExpired}`)).toHaveTextContent(/^만료됨 · /);
@@ -1829,8 +1912,8 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
       directory: testDir,
     });
     expect(enApproved.accessibilityLabel).toMatch(/^Approved\./);
-    expect(enApproved.accessibilityLabel).toContain('Execution status: Working');
-    expect(enApproved.preview).toMatch(/^Approved · Working · /);
+    expect(enApproved.accessibilityLabel).not.toContain('Execution status');
+    expect(enApproved.preview).toMatch(/^Approved · (?!Working)/);
     expect(enRejected.accessibilityLabel).toMatch(/^Rejected\./);
     expect(enExpired.accessibilityLabel).toMatch(/^Expired\./);
     for (const row of [enApproved, enRejected, enExpired]) {
@@ -2511,7 +2594,7 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
 
       installFetch({
         pendingApprovals: [
-          wireApproval({id: AP_PENDING, channelId: CH_KR_RELEASE}),
+          wireApproval({id: AP_PENDING, channelId: CH_KR_RELEASE, isReversible: false}),
           {...wireExpressionPlan(AP_SET_PLAN), channelId: CH_KR_RELEASE},
         ],
       });

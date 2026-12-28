@@ -11,8 +11,11 @@ import {
   entryAriaLabel,
   type MailboxEntry,
 } from "@momo/core/features/inbox/mailbox";
+import { dmRowSource, dmRowWords, type DmRowWords } from "@momo/core/features/inbox/agentTalks";
 import { mailboxSourceLine } from "@momo/core/features/inbox/source";
-import type { RosterMember } from "@momo/core/lib/api";
+import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
+import { dmFace } from "@momo/core/features/workspace/directory";
+import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { NeedsReply } from "@/features/common/NeedsReply";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
@@ -32,6 +35,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 초대를 받고 들어온 에이전트(#8079, 시안 A)도 같은 줄이다. 다만 선택이 아니라 **이동**이다: 누르면 패널이 열리지 않고 그 채널의
 // 도착 줄로 간다. 메시지가 아니라서 `MailboxEntry`가 아니고, 시간 차례로 사이에 끼워 세운다.
 //
+// 에이전트가 든 대화(#8126, `entry.talk`)는 글이 아니라 대화가 한 줄이다. 이름과 얼굴은 그 대화의 것이고(사람이 있으면 그 사람 뒤에 에이전트의
+// 이름표, 사이드바와 같다), 출처는 「DM」, 누가 쓴 글인지는 미리보기가 말한다. 판정은 코어 `agentTalks` 하나로 폰과 같다.
+//
 // 안 읽음은 색 하나로만 말하지 않는다: 점 + 굵은 보낸 이 + 스크린리더용 문장.
 // ↑/↓ 이동은 목록이 갖고 Enter/클릭은 선택이다 (listbox 패턴, 포커스는 옵션에).
 // =============================================================================
@@ -49,14 +55,18 @@ function KindGlyph({ kind }: { kind: MailboxEntry["kind"] }) {
 function Leading({
   entry,
   directory,
+  face,
 }: {
   entry: MailboxEntry;
   directory: Directory;
+  /** 대화의 얼굴. 없으면(사람이 여럿인 대화) 마지막에 쓴 이다. */
+  face: RosterMember | null;
 }) {
   const member =
-    entry.actorMemberId === undefined
+    face ??
+    (entry.actorMemberId === undefined
       ? null
-      : (memberFor(directory, entry.actorMemberId) ?? null);
+      : (memberFor(directory, entry.actorMemberId) ?? null));
   if (member === null) {
     return (
       <span
@@ -88,6 +98,7 @@ export interface ArrivalRow {
 }
 
 const NO_ARRIVALS: readonly ArrivalRow[] = [];
+const NO_CHANNELS: readonly Channel[] = [];
 
 /** 처리할 일 아래에서 시간 차례로 끼운다. 줄의 차례(`orderMailbox`)는 그대로 둔다. */
 function withArrivals(entries: readonly MailboxEntry[], arrivals: readonly ArrivalRow[]): (MailboxEntry | ArrivalRow)[] {
@@ -107,6 +118,8 @@ export function MailboxList({
   onSelect,
   onOpenArrival,
   directory,
+  channels = NO_CHANNELS,
+  selfMemberId = "",
   testId = "inbox-list",
 }: {
   entries: readonly MailboxEntry[];
@@ -115,6 +128,9 @@ export function MailboxList({
   onSelect: (entry: MailboxEntry) => void;
   onOpenArrival?: (key: string) => void;
   directory: Directory;
+  /** 내 대화 목록과 나. 에이전트가 든 대화의 줄이 그 대화의 이름과 얼굴을 고른다. */
+  channels?: readonly Channel[];
+  selfMemberId?: string;
   testId?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -146,12 +162,23 @@ export function MailboxList({
         const needsReply = entry.kind !== "arrival" && entry.source.kind === "task";
         // 에이전트를 부르는 요청(#8126)은 어느 대화인지도 함께 말한다.
         const place = entry.kind === "arrival" || entry.hidden ? undefined : entry.task?.agentCall?.place;
+        // 가린 글의 줄은 다른 줄처럼 출처가 어느 대화인지 말한다.
+        const talkChannel = entry.kind !== "arrival" && entry.talk && !entry.hidden ? channels.find((channel) => uuidEq(channel.id, entry.channelId)) : undefined;
+        const talk: DmRowWords | null =
+          entry.kind !== "arrival" && talkChannel !== undefined
+            ? dmRowWords({ entry, channel: talkChannel, directory, selfMemberId, formatMessage })
+            : null;
+        const name = talk?.title ?? entry.actor;
+        const preview = talk?.preview ?? entry.preview;
+        const nameIsAgent = talk === null ? entry.actorIsAgent : talk.agents.length === 0;
         const sourceLine =
           entry.kind === "arrival"
             ? entry.sourceLine
             : needsReply
               ? [formatMessage("timeline.ask.needsReply"), place].filter(Boolean).join(" · ")
-              : mailboxSourceLine(entry.source, formatMessage, entry.requester);
+              : talk !== null
+                ? dmRowSource(formatMessage, entry.requester)
+                : mailboxSourceLine(entry.source, formatMessage, entry.requester);
         return (
           <li key={entry.key} className="border-b border-line">
             <button
@@ -168,7 +195,7 @@ export function MailboxList({
                       unread: entry.unread ? "one" : "none", count: entry.unreadCount, showKind: "no", kind: "",
                       source: sourceLine, actor: entry.actor, time: entry.timeLabel, preview: entry.preview,
                     })
-                  : entryAriaLabel(formatMessage, entry, sourceLine)
+                  : entryAriaLabel(formatMessage, talk === null ? entry : { ...entry, actor: talk.spoken, preview }, sourceLine)
               }
               title={entry.reason}
               onClick={() => (entry.kind === "arrival" ? onOpenArrival?.(entry.key) : onSelect(entry))}
@@ -179,10 +206,11 @@ export function MailboxList({
               )}
             >
               <span className="shrink-0 pt-px">
-                {entry.kind === "arrival" ? <Avatar member={entry.member} /> : <Leading entry={entry} directory={directory} />}
+                {entry.kind === "arrival" ? <Avatar member={entry.member} /> : <Leading entry={entry} directory={directory} face={talkChannel === undefined ? null : dmFace(talkChannel, directory, selfMemberId)} />}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-px">
                 <span className="flex items-baseline justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1">
                   <span
                     className={cn(
                       "min-w-0 truncate text-body",
@@ -191,10 +219,12 @@ export function MailboxList({
                       entry.unread ? "font-semibold text-ink" : "text-ink-muted",
                       // 에이전트 색은 안 읽은 줄에만: 읽은 줄은 사람과 같이 한 단계 물러선다
                       // (에이전트임은 아바타 모양이 계속 말한다).
-                      entry.actorIsAgent && entry.unread && "text-agent"
+                      nameIsAgent && entry.unread && "text-agent"
                     )}
                   >
-                    {entry.actor}
+                    {name}
+                  </span>
+                  {talk !== null && <DmAgentTag channelId={talkChannel!.id} agents={talk.agents} />}
                   </span>
                   <span
                     className="shrink-0 text-timestamp text-ink-muted"
@@ -224,7 +254,7 @@ export function MailboxList({
                       entry.unread ? "text-ink" : "text-ink-muted"
                     )}
                   >
-                    {entry.preview}
+                    {preview}
                   </span>
                   {entry.unread && (
                     <span

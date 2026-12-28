@@ -86,7 +86,8 @@ it.each(['needs-action', 'agent'] as const)(
     const outcome = () =>
       result.current.items.find(item => item.key === 'approval:approval')
         ?.outcome;
-    expect(outcome()).toBe('실행 중');
+    // 실행 소식이 아직 없다: 「실행 중」이라고 말하지 않는다(#8126).
+    expect(outcome()).toBe('승인함');
     for (const [phase, endReason, word] of [
       ['running', undefined, '실행 중'],
       ['succeeded', undefined, '끝'],

@@ -1,5 +1,6 @@
 import { ApiError, authedRequest, fetchInbox, isInboxAbsent, markInboxItemRead } from "../../lib/api";
-import type { ServerWorkArrival, ServerWorkConfirmation } from "../inbox/serverInbox";
+import type { ServerWorkArrival, ServerWorkConfirmation, TeamMemoryAdminNotice } from "../inbox/serverInbox";
+import type { ServerInboxSignalItem } from "../inbox/signalInbox";
 import { num, record, str } from "../../lib/wire";
 import { listWorkItems, workItemQueryKeys } from "../workItems/api";
 import type { WorkItem } from "../workItems/model";
@@ -168,13 +169,21 @@ export interface WorkWaiting {
   confirmations: ServerWorkConfirmation[];
   /** 나에게 온 업무: 맡음과 되돌아옴이 새것부터, 그 뒤에 들어간 프로젝트. */
   arrivals: ServerWorkArrival[];
+  /** 나에게 온 신호와 팀 기억 알림. 인박스를 열지 않아도 「나에게 필요한 일」의 수가 맞게 같은 응답에서 함께 꺼낸다(#8126). */
+  signals?: ServerInboxSignalItem[];
+  notices?: TeamMemoryAdminNotice[];
 }
 
-/** 둘을 **한 응답에서** 꺼낸다. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 둘 다 빈 목록이다. */
+/** 모두 **한 응답에서** 꺼낸다. 인박스가 없는 옛 서버와 프로젝트 기능이 꺼진 서버에서는 업무가 빈 목록이다. */
 export async function listWorkWaiting(workspaceId: string): Promise<WorkWaiting> {
   try {
     const page = await fetchInbox(workspaceId, { limit: 1 });
-    return { confirmations: page.workConfirmations ?? [], arrivals: page.workArrivals ?? [] };
+    return {
+      confirmations: page.workConfirmations ?? [],
+      arrivals: page.workArrivals ?? [],
+      signals: page.signalItems ?? [],
+      notices: page.teamMemoryNotices ?? [],
+    };
   } catch (error) {
     if (isInboxAbsent(error)) return { confirmations: [], arrivals: [] };
     throw error;

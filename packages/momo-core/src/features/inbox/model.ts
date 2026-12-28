@@ -1,4 +1,5 @@
 import {
+  remainingTime,
   REQUEST_BUNDLE_FACE,
   requestBundleState,
   type DecisionMode,
@@ -175,7 +176,7 @@ export interface FeedItem {
   predicate: string;
   /** Quoted message body or a typed field line. Never raw JSON. */
   detail?: string;
-  /** "→ {outcome}" label, or null while the ledger has decided nothing. */
+  /** "→ {outcome}" label, or null while the ledger has decided nothing. 승인했는데 실행 소식이 없으면 「승인함」까지다. */
   outcome: string | null;
   /**
    * 이 행동을 되돌릴 수 있다고 **서버가 명시적으로 말했는가** (goal M-AP1 2R B1).
@@ -317,18 +318,13 @@ export function relativeLabel(
   return formatMessage("inbox.time.daysAgo", { count: Math.round(hours / 24) });
 }
 
-/** Deadline label for a pending approval: 3분 후 만료 / 기한 지남. */
+/** 기다리는 승인의 남은 시간: 4시간 남음 / 기한 지남. 카드와 같은 함수(`remainingTime`)라 두 자리가 다른 수를 말하지 않는다(#8126). */
 export function deadlineLabel(
   formatMessage: FormatMessage,
   expiresAtMs: number,
   nowMs: number
 ): string {
-  const minutes = Math.round((expiresAtMs - nowMs) / 60_000);
-  if (minutes <= 0) return formatMessage("inbox.deadline.passed");
-  if (minutes < 60) return formatMessage("inbox.deadline.minutesLeft", { count: minutes });
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return formatMessage("inbox.deadline.hoursLeft", { count: hours });
-  return formatMessage("inbox.deadline.daysLeft", { count: Math.round(hours / 24) });
+  return remainingTime(expiresAtMs, nowMs, formatMessage) ?? formatMessage("inbox.deadline.passed");
 }
 
 // ---- mentions ----------------------------------------------------------
@@ -457,6 +453,13 @@ export function approvalItem(
     nowMs,
   });
   const face = REQUEST_BUNDLE_FACE[state];
+  // 승인은 실행 허가라서 결과가 오기 전에는 「실행 중」으로 읽힌다. 그 말은 실행 소식이 이 기기에 있을 때만 한다: 앱을 새로 켜면 소식이 없고, 이미
+  // 끝난 일이 「실행 중」으로 남는다(#8126). 소식이 없으면 아는 것은 승인했다는 것까지다.
+  const unheard =
+    state === "executing" &&
+    context.run === undefined &&
+    context.result === undefined &&
+    context.code === undefined;
   const pending = approval.status === "pending";
   // The projection carries no created_at, so a pending row shows its deadline
   // (the number that actually matters) and a settled row shows when it was
@@ -502,10 +505,11 @@ export function approvalItem(
       ),
     }),
     detail: approval.decisionReason ?? undefined,
-    outcome: !known || state === "approval" ? null : formatMessage(APPROVAL_OUTCOME_KEYS[state]),
+    outcome: !known || state === "approval" ? null : formatMessage(unheard ? "inbox.row.decisionApproved" : APPROVAL_OUTCOME_KEYS[state]),
     outcomeTone:
       !known || state === "approval" || face.tone === "working" ? "muted" : face.tone,
-    note: reversible ? undefined : formatMessage("inbox.feedApproval.irreversible"),
+    // 서버가 되돌릴 수 없다고 말한 것만 그렇게 말한다(agent-request-loop.md §7). 모르는 것까지 붙이면 모든 줄에 서서 아무 뜻이 없다.
+    note: approval.isReversible === false ? formatMessage("inbox.feedApproval.irreversible") : undefined,
     reversible,
     ...(deadlinePassed ? { deadlinePassed: true } : {}),
     channelId: approval.channelId,

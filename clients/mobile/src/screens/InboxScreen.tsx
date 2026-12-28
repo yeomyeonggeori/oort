@@ -358,6 +358,7 @@ export default function InboxScreen({
   const formatMessage = useFormatMessage();
   const needsMe = usePhoneNeedsMe();
   const confirmations = useWorkConfirmations();
+  const refetchConfirmations = confirmations.refetch;
   // 내 확인 차례와 나에게 온 업무는 할 일이 섞이는 칩에 선다.
   const workHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
   const arrivals = useWorkArrivals(confirmations.arrivals, confirmations.readAt, visible && workHere);
@@ -387,6 +388,7 @@ export default function InboxScreen({
         void claimSignalHandoff(workspaceId, item.signalId)
           .then(() => {
             void mailbox.refetch();
+            void refetchConfirmations();
             onOpenConversation(item.channelId, item.messageId);
           })
           .catch(() => {});
@@ -416,13 +418,14 @@ export default function InboxScreen({
           return;
         }
         void resumeSignalAutomation(workspaceId, item.installationId)
-          .then(() => mailbox.refetch())
+          .then(() => Promise.all([mailbox.refetch(), refetchConfirmations()]))
           .catch(() => {});
       },
     }),
     [
       workspaceId,
       mailbox,
+      refetchConfirmations,
       onOpenConversation,
       viewerRole,
       viewerMemberKind,
@@ -714,7 +717,6 @@ export default function InboxScreen({
   const panelSurface = PANEL_SURFACE[filter];
   const syncedAtMs = deskOpen ? reports.dataUpdatedAt : mailboxActive ? mailbox.updatedAtMs : feed.updatedAtMs;
 
-  const refetchConfirmations = confirmations.refetch;
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을 알고 있다.
   // 처리할 일 탭은 승인 원장 + 서버 `/inbox` 첫 쪽(팀 기억 · 신호), 멘션 탭은 상단 「다시 알림」을 함께 갱신한다.
   const refetchDesk = reports.refresh;
@@ -1096,6 +1098,7 @@ export default function InboxScreen({
           key={todo.key}
           item={todo.item}
           directory={directoryQuery.directory}
+          channel={allChannels.find(candidate => uuidEq(candidate.id, todo.item.channelId))}
           busy={false}
           onPress={() => onRowPress(todo.item)}
           decision={todo.settled ? null : renderDecision(todo.item, true)}
@@ -1470,6 +1473,7 @@ export default function InboxScreen({
             <FeedRow
               item={item}
               directory={directoryQuery.directory}
+              channel={allChannels.find(candidate => uuidEq(candidate.id, item.channelId))}
               busy={
                 marking.isPending &&
                 marking.variables?.channelId === item.channelId &&
@@ -1853,6 +1857,7 @@ function SignalRow({
 function FeedRow({
   item,
   directory,
+  channel,
   busy,
   onPress,
   onMarkRead,
@@ -1860,6 +1865,7 @@ function FeedRow({
 }: {
   item: FeedItem;
   directory: Directory;
+  channel?: Channel;
   busy: boolean;
   onPress: () => void;
   onMarkRead?: () => void;
@@ -1867,7 +1873,7 @@ function FeedRow({
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
-  const view = feedItemRowView({item, formatMessage, directory});
+  const view = feedItemRowView({item, formatMessage, directory, channel});
 
   const footnote =
     item.note || item.managedBy ? (
