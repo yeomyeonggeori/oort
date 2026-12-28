@@ -98,12 +98,14 @@
 	     and Dynamic Island backed by the MomoMobileLiveActivity Widget Extension. -->
 	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<!-- 앱은 마이크를 요청하지 않는다(카메라는 QR 스캔과 사진 첨부 촬영 전용, 녹음 기능 없음). 그래도 이 키가
-	     필요한 것은 expo-camera 가 오디오 권한 API 를 바이너리에 링크하기 때문이고, 키가 없으면
-	     업로드가 ITMS-90683 으로 반려된다(#2568). 녹음하는 기능이 생기면 이 문구부터 바꾼다 —
-	     __tests__/projectShape.test.ts 가 마이크 API 호출을 발견하면 실패해 그 시점을 알린다. -->
+	<!-- 마이크는 받아쓰기(#8098, ADR-0232 증보 1)만 쓴다: 사람이 마이크를 눌러 듣는 동안 소리를 기기 안의 인식기에
+	     흘려 보내고, 파일로 남기지 않는다. 두 문장이 참인지는 __tests__/projectShape.test.ts 가 네이티브 코드까지 읽어
+	     지킨다. 허들이 이 앱에서 소리를 싣는 날 「글로 옮길 때만」은 거짓이 되니 그 PR 이 이 문장부터 바꾼다.
+	     expo-camera 도 오디오 권한 API 를 링크하므로 이 키가 없으면 업로드가 ITMS-90683 으로 반려된다(#2568). -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>oort는 소리를 녹음하지 않습니다. 허용하지 않아도 모든 기능을 쓸 수 있습니다.</string>
+	<string>말한 내용을 글로 옮길 때만 마이크를 써요. 소리는 저장하지 않아요.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>oort는 소리를 Apple에 보내지 않아요. 이 기기 안에서만 글로 바꿔요.</string>
 	<!-- 이 문구는 첨부 메뉴의 사진 카드가 「허용」을 눌렀을 때 뜨는 사진 접근 프롬프트에 그대로
 	     실린다(ADR-0168 증보 1, #4181). 카드를 처음 열 때 상태만 읽고, 사람이 「허용」을 누를 때만
 	     묻는다 — 앱 시작·메뉴 열기에서는 묻지 않는다. PHPhotoLibrary 에는 읽기 전용 수준이 없어

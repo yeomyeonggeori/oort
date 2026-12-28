@@ -1,5 +1,7 @@
 {
   "mobile.huddleBand.cancel": "Annuler",
+  "mobile.ios.microphoneUsage": "Utilise le micro uniquement pour transcrire ce que vous dites. Le son n’est pas conservé.",
+  "mobile.ios.speechRecognitionUsage": "oort n’envoie pas votre voix à Apple. Elle est transcrite uniquement sur cet appareil.",
   "mobile.attachmentSave.toPhotos": "Enregistrer dans Photos",
   "mobile.attachmentSave.toFiles": "Enregistrer dans Fichiers",
   "mobile.attachmentSave.saving": "Enregistrement",

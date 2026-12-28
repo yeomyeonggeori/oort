@@ -231,6 +231,7 @@ import {ChannelBrowseSurface} from './channelBrowse';
 import {ChannelPreviewSurface} from './channelPreview';
 import {AppsTailSurface} from './appsTail';
 import {ComettoWaitSurface} from './comettoWait';
+import {DictationSurface} from './dictation';
 import {ButtonsSurface} from './buttons';
 import {ConnectionStripSurface} from './connectionStrip';
 import {HuddleSurface} from './huddle';
@@ -2449,6 +2450,9 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   if (name.startsWith('paste-input')) {
     return <PasteInputSurface which={name.slice('paste-input'.length).replace(/^-/, '')} />;
   }
+
+  // #8098: 받아쓰기를 재는 화면. 이 기기가 스스로 알아듣는 언어와, 실제 훅으로 듣기 · 끝 · 취소.
+  if (name === 'dictation') return <DictationSurface />;
 
   // #4293: 사진 뷰어(안전 영역·아래로 쓸어 닫기). 실제 대화에 사진 메시지, 여는 것은 Maestro 의 실제 탭.
   if (name.startsWith('photo-viewer')) {
