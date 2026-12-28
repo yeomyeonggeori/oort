@@ -575,6 +575,17 @@ describe("InboxDetail: 실행 중단 시스템 줄 (#5128)", () => {
     expect(cell.hasAttribute("aria-current")).toBe(false);
   });
 
+  it("에이전트가 들어온 줄도 이 창에서 허락한 사람의 글이 아니라 같은 줄이다 (#8126)", async () => {
+    api.members.set(BOT, { id: BOT, kind: "agent", displayName: "김인턴", handle: "intern" });
+    const joined = msg(6, "김인턴이 들어왔어요 · 이후 대화를 봐요", {
+      authorMemberId: OTHER, type: "system", props: { kind: "dm_agent_membership", agent_member_id: BOT, event: "joined" },
+    });
+    api.fetchMessages.mockResolvedValue({ messages: [msg(5, "같이 볼까요?"), joined, msg(7, "이제 셋이서 봐요", { authorMemberId: OTHER })] });
+    const h = await mount(entry({ seq: 7, messageId: "m7" }));
+    expect(kindsOf(h)).toEqual(["행", "줄", "행"]);
+    expect(h.querySelector('[data-testid="system-line"]')?.textContent).toBe("김인턴이 들어왔어요");
+  });
+
   it("항목 행 옆의 줄은 항목 행의 신원을 건드리지 않는다: aria-current·스크롤 기준·착지 면은 항목 행 하나에만 있다", async () => {
     api.fetchMessages.mockResolvedValue({ messages: history([14, 16]) });
     await withLayout(async () => {

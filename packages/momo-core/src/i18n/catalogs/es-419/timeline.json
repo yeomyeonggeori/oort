@@ -228,5 +228,13 @@
   "timeline.requestCard.stopForbidden": "Solo los miembros de esta conversación pueden detenerlo.",
   "timeline.requestCard.stopFailed": "No se pudo detener. Inténtalo de nuevo en un momento.",
   "timeline.requestCard.agentSettings": "Abrir la configuración del agente",
-  "timeline.emptyChannel.dmDetailOnlyMe": "Solo tú puedes llamarlo."
+  "timeline.emptyChannel.dmDetailOnlyMe": "Solo tú puedes llamarlo.",
+  "timeline.systemLine.agentJoined": "{agent} se unió{josa, select, final {} other {}}",
+  "timeline.systemLine.agentRemoved": "Se sacó a {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.agentInvited": "{actor} invitó a {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.groupCreated": "{actor} creó esta conversación",
+  "timeline.systemLine.renamed": "{actor} cambió el nombre de la conversación a “{name}”{josa, select, euro {} other {}}",
+  "timeline.systemLine.nameCleared": "{actor} quitó el nombre de la conversación",
+  "timeline.systemLine.memberLeft": "{actor} salió de la conversación",
+  "timeline.systemLine.byAuthor": "{name} · {body}"
 }

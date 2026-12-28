@@ -129,6 +129,7 @@ import {
   dedupeChannelNoticeTimelineItems,
   isSystemLineMessage,
   startGroupAfterSystemLine,
+  systemLinesBeside,
 } from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { centreOffset, readTalkInsets, talkSpaces } from "./talkInsets";
@@ -723,6 +724,7 @@ export function Timeline({
   // 잘못 센다. 가상 목록의 인덱스에서 이웃을 읽지 않는 까닭은 `firstItemIndex` 가 앞에 쌓인 행에 따라 움직이기 때문이다. 에이전트의 답이 이 표의
   // 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 폰과 같은 함수).
   const aboveIds = useMemo(() => messageAboveIds(items), [items]);
+  const linesBeside = useMemo(() => systemLinesBeside(items), [items]);
 
   // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고, 행에는
   // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 가상 리스트 전체 재렌더 방지).
@@ -1515,7 +1517,7 @@ export function Timeline({
             );
           }
           // 서버가 방에 알리는 중단 줄(#5079)은 누가 한 말이 아니다 — 말풍선이 아니라 가운데의 시스템 줄이고, 반응·답글·행 동작이
-          // 하나도 붙지 않는다. 판정은 코어 `isRunCancelledNotice` 하나(폰과 같다).
+          // 하나도 붙지 않는다. 판정은 코어 `isSystemLine` 하나(폰과 같다, #8126).
           // 허들 기록 글(#2766): 통화 중에는 카드, 끝나면 같은 글이 한 줄이다. 「편집됨」이 붙는 일반 행으로 가지 않는다.
           // 이 화면이 모르는 payload는 위와 같은 시스템 줄로 떨어진다.
           // 가린 글은 어떤 종류든 아래 갈래에 닿지 않는다: 허들 기록 · 추가 요청 카드 · 시스템 줄도 신고할 수 있다.
@@ -1535,7 +1537,7 @@ export function Timeline({
             return line(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
           }
           if (isSystemLineMessage(item.message)) {
-            return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand />);
+            return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand beside={linesBeside.get(item.key)} />);
           }
           const runs = runStatusFor(item.message);
           return (
