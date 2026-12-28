@@ -21,6 +21,7 @@
 //! | `a_pdf_is_read_by_the_supervised_child_and_a_scan_or_a_broken_one_says_so` | reading a PDF in the worker process; the child's empty environment; the worker's own sniff of the bytes |
 //! | `a_long_document_is_cut_at_twenty_thousand_characters_and_says_so` | `DOCUMENT_CHARS_MAX` (the cap), or the render's own cap (9,000) |
 //! | `every_refusal_of_a_file_that_is_not_the_requesters_is_the_same_not_found_and_reads_no_byte` | the author predicate, the conversation predicate, the live-message predicate, the complete-status predicate, RLS |
+//! | `a_file_is_read_while_the_person_who_asks_can_see_its_message` | leave `requester` out of `at_both_eye_levels`, or `at_both_eye_levels` out of `team_ai_read_attachment` |
 //! | `a_file_the_requester_owns_but_cannot_have_read_gets_an_honest_sentence` | judging ownership with the table's size ceiling (size arm) / without a type narrowing (type arm) |
 //! | `the_files_switch_off_means_no_tool_no_list_no_sentence_and_a_named_call_is_refused` | the bundle's `tool_names`, the listing gate, the prompt line, the execution refusal |
 //! | `a_picture_reaches_the_model_as_a_structural_part_once_and_never_as_text` | the image part, the one-per-request rule, base64 in a text turn |
@@ -1157,6 +1158,74 @@ async fn every_refusal_of_a_file_that_is_not_the_requesters_is_the_same_not_foun
                 .await
                 .unwrap();
         assert_eq!(minted, 0, "a refusal minted nothing");
+    }
+}
+
+/// A file is read while the person who asks can see the message it hangs on (ADR-0177 D17, #8097). Below the line they read
+/// from it is the one `not_found`, and no byte of it is asked for. Somebody else's line changes nothing.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn a_file_is_read_while_the_person_who_asks_can_see_its_message() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool).await;
+    seed_anthropic_link(&su, t.owner_id).await;
+    let (ws, room, me) = (t.workspace_id, t.channel_id, t.member_id);
+    let bytes = b"the letters of the file".to_vec();
+    let size = bytes.len() as i64;
+    let (origin, heads) = file_stub("text/plain", bytes).await;
+    let mut files = Vec::new();
+    for text in ["앞의 파일", "뒤의 파일"] {
+        let message = post(&pool, ws, room, me, text).await;
+        let kind = "text/plain";
+        files.push(attach(&su, ws, room, me, message, kind, size, "complete").await);
+    }
+    for (whose, line, read) in [
+        ("nobody's", None, [true, true]),
+        ("somebody else's", Some(t.owner_id), [true, true]),
+        ("the person's own", Some(me), [false, true]),
+    ] {
+        if let Some(who) = line {
+            sqlx::query(
+                "UPDATE membership SET history_from_seq = 2 WHERE channel_id = $1 AND member_id = $2",
+            )
+            .bind(room)
+            .bind(who)
+            .execute(&su)
+            .await
+            .expect("a reading line");
+        }
+        let asked_for = heads.lock().unwrap().len();
+        let calls: Vec<(&str, Value)> = files.iter().map(|id| read_call(*id)).collect();
+        let provider = Script::new(vec![tools(&calls), text("네.")]);
+        let w = worker_with(provider.clone(), |config| {
+            config.api_internal_origin = Some(origin.clone());
+        })
+        .await;
+        let (run, _) = enqueue(&pool, &t, room, me, "@oort-helper 둘 다 읽어 줘").await;
+        drain(&w).await;
+        assert_eq!(run_status(&su, run).await, "succeeded", "{whose}");
+        let results: Value = sqlx::query_scalar(
+            "SELECT detail->'tool_results' FROM audit_log \
+              WHERE workspace_id = $1 AND action = 'team_ai.turn' AND run_id = $2",
+        )
+        .bind(ws)
+        .bind(run)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        let word = |read: bool| if read { "ok" } else { "not_found" };
+        assert_eq!(results, json!(read.map(word)), "{whose}");
+        let given = last_user_turn(&provider.seen(), 1);
+        let how_many = read.iter().filter(|read| **read).count();
+        assert_eq!(given.matches("the letters of the file").count(), how_many);
+        assert_eq!(
+            heads.lock().unwrap().len() - asked_for,
+            how_many,
+            "{whose}: a file that is not read is not asked for"
+        );
     }
 }
 

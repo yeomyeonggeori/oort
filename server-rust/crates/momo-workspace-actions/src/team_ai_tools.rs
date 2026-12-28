@@ -13,6 +13,9 @@
 //! | `list_plugins` | the official plugin rows + this workspace's install state |
 //! | `read_workspace_settings` | `workspace.settings`, operators only, key allow-list |
 //!
+//! One more, `read_conversation`, exists only in a conversation of at most two people (#8097): it is
+//! [`crate::team_ai_conversation`]'s, and on none of the lists below.
+//!
 //! ## What "as the requester" means in a BYPASSRLS worker (H4-2, H9-I3)
 //!
 //! The worker connects as `momo_worker`, which bypasses RLS. Every read here runs
@@ -23,6 +26,11 @@
 //! requester is the human who wrote the trigger, decided by the server
 //! (`suggestion_requester_in_tx`), never an argument the model supplies. The
 //! helper's own channel memberships are used nowhere.
+//!
+//! The eye level is theirs too: the worker opens every one of these transactions inside
+//! [`at_both_eye_levels`], so the read policies of `message` show what the person who asks can see
+//! now (`dm_leave_history_floor`), and nothing from before the helper came in
+//! (`dm_agent_read_boundary`).
 //!
 //! ## The reply channel's audience (H4-3)
 //!
@@ -40,10 +48,12 @@
 //! the settings read is an allow-list of key names ([`SETTINGS_READ_KEYS`]).
 
 use std::collections::{BTreeSet, HashMap};
+use std::future::Future;
 
 use chrono::{DateTime, Utc};
 use momo_agent::tools::ToolDefinition;
 use momo_agent::{inert_display_name, RunEventInclude, RunStatus};
+use momo_db::tenant::{REQUEST_AGENT_MEMBER, REQUEST_HUMAN_MEMBER};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{
     fold_channel_name, is_channel_member, list_channel_page, list_thread_replies, normalize_query,
@@ -130,7 +140,7 @@ pub fn is_read_tool(name: &str) -> bool {
         .any(|known| momo_agent::tools::normalize(known) == normalized)
 }
 
-fn strict(properties: Value, required: &[&str]) -> Value {
+pub(crate) fn strict(properties: Value, required: &[&str]) -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
@@ -239,6 +249,19 @@ pub async fn enter_helper_read_role(conn: &mut PgConnection) -> Result<(), DbErr
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// A read the helper makes for a person, at both eye levels: every transaction opened in `read` is bound to the person who
+/// asks (ADR-0177 D17) and to the helper (ADR-0217). Both are the server's to say, never the model's. Every read tool runs
+/// in here; one that did not would read at nobody's eye level.
+pub async fn at_both_eye_levels<T>(
+    helper: Uuid,
+    requester: Uuid,
+    read: impl Future<Output = T>,
+) -> T {
+    REQUEST_AGENT_MEMBER
+        .scope(helper, REQUEST_HUMAN_MEMBER.scope(requester, read))
+        .await
 }
 
 /// Which channels' content may appear in an answer posted in the reply channel.
@@ -722,11 +745,11 @@ pub fn data_text(raw: &str, max_chars: usize) -> String {
     out
 }
 
-fn name_text(raw: &str) -> String {
+pub(crate) fn name_text(raw: &str) -> String {
     data_text(&inert_display_name(raw), 60)
 }
 
-fn stamp(at: DateTime<Utc>) -> String {
+pub(crate) fn stamp(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%d %H:%M UTC").to_string()
 }
 
@@ -761,7 +784,7 @@ pub(crate) fn opt_str<'a>(
     }
 }
 
-fn opt_limit(object: &Map<String, Value>, max: i64) -> Result<Option<i64>, ToolOutcome> {
+pub(crate) fn opt_limit(object: &Map<String, Value>, max: i64) -> Result<Option<i64>, ToolOutcome> {
     match object.get("limit") {
         None | Some(Value::Null) => Ok(None),
         Some(value) => match value.as_i64() {
@@ -813,7 +836,7 @@ async fn resolve_channel(
     Ok(Ok(channel_id))
 }
 
-async fn names_of(
+pub(crate) async fn names_of(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     ids: &[Uuid],

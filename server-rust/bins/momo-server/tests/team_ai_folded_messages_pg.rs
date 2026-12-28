@@ -50,6 +50,14 @@ use uuid::Uuid;
 
 const TURN_CHARS: usize = 1_500;
 
+/// What each request asks. In a 1:1 the lines before the request stand under it as data (ADR-0201 CV2): what was asked in
+/// another turn is there too, and is not asked again.
+fn asked(turns: &[String]) -> Vec<&str> {
+    let under = "\n\n[데이터 — 앞줄.";
+    let request = turns.iter().map(|turn| turn.split(under).next());
+    request.flatten().collect()
+}
+
 // ---------------------------------------------------------------------------
 // CQ-A 20: two messages, one answer
 // ---------------------------------------------------------------------------
@@ -625,7 +633,7 @@ async fn a_turn_waiting_to_be_tried_again_takes_no_new_message() {
     let mut turns = w.model.turns();
     turns.sort();
     assert_eq!(
-        turns,
+        asked(&turns),
         vec!["표로 만들어 줘", "회의록을 정리해 줘"],
         "nothing is lost"
     );
@@ -719,7 +727,7 @@ async fn a_message_that_would_be_cut_gets_a_turn_of_its_own() {
     w.drain().await;
     let turns = w.model.turns();
     assert_eq!(turns[0], format!("{long}\n\n{fits}"), "whole");
-    assert_eq!(turns[1], "끝에 붙인 한마디");
+    assert_eq!(asked(&turns)[1], "끝에 붙인 한마디");
 }
 
 #[tokio::test]
