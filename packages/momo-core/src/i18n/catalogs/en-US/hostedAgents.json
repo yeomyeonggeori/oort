@@ -201,7 +201,7 @@
   "hostedAgents.quickAdd.disconnected": "Disconnected · Reconnect in connection settings before adding",
   "hostedAgents.quickAdd.permissionChanged": "Permissions changed · List refreshed",
   "hostedAgents.quickAdd.unknownScopeTitle": "Could not verify read scope",
-  "hostedAgents.quickAdd.unknownScopeReason": "Quick-add is disabled · Verify the read scope through the existing approval flow or connection settings.",
+  "hostedAgents.quickAdd.unknownScopeReason": "It can’t be added right away · Check what it can read on the approval card or in connection settings.",
   "hostedAgents.quickAdd.teamAdminOnly": "Workspace admins add team agents to this channel. Ask an admin if needed.",
   "hostedAgents.quickAdd.offline": "You are offline. You can add agents once reconnected.",
   "hostedAgents.quickAdd.restrictedGuests": "Quick-add for team agents is unavailable in #{channel} because guests are present.",

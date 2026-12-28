@@ -3506,7 +3506,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "그래서 바로 추가할 수 없어요 · 기존 승인 길이나 연결 설정에서 읽기 범위를 확인해 주세요."
+      "value": "지금은 바로 추가할 수 없어요 · 승인 카드나 연결 설정에서 읽을 수 있는 범위를 확인해 주세요."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

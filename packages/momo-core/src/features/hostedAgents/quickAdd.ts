@@ -51,22 +51,24 @@ export function resolveVerifiedBrandBadge(raw: unknown): VerifiedAgentBrandBadge
     : null;
 }
 
-/** 검증된 제품 식별자에 맞는 공식 제품 이름 키를 돌려준다. 미확인·일반 연결은 `brandGeneric`이다. */
+const VERIFIED_BRAND_NAME: Readonly<Record<VerifiedAgentBrandBadge, PlainMessageKey>> = {
+  grokbot: "hostedAgents.quickAdd.guideGrokName",
+  muse: "hostedAgents.quickAdd.guideMuseName",
+  dots: "hostedAgents.quickAdd.guideDotsName",
+  pickle: "hostedAgents.quickAdd.guidePickleName",
+};
+
+/**
+ * 연결 카드의 계정 줄이 여는 말. 이을 때는 ` · `로 잇는다. 검증된 제품이면 그 이름이 먼저 서고, 어느 연결이든 「바깥 연결」이 함께 선다:
+ * 에이전트가 이 서버 밖에서 돈다는 것은 승인 전에 반드시 보여 줄 사실이다(ADR-0162 증보 17 QA2 「실행 자리」).
+ */
 export function describeQuickAddBrand(
   badge: VerifiedAgentBrandBadge | null | undefined
-): PlainMessageKey {
-  switch (resolveVerifiedBrandBadge(badge)) {
-    case "grokbot":
-      return "hostedAgents.quickAdd.guideGrokName";
-    case "muse":
-      return "hostedAgents.quickAdd.guideMuseName";
-    case "dots":
-      return "hostedAgents.quickAdd.guideDotsName";
-    case "pickle":
-      return "hostedAgents.quickAdd.guidePickleName";
-    default:
-      return "hostedAgents.quickAdd.brandGeneric";
-  }
+): readonly PlainMessageKey[] {
+  const verified = resolveVerifiedBrandBadge(badge);
+  return verified === null
+    ? ["hostedAgents.quickAdd.brandGeneric"]
+    : [VERIFIED_BRAND_NAME[verified], "hostedAgents.quickAdd.brandGeneric"];
 }
 
 export const QUICK_ADD_INELIGIBLE_REASONS = [

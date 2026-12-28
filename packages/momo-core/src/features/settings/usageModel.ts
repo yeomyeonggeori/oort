@@ -398,6 +398,23 @@ export function modelRowLabel(formatMessage: LocaleService["formatMessage"], mod
   return isPlaceholderModel(model) ? formatMessage("aiHub.glossary.defaultAiTerm") : model.trim();
 }
 
+/**
+ * The model rows to draw. The server's placeholder names all read 「기본 AI」 (`modelRowLabel`), so they are one row (#8126):
+ * two rows under one name would look like the same money listed twice. The order stays the ledger's, largest cost first.
+ */
+export function usageModelRows(rows: readonly UsageByModel[]): UsageByModel[] {
+  const unnamed = rows.filter((row) => row.model.trim() !== "" && isPlaceholderModel(row.model));
+  if (unnamed.length < 2) return [...rows];
+  const sum = (pick: (row: UsageByModel) => number) => unnamed.reduce((total, row) => total + pick(row), 0);
+  const one: UsageByModel = {
+    model: unnamed[0].model,
+    costMicroUsd: sum((row) => row.costMicroUsd),
+    promptTokens: sum((row) => row.promptTokens),
+    completionTokens: sum((row) => row.completionTokens),
+  };
+  return [...rows.filter((row) => !unnamed.includes(row)), one].sort((a, b) => b.costMicroUsd - a.costMicroUsd);
+}
+
 // ---- budget ------------------------------------------------------------------
 
 export interface BudgetStatus {

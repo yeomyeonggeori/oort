@@ -346,6 +346,42 @@ for (const engine of ["webkit", "chromium"] as const) describe.skipIf(!ENGINES.i
     } finally { await close(); }
   }, 60_000);
 
+  it.skipIf(engine !== "chromium")("걸터앉은 코메토도 옮겨 간 모니터의 배율로 다시 그린다", async () => {
+    const { page, close } = await openSky(engine);
+    try {
+      await page.addStyleTag({ content: ".entry-scene { inline-size: 1000px; block-size: 700px; }" });
+      await page.locator(".entry-cometto[data-live]").waitFor();
+      /** 그리는 칸의 폭을 화면에 놓인 폭으로 나눈 것이 배율이다. */
+      const density = () => page.locator(".entry-cometto-stage").evaluate((node) => Math.round(((node as HTMLCanvasElement).width / node.clientWidth) * 10) / 10);
+      await expect.poll(density, SOON).toBe(1);
+      const tools = await page.context().newCDPSession(page);
+      for (const [n, deviceScaleFactor] of [2, 1, 1.5].entries()) {
+        await tools.send("Emulation.setDeviceMetricsOverride", { width: 1110 + n * 10, height: 760, deviceScaleFactor, mobile: false });
+        await expect.poll(density, { timeout: 5_000 }).toBe(deviceScaleFactor);
+      }
+    } finally { await close(); }
+  }, 60_000);
+
+  it("좁고 낮은 창에서 코메토가 「뒤로」 자리를 덮지 않고 위로 잘리지도 않는다. 보통 높이에서는 제 크기다", async () => {
+    const { page, close } = await openSky(engine, { reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+    // 640 아래에서 「뒤로」가 서는 자리(왼쪽 위, 이름표가 더 긴 영어 「Back」으로 잰 값). 하네스에는 머리 줄이 없다.
+    const back = { right: 105, bottom: 50 };
+    const box = () => page.locator(".entry-cometto").evaluate((node) => {
+      const { left, top, height } = node.getBoundingClientRect();
+      return { left, top, height };
+    });
+    try {
+      expect((await box()).height, "장면 높이의 절반").toBeCloseTo((844 * 0.36) / 2, 0);
+      for (const [width, height] of [[360, 560], [390, 640], [390, 480], [430, 480], [520, 560], [639, 640], [639, 480]] as const) {
+        await page.setViewportSize({ width, height });
+        const at = await box();
+        expect(at.left >= back.right || at.top >= back.bottom - 0.5, `${width}×${height}: ${JSON.stringify(at)}`).toBe(true);
+        expect(at.top, `${width}×${height}`).toBeGreaterThanOrEqual(0);
+        expect(at.height, `${width}×${height}`).toBeGreaterThan(30);
+      }
+    } finally { await close(); }
+  }, 60_000);
+
   it("대비 높이기에서는 그림을 받지도 놓지도 않고, 되돌리면 놓는다", async () => {
     const { page, art, close } = await openSky(engine, { contrast: "more" });
     try {

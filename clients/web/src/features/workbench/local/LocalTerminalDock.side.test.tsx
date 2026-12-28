@@ -68,8 +68,11 @@ const PANES: Record<string, { width: number; height: number }> = {
   max: { width: 1108, height: 806 },
 };
 
-/** `goneFolder`: 이 폴더에서 띄우려 하면 셸이 거절한다(그새 지워졌다). `storage`: 되살릴 화면을 두는 곳. */
-function fakeSessions(goneFolder?: string, storage: ScrollbackStorage | null = null) {
+/**
+ * `goneFolder`: 이 폴더에서 띄우려 하면 셸이 거절한다(그새 지워졌다). `storage`: 되살릴 화면을 두는 곳.
+ * `inFront`: 셸의 앞에 도는 것이 있는지 데스크탑이 하는 답. 없으면 답할 줄 모르는 옛 앱이고, 도는 셸은 늘 묻는다.
+ */
+function fakeSessions(goneFolder?: string, storage: ScrollbackStorage | null = null, inFront?: (ptyId: number) => Promise<boolean>) {
   const kills: number[] = [];
   const cwds: (string | undefined)[] = [];
   const signals = new Map<number, (s: unknown) => void>();
@@ -99,6 +102,7 @@ function fakeSessions(goneFolder?: string, storage: ScrollbackStorage | null = n
       resize: async () => undefined,
       kill: async (n) => void kills.push(n),
       ack: async () => undefined,
+      ...(inFront ? { inFront } : {}),
     },
     loadMirror: async () => ({ create: () => ({ mirror: mirror(), serialize: () => "" }) }),
     storage: () => storage,
@@ -161,10 +165,10 @@ async function mount(sessions: LocalSessions) {
 }
 
 /** 세션 `count`개를 두고 연다(첫 세션만 보인다). 그 세션이 돌 때까지 기다린다. */
-async function open(count = 1) {
+async function open(count = 1, inFront?: (ptyId: number) => Promise<boolean>) {
   seed(count);
   if (count > 1) window.localStorage.setItem(DOCK_ENTRY, serializeDockPrefs({ ...defaultDockPrefs(), view: oneView("p1") }));
-  const fake = fakeSessions();
+  const fake = fakeSessions(undefined, null, inFront);
   await mount(fake.sessions);
   toggle();
   await vi.waitFor(() => expect(fake.sessions.getSnapshot().get("p1")?.phase).toBe("running"));
@@ -653,11 +657,56 @@ describe("숨기기와 끝내기", () => {
     expect([kills, tabs()]).toEqual([[1], ["p2"]]);
   });
 
-  it("턴을 끝낸 도구(끝남)는 묻지 않고 끝낸다", async () => {
-    const { signal, kills } = await open(2);
-    signal(1, "turn-done");
-    inPane({ code: "KeyW", key: "w", metaKey: true });
-    expect([q("local-terminal-close-confirm"), kills, tabs()]).toEqual([null, [1], ["p2"]]);
+  // #8126: 안에서 무엇이 돌고 있으면 한 번 묻고, 빈 셸이면 바로 끝낸다. 무엇이 도는지는 데스크탑이 답한다.
+  describe("도는 것이 있을 때만 묻는다", () => {
+    const end = () => inPane({ code: "KeyW", key: "w", metaKey: true });
+    const settle = () => act(async () => undefined);
+
+    it("빈 셸은 묻지 않고 바로 끝낸다", async () => {
+      const inFront = vi.fn(async () => false);
+      const { kills } = await open(2, inFront);
+      end();
+      await settle();
+      expect([q("local-terminal-close-confirm"), kills, tabs()]).toEqual([null, [1], ["p2"]]);
+      expect(inFront.mock.calls).toEqual([[1]]);
+    });
+
+    it.each([
+      ["앞에 도는 명령이 있으면", async () => true],
+      ["데스크탑이 답하지 못하면", async () => Promise.reject(new Error("the terminal did not say"))],
+    ])("%s 묻는다", async (_when, inFront) => {
+      const { kills } = await open(2, inFront);
+      end();
+      await settle();
+      expect([q("local-terminal-close-confirm") !== null, kills, tabs()]).toEqual([true, [], ["p1", "p2"]]);
+    });
+
+    it("도구로 연 세션은 턴을 끝냈어도 묻는다: 그 도구가 돌고 있다", async () => {
+      seed(1);
+      const { sessions, signal, kills } = fakeSessions(undefined, null, async () => false);
+      sessions.setPendingProgram("p1", { kind: "harness", id: "claude" });
+      await mount(sessions);
+      toggle();
+      await vi.waitFor(() => expect(sessions.getSnapshot().get("p1")?.phase).toBe("running"));
+      signal(1, "turn-done");
+      end();
+      expect([q("local-terminal-close-confirm") !== null, kills]).toEqual([true, []]);
+    });
+
+    it("답을 기다리는 사이 다시 눌러도 한 번만 끝내고, 그사이 판을 숨겼으면 묻는 창을 세우지 않는다", async () => {
+      const answers: ((busy: boolean) => void)[] = [];
+      const { kills } = await open(2, () => new Promise((done) => answers.push(done)));
+      end();
+      end();
+      expect(answers).toHaveLength(1);
+      toggle();
+      await act(async () => answers[0]!(true));
+      toggle();
+      expect([q("local-terminal-close-confirm"), kills, tabs()]).toEqual([null, [], ["p1", "p2"]]);
+      end();
+      await act(async () => answers[1]!(false));
+      expect([kills, tabs()]).toEqual([[1], ["p2"]]);
+    });
   });
 
   it("숨기면 열어 둔 물음도 거둔다: 다시 열었을 때 그것부터 서지 않는다", async () => {

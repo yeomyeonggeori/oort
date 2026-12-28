@@ -3449,7 +3449,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "L’ajout direct est bloqué · Vérifiez la portée de lecture via l’approbation habituelle ou les réglages."
+      "value": "L’ajout direct n’est pas possible · Vérifiez ce qu’il peut lire sur la carte d’approbation ou dans les réglages."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

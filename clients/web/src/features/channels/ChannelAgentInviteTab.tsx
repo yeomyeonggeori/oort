@@ -82,7 +82,7 @@ function TeamAgentCard({
   const formatMessage = useFormatMessage();
   const perm = describeQuickAddPermission(candidate, channelName);
   const authModeRef = describeQuickAddAuthMode(candidate.authMode);
-  const brandLabel = formatMessage(describeQuickAddBrand(candidate.verifiedBrandBadge));
+  const brandLabel = describeQuickAddBrand(candidate.verifiedBrandBadge).map((key) => formatMessage(key)).join(" · ");
   const channelSummary = channelInfo ? describeQuickAddChannel(channelInfo) : null;
   const safeToApprove = isQuickAddCandidateSafeToApprove(candidate);
   // 채널 멤버라는 사실(alreadyChannelMember)과 연결 승인 완료를 혼동하지 않는다.

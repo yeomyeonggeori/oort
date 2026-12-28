@@ -849,6 +849,12 @@ export const desktopPty = {
     if (!IS_TAURI) throw new Error("local terminal unavailable");
     await invoke<void>("pty_ack", { id, bytes });
   },
+
+  /** Is a program running in front of the shell? Read-only (`tcgetpgrp`); it does not say which. Rejects when the shell cannot tell. */
+  async inFront(id: number): Promise<boolean> {
+    if (!IS_TAURI) throw new Error("local terminal unavailable");
+    return await invoke<boolean>("pty_in_front", { id });
+  },
 };
 
 // ---- local git reads (#2855) --------------------------------------------------

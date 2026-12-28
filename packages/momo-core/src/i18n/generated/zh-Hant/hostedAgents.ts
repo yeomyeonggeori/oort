@@ -3369,7 +3369,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "無法直接新增 · 請透過原有核准流程或連線設定確認讀取範圍。"
+      "value": "無法直接新增 · 請在核准卡片或連線設定中確認讀取範圍。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

@@ -70,15 +70,17 @@ function profile(overrides: Partial<AgentProfile> = {}): AgentProfile {
 
 describe("프로필 카드", () => {
   it("모델은 프로필 선택 > 에이전트 기본 > 없음 순으로 읽고, 상속을 상속이라 말한다", () => {
-    const agent = { ...member("A", "agent", "김인턴"), agentModel: "hermes-agent" };
-    const label = (saved: AgentProfile | null, row: RosterMember) => effectiveModelLabel(koreanFormatMessage, saved, row);
+    const agent = { ...member("A", "agent", "김인턴"), agentModel: "hermes-large" };
+    const label = (saved: AgentProfile | null, row: RosterMember) => effectiveModelLabel(saved, row, "기본 AI를 따라요");
     expect(label(profile({ modelPref: "gpt-5.6" }), agent)).toBe("gpt-5.6");
-    expect(label(profile(), agent)).toBe("hermes-agent (에이전트 기본)");
+    expect(label(profile(), agent)).toBe("hermes-large (에이전트 기본)");
     expect(label(null, member("A", "agent", "김인턴"))).toBe("지정된 모델 없음");
     // 서버의 자리 이름은 모델이 아니다: 고른 값으로도 상속값으로도 나오지 않는다(#8126).
-    const cometto = { ...agent, agentModel: "team-ai-default" };
-    expect(label(profile(), cometto)).toBe("기본 AI를 따라요");
-    expect(label(profile({ modelPref: "team-ai-default" }), cometto)).toBe("기본 AI를 따라요");
+    for (const placeholder of ["team-ai-default", "hosted-agent", "hermes-agent"]) {
+      const cometto = { ...agent, agentModel: placeholder };
+      expect(label(profile(), cometto), placeholder).toBe("기본 AI를 따라요");
+      expect(label(profile({ modelPref: placeholder }), cometto), placeholder).toBe("기본 AI를 따라요");
+    }
   });
 
   it("추론 강도의 빈칸은 '고르지 않음'과 '축이 없음'을 구분한다", () => {

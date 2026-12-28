@@ -3441,7 +3441,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "Quick-add is disabled · Verify the read scope through the existing approval flow or connection settings."
+      "value": "It can’t be added right away · Check what it can read on the approval card or in connection settings."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

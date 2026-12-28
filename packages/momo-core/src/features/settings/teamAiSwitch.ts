@@ -151,7 +151,7 @@ export function teamAiSwitchLabel(helperName: string): string {
 }
 
 export function teamAiSwitchDescription(helperName: string): string {
-  return `켜면 「${helperName}」 에이전트가 생기고, 부른 사람의 메시지 한 개와 채널·멤버 이름 목록만 AI 허브 › 기본 AI의 「팀 에이전트의 답」 줄에 정한 모델로 보내요. 다른 채널 글과 기억은 보내지 않아요. 사용량 한도는 정하지 않으면 없고, AI 허브 › 팀 API 키의 「사용 한도」에서 정할 수 있어요.`;
+  return `켜면 「${helperName}」 에이전트가 생기고, 부른 사람의 메시지와 채널·멤버 이름을 AI 허브 › 기본 AI의 「팀 에이전트의 답」 줄에 정한 모델로 보내요. 1:1과 두 사람 대화에서는 부른 사람이 앞서 쓴 글과 거기에 한 답도 함께 보내요. 다른 글은 답에 필요할 때 부른 사람이 볼 수 있는 것만 찾아 보내요. 사용량 한도는 정하지 않으면 없고, AI 허브 › 팀 API 키의 「사용 한도」에서 정할 수 있어요.`;
 }
 
 export function teamAiSwitchBusyLabel(next: boolean, helperName: string): string {

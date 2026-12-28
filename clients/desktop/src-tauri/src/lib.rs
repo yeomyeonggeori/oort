@@ -322,6 +322,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             pty::pty_ack,
+            pty::pty_in_front,
             git_read::workbench_git_read,
             start_folder::workbench_folder_pick,
             start_folder::workbench_folder_inspect,

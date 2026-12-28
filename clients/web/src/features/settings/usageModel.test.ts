@@ -20,6 +20,7 @@ import {
   isEmptyUsage,
   largestCost,
   modelRowLabel,
+  usageModelRows,
   parseUsageSummary,
   peakBucket,
   percentOf,
@@ -552,5 +553,16 @@ describe("breakdown row labels", () => {
     expect(modelRowLabel(koreanFormatMessage, "team-ai-default")).toBe("기본 AI");
     expect(modelRowLabel(koreanFormatMessage, "")).toBe("이름 없는 모델");
     expect(modelRowLabel(koreanFormatMessage, "   ")).toBe("이름 없는 모델");
+  });
+
+  it("folds the server's placeholder names into one 기본 AI row (#8126)", () => {
+    const row = (model: string, costMicroUsd: number) => ({ model, costMicroUsd, promptTokens: costMicroUsd * 2, completionTokens: 1 });
+    expect(usageModelRows([row("claude-opus-5", 30), row("team-ai-default", 25), row("hermes-agent", 10)])).toEqual([
+      { ...row("team-ai-default", 35), completionTokens: 2 },
+      row("claude-opus-5", 30),
+    ]);
+    // 하나뿐이면 장부 그대로다. 이름이 없는 줄은 다른 말이라 섞지 않는다.
+    const plain = [row("hermes-agent", 9), row("", 4)];
+    expect(usageModelRows(plain)).toEqual(plain);
   });
 });
