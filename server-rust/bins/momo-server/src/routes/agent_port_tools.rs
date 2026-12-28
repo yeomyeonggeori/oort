@@ -3311,8 +3311,8 @@ async fn jobs_claim(
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
                 // (`job_conversation`). Bounded: one page per job, for the first
-                // few jobs of the call. `work.recentMessages` stays what it was —
-                // the snapshot taken when the job was queued.
+                // few jobs of the call. `work.recentMessages` is the window the job
+                // was queued with, brought up to date below.
                 if content_allowed
                     && (!is_signal_job || signal_scope.is_some())
                     && jobs.len() < CLAIM_CONVERSATION_JOBS
@@ -3333,6 +3333,16 @@ async fn jobs_claim(
                 }
                 jobs.push(entry);
             }
+            // #8092: whatever the rules above left of the windows leaves as it is now — every job
+            // of the call in one statement.
+            momo_messaging::refresh_context_windows_in_tx(
+                conn,
+                caller.agent_member_id,
+                jobs.iter_mut()
+                    .filter_map(|job| job.pointer_mut("/work/recentMessages")?.as_array_mut())
+                    .collect(),
+            )
+            .await?;
             Ok(Ok(jobs))
         })
     })
@@ -3758,6 +3768,17 @@ async fn job_start(
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
             }
+            // #8092: the window leaves as it is now, taken up again too.
+            momo_messaging::refresh_context_windows_in_tx(
+                conn,
+                caller.agent_member_id,
+                answer
+                    .pointer_mut("/job/work/recentMessages")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .collect(),
+            )
+            .await?;
             Ok(Ok(answer))
         })
     })
