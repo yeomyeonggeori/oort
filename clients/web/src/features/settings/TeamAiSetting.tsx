@@ -5,12 +5,12 @@ import {
   readTeamAiSwitch,
   setTeamAiSwitch,
   TEAM_AI_SECTION_DESCRIPTION,
-  TEAM_AI_SWITCH_LABEL,
   teamAiHelperName,
   teamAiSaveErrorCopy,
   teamAiSectionTitle,
   teamAiSwitchBusyLabel,
   teamAiSwitchDescription,
+  teamAiSwitchLabel,
 } from "@momo/core/features/settings/teamAiSwitch";
 import { memberFor } from "@momo/core/features/workspace/directory";
 import { Switch } from "@/design/ui/switch";
@@ -21,7 +21,7 @@ import { CardBody } from "./workTierPolicy";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
-// 설정 › 워크스페이스 › 「oort 도우미」 (ADR-0201 D8, #3836).
+// 설정 › 워크스페이스 › 팀 AI의 이름(처음은 「코메토」) (ADR-0201 D8, #3836).
 //
 // **이 카드는 확인된 뒤에만 선다.** 운영자 전용 가방을 읽지 못하면(구성원 403) 아무 것도
 // 그리지 않고, 서버가 스위치를 아는지 확인하지 못해도 그리지 않는다(판정은 코어
@@ -49,7 +49,7 @@ export function TeamAiSetting({
     staleTime: 30_000,
   });
   const state = bag.data === undefined ? null : readTeamAiSwitch(bag.data);
-  // 제목과 설명이 부르는 이름은 도우미 멤버의 표시 이름이다(ADR-0201 증보 v3 B10-7).
+  // 제목과 설명 · 스위치가 부르는 이름은 팀 AI 멤버의 표시 이름이다(ADR-0201 증보 v3 B10-7).
   const directory = useDirectory(workspaceId);
   const helperName = teamAiHelperName(
     memberFor(directory.directory, state?.memberId ?? undefined)
@@ -91,8 +91,8 @@ export function TeamAiSetting({
         label={
           <span aria-live="polite">
             {save.isPending
-              ? teamAiSwitchBusyLabel(shownEnabled)
-              : TEAM_AI_SWITCH_LABEL}
+              ? teamAiSwitchBusyLabel(shownEnabled, helperName)
+              : teamAiSwitchLabel(helperName)}
           </span>
         }
         description={teamAiSwitchDescription(helperName)}

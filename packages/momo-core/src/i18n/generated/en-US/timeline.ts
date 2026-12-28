@@ -6683,19 +6683,67 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.limitOperatorOff": [
     {
       "type": 0,
-      "value": "The server operator has paused the helper"
+      "value": "The server operator has paused "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.limitTeamMonth": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "Used up the helper’s usage for this month"
+      "value": " used up its usage for this month"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.limitUnknown": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "Reached the helper’s usage limit"
+      "value": " reached its usage limit"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.proposalAuthority": [
@@ -6713,7 +6761,15 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.proposalLine": [
     {
       "type": 0,
-      "value": "Helper proposal · requested by "
+      "value": "Proposed by "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · requested by "
     },
     {
       "type": 1,
@@ -6723,13 +6779,37 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.proposalLineUnknown": [
     {
       "type": 0,
-      "value": "Helper proposal · couldn't confirm who asked"
+      "value": "Proposed by "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · couldn't confirm who asked"
     }
   ],
   "timeline.teamAi.rationaleLabel": [
     {
       "type": 0,
-      "value": "Reason written by the helper"
+      "value": "Reason written by "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.rationaleNote": [
@@ -6747,13 +6827,49 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.reasonOutOfScope": [
     {
       "type": 0,
-      "value": "Too big for the helper to do directly"
+      "value": "Too big for "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to do directly"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.reasonOverBudget": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "Used up the helper’s usage for today"
+      "value": " used up its usage for today"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.reasonRateLimited": [
@@ -6764,8 +6880,24 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.reasonSlow": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "The helper didn't answer in time"
+      "value": " didn't answer in time"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAiDelegate.failed": [

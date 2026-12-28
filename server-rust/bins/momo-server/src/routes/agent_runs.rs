@@ -227,7 +227,7 @@ pub async fn create(
                     return Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         TEAM_AI_USE_MENTION,
-                        "도우미는 멘션이나 DM으로 불러 주세요",
+                        "이 에이전트는 멘션이나 DM으로 불러 주세요",
                     )));
                 }
                 // ADR-0113 증보 2 E3 (#3938) — an agent that runs its owner's

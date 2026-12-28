@@ -1913,14 +1913,19 @@ export const argumentSpecs = {
     "limit": "number"
   },
   "settings.aiLimits.cleared": {},
-  "settings.aiLimits.delegationsHint": {},
+  "settings.aiLimits.delegationsHint": {
+    "agent": "string",
+    "josa": "string"
+  },
   "settings.aiLimits.delegationsLabel": {},
   "settings.aiLimits.delegationsToday": {
     "limit": "number",
     "used": "number"
   },
   "settings.aiLimits.delegationsValueLabel": {},
-  "settings.aiLimits.description": {},
+  "settings.aiLimits.description": {
+    "agent": "string"
+  },
   "settings.aiLimits.errorEmpty": {},
   "settings.aiLimits.errorInvalidCount": {},
   "settings.aiLimits.errorInvalidDelegations": {},
@@ -1948,7 +1953,9 @@ export const argumentSpecs = {
     "time": "string"
   },
   "settings.aiLimits.retry": {},
-  "settings.aiLimits.rowHint": {},
+  "settings.aiLimits.rowHint": {
+    "agent": "string"
+  },
   "settings.aiLimits.save": {},
   "settings.aiLimits.saved": {},
   "settings.aiLimits.saveFailed": {},
@@ -1964,8 +1971,14 @@ export const argumentSpecs = {
   },
   "settings.aiLimits.searchesUnit": {},
   "settings.aiLimits.searchesValueLabel": {},
-  "settings.aiLimits.searchHint": {},
-  "settings.aiLimits.stopHint": {},
+  "settings.aiLimits.searchHint": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "settings.aiLimits.stopHint": {
+    "agent": "string",
+    "josa": "string"
+  },
   "settings.aiLimits.title": {},
   "settings.aiLimits.tokensLabel": {},
   "settings.aiLimits.tokensOfLimit": {
@@ -1990,7 +2003,10 @@ export const argumentSpecs = {
   "settings.aiLimits.usdInactive": {},
   "settings.aiLimits.usdLabel": {},
   "settings.aiLimits.usdModelUnpriced": {},
-  "settings.aiLimits.usdNoUsageYet": {},
+  "settings.aiLimits.usdNoUsageYet": {
+    "agent": "string",
+    "josa": "string"
+  },
   "settings.aiLimits.usdOfLimit": {
     "limit": "string",
     "spent": "string"
@@ -4116,11 +4132,11 @@ export interface MessageArgs {
   "settings.aiLimits.ceilingSearches": { limit: number };
   "settings.aiLimits.ceilingTokens": { limit: number };
   "settings.aiLimits.cleared": Record<string, never>;
-  "settings.aiLimits.delegationsHint": Record<string, never>;
+  "settings.aiLimits.delegationsHint": { agent: string; josa: string };
   "settings.aiLimits.delegationsLabel": Record<string, never>;
   "settings.aiLimits.delegationsToday": { limit: number; used: number };
   "settings.aiLimits.delegationsValueLabel": Record<string, never>;
-  "settings.aiLimits.description": Record<string, never>;
+  "settings.aiLimits.description": { agent: string };
   "settings.aiLimits.errorEmpty": Record<string, never>;
   "settings.aiLimits.errorInvalidCount": Record<string, never>;
   "settings.aiLimits.errorInvalidDelegations": Record<string, never>;
@@ -4138,7 +4154,7 @@ export interface MessageArgs {
   "settings.aiLimits.resetsDate": { date: string; time: string };
   "settings.aiLimits.resetsDay": { day: string; time: string };
   "settings.aiLimits.retry": Record<string, never>;
-  "settings.aiLimits.rowHint": Record<string, never>;
+  "settings.aiLimits.rowHint": { agent: string };
   "settings.aiLimits.save": Record<string, never>;
   "settings.aiLimits.saved": Record<string, never>;
   "settings.aiLimits.saveFailed": Record<string, never>;
@@ -4149,8 +4165,8 @@ export interface MessageArgs {
   "settings.aiLimits.searchesToday": { used: number };
   "settings.aiLimits.searchesUnit": Record<string, never>;
   "settings.aiLimits.searchesValueLabel": Record<string, never>;
-  "settings.aiLimits.searchHint": Record<string, never>;
-  "settings.aiLimits.stopHint": Record<string, never>;
+  "settings.aiLimits.searchHint": { agent: string; josa: string };
+  "settings.aiLimits.stopHint": { agent: string; josa: string };
   "settings.aiLimits.title": Record<string, never>;
   "settings.aiLimits.tokensLabel": Record<string, never>;
   "settings.aiLimits.tokensOfLimit": { limit: number; used: number };
@@ -4164,7 +4180,7 @@ export interface MessageArgs {
   "settings.aiLimits.usdInactive": Record<string, never>;
   "settings.aiLimits.usdLabel": Record<string, never>;
   "settings.aiLimits.usdModelUnpriced": Record<string, never>;
-  "settings.aiLimits.usdNoUsageYet": Record<string, never>;
+  "settings.aiLimits.usdNoUsageYet": { agent: string; josa: string };
   "settings.aiLimits.usdOfLimit": { limit: string; spent: string };
   "settings.aiLimits.usdThisMonth": { spent: string };
   "settings.aiLimits.usdUnavailableNow": Record<string, never>;

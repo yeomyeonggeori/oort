@@ -8,15 +8,16 @@ import {
   type TeamAiSwitchableBundle,
 } from "@momo/core/features/settings/teamAiRoles";
 import { TEAM_AI_ROLE_COPY, teamAiRoleNoticeKey } from "@momo/core/features/settings/teamAiCopyKeys";
+import { teamAiNameArgs } from "@momo/core/features/settings/teamAiName";
 import { hermesRowUnavailable, hermesSettingsVisible } from "@momo/core/features/settings/teamAiHermesView";
 import type { TeamAiDelegationStatus } from "@momo/core/features/settings/teamAiLimits";
 import { Switch } from "@/design/ui/switch";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
-// 도우미 역할 일곱 묶음의 스위치 목록 (ADR-0201 증보 v3 B3, #4945).
+// 팀 AI 역할 일곱 묶음의 스위치 목록 (ADR-0201 증보 v3 B3, #4945).
 //
-// 온보딩 단계(고른 값을 들고 있다가 「도우미 켜기」에서 한 번에 쓴다)와 설정 패널(누르는 즉시
+// 온보딩 단계(고른 값을 들고 있다가 「코메토 켜기」에서 한 번에 쓴다)와 설정 패널(누르는 즉시
 // 저장한다)이 **같은 목록**을 그린다. 이 파일은 그리기만 한다: 켜짐 판정·기본값은 코어
 // `teamAiRoles`, 문구는 사전 `teamAi.roles.*`, 저장은 부르는 쪽 몫이다.
 //
@@ -35,6 +36,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 function RoleRow({
   id,
+  agentName,
   checked,
   disabled,
   rowNotice,
@@ -43,6 +45,7 @@ function RoleRow({
   unavailable = null,
 }: {
   id: TeamAiBundle;
+  agentName: string;
   checked: boolean;
   disabled: boolean;
   rowNotice: boolean;
@@ -86,7 +89,7 @@ function RoleRow({
         </span>
         {noticeKey === null ? null : (
           <span id={noticeId} className="break-keep text-meta text-ink-muted" data-testid={noticeTestId}>
-            {formatMessage(noticeKey)}
+            {formatMessage(noticeKey, teamAiNameArgs(agentName))}
           </span>
         )}
         {unavailable === null ? null : (
@@ -110,6 +113,7 @@ function RoleRow({
 }
 
 export function TeamAiRolesList({
+  agentName,
   roles,
   onToggle,
   disabled = false,
@@ -119,6 +123,8 @@ export function TeamAiRolesList({
   labelledBy,
   hermes = null,
 }: {
+  /** 행의 고지가 부르는 팀 AI의 지금 이름. */
+  agentName: string;
   roles: TeamAiRoles;
   onToggle: (bundle: TeamAiSwitchableBundle, next: boolean) => void;
   /** 오프라인이거나 저장 중이라 지금은 어느 묶음도 바꿀 수 없다. */
@@ -151,6 +157,7 @@ export function TeamAiRolesList({
         <RoleRow
           key={id}
           id={id}
+          agentName={agentName}
           checked={roles[id]}
           disabled={disabled || busyBundle === id}
           rowNotice={rowNotices}
@@ -161,6 +168,7 @@ export function TeamAiRolesList({
       {hermesShown && (
         <RoleRow
           id={TEAM_AI_HERMES_BUNDLE}
+          agentName={agentName}
           checked={roles.hermes}
           disabled={disabled || busyBundle === TEAM_AI_HERMES_BUNDLE}
           rowNotice

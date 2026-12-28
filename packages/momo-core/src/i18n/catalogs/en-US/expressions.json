@@ -256,7 +256,7 @@
   "expressions.set.decline": "No thanks",
   "expressions.set.faceOnly": "Only the person shown can approve this.",
   "expressions.set.offline": "Try again when you are connected.",
-  "expressions.set.unreadable": "Could not read this picture set. Ask the assistant to make it again.",
+  "expressions.set.unreadable": "Could not read this picture set. Ask {agent} to make it again.",
   "expressions.set.errorGeneric": "The decision did not go through. Check your access and connection, then try again.",
   "expressions.set.errorStale": "The pictures changed. Reload the card and choose again.",
   "expressions.set.errorTaken": "Every name you picked is already taken. Pick other pictures.",

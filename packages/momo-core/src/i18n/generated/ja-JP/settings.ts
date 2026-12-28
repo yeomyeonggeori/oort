@@ -346,7 +346,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "チームAPIキーを使うアシスタントの1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。"
+      "value": "チームAPIキーを使う"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "の1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。"
     }
   ],
   "settings.aiLimits.usdInactive": [

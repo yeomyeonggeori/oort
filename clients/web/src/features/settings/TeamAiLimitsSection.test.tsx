@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "@momo/core/lib/api";
+import { ApiError, type RosterMember } from "@momo/core/lib/api";
 import type { TeamAiLimitsStatus } from "@momo/core/features/settings/teamAiLimits";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
@@ -25,7 +25,15 @@ vi.mock("@momo/core/features/settings/teamAiLimits", async (importOriginal) => {
   };
 });
 
+const roster = vi.hoisted(() => ({ rows: [] as RosterMember[] }));
+vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/workspace/useWorkspace")>();
+  const { makeDirectory } = await import("@momo/core/features/workspace/directory");
+  return { ...actual, useDirectory: () => ({ data: roster.rows, directory: makeDirectory(roster.rows) }) };
+});
+
 const WS = "00000000-0000-7000-8000-000000000001";
+const HELPER = "00000000-0000-7000-8000-0000000000a1";
 const HOUR = 3_600_000;
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
@@ -40,6 +48,7 @@ beforeAll(async () => {
 beforeEach(() => {
   fetchBag.mockReset();
   saveLimits.mockReset();
+  roster.rows = [];
 });
 
 afterEach(() => {
@@ -318,7 +327,22 @@ describe("금액 한도", () => {
     );
     view = await mount();
     expect(toggle(view, "monthlyUsd")?.disabled).toBe(true);
-    expect(view.textContent).toContain("도우미가 한 번 답한 뒤에 켤 수 있어요.");
+    expect(view.textContent).toContain("코메토가 한 번 답한 뒤에 켤 수 있어요.");
+  });
+
+  it("한도가 걸리는 팀 AI를 그 워크스페이스의 이름으로 부른다 (#8097)", async () => {
+    roster.rows = [
+      { id: HELPER, workspaceId: WS, kind: "agent", status: "active", handle: "cometto", displayName: "라봇" } as RosterMember,
+    ];
+    fetchBag.mockResolvedValue({
+      ...bagOf(status({ monthlyUsdAvailable: false, monthlyUsdUnavailableReason: "no_usage_yet" })),
+      team_ai_agent_member_id: HELPER,
+    });
+    const text = (await mount()).textContent ?? "";
+    expect(text).toContain("팀 API 키를 쓰는 라봇의 사용 한도를 팀이 정해요.");
+    expect(text).toContain("넘으면 라봇이 멈추고 다른 에이전트에게 맡기는 버튼이 나와요.");
+    expect(text).toContain("라봇이 한 번 답한 뒤에 켤 수 있어요.");
+    expect(text).not.toMatch(/도우미|코메토/);
   });
 
   it("추정이 섞인 금액은 「약 … 이상」이고 단가 없는 실행 수를 말한다", async () => {

@@ -826,13 +826,13 @@ export const catalog: MessageCatalog = {
   "blocked.turnOnHelper.offline": [
     {
       "type": 0,
-      "value": "You're offline, so you can't turn on the helper right now. You can continue once you're connected again."
+      "value": "You're offline, so you can't turn on Cometto right now. You can continue once you're connected again."
     }
   ],
   "blocked.turnOnHelper.serverUnreachable": [
     {
       "type": 0,
-      "value": "We can't reach the server, so you can't turn on the helper right now. You can continue once we're connected again."
+      "value": "We can't reach the server, so you can't turn on Cometto right now. You can continue once we're connected again."
     }
   ],
   "blocked.unlinkDevice.offline": [

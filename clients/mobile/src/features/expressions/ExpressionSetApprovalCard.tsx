@@ -118,6 +118,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 }
 
 export function ExpressionSetApprovalCard({
+  agentName,
   card,
   set,
   result,
@@ -126,6 +127,8 @@ export function ExpressionSetApprovalCard({
   nowMs,
   onSettled,
 }: {
+  /** 카드를 올린 팀 AI의 지금 이름. */
+  agentName: string;
   card: AgentApprovalCard;
   set: ExpressionSetApproval | null;
   result: ExpressionSetResult | null;
@@ -267,7 +270,7 @@ export function ExpressionSetApprovalCard({
   if (!store) {
     return (
       <Sentence style={styles.body} testID="expression-set-unreadable">
-        {formatMessage('expressions.set.unreadable')}
+        {formatMessage('expressions.set.unreadable', {agent: agentName})}
       </Sentence>
     );
   }
@@ -294,7 +297,7 @@ export function ExpressionSetApprovalCard({
       {open && usable === null ? (
         <>
           <Sentence style={styles.body} testID="expression-set-unreadable">
-            {formatMessage('expressions.set.unreadable')}
+            {formatMessage('expressions.set.unreadable', {agent: agentName})}
           </Sentence>
           <PillRow>
             <PillButton

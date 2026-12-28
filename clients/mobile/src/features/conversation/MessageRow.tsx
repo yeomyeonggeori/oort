@@ -233,13 +233,14 @@ import {
   teamAiProposalLine,
 } from '@momo/core/features/timeline/teamAi';
 // 「먼저 제안」(ADR-0186 증보 v5 U-c, #4705): 아무도 부르지 않았는데 에이전트가 올린 카드의 표시는
-// 카드 머리 제목 끝의 꼬리표(`approvalHeadTitle`)와 사유 줄의 이름표(`rationaleTag`: 도우미 · 먼저
+// 카드 머리 제목 끝의 꼬리표(`approvalHeadTitle`)와 사유 줄의 이름표(`rationaleTag`: 팀 AI · 먼저
 // 제안 · 평문의 세 갈래) 둘뿐이다. 웹과 같은 함수를 코어에서 읽는다.
 import {
   approvalHeadTitle,
   resolveApprovalCard,
   rationaleTag,
 } from '@momo/core/features/timeline/agentInitiative';
+import {teamAiNameOf} from '@momo/core/features/settings/teamAiName';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
 import {
   ApprovalMessagePreview,
@@ -253,7 +254,7 @@ import {
   WORKSPACE_WIDE_VALUE,
 } from '@momo/core/features/approvals/actionRows';
 
-/** 도우미 줄이 아닐 때 넘기는 빈 이름 목록. 렌더마다 새 배열을 만들지 않는다. */
+/** 팀 AI 줄이 아닐 때 넘기는 빈 이름 목록. 렌더마다 새 배열을 만들지 않는다. */
 const NO_NAMES: readonly string[] = [];
 import {
   commandSuggestCard,
@@ -1859,19 +1860,22 @@ function ApprovalFooter({
  */
 function ApprovalActionRows({
   action,
+  agentName,
   origin,
   styles,
 }: {
   action: AgentApprovalAction;
+  /** 카드를 올린 에이전트의 지금 이름. 팀 AI 카드의 사유 이름표가 부른다(#8097). */
+  agentName: string;
   /**
-   * 사유가 누구의 글인지 가르는 카드의 두 사실(ADR-0201 D6-3 도우미 · ADR-0186 v5 먼저 제안).
+   * 사유가 누구의 글인지 가르는 카드의 두 사실(ADR-0201 D6-3 팀 AI · ADR-0186 v5 먼저 제안).
    * 꼬리표는 코어 `rationaleTag` 가 웹과 같은 갈래로 고른다.
    */
   origin: Pick<AgentApprovalCard, 'proposedVia' | 'agentInitiated'>;
   styles: ReturnType<typeof buildStyles>;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
-  const tag = rationaleTag(origin);
+  const tag = rationaleTag(formatMessage, origin, agentName);
   return (
     <View style={styles.factRows} testID="approval-action-rows">
       {action.rows.map(row => (
@@ -1904,9 +1908,9 @@ function ApprovalActionRows({
       ) : null}
       {action.rationale !== null ? (
         <FactRow
-          label={formatMessage(tag.labelKey)}
+          label={tag.label}
           value={action.rationale}
-          {...(tag.noteKey !== null ? {note: formatMessage(tag.noteKey)} : {})}
+          {...(tag.note !== null ? {note: tag.note} : {})}
           styles={styles}
           testID="approval-action-rationale"
         />
@@ -2093,12 +2097,15 @@ function AgentCard({
       viewerMemberId,
       nameFor: id => memberFor(directory, id)?.displayName,
     });
+    // 카드를 올린 에이전트의 지금 이름(#8097).
+    const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
     // 이모티콘 세트의 두 카드(ADR-0218 §12, #5463): 같은 행동 승인 카드의 길 위에서 자기 모양으로 선다. 일반 승인·거부 단추는 세우지 않는다
     // (계획 카드는 썸네일·고지를 본 채로, 세트 카드는 칸을 고른 채로만 결정된다).
     if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) {
       return (
         <AgentCardFrame testID="agent-card">
           <ExpressionPlanCard
+            agentName={agentName}
             card={resolveApprovalCard(formatMessage, card)}
             plan={expressionCards?.plan ?? null}
             settledStatus={settledStatus}
@@ -2113,6 +2120,7 @@ function AgentCard({
       return (
         <AgentCardFrame testID="agent-card">
           <ExpressionSetApprovalCard
+            agentName={agentName}
             card={resolveApprovalCard(formatMessage, card)}
             set={expressionCards?.set ?? null}
             result={expressionCards?.result ?? null}
@@ -2161,7 +2169,7 @@ function AgentCard({
         </View>
         {/* 서버가 쓴 한국어 문장이다. 접히면 어절에서 접는다 — 기본 줄바꿈은
             「초 / 대 링크」처럼 낱말 가운데를 자른다(#2513 캡처 실측). */}
-        {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누구 권한으로 실행되는지를
+        {/* 팀 AI가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누구 권한으로 실행되는지를
             결정 **전에** 말한다. 이름은 디렉터리가 먼저, 없으면 서버가 박은 이름. */}
         {card.proposedVia !== undefined && !card.proposedVia.hidden ? (
           <View style={styles.factRows}>
@@ -2169,6 +2177,7 @@ function AgentCard({
               label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)}
               value={teamAiProposalLine(
                 formatMessage,
+                agentName,
                 memberFor(directory, card.proposedVia.requesterId ?? undefined)
                   ?.displayName ?? card.proposedVia.requesterName,
               )}
@@ -2186,6 +2195,7 @@ function AgentCard({
             호출 승인 그대로다. */}
         {card.action !== null ? (
           <ApprovalActionRows
+            agentName={agentName}
             action={card.action}
             origin={card}
             styles={styles}
@@ -3080,6 +3090,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const githubNoticeUrl = githubNotice?.url ?? null;
   // 손가락(띠의 버튼)과 로터(아래 `accessibilityActions`)가 같은 보내기와 상태를 쓴다
   // (#3844 design-review H-1). 행이 접근성 원소 하나라 띠의 버튼에 VoiceOver 가 닿지 않는다.
+  const delegatingMember =
+    teamAiDelegate === null
+      ? undefined
+      : memberFor(directory, teamAiDelegate.teamAiMemberId ?? message.authorMemberId);
+  const delegatingName = teamAiNameOf(formatMessage, delegatingMember);
   const teamAiSend = useTeamAiDelegateSend({
     delegate: teamAiDelegate,
     workspaceId: actions?.workspaceId,
@@ -3090,15 +3105,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       teamAiDelegate === null || verdictOf(teamAiDelegate.sourceMessageId) !== null
         ? null
         : delegateSourceBody(teamAiDelegate, message, quote),
-    teamAiNames:
-      teamAiDelegate === null
-        ? NO_NAMES
-        : teamAiCallNames(
-            memberFor(
-              directory,
-              teamAiDelegate.teamAiMemberId ?? message.authorMemberId,
-            ),
-          ),
+    teamAiNames: teamAiDelegate === null ? NO_NAMES : teamAiCallNames(delegatingMember),
     offline: approvalOffline === true,
   });
   // 1회 링크 (#2513). 행은 접근성 요소 **하나**라(아래 `accessible`) 카드 안의
@@ -3695,7 +3702,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       if (decisionRotor.canApprove) list.push({name: 'momoApprove', label: formatMessage('chat.request.approve')});
       list.push({name: 'momoReject', label: formatMessage('chat.request.reject')});
     }
-    // 도우미가 넘긴 줄의 「○○에게 맡기기」 (ADR-0201 D5). 요청자 본인에게만, 지금 누를 수
+    // 팀 AI가 넘긴 줄의 「○○에게 맡기기」 (ADR-0201 D5). 요청자 본인에게만, 지금 누를 수
     // 있을 때만 선다 — 띠의 버튼과 같은 조건이다(`useTeamAiDelegateSend`).
     teamAiSend.pressable.forEach((candidate, index) => {
       list.push({
@@ -4055,10 +4062,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             : quoteAccessibilityPhrase(drawnQuote, directory, formatMessage, quoteAttachmentCount)
           : null,
       }),
-      // 도우미가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
+      // 팀 AI가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
       ...teamAiDelegateSpoken(
         formatMessage,
         teamAiDelegate,
+        delegatingName,
         teamAiSend,
         approvalOffline === true,
       ),
@@ -4425,6 +4433,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             {teamAiDelegate ? (
               <TeamAiDelegateStrip
                 delegate={teamAiDelegate}
+                agentName={delegatingName}
                 send={teamAiSend}
                 offline={approvalOffline === true}
               />
@@ -6630,6 +6639,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     lineHeight: line.label,
     color: color.textMuted,
     minWidth: 72,
+    // 이름표가 에이전트의 이름을 부르기도 한다(#8097). 이름이 길면 이름표가 접히고, 값의 자리는 절반보다 좁아지지 않는다.
+    maxWidth: '50%',
   },
   factValue: {
     flex: 1,

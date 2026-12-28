@@ -2155,22 +2155,46 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.teamAi.limitOperatorDay": {},
-  "timeline.teamAi.limitOperatorOff": {},
-  "timeline.teamAi.limitTeamMonth": {},
-  "timeline.teamAi.limitUnknown": {},
+  "timeline.teamAi.limitOperatorOff": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.teamAi.limitTeamMonth": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.teamAi.limitUnknown": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAi.proposalAuthority": {},
   "timeline.teamAi.proposalLabel": {},
   "timeline.teamAi.proposalLine": {
+    "agent": "string",
     "name": "string"
   },
-  "timeline.teamAi.proposalLineUnknown": {},
-  "timeline.teamAi.rationaleLabel": {},
+  "timeline.teamAi.proposalLineUnknown": {
+    "agent": "string"
+  },
+  "timeline.teamAi.rationaleLabel": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAi.rationaleNote": {},
   "timeline.teamAi.reasonCouldNotPropose": {},
-  "timeline.teamAi.reasonOutOfScope": {},
-  "timeline.teamAi.reasonOverBudget": {},
+  "timeline.teamAi.reasonOutOfScope": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.teamAi.reasonOverBudget": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAi.reasonRateLimited": {},
-  "timeline.teamAi.reasonSlow": {},
+  "timeline.teamAi.reasonSlow": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAiDelegate.failed": {},
   "timeline.teamAiReply.appItem": {
     "calls": "number",
@@ -3268,20 +3292,20 @@ export interface MessageArgs {
   "timeline.teamAi.delegateReason": { reason: string };
   "timeline.teamAi.delegateSent": { name: string };
   "timeline.teamAi.limitOperatorDay": Record<string, never>;
-  "timeline.teamAi.limitOperatorOff": Record<string, never>;
-  "timeline.teamAi.limitTeamMonth": Record<string, never>;
-  "timeline.teamAi.limitUnknown": Record<string, never>;
+  "timeline.teamAi.limitOperatorOff": { agent: string; josa: string };
+  "timeline.teamAi.limitTeamMonth": { agent: string; josa: string };
+  "timeline.teamAi.limitUnknown": { agent: string; josa: string };
   "timeline.teamAi.proposalAuthority": Record<string, never>;
   "timeline.teamAi.proposalLabel": Record<string, never>;
-  "timeline.teamAi.proposalLine": { name: string };
-  "timeline.teamAi.proposalLineUnknown": Record<string, never>;
-  "timeline.teamAi.rationaleLabel": Record<string, never>;
+  "timeline.teamAi.proposalLine": { agent: string; name: string };
+  "timeline.teamAi.proposalLineUnknown": { agent: string };
+  "timeline.teamAi.rationaleLabel": { agent: string; josa: string };
   "timeline.teamAi.rationaleNote": Record<string, never>;
   "timeline.teamAi.reasonCouldNotPropose": Record<string, never>;
-  "timeline.teamAi.reasonOutOfScope": Record<string, never>;
-  "timeline.teamAi.reasonOverBudget": Record<string, never>;
+  "timeline.teamAi.reasonOutOfScope": { agent: string; josa: string };
+  "timeline.teamAi.reasonOverBudget": { agent: string; josa: string };
   "timeline.teamAi.reasonRateLimited": Record<string, never>;
-  "timeline.teamAi.reasonSlow": Record<string, never>;
+  "timeline.teamAi.reasonSlow": { agent: string; josa: string };
   "timeline.teamAiDelegate.failed": Record<string, never>;
   "timeline.teamAiReply.appItem": { calls: number; name: string };
   "timeline.teamAiReply.appItemVerb": { calls: number; name: string; verb: string };

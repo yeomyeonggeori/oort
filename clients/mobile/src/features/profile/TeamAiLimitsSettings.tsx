@@ -21,6 +21,9 @@ import {
   type LimitRowCopy,
   type LimitsLocale,
 } from '@momo/core/features/settings/teamAiLimitsView';
+import {teamAiNameOf} from '@momo/core/features/settings/teamAiName';
+import {readTeamAiSwitch} from '@momo/core/features/settings/teamAiSwitch';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import React, {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -75,14 +78,14 @@ function limitTestIds(base: string) {
 }
 
 /** 「관리자 설정」 카드의 한 행. 이 행이 서는 조건은 호출자가 가린다(소유자·관리자만). */
-export function TeamAiLimitsSettingRow({onPress}: {onPress: () => void}): React.JSX.Element {
+export function TeamAiLimitsSettingRow({helperName, onPress}: {helperName: string; onPress: () => void}): React.JSX.Element {
   const formatMessage = useFormatMessage();
   return (
     <ListRow
       title={formatMessage('settings.aiLimits.title')}
       accessory="chevron"
       onPress={onPress}
-      accessibilityHint={formatMessage('settings.aiLimits.rowHint')}
+      accessibilityHint={formatMessage('settings.aiLimits.rowHint', {agent: helperName})}
       testID="settings-team-ai-limits"
     />
   );
@@ -247,9 +250,11 @@ function LimitCard({
 
 export function TeamAiLimitsSettingsPage({
   workspaceId,
+  directory,
   onBack,
 }: {
   workspaceId: string;
+  directory: Directory;
   onBack: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -314,16 +319,21 @@ export function TeamAiLimitsSettingsPage({
     body = <SettingsNote testID="team-ai-limits-unsupported">{formatMessage('settings.aiLimits.unsupported')}</SettingsNote>;
   } else {
     const headerNote = limitsHeaderNote(status, locale);
+    // 가방은 서버만 쓰는 멤버 id 를 함께 싣는다: 문장은 그 멤버의 지금 이름을 부른다(#8097).
+    const agentName = teamAiNameOf(
+      formatMessage,
+      memberFor(directory, readTeamAiSwitch(query.data).memberId ?? undefined),
+    );
     body = (
       <>
-        <SettingsNote>{formatMessage('settings.aiLimits.description')}</SettingsNote>
+        <SettingsNote>{formatMessage('settings.aiLimits.description', {agent: agentName})}</SettingsNote>
         {headerNote !== null ? <SettingsNote testID="team-ai-limits-operator-off">{headerNote}</SettingsNote> : null}
         {offline ? <SettingsNote testID="team-ai-limits-offline">{formatMessage('settings.aiLimits.offline')}</SettingsNote> : null}
         {limitRows(status).map(row => (
           <LimitCard
             key={row.field}
             row={row}
-            copy={limitRowCopy(row, status, locale, now)}
+            copy={limitRowCopy(row, status, locale, now, agentName)}
             locale={locale}
             offline={offline}
             pendingHere={save.isPending && save.variables?.field === row.field}

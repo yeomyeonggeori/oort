@@ -1,5 +1,5 @@
 // =============================================================================
-// 팀 AI(「oort 도우미」)가 타임라인에 남기는 두 가지 (ADR-0201, #3836).
+// 팀 AI(처음 이름 「코메토」)가 타임라인에 남기는 두 가지 (ADR-0201, #3836).
 //
 //   ① 도우미가 올린 승인 카드: `props.proposed_via = {kind:"team_ai", requester_id,
 //      requester_name}` (D6-3). 카드는 ADR-0186 승인 카드 그대로이고, 달라지는 것은
@@ -18,6 +18,7 @@ import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { Message, RosterMember } from "../../lib/api";
 import { memberAliases } from "../routing/helperAliases";
+import { teamAiNameArgs, type TeamAiNamedKey } from "../settings/teamAiName";
 
 type Props = Record<string, unknown> | undefined;
 
@@ -47,7 +48,7 @@ export interface TeamAiProposal {
 /**
  * `props.proposed_via` 를 읽는다. 닫힌 세계다: `kind` 가 정확히 `team_ai` 일 때만
  * 값이고, 다른 종류(아직 없는 미래의 제안자)는 null 이라 카드에 아무 줄도 서지 않는다.
- * 모르는 출처를 「도우미 제안」으로 부르면 승인자가 잘못된 사실로 판단한다.
+ * 모르는 출처를 「코메토 제안」으로 부르면 승인자가 잘못된 사실로 판단한다.
  */
 export function parseTeamAiProposal(value: unknown): TeamAiProposal | null {
   const raw = record(value);
@@ -63,26 +64,27 @@ export function parseTeamAiProposal(value: unknown): TeamAiProposal | null {
 export const TEAM_AI_PROPOSAL_LABEL_KEY = "timeline.teamAi.proposalLabel" satisfies PlainMessageKey;
 
 /**
- * 「도우미 제안 · 요청: 김하늘」. 이름을 모르면 「요청한 사람을 확인하지 못했어요」로
- * 말한다. 이름을 지어내지 않는다.
+ * 「코메토 제안 · 요청: 김하늘」. 앞은 카드를 올린 팀 AI의 지금 이름이다(#8097). 부탁한 사람의 이름을 모르면
+ * 「요청한 사람을 확인하지 못했어요」로 말한다. 이름을 지어내지 않는다.
  */
 export function teamAiProposalLine(
   formatMessage: LocaleService["formatMessage"],
+  agentName: string,
   requesterName: string | null
 ): string {
   return requesterName === null
-    ? formatMessage("timeline.teamAi.proposalLineUnknown")
-    : formatMessage("timeline.teamAi.proposalLine", { name: requesterName });
+    ? formatMessage("timeline.teamAi.proposalLineUnknown", { agent: agentName })
+    : formatMessage("timeline.teamAi.proposalLine", { agent: agentName, name: requesterName });
 }
 
 /** D6-3 의 뒷부분. 실행은 도우미가 아니라 승인한 사람의 권한이다. */
 export const TEAM_AI_PROPOSAL_AUTHORITY_KEY = "timeline.teamAi.proposalAuthority" satisfies PlainMessageKey;
 
 /**
- * 도우미 카드의 사유 줄 이름표. 사유는 모델이 쓴 글이라 「사유」만 쓰면 서버가 확인한
+ * 팀 AI 카드의 사유 줄 이름표(「코메토가 쓴 사유」). 사유는 모델이 쓴 글이라 「사유」만 쓰면 서버가 확인한
  * 사실처럼 읽힌다. 위의 행(서버가 검증한 값)과 다른 층이라는 것을 이름에서 말한다.
  */
-export const TEAM_AI_RATIONALE_LABEL_KEY = "timeline.teamAi.rationaleLabel" satisfies PlainMessageKey;
+export const TEAM_AI_RATIONALE_LABEL_KEY = "timeline.teamAi.rationaleLabel" satisfies TeamAiNamedKey;
 
 /** 사유 아래 한 줄. 판단의 근거는 사유가 아니라 위의 행이다. */
 export const TEAM_AI_RATIONALE_NOTE_KEY = "timeline.teamAi.rationaleNote" satisfies PlainMessageKey;
@@ -99,13 +101,30 @@ export type TeamAiFallbackReason =
   | "could_not_propose"
   | "rate_limited";
 
-const REASON_LABEL: ReadonlyMap<string, PlainMessageKey> = new Map<string, PlainMessageKey>([
-  ["out_of_scope", "timeline.teamAi.reasonOutOfScope"],
-  ["slow", "timeline.teamAi.reasonSlow"],
+/** 「넘긴 이유」 뒤에 붙는 말 하나. 팀 AI의 이름이 드는 말과 안 드는 말이 섞여 있어, 표가 부르는 법까지 든다. */
+export type TeamAiReasonText = (
+  formatMessage: LocaleService["formatMessage"],
+  agentName: string
+) => string;
+
+const plain =
+  (key: PlainMessageKey): TeamAiReasonText =>
+  (formatMessage) =>
+    formatMessage(key);
+const named =
+  (key: TeamAiNamedKey): TeamAiReasonText =>
+  (formatMessage, agentName) =>
+    formatMessage(key, teamAiNameArgs(agentName));
+
+const OVER_BUDGET_TODAY = named("timeline.teamAi.reasonOverBudget");
+
+const REASON_LABEL: ReadonlyMap<string, TeamAiReasonText> = new Map([
+  ["out_of_scope", named("timeline.teamAi.reasonOutOfScope")],
+  ["slow", named("timeline.teamAi.reasonSlow")],
   // `props.limit` 가 없는 줄(한도가 하루 하나뿐이던 서버)의 말. 있으면 아래 `OVER_BUDGET_LIMIT_LABEL` 이 고른다.
-  ["over_budget", "timeline.teamAi.reasonOverBudget"],
-  ["could_not_propose", "timeline.teamAi.reasonCouldNotPropose"],
-  ["rate_limited", "timeline.teamAi.reasonRateLimited"],
+  ["over_budget", OVER_BUDGET_TODAY],
+  ["could_not_propose", plain("timeline.teamAi.reasonCouldNotPropose")],
+  ["rate_limited", plain("timeline.teamAi.reasonRateLimited")],
 ]);
 
 /**
@@ -113,19 +132,19 @@ const REASON_LABEL: ReadonlyMap<string, PlainMessageKey> = new Map<string, Plain
  * 누구의 한도인지(`team` 관리자 / `operator` 서버 운영자)와 어느 창인지(`day` / `month` / `off` = 운영자의 끔 스위치)가
  * 이 넷으로만 짝지어진다. 「오늘」이라고만 말하면 월 한도와 운영자 끔에는 틀린 말이다.
  */
-const OVER_BUDGET_LIMIT_LABEL: ReadonlyMap<string, PlainMessageKey> = new Map<string, PlainMessageKey>([
-  ["team:day", "timeline.teamAi.reasonOverBudget"],
-  ["team:month", "timeline.teamAi.limitTeamMonth"],
-  ["operator:day", "timeline.teamAi.limitOperatorDay"],
-  ["operator:off", "timeline.teamAi.limitOperatorOff"],
+const OVER_BUDGET_LIMIT_LABEL: ReadonlyMap<string, TeamAiReasonText> = new Map([
+  ["team:day", OVER_BUDGET_TODAY],
+  ["team:month", named("timeline.teamAi.limitTeamMonth")],
+  ["operator:day", plain("timeline.teamAi.limitOperatorDay")],
+  ["operator:off", named("timeline.teamAi.limitOperatorOff")],
 ]);
 
 /** `limit` 은 있는데 이 클라이언트가 모르는 짝(앞으로 생길 한도): 창을 지어내지 않고 어느 창에도 맞는 말만 한다. */
-const OVER_BUDGET_UNKNOWN_LIMIT_LABEL = "timeline.teamAi.limitUnknown" satisfies PlainMessageKey;
+const OVER_BUDGET_UNKNOWN_LIMIT_LABEL = named("timeline.teamAi.limitUnknown");
 
-function overBudgetLabel(limit: unknown): PlainMessageKey {
+function overBudgetLabel(limit: unknown): TeamAiReasonText {
   // 없는 `limit`(옛 서버, null)은 옛 줄이다. 한도가 하루 하나뿐이던 때의 `over_budget` 은 늘 「오늘」이었다.
-  if (limit === undefined || limit === null) return REASON_LABEL.get("over_budget") as PlainMessageKey;
+  if (limit === undefined || limit === null) return OVER_BUDGET_TODAY;
   const raw = record(limit);
   const source = raw !== null ? raw["source"] : undefined;
   const window = raw !== null ? raw["window"] : undefined;
@@ -144,9 +163,9 @@ export interface TeamAiDelegateCandidate {
 export interface TeamAiDelegate {
   reason: TeamAiFallbackReason | null;
   /** 「넘긴 이유: …」 한 줄. 모르는 이유면 null(줄을 세우지 않는다). */
-  /** 「넘긴 이유」 뒤에 붙는 이유의 키. 문장은 `delegateReasonLine` 이 짓는다. */
-  reasonKey: PlainMessageKey | null;
-  /** 도우미 자신(멘션을 지울 대상). */
+  /** 「넘긴 이유」 뒤에 붙는 말. 문장은 `delegateReasonLine` 이 팀 AI의 이름을 넣어 짓는다. */
+  reasonText: TeamAiReasonText | null;
+  /** 팀 AI 자신(멘션을 지울 대상이고, 이유 줄이 부르는 이름이다). */
   teamAiMemberId: string | null;
   /** 이 줄을 받을 사람(요청자). 버튼은 이 사람에게만 선다. */
   requesterId: string | null;
@@ -203,7 +222,7 @@ export function parseTeamAiDelegate(props: Props): TeamAiDelegate | null {
   }
   return {
     reason,
-    reasonKey: reasonLabel !== undefined ? reasonLabel : null,
+    reasonText: reasonLabel ?? null,
     teamAiMemberId: nonEmpty(props["agent_member_id"]),
     requesterId: nonEmpty(props["notice_for_member_id"]),
     sourceMessageId: nonEmpty(delegate?.["source_message_id"]),
@@ -227,14 +246,17 @@ export function canDelegate(
   return delegate.requesterId.toLowerCase() === viewerMemberId.toLowerCase();
 }
 
-/** 「넘긴 이유: …」 한 줄. 이유를 모르는 줄에는 없다. */
+/** 「넘긴 이유: …」 한 줄. 이유를 모르는 줄에는 없다. `agentName` 은 넘긴 팀 AI의 지금 이름이다. */
 export function delegateReasonLine(
   formatMessage: LocaleService["formatMessage"],
-  delegate: Pick<TeamAiDelegate, "reasonKey">
+  delegate: Pick<TeamAiDelegate, "reasonText">,
+  agentName: string
 ): string | null {
-  return delegate.reasonKey === null
+  return delegate.reasonText === null
     ? null
-    : formatMessage("timeline.teamAi.delegateReason", { reason: formatMessage(delegate.reasonKey) });
+    : formatMessage("timeline.teamAi.delegateReason", {
+        reason: delegate.reasonText(formatMessage, agentName),
+      });
 }
 
 export function delegateButtonLabel(

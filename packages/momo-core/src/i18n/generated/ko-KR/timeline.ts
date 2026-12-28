@@ -6192,19 +6192,101 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.limitOperatorOff": [
     {
       "type": 0,
-      "value": "서버 운영자가 도우미를 멈춰 둠"
+      "value": "서버 운영자가 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 멈춰 둠"
     }
   ],
   "timeline.teamAi.limitTeamMonth": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "이번 달 도우미 사용량을 다 씀"
+      "value": " 이번 달 사용량을 다 씀"
     }
   ],
   "timeline.teamAi.limitUnknown": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미 사용량 한도에 닿음"
+      "value": " 사용량 한도에 닿음"
     }
   ],
   "timeline.teamAi.proposalAuthority": [
@@ -6221,8 +6303,12 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.proposalLine": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "도우미 제안 · 요청: "
+      "value": " 제안 · 요청: "
     },
     {
       "type": 1,
@@ -6231,14 +6317,44 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.proposalLineUnknown": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "도우미 제안 · 요청한 사람을 확인하지 못했어요"
+      "value": " 제안 · 요청한 사람을 확인하지 못했어요"
     }
   ],
   "timeline.teamAi.rationaleLabel": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 쓴 사유"
+      "value": " 쓴 사유"
     }
   ],
   "timeline.teamAi.rationaleNote": [
@@ -6255,14 +6371,66 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.reasonOutOfScope": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 바로 하기엔 큰 일"
+      "value": " 바로 하기엔 큰 일"
     }
   ],
   "timeline.teamAi.reasonOverBudget": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "오늘 도우미 사용량을 다 씀"
+      "value": " 오늘 사용량을 다 씀"
     }
   ],
   "timeline.teamAi.reasonRateLimited": [
@@ -6273,8 +6441,34 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.reasonSlow": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 제때 답하지 못함"
+      "value": " 제때 답하지 못함"
     }
   ],
   "timeline.teamAiDelegate.failed": [
