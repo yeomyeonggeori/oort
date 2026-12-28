@@ -258,7 +258,6 @@ export const messageKeys = [
   "mobile.moreMenu.unmute",
   "mobile.profile.addAgentBlocked",
   "mobile.profile.addAgentClose",
-  "mobile.profile.addAgentLead",
   "mobile.profile.huddle",
   "mobile.profile.more",
   "mobile.profile.moreClose",
@@ -664,7 +663,6 @@ export const argumentSpecs = {
   "mobile.moreMenu.unmute": {},
   "mobile.profile.addAgentBlocked": {},
   "mobile.profile.addAgentClose": {},
-  "mobile.profile.addAgentLead": {},
   "mobile.profile.huddle": {},
   "mobile.profile.more": {},
   "mobile.profile.moreClose": {},
@@ -961,7 +959,6 @@ export interface MessageArgs {
   "mobile.moreMenu.unmute": Record<string, never>;
   "mobile.profile.addAgentBlocked": Record<string, never>;
   "mobile.profile.addAgentClose": Record<string, never>;
-  "mobile.profile.addAgentLead": Record<string, never>;
   "mobile.profile.huddle": Record<string, never>;
   "mobile.profile.more": Record<string, never>;
   "mobile.profile.moreClose": Record<string, never>;

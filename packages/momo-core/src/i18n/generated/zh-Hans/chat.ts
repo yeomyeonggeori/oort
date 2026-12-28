@@ -3,6 +3,76 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "不用标记也回答"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "更改失败，请重试。"
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "呼叫"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 0,
+      "value": "呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "呼叫失败，请重试。"
+    }
+  ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "已在这里"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "现在无法呼叫。"
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "打开私聊"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "此对话中的智能体"
+    }
+  ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "移除后将无法再看到此对话。"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "此对话已满。"
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

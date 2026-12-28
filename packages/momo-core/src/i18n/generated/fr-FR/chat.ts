@@ -3,6 +3,76 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "Répondre sans mention"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "Modification impossible. Réessayez."
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "Appeler"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 0,
+      "value": "Appeler "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "Appel impossible. Réessayez."
+    }
+  ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "Déjà ici"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "Impossible de l’appeler pour le moment."
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "Ouvrir en privé"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "Agents de cette conversation"
+    }
+  ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "Une fois retiré, il ne verra plus cette conversation."
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "Cette conversation est complète."
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

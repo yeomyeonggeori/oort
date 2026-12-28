@@ -18,5 +18,16 @@
   "chat.pressMenu.more": "更多",
   "chat.pressMenu.back": "返回",
   "chat.thread.replies": "回覆",
-  "chat.thread.inDm": "與{name}的對話"
+  "chat.thread.inDm": "與{name}的對話",
+  "chat.dmAgents.panel": "此對話中的代理",
+  "chat.dmAgents.openDm": "開啟私訊",
+  "chat.dmAgents.answerAll": "不用標記也回答",
+  "chat.dmAgents.call": "呼叫",
+  "chat.dmAgents.callAria": "呼叫 {name}",
+  "chat.dmAgents.here": "已在這裡",
+  "chat.dmAgents.removeBody": "移除後將無法再看到此對話。",
+  "chat.dmAgents.notCallable": "現在無法呼叫。",
+  "chat.dmAgents.roomFull": "此對話已滿。",
+  "chat.dmAgents.callFailed": "呼叫失敗，請再試一次。",
+  "chat.dmAgents.answerFailed": "變更失敗，請再試一次。"
 }

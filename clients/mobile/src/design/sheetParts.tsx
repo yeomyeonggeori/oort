@@ -521,6 +521,7 @@ export function ListRow({
  */
 export function ChoiceRow({
   title,
+  titleNote,
   detail,
   selected,
   many = false,
@@ -536,6 +537,8 @@ export function ChoiceRow({
   checkTestID,
 }: {
   title: string;
+  /** 제목 바로 뒤에 이어 서는 표시. 넘치면 아래 줄로 내려간다. 낭독 이름에 들지 않으니 `accessibilityLabel` 을 함께 준다. */
+  titleNote?: React.ReactNode;
   detail?: string;
   selected: boolean;
   /** 여럿을 함께 고르는 목록이다. 모양은 같고 보조기술에 체크 칸으로 읽힌다. */
@@ -561,6 +564,11 @@ export function ChoiceRow({
   const firstLine = leadingAlign === 'first-line';
   // ✓ 도 줄 끝 열에 선다(#5791). 여백은 늘 서는 칸이 진다 — 고르지 않은 줄도 같은 자리를 지켜 고를 때 제목 폭이 움찔하지 않는다.
   const check = rowEndPlacement('check');
+  const words = (
+    <Text lineBreakStrategyIOS="hangul-word" style={[styles.rowTitle, selected && styles.rowTitleSelected]}>
+      {title}
+    </Text>
+  );
   return (
     <Pressable
       accessibilityRole={many ? 'checkbox' : 'radio'}
@@ -592,11 +600,7 @@ export function ChoiceRow({
         </View>
       ) : null}
       <View style={styles.rowText}>
-        <Text
-          lineBreakStrategyIOS="hangul-word"
-          style={[styles.rowTitle, selected && styles.rowTitleSelected]}>
-          {title}
-        </Text>
+        {titleNote ? <View style={styles.rowTitleLine}>{words}{titleNote}</View> : words}
         {detail ? <Sentence style={styles.rowDetail}>{detail}</Sentence> : null}
       </View>
       <View style={[styles.choiceCheckSlot, {marginRight: check.marginRight}]}>

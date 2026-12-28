@@ -18,5 +18,16 @@
   "chat.pressMenu.more": "その他",
   "chat.pressMenu.back": "戻る",
   "chat.thread.replies": "返信",
-  "chat.thread.inDm": "{name}さんとの会話"
+  "chat.thread.inDm": "{name}さんとの会話",
+  "chat.dmAgents.panel": "この会話のエージェント",
+  "chat.dmAgents.openDm": "1対1を開く",
+  "chat.dmAgents.answerAll": "タグなしでも答える",
+  "chat.dmAgents.call": "呼ぶ",
+  "chat.dmAgents.callAria": "{name} を呼ぶ",
+  "chat.dmAgents.here": "参加中",
+  "chat.dmAgents.removeBody": "外すと、この会話は見られなくなります。",
+  "chat.dmAgents.notCallable": "今は呼び出せません。",
+  "chat.dmAgents.roomFull": "この会話は満員です。",
+  "chat.dmAgents.callFailed": "呼べませんでした。もう一度お試しください。",
+  "chat.dmAgents.answerFailed": "変更できませんでした。もう一度お試しください。"
 }

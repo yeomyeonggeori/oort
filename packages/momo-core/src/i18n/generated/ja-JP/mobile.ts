@@ -1078,12 +1078,6 @@ export const catalog: MessageCatalog = {
       "value": "エージェントの追加を閉じる"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。"
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,

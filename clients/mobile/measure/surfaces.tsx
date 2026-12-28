@@ -243,6 +243,7 @@ import {PinApprovalSurface} from './pinApproval';
 import {ThemeLiveSurface} from './themeLive';
 import {PhotoViewerSurface} from './photoViewer';
 import {ASK_RAIL, seedQuickAsk} from './quickAsk';
+import {seedDmAgents} from './dmAgents';
 import {LATEST_RAIL, seedHomeLatest} from './homeLatest';
 import {seedMyWork} from './myWork';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
@@ -5125,6 +5126,11 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-latest-members-working':
     case 'shell-latest-members-typed-working':
     case 'shell-latest-members-closefail':
+    // #8126: 에이전트가 함께 있는 대화(`dmAgents.ts`).
+    case 'shell-latest-agents':
+    case 'shell-latest-agents-old':
+    case 'shell-latest-agents-live':
+    case 'shell-latest-agents-full':
       // 앱과 같은 언어 시작을 거친다: Hermes 에는 복수형 도구가 없어, 이 단계를 건너뛰면 수가 든 문장이 안전 문구로 떨어진다.
       return (
         <MobileLocaleProvider createController={releaseNotesKo}>
@@ -7847,14 +7853,15 @@ function seedShell(surface: string): void {
   }
 
   if (surface.startsWith('shell-latest')) {
-    seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
+    if (surface.startsWith('shell-latest-agents')) seedDmAgents(harnessClient, surface, ADE_WS, SELF);
+    else seedHomeLatest(harnessClient, surface, ADE_WS, SELF);
     if (surface.startsWith('shell-latest-work')) seedMyWork(harnessClient, surface, ADE_WS, SELF);
     if (!LATEST_HOME.on) {
       const asked = Date.now() - 5 * 3_600_000;
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
     }
     const busy: [string, string][] = surface.endsWith('-day') ? [['a-recipe', 'dm-recipe']]
-      : surface.includes('-members') ? (surface.includes('-working') ? [['a-cometto', 'dm-cometto'], ['a-cometto', 'ch-ship']] : [])
+      : surface.includes('-agents') ? [] : surface.includes('-members') ? (surface.includes('-working') ? [['a-cometto', 'dm-cometto'], ['a-cometto', 'ch-ship']] : [])
       : surface.endsWith('-new') ? [] : [['a-route', 'ch-ship'], ...(surface.endsWith('-few') ? [] : [['a-recipe', 'ch-recipe'], ['a-recipe', 'dm-recipe']] as [string, string][])];
     for (const [memberId, channelId] of busy) markAgentWorking({memberId, channelId, state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now() + (surface.includes('-members') ? 600_000 : 0)});
     forceNetwork(true);

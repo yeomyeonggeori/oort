@@ -99,7 +99,6 @@
   "mobile.profile.more": "その他",
   "mobile.profile.moreClose": "その他を閉じる",
   "mobile.profile.addAgentClose": "エージェントの追加を閉じる",
-  "mobile.profile.addAgentLead": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。",
   "mobile.profile.addAgentBlocked": "書きかけのメッセージがあります。送信するか消してから、もう一度選んでください。",
   "mobile.moreMenu.mute": "通知をオフにする",
   "mobile.moreMenu.unmute": "通知をオンにする",

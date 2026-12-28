@@ -3,6 +3,76 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "タグなしでも答える"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度お試しください。"
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "呼ぶ"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " を呼ぶ"
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "呼べませんでした。もう一度お試しください。"
+    }
+  ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "参加中"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "今は呼び出せません。"
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "1対1を開く"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "この会話のエージェント"
+    }
+  ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "外すと、この会話は見られなくなります。"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "この会話は満員です。"
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

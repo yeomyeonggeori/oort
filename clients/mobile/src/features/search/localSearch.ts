@@ -1,9 +1,11 @@
 import {looseTailMatches} from '@momo/core/features/channels/nameSearch';
 import {compareChannelNames} from '@momo/core/features/channels/nameCollation';
+import {channelLabelParts, dmCompany, dmFace, dmPeer, labelSpoken, memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import type {MessageService} from '@momo/core/i18n/types';
 import {uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 
 // =============================================================================
-// 검색 탭이 폰 안에서 바로 하는 일 — 채널·사람 이름 찾기 (#5365).
+// 검색 탭이 폰 안에서 바로 하는 일 — 채널·사람·대화 이름 찾기 (#5365 · #8126).
 //
 // 서버 검색은 메시지만 한다(`q`·`channel`·`cursor`). 채널과 사람은 폰이 이미 받아 둔 목록(`useChannels`·
 // `useDirectory`)에서 글자마다 바로 걸러 낸다 — 네트워크도 디바운스도 없다. 규칙은 순수 함수라 화면 없이 잰다.
@@ -157,7 +159,7 @@ export interface ChannelMatch {
 }
 
 /**
- * 내가 든 채널(공개·비공개) 중에서 이름으로 찾는다. DM 은 「사람」 묶음의 몫이라 여기에 없다.
+ * 내가 든 채널(공개·비공개) 중에서 이름으로 찾는다. DM 은 「사람」 묶음의 몫이라 여기에 없다(`matchPeople` · `matchRooms`).
  * 이름이 없는 채널은 걸 글자가 없어 뺀다.
  */
 export function matchChannels(
@@ -211,6 +213,74 @@ export function matchPeople(
   return found.sort(
     (a, b) => a.rank - b.rank || a.member.displayName.localeCompare(b.member.displayName, 'ko'),
   );
+}
+
+export interface RoomMatch {
+  channel: Channel;
+  /** 보이는 이름과, 그 뒤에 이름표로 서는 에이전트들. */
+  title: string;
+  agentIds: readonly string[];
+  /** 줄의 얼굴: 사람이 하나면 그 사람, 여럿이면 앞의 둘. 상대가 나갔으면 비어 있다. */
+  faceIds: readonly string[];
+  /** 낭독(「윤서, 코메토 함께」). */
+  spoken: string;
+  rank: NameRank;
+  /** `title` 안의 강조 범위. 이름표나 핸들로 찾았으면 비어 있다. */
+  ranges: MatchRanges;
+}
+
+/**
+ * 이름으로 찾는 대화 (#8126). **그 사람의 줄을 눌러서는 닿지 않는 DM** 만이다: 셋 이상이 든 대화와, 상대가 나간 1:1. 목록에서 숨긴 것도 나온다 — 이름으로 찾는 것은 숨은
+ * 대화를 찾겠다는 뜻이고, 열면 숨김이 풀린다(`useReopenOpenedDm`). 나간 사람의 이름은 어디에도 남기지 않으므로 그 대화는 보이는 이름(「나간 멤버」)으로 찾는다.
+ */
+export function matchRooms(
+  formatMessage: MessageService['formatMessage'],
+  dms: readonly Channel[],
+  directory: Directory,
+  selfMemberId: string,
+  query: string,
+): RoomMatch[] {
+  const trimmed = query.trim();
+  const handleOnly = trimmed.startsWith('@');
+  const needle = handleOnly ? trimmed.slice(1) : trimmed;
+  const found: RoomMatch[] = [];
+  for (const channel of dms) {
+    const ids = channel.memberIds ?? [];
+    if (channel.kind !== 'dm' || ids.length < 2 || dmPeer(channel, directory, selfMemberId) !== null) continue;
+    const label = channelLabelParts(formatMessage, channel, directory, selfMemberId, {rosterReady: true});
+    const byName = handleOnly ? null : matchName(needle, label.text);
+    // 이름에 없는 것으로도 찾는다: 이름표의 에이전트와 모두의 핸들.
+    const others = ids.flatMap(id => (uuidEq(id, selfMemberId) ? [] : memberFor(directory, id) ?? []));
+    const aside = [...others.map(member => member.handle), ...(handleOnly ? [] : (label.agents ?? []).map(agent => agent.displayName))]
+      .flatMap(text => matchName(needle, text) ?? [])
+      .sort((a, b) => a.rank - b.rank)[0];
+    const face = dmFace(channel, directory, selfMemberId);
+    const company = dmCompany(channel, directory, selfMemberId);
+    const crowd = company === null ? [] : company.peopleIds.length > 0 ? company.peopleIds : company.agents.map(agent => agent.id);
+    const best = byName !== null && (aside === undefined || byName.rank <= aside.rank) ? byName : aside;
+    if (best === undefined) continue;
+    found.push({
+      channel,
+      title: label.text,
+      agentIds: (label.agents ?? []).map(agent => agent.id),
+      faceIds: face !== null ? [face.id] : crowd.slice(0, 2),
+      spoken: labelSpoken(formatMessage, label, directory),
+      rank: best.rank,
+      ranges: best === byName ? best.ranges : [],
+    });
+  }
+  // 같은 순위는 목록의 차례 그대로다.
+  return found.map((match, at) => ({match, at})).sort((a, b) => a.match.rank - b.match.rank || a.at - b.at).map(entry => entry.match);
+}
+
+/** 「사람」 묶음에 서는 것: 사람(과 에이전트)의 줄과 대화의 줄. 잘 맞는 것이 먼저이고, 같은 순위면 사람이 앞이다. */
+export type PeopleHit = {person: PersonMatch} | {room: RoomMatch};
+export function peopleHits(people: readonly PersonMatch[], rooms: readonly RoomMatch[]): PeopleHit[] {
+  const rankOf = (hit: PeopleHit) => ('person' in hit ? hit.person.rank : hit.room.rank);
+  return [...people.map(person => ({person})), ...rooms.map(room => ({room}))]
+    .map((hit, at) => ({hit: hit as PeopleHit, at}))
+    .sort((a, b) => rankOf(a.hit) - rankOf(b.hit) || a.at - b.at)
+    .map(entry => entry.hit);
 }
 
 /** 칩을 고르지 않은 결과의 첫 몇 건과, 더 있는지. */

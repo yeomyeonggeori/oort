@@ -4,6 +4,7 @@ import {
   dmMembershipRevision,
   removableDmAgents,
 } from '@momo/core/features/agents/dmAdmission';
+import {dmAgentLead, dmPanelAgents, noteDmAgentLead} from '@momo/core/features/agents/dmAgents';
 import {removeDmAgent} from '@momo/core/lib/api';
 import {
   uuidEq,
@@ -19,7 +20,9 @@ import {
 import {
   channelLabel,
   channelLabelParts,
+  labelName,
   labelRecipientKind,
+  labelSpoken,
   memberFor,
   memberNameParts,
   missingMemberLabelKey,
@@ -34,10 +37,11 @@ import {
   dmLeaveOffered,
   higherHistoryFloor,
 } from '@momo/core/features/channels/dmLeave';
-import {readProjectionPhase} from '@momo/core/features/sidebar/goneDm';
+import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
   dmAutoReplyAgent,
+  dmCounterpart,
   dmGroupFacts,
   dmFace,
   dmPeer,
@@ -174,7 +178,8 @@ import {
   conversationMenuActionItems,
 } from '../features/conversation/conversationMenu';
 import {ConversationInfoPage} from '../features/conversation/ConversationInfoPage';
-import {dmAgentAddCandidates, seedDmAgentMention} from '../features/conversation/dmAgentAdd';
+import {DmAgentsPanel} from '../features/conversation/DmAgentsPanel';
+import {useDmAgentCalls, useDmAnswerSwitch} from '../features/conversation/useDmAgents';
 import {
   LongPressHint,
   useLongPressHint,
@@ -363,6 +368,7 @@ export function conversationSubtitle(
  * 쏟아지는 프레임을 한 번의 PUT + 한 번의 무효화로 접을 만큼은 길다.
  */
 const NO_MEMBERS: readonly RosterMember[] = [];
+const NO_MESSAGES: readonly Message[] = [];
 
 const READ_CURSOR_COALESCE_MS = 600;
 
@@ -569,12 +575,28 @@ export default function ConversationScreen({
     [groups, channelId],
   );
 
-  // 채널 이름은 목록 캐시가 말한다 — 이름을 바꾸면(#5835) 열려 있는 대화의 머리가 바로 새 이름이다. DM 의 제목은 상대 이름이라 연 때의 것이다.
-  const title = channel !== null && channel.kind !== 'dm' && channel.name ? channel.name : openedTitle;
+  // 이름은 목록과 명부의 지금 값이다 — 채널 이름을 바꾸면(#5835), 사람과 에이전트가 들고 나면(#8126) 열려 있는 대화의 머리가 바로 따라간다. 아직 모르는 동안에만
+  // 연 순간의 이름이 선다.
+  const rosterReady = rosterLoaded(directoryQuery);
+  const label = useMemo(
+    () => (channel === null || (channel.kind === 'dm' && !rosterReady) ? null : channelLabelParts(formatMessage, channel, directory, member.id)),
+    [formatMessage, channel, directory, member.id, rosterReady],
+  );
+  const title = label === null || (channel?.kind !== 'dm' && !channel?.name) ? openedTitle : labelName(label);
 
   const peer = useMemo(
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
+  );
+  // 이 대화를 부르는 이름의 주인(#8126, ADR-0217 증보 3): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴 · 점과 「○○님과의 대화」 같은 문장에만 쓴다.
+  // 무엇을 할 수 있는지(프로필 · 나가기 · 맡기기)는 `peer` 가 말한다.
+  const counterpart = useMemo(
+    () => (channel ? dmCounterpart(channel, directory, member.id) : null),
+    [channel, directory, member.id],
+  );
+  const headAgents = useMemo(
+    () => (label?.agents === undefined ? undefined : {channelId, agents: label.agents, spoken: labelSpoken(formatMessage, label, directory)}),
+    [label, channelId, formatMessage, directory],
   );
   // 상대가 내 개인 에이전트인가(#8124). 홈 줄은 말하지 않고, 연 빈 대화가 「나만 부를 수 있어요」를 말한다.
   const peerOnlyMine = useMemo(
@@ -593,16 +615,13 @@ export default function ConversationScreen({
   const peerLiveness = useAgentLiveness(peerAgentId);
   const peerStatus = dmPeerStatusDot({
     formatMessage,
-    member: peer,
+    member: counterpart,
     liveness: peerAgentId === null ? undefined : peerLiveness.liveness,
     mayAct: mayActOnLiveness(memberFor(directory, member.id)?.role),
     nowMs: peerAgentId === null ? Date.now() : peerLiveness.nowMs,
   });
 
-  const recipientKind = useMemo<'person' | 'place'>(() => {
-    if (!channel) return 'place';
-    return labelRecipientKind(channelLabelParts(formatMessage, channel, directory, member.id));
-  }, [formatMessage, channel, directory, member.id]);
+  const recipientKind = label === null ? 'place' : labelRecipientKind(label);
 
   const dmAgent = useMemo(
     () => (channel ? dmAutoReplyAgent(channel, directory, member.id) : null),
@@ -1315,10 +1334,34 @@ export default function ConversationScreen({
 
   const messages = timeline.state.messages;
   const membershipRevision = dmMembershipRevision(messages);
+  const refetchRoom = useCallback(() => Promise.all([refetchChannels(), refetchDirectory()]), [refetchChannels, refetchDirectory]);
   useEffect(() => {
     if (membershipRevision === '') return;
-    void refetchChannels(); void refetchDirectory();
-  }, [membershipRevision, refetchChannels, refetchDirectory]);
+    void refetchRoom();
+  }, [membershipRevision, refetchRoom]);
+
+  // ---- 함께 있는 에이전트 (#8126, ADR-0217 증보 3) ---------------------------------
+  // 머리의 이름을 누르면 여는 판과, 대화 정보의 「에이전트 추가」 · 내보내기가 같은 손을 쓴다.
+  const together = useMemo(() => dmPanelAgents(channel, directory, member.id), [channel, directory, member.id]);
+  const roomMessages = timelineHoldsThisChannel ? messages : NO_MESSAGES;
+  useEffect(() => {
+    if (together.length > 0) noteDmAgentLead(channelId, dmAgentLead(together, roomMessages));
+  }, [channelId, together, roomMessages]);
+  const agentCalls = useDmAgentCalls({workspaceId, channel, directory, selfMemberId: member.id, messages: roomMessages, onJoined: refetchRoom});
+  const agentAnswers = useDmAnswerSwitch({workspaceId, channelId, enabled: together.length > 0, revision: membershipRevision});
+  const evictAgent = useCallback(
+    async (agentId: string) => {
+      await removeDmAgent(workspaceId, channelId, agentId);
+      await refetchRoom();
+    },
+    [workspaceId, channelId, refetchRoom],
+  );
+  const [agentsPanel, setAgentsPanel] = useState<{pill: MenuOrigin['anchor'] | null} | null>(null);
+  const openAgents = useCallback((pill: MenuOrigin['anchor'] | null) => setAgentsPanel({pill}), []);
+  const closeAgents = useCallback(() => setAgentsPanel(null), []);
+  // 방을 옮기거나 마지막 에이전트가 나가면 판도 없다. 다시 들어왔을 때 저절로 서지 않는다.
+  const noneTogether = together.length === 0;
+  useEffect(() => closeAgents(), [channelId, noneTogether, closeAgents]);
 
   // ---- 걸어 둔 답글 대상 (#4869) ---------------------------------------------
   //
@@ -2783,6 +2826,9 @@ export default function ConversationScreen({
         peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
         peerStatusLabel={peerStatus?.label}
+        agents={headAgents}
+        onOpenAgents={noneTogether ? undefined : openAgents}
+        agentsOpen={agentsPanel !== null}
         directory={directory}
         onBack={backFromHeader}
         onOpenMenu={openMenu}
@@ -3179,7 +3225,13 @@ export default function ConversationScreen({
           workspaceId={workspaceId}
           channelId={channelId}
           landOn={threadLanding ?? undefined}
-          place={channel?.kind === 'dm' ? (peer === null ? title : formatMenuMessage('chat.thread.inDm', {name: title})) : `#${title}`}
+          place={
+            channel?.kind !== 'dm'
+              ? `#${title}`
+              : label === null
+                ? title
+                : labelSpoken(formatMenuMessage, label, directory, counterpart === null ? title : formatMenuMessage('chat.thread.inDm', {name: title}))
+          }
           notice={
             notificationNotice?.inThread
               ? {
@@ -3243,9 +3295,10 @@ export default function ConversationScreen({
       {infoOpen && channel !== null ? (
         <ConversationInfoPage
           dmAgents={removableDmAgents(channel, directory)}
-          onRemoveDmAgent={async id => { await removeDmAgent(workspaceId, channelId, id); await Promise.all([refetchChannels(), refetchDirectory()]); }}
+          onRemoveDmAgent={evictAgent}
           kind={channel.kind}
           title={title}
+          agents={headAgents}
           directory={directory}
           items={infoItems}
           confirmingLeave={infoActions.confirmingLeave}
@@ -3259,7 +3312,7 @@ export default function ConversationScreen({
           onConfirmDmLeave={infoActions.confirmDmLeave}
           onCancelDmLeave={infoActions.cancelDmLeave}
           onClose={closeInfo}
-          peer={peer}
+          peer={counterpart}
           peerOnlyMine={peerOnlyMine}
           status={peerStatus}
           nowMs={nowMs}
@@ -3291,9 +3344,8 @@ export default function ConversationScreen({
             },
           }}
           dmAgentAdd={{
-            candidates: dmAgentAddCandidates(channel, directory, member.id),
-            onPick: agent => seedDmAgentMention(channelId, agent),
-            onPicked: () => {
+            calls: agentCalls,
+            onWritten: () => {
               closeInfo();
               focusComposer();
             },
@@ -3349,7 +3401,7 @@ export default function ConversationScreen({
       <ConversationMoreMenu
         open={rowActions.active !== null}
         origin={menuOrigin}
-        title={title}
+        title={headAgents?.spoken ?? title}
         kind={channel?.kind}
         pinCount={timeline.pinsStatus === 'ready' ? pinCount : null}
         onOpenPins={openPins}
@@ -3371,6 +3423,22 @@ export default function ConversationScreen({
         onClearRenameFailure={rowActions.clearRenameFailure}
         onClose={closeMenu}
       />
+
+      {agentsPanel !== null && channel !== null && !noneTogether ? (
+        <DmAgentsPanel
+          workspaceId={workspaceId}
+          channel={channel}
+          directory={directory}
+          agents={together}
+          calls={agentCalls}
+          answers={agentAnswers}
+          pill={agentsPanel.pill}
+          onRemove={evictAgent}
+          onEnterDm={enterPersonDm}
+          onWritten={focusComposer}
+          onClose={closeAgents}
+        />
+      ) : null}
 
       {person !== null ? (
         <PersonLayer

@@ -1,5 +1,5 @@
 import {mergeResolvedMessageRefs, originRefStub, pendingOriginRefMessageIds, resolvedOriginRef, type OriginRefMessageShape, type ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
-import {channelLabelParts, memberFor, memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
+import {channelLabelParts, labelName, labelSpoken, memberFor, memberNameParts, type Directory} from '@momo/core/features/workspace/directory';
 import type {LocaleService} from '@momo/core/i18n';
 import {resolveVisibleOriginRefs, uuidEq, type Channel} from '@momo/core/lib/api';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
@@ -47,7 +47,8 @@ export function originLineCopy(ref: ResolvedMessageRef, ctx: {
   if (!ch || (ch.kind === 'dm' && !me)) return plain(fm('timeline.sentPlaces.hidden'));
   if (ref.state === 'deleted') return plain(fm('timeline.origin.deleted'));
   const p = channelLabelParts(fm, ch, dir, me ?? '');
-  const where = ch.kind === 'dm' ? (p.kind === 'peer' ? fm('timeline.origin.dm', {name: p.handle ? `${p.text} ${p.handle}` : p.text}) : p.text) : (ref.rootId ? fm('timeline.origin.channelThread', {channel: p.text}) : `#${p.text}`);
+  // 에이전트가 함께 있는 대화도 그 사람과의 대화다. 함께 있는 에이전트는 문장 뒤에 붙는다(「윤서 님과의 대화, 코메토 함께」, #8126). 웹의 출처 줄과 같다.
+  const where = ch.kind === 'dm' ? labelSpoken(fm, p, dir, p.kind === 'peer' || p.person !== undefined ? fm('timeline.origin.dm', {name: labelName(p)}) : p.text) : (ref.rootId ? fm('timeline.origin.channelThread', {channel: p.text}) : `#${p.text}`);
   return {visual: fm('timeline.origin.lineReady', {who, where}), spoken: [who, where].join(', '), muted: false};
 }
 

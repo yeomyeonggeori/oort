@@ -3,9 +3,12 @@ import {isSearchable} from '@momo/core/features/search/searchModel';
 import {rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {
   channelLabel,
+  channelLabelParts,
   dmFace,
   dmPeer,
   idKey,
+  labelName,
+  labelSpoken,
   memberFor,
   memberNameParts,
   missingMemberLabelKey,
@@ -68,12 +71,16 @@ import {ConversationPickerSheet, type PickerItem} from '../features/search/Conve
 import {
   matchChannels,
   matchPeople,
+  matchRooms,
+  peopleHits,
   PREVIEW_COUNT,
   previewOf,
   suggestChannels,
   suggestPeople,
   type ChannelMatch,
+  type PeopleHit,
   type PersonMatch,
+  type RoomMatch,
   type SearchKind,
 } from '../features/search/localSearch';
 import {recentScopeOf} from '../features/search/recentScope';
@@ -93,6 +100,7 @@ import {
   RecentConversations,
   RecentSearches,
   ResultRow,
+  RoomRow,
   SCOPE_CHIP_TOKEN,
   ScopeChips,
   SearchEmptyState,
@@ -117,7 +125,8 @@ import {HOME, HOME_TOP, openDmFailureCopy} from './SidebarScreen';
 // ## 무엇이 어디서 오는가
 //
 //   대화들      칩만 고르고 아직 치지 않았을 때 서는 홈의 줄. 홈이 내준다(`HomeShelf`) — 마지막 글을 여기서 따로 읽지 않는다.
-//   채널·사람   폰이 이미 받아 둔 목록(`useChannels`·`useDirectory`)에서 글자마다 바로 거른다. 규칙은 순수 모듈 `localSearch`.
+//   채널·사람   폰이 이미 받아 둔 목록(`useChannels`·`useDirectory`)에서 글자마다 바로 거른다. 규칙은 순수 모듈 `localSearch`. 「사람」에는 사람의 줄로 닿지 않는
+//               대화(셋 이상이 든 대화 · 상대가 나간 1:1, 숨긴 것도)가 함께 선다(`matchRooms`).
 //   못 든 채널  참여하지 않은 공개 채널(`useHomeBrowseCandidates`). 결과 아래에 서고 누르면 채널 둘러보기가 열린다. 둘러볼 수 있는 사람에게만 있다.
 //   메시지      서버(`useMessageSearch`, 250ms 뒤). 규칙·판정은 코어 `searchModel` 이다.
 //   최근        이 기기에만 남긴다(`searchRecents`). 서버는 모른다. 최근 검색은 대화 안 검색과 **한 목록**이고, 한 대화 안에서 찾은 줄은 범위 칩과 함께 서며 누르면 그 범위로 다시 찾는다(#5384).
@@ -248,6 +257,12 @@ export default function SearchScreen({
     () => (trimmed === '' ? [] : matchPeople(directory.members, member.id, trimmed)),
     [directory.members, member.id, trimmed],
   );
+  // 명부를 받기 전에는 1:1 의 상대도 모르는 사람이라 대화를 찾지 않는다.
+  const rosterReady = rosterLoaded(directoryQuery) && directory.members.length > 0;
+  const roomMatches = useMemo(
+    () => (trimmed === '' || !rosterReady ? [] : matchRooms(formatMessage, groups.dms, directory, member.id, trimmed)),
+    [formatMessage, groups.dms, directory, member.id, trimmed, rosterReady],
+  );
 
   // 채널 이름을 찾는 동안만 한 번 읽고, 친 글자로는 여기서 거른다. 읽지 못하면 묶음이 없다.
   const mayBrowse =
@@ -265,6 +280,15 @@ export default function SearchScreen({
     [mayBrowse, browse.data, groups.channels, trimmed],
   );
 
+  // 대화의 이름과, 그 뒤에 이름표로 서는 에이전트들(#8126). 낭독은 모두의 이름을 말한다.
+  const namedDm = useCallback(
+    (channel: Channel): {title: string; agentIds?: string[]; spoken?: string} => {
+      const label = channelLabelParts(formatMessage, channel, directory, member.id);
+      const spoken = labelSpoken(formatMessage, label, directory);
+      return label.agents === undefined ? {title: spoken} : {title: labelName(label), agentIds: label.agents.map(agent => agent.id), spoken};
+    },
+    [formatMessage, directory, member.id],
+  );
   const recentTiles = useMemo<RecentTile[]>(() => {
     const known = [...groups.channels, ...groups.dms];
     const tiles: RecentTile[] = [];
@@ -273,13 +297,13 @@ export default function SearchScreen({
       if (channel === undefined) continue;
       tiles.push({
         channelId: channel.id,
-        title: channelLabel(formatMessage, channel, directory, member.id),
+        ...namedDm(channel),
         kind: channel.kind === 'dm' ? 'dm' : channel.kind === 'private' ? 'private' : 'channel',
         faceId: dmFace(channel, directory, member.id)?.id ?? null,
       });
     }
     return tiles;
-  }, [formatMessage, recents.conversations, groups, directory, member.id]);
+  }, [recents.conversations, groups, directory, member.id, namedDm]);
 
   const pickerItems = useMemo<PickerItem[]>(() => {
     const channels: PickerItem[] = groups.channels
@@ -298,7 +322,7 @@ export default function SearchScreen({
         const peer = dmPeer(dm, directory, member.id);
         return {
           id: dm.id,
-          title: channelLabel(formatMessage, dm, directory, member.id),
+          ...namedDm(dm),
           subtitle: formatMessage(peer?.kind === 'agent' ? 'search.picker.agent' : 'search.picker.dm'),
           kind: 'dm' as const,
           faceId: dmFace(dm, directory, member.id)?.id ?? null,
@@ -306,14 +330,14 @@ export default function SearchScreen({
       })
       .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
     return [...channels, ...dms];
-  }, [groups, directory, member.id, formatMessage, byChannelName]);
+  }, [groups, directory, member.id, formatMessage, byChannelName, namedDm]);
 
   const scope = useMemo(() => {
     if (scopeId === null) return null;
     const item = pickerItems.find(candidate => uuidEq(candidate.id, scopeId));
     return {
       id: scopeId,
-      title: item?.title ?? titleFor(scopeId),
+      title: item?.spoken ?? item?.title ?? titleFor(scopeId),
       isPrivate: item === undefined || item.kind === 'dm' ? null : item.kind === 'private',
     };
   }, [scopeId, pickerItems, titleFor]);
@@ -497,6 +521,8 @@ export default function SearchScreen({
         onClearScope={() => setScopeId(null)}
         channels={channelMatches}
         people={peopleMatches}
+        rooms={roomMatches}
+        onOpenRoom={match => openChannel(match.channel.id, match.title)}
         suggestedChannels={suggestedChannels}
         suggestedPeople={suggestedPeople}
         notJoined={notJoined}
@@ -587,6 +613,9 @@ interface SearchViewProps {
   onClearScope: () => void;
   channels: readonly ChannelMatch[];
   people: readonly PersonMatch[];
+  /** 이름으로 찾은 대화. 「사람」 묶음에 함께 선다. */
+  rooms?: readonly RoomMatch[];
+  onOpenRoom?: (match: RoomMatch) => void;
   suggestedChannels?: readonly Channel[];
   suggestedPeople?: readonly RosterMember[];
   /** 이름이 맞는, 참여하지 않은 공개 채널. */
@@ -805,7 +834,7 @@ function ResultsBody(view: SearchViewProps): React.JSX.Element {
     case 'people':
       return <PeopleBody {...view} />;
     case 'agents':
-      return <PeopleBody {...view} people={view.people.filter(match => match.member.kind === 'agent')} />;
+      return <PeopleBody {...view} people={view.people.filter(match => match.member.kind === 'agent')} rooms={[]} />;
     default:
       return <AllBody {...view} />;
   }
@@ -826,12 +855,12 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const {search} = view;
   const channels = previewOf(view.channels, PREVIEW_COUNT.channels);
-  const people = previewOf(view.people, PREVIEW_COUNT.people);
+  const people = previewOf(peopleHits(view.people, view.rooms ?? []), PREVIEW_COUNT.people);
   const hits = previewOf(search.hits, PREVIEW_COUNT.messages);
   const messagesMore = hits.more || search.hasMore;
   const notJoined = previewOf(view.notJoined ?? [], PREVIEW_COUNT.channels);
   const nothing =
-    view.channels.length === 0 && view.people.length === 0 && search.phase === 'empty';
+    view.channels.length === 0 && people.shown.length === 0 && search.phase === 'empty';
   if (nothing && notJoined.shown.length === 0 && !view.localPending) {
     return (
       <SearchEmptyState
@@ -843,7 +872,7 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
     );
   }
   const loadingLocal =
-    view.localPending && view.channels.length === 0 && view.people.length === 0;
+    view.localPending && view.channels.length === 0 && people.shown.length === 0;
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
@@ -887,16 +916,7 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
             testID="search-head-people"
           />
           <FeedWell testID="search-card-people">
-            {people.shown.map(match => (
-              <PersonRow
-                key={match.member.id}
-                member={match.member}
-                directory={view.directory}
-                nameRanges={match.nameRanges}
-                handleRanges={match.handleRanges}
-                onPress={() => view.onOpenPerson(match)}
-              />
-            ))}
+            {people.shown.map(hit => <PeopleHitRow key={peopleHitKey(hit)} hit={hit} view={view} />)}
           </FeedWell>
         </View>
       ) : null}
@@ -1064,9 +1084,26 @@ function ChannelsBody(view: SearchViewProps): React.JSX.Element {
   );
 }
 
+const peopleHitKey = (hit: PeopleHit): string => ('person' in hit ? hit.person.member.id : hit.room.channel.id);
+
+function PeopleHitRow({hit, view}: {hit: PeopleHit; view: SearchViewProps}): React.JSX.Element {
+  if ('room' in hit) return <RoomRow match={hit.room} directory={view.directory} onPress={() => view.onOpenRoom?.(hit.room)} />;
+  const {person} = hit;
+  return (
+    <PersonRow
+      member={person.member}
+      directory={view.directory}
+      nameRanges={person.nameRanges}
+      handleRanges={person.handleRanges}
+      onPress={() => view.onOpenPerson(person)}
+    />
+  );
+}
+
 function PeopleBody(view: SearchViewProps): React.JSX.Element {
   const formatMessage = useFormatMessage();
-  if (view.people.length === 0) {
+  const hits = peopleHits(view.people, view.rooms ?? []);
+  if (hits.length === 0) {
     return view.localPending ? (
       <SearchEmptyState
         headline={formatMessage('search.state.pendingChannels')}
@@ -1083,20 +1120,12 @@ function PeopleBody(view: SearchViewProps): React.JSX.Element {
   }
   return (
     <FlatList
-      data={view.people}
-      keyExtractor={match => match.member.id}
+      data={hits}
+      keyExtractor={peopleHitKey}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       contentContainerStyle={{paddingBottom: view.clearance}}
-      renderItem={({item}) => (
-        <PersonRow
-          member={item.member}
-          directory={view.directory}
-          nameRanges={item.nameRanges}
-          handleRanges={item.handleRanges}
-          onPress={() => view.onOpenPerson(item)}
-        />
-      )}
+      renderItem={({item}) => <PeopleHitRow hit={item} view={view} />}
       testID="search-people"
     />
   );

@@ -14,7 +14,7 @@ import {
   turnStateOfPhase,
 } from "@momo/core/features/agents/runPhase";
 import { isUncollected, runStateWord } from "@momo/core/features/agents/runWaiting";
-import { channelLabelParts } from "@/features/workspace/useWorkspace";
+import { channelLabelParts, labelSpoken } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
@@ -162,7 +162,7 @@ function AheadRow({
   const row = useRunRow(runId);
   const channel = channels.find((c) => uuidEq(c.id, channelId));
   const place = channel ? channelLabelParts(formatMessage, channel, directory, selfMemberId) : null;
-  const placeText = place ? (channel?.kind === "dm" ? place.text : `#${place.text}`) : null;
+  const placeText = place ? (channel?.kind === "dm" ? labelSpoken(formatMessage, place, directory, place.text) : `#${place.text}`) : null;
   return (
     <li
       className="flex min-w-0 items-baseline gap-2 px-4 py-1 text-meta"

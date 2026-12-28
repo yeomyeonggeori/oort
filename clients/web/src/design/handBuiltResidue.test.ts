@@ -38,7 +38,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   app: { input: 1 },
   "features/ade": { button: 4 },
   "features/agentHub": { button: 4, input: 2, textarea: 2 },
-  "features/agents": { button: 9 },
+  // features/agents: #8126 에이전트를 고르는 목록과 그 판의 전폭 줄 단추 하나(`AgentsPanelRow`, +1). 이웃한 목록 줄처럼 채움으로만 눌려(B4-3) 눌림 스케일이
+  // 붙는 공용 Button이 맞지 않는다.
+  "features/agents": { button: 10 },
   "features/aiHub": { button: 3, input: 1, dialogPad: 3 },
   // features/appIcon: #8158. button = 고르는 줄 끝의 「만들기」(이웃한 그림 라디오와 같은 칸: 위에 그림, 아래에 이름. 공용 Button의 알약이
   // 설 자리가 아니다). textarea = 부탁하는 글(에이전트 고르는 단추와 한 상자를 쓰는 여러 줄 칸, 공용 여러 줄 부품이 아직 없다).
@@ -48,7 +50,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/channels": { button: 2, input: 1, dialogPad: 1 },
   // features/chat: #7506 시안 I1-d 멘션 자동완성 팝업 하단 「에이전트 추가」 전폭 줄(+1).
   // 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 위 후보 줄과 같은 채움 전용 행 단추로 짠다.
-  "features/chat": { button: 7, textarea: 1 },
+  // features/chat: #8126 에이전트가 함께 있는 대화의 머리(+2). 얼굴이 곧 프로필 단추이고, 이름과 이름표가 한 단추다. 둘 다 머리 알약의 글 · 얼굴 자리 그대로라
+  // 공용 Button의 상자와 높이가 설 자리가 아니다.
+  "features/chat": { button: 9, textarea: 1 },
   "features/common": { button: 1 },
   // features/directory: #8175 프로필 창의 「신고하기」 전폭 줄(+1). 이웃한 관리 줄(정지 · 내보내기)과 같은 채움 전용 줄이라(B4-3) 눌림 스케일이
   // 붙는 공용 Button이 맞지 않는다.

@@ -1191,6 +1191,44 @@ export const ASK_LAYER = {
   pastMaxWidth: 240,
 } as const;
 
+/**
+ * 대화에 함께 있는 에이전트 (#8126, ADR-0217 증보 3, 확정 시안 phone-1228 2 B). 402 x 874 에서 잰 값이다. 이름표는 이름 뒤에 서고, 판은 머리의 이름을 누르면 그
+ * 바로 아래에 뜬다. 웹의 같은 값은 `tokens.css`의 `agent-tag` · `agents-panel`이다.
+ */
+export const DM_AGENTS = {
+  /** 이름표: 높이(반경은 그 절반) · 얼굴 · 조각 사이 · 앞뒤 안쪽 · 이름과의 사이 · 줄의 높이를 늘리지 않게 위아래로 넘치는 만큼. */
+  tag: 20,
+  tagFace: 14,
+  tagGap: space.xs,
+  tagStart: 3,
+  tagEnd: 7,
+  tagBefore: 6,
+  tagPull: -4,
+  /** 판: 머리 줄과의 틈 · 폭 · 반경 · 안쪽 · 뒤를 덮는 바탕색의 짙기. */
+  panelGap: space.xs,
+  panelWidth: 312,
+  panelRadius: 26,
+  panelPad: space.sm,
+  veil: 0.3,
+  /** 판의 줄: 에이전트 · 추가와 뒤로의 높이 · 반경 · 얼굴 · 얼굴과 이름의 사이 · 앞뒤. */
+  agentRow: 52,
+  addRow: 48,
+  rowRadius: 16,
+  face: 36,
+  faceGap: 11,
+  rowStart: space.sm,
+  rowEnd: 6,
+  /** 스위치 줄과 가름선의 옆 · 가름선의 위아래. 스위치 줄은 시트의 토글 줄(`ListRow`)이다. */
+  switchPad: 10,
+  lineGap: 6,
+  /** 고르는 줄의 「부르기」(가장 좁은 폭 · 안쪽 · 반경)와 이미 있는 줄의 짙기. */
+  callWidth: 52,
+  callPadX: space.md,
+  callPadY: 5,
+  callRadius: 16,
+  settled: 0.72,
+} as const;
+
 /** 위쪽 동그라미에서 코메토가 앉은 밤하늘(시안의 두 색). 낮에도 밤이다: 얼굴 그림의 바탕과 같은 하늘이다. */
 export const ASK_SKY = 'radial-gradient(circle farthest-corner at 34% 24%, #2c3a78 0%, #141a3c 68%)';
 

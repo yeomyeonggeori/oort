@@ -100,6 +100,20 @@ describe("장소: 내 채널 목록에 있는 채널", () => {
     expect(mailboxSourceLine(mailboxSource("dm", five, false), copyEn)).toBe("DM · 김도현, 이서연 and 2 others");
   });
 
+  it("에이전트가 든 DM은 사람의 이름 뒤에 함께 있는 에이전트를 말한다 (#8126)", () => {
+    const COMETTO = "00000000-0000-7000-8000-000000000301";
+    const DOTS = "00000000-0000-7000-8000-000000000302";
+    const agent = (id: string, name: string) => ({ ...member(id, name), kind: "agent" }) as RosterMember;
+    const withAgents = makeDirectory([...directory.members, agent(COMETTO, "코메토"), agent(DOTS, "닷츠")]);
+    const at = (memberIds: string[]) => place({ channel: channel({ id: DM, kind: "dm", memberIds }), directory: withAgents, selfMemberId: SELF });
+    expect(at([COMETTO, DOTS, SELF, DOHYUN])).toEqual({ kind: "dm", names: ["김도현"], agents: ["코메토", "닷츠"] });
+    expect(line(at([SELF, DOHYUN, COMETTO]), "dm")).toBe("DM · 김도현, 코메토 함께");
+    expect(line(at([SELF, DOHYUN, SEOYEON, JUNHO, COMETTO]), "dm")).toBe("DM · 김도현, 이서연 외 1명, 코메토 함께");
+    // 사람이 나뿐이면 에이전트들이 곧 이름이고, 에이전트와의 1:1은 그대로다.
+    expect(at([SELF, COMETTO, DOTS])).toEqual({ kind: "dm", names: ["코메토", "닷츠"] });
+    expect(line(at([SELF, COMETTO]), "dm")).toBe("DM · 코메토");
+  });
+
   it("명부에서 빠진 상대·나 혼자인 DM은 대화 이름을 정하는 한 함수의 말을 그대로 쓴다", () => {
     const gone = place({
       channel: channel({ id: DM, kind: "dm", memberIds: [SELF, GONE] }),

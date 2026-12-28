@@ -13,6 +13,7 @@ import {
   contextWindow,
   type MailboxEntry,
 } from "@momo/core/features/inbox/mailbox";
+import { mailboxRecipient } from "@momo/core/features/inbox/source";
 import { attachmentPreviewLine } from "@momo/core/features/attachments/model";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
@@ -283,7 +284,7 @@ function ReplyBox({
           placeholder={
             quotesTarget(entry)
               ? formatMessage("inbox.reply.quotePlaceholder")
-              : formatMessage("inbox.reply.channelPlaceholder", { channel: entry.channelLabel })
+              : formatMessage("inbox.reply.channelPlaceholder", { channel: mailboxRecipient(entry) })
           }
           data-testid="inbox-reply-input"
           className="min-h-control max-h-scroll-box flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"

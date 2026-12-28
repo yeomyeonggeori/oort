@@ -139,10 +139,12 @@ describe("consented agent DM", () => {
     const group = { ...channel, memberIds: [...channel.memberIds!, agent.id] };
     expect(dmPeer(group, directory, self.id)).toBeNull();
     expect(dmAutoReplyAgent(group, directory, self.id)).toBeNull();
+    // 이름은 사람의 것이고 에이전트는 이름표다(#8126). 상대 · 자동 답장의 자격은 그래도 없다.
     expect(channelLabelParts(ko, group, directory, self.id)).toMatchObject({
       kind: "group",
-      text: "Peer, grok · 3명",
+      text: "Peer",
       isAgent: false,
+      agents: [agent],
     });
     expect(
       dmAutoReplyAgent(

@@ -7,10 +7,11 @@ import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {HEADER_PARTS, headerParts} from '../src/design/headerParts';
 import {HeaderActionGroup} from '../src/design/HeaderActionGroup';
 import {estimateTextWidth} from '../src/design/textEstimate';
-import {font, space, TOUCH_TARGET} from '../src/design/tokens';
+import {DM_AGENTS, font, space, TOUCH_TARGET} from '../src/design/tokens';
+import {dmAgentTagSize} from '../src/features/agents/DmAgentTag';
 import {CONV, headRow} from '../src/features/conversation/convDesign';
 import {ConversationHeader, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
-import {headerEndWidth, headerLayout, headerRowGeometry, pillContainerWidth} from '../src/features/conversation/headerPill';
+import {headerEndWidth, headerLayout, headerRowGeometry, pillContainerWidth, pillNaturalWidth} from '../src/features/conversation/headerPill';
 import {cleanup, render, screen} from './fixtures/darkWorld';
 
 // =============================================================================
@@ -84,6 +85,54 @@ describe('이름 다섯 글자는 읽힌다', () => {
     expect(at('코메토', 320, 2)).toMatchObject({gap: CONV.headGap, leading: CONV.titleFace});
     expect(at(NAME, 320, 2)).toMatchObject({gap: space.xs, leading: CONV.titleFace});
     expect(at(NAME, 320, 3)).toMatchObject({gap: space.xs, leading: 0});
+  });
+});
+
+describe('함께 있는 에이전트의 이름표가 서는 머리 (#8126)', () => {
+  const member = (id: string, displayName: string, kind: 'agent' | 'human' = 'agent') =>
+    ({id, kind, displayName, handle: id, status: 'active', workspaceId: 'w', channelIds: [], capabilities: [], channelCount: 0, createdAtMs: 0, updatedAtMs: 0} as unknown as RosterMember);
+  const LONG = [member('weekly', '주간 보고 정리 도우미'), member('cometto', '코메토')];
+  const SHORT = [member('dots', '닷츠'), member('cometto', '코메토')];
+  const rooms = (['한지후', '김하늘바람별구름이정답고운사람들모임'] as const).flatMap(name => [LONG, SHORT].flatMap(agents =>
+    [375, 393, 402].flatMap(width => ([[2, 1], [2, 1.5], [2, 3.1], [3, 1]] as const).map(([cells, scale]) => ({name, agents, width, cells, scale})))));
+
+  it.each(rooms)('$name · 폭 $width · 오른쪽 칸 $cells · 글자 $scale 배: 이름표가 다 줄면 사람 이름 다섯 글자(짧으면 전체)가 남는다', ({name, agents, width, cells, scale}) => {
+    const tag = dmAgentTagSize(agents, scale);
+    const endWidth = headerEndWidth({cells});
+    const {startWidth, fit} = headerLayout({name, secondary: null, leading: CONV.titleFace, windowWidth: width, fontScale: scale, endWidth, tag});
+    const shown = Math.min(scale, fit.nameScale);
+    const room = pillContainerWidth(width, startWidth, endWidth, fit.gap) - 2 * fit.padX - (fit.leading > 0 ? fit.leading + CONV.headPillGap : 0) - DM_AGENTS.tagBefore - tag.least;
+    expect(room / shown).toBeGreaterThanOrEqual(Math.min((89.3 / 17) * CONV.titleSize, estimateTextWidth(name, CONV.titleSize, 1)) - 0.01);
+    expect(shown).toBeGreaterThanOrEqual(1);
+  });
+
+  it('자리가 넉넉하면 이름표까지 다 선 알약이 가운데이고, 이름표가 없을 때의 머리는 그대로다', () => {
+    const at = (tag: ReturnType<typeof dmAgentTagSize> | null) =>
+      headerLayout({name: '윤서', secondary: null, leading: CONV.titleFace, windowWidth: 402, fontScale: 1, endWidth: headerEndWidth({cells: 2}), tag});
+    const tag = dmAgentTagSize([member('cometto', '코메토')], 1);
+    expect(at(tag).startWidth).toBe(headerEndWidth({cells: 2}));
+    expect(at(null)).toEqual(headerLayout({name: '윤서', secondary: null, leading: CONV.titleFace, windowWidth: 402, fontScale: 1, endWidth: headerEndWidth({cells: 2})}));
+    const natural = (over: object) => pillNaturalWidth({name: '윤서', secondary: null, leading: CONV.titleFace, fontScale: 1, ...over});
+    expect(natural({tag}) - natural({})).toBe(DM_AGENTS.tagBefore + tag.natural);
+  });
+
+  it('이름표는 높이 20 · 반경 10 이고 이름보다 먼저 준다. 얼굴과 「+1」은 줄지 않는다', () => {
+    const window = {...WINDOW_BEFORE, width: 402, fontScale: 1};
+    Dimensions.set({window, screen: window});
+    const directory = makeDirectory([member('p', '한지후', 'human'), ...LONG]);
+    render(
+      <ConversationHeader title="한지후" kind="dm" peerId="p" peerStatusTone="ok" peerStatusLabel="온라인" directory={directory}
+        agents={{channelId: 'dm-size', agents: LONG, spoken: '한지후, 주간 보고 정리 도우미, 코메토 함께'}} onOpenAgents={() => {}} agentsOpen={false}
+        onBack={() => {}} onOpenInfo={() => {}} onOpenMenu={() => {}} onOpenSearch={() => {}} railStatus="connected" />,
+    );
+    const {least} = dmAgentTagSize(LONG, 1);
+    expect(flatten('dm-agent-tag')).toMatchObject({height: 20, borderRadius: 10, minWidth: least, marginLeft: DM_AGENTS.tagBefore - CONV.headPillGap});
+    expect(flatten('dm-agent-tag').flexShrink).toBeGreaterThan(100 * flatten('conversation-title').flexShrink);
+    expect([flatten('dm-agent-tag-name').flexShrink, flatten('dm-agent-tag-more').flexShrink]).toEqual([1, undefined]);
+    // 상태 낱말은 이름표에 자리를 내주고, 점과 낭독이 말한다.
+    expect(screen.queryByTestId('conversation-title-status', {includeHiddenElements: true})).toBeNull();
+    expect(screen.getByTestId('conversation-title-status-dot', {includeHiddenElements: true})).toBeTruthy();
+    expect(screen.getByTestId('dm-agents-button').props.accessibilityLabel).toBe('한지후, 주간 보고 정리 도우미, 코메토 함께, 온라인');
   });
 });
 

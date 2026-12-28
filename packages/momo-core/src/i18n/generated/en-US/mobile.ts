@@ -2036,12 +2036,6 @@ export const catalog: MessageCatalog = {
       "value": "Close Add agent"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "Pick one to put its name in the message box. When you send, the other person is asked first."
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,

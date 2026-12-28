@@ -1,6 +1,7 @@
 import {blend} from '@momo/core/design/scrim';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {viewWithoutRest} from '@momo/core/features/connection/screenState';
+import type {RosterMember} from '@momo/core/lib/api';
 import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
 import {
   CONNECTION_MARK,
@@ -27,16 +28,18 @@ import {ComettoMini} from '../../design/brand/ComettoMini';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DM_AGENTS, ds2Radius, font, PRESSED_OPACITY, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
+import {DmAgentTag, dmAgentTagSize} from '../agents/DmAgentTag';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
 import {conversationFloor} from './bubble';
 import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
 import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
+import type {MenuOrigin} from './MoreMenu';
 import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../../design/HuddleChip';
 
 // =============================================================================
@@ -80,6 +83,15 @@ interface FollowSlot {
   onPress: () => void;
 }
 
+/** 이름 뒤에 이름표로 서는 에이전트들 (#8126, ADR-0217 증보 3). */
+export interface HeaderAgents {
+  channelId: string;
+  /** 명단의 차례. 앞에 설 것은 이름표가 고른다. */
+  agents: readonly RosterMember[];
+  /** 이름의 낭독(「윤서, 코메토 함께」). */
+  spoken: string;
+}
+
 export function ConversationHeader({
   title,
   place,
@@ -92,6 +104,9 @@ export function ConversationHeader({
   onBack,
   onOpenMenu,
   onOpenInfo,
+  agents,
+  onOpenAgents,
+  agentsOpen = false,
   onOpenSearch,
   searchRow,
   huddle,
@@ -131,6 +146,16 @@ export function ConversationHeader({
    * 이름만 선다(누르면 아무 일도 없는 단추는 없다 — ⋮·허들 자리와 같은 규칙).
    */
   onOpenInfo?: () => void;
+  /**
+   * 함께 있는 에이전트들(#8126). 있으면 이름 뒤에 이름표가 서고, 상태 낱말은 얼굴의 점과 낭독에만 남는다. 이름표는 숨지 않고 이름보다 먼저 준다.
+   */
+  agents?: HeaderAgents;
+  /**
+   * 이름(과 이름표)을 누르면 부른다: 함께 있는 에이전트의 판. 받는 것은 알약의 자리(창 좌표, 재지 못했으면 `null`)다. 주면 알약이 둘로 갈린다 — 얼굴은
+   * `onOpenInfo`(그 사람의 정보), 나머지는 판이다.
+   */
+  onOpenAgents?: (pill: MenuOrigin['anchor'] | null) => void;
+  agentsOpen?: boolean;
   /**
    * 돋보기 원을 누르면 부른다(#5364) — ⋮ 바로 왼쪽에 선다(카카오톡과 같은 자리, owner 11-05). 무엇이 열리는가(머리가 검색 줄로 바뀌고 결과가 이 대화를
    * 덮는다)는 화면의 일이다. 없으면 원을 세우지 않는다: 열 것이 없는 원은 누르면 아무 일도 안 하는 버튼이다(⋮·허들 자리와 같은 규칙).
@@ -334,7 +359,8 @@ export function ConversationHeader({
   }
   const endWidth = headerEndWidth({cells: actions.length, chipWidth: activeChipWidth});
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
-  const secondaryText = place !== undefined ? place : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
+  const secondaryText = place !== undefined ? place : agents !== undefined ? null : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
+  const tag = agents === undefined ? null : dmAgentTagSize(agents.agents, fontScale);
   const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
   // 다섯 글자의 자리도 없으면 알약의 모양이 바뀐다(`fit`: 좁은 간격 → 얼굴 비킴 → 글자 배율의 끝, #8126).
@@ -345,6 +371,7 @@ export function ConversationHeader({
     windowWidth,
     fontScale,
     endWidth,
+    tag,
   });
   // 칩 진입·퇴장 동안 이름 알약이 1프레임에 8pt 튀지 않게 같은 진행값으로 미끄러진다(`huddleTransitionPillShift`).
   const pillShift =
@@ -359,14 +386,17 @@ export function ConversationHeader({
           groupCells: actions.length,
           chipWidth: activeChipWidth,
           hasRestHuddleCell: huddle !== undefined,
+          tag,
         });
   // 알약은 단추 하나라 낭독도 한 문장이다: 이름 · 상태(또는 멤버 수) · 「… 정보 열기」. 점·보조 글은 안쪽에서 숨고 이 이름이 대신 읽는다.
   const infoName = formatMessage( isDm ? 'chat.header.openConversationInfo' : 'chat.header.openChannelInfo',
   );
-  const pillLabel = [title, isDm ? (hasStatus ? peerStatusLabel : undefined) : memberCount, infoName]
+  const spokenTitle = agents?.spoken ?? title;
+  // 멤버 수에는 에이전트도 들어 있다. 이름표가 선 대화의 이름은 사람만 세므로 다른 수를 덧붙이지 않는다.
+  const pillLabel = [spokenTitle, isDm ? (hasStatus ? peerStatusLabel : undefined) : agents === undefined ? memberCount : undefined, onOpenAgents ? undefined : infoName]
     .filter(Boolean)
     .join(', ');
-  const body = (
+  const leadingMark = (
     <>
       {fit.leading === 0 ? null : isDm ? (
         <View style={styles.face} testID="conversation-title-face">
@@ -388,10 +418,14 @@ export function ConversationHeader({
           testID={`conversation-title-glyph-${kind}`}
         />
       ) : null}
+    </>
+  );
+  const words = (
+    <>
       <Text
         accessibilityRole="header"
         accessibilityLabel={
-          peerStatusTone !== null && peerStatusLabel ? `${title}, ${peerStatusLabel}` : undefined
+          peerStatusTone !== null && peerStatusLabel ? `${spokenTitle}, ${peerStatusLabel}` : agents !== undefined ? spokenTitle : undefined
         }
         style={[styles.title, place !== undefined && styles.titleWhole]}
         numberOfLines={1}
@@ -400,6 +434,7 @@ export function ConversationHeader({
         testID={titleTestID}>
         {title}
       </Text>
+      {agents === undefined ? null : <DmAgentTag channelId={agents.channelId} agents={agents.agents} directory={directory} style={styles.tag} />}
       {showSecondary || place !== undefined ? (
         <Text
           style={[styles.secondary, place !== undefined && styles.place]}
@@ -411,9 +446,52 @@ export function ConversationHeader({
       ) : null}
     </>
   );
+  const body = (
+    <>
+      {leadingMark}
+      {words}
+    </>
+  );
 
   const pillPad = {paddingHorizontal: fit.padX};
-  const centerPill = onOpenInfo ? (
+  const pillRef = useRef<View>(null);
+  const openAgents = () => {
+    // 재기는 바로 답한다 — 답하지 않으면 판은 머리 줄 아래 가운데에 선다.
+    let pill: MenuOrigin['anchor'] | null = null;
+    pillRef.current?.measureInWindow?.((x, y, width, height) => {
+      if (height > 0) pill = {x, y, width, height};
+    });
+    onOpenAgents?.(pill);
+  };
+  const faceOpens = onOpenAgents !== undefined && onOpenInfo !== undefined && isDm && fit.leading > 0;
+  const centerPill = onOpenAgents ? (
+    // 단추 둘이라 알약 자신은 읽히지 않는 상자다(한 단추 안의 단추는 화면 낭독이 닿지 못한다).
+    <View ref={pillRef} collapsable={false} style={[styles.pill, styles.split]} testID="conversation-agents-pill">
+      <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
+      {faceOpens ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={formatMessage('chat.shell.openProfile', {name: title})}
+          onPress={onOpenInfo}
+          hitSlop={PILL_SLOP}
+          style={({pressed}) => [styles.part, {paddingLeft: fit.padX, paddingRight: CONV.headPillGap / 2}, pressed && styles.partPressed]}
+          testID="conversation-title-face-button">
+          {leadingMark}
+        </Pressable>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={pillLabel}
+        accessibilityState={{expanded: agentsOpen}}
+        onPress={openAgents}
+        hitSlop={PILL_SLOP}
+        style={({pressed}) => [styles.part, styles.namePart, {paddingLeft: faceOpens ? CONV.headPillGap / 2 : fit.padX, paddingRight: fit.padX}, pressed && styles.partPressed]}
+        testID="dm-agents-button">
+        {faceOpens ? null : leadingMark}
+        {words}
+      </Pressable>
+    </View>
+  ) : onOpenInfo ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={pillLabel}
@@ -628,6 +706,9 @@ export function statusBand(color: Palette, top: number, windowHeight: number): P
   };
 }
 
+/** 이름 알약의 안: 얼굴 · 이름 · 이름표가 한 줄로 서는 틈. */
+const inPill = {flexDirection: 'row', alignItems: 'center', gap: CONV.headPillGap} as const;
+
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     statusFade: {position: 'absolute', top: 0, left: 0, right: 0},
@@ -652,17 +733,13 @@ const buildStyles = (color: Palette) =>
     center: {flex: 1, minWidth: 0, minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
     // 동작이 없는 이름은 같은 유리 재료지만 단추 역할·누름을 갖지 않는다.
     titleLine: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: CONV.headPillGap,
+      ...inPill,
       maxWidth: '100%',
       minHeight: CONV.circle,
     },
     // 가운데 알약 — 원(뒤로·⋮)과 같은 유리 재료다. 최소 높이가 원과 같아 머리 줄(62)이 움직이지 않는다.
     pill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: CONV.headPillGap,
+      ...inPill,
       maxWidth: '100%',
       minHeight: CONV.circle,
       borderRadius: ds2Radius.pill,
@@ -671,6 +748,13 @@ const buildStyles = (color: Palette) =>
       boxShadow: color.elevationRest,
     },
     pillPressed: {borderColor: color.textFaint},
+    // 얼굴과 이름이 따로 눌리는 알약(#8126). 사이의 틈은 두 단추가 나눠 갖는다.
+    split: {gap: 0},
+    part: {...inPill, minHeight: CONV.circle},
+    namePart: {flexShrink: 1, minWidth: 0},
+    partPressed: {opacity: PRESSED_OPACITY},
+    // 이름과의 사이는 줄의 틈(8)이 아니라 6 이다.
+    tag: {marginLeft: DM_AGENTS.tagBefore - CONV.headPillGap},
     face: {width: CONV.titleFace, height: CONV.titleFace},
     titleGlyph: {width: CONV.titleGlyph, height: CONV.titleGlyph},
     title: {
