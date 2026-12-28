@@ -239,7 +239,8 @@ export function ConversationLayout({
             testID="conversation-list">
             {list}
           </View>
-          <View testID="composer-dock">
+          {/* 도크의 빈 곳은 손길을 지나 보낸다: 목록에 선 「아래로」 단추의 아랫부분이 빈 레일 칸에 걸친다(#8126). */}
+          <View pointerEvents="box-none" testID="composer-dock">
             {floor === undefined ? null : (
               <View
                 pointerEvents="none"

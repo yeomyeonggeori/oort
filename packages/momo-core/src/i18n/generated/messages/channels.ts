@@ -160,7 +160,6 @@ export const messageKeys = [
   "channels.menu.dmClose",
   "channels.menu.dmCloseAria",
   "channels.menu.dmCloseFailed",
-  "channels.menu.dmReopenFailed",
   "channels.menu.errorGroup",
   "channels.menu.leave",
   "channels.menu.markRead",
@@ -452,7 +451,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "channels.menu.dmCloseFailed": {},
-  "channels.menu.dmReopenFailed": {},
   "channels.menu.errorGroup": {},
   "channels.menu.leave": {},
   "channels.menu.markRead": {},
@@ -694,7 +692,6 @@ export interface MessageArgs {
   "channels.menu.dmClose": Record<string, never>;
   "channels.menu.dmCloseAria": { name: string };
   "channels.menu.dmCloseFailed": Record<string, never>;
-  "channels.menu.dmReopenFailed": Record<string, never>;
   "channels.menu.errorGroup": Record<string, never>;
   "channels.menu.leave": Record<string, never>;
   "channels.menu.markRead": Record<string, never>;

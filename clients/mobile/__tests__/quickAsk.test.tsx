@@ -352,7 +352,7 @@ afterEach(() => {
 });
 
 describe('부르기 칸의 자리', () => {
-  it('인박스 바로 앞의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
+  it('인박스 바로 다음의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
     await renderShell();
     await screen.findByTestId('tab-work');
     const slot = await screen.findByTestId('shell-ask');
@@ -360,7 +360,7 @@ describe('부르기 칸의 자리', () => {
     const style = StyleSheet.flatten(slot.props.style);
     const step = tabWidthFor(750, 4) + SHELL.barGap;
     expect(style.left).toBe(SHELL.barPadding + 2 * step);
-    expect(StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft).toBe(step);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-work').props.style).marginLeft).toBe(step);
     fireEvent.press(slot);
     await screen.findByTestId('quick-ask-layer');
     expect(screen.getByTestId('tab-home', HIDDEN).props.accessibilityState).toEqual({selected: true});
@@ -371,7 +371,7 @@ describe('부르기 칸의 자리', () => {
     let arrive = (): void => {};
     world.rosterHeld = new Promise<void>(resolve => { arrive = resolve; });
     mountShell();
-    const places = () => ['tab-home', 'tab-work', 'tab-inbox'].map(id => {
+    const places = () => ['tab-home', 'tab-inbox', 'tab-work'].map(id => {
       const {width, marginLeft} = StyleSheet.flatten(screen.getByTestId(id).props.style) as {width: number; marginLeft: number};
       return {id, width, marginLeft};
     });
@@ -388,7 +388,7 @@ describe('부르기 칸의 자리', () => {
     world.rosterFails = true;
     mountShell();
     rememberServer(WS, {work: true});
-    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft as number;
+    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-work').props.style).marginLeft as number;
     await screen.findByTestId('tab-work');
     const before = gap();
     await waitFor(() => expect(client?.getQueryState(['roster', WS])?.status).toBe('error'));
@@ -401,12 +401,12 @@ describe('부르기 칸의 자리', () => {
     expect(gap()).toBe(before);
   });
 
-  it('부를 에이전트가 없는 공간에는 칸이 없고 인박스가 내 업무 바로 옆에 선다', async () => {
+  it('부를 에이전트가 없는 공간에는 칸이 없고 내 업무가 인박스 바로 옆에 선다', async () => {
     world.members = [];
     await renderShell();
     await screen.findByTestId('tab-work');
     expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
-    expect(StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft).toBe(0);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-work').props.style).marginLeft).toBe(0);
   });
 
   // AI 를 붙이는 일도 일시정지를 푸는 일도 폰에는 없다. 누르는 줄로 두면 갈 곳 없는 화면이 열린다.

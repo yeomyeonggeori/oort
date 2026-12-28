@@ -849,6 +849,12 @@ export const catalog: MessageCatalog = {
       "value": " 个未读对话"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "发送第一条消息吧"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,

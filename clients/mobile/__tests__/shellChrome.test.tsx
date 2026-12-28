@@ -320,8 +320,8 @@ const flat = (testID: string) =>
 /** 하단 줄의 탭, 왼쪽부터. 얼굴 칸은 인박스 바로 앞이라 인박스가 넷째 자리다. */
 const BAR = [
   ['home', '홈', 0],
-  ['work', '내 업무', 1],
-  ['inbox', '인박스', 3],
+  ['inbox', '인박스', 1],
+  ['work', '내 업무', 3],
 ] as const;
 
 // ---- 1. 탭 + FAB, 기능 손실 0 ------------------------------------------------
@@ -333,7 +333,7 @@ function openMenu() {
 }
 
 describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
-  it('탭은 홈 · 내 업무 · 인박스이고, 검색 · 에이전트 · 채널 탭은 없다', async () => {
+  it('탭은 홈 · 인박스 · 내 업무이고, 검색 · 에이전트 · 채널 탭은 없다', async () => {
     installFetch();
     await renderReady();
     expect(screen.getAllByRole('tab').map(node => node.props.testID)).toEqual(BAR.map(([tab]) => `tab-${tab}`));
@@ -1371,8 +1371,8 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     installFetch();
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-inbox'));
-    // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다. 인박스는 부르기 칸 다음이라 넷째 자리다.
-    expect(capsuleX()).toBe((60 + SHELL.barGap) * 3);
+    // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다. 인박스는 홈 바로 다음이라 둘째 자리다.
+    expect(capsuleX()).toBe(60 + SHELL.barGap);
     expect(paneOpacity()).toBe(1);
   });
 
@@ -1399,7 +1399,7 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     });
     expect(spring).toHaveBeenCalledTimes(1);
     expect(spring.mock.calls[0][1]).toMatchObject({
-      toValue: (60 + SHELL.barGap) * 3,
+      toValue: 60 + SHELL.barGap,
       ...CAPSULE_SPRING,
       useNativeDriver: true,
     });
@@ -1431,8 +1431,8 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     fireEvent.press(screen.getByTestId('tab-work'));
     expect(screen.getByTestId('tab-work')).toHaveProp('accessibilityState', {selected: true});
     expect(spring.mock.calls.map(call => call[1].toValue)).toEqual([
-      (60 + SHELL.barGap) * 3,
       60 + SHELL.barGap,
+      (60 + SHELL.barGap) * 3,
     ]);
     expect(hapticCalls).toEqual(['selection', 'selection']);
     spring.mockRestore();

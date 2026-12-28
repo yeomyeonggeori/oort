@@ -138,6 +138,7 @@
   "mobile.home.pinsFull": "これ以上ピン留めできません。",
   "mobile.home.emptyUnread": "すべて読みました",
   "mobile.home.emptyKind": "まだありません",
+  "mobile.home.firstWord": "最初のメッセージを送ってみましょう",
   "mobile.home.index": "頭文字で探す",
   "mobile.home.cancelRequest": "依頼を取り消す",
   "mobile.home.cancelAsk": "この依頼を取り消しますか？",

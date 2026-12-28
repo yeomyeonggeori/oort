@@ -1144,6 +1144,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "Send the first message"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1231,7 +1237,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "People"
+      "value": "Members"
     }
   ],
   "mobile.home.pin": [

@@ -141,6 +141,7 @@ export const messageKeys = [
   "mobile.home.emptyUnread",
   "mobile.home.failed",
   "mobile.home.filterCount",
+  "mobile.home.firstWord",
   "mobile.home.index",
   "mobile.home.more",
   "mobile.home.moveDown",
@@ -490,6 +491,7 @@ export const argumentSpecs = {
     "count": "number",
     "label": "string"
   },
+  "mobile.home.firstWord": {},
   "mobile.home.index": {},
   "mobile.home.more": {
     "count": "number"
@@ -840,6 +842,7 @@ export interface MessageArgs {
   "mobile.home.emptyUnread": Record<string, never>;
   "mobile.home.failed": Record<string, never>;
   "mobile.home.filterCount": { count: number; label: string };
+  "mobile.home.firstWord": Record<string, never>;
   "mobile.home.index": Record<string, never>;
   "mobile.home.more": { count: number };
   "mobile.home.moveDown": Record<string, never>;

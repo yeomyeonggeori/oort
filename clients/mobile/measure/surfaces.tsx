@@ -5107,6 +5107,16 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-latest-vivid':
     case 'shell-latest-off':
     case 'shell-latest-off-vivid':
+    case 'shell-latest-members':
+    case 'shell-latest-members-nowork':
+    case 'shell-latest-members-guest':
+    case 'shell-latest-members-many':
+    case 'shell-latest-members-alone':
+    case 'shell-latest-members-typing':
+    case 'shell-latest-members-typed':
+    case 'shell-latest-members-working':
+    case 'shell-latest-members-typed-working':
+    case 'shell-latest-members-closefail':
       // 앱과 같은 언어 시작을 거친다: Hermes 에는 복수형 도구가 없어, 이 단계를 건너뛰면 수가 든 문장이 안전 문구로 떨어진다.
       return (
         <MobileLocaleProvider createController={releaseNotesKo}>
@@ -5664,10 +5674,9 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'dm-status-dots-member':
     case 'dm-status-dots-states':
     case 'dm-status-dots-states-member':
-    // #4252·#4367: 「숨긴 대화」와 「나간 멤버와의 대화」. 사이드바를 **그대로** 세운다. 서버가 닫기를 싣는 투영 위에서, 내가 닫은 DM
+    // #4252·#4367: 숨긴 대화와 나간 멤버와의 대화. 사이드바를 **그대로** 세운다. 서버가 닫기를 싣는 투영 위에서, 내가 닫은 DM
     // 하나·나간 멤버 DM 넷(안 읽음 없음 둘 · 안 읽은 사람 메시지 하나 · 기계 메시지뿐인 안 읽음 하나)과 명부에 있는 DM(꺼진 에이전트
-    // 꺼진 개인 에이전트 포함)이 한 목록에 선다. 숨은 DM 은 `maestro/102-gone-dm-capture.yaml` 이 DM 섹션 ⋯ 의 「숨긴 대화」로 열고,
-    // `maestro/104-dm-close-capture.yaml` 이 행을 길게 눌러 「목록에서 숨기기」를 찍는다. 수리 전 코드로 띄우면 닫은 DM 이 목록에 그대로 선다.
+    // 꺼진 개인 에이전트 포함)이 한 목록에 선다. 행을 길게 누르면 「목록에서 숨기기」가 있다. 수리 전 코드로 띄우면 닫은 DM 이 목록에 그대로 선다.
     case 'gone-dm-home':
       return (
         <View style={styles.fill}>
@@ -6863,13 +6872,13 @@ function seedDmStatusDots(surface: string): void {
 }
 
 /**
- * #4252·#4367 사이드바 「숨긴 대화」·「나간 멤버와의 대화」 장의 씨앗. 서버가 없는 하네스라 화면이 읽는 질의 키(`roster`·`channels`·
+ * #4252·#4367 사이드바의 숨긴 대화 · 나간 멤버와의 대화 장의 씨앗. 서버가 없는 하네스라 화면이 읽는 질의 키(`roster`·`channels`·
  * `read-state`·`agent-liveness`)에 답을 **미리 꽂는다** - 화면은 배송되는 `SidebarScreen` 그대로다. 읽음 투영은 서버가 닫기를 싣는
  * 형상(`latestReadableSeq`·`closedAtSeq` 가 모든 행에 있다)이라 보임 판정이 코어 `dmVisibility` 한 함수로 돈다.
  *
  *   이도현   안 읽음 2                    박서연   다 읽음(닫기를 내민다)
  *   꺼진 개인 에이전트(명부에 **있다** - 숨지 않는 쪽)       grok   응답함
- *   최민수   내가 닫은 DM(closedAtSeq = 읽을 seq) - 목록에 없고 「숨긴 대화」 시트에 「내가 숨겼어요」로 선다
+ *   최민수   내가 닫은 DM(closedAtSeq = 읽을 seq) - 목록에 없다
  *   나간 멤버 ×4  명부에 없는 상대. 둘은 다 읽음(숨는다), 하나는 안 읽은 사람 메시지 1(보인다), 하나는 안 읽음 4 가 전부 기계
  *                 메시지(작업 상태·시스템 줄)라 서버가 읽을 seq 를 읽은 자리에 둔다(숨는다, 이슈 AC 「안 읽은 사람 메시지」)
  *
@@ -7837,8 +7846,9 @@ function seedShell(surface: string): void {
       markAgentWorking({memberId: 'a-recipe', channelId: 'ch-x0', runId: 'run-untaken', state: 'queued', source: 'run', headlines: [], lastActivityAtMs: Date.now(), server: {phase: 'queued', leaseState: 'none', queuedAtMs: asked}});
     }
     const busy: [string, string][] = surface.endsWith('-day') ? [['a-recipe', 'dm-recipe']]
+      : surface.includes('-members') ? (surface.includes('-working') ? [['a-cometto', 'dm-cometto'], ['a-cometto', 'ch-ship']] : [])
       : surface.endsWith('-new') ? [] : [['a-route', 'ch-ship'], ...(surface.endsWith('-few') ? [] : [['a-recipe', 'ch-recipe'], ['a-recipe', 'dm-recipe']] as [string, string][])];
-    for (const [memberId, channelId] of busy) markAgentWorking({memberId, channelId, state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now()});
+    for (const [memberId, channelId] of busy) markAgentWorking({memberId, channelId, state: 'working', source: 'run', startedAtMs: Date.now(), headlines: [], lastActivityAtMs: Date.now() + (surface.includes('-members') ? 600_000 : 0)});
     forceNetwork(true);
     return;
   }

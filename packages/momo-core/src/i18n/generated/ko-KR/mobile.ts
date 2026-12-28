@@ -1071,6 +1071,12 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "첫 말을 걸어 보세요"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1137,7 +1143,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "사람"
+      "value": "멤버"
     }
   ],
   "mobile.home.pin": [

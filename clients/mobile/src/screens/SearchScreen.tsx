@@ -395,8 +395,8 @@ export default function SearchScreen({
     [directory.members, member.id],
   );
 
-  // 사람 → DM. 「새 DM」 시트와 같은 길이다: 서버가 그 둘의 DM 을 열어 주고(없으면 만든다 — 닫아 둔 DM 도 이 길로 다시 선다) 채널 캐시에
-  // 먼저 넣어 첫 그림부터 DM 으로 선다.
+  // 사람 → DM. 「새 DM」 시트와 같은 길이다: 서버가 그 둘의 DM 을 열어 주고(없으면 만든다) 채널 캐시에 먼저 넣어 첫 그림부터 DM 으로
+  // 선다. 숨긴 DM 이었으면 열린 뒤에 홈이 푼다(`useReopenOpenedDm`).
   const openDm = useMutation({
     mutationFn: (memberId: string) => openDirectMessage(workspaceId, memberId),
     onSuccess: opened => {

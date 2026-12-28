@@ -171,8 +171,8 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
           </View>
         ) : (
           <View style={styles.said}>
-            <View style={[styles.bubble, strong && styles.bubbleNew, ground !== undefined && styles.bubbleHeld, row.working && styles.bubbleWorking]} testID="home-row-bubble">
-              <Text numberOfLines={1} style={[styles.bubbleWords, strong && styles.bubbleWordsNew, row.working && styles.bubbleWordsWorking]} testID="home-row-words">
+            <View style={[styles.bubble, strong && styles.bubbleNew, ground !== undefined && styles.bubbleHeld, row.unspoken && styles.bubbleUnspoken, row.working && styles.bubbleWorking]} testID="home-row-bubble">
+              <Text numberOfLines={1} style={[styles.bubbleWords, strong && styles.bubbleWordsNew, row.unspoken && styles.lead, row.working && styles.bubbleWordsWorking]} testID="home-row-words">
                 {row.lead === null ? null : <Text style={styles.lead}>{row.lead}</Text>}
                 {row.said}
               </Text>
@@ -445,6 +445,8 @@ const buildStyles = (color: Palette) => {
     },
     bubbleNew: {backgroundColor: lift, boxShadow: color.elevationRest},
     bubbleHeld: {backgroundColor: color.surfacePressed, boxShadow: undefined},
+    // 아직 오간 말이 없는 칸: 면 없이 옅은 테두리만 있다.
+    bubbleUnspoken: {backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1px ${color.text}1F`},
     bubbleWorking: {backgroundColor: color.agentSurface},
     bubbleWords: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, color: color.text},
     bubbleWordsNew: {fontWeight: '600'},

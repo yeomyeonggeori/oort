@@ -74,7 +74,6 @@ export const messageKeys = [
   "sidebar.dms.reopenAriaOpen",
   "sidebar.fixture.liveNotice",
   "sidebar.fixture.offlineNotice",
-  "sidebar.hiddenDms.closeSheet",
   "sidebar.latest.approval",
   "sidebar.latest.card",
   "sidebar.latest.inviteLink",
@@ -173,7 +172,6 @@ export const messageKeys = [
   "sidebar.section.namePlaceholder",
   "sidebar.section.nameTooLong",
   "sidebar.section.phoneAccessible",
-  "sidebar.section.phoneAgentList",
   "sidebar.section.phoneCollapseHint",
   "sidebar.section.phoneExpandHint",
   "sidebar.section.renameLabel",
@@ -303,7 +301,6 @@ export const argumentSpecs = {
   },
   "sidebar.fixture.liveNotice": {},
   "sidebar.fixture.offlineNotice": {},
-  "sidebar.hiddenDms.closeSheet": {},
   "sidebar.latest.approval": {},
   "sidebar.latest.card": {},
   "sidebar.latest.inviteLink": {},
@@ -458,7 +455,6 @@ export const argumentSpecs = {
   "sidebar.section.phoneAccessible": {
     "title": "string"
   },
-  "sidebar.section.phoneAgentList": {},
   "sidebar.section.phoneCollapseHint": {},
   "sidebar.section.phoneExpandHint": {},
   "sidebar.section.renameLabel": {},
@@ -605,7 +601,6 @@ export interface MessageArgs {
   "sidebar.dms.reopenAriaOpen": { name: string };
   "sidebar.fixture.liveNotice": Record<string, never>;
   "sidebar.fixture.offlineNotice": Record<string, never>;
-  "sidebar.hiddenDms.closeSheet": Record<string, never>;
   "sidebar.latest.approval": Record<string, never>;
   "sidebar.latest.card": Record<string, never>;
   "sidebar.latest.inviteLink": Record<string, never>;
@@ -704,7 +699,6 @@ export interface MessageArgs {
   "sidebar.section.namePlaceholder": Record<string, never>;
   "sidebar.section.nameTooLong": { max: number };
   "sidebar.section.phoneAccessible": { title: string };
-  "sidebar.section.phoneAgentList": Record<string, never>;
   "sidebar.section.phoneCollapseHint": Record<string, never>;
   "sidebar.section.phoneExpandHint": Record<string, never>;
   "sidebar.section.renameLabel": Record<string, never>;

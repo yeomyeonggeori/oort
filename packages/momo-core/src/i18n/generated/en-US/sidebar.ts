@@ -535,12 +535,6 @@ export const catalog: MessageCatalog = {
       "value": "Test screen: the work below is not real and the connection is down."
     }
   ],
-  "sidebar.hiddenDms.closeSheet": [
-    {
-      "type": 0,
-      "value": "Close hidden conversations"
-    }
-  ],
   "sidebar.latest.approval": [
     {
       "type": 0,
@@ -1377,12 +1371,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " section"
-    }
-  ],
-  "sidebar.section.phoneAgentList": [
-    {
-      "type": 0,
-      "value": "Agent list"
     }
   ],
   "sidebar.section.phoneCollapseHint": [

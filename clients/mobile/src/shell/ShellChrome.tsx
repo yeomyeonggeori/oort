@@ -46,7 +46,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 //
 // ## 칸 (#8126, 확정 시안 phone-home-3)
 //
-//   홈 · 내 업무 · 내 에이전트 · 인박스, 그리고 떨어진 +. 「내 업무」는 업무를 쓰는 멤버에게만, 얼굴은 부를 에이전트가 있을 때만 있다 —
+//   홈 · 인박스 · 내 에이전트 · 내 업무, 그리고 떨어진 +. 「내 업무」는 업무를 쓰는 멤버에게만, 얼굴은 부를 에이전트가 있을 때만 있다 —
 //   칸은 둘에서 넷이다. 무엇이 몇 번째 칸인지는 `barSlots` 하나가 정하고 폭 · 캡슐 · 얼굴 · + 메뉴의 자리가 모두 그것을 읽는다.
 //   아직 모르는 칸은 자리를 비워 둔다: 답이 와도 옆 단추가 움직이지 않는다. 검색은 칸이 없다(홈 머리의 찾기 단추).
 //
@@ -61,7 +61,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 //
 // ## 부르기는 탭 사이의 한 칸이다 (owner 2026-12-23 — + 위에 떠 있던 단추 #8125 를 대신한다)
 //
-// 인박스 바로 앞 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 층이 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고,
+// 인박스 바로 다음 칸에 내 에이전트의 얼굴(36)이 서고, 누르면 「시키기」 층이 열린다. 화면을 옮기는 자리가 아니라서 선택 캡슐이 가지 않고,
 // 보조기술에도 탭이 아니라 단추다(`tablist` 밖의 형제가 탭 사이 빈칸 위에 앉는다). 시킨 일이 있는 동안에는 일하는 쪽이 이 칸에서 고개를 내밀고,
 // 답이 오면 점이 선다(`features/quickAsk/AskPeek`). 유리의 바깥 틀은 넘친 것을 자르지 않으므로 그림만 줄 위로 나온다.
 //
@@ -140,11 +140,11 @@ export type BarSlot = Tab | 'summon' | null;
 
 /**
  * 하단 줄의 칸, 왼쪽부터 (#8126). 그려지는 것 · 폭 · 선택 캡슐 · 얼굴 · + 메뉴의 자리가 모두 이 하나를 읽는다.
- * 얼굴은 늘 인박스 바로 앞이고, 아직 모르는 얼굴의 빈자리도 같은 칸이다.
+ * 얼굴은 늘 인박스 바로 다음이라 업무를 쓰지 않는 사람에게도 같은 자리다. 아직 모르는 얼굴의 빈자리도 같은 칸이고, 아직 모르는 업무의 빈자리는 맨 끝이다.
  */
 export function barSlots(work: WorkTab, summoned: boolean): readonly BarSlot[] {
   const tabs: BarSlot[] = visibleTabs(work !== 'off').map(tab => (tab === 'work' && work === 'pending' ? null : tab));
-  return summoned ? [...tabs.slice(0, -1), 'summon', ...tabs.slice(-1)] : tabs;
+  return summoned ? tabs.flatMap(tab => (tab === 'inbox' ? [tab, 'summon' as const] : [tab])) : tabs;
 }
 
 /** 선택 캡슐의 스프링 — 감쇠비 1(임계감쇠): damping = 2·√(stiffness·mass) = 2·√380 ≈ 39. */
@@ -387,7 +387,8 @@ export function ShellBottomBar({
         style={[styles.bar, (material === 'liquid' || material === 'blur') && styles.barLiquid]}
         testID="shell-tabbar">
         <View style={styles.barRow}>
-          <View accessibilityRole="tablist" style={styles.tabs} {...coveredProps(covered)}>
+          {/* 끝의 칸이 탭이 아니면(얼굴 · 아직 모르는 업무) 자리를 잡아 주는 것이 없다. 폭은 칸의 수가 정한다. */}
+          <View accessibilityRole="tablist" style={[styles.tabs, {width: tabWidth * slots.length + SHELL.barGap * (slots.length - 1)}]} {...coveredProps(covered)} testID="shell-tabs">
             <Animated.View
               pointerEvents="none"
               importantForAccessibility="no"

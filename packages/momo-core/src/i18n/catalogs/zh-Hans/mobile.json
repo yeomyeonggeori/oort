@@ -138,6 +138,7 @@
   "mobile.home.pinsFull": "无法再置顶更多。",
   "mobile.home.emptyUnread": "全部已读",
   "mobile.home.emptyKind": "还没有内容",
+  "mobile.home.firstWord": "发送第一条消息吧",
   "mobile.home.index": "按首字查找",
   "mobile.home.cancelRequest": "取消请求",
   "mobile.home.cancelAsk": "要取消这个请求吗？",
