@@ -13,6 +13,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "connect.phoneJoin.joining": [
+    {
+      "type": 0,
+      "value": "正在加入"
+    }
+  ],
   "connect.phoneScan.incompleteInvite": [
     {
       "type": 0,
@@ -25,10 +31,22 @@ export const catalog: MessageCatalog = {
       "value": "这不是 oort 的邀请二维码，也不是设备连接二维码。"
     }
   ],
+  "connect.phoneSignIn.signingIn": [
+    {
+      "type": 0,
+      "value": "正在登录"
+    }
+  ],
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,
       "value": "返回地址或邀请链接输入界面。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDenied": [
+    {
+      "type": 0,
+      "value": "无法使用相机，不能扫描二维码。"
     }
   ],
   "connect.phoneWelcome.cameraDeniedDetail": [

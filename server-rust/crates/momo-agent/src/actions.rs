@@ -2292,7 +2292,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         title: "에이전트 들이기",
         // #8126 (ADR-0217 증보 3): what it is AND how a person starts it. No agent can propose this
         // row, so without the way in, an agent that read the map could only say it cannot be done.
-        summary: "DM에도 에이전트를 초대할 수 있어요(둘만의 대화 · 1:1). 그 대화에서 @이름으로 부르거나, 폰에서 대화 위의 이름을 눌러 「에이전트 추가」를 골라요. 다른 사람이 모두 허락하면 들어와 그 뒤의 글만 봐요.",
+        summary: "DM에도 에이전트를 초대할 수 있어요(둘만의 대화 · 1:1). 그 대화에서 @이름으로 부르거나, 폰은 대화 위 이름 옆의 ＋를, 웹 · 맥은 ⋮ → 「에이전트 추가」를 눌러요. 다른 사람이 모두 허락하면 들어와 그 뒤의 글만 봐요.",
         risk: Risk::Approval,
         required_role: RequiredRole::DmParticipant,
         secret_delivery: SecretDelivery::None,

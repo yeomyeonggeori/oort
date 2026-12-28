@@ -7387,6 +7387,81 @@ export const catalog: MessageCatalog = {
       "value": "试用"
     }
   ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "下载中 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "草稿会保留在这里"
+    }
+  ],
+  "settings.updates.cardStopAtLeast": [
+    {
+      "type": 0,
+      "value": "至少 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项工作将停止"
+    }
+  ],
+  "settings.updates.cardStopMixed": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项工作将停止"
+    }
+  ],
+  "settings.updates.cardStopSessions": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工作会话将停止"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个终端将停止"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "可能有工作会停止"
+    }
+  ],
   "settings.usage.allSettledNote": [
     {
       "type": 0,

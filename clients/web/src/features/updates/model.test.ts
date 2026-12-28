@@ -3,6 +3,8 @@ import type { AvailableUpdate } from "@/lib/tauri";
 import {
   badgeLabel,
   badgeWorthShowing,
+  cardChanges,
+  cardStopLine,
   formatBytes,
   formatPublishedAt,
   offeredVersion,
@@ -175,5 +177,34 @@ describe("접힌 레일 카드의 아래 여백 (#5661 수리 2회차 H2)", () =
   it("입력창이 없거나 그려지지 않았으면 기본 여백 8px", () => {
     expect(railCardBottomPadding(48, 800, [])).toBe(8);
     expect(railCardBottomPadding(48, 800, [rect(72, 640, 0, 0)])).toBe(8);
+  });
+});
+
+describe("카드 머리의 한 줄: 다시 시작하면 멈추는 것 (#8126)", () => {
+  const line = (panes: number, sessions: number, unknown = false) => cardStopLine({ kind: "busy", panes, sessions, unknown }, koreanFormatMessage);
+
+  it("한 갈래면 그 이름과 수, 섞이면 수만, 확인하지 못한 것이 있으면 「이상」이나 「수 있어요」로 말한다", () => {
+    expect(line(2, 0)).toBe("터미널 2개가 멈춰요");
+    expect(line(0, 1)).toBe("작업 세션 1개가 멈춰요");
+    expect(line(2, 1)).toBe("하던 일 3개가 멈춰요");
+    expect(line(2, 0, true)).toBe("하던 일 2개 이상이 멈춰요");
+    expect(line(0, 0, true)).toBe("하던 일이 멈출 수 있어요");
+  });
+});
+
+describe("카드의 바뀐 점은 다 받은 뒤에도 같은 줄이다 (#8126)", () => {
+  const update = { ...UPDATE, oortNotes: { v: 1, ko: ["첫 소식", "둘째 소식"], en: ["First", "Second"], icons: ["flag"] } };
+  const read = (state: UpdateState) => cardChanges([], state, "ko-KR", koreanFormatMessage);
+
+  it("새 판 있음 · 받는 중 · 다 받음이 같은 줄을 주고, 실패와 최신에는 없다", () => {
+    const lines = [
+      { id: 0, kind: "new", text: "첫 소식", icon: "flag" },
+      { id: 1, kind: "new", text: "둘째 소식", icon: null },
+    ];
+    expect(read({ kind: "available", update })).toEqual(lines);
+    expect(read({ kind: "installing", update, downloaded: 1, total: 2 })).toEqual(lines);
+    expect(read({ kind: "installed", update })).toEqual(lines);
+    expect(read({ kind: "failed", phase: "install", messageKey: "settings.updates.installFailed", detail: null, update: null })).toEqual([]);
+    expect(read({ kind: "current" })).toEqual([]);
   });
 });

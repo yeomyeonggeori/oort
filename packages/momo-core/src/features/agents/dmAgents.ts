@@ -3,7 +3,7 @@ import { ApiError, type Channel, type Message, type RosterMember } from "../../l
 import { arrayField, bool, num, str, WireShapeError } from "../../lib/wire";
 import { serverSaysAbsent } from "../capabilities/serverSurfaces";
 import { settingsRequest } from "../settings/api";
-import { dmCompany, idKey, type Directory } from "../workspace/directory";
+import { dmCompany, idKey, memberFor, type Directory } from "../workspace/directory";
 import { agentNameParts } from "./agentOwner";
 import { dmCallableAgent } from "./dmAdmission";
 
@@ -213,8 +213,9 @@ export interface DmAgentPick {
 }
 
 /**
- * 고르는 목록. 들어와 있는 것 → 기다리는 것 → 부를 수 있는 것의 차례다. 허락할 다른 사람이 없는 대화(에이전트와의 1:1 · 나뿐인 대화)나 보관된 대화에서는
- * 비어 있다: 부를 수 없는 목록을 열지 않는다. 표시는 권한이 아니다 — 서버가 다시 판정한다.
+ * 고르는 목록. 들어와 있는 것 → 기다리는 것 → 부를 수 있는 것의 차례다. 허락할 다른 사람이 없는 대화(에이전트와의 1:1 · 나뿐인 대화)와 보관된 대화, 게스트에게는
+ * 비어 있다: 부를 수 없는 목록을 열지 않는다. 폰의 ＋ · 판 · 대화 정보와 웹의 ⋮ · 판이 모두 이것을 읽으므로 문이 서는 곳도 함께 정해진다(`canAddDmAgent`).
+ * 표시는 권한이 아니다 — 서버가 다시 판정한다.
  */
 export function dmAgentPicks(
   channel: Channel | null | undefined,
@@ -223,6 +224,7 @@ export function dmAgentPicks(
   waiting: ReadonlySet<string> = new Set()
 ): DmAgentPick[] {
   if (channel?.kind !== "dm" || channel.archivedAtMs !== undefined) return [];
+  if (memberFor(directory, selfId)?.role === "guest") return [];
   const seated = new Set((channel.memberIds ?? []).map(idKey));
   const someoneToAsk = directory.members.some(
     (member) =>

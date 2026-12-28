@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { ChevronLeft, LogOut, Plus } from "lucide-react";
 import { agentNameParts } from "@momo/core/features/agents/agentOwner";
 import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
@@ -19,6 +19,7 @@ import type { Directory } from "@momo/core/features/workspace/directory";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { IconButton } from "@/design/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
+import { type DialogFocusTarget } from "@/design/ui/dialog";
 import { Switch } from "@/design/ui/switch";
 import { AgentPickList, AgentsPanelRow } from "@/features/agents/AgentPickList";
 import { useHeadTitle } from "@/features/chat/ChannelHead";
@@ -36,7 +37,15 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 //   태그 없이도 답하기   에이전트가 여럿이어도 하나이고 모두에게 적용된다. 바꿀 수 없는 대화와 옛 서버에는 없다
 //
 // 사람의 프로필은 여기에 없다. 얼굴과 ⋮ 메뉴가 연다.
+//
+// 에이전트가 아직 없는 대화에는 이름에 붙은 판이 없고, ⋮ 메뉴의 「에이전트 추가」가 이 판을 고르는 목록에서 바로 연다(`DmAgentsDoor`). 그래서 모든 대화의 머리에
+// 하나가 서 있다: 목록도 부름도 둘로 갈리지 않고, 마지막 에이전트가 나가도 초점을 돌려보낼 자리가 남는다.
 // =============================================================================
+
+/** ⋮ 메뉴가 쥐는 손. 고르는 목록을 바로 열고, 닫히면 초점이 `opener` 로 돌아간다. */
+export interface DmAgentsDoor {
+  openPick: (opener: DialogFocusTarget | null) => void;
+}
 
 type Stage = { kind: "agents" } | { kind: "pick" } | { kind: "remove"; agent: RosterMember };
 const AGENTS: Stage = { kind: "agents" };
@@ -55,6 +64,9 @@ export function DmAgentsHeadName({
   onChanged,
   onSeedMention,
   focusComposer,
+  focusMenu,
+  doorRef,
+  alone,
   children,
 }: {
   workspaceId: string;
@@ -78,6 +90,11 @@ export function DmAgentsHeadName({
   onSeedMention: (agent: RosterMember) => void;
   /** 부름을 입력칸에 남겼거나, 마지막 에이전트를 내보내 이 판이 사라질 때 초점이 갈 곳. */
   focusComposer: () => void;
+  /** 판을 연 채로 마지막 에이전트가 나가 이름의 단추가 사라졌을 때 초점이 갈 곳: ⋮ 단추. */
+  focusMenu: () => void;
+  doorRef?: Ref<DmAgentsDoor>;
+  /** 함께 있는 에이전트가 없는 대화의 이름. 하던 일(프로필 열기)을 그대로 한다. */
+  alone: ReactNode;
   /** 보이는 이름과 이름표. */
   children: ReactNode;
 }) {
@@ -91,6 +108,8 @@ export function DmAgentsHeadName({
   const content = useRef<HTMLDivElement | null>(null);
   const focusNext = useRef<string | null>(null);
   const toComposer = useRef(false);
+  // ⋮ 메뉴로 열었으면 온 곳. 「뒤로」와 Esc가 앞 단계가 아니라 그리로 돌아간다.
+  const [opener, setOpener] = useState<DialogFocusTarget | null>(null);
   const switchId = useId();
   const title = useHeadTitle(face, label, mayAct);
   const dm = useOpenDm();
@@ -102,6 +121,7 @@ export function DmAgentsHeadName({
   const seats = useGuardedCachedQuery({
     queryKey: ["dm-agent-seats", workspaceId, channel.id],
     queryFn: () => fetchDmAgentSeats(workspaceId, channel.id),
+    enabled: agents.length > 0,
     keepPrevious: true,
     retry: false,
   });
@@ -137,8 +157,33 @@ export function DmAgentsHeadName({
   useEffect(() => {
     if (leftWhileAsking) goTo(AGENTS, "button");
   }, [leftWhileAsking]);
+  // 보여 줄 것이 없어지면(마지막 에이전트나 상대가 나갔다) 빈 판을 남기지 않고 바로 걷는다. 돌아갈 이름의 단추도 함께 사라졌으니 초점은 ⋮로 보낸다.
+  // 다른 대화로 옮긴 것이면 이 판이 통째로 바뀌어 여기에 오지 않는다: 초점을 끌어오지 않는다.
+  const empty = stage.kind === "pick" ? picks.length === 0 : agents.length === 0;
+  useEffect(() => {
+    if (!empty || !open) return;
+    setOpen(false);
+    if (opener === null) focusMenu();
+  }, [empty, open, opener, focusMenu]);
+  useImperativeHandle(
+    doorRef,
+    () => ({
+      openPick: (from) => {
+        toComposer.current = false;
+        setError(null);
+        setStage({ kind: "pick" });
+        setOpener(from);
+        setOpen(true);
+      },
+    }),
+    []
+  );
   const back = () => {
     if (busy !== null) return;
+    if (opener !== null) {
+      setOpen(false);
+      return;
+    }
     goTo(AGENTS, stage.kind === "remove" ? `[data-evict="${stage.agent.id}"]` : '[data-testid="dm-agents-add"]');
   };
 
@@ -170,11 +215,14 @@ export function DmAgentsHeadName({
     setError(null);
     try {
       await removeDmAgent(workspaceId, channel.id, agent.id);
-      const last = agents.every((other) => uuidEq(other.id, agent.id));
-      if (last) setOpen(false);
+      if (agents.every((other) => uuidEq(other.id, agent.id))) {
+        toComposer.current = true;
+        setOpen(false);
+        await onChanged();
+        return;
+      }
       await onChanged();
-      if (last) focusComposer();
-      else goTo(AGENTS, "button");
+      goTo(AGENTS, "button");
     } catch {
       setError(formatMessage("chat.dmAgents.removeFailed"));
     } finally {
@@ -205,153 +253,170 @@ export function DmAgentsHeadName({
       onOpenChange={(next) => {
         // 앞에 열었을 때의 단계와 실패는 다음 열기까지 따라오지 않는다. 닫히는 동안에는 보이던 그대로다.
         if (next) {
+          toComposer.current = false;
           goTo(AGENTS);
+          setOpener(null);
           dm.clearError();
         }
         setOpen(next);
       }}
     >
       <PopoverAnchor virtualRef={anchorRef as RefObject<HTMLElement>} />
-      <h1 className="channel-head-title flex min-w-0 items-center" title={title}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid="dm-agents-trigger"
-            aria-label={label}
-            className="head-name-button press flex min-w-0 items-center gap-1 rounded-sm text-ink focus-visible:focus-ring"
-          >
-            {children}
-          </button>
-        </PopoverTrigger>
-      </h1>
-      <PopoverContent
-        ref={content}
-        align="start"
-        sideOffset={8}
-        aria-label={formatMessage("chat.dmAgents.panel")}
-        data-testid="dm-agents-panel"
-        data-stage={stage.kind}
-        className={stage.kind === "remove" ? "agents-panel p-0" : "agents-panel p-2"}
-        onEscapeKeyDown={(event) => {
-          if (stage.kind === "agents") return;
-          event.preventDefault();
-          back();
-        }}
-        onInteractOutside={(event) => {
-          if (busy !== null) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          if (!toComposer.current) return;
-          toComposer.current = false;
-          event.preventDefault();
-          focusComposer();
-        }}
-      >
-        {stage.kind === "remove" ? (
-          <ConfirmStage
-            key={stage.agent.id}
-            title={formatMessage("hostedAgents.invite.evictTitle", {
-              name: stage.agent.displayName,
-              josa: agentInviteJosa(stage.agent.displayName),
-            })}
-            description={formatMessage("chat.dmAgents.removeBody")}
-            confirmLabel={formatMessage("hostedAgents.invite.evict")}
-            busyLabel={formatMessage("hostedAgents.invite.evicting")}
-            cancelLabel={formatMessage("common.action.cancel")}
-            tone="destructive"
-            busy={busy !== null}
-            error={error}
-            onConfirm={() => void remove(stage.agent)}
-            onCancel={back}
-            testId="dm-agent-evict"
-          />
-        ) : stage.kind === "pick" ? (
-          <>
-            <AgentsPanelRow onClick={back} data-testid="dm-agents-pick-back" className="font-semibold">
-              <ChevronLeft className="size-4 shrink-0 text-icon" aria-hidden="true" />
-              {addLabel}
-            </AgentsPanelRow>
-            <AgentPickList
-              picks={picks}
-              label={addLabel}
-              actionLabel={formatMessage("chat.dmAgents.call")}
-              actionAria={(name) => formatMessage("chat.dmAgents.callAria", { name })}
-              pendingId={busy}
-              onPick={(agent) => void add(agent)}
-            />
-          </>
-        ) : (
-          <>
-            <ul>
-              {agents.map((agent) => {
-                const { name, handle } = nameOf(agent);
-                return (
-                  <li key={agent.id} className="flex items-center" data-testid="dm-agents-row" data-member-id={agent.id}>
-                    <AgentsPanelRow
-                      aria-busy={dm.pendingMemberId === agent.id || undefined}
-                      onClick={() => {
-                        if (dm.pendingMemberId === null) void dm.openDm(agent);
-                      }}
-                      className="min-w-0 flex-1"
-                    >
-                      <MemberAvatar member={agent} size="pair" />
-                      <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                        <span className="min-w-0 truncate font-semibold">{name}</span>
-                        {handle && <span className="min-w-0 truncate text-meta text-ink-muted">{handle}</span>}
-                      </span>
-                      <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>
-                    </AgentsPanelRow>
-                    {removable.some((other) => uuidEq(other.id, agent.id)) && (
-                      <IconButton
-                        label={formatMessage("hostedAgents.invite.evictAria", { name: handle ? `${name} ${handle}` : name })}
-                        tooltip={formatMessage("hostedAgents.invite.evict")}
-                        data-testid="dm-agents-evict"
-                        data-evict={agent.id}
-                        onClick={() => goTo({ kind: "remove", agent })}
-                        className="tap-target text-icon"
-                      >
-                        <LogOut className="size-4" aria-hidden="true" />
-                      </IconButton>
-                    )}
-                  </li>
-                );
+      {agents.length === 0 ? (
+        alone
+      ) : (
+        <h1 className="channel-head-title flex min-w-0 items-center" title={title}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="dm-agents-trigger"
+              aria-label={label}
+              className="head-name-button press flex min-w-0 items-center gap-1 rounded-sm text-ink focus-visible:focus-ring"
+            >
+              {children}
+            </button>
+          </PopoverTrigger>
+        </h1>
+      )}
+      {!empty && (
+        <PopoverContent
+          ref={content}
+          align="start"
+          sideOffset={8}
+          opener={opener}
+          aria-label={opener === null ? formatMessage("chat.dmAgents.panel") : addLabel}
+          data-testid="dm-agents-panel"
+          data-stage={stage.kind}
+          className={stage.kind === "remove" ? "agents-panel p-0" : "agents-panel p-2"}
+          onEscapeKeyDown={(event) => {
+            if (stage.kind === "agents" || opener !== null) {
+              if (busy !== null) event.preventDefault();
+              return;
+            }
+            event.preventDefault();
+            back();
+          }}
+          onInteractOutside={(event) => {
+            if (busy !== null) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (toComposer.current) {
+              toComposer.current = false;
+              event.preventDefault();
+              focusComposer();
+              return;
+            }
+            // 밖을 눌러 닫았으면 초점은 방금 누른 곳에 있다. ⋮로 빼앗지 않는다.
+            const now = document.activeElement;
+            if (opener !== null && now !== null && now !== document.body && !content.current?.contains(now)) event.preventDefault();
+          }}
+        >
+          {stage.kind === "remove" ? (
+            <ConfirmStage
+              key={stage.agent.id}
+              title={formatMessage("hostedAgents.invite.evictTitle", {
+                name: stage.agent.displayName,
+                josa: agentInviteJosa(stage.agent.displayName),
               })}
-            </ul>
-            {canAddDmAgent(picks) && (
-              <AgentsPanelRow
-                data-testid="dm-agents-add"
-                onClick={() => goTo({ kind: "pick" }, '[data-testid="dm-agents-pick-back"]')}
-                className="font-medium"
-              >
-                <span aria-hidden="true" className="flex size-control-sm shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink">
-                  <Plus className="size-4" />
-                </span>
+              description={formatMessage("chat.dmAgents.removeBody")}
+              confirmLabel={formatMessage("hostedAgents.invite.evict")}
+              busyLabel={formatMessage("hostedAgents.invite.evicting")}
+              cancelLabel={formatMessage("common.action.cancel")}
+              tone="destructive"
+              busy={busy !== null}
+              error={error}
+              onConfirm={() => void remove(stage.agent)}
+              onCancel={back}
+              testId="dm-agent-evict"
+            />
+          ) : stage.kind === "pick" ? (
+            <>
+              <AgentsPanelRow onClick={back} data-testid="dm-agents-pick-back" className="font-semibold">
+                <ChevronLeft className="size-4 shrink-0 text-icon" aria-hidden="true" />
                 {addLabel}
               </AgentsPanelRow>
-            )}
-            {answers !== null && (
-              <>
-                <div className="mx-2 my-1 border-t border-line" />
-                <label htmlFor={switchId} className="agents-panel-row justify-between">
-                  <span id={`${switchId}-label`}>{formatMessage("chat.dmAgents.answerAll")}</span>
-                  <Switch
-                    id={switchId}
-                    checked={answers}
-                    onCheckedChange={(next) => void answer(next)}
-                    labelledBy={`${switchId}-label`}
-                    testId="dm-agents-answer-all"
-                  />
-                </label>
-              </>
-            )}
-          </>
-        )}
-        {stage.kind !== "remove" && failure !== null && (
-          <p role="alert" className="px-2 py-1 text-meta text-danger" data-testid="dm-agents-error">
-            {failure}
-          </p>
-        )}
-      </PopoverContent>
+              <AgentPickList
+                picks={picks}
+                label={addLabel}
+                actionLabel={formatMessage("chat.dmAgents.call")}
+                actionAria={(name) => formatMessage("chat.dmAgents.callAria", { name })}
+                pendingId={busy}
+                onPick={(agent) => void add(agent)}
+              />
+            </>
+          ) : (
+            <>
+              <ul>
+                {agents.map((agent) => {
+                  const { name, handle } = nameOf(agent);
+                  return (
+                    <li key={agent.id} className="flex items-center" data-testid="dm-agents-row" data-member-id={agent.id}>
+                      <AgentsPanelRow
+                        aria-busy={dm.pendingMemberId === agent.id || undefined}
+                        onClick={() => {
+                          if (dm.pendingMemberId === null) void dm.openDm(agent);
+                        }}
+                        className="min-w-0 flex-1"
+                      >
+                        <MemberAvatar member={agent} size="pair" />
+                        <span className="flex min-w-0 flex-1 items-baseline gap-1">
+                          <span className="min-w-0 truncate font-semibold">{name}</span>
+                          {handle && <span className="min-w-0 truncate text-meta text-ink-muted">{handle}</span>}
+                        </span>
+                        <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>
+                      </AgentsPanelRow>
+                      {removable.some((other) => uuidEq(other.id, agent.id)) && (
+                        <IconButton
+                          label={formatMessage("hostedAgents.invite.evictAria", { name: handle ? `${name} ${handle}` : name })}
+                          tooltip={formatMessage("hostedAgents.invite.evict")}
+                          data-testid="dm-agents-evict"
+                          data-evict={agent.id}
+                          onClick={() => goTo({ kind: "remove", agent })}
+                          className="tap-target text-icon"
+                        >
+                          <LogOut className="size-4" aria-hidden="true" />
+                        </IconButton>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {canAddDmAgent(picks) && (
+                <AgentsPanelRow
+                  data-testid="dm-agents-add"
+                  onClick={() => goTo({ kind: "pick" }, '[data-testid="dm-agents-pick-back"]')}
+                  className="font-medium"
+                >
+                  <span aria-hidden="true" className="flex size-control-sm shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink">
+                    <Plus className="size-4" />
+                  </span>
+                  {addLabel}
+                </AgentsPanelRow>
+              )}
+              {answers !== null && (
+                <>
+                  <div className="mx-2 my-1 border-t border-line" />
+                  <label htmlFor={switchId} className="agents-panel-row justify-between">
+                    <span id={`${switchId}-label`}>{formatMessage("chat.dmAgents.answerAll")}</span>
+                    <Switch
+                      id={switchId}
+                      checked={answers}
+                      onCheckedChange={(next) => void answer(next)}
+                      labelledBy={`${switchId}-label`}
+                      testId="dm-agents-answer-all"
+                    />
+                  </label>
+                </>
+              )}
+            </>
+          )}
+          {stage.kind !== "remove" && failure !== null && (
+            <p role="alert" className="px-2 py-1 text-meta text-danger" data-testid="dm-agents-error">
+              {failure}
+            </p>
+          )}
+        </PopoverContent>
+      )}
     </Popover>
   );
 }

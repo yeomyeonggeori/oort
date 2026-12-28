@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RosterMember } from "@momo/core/lib/api";
+import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
@@ -132,6 +132,22 @@ describe("에이전트를 태그해도 입력칸은 그대로다", () => {
     expect(bones(at)).toEqual(quiet);
     expect(at.textContent).not.toMatch(/모델|추론|강도|이번만|team-ai-default|hosted-agent|허락하면/);
     expect(requests.slice(before).filter((url) => /effort-table|allowed-models|\/profile/.test(url))).toEqual([]);
+  });
+
+  it("에이전트가 앉은 대화의 빈 칸은 누구에게 가는지만 말한다. 채널과 사람끼리의 대화는 그대로다 (#8097)", async () => {
+    const people = makeDirectory([...MEMBERS, member({ id: ME, handle: "me", kind: "human" })]);
+    const says = async (kind: Channel["kind"], ...seats: string[]) => {
+      const channel = { id: "c", workspaceId: "w", kind, muted: false, memberIds: [ME, ...seats] } as Channel;
+      const at = await mount(createElement(Composer, { ...main(null).props, channel, directory: people, channelLabel: "하늘", recipient: "person" }));
+      const said = at.querySelector("textarea")?.placeholder;
+      act(() => root?.unmount());
+      at.remove();
+      return said;
+    };
+    expect(await says("dm", "id-hanul", COMETTO.id)).toBe("하늘에게 메시지 보내기");
+    expect(await says("dm", COMETTO.id)).toBe("하늘에게 메시지 보내기");
+    expect(await says("dm", "id-hanul")).toMatch(/^하늘에게 메시지 보내기, @/);
+    expect(await says("private", "id-hanul", COMETTO.id)).toMatch(/, @/);
   });
 
   it("보내는 값에 모델을 고른 흔적이 없다", async () => {

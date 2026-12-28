@@ -6,6 +6,7 @@ import { useExpressions } from "@/features/expressions/context";
 import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates } from "@momo/core/features/agents/dmAdmission";
+import { dmSeatsAgent } from "@momo/core/features/workspace/directory";
 import { livenessView } from "@momo/core/features/agents/liveness";
 import {
   useContext,
@@ -225,6 +226,7 @@ export function Composer({
   channelLabel,
   recipient,
   dmAgent,
+  answersInTalk = false,
   quote,
   onCancelQuote,
   onSend,
@@ -256,6 +258,8 @@ export function Composer({
    * hint copy: the routing decision is the server's and is never taken here.
    */
   dmAgent: RosterMember | null;
+  /** 에이전트의 답이 대화에 바로 서는 곳이다(`dmAnswersInTalk`, #8097): 하는 일을 말하는 자리가 입력칸 위 줄 하나다. `Timeline`과 같은 값이다. */
+  answersInTalk?: boolean;
   /**
    * ADR-0148 - 이 글이 가리키는 메시지, 또는 null. 채널 표면이 들고 있는 이유는
    * 인용을 거는 행위가 **타임라인에서** 일어나고 컴포저는 마운트/언마운트되기
@@ -507,7 +511,8 @@ export function Composer({
   const placeholder = useFittedComposerPlaceholder(
     inputRef,
     channelLabel,
-    recipient
+    recipient,
+    dmSeatsAgent(channel, directory)
   );
 
   const callPlan = useMemo(
@@ -926,7 +931,7 @@ export function Composer({
         directory={directory}
         reserved={railReserved}
         live={railLive}
-        alone={dmAgent !== null}
+        alone={answersInTalk}
       />
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은

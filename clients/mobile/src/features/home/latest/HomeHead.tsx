@@ -3,6 +3,7 @@ import {Animated, Image, StyleSheet, Text, useWindowDimensions, View, type Layou
 
 import {BAR_CONTROL_MAX_SCALE} from '../../../design/atoms';
 import {CONV_ICONS} from '../../../design/icons';
+import {WORKSPACE_ICON_SIZE, WORKSPACE_ICONS} from '../../../design/icons/workspaceIcons';
 import {LiftedPressable} from '../../../design/LiftedPress';
 import {useStyles} from '../../../design/theme';
 import {font, HOME_PANE, homeLook, line, PRESSED_OPACITY, radius, TOUCH_TARGET, type Palette} from '../../../design/tokens';
@@ -18,9 +19,13 @@ const TITLE = {people: 'mobile.home.people', rooms: 'mobile.home.channels'} as c
 type Widths = Partial<Record<HomePaneKey, number>>;
 const countText = (count: number) => (count > 99 ? '99+' : String(count));
 
-export function HomeHead({name, spokenName, panes, unread}: {
+export function HomeHead({name, spokenName, many, onOpenWorkspaces, panes, unread}: {
   name: string;
   spokenName: string;
+  /** 이 폰에 워크스페이스가 둘 이상이다. 이름 옆에 ⌄ 가 선다. */
+  many: boolean;
+  /** 이름을 눌러도 로고와 같은 시트가 열린다. 셸 밖에서는 없다. */
+  onOpenWorkspaces?: () => void;
   panes: HomePanes;
   /** 칸마다 안 읽은 대화 수. 안 보는 칸 옆에만 선다. */
   unread: Readonly<Record<HomePaneKey, number>>;
@@ -43,15 +48,25 @@ export function HomeHead({name, spokenName, panes, unread}: {
   };
   return (
     <View style={styles.head} onLayout={event => setRoom(event.nativeEvent.layout.width)}>
-      <Text
-        accessibilityRole="header"
-        accessibilityLabel={spokenName}
-        numberOfLines={1}
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-        style={styles.name}
-        testID="home-title">
-        {name}
-      </Text>
+      {/* 낭독에서 이 줄은 화면의 제목이고, 여는 단추는 옆의 로고 하나다. */}
+      <LiftedPressable
+        accessible={false}
+        disabled={onOpenWorkspaces === undefined}
+        hitSlop={NAME_SLOP}
+        onPress={onOpenWorkspaces}
+        style={({pressed}) => [styles.where, pressed && styles.pressed]}
+        testID="home-title-open">
+        <Text
+          accessibilityRole="header"
+          accessibilityLabel={spokenName}
+          numberOfLines={1}
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          style={styles.name}
+          testID="home-title">
+          {name}
+        </Text>
+        {many && name !== '' ? <Image accessibilityElementsHidden source={WORKSPACE_ICONS.open} style={styles.open} testID="home-title-many" /> : null}
+      </LiftedPressable>
       <View accessibilityRole="tablist" style={styles.titles}>
         {HOME_PANES.map((key, at) => {
           const label = formatMessage(TITLE[key]);
@@ -126,7 +141,9 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     // 두 줄은 로고(44)보다 4 높다. 위아래로 반씩 넘겨 머리의 높이와 로고의 자리를 지킨다.
     head: {flex: 1, minWidth: 0, marginVertical: HOME_PANE.headPull},
-    name: {fontSize: font.label, lineHeight: line.meta, fontWeight: '600', color: color.textMuted},
+    where: {alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.markGap},
+    open: {width: WORKSPACE_ICON_SIZE.open, height: WORKSPACE_ICON_SIZE.open, tintColor: color.textMuted},
+    name: {flexShrink: 1, fontSize: font.label, lineHeight: line.meta, fontWeight: '600', color: color.textMuted},
     titles: {flexDirection: 'row', gap: HOME_PANE.titleGap},
     title: {minHeight: TOUCH_TARGET, marginVertical: HOME_PANE.titlePull, flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.titleCountGap},
     word: {fontSize: HOME_PANE.title, lineHeight: line.display, fontWeight: '700', letterSpacing: HOME_PANE.titleTracking, color: color.textFaint},
@@ -137,6 +154,9 @@ const buildStyles = (color: Palette) =>
     search: {width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: homeLook(color).lift, boxShadow: color.elevationRest},
     searchIcon: {width: HOME_PANE.icon, height: HOME_PANE.icon, tintColor: color.text},
   });
+
+/** 이름 줄은 낮다. 위와 옆으로 넓히고, 아래는 제목들의 누름 자리라 조금만 넓힌다. */
+const NAME_SLOP = {top: 12, left: 8, right: 8, bottom: 2} as const;
 
 /** 제목의 제 폭을 재는 줄. 어느 언어도 잘리지 않을 만큼 넓다. */
 const RULER = 2_000;

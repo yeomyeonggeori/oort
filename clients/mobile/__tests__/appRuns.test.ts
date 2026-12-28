@@ -10,7 +10,14 @@ import '../src/boot/coreHost';
 import {closeAppRuns, openAppRuns, resetAppRunsForTest, sendUnsent, setAppRunsOn} from '../src/features/appRuns/appRuns';
 import {useAppRunsServer} from '../src/features/appRuns/useAppRuns';
 import {__setNonSecretStore, nonSecretStore} from '../src/storage/kv';
-import {clearSession, getAccessToken, getPersistedSession, keychainSettled, sessionPort} from '../src/storage/secureSession';
+import {
+  clearSession,
+  getAccessToken,
+  getPersistedSession,
+  KEYCHAIN_SERVICE,
+  keychainSettled,
+  sessionPort,
+} from '../src/storage/secureSession';
 import {getServerBase, setServerBase} from '../src/storage/serverBase';
 import {ledger} from './fixtures/appRunsLedger';
 import {BASE_URL, keychainItems, mmkvStore, resetSession, SELF_ID, selfMember, signIn, WS_ID} from './testkit';
@@ -296,7 +303,7 @@ describe('폰의 저장 공간이 꽉 차 열쇠를 적지 못하면', () => {
     const slot = ledger.slot!;
     ledger.used(3);
     await keychainSettled();
-    expect(keychainItems.size).toBe(1);
+    expect(keychainItems.has(KEYCHAIN_SERVICE)).toBe(true);
     await logout();
     await keychainSettled();
     expect([getAccessToken(), getPersistedSession(), keychainItems.size]).toEqual([null, null, 0]);

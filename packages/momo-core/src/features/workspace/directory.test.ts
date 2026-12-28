@@ -6,11 +6,14 @@ import {
   channelLabel,
   channelLabelKind,
   channelLabelParts,
+  dmAnswersInTalk,
+  dmAutoReplyAgent,
   dmFace,
   dmGroupFacts,
   dmPeer,
   dmPeopleCount,
   dmPersonWithAgents,
+  dmSeatsAgent,
   GONE_AGENT_LABEL_KEY,
   GONE_MEMBER_LABEL_KEY,
   goneMemberLabelKeyFor,
@@ -228,6 +231,41 @@ describe("에이전트가 든 대화의 이름", () => {
     expect(parts).toMatchObject({ text: "윤서", handle: "@yunseo" });
     expect(labelName(parts)).toBe("윤서 @yunseo");
     expect(labelSpoken(ko, parts, twins)).toBe("윤서 @yunseo, 윤서 @yunseo-bot 함께");
+  });
+});
+
+describe("dmAnswersInTalk · 답이 대화에 바로 서는 곳 (#8097)", () => {
+  const YUN = member({ id: "p1", displayName: "윤서" });
+  const TAE = member({ id: "p2", displayName: "문태경" });
+  const COMETTO = member({ id: "a1", kind: "agent", displayName: "코메토" });
+  const HERMES = member({ id: "a2", kind: "agent", displayName: "Hermes" });
+  const roster = makeDirectory([self, YUN, TAE, COMETTO, HERMES]);
+  const of = (ids: string[], directory = roster) => [dmAnswersInTalk(dm(ids), directory), dmSeatsAgent(dm(ids), directory), dmAutoReplyAgent(dm(ids), directory, ME)?.id ?? null];
+
+  // 서버의 규칙(`momo_db::small_dm`)과 같은 표다. 모든 글에 답하는 방(셋째 칸)은 여전히 둘뿐인 1:1 하나다.
+  it.each([
+    ["에이전트와의 1:1", [ME, "a1"], [true, true, "a1"]],
+    ["사람 둘과 에이전트", [ME, "p1", "a1"], [true, true, null]],
+    ["사람 둘과 에이전트 둘", [ME, "p1", "a1", "a2"], [true, true, null]],
+    ["나와 에이전트 둘", [ME, "a1", "a2"], [true, true, null]],
+    ["사람 셋과 에이전트", [ME, "p1", "p2", "a1"], [false, true, null]],
+    ["사람 둘", [ME, "p1"], [false, false, null]],
+    ["나 혼자", [ME], [false, false, null]],
+  ] as const)("%s", (_name, ids, expected) => {
+    expect(of([...ids])).toEqual(expected);
+  });
+
+  it("쓰지 않는 계정은 사람으로도 에이전트로도 세지 않는다: 자리는 남아 있어도 명부에 없거나 활성이 아니다", () => {
+    expect(of([ME, "p1", "gone", "a1"])[0]).toBe(true);
+    const suspended = makeDirectory([self, YUN, { ...TAE, status: "suspended" }, COMETTO, { ...HERMES, status: "suspended" }]);
+    expect(of([ME, "p1", "p2", "a1"], suspended)[0]).toBe(true);
+    expect(of([ME, "p1", "a2"], suspended).slice(0, 2)).toEqual([false, false]);
+  });
+
+  it("채널과 명부를 기다리는 동안은 아니다", () => {
+    expect(dmAnswersInTalk({ ...dm([ME, "p1", "a1"]), kind: "private" }, roster)).toBe(false);
+    expect(of([ME, "p1", "a1"], makeDirectory([]))).toEqual([false, false, null]);
+    expect([dmAnswersInTalk(null, roster), dmSeatsAgent(undefined, roster)]).toEqual([false, false]);
   });
 });
 

@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, StyleSheet, Text} from 'react-native';
+import {AccessibilityInfo, Animated, StyleSheet, Text, View} from 'react-native';
 
 import {Sentence} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
@@ -17,15 +17,17 @@ interface Toast {
   id: number;
   text: string;
   undo?: () => void;
+  /** 글 앞의 작은 그림. */
+  mark?: React.ReactNode;
 }
-type Say = (text: string, undo?: () => void) => void;
+type Say = (text: string, undo?: () => void, mark?: React.ReactNode) => void;
 
 export function useHomeToast(visible: boolean): {toast: Toast | null; say: Say; clear: () => void} {
   const [toast, setToast] = useState<Toast | null>(null);
   const turn = useRef(0);
-  const say = useCallback<Say>((text, undo) => {
+  const say = useCallback<Say>((text, undo, mark) => {
     turn.current += 1;
-    setToast({id: turn.current, text, undo});
+    setToast({id: turn.current, text, undo, mark});
     AccessibilityInfo.announceForAccessibility(text);
   }, []);
   const clear = useCallback(() => setToast(null), []);
@@ -50,6 +52,7 @@ export function ToastBar({toast, label}: {toast: Toast; label: string}): React.J
   }, [show, reduceMotion]);
   return (
     <Animated.View style={[styles.toast, {opacity: show, transform: [{translateY: show.interpolate({inputRange: [0, 1], outputRange: [space.md, 0]})}]}]} testID="home-toast">
+      {toast.mark === undefined ? null : <View style={styles.mark}>{toast.mark}</View>}
       <Sentence style={styles.toastWord}>{toast.text}</Sentence>
       {toast.undo === undefined ? null : (
         <LiftedPressable
@@ -70,6 +73,7 @@ export function ToastBar({toast, label}: {toast: Toast; label: string}): React.J
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     toast: {maxWidth: '92%', flexDirection: 'row', alignItems: 'center', minHeight: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.sheet, backgroundColor: color.primary, boxShadow: color.elevationFloat},
+    mark: {marginRight: space.sm},
     toastWord: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.onPrimary},
     undo: {minHeight: TOUCH_TARGET, justifyContent: 'center', paddingLeft: space.lg},
     undoWord: {fontSize: font.label, lineHeight: line.label, fontWeight: '700', color: color.onPrimary, textDecorationLine: 'underline'},

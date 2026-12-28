@@ -2,6 +2,7 @@ import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {callPersonalAgent} from '@momo/core/features/auth/personalAgentCall';
 import {SignerRefusal} from '@momo/core/features/auth/signedControl';
 import type {Directory} from '@momo/core/features/workspace/directory';
+import {isCurrentSession, sessionStamp} from '@momo/core/lib/sessionStamp';
 import {
   fetchWorkHosts,
   fetchWorkSessions,
@@ -65,6 +66,19 @@ const DEFAULT_DEPS: CallDeps = {
   call: callPersonalAgent,
   newClientMsgId: () => crypto.randomUUID(),
 };
+
+/**
+ * 부른 계정을 보고 있는 동안에만 다음 걸음을 떼게 한다. 부르기는 여러 요청이고 걸음마다 지금 보는 계정의 토큰이 실린다: 그사이 다른 계정으로 옮겼으면 던진다(#4289,
+ * ADR-0227 I-2). 글은 아직 나가지 않았으면 아래의 평범한 길이 쓴 사람의 자리에 남긴다.
+ */
+function whileHere() {
+  const startedAs = sessionStamp();
+  return <A extends unknown[], T>(step: (...args: A) => Promise<T>) =>
+    async (...args: A): Promise<T> => {
+      if (!isCurrentSession(startedAs)) throw new Error();
+      return step(...args);
+    };
+}
 
 export function usePersonalAgentCall(input: {
   workspaceId: string;
@@ -155,6 +169,9 @@ export function usePersonalAgentCall(input: {
     // 켠 때만 키가 간다 — 켜지 않은 호출은 이 필드 이전과 같은 입력·같은 요청이다.
     const suppress = flags?.suppressUnfurl === true;
     setNotice(null);
+    const here = whileHere();
+    const deps = current.deps ?? DEFAULT_DEPS;
+    const signer = lazyPhoneSigner({workspaceId, memberId: current.selfId});
     void (async () => {
       const run = await runPersonalAgentCall(
         {
@@ -163,10 +180,16 @@ export function usePersonalAgentCall(input: {
           selfId: current.selfId,
           body,
           target,
-          signer: lazyPhoneSigner({workspaceId, memberId: current.selfId}),
+          signer: {
+            sign: async control => {
+              const signed = await here(() => signer.sign(control))();
+              // Face ID 가 떠 있던 사이에도 옮겨 갈 수 있다.
+              return here(async () => signed)();
+            },
+          },
           ...(suppress ? {suppressUnfurl: true} : {}),
         },
-        current.deps ?? DEFAULT_DEPS,
+        {...deps, fetchSessionIds: here(deps.fetchSessionIds), call: here(deps.call)},
       ).catch(
         () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()} as const),
       );

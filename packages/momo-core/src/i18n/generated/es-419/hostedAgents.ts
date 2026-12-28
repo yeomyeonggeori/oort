@@ -2358,7 +2358,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "Revisa tu oort inbox y, si hay trabajo, haz claim, registra el avance como stage con oort_run_event y envía el resultado como body de oort_run_complete. En la conversación escribe solo resultados, bloqueos y lo que debe hacer una persona. No escribas saludos vacíos como «Entendido» ni comentarios de avance. Cuando publiques un mensaje, responde donde te preguntaron (un DM 1:1 en la conversación principal, un thread en el mismo thread, una mención directa en el canal o un DM grupal en un thread nuevo debajo de ese mensaje)."
+      "value": "Revisa tu oort inbox y, si hay trabajo, haz claim, registra el avance como stage con oort_run_event y envía el resultado como body de oort_run_complete. En la conversación escribe solo resultados, bloqueos y lo que debe hacer una persona. No escribas saludos vacíos como «Entendido» ni comentarios de avance. Cuando publiques un mensaje, responde donde te preguntaron (un thread en el mismo thread, un mensaje directo con dos personas como máximo en la conversación y sin rootId, una mención directa en el canal o un DM grupal con tres personas o más en un thread nuevo debajo de ese mensaje). Si no sabes cuántas personas hay en un mensaje directo, no incluyas rootId."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

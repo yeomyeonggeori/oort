@@ -286,7 +286,38 @@ export const messageKeys = [
   "mobile.workPermission.landingGoneTitle",
   "mobile.workPermission.recheck",
   "mobile.workPermission.rechecking",
-  "mobile.workPermission.recheckMissed"
+  "mobile.workPermission.recheckMissed",
+  "mobile.workspaces.busy",
+  "mobile.workspaces.clearInvite",
+  "mobile.workspaces.close",
+  "mobile.workspaces.closed",
+  "mobile.workspaces.entered",
+  "mobile.workspaces.full",
+  "mobile.workspaces.gone",
+  "mobile.workspaces.invalid",
+  "mobile.workspaces.inviteMembers",
+  "mobile.workspaces.inviteTo",
+  "mobile.workspaces.locked",
+  "mobile.workspaces.loginQr",
+  "mobile.workspaces.needInvite",
+  "mobile.workspaces.needsLogin",
+  "mobile.workspaces.otherServer",
+  "mobile.workspaces.pushFrom",
+  "mobile.workspaces.refused",
+  "mobile.workspaces.samePassword",
+  "mobile.workspaces.samePlace",
+  "mobile.workspaces.scan",
+  "mobile.workspaces.signOut",
+  "mobile.workspaces.signOutAsk",
+  "mobile.workspaces.signOutDetail",
+  "mobile.workspaces.signOutDetailRinging",
+  "mobile.workspaces.signOutLeft",
+  "mobile.workspaces.slugRule",
+  "mobile.workspaces.slugTaken",
+  "mobile.workspaces.switch",
+  "mobile.workspaces.switchedClosed",
+  "mobile.workspaces.switchedOpen",
+  "mobile.workspaces.unreachable"
 ] as const;
 
 export const argumentSpecs = {
@@ -697,7 +728,50 @@ export const argumentSpecs = {
   "mobile.workPermission.landingGoneTitle": {},
   "mobile.workPermission.recheck": {},
   "mobile.workPermission.rechecking": {},
-  "mobile.workPermission.recheckMissed": {}
+  "mobile.workPermission.recheckMissed": {},
+  "mobile.workspaces.busy": {},
+  "mobile.workspaces.clearInvite": {},
+  "mobile.workspaces.close": {},
+  "mobile.workspaces.closed": {},
+  "mobile.workspaces.entered": {
+    "name": "string"
+  },
+  "mobile.workspaces.full": {},
+  "mobile.workspaces.gone": {},
+  "mobile.workspaces.invalid": {},
+  "mobile.workspaces.inviteMembers": {},
+  "mobile.workspaces.inviteTo": {
+    "server": "string"
+  },
+  "mobile.workspaces.locked": {},
+  "mobile.workspaces.loginQr": {},
+  "mobile.workspaces.needInvite": {},
+  "mobile.workspaces.needsLogin": {},
+  "mobile.workspaces.otherServer": {},
+  "mobile.workspaces.pushFrom": {
+    "name": "string"
+  },
+  "mobile.workspaces.refused": {},
+  "mobile.workspaces.samePassword": {},
+  "mobile.workspaces.samePlace": {},
+  "mobile.workspaces.scan": {},
+  "mobile.workspaces.signOut": {},
+  "mobile.workspaces.signOutAsk": {
+    "name": "string"
+  },
+  "mobile.workspaces.signOutDetail": {},
+  "mobile.workspaces.signOutDetailRinging": {},
+  "mobile.workspaces.signOutLeft": {},
+  "mobile.workspaces.slugRule": {},
+  "mobile.workspaces.slugTaken": {},
+  "mobile.workspaces.switch": {},
+  "mobile.workspaces.switchedClosed": {
+    "name": "string"
+  },
+  "mobile.workspaces.switchedOpen": {
+    "name": "string"
+  },
+  "mobile.workspaces.unreachable": {}
 } as const;
 
 export interface MessageArgs {
@@ -988,4 +1062,35 @@ export interface MessageArgs {
   "mobile.workPermission.recheck": Record<string, never>;
   "mobile.workPermission.rechecking": Record<string, never>;
   "mobile.workPermission.recheckMissed": Record<string, never>;
+  "mobile.workspaces.busy": Record<string, never>;
+  "mobile.workspaces.clearInvite": Record<string, never>;
+  "mobile.workspaces.close": Record<string, never>;
+  "mobile.workspaces.closed": Record<string, never>;
+  "mobile.workspaces.entered": { name: string };
+  "mobile.workspaces.full": Record<string, never>;
+  "mobile.workspaces.gone": Record<string, never>;
+  "mobile.workspaces.invalid": Record<string, never>;
+  "mobile.workspaces.inviteMembers": Record<string, never>;
+  "mobile.workspaces.inviteTo": { server: string };
+  "mobile.workspaces.locked": Record<string, never>;
+  "mobile.workspaces.loginQr": Record<string, never>;
+  "mobile.workspaces.needInvite": Record<string, never>;
+  "mobile.workspaces.needsLogin": Record<string, never>;
+  "mobile.workspaces.otherServer": Record<string, never>;
+  "mobile.workspaces.pushFrom": { name: string };
+  "mobile.workspaces.refused": Record<string, never>;
+  "mobile.workspaces.samePassword": Record<string, never>;
+  "mobile.workspaces.samePlace": Record<string, never>;
+  "mobile.workspaces.scan": Record<string, never>;
+  "mobile.workspaces.signOut": Record<string, never>;
+  "mobile.workspaces.signOutAsk": { name: string };
+  "mobile.workspaces.signOutDetail": Record<string, never>;
+  "mobile.workspaces.signOutDetailRinging": Record<string, never>;
+  "mobile.workspaces.signOutLeft": Record<string, never>;
+  "mobile.workspaces.slugRule": Record<string, never>;
+  "mobile.workspaces.slugTaken": Record<string, never>;
+  "mobile.workspaces.switch": Record<string, never>;
+  "mobile.workspaces.switchedClosed": { name: string };
+  "mobile.workspaces.switchedOpen": { name: string };
+  "mobile.workspaces.unreachable": Record<string, never>;
 }

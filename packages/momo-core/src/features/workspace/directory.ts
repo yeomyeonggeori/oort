@@ -284,6 +284,34 @@ export function dmAutoReplyAgent(
   return peer;
 }
 
+/**
+ * DM에 앉은 활성 사람과 에이전트의 수. 서버가 답 자리를 정할 때 세는 것과 같다(`momo_db::small_dm`): 채널의 `memberIds`는 앉은 자리 모두라 쓰지 않는
+ * 계정도 들어 있고, 명부에는 활성 멤버만 있다. 그래서 여기서는 명부에 없는 참여자를 세지 않는다 — 이름을 지을 때(`dmCompany`)와 다르다. DM이 아니면 `null`이다.
+ */
+function dmSeats(channel: Channel | null | undefined, directory: Directory): { people: number; agents: number } | null {
+  if (channel?.kind !== "dm") return null;
+  const seated = (channel.memberIds ?? []).flatMap((id) => memberFor(directory, id) ?? []).filter((member) => member.status === "active");
+  const agents = seated.filter((member) => member.kind === "agent").length;
+  return { people: seated.length - agents, agents };
+}
+
+/** 에이전트가 앉아 있는 DM인가. 사람의 수는 묻지 않는다. */
+export function dmSeatsAgent(channel: Channel | null | undefined, directory: Directory): boolean {
+  return (dmSeats(channel, directory)?.agents ?? 0) > 0;
+}
+
+/**
+ * 에이전트의 답이 스레드가 아니라 **대화에 바로 서는** 곳인가 (#8097, ADR-0148 증보 2026-12-28): DM이고, 활성 사람이 둘 이하이고, 활성 에이전트가 앉아 있다.
+ * 에이전트와의 1:1도 여기다. 부른 글 아래에 한 장을 세우지 않는 것, 하는 일과 승인과 실패가 서는 자리가 모두 이 답 하나를 읽는다. 웹과 폰이 함께 쓴다.
+ *
+ * 모든 글에 답하는가(`dmAutoReplyAgent`)와는 다른 물음이다. 그리고 이것은 **표시의 자리**일 뿐, 온 답이 어디 있는지는 그 글의 `rootId`가 말한다: 스레드에 선
+ * 답(옛 서버, 스레드 안에서 부른 일)은 이 값과 상관없이 부른 글 아래의 스레드 줄이 이어 준다.
+ */
+export function dmAnswersInTalk(channel: Channel | null | undefined, directory: Directory): boolean {
+  const seats = dmSeats(channel, directory);
+  return seats !== null && seats.agents > 0 && seats.people <= 2;
+}
+
 /** 어떤 이름이 어떻게 정해졌나. 아바타·점·조사처럼 이름 말고 형태를 가르는 곳이 읽는다. */
 export type ChannelLabelKind =
   | "channel"

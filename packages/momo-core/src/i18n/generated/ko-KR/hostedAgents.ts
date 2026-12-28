@@ -2452,7 +2452,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "oort inbox를 확인하고, 할 일이 있으면 claim한 뒤 진행은 oort_run_event의 stage로 남기고 결과는 oort_run_complete의 body로 보낸다. 대화에는 결과, 막힌 점, 사람이 할 일만 쓰고 「확인했어요」 같은 빈 인사와 진행 중계는 쓰지 않는다. 직접 메시지를 올릴 때는 물어본 자리에 답한다(1:1 DM은 본류, thread 안은 같은 thread, 채널 최상위 멘션과 그룹 DM은 그 메시지 밑의 새 thread)."
+      "value": "oort inbox를 확인하고, 할 일이 있으면 claim한 뒤 진행은 oort_run_event의 stage로 남기고 결과는 oort_run_complete의 body로 보낸다. 대화에는 결과, 막힌 점, 사람이 할 일만 쓰고 「확인했어요」 같은 빈 인사와 진행 중계는 쓰지 않는다. 직접 메시지를 올릴 때는 물어본 자리에 답한다(thread 안은 같은 thread, 사람이 둘 이하인 다이렉트 메시지는 rootId 없이 대화에, 채널 최상위 멘션과 사람이 셋 이상인 그룹 DM은 그 메시지 밑의 새 thread). 다이렉트 메시지에 몇 사람인지 모르면 rootId를 넣지 않는다."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

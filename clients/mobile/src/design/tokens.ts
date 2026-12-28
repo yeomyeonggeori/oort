@@ -1013,6 +1013,32 @@ export const SEARCH_CHROME = {
   emptyDetailMaxWidth: 280,
 } as const;
 
+/** 워크스페이스 시트와 「추가」 장 (#4289, 확정 시안 phone-home-3). */
+export const WORKSPACE_PANE = {
+  /** 한 줄: 높이 · 위아래 여백 · 그림과 글자 사이. */
+  rowHeight: 60,
+  rowPadY: space.sm,
+  rowGap: space.md,
+  /** 줄의 그림과 그 모서리. 「추가」 의 점선 네모도 같은 크기다. */
+  logo: 40,
+  logoRadius: 13,
+  dash: 1.5,
+  /** 묶음 사이. */
+  gap: space.md,
+  /** 장의 큰 그림과 모서리. */
+  hero: 84,
+  heroRadius: 26,
+  /** 시스템 「붙여 넣기」 단추의 폭. 글은 iOS 가 쓴다. */
+  paste: 120,
+  /** 이름과 값이 한 줄에 서는 칸의 높이. */
+  field: 56,
+  /** 홈의 한 줄 알림 앞에 겹쳐 서는 두 그림: 한 변 · 모서리 · 겹침 · 둘레. */
+  pair: 30,
+  pairRadius: 10,
+  pairOverlap: -7,
+  pairRing: 2,
+} as const;
+
 /** 「멤버 초대」 페이지 (ADR-0243 D13, 확정 시안 phone-home-3 의 초대 장, 2026-12-24). 색은 QR과 카드가 늘 밝은 종이인 것 말고 모두 `Palette` 역할이다. */
 export const INVITE_PANE = {
   /** QR이 놓이는 종이의 한 변과 모서리. 아래의 카드 미리보기도 같은 폭이다. */
@@ -1077,6 +1103,8 @@ export const HOME_PANE = {
   headGap: 6,
   mark: 14,
   markPull: -2,
+  /** 머리의 이름과 그 옆 ⌄ 사이. */
+  markGap: 2,
   /** 상태 한마디가 이보다 좁아지면 「…」 만 남기지 않고 사라진다. */
   noteLeast: 36,
   /** 말풍선: 이름과의 틈 · 안쪽 여백 · 반경 · 얼굴 쪽 아래 모서리 · 한 줄 높이 · 옆 수를 글에 맞추는 만큼. */
@@ -1227,6 +1255,11 @@ export const DM_AGENTS = {
   callPadY: 5,
   callRadius: 16,
   settled: 0.72,
+  /** 이름 알약 옆의 ＋(확정 시안 phone-1228 5 B): 지름 · 그림 · 알약과의 틈 · 바로 여는 고르는 목록의 폭. */
+  add: 34,
+  addGlyph: 16,
+  addGap: 6,
+  pickWidth: 268,
 } as const;
 
 /** 위쪽 동그라미에서 코메토가 앉은 밤하늘(시안의 두 색). 낮에도 밤이다: 얼굴 그림의 바탕과 같은 하늘이다. */

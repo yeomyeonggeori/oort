@@ -952,6 +952,8 @@
   "timeline.requestCard.agentSettings": "에이전트 설정 열기",
   "timeline.systemLine.agentJoined": "{agent}{josa, select, final {이} other {가}} 들어왔어요",
   "timeline.systemLine.agentRemoved": "{agent}{josa, select, final {을} other {를}} 내보냈어요",
+  "timeline.systemLine.answersUntagged": "{agent}{josa, select, final {이} other {가}} 이제 태그 없이도 답해요",
+  "timeline.systemLine.answersWhenCalled": "{agent}{josa, select, final {은} other {는}} 이제 부를 때만 답해요",
   "timeline.systemLine.agentInvited": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 불렀어요",
   "timeline.systemLine.groupCreated": "{actor} 님이 이 대화를 만들었어요",
   "timeline.systemLine.renamed": "{actor} 님이 대화 이름을 「{name}」{josa, select, euro {으로} other {로}} 바꿨어요",
