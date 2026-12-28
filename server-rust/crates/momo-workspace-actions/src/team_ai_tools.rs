@@ -13,6 +13,9 @@
 //! | `list_plugins` | the official plugin rows + this workspace's install state |
 //! | `read_workspace_settings` | `workspace.settings`, operators only, key allow-list |
 //!
+//! One more, `read_conversation`, exists only in a conversation of at most two people (#8097): it is
+//! [`crate::team_ai_conversation`]'s, and on none of the lists below.
+//!
 //! ## What "as the requester" means in a BYPASSRLS worker (H4-2, H9-I3)
 //!
 //! The worker connects as `momo_worker`, which bypasses RLS. Every read here runs
@@ -130,7 +133,7 @@ pub fn is_read_tool(name: &str) -> bool {
         .any(|known| momo_agent::tools::normalize(known) == normalized)
 }
 
-fn strict(properties: Value, required: &[&str]) -> Value {
+pub(crate) fn strict(properties: Value, required: &[&str]) -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
@@ -722,11 +725,11 @@ pub fn data_text(raw: &str, max_chars: usize) -> String {
     out
 }
 
-fn name_text(raw: &str) -> String {
+pub(crate) fn name_text(raw: &str) -> String {
     data_text(&inert_display_name(raw), 60)
 }
 
-fn stamp(at: DateTime<Utc>) -> String {
+pub(crate) fn stamp(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%d %H:%M UTC").to_string()
 }
 
@@ -761,7 +764,7 @@ pub(crate) fn opt_str<'a>(
     }
 }
 
-fn opt_limit(object: &Map<String, Value>, max: i64) -> Result<Option<i64>, ToolOutcome> {
+pub(crate) fn opt_limit(object: &Map<String, Value>, max: i64) -> Result<Option<i64>, ToolOutcome> {
     match object.get("limit") {
         None | Some(Value::Null) => Ok(None),
         Some(value) => match value.as_i64() {
@@ -813,7 +816,7 @@ async fn resolve_channel(
     Ok(Ok(channel_id))
 }
 
-async fn names_of(
+pub(crate) async fn names_of(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     ids: &[Uuid],

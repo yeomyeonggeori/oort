@@ -12,6 +12,7 @@ pub mod model_name;
 pub mod profile_avatar;
 pub mod team_ai;
 pub mod team_ai_attachments;
+pub mod team_ai_conversation;
 pub mod team_ai_hermes;
 pub mod team_ai_hermes_exec;
 pub mod team_ai_hermes_request;
