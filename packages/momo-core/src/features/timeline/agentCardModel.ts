@@ -1005,6 +1005,16 @@ function turnCard(props: Props): AgentTurnCard | null {
 }
 
 /**
+ * 이 승인 물음이 어느 실행의 것인가(소문자 id). 승인 글이 아니거나 id가 없으면 `null`이다. 그리는 값이 아니라 카드 모델에는 싣지 않는다: 폰이 「지금 이 일이
+ * 사람을 기다리는가」를 물을 때 쓴다(#8097).
+ */
+export function approvalRunId(message: Pick<Message, "type" | "props">): string | null {
+  if (message.type !== "approval_request") return null;
+  const id = message.props?.["run_id"];
+  return typeof id === "string" && id !== "" ? id.toLowerCase() : null;
+}
+
+/**
  * The structured body of an agent event, or null when the message is ordinary
  * prose. Deleted rows never produce a card: the tombstone is the whole story.
  *

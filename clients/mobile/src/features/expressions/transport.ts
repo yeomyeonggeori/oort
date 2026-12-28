@@ -1,13 +1,12 @@
 import {File, Paths, UploadType} from 'expo-file-system';
-import {authedResponse, rotateAfterUnauthorized} from '@momo/core/lib/api';
-import {sessionStamp} from '@momo/core/lib/sessionStamp';
+import {authedResponse} from '@momo/core/lib/api';
 import {REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
-import {apiBase, coreSession} from '@momo/core/runtime/host';
 import type {
   ExpressionFixtureRequest,
   ExpressionFixtureResponse,
 } from '@momo/core/features/expressions/fixtureServer';
 import {EXPRESSION_LIMITS} from '@momo/core/features/expressions/types';
+import {bindSend} from '../../session/boundSend';
 import {discardTemporaryFile} from '../attachments/clipboardImage';
 import {sanitizePickedAttachment} from '../attachments/imageSanitize';
 import type {PickedAttachmentFile} from '../attachments/picker';
@@ -100,8 +99,8 @@ async function uploadFile(
   if (request.signal?.aborted) giveUp();
   else request.signal?.addEventListener('abort', giveUp);
   let sanitizedFile: PickedAttachmentFile | null = null;
-  // 다시 보낼 때는 처음 보낸 세션으로만(#5816).
-  const sentAs = sessionStamp();
+  // 사진을 정리하는 동안 다른 계정으로 옮겨 가도, 보내기와 다시 보내기는 누른 그 계정의 것이다(#5816, #4289).
+  const send = bindSend();
   try {
     // 앨범 사진을 서버·모델 제공자로 보내기 전에 위치 정보·메타데이터·꼬리 바이트를 지우고
     // 카메라 사진 공통 규칙(#7344 · #7346)을 적용한다. 정리하지 못하면 요청 0건으로 실패한다.
@@ -120,9 +119,9 @@ async function uploadFile(
     }
     if (sanitized.rewritten) sanitizedFile = sanitized.file;
     const uploadTarget = sanitized.file;
-    const send = async () => {
+    const upload = async () => {
       const task = new File(uploadTarget.uri).createUploadTask(
-        `${apiBase()}${request.path}`,
+        send.url(request.path),
         {
           httpMethod: method,
           uploadType: UploadType.MULTIPART,
@@ -131,9 +130,7 @@ async function uploadFile(
           ...(request.body === undefined
             ? {}
             : {parameters: {metadata: JSON.stringify(request.body)}}),
-          headers: {
-            Authorization: `Bearer ${coreSession().getAccessToken() ?? ''}`,
-          },
+          headers: send.headers(),
           sessionType: 'foreground',
           signal: controller.signal,
         },
@@ -144,15 +141,9 @@ async function uploadFile(
         task.release();
       }
     };
-    let result = await send();
-    if (
-      result.status === 401 &&
-      coreSession().getRefreshToken() &&
-      (await rotateAfterUnauthorized(sentAs))
-    ) {
-      result = await send();
-    }
-    if (result.status === 401) coreSession().markAuthExpired();
+    let result = await upload();
+    if (result.status === 401 && (await send.revive())) result = await upload();
+    if (result.status === 401) send.expire();
     return {status: result.status, json: parsedJson(result.body)};
   } finally {
     clearTimeout(timer);
@@ -194,14 +185,14 @@ export const expressionTransport: ExpressionTransport = {
       /(?:status(?: code)?\s*[:=]?\s*401|http\s*401|unauthori[sz]ed)/i.test(
         error instanceof Error ? error.message : String(error),
       );
-    const send = async () => {
+    // 다시 받기와 만료도 부른 그 자리의 계정으로만(#5816, #4289).
+    const send = bindSend();
+    const download = async () => {
       const file = await File.downloadFileAsync(
-        `${apiBase()}${request.path}`,
+        send.url(request.path),
         temporary,
         {
-          headers: {
-            Authorization: `Bearer ${coreSession().getAccessToken() ?? ''}`,
-          },
+          headers: send.headers(),
           signal: controller.signal,
           idempotent: true,
           onProgress: progress => {
@@ -213,11 +204,9 @@ export const expressionTransport: ExpressionTransport = {
         throw new Error('Expression image too large');
       return {status: 200, bytes: await file.bytes()};
     };
-    // 다시 받을 때는 처음 받은 세션으로만(#5816).
-    const sentAs = sessionStamp();
     try {
       try {
-        return await send();
+        return await download();
       } catch (error) {
         if (!unauthorized(error)) {
           // 네이티브 내려받기는 성공이 아닌 답도 오류로 던진다(iOS 「response has status 404」, Android 「HTTP 404」). 상태가 적혀 있으면 상태로 돌려준다 —
@@ -226,18 +215,15 @@ export const expressionTransport: ExpressionTransport = {
           if (status !== null) return {status};
           throw error;
         }
-        if (
-          coreSession().getRefreshToken() &&
-          (await rotateAfterUnauthorized(sentAs))
-        ) {
+        if (await send.revive()) {
           try {
-            return await send();
+            return await download();
           } catch (retried) {
-            if (unauthorized(retried)) coreSession().markAuthExpired();
+            if (unauthorized(retried)) send.expire();
             throw retried;
           }
         }
-        coreSession().markAuthExpired();
+        send.expire();
         return {status: 401};
       }
     } finally {

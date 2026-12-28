@@ -162,6 +162,19 @@ describe("ComposerAutocompleteList with agent annotations", () => {
     expect(option.className).not.toContain("flex-wrap");
   });
 
+  it("두 사람이 데려온 같은 비서는 줄의 맨 앞에서 주인으로 갈린다. 주인이 이 대화에 없어도 그렇다 (#8092)", () => {
+    const person = (id: string, displayName: string) => ({ ...MEMBERS[3]!, id, kind: "human", displayName, handle: id }) as RosterMember;
+    const muse = (id: string, ownerHumanId: string) =>
+      ({ ...person(id, "뮤즈"), kind: "agent", handle: `${ownerHumanId}-muse`, ownerHumanId, brain: "external", callableBy: "everyone", executionPlace: "external_connection", classification: "team", classificationStatus: "classified" }) as RosterMember;
+    const muses = [muse("m1", "seoyeon"), muse("m2", "doyun")];
+    const directory = makeDirectory([person("seoyeon", "이서연"), person("doyun", "박도윤"), ...muses]);
+    const lines = memberCandidates(koreanFormatMessage, muses, "뮤즈", undefined, VIEWER, directory).map((row) => [row.lead, row.agent?.line]);
+    expect(lines).toEqual([
+      ["@seoyeon-muse", "이서연 · 외부 서비스 · 팀원 누구나"],
+      ["@doyun-muse", "박도윤 · 외부 서비스 · 팀원 누구나"],
+    ]);
+  });
+
   it("stays selectable: a locked row still inserts the handle", () => {
     const chosen: string[] = [];
     mount(

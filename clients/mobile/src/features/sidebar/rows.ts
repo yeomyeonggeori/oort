@@ -1,6 +1,7 @@
 import type {MessageService} from '@momo/core/i18n/types';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 
+import {agentNameParts} from '@momo/core/features/agents/agentOwner';
 import {uuidEq, type Channel, type ReadState, type RosterMember} from '@momo/core/lib/api';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
@@ -15,7 +16,6 @@ import {
   dmFace,
   dmPeer,
   idKey,
-  isAmbiguousName,
   labelSpoken,
   unreadFor,
   type ChannelLabelKind,
@@ -38,7 +38,7 @@ import {
 //
 // Every naming decision below is a call into
 // `@momo/core/features/workspace/directory` — `channelLabelParts` for the row
-// title, `isAmbiguousName` for whether a handle has to ride along, `unreadFor`
+// title, `agentNameParts` for what stands beside an agent's name, `unreadFor`
 // for the row, `dmPeer` for who a DM is with. None of it is re-derived here,
 // and the reason the core spells out is worth repeating because it is the exact
 // bug a hand-written mobile sidebar would ship with: **this roster really does
@@ -105,7 +105,10 @@ export interface SidebarRow {
    */
   targetId: string;
   title: string;
-  /** "@handle", present only when the title alone names two different members. */
+  /**
+   * What stands beside the title. A person: "@handle", only when the title alone names two different
+   * members. An agent somebody brought in: its owner's name, so two people's assistants are told apart (#8092).
+   */
   handle: string | null;
   /**
    * The member whose face this row wears: a DM's peer (yourself, in the
@@ -320,7 +323,7 @@ function channelRow(
     kind,
     targetId: channel.id,
     title: label.text,
-    handle: label.handle,
+    handle: label.isAgent && person !== null ? agentNameParts(input.directory, person).handle ?? null : label.handle,
     avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
     ...(agents.length > 0 ? {agentIds: agents.map(agent => agent.id)} : {}),
     isAgent: label.isAgent,
@@ -354,10 +357,9 @@ function agentRow(
     kind: 'agent',
     targetId: member.id,
     title: member.displayName,
-    // An agent row is a destination list, so the handle appears only where two
-    // rows would otherwise be twins — the same rule `channelLabelParts` applies
-    // to a DM, reached through the core's own ambiguity index.
-    handle: isAmbiguousName(directory, member) ? `@${member.handle}` : null,
+    // An agent row is a destination list. It names the owner, and the handle only where two rows
+    // would still be twins (`agentNameParts`), the same rule the DM row above reads.
+    handle: agentNameParts(directory, member).handle ?? null,
     avatarMemberId: member.id,
     isAgent: true,
     labelKind: 'peer',

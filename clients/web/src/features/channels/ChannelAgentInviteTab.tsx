@@ -1005,6 +1005,7 @@ export function ChannelAgentInviteTab({
                   <OutsideSeatRow
                     key={member.id}
                     member={member}
+                    directory={directory}
                     seats={seats}
                     offline={offline}
                     onAdded={onAgentAdded}

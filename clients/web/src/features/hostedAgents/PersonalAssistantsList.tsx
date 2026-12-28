@@ -18,6 +18,7 @@ import {
   type PersonalAssistantRow,
 } from "@momo/core/features/hostedAgents/personalAssistants";
 import { AI_EXTERNAL_KEYS } from "@momo/core/features/ai/aiHubModel";
+import { outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { canCreateAgentNow } from "@/features/agentHub/createModel";
 import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
@@ -181,7 +182,8 @@ export function PersonalAssistantsList({
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
 
-  const role = memberFor(directory.directory, session.member.id)?.role;
+  const viewer = memberFor(directory.directory, session.member.id);
+  const role = viewer?.role;
   const rosterSettled = !directory.isPending;
   const mayCreate = canCreateAgentNow(rosterSettled, session.member.kind, role);
   const denied = list.isError && isHostedOperatorDenied(list.error);
@@ -193,6 +195,8 @@ export function PersonalAssistantsList({
   const rows = personalAssistantRows({
     members: directory.directory.members,
     connections: absent ? [] : connections,
+    viewerId: session.member.id,
+    grokSeed: outsideAgentSeed("grok", formatMessage, viewer ?? session.member, directory.directory.members),
   }).map((row) =>
     absent && row.action ? { ...row, action: null } : row
   );

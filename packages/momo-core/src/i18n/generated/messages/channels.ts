@@ -125,7 +125,6 @@ export const messageKeys = [
   "channels.memberAdd.forbidden",
   "channels.memberAdd.generic",
   "channels.memberAdd.inviteMembers",
-  "channels.memberAdd.managedBy",
   "channels.memberAdd.network",
   "channels.memberAdd.noMatchDetail",
   "channels.memberAdd.noMatchHeadline",
@@ -395,9 +394,6 @@ export const argumentSpecs = {
   "channels.memberAdd.forbidden": {},
   "channels.memberAdd.generic": {},
   "channels.memberAdd.inviteMembers": {},
-  "channels.memberAdd.managedBy": {
-    "name": "string"
-  },
   "channels.memberAdd.network": {
     "reason": "string"
   },
@@ -657,7 +653,6 @@ export interface MessageArgs {
   "channels.memberAdd.forbidden": Record<string, never>;
   "channels.memberAdd.generic": Record<string, never>;
   "channels.memberAdd.inviteMembers": Record<string, never>;
-  "channels.memberAdd.managedBy": { name: string };
   "channels.memberAdd.network": { reason: string };
   "channels.memberAdd.noMatchDetail": { query: string };
   "channels.memberAdd.noMatchHeadline": Record<string, never>;

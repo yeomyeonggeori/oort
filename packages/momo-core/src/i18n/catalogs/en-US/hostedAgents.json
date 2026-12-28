@@ -463,5 +463,6 @@
   "hostedAgents.invite.channelNotEligible": "You cannot invite to this channel.",
   "hostedAgents.invite.otherWay": "Connect another way",
   "hostedAgents.invite.arrival": "{actor} invited {agent}{josa, select, final {} other {}}",
-  "hostedAgents.assistant.chatgptApp": "ChatGPT app"
+  "hostedAgents.assistant.chatgptApp": "ChatGPT app",
+  "hostedAgents.assistant.ownedName": "{owner}'s {assistant}"
 }

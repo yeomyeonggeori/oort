@@ -94,6 +94,25 @@ const line = () => screen.getByTestId('outside-seat-line-muse').props.children;
 const settle = () => act(async () => void (await new Promise(resolve => setTimeout(resolve, 0))));
 const NO_GUESS = /지난 대화까지|이어진 답만/;
 
+it('두 사람의 뮤즈는 사람 · 에이전트 두 칸 모두에서 주인으로 갈린다. 사람의 줄은 지금 그대로다 (#8092)', async () => {
+  const PARK = '00000000-0000-7000-8000-000000000102';
+  roster.mockResolvedValue([
+    member(ME, {}), member(PARK, {displayName: '박도윤', handle: 'doyun', channelIds: []}),
+    muse({handle: 'hayun-muse'}), muse({id: '00000000-0000-7000-8000-000000000402', handle: 'doyun-muse', ownerHumanId: PARK}),
+  ]);
+  const [hers] = connected(HOSTED_AGENT_SCOPES).connections;
+  connections.mockResolvedValue({connections: [hers, {...hers, id: '00000000-0000-7000-8000-000000000302', agentMemberId: '00000000-0000-7000-8000-000000000402'}]});
+  open('people');
+  const row = await screen.findByTestId('channel-member-add-person-doyun-muse');
+  expect(row).toHaveTextContent(/@doyun-muse · 에이전트 · 박도윤/);
+  expect(row.props.accessibilityLabel).toContain('뮤즈, @doyun-muse, 에이전트, 박도윤');
+  expect(screen.getByTestId('channel-member-add-person-hayun-muse')).toHaveTextContent(/@hayun-muse · 에이전트 · 정하윤/);
+  expect(screen.getByTestId('channel-member-add-person-doyun')).toHaveTextContent(/@doyun · 사람/);
+  screen.unmount();
+  open('agents');
+  expect(await screen.findByTestId('outside-seat-owner-doyun-muse')).toHaveTextContent('@doyun-muse · 박도윤');
+});
+
 describe('에이전트 칸 (#8092)', () => {
   it('누르기 전에 무엇을 읽게 되는지 말하고, 앉힌 뒤에는 들어왔다고 말하며, 명부를 다시 읽어도 제자리에 남는다', async () => {
     post.mockImplementation(seats({approved: true, effectiveReadTier: 'history'}));
@@ -203,33 +222,33 @@ describe('사람 칸 (#8092)', () => {
   it('보조 줄 다음에 같은 한 줄이 서고 낭독에도 실리며, 앉힌 뒤에는 서버의 답을 말한다', async () => {
     post.mockImplementation(seats({approved: true}));
     open('people');
-    expect(await screen.findByText('@muse · 에이전트\n#배송의 지난 대화까지 읽어요')).toBeTruthy();
-    expect(row().props.accessibilityLabel).toBe('뮤즈, @muse, 에이전트, #배송의 지난 대화까지 읽어요');
+    expect(await screen.findByText('@muse · 에이전트 · 정하윤\n#배송의 지난 대화까지 읽어요')).toBeTruthy();
+    expect(row().props.accessibilityLabel).toBe('뮤즈, @muse, 에이전트, 정하윤, #배송의 지난 대화까지 읽어요');
     fireEvent.press(row());
-    expect(await screen.findByText('@muse · 에이전트\n#배송에 들어왔어요')).toBeTruthy();
-    expect(row().props.accessibilityLabel).toBe('뮤즈, @muse, 에이전트, #배송에 들어왔어요, 멤버');
+    expect(await screen.findByText('@muse · 에이전트 · 정하윤\n#배송에 들어왔어요')).toBeTruthy();
+    expect(row().props.accessibilityLabel).toBe('뮤즈, @muse, 에이전트, 정하윤, #배송에 들어왔어요, 멤버');
   });
 
   it('연결을 읽는 동안에는 빈 줄이 자리를 지키고 넣지 않는다', async () => {
     let answer: (value: unknown) => void = () => undefined;
     connections.mockReturnValue(new Promise(resolve => (answer = resolve)));
     open('people');
-    expect(await screen.findByText('@muse · 에이전트\n\u00a0')).toBeTruthy();
+    expect(await screen.findByText('@muse · 에이전트 · 정하윤\n\u00a0')).toBeTruthy();
     fireEvent.press(row());
     await settle();
     expect(post).not.toHaveBeenCalled();
     await act(async () => answer(connected(HOSTED_AGENT_SCOPES)));
-    expect(await screen.findByText('@muse · 에이전트\n#배송의 지난 대화까지 읽어요')).toBeTruthy();
+    expect(await screen.findByText('@muse · 에이전트 · 정하윤\n#배송의 지난 대화까지 읽어요')).toBeTruthy();
   });
 
   it.each([
-    ['이미 채널에 있는 에이전트', [member(ME, {}), muse({channelIds: [CH]})], 1],
-    ['서버가 돌리는 에이전트', [member(ME, {}), muse({executionPlace: 'same_server'})], 0],
-    ['관리자가 아님', [member(ME, {role: 'member'}), muse()], 0],
-  ])('%s: 줄에 더하는 말이 없다', async (_what, members, reads) => {
+    ['이미 채널에 있는 에이전트', [member(ME, {}), muse({channelIds: [CH]})], 1, '@muse · 에이전트 · 정하윤'],
+    ['서버가 돌리는 에이전트', [member(ME, {}), muse({executionPlace: 'same_server'})], 0, '@muse · 에이전트'],
+    ['관리자가 아님', [member(ME, {role: 'member'}), muse()], 0, '@muse · 에이전트 · 정하윤'],
+  ])('%s: 줄에 더하는 말이 없다', async (_what, members, reads, detail) => {
     roster.mockResolvedValue(members);
     open('people');
-    expect(await screen.findByText('@muse · 에이전트')).toBeTruthy();
+    expect(await screen.findByText(detail)).toBeTruthy();
     await settle();
     expect(screen.queryByText(NO_GUESS)).toBeNull();
     expect(connections).toHaveBeenCalledTimes(reads);

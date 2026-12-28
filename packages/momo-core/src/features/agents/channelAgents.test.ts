@@ -46,6 +46,11 @@ describe("채널에서 고르는 목록", () => {
     for (const role of ["admin", "member"] as const) expect(rowsOf(role, hidden)).toEqual({ rows: [], adminOnly: false, door: false });
   });
 
+  it("데려온 비서의 줄은 주인을 말한다. 서버가 팀을 위해 돌리는 것에는 붙지 않는다 (#8092)", () => {
+    const said = channelAgents(ship(), makeDirectory([row("me", { role: "admin" }), row("mun", { role: "admin", displayName: "문태경" }), ...AGENTS]), "me").picks;
+    expect(said.map(({ member, handle }) => [member.id, handle])).toEqual([["com", null], ["server", null], ["dots", "문태경"], ["mine", "me"]]);
+  });
+
   it("넣는 중인 에이전트는 명부에 먼저 적혀도 아직 여기 있는 것이 아니다", () => {
     const seating = [outside("dots", { channelIds: ["ship"] })];
     expect(rowsOf("admin", seating, ship(), { adding: new Set(["dots"]) }).rows).toEqual([["dots", "open", "outside"]]);

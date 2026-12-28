@@ -3,7 +3,8 @@ import { isChannelMember } from "../channels/memberAdd";
 import { isTeamOutsideAgent } from "../hostedAgents/channelSeat";
 import { isMyExternalAgent } from "../hostedAgents/entry";
 import { canOpenChannelAgentInvite, canRequestChannelPersonalAgent, canViewTeamQuickAdd } from "../hostedAgents/quickAdd";
-import { idKey, memberFor, memberNameParts, type Directory } from "../workspace/directory";
+import { idKey, memberFor, type Directory } from "../workspace/directory";
+import { agentNameParts } from "./agentOwner";
 import { dmListedAgent } from "./dmAdmission";
 import type { DmAgentPick } from "./dmAgents";
 
@@ -60,7 +61,7 @@ export function channelAgents(
   const picks: ChannelAgentPick[] = [];
   let adminOnly = false;
   const put = (member: RosterMember, state: DmAgentPick["state"], way: ChannelAgentWay | null) =>
-    picks.push({ member, state, way, handle: memberNameParts(directory, member.id, member.displayName).handle ?? null });
+    picks.push({ member, state, way, handle: agentNameParts(directory, member).handle ?? null });
   for (const member of directory.members) {
     if (member.kind !== "agent" || member.status !== "active") continue;
     if (isChannelMember(member, channel.id) && !has(adding, member)) {

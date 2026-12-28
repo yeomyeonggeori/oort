@@ -214,6 +214,41 @@ describe("초대의 권한 고르기 (#8092)", () => {
   });
 });
 
+describe("비서의 처음 이름은 데려오는 사람의 것이다 (#8092)", () => {
+  const field = () => one("agent-invite-name") as HTMLInputElement;
+  const called = () => document.getElementById("agent-invite-handle")!.textContent;
+  /** 만들기를 부를 때마다 보낸 이름과 핸들. */
+  const sent = () => server.create.mock.calls.map((call) => [call[2].displayName, call[2].handle]);
+  const bring = (kind: "muse" | "dots" | "grok" | "pickle") => open({ mode: "new", kind, channel: { id: CH, name: "일반" } });
+
+  it.each([
+    ["muse", "뮤즈 초대", "정하윤의 뮤즈", "@hayun-muse"],
+    ["dots", "닷츠 초대", "정하윤의 닷츠", "@hayun-dots"],
+    ["grok", "그록봇 초대", "정하윤의 그록봇", "@hayun-grokbot"],
+    ["pickle", "피클 초대", "정하윤의 피클", "@hayun-pickle"],
+  ] as const)("%s", async (kind, title, name, handle) => {
+    await bring(kind);
+    expect(one("agent-invite-dialog")!.textContent).toContain(title);
+    expect(field().value).toBe(name);
+    expect(called()).toContain(handle);
+  });
+
+  it("핸들이 겹친다고 하면 묻지 않고 다음 이름으로 이어 간다", async () => {
+    server.create.mockResolvedValueOnce(refused("agent_handle_taken")).mockResolvedValueOnce(refused("agent_handle_taken")).mockResolvedValue(ok());
+    await bring("muse");
+    await press("agent-invite-copy");
+    expect(sent()).toEqual([["정하윤의 뮤즈", "hayun-muse"], ["정하윤의 뮤즈", "hayun-muse-2"], ["정하윤의 뮤즈", "hayun-muse-3"]]);
+    expect(one("agent-invite-error")).toBeNull();
+  });
+
+  it("사람이 고칠 수 있고, 고친 이름은 그대로 간다", async () => {
+    await bring("muse");
+    fireEvent.change(field(), { target: { value: "글동무" } });
+    await press("agent-invite-copy");
+    expect(sent()).toEqual([["글동무", "hayun-muse"]]);
+  });
+});
+
 describe("「내 비서예요」 (ADR-0162 증보 22 WK6, #8092)", () => {
   const box = () => one("agent-invite-mine-switch");
   const on = () => box()!.getAttribute("aria-checked");

@@ -72,6 +72,7 @@ export function useWorkspaceIdentity(workspaceId: string) {
   });
   return {
     name: query.data?.name,
+    slug: query.data?.slug,
     avatarUrl: query.data?.avatarUrl,
     defaultAppearance: query.data?.defaultAppearance,
     /** 서버를 둔 사람이 적은 문의처(ADR-0241). 부르는 쪽이 `contactUrl`로 거른다. */

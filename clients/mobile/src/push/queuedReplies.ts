@@ -12,7 +12,7 @@ import {
   seedDraft,
   threadDraftKey,
 } from '../features/conversation/drafts';
-import {getPersistedSession} from '../storage/secureSession';
+import {accountHere, getPersistedSession} from '../storage/secureSession';
 import {parsePushEnvelope, threadRootId, type PushEnvelope} from './envelope';
 import {nativeQueuedReplyStore, type QueuedReplyStore} from './native';
 
@@ -56,10 +56,17 @@ import {nativeQueuedReplyStore, type QueuedReplyStore} from './native';
 // ## 누구의 것인가
 //
 // 항목에는 남길 때의 워크스페이스와 멤버가 적혀 있다. 지금 들어와 있는 사람과 다르면 **보내지도,
-// 초안으로 넣지도 않고 지운다.** 멤버 id 는 워크스페이스마다 다르므로 다르면 다른 사람이거나 다른
+// 초안으로 넣지도 않는다.** 멤버 id 는 워크스페이스마다 다르므로 다르면 다른 사람이거나 다른
 // 워크스페이스의 신원이고, 그 사람의 글을 지금 사람의 이름으로 보내거나 지금 사람의 입력창에
-// 두면 안 된다. 그 답장의 「앱을 열면 보내요」 줄은 걷기만 한다(새로 알리면 지금 사람에게 앞 사람이 답장했다는
-// 것을 알려 주게 된다). 로그아웃은 목록을 통째로 지운다(`session/useSession.tsx`).
+// 두면 안 된다.
+//
+//   - 이 폰에 로그인된 다른 계정의 것이면 **그대로 둔다**(#4289, ADR-0227 D11): 그 계정으로 바꾸면 그때 그 이름으로 간다.
+//     7일이 지나면 여기서도 지운다.
+//   - 이 폰에 없는 사람의 것이면 지운다. 그 답장의 「앱을 열면 보내요」 줄은 걷기만 한다(새로 알리면 지금 사람에게 앞
+//     사람이 답장했다는 것을 알려 주게 된다).
+//
+// 로그아웃은 나가는 사람의 것만 지우고(`forgetQueuedRepliesOf`), 마지막 계정이면 목록을 통째로 지운다
+// (`session/useSession.tsx`).
 //
 // 글 본문과 열쇠는 로그에 남기지 않는다.
 // =============================================================================
@@ -125,6 +132,8 @@ export interface DrainContext {
   memberId: string;
   /** 지금도 같은 사람이 들어와 있는가. 기다림마다 다시 묻는다. */
   isCurrent: () => boolean;
+  /** 이 폰에 로그인된 다른 계정인가. 그 사람의 답장은 지우지 않는다. 말하지 않으면 아니다. */
+  isHere?: (workspaceId: string, memberId: string) => boolean;
   copy: QueuedReplyCopy;
 }
 
@@ -142,6 +151,7 @@ export function signedInDrainContext(
     workspaceId,
     memberId,
     isCurrent: () => getPersistedSession()?.member.id.toLowerCase() === wanted,
+    isHere: accountHere,
     copy,
   };
 }
@@ -261,6 +271,9 @@ async function moveToDraft(
   console.log(`${LOG} queued reply moved to the draft`);
 }
 
+const isOf = (reply: QueuedReply, workspaceId: string, memberId: string): boolean =>
+  reply.workspaceID.toLowerCase() === workspaceId.toLowerCase() && reply.memberID.toLowerCase() === memberId.toLowerCase();
+
 async function drainOnce(context: DrainContext, deps: DrainDeps): Promise<void> {
   const store = deps.store;
   if (!store) return;
@@ -270,17 +283,16 @@ async function drainOnce(context: DrainContext, deps: DrainDeps): Promise<void> 
     if (!context.isCurrent()) return;
     const reply = parseQueuedReply(raw);
     if (!reply) continue;
-    if (
-      reply.workspaceID.toLowerCase() !== context.workspaceId.toLowerCase() ||
-      reply.memberID.toLowerCase() !== context.memberId.toLowerCase()
-    ) {
+    const mine = isOf(reply, context.workspaceId, context.memberId);
+    const age = deps.now() - reply.createdAtMs;
+    if (!mine && age < QUEUED_REPLY_MAX_AGE_MS && context.isHere?.(reply.workspaceID, reply.memberID)) continue;
+    if (!mine) {
       store.remove(reply.clientMsgId);
       // 지킬 수 없게 된 「앱을 열면 보내요」 줄만 걷는다. 새로 알리지 않는다(머리말 「누구의 것인가」).
       await deps.dismiss(reply.requestIdentifier).catch(() => {});
       console.log(`${LOG} queued reply removed (not this member's)`);
       continue;
     }
-    const age = deps.now() - reply.createdAtMs;
     if (age >= QUEUED_REPLY_MAX_AGE_MS) {
       store.remove(reply.clientMsgId);
       await deps.dismiss(reply.requestIdentifier).catch(() => {});
@@ -364,7 +376,25 @@ export function drainQueuedReplies(
   return running;
 }
 
-/** 로그아웃: 이 폰에 남은 답장을 모두 지운다. 던지지 않는다. */
+/**
+ * 이 사람이 이 폰에서 나갔고 다른 계정은 남는다: 그 사람의 답장만 지우고 「앱을 열면 보내요」 줄을 걷는다(#4289). 읽지 못하는 항목은 누구의 것인지 모르고
+ * 열쇠도 모른다: 네이티브가 앱이 뜰 때 지운다(머리말). 던지지 않는다.
+ */
+export function forgetQueuedRepliesOf(workspaceId: string, memberId: string): void {
+  try {
+    const store = nativeQueuedReplyStore();
+    for (const raw of store?.list() ?? []) {
+      const reply = parseQueuedReply(raw);
+      if (reply === null || !isOf(reply, workspaceId, memberId)) continue;
+      store!.remove(reply.clientMsgId);
+      void dismissReplyLine(reply.requestIdentifier);
+    }
+  } catch {
+    // 키체인이 답하지 않아도 로그아웃은 막지 않는다.
+  }
+}
+
+/** 마지막 로그아웃: 이 폰에 남은 답장을 모두 지운다. 던지지 않는다. */
 export function clearQueuedReplies(store?: QueuedReplyStore | null): void {
   try {
     (store === undefined ? nativeQueuedReplyStore() : store)?.clear();

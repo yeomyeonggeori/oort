@@ -5,7 +5,9 @@ import type {
   RosterMember,
   WorkspaceRosterMeta,
 } from "@momo/core/lib/api";
+import { agentHasOwner, agentOwnerName } from "@momo/core/features/agents/agentOwner";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import {
   AI_AGENTS_PANE_KEYS as KEYS,
@@ -155,14 +157,16 @@ function executionPlaceLabelFor(
 
 function ownerLabelFor(
   formatMessage: FormatMessage,
+  agent: RosterMember,
+  owner: string | null,
   classification: AiAgentClassification,
   section: RosterAgentSectionId
 ): string | null {
-  if (classification.ownership === "mine") {
+  if (agentHasOwner(agent) && classification.ownership === "mine") {
     return formatMessage("aiHub.agents.ownerMe");
   }
-  if (classification.ownerName) {
-    return formatMessage("aiHub.agents.ownerNamed", { owner: classification.ownerName });
+  if (owner !== null) {
+    return formatMessage("aiHub.agents.ownerNamed", { owner });
   }
   if (section === "team_agents") {
     return formatMessage("aiHub.agents.ownerTeam");
@@ -183,7 +187,8 @@ function buildAgentRow(
   section: RosterAgentSectionId,
   conn: HostedAgentConnection | undefined,
   connectionsKnown: boolean,
-  viewerHumanId: string
+  viewerHumanId: string,
+  owner: string | null
 ): AgentTableRow {
   const classification = classifyAiAgent(
     factsFor(agent, conn, connectionsKnown, viewerHumanId),
@@ -201,7 +206,7 @@ function buildAgentRow(
     resolveAgentExecutionPlaceKind(agent, section),
     classification
   );
-  const ownerLabel = ownerLabelFor(formatMessage, classification, section);
+  const ownerLabel = ownerLabelFor(formatMessage, agent, owner, classification, section);
   // 주인만 부를 수 있는 줄에서 다른 팀원에게는 호출이 허용되지 않는다(0건).
   const callableAllowedForViewer =
     !labels.lockedForViewer &&
@@ -236,6 +241,7 @@ export function agentSectionViews(
 ): AgentSectionView[] {
   const byAgent = new Map<string, HostedAgentConnection>();
   for (const conn of connections ?? []) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
+  const directory = makeDirectory([...members]);
   const projected = projectAgentRosterView({
     members,
     workspaceId: options.workspaceId,
@@ -258,7 +264,8 @@ export function agentSectionViews(
               section.section,
               byAgent.get(agent.id.toLowerCase()),
               connections !== null,
-              viewerHumanId
+              viewerHumanId,
+              agentOwnerName(agent, directory)
             )
           )
         : [],

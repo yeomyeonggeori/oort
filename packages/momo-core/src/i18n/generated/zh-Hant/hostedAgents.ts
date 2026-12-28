@@ -3,6 +3,20 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,

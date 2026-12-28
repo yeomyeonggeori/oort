@@ -551,10 +551,22 @@ export const catalog: MessageCatalog = {
       "value": "QRコードをスキャン"
     }
   ],
+  "auth.deviceLink.settingsLabel": [
+    {
+      "type": 0,
+      "value": "設定で許可"
+    }
+  ],
   "auth.entry.incompleteInvite": [
     {
       "type": 0,
       "value": "招待リンクが途中で切れています。届いたアドレスを最後までコピーして貼り付けてください。"
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "メールアドレス"
     }
   ],
   "auth.field.optionalMarker": [
@@ -563,10 +575,28 @@ export const catalog: MessageCatalog = {
       "value": " (任意)"
     }
   ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "パスワード"
+    }
+  ],
   "auth.join.inviteOver": [
     {
       "type": 0,
       "value": "この招待は今は使えません。"
+    }
+  ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "このワークスペースで使うパスワードを新しく決めます。"
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "戻る"
     }
   ],
   "auth.personalCall.classificationPending": [
@@ -609,6 +639,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "この端末でサインインしていたワークスペースです。再サインインのときは変更できません。"
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "ログイン"
     }
   ],
   "auth.signIn.tooManyAttempts": [

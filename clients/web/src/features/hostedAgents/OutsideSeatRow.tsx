@@ -1,4 +1,6 @@
 import { Loader2, MessageSquare } from "lucide-react";
+import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import type { Directory } from "@momo/core/features/workspace/directory";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
@@ -45,8 +47,9 @@ export function SeatLineText({ line, place, className }: {
 /**
  * 「팀 에이전트」 묶음의 바깥 에이전트 한 줄(시안 「다른 채널에」, #8092). 단추는 앉힌 뒤에도 같은 단추라 누른 자리의 초점이 남는다.
  */
-export function OutsideSeatRow({ member, seats, offline, onAdded, onGoToChannel }: {
+export function OutsideSeatRow({ member, directory, seats, offline, onAdded, onGoToChannel }: {
   member: RosterMember;
+  directory: Directory;
   seats: ChannelSeats;
   offline: boolean;
   onAdded?: (handle: string) => void;
@@ -57,6 +60,8 @@ export function OutsideSeatRow({ member, seats, offline, onAdded, onGoToChannel 
   const pending = seats.pendingIds.has(member.id);
   const failure = seats.failures.get(member.id);
   const locked = offline && !seated;
+  /** 두 사람이 같은 비서를 데려왔으면 이름만으로는 갈리지 않는다. 곁의 카드가 계정을 적는 그 줄이다. */
+  const owner = agentOwnerName(member, directory);
   const add = async () => {
     if (!locked && (await seats.add(member.id))) onAdded?.(member.handle);
   };
@@ -70,6 +75,11 @@ export function OutsideSeatRow({ member, seats, offline, onAdded, onGoToChannel 
             {formatMessage("hostedAgents.quickAdd.chipTeam")}
           </span>
         </div>
+        {owner !== null && (
+          <p className="text-meta text-ink-muted [overflow-wrap:anywhere]" data-testid="outside-seat-owner">
+            {`@${member.handle} · ${owner}`}
+          </p>
+        )}
         <SeatLineText line={seats.line(member)} />
         {failure !== undefined && (
           <p className="break-keep text-meta text-danger" role="alert" data-testid="outside-seat-error">

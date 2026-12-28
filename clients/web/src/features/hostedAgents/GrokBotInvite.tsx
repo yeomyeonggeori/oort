@@ -3,7 +3,7 @@ import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner, Skeleton } from "@/features/common/States";
-import type { RosterMember } from "@momo/core/lib/api";
+import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import {
   hostedFailureMessage,
   isHostedOperatorDenied,
@@ -14,6 +14,7 @@ import {
   planHostedInvite,
   type HostedInvitePlan,
 } from "@momo/core/features/hostedAgents/detect";
+import { outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { hostedListQuery } from "./hostedCredentialScope";
 import type { HostedWizardLaunch } from "./hostedWizardLaunch";
@@ -48,7 +49,7 @@ export function GrokBotInvite({
   members: readonly RosterMember[];
   onLaunch: (launch: HostedWizardLaunch, opener: HTMLButtonElement) => void;
 }) {
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
   const formatMessage = useFormatMessage();
   const { desktop, ready, probes } = useHostedAgentProbe();
   // 다른 비서만 있는 맥에서는 연결 목록도 묻지 않는다: 이 줄은 그록봇만 권한다(#8092).
@@ -85,6 +86,13 @@ export function GrokBotInvite({
     probes,
     members,
     connections: list.data ?? [],
+    viewerId: session.member.id,
+    seed: outsideAgentSeed(
+      "grok",
+      formatMessage,
+      members.find((member) => uuidEq(member.id, session.member.id)) ?? session.member,
+      members
+    ),
   });
   if (!plan) return null;
 
@@ -108,6 +116,7 @@ function InviteRow({
     presetId: "grok",
     displayName: plan.displayName,
     handle: plan.handle,
+    ...(plan.seedNumber === undefined ? {} : { seedNumber: plan.seedNumber }),
     ...(plan.connectionId ? { connectionId: plan.connectionId } : {}),
     ...(plan.autoAdvance ? { autoAdvance: plan.autoAdvance } : {}),
   };

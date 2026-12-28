@@ -83,11 +83,14 @@ export function InviteMemberPage({
   workspaceId,
   member,
   directory,
+  backLabel,
   onBack,
 }: {
   workspaceId: string;
   member: Member;
   directory: Directory;
+  /** ‹ 가 돌아가는 곳의 이름. 설정이 아닌 데서 열 때 준다. */
+  backLabel?: string;
   onBack: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -114,7 +117,7 @@ export function InviteMemberPage({
           <PageHeader
             title={formatMessage('mobile.invite.title')}
             back={{
-              label: formatMessage('mobile.locale.backToSettings'),
+              label: backLabel ?? formatMessage('mobile.locale.backToSettings'),
               onPress: goBack,
               testID: BACK_TEST_ID,
             }}

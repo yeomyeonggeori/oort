@@ -16,6 +16,7 @@ import type { Message } from "../../lib/api";
 import {
   agentCardModel as cardAs,
   agentCost,
+  approvalRunId,
   cardKeepsBody,
   failureGuidance,
   formatCount,
@@ -188,6 +189,18 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
       msg({ type: "approval_request", props: approvalProps() })
     );
     expect(card && cardKeepsBody(card)).toBe(false);
+  });
+});
+
+describe("approvalRunId", () => {
+  it("승인 물음의 실행만, 소문자로 말한다", () => {
+    const run = "0199AA11-2222-7000-8000-0000000000D1";
+    expect([
+      approvalRunId(msg({ type: "approval_request", props: { run_id: run } })),
+      approvalRunId(msg({ type: "text", props: { run_id: run } })),
+      approvalRunId(msg({ type: "approval_request", props: {} })),
+      approvalRunId(msg({ type: "approval_request", props: { run_id: 7 } })),
+    ]).toEqual([run.toLowerCase(), null, null, null]);
   });
 });
 

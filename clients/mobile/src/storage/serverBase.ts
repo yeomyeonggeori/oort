@@ -55,6 +55,14 @@ function read(): string | null {
 let chosen: string | null = null;
 let loaded = false;
 const listeners = new Set<() => void>();
+/** 서버를 바꾸기 직전에 할 일. 세션 저장소(`secureSession.ts`)가 이 폰의 모든 계정을 끝내는 일로 갈아 끼운다(#4289). */
+let endSessions = (): void => {
+  if (coreSession().getRefreshToken() !== null) void logout();
+};
+
+export function onServerMove(end: () => void): void {
+  endSessions = end;
+}
 
 function current(): string | null {
   if (!loaded) {
@@ -88,8 +96,8 @@ export function setServerBase(base: string | null): void {
   }
   // 저장된 세션은 그것을 낸 서버의 것이다(#5816): 요청은 저장된 세션과 저장된 서버를 함께 읽는다. 세션이 저장된 채
   // 서버를 바꾸면 그 세션을 먼저 그 서버에서 끝낸다(`logout` 은 아래에서 바뀌기 전의 서버를 읽는다).
-  if (current() !== next && coreSession().getRefreshToken() !== null) {
-    void logout();
+  if (current() !== next) {
+    endSessions();
   }
   chosen = next;
   loaded = true;

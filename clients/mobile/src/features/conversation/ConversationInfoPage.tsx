@@ -1,4 +1,4 @@
-import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
+import {defaultIdentityStatusKey, isDefaultIdentity} from '@momo/core/features/workspace/avatar';
 import type {
   ChannelActionItem,
   ChannelActionKey,
@@ -356,6 +356,8 @@ function InfoBody({
 
   const isDm = kind === 'dm';
   const isAgent = peer?.kind === 'agent';
+  // 팀이 함께 쓰는 코메토에는 주인이 없다(#8092).
+  const ownable = isAgent && !isDefaultIdentity(peer);
   const owner = peer?.ownerHumanId ? memberFor(directory, peer.ownerHumanId) : null;
   // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826). 다른 사람 프로필 시트와 같은 판정이다.
   const asleepKey = peer ? defaultIdentityStatusKey(peer) : null;
@@ -520,9 +522,9 @@ function InfoBody({
           {error}
         </Sentence>
       ) : null}
-      {isAgent || email !== undefined || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
+      {ownable || (isAgent && onOpenAgent !== undefined) || email !== undefined || pins !== undefined || canAddAgent || (!isDm && onAddMember !== undefined) ? (
         <GroupCard inset="icon" testID="conversation-info-doors">
-          {isAgent ? (
+          {ownable ? (
             <ListRow
               leading={<RowIcon source={PROFILE_ICONS.user} />}
               title={peerOnlyMine

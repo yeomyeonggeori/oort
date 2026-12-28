@@ -208,7 +208,7 @@ describe("MemberRow: two layers and the email (#5782)", () => {
     expect(subtitle(el)).toBe("@seoyeon");
   });
 
-  it("an agent reads 「@핸들 · ○○ 님이 관리」 with no email, and no role chip", () => {
+  it("an agent reads 「@핸들 · 주인」 with no email, and no role chip", () => {
     const agent = member({
       id: AGENT,
       kind: "agent",
@@ -218,7 +218,9 @@ describe("MemberRow: two layers and the email (#5782)", () => {
       email: "agent@example.com",
     });
     const el = render(agent, "connected", [viewer("owner"), agent]);
-    expect(subtitle(el)).toBe("@hermes · 김도현 님이 관리");
+    expect(subtitle(el)).toBe("@hermes · 김도현");
+    // 낭독은 지금처럼 문장으로 말한다.
+    expect(name(el)).toContain("김도현 님이 관리");
     expect(el.querySelector('[data-testid="directory-row-role"]')).toBeNull();
   });
 
@@ -278,7 +280,9 @@ describe("MemberRow: the default identity (#6826)", () => {
   it("awake, or no verdict: the agent line as it is today, and the same face", () => {
     for (const row of [cometto({ asleep: false }), cometto()]) {
       const el = render(row, "connected", [owner(), row]);
-      expect(subtitle(el)).toBe("@cometto · 김도현 님이 관리");
+      // 팀이 함께 쓰는 코메토에는 주인을 적지 않는다(#8092).
+      expect(subtitle(el)).toBe("@cometto");
+      expect(name(el)).not.toContain("김도현");
       expect(el.textContent).not.toContain("정해진 말만");
       expect(el.querySelector('[data-testid="row-avatar"]')?.getAttribute("data-brand-face")).toBe("badge");
       act(() => root?.unmount());

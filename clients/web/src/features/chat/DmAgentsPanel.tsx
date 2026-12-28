@@ -1,5 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { ChevronLeft, LogOut, Plus } from "lucide-react";
+import { agentNameParts } from "@momo/core/features/agents/agentOwner";
 import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
 import {
   callDmAgent,
@@ -14,7 +15,7 @@ import {
 } from "@momo/core/features/agents/dmAgents";
 import { agentInviteJosa } from "@momo/core/features/hostedAgents/agentInvite";
 import { removeDmAgent, uuidEq, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
-import { memberNameParts, type Directory } from "@momo/core/features/workspace/directory";
+import type { Directory } from "@momo/core/features/workspace/directory";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { IconButton } from "@/design/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
@@ -242,7 +243,7 @@ export function DmAgentsHeadName({
     setWanted(null);
   }
 
-  const nameOf = (agent: RosterMember) => memberNameParts(directory, agent.id, agent.displayName);
+  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
   const failure = error ?? dm.error?.message ?? null;
   const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
 

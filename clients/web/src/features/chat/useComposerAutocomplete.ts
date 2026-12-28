@@ -6,6 +6,7 @@ import { expressionToken } from "@momo/core/features/expressions/message";
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { ComposerKeyIntent } from "@momo/core/features/chat/composerKeys";
+import type { Directory } from "@momo/core/features/workspace/directory";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { useBrowserOffline } from "@/features/common/useOffline";
 import type { CatalogEmoji } from "@/features/emoji/catalog";
@@ -101,6 +102,7 @@ export function useComposerAutocomplete({
   value,
   members,
   viewerHumanId,
+  directory,
   channels,
   inputRef,
   onValueChange,
@@ -114,6 +116,8 @@ export function useComposerAutocomplete({
    * 없으면 소유 여부를 모르므로 자물쇠를 붙이지 않는다.
    */
   viewerHumanId?: string | null;
+  /** 전체 명부. 데려온 비서의 주인을 여기서 찾는다. 빠뜨리면 주인이 조용히 사라지므로 부르는 쪽이 늘 적는다(#8092). */
+  directory: Directory | undefined;
   /** 이 워크스페이스의 채널 스토어. `#` 후보는 여기서만 온다. */
   channels: Channel[];
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -153,7 +157,7 @@ export function useComposerAutocomplete({
   const channelLocale = useChannelNameLocale();
   const candidates = useMemo(() => {
     if (kind === null || queryText === null) return NO_CANDIDATES;
-    if (kind === "mention") return memberCandidates(formatMessage, members, queryText, undefined, viewerHumanId);
+    if (kind === "mention") return memberCandidates(formatMessage, members, queryText, undefined, viewerHumanId, directory);
     if (kind === "channel") return channelCandidates(channels, queryText, undefined, channelLocale);
     if (kind === "command") {
       return commandsEnabled
@@ -173,6 +177,7 @@ export function useComposerAutocomplete({
     queryText,
     members,
     viewerHumanId,
+    directory,
     channels,
     channelLocale,
     entries,

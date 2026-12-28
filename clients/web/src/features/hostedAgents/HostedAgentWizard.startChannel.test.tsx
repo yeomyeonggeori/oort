@@ -155,6 +155,20 @@ describe("저절로 채운 이름 (#8037)", () => {
     expect(byId("hosted-agent-wizard")?.textContent).toContain("승인한 뒤 한 번 더 붙여 넣어요");
   });
 
+  it("비서는 겹쳐도 주인의 이름을 지킨 채 다음 번호로 이어 간다 (#8092)", async () => {
+    vi.mocked(createHostedConnection)
+      .mockRejectedValueOnce(new ApiError(409, "agent handle already exists"))
+      .mockRejectedValueOnce(new ApiError(409, "agent handle already exists"))
+      .mockResolvedValueOnce(issuance());
+    mount({ ...LAUNCH, presetId: "grok", displayName: "한지후의 그록봇", handle: "jihu-grokbot" });
+    await waitFor(() => expect(byId("hosted-pairing-card")).not.toBeNull());
+    expect(vi.mocked(createHostedConnection).mock.calls.map(([, body]) => [body.displayName, body.handle])).toEqual([
+      ["한지후의 그록봇", "jihu-grokbot"],
+      ["한지후의 그록봇 2", "jihu-grokbot-2"],
+      ["한지후의 그록봇 3", "jihu-grokbot-3"],
+    ]);
+  });
+
   it("번호가 붙지 않은 이름(사람이 지었거나 정해진 이름)은 바꾸지 않고 겹쳤다고 말한다", async () => {
     vi.mocked(createHostedConnection).mockRejectedValue(new ApiError(409, "agent handle already exists"));
     mount({ ...LAUNCH, seedNumber: undefined });

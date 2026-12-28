@@ -31,7 +31,7 @@ const MINE: Room = {id: 'dm-mine', kind: 'dm', admitted: true, others: [ROUTE, C
 
 /** 서버의 두 길. `absent` 면 둘 다 없는 옛 서버다. */
 function agentsServer(rooms: Room[] = [DUO, ALONE, TRIO, MINE], {modes = {[ROUTE]: 'follow_up', [COMETTO]: 'called_only'}, changeable = true, absent = false}: {modes?: Record<string, string>; changeable?: boolean; absent?: boolean} = {}): HomeWorld {
-  const state = world({rooms: rooms.map(room => ({...room})), seats: {[JIAN]: {handle: 'jian'}, [ROUTE]: {handle: 'route'}, [COMETTO]: {handle: 'cometto'}}});
+  const state = world({rooms: rooms.map(room => ({...room})), seats: {[JIAN]: {handle: 'jian'}, [ROUTE]: {handle: 'route'}, [COMETTO]: {handle: 'cometto', defaultIdentity: true}}});
   state.answer = ({method, path, body}: Call) => {
     const [, roomId, agentId] = /\/channels\/([^/]+)\/dm-agents(?:\/([^/]+))?/.exec(path) ?? [];
     if (roomId === undefined) return undefined;
@@ -131,7 +131,10 @@ describe('이름을 누르면 뜨는 판', () => {
     const panel = within(screen.getByTestId('dm-agents-panel'));
     expect(panel.getAllByTestId(/^dm-agents-row-/).map(row => within(row).getAllByText(/길잡이|코메토/)[0].props.children)).toEqual(['배송 길잡이', '코메토']);
     expect(panel.queryByText(/백지안/)).toBeNull();
+    // 코메토에는 주인이 없고, 데려온 에이전트는 누구의 것인지 말한다(#8092).
     expect(panel.getByTestId('dm-agents-open-cometto').props.accessibilityLabel).toBe('코메토와 1:1 열기');
+    expect(panel.getByTestId('dm-agents-open-route').props.accessibilityLabel).toBe('배송 길잡이 (한여름)와 1:1 열기');
+    expect(within(panel.getByTestId('dm-agents-row-route')).getByText('한여름')).toBeTruthy();
     await act(async () => fireEvent.press(panel.getByTestId('dm-agents-open-cometto')));
     await waitFor(() => expect(sent(state, 'POST', '/dms').map(call => call.body)).toEqual([{memberId: COMETTO}]));
     await waitFor(() => expect(asks()).toHaveTextContent(/^코메토에게/));
@@ -160,7 +163,7 @@ describe('이름을 누르면 뜨는 판', () => {
     fireEvent.press(screen.getByTestId('dm-agents-add'));
     await act(async () => fireEvent.press(screen.getByTestId('agent-pick-route')));
     expect(sent(state, 'POST', '/dm-agents').map(call => call.body)).toEqual([{agentMemberId: ROUTE}]);
-    expect((await screen.findByTestId('agent-pick-route-waiting')).props.accessibilityLabel).toBe('배송 길잡이, 승인 기다리는 중');
+    expect((await screen.findByTestId('agent-pick-route-waiting')).props.accessibilityLabel).toBe('배송 길잡이 한여름, 승인 기다리는 중');
     expect(screen.getByTestId('agent-pick-cometto-here').props.accessibilityLabel).toBe('코메토, 여기 있어요');
     expect(screen.getByTestId('dm-agents-panel')).toBeTruthy();
     expect(written()).toBe('');
