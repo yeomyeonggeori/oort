@@ -7433,6 +7433,16 @@
   }
 }
 
+/* 누른 창의 묶음을 받는 동안(#8029, `lib/openingMark.ts`). 누른 자리가 흐려지고 커서가 기다림을 말한다.
+ * 크기도 자리도 바뀌지 않고, 0.15초 안에 오면 서지 않는다. */
+[data-opening] {
+  cursor: progress;
+
+  &:not(:root) {
+    opacity: 0.5;
+  }
+}
+
 @keyframes momo-caret {
   0%,
   50% {

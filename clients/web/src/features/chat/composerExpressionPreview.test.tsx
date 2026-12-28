@@ -57,6 +57,10 @@ import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore"
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { clearDraft } from "@/features/chat/draftStore";
 import { Composer } from "./Composer";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => EmojiPickerDialog.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";

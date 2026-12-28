@@ -8,10 +8,8 @@ import { workArrivalKey } from "@momo/core/features/inbox/workArrivals";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { runBundleCanDecide, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { runProgressSnapshot, subscribeRunProgress } from "@/features/agents/agentRunProgressStore";
-import {
-  useLocalPaneAttention,
-  type PaneAttentionEntry,
-} from "@/features/workbench/local/paneAttention";
+import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttention";
+import { useLocalPaneAttention } from "@/features/workbench/local/paneAttentionFeed";
 import { isDesktop } from "@/lib/tauri";
 import { approvalRowControl, awaitedApprovalId } from "./approvalsPanel";
 import { useAgentArrivals } from "@/features/hostedAgents/useInviteNotices";

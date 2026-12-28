@@ -1,6 +1,6 @@
 import { authedRequest, holdRefusedRequest, refusedRequestHeld, refusedRequestKey, rotateAfterUnauthorized } from "@momo/core/lib/api";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
-import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
+import { sanitizeImageFile } from "@/features/attachments/lazyImageSanitize";
 import { AUTHED_REDIRECT, bearerHeaders, bindCredential, credentialUrl, isRedirectAnswer } from "@momo/core/lib/requestBinding";
 import { createExpressionFixtureServer } from "@momo/core/features/expressions/fixtureServer";
 import { errorCodeOf } from "@momo/core/features/expressions/photo";

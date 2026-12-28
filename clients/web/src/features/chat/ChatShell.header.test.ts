@@ -36,7 +36,7 @@ const HUDDLE = readFileSync(
 );
 const HUDDLE_CODE = codeOnly(HUDDLE);
 const CONTROLS = readFileSync(
-  new URL("../channels/ChannelContextControls.tsx", import.meta.url),
+  new URL("../channels/ChannelMemberPanel.tsx", import.meta.url),
   "utf8"
 );
 const CONTROLS_CODE = codeOnly(CONTROLS);
@@ -144,8 +144,12 @@ describe("BZ-2 · #6680 right control group puts search, member count, huddle in
 
   it("keeps the member count on the existing list surface", () => {
     expect(CONTROLS_CODE).toMatch(/data-testid="channel-member-count"/);
-    expect(CONTROLS_CODE).toMatch(/members\.length/);
-    expect(CONTROLS_CODE).toMatch(/channel-member-panel/);
+    expect(CONTROLS_CODE).toMatch(/channelHeadCount\(members\)/);
+    // 목록 창은 단추를 누를 때 받는 따로의 파일이다(#8029).
+    expect(CONTROLS_CODE).toMatch(/<ChannelMemberDialog/);
+    const dialog = readFileSync(new URL("../channels/ChannelContextControls.tsx", import.meta.url), "utf8");
+    expect(dialog).toMatch(/members\.length/);
+    expect(dialog).toMatch(/channel-member-panel/);
     expect(CONTROLS_CODE).toMatch(/channelHeaderControlClass\(\{ wide: true, grouped \}\)/);
   });
 
@@ -528,7 +532,7 @@ describe("#4591 every header control wears the design-system tooltip", () => {
       code: CONTROLS_END_CODE,
       sites: 1,
     },
-    "ChannelContextControls.tsx(멤버)": { code: CONTROLS_CODE, sites: 1 },
+    "ChannelMemberPanel.tsx(멤버)": { code: CONTROLS_CODE, sites: 1 },
     "ChannelHeaderMenu.tsx(⋮)": { code: MENU_CODE, sites: 1 },
     "HuddleHeaderControl.tsx(허들)": { code: HUDDLE_CODE, sites: 1 },
     "WorkPlanDock.tsx(계획 독, #4578)": { code: DOCK_CODE, sites: 1 },

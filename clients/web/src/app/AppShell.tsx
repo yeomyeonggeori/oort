@@ -8,7 +8,7 @@ import {
   type RealtimeHandle,
   type RealtimeStatus,
 } from "@/lib/realtime";
-import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
+import { DecisionStageHost } from "@/features/decisionStage/DecisionStageHost";
 import { SessionProvider, type SignOutOptions } from "@/app/session";
 import { HiddenProvider } from "@/features/moderation/HiddenProvider";
 import {
@@ -55,13 +55,13 @@ import { Sidebar } from "@/features/sidebar/Sidebar";
 import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
 import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
-import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
+import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceProvider";
 import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberProvider";
 import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
 import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
 import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
-import { AgentProfileProvider } from "@/features/routing/AgentProfileDialog";
+import { AgentProfileProvider } from "@/features/routing/AgentProfileProvider";
 import { AddChannelMemberDialog } from "@/features/channels/LazyAddChannelMemberDialog";
 import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
@@ -74,8 +74,6 @@ import { WorkspaceDefaultAppearanceSync } from "@/features/workspace/WorkspaceDe
 import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
 import { HuddleHotkeys } from "@/features/huddles/HuddleHotkeys";
 import { DockBadge } from "@/features/notifications/DockBadge";
-import { TrayStatus } from "@/features/notifications/TrayStatus";
-import { RestartWorkWatch } from "@/features/updates/localWorkSource";
 import { TabTitleCount } from "@/features/notifications/TabTitleCount";
 import { WorkHostNotices } from "@/features/notifications/WorkHostNotices";
 import { ActivityBeat } from "@/features/presence/ActivityBeat";
@@ -83,10 +81,10 @@ import { OnlineRollCall } from "@/features/presence/OnlineRollCall";
 import { LegacyAgentPortCleanup } from "@/features/welcome/harnessLogin/LegacyAgentPortCleanup";
 import { RepoAttachLeftovers } from "@/features/projects/repoAttach/RepoAttachLeftovers";
 import { ReminderDueWatcher } from "@/features/reminders/ReminderDueWatcher";
-import { ReleaseNotesHost } from "@/features/releaseNotes/ReleaseNotesHost";
+import { ReleaseNotesHost } from "@/features/releaseNotes/LazyReleaseNotesHost";
 import { AppRunsSync } from "@/features/appRuns/AppRunsSync";
 import { AgentWorkingRail } from "@/features/agents/AgentWorkingRail";
-import { AgentWorkPanel } from "@/features/agents/AgentWorkPanel";
+import { AgentWorkPanel } from "@/features/agents/LazyAgentWorkPanel";
 import { closeWorkPanel, useWorkPanelTarget } from "@/features/agents/workLogStore";
 import { AgentTurnFixture } from "@/features/agents/AgentTurnFixture";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
@@ -104,6 +102,7 @@ import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
 import { useSessionSendLine } from "@/features/timeline/sendLine";
 import { lazyScreen } from "@/features/common/lazyScreen";
+import { RARE_PARTS, TALK_PARTS } from "@/app/pressedParts";
 import { OFTEN_OPENED } from "@/app/screens";
 import { preloadWhenIdle } from "@/lib/preloadWhenIdle";
 
@@ -112,6 +111,10 @@ const ConnectedTerminalDock = lazyScreen(
   () => import("@/features/workbench/agent/ConnectedTerminalDock").then((m) => m.ConnectedTerminalDock),
   { waiting: null }
 );
+// 아무것도 그리지 않는 맥 앱의 일꾼 둘. 브라우저에는 일이 없어 받지 않는다(#8029).
+const NOTHING = { frame: () => null };
+const TrayStatus = lazyScreen(() => import("@/features/notifications/TrayStatus").then((m) => m.TrayStatus), NOTHING);
+const RestartWorkWatch = lazyScreen(() => import("@/features/updates/localWorkSource").then((m) => m.RestartWorkWatch), NOTHING);
 
 // =============================================================================
 // Signed-in shell: owns the single realtime rail for the session and renders
@@ -381,7 +384,7 @@ export function AppShell({
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
 
-  useEffect(() => (stress ? undefined : preloadWhenIdle([...OFTEN_OPENED, MemberProfileDialog, AddChannelMemberDialog], 2_000)), [stress]);
+  useEffect(() => (stress ? undefined : preloadWhenIdle([...TALK_PARTS, ...OFTEN_OPENED, MemberProfileDialog, AddChannelMemberDialog, ...RARE_PARTS], 2_000)), [stress]);
 
   return (
     <SessionProvider
@@ -620,11 +623,11 @@ export function AppShell({
           <HuddleHotkeys />
           {!stress && <DockBadge />}
           {/* 메뉴 막대 아이콘(#5193): 독 배지와 같은 수에 실행 중인 작업을 얹어 셸에 보내고, 메뉴에서 고른 것을 받아 간다. 아무것도 그리지 않는다. */}
-          {!stress && <TrayStatus />}
+          {!stress && isDesktop() && <TrayStatus />}
           {!stress && <TabTitleCount />}
           {!stress && <WorkHostNotices />}
           {/* 업데이트 뒤 다시 시작할지 물을 때 끊길 이 맥의 작업 세션 원장을 건넨다(#5661). 새 판을 받는 동안과 묻는 화면이 떠 있을 때만 읽는다. 아무것도 그리지 않는다. */}
-          {!stress && <RestartWorkWatch />}
+          {!stress && isDesktop() && <RestartWorkWatch />}
           {/* 출석부에 세어진다(ADR-0160 ②, #4692). 아무것도 그리지 않고 받는 것도 없다. */}
           {!stress && <OnlineRollCall />}
           {/* 이 창을 쓰는 동안 서버가 폰 푸시를 늦추게 하는 신호(ADR-0206 D4, #4508). 아무것도 그리지 않는다. */}

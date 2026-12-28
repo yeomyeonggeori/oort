@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useOffline } from "@/features/common/useOffline";
@@ -19,28 +19,13 @@ import { decisionNoteText, type DecisionOutcome } from "@momo/core/features/time
 import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 import { approvalRoleCopy, roleRequiredCopy } from "@momo/core/features/approvals/actionRole";
 import { formatMicroUsd, formatPayloadRow } from "@momo/core/features/timeline/agentCardModel";
-import {
-  closeDecisionStage, decisionStageSnapshot, subscribeDecisionStage,
-  type DecisionStageRequest,
-} from "./openDecisionStage";
+import type { DecisionStageRequest } from "./openDecisionStage";
 import { useDecisionStageDrag } from "./useDecisionStageDrag";
 import "./DecisionStage.css";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useMaskCard } from "@/features/moderation/maskCard";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-
-/** 셸 한 곳에 둬요. 카드·칩은 openDecisionStage만 부르면 돼요. */
-export function DecisionStageHost() {
-  const snapshot = useSyncExternalStore(subscribeDecisionStage, decisionStageSnapshot, () => null);
-  if (!snapshot) return null;
-  return <DecisionStage
-    key={snapshot.ticket}
-    request={snapshot.request}
-    open={snapshot.open}
-    onClose={() => closeDecisionStage(snapshot.ticket)}
-  />;
-}
 
 /** Web and Tauri use the same Radix focus trap and S1 hero lifecycle. */
 export function DecisionStage({ request: received, open, onClose }: {
