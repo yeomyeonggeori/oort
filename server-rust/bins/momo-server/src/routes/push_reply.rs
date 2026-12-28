@@ -57,7 +57,7 @@ use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
 use crate::routes::messages::delivery_refusal;
-use crate::routes::shared::audit_via_token_id;
+use crate::routes::shared::{audit_via_token_id, once_more_if_somebody_left};
 use crate::AppState;
 
 /// The request body's byte ceiling, applied on this route alone (A7-4). The
@@ -126,6 +126,15 @@ impl From<DbError> for ReplyFailure {
     }
 }
 
+impl ReplyFailure {
+    fn cause(&self) -> Option<&DbError> {
+        match self {
+            ReplyFailure::Db(error) => Some(error),
+            ReplyFailure::Rejected(_) => None,
+        }
+    }
+}
+
 fn not_notified() -> ApiError {
     ApiError::coded(
         StatusCode::FORBIDDEN,
@@ -186,139 +195,145 @@ pub async fn reply(
     let via_token_id = audit_via_token_id(&principal);
     let gates = DeliverGates::from_state(&state);
 
-    let outcome = momo_db::with_tenant_tx_prelude(
-        &state.pool,
-        workspace_id,
-        |_conn| Box::pin(async move { Ok(()) }),
-        |_conn| Box::pin(async move { Ok(()) }),
-        move |conn| {
-            Box::pin(async move {
-                // A7-4 — replies to one notification queue here, so the count below
-                // and the insert before it are one step per (member, notification).
-                // Today the send's `channel_seq` row lock already serializes two
-                // writes into one channel; this lock keeps the cap from resting on
-                // that detail of the write function. Taken first, and nothing on this
-                // path waits for it while holding another lock, so it adds no edge to
-                // any lock order.
-                sqlx::query(
-                    "SELECT pg_advisory_xact_lock(hashtextextended(\
+    // Written once more when somebody it was about to tell left the workspace at that moment (#8175); the key keeps it one
+    // message, and what is counted below is counted in the run that stands.
+    let reply = || {
+        let (text, gates) = (text.clone(), gates.clone());
+        momo_db::with_tenant_tx_prelude(
+            &state.pool,
+            workspace_id,
+            |_conn| Box::pin(async move { Ok(()) }),
+            |_conn| Box::pin(async move { Ok(()) }),
+            move |conn| {
+                Box::pin(async move {
+                    // A7-4 — replies to one notification queue here, so the count below
+                    // and the insert before it are one step per (member, notification).
+                    // Today the send's `channel_seq` row lock already serializes two
+                    // writes into one channel; this lock keeps the cap from resting on
+                    // that detail of the write function. Taken first, and nothing on this
+                    // path waits for it while holding another lock, so it adds no edge to
+                    // any lock order.
+                    sqlx::query(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(\
                        'momo.push_reply.cap:' || $1::text || ':' || $2::text, 0))",
-                )
-                .bind(member_id.to_string())
-                .bind(notified_message_id.to_string())
-                .execute(&mut *conn)
-                .await
-                .map_err(DbError::from)?;
+                    )
+                    .bind(member_id.to_string())
+                    .bind(notified_message_id.to_string())
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
 
-                // A7-3 2 — one lookup decides all six refusals alike.
-                let target: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
-                    "SELECT m.channel_id, m.root_id FROM message m \
+                    // A7-3 2 — one lookup decides all six refusals alike.
+                    let target: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
+                        "SELECT m.channel_id, m.root_id FROM message m \
                       WHERE m.id = $1 AND m.workspace_id = $2 AND m.deleted_at IS NULL \
                         AND EXISTS (SELECT 1 FROM push_dispatch_log l \
                                      WHERE l.workspace_id = $2 AND l.message_id = m.id \
                                        AND l.member_id = $3 AND l.apns_status = $4 \
                                        AND l.created_at > now() - make_interval(hours => $5))",
-                )
-                .bind(notified_message_id)
-                .bind(workspace_id)
-                .bind(member_id)
-                .bind(APNS_ACCEPTED)
-                .bind(PUSH_REPLY_WINDOW_HOURS)
-                .fetch_optional(&mut *conn)
-                .await
-                .map_err(DbError::from)?;
-                let Some((channel_id, root_id)) = target else {
-                    return Err(ReplyFailure::Rejected(not_notified()));
-                };
+                    )
+                    .bind(notified_message_id)
+                    .bind(workspace_id)
+                    .bind(member_id)
+                    .bind(APNS_ACCEPTED)
+                    .bind(PUSH_REPLY_WINDOW_HOURS)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                    let Some((channel_id, root_id)) = target else {
+                        return Err(ReplyFailure::Rejected(not_notified()));
+                    };
 
-                let delivery = DeliverRequest {
-                    workspace_id,
-                    message: NewMessage {
-                        channel_id,
-                        author_member_id: member_id,
-                        message_type: MessageType::Text,
-                        body: Some(text),
-                        props: Value::Object(Map::new()),
-                        root_id,
-                        reply_to_id: None,
-                        client_msg_id: Some(client_msg_id),
-                        run_id: None,
-                        hlc_ts: None,
-                        hlc_count: None,
-                    },
-                    requested_run_id: None,
-                    signature_b64: None,
-                    attachment_ids: Vec::new(),
-                    via_token_id,
-                    opens_stream: false,
-                    author_is_agent: false,
-                    author_is_human: true,
-                    requested_routing: None,
-                    requested_apps: Vec::new(),
-                    also_in_channel: false,
-                    suppress_unfurl: false,
-                    // A reply from the lock screen is not a call from the app (ADR-0222 증보 K1 표).
-                    called_from_app: false,
-                    gates,
-                };
-                // A7-2 — no `sentVia`: the message reads like any other.
-                let sent = match deliver_message_via_in_tx(conn, delivery, None).await? {
-                    Ok(sent) => sent,
-                    Err(DeliverRefusal::NotMember) => {
-                        return Err(ReplyFailure::Rejected(ApiError::forbidden(
-                            "not a member of this channel",
-                        )))
+                    let delivery = DeliverRequest {
+                        workspace_id,
+                        message: NewMessage {
+                            channel_id,
+                            author_member_id: member_id,
+                            message_type: MessageType::Text,
+                            body: Some(text),
+                            props: Value::Object(Map::new()),
+                            root_id,
+                            reply_to_id: None,
+                            client_msg_id: Some(client_msg_id),
+                            run_id: None,
+                            hlc_ts: None,
+                            hlc_count: None,
+                        },
+                        requested_run_id: None,
+                        signature_b64: None,
+                        attachment_ids: Vec::new(),
+                        via_token_id,
+                        opens_stream: false,
+                        author_is_agent: false,
+                        author_is_human: true,
+                        requested_routing: None,
+                        requested_apps: Vec::new(),
+                        also_in_channel: false,
+                        suppress_unfurl: false,
+                        // A reply from the lock screen is not a call from the app (ADR-0222 증보 K1 표).
+                        called_from_app: false,
+                        gates,
+                    };
+                    // A7-2 — no `sentVia`: the message reads like any other.
+                    let sent = match deliver_message_via_in_tx(conn, delivery, None).await? {
+                        Ok(sent) => sent,
+                        Err(DeliverRefusal::NotMember) => {
+                            return Err(ReplyFailure::Rejected(ApiError::forbidden(
+                                "not a member of this channel",
+                            )))
+                        }
+                        Err(refusal) => {
+                            return Err(ReplyFailure::Rejected(delivery_refusal(refusal)))
+                        }
+                    };
+                    // A7-3 4 — the same key is the same message, never counted again.
+                    if sent.deduped {
+                        return Ok((sent.message.id, sent.message.seq));
                     }
-                    Err(refusal) => return Err(ReplyFailure::Rejected(delivery_refusal(refusal))),
-                };
-                // A7-3 4 — the same key is the same message, never counted again.
-                if sent.deduped {
-                    return Ok((sent.message.id, sent.message.seq));
-                }
-                let used: i64 = sqlx::query_scalar(
-                    "SELECT count(*) FROM audit_log \
+                    let used: i64 = sqlx::query_scalar(
+                        "SELECT count(*) FROM audit_log \
                       WHERE workspace_id = $1 AND actor_member_id = $2 AND action = $3 \
                         AND detail->>'notified_message_id' = $4",
-                )
-                .bind(workspace_id)
-                .bind(member_id)
-                .bind(AUDIT_ACTION_PUSH_REPLY)
-                .bind(notified_message_id.to_string())
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(DbError::from)?;
-                if used >= PUSH_REPLY_PER_NOTIFICATION {
-                    return Err(ReplyFailure::Rejected(ApiError::coded(
-                        StatusCode::CONFLICT,
-                        LIMIT_CODE,
-                        "this notification has already been answered",
-                    )));
-                }
-                // A7-2 — ids and the door, never the text.
-                write_audit(
-                    conn,
-                    &AuditEntry::new(workspace_id, AUDIT_ACTION_PUSH_REPLY)
-                        .by(member_id)
-                        .about(member_id)
-                        .target("message", sent.message.id)
-                        .via_token(via_token_id)
-                        .with_schema(
-                            "momo.message.push_reply.v1",
-                            json!({
-                                "via": AUDIT_VIA_PUSH_ACTION,
-                                "notified_message_id": notified_message_id.to_string(),
-                                "channel_id": channel_id.to_string(),
-                            }),
-                        ),
-                )
-                .await?;
-                Ok((sent.message.id, sent.message.seq))
-            })
-        },
-    )
-    .await;
+                    )
+                    .bind(workspace_id)
+                    .bind(member_id)
+                    .bind(AUDIT_ACTION_PUSH_REPLY)
+                    .bind(notified_message_id.to_string())
+                    .fetch_one(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                    if used >= PUSH_REPLY_PER_NOTIFICATION {
+                        return Err(ReplyFailure::Rejected(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            LIMIT_CODE,
+                            "this notification has already been answered",
+                        )));
+                    }
+                    // A7-2 — ids and the door, never the text.
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_ACTION_PUSH_REPLY)
+                            .by(member_id)
+                            .about(member_id)
+                            .target("message", sent.message.id)
+                            .via_token(via_token_id)
+                            .with_schema(
+                                "momo.message.push_reply.v1",
+                                json!({
+                                    "via": AUDIT_VIA_PUSH_ACTION,
+                                    "notified_message_id": notified_message_id.to_string(),
+                                    "channel_id": channel_id.to_string(),
+                                }),
+                            ),
+                    )
+                    .await?;
+                    Ok((sent.message.id, sent.message.seq))
+                })
+            },
+        )
+    };
 
-    match outcome {
+    match once_more_if_somebody_left(ReplyFailure::cause, reply).await {
         Ok((id, seq)) => Ok((
             StatusCode::CREATED,
             Json(PushReplyResponse {
