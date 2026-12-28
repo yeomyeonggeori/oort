@@ -464,6 +464,7 @@
   "hostedAgents.invite.otherWay": "用其他方式連線",
   "hostedAgents.invite.arrival": "{actor} 邀請了 {agent}{josa, select, final {} other {}}",
   "hostedAgents.assistant.ownedName": "{owner} 的 {assistant}",
+  "hostedAgents.assistant.manage": "管理",
   "hostedAgents.assistant.chatgptApp": "ChatGPT App",
   "hostedAgents.dots.reads": "可讀所選頻道的過往對話 · OpenAI",
   "hostedAgents.dots.bring": "帶過來",

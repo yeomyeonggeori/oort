@@ -43,6 +43,18 @@ describe("externalPresetCards (#3523)", () => {
     expect(open.slice(0, -1)).toEqual(externalPresetCards("detected", null).slice(0, -1));
   });
 
+  it("서버가 초대를 받으면 뮤즈가 서고 다른 줄은 그대로다. 초대할 채널이 없으면 까닭을 말하고 잠긴다 (#8092)", () => {
+    const formatMessage = createMessageCopy({ messageLocale: "ko-KR", catalog });
+    const without = externalPresetCards("detected");
+    const cards = externalPresetCards("detected", null, { formatMessage, blocked: null });
+    expect(cards.map((card) => card.id)).toEqual(["grok", "generic", "muse", "dots"]);
+    expect(cards.filter((card) => card.id !== "muse")).toEqual(without);
+    expect(cards[2]).toEqual({ id: "muse", title: "뮤즈", note: "부른 글과 이어진 답만 읽어요", state: "available", recommended: false, badge: null });
+    expect(externalPresetCards("detected", null, { formatMessage, blocked: "hostedAgents.invite.channelHasGuests" })[2]).toMatchObject({
+      note: "게스트가 있는 채널에는 초대할 수 없어요.", state: "soon",
+    });
+  });
+
   it("그록봇 시작 값은 감지 서명의 이름과 같다", () => {
     expect(externalPresetSeed("grok")).toEqual({ displayName: "그록봇", handle: "grokbot" });
   });

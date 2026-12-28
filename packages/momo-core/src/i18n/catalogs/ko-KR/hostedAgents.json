@@ -465,6 +465,7 @@
   "hostedAgents.invite.arrival": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 초대했어요",
   "hostedAgents.assistant.chatgptApp": "ChatGPT 앱",
   "hostedAgents.assistant.ownedName": "{owner}의 {assistant}",
+  "hostedAgents.assistant.manage": "관리",
   "hostedAgents.dots.reads": "고른 채널의 지난 대화까지 · OpenAI",
   "hostedAgents.dots.bring": "데려오기",
   "hostedAgents.dots.notYet": "아직 안 들어왔어요",

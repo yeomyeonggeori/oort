@@ -429,9 +429,13 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       await shot(page, rig, "11-address-again", options, DIALOG);
       expect(backend.creates).toHaveLength(1);
     });
-    await each(() => ({ door: true, locale, bots: [bot(1, "detected", { updatedAtMs: Date.now() - 9.9 * MIN })] }), async (rig, { page }, options) => {
+    // 창을 연 다음에 시간이 끝난다. 「몇 초 뒤면 끝나는」 줄로 시작하면 느린 기계에서는 로그인하는 사이에 끝나서, 누른 줄이 이미 「다시 연결」이다.
+    await each(() => ({ door: true, locale, bots: [bot(1, "detected", { updatedAtMs: Date.now() })] }), async (rig, { page, backend }, options) => {
       await openAssistants(page);
       await row(page).getByRole("button").click();
+      await page.locator(`${DIALOG}[data-step="finishing"]`).waitFor();
+      backend.bots[0]!.updatedAtMs = Date.now() - 10 * MIN;
+      await comeBack(page);
       await page.getByTestId("oauth-restart").waitFor();
       expect(await primaries(page, DIALOG)).toEqual([again]);
       await shot(page, rig, "12-time-up", options, DIALOG);
