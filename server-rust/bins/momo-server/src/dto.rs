@@ -11199,6 +11199,8 @@ pub struct AgentInviteDto {
     pub agent_member_id: String,
     pub channel_id: String,
     pub approved_scopes: Vec<String>,
+    /// The person who made it said 「내 비서예요」 (증보 22). Chosen once; a renewed invite carries it.
+    pub is_my_assistant: bool,
     pub entry: String,
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]

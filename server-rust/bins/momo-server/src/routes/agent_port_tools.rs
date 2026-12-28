@@ -426,11 +426,13 @@ async fn hosted_identity(
 pub(crate) async fn execute(
     state: &AppState,
     caller: HostedCaller,
-    call: ToolCall,
+    mut call: ToolCall,
 ) -> (momo_mcp::HttpResponse, Option<&'static str>) {
     // ADR-0200 증보 2026-10-15 T1: the server's own monotonic measure, from the
     // moment the dispatcher takes the call to the moment its verdict is known.
     let started = std::time::Instant::now();
+    // ADR-0162 증보 22 WK4 (#8092): no key of oort gets into what people read.
+    super::posted_keys::take_keys_out(call.tool.name, &mut call.arguments);
     // ADR-0162 증보 13 PX5 ② (#6760): a teammate's job's sealed handle opens the seven tools only.
     // ADR-0235 D8 · ADR-0162 증보 10 (#7755): a signal job's sealed handle opens the closed signal
     // tool list only, and signal-only tools require a signal lease handle. Both run before dispatch
@@ -2386,7 +2388,6 @@ async fn message_post(
         return Err(ToolFailure::InvalidArguments);
     }
     let secret = state.agent_port.envelope_secret().to_string();
-    let mention_body = body.clone();
     let gateway_enabled = state.agent_gateway.enabled();
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
@@ -2576,6 +2577,15 @@ async fn message_post(
                     }
                 }
 
+                // ADR-0162 증보 22 WK4 (#8092): no key of oort is stored in a message.
+                let body = super::posted_keys::without_keys_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    channel_id,
+                    body,
+                )
+                .await?;
+                let mention_body = body.clone();
                 // THE send transaction — the same function `routes::messages::send`
                 // calls, so `channel_seq`, the `client_msg_id` unique index, the
                 // message INSERT and the outbox INSERT are one implementation.
@@ -3237,6 +3247,15 @@ async fn jobs_claim(
                 } else {
                     None
                 };
+                super::invited_requests::finish_work_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    identity.connection_id,
+                    run_id,
+                    &job.payload,
+                    entry.get_mut("work"),
+                )
+                .await?;
                 // #7030 (ADR-0162 증보 16): the queued snapshot is message content — it leaves only
                 // with `messages:read`, the scope the live conversation already requires.
                 if !content_allowed
@@ -3674,6 +3693,15 @@ async fn job_start(
                 "started": started,
                 "resumed": resumed,
             });
+            super::invited_requests::finish_work_in_tx(
+                conn,
+                caller.workspace_id,
+                identity.connection_id,
+                run_id,
+                &job.payload,
+                answer.pointer_mut("/job/work"),
+            )
+            .await?;
             // #7030: the snapshot needs `messages:read` here too (same rule as the claim).
             if !content_allowed
                 || !snapshot_scope_held(&identity)
@@ -4201,6 +4229,15 @@ async fn run_complete(
                     // path answer (a finished run replays its first answer) (no audit row for a dead handle).
                     None
                 }
+            };
+            // ADR-0162 증보 22 WK4 (#8092): no key of oort is stored in an answer.
+            let (workspace_id, channel_id) = (caller.workspace_id, handle.channel_id);
+            let body = match body {
+                Some(body) => Some(
+                    super::posted_keys::without_keys_in_tx(conn, workspace_id, channel_id, body)
+                        .await?,
+                ),
+                None => None,
             };
             let completed = complete_gateway_run_in_tx(
                 conn,
