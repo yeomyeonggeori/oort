@@ -10,6 +10,8 @@
 //! * REST — the workspace switch (admin, audited) and the connection's signal
 //!   status (host name only; admin for a team or pending connection, the owner
 //!   only for a personal agent's connection — #6651, ADR-0229 R04).
+//! * [`open_switch_with_approval_in_tx`] — 증보 23: an admin who approves a sign-in
+//!   opens a workspace switch nobody has set.
 //!
 //! ```text
 //! GET  /v1/workspaces/{ws}/agent-port-events                                  switch
@@ -507,6 +509,73 @@ pub struct SetEventsSwitchRequest {
     pub enabled: bool,
 }
 
+/// The workspace's signals as they will be once a sign-in is approved (ADR-0162 증보 23 AS1).
+pub(crate) struct SignalsAfterApproval {
+    /// The switch is on. It is the whole workspace's, not one connection's.
+    pub on: bool,
+    /// How many other sign-in connections it reaches: they are attached already.
+    pub reach_others: i64,
+}
+
+/// ADR-0162 증보 23 AS1: what the consent screen says about the signals before the button. An admin's
+/// approval opens a switch nobody has set; an "off" an admin chose stays off (AS3), and an approval by
+/// anybody else moves nothing.
+///
+/// The others are counted for an admin alone, and only when the signals will be on. The number is of the
+/// whole workspace, people's personal connections among them; which ones they are is not said here, and
+/// that is their owner's alone to read (ADR-0229 R04).
+pub(crate) async fn signals_after_approval_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    approver_is_admin: bool,
+) -> Result<SignalsAfterApproval, DbError> {
+    let on = install().enabled
+        && events::workspace_switch_row_in_tx(conn, workspace_id)
+            .await?
+            .unwrap_or(approver_is_admin);
+    let reach_others = if on && approver_is_admin {
+        events::count_attached_sign_ins_in_tx(conn, workspace_id).await?
+    } else {
+        0
+    };
+    Ok(SignalsAfterApproval { on, reach_others })
+}
+
+/// ADR-0162 증보 23 AS2 · AS5: what [`signals_after_approval_in_tx`] promised, in the transaction of an
+/// approval that stands. One audit line, and only when the switch moved.
+pub(crate) async fn open_switch_with_approval_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    approver: Uuid,
+    approver_is_admin: bool,
+    via_token: Option<Uuid>,
+) -> Result<(), DbError> {
+    if !install().enabled
+        || !approver_is_admin
+        || !events::open_unset_workspace_switch_in_tx(conn, workspace_id, approver).await?
+    {
+        return Ok(());
+    }
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, AUDIT_SWITCH)
+            .by(approver)
+            .via_token(via_token)
+            .with_schema(
+                "momo.agent_port.events.switch_changed.v1",
+                json!({
+                    "enabled": true,
+                    "subscriptions_ended": 0,
+                    "via": "oauth_consent",
+                    "connection_id": connection_id,
+                }),
+            ),
+    )
+    .await?;
+    Ok(())
+}
+
 /// `GET /v1/workspaces/{ws}/agent-port-events`
 pub async fn get_switch(
     State(state): State<AppState>,
@@ -534,7 +603,8 @@ pub async fn get_switch(
 
 /// `PUT /v1/workspaces/{ws}/agent-port-events` — turning it off ends every
 /// subscription of the workspace in the same transaction (EV6), and both
-/// directions leave an audit line (EV8).
+/// directions leave an audit line (EV8). The first "off" of a workspace leaves one
+/// too: it is what keeps an approval from opening the switch (증보 23 AS3).
 pub async fn put_switch(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -553,7 +623,7 @@ pub async fn put_switch(
             }
             let (previous, ended) =
                 events::set_workspace_switch_in_tx(conn, workspace_id, enabled, member_id).await?;
-            if previous != enabled {
+            if previous != Some(enabled) {
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, AUDIT_SWITCH)

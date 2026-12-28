@@ -7103,6 +7103,14 @@ pub struct HostedOauthConsentPreviewResponse {
     pub issuer: String,
     pub requested_scopes: Vec<String>,
     pub expires_at_ms: i64,
+    /// ADR-0162 증보 23 AS1: once this is approved, the workspace's signals are on. The switch is the
+    /// whole workspace's, not this client's: calling any agent whose host signed in and subscribed tells
+    /// that host. Also `true` where an admin had turned it on before; `false` where the workspace switch
+    /// or the server's own stays off whatever is decided here.
+    pub turns_on_signals: bool,
+    /// ADR-0162 증보 23 AS1: how many other sign-in connections those signals reach, the ones attached
+    /// already. `0` where `turnsOnSignals` is `false`, and for a caller who is no workspace admin.
+    pub signals_reach_others: i64,
     /// The `pairing_pending` OAuth connections this request may be bound to.
     pub candidates: Vec<HostedOauthCandidateDto>,
 }

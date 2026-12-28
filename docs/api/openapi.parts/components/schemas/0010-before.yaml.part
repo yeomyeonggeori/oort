@@ -4272,8 +4272,8 @@
           description: >
             Present with `approved: false`, the first that applies. The door is closed on this server;
             the caller could not approve the card here (not in the channel, or not a full app session);
-            no live, proved connection, or the agent is paused, answers its owner alone, or works with
-            one person's connected apps; a guest is in the channel or it is confidential; the
+            no live, proved connection, or the agent is paused or archived, answers its owner alone, or
+            works with one person's connected apps; a guest is in the channel or it is confidential; the
             connection holds 50 channels; a card waits here and could not be decided just now, or the
             agent was taken out before it was.
 

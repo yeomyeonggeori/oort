@@ -22,7 +22,8 @@
 - 증보: **증보 18 — 미리 승인한 초대: 코드 한 번을 정식 자격으로 바꿔 채널에 들이기 (2026-12-22, `#8064`) · Accepted (2026-12-22 owner 확정 — 시안 W3 「가 · 바로 들어오기」, 정할 것은 모두 추천대로).** 채널의 활성 멤버인 공간 관리자가 채널 하나 · 권한을 미리 승인한 초대(1시간 · 한 번)를 만들고, 에이전트가 코드를 내면 서버가 정식 자격을 직접 준다. 첫 접속 때 조건을 다시 보고 채널에 앉힌다. 초대 길에 한해 D4의 두 번째 값 갱신, D6 3 · 4번의 확인 순서, 증보 14 EN1 · EN3(대화에서는 개인 연결만 · 폰은 만들지 않음)을 좁히거나 바꾼다. 기존 여섯 단계 길 · OAuth 갈래 · D7은 그대로다. 들어옴과 두 번째 사용을 초대한 사람에게 알리고, 그 알림이 화면과 폰 푸시에 나가기 전에는 스위치 처음 값이 꺼짐이다. 독립 보안 검수 r2 PASS(Blocker 0 · High 0). 이 문서의 머지 전에는 구현 칸(AO-2 · AO-3)을 머지하지 않는다. 파일 끝 [「증보 18」](#agent-invite) 절.
 - 증보: **증보 19 — 서버가 모르는 판으로 인사하면 서버의 판으로 답한다 (2026-12-24, `#8080`) · Accepted (2026-12-24 planner — 앱이 알려 주는 연결 명령이 동작하지 않던 결함의 수리, owner의 2026-12-20 위임에 따라 정하고 보고).** `initialize`가 제안하는 판만 연다. Codex CLI가 `2025-06-18`로 인사해 거절되던 것을 고친다. 그 뒤 요청의 판 · method · 인증 · 권한은 그대로 닫혀 있다. 파일 끝 [「증보 19」](#version-negotiation) 절.
 - 증보: **증보 20 — 초대 한 번으로 전 권한, 관리자가 앉히면 그것이 승인 (2026-12-27, `#8092`) · Accepted (2026-12-27 owner 결정의 뜻대로 planner가 정함).** 초대의 권한은 닫힌 다섯이거나 전 권한 여덟이고 초대하는 관리자가 고른다(IV6의 「다섯 밖이면 바로 들어오지 않는다」를 전 권한에 한해 연다). 그 채널에서 증보 5의 카드를 누를 수 있는 사람이 팀 바깥 에이전트를 채널에 앉히면 같은 트랜잭션에서 그 채널이 승인되고, 서 있던 카드는 함께 정리된다. 채널에서 빼면 승인도 함께 끝난다. 앞의 증보 본문은 바꾸지 않았다. 파일 끝 [「증보 20」](#full-invite-and-seat) 절.
-- 증보: **증보 21 — 로그인으로 붙는 상대가 제 방식 그대로 붙고 깨어나기 (2026-12-28, `#8092`) · Accepted.** 켜진 서버의 401이 알리는 권한을 여덟으로, 「붙어 있음」을 한 조건으로(접속 토큰이 끝났어도 갱신 토큰이 살아 있으면 붙어 있다), 운영자가 적어 둔 클라이언트 이름으로 주소 꼴도, 구독 id를 연결과 주소에서 만든 되짚을 수 없는 값으로, 승인 코드의 수명을 10분으로 바꾼다. 증보 11 OA2 · OA3, 증보 1 A3 · A4, D4, 증보 12 EV2 ③ · EV4 · EV10의 문장을 그 자리에서 고치고 `증보 21`을 달았다. 쓴 갱신 토큰을 다시 내면 모두 끝나는 것(A3)은 그대로이고, 꺼진 서버에서 바뀌는 것은 스위치와 상관없는 둘(`Accept` 규칙 DP5, 공개 엣지의 404 DP7)뿐이다. 파일 끝 [「증보 21」](#oauth-host-as-is) 절.
+- 증보: **증보 21 — 로그인으로 붙는 상대가 제 방식 그대로 붙고 깨어나기 (2026-12-28, `#8092`) · Accepted.** 켜진 서버의 401이 알리는 권한을 여덟으로, 「붙어 있음」을 한 조건으로(접속 토큰이 끝났어도 갱신 토큰이 살아 있으면 붙어 있다), 운영자가 적어 둔 클라이언트 이름으로 주소 꼴도, 구독 id를 연결과 주소에서 만든 되짚을 수 없는 값으로, 승인 코드의 수명을 10분으로 바꾼다. 증보 11 OA2 · OA3, 증보 1 A3 · A4, D4, 증보 12 EV2 ③ · EV4 · EV10, 증보 17 QA1의 문장을 그 자리에서 고치고 `증보 21`을 달았다. 쓴 갱신 토큰을 다시 내면 모두 끝나는 것(A3)은 그대로이고, 꺼진 서버에서 바뀌는 것은 스위치와 상관없는 둘(`Accept` 규칙 DP5, 공개 엣지의 404 DP7)뿐이다. 파일 끝 [「증보 21」](#oauth-host-as-is) 절.
+- 증보: **증보 23 — 관리자가 붙이기를 승인하면 그 공간의 신호도 켜진다 (2026-12-28, `#8092`) · Accepted.** 로그인 연결의 승인과 같은 트랜잭션에서, 아무도 정하지 않은 공간의 사건 구독 스위치를 켠다. 관리자가 끈 공간과 설치 스위치가 꺼진 서버에서는 켜지 않는다. 증보 12 EV8 · P7에 `증보 23`을 달았다. 파일 끝 [「증보 23」](#approval-turns-signals-on) 절.
 - 역방향: 2026-10-16 **D16** — 앱(커넥터)을 붙인 호스팅 에이전트는 `agent.connector_owner_human_id` 배달 규칙을 따른다. 소유자 본인만 부를 수 있어서 D16의 「채널 승인 뒤 다른 멤버의 요청」 노출은 그 에이전트에는 열리지 않는다([ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E3, 구현 C-S2 #3938). D16 본문은 고치지 않았다.
 - 역방향: 2026-10-28 [ADR-0216](0216-oort-cli-terminal-access.md)(#4660)이 개인 개발자 도구에 한해 이 문장을 좁힌다. 가리키는 곳은 D4의 「shared auth는 일반 REST route-scope dispatch보다 먼저 credential class·connection·audience를 검사하고 … generic non-hosted bearer의 기존 REST 권한은 유지한다」(에이전트 자격·generic 에이전트 문)와 증보 1 A3의 「세 credential은 서로 승격되지 않는다」다. 사람이 자기 이름으로 쓰는 CLI·AI 도구는 에이전트 자격이 아니라 사람의 개발자 토큰(`momo_dev_v1`, `token_kind='dev'`)이라는 별도 문으로 붙는다. credential class에 이 개발자 토큰이 더해지고, Agent Port는 이를 모르는 문자열(`invalid_token`)로 거절하며 에이전트 자격·pairing·hosted OAuth도 그 문에 들어가지 못한다(A3와 같은 원리, 서로 승격되지 않는다). Agent Port와 generic 에이전트 자격의 본문 결정은 바꾸지 않았다. OAuth 서버를 「사람 주체」로 넓히는 일은 ADR-0216의 체크리스트(증보 대기)다. → 2026-10-28 #4700이 ADR-0216 D6 (나)로 구현했다: 내장 공개 클라이언트 `oort-cli`·고정 루프백 후보·별도 원장(migration 153)·별도 봉투 키와 코드 접두(`momo_devc_v1`)·`MOMO_DEV_LOGIN_OAUTH_ENABLED`(호스티드 flag와 독립, 기본 닫힘). 호스티드 arm의 경로·응답·접근자는 바뀌지 않았고, 이 증보 1의 별도 증보 전문은 쓰지 않았다(ADR-0216 D6이 이 면을 Accepted로 정했다). 임의 포트·`localhost`·CIMD는 여전히 증보 대기다.
 - 증보 포인터: 2026-12-24 (`#8175`, **Accepted**) [ADR-0241](0241-report-block-and-moderation.md) D6: 증보 13 PX6의 감사 줄에서 닫힌 부름은 까닭이 무엇이든 「닫힘」 하나만 적고 그때의 값은 비운다. 증보 2 B6의 1:1 전달 상태 답에는 `canSend` 하나를 더한다(있던 네 칸은 그대로). 본문은 바꾸지 않았다.
@@ -252,7 +253,7 @@ pairing_pending ──human owner/admin consent (authorization code 발급)─�
 
 - 저장 digest는 **envelope 전체**를 덮는다. 그래서 같은 secret bytes를 다른 prefix로 다시 라벨링하면 어떤 row와도 일치하지 않는다 — static bearer를 OAuth access로, refresh를 access로, code를 access로 제시하는 네 방향이 전부 산술적으로 막힌다.
 - credential class와 connection의 `auth_mode`는 **DB trigger로 일치를 강제**한다(migration 074). `oauth` connection에 static credential을, `static_bearer` connection에 OAuth credential을 만들 수 없다. 이것이 "OAuth 실패 뒤 static bearer로 자동 강등하지 않는다"를 관례가 아니라 스키마로 만드는 지점이다.
-- code replay와 refresh reuse는 실수가 아니라 침해 신호로 취급한다: 거절과 **같은 transaction**에서 그 connection의 live OAuth credential 전부를 revoke하고 bounded audit 1행을 남긴다. 이후 첫 Agent Port 호출이 HAP-E6의 화해 경로로 `cleanup_pending`을 만든다.
+- code replay와 refresh reuse는 실수가 아니라 침해 신호로 취급한다: 거절과 **같은 transaction**에서 그 connection의 live OAuth credential 전부를 revoke하고 bounded audit 1행을 남긴다. 이후 첫 Agent Port 호출이 HAP-E6의 화해 경로로 `cleanup_pending`을 만든다. 상대가 스스로 자격을 거두면(`/v1/oauth/revoke`) 다음 호출을 기다리지 않고 그 트랜잭션에서 같은 길로 `cleanup_pending`이 된다(2026-12-28, #8092): 떠난 상대는 다시 부르지 않는다.
 
 ### A4. authorization server의 정직성 상한
 
@@ -955,7 +956,7 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 - 한 트랜잭션이 전용 에이전트(멈춘 채) · `auth_mode='oauth'`인 `pairing_pending` 연결을 만든다. 연결 값(pairing challenge)은 만들지 않는다. 응답 · 저장 · 감사 · 로그에 비밀 값 · 인가 코드 · 토큰이 0이다.
 - 방식은 만들 때 한 번 정해지고 바뀌지 않는다(D4 · migration 074의 일치 강제). OAuth 연결에 「연결 값 다시 발급」을 청하면 닫힌 코드로 거절한다.
 - **스위치가 꺼진 서버에서는 없는 길이다.** 공간 관리자의 `oauth`를 담은 만들기 요청은 지금과 같은 400(글자 그대로)이고 행이 0이다(관리자가 아닌 사람은 그보다 먼저 위의 `403`).
-- **만료.** 기다리는 OAuth 연결은 만든 때부터 기한(P1) 안에 동의(→ `detected`)를 받지 못하면 `expired`가 된다(A1의 `pairing_pending → expired` 화살표에 시한을 단다). 만료된 연결은 동의 화면의 후보에 없고, 늦게 온 동의 결정은 거절된다(A2의 「늦은 결정은 inert」 그대로). `detected` 뒤의 코드 교환 시한은 A3의 인가 코드 60초 그대로다. **동의는 받았지만 코드 교환이 끝나지 않아 `detected`에 남은 연결의 시한은 후속이다**(채택 때 구현에 맞춤). 그 연결에는 자격이 0이고 전용 에이전트는 멈춘 채이며, 인가 코드는 60초 일회용이라 쓸 길이 없다. 지금은 목록에 `detected`로 남고(동의 때 넣은 채널 자리도 남는다) 해제 대상이다. 시한을 다는 일은 별도 칸이 한다.
+- **만료.** 기다리는 OAuth 연결은 만든 때부터 기한(P1) 안에 동의(→ `detected`)를 받지 못하면 `expired`가 된다(A1의 `pairing_pending → expired` 화살표에 시한을 단다). 만료된 연결은 동의 화면의 후보에 없고, 늦게 온 동의 결정은 거절된다(A2의 「늦은 결정은 inert」 그대로). `detected` 뒤의 코드 교환 시한은 A3의 인가 코드 10분(증보 21 DP9) 그대로다. **동의는 받았지만 코드 교환이 끝나지 않아 `detected`에 남은 연결의 시한은 후속이다**(채택 때 구현에 맞춤). 그 연결에는 자격이 0이고 전용 에이전트는 멈춘 채이며, 인가 코드는 10분 일회용이라 그 뒤에는 쓸 길이 없다. 지금은 목록에 `detected`로 남고(동의 때 넣은 채널 자리도 남는다) 해제 대상이다. 시한을 다는 일은 별도 칸이 한다.
 - **「쓸 수 있음」 읽기 칸.** 로그인한 사람이 읽는 테넌트 범위 응답에 `oauthAvailable` [제안 이름] 한 칸을 둔다. 값은 「설치 OAuth 스위치가 켜졌고 issuer · canonical resource · 허용 클라이언트가 하나 이상 설정됨」이다. 읽는 사람은 P2. 화면은 이 칸이 참일 때만 OAuth를 고르는 줄을 연다. A5의 「그 전에는 API/UI가 `oauth`를 선택지로 광고하지 않는다」는 이 칸으로 바뀐다.
 - 인증 없는 요청으로는 이 칸을 읽을 수 없다. 인증 없이 알 수 있는 것은 켜진 서버에 공개 알림 문서가 있다는 사실뿐이다(OAuth 찾기가 원래 공개라서다). 이 칸은 그보다 더 알리지 않는다. 허용 클라이언트의 수 · id · 돌아갈 주소는 어느 응답에도 싣지 않는다.
 
@@ -1128,7 +1129,7 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 
 **EV7 · 실패.** 시한과 정해진 횟수의 재시도(지수 백오프, P6)를 쓴다. `410`이면 구독을 지우고 다시 보내지 않는다. `413`이면 다시 보내지 않는다. 잇따라 실패하면 스스로 멈추고 그 상태가 연결 상세에 남는다. 멈춘 구독은 EV4의 새 확인으로만 풀린다(갱신으로는 풀리지도 늘지도 않는다). 신호의 성패는 글 쓰기 · 받은함 적기에 영향을 주지 않는다. 새 outbox 생산자 0, 실시간 서버로 직접 내보내기 0이다(ADR-0171 D3 그대로).
 
-**EV8 · 끄는 스위치 둘.** 설치 단위(운영자 환경 값 `MOMO_AGENT_PORT_EVENTS_ENABLED` [제안 이름])와 공간 단위(공간 관리자 설정)이고, 처음 값은 둘 다 꺼짐이다(P7). 둘 다 켜져야 연다. 꺼지면 능력을 알리지 않고, 메서드는 모르는 메서드와 같은 답이며, 이미 있는 구독으로도 보내지 않는다. 켜고 끈 사실은 감사 줄에 남는다. ADR-0171 #6709 증보 「되돌리기」의 「별도 호스트 스위치(기본 꺼짐)」는 이 두 스위치를 말한다. 초인종 스위치(`MOMO_DOORBELL_ENABLED`)와는 독립이다.
+**EV8 · 끄는 스위치 둘.** 설치 단위(운영자 환경 값 `MOMO_AGENT_PORT_EVENTS_ENABLED` [제안 이름])와 공간 단위(공간 관리자 설정)이고, 처음 값은 둘 다 꺼짐이다(P7). 공간 스위치는 관리자가 따로 켜거나, 관리자가 로그인 연결을 승인할 때 함께 켜진다(`증보 23`). 둘 다 켜져야 연다. 꺼지면 능력을 알리지 않고, 메서드는 모르는 메서드와 같은 답이며, 이미 있는 구독으로도 보내지 않는다. 켜고 끈 사실은 감사 줄에 남는다. ADR-0171 #6709 증보 「되돌리기」의 「별도 호스트 스위치(기본 꺼짐)」는 이 두 스위치를 말한다. 초인종 스위치(`MOMO_DOORBELL_ENABLED`)와는 독립이다.
 
 **EV9 · 한 연결에 받는 곳 하나.** 사람이 초인종을 등록한 연결은 사건 구독을 거절하고, 구독이 있는 연결에는 초인종 등록을 거절한다(P-B). 상한은 사건 구독의 것(P6)을 따로 센다. 초인종의 시간당 상한과 더하지 않는다.
 
@@ -1195,7 +1196,7 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 |---|---|---|---|
 | P6 | 사건 구독의 숫자 | 보냄: 연결당 시간당 25 · 하루 500, 수명 24시간, 청한 수명의 바닥 30분(#8092 — 호스트는 다시 걸 때마다 비밀을 바꿔도 되고, 그때마다 확인 하나로 센다. 바닥이 15분이면 절반마다 그렇게 거는 호스트가 시간당 5에 걸려 구독이 저절로 끝난다), 보내기 시한 10초, 재시도 2회. 시도: 구독 걸기 · 고치기 연결당 시간당 10, 처음 확인 연결당 시간당 5(성패 무관), 처음 확인이 잇따라 3번 실패하면 그 연결의 구독 걸기 1시간 막음. 실측 D-10 뒤 고친다 | 숫자만 바뀐다 |
 | P18 | 받을 주소의 포트 닫힌 목록 | 443 하나. 늘리려면 운영자 환경 값이 아니라 이 표를 고친다 | 목록이 넓어질수록 허용 호스트 안의 다른 서비스에 닿는 길이 늘어난다 |
-| P7 | 스위치 둘의 처음 값 | 설치 · 공간 둘 다 꺼짐 | — |
+| P7 | 스위치 둘의 처음 값 | 설치 · 공간 둘 다 꺼짐. 아무도 정하지 않은 공간 스위치는 관리자가 로그인 연결을 승인할 때 켜진다(`증보 23`) | — |
 | P8 | 받는 호스트 허용 목록을 적는 사람 | 설치 운영자(환경 값). 목록에 올릴 실제 호스트는 실측 D-10으로 알아낸 뒤 owner 승인 | — |
 | P-B | 한 연결에 받는 곳 | 초인종과 사건 구독 가운데 하나 | 둘 다 허용하면 상한 합산 규칙이 새로 필요하다 |
 
@@ -1643,7 +1644,7 @@ D12의 `artifacts`에 키를 더한다. `additionalProperties:false`는 유지�
 
 | 축 | 허용 조건 (모두 AND) | 제외 / 거절 대상 |
 |---|---|---|
-| **연결 · 에이전트** | ① `hosted_agent_connection.status = 'active'` AND `proved_at IS NOT NULL` AND `active_token_id IS NOT NULL` (유효 · 미폐기 · 미만료 `hosted_active` 또는 `hosted_oauth_access` 자격 결속). ② 전용 에이전트 멤버가 같은 공간의 활성 · 미삭제 에이전트(`member.kind = 'agent'`, `status = 'active'`, `deleted_at IS NULL`, 활성 `workspace_membership`)이고 `agent_profile.paused = false` · 미보관. ③ **확정된 팀 연결만**: `agent.classification_status = 'classified'` AND `agent.classification = 'team'` AND `personal_external_owner_id IS NULL` AND 구독 `owner_only` 아님 AND 앱 소유자 전용(`connector_owner_human_id IS NOT NULL`, ADR-0113 증보 2 E3) 아님. ④ QA2의 허용 기존 권한 조합 충족 및 `messages:read` 보유 시 해당 채널의 실제 읽기 단계가 닫힌 셋(`①`/`②`/`③`)으로 확정 판별 가능(불확실·깨진 행 없음). ⑤ 승인 후 `cardinality(approved_channel_ids) <= 50`(`MAX_HOSTED_APPROVED_CHANNELS`) | `pairing_pending` · `detected` · `expired` · `cleanup_pending` · `disconnected`, 미증명 · 자격 만료/폐기, `paused = true` · 보관/정지 에이전트, `classification_status = 'pending'`(분류 보류), **개인 연결 전부**(`classification = 'personal'` 또는 `personal_external_owner_id IS NOT NULL`), 구독 `owner_only`, 앱 소유자 전용, QA2 비허용 권한 조합, **읽기 단계 판별 불가(기존 승인 길로)**, 50개 상한 도달 |
+| **연결 · 에이전트** | ① `hosted_agent_connection.status = 'active'` AND `proved_at IS NOT NULL` AND `active_token_id IS NOT NULL` (묶인 `hosted_active` 또는 `hosted_oauth_access` 자격이 미폐기이고, 미만료이거나 갱신할 수 있음: 「붙어 있음」의 한 조건, `증보 21` DP2). ② 전용 에이전트 멤버가 같은 공간의 활성 · 미삭제 에이전트(`member.kind = 'agent'`, `status = 'active'`, `deleted_at IS NULL`, 활성 `workspace_membership`)이고 `agent_profile.paused = false` · 미보관. ③ **확정된 팀 연결만**: `agent.classification_status = 'classified'` AND `agent.classification = 'team'` AND `personal_external_owner_id IS NULL` AND 구독 `owner_only` 아님 AND 앱 소유자 전용(`connector_owner_human_id IS NOT NULL`, ADR-0113 증보 2 E3) 아님. ④ QA2의 허용 기존 권한 조합 충족 및 `messages:read` 보유 시 해당 채널의 실제 읽기 단계가 닫힌 셋(`①`/`②`/`③`)으로 확정 판별 가능(불확실·깨진 행 없음). ⑤ 승인 후 `cardinality(approved_channel_ids) <= 50`(`MAX_HOSTED_APPROVED_CHANNELS`) | `pairing_pending` · `detected` · `expired` · `cleanup_pending` · `disconnected`, 미증명 · 자격 폐기 · 갱신할 수 없는 자격 만료(`증보 21` DP2), `paused = true` · 보관/정지 에이전트, `classification_status = 'pending'`(분류 보류), **개인 연결 전부**(`classification = 'personal'` 또는 `personal_external_owner_id IS NOT NULL`), 구독 `owner_only`, 앱 소유자 전용, QA2 비허용 권한 조합, **읽기 단계 판별 불가(기존 승인 길로)**, 50개 상한 도달 |
 | **승인자 (호출자)** | ① 앱의 완전 사람 세션(`PrincipalKind::Human` + `FullPersonSession`). ② 같은 공간의 활성 · 미삭제 인간(`kind = 'human'`, `status = 'active'`, `deleted_at IS NULL`). ③ 공간 관리자(`workspace_membership.role IN ('owner', 'admin')`). ④ **대상 채널의 현재 활성 멤버**(`membership.left_at IS NULL`) | 일반 멤버 · 게스트 · **채널 관리자 역할만 가진 멤버**(승인자 확대 금지, 증보 5 G2 · G3 유지), **대상 채널 밖 공간 관리자**(비공개 채널 존재 숨김 404), 개발자 토큰 · CLI([ADR-0216](0216-oort-cli-terminal-access.md) D4 · R3), 에이전트 자격, 푸시 액션 토큰, 웹훅, 타 공간 호출자 |
 | **대상 방** | 요청 1건당 정확히 **현재 일반 채널 하나**(`channel.workspace_id = $ws`, `channel.kind IN ('public', 'private')`). 배열 · 와일드카드 · 다중 채널 지정 금지(증보 5 G5 유지) | 아래 5가지 제외 대상 전부, 다른 공간 채널, 없는 채널 |
 
@@ -2405,7 +2406,7 @@ AO-3은 AO-2 첫 조각 뒤에만 나간다. **스위치의 처음 값을 켜는
 |---|---|
 | `hosted_delivery_disabled` | 바깥 에이전트 전달이나 그 자리 승인 카드(`MOMO_HOSTED_INPLACE_GRANT_ENABLED`)가 꺼진 서버. 이 스위치로 SY2도 닫힌다 |
 | `approver_not_eligible` | 앉히는 사람이 카드를 누를 수 없는 사람(채널 밖의 관리자, 완전한 세션이 아님). 채널이나 연결에 대해서는 말하지 않는다 |
-| `connection_not_ready` | 활성 · 증명된 연결이 없음. 또는 에이전트가 멈춰 있거나, 주인만 부를 수 있거나, 한 사람의 앱이 붙어 있음 |
+| `connection_not_ready` | 활성 · 증명된 연결이 없음. 또는 에이전트가 멈춰 있거나, 보관됐거나, 주인만 부를 수 있거나, 한 사람의 앱이 붙어 있음 |
 | `channel_not_eligible` | 게스트가 있는 채널 · 기밀 채널 · 에이전트를 게스트로 앉힘 |
 | `channel_limit_reached` | 승인 채널 50개가 참 |
 | `approval_pending` | 그 채널에 카드가 서 있고 지금 결정하지 못함. 또는 결정하기 전에 다른 사람이 에이전트를 뺌(SY3) |
@@ -2496,7 +2497,7 @@ AO-3은 AO-2 첫 조각 뒤에만 나간다. **스위치의 처음 값을 켜는
 ## 증보 21 (2026-12-27, #8092) — 로그인으로 붙는 상대가 제 방식 그대로 붙고 깨어나기
 
 - Status: **Accepted** (2026-12-28, 이슈 `#8092`. 로그인으로 붙는 상대를 정식 에이전트로 받기로 한 owner의 결정).
-- 바꾸는 곳: 증보 11 OA2 · OA3 · 불변식 5 · OA-T6 · OA-T10 · P4, 증보 1 A3의 코드 수명과 A4의 광고 문장, D4의 「무효화」의 뜻, 증보 12 EV2 ③ · EV4 · EV10 · 불변식 2 · EV-T3 · EV-T13. 바뀐 문장은 그 자리에서 고치고 `증보 21`을 달았다.
+- 바꾸는 곳: 증보 11 OA2 · OA3 · 불변식 5 · OA-T6 · OA-T10 · P4, 증보 1 A3의 코드 수명과 A4의 광고 문장, D4의 「무효화」의 뜻, 증보 12 EV2 ③ · EV4 · EV10 · 불변식 2 · EV-T3 · EV-T13, 증보 17 QA1의 연결 조건(DP2), [ADR-0186](0186-agent-workspace-actions.md) D2 · U-b-1의 「기본 요청에 넣지 않는다」(DP1). 바뀐 문장은 그 자리에서 고치고 `증보 21`을 달았다.
 - 그대로인 것: 스위치의 처음 값(꺼짐), 꺼진 서버의 답(스위치와 상관없는 DP5 · DP7만 빼고), 사람의 동의, 돌아갈 주소의 글자 그대로 비교, 스스로 등록 0, 바깥 문서 가져오기 0, 쓴 갱신 토큰이나 코드를 다시 내면 그 연결의 자격이 모두 끝나는 것(A3). 새 테이블 · 새 scope · 새 설정은 없다.
 
 ### 까닭
@@ -2519,7 +2520,7 @@ OAuth로만 붙는 상대는 서버가 말해 준 것만으로 움직인다. 401
 
 **DP7 · 주지 않는 발견 주소는 404.** 공개 엣지 넷은 `/.well-known/openid-configuration`(뒤에 붙는 꼴 포함), `/.well-known/oauth-protected-resource/…`와 `/.well-known/oauth-authorization-server/…` 가운데 주지 않는 것, `/register`에 빈 404를 준다. 앱 화면의 200은 문서로 읽히지 않는 문서가 된다. 증보 11이 정한 세 주소와 앱의 길은 그대로다.
 
-**DP8 · 끝난 까닭과 거절된 호스트의 기록.** 구독의 수명이 다하거나, 공간 스위치가 꺼지거나, 연결이 해제되거나, 로그인이 거두어져 구독이 끝나면 감사 한 줄 `agent_port.events.ended`가 남는다: 받는 호스트 이름과 까닭(`expired` · `switch_off` · `disconnected` · `grant_revoked`), 그리고 사람이 한 일이면 그 사람. 수명이 지난 구독이 청소되기 전에 다시 걸려 이어져도 앞의 것은 끝난 것이고, 그 줄도 하나다. 해지와 `410`은 있던 줄(`unsubscribed` · `gone`)을 쓴다. 에이전트 멈춤 · 멤버 정지 · 채널 승인 회수처럼 DB 트리거가 구독을 지우는 끝의 줄은 후속이다(migration이 필요하다). 구독을 청한 호스트가 허용 목록에 없으면 그 이름을 서버의 운영 기록에 적는다. 상대에게 가는 답은 다른 주소 거절과 같고 이름이 없다.
+**DP8 · 끝난 까닭과 거절된 호스트의 기록.** 구독의 수명이 다하거나, 공간 스위치가 꺼지거나, 연결이 해제되거나, 로그인이 거두어져(상대가 스스로 거두거나, 쓴 코드나 갱신 토큰을 다시 내거나, 죽은 자격으로 온 요청이 DP3의 정리를 시작해서) 구독이 끝나면 감사 한 줄 `agent_port.events.ended`가 남는다: 받는 호스트 이름과 까닭(`expired` · `switch_off` · `disconnected` · `grant_revoked`), 그리고 사람이 한 일이면 그 사람. 수명이 지난 구독이 청소되기 전에 다시 걸려 이어져도 앞의 것은 끝난 것이고, 그 줄도 하나다. 해지와 `410`은 있던 줄(`unsubscribed` · `gone`)을 쓴다. 에이전트 멈춤 · 멤버 정지 · 채널 승인 회수처럼 DB 트리거가 구독을 지우는 끝의 줄은 후속이다(migration이 필요하다). 구독을 청한 호스트가 허용 목록에 없으면 그 이름을 서버의 운영 기록에 적는다. 상대에게 가는 답은 다른 주소 거절과 같고 이름이 없다.
 
 **DP9 · 승인 코드는 10분.** 사람이 승인하면 브라우저가 상대의 웹으로 돌아가고, 데스크탑 앱은 사람이 거기서 앱을 여는 단추를 눌러야 코드를 받는다. 60초 안에 누르지 못하면 승인을 처음부터 다시 해야 했다(2026-12-27 실제 상대로 확인). 코드의 수명을 10분으로 한다. RFC 6749 §4.1.2가 권하는 가장 긴 값이고, 인가 요청이 사람을 기다리는 시간과 같다. 한 번만 쓰기, PKCE, 같은 클라이언트와 같은 돌아갈 주소, 두 번 쓰면 그 연결의 자격이 모두 끝나는 것(A3)은 그대로다. 명령줄 도구의 로그인 코드(ADR-0216)는 바꾸지 않는다.
 
@@ -2539,13 +2540,13 @@ OAuth로만 붙는 상대는 서버가 말해 준 것만으로 움직인다. 401
 | # | 시험 | 되돌리면 |
 |---|---|---|
 | DP-T1 | `the_static_bearer_path_is_byte_identical_with_the_flag_on_and_off` · `an_oauth_only_host_walks_from_an_anonymous_call_to_a_hinted_tool_list` — 401이 말한 여덟을 청하고, 사람이 넷만 남기면 토큰과 갱신한 토큰의 범위가 넷 | 401이 접속 하나만 말하면 빨강 |
-| DP-T2 | `every_question_without_a_bearer_reads_one_condition` — 자격의 일곱 상태 × 물음 일곱이 같은 답. `a_host_that_slept_past_its_access_token_is_rung_renews_and_answers` — 31분 쉬고 부르면 신호 1 · 답 1. `hosted_attached_gates` — 옛 조건이 새로 생기지 않음 | 한 자리라도 접속 토큰의 끝만 보면 빨강 |
+| DP-T2 | `every_question_without_a_bearer_reads_one_condition` — 자격의 일곱 상태 × 물음 일곱이 같은 답. `a_host_that_slept_past_its_access_token_is_rung_renews_and_answers` — 31분 쉬고 부르면 신호 1 · 답 1. `qa_t3_a_host_that_rests_past_its_access_token_is_listed_seated_and_called` — 쉬는 상대도 「빠르게 넣기」에 서고 앉으면 불림. `hosted_attached_gates` — 옛 조건이 새로 생기지 않음 | 한 자리라도 접속 토큰의 끝만 보면 빨강 |
 | DP-T3 | `an_access_token_past_its_end_is_refused_and_the_connection_waits_for_the_renewal` · `a_connection_with_nothing_left_to_renew_is_ended_by_the_first_refused_call` · `a_host_that_can_no_longer_renew_is_said_to_be_gone_and_is_not_rung` | 끝난 접속 토큰이 연결을 끝내거나, 쓴 갱신 토큰을 봐주면 빨강 |
 | DP-T4 | `a_client_registered_under_its_url_signs_in_and_nothing_reads_that_url` · `a_client_may_be_registered_under_its_own_https_url_and_no_other_spelling_of_it` | 글자 비교를 풀거나, 적지 않은 주소를 받거나, 문서를 가져오면 빨강 |
 | DP-T5 | `a_client_that_reads_json_is_answered_whatever_else_it_names` · `media_type_and_accept_are_both_fail_closed` | `text/event-stream`을 다시 요구하면 빨강 |
 | DP-T6 | `ev_t3_a_subscription_id_is_one_keyed_value_for_a_connection_and_an_address` · `ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone` · `ev_t13_a_delivery_under_way_does_not_touch_the_subscription_made_again_after_the_end` · `a_strict_host_checks_out_with_the_same_secret_after_every_end` | 무작위 id로 돌아가거나, 재료나 열쇠를 빼거나, 신호의 결과를 id만으로 적으면 빨강 |
 | DP-T7 | `scripts/tests/test_public_edge.sh` ⑦ · `scripts/tests/test_railway_template.sh` | 네 주소 가운데 하나가 앱 화면으로 가거나, 세 주소 앞에 서면 빨강 |
-| DP-T8 | `ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why` · `ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone`(만료 · 스위치) · `ev_t13_a_subscription_past_its_end_is_checked_again_before_it_resumes`(청소보다 먼저 이어짐) · `px_t8_…` 넷(주인이 떠남) · `ev_t12_an_unlisted_receiving_host_is_named_to_the_operator_alone` | 줄이 없거나 둘이거나, 이름이 답에 실리면 빨강 |
+| DP-T8 | `ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why` · `ev_t5_a_host_that_signs_out_leaves_an_ended_connection` · `ev_t5_a_call_that_finds_its_credential_dead_ends_the_connection_with_its_line` · `ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone`(만료 · 스위치) · `ev_t13_a_subscription_past_its_end_is_checked_again_before_it_resumes`(청소보다 먼저 이어짐) · `px_t8_…` 넷(주인이 떠남) · `ev_t12_an_unlisted_receiving_host_is_named_to_the_operator_alone` | 줄이 없거나 둘이거나, 이름이 답에 실리면 빨강 |
 | DP-T9 | `a_code_waits_ten_minutes_for_the_person_who_opens_the_app` · `an_expired_authorization_code_is_refused` — 승인하고 9분 뒤에는 바꿔 주고 11분 뒤에는 거절 | 수명을 1분으로 되돌리면 빨강 |
 
 ### 남는 위험(보안)
@@ -2554,3 +2555,33 @@ OAuth로만 붙는 상대는 서버가 말해 준 것만으로 움직인다. 401
 - 청하는 권한이 늘어, 동의 화면을 읽지 않고 승인하면 전보다 넓게 준다. 화면은 줄마다 뜻을 적고, 채널은 빈 채로 열린다.
 - 쉬는 연결은 갱신 토큰이 살아 있는 동안(30일) 붙어 있는 것으로 보인다. 그 사이 상대가 사라졌어도 부름은 받은함에 쌓이고, 답이 없다는 것은 실행의 상태가 말한다.
 - 같은 주소 꼴 이름을 대는 다른 프로그램이 인가 요청을 시작할 수 있다. 코드는 운영자가 적은 돌아갈 주소로만 가고, 동의는 사람이 한다(증보 11과 같다).
+
+<a id="approval-turns-signals-on"></a>
+
+## 증보 23 (2026-12-28, #8092) — 관리자가 붙이기를 승인하면 그 공간의 신호도 켜진다
+
+- Status: **Accepted** (2026-12-28, 이슈 `#8092`. 붙이는 사람의 손을 줄이라는 owner의 방향에 따라 planner가 정함).
+- 바꾸는 곳: 증보 12 EV8 · P7의 「공간 스위치는 관리자가 따로 켠다」. 그 자리에 `증보 23`을 단다.
+- 그대로인 것: 설치 스위치(운영자의 환경 값)와 그 처음 값(꺼짐), 공간 스위치의 처음 값(꺼짐), 둘 다 켜져야 여는 것, 끄면 그 공간의 구독이 모두 끝나는 것, 관리자만 바꾸는 것.
+
+### 까닭
+로그인으로 붙는 상대는 신호가 없으면 깨어나지 않는다. 그런데 공간 스위치에는 화면이 없어서, 관리자가 붙이기를 승인하고도 상대가 잠든 채였다. 승인하는 사람은 이 스위치를 켤 수 있는 바로 그 사람이고, 「부르면 답하게 하겠다」는 뜻으로 승인한다. 한 사람의 같은 뜻을 두 번 묻지 않는다.
+
+### 결정
+**AS1 · 화면이 먼저 말한다.** 동의 화면의 미리 보기 답에 `turnsOnSignals`가 있고, 참이면 화면은 승인 단추 위에 한 줄을 둔다: 「승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요」. **스위치는 공간 전체의 것**이라 이 앱만의 일처럼 말하지 않는다. 이미 로그인으로 붙어 있는 다른 연결이 있으면 그 수를 함께 준다(`signalsReachOthers`), 화면은 「이미 붙은 앱 N개에도」를 더한다. 신호에는 이름도 글도 없다(증보 12 EV5 그대로).
+**AS2 · 승인과 한 트랜잭션.** 승인이 서면 같은 트랜잭션에서 공간 스위치를 켠다. 승인이 거절되거나 되돌아가면 스위치도 그대로다. 이미 켜져 있으면 아무 줄도 남기지 않는다.
+**AS3 · 일부러 끈 공간은 켜지 않는다.** 관리자가 끈 기록이 있으면 그 뜻이 이긴다. 이때 `turnsOnSignals`는 거짓이고, 화면은 「이 공간은 신호를 꺼 뒀어요. 부르면 받은함에만 쌓여요」라고 말한다.
+**AS4 · 설치 스위치가 꺼진 서버에서는 아무것도 하지 않는다.** `turnsOnSignals`도 거짓이다.
+**AS5 · 감사.** 스위치를 바꾼 줄에 까닭 `via: "oauth_consent"`과 그 연결의 번호를 남긴다. 사람이 직접 켠 줄은 지금 그대로다.
+
+### 되돌리기
+코드만이다. 되돌려도 켜진 스위치는 켜진 채이고, 관리자가 끌 수 있다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+| # | 볼 것 |
+|---|---|
+| AS-T1 | 처음 붙이는 공간에서 승인 하나로 스위치가 켜지고, 감사 줄 하나, 구독이 선다 |
+| AS-T2 | 관리자가 끈 공간에서는 승인해도 꺼진 채이고 미리 보기가 거짓 |
+| AS-T3 | 설치 스위치가 꺼진 서버에서는 바뀌는 것 0 |
+| AS-T4 | 거절 · 시한이 지난 승인 · 두 번째 승인에서는 바뀌는 것 0 |
+| AS-T5 | 이미 붙어 있던 다른 로그인 연결이 있는 공간: 미리 보기가 그 수를 말하고, 켜진 뒤 그 연결은 **스스로 구독을 걸어야** 신호를 받는다(켜졌다고 저절로 가는 신호 0) |

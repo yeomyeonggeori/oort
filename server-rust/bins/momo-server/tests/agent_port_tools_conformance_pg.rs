@@ -4848,6 +4848,64 @@ async fn the_owners_own_dm_with_a_hosted_agent_is_delivered_and_claimed() {
     );
 }
 
+/// The composer's hint in a covered 1:1 follows what would happen (#8092): a paused agent is not said to
+/// answer, though its connection stays attached, and an archived one is not a DM to hint about. RED:
+/// dropping `agent.paused` from `hosted_dm_delivery`.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn the_hint_of_a_paused_or_archived_agents_dm_promises_no_answer() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(momo_app_pool().await, true).await;
+    let client = reqwest::Client::new();
+    let (ws, agent) = (fixture.workspace, fixture.hosted_agent);
+    let dm = seed_dm_2915(&su, ws, fixture.human, &[fixture.human, agent]).await;
+    let state = || async {
+        dm_delivery_2915(&client, &base, &fixture.human_jwt, ws, dm).await["state"].clone()
+    };
+    let set_paused = |paused: bool| {
+        sqlx::query("UPDATE agent_profile SET paused = $2 WHERE agent_member_id = $1")
+            .bind(agent)
+            .bind(paused)
+            .execute(&su)
+    };
+    assert_eq!(state().await, "open", "control");
+
+    set_paused(true).await.expect("pause");
+    assert_eq!(state().await, "not_approvable");
+    say_2915(&client, &base, &fixture.human_jwt, ws, dm, "거기 있어요?").await;
+    assert_eq!(
+        dm_jobs_2915(&su, ws, agent, dm).await,
+        0,
+        "nor does it answer"
+    );
+    set_paused(false).await.expect("wake");
+    assert_eq!(state().await, "open");
+
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'team_registration', classified_at = now() \
+          WHERE member_id = $1",
+    )
+    .bind(agent)
+    .execute(&su)
+    .await
+    .expect("a team agent");
+    sqlx::query(
+        "INSERT INTO team_agent_lifecycle \
+           (workspace_id, agent_member_id, state, archived_at, archived_by, updated_by) \
+         VALUES ($1, $2, 'archived', now(), $3, $3)",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(fixture.human)
+    .execute(&su)
+    .await
+    .expect("archive");
+    assert_eq!(state().await, Value::Null);
+}
+
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn a_members_dm_waits_for_the_owner_and_opens_per_dm() {

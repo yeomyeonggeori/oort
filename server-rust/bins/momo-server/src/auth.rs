@@ -84,6 +84,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::config::constant_time_eq;
 use crate::error::ApiError;
+use crate::routes::hosted_agent_connections::end_fallen_connection_in_tx;
 use crate::AppState;
 
 /// The deprecated shared-secret header (Swift
@@ -369,14 +370,13 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
                     // domain guard that can observe an expiry or an operator
                     // emergency revoke. If the dead credential is still the one
                     // its connection names, the connection is `active` with
-                    // nothing behind it and an unpaused agent: reconcile it into
-                    // `cleanup_pending`, suppress its open work and record the
-                    // reason, all in this transaction. `Unknown` is deliberately
-                    // outside the branch — an unrecognised bearer names no
-                    // connection and must not be able to point at one.
+                    // nothing behind it and an unpaused agent: end it, in this
+                    // transaction. `Unknown` is deliberately outside the branch —
+                    // an unrecognised bearer names no connection and must not be
+                    // able to point at one.
                     AgentBearerResolution::Revoked | AgentBearerResolution::Expired => {
-                        if let Some((connection_id, agent_member_id)) =
-                            momo_auth::reconcile_dead_hosted_credential_in_tx(
+                        if let Some(connection_id) =
+                            momo_auth::lock_connection_of_dead_credential_in_tx(
                                 conn,
                                 claimed_workspace,
                                 &raw_token,
@@ -384,38 +384,11 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
                             .await
                             .map_err(DbError::from)?
                         {
-                            let suppression = momo_outbox::suppress_hosted_agent_jobs_in_tx(
+                            end_fallen_connection_in_tx(
                                 conn,
                                 claimed_workspace,
-                                agent_member_id,
-                            )
-                            .await
-                            .map_err(DbError::from)?;
-                            // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-                            // longer taken comes off, in this tx.
-                            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                                conn,
-                                claimed_workspace,
-                                agent_member_id,
-                            )
-                            .await?;
-                            write_audit(
-                                conn,
-                                &AuditEntry::new(
-                                    claimed_workspace,
-                                    "hosted_agent.connection.disconnect_started",
-                                )
-                                .about(agent_member_id)
-                                .target("hosted_agent_connection", connection_id)
-                                .with_schema(
-                                    "momo.hosted_agent.connection.disconnect_started.v1",
-                                    json!({
-                                        "status": "cleanup_pending",
-                                        "suppressed_job_count": suppression.suppressed_jobs,
-                                        "released_lease_count": suppression.released_leases,
-                                        "trigger": "credential_invalidated"
-                                    }),
-                                ),
+                                connection_id,
+                                "credential_invalidated",
                             )
                             .await?;
                         }
@@ -595,48 +568,18 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
                     }
                 };
                 // HAP-E6 — the first domain guard found an `active` connection
-                // whose own credential is dead and reconciled it into
-                // `cleanup_pending`. Two things still have to happen in THIS
-                // transaction, or the reconciliation would be half a state:
-                // the agent's open gateway work is suppressed, and the reason
-                // is recorded once. Admission is refused either way, and the
-                // transaction commits so the fail-closed state is durable.
-                if proof == momo_auth::HostedProof::Reconciled {
+                // that stands on nothing. It is ended in THIS transaction,
+                // which commits so the fail-closed state is durable. Admission
+                // is refused either way.
+                if proof == momo_auth::HostedProof::Fallen {
                     let connection_id = identity
                         .hosted_connection_id
-                        .expect("a reconciled proof has a connection");
-                    let suppression = momo_outbox::suppress_hosted_agent_jobs_in_tx(
+                        .expect("a fallen connection is a connection");
+                    end_fallen_connection_in_tx(
                         conn,
                         identity.workspace_id,
-                        identity.member_id,
-                    )
-                    .await
-                    .map_err(DbError::from)?;
-                    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-                    // longer taken comes off, in this tx.
-                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                        conn,
-                        identity.workspace_id,
-                        identity.member_id,
-                    )
-                    .await?;
-                    write_audit(
-                        conn,
-                        &AuditEntry::new(
-                            identity.workspace_id,
-                            "hosted_agent.connection.disconnect_started",
-                        )
-                        .about(identity.member_id)
-                        .target("hosted_agent_connection", connection_id)
-                        .with_schema(
-                            "momo.hosted_agent.connection.disconnect_started.v1",
-                            json!({
-                                "status": "cleanup_pending",
-                                "suppressed_job_count": suppression.suppressed_jobs,
-                                "released_lease_count": suppression.released_leases,
-                                "trigger": "credential_invalidated"
-                            }),
-                        ),
+                        connection_id,
+                        "credential_invalidated",
                     )
                     .await?;
                     return Ok(AgentPortTransactionOutcome::Rejected(
