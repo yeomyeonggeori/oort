@@ -1,0 +1,6 @@
+{
+  "name": "momo-dictation-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#8098, #4306, ADR-0232 addendum 1). Turns speech into text on this phone only: Apple's Speech and AVFAudio, no third-party code. It refuses to listen when the phone cannot recognize the language by itself, writes no sound file, and closes the microphone when the app leaves the front, a call comes in or a headset is pulled. Reached through requireOptionalNativeModule('MomoDictation') in src/lib/dictation.ts."
+}

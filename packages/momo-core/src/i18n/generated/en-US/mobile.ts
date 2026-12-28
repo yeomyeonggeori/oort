@@ -1817,7 +1817,7 @@ export const catalog: MessageCatalog = {
   "mobile.ios.microphoneUsage": [
     {
       "type": 0,
-      "value": "oort does not record audio. All features work without microphone access."
+      "value": "Use the microphone only to turn what you say into text. Audio is not saved."
     }
   ],
   "mobile.ios.photoLibraryAddUsage": [
@@ -1830,6 +1830,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read your photo library to show recent photos for conversation attachments. Only photos you select are uploaded."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort does not send your voice to Apple. It turns speech into text only on this device."
     }
   ],
   "mobile.jumpSeek.cancel": [

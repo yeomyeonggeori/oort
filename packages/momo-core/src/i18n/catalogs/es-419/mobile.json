@@ -1,5 +1,7 @@
 {
   "mobile.huddleBand.cancel": "Cancelar",
+  "mobile.ios.microphoneUsage": "Usa el micrófono solo para convertir en texto lo que dices. El audio no se guarda.",
+  "mobile.ios.speechRecognitionUsage": "oort no envía tu voz a Apple. La convierte en texto solo en este dispositivo.",
   "mobile.attachmentSave.toPhotos": "Guardar en Fotos",
   "mobile.attachmentSave.toFiles": "Guardar en Archivos",
   "mobile.attachmentSave.saving": "Guardando",
