@@ -25,9 +25,12 @@ use fixture::{
     waiting_connection, workspace_switch, Era, Hosted, CALLBACK, CLIENT_ID, ERAS, EVENT_NAME,
     ISSUER, PATH, RECEIVER_HOST, REDIRECT_URI, SCOPES, SECRET,
 };
+use fixture::{jwt_secret, start_server_with};
+use momo_auth::agent_wake::{make_wake_address_in_tx, AgentWakeKeys, WakeAddressVia};
 use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_server::routes::agent_port_events::{install, pin_install_for_tests, EventsInstallConfig};
+use momo_server::routes::agent_wake::{WakeDoor, WAKE_DOOR_CONNECTIONS};
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use momo_webhook::agent_events::{VERIFY_ATTEMPTS_PER_HOUR, VERIFY_FAILURES_BEFORE_BLOCK};
 use serde_json::{json, Value};
@@ -53,7 +56,17 @@ async fn setup() -> (PgPool, String) {
             .await
             .expect("isolate");
     }
-    let base = start_server(momo_app_pool_with_max(8).await).await;
+    // The wake door (ADR-0162 증보 22, #8092) is open and remembers no answer.
+    let wake = WakeDoor::new(
+        momo_app_pool_with_max(WAKE_DOOR_CONNECTIONS).await,
+        wake_keys(),
+    )
+    .with_same_answer_for(Duration::ZERO);
+    let base = start_server_with(momo_app_pool_with_max(8).await, |mut state| {
+        state.agent_wake = Some(std::sync::Arc::new(wake));
+        state
+    })
+    .await;
     (su, base)
 }
 
@@ -1376,4 +1389,293 @@ async fn ev_t8_a_connection_with_a_subscription_takes_no_doorbell() {
         .expect("doorbell rows");
         assert_eq!(stored, i64::from(want == 200), "{}", hosted.connection);
     }
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0162 증보 22 WK5 · WK7 (#8092) — one way to be woken per connection, and the pushing one wins
+// ---------------------------------------------------------------------------
+
+fn wake_keys() -> AgentWakeKeys {
+    AgentWakeKeys::new(jwt_secret().as_bytes(), None)
+}
+
+/// A wake address made by hand: no signed-in connection is given one yet (WK5), and what ends an address does not ask how it
+/// was made.
+async fn wake_address(su: &PgPool, hosted: &Hosted) -> String {
+    let address = wake_keys().mint(hosted.workspace).expect("entropy");
+    let mut conn = su.acquire().await.expect("conn");
+    let (workspace, connection) = (hosted.workspace, hosted.connection);
+    make_wake_address_in_tx(
+        &mut conn,
+        workspace,
+        connection,
+        WakeAddressVia::Tool,
+        &address,
+    )
+    .await
+    .expect("an address");
+    address.path()
+}
+
+/// What the address answers. A `503` is no answer: the script looks again.
+async fn look(base: &str, path: &str) -> (u16, Value) {
+    for _ in 0..5 {
+        let answer = reqwest::get(format!("{base}{path}")).await.expect("a look");
+        let status = answer.status().as_u16();
+        if status != 503 {
+            return (status, answer.json().await.unwrap_or(Value::Null));
+        }
+    }
+    panic!("the wake door has no seat");
+}
+
+/// The connection is there, and this address of it is over.
+fn only_the_address_ended() -> (u16, Value) {
+    (410, json!({"connectionEnded": false}))
+}
+
+async fn wake_tool(base: &str, hosted: &Hosted) -> (u16, Value) {
+    let call = ("tools/call", Some("oort_wake_setup"));
+    let params = json!({"name": "oort_wake_setup", "arguments": {}});
+    let (status, answer) = rpc_in(base, &hosted.bearer, Era::Modern, call, json!(21), params).await;
+    (status, json_of(&answer))
+}
+
+async fn lists_the_wake_tool(base: &str, hosted: &Hosted) -> bool {
+    let (status, listed) = ask(base, hosted, Era::Modern, "tools/list", json!({})).await;
+    assert_eq!(status, 200, "{listed}");
+    let tools = listed["result"]["tools"].as_array().expect("tools").clone();
+    assert!(tools.iter().any(|tool| tool["name"] == "oort_job_start"));
+    tools.iter().any(|tool| tool["name"] == "oort_wake_setup")
+}
+
+async fn live_addresses(su: &PgPool, hosted: &Hosted) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM hosted_agent_wake_address WHERE connection_id = $1 AND ended_at IS NULL",
+    )
+    .bind(hosted.connection)
+    .fetch_one(su)
+    .await
+    .expect("count")
+}
+
+/// Until `count` backends wait for a row lock inside a statement that contains `fragment`.
+async fn until_waiting(su: &PgPool, fragment: &str, count: i64) {
+    for _ in 0..400 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' \
+                AND pid <> pg_backend_pid() AND query LIKE '%' || $1 || '%'",
+        )
+        .bind(fragment)
+        .fetch_one(su)
+        .await
+        .expect("activity");
+        if waiting >= count {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("nobody came to wait in {fragment}");
+}
+
+/// WK4: a subscription that was confirmed ends the address in the transaction that stores it, and one that was not leaves it
+/// alone. RED: dropping `end_for_push_path_in_tx` from the last step of `subscribe`, or calling it for a failed one.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_confirmed_subscription_ends_the_wake_address_and_a_failed_one_does_not() {
+    let (su, base) = setup().await;
+    for era in ERAS {
+        let hosted = seed(&su, true).await;
+        workspace_switch(&su, &hosted, true).await;
+        // A signed-in connection is not given one, though nothing pushes to it yet (WK5).
+        assert!(!lists_the_wake_tool(&base, &hosted).await);
+        let refused = wake_tool(&base, &hosted).await;
+        assert_eq!(refused.1["error"]["message"], "unknown tool");
+        let path = wake_address(&su, &hosted).await;
+        assert_eq!(look(&base, &path).await.0, 200);
+        for (verdict, status) in [(Some("challenge_failed"), 400), (None, 200)] {
+            let sender = tokio::spawn(answer_verification(su.clone(), verdict));
+            let subscribe = subscribe_params(CALLBACK);
+            let answer = ask(&base, &hosted, era, "events/subscribe", subscribe).await;
+            sender.await.expect("sender stand-in");
+            assert_eq!(answer.0, status, "{era:?}: {}", answer.1);
+            match verdict {
+                Some(_) => assert_eq!(look(&base, &path).await.0, 200, "{era:?}"),
+                None => assert_eq!(look(&base, &path).await, only_the_address_ended()),
+            }
+        }
+        let told: Vec<Value> = sqlx::query_scalar(
+            "SELECT detail FROM audit_log WHERE action = 'hosted_agent.wake_address.ended' AND target_id = $1",
+        )
+        .bind(hosted.connection)
+        .fetch_all(&su)
+        .await
+        .expect("audit");
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0]["reason"], "push");
+    }
+}
+
+/// The same at the same moment: an address made while the subscription is being stored is not missed by it. RED: the last step
+/// of `subscribe` without `hold_connection_for_waking_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn an_address_made_while_a_subscription_is_confirmed_ends_too() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, true).await;
+    workspace_switch(&su, &hosted, true).await;
+    let params = subscribe_params(CALLBACK);
+    let subscribing = ask(&base, &hosted, Era::Modern, "events/subscribe", params);
+    let meanwhile = async {
+        while rows(&su, "agent_port_event_verification", hosted.connection).await == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mut making = su.begin().await.expect("tx");
+        let (workspace, connection) = (hosted.workspace, hosted.connection);
+        assert!(momo_auth::agent_wake::hold_connection_for_waking_in_tx(
+            &mut making,
+            workspace,
+            connection
+        )
+        .await
+        .expect("held"));
+        let address = wake_keys().mint(workspace).expect("entropy");
+        let via = WakeAddressVia::Tool;
+        make_wake_address_in_tx(&mut making, workspace, connection, via, &address)
+            .await
+            .expect("an address");
+        answer_verification(su.clone(), None).await;
+        until_waiting(&su, "hosted_agent_connection", 1).await;
+        making.commit().await.expect("made");
+        address.path()
+    };
+    let ((status, answer), path) = tokio::join!(subscribing, meanwhile);
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(look(&base, &path).await, only_the_address_ended());
+    assert_eq!(live_addresses(&su, &hosted).await, 0);
+}
+
+/// WK7 from the doorbell's side, for a connection with a fixed credential: the address ends in the transaction that registers
+/// the doorbell, the tool is gone while it stands, and back once it is not. At the same moment, whichever comes second sees
+/// the other. RED: dropping `end_for_push_path_in_tx` from `register`, or `push_path_stands_in_tx` from the tool.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_doorbell_ends_the_wake_address_and_takes_its_place() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, false).await;
+    let unregister = || async {
+        reqwest::Client::new()
+            .delete(format!(
+                "{base}/v1/workspaces/{}/hosted-agent-connections/{}/doorbell",
+                hosted.workspace, hosted.connection
+            ))
+            .bearer_auth(&hosted.human_jwt)
+            .send()
+            .await
+            .expect("doorbell unregister")
+            .status()
+            .as_u16()
+    };
+    let path_of = |answer: &Value| {
+        let path = answer["result"]["structuredContent"]["wakePath"].as_str();
+        path.map(str::to_string)
+    };
+    assert!(lists_the_wake_tool(&base, &hosted).await);
+    let (status, made) = wake_tool(&base, &hosted).await;
+    assert_eq!(status, 200, "{made}");
+    let path = path_of(&made).expect("wakePath");
+    assert_eq!(look(&base, &path).await.0, 200);
+
+    assert_eq!(register_doorbell(&base, &hosted).await, 200);
+    assert_eq!(look(&base, &path).await, only_the_address_ended());
+    assert!(!lists_the_wake_tool(&base, &hosted).await);
+    let refused = wake_tool(&base, &hosted).await;
+    assert_eq!(refused.1["error"]["message"], "unknown tool");
+    assert_eq!(live_addresses(&su, &hosted).await, 0);
+
+    assert_eq!(unregister().await, 200);
+    assert!(lists_the_wake_tool(&base, &hosted).await);
+
+    // At the same moment. The tool is first at the connection: the doorbell ends what it made.
+    let (tool, making) = stopped_before_it_makes_an_address(&su, &base, &hosted).await;
+    let registering = tokio::spawn({
+        let (base, hosted) = (base.clone(), hosted.clone());
+        async move { register_doorbell(&base, &hosted).await }
+    });
+    until_waiting(&su, "hosted_agent_connection", 2).await;
+    making.rollback().await.expect("let go");
+    let made = tool.await.expect("the tool");
+    assert_eq!(registering.await.expect("the doorbell"), 200);
+    let path = path_of(&made.1).unwrap_or_else(|| panic!("{}", made.1));
+    assert_eq!(look(&base, &path).await, only_the_address_ended());
+    assert_eq!(live_addresses(&su, &hosted).await, 0);
+    assert_eq!(unregister().await, 200);
+
+    // The doorbell is first: the tool, which was still there when it was called, makes nothing.
+    let (tool, mut making) = stopped_before_it_makes_an_address(&su, &base, &hosted).await;
+    momo_webhook::register_doorbell_in_tx(
+        &mut making,
+        hosted.workspace,
+        hosted.connection,
+        hosted.human,
+        "https://example.com/automations/webhook/test",
+        "doorbell-bearer-for-the-exclusion-check",
+        fixture::OUTBOUND_MASTER_KEY,
+    )
+    .await
+    .expect("registered")
+    .expect("a doorbell");
+    making.commit().await.expect("it stands");
+    let refused = tool.await.expect("the tool");
+    assert_eq!(refused.1["error"]["code"], -32005, "{}", refused.1);
+    assert_eq!(live_addresses(&su, &hosted).await, 0);
+}
+
+/// WK7 does not ask the switch: a doorbell that is registered while it is off ends the address too, so that nothing is woken
+/// two ways once it is on again. RED: `register` that ends an address only where the door is open.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_doorbell_ends_the_wake_address_with_the_switch_off_too() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, false).await;
+    let made = wake_tool(&base, &hosted).await.1;
+    let path = made["result"]["structuredContent"]["wakePath"].as_str();
+    let path = path.unwrap_or_else(|| panic!("{made}")).to_string();
+    assert_eq!(look(&base, &path).await.0, 200);
+    let shut = start_server(momo_app_pool_with_max(4).await).await;
+    assert!(!lists_the_wake_tool(&shut, &hosted).await);
+    assert_eq!(register_doorbell(&shut, &hosted).await, 200);
+    assert_eq!(look(&base, &path).await, only_the_address_ended());
+    assert_eq!(live_addresses(&su, &hosted).await, 0);
+}
+
+/// A call of `oort_wake_setup` that has found its tool there and waits for the connection, which the returned transaction holds.
+/// A call is proved with the connection to itself before it looks for its tool, so it is stopped at that look first.
+async fn stopped_before_it_makes_an_address(
+    su: &PgPool,
+    base: &str,
+    hosted: &Hosted,
+) -> (
+    tokio::task::JoinHandle<(u16, Value)>,
+    sqlx::Transaction<'static, sqlx::Postgres>,
+) {
+    let mut looking = su.begin().await.expect("tx");
+    sqlx::query("LOCK TABLE hosted_agent_doorbell IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *looking)
+        .await
+        .expect("the look waits");
+    let tool = tokio::spawn({
+        let (base, hosted) = (base.to_string(), hosted.clone());
+        async move { wake_tool(&base, &hosted).await }
+    });
+    until_waiting(su, "hosted_agent_doorbell", 1).await;
+    let mut making = su.begin().await.expect("tx");
+    sqlx::query("SELECT 1 FROM hosted_agent_connection WHERE id = $1 FOR UPDATE")
+        .bind(hosted.connection)
+        .execute(&mut *making)
+        .await
+        .expect("held");
+    looking.rollback().await.expect("it is there");
+    until_waiting(su, "FOR NO KEY UPDATE", 1).await;
+    (tool, making)
 }

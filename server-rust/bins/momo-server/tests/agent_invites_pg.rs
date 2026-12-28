@@ -3629,6 +3629,8 @@ async fn the_five_say_and_leave_the_same_words() {
     }
 }
 
+#[path = "agent_invites/agent_wake_8092.rs"]
+mod agent_wake_8092;
 #[path = "agent_invites/seat_is_approval_8092.rs"]
 mod seat_is_approval_8092;
 

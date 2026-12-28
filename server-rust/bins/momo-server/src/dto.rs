@@ -2872,6 +2872,10 @@ pub struct AgentRunProgressDto {
     /// has begun, and while it is not in line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turns_ahead: Option<i64>,
+    /// ADR-0162 증보 22 WK9 (#8092): why a call nobody has taken may still wait. Only for whoever manages the agent's
+    /// connection: `resting` | `earlier_work` | `asking`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_reason: Option<&'static str>,
     /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
     /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
     /// plan's text is never here (ADR-0200 증보 7 7-7).
@@ -6862,6 +6866,9 @@ pub struct HostedLivenessDto {
     pub oldest_waiting_at_ms: Option<i64>,
     /// ADR-0200 증보 6 (#4621): how often this agent comes to the Agent Port.
     pub cadence: AgentCadenceDto,
+    /// ADR-0162 증보 22 WK9 (#8092): only for a connection that something wakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake: Option<HostedAgentWakeDto>,
 }
 
 /// openapi `AgentLiveness` — what any member who shares a channel with the agent may
@@ -6876,6 +6883,36 @@ pub struct AgentLivenessDto {
     /// ADR-0200 증보 6 (#4621): how often this agent comes to the Agent Port, so a screen
     /// can say "다음 확인 때 가져가요" instead of "연결이 꺼져 있을 수 있어요".
     pub cadence: AgentCadenceDto,
+    /// ADR-0162 증보 22 WK9 (#8092): only for a connection that something wakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake: Option<AgentWakeDto>,
+}
+
+/// openapi `AgentWake` (ADR-0162 증보 22 WK9, #8092) — what is said of an agent that comes when it is called.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentWakeDto {
+    /// `ready` | `quiet` | `ended`.
+    pub state: &'static str,
+    /// `look` (its own script looks at an address) | `signal` (oort sends it one).
+    pub by: &'static str,
+    /// The signals stopped by themselves. `true` or absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<bool>,
+}
+
+/// openapi `HostedAgentWake` — the same, and what only whoever manages the connection is told.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedAgentWakeDto {
+    #[serde(flatten)]
+    pub wake: AgentWakeDto,
+    /// When its script last looked. Absent for `signal`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_look_at_ms: Option<i64>,
+    /// The script went on looking after the agent answered the first check. Absent for `signal`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
 }
 
 /// openapi `AgentCadence` (ADR-0200 증보 6, #4621) — derived by the server from the agent's
@@ -11242,6 +11279,9 @@ pub struct RedeemAgentInviteResponse {
     pub agent_port_path: &'static str,
     pub channel_id: String,
     pub connect_before_ms: i64,
+    /// ADR-0162 증보 22 WK5 (#8092): the wake address, given only here. Absent while the switch is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_path: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
