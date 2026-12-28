@@ -524,6 +524,7 @@ async fn call_agent_in_tx(
         suppress_unfurl: false,
         // The server wrote this text (H12-7): its run already carries the item and has no requester.
         called_from_app: false,
+        typed_now: false,
         gates,
     };
     let sent =

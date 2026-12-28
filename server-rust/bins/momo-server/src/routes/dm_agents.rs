@@ -1,4 +1,8 @@
 //! ADR-0217: server-raised approval cards; every other human decides their own.
+//!
+//! A person calls an agent into a DM in one of four ways: with an `@`, without a message or again after nobody answered
+//! ([`super::dm_agent_calls`], 증보 2, #8126), or by choosing it while they make a group (ADR-0221 D6). All four raise the same
+//! request here, and it ends here: by the last yes, one no, its time, or whoever takes it back.
 use super::agent_mentions::MentionSend;
 use crate::{error::ApiError, AppState};
 use axum::{
@@ -9,6 +13,7 @@ use chrono::Utc;
 use momo_agent::{
     actions::{action_by_id, action_row, workspace_action_payload, ACTION_DM_AGENT_ADMIT},
     approval::LockedApproval,
+    korean::{attach_particle, ParticlePair},
     MentionCandidate,
 };
 use momo_auth::{Principal, PrincipalKind};
@@ -22,6 +27,8 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 pub(crate) const ORIGIN: &str = "dm_agent_admission";
+/// Why the cards of a request that nobody answered are closed.
+const CONSENT_EXPIRED: &str = "DM consent expired";
 pub(crate) fn is_admission(payload: &Value) -> bool {
     payload["origin"] == ORIGIN && payload["action"]["id"] == ACTION_DM_AGENT_ADMIT
 }
@@ -32,9 +39,37 @@ pub(crate) enum AdmissionMode {
     /// ADR-0217 `@`-mention in an existing DM: trigger is the calling text message,
     /// and unanimous approval enqueues a run for that message.
     Mention,
-    /// ADR-0221 D6 pre-admission during group DM creation: trigger is a server-written
-    /// `agent_invited` system line, and unanimous approval seats the agent with 0 runs/jobs.
+    /// ADR-0221 D6 pre-admission during group DM creation, and a call without a message
+    /// (ADR-0217 증보 2, #8126): trigger is a server-written `agent_invited` system line,
+    /// and unanimous approval seats the agent with 0 runs/jobs.
     PreAdmission,
+}
+
+/// Where a request was raised. This alone decides how long it waits and whether it counts against making more groups
+/// (ADR-0217 증보 2, #8126); [`AdmissionMode`] says what follows the last yes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RaisedIn {
+    /// With the group that is being made (ADR-0221 D6).
+    GroupCreation,
+    /// In a DM that was there: by `@`, without a message, or asked again.
+    Conversation,
+}
+
+impl RaisedIn {
+    fn waits(self) -> std::time::Duration {
+        match self {
+            RaisedIn::GroupCreation => momo_messaging::GROUP_DM_CREATION_CALL_WAIT,
+            RaisedIn::Conversation => momo_messaging::DM_CALL_WAIT,
+        }
+    }
+
+    /// The same time as the card says it, with its particle.
+    fn waits_in_words(self) -> &'static str {
+        match self {
+            RaisedIn::GroupCreation => "15분이",
+            RaisedIn::Conversation => "하루가",
+        }
+    }
 }
 
 /// Summary of one pre-admission consent request created (or replayed) for a group DM.
@@ -59,18 +94,45 @@ pub(crate) fn is_admission_only(run_input: &Value) -> bool {
 /// Server-authored system line written as the contentless trigger of a group DM
 /// pre-admission request (ADR-0221 D6).
 pub(crate) fn agent_invited_body(creator_name: &str, agent_display_name: &str) -> String {
-    let target = momo_agent::korean::attach_particle(
-        agent_display_name,
-        momo_agent::korean::ParticlePair::Object,
-    );
+    let target = attach_particle(agent_display_name, ParticlePair::Object);
     format!("{creator_name}님이 {target} 이 대화에 부르고 싶어 해요")
+}
+
+/// The line that stands for the calling message when somebody calls an agent without one (ADR-0217 증보 2, #8126).
+pub(crate) fn agent_called_body(caller_name: &str, agent_display_name: &str) -> String {
+    let target = attach_particle(agent_display_name, ParticlePair::Object);
+    format!("{caller_name}님이 {target} 불렀어요")
+}
+
+fn joined_body(agent_display_name: &str) -> String {
+    let subject = attach_particle(agent_display_name, ParticlePair::Subject);
+    format!("{subject} 들어왔어요 · 이후 대화를 봐요")
+}
+
+fn removed_body(agent_display_name: &str) -> String {
+    let object = attach_particle(agent_display_name, ParticlePair::Object);
+    format!("{object} 내보냈어요 · 이제 이 대화를 보지 못해요")
+}
+
+/// What the card says a yes does, and until when it can be said.
+fn admission_summary(agent_display_name: &str, mode: AdmissionMode, raised_in: RaisedIn) -> String {
+    let subject = attach_particle(agent_display_name, ParticlePair::Subject);
+    let then = match mode {
+        AdmissionMode::Mention => "이후 대화를 보고 답해요",
+        AdmissionMode::PreAdmission => "이후 대화를 봐요",
+    };
+    format!(
+        "모두 허락하면 {subject} 이 대화에 들어와 {then}. 허락하지 않거나 {} 지나면 들어오지 않아요.",
+        raised_in.waits_in_words()
+    )
 }
 
 /// Card rows for `dm.agent.admit` (ADR-0217 · ADR-0221 D6).
 ///
 /// Pre-admission requests have no user trigger message, so the reading-scope row
-/// omits 「부른 메시지 하나」; hosted runtimes additionally warn that messages
-/// in this conversation are delivered to an external runtime.
+/// omits 「부른 메시지 하나」. Either card says that the conversation goes to an
+/// external runtime when the agent runs on one: whoever lets it in is told there
+/// (증보 2026-12-28, #8097).
 pub(crate) fn admission_card_rows(
     display_name: &str,
     handle: &str,
@@ -87,7 +149,7 @@ pub(crate) fn admission_card_rows(
         action_row("에이전트", format!("{display_name} (@{handle})")),
         action_row("읽는 범위", reading_scope),
     ];
-    if mode == AdmissionMode::PreAdmission && is_hosted {
+    if is_hosted {
         rows.push(action_row(
             "외부 전달",
             "이 대화의 글이 외부 런타임으로 전달돼요.",
@@ -100,14 +162,22 @@ pub(crate) fn admission_card_rows(
     rows
 }
 
-async fn humans(conn: &mut PgConnection, ws: Uuid, channel: Uuid) -> Result<Vec<Uuid>, DbError> {
+pub(super) async fn humans(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
     Ok(sqlx::query_scalar("SELECT m.id FROM membership ms JOIN member m ON m.workspace_id = ms.workspace_id AND m.id = ms.member_id WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL ORDER BY m.id FOR SHARE OF ms, m")
         .bind(ws).bind(channel).fetch_all(conn).await?)
 }
 
 // All admission/removal/vote writes serialize with the message spine, before
 // recording the cutover seq. No timestamp guessed by a client is authoritative.
-async fn lock_room(conn: &mut PgConnection, ws: Uuid, channel: Uuid) -> Result<bool, DbError> {
+pub(super) async fn lock_room(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar::<_, Uuid>("SELECT cs.channel_id FROM channel_seq cs JOIN channel c ON c.id = cs.channel_id WHERE c.workspace_id = $1 AND c.id = $2 AND c.kind = 'dm' AND c.archived_at IS NULL FOR UPDATE OF cs")
         .bind(ws).bind(channel).fetch_optional(conn).await?.is_some())
 }
@@ -140,9 +210,21 @@ pub(crate) async fn propose_in_tx(
     if people.len() < 2 || !people.contains(&send.author_member_id) {
         return Ok(false);
     }
-    let pending: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM dm_agent_admission d WHERE d.workspace_id = $1 AND d.channel_id = $2 AND d.agent_member_id = $3 AND d.admitted_at IS NULL AND d.revoked_at IS NULL AND d.expires_at > now() AND NOT EXISTS (SELECT 1 FROM approval a WHERE a.payload->>'dm_admission_id' = d.id::text AND a.status IN ('rejected','expired','cancelled')))")
-        .bind(send.workspace_id).bind(send.channel_id).bind(agent.member_id).fetch_one(&mut *conn).await?;
-    if pending {
+    // The message took the room's lock already, so the cards come after it here. Against a yes at the same moment one of the
+    // two is undone; a yes is run once more, and so is a message that comes by the message route. A card has no references to
+    // send along.
+    call_off_requests_of_other_people_in_tx(
+        conn,
+        send.workspace_id,
+        send.channel_id,
+        &people,
+        false,
+    )
+    .await?;
+    if waiting_request_in_tx(conn, send.workspace_id, send.channel_id, agent.member_id)
+        .await?
+        .is_some()
+    {
         return Ok(true);
     }
     let required: Vec<Uuid> = people
@@ -151,17 +233,68 @@ pub(crate) async fn propose_in_tx(
         .collect();
     insert_admission_in_tx(
         conn,
-        send.workspace_id,
-        send.channel_id,
-        send.author_member_id,
-        send.message_id,
-        required,
-        agent,
-        send.routing,
-        AdmissionMode::Mention,
+        NewAdmission {
+            ws: send.workspace_id,
+            channel_id: send.channel_id,
+            requester: send.author_member_id,
+            trigger_message_id: send.message_id,
+            required,
+            agent,
+            routing: send.routing,
+            mode: AdmissionMode::Mention,
+            raised_in: RaisedIn::Conversation,
+            again_of: None,
+            via_token_id: send.via_token_id,
+        },
     )
     .await?;
     Ok(true)
+}
+
+/// The request for `agent` that people of this DM are still asked about, if there is one. The caller holds the room's lock.
+pub(super) async fn waiting_request_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    Ok(sqlx::query_scalar("SELECT d.id FROM dm_agent_admission d WHERE d.workspace_id = $1 AND d.channel_id = $2 AND d.agent_member_id = $3 AND d.admitted_at IS NULL AND d.revoked_at IS NULL AND d.expires_at > clock_timestamp() AND NOT EXISTS (SELECT 1 FROM approval a WHERE a.payload->>'dm_admission_id' = d.id::text AND a.status IN ('rejected','expired','cancelled')) ORDER BY d.created_at DESC, d.id DESC LIMIT 1")
+        .bind(ws).bind(channel).bind(agent).fetch_optional(&mut *conn).await?)
+}
+
+/// A server line that says an agent is called and has nothing of the conversation in it. It is the one earlier message that
+/// the agent reads once it is in (ADR-0221 D6 · D12), and it rings nobody.
+async fn invited_line_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel_id: Uuid,
+    requester: Uuid,
+    agent: Uuid,
+    body: String,
+) -> Result<Uuid, DbError> {
+    let line = send_message_in_tx(
+        conn,
+        ws,
+        NewMessage {
+            channel_id,
+            author_member_id: requester,
+            message_type: MessageType::System,
+            body: Some(body),
+            props: json!({
+                "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED,
+                "actor_member_id": requester,
+                "agent_member_id": agent,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: None,
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    Ok(line.message.id)
 }
 
 /// Raise one admission-only pre-admission request during group DM creation
@@ -188,46 +321,72 @@ pub(crate) async fn propose_pre_admission_in_tx(
         .into());
     }
     let required: Vec<Uuid> = people.into_iter().filter(|id| *id != requester).collect();
-    // ADR-0221 D6 · D12: server-authored contentless system line; 0 push rows,
-    // and the sole historical message visible to the agent upon seating.
-    let invited_line = send_message_in_tx(
-        conn,
-        ws,
-        NewMessage {
-            channel_id,
-            author_member_id: requester,
-            message_type: MessageType::System,
-            body: Some(agent_invited_body(creator_name, &agent.display_name)),
-            props: json!({
-                "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED,
-                "actor_member_id": requester,
-                "agent_member_id": agent.member_id,
-            }),
-            root_id: None,
-            reply_to_id: None,
-            client_msg_id: None,
-            run_id: None,
-            hlc_ts: None,
-            hlc_count: None,
-        },
-    )
-    .await?;
+    let body = agent_invited_body(creator_name, &agent.display_name);
+    let trigger_message_id =
+        invited_line_in_tx(conn, ws, channel_id, requester, agent.member_id, body).await?;
     insert_admission_in_tx(
         conn,
-        ws,
-        channel_id,
-        requester,
-        invited_line.message.id,
-        required,
-        agent,
-        None,
-        AdmissionMode::PreAdmission,
+        NewAdmission {
+            ws,
+            channel_id,
+            requester,
+            trigger_message_id,
+            required,
+            agent,
+            routing: None,
+            mode: AdmissionMode::PreAdmission,
+            raised_in: RaisedIn::GroupCreation,
+            again_of: None,
+            via_token_id: None,
+        },
     )
     .await
 }
 
+/// Call `agent` into a DM that is there without a message (ADR-0217 증보 2, #8126): the group's line and card, a day to answer,
+/// and no work when it comes in. The caller holds the room's lock and has asked everything a call has to pass.
+pub(super) async fn propose_without_message_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel_id: Uuid,
+    requester: Uuid,
+    required: Vec<Uuid>,
+    agent: &MentionCandidate,
+    via_token_id: Option<Uuid>,
+) -> Result<Uuid, DbError> {
+    let caller: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(ws)
+            .bind(requester)
+            .fetch_one(&mut *conn)
+            .await?;
+    let body = agent_called_body(&caller, &agent.display_name);
+    let trigger_message_id =
+        invited_line_in_tx(conn, ws, channel_id, requester, agent.member_id, body).await?;
+    let raised = insert_admission_in_tx(
+        conn,
+        NewAdmission {
+            ws,
+            channel_id,
+            requester,
+            trigger_message_id,
+            required,
+            agent,
+            routing: None,
+            mode: AdmissionMode::PreAdmission,
+            raised_in: RaisedIn::Conversation,
+            again_of: None,
+            via_token_id,
+        },
+    )
+    .await?;
+    Ok(raised.admission_id)
+}
+
 /// Read the creation-time pre-admission requests already raised for a group DM
 /// when replaying an identical `clientRequestId` (`created: false`, 0 writes).
+/// What was raised in the group afterwards, without a message or again, is not
+/// what making it answered with (#8126).
 pub(crate) async fn load_pre_admissions_in_tx(
     conn: &mut PgConnection,
     ws: Uuid,
@@ -252,12 +411,20 @@ pub(crate) async fn load_pre_admissions_in_tx(
             AND d.requested_by = $3 \
             AND m.type = 'system' \
             AND m.props->>'kind' = $4 \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM approval later \
+               WHERE later.workspace_id = d.workspace_id \
+                 AND later.channel_id = d.channel_id \
+                 AND later.payload->>'dm_admission_id' = d.id::text \
+                 AND later.payload->>$5 = $6) \
           ORDER BY d.agent_member_id ASC, d.id ASC",
     )
     .bind(ws)
     .bind(channel_id)
     .bind(requester)
     .bind(momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED)
+    .bind(momo_messaging::DM_ADMISSION_RAISED_IN_KEY)
+    .bind(momo_messaging::DM_ADMISSION_RAISED_IN_CONVERSATION)
     .fetch_all(&mut *conn)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -272,20 +439,44 @@ pub(crate) async fn load_pre_admissions_in_tx(
     Ok(out)
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn insert_admission_in_tx(
+/// One request for an agent, before it stands.
+pub(super) struct NewAdmission<'a> {
+    pub ws: Uuid,
+    pub channel_id: Uuid,
+    pub requester: Uuid,
+    /// The calling message, or the server's line that stands for it.
+    pub trigger_message_id: Uuid,
+    /// Everybody who is asked, in the order of their ids.
+    pub required: Vec<Uuid>,
+    pub agent: &'a MentionCandidate,
+    pub routing: Option<&'a momo_agent::RequestedRouting>,
+    pub mode: AdmissionMode,
+    pub raised_in: RaisedIn,
+    /// The request that ran out and that this one asks again.
+    pub again_of: Option<Uuid>,
+    pub via_token_id: Option<Uuid>,
+}
+
+pub(super) async fn insert_admission_in_tx(
     conn: &mut PgConnection,
-    ws: Uuid,
-    channel_id: Uuid,
-    requester: Uuid,
-    trigger_message_id: Uuid,
-    required: Vec<Uuid>,
-    agent: &MentionCandidate,
-    routing: Option<&momo_agent::RequestedRouting>,
-    mode: AdmissionMode,
+    new: NewAdmission<'_>,
 ) -> Result<PreAdmissionCreated, DbError> {
+    let NewAdmission {
+        ws,
+        channel_id,
+        requester,
+        trigger_message_id,
+        required,
+        agent,
+        routing,
+        mode,
+        raised_in,
+        again_of,
+        via_token_id,
+    } = new;
     let id = Uuid::new_v4();
-    let expires = Utc::now() + chrono::Duration::minutes(15);
+    // One deadline for the request, its cards and the run they hold.
+    let expires = Utc::now() + raised_in.waits();
     sqlx::query("INSERT INTO dm_agent_admission (id, workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, required_human_ids, connection_id, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
         .bind(id)
         .bind(ws)
@@ -327,12 +518,16 @@ async fn insert_admission_in_tx(
     let action = action_by_id(ACTION_DM_AGENT_ADMIT).expect("registered admission action");
     let is_hosted = agent.hosted_active_connection_id.is_some();
     let mut approval_ids = Vec::with_capacity(required.len());
-    for person in required {
+    for &person in &required {
         let mut payload =
             workspace_action_payload(ACTION_DM_AGENT_ADMIT, &json!({}), None, requester);
         payload["origin"] = json!(ORIGIN);
         payload["dm_admission_id"] = json!(id);
         payload["action"]["pins"] = json!({"target": person});
+        if raised_in == RaisedIn::Conversation {
+            payload[momo_messaging::DM_ADMISSION_RAISED_IN_KEY] =
+                json!(momo_messaging::DM_ADMISSION_RAISED_IN_CONVERSATION);
+        }
         // ADR-0204 증보 6 D6-2: the card carries the same answer the push and the
         // `push_action` refusal give (a consent is read in the conversation: always `Open`).
         let decision =
@@ -370,21 +565,12 @@ async fn insert_admission_in_tx(
         props["origin"] = json!(ORIGIN);
         props["target_member_id"] = json!(person);
         props["requested_for"] = json!(requester);
-        props["summary"] = match mode {
-            AdmissionMode::Mention => json!(format!(
-                "모두 허락하면 {}이 이 대화에 들어와 이후 대화를 보고 답해요. 허락하지 않거나 15분이 지나면 들어오지 않아요.",
-                agent.display_name
-            )),
-            AdmissionMode::PreAdmission => {
-                let subject = momo_agent::korean::attach_particle(
-                    &agent.display_name,
-                    momo_agent::korean::ParticlePair::Subject,
-                );
-                json!(format!(
-                    "모두 허락하면 {subject} 이 대화에 들어와 이후 대화를 봐요. 허락하지 않거나 15분이 지나면 들어오지 않아요."
-                ))
-            }
-        };
+        // What a screen draws the request from, so that it reads no sentence for it (ADR-0217 증보 2, #8126).
+        props["dm_admission_id"] = json!(id);
+        props["agent_member_id"] = json!(agent.member_id);
+        props["requested_by"] = json!(requester);
+        props[PROP_WAITING_MEMBER_IDS] = json!(required);
+        props["summary"] = json!(admission_summary(&agent.display_name, mode, raised_in));
         momo_agent::actions::stamp_decision_mode(&mut props, decision);
         let card = send_message_in_tx(
             conn,
@@ -408,16 +594,18 @@ async fn insert_admission_in_tx(
         .await?;
         momo_agent::attach_request_message_in_tx(conn, ws, approval_id, card.message.id).await?;
     }
+    let mut detail = json!({"channel_id": channel_id});
+    if let Some(again_of) = again_of {
+        detail["again_of"] = json!(again_of);
+    }
     write_audit(
         conn,
         &AuditEntry::new(ws, "dm.agent.admission_requested")
             .by(requester)
             .about(agent.member_id)
             .target("dm_agent_admission", id)
-            .with_schema(
-                "momo.dm_agent_admission.v1",
-                json!({"channel_id": channel_id}),
-            ),
+            .via_token(via_token_id)
+            .with_schema("momo.dm_agent_admission.v1", detail),
     )
     .await?;
     Ok(PreAdmissionCreated {
@@ -426,6 +614,102 @@ async fn insert_admission_in_tx(
         approval_ids,
         expires_at: expires,
     })
+}
+
+/// A card's list of the people who have not answered yet, rewritten on every card of the request with each yes.
+pub(crate) const PROP_WAITING_MEMBER_IDS: &str = "waiting_member_ids";
+/// The request that took the place of this card's, once the call was asked again.
+pub(crate) const PROP_SUPERSEDED_BY: &str = "superseded_by";
+/// Who took the request back, on the cards that were still open then.
+const PROP_CANCELLED_BY: &str = "cancelled_by";
+
+/// The cards of a request, each with its approval, in the order of the approvals. All of them hold the one run.
+async fn cards_of_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    held_run: Uuid,
+) -> Result<Vec<(Uuid, Uuid)>, DbError> {
+    Ok(sqlx::query_as("SELECT id, request_message_id FROM approval WHERE workspace_id = $1 AND run_id = $2 AND request_message_id IS NOT NULL ORDER BY id")
+        .bind(ws)
+        .bind(held_run)
+        .fetch_all(&mut *conn)
+        .await?)
+}
+
+/// After a yes: every card of the request says who is still asked. The card the yes was pressed on is announced by the
+/// decision itself, with its new status.
+async fn say_who_still_waits_in_tx(
+    conn: &mut PgConnection,
+    pressed: &LockedApproval,
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    let ws = pressed.workspace_id;
+    let waiting: Vec<String> = sqlx::query_scalar("SELECT payload->'action'->'pins'->>'target' FROM approval WHERE workspace_id = $1 AND run_id = $2 AND status = 'pending' ORDER BY 1")
+        .bind(ws)
+        .bind(pressed.run_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut patch = json!({});
+    patch[PROP_WAITING_MEMBER_IDS] = json!(waiting);
+    for (approval, card) in cards_of_in_tx(conn, ws, pressed.run_id).await? {
+        momo_messaging::patch_message_props_in_tx(conn, ws, card, &patch).await?;
+        if approval != pressed.id {
+            momo_messaging::emit_message_edited_in_tx(
+                conn,
+                ws,
+                card,
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The cards of a request that ran out, by the run that held it, say which request asks the same again, so that a screen
+/// folds them.
+pub(super) async fn supersede_cards_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    held_run: Uuid,
+    new: Uuid,
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    let mut patch = json!({});
+    patch[PROP_SUPERSEDED_BY] = json!(new);
+    for (_, card) in cards_of_in_tx(conn, ws, held_run).await? {
+        momo_messaging::patch_message_props_in_tx(conn, ws, card, &patch).await?;
+        momo_messaging::emit_message_edited_in_tx(
+            conn,
+            ws,
+            card,
+            momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// A request is about to be taken back by `member`: its open cards say by whom. No line says it, and whoever called tells
+/// from this whether it was they or somebody who was asked (ADR-0217 증보 2, #8126). The cards are announced when they close,
+/// right after this.
+pub(super) async fn say_who_takes_it_back_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    held_run: Uuid,
+    member: Uuid,
+) -> Result<(), DbError> {
+    let open: Vec<Uuid> = sqlx::query_scalar("SELECT request_message_id FROM approval WHERE workspace_id = $1 AND run_id = $2 AND status = 'pending' AND request_message_id IS NOT NULL ORDER BY id")
+        .bind(ws)
+        .bind(held_run)
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut patch = json!({});
+    patch[PROP_CANCELLED_BY] = json!(member);
+    for card in open {
+        momo_messaging::patch_message_props_in_tx(conn, ws, card, &patch).await?;
+    }
+    Ok(())
 }
 
 /// An admission that will not be granted: every still-pending card of it becomes `cancelled` (props
@@ -466,6 +750,79 @@ pub(crate) async fn cancel_unadmitted_in_tx(
     Ok(())
 }
 
+/// A request whose time ran out before a sweep came by: its cards and the run they hold end as the sweep ends them
+/// (`approval_sweep::settle_expired_in_tx`), so that a call that is asked again never has two requests open. The caller holds
+/// the locks of its cards and then the room's, and announces the cards itself ([`supersede_cards_in_tx`]).
+pub(super) async fn settle_overdue_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    held_run: Uuid,
+    lifecycle_events_enabled: bool,
+) -> Result<(), DbError> {
+    let now = Utc::now();
+    let open: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as("SELECT id, request_message_id FROM approval WHERE workspace_id = $1 AND run_id = $2 AND status = 'pending' ORDER BY id")
+        .bind(ws)
+        .bind(held_run)
+        .fetch_all(&mut *conn)
+        .await?;
+    for (approval, card) in open {
+        momo_agent::mark_approval_expired_in_tx(conn, approval, now, CONSENT_EXPIRED).await?;
+        momo_outbox::enqueue_approval_resolved_in_tx(
+            conn,
+            ws,
+            approval,
+            channel,
+            "expired",
+            now,
+            lifecycle_events_enabled,
+        )
+        .await?;
+        if let Some(card) = card {
+            let patch =
+                momo_agent::decided_props_patch("expired", None, now, Some(CONSENT_EXPIRED));
+            momo_messaging::patch_message_props_in_tx(conn, ws, card, &patch).await?;
+        }
+        let ended = momo_agent::end_parked_run_in_tx(
+            conn,
+            held_run,
+            momo_agent::RunStatus::TimedOut,
+            &json!({"code": "approval_expired", "approval_id": approval}),
+        )
+        .await?;
+        if ended {
+            // ADR-0200 증보 8 L4 (#6067): the eye comes off — same tx.
+            momo_messaging::status_reaction::on_run_terminal_in_tx(conn, ws, held_run).await?;
+            super::shared::emit_terminal_agent_status(
+                conn,
+                ws,
+                channel,
+                agent,
+                held_run,
+                momo_agent::RunStatus::TimedOut,
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `run` only holds a request to let its agent into a DM: no work was started, and what stops it takes the request
+/// back (ADR-0217 증보 2, #8126).
+pub(super) async fn run_only_asks_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    run: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar("SELECT COALESCE(input->>'hold' = 'channel_grant' AND input->>'dm_admission_id' IS NOT NULL, false) FROM agent_run WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(run)
+        .fetch_optional(&mut *conn)
+        .await?
+        .unwrap_or(false))
+}
+
 /// ADR-0177 증보 D16-2, first half: take the row locks of the still-pending cards of every pending
 /// admission in this DM **before** the `channel_seq` row — the order a vote takes them (the decision
 /// route locks its card, then [`vote_in_tx`] locks the room) — so a leave and a vote never wait on
@@ -491,7 +848,19 @@ pub(crate) async fn cancel_pending_admissions_in_tx(
 ) -> Result<usize, DbError> {
     let pending: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM dm_agent_admission WHERE workspace_id = $1 AND channel_id = $2 AND admitted_at IS NULL AND revoked_at IS NULL ORDER BY id FOR UPDATE")
         .bind(workspace_id).bind(channel_id).fetch_all(&mut *conn).await?;
-    for admission_id in &pending {
+    call_off_in_tx(conn, workspace_id, &pending, None, message_refs_enabled).await?;
+    Ok(pending.len())
+}
+
+/// End each of these admissions, none of them granted, with the run that holds it.
+async fn call_off_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    admissions: &[Uuid],
+    reason: Option<&Value>,
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    for admission_id in admissions {
         let run_ids: Vec<Uuid> = sqlx::query_scalar("SELECT DISTINCT run_id FROM approval WHERE workspace_id = $1 AND payload->>'dm_admission_id' = $2 AND run_id IS NOT NULL")
             .bind(workspace_id).bind(admission_id.to_string()).fetch_all(&mut *conn).await?;
         cancel_unadmitted_in_tx(
@@ -499,11 +868,69 @@ pub(crate) async fn cancel_pending_admissions_in_tx(
             workspace_id,
             *admission_id,
             &run_ids,
-            None,
+            reason,
             message_refs_enabled,
         )
         .await?;
     }
+    Ok(())
+}
+
+/// The requests of this DM that can never be granted any more end as a rejection would (ADR-0217 결정 3 · 증보 2, #8126): the
+/// people who sit there now are not the ones who called and were asked. Somebody was suspended or left the workspace, or came
+/// back.
+///
+/// The caller holds the room's lock and gives the people as [`humans`] read them under it. It has asked before whether anything
+/// new may be said there: somebody away is missing from these people, and a block must not be told from that (ADR-0241 D6).
+/// A request whose time is up stays for the sweep. It ran out, and that can be asked again.
+pub(super) async fn call_off_requests_of_other_people_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    people: &[Uuid],
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    let dead: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT d.id FROM dm_agent_admission d \
+          WHERE d.workspace_id = $1 AND d.channel_id = $2 AND d.admitted_at IS NULL AND d.revoked_at IS NULL \
+            AND d.expires_at > clock_timestamp() \
+            AND ARRAY(SELECT unnest(d.required_human_ids || d.requested_by) ORDER BY 1) IS DISTINCT FROM $3::uuid[] \
+            AND EXISTS (SELECT 1 FROM approval a WHERE a.workspace_id = d.workspace_id \
+                           AND a.payload->>'dm_admission_id' = d.id::text AND a.status = 'pending') \
+          ORDER BY d.id FOR UPDATE OF d",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(people)
+    .fetch_all(&mut *conn)
+    .await?;
+    call_off_in_tx(conn, workspace_id, &dead, None, message_refs_enabled).await
+}
+
+/// The requests for an agent that is archived end with its other runs, in every DM (ADR-0217 증보 2, #8126). Returns how many
+/// there were.
+///
+/// Their cards are locked first, as a vote takes them. A card that is open under its lock belongs to a request that nobody
+/// granted, because the last yes needs that lock.
+pub(super) async fn cancel_pending_admissions_of_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    reason: &Value,
+    message_refs_enabled: bool,
+) -> Result<usize, DbError> {
+    let mut pending: Vec<Uuid> = sqlx::query_scalar("SELECT d.id FROM approval a JOIN dm_agent_admission d ON d.workspace_id = a.workspace_id AND a.payload->>'dm_admission_id' = d.id::text WHERE a.workspace_id = $1 AND d.agent_member_id = $2 AND d.admitted_at IS NULL AND d.revoked_at IS NULL AND a.status = 'pending' ORDER BY a.id FOR UPDATE OF a")
+        .bind(workspace_id).bind(agent_member_id).fetch_all(&mut *conn).await?;
+    pending.sort_unstable();
+    pending.dedup();
+    call_off_in_tx(
+        conn,
+        workspace_id,
+        &pending,
+        Some(reason),
+        message_refs_enabled,
+    )
+    .await?;
     Ok(pending.len())
 }
 
@@ -565,9 +992,12 @@ pub(crate) async fn cancel_admissions_of_message_in_tx(
 pub(crate) enum VoteRefusal {
     /// Caller is not the card's pinned human target.
     Forbidden,
-    /// Malformed payload, closed room, settled/revoked admission, audience
-    /// changed, or agent no longer invocable.
+    /// Malformed payload, closed room, or agent no longer invocable.
     Invalid,
+    /// The request is over: only this card was left open, or its people changed and it
+    /// has just ended for all of them. There is nothing to decide: the card is closed
+    /// and the person is told how it stands (#8126).
+    Over,
     /// Room already has 10 active participants (`dm_active_member_count >= 10`)
     /// and the target agent is not already seated (ADR-0221 D4).
     MemberCap,
@@ -582,7 +1012,7 @@ pub(crate) enum VoteRefusal {
 /// `membership_dm_member_cap_trg` (ADR-0221 D4), under the caller's `lock_room`
 /// (`channel_seq FOR UPDATE`) lock, so suspended seats and concurrent writes
 /// observe one consistent count.
-async fn dm_room_at_member_cap_in_tx(
+pub(super) async fn dm_room_at_member_cap_in_tx(
     conn: &mut PgConnection,
     ws: Uuid,
     channel: Uuid,
@@ -642,7 +1072,7 @@ pub(crate) async fn vote_in_tx(
             .try_get::<Option<chrono::DateTime<Utc>>, _>("admitted_at")?
             .is_some()
     {
-        return Ok(Err(VoteRefusal::Invalid));
+        return Ok(Err(VoteRefusal::Over));
     }
     if approve && expires > Utc::now() {
         // Before the audience is looked at: somebody away is missing from it, and that has the same answer as a block.
@@ -660,18 +1090,39 @@ pub(crate) async fn vote_in_tx(
         let mut expected = required.clone();
         expected.push(requester);
         expected.sort_unstable();
-        let connection: Option<Uuid> = row.try_get("connection_id")?;
-        if humans(conn, approval.workspace_id, approval.channel_id).await? != expected
-            || !super::agent_mentions::reprove_dm_admission_in_tx(
+        if humans(conn, approval.workspace_id, approval.channel_id).await? != expected {
+            // Not among the people it was made for: their yeses can never come together (결정 3). It ends for everybody now,
+            // not at its time (#8126). The pressed card is announced with the answer, the others here.
+            momo_agent::cancel_pending_approval_in_tx(
                 conn,
-                state,
                 approval.workspace_id,
-                approval.channel_id,
-                requester,
-                agent_id,
-                connection,
+                approval.id,
+                Utc::now(),
             )
-            .await?
+            .await?;
+            cancel_unadmitted_in_tx(
+                conn,
+                approval.workspace_id,
+                id,
+                &[approval.run_id],
+                None,
+                state.message_refs_enabled,
+            )
+            .await?;
+            return Ok(Err(VoteRefusal::Over));
+        }
+        let connection: Option<Uuid> = row.try_get("connection_id")?;
+        if !super::agent_mentions::reprove_dm_admission_in_tx(
+            conn,
+            state,
+            approval.workspace_id,
+            approval.channel_id,
+            requester,
+            agent_id,
+            connection,
+            &approval.run_input,
+        )
+        .await?
         {
             return Ok(Err(VoteRefusal::Invalid));
         }
@@ -693,8 +1144,7 @@ pub(crate) async fn vote_in_tx(
     };
     let now = Utc::now();
     let transitioned = if status == "expired" {
-        momo_agent::mark_approval_expired_in_tx(conn, approval.id, now, "DM consent expired")
-            .await?
+        momo_agent::mark_approval_expired_in_tx(conn, approval.id, now, CONSENT_EXPIRED).await?
     } else {
         momo_agent::mark_approval_decided_in_tx(conn, approval.id, status, person, now, None)
             .await?
@@ -723,6 +1173,7 @@ pub(crate) async fn vote_in_tx(
         .await?;
         return Ok(Ok(status));
     }
+    say_who_still_waits_in_tx(conn, approval, state.message_refs_enabled).await?;
     let complete: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS p(member_id) WHERE NOT EXISTS (SELECT 1 FROM approval a WHERE a.workspace_id = $1 AND a.payload->>'dm_admission_id' = $3 AND a.payload->'action'->'pins'->>'target' = p.member_id::text AND a.status = 'approved' AND a.expires_at > now()))")
         .bind(approval.workspace_id).bind(&required).bind(id.to_string()).fetch_one(&mut *conn).await?;
     if !complete {
@@ -743,6 +1194,7 @@ pub(crate) async fn vote_in_tx(
         requester,
         agent_id,
         connection,
+        &approval.run_input,
     )
     .await?
     {
@@ -785,8 +1237,8 @@ pub(crate) async fn vote_in_tx(
         approval.channel_id,
         person,
         agent_id,
-        &format!("{name}이 들어왔어요 · 이후 대화를 봐요"),
-        momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_JOINED,
+        &joined_body(&name),
+        json!({"event": momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_JOINED}),
     )
     .await?
     {
@@ -825,16 +1277,25 @@ pub(crate) async fn vote_in_tx(
     Ok(Ok(status))
 }
 
-/// A line about an agent that came or went. `false`: the conversation takes nothing new, and there is none (ADR-0241 D6, #8175).
-async fn system_line(
+/// A line about an agent that came or went, or that now answers at other times (`dm_agent_answers`, #8097). `event` is
+/// `{"event": …}` and what else a client needs to say it in its reader's language. `false`: the conversation takes nothing
+/// new, and there is none (ADR-0241 D6, #8175).
+pub(super) async fn system_line(
     conn: &mut PgConnection,
     ws: Uuid,
     channel: Uuid,
     author: Uuid,
     agent: Uuid,
     body: &str,
-    event: &str,
+    event: Value,
 ) -> Result<bool, DbError> {
+    let mut props = json!({
+        "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+        "agent_member_id": agent,
+    });
+    if let (Some(props), Value::Object(event)) = (props.as_object_mut(), event) {
+        props.extend(event);
+    }
     let sent = send_line_or_skip_in_tx(
         conn,
         ws,
@@ -843,11 +1304,7 @@ async fn system_line(
             author_member_id: author,
             message_type: MessageType::System,
             body: Some(body.into()),
-            props: json!({
-                "kind": momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
-                "agent_member_id": agent,
-                "event": event,
-            }),
+            props,
             root_id: None,
             reply_to_id: None,
             client_msg_id: None,
@@ -941,8 +1398,8 @@ async fn remove_seated_agent_under_room_lock_in_tx(
         channel,
         actor,
         agent,
-        &format!("{name}을 내보냈어요 · 이제 이 대화를 보지 못해요"),
-        momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+        &removed_body(&name),
+        json!({"event": momo_messaging::DM_AGENT_MEMBERSHIP_EVENT_REMOVED}),
     )
     .await?;
     write_audit(
@@ -1074,7 +1531,7 @@ mod tests {
     /// ADR-0221 D6 ⑪: pre-admission card wording omits 「부른 메시지 하나」 on the
     /// reading-scope row, and adds the hosted external-runtime delivery row only
     /// when the agent runs on a hosted runtime. `@`-mention cards keep their
-    /// existing wording untouched.
+    /// reading scope, and say the same of an external runtime (#8097).
     #[test]
     fn admission_card_rows_match_mode_and_hosted_runtime_contract() {
         let pre_managed = admission_card_rows("루나", "luna", false, AdmissionMode::PreAdmission);
@@ -1105,11 +1562,14 @@ mod tests {
         assert_eq!(pre_hosted[3]["label"], json!("내보내기"));
 
         let mention = admission_card_rows("루나", "luna", true, AdmissionMode::Mention);
-        assert_eq!(mention.len(), 3, "{mention:?}");
+        assert_eq!(mention.len(), 4, "{mention:?}");
         assert_eq!(
             mention[1]["value"],
             json!("들어온 뒤의 글과 부른 메시지 하나만 봐요. 이전 대화는 보지 않아요.")
         );
+        assert_eq!(mention[2], pre_hosted[2], "{mention:?}");
+        let mention_managed = admission_card_rows("루나", "luna", false, AdmissionMode::Mention);
+        assert_eq!(mention_managed.len(), 3, "{mention_managed:?}");
     }
 
     /// ADR-0221 D6: server-written `agent_invited` system line uses proper Korean
@@ -1128,6 +1588,52 @@ mod tests {
             agent_invited_body("앨리스", "Hermes"),
             "앨리스님이 Hermes을(를) 이 대화에 부르고 싶어 해요"
         );
+    }
+
+    /// ADR-0217 증보 2 (#8126): the card says the time its request has, which where it was raised decides and nothing else,
+    /// and every sentence of an agent's coming and going has the particle its name wants.
+    #[test]
+    fn every_sentence_has_its_time_and_its_particle() {
+        use AdmissionMode::{Mention, PreAdmission};
+        use RaisedIn::{Conversation, GroupCreation};
+        let day = 24 * 60 * 60;
+        for (raised_in, seconds, said) in [
+            (GroupCreation, 15 * 60, "15분이 지나면"),
+            (Conversation, day, "하루가 지나면"),
+        ] {
+            assert_eq!(raised_in.waits().as_secs(), seconds);
+            for mode in [Mention, PreAdmission] {
+                let summary = admission_summary("코메토", mode, raised_in);
+                assert!(summary.contains(said), "{summary}");
+                assert!(summary.contains("코메토가 이 대화에 들어와"), "{summary}");
+            }
+        }
+        assert_eq!(
+            admission_summary("루닛", Mention, Conversation),
+            "모두 허락하면 루닛이 이 대화에 들어와 이후 대화를 보고 답해요. 허락하지 않거나 하루가 지나면 들어오지 않아요."
+        );
+        assert_eq!(
+            admission_summary("코메토", PreAdmission, Conversation),
+            "모두 허락하면 코메토가 이 대화에 들어와 이후 대화를 봐요. 허락하지 않거나 하루가 지나면 들어오지 않아요."
+        );
+        for (agent, called, joined, removed) in [
+            (
+                "코메토",
+                "서연님이 코메토를 불렀어요",
+                "코메토가 들어왔어요 · 이후 대화를 봐요",
+                "코메토를 내보냈어요 · 이제 이 대화를 보지 못해요",
+            ),
+            (
+                "루닛",
+                "서연님이 루닛을 불렀어요",
+                "루닛이 들어왔어요 · 이후 대화를 봐요",
+                "루닛을 내보냈어요 · 이제 이 대화를 보지 못해요",
+            ),
+        ] {
+            assert_eq!(agent_called_body("서연", agent), called);
+            assert_eq!(joined_body(agent), joined);
+            assert_eq!(removed_body(agent), removed);
+        }
     }
 
     /// ADR-0221 D6: `is_admission_only` is true strictly for boolean `true` in the

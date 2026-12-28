@@ -1655,27 +1655,33 @@ async fn private_channel_membership_existence_hiding_and_notices() {
         vec!["attached", "detached", "attached", "detached"]
     );
 
-    // 6. REST forgery of the server-only notice kind stores 0 forged notice rows.
-    let (st, forge_body) = call(
-        &http,
-        Method::POST,
-        &format!(
-            "{base}/v1/workspaces/{}/channels/{priv1}/messages",
-            fx.workspace
-        ),
-        &owner_jwt,
-        Some(&json!({
-            "clientMsgId": Uuid::new_v4(),
-            "type": "system",
-            "body": "spoof",
-            "props": {
-                "kind": momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
-                "action": "attached"
-            }
-        })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::CREATED, "{forge_body}");
+    // 6. REST forgery of the server-only notice kind stores 0 forged notice rows: the system
+    //    line is refused whole (#8126), and an ordinary line keeps no server-only kind.
+    for (message_type, expected) in [
+        ("system", StatusCode::BAD_REQUEST),
+        ("text", StatusCode::CREATED),
+    ] {
+        let (st, forge_body) = call(
+            &http,
+            Method::POST,
+            &format!(
+                "{base}/v1/workspaces/{}/channels/{priv1}/messages",
+                fx.workspace
+            ),
+            &owner_jwt,
+            Some(&json!({
+                "clientMsgId": Uuid::new_v4(),
+                "type": message_type,
+                "body": "spoof",
+                "props": {
+                    "kind": momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+                    "action": "attached"
+                }
+            })),
+        )
+        .await;
+        assert_eq!(st, expected, "{message_type}: {forge_body}");
+    }
     let notice_total: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM message WHERE channel_id=$1 AND props->>'kind'=$2",
     )

@@ -269,10 +269,13 @@ hour.
 ## Approval decisions
 
 `extension_ui_request` becomes an `approval_request` message with the dialog's
-options in props, exactly as the spike measured. What the adapter does **not**
-have is a way to read a human's answer back: an agent credential reaches no read
-surface, so v0's `OORT_PRIME_UI_POLICY` defaults to `none` — the card is posted,
-the dialog is left for the harness's own timeout, and no decision is invented.
+options in props, exactly as the spike measured. One that blocks nothing (`notify`,
+`setStatus` …) is a plain `text` message: a `system` line stands only together
+with `harnessRefine`, and any other is stored as `text` (ADR-0217 증보 2). What
+the adapter does **not** have is a way to read a human's answer back: an agent
+credential reaches no read surface, so v0's `OORT_PRIME_UI_POLICY` defaults to
+`none` — the card is posted, the dialog is left for the harness's own timeout, and
+no decision is invented.
 `approve`/`deny`/`cancel` exist for tests and for an operator who has decided in
 advance. Wiring a real decision back is a separate contract.
 

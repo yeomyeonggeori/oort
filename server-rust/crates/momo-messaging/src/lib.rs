@@ -66,6 +66,8 @@ pub mod attachment;
 pub mod attachment_media;
 pub mod attachment_reclaim;
 pub mod avatar_reclaim;
+/// ADR-0217 증보 2026-12-28 (#8097) — whom a message is said to when nobody is tagged in it: the half read from words.
+pub mod called;
 pub mod channel;
 pub mod channel_browse;
 pub mod channel_icon;
@@ -73,6 +75,8 @@ pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
 pub mod channel_viewing;
+/// #8092 — the context window of a job, brought up to date when the job is handed out.
+pub mod context_refresh;
 /// ADR-0239 D1 ~ D4 (#8126) — the newest line of every conversation a person is in.
 pub mod conversation_latest;
 pub mod dm;
@@ -252,6 +256,7 @@ pub use channel_preview::{
 };
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
+pub use context_refresh::{refresh_context_windows_in_tx, ContextEntry};
 pub use conversation_latest::{
     latest_lines_in_tx, LatestLine, LATEST_LIMIT_MAX, LATEST_TIMEOUT_MS,
 };
@@ -264,10 +269,12 @@ pub use dm::{
     validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
     DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
     GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
-    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
-    DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
-    DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
-    DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
+    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_ADMISSION_RAISED_IN_CONVERSATION,
+    DM_ADMISSION_RAISED_IN_KEY, DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE,
+    DM_AGENT_MEMBERSHIP_EVENT_JOINED, DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+    DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_CALL_WAIT, DM_LIST_LIMIT, DM_SYSTEM_KIND_AGENT_INVITED,
+    DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED, DM_SYSTEM_KIND_MEMBER_LEFT,
+    DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_CREATION_CALL_WAIT,
     GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
     GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS, GROUP_DM_DEFAULT_MAX_PER_DAY,
     GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS, GROUP_DM_MAX_MEMBERS,
@@ -480,10 +487,11 @@ pub use presence::{
 };
 pub use read_state::{
     build_read_state_payload, contains_mention, contains_mention_with_aliases, effective_cursor,
-    list_read_state, list_read_state_projection, mention_id_token, read_state_channel,
-    record_mentions_in_tx, speaks_to_another_in_tx, unread_count, update_read_cursor_in_tx,
-    update_read_cursor_with_intent_in_tx, MarkUnreadWrite, ReadCursorOutcome, ReadCursorUpdate,
-    ReadIntent, ReadState, ReadStateProjection, SpeaksToAnother, MENTION_PROPS_KEY,
+    first_called_in_tx, list_read_state, list_read_state_projection, mention_id_token,
+    read_state_channel, record_mentions_in_tx, speaks_to_another_in_tx, unread_count,
+    update_read_cursor_in_tx, update_read_cursor_with_intent_in_tx, MarkUnreadWrite,
+    ReadCursorOutcome, ReadCursorUpdate, ReadIntent, ReadState, ReadStateProjection,
+    SpeaksToAnother, MENTION_PROPS_KEY,
 };
 pub use refine::{
     harness_refine_client_msg_id, harness_refine_input_props, validate_harness_refine,

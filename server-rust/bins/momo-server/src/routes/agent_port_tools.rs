@@ -2459,6 +2459,7 @@ async fn message_post(
                 // job's channel, at the run's answer root (the called message's thread; a 1:1's main
                 // flow). Anywhere else: refused, nothing written, one audit row. Such a post also
                 // routes no mention: what the agent writes in that work wakes no other agent.
+                let mut root_id = root_id;
                 let mut teammate_post = false;
                 let mut signal_post = false;
                 let mut teammate_scope = None;
@@ -2501,6 +2502,20 @@ async fn message_post(
                     let scope =
                         handle_job_scope_in_tx(conn, caller, run.job_id, run.run_id).await?;
                     if matches!(scope, momo_agent::teammate_call::JobScope::Teammate { .. }) {
+                        // #8097 (ADR-0148 증보 2026-12-28): the guide an agent was joined with may still say that
+                        // the message that called it is the `rootId` here. Where the run answers in the
+                        // conversation itself that means the same place, and the post goes there. It opens
+                        // no thread, and a message that is gone is refused as it always was.
+                        if let Some(called_by) = root_id.filter(|root| {
+                            run.answer_root_id.is_none() && run.trigger_message_id == Some(*root)
+                        }) {
+                            if validate_thread_root_in_tx(conn, channel_id, called_by)
+                                .await?
+                                .is_ok()
+                            {
+                                root_id = None;
+                            }
+                        }
                         if !momo_agent::teammate_call::teammate_post_place_allowed(
                             scope,
                             channel_id,
@@ -2772,6 +2787,7 @@ async fn message_post(
                             shared_runner_allowed_models: &shared_runner_allowed_models,
                             routing: None,
                             called_from_app: false,
+                            typed_now: false,
                         },
                     )
                     .await?
@@ -2879,6 +2895,7 @@ async fn post_handle_run_in_tx(
         run_id: handle.run_id,
         job_id: handle.job_id,
         channel_id: run.channel_id,
+        trigger_message_id: run.trigger_message_id,
         answer_root_id: run.trigger_root_id,
         lease_active,
     }))
@@ -2890,6 +2907,8 @@ struct PostHandleRun {
     run_id: Uuid,
     job_id: i64,
     channel_id: Uuid,
+    /// The message that called.
+    trigger_message_id: Option<Uuid>,
     /// `agent_run`'s answer root (`GatewayRunSnapshot::trigger_root_id`) — the one place a
     /// teammate's job may post.
     answer_root_id: Option<Uuid>,
@@ -3311,8 +3330,8 @@ async fn jobs_claim(
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
                 // (`job_conversation`). Bounded: one page per job, for the first
-                // few jobs of the call. `work.recentMessages` stays what it was —
-                // the snapshot taken when the job was queued.
+                // few jobs of the call. `work.recentMessages` is the window the job
+                // was queued with, brought up to date below.
                 if content_allowed
                     && (!is_signal_job || signal_scope.is_some())
                     && jobs.len() < CLAIM_CONVERSATION_JOBS
@@ -3333,6 +3352,16 @@ async fn jobs_claim(
                 }
                 jobs.push(entry);
             }
+            // #8092: whatever the rules above left of the windows leaves as it is now — every job
+            // of the call in one statement.
+            momo_messaging::refresh_context_windows_in_tx(
+                conn,
+                caller.agent_member_id,
+                jobs.iter_mut()
+                    .filter_map(|job| job.pointer_mut("/work/recentMessages")?.as_array_mut())
+                    .collect(),
+            )
+            .await?;
             Ok(Ok(jobs))
         })
     })
@@ -3758,6 +3787,17 @@ async fn job_start(
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
             }
+            // #8092: the window leaves as it is now, taken up again too.
+            momo_messaging::refresh_context_windows_in_tx(
+                conn,
+                caller.agent_member_id,
+                answer
+                    .pointer_mut("/job/work/recentMessages")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .collect(),
+            )
+            .await?;
             Ok(Ok(answer))
         })
     })

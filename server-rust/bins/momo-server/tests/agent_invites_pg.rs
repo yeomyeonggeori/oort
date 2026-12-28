@@ -2598,14 +2598,18 @@ async fn the_notice_list_carries_invite_actions_only_when_asked() {
     let w = World::boot().await;
     let made = w.invite().await;
     w.enter(&made).await;
-    let audit = w
-        .text(&format!(
-            "SELECT id::text FROM audit_log WHERE target_id = '{}' LIMIT 1",
-            made.id
-        ))
-        .await
-        .unwrap();
     let editor = w.person("admin").await;
+    // Its own audit row: the invite's rows already carry a notice for this admin, and a row has one notice per person.
+    let audit = Uuid::new_v4();
+    run(
+        &w.su,
+        &format!(
+            "INSERT INTO audit_log (id, workspace_id, actor_member_id, action) \
+             VALUES ('{audit}', '{}', '{}', 'iv.profile_changed')",
+            w.ws, editor.id
+        ),
+    )
+    .await;
     run(
         &w.su,
         &format!(

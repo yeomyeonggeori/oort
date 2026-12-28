@@ -11,6 +11,7 @@
 //! | a web search of a version the model does not have | 400 | `/agents-and-tools/tool-use/web-search-tool` |
 //! | a thought that does not fit under `max_tokens` | 200, no text, `stop_reason: max_tokens` | `/build-with-claude/thinking/reference/configuration` |
 //! | something it will not go on with | 200, `stop_reason: refusal` | `/build-with-claude/refusals-and-fallback` |
+//! | something it looks up | 200, `server_tool_use` · `web_search_tool_result` · text | the shape `src/anthropic.rs` is tested with |
 //!
 //! (The addresses go on from `https://platform.claude.com/docs/en`.) That a message may not be empty is on none
 //! of these pages; the adapter has always gone by it. Every socket is the loopback: nothing here speaks to a
@@ -66,6 +67,8 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 
 pub enum Reply {
     Text(String),
+    /// It searched the web once, on its own side, and says what it found.
+    Found(String),
     /// It calls this tool with this.
     Call(&'static str, Value),
     /// It will not go on. This much it had written.
@@ -324,6 +327,7 @@ fn answer(mind: &Mind, body: &Value) -> Value {
     }
     let mut stop = json!({"stop_reason": "end_turn"});
     let mut spent = thought;
+    let mut searches = 0;
     if thought > 0 && thought >= ceiling {
         // it was still thinking when the ceiling came
         spent = ceiling;
@@ -337,6 +341,18 @@ fn answer(mind: &Mind, body: &Value) -> Value {
                     stop = json!({"stop_reason": "max_tokens"});
                 }
                 content.push(json!({"type": "text", "text": said}));
+            }
+            Reply::Found(text) => {
+                spent += text.chars().count() as i64;
+                searches = 1;
+                content.extend([
+                    json!({"type": "server_tool_use", "id": "srvtoolu_today", "name": "web_search",
+                           "input": {"query": "today"}}),
+                    json!({"type": "web_search_tool_result", "tool_use_id": "srvtoolu_today", "content": [
+                        {"type": "web_search_result", "url": "https://example.com/today", "title": "today",
+                         "encrypted_content": "c2VhbGVk", "page_age": null}]}),
+                    json!({"type": "text", "text": text}),
+                ]);
             }
             Reply::Call(tool, input) => {
                 spent += 40;
@@ -356,12 +372,16 @@ fn answer(mind: &Mind, body: &Value) -> Value {
             }
         }
     }
-    json!({
+    let mut message = json!({
         "id": "msg_today", "type": "message", "role": "assistant", "model": name, "content": content,
         "stop_reason": stop["stop_reason"], "stop_details": stop["stop_details"],
         "usage": {"input_tokens": READ, "output_tokens": spent,
                   "output_tokens_details": {"thinking_tokens": thought.min(ceiling)}},
-    })
+    });
+    if searches > 0 {
+        message["usage"]["server_tool_use"] = json!({"web_search_requests": searches});
+    }
+    message
 }
 
 /// A message as its events, each part after the time it took: what it wrote, and last of all how it ended.
@@ -399,13 +419,15 @@ fn events(message: &Value, pace: u64) -> Vec<(Duration, String)> {
                 });
                 (json!({"type": "text", "text": ""}), slices.collect())
             }
-            Some("tool_use") => (
-                json!({"type": "tool_use", "id": block["id"], "name": block["name"], "input": {}}),
+            Some("tool_use" | "server_tool_use") => (
+                json!({"type": block["type"], "id": block["id"], "name": block["name"], "input": {}}),
                 vec![(
                     Duration::ZERO,
                     json!({"type": "input_json_delta", "partial_json": block["input"].to_string()}),
                 )],
             ),
+            // comes whole, with no delta
+            Some("web_search_tool_result") => (block.clone(), Vec::new()),
             _ => {
                 let thought = &message["usage"]["output_tokens_details"]["thinking_tokens"];
                 (
@@ -436,12 +458,15 @@ fn events(message: &Value, pace: u64) -> Vec<(Duration, String)> {
             json!({"type": "content_block_stop", "index": index}),
         );
     }
+    let mut usage = message["usage"].clone();
+    usage
+        .as_object_mut()
+        .map(|usage| usage.remove("input_tokens"));
     let ended = event(
         "message_delta",
         json!({"type": "message_delta",
                "delta": {"stop_reason": message["stop_reason"], "stop_details": message["stop_details"]},
-               "usage": {"output_tokens": message["usage"]["output_tokens"],
-                         "output_tokens_details": message["usage"]["output_tokens_details"]}}),
+               "usage": usage}),
     ) + &event("message_stop", json!({"type": "message_stop"}));
     parts.push((wait, written));
     // What was written before a refusal has been read by then: the end comes a while after it.

@@ -26,6 +26,7 @@ pub mod member_block;
 pub mod migrate;
 pub mod moderation;
 pub mod pool;
+pub mod small_dm;
 pub mod tenant;
 
 pub use alert_audit::{

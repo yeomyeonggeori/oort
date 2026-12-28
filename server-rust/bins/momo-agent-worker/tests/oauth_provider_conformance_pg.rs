@@ -45,6 +45,7 @@
 //! | `b54_7_a_grant_is_not_spent_while_the_vault_cannot_be_read` | refresh although the second look failed |
 //! | `b54_9_a_new_login_outlasts_a_database_that_stands_still` (ADR-0245 CQ1-7, #8097) | let nobody wait longer than two seconds for a connection of the pool |
 //! | `b54_8_a_turn_that_is_cut_off_puts_its_new_login_away_first` (ADR-0245 CQ4-4) | cut a turn off without asking for the lock of `refresh_and_reseal` |
+//! | `b54_10_the_conversation_is_read_when_the_new_login_is_there` (#8092) | bring the conversation up to date before `refresh_and_reseal`, not after it |
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -451,6 +452,8 @@ struct MockState {
     token_calls: Vec<(String, Option<String>)>,
     /// `(authorization_header, chatgpt_account_id_header)` per chat call.
     chat_calls: Vec<(String, Option<String>)>,
+    /// What each chat call asked.
+    chat_bodies: Vec<String>,
 }
 
 impl MockState {
@@ -465,6 +468,7 @@ impl MockState {
             token_arrivals: 0,
             token_calls: Vec::new(),
             chat_calls: Vec::new(),
+            chat_bodies: Vec::new(),
         }
     }
 }
@@ -544,9 +548,9 @@ async fn handle_connection(mut socket: TcpStream, state: Arc<Mutex<MockState>>) 
         tokio::time::sleep(delay).await;
         token_response(&state, &body)
     } else if target.starts_with("/v1/chat/completions") {
-        chat_response(&state, &headers, Wire::ChatCompletions)
+        chat_response(&state, &headers, &body, Wire::ChatCompletions)
     } else if target.starts_with("/v1/responses") {
-        chat_response(&state, &headers, Wire::Responses)
+        chat_response(&state, &headers, &body, Wire::Responses)
     } else {
         (404, json!({"error": {"message": "no such route"}}))
     };
@@ -623,6 +627,7 @@ const MOCK_REPLY: &str = "구독 OAuth로 답합니다";
 fn chat_response(
     state: &Arc<Mutex<MockState>>,
     headers: &HashMap<String, String>,
+    body: &str,
     wire: Wire,
 ) -> (u16, Value) {
     let authorization = headers.get("authorization").cloned().unwrap_or_default();
@@ -631,6 +636,7 @@ fn chat_response(
     state
         .chat_calls
         .push((authorization.clone(), account_id.clone()));
+    state.chat_bodies.push(body.to_string());
 
     if authorization != format!("Bearer {}", state.live_access_token) {
         return (401, json!({"error": {"message": "invalid access token"}}));
@@ -1496,5 +1502,114 @@ async fn b54_9_a_new_login_outlasts_a_database_that_stands_still() {
         }
         stop.send(()).expect("the worker runs");
         running.await.expect("and leaves");
+    }
+}
+
+/// #8092. The token has run out, and the company takes three seconds to hand out another. A line that somebody deletes
+/// meanwhile is not in what the model is asked then, and one that is edited has its new words. Left alone, both are in it
+/// as they were queued.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_10_the_conversation_is_read_when_the_new_login_is_there() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    for changed in [false, true] {
+        settle_residual_worker_jobs(&su).await;
+        clear_provider_link(&worker_pool).await;
+        let tenant = seed_tenant(&su).await;
+        let mut state = MockState::new("rt-seeded", "at-never-valid");
+        state.token_delay = std::time::Duration::from_secs(3);
+        let provider = MockProvider::start(state).await;
+        let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-seeded");
+        credential.access_token = Some("at-dead".to_string());
+        credential.expires_at_ms = Some(now_ms() - 1_000);
+        credential.token_endpoint = Some(provider.token_endpoint());
+        let here = provider.chat_base_url();
+        seed_oauth_link(&worker_pool, &tenant, &here, credential).await;
+
+        // Two lines that stood in the room before the call, on the job as they were then.
+        let mut before = Vec::new();
+        for words in ["LINE-ONE-8092", "LINE-TWO-8092"] {
+            let (ws, room, who) = (tenant.workspace_id, tenant.channel_id, tenant.human_id);
+            let said = with_tenant_tx(&su, ws, move |conn| {
+                Box::pin(async move {
+                    send_message_in_tx(conn, ws, NewMessage::text(room, who, words.to_string()))
+                        .await
+                })
+            })
+            .await
+            .expect("a line before the call");
+            before.push((said.message.id, said.message.seq, words));
+        }
+        let (run, job) = enqueue_mention_turn(&su, &tenant, "@hermes CALL-8092").await;
+        let queued: Vec<Value> = before
+            .iter()
+            .map(|(id, seq, words)| {
+                json!({
+                    "message_id": id,
+                    "channel_id": tenant.channel_id,
+                    "seq": seq,
+                    "author_member_id": tenant.human_id,
+                    "author_kind": "human",
+                    "author_display": HUMAN_DISPLAY,
+                    "type": "text",
+                    "body": words,
+                })
+            })
+            .collect();
+        sqlx::query(
+            "UPDATE outbox SET payload = jsonb_set(payload, '{recent_messages}', $2 || (payload->'recent_messages')) \
+              WHERE id = $1",
+        )
+        .bind(job)
+        .bind(Value::Array(queued))
+        .execute(&su)
+        .await
+        .expect("the conversation of the job");
+
+        let worker = Arc::new(build_worker(worker_config()).await);
+        let turn = tokio::spawn(async move { worker.drain_once().await });
+        while provider.state().token_arrivals == 0 {
+            assert!(!turn.is_finished(), "the turn asks for a new token first");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        if changed {
+            let changes = [
+                "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() WHERE id = $1",
+                "UPDATE message SET body = 'LINE-NEW-8092', edited_at = now() WHERE id = $1",
+            ];
+            for (sql, (id, _, _)) in changes.into_iter().zip(&before) {
+                sqlx::query(sql)
+                    .bind(id)
+                    .execute(&su)
+                    .await
+                    .expect("a line changes");
+            }
+        }
+        assert!(
+            provider.state().chat_bodies.is_empty(),
+            "the model has not been asked yet"
+        );
+        turn.await.expect("the turn").expect("drain");
+
+        assert_eq!(
+            run_status(&su, run).await,
+            "succeeded",
+            "changed: {changed}: {}",
+            run_error(&su, run).await
+        );
+        let state = provider.state();
+        assert_eq!(state.token_calls.len(), 1, "changed: {changed}");
+        let [asked] = &state.chat_bodies[..] else {
+            panic!("one question, not {}", state.chat_bodies.len());
+        };
+        let said = |words: &str| asked.contains(words);
+        assert!(said("CALL-8092"), "changed: {changed}: {asked}");
+        assert_eq!(
+            ["LINE-ONE-8092", "LINE-TWO-8092", "LINE-NEW-8092"].map(said),
+            [!changed, !changed, changed],
+            "changed: {changed}: {asked}"
+        );
     }
 }

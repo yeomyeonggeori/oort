@@ -528,10 +528,12 @@ fn registered_tools() -> Vec<(String, String)> {
     for name in momo_workspace_actions::team_ai_tools::READ_TOOL_NAMES {
         tools.push(("helper".to_string(), name.to_string()));
     }
-    tools.push((
-        "helper".to_string(),
-        momo_workspace_actions::team_ai_tools::TOOL_READ_ATTACHMENT.to_string(),
-    ));
+    for name in [
+        momo_workspace_actions::team_ai_tools::TOOL_READ_ATTACHMENT,
+        momo_workspace_actions::team_ai_conversation::TOOL_READ_CONVERSATION,
+    ] {
+        tools.push(("helper".to_string(), name.to_string()));
+    }
     tools
 }
 

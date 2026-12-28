@@ -315,21 +315,27 @@ async fn p1_a_server_result_cannot_be_forged_over_rest() {
     let mut drawn = Vec::new();
     for (who, bearer) in [("person", &f.a.person_jwt), ("agent", &f.bot_bearer)] {
         for (shape, message_type, props) in forgeries(&run) {
-            let (status, echo) = post(
-                &client,
-                &base,
-                &f.a,
-                bearer,
+            let forged = |sent_as: &str| {
                 json!({
                     "clientMsgId": Uuid::new_v4(),
-                    "type": message_type,
+                    "type": sent_as,
                     "body": "서버가 잰 결과처럼 보이고 싶은 글",
                     "props": props
-                }),
-            )
-            .await;
+                })
+            };
+            // #8126 (ADR-0217 증보 2): a type only the server writes is refused whole from a person, and
+            // what is left to look at is the same claim on an ordinary line. An agent's is taken as one.
+            let mut sent_as = message_type;
+            if message_type == "system" && who == "person" {
+                let (status, echo) = post(&client, &base, &f.a, bearer, forged(message_type)).await;
+                assert_eq!(status, 400, "{who} {shape}: {echo}");
+                assert_eq!(echo["error"]["code"], json!("message_type_not_allowed"));
+                sent_as = "text";
+            }
+            let (status, echo) = post(&client, &base, &f.a, bearer, forged(sent_as)).await;
             assert_eq!(
-                status, 201,
+                (status, &echo["type"]),
+                (201, &json!("text")),
                 "{who} {shape}: the send itself is ordinary: {echo}"
             );
             let id = echo["id"].as_str().expect("message id").to_string();

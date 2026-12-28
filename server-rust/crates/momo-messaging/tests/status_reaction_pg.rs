@@ -18,9 +18,9 @@
 //! | `a_failed_read_of_the_batch_release_never_holds_the_caller` | L7 3, the batch read (#6122) |
 //! | `a_message_at_the_reaction_cap_takes_nothing_and_the_run_still_ends` | LA7 (#6122) |
 //! | `a_closed_dm_stays_closed_and_its_read_state_stays` | LA3 (#6122) |
-//! | `in_a_one_to_one_the_answer_stands_for_the_check` | 증보 9 (#8097), as `momo_app` and as `momo_worker` |
+//! | `where_at_most_two_people_sit_the_answer_stands_for_the_check` | 증보 9 (#8097), as `momo_app` and as `momo_worker` |
 //! | `a_one_to_one_success_with_no_answer_left_keeps_the_check` | 증보 9 (#8097), as both roles |
-//! | `every_room_that_is_not_a_one_to_one_keeps_the_check_beside_the_answer` | 증보 9 (#8097), as both roles |
+//! | `every_other_room_keeps_the_check_beside_the_answer` | 증보 9 (#8097), as both roles |
 //! | `a_one_to_one_end_that_is_not_a_success_is_as_before` | 증보 9 (#8097), L6 |
 //! | `a_check_that_is_already_there_is_left_alone` | 증보 9 (#8097), L5 |
 //!
@@ -891,20 +891,25 @@ async fn a_closed_dm_stays_closed_and_its_read_state_stays() {
     );
 }
 
-// ---- 증보 9 (#8097): in a conversation of two the answer stands for the check ----
+// ---- 증보 9 (#8097): where at most two people sit in a DM the answer stands for the check ----
 
-/// The rooms a run can be asked in, by what decides whether they are a conversation of two.
+/// The rooms a run can be asked in, by what decides whether its answer stands among the people's lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Room {
     OneToOne,
     /// Said (and answered) inside a thread of the 1:1.
     OneToOneThread,
-    /// A group DM by its people: three of them, and a key that says nothing.
-    GroupOfThree,
-    /// A group DM by its key alone: two people are in it.
+    /// Two people and an agent, and a key that says nothing.
+    TwoPeople,
+    /// Two people and the agent they let in. Its key says so from then on.
+    TwoPeopleWhoLetItIn,
+    /// Said (and answered) inside a thread there.
+    TwoPeoplesThread,
+    /// A group DM by its key, in which one person is left.
     GroupByKey,
-    /// A 1:1 an agent was let into. Its key says group from then on.
-    AdmittedByKey,
+    /// Three people and an agent, whatever the key says.
+    ThreePeople,
+    ThreePeopleWhoLetItIn,
     Channel,
     ChannelThread,
 }
@@ -916,7 +921,12 @@ async fn world_in(su: &PgPool, room: Room) -> (World, Option<Uuid>) {
     let agent = seed_member(su, ws, "agent").await;
     seed_agent_row(su, ws, agent).await;
     let mut people = vec![alice, agent];
-    if room == Room::GroupOfThree {
+    let others = match room {
+        Room::TwoPeople | Room::TwoPeopleWhoLetItIn | Room::TwoPeoplesThread => 1,
+        Room::ThreePeople | Room::ThreePeopleWhoLetItIn => 2,
+        _ => 0,
+    };
+    for _ in 0..others {
         people.push(seed_member(su, ws, "human").await);
     }
     let channel = match room {
@@ -924,14 +934,16 @@ async fn world_in(su: &PgPool, room: Room) -> (World, Option<Uuid>) {
         _ => {
             let prefix = match room {
                 Room::GroupByKey => "group:",
-                Room::AdmittedByKey => "admitted:",
+                Room::TwoPeopleWhoLetItIn
+                | Room::TwoPeoplesThread
+                | Room::ThreePeopleWhoLetItIn => "admitted:",
                 _ => "",
             };
             seed_dm(su, ws, alice, prefix, &people).await
         }
     };
     let root = match room {
-        Room::OneToOneThread | Room::ChannelThread => {
+        Room::OneToOneThread | Room::TwoPeoplesThread | Room::ChannelThread => {
             Some(seed_message(su, ws, channel, alice).await)
         }
         _ => None,
@@ -1029,10 +1041,17 @@ async fn writers(p: &Pools) -> [(&'static str, PgPool); 2] {
 /// completion that arrives again changes nothing.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
-async fn in_a_one_to_one_the_answer_stands_for_the_check() {
+async fn where_at_most_two_people_sit_the_answer_stands_for_the_check() {
     let p = pools().await;
     for (role, pool) in writers(&p).await {
-        for room in [Room::OneToOne, Room::OneToOneThread] {
+        for room in [
+            Room::OneToOne,
+            Room::OneToOneThread,
+            Room::TwoPeople,
+            Room::TwoPeopleWhoLetItIn,
+            Room::TwoPeoplesThread,
+            Room::GroupByKey,
+        ] {
             let at = format!("{role} {room:?}");
             let (w, root) = world_in(&p.su, room).await;
             assert!(
@@ -1134,13 +1153,12 @@ async fn a_one_to_one_success_with_no_answer_left_keeps_the_check() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
-async fn every_room_that_is_not_a_one_to_one_keeps_the_check_beside_the_answer() {
+async fn every_other_room_keeps_the_check_beside_the_answer() {
     let p = pools().await;
     for (role, pool) in writers(&p).await {
         for room in [
-            Room::GroupOfThree,
-            Room::GroupByKey,
-            Room::AdmittedByKey,
+            Room::ThreePeople,
+            Room::ThreePeopleWhoLetItIn,
             Room::Channel,
             Room::ChannelThread,
         ] {

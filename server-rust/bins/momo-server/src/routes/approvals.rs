@@ -1787,6 +1787,9 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         {
             Ok(status) => status,
             Err(reason) => {
+                if reason == super::dm_agents::VoteRefusal::Over {
+                    close_admission_card_left_open_in_tx(conn, &approval, now, state).await?;
+                }
                 return Ok(Ok(dm_admission_refusal(
                     approval.id,
                     input.member_id,
@@ -6674,6 +6677,41 @@ fn protocol_error(message: &str) -> momo_db::DbError {
     momo_db::DbError::Sqlx(momo_db::sqlx::Error::Protocol(message.to_string()))
 }
 
+/// The card of a request for an agent that is over, still open when somebody pressed it (ADR-0217 증보 2, #8126): it
+/// closes as the request's other cards did, and nobody is written down as having decided it.
+async fn close_admission_card_left_open_in_tx(
+    conn: &mut PgConnection,
+    approval: &LockedApproval,
+    now: chrono::DateTime<Utc>,
+    state: &AppState,
+) -> Result<(), momo_db::DbError> {
+    let workspace_id = approval.workspace_id;
+    momo_agent::cancel_pending_approval_in_tx(conn, workspace_id, approval.id, now).await?;
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        workspace_id,
+        approval.id,
+        approval.channel_id,
+        "cancelled",
+        now,
+        state.lifecycle_events_enabled || momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
+    if let Some(message_id) = approval.request_message_id {
+        let patch = decided_props_patch("cancelled", None, now, None);
+        patch_and_prune_message_props_in_tx(
+            conn,
+            workspace_id,
+            message_id,
+            &patch,
+            &[LAST_ATTEMPT_PROPS_KEY],
+        )
+        .await?;
+        announce_card_edit(conn, workspace_id, message_id, state.message_refs_enabled).await?;
+    }
+    Ok(())
+}
+
 /// An expected refusal: a receipt shaped like a decision, carrying the HTTP
 /// status that names why (Swift `expectedFailure` :1032-1049).
 ///
@@ -6704,6 +6742,14 @@ fn dm_admission_refusal(
             StatusCode::FORBIDDEN,
             now,
         ),
+        // What an already cancelled approval answers above: the card is over, and so is the press.
+        super::dm_agents::VoteRefusal::Over => Decision::ok(decision_receipt(
+            approval_id,
+            "cancelled",
+            None,
+            now,
+            Some("approval is already cancelled"),
+        )),
         super::dm_agents::VoteRefusal::MemberCap => refusal(
             approval_id,
             member_id,
@@ -7554,6 +7600,14 @@ mod tests {
         let forbidden_receipt: ApprovalDecisionReceipt =
             serde_json::from_value(forbidden.receipt).expect("forbidden receipt decodes");
         assert_eq!(forbidden_receipt.status, "forbidden");
+
+        // #8126: a request that is over is told, not refused, and names nobody as its decider.
+        let over = dm_admission_refusal(approval_id, member_id, VoteRefusal::Over, now);
+        assert_eq!(over.status, StatusCode::OK);
+        let over_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(over.receipt).expect("over receipt decodes");
+        assert_eq!(over_receipt.status, "cancelled");
+        assert_eq!(over_receipt.decided_by, None);
 
         let invalid = dm_admission_refusal(approval_id, member_id, VoteRefusal::Invalid, now);
         assert_eq!(invalid.status, StatusCode::FORBIDDEN);

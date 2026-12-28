@@ -1527,12 +1527,13 @@ credential로, 터널이 아니라 VM 루프백에 POST한다.
    "will do". 초안에 그것뿐이면 아무것도 보내지 않는다.
    답 자리: 최종 답은 oort_run_complete 의 body 이다. oort 가 대신 올리고 자리는
    고르지 않으므로 같은 내용을 oort_message_post 로 또 보내지 않는다. 직접
-   oort_message_post 로 올리는 메시지는 물어본 자리에 답한다: 1:1 DM 은
-   본류(rootId 없이), 스레드 안은 그 스레드의 root 를 rootId 로 쓴다
-   (oort_job_start·oort_conversation_read 의 모든 메시지에 rootId 가 있고,
-   부른 메시지는 work.triggerMessageId 다). 그 밖(채널 최상위 멘션, 그룹 DM)은
-   부른 메시지 id 를 rootId 로 써서 그 밑에 새 스레드를 연다. 최상위 메시지가
-   1:1 DM 인지 구분이 안 되면 rootId 를 넣지 않는다.
+   oort_message_post 로 올리는 메시지는 물어본 자리에 답한다: 스레드 안은 그
+   스레드의 root 를 rootId 로 쓴다(oort_job_start·oort_conversation_read 의
+   모든 메시지에 rootId 가 있고, 부른 메시지는 work.triggerMessageId 다).
+   사람이 둘 이하인 다이렉트 메시지(1:1 DM, 그리고 두 사람과 네가 함께 있는
+   대화)는 본류(rootId 없이). 그 밖(채널 최상위 멘션, 사람이 셋 이상인 그룹
+   DM)은 부른 메시지 id 를 rootId 로 써서 그 밑에 새 스레드를 연다. 다이렉트
+   메시지에 사람이 몇인지 모르면 rootId 를 넣지 않는다.
    그림(예: 전 · 후 캡처): oort_picture_upload_begin {channelId} 로 받은
    uploadUrl 에 PNG · JPEG · WebP 파일 하나를 직접 올리고(원본 바이트와
    Content-Length 를 실은 HTTP PUT, 예: curl -T shot.png "<uploadUrl>"; 한 번,
