@@ -293,7 +293,7 @@ describe("Timeline channel intro leading row", () => {
     const group = { count: 3, agentCount: 1 };
     const withHistory = mount({
       channelKind: "dm",
-      channelName: "정하윤, 코메토 · 3명",
+      channelName: "정하윤",
       peer: null,
       dmGroup: group,
       messages: [message(1)],
@@ -301,12 +301,12 @@ describe("Timeline channel intro leading row", () => {
     });
     const intro = withHistory.querySelector("[data-testid='message-channel-intro']");
     expect(intro?.textContent).toContain(DM_INTRO_STARTED);
-    expect(intro?.textContent).toContain("이 대화에 있는 3명이 함께 봐요.");
+    expect(intro?.textContent).toContain("이 대화에 있는 2명이 함께 봐요.");
     expect(intro?.textContent).not.toContain("둘만 봅니다");
     expect(intro?.textContent).not.toContain("이 둘로 고정");
-    const empty = mount({ channelKind: "dm", channelName: "정하윤, 코메토 · 3명", peer: null, dmGroup: group, messages: [] });
+    const empty = mount({ channelKind: "dm", channelName: "정하윤", peer: null, dmGroup: group, messages: [] });
     const first = empty.querySelector("[data-testid='timeline-empty']");
-    expect(first?.textContent).toContain("이 대화에 있는 3명이 함께 봐요.");
+    expect(first?.textContent).toContain("이 대화에 있는 2명이 함께 봐요.");
     expect(first?.textContent).not.toContain("둘만 봅니다");
   });
 

@@ -1086,12 +1086,6 @@ export const catalog: MessageCatalog = {
       "value": "關閉新增代理"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "選擇後名稱會填入輸入框。傳送訊息時會先徵求對方同意。"
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,

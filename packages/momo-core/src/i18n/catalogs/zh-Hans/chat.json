@@ -18,5 +18,16 @@
   "chat.pressMenu.more": "更多",
   "chat.pressMenu.back": "返回",
   "chat.thread.replies": "回复",
-  "chat.thread.inDm": "与{name}的对话"
+  "chat.thread.inDm": "与{name}的对话",
+  "chat.dmAgents.panel": "此对话中的智能体",
+  "chat.dmAgents.openDm": "打开私聊",
+  "chat.dmAgents.answerAll": "不用标记也回答",
+  "chat.dmAgents.call": "呼叫",
+  "chat.dmAgents.callAria": "呼叫 {name}",
+  "chat.dmAgents.here": "已在这里",
+  "chat.dmAgents.removeBody": "移除后将无法再看到此对话。",
+  "chat.dmAgents.notCallable": "现在无法呼叫。",
+  "chat.dmAgents.roomFull": "此对话已满。",
+  "chat.dmAgents.callFailed": "呼叫失败，请重试。",
+  "chat.dmAgents.answerFailed": "更改失败，请重试。"
 }

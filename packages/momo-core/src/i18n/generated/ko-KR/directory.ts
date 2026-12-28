@@ -189,10 +189,142 @@ export const catalog: MessageCatalog = {
       "value": "정해진 말만 해요 · AI를 붙이면 깨어나요"
     }
   ],
+  "directory.hubDetail.aiHeading": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 쓰는 AI"
+    }
+  ],
+  "directory.hubDetail.followsDefaultAi": [
+    {
+      "type": 0,
+      "value": "기본 AI를 따라요"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,
       "value": "모델"
+    }
+  ],
+  "directory.hubDetail.modelChosenBy": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 5,
+      "value": "providerJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 정한 모델로 답해요"
+    }
+  ],
+  "directory.hubDetail.modelChosenOutside": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 연결한 쪽에서 정한 모델로 답해요"
     }
   ],
   "directory.hubDetail.started": [

@@ -995,6 +995,43 @@ describe('the profile, and getting to the conversation', () => {
     expect(screen.getByTestId('agent-model')).toHaveTextContent('claude-opus-5');
   });
 
+  // 모델은 에이전트의 것이다(#8126, ADR-0134 증보 2026-12-28).
+  const openWith = async (over: Record<string, unknown>, models: string[]) => {
+    installFetch({
+      roster: () => jsonResponse(200, {members: ROSTER.map(m => (m.id === KIM_AGENT ? {...m, ...over} : m))}),
+      profile: () => jsonResponse(200, {profile: {...PROFILE, modelPref: undefined, instructions: ''}}),
+      allowedModels: () => jsonResponse(200, {allowedAgentModels: models}),
+    });
+    await openAgentsTab();
+    fireEvent.press(screen.getByTestId(`agent-row-${KIM_AGENT}`));
+    await waitFor(() => expect(screen.getByTestId('agent-open-dm')).toBeTruthy());
+  };
+
+  it('says 「기본 AI를 따라요」 instead of the server placeholder name', async () => {
+    await openWith({displayName: '코메토', agentModel: 'team-ai-default'}, ['team-ai-default']);
+    await waitFor(() => expect(screen.getByTestId('agent-model')).toHaveTextContent(/기본 AI를 따라요/));
+    expect(screen.getByText('코메토가 쓰는 AI')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('agent-allowed-models')).toBeNull());
+    expect(screen.queryByText(/team-ai-default/)).toBeNull();
+  });
+
+  it('gives an agent connected from outside one line and no model rows', async () => {
+    await openWith({displayName: '닷츠', handle: 'dots', agentModel: 'hosted-agent', brain: 'external'}, ['hosted-agent']);
+    expect(screen.getByTestId('agent-model-outside')).toHaveTextContent('닷츠는 ChatGPT가 정한 모델로 답해요');
+    for (const id of ['agent-model', 'agent-effort', 'agent-allowed-models']) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByText(/hosted-agent/)).toBeNull();
+  });
+
+  it('shows no AI row at all to a person who may not read it', async () => {
+    await openWith(
+      {displayName: '지후의 비서', classification: 'personal', classificationStatus: 'classified', ownerHumanId: 'someone-else', agentModel: 'gpt-6'},
+      ['gpt-6'],
+    );
+    for (const id of ['agent-profile-card', 'agent-model', 'agent-model-outside', 'agent-allowed-models']) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByText(/쓰는 AI/)).toBeNull();
+    expect(screen.queryByText(/gpt-6/)).toBeNull();
+  });
+
   it('says the list is missing rather than showing an empty one', async () => {
     installFetch({allowedModels: () => jsonResponse(200, {allowedAgentModels: []})});
     await openAgentsTab();

@@ -619,6 +619,8 @@
 
   /* 대화 머리의 상대 얼굴 28 (#8126 ④, 폰 대화 머리와 같다). 넓은 창의 이름 알약(40) 안에서 위아래 · 왼쪽이 모두 6이다. `size-head-face`. */
   --spacing-head-face: 28px;
+  /* 이름 뒤 이름표의 에이전트 얼굴 14 (#8126). 이름표의 높이는 20이고 줄의 높이를 넘지 않는다(`agent-tag`). `size-tag-face`. */
+  --spacing-tag-face: 14px;
 
   /* Control heights are a separate dimension from spacing. */
   --spacing-control-xs: 26px; /* 데스크탑에만 있는 빽빽한 줄(대화 옆 터미널의 머리 38, #8091)의 단추와 탭 */
@@ -3165,6 +3167,35 @@
     block-size: 0.875rem;
   }
 }
+/* 이름 뒤의 이름표 (#8126, 확정 시안 2 B): 함께 있는 에이전트의 얼굴 14와 이름, 둘 이상이면 「+N」. 사이드바의 줄 · 대화 머리 · ⌘K가 같은 것을 쓰고
+ * 이름과의 틈은 6이다(줄의 틈 4 + 2). 자리가 모자라면 이름표의 이름이 먼저 준다: 줄어드는 몫이 곁의 이름의 10만 배이고, 가운데 칸만 0까지 줄어 얼굴과
+ * 「+N」은 남는다. 이름표의 얼굴은 원이다: 여기 서는 것은 모두 에이전트라 모양으로 사람과 가를 일이 없다. */
+@utility agent-tag {
+  display: inline-grid;
+  flex: 0 100000 auto;
+  grid-template-columns: auto minmax(0, max-content);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  min-inline-size: min-content;
+  block-size: 20px;
+  margin-inline-start: 2px;
+  padding-inline: 3px 7px;
+  border-radius: 10px;
+  background-color: var(--agent-soft);
+  font-size: var(--text-meta);
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--agent);
+
+  & > [data-avatar-size] {
+    border-radius: 50%;
+  }
+}
 /* 여럿 대화의 얼굴: 24 둘이 6 겹친다. 뒤 얼굴이 앞 얼굴을 덮는 자리는 색 고리로 두르지 않고 2 떨어지게 파낸다(`avatar-status`와 같은 까닭:
  * 유리 · 사진 위에서도 테가 없다). 앞 얼굴의 한 글자는 보이는 쪽의 가운데로 온다. 뒤 얼굴이 네모(에이전트)면 곧은 금으로 파낸다. */
 @utility head-faces {
@@ -3213,6 +3244,10 @@
       inset: 0;
       border-radius: 9999px;
     }
+    /* 얼굴이 따로 단추인 알약(에이전트가 든 대화)에서는 얼굴의 오른쪽부터가 이름 단추다. */
+    .channel-head-main:has(> .head-face-button) &::after {
+      inset-inline-start: calc(var(--head-lead) + var(--spacing-head-face));
+    }
     &&:focus-visible {
       outline-color: transparent;
     }
@@ -3220,6 +3255,50 @@
       outline: 2px solid var(--focus-ring-ink, var(--accent));
       outline-offset: -2px;
     }
+  }
+}
+
+/* 에이전트가 든 대화의 얼굴: 이름은 함께 있는 에이전트의 판을 열고, 그 사람의 프로필은 얼굴이 연다. 누르는 면은 알약의 왼쪽 둥근 끝까지다. */
+@utility head-face-button {
+  position: relative;
+  flex: none;
+  border-radius: 9999px;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+
+    @media (width >= 600px) {
+      inset: -6px 0 -6px -6px;
+    }
+  }
+}
+/* 함께 있는 에이전트의 판 (확정 시안 2 B): 이름 알약의 바로 아래. 폭 292 · 안쪽 8 · 줄 44(손가락의 폭에서는 52). 얼굴은 이름표와 같은 원이다. */
+@utility agents-panel {
+  inline-size: 292px;
+  max-inline-size: calc(100vw - var(--spacing-4));
+  max-block-size: min(var(--radix-popover-content-available-height), 560px);
+  overflow-y: auto;
+
+  & [data-avatar-size] {
+    border-radius: 50%;
+  }
+}
+@utility agents-panel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: var(--spacing-2);
+  border-radius: var(--radius-lg);
+  text-align: start;
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+
+  @media (width < 600px) {
+    min-block-size: 52px;
   }
 }
 
@@ -3724,6 +3803,17 @@
   @media (width < 600px) {
     & [data-decision] {
       min-inline-size: calc(var(--tap-target) * 1.5);
+    }
+  }
+}
+/* 에이전트를 부르는 요청의 줄(#8126): 상자 없이 가운데에 선다. 폰 폭의 단추는 누르는 면 44다. */
+@utility agent-call-actions {
+  & > div {
+    justify-content: center;
+  }
+  @media (width < 600px) {
+    & [data-decision] {
+      min-block-size: var(--tap-target);
     }
   }
 }

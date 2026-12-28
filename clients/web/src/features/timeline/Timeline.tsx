@@ -120,6 +120,8 @@ import type { SendEntry } from "@momo/core/features/connection/sendQueue";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import type { ConnectionCause } from "@momo/core/features/connection/model";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
+import { agentCallAbove, foldAgentCalls, type AgentCall } from "@momo/core/features/timeline/agentCall";
+import { AgentCallLine } from "./AgentCallLine";
 import { SystemLine } from "./SystemLine";
 import { HuddleRecordRow } from "@/features/huddles/HuddleRecordRow";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
@@ -303,6 +305,12 @@ function indexOfAnchor(items: FoldedItem[], target: EntryAnchor): number {
   return target.seq !== undefined ? indexOfSeq(items, target.seq) : -1;
 }
 
+/** 내 답을 기다리는 부름(#8126)이 다른 글에 밀려 올라가 있으면 그 줄로 들어간다. */
+function askingAnchor(items: FoldedItem[], calls: ReadonlyMap<string, AgentCall>, viewerId: string | undefined): EntryAnchor | null {
+  const above = agentCallAbove(items, calls, viewerId, Date.now());
+  return above === undefined ? null : { messageId: above.id };
+}
+
 interface AnchorState {
   /** Identity of the stream this index was computed for. */
   items: FoldedItem[];
@@ -341,6 +349,7 @@ export function Timeline({
   messageLayout = "bubble",
   viewingThreadId,
   peer,
+  introFace = peer,
   peerOnlyMine = false,
   dmGroup,
   lastReadSeq,
@@ -438,6 +447,8 @@ export function Timeline({
   canAddMember?: boolean;
   /** The other participant, for a DM. */
   peer?: RosterMember | null;
+  /** 소개에 서는 얼굴. 에이전트가 함께 있는 대화는 `peer`가 없고 얼굴은 그 사람이다(#8126). 비우면 `peer`다. */
+  introFace?: RosterMember | null;
   /** 상대가 내 개인 에이전트다(#8124). 소개 문구가 「나만 부를 수 있어요」를 말한다. */
   peerOnlyMine?: boolean;
   /** 셋 이상 DM의 참여자 사실(ADR-0217). 소개 문구가 「둘만 봅니다」라 말하지 않게 한다. 1:1이면 비운다. */
@@ -675,7 +686,7 @@ export function Timeline({
     () => failedPendingIds.filter((id) => sendEntries?.get(id)?.stage !== "rejected").length,
     [failedPendingIds, sendEntries]
   );
-  const items = useMemo(() => {
+  const { items, calls } = useMemo(() => {
     const folded = foldDeletedRuns(
       // 가린 글을 먼저 겹친다: 지워진 글도 신고했으면 이름 없이 가려져 있어야 한다.
       foldHiddenRuns(
@@ -702,8 +713,10 @@ export function Timeline({
     // 접기 뒤에 건다: 시스템 줄은 살아 있는 메시지라 묘비 접기가 줄을 건너 이어 접는 일이 없어서, 줄 바로 다음 행은 접기 앞뒤로 같은 행이다.
     // 비공개 알림 · 신호 설정 변경 서버 안내는 다시 읽어도 1줄만 남긴다(#7471).
     const deduped = dedupeChannelNoticeTimelineItems(folded);
-    const grouped = startGroupAfterSystemLine(deduped);
-    return showIntro ? [CHANNEL_INTRO_ITEM, ...grouped] : grouped;
+    // 에이전트를 부르는 요청은 사람마다의 카드와 「들어왔어요」 줄을 한 줄로 접는다(#8126).
+    const called = foldAgentCalls(deduped, directory, myMemberIdForFold);
+    const grouped = startGroupAfterSystemLine(called.items);
+    return { items: showIntro ? [CHANNEL_INTRO_ITEM, ...grouped] : grouped, calls: called.calls };
   }, [
     mainMessages,
     lastReadSeq,
@@ -714,6 +727,7 @@ export function Timeline({
     serverOffsetMs,
     reactions,
     myMemberIdForFold,
+    directory,
     rollupFor,
     showIntro,
     verdictOf,
@@ -729,7 +743,12 @@ export function Timeline({
   // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고, 행에는
   // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 가상 리스트 전체 재렌더 방지).
   const timelineChannelId = messages[0]?.channelId ?? null;
-  const channelRuns = useChannelRuns(timelineChannelId);
+  const everyRun = useChannelRuns(timelineChannelId);
+  // 허락을 기다리는 부름의 실행은 가운데의 줄이 말한다: 부른 글 아래에 상태나 장을 또 세우지 않는다(#8126).
+  const channelRuns = useMemo(() => {
+    const held = new Set([...calls.values()].flatMap(({ runId }) => (runId === undefined ? [] : [runId.toLowerCase()])));
+    return held.size === 0 ? everyRun : everyRun.filter((run) => !held.has(run.id.toLowerCase()));
+  }, [everyRun, calls]);
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
     runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
@@ -827,7 +846,8 @@ export function Timeline({
       };
     }
     if (moved < 0 && anchorOf(items) !== null) {
-      const wanted = entryAnchor && usedEntryRef.current !== entryKey && indexOfAnchor(items, entryAnchor) >= 0 ? entryAnchor : null;
+      const linked = entryAnchor && usedEntryRef.current !== entryKey && indexOfAnchor(items, entryAnchor) >= 0 ? entryAnchor : null;
+      const wanted = linked ?? (entryAnchor === null ? askingAnchor(items, calls, myMemberIdForFold) : null);
       usedEntryRef.current = entryKey;
       enteredAwayRef.current = wanted !== null;
       // 앞 대화의 목록을 그대로 물려받으면(빈 대화 뒤 첫 쪽이 한 프레임 안에 옴) 상자가 그대로라 `entryReveal` 이 새로 서지 않는다: 옮기는 것은
@@ -1461,7 +1481,7 @@ export function Timeline({
               <ChannelIntroBlock
                 intro={intro}
                 empty={empty}
-                peer={peer}
+                peer={introFace}
                 hideWriteAction={showWelcome || welcomeHoldWriteAction || channelArchived === true}
                 onWrite={onStartWriting}
                 onAddMember={onAddMember}
@@ -1535,6 +1555,10 @@ export function Timeline({
           const seatCard = hostedSeatRequestCard(item.message);
           if (seatCard !== null) {
             return line(<SeatRequestCard message={item.message} card={seatCard} directory={directory} />);
+          }
+          const call = calls.get(item.message.id.toLowerCase());
+          if (call !== undefined) {
+            return line(<AgentCallLine message={item.message} call={call} directory={directory} beside={linesBeside.get(item.key)} />);
           }
           if (isSystemLineMessage(item.message)) {
             return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand beside={linesBeside.get(item.key)} />);

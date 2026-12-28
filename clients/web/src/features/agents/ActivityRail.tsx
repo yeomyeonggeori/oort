@@ -542,7 +542,8 @@ export function ComposerActivityRail({
   const visibleCards = useVisibleRequestCards();
   const runs = useChannelRuns(channelId);
   const runOf = (id: string | undefined) => (id === undefined ? undefined : runs.find((run) => uuidEq(run.id, id)));
-  const asks = useChannelAsks(channelId);
+  // 에이전트를 부르는 요청은 대화 가운데의 줄이 묻는다(#8126).
+  const asks = useChannelAsks(channelId).filter((ask) => !ask.agentCall);
   // 원장이 진행보다 먼저 오면 그 물음의 문장과 자격을 모른다. 다음 박자(30초)를 기다리지 않고 진행을 한 번 당겨 읽는다.
   const unread = asks.flatMap((ask) => (ask.unread ? [ask.approvalId] : [])).join();
   useEffect(() => {

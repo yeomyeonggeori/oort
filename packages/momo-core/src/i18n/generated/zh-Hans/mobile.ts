@@ -1086,12 +1086,6 @@ export const catalog: MessageCatalog = {
       "value": "关闭添加智能体"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "选择后名称会填入输入框。发送消息时会先征求对方同意。"
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,

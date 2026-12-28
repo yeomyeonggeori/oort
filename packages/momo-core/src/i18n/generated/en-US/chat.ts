@@ -1187,16 +1187,74 @@ export const catalog: MessageCatalog = {
       "value": "Link copied"
     }
   ],
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "Answer without a tag"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t change this. Try again."
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "Call"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 0,
+      "value": "Call "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t call it. Try again."
+    }
+  ],
   "chat.dmAgents.description": [
     {
       "type": 0,
       "value": "You can remove agents that are in this conversation."
     }
   ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "Already here"
+    }
+  ],
   "chat.dmAgents.manage": [
     {
       "type": 0,
       "value": "Manage agents"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "It can’t be called right now."
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "Open DM"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "Agents in this conversation"
     }
   ],
   "chat.dmAgents.remove": [
@@ -1221,6 +1279,12 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "Once removed, it can no longer see this conversation."
+    }
+  ],
   "chat.dmAgents.removeFailed": [
     {
       "type": 0,
@@ -1231,6 +1295,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Removing…"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "This conversation is full."
     }
   ],
   "chat.editor.cancel": [
@@ -1489,12 +1559,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The agent couldn't be removed. Check your connection and try again."
-    }
-  ],
-  "chat.info.removingAgent": [
-    {
-      "type": 0,
-      "value": "Removing"
     }
   ],
   "chat.jump.approvalMissing": [

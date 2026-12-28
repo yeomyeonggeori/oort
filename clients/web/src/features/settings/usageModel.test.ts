@@ -548,8 +548,9 @@ describe("breakdown row labels", () => {
   });
 
   it("gives a model row with no name a label rather than a blank line", () => {
-    expect(modelRowLabel("claude-opus-5")).toBe("claude-opus-5");
-    expect(modelRowLabel("")).toBe("이름 없는 모델");
-    expect(modelRowLabel("   ")).toBe("이름 없는 모델");
+    expect(modelRowLabel(koreanFormatMessage, "claude-opus-5")).toBe("claude-opus-5");
+    expect(modelRowLabel(koreanFormatMessage, "team-ai-default")).toBe("기본 AI");
+    expect(modelRowLabel(koreanFormatMessage, "")).toBe("이름 없는 모델");
+    expect(modelRowLabel(koreanFormatMessage, "   ")).toBe("이름 없는 모델");
   });
 });

@@ -1,4 +1,5 @@
 import {fetchApprovals} from '@momo/core/lib/api';
+import {isOthersAgentCall} from '@momo/core/features/inbox/agentCallItem';
 import {
   isSurfaceProvided,
   serverSaysAbsent,
@@ -158,9 +159,10 @@ export function usePendingApprovals(channelId: string): PendingApprovals {
  */
 export function usePendingApprovalRunIds(): ReadonlySet<string> {
   const {approvals} = usePendingApprovalLedger();
+  const viewerId = useSession().member.id;
   return useMemo(
-    () => new Set((approvals ?? []).map(approval => approval.runId.toLowerCase())),
-    [approvals],
+    () => new Set((approvals ?? []).flatMap(approval => (isOthersAgentCall(approval, viewerId) ? [] : [approval.runId.toLowerCase()]))),
+    [approvals, viewerId],
   );
 }
 

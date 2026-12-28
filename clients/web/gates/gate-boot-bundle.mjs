@@ -79,7 +79,6 @@ const LAZY_MARKERS = [
   ["채널 멤버 창", "channel-member-now"],
   ["제안 카드", "appearance-suggest-proposed"],
   ["AI 연결 카드", "ai-connect-card-only-me"],
-  ["이번만 바꾸기 줄", "composer-routing-toggle"],
   ["업데이트 단추", "update-card-progress"],
 ];
 

@@ -519,6 +519,20 @@ export const catalog: MessageCatalog = {
       "value": "Par exemple : Corriger le bug de connexion"
     }
   ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", avec "
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    }
+  ],
   "workspace.rail.addressCopied": [
     {
       "type": 0,

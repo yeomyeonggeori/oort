@@ -68,6 +68,13 @@ describe("한 대화의 물음 (#8066)", () => {
     expect(asks([approval("a", { workspaceActionId: "channel.member.add", pinnedTargetId: PEER })], [])[0]?.deciderMemberId).toBeUndefined();
   });
 
+  it("에이전트를 부르는 요청은 표시가 붙고, 답할 사람에게만 내 것이다(#8126)", () => {
+    const call = { workspaceActionId: "dm.agent.admit", pinnedTargetId: ME };
+    expect(asks([approval("a", call)], [])[0]).toMatchObject({ agentCall: true, mine: true });
+    expect(asks([approval("a", { ...call, pinnedTargetId: PEER })], [])[0]).toMatchObject({ agentCall: true, mine: false });
+    expect(asks([approval("a")], [])[0]).not.toHaveProperty("agentCall");
+  });
+
   it("끝난 것은 빠진다: 기한이 지남 · 이 화면에서 결정함 · 진행이 끝났다고 함 · 다른 대화", () => {
     expect(asks([approval("a", { expiresAtMs: NOW })], [run("a")])).toEqual([]);
     expect(asks([approval("a")], [run("a")], { settled: (id) => id === "a" })).toEqual([]);

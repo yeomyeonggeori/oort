@@ -14,7 +14,7 @@ const CARD = renderToStaticMarkup(
     tools: h(ComposerTools, { testIdPrefix: "thread-composer", onPickFiles: noop, onInsertMention: noop, onOpenEmoji: noop, format: { available: true, open: false, hasText: true, onPress: noop } }),
     send: h(ComposerSend, {
       testIdPrefix: "thread-composer", type: "button", disabled: false, label: "보내기", title: "보내기", showsSchedule: true,
-      schedule: { gate: { entry: "shown", block: null, lines: null, limitReached: false, secretKey: false, routingNote: false }, busy: false, presets: [], zoneLine: "", onOpen: noop, onPickPreset: noop, onPickCustom: noop, onBlockedPress: noop, returnFocus: noop, blockedTitle: null, testIdPrefix: "thread-composer", surface: "thread" },
+      schedule: { gate: { entry: "shown", block: null, lines: null, limitReached: false, secretKey: false }, busy: false, presets: [], zoneLine: "", onOpen: noop, onPickPreset: noop, onPickCustom: noop, onBlockedPress: noop, returnFocus: noop, blockedTitle: null, testIdPrefix: "thread-composer", surface: "thread" },
     }),
     children: h("p", null, "답글 쓰기"),
   })

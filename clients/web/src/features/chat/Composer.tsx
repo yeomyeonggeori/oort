@@ -5,7 +5,7 @@ import { makeAskScope, setMakeAsk } from "@/features/expressions/makeAsks";
 import { useExpressions } from "@/features/expressions/context";
 import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
-import { dmAdmissionCandidates, dmAdmissionHint } from "@momo/core/features/agents/dmAdmission";
+import { dmAdmissionCandidates } from "@momo/core/features/agents/dmAdmission";
 import { livenessView } from "@momo/core/features/agents/liveness";
 import {
   useContext,
@@ -20,7 +20,6 @@ import { useNavigate } from "react-router-dom";
 import type {
   Channel,
   MessageAttachment,
-  RequestRouting,
   RosterMember,
 } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
@@ -43,13 +42,8 @@ import { ComposerActivityRail } from "@/features/agents/ActivityRail";
 import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
-import { MentionRoutingBar } from "@/features/routing/LazyMentionRoutingBar";
-import { MENTION_ROUTING_ROW_CLASS, composerRoutingSlot } from "@/features/chat/composerRoutingSlot";
-import { useMentionRouting } from "@/features/routing/useMentionRouting";
-import { mentionRoutingTarget, type MentionRoutingTarget } from "@momo/core/features/routing/mentionTargets";
-import { routingPayload } from "@momo/core/features/routing/routingModel";
-import { calledAgents } from "@momo/core/features/routing/mentionTargets";
-import { agentWillNotAnswer, answeringMentionTarget, composerAgentNotice } from "@momo/core/features/ai/aiMention";
+import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
+import { composerAgentNotice } from "@momo/core/features/ai/aiMention";
 import type { QuoteDraft } from "@momo/core/features/timeline/quote";
 import { QuoteChip } from "@/features/timeline/QuoteBlock";
 import { TypingLine } from "@/features/chat/TypingLine";
@@ -222,14 +216,6 @@ function ComposerHint({
   );
 }
 
-function withoutAgent(target: MentionRoutingTarget, memberId: string | undefined): MentionRoutingTarget {
-  if (memberId === undefined || target.kind === "none") return target;
-  const agents = (target.kind === "one" ? [target.agent] : target.agents).filter((agent) => agent.id !== memberId);
-  if (agents.length === 0) return { kind: "none" };
-  if (agents.length === 1) return { kind: "one", agent: agents[0]! };
-  return { kind: "many", agents };
-}
-
 export function Composer({
   workspaceId,
   channelId,
@@ -279,14 +265,11 @@ export function Composer({
   onCancelQuote: () => void;
   /**
    * useTimeline's send: inserts the local echo, then reconciles by seq.
-   * `routing` is ADR-0134 D1's per-request override and is undefined for every
-   * send that inherits, which is every send this ticket did not change.
    * `replyToId` is the quote binding and travels the same one write path.
    */
   onSend: (
     body: string,
     options?: {
-      routing?: RequestRouting;
       replyToId?: string;
       attachments?: MessageAttachment[];
       /** 내 개인 에이전트를 불렀다(#3653): 메시지를 보낸 뒤 서명해 내 맥을 부른다. */
@@ -494,8 +477,7 @@ export function Composer({
    * 남의 「작성 중」은 이 슬롯이 아니라 카드 아래 늘 잡아 둔 줄(`TypingLine`)에
    * 서므로(#5567) 누가 치기 시작해도 힌트와 컴포저가 그대로다. DM 힌트는 폭과 무관한 방의 성질이므로 기존처럼 폰에도 남는다.
    */
-  const deliveryHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
-  const dmHint = dmAdmissionHint(text, channel, directory, session.member.id) ?? deliveryHint;
+  const dmHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
   const pendingLink = composerFormatHasPendingLink(
     text,
     formatMessage(COMPOSER_FORMAT_LINK_HREF_KEY)
@@ -527,46 +509,23 @@ export function Composer({
     recipient
   );
 
-  // 1회 오버라이드는 지금 이 글이 부르는 에이전트에 붙는다(ADR-0134 D1). 대상은
-  // 확정된 멘션이 아니라 **텍스트에 남아 있는 멘션**에서 다시 계산한다: 사람이
-  // 고른 뒤 그 핸들을 지웠다면 붙일 요청 자체가 없어졌기 때문이다.
   const callPlan = useMemo(
     () => (personalCall ? personalCall.planFor(text) : null),
     [personalCall, text]
   );
-  // 내 개인 에이전트는 서버의 응답 라우팅(모델·강도 「이번만 바꾸기」)이 아니라 내 맥의 하네스가
-  // 일한다. 그 줄을 세우면 이 글에 적용되지 않는 값을 고르게 하는 거짓 약속이라 대상에서 뺀다.
-  const routingTarget = useMemo(
-    () => withoutAgent(mentionRoutingTarget(text, directory.members), callPlan?.agent.memberId),
-    [text, directory.members, callPlan]
+  // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9). 확정된 멘션이 아니라 **글에 남아 있는
+  // 멘션**에서 센다. 입력칸이 에이전트를 부르는 글에 세우는 것은 이 경고뿐이다: 모델은 에이전트 화면에서만 바꾼다(ADR-0134 증보 2026-12-28).
+  // 내 개인 에이전트는 서버가 아니라 내 맥이 답하므로 뺀다(`PersonalCallPreview`가 말한다).
+  const personalAgentId = callPlan?.agent.memberId;
+  const agentNotice = useMemo(
+    () =>
+      composerAgentNotice(
+        formatMessage,
+        mentionedAgents(text, directory.members).filter((agent) => agent.id !== personalAgentId),
+        session.member.id
+      ),
+    [formatMessage, text, directory.members, personalAgentId, session.member.id]
   );
-  // 라우팅 줄·「이번만 바꾸기」 범위는 **답할 에이전트만** 센다(#3444). 답하지 않는 에이전트는
-  // 아래 한 줄이 말한다: 같은 에이전트가 두 줄에 서로 다른 말로 서 있으면 모순이다.
-  const answeringTarget = useMemo(
-    () => answeringMentionTarget(routingTarget, session.member.id),
-    [routingTarget, session.member.id]
-  );
-  const routing = useMentionRouting(answeringTarget);
-  // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
-  const calledNow = calledAgents(routingTarget);
-  const agentNotice = composerAgentNotice(formatMessage, calledNow, session.member.id);
-  // 부른 에이전트가 전부 답하지 않으면 「이번만 바꾸기」 줄은 거짓 약속이다: 한 줄이 그 자리를 대신한다.
-  const noneAnswer =
-    calledNow.length > 0 && calledNow.every((agent) => agentWillNotAnswer(agent, session.member.id));
-
-  // 줄이 한 번 생기면 이 글을 다 쓸 때까지 자리를 비워 둔다.
-  //
-  // 멘션을 확정했다 지웠다 하는 동안 줄이 붙었다 떨어지면 입력창이 캐럿 아래에서
-  // 세로로 튄다(R1 M11). 한 번의 작성에서 이동은 한 번이면 충분하고, 그 한 번은
-  // 사람이 에이전트를 부른 순간이다. 비어 있는 자리는 구분선 하나이고 아무것도
-  // 주장하지 않는다. 글을 비우거나 보내면 자리도 함께 사라진다.
-  const [rowReserved, setRowReserved] = useState(false);
-  const hasTarget = routingTarget.kind !== "none";
-  useEffect(() => {
-    if (hasTarget) setRowReserved(true);
-    else if (text.trim() === "") setRowReserved(false);
-  }, [hasTarget, text]);
-  const routingSlot = composerRoutingSlot({ hasTarget, noneAnswer, rowReserved, hasNotice: agentNotice !== null });
 
   // ── 초안 (U4-f · 진단 H-10) ────────────────────────────────────────────────
   //
@@ -662,7 +621,6 @@ export function Composer({
     commandDraft: autocomplete.kind === "command" || parseSlashCommand(text) !== null,
     personalCall: callPlan !== null,
     quoting: quote !== null,
-    routingSet: routingPayload(routing.draft) !== undefined,
     focusInput: () => inputRef.current?.focus(),
     onScheduled: ({ textUnchanged }) => {
       if (!textUnchanged) return;
@@ -671,7 +629,6 @@ export function Composer({
       setText("");
       autocomplete.close();
       format.dismiss();
-      routing.reset();
       clearDraft(workspaceId, channelId, accountSlot);
     },
     onSecretKey: () => {
@@ -699,11 +656,7 @@ export function Composer({
   const showsSchedule = schedule.gate.entry === "shown";
 
   function submit(body: string) {
-    // 오버라이드는 이 전송분과 함께 떠난다. 값을 먼저 읽어 두고 상태를 비우는
-    // 순서인 이유는 "1회"라는 라벨이 지켜져야 하기 때문이다: 보낸 뒤에도 줄이
-    // 켜져 있으면 다음 메시지가 고른 적 없는 강도로 나간다.
-    const payload = routingPayload(routing.draft);
-    // 인용도 같은 성질이다: 이 전송분과 함께 떠난다. 한 번 인용했다고 다음 글도
+    // 인용은 이 전송분과 함께 떠난다. 값을 먼저 읽어 두고 상태를 비운다. 한 번 인용했다고 다음 글도
     // 같은 메시지를 가리키면, 사람이 고르지 않은 주장을 대화에 넣는 것이다.
     const replyToId = quote?.targetId;
     // Clear first, send second. The echo row carries the message from here on,
@@ -713,7 +666,6 @@ export function Composer({
     setPendingExpression(null);
     autocomplete.close();
     format.dismiss();
-    routing.reset();
     onCancelQuote();
     // 화면에서 사라진 글은 저장소에서도 사라진다. 여기서 지우지 않으면 이 채널을
     // 다시 열 때 방금 보낸 문장이 입력창에 복원돼 두 번 보내진다.
@@ -726,7 +678,6 @@ export function Composer({
     if (callSpec) personalCall?.clear();
     void onSend(body, {
       ...(callSpec ? { personalCall: callSpec } : {}),
-      ...(payload ? { routing: payload } : {}),
       ...(replyToId === undefined ? {} : { replyToId }),
       // ✕로 끈 채 보낸다. 값은 지금 렌더의 것이고(글을 비우기 전에 읽는다), 보낸 뒤에는 글이 비어 풀린다.
       ...(linkPreview.suppressed ? { suppressUnfurl: true } : {}),
@@ -933,36 +884,12 @@ export function Composer({
       <ComposerExpressionSuggest ref={suggest.rowRef} {...suggest.row} />
       {/* 인용 칩(ADR-0148)은 카드 안 맥락 띠로 옮겼다(#4317). 읽는 순서는 그대로 맥락 -> 처리 -> 입력이다.
           첨부 줄(ADR-0151 D2)도 이제 입력 카드 **안**, 글 칸 바로 위에 선다(#5200). */}
-      {/* 입력창 바로 위: 이번 메시지에 무엇이 적용되는지가 글을 쓰는 자리에서
-          보여야 한다. Cursor가 모델 피커를 입력창 하단 바에 둔 이유와 같고
-          (레퍼런스 §2), 상속 상태에서도 사라지지 않는 이유는 "바꾸지 않으면
-          무엇이 되는가"가 이 줄의 본래 내용이기 때문이다. */}
-      {routingSlot === "bar" && (
-        <MentionRoutingBar
-          channelId={channelId}
-          target={answeringTarget}
-          draft={routing.draft}
-          onDraftChange={routing.setDraft}
-        />
-      )}
-      {routingSlot === "reserved" && (
-        <div
-          className={MENTION_ROUTING_ROW_CLASS}
-          aria-hidden="true"
-          data-testid="composer-routing-reserved"
-        />
-      )}
-
       {agentNotice !== null && (
         // 보내기 전에 말한다: 선택은 막지 않지만 보내도 답이 오지 않는다. 문장은 코어가 만든다.
-        // 자리와 안쪽 여백은 라우팅 줄(`MENTION_ROUTING_ROW_CLASS`, px-4)과 같다. 전부 답하지 않는
-        // 글에서는 이 줄이 라우팅 줄을 대신한다.
+        // 답하는 에이전트를 부른 글에는 아무것도 서지 않는다.
         <p
           role="status"
-          className={cn(
-            "flex min-h-8 items-center px-4 py-1 text-meta text-warn",
-            routingSlot === "warning" && "border-t border-line"
-          )}
+          className="flex min-h-8 items-center border-t border-line px-4 py-1 text-meta text-warn"
           data-testid="composer-agent-notice"
         >
           {agentNotice}

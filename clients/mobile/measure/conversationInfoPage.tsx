@@ -151,7 +151,7 @@ function props(over: Partial<ConversationInfoPageProps>): ConversationInfoPagePr
     onOpenSearch: noop,
     pins: {count: 3, onOpen: noop},
     huddle: {channelId: 'dm-seoyeon', selfMemberId: SELF_ID},
-    dmAgentAdd: {candidates: [HELPER], onPick: () => true, onPicked: noop},
+    dmAgentAdd: {calls: {picks: [{member: HELPER, handle: null, state: 'open'}], pendingId: null, error: null, clearError: noop, call: async () => 'waiting'}, onWritten: noop},
     media: {workspaceId: WS, channelId: 'dm-seoyeon', onOpen: noop},
     ...over,
   };

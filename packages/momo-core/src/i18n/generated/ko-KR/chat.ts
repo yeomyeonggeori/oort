@@ -981,16 +981,74 @@ export const catalog: MessageCatalog = {
       "value": "링크 복사됨"
     }
   ],
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "태그 없이도 답하기"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "부르기"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 부르기"
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "부르지 못했어요. 다시 시도해 주세요."
+    }
+  ],
   "chat.dmAgents.description": [
     {
       "type": 0,
       "value": "에이전트 · 이후 대화를 봐요"
     }
   ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "여기 있어요"
+    }
+  ],
   "chat.dmAgents.manage": [
     {
       "type": 0,
       "value": "대화 멤버 관리"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "지금은 부를 수 없어요."
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "1:1 열기"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "이 대화의 에이전트"
     }
   ],
   "chat.dmAgents.remove": [
@@ -1011,6 +1069,12 @@ export const catalog: MessageCatalog = {
       "value": ") 내보내기"
     }
   ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "내보내면 이 대화를 더는 보지 못해요."
+    }
+  ],
   "chat.dmAgents.removeFailed": [
     {
       "type": 0,
@@ -1021,6 +1085,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내보내는 중이에요"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "대화가 가득 찼어요."
     }
   ],
   "chat.editor.cancel": [
@@ -1275,12 +1345,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트를 내보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."
-    }
-  ],
-  "chat.info.removingAgent": [
-    {
-      "type": 0,
-      "value": "내보내는 중이에요"
     }
   ],
   "chat.jump.approvalMissing": [

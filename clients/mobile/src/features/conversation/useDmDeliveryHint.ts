@@ -2,7 +2,6 @@ import {useQuery} from '@tanstack/react-query';
 import {getAgentDmDelivery} from '@momo/core/features/hostedAgents/api';
 import {
   dmComposerHint,
-  dmDeliveryAnswers,
   parseAgentDmDelivery,
 } from '@momo/core/features/hostedAgents/dmApproval';
 import {
@@ -15,8 +14,7 @@ import {attachParticle} from '@momo/core/lib/koreanParticle';
 // =============================================================================
 // DM 컴포저 힌트 (#2891, ADR-0162 증보 2). 웹 `useDmDeliveryHint` 와 같은 규칙.
 //
-// 「멘션 없이 바로 말하면 …가 답합니다」는 서버가 이 DM을 에이전트에게 전달할
-// 때만 참이다. 답을 기다리는 동안은 문장 없음, 그 밖의 실패·모르는 상태 단어면 문장 없음.
+// 조회를 기다리는 동안과 실패 · 모르는 상태 단어에는 문장이 없다.
 //
 // **정상(`open`·`not_hosted`)에는 문장이 없다** (#4016, 정상 상태에서는 기본 안내 문구를
 // 표시하지 않는다). 매번 입력창 위에 서는 안내는 정상 상태를 되풀이할 뿐이고, 에이전트 DM 에서 그냥
@@ -64,11 +62,9 @@ export function useDmDeliveryHint({
   if (state === null) {
     return null;
   }
-  if (dmDeliveryAnswers(state)) {
-    return null;
-  }
   const ownerId = delivery.data.ownerMemberId;
   names.ownerName =
     ownerId === null ? null : memberFor(directory, ownerId)?.displayName ?? null;
-  return `${dmComposerHint(state, names)}.`;
+  const hint = dmComposerHint(state, names);
+  return hint === null ? null : `${hint}.`;
 }

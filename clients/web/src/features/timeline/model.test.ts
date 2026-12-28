@@ -768,15 +768,18 @@ describe("empty surface copy", () => {
       expect(copy.surface).toBe("dm");
       expect(copy.detail).not.toContain("둘");
       expect(copy.detail).not.toContain("고정");
-      expect(copy.detail).toContain(`${group.count}명`);
+      // 세는 것은 사람이다(#8126): 에이전트는 명으로 세지 않는다. 머리의 「N명」과 같은 수다.
+      expect(copy.detail).toContain(`${group.count - group.agentCount}명`);
       expect(copy.detail).not.toBe(PAIR_DETAIL);
     }
   });
 
   it("says what an agent in the group reads, and says nothing about agents when none is known", () => {
-    expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 1 }).detail).toBe(
+    expect(emptyChannelCopy("dm", null, { count: 4, agentCount: 1 }).detail).toBe(
       "이 대화에 있는 3명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     );
+    // 사람이 나뿐인 대화는 이름이 곧 에이전트들이라 모두 센다.
+    expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 2 }).detail).toContain("3명");
     expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 0 }).detail).toBe(
       "이 대화에 있는 3명이 함께 봐요."
     );

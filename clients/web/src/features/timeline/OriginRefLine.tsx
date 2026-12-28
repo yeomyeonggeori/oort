@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mergeResolvedMessageRefs, pendingOriginRefMessageIds, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
-import { channelLabel, channelLabelParts, memberNameParts } from "@momo/core/features/workspace/directory";
+import { channelLabel, channelLabelParts, labelName, labelSpoken, memberNameParts } from "@momo/core/features/workspace/directory";
 import { resolveVisibleOriginRefs, uuidEq, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -112,7 +112,8 @@ export function OriginRefLine({ resolved, failed = false, channels, directory, s
     return <div data-testid="origin-ref-line" data-state="deleted" className={cls}><span className="min-w-0 truncate">{requester}</span><span aria-hidden="true" className="shrink-0">·</span><span className="min-w-0 truncate" data-testid="origin-ref-target">{t("timeline.originRef.deleted")}</span></div>;
   }
   const dm = ch.kind === "dm" ? channelLabelParts(t, ch, directory, selfMemberId!) : null;
-  const name = dm ? (dm.handle ? `${dm.text} ${dm.handle}` : dm.text) : channelLabel(t, ch, directory, selfMemberId ?? "");
-  const target = dm ? (dm.kind === "peer" ? t("timeline.originRef.dm", { name }) : name) : (resolved.rootId ? t("timeline.originRef.channelThread", { channel: name }) : `#${name}`);
+  const name = dm ? labelName(dm) : channelLabel(t, ch, directory, selfMemberId ?? "");
+  // 에이전트가 함께 있는 대화도 그 사람과의 대화다. 함께 있는 에이전트는 문장 뒤에 붙는다(「윤서 님과의 대화, 코메토 함께」, #8126).
+  const target = dm ? labelSpoken(t, dm, directory, dm.kind === "peer" || dm.person !== undefined ? t("timeline.originRef.dm", { name }) : name) : (resolved.rootId ? t("timeline.originRef.channelThread", { channel: name }) : `#${name}`);
   return <div data-testid="origin-ref-line" data-state="ready" className={cls}><span className="min-w-0 truncate">{requester}</span><span aria-hidden="true" className="shrink-0">·</span><span className="min-w-0 truncate" data-testid="origin-ref-target">{target}</span></div>;
 }

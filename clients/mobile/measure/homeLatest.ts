@@ -44,6 +44,11 @@ export const LATEST_RAIL = new Proxy(
   },
 ) as unknown as ChannelRail;
 
+/** 이 방을 듣는 화면들에 소켓의 사건 하나를 보낸다. */
+export function pushToRoom(channelId: string, event: unknown): void {
+  for (const listener of rooms.get(channelId.toLowerCase()) ?? []) listener.onMessage?.(event);
+}
+
 function answer(status: number, body: unknown): Response {
   const text = status === 204 ? '' : JSON.stringify(body);
   return {status, ok: status >= 200 && status < 300, headers: {get: () => null}, text: async () => text, json: async () => body} as unknown as Response;

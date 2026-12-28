@@ -1,0 +1,356 @@
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ChevronLeft, LogOut, Plus } from "lucide-react";
+import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
+import {
+  callDmAgent,
+  canAddDmAgent,
+  dmAgentCallErrorKey,
+  dmAgentPicks,
+  dmAgentsWaiting,
+  dmAnswerSwitch,
+  dmPanelAgents,
+  fetchDmAgentSeats,
+  setDmAnswerSwitch,
+} from "@momo/core/features/agents/dmAgents";
+import { agentInviteJosa } from "@momo/core/features/hostedAgents/agentInvite";
+import { removeDmAgent, uuidEq, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
+import { memberNameParts, type Directory } from "@momo/core/features/workspace/directory";
+import { ConfirmStage } from "@/design/ui/confirm-dialog";
+import { IconButton } from "@/design/ui/icon-button";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
+import { Switch } from "@/design/ui/switch";
+import { AgentPickList, AgentsPanelRow } from "@/features/agents/AgentPickList";
+import { useHeadTitle } from "@/features/chat/ChannelHead";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { useOpenDm } from "@/features/directory/useOpenDm";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
+
+// =============================================================================
+// 대화 머리의 이름을 누르면 바로 아래에 뜨는 판 (#8126, 확정 시안 2 B, ADR-0217 증보 3). 폰의 판과 같은 순서이고 무엇이 서는지는 코어(`dmAgents.ts`)가
+// 정한다.
+//
+//   에이전트마다 한 줄   얼굴 · 이름 · 「1:1 열기」 · 내보내기(그 자리에서 한 번 묻는다)
+//   에이전트 추가        고르는 목록이 이 판에서 펴지고, 고르면 끝이다. 글 없이 부르는 길이 없는 서버면 입력칸에 `@이름`을 남긴다
+//   태그 없이도 답하기   에이전트가 여럿이어도 하나이고 모두에게 적용된다. 바꿀 수 없는 대화와 옛 서버에는 없다
+//
+// 사람의 프로필은 여기에 없다. 얼굴과 ⋮ 메뉴가 연다.
+// =============================================================================
+
+type Stage = { kind: "agents" } | { kind: "pick" } | { kind: "remove"; agent: RosterMember };
+const AGENTS: Stage = { kind: "agents" };
+
+export function DmAgentsHeadName({
+  workspaceId,
+  channel,
+  directory,
+  selfId,
+  messages,
+  membershipRevision,
+  label,
+  face,
+  mayAct,
+  anchorRef,
+  onChanged,
+  onSeedMention,
+  focusComposer,
+  children,
+}: {
+  workspaceId: string;
+  channel: Channel;
+  directory: Directory;
+  selfId: string;
+  /** 읽어 둔 글. 허락을 기다리는 부름을 여기서 읽는다. */
+  messages: readonly Message[];
+  /** 들어옴 · 나감 · 답하는 방식이 바뀐 줄들. 값이 바뀌면 스위치를 다시 읽는다. */
+  membershipRevision: string;
+  /** 단추의 낭독 이름(`labelSpoken`). */
+  label: string;
+  /** 상태를 말할 사람. 사람이 하나가 아니면 `null`이다. */
+  face: RosterMember | null;
+  mayAct: boolean;
+  /** 판이 붙는 곳: 이름 알약 전체. */
+  anchorRef: RefObject<HTMLElement | null>;
+  /** 명단이 바뀌었다. 대화와 명부를 다시 읽는다. */
+  onChanged: () => Promise<unknown>;
+  /** 옛 서버: 입력칸에 부름을 남긴다. */
+  onSeedMention: (agent: RosterMember) => void;
+  /** 부름을 입력칸에 남겼거나, 마지막 에이전트를 내보내 이 판이 사라질 때 초점이 갈 곳. */
+  focusComposer: () => void;
+  /** 보이는 이름과 이름표. */
+  children: ReactNode;
+}) {
+  const formatMessage = useFormatMessage();
+  const [open, setOpen] = useState(false);
+  const [stage, setStage] = useState<Stage>(AGENTS);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<ReadonlyMap<string, string>>(new Map());
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  const focusNext = useRef<string | null>(null);
+  const toComposer = useRef(false);
+  const switchId = useId();
+  const title = useHeadTitle(face, label, mayAct);
+  const dm = useOpenDm();
+
+  // 줄의 차례는 명단 그대로다: 이름표처럼 말한 차례를 따르면 판이 열려 있는 동안 줄이 손 밑에서 바뀐다.
+  const agents = useMemo(() => dmPanelAgents(channel, directory, selfId), [channel, directory, selfId]);
+  const removable = useMemo(() => removableDmAgents(channel, directory), [channel, directory]);
+  // 판을 열기 전에 읽어 둔다: 연 뒤에 줄이 끼어들어 판이 움직이지 않게. 아픈 서버면 스위치만 서지 않는다.
+  const seats = useGuardedCachedQuery({
+    queryKey: ["dm-agent-seats", workspaceId, channel.id],
+    queryFn: () => fetchDmAgentSeats(workspaceId, channel.id),
+    keepPrevious: true,
+    retry: false,
+  });
+  // 명단이나 방식이 바뀌면 다시 읽는다. 그동안에는 보이던 값 그대로다.
+  const { refetch: readSeats } = seats;
+  const readAt = useRef(membershipRevision);
+  useEffect(() => {
+    if (readAt.current === membershipRevision) return;
+    readAt.current = membershipRevision;
+    void readSeats();
+  }, [membershipRevision, readSeats]);
+  const answers = wanted ?? dmAnswerSwitch(seats.data);
+  const picks = useMemo(
+    () => dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent)),
+    [channel, directory, selfId, messages, sent]
+  );
+
+  // 판 안에서 단계가 바뀌거나 부른 줄이 글로 바뀌면 누르던 단추가 사라진다. 초점을 다음 자리로 옮긴다(내보내기의 확인은 스스로 취소를 잡는다).
+  useEffect(() => {
+    const selector = focusNext.current;
+    focusNext.current = null;
+    if (selector === null) return;
+    const next = content.current?.querySelector<HTMLElement>(selector) ?? content.current?.querySelector<HTMLElement>("button");
+    next?.focus({ preventScroll: true });
+  }, [stage, picks]);
+  const goTo = (next: Stage, focus: string | null = null) => {
+    focusNext.current = focus;
+    setError(null);
+    setStage(next);
+  };
+  // 묻는 사이 그 에이전트가 나갔으면 물을 것이 없다.
+  const leftWhileAsking = stage.kind === "remove" && busy === null && !agents.some((agent) => uuidEq(agent.id, stage.agent.id));
+  useEffect(() => {
+    if (leftWhileAsking) goTo(AGENTS, "button");
+  }, [leftWhileAsking]);
+  const back = () => {
+    if (busy !== null) return;
+    goTo(AGENTS, stage.kind === "remove" ? `[data-evict="${stage.agent.id}"]` : '[data-testid="dm-agents-add"]');
+  };
+
+  async function add(agent: RosterMember) {
+    setBusy(agent.id);
+    setError(null);
+    try {
+      const call = await callDmAgent(workspaceId, channel.id, agent.id);
+      if (call.status === "absent") {
+        onSeedMention(agent);
+        toComposer.current = true;
+        setOpen(false);
+        return;
+      }
+      // 부른 줄에 초점을 남긴다: 바뀐 상태(「승인 기다리는 중」)가 그 자리에서 읽힌다.
+      focusNext.current = `[data-pick-settled="${agent.id}"]`;
+      if (call.admissionId !== null && call.status === "waiting")
+        setSent((current) => new Map(current).set(call.admissionId!, agent.id));
+      if (call.status === "joined") await onChanged();
+    } catch (failure) {
+      setError(formatMessage(dmAgentCallErrorKey(failure)));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove(agent: RosterMember) {
+    setBusy(agent.id);
+    setError(null);
+    try {
+      await removeDmAgent(workspaceId, channel.id, agent.id);
+      const last = agents.every((other) => uuidEq(other.id, agent.id));
+      if (last) setOpen(false);
+      await onChanged();
+      if (last) focusComposer();
+      else goTo(AGENTS, "button");
+    } catch {
+      setError(formatMessage("chat.dmAgents.removeFailed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function answer(next: boolean) {
+    if (wanted !== null) return;
+    setWanted(next);
+    setError(null);
+    try {
+      await setDmAnswerSwitch(workspaceId, channel.id, seats.data ?? [], next);
+    } catch {
+      setError(formatMessage("chat.dmAgents.answerFailed"));
+    }
+    await readSeats();
+    setWanted(null);
+  }
+
+  const nameOf = (agent: RosterMember) => memberNameParts(directory, agent.id, agent.displayName);
+  const failure = error ?? dm.error?.message ?? null;
+  const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        // 앞에 열었을 때의 단계와 실패는 다음 열기까지 따라오지 않는다. 닫히는 동안에는 보이던 그대로다.
+        if (next) {
+          goTo(AGENTS);
+          dm.clearError();
+        }
+        setOpen(next);
+      }}
+    >
+      <PopoverAnchor virtualRef={anchorRef as RefObject<HTMLElement>} />
+      <h1 className="channel-head-title flex min-w-0 items-center" title={title}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-testid="dm-agents-trigger"
+            aria-label={label}
+            className="head-name-button press flex min-w-0 items-center gap-1 rounded-sm text-ink focus-visible:focus-ring"
+          >
+            {children}
+          </button>
+        </PopoverTrigger>
+      </h1>
+      <PopoverContent
+        ref={content}
+        align="start"
+        sideOffset={8}
+        aria-label={formatMessage("chat.dmAgents.panel")}
+        data-testid="dm-agents-panel"
+        data-stage={stage.kind}
+        className={stage.kind === "remove" ? "agents-panel p-0" : "agents-panel p-2"}
+        onEscapeKeyDown={(event) => {
+          if (stage.kind === "agents") return;
+          event.preventDefault();
+          back();
+        }}
+        onInteractOutside={(event) => {
+          if (busy !== null) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!toComposer.current) return;
+          toComposer.current = false;
+          event.preventDefault();
+          focusComposer();
+        }}
+      >
+        {stage.kind === "remove" ? (
+          <ConfirmStage
+            key={stage.agent.id}
+            title={formatMessage("hostedAgents.invite.evictTitle", {
+              name: stage.agent.displayName,
+              josa: agentInviteJosa(stage.agent.displayName),
+            })}
+            description={formatMessage("chat.dmAgents.removeBody")}
+            confirmLabel={formatMessage("hostedAgents.invite.evict")}
+            busyLabel={formatMessage("hostedAgents.invite.evicting")}
+            cancelLabel={formatMessage("common.action.cancel")}
+            tone="destructive"
+            busy={busy !== null}
+            error={error}
+            onConfirm={() => void remove(stage.agent)}
+            onCancel={back}
+            testId="dm-agent-evict"
+          />
+        ) : stage.kind === "pick" ? (
+          <>
+            <AgentsPanelRow onClick={back} data-testid="dm-agents-pick-back" className="font-semibold">
+              <ChevronLeft className="size-4 shrink-0 text-icon" aria-hidden="true" />
+              {addLabel}
+            </AgentsPanelRow>
+            <AgentPickList
+              picks={picks}
+              label={addLabel}
+              actionLabel={formatMessage("chat.dmAgents.call")}
+              actionAria={(name) => formatMessage("chat.dmAgents.callAria", { name })}
+              pendingId={busy}
+              onPick={(agent) => void add(agent)}
+            />
+          </>
+        ) : (
+          <>
+            <ul>
+              {agents.map((agent) => {
+                const { name, handle } = nameOf(agent);
+                return (
+                  <li key={agent.id} className="flex items-center" data-testid="dm-agents-row" data-member-id={agent.id}>
+                    <AgentsPanelRow
+                      aria-busy={dm.pendingMemberId === agent.id || undefined}
+                      onClick={() => {
+                        if (dm.pendingMemberId === null) void dm.openDm(agent);
+                      }}
+                      className="min-w-0 flex-1"
+                    >
+                      <MemberAvatar member={agent} size="pair" />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-1">
+                        <span className="min-w-0 truncate font-semibold">{name}</span>
+                        {handle && <span className="min-w-0 truncate text-meta text-ink-muted">{handle}</span>}
+                      </span>
+                      <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>
+                    </AgentsPanelRow>
+                    {removable.some((other) => uuidEq(other.id, agent.id)) && (
+                      <IconButton
+                        label={formatMessage("hostedAgents.invite.evictAria", { name: handle ? `${name} ${handle}` : name })}
+                        tooltip={formatMessage("hostedAgents.invite.evict")}
+                        data-testid="dm-agents-evict"
+                        data-evict={agent.id}
+                        onClick={() => goTo({ kind: "remove", agent })}
+                        className="tap-target text-icon"
+                      >
+                        <LogOut className="size-4" aria-hidden="true" />
+                      </IconButton>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {canAddDmAgent(picks) && (
+              <AgentsPanelRow
+                data-testid="dm-agents-add"
+                onClick={() => goTo({ kind: "pick" }, '[data-testid="dm-agents-pick-back"]')}
+                className="font-medium"
+              >
+                <span aria-hidden="true" className="flex size-control-sm shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink">
+                  <Plus className="size-4" />
+                </span>
+                {addLabel}
+              </AgentsPanelRow>
+            )}
+            {answers !== null && (
+              <>
+                <div className="mx-2 my-1 border-t border-line" />
+                <label htmlFor={switchId} className="agents-panel-row justify-between">
+                  <span id={`${switchId}-label`}>{formatMessage("chat.dmAgents.answerAll")}</span>
+                  <Switch
+                    id={switchId}
+                    checked={answers}
+                    onCheckedChange={(next) => void answer(next)}
+                    labelledBy={`${switchId}-label`}
+                    testId="dm-agents-answer-all"
+                  />
+                </label>
+              </>
+            )}
+          </>
+        )}
+        {stage.kind !== "remove" && failure !== null && (
+          <p role="alert" className="px-2 py-1 text-meta text-danger" data-testid="dm-agents-error">
+            {failure}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}

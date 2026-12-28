@@ -151,7 +151,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
   const veiled = front.kind === 'approval' && front.item.hidden === true;
   const {who, question} = front.kind === 'confirm'
     ? {who: `${front.row.projectName} · ${front.row.stageName}`, question: front.row.title}
-    : veiled ? {who: '', question: front.item.actor} : {who: front.item.actor, question: front.item.predicate};
+    : veiled ? {who: '', question: front.item.actor} : {who: front.item.agentCall?.place ?? front.item.actor, question: front.item.predicate};
   return (
     <View style={[styles.card, most !== undefined && {maxHeight: most}]} testID="home-waiting">
       <View style={styles.main} testID={`home-waiting-${front.key}`}>

@@ -1284,14 +1284,13 @@ const RESIDUE: readonly (readonly [string, number])[] = [
   ["clients/web/src/features/attachments/AttachmentTray.tsx", 2],
   ["clients/web/src/features/inbox/InboxRoute.tsx", 1],
   ["clients/web/src/features/plugins/PluginSection.tsx", 1],
-  ["clients/web/src/features/routing/MentionRoutingBar.tsx", 1],
   ["clients/web/src/features/timeline/FoldToggle.tsx", 1],
   ["clients/web/src/features/timeline/LongPressHint.tsx", 1],
   ["clients/web/src/features/timeline/MessageBody.tsx", 1],
   ["clients/web/src/features/timeline/MessageRow.tsx", 1],
 ];
 
-const CEILING = 9;
+const CEILING = 8;
 
 function countedByFile(sites: PressSite[]): [string, number][] {
   const counted = new Map<string, number>();

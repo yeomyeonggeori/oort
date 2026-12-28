@@ -17,7 +17,7 @@ const LAZY = [
   "thread-landing-missing", "agent-work-panel-ledger-error", "terminal-dock-console", "image-lightbox-stage", "picker-react",
   "schedule-dialog-preview", "remind-dialog-preview", "set-status-dialog", "pause-until-dialog", "workspace-leave-dialog",
   "agent-invite-evict-confirm", "decision-stage-scrim", "agent-profile-form", "add-workspace-join-form", "channel-member-now",
-  "appearance-suggest-proposed", "ai-connect-card-only-me", "composer-routing-toggle", "update-card-progress",
+  "appearance-suggest-proposed", "ai-connect-card-only-me", "update-card-progress",
 ];
 const SIGNED_IN = ["workspace-switching-list-skeleton", "surface-unavailable-route", "orientation-bake-failed"];
 

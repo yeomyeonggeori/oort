@@ -38,9 +38,11 @@ import {
 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useArchivedChannels } from "@/features/channels/useChannelArchive";
+import { DmNameWithAgents } from "@/features/common/DmAgentTag";
 import {
   channelLabelParts,
   dmPeer,
+  labelSpoken,
   memberFor,
   useChannels,
   useDirectory,
@@ -936,20 +938,26 @@ export function QuickSwitcherPalette({
               directory,
               session.member.id
             );
+            const spoken = labelSpoken(formatMessage, label, directory);
             return (
               <Command.Item role="option"
                 key={channel.id}
-                value={`${label.text} ${label.handle ?? ""} ${channel.id}`}
+                // 함께 있는 에이전트의 이름으로도 찾아진다. 그 이름은 줄의 이름표에 있다(#8126).
+                value={`${spoken} ${channel.id}`}
                 className={itemClass}
                 data-testid="switcher-dm"
                 data-channel-id={channel.id}
                 onSelect={() => go(`/c/${channel.id}`)}
               >
-                <MessageSquare className="size-4 opacity-70" />
-                <span className={label.isAgent ? "text-agent" : undefined}>
-                  {label.text}
-                </span>
-                {label.handle && (
+                <MessageSquare className="size-4 shrink-0 opacity-70" />
+                {label.agents ? (
+                  <DmNameWithAgents channelId={channel.id} name={label.text} handle={label.handle} agents={label.agents} spoken={spoken} />
+                ) : (
+                  <span className={label.isAgent ? "text-agent" : undefined}>
+                    {label.text}
+                  </span>
+                )}
+                {!label.agents && label.handle && (
                   <span className="text-meta text-ink-muted">
                     {label.handle}
                   </span>

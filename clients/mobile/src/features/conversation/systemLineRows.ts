@@ -1,5 +1,6 @@
 import type {TimelineItem} from '@momo/core/features/timeline/model';
 import {parseChannelAutomationNotice} from '@momo/core/features/timeline/channelAutomationNotice';
+import {isAgentCallMessage} from '@momo/core/features/timeline/agentCall';
 import {isSystemLine} from '@momo/core/features/timeline/systemLine';
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
@@ -18,6 +19,8 @@ export function isSystemLineMessage(
 ): boolean {
   return (
     isSystemLine(message) ||
+    // 에이전트를 부르는 요청도 상자가 아니라 가운데의 줄이다(#8126).
+    isAgentCallMessage(message) ||
     isHuddleRecordMessage(message) ||
     // 「추가 요청」 카드(`SeatRequestCard`)도 요청한 사람의 말이 아니라 묶음을 끊는다.
     hostedSeatRequestCard(message) !== null

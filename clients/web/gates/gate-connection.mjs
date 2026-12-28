@@ -158,8 +158,8 @@ async function scenarioRealtimeOnly(browser) {
     check(sent === 1, `실시간만 끊긴 채 보낸 글이 ${sent}건 나갔다(1건이어야 한다)`);
 
     // 결정 ③: 승인도 열려 있다.
-    const approve = page.getByTestId("approval-approve");
-    check((await approve.count()) >= 1, "승인 카드의 「승인」 단추가 없다(실시간만 끊겼을 때 열려 있어야 한다)");
+    const approve = page.getByTestId("agent-call-approve");
+    check((await approve.count()) >= 1, "부르기 줄의 「승인」 단추가 없다(실시간만 끊겼을 때 열려 있어야 한다)");
     check((await approve.first().getAttribute("aria-disabled")) !== "true", "승인 단추가 잠겨 있다");
 
     // 다시 연결: 누르면 「연결 중」, 붙으면 2초 「다시 연결됐어요」, 그리고 사라진다.
@@ -199,8 +199,8 @@ async function scenarioDeviceOffline(browser) {
       "기기 오프라인인데 입력창 줄이 「오프라인이라 …」가 아니다"
     );
     check(
-      (await page.getByTestId("approval-note-offline").count()) === 1 &&
-        (await textOf(page.getByTestId("approval-note-offline"))) === koLine("connection.approval.offline"),
+      (await page.getByTestId("agent-call-offline").count()) === 1 &&
+        (await textOf(page.getByTestId("agent-call-offline"))) === koLine("connection.approval.offline"),
       "기기 오프라인인데 승인 줄이 「오프라인이라 …」가 아니다"
     );
     check(

@@ -1168,12 +1168,6 @@ export const catalog: MessageCatalog = {
       "value": "Fermer Ajouter un agent"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "Choisissez-en un pour insérer son nom dans la zone de message. À l’envoi, l’autre personne est d’abord consultée."
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,

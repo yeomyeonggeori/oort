@@ -144,11 +144,13 @@ export function MailboxList({
         const selected = entry.key === selectedKey;
         // 결정을 기다리는 줄은 출처 자리에 「응답 필요」가 선다(#8107). 낭독 이름도 같은 말이다.
         const needsReply = entry.kind !== "arrival" && entry.source.kind === "task";
+        // 에이전트를 부르는 요청(#8126)은 어느 대화인지도 함께 말한다.
+        const place = entry.kind === "arrival" || entry.hidden ? undefined : entry.task?.agentCall?.place;
         const sourceLine =
           entry.kind === "arrival"
             ? entry.sourceLine
             : needsReply
-              ? formatMessage("timeline.ask.needsReply")
+              ? [formatMessage("timeline.ask.needsReply"), place].filter(Boolean).join(" · ")
               : mailboxSourceLine(entry.source, formatMessage, entry.requester);
         return (
           <li key={entry.key} className="border-b border-line">
@@ -203,7 +205,10 @@ export function MailboxList({
                   </span>
                 </span>
                 {needsReply ? (
-                  <NeedsReply className="truncate" testId="mailbox-row-source" />
+                  <span className="truncate text-meta text-ink-muted" data-testid="mailbox-row-source">
+                    <NeedsReply />
+                    {place !== undefined && ` · ${place}`}
+                  </span>
                 ) : (
                   <span
                     className="truncate text-meta text-ink-muted"
