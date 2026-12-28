@@ -3,6 +3,12 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT App"
+    }
+  ],
   "hostedAgents.assistant.ownedName": [
     {
       "type": 1,
@@ -15,6 +21,141 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "帶過來"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "先在 oort 的 AI › 外部連線 › 個人助理中把 Dots 帶過來，再到 ChatGPT 按「連接」。"
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "核准後會跳出開啟 ChatGPT 的提示。按「開啟」就完成了。"
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "核准後，此工作區的訊號也會開啟。呼叫時會通知已登入連線的應用程式。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "核准後，此工作區的訊號也會開啟。呼叫時會通知已登入連線的應用程式，包括已連線的 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個應用程式。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "請在 ChatGPT 再按一次「連接」。"
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "連線已中斷"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "還沒進來"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "開啟 ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "如果已經填過網址，只要在 ChatGPT 按「連接」。"
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "選擇新增自訂 MCP 伺服器，然後在開啟的 oort 畫面上核准即可。"
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "在 ChatGPT App › 外掛程式 › 新增中填入這個網址"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "在開啟 ChatGPT 的提示中按「開啟」就完成了。"
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "請在瀏覽器中按「開啟」"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "可讀所選頻道的過往對話 · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "重新連線"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "無法建立連線。此伺服器目前不接受 Dots。"
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "時間已過"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "重新連線後，在 ChatGPT 按「連接」。"
     }
   ],
   "hostedAgents.entry.absent": [

@@ -20,6 +20,8 @@ vi.mock("@momo/core/features/hostedAgents/api", () => ({
   listHostedConnections: vi.fn(),
   getHostedConnection: vi.fn(),
   createHostedConnection: vi.fn(),
+  createHostedOauthConnection: vi.fn(),
+  hostedOauthChecker: vi.fn(() => () => new Promise(() => undefined)),
   regenerateHostedPairing: vi.fn(),
   confirmHostedConnection: vi.fn(),
   disconnectHostedConnection: vi.fn(),
@@ -240,6 +242,23 @@ describe("개인 비서 목록 (#3773)", () => {
     // 주 단추는 줄의 오른쪽 끝이다(ADR-0189 증보 9 규칙 2).
     expect(q('[data-testid="hosted-prompt-copy"]')?.previousElementSibling?.getAttribute("data-testid")).toBe("hosted-secret-done");
     expect(q('[data-testid="hosted-prompt-copy"]')?.nextElementSibling).toBeNull();
+  });
+
+  it("문이 열린 서버의 닷츠 줄은 「데려오기」 하나이고, 누르면 채워진 이름의 주소 연결 창이다. 목록 요청은 하나다 (#8092)", async () => {
+    vi.mocked(listHostedConnections).mockResolvedValue({ connections: [], oauthAvailable: true });
+    mount();
+    const dots = () => q('[data-testid="assistant-row"][data-assistant-id="dots"]')!;
+    await waitFor(() => dots()?.getAttribute("data-state") === "available", "door");
+    expect(dots().querySelector('[data-testid="assistant-provider"]')?.textContent).toBe("ChatGPT app");
+    const button = dots().querySelector("button") as HTMLButtonElement;
+    expect(button.textContent).toBe("Bring over");
+    expect(listHostedConnections).toHaveBeenCalledTimes(1);
+    act(() => button.click());
+    await waitFor(() => q('[data-testid="oauth-connect"]') !== null, "dialog");
+    expect((q('[data-testid="oauth-handle"]') as HTMLInputElement).value).toBe("jihu-dots");
+    expect((q('[data-testid="oauth-display-name"]') as HTMLInputElement).value).toBe("한지후's Dots");
+    // 그록봇 줄은 문과 상관없다.
+    expect(q('[data-assistant-id="grok"] button')?.getAttribute("data-action-kind")).toBe("connect");
   });
 
   it("권한이 없는 멤버에게는 행동을 내주지 않는다", async () => {

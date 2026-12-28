@@ -4,6 +4,7 @@ import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { attachParticle } from "../../lib/koreanParticle";
 import {
   arrayField,
+  bool,
   num,
   record,
   str,
@@ -96,6 +97,23 @@ export interface OauthConsentPreview {
   requestedScopes: HostedAgentScope[];
   expiresAtMs: number;
   candidates: OauthConsentCandidate[];
+  /** 승인하면 이 공간의 신호도 켜진다(ADR-0162 증보 23 AS1). 옛 서버에는 칸이 없고, 거짓은 까닭을 말하지 않는다. */
+  turnsOnSignals?: boolean;
+  /** 그 신호가 함께 닿는, 이미 로그인으로 붙어 있는 다른 연결의 수. */
+  signalsReachOthers?: number;
+}
+
+/**
+ * 승인 뒤에 돌아갈 곳이 데스크탑 앱을 여는 상대인가. 그 웹이 브라우저에게 앱을 열게 하고, 사람이 거기서 「열기」까지 눌러야 연결이 끝난다
+ * (ADR-0162 증보 21 DP9). 돌아갈 주소는 운영자가 등록한 값이라(규율 3) 그 호스트로 판단한다. 비슷한 이름은 아니다.
+ */
+export function oauthReturnsToChatGptApp(preview: OauthConsentPreview): boolean {
+  try {
+    const { protocol, hostname } = new URL(preview.redirectUri);
+    return protocol === "https:" && hostname === "chatgpt.com";
+  } catch {
+    return false;
+  }
 }
 
 /** 요청한 scope 중 이 빌드가 이름을 아는 것만, 정규 순서로, 중복 없이. */
@@ -161,6 +179,8 @@ export function parseOauthConsentPreview(wire: unknown): OauthConsentPreview {
   const candidates = candidateRows
     .map(toCandidate)
     .filter((candidate): candidate is OauthConsentCandidate => candidate !== null);
+  const turnsOnSignals = bool(row, "turnsOnSignals");
+  const signalsReachOthers = num(row, "signalsReachOthers");
   return {
     clientId,
     redirectUri,
@@ -169,6 +189,8 @@ export function parseOauthConsentPreview(wire: unknown): OauthConsentPreview {
     requestedScopes,
     expiresAtMs,
     candidates,
+    ...(turnsOnSignals === undefined ? {} : { turnsOnSignals }),
+    ...(signalsReachOthers === undefined ? {} : { signalsReachOthers }),
   };
 }
 
@@ -226,11 +248,12 @@ export function oauthConsentConsequence(
 ): string {
   const name = attachParticle(hostedAgentLabel(agentLabel), "topic");
   const actions = scopeActionList(approvedScopes);
-  if (channelCount === 0) {
-    return `${name} 접속만 하고 어떤 대화에도 닿지 못해요. 채널을 하나도 승인하지 않았기 때문이에요.`;
-  }
   if (actions.length === 0) {
-    return `${name} ${channelCount}개 채널의 멤버가 되지만 읽기도 쓰기도 하지 못해요. 접속 말고 아무 권한도 고르지 않았기 때문이에요.`;
+    return `${name} 접속만 하고 읽기도 쓰기도 하지 못해요. 접속 말고 아무 권한도 고르지 않았기 때문이에요.`;
+  }
+  // 데려온 사람과의 1:1은 채널을 고르지 않아도 열려 있다(ADR-0162 증보 2).
+  if (channelCount === 0) {
+    return `${name} 데려온 사람과의 1:1에서만 쓸 수 있어요. 채널을 하나도 고르지 않았기 때문이에요.`;
   }
   const list = actions.join(", ");
   // 주어는 하나다. 앞에 "이 외부 에이전트가"를 덧대면 조사가 붙은 이름(`Grok은`)과

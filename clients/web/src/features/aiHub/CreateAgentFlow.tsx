@@ -16,7 +16,7 @@ import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import { hostedOauthAvailableQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { OauthConnectDialog } from "@/features/hostedAgents/OauthConnectDialog";
-import { externalPresetSeed, outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { externalPresetSeed, nextNumberedIdentity, outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { ExternalPresetPicker } from "./ExternalPresetPicker";
@@ -27,7 +27,8 @@ import { createKindOptions, type CreateKindId, type CreateKindOption } from "./a
 //
 // 새 서버 길이 없다. 고른 종류가 이미 있는 창을 연다:
 //   팀 에이전트       → CreateAgentDialog (팀 AI 키로 답하는 멤버를 만든다)
-//   다른 곳에서 도는 에이전트 → ExternalPresetPicker(그록봇·일반·dots 곧) → HostedAgentWizard (연결 값 발급, #3523)
+//   다른 곳에서 도는 에이전트 → ExternalPresetPicker(그록봇·일반·닷츠) → HostedAgentWizard (연결 값 발급, #3523)
+//     닷츠는 서버의 문이 열렸을 때만 고를 수 있고, 연결 값 대신 주소 연결 창으로 간다(#8092).
 // 잠긴 종류는 숨기지 않고 사유를 보여 준다.
 // =============================================================================
 
@@ -136,10 +137,10 @@ export function CreateAgentFlow({
   // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
   const { session, workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
+  const owner = memberFor(directory, session.member.id) ?? session.member;
   /** 그록봇은 주인의 이름으로 채워 두고(#8092), 그 밖은 사람이 짓는다. */
   const externalLaunchOf = (presetId: HostedPresetId): HostedWizardLaunch => {
     if (presetId !== "grok") return { presetId, ...externalPresetSeed(presetId) };
-    const owner = memberFor(directory, session.member.id) ?? session.member;
     const { number, ...identity } = outsideAgentSeed(presetId, formatMessage, owner, directory.members);
     return { presetId, ...identity, seedNumber: number };
   };
@@ -158,6 +159,7 @@ export function CreateAgentFlow({
     : oauthQuery.data === undefined && (oauthQuery.isError || oauthQuery.errorUpdateCount > 0) ? "failed"
     : oauthQuery.data === undefined && oauthQuery.isFetching ? "reading" : "off";
   const [oauth, setOauth] = useState(false);
+  const [dots, setDots] = useState(false);
   const options = createKindOptions(formatMessage, { mayCreate, externalProvided });
 
   const choose = (id: CreateKindId) => {
@@ -203,11 +205,25 @@ export function CreateAgentFlow({
         onCreated={(created) => onCreated?.(created)}
       />
       <ExternalPresetPicker
-        open={flow === "external" && !oauthOpen && externalLaunch === null}
+        open={flow === "external" && !oauthOpen && !dots && externalLaunch === null}
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}
-        onChoose={(presetId) => setExternalLaunch(externalLaunchOf(presetId))}
+        onChoose={(id) => (id === "dots" ? setDots(true) : setExternalLaunch(externalLaunchOf(id)))}
+        opener={opener ?? openerRef.current}
+        dotsOpen={oauthQuery.data === true}
+      />
+      <OauthConnectDialog
+        open={flow === "external" && dots}
+        onOpenChange={(next) => {
+          if (next) return;
+          setFlow(null);
+          setDots(false);
+        }}
+        dots={{
+          seed: outsideAgentSeed("dots", formatMessage, owner, directory.members),
+          next: (seed) => nextNumberedIdentity(seed, directory.members),
+        }}
         opener={opener ?? openerRef.current}
       />
       <OauthConnectDialog
