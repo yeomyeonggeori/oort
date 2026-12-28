@@ -1729,7 +1729,7 @@ export const catalog: MessageCatalog = {
   "mobile.ios.microphoneUsage": [
     {
       "type": 0,
-      "value": "oort는 소리를 녹음하지 않아요. 허용하지 않아도 모든 기능을 쓸 수 있어요."
+      "value": "말한 내용을 글로 옮길 때만 마이크를 써요. 소리는 저장하지 않아요."
     }
   ],
   "mobile.ios.photoLibraryAddUsage": [
@@ -1742,6 +1742,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "대화에 첨부할 최근 사진을 보여 주고 고르게 하려고 사진 보관함을 읽어요. 고른 사진만 올라가요."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort는 소리를 Apple에 보내지 않아요. 이 기기 안에서만 글로 바꿔요."
     }
   ],
   "mobile.jumpSeek.cancel": [

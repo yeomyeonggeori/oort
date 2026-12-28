@@ -1,12 +1,11 @@
-import {WAIT_WORDS} from '@momo/core/features/waiting/ladder';
+import {WAIT_APPEAR_MS, WAIT_LEAVE_MS, WAIT_WORDS} from '@momo/core/features/waiting/ladder';
 import {WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Animated, StyleSheet, useWindowDimensions, View} from 'react-native';
 
 import {useLaunchHold, useLaunching} from '../../boot/launch';
-import {ComettoLoader} from '../../design/brand/ComettoLoader';
+import {ComettoSmall} from '../../design/brand/ComettoSmall';
 import {EASE_OUT, ENTRY_RISE} from '../../design/motion';
-import {usePalette} from '../../design/theme';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
 import {useOnline} from '../inbox/useOnline';
@@ -14,7 +13,7 @@ import {ComettoWait} from '../waiting/ComettoWait';
 import {useWait, waitNow} from '../waiting/useWait';
 
 // =============================================================================
-// 대화의 기다림 둘 (#8097, 확정 시안 logo-motion B): 대화를 열 때(`EntryWait`)와 지난 글을 이어 받을 때(`OlderWait`).
+// 대화의 기다림 둘 (#8097): 대화를 열 때(`EntryWait`, 확정 시안 logo-motion B)와 지난 글을 이어 받을 때(`OlderWait`, 새로 받기와 같은 작은 코메토).
 //
 // 글을 받는 동안(`timeline-loading`)과 받은 글이 자리에 앉는 동안(`timeline-entry-veil`)은 목록에게는 다른 화면이지만 사람에게는 한 번의 기다림이다. 그래서 시계도
 // 그림도 하나다. 0.3초 안에 열리면 아무것도 보이지 않고, 열리면 글이 바로 서고 코메토는 그 위에서 0.3초 물러난다.
@@ -80,11 +79,21 @@ export function OlderWait({resting}: {resting: boolean}): React.JSX.Element {
 }
 
 function Older({resting}: {resting: boolean}): React.JSX.Element | null {
-  const palette = usePalette();
   const online = useOnline();
   const [since] = useState(waitNow);
   const {act} = useWait({since, offline: !online, ready: resting});
-  return act === 'none' ? null : <ComettoLoader act={act} size="band" ink={palette.textMuted} testID="timeline-older-cometto" />;
+  const [ink] = useState(() => new Animated.Value(0));
+  const waits = act !== 'none';
+  const leaves = act === 'leave';
+  useEffect(() => {
+    if (!waits) return;
+    Animated.timing(ink, {toValue: leaves ? 0 : 1, duration: leaves ? WAIT_LEAVE_MS : WAIT_APPEAR_MS, easing: EASE_OUT, isInteraction: false, useNativeDriver: true}).start();
+  }, [waits, leaves, ink]);
+  return waits ? (
+    <Animated.View style={{opacity: ink}} testID="timeline-older-cometto">
+      <ComettoSmall rocking={!leaves} asleep={act === 'off'} testID="timeline-older-small" />
+    </Animated.View>
+  ) : null;
 }
 
 /** 연 대화의 글이 떠오르며 나타난다. 「동작 줄이기」에서는 자리를 옮기지 않고 나타나기만 한다. */

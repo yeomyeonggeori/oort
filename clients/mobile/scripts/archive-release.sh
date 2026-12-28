@@ -446,8 +446,15 @@ MARKETING_VERSION="$(plist_value "$APP" CFBundleShortVersionString)"
   die "앱과 Live Activity 확장의 CFBundleShortVersionString 이 다르다"
 [ "$(plist_value "$APP" ITSAppUsesNonExemptEncryption)" = "false" ] ||
   die "내보낸 앱에 ITSAppUsesNonExemptEncryption=false 가 없다"
-for key in NSCameraUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription; do
+for key in NSCameraUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription NSPhotoLibraryUsageDescription; do
   [ -n "$(plist_value "$APP" "$key")" ] || die "내보낸 앱에 $key 가 없다(ITMS-90683)"
+done
+# 받아쓰기의 두 권한 문구(#8098)는 일곱 언어의 것이 모두 실려야 한다. 하나라도 빠지면 그 언어의 권한 창이 한국어로 뜬다.
+for region in en ko ja zh-Hans zh-Hant es-419 fr; do
+  for key in NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do
+    [ -n "$(plutil -extract "$key" raw -o - "$APP/$region.lproj/InfoPlist.strings" 2>/dev/null)" ] ||
+      die "내보낸 앱의 $region 언어에 $key 가 없다"
+  done
 done
 # testFlightInternalTestingOnly=true 로 내보내면 Xcode 가 앱 Info.plist 에 이 키를 넣는다
 # (아카이브에는 없다, 2026-09-23 실측). 서명된 번들 안에 있으므로 이 IPA 를 어떤 경로로
@@ -462,7 +469,7 @@ esac
 [ "$(profile_name_of "$APP")" = "$APP_STORE_PROFILE" ] || die "내보낸 앱의 프로파일이 '$APP_STORE_PROFILE' 이 아니다"
 [ "$(profile_name_of "$APPEX")" = "$NSE_STORE_PROFILE" ] || die "내보낸 NSE 의 프로파일이 '$NSE_STORE_PROFILE' 이 아니다"
 [ "$(profile_name_of "$LIVE_APPEX")" = "$LIVE_STORE_PROFILE" ] || die "내보낸 Live Activity 확장의 프로파일이 '$LIVE_STORE_PROFILE' 이 아니다"
-echo "ok: CFBundleVersion=$BUILD (앱·NSE·Live Activity), CFBundleShortVersionString=$MARKETING_VERSION, 수출 신고·권한 문구 3개, 내부 테스트 전용, 배포 서명·App Store 프로파일"
+echo "ok: CFBundleVersion=$BUILD (앱·NSE·Live Activity), CFBundleShortVersionString=$MARKETING_VERSION, 수출 신고·권한 문구 4개·일곱 언어, 내부 테스트 전용, 배포 서명·App Store 프로파일"
 
 # ---- 빌드 사실(M7-I I-1) -----------------------------------------------------
 {

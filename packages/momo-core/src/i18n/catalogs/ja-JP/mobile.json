@@ -1,5 +1,7 @@
 {
   "mobile.huddleBand.cancel": "キャンセル",
+  "mobile.ios.microphoneUsage": "話した内容を文字にするときだけマイクを使います。音声は保存しません。",
+  "mobile.ios.speechRecognitionUsage": "oortは音声をAppleに送信しません。このデバイスの中だけで文字に変換します。",
   "mobile.attachmentSave.toPhotos": "写真に保存",
   "mobile.attachmentSave.toFiles": "ファイルに保存",
   "mobile.attachmentSave.saving": "保存中",

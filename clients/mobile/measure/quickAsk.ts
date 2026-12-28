@@ -1,6 +1,7 @@
 import type {QueryClient} from '@tanstack/react-query';
 
 import {clearAgentWorking, markAgentWorking} from '../src/features/agents/workingSignal';
+import {dictationNative, type DictationEnd, type DictationEvents, type MomoDictationNative} from '../src/lib/dictation';
 import type {ChannelRail} from '../src/realtime/channelRail';
 
 // =============================================================================
@@ -13,15 +14,19 @@ import type {ChannelRail} from '../src/realtime/channelRail';
 //   `shell-ask-code`      에이전트 데려오기: 승인하면 한 번만 보이는 연결 코드가 선다
 //   `shell-ask-bundle`    바깥 에이전트의 승인 카드: 값 다섯이 접히지 않는다
 //   `shell-ask-long`      긴 답과 카드 둘(넘치는 위아래가 흐려진다)
-//   `shell-ask-two`       시킬 상대가 둘(얼굴 줄에서 고른다)
-//   `shell-ask-crew`      다섯이 선다: 코메토 · Hermes(공식 표시) · 그록봇(첫 글자) · 레시피 봇(사진) · 배송 길잡이(쉬는 중). 코메토 · Hermes · 그록봇은
+//   `shell-ask-two`       시킬 상대가 둘(위쪽의 이름을 눌러 고른다)
+//   `shell-ask-crew`      다섯이 선다: 코메토 · Hermes(공식 표시) · 그록봇(첫 글자, 쉬는 중) · 레시피 봇(사진) · 배송 길잡이(일시정지). 코메토 · Hermes · 그록봇은
 //                         계속 일하고(그록봇은 받은 뒤 하는 일을 알린다) 레시피 봇은 바로 답한다. 그록봇에게는 전에 시킨 일 둘이 있다
-//   `shell-ask-crew-answer`  Hermes 와 그록봇이 12초 뒤에 답한다(닫고 기다리면 반기고 점이 선다)
+//   `shell-ask-crew-answer`  Hermes 와 그록봇이 20초 뒤에 답한다(닫고 기다리면 반기고 점이 선다)
 //   `shell-ask-crew-wait` · `-late` · `-cut`  그록봇이 받기만 했다 · 5분 넘게 받지 않는다 · 연결이 끊겨 있다
+//   `shell-ask-crew-eight`  여덟이 선다(목록이 안에서 구른다)
+//   `shell-ask-crew-denied` · `-fail` · `-deaf`  마이크 권한이 꺼져 있다 · 듣다가 멈춘다 · 이 기기로는 안 된다(마이크가 없다)
 //   `shell-ask-offline`   대화를 열지 못한다
 //   `shell-ask-fail`      글이 나가지 못한다(다시 보내기)
 //   `shell-ask-cut`       카드가 선 뒤 연결이 끊긴다(승인이 잠긴다)
 //   `shell-ask-resting`   코메토가 쉰다(쓸 AI 가 없다). `-member` 는 관리자가 아닌 사람, `-paused` 는 일시정지
+//
+// **마이크는 진짜가 아니다.** 어느 표면에서나 정해진 한 문장이 낱말마다 들려온다: 시뮬레이터의 마이크는 맥의 마이크라 열지 않는다(`pretendToHear`).
 //
 // 띄운 뒤 하단 줄의 부르기 칸(`shell-ask`)부터 손이나 Maestro 로 누른다. 글자는 `quick-ask-input` · 보내기는 `quick-ask-send` 다.
 // =============================================================================
@@ -40,6 +45,46 @@ export const ASK_RAIL = new Proxy(
     },
   },
 ) as unknown as ChannelRail;
+
+/** 진짜 받아쓰기 부품 자리에 앉는 가짜. 훅(`useDictation`)과 화면은 실제 것이다. */
+function pretendToHear(kind: string): void {
+  if (dictationNative === null) return;
+  const hears = new Map<keyof DictationEvents, Set<(event: never) => void>>();
+  const tell = <K extends keyof DictationEvents>(event: K, body: DictationEvents[K]) => hears.get(event)?.forEach(listener => listener(body as never));
+  const words = '다음 주 배송이 늦는 주문만 골라 줘'.split(' ');
+  let timers: ReturnType<typeof setInterval>[] = [];
+  let text = '';
+  const end = (id: number, why: DictationEnd) => {
+    timers.forEach(clearInterval);
+    tell('onClosing', {id, why});
+    setTimeout(() => tell('onEnded', {id, text: why === 'failed' ? '' : text, why}), 300);
+  };
+  const fake: MomoDictationNative = {
+    availability: async () => ({onDevice: kind !== 'deaf', permission: kind === 'denied' ? 'denied' : 'granted'}),
+    askPermission: async () => 'granted',
+    start: async id => {
+      text = '';
+      let ticks = 0;
+      timers = [
+        setInterval(() => {
+          ticks += 1;
+          const heard = Math.min(words.length, Math.floor((ticks - 6) / 7));
+          tell('onLevel', {id, level: 0.6 + 0.25 * Math.sin(ticks / 2) + 0.15 * Math.sin(ticks / 5), left: 60 - ticks / 15});
+          if (heard > 0 && words.slice(0, heard).join(' ') !== text) tell('onHeard', {id, text: (text = words.slice(0, heard).join(' '))});
+          if (kind === 'fail' && ticks === 30) end(id, 'failed');
+        }, 67),
+      ];
+    },
+    stop: async id => end(id, 'stopped'),
+    cancel: async () => timers.forEach(clearInterval),
+    addListener: (event, listener) => {
+      const all = hears.get(event) ?? new Set();
+      hears.set(event, all.add(listener as (event: never) => void));
+      return {remove: () => void all.delete(listener as (event: never) => void)};
+    },
+  };
+  Object.assign(dictationNative, fake);
+}
 
 const COMETTO = 'measure-agent-cometto';
 const DM = 'dm-measure-cometto';
@@ -81,6 +126,7 @@ export function seedQuickAsk(
   selfId: string,
   setOnline: (online: boolean) => void,
 ): void {
+  pretendToHear(surface.slice('shell-ask-crew-'.length));
   const resting = surface === 'shell-ask-resting' || surface === 'shell-ask-member';
   const crew = surface.startsWith('shell-ask-crew');
   const ahead = surface.startsWith('shell-ask-ahead');
@@ -101,10 +147,13 @@ export function seedQuickAsk(
     ...(surface === 'shell-ask-two' || crew ? [agent(HERMES, {displayName: 'Hermes', handle: 'hermes', ...(crew ? {executionPlace: 'same_server', authLocation: 'hermes'} : {})})] : []),
     ...(crew
       ? [
-          agent(GROK, {displayName: '그록봇', handle: 'grokbot'}),
+          agent(GROK, {displayName: '그록봇', handle: 'grokbot', hostOnline: false}),
           agent(RECIPE, {displayName: '레시피 봇', handle: 'recipe', avatarUrl: JAM}),
           agent('measure-agent-ship', {displayName: '배송 길잡이', handle: 'ship', paused: true}),
         ]
+      : []),
+    ...(kind === 'eight'
+      ? ['릴리즈 지킴이', '번역 도우미', '일정 봇'].map((displayName, at) => agent(`measure-agent-more-${at}`, {displayName, handle: `more${at}`}))
       : []),
   ]);
   client.setQueryData<{memberIds?: string[]}[]>(['channels', workspaceId], known =>
@@ -195,7 +244,7 @@ export function seedQuickAsk(
     if (agentId === RECIPE) return void done('딸기와 레몬을 3 대 1로 넣어요. 끓이는 시간은 18분이에요.', 1_500);
     if (agentId !== GROK) {
       mark('working', undefined);
-      if (kind === 'answer' && agentId === HERMES) done('열두 곳 가운데 아홉 곳이 종이 상자예요.', 12_000);
+      if (kind === 'answer' && agentId === HERMES) done('열두 곳 가운데 아홉 곳이 종이 상자예요.', 20_000);
       return;
     }
     if (kind === 'cut') {
@@ -215,7 +264,7 @@ export function seedQuickAsk(
     setTimeout(() => mark('queued', {phase: 'claimed', leaseState: 'live'}), 1_000);
     if (kind === 'wait') return;
     setTimeout(() => mark('working', {phase: 'running', leaseState: 'live'}, ['포장 사례 다섯 곳 보는 중']), 3_000);
-    if (kind === 'answer') done('포장 사례를 네 가지로 모았어요.', 12_000);
+    if (kind === 'answer') done('포장 사례를 네 가지로 모았어요.', 20_000);
   };
   /** 우리 서버의 줄. 앞의 수는 앱이 물을 때만 답하고(5초마다 다시 묻는다), 줄에 섰다 · 시작했다는 소식만 에이전트 토픽으로 간다. */
   let line: {asked: string; turnsAhead: number; atMs: number} | null = null;

@@ -6,7 +6,7 @@ import type {AskTurns} from './useAskTurns';
 
 type FormatMessage = ReturnType<typeof useFormatMessage>;
 
-/** 지금 하는 일을 말하는 한 줄. 층의 머리 알약과 하단 줄의 읽어 주는 이름이 같은 말을 한다. */
+/** 지금 하는 일을 말하는 한 줄. 층의 말풍선과 하단 줄의 읽어 주는 이름이 같은 말을 한다. */
 export interface AskSay {
   readonly text: string;
   /** 그 아래의 작은 줄: 서버가 아는 까닭. */

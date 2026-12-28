@@ -10,15 +10,14 @@ import {withPullScroll, usePullRefresh} from '../src/design/refresh';
 import {haptics, hapticScope, getHapticMode, setHapticMode, type HapticEvent} from '../src/lib/haptics';
 import {NON_SECRET_KEYS, nonSecretStore} from '../src/storage/kv';
 import {invalidateAndReport} from '../src/query/invalidateReport';
-import {PULL_FILL, PULL_TRIGGER} from '../src/design/pullRefresh';
-import {BALL, PULL, WAIT_SIZE} from '@momo/core/features/waiting/roller';
+import {PULL_FILL, PULL_SEEN, PULL_TRIGGER} from '../src/design/pullRefresh';
 import {EmptyState} from '../src/design/atoms';
 import {FixedScheme} from '../src/design/theme';
 import {lightPalette} from '../src/design/tokens';
 
 // =============================================================================
-// 당겨서 새로고침 + 햅틱 (#3962) + 실패 안내의 지속 (#3992) + 별을 굴려 오는 코메토 (#8097). `usePullRefresh` 가 표준 `RefreshControl`(역학) 위에 얹는 것:
-//   · 당기는 동안 목록 위 넘친 자리에 로더 머리가 서고(당긴 만큼 별이 굴러와 코메토 앞에 선다), 새로고침이 서면 그 자세에서 구르기로 이어진다
+// 당겨서 새로고침 + 햅틱 (#3962) + 실패 안내의 지속 (#3992) + 작은 코메토 (#8126). `usePullRefresh` 가 표준 `RefreshControl`(역학) 위에 얹는 것:
+//   · 조금 당긴 것으로는 아무것도 보이지 않고, 임계의 38%부터 앉은 작은 코메토가 짙어져 88%에 온전히 선다. 새로고침이 서면 그 자세에서 흔들린다
 //   · 임계 통과의 가벼운 햅틱 1회: 표준 컨트롤이 새로고침을 세우는 순간(`onRefresh`)에 낸다. 이 컨트롤은
 //     손가락이 닿은 채로 임계를 넘는 순간 `onRefresh` 를 부른다(iOS 26.5 시뮬레이터에서 잰 것). 한 번의
 //     새로고침에 한 번이고, 스크롤 이벤트로는 울리지 않는다(`lib/haptics.ts` 계약)
@@ -40,7 +39,7 @@ import {lightPalette} from '../src/design/tokens';
 //   - 머리를 음수 top 으로 되돌리면 → 「레이아웃은 내용 맨 위(top 0)이고 transform 으로 올린다」가 붉다
 //   - 목록·빈 상태가 PULL_FILL 을 빠뜨리면 → 「빈 자리에서도 당겨진다」와 소스 스캔이 붉다
 //   - 실패 안내에 고정 lineHeight 를 다시 넣으면 → 「실패 안내는 Dynamic Type 에 상한이 있고」가 붉다
-//   - 돌아오는 동안의 래치(spun)를 지우면 → 「끝난 뒤 내용이 돌아오는 동안에도 계속 구른다」가 붉다
+//   - 돌아오는 동안의 래치(spun)를 지우면 → 「끝난 뒤 내용이 돌아오는 동안에도 계속 흔들린다」가 붉다
 //   - 실패 안내에 1.6초 타이머를 되돌리면(#3992) → 「안내는 시간으로 사라지지 않는다」가 붉다
 //   - 당김 시작(handleRefresh)이 안내를 거두지 않으면 → 「다음 당김이 서면 안내가 사라진다」가 붉다
 //   - 성공 재조회 구독을 지우면 → 「실패한 쿼리가 다시 읽히면 안내가 사라진다」가 붉다
@@ -49,8 +48,8 @@ import {lightPalette} from '../src/design/tokens';
 //   - 걷을 때 틀을 바로 지우면(접지 않으면) → 「한 번에 지워지지 않고 잰 높이에서 0 으로 접힌다」가 붉다
 //   - 다시 읽은 쿼리 대신 캐시 전체의 오류를 기다리면 → 「당김과 무관한 쿼리의 오류는 기다리지 않는다」가 붉다
 //   - `active` 효과를 지우면 → 「화면을 떠나면 안내가 사라진다」가 붉다
-//   - 당김의 별 자리를 상수로 바꾸면 → 「당긴 만큼 별이 굴러온다」가 붉다
-//   - 동작 줄이기의 당김에서 별을 굴리면 → 「동작 줄이기: 당겨도 별이 굴러오지 않는다」가 붉다
+//   - 조금 당긴 때부터 보이게 하면(`PULL_SEEN.from` 0) → 「조금 당긴 것으로는 아무것도 보이지 않는다」가 붉다
+//   - 동작 줄이기에서 흔들면 → 「동작 줄이기: 새로고침 중에도 가만히 앉아 있다」가 붉다
 //   - 머리를 내용에 붙이면(절반을 되돌리지 않으면) → 「머리는 넘친 자리의 가운데에 선다」가 붉다
 // =============================================================================
 
@@ -342,10 +341,15 @@ describe('실제 재조회와 표시', () => {
     expect(native.props.onRefresh).toBe(control().props.onRefresh);
   });
 
-  it('머리는 넘칠 때만 선다: 넘기면 마운트, 제자리로 돌아오면 걷힌다', () => {
+  it('조금 당긴 것으로는 아무것도 보이지 않는다: 임계의 38%를 넘어야 서고, 제자리로 돌아오면 걷힌다', () => {
     render(<Harness onRefresh={() => undefined} />);
+    expect(PULL_SEEN).toEqual({from: 0.38, whole: 0.88, small: 0.82});
     expect(header()).toBeNull();
     scrollTo(-12);
+    expect(header()).toBeNull();
+    scrollTo(-PULL_TRIGGER * 0.37);
+    expect(header()).toBeNull();
+    scrollTo(-PULL_TRIGGER * 0.4);
     expect(header()).not.toBeNull();
     scrollTo(0);
     expect(header()).toBeNull();
@@ -353,7 +357,7 @@ describe('실제 재조회와 표시', () => {
 
   it('머리는 넘친 자리의 가운데에 선다: 레이아웃은 내용 맨 위(top 0)이고 transform 으로만 올린다', () => {
     render(<Harness onRefresh={() => undefined} />);
-    for (const pulled of [10, 64, PULL_TRIGGER]) {
+    for (const pulled of [58, 90, PULL_TRIGGER]) {
       scrollTo(-pulled);
       const style = flatten(screen.getByTestId('pull-refresh-header', HIDDEN).props.style);
       expect(style.position).toBe('absolute');
@@ -365,14 +369,6 @@ describe('실제 재조회와 표시', () => {
     }
   });
 
-  /** 머리의 로더 한 조각이 놓인 모습. */
-  const part = (name: string) => {
-    const style = flatten(screen.getByTestId(`pull-refresh-loader-${name}`, HIDDEN).props.style);
-    const moves = Object.assign({}, ...((style.transform as object[] | undefined) ?? [])) as {translateX?: number; rotate?: string};
-    return {ink: style.opacity as number, x: moves.translateX ?? 0, turn: parseFloat(moves.rotate ?? '0')};
-  };
-  /** 그림이 다 풀렸다고 알린다(시험에는 그림을 푸는 네이티브가 없다). */
-  const decoded = () => fireEvent(screen.getByTestId('pull-refresh-loader-roll-roll', HIDDEN), 'load');
   const spyLoops = () => {
     const loops: Array<{start: jest.Mock; stop: jest.Mock}> = [];
     jest.spyOn(Animated, 'loop').mockImplementation(() => {
@@ -382,73 +378,52 @@ describe('실제 재조회와 표시', () => {
     });
     return () => loops.filter(h => h.start.mock.calls.length > 0 && h.stop.mock.calls.length === 0);
   };
+  /** 앉은 코메토가 바로 앉은 자세에서 기운 만큼(도). */
+  const tilt = () => {
+    const {transform} = flatten(screen.getByTestId('pull-refresh-loader', HIDDEN).props.style) as {transform: object[]};
+    return parseFloat((Object.assign({}, ...transform) as {rotate: string}).rotate);
+  };
 
-  it('당긴 만큼 별이 굴러온다: 멀리서 와서 코메토 앞에 서고, 온 거리만큼 구른다', async () => {
-    reduceMotion(false);
-    render(<Harness onRefresh={() => undefined} />);
-    scrollTo(-1);
-    await flush(0); // 머리가 서고 감소된 동작 응답(false)이 도착한다
-    const spots = [0.1, 0.3, 0.6, 0.9].map(p => {
-      scrollTo(-PULL_TRIGGER * p);
-      return {star: part('ball'), body: part('body')};
-    });
-    const around = Math.PI * BALL.size * WAIT_SIZE.band;
-    for (const {star} of spots) expect(star.turn).toBeCloseTo((star.x / around) * 360, 1);
-    const stars = spots.map(({star}) => star.x);
-    expect(stars).toEqual([...stars].sort((x, y) => x - y));
-    expect(stars[0]).toBeLessThan(-WAIT_SIZE.band);
-    expect(stars[3]).toBeGreaterThan(-4);
-    // 코메토는 옆에서 걸어 나와 절반쯤부터 제자리에 선다.
-    expect(spots[0]!.body.x).toBeGreaterThan(spots[1]!.body.x);
-    expect(spots[2]!.body.x).toBe(0);
-    // 손가락을 되돌리면 별도 거꾸로 굴러간다.
-    scrollTo(-PULL_TRIGGER * 0.3);
-    expect(part('ball').x).toBeCloseTo(stars[1]!, 6);
-  });
-
-  it('거의 다 오면 별을 짚은 그림이 되고, 새로고침이 서면 그대로 구르기 하나로 이어진다', async () => {
+  it('당기는 동안은 가만히 앉아 짙어지고, 새로고침이 서면 그 자세에서 흔들리기 시작한다', async () => {
     reduceMotion(false);
     const live = spyLoops();
     render(<Harness onRefresh={() => new Promise(() => undefined)} />);
-    scrollTo(-1);
-    await flush(0);
-    decoded();
-    scrollTo(-PULL_TRIGGER * (PULL.held - 0.02));
-    expect([part('ball').ink, part('body').ink]).toEqual([1, 1]);
-    scrollTo(-PULL_TRIGGER);
-    expect([part('ball').ink, part('body').ink]).toEqual([0, 0]);
-    expect(live()).toHaveLength(0); // 당기는 동안은 돌지 않는다
+    for (const p of [0.4, 0.7, 1]) {
+      scrollTo(-PULL_TRIGGER * p);
+      await flush(0);
+      expect(tilt()).toBeCloseTo(0, 6);
+      expect(live()).toHaveLength(0);
+    }
     release(); // 임계에서 컨트롤이 새로고침을 세운다
     await flush(0);
-    expect(flatten(screen.getByTestId('pull-refresh-loader-pose', HIDDEN).props.style).opacity).toBe(0);
-    expect(live()).toHaveLength(1);
+    // 흔들림과 눈 · 꼬리의 장 넘기기, 둘이다. 공도 바닥의 점선도 없다.
+    expect(live()).toHaveLength(2);
+    expect(screen.queryByTestId(/pull-refresh-loader-(ball|roll|stand|pose)/, HIDDEN)).toBeNull();
   });
 
-  it('동작 줄이기: 당겨도 별이 굴러오지 않는다 — 멈춘 첫 칸이 당긴 만큼 짙어질 뿐이다', async () => {
+  it('동작 줄이기: 새로고침 중에도 가만히 앉아 있다', async () => {
     reduceMotion(true);
-    render(<Harness onRefresh={() => undefined} />);
-    scrollTo(-1);
+    const live = spyLoops();
+    render(<Harness onRefresh={() => new Promise(() => undefined)} />);
+    scrollTo(-PULL_TRIGGER);
+    release();
     await flush(0);
-    const seen = [0.05, 0.15, 0.25, 1, 2].map(p => {
-      scrollTo(-PULL_TRIGGER * p);
-      expect(screen.queryByTestId('pull-refresh-loader-ball', HIDDEN)).toBeNull();
-      return flatten(screen.getByTestId('pull-refresh-header', HIDDEN).props.style).opacity as number;
-    });
-    expect(seen).toEqual([0.2, 0.6, 1, 1, 1].map(v => expect.closeTo(v, 5)));
+    expect(header()).not.toBeNull();
+    expect(live()).toHaveLength(0);
+    expect(tilt()).toBeCloseTo(0, 6);
   });
 
-  it('끝난 뒤 내용이 돌아오는 동안에도 계속 구른다(당김 자세로 튀어 돌아가지 않는다)', async () => {
+  it('끝난 뒤 내용이 돌아오는 동안에도 계속 흔들린다(뚝 멈추지 않는다)', async () => {
     reduceMotion(false);
     const live = spyLoops();
     render(<Harness onRefresh={() => Promise.resolve([])} />);
     scrollTo(-PULL_TRIGGER - 5);
     await flush(0);
-    decoded();
     release();
     await flush(500); // 새로고침이 끝났다
-    scrollTo(-40); // 내용이 돌아오는 중: 오프셋이 줄어 진행도가 내려간다
+    scrollTo(-60); // 내용이 돌아오는 중: 오프셋이 줄어 진행도가 내려간다
     await flush(0);
-    expect(live()).toHaveLength(1);
+    expect(live()).toHaveLength(2);
   });
 
   it('끝나면 머리가 물러난다: 최소 표시 뒤 새로고침이 끝나고 내용이 돌아오면 사라진다', async () => {
@@ -1249,14 +1224,13 @@ describe('실제 react-query 실패 경로 (결과를 버리는 무효화 모양
 describe('머리가 보인다 (시험이 눈 대신 재는 것)', () => {
   const opacityOf = () => flatten(screen.getByTestId('pull-refresh-header', HIDDEN).props.style).opacity as number;
 
-  it('당김이 작으면 거의 투명하고, 조금(25%) 당기면 온전히 보이며, 임계 너머도 그대로다', () => {
+  it('38%에서 투명하고 88%에 온전히 보이며, 임계 너머도 그대로다', () => {
     render(<Harness onRefresh={() => undefined} />);
-    scrollTo(-2);
-    expect(opacityOf()).toBeLessThan(0.2);
-    scrollTo(-PULL_TRIGGER * 0.25);
-    expect(opacityOf()).toBeCloseTo(1, 5);
-    scrollTo(-PULL_TRIGGER * 3);
-    expect(opacityOf()).toBe(1);
+    const inks = [0.39, 0.63, 0.88, 3].map(p => {
+      scrollTo(-PULL_TRIGGER * p);
+      return opacityOf();
+    });
+    expect(inks).toEqual([0.02, 0.5, 1, 1].map(ink => expect.closeTo(ink, 5)));
   });
 
   it('새로고침 중에는 당김(진행도)이 0 에 가까워져도 사라지지 않는다', () => {
@@ -1267,14 +1241,14 @@ describe('머리가 보인다 (시험이 눈 대신 재는 것)', () => {
     expect(opacityOf()).toBe(1);
   });
 
-  it('머리는 터치를 가로채지 않고 로더는 58pt, 머리는 64pt 높이다', () => {
+  it('머리는 터치를 가로채지 않고 코메토는 38pt, 머리는 48pt 높이다', () => {
     render(<Harness onRefresh={() => undefined} />);
-    scrollTo(-20);
+    scrollTo(-60);
     const node = screen.getByTestId('pull-refresh-header', HIDDEN);
     expect(node.props.pointerEvents).toBe('none');
-    expect(flatten(node.props.style).height).toBe(64);
+    expect(flatten(node.props.style).height).toBe(48);
     const loader = flatten(screen.getByTestId('pull-refresh-loader', HIDDEN).props.style);
-    expect([loader.width, loader.height]).toEqual([58, 58]);
+    expect([loader.width, loader.height]).toEqual([38, 38]);
   });
 });
 
@@ -1292,7 +1266,7 @@ describe('접근성', () => {
 
   it('새로고침 중에는 머리가 이름(「새로고침 중」)과 busy 를 진다, 당기는 동안은 장식이다', () => {
     render(<Harness onRefresh={() => new Promise(() => undefined)} />);
-    scrollTo(-20);
+    scrollTo(-60);
     let node = screen.getByTestId('pull-refresh-header', HIDDEN);
     expect(node.props.accessible).toBe(false);
     release();
@@ -1305,7 +1279,7 @@ describe('접근성', () => {
 
   it('머리의 로더 자신은 장식이다(접근성 트리에서 숨김)', () => {
     render(<Harness onRefresh={() => undefined} />);
-    scrollTo(-20);
+    scrollTo(-60);
     const loader = screen.getByTestId('pull-refresh-loader', HIDDEN);
     expect(loader.props.accessibilityElementsHidden).toBe(true);
     expect(loader.props.importantForAccessibility).toBe('no-hide-descendants');

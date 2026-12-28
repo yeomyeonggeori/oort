@@ -1032,6 +1032,18 @@ export const catalog: MessageCatalog = {
       "value": "你收到了一个邀请"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "仅在把你说的话转成文字时使用麦克风。不会保存声音。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort 不会把你的声音发送给 Apple，只在这台设备上转成文字。"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
