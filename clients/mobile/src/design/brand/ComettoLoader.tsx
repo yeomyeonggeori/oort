@@ -27,7 +27,7 @@ import {COMETTO_COLUMNS, COMETTO_SHEETS, COMETTO_WAIT_ART, type ComettoMove} fro
 import {ComettoPane} from './ComettoSprite';
 
 // =============================================================================
-// 별을 굴리며 기다리는 코메토 (#8097, 확정 시안 logo-motion B 「굴러와요」). 본문 가운데의 큰 자리(156)와 지난 글의 띠(58)다.
+// 별을 굴리며 기다리는 코메토 (#8097, 확정 시안 logo-motion B 「굴러와요」). 본문 가운데의 큰 자리(156)다. 지난 글과 새로 받기는 `ComettoSmall` 이다.
 //
 // 무엇을 언제 하는지는 코어의 차례(`features/waiting/ladder`)가 정하고, 움직이는 선은 `features/waiting/roller` 에 있다.
 //   roll   별을 굴리고 바닥의 점선이 흐른다
@@ -93,7 +93,6 @@ function useSheet(clock: Clock, move: ComettoMove, side: number) {
 
 export interface ComettoLoaderProps {
   act: Exclude<WaitAct, 'none'>;
-  size?: 'hero' | 'band';
   /** 바닥 점선의 색(곁의 흐린 글자색). */
   ink: string;
   /** 이미 서 있던 그림을 이어받는다(켜는 화면): 옅게 나타나지 않는다. */
@@ -109,9 +108,9 @@ export interface ComettoLoaderProps {
   testID?: string;
 }
 
-export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = false, seat = null, onShown, onLanded, testID}: ComettoLoaderProps): React.JSX.Element {
-  const side = WAIT_SIZE[size];
-  const art = COMETTO_WAIT_ART[size];
+const SIDE = WAIT_SIZE.hero;
+
+export function ComettoLoader({act, ink, carried = false, hold = false, seat = null, onShown, onLanded, testID}: ComettoLoaderProps): React.JSX.Element {
   const reduceMotion = useReduceMotion();
   const foreground = useAppForeground();
   const clocks = useRef<Clocks | null>(null);
@@ -129,7 +128,7 @@ export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = 
 
   const running = moving && shown && !hold && !reduceMotion && foreground;
   const next = WAIT_PLAY[(play.line + 1) % WAIT_PLAY.length]?.move ?? 'roll';
-  const sheets = size === 'band' ? [play.move] : [...new Set([play.move, ...(warm || act === 'play' ? [next] : [])])];
+  const sheets = [...new Set([play.move, ...(warm || act === 'play' ? [next] : [])])];
 
   // 첫 그림이 섰다. 옅게 나타나고, 그 뒤에야 서 있는 그림과 다음 그림을 풀기 시작한다.
   useEffect(() => {
@@ -158,7 +157,7 @@ export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = 
   }, [running, play, v]);
 
   // 다음 움직임으로: 지금 하던 것의 마지막 바퀴가 끝나는 때에 뛰고, 꼭대기에서 바꾼다. 아직 풀리지 않았으면 한 바퀴 더 돈다.
-  const wantsPlay = act === 'play' && size === 'hero';
+  const wantsPlay = act === 'play';
   useEffect(() => {
     if (!running || !wantsPlay) return undefined;
     const lap = COMETTO_LAP_MS[play.move];
@@ -221,7 +220,7 @@ export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = 
   const asleep = useRef(false);
   if (!leaving) asleep.current = act === 'off';
   const stands = standing && !moving && (!reduceMotion || asleep.current);
-  const lines = useMemo(() => bodyLines(v, side), [v, side]);
+  const lines = useMemo(() => bodyLines(v, SIDE), [v]);
   return (
     <Animated.View
       accessibilityElementsHidden
@@ -231,21 +230,21 @@ export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = 
         v.press.setValue(0);
         run(v.press, HOP.ms).start();
       }}
-      pointerEvents={act === 'leave' || size === 'band' ? 'none' : 'auto'}
-      style={{width: side, height: side, opacity: lines.opacity}}
+      pointerEvents={act === 'leave' ? 'none' : 'auto'}
+      style={{width: SIDE, height: SIDE, opacity: lines.opacity}}
       testID={testID}>
       <Floor
         clock={v.roll}
         leave={v.leave}
-        side={side}
+        side={SIDE}
         ink={ink}
         // 「동작 줄이기」에는 바닥이 없다. 이어받은 그림에는 이미 그려져 있으므로 그대로 둔다.
         shown={shown && !hold && (stands || (play.move === 'roll' && (!reduceMotion || carried)))}
         dim={act === 'off' ? FLOOR.off : 1}
       />
       {shown ? (
-        <View style={[ballAt(side), !stands && layout.waiting]}>
-          <Animated.Image source={art.ball} fadeDuration={0} resizeMode="stretch" style={[layout.ball, lines.ball]} testID={testID && `${testID}-ball`} />
+        <View style={[ballAt(SIDE), !stands && layout.waiting]}>
+          <Animated.Image source={COMETTO_WAIT_ART.ball} fadeDuration={0} resizeMode="stretch" style={[layout.ball, lines.ball]} testID={testID && `${testID}-ball`} />
         </View>
       ) : null}
       <Animated.View style={[StyleSheet.absoluteFill, lines.body]} testID={testID && `${testID}-body`}>
@@ -254,8 +253,8 @@ export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = 
             key={move}
             clock={clockOf(v, move)}
             move={move}
-            side={side}
-            source={size === 'band' ? art.roll : COMETTO_SHEETS[move].source}
+            side={SIDE}
+            source={COMETTO_SHEETS[move].source}
             shown={!stands && !hold && move === play.move}
             onLoad={() => {
               loaded.current.add(move);
@@ -266,12 +265,12 @@ export function ComettoLoader({act, size = 'hero', ink, carried = false, hold = 
         ))}
         {shown ? (
           <ComettoPane
-            source={art.stand}
+            source={COMETTO_WAIT_ART.stand}
             columns={STAND.columns}
             rows={1}
-            side={side}
+            side={SIDE}
             aside
-            x={asleep.current && (!leaving || reduceMotion) ? -STAND.asleep * side : 0}
+            x={asleep.current && (!leaving || reduceMotion) ? -STAND.asleep * SIDE : 0}
             y={0}
             shown={stands}
             onLoad={() => setStanding(true)}
@@ -298,7 +297,7 @@ function Moving({clock, move, side, source, shown, onLoad, testID}: {
 }
 
 /** 바닥의 점선 넷. 별을 굴리는 그림과 한 시계다. */
-export function Floor({clock, leave, side, ink, shown, dim = 1}: {
+function Floor({clock, leave, side, ink, shown, dim = 1}: {
   clock: Clock;
   leave: Clock;
   side: number;
@@ -325,7 +324,7 @@ export function Floor({clock, leave, side, ink, shown, dim = 1}: {
 }
 
 /** 별이 서는 자리. */
-export const ballAt = (side: number) => ({
+const ballAt = (side: number) => ({
   position: 'absolute' as const,
   left: (BALL.x - BALL.size / 2) * side,
   top: (BALL.y - BALL.size / 2) * side,

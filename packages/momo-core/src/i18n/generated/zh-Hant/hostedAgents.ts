@@ -1175,6 +1175,18 @@ export const catalog: MessageCatalog = {
       "value": "目前無法再邀請。請取消未使用的邀請，或明天再試。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "這是我的助手"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不支援「這是我的助手」"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1248,7 +1260,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 裡用一句話打個招呼。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
+      "value": " 裡用一句話打個招呼，如果說明裡有訊號掛鉤，也請建好。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [

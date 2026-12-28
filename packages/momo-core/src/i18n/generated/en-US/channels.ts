@@ -1289,12 +1289,6 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't hide the conversation. Try again in a moment."
     }
   ],
-  "channels.menu.dmReopenFailed": [
-    {
-      "type": 0,
-      "value": "Couldn't show the conversation again. Try again in a moment."
-    }
-  ],
   "channels.menu.errorGroup": [
     {
       "type": 0,

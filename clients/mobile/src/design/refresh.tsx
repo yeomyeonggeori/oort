@@ -8,6 +8,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,13 +30,13 @@ import {
 import type {ComettoPullPlace} from '../features/agents/comettoFloor';
 import {haptics, hapticScope} from '../lib/haptics';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {ComettoPull} from './brand/ComettoPull';
-import {PULL_FOOT_CLOSE_MS} from './motion';
-import {PULL_HEADER_HEIGHT, PULL_TRIGGER, pullProgress, refreshFailed} from './pullRefresh';
+import {ComettoPull, pullLook} from './brand/ComettoPull';
+import {PULL_FOOT, PULL_FOOT_CLOSE_MS} from './motion';
+import {PULL_HEADER_HEIGHT, PULL_SEEN, PULL_TRIGGER, pullProgress, refreshFailed} from './pullRefresh';
 
 // 화면이 `usePullRefresh` 를 가져오는 한 줄에서 같이 가져오게 다시 내보낸다.
 export {PULL_FILL} from './pullRefresh';
-import {usePalette, useStyles} from './theme';
+import {useStyles} from './theme';
 import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 
 // =============================================================================
@@ -58,17 +59,17 @@ import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 // 그렇게 되는 순간 「화면이 말하는 것」과 「당기면 나오는 것」이 서로 다른 코드에서
 // 오게 되고, 둘이 어긋나는 날 어느 쪽이 진실인지 말할 수 있는 사람이 없다.
 //
-// ## 표시는 별을 굴려 오는 코메토다 (#8097)
+// ## 표시는 작은 코메토다 (#8097 · #8126)
 //
-// 시스템 스피너는 감춘다(`tintColor` 투명). 대신 목록 **위로 넘친 자리**에 로더 머리를 둔다: 당긴 만큼 별이 굴러와 코메토 앞에 서고, 임계를 넘어
-// 새로고침이 서면(손가락이 아직 닿아 있어도) 그 자세에서 구르기로 이어지며, 끝나면 내용과 함께 올라가 물러난다(`brand/ComettoPull`). 머리는 스크롤뷰의
+// 시스템 스피너는 감춘다(`tintColor` 투명). 대신 목록 **위로 넘친 자리**에 로더 머리를 둔다: 많이 당기면 앉은 코메토가 짙어지고(조금 당긴 것으로는 아무것도
+// 없다, `PULL_SEEN`), 임계를 넘어 새로고침이 서면(손가락이 아직 닿아 있어도) 좌우로 흔들리며, 끝나면 옅어지며 내용과 함께 올라간다(`brand/ComettoPull`). 머리는 스크롤뷰의
 // 자식이다(iOS 는 `refreshControl` 을 스크롤뷰의 자식으로 그린다). 레이아웃은 내용 맨 위에 두고
 // `transform` 으로 올려 넘치지 않으면 보이지 않고 넘친 만큼만 드러나게 한다(`layout.header` 의 이유).
 // 새로고침 중에는 `UIRefreshControl` 이 열어 두는 자리(약 60pt) 안에 선다.
 //
-// 별이 당긴 거리를 따라가려면 스크롤 오프셋이 필요하고 `RefreshControl` 은 그것을 말해 주지 않는다.
+// 당긴 거리를 따라 짙어지려면 스크롤 오프셋이 필요하고 `RefreshControl` 은 그것을 말해 주지 않는다.
 // 그래서 훅이 **목록에 펼칠 스크롤 props**(`scrollProps`)도 돌려준다. 빼먹어도 새로고침과 햅틱은 되고
-// (머리는 새로고침이 서면 돈다), 당김을 따라가는 별만 없다.
+// (머리는 새로고침이 서면 선다), 당기는 동안의 그림만 없다.
 //
 // ## 두 끝 (#8097)
 //
@@ -169,7 +170,7 @@ const FAILED_COPY = '새로고침하지 못했어요. 다시 당겨 보세요.';
 /** 오프라인이면 같은 처방(「다시 당겨 보세요」)이 같은 결과를 부르므로 연결을 말한다. 오너 확정: 그대로다. */
 const OFFLINE_COPY = '연결이 없어요. 연결되면 다시 당겨 보세요.';
 
-/** 목록에 펼치는 스크롤 props. 별이 당긴 거리를 따라가도록 오프셋을 읽는 길이다. */
+/** 목록에 펼치는 스크롤 props. 로더가 당긴 거리를 따라 짙어지도록 오프셋을 읽는 길이다. */
 export type PullScrollProps = Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'>;
 
 interface PullRefreshOptions {
@@ -215,7 +216,7 @@ interface PullRefresh {
   begin: (end: PullEnd) => void;
   /** 위에서 당긴 만큼(0 ~ 1). 안내를 목록 위가 아니라 로더 자리에 띄우는 화면이 이것을 따라 안내를 비킨다. */
   pull: Animated.Value;
-  /** 위의 로더가 서 있다: 손이 당기는 중이거나 그 새로고침이 도는 중이다. */
+  /** 위의 로더가 서 있다: 손이 로더가 보일 만큼 당겼거나 그 새로고침이 도는 중이다. */
   pulling: boolean;
 }
 
@@ -276,7 +277,7 @@ export function usePullRefresh(
   const queryClient = useContext(QueryClientContext);
   const reduceMotion = useReduceMotionRef();
   const [refreshing, setRefreshing] = useState<PullEnd | null>(null);
-  /** 손가락이 목록을 위로 넘겼다(또는 새로고침 중이다): 로더 머리를 그린다. */
+  /** 손가락이 목록을 로더가 보일 만큼 넘겼다(또는 새로고침 중이다): 로더 머리를 그린다. */
   const [shown, setShown] = useState(false);
   /** 서 있는 실패 안내. 위 세 가지 중 하나가 일어날 때까지 남는다(시간으로는 사라지지 않는다). */
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -533,7 +534,7 @@ export function usePullRefresh(
 
   const scrollProps = useMemo<PullScrollProps>(
     () => ({
-      // 별이 당김을 따라가려면 이벤트가 프레임마다 와야 한다. RN 0.86.2 Fabric 은 16 이하의 값을 제한 없음으로
+      // 로더가 당김을 따라가려면 이벤트가 프레임마다 와야 한다. RN 0.86.2 Fabric 은 16 이하의 값을 제한 없음으로
       // 읽는다(`ScrollView.js`: 「Values <= 16 will disable throttling, regardless of the refresh rate」,
       // `RCTScrollViewComponentView.mm` `updateProps`: 1/60초 이하는 0) — 목록의 기본값(0.0001)과 같은 뜻이라
       // 이벤트가 버려지지 않는다. 이 값은 그 기본이 바뀌어도 프레임마다 오게 하는 명시다.
@@ -541,11 +542,10 @@ export function usePullRefresh(
       onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         const y = event.nativeEvent.contentOffset.y;
         if (y < 0) {
-          if (!overscrollRef.current) {
-            overscrollRef.current = true;
-            setShown(true);
-          }
-          pull.setValue(pullProgress(y));
+          overscrollRef.current = true;
+          const pulled = pullProgress(y);
+          if (pulled > PULL_SEEN.from) setShown(true);
+          pull.setValue(pulled);
         } else if (overscrollRef.current) {
           overscrollRef.current = false;
           pull.setValue(0);
@@ -682,7 +682,7 @@ export function pullBusyProps(refreshing: boolean) {
   } as const;
 }
 
-/** 목록 위로 넘친 자리의 로더. 당긴 만큼 별이 굴러오고, 새로고침이 서면 그 자세에서 구른다. */
+/** 목록 위로 넘친 자리의 로더. 당긴 만큼 짙어지고, 새로고침이 서면 흔들린다. */
 function PullHeader({
   place,
   live,
@@ -696,11 +696,12 @@ function PullHeader({
   inset: number;
   refreshing: boolean;
 }): React.JSX.Element {
-  const palette = usePalette();
-  const lines = useMemo(
-    () => ({
-      // 조금 당기면 곧 보이고(25%), 더 당겨도 그대로다. 안 당긴 채로는 보이지 않는다.
-      opacity: pull.interpolate({inputRange: [0, 0.25, 1], outputRange: [0, 1, 1], extrapolate: 'clamp'}),
+  /** 새로고침하는 동안 1: 스프링백으로 오프셋이 줄어도 온전히 보인다. 끝나면 옅어진다. */
+  const open = useRef(new Animated.Value(refreshing ? 1 : 0)).current;
+  const lines = useMemo(() => {
+    const {ink, scale} = pullLook(pull, open);
+    return {
+      opacity: ink,
       // 넘친 자리의 가운데에 선다: 내용이 내려온 만큼의 절반을 되돌린다.
       transform: [
         {
@@ -710,23 +711,28 @@ function PullHeader({
             extrapolate: 'clamp',
           }),
         },
+        {scale},
       ],
-    }),
-    [pull, inset],
-  );
-  // 한 번 돌기 시작했으면 머리가 걷힐 때까지 돈다. 새로고침이 끝난 순간 별이 당김 자세로 되돌아가면 물러나는 내내 거슬린다. 머리가 걷히면 이 요소가 사라져
-  // 걸쇠도 풀린다.
+    };
+  }, [pull, open, inset]);
+  // 한 번 흔들리기 시작했으면 머리가 걷힐 때까지 흔들린다. 머리가 걷히면 이 요소가 사라져 걸쇠도 풀린다.
   const spun = useRef(false);
   if (refreshing) spun.current = true;
-  // 새로고침 중에는 당김과 무관하게 온전히 보인다(스프링백으로 오프셋이 줄어도 사라지지 않는다).
-  const headerStyle = [layout.header, lines, refreshing && layout.whole];
+  useLayoutEffect(() => {
+    if (refreshing) {
+      open.stopAnimation();
+      open.setValue(1);
+    } else if (spun.current) {
+      Animated.timing(open, {toValue: 0, duration: PULL_FOOT.fade, easing: Easing.linear, isInteraction: false, useNativeDriver: false}).start();
+    }
+  }, [refreshing, open]);
   return (
     <Animated.View
       pointerEvents="none"
       {...pullBusyProps(refreshing)}
-      style={headerStyle}
+      style={[layout.header, lines]}
       testID="pull-refresh-header">
-      <ComettoPull pull={pull} rolling={refreshing || spun.current} ink={palette.textMuted} place={place} live={live} testID="pull-refresh-loader" />
+      <ComettoPull rolling={refreshing || spun.current} place={place} live={live} testID="pull-refresh-loader" />
     </Animated.View>
   );
 }
@@ -838,7 +844,6 @@ const layout = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  whole: {opacity: 1},
 });
 
 const buildStyles = (color: Palette) =>

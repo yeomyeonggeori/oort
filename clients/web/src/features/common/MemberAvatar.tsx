@@ -12,6 +12,7 @@ import { MEMBER_AVATAR_PX } from "@/features/common/avatarFaceSize";
 // 타임라인의 `Avatar`(32)와 사이드바 `DmAvatar`(24)가 쓰는 정체 문법을 그대로 따른다:
 // 사람은 원, 에이전트는 둥근 사각 + id가 고르는 단(#8107), 사진이 없거나 받는 중이면 이니셜,
 // 명부에 없으면 글자 없이 자리만 지킨다. 크기만 목록 밀도에 맞춰 고른다.
+//   · tag 14: 이름 뒤의 이름표(#8126)
 //   · 2xs 16 · xs 20: 업무의 거르기 단추 안 · 업무 줄과 속성(#8146)
 //   · sm 24: 멘션 목록처럼 촘촘한 줄
 //   · pair 28: 담당과 에이전트를 한 쌍으로 세우는 자리(#8146)
@@ -20,6 +21,7 @@ import { MEMBER_AVATAR_PX } from "@/features/common/avatarFaceSize";
 // 상자는 고정 크기라 사진이 들어와도 행이 움직이지 않는다. 장식이므로 `aria-hidden`이고
 // 이름은 바로 옆 글자가 말한다.
 export const MEMBER_AVATAR_SIZE_CLASS = {
+  tag: "size-tag-face text-timestamp",
   "2xs": "size-4 text-timestamp",
   xs: "size-thread-face text-timestamp",
   sm: "size-6 text-meta",

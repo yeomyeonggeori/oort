@@ -501,12 +501,6 @@ export const catalog: MessageCatalog = {
       "value": "시험용 화면: 아래 작업은 실제가 아니고 연결은 끊긴 상태예요."
     }
   ],
-  "sidebar.hiddenDms.closeSheet": [
-    {
-      "type": 0,
-      "value": "숨긴 대화 목록 닫기"
-    }
-  ],
   "sidebar.latest.approval": [
     {
       "type": 0,
@@ -1284,12 +1278,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 섹션"
-    }
-  ],
-  "sidebar.section.phoneAgentList": [
-    {
-      "type": 0,
-      "value": "에이전트 목록"
     }
   ],
   "sidebar.section.phoneCollapseHint": [

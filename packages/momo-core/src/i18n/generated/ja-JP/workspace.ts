@@ -511,6 +511,24 @@ export const catalog: MessageCatalog = {
       "value": "例: ログインのバグを直す"
     }
   ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    },
+    {
+      "type": 0,
+      "value": "も一緒"
+    }
+  ],
   "workspace.rail.addressCopied": [
     {
       "type": 1,

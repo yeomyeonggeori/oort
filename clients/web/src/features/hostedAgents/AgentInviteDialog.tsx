@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, UserCheck } from "lucide-react";
+import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, UserCheck, UserRound } from "lucide-react";
 import {
   agentInvitesQueryKey,
   cancelAgentInvite,
@@ -25,6 +25,7 @@ import {
   canRenewAgentInvite,
   isAgentInviteSwitchedOff,
   isFullAccessInviteRefused,
+  isMyAssistantInviteRefused,
   knownAgentInviteBlock,
   lostAgentInvite,
   nextAgentInviteDraft,
@@ -59,6 +60,7 @@ import {
 } from "@/design/ui/dropdown-menu";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
 import { Input } from "@/design/ui/input";
+import { Switch } from "@/design/ui/switch";
 import { everyWhileVisible } from "@/features/common/everyWhileVisible";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, rosterQueryKey, useChannels, useDirectory, workspaceIdentityKey } from "@/features/workspace/useWorkspace";
@@ -178,6 +180,8 @@ function AgentInvitePanel({
   const [channel, setChannel] = useState<AgentInviteChannel>(launch.channel);
   /** 늘 기본에서 시작한다. 전 권한은 이 장에서 사람이 고른 것만이다. */
   const [access, setAccess] = useState<Access>("base");
+  /** 이 사람이 제 비서를 데려온다(증보 22 WK6). 어느 길로 연 창이든 꺼진 채로 시작하고, 이 장에서 켠 것만이다. */
+  const [mine, setMine] = useState(false);
   const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
   /** 채워 준 이름과 핸들. 이름을 고쳤다 되돌리거나 이름에 쓸 글자가 없으면 이리로 돌아온다. */
   const [seed, setSeed] = useState<AgentInviteDraft>(() =>
@@ -273,6 +277,7 @@ function AgentInvitePanel({
   // 권한은 관리자만 고른다. 그 밖에는 고르기가 없고, 지금처럼 기본이 무엇을 읽는지만 말한다.
   const chosen = canViewTeamQuickAdd(viewer?.role) ? ACCESS.find((one) => one.value === access) : undefined;
   const fullAccess = chosen?.value === "full";
+  const isMyAssistant = chosen !== undefined && mine;
 
   // ---- 만들기 · 새로 복사 ----
   // 앞서 알던 초대. 답을 잃은 뒤 새로 생긴 것이 내 것인지는 이것으로만 가른다.
@@ -291,7 +296,7 @@ function AgentInvitePanel({
     if (knownRef.current === null) return null;
     const listed = await listAgentInvites(workspaceId, channel.id);
     if (listed.kind !== "ok") return { kind: "failed" };
-    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id, fullAccess);
+    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id, fullAccess, isMyAssistant);
     unsureRef.current = false;
     return lost === null ? null : renewAgentInvite(workspaceId, lost.id);
   };
@@ -306,7 +311,7 @@ function AgentInvitePanel({
     }
     let next = first;
     for (let attempt = 0; attempt < HANDLE_ATTEMPTS; attempt += 1) {
-      const answer = await createAgentInvite(workspaceId, channel.id, next, fullAccess);
+      const answer = await createAgentInvite(workspaceId, channel.id, next, fullAccess, isMyAssistant);
       if (answer.kind === "refused" && answer.code === "agent_handle_taken") {
         next = nextAgentInviteDraft(next);
         continue;
@@ -364,6 +369,11 @@ function AgentInvitePanel({
         }
         if (answer.kind === "refused" && answer.code === "channel_not_eligible") {
           setBlockedKey(agentInviteChannelReasonKey(answer.reason));
+          return;
+        }
+        if (isMyAssistant && isMyAssistantInviteRefused(answer)) {
+          setMine(false);
+          setErrorKey("hostedAgents.invite.mineUnsupported");
           return;
         }
         if (fullAccess && isFullAccessInviteRefused(answer)) {
@@ -433,6 +443,7 @@ function AgentInvitePanel({
       agent === null ? agentInviteSeed("generic", formatMessage, directory.members) : reinvitedAgentDraft(agent, directory.members);
     setKind("generic");
     setAccess("base");
+    setMine(false);
     setReinvited(agent?.displayName ?? null);
     setSeed(next);
     setDraft(next);
@@ -599,6 +610,25 @@ function AgentInvitePanel({
                 )
               }
             />
+            {chosen && (
+              <Fact
+                icon={<UserRound aria-hidden="true" className="size-4" />}
+                title={formatMessage("hostedAgents.invite.mine")}
+                testId="agent-invite-mine"
+                trailing={
+                  <Switch
+                    checked={mine}
+                    onCheckedChange={(next) => {
+                      if (busyRef.current) return;
+                      setMine(next);
+                      setErrorKey(null);
+                    }}
+                    aria-label={formatMessage("hostedAgents.invite.mine")}
+                    testId="agent-invite-mine-switch"
+                  />
+                }
+              />
+            )}
           </div>
           {blocked !== null && (
             <div className="flex flex-wrap items-center gap-2" role="alert" data-testid="agent-invite-blocked">

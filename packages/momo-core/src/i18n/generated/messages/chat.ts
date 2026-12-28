@@ -117,11 +117,22 @@ export const messageKeys = [
   "chat.copy.copied",
   "chat.copy.link",
   "chat.copy.linkCopied",
+  "chat.dmAgents.answerAll",
+  "chat.dmAgents.answerFailed",
+  "chat.dmAgents.call",
+  "chat.dmAgents.callAria",
+  "chat.dmAgents.callFailed",
   "chat.dmAgents.description",
+  "chat.dmAgents.here",
   "chat.dmAgents.manage",
+  "chat.dmAgents.notCallable",
+  "chat.dmAgents.openDm",
+  "chat.dmAgents.panel",
   "chat.dmAgents.remove",
+  "chat.dmAgents.removeBody",
   "chat.dmAgents.removeFailed",
   "chat.dmAgents.removing",
+  "chat.dmAgents.roomFull",
   "chat.editor.cancel",
   "chat.editor.dismiss",
   "chat.editor.fieldLabel",
@@ -159,7 +170,6 @@ export const messageKeys = [
   "chat.info.privateChannel",
   "chat.info.removeAgent",
   "chat.info.removeAgentFailed",
-  "chat.info.removingAgent",
   "chat.jump.approvalMissing",
   "chat.jump.latest",
   "chat.jump.latestCount",
@@ -494,14 +504,27 @@ export const argumentSpecs = {
   "chat.copy.copied": {},
   "chat.copy.link": {},
   "chat.copy.linkCopied": {},
+  "chat.dmAgents.answerAll": {},
+  "chat.dmAgents.answerFailed": {},
+  "chat.dmAgents.call": {},
+  "chat.dmAgents.callAria": {
+    "name": "string"
+  },
+  "chat.dmAgents.callFailed": {},
   "chat.dmAgents.description": {},
+  "chat.dmAgents.here": {},
   "chat.dmAgents.manage": {},
+  "chat.dmAgents.notCallable": {},
+  "chat.dmAgents.openDm": {},
+  "chat.dmAgents.panel": {},
   "chat.dmAgents.remove": {
     "handle": "string",
     "name": "string"
   },
+  "chat.dmAgents.removeBody": {},
   "chat.dmAgents.removeFailed": {},
   "chat.dmAgents.removing": {},
+  "chat.dmAgents.roomFull": {},
   "chat.editor.cancel": {},
   "chat.editor.dismiss": {},
   "chat.editor.fieldLabel": {},
@@ -549,7 +572,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "chat.info.removeAgentFailed": {},
-  "chat.info.removingAgent": {},
   "chat.jump.approvalMissing": {},
   "chat.jump.latest": {},
   "chat.jump.latestCount": {
@@ -889,11 +911,22 @@ export interface MessageArgs {
   "chat.copy.copied": Record<string, never>;
   "chat.copy.link": Record<string, never>;
   "chat.copy.linkCopied": Record<string, never>;
+  "chat.dmAgents.answerAll": Record<string, never>;
+  "chat.dmAgents.answerFailed": Record<string, never>;
+  "chat.dmAgents.call": Record<string, never>;
+  "chat.dmAgents.callAria": { name: string };
+  "chat.dmAgents.callFailed": Record<string, never>;
   "chat.dmAgents.description": Record<string, never>;
+  "chat.dmAgents.here": Record<string, never>;
   "chat.dmAgents.manage": Record<string, never>;
+  "chat.dmAgents.notCallable": Record<string, never>;
+  "chat.dmAgents.openDm": Record<string, never>;
+  "chat.dmAgents.panel": Record<string, never>;
   "chat.dmAgents.remove": { handle: string; name: string };
+  "chat.dmAgents.removeBody": Record<string, never>;
   "chat.dmAgents.removeFailed": Record<string, never>;
   "chat.dmAgents.removing": Record<string, never>;
+  "chat.dmAgents.roomFull": Record<string, never>;
   "chat.editor.cancel": Record<string, never>;
   "chat.editor.dismiss": Record<string, never>;
   "chat.editor.fieldLabel": Record<string, never>;
@@ -931,7 +964,6 @@ export interface MessageArgs {
   "chat.info.privateChannel": Record<string, never>;
   "chat.info.removeAgent": { handle: string; name: string };
   "chat.info.removeAgentFailed": Record<string, never>;
-  "chat.info.removingAgent": Record<string, never>;
   "chat.jump.approvalMissing": Record<string, never>;
   "chat.jump.latest": Record<string, never>;
   "chat.jump.latestCount": { count: number };

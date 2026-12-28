@@ -7859,6 +7859,11 @@ export interface AgentRunProgress {
   /** 그중 내가 멤버인 채널의 것. 다른 채널의 것은 숫자로만 센다. */
   ahead: { runId: string; channelId: string }[];
   /**
+   * 아무도 안 가져간 부름이 아직 기다리는 까닭의 짐작(ADR-0162 증보 22 WK9). 부를 때만 오는 비서의 부름에, 그 연결을 관리하는 사람에게만
+   * 온다. 서버도 모르는 일이라 화면은 「~ 수 있어요」로만 말하고(`waitingReasonText`), 모르는 값은 말하지 않는다.
+   */
+  waitingReason?: string;
+  /**
    * 내 차례가 오기 전에 끝나야 하는 일의 수(ADR-0245 CQ7). 우리 워커의 줄에서 기다리는 실행을 **부탁한 본인에게만** 온다. 0은 바로
    * 다음이다. 번호표가 아니라 어림이라 늘 수도 있고, 다시 하기를 기다리는 동안에는 없다.
    */
@@ -8060,6 +8065,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
   // 던지지 않는다: 더해진 칸 하나가 채널 전체의 진행을 비우면 안 된다(`agentRunBundleFromWire`와 같은 까닭).
   const turnsAhead = nonNegativeInteger(num(source, "turnsAhead"));
   const invokerRelation = str(source, "invokerRelation");
+  const waitingReason = str(source, "waitingReason");
   const startedAtMs = optionalFiniteNumber(source, "startedAtMs");
   const finishedAtMs = optionalFiniteNumber(source, "finishedAtMs");
   // 「부른 사람이 없다」: 메시지도, 사람이 쓴 작업 제목·멘션 발췌도 없다(`AgentRunProgress.system`).
@@ -8098,6 +8104,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(aheadTotal === undefined ? {} : { aheadTotal }),
     ...(turnsAhead === undefined ? {} : { turnsAhead }),
     ...(invokerRelation === "owner" || invokerRelation === "teammate" ? { invokerRelation } : {}),
+    ...(waitingReason && { waitingReason }),
     ...planCountsFromWire(source),
     ...(result === undefined ? {} : { result }),
     ...runWorkItemFromWire(source),
@@ -8661,13 +8668,42 @@ const AGENT_LIVENESS_STATES = new Set<AgentLivenessState>([
   "unresponsive",
 ]);
 
+/**
+ * 부를 때만 오는 비서의 상태(ADR-0162 증보 22 WK9). 있으면 화면은 이것을 말한다. 신호 주소를 본 적이 없거나 옛 서버면 없다. 마지막으로
+ * 본 때는 여기 없다: 연결을 관리하는 사람의 읽기(`ManagedWake`)에만 온다.
+ */
+export interface AgentWake {
+  state: "ready" | "quiet" | "ended";
+  /** `look` = 비서의 스크립트가 신호 주소를 본다 · `signal` = oort가 신호를 보낸다. */
+  by: "look" | "signal";
+  /** 신호가 잇따라 실패해 스스로 멈췄다. */
+  stopped?: boolean;
+}
+
 /** 채널을 공유하는 멤버가 보는 것: 라벨과 마지막으로 말한 때뿐이다. */
 export interface AgentLiveness {
   agentMemberId: string;
   state: AgentLivenessState;
   lastSignalAtMs?: number;
+  /** 있으면 `state`는 이 셋이 앉는 자리다(`agentLivenessFromWire`). */
+  wake?: AgentWake;
 }
 
+/** 셋이 앉는 자리. 상태로 가르는 곳(점의 색 · 「아직 받지 않았어요」의 앞말 · 다시 깨우기)이 따로 묻지 않아도 맞다. */
+const WAKE_SEAT = { ready: "alive_idle", quiet: "quiet", ended: "inactive" } as const;
+
+/** 던지지 않는다: 더해진 칸을 못 읽으면 지금 라벨 그대로다. */
+export function agentWakeFromWire(value: unknown): AgentWake | undefined {
+  const row = record(value) ?? {};
+  return /^(ready|quiet|ended) (look|signal)$/.test(`${row.state} ${row.by}`)
+    ? { state: row.state, by: row.by, stopped: row.stopped === true } as AgentWake
+    : undefined;
+}
+
+/**
+ * 서버의 `state`는 15분마다 오는 에이전트를 바탕으로 한 판정이라, 부를 때만 오는 비서에게는 「응답 없음」이 정상인 때에도 나온다.
+ * `wake`가 오면 그 자리로 바꿔 읽는다. 거절된 호출(`error`)은 까닭을 말하는 상태라 먼저이고, 그때는 셋을 싣지 않는다.
+ */
 export function agentLivenessFromWire(value: unknown): AgentLiveness {
   const source = responseRecord(value);
   const agentMemberId = str(source, "agentMemberId");
@@ -8680,10 +8716,12 @@ export function agentLivenessFromWire(value: unknown): AgentLiveness {
     throw new WireShapeError();
   }
   const lastSignalAtMs = optionalFiniteNumber(source, "lastSignalAtMs");
+  const wake = state === "error" ? undefined : agentWakeFromWire(source.wake);
   return {
     agentMemberId: agentMemberId.toLowerCase(),
-    state: state as AgentLivenessState,
+    state: wake ? WAKE_SEAT[wake.state] : (state as AgentLivenessState),
     ...(lastSignalAtMs === undefined ? {} : { lastSignalAtMs }),
+    ...(wake && { wake }),
   };
 }
 

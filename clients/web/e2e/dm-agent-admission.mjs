@@ -86,7 +86,7 @@ try {
     .getByText(/들어왔어요 · 이후 대화를 봐요/)
     .last()
     .waitFor();
-  await peerPage.locator("header").filter({ hasText: /3명/ }).first().waitFor();
+  await peerPage.locator('header [data-testid="dm-agent-tag"]').first().waitFor();
   await peerPage.getByTestId("channel-title-menu").click();
   await peerPage.getByTestId("dm-agent-section").waitFor();
   await peerPage
@@ -103,7 +103,7 @@ try {
   assert.equal(await peerPage.getByTestId("dm-agent-section").count(), 0);
   await peerPage.keyboard.press("Escape");
   console.log(
-    "PASS: consent hint, exact human controls, group header, participant removal"
+    "PASS: consent hint, exact human controls, agent tag in the header, participant removal"
   );
 } finally {
   await Promise.all(contexts.map((context) => context.close()));

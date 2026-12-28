@@ -107,5 +107,6 @@
   "workspace.delegate.failInvalid": "服务器无法接受输入的内容。请检查标题和说明后重新交办。",
   "workspace.delegate.failSignedOut": "登录已失效。请重新登录后再交办。",
   "workspace.delegate.failTooMany": "请求过于频繁。请稍后再试。",
-  "workspace.delegate.failServer": "服务器出现问题，不确定请求是否已送达。用相同内容重新发送，也只会受理一次。"
+  "workspace.delegate.failServer": "服务器出现问题，不确定请求是否已送达。用相同内容重新发送，也只会受理一次。",
+  "workspace.directory.withAgents": "{name}，{agents} 也在"
 }

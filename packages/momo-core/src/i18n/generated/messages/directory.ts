@@ -99,6 +99,12 @@ export const messageKeys = [
   "directory.liveness.unresponsiveFor",
   "directory.liveness.wokenNotCollected",
   "directory.liveness.workWaiting",
+  "directory.look.ended",
+  "directory.look.lastAgo",
+  "directory.look.lastNow",
+  "directory.look.quiet",
+  "directory.look.ready",
+  "directory.look.unseen",
   "directory.manage.heading",
   "directory.memberRow.agent",
   "directory.memberRow.agentOwned",
@@ -183,10 +189,17 @@ export const messageKeys = [
   "directory.roleName.guest",
   "directory.roleName.member",
   "directory.roleName.owner",
+  "directory.signal.ended",
+  "directory.signal.quiet",
+  "directory.signal.ready",
+  "directory.signal.stopped",
   "directory.status.deleted",
   "directory.status.inactive",
   "directory.status.invited",
   "directory.status.suspended",
+  "directory.waiting.asking",
+  "directory.waiting.earlierWork",
+  "directory.waiting.resting",
   "directory.wake.cooldownMinutes",
   "directory.wake.cooldownSeconds",
   "directory.wake.failureConflict",
@@ -199,7 +212,10 @@ export const messageKeys = [
   "directory.wake.limitedRecent",
   "directory.wake.limitedRecentShort",
   "directory.wake.requestedSentence",
-  "directory.wake.wokenLead"
+  "directory.wake.wokenLead",
+  "directory.wakeWord.ended",
+  "directory.wakeWord.quiet",
+  "directory.wakeWord.ready"
 ] as const;
 
 export const argumentSpecs = {
@@ -346,6 +362,14 @@ export const argumentSpecs = {
   },
   "directory.liveness.wokenNotCollected": {},
   "directory.liveness.workWaiting": {},
+  "directory.look.ended": {},
+  "directory.look.lastAgo": {
+    "span": "string"
+  },
+  "directory.look.lastNow": {},
+  "directory.look.quiet": {},
+  "directory.look.ready": {},
+  "directory.look.unseen": {},
   "directory.manage.heading": {},
   "directory.memberRow.agent": {},
   "directory.memberRow.agentOwned": {
@@ -483,10 +507,17 @@ export const argumentSpecs = {
   "directory.roleName.guest": {},
   "directory.roleName.member": {},
   "directory.roleName.owner": {},
+  "directory.signal.ended": {},
+  "directory.signal.quiet": {},
+  "directory.signal.ready": {},
+  "directory.signal.stopped": {},
   "directory.status.deleted": {},
   "directory.status.inactive": {},
   "directory.status.invited": {},
   "directory.status.suspended": {},
+  "directory.waiting.asking": {},
+  "directory.waiting.earlierWork": {},
+  "directory.waiting.resting": {},
   "directory.wake.cooldownMinutes": {
     "count": "number"
   },
@@ -503,7 +534,10 @@ export const argumentSpecs = {
   "directory.wake.limitedRecent": {},
   "directory.wake.limitedRecentShort": {},
   "directory.wake.requestedSentence": {},
-  "directory.wake.wokenLead": {}
+  "directory.wake.wokenLead": {},
+  "directory.wakeWord.ended": {},
+  "directory.wakeWord.quiet": {},
+  "directory.wakeWord.ready": {}
 } as const;
 
 export interface MessageArgs {
@@ -606,6 +640,12 @@ export interface MessageArgs {
   "directory.liveness.unresponsiveFor": { span: string };
   "directory.liveness.wokenNotCollected": Record<string, never>;
   "directory.liveness.workWaiting": Record<string, never>;
+  "directory.look.ended": Record<string, never>;
+  "directory.look.lastAgo": { span: string };
+  "directory.look.lastNow": Record<string, never>;
+  "directory.look.quiet": Record<string, never>;
+  "directory.look.ready": Record<string, never>;
+  "directory.look.unseen": Record<string, never>;
   "directory.manage.heading": Record<string, never>;
   "directory.memberRow.agent": Record<string, never>;
   "directory.memberRow.agentOwned": { owner: string };
@@ -690,10 +730,17 @@ export interface MessageArgs {
   "directory.roleName.guest": Record<string, never>;
   "directory.roleName.member": Record<string, never>;
   "directory.roleName.owner": Record<string, never>;
+  "directory.signal.ended": Record<string, never>;
+  "directory.signal.quiet": Record<string, never>;
+  "directory.signal.ready": Record<string, never>;
+  "directory.signal.stopped": Record<string, never>;
   "directory.status.deleted": Record<string, never>;
   "directory.status.inactive": Record<string, never>;
   "directory.status.invited": Record<string, never>;
   "directory.status.suspended": Record<string, never>;
+  "directory.waiting.asking": Record<string, never>;
+  "directory.waiting.earlierWork": Record<string, never>;
+  "directory.waiting.resting": Record<string, never>;
   "directory.wake.cooldownMinutes": { count: number };
   "directory.wake.cooldownSeconds": { count: number };
   "directory.wake.failureConflict": Record<string, never>;
@@ -707,4 +754,7 @@ export interface MessageArgs {
   "directory.wake.limitedRecentShort": Record<string, never>;
   "directory.wake.requestedSentence": Record<string, never>;
   "directory.wake.wokenLead": Record<string, never>;
+  "directory.wakeWord.ended": Record<string, never>;
+  "directory.wakeWord.quiet": Record<string, never>;
+  "directory.wakeWord.ready": Record<string, never>;
 }

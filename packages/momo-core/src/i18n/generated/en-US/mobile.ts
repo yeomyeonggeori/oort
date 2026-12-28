@@ -1144,6 +1144,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "Send the first message"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1231,7 +1237,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "People"
+      "value": "Members"
     }
   ],
   "mobile.home.pin": [
@@ -2028,12 +2034,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Close Add agent"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "Pick one to put its name in the message box. When you send, the other person is asked first."
     }
   ],
   "mobile.profile.huddle": [

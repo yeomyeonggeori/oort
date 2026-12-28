@@ -380,14 +380,13 @@ export function teamKeyOperatorOnlyNotice(
 // 「팀 AI 키」 구획과 「기본 AI」 표 (AIH-6, #3400, 플랜 §5·§8-6)
 //
 // 화면 문장은 여기서 나온다. 「고르지 않으면」 문장은 서버가 실제로 하는 일을
-// 옮긴 것이다(2026-10-03 코드 확인):
+// 옮긴 것이다(2026-12-28 코드 확인, #8097):
 //   · 팀 에이전트 줄이 비어 있으면 `resolve_default_ai_role` 이 NotApplicable 을 돌려주고
 //     턴은 그대로 간다: 연결 순서 맨 위 키(위치 0)와 서버 기본 모델. 팀 키가 없으면
 //     `provider_required` 로 대답하지 못한다(내 구독으로 넘어가지 않는다).
-//   · 첫 인사도 같은 길이다(`is_welcome` 은 summary 줄을 읽고, 줄이 없으면 맨 위 키).
-//   · 채널 요약은 다르다: `summary.rs resolve_summary_model` 은 줄이 없으면
-//     `no_summary_row` 로 모델을 부르지 않는다(「대신 다른 걸로 간다」가 없다).
-//     그래서 플랜의 한 문장 「고르지 않으면 팀 AI 키로 답해요」는 채널 요약에는 거짓이다.
+//   · 첫 인사와 채널 요약은 팀 에이전트를 따라간다: `answering_row` 가 summary 줄, 없으면
+//     team_agent 줄을 고르고, 둘 다 없으면 위와 같은 맨 위 키다. 고른 줄의 연결이 바뀌었으면
+//     다음 줄로 넘어가지 않고 멈춘다.
 //   · 개인 줄 셋은 이 기기 저장이고 서버가 모른다(`aiDefaults.ts`).
 // 표의 「고르지 않으면」 칸은 이 파일의 구조(kind)에서 문장을 만들고, 시험이 코어
 // 판정(`resolveRow`)과 어긋나지 않는지 본다.
@@ -488,7 +487,8 @@ export const AI_TEAM_FEATURE_KEYS = {
 /**
  * 연결 순서의 한 자리(위치)가 쓰이는 기능(이름의 사전 키). `defaultAi` 는 서버에 저장된 팀 줄이 가리키는 위치
  * (없으면 null = 고르지 않음). 위치 0 은 맨 위 키라서 고르지 않은 기능이 모두 거기로 간다.
- * 채널 요약은 줄을 고른 위치에서만 돈다(고르지 않으면 어디서도 돌지 않는다).
+ * #8097 뒤의 서버는 고르지 않은 줄도 실제로 쓰는 위치를 답한다. null 은 그 앞 서버의 「고르지 않음」이고,
+ * 거기서 채널 요약은 어디서도 돌지 않는다.
  */
 export function teamKeyFeatureUses(
   position: number,
@@ -507,7 +507,7 @@ export function teamKeyFeatureUses(
 /** 「고르지 않으면」 일이 어떻게 되는지의 구조. 문장은 여기서 고른다. */
 export type AiDefaultUnsetKind =
   | "teamKeyFirst" // 팀 AI 키 맨 위 키로 답한다. 키가 없으면 못 한다.
-  | "greetingFirstSummaryOff" // 첫 인사는 맨 위 키, 채널 요약은 돌지 않는다.
+  | "followsTeamAgent" // 팀 에이전트와 같은 AI로 만든다. 키가 없으면 요약은 쉬고 첫 인사는 정해진 문구다.
   | "macDefaultLogin" // 이 맥 기본 로그인
   | "askEachTime" // 매번 묻는다
   | "off"; // 꺼져 있다
@@ -526,7 +526,7 @@ export interface AiDefaultFeatureRow {
 
 export const AI_HUB_DEFAULT_ROWS: readonly AiDefaultFeatureRow[] = [
   { rowId: "teamAgent", featureKey: "aiHub.defaults.featureTeamAgent", hintKey: "aiHub.defaults.hintTeamAgent", serves: "team", servesTextKey: "aiHub.defaults.servesTeam", whenUnset: "teamKeyFirst" },
-  { rowId: "summary", featureKey: "aiHub.defaults.featureSummary", hintKey: "aiHub.defaults.hintSummary", serves: "team", servesTextKey: "aiHub.defaults.servesTeam", whenUnset: "greetingFirstSummaryOff" },
+  { rowId: "summary", featureKey: "aiHub.defaults.featureSummary", hintKey: "aiHub.defaults.hintSummary", serves: "team", servesTextKey: "aiHub.defaults.servesTeam", whenUnset: "followsTeamAgent" },
   { rowId: "appCommand", featureKey: "aiHub.teamKeys.featureAppCommand", hintKey: "aiHub.defaults.hintAppCommand", serves: "me", servesTextKey: "aiHub.defaults.servesMe", whenUnset: "teamKeyFirst" },
   { rowId: "localTerminal", featureKey: "aiHub.defaults.featureLocalTerminal", hintKey: "aiHub.defaults.hintLocalTerminal", serves: "me", servesTextKey: "aiHub.defaults.servesMe", whenUnset: "macDefaultLogin" },
   { rowId: "remoteWork", featureKey: "aiHub.defaults.featureRemoteWork", hintKey: "aiHub.defaults.hintRemoteWork", serves: "me", servesTextKey: "aiHub.defaults.servesMe", whenUnset: "askEachTime" },
@@ -564,7 +564,7 @@ export function defaultAiUnsetSentence(
       if (teamKey === "mock") return "aiHub.defaults.unsetTeamAgentMock";
       if (teamKey === "absent") return "aiHub.defaults.unsetTeamAgentAbsent";
       return "aiHub.defaults.unsetTeamAgentTopKey";
-    case "greetingFirstSummaryOff":
+    case "followsTeamAgent":
       return noKey ? "aiHub.defaults.unsetSummaryNoKey" : "aiHub.defaults.unsetSummaryTopKey";
     case "macDefaultLogin":
       return "aiHub.defaults.unsetMacDefaultLogin";

@@ -141,6 +141,7 @@ export const messageKeys = [
   "mobile.home.emptyUnread",
   "mobile.home.failed",
   "mobile.home.filterCount",
+  "mobile.home.firstWord",
   "mobile.home.index",
   "mobile.home.more",
   "mobile.home.moveDown",
@@ -257,7 +258,6 @@ export const messageKeys = [
   "mobile.moreMenu.unmute",
   "mobile.profile.addAgentBlocked",
   "mobile.profile.addAgentClose",
-  "mobile.profile.addAgentLead",
   "mobile.profile.huddle",
   "mobile.profile.more",
   "mobile.profile.moreClose",
@@ -491,6 +491,7 @@ export const argumentSpecs = {
     "count": "number",
     "label": "string"
   },
+  "mobile.home.firstWord": {},
   "mobile.home.index": {},
   "mobile.home.more": {
     "count": "number"
@@ -662,7 +663,6 @@ export const argumentSpecs = {
   "mobile.moreMenu.unmute": {},
   "mobile.profile.addAgentBlocked": {},
   "mobile.profile.addAgentClose": {},
-  "mobile.profile.addAgentLead": {},
   "mobile.profile.huddle": {},
   "mobile.profile.more": {},
   "mobile.profile.moreClose": {},
@@ -842,6 +842,7 @@ export interface MessageArgs {
   "mobile.home.emptyUnread": Record<string, never>;
   "mobile.home.failed": Record<string, never>;
   "mobile.home.filterCount": { count: number; label: string };
+  "mobile.home.firstWord": Record<string, never>;
   "mobile.home.index": Record<string, never>;
   "mobile.home.more": { count: number };
   "mobile.home.moveDown": Record<string, never>;
@@ -958,7 +959,6 @@ export interface MessageArgs {
   "mobile.moreMenu.unmute": Record<string, never>;
   "mobile.profile.addAgentBlocked": Record<string, never>;
   "mobile.profile.addAgentClose": Record<string, never>;
-  "mobile.profile.addAgentLead": Record<string, never>;
   "mobile.profile.huddle": Record<string, never>;
   "mobile.profile.more": Record<string, never>;
   "mobile.profile.moreClose": Record<string, never>;

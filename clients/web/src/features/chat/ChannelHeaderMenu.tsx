@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Check, EllipsisVertical, Pin, SlidersHorizontal, SquareTerminal } from "lucide-react";
+import { Check, EllipsisVertical, Pin, SlidersHorizontal, SquareTerminal, UserRound } from "lucide-react";
 import { type Channel, type MembershipRole } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import { pinList, type PinListStatus, type PinMap } from "@momo/core/features/timeline/pins";
@@ -106,7 +106,7 @@ export type ChannelHeaderMenuDmAgents = {
   onChanged: () => Promise<unknown>;
 };
 
-type MenuHandOffKey = ChannelActionKey | "pins" | "terminal" | "agent-settings";
+type MenuHandOffKey = ChannelActionKey | "pins" | "terminal" | "agent-settings" | "profile";
 
 export function ChannelHeaderMenu({
   workspaceId,
@@ -118,6 +118,7 @@ export function ChannelHeaderMenu({
   pins,
   terminal,
   dmAgents,
+  onOpenProfile,
   onAgentSettings,
   triggerRef: externalTriggerRef,
 }: {
@@ -140,6 +141,11 @@ export function ChannelHeaderMenu({
   terminal?: ChannelHeaderMenuTerminal;
   /** DM 에이전트 내보내기(#6680). 내보낼 수 있는 에이전트가 있을 때만 메뉴 아래 구역이 선다. */
   dmAgents?: ChannelHeaderMenuDmAgents;
+  /**
+   * 에이전트가 함께 있는 대화의 그 사람(#8126): 그 이름은 에이전트의 판을 열어서, 프로필로 가는 길이 여기와 얼굴에 선다. 1:1은 이름이 프로필이라 넘기지
+   * 않는다. 메뉴가 다 내려간 뒤에 ⋮ 단추를 들려 부른다.
+   */
+  onOpenProfile?: { name: string; open: (opener: HTMLElement | null) => void };
   /** 에이전트와의 1:1에서 그 에이전트의 설정으로 가는 문(#8124). 볼 수 없는 사람에게는 넘기지 않는다. 메뉴가 다 내려간 뒤에 부른다. */
   onAgentSettings?: () => void;
   /** 외부에서 ⋮ 단추에 초점을 돌려놓을 때(예: 관전 도크 닫힘) 넘기는 ref. */
@@ -203,7 +209,8 @@ export function ChannelHeaderMenu({
   // 읽지 못했거나(loading · failed) 0개이면 수를 말하지 않는다 — 읽지 못한 것을 세지 않는다.
   const pinsText = formatMessage("timeline.pins.listNone");
   const pinMenuLabel = showPinCount ? `${pinsText} ${pinCount}` : pinsText;
-  const hasTopTools = pins !== undefined || terminal !== undefined || onAgentSettings !== undefined;
+  const hasTopTools =
+    pins !== undefined || terminal !== undefined || onAgentSettings !== undefined || onOpenProfile !== undefined;
   const hasChannelActions = actions.items("header").length > 0;
 
   return (
@@ -254,6 +261,7 @@ export function ChannelHeaderMenu({
             // 다이얼로그·고정 목록으로 넘기는 동안 트리거로 되돌리면, 닫힘
             // 복귀가 새 표면의 auto-focus와 같은 틱에서 싸운다 (#1865 H-3).
             event.preventDefault();
+            if (pending === "profile") onOpenProfile?.open(triggerRef.current);
             if (pending === "agent-settings") onAgentSettings?.();
             if (pending === "pins") setPinListOpen(true);
             if (pending === "topic") setTopicOpen(true);
@@ -265,6 +273,19 @@ export function ChannelHeaderMenu({
             if (pending === "leave-dm") onLeaveDm?.(triggerRef.current);
           }}
         >
+          {onOpenProfile !== undefined && (
+            <DropdownMenuItem
+              data-testid="open-person-profile"
+              onSelect={(event) => {
+                event.preventDefault();
+                pendingHandOffRef.current = "profile";
+                setOpen(false);
+              }}
+            >
+              <UserRound className="size-4 shrink-0" aria-hidden="true" />
+              <span>{formatMessage("chat.shell.openProfile", { name: onOpenProfile.name })}</span>
+            </DropdownMenuItem>
+          )}
           {onAgentSettings !== undefined && (
             <DropdownMenuItem
               data-testid="open-agent-settings"

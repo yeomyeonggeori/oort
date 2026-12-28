@@ -54,7 +54,14 @@ export const messageKeys = [
   "quickAsk.turn.slow",
   "quickAsk.turn.taken",
   "quickAsk.turn.waiting",
+  "quickAsk.voice.denied",
+  "quickAsk.voice.failed",
+  "quickAsk.voice.listening",
+  "quickAsk.voice.openSettings",
+  "quickAsk.voice.start",
+  "quickAsk.voice.stop",
   "quickAsk.who.asleep",
+  "quickAsk.who.idle",
   "quickAsk.who.paused",
   "quickAsk.who.unavailable"
 ] as const;
@@ -158,7 +165,14 @@ export const argumentSpecs = {
   "quickAsk.turn.slow": {},
   "quickAsk.turn.taken": {},
   "quickAsk.turn.waiting": {},
+  "quickAsk.voice.denied": {},
+  "quickAsk.voice.failed": {},
+  "quickAsk.voice.listening": {},
+  "quickAsk.voice.openSettings": {},
+  "quickAsk.voice.start": {},
+  "quickAsk.voice.stop": {},
   "quickAsk.who.asleep": {},
+  "quickAsk.who.idle": {},
   "quickAsk.who.paused": {},
   "quickAsk.who.unavailable": {}
 } as const;
@@ -218,7 +232,14 @@ export interface MessageArgs {
   "quickAsk.turn.slow": Record<string, never>;
   "quickAsk.turn.taken": Record<string, never>;
   "quickAsk.turn.waiting": Record<string, never>;
+  "quickAsk.voice.denied": Record<string, never>;
+  "quickAsk.voice.failed": Record<string, never>;
+  "quickAsk.voice.listening": Record<string, never>;
+  "quickAsk.voice.openSettings": Record<string, never>;
+  "quickAsk.voice.start": Record<string, never>;
+  "quickAsk.voice.stop": Record<string, never>;
   "quickAsk.who.asleep": Record<string, never>;
+  "quickAsk.who.idle": Record<string, never>;
   "quickAsk.who.paused": Record<string, never>;
   "quickAsk.who.unavailable": Record<string, never>;
 }

@@ -27,6 +27,7 @@ import {
   InlineBanner,
   Skeleton,
 } from "@/features/common/States";
+import { DmNameWithAgents } from "@/features/common/DmAgentTag";
 import { useOffline } from "@/features/common/useOffline";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import { clearDraft } from "@/features/chat/draftStore";
@@ -142,9 +143,19 @@ export function DraftRow({
                 item.destination.isAgent ? "text-agent" : "text-ink"
               )}
             >
-              {item.destination.text}
+              {item.destination.agents ? (
+                <DmNameWithAgents
+                  channelId={item.channelId}
+                  name={item.destination.text}
+                  handle={item.destination.handle}
+                  agents={item.destination.agents}
+                  spoken={item.destination.spoken ?? item.destination.text}
+                />
+              ) : (
+                item.destination.text
+              )}
             </span>
-            {item.destination.handle && (
+            {!item.destination.agents && item.destination.handle && (
               <span className="min-w-0 truncate text-meta text-ink-muted">
                 {item.destination.handle}
               </span>

@@ -1206,6 +1206,78 @@ pub async fn list_claimable_hosted_jobs_in_tx(
         .collect()
 }
 
+/// One call a hosted connection could take now, as its wake address weighs it (ADR-0162 증보 22 WK2, #8092).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitingHostedCall {
+    /// When it last became the connection's to take: queued, put back in line, let go of by a lease that ran out, or handed
+    /// back.
+    pub since: DateTime<Utc>,
+    /// How often this job was taken before (its run's `claimed` rows, ADR-0200 D2).
+    pub taken: i64,
+}
+
+/// How many waiting calls [`waiting_hosted_calls_in_tx`] weighs, the newest first: a new call is never among those left out.
+const WAITING_HOSTED_CALLS_LIMIT: i64 = 1_000;
+
+/// The calls this very connection's claim would take, by the claim's own condition ([`CLAIMABLE_JOB_PREDICATE`]). Reads only:
+/// no lease, no lock, and unlike the claim it closes nothing it finds stale.
+pub async fn waiting_hosted_calls_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    connection_id: Uuid,
+) -> Result<Vec<WaitingHostedCall>, sqlx::Error> {
+    let sql = format!(
+        "SELECT o.payload->>'run_id' AS run_text, o.created_at, \
+                GREATEST(o.created_at, o.available_at, o.lease_expires_at) AS since \
+           FROM outbox o WHERE {CLAIMABLE_JOB_PREDICATE} \
+          ORDER BY o.id DESC LIMIT $4"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(Some(connection_id))
+        .bind(WAITING_HOSTED_CALLS_LIMIT)
+        .fetch_all(&mut *conn)
+        .await?;
+    let (mut runs, mut made, mut since) = (Vec::new(), Vec::new(), Vec::new());
+    for row in &rows {
+        // The condition only lets a well-formed run id through; read here so that no join casts one that is not.
+        let Ok(run_id) = Uuid::parse_str(row.try_get("run_text")?) else {
+            continue;
+        };
+        runs.push(run_id);
+        made.push(row.try_get::<DateTime<Utc>, _>("created_at")?);
+        since.push(row.try_get::<DateTime<Utc>, _>("since")?);
+    }
+    if runs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query(
+        "SELECT GREATEST(j.since, max(e.created_at) FILTER (WHERE e.kind = 'queued')) AS since, \
+                count(*) FILTER (WHERE e.kind = 'claimed' AND e.created_at >= j.made) AS taken \
+           FROM unnest($2::uuid[], $3::timestamptz[], $4::timestamptz[]) \
+                WITH ORDINALITY AS j(run_id, made, since, nth) \
+           LEFT JOIN agent_run_event e \
+             ON e.workspace_id = $1 AND e.run_id = j.run_id AND e.kind IN ('queued', 'claimed') \
+          GROUP BY j.nth, j.since",
+    )
+    .bind(workspace_id)
+    .bind(&runs)
+    .bind(&made)
+    .bind(&since)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(WaitingHostedCall {
+                since: row.try_get("since")?,
+                taken: row.try_get("taken")?,
+            })
+        })
+        .collect()
+}
+
 /// The delivery job behind one run, as a read model: has an agent leased it, and is
 /// that lease still alive. Facts only — nothing here can renew, release or settle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1262,6 +1334,27 @@ pub async fn pending_job_facts_for_runs_in_tx(
         });
     }
     Ok(facts)
+}
+
+/// Of `agents`, the ones that hold a live lease on a job right now (ADR-0162 증보 22 WK9, #8092): a call of theirs that nobody
+/// has taken may be waiting for that job. The same count as [`WokenJobFacts::other_job_live_lease`], read without a lock: a
+/// run nobody has taken holds no lease, so any lease there is belongs to another one.
+pub async fn agents_holding_a_job_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agents: &[Uuid],
+) -> Result<std::collections::HashSet<Uuid>, sqlx::Error> {
+    let holding: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT o.partition_key FROM outbox o \
+          WHERE o.workspace_id = $1 AND o.kind = 'agent_job' \
+            AND o.partition_key = ANY($2) AND o.status IN ('pending', 'processing') \
+            AND o.lease_owner IS NOT NULL AND o.lease_expires_at > now()",
+    )
+    .bind(workspace_id)
+    .bind(agents)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(holding.into_iter().collect())
 }
 
 /// What a suppressed hosted job's `last_error` says, so an operator reading the
@@ -1459,6 +1552,9 @@ pub async fn read_hosted_leased_job_in_tx(
 /// Hand a claimed job back to the pool (Swift :205-221). Returns whether this
 /// call released it; the row stays `pending`, so another consumer picks it up
 /// immediately rather than after the lease expires.
+///
+/// `available_at` says when that was: it is the only place a job let go of early keeps the moment, and
+/// [`waiting_hosted_calls_in_tx`] counts from it.
 pub async fn release_gateway_lease_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1469,7 +1565,8 @@ pub async fn release_gateway_lease_in_tx(
         "UPDATE outbox \
             SET lease_owner = NULL, \
                 lease_acquired_at = NULL, \
-                lease_expires_at = NULL \
+                lease_expires_at = NULL, \
+                available_at = now() \
           WHERE id = $3 \
             AND workspace_id = $1 \
             AND kind = 'agent_job' \

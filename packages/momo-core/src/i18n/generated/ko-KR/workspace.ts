@@ -885,6 +885,24 @@ export const catalog: MessageCatalog = {
       "value": "이름 없는 채널"
     }
   ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    },
+    {
+      "type": 0,
+      "value": " 함께"
+    }
+  ],
   "workspace.handle.label": [
     {
       "type": 0,

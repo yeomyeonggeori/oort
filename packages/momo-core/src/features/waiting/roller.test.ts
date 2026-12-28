@@ -10,7 +10,7 @@ import {
   LEAP,
   LEAP_TRACKS,
   LEAVE,
-  PULL,
+  ROCK,
   ROLL_LAPS,
   rolledMs,
   SIGH,
@@ -39,7 +39,7 @@ const everyTrack: [string, Track][] = [
   ["내려앉기", LAND_TRACK],
   ...Object.entries(LEAVE).map(([name, track]): [string, Track] => [name, track]),
   ...Object.entries(LEAP_TRACKS).map(([name, track]): [string, Track] => [`뛰어들기 ${name}`, track]),
-  ...(["bodyX", "ballX", "ballTurn", "ballInk"] as const).map((name): [string, Track] => [name, PULL[name]]),
+  ["앉아서 흔들리기", ROCK.turn],
   ...(["turn", "lag", "lift"] as const).map((name): [string, Track] => [name, SWAY[name]]),
   ["숨", SIGH.track],
 ];
@@ -116,14 +116,8 @@ describe("별을 굴리는 코메토의 선", () => {
     expect(LEAP.delayMs + LEAP.ms).toBe(460);
   });
 
-  it("당긴 만큼 별이 굴러와, 새로고침이 서는 자리에서 코메토가 짚은 그림으로 바뀐다", () => {
-    expect(read(PULL.ballX, 0)).toBeCloseTo(-1.7, 6);
-    expect(read(PULL.ballX, 1)).toBeCloseTo(0, 6);
-    expect(read(PULL.ballInk, 0.5)).toBe(1);
-    expect(read(PULL.ballInk, 0.97)).toBe(0);
-    expect(read(PULL.bodyX, 0.5)).toBeCloseTo(0, 6);
-    // 미끄러지지 않고 구른다: 간 거리만큼 돈다.
-    const turn = read(PULL.ballTurn, 0.5) * (Math.PI / 180) * (0.282 / 2);
-    expect(turn).toBeCloseTo(read(PULL.ballX, 0.5), 3);
+  it("앉은 코메토는 바로 앉은 자세에서 시작해 5도씩 좌우로 흔들린다", () => {
+    expect([0, 0.25, 0.5, 0.75, 1].map((at) => read(ROCK.turn, at))).toEqual([0, 5, 0, -5, 0].map((deg) => expect.closeTo(deg, 6)));
+    expect(ROCK.ms).toBe(1_300);
   });
 });

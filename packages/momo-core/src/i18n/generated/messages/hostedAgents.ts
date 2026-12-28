@@ -141,6 +141,8 @@ export const messageKeys = [
   "hostedAgents.invite.genericDetail",
   "hostedAgents.invite.joining",
   "hostedAgents.invite.limitReached",
+  "hostedAgents.invite.mine",
+  "hostedAgents.invite.mineUnsupported",
   "hostedAgents.invite.nameInvalid",
   "hostedAgents.invite.nameLabel",
   "hostedAgents.invite.newCopy",
@@ -675,6 +677,8 @@ export const argumentSpecs = {
   "hostedAgents.invite.genericDetail": {},
   "hostedAgents.invite.joining": {},
   "hostedAgents.invite.limitReached": {},
+  "hostedAgents.invite.mine": {},
+  "hostedAgents.invite.mineUnsupported": {},
   "hostedAgents.invite.nameInvalid": {},
   "hostedAgents.invite.nameLabel": {},
   "hostedAgents.invite.newCopy": {},
@@ -1288,6 +1292,8 @@ export interface MessageArgs {
   "hostedAgents.invite.genericDetail": Record<string, never>;
   "hostedAgents.invite.joining": Record<string, never>;
   "hostedAgents.invite.limitReached": Record<string, never>;
+  "hostedAgents.invite.mine": Record<string, never>;
+  "hostedAgents.invite.mineUnsupported": Record<string, never>;
   "hostedAgents.invite.nameInvalid": Record<string, never>;
   "hostedAgents.invite.nameLabel": Record<string, never>;
   "hostedAgents.invite.newCopy": Record<string, never>;

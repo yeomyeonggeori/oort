@@ -226,7 +226,7 @@ function ExceptionLine({
       </button>
       )}
       {wants("wake") && liveness !== null && liveness !== undefined && (
-        <WakeAgentButton agentId={run.agentMemberId} state={liveness.state} />
+        <WakeAgentButton agentId={run.agentMemberId} state={liveness.state} wake={liveness.wake} />
       )}
       {wants("settings") && openAgentProfile !== null && (
         <Button

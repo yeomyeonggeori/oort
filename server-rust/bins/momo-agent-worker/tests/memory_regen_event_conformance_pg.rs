@@ -15,12 +15,13 @@
 //! | `daily_token_cap_leaves_reservation_with_zero_calls_and_one_audit_row` | skip `reserve_tokens` or `record_cap_reached` on the event path |
 //! | `forgotten_messages_and_pre_reset_messages_stay_excluded_on_event_regen` | drop `reset_floor_seq` or `suppressed_messages` filtering when regenerating from an event |
 //! | `failed_event_regen_keeps_digest_hidden_and_next_sweep_retries` | clear `stale` on failure or apply `memo_failed` backoff that blocks the next sweep |
+//! | `an_event_regen_without_a_word_lets_the_channel_rest` | no `memo_failed` after a silent answer, or no `memo_allows` before an event |
 //! | `disabled_paused_and_excluded_channels_schedule_zero_regens` | drop `mem_channel_eligible` gate before scheduling an event regen |
 //! | `turning_off_regen_event_switch_restores_poll_only_behavior` | ignore `MEMORY_REGEN_EVENT_ENABLED=false` in `run_summary_loop` / `regenerate_channel_stale` |
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use momo_agent::memory as mem;
@@ -295,6 +296,8 @@ fn long_poll_config() -> WorkerConfig {
 struct Recorder {
     calls: Mutex<Vec<(String, String)>>,
     fail: AtomicBool,
+    /// It answers, and says nothing.
+    mute: AtomicBool,
 }
 
 impl Recorder {
@@ -302,6 +305,7 @@ impl Recorder {
         Arc::new(Recorder {
             calls: Mutex::new(Vec::new()),
             fail: AtomicBool::new(false),
+            mute: AtomicBool::new(false),
         })
     }
     fn count(&self) -> usize {
@@ -334,8 +338,12 @@ impl ChatProvider for Recorder {
         if self.fail.load(Ordering::SeqCst) {
             return Err(ProviderError::Unreachable("mock outage".into()));
         }
+        let text = match self.mute.load(Ordering::SeqCst) {
+            true => String::new(),
+            false => format!("- 재생성 요약 #{n}"),
+        };
         Ok(ChatCompletion {
-            text: format!("- 재생성 요약 #{n}"),
+            text,
             usage: Some(ChatUsage {
                 prompt_tokens: 100,
                 completion_tokens: 50,
@@ -854,6 +862,58 @@ async fn failed_event_regen_keeps_digest_hidden_and_next_sweep_retries() {
     assert_eq!(visible.len(), 1);
     assert_eq!(visible[0].source_count, 3);
 
+    reset_instance(&su).await;
+}
+
+/// #8097: a model that would not go on, or thought up to its limit, was paid for that. The channel rests for hours, as it
+/// does after a sweep, whatever is deleted meanwhile; the old digest stays hidden.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn an_event_regen_without_a_word_lets_the_channel_rest() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let fx = seed(&su).await;
+    configure_summary_row(&su, fx.human).await;
+    let wp = momo_worker_pool().await;
+    let app = momo_app_pool().await;
+
+    let mut ids = Vec::new();
+    for body in ["장애 하나", "장애 둘", "장애 셋", "장애 넷", "장애 다섯"] {
+        ids.push(post_in(&wp, fx.ws, fx.channel, fx.human, body).await);
+    }
+    let provider = Recorder::new();
+    let worker = worker_with(&provider, long_poll_config()).await;
+    assert_eq!(worker.summary_sweep().await.windows, 1);
+    let digest_id: Uuid = sqlx::query_scalar("SELECT id FROM mem_digest WHERE channel_id = $1")
+        .bind(fx.channel)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    let asked = provider.count();
+
+    provider.mute.store(true, Ordering::SeqCst);
+    for (deleted, calls) in [(1, 1), (2, 0)] {
+        delete_as_app(&app, fx.ws, ids[deleted].0, fx.human).await;
+        let event = worker.regenerate_channel_stale(fx.ws, fx.channel).await;
+        assert_eq!(
+            (event.llm_calls, event.regenerated),
+            (calls, 0),
+            "{event:?}"
+        );
+    }
+    worker.summary_sweep().await;
+    assert_eq!(provider.count(), asked + 1, "asked once in all");
+    let rests = worker.summary_state().rests_until(fx.channel);
+    let rests = rests.expect("it rests").duration_since(Instant::now());
+    assert!(rests.as_secs() > 5 * 3600, "{rests:?}");
+    assert!(digest_stale(&su, digest_id).await);
+    assert!(
+        visible_digests(&app, fx.ws, fx.channel, fx.human_b)
+            .await
+            .is_empty(),
+        "what was deleted is not read in the old one"
+    );
     reset_instance(&su).await;
 }
 

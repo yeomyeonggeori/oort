@@ -19,6 +19,7 @@
 //!   8. `app.member_id` is not left on the (single) pooled connection
 //!   9. (#3169) the 「기억해 둘게요」 proposals: list / accept / reject over HTTP, the 403 / 409 mapping,
 //!      and the receipt's items
+//!  10. (#8097) the model that wrote a digest: a workspace admin's in all three answers, nobody else's
 //!
 //! `#[ignore]` — needs a real Postgres:
 //!
@@ -707,6 +708,63 @@ async fn receipt_gives_the_chip_and_withheld_count_only_to_the_requester() {
     )
     .await;
     assert_eq!(status, 404);
+}
+
+/// #8097: a digest may have been written on the team agent's model, whose name is the workspace owner's and
+/// admins' (ADR-0229 D-3). An admin of the channel alone is not one of them.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn the_model_of_a_digest_is_told_to_workspace_admins_only() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = worker_pool().await;
+    let w = build_world(&su).await;
+    let base = start_server(momo_app_pool(4).await).await;
+    let http = reqwest::Client::new();
+    let d = worker_digest(
+        &worker,
+        w.ws,
+        w.p1,
+        w.m_p1.1,
+        w.m_p1_b.1,
+        &[w.m_p1.0, w.m_p1_b.0],
+    )
+    .await
+    .expect("digest");
+    worker_receipt(&worker, w.ws, w.run_p1, w.alice.id, &[d], 0).await;
+
+    for (who, email, model) in [
+        ("workspace admin", &w.wsadmin.email, Some("m")),
+        ("channel admin", &w.chadmin.email, None),
+        ("member", &w.bob.email, None),
+    ] {
+        let token = login(&http, &base, w.ws, email).await;
+        for (url, digest) in [
+            (digests_url(&base, w.ws, w.p1), "/digests/0"),
+            (
+                format!("{base}/v1/workspaces/{}/memory/digests/{d}", w.ws),
+                "/digest",
+            ),
+            (
+                format!(
+                    "{base}/v1/workspaces/{}/agent-runs/{}/memory-receipt",
+                    w.ws, w.run_p1
+                ),
+                "/receipt/digests/0",
+            ),
+        ] {
+            let (status, body) = get(&http, &url, &token).await;
+            assert_eq!(status, 200, "{who}: {url}");
+            let digest = body.pointer(digest).expect("the digest");
+            assert_eq!(digest["id"], d.to_string(), "{who}: {url}");
+            assert_eq!(
+                digest.get("model").and_then(Value::as_str),
+                model,
+                "{who}: {url}"
+            );
+        }
+    }
 }
 
 #[tokio::test]

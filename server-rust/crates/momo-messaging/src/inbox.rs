@@ -54,6 +54,25 @@ pub const INBOX_UNREAD_COUNT_CAP: i64 = 1000;
 /// Longest preview, in characters.
 pub const INBOX_PREVIEW_CHARS: usize = 140;
 
+/// What the guard of the projection says of a line it refuses (`inbox_item_guard_insert`, migrations 126 · 343). It names no
+/// constraint, so this sentence is what tells it from any other check that failed.
+const LINE_REFUSED: &str = "inbox_item references must belong to its workspace";
+
+/// Whether a transaction was undone because somebody it was about to tell left the workspace at that moment (#8175).
+///
+/// The projection picks who is told, and the guard looks at each of them again with a newer snapshot. Whoever left the room
+/// in between has a row that says so, and only their line is left out (migration 343). Whoever left the workspace has none:
+/// their seats are deleted (`momo_settings::terminate_workspace_membership_in_tx`). The guard cannot tell them from somebody
+/// made up, so it refuses the line, and the message goes with it. It can see that only once they are gone: the same
+/// transaction, run again, picks without them.
+pub fn somebody_left_meanwhile(error: &DbError) -> bool {
+    matches!(
+        error,
+        DbError::Sqlx(sqlx::Error::Database(database))
+            if database.code().as_deref() == Some("23514") && database.message() == LINE_REFUSED
+    )
+}
+
 /// Which items a page / a read-all covers (ADR-0199 D6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InboxFilter {

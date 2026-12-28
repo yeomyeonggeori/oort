@@ -5,11 +5,11 @@ import { arch, CURVE, mix, span, trace, type Track } from "./curves";
 // 별을 굴리는 코메토의 자리 (#8097, 확정 시안 logo-motion B 「굴러와요」의 `Roller` · `Mini`).
 //
 // 폰(네이티브 드라이버)과 웹(브라우저의 애니메이션)이 같은 선을 읽는다. 여기 있는 것은 0~1 시계 위의 꺾인 선(`Track`)이고, 화면은 그 선을
-// 제 재생 장치에 한 번 넘긴다 — 도는 동안 화면을 다시 그리지 않는다. 길이는 모두 **그림 칸 한 변에 견준 비율**이라 156에서도 58에서도 같다.
+// 제 재생 장치에 한 번 넘긴다 — 도는 동안 화면을 다시 그리지 않는다. 길이는 모두 **그림 칸 한 변에 견준 비율**이라 어느 크기에서도 같다.
 // =============================================================================
 
-/** 본문 가운데 · 지난 글과 당김의 띠 · 줄 안의 표시. */
-export const WAIT_SIZE = { hero: 156, band: 58, mark: 24 } as const;
+/** 본문 가운데 · 폰의 지난 글과 새로 받기(앉은 코메토) · 줄 안의 표시. */
+export const WAIT_SIZE = { hero: 156, small: 38, mark: 24 } as const;
 
 /** 별(공): 지름과 서는 자리. 굴리는 그림에는 별이 그려져 있고, 이 별은 서 있는 그림 곁에만 선다. */
 export const BALL = { size: 0.282, x: 0.061, y: 0.785 } as const;
@@ -118,8 +118,6 @@ export const HOP = { ms: 460, press: 0.13, back: 0.1 } as const;
 export const HOP_TRACK: Track = trace(16, (at) => arch(CURVE.settle(at)));
 /** 놀이를 바꿀 때 한 번 뛴다. 꼭대기에서 그림이 바뀐다. */
 export const SEAM = { ms: 300, rise: 0.08 } as const;
-/** 새로고침이 서는 순간의 작은 들림. */
-export const PING = { ms: 260, rise: 0.05 } as const;
 export const ARCH_TRACK: Track = trace(12, arch);
 
 // ── 물러나기 ───────────────────────────────────────────────────────────────
@@ -149,17 +147,14 @@ export const LEAP_TRACKS = {
 /** 내려앉은 단추가 한 번 부풀었다 돌아온다. */
 export const LAND_TRACK: Track = trace(20, (at) => 1 + 0.26 * arch(span(at * 300, 0, 160)) - 0.07 * arch(span(at * 300, 160, 300)));
 
-// ── 당기기 ─────────────────────────────────────────────────────────────────
+// ── 앉아서 흔들리기 (폰의 지난 글과 새로 받기) ─────────────────────────────
 
-/** 당긴 만큼(0 ~ 1, 1이 새로고침이 서는 자리)에 따라 별이 굴러와 코메토 앞에 선다. */
-export const PULL = {
-  /** 여기부터 별을 짚은 그림(굴리기의 한 칸)이다. */
-  held: 0.96,
-  heldFrame: 9,
-  bodyX: trace(16, (at) => mix(0.5, 0, CURVE.soft(span(at, 0, 0.5)))),
-  ballX: trace(24, (at) => -(1 - CURVE.settle(at)) * 1.7),
-  ballTurn: trace(24, (at) => (-(1 - CURVE.settle(at)) * 1.7 * 360) / (Math.PI * BALL.size)),
-  ballInk: [[0, 0], [0.02, 0], [0.12, 1], [0.96, 1], [0.96, 0], [1, 0]],
+/** 앉은 코메토가 좌우로 흔들린다. 시계는 한 번 오가는 `ms` 이고 바로 앉은 자세에서 시작한다. `pivot` 은 칸 한 변에 견준 도는 자리다. */
+export const ROCK = {
+  ms: 1_300,
+  tilt: 5,
+  pivot: { x: 0.45, y: 0.9 },
+  turn: trace(24, (at) => 5 * Math.sin(2 * Math.PI * at)),
 } as const;
 
 // ── 줄 안의 작은 얼굴 ──────────────────────────────────────────────────────

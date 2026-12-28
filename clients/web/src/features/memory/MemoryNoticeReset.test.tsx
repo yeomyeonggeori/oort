@@ -128,6 +128,19 @@ describe("팀 고지: 읽기", () => {
     expect(text(host, "memory-notice")).not.toContain("api.");
   });
 
+  it("서버가 모델을 말하지 않으면 모델 줄이 없다", async () => {
+    const rows = (host: HTMLElement) =>
+      [...(byTestId(host, "memory-notice-body")?.querySelectorAll("dt") ?? [])].map((dt) => dt.textContent);
+    const named = await render("admin");
+    expect(rows(named.host)).toEqual(["요약을 맡은 AI 서비스", "모델"]);
+    getMemoryNotice.mockResolvedValue(
+      notice({ summary: { configured: true, provider: { name: "OpenAI", host: "api.openai.com" } } })
+    );
+    const { host } = await render("member");
+    expect(rows(host)).toEqual(["요약을 맡은 AI 서비스"]);
+    expect(text(host, "memory-notice")).toContain("OpenAI (api.openai.com)");
+  });
+
   it("모르는 코드는 원문 없이 일반 문장 한 줄로 그린다", async () => {
     getMemoryNotice.mockResolvedValue(
       notice({ sends: ["channel_message_text", "brand_new_code"], neverSends: ["other_new_code"] })

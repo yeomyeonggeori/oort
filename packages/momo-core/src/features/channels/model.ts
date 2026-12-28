@@ -380,10 +380,8 @@ export const CHANNEL_MARK_UNREAD_FAILURE_KEY =
  */
 export const DM_CLOSE_KEY = "channels.menu.dmClose" satisfies PlainMessageKey;
 
-/** 숨기기·다시 보이기가 서버에서 거절됐을 때 하는 말. 되돌려진 대화가 다시 서 있는 이유다. */
+/** 숨기기가 서버에서 거절됐을 때 하는 말. 되돌려진 대화가 다시 서 있는 이유다. */
 export const DM_CLOSE_FAILURE_KEY = "channels.menu.dmCloseFailed" satisfies PlainMessageKey;
-
-export const DM_REOPEN_FAILURE_KEY = "channels.menu.dmReopenFailed" satisfies PlainMessageKey;
 
 /** 호버 X 의 접근 가능한 이름. 행의 링크 이름 꼴(`이름, 뜻`)을 따른다. */
 export function dmCloseButtonRef(name: string): MessageRef<"channels.menu.dmCloseAria"> {

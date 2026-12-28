@@ -91,6 +91,7 @@
   "workspace.directory.goneAgent": "Inactive agent",
   "workspace.directory.unnamedChannel": "Unnamed channel",
   "workspace.directory.groupDm": "{names} · {count, plural, one {# member} other {# members}}",
+  "workspace.directory.withAgents": "{name}, with {agents}",
   "workspace.directory.selfNamed": "{name} (you)",
   "workspace.directory.self": "You",
   "workspace.delegate.destinationDm": "{agent} · Sends to this DM",

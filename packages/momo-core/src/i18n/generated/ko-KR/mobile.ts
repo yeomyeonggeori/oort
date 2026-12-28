@@ -1071,6 +1071,12 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "첫 말을 걸어 보세요"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1137,7 +1143,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "사람"
+      "value": "멤버"
     }
   ],
   "mobile.home.pin": [
@@ -1934,12 +1940,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트 추가 닫기"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "고르면 입력창에 이름이 들어가요. 메시지를 보내면 상대에게 먼저 물어봐요."
     }
   ],
   "mobile.profile.huddle": [

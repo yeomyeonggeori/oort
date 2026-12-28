@@ -849,6 +849,12 @@ export const catalog: MessageCatalog = {
       "value": " 個未讀對話"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "傳送第一則訊息吧"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1078,12 +1084,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "關閉新增代理"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "選擇後名稱會填入輸入框。傳送訊息時會先徵求對方同意。"
     }
   ],
   "mobile.profile.huddle": [

@@ -15,6 +15,7 @@ const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const approvalCardNote = (input: Parameters<typeof buildApprovalCardNote>[0]) => buildApprovalCardNote(input, ko);
 import {
   dmAdmissionCandidates,
+  dmListedAgent,
   dmMembershipRevision,
   removableDmAgents,
 } from "./dmAdmission";
@@ -78,14 +79,34 @@ describe("consented agent DM", () => {
       dmAdmissionCandidates({ ...channel, kind: "public" }, candidates, self.id)
     ).toBe(candidates);
   });
+  it("lists every team agent and my own personal ones, whatever they are doing, and nobody else's personal agent", () => {
+    const personal = { classification: "personal", callableBy: "owner_only" } as const;
+    const cases: [string, Partial<RosterMember>, boolean][] = [
+      ["team", {}, true],
+      ["someone else's team agent", { ownerHumanId: "someone", callableBy: "everyone" }, true],
+      ["paused", { paused: true }, true],
+      ["without a brain", { brainUnavailableReason: "no_key" } as Partial<RosterMember>, true],
+      ["my personal", { ...personal, ownerHumanId: "ME" }, true],
+      ["a colleague's personal", { ...personal, ownerHumanId: "someone" }, false],
+      ["a colleague's personal, from a server that does not say who may call", { classification: "personal", ownerHumanId: "someone" }, false],
+      ["a colleague's owner-only", { callableBy: "owner_only", ownerHumanId: "someone" }, false],
+      ["an owner-only agent whose owner is unknown", { callableBy: "owner_only" }, false],
+      ["gone", { status: "suspended" }, false],
+    ];
+    expect(cases.map(([name, extra]) => [name, dmListedAgent(member("one", "agent", extra), self.id)]))
+      .toEqual(cases.map(([name, , listed]) => [name, listed]));
+    expect(dmListedAgent(peer, self.id)).toBe(false);
+  });
   it("a group has a member summary and no arbitrary peer or implicit reply target", () => {
     const group = { ...channel, memberIds: [...channel.memberIds!, agent.id] };
     expect(dmPeer(group, directory, self.id)).toBeNull();
     expect(dmAutoReplyAgent(group, directory, self.id)).toBeNull();
+    // 이름은 사람의 것이고 에이전트는 이름표다(#8126). 상대 · 자동 답장의 자격은 그래도 없다.
     expect(channelLabelParts(ko, group, directory, self.id)).toMatchObject({
       kind: "group",
-      text: "Peer, grok · 3명",
+      text: "Peer",
       isAgent: false,
+      agents: [agent],
     });
     expect(
       dmAutoReplyAgent(

@@ -400,7 +400,7 @@ export function Shell({
     if (tab === 'home' && atHome && !coveredRef.current) setHomeTap(count => count + 1);
     dispatch({type: 'selectTab', tab});
   }, [atHome]);
-  // 새 홈의 두 문(#8126): 빈 「사람」 칸의 「새 대화 시작」(＋ 메뉴와 같은 시트) · 답할 것 카드의 「N건 더」.
+  // 새 홈의 두 문(#8126): 빈 「멤버」 칸의 「새 대화 시작」(＋ 메뉴와 같은 시트) · 답할 것 카드의 「N건 더」.
   const onStartDm = useCallback(() => setCreate('dm'), []);
   const onOpenInbox = useCallback(() => selectTab('inbox'), [selectTab]);
   const onOpenAgentList = useCallback(
@@ -752,7 +752,6 @@ export function Shell({
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
                 onOpenSearch={onOpenSearch}
-                onOpenAgentList={onOpenAgentList}
                 onOpenChannelBrowse={onOpenChannelBrowse}
                 onOpenWorkList={onOpenWorkList}
                 onStartDm={onStartDm}

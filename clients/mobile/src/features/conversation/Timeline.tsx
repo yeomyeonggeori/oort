@@ -47,9 +47,10 @@ import {keyboardPaneLift} from './ConversationLayout';
 import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
 import {useTapDismiss} from './tapDismiss';
-import {JumpPill, JumpPillDock} from './JumpPill';
+import {JumpLatestDock, JumpPill, JumpPillDock} from './JumpPill';
 import {LANDED_HOLD_MS, landedApprovalOf} from './landedHighlight';
 import {ReduceMotionRefContext} from './LandedTintFade';
+import {useSomeoneTyping} from './typingSignals';
 import {ListScrollingRefContext} from './reactionChipMotion';
 import {
   createRowViewability,
@@ -1105,6 +1106,7 @@ function TimelineInner({
   onJumpLanded,
   detachedWindow = false,
   hideJumpLatest = false,
+  emptyRail = false,
   onReturnToLatest,
   onReaderTookList,
   jumpPills = false,
@@ -1332,6 +1334,8 @@ function TimelineInner({
   detachedWindow?: boolean;
   /** 「최신으로」를 세우지 않는다 — 같은 자리에 넘기기 알약이 서 있는 동안(#8126). */
   hideJumpLatest?: boolean;
+  /** 목록 바로 아래가 비어 있는 레일 칸이다(#8126). 「아래로」 단추가 그 안으로 내려가 입력 알약에 가까이 선다. */
+  emptyRail?: boolean;
   /** 주변 창에서 「최신으로」를 눌러 라이브 타임라인으로 돌아갈 때 부른다. */
   onReturnToLatest?: () => void;
   /**
@@ -4654,7 +4658,7 @@ function TimelineInner({
             <FloatingDayPill atMs={floatingDay.atMs} nowMs={nowMs} />
           ) : null}
           {showJumpUnread ? (
-            <JumpPillDock side="top">
+            <JumpPillDock>
               <JumpPill
                 direction="up"
                 testID="jump-unread"
@@ -4667,7 +4671,7 @@ function TimelineInner({
         </View>
       ) : null}
       {showJumpLatest ? (
-        <JumpPillDock side="bottom" testID="jump-latest-dock">
+        <JumpLatestSpot channelId={channelId} myMemberId={myMemberId} directory={directory} emptyRail={emptyRail}>
           <JumpPill
             direction="down"
             newCount={newCount}
@@ -4676,7 +4680,7 @@ function TimelineInner({
             accessibilityLabel={jumpLatestAccessibilityLabel(newCount, formatMessage)}
             onPress={jumpToLatest}
           />
-        </JumpPillDock>
+        </JumpLatestSpot>
       ) : null}
       {bottomOverlay ? (
         <TimelineScrolledUpContext.Provider value={!atBottom}>
@@ -4691,6 +4695,18 @@ function TimelineInner({
       {entryWait}
     </View>
   );
+}
+
+/** 「아래로」 단추의 자리(#8126). 누가 쓰는지는 여기서 듣는다: 쓰기 시작하고 멈출 때마다 목록을 다시 그리지 않게. */
+function JumpLatestSpot({channelId = '', myMemberId, directory, emptyRail, children}: {
+  channelId: string | undefined;
+  myMemberId: string;
+  directory: Directory;
+  emptyRail: boolean;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const typing = useSomeoneTyping({channelId, myMemberId, directory});
+  return <JumpLatestDock typing={typing} emptyRail={emptyRail}>{children}</JumpLatestDock>;
 }
 
 /** 목록이 바닥을 떠나 올려 읽는 중인가(`!atBottom`, #6149). `bottomOverlay` 안의 「작성 중」 띠가 읽는다. */
@@ -4748,8 +4764,8 @@ function useOlderPageAlone(given: TimelineProps): TimelineProps {
   return waits ? drawn.current : given;
 }
 
-/** 머리 칸의 높이: 지난 글을 받는 동안 별을 굴리는 코메토(58)가 선다. */
-const HEADER_SLOT = WAIT_SIZE.band + 6;
+/** 머리 칸의 높이: 지난 글을 받는 동안 작은 코메토(38)가 선다. */
+const HEADER_SLOT = WAIT_SIZE.small + 6;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   header: {

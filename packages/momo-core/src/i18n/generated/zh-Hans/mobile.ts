@@ -849,6 +849,12 @@ export const catalog: MessageCatalog = {
       "value": " 个未读对话"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "发送第一条消息吧"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1078,12 +1084,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "关闭添加智能体"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "选择后名称会填入输入框。发送消息时会先征求对方同意。"
     }
   ],
   "mobile.profile.huddle": [

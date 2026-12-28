@@ -349,6 +349,7 @@ export function Timeline({
   messageLayout = "bubble",
   viewingThreadId,
   peer,
+  introFace = peer,
   peerOnlyMine = false,
   dmGroup,
   lastReadSeq,
@@ -446,6 +447,8 @@ export function Timeline({
   canAddMember?: boolean;
   /** The other participant, for a DM. */
   peer?: RosterMember | null;
+  /** 소개에 서는 얼굴. 에이전트가 함께 있는 대화는 `peer`가 없고 얼굴은 그 사람이다(#8126). 비우면 `peer`다. */
+  introFace?: RosterMember | null;
   /** 상대가 내 개인 에이전트다(#8124). 소개 문구가 「나만 부를 수 있어요」를 말한다. */
   peerOnlyMine?: boolean;
   /** 셋 이상 DM의 참여자 사실(ADR-0217). 소개 문구가 「둘만 봅니다」라 말하지 않게 한다. 1:1이면 비운다. */
@@ -1478,7 +1481,7 @@ export function Timeline({
               <ChannelIntroBlock
                 intro={intro}
                 empty={empty}
-                peer={peer}
+                peer={introFace}
                 hideWriteAction={showWelcome || welcomeHoldWriteAction || channelArchived === true}
                 onWrite={onStartWriting}
                 onAddMember={onAddMember}

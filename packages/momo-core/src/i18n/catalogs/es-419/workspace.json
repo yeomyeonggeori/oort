@@ -107,5 +107,6 @@
   "workspace.delegate.failInvalid": "El servidor no aceptó lo que escribiste. Revisa el título y la descripción, y asígnalo de nuevo.",
   "workspace.delegate.failSignedOut": "Tu sesión terminó. Inicia sesión de nuevo y luego asigna el trabajo.",
   "workspace.delegate.failTooMany": "Demasiadas solicitudes. Inténtalo de nuevo en un momento.",
-  "workspace.delegate.failServer": "Hubo un problema en el servidor. No sabemos si llegó la solicitud. Si envías lo mismo otra vez, cuenta una sola vez."
+  "workspace.delegate.failServer": "Hubo un problema en el servidor. No sabemos si llegó la solicitud. Si envías lo mismo otra vez, cuenta una sola vez.",
+  "workspace.directory.withAgents": "{name}, con {agents}"
 }

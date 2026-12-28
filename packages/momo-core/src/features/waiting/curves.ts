@@ -20,7 +20,6 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (x: numb
 }
 
 export const CURVE = {
-  soft: bezier(0.23, 1, 0.32, 1),
   inOut: bezier(0.65, 0, 0.35, 1),
   fall: bezier(0.5, 0, 0.9, 0.5),
   settle: bezier(0, 0, 0.58, 1),

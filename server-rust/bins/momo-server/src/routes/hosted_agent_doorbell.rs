@@ -183,6 +183,15 @@ pub async fn register(
                             ),
                     )
                     .await?;
+                    // ADR-0162 증보 22 WK7 (#8092): the doorbell wakes it from now on. The registration above holds the connection.
+                    crate::routes::agent_wake::end_for_push_path_in_tx(
+                        conn,
+                        workspace_id,
+                        connection_id,
+                        member_id,
+                        via_token,
+                    )
+                    .await?;
                     Ok(Ok(projection))
                 }
                 Err(DoorbellRegisterError::NotFound) => {

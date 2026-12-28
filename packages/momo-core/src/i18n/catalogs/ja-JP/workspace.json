@@ -107,5 +107,6 @@
   "workspace.delegate.failInvalid": "入力内容をサーバーが受け付けられませんでした。タイトルと説明を確認してから、もう一度任せてください。",
   "workspace.delegate.failSignedOut": "ログインの期限が切れました。もう一度ログインしてから任せてください。",
   "workspace.delegate.failTooMany": "リクエストが多すぎます。少し待ってからもう一度お試しください。",
-  "workspace.delegate.failServer": "サーバーで問題が起きました。依頼が届いたかわからないため、同じ内容をもう一度送っても受け付けは一度だけです。"
+  "workspace.delegate.failServer": "サーバーで問題が起きました。依頼が届いたかわからないため、同じ内容をもう一度送っても受け付けは一度だけです。",
+  "workspace.directory.withAgents": "{name}、{agents}も一緒"
 }
