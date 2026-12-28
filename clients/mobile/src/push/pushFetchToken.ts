@@ -1,5 +1,4 @@
-import {fetchWithDeadline, type HttpResponse} from '@momo/core/lib/http';
-import {apiBase, coreSession} from '@momo/core/runtime/host';
+import {postAsCurrent, type NarrowTokenPost} from './narrowTokenPost';
 
 // =============================================================================
 // The notification extension's token (#3121, ADR-0188 §8.7).
@@ -26,21 +25,9 @@ export interface MintedPushFetchToken {
  * again at the next session change; it must never fall back to publishing the
  * access token, which is the thing this exists to stop.
  */
-export async function mintPushFetchToken(): Promise<MintedPushFetchToken | null> {
-  const access = coreSession().getAccessToken();
-  if (!access) {
-    return null;
-  }
-  let response: HttpResponse;
-  try {
-    response = await fetchWithDeadline(`${apiBase()}/v1/auth/push-fetch-token`, {
-      method: 'POST',
-      headers: new Headers({Authorization: `Bearer ${access}`}),
-    });
-  } catch {
-    return null;
-  }
-  if (!response.ok) {
+export async function mintPushFetchToken(post: NarrowTokenPost = postAsCurrent): Promise<MintedPushFetchToken | null> {
+  const response = await post('/v1/auth/push-fetch-token');
+  if (!response?.ok) {
     return null;
   }
   try {

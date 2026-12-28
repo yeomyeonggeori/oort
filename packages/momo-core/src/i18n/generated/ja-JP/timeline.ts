@@ -2150,6 +2150,50 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.systemLine.answersUntagged": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " はタグなしでも答えるようになりました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.answersWhenCalled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " は呼ばれたときだけ答えるようになりました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.systemLine.byAuthor": [
     {
       "type": 1,

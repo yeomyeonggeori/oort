@@ -46,6 +46,7 @@ describe('the tabs (ADR-0189 D1, #8126)', () => {
       channelBrowse: null,
       channelPreview: null,
       teamMemoryGrants: false,
+      workspacePage: null,
       reportsAsked: 0,
     });
   });
@@ -635,6 +636,30 @@ describe('「팀 기억 허용」 모달 페이지 (#7411)', () => {
     expect(
       navReducer(opened, {type: 'openFromNotification', conversation: OPEN}).teamMemoryGrants,
     ).toBe(false);
+    expect(navReducer(opened, {type: 'reset'})).toEqual(INITIAL_NAV);
+  });
+});
+
+describe('「워크스페이스 추가」 와 「멤버 초대」 의 장 (#4289)', () => {
+  const page = {kind: 'join' as const, serverUrl: '', inviteCode: 'one'};
+
+  it('초대 링크는 알림처럼 새 입구다: 열려 있던 층을 걷고 서며, 뒤로 한 번이면 있던 탭이다', () => {
+    const deep = nav({tab: 'inbox', conversation: OPEN, settings: true});
+    const opened = navReducer(deep, {type: 'openWorkspacePage', page});
+    expect(opened).toEqual(nav({tab: 'inbox', workspacePage: {page, seq: 1}}));
+    expect(navReducer(opened, {type: 'back'})).toEqual(nav({tab: 'inbox'}));
+  });
+
+  it('장이 서 있는데 또 오면 새로 선다: 적던 이메일과 비밀번호가 다른 초대로 옮겨 가지 않는다', () => {
+    const first = navReducer(INITIAL_NAV, {type: 'openWorkspacePage', page});
+    const second = navReducer(first, {type: 'openWorkspacePage', page: {...page, inviteCode: 'two'}});
+    expect(second.workspacePage).toEqual({page: {...page, inviteCode: 'two'}, seq: 2});
+  });
+
+  it('탭 선택 · 알림 입구 · 로그아웃은 이 장을 걷는다', () => {
+    const opened = navReducer(INITIAL_NAV, {type: 'openWorkspacePage', page});
+    expect(navReducer(opened, {type: 'selectTab', tab: 'home'}).workspacePage).toBeNull();
+    expect(navReducer(opened, {type: 'openFromNotification', conversation: OPEN}).workspacePage).toBeNull();
     expect(navReducer(opened, {type: 'reset'})).toEqual(INITIAL_NAV);
   });
 });

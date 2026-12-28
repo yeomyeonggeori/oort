@@ -1,3 +1,4 @@
+import type {JoinPrefill} from '@momo/core/features/auth/deepLink';
 import {serverLabel} from '@momo/core/features/auth/entryInput';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import React, {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
@@ -18,12 +19,13 @@ import {PRIMER_GATES} from '../releaseNotes/ReleaseNotesSheet';
 // =============================================================================
 // 로그인된 폰에 온 초대 (ADR-0243 D9, #4253): 「초대를 받았어요」, 어느 서버인지, 다음에 할 일.
 //
-// 폰은 한 번에 한 계정이라 여기서 바로 참여하지 못한다. 스스로 로그아웃시키지 않고, 초대의 서버로 아무것도 보내지 않는다. 시트가 서는 순간
-// 코드는 버린다: 로그아웃한 뒤 그 링크를 다시 열면 되고, 그때까지 열쇠를 들고 있을 까닭이 없다.
+// 워크스페이스를 더 넣을 수 있으면(`onJoin`, #4289) 이 시트 대신 참여하는 장으로 바로 간다. 넣을 수 없는 폰에서만 이 시트가 서고, 스스로 로그아웃시키지 않는다.
+// 어느 쪽이든 사람이 참여를 누르기 전에는 초대의 서버로 아무것도 보내지 않는다. 시트가 서는 순간 코드는 버린다: 로그아웃한 뒤 그 링크를 다시 열면 되고,
+// 그때까지 열쇠를 들고 있을 까닭이 없다.
 // =============================================================================
 
-/** 온 초대의 서버(주소가 없는 초대는 빈 글). 시트가 서 있지 않으면 `null`. */
-export function useInviteLink(): {
+/** 온 초대의 서버(주소가 없는 초대는 빈 글). 시트가 서 있지 않으면 `null`. `onJoin` 이 있으면 초대를 그대로 넘기고 시트는 서지 않는다. */
+export function useInviteLink(onJoin: ((invite: JoinPrefill) => void) | null = null): {
   server: string | null;
   /** 이번 실행에 초대를 만났는가. 스스로 올라오는 다른 시트(업데이트 소식)는 이때 다음 실행으로 미룬다. */
   met: boolean;
@@ -47,9 +49,10 @@ export function useInviteLink(): {
     if (arrival.prefill.inviteCode === '') return;
     // 링크도 알림처럼 새 입구다(#4667): 열려 있던 시트를 걷고 선다. 이미 이 시트가 서 있으면 주소만 바뀐다.
     if (server === null) dismissTemporarySurfaces();
-    setServer(arrival.prefill.serverUrl);
     setMet(true);
-  }, [arrival, ready, server]);
+    if (onJoin === null) setServer(arrival.prefill.serverUrl);
+    else onJoin(arrival.prefill);
+  }, [arrival, ready, server, onJoin]);
   const close = useCallback(() => setServer(null), []);
   return {server, met: met || arrival !== null, close};
 }

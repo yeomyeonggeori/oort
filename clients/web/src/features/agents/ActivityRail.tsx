@@ -88,6 +88,9 @@ import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRun
 //
 // ## 에이전트와의 1:1에서는 이 줄 하나가 말한다 (#8126, `alone`)
 //
+// 두 사람과 에이전트의 대화도 같다(#8097): 답이 대화에 바로 서는 곳(코어 `dmAnswersInTalk`)이 모두 여기다. 아래의 「1:1」은 이 둘을 함께 말한다. 에이전트가
+// 여럿이면 줄은 하나로 합치고, 낭독은 방금 시작했거나 끝난 일을 말한다(`useSaidRun`).
+//
 // 1:1에서는 일이 끝날 때까지 부른 글 아래에 줄이 서지 않는다(`railSpeaksFor`). 그래서 그 줄이 하던 말이 여기 있다: Hermes를 기다릴 때의 마감 안내, 소식이 끊긴 지
 // 몇 분인지, 그리고 낭독(시작할 때 한 번 · 끝날 때 한 번). 과정과 작업 기록 · 그만하기는 목록의 에이전트 행이 여는 작업 패널에 있다.
 //
@@ -426,6 +429,8 @@ export function ActivityRailView({
   );
 }
 
+const NO_TURNS: readonly AgentWorkingSignal[] = [];
+
 /** 결정한 뒤 결과 한 줄이 칸에 머무는 시간. */
 const RECEIPT_MS = 4000;
 
@@ -475,6 +480,20 @@ function useLastRun(channelId: string, runId: string | undefined): string | unde
   if (last.current.channelId !== channelId) last.current = { channelId };
   last.current.runId = runId ?? last.current.runId;
   return last.current.runId;
+}
+
+/**
+ * 낭독이 말할 일의 run id: 방금 시작했거나 방금 끝난 일. 에이전트가 여럿 앉은 대화에서는(#8097) 한 줄이 모두의 시작과 끝을 차례로 말해야 하고, 한 에이전트의
+ * 끝이 아직 일하는 다른 에이전트의 말에 묻히면 안 된다. 에이전트가 하나면 그 하나의 일이다.
+ */
+function useSaidRun(channelId: string, turns: readonly AgentWorkingSignal[]): string | undefined {
+  const seen = useRef<{ channelId: string; open: readonly string[]; said?: string }>({ channelId, open: [] });
+  if (seen.current.channelId !== channelId) seen.current = { channelId, open: [] };
+  const { open: before, said } = seen.current;
+  const open = turns.flatMap((turn) => (turn.runId === undefined ? [] : [turn.runId.toLowerCase()]));
+  const turned = open.find((id) => !before.includes(id)) ?? before.find((id) => !open.includes(id));
+  seen.current = { channelId, open, said: turned ?? said };
+  return seen.current.said;
 }
 
 /**
@@ -531,7 +550,7 @@ export function ComposerActivityRail({
   directory: Directory;
   reserved: boolean;
   live: boolean;
-  /** 에이전트와의 1:1이다(#8126): 하는 일을 말하는 줄이 이것 하나다. */
+  /** 답이 대화에 바로 서는 곳이다(#8126 · #8097): 하는 일을 말하는 줄이 이것 하나다. */
   alone?: boolean;
 }) {
   const formatMessage = useFormatMessage();
@@ -588,11 +607,13 @@ export function ComposerActivityRail({
     }
   );
 
-  // 이 대화의 코메토. 마지막 모습과 1:1의 낭독은 그 일이 무엇으로 끝났는지 묻는다(1:1의 에이전트는 하나다).
+  // 이 대화의 코메토. 마지막 모습은 **제 일**이 무엇으로 끝났는지 묻는다: 옆에 앉은 다른 에이전트의 끝이 아니다(#8097).
   const resident = directory.members.find(wearsCometto);
   const residentTurn = turns.find((turn) => uuidEq(turn.memberId, resident?.id ?? ""));
-  const lastRun = runOf(useLastRun(channelId, (alone ? turns[0] : residentTurn)?.runId));
-  const progressSaid = useProgressSaid(alone ? turns[0] : undefined, alone ? lastRun : undefined, nameOf, directory);
+  const lastRun = runOf(useLastRun(channelId, residentTurn?.runId));
+  const saidId = useSaidRun(channelId, alone ? turns : NO_TURNS);
+  const saidTurn = alone ? turns.find((turn) => uuidEq(turn.runId, saidId)) ?? turns.find((turn) => turn.runId === undefined) : undefined;
+  const progressSaid = useProgressSaid(saidTurn, alone ? runOf(saidId) : undefined, nameOf, directory);
 
   // ---- 내가 답할 물음 (#8066) ------------------------------------------------------------------------------------------------
   const shellRef = useRef<HTMLDivElement>(null);

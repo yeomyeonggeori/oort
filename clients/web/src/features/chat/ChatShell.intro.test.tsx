@@ -172,8 +172,9 @@ vi.mock("@/features/agents/useChannelAsks", () => ({
 }));
 
 vi.mock("@/features/chat/Composer", () => ({
-  Composer: ({ channelLabel, recipient }: { channelLabel: string; recipient: string }) =>
+  Composer: ({ channelLabel, recipient, answersInTalk, dmAgent }: { channelLabel: string; recipient: string; answersInTalk: boolean; dmAgent: RosterMember | null }) =>
     createElement("textarea", {
+      "data-answers": `${answersInTalk ? "대화에" : "스레드에"} · ${dmAgent === null ? "부르면" : "모든 글에"}`,
       id: "composer-input",
       "data-testid": "composer-input",
       "aria-label": channelLabel,
@@ -522,6 +523,22 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경 · 3명", "place"]);
     settle(dm([ME, AGENT, SECOND]));
     expect(head()).toEqual(["코메토, 닷츠", "3명", "코메토, 닷츠 · 3명", "place"]);
+  });
+
+  it("답이 대화에 서는 곳을 목록과 입력칸 위 줄에 같은 값으로 알리고, 모든 글에 답하는 곳은 넓히지 않는다 (#8097)", () => {
+    const answers = (...seats: string[]) => {
+      settle(dm([ME, ...seats]));
+      return mountShell().querySelector<HTMLElement>('[data-testid="composer-input"]')?.dataset.answers;
+    };
+    expect(answers(AGENT)).toBe("대화에 · 모든 글에");
+    expect(answers(OTHER, AGENT)).toBe("대화에 · 부르면");
+    expect(answers(OTHER, AGENT, SECOND)).toBe("대화에 · 부르면");
+    expect(answers(OTHER, THIRD, AGENT)).toBe("스레드에 · 부르면");
+    expect(answers(OTHER)).toBe("스레드에 · 부르면");
+    // 한쪽만 알면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
+    const shell = readFileSync(resolve(__dirname, "ChatShell.tsx"), "utf8");
+    expect(shell.match(/<(Timeline|Composer)\b(?:(?!\n {12}\/>|\n {10}\/>)[\s\S])*?answersInTalk=\{answersInTalk\}/g)).toHaveLength(2);
+    expect(readFileSync(resolve(__dirname, "Composer.tsx"), "utf8")).toContain("alone={answersInTalk}");
   });
 
   it("두 사람 DM은 지금까지의 문장 그대로다", () => {

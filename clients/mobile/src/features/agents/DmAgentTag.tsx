@@ -43,10 +43,12 @@ const NAME_LEAST_EM = 1.6;
  * 이름 뒤의 이름표 (#8126, 확정 시안 phone-1228 2 B): 얼굴과 이름, 둘 이상이면 「코메토 +1」. 보이는 표시일 뿐이라 누르는 곳이 아니고 읽히지도 않는다 — 곁의
  * 낭독 이름(`labelSpoken`)이 모두의 이름을 말한다.
  */
-export function DmAgentTag({channelId, agents, directory, style}: {
+export function DmAgentTag({channelId, agents, directory, faceOnly = false, style}: {
   channelId: string;
   agents: readonly RosterMember[];
   directory: Directory;
+  /** 이름이 설 자리가 없다. 얼굴과 「+1」만 선다. */
+  faceOnly?: boolean;
   style?: StyleProp<ViewStyle>;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
@@ -65,14 +67,16 @@ export function DmAgentTag({channelId, agents, directory, style}: {
       style={[styles.tag, {height: high, borderRadius: high / 2, minWidth: dmAgentTagSize(ordered, fontScale).least}, style]}
       testID="dm-agent-tag">
       <Avatar directory={directory} memberId={first.id} size={DM_AGENTS.tagFace} squareRadius={radius.pill} ground="tag" />
-      <Text
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-        numberOfLines={1}
-        onLayout={event => setSqueezed(event.nativeEvent.layout.width < Math.min(NAME_LEAST_EM, textEm(name)) * font.meta * scale)}
-        style={[styles.word, styles.name, squeezed && styles.gone]}
-        testID="dm-agent-tag-name">
-        {name}
-      </Text>
+      {faceOnly ? null : (
+        <Text
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          numberOfLines={1}
+          onLayout={event => setSqueezed(event.nativeEvent.layout.width < Math.min(NAME_LEAST_EM, textEm(name)) * font.meta * scale)}
+          style={[styles.word, styles.name, squeezed && styles.gone]}
+          testID="dm-agent-tag-name">
+          {name}
+        </Text>
+      )}
       {more === null ? null : (
         <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.word} testID="dm-agent-tag-more">{more}</Text>
       )}

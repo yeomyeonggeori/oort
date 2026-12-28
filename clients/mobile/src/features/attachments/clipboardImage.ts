@@ -113,8 +113,13 @@ export function pastedImageToFile(
 /**
  * 첨부가 캐시에 둔 사본을 모두 지운다: 앱을 켤 때(#6589)와 세션이 끝날 때(#4253, `clearAllAttachmentDrafts`). 첨부 초안은
  * 메모리에만 있으므로 두 때 모두 남아 있는 것은 주인이 없다. 던지지 않는다 — 못 지운 것은 다음 시작이 다시 지운다. 지운 개수를 돌려준다.
+ *
+ * `keep` 은 이 폰에 남은 다른 계정이 올리려고 든 파일의 주소다(#4289). 이름만 견준다: 이름은 고를 때마다 새로 짓는 것이고, 앞의 폴더는 같은 곳도
+ * 다르게 적혀 온다.
  */
-export function removeLeftoverAttachFilesSync(): number {
+export function removeLeftoverAttachFilesSync(keep: readonly string[] = []): number {
+  const kept = new Set(keep.flatMap(uri => uri.split('/')));
+  const nameOf = (item: Directory | File) => item.uri.replace(/\/+$/, '').split('/').pop() ?? '';
   let removed = 0;
   const remove = (item: Directory | File) => {
     try {
@@ -127,16 +132,24 @@ export function removeLeftoverAttachFilesSync(): number {
   try {
     for (const name of COPY_DIRECTORIES) {
       const copies = new Directory(Paths.cache, name);
-      if (copies.exists) remove(copies);
+      if (!copies.exists) continue;
+      if (!kept.has(name)) remove(copies);
+      else for (const item of copies.list()) if (!kept.has(nameOf(item))) remove(item);
     }
     for (const item of Paths.cache.list()) {
-      const name = item.uri.slice(item.uri.lastIndexOf('/') + 1);
-      if (name.startsWith(PASTED_FILE_PREFIX)) remove(item);
+      const name = nameOf(item);
+      if (name.startsWith(PASTED_FILE_PREFIX) && !kept.has(name)) remove(item);
     }
   } catch {
     // 폴더를 못 읽으면 다음 시작이 다시 본다.
   }
   return removed;
+}
+
+/** 사람이 폰에서 나갔다: 고르거나 붙인 것의 사본을 지운다(#4289). 우리 캐시 폴더에 선 것만이고, 그 밖의 곳에 있는 파일은 건드리지 않는다. */
+export function discardAttachCopy(file: PickedAttachmentFile): void {
+  const folders: readonly string[] = COPY_DIRECTORIES;
+  if (file.uri.split('/').some(part => folders.includes(part))) discardTemporaryFile({...file, temporary: true});
 }
 
 /** 임시 파일(`temporary`)이면 지운다. 사람이 고른 파일은 건드리지 않는다. 실패는 삼킨다(캐시 폴더라 OS가 정리한다). */

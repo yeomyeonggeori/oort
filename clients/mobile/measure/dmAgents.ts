@@ -1,3 +1,4 @@
+import {HOSTED_AGENT_SCOPES} from '@momo/core/features/hostedAgents/model';
 import type {QueryClient} from '@tanstack/react-query';
 
 import {pushToRoom, seedHomeLatest} from './homeLatest';
@@ -11,6 +12,8 @@ import {pushToRoom, seedHomeLatest} from './homeLatest';
 //       `-old`   에이전트를 부르고 답하는 방식을 바꾸는 길이 없는 서버(404)
 //       `-live`  열어 둔 대화에 6초마다 닷츠가 들어왔다 나간다
 //       `-full`  부르면 「자리가 없어요」로 거절된다
+//   `shell-latest-agents-door`   이름 옆의 ＋(확정 시안 phone-1228 5 B): 시안의 사람 · 에이전트 셋 · 대화 그대로다. 코메토는 서버가 돌리고 닷츠와 뮤즈는 바깥이다
+//       `-member` 관리자가 아닌 멤버. 제 바깥 에이전트(피클) 하나가 있다 · `-guest` 게스트 · `-shut` 게스트가 있는 채널 · `-old` · `-full` 은 위와 같다
 // =============================================================================
 
 const SEQ0 = 100;
@@ -34,20 +37,25 @@ export function seedDmAgents(client: QueryClient, surface: string, ws: string, s
   seedHomeLatest(client, 'shell-latest-members', ws, self);
   const base = globalThis.fetch;
   const old = surface.includes('-old');
+  const door = surface.includes('-door');
+  const member = surface.includes('-member');
   const YUN = 'm-yun', MUN = 'm-mun', HAN = 'm-han', LONG = 'm-long', GONE = 'm-gone';
-  const COMETTO = 'a-cometto', DOTS = 'a-dots', MUSE = 'a-muse', HERMES = 'a-hermes', WEEKLY = 'a-weekly';
+  const COMETTO = 'a-cometto', DOTS = 'a-dots', MUSE = 'a-muse', HERMES = 'a-hermes', WEEKLY = 'a-weekly', PICKLE = 'a-pickle';
   const person = (id: string, displayName: string, handle: string, extra: object = {}) => ({
     id, workspaceId: ws, kind: 'human', status: 'active', role: 'member', displayName, handle, online: true,
     channelCount: 1, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...extra,
   });
   const agent = (id: string, displayName: string, handle: string, extra: object = {}) =>
     person(id, displayName, handle, {kind: 'agent', role: undefined, online: undefined, classification: 'team', callableBy: 'everyone', ownerHumanId: self, paused: false, ...extra});
-  const roster = [
-    person(self, '정하윤', 'hayun', {role: 'owner'}), person(YUN, '윤서', 'yunseo'), person(MUN, '문태경', 'taekyung', {online: false}),
+  const outside = {brain: 'external', agentModel: 'hosted-agent', executionPlace: 'external_connection', classificationStatus: 'classified'};
+  let roster = [
+    person(self, '정하윤', 'hayun', {role: member ? 'member' : surface.includes('-guest') ? 'guest' : 'owner', channelIds: ['ch-ship', 'ch-work']}), person(YUN, '윤서', 'yunseo'), person(MUN, '문태경', 'taekyung', {online: false, ...(member ? {role: 'admin', channelIds: ['ch-ship']} : {})}),
     person(HAN, '한지후', 'jihu', {presenceStatus: 'away'}), person(LONG, '김하늘바람별구름이정답고운사람들모임', 'haneulbaram'),
-    agent(COMETTO, '코메토', 'cometto', {defaultIdentity: true}), agent(DOTS, '닷츠', 'dots', {brain: 'external', agentModel: 'hosted-agent'}),
-    agent(MUSE, '뮤즈', 'muse', {brain: 'external', agentModel: 'hosted-agent'}), agent(HERMES, '헤르메스', 'hermes'), agent(WEEKLY, '주간 보고 정리 도우미', 'weekly-report-helper'),
+    agent(COMETTO, '코메토', 'cometto', {defaultIdentity: true, channelIds: door ? ['ch-ship'] : []}), agent(DOTS, '닷츠', 'dots', outside),
+    agent(MUSE, '뮤즈', 'muse', outside), agent(HERMES, '헤르메스', 'hermes'), agent(WEEKLY, '주간 보고 정리 도우미', 'weekly-report-helper'),
+    ...(door && member ? [agent(PICKLE, '피클', 'pickle', {...outside, classification: 'personal', callableBy: 'owner_only'})] : []),
   ];
+  if (door) roster = roster.filter(one => one.id !== HERMES && one.id !== WEEKLY);
   const nameOf = (id: string) => roster.find(one => one.id === id)?.displayName ?? '';
   const isAgent = (id: string) => id.startsWith('a-');
   client.setQueryData(['roster', ws], roster);
@@ -75,9 +83,15 @@ export function seedDmAgents(client: QueryClient, surface: string, ws: string, s
     ['ch-ship', {ago: 30, lines: [say(YUN, '늦는 상자 모아 뒀어요')]}],
     ['ch-work', {ago: 60, lines: [say(MUN, '오늘은 열 시에 봐요')]}],
   ]);
+  if (door) {
+    talk.set('dm-plain', {ago: 2, lines: [say(YUN, '새해 상자 사진 정리 끝났어요?'), say(self, '거의요. 같이 볼까요?'), say(YUN, '좋아요. 코메토도 부르면 빠르겠네요.')]});
+    talk.set('ch-ship', {ago: 3, lines: [say(MUN, '냉장 칸 비워 뒀어요.'), say(YUN, '딸기 상자 사진은 누가 갖고 있어요?'), say(self, '제가 찾아볼게요.')]});
+    talk.set('dm-long', {ago: 58, lines: [say(LONG, '이번 주 보고는 같이 써요.'), seat(COMETTO, 'joined', LONG), say(COMETTO, '지난주 글을 모아 두었어요.')]});
+    talk.delete('dm-duo4');
+  }
   const seats: Record<string, string[]> = {
     'dm-duo1': [self, YUN, COMETTO], 'dm-solo': [self, COMETTO], 'dm-plain': [self, YUN], 'dm-duo2': [self, HAN, COMETTO, DOTS], 'dm-duo4': [self, MUN, COMETTO, DOTS, MUSE, HERMES],
-    'dm-long': [self, LONG, WEEKLY, COMETTO], 'dm-group': [self, YUN, MUN, COMETTO], 'dm-mine': [self, COMETTO, DOTS], 'dm-self': [self],
+    'dm-long': door ? [self, LONG, COMETTO] : [self, LONG, WEEKLY, COMETTO], 'dm-group': [self, YUN, MUN, COMETTO], 'dm-mine': [self, COMETTO, DOTS], 'dm-self': [self],
     'dm-hidden': [self, YUN, HAN, COMETTO], 'dm-gone': [self, GONE],
   };
   const NAMES: Record<string, string> = {'ch-ship': '배송', 'ch-work': '출근'};
@@ -85,7 +99,7 @@ export function seedDmAgents(client: QueryClient, surface: string, ws: string, s
   const calledOnly = new Set<string>();
   const channels = () => [...talk.keys()].map(id => (NAMES[id] === undefined
     ? {id, workspaceId: ws, kind: 'dm', muted: false, dmKey: seats[id]!.length > 2 ? `admitted:${id}` : seats[id]!.join(':'), memberIds: seats[id]}
-    : {id, workspaceId: ws, kind: 'public', name: NAMES[id], muted: false}));
+    : {id, workspaceId: ws, kind: 'public', name: NAMES[id], muted: false, ...(door && id === 'ch-ship' ? {memberIds: [...Array.from({length: 11}, (_, i) => `m-crew${i}`), ...roster.filter(one => one.kind === 'agent' && one.channelIds.includes(id as never)).map(one => one.id)]} : {})}));
   const now = Date.now();
   const messages = (id: string) => {
     const {ago = 0, lines = []} = talk.get(id) ?? {};
@@ -120,6 +134,12 @@ export function seedDmAgents(client: QueryClient, surface: string, ws: string, s
     push(id, seat(who, 'removed', by));
   };
   let calls = 0;
+  // 바깥 연결: 닷츠는 지난 대화까지, 뮤즈는 부른 글만 읽는다. 피클은 관리자가 아닌 내 것이라 추가를 요청한다.
+  const connection = (agentMemberId: string, reads: boolean) => ({
+    id: `c-${agentMemberId}`, agentMemberId, status: 'active', authMode: 'static_bearer', audience: '/v1/mcp/agent-port', approvedChannelIds: [],
+    approvedScopes: HOSTED_AGENT_SCOPES.filter(scope => reads || scope !== 'messages:read'), createdAtMs: 1, updatedAtMs: 1,
+  });
+  const seatAsks: Record<string, unknown>[] = [];
 
   globalThis.fetch = (async (input: unknown, init?: {method?: string; body?: unknown}) => {
     const url = String(input);
@@ -153,6 +173,26 @@ export function seedDmAgents(client: QueryClient, surface: string, ws: string, s
       return answer(200, {items, nextCursor: null, unreadCount: items.length, todoCount: 0});
     }
     if (path.endsWith('/liveness')) return answer(200, {agentMemberId: /agents\/([^/]+)\/liveness/.exec(path)?.[1], state: 'alive_idle'});
+    if (door && path.endsWith('/hosted-agent-connections')) return answer(200, {connections: member ? [connection(PICKLE, false)] : [connection(DOTS, true), connection(MUSE, false)]});
+    if (door && path.endsWith('/seat-requests')) {
+      const connectionId = /connections\/([^/]+)\//.exec(path)?.[1];
+      if (method === 'GET') return answer(200, {connectionId, seatRequests: seatAsks});
+      const {channelId = 'ch-ship'} = sent();
+      seatAsks.unshift({seatRequestId: `s-${seatAsks.length}`, channelId, status: 'pending', requestedAt: new Date().toISOString(), decidedAt: null});
+      return answer(201, {...seatAsks[0], hasGuests: false});
+    }
+    if (door && path.endsWith('/hosted-team-agents/addable')) {
+      const shut = surface.includes('-shut');
+      return answer(200, {maxApprovedChannels: 50, candidates: [], channel: {
+        channelId: room, channelName: NAMES[room ?? ''] ?? '', kind: 'public', browseListed: true, memberCount: 12, hasGuests: shut, isConfidential: false, archived: false,
+        eligibleForQuickAdd: !shut, ineligibleReason: shut ? 'has_guests' : null,
+      }});
+    }
+    if (door && path.endsWith('/members') && method === 'POST' && room !== undefined) {
+      const {memberId = ''} = sent();
+      roster = roster.map(one => (one.id === memberId ? {...one, channelIds: [...one.channelIds, room] as never[], channelCount: 1} : one));
+      return answer(200, {membership: {id: `ms-${memberId}`, workspaceId: ws, channelId: room, memberId, role: 'member', joinedAtMs: Date.now()}, ...(memberId === COMETTO ? {} : {hostedApproval: {approved: true, effectiveReadTier: 'history'}})});
+    }
     const seated = room === undefined ? undefined : seats[room];
     if (path.includes('/dm-agents') && room !== undefined && seated !== undefined) {
       const target = /dm-agents\/([^/]+)/.exec(path)?.[1];

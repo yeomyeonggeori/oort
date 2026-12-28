@@ -611,6 +611,12 @@ export const catalog: MessageCatalog = {
       "value": "一致するものがありません"
     }
   ],
+  "common.state.creating": [
+    {
+      "type": 0,
+      "value": "作成中"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

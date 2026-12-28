@@ -555,10 +555,22 @@ export const catalog: MessageCatalog = {
       "value": "扫描二维码"
     }
   ],
+  "auth.deviceLink.settingsLabel": [
+    {
+      "type": 0,
+      "value": "在设置中允许"
+    }
+  ],
   "auth.entry.incompleteInvite": [
     {
       "type": 0,
       "value": "邀请链接不完整。请复制收到的完整地址，再粘贴。"
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "邮箱"
     }
   ],
   "auth.field.optionalMarker": [
@@ -567,10 +579,28 @@ export const catalog: MessageCatalog = {
       "value": "（可选）"
     }
   ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "密码"
+    }
+  ],
   "auth.join.inviteOver": [
     {
       "type": 0,
       "value": "这个邀请现在无法使用。"
+    }
+  ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "为此工作区设置一个新密码。"
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "返回"
     }
   ],
   "auth.personalCall.classificationPending": [
@@ -613,6 +643,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "这是此设备之前登录过的工作区。重新登录时无法更改。"
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "登录"
     }
   ],
   "auth.signIn.tooManyAttempts": [

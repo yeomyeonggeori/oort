@@ -952,6 +952,8 @@
   "timeline.requestCard.agentSettings": "Open agent settings",
   "timeline.systemLine.agentJoined": "{agent} joined{josa, select, final {} other {}}",
   "timeline.systemLine.agentRemoved": "{agent} was removed{josa, select, final {} other {}}",
+  "timeline.systemLine.answersUntagged": "{agent} now answers without a tag{josa, select, final {} other {}}",
+  "timeline.systemLine.answersWhenCalled": "{agent} now answers only when called{josa, select, final {} other {}}",
   "timeline.systemLine.agentInvited": "{actor} invited {agent}{josa, select, final {} other {}}",
   "timeline.systemLine.groupCreated": "{actor} created this conversation",
   "timeline.systemLine.renamed": "{actor} renamed the conversation to “{name}”{josa, select, euro {} other {}}",

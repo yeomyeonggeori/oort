@@ -8,6 +8,7 @@ import {
 import {HuddleRoot} from '../features/huddle/HuddleRoot';
 import {useOptionalHuddleCall} from '../features/huddle/huddleCallSession';
 import {CONV} from '../features/conversation/convDesign';
+import type {JoinPrefill} from '@momo/core/features/auth/deepLink';
 import type {Member} from '@momo/core/lib/api';
 import {canCreateChannelNow} from '@momo/core/features/channels/model';
 import {memberFor} from '@momo/core/features/workspace/directory';
@@ -50,6 +51,7 @@ import {
   type OpenChannelPreview,
   type OpenHostedConnection,
   type Tab,
+  type WorkspacePage,
 } from '../nav/state';
 import {DeviceKeyLinkGate} from '../features/deviceKey/DeviceKeyLinkSheet';
 import {NotificationPrimerGate} from '../features/onboarding/NotificationPrimer';
@@ -80,6 +82,7 @@ import {recentsScope, rememberConversation} from '../features/search/searchRecen
 import SettingsScreen from '../screens/SettingsScreen';
 import TeamMemoryGrantsScreen from '../screens/TeamMemoryGrantsScreen';
 import {RELEASE_NOTES_SETTINGS_PAGE} from '@momo/core/features/releaseNotes/model';
+import {isWorkspaceOperator} from '@momo/core/features/settings/model';
 import type {SettingsPageName} from '../features/profile/SettingsPage';
 import {ReleaseNotesLaunchHost} from '../features/releaseNotes/ReleaseNotesSheet';
 import {InviteLinkSheet, useInviteLink} from '../features/invite/InviteLinkSheet';
@@ -91,6 +94,8 @@ import WorkItemsScreen from '../screens/WorkItemsScreen';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {SessionProvider, useSession} from '../session/useSession';
+import {useAccounts} from '../session/accounts';
+import {copyAccountFace} from '../storage/secureSession';
 import {AskDesks} from '../features/quickAsk/AskDesks';
 import {askDoor} from '../features/quickAsk/askSay';
 import {QuickAskLayer} from '../features/quickAsk/QuickAskLayer';
@@ -98,6 +103,8 @@ import {useQuickAsk} from '../features/quickAsk/useQuickAsk';
 import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {useWorkTab} from '../features/workItems/useWorkItems';
 import {HiddenProvider} from '../features/moderation/HiddenProvider';
+import {WorkspacePages} from '../features/workspace/add/WorkspacePages';
+import {WorkspaceSheet} from '../features/workspace/WorkspaceSheet';
 import {AiSheet} from './AiSheet';
 import {AskMacSheet} from './AskMacSheet';
 import {haptics} from '../lib/haptics';
@@ -150,6 +157,15 @@ import {
 // Both sources are caches the screens already hold, so neither costs a request
 // the sidebar and inbox would not have made, and neither can disagree with them.
 // =============================================================================
+
+/** 계정 목록이 그릴 이름 · 영문 이름 · 그림의 사본(#4289). 다른 계정을 보는 동안에는 서버에 물을 수 없다. */
+function AccountFaceSync({workspaceId}: {workspaceId: string}): null {
+  const {name, slug, avatarUrl} = useWorkspaceIdentity(workspaceId);
+  useEffect(() => {
+    if (name !== undefined) copyAccountFace(workspaceId, {name, slug: slug ?? null, iconUrl: avatarUrl ?? null});
+  }, [workspaceId, name, slug, avatarUrl]);
+  return null;
+}
 
 function WorkspaceDefaultAppearanceSync({workspaceId}: {workspaceId: string}): null {
   const identity = useWorkspaceIdentity(workspaceId);
@@ -206,6 +222,7 @@ export default function AppShell({
             <PushPresentationSync />
             {/* 로그인된 워크스페이스 기본 모양 동기화(ADR-0174 증보 W, #7478). 화면은 없다. */}
             <WorkspaceDefaultAppearanceSync workspaceId={member.workspaceId} />
+            <AccountFaceSync workspaceId={member.workspaceId} />
             {/* 앱이 앞에 올 때 끝난 몫을 보내거나 버린다(#8174, ADR-0238). 화면은 없다. */}
             <AppRunsSync workspaceId={member.workspaceId} />
           </RealtimeProvider>
@@ -352,8 +369,21 @@ export function Shell({
     dismissLiveActivityNotice();
     dismissPushNotice();
   }, [dismissLiveActivityNotice, dismissPushNotice]);
-  // 로그인된 폰에 온 초대 링크(ADR-0243 D9). 어느 화면에서든 그 위에 선다.
-  const inviteLink = useInviteLink();
+  // 홈 왼쪽 위 로고가 여는 워크스페이스 시트와 그 시트가 여는 장(#4289).
+  const {canAdd} = useAccounts();
+  const [workspaces, setWorkspaces] = useState(false);
+  const onOpenWorkspaces = useCallback(() => {
+    haptics.light();
+    setWorkspaces(true);
+  }, []);
+  const closeWorkspaces = useCallback(() => setWorkspaces(false), []);
+  const openWorkspacePage = useCallback((page: WorkspacePage) => dispatch({type: 'openWorkspacePage', page}), []);
+  // 로그인된 폰에 온 초대 링크(ADR-0243 D9). 워크스페이스를 더 넣을 수 있으면 참여하는 장으로 바로 가고, 아니면 어느 화면에서든 그 위에 안내 시트가 선다.
+  const joinFromLink = useCallback(
+    (invite: JoinPrefill) => openWorkspacePage({kind: 'join', serverUrl: invite.serverUrl, inviteCode: invite.inviteCode}),
+    [openWorkspacePage],
+  );
+  const inviteLink = useInviteLink(canAdd ? joinFromLink : null);
 
   const onOpenConversation = useCallback(
     (
@@ -615,7 +645,8 @@ export function Shell({
     nav.settings ||
     nav.channelBrowse !== null ||
     nav.channelPreview !== null ||
-    nav.teamMemoryGrants;
+    nav.teamMemoryGrants ||
+    nav.workspacePage !== null;
   coveredRef.current = covered;
   // 앱을 켠 코메토가 뛰어들 자리(#8097): 부르기 칸의 얼굴이 코메토이고, 줄의 칸이 다 정해졌고, 아무것도 덮지 않았을 때만이다. 「시키기」 층이 뛰어나오는 자리와 같다.
   const summonSlots = barSlots(work, summon !== null);
@@ -757,6 +788,7 @@ export function Shell({
                 onStartDm={onStartDm}
                 onOpenInbox={onOpenInbox}
                 onOpenSettings={onOpenSettings}
+                onOpenWorkspaces={onOpenWorkspaces}
                 onChannelLeft={onChannelLeft}
                 onDmLeftReceipt={setDmLeftReceipt}
                 dmLeftReceipt={dmLeftReceipt}
@@ -862,6 +894,19 @@ export function Shell({
           enter="rise"
           testID="team-memory-grants-pane">
           <TeamMemoryGrantsScreen onClose={onBack} />
+        </EdgeSwipeBack>
+      ) : null}
+
+      {/* 워크스페이스의 장(#4289): 추가 · 초대로 참여 · 다시 로그인 · 멤버 초대. 여는 길이 모두 층을 걷고 하나만 세워서 이 위에도 아래에도 다른 층이 없다. */}
+      {nav.workspacePage ? (
+        <EdgeSwipeBack
+          key={nav.workspacePage.seq}
+          accessibilityViewIsModal
+          style={styles.overlay}
+          onBack={onBack}
+          enter="push"
+          testID="workspace-page-pane">
+          <WorkspacePages page={nav.workspacePage.page} onBack={onBack} />
         </EdgeSwipeBack>
       ) : null}
 
@@ -1265,6 +1310,15 @@ export function Shell({
         headerHeight={activeHeaderHeight}
         onBandHeightChange={setBandHeight}
       />
+      {workspaces ? (
+        <WorkspaceSheet
+          canInvite={isWorkspaceOperator(memberFor(directoryQuery.directory, member.id)?.role)}
+          onAdd={() => openWorkspacePage({kind: 'add'})}
+          onInvite={() => openWorkspacePage({kind: 'invite'})}
+          onSignIn={({workspaceId: place, workspaceName, slug}) => openWorkspacePage({kind: 'signIn', workspaceId: place, name: workspaceName, slug})}
+          onClose={closeWorkspaces}
+        />
+      ) : null}
       {inviteLink.server !== null ? (
         <InviteLinkSheet
           server={inviteLink.server}
@@ -1274,7 +1328,7 @@ export function Shell({
       ) : null}
       {/* 업데이트 뒤 처음 열 때 「업데이트 소식」을 한 번 올린다(#4937). 셸이 한가할 때만(층·다른 시트가 없을 때) 선다. */}
       <ReleaseNotesLaunchHost
-        idle={!covered && create === null && asking === null && !ai && !askMac && delegate === null && !inviteLink.met}
+        idle={!covered && create === null && asking === null && !ai && !askMac && delegate === null && !workspaces && !inviteLink.met}
         onOpenDetails={onOpenReleaseNotes}
       />
       {/* 「시키기」 층(#8126). 맨 끝에 그려 하단 줄도 통화 띠도 그 뒤에서 함께 흐려진다. 사람이나 워크스페이스가 바뀌면 새로 선다. */}
@@ -1315,6 +1369,7 @@ export function activeHuddleSurface(nav: typeof INITIAL_NAV): string {
   if (nav.agent !== null) return 'layer:agent';
   if (nav.agentList) return 'layer:agentList';
   if (nav.workList) return 'layer:workList';
+  if (nav.workspacePage !== null) return 'layer:workspacePage';
   if (nav.teamMemoryGrants) return 'layer:teamMemoryGrants';
   if (nav.settings) return 'layer:settings';
   return `tab:${nav.tab}`;

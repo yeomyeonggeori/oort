@@ -7,7 +7,7 @@ import {
   type HeaderReserveRoomKind,
 } from "./headerReserveStore";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
-import { idKey } from "@momo/core/features/workspace/directory";
+import { dmAnswersInTalk, idKey } from "@momo/core/features/workspace/directory";
 import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import {
@@ -92,10 +92,10 @@ import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote } from "@/features/chat/ChannelHead";
-import { DmAgentsHeadName } from "@/features/chat/DmAgentsPanel";
+import { DmAgentsHeadName, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
 import { seedComposerMention } from "@/features/chat/draftStore";
 import { DmAgentTag } from "@/features/common/DmAgentTag";
-import { dmAgentLead, dmPanelAgents, noteDmAgentLead } from "@momo/core/features/agents/dmAgents";
+import { canAddDmAgent, dmAgentLead, dmAgentPicks, dmPanelAgents, noteDmAgentLead } from "@momo/core/features/agents/dmAgents";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
 import { ConversationFindBar } from "@/features/search/ConversationFindBar";
 import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
@@ -383,6 +383,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     () => (channel ? dmPanelAgents(channel, directory, session.member.id) : []),
     [channel, directory, session.member.id]
   );
+  // ⋮ 메뉴의 「에이전트 추가」가 서는 대화인가. 허락할 사람이 있고 부를 에이전트가 있는 대화만이고, 폰의 ＋와 같은 판정이다.
+  const canAddAgent = useMemo(
+    () => channel !== null && canAddDmAgent(dmAgentPicks(channel, directory, session.member.id)),
+    [channel, directory, session.member.id]
+  );
+  const agentsDoorRef = useRef<DmAgentsDoor | null>(null);
   const headPillRef = useRef<HTMLDivElement | null>(null);
   // 상대가 내 개인 에이전트인가(#8124). 목록은 말하지 않고, 연 대화의 소개와 설정 문이 읽는다.
   const peerOnlyMine = peer !== null && myPersonalAgent(peer, session.member.id) !== null;
@@ -412,6 +418,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const dmAgent = channel
     ? dmAutoReplyAgent(channel, directory, session.member.id)
     : null;
+  // 에이전트의 답이 대화에 바로 서는 곳인가(#8097). 목록과 입력칸 위 줄이 같은 값을 읽는다: 갈리면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
+  const answersInTalk = dmAnswersInTalk(channel, directory);
 
   // 읽기 하한(ADR-0177 증보 2026-11-14 D18·D22, #5825): 하한 아래 seq 의 실시간 발행물은 그리지 않는다. 하한은 읽음 투영에서 이벤트가 온
   // 순간 읽는다.
@@ -1604,6 +1612,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           selfRole={memberFor(directory, session.member.id)?.role}
           triggerRef={headerMenuTriggerRef}
           onAgentSettings={openAgentSettings}
+          onAddAgent={canAddAgent ? (opener) => agentsDoorRef.current?.openPick(opener) : undefined}
           onLeaveDm={
             leaveOffered
               ? (opener) =>
@@ -1702,6 +1711,39 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       huddle !== null &&
       huddleNamesTarget(huddle, offline) !== null);
 
+  // 함께 있는 에이전트가 없는 대화의 이름. 1:1은 상대의 프로필을 여는 단추다.
+  const plainHeadName =
+    stressCount === 0 && channel?.kind === "dm" && peer ? (
+      // DM 제목의 마우스 올림 글(`title`)은 핸들까지 담은 전체 이름(`label`)이다(#5206): 좁은 폭에서 구분용
+      // 핸들이 통째로 숨어도 같은 이름의 두 DM을 마우스로 구별할 수 있다. 낭독 이름(단추의 `aria-label`)도 `label`이다.
+      <h1
+        className="channel-head-title flex min-w-0 items-center"
+        title={label}
+      >
+        <DmNameButton
+          peer={peer}
+          label={label}
+          mayAct={mayActOnAgents}
+          onOpen={(anchor) => openMemberProfile(peer.id, anchor)}
+        >
+          {labelParts?.text ?? label}
+        </DmNameButton>
+      </h1>
+    ) : (
+      <h1
+        className={cn(
+          "channel-head-title min-w-0 truncate",
+          labelParts?.isAgent && stressCount === 0 && "text-agent"
+        )}
+        title={stressCount > 0 ? undefined : labelParts?.text ?? label}
+      >
+        {/* 여럿은 이름만 제목이고 「N명」은 뒤의 한 마디다. `title`은 둘을 합친 전문이다. */}
+        {stressCount > 0
+          ? formatMessage("chat.shell.scrollMeasure", { count: stressCount })
+          : labelParts?.group?.names ?? labelParts?.text ?? label}
+      </h1>
+    );
+
   const renderChannelHeader = (huddle: HuddleController | null) => (
     <>
       {/* 1줄 헤더 (#1865). 넓은 창에서는 떠 있는 판의 머리(DS2-6, 시안 A
@@ -1745,8 +1787,9 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             >
               {labelParts?.text ?? label}
             </h1>
-          ) : stressCount === 0 && channel && labelParts && panelAgents.length > 0 ? (
-            // 에이전트가 함께 있는 대화: 이름과 이름표가 한 단추이고, 누르면 그 에이전트들의 판이 바로 아래에 뜬다(#8126).
+          ) : stressCount === 0 && channel && labelParts ? (
+            // 모든 대화의 머리(#8126). 에이전트가 함께 있으면 이름과 이름표가 한 단추이고 누르면 그 에이전트들의 판이 뜬다. 없으면 이름은 하던 일 그대로이고,
+            // 판은 ⋮ 메뉴의 「에이전트 추가」가 고르는 목록에서 연다.
             <DmAgentsHeadName
               key={channel.id}
               workspaceId={workspaceId}
@@ -1762,39 +1805,15 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               onChanged={() => Promise.all([channelsQuery.refetch(), directoryQuery.refetch()])}
               onSeedMention={(agent) => seedComposerMention(workspaceId, channel.id, `@${agent.handle} `)}
               focusComposer={focusComposer}
+              focusMenu={() => headerMenuTriggerRef.current?.focus()}
+              doorRef={agentsDoorRef}
+              alone={plainHeadName}
             >
               <span className="min-w-0 truncate">{labelParts.group?.names ?? labelParts.text}</span>
               {labelParts.agents && <DmAgentTag channelId={channel.id} agents={labelParts.agents} />}
             </DmAgentsHeadName>
-          ) : stressCount === 0 && channel?.kind === "dm" && peer ? (
-            // DM 제목의 마우스 올림 글(`title`)은 핸들까지 담은 전체 이름(`label`)이다(#5206): 좁은 폭에서 구분용
-            // 핸들이 통째로 숨어도 같은 이름의 두 DM을 마우스로 구별할 수 있다. 낭독 이름(단추의 `aria-label`)도 `label`이다.
-            <h1
-              className="channel-head-title flex min-w-0 items-center"
-              title={label}
-            >
-              <DmNameButton
-                peer={peer}
-                label={label}
-                mayAct={mayActOnAgents}
-                onOpen={(anchor) => openMemberProfile(peer.id, anchor)}
-              >
-                {labelParts?.text ?? label}
-              </DmNameButton>
-            </h1>
           ) : (
-            <h1
-              className={cn(
-                "channel-head-title min-w-0 truncate",
-                labelParts?.isAgent && stressCount === 0 && "text-agent"
-              )}
-              title={stressCount > 0 ? undefined : labelParts?.text ?? label}
-            >
-              {/* 여럿은 이름만 제목이고 「N명」은 뒤의 한 마디다. `title`은 둘을 합친 전문이다. */}
-              {stressCount > 0
-                ? formatMessage("chat.shell.scrollMeasure", { count: stressCount })
-                : labelParts?.group?.names ?? labelParts?.text ?? label}
-            </h1>
+            plainHeadName
           )}
           {archived && (
             <span className="shrink-0 text-meta text-ink-muted" data-testid="channel-archived-tag">
@@ -2145,6 +2164,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               introFace={headFace}
               peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
+              answersInTalk={answersInTalk}
               reachedStart={timeline.reachedStart}
               canAddMember={!archived && canAddChannelMemberNow(
                 !directoryQuery.isPending,
@@ -2249,6 +2269,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             // 아니라서 에가 맞다(`channelLabelParts.kind`).
             recipient={labelParts ? labelRecipientKind(labelParts) : "place"}
             dmAgent={dmAgent}
+            answersInTalk={answersInTalk}
             quote={quote}
             onCancelQuote={() => setQuote(null)}
             onSend={timeline.send}

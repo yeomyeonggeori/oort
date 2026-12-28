@@ -611,6 +611,12 @@ export const catalog: MessageCatalog = {
       "value": "Aucun résultat"
     }
   ],
+  "common.state.creating": [
+    {
+      "type": 0,
+      "value": "Création en cours"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

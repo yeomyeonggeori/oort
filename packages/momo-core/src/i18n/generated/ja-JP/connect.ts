@@ -13,6 +13,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "connect.phoneJoin.joining": [
+    {
+      "type": 0,
+      "value": "参加中"
+    }
+  ],
   "connect.phoneScan.incompleteInvite": [
     {
       "type": 0,
@@ -25,10 +31,22 @@ export const catalog: MessageCatalog = {
       "value": "このQRコードは、oortの招待でもデバイス連携でもありません。"
     }
   ],
+  "connect.phoneSignIn.signingIn": [
+    {
+      "type": 0,
+      "value": "ログイン中"
+    }
+  ],
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,
       "value": "アドレスや招待リンクの入力画面に戻ります。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDenied": [
+    {
+      "type": 0,
+      "value": "カメラを使えないため、QRコードを読み取れません。"
     }
   ],
   "connect.phoneWelcome.cameraDeniedDetail": [

@@ -16,6 +16,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { PinMap } from "@momo/core/features/timeline/pins";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
+import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
@@ -185,6 +186,7 @@ function mountMenu(
     terminal?: ChannelHeaderMenuTerminal;
     dmAgents?: ChannelHeaderMenuDmAgents;
     onAgentSettings?: () => void;
+    onAddAgent?: (opener: DialogFocusTarget) => void;
   } = {}
 ) {
   const client = new QueryClient({
@@ -234,6 +236,7 @@ function mountMenu(
               ...(options.terminal ? { terminal: options.terminal } : {}),
               ...(options.dmAgents ? { dmAgents: options.dmAgents } : {}),
               ...(options.onAgentSettings ? { onAgentSettings: options.onAgentSettings } : {}),
+              ...(options.onAddAgent ? { onAddAgent: options.onAddAgent } : {}),
             })
           )
         ),
@@ -270,10 +273,24 @@ describe("ChannelHeaderMenu handoff (#2741)", () => {
     expect(onAgentSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("넘기지 않으면 그 줄이 없다 (#8124)", () => {
+  it("「에이전트 추가」는 메뉴가 다 내려간 뒤에 한 번, 초점이 돌아올 ⋮를 들려 넘긴다 (#8126)", () => {
+    const onAddAgent = vi.fn();
+    mountMenu({ dm: true, onAddAgent });
+    click("channel-title-menu");
+    expect(document.querySelector('[data-testid="open-add-agent"]')?.textContent).toBe("에이전트 추가");
+    click("open-add-agent");
+    expect(onAddAgent).not.toHaveBeenCalled();
+    contentUnmounts();
+    expect(onAddAgent).toHaveBeenCalledTimes(1);
+    act(() => (onAddAgent.mock.calls[0]![0] as DialogFocusTarget).focus());
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="channel-title-menu"]'));
+  });
+
+  it("넘기지 않으면 그 줄이 없다 (#8124 · #8126)", () => {
     mountMenu({ dm: true });
     click("channel-title-menu");
     expect(document.querySelector('[data-testid="open-agent-settings"]')).toBeNull();
+    expect(document.querySelector('[data-testid="open-add-agent"]')).toBeNull();
   });
 
   it("opens the topic dialog once the menu that chose it has unmounted", () => {
