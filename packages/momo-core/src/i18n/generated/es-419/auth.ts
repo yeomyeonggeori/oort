@@ -551,10 +551,22 @@ export const catalog: MessageCatalog = {
       "value": "Escanear código QR"
     }
   ],
+  "auth.deviceLink.settingsLabel": [
+    {
+      "type": 0,
+      "value": "Permitir en Ajustes"
+    }
+  ],
   "auth.entry.incompleteInvite": [
     {
       "type": 0,
       "value": "El enlace de invitación está incompleto. Copia y pega la dirección completa que recibiste."
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "Correo electrónico"
     }
   ],
   "auth.field.optionalMarker": [
@@ -563,10 +575,28 @@ export const catalog: MessageCatalog = {
       "value": " (opcional)"
     }
   ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "Contraseña"
+    }
+  ],
   "auth.join.inviteOver": [
     {
       "type": 0,
       "value": "Esta invitación no se puede usar ahora."
+    }
+  ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "Elige una contraseña nueva para este espacio de trabajo."
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "Atrás"
     }
   ],
   "auth.personalCall.classificationPending": [
@@ -609,6 +639,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "El espacio de trabajo en el que este dispositivo tenía la sesión iniciada. No se puede cambiar al volver a iniciar sesión."
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "Iniciar sesión"
     }
   ],
   "auth.signIn.tooManyAttempts": [

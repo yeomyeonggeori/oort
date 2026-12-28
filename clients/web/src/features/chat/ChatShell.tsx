@@ -7,7 +7,7 @@ import {
   type HeaderReserveRoomKind,
 } from "./headerReserveStore";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
-import { idKey } from "@momo/core/features/workspace/directory";
+import { dmAnswersInTalk, idKey } from "@momo/core/features/workspace/directory";
 import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import {
@@ -418,6 +418,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const dmAgent = channel
     ? dmAutoReplyAgent(channel, directory, session.member.id)
     : null;
+  // 에이전트의 답이 대화에 바로 서는 곳인가(#8097). 목록과 입력칸 위 줄이 같은 값을 읽는다: 갈리면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
+  const answersInTalk = dmAnswersInTalk(channel, directory);
 
   // 읽기 하한(ADR-0177 증보 2026-11-14 D18·D22, #5825): 하한 아래 seq 의 실시간 발행물은 그리지 않는다. 하한은 읽음 투영에서 이벤트가 온
   // 순간 읽는다.
@@ -2162,6 +2164,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               introFace={headFace}
               peerOnlyMine={peerOnlyMine}
               dmGroup={dmGroup}
+              answersInTalk={answersInTalk}
               reachedStart={timeline.reachedStart}
               canAddMember={!archived && canAddChannelMemberNow(
                 !directoryQuery.isPending,
@@ -2266,6 +2269,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             // 아니라서 에가 맞다(`channelLabelParts.kind`).
             recipient={labelParts ? labelRecipientKind(labelParts) : "place"}
             dmAgent={dmAgent}
+            answersInTalk={answersInTalk}
             quote={quote}
             onCancelQuote={() => setQuote(null)}
             onSend={timeline.send}

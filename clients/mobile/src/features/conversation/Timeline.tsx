@@ -130,8 +130,8 @@ import {nextUncollectedDeadlineMs} from '@momo/core/features/agents/runException
 import {triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
-import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
-import {hasRequestBundle, requestLoopIndex} from './requestLoop';
+import {dmAnswersInTalk, memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
+import {chipRepeats, hasRequestBundle, requestLoopIndex} from './requestLoop';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
 import {wearsCometto} from '../agents/ComettoSpot';
 import {useFireAt} from '../agents/railClock';
@@ -3497,7 +3497,12 @@ function TimelineInner({
   }, [everyRun, calls]);
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const requests = useMemo(() => requestLoopIndex(messages, channelRuns), [messages, channelRuns]);
-  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns);
+  // 답이 대화에 바로 서는 곳인가(#8097). 웹과 같은 코어 함수다. 에이전트와의 1:1은 화면이 준 `workBelow`가 칩과 칸을 함께 정하고, 스레드 화면에는 맨 아래 줄이 없다.
+  const answersInTalk = useMemo(
+    () => threadRootId === undefined && workBelow == null && dmAnswersInTalk(channels?.find(each => uuidEq(each.id, timelineChannelId ?? undefined)), directory),
+    [threadRootId, workBelow, channels, timelineChannelId, directory],
+  );
+  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, answersInTalk);
   // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
@@ -3510,15 +3515,16 @@ function TimelineInner({
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
       // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
-      // 1:1에서 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126).
-      const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(
-        run => quietOf({...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot) === undefined,
-      );
+      // 1:1에서 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126). 두 사람과 에이전트의 대화도 같다(#8097).
+      const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(run => {
+        const known = {...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot;
+        return quietOf(known) === undefined && !(answersInTalk && chipRepeats(known, working, requests.asksFor(run, approvalGates)));
+      });
       const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, answersInTalk, working, approvalGates]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {

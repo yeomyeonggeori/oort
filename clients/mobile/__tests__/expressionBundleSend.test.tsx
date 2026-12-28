@@ -14,6 +14,7 @@ jest.mock('@momo/core/lib/api', () => ({
   sendThreadReply: jest.fn(),
 }));
 jest.mock('../src/features/conversation/failedSends', () => ({
+  failedSendsClosed: () => false,
   forgetFailedSend: jest.fn(),
   readFailedSends: jest.fn(() => []),
   rememberFailedSend: jest.fn(),

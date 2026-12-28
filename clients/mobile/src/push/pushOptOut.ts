@@ -23,11 +23,14 @@ import {NON_SECRET_KEYS, nonSecretStore} from '../storage/kv';
 // 멤버 id 를 같이 적으면 그 사람에게는 껐던 적이 없는 폰이다. 명시적 로그아웃은
 // 어느 쪽이든 지운다(`clearPushOptOut`).
 //
-// ## 읽는 쪽이 둘이다
+// 로그인이 여럿인 폰에서도 스위치는 하나다(#4289): 적는 멤버는 이 폰의 알림 계정이다
+// (`pushOwner.ts`). 어느 계정의 설정에서 누르든 그 계정의 알림이 꺼지고 켜진다.
 //
-// 스위치(프로필 시트)와 등록(`PushProvider`)이 같은 값을 본다. 등록 효과는 이 값이
-// 바뀌면 다시 돌아야 한다(껐다 켠 폰이 앱을 다시 켜지 않고도 등록하려면), 그래서
-// 읽기만이 아니라 구독도 있다.
+// ## 읽는 쪽이 셋이다
+//
+// 스위치(프로필 시트)와 등록(`PushProvider`), 계정 목록의 「알림이 오는 곳」
+// (`session/accounts.ts`)이 같은 값을 본다. 등록 효과는 이 값이 바뀌면 다시 돌아야
+// 한다(껐다 켠 폰이 앱을 다시 켜지 않고도 등록하려면), 그래서 읽기만이 아니라 구독도 있다.
 // =============================================================================
 
 const listeners = new Set<() => void>();
@@ -67,7 +70,7 @@ export function clearPushOptOut(): void {
   emit();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribePushOptOut(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -80,7 +83,7 @@ function subscribe(listener: () => void): () => void {
  */
 export function usePushOptedOut(memberId: string): boolean {
   return useSyncExternalStore(
-    subscribe,
+    subscribePushOptOut,
     () => isPushOptedOut(memberId),
     () => false,
   );

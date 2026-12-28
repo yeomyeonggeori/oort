@@ -1,9 +1,11 @@
-import {useEffect} from 'react';
+import {useEffect, useSyncExternalStore} from 'react';
 
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {useSession} from '../session/useSession';
+import {subscribeSession} from '../storage/secureSession';
 import {
   exportChannelsForPush,
+  mayRing,
   presentationChannels,
   syncPresentationSettings,
   usePushShowSender,
@@ -27,15 +29,17 @@ export default function PushPresentationSync(): null {
   const showSender = usePushShowSender();
   const channels = useChannels(workspaceId).data;
   const members = useDirectory(workspaceId).data;
+  // 알림 계정이 나가 이곳의 알림이 올 수 있게 된 때에도 건넨다(#4289): 그 전에는 받지 않는다.
+  const rings = useSyncExternalStore(subscribeSession, () => mayRing(workspaceId));
 
   useEffect(() => {
     syncPresentationSettings();
   }, []);
 
   useEffect(() => {
-    if (!showSender || channels === undefined) return;
+    if (!showSender || !rings || channels === undefined) return;
     exportChannelsForPush(workspaceId, presentationChannels(channels, members ?? []));
-  }, [showSender, workspaceId, channels, members]);
+  }, [showSender, rings, workspaceId, channels, members]);
 
   return null;
 }

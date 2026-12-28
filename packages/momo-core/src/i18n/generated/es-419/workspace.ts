@@ -19,6 +19,12 @@ export const catalog: MessageCatalog = {
       "value": "Las demás personas entran con un enlace de invitación. «Iniciar sesión» te pide la contraseña una vez."
     }
   ],
+  "workspace.add.createTitle": [
+    {
+      "type": 0,
+      "value": "Crear un espacio de trabajo"
+    }
+  ],
   "workspace.add.emailHint": [
     {
       "type": 0,
@@ -53,6 +59,12 @@ export const catalog: MessageCatalog = {
       "value": "El correo que usarás en este espacio de trabajo."
     }
   ],
+  "workspace.add.joinField": [
+    {
+      "type": 0,
+      "value": "Dirección o enlace de invitación"
+    }
+  ],
   "workspace.add.joinPasswordHint": [
     {
       "type": 0,
@@ -63,6 +75,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unirme e iniciar sesión"
+    }
+  ],
+  "workspace.add.joinTitle": [
+    {
+      "type": 0,
+      "value": "Unirme con una invitación"
     }
   ],
   "workspace.add.linkBody": [
@@ -135,10 +153,34 @@ export const catalog: MessageCatalog = {
       "value": "Nombre en inglés"
     }
   ],
+  "workspace.add.title": [
+    {
+      "type": 0,
+      "value": "Agregar espacio de trabajo"
+    }
+  ],
   "workspace.add.workspaceHint": [
     {
       "type": 0,
       "value": "El nombre en inglés que se eligió al crearlo. También sirve el ID del espacio de trabajo."
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nombre"
+    }
+  ],
+  "workspace.create.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Solo quien opera este servidor puede crear espacios de trabajo."
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "Crear espacio de trabajo"
     }
   ],
   "workspace.delegate.actionNew": [
@@ -531,6 +573,22 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "agents"
+    }
+  ],
+  "workspace.menu.fallbackTitle": [
+    {
+      "type": 0,
+      "value": "Espacio de trabajo"
+    }
+  ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "Espacio de trabajo "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.rail.addressCopied": [

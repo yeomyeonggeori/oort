@@ -20,7 +20,10 @@ import {
   usePushShowSender,
 } from '../src/push/presentation';
 import PushPresentationSync from '../src/push/PushPresentationSync';
+import '../src/session/accountMove';
+import {__resetAccountLedger, putLedger} from '../src/storage/accountLedger';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
+import {accountPort, givePushTo} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
 // =============================================================================
@@ -435,4 +438,21 @@ describe('셸 안의 동기화 (PushPresentationSync)', () => {
 it('a consented group DM exports the real member count to native push presentation', () => {
   const [group] = presentationChannels([channel('group-dm', 'dm', undefined, {memberIds: ['self-member', SEOYEON, 'agent-member']})], []);
   expect(group.memberCount).toBe(3);
+});
+
+describe('로그인이 여럿이면 (#4289, ADR-0227 D11)', () => {
+  afterEach(() => __resetAccountLedger());
+
+  it('알림이 다른 계정의 것인 동안에는 건네지 않고, 그 계정이 나가면 보고 있는 곳의 채널을 그때 건넨다', () => {
+    const line = (slot: number, workspaceId: string) =>
+      ({slot, generation: `g${slot}`, origin: BASE, workspaceId, memberId: `m${slot}`, addedAtMs: slot, state: 'ok'}) as const;
+    putLedger({version: 1, rows: [line(1, WS), line(2, SEOYEON)], lastSlot: 1});
+    givePushTo('g2');
+    mockChannels = [channel('33333333-3333-4333-8333-333333333333', 'public', '디자인')];
+    const native = installNative();
+    render(<PushPresentationSync />);
+    expect(native.exportChannels).not.toHaveBeenCalled();
+    act(() => accountPort(2).clearSession('signed-out'));
+    expect(native.exportChannels).toHaveBeenCalledTimes(1);
+  });
 });

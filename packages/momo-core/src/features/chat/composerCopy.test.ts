@@ -133,6 +133,13 @@ describe("빈 컴포저의 광고 (#1384)", () => {
     expect(MENTION_AFFORDANCE.startsWith("@")).toBe(true);
   });
 
+  it("에이전트가 앉은 대화에서는 「@로 부르기」를 덧붙이지 않는다: 누구에게 가는지만 말한다 (#8097)", () => {
+    const clauses = composerPlaceholderClauses("윤서", "person", true);
+    expect(clauses.map((clause) => clause.id)).toEqual(["destination"]);
+    expect(fitComposerPlaceholder(clauses, () => true)).toBe("윤서에게 메시지 보내기");
+    expect(composerPlaceholderClauses("윤서", "person").map((clause) => clause.id)).toEqual(["destination", "mention-affordance"]);
+  });
+
   it("사람에게 보내는 방에서는 에가 아니라 에게다", () => {
     // DM 의 label 은 방 이름이 아니라 상대의 displayName 이다
     // (`workspace/directory.ts`). 앞 판은 그것을 모른 채 「에」를 붙였다.

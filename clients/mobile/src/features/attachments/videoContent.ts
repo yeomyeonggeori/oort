@@ -3,11 +3,11 @@ import {
   type MessageAttachment,
 } from '@momo/core/features/attachments/model';
 import { probeAttachmentContent } from '@momo/core/lib/api';
-import { apiBase } from '@momo/core/runtime/host';
 import type { File } from 'expo-file-system';
 import type { VideoSource } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { attachmentContentGeneration, authHeaders, contentUrl, fetchToFile, receivingFile } from './content';
+import { bindSend } from '../../session/boundSend';
+import { attachmentContentGeneration, contentPath, fetchToFile, receivingFile } from './content';
 
 // =============================================================================
 // 영상 첨부의 폰 어댑터 — 포스터와 재생 소스 (#5208, ADR-0151 증보 5 D3·D5).
@@ -26,7 +26,7 @@ import { attachmentContentGeneration, authHeaders, contentUrl, fetchToFile, rece
 //     403·404·410 은 「더는 볼 수 없는 영상」으로 따로 답한다.
 //   · 재생 중 토큰이 만료되면(탐색·재개의 다음 구간 요청이 401) 플레이어가 오류 상태가 된다. 그때 **한 번** 이 함수로 다시 열어 새 토큰의
 //     소스로 바꾸고 위치·재생 여부를 되돌린다(`useVideoPlayback.ts`). AVPlayer 의 오류에서 401 만 가려낼 수 없어서 「어떤 오류든 한 번」이다.
-//   · 토큰은 `authHeaders()`(`content.ts`)가 읽어 소스 객체의 `headers` 로만 나간다. **주소(`uri`)에는 넣지 않는다**(주소는 로그·크래시
+//   · 토큰은 `bindSend`(`session/boundSend.ts`)가 읽어 소스 객체의 `headers` 로만 나간다. **주소(`uri`)에는 넣지 않는다**(주소는 로그·크래시
 //     리포트에 오르기 쉽다). 이 모듈은 토큰을 어떤 로그·모듈 변수·저장소에도 적지 않는다.
 //   · `useCaching: false` 를 **명시**한다(expo-video 의 기본값이 false 이지만 기본값에 기대지 않는다). 플레이어 캐시가 꺼져 있어 영상
 //     바이트가 디스크에 남지 않고, 서버도 `Cache-Control: private, no-store` 를 준다. 그래서 로그아웃 때 비울 영상 캐시가 없다.
@@ -47,8 +47,8 @@ const posterRequests = new Map<string, Promise<File>>();
 const posterKey = (workspaceId: string, channelId: string, attachmentId: string): string =>
   `poster:${attachmentContentGeneration()}:${workspaceId}:${channelId}:${attachmentId}`.toLowerCase();
 
-function posterUrl(workspaceId: string, channelId: string, attachmentId: string): string {
-  return `${apiBase()}/v1/workspaces/${encodeURIComponent(
+function posterPath(workspaceId: string, channelId: string, attachmentId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(
     workspaceId,
   )}/channels/${encodeURIComponent(channelId)}/attachments/${encodeURIComponent(
     attachmentId,
@@ -72,7 +72,7 @@ async function downloadAttachmentPoster(
   const active = posterRequests.get(key);
   if (active !== undefined) return active;
 
-  const request = fetchToFile(posterUrl(workspaceId, channelId, attachment.id), receivingFile(`${attachment.id}-poster`))
+  const request = fetchToFile(posterPath(workspaceId, channelId, attachment.id), receivingFile(`${attachment.id}-poster`))
     .then(file => {
       posters.set(key, file);
       while (posters.size > POSTER_CACHE_LIMIT) {
@@ -157,6 +157,8 @@ export async function openVideoSource(
   channelId: string,
   attachment: MessageAttachment,
 ): Promise<VideoOpenResult> {
+  // 확인을 기다리는 사이 다른 계정으로 옮겨 갈 수 있다: 소스의 서버와 토큰은 확인을 보낸 그 계정의 것이다(#4289).
+  const send = bindSend();
   let status: number;
   try {
     status = await probeAttachmentContent(workspaceId, channelId, attachment.id);
@@ -169,11 +171,13 @@ export async function openVideoSource(
   // 막힌 것이 아니라 확인하지 못한 것이므로 플레이어에게 맡긴다.
   const accepted = (status >= 200 && status < 300) || status === 405 || status === 501;
   if (!accepted) return { phase: PLAYBACK.FAILED };
+  // 확인이 토큰을 돌렸으면 그 새것이다. 그 로그인이 그 칸에 더는 없으면 남의 토큰으로 열지 않는다.
+  if (!send.refresh()) return { phase: PLAYBACK.FAILED };
   return {
     phase: PLAYBACK.READY,
     source: {
-      uri: contentUrl(workspaceId, channelId, attachment.id),
-      headers: authHeaders(),
+      uri: send.url(contentPath(workspaceId, channelId, attachment.id)),
+      headers: send.headers(),
       useCaching: false,
     },
   };

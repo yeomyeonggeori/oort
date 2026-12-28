@@ -22,14 +22,16 @@ import {declareImageSize} from '@momo/core/features/attachments/declareImageSize
 import {
   completeAttachmentUpload,
   createAttachmentUpload,
+  uuidEq,
 } from '@momo/core/lib/api';
 import {canDeclareImageSize} from '@momo/core/lib/attachmentMedia';
 import {
   verdictForRequestFailure,
   verdictForTransferFailure,
 } from '@momo/core/features/connection/uploadFailure';
+import {accountRows, getPersistedSession} from '../../storage/secureSession';
 import {deviceOnlineNow} from '../connection/deviceOnline';
-import {discardTemporaryFile, removeLeftoverAttachFilesSync} from './clipboardImage';
+import {discardAttachCopy, discardTemporaryFile, removeLeftoverAttachFilesSync} from './clipboardImage';
 import {sanitizePickedAttachment} from './imageSanitize';
 import {measurePickedImage, type ImageSize} from './imageSize';
 import type {PickedAttachmentFile} from './picker';
@@ -318,7 +320,20 @@ async function uploadOne(
   }
 }
 
+/** 이 트레이의 계정을 지금 보고 있는가. 로그인이 서 있지 않으면 실릴 토큰도 없다. */
+function onScreen({workspaceId}: AttachmentTarget): boolean {
+  const here = getPersistedSession()?.member.workspaceId;
+  return here === undefined || uuidEq(here, workspaceId);
+}
+
 async function pump(key: string, target: AttachmentTarget): Promise<void> {
+  // 올리기에는 지금 보는 계정의 토큰이 실린다. 고르는 창이 떠 있는 사이 다른 계정으로 옮겼으면 올리지 않는다(#4289): 고른 것은 제 계정에 「다시 올리기」로 서 있고,
+  // 그 계정이 이 폰에 없으면 남기지 않는다.
+  if (!onScreen(target)) {
+    if (accountRows().some(row => row.state === 'ok' && uuidEq(row.workspaceId, target.workspaceId))) restTray(key);
+    else forgetAttachmentTrays(target.workspaceId);
+    return;
+  }
   const generation = sessionGeneration;
   if (pumping.get(key) === generation) return;
   pumping.set(key, generation);
@@ -539,19 +554,55 @@ export function takeSent(key: string): {attachments: MessageAttachment[]} {
   return {attachments};
 }
 
+/** 떠 있던 올리기를 모두 멈춘다. 세대가 올라 그 뒤의 답은 어느 계정의 요청으로도 이어지지 않는다(#1703). */
+function stopUploads(): void {
+  sessionGeneration += 1;
+  for (const handle of inflight.values()) handle.abort();
+  inflight.clear();
+  pumping.clear();
+}
+
+/** 다 올라가지 않은 것을 「다시 올리기」로 세운다. */
+function restTray(key: string): void {
+  for (const {localId, status} of read(key).drafts) {
+    if (status !== 'uploaded' && status !== 'failed') update(key, list => failUpload(list, localId, 'unavailable'));
+  }
+}
+
 /**
- * 인증 세션 경계의 첨부 청소. 모든 surface와 native PUT을 한 번에 끝낸다.
+ * 보던 계정의 화면이 내려가고 이 폰에 로그인된 계정이 남는다(#4289). 트레이는 그대로 둔다: 열쇠에 워크스페이스가 있어 다음 계정에 보이지 않고, 돌아오면 이어 쓴다. 다
+ * 올라간 것은 그대로 보낼 수 있고, 올리던 것과 차례를 기다리던 것은 「다시 올리기」로 선다. 보고 있지 않은 계정의 이름으로는 올리지 않는다(웹의 같은 규칙).
+ */
+export function leaveAttachmentTrays(): void {
+  stopUploads();
+  for (const key of [...surfaces.keys()]) restTray(key);
+  // 이미 보낸 것의 사본은 여기서 간다. 트레이가 든 것은 둔다.
+  removeLeftoverAttachFilesSync([...files.values()].map(picked => picked.uri));
+}
+
+/** 이 워크스페이스의 계정이 이 폰에서 나갔거나 로그인이 끝났다: 그 사람의 트레이와 고른 것의 사본만 지운다(#4289). */
+export function forgetAttachmentTrays(workspaceId: string): void {
+  const prefix = `${workspaceId}|`.toLowerCase();
+  for (const [key, {drafts}] of [...surfaces]) {
+    if (!key.toLowerCase().startsWith(prefix)) continue;
+    for (const {localId} of drafts) {
+      const picked = files.get(localId);
+      if (picked !== undefined) discardAttachCopy(picked);
+    }
+    clearSurface(key);
+  }
+}
+
+/**
+ * 인증 세션 경계의 첨부 청소. 모든 surface와 native PUT을 한 번에 끝낸다. 이 폰에 로그인된 계정이 남지 않을 때다.
  *
  * `resetAttachmentDraftsForTest`와 달리 제품 코드가 부르는 공개 수명주기 훅이다.
  */
 export function clearAllAttachmentDrafts(): void {
-  sessionGeneration += 1;
-  for (const handle of inflight.values()) handle.abort();
-  inflight.clear();
+  stopUploads();
   for (const id of [...files.keys()]) forgetFile(id);
   // 이미 보낸 것의 사본까지(#4253).
   removeLeftoverAttachFilesSync();
-  pumping.clear();
   emit(new Map());
 }
 

@@ -41,6 +41,7 @@ import {
 import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
+  dmAnswersInTalk,
   dmAutoReplyAgent,
   dmCounterpart,
   dmGroupFacts,
@@ -90,7 +91,7 @@ import type {ProfilePhoto} from '../features/directory/profileHero';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
-import {railHushed, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
+import {railHushed, railRepeats, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
@@ -631,6 +632,8 @@ export default function ConversationScreen({
     () => (channel ? dmAutoReplyAgent(channel, directory, member.id) : null),
     [channel, directory, member.id],
   );
+  // 답이 대화에 바로 서는 두 사람과 에이전트의 대화인가(#8097). 웹과 같은 코어 함수다.
+  const answersInTalk = useMemo(() => dmAgent === null && dmAnswersInTalk(channel, directory), [dmAgent, channel, directory]);
   // #3638 — 내 개인 에이전트를 부르는 글(`@별칭`·별칭 DM)은 코어 `callPersonalAgent`가 보낸다.
   const personalCall = usePersonalAgentCall({
     workspaceId,
@@ -2801,7 +2804,7 @@ export default function ConversationScreen({
     [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
-  const railQuiet = railHushed(workRail, workBelow, waitingSeen);
+  const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (answersInTalk && railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 레일 칸이 비어 있고 도크의 맨 위다. 그 위에 고지 · 찾는 줄 · AI 연결 카드가 서 있으면 「아래로」 단추가 그것을 덮으므로 비었다고 하지 않는다(#8126).
@@ -2947,7 +2950,7 @@ export default function ConversationScreen({
               serverOffsetMs={timeline.serverOffsetMs}
               working={working}
               workBelow={workBelow}
-              onOpenWork={dmAgent !== null ? onOpenWork : undefined}
+              onOpenWork={dmAgent !== null || answersInTalk ? onOpenWork : undefined}
               reactions={timeline.reactions}
               pins={timeline.pins}
               onVisibleSeqRange={timeline.noteVisibleRange}

@@ -109,6 +109,9 @@ describe("종류와 언어", () => {
       for (const name of ["oort inbox", "claim", "oort_run_event", "stage", "oort_run_complete", "body"]) {
         expect(task, `${locale} ${name}`).toContain(name);
       }
+      // 답 자리의 새 규칙은 두 번 말한다: 사람이 둘 이하인 대화에는 넣지 않고, 몇 사람인지 모르면 넣지 않는다(#8097).
+      expect(task.split("rootId"), locale).toHaveLength(3);
+      expect(task, locale).not.toContain("1:1");
       expect(task, locale).not.toMatch(/\n/);
     }
   });

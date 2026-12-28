@@ -231,6 +231,8 @@
   "timeline.emptyChannel.dmDetailOnlyMe": "只有我可以呼叫。",
   "timeline.systemLine.agentJoined": "{agent} 已加入{josa, select, final {} other {}}",
   "timeline.systemLine.agentRemoved": "已移除 {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.answersUntagged": "{agent} 現在不用標記也會回答{josa, select, final {} other {}}",
+  "timeline.systemLine.answersWhenCalled": "{agent} 現在只在被呼叫時回答{josa, select, final {} other {}}",
   "timeline.systemLine.agentInvited": "{actor} 邀請了 {agent}{josa, select, final {} other {}}",
   "timeline.systemLine.groupCreated": "{actor} 建立了此對話",
   "timeline.systemLine.renamed": "{actor} 將對話名稱改為「{name}」{josa, select, euro {} other {}}",

@@ -756,6 +756,8 @@ export const messageKeys = [
   "timeline.systemLine.agentInvited",
   "timeline.systemLine.agentJoined",
   "timeline.systemLine.agentRemoved",
+  "timeline.systemLine.answersUntagged",
+  "timeline.systemLine.answersWhenCalled",
   "timeline.systemLine.byAuthor",
   "timeline.systemLine.groupCreated",
   "timeline.systemLine.memberLeft",
@@ -2183,6 +2185,14 @@ export const argumentSpecs = {
     "agent": "string",
     "josa": "string"
   },
+  "timeline.systemLine.answersUntagged": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.answersWhenCalled": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.systemLine.byAuthor": {
     "body": "string",
     "name": "string"
@@ -3351,6 +3361,8 @@ export interface MessageArgs {
   "timeline.systemLine.agentInvited": { actor: string; agent: string; josa: string };
   "timeline.systemLine.agentJoined": { agent: string; josa: string };
   "timeline.systemLine.agentRemoved": { agent: string; josa: string };
+  "timeline.systemLine.answersUntagged": { agent: string; josa: string };
+  "timeline.systemLine.answersWhenCalled": { agent: string; josa: string };
   "timeline.systemLine.byAuthor": { body: string; name: string };
   "timeline.systemLine.groupCreated": { actor: string };
   "timeline.systemLine.memberLeft": { actor: string };

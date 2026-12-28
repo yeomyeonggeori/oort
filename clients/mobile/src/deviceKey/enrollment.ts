@@ -31,10 +31,11 @@ import {
 // 1. **Nothing here deletes a key on its own.** `invalidated` is shown, and the
 //    person presses 「새 키로 다시 등록」 (`replaceInvalidatedKey`), which checks
 //    the status again first. A quiet re-registration would hand the Mac a key it
-//    has never seen under a label it trusts. The only other deletion is sign-out
-//    (`forgetDeviceKeyOnSignOut`): the server ends the key with the lineage
-//    (D-7), and a key no row honours must not outlive the person on a shared
-//    phone.
+//    has never seen under a label it trusts. The only other deletion is the last
+//    sign-out on this phone (`forgetDeviceKeyOnSignOut`): the server ends the key
+//    with the lineage (D-7), and a key no row honours must not outlive the person
+//    on a shared phone. While another account stays, its row honours this same key
+//    (#4289, ADR-0227 D13).
 // 2. **The server row is found by public key**, not by `current`: a key whose
 //    lineage ended (the Mac unlinking this phone, a sign-out) still has a
 //    row — `revoked` — and that is what the person needs to see.
@@ -498,8 +499,8 @@ export async function replaceInvalidatedKey(input: {
 }
 
 /**
- * Sign-out: the server revokes this lineage's key (D-7); the enclave key goes
- * with it so the next sign-in — possibly someone else's — starts from a fresh
+ * The last sign-out: the server revokes this lineage's key (D-7); the enclave key
+ * goes with it so the next sign-in — possibly someone else's — starts from a fresh
  * key the Mac approves anew. Fire and forget, like the rest of sign-out.
  */
 export function forgetDeviceKeyOnSignOut(): void {

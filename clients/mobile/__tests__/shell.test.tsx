@@ -9,8 +9,10 @@ import '../src/boot/coreHost';
 import {ActionSheetIOS} from 'react-native';
 import * as deviceKeyHook from '../src/features/deviceKey/useDeviceKey';
 import AppShell from '../src/shell/AppShell';
+import {faceOf} from '../src/storage/accountLedger';
 import {
   __resetSessionStore,
+  accountRows,
   getPersistedSession,
   sessionPort,
 } from '../src/storage/secureSession';
@@ -122,6 +124,7 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 interface RouteOverrides {
+  workspace?: () => Response | Promise<Response>;
   channels?: () => Response | Promise<Response>;
   roster?: () => Response | Promise<Response>;
   readState?: () => Response | Promise<Response>;
@@ -175,6 +178,7 @@ function installFetch(overrides: RouteOverrides = {}): jest.Mock {
         ? overrides.approvals()
         : jsonResponse(200, {approvals: []});
     }
+    if (overrides.workspace && url.endsWith(`/v1/workspaces/${WS}`)) return overrides.workspace();
     if (overrides.workHosts && url.endsWith('/work-hosts')) return overrides.workHosts();
     if (overrides.workSessions && url.endsWith('/work-sessions')) return overrides.workSessions();
     if (overrides.signingContext && url.endsWith('/signing-context')) {
@@ -274,6 +278,17 @@ describe('the 대화 list, end to end', () => {
       /김인턴@intern-kim/,
     );
     expect(screen.getAllByText('김인턴')).toHaveLength(2);
+  });
+
+  it('keeps a copy of the workspace’s name and picture for the list of accounts (#4289)', async () => {
+    const avatarUrl = `/v1/workspaces/${WS}/avatar/content?v=1`;
+    installFetch({
+      workspace: () => jsonResponse(200, {workspace: {id: WS, slug: 'moon', name: '달빛 스튜디오', updatedAtMs: 0, avatarUrl}}),
+    });
+    renderShell();
+    await waitFor(() =>
+      expect(accountRows().map(faceOf)).toEqual([{name: '달빛 스튜디오', slug: 'moon', iconUrl: avatarUrl}]),
+    );
   });
 
   it('hides an archived channel', async () => {

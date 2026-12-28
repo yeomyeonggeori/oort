@@ -50,7 +50,7 @@ import {
 // 폰의 슬래시 목록. `/앱`처럼 폰에 갈 화면이 아직 없는 명령은 서지 않는다(#3950).
 // 서버 표면 판정은 부르는 때 읽는다(앱 기동 중 호스트가 설치되기 전에 굳지 않게).
 const phoneSlashCommands = () => slashCommands({platform: 'phone'});
-import type {Directory} from '@momo/core/features/workspace/directory';
+import {dmSeatsAgent, type Directory} from '@momo/core/features/workspace/directory';
 import {composerAgentNotice, mentionAnnotation} from '@momo/core/features/ai/aiMention';
 import {mentionedAgents} from '@momo/core/features/routing/mentionTargets';
 import {
@@ -2551,12 +2551,14 @@ export function Composer({
 
   // ---- 절 예산 (#1479) ------------------------------------------------------
   // 넘겨받은 문장에는 절 경계가 없다(위 머리말). 그때는 절도 프로브도 안 선다.
+  // 함께 있는 에이전트를 부르는 법은 빈 칸이 가르치지 않는다(#8097).
+  const agentSeated = dmSeatsAgent(channel, directory);
   const clauses = useMemo(
     () =>
       placeholder === undefined
-        ? composerPlaceholderClauses(formatMessage, channelLabel, recipient)
+        ? composerPlaceholderClauses(formatMessage, channelLabel, recipient, agentSeated)
         : null,
-    [placeholder, channelLabel, recipient, formatMessage],
+    [placeholder, channelLabel, recipient, agentSeated, formatMessage],
   );
   const placeholderProbes = useMemo(
     () => (clauses === null ? [] : placeholderCandidates(clauses)),

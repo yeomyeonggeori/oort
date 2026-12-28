@@ -231,6 +231,8 @@
   "timeline.emptyChannel.dmDetailOnlyMe": "自分だけが呼び出せます。",
   "timeline.systemLine.agentJoined": "{agent} が参加しました{josa, select, final {} other {}}",
   "timeline.systemLine.agentRemoved": "{agent} を外しました{josa, select, final {} other {}}",
+  "timeline.systemLine.answersUntagged": "{agent} はタグなしでも答えるようになりました{josa, select, final {} other {}}",
+  "timeline.systemLine.answersWhenCalled": "{agent} は呼ばれたときだけ答えるようになりました{josa, select, final {} other {}}",
   "timeline.systemLine.agentInvited": "{actor} さんが {agent} を呼びました{josa, select, final {} other {}}",
   "timeline.systemLine.groupCreated": "{actor} さんがこの会話を作成しました",
   "timeline.systemLine.renamed": "{actor} さんが会話名を「{name}」に変更しました{josa, select, euro {} other {}}",

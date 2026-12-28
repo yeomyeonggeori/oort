@@ -6,6 +6,7 @@ import {
 
 import {PUSH_FETCH_SESSION_ACCOUNT, PUSH_KEYCHAIN_SERVICE} from './contract';
 import {keychainAccessGroup} from './native';
+import type {MintedPushFetchToken} from './pushFetchToken';
 
 // =============================================================================
 // The app→extension handoff (goal RN-N1). THIS is the load-bearing seam.
@@ -70,6 +71,24 @@ type PushFetchSessionOutcome =
    *  binary. The simulator is permissive and will not reproduce it. */
   | {kind: 'failed'; reason: string};
 
+/**
+ * What this run put in the extension's item, for as long as it is there. The
+ * provider that mints comes up again on every move between accounts (#4289),
+ * and the server lets one sign-in hold four of these tokens at once: without
+ * this, the fifth move within six hours would leave the extension with none.
+ */
+let parked: MintedPushFetchToken | null = null;
+/** Raised by every clear, so a write that lands after one is not remembered. */
+let clears = 0;
+
+/** The token in the item now, when this run put it there. */
+export const parkedPushFetchToken = (): MintedPushFetchToken | null => parked;
+
+/** Test seam: the run is over, and the keychain keeps what it had. */
+export function __forgetParkedPushFetchToken(): void {
+  parked = null;
+}
+
 export interface PushFetchSessionInput {
   /** Absolute origin the extension will fetch from, e.g. `https://host:28001`. */
   baseUrl: string;
@@ -77,6 +96,8 @@ export interface PushFetchSessionInput {
   /** A token from `mintPushFetchToken()` — NOT the session's access token.
    *  Written under the Swift key `accessToken` (see the payload note above). */
   fetchToken: string;
+  /** The same token with its lifetime, to remember while the item stands. */
+  minted?: MintedPushFetchToken;
 }
 
 /**
@@ -102,6 +123,8 @@ export async function publishPushFetchSession(
     accessToken: input.fetchToken,
   };
 
+  const before = clears;
+  parked = null;
   try {
     await setGenericPassword(
       PUSH_FETCH_SESSION_ACCOUNT,
@@ -112,6 +135,7 @@ export async function publishPushFetchSession(
         accessible: ACCESSIBLE.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
       },
     );
+    if (before === clears) parked = input.minted ?? null;
     return {kind: 'published', accessGroup};
   } catch (cause) {
     return {kind: 'failed', reason: describe(cause)};
@@ -126,6 +150,8 @@ export async function publishPushFetchSession(
  * — the extension has no idea anyone signed out.
  */
 export async function clearPushFetchSession(): Promise<void> {
+  parked = null;
+  clears += 1;
   const accessGroup = keychainAccessGroup();
   try {
     await resetGenericPassword({

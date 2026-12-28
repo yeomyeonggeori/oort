@@ -1,8 +1,7 @@
-import {ApiError, authedRequest, rotateAfterUnauthorized} from '@momo/core/lib/api';
 import {fetchWithDeadline, type HttpResponse} from '@momo/core/lib/http';
-import {apiBase, coreSession} from '@momo/core/runtime/host';
-import {sessionStamp} from '@momo/core/lib/sessionStamp';
+import type {AccountPort} from '@momo/core/runtime/host';
 
+import {bindSend} from '../session/boundSend';
 import {PUSH_TOPIC} from './contract';
 import type {ApnsEnvironment} from './native';
 
@@ -31,6 +30,8 @@ interface RegisterDeviceInput {
   apnsToken: string;
   env: ApnsEnvironment;
   appBuild: string | null;
+  /** Whose phone this registers. The account on screen unless named (#4289). */
+  account?: AccountPort;
 }
 
 export type RegisterDeviceOutcome =
@@ -41,11 +42,28 @@ export type RegisterDeviceOutcome =
   | {kind: 'rejected'; status: number}
   | {kind: 'unreachable'; reason: string};
 
-function authHeaders(): Headers {
-  const headers = new Headers({'Content-Type': 'application/json'});
-  const token = coreSession().getAccessToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-  return headers;
+/**
+ * One request as `account`, sent once more with its new token when the first
+ * had lapsed. What it carries is that account's from the first byte to the
+ * last, whichever one is on screen by then (#5816, #4289). A refused rotation is
+ * the core's to declare; nothing is declared over here.
+ */
+async function sendAs(
+  account: AccountPort | undefined,
+  path: string,
+  init: {method: string; body?: string},
+): Promise<HttpResponse> {
+  const as = bindSend(account);
+  const send = () =>
+    fetchWithDeadline(as.url(path), {
+      ...init,
+      headers: new Headers({
+        ...(init.body === undefined ? {} : {'Content-Type': 'application/json'}),
+        ...as.headers(),
+      }),
+    });
+  const response = await send();
+  return response.status === 401 && (await as.revive()) ? send() : response;
 }
 
 /**
@@ -67,16 +85,8 @@ export async function registerDevice(
     topic: PUSH_TOPIC,
   });
 
-  const url = `${apiBase()}/v1/workspaces/${input.workspaceId}/devices`;
-  // 다시 보낼 때는 처음 보낸 세션으로만(#5816).
-  const sentAs = sessionStamp();
   let response: HttpResponse;
   try {
-    response = await fetchWithDeadline(url, {
-      method: 'POST',
-      headers: authHeaders(),
-      body,
-    });
     // 한 번만 회전하고 다시 보낸다 (#3924). 등록은 대개 앱을 켠 직후, 방금 회전한 토큰으로
     // 일어났다. 이제는 사람이 스위치를 켠 **그때**도 등록한다 — 시트를 열어 둔 채 15분
     // 수명이 지난 access 토큰으로 가는 것이 현실이다. 그 401 을 「거부됨」으로 읽으면
@@ -84,17 +94,7 @@ export async function registerDevice(
     // (`markAuthExpired`)은 이 호출의 몫이 아니다 — 회전해도 401 이면 그대로 `rejected` 로
     // 둔다. 갱신이 서버에 닿지 못하면 코어가 `NetworkError` 를 던지고, 아래 catch 가
     // `unreachable` 로 접어 재시도 정책이 일하게 한다 (#4008).
-    if (
-      response.status === 401 &&
-      coreSession().getRefreshToken() !== null &&
-      (await rotateAfterUnauthorized(sentAs))
-    ) {
-      response = await fetchWithDeadline(url, {
-        method: 'POST',
-        headers: authHeaders(),
-        body,
-      });
-    }
+    response = await sendAs(input.account, `/v1/workspaces/${input.workspaceId}/devices`, {method: 'POST', body});
   } catch (cause) {
     return {
       kind: 'unreachable',
@@ -130,8 +130,8 @@ const REVOKE_DEVICE_TIMEOUT_MS = 4_000;
  * (#2677).
  *
  * `accessToken` is explicit because the caller runs after the local wipe:
- * `logout()` clears the session store first, so `authHeaders()` would send
- * nothing. It is the leaving session's token, captured by the core and handed
+ * `logout()` clears the session store first, so there is none left to read.
+ * It is the leaving session's token, captured by the core and handed
  * to `beforeRevoke`, and this request has to land before `/v1/auth/logout`
  * kills it.
  *
@@ -186,8 +186,8 @@ type RevokeOwnDeviceOutcome =
  * 채로 사람이 기다리는 요청이다:
  *
  *   * 15분짜리 access 토큰이 이미 죽었을 수 있다(사람이 시트를 열어 둔 채 앉아 있었다).
- *     코어의 `authedRequest` 가 401 에 한 번 회전하고 다시 보낸다 — 이 요청이 401 로
- *     끝나면 스위치는 꺼졌다고 말하는데 서버는 계속 보낸다.
+ *     401 이면 한 번 회전하고 다시 보낸다 — 이 요청이 401 로 끝나면 스위치는 꺼졌다고
+ *     말하는데 서버는 계속 보낸다.
  *   * 결과를 구분해야 한다. 끝난 것(`revoked`·`gone`)과 끝나지 않은 것(`rejected`·
  *     `unreachable`)을 한 불리언으로 접으면 「이 폰에 등록이 없다」(404)가 실패로 읽혀
  *     한 번도 등록되지 못한 폰은 영영 끌 수 없다.
@@ -195,18 +195,14 @@ type RevokeOwnDeviceOutcome =
 export async function revokeOwnDevice(
   workspaceId: string,
   deviceId: string,
+  /** 이 등록의 계정. 말하지 않으면 지금 보고 있는 계정이다(#4289). */
+  account?: AccountPort,
 ): Promise<RevokeOwnDeviceOutcome> {
   try {
-    await authedRequest(`/v1/workspaces/${workspaceId}/devices/${deviceId}`, {
-      method: 'DELETE',
-    });
-    return {kind: 'revoked'};
+    const response = await sendAs(account, `/v1/workspaces/${workspaceId}/devices/${deviceId}`, {method: 'DELETE'});
+    if (response.ok) return {kind: 'revoked'};
+    return response.status === 404 ? {kind: 'gone'} : {kind: 'rejected', status: response.status};
   } catch (cause) {
-    if (cause instanceof ApiError) {
-      return cause.status === 404
-        ? {kind: 'gone'}
-        : {kind: 'rejected', status: cause.status};
-    }
     return {
       kind: 'unreachable',
       reason: cause instanceof Error ? cause.message : String(cause),

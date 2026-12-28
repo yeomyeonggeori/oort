@@ -5,8 +5,10 @@ import {
 } from '../src/features/conversation/drafts';
 import {
   clearAllFailedSends,
+  closeFailedSendsForSignOut,
   FAILED_SEND_LIMIT,
   forgetFailedSend,
+  openFailedSendsForSession,
   readFailedSends,
   rememberFailedSend,
 } from '../src/features/conversation/failedSends';
@@ -206,4 +208,16 @@ describe('저장소가 지키는 것', () => {
     expect(readFailedSends(WS, 'ch-2', ME, NOW)).toEqual([]);
     expect(store.map.has(NON_SECRET_KEYS.failedSends)).toBe(false);
   });
+});
+
+it('로그아웃이 닫은 동안에도 지우기는 통한다: 이 폰에 남은 계정의 글이 있어도 그렇다 (#4289)', () => {
+  const kept = row('m1', {authorMemberId: 'someone-else'});
+  rememberFailedSend('ws-2', kept, null, NOW);
+  rememberFailedSend(WS, row('m2'), null, NOW);
+  closeFailedSendsForSignOut(ME);
+  const left = () => [readFailedSends('ws-2', CH, 'someone-else', NOW), readFailedSends(WS, CH, ME, NOW)].map(rows => rows.map(r => r.row.clientMsgId));
+  expect(left()).toEqual([['m1'], []]);
+  rememberFailedSend('ws-2', row('m3', {authorMemberId: 'someone-else'}), null, NOW);
+  expect(left()).toEqual([['m1'], []]);
+  openFailedSendsForSession(ME);
 });

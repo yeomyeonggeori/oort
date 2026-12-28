@@ -1,5 +1,4 @@
-import {fetchWithDeadline, type HttpResponse} from '@momo/core/lib/http';
-import {apiBase, coreSession} from '@momo/core/runtime/host';
+import {postAsCurrent, type NarrowTokenPost} from './narrowTokenPost';
 
 // =============================================================================
 // 잠금 화면 승인의 자격 (#3931, ADR-0204 D6; 서버 #3927).
@@ -68,21 +67,9 @@ function rejectedFields(body: Partial<MintedPushActionToken>): string[] {
  * 변화에 다시 시도한다. 잠금 화면은 토큰이 없으면 「…하지 못했어요 / 눌러서 앱에서 마무리해 주세요」라고 말한다 —
  * 그것이 이 자격이 없을 때의 정직한 답이다.
  */
-export async function mintPushActionToken(): Promise<MintedPushActionToken | null> {
-  const access = coreSession().getAccessToken();
-  if (!access) {
-    return null;
-  }
-  let response: HttpResponse;
-  try {
-    response = await fetchWithDeadline(`${apiBase()}${PUSH_ACTION_TOKEN_PATH}`, {
-      method: 'POST',
-      headers: new Headers({Authorization: `Bearer ${access}`}),
-    });
-  } catch {
-    return null;
-  }
-  if (!response.ok) {
+export async function mintPushActionToken(post: NarrowTokenPost = postAsCurrent): Promise<MintedPushActionToken | null> {
+  const response = await post(PUSH_ACTION_TOKEN_PATH);
+  if (!response?.ok) {
     return null;
   }
   try {
