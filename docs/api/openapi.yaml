@@ -9919,6 +9919,8 @@ paths:
         exactly one agent, so a non-member learns nothing about the room.
         For a guest and an agent that runs outside this server it is
         `not_approvable` (ADR-0219 D8), unless the agent answers its owner only.
+        It is `not_approvable` too while an agent whose connection covers this DM
+        is paused.
         `canSend` (ADR-0241 D6) says of any DM, also one without an agent,
         whether the caller can say something new in it now. A send is judged by
         the same rule and is refused with 409 `dm_unavailable` where this is
@@ -13657,14 +13659,18 @@ paths:
       summary: What team memory sends, and to which provider (the team notice).
       description: >
         ADR-0196 D9 consent ② 「팀 고지」. Any active human member of the workspace
-        (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id of
-        the operator's 「기본 AI」 `summary` row — the only place memory content is sent —
+        (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id
+        (the `team_agent` row's only to the workspace owner and admins) of
+        the AI that writes the summaries — the only place memory content is sent —
         whether memory is on or paused, that embeddings are computed locally and never
-        sent, and machine codes for what is and is not read. The provider is the host of
-        the stored, already redacted endpoint label: never a key, a link, a path, a query
-        or any operator-only field. `sending` is `enabled && !paused && summary.configured`;
-        without a `summary` row the worker calls no model. Whether the link the row points
-        to has changed since is an operator concern and is not part of this read.
+        sent, and machine codes for what is and is not read. That AI is the workspace's own
+        team key when it registered one, else the operator's 「기본 AI」 `summary` row, else the
+        `team_agent` row, else the server's own team link (#8097). The provider is a host:
+        never a key, a link, a path, a query or any operator-only field. `sending` is
+        `enabled && !paused && summary.configured`; without a team key the worker calls no
+        model. Whether the link a row points to has changed since is an operator concern and
+        is not part of this read, and neither is whether the workspace's own key may be used
+        for the worker's model: the notice names the first live key.
       security:
         - bearerAuth: []
       parameters:
@@ -24455,8 +24461,11 @@ paths:
         (ignored: the event has no replay). It answers `id`, `refreshBefore`,
         `cursor: null` and `truncated: false` once the callback has echoed a
         signed challenge; a failed check is -32015. The granted lifetime is the
-        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
-        event name on subscribe and unsubscribe, and must match it when sent.
+        requested one within 30 minutes and 24 hours. `id` belongs to the
+        connection and the `url`: subscribing the same `url` again answers the
+        same one, also after the subscription ended (ADR-0162 증보 21 DP6).
+        `Mcp-Name` may mirror the event name on subscribe and unsubscribe, and
+        must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the
@@ -24582,8 +24591,10 @@ paths:
         that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
-        calls send `Content-Type: application/json` and an `Accept` value that
-        contains both `application/json` and `text/event-stream`. Recognized
+        calls send `Content-Type: application/json`. Every answer is
+        `application/json`: an `Accept` that rules it out is a 406, and none,
+        `*/*` or `application/json` alone do as well as the pair MCP has a
+        client list (ADR-0162 증보 21 DP5). Recognized
         modern errors never silently downgrade to legacy. The two exact
         supported versions are the complete compatibility set.
       security:
@@ -24641,6 +24652,19 @@ paths:
           $ref: "#/components/responses/AgentPortUnauthorized"
         "403":
           $ref: "#/components/responses/AgentPortForbidden"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Agent Port responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "408":
           description: >
             The body of an `expression.create` proposal did not arrive within 15
@@ -24667,9 +24691,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the Agent Port
-            transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Agent Port responses are private and must never be stored.
@@ -24823,6 +24845,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Human MCP responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "413":
           description: Request body exceeds the 64 KiB bound.
           headers:
@@ -24836,8 +24871,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the MCP transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Human MCP responses are private and must never be stored.
@@ -25369,18 +25403,24 @@ paths:
     get:
       tags: [agents]
       operationId: getProviderDefaultAi
-      summary: Read the 「기본 AI」 team rows (team agent answer, channel summary).
+      summary: Read which AI the team rows run on (team agent answer, channel summary).
       description: >
-        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28).
+        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28), #8097
+        (ADR-0196 증보 2026-12-28).
         Instance-global operator surface with the same boundary as
         `/v1/provider/link` (MOMO-583): a human carrying platform:read, or an
         owner/admin whose verified email is on the instance operator allowlist.
         Everyone else gets 403 and no values — the same verdict the settings
         table uses. A row holds a team link reference (cascade position plus
         the endpoint label it had when chosen) and a model id; never a bearer,
-        path or token. `null` = never chosen, the server decides. The agent
-        worker does not read these rows yet (precedence when it does: the
-        agent's own model, then `teamAgent.modelId`, then `AGENT_MODEL`).
+        path or token. A row nobody picked is answered too, with what the
+        server runs that role on: `summary` follows the `teamAgent` row, and
+        either of them the head team link while no row is stored. Such a row
+        carries `isDefault: true`. `null` = no team key that can be used, so
+        nothing runs. The agent worker reads the rows on every turn: the agent's
+        own model first, then `teamAgent.modelId`, then `AGENT_MODEL`. A row with
+        `linkResolved: false` stops the role; no other link stands in for it. A
+        workspace with team keys of its own runs on those instead.
       security: [{bearerAuth: []}]
       responses:
         "200":
@@ -25397,7 +25437,8 @@ paths:
       summary: Change 「기본 AI」 team rows (patch per row).
       description: >
         Same operator boundary as the read. Each row is a patch: omitted keeps
-        it, `null` clears it, an object replaces it. `source` must be
+        it, `null` clears it (the role follows its default again), an object
+        replaces it. `source` must be
         `team_link` — a team row never runs on a personal subscription
         (brief §4.5 invariant 2; the table CHECK refuses it again).
         `linkPosition` must name a configured hop (0 = the provider link or its
@@ -26928,10 +26969,16 @@ components:
         Agent bearer is missing, malformed, expired, revoked, inactive, or
         otherwise invalid. The response body is empty. A missing credential
         has no `error` parameter; a presented invalid credential uses
-        `error="invalid_token"`.
+        `error="invalid_token"`. An OAuth access token past its 30 minutes is
+        refused like any other and, while the connection can still be renewed,
+        nothing else happens (ADR-0162 증보 21 DP3).
       headers:
         WWW-Authenticate:
-          description: Bearer challenge scoped to `agent:port:connect`.
+          description: >
+            Bearer challenge scoped to `agent:port:connect`. While the operator
+            has the OAuth server on, its `scope` names every scope a connection
+            can hold and `resource_metadata` points at the protected-resource
+            metadata (ADR-0162 증보 11 OA2, 증보 21 DP1).
           schema:
             type: string
         Cache-Control:
@@ -31250,8 +31297,8 @@ components:
           description: >
             Present with `approved: false`, the first that applies. The door is closed on this server;
             the caller could not approve the card here (not in the channel, or not a full app session);
-            no live, proved connection, or the agent is paused, answers its owner alone, or works with
-            one person's connected apps; a guest is in the channel or it is confidential; the
+            no live, proved connection, or the agent is paused or archived, answers its owner alone, or
+            works with one person's connected apps; a guest is in the channel or it is confidential; the
             connection holds 50 channels; a card waits here and could not be decided just now, or the
             agent was taken out before it was.
 
@@ -35305,10 +35352,12 @@ components:
         schema: {type: string, enum: [momo.provider.default_ai.v0]}
         teamAgent:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         summary:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         guardrail: {$ref: "#/components/schemas/ProviderDefaultAiGuardrail"}
@@ -35321,7 +35370,7 @@ components:
         linkPosition: {type: integer, minimum: 0}
         endpointLabel:
           type: string
-          description: Redacted endpoint label the position had when it was chosen.
+          description: Redacted endpoint label the position had when it was chosen; the one it has now on the head link nobody had to pick.
         linkResolved:
           type: boolean
           description: False when the position is gone or now has a different endpoint.
@@ -35330,8 +35379,11 @@ components:
           nullable: true
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$"
           description: "`null` = the link's own default model."
-        updatedBy: {type: string, nullable: true, format: uuid}
-        updatedAtMs: {type: integer, format: int64}
+        isDefault:
+          type: boolean
+          description: "Nobody picked this row: it is what the role runs on until somebody does (#8097). Absent on a picked row."
+        updatedBy: {type: string, nullable: true, format: uuid, description: "Who picked the row. `null` with `isDefault`."}
+        updatedAtMs: {type: integer, nullable: true, format: int64, description: "When it was picked. `null` with `isDefault`."}
     ProviderDefaultAiGuardrail:
       type: object
       additionalProperties: false
@@ -36647,7 +36699,7 @@ components:
         toSeq: {type: integer, format: int64}
         body: {type: string}
         sourceCount: {type: integer, format: int32, description: Number of evidence messages.}
-        model: {type: string}
+        model: {type: string, description: "The model that wrote the digest. Workspace owner and admins only (#8097): absent for everyone else, whichever row the model came from."}
         createdAtMs: {type: integer, format: int64}
         evidence:
           type: array
@@ -37032,14 +37084,14 @@ components:
           type: object
           required: [configured]
           properties:
-            configured: {type: boolean, description: "A 기본 AI summary row exists. Without one the worker calls no model."}
+            configured: {type: boolean, description: "The summaries have an AI to go to, picked or not (#8097). False = no team key: the worker calls no model."}
             provider:
               type: object
               required: [name]
               properties:
-                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter), else the host; a guest looking at a custom gateway gets 사용자 지정."}
+                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter, Google), else the host; a guest looking at a custom gateway gets 사용자 지정."}
                 host: {type: string, description: "Host of the redacted endpoint label — no scheme, port, path, query or userinfo. Absent for a guest looking at a custom (non-preset) gateway."}
-            modelId: {type: string, description: "Absent = the link's default model."}
+            modelId: {type: string, description: "Absent = the server's default model, or a model the caller may not see: while the `team_agent` row answers (nobody picked a `summary` row), its model is told to the workspace owner and admins only (#8097)."}
         embeddings:
           type: object
           required: [model, location, sentToProvider]

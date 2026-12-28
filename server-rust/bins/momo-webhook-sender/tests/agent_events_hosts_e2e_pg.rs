@@ -35,8 +35,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use fixture::{
-    first_answer, rpc_in, seed, start_server, workspace_switch, Era, Hosted, CALLBACK, EVENT_NAME,
-    MODERN_VERSION, OUTBOUND_MASTER_KEY, RECEIVER_HOST, SECRET,
+    first_answer, refresh_token_of, rpc_in, seed, start_server, workspace_switch, Era, Hosted,
+    CALLBACK, CLIENT_ID, EVENT_NAME, ISSUER, MODERN_VERSION, OUTBOUND_MASTER_KEY, PATH,
+    RECEIVER_HOST, SECRET,
 };
 use momo_db::sqlx;
 use momo_db::PgPool;
@@ -561,7 +562,7 @@ async fn a_client_of_the_specification_drafts_walks_the_legacy_era() {
 /// EV-T13 · EV7: a receiver that was down long enough for the subscription to stop itself is woken
 /// again by subscribing again with the same secret. The check reaches it under the id it knows; under
 /// a new id it could not find the secret, would answer 401, and would never be signalled again.
-/// RED: `new_subscription_id()` for every verification in `begin_subscribe_in_tx`.
+/// RED: a random id for every verification in `begin_subscribe_in_tx`.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn a_stopped_subscription_is_taken_up_again_with_the_same_secret() {
@@ -605,6 +606,83 @@ async fn a_stopped_subscription_is_taken_up_again_with_the_same_secret() {
     );
 }
 
+/// EV-T13 · EV4 (증보 21 DP6): however a subscription ended, the host takes it up again with the
+/// secret it has. This receiver was offered the secret as a new one once and knows it by its
+/// subscription id since, so a check under any other id is a 401 and leaves the host without signals.
+/// RED: a random id in `begin_subscribe_in_tx`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_strict_host_checks_out_with_the_same_secret_after_every_end() {
+    let world = world().await;
+    let host = Host {
+        world: &world,
+        kind: Kind::ChatGpt,
+        tools: Era::Modern,
+        events: Era::Legacy,
+    };
+    world
+        .receiver
+        .with(|mailbox| mailbox.pending.push(SECRET.to_string()));
+    let lease = host.subscribe(Value::Null).await.expect("a subscription");
+    let ends = [
+        "it ran out",
+        "the receiver said 410",
+        "the workspace switched it off",
+        "the host left",
+    ];
+    for end in ends {
+        match end {
+            "it ran out" => {
+                sqlx::query(
+                    "UPDATE agent_port_event_subscription \
+                        SET expires_at = now() - interval '1 second' WHERE connection_id = $1",
+                )
+                .bind(world.hosted.connection)
+                .execute(&world.su)
+                .await
+                .expect("the end passes");
+                world.settle().await;
+            }
+            "the receiver said 410" => {
+                world.receiver.with(|mailbox| mailbox.down = Some(410));
+                assert!(world.signals_for("받을 수 있나요?").await.is_empty());
+                world.receiver.with(|mailbox| mailbox.down = None);
+            }
+            "the workspace switched it off" => {
+                for enabled in [false, true] {
+                    let switched = reqwest::Client::new()
+                        .put(format!(
+                            "{}/v1/workspaces/{}/agent-port-events",
+                            world.base, world.hosted.workspace
+                        ))
+                        .bearer_auth(&world.hosted.human_jwt)
+                        .json(&json!({"enabled": enabled}))
+                        .send()
+                        .await
+                        .expect("the switch");
+                    assert_eq!(switched.status().as_u16(), 200);
+                }
+            }
+            _ => host.unsubscribe().await,
+        }
+        assert_eq!(
+            world.count("agent_port_event_subscription").await,
+            0,
+            "{end}"
+        );
+        let again = host
+            .subscribe(Value::Null)
+            .await
+            .unwrap_or_else(|error| panic!("{end}: {error}"));
+        assert_eq!(again.id, lease.id, "{end}");
+        let signals = world.signals_for("다시 받을 수 있나요?").await;
+        assert_eq!(signals.len(), 1, "{end}: signals arrive again");
+        assert_eq!(signals[0].0, lease.id, "{end}");
+    }
+    let verified = world.receiver.with(|mailbox| mailbox.verified.clone());
+    assert_eq!(verified, vec![lease.id; 1 + ends.len()]);
+}
+
 /// EV4: a grant that ran out sends nothing and leaves no row. (A short grant makes this an ordinary
 /// end; on the fixed day it hardly ever came.) Control: the same request signals before the end.
 #[tokio::test]
@@ -636,4 +714,186 @@ async fn a_short_grant_that_ran_out_sends_nothing() {
     .expect("the end passes");
     assert!(world.signals_for("끝난 뒤").await.is_empty());
     assert_eq!(world.count("agent_port_event_subscription").await, 0);
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0162 증보 21: a host that sleeps longer than its access token lives
+// ---------------------------------------------------------------------------
+
+impl World {
+    /// The credentials of `classes` are a minute past their end, as if the clock had been turned.
+    async fn pass_the_end(&self, classes: &[&str]) {
+        for class in classes {
+            let moved = sqlx::query(
+                "UPDATE token SET expires_at = now() - interval '1 minute' \
+                  WHERE hosted_connection_id = $1 AND credential_class = $2",
+            )
+            .bind(self.hosted.connection)
+            .bind(class)
+            .execute(&self.su)
+            .await
+            .expect("turn the clock")
+            .rows_affected();
+            assert_eq!(moved, 1, "{class}");
+        }
+    }
+
+    /// Spend a refresh token at the token endpoint, as the host does after a 401.
+    async fn renew(&self, refresh: &str) -> (u16, Value) {
+        let resource = format!("{ISSUER}{PATH}");
+        let response = reqwest::Client::new()
+            .post(format!("{}/v1/oauth/token", self.base))
+            .form(&[
+                ("grant_type", "refresh_token"),
+                ("client_id", CLIENT_ID),
+                ("refresh_token", refresh),
+                ("resource", resource.as_str()),
+            ])
+            .send()
+            .await
+            .expect("token endpoint");
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn status(&self) -> String {
+        sqlx::query_scalar("SELECT status::text FROM hosted_agent_connection WHERE id = $1")
+            .bind(self.hosted.connection)
+            .fetch_one(&self.su)
+            .await
+            .expect("connection")
+    }
+
+    /// (answers the agent wrote, lines that say it is not connected, open or finished jobs) in the
+    /// channel.
+    async fn aftermath(&self) -> (i64, i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM message m \
+                      WHERE m.channel_id = $2 AND m.author_member_id = hc.agent_member_id \
+                        AND m.type = 'text'), \
+                    (SELECT count(*) FROM message m \
+                      WHERE m.channel_id = $2 AND m.body LIKE '%연결이 끊겨 있어서%'), \
+                    (SELECT count(*) FROM outbox o \
+                      WHERE o.workspace_id = hc.workspace_id AND o.kind = 'agent_job' \
+                        AND o.partition_key = hc.agent_member_id) \
+               FROM hosted_agent_connection hc WHERE hc.id = $1",
+        )
+        .bind(self.hosted.connection)
+        .bind(self.hosted.channel)
+        .fetch_one(&self.su)
+        .await
+        .expect("aftermath")
+    }
+}
+
+fn chatgpt(world: &World) -> Host<'_> {
+    Host {
+        world,
+        kind: Kind::ChatGpt,
+        tools: Era::Modern,
+        events: Era::Legacy,
+    }
+}
+
+/// DP2 · DP3: asked 31 minutes after it last spoke, the host is rung once, learns from one 401 that
+/// it is time to renew, renews, and answers once. Nobody is told it is gone. RED: the access
+/// token's own end alone in `hosted_attached_sql` (0 signals, 0 jobs and the line), or in
+/// `lock_connection_of_dead_credential_in_tx` (the 401 ends the connection, the renewal is refused).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_host_that_slept_past_its_access_token_is_rung_renews_and_answers() {
+    let mut world = world().await;
+    world
+        .receiver
+        .with(|mailbox| mailbox.pending.push(SECRET.to_string()));
+    let lease = chatgpt(&world)
+        .subscribe(Value::Null)
+        .await
+        .expect("a subscription");
+
+    world.pass_the_end(&["hosted_oauth_access"]).await;
+    let signals = world.signals_for("자는 동안 부탁해요").await;
+    assert_eq!(signals.len(), 1, "one request for work, one signal");
+    assert_eq!(signals[0].0, lease.id);
+    assert_eq!(world.aftermath().await, (0, 0, 1), "queued, and no line");
+
+    let (status, _) = rpc_in(
+        &world.base,
+        &world.hosted.bearer,
+        Era::Modern,
+        ("tools/list", None),
+        json!(1),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, 401, "the old access token opens nothing");
+    assert_eq!(world.status().await, "active");
+    let (status, renewed) = world.renew(&refresh_token_of(&world.hosted)).await;
+    assert_eq!(status, 200, "{renewed}");
+    world.hosted.bearer = renewed["access_token"]
+        .as_str()
+        .expect("a new access token")
+        .to_string();
+
+    chatgpt(&world).do_the_work().await;
+    world.settle().await;
+    assert_eq!(world.aftermath().await, (1, 0, 1), "one answer");
+    assert_eq!(world.receiver.with(|mailbox| mailbox.events.len()), 1);
+    assert_eq!(world.signals_for("하나 더 부탁해요").await.len(), 1);
+}
+
+/// DP2, the other side: a connection that cannot renew is not attached. The person is told so at
+/// once, nothing is queued and nobody is rung. While the host slept both credentials passed their
+/// end, or its refresh token alone was taken back, or that token was spent twice (EV10 · 불변식 6:
+/// that ends everything), or the host itself signed out. RED: dropping `rt.expires_at > now()` or
+/// `rt.revoked_at IS NULL` from `hosted_credential_stands_sql` turns the first or the second.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn a_host_that_can_no_longer_renew_is_said_to_be_gone_and_is_not_rung() {
+    for end in ["both ran out", "taken back", "spent twice", "signed out"] {
+        let world = world().await;
+        world
+            .receiver
+            .with(|mailbox| mailbox.pending.push(SECRET.to_string()));
+        chatgpt(&world)
+            .subscribe(Value::Null)
+            .await
+            .expect("a subscription");
+        let refresh = refresh_token_of(&world.hosted);
+        match end {
+            "both ran out" => {
+                world
+                    .pass_the_end(&["hosted_oauth_access", "hosted_oauth_refresh"])
+                    .await;
+            }
+            "taken back" => {
+                world.pass_the_end(&["hosted_oauth_access"]).await;
+                sqlx::query(
+                    "UPDATE token SET revoked_at = now() \
+                      WHERE hosted_connection_id = $1 AND credential_class = 'hosted_oauth_refresh'",
+                )
+                .bind(world.hosted.connection)
+                .execute(&world.su)
+                .await
+                .expect("taken back");
+            }
+            "spent twice" => {
+                assert_eq!(world.renew(&refresh).await.0, 200, "the first use");
+                let (status, again) = world.renew(&refresh).await;
+                assert_eq!((status, &again["error"]), (400, &json!("invalid_grant")));
+            }
+            _ => {
+                let left = reqwest::Client::new()
+                    .post(format!("{}/v1/oauth/revoke", world.base))
+                    .form(&[("client_id", CLIENT_ID), ("token", refresh.as_str())])
+                    .send()
+                    .await
+                    .expect("revoke");
+                assert_eq!(left.status().as_u16(), 200);
+                assert_eq!(world.status().await, "cleanup_pending");
+            }
+        }
+        assert!(world.signals_for("아직 있나요?").await.is_empty());
+        assert_eq!(world.aftermath().await, (0, 1, 0), "{end}");
+    }
 }

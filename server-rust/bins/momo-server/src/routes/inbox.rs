@@ -499,7 +499,7 @@ async fn count_decidable_hosted_seat_requests_after_in_tx(
         let cursor_ts = scan_cursor.map(|c| c.created_at);
         let cursor_id = scan_cursor.map(|c| c.id);
 
-        let rows = sqlx::query(
+        let rows = sqlx::query(concat!(
             "SELECT r.id AS seat_request_id, \
                     r.created_at AS requested_at, \
                     r.requested_by_member_id, \
@@ -557,8 +557,7 @@ async fn count_decidable_hosted_seat_requests_after_in_tx(
                 AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
                 AND t.hosted_connection_id = hc.id \
                 AND t.audience = $3 \
-                AND t.revoked_at IS NULL \
-                AND (t.expires_at IS NULL OR t.expires_at > now()) \
+                AND ", momo_wire::hosted_credential_stands_sql!(), " \
                LEFT JOIN membership agent_ms \
                  ON agent_ms.workspace_id = r.workspace_id \
                 AND agent_ms.channel_id = r.channel_id \
@@ -597,7 +596,7 @@ async fn count_decidable_hosted_seat_requests_after_in_tx(
                 AND ($5::timestamptz IS NULL OR (r.created_at, r.id) < ($5, $6)) \
               ORDER BY r.created_at DESC, r.id DESC \
               LIMIT $7",
-        )
+        ))
         .bind(workspace_id)
         .bind(actor_member_id)
         .bind(HOSTED_AGENT_PORT_AUDIENCE)
@@ -748,7 +747,7 @@ async fn load_decidable_hosted_seat_requests_in_tx(
         let cursor_ts = scan_cursor.map(|c| c.created_at);
         let cursor_id = scan_cursor.map(|c| c.id);
 
-        let rows = sqlx::query(
+        let rows = sqlx::query(concat!(
             "SELECT r.id AS seat_request_id, \
                     r.agent_member_id, \
                     r.channel_id, \
@@ -826,8 +825,7 @@ async fn load_decidable_hosted_seat_requests_in_tx(
                 AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
                 AND t.hosted_connection_id = hc.id \
                 AND t.audience = $3 \
-                AND t.revoked_at IS NULL \
-                AND (t.expires_at IS NULL OR t.expires_at > now()) \
+                AND ", momo_wire::hosted_credential_stands_sql!(), " \
                LEFT JOIN membership agent_ms \
                  ON agent_ms.workspace_id = r.workspace_id \
                 AND agent_ms.channel_id = r.channel_id \
@@ -866,7 +864,7 @@ async fn load_decidable_hosted_seat_requests_in_tx(
                 AND ($5::timestamptz IS NULL OR (r.created_at, r.id) < ($5, $6)) \
               ORDER BY r.created_at DESC, r.id DESC \
               LIMIT $7",
-        )
+        ))
         .bind(workspace_id)
         .bind(actor_member_id)
         .bind(HOSTED_AGENT_PORT_AUDIENCE)

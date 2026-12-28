@@ -5862,8 +5862,9 @@ pub struct ProviderChainProbeDto {
 // provider default AI (#3009)
 // ---------------------------------------------------------------------------
 
-/// `GET|PUT /v1/provider/default-ai` response — the 「기본 AI」 team rows.
-/// A row that was never chosen (or was cleared) is `null`: the server decides.
+/// `GET|PUT /v1/provider/default-ai` response — the AI each team role runs on.
+/// A role nobody picked one for (or whose pick was cleared) says what answers for
+/// it instead, marked `isDefault` (#8097). `null` = nothing does: no team key.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefaultAiResponse {
@@ -5873,7 +5874,7 @@ pub struct ProviderDefaultAiResponse {
     pub guardrail: ProviderDefaultAiGuardrailDto,
 }
 
-/// One stored team row: a link reference and a model id, nothing else.
+/// One team row: a link reference and a model id, nothing else.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefaultAiRowDto {
@@ -5881,15 +5882,21 @@ pub struct ProviderDefaultAiRowDto {
     pub source: &'static str,
     /// Cascade position: 0 = the provider link, >= 1 = a chain hop.
     pub link_position: i32,
-    /// The redacted endpoint label the position had when it was chosen.
+    /// The redacted endpoint label the position had when it was chosen; the one
+    /// it has now when it is the team key nobody had to choose.
     pub endpoint_label: String,
     /// False when the position no longer exists or now has a different
     /// endpoint (the chain was edited after this row was saved).
     pub link_resolved: bool,
     /// `null` = the link's own default model.
     pub model_id: Option<String>,
+    /// Nobody picked this: it is what the role runs on until somebody does
+    /// (#8097). Left out of a picked row.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_default: bool,
+    /// Who picked the row and when; both `null` on a default.
     pub updated_by: Option<String>,
-    pub updated_at_ms: i64,
+    pub updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -7096,6 +7103,14 @@ pub struct HostedOauthConsentPreviewResponse {
     pub issuer: String,
     pub requested_scopes: Vec<String>,
     pub expires_at_ms: i64,
+    /// ADR-0162 증보 23 AS1: once this is approved, the workspace's signals are on. The switch is the
+    /// whole workspace's, not this client's: calling any agent whose host signed in and subscribed tells
+    /// that host. Also `true` where an admin had turned it on before; `false` where the workspace switch
+    /// or the server's own stays off whatever is decided here.
+    pub turns_on_signals: bool,
+    /// ADR-0162 증보 23 AS1: how many other sign-in connections those signals reach, the ones attached
+    /// already. `0` where `turnsOnSignals` is `false`, and for a caller who is no workspace admin.
+    pub signals_reach_others: i64,
     /// The `pairing_pending` OAuth connections this request may be bound to.
     pub candidates: Vec<HostedOauthCandidateDto>,
 }

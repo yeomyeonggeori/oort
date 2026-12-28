@@ -57,7 +57,8 @@ pub enum HostedDmDelivery {
     AwaitingOwner,
     /// A subscription agent (`owner_only`) called by someone else.
     OwnerOnly,
-    /// A group DM, or an agent with no owner.
+    /// A group DM, or an agent with no owner. Also said of a covered DM while
+    /// the agent is paused: it does not answer there.
     NotApprovable,
     /// No active, proved connection.
     ConnectionUnavailable,
@@ -93,7 +94,8 @@ impl HostedDmDelivery {
 }
 
 /// The selector's own order (`route_agent_mentions_in_tx`): owner-only gate,
-/// then the hosted delivery gate, then the live connection, then the room.
+/// then the hosted delivery gate, then the live connection, then the room, then
+/// whether the agent is paused.
 pub fn hosted_dm_delivery(
     agent: &MentionCandidate,
     caller_member_id: Uuid,
@@ -152,7 +154,13 @@ pub fn hosted_dm_delivery(
         return HostedDmDelivery::ConnectionUnavailable;
     }
     if agent.hosted_channel_approved {
-        return HostedDmDelivery::Open;
+        // Asked last, as the selector does. No new word for it: every app version has a sentence for
+        // this one, and it is true for as long as the agent is paused.
+        return if agent.paused {
+            HostedDmDelivery::NotApprovable
+        } else {
+            HostedDmDelivery::Open
+        };
     }
     match unapproved_dm_reason(
         one_to_one,

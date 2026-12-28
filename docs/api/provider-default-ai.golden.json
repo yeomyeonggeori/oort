@@ -1,0 +1,56 @@
+{
+  "_comment": "#8097 (ADR-0196 증보 2026-12-28) — 아무도 고르지 않은 줄까지 채워 답하는 `GET /v1/provider/default-ai`의 본문 골든. 고르지 않은 줄은 실제로 쓰는 것을 담고 `isDefault: true`이며 `updatedBy` · `updatedAtMs`는 null이다. 고른 줄에는 `isDefault`가 없다. `schema`는 `.v0` 그대로다(이미 깔린 앱 0.1.53이 `.v0`만 읽는다). 서버(momo-server routes::provider_default_ai 단위 시험 a_role_nobody_picked_for_answers_in_the_shape_the_apps_already_read)가 만든 본문을 이 파일과 대조하고, 앱 쪽은 clients/web/src/features/settings/defaultAi.golden.test.ts가 같은 파일을 코어의 `defaultAiFromWire`로 읽는다(코어 패키지는 자기 밖의 파일을 읽을 수 없다).",
+  "nothingPicked": {
+    "schema": "momo.provider.default_ai.v0",
+    "teamAgent": {
+      "source": "team_link",
+      "linkPosition": 0,
+      "endpointLabel": "https://api.openai.com/v1",
+      "linkResolved": true,
+      "modelId": null,
+      "isDefault": true,
+      "updatedBy": null,
+      "updatedAtMs": null
+    },
+    "summary": {
+      "source": "team_link",
+      "linkPosition": 0,
+      "endpointLabel": "https://api.openai.com/v1",
+      "linkResolved": true,
+      "modelId": null,
+      "isDefault": true,
+      "updatedBy": null,
+      "updatedAtMs": null
+    },
+    "guardrail": {
+      "mode": "off",
+      "available": false
+    }
+  },
+  "onlyTheTeamAgentPicked": {
+    "schema": "momo.provider.default_ai.v0",
+    "teamAgent": {
+      "source": "team_link",
+      "linkPosition": 0,
+      "endpointLabel": "https://api.openai.com/v1",
+      "linkResolved": true,
+      "modelId": "gpt-5.4-codex",
+      "updatedBy": "0195f0a8-0000-7000-8000-000000008097",
+      "updatedAtMs": 1766800000000
+    },
+    "summary": {
+      "source": "team_link",
+      "linkPosition": 0,
+      "endpointLabel": "https://api.openai.com/v1",
+      "linkResolved": true,
+      "modelId": "gpt-5.4-codex",
+      "isDefault": true,
+      "updatedBy": null,
+      "updatedAtMs": null
+    },
+    "guardrail": {
+      "mode": "off",
+      "available": false
+    }
+  }
+}

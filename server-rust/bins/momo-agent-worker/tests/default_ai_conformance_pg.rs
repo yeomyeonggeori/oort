@@ -15,13 +15,15 @@
 //! | `the_model_source_decides_not_the_models_name` | decide by comparing the payload model with `AGENT_MODEL` again (#3146 heuristic), or treat an absent `model_source` as `instance_default` |
 //! | `a_row_on_a_chain_hop_calls_that_hop_and_no_other` | keep calling the head link for a position >= 1 |
 //! | `a_row_whose_link_changed_refuses_honestly_and_calls_no_model` | drop the label comparison, or fall back to the head link / `AGENT_MODEL` when it fails |
-//! | `the_summary_row_is_the_welcome_openers_and_the_team_row_is_the_mentions` | read one role for both jobs |
+//! | `the_summary_row_is_the_welcome_openers_and_the_team_row_is_the_mentions` | read one role for both jobs, or keep the opener off the team row while no summary row is picked (#8097) |
+//! | `the_summary_goes_where_the_team_agent_answers_until_a_row_says_otherwise` | (#8097) stop without a `summary` row, skip the `team_agent` row, or walk past a row that no longer resolves |
 //! | `the_default_ai_resolver_names_no_personal_runtime_fact` | let the resolver read a personal profile or subscription table |
 
 use std::sync::Arc;
 
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger, WELCOME_JOB_CREATED_FROM};
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
+use momo_agent_worker::summary::SummaryModel;
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
@@ -728,7 +730,8 @@ async fn a_row_whose_link_changed_refuses_honestly_and_calls_no_model() {
     leave_instance_empty(&su).await;
 }
 
-/// 채널 요약·첫 인사 reads the `summary` row; the mention reads `team_agent`.
+/// 채널 요약·첫 인사 reads the `summary` row; the mention reads `team_agent`. Until a `summary` row is
+/// picked the first greeting goes where the mentions go (#8097).
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn the_summary_row_is_the_welcome_openers_and_the_team_row_is_the_mentions() {
@@ -768,17 +771,155 @@ async fn the_summary_row_is_the_welcome_openers_and_the_team_row_is_the_mentions
         vec!["summary-model".to_string(), "team-model".to_string()]
     );
 
-    // With only the team row stored, the opener keeps the instance default —
-    // the team-agent row is not the summary's.
-    sqlx::query("DELETE FROM provider_default_ai WHERE role = 'summary'")
-        .execute(&su)
-        .await
-        .unwrap();
-    let provider = Arc::new(MockChatProvider::echo());
-    let w = worker(&provider).await;
-    let t2 = seed(&su, INSTANCE_DEFAULT).await;
-    enqueue_welcome(&su, &t2, INSTANCE_DEFAULT, Some("instance_default")).await;
-    drain(&w).await;
-    assert_eq!(provider.calls()[0].model, INSTANCE_DEFAULT);
+    // With only the team row stored the opener follows it; with neither it is the turn it was.
+    for (gone, expected) in [("summary", "team-model"), ("team_agent", INSTANCE_DEFAULT)] {
+        sqlx::query("DELETE FROM provider_default_ai WHERE role = $1")
+            .bind(gone)
+            .execute(&su)
+            .await
+            .unwrap();
+        let provider = Arc::new(MockChatProvider::echo());
+        let w = worker(&provider).await;
+        let other = seed(&su, INSTANCE_DEFAULT).await;
+        enqueue_welcome(&su, &other, INSTANCE_DEFAULT, Some("instance_default")).await;
+        drain(&w).await;
+        let calls = provider.calls();
+        assert_eq!(calls.len(), 1, "without the {gone} row");
+        assert_eq!(calls[0].model, expected, "without the {gone} row");
+        assert_eq!(calls[0].base_url, HEAD_URL);
+    }
+    leave_instance_empty(&su).await;
+}
+
+/// #8097 (owner, 2026-12-28) — nobody has to pick an AI for the summaries: they go where the team agent
+/// answers. A row that is stored and no longer resolves still stops them; neither the next row nor the
+/// team key stands in for it.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_summary_goes_where_the_team_agent_answers_until_a_row_says_otherwise() {
+    /// (position, the address it was picked on, model)
+    type Row = (i32, &'static str, Option<&'static str>);
+    /// (address, key, model)
+    type Call = (&'static str, &'static str, &'static str);
+    /// (name, the team agent's row, the summary's row, where the summary goes or why it rests)
+    type Case = (
+        &'static str,
+        Option<Row>,
+        Option<Row>,
+        Result<Call, &'static str>,
+    );
+    const MOVED: &str = "https://old-gw.example/v1";
+    let cases: [Case; 8] = [
+        (
+            "no row",
+            None,
+            None,
+            Ok((HEAD_URL, HEAD_BEARER, INSTANCE_DEFAULT)),
+        ),
+        (
+            "a summary row only",
+            None,
+            Some((1, HOP_URL, Some("summary-model"))),
+            Ok((HOP_URL, HOP_BEARER, "summary-model")),
+        ),
+        (
+            "a team row only",
+            Some((1, HOP_URL, Some("team-model"))),
+            None,
+            Ok((HOP_URL, HOP_BEARER, "team-model")),
+        ),
+        (
+            "a team row that names no model",
+            Some((0, HEAD_URL, None)),
+            None,
+            Ok((HEAD_URL, HEAD_BEARER, INSTANCE_DEFAULT)),
+        ),
+        (
+            "both",
+            Some((0, HEAD_URL, Some("team-model"))),
+            Some((1, HOP_URL, Some("summary-model"))),
+            Ok((HOP_URL, HOP_BEARER, "summary-model")),
+        ),
+        (
+            "a summary row that moved, a good team row",
+            Some((0, HEAD_URL, Some("team-model"))),
+            Some((1, MOVED, Some("summary-model"))),
+            Err("summary_row_unresolved"),
+        ),
+        (
+            "a team row that moved, no summary row",
+            Some((1, MOVED, Some("team-model"))),
+            None,
+            Err("team_agent_row_unresolved"),
+        ),
+        (
+            "a team row on the head link that moved, no summary row",
+            Some((0, MOVED, None)),
+            None,
+            Err("team_agent_row_unresolved"),
+        ),
+    ];
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    for (name, team, summary, goes) in cases {
+        reset_instance(&su).await;
+        let t = seed(&su, INSTANCE_DEFAULT).await;
+        seed_links(&su, t.human_id, true).await;
+        for (role, row) in [
+            (DefaultAiRole::TeamAgent, team),
+            (DefaultAiRole::Summary, summary),
+        ] {
+            if let Some((position, url, model)) = row {
+                put_row(&su, t.human_id, role, position, url, model).await;
+            }
+        }
+        let provider = Arc::new(MockChatProvider::echo());
+        let w = worker(&provider).await;
+
+        let resolved = w.resolve_summary_model_for_workspace(t.workspace_id).await;
+        let resolved = match &resolved {
+            SummaryModel::Ready { transport, model } => Ok((
+                transport.endpoint.base_url.as_str(),
+                transport.endpoint.bearer.as_str(),
+                model.as_str(),
+            )),
+            SummaryModel::NotConfigured { reason, .. } => Err(*reason),
+            SummaryModel::Transient(error) => panic!("{name}: {error}"),
+        };
+        assert_eq!(resolved, goes, "{name}");
+
+        // While nobody picked one for the summary, it goes where an agent on `AGENT_MODEL` is answered.
+        // Cometto's own turn carries the placeholder `team-ai-default` instead, so where no row names a
+        // model only the link is the same for it.
+        if summary.is_none() {
+            enqueue_mention(&su, &t, INSTANCE_DEFAULT, Some("instance_default")).await;
+            drain(&w).await;
+            let calls = provider.calls();
+            let answered = calls
+                .first()
+                .map(|call| {
+                    (
+                        call.base_url.as_str(),
+                        call.bearer.as_str(),
+                        call.model.as_str(),
+                    )
+                })
+                .ok_or("team_agent_row_unresolved");
+            assert_eq!(resolved, answered, "{name}: the team agent");
+        }
+    }
+
+    // No team key: the team agent cannot answer, and the summaries rest with it.
+    reset_instance(&su).await;
+    let t = seed(&su, INSTANCE_DEFAULT).await;
+    let w = worker(&Arc::new(MockChatProvider::echo())).await;
+    assert!(matches!(
+        w.resolve_summary_model_for_workspace(t.workspace_id).await,
+        SummaryModel::NotConfigured {
+            reason: "no_team_key",
+            ..
+        }
+    ));
     leave_instance_empty(&su).await;
 }

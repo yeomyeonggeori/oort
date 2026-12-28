@@ -8552,8 +8552,11 @@
         (ignored: the event has no replay). It answers `id`, `refreshBefore`,
         `cursor: null` and `truncated: false` once the callback has echoed a
         signed challenge; a failed check is -32015. The granted lifetime is the
-        requested one within 30 minutes and 24 hours. `Mcp-Name` may mirror the
-        event name on subscribe and unsubscribe, and must match it when sent.
+        requested one within 30 minutes and 24 hours. `id` belongs to the
+        connection and the `url`: subscribing the same `url` again answers the
+        same one, also after the subscription ended (ADR-0162 증보 21 DP6).
+        `Mcp-Name` may mirror the event name on subscribe and unsubscribe, and
+        must match it when sent.
 
         `tools/list` and `tools/call` are answered from one intersection of the
         connection's approved scopes, the credential's current scopes and the
@@ -8679,8 +8682,10 @@
         that exact version. It accepts `initialize`,
         `notifications/initialized`, `ping`, a scoped `tools/list`, and an
         unknown-tool `tools/call` error, without issuing a session id. All
-        calls send `Content-Type: application/json` and an `Accept` value that
-        contains both `application/json` and `text/event-stream`. Recognized
+        calls send `Content-Type: application/json`. Every answer is
+        `application/json`: an `Accept` that rules it out is a 406, and none,
+        `*/*` or `application/json` alone do as well as the pair MCP has a
+        client list (ADR-0162 증보 21 DP5). Recognized
         modern errors never silently downgrade to legacy. The two exact
         supported versions are the complete compatibility set.
       security:
@@ -8738,6 +8743,19 @@
           $ref: "#/components/responses/AgentPortUnauthorized"
         "403":
           $ref: "#/components/responses/AgentPortForbidden"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Agent Port responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "408":
           description: >
             The body of an `expression.create` proposal did not arrive within 15
@@ -8764,9 +8782,7 @@
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the Agent Port
-            transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Agent Port responses are private and must never be stored.
@@ -8920,6 +8936,19 @@
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "406":
+          description: >
+            `Accept` rules out `application/json`, or does not parse.
+          headers:
+            Cache-Control:
+              description: Human MCP responses are private and must never be stored.
+              schema:
+                type: string
+                enum: ["private, no-store"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "413":
           description: Request body exceeds the 64 KiB bound.
           headers:
@@ -8933,8 +8962,7 @@
               schema:
                 $ref: "#/components/schemas/AgentPortJSONRPCErrorResponse"
         "415":
-          description: >
-            `Content-Type` or `Accept` does not satisfy the MCP transport contract.
+          description: "`Content-Type` is not `application/json`."
           headers:
             Cache-Control:
               description: Human MCP responses are private and must never be stored.
@@ -9466,18 +9494,24 @@
     get:
       tags: [agents]
       operationId: getProviderDefaultAi
-      summary: Read the 「기본 AI」 team rows (team agent answer, channel summary).
+      summary: Read which AI the team rows run on (team agent answer, channel summary).
       description: >
-        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28).
+        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28), #8097
+        (ADR-0196 증보 2026-12-28).
         Instance-global operator surface with the same boundary as
         `/v1/provider/link` (MOMO-583): a human carrying platform:read, or an
         owner/admin whose verified email is on the instance operator allowlist.
         Everyone else gets 403 and no values — the same verdict the settings
         table uses. A row holds a team link reference (cascade position plus
         the endpoint label it had when chosen) and a model id; never a bearer,
-        path or token. `null` = never chosen, the server decides. The agent
-        worker does not read these rows yet (precedence when it does: the
-        agent's own model, then `teamAgent.modelId`, then `AGENT_MODEL`).
+        path or token. A row nobody picked is answered too, with what the
+        server runs that role on: `summary` follows the `teamAgent` row, and
+        either of them the head team link while no row is stored. Such a row
+        carries `isDefault: true`. `null` = no team key that can be used, so
+        nothing runs. The agent worker reads the rows on every turn: the agent's
+        own model first, then `teamAgent.modelId`, then `AGENT_MODEL`. A row with
+        `linkResolved: false` stops the role; no other link stands in for it. A
+        workspace with team keys of its own runs on those instead.
       security: [{bearerAuth: []}]
       responses:
         "200":
@@ -9494,7 +9528,8 @@
       summary: Change 「기본 AI」 team rows (patch per row).
       description: >
         Same operator boundary as the read. Each row is a patch: omitted keeps
-        it, `null` clears it, an object replaces it. `source` must be
+        it, `null` clears it (the role follows its default again), an object
+        replaces it. `source` must be
         `team_link` — a team row never runs on a personal subscription
         (brief §4.5 invariant 2; the table CHECK refuses it again).
         `linkPosition` must name a configured hop (0 = the provider link or its

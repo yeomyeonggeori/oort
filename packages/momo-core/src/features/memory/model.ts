@@ -221,7 +221,7 @@ export interface MemoryNotice {
     /** Preset name (OpenAI, Anthropic, …), the host of a custom gateway, or 「사용자 지정」 for a guest;
     `host` is the bare host and is absent for a guest looking at a custom gateway. */
     provider?: { name: string; host?: string };
-    /** Absent = the link's default model. */
+    /** Absent = the server's default model, or one only a workspace admin is told (#8097). */
     modelId?: string;
   };
   embeddings: { model: string; location: "local"; sentToProvider: false };

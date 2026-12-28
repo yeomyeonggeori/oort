@@ -23,12 +23,12 @@ use momo_auth::{
     create_hosted_oauth_connection_in_tx, evaluate_personal_seat_scopes_and_read_tier,
     expire_stale_oauth_pending_in_tx, get_hosted_connection_in_tx, list_hosted_artifacts_in_tx,
     list_hosted_connections_in_tx, lock_hosted_connection_auth_mode_in_tx,
-    regenerate_pairing_in_tx, start_hosted_disconnect_in_tx, validate_artifact_evidence,
-    validate_artifact_seeds, validate_artifact_status, validate_channel_ids,
-    validate_hosted_scopes, HostedArtifact, HostedArtifactAck, HostedArtifactAcknowledgement,
-    HostedArtifactSeed, HostedConnection, HostedDisconnectCompletion, HostedDisconnectStart,
-    HostedDisconnectStarted, HostedMutation, Principal, QuickAddScopeError,
-    HOSTED_AGENT_PORT_AUDIENCE,
+    reconcile_hosted_connection_in_tx, regenerate_pairing_in_tx, start_hosted_disconnect_in_tx,
+    validate_artifact_evidence, validate_artifact_seeds, validate_artifact_status,
+    validate_channel_ids, validate_hosted_scopes, HostedArtifact, HostedArtifactAck,
+    HostedArtifactAcknowledgement, HostedArtifactSeed, HostedConnection,
+    HostedDisconnectCompletion, HostedDisconnectStart, HostedDisconnectStarted, HostedMutation,
+    Principal, QuickAddScopeError,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Row};
@@ -36,6 +36,7 @@ use momo_db::{DbError, PgConnection};
 use momo_settings::{
     is_handle_banned_in_tx, normalized_join_display_name, normalized_requested_handle,
 };
+use momo_webhook::agent_events::{end_event_subscription_in_tx, EndReason};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -2008,13 +2009,13 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
     let proved: bool = conn_row.try_get("proved")?;
     let approved_scopes: Vec<String> = conn_row.try_get("approved_scopes")?;
     let active_token_id: Option<Uuid> = conn_row.try_get("active_token_id")?;
-    let Some(token_id) = active_token_id else {
+    if active_token_id.is_none() {
         return Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
             CODE_CONNECTION_NOT_READY,
             "the connection has no active credential; cannot confirm actual permissions",
         )));
-    };
+    }
     if status != "active" || !proved {
         return Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
@@ -2022,24 +2023,19 @@ async fn verify_personal_seat_permissions_for_approval_in_tx(
             "the connection is not active or cannot be seated in this channel",
         )));
     }
-    let token_scopes: Option<Vec<String>> = sqlx::query_scalar(
-        "SELECT scopes \
-           FROM token \
-          WHERE workspace_id = $1 AND id = $2 \
-            AND actor_member_id = $3 \
-            AND kind = 'agent_bearer' \
-            AND credential_class IN ('hosted_active', 'hosted_oauth_access') \
-            AND hosted_connection_id = $4 \
-            AND audience = $5 \
-            AND revoked_at IS NULL \
-            AND (expires_at IS NULL OR expires_at > now()) \
-          FOR SHARE",
-    )
+    let token_scopes: Option<Vec<String>> = sqlx::query_scalar(concat!(
+        "SELECT t.scopes \
+           FROM hosted_agent_connection hc \
+           JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+          WHERE hc.workspace_id = $1 AND hc.id = $2 AND hc.agent_member_id = $3 \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
+          FOR SHARE OF t",
+    ))
     .bind(workspace_id)
-    .bind(token_id)
-    .bind(agent_member_id)
     .bind(connection_id)
-    .bind(HOSTED_AGENT_PORT_AUDIENCE)
+    .bind(agent_member_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(token_scopes) = token_scopes else {
@@ -2780,18 +2776,7 @@ async fn settle_disconnect_started_in_tx(
     trigger: &str,
 ) -> Result<(), momo_db::DbError> {
     let agent_member_id = started.connection.agent_member_id;
-    let suppression =
-        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
-            .await
-            .map_err(momo_db::DbError::from)?;
-    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-    // longer taken comes off, in this tx.
-    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-        conn,
-        workspace_id,
-        agent_member_id,
-    )
-    .await?;
+    let suppression = take_back_agent_work_in_tx(conn, workspace_id, agent_member_id).await?;
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
@@ -2813,6 +2798,76 @@ async fn settle_disconnect_started_in_tx(
     )
     .await?;
     Ok(())
+}
+
+/// The work already handed out to an agent that is no longer connected: jobs suppressed, leases
+/// released, and the eye of a run no longer taken off (ADR-0200 증보 8 L3, #6067).
+async fn take_back_agent_work_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<momo_outbox::HostedWorkSuppression, momo_db::DbError> {
+    let suppression =
+        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
+            .await
+            .map_err(momo_db::DbError::from)?;
+    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await?;
+    Ok(suppression)
+}
+
+/// End an `active` connection that stands on nothing any more, by nobody's hand (HAP-E6): its host
+/// revoked the sign-in (`host_revoked`), or a call came in on a credential that is no longer good
+/// (`credential_invalidated`). The same end as a disconnect start, in the caller's transaction, with
+/// `trigger` in the one audit row.
+///
+/// The event subscription goes first: the change of state takes its row away, and with it the name of
+/// the host its last line has to say ([`end_event_subscription_in_tx`]).
+///
+/// Returns how many live credentials were revoked. `None`: the connection was not `active`, and it is
+/// left as it was.
+pub(crate) async fn end_fallen_connection_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    trigger: &str,
+) -> Result<Option<u64>, momo_db::DbError> {
+    end_event_subscription_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        EndReason::GrantRevoked,
+        None,
+    )
+    .await?;
+    let Some(ended) = reconcile_hosted_connection_in_tx(conn, workspace_id, connection_id)
+        .await
+        .map_err(momo_db::DbError::from)?
+    else {
+        return Ok(None);
+    };
+    let suppression = take_back_agent_work_in_tx(conn, workspace_id, ended.agent_member_id).await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
+            .about(ended.agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .with_schema(
+                "momo.hosted_agent.connection.disconnect_started.v1",
+                json!({
+                    "status": "cleanup_pending",
+                    "suppressed_job_count": suppression.suppressed_jobs,
+                    "released_lease_count": suppression.released_leases,
+                    "trigger": trigger
+                }),
+            ),
+    )
+    .await?;
+    Ok(Some(ended.revoked_credential_count))
 }
 
 /// Why a personal external connection's owner stopped being an active non-guest member
@@ -2888,6 +2943,14 @@ pub(crate) async fn retire_departed_owner_connections_in_tx(
     for (connection_id, agent_member_id, status) in live {
         let mut revoked_credential_count = 0_i64;
         let mut changed = false;
+        end_event_subscription_in_tx(
+            conn,
+            workspace_id,
+            connection_id,
+            EndReason::Disconnected,
+            Some(actor_member_id),
+        )
+        .await?;
         if status == "pairing_pending" {
             let locked: Option<String> = momo_db::sqlx::query_scalar(
                 "SELECT status::text FROM hosted_agent_connection \
@@ -3026,6 +3089,14 @@ pub async fn disconnect(
                     conn,
                     workspace_id,
                     connection_id,
+                )
+                .await?;
+                end_event_subscription_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    EndReason::Disconnected,
+                    Some(actor),
                 )
                 .await?;
                 let started = match start_hosted_disconnect_in_tx(
