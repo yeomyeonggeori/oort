@@ -1818,6 +1818,11 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // cleanup before it takes the run's job and the asker's message — both of which a message that is being
     // written in this room at this moment may want while it holds the counter.
     momo_messaging::lock_channel_counter_in_tx(conn, run.channel_id).await?;
+    let only_asks = super::dm_agents::run_only_asks_in_tx(conn, workspace_id, run_id).await?;
+    if only_asks {
+        super::dm_agents::say_who_takes_it_back_in_tx(conn, workspace_id, run_id, member_id)
+            .await?;
+    }
     let cancelled = cancel_run_and_cleanup_in_tx(
         conn,
         workspace_id,
@@ -1862,8 +1867,11 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // for the archive and any refusal it returns is still an error that rolls back.
     //
     // ADR-0241 D6 (#8175): a conversation that takes nothing new gets no line either.
+    //
+    // ADR-0217 증보 2 (#8126): nor does a request for an agent that is taken back. Its cards say so and by whom, no work was
+    // stopped, and this line would ring whoever was asked.
     let archived = momo_messaging::channel_archived_key_share_in_tx(conn, run.channel_id).await?;
-    let system_message_id = if archived {
+    let system_message_id = if archived || only_asks {
         None
     } else {
         send_cancel_line_in_tx(

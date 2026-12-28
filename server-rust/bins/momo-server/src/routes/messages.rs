@@ -131,6 +131,13 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
             key,
             "origin" | "target_member_id" | "requested_for" | "dm_admission_id"
         )
+        // ADR-0217 증보 2 (#8126): who is still asked, and which request asks the same again. A screen folds a card and
+        // offers to ask again off these two. (`agent_member_id` and `requested_by` beside them are words that other senders
+        // use for their own things: it is `dm_admission_id` that says what card this is.)
+        || matches!(
+            key,
+            super::dm_agents::PROP_WAITING_MEMBER_IDS | super::dm_agents::PROP_SUPERSEDED_BY
+        )
         // ADR-0186 증보 v6 R-e: the channel's one-line result of an approval. `announce: true`
         // is what keeps its push silent (`momo_push` judgment) and `bundle_of` names the approval
         // it is the notice of — a member who could write either could silence their own
@@ -216,9 +223,9 @@ pub(crate) fn is_server_owned_props_entry(key: &str, value: &str) -> bool {
 /// * the clients draw a card or a system line off it. The core's `agentCardModel` draws a
 ///   「작업 완료 리포트」 from `completion_report` + `summary` on a message of **any** type, and the
 ///   system lines (`agent_run_cancelled`, `agent_paused`, `work_session_idle` …) are told apart by
-///   `kind` alone — `type: "system"` / `"approval_request"` is the sender's choice on this route,
-///   so the type is no proof of where a line came from. A member who could write one could post a
-///   「서버가 잰 사실」 that the server never measured (ADR-0220 P1·P3, ADR-0186 D5).
+///   `kind` alone, whatever the message's type is. A member who could write one could post a
+///   「서버가 잰 사실」 that the server never measured (ADR-0220 P1·P3, ADR-0186 D5). A type that only the
+///   server writes is held to the same rule ([`sent_message_type`]).
 /// * a server reader decides on it: the push judgment's arms (`resume_offer` is always sent to
 ///   the `owner_member_id` the props name; `work_session_idle` and `work_session_event` pick an arm
 ///   that wakes nobody else; `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push for group DM
@@ -892,6 +899,48 @@ fn opens_stream(request: &SendMessageRequest) -> Result<bool, ApiError> {
     Ok(true)
 }
 
+/// The code of a send whose `type` is not the sender's to choose.
+pub(crate) const MESSAGE_TYPE_NOT_ALLOWED: &str = "message_type_not_allowed";
+
+/// The type of a message as it is sent (ADR-0217 증보 2, #8126). What only the server writes, only the server writes:
+/// `system` is taken from an agent that announces a refinement with it (ADR-0158 D2) and from nobody else, and
+/// `approval_request` from an agent alone. Every other type is as it was. The server's own lines and cards do not come this way.
+///
+/// Adapters that are out there say a notice as `system`. From an agent that is taken as the words it is, `text`, and the
+/// answer says so: a refusal would end the turn that the notice belongs to.
+fn sent_message_type(
+    label: Option<&str>,
+    by: momo_auth::PrincipalKind,
+    refines: bool,
+) -> Result<MessageType, ApiError> {
+    let Some(label) = label else {
+        return Ok(MessageType::Text);
+    };
+    let message_type = MessageType::from_db_label(label)
+        .ok_or_else(|| ApiError::bad_request("unsupported message type"))?;
+    let an_agent = by == momo_auth::PrincipalKind::Agent;
+    if message_type == MessageType::System && an_agent && !refines {
+        return Ok(MessageType::Text);
+    }
+    let taken = match message_type {
+        MessageType::System => an_agent && refines,
+        MessageType::ApprovalRequest => an_agent,
+        MessageType::Text
+        | MessageType::ToolCall
+        | MessageType::ToolResult
+        | MessageType::Diff
+        | MessageType::Artifact => true,
+    };
+    if taken {
+        return Ok(message_type);
+    }
+    Err(ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        MESSAGE_TYPE_NOT_ALLOWED,
+        "a message of this type is written by the server",
+    ))
+}
+
 /// `POST /v1/workspaces/{ws}/channels/{ch}/messages` — the single write path.
 ///
 /// **An optional `stream` block makes this the opening write of a growing
@@ -949,11 +998,11 @@ pub async fn send(
     // caller's mistake and costs nothing to answer.
     let opens_stream = opens_stream(&request)?;
 
-    let message_type = match request.message_type.as_deref() {
-        None => MessageType::Text,
-        Some(label) => MessageType::from_db_label(label)
-            .ok_or_else(|| ApiError::bad_request("unsupported message type"))?,
-    };
+    let message_type = sent_message_type(
+        request.message_type.as_deref(),
+        principal.kind,
+        request.harness_refine.is_some(),
+    )?;
     // ADR-0158 D1~D4 — shape and vocabulary, on the same "before any connection"
     // rule. The run binding below cannot join it there: it is a tenant read.
     let refine = harness_refine(&request, message_type)?;
@@ -1873,6 +1922,7 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         // The caller authored it and may not rewrite it: the server owns the body.
         | InteractionRefused::ApprovalCardOwned
         | InteractionRefused::HuddleRecordOwned
+        | InteractionRefused::SystemLineOwned
         | InteractionRefused::ServerTemplateOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
@@ -3689,6 +3739,64 @@ mod tests {
         request
     }
 
+    /// ADR-0217 증보 2 (#8126): what only the server writes, only the server writes. What our clients and adapters send
+    /// (`text`, or no type; an agent's tool lines, its question card and its refinement line) is taken as before.
+    #[test]
+    fn a_type_that_only_the_server_writes_is_not_the_senders_to_choose() {
+        use momo_auth::PrincipalKind::{Agent, Human, WorkHost};
+        let refused = |label: &str, by, refines| {
+            let error = sent_message_type(Some(label), by, refines)
+                .expect_err(&format!("{label} from {by:?}, refines: {refines}"));
+            assert_eq!(error.status, StatusCode::BAD_REQUEST);
+            assert!(!error.message.contains("routing"));
+            error.code
+        };
+        for by in [Human, Agent, WorkHost] {
+            assert_eq!(
+                sent_message_type(None, by, false).ok(),
+                Some(MessageType::Text)
+            );
+            for (label, message_type) in [
+                ("text", MessageType::Text),
+                ("tool_call", MessageType::ToolCall),
+                ("tool_result", MessageType::ToolResult),
+                ("diff", MessageType::Diff),
+                ("artifact", MessageType::Artifact),
+            ] {
+                assert_eq!(
+                    sent_message_type(Some(label), by, false).ok(),
+                    Some(message_type)
+                );
+            }
+            assert_eq!(refused("bulletin", by, false), None, "no such type at all");
+        }
+        for by in [Human, WorkHost] {
+            for refines in [false, true] {
+                assert_eq!(
+                    refused("system", by, refines),
+                    Some(MESSAGE_TYPE_NOT_ALLOWED)
+                );
+            }
+            assert_eq!(
+                refused("approval_request", by, false),
+                Some(MESSAGE_TYPE_NOT_ALLOWED)
+            );
+        }
+        assert_eq!(
+            sent_message_type(Some("system"), Agent, true).ok(),
+            Some(MessageType::System)
+        );
+        assert_eq!(
+            sent_message_type(Some("system"), Agent, false).ok(),
+            Some(MessageType::Text),
+            "a notice of an adapter that is out there"
+        );
+        assert_eq!(
+            sent_message_type(Some("approval_request"), Agent, false).ok(),
+            Some(MessageType::ApprovalRequest)
+        );
+    }
+
     /// ADR-0208 D4 — extracting the send composition into `deliver_message_in_tx`
     /// moved no byte of what REST answers: every refusal keeps the status and the
     /// sentence its inline branch produced.
@@ -4454,6 +4562,18 @@ mod tests {
         assert_eq!(
             InteractionRefused::HuddleRecordOwned.to_string(),
             "huddle records are written by the server"
+        );
+    }
+
+    /// Any other line of the server's is refused in the same shape (ADR-0217 증보 2, #8126).
+    #[test]
+    fn a_system_line_refusal_is_a_403_without_a_new_code() {
+        let error = interaction_refusal(InteractionRefused::SystemLineOwned);
+        assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
+        assert_eq!(
+            InteractionRefused::SystemLineOwned.to_string(),
+            "system messages are written by the server"
         );
     }
 

@@ -6706,7 +6706,7 @@
     WorkspaceActionId:
       type: string
       description: >
-        `dm.agent.admit` is raised only by the server after a human DM mention,
+        `dm.agent.admit` is raised only by the server when a person calls an agent into a DM,
         with one approval per other human participant (ADR-0217); agents cannot propose it.
         The closed set of workspace actions an agent may propose (ADR-0186 D1).
         The canonical list is `momo_agent::actions::ACTIONS`; this enum and that

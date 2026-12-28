@@ -13,7 +13,7 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `f1_a_completion_report_card_cannot_be_forged_over_rest` | a person (session JWT) and an agent (REST `messages:write` bearer) each post `kind: completion_report` + `summary` → 201, and neither the echo, the row nor the history page carries `kind`; the ordinary keys ride on | `completion_report` leaves the server-only list, or `props_value` stops consulting it |
-//! | `f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept` | all 21 server-only kinds, each with the message type its reader expects, from both principals → `kind` stripped; a client's own `kind` (`deploy_notice`) is stored as sent | any kind leaves the list (the list here is the test's own, not the server's) |
+//! | `f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept` | every server-only kind, each with the message type its reader expects, from both principals → `kind` stripped, or the whole send refused where the type is the server's own (#8126); a client's own `kind` (`deploy_notice`) is stored as sent | any kind leaves the list (the list here is the test's own, not the server's) |
 //! | `f3_an_edit_cannot_put_a_server_only_kind_on_a_message` | `PATCH …/messages/{id}` with a `props` block rewrites the body and nothing else | the edit request grows a props field that reaches the row |
 //! | `f4_the_agent_port_post_has_no_props_to_forge_with` | `oort_message_post` with a `props` argument is refused and writes nothing; without it the stored props carry no `kind` | the tool's input schema opens, or the handler stops writing `{}` |
 //! | `f5_the_servers_own_writes_keep_their_kind` | false positives 0: the send spine every server writer uses (`send_message_in_tx`, as `momo_app`) stores each of the 21 kinds as written and the history page returns them; tenant B's card never shows in tenant A | the filter moves into the spine (the worker's and the routes' own cards would vanish) |
@@ -279,31 +279,48 @@ async fn f2_every_server_only_kind_is_stripped_and_a_clients_own_kind_is_kept() 
     let mut survived = Vec::new();
     for (who, bearer) in [("person", &f.a.person_jwt), ("agent", &f.bot_bearer)] {
         for (kind, message_type) in SERVER_ONLY_KINDS {
-            let (status, echo) = post(
-                &client,
-                &base,
-                &f.a,
-                bearer,
-                json!({
-                    "clientMsgId": Uuid::new_v4(),
-                    "type": message_type,
-                    "body": "서버가 쓴 줄처럼 보이고 싶은 글",
-                    "props": {
-                        "kind": kind,
-                        "summary": "흉내",
-                        "session_id": Uuid::new_v4().to_string(),
-                        "owner_member_id": f.a.person.to_string(),
-                        "note": "kept"
-                    }
-                }),
-            )
-            .await;
-            assert_eq!(status, 201, "{who} {kind} ({message_type}): {echo}");
-            let id = echo["id"].as_str().expect("message id");
-            let stored = stored_props(&su, id).await;
-            assert_eq!(stored["note"], json!("kept"), "{who} {kind}: {stored}");
-            if stored.get("kind").is_some() {
-                survived.push(format!("{who}:{kind}"));
+            // #8126 (ADR-0217 증보 2): a type only the server writes is refused whole from a person; the
+            // same words as an ordinary line are taken and lose the kind. An agent's `system` is taken
+            // as such words.
+            let servers_own =
+                who == "person" && (message_type == "system" || message_type == "approval_request");
+            let sends: &[(&str, u16)] = if servers_own {
+                &[(message_type, 400), ("text", 201)]
+            } else {
+                &[(message_type, 201)]
+            };
+            for &(sent_as, expected) in sends {
+                let (status, echo) = post(
+                    &client,
+                    &base,
+                    &f.a,
+                    bearer,
+                    json!({
+                        "clientMsgId": Uuid::new_v4(),
+                        "type": sent_as,
+                        "body": "서버가 쓴 줄처럼 보이고 싶은 글",
+                        "props": {
+                            "kind": kind,
+                            "summary": "흉내",
+                            "session_id": Uuid::new_v4().to_string(),
+                            "owner_member_id": f.a.person.to_string(),
+                            "note": "kept"
+                        }
+                    }),
+                )
+                .await;
+                assert_eq!(status, expected, "{who} {kind} ({sent_as}): {echo}");
+                if status != 201 {
+                    assert_eq!(echo["error"]["code"], json!("message_type_not_allowed"));
+                    continue;
+                }
+                assert_ne!(echo["type"], json!("system"), "{who} {kind}: {echo}");
+                let id = echo["id"].as_str().expect("message id");
+                let stored = stored_props(&su, id).await;
+                assert_eq!(stored["note"], json!("kept"), "{who} {kind}: {stored}");
+                if stored.get("kind").is_some() {
+                    survived.push(format!("{who}:{kind}"));
+                }
             }
         }
 

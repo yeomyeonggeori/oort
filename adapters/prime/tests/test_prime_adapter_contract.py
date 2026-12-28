@@ -164,6 +164,34 @@ class WireShape(unittest.TestCase):
             with self.assertRaises(ValueError):
                 client.patch_stream(opened["id"], body="답", rev=1, is_final=True, outcome="exploded")
 
+    def test_a_request_that_blocks_nothing_is_said_in_words(self):
+        """ADR-0217 증보 2: `system` is the server's, so a `notify` is sent as a `text` message.
+
+        What is looked at is what the adapter sends: the server stores the older `system` as
+        `text` too, so the stored type alone would not tell.
+        """
+        with FakeOort() as oort:
+            adapter = PrimeAdapter(
+                StubRpc(),  # type: ignore[arg-type]
+                client_for(oort),
+                AdapterSettings(agent_handle="김인턴"),
+                session_key="ui",
+            )
+            for request_id, method in (("n1", "notify"), ("c1", "confirm")):
+                adapter.handle(
+                    {
+                        "type": "extension_ui_request",
+                        "id": request_id,
+                        "method": method,
+                        "title": "배포할까요?",
+                    }
+                )
+            sent = [request["payload"]["type"] for request in oort.model.requests]
+            self.assertEqual(sent, ["text", "approval_request"])
+            types = [message["type"] for message in oort.model.messages.values()]
+            self.assertEqual(types, ["text", "approval_request"])
+            self.assertEqual(adapter.rpc.sent, [], "neither is answered by the default policy")
+
     def test_a_slice_never_starts_below_one(self):
         with FakeOort() as oort:
             client = client_for(oort)

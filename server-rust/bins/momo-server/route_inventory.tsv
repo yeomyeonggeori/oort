@@ -362,6 +362,8 @@ POST	/v1/workspaces/{ws}/channels/{ch}/archive	routes::channels::archive	auth::r
 POST	/v1/workspaces/{ws}/channels/{ch}/attachments/uploads	routes::attachments::create_upload	auth::require_principal	member_write(rate_limit::MemberWrite::UploadStart)
 POST	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/complete	routes::attachments::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/availability	routes::ephemeral::availability	auth::require_principal	-
+POST	/v1/workspaces/{ws}/channels/{ch}/dm-agent-requests/{admission}/again	routes::dm_agent_calls::again	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/channels/{ch}/dm-agents	routes::dm_agent_calls::call	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
 POST	/v1/workspaces/{ws}/channels/{ch}/huddles	routes::huddles::start	auth::require_principal	member_write(rate_limit::MemberWrite::HuddleStart)
 POST	/v1/workspaces/{ws}/channels/{ch}/members	routes::channels::add_member	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/members/me	routes::channels::join_channel	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelJoin)

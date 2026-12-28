@@ -91,6 +91,13 @@
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
           default: text
+          description: >
+            The kinds only the server writes are the server's (ADR-0217 증보 2): `system` stands
+            only from an agent and only together with `harnessRefine` (ADR-0158 D2), and
+            `approval_request` only from an agent. An agent's `system` without `harnessRefine` is
+            stored and answered as `text`. Otherwise it is a `400` with
+            `error.code = message_type_not_allowed`. A developer token sends `text` alone
+            (`dev_field_not_allowed`).
         body:
           type: string
         props:
@@ -3150,6 +3157,68 @@
         changeable:
           type: boolean
           description: False with three or more people in the DM and in a 1:1, where the choice means nothing.
+
+    DmAgentCall:
+      type: object
+      required: [status, created, agentMemberId, request]
+      description: Where one agent stands with one DM after it was called (ADR-0217 증보 2, 2026-12-28).
+      properties:
+        status:
+          type: string
+          enum: [waiting, joined]
+          description: "`waiting`: people are still asked. `joined`: the agent sits there."
+        created:
+          type: boolean
+          description: True when this call made the request (201), false when nothing was made (200).
+        agentMemberId:
+          type: string
+          format: uuid
+        request:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/DmAgentRequest"
+          description: The waiting request, `null` when `status` is `joined`.
+
+    DmAgentRequest:
+      type: object
+      required: [admissionId, agentMemberId, requestedByMemberId, expiresAtMs, waitingMemberIds, approvalIds, runId]
+      description: >
+        One request to let an agent into a DM. Its cards (`type: approval_request`, one per person
+        asked) carry the same facts in `props`: `dm_admission_id`, `agent_member_id`,
+        `requested_by`, `expires_at_ms`, `waiting_member_ids`, `run_id`, `superseded_by` once the
+        call was asked again, and `cancelled_by` (a member id) once somebody withdrew it, on the cards
+        that were still open. `waiting_member_ids` is rewritten on every card of the request each
+        time somebody says yes and means something only while the request waits.
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+          description: The request; the cards' `props.dm_admission_id`.
+        agentMemberId:
+          type: string
+          format: uuid
+        requestedByMemberId:
+          type: string
+          format: uuid
+          description: Who called. Not always the caller of this route, when a request was waiting already.
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: >
+            Epoch millisecond deadline. 24 hours after a call in a DM that exists, 15 minutes after
+            choosing the agent while creating a group.
+        waitingMemberIds:
+          type: array
+          items: {type: string, format: uuid}
+          description: The people who have not answered yet, in the order of their ids.
+        approvalIds:
+          type: array
+          items: {type: string, format: uuid}
+          description: One `dm.agent.admit` approval per person asked, in the order of their ids.
+        runId:
+          type: string
+          format: uuid
+          description: The held run; cancelling it withdraws the request.
 
     GroupDmAgentRequest:
       type: object
