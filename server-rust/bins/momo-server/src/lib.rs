@@ -3535,9 +3535,20 @@ pub fn build_app(state: AppState) -> Router {
         // ADR-0217 증보 2026-12-28 (#8097) — when the agents of a DM answer. A person's app session only, twice over:
         // in no agent, developer-token, signed-host or push route table, and the handlers ask for FullPersonSession.
         // Each change is a line in the conversation, so it spends the channel-edit budget.
+        //
+        // 증보 2 (#8126) — calling an agent there without a message, and asking again after nobody answered: the same
+        // two walls. What they raise is what an `@` raises, so they spend what a message spends, and the three cannot be
+        // alternated to ask more often.
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/dm-agents",
-            get(routes::dm_agent_answers::list),
+            post(routes::dm_agent_calls::call)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSend))
+                .get(routes::dm_agent_answers::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/dm-agent-requests/{admission}/again",
+            post(routes::dm_agent_calls::again)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSend)),
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode",

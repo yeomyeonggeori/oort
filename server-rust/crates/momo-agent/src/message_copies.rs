@@ -205,6 +205,11 @@ pub fn kept_payload(payload: &Value) -> Value {
             kept.insert(key.into(), id);
         }
     }
+    // Where a request to let an agent into a DM was raised (`momo_messaging::DM_ADMISSION_RAISED_IN_KEY`, ADR-0217 증보 2,
+    // #8126): one fixed word.
+    if payload.get("raised_in") == Some(&json!("conversation")) {
+        kept.insert("raised_in".into(), json!("conversation"));
+    }
     if let Some(connection) = id_at("/initiative/connection_id") {
         kept.insert("initiative".into(), json!({ "connection_id": connection }));
     }
@@ -290,7 +295,7 @@ mod tests {
         let id = Uuid::from_u128(5).to_string();
         for payload in [
             json!({"tool_call": {"id": "call_1", "name": "work.spawn", "arguments": WORDS}, "resume_model": WORDS, "prompt": WORDS}),
-            json!({"question": WORDS, "options": [WORDS], "origin": WORDS}),
+            json!({"question": WORDS, "options": [WORDS], "origin": WORDS, "raised_in": WORDS}),
             json!({"action": {"id": WORDS, "args": {"name": WORDS}, "rationale": WORDS, "pins": {"name": id, "target": WORDS, "channels": [id, WORDS]}}}),
             json!({"origin": "words_an_agent_wrote", "proposed_by": WORDS, "via_ai": {"source": WORDS, "tools": [WORDS]}, "initiative": {"key": "channel.create:words"}}),
             json!(null),
@@ -331,12 +336,13 @@ mod tests {
         assert!(!kept.to_string().contains("words"), "{kept}");
         let seat = json!({
             "origin": "dm_agent_admission", "dm_admission_id": id,
+            (momo_messaging::DM_ADMISSION_RAISED_IN_KEY): momo_messaging::DM_ADMISSION_RAISED_IN_CONVERSATION,
             "action": {"id": crate::actions::ACTION_DM_AGENT_ADMIT, "args": {}, "rationale": null, "pins": {"target": id}},
         });
         assert_eq!(
             kept_payload(&seat),
             json!({
-                "origin": "dm_agent_admission", "dm_admission_id": id,
+                "origin": "dm_agent_admission", "dm_admission_id": id, "raised_in": "conversation",
                 "action": {"id": crate::actions::ACTION_DM_AGENT_ADMIT, "pins": {"target": id}},
             })
         );

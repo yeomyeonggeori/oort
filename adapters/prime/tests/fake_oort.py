@@ -15,6 +15,8 @@ server refuses. Every rule below is one this repo's Rust already enforces:
 * `clientMsgId` is the idempotency key: a repeat returns the stored message and
   does **not** allocate a new `seq`;
 * an opening `stream` block must be `{rev: 0, streaming: true}` and nothing else;
+* `type: "system"` stands only together with a `harnessRefine` block; any other
+  `system` of an agent is stored as `text` (ADR-0217 증보 2);
 * a `harnessRefine` block requires `type: "system"`, a body, `scope:
   "workspace"`, a known `trigger`, and a `clientMsgId` equal to the **derived**
   key `uuid5(b"momo.harnessRefi", refinementId)` — the server refuses any other
@@ -174,6 +176,8 @@ class OortModel:
                 opens_stream = True
 
             message_type = payload.get("type") or "text"
+            if message_type == "system" and payload.get("harnessRefine") is None:
+                message_type = "text"
             refine = self._validate_harness_refine(payload, message_type, client_msg_id)
 
             existing_id = self.by_client_msg_id.get(client_msg_id)

@@ -1017,13 +1017,15 @@ async fn what_is_reported_is_copied_with_the_words_of_its_card() {
         )
         .await;
     w.say(&w.member.jwt, w.room, None, "the line after").await;
+    // A system line under a person. Only the server sends the type (ADR-0217 증보 2), so it is set by hand here.
     let system = w
-        .post(
-            &w.member.jwt,
-            w.room,
-            line("system", "a line of the sender's own", json!({})),
-        )
+        .say(&w.member.jwt, w.room, None, "a line of the sender's own")
         .await;
+    exec(
+        &w.su,
+        &format!("UPDATE message SET type = 'system' WHERE id = '{system}'"),
+    )
+    .await;
     let edited = w.say(&w.member.jwt, w.room, None, "first words").await;
     let path = format!("/messages/{edited}");
     let reply = w

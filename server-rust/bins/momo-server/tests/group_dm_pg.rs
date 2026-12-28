@@ -6728,14 +6728,16 @@ async fn group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_set
     let h2 = w.agent_handle(agent2).await;
 
     let path = format!("/v1/workspaces/{ws}/dms/groups");
-    let create_room = |tok: String, members: Vec<Uuid>, req_id: String| {
+    let create_room = |tok: String, members: Vec<Uuid>, agents: Vec<Uuid>, req_id: String| {
         let http = w.http.clone();
         let url = w.url(&path);
         async move {
             let resp = http
                 .post(&url)
                 .bearer_auth(&tok)
-                .json(&json!({"memberIds": members, "clientRequestId": req_id}))
+                .json(
+                    &json!({"memberIds": ([members, agents].concat()), "clientRequestId": req_id}),
+                )
                 .send()
                 .await
                 .expect("create");
@@ -6745,47 +6747,56 @@ async fn group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_set
             uuid_field(&v, "/channel/id")
         }
     };
-    let ch1 = create_room(
+
+    // ADR-0217 증보 2 (#8126): a call by `@` in a room that is there waits a day and does not count, or three of them would
+    // keep Alice from making any group for that day. Three rooms > cap 2, and she still creates.
+    for n in 0..3 {
+        let called = create_room(
+            alice.token.clone(),
+            vec![bob.id, carol.id],
+            vec![],
+            format!("pend-called-{n}"),
+        )
+        .await;
+        for handle in [&h1, &h2] {
+            let (st, body) = w
+                .call_json(
+                    Method::POST,
+                    &format!("/v1/workspaces/{ws}/channels/{called}/messages"),
+                    &alice.token,
+                    Some(
+                        &json!({"body": format!("@{handle} 와줘"), "clientMsgId": Uuid::new_v4()}),
+                    ),
+                )
+                .await;
+            assert_eq!(st, 201, "{body}");
+        }
+    }
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT channel_id) FROM approval WHERE workspace_id = $1 AND status = 'pending'",
+    )
+    .bind(ws)
+    .fetch_one(&w.su)
+    .await
+    .expect("rooms with a waiting call");
+    assert_eq!(waiting, 3, "the calls do wait");
+
+    // TWO agents chosen with the SAME room (ch1) -> counts as 1 room!
+    create_room(
         alice.token.clone(),
         vec![bob.id, carol.id],
+        vec![agent1, agent2],
         "pend-r1".into(),
     )
     .await;
-    let ch2 = create_room(
-        alice.token.clone(),
-        vec![bob.id, carol.id],
-        "pend-r2".into(),
-    )
-    .await;
-    let ch3 = create_room(
+    // ONE by Bob in ch3 -> must NOT count against Alice!
+    create_room(
         bob.token.clone(),
         vec![alice.id, carol.id],
+        vec![agent1],
         "pend-r3".into(),
     )
     .await;
-
-    // Trigger TWO pending admissions by Alice in the SAME room (ch1) -> counts as 1 room!
-    for handle in [&h1, &h2] {
-        let (st, body) = w
-            .call_json(
-                Method::POST,
-                &format!("/v1/workspaces/{ws}/channels/{ch1}/messages"),
-                &alice.token,
-                Some(&json!({"body": format!("@{handle} 와줘"), "clientMsgId": Uuid::new_v4()})),
-            )
-            .await;
-        assert_eq!(st, 201, "{body}");
-    }
-    // Trigger ONE pending admission by Bob in ch3 -> must NOT count against Alice!
-    let (st_bm, bm) = w
-        .call_json(
-            Method::POST,
-            &format!("/v1/workspaces/{ws}/channels/{ch3}/messages"),
-            &bob.token,
-            Some(&json!({"body": format!("@{h1} 도와줘"), "clientMsgId": Uuid::new_v4()})),
-        )
-        .await;
-    assert_eq!(st_bm, 201, "{bm}");
 
     // Alice has only 1 pending room (ch1 < 2) -> creating a new group DM still succeeds!
     let (st_ok1, ok1) = w
@@ -6801,16 +6812,14 @@ async fn group_dm_pending_admission_rooms_cap_blocks_fourth_and_reopens_when_set
         "1 pending room (2 agents) must stay under cap 2: {ok1}"
     );
 
-    // Now Alice triggers a pending admission in ch2 -> 2 distinct pending rooms (== cap 2).
-    let (st_am2, am2) = w
-        .call_json(
-            Method::POST,
-            &format!("/v1/workspaces/{ws}/channels/{ch2}/messages"),
-            &alice.token,
-            Some(&json!({"body": format!("@{h1} 두번째 방"), "clientMsgId": Uuid::new_v4()})),
-        )
-        .await;
-    assert_eq!(st_am2, 201, "{am2}");
+    // Now Alice makes ch2 with an agent -> 2 distinct pending rooms (== cap 2).
+    let ch2 = create_room(
+        alice.token.clone(),
+        vec![bob.id, carol.id],
+        vec![agent1],
+        "pend-r2".into(),
+    )
+    .await;
 
     let dms_before = w.dm_count(ws).await;
     let (st_blocked, retry, b_blocked) = w
@@ -8093,9 +8102,41 @@ async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
     let lifecycle_kinds = ["group_created", "member_left", "renamed", "agent_invited"];
 
     // 1. Negative control (attack blocked): DM participant forges `type: "system"`
-    //    + each lifecycle `props.kind` over REST -> 201, `kind` stripped from both
-    //    echo and stored row (ordinary keys preserved), and recipients receive DM push.
+    //    + each lifecycle `props.kind` over REST -> 400 and nothing stored (#8126); the
+    //    same line as ordinary words -> 201, `kind` stripped from both echo and stored
+    //    row (ordinary keys preserved), and recipients receive DM push.
     for kind in lifecycle_kinds {
+        for room in [dm1_ch, group_ch] {
+            let (st, refused) = w
+                .call_json(
+                    Method::POST,
+                    &format!("/v1/workspaces/{ws}/channels/{room}/messages"),
+                    &alice.token,
+                    Some(&json!({
+                        "clientMsgId": Uuid::new_v4(),
+                        "type": "system",
+                        "body": format!("서버의 줄 흉내 ({kind})"),
+                        "props": {"kind": kind},
+                    })),
+                )
+                .await;
+            assert_eq!(st, 400, "forged {kind} as a system line: {refused}");
+            assert_eq!(
+                refused["error"]["code"],
+                json!("message_type_not_allowed"),
+                "{refused}"
+            );
+        }
+        let stored: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND body = $2",
+        )
+        .bind(ws)
+        .bind(format!("서버의 줄 흉내 ({kind})"))
+        .fetch_one(&w.su)
+        .await
+        .expect("count the refused lines");
+        assert_eq!(stored, 0, "a refused line is not stored");
+
         // 1a. 1:1 DM: single recipient `bob` receives 1 DM push.
         let (st_1to1, echo_1to1) = w
             .call_json(
@@ -8104,7 +8145,7 @@ async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
                 &alice.token,
                 Some(&json!({
                     "clientMsgId": Uuid::new_v4(),
-                    "type": "system",
+                    "type": "text",
                     "body": format!("1:1 수명 줄 흉내 ({kind})"),
                     "props": {
                         "kind": kind,
@@ -8130,7 +8171,7 @@ async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
                 .fetch_one(&w.su)
                 .await
                 .expect("read stored 1:1 forged message");
-        assert_eq!(stored_type, "system");
+        assert_eq!(stored_type, "text");
         assert!(
             stored_props.get("kind").is_none(),
             "1:1 forged {kind}: stored row must have 0 server-only kind: {stored_props}"
@@ -8156,7 +8197,7 @@ async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
                 &alice.token,
                 Some(&json!({
                     "clientMsgId": Uuid::new_v4(),
-                    "type": "system",
+                    "type": "text",
                     "body": format!("그룹 DM 수명 줄 흉내 ({kind})"),
                     "props": {
                         "kind": kind,
@@ -8178,7 +8219,7 @@ async fn group_dm_forged_lifecycle_system_lines_strip_kind_and_still_push_dm() {
                 .fetch_one(&w.su)
                 .await
                 .expect("read stored group forged message");
-        assert_eq!(grp_type, "system");
+        assert_eq!(grp_type, "text");
         assert!(
             grp_props.get("kind").is_none(),
             "group forged {kind}: stored row must have 0 server-only kind: {grp_props}"

@@ -3646,6 +3646,8 @@ fn admission_send<'a>(
     }
 }
 
+/// `run_input` is the held run's: whether the last yes starts a turn, and with which choice of model (#8126). A choice that
+/// no longer holds is refused here, before anybody's yes is written, because the turn is made in the same transaction.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn reprove_dm_admission_in_tx(
     conn: &mut PgConnection,
@@ -3655,6 +3657,7 @@ pub(crate) async fn reprove_dm_admission_in_tx(
     requester: Uuid,
     target: Uuid,
     connection: Option<Uuid>,
+    run_input: &Value,
 ) -> Result<bool, DbError> {
     let candidates = load_mention_candidates_in_tx(conn, ws, channel).await?;
     let Some(mut agent) = candidates.into_iter().find(|a| a.member_id == target) else {
@@ -3664,6 +3667,20 @@ pub(crate) async fn reprove_dm_admission_in_tx(
         || (connection.is_some() && !agent.hosted_confirmed_by_owner)
     {
         return Ok(false);
+    }
+    if !super::dm_agents::is_admission_only(run_input) {
+        let Ok(requested) = momo_agent::validate_request_routing(run_input.get("routing")) else {
+            return Ok(false);
+        };
+        if resolve_mention_routing_with_shared_runner(
+            &agent,
+            requested.as_ref(),
+            &state.shared_runner_allowed_models,
+        )
+        .is_err()
+        {
+            return Ok(false);
+        }
     }
     agent.is_channel_member = true;
     agent.hosted_channel_approved = true;
@@ -3675,6 +3692,45 @@ pub(crate) async fn reprove_dm_admission_in_tx(
         Some(channel),
     )
     .await
+}
+
+/// `target`, when `requester` may call it into the DM `channel` now (ADR-0217 증보 2, #8126). It asks what an `@` there asks, in
+/// that order: whom the caller may see, the invocation gates with only the seat supplied, and the choice of model. Every no is
+/// the same `None`, so that nobody learns from it which agent there is (ADR-0221 D7).
+pub(crate) async fn callable_into_dm_in_tx(
+    conn: &mut PgConnection,
+    state: &crate::AppState,
+    ws: Uuid,
+    channel: Uuid,
+    requester: Uuid,
+    target: Uuid,
+    requested: Option<&RequestedRouting>,
+) -> Result<Option<MentionCandidate>, DbError> {
+    let visible =
+        momo_messaging::members_visible_to_viewer_in_tx(conn, ws, requester, &[target]).await?;
+    if !visible.contains(&target) {
+        return Ok(None);
+    }
+    let candidates = load_mention_candidates_in_tx(conn, ws, channel).await?;
+    let Some(agent) = candidates.into_iter().find(|a| a.member_id == target) else {
+        return Ok(None);
+    };
+    let mut proposed = agent.clone();
+    proposed.is_channel_member = true;
+    proposed.hosted_channel_approved = true;
+    let attest = state.cohosted.config.attest();
+    let send = admission_send(state, ws, channel, requester, Uuid::nil(), 0, "", &attest);
+    if !dm_admission_invocable_in_tx(conn, &proposed, &send, Some(channel)).await?
+        || resolve_mention_routing_with_shared_runner(
+            &agent,
+            requested,
+            &state.shared_runner_allowed_models,
+        )
+        .is_err()
+    {
+        return Ok(None);
+    }
+    Ok(Some(agent))
 }
 
 /// Prove that `requester` may currently invoke **every** selected agent in

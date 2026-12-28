@@ -23,7 +23,7 @@ already has a type for. What the spike did **not** have and this adds:
 | `tool_execution_update` | transcript only — see below |
 | `tool_execution_end` | a `tool_result` message |
 | `extension_ui_request` (dialog) | an `approval_request` message, answered on stdin |
-| `extension_ui_request` (fire-and-forget) | a `system` message, never answered |
+| `extension_ui_request` (fire-and-forget) | a `text` message, never answered (`system` is the server's, ADR-0217 증보 2) |
 | `compaction_end` (successful) | nothing said; the next automatic refinement is attributed to it |
 | `refine_complete` | a `system` refinement announcement |
 | `agent_end` / EOF | close whatever is open, then check the harness files |
@@ -379,7 +379,7 @@ class PrimeAdapter:
 
         self.client.post_message(
             client_msg_id=stable_key(self.session_key, "ui", request_id or str(method)),
-            message_type="approval_request" if dialog else "system",
+            message_type="approval_request" if dialog else "text",
             body=str(record.get("title") or record.get("message") or method),
             props=props,
         )
