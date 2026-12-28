@@ -338,10 +338,11 @@ pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
     inbox_item_reachable_in_tx, inbox_unread_count_in_tx, inbox_unread_count_within_in_tx,
     list_inbox_in_tx, list_inbox_within_in_tx, make_preview, make_preview_within,
-    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, workspaces_with_expired_inbox_items,
-    InboxChannel, InboxCursor, InboxFilter, InboxItemReadOutcome, InboxItemView, InboxMessage,
-    InboxPage, InboxQuoted, InboxReadAllOutcome, INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT,
-    INBOX_PREVIEW_CHARS, INBOX_READ_RETENTION_DAYS, INBOX_UNREAD_COUNT_CAP,
+    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, somebody_left_meanwhile,
+    workspaces_with_expired_inbox_items, InboxChannel, InboxCursor, InboxFilter,
+    InboxItemReadOutcome, InboxItemView, InboxMessage, InboxPage, InboxQuoted, InboxReadAllOutcome,
+    INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT, INBOX_PREVIEW_CHARS, INBOX_READ_RETENTION_DAYS,
+    INBOX_UNREAD_COUNT_CAP,
 };
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,

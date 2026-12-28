@@ -1870,8 +1870,11 @@ dots처럼 MCP Events로 깨어나는 호스트에는 도어벨을 등록하지 
    구독은 0이다.** 어떤 이름인지는 호스트가 정한다. 목록에 없는 이름으로 청하면
    api 로그(`oort_compose logs api`)에 그 이름이 남는다. 호스트에게 가는 답에는
    이름이 없고, 감사 줄에는 까닭 `not_allowlisted` 만 남는다.
-3. **공간 스위치.** 사람 관리자 세션으로 켠다(`ACCESS_TOKEN` · `WS` ·
-   `WEB_PORT` 는 §3.3.17.3). 화면에는 아직 없다.
+3. **공간 스위치.** 공간 관리자가 호스트의 로그인을 승인할 때 함께 켜진다(ADR-0162
+   증보 23). 그래서 처음 붙이는 공간에서는 할 일이 없다. 이전 판에서 승인한
+   연결이거나 관리자가 꺼 둔 공간이면 손으로 켠다(꺼 둔 것은 승인해도 그대로다).
+   사람 관리자 세션으로 켜고(`ACCESS_TOKEN` · `WS` · `WEB_PORT` 는 §3.3.17.3),
+   화면에는 아직 없다.
 
    ```sh
    curl -sS -X PUT \
@@ -1884,7 +1887,7 @@ dots처럼 MCP Events로 깨어나는 호스트에는 도어벨을 등록하지 
 4. **연결의 승인.** 그 연결에 `agent:inbox:read` 가 승인돼 있어야 한다. 도어벨이
    등록된 연결의 구독은 거절하므로 먼저 해제한다(§3.3.17.3).
 
-**게이트:** 3의 답이 `{"enabled":true,"installEnabled":true}` 이고,
+**게이트:** 같은 주소의 `GET`(또는 3)의 답이 `{"enabled":true,"installEnabled":true}` 이고,
 `oort_compose logs webhook-sender` 에 `agent port event drain idle` 이 없다.
 호스트가 구독한 뒤에는
 `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal` 이
@@ -1897,6 +1900,9 @@ id 라서, 비밀을 id 로 찾는 호스트는 있던 비밀을 그대로 쓸 �
 구독의 수명이 다하거나, 공간 스위치를 끄거나, 연결을 해제하거나, 로그인이
 거두어지면 감사 한 줄 `agent_port.events.ended` 가 남는다. 받는 호스트 이름과
 까닭(`expired` · `switch_off` · `disconnected` · `grant_revoked`)이 들어 있다.
+
+호스트가 스스로 로그아웃하면(`POST /v1/oauth/revoke`) 그 요청에서 연결도 끝난다.
+`connection.status` 는 연결을 해제했을 때와 같은 `cleanup_pending` 이다(§3.3.18.1).
 
 #### 3.3.18 데이터 가져가기
 

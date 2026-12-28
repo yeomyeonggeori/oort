@@ -102,6 +102,7 @@ pub mod huddles;
 /// ADR-0216 D5 / #4661 — the human MCP, `POST /v1/mcp/me` (a developer token's MCP door).
 pub mod human_mcp;
 pub mod inbox;
+pub mod invited_requests;
 pub mod invites;
 pub mod join;
 /// ADR-0243 (#4253) — `GET /join`: the page an invite link opens, its card and its pictures.
@@ -147,6 +148,7 @@ pub mod personal_agents;
 pub mod personal_links;
 /// ADR-0113 증보 2026-10-15 P-S1 (#3859) — official plugin catalog + manifest reads.
 pub mod plugins;
+pub mod posted_keys;
 /// ADR-0160 — declared presence status ③ (durable). The availability ② half is
 /// in [`ephemeral`]; the connection ① half never reaches the server.
 pub mod presence;

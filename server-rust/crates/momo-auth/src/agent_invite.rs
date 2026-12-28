@@ -82,6 +82,15 @@ impl AgentInviteGrant {
     }
 }
 
+/// What the person who makes an invite chooses for it. A renewed invite is made with the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentInviteChoices {
+    pub grant: AgentInviteGrant,
+    /// 「내 비서예요」 (ADR-0162 증보 22, #8092): the agent works for the person who makes this invite. It widens
+    /// nothing; it is one of the three facts behind `work.askedByInviter`.
+    pub is_my_assistant: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentInviteStatus {
     Pending,
@@ -184,6 +193,7 @@ pub struct AgentInvite {
     pub channel_id: Uuid,
     pub invited_by_member_id: Uuid,
     pub approved_scopes: Vec<String>,
+    pub is_my_assistant: bool,
     pub entry: String,
     pub status: AgentInviteStatus,
     pub closed_reason: Option<String>,
@@ -223,6 +233,14 @@ impl AgentInvite {
     pub fn grant(&self) -> Option<AgentInviteGrant> {
         AgentInviteGrant::of(&self.approved_scopes)
     }
+
+    /// What its maker chose, for the invite that renews it. `None` when the stored approval is neither set.
+    pub fn choices(&self) -> Option<AgentInviteChoices> {
+        Some(AgentInviteChoices {
+            grant: self.grant()?,
+            is_my_assistant: self.is_my_assistant,
+        })
+    }
 }
 
 /// The workspace an invite code *claims*, or `None` when the string is not exactly one invite
@@ -255,7 +273,7 @@ fn mint_code(workspace_id: Uuid) -> Result<String, sqlx::Error> {
 
 /// `i` = agent_invite, `hc` = its connection.
 const COLUMNS: &str = "i.id, i.workspace_id, i.connection_id, i.agent_member_id, i.channel_id, \
-    i.invited_by_member_id, i.approved_scopes, i.entry, i.status, i.closed_reason, \
+    i.invited_by_member_id, i.approved_scopes, i.is_my_assistant, i.entry, i.status, i.closed_reason, \
     (EXTRACT(EPOCH FROM i.created_at) * 1000)::bigint AS created_at_ms, \
     (EXTRACT(EPOCH FROM i.expires_at) * 1000)::bigint AS expires_at_ms, \
     (EXTRACT(EPOCH FROM i.redeemed_at) * 1000)::bigint AS redeemed_at_ms, \
@@ -279,6 +297,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<AgentInvite, sqlx::Error> {
         channel_id: row.try_get("channel_id")?,
         invited_by_member_id: row.try_get("invited_by_member_id")?,
         approved_scopes: row.try_get("approved_scopes")?,
+        is_my_assistant: row.try_get("is_my_assistant")?,
         entry: row.try_get("entry")?,
         status: AgentInviteStatus::parse(&status)
             .ok_or_else(|| sqlx::Error::Protocol("unknown agent_invite status".to_string()))?,
@@ -326,15 +345,15 @@ pub async fn insert_agent_invite_in_tx(
     agent_member_id: Uuid,
     channel_id: Uuid,
     invited_by_member_id: Uuid,
-    grant: AgentInviteGrant,
+    choices: AgentInviteChoices,
 ) -> Result<(AgentInvite, String), sqlx::Error> {
     let raw = mint_code(workspace_id)?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO agent_invite \
            (workspace_id, connection_id, agent_member_id, channel_id, invited_by_member_id, \
-            approved_scopes, entry, code_hash, expires_at) \
+            approved_scopes, entry, code_hash, expires_at, is_my_assistant) \
          VALUES ($1, $2, $3, $4, $5, $6, 'direct', digest($7::text, 'sha256'), \
-                 now() + ($8::bigint * interval '1 second')) \
+                 now() + ($8::bigint * interval '1 second'), $9) \
          RETURNING id",
     )
     .bind(workspace_id)
@@ -343,7 +362,8 @@ pub async fn insert_agent_invite_in_tx(
     .bind(channel_id)
     .bind(invited_by_member_id)
     .bind(
-        grant
+        choices
+            .grant
             .scopes()
             .iter()
             .map(ToString::to_string)
@@ -351,6 +371,7 @@ pub async fn insert_agent_invite_in_tx(
     )
     .bind(&raw)
     .bind(AGENT_INVITE_TTL_SECONDS)
+    .bind(choices.is_my_assistant)
     .fetch_one(&mut *conn)
     .await?;
     let invite = get_agent_invite_in_tx(conn, workspace_id, id)

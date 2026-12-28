@@ -1076,6 +1076,73 @@ async fn signal_rejects_owner_only_personal_connector_and_personal_external_agen
     assert_eq!(row.get::<i64, _>("inbox"), 0);
 }
 
+/// #8092 (ADR-0235 D4): an outside agent that is paused or archived does not work in the channel, so a
+/// signal makes no run for it, though its connection stays attached. Control: awake again, the same
+/// address makes one. RED: either clause out of `hosted_works_in_channel_sql`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn signal_makes_no_run_for_a_paused_or_archived_outside_agent() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let app = momo_app_pool_with_max(4).await;
+    let s = seed(&su, "sig-rest").await;
+    let agent = s.hosted;
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'team_registration', classified_at = now() \
+          WHERE member_id = $1",
+    )
+    .bind(agent)
+    .execute(&su)
+    .await
+    .expect("a team agent");
+    let paused = |on: bool| {
+        format!("UPDATE agent_profile SET paused = {on} WHERE agent_member_id = '{agent}'")
+    };
+    let archived = format!(
+        "INSERT INTO team_agent_lifecycle \
+           (workspace_id, agent_member_id, state, archived_at, archived_by, updated_by) \
+         VALUES ('{}', '{agent}', 'archived', now(), '{human}', '{human}')",
+        s.ws,
+        human = s.human
+    );
+    let restored = format!("DELETE FROM team_agent_lifecycle WHERE agent_member_id = '{agent}'");
+    for (label, before, runs) in [
+        ("paused", paused(true), false),
+        ("awake", paused(false), true),
+        ("archived", archived, false),
+        ("restored", restored, true),
+    ] {
+        sqlx::query(&before).execute(&su).await.expect(label);
+        let (_, _, dispatch) = post_and_dispatch(
+            &app,
+            s.ws,
+            s.addr1,
+            s.channel,
+            s.service,
+            &format!("rest-{label}"),
+            &format!("gk-rest-{label}"),
+            open(agent),
+            false,
+            runtime(true),
+        )
+        .await;
+        if runs {
+            assert!(
+                matches!(dispatch, SignalDispatch::CreateRun { agent_member_id, .. } if agent_member_id == agent),
+                "{label}: {dispatch:?}"
+            );
+        } else {
+            assert_eq!(
+                dispatch,
+                SignalDispatch::Blocked(SignalCheck::AgentNotInChannel),
+                "{label}"
+            );
+        }
+    }
+}
+
 /// #7833 (ADR-0235 D2·D4·D5·D9, ADR-0229 R80): missing key fails closed, 4 active vs 4 terminal
 /// statuses, cross-addr/ws isolation, concurrent same-group race (post-lock check), leave/guest/
 /// archive races, ceiling & block order, and real HTTP ingress keeping `switches_on = false`.

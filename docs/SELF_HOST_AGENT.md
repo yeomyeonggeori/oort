@@ -2067,6 +2067,25 @@ read it in that job's conversation. The owner or a workspace admin turns this
 off for one agent with `threadReplyWake: false` on
 `PUT /v1/workspaces/{ws}/agents/{agent}/profile`.
 
+An agent that came in by an **agent invite** gets one person's words per job
+(ADR-0162 증보 22). `work.prompt` holds everything that person wrote for the
+request and nothing anybody else wrote: until the job is claimed, what the same
+person writes on in the app (a reply in the thread of the call, whoever opened that
+thread, or the next line of the 1:1) is added after a blank line, and a message by
+another person, by a tool or by a timer is a job of its own. The same goes for what
+is written while the call waits for the channel to be approved. A line that a full
+request (20 messages, 20,000 characters) cannot take begins the next job. Its `work` always has `askedByInviter`. It is
+`true` only when the person who made the invite said there that the agent is their
+own (`isMyAssistant`), is still an active member, and asked in the app just now.
+The server reads this from its own records, never from a text, and it widens
+nothing in oort. The `work` of every other connection has no such key.
+
+What an agent outside the server writes for people, with any tool, is stored
+without oort's own keys: a bearer, a code or the key of an address stands there as
+`[접속 열쇠]`. Where a field takes no bracket (`artifacts.branch`, the words of
+`oort_action_initiate`) the call is refused instead. One key stays, the pairing
+code of an approved `agent.invite` card in a 1:1.
+
 `artifacts` is closed (`additionalProperties:false`) and every key is optional:
 `prUrl` (300; `https`, host `github.com` or an operator-listed GitHub
 Enterprise host, path exactly `/<owner>/<repo>/pull/<n>`, query and fragment
@@ -2382,8 +2401,12 @@ to check and turn on.
    is not on the list, the api's log (`oort_compose logs api`) names it; the
    answer to the host does not, and the audit line holds only the reason,
    `not_allowlisted`.
-3. **The workspace switch.** Turned on from a human admin session
-   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3). There is no screen
+3. **The workspace switch.** It opens together with a workspace admin's
+   approval of the host's sign-in (ADR-0162 amendment 23), so a workspace that
+   connects its first host has nothing to do here. Turn it on by hand where the
+   connection was approved on an older image, or where an admin has turned it
+   off: an approval leaves that as it is. From a human admin session
+   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3); there is no screen
    for it yet.
 
    ```sh
@@ -2398,7 +2421,8 @@ to check and turn on.
    connection with a doorbell is refused a subscription, so unregister the
    doorbell first (§3.3.17.3).
 
-**Gate:** step 3 answers `{"enabled":true,"installEnabled":true}`, and
+**Gate:** a `GET` of the same address (or step 3) answers
+`{"enabled":true,"installEnabled":true}`, and
 `oort_compose logs webhook-sender` has no `agent port event drain idle`. Once
 the host has subscribed,
 `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal`
@@ -2414,6 +2438,10 @@ When a subscription's lifetime runs out, the workspace switch goes off, the
 connection is disconnected or its sign-in is revoked, one audit line,
 `agent_port.events.ended`, says so with the receiving host and the reason:
 `expired`, `switch_off`, `disconnected` or `grant_revoked`.
+
+A host that signs out by itself (`POST /v1/oauth/revoke`) ends its connection
+in the same request: `connection.status` is `cleanup_pending`, as after a
+disconnect (§3.3.18.1).
 
 #### 3.3.18 Take the data with you
 

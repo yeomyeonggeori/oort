@@ -582,30 +582,76 @@ pub async fn door_open_in_tx(
     })
 }
 
+/// The workspace switch as it is kept: `None` when no admin has ever set it.
+pub async fn workspace_switch_row_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Option<bool>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT enabled FROM agent_port_event_switch WHERE workspace_id = $1")
+            .bind(workspace_id)
+            .fetch_optional(&mut *conn)
+            .await?,
+    )
+}
+
 /// The workspace switch (EV8, P7: off when no row).
 pub async fn workspace_switch_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
 ) -> Result<bool, DbError> {
-    let enabled: Option<bool> =
-        sqlx::query_scalar("SELECT enabled FROM agent_port_event_switch WHERE workspace_id = $1")
-            .bind(workspace_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(enabled.unwrap_or(false))
+    Ok(workspace_switch_row_in_tx(conn, workspace_id)
+        .await?
+        .unwrap_or(false))
+}
+
+/// Open the workspace switch if no admin has ever set it (ADR-0162 증보 23 AS2 · AS3). A row is an
+/// admin's word, on or off, and stays as it is. Returns whether this call opened the switch.
+pub async fn open_unset_workspace_switch_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let opened = sqlx::query(
+        "INSERT INTO agent_port_event_switch (workspace_id, enabled, updated_by, updated_at) \
+         VALUES ($1, true, $2, now()) ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(opened.rows_affected() == 1)
+}
+
+/// How many connections of the workspace that came by a sign-in are attached now
+/// ([`momo_wire::hosted_attached_sql`]): the ones the workspace switch reaches besides one that is
+/// still waiting for its approval (ADR-0162 증보 23 AS1).
+pub async fn count_attached_sign_ins_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT count(*) FROM hosted_agent_connection hc \
+           JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+          WHERE hc.workspace_id = $1 AND hc.auth_mode = 'oauth' AND ",
+        momo_wire::hosted_attached_sql!(),
+    ))
+    .bind(workspace_id)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// Set the workspace switch. Turning it off ends every subscription and pending
 /// verification of the workspace **in this transaction** (EV6), with one
 /// [`AUDIT_ENDED`] line for each connection it ended. Returns
-/// `(previous, subscriptions_ended)`.
+/// `(previous, subscriptions_ended)`; `previous` is `None` when no admin had set it.
 pub async fn set_workspace_switch_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     enabled: bool,
     actor_member_id: Uuid,
-) -> Result<(bool, u64), DbError> {
-    let previous = workspace_switch_in_tx(conn, workspace_id).await?;
+) -> Result<(Option<bool>, u64), DbError> {
+    let previous = workspace_switch_row_in_tx(conn, workspace_id).await?;
     sqlx::query(
         "INSERT INTO agent_port_event_switch (workspace_id, enabled, updated_by, updated_at) \
          VALUES ($1, $2, $3, now()) \
@@ -673,8 +719,8 @@ pub enum EndReason {
     SwitchOff,
     /// A person ended the connection, or its owner left (EV6).
     Disconnected,
-    /// The sign-in behind the connection was revoked, by the host or because a code or a refresh
-    /// token was used twice (EV6).
+    /// The sign-in behind the connection is gone: its host revoked it, a code or a refresh token was
+    /// used twice, or a call came in on a credential that no longer stands (EV6).
     GrantRevoked,
 }
 

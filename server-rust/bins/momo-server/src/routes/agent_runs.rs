@@ -1859,6 +1859,9 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         )
         .await?
     };
+    // 증보 22 WK6 ④ (#8092): this stop is for one person's call. Others may have waited behind its card.
+    super::invited_requests::calls_behind_stopped_run_go_on_in_tx(conn, workspace_id, run_id)
+        .await?;
 
     write_audit(
         conn,

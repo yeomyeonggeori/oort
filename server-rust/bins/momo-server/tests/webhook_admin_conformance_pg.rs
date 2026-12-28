@@ -1800,6 +1800,66 @@ async fn webhook_signal_settings_enforce_eligibility_roles_defaults_notice_and_r
     .execute(&su)
     .await
     .unwrap();
+    // Approved and attached, but resting or archived: not one to be assigned (#8092). Its connection
+    // stays attached meanwhile. RED: either clause out of `hosted_works_in_channel_sql`.
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) \
+         VALUES ($1, $2, $3, false)",
+    )
+    .bind(hosted_agent)
+    .bind(f.workspace)
+    .bind(f.owner)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'team_registration', classified_at = now() \
+          WHERE member_id = $1",
+    )
+    .bind(hosted_agent)
+    .execute(&su)
+    .await
+    .unwrap();
+    let owner_id = f.owner;
+    for (why, close, reopen) in [
+        (
+            "paused",
+            format!(
+                "UPDATE agent_profile SET paused = true WHERE agent_member_id = '{hosted_agent}'"
+            ),
+            format!(
+                "UPDATE agent_profile SET paused = false WHERE agent_member_id = '{hosted_agent}'"
+            ),
+        ),
+        (
+            "archived",
+            format!(
+                "INSERT INTO team_agent_lifecycle \
+                   (workspace_id, agent_member_id, state, archived_at, archived_by, updated_by) \
+                 VALUES ('{}', '{hosted_agent}', 'archived', now(), '{owner_id}', '{owner_id}')",
+                f.workspace
+            ),
+            format!("DELETE FROM team_agent_lifecycle WHERE agent_member_id = '{hosted_agent}'"),
+        ),
+    ] {
+        sqlx::query(&close).execute(&su).await.unwrap();
+        let refused = http
+            .patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&admin)
+            .json(&json!({"assignedAgentId": hosted_agent, "automationStage": "notify_only"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), 400, "{why}");
+        assert_eq!(
+            refused.json::<Value>().await.unwrap()["error"]["code"],
+            "invalid_assigned_agent",
+            "{why}"
+        );
+        sqlx::query(&reopen).execute(&su).await.unwrap();
+    }
+    assert_eq!(db_settings(&pub_id).await, baseline);
     let implicit_open = http
         .patch(format!("{coll}/{pub_id}"))
         .bearer_auth(&admin)

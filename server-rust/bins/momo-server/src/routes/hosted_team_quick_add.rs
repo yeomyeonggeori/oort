@@ -63,8 +63,8 @@ use momo_auth::{
     grant_hosted_channels_in_tx, is_preview_jti_consumed_in_tx, mint_preview_token,
     verify_preview_token, ChannelQuickAddFacts, Principal, PrincipalKind, QuickAddPreviewBinding,
     QuickAddPreviewVerifyError, QuickAddRawReadGrantState, QuickAddScopeError,
-    QuickAddSnapshotInput, QuickAddStoredReadTier, HOSTED_AGENT_PORT_AUDIENCE,
-    HOSTED_QUICK_ADD_AUDIT_VIA, HOSTED_QUICK_ADD_PREVIEW_MAX_BYTES, MAX_HOSTED_APPROVED_CHANNELS,
+    QuickAddSnapshotInput, QuickAddStoredReadTier, HOSTED_QUICK_ADD_AUDIT_VIA,
+    HOSTED_QUICK_ADD_PREVIEW_MAX_BYTES, MAX_HOSTED_APPROVED_CHANNELS,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Row};
@@ -495,6 +495,7 @@ pub(crate) struct WideningTarget {
     invocation_scope: Option<String>,
     connector_owner_human_id: Option<Uuid>,
     paused: bool,
+    archived: bool,
 }
 
 impl WideningTarget {
@@ -509,12 +510,13 @@ impl WideningTarget {
     }
 
     /// The agent's half of 「활성·증명된 확정 팀 연결」 (증보 17 QA1): an active team agent of this workspace that is
-    /// not paused and belongs to nobody in particular. The connection's half is the caller's.
+    /// neither paused nor archived and belongs to nobody in particular. The connection's half is the caller's.
     pub(crate) fn is_ready(&self) -> bool {
         self.is_active_agent
             && self.in_workspace
             && self.classification.as_deref() == Some("team")
             && !self.paused
+            && !self.archived
             && self.invocation_scope.as_deref() != Some("owner_only")
             && self.connector_owner_human_id.is_none()
     }
@@ -559,6 +561,8 @@ pub(crate) async fn share_widening_target_in_tx(
     let Some(row) = row else {
         return Ok(None);
     };
+    // A statement of its own, after the lock: an archive that held the row is seen by it.
+    let archived = momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await?;
     Ok(Some(WideningTarget {
         is_active_agent: row.try_get("is_active_agent")?,
         in_workspace: row.try_get("in_workspace")?,
@@ -569,6 +573,7 @@ pub(crate) async fn share_widening_target_in_tx(
         invocation_scope: row.try_get("invocation_scope")?,
         connector_owner_human_id: row.try_get("connector_owner_human_id")?,
         paused: row.try_get("paused")?,
+        archived,
     }))
 }
 
@@ -958,9 +963,10 @@ pub async fn list_addable(
                         });
                     }
 
-                    // 4. Load active, proved, classified team hosted connections with live token.
+                    // 4. Load attached, classified team hosted connections (증보 21 DP2: a host that
+                    // rests past its access token is still attached, and so is an archived agent's).
                     // Never selects clientInfo, raw secrets, or personal/pending connections.
-                    let rows = sqlx::query(
+                    let rows = sqlx::query(concat!(
                         "SELECT hc.id AS connection_id, \
                                 hc.agent_member_id, \
                                 hc.status::text AS connection_status, \
@@ -977,13 +983,6 @@ pub async fn list_addable(
                            JOIN token t \
                              ON t.workspace_id = hc.workspace_id \
                             AND t.id = hc.active_token_id \
-                            AND t.actor_member_id = hc.agent_member_id \
-                            AND t.kind = 'agent_bearer' \
-                            AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
-                            AND t.hosted_connection_id = hc.id \
-                            AND t.audience = $2 \
-                            AND t.revoked_at IS NULL \
-                            AND (t.expires_at IS NULL OR t.expires_at > now()) \
                            JOIN member m \
                              ON m.workspace_id = hc.workspace_id \
                             AND m.id = hc.agent_member_id \
@@ -1007,15 +1006,17 @@ pub async fn list_addable(
                             AND ap.paused = false \
                            LEFT JOIN membership agent_ms \
                              ON agent_ms.workspace_id = hc.workspace_id \
-                            AND agent_ms.channel_id = $3 \
+                            AND agent_ms.channel_id = $2 \
                             AND agent_ms.member_id = hc.agent_member_id \
                           WHERE hc.workspace_id = $1 \
-                            AND hc.status = 'active' \
-                            AND hc.proved_at IS NOT NULL \
-                            AND hc.active_token_id IS NOT NULL",
-                    )
+                            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                                             WHERE tal.workspace_id = hc.workspace_id \
+                                               AND tal.agent_member_id = hc.agent_member_id \
+                                               AND tal.archived_at IS NOT NULL) \
+                            AND ",
+                        momo_wire::hosted_attached_sql!(),
+                    ))
                     .bind(workspace_id)
-                    .bind(HOSTED_AGENT_PORT_AUDIENCE)
                     .bind(channel_id)
                     .fetch_all(&mut *conn)
                     .await?;
@@ -1332,7 +1333,7 @@ pub async fn approve(
                     // serializing with in-place grant card producers (QA3 §2).
                     let hc_row = sqlx::query(
                         "SELECT id, agent_member_id, status::text AS status, \
-                                auth_mode::text AS auth_mode, proved_at, \
+                                auth_mode::text AS auth_mode, \
                                 active_token_id, approved_channel_ids, approved_scopes \
                            FROM hosted_agent_connection \
                           WHERE workspace_id = $1 AND id = $2 \
@@ -1358,37 +1359,27 @@ pub async fn approve(
                     let agent_member_id: Uuid = hc_row.try_get("agent_member_id")?;
                     let connection_status: String = hc_row.try_get("status")?;
                     let auth_mode: String = hc_row.try_get("auth_mode")?;
-                    let proved_at: Option<chrono::DateTime<Utc>> = hc_row.try_get("proved_at")?;
                     let active_token_id: Option<Uuid> = hc_row.try_get("active_token_id")?;
                     let approved_channel_ids: Vec<Uuid> =
                         hc_row.try_get("approved_channel_ids")?;
                     let approved_scopes: Vec<String> = hc_row.try_get("approved_scopes")?;
 
                     // Lock ④a: active token FOR SHARE (hosted canon: connection -> token -> member).
-                    let live_token_scopes: Option<Vec<String>> =
-                        if let Some(tok_id) = active_token_id {
-                            sqlx::query_scalar(
-                                "SELECT scopes FROM token \
-                                  WHERE workspace_id = $1 AND id = $2 \
-                                    AND actor_member_id = $3 \
-                                    AND kind = 'agent_bearer' \
-                                    AND credential_class IN ('hosted_active', 'hosted_oauth_access') \
-                                    AND hosted_connection_id = $4 \
-                                    AND audience = $5 \
-                                    AND revoked_at IS NULL \
-                                    AND (expires_at IS NULL OR expires_at > now()) \
-                                  FOR SHARE",
-                            )
-                            .bind(workspace_id)
-                            .bind(tok_id)
-                            .bind(agent_member_id)
-                            .bind(connection_id)
-                            .bind(HOSTED_AGENT_PORT_AUDIENCE)
-                            .fetch_optional(&mut *conn)
-                            .await?
-                        } else {
-                            None
-                        };
+                    // The list's own condition, asked again under the connection lock.
+                    let attached_token_scopes: Option<Vec<String>> = sqlx::query_scalar(concat!(
+                        "SELECT t.scopes FROM hosted_agent_connection hc \
+                           JOIN token t \
+                             ON t.workspace_id = hc.workspace_id \
+                            AND t.id = hc.active_token_id \
+                          WHERE hc.workspace_id = $1 AND hc.id = $2 \
+                            AND ",
+                        momo_wire::hosted_attached_sql!(),
+                        " FOR SHARE OF t",
+                    ))
+                    .bind(workspace_id)
+                    .bind(connection_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
 
                     // Lock ④b: target member / agent FOR SHARE OF m (matches channels.rs:1595).
                     let Some(target) =
@@ -1433,9 +1424,9 @@ pub async fn approve(
                         }
                     }
 
-                    // Active, proved, team connection readiness check.
+                    // Attached, team connection readiness check.
                     let (Some(active_token_id), Some(token_scopes)) =
-                        (active_token_id, live_token_scopes)
+                        (active_token_id, attached_token_scopes)
                     else {
                         return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
                             StatusCode::CONFLICT,
@@ -1443,7 +1434,7 @@ pub async fn approve(
                             "hosted connection is not active and ready for quick-add",
                         )));
                     };
-                    if connection_status != "active" || proved_at.is_none() || !target.is_ready() {
+                    if !target.is_ready() {
                         return Err(QuickAddTxError::Refusal(QuickAddRefusal::plain(
                             StatusCode::CONFLICT,
                             CODE_CONNECTION_NOT_READY,
