@@ -201,7 +201,7 @@
   "hostedAgents.quickAdd.disconnected": "接続が切れています · 接続設定で再接続すると追加できます",
   "hostedAgents.quickAdd.permissionChanged": "権限が変更されました · 一覧を更新しました",
   "hostedAgents.quickAdd.unknownScopeTitle": "読み取り範囲を確認できませんでした",
-  "hostedAgents.quickAdd.unknownScopeReason": "既存の承認経路または接続設定で読み取り範囲を確認するまで直接追加できません。",
+  "hostedAgents.quickAdd.unknownScopeReason": "すぐには追加できません · 承認カードか接続設定で読み取り範囲を確認してください。",
   "hostedAgents.quickAdd.teamAdminOnly": "チームエージェントはワークスペース管理者が追加します。必要なら管理者にお願いしてください。",
   "hostedAgents.quickAdd.offline": "オフラインです。再接続すると追加できます。",
   "hostedAgents.quickAdd.restrictedGuests": "#{channel}にはゲストがいるため、チームエージェントを直接追加できません。",

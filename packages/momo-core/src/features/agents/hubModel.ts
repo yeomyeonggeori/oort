@@ -91,17 +91,17 @@ export function runStatusLabel(
 // three functions: "기본값 사용"과 "확인하지 못함"은 다른 말이고, 후자를 전자로
 // 적으면 화면이 서버가 한 적 없는 말을 하게 된다.
 
-/** What this agent is running now. `null` profile = 아직 읽지 못한 상태. */
+/** What this agent is running now. `null` profile = 아직 읽지 못한 상태. `follows` = 고른 모델이 없을 때의 글(`modelFollowLabel`). */
 export function effectiveModelLabel(
-  formatMessage: MessageService["formatMessage"],
   profile: AgentProfile | null,
-  agent: RosterMember
+  agent: RosterMember,
+  follows: string
 ): string {
   const inherited = agent.agentModel?.trim() ?? "";
   const preferred = profile?.modelPref?.trim() ?? "";
   if (!isPlaceholderModel(preferred)) return preferred;
   if (inherited === "") return "지정된 모델 없음";
-  return isPlaceholderModel(inherited) ? formatMessage("directory.hubDetail.followsDefaultAi") : `${inherited} (에이전트 기본)`;
+  return isPlaceholderModel(inherited) ? follows : `${inherited} (에이전트 기본)`;
 }
 
 /**

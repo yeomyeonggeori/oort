@@ -23,6 +23,9 @@ export const DOCK_NARROW_PX = 1160;
 export const DOCK_GAP_PX = 8;
 export const DOCK_MIN_WIDTH_PX = 340;
 export const DOCK_MIN_HEIGHT_PX = 170;
+/** 창의 높이가 이보다 낮으면 터미널이 조금 더 낮아진다: 아래 자리에서 입력 칸이 창 밖으로 잘리지 않게(#8126). */
+export const DOCK_LOW_WINDOW_PX = 520;
+export const DOCK_LOW_MIN_HEIGHT_PX = 150;
 /** 오른쪽에 두었을 때 대화에 남기는 폭. */
 export const CHAT_MIN_WIDTH_PX = 400;
 /** 아래에 두었을 때 대화와 틈에 남기는 높이(머리 · 글 몇 줄 · 입력 칸). */
@@ -40,6 +43,8 @@ export const DOCK_DRAG_THRESHOLD_PX = 6;
 export interface DockBox {
   width: number;
   height: number;
+  /** 창의 높이. 낮은 창에서 가장 낮은 높이를 고른다. 모르면 보통 창으로 본다. */
+  windowHeight?: number;
 }
 
 export interface DockPrefs {
@@ -69,10 +74,11 @@ export function dockPlaceNow(place: DockPlace, windowWidth: number): DockPlace {
 }
 
 /** 그릴 크기(px, 정수). 저장한 값은 바꾸지 않는다. */
-export function dockSize(prefs: Pick<DockPrefs, "width" | "ratio">, box: DockBox): DockBox {
+export function dockSize(prefs: Pick<DockPrefs, "width" | "ratio">, box: DockBox): { width: number; height: number } {
+  const lowest = (box.windowHeight ?? DOCK_LOW_WINDOW_PX) < DOCK_LOW_WINDOW_PX ? DOCK_LOW_MIN_HEIGHT_PX : DOCK_MIN_HEIGHT_PX;
   return {
     width: Math.round(within(prefs.width, DOCK_MIN_WIDTH_PX, box.width - CHAT_MIN_WIDTH_PX - DOCK_GAP_PX)),
-    height: Math.round(within(prefs.ratio * box.height, DOCK_MIN_HEIGHT_PX, box.height - CHAT_MIN_HEIGHT_PX)),
+    height: Math.round(within(prefs.ratio * box.height, lowest, box.height - CHAT_MIN_HEIGHT_PX)),
   };
 }
 

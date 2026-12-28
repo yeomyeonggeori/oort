@@ -201,7 +201,7 @@
   "hostedAgents.quickAdd.disconnected": "Déconnecté · Reconnectez-le dans les réglages avant d’ajouter",
   "hostedAgents.quickAdd.permissionChanged": "Autorisations modifiées · Liste actualisée",
   "hostedAgents.quickAdd.unknownScopeTitle": "Portée de lecture non vérifiée",
-  "hostedAgents.quickAdd.unknownScopeReason": "L’ajout direct est bloqué · Vérifiez la portée de lecture via l’approbation habituelle ou les réglages.",
+  "hostedAgents.quickAdd.unknownScopeReason": "L’ajout direct n’est pas possible · Vérifiez ce qu’il peut lire sur la carte d’approbation ou dans les réglages.",
   "hostedAgents.quickAdd.teamAdminOnly": "Les administrateurs de l’espace ajoutent les agents d’équipe à ce canal. Demandez à un admin.",
   "hostedAgents.quickAdd.offline": "Vous êtes hors ligne. Vous pourrez ajouter des agents une fois reconnecté.",
   "hostedAgents.quickAdd.restrictedGuests": "L’ajout direct d’agents d’équipe est désactivé dans #{channel} car des invités sont présents.",

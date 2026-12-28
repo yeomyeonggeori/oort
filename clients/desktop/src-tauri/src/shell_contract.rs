@@ -772,12 +772,13 @@ fn the_window_is_created_opaque_and_the_private_api_switch_is_a_pair() {
 const PTY_CAPABILITY: &str = include_str!("../capabilities/pty.json");
 const BUILD_RS: &str = include_str!("../build.rs");
 const LIB_RS: &str = include_str!("lib.rs");
-const PTY_COMMANDS: [&str; 5] = [
+const PTY_COMMANDS: [&str; 6] = [
     "pty_spawn",
     "pty_write",
     "pty_resize",
     "pty_kill",
     "pty_ack",
+    "pty_in_front",
 ];
 
 /// Commands inside one `generate_handler![...]` block, `module::` stripped.
@@ -1746,7 +1747,8 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
                     "allow-pty-write",
                     "allow-pty-resize",
                     "allow-pty-kill",
-                    "allow-pty-ack"
+                    "allow-pty-ack",
+                    "allow-pty-in-front"
                 ]
             );
         } else {
@@ -2016,6 +2018,7 @@ fn nothing_but_the_command_table_reaches_the_pty() {
         "pty::pty_resize,",
         "pty::pty_kill,",
         "pty::pty_ack,",
+        "pty::pty_in_front,",
         ".manage(pty::PtyState::default())",
         "if let Some(state) = _app.try_state::<pty::PtyState>() {",
         "if let Some(state) = webview.try_state::<pty::PtyState>() {",
@@ -2184,7 +2187,7 @@ fn nothing_but_the_command_table_reaches_the_pty() {
         .collect();
     assert!(used.is_empty(), "pty.rs uses {used:?}");
 
-    // Exactly the five commands leave the module. `pty_write` must be sync:
+    // Exactly the six commands leave the module. `pty_write` must be sync:
     // only sync commands run in IPC arrival order, and keystroke order is
     // the contract (#2824 R2 — async measured ~42% adjacent swaps). Every
     // other command must be async: they may block, and a sync command runs

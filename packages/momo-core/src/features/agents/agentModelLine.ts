@@ -4,6 +4,9 @@ import { takesFinalForm } from "../../lib/koreanParticle";
 import { resolveAgentExecutionPlaceKind } from "../ai/agentRosterView";
 import { assistantOf } from "../hostedAgents/assistantMember";
 import type { SubscriptionHarnessWire } from "../hostedAgents/model";
+import { isPlaceholderModel } from "../routing/routingModel";
+import { modelLabel } from "../settings/cohostedModels";
+import type { ProviderDefaultAi } from "../settings/defaultAi";
 
 // =============================================================================
 // 밖에서 붙은 에이전트는 모델을 oort가 고르지 않는다 (#8126, ADR-0134 증보 2026-12-28).
@@ -39,6 +42,31 @@ export function outsideModelLine(
   return provider === undefined
     ? formatMessage("directory.hubDetail.modelChosenOutside", names)
     : formatMessage("directory.hubDetail.modelChosenBy", { ...names, provider, providerJosa: josaOf(provider) });
+}
+
+/** 같은 서버의 Hermes가 답하는 에이전트인가. 팀의 기본 AI가 아니라 Hermes에서 정한 모델로 답한다. */
+export function answersWithHermes(agent: RosterMember): boolean {
+  return resolveAgentExecutionPlaceKind(agent) === "same_server";
+}
+
+/** 「기본 AI」 표를 읽어 이름까지 말할 수 있는 에이전트인가. 서버가 기본 AI를 따른다고 한 것만이다. */
+export function namesDefaultAi(agent: RosterMember): boolean {
+  return agent.brain === "instance_default" && isPlaceholderModel(agent.agentModel) && !answersWithHermes(agent);
+}
+
+/**
+ * 모델을 고르지 않은 에이전트가 무엇을 따르는지(#8126). `defaultAi`는 서버의 「기본 AI」 답(`GET /v1/provider/default-ai`)이고 관리자만 받는다:
+ * 받았으면 지금 쓰는 이름까지, 못 받았거나 서버가 이름을 말하지 않으면 앞 절만이다.
+ */
+export function modelFollowLabel(
+  formatMessage: LocaleService["formatMessage"],
+  agent: RosterMember,
+  defaultAi?: ProviderDefaultAi | null
+): string {
+  if (answersWithHermes(agent)) return formatMessage("directory.hubDetail.followsHermes");
+  const follows = formatMessage("directory.hubDetail.followsDefaultAi");
+  const row = namesDefaultAi(agent) ? defaultAi?.teamAgent : null;
+  return row?.linkResolved && !isPlaceholderModel(row.modelId) ? `${follows} · ${modelLabel(row.modelId as string)}` : follows;
 }
 
 /** 「코메토가 쓰는 AI」: 에이전트 화면에서 모델을 말하는 자리의 제목. */

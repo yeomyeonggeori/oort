@@ -201,7 +201,7 @@
   "hostedAgents.quickAdd.disconnected": "Desconectado · Vuelve a conectar en ajustes antes de agregar",
   "hostedAgents.quickAdd.permissionChanged": "Cambiaron los permisos · Lista actualizada",
   "hostedAgents.quickAdd.unknownScopeTitle": "No se pudo verificar el alcance de lectura",
-  "hostedAgents.quickAdd.unknownScopeReason": "No se puede agregar rápido · Verifica el alcance de lectura mediante el flujo de aprobación o ajustes de conexión.",
+  "hostedAgents.quickAdd.unknownScopeReason": "No se puede agregar de inmediato · Revisa qué puede leer en la tarjeta de aprobación o en los ajustes de conexión.",
   "hostedAgents.quickAdd.teamAdminOnly": "Los administradores del espacio agregan agentes del equipo a este canal. Pídelo a un administrador.",
   "hostedAgents.quickAdd.offline": "Sin conexión. Podrás agregar agentes al reconectar.",
   "hostedAgents.quickAdd.restrictedGuests": "No se pueden agregar agentes del equipo rápido en #{channel} porque hay invitados.",

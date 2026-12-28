@@ -100,6 +100,14 @@ describe("크기", () => {
     expect(at(330)).toBe(330);
   });
 
+  it("창의 높이가 520보다 낮으면 아래 터미널의 바닥이 150이 된다: 입력 칸이 잘리지 않는다 (#8126)", () => {
+    const at = (windowHeight: number | undefined) => dockSize(start, { width: 1000, height: 432, windowHeight }).height;
+    expect(at(480)).toBe(150);
+    expect(at(519)).toBe(150);
+    expect(at(520)).toBe(DOCK_MIN_HEIGHT_PX);
+    expect(at(undefined)).toBe(DOCK_MIN_HEIGHT_PX);
+  });
+
   it("두 크기를 따로 기억한다", () => {
     const wide = resizeDock(start, "right", 620, BOX);
     const both = resizeDock(wide, "bottom", 400, BOX);

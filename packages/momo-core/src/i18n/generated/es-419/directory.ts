@@ -197,6 +197,12 @@ export const catalog: MessageCatalog = {
       "value": "Usa la IA predeterminada"
     }
   ],
+  "directory.hubDetail.followsHermes": [
+    {
+      "type": 0,
+      "value": "Responde con el modelo elegido en Hermes"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,

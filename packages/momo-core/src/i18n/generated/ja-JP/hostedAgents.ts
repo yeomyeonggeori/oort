@@ -3303,7 +3303,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "既存の承認経路または接続設定で読み取り範囲を確認するまで直接追加できません。"
+      "value": "すぐには追加できません · 承認カードか接続設定で読み取り範囲を確認してください。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

@@ -30,6 +30,7 @@ export const messageKeys = [
   "directory.defaultIdentity.asleep",
   "directory.hubDetail.aiHeading",
   "directory.hubDetail.followsDefaultAi",
+  "directory.hubDetail.followsHermes",
   "directory.hubDetail.model",
   "directory.hubDetail.modelChosenBy",
   "directory.hubDetail.modelChosenOutside",
@@ -257,6 +258,7 @@ export const argumentSpecs = {
     "josa": "string"
   },
   "directory.hubDetail.followsDefaultAi": {},
+  "directory.hubDetail.followsHermes": {},
   "directory.hubDetail.model": {},
   "directory.hubDetail.modelChosenBy": {
     "agent": "string",
@@ -571,6 +573,7 @@ export interface MessageArgs {
   "directory.defaultIdentity.asleep": Record<string, never>;
   "directory.hubDetail.aiHeading": { agent: string; josa: string };
   "directory.hubDetail.followsDefaultAi": Record<string, never>;
+  "directory.hubDetail.followsHermes": Record<string, never>;
   "directory.hubDetail.model": Record<string, never>;
   "directory.hubDetail.modelChosenBy": { agent: string; josa: string; provider: string; providerJosa: string };
   "directory.hubDetail.modelChosenOutside": { agent: string; josa: string };

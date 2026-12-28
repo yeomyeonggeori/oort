@@ -3,6 +3,7 @@ import moonLight from "@/assets/brand/entry/sky-moon-light.webp";
 import ringDark from "@/assets/brand/entry/sky-ring-dark.webp";
 import ringLight from "@/assets/brand/entry/sky-ring-light.webp";
 import { subscribeEffectiveAppearance, subscribeSystemScheme, systemScheme } from "@/design/theme";
+import { onDensity } from "./density";
 
 // =============================================================================
 // 장면의 하늘 (#8126, owner 확정 A 「별먼지 고리」). 두 층을 하늘의 그라데이션 위에 놓는다: 구운 고리 그림 한 장(.entry-ring)과
@@ -230,14 +231,6 @@ export function startSky(host: HTMLElement, signal: AbortSignal): void {
     sky?.fit();
     sky?.paint(clock);
   };
-  // 배율이 다른 모니터로 창을 옮기면 상자의 크기는 그대로라 ResizeObserver가 부르지 않는다. 지금 배율에서 벗어나는 때를 듣고, 새 배율로 다시 건다.
-  const followDensity = () => {
-    const moved = () => {
-      refit();
-      followDensity();
-    };
-    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener("change", moved, { once: true, signal });
-  };
   // 낮과 밤이 바뀌거나 대비를 바꾸면 걷고 다시 놓는다. 늦게 온 그림이 새 하늘을 덮지 않게 차례를 센다.
   const lay = async () => {
     const mine = (turn += 1);
@@ -267,7 +260,7 @@ export function startSky(host: HTMLElement, signal: AbortSignal): void {
   document.addEventListener("visibilitychange", sync);
   still.addEventListener("change", sync);
   plain.addEventListener("change", lay);
-  followDensity();
+  onDensity(refit, signal);
   signal.addEventListener(
     "abort",
     () => {

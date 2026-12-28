@@ -197,6 +197,12 @@ export const catalog: MessageCatalog = {
       "value": "跟随默认 AI"
     }
   ],
+  "directory.hubDetail.followsHermes": [
+    {
+      "type": 0,
+      "value": "使用 Hermes 中设定的模型回答"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,

@@ -267,6 +267,12 @@ export const catalog: MessageCatalog = {
       "value": "Follows the default AI"
     }
   ],
+  "directory.hubDetail.followsHermes": [
+    {
+      "type": 0,
+      "value": "Answers with the model Hermes is set to"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,

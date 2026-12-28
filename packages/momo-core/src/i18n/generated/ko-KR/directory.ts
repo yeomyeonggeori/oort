@@ -227,6 +227,12 @@ export const catalog: MessageCatalog = {
       "value": "기본 AI를 따라요"
     }
   ],
+  "directory.hubDetail.followsHermes": [
+    {
+      "type": 0,
+      "value": "Hermes가 정한 모델로 답해요"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,

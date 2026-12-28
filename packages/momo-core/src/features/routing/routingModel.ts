@@ -23,14 +23,14 @@
 // 없는 층을 있는 것처럼 그리지 않는다.
 // =============================================================================
 
-import type { LocaleService } from "../../i18n/context";
 import { attachParticle } from "../../lib/koreanParticle";
 
 /**
  * 서버가 모델 자리에 적어 두는, 모델이 아닌 이름. `team-ai-default`는 팀의 기본 AI를 따른다는 뜻이고 `hosted-agent`는 밖에서 붙은
- * 에이전트의 자리다. 화면에 그대로 내지 않고, 고를 수 있는 값으로도 세우지 않는다(#8126).
+ * 에이전트의 자리, `hermes-agent`는 서버 설정이 처음부터 싣고 나가는 이름이다(서버 `PLACEHOLDER_MODEL_NAMES`와 같은 셋). 화면에 그대로
+ * 내지 않고, 고를 수 있는 값으로도 세우지 않는다(#8126).
  */
-const PLACEHOLDER_MODELS: ReadonlySet<string> = new Set(["team-ai-default", "hosted-agent"]);
+const PLACEHOLDER_MODELS: ReadonlySet<string> = new Set(["team-ai-default", "hosted-agent", "hermes-agent"]);
 
 /** 정해진 모델이 없는가: 빈칸이거나 서버의 자리 이름이다. */
 export function isPlaceholderModel(model: string | null | undefined): boolean {
@@ -286,8 +286,8 @@ export function knownAgentModels(
  * 화면이 값을 잃어버린 것처럼 보인다. 상속 라벨은 이미 이 경우를 처리하므로
  * (`agentModelInheritLabel`) 적용 줄도 같은 말을 해야 한다(R1 M4).
  */
-export function appliedModelLabel(model: string): string {
-  return model.trim() === "" ? "지정 없음" : isPlaceholderModel(model) ? "기본 AI" : model;
+export function appliedModelLabel(model: string, follows: string = "기본 AI"): string {
+  return model.trim() === "" ? "지정 없음" : isPlaceholderModel(model) ? follows : model;
 }
 
 /** effort 토큰의 한국어 라벨. 모르는 토큰은 서버가 준 그대로 보여준다. */
@@ -474,11 +474,9 @@ export function clearedEffortNotice(model: string, clearedEffort: string): strin
 
 // ---- 상속 옵션의 라벨 (D3 "상속 (실제값 병기)") ------------------------------
 
-/** 상대가 에이전트 자신의 모델인 상속 옵션. 정해진 모델이 없으면 서버의 자리 이름 대신 「기본 AI를 따라요」다(#8054, #8126). */
-export function agentModelInheritLabel(formatMessage: LocaleService["formatMessage"], agentModel: string): string {
-  return isPlaceholderModel(agentModel)
-    ? formatMessage("directory.hubDetail.followsDefaultAi")
-    : `기본값 (에이전트: ${agentModel})`;
+/** 상대가 에이전트 자신의 모델인 상속 옵션. 정해진 모델이 없으면 서버의 자리 이름 대신 누구를 따르는지다(`modelFollowLabel`, #8054, #8126). */
+export function agentModelInheritLabel(agentModel: string, follows: string): string {
+  return isPlaceholderModel(agentModel) ? follows : `기본값 (에이전트: ${agentModel})`;
 }
 
 /**
