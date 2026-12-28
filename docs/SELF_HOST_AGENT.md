@@ -2087,8 +2087,11 @@ or goes on from its answer to that same person within five minutes, while
 nobody else has written there since the request. The job is exactly a
 mention's, and its `work` has no extra key. The server decides which messages
 these are: your agent is not woken for the others and does not have to judge
-them. Anybody in that conversation can turn the last two off
+them. Anybody in that conversation can turn the last two off, and with them the
+thread replies above
 (`PUT /v1/workspaces/{ws}/channels/{channel}/dm-agents/{agent}/answer-mode`).
+From then on only a message that calls your agent, with an `@` or by its name,
+gives it a job there or joins one that waits.
 
 An agent that came in by an **agent invite** gets one person's words per job
 (ADR-0162 증보 22). `work.prompt` holds everything that person wrote for the

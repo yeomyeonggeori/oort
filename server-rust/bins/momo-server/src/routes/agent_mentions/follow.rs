@@ -14,6 +14,10 @@
 //! No model is asked: a message nobody called an agent with goes to nobody's model because of this file unless a rule says
 //! that it was said to that agent.
 //!
+//! **A message is judged once.** One that goes its way again, because the line whose request it had joined was taken back
+//! (`invited_requests`), is what it was when it was sent, and that is on record ([`DM_COALESCED_ACTION`]): the five minutes
+//! are not counted a second time. What was chosen for the conversation since is asked.
+//!
 //! **A refusal is silent**, as the thread-reply wake's is: an audit row at most and never a line in the conversation, for
 //! nobody called. The one answer there is goes to the sender alone, about a choice of theirs: a `routing` block that cannot
 //! be honoured is their 400, as a mention's is. What is asked **of** the person (the 「확인 뒤 전달」 request, the in-place channel card) is not raised.
@@ -45,11 +49,14 @@ pub(crate) enum FollowUp {
 }
 
 /// Is this message said to an agent although it mentions none, and to which? Then give that agent its turn.
+///
+/// `judged`: it was taken for one to the one agent among `candidates` when it was sent, and goes its way again.
 pub(crate) async fn follow_up_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     candidates: &[MentionCandidate],
     audience: &DmAudience,
+    judged: bool,
 ) -> Result<Result<FollowUp, ApiError>, DbError> {
     let seated = if send.author_is_human && !send.author_is_agent {
         agents_that_follow(audience, send.author_member_id)
@@ -85,15 +92,20 @@ pub(crate) async fn follow_up_in_tx(
         called_only = after.called_only;
         let agent = agents
             .iter()
-            .find(|agent| points_at == Some(agent.member_id));
+            .find(|agent| judged || points_at == Some(agent.member_id))
+            .filter(|agent| {
+                send.typed_now && agent.thread_reply_wake && !called_only.contains(&agent.member_id)
+            });
         if let Some(agent) = agent {
-            let may = send.typed_now
-                && agent.thread_reply_wake
-                && !called_only.contains(&agent.member_id)
-                && has_words(send.body)
-                && !tags_somebody(send.body);
-            if may && !said_to_another_in_tx(&mut *conn, send, agent, goes_on_from).await? {
-                let rule = goes_on_from.map_or(WakeRule::Quote, |_| WakeRule::Answer);
+            let said_to_it = judged
+                || (has_words(send.body)
+                    && !tags_somebody(send.body)
+                    && !said_to_another_in_tx(&mut *conn, send, agent, goes_on_from).await?);
+            if said_to_it {
+                let rule = match after.quoted_author {
+                    Some(quoted) if quoted == agent.member_id => WakeRule::Quote,
+                    _ => WakeRule::Answer,
+                };
                 said_to = Some((*agent, rule));
             }
         }

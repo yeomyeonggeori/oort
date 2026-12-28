@@ -260,15 +260,17 @@ pub(crate) async fn route_agent_mentions_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
-    route_to_in_tx(conn, send, None).await
+    route_to_in_tx(conn, send, None, false).await
 }
 
 /// [`route_agent_mentions_in_tx`], for the agent `only` when it is given: a message that goes its way again
-/// (`invited_requests`) is heard a second time by nobody else it calls.
+/// (`invited_requests`) is heard a second time by nobody else it calls. `said_to_it`: when it was sent it was taken for one
+/// to that agent without an `@`, and it is not judged a second time ([`follow`]).
 pub(crate) async fn route_to_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
     only: Option<Uuid>,
+    said_to_it: bool,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
     let mut candidates =
         load_mention_candidates_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
@@ -325,12 +327,13 @@ pub(crate) async fn route_to_in_tx(
         // #8097 (ADR-0217 증보 2026-12-28): where two people share a DM with an agent, a message may be
         // said to it without a mention. One that answers there only when it is called is woken by no reply
         // in a thread of its own either.
-        let called_only =
-            match follow::follow_up_in_tx(&mut *conn, &send, &candidates, &audience).await? {
-                Ok(follow::FollowUp::Judged(woken)) => return Ok(Ok(woken.into_iter().collect())),
-                Ok(follow::FollowUp::SaidToNobody { called_only }) => called_only,
-                Err(invalid) => return Ok(Err(invalid)),
-            };
+        let followed =
+            follow::follow_up_in_tx(&mut *conn, &send, &candidates, &audience, said_to_it).await?;
+        let called_only = match followed {
+            Ok(follow::FollowUp::Judged(woken)) => return Ok(Ok(woken.into_iter().collect())),
+            Ok(follow::FollowUp::SaidToNobody { called_only }) => called_only,
+            Err(invalid) => return Ok(Err(invalid)),
+        };
         let mut candidates = candidates;
         candidates.retain(|agent| !called_only.contains(&agent.member_id));
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by

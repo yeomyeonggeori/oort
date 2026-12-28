@@ -27,8 +27,11 @@
 //! | `lines_of_one_moment_are_judged_one_after_the_other` | the rows are read before the channel's counter is held |
 //! | `a_second_bubble_joins_the_turn_that_waits` | the fold takes another person's turn, a taken one, or a line that calls |
 //! | `an_invited_agent_is_handed_all_of_one_persons_words` | a line that goes on is only put into the conversation it may read (ADR-0162 증보 22 WK6 ④) |
+//! | `what_joined_a_request_was_asked_too` | only a line that began a turn counts as one said to the agent and as one it answers, or every line that joined one does |
+//! | `what_had_joined_goes_on_when_the_first_line_is_taken_back` | a line that goes its way again is judged a second time, or not asked what was chosen since; one that calls by name goes after the lines under it |
 //! | `the_owners_switch_is_asked_here_too` | `agent.thread_reply_wake` is not asked |
 //! | `called_only_leaves_the_calls` | the choice is not read, or silences a call |
+//! | `called_only_hands_an_invited_agent_the_calls_alone` | a line that calls nobody joins the request that waits, or begins the next one |
 //! | `whoever_sits_there_chooses_and_nobody_else` | a gate of the choice is dropped, or what is so already writes a line |
 //! | `a_room_that_takes_nothing_new_keeps_the_choice_and_takes_no_line` | the line is written past the door of a shut 1:1 |
 //! | `people_talk_and_nobody_answers` | any rule fires on what two people say to each other |
@@ -225,6 +228,42 @@ impl Table {
         self.rig
             .call(token, Method::PUT, &path, Some(json!({"answerMode": mode})))
             .await
+    }
+
+    /// 코메토 came in by an invite, and may hold every turn a test leaves with it. How a connection came in never changes, so
+    /// the row is written past its trigger.
+    async fn came_in_by_an_invite(&self) {
+        self.sql(&format!(
+            "SET session_replication_role = replica; \
+             UPDATE hosted_agent_connection SET entry_path = 'invite' WHERE agent_member_id = '{0}'; \
+             SET session_replication_role = DEFAULT; \
+             UPDATE agent SET max_concurrent_runs = 50 WHERE member_id = '{0}'",
+            self.cometto
+        ))
+        .await;
+    }
+
+    /// 코메토 takes everything that waits: what each job asks for, in the order they were made.
+    async fn handed(&self) -> Vec<String> {
+        let taken = self
+            .rig
+            .w
+            .tool("oort_jobs_claim", json!({"limit": 10}))
+            .await;
+        let jobs = taken["jobs"].as_array().expect("jobs").iter();
+        jobs.map(|job| {
+            job["work"]["prompt"]
+                .as_str()
+                .expect("a prompt")
+                .to_string()
+        })
+        .collect()
+    }
+
+    async fn take_back(&self, who: &Person, line: Uuid) {
+        let path = format!("/messages/{line}");
+        let gone = self.rig.call(&who.jwt, Method::DELETE, &path, None).await;
+        assert_eq!(gone.status, 200, "{}", gone.text);
     }
 }
 
@@ -1430,45 +1469,182 @@ async fn a_second_bubble_joins_the_turn_that_waits() {
 async fn an_invited_agent_is_handed_all_of_one_persons_words() {
     let _guard = test_lock().await;
     let t = Table::laid().await;
-    // How a connection came in never changes, so the row is written past its trigger.
-    t.sql(&format!(
-        "SET session_replication_role = replica; \
-         UPDATE hosted_agent_connection SET entry_path = 'invite' WHERE agent_member_id = '{}'; \
-         SET session_replication_role = DEFAULT",
-        t.cometto
-    ))
-    .await;
-    t.exchange(&t.minsu, t.room).await;
+    t.came_in_by_an_invite().await;
+    let answer = t.exchange(&t.minsu, t.room).await;
     let first = t.say(&t.minsu, t.room, "그럼 모레는?").await;
     assert_eq!(t.woken_by(first).await, ["코메토 answer"]);
-    for (line, rule) in [("오전만 알려 줘", "answer"), ("코메토야 표로 줘", "name")] {
-        let joins = t.say(&t.minsu, t.room, line).await;
-        assert_eq!(t.woken_by(joins).await, [""; 0], "{line}");
+    let like_that = "이거랑 같은 꼴로";
+    for (joins, rule) in [
+        (t.say(&t.minsu, t.room, "오전만 알려 줘").await, "answer"),
+        (t.quote(&t.minsu, t.room, answer, like_that).await, "quote"),
+        (t.say(&t.minsu, t.room, "코메토야 표로 줘").await, "name"),
+    ] {
+        assert_eq!(t.woken_by(joins).await, [""; 0], "{rule}");
         assert_eq!(
             t.audited("agent.dm.coalesced", joins).await,
-            [format!("coalesced_into_queued_run {rule}")],
-            "{line}"
+            [format!("coalesced_into_queued_run {rule}")]
         );
     }
     // The other person's words are a request of their own.
     let hers = t.say(&t.jieun, t.room, "코메토야 내 휴가도 알려 줘").await;
     assert_eq!(t.woken_by(hers).await, ["코메토 name"]);
-    let taken = t.rig.w.tool("oort_jobs_claim", json!({"limit": 10})).await;
-    let mut prompts: Vec<&str> = taken["jobs"]
-        .as_array()
-        .expect("jobs")
-        .iter()
-        .map(|job| job["work"]["prompt"].as_str().expect("a prompt"))
-        .collect();
-    prompts.sort_unstable();
     assert_eq!(
-        prompts,
+        t.handed().await,
         [
-            "그럼 모레는?\n\n오전만 알려 줘\n\n코메토야 표로 줘",
+            "그럼 모레는?\n\n오전만 알려 줘\n\n이거랑 같은 꼴로\n\n코메토야 표로 줘",
             "코메토야 내 휴가도 알려 줘"
-        ],
-        "{taken}"
+        ]
     );
+}
+
+/// A line that called the agent by name was said to it, whomever it names (`a_second_bubble_joins_the_turn_that_waits`). So was
+/// one that joined a request instead of beginning a turn, and the answer is to all of them.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_joined_a_request_was_asked_too() {
+    let _guard = test_lock().await;
+    let t = Table::laid().await;
+    t.came_in_by_an_invite().await;
+    t.exchange(&t.minsu, t.room).await;
+    let first = t.say(&t.minsu, t.room, "그럼 모레는?").await;
+    assert_eq!(t.woken_by(first).await, ["코메토 answer"]);
+    t.say(&t.minsu, t.room, "코메토야 지은이 휴가도 알려 줘")
+        .await;
+    let after_it = t.say(&t.minsu, t.room, "이번 달만").await;
+    assert_eq!(
+        t.audited("agent.dm.coalesced", after_it).await,
+        ["coalesced_into_queued_run answer"]
+    );
+    t.answered().await;
+    let next = t.say(&t.minsu, t.room, "표로 줘").await;
+    assert_eq!(t.woken_by(next).await, ["코메토 answer"]);
+
+    // What 지은 says before the last thing that was asked is not said after it.
+    t.say(&t.jieun, t.room, "저도 볼래요").await;
+    let named = t.say(&t.minsu, t.room, "코메토야 제목도 붙여 줘").await;
+    assert_eq!(t.woken_by(named).await, [""; 0], "it joined");
+    t.answered().await;
+    let next = t.say(&t.minsu, t.room, "고마워. 한 줄로 줄여 줘").await;
+    assert_eq!(t.woken_by(next).await, ["코메토 answer"]);
+
+    // A line that is only written on under a request, in its thread, is handed over with the rest and may be to anybody. Sent
+    // to the conversation as well, it turns to 지은 where it names her,
+    let also_here = |root: Uuid, line: &str| {
+        let body = json!({"clientMsgId": Uuid::new_v4(), "body": line, "rootId": root, "alsoInChannel": true});
+        t.rig.w.post(&t.minsu.jwt, t.room, body)
+    };
+    let under_it = also_here(next, "지은님도 보세요").await;
+    assert_eq!(
+        t.audited("agent.thread_wake.coalesced", under_it).await,
+        ["coalesced_into_queued_run"]
+    );
+    let to_her = t.say(&t.minsu, t.room, "작은 방이 좋아요").await;
+    assert_eq!(t.woken_by(to_her).await, [""; 0]);
+    assert_eq!(t.audited("agent.dm.coalesced", to_her).await, [""; 0]);
+    t.answered().await;
+    // and what she said after the request stays after it. So it does when what joined is taken back before it is handed over.
+    t.exchange(&t.minsu, t.room).await;
+    let asked = t.say(&t.minsu, t.room, "코메토야 오전만").await;
+    t.say(&t.jieun, t.room, "저는 오후가 좋아요").await;
+    also_here(asked, "제목은 빼고").await;
+    let taken_back = t.say(&t.minsu, t.room, "코메토야 표로 줘").await;
+    t.take_back(&t.minsu, taken_back).await;
+    t.answered().await;
+    let to_her = t.say(&t.minsu, t.room, "그럼 두 시요").await;
+    assert_eq!(t.woken_by(to_her).await, [""; 0]);
+
+    // Of two that are asked at once the one that answers last is gone on with, whatever joined the other's request meanwhile.
+    let luna = t.rig.w.script.id;
+    let room = t
+        .conversation(&[&t.minsu, &t.jieun], &[t.cometto, luna])
+        .await;
+    let to_luna = t.say(&t.minsu, room, "@루나 회의실 찾아 줘").await;
+    t.say(&t.minsu, room, "코메토야 내일 일정 알려 줘").await;
+    let joined = t
+        .say(&t.minsu, room, "코메토야 지은이 휴가도 알려 줘")
+        .await;
+    assert_eq!(t.woken_by(joined).await, [""; 0]);
+    t.luna_answers(to_luna).await;
+    let next = t.say(&t.minsu, room, "작은 방으로").await;
+    assert_eq!(t.woken_by(next).await, ["루나 answer"]);
+}
+
+/// A line is judged when it is sent. When the one whose request it had joined is taken back it goes on as what it was, however
+/// long ago the answer came that it goes on from. Only what was chosen since is asked.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_had_joined_goes_on_when_the_first_line_is_taken_back() {
+    let _guard = test_lock().await;
+    let t = Table::laid().await;
+    t.came_in_by_an_invite().await;
+    for only_called in [false, true] {
+        let room = t.conversation(&[&t.minsu, &t.jieun], &[t.cometto]).await;
+        let mut hers = Vec::new();
+        for line in ["회의 자료 여기 모아요", "사진은 여기요", "링크는 여기요"]
+        {
+            hers.push(t.say(&t.jieun, room, line).await);
+        }
+        let answer = t.exchange(&t.minsu, room).await;
+        let first = t.say(&t.minsu, room, "그럼 모레는?").await;
+        let second = t.say(&t.minsu, room, "오전만 알려 줘").await;
+        t.quote(&t.minsu, room, answer, "이거랑 같은 꼴로").await;
+        t.say(&t.minsu, room, "코메토야 표로 줘").await;
+        // The same in a thread of its own, where a line that calls nobody begins the request.
+        let one = t.reply(&t.minsu, room, answer, "하나").await;
+        t.reply(&t.minsu, room, answer, "둘").await;
+        let three = t.reply(&t.minsu, room, answer, "코메토야 셋도").await;
+        assert_eq!(t.woken_by(one).await, ["코메토 thread_reply"]);
+        // And under a call in a thread 지은 opened, where the next call is one with an `@`, or one by name.
+        let mut taken_back = vec![first, one];
+        let (mut under, calls) = (
+            one,
+            ["@코메토 제목도", "코메토야 제목도", "코메토야 사진도"],
+        );
+        for (root, call) in hers.into_iter().zip(calls) {
+            taken_back.push(t.reply(&t.minsu, room, root, "@코메토 요약해 줘").await);
+            t.reply(&t.minsu, room, root, "세 줄로").await;
+            under = t.reply(&t.minsu, room, root, call).await;
+        }
+        // Its words were changed since: it had called the agent all the same.
+        let (path, words) = (format!("/messages/{under}"), json!({"body": "사진도"}));
+        let jwt = &t.minsu.jwt;
+        let edited = t.rig.call(jwt, Method::PATCH, &path, Some(words)).await;
+        assert_eq!(edited.status, 200, "{}", edited.text);
+
+        t.long_ago(answer, "60").await;
+        if only_called {
+            let chosen = t.choose(&t.jieun.jwt, room, t.cometto, "called_only").await;
+            assert_eq!(chosen.status, 200, "{}", chosen.text);
+        }
+        for line in taken_back {
+            t.take_back(&t.minsu, line).await;
+        }
+        let goes_on: &[&str] = if only_called {
+            &[
+                "코메토야 표로 줘",
+                "코메토야 셋도",
+                "@코메토 제목도",
+                "코메토야 제목도",
+            ]
+        } else {
+            &[
+                "오전만 알려 줘\n\n이거랑 같은 꼴로\n\n코메토야 표로 줘",
+                "둘\n\n코메토야 셋도",
+                "세 줄로\n\n@코메토 제목도",
+                "세 줄로\n\n코메토야 제목도",
+                "세 줄로\n\n사진도",
+            ]
+        };
+        assert_eq!(t.handed().await, goes_on, "only called: {only_called}");
+        let of_second: &[&str] = if only_called {
+            &[]
+        } else {
+            &["코메토 answer"]
+        };
+        assert_eq!(t.woken_by(second).await, of_second);
+        // Who called it by name is who asked, as when the line was sent.
+        assert_eq!(t.woken_by(three).await, ["코메토 name"]);
+    }
 }
 
 #[tokio::test]
@@ -1536,6 +1712,59 @@ async fn called_only_leaves_the_calls() {
     t.answered().await;
     let in_its_thread = t.reply(&t.minsu, t.room, answer, "그럼 모레는?").await;
     assert_eq!(t.woken_by(in_its_thread).await, ["코메토 thread_reply"]);
+}
+
+/// An agent that came in by an invite takes its author's next line into the request that waits (ADR-0162 증보 22 WK6 ④). Not one
+/// that was written after the choice and does not call it, on any road; what was written before stays.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn called_only_hands_an_invited_agent_the_calls_alone() {
+    let _guard = test_lock().await;
+    let t = Table::laid().await;
+    t.came_in_by_an_invite().await;
+    for only_called in [false, true] {
+        let room = t.conversation(&[&t.minsu, &t.jieun], &[t.cometto]).await;
+        let hers = t.say(&t.jieun, room, "회의 자료 여기 모아요").await;
+        let answer = t.exchange(&t.minsu, room).await;
+        // Three requests wait: in the conversation, under a call in a thread 지은 opened, and in a thread of its own.
+        t.say(&t.minsu, room, "그럼 모레는?").await;
+        t.reply(&t.minsu, room, hers, "@코메토 요약해 줘").await;
+        t.reply(&t.minsu, room, hers, "세 줄로").await;
+        t.reply(&t.minsu, room, answer, "하나").await;
+        if only_called {
+            let chosen = t.choose(&t.jieun.jwt, room, t.cometto, "called_only").await;
+            assert_eq!(chosen.status, 200, "{}", chosen.text);
+        }
+        t.say(&t.minsu, room, "오전만 알려 줘").await;
+        t.quote(&t.minsu, room, answer, "이거랑 같은 꼴로").await;
+        t.reply(&t.minsu, room, hers, "표로").await;
+        t.reply(&t.minsu, room, answer, "둘").await;
+        // One that the request which waits cannot take begins the next.
+        let harder = json!({"clientMsgId": Uuid::new_v4(), "body": "깊게 봐 줘", "rootId": hers, "routing": {"effort": "high"}});
+        t.rig.w.post(&t.minsu.jwt, room, harder).await;
+        for (root, call) in [
+            (None, "코메토야 표로 줘"),
+            (Some(hers), "코메토야 제목도 붙여 줘"),
+            (Some(answer), "코메토야 셋도"),
+        ] {
+            t.rig.w.say(&t.minsu.jwt, room, root, call).await;
+        }
+        let expected: &[&str] = if only_called {
+            &[
+                "그럼 모레는?\n\n코메토야 표로 줘",
+                "@코메토 요약해 줘\n\n세 줄로\n\n코메토야 제목도 붙여 줘",
+                "하나\n\n코메토야 셋도",
+            ]
+        } else {
+            &[
+                "그럼 모레는?\n\n오전만 알려 줘\n\n이거랑 같은 꼴로\n\n코메토야 표로 줘",
+                "@코메토 요약해 줘\n\n세 줄로\n\n표로",
+                "하나\n\n둘\n\n코메토야 셋도",
+                "깊게 봐 줘\n\n코메토야 제목도 붙여 줘",
+            ]
+        };
+        assert_eq!(t.handed().await, expected, "only called: {only_called}");
+    }
 }
 
 #[tokio::test]

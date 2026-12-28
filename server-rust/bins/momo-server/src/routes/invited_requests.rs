@@ -3,7 +3,7 @@
 //!
 //! | when | what this module does | who calls it |
 //! |---|---|---|
-//! | a person writes on while their request waits | their words join it, or they are a request of their own | `agent_mentions` |
+//! | a person writes on while their request waits | their words join it, or they are a request of their own | `agent_mentions`, and its `follow` for a line without an `@` in a DM two people share |
 //! | a call comes while the in-place card waits | it waits on the card itself: no run, no job (증보 5 G2) | `agent_mentions` |
 //! | a line that calls nobody follows a call of its author in the same thread | it goes where that call is: the card, or the request | `agent_mentions` |
 //! | the card is approved, or its first caller stops | the calls that waited go on | `approvals`, `hosted_seat_approval`, `agent_runs` |
@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 
+use momo_agent::dm_follow::answers_only_when_called_in_tx;
 use momo_agent::in_place_grant::{in_place_channel_facts_in_tx, AUDIT_IN_PLACE_CARD_COALESCED};
 use momo_agent::invited_request::{
     asked_by_inviter_in_tx, begun_by_a_line_in_tx, card_of_run_in_tx,
@@ -71,12 +72,13 @@ pub(super) async fn is_invited_in_tx(
     }
 }
 
-/// Where a message goes on with a request: the top level of a 1:1, or one thread. Two lines at the top level of a channel
-/// are two requests.
-pub(super) fn place_of(one_to_one_dm: bool, root_id: Option<Uuid>) -> Option<RequestPlace> {
+/// Where a message goes on with a request: one thread, or the top level of a conversation that is `one_place`. A 1:1 is, and
+/// so is a DM two people share with the agent for a line that is said to it without an `@` (`agent_mentions::follow`). Two
+/// calls at the top level of a channel are two requests.
+pub(super) fn place_of(one_place: bool, root_id: Option<Uuid>) -> Option<RequestPlace> {
     match root_id {
         Some(root) => Some(RequestPlace::Thread(root)),
-        None => one_to_one_dm.then_some(RequestPlace::DirectMessage),
+        None => one_place.then_some(RequestPlace::DirectMessage),
     }
 }
 
@@ -590,6 +592,10 @@ pub(super) async fn left_behind_in_tx(
 /// request, or ends if there is none. Where no call is gone, only a line that had begun the request itself, the next line
 /// begins it.
 ///
+/// A line that was said to the agent without an `@`, in a DM two people share with it, is a call here: what it was taken for
+/// when it was sent stands, however long ago that was (ADR-0217 증보 2026-12-28). Where 「부를 때만 답하기」 was chosen since,
+/// only what calls the agent goes on, by an `@` or by its name.
+///
 /// To be done when the message is a tombstone, or its words would be in the conversation the new job shows. The caller holds
 /// the channel's counter, as a send does.
 pub(super) async fn what_is_left_goes_on_in_tx(
@@ -611,19 +617,27 @@ pub(super) async fn what_is_left_goes_on_in_tx(
         else {
             continue;
         };
-        let (calling, plain): (Vec<_>, Vec<_>) = left
-            .joined
-            .iter()
-            .partition(|message| names_agent(agent, &message.body));
+        // Where the agent answers only when it is called by now, a line begins nothing (ADR-0217 증보 2026-12-28), and which
+        // of them call it is asked where every message is.
+        let a_line_begins = left.begun_by_a_line
+            && !answers_only_when_called_in_tx(
+                conn,
+                workspace_id,
+                left.channel_id,
+                agent.member_id,
+            )
+            .await?;
+        // In a thread, a line that was said to the agent by its name, or with a quote of it, is a call like one with an `@`.
+        let calls = |message: &WaitedCall| {
+            names_agent(agent, &message.body) || (message.root_id.is_some() && message.call.calls)
+        };
+        let (calling, plain): (Vec<_>, Vec<_>) =
+            left.joined.iter().partition(|message| calls(message));
         let reader = set_read_boundaries_aside(conn).await?;
         for message in calling.into_iter().chain(plain) {
             read_as_its_author_in_tx(conn, message).await?;
             let send = send_of(workspace_id, left.channel_id, message, None, window);
-            if let (true, Some(root_id), false) = (
-                left.begun_by_a_line,
-                message.root_id,
-                names_agent(agent, &message.body),
-            ) {
+            if let (true, Some(root_id), false) = (a_line_begins, message.root_id, calls(message)) {
                 let gate = thread_reply_gate_in_tx(conn, agent, &send).await?;
                 if let DeliveryGate::Open {
                     hosted_connection_id: Some(connection_id),
@@ -638,7 +652,8 @@ pub(super) async fn what_is_left_goes_on_in_tx(
                 }
             }
             // An agent that has no model to answer with is refused here as it is for a send: nothing is written.
-            let _refused = route_to_in_tx(conn, send, Some(agent.member_id)).await?;
+            let (only, said_to_it) = (Some(agent.member_id), message.call.calls);
+            let _refused = route_to_in_tx(conn, send, only, said_to_it).await?;
         }
         restore_read_boundaries(conn, reader).await?;
     }

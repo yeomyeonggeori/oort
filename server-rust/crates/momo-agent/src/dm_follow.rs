@@ -17,7 +17,8 @@ use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::dm::DmAudience;
+use crate::dm::{load_dm_audience_in_tx, DmAudience};
+use crate::entangled::DM_COALESCED_ACTION;
 
 /// How long after an answer the person who asked may go on without calling again.
 pub const FOLLOW_UP_WITHIN_SECONDS: i32 = 5 * 60;
@@ -72,8 +73,9 @@ pub fn agents_that_follow(audience: &DmAudience, author_member_id: Uuid) -> Vec<
 pub struct Answer {
     pub agent_member_id: Uuid,
     pub seq: i64,
-    /// Where the conversation stood when it was asked for: the request, and for work handed over without one the last
-    /// line before that work began. What the two people say is looked at from here, for they talk while an agent works.
+    /// Where the conversation stood when it was asked for: the request, the last line of it when others joined the one that
+    /// began it, and for work handed over without one the last line before that work began. What the two people say is
+    /// looked at from here, for they talk while an agent works.
     pub asked_seq: i64,
 }
 
@@ -104,6 +106,11 @@ pub struct ComesAfter {
 /// **From the request, and not from the answer.** An agent works for a while and the two go on talking. A line of the
 /// other person's in between, and what comes after the answer is said to them. The lines are told apart by `seq`, for of
 /// two that were sent at one moment the later may have begun its transaction first.
+///
+/// **A line that was said to the agent and joined a request asked for its answer as well** ([`DM_COALESCED_ACTION`]). An
+/// agent that came in by an invite is handed what its author calls it for next in the request that waits (ADR-0162 증보 22
+/// WK6 ④), where any other begins a turn for it: the other person may have spoken between the two, and has not since the
+/// last of them.
 ///
 /// Whom an answer was for is what the run says (`on_behalf_of_member_id`, or who handed the work over), and for a line
 /// written outside a run the author of the message it quotes. Not known is nobody.
@@ -139,11 +146,21 @@ pub async fn load_what_it_comes_after_in_tx(
                                      AND quoted_by.id = quoted.author_member_id \
            LEFT JOIN LATERAL ( \
              SELECT line.author_member_id, line.seq, \
-                    COALESCE(request.seq, asked.seq, \
-                             (SELECT max(before.seq) FROM message before \
-                               WHERE before.workspace_id = line.workspace_id AND before.channel_id = line.channel_id \
-                                 AND before.seq < line.seq AND before.seq >= mine.seq - $5 \
-                                 AND before.created_at <= run.created_at)) AS asked_seq, \
+                    GREATEST( \
+                      COALESCE(request.seq, asked.seq, \
+                               (SELECT max(before.seq) FROM message before \
+                                 WHERE before.workspace_id = line.workspace_id AND before.channel_id = line.channel_id \
+                                   AND before.seq < line.seq AND before.seq >= mine.seq - $5 \
+                                   AND before.created_at <= run.created_at)), \
+                      (SELECT max(more.seq) FROM message more \
+                        WHERE more.workspace_id = line.workspace_id AND more.channel_id = line.channel_id \
+                          AND more.seq > request.seq AND more.seq < line.seq AND more.seq >= mine.seq - $5 \
+                          AND more.author_member_id = mine.author_member_id AND more.deleted_at IS NULL \
+                          AND (more.root_id IS NULL OR more.also_in_channel) \
+                          AND EXISTS (SELECT 1 FROM audit_log joined \
+                                       WHERE joined.workspace_id = more.workspace_id AND joined.target_type = 'message' \
+                                         AND joined.target_id = more.id AND joined.run_id = run.id \
+                                         AND joined.action = $6))) AS asked_seq, \
                     author.kind = 'agent' AND line.deleted_at IS NULL AND line.state <> 'deleted' \
                       AND run.status IS DISTINCT FROM 'failed' AND run.status IS DISTINCT FROM 'timed_out' AS answered, \
                     CASE WHEN run.id IS NOT NULL \
@@ -176,6 +193,7 @@ pub async fn load_what_it_comes_after_in_tx(
     .bind(message_id)
     .bind(f64::from(FOLLOW_UP_WITHIN_SECONDS))
     .bind(LINES_LOOKED_BACK)
+    .bind(DM_COALESCED_ACTION)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
@@ -202,8 +220,10 @@ pub async fn load_what_it_comes_after_in_tx(
 /// else is not going on from the answer any more, and may have turned before it came; the words of a line say that too, and
 /// are the caller's to read.
 ///
-/// A line that gave the agent a turn was said to it, whoever else it names. So was one to another agent while this one
-/// worked: whoever asks two at once goes on with the one that answers last.
+/// A line that gave the agent a turn was said to it, whoever else it names, and so was one that was judged to be and joined a
+/// turn that waited. A line that was only written on in a thread, under a call, was not: it may be to anybody, and an `@`
+/// that joined there is not told apart from it. What was said to another agent while this one worked is passed over too:
+/// whoever asks two at once goes on with the one that answers last.
 pub async fn own_lines_since_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -222,6 +242,10 @@ pub async fn own_lines_since_in_tx(
             AND NOT EXISTS (SELECT 1 FROM agent_run turn \
                              WHERE turn.workspace_id = own.workspace_id AND turn.trigger_message_id = own.id \
                                AND (turn.agent_member_id = $4 OR own.seq < $6)) \
+            AND NOT EXISTS (SELECT 1 FROM audit_log joined \
+                             WHERE joined.workspace_id = own.workspace_id AND joined.target_type = 'message' \
+                               AND joined.target_id = own.id AND joined.action = $8 \
+                               AND (joined.subject_member_id = $4 OR own.seq < $6)) \
           ORDER BY own.seq",
     )
     .bind(workspace_id)
@@ -231,6 +255,7 @@ pub async fn own_lines_since_in_tx(
     .bind(answer.asked_seq)
     .bind(answer.seq)
     .bind(before_seq)
+    .bind(DM_COALESCED_ACTION)
     .fetch_all(&mut *conn)
     .await?)
 }
@@ -277,6 +302,23 @@ pub async fn chosen_answer_modes_in_tx(
         .into_iter()
         .map(|(agent, mode)| (agent, AnswerMode::from_wire(&mode).unwrap_or_default()))
         .collect())
+}
+
+/// Does this agent answer in this conversation only when it is called, **now**? What was chosen counts where two people
+/// share a DM with it ([`DmAudience::is_shared_by_two`]): a 1:1 is answered whatever was chosen, and among more people the
+/// rules of a channel stand.
+pub async fn answers_only_when_called_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let audience = load_dm_audience_in_tx(&mut *conn, channel_id).await?;
+    if !audience.is_shared_by_two() {
+        return Ok(false);
+    }
+    let chosen = chosen_answer_modes_in_tx(conn, workspace_id, channel_id).await?;
+    Ok(chosen.contains(&(agent_member_id, AnswerMode::CalledOnly)))
 }
 
 /// Choose for one agent in one conversation. `false`: it was so already, and nothing was written. The caller holds the
