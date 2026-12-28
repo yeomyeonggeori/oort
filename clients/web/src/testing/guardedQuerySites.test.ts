@@ -153,7 +153,7 @@ it('limits raw queries to existing callers', () => {
     'features/hostedAgents/HostedAgentWizard.tsx HostedWizardBody.useQuery HostedWizardBody.useQuery HostedWizardBody.useQuery',
     'features/hostedAgents/HostedConnectionSection.tsx HostedConnectionSection.useQuery HostedConnectionSection.useQuery',
     'features/hostedAgents/OAuthConsentRoute.tsx ConsentBody.useQuery ConsentBody.useQuery',
-    'features/hostedAgents/PersonalAssistantsList.tsx PersonalAssistantsList.useQuery',
+    'features/hostedAgents/PersonalAssistantsList.tsx PersonalAssistantsList.useQuery PersonalAssistantsList.useQuery',
     'features/hostedAgents/SeatRequestDialog.tsx SeatRequestPanel.useQuery',
     'features/hostedAgents/personalRegistration.ts useExternalAgentEntry.useQuery',
     'features/hostedAgents/seatRequests.ts useOwnHostedSeatRequests.useQuery',

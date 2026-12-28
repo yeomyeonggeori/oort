@@ -109,9 +109,12 @@ describe("장소: 내 채널 목록에 있는 채널", () => {
     expect(at([COMETTO, DOTS, SELF, DOHYUN])).toEqual({ kind: "dm", names: ["김도현"], agents: ["코메토", "닷츠"] });
     expect(line(at([SELF, DOHYUN, COMETTO]), "dm")).toBe("DM · 김도현, 코메토 함께");
     expect(line(at([SELF, DOHYUN, SEOYEON, JUNHO, COMETTO]), "dm")).toBe("DM · 김도현, 이서연 외 1명, 코메토 함께");
-    // 사람이 나뿐이면 에이전트들이 곧 이름이고, 에이전트와의 1:1은 그대로다.
+    // 사람이 나뿐이면 에이전트들이 곧 이름이다. 에이전트와의 1:1은 줄의 이름이 이미 그 에이전트라 「DM」만이다. 스레드의 답은 대화의 한 줄과 갈린다.
     expect(at([SELF, COMETTO, DOTS])).toEqual({ kind: "dm", names: ["코메토", "닷츠"] });
-    expect(line(at([SELF, COMETTO]), "dm")).toBe("DM · 코메토");
+    expect(line(at([SELF, COMETTO]), "dm")).toBe("DM");
+    expect(line(at([SELF, COMETTO]), "reply")).toBe("DM");
+    expect(line(at([SELF, COMETTO]), "thread", true)).toBe("스레드 · DM");
+    expect(line(at([SELF, DOHYUN, COMETTO]), "thread", true)).toBe("DM · 김도현, 코메토 함께");
   });
 
   it("명부에서 빠진 상대·나 혼자인 DM은 대화 이름을 정하는 한 함수의 말을 그대로 쓴다", () => {

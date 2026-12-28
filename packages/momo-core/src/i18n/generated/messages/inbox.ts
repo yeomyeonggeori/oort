@@ -40,9 +40,6 @@ export const messageKeys = [
   "inbox.approval.receiptRejected",
   "inbox.approval.rejectSubject",
   "inbox.approval.supersededFallback",
-  "inbox.deadline.daysLeft",
-  "inbox.deadline.hoursLeft",
-  "inbox.deadline.minutesLeft",
   "inbox.deadline.passed",
   "inbox.detail.back",
   "inbox.detail.label",
@@ -276,15 +273,6 @@ export const argumentSpecs = {
     "subject": "string"
   },
   "inbox.approval.supersededFallback": {},
-  "inbox.deadline.daysLeft": {
-    "count": "number"
-  },
-  "inbox.deadline.hoursLeft": {
-    "count": "number"
-  },
-  "inbox.deadline.minutesLeft": {
-    "count": "number"
-  },
   "inbox.deadline.passed": {},
   "inbox.detail.back": {},
   "inbox.detail.label": {},
@@ -617,9 +605,6 @@ export interface MessageArgs {
   "inbox.approval.receiptRejected": Record<string, never>;
   "inbox.approval.rejectSubject": { subject: string };
   "inbox.approval.supersededFallback": Record<string, never>;
-  "inbox.deadline.daysLeft": { count: number };
-  "inbox.deadline.hoursLeft": { count: number };
-  "inbox.deadline.minutesLeft": { count: number };
   "inbox.deadline.passed": Record<string, never>;
   "inbox.detail.back": Record<string, never>;
   "inbox.detail.label": Record<string, never>;

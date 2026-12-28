@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { DOORBELL_PRECHECK_ITEMS, DOORBELL_PRECHECK_NOTE } from "./doorbell";
 import { EXTERNAL_PICKER_COPY, externalPresetCards, externalPresetSeed, numberedIdentitySeed } from "./externalPresets";
 
@@ -30,6 +32,15 @@ describe("externalPresetCards (#3523)", () => {
     const dots = externalPresetCards("detected").find((c) => c.id === "dots");
     expect(dots).toMatchObject({ state: "soon", recommended: false, badge: "곧 지원" });
     expect(externalPresetSeed("generic")).toEqual({ displayName: "", handle: "" });
+  });
+
+  it("서버가 로그인으로 붙는 문을 열면 닷츠도 고를 수 있고, 다른 줄은 그대로다 (#8092)", () => {
+    const formatMessage = createMessageCopy({ messageLocale: "ko-KR", catalog });
+    const open = externalPresetCards("detected", { formatMessage });
+    expect(open.at(-1)).toEqual({
+      id: "dots", title: "닷츠", note: "고른 채널의 지난 대화까지 · OpenAI", state: "available", recommended: false, badge: null,
+    });
+    expect(open.slice(0, -1)).toEqual(externalPresetCards("detected", null).slice(0, -1));
   });
 
   it("그록봇 시작 값은 감지 서명의 이름과 같다", () => {

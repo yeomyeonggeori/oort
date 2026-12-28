@@ -23,6 +23,141 @@ export const catalog: MessageCatalog = {
       "value": "assistant"
     }
   ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "데려오기"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "oort의 AI › 외부 연결 › 개인 비서에서 닷츠를 데려온 뒤, ChatGPT에서 「연결」을 다시 눌러 주세요."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "승인하면 ChatGPT를 여는 창이 떠요. 「열기」까지 누르면 끝나요."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요. 이미 붙은 앱 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개에도 알려요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "ChatGPT에서 「연결」을 다시 눌러 주세요."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "아직 안 들어왔어요"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT 열기"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "주소를 이미 넣었으면 ChatGPT에서 「연결」만 눌러요."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "「사용자 지정 MCP 서버 추가」를 고르고, 열리는 oort 화면에서 승인하면 들어와요."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "ChatGPT 앱 › 플러그인 › 추가에 이 주소를 넣어요"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "ChatGPT를 여는 창에서 「열기」까지 누르면 끝나요."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "브라우저에서 「열기」를 눌러 주세요"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "고른 채널의 지난 대화까지 · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "다시 연결"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "연결을 만들지 못했어요. 이 서버가 지금은 닷츠를 받지 않아요."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "시간이 지났어요"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "다시 연결한 뒤 ChatGPT에서 「연결」을 눌러 주세요."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,

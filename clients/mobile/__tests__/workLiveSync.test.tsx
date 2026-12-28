@@ -1,4 +1,4 @@
-import {readStateRailChannelName} from '@momo/core/features/inbox/serverInbox';
+import {readStateRailChannelName, TEAM_MEMORY_ADMIN_NOTIFIED_EVENT} from '@momo/core/features/inbox/serverInbox';
 import {focusManager} from '@tanstack/react-query';
 import {act, fireEvent, screen, waitFor} from '@testing-library/react-native';
 
@@ -69,6 +69,19 @@ it('인박스를 열어 둔 채 새 확인이 오면, 누르지 않아도 줄과
   await signal(frame(12));
   await waitFor(() => expect(screen.queryByTestId('work-confirm-row-step-4')).toBeNull());
   expect(badge()).toBeNull();
+});
+
+it('팀 기억 알림이 오면 인박스의 줄과 탭의 수가 함께 선다 (#8126)', async () => {
+  const state = {...world(), notices: [] as Record<string, unknown>[]};
+  await open(state);
+  fireEvent.press(screen.getByTestId('tab-inbox'));
+  await settle(1_000);
+  expect(badge()).toBeNull();
+  state.notices.push({id: 'tm-1', kind: 'rollout_required', summaryLine: '정해 주세요', createdAt: new Date(0).toISOString(), readAt: null});
+  await signal({type: TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, v: 1, payload: {}});
+  await waitFor(() => expect(screen.getByTestId('team-memory-notice-row-tm-1')).toBeTruthy());
+  expect(badge()).toHaveTextContent('1');
+  expect(screen.getByTestId('inbox-section-todo-count')).toHaveTextContent('1');
 });
 
 it('여럿이 한꺼번에 오면 한 번만 묻고, 끊이지 않고 와도 미루지 않는다', async () => {

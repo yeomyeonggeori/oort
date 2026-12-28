@@ -3,6 +3,12 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "App de ChatGPT"
+    }
+  ],
   "hostedAgents.assistant.ownedName": [
     {
       "type": 1,
@@ -15,6 +21,156 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "owner"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "Traer"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "Trae a Dots en oort, en AI › Conexiones externas › Asistentes personales, y vuelve a presionar “Conectar” en ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "Al aprobar aparece un aviso para abrir ChatGPT. Presiona “Abrir” para terminar."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Al aprobar también se activan las señales de este espacio. Llamar a un agente avisa a las apps que iniciaron sesión."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Al aprobar también se activan las señales de este espacio. Llamar a un agente avisa a las apps que iniciaron sesión, incluida "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app ya conectada."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Al aprobar también se activan las señales de este espacio. Llamar a un agente avisa a las apps que iniciaron sesión, incluidas "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps ya conectadas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "Presiona “Conectar” otra vez en ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "Se desconectó"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "Todavía no entró"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "Abrir ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "¿Ya agregaste la dirección? Solo presiona “Conectar” en ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "Elige agregar un servidor MCP personalizado y aprueba en la pantalla de oort que se abre."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "En la app de ChatGPT, agrega esta dirección en Plugins › Agregar"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "En el aviso para abrir ChatGPT, presiona “Abrir” y listo."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "Presiona “Abrir” en tu navegador"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "Lee los mensajes anteriores de los canales que elijas · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconectar"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "No se pudo crear la conexión. Este servidor no acepta Dots por ahora."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "Se acabó el tiempo"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "Reconecta aquí y luego presiona “Conectar” en ChatGPT."
     }
   ],
   "hostedAgents.entry.absent": [
