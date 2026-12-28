@@ -255,12 +255,6 @@ struct TurnTrace {
 }
 
 impl TurnTrace {
-    /// Is there anything in front of the model that was found on the web: by a search of this request, or in an earlier answer
-    /// that came with the conversation (CV2-4, #8097)?
-    fn saw_the_web(&self) -> bool {
-        self.web_searches > 0 || self.carried.searched
-    }
-
     fn record_read_tool_result(
         &mut self,
         outcome: &ToolOutcome,
@@ -677,6 +671,8 @@ impl AgentWorker {
                     &requester,
                     &gathered.candidates,
                     hit,
+                    None,
+                    None,
                 )
                 .await,
             );
@@ -924,10 +920,10 @@ impl AgentWorker {
             //
             // B3 / B4-3: the proposal tool's `actionId` enum is the allow-list minus every
             // bundle that is off, and — once this request has read anything (a workspace read, or
-            // a search the provider ran, this request's or that of an earlier answer the look above
-            // brought along) — minus the sensitive ids too. A tool with nothing left to offer is not
-            // offered at all.
-            let tainted = payload.is_signal() || read_used || trace.saw_the_web();
+            // a search the provider ran) — minus the sensitive ids too. A tool with nothing left
+            // to offer is not offered at all. Lines of the conversation take nothing off: what is
+            // decided from the request alone is asked again without them, below (CV6, #8097).
+            let tainted = payload.is_signal() || read_used || trace.web_searches > 0;
             let offered = roles.advertised_action_ids(tainted);
             messages[0] = system(tainted, talk.prompt());
             talk.write(&mut messages, &gathered.trigger_text);
@@ -1094,6 +1090,41 @@ impl AgentWorker {
             if completion.tool_calls.is_empty() {
                 break (completion, None);
             }
+            // CV6 (#8097): a sensitive card and the hand-over to Hermes are decided from the request alone. With lines of
+            // the conversation in front of the model, nothing of the answer that asks for one is used — not its words, not
+            // a card, not a read it asked for beside it — and the rest of the turn is asked as one outside the range is.
+            // After a read or a search of the turn's own, this answer's included, what those close stays closed (B4-3 ·
+            // G7): the call is refused below.
+            if talk.has_lines()
+                && !(read_used || trace.web_searches > 0)
+                && completion.tool_calls.iter().any(goes_by_the_request_alone)
+            {
+                // One more call, inside the day's limit with what this turn has spent of it. Its calls and its clock are
+                // the loop's own bounds.
+                let usage = Usage {
+                    tokens_today: gathered.used_today + spend.map_or(0, |spend| spend.tokens()),
+                    ..usage
+                };
+                if let Some(hit) = team_ai_limits::judge(&gathered.state.limits, &caps, &usage) {
+                    trace.latency_ms = millis(started);
+                    return Some(
+                        self.team_ai_limit_reached(
+                            job,
+                            payload,
+                            run_id,
+                            &requester,
+                            &gathered.candidates,
+                            hit,
+                            spend,
+                            Some(trace),
+                        )
+                        .await,
+                    );
+                }
+                trace.carried.asked_again = true;
+                talk.goes_alone(&mut messages);
+                continue;
+            }
             // A proposal ends the request, whatever else the call asked for.
             if let Some(propose) = completion.tool_calls.iter().find(|call| {
                 momo_agent::tools::normalize(&call.name)
@@ -1171,8 +1202,7 @@ impl AgentWorker {
             // ADR-0201 증보 v4 P4-4 (#5369): a call of the delegation tool is judged **after the model
             // answered** — was the tool and the kind on offer to THIS call, has the request read nothing
             // once this answer's own provider searches are counted (`trace.web_searches` already holds
-            // them: the same predicate the card path asks, F15) and an earlier answer from the web that came
-            // with the conversation (CV2-4), is the call well-formed, does the
+            // them: the same predicate the card path asks, F15), is the call well-formed, does the
             // sentence pass the identity filter? A call that fails the first is `not_offered`, the other
             // calls of that answer are NOT run (the `continue` below skips the reads), and nothing is
             // sent anywhere. This branch sits after the proposal, `task_continue` and `card_suggest`
@@ -1185,7 +1215,7 @@ impl AgentWorker {
             }) {
                 let verdict = team_ai_request_judge(
                     &hermes_offered,
-                    read_used || trace.saw_the_web(),
+                    read_used || trace.web_searches > 0,
                     &delegate.arguments_json(),
                     gathered
                         .hermes
@@ -1499,24 +1529,6 @@ impl AgentWorker {
             );
         }
 
-        // B4-3 for what came with the conversation (CV2-4, #8097): the proposal transaction counts what this request itself
-        // read and searched, and an earlier answer that was found on the web is neither.
-        if trace.carried.searched && momo_agent::team_ai_roles::is_sensitive_action(&action_id) {
-            return Some(
-                self.team_ai_refused(
-                    job,
-                    payload,
-                    run_id,
-                    team_ai::after_read_sentence(&action_id),
-                    usage,
-                    OUTCOME_REFUSED_AFTER_READ,
-                    &trace,
-                    proposed_action,
-                )
-                .await,
-            );
-        }
-
         let prepared_avatar = if let Some(action) = momo_agent::actions::action_by_id(&action_id) {
             match momo_workspace_actions::action_resolve::validated_action_args(
                 action,
@@ -1767,7 +1779,7 @@ impl AgentWorker {
         }
     }
 
-    /// One read tool, as the requester (H4-2): runs inside a single `REPEATABLE READ` tenant
+    /// One read tool, as the requester (H4-2) and at their eye level: runs inside a single `REPEATABLE READ` tenant
     /// transaction so the tool read (`SET LOCAL ROLE momo_helper_read`) and each read channel's
     /// stored approval floor snapshot (`RESET ROLE` -> `seat_read_floor_snapshot_in_tx`) share
     /// one atomic PostgreSQL MVCC snapshot with zero gap between read and floor capture (#7788).
@@ -1791,83 +1803,81 @@ impl AgentWorker {
     > {
         let tool = tool.to_string();
         let args = args.clone();
-        momo_db::tenant::REQUEST_AGENT_MEMBER
-            .scope(
-                helper,
-                momo_db::with_tenant_tx_prelude(
-                    &self.pool,
-                    workspace_id,
-                    |conn| {
-                        Box::pin(async move {
-                            momo_db::sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-                                .execute(&mut *conn)
-                                .await?;
-                            Ok::<(), DbError>(())
-                        })
-                    },
-                    |_conn| Box::pin(async { Ok::<(), DbError>(()) }),
-                    move |conn| {
-                        Box::pin(async move {
-                            team_ai_tools::enter_helper_read_role(conn).await?;
-                            let scope = team_ai_tools::load_scope_in_tx(
-                                conn,
-                                workspace_id,
-                                helper,
-                                requester,
-                                reply_channel,
+        team_ai_tools::at_both_eye_levels(
+            helper,
+            requester,
+            momo_db::with_tenant_tx_prelude(
+                &self.pool,
+                workspace_id,
+                |conn| {
+                    Box::pin(async move {
+                        momo_db::sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                            .execute(&mut *conn)
+                            .await?;
+                        Ok::<(), DbError>(())
+                    })
+                },
+                |_conn| Box::pin(async { Ok::<(), DbError>(()) }),
+                move |conn| {
+                    Box::pin(async move {
+                        team_ai_tools::enter_helper_read_role(conn).await?;
+                        let scope = team_ai_tools::load_scope_in_tx(
+                            conn,
+                            workspace_id,
+                            helper,
+                            requester,
+                            reply_channel,
+                        )
+                        .await?;
+                        let (outcome, channels, roster) =
+                            team_ai_tools::execute_read_tool_traced_in_tx(
+                                conn, &scope, &tool, &args,
                             )
                             .await?;
-                            let (outcome, channels, roster) =
-                                team_ai_tools::execute_read_tool_traced_in_tx(
-                                    conn, &scope, &tool, &args,
+                        let mut floors = Vec::new();
+                        if matches!(outcome, ToolOutcome::Data(_) | ToolOutcome::Document { .. })
+                            && !channels.is_empty()
+                        {
+                            // Same REPEATABLE READ snapshot as the tool read above.
+                            momo_db::sqlx::query("RESET ROLE")
+                                .execute(&mut *conn)
+                                .await?;
+                            for &ch in &channels {
+                                if floors.iter().any(|(seen, _)| *seen == ch) {
+                                    continue;
+                                }
+                                let snap = crate::read_floor::seat_read_floor_snapshot_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    ch,
+                                    helper,
+                                    true,
                                 )
                                 .await?;
-                            let mut floors = Vec::new();
-                            if matches!(
-                                outcome,
-                                ToolOutcome::Data(_) | ToolOutcome::Document { .. }
-                            ) && !channels.is_empty()
-                            {
-                                // Same REPEATABLE READ snapshot as the tool read above.
-                                momo_db::sqlx::query("RESET ROLE")
-                                    .execute(&mut *conn)
-                                    .await?;
-                                for &ch in &channels {
-                                    if floors.iter().any(|(seen, _)| *seen == ch) {
-                                        continue;
+                                if matches!(
+                                    snap,
+                                    crate::read_floor::ReadFloorSnapshot::Checked {
+                                        has_live: false,
+                                        has_revoked: true,
+                                        ..
                                     }
-                                    let snap = crate::read_floor::seat_read_floor_snapshot_in_tx(
-                                        conn,
-                                        workspace_id,
-                                        ch,
-                                        helper,
-                                        true,
-                                    )
-                                    .await?;
-                                    if matches!(
-                                        snap,
-                                        crate::read_floor::ReadFloorSnapshot::Checked {
-                                            has_live: false,
-                                            has_revoked: true,
-                                            ..
-                                        }
-                                    ) {
-                                        return Ok((
-                                            ToolOutcome::NotVisibleHere,
-                                            Vec::new(),
-                                            Vec::new(),
-                                            None,
-                                        ));
-                                    }
-                                    floors.push((ch, snap));
+                                ) {
+                                    return Ok((
+                                        ToolOutcome::NotVisibleHere,
+                                        Vec::new(),
+                                        Vec::new(),
+                                        None,
+                                    ));
                                 }
+                                floors.push((ch, snap));
                             }
-                            Ok((outcome, channels, floors, roster))
-                        })
-                    },
-                ),
-            )
-            .await
+                        }
+                        Ok((outcome, channels, floors, roster))
+                    })
+                },
+            ),
+        )
+        .await
     }
 
     /// A reply that says no to the card the model proposed: the run succeeds with the sentence
@@ -2056,6 +2066,8 @@ impl AgentWorker {
     /// A usage limit was hit before the model was asked (B9): one honest sentence that says whose
     /// limit it was, the ordinary 「맡기기」 buttons (D5), and no model call. The reason stays
     /// `over_budget` — a code every client knows — and `props.limit` adds the source and window.
+    /// `usage` and `trace` are those of a turn that had asked once and is not to ask again (CV6).
+    #[allow(clippy::too_many_arguments)]
     async fn team_ai_limit_reached(
         &self,
         job: &ClaimedAgentJob,
@@ -2064,6 +2076,8 @@ impl AgentWorker {
         requester: &momo_agent::card_suggest::SuggestionRequester,
         candidates: &[(Uuid, String, String)],
         hit: LimitHit,
+        usage: Option<Spend>,
+        trace: Option<TurnTrace>,
     ) -> Settlement {
         let props = team_ai_limits::limit_fallback_props(
             hit,
@@ -2078,9 +2092,9 @@ impl AgentWorker {
             run_id,
             Some(hit.sentence().to_string()),
             props,
-            None,
+            usage,
             Ending::Closed(FallbackReason::OverBudget.as_str()),
-            None,
+            trace,
         )
         .await
     }
@@ -2373,7 +2387,10 @@ impl AgentWorker {
         // Workspace data or web text reached the model in this request — an earlier answer that was found on the web
         // included (CV2, #8097): the answer must not make the server fetch a URL the model was steered into writing.
         let withhold_previews = trace.as_ref().is_some_and(|trace| {
-            !trace.tools.is_empty() || trace.saw_the_web() || trace.task_step.is_some()
+            !trace.tools.is_empty()
+                || trace.web_searches > 0
+                || trace.carried.searched
+                || trace.task_step.is_some()
         });
         // B5 (#4968): the step this request is, and what it did — a task's last step reports its
         // reads like every step before it (the ledger rows are per step, B5-7).
@@ -2882,6 +2899,19 @@ fn refused_status<E>(attempt: &Result<Result<ChatCompletion, ProviderError>, E>)
     }
 }
 
+/// Is this call one for something that is decided from the request alone (ADR-0201 CV6, #8097): a sensitive card, or work for
+/// Hermes? Read off the call as the model made it: whether it was on offer and whether it is well-formed is judged when it
+/// is asked again.
+fn goes_by_the_request_alone(call: &ProviderToolCall) -> bool {
+    let is =
+        |tool: &str| momo_agent::tools::normalize(&call.name) == momo_agent::tools::normalize(tool);
+    is(momo_agent::tools::ASK_HERMES)
+        || is(momo_agent::tools::WORKSPACE_ACTION_PROPOSE)
+            && call.arguments_json()["actionId"]
+                .as_str()
+                .is_some_and(momo_agent::team_ai_roles::is_sensitive_action)
+}
+
 /// Outcome of resolving a [`SuggestedCard`] inside [`AgentWorker::team_ai_finish`] once the
 /// finishing transaction has re-read role switches and (when allowed) run
 /// `command_suggest_props_in_tx` (#6570).
@@ -3004,6 +3034,11 @@ impl Spend {
         })
     }
 
+    /// What this counts for against the day's limit (`team_ai::tokens_used_today_in_tx`).
+    fn tokens(self) -> i64 {
+        i64::from(self.usage.prompt_tokens) + i64::from(self.usage.completion_tokens)
+    }
+
     /// What the provider reported, or — when it reported nothing (timeout, error,
     /// no `usage` object) — a conservative estimate: ~3 characters per prompt
     /// token plus all the request let it write and think (`ceiling`,
@@ -3099,6 +3134,40 @@ fn answer_props(props: Value, run_id: Uuid, label: Option<Value>) -> Value {
         }
     }
     props
+}
+
+#[cfg(test)]
+mod request_alone_tests_8097 {
+    use super::*;
+
+    /// ADR-0201 CV6: every sensitive card and the hand-over, however a wire spells the tool, and also when the call is not
+    /// well-formed. No other card, no other tool.
+    #[test]
+    fn a_sensitive_card_and_the_hand_over_go_by_the_request_alone() {
+        let alone = |name: &str, arguments: &str| {
+            goes_by_the_request_alone(&ProviderToolCall {
+                id: "call".to_string(),
+                name: name.to_string(),
+                arguments: arguments.to_string(),
+            })
+        };
+        let card = |id: &str| json!({"actionId": id, "args": {}}).to_string();
+        for id in momo_agent::team_ai_roles::SENSITIVE_ACTION_IDS {
+            assert!(alone("workspace_action_propose", &card(id)), "{id}");
+            assert!(alone("Workspace-Action-Propose", &card(id)), "{id}");
+        }
+        for arguments in ["{\"kind\": \"image\"}", "", "{"] {
+            assert!(alone("ask-hermes", arguments), "{arguments:?}");
+        }
+        for (name, arguments) in [
+            ("workspace_action_propose", card("channel.create")),
+            ("workspace_action_propose", "{".to_string()),
+            ("card_suggest", card("invite.create")),
+            ("read_channel", String::new()),
+        ] {
+            assert!(!alone(name, &arguments), "{name} {arguments}");
+        }
+    }
 }
 
 #[cfg(test)]

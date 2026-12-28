@@ -30,8 +30,8 @@ tokio::task_local! {
     /// ADR-0177 증보 D17: the server-authenticated **human** requester, never a request argument.
     /// Scoped by the two human principal doors (`require_principal`'s human branch and
     /// `require_dev_principal`) around the rest of the request — and, in the agent worker, by the one
-    /// door through which the team AI looks at the conversation a person asked it in
-    /// (`momo-workspace-actions` `team_ai_conversation`, #8097) — and read only by
+    /// function through which the team AI reads anything for the person who asked it
+    /// (`momo-workspace-actions` `team_ai_tools::at_both_eye_levels`, #8097) — and read only by
     /// [`bind_workspace_guc`] into `app.requester_member_id` — the value the `message` read policy
     /// `dm_leave_history_floor` (migration 180) compares against `membership.history_from_seq`.
     /// Distinct from the owner-scope `app.member_id`, which a transaction may clear or point at

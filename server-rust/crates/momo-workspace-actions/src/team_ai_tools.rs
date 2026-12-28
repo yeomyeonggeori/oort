@@ -27,6 +27,11 @@
 //! (`suggestion_requester_in_tx`), never an argument the model supplies. The
 //! helper's own channel memberships are used nowhere.
 //!
+//! The eye level is theirs too: the worker opens every one of these transactions inside
+//! [`at_both_eye_levels`], so the read policies of `message` show what the person who asks can see
+//! now (`dm_leave_history_floor`), and nothing from before the helper came in
+//! (`dm_agent_read_boundary`).
+//!
 //! ## The reply channel's audience (H4-3)
 //!
 //! The answer is posted where the question was asked, so a source the room could
@@ -43,10 +48,12 @@
 //! the settings read is an allow-list of key names ([`SETTINGS_READ_KEYS`]).
 
 use std::collections::{BTreeSet, HashMap};
+use std::future::Future;
 
 use chrono::{DateTime, Utc};
 use momo_agent::tools::ToolDefinition;
 use momo_agent::{inert_display_name, RunEventInclude, RunStatus};
+use momo_db::tenant::{REQUEST_AGENT_MEMBER, REQUEST_HUMAN_MEMBER};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{
     fold_channel_name, is_channel_member, list_channel_page, list_thread_replies, normalize_query,
@@ -242,6 +249,19 @@ pub async fn enter_helper_read_role(conn: &mut PgConnection) -> Result<(), DbErr
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+/// A read the helper makes for a person, at both eye levels: every transaction opened in `read` is bound to the person who
+/// asks (ADR-0177 D17) and to the helper (ADR-0217). Both are the server's to say, never the model's. Every read tool runs
+/// in here; one that did not would read at nobody's eye level.
+pub async fn at_both_eye_levels<T>(
+    helper: Uuid,
+    requester: Uuid,
+    read: impl Future<Output = T>,
+) -> T {
+    REQUEST_AGENT_MEMBER
+        .scope(helper, REQUEST_HUMAN_MEMBER.scope(requester, read))
+        .await
 }
 
 /// Which channels' content may appear in an answer posted in the reply channel.

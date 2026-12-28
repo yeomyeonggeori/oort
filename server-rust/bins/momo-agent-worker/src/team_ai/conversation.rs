@@ -4,6 +4,9 @@
 //! between two calls: before every one of them it looks again and writes anew the turns that hold people's lines — the
 //! request ([`Talk::request_again`]) with the clean lines under it, and what `read_conversation` gave. A message deleted
 //! while the model thought is in none of the three in a later call.
+//!
+//! A sensitive card and the hand-over to Hermes are decided from the request alone (CV6): the answer that asks for one with
+//! lines in front of it is dropped, and the rest of the turn is asked without them ([`Talk::goes_alone`]).
 
 use momo_db::PgPool;
 use momo_workspace_actions::team_ai_conversation::{
@@ -18,9 +21,11 @@ pub(super) struct Carried {
     lines: usize,
     chars: usize,
     withheld: usize,
-    /// An earlier answer that was found on the web was among them ([`Lines::searched`]): from then on the turn is one that
-    /// saw the web, whatever a later look finds.
+    /// An earlier answer that was found on the web was among them ([`Lines::searched`]), at any call of the turn: the server
+    /// fetches no link of what it answers. It closes nothing else.
     pub(super) searched: bool,
+    /// An answer was dropped and the rest of the turn asked without them (CV6).
+    pub(super) asked_again: bool,
 }
 
 impl Carried {
@@ -39,13 +44,20 @@ impl Carried {
             chars: 99_999,
             withheld: 99,
             searched: true,
+            asked_again: true,
         }
     }
 
     /// The row's `context`. `None` for a turn that carried nothing: every turn of a channel.
     pub(super) fn to_json(self) -> Option<Value> {
-        (self.lines > 0)
-            .then(|| json!({"lines": self.lines, "chars": self.chars, "withheld": self.withheld}))
+        (self.lines > 0).then(|| {
+            let mut context =
+                json!({"lines": self.lines, "chars": self.chars, "withheld": self.withheld});
+            if self.asked_again {
+                context["asked_again"] = json!(true);
+            }
+            context
+        })
     }
 }
 
@@ -72,6 +84,9 @@ pub(super) struct Talk {
     view: Option<View>,
     /// The user turns that hold a reading: where each stands among the messages, and all it is made of.
     turns: Vec<(usize, Vec<Given>)>,
+    /// The rest of the turn goes by the request alone ([`Talk::goes_alone`]). The place stays: the request itself is read
+    /// anew as ever.
+    alone: bool,
 }
 
 impl Talk {
@@ -80,6 +95,7 @@ impl Talk {
             place,
             view: None,
             turns: Vec::new(),
+            alone: false,
         }
     }
 
@@ -89,7 +105,7 @@ impl Talk {
         pool: &PgPool,
         carried: &mut Carried,
     ) -> Result<(), DbError> {
-        let Some(place) = &self.place else {
+        let Some(place) = self.place.as_ref().filter(|_| !self.alone) else {
             return Ok(());
         };
         let readings: Vec<Reading> = self
@@ -128,9 +144,25 @@ impl Talk {
 
     pub(super) fn prompt(&self) -> ConversationPrompt {
         match self.view {
+            _ if self.alone => ConversationPrompt::Alone,
             Some(_) => ConversationPrompt::On,
             None => ConversationPrompt::Off,
         }
+    }
+
+    /// Did the call that was just answered have a line of the conversation in front of it?
+    pub(super) fn has_lines(&self) -> bool {
+        let lines = self.view.as_ref().map(|view| view.lines.count());
+        lines.is_some_and(|lines| lines > 0)
+    }
+
+    /// From here on the turn is asked as one outside the range is (CV6): no line, no tool, and nothing of the calls before,
+    /// whatever anybody waits for or takes back meanwhile. So there is nothing to ask again a second time.
+    pub(super) fn goes_alone(&mut self, messages: &mut Vec<ChatMessage>) {
+        self.alone = true;
+        self.view = None;
+        self.turns.clear();
+        messages.truncate(2);
     }
 
     /// The tool, where there is a conversation to read.
